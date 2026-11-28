@@ -115,6 +115,12 @@ path = "examples/poisson_mms/main.rs"
 [[bin]]
 name = "restart_determinism"
 path = "examples/restart_determinism/main.rs"
+# Both of this binary's gates (bitwise checkpoint replay, rank-count-invariant
+# digest) live behind `mpi_backend`; without the feature `main` is a stub that
+# prints instructions and exits 0. A validation gate that silently exits 0 when
+# mis-invoked is worse than no gate, so require the feature and let cargo refuse
+# the build instead. Matches p4est_multirank below.
+required-features = ["mpi_backend"]
 
 [[bin]]
 name = "sod_shock_tube"

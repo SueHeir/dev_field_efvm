@@ -1,35 +1,275 @@
+# dev_field_efvm validation set — DECLARATIVE manifest.
+#
+# This file is DATA, not a script. It is the reviewer-facing source of truth for
+# "what in this repo is a gate, against what reference, to what band". Three
+# kinds of entry, decided from what the example ACTUALLY checks (not from what
+# its name or its README claims):
+#
+#   [[validation]]   compares against a reference dev_field_efvm did not produce
+#                    (closed-form solution, published benchmark, or correlation)
+#                    AND exits non-zero when the number leaves the band.
+#   [[verification]] numerically/parallel-correctness self-consistency: restart
+#                    bitwise replay, rank-count invariance, ghost exchange. Real
+#                    gates (they exit non-zero), but they compare the code to
+#                    ITSELF, so they are not evidence of physical fidelity.
+#                    Same split as DIRT's VALIDATION.md vs VERIFICATION.md.
+#   [[demo]]         runs the end-to-end path and prints/writes output, but does
+#                    NOT compare against a reference and does NOT gate. A demo
+#                    may not be cited as validation.
+#
+# `mode`: smoke = fast, run every push/PR; full = heavy (wait-for-plateau or
+# multi-minute refinement sweeps) or needs MPI/p4est, run on schedule / on demand
+# via `validation/run.sh full`.
+#
+# Every band below is the band already declared in the example's config or
+# source. Nothing here was widened, and no band was fitted to the measured
+# value. `measured` records the output of the run committed with this manifest
+# (2026-11-28, elizabeth-hpc, release build) so a later drift is visible.
+
 [set]
 name = "dev_field_efvm-validation"
 tier = "dev_field_efvm"
-description = "Skeptic-facing validation gates for the Eulerian FVM/IBM CFD tier. Mirrors the maintained set documented in README.md. `mode`: smoke = fast, run every push/PR; full = heavy wait-for-plateau, run on schedule / on demand via `run.sh full`."
+description = "Skeptic-facing validation gates for the Eulerian FVM/IBM CFD tier. Mirrors the maintained set documented in README.md and examples/VALIDATION.md. `mode`: smoke = fast, run every push/PR; full = heavy wait-for-plateau / MPI / p4est gates, run on schedule or on demand via `run.sh full`."
+
+# ── VALIDATIONS: compared against an independent reference ───────────────────
 
 [[validation]]
 id = "isentropic_vortex_convergence"
 mode = "smoke"
 kind = "cargo-test"
 command = "cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture"
-reference = "Manufactured isentropic (Shu) vortex; first-order HLLC/Godunov path. Asserts observed order and finest-grid density error."
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1: the smooth isentropic vortex is an exact Euler solution that advects unchanged with the mean flow, so the error is known pointwise. First-order HLLC/Godunov path on a uniform mesh."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160",
+  "fitted order in [0.8, 1.2] (design 1.0 +/- 0.2)",
+  "finest-pair order >= 0.85",
+  "finest-grid L1 < 2.0e-3",
+]
+measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 (orders 0.858, 0.919); fitted 0.889 -> PASS"
+weakness = "Smooth and inviscid: it gates reconstruction and flux wiring in the smooth regime only. Shocks are gated separately by sod_exact_convergence, viscous walls by poiseuille_channel. Serial, uniform mesh."
 
 [[validation]]
 id = "isentropic_vortex_muscl_convergence"
 mode = "smoke"
 kind = "cargo-test"
 command = "cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture"
-reference = "Manufactured isentropic (Shu) vortex; MUSCL path. Asserts fitted order >= 1.8 (design 2.0)."
+tier_of_evidence = "analytical"
+reference = "Same exact Shu vortex, through the MUSCL (minmod-limited) reconstruction path. Design order 2."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160",
+  "fitted order >= 1.8 (design 2.0; the minmod limiter clips at the vortex's smooth density extremum, which shaves a little off 2.0 -- a scheme that silently dropped to 1st order sits near 1.0)",
+  "finest-pair order >= 1.8 on its own",
+  "finest-grid L1 < 3.0e-4",
+]
+measured = "L1 8.425960e-4 / 2.122594e-4 / 4.820156e-5 (orders 1.989, 2.139); fitted 2.064 -> PASS"
+weakness = "As above: smooth, inviscid, serial, uniform mesh. The 1.8 floor is a 2nd-order discriminator, not a claim of exactly 2.0."
 
 [[validation]]
 id = "poiseuille_channel"
 mode = "smoke"
 kind = "cargo-test"
 command = "cargo test -p cfd_solver --test poiseuille_channel_validation -- --nocapture"
-reference = "Analytic plane-Poiseuille velocity profile."
+tier_of_evidence = "analytical"
+reference = "Analytic plane-Poiseuille parabola for the pressure-driven channel -- the closed-form check on the viscous operator."
+checks = [
+  "relative L2 of the velocity profile against the analytic parabola < 0.005",
+  "NEGATIVE CONTROL: the same profile scored against a wrong viscosity (mu = 15 instead of 10) must exceed 10x that tolerance, so the metric genuinely resolves mu",
+]
+measured = "relative L2 7.610e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS"
+weakness = "One steady, laminar, fully-developed 1-D profile. It gates the viscous term and the no-slip wall, not turbulence, entrance effects or 3-D wall geometry."
+
+[[validation]]
+id = "sod_exact_convergence"
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Sod (1978), J. Comput. Phys. 27:1-31, solved exactly: a self-contained Newton solve for the star-region pressure plus self-similar sampling (Toro, Riemann Solvers and Numerical Methods for Fluid Dynamics, 3rd ed., Ch. 4). The reference shares no flux, EOS-evaluation or time-integration path with the solver under test. Lives in crates/cfd_solver/tests/sod_exact_convergence.rs."
+checks = [
+  "every wave stays strictly inside the domain at t = 6e-4 s (rarefaction head x = 0.276, shock x = 0.832), so the transmissive ends never touch the scored interior",
+  "L1(rho) vs the exact profile decreases monotonically over N = 100, 200, 400",
+  "finest-pair L1 order >= 0.5 (contact smearing caps the blended rate near 0.66)",
+  "each grid clears its own resolution bound L1 < 0.25 / sqrt(N)",
+  "NEGATIVE CONTROL: the same solver at gamma = 1.67 must FAIL that bound at N = 200 and 400, and its error must not fall under refinement (model-error floor, not discretization error)",
+  "both runs conserve mass identically to round-off -- i.e. mass conservation cannot tell them apart, which is the point",
+]
+measured = "L1 1.733831e-2 / 1.070826e-2 / 6.782218e-3 (orders 0.695, 0.659); wrong-gamma control 2.525440e-2 > tol 1.767767e-2 at N=200 and 2.433553e-2 > 1.250000e-2 at N=400 -> PASS"
+weakness = "One fixed time on a 1-D tube with a first-order HLLC/Godunov path, so the L1 rate is contact-smearing-limited (~0.66) rather than 1.0. It gates shock/contact PLACEMENT and strength, not resolution of the contact. THIS is the Sod exact-Riemann gate in this repo -- the examples/sod_shock_tube and examples/config_driven binaries are demos and gate nothing."
+
+[[validation]]
+id = "p4est_isentropic_vortex_order"
+mode = "full"
+kind = "cargo-test"
+features = ["mpi_backend"]
+requires = ["p4est via P4EST_PREFIX (test_cfd's mpi_backend feature pulls field_p4est)"]
+command = "cargo test -p test_cfd --features mpi_backend --test p4est_isentropic_vortex_order -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, advected on a statically refined field_p4est::ForestMesh. The generic p4est flux path is piecewise-constant Rusanov, so the design order is 1."
+checks = [
+  "L1(rho) decreases monotonically over base N = 32, 64, 128",
+  "fitted order in [0.8, 1.2] (design 1.0 +/- 0.2)",
+  "finest-pair order >= 0.85",
+  "finest-grid L1 < 4.0e-3",
+]
+measured = "L1 6.264213e-3 / 3.580167e-3 / 1.933310e-3 (orders 0.807, 0.889); fitted 0.848; finest 1.933310e-3 < 4.0e-3 -> PASS"
+weakness = "Static refinement only -- no dynamic regrid during the run, and a single rank. Needs a p4est install, which CI does not provision (FIELD's own CI excludes field_p4est for the same reason), so `run.sh full` skips it, loudly, where p4est is missing."
 
 # NOTE: settling_sphere_stokes was a DEM<->CFD coupling gate; it moved with the
 # other couplings to SueHeir/dev_couple_dem_cfd and is validated there.
 
 [[validation]]
+id = "periodic_advected_pulse"
+mode = "smoke"
+kind = "cargo-bin"
+example = "periodic_advected_pulse"
+command = "cargo run --release -p dev_field_efvm --bin periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml"
+tier_of_evidence = "analytical"
+reference = "A smooth density pulse at constant p and u is an exact Euler entropy/contact wave (LeVeque, Finite Volume Methods for Hyperbolic Problems, Cambridge 2002, DOI 10.1017/CBO9780511791253). The pulse is advected through the periodic x boundary, so the gate also exercises cfd_boundary's periodic wrap."
+checks = [
+  "L1(rho) vs the exact translated pulse decreases monotonically over N = 40, 80, 160",
+  "fitted order in [0.75, 1.25] (design 1.0 +/- 0.25, config [convergence])",
+  "max total-mass drift <= 1.0e-12 (config [conservation].mass_tol)",
+]
+measured = "fitted order 0.791; max mass drift 3.035e-14 -> PASS"
+weakness = "Serial, uniform, structured mesh only: it does not exercise AMR, cross-rank periodic exchange, viscous reconstruction, or corner ghosts. Order 0.791 sits inside but low in the first-order band."
+
+[[validation]]
+id = "poisson_mms"
+mode = "smoke"
+kind = "cargo-bin"
+example = "poisson_mms"
+command = "cargo run --release -p dev_field_efvm --bin poisson_mms -- examples/poisson_mms/config.toml"
+tier_of_evidence = "analytical"
+reference = "Method of manufactured solutions on FIELD's global solve (PCG + geometric multigrid): u(x,y) = sin(pi x/L) sin(pi y/L) with -lap u = 2 (pi/L)^2 u and u = 0 on the square boundary. Closed form, stated in examples/poisson_mms/config.toml."
+checks = [
+  "L2(u - u_exact) decreases monotonically over N = 16, 32, 64",
+  "fitted order in [1.8, 2.2] (expected 2.0 +/- 0.2, config [convergence])",
+  "finest-grid L2 <= 2.0e-4 (config [convergence].finest_l2_max)",
+]
+measured = "fitted order 2.001; finest L2 1.004109e-4 -> PASS"
+weakness = "Scalar Poisson on a square with homogeneous Dirichlet data. It verifies the elliptic solve and its multigrid preconditioner, not the compressible CFD path, and not non-trivial geometry or boundary data."
+
+[[validation]]
+id = "sphere_drag_resolved"
+mode = "smoke"
+kind = "cargo-bin"
+example = "sphere_drag_resolved"
+command = "cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml"
+tier_of_evidence = "analytical"
+reference = "Two closed-form answers for the cut-cell surface-load handoff on a cfd_ibm::Sphere at D/dx = 16: exact sphere volume 4/3 pi R^3, and Archimedes' principle for the hydrostatic net force. A uniform pressure field must integrate to zero net force."
+checks = [
+  "recovered solid volume vs 4/3 pi R^3 within 2% (config tol_volume)",
+  "uniform-pressure null force: |F_uniform| / |F_hydrostatic| <= 2.0e-2 (config tol_uniform_ratio)",
+  "hydrostatic Fz vs Archimedes within 5% (config tol_buoyancy)",
+]
+measured = "volume 0.10%; uniform-residual 4.3e-12; buoyancy 0.58% -> PASS"
+weakness = "No flow solve: this gates the geometry/quadrature and the pressure-to-force handoff on static analytic fields only. The Cd(Re) line it prints is labelled informational and is NOT gated here; the live drag gate is sphere_drag_re20."
+
+[[validation]]
 id = "cylinder_drag_re20"
 mode = "full"
-kind = "cargo-example"
+kind = "cargo-bin"
+example = "cylinder_drag_validation"
 command = "cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml"
-reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re=20; ghost-cell IBM marker-integrated drag vs Cd = 5.5795, plus steady-plateau and lift gates. Heavy (waits for the drag plateau) — full mode only."
+tier_of_evidence = "published-benchmark"
+reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re = 20; ghost-cell IBM marker-integrated drag against the benchmark Cd = 5.5795."
+checks = [
+  "relative Cd error inside the tolerance declared in [validation] of the config",
+  "flat steady plateau -- the binary waits for the drag to plateau, so a transient pass-through value is not accepted",
+  "lift gate",
+]
+measured = "Cd 5.6312 vs 5.5795 -> 0.93% -> PASS. NOT re-run for this manifest change; carried over unchanged from the previously committed run, unlike every other `measured` line here."
+weakness = "One steady, low-Re, 2-D immersed-boundary drag point with a first-order staircase/ghost-cell geometry error. It does not prove moving-body FSI, high-Re shedding, wall modelling, or general industrial IBM accuracy. Heavy (waits for the plateau) -- full mode only."
+
+[[validation]]
+id = "sphere_drag_re20"
+mode = "full"
+kind = "cargo-bin"
+example = "sphere_drag_validation"
+command = "cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- examples/sphere_drag_validation/config.toml"
+tier_of_evidence = "empirical-correlation"
+reference = "Schiller & Naumann (1935) standard-drag correlation Cd = 24/Re (1 + 0.15 Re^0.687) = 2.6095 at Re = 20, cross-checked against Clift, Grace & Weber (1978) = 2.735. 3-D ghost-cell IBM, marker-integrated drag on a live Navier-Stokes solve at D/dx = 12."
+checks = [
+  "|Cd - 2.6095| / 2.6095 <= 5% (config [validation].tol_rel)",
+  "Cd peak-to-peak over the last 20% of the run <= 3% (config steady_ptp_tol) — anti-transient gate",
+]
+measured = "Cd 2.5402 (marker, averaged over the last 20%) vs 2.6095 -> 2.66% <= 5.0%; Cd peak-to-peak over the window 2.65% <= 3.0% -> PASS"
+weakness = "One steady, low-Re, first-order staircase/ghost-cell IBM point. Cd converges toward the correlation monotonically FROM BELOW with D/dx (2.154 at 8, 2.316 at 10, 2.540 at 12, 2.600 at 14, recorded in the config header), so the committed D/dx = 12 result is on a converging-but-unconverged grid. The reference is an empirical fit, not an experiment. Heavy: ~9000 explicit steps on a 144x72x72 grid."
+
+[[validation]]
+id = "dkt_sedimentation"
+mode = "full"
+kind = "cargo-bin"
+example = "dkt_sedimentation"
+command = "cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml"
+tier_of_evidence = "qualitative"
+reference = "Two-particle drafting-kissing-tumbling in a viscous fluid: Glowinski et al. (2001) / Feng & Michaelides (2004) simulations, Fortes, Joseph & Lundgren (1987) experiment. Matched groups: rho_p/rho_f = 1.5, Ga = 40. Resolved by the sharp-interface ghost-cell IBM at D/dx = 10, low Mach (M_g ~ 0.11) as an incompressible surrogate."
+checks = [
+  "drafting: surface gap closes >= 40% from the maximum approach gap AND the trailing particle catches up (config draft_close_frac)",
+  "kissing: closest surface approach <= 5 cells = 0.5d (config kiss_gap_cells)",
+  "tumbling: post-kiss lateral separation >= 0.5d AND the trailing particle overtakes (config tumble_lateral_d)",
+  "incompressible-surrogate guard: max Mach <= 0.30 (config max_mach)",
+]
+measured = "drafting closes 51.7% of the max approach gap (>= 40%) with the trailing particle catching up; kissing min gap 0.347d = 3.47 cells (<= 5.0) at t.u_g/d = 10.02; tumbling 5.754d (>= 0.50d) with overtake; max Mach 0.286 (<= 0.30) -> PASS"
+weakness = "QUALITATIVE: the gate checks that the three DKT phases occur in order with the published density ratio and Galileo number. It does NOT compare trajectories, settling velocities, or kiss timing against the cited references, and the four thresholds are repo-chosen scales (documented in the config), not bands quoted from a paper. Without a sub-grid lubrication model the approach naturally halts near 0.35d, so the 0.5d kissing threshold is the near-contact film scale rather than true contact. Very heavy: 62000 steps on a 120x390 grid."
+
+# ── VERIFICATIONS: self-consistency gates, not physical validation ───────────
+# Real gates (non-zero exit on failure), but they compare dev_field_efvm to
+# itself. They are NOT evidence that the CFD physics is right.
+
+[[verification]]
+id = "restart_determinism"
+mode = "full"
+kind = "mpi-cargo-bin"
+example = "restart_determinism"
+features = ["mpi_backend"]
+requires = ["mpirun", "p4est via P4EST_PREFIX (the mpi_backend feature pulls field_p4est)"]
+command = "cargo build --release -p dev_field_efvm --bin restart_determinism --features mpi_backend && mpirun -np 1 target/release/restart_determinism && mpirun -np 2 target/release/restart_determinism"
+tier_of_evidence = "self-consistency"
+reference = "None external. Checks the code against its own uninterrupted / single-rank run."
+checks = [
+  "restart: a rank-local checkpoint written after a completed step, reloaded into a rebuilt app and continued, reproduces the uninterrupted final state BITWISE (exact equality, no tolerance)",
+  "rank invariance: a fixed smooth Euler problem yields the same coordinate-keyed digest at np = 1 and np = 2 (exact equality)",
+]
+measured = "np=1 and np=2 both PASS; digest (21398001286, 21099935807) identical at both rank counts"
+weakness = "Self-consistency only, and only up to 2 ranks on one node. Bitwise equality at np=1 vs np=2 is a strong statement about the halo/ownership bookkeeping, but it says nothing about whether the physics is correct. Needs the mpi_backend feature, which pulls field_p4est and therefore a p4est install; `run.sh full` skips it, loudly, where that is missing."
+
+[[verification]]
+id = "p4est_multirank"
+mode = "full"
+kind = "mpi-cargo-bin"
+example = "p4est_multirank"
+features = ["mpi_backend"]
+requires = ["mpirun", "p4est via P4EST_PREFIX"]
+command = "cargo build --release -p dev_field_efvm --bin p4est_multirank --features mpi_backend && mpirun -np 2 target/release/p4est_multirank"
+tier_of_evidence = "self-consistency"
+reference = "None external. Exercises the real cross-rank p4est ghost layer and halo exchange."
+checks = [
+  "non-vacuity: a multi-rank run must exchange > 0 cross-rank ghost cells and must have > 0 cross-rank coarse/fine faces, else it exits non-zero",
+  "a uniform flow stays EXACTLY uniform after many steps across the partition boundary",
+  "a closed slip-wall box conserves total mass globally (summed across ranks) as a pressure pulse sloshes through the distributed mesh",
+  "the cross-rank coarse/fine refinement seam is geometrically closed",
+]
+measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
+weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."
+
+# ── DEMOS (NOT validations) ──────────────────────────────────────────────────
+# These run the end-to-end FIELD/CFD path and write VTK, but compare against
+# NOTHING and print no verdict. Their main.rs says so on line 1 and they must
+# not be cited as validation. (Their per-example READMEs used to claim an
+# exact-Riemann gate; that claim was false and has been removed.)
+
+[[demo]]
+id = "sod_shock_tube"
+example = "sod_shock_tube"
+command = "cargo run --release -p dev_field_efvm --bin sod_shock_tube"
+role = "classic Sod shock tube end-to-end on FIELD; prints a sampled 1-D profile and writes sod_shock_tube.vtk"
+not_a_validation = "No exact Riemann solution is computed and no PASS/FAIL verdict is printed. An exact-Riemann gate for this case is proposed, not present."
+
+[[demo]]
+id = "config_driven"
+example = "config_driven"
+command = "cargo run --release -p dev_field_efvm --bin config_driven -- examples/config_driven/config.toml"
+role = "the same Sod state driven entirely from TOML (grass_io Config/InputPlugin/RunPlugin); demonstrates the declarative input path"
+not_a_validation = "Same as sod_shock_tube: no reference comparison, no verdict. It demonstrates plumbing, not accuracy."
