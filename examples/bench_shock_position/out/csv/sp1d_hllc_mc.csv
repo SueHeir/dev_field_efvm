@@ -1,0 +1,51 @@
+flux,limiter,internal,mach,eps,cfl,steps,steps_done,res0,res_tail,res_orders,stable,pert_early,pert_max,pert_final,pert_growth,drift_cells,rho_out_ratio,nonphysical,stop_reason,secs,pass,fail_reason
+hllc,mc,hugoniot,1.5,0,0.5,40000,40000,2.944698e-2,4.176468e-3,0.8482,false,2.026611e-2,4.083727e-2,4.630285e-4,2.284743e-2,0.0000,0.999577,false,steps_complete,5.98,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.85 < 3)
+hllc,mc,hugoniot,1.5,0.1,0.5,40000,40000,1.931731e-2,4.046496e-3,0.6789,false,2.251066e-2,3.400085e-2,1.895889e-3,8.422181e-2,0.0000,0.998104,false,steps_complete,5.61,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.68 < 3)
+hllc,mc,hugoniot,1.5,0.2,0.5,40000,40000,1.431641e-2,0.000000e0,inf,true,1.625907e-2,1.822323e-2,1.056044e-11,6.495109e-10,0.0000,1.000000,false,steps_complete,6.22,true,
+hllc,mc,hugoniot,1.5,0.3,0.5,40000,40000,9.793288e-3,4.189685e-14,11.3687,true,7.661976e-3,1.116413e-2,5.243874e-11,6.844023e-9,0.0000,1.000000,false,steps_complete,6.35,true,
+hllc,mc,hugoniot,1.5,0.4,0.5,40000,40000,1.432564e-2,8.359182e-4,1.2340,false,8.938794e-3,1.353382e-2,3.763470e-4,4.210266e-2,0.0000,1.000262,false,steps_complete,7.36,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.23 < 3)
+hllc,mc,hugoniot,1.5,0.5,0.5,40000,40000,2.004821e-2,5.187042e-3,0.5872,false,1.149069e-2,1.702816e-2,2.668332e-3,2.322168e-1,0.0000,0.997993,false,steps_complete,6.85,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.59 < 3)
+hllc,mc,hugoniot,1.5,0.6,0.5,40000,40000,2.593169e-2,2.612881e-2,-0.0033,false,1.374917e-2,2.095886e-2,2.038016e-2,1.482282e0,0.0000,1.005307,false,steps_complete,6.47,false,K-A1 M0 < 2 must be STABLE (res_orders = -0.00 < 3)
+hllc,mc,hugoniot,1.5,0.7,0.5,40000,40000,3.156208e-2,2.655615e-2,0.0750,false,1.695496e-2,2.352265e-2,1.931696e-2,1.139310e0,0.0000,1.008235,false,steps_complete,5.47,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.08 < 3)
+hllc,mc,hugoniot,1.5,0.8,0.5,40000,40000,3.747182e-2,1.735075e-2,0.3344,false,1.930352e-2,4.389147e-2,4.797419e-3,2.485255e-1,0.0000,1.002013,false,steps_complete,7.08,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.33 < 3)
+hllc,mc,hugoniot,1.5,0.9,0.5,40000,40000,4.525389e-2,5.845578e-3,0.8888,false,2.211712e-2,4.179419e-2,1.021606e-3,4.619075e-2,0.0000,0.999638,false,steps_complete,7.50,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.89 < 3)
+hllc,mc,hugoniot,3,0,0.5,40000,40000,9.615573e-2,1.301305e-1,-0.1314,false,2.455122e-2,7.991666e-2,3.373428e-2,1.374037e0,0.0000,0.970663,false,steps_complete,7.03,true,
+hllc,mc,hugoniot,3,0.1,0.5,40000,40000,6.945945e-2,1.504829e-1,-0.3358,false,4.841874e-2,6.040980e-2,4.448662e-2,9.187892e-1,0.0000,1.044487,false,steps_complete,7.50,true,
+hllc,mc,hugoniot,3,0.2,0.5,40000,40000,6.300218e-2,3.669817e-6,4.2347,true,2.954323e-2,4.845394e-2,2.642863e-7,8.945749e-6,0.0000,1.000000,false,steps_complete,6.49,true,
+hllc,mc,hugoniot,3,0.3,0.5,40000,40000,5.182933e-2,8.368138e-14,11.7919,true,1.373216e-2,5.484034e-2,4.697265e-8,3.420632e-6,0.0000,1.000000,false,steps_complete,5.75,true,
+hllc,mc,hugoniot,3,0.4,0.5,40000,40000,5.979111e-2,2.636882e-13,11.3555,true,1.692413e-2,6.711450e-2,5.591080e-8,3.303615e-6,0.0000,1.000000,false,steps_complete,7.55,true,
+hllc,mc,hugoniot,3,0.5,0.5,40000,40000,7.197704e-2,2.959486e-13,11.3860,true,2.101021e-2,7.730907e-2,1.300012e-8,6.187526e-7,1.0000,1.000000,false,steps_complete,5.59,true,
+hllc,mc,hugoniot,3,0.6,0.5,40000,40000,8.834721e-2,4.109639e-2,0.3324,false,2.576225e-2,8.509176e-2,1.030934e-2,4.001723e-1,0.0000,1.005272,false,steps_complete,6.67,true,
+hllc,mc,hugoniot,3,0.7,0.5,40000,40000,1.082949e-1,1.415180e-1,-0.1162,false,2.936485e-2,9.159611e-2,3.942955e-2,1.342746e0,0.0000,1.014864,false,steps_complete,7.03,true,
+hllc,mc,hugoniot,3,0.8,0.5,40000,40000,1.312477e-1,1.830510e-1,-0.1445,false,3.507523e-2,9.644218e-2,5.337293e-2,1.521670e0,0.0000,1.010660,false,steps_complete,7.21,true,
+hllc,mc,hugoniot,3,0.9,0.5,40000,40000,1.565083e-1,1.465943e-1,0.0284,false,4.102188e-2,1.000730e-1,3.378683e-2,8.236294e-1,0.0000,0.998964,false,steps_complete,7.44,true,
+hllc,mc,hugoniot,6,0,0.5,40000,40000,1.664158e-1,2.399092e-1,-0.1589,false,3.187501e-2,6.693474e-2,4.365993e-2,1.369723e0,0.0000,1.043660,false,steps_complete,6.18,true,
+hllc,mc,hugoniot,6,0.1,0.5,40000,40000,1.471808e-1,2.192417e-1,-0.1731,false,4.555539e-2,6.673204e-2,3.707369e-2,8.138157e-1,0.0000,0.977292,false,steps_complete,4.49,true,
+hllc,mc,hugoniot,6,0.2,0.5,40000,40000,1.661561e-1,7.709861e-2,0.3335,false,2.801034e-2,9.051088e-2,5.606568e-3,2.001607e-1,0.0000,1.002333,false,steps_complete,5.95,true,
+hllc,mc,hugoniot,6,0.3,0.5,40000,40000,1.633250e-1,8.433757e-12,10.2870,true,1.687244e-2,1.064596e-1,2.723255e-7,1.614026e-5,0.0000,1.000000,false,steps_complete,4.18,true,
+hllc,mc,hugoniot,6,0.4,0.5,40000,40000,1.553772e-1,2.526832e-14,12.7888,true,1.103538e-2,1.144949e-1,3.200205e-7,2.899949e-5,0.0000,1.000000,false,steps_complete,4.57,true,
+hllc,mc,hugoniot,6,0.5,0.5,40000,40000,1.517066e-1,4.148997e-13,11.5631,true,1.202761e-2,1.184939e-1,1.891284e-7,1.572452e-5,1.0000,1.000000,false,steps_complete,5.33,true,
+hllc,mc,hugoniot,6,0.6,0.5,40000,40000,1.578059e-1,2.355811e-2,0.8260,false,1.939915e-2,1.198182e-1,1.120887e-3,5.778022e-2,0.0000,0.999516,false,steps_complete,6.78,true,
+hllc,mc,hugoniot,6,0.7,0.5,40000,40000,1.756731e-1,2.517277e-1,-0.1562,false,2.924409e-2,1.193468e-1,5.355727e-2,1.831388e0,0.0000,1.011509,false,steps_complete,7.37,true,
+hllc,mc,hugoniot,6,0.8,0.5,40000,40000,2.042171e-1,2.277328e-1,-0.0473,false,3.879555e-2,1.176891e-1,4.154885e-2,1.070970e0,0.0000,1.017887,false,steps_complete,6.98,true,
+hllc,mc,hugoniot,6,0.9,0.5,40000,40000,2.407467e-1,2.884904e-1,-0.0786,false,4.804712e-2,1.155347e-1,5.367782e-2,1.117191e0,0.0000,0.992824,false,steps_complete,6.86,true,
+hllc,mc,hugoniot,10,0,0.2,100000,100000,1.900981e-1,1.561041e-1,0.0856,false,3.560261e-2,8.529642e-2,2.039031e-2,5.727196e-1,0.0000,0.979610,false,steps_complete,17.11,true,
+hllc,mc,hugoniot,10,0.1,0.2,100000,100000,2.426164e-1,1.525229e-1,0.2016,false,3.839028e-2,1.169231e-1,2.701797e-2,7.037711e-1,0.0000,1.001469,false,steps_complete,16.57,true,
+hllc,mc,hugoniot,10,0.2,0.2,100000,100000,2.641779e-1,1.171852e-1,0.3530,false,3.940568e-2,1.280611e-1,8.527285e-3,2.163974e-1,0.0000,0.998335,false,steps_complete,11.14,true,
+hllc,mc,hugoniot,10,0.3,0.2,100000,100000,2.521507e-1,1.592101e-11,10.1997,true,3.579257e-2,1.289996e-1,3.990552e-7,1.114911e-5,0.0000,1.000000,false,steps_complete,10.88,true,
+hllc,mc,hugoniot,10,0.4,0.2,100000,100000,2.350322e-1,2.867091e-13,11.9137,true,2.887173e-2,1.304003e-1,4.696810e-7,1.626785e-5,0.0000,1.000000,false,steps_complete,11.38,true,
+hllc,mc,hugoniot,10,0.5,0.2,100000,100000,2.223372e-1,0.000000e0,inf,true,2.760345e-2,1.299761e-1,2.593469e-7,9.395452e-6,1.0000,1.000000,false,steps_complete,15.90,true,
+hllc,mc,hugoniot,10,0.6,0.2,100000,1800,2.186718e-1,0.000000e0,inf,false,3.344058e-2,1.280967e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.30,false,K-A4 non-physical state
+hllc,mc,hugoniot,10,0.7,0.2,100000,1800,2.276222e-1,0.000000e0,inf,false,3.988550e-2,1.251565e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.29,false,K-A4 non-physical state
+hllc,mc,hugoniot,10,0.8,0.2,100000,1800,2.508199e-1,0.000000e0,inf,false,4.574330e-2,1.210649e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.28,false,K-A4 non-physical state
+hllc,mc,hugoniot,10,0.9,0.2,100000,1800,2.861197e-1,0.000000e0,inf,false,5.148863e-2,1.169591e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.31,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0,0.1,200000,5900,1.929682e-1,8.617791e-2,0.3501,false,3.598243e-2,7.420431e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.98,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.1,0.1,200000,3700,2.701910e-1,1.182818e-1,0.3588,false,6.250520e-2,1.650054e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.59,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.2,0.1,200000,3600,2.830207e-1,1.353817e-1,0.3203,false,5.925124e-2,1.562554e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.57,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.3,0.1,200000,3600,2.841016e-1,1.394146e-1,0.3092,false,4.990877e-2,1.439203e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.58,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.4,0.1,200000,3500,2.833108e-1,1.173853e-1,0.3826,false,4.078791e-2,1.405604e-1,1.084584e-1,2.659083e0,8.0000,1.108458,true,nonphysical,0.54,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.5,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.03,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.6,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.02,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.7,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.02,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.8,0.1,200000,3500,3.047992e-1,1.111565e-1,0.4381,false,5.072303e-2,1.232842e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.56,false,K-A4 non-physical state
+hllc,mc,hugoniot,20,0.9,0.1,200000,3500,3.267577e-1,1.081132e-1,0.4803,false,5.463181e-2,1.180459e-1,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.54,false,K-A4 non-physical state
