@@ -18,7 +18,8 @@ sharing no file with it.
 > PASS inside bands fixed before the sweep ran, and the four-rung grid ladder
 > passes all 18 of its convergence gates; the sixth point — the strongest
 > expansion, M₁ = 5 turned through 20° — goes NON-PHYSICAL and is WITHHELD,
-> not gated.** 172 gated checks, 0 gated failures, 12 of 12 cases present. No
+> not gated.** 332 checks of which 200 are gated, 0 gated failures, 12 of 12
+> cases present. No
 > band was widened to accommodate the failure. See [The one point this
 > benchmark does not gate](#the-one-point-this-benchmark-does-not-gate).
 
