@@ -67,11 +67,13 @@
 
 use cfd_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin};
 use cfd_eos::{Eos, IdealGas};
+use cfd_solver::diagnostics::{max_rel_drift, rho_stats, totals, ENERGY, MASS, TOTAL_NAMES};
 use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_verify::Results;
 use field_core::{
     FieldDefaultPlugins, FieldRegistry, FvMesh, UniformMesh, UniformMeshConfig, Vec3,
 };
@@ -109,111 +111,17 @@ const BAND_RANK_INVARIANCE: f64 = 1e-12;
 const STEPS: usize = 1000;
 
 // ─── CSV result sink ─────────────────────────────────────────────────────────
-
-/// Collects `gate,case,metric,value,band,status` rows and reports overall pass.
-struct Results {
-    gate: &'static str,
-    rows: Vec<String>,
-    failed: usize,
-    checks: usize,
-}
-
-impl Results {
-    fn new(gate: &'static str) -> Self {
-        Self {
-            gate,
-            rows: Vec::new(),
-            failed: 0,
-            checks: 0,
-        }
-    }
-
-    /// A gated row: `value <= band` is the PASS condition.
-    fn check(&mut self, case: &str, metric: &str, value: f64, band: f64) -> bool {
-        let pass = value.is_finite() && value <= band;
-        self.checks += 1;
-        if !pass {
-            self.failed += 1;
-        }
-        println!(
-            "  {:<34} {:<22} {:>12.4e}  <= {:>8.1e}   {}",
-            case,
-            metric,
-            value,
-            band,
-            if pass { "PASS" } else { "FAIL" },
-        );
-        self.rows.push(format!(
-            "{},{},{},{:.17e},{:.17e},{}",
-            self.gate,
-            case,
-            metric,
-            value,
-            band,
-            if pass { "PASS" } else { "FAIL" }
-        ));
-        pass
-    }
-
-    /// An ungated row: recorded and printed, never a FAIL. Used for the
-    /// diagnostics that are *not* conservation statements (wall momentum
-    /// impulse, refinement-face counts, …) so they cannot silently become a
-    /// gate nobody derived a band for.
-    fn note(&mut self, case: &str, metric: &str, value: f64) {
-        println!(
-            "  {:<34} {:<22} {:>12.4e}  (diagnostic)",
-            case, metric, value
-        );
-        self.rows.push(format!(
-            "{},{},{},{:.17e},,DIAGNOSTIC",
-            self.gate, case, metric, value
-        ));
-    }
-
-    /// Fail the gate outright with no numeric band — used for non-vacuity
-    /// preconditions ("this run really did straddle a refinement jump").
-    fn require(&mut self, case: &str, metric: &str, ok: bool, detail: f64) {
-        self.checks += 1;
-        if !ok {
-            self.failed += 1;
-        }
-        println!(
-            "  {:<34} {:<22} {:>12.4e}  precondition  {}",
-            case,
-            metric,
-            detail,
-            if ok { "PASS" } else { "FAIL" }
-        );
-        self.rows.push(format!(
-            "{},{},{},{:.17e},,{}",
-            self.gate,
-            case,
-            metric,
-            detail,
-            if ok { "PASS" } else { "FAIL" }
-        ));
-    }
-
-    fn finish(self, out: &std::path::Path) -> bool {
-        std::fs::create_dir_all(out).expect("create results dir");
-        let path = out.join(format!("{}.csv", self.gate));
-        let mut text = String::from("gate,case,metric,value,band,status\n");
-        for r in &self.rows {
-            text.push_str(r);
-            text.push('\n');
-        }
-        std::fs::write(&path, text).expect("write results csv");
-        println!(
-            "\n{}: {}/{} checks passed  -> {}",
-            self.gate,
-            self.checks - self.failed,
-            self.checks,
-            if self.failed == 0 { "PASS" } else { "FAIL" }
-        );
-        println!("wrote {}", path.display());
-        self.failed == 0
-    }
-}
+//
+// `Results` — the `gate,case,metric,value,band,status` sink with its three row
+// kinds (gated `check`, ungated `note`, non-vacuity `require`) — now lives in
+// the `cfd_verify` crate, with unit tests for the rules it enforces, including
+// the one that matters most here: a `require` row whose precondition came back
+// with no data FAILS, rather than letting the gated rows beside it report a
+// vacuous PASS. See `crates/cfd_verify/src/lib.rs`.
+//
+// The bands above stay in this file: the sink is generic machinery, a band is a
+// claim about *this* discretisation and belongs next to the gate that derives
+// it.
 
 // ─── Shared problem setup ────────────────────────────────────────────────────
 
@@ -341,39 +249,6 @@ fn require_serial(app: &App, gate: &str) {
 
 // ─── Gate 1a: free-stream preservation on the uniform FIELD mesh ─────────────
 
-/// Max relative per-component deviation of every owned cell from `u0`.
-///
-/// Each component is normalised by its own magnitude in `u0`, which is why the
-/// free-stream state has all three velocity components non-zero: a zero
-/// reference would make the normalisation meaningless.
-fn max_rel_drift<M: FvMesh>(mesh: &M, state: &CfdState, u0: &ConsVar) -> f64 {
-    let scale = [
-        u0.rho.abs(),
-        u0.rho_u.abs(),
-        u0.rho_v.abs(),
-        u0.rho_w.abs(),
-        u0.rho_e.abs(),
-    ];
-    let mut worst = 0.0f64;
-    for c in 0..mesh.n_cells_total() {
-        if !mesh.is_local_cell(c) {
-            continue;
-        }
-        let u = state.u[c];
-        let d = [
-            u.rho - u0.rho,
-            u.rho_u - u0.rho_u,
-            u.rho_v - u0.rho_v,
-            u.rho_w - u0.rho_w,
-            u.rho_e - u0.rho_e,
-        ];
-        for k in 0..5 {
-            worst = worst.max(d[k].abs() / scale[k]);
-        }
-    }
-    worst
-}
-
 fn gate_freestream_uniform(out: &std::path::Path) -> bool {
     let mut res = Results::new("freestream_uniform");
     println!("── Gate 1a: free-stream preservation, uniform FIELD mesh ──");
@@ -435,24 +310,6 @@ fn gate_freestream_uniform(out: &std::path::Path) -> bool {
 
 // ─── Gate 2: discrete conservation in a closed box ───────────────────────────
 
-/// Totals `(mass, px, py, pz, energy)` over owned cells.
-fn totals<M: FvMesh>(mesh: &M, state: &CfdState) -> [f64; 5] {
-    let mut t = [0.0f64; 5];
-    for c in 0..mesh.n_cells_total() {
-        if !mesh.is_local_cell(c) {
-            continue;
-        }
-        let v = mesh.cell_volume(c);
-        let u = state.u[c];
-        t[0] += u.rho * v;
-        t[1] += u.rho_u * v;
-        t[2] += u.rho_v * v;
-        t[3] += u.rho_w * v;
-        t[4] += u.rho_e * v;
-    }
-    t
-}
-
 /// An **off-centre** pressure/density blob at rest. Off-centre on purpose: a
 /// centred blob would make the net wall pressure impulse vanish by symmetry and
 /// the momentum row would then be measuring the symmetry of the discretisation,
@@ -480,26 +337,6 @@ fn blob_ic(eos: IdealGas, extent: [f64; 3]) -> impl Fn(Vec3) -> ConsVar + Send +
     }
 }
 
-/// `(min, max, mean)` density over owned cells — the non-vacuity probe. A gate
-/// run on a state that never leaves its initial uniform value conserves
-/// perfectly and proves nothing.
-fn rho_stats<M: FvMesh>(mesh: &M, state: &CfdState) -> (f64, f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    let mut sum = 0.0;
-    let mut n = 0.0;
-    for c in 0..mesh.n_cells_total() {
-        if !mesh.is_local_cell(c) {
-            continue;
-        }
-        lo = lo.min(state.u[c].rho);
-        hi = hi.max(state.u[c].rho);
-        sum += state.u[c].rho;
-        n += 1.0;
-    }
-    (lo, hi, sum / n)
-}
-
 fn gate_conservation(out: &std::path::Path) -> bool {
     let mut res = Results::new("conservation");
     println!("── Gate 2: discrete conservation in a closed box ──");
@@ -516,7 +353,6 @@ fn gate_conservation(out: &std::path::Path) -> bool {
     let eos = IdealGas::air();
     let h = 1.0 / 32.0;
     let extent = [32.0 * h, 32.0 * h, 8.0 * h];
-    let names = ["mass", "momentum_x", "momentum_y", "momentum_z", "energy"];
 
     for &scheme in &[Scheme::Hllc, Scheme::Rusanov, Scheme::MusclMinmod] {
         for &box_kind in &["slipwall", "periodic"] {
@@ -540,14 +376,22 @@ fn gate_conservation(out: &std::path::Path) -> bool {
                 let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
                 let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
                 let state = reg.get::<CfdState>().unwrap();
-                let (lo, hi, mean) = rho_stats(&*mesh, &state);
-                (totals(&*mesh, &state), (hi - lo) / mean)
+                (
+                    totals(&*mesh, &state),
+                    rho_stats(&*mesh, &state).relative_spread(),
+                )
             };
             // Momentum starts at exactly zero (the blob is at rest), so it needs a
             // dimensional scale of its own: M0 * a0, the box mass times the
             // reference sound speed. Mass and energy normalise by themselves.
             let a0 = (1.4 * 101_325.0 / 1.225f64).sqrt();
-            let scale = [q0[0], q0[0] * a0, q0[0] * a0, q0[0] * a0, q0[4]];
+            let scale = [
+                q0[MASS],
+                q0[MASS] * a0,
+                q0[MASS] * a0,
+                q0[MASS] * a0,
+                q0[ENERGY],
+            ];
 
             advance(&mut app, STEPS);
 
@@ -555,8 +399,8 @@ fn gate_conservation(out: &std::path::Path) -> bool {
                 let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
                 let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
                 let state = reg.get::<CfdState>().unwrap();
-                let (lo, hi, mean) = rho_stats(&*mesh, &state);
-                (totals(&*mesh, &state), lo, (hi - lo) / mean)
+                let rho = rho_stats(&*mesh, &state);
+                (totals(&*mesh, &state), rho.min, rho.relative_spread())
             };
 
             let case = format!("{}/{}", scheme.name(), box_kind);
@@ -580,9 +424,9 @@ fn gate_conservation(out: &std::path::Path) -> bool {
                 let drift = (q1[k] - q0[k]).abs() / scale[k];
                 let is_momentum = (1..=3).contains(&k);
                 if is_momentum && !periodic {
-                    res.note(&case, names[k], drift);
+                    res.note(&case, TOTAL_NAMES[k], drift);
                 } else {
-                    res.check(&case, names[k], drift, BAND_CONSERVATION);
+                    res.check(&case, TOTAL_NAMES[k], drift, BAND_CONSERVATION);
                 }
             }
         }
@@ -637,7 +481,7 @@ fn gate_conservation_negative_control(out: &std::path::Path, leak: f64) -> bool 
         let state = reg.get::<CfdState>().unwrap();
         totals(&*mesh, &state)
     };
-    let drift = (q1[0] - q0[0]).abs() / q0[0];
+    let drift = (q1[MASS] - q0[MASS]).abs() / q0[MASS];
     // Deliberately inverted logic: the *expected* outcome is that the band is
     // exceeded. `check` is reused so the CSV row format stays uniform; the
     // gate's own verdict is the negation.

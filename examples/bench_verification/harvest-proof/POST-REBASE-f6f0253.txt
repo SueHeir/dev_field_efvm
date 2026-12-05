@@ -1,0 +1,55 @@
+==============================================================================
+1. CSV result rows, full {:.17e} precision
+==============================================================================
+  -- results_default/ --
+  IDENTICAL  results_default/conservation.csv  (61 lines)
+  IDENTICAL  results_default/conservation_negative_control.csv  (2 lines)
+  IDENTICAL  results_default/freestream_uniform.csv  (19 lines)
+  -- results/ --
+  IDENTICAL  results/freestream_amr_np1.csv  (34 lines)
+  IDENTICAL  results/freestream_amr_np2.csv  (34 lines)
+  IDENTICAL  results/freestream_amr_np4.csv  (34 lines)
+  IDENTICAL  results/vortex_np1_rank0.csv  (4097 lines)
+  IDENTICAL  results/vortex_np2_rank0.csv  (2049 lines)
+  IDENTICAL  results/vortex_np2_rank1.csv  (2049 lines)
+  IDENTICAL  results/vortex_np4_rank0.csv  (1025 lines)
+  IDENTICAL  results/vortex_np4_rank1.csv  (1025 lines)
+  IDENTICAL  results/vortex_np4_rank2.csv  (1025 lines)
+  IDENTICAL  results/vortex_np4_rank3.csv  (1025 lines)
+  IDENTICAL  results/vortex_ranks_np1.csv  (7 lines)
+  IDENTICAL  results/vortex_ranks_np2.csv  (7 lines)
+  IDENTICAL  results/vortex_ranks_np4.csv  (7 lines)
+  IDENTICAL  results/vortex_summary_np1.csv  (2 lines)
+  IDENTICAL  results/vortex_summary_np2.csv  (2 lines)
+  IDENTICAL  results/vortex_summary_np4.csv  (2 lines)
+
+==============================================================================
+2. Gate transcripts (stdout), line by line
+==============================================================================
+  IDENTICAL  default_conservation-control.log  (4 lines)
+  IDENTICAL  default_conservation.log  (66 lines)
+  IDENTICAL  default_freestream-uniform.log  (21 lines)
+  IDENTICAL  freestream_amr_np1.log  (37 lines)
+  IDENTICAL  freestream_amr_np2.log  (37 lines)
+  IDENTICAL  freestream_amr_np4.log  (37 lines)
+  IDENTICAL  mac_default.log  (98 lines)
+  IDENTICAL  p4est_multirank_np1.log  (8 lines)
+  IDENTICAL  p4est_multirank_np2.log  (8 lines)
+  IDENTICAL  p4est_multirank_np4.log  (8 lines)
+  IDENTICAL  restart_determinism_np1.log  (6 lines)
+  IDENTICAL  restart_determinism_np2.log  (6 lines)
+  IDENTICAL  vortex_ranks_np1.log  (10 lines)
+  IDENTICAL  vortex_ranks_np2.log  (10 lines)
+  IDENTICAL  vortex_ranks_np4.log  (10 lines)
+
+==============================================================================
+3. Exit codes
+==============================================================================
+  IDENTICAL  exitcodes.txt  (12 lines)
+  IDENTICAL  exitcodes_default.txt  (4 lines)
+  before mac: ['EXITCODE freestream-uniform = 0', 'EXITCODE conservation = 0', 'EXITCODE conservation-control = 0']
+  after mac: ['EXITCODE freestream-uniform = 0', 'EXITCODE conservation = 0', 'EXITCODE conservation-control = 0']
+
+==============================================================================
+VERDICT: ALL IDENTICAL
+==============================================================================

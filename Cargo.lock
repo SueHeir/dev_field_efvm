@@ -182,6 +182,10 @@ name = "cfd_test_harness"
 version = "0.1.0"
 
 [[package]]
+name = "cfd_verify"
+version = "0.1.0"
+
+[[package]]
 name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -226,6 +230,7 @@ dependencies = [
  "cfd_solver",
  "cfd_state",
  "cfd_steady",
+ "cfd_verify",
  "field_amr",
  "field_core",
  "field_p4est",
