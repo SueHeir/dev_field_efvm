@@ -403,6 +403,17 @@ because the vortex decays non-exponentially. `sweep.py --verdict` therefore
 reports every pair at the largest crossing count both members reached, and both
 tables below are at such a count.
 
+Both tables are **regenerated, not transcribed**: `sweep.py --tables` emits them
+as markdown from `results/*.csv` alone, with the same definitions `--verdict`
+gates on (`λ_X(n) = −ln(X(n)/X(0))/n`, `kept = X(n)/X(0)`,
+`entropy = ⟨ρs⟩(n) − ⟨ρs⟩(0)`), and no compute. They were hand-transcribed until
+2026-12-05, which made them the one place in this benchmark where a number could
+drift from the data without anything noticing — every other number in the
+write-up is in a CSV, in the verdict log, or derived from one of those at
+generate time by [`bench.toml`](bench.toml). (The generator's first run
+reproduced the hand-written tables cell for cell, so nothing here changed
+meaning; the point is that from now on it cannot.)
+
 **first-order HLLC, compared at a common 47 crossings** (the furthest 256²
 reached):
 
@@ -674,8 +685,9 @@ examples/bench_vortex_order/sweep.py --plan
 examples/bench_vortex_order/sweep.py --build
 examples/bench_vortex_order/sweep.py --run
 
-# apply the pre-stated bands, then regenerate the committed plots
+# apply the pre-stated bands, regenerate the README's tables, then the plots
 examples/bench_vortex_order/sweep.py --verdict        # exits 1 while any FAIL stands
+examples/bench_vortex_order/sweep.py --tables         # section 4's tables, as markdown
 examples/bench_vortex_order/sweep.py --plot           # needs matplotlib
 
 # one expensive case on its own, with a bigger budget: this is how the two

@@ -8,6 +8,7 @@ Four stages, each a separate invocation so nothing can lose a finished case:
     sweep.py --build    # cargo build --release, once per Mac host
     sweep.py --run      # launch every case concurrently, split across the Macs
     sweep.py --verdict  # apply the bands in config.toml to results/*.csv
+    sweep.py --tables   # regenerate the README's equal-crossing tables (no compute)
     sweep.py --plot     # regenerate plots/ from results/*.csv (no compute)
 
 Why it is shaped this way
@@ -515,6 +516,76 @@ def verdict() -> int:
     print(f"\nwrote {VERDICT_LOG}")
     return rc
 
+
+def tables() -> int:
+    """README section 4's two equal-crossing gate-2 tables, from the CSVs.
+
+    These tables were hand-transcribed until 2026-12-05, which made them the one
+    place in this benchmark where a number could drift from the data without
+    anything noticing -- every other number in the write-up is either in a CSV,
+    in the verdict log, or derived from one of those at generate time by
+    `bench.toml`. They are regenerated here, with exactly the definitions
+    `--verdict` gates on:
+
+        lambda_X(n) = -ln(X(n)/X(0)) / n      per crossing, over n crossings
+        kept        = X(n)/X(0)
+        entropy     = <rho s>(n) - <rho s>(0)
+
+    A per-crossing decay rate is only comparable between two grids at the SAME
+    crossing count, because the decay is not exponential: lambda over 50
+    crossings and lambda over 26 are different quantities. So each combination's
+    table is built at the largest crossing count EVERY resolution in it reached,
+    which is what makes a capped 256^2 run usable rather than misleading.
+
+    No compute and no Mac: it reads results/*.csv only.
+    """
+    import math
+    series: dict[tuple[str, int], dict[int, dict]] = {}
+    for p in sorted(RESULTS.glob("longtime_*.csv")):
+        for r in read_csv(p):
+            if r["combo"] == "SUMMARY":
+                continue
+            series.setdefault((r["combo"], int(r["n"])), {})[int(r["crossing"])] = r
+    if not series:
+        print("no longtime_*.csv in results/", file=sys.stderr)
+        return 1
+    for combo in sorted({c for c, _ in series}):
+        ns = sorted(n for c, n in series if c == combo)
+        common = min(max(series[(combo, n)]) for n in ns)
+        print(f"\n### `{combo}`, compared at a common {common} crossings "
+              f"(resolutions {ns})\n")
+        print(r"| N | peak \|ω\| kept | core depth kept | λ_ω / crossing | "
+              r"λ_deficit / crossing | cumulative entropy production |")
+        print("|---|---|---|---|---|---|")
+        lam = {}
+        for n in ns:
+            row, zero = series[(combo, n)][common], series[(combo, n)][0]
+            kw = float(row["peak_vorticity"]) / float(zero["peak_vorticity"])
+            kd = float(row["peak_density_deficit"]) / float(zero["peak_density_deficit"])
+            ds = float(row["mean_rho_s"]) - float(zero["mean_rho_s"])
+            lw, ld = -math.log(kw) / common, -math.log(kd) / common
+            lam[n] = (lw, ld, ds)
+            print(f"| {n} | {kw:.2%} | {kd:.2%} | {lw:.4e} | {ld:.4e} | {ds:.4e} |")
+        for a, b in zip(ns, ns[1:]):
+            deg = lam[b][0] <= 0.0
+            rw = "inf (no measurable decay)" if deg else f"{lam[a][0] / lam[b][0]:.3f}"
+            rd = f"{lam[a][1] / lam[b][1]:.3f}"
+            re_ = f"{lam[a][2] / lam[b][2]:.3f}" if lam[b][2] else "inf"
+            print(f"\nratio {a} -> {b}: lambda_w {rw}, lambda_deficit {rd}, "
+                  f"entropy production {re_}")
+        print("\nover each run's OWN crossing count (the summary table):")
+        for n in ns:
+            s_ = series[(combo, n)]
+            last = max(s_)
+            row, zero = s_[last], s_[0]
+            kw = float(row["peak_vorticity"]) / float(zero["peak_vorticity"])
+            kd = float(row["peak_density_deficit"]) / float(zero["peak_density_deficit"])
+            ds = float(row["mean_rho_s"]) - float(zero["mean_rho_s"])
+            print(f"| `{combo}` | {n} | {last} | {kw:.2%} | {kd:.2%} | "
+                  f"{-math.log(kw) / last:.4e} | {-math.log(kd) / last:.4e} | {ds:.4e} |")
+    return 0
+
+
 # ── Plots ────────────────────────────────────────────────────────────────────
 
 def signal_norms(cfg: dict) -> dict[str, float]:
@@ -655,6 +726,9 @@ def main() -> int:
                     help="with --run, override every selected case's wall-clock cap")
     ap.add_argument("--verdict", action="store_true")
     ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--tables", action="store_true",
+                    help="regenerate README section 4's equal-crossing gate-2 "
+                         "tables from results/*.csv; no compute")
     a = ap.parse_args()
     if a.plan:
         plan(); return 0
@@ -665,9 +739,11 @@ def main() -> int:
     rc = 0
     if a.verdict:
         rc |= verdict()
+    if a.tables:
+        rc |= tables()
     if a.plot:
         rc |= plot()
-    if not (a.verdict or a.plot):
+    if not (a.verdict or a.plot or a.tables):
         ap.print_help(); return 64
     return rc
 
