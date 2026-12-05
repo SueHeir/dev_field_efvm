@@ -1,0 +1,22 @@
+[mac-run] host=mini-2 slot=8/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
+[mac-run] synced worktree in 0s
+# Gate 2: Taylor-Maccoll cone in r-z
+# evidence tier: VALIDATION (Taylor-Maccoll ODE, integrated independently)
+# reference: Taylor & Maccoll 1933, doi:10.1098/rspa.1933.0017; Anderson, Modern
+#            Compressible Flow 3rd ed. sec. 10.4
+# M_inf = 8  theta_c = 20 deg  gamma = 1.4  inviscid  flux = muscl_hllc
+# hoop source: ON
+# reference: beta = 23.1727 deg  p_w/p_inf = 12.253950  M_w = 4.3188  Cp_w = 0.251204
+# grid: 832 x 80 = 66560 cells   logical d = 0.001201   H_outer = 0.096098  shear = 0.363970
+# PASS BAND: |E_p| <= 0.02, |beta_num - beta_ref| <= 0.5 deg
+# HARD WALL CLOCK at 1200.0s, t = 0.46694 of 0.75000 (12605 steps)
+
+# t_final = 0.466943 of 0.750000   steps = 12605   wall = 1200.0s  (wall_clock)
+# density-residual reduction: 1.06 orders over 62 samples
+p_surf_num/p_inf   = 12.215621     (reference at the wall: 12.253950)
+E_p (matched theta) = -0.00311    band +-0.02      PASS
+beta_num = 23.1809 deg (spread 0.0063 deg)   beta_ref = 23.1727 deg   d = +0.0082 deg   band +-0.5   PASS
+L1(p)/p_inf: all = 2.696639e-1  smooth(excl. 3 cells at shock) = 2.157061e-1
+# VERDICT: WITHHELD(wall_clock)
+# wrote /tmp/axisym_cone_m8_t20_n80_2654538.json
+# host=Elizabeths-Mac-Mini-2 rc=0
