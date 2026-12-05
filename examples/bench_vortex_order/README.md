@@ -96,7 +96,7 @@ first, which is exactly the quantity a plume or wake calculation cares about.
 | gate | configuration | parallelism |
 |---|---|---|
 | **1 — order** | ladder 32², 64², 128², 256², 512²; one domain crossing (`t = 10`); L1 and L2 of (ρ − ρ_exact) and of s; combinations {1st-order, MUSCL+monotonized-central} × {HLLC, Rusanov}, plus MUSCL+minmod with HLLC as a diagnostic; SSP-RK3; CFL 0.4 at **every** level | serial, periodic |
-| **2 — long-time** | 50 domain crossings (`t = 500`) at 64² and 128², and a **partial** run at 256² (see the WITHHELD note in §4); peak \|ω\|, peak density deficit `1 − min ρ`, and `⟨ρ s⟩` sampled at every crossing; MUSCL+MC+HLLC, with 1st-order HLLC as the dissipation contrast; **CFL 0.4 held fixed across resolutions** | serial, periodic |
+| **2 — long-time** | 50 domain crossings (`t = 500`) at 64², 128² and 256²; peak \|ω\|, peak density deficit `1 − min ρ`, and `⟨ρ s⟩` sampled at every crossing; **both** MUSCL+MC+HLLC and 1st-order HLLC at **all three** resolutions, so the dissipation contrast is available at every rung; **CFL 0.4 held fixed across resolutions**. The two 256² runs are capped short of 50 crossings (26 and 47) — see the WITHHELD note in §4 | serial, periodic |
 | **3 — ranks** | 128², 200 fixed SSP-RK3 steps, CFL 0.4, np = 1, 2, 4, 8; global L1 density error compared across rank counts, both as a relative deviation and bitwise | `mpirun`, **transmissive** sides |
 
 Gate 3 cannot be periodic. FIELD has ordinary adjacent-rank halo links and **no
@@ -161,7 +161,27 @@ the binary, failing on a disagreement), and `sweep.py --plot` regenerates the
 three figures from them alone.
 
 **Headline: 2 of the 4 gated combinations in gate 1 FAIL, the first-order
-contrast in gate 2 FAILs, and MUSCL FAILs gate 3 outright. No band was widened.**
+contrast in gate 2 FAILs at *both* mesh doublings, and MUSCL FAILs gate 3
+outright. 12 gated points are not PASS. No band was widened.**
+
+The three results worth carrying away, in order of how much they should change
+what the repo does:
+
+1. **MUSCL + monotonized-central + HLLC is genuinely second-order on smooth
+   flow** (gate 1: 1.956 / 2.000 / 2.078 / 2.146) and carries a vortex a very
+   long way (gate 2: 78 % of peak vorticity after 50 crossings at 128²). The
+   repo's *default* limiter is `Minmod`, which is measured here at 1.67 — so the
+   second-order claim belongs to `MonotonizedCentral` by name, not to "the MUSCL
+   path".
+2. **MUSCL is not rank-count invariant** (gate 3): at 128² on 8 ranks its density
+   error is **7.3× its own serial value**, because `cfd_solver` drops to first
+   order on every rank-partition seam. A production MUSCL run on many ranks is
+   not getting the accuracy result 1 measured, and no other gate in this repo
+   would have caught it.
+3. **The first-order path's long-time dissipation does not converge under
+   refinement at all** between 64² and 256² (gate 2): three grids spanning 4×
+   give per-crossing vorticity decay rates agreeing to 2 %. Refining it buys
+   nothing for a flow that has to be carried any distance.
 
 ### Gate 1 — MUSCL+HLLC passes everything; both first-order rows fail, and that failure is the result
 
@@ -291,54 +311,149 @@ Two further observations, recorded rather than gated:
   which is why this benchmark gates `MonotonizedCentral` by name and the repo's
   default (`Minmod`) is not second order on smooth flow.
 
-### Gate 2 — how much vortex survives 50 crossings
+### Gate 2 — how much vortex survives a long advection
 
-**Gate 2: long-time dissipation summary**
+**Gate 2: long-time dissipation summary** (each row over the crossings it
+actually reached; see the WITHHELD note and the equal-crossing tables below,
+which are what the comparisons are made on)
 
 | combination | N | crossings run | peak \|ω\| kept | core depth kept | λ_ω / crossing | λ_deficit / crossing | entropy production |
 |---|---|---|---|---|---|---|---|
 | `first-hllc` | 64 | 50 | 1.11% | 5.08% | 8.9999e-02 | 5.9604e-02 | 1.0501e-02 |
 | `first-hllc` | 128 | 50 | 0.99% | 4.68% | 9.2249e-02 | 6.1229e-02 | 1.0486e-02 |
+| `first-hllc` | 256 | 47 (**WITHHELD** past this) | 1.11% | 4.74% | 9.5848e-02 | 6.4861e-02 | 1.0486e-02 |
 | `muscl-mc-hllc` | 64 | 50 | 21.99% | 22.21% | 3.0296e-02 | 3.0089e-02 | 8.1628e-03 |
 | `muscl-mc-hllc` | 128 | 50 | 78.23% | 72.60% | 4.9099e-03 | 6.4041e-03 | 3.7411e-03 |
-| `muscl-mc-hllc` | 256 | 7 (**WITHHELD** past this) | 102.23% | 99.97% | -3.1492e-03 | 3.6627e-05 | 1.5488e-04 |
+| `muscl-mc-hllc` | 256 | 26 (**WITHHELD** past this) | 104.62% | 98.53% | -1.7360e-03 | 5.6812e-04 | 5.5704e-04 |
 
 **This is the quantitative answer to "how much plume or wake can this solver
 carry".** With MUSCL+MC+HLLC at 128² — 12.8 cells per vortex core radius — the
-vortex still has **78% of its peak vorticity and 73% of its core depth after 50
+vortex still has **78 % of its peak vorticity and 73 % of its core depth after 50
 domain crossings** (500 time units, 5× longer than Yee et al.'s longest run).
-Halve the resolution to 64² and that collapses to 22% and 22%. The first-order
-flux is in a different regime entirely: **1% of its peak vorticity and 5% of its
-core depth survive, and at 128² it is no better than at 64²** — the vortex is
-destroyed within about five crossings either way (visible as the near-vertical
-blue curve in the plot).
+Halve the resolution to 64² and that collapses to 22 % and 22 %. Double it to
+256² and, 26 crossings in, the vortex is **essentially undamaged**: 98.5 % of its
+core depth, and a centred-difference peak \|ω\| still reading 104.6 % of its
+t = 0 value — i.e. below what that diagnostic can resolve as decay at all.
 
-That last point is also a recorded **FAIL**: the pre-stated band requires the
-per-crossing decay rate to fall by a factor ≥ 2.5 per mesh doubling, and for
-`first-hllc` the ratio λ_ω(64)/λ_ω(128) is **0.976** (λ_deficit: 0.973) — the
-dissipation is not converging *at all* between those two grids. For
-`muscl-mc-hllc` the same ratios are **6.17** and **4.70**, comfortably inside the
-band and consistent with a second-order scheme. The first-order numbers are the
-same saturation story as gate 1, seen through a different diagnostic: a scheme
-that has already destroyed the vortex cannot destroy it less by being refined.
+The first-order flux is in a different regime entirely: **about 1 % of its peak
+vorticity and 5 % of its core depth survive at every one of the three
+resolutions.** The vortex is destroyed within about five crossings whether there
+are 64, 128 or 256 cells per side (the near-vertical blue curves in the plot).
 
-**Entropy production is positive at every resolution and falls with refinement**
-(1.050e-2 for first-order at both 64² and 128²; 8.163e-3 → 3.741e-3 for MUSCL
-from 64² to 128²), which is the discrete second law holding and the dissipation
-converging. Note that entropy production is *cumulative*, so the 256² figure
-(1.549e-4) is over 7 crossings and not comparable with the 50-crossing ones; at
-7 crossings 128² stands at 7.161e-4, so 256² is 4.62× lower over the same
-interval.
+#### The two gated ratios, and the one that FAILs
+
+A per-crossing decay rate is only comparable between two grids at the **same
+crossing count** — λ over 50 crossings and λ over 26 are not the same quantity,
+because the vortex decays non-exponentially. `sweep.py --verdict` therefore
+reports every pair at the largest crossing count both members reached, and both
+tables below are at such a count.
+
+**first-order HLLC, compared at a common 47 crossings** (the furthest 256²
+reached):
+
+| N | peak \|ω\| kept | core depth kept | λ_ω / crossing | λ_deficit / crossing | cumulative entropy production |
+|---|---|---|---|---|---|
+| 64 | 1.11% | 5.08% | 9.5743e-02 | 6.3392e-02 | 1.0501e-02 |
+| 128 | 1.00% | 4.67% | 9.8073e-02 | 6.5175e-02 | 1.0486e-02 |
+| 256 | 1.11% | 4.74% | 9.5848e-02 | 6.4861e-02 | 1.0486e-02 |
+
+Those three λ_ω values agree to **2 %** across a **4× refinement**. The ratios
+the band is applied to are λ_ω(64)/λ_ω(128) = **0.976** and
+λ_ω(128)/λ_ω(256) = **1.023** (λ_deficit: 0.973 and 1.005) against a required
+**≥ 2.5** per mesh doubling. Both are recorded **FAIL**.
+
+This is the sharpest result in the whole benchmark, and the extra resolution is
+what makes it sharp. Two grids agreeing could be a coincidence of two badly
+chosen rungs; three grids spanning 4× that agree to 2 % cannot. The statement
+this earns is:
+
+> The first-order path's long-time dissipation **does not converge under mesh
+> refinement at all** in the range 64²–256². Refining it does not make it carry
+> a vortex further; it only makes it destroy the vortex at the same rate using
+> more cells.
+
+The mechanism is the same saturation gate 1 found, seen through a different
+diagnostic: a scheme that has already destroyed the vortex within five crossings
+cannot destroy it less by being refined. **Cumulative entropy production says the
+same thing from the other side** — 1.0501e-02, 1.0486e-02, 1.0486e-02 at the
+three resolutions, identical to four digits. The total entropy produced has
+stopped being a property of the scheme's dissipation *rate* and become a property
+of the vortex's own entropy content: all of it is eventually converted, whatever
+the grid. That is the opposite of the converging-dissipation behaviour the band
+was written to detect.
+
+**MUSCL + MC + HLLC, compared at a common 26 crossings** (the furthest 256²
+reached):
+
+| N | peak \|ω\| kept | core depth kept | λ_ω / crossing | λ_deficit / crossing | cumulative entropy production |
+|---|---|---|---|---|---|
+| 64 | 41.85% | 39.18% | 3.3505e-02 | 3.6040e-02 | 6.5976e-03 |
+| 128 | 97.30% | 88.56% | 1.0516e-03 | 4.6716e-03 | 2.3000e-03 |
+| 256 | 104.62% | 98.53% | -1.7360e-03 | 5.6812e-04 | 5.5704e-04 |
+
+Here the dissipation *does* converge, fast: λ_deficit falls by **7.71×** from 64²
+to 128² and by **8.22×** from 128² to 256², both comfortably past the ≥ 2.5 band
+and both faster than the 4× a formally second-order scheme would give. λ_ω falls
+by 31.9× from 64² to 128² and then goes **negative** at 256², which the gate
+records as "no measurable decay" rather than as a number — see the diagnostic
+caveat below. Entropy production falls 6.598e-3 → 2.300e-3 → 5.570e-4 over the
+same interval, i.e. by 2.87× then 4.13×, and is positive everywhere.
+
+So both gated `muscl-mc-hllc` ratios **PASS**, and both `first-hllc` ratios
+**FAIL**. The pre-stated band was not moved to achieve either.
+
 No run went non-physical: ρ > 0 and p > 0 at every sampled crossing, at every
-resolution.
+resolution, for both schemes.
 
-**WITHHELD: 50 crossings at 256².** The 256² case reached **7 of 50 crossings** before its 1800 s wall-clock cap. One crossing at 256² costs ~230 s on a Mac mini, so 50 of them is ~3.2 h of single-threaded wall clock — outside this benchmark's budget. What the 7 crossings do say is clean and worth having: at 256² the vortex is **essentially undamaged** — 99.97 % of its core depth remains, and the centred-difference peak |ω| reads 102.23 % of its t = 0 value, i.e. below what that diagnostic can resolve as decay. Compared at the **same 7 crossings** (the comparison `sweep.py --verdict` makes, because comparing a 50-crossing rate with a 7-crossing one would not be comparing the same quantity), λ_deficit falls by a factor of **13.2** from 128² to 256² — well past the ≥ 2.5 band and consistent with better than second-order convergence of the dissipation. The gated λ_ω test passes degenerately (λ_ω(256) ≤ 0 = "no measurable decay"), which is why the better-conditioned λ_deficit ratio is reported next to it. **A follow-up goal is proposed to run 256² to the full 50 crossings**, and the entry is recorded as WITHHELD rather than PASS.
+#### WITHHELD: the last crossings at 256²
 
-A caveat on the vorticity diagnostic: centred differences on the discrete field
-can read a peak |ω| a few per cent *above* its t = 0 value for the first few
-crossings before decaying (visible at 128² in the plot). That is a property of
-the diagnostic and of the initial projection, not a physical spin-up; the entropy
-curve, which has no such freedom, rises monotonically from zero throughout.
+Neither 256² case reached 50 crossings. `muscl-mc-hllc` reached **26 of 50** and
+`first-hllc` **47 of 50**, both stopped by a declared 5400 s wall-clock cap
+rather than by anything going wrong; each wrote its CSV after every crossing, so
+what they did reach is complete data and not a truncated file.
+
+The reason is cost, and it is worth stating as a number because it is a fact
+about this solver rather than about this benchmark: at 256² one crossing costs
+**~208 s** for MUSCL+MC+HLLC and **~115 s** for first-order HLLC on a Mac mini,
+single-threaded. Fifty crossings is therefore **~2.9 h** and **~1.6 h** of
+sequential wall clock, and a long-time advection cannot be split across ranks or
+cores the way the order ladder can — it is one sequential time integration. That
+is the whole reason this is WITHHELD rather than run: the goal that produced this
+benchmark had a 3 h budget for all three gates. `sweep.py`'s case matrix now
+carries those measured costs as its 256² caps, and `sweep.py --run --only
+g2-muscl256 --cap 16000` finishes the gated one.
+
+What the shortfall does and does not cost:
+
+- **It costs nothing for the comparisons.** Both are made at a crossing count
+  every member of the pair reached (47 and 26 above), so no capped run is
+  compared against a complete one.
+- **It costs the `first-hllc` FAIL nothing.** By crossing 5 the vortex is already
+  gone at all three resolutions; crossings 48–50 cannot change a rate that has
+  been flat for forty.
+- **It does cost the `muscl-mc-hllc` 256² row its headline number.** "98.5 % of
+  the core depth survives 26 crossings" is a weaker claim than the 50-crossing
+  one, and because MUSCL's decay is *not* flat, it cannot be extrapolated. The
+  128² curve lost 12 further percentage points of core depth between crossing 26
+  and 50, so the 256² figure at 50 crossings will be lower than 98.5 % by an
+  unknown amount. A follow-up goal is proposed to run it out.
+- **It leaves λ_ω(256) degenerate.** At 26 crossings the centred-difference peak
+  \|ω\| at 256² is still *above* its t = 0 value, so λ_ω is negative and the
+  gated λ_ω ratio passes by the "no measurable decay" rule rather than on a
+  measured number. That is why λ_deficit — which is positive and
+  well-conditioned at every resolution — is reported beside it, and why the
+  8.22× figure above is quoted from λ_deficit. Carrying 256² further is what
+  would turn that into a real measurement; the previous attempt stopped at 7
+  crossings and this one reaches 26, which moved λ_ω(256) from -3.15e-03 to
+  -1.74e-03 — toward zero, but not yet through it.
+
+A caveat on the vorticity diagnostic itself: centred differences on the discrete
+field can read a peak \|ω\| a few per cent *above* its t = 0 value for many
+crossings before decaying (104.6 % at 256², 97.3 % at 128² at crossing 26). That
+is a property of the diagnostic and of the initial projection — the t = 0
+reference is itself a centred difference of a projected field, not the analytic
+peak — and not a physical spin-up. The entropy curve, which has no such freedom,
+rises monotonically from zero throughout at every resolution.
 
 ### Gate 3 — first-order is rank-invariant to a reduction-order tolerance; **MUSCL is not**
 
@@ -356,6 +471,20 @@ curve, which has no such freedom, rises monotonically from zero throughout.
 | `muscl-mc-hllc` | 8 | 6.18548904866183190e-04 | `0x3f4444c3a89fce2b` | 6.316e+00 |
 
 Band: max relative deviation ≤ 1e-12. `first-hllc` **PASS** (5.115e-15, not bitwise — the four bit patterns differ). `muscl-mc-hllc` **FAIL** (6.316, i.e. 7.3× the serial error at 8 ranks).
+
+**Reproduced bitwise after the solver changed under it.** This branch was merged
+up to a `main` that had meanwhile landed a new conservative viscous energy flux
+and the test-harness MPI gate in `cfd_solver`, so every number above was
+originally produced against a different solver than the one in the tree. Gate 3
+was re-run at np = 1, 2, 4 and 8 on `mini-1` after the merge and all eight L1
+values came back **bit-identical** — the same eight IEEE-754 patterns in the
+table, not merely equal to tolerance
+([`results/log/g3c.log`](results/log/g3c.log), diffed against
+`results/ranks_np*.csv`). Gates 1 and 2 are inviscid and so cannot be reached by
+a viscous-flux change, but that is an argument; gate 3's bitwise reproduction is
+evidence. The whole workspace also builds `--locked` and
+`cargo test --release --workspace` is **89 passed / 0 failed** on `mini-2`
+([`results/log/post_merge_build_and_tests.log`](results/log/post_merge_build_and_tests.log)).
 
 **First-order HLLC: PASS, and explicitly *not* bitwise.** The four rank counts
 agree to a maximum relative deviation of **5.115e-15** — about 23 ULP at this
@@ -416,38 +545,53 @@ These are the reasons not to over-read the numbers above.
    *scheme*, not of an independently chosen timestep. The price is that the two
    error sources cannot be separated by this sweep: a run holding `dt` fixed
    while refining `h` would be needed to attribute the residual, and it is not
-   run here. This is stated as a limit, not resolved.
+   run here. This is stated as a limit, not resolved. It does, however, make the
+   `first-hllc` non-convergence in §4 a statement about the *scheme*: with CFL
+   fixed, dt fell by 4× across that ladder along with h, and the decay rate still
+   did not move, so the flat rate cannot be blamed on an independently chosen
+   timestep.
 3. **Gate 2 has no independent reference.** Yee et al. stop at 10 crossings of
    this box. The 50-crossing numbers are self-consistency only.
-4. **Gate 3 is not periodic and therefore not the same problem as gates 1–2.**
+4. **Neither 256² long-time run reached 50 crossings** (26 for MUSCL, 47 for
+   first-order; §4 states the cost that stopped them and what it does and does
+   not cost). The consequence that matters: the `muscl-mc-hllc` 256² row is a
+   26-crossing number, MUSCL's decay is *not* flat in time, so that row cannot
+   be extrapolated to 50 — the 128² curve lost a further 12 points of core depth
+   between crossing 26 and 50. And because peak \|ω\| at 256² is still above its
+   t = 0 discrete value at crossing 26, the gated λ_ω ratio for the 128²→256²
+   pair passes on the "no measurable decay" rule rather than on a measured decay
+   rate; the λ_deficit ratio (8.22×) is the one carrying real information there.
+   A long-time advection is one sequential time integration and cannot be split
+   across ranks or cores, so this is a wall-clock limit, not a parallelism one.
+5. **Gate 3 is not periodic and therefore not the same problem as gates 1–2.**
    It uses transmissive sides because FIELD cannot rank-wrap a periodic halo.
    The rank-invariance statement is about the solver's decomposition, not about
    the periodic problem.
-5. **Gate 3's MUSCL failure is a property of the scheme, not of MPI.**
+6. **Gate 3's MUSCL failure is a property of the scheme, not of MPI.**
    `cfd_solver::muscl_flux_system` reconstructs a face's far side only when
    `is_local_cell(other)`, and `compute_slopes_system` zeroes the slopes of every
    non-local cell, so every face on a rank-partition seam drops to first order.
    That is a documented accuracy caveat in `cfd_solver`; this gate measures its
    size. It is not fixed here.
-6. **Gate 3's verdict is taken from the CSVs, not from an exit status.** The
+7. **Gate 3's verdict is taken from the CSVs, not from an exit status.** The
    binary sees exactly one rank count per process, so no single process can
    compare rank counts; `sweep.py --verdict` makes that comparison. (The binary
    does exit cleanly: `grass_mpi::finalize_mpi()` is called on every rank and
    `mpirun` returns 0 at np = 1, 2, 4 and 8 — omitting that call is what makes
    OpenMPI 5.0.11's `prterun` report "exited without calling finalize" and
    return nonzero, which is how this was found.)
-7. **One mesh topology, no AMR, 2-D, inviscid.** Uniform Cartesian only. The
+8. **One mesh topology, no AMR, 2-D, inviscid.** Uniform Cartesian only. The
    p4est forest path has its own order test
    (`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`); this benchmark
    does not cover refinement seams, cut cells, or viscous walls.
-8. **The periodicity of Yee et al.'s own vortex runs is read from a scrambled
+9. **The periodicity of Yee et al.'s own vortex runs is read from a scrambled
    OCR, not quoted cleanly.** See the boundaries row of §1: the sentence is
    reconstructed from fragments of a scanned NASA/CR, cross-checked against two
    other fragments. Every *numeric* constant in that table is unambiguous in the
    OCR; this one sentence is not. Nothing in the three gates depends on it — the
    periodic square is this benchmark's own choice, declared as deviation (1) —
    but the claim "Yee et al. used periodic BCs" rests on that reconstruction.
-9. **Results are aarch64/macOS.** Every number was produced on the Mac minis
+10. **Results are aarch64/macOS.** Every number was produced on the Mac minis
    (`aarch64-apple-darwin`, Apple M6); the host of each run is recorded in
    `results/log/`. Floating-point results can differ in the last bits from
    x86_64/Linux, which is well inside every band here except gate 3's bitwise
@@ -467,16 +611,28 @@ examples/bench_vortex_order/sweep.py --build
 examples/bench_vortex_order/sweep.py --run
 
 # apply the pre-stated bands, then regenerate the committed plots
-examples/bench_vortex_order/sweep.py --verdict
-examples/bench_vortex_order/sweep.py --plot
+examples/bench_vortex_order/sweep.py --verdict        # exits 1 while any FAIL stands
+examples/bench_vortex_order/sweep.py --plot           # needs matplotlib
+
+# one expensive case on its own, with a bigger budget: this is how the two
+# WITHHELD 256-squared long-time runs get carried to 50 crossings without
+# re-running the other thirteen jobs
+examples/bench_vortex_order/sweep.py --run --only g2-muscl256 --cap 16000
+examples/bench_vortex_order/sweep.py --run --only g2-first256 --cap 9000
 ```
+
+`--verdict` is pure post-processing of the committed CSVs and needs no compute,
+but `--plot` needs `matplotlib`, which is not in elizabeth-hpc's system python:
+run it as `~/.venvs/bench/bin/python3 examples/bench_vortex_order/sweep.py
+--plot` (that is the interpreter the committed figures were produced with).
 
 A single case, by hand:
 
 ```bash
 cargo build --release --bin bench_vortex_order --features mpi_uniform
 ./target/release/bench_vortex_order order    examples/bench_vortex_order/config.toml --combo muscl-mc-hllc
-./target/release/bench_vortex_order longtime examples/bench_vortex_order/config.toml --case muscl-mc-hllc@256 --max-secs 3000
+./target/release/bench_vortex_order longtime examples/bench_vortex_order/config.toml --case muscl-mc-hllc@256 --max-secs 16000
+./target/release/bench_vortex_order longtime examples/bench_vortex_order/config.toml --case first-hllc@256    --max-secs 9000
 mpirun -np 4 ./target/release/bench_vortex_order ranks examples/bench_vortex_order/config.toml
 ```
 
