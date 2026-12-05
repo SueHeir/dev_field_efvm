@@ -94,6 +94,12 @@ the signature of round-off rather than of an `O(Δr)` source error. Full table i
 > artifact's own, and the host claim is dropped rather than guessed. Both the old
 > and the new worst-case values pass the `1e-12` band by more than four orders of
 > magnitude, so the verdict is unchanged — only its traceability is.
+>
+> One positive piece of evidence on provenance: re-running
+> `bench_axisym_freestream` on mini-2 against this branch merged onto `main`
+> reproduces the committed `out/freestream.json` **digit-for-digit in all 16
+> cases**, which is what an `aarch64` artifact would do and is not what the
+> dropped `x86_64-linux` attribution would predict.
 
 ## Gate 2 — Taylor–Maccoll cone
 

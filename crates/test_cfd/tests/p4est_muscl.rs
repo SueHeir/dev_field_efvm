@@ -5,6 +5,16 @@
 //! (2) MUSCL is **less dissipative** than the 1st-order flux — it retains a
 //! higher peak pressure after the same number of steps.
 //! Integration test (own process) for `MPI_Init`.
+//!
+//! Both `#[test]`s in this binary create p4est/MPI state (`ForestGrid::new` builds
+//! a `p4est` over the process communicator; the `App` adds an `MpiCommBackend` and
+//! all-reduces the CFL `dt`), and libtest runs them concurrently. The production
+//! path only ever calls MPI from one thread per process, which is all
+//! `MPI_THREAD_SINGLE` — the level `grass_mpi`'s `mpi::initialize()` obtains —
+//! permits, so each test takes the process-wide gate in
+//! `cfd_test_harness::serialize_mpi` as its first statement. That is the same
+//! defect, and the same fix, measured for the `cfd_solver` lib tests in
+//! `examples/VERIFICATION.md`.
 
 use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas};
@@ -63,7 +73,7 @@ fn run_box(muscl: bool, steps: usize) -> (f64, f64) {
     app.add_resource(RiemannFluxResource(Arc::new(Rusanov)));
     app.add_resource(TimeIntegratorResource(Arc::new(EulerIntegrator)));
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false, muscl });
+    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false });
     app.add_resource(MusclSlopes::default());
     app.add_resource(SlopeLimiter::default()); // minmod — the historical MUSCL limiter
     // Closed box: slip walls on all six sides ⇒ no boundary mass flux.
@@ -124,6 +134,7 @@ fn run_box(muscl: bool, steps: usize) -> (f64, f64) {
 
 #[test]
 fn muscl_preserves_uniform_flow_on_the_forest() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     // Uniform field everywhere ⇒ every minmod slope is 0 ⇒ reconstruction is the
     // cell value ⇒ MUSCL must hold uniform flow exactly, just like 1st order.
     let layout = ForestLayout {
@@ -153,7 +164,7 @@ fn muscl_preserves_uniform_flow_on_the_forest() {
     app.add_resource(RiemannFluxResource(Arc::new(Rusanov)));
     app.add_resource(TimeIntegratorResource(Arc::new(EulerIntegrator)));
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false, muscl: true });
+    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false });
     app.add_resource(MusclSlopes::default());
     app.add_resource(SlopeLimiter::default()); // minmod — the historical MUSCL limiter
     app.add_resource(BoundaryRegistry::default()); // outflow
@@ -194,6 +205,7 @@ fn muscl_preserves_uniform_flow_on_the_forest() {
 
 #[test]
 fn muscl_conserves_mass_and_is_less_dissipative_than_first_order() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let steps = 40;
     let (mass0, _) = run_box(true, 0); // initial mass
     let (mass_muscl, peak_muscl) = run_box(true, steps);

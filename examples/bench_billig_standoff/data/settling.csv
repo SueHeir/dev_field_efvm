@@ -1,0 +1,13 @@
+host,target,mach,cells_per_radius,steady,stop_reason,flowthroughs_run,flowthroughs_to_plateau,osc_rel_final,osc_amplitude_ratio,resid_rho_final,resid_ratio,osc_efold_flowthroughs,flowthroughs_projected,classification
+Elizabeths-Mac-Mini-2,aarch64-macos,4.0,10,True,plateau,11.98,11.98,6.199559e-04,0.6195,2.953204e-05,0.4939,2.00,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,4.0,20,True,plateau,13.02,13.02,9.820872e-04,0.3857,3.081789e-04,0.5183,1.58,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,4.0,40,True,plateau,13.19,13.19,1.690130e-03,0.8167,5.400773e-03,0.2807,7.88,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,4.0,80,False,wall_cap,9.26,nan,2.901592e-03,nan,1.618337e-02,nan,nan,nan,CUT-SHORT
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,10,True,plateau,10.45,10.45,4.634335e-04,nan,3.859186e-05,nan,nan,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,20,True,plateau,12.57,12.57,1.355576e-03,0.4243,5.011656e-04,0.6183,1.50,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,40,True,plateau,18.18,18.18,1.024524e-03,0.1314,7.649051e-04,0.1946,2.01,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,80,False,wall_cap,9.95,nan,5.609252e-04,nan,5.918436e-03,nan,nan,nan,CUT-SHORT
+Elizabeths-Mac-Mini-2,aarch64-macos,8.0,10,True,plateau,16.69,16.69,1.347297e-03,0.4134,9.599410e-05,0.1145,3.76,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,8.0,20,True,plateau,96.86,96.86,1.642083e-03,0.2581,5.614885e-04,0.2744,32.06,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,8.0,40,True,plateau,17.28,17.28,1.171261e-03,0.1913,3.026546e-03,0.2485,2.20,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,8.0,80,False,wall_cap,10.07,nan,2.129617e-03,nan,7.801699e-03,nan,nan,nan,CUT-SHORT

@@ -132,10 +132,13 @@ dependencies = [
 name = "cfd_output"
 version = "0.1.0"
 dependencies = [
+ "cfd_boundary",
  "cfd_eos",
+ "cfd_solver",
  "cfd_state",
  "field_core",
  "grass_app",
+ "grass_scheduler",
 ]
 
 [[package]]
@@ -155,6 +158,7 @@ dependencies = [
  "cfd_output",
  "cfd_riemann",
  "cfd_state",
+ "cfd_test_harness",
  "field_core",
  "grass_app",
  "grass_mpi",
@@ -169,6 +173,27 @@ version = "0.1.0"
 dependencies = [
  "field_core",
 ]
+
+[[package]]
+name = "cfd_steady"
+version = "0.1.0"
+dependencies = [
+ "cfd_boundary",
+ "cfd_eos",
+ "cfd_riemann",
+ "cfd_solver",
+ "cfd_state",
+ "cfd_test_harness",
+ "field_core",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
+name = "cfd_test_harness"
+version = "0.1.0"
 
 [[package]]
 name = "cfg-if"
@@ -215,6 +240,7 @@ dependencies = [
  "cfd_riemann",
  "cfd_solver",
  "cfd_state",
+ "cfd_steady",
  "field_amr",
  "field_core",
  "field_p4est",
@@ -248,7 +274,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 [[package]]
 name = "field_amr"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#2d9e56c8c289c57c16c79c54e365357b0de64ff8"
 dependencies = [
  "field_core",
 ]
@@ -256,7 +282,7 @@ dependencies = [
 [[package]]
 name = "field_core"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#2d9e56c8c289c57c16c79c54e365357b0de64ff8"
 dependencies = [
  "field_derive",
  "grass_app",
@@ -269,7 +295,7 @@ dependencies = [
 [[package]]
 name = "field_derive"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#2d9e56c8c289c57c16c79c54e365357b0de64ff8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -279,7 +305,7 @@ dependencies = [
 [[package]]
 name = "field_p4est"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#2d9e56c8c289c57c16c79c54e365357b0de64ff8"
 dependencies = [
  "cc",
  "field_core",
@@ -659,6 +685,7 @@ dependencies = [
  "cfd_riemann",
  "cfd_solver",
  "cfd_state",
+ "cfd_test_harness",
  "field_amr",
  "field_core",
  "field_p4est",

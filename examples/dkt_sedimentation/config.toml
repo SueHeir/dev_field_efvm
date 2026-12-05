@@ -14,6 +14,17 @@
 #
 #   cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
 #       examples/dkt_sedimentation/config.toml
+#
+# 2026-12-05 -- VISCOUS-STRESS REVALIDATION. Commit eabf27d gave the momentum
+# operator the full Newtonian stress under Stokes' hypothesis,
+#   tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij,
+# in place of tau_ij = mu du_i/dx_j, and was scoped to unit tests. This case was
+# therefore re-run from scratch (mini-2, 1164 s): drafting 50.6%, kiss 3.53 cells
+# at t.u_g/d = 10.24, tumble 5.463d with overtake, max Mach 0.269 -- PASS, against
+# the same four thresholds below, none of which was touched. The old operator gave
+# 51.7% / 3.47 cells at 10.02 / 5.754d / 0.286. Largest relative move of the four
+# re-run viscous examples, and still an order of magnitude inside every gate.
+
 [grid]
 nx = 120
 ny = 390
@@ -40,10 +51,14 @@ range_cells = 3.0
 stiffness_scale = 150.0
 [solver]
 cfl = 0.3
-muscl = false
 [run]
 steps = 62000
 print_every = 2000
+# Hard wall-clock cap, checked before every step. A backstop, not a budget: the
+# whole 62000-step run takes ~20 min on an Apple M6, so 5400 s leaves 4x headroom
+# and only fires if something has gone badly wrong. A run that hits it exits 2
+# and reports WITHHELD, instead of being killed with nothing written down.
+wall_cap_seconds = 5400.0
 [validation]
 draft_close_frac = 0.4    # gap must close >=40% from the max approach gap (+ trailing catches up)
 # Kissing = closest surface approach within 0.5d (5 cells). A resolved IBM without

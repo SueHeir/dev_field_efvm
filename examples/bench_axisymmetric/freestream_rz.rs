@@ -176,7 +176,6 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
             cfl: 0.5,
             fixed_dt: None,
             viscous: false,
-            muscl: c.scheme == "muscl_hllc",
         }),
     );
     app.prepare();

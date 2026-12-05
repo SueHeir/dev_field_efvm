@@ -95,6 +95,10 @@ use cfd_solver::{
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
+use cfd_output::{
+    capture_movie_frame, finish_movie, fluid_density, DensityResidualMonitor, MovieConfig,
+    MovieField, MovieMeta, MovieWriterPlugin,
+};
 use cfd_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
@@ -111,6 +115,12 @@ enum Scheme {
     Rusanov,
     Hllc,
     MusclHllc,
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006). Added by the
+    /// `cfd-efvm-ausm-plus-up-flux` goal: Kitamura, Shima, Nakamura & Roe
+    /// (AIAA J 48(4), 2010) place the AUSM family best and HLLE worst for
+    /// hypersonic wall heating, so this is the row that says whether the new
+    /// flux survives the shock-stability gate HLLC fails.
+    Ausm,
 }
 
 impl Scheme {
@@ -119,6 +129,7 @@ impl Scheme {
             "rusanov" => Scheme::Rusanov,
             "hllc" => Scheme::Hllc,
             "muscl_hllc" => Scheme::MusclHllc,
+            "ausm" => Scheme::Ausm,
             _ => return None,
         })
     }
@@ -127,6 +138,7 @@ impl Scheme {
             Scheme::Rusanov => "rusanov",
             Scheme::Hllc => "hllc",
             Scheme::MusclHllc => "muscl_hllc",
+            Scheme::Ausm => "ausm",
         }
     }
 }
@@ -196,6 +208,13 @@ fn main() {
     // case that hits it stops where it is and records stop_reason = "wall_clock".
     // It is never reported as a PASS on a short run. 0 disables the cap.
     let max_seconds: f64 = arg("--max-seconds", "1800").parse().expect("--max-seconds");
+    // ── Movie (optional, read-only) ─────────────────────────────────────────
+    // `--movie <path>` records a `.cfdmovie` snapshot stream for
+    // `tools/render_movie.py`. Off by default, and provably inert when on: the
+    // `--movie-gate` mode of `sweep.py` runs the same case with and without it
+    // and compares this binary's JSON field by field.
+    let movie_path = arg("--movie", "");
+    let movie_every: u64 = arg("--movie-every", "50").parse().expect("--movie-every");
 
     // ── Geometry and grid ───────────────────────────────────────────────────
     let d = 1.0_f64;
@@ -258,7 +277,6 @@ fn main() {
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme == Scheme::MusclHllc,
     };
 
     let cyl = Cylinder { center_xy: [0.0, 0.0], radius };
@@ -304,14 +322,55 @@ fn main() {
         Scheme::MusclHllc => {
             app.add_plugins(MusclPlugin::<UniformMesh>::hllc());
         }
+        Scheme::Ausm => {
+            // Liou's cut-off Mach number is the free-stream Mach number. This
+            // case runs at M_inf = 10 or 20 and `M_0^2 = min(1, max(Mbar^2,
+            // M_co^2))`, so any M_inf >= 1 gives the same f_a = 1; passing 1.0
+            // is therefore exactly Liou's prescription here, not a shortcut.
+            app.add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up(1.0));
+        }
     }
     app.add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(cfg));
+    if !movie_path.is_empty() {
+        app.add_plugins(MovieWriterPlugin::<UniformMesh>::new(
+            MovieConfig::new(&movie_path)
+                .every_steps(movie_every)
+                .with_fields(vec![
+                    MovieField::Density,
+                    MovieField::Pressure,
+                    MovieField::Mach,
+                    MovieField::Schlieren,
+                    MovieField::Solid,
+                ])
+                .with_meta(
+                    MovieMeta::new(format!(
+                        "Mach {mach} cylinder bow shock — {}",
+                        scheme.label()
+                    ))
+                    .with("bench", "bench_carbuncle (cylinder)")
+                    .with("flux", scheme.label())
+                    .with("mach", format!("{mach}"))
+                    .with("cells_per_d", format!("{n}"))
+                    .with("cfl", format!("{cfl}")),
+                ),
+        ));
+    }
     app.prepare();
+    // The initial condition: no `Output` pass ever sees step 0, so the uniform
+    // freestream frame has to be asked for explicitly. Without it the movie
+    // opens on the first post-step state and the shock appears already formed.
+    if !movie_path.is_empty() {
+        capture_movie_frame::<UniformMesh>(&app);
+    }
 
     // ── March, tracking the density residual ────────────────────────────────
-    let mut rho_prev: Vec<f64> = Vec::new();
-    let mut resid: Vec<(u64, f64)> = Vec::new();
+    // The monitor is `cfd_output`'s, harvested from the version that used to be
+    // inline here: same RMS norm, same solid-cells-pinned-to-a-constant rule,
+    // same orders-of-reduction definition. The extra `|| now == steps` below is
+    // this benchmark's own cadence rule on top of the monitor's, so that the
+    // final state is always sampled whatever `--steps` is.
+    let mut resid = DensityResidualMonitor::new(resid_every);
     let mut nonphysical_at: Option<u64> = None;
     let mut last_step = 0u64;
     let t0 = Instant::now();
@@ -335,39 +394,43 @@ fn main() {
             continue; // mid-RK substep
         }
         last_step = now;
-        if now % resid_every != 0 && now != steps {
+        if !resid.due(now) && now != steps {
             continue;
         }
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.get::<CfdState>().expect("CfdState");
         let mask = reg.get::<SolidMask>().expect("SolidMask");
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        // The non-physical watch is deliberately *not* the `cfd_solver`
+        // positivity tripwire: that one is per-step and tests `p > 0`, which on
+        // this case is a different (stricter, and much more expensive) question
+        // than the `rho`/`rho_e` finiteness this grade has always used. Swapping
+        // it would move the Kitamura grade, so it stays as written. See the
+        // FOLLOWUP in the PR for the per-step version.
         let [ni, nj, nk] = mesh.dims();
-        let mut cur: Vec<f64> = Vec::with_capacity(ni * nj * nk);
         let mut bad = false;
         for k in 0..nk {
             for j in 0..nj {
                 for i in 0..ni {
-                    let c = mesh.idx(i, j, k);
-                    let u = &state.u[c];
+                    let u = &state.u[mesh.idx(i, j, k)];
                     if !u.rho.is_finite() || u.rho <= 0.0 || !u.rho_e.is_finite() {
                         bad = true;
                     }
-                    cur.push(if mask.solid[c] { 0.0 } else { u.rho });
                 }
             }
         }
         if bad && nonphysical_at.is_none() {
             nonphysical_at = Some(now);
         }
-        if rho_prev.len() == cur.len() {
-            let mut s = 0.0;
-            for (a, b) in cur.iter().zip(rho_prev.iter()) {
-                s += (a - b) * (a - b);
-            }
-            resid.push((now, (s / cur.len() as f64).sqrt()));
-        }
-        rho_prev = cur;
+        resid.sample(now, &fluid_density(&*mesh, &state, Some(&mask)));
+    }
+
+    // The last step is almost never a multiple of `--movie-every` (and a
+    // wall-clocked run stops wherever it stops), so ask for the final state
+    // explicitly. `capture_movie_frame` will not write a step twice.
+    if !movie_path.is_empty() {
+        capture_movie_frame::<UniformMesh>(&app);
+        finish_movie(&app, "# ");
     }
 
     // ── Diagnose the converged bow shock ────────────────────────────────────
@@ -482,13 +545,7 @@ fn main() {
     let standoff = front[j_stag].map(|(_, x)| -x - radius);
 
     // Residual reduction in orders of magnitude (reported only).
-    let orders = if resid.len() >= 2 {
-        let first = resid[0].1.max(f64::MIN_POSITIVE);
-        let lastr = resid.last().unwrap().1.max(f64::MIN_POSITIVE);
-        (first / lastr).log10()
-    } else {
-        f64::NAN
-    };
+    let orders = resid.orders();
 
     // Kitamura's 2 / 1 / 0 shock-robustness grade.
     let grade = if nonphysical_at.is_some() {
@@ -546,11 +603,8 @@ fn main() {
         }
         std::fs::write(format!("{out_prefix}_front.csv"), s).expect("write front csv");
 
-        let mut s = String::from("step,l2_drho\n");
-        for (st, r) in &resid {
-            s.push_str(&format!("{st},{r:.9e}\n"));
-        }
-        std::fs::write(format!("{out_prefix}_resid.csv"), s).expect("write resid csv");
+        std::fs::write(format!("{out_prefix}_resid.csv"), resid.to_csv())
+            .expect("write resid csv");
 
         // A coarse pressure field for the carbuncle plots (fluid cells only).
         let mut s = String::from("x,y,p_over_pinf\n");
@@ -680,8 +734,13 @@ fn main() {
         j.push_str("],\n");
         // Residual history: step, L2(drho)
         j.push_str("  \"resid\": [");
-        for (k, (st, r)) in resid.iter().enumerate() {
-            j.push_str(&format!("{}[{st},{r:.6e}]", if k == 0 { "" } else { "," }));
+        for (k, sample) in resid.history().iter().enumerate() {
+            j.push_str(&format!(
+                "{}[{},{:.6e}]",
+                if k == 0 { "" } else { "," },
+                sample.step,
+                sample.l2
+            ));
         }
         j.push_str("],\n");
         // Pressure field over fluid cells: x, y, p/p_inf

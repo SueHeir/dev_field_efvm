@@ -1,0 +1,280 @@
+# Registry fragment for examples/bench_sedov_blast/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Read from the committed out/*.json: the GATED mass-weighted front radius at
+# every level, the superseded contour radius at every level (kept because the
+# benchmark measured that locator to be defective and the measurement is part of
+# the record), the azimuthal asymmetries, the energy drifts of the uniform ladder
+# and of the two AMR runs, the cell counts of the AMR-vs-uniform pair, the exact
+# shock radius, lambda_front out of the committed reference constants, and the
+# positivity tripwire at the finest level. Bands come from the BANDS dict at the
+# top of this benchmark's own sweep.py.
+#
+# G1 compares |R_front - lambda_front r2| against 3 h, which is PER LEVEL and so
+# cannot be written as a module literal here; sweep.py owns that comparison and
+# the fitted order G1b gates. The per-level front errors are therefore declared
+# `gated = false` for the same reason the contour errors already were.
+#
+# The PASS/FAIL/WITHHELD ledger over 36 gated points, the 17 further RECORDED
+# points, and the fitted orders are produced by sweep.py's gating ACROSS the 13
+# committed files and are stored in no JSON; the same is true of the per-step
+# drift range, the AMR margin, the G1 asymptote and the binned peak. Those are
+# `quote`s: literals that must be present byte for byte in this benchmark's own
+# README, which is the full write-up. The generator stops if one of them is no
+# longer there -- it will not keep quoting a number the write-up has dropped.
+# Making these JSON reads means teaching sweep.py to emit its gate ledger as
+# JSON, which is a change to the benchmark, not to the index.
+#
+# Only the FINEST level's positivity tripwire is quoted in the row, because
+# that is the level the row's sentence is strongest about; the other three are
+# in the README's per-level table.
+
+[bench]
+name = "bench_sedov_blast"
+
+[[row]]
+manifest_id = "bench_sedov_blast"
+table = "validations"
+label = '''[bench_sedov_blast](bench_sedov_blast/README.md)'''
+col2 = '''analytical (exact self-similar Sedov, Kamm & Timmes LA-UR-07-2849 Tables 2/4/5)'''
+col3 = '''full (13 cases)'''
+evidence = "json"
+result = '''{verdict} — {ledger_pass} / {ledger_fail} / {ledger_withheld} of {ledger_total} GATED points, with {ledger_recorded} from the superseded locator and excluded from that count; all {n_cases} reach t = {t_final:.1f}, so the 4-level ladder ({n100:g}/{n200:g}/{n400:g}/{n800:g}^2) is measured. **No band was widened and two were tightened.** G1/G1b were re-declared against the **mass-weighted front radius** — the first moment in r of the swept-up shell mass above a {excess_floor:.1f} rho0 floor, compared against the exact solution's own value of the same functional, lambda_front = {lambda_front:.10f} times r2(t), computed from Kamm & Timmes' g(lambda) — and that declaration was committed and pushed **before any case was rerun**, at a band of 3h against the superseded 6h and a minimum fitted order of 0.7 against 0.5. The superseded iso-density gate is not deleted: sweep.py still computes it and prints it as G1*/G1b*, RECORDED, because this benchmark MEASURED that locator to be defective and the measurement is the evidence for the change — the outermost rho=2 crossing converges to the shock *front* and is compared against the contour radius {contour_gap} inside it, so its error converges first-order to 1/{sedov_ratio}−1 = {dr_limit} instead of to 0 (measured {rel100:+.2f} / {rel200:+.2f} / {rel400:+.2f} / {rel800:+.2f}% at t=1), with the rho=4 control converging to its own {dr_limit_rho4} and the 800^2 binned peak sitting at r = {binned_peak} against an exact r2 = {r2_exact:.5f}. PASS: **G1 at all 16 points** — {front100:+.3f} / {front200:+.3f} / {front400:+.3f} / {front800:+.3f}% at t=1, {front_cells} at every level and every gate time against a 3h band, {front_rays800:g} of 64 sectors everywhere — and **G1b fitted order {order_front}** against 0.7. Sharper than the band asked for: the front error is a pure function of h/r2(t), so two *different meshes at different times* with matched h/r2 agree to six figures ({similarity}). `L1` order {order_rho} (rho) / {order_p} (p) over four levels; G2b at 800^2 `L1(rho)/rho2` = {g2b_rho} and `L1(p)/P2` = {g2b_p} against a {g2b_band:.3f} band extrapolated from 100^2 *before* the run, which predicted "1.0%"; azimuthal asymmetry {asym400:.3f}% / {asym800:.3f}% at 400^2 / 800^2 (still measured on the superseded contour, by design); per-step positivity {pos_finest} at every level; energy drift {drift100:~.1e} → {drift800:~.1e} across the ladder, i.e. {per_step_lo}–{per_step_hi} **per step** — machine epsilon — against a {g5_band:~.0e} band that is absolute and so would fail at 1600^2 on round-off alone. The AMR-vs-uniform accuracy half passes **by {amr_margin}** (L1 ratio {l1_ratio} vs band {g6_band:.1f}) at {amr_cells:g} cells against {uni_cells:g} uniform — which is not a pass for AMR: the same run fails conservation, degrades symmetry to {amr_asym}, and, visible for the first time now that the locator has no O(1) bias, puts the front at {amr_front} instead of {uniform_front}. **The one FAIL is neither this benchmark's nor this solver's:** `field_amr`'s coarse/fine interface loses {amr_drift:~.1e} of total energy, growing monotonically, where an unrefined forest and every uniform mesh in the matrix lose {drift_noref:~.1e} to {drift800:~.1e} — reported as a finding against FIELD, not fixed.'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL, nothing WITHHELD**"
+reason = """The verdict is an aggregate over 36 gated points in 13 cases, of \
+which exactly one is a genuine defect (field_amr's coarse/fine energy loss); \
+the other defect this benchmark recorded, a wrong G1 reference value, was \
+corrected in the MEASUREMENT and its FAILs are kept as RECORDED points outside \
+the count. sweep.py owns that aggregation; re-deriving the one word here would \
+mean reimplementing it."""
+
+# ── the GATED locator: the mass-weighted front radius, one per level ───────
+# G1 gates |R_front - lambda_front r2| <= 3 h, which is per level and so has no
+# module-literal band here; sweep.py owns that comparison and the fitted order
+# G1b gates. Same reason the contour errors below are `gated = false`.
+[row.value.front100]
+file = "out/hllc_n100.json"
+path = "snapshots[-1].front_mw.rel_error"
+scale = 100.0
+gated = false
+[row.value.front200]
+file = "out/hllc_n200.json"
+path = "snapshots[-1].front_mw.rel_error"
+scale = 100.0
+gated = false
+[row.value.front400]
+file = "out/hllc_n400.json"
+path = "snapshots[-1].front_mw.rel_error"
+scale = 100.0
+gated = false
+[row.value.front800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].front_mw.rel_error"
+scale = 100.0
+gated = false
+# Part of G1: every sector must find a shell above the excess floor.
+[row.value.front_rays800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].front_mw.rays_found"
+gated = false
+# The exact constant the gate subtracts, out of the committed reference file the
+# generator script wrote and self-checked -- not retyped into this fragment.
+[row.value.lambda_front]
+file = "reference/sedov_constants.json"
+path = "lambda_front_mw"
+gated = false
+[row.value.excess_floor]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].front_mw.excess_floor"
+gated = false
+
+# ── SUPERSEDED contour radius errors, one per level: the defect, recorded ──
+[row.value.rel100]
+file = "out/hllc_n100.json"
+path = "snapshots[-1].contours[0].rel_error"
+band_py = "sweep.py:BANDS.G1b_order_min"
+scale = 100.0
+gated = false     # G1/G1b gate the FITTED ORDER of these, not each value
+[row.value.rel200]
+file = "out/hllc_n200.json"
+path = "snapshots[-1].contours[0].rel_error"
+scale = 100.0
+gated = false
+[row.value.rel400]
+file = "out/hllc_n400.json"
+path = "snapshots[-1].contours[0].rel_error"
+scale = 100.0
+gated = false
+[row.value.rel800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].contours[0].rel_error"
+scale = 100.0
+gated = false
+
+# ── azimuthal asymmetry (G3) ────────────────────────────────────────────────
+[row.value.asym400]
+file = "out/hllc_n400.json"
+path = "snapshots[-1].contours[0].asymmetry"
+band_py = "sweep.py:BANDS.G3_asym_floor"
+scale = 100.0
+[row.value.asym800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].contours[0].asymmetry"
+band_py = "sweep.py:BANDS.G3_asym_floor"
+scale = 100.0
+
+# ── energy conservation (G5) ────────────────────────────────────────────────
+[row.value.drift100]
+file = "out/hllc_n100.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+[row.value.drift800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+[row.value.drift_noref]
+file = "out/amr_n400_noref.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+# The defect: the refined forest, against the same band the others pass.
+[row.value.amr_drift]
+file = "out/amr_n400.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+
+# ── the AMR-vs-uniform pair (G6) ────────────────────────────────────────────
+[row.value.amr_cells]
+file = "out/amr_n400.json"
+path = "n_cells_total"
+gated = false
+[row.value.uni_cells]
+file = "out/ugen_n400.json"
+path = "n_cells_total"
+gated = false
+
+# ── case inputs and the exact reference ─────────────────────────────────────
+[row.value.t_final]
+file = "out/hllc_n800.json"
+path = "t_final"
+gated = false
+[row.value.r2_exact]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].r2_exact"
+gated = false
+[row.value.n100]
+file = "out/hllc_n100.json"
+path = "n_fine"
+gated = false
+[row.value.n200]
+file = "out/hllc_n200.json"
+path = "n_fine"
+gated = false
+[row.value.n400]
+file = "out/hllc_n400.json"
+path = "n_fine"
+gated = false
+[row.value.n800]
+file = "out/hllc_n800.json"
+path = "n_fine"
+gated = false
+
+[row.check.pos_finest]
+file = "out/hllc_n800.json"
+path = "positivity_violation"
+equals = "@null"
+pass_text = "clean"
+fail_text = "**VIOLATED**"
+
+[row.const.g2b_band]
+py = "sweep.py:BANDS.G2b_l1_rho_over_rho2"
+[row.const.g5_band]
+py = "sweep.py:BANDS.G5_energy_drift"
+[row.const.g6_band]
+py = "sweep.py:BANDS.G6_l1_ratio_max"
+
+# ── quotes: in the README, not in any JSON ──────────────────────────────────
+[row.quote.ledger_pass]
+file = "README.md"
+text = "35 PASS"
+[row.quote.ledger_fail]
+file = "README.md"
+text = "1 FAIL"
+[row.quote.ledger_withheld]
+file = "README.md"
+text = "0 WITHHELD"
+[row.quote.ledger_total]
+file = "README.md"
+text = "36"
+[row.quote.n_cases]
+file = "README.md"
+text = "13 cases"
+[row.quote.order_rho]
+file = "README.md"
+text = "0.710"
+[row.quote.order_p]
+file = "README.md"
+text = "0.788"
+[row.quote.g2b_rho]
+file = "README.md"
+text = "0.00896"
+[row.quote.g2b_p]
+file = "README.md"
+text = "0.00928"
+[row.quote.per_step_lo]
+file = "README.md"
+text = "1.3e-16"
+[row.quote.per_step_hi]
+file = "README.md"
+text = "5.0e-16"
+[row.quote.amr_margin]
+file = "README.md"
+text = "0.1%"
+[row.quote.l1_ratio]
+file = "README.md"
+text = "1.998"
+[row.quote.amr_asym]
+file = "README.md"
+text = "7.704%"
+[row.quote.contour_gap]
+file = "README.md"
+text = "9.4%"
+[row.quote.sedov_ratio]
+file = "README.md"
+text = "0.9061"
+[row.quote.dr_limit]
+file = "README.md"
+text = "+10.361%"
+[row.quote.dr_limit_rho4]
+file = "README.md"
+text = "+3.169%"
+[row.quote.binned_peak]
+file = "README.md"
+text = "0.745"
+[row.quote.ledger_recorded]
+file = "README.md"
+text = "17 further points RECORDED"
+[row.quote.order_front]
+file = "README.md"
+text = "1.071"
+[row.quote.front_cells]
+file = "README.md"
+text = "0.51 to 0.64 h"
+[row.quote.similarity]
+file = "README.md"
+text = "+1.960182%"
+[row.quote.amr_front]
+file = "README.md"
+text = "1.502 h"
+[row.quote.uniform_front]
+file = "README.md"
+text = "0.550 h"

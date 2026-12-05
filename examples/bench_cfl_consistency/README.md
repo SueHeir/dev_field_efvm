@@ -3,7 +3,21 @@
 **Status:** VALIDATION + VERIFICATION — two gates, both exit non-zero on failure
 **Evidence tier:** gate 1 = self-consistency (two code paths against each other);
 gate 2 = analytical (Shu isentropic vortex, exact Euler solution)
-**Mode:** `full` — needs `--features mpi_backend` and therefore a p4est install
+**Mode:** gate 1 is `smoke` — its own binary, no p4est, under a second, run on
+every CI push. Gate 2 is `full` — needs `--features mpi_backend` and therefore a
+p4est install, and takes nine to fifteen minutes depending on what else the
+box is running.
+
+| | binary | needs | wall clock | result file |
+|---|---|---|---|---|
+| **gate 1** — the two paths agree on `dt` | `bench_cfl_dt_agreement` | nothing beyond the default features | < 1 s | `results_dt.json` |
+| **gate 2** — observed order unchanged on both meshes | `bench_cfl_consistency` | `mpi_backend` + p4est | 9–15 min | `results.json` |
+
+The gate-1 body is `dt_agreement.rs`, included by `#[path]` from **both**
+binaries, so its band and its aspect-ratio ladder have exactly one definition.
+The full binary re-runs it as a cross-check and carries its own copy of the
+block in `results.json`; `sweep.py` compares the two case for case and refuses
+to plot if they disagree by more than 1e-15 relative.
 
 ![the two gates](plots/gates.png)
 
@@ -106,31 +120,129 @@ the forward-Euler bound carries over to it at the same `dt`.
 `faculty.washington.edu/rjl/pubs/wp3d/3d.pdf`, which is the version consulted;
 the journal version's numbering was not independently checked.*
 
+**Re-checked against that PDF on 2026-12-05**, page by page, by a second reader
+who had not written the paragraph above. The PDF's text layer does not extract
+(old dvips Type-3 fonts: both `pypdf` and `pymupdf` return mojibake), so the
+pages were rasterised and read. What is on them, by the preprint's own printed
+page numbers:
+
+**preprint p. 28** — heading `4 Stability`; **Eq. (60)**, the directional
+Courant numbers
+
+```text
+omega_1 = (dt/dx) max_p |lambda^p|,  omega_2 = (dt/dy) max_q |mu^q|,  omega_3 = (dt/dz) max_l |nu^l|
+```
+
+and **Eq. (61)**, `max(omega_1, omega_2, omega_3) <= 1`, introduced as "the best
+we can hope for with methods of the type developed here".
+
+**preprint p. 29** — **Eq. (64)**, the von Neumann criterion
+
+```text
+T(omega) = max_{xi,eta,theta} |T(xi,eta,theta,omega)| <= 1
+```
+
+followed by the heading `4.1 Scalar advection`.
+
+**preprint p. 30** — "consider the donor cell upwind method ... This is the
+wave-propagation Method (1,0,0) from Section 2", its amplification factor
+
+```text
+T^100 = 1 - omega_1(1 - e^{-i xi}) - omega_2(1 - e^{-i eta}) - omega_3(1 - e^{-i theta})
+```
+
+and then, displayed and **unnumbered** exactly as described above: "This donor
+cell method can be shown to be stable only when `omega_1 + omega_2 + omega_3
+<= 1`, which is more restrictive than our desired bound (61)", followed by
+`T(omega_d) = max(1, |1 - 6 omega_d|)` and "so that the method is only stable
+for `omega_d <= 1/3`".
+
+Every claim the paragraph above makes about the source holds, including that the
+sum condition carries no equation number and that it sits in Section 4.1. The
+journal version's numbering is still unchecked — it is paywalled and no copy is
+held locally — so the preprint remains the version of record for these numbers.
+
 ## What is gated (exactly two things)
 
-Both bands were written into `main.rs` before the first run.
+Gate 2's bands were written into `main.rs`, and gate 1's into `dt_agreement.rs`,
+before the first run of each.
 
 ### Gate 1 — the two paths agree on `dt`, to round-off
 
 On the **same** `UniformMesh`, filled with the **same** probe state, `cfl_system`
 and `cfl_generic_system` must return the same `dt`.
-**Band: relative difference <= 1e-13**, across three cell aspect ratios.
+**Band: relative difference <= 1e-13**, across five cell aspect ratios.
 
 The extents and cell counts are deliberately **non-dyadic**. A first draft used
 powers of two and the two paths agreed *bitwise*, because `V / S_i` was exact in
-binary — a true result, but a vacuous test. With `0.9/12`, `2.3/17`, `37/7` and
-friends, `V / S_i` genuinely rounds.
+binary — a true result, but a vacuous test. With `0.9/12`, `1.1/15`, `0.7/13`,
+`2.3/17`, `37/7` and friends, `V / S_i` genuinely rounds.
 
 | aspect `dx:dy:dz` | `(dx, dy, dz)` | `dt` structured | `dt` generic | rel. diff | `h_i` vs `spacing()` |
 |---|---|---|---|---|---|
 | 1 : 1 : 1 | (7.500000000e-2, 7.500000000e-2, 7.500000000e-2) | 5.129550966526e-3 | 5.129550966526e-3 | 0.000e0 | 1.850e-16 |
+| 1 : 2 : 4 | (7.333333333e-2, 1.466666667e-1, 2.933333333e-1) | 8.050374599960e-3 | 8.050374599960e-3 | 0.000e0 | 1.892e-16 |
+| 1 : 1 : 16 | (5.384615385e-2, 5.384615385e-2, 8.615384615e-1) | 5.047193258047e-3 | 5.047193258047e-3 | 0.000e0 | 1.289e-16 |
 | 1 : 1.76 : 0.37 | (7.692307692e-2, 1.352941176e-1, 2.818181818e-2) | 3.830899672942e-3 | 3.830899672942e-3 | 2.264e-16 | 2.051e-16 |
 | 1 : 0.011 : 58 | (9.090909091e-2, 1.000000000e-3, 5.285714286e0) | 2.065542432325e-4 | 2.065542432325e-4 | 0.000e0 | 1.527e-16 |
 
-**Worst relative difference 2.264e-16 <= 1e-13 → PASS.** The last column is a
-reported diagnostic, not a third gate: the worst relative error of the
-face-geometry `h_i = V/S_i` against the mesh's own `spacing(i, ..)`, over every
-interior cell — 1–2 ulp, as the box identity predicts.
+**Worst relative difference 2.264e-16 <= 1e-13, 5 of 5 cases complete → PASS.**
+
+The last column is a reported diagnostic, not a sixth gate: the worst relative
+error of the face-geometry `h_i = V/S_i` against the mesh's own
+`spacing(i, ..)`, over every interior cell — 1–2 ulp, as the box identity
+predicts. It is also what makes the gated column meaningful. Three of the five
+ratios give an **exactly zero** `dt` difference, because on those meshes the
+maximising cell and the final division coincide bit for bit; on those rungs the
+evidence that the test is not vacuous is this diagnostic being 1.3–1.9e-16
+rather than 0. `V/S_i` really does round; the `dt` it feeds just happens to
+round back to the same double.
+
+On `1:2:4` and `1:1:16` the ratios are **nominal, not bit-exact**. The extents
+are written as the exact rationals that put `dy/dx` at 2 and `dz/dx` at 4
+(resp. 1 and 16) in the reals — `Ly = 19.8/15` over `ny = 9` against
+`Lx = 1.1` over `nx = 15`, and so on — and each division then rounds
+independently, so the realised ratio is 2 and 4 to within an ulp. That is the
+point: the gate has to hold on geometry that rounds, and a ratio forced to be
+bit-exact would have to be built from dyadic extents, which is the vacuous case
+above.
+
+`1:1.76:0.37` and `1:0.011:58` are the two irregular ratios the gate was first
+written with, kept rather than replaced when `1:2:4` and `1:1:16` were added.
+Matching a three-ratio specification exactly by deleting them would have
+*reduced* the coverage of a gate that already passed.
+
+**Guards.** Each case carries a hard **30 s wall-clock cap** and reports a
+`stop_reason`. A case that overruns is recorded `"wall_clock_cap"`, the cases
+after it `"not_run"`, and the gate is **INCOMPLETE — exit 3**, never PASS and
+never FAIL (`bench_stokes_first`'s convention, so no harness can read an unrun
+case as a measured pass). `results_dt.json` is rewritten the moment each case
+finishes, with `"complete": false` until the last one lands, so a kill leaves
+every case that did finish on disk. Observed per-case wall clock is below the
+1 ms print resolution; the whole gate is 1 s including process start, so the cap
+has three orders of magnitude of headroom and hitting it means something is
+wrong rather than slow.
+
+**Why it is its own binary.** This claim needs no forest, no p4est, no MPI and
+no time integration — it is two scheduler passes over at most 2431 interior
+cells (5355 counting the `ng = 2` ghost layers the generic path walks).
+Bundled into the full binary it inherited `required-features = ["mpi_backend"]`
+and the quarter-hour order ladder, so `validation/run.sh` printed
+
+```text
+SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a
+binary with the gate above, which needs a forest mesh)
+```
+
+on any box without p4est, and the every-push `smoke` set never ran it at all.
+The cheapest check in the benchmark had the most expensive one's prerequisites.
+Split out (2026-12-05) it is a `smoke` gate.
+
+**Cross-target.** Measured on Elizabeths-Mac-Mini-2 (aarch64-apple-darwin,
+release) and on elizabeth-hpc (x86_64-unknown-linux-gnu, release). Every gated
+and every reported value is bit-identical across the two targets; the
+field-by-field comparison, and the second run's output file, are under
+*The cross-target comparison* in *Reproducing* below.
 
 ### Gate 2 — the observed order is unchanged on both meshes at matched CFL
 
@@ -175,8 +287,8 @@ estimate kept only as this audit's control.
 
 | run | path | steps to `t = 1` | L1(rho) |
 |---|---|---|---|
-| AMR forest, base 64 + level 1 (11264 cells) | `3(|V|+a)/V^(1/3)` (**before**) | **329** | 3.580167e-3 |
-| AMR forest, base 64 + level 1 (11264 cells) | `sum_i (|u_i|+a)/h_i` (**after**) | **233** | 3.580629e-3 |
+| AMR forest, base 64 + level 1 (11264 cells) | `3(\|V\|+a)/V^(1/3)` (**before**) | **329** | 3.580167e-3 |
+| AMR forest, base 64 + level 1 (11264 cells) | `sum_i (\|u_i\|+a)/h_i` (**after**) | **233** | 3.580629e-3 |
 | uniform 128x128x1 (same finest dx) | `cfl_system` (unchanged by this work) | **233** | 3.509199e-3 |
 
 **AMR / uniform step-count ratio: 1.4120 before, 1.0000 after.** The AMR run was
@@ -238,14 +350,91 @@ comm-thread-safety defect in code this benchmark does not own, it makes the CI
 step `Test workspace (mpi_backend + p4est AMR tests)` intermittently red, and it
 is recorded as a FOLLOWUP rather than patched here.
 
+### The gate split, later the same day
+
+The split of gate 1 into its own binary moved **no number and no band**. It
+changed which binary computes gate 1 and which file records it, and it added two
+aspect ratios to gate 1's ladder; `cfl_system`, `cfl_generic_system`,
+`inviscid_lambda`, `directional_cell_sizes` and the whole of gate 2 and the audit
+were not touched. The three aspect ratios that existed before the split
+reproduce their recorded digits exactly (`5.129550966526e-3`,
+`3.830899672942e-3`, `2.065542432325e-4` structured, and the same generic, with
+`h`-vs-`spacing` `1.850e-16` / `2.051e-16` / `1.527e-16`), and gate 2 reproduced
+its committed L1 ladder and fitted orders. The one thing that *did* change in
+`results.json` is gate 1's `cases` list: five entries instead of three, each now
+also carrying `n`, `dx`, `wall_secs` and `stop_reason`.
+
+**Fixed 2026-12-05**, in the follow-up goal `cfd-efvm-mpi-comm-test-thread-safety`
+and not by any change to this benchmark: the affected test binaries now take a
+process-wide MPI gate (`cfd_test_harness::serialize_mpi`), re-measured at 0/120
+aborts on each of two hosts against 5–8% with the gate off. The rates, the
+reproducer and the guarantee the production path relies on are recorded in
+[`examples/VERIFICATION.md`](../VERIFICATION.md).
+
+### Independent re-run of both gates, 2026-12-05
+
+Everything above was re-run from a clean worktree on **elizabeth-hpc**
+(x86_64-unknown-linux-gnu, release, `P4EST_PREFIX=~/.local/p4est-validation`),
+by a pass that had not produced any of the numbers it was checking.
+
+* **Gate 1** (`bench_cfl_dt_agreement`, default features, no p4est): `PASS`,
+  exit 0. Worst relative `dt` difference **2.264e-16** against the 1e-13 band,
+  5 of 5 cases `complete`. Every `dt_structured`, `dt_generic`, `rel_diff` and
+  `h_vs_spacing_rel` digit in `results_dt.json` came back **identical** to the
+  committed copy; the only fields that moved were `wall_secs`, which is the
+  per-case timing the cap is checked against. Build 29 s, gate itself 0.007 s
+  of measured case time.
+* **Gate 2 + the audit** (`bench_cfl_consistency`, `--features mpi_backend`):
+  `PASS`, exit 0, 9 min 03 s. Both L1 ladders, all eight step counts, both
+  fitted orders (0.842 / 0.878) and the gap (0.035) reproduced to every digit
+  recorded above, as did the audit's `329 -> 233` AMR steps against the uniform
+  run's `233` and the ratios `1.4120 -> 1.0000`. Again the only changed fields
+  in `results.json` were `wall_secs`.
+* **`sweep.py`** then regenerated `plots/gates.png` and `plots/step_counts.png`
+  from those two files and both PNGs came back **byte-identical** to the
+  committed images (`git status` reported no change to either), with its own
+  independent recomputation of the fitted orders and of both verdicts agreeing
+  with the binaries', and its 1e-15 cross-check of the two gate-1 blocks
+  passing.
+* **The citation** was re-checked page by page against the preprint — see the
+  table under *The estimate, and why it is a sum* above.
+* **Re-run again after rebasing onto today's `main`** (55 commits had landed on
+  `main` since this branch forked, one of which deleted `SolverConfig::muscl`
+  out from under the new gate's file). Both gates `PASS` again on the rebased
+  tree, every physics digit identical for a third time, both PNGs again
+  byte-identical, and only `wall_secs` moved. This run took 14 min 56 s against
+  the earlier 9 min 03 s because the build queue was saturated; the step counts
+  are bit-identical, so the spread is machine load, and the wall-time figures
+  above were widened to the measured range rather than left at the lucky one.
+* **The whole `smoke` set** (`validation/run.sh smoke`, which is what CI runs on
+  every push) was then run end to end on elizabeth-hpc, twice: `ALL VALIDATIONS
+  PASSED (mode=smoke)`, exit 0, in **5 min 54 s** before the rebase and **8 min
+  10 s** after it onto a `main` carrying two more smoke benchmarks. That is the
+  check that gate 1 is genuinely wired into the every-push set and not merely
+  runnable by hand — both runs reached `bench_cfl_dt_agreement` and printed
+  `PASS`, nothing else in the set regressed from having a gate inserted into
+  it, and the only file the whole smoke set left modified in the worktree was
+  `results_dt.json`, whose only changed fields were `wall_secs`.
+
+Nothing in this re-run moved a band, a gate verdict or a measured physics
+digit. Two documentation figures were corrected by it: the gate-2 wall time
+(estimated "about 8 minutes", measured 9 min 03 s) and the per-case cell count
+quoted in the cap's justification ("1755", which matched no mesh on the ladder;
+the largest is 2431 interior cells).
+
 ## Honest weakness
 
 - **Gate 1 is self-consistency, not physics.** It proves the two code paths
   compute the same number on a box; it cannot tell you the number is right. The
   *stability* claim rests on the citation above and on gate 2 not blowing up,
   not on an empirical search for the largest stable CFL. Finding that empirical
-  maximum on a strong-shock case is explicitly out of scope here and recorded as
-  a FOLLOWUP.
+  maximum on a strong-shock case is explicitly out of scope here, and is
+  FOLLOWUP 1 below.
+- **Gate 1 touches no forest cell at all.** That is the price of making it cheap
+  enough to run on every push: it is a `UniformMesh` gate, so it proves
+  `cfl_generic_system`'s *face-geometry* evaluation reduces to the structured one
+  on a box, not that it behaves on a hanging-node seam. The forest side of the
+  claim is carried only by gate 2, which is `full` mode and p4est-only.
 - **Gate 2 is smooth, inviscid, serial, and 2-D-in-a-slab.** It says nothing
   about shocks, about viscous CFL on a forest (the viscous spectral radius is
   still structured-only, on `cfl_system`), about dynamic regridding, or about
@@ -265,8 +454,73 @@ is recorded as a FOLLOWUP rather than patched here.
 
 ## Reproducing
 
-Needs p4est (`P4EST_PREFIX`), so `full` mode only; the Macs have no p4est, and
-this was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
+**Gate 1** needs nothing: default features, serial, no p4est, no `BENCH_PYTHON`,
+under a second. It is in the `smoke` set, so `validation/run.sh` with no
+argument runs it.
+
+```sh
+cargo run --release -p dev_field_efvm \
+  --bin bench_cfl_dt_agreement -- examples/bench_cfl_consistency/results_dt.json
+```
+
+Exit status **0** PASS, **1** FAIL (ran, outside the band), **3** INCOMPLETE (a
+per-case cap was hit).
+
+### The cross-target comparison
+
+The *Cross-target* note under gate 1 above pointed here, and until 2026-12-05
+there was nothing here to point at — the two runs had been made but the
+digit-level comparison had never been written down. It is below, and
+`results_dt_mac.json` is the second run's output, committed beside
+`results_dt.json` as the evidence for it.
+
+| | host | target | produced |
+|---|---|---|---|
+| `results_dt.json` | elizabeth-hpc | `x86_64-unknown-linux-gnu` | the verdict of record; what `validation/run.sh` and CI rewrite |
+| `results_dt_mac.json` | Elizabeths-Mac-Mini-2 | `aarch64-apple-darwin` | a snapshot, read by nothing; regenerate with the command below |
+
+Both are **PASS**, worst relative `dt` difference `2.264120212060268e-16` on
+each. Comparing the two files field by field at full `{:.17e}` precision:
+
+```text
+aspect         dt_structured   dt_generic     rel_diff  h_vs_spacing_rel
+1:1:1              IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:2:4              IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:1:16             IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:1.76:0.37        IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:0.011:58         IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+```
+
+Every gated and every reported value is **bit-identical across the two
+targets**, including the one non-zero `rel_diff`. That is a stronger result
+than the gate asks for and worth stating plainly: `V / S_i`, the one place this
+gate does arithmetic the structured path does not, rounds the same way on
+Apple silicon and on x86-64, so the 1e-13 band is not absorbing a
+target-dependent difference. It is not, however, evidence about any other
+target — two is two.
+
+```sh
+# from inside the worktree, on elizabeth-hpc
+~/projects/fleet/bin/mac-run \
+  --pull examples/bench_cfl_consistency/results_dt_mac.json -- \
+  'cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement \
+     -- examples/bench_cfl_consistency/results_dt_mac.json'
+
+python3 -c '
+import json
+a=json.load(open("examples/bench_cfl_consistency/results_dt.json"))["gate1_dt_consistency"]["cases"]
+b=json.load(open("examples/bench_cfl_consistency/results_dt_mac.json"))["gate1_dt_consistency"]["cases"]
+F=("dt_structured","dt_generic","rel_diff","h_vs_spacing_rel")
+for x,y in zip(a,b):
+    print(x["aspect"], ["IDENTICAL" if repr(x[f])==repr(y[f]) else "DIFFER" for f in F])
+'
+```
+
+`wall_secs` differs between the two files, as it does between any two runs; it
+is timing, and nothing compares it.
+
+**Gate 2** needs p4est (`P4EST_PREFIX`), so `full` mode only; the Macs have no
+p4est, and it was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
 
 ```sh
 export P4EST_PREFIX=$HOME/.local/p4est-validation
@@ -274,21 +528,56 @@ cargo run --release -p dev_field_efvm --features mpi_backend \
   --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
 ```
 
-Wall time: about 8 minutes on elizabeth-hpc, dominated by the forest base-N = 256
-ladder point (180224 cells, 941 steps).
+Wall time: **9 min 03 s to 14 min 56 s** on elizabeth-hpc
+(x86_64-unknown-linux-gnu, release, `/usr/bin/time`, 292 MB peak RSS),
+dominated by the forest base-N = 256 ladder point (180224 cells, 941 steps).
+Both ends of that range were measured on 2026-12-05 on the same box from the
+same tree: 9:02.69 with the box mostly idle (99% of one core), 14:56.25 with
+all four build-queue slots busy. The run is single-threaded, so the spread is
+contention for memory bandwidth and cores, not variance in the work done — the
+step counts are identical. Earlier revisions of this file said "about 8
+minutes", which is below even the quiet figure. It is a cost note, not a
+band, and anything in this range is normal.
 
-`sweep.py` regenerates both figures from the committed `results.json` and
-**independently recomputes** the fitted orders and both pass/fail decisions from
-the raw L1 values, refusing to plot if its verdict disagrees with the binary's:
+`sweep.py` regenerates both figures from the committed `results_dt.json` and
+`results.json` and **independently recomputes** the fitted orders and both
+pass/fail decisions from the raw L1 values, refusing to plot if its verdict
+disagrees with a binary's, if any gate-1 case is not `"complete"`, or if the two
+binaries' gate-1 blocks disagree by more than 1e-15 relative:
 
 ```sh
 $BENCH_PYTHON examples/bench_cfl_consistency/sweep.py            # replot only
-$BENCH_PYTHON examples/bench_cfl_consistency/sweep.py --run      # re-run the gate first
+$BENCH_PYTHON examples/bench_cfl_consistency/sweep.py --run      # re-run both gates first
 ```
 
 Membership, references and bands for the whole set are declared in
 [`validation/manifest.toml`](../../validation/manifest.toml);
 [`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+
+## FOLLOWUPs
+
+Named here because other files point at "the FOLLOWUP in
+`examples/bench_cfl_consistency/README.md`". None of these is in scope for this
+benchmark; each is a separate goal.
+
+1. **The empirical maximum stable CFL is not measured.** Gate 1 shows the two
+   paths agree on `dt`; the cited condition says `omega_1 + omega_2 + omega_3
+   <= 1`, so `CFL = 1` *should* be the limit. Nothing here bisects for the
+   largest CFL at which a strong-shock case survives, on either mesh. That
+   bisection is deliberately **out of scope** of this benchmark — it needs a
+   shock case, many runs and a blow-up criterion, none of which this gate has —
+   and is the natural next goal.
+2. **`directional_cell_sizes` is recomputed every step.** `FvMesh` exposes no
+   geometry-revision counter to invalidate a cache against, so the generic path
+   pays about a third of one RK3 step's face work per step. Caching it needs a
+   revision counter on the FIELD side, which is a FIELD change with its own
+   second consumer to name, not a CFD one.
+3. **Nothing gates the viscous CFL on a forest.** The viscous spectral radius is
+   still structured-only, on `cfl_system`; `cfl_generic_system` is inviscid.
+   A viscous forest run today silently uses an inviscid step.
+4. **`h_i = V/S_i` is untested on a cut or skewed cell.** `cfd_ibm` cut cells
+   are where the identity becomes an approximation, and no such cell appears in
+   either gate.
 
 The implementation and this harness were produced with AI assistance; the
 primary-source citation, the independent sweep-side recomputation, and review

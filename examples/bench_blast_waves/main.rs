@@ -28,10 +28,17 @@ use std::sync::Arc;
 
 use cfd_diag::{detect_features, ScaleJumpRule};
 use cfd_eos::{Eos, EosResource, IdealGas};
+use cfd_output::bench::{host_name, write_atomic, RunGuard, StopReason};
+use cfd_output::status;
+use cfd_output::{
+    capture_movie_frame, finish_movie, MovieConfig, MovieField, MovieMeta, MovieWriterPlugin,
+};
+use cfd_output::{SnapshotLog, SnapshotPlugin};
 use cfd_riemann::{Hllc, Rusanov};
 use cfd_solver::{
-    CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
-    SolverConfig, SolverPlugin, SolverState,
+    substeps_per_step, time_target_reached, CfdStatePlugin, FastFluxPlugin, IdealGasPlugin,
+    IntegratorPlugin, MusclPlugin, PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter,
+    SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin, Violation,
 };
 use cfd_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
@@ -70,6 +77,14 @@ impl Scheme {
     }
     fn is_first_order(self) -> bool {
         self != Scheme::MusclRk3
+    }
+    /// Human-readable name, for a movie plate.
+    fn label(self) -> &'static str {
+        match self {
+            Scheme::Hllc1 => "HLLC, 1st order",
+            Scheme::MusclRk3 => "MUSCL-minmod HLLC + SSP-RK3",
+            Scheme::Rusanov1 => "Rusanov, 1st order",
+        }
     }
 }
 
@@ -144,18 +159,10 @@ impl Config {
 
 // ─── One case ───────────────────────────────────────────────────────────────
 
-/// The state that trips the positivity tripwire, kept verbatim so the FAIL can
-/// quote it instead of describing it.
-#[derive(Clone, Debug)]
-struct Violation {
-    step: u64,
-    time: f64,
-    cell_i: usize,
-    x: f64,
-    rho: f64,
-    p: f64,
-    u: f64,
-}
+// The `Violation` record, the first-violation rule and the per-step scan all
+// live in `cfd_solver::positivity` now: this benchmark is where they were
+// written, and every other case in the repo still checks `rho > 0` once at the
+// end, on a state that has already overwritten the one that broke.
 
 struct CaseResult {
     x: Vec<f64>,
@@ -168,11 +175,36 @@ struct CaseResult {
     min_p: f64,
     violation: Option<Violation>,
     wall_s: f64,
+    /// Why the time loop stopped. Recorded so a case that ran out of wall clock
+    /// is *visibly* short instead of being scored as if it had finished.
+    stop_reason: StopReason,
+    /// Worst |t_actual - t_requested| over the snapshots, as measured rather than
+    /// assumed.
+    snapshot_landing_err: f64,
     /// Density snapshots at the paper's other published output times.
     snapshots: Vec<(f64, Vec<f64>)>,
 }
 
-fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
+/// Optional movie recording: where to put the `.cfdmovie` and how much
+/// **simulation** time between frames.
+///
+/// Physical time, not steps, because this case's `dt` is CFL-limited and the
+/// blast collision drops it by more than an order of magnitude; a per-step
+/// cadence would spend most of the movie on the quiet early phase and flash
+/// through the collision. `t_reference = 0.038` with `--movie-dt 2e-4` is ~190
+/// frames spread evenly over the physics.
+#[derive(Clone, Debug)]
+struct MovieOpts {
+    path: PathBuf,
+    dt: f64,
+}
+
+// `!(x > 0.0)` below is deliberate and must not be rewritten as `x <= 0.0`:
+// every comparison against NaN is false, so the negated form is what makes a NaN
+// density or pressure count as a positivity violation. clippy's suggested
+// `partial_cmp` rewrite would be equivalent but far less readable in a tripwire.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -> CaseResult {
     let gamma = cfg.f("problem.gamma");
     let r_gas = cfg.f("problem.r_gas");
     let gas = IdealGas { gamma, r_gas };
@@ -246,34 +278,83 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme == Scheme::MusclRk3,
-    }));
+    }))
+    // The exact-time landing and the snapshot bookkeeping this file used to
+    // open-code are now `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`.
+    // The arithmetic is unchanged: the loop below still computes the 1-D CFL dt
+    // and injects it as `fixed_dt`, and the clamp still takes
+    // `min(dt, next_target - t)` — only now one copy of that rule serves every
+    // transient case in the repository instead of one copy per case.
+    .add_plugins(TimeTargetPlugin::new(t_ref).with_snapshots(cfg.floats("problem.t_snapshots")))
+    .add_plugins(SnapshotPlugin::<UniformMesh>::density());
     // gamma = 1.4 with r_gas = 1: replace the default air EOS (r_gas = 287.058),
     // which would leave the same dynamics but a nonsensical temperature.
     app.add_resource(gas);
     app.add_resource(EosResource(Arc::new(gas)));
+    // The positivity tripwire, as a plugin: scans every cell after every
+    // completed step and keeps the FIRST offending state. Opt-in, and this is
+    // the case that opts in — the whole point of the gate is that a violation is
+    // reported with the state that caused it rather than clipped away.
+    app.add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+    // The movie, if asked for. Read-only with respect to `CfdState`: this
+    // benchmark's own `--movie-gate` mode proves it by running the same case
+    // twice and diffing the committed CSV byte for byte.
+    if let Some(mv) = movie {
+        app.add_plugins(MovieWriterPlugin::<UniformMesh>::new(
+            MovieConfig::new(&mv.path)
+                .every_dt(mv.dt)
+                .with_fields(vec![
+                    MovieField::Density,
+                    MovieField::Pressure,
+                    MovieField::Speed,
+                    MovieField::Schlieren,
+                ])
+                .with_meta(
+                    MovieMeta::new(format!(
+                        "Woodward-Colella blast waves — {}, N = {n}",
+                        scheme.label()
+                    ))
+                    .with("bench", "bench_blast_waves")
+                    .with("reference", "Woodward & Colella, JCP 54 (1984) 115-173")
+                    .with("scheme", scheme.key())
+                    .with("cells", format!("{n}"))
+                    .with("cfl", format!("{cfl}"))
+                    .with("t_reference", format!("{t_ref}")),
+                ),
+        ));
+    }
     app.prepare();
+    // Frame 0 is the three-constant-state initial condition. No `Output` pass
+    // ever sees step 0, so it has to be asked for explicitly.
+    if movie.is_some() {
+        capture_movie_frame::<UniformMesh>(&app);
+    }
 
-    let n_sub = scheme.substeps();
-    let mut violation: Option<Violation> = None;
-    let (mut min_rho, mut min_p) = (f64::INFINITY, f64::INFINITY);
-    let mut snapshots: Vec<(f64, Vec<f64>)> = Vec::new();
-    let mut want: Vec<f64> = cfg
-        .floats("problem.t_snapshots")
-        .into_iter()
-        .filter(|t| *t > 0.0 && *t < t_ref - 1e-12)
-        .collect();
-    want.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let mut next_snapshot = 0usize;
+    // Substeps per completed step now come from the registered integrator, so the
+    // driver cannot disagree with it. (`Scheme::substeps` is kept for the gate's
+    // reporting.)
+    let n_sub = substeps_per_step(&app);
+    assert_eq!(n_sub, scheme.substeps(), "integrator substeps disagree with the scheme");
 
-    let t_start = std::time::Instant::now();
+    // Hard wall-clock cap, checked BEFORE every step, carrying the StopReason the
+    // case will record. A case that spends its budget now ends with a record that
+    // says so, instead of being killed with no record at all.
+    let mut guard = RunGuard::new(cfg.f("run.wall_cap_seconds"));
+
     loop {
         let t = app.get_resource_ref::<SolverState>().unwrap().time;
-        if t >= t_ref - 1e-15 {
+        if time_target_reached(&app) {
             break;
         }
-        // 1-D CFL from the current state, then clamped so the step lands exactly
-        // on the next target time (a snapshot, or t_reference).
+        if !guard.should_continue() {
+            break;
+        }
+        // 1-D CFL from the current state. Deliberately NOT the solver's own
+        // `cfl_system`: this tube is one cell thick and the structured CFL sums
+        // (|u|+a)/dx over all three axes, which with dy = dz = dx and a quiescent
+        // transverse state would cut dt by ~3x and move every number here. The
+        // *clamp* onto the next target time is TimeTarget's job now; this block
+        // only produces the unclamped CFL dt.
         let dt_cfl = {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -294,59 +375,60 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
                 t_ref - t
             }
         };
-        let target = want.get(next_snapshot).copied().unwrap_or(t_ref).min(t_ref);
-        let dt = dt_cfl.min(target - t);
         app.add_resource(SolverConfig {
             cfl,
-            fixed_dt: Some(dt),
+            fixed_dt: Some(dt_cfl),
             viscous: false,
-            muscl: scheme == Scheme::MusclRk3,
         });
         for _ in 0..n_sub {
             app.run();
         }
+        guard.completed_step();
 
-        // Positivity tripwire, every completed step, every local cell.
-        {
-            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
-            let ss = app.get_resource_ref::<SolverState>().unwrap();
-            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
-            let state = reg.get::<CfdState>().unwrap();
-            let [ni, _, _] = mesh.dims();
-            for i in 0..ni {
-                let c = mesh.idx(i, 0, 0);
-                let uc = &state.u[c];
-                let p = gas.pressure(uc);
-                if uc.rho < min_rho {
-                    min_rho = uc.rho;
-                }
-                if p < min_p {
-                    min_p = p;
-                }
-                if violation.is_none() && (!(uc.rho > 0.0) || !(p > 0.0)) {
-                    violation = Some(Violation {
-                        step: ss.step,
-                        time: ss.time,
-                        cell_i: i,
-                        x: mesh.cell_centroid(c)[0],
-                        rho: uc.rho,
-                        p,
-                        u: if uc.rho != 0.0 { uc.rho_u / uc.rho } else { f64::NAN },
-                    });
-                }
-            }
-            if next_snapshot < want.len() && ss.time >= want[next_snapshot] - 1e-15 {
-                let rho: Vec<f64> = (0..ni).map(|i| state.u[mesh.idx(i, 0, 0)].rho).collect();
-                snapshots.push((want[next_snapshot], rho));
-                next_snapshot += 1;
-            }
-        }
-        if violation.is_some() {
+        // Both halves of what this loop used to do by hand are plugins now: the
+        // positivity scan ran inside the schedule's `Output` phase on exactly the
+        // state this iteration produced, and `SnapshotPlugin` captured the
+        // paper's intermediate density profiles as the clamped steps landed on
+        // the requested times.
+        if app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped() {
+            guard.stop_with(StopReason::Positivity);
             break; // Keep the first bad state; do not evolve past it.
         }
     }
-    let wall_s = t_start.elapsed().as_secs_f64();
+    let wall_s = guard.elapsed_s();
+    let stop_reason = guard.stop_reason();
+    // The run lands exactly on `t_reference`, which is not in general a
+    // multiple of the movie cadence, so the final state is captured by hand.
+    // A step already recorded is never recorded twice.
+    if movie.is_some() {
+        capture_movie_frame::<UniformMesh>(&app);
+        finish_movie(&app, "  ");
+    }
 
+    let (min_rho, min_p, violation) = {
+        let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
+        (tw.0.min_rho(), tw.0.min_p(), tw.0.violation().copied())
+    };
+
+    // Snapshots were taken by `SnapshotPlugin` as the clamped steps landed on the
+    // requested times. Read the landing error out rather than trusting it.
+    let (snapshots, snapshot_landing_err) = {
+        let log = app.get_resource_ref::<SnapshotLog>().expect("SnapshotLog");
+        (
+            log.taken
+                .iter()
+                .map(|snap| (snap.t_requested, snap.values.clone()))
+                .collect::<Vec<_>>(),
+            log.worst_landing_error(),
+        )
+    };
+    if stop_reason == StopReason::ReachedTOut {
+        let tol = TimeTarget::default_tol(t_ref);
+        assert!(
+            snapshot_landing_err <= tol,
+            "a snapshot missed its requested time by {snapshot_landing_err:.3e} > {tol:.3e}"
+        );
+    }
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.get::<CfdState>().unwrap();
@@ -372,18 +454,24 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
         min_p,
         violation,
         wall_s,
+        stop_reason,
+        snapshot_landing_err,
         snapshots,
     }
 }
 
+/// Write the case record. Every file goes out through
+/// [`cfd_output::bench::write_atomic`] (temp name, then rename), so the gate —
+/// or a concurrent `sweep.py` — can never read a half-written case, even if this
+/// process is killed mid-write. The old code wrote the CSV in place, which on a
+/// kill left a truncated file the gate would happily parse as a short grid.
 fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
-    std::fs::create_dir_all(dir).expect("cannot create output directory");
     let stem = format!("{}_N{}", scheme.key(), n);
     let mut csv = String::from("x,rho,u,p\n");
     for i in 0..r.x.len() {
         let _ = writeln!(csv, "{:.10e},{:.10e},{:.10e},{:.10e}", r.x[i], r.rho[i], r.u[i], r.p[i]);
     }
-    std::fs::write(dir.join(format!("{stem}.csv")), csv).expect("cannot write case csv");
+    write_atomic(dir, &format!("{stem}.csv"), &csv).expect("cannot write case csv");
 
     let mut meta = String::new();
     let _ = writeln!(meta, "scheme = \"{}\"", scheme.key());
@@ -393,6 +481,8 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
     let _ = writeln!(meta, "min_rho = {:.10e}", r.min_rho);
     let _ = writeln!(meta, "min_p = {:.10e}", r.min_p);
     let _ = writeln!(meta, "wall_seconds = {:.3}", r.wall_s);
+    let _ = writeln!(meta, "stop_reason = \"{}\"", r.stop_reason.key());
+    let _ = writeln!(meta, "snapshot_landing_err = {:.3e}", r.snapshot_landing_err);
     match &r.violation {
         None => {
             let _ = writeln!(meta, "positivity_violation = false");
@@ -402,14 +492,14 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
             let _ = writeln!(meta, "[violation]");
             let _ = writeln!(meta, "step = {}", v.step);
             let _ = writeln!(meta, "time = {:.17e}", v.time);
-            let _ = writeln!(meta, "cell_i = {}", v.cell_i);
-            let _ = writeln!(meta, "x = {:.10e}", v.x);
+            let _ = writeln!(meta, "cell_i = {}", v.ijk[0]);
+            let _ = writeln!(meta, "x = {:.10e}", v.x[0]);
             let _ = writeln!(meta, "rho = {:.10e}", v.rho);
             let _ = writeln!(meta, "p = {:.10e}", v.p);
-            let _ = writeln!(meta, "u = {:.10e}", v.u);
+            let _ = writeln!(meta, "u = {:.10e}", v.vel[0]);
         }
     }
-    std::fs::write(dir.join(format!("{stem}.toml")), meta).expect("cannot write case meta");
+    write_atomic(dir, &format!("{stem}.toml"), &meta).expect("cannot write case meta");
 
     if !r.snapshots.is_empty() {
         let mut snap = String::from("t,x,rho\n");
@@ -418,7 +508,7 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
                 let _ = writeln!(snap, "{:.6},{:.10e},{:.10e}", t, r.x[i], v);
             }
         }
-        std::fs::write(dir.join(format!("{stem}_snapshots.csv")), snap)
+        write_atomic(dir, &format!("{stem}_snapshots.csv"), &snap)
             .expect("cannot write snapshots");
     }
 }
@@ -570,6 +660,24 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
         g.check(
             (t - t_ref).abs() < 1e-12,
             format!("{s} N={n}: landed on t = {t:.17e} (target {t_ref})"),
+        );
+    }
+    // ...and must have reached it *on its own terms*. A case that spent its
+    // wall-clock cap is WITHHELD, not scored: without this check a short case
+    // would be silently averaged into the ladder, which is precisely the failure
+    // the recorded `stop_reason` exists to make impossible.
+    for ((s, n), l) in &cases {
+        let key = l.meta.get("stop_reason").and_then(|v| v.as_str());
+        let reason = key.and_then(StopReason::from_key);
+        g.check(
+            reason == Some(StopReason::ReachedTOut),
+            match key {
+                None => format!(
+                    "{s} N={n}: case record has no stop_reason — it predates the \
+                     wall-clock cap; delete it and re-run the case"
+                ),
+                Some(k) => format!("{s} N={n}: stop_reason = {k} (must be reached_t_out)"),
+            },
         );
     }
     print!("{}", g.report);
@@ -877,6 +985,10 @@ fn main() {
     let mut out_dir: Option<PathBuf> = None;
     let mut do_gate = false;
     let mut do_all = false;
+    // `--movie-dt <dt>` turns the snapshot recorder on for `--case` runs.
+    // `--movie <path>` overrides the default `<out-dir>/<stem>.cfdmovie`.
+    let mut movie_dt: f64 = 0.0;
+    let mut movie_path: Option<PathBuf> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -887,6 +999,18 @@ fn main() {
             "--out-dir" => {
                 i += 1;
                 out_dir = Some(PathBuf::from(args.get(i).expect("--out-dir needs a path")));
+            }
+            "--movie-dt" => {
+                i += 1;
+                movie_dt = args
+                    .get(i)
+                    .expect("--movie-dt needs a simulation-time interval")
+                    .parse()
+                    .expect("--movie-dt must be a float");
+            }
+            "--movie" => {
+                i += 1;
+                movie_path = Some(PathBuf::from(args.get(i).expect("--movie needs a path")));
             }
             "--gate" => do_gate = true,
             // One command that runs the whole matrix and then gates it: what
@@ -909,16 +1033,57 @@ fn main() {
         let (s, n) = spec.split_once(':').expect("--case expects <scheme>:<N>");
         let scheme = Scheme::parse(s).unwrap_or_else(|| panic!("unknown scheme `{s}`"));
         let n: usize = n.parse().expect("--case N must be an integer");
+        // STATUS line FIRST, before the run: a log truncated by a kill still says
+        // which case was in flight, and which host it was on. Twelve fleet CFD
+        // goals have died reported only as "no STATUS line; timed out or crashed"
+        // — this convention is what makes that report impossible for this binary.
+        let host = host_name();
+        status!(
+            "start {}:N{n} t_ref={} cap={:.0}s host={host}",
+            scheme.key(),
+            cfg.f("problem.t_reference"),
+            cfg.f("run.wall_cap_seconds")
+        );
         println!("running {}:{n} to t = {} ...", scheme.key(), cfg.f("problem.t_reference"));
-        let r = run_case(&cfg, scheme, n);
+        let movie = (movie_dt > 0.0).then(|| MovieOpts {
+            path: movie_path.clone().unwrap_or_else(|| {
+                dir.join(format!("{}_N{n}.cfdmovie", scheme.key()))
+            }),
+            dt: movie_dt,
+        });
+        let r = run_case(&cfg, scheme, n, movie.as_ref());
+        // Write the record the MOMENT the case finishes, before printing anything
+        // else, so nothing downstream can lose it.
+        write_case(&dir, scheme, n, &r);
+        status!(
+            "done {}:N{n} stop_reason={} steps={} t_final={:.6e} wall={:.3}s \
+             min_rho={:.4e} min_p={:.4e}",
+            scheme.key(),
+            r.stop_reason.key(),
+            r.steps,
+            r.t_final,
+            r.wall_s,
+            r.min_rho,
+            r.min_p
+        );
         println!(
             "  {} steps, t_final = {:.17e}, min rho = {:.4e}, min p = {:.4e}, {:.1} s",
             r.steps, r.t_final, r.min_rho, r.min_p, r.wall_s
         );
         if let Some(v) = &r.violation {
+            status!("POSITIVITY VIOLATION scheme={} N={n} {v:?}", scheme.key());
             println!("  POSITIVITY VIOLATION: {v:?}");
         }
-        write_case(&dir, scheme, n, &r);
+        if r.stop_reason == StopReason::WallClockCap {
+            eprintln!(
+                "  WITHHELD: hit the {:.0} s wall-clock cap after {} steps at t = {:.6e} \
+                 (target {:.6e}); the record says so rather than the case vanishing",
+                cfg.f("run.wall_cap_seconds"),
+                r.steps,
+                r.t_final,
+                cfg.f("problem.t_reference")
+            );
+        }
         println!("  wrote {}/{}_N{}.csv", dir.display(), scheme.key(), n);
         // A case that went non-physical exits non-zero so a sweep cannot miss it.
         std::process::exit(if r.violation.is_some() { 1 } else { 0 });
@@ -945,13 +1110,23 @@ fn main() {
                 println!("reusing {}:{n}", scheme.key());
                 continue;
             }
+            status!("start {}:N{n} (--all) host={}", scheme.key(), host_name());
             println!("running {}:{n} ...", scheme.key());
-            let r = run_case(&cfg, scheme, n);
+            // `--all` is the serial validation path; it never records a movie
+            // (that would put a multi-hundred-MB stream next to every case).
+            let r = run_case(&cfg, scheme, n, None);
+            write_case(&dir, scheme, n, &r);
+            status!(
+                "done {}:N{n} stop_reason={} steps={} wall={:.3}s",
+                scheme.key(),
+                r.stop_reason.key(),
+                r.steps,
+                r.wall_s
+            );
             println!(
                 "  {} steps, min rho = {:.4e}, min p = {:.4e}, {:.1} s",
                 r.steps, r.min_rho, r.min_p, r.wall_s
             );
-            write_case(&dir, scheme, n, &r);
         }
         std::process::exit(gate(&cfg, &cfg_dir, &dir));
     }

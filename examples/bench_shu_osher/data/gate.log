@@ -1,0 +1,22 @@
+# bench_shu_osher — Shu & Osher (1989) Example 8
+# gated grid N = 400 (dx = 0.025000); reference grid N = 12800
+# exact RH: rho2 = 3.857142857, u2 = 2.629368792, p2 = 10.333333333, a2 = 1.936651049, s = 3.549647870
+# post-shock wave families: entropy c = 2.629368792, k = 19.285714286; acoustic c = 0.692717744, k = 6.212346318
+# contact (left edge of the wave train) at x = 0.732864
+# wave-fit rms residual: gated 5.439e-2, reference 7.308e-2
+# acoustic family (k_a = 6.212346, NOT gated): gated amplitude 0.19316, reference 0.22085
+# half-window entropy amplitude, older half [0.833, 1.549] (29 cells, NOT gated): gated 0.03106, reference 0.64760, ratio 0.0480
+# half-window entropy amplitude, younger half [1.549, 2.265] (29 cells, NOT gated): gated 0.10749, reference 0.64579, ratio 0.1664
+
+gate verdict  value          band                 quantity
+G7   PASS     reached_t_final reached_t_final      gated run reached t = 1.8
+G7   PASS     reached_t_final reached_t_final      reference run reached t = 1.8
+G1   PASS     3.226e-7       <= 1.0e-6            paper (5.11) left state vs exact RH, M = 3 (worst: p)
+G2   PASS     1.09e-13, 7.32e-14, 1.36e-13 <= 1.0e-10           pre-shock field frozen on [2.653, 4.500] (74 cells); max|drho|, |u|, |dp|
+G3   PASS     0.01227        <= 0.10071           shock x at t = 1.8: measured 2.40281 vs exact-RH 2.41508 (planar 2.38937)
+G4   FAIL     0.1089         [0.60, 1.05]         entropy-wave amplitude on [0.833, 2.265] (58 cells, k2 = 19.2857): 0.06909 vs ref 0.63423
+G5   PASS     0.05419        <= 0.25 rad          entropy-wave phase: -2.11274 vs ref -2.05855 rad (0.112 coarse cells of shift)
+G6   PASS     false          false                gated run positivity tripwire
+G6   PASS     false          false                reference run positivity tripwire
+
+OVERALL: FAIL (1 of 9 checks failed)

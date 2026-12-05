@@ -1,0 +1,18 @@
+# Registry fragment for examples/sphere_drag_validation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sphere_drag_validation"
+
+[[row]]
+manifest_id = "sphere_drag_re20"
+table = "validations"
+label = '''[sphere_drag_validation](sphere_drag_validation/README.md)'''
+col2 = '''empirical correlation (Schiller-Naumann)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — Cd 2.5413 vs 2.6095 (2.61%, band 5.0%), ptp 2.57% (steady gate 3.0%); density residual 1.31 orders, reported and NOT gated. Measured 2026-12-05 under the full Newtonian momentum stress, mini-1, and reproduced byte-for-byte twice since. Previously recorded: Cd 2.5402 (2.66%), ptp 2.65% — same reference, same bands, nothing re-banded. The 0.04% move is one sixtieth of this gate's own plateau ripple, i.e. BELOW what this case can resolve, so it is not evidence that the operator change is invisible. Re-run a fourth time from a third worktree and a fresh upload (mini-2, aarch64-apple-darwin, release, 2902 s, exit 0) and the committed transcript reproduced BYTE-FOR-BYTE, every step of the Cd trace included, with nothing on stderr. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
+transcript_note = '''The gate's own output IS committed, as of the 2026-12-05 viscous revalidation: runs/2026-12-05-full-newtonian-stress.log, which prints every gated number beside the band it was gated against. This row is still transcript-tier because it is TYPED from that log rather than read out of it. A log-derived version of this fragment was written and could not be verified: `tools/registry.py index` does not run on this tree for two reasons that have nothing to do with this example (examples/bench_prandtl_meyer/ has no registry fragment, and bench_stokes_first's fragment quotes '70 of 71' where its README now says '71 of 71'), so an unverifiable fragment was not committed. Closing this means fixing those two and then deriving these numbers from the committed log -- or better, from a result JSON.'''

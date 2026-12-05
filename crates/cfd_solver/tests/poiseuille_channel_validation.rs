@@ -23,8 +23,11 @@
 //! # Why this is an honest test of the viscous operator
 //! For this flow `v = w = 0` and `∂/∂x = ∂/∂z = 0`, so the full viscous stress
 //! divergence collapses **exactly** to `μ ∂²u/∂y²` (the dilatation term `∇(∇·u)`
-//! vanishes because `∇·u = 0`). The solver's `viscous_system` adds precisely
-//! `μ ∇²u`, so at steady state the discrete balance is `0 = μ ∂²u/∂y² + ρ g`,
+//! vanishes because `∇·u = 0`, and the transpose `∂u_j/∂x_i` contributes nothing
+//! that survives the divergence). `viscous_system` assembles the full Newtonian
+//! `τ_ij = μ(∂u_i/∂x_j + ∂u_j/∂x_i) − ⅔μ(∇·u)δ_ij`, which on this flow *is*
+//! `μ ∂u/∂y` in the only live component, so at steady state the discrete balance
+//! is `0 = μ ∂²u/∂y² + ρ g`,
 //! whose continuous solution is the parabola above. A wrong viscous coefficient, a
 //! missing `1/μ`, a mis-scaled Laplacian, or a broken no-slip wall all move the
 //! numerical profile off the analytic curve and blow up the L2 error.
@@ -157,7 +160,6 @@ fn run_channel() -> Vec<(f64, f64)> {
             cfl: 0.3,
             fixed_dt: None,
             viscous: true,
-            muscl: false,
         }));
     // Pin a constant viscosity (overrides the default Sutherland μ(T)) and register
     // the streamwise body force in PostFlux.

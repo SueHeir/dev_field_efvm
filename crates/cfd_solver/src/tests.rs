@@ -2,6 +2,36 @@
 //! through forward-Euler steps. These exercise the full FIELD↔dev_field_efvm seam —
 //! state registration, field resize, halo, boundary fill, the `for_each_face`
 //! flux scatter, and the integrator — not just isolated functions.
+//!
+//! # Every test here holds the MPI gate, and why
+//!
+//! Each test below builds its **own** `App`, so with the `mpi_backend` feature on
+//! each one gets its own `MpiCommBackend` over `MPI_COMM_WORLD` from FIELD's
+//! `CommPlugin`, and `cfl_system` / `cfl_generic_system` then call
+//! `MPI_Allreduce` on it once per step.
+//!
+//! **The guarantee the production path relies on is one MPI-calling thread per
+//! process.** A dev_field_efvm run is a single `App` built and driven by the
+//! thread that created it; no system in this repo hands `CommResource` to a
+//! worker thread. That is all `MPI_THREAD_SINGLE` allows, and
+//! `MPI_THREAD_SINGLE` is all the stack has — `grass_mpi` bootstraps with
+//! `mpi::initialize()`, i.e. plain `MPI_Init`, and never asks for more. It is
+//! also the promise behind `unsafe impl Send + Sync for MpiCommBackend`.
+//! Production neither needs nor may assume concurrent MPI.
+//!
+//! libtest is what breaks that promise: it runs these tests one per core, so
+//! several threads sit inside `PMPI_Allreduce` at once and OpenMPI corrupts its
+//! own heap (`free(): invalid size`, or a bogus `MPI_ERR_OP` from a trampled
+//! datatype/op handle) on a minority of runs. The abort is in the harness's
+//! request, not in the solver, so the harness is where it is fixed:
+//! [`cfd_test_harness::serialize_mpi`] is taken as the first statement of every
+//! test here, which keeps at most one thread inside MPI and orders each MPI call
+//! after the previous one. Measured rates are in
+//! `examples/VERIFICATION.md`; `ci/mpi-thread-flake-repro.sh` is the reproducer.
+//!
+//! The guard must be the first local in the test: locals drop in reverse order,
+//! so a guard bound first is released last — after the `App` and its
+//! communicator, whose drop is itself an MPI call.
 
 use super::*;
 use cfd_eos::{sutherland_viscosity, Eos, IdealGas};
@@ -29,6 +59,7 @@ fn mesh_cfg() -> UniformMeshConfig {
 /// this immediately.
 #[test]
 fn uniform_flow_is_preserved() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let eos = IdealGas::air();
     let u_uniform = eos.prim_to_cons(&PrimVar::new(1.0, 30.0, 0.0, 0.0, 100_000.0, 348.4));
 
@@ -66,6 +97,7 @@ fn uniform_flow_is_preserved() {
 /// conserved — and the field genuinely evolves (the contact/shock move).
 #[test]
 fn sod_conserves_mass_and_evolves() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let eos = IdealGas::air();
     let left = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 100_000.0, 348.4));
     let right = eos.prim_to_cons(&PrimVar::new(0.125, 0.0, 0.0, 0.0, 10_000.0, 278.7));
@@ -82,7 +114,6 @@ fn sod_conserves_mass_and_evolves() {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
     app.prepare();
 
@@ -140,6 +171,7 @@ fn sod_conserves_mass_and_evolves() {
 /// exercises the real `BoundaryPlugin` ghost-fill, not just the BC math.
 #[test]
 fn closed_box_conserves_mass_under_slip_walls() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     use cfd_boundary::{BoundaryRegistry, SlipWall};
 
     let eos = IdealGas::air();
@@ -165,7 +197,6 @@ fn closed_box_conserves_mass_under_slip_walls() {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
     app.prepare();
 
@@ -201,6 +232,7 @@ fn closed_box_conserves_mass_under_slip_walls() {
 /// ways and compare cell-for-cell.
 #[test]
 fn fast_path_matches_generic() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     use cfd_riemann::Rusanov;
 
     let eos = IdealGas::air();
@@ -219,7 +251,6 @@ fn fast_path_matches_generic() {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
         if fast {
             app.add_plugins(FastFluxPlugin::new(Rusanov));
@@ -254,6 +285,7 @@ fn fast_path_matches_generic() {
 /// cell. Viscous-off must give ~zero change.
 #[test]
 fn viscous_operator_matches_laplacian() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let a = 10.0;
     let eos = IdealGas::air();
     let t0 = 100_000.0 / (1.0 * 287.058);
@@ -283,7 +315,6 @@ fn viscous_operator_matches_laplacian() {
                 cfl: 0.3,
                 fixed_dt: None,
                 viscous,
-                muscl: false,
             }));
         app.prepare();
         let cell = {
@@ -319,4 +350,132 @@ fn viscous_operator_matches_laplacian() {
         (viscous_contribution - expected).abs() / expected.abs() < 1e-4,
         "viscous operator gave {viscous_contribution}, expected μ·2a = {expected}",
     );
+}
+
+// ─── The MUSCL / SolverConfig contract ───────────────────────────────────────
+//
+// `SolverConfig` once carried a `muscl: bool`, documented as selecting 2nd-order
+// MUSCL reconstruction. It was initialised at 45 call sites across 29 files and
+// read by none, so a config-driven run asking for MUSCL got 1st order and no
+// warning. (Counted against main @ 4e1fd11; the count grew with every rebase,
+// which is itself the argument — the field was spreading, not converging.) The
+// flag is
+// gone rather than wired, because the real selector — which flux plugin is added
+// — already carries strictly more information (the Riemann solver and the slope
+// limiter), and because only one plugin may own `MeshScheduleSet::Flux`: two
+// systems there would both accumulate into the same RHS. The two tests below pin
+// both halves of that decision.
+
+/// The plugin, and only the plugin, selects reconstruction order. Two apps that
+/// differ in *nothing* but `FluxPlugin` vs `MusclPlugin` — same mesh, IC, EOS,
+/// integrator, boundaries and `SolverConfig` — must evolve differently, and only
+/// the MUSCL one may carry the slope buffer.
+///
+/// A closed box with a pressure pulse makes the difference a dissipation
+/// measurement: minmod-limited slopes smear the peak less than the piecewise-
+/// constant sweep, which is the same direction `test_cfd`'s forest-mesh MUSCL
+/// test asserts. If reconstruction were ever (re-)wired to a config field, the
+/// two runs here would coincide and this test would fail.
+#[test]
+fn muscl_is_a_plugin_choice_not_a_config_field() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let eos = IdealGas::air();
+    let pulse = move |x: field_core::Vec3| {
+        let r2 = (x[0] - 0.5).powi(2) + (x[1] - 0.125).powi(2);
+        let p = if r2 < 0.1 * 0.1 { 2.0e5 } else { 1.0e5 };
+        eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, p, p / 287.058))
+    };
+    // Identical for both runs: the config says nothing about spatial order.
+    let config = SolverConfig { cfl: 0.3, fixed_dt: None, viscous: false };
+    let closed_box = || {
+        cfd_boundary::BoundaryRegistry::default()
+            .with_axis(0, cfd_boundary::SlipWall)
+            .with_axis(1, cfd_boundary::SlipWall)
+            .with_axis(2, cfd_boundary::SlipWall)
+    };
+
+    // (peak pressure after `steps`, whether the slope buffer was registered)
+    let run = |muscl: bool| -> (f64, bool) {
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+            .add_plugins(CfdStatePlugin::new(pulse))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(closed_box()))
+            .add_plugins(IntegratorPlugin::euler());
+        if muscl {
+            app.add_plugins(MusclPlugin::<UniformMesh>::rusanov());
+        } else {
+            app.add_plugins(FluxPlugin::<UniformMesh>::rusanov());
+        }
+        app.add_plugins(SolverPlugin::<UniformMesh>::new(config));
+        app.prepare();
+        for _ in 0..20 {
+            app.run();
+        }
+        let has_slopes = app.get_resource_ref::<MusclSlopes>().is_some();
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let state = reg.get::<CfdState>().unwrap();
+        let peak = (0..mesh.n_cells_total())
+            .filter(|&c| mesh.is_local_cell(c))
+            .map(|c| IdealGas::air().pressure(&state.u[c]))
+            .fold(0.0f64, f64::max);
+        (peak, has_slopes)
+    };
+
+    let (peak_muscl, slopes_muscl) = run(true);
+    let (peak_first, slopes_first) = run(false);
+
+    assert!(slopes_muscl, "MusclPlugin must register the slope buffer");
+    assert!(
+        !slopes_first,
+        "FluxPlugin must not register MusclSlopes — if it does, the two paths are \
+         no longer distinguishable by plugin choice",
+    );
+    assert!(
+        peak_muscl.is_finite() && peak_first.is_finite(),
+        "both runs must stay physical: muscl {peak_muscl}, 1st order {peak_first}",
+    );
+    // The pulse decayed in both runs, and MUSCL kept measurably more of it. The
+    // margin is 0.1%, far above FP noise and far below the ~4% difference these
+    // 20 steps actually produce, so this is a selection test and not an accuracy
+    // band in disguise.
+    assert!(
+        peak_muscl > peak_first * 1.001,
+        "swapping FluxPlugin for MusclPlugin changed nothing — reconstruction order \
+         is not being selected by the plugin: peak {peak_muscl:.1} (MUSCL) vs \
+         {peak_first:.1} (1st order)",
+    );
+}
+
+/// The config side of the same contract: `[solver]` is `deny_unknown_fields`, so
+/// a TOML asking for a knob `SolverConfig` does not have fails loudly instead of
+/// being dropped. Without this, deleting `muscl` would only have traded a field
+/// nobody read for a key nobody read — the same silent 1st-order run.
+#[test]
+fn solver_config_rejects_an_unknown_key() {
+    // Takes the gate even though this test is pure `toml::from_str` and touches
+    // no MPI: `ci/assert-mpi-gate.py` is a per-*binary* check, and this binary
+    // has tests that do. One ungated test here is enough to let libtest run a
+    // gated one concurrently with it, which is the whole failure mode.
+    let _mpi = cfd_test_harness::serialize_mpi();
+    // The fields that exist still parse, and defaults still fill the rest.
+    let ok: SolverConfig = toml::from_str("cfl = 0.25\nviscous = true\n").expect("valid [solver]");
+    assert_eq!(ok.cfl, 0.25);
+    assert!(ok.viscous);
+    assert!(ok.fixed_dt.is_none());
+    let empty: SolverConfig = toml::from_str("").expect("empty [solver] is all defaults");
+    assert_eq!(empty.cfl, SolverConfig::default().cfl);
+
+    // A config asking for MUSCL is an error, and the error names the key.
+    let err = toml::from_str::<SolverConfig>("cfl = 0.25\nmuscl = true\n")
+        .expect_err("`muscl` is not a SolverConfig field and must not be ignored");
+    let message = err.to_string();
+    assert!(
+        message.contains("muscl"),
+        "the error must name the rejected key so the user knows to add MusclPlugin \
+         instead; got: {message}",
+    );
+    // Not special-cased: any unknown key is rejected the same way.
+    assert!(toml::from_str::<SolverConfig>("cfl = 0.25\nclf = 0.9\n").is_err());
 }

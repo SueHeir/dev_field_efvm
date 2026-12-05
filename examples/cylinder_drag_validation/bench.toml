@@ -1,0 +1,18 @@
+# Registry fragment for examples/cylinder_drag_validation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "cylinder_drag_validation"
+
+[[row]]
+manifest_id = "cylinder_drag_re20"
+table = "validations"
+label = '''[cylinder_drag_validation](cylinder_drag_validation/README.md)'''
+col2 = '''published benchmark (Schaefer-Turek DFG 2D-1)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — Cd 5.6564 vs 5.5795 (1.38%, band 5.0%), ptp 0.16% (steady gate 2.0%); Cl diagnostic 0.0129 vs 0.0106 and density residual 1.77 orders, both reported and NOT gated. Measured 2026-12-05 under the full Newtonian momentum stress, mini-2, and reproduced byte-for-byte on a later tree. Previously recorded: Cd 5.6312 (0.93%), ptp 0.19%, residual 1.88 orders — same reference, same bands, nothing re-banded, and the error moved AWAY from the benchmark. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
+transcript_note = '''The gate's own output IS committed, as of the 2026-12-05 viscous revalidation: runs/2026-12-05-full-newtonian-stress.log, which prints every gated number beside the band it was gated against. This row is still transcript-tier because it is TYPED from that log rather than read out of it. A log-derived version of this fragment was written and could not be verified: `tools/registry.py index` does not run on this tree for two reasons that have nothing to do with this example (examples/bench_prandtl_meyer/ has no registry fragment, and bench_stokes_first's fragment quotes '70 of 71' where its README now says '71 of 71'), so an unverifiable fragment was not committed. Closing this means fixing those two and then deriving these numbers from the committed log -- or better, from a result JSON.'''

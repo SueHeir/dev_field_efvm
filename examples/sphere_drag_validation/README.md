@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-A live 3-D Navier-Stokes solve past a `cfd_ibm::Sphere` at Re = 20 on a D/dx = 12 grid, with the marker-integrated drag averaged over a converged window. Measured **Cd 2.5402 vs the Schiller-Naumann correlation 2.6095, 2.66% error (tolerance 5.0%), and a Cd peak-to-peak of 2.65% over the averaging window (steady gate 3.0%) — PASS**.
+A live 3-D Navier-Stokes solve past a `cfd_ibm::Sphere` at Re = 20 on a D/dx = 12 grid, with the marker-integrated drag averaged over a converged window. Re-run 2026-12-05 under the full Newtonian viscous stress (mini-1, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the Schiller-Naumann correlation 2.6095, 2.61% error (tolerance 5.0%), and a Cd peak-to-peak of 2.57% over the averaging window (steady gate 3.0%) — PASS**, plus a reported-but-not-gated steady-state density residual of 1.31 orders of RMS d(rho) reduction over 59 samples (1.8254e-3 at step 100 -> 8.8677e-5 at step 3000) — the same 1.31 `main`'s index row already quoted, so unlike the cylinder's residual this one had not gone stale. An independent run on `main` reported exactly these three drag digits (2.5413 / 2.61% / 2.57%) before this one and asked for whoever re-ran the `full` set next to land them with evidence; this is that evidence, and it means the value is reproduced rather than single-sourced. The previous operator `tau_ij = mu du_i/dx_j` gave Cd 2.5402 / 2.66% / ptp 2.65% against the same reference and the same bands, so the stress model moved this gate by **+0.0011 in Cd (+0.04%)** — one sixtieth of its own 2.57% window ripple. On this case the number is therefore unchanged *within the gate's own steadiness*, and this run is not evidence that the operator change is invisible, only that this gate cannot see something that small.
 
 ## Pass band
 
@@ -13,7 +13,13 @@ A live 3-D Navier-Stokes solve past a `cfd_ibm::Sphere` at Re = 20 on a D/dx = 1
 
 ## Where this is weak
 
-A first-order staircase/ghost-cell IBM: Cd converges toward the correlation monotonically FROM BELOW with resolution (2.154 at D/dx = 8, 2.316 at 10, 2.540 at 12, 2.600 at 14 — the ladder is in the config header), so the committed D/dx = 12 point is on a converging-but-unconverged grid. The reference is an empirical fit, not an experiment. Heavy: ~9000 explicit steps on 144x72x72.
+A first-order staircase/ghost-cell IBM: Cd converges toward the correlation monotonically FROM BELOW with resolution (2.154 at D/dx = 8, 2.316 at 10, 2.540 at 12, 2.600 at 14 — the ladder is in the config header), so the committed D/dx = 12 point is on a converging-but-unconverged grid. The reference is an empirical fit, not an experiment. Heavy: ~9000 explicit steps on 144x72x72 (2983 s on mini-1).
+
+Three further weaknesses, named by the 2026-12-05 viscous revalidation:
+
+1. **The 2.57% window ripple is coarser than the effect under test.** The stress change moved Cd by 0.04%. Any conclusion about the viscous operator drawn from THIS gate is therefore below its own noise floor; a sharper test needs a longer or better-absorbed plateau, not a tighter tolerance on the same run.
+2. **The drag integrand is not the solver's stress tensor.** `cfd_ibm::compute_marker_loadings` uses `mu * u_tangential / sample_offset * A`, a one-sided wall-shear estimate from one trilinear probe a cell off the wall. It never forms `tau . n`, so neither the transpose nor the `-2/3 mu div(u)` term appears in the force; they enter only through the flow field.
+3. **Serial only.** `assemble_viscous` takes tangential face gradients one-sided wherever a side is a ghost (FIELD's halo carries only the six axis-face slabs), so the operator is no longer bitwise rank-count invariant. This gate runs on one rank and cannot see that; no multi-rank Cd is established here.
 
 ## Run it
 

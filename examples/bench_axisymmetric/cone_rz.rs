@@ -272,7 +272,6 @@ fn main() {
         cfl: 0.4,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme.starts_with("muscl"),
     };
     app.add_plugins(IntegratorPlugin::rk3());
     let solver = AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(cfg_solver);

@@ -1,0 +1,18 @@
+# Registry fragment for examples/dkt_sedimentation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "dkt_sedimentation"
+
+[[row]]
+manifest_id = "dkt_sedimentation"
+table = "validations"
+label = '''[dkt_sedimentation](dkt_sedimentation/README.md)'''
+col2 = '''qualitative (DKT phase sequence)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — draft 50.6% (gate 40%) with the trailing particle catching up; kiss 3.53 cells (gate 5.0) at t.u_g/d 10.24; tumble 5.463d (gate 0.50d) with overtake; max Mach 0.269 (gate 0.30). Measured 2026-12-05 on mini-2 in the viscous revalidation and reproduced on mini-1 (62000/62000 steps, stop_reason = reached_t_out). Were 51.7 / 3.47 / 5.754 / 0.286 (2026-11-28); no threshold touched. TWO solver changes landed between — the full Newtonian momentum stress and the CFL unification — and neither re-run bisected between them, so the move is the pair's. Re-run a fifth time from a third worktree and a fresh upload (mini-2, aarch64-apple-darwin, release, 1370 s, exit 0): every gated number and every line of the trace reproduced, and the committed transcript was refreshed because main's status! instrumentation (ffdce09) had added two STATUS lines to this example's output after the log was captured -- 0 changed lines, 2 inserted. The committed log now carries stop_reason = reached_t_out and steps = 62000 itself, instead of citing the other goal's run for them. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
+transcript_note = '''The gate's own output IS committed, as of the 2026-12-05 viscous revalidation: runs/2026-12-05-full-newtonian-stress.log, which prints every gated number beside the band it was gated against. This row is still transcript-tier because it is TYPED from that log rather than read out of it. A log-derived version of this fragment was written and could not be verified: `tools/registry.py index` does not run on this tree for two reasons that have nothing to do with this example (examples/bench_prandtl_meyer/ has no registry fragment, and bench_stokes_first's fragment quotes '70 of 71' where its README now says '71 of 71'), so an unverifiable fragment was not committed. Closing this means fixing those two and then deriving these numbers from the committed log -- or better, from a result JSON.'''

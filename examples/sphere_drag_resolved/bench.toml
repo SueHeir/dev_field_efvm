@@ -1,0 +1,18 @@
+# Registry fragment for examples/sphere_drag_resolved/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sphere_drag_resolved"
+
+[[row]]
+manifest_id = "sphere_drag_resolved"
+table = "validations"
+label = '''[sphere_drag_resolved](sphere_drag_resolved/README.md)'''
+col2 = '''analytical (volume, Archimedes)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — 0.10% / 4.3e-12 / 0.58%, byte-identical before and after the 2026-12-05 full-Newtonian-stress change. That is a statement about COVERAGE, not safety: this case runs no flow solve, never calls assemble_viscous, and so gives the viscous operator none. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
+transcript_note = '''The gate's own output IS committed, as of the 2026-12-05 viscous revalidation: runs/2026-12-05-full-newtonian-stress.log, which prints every gated number beside the band it was gated against. This row is still transcript-tier because it is TYPED from that log rather than read out of it. A log-derived version of this fragment was written and could not be verified: `tools/registry.py index` does not run on this tree for two reasons that have nothing to do with this example (examples/bench_prandtl_meyer/ has no registry fragment, and bench_stokes_first's fragment quotes '70 of 71' where its README now says '71 of 71'), so an unverifiable fragment was not committed. Closing this means fixing those two and then deriving these numbers from the committed log -- or better, from a result JSON.'''
