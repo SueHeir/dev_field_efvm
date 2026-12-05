@@ -1,0 +1,19 @@
+# dev_field_efvm Validation Examples
+
+Status of every top-level example and gate, decided from what the code actually checks. The declarative source of truth — references, bands, measured values and known weaknesses — is the per-bench fragment that each row comes from: `examples/<case>/manifest.toml` for an example or benchmark, `crates/<crate>/manifest.toml` for a crate's own tests, with the kinds, modes and membership rules in [`validation/manifest.toml`](../validation/manifest.toml). [`validation/run.sh`](../validation/run.sh) runs the set (`smoke` by default, `full` for the heavy, MPI and p4est gates); it reads the same fragments, so a new gate needs no edit here or there.
+
+**This file is generated.** Edit the row in your own fragment and run `python3 validation/collect.py write-index`; CI fails if the committed file is not what the fragments generate. Adding a benchmark therefore touches only `examples/bench_<name>/` — see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+Following DIRT's split: a **validation** compares against something this repo did not produce, a **verification** is a real gate but only against the code itself, and a **demo** compares against nothing and gates nothing.
+
+## Validations
+
+{{validations}}
+
+## Verifications (self-consistency, not physical validation)
+
+{{verifications}}
+
+## Demos (not validations)
+
+{{demos}}

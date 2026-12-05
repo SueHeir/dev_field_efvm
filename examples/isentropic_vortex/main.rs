@@ -21,7 +21,7 @@
 //! non-zero if the measured order misses the declared design order.
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
+//! cargo run --release -p dev_field_efvm --example isentropic_vortex -- \
 //!     examples/isentropic_vortex/config.toml
 //! ```
 //!

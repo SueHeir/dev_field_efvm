@@ -231,7 +231,7 @@ no cell in any case lost positive density or pressure at any step.
 ```bash
 python3 examples/bench_blast_waves/sweep.py            # run the matrix, gate, replot
 python3 examples/bench_blast_waves/sweep.py --mac      # ... on the Mac minis
-cargo run --release -p dev_field_efvm --bin blast_waves -- \
+cargo run --release -p dev_field_efvm --example blast_waves -- \
     examples/bench_blast_waves/config.toml --gate      # gate alone, from out/
 ```
 

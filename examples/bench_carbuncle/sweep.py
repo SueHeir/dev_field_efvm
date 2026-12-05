@@ -153,7 +153,7 @@ def stage_build(hosts: list[str]) -> int:
     source edit, even when nothing needs recompiling.
     """
     cmd = ("cargo build --release "
-           "--bin bench_carbuncle_quirk --bin bench_carbuncle_cylinder")
+           "--example bench_carbuncle_quirk --example bench_carbuncle_cylinder")
     rcs: dict[str, int] = {}
 
     def one(host: str) -> None:
@@ -193,7 +193,7 @@ def remote_command(c: dict) -> str:
     jrel = f"examples/bench_carbuncle/out/json/{c['id']}.json"
     lrel = f"examples/bench_carbuncle/out/log/{c['id']}.log"
     inner = " ".join(
-        ["cargo", "run", "--release", "--bin", c["bin"], "--"]
+        ["cargo", "run", "--release", "--example", c["bin"], "--"]
         + c["args"]
         + ["--json", jrel, "--max-seconds", str(c["cap"])]
     )
@@ -275,7 +275,7 @@ def run_one_local(c: dict) -> dict:
     jpath, lpath = REPO / jrel, REPO / lrel
     if jpath.exists():
         jpath.unlink()
-    inner = (["cargo", "run", "--release", "--bin", c["bin"], "--"]
+    inner = (["cargo", "run", "--release", "--example", c["bin"], "--"]
              + c["args"] + ["--json", jrel, "--max-seconds", str(c["cap"])])
     argv = ["timeout", "-k", "10", str(c["cap"] + 120)] + inner
     env = dict(os.environ)
@@ -724,7 +724,7 @@ def main() -> int:
         with log.open("w") as fh:
             brc = subprocess.call(
                 ["cargo", "build", "--release",
-                 "--bin", "bench_carbuncle_quirk", "--bin", "bench_carbuncle_cylinder"],
+                 "--example", "bench_carbuncle_quirk", "--example", "bench_carbuncle_cylinder"],
                 cwd=REPO, stdout=fh, stderr=subprocess.STDOUT)
         print(f"[build] local: rc={brc} (log: {log})")
         if brc:

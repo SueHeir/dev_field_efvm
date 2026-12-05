@@ -43,7 +43,7 @@
 //! passed as `argv[1]`. Run:
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
+//! cargo run --release -p dev_field_efvm --example cylinder_drag_validation -- \
 //!     examples/cylinder_drag_validation/config.toml
 //! ```
 

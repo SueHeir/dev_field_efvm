@@ -1,0 +1,37 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[validation]]
+id = "poisson_mms"
+mode = "smoke"
+kind = "cargo-bin"
+example = "poisson_mms"
+command = "cargo run --release -p dev_field_efvm --example poisson_mms -- examples/poisson_mms/config.toml"
+tier_of_evidence = "analytical"
+reference = "Method of manufactured solutions on FIELD's global solve (PCG + geometric multigrid): u(x,y) = sin(pi x/L) sin(pi y/L) with -lap u = 2 (pi/L)^2 u and u = 0 on the square boundary. Closed form, stated in examples/poisson_mms/config.toml."
+checks = [
+  "L2(u - u_exact) decreases monotonically over N = 16, 32, 64",
+  "fitted order in [1.8, 2.2] (expected 2.0 +/- 0.2, config [convergence])",
+  "finest-grid L2 <= 2.0e-4 (config [convergence].finest_l2_max)",
+]
+measured = "fitted order 2.001; finest L2 1.004109e-4 -> PASS"
+weakness = "Scalar Poisson on a square with homogeneous Dirichlet data. It verifies the elliptic solve and its multigrid preconditioner, not the compressible CFD path, and not non-trivial geometry or boundary data."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 80
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "[poisson_mms](poisson_mms/README.md)"
+doc_evidence = "analytical (manufactured solution)"
+doc_mode = "smoke"
+doc_result = "PASS — order 2.001, finest L2 1.004e-4"

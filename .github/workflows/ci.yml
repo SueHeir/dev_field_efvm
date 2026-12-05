@@ -34,6 +34,20 @@ jobs:
         with:
           path: dev_field_efvm
 
+      # The validation set is DECLARED PER BENCH (examples/<case>/manifest.toml,
+      # crates/<crate>/manifest.toml) and examples/VALIDATION.md is GENERATED
+      # from those fragments, so the one thing that can rot is the committed
+      # index. `collect.py check` asserts three things and exits non-zero with a
+      # diff on any of them: every fragment is well-formed and carries the keys
+      # run.sh needs (a fragment this repo cannot read must be an error, never a
+      # silently dropped gate); the committed index is exactly what the
+      # fragments generate; and the fallback TOML parser collect.py carries for
+      # the Mac minis' python 3.9 agrees with tomllib. No cargo needed, so it
+      # runs first and fails in seconds.
+      - name: Check per-bench validation fragments + generated index
+        working-directory: dev_field_efvm
+        run: python3 validation/collect.py check
+
       - name: Install OpenMPI + p4est
         run: |
           sudo apt-get update

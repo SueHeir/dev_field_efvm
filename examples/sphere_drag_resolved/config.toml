@@ -1,6 +1,6 @@
 # Cut-cell IBM surface-load integration — net pressure force on a resolved sphere.
 #
-#   cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
+#   cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \
 #       examples/sphere_drag_resolved/config.toml
 #
 # A cfd_ibm::Sphere is immersed in a FIELD gas state; the cut-cell embedded-

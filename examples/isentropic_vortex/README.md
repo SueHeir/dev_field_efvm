@@ -18,7 +18,7 @@ Smooth, inviscid, serial, uniform mesh. It gates reconstruction and flux wiring 
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
+cargo run --release -p dev_field_efvm --example isentropic_vortex -- \
   examples/isentropic_vortex/config.toml
 ```
 

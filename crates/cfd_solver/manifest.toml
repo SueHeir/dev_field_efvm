@@ -1,0 +1,115 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[validation]]
+id = "isentropic_vortex_convergence"
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1: the smooth isentropic vortex is an exact Euler solution that advects unchanged with the mean flow, so the error is known pointwise. First-order HLLC/Godunov path on a uniform mesh."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160",
+  "fitted order in [0.8, 1.2] (design 1.0 +/- 0.2)",
+  "finest-pair order >= 0.85",
+  "finest-grid L1 < 2.0e-3",
+]
+measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 (orders 0.858, 0.919); fitted 0.889 -> PASS"
+weakness = "Smooth and inviscid: it gates reconstruction and flux wiring in the smooth regime only. Shocks are gated separately by sod_exact_convergence, viscous walls by poiseuille_channel. Serial, uniform mesh."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 10
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "`crates/cfd_solver/tests/isentropic_vortex_convergence.rs`"
+doc_evidence = "analytical (Shu vortex)"
+doc_mode = "smoke"
+doc_result = "PASS — fitted order 0.889, finest L1 1.467e-3"
+
+[[validation]]
+id = "isentropic_vortex_muscl_convergence"
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Same exact Shu vortex, through the MUSCL (minmod-limited) reconstruction path. Design order 2."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160",
+  "fitted order >= 1.8 (design 2.0; the minmod limiter clips at the vortex's smooth density extremum, which shaves a little off 2.0 -- a scheme that silently dropped to 1st order sits near 1.0)",
+  "finest-pair order >= 1.8 on its own",
+  "finest-grid L1 < 3.0e-4",
+]
+measured = "L1 8.425960e-4 / 2.122594e-4 / 4.820156e-5 (orders 1.989, 2.139); fitted 2.064 -> PASS"
+weakness = "As above: smooth, inviscid, serial, uniform mesh. The 1.8 floor is a 2nd-order discriminator, not a claim of exactly 2.0."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 20
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "`crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs`"
+doc_evidence = "analytical (Shu vortex, MUSCL)"
+doc_mode = "smoke"
+doc_result = "PASS — fitted order 2.064 (gate >= 1.8), finest L1 4.820e-5"
+
+[[validation]]
+id = "poiseuille_channel"
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test poiseuille_channel_validation -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Analytic plane-Poiseuille parabola for the pressure-driven channel -- the closed-form check on the viscous operator."
+checks = [
+  "relative L2 of the velocity profile against the analytic parabola < 0.005",
+  "NEGATIVE CONTROL: the same profile scored against a wrong viscosity (mu = 15 instead of 10) must exceed 10x that tolerance, so the metric genuinely resolves mu",
+]
+measured = "relative L2 7.610e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS"
+weakness = "One steady, laminar, fully-developed 1-D profile. It gates the viscous term and the no-slip wall, not turbulence, entrance effects or 3-D wall geometry."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 30
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "`crates/cfd_solver/tests/poiseuille_channel_validation.rs`"
+doc_evidence = "analytical (plane Poiseuille)"
+doc_mode = "smoke"
+doc_result = "PASS — relative L2 7.610e-4 (tol 5e-3), wrong-mu control rejected"
+
+[[validation]]
+id = "sod_exact_convergence"
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Sod (1978), J. Comput. Phys. 27:1-31, solved exactly: a self-contained Newton solve for the star-region pressure plus self-similar sampling (Toro, Riemann Solvers and Numerical Methods for Fluid Dynamics, 3rd ed., Ch. 4). The reference shares no flux, EOS-evaluation or time-integration path with the solver under test. Lives in crates/cfd_solver/tests/sod_exact_convergence.rs."
+checks = [
+  "every wave stays strictly inside the domain at t = 6e-4 s (rarefaction head x = 0.276, shock x = 0.832), so the transmissive ends never touch the scored interior",
+  "L1(rho) vs the exact profile decreases monotonically over N = 100, 200, 400",
+  "finest-pair L1 order >= 0.5 (contact smearing caps the blended rate near 0.66)",
+  "each grid clears its own resolution bound L1 < 0.25 / sqrt(N)",
+  "NEGATIVE CONTROL: the same solver at gamma = 1.67 must FAIL that bound at N = 200 and 400, and its error must not fall under refinement (model-error floor, not discretization error)",
+  "both runs conserve mass identically to round-off -- i.e. mass conservation cannot tell them apart, which is the point",
+]
+measured = "L1 1.733831e-2 / 1.070826e-2 / 6.782218e-3 (orders 0.695, 0.659); wrong-gamma control 2.525440e-2 > tol 1.767767e-2 at N=200 and 2.433553e-2 > 1.250000e-2 at N=400 -> PASS"
+weakness = "One fixed time on a 1-D tube with a first-order HLLC/Godunov path, so the L1 rate is contact-smearing-limited (~0.66) rather than 1.0. It gates shock/contact PLACEMENT and strength, not resolution of the contact. THIS is the Sod exact-Riemann gate in this repo -- the examples/sod_shock_tube and examples/config_driven binaries are demos and gate nothing."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 40
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "`crates/cfd_solver/tests/sod_exact_convergence.rs`"
+doc_evidence = "analytical (exact Riemann, Sod 1978 / Toro Ch. 4)"
+doc_mode = "smoke"
+doc_result = "PASS — L1 1.734e-2 / 1.071e-2 / 6.782e-3, each under 0.25/sqrt(N); wrong-gamma control correctly rejected"

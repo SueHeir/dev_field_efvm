@@ -750,10 +750,10 @@ qsub -N carbuncle -q build -- bash -lc \
 A single point, by hand:
 
 ```bash
-cargo run --release --bin bench_carbuncle_quirk -- \
+cargo run --release --example bench_carbuncle_quirk -- \
     --flux hllc --steps 2000 --json out/json/quirk_hllc.json --max-seconds 1200
 
-cargo run --release --bin bench_carbuncle_cylinder -- \
+cargo run --release --example bench_carbuncle_cylinder -- \
     --mach 20 --cells-per-d 40 --flux hllc \
     --json out/json/cyl_hllc_m20_n40.json --max-seconds 1200
 ```

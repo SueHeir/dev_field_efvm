@@ -13,8 +13,8 @@
 //!
 //! Build + run (needs an MPI launcher; the normal `cargo test` path never touches
 //! this — it compiles to a stub without the feature):
-//!   cargo build --release -p dev_field_efvm --bin p4est_multirank --features mpi_backend
-//!   mpirun -np 2 target/release/p4est_multirank
+//!   cargo build --release -p dev_field_efvm --example p4est_multirank --features mpi_backend
+//!   mpirun -np 2 target/release/examples/p4est_multirank
 //!
 //! Exits non-zero if either check fails, so `mpirun` propagates the failure.
 #![allow(clippy::needless_range_loop)] // explicit axis/cell indexing reads clearest here
@@ -23,9 +23,9 @@
 fn main() {
     eprintln!("p4est_multirank requires the `mpi_backend` feature and an MPI launcher:");
     eprintln!(
-        "  cargo build --release -p dev_field_efvm --bin p4est_multirank --features mpi_backend"
+        "  cargo build --release -p dev_field_efvm --example p4est_multirank --features mpi_backend"
     );
-    eprintln!("  mpirun -np 2 target/release/p4est_multirank");
+    eprintln!("  mpirun -np 2 target/release/examples/p4est_multirank");
 }
 
 #[cfg(feature = "mpi_backend")]

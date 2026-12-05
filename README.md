@@ -47,7 +47,8 @@ partition directory maps positions to CFD owners; the runnable 3+2 test is
 - Rusanov, HLLC, and MUSCL reconstruction support.
 - Explicit Euler / SSP-RK3 stepping through FIELD schedule phases.
 - Sharp-interface ghost-cell immersed-boundary machinery for analytic bodies.
-- Top-level validation examples under `examples/<case>/`.
+- Top-level validation examples under `examples/<case>/`, each owning its own
+  gate declaration, ignore rules and index row ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 The crate split mirrors the physics responsibilities:
 
@@ -66,11 +67,26 @@ The crate split mirrors the physics responsibilities:
 ## Validated Cases
 
 These are the cases that currently deserve to be called validation, with their
-limits attached. The declarative source of truth is
-[`validation/manifest.toml`](validation/manifest.toml) — reference, pass band,
-last measured value and known weakness for every entry — and
-[`examples/VALIDATION.md`](examples/VALIDATION.md) is the index.
-[`validation/run.sh`](validation/run.sh) runs the set.
+limits attached. The declarative source of truth is **per bench**: each gate is
+declared in a fragment owned by the directory it lives in —
+`examples/<case>/manifest.toml` for an example or benchmark,
+`crates/<crate>/manifest.toml` for a crate's own tests — carrying the reference,
+pass band, last measured value and known weakness for that entry.
+[`validation/manifest.toml`](validation/manifest.toml) holds the rules (the
+entry kinds, the `smoke`/`full` split, the membership boundary) and no entries.
+[`validation/collect.py`](validation/collect.py) collects the fragments;
+[`examples/VALIDATION.md`](examples/VALIDATION.md) is the index it generates;
+[`validation/run.sh`](validation/run.sh) runs the plan it produces.
+
+Adding a benchmark therefore touches only `examples/bench_<name>/` — see
+[CONTRIBUTING.md](CONTRIBUTING.md). Nothing is appended to a shared registry:
+not the root `Cargo.toml` (`autoexamples = true` discovers
+`examples/<dir>/main.rs` as the example target `<dir>`), not `run.sh` (it runs
+the collected plan), not the index (it is generated), not `.gitignore` (the root
+rules are generic; per-bench rules live in the bench's own file). That is a
+throughput fix with a date on it: four approved benchmark PRs were thrown back
+in ten minutes on 2026-12-05 because every bench appended to the same five
+files.
 
 Following DIRT's split, an entry is a **validation** only if it compares against
 something this repo did not produce; a check that only compares the code to
@@ -127,7 +143,22 @@ checkouts are needed (see "Pinning FIELD And GRASS" below):
 source ~/projects/.build-env
 validation/run.sh            # smoke: the fast gates, every push/PR
 validation/run.sh full       # adds the heavy, MPI and p4est gates
+
+python3 validation/collect.py plan full   # exactly what that will run, in order
+python3 validation/collect.py check       # fragments valid + index up to date
 ```
+
+`run.sh` contains no list of gates: it executes the plan `collect.py` builds
+from the per-bench fragments, so a new gate appears in the set with no edit to
+the script. A single example binary runs as
+
+```bash
+cargo run --release -p dev_field_efvm --example <name> -- <args>
+```
+
+(`--example`, not `--bin`: these targets moved from `[[bin]]` to cargo example
+targets on 2026-12-05 so that adding one needs no manifest edit. The built
+artefact is `target/release/examples/<name>`.)
 
 `full` additionally needs an MPI launcher and a p4est install (`P4EST_PREFIX`
 pointing at a directory with `include/` and `lib/`). When either is missing,
@@ -308,6 +339,8 @@ being discovered the next time someone bumps the pin.
 
 ## More Documentation
 
+- [CONTRIBUTING.md](CONTRIBUTING.md) is the one page to read before adding a
+  benchmark: what lives in your own directory, and why nothing else does.
 - [docs/README.md](docs/README.md) indexes reference material.
 - [docs/reference/conserved-variables.md](docs/reference/conserved-variables.md)
   explains the conserved state vector and how it moves through FIELD.

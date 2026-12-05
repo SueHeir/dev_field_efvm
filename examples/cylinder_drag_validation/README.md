@@ -18,7 +18,7 @@ One steady, low-Re, 2-D immersed-boundary drag point with a first-order staircas
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
+cargo run --release -p dev_field_efvm --example cylinder_drag_validation -- \
   examples/cylinder_drag_validation/config.toml
 ```
 

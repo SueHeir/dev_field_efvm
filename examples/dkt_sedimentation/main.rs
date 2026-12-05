@@ -36,7 +36,7 @@
 //! sub-percent. Everything is declarative (`argv[1]`):
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
+//! cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \
 //!     examples/dkt_sedimentation/config.toml
 //! ```
 

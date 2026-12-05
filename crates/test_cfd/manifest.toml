@@ -1,0 +1,42 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[validation]]
+id = "p4est_isentropic_vortex_order"
+mode = "full"
+kind = "cargo-test"
+features = ["mpi_backend"]
+requires = ["p4est via P4EST_PREFIX (test_cfd's mpi_backend feature pulls field_p4est)"]
+command = "cargo test -p test_cfd --features mpi_backend --test p4est_isentropic_vortex_order -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, advected on a statically refined field_p4est::ForestMesh. The generic p4est flux path is piecewise-constant Rusanov, so the design order is 1."
+checks = [
+  "L1(rho) decreases monotonically over base N = 32, 64, 128",
+  "fitted order in [0.8, 1.2] (design 1.0 +/- 0.2)",
+  "finest-pair order >= 0.85",
+  "finest-grid L1 < 4.0e-3",
+]
+measured = "L1 6.260592e-3 / 3.580629e-3 / 1.936596e-3 (orders 0.806, 0.887); fitted 0.846; finest 1.936596e-3 < 4.0e-3 -> PASS. CHANGED 2026-12-05 by the CFL unification (see bench_cfl_consistency): this gate rides cfl_generic_system, whose estimate was corrected from 3(|V|+a)/V^(1/3) to sum_i (|u_i|+a)/h_i, so it now runs at a larger (correct) time step and its L1 values moved in the 4th significant figure. Previously: L1 6.264213e-3 / 3.580167e-3 / 1.933310e-3 (orders 0.807, 0.889), fitted 0.848. Every check still passes and NO band was touched. Re-run on elizabeth-hpc (x86_64-unknown-linux-gnu, release, P4EST_PREFIX=~/.local/p4est-validation)."
+weakness = "Static refinement only -- no dynamic regrid during the run, and a single rank. Needs a p4est install; CI provisions one (libp4est-dev, P4EST_PREFIX=/usr) and runs `run.sh full` nightly, so this gate is covered there, while on a box without p4est `run.sh full` skips it, loudly, rather than passing it."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 60
+# Host capabilities run.sh must find before it runs this gate; a missing
+# one is reported as SKIPPED by name, never as a pass.
+requires_caps = ["p4est"]
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`"
+doc_evidence = "analytical (Shu vortex on a p4est forest)"
+doc_mode = "full, needs p4est"
+doc_result = "PASS — fitted order 0.846, finest L1 1.937e-3 (**numbers moved** 2026-12-05: this gate rides `cfl_generic_system`, whose estimate was corrected, so it now runs at a larger, correct time step; was 0.848 / 1.933e-3. Every check still passes, no band touched — see [bench_cfl_consistency](bench_cfl_consistency/README.md))"

@@ -18,7 +18,7 @@ A first-order staircase/ghost-cell IBM: Cd converges toward the correlation mono
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \
+cargo run --release -p dev_field_efvm --example sphere_drag_validation -- \
   examples/sphere_drag_validation/config.toml
 ```
 

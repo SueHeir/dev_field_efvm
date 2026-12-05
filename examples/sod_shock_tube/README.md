@@ -15,7 +15,7 @@ It compares L1 density against a self-contained exact Riemann solution (Newton s
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin sod_shock_tube
+cargo run --release -p dev_field_efvm --example sod_shock_tube
 ```
 
 Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.

@@ -9,7 +9,7 @@ An earlier version of this README claimed it "resolves to the same exact-Riemann
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin config_driven -- \
+cargo run --release -p dev_field_efvm --example config_driven -- \
   examples/config_driven/config.toml
 ```
 

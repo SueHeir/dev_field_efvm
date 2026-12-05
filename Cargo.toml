@@ -6,7 +6,15 @@ license.workspace = true
 repository.workspace = true
 description = "Top-level CFD validation examples for the FIELD finite-volume tier"
 publish = false
-autoexamples = false
+# THE BENCH REGISTRY, and the reason it is one line. With auto-discovery on,
+# cargo registers examples/<dir>/main.rs as the example target <dir> by itself,
+# so adding a benchmark touches only examples/bench_<name>/ and never this file.
+# Until 2026-12-05 every bench appended a bin block at the end of this manifest
+# instead, which made the second approved PR of any pair conflict on a file the
+# two PRs did not actually disagree about -- four approved benchmark PRs were
+# thrown back in ten minutes that morning (05:28-05:38 UTC). See the closed
+# example set at the bottom of this file and CONTRIBUTING.md.
+autoexamples = true
 
 [workspace]
 resolver = "2"
@@ -119,74 +127,75 @@ cfd_output.workspace = true
 cfd_diag.workspace = true
 toml = "0.8"
 
-[[bin]]
-name = "cylinder_drag_validation"
-path = "examples/cylinder_drag_validation/main.rs"
+# ── EXAMPLE / BENCHMARK TARGETS ──────────────────────────────────
+#
+# Almost nothing is declared here. `autoexamples = true` (top of this file) is
+# the registry: every examples/<dir>/main.rs is the example target <dir>, found
+# by cargo with no manifest edit. The 2026-12-05 restructure moved all fifteen
+# of this repo's example binaries to example targets for exactly that reason, so
+# the invocation changed once, from
+#
+#     cargo run --release -p dev_field_efvm --bin     <name> -- <args>   # before
+#     cargo run --release -p dev_field_efvm --example <name> -- <args>   # now
+#
+# and the built artefact moved from target/release/<name> to
+# target/release/examples/<name> (which matters only to the two gates that run
+# their binary under mpirun). Every gate's exact command line lives in that
+# gate's own fragment, <its dir>/manifest.toml, and `validation/run.sh` runs
+# what those fragments say.
+#
+# The blocks below are the three things auto-discovery cannot express. They are
+# a CLOSED set: do not append to it.
+#
+#   (1) a target whose name is not its directory's name;
+#   (2) a target whose source is not <dir>/main.rs;
+#   (3) a target with `required-features`.
+#
+# A NEW benchmark should need none of them: name the directory after the target,
+# put the entry point in main.rs, and if it needs a cargo feature, guard it in
+# its own main.rs instead --
+#
+#     #[cfg(not(feature = "mpi_backend"))]
+#     fn main() { eprintln!("<name> needs --features mpi_backend"); std::process::exit(2); }
+#
+# which keeps the property the `required-features` blocks below were added for:
+# a gate invoked without its feature CANNOT exit 0 and be mistaken for a pass.
+# CONTRIBUTING.md spells this out.
 
-[[bin]]
-name = "sphere_drag_resolved"
-path = "examples/sphere_drag_resolved/main.rs"
-
-[[bin]]
-name = "sphere_drag_validation"
-path = "examples/sphere_drag_validation/main.rs"
-
-[[bin]]
-name = "dkt_sedimentation"
-path = "examples/dkt_sedimentation/main.rs"
-
-[[bin]]
-name = "isentropic_vortex"
-path = "examples/isentropic_vortex/main.rs"
-
-[[bin]]
-name = "periodic_advected_pulse"
-path = "examples/periodic_advected_pulse/main.rs"
-
-[[bin]]
-name = "poisson_mms"
-path = "examples/poisson_mms/main.rs"
-
-[[bin]]
-name = "restart_determinism"
-path = "examples/restart_determinism/main.rs"
-# Both of this binary's gates (bitwise checkpoint replay, rank-count-invariant
-# digest) live behind `mpi_backend`; without the feature `main` is a stub that
-# prints instructions and exits 0. A validation gate that silently exits 0 when
-# mis-invoked is worse than no gate, so require the feature and let cargo refuse
-# the build instead. Matches p4est_multirank below.
-required-features = ["mpi_backend"]
-
-[[bin]]
-name = "sod_shock_tube"
-path = "examples/sod_shock_tube/main.rs"
-
-[[bin]]
+# (1) The target is `blast_waves`; its directory is examples/bench_blast_waves.
+[[example]]
 name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
-[[bin]]
-name = "config_driven"
-path = "examples/config_driven/main.rs"
+# (2) Two cases in one directory, so neither is <dir>/main.rs.
+[[example]]
+name = "bench_carbuncle_quirk"
+path = "examples/bench_carbuncle/quirk_duct.rs"
 
-[[bin]]
+[[example]]
+name = "bench_carbuncle_cylinder"
+path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
+
+# (3) required-features. Both of this binary's gates (bitwise checkpoint replay,
+# rank-count-invariant digest) live behind `mpi_backend`; without the feature
+# `main` is a stub that prints instructions and exits 0. A validation gate that
+# silently exits 0 when mis-invoked is worse than no gate, so require the
+# feature and let cargo refuse the build instead. Matches p4est_multirank below.
+[[example]]
+name = "restart_determinism"
+path = "examples/restart_determinism/main.rs"
+required-features = ["mpi_backend"]
+
+[[example]]
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
 
-[[bin]]
-name = "bench_carbuncle_quirk"
-path = "examples/bench_carbuncle/quirk_duct.rs"
-
-[[bin]]
-name = "bench_carbuncle_cylinder"
-path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
-
-[[bin]]
-name = "bench_cfl_consistency"
-path = "examples/bench_cfl_consistency/main.rs"
 # Gate 2 runs the Shu vortex on a real `field_p4est::ForestMesh`, so the whole
 # binary needs the p4est-backed feature. Following restart_determinism and
 # p4est_multirank above: require the feature and let cargo refuse the build,
 # rather than ship a gate that half-runs and still exits 0.
+[[example]]
+name = "bench_cfl_consistency"
+path = "examples/bench_cfl_consistency/main.rs"
 required-features = ["mpi_backend"]

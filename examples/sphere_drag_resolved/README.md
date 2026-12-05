@@ -18,7 +18,7 @@ No flow solve: this gates geometry, quadrature and the pressure-to-force handoff
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
+cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 ```
 

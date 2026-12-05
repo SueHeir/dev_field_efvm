@@ -17,7 +17,7 @@
 //! preconditioner, and fails unless the L2 error decreases at second order.
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin poisson_mms -- \
+//! cargo run --release -p dev_field_efvm --example poisson_mms -- \
 //!     examples/poisson_mms/config.toml
 //! ```
 

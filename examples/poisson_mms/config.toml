@@ -1,6 +1,6 @@
 # FIELD global-solve proof: Poisson MMS with PCG + geometric multigrid.
 #
-#   cargo run --release -p dev_field_efvm --bin poisson_mms -- \
+#   cargo run --release -p dev_field_efvm --example poisson_mms -- \
 #       examples/poisson_mms/config.toml
 #
 # Analytic manufactured solution:

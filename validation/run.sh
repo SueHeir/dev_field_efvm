@@ -4,200 +4,150 @@
 #   ./validation/run.sh          # smoke: fast analytic/manufactured gates (every CI push/PR)
 #   ./validation/run.sh full     # smoke + heavy, MPI and p4est gates (scheduled / on-demand)
 #
-# Membership is declared in validation/manifest.toml, which is the reviewer-facing
-# source of truth for "what is a gate, against what reference, to what band". This
-# script runs exactly the [[validation]] and [[verification]] entries there, in the
-# same modes. The [[demo]] entries (sod_shock_tube, config_driven) are deliberately
-# NOT run here: they compare against nothing and print no verdict, so a green
-# validation run must not depend on them.
+# THIS SCRIPT CONTAINS NO LIST OF GATES. Membership is declared per bench, in
+# the fragment owned by the directory the gate lives in
+# (examples/<case>/manifest.toml, crates/<crate>/manifest.toml), and
+# validation/collect.py collects those into the run plan this script executes:
 #
-# Every gate below exits non-zero when its number leaves its declared band, so
-# `set -e` is what makes this script a gate and not a report.
+#     python3 validation/collect.py plan full      # exactly what will run, in order
+#
+# So adding a gate needs no edit here. That is the point: with ~24 agents in one
+# repo, every benchmark appending to this script meant the second approved PR of
+# any pair conflicted on it (four approved PRs bounced in ten minutes on
+# 2026-12-05). The rules for the fragments, and the reasoning behind the kinds
+# and modes, are in validation/manifest.toml; the generated reviewer-facing
+# index is examples/VALIDATION.md.
+#
+# What this script still owns:
+#   * the smoke/full split (it runs the plan for the mode it was given);
+#   * probing host capabilities (p4est, mpirun) and reporting a gate whose
+#     prerequisite is missing as SKIPPED BY NAME -- A SKIP IS NOT A PASS: the
+#     summary names every skipped gate and withholds the "ALL VALIDATIONS
+#     PASSED" wording whenever anything was skipped;
+#   * `set -e`, which is what makes this a gate and not a report: every gate in
+#     the plan exits non-zero when its number leaves its declared band.
+#
+# [[demo]] entries (sod_shock_tube, config_driven) are never in the plan: they
+# compare against nothing and print no verdict, so a green validation run must
+# not depend on them. Entries that declare `run_by_run_sh = false` are also out
+# of the plan, and this script prints them at the end rather than hiding them --
+# today that is `carbuncle`, whose reproduced result deliberately CONTAINS FAILS
+# (it exists to establish that this repo's Hllc grows a carbuncle) and whose
+# cases all exit 0 so that a FAIL is recorded evidence rather than a harness
+# error. Both properties are incompatible with a `set -e` gate: wiring it in
+# would either print "ALL VALIDATIONS PASSED" over a known carbuncle or wedge
+# the set red forever on the FAIL that is the deliverable. Its per-case verdicts
+# are committed under examples/bench_carbuncle/out/json/ and its fragment
+# carries the full argument.
+#
+# Bash 3.2 compatible on purpose: this script is run on the Mac minis through
+# mac-run, and macOS ships bash 3.2 (and python 3.9, which is why collect.py
+# carries a fallback TOML parser).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-smoke}"
+PY="${PYTHON:-python3}"
+
+if [ "$MODE" != "smoke" ] && [ "$MODE" != "full" ]; then
+  echo "usage: validation/run.sh [smoke|full]" >&2
+  exit 64
+fi
 
 echo "=== dev_field_efvm validation set (mode=$MODE) ==="
 
-SKIPPED=()
+# Build the plan first, into a file, and check the collector's exit status
+# before running anything. A pipeline would report the status of the LAST
+# command, so a collector that died would look like an empty gate set -- i.e.
+# a green run that validated nothing. That failure mode is the whole reason
+# this is three lines instead of one.
+PLAN="$(mktemp "${TMPDIR:-/tmp}/efvm-plan.XXXXXX")"
+EXCLUDED_FILE="$(mktemp "${TMPDIR:-/tmp}/efvm-excl.XXXXXX")"
+trap 'rm -f "$PLAN" "$EXCLUDED_FILE"' EXIT
+"$PY" validation/collect.py plan "$MODE" > "$PLAN"
+"$PY" validation/collect.py excluded "$MODE" > "$EXCLUDED_FILE"
 
-# --- Smoke gates: fast, analytic/manufactured references. Always run. ---
+PLANNED=$(wc -l < "$PLAN" | tr -d ' ')
+if [ "$PLANNED" -lt 1 ]; then
+  echo "validation/run.sh: the collected plan for mode=$MODE is EMPTY -- refusing to" >&2
+  echo "report success over zero gates. Check the fragments with:" >&2
+  echo "    $PY validation/collect.py check" >&2
+  exit 1
+fi
+echo "--- $PLANNED gate invocation(s) in the plan (python3 validation/collect.py plan $MODE) ---"
 
-# Isentropic-vortex order of accuracy, first-order HLLC/Godunov path.
-cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture
-
-# Isentropic-vortex order of accuracy, MUSCL path (fitted order >= 1.8).
-cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture
-
-# Analytic plane-Poiseuille velocity profile.
-cargo test -p cfd_solver --test poiseuille_channel_validation -- --nocapture
-
-# THE Sod exact-Riemann gate: L1 density vs a self-contained exact Riemann
-# solution at t = 6e-4 s, each grid under 0.25/sqrt(N), plus a wrong-gamma
-# negative control that must fail the same bound without converging away.
-# (The examples/sod_shock_tube and examples/config_driven binaries are DEMOS and
-# gate nothing — this cargo test is where the Sod claim is actually earned.)
-cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture
-
-# Exact Euler contact/entropy wave through the periodic x boundary: first-order
-# band 1.0 +/- 0.25 on L1(rho) plus a 1e-12 total-mass-drift gate. ~1 s.
-cargo run --release -p dev_field_efvm --bin periodic_advected_pulse -- \
-  examples/periodic_advected_pulse/config.toml
-
-# FIELD global solve (PCG + geometric multigrid) against the manufactured
-# solution u = sin(pi x/L) sin(pi y/L): order 2.0 +/- 0.2, finest L2 <= 2e-4. ~1 s.
-cargo run --release -p dev_field_efvm --bin poisson_mms -- \
-  examples/poisson_mms/config.toml
-
-# Cut-cell surface-load handoff on an analytic sphere against exact volume,
-# a uniform-pressure null force, and Archimedes buoyancy. ~1 s.
-cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
-  examples/sphere_drag_resolved/config.toml
-
-# NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
-# case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
-# gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
-
-if [ "$MODE" = "full" ]; then
-  # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
-
-  # Declarative isentropic-vortex sweep N = 40..320 to t = 1 against the exact
-  # translated Shu vortex, order 1.0 +/- 0.2. Same physics as the smoke cargo
-  # test above but through the TOML path, and ~2 min, so it is a full gate.
-  cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
-    examples/isentropic_vortex/config.toml
-
-  # Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re=20, ghost-cell IBM.
-  # Gates the marker-integrated drag coefficient against Cd = 5.5795, a flat
-  # steady plateau, and lift. Heavier than a unit test by design.
-  cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
-    examples/cylinder_drag_validation/config.toml
-
-  # 3-D analogue: resolved sphere drag at Re=20 against the Schiller-Naumann
-  # correlation Cd = 2.6095 (5% band) plus a 3% peak-to-peak steadiness gate.
-  cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \
-    examples/sphere_drag_validation/config.toml
-
-  # Drafting-kissing-tumbling phase gates for the resolved two-particle IBM.
-  # Qualitative (the thresholds are repo-chosen scales, see the manifest), and
-  # the longest case in the set: 62000 steps on a 120x390 grid.
-  cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
-    examples/dkt_sedimentation/config.toml
-
-  # Woodward-Colella two interacting blast waves at t = 0.038: wave positions and
-  # peak density against the paper's own Fig. 2h, and a four-level L1 ladder
-  # against a self-generated N = 12800 reference, cross-checked against the
-  # published Godunov and MUSCL errors of its Table I. Three schemes (first-order
-  # HLLC, MUSCL+SSP-RK3, first-order Rusanov) so limiter and flux sensitivity are
-  # both visible, plus a positivity tripwire that FAILS rather than clipping.
-  # The heaviest gate in the set: ~25 min serial, dominated by the reference run.
-  # `--all` runs the matrix then gates it; examples/bench_blast_waves/sweep.py
-  # does the same work in parallel across the Mac minis and also replots.
-  cargo run --release -p dev_field_efvm --bin blast_waves -- \
-    examples/bench_blast_waves/config.toml --all
-
-  # NOT RUN HERE, deliberately: the `carbuncle` entry in validation/manifest.toml
-  # (examples/bench_carbuncle, Quirk's odd-even duct + the hypersonic cylinder
-  # carbuncle). Its declared and reproduced result CONTAINS FAILS -- it exists to
-  # establish that this repo's Hllc grows a carbuncle at 40 cells/D -- and every
-  # one of its cases exits 0 on a FAIL so that the FAIL is recorded evidence
-  # rather than a harness error. Both properties are incompatible with this
-  # script, whose `set -e` contract is "non-zero exit = a number left its band":
-  # adding it would either print "ALL VALIDATIONS PASSED" over a known carbuncle
-  # or wedge the set red forever on the FAIL that is the deliverable. Its
-  # per-case verdicts are committed as examples/bench_carbuncle/out/json/*.json
-  # and its README table and plots regenerate from those alone. Run it on demand:
-  #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
-  #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
-  #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
-
-  # --- p4est / MPI gates ------------------------------------------------------
-  #
-  # The remaining gates need the `mpi_backend` feature, which pulls field_p4est
-  # and therefore a p4est install (P4EST_PREFIX, or field_p4est's sibling
-  # toy-cfd fallback); the two multi-rank ones also need an MPI launcher. CI
-  # installs both and sets P4EST_PREFIX=/usr, and runs this script in `full` mode
-  # on its nightly schedule, so these gates do execute there. On a developer box
-  # without p4est a prerequisite is absent, and then the affected gates are
-  # reported as SKIPPED by name rather than silently dropped. A SKIP IS NOT A
-  # PASS: the
-  # summary line at the end names every one of them, and the "ALL VALIDATIONS
-  # PASSED" wording is withheld whenever anything was skipped.
-  #
-  # p4est_multirank and restart_determinism are VERIFICATION gates: they are real
-  # gates (non-zero exit), but they compare the code to itself, so they are not
-  # evidence of physical fidelity. p4est_isentropic_vortex_order is a validation
-  # (exact Shu vortex).
-  have_mpirun=0
-  if command -v mpirun >/dev/null 2>&1; then
-    have_mpirun=1
-  fi
-  have_p4est=0
-  if [ -n "${P4EST_PREFIX:-}" ] && [ -d "${P4EST_PREFIX}/include" ]; then
-    have_p4est=1
-  elif [ -d "../toy-cfd/third_party/p4est-install/include" ]; then
-    have_p4est=1
-  fi
-
-  if [ "$have_p4est" = 1 ]; then
-    # Shu vortex order on a statically refined p4est forest: band 1.0 +/- 0.2,
-    # finest-pair >= 0.85, finest L1 < 4e-3. Needs p4est, not an MPI launcher.
-    cargo test -p test_cfd --features mpi_backend \
-      --test p4est_isentropic_vortex_order -- --nocapture
-  else
-    echo "SKIPPED validation p4est_isentropic_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
-    SKIPPED+=("p4est_isentropic_vortex_order")
-  fi
-
-  if [ "$have_p4est" = 1 ]; then
-    # CFL consistency: the structured and generic CFL paths must return the same
-    # dt on the same uniform mesh (verification cfl_consistency_dt_agreement),
-    # and the Shu vortex must keep its observed order on a uniform AND a forest
-    # mesh at matched CFL (validation cfl_consistency_vortex_order). Those are
-    # two manifest entries but ONE binary, invoked once here; both verdicts come
-    # out of this single run and it exits non-zero if either fails. ~8 min.
-    cargo run --release -p dev_field_efvm --features mpi_backend \
-      --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
-  else
-    echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
-    echo "SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a binary with the gate above, which needs a forest mesh)"
-    SKIPPED+=("cfl_consistency_vortex_order" "cfl_consistency_dt_agreement")
-  fi
-
-  if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
-    cargo build --release -p dev_field_efvm \
-      --bin restart_determinism --bin p4est_multirank --features mpi_backend
-
-    # Bitwise checkpoint replay + rank-count-invariant digest, at both rank
-    # counts the same binary gates.
-    mpirun -np 1 target/release/restart_determinism
-    mpirun -np 2 target/release/restart_determinism
-
-    # Cross-rank p4est ghost layer: non-vacuous exchange, exactly-preserved
-    # uniform flow, global mass conservation, closed coarse/fine seam.
-    mpirun -np 2 target/release/p4est_multirank
-  else
-    reason=""
-    if [ "$have_mpirun" != 1 ]; then
-      reason="no mpirun on PATH"
-    fi
-    if [ "$have_p4est" != 1 ]; then
-      if [ -n "$reason" ]; then
-        reason="$reason; "
-      fi
-      reason="${reason}no p4est install (set P4EST_PREFIX to a dir with include/ and lib/)"
-    fi
-    echo "SKIPPED verification restart_determinism ($reason)"
-    echo "SKIPPED verification p4est_multirank ($reason)"
-    SKIPPED+=("restart_determinism" "p4est_multirank")
-  fi
+# --- host capabilities -------------------------------------------------------
+#
+# Some gates need the `mpi_backend` feature, which pulls field_p4est and
+# therefore a p4est install (P4EST_PREFIX, or field_p4est's sibling toy-cfd
+# fallback); the multi-rank ones also need an MPI launcher. CI installs both and
+# sets P4EST_PREFIX=/usr, and runs this script in `full` mode on its nightly
+# schedule, so those gates do execute there. On a developer box without p4est a
+# prerequisite is absent, and then the affected gates are reported as SKIPPED by
+# name rather than silently dropped.
+have_mpirun=0
+if command -v mpirun >/dev/null 2>&1; then
+  have_mpirun=1
+fi
+have_p4est=0
+if [ -n "${P4EST_PREFIX:-}" ] && [ -d "${P4EST_PREFIX}/include" ]; then
+  have_p4est=1
+elif [ -d "../toy-cfd/third_party/p4est-install/include" ]; then
+  have_p4est=1
 fi
 
-if [ "${#SKIPPED[@]}" -gt 0 ]; then
-  echo "ALL EXECUTED VALIDATIONS PASSED (mode=$MODE); SKIPPED (not run, not passed): ${SKIPPED[*]}"
+missing_cap() {   # $1 = capability name; echoes a reason, or nothing if present
+  case "$1" in
+    mpirun) [ "$have_mpirun" = 1 ] || echo "no mpirun on PATH" ;;
+    p4est)  [ "$have_p4est" = 1 ] || echo "no p4est install (set P4EST_PREFIX to a dir with include/ and lib/)" ;;
+    *)      echo "unknown capability '$1' (validation/collect.py should have rejected it)" ;;
+  esac
+}
+
+SKIPPED=""
+RAN=0
+
+# `while read` over a FILE, not a pipeline, so the loop body keeps the parent
+# shell's `set -e` behaviour and the counters survive it.
+while IFS="$(printf '\t')" read -r ids kinds caps command; do
+  [ -n "${ids:-}" ] || continue
+  reason=""
+  if [ -n "${caps:-}" ]; then
+    for cap in $(echo "$caps" | tr ',' ' '); do
+      why="$(missing_cap "$cap")"
+      if [ -n "$why" ]; then
+        if [ -n "$reason" ]; then reason="$reason; "; fi
+        reason="$reason$why"
+      fi
+    done
+  fi
+  if [ -n "$reason" ]; then
+    # One SKIPPED line per gate id, naming its kind, so the log reads the same
+    # way whether one entry or two share a binary.
+    i=1
+    for id in $(echo "$ids" | tr ',' ' '); do
+      kind=$(echo "$kinds" | cut -d, -f$i)
+      echo "SKIPPED $kind $id ($reason)"
+      SKIPPED="$SKIPPED $id"
+      i=$((i + 1))
+    done
+    continue
+  fi
+  echo "--- running: $ids"
+  bash -c "$command" </dev/null
+  RAN=$((RAN + 1))
+done < "$PLAN"
+
+# Gates deliberately outside the plan: named, with their recorded outcome, so
+# their absence is on the record in the log and not only in a comment.
+while IFS="$(printf '\t')" read -r id kind expected; do
+  [ -n "${id:-}" ] || continue
+  echo "NOT RUN BY run.sh, by declaration: $kind $id -- recorded outcome: $expected"
+  echo "    (run_by_run_sh = false in its fragment, which carries the argument;"
+  echo "     re-run it on demand with the command in that fragment)"
+done < "$EXCLUDED_FILE"
+
+if [ -n "$SKIPPED" ]; then
+  echo "ALL EXECUTED VALIDATIONS PASSED (mode=$MODE, $RAN of $PLANNED invocations); SKIPPED (not run, not passed):$SKIPPED"
 else
-  echo "ALL VALIDATIONS PASSED (mode=$MODE)"
+  echo "ALL VALIDATIONS PASSED (mode=$MODE, $RAN invocations)"
 fi

@@ -1,0 +1,36 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[validation]]
+id = "sphere_drag_re20"
+mode = "full"
+kind = "cargo-bin"
+example = "sphere_drag_validation"
+command = "cargo run --release -p dev_field_efvm --example sphere_drag_validation -- examples/sphere_drag_validation/config.toml"
+tier_of_evidence = "empirical-correlation"
+reference = "Schiller & Naumann (1935) standard-drag correlation Cd = 24/Re (1 + 0.15 Re^0.687) = 2.6095 at Re = 20, cross-checked against Clift, Grace & Weber (1978) = 2.735. 3-D ghost-cell IBM, marker-integrated drag on a live Navier-Stokes solve at D/dx = 12."
+checks = [
+  "|Cd - 2.6095| / 2.6095 <= 5% (config [validation].tol_rel)",
+  "Cd peak-to-peak over the last 20% of the run <= 3% (config steady_ptp_tol) — anti-transient gate",
+]
+measured = "Cd 2.5402 (marker, averaged over the last 20%) vs 2.6095 -> 2.66% <= 5.0%; Cd peak-to-peak over the window 2.65% <= 3.0% -> PASS"
+weakness = "One steady, low-Re, first-order staircase/ghost-cell IBM point. Cd converges toward the correlation monotonically FROM BELOW with D/dx (2.154 at 8, 2.316 at 10, 2.540 at 12, 2.600 at 14, recorded in the config header), so the committed D/dx = 12 result is on a converging-but-unconverged grid. The reference is an empirical fit, not an experiment. Heavy: ~9000 explicit steps on a 144x72x72 grid."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 110
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "[sphere_drag_validation](sphere_drag_validation/README.md)"
+doc_evidence = "empirical correlation (Schiller-Naumann)"
+doc_mode = "full"
+doc_result = "PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65%"

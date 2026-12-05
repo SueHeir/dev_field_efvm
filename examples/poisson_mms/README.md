@@ -18,7 +18,7 @@ Scalar Poisson on a square with homogeneous Dirichlet data. It verifies the elli
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin poisson_mms -- \
+cargo run --release -p dev_field_efvm --example poisson_mms -- \
   examples/poisson_mms/config.toml
 ```
 

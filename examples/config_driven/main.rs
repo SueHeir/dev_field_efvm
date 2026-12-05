@@ -6,7 +6,7 @@
 //! `examples/config_driven/out/config_driven.vtk`, but it does not compare
 //! against an exact Riemann solution or exit with a PASS/FAIL verdict.
 //!
-//! `cargo run -p dev_field_efvm --bin config_driven -- examples/config_driven/config.toml`
+//! `cargo run -p dev_field_efvm --example config_driven -- examples/config_driven/config.toml`
 
 use cfd_solver::SolverConfig;
 use grass_io::{Config, InputPlugin, RunPlugin};

@@ -1,0 +1,37 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[validation]]
+id = "sphere_drag_resolved"
+mode = "smoke"
+kind = "cargo-bin"
+example = "sphere_drag_resolved"
+command = "cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml"
+tier_of_evidence = "analytical"
+reference = "Two closed-form answers for the cut-cell surface-load handoff on a cfd_ibm::Sphere at D/dx = 16: exact sphere volume 4/3 pi R^3, and Archimedes' principle for the hydrostatic net force. A uniform pressure field must integrate to zero net force."
+checks = [
+  "recovered solid volume vs 4/3 pi R^3 within 2% (config tol_volume)",
+  "uniform-pressure null force: |F_uniform| / |F_hydrostatic| <= 2.0e-2 (config tol_uniform_ratio)",
+  "hydrostatic Fz vs Archimedes within 5% (config tol_buoyancy)",
+]
+measured = "volume 0.10%; uniform-residual 4.3e-12; buoyancy 0.58% -> PASS"
+weakness = "No flow solve: this gates the geometry/quadrature and the pressure-to-force handoff on static analytic fields only. The Cd(Re) line it prints is labelled informational and is NOT gated here; the live drag gate is sphere_drag_re20."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 90
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "[sphere_drag_resolved](sphere_drag_resolved/README.md)"
+doc_evidence = "analytical (volume, Archimedes)"
+doc_mode = "smoke"
+doc_result = "PASS — 0.10% / 4.3e-12 / 0.58%"

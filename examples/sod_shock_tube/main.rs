@@ -13,7 +13,7 @@
 //! contact and the shock must be, in that order, both moving right. The locator
 //! is run here, not gated — see `bench_blast_waves` for the gated use.
 //!
-//! `cargo run -p dev_field_efvm --bin sod_shock_tube`
+//! `cargo run -p dev_field_efvm --example sod_shock_tube`
 
 use cfd_diag::{detect_features, locate_front, measure_subcell_noise, FrontRule, ProbeProfile,
     ProbeShape, Row, ScaleJumpRule, SearchWindow};

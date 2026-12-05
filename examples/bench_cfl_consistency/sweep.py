@@ -48,7 +48,7 @@ def fitted_order(ns: list[int], errs: list[float]) -> float:
 def run_gate() -> None:
     cmd = [
         "cargo", "run", "--release", "-p", "dev_field_efvm",
-        "--features", "mpi_backend", "--bin", "bench_cfl_consistency",
+        "--features", "mpi_backend", "--example", "bench_cfl_consistency",
         "--", str(RESULTS.relative_to(ROOT)),
     ]
     run = subprocess.run(cmd, cwd=ROOT, text=True)

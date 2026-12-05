@@ -18,7 +18,7 @@ QUALITATIVE. The gate checks that the three DKT phases occur, in order, at the p
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
+cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \
   examples/dkt_sedimentation/config.toml
 ```
 

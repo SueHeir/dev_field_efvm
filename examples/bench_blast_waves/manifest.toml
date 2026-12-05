@@ -1,0 +1,43 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[validation]]
+id = "blast_waves"
+mode = "full"
+kind = "cargo-bin"
+example = "bench_blast_waves"
+command = "cargo run --release -p dev_field_efvm --example blast_waves -- examples/bench_blast_waves/config.toml --all"
+tier_of_evidence = "cross-code + published simulation"
+reference = "Woodward, P. & Colella, P., J. Comput. Phys. 54 (1984) 115-173, DOI 10.1016/0021-9991(84)90142-6. Two interacting blast waves: gamma = 1.4, rho = 1 and u = 0 everywhere between reflecting walls a unit apart, p = 1000 / 0.01 / 100 in the left tenth, the middle and the right tenth (Sec. IVa, p. 125), compared at t = 0.038 (p. 129: 'the time at which all our test runs in Section VIa are displayed'). Two published references are used: Table I (p. 143), the fractional errors of their Godunov and MUSCL runs at 200/300/400/600/800/1200 zones against a 3096-zone front-tracking PPMLR solution, in the error norm eps = (1/N) sum_i |rho_i - rho_i^ref| defined on p. 142 and reused verbatim here; and Fig. 2h (p. 128), the converged density profile, whose wave positions are the only published form of those coordinates and are read off the plot by examples/bench_blast_waves/reference/digitize_fig2h.py using the same feature-detection rule the gate applies to the solver output. Problem statement, wall treatment and output times come from the paper, not from the fleet's benchmarks.csv row V07."
+checks = [
+  "positivity tripwire: rho > 0 and p > 0 in every cell after every completed step, all 3 schemes x 4 ladder levels + 3 reference levels; a violation is a FAIL reported with the offending (step, t, x, rho, p, u), never clipped",
+  "every case lands exactly on t = 0.038 (final step clamped; no resolution-dependent overshoot)",
+  "reference convergence: |rho_6400 - rho_12800| <= 0.60 x |rho_3200 - rho_12800| projected on N = 200, and the Richardson residual <= 0.35 x the smallest ladder error",
+  "L1 ladder N = 200/400/800/1600 for HLLC-1st, MUSCL+SSP-RK3 and Rusanov-1st: eps decreases monotonically with N",
+  "fitted order in [0.20, 0.70] for the first-order schemes (W&C's Godunov fit is 0.33) and [0.55, 1.10] for MUSCL+SSP-RK3 (their MUSCL fit is 0.78)",
+  "cross-code, at the three grids W&C also ran (200/400/800): eps/eps_Godunov in [0.60, 1.60] for HLLC-1st, eps/eps_MUSCL in [0.50, 2.50] for MUSCL+SSP-RK3",
+  "flux sensitivity: at identical order, limiter and Courant number, Rusanov eps > HLLC eps at every N",
+  "wave positions at N = 1600, tolerance +/- 0.010 against the digitized Fig. 2h: MUSCL+SSP-RK3 must find all five discontinuities in the published left-to-right order with the right jump signs and place the two shocks and the collision contact in band; the first-order schemes are gated on the two shocks only (W&C p. 144: at first order the contacts smear while the shocks stay two zones wide)",
+  "peak density: no scheme overshoots the converged peak 6.411 by more than 8% at any level; finest grid no worse than coarsest; MUSCL+SSP-RK3 at N = 1600 in [5.45, 6.92] and its peak located in [0.756, 0.804]",
+]
+measured = "PASS. L1 (W&C's eps): hllc1 3.273e-1 / 2.711e-1 / 2.096e-1 / 1.533e-1 at N = 200/400/800/1600, i.e. 0.99x, 0.99x, 0.98x their Godunov; muscl_rk3 2.151e-1 / 1.423e-1 / 8.402e-2 / 4.693e-2, i.e. 1.33x, 1.43x, 1.52x their MUSCL; rusanov1 3.826e-1 / 3.392e-1 / 2.783e-1 / 2.172e-1, 1.17-1.42x the HLLC error at matched order. Fitted orders 0.365 / 0.735 / 0.274 (W&C's own Table I fits: 0.33 Godunov, 0.78 MUSCL). Positions at N = 1600 vs the digitized Fig. 2h: left-moving shock 0.6477 / 0.6468 / 0.6493 vs 0.6476, right-moving shock 0.8654 / 0.8662 / 0.8627 vs 0.8655, collision contact 0.7642 vs 0.7638 (muscl_rk3, the only scheme that resolves it). muscl_rk3 at N = 1600 found all five published discontinuities in order with the right jump signs; the first-order schemes found three. Peak density at N = 1600: 5.208 / 6.266 / 4.801 vs the published 6.411 (81% / 98% / 75%), muscl_rk3's peak at x = 0.7784 vs 0.7782. Reference convergence d2/d1 = 0.373, Richardson residual 1.149e-2 = 24.5% of the finest ladder error. No positivity violation in any of the 15 cases; min rho 1.459e-1 and min p exactly 1.0e-2 (the untouched initial middle-state pressure) in the reference run. Run 2026-12-05 on mini-1/mini-2 (aarch64-apple-darwin, release) via mac-run: reference 1186 s on mini-2, the twelve ladder cases 18 s total on mini-1."
+weakness = "Three, and they are the reason this is tier 'cross-code + published simulation' and not 'analytical'. (1) The wave positions exist in the source only as a printed figure, so they are DIGITIZED: pixel size 0.00087 in x and a plotted line ~0.10 thick in rho put the published coordinates at about +/- 0.002, and the +/- 0.010 band is five times that, so the position test is loose. (2) The L1 reference is SELF-GENERATED -- W&C used a different and better scheme (3096-zone front-tracking PPMLR) for theirs, this repo has none, so the reference is muscl_rk3 refined 8x past the finest ladder level. Its residual is bounded at 24.5% of the smallest reported error, but by the same solver; and because the reference IS muscl_rk3, that scheme's measured error is biased low relative to the other two. The Table I cross-check, not the ladder, is the load-bearing comparison. (3) Peak density at the shock collision is STRONGLY resolution-dependent: the spike is ~0.02 wide, muscl_rk3 recovers 97.7% of it at N = 1600 and only 79% at N = 200, and at N = 400 its argmax sat in the post-shock maximum instead of the spike -- hence no absolute peak band for the first-order schemes, and a location band only for the second-order one. Also: Courant 0.4, not W&C's 0.8; 1-D, serial, uniform mesh, no AMR/MPI/p4est/viscous. Two bands were corrected before the declared matrix ran (commit 'bench_blast_waves: correct two bands that were specified against the wrong thing'), both argued from the paper rather than from a measurement."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 130
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "[bench_blast_waves](bench_blast_waves/README.md)"
+doc_evidence = "cross-code + published simulation (Woodward & Colella 1984, Table I + Fig. 2h)"
+doc_mode = "full"
+doc_result = "PASS — L1 0.99x/0.99x/0.98x their Godunov (HLLC 1st) and 1.33x/1.43x/1.52x their MUSCL; shocks within 0.0028 of the published positions at N=1600; no positivity violation"

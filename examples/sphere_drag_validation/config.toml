@@ -6,7 +6,7 @@
 # Re = 20; cross-checked against Clift, Grace & Weber 1978 = 2.735 (the two
 # standard-drag correlations bracket the accepted Cd(20) ~ 2.6-2.7).
 #
-#   cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \
+#   cargo run --release -p dev_field_efvm --example sphere_drag_validation -- \
 #       examples/sphere_drag_validation/config.toml
 #
 # Re = 20 is STEADY & axisymmetric (a sphere wake first separates ~Re 20-24 and

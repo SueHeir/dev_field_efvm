@@ -1,3 +1,14 @@
+# ROOT IGNORE RULES -- GENERIC ONLY.
+#
+# Nothing bench-specific belongs here. Per-benchmark rules go in the benchmark's
+# own file, examples/bench_<name>/.gitignore, so that adding a benchmark touches
+# only its own directory (see CONTRIBUTING.md). The patterns below are written
+# to make that possible, which is why the example-output rule matches the files
+# under out/ rather than the out/ directory itself: git cannot re-include a file
+# whose parent DIRECTORY is excluded, so `examples/*/out/` would silently make a
+# bench's own `!out/json/*.json` dead -- which is what it was doing to
+# examples/bench_carbuncle, whose committed per-case JSON evidence survived only
+# because it had been force-added.
 /target
 **/*.rs.bk
 .DS_Store
@@ -11,6 +22,7 @@ graphify-out/
 
 # Example/demo run artifacts. The example binaries write their VTK (and any
 # other per-case output) into `examples/<case>/out/` rather than the repo root,
-# so running the validation set never dirties the tree.
-examples/*/out/
+# so running the validation set never dirties the tree. A bench that commits
+# some of its own output as evidence re-includes it from its own .gitignore.
+examples/*/out/**
 __pycache__/

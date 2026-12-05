@@ -157,7 +157,7 @@ def run_cases(cases, jobs: int, use_mac: bool) -> None:
 
     if not cases:
         return
-    subprocess.run(["cargo", "build", "--release", "--bin", BIN], cwd=ROOT, check=True)
+    subprocess.run(["cargo", "build", "--release", "--example", BIN], cwd=ROOT, check=True)
     OUT.mkdir(exist_ok=True)
     # Longest first, dealt round-robin, so the N = 12800 reference starts at once
     # and the batches finish at roughly the same time.
@@ -175,12 +175,12 @@ def run_cases(cases, jobs: int, use_mac: bool) -> None:
         # which is a RESULT. The gate reports it with its state; the harness must
         # not drop the other cases in the batch on the floor because of it.
         inner = "; ".join(
-            f"./target/release/{BIN} examples/bench_blast_waves/config.toml "
+            f"./target/release/examples/{BIN} examples/bench_blast_waves/config.toml "
             f"--case {s}:{n} --out-dir {odir} || true" for s, n in batch)
         if use_mac:
             cmd = [str(Path.home() / "projects/fleet/bin/mac-run"), "--host", "auto",
                    "--pull", f"examples/bench_blast_waves/out/{sub}", "--",
-                   f"cargo build --release --bin {BIN} && {inner}"]
+                   f"cargo build --release --example {BIN} && {inner}"]
         else:
             cmd = ["bash", "-c", inner]
         print(f"  batch {k}: {[f'{s}:{n}' for s, n in batch]}")
@@ -220,7 +220,7 @@ def main() -> int:
 
     # --- the Rust gate is the gate; this script must agree with it -----------
     gate = subprocess.run(
-        [f"./target/release/{BIN}", "examples/bench_blast_waves/config.toml", "--gate"],
+        [f"./target/release/examples/{BIN}", "examples/bench_blast_waves/config.toml", "--gate"],
         cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(gate.stdout, end="")
     verdict = "PASS" if gate.returncode == 0 else "FAIL"
@@ -705,7 +705,7 @@ about 24 by t = 0.030.
 ```bash
 python3 examples/bench_blast_waves/sweep.py            # run the matrix, gate, replot
 python3 examples/bench_blast_waves/sweep.py --mac      # ... on the Mac minis
-cargo run --release -p dev_field_efvm --bin blast_waves -- \\
+cargo run --release -p dev_field_efvm --example blast_waves -- \\
     examples/bench_blast_waves/config.toml --gate      # gate alone, from out/
 ```
 

@@ -1,0 +1,27 @@
+# Per-bench validation manifest fragment -- OWNED BY THIS DIRECTORY.
+#
+# validation/collect.py collects every examples/*/manifest.toml and
+# crates/*/manifest.toml into the one logical manifest that validation/run.sh
+# runs and that generates examples/VALIDATION.md. Adding or changing a gate
+# here therefore needs NO edit to any shared file: not validation/manifest.toml,
+# not validation/run.sh, not examples/VALIDATION.md.
+#
+# The entry kinds ([[validation]] / [[verification]] / [[demo]]), the `mode`
+# split and the membership rules are defined once, in validation/manifest.toml.
+# Read that header before adding an entry here.
+
+[[demo]]
+id = "config_driven"
+example = "config_driven"
+command = "cargo run --release -p dev_field_efvm --example config_driven -- examples/config_driven/config.toml"
+role = "the same Sod state driven entirely from TOML (grass_io Config/InputPlugin/RunPlugin); demonstrates the declarative input path"
+not_a_validation = "Same as sod_shock_tube: no reference comparison, no verdict. It demonstrates plumbing, not accuracy."
+
+# --- per-bench registry keys (validation/collect.py) ---
+# `order` is this entry's slot in the generated index and in run.sh's
+# sequence; ties break by id, so any unused number is fine.
+order = 210
+# Row this entry contributes to the generated examples/VALIDATION.md.
+doc_case = "[config_driven](config_driven/README.md)"
+doc_shows = "the same Sod state driven entirely from TOML via `grass_io`"
+doc_not_validation = "no reference comparison, no verdict"

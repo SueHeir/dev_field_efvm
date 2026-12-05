@@ -271,7 +271,7 @@ this was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
 ```sh
 export P4EST_PREFIX=$HOME/.local/p4est-validation
 cargo run --release -p dev_field_efvm --features mpi_backend \
-  --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
+  --example bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
 ```
 
 Wall time: about 8 minutes on elizabeth-hpc, dominated by the forest base-N = 256
