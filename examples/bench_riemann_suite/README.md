@@ -209,6 +209,26 @@ So the band is **wrong, and it is left wrong on the record**. Widening `k` now, 
 
 What this FAIL does **not** say: it is not evidence the solver is wrong. The same runs pass every shock-position gate (worst case 2.07 cells against a 3-cell band), pass monotone refinement everywhere, converge at first-order-contact rates (fitted 0.48-0.66), and hold positivity in every cell of every step. The MUSCL path clears the same L1 band on all 20 of its cases. The honest reading is that the first-order L1 constant was mis-transferred, not that first-order HLLC is broken.
 
+### Negative controls: the L1 measure can fail
+
+A case inside its band means nothing unless the error functional can leave the band. Each row below takes the **finest MUSCL run of that test** -- an accepted, passing case -- and rescores it against a reference that is deliberately wrong in one way, with the band and the run left untouched:
+
+- `wrong gamma` evaluates the exact solution at gamma = 1.6 instead of 1.4 (star state re-solved), so the wave speeds and the plateau values are all wrong while the structure is right.
+- `shifted 5 dx` keeps the exact solution exactly as it is and moves the diaphragm 5 cells downstream, so the shape is right and only the position is wrong.
+
+| test | scheme | N | band | eps (true ref) | eps (wrong gamma) | rejected? | eps (shifted 5 dx) | rejected? |
+|---|---|---|---|---|---|---|---|---|
+| `sod` | `muscl_rk3` | 800 | 6.5625e-03 | 1.1587e-03 | 1.9894e-02 | **yes** | 5.5488e-03 | NO -- see below |
+| `lax` | `muscl_rk3` | 800 | 7.1964e-03 | 5.1080e-03 | 5.0853e-02 | **yes** | 1.1993e-02 | **yes** |
+| `toro2_123` | `muscl_rk3` | 800 | 7.3361e-03 | 3.7502e-03 | 5.8841e-03 | NO -- see below | 1.3119e-02 | **yes** |
+| `toro3_strong_shock` | `muscl_rk3` | 800 | 4.0681e-02 | 3.3710e-02 | 1.4044e-01 | **yes** | 6.3242e-02 | **yes** |
+| `toro4_two_shock` | `muscl_rk3` | 800 | 1.8788e-01 | 1.1230e-01 | 2.4687e+00 | **yes** | 3.1061e-01 | **yes** |
+
+**Only 3 of 5 tests reject both wrong references, and that is a measured finding about this gate rather than about the solver.** Where a control stays inside the band, the L1 band on that test cannot see an error of that kind, so its PASSes carry correspondingly less weight. Case by case:
+
+- `sod`: L1 does **not** reject a 5-cell shift (5.5488e-03 against band 6.5625e-03). The shock-position gate does: its band is 3 cells, so a 5-cell misplacement fails it. This is the quantitative reason the shock gate, not L1, is the sharp one on this suite.
+- `toro2_123`: L1 does **not** reject a gamma = 1.6 reference (5.8841e-03 against band 7.3361e-03), and with no shock in its exact solution there is no shock-position gate to fall back on. This test is gated on L1, monotone refinement and positivity only, and the first of those is demonstrably blunt here -- a plateau-value or star-state check is the proposed followup.
+
 ### Positivity, and the 123 problem
 
 ![near vacuum](plots/near_vacuum.png)
@@ -246,7 +266,7 @@ This harness is built so that failure mode cannot recur silently:
 - **The output times are the weak link, and the sources disagree.** For the 123 problem, Mackey gives 0.14 where this suite declares 0.15; for test 4, Mackey gives t = 0.05 at x0 = 0.3 where this suite declares t = 0.035 at x0 = 0.4 (the value Tiam Kapen & Tchuen 2014 state in a figure caption); Hermes-3 differs again on a different domain. **This does not weaken the gate**: the exact solution is evaluated at the time each run actually reached, so the comparison is exact at whatever `t_out` is declared. What a contested `t_out` costs is comparability with a published *figure* — which this benchmark does not use, its reference being analytic. Each test's `t_out_attestation` field records exactly what was and was not confirmed.
 - **"Lax" is not a Toro test.** The goal asked for it among "the Toro Ch.4 tests ... by test number and table". It has no number in Table 4.1; its data comes from its own lineage (Lax 1954, as tabulated by Liska & Wendroff 2003) and its output time could not be confirmed at all in this run, because Liska & Wendroff's PDF server refused the connection. It is labelled for what it is rather than given a number it does not have.
 - **The exact solver is shared ancestry, not an independent code.** It is the solver already in `crates/cfd_solver/tests/sod_exact_convergence.rs`, copied and generalised (see `exact.rs`'s header). It shares no flux, EOS, reconstruction or time-integration path with the solver under test, which is the independence that matters, but it is not a second author's implementation. The Python recomputation in `sweep.py` is a separate implementation of the same algorithm and is what catches a transcription error; it is not an independent derivation either.
-- **The absolute L1 band carries real headroom.** The `eps/band` column above shows how much. The band is a *bound* argued from contact smearing, not a prediction, so a case well inside it is expected; the sharp gates here are the shock position (cells, shrinking as 1/N) and monotone refinement. A reviewer who wants a tighter absolute band should ask for one argued from a published error table, as `bench_blast_waves` does against Woodward & Colella's Table I — there is no such table for these tests in anything that could be retrieved.
+- **The absolute L1 band carries real headroom.** The `eps/band` column above shows how much. The band is a *bound* argued from contact smearing, not a prediction, so a case well inside it is expected; the sharp gates here are the shock position (cells, shrinking as 1/N) and monotone refinement. A reviewer who wants a tighter absolute band should ask for one argued from a published error table, as `bench_blast_waves` does against Woodward & Colella's Table I — there is no such table for these tests in anything that could be retrieved. The headroom is now *quantified* rather than merely admitted: see the negative controls above, where two of five tests fail to reject a deliberately wrong reference.
 - **The fitted convergence order is not gated.** It is reported. There is no published per-test order for this scheme pair to gate against, and a band drawn around the numbers in the table above would be a fit.
 - **One dimension, serial, uniform structured mesh, inviscid.** Nothing here exercises AMR, MPI, the p4est forest, the viscous terms, or more than one cell transverse. A 1-D Riemann suite is a necessary gate, not a sufficient one.
 - **Splitting this matrix across two Macs is overkill and the measurements prove it.** The goal asked for it; the whole matrix is 10.8 s of CPU, so the ssh and rsync overhead dominates the physics by a wide margin. The split is kept because it exercises the `--no-sync` multi-host path that an expensive benchmark will need, but no one should read it as a necessary optimisation here.

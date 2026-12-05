@@ -39,6 +39,68 @@
       "elizabeth-hpc (x86_64/linux)"
     ]
   },
+  "negative_controls": [
+    {
+      "test": "sod",
+      "scheme": "muscl_rk3",
+      "n": 800,
+      "band": 0.006562500000000001,
+      "eps_true": 0.0011587131538553137,
+      "eps_wrong_gamma": 0.01989395059075846,
+      "eps_shifted_5dx": 0.005548802470098519,
+      "gamma_wrong": 1.6,
+      "wrong_gamma_rejected": true,
+      "shift_rejected": false
+    },
+    {
+      "test": "lax",
+      "scheme": "muscl_rk3",
+      "n": 800,
+      "band": 0.007196370433774428,
+      "eps_true": 0.005107988104910355,
+      "eps_wrong_gamma": 0.0508528234177655,
+      "eps_shifted_5dx": 0.011992896830051284,
+      "gamma_wrong": 1.6,
+      "wrong_gamma_rejected": true,
+      "shift_rejected": true
+    },
+    {
+      "test": "toro2_123",
+      "scheme": "muscl_rk3",
+      "n": 800,
+      "band": 0.007336109113448903,
+      "eps_true": 0.003750236487481228,
+      "eps_wrong_gamma": 0.005884146198488071,
+      "eps_shifted_5dx": 0.013119377220136758,
+      "gamma_wrong": 1.6,
+      "wrong_gamma_rejected": false,
+      "shift_rejected": true
+    },
+    {
+      "test": "toro3_strong_shock",
+      "scheme": "muscl_rk3",
+      "n": 800,
+      "band": 0.0406813380473976,
+      "eps_true": 0.033710183067337626,
+      "eps_wrong_gamma": 0.14043855559833757,
+      "eps_shifted_5dx": 0.06324173782320645,
+      "gamma_wrong": 1.6,
+      "wrong_gamma_rejected": true,
+      "shift_rejected": true
+    },
+    {
+      "test": "toro4_two_shock",
+      "scheme": "muscl_rk3",
+      "n": 800,
+      "band": 0.1878763623121491,
+      "eps_true": 0.11229521157917864,
+      "eps_wrong_gamma": 2.4687226264219393,
+      "eps_shifted_5dx": 0.31061339497058765,
+      "gamma_wrong": 1.6,
+      "wrong_gamma_rejected": true,
+      "shift_rejected": true
+    }
+  ],
   "cases": [
     {
       "test": "sod",

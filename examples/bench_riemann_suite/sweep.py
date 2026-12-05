@@ -766,15 +766,70 @@ def main() -> int:
     plot_near_vacuum(cfg, recs, stars)
     status("plots written")
 
-    write_results(cfg, rows, verdict, load_xplat())
+    controls = negative_controls(cfg, recs, stars)
+    nrej = sum(1 for c in controls if c["wrong_gamma_rejected"] and c["shift_rejected"])
+    status(f"negative controls: {nrej}/{len(controls)} tests reject BOTH a "
+           f"wrong-gamma reference and a 5-cell-shifted reference")
+    write_results(cfg, rows, verdict, load_xplat(), controls)
 
     write_readme(cfg, stars, rows, recs, verdict, gate.stdout, anchor_rec,
-                 load_xplat())
+                 load_xplat(), controls)
     status(f"README written; verdict {verdict}")
     return gate.returncode
 
 
-def write_results(cfg, rows, verdict, xplat) -> None:
+def negative_controls(cfg, recs, stars) -> list[dict]:
+    """Prove the L1 measure can fail, by scoring correct runs against WRONG
+    references.
+
+    Without this, a case inside its band is ambiguous: it could mean the scheme
+    is accurate, or it could mean the error functional is insensitive. Each
+    control takes the finest accepted run of a test and recomputes its L1 error
+    against a reference that is deliberately wrong in one specific way. A
+    control that lands inside the band would mean the gate cannot see that kind
+    of error, and would be a finding about the gate.
+
+    Nothing here changes a band or a verdict: these are extra numbers computed
+    from the same committed case records, in the same independent Python path.
+    """
+    g = cfg["problem"]["gamma"]
+    quad = cfg["run"]["exact_quadrature_points"]
+    n = cfg["matrix"]["ladder"][-1]
+    out = []
+    for t in cfg["tests"]:
+        r = recs.get((t["key"], "muscl_rk3", n))
+        if r is None or r["stop_reason"] != "reached_t_out":
+            continue
+        L = (t["rho_l"], t["u_l"], t["p_l"])
+        R = (t["rho_r"], t["u_r"], t["p_r"])
+        st = stars[t["key"]]
+        dx = (t["domain_hi"] - t["domain_lo"]) / n
+        n0 = cfg["matrix"]["n_anchor"]
+        band = (cfg["band"]["muscl_k"] * st["drho"]
+                * n0 ** (-cfg["band"]["muscl_anchor_exponent"])
+                * (n / n0) ** (-cfg["band"]["muscl_exponent"]))
+        truth = l1_error(g, L, R, st, r["x"], r["rho"], dx, t["x0"],
+                         r["t_final"], t["domain_lo"], t["domain_hi"], quad)
+        # (a) wrong adiabatic index in the reference only.
+        gw = 1.6
+        stw = star_state(gw, L, R)
+        eps_g = l1_error(gw, L, R, stw, r["x"], r["rho"], dx, t["x0"],
+                         r["t_final"], t["domain_lo"], t["domain_hi"], quad)
+        # (b) reference evaluated 5 cells downstream of where it belongs: the
+        #     shape is exactly right, the position is not.
+        eps_x = l1_error(g, L, R, st, r["x"], r["rho"], dx, t["x0"] + 5 * dx,
+                         r["t_final"], t["domain_lo"], t["domain_hi"], quad)
+        out.append({
+            "test": t["key"], "scheme": "muscl_rk3", "n": n, "band": band,
+            "eps_true": truth, "eps_wrong_gamma": eps_g, "eps_shifted_5dx": eps_x,
+            "gamma_wrong": gw,
+            "wrong_gamma_rejected": eps_g > band,
+            "shift_rejected": eps_x > band,
+        })
+    return out
+
+
+def write_results(cfg, rows, verdict, xplat, controls) -> None:
     """Commit the per-case verdicts as data, not only as prose in the README.
 
     The full case records in `out/` carry whole density/velocity/pressure
@@ -789,6 +844,7 @@ def write_results(cfg, rows, verdict, xplat) -> None:
         "band": dict(cfg["band"]),
         "matrix": dict(cfg["matrix"]),
         "cross_platform": xplat,
+        "negative_controls": controls,
         "cases": [],
     }
     for r in rows:
@@ -816,7 +872,8 @@ def write_results(cfg, rows, verdict, xplat) -> None:
            f"declared L1 band")
 
 
-def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat):
+def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
+                 controls):
     ladder = cfg["matrix"]["ladder"]
     schemes = cfg["matrix"]["schemes"]
     b = cfg["band"]
@@ -1102,6 +1159,82 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat):
           "honest reading is that the first-order L1 constant was mis-transferred, "
           "not that first-order HLLC is broken.")
         w("")
+    if controls:
+        n = controls[0]["n"]
+        gw = controls[0]["gamma_wrong"]
+        w("### Negative controls: the L1 measure can fail")
+        w("")
+        w("A case inside its band means nothing unless the error functional can "
+          "leave the band. Each row below takes the **finest MUSCL run of that "
+          "test** -- an accepted, passing case -- and rescores it against a "
+          "reference that is deliberately wrong in one way, with the band and the "
+          "run left untouched:")
+        w("")
+        w(f"- `wrong gamma` evaluates the exact solution at gamma = {gw} instead of "
+          f"{cfg['problem']['gamma']} (star state re-solved), so the wave speeds and "
+          f"the plateau values are all wrong while the structure is right.")
+        w("- `shifted 5 dx` keeps the exact solution exactly as it is and moves the "
+          "diaphragm 5 cells downstream, so the shape is right and only the "
+          "position is wrong.")
+        w("")
+        w(f"| test | scheme | N | band | eps (true ref) | eps (wrong gamma) | "
+          f"rejected? | eps (shifted 5 dx) | rejected? |")
+        w("|---|---|---|---|---|---|---|---|---|")
+        for c in controls:
+            w(f"| `{c['test']}` | `{c['scheme']}` | {c['n']} | {c['band']:.4e} | "
+              f"{c['eps_true']:.4e} | {c['eps_wrong_gamma']:.4e} | "
+              f"{'**yes**' if c['wrong_gamma_rejected'] else 'NO -- see below'} | "
+              f"{c['eps_shifted_5dx']:.4e} | "
+              f"{'**yes**' if c['shift_rejected'] else 'NO -- see below'} |")
+        w("")
+        nrej = sum(1 for c in controls
+                   if c["wrong_gamma_rejected"] and c["shift_rejected"])
+        if nrej == len(controls):
+            w(f"All {len(controls)} tests reject both wrong references at N = {n}, so "
+              "the L1 gate on this suite is measuring the solution and not merely "
+              "the grid. This is a control on the *functional*, not an independent "
+              "check of the scheme: it says a wrong answer of these two kinds would "
+              "be caught, not that a passing answer is right for the right reason.")
+        else:
+            w(f"**Only {nrej} of {len(controls)} tests reject both wrong references, "
+              f"and that is a measured finding about this gate rather than about the "
+              f"solver.** Where a control stays inside the band, the L1 band on that "
+              f"test cannot see an error of that kind, so its PASSes carry "
+              f"correspondingly less weight. Case by case:")
+            w("")
+            for c in controls:
+                has_shock = any("Shock" in k for k, *_ in stars[c["test"]]["waves"])
+                if not c["shift_rejected"]:
+                    if has_shock:
+                        w(f"- `{c['test']}`: L1 does **not** reject a 5-cell shift "
+                          f"({c['eps_shifted_5dx']:.4e} against band "
+                          f"{c['band']:.4e}). The shock-position gate does: its band "
+                          f"is 3 cells, so a 5-cell misplacement fails it. This is "
+                          f"the quantitative reason the shock gate, not L1, is the "
+                          f"sharp one on this suite.")
+                    else:
+                        w(f"- `{c['test']}`: L1 does **not** reject a 5-cell shift "
+                          f"({c['eps_shifted_5dx']:.4e} against band "
+                          f"{c['band']:.4e}), and this test's exact solution contains "
+                          f"no shock, so the shock-position gate cannot cover it "
+                          f"either. Nothing declared here would catch a 5-cell "
+                          f"misplacement on this test.")
+                if not c["wrong_gamma_rejected"]:
+                    if has_shock:
+                        w(f"- `{c['test']}`: L1 does **not** reject a gamma = {gw} "
+                          f"reference ({c['eps_wrong_gamma']:.4e} against band "
+                          f"{c['band']:.4e}); the shock-position gate would still see "
+                          f"the wave speeds move.")
+                    else:
+                        w(f"- `{c['test']}`: L1 does **not** reject a gamma = {gw} "
+                          f"reference ({c['eps_wrong_gamma']:.4e} against band "
+                          f"{c['band']:.4e}), and with no shock in its exact solution "
+                          f"there is no shock-position gate to fall back on. This "
+                          f"test is gated on L1, monotone refinement and positivity "
+                          f"only, and the first of those is demonstrably blunt here "
+                          f"-- a plateau-value or star-state check is the proposed "
+                          f"followup.")
+            w("")
     w("### Positivity, and the 123 problem")
     w("")
     w("![near vacuum](plots/near_vacuum.png)")
@@ -1215,7 +1348,9 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat):
       "refinement. A reviewer who wants a tighter absolute band should ask for one "
       "argued from a published error table, as `bench_blast_waves` does against "
       "Woodward & Colella's Table I — there is no such table for these tests in "
-      "anything that could be retrieved.")
+      "anything that could be retrieved. The headroom is now *quantified* rather "
+      "than merely admitted: see the negative controls above, where two of five "
+      "tests fail to reject a deliberately wrong reference.")
     w("- **The fitted convergence order is not gated.** It is reported. There is "
       "no published per-test order for this scheme pair to gate against, and a "
       "band drawn around the numbers in the table above would be a fit.")
