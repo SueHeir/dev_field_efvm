@@ -73,6 +73,31 @@ const N_SECTORS: usize = 64;
 /// any production run; see README "The shock locator".
 const RHO_CONTOURS: [f64; 2] = [2.0, 4.0];
 const N_CONTOURS: usize = 2;
+/// GATED shock locator: the mass-weighted front radius. Per sector,
+///
+///     R_front = sum (rho_s - rho0) r_s^2 / sum (rho_s - rho0) r_s
+///
+/// over the shells whose volume-averaged density exceeds `RHO_EXCESS_FLOOR`,
+/// compared against the exact solution's own value of the same functional,
+/// `lambda_front * r2(t)` with `lambda_front = 0.9564396028` (computed by
+/// `sedov_exact.py` from Kamm & Timmes' g(lambda); see its CHECK 7).
+///
+/// This replaces the iso-density contour as the gated locator. The contour is a
+/// level set, not a front: the outermost crossing of `rho = 2` in a numerical
+/// solution sits at the outer edge of the capture, just ahead of `r2`, while the
+/// exact `rho = 2` contour sits at `0.9061 r2`, so their difference converges to
+/// `1/0.9061 - 1 = +10.4%` rather than to zero. That is a defect in the gate,
+/// measured by this benchmark against itself; the contour stays in the JSON as a
+/// reported diagnostic so the measurement remains reproducible.
+///
+/// The first moment of the swept-up mass does converge, because the scheme is
+/// conservative: the total excess mass in the shell is pinned whatever the flux
+/// function does to the front's shape, and a capture O(h) wide can displace that
+/// mass' first moment by at most O(h). The floor excludes the weak precursor the
+/// finite ambient pressure leaves out to the domain edge; raising it from `rho0`
+/// to `1.1 rho0` moves the exact `lambda_front` by 2.2e-4, so the gate does not
+/// depend on it. Declared, with its band, before any production case was rerun.
+const RHO_EXCESS_FLOOR: f64 = 1.1;
 /// Gate times. r2 = 0.75*sqrt(t) for this case.
 const GATE_TIMES: [f64; 4] = [0.25, 0.50, 0.75, 1.00];
 /// L1 window for the gated profile error: inside is the origin singularity and
@@ -193,6 +218,8 @@ struct ExactBins {
     r2: Vec<f64>,
     /// `[gate_time_index][contour]` -> exact radius of that iso-density contour.
     r_contour: Vec<[f64; N_CONTOURS]>,
+    /// `[gate_time_index]` -> exact mass-weighted front radius, `lambda_front * r2`.
+    r_front_mw: Vec<f64>,
 }
 
 fn read_exact(path: &PathBuf) -> ExactBins {
@@ -205,13 +232,14 @@ fn read_exact(path: &PathBuf) -> ExactBins {
         r: vec![f64::NAN; N_BINS],
         r2: vec![f64::NAN; GATE_TIMES.len()],
         r_contour: vec![[f64::NAN; N_CONTOURS]; GATE_TIMES.len()],
+        r_front_mw: vec![f64::NAN; GATE_TIMES.len()],
     };
     for line in text.lines() {
         if line.starts_with('#') || line.starts_with("\"#") || line.starts_with('t') {
             continue;
         }
         let f: Vec<&str> = line.split(',').collect();
-        if f.len() < 12 + N_CONTOURS {
+        if f.len() < 13 + N_CONTOURS {
             continue;
         }
         let t: f64 = f[0].parse().expect("t");
@@ -226,19 +254,24 @@ fn read_exact(path: &PathBuf) -> ExactBins {
         for k in 0..N_CONTOURS {
             e.r_contour[ti][k] = f[12 + k].parse().expect("r_contour");
         }
+        e.r_front_mw[ti] = f[12 + N_CONTOURS].parse().expect("r_front_mw");
     }
-    for ti in 0..GATE_TIMES.len() {
+    for (ti, t_gate) in GATE_TIMES.iter().enumerate() {
         for b in 0..N_BINS {
             assert!(
                 e.rho[ti][b].is_finite() && e.p[ti][b].is_finite(),
-                "exact table is missing t={} bin={b}",
-                GATE_TIMES[ti]
+                "exact table is missing t={t_gate} bin={b}",
             );
         }
-        assert!(e.r2[ti].is_finite(), "exact table is missing r2 for t={}", GATE_TIMES[ti]);
+        assert!(e.r2[ti].is_finite(), "exact table is missing r2 for t={t_gate}");
         assert!(
             e.r_contour[ti].iter().all(|v| v.is_finite()),
-            "exact table is missing the contour radii for t={}",
+            "exact table is missing the contour radii for t={t_gate}",
+        );
+        assert!(
+            e.r_front_mw[ti].is_finite(),
+            "exact table is missing the mass-weighted front radius for t={} -- \
+             regenerate reference/ with `python3 sedov_exact.py`",
             GATE_TIMES[ti]
         );
     }
@@ -266,9 +299,18 @@ struct Snapshot {
     bin_vol: Vec<f64>,
     /// `[contour][sector]` shock radius (NaN where there is no crossing).
     ray_r: Vec<Vec<f64>>,
+    /// `[sector]` mass-weighted front radius (NaN where the sector holds no
+    /// shell above the excess floor at all).
+    front_r: Vec<f64>,
     energy_2d: f64,
     mass_2d: f64,
 }
+
+/// `(cell index, rho, p, x, y)` of the first non-physical cell a scan met.
+type BadCell = (usize, f64, f64, f64, f64);
+
+/// One [`scan`] result: `(min rho, min p, first bad cell, optional snapshot)`.
+type ScanResult = (f64, f64, Option<BadCell>, Option<Snapshot>);
 
 /// One pass over the owned cells: positivity, conserved totals, radial bins and
 /// the (sector, shell) density field the shock locator needs.
@@ -280,10 +322,10 @@ fn scan<M: FvMesh>(
     lz: f64,
     h_fine: f64,
     want_snapshot: bool,
-) -> (f64, f64, Option<(usize, f64, f64, f64, f64)>, Option<Snapshot>) {
+) -> ScanResult {
     let mut min_rho = f64::INFINITY;
     let mut min_p = f64::INFINITY;
-    let mut bad: Option<(usize, f64, f64, f64, f64)> = None;
+    let mut bad: Option<BadCell> = None;
     let mut energy = 0.0f64;
     let mut mass = 0.0f64;
 
@@ -297,6 +339,7 @@ fn scan<M: FvMesh>(
             bin_ur: vec![0.0; N_BINS],
             bin_vol: vec![0.0; N_BINS],
             ray_r: vec![vec![f64::NAN; N_SECTORS]; N_CONTOURS],
+            front_r: vec![f64::NAN; N_SECTORS],
             ..Default::default()
         })
     } else {
@@ -392,6 +435,24 @@ fn scan<M: FvMesh>(
                 }
                 s.ray_r[ci][k] = found;
             }
+
+            // The GATED locator: first moment in r of the density excess over
+            // the shells above the floor. `w = (rho - rho0) * r` is the 2-D area
+            // weight for this sector (dA = dtheta * r dr), so the quotient is the
+            // mass-weighted mean radius of the swept-up shell. No data-dependent
+            // window: every shell above the floor contributes, and the exact
+            // counterpart integrates the same functional over the same floor.
+            let mut num = 0.0f64;
+            let mut den = 0.0f64;
+            for &(r_s, rho_s) in &row {
+                if rho_s < RHO_EXCESS_FLOOR {
+                    continue;
+                }
+                let w = (rho_s - RHO0) * r_s;
+                num += w * r_s;
+                den += w;
+            }
+            s.front_r[k] = if den > 0.0 { num / den } else { f64::NAN };
         }
     }
     (min_rho, min_p, bad, snap)
@@ -574,7 +635,6 @@ where
             cfl: a.cfl,
             fixed_dt: Some(dt),
             viscous: false,
-            muscl: a.flux == FluxKind::MusclHllcRk3,
         });
         for _ in 0..n_sub {
             app.run();
@@ -682,7 +742,6 @@ fn main() {
                 cfl: a.cfl,
                 fixed_dt: None,
                 viscous: false,
-                muscl: a.flux == FluxKind::MusclHllcRk3,
             };
             match (a.mesh, a.flux) {
                 (MeshKind::Uniform, FluxKind::Hllc1) => {
@@ -711,7 +770,7 @@ fn main() {
             // refinement inside `amr_radius`, which contains the shock for the
             // whole run (r2(t_end) = 0.75 < 0.85). field_amr splits 2x2x2, so a
             // refined base cell becomes two z layers of four in-plane cells.
-            assert!(a.n % 2 == 0, "--n must be even for --mesh amr (base = n/2)");
+            assert!(a.n.is_multiple_of(2), "--n must be even for --mesh amr (base = n/2)");
             let nc = a.n / 2;
             let dc = 2.0 * HALF / nc as f64;
             let lz = dc;
@@ -733,7 +792,7 @@ fn main() {
                 bounds_hi: [HALF, HALF, lz],
                 refine,
             };
-            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false, muscl: false };
+            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false };
             let mut app = App::new();
             app.add_plugins(CommPlugin)
                 .add_plugins(FieldRegistryPlugin)
@@ -777,7 +836,7 @@ fn l1_of(snap: &Snapshot, exact: &ExactBins, ti: usize) -> L1 {
         acc[4] += dp * w;
         acc[5] += w;
         let rc = exact.r[b];
-        if rc >= L1_LO && rc <= L1_HI {
+        if (L1_LO..=L1_HI).contains(&rc) {
             acc[0] += drho * w;
             acc[1] += dp * w;
             acc[2] += w;
@@ -933,6 +992,24 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
             );
         }
         let _ = writeln!(j, "      ],");
+        {
+            let st = ray_stats(&s.front_r);
+            let rx = ti.map(|i| exact.r_front_mw[i]).unwrap_or(f64::NAN);
+            let _ = writeln!(
+                j,
+                "      \"front_mw\": {{\"excess_floor\": {}, \"r_exact\": {}, \"r_mean\": {}, \"r_min\": {}, \"r_max\": {}, \"rays_found\": {}, \"asymmetry\": {}, \"abs_error\": {}, \"rel_error\": {}, \"rays\": {}}},",
+                jnum(RHO_EXCESS_FLOOR),
+                jnum(rx),
+                jnum(st.mean),
+                jnum(st.min),
+                jnum(st.max),
+                st.n,
+                jnum(st.asym),
+                jnum(if rx.is_finite() && st.mean.is_finite() { st.mean - rx } else { f64::NAN }),
+                jnum(if rx.is_finite() && st.mean.is_finite() { (st.mean - rx) / rx } else { f64::NAN }),
+                jarr(&s.front_r)
+            );
+        }
         let _ = writeln!(
             j,
             "      \"energy_2d\": {}, \"energy_drift\": {},",
@@ -988,9 +1065,22 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
             let l1 = l1_of(s, exact, i);
             let st = ray_stats(&s.ray_r[0]);
             let rx = exact.r_contour[i][0];
+            let fs = ray_stats(&s.front_r);
+            let fx = exact.r_front_mw[i];
             println!(
-                "  t={:.2}  R(rho=2) {:.6} vs {:.6} ({:+.3}%, {}/{} rays)  asym {:.3}%  L1rho {:.4e}  L1p {:.4e}  dE {:+.3e}",
+                "  t={:.2}  GATED R_front {:.6} vs {:.6} ({:+.4} = {:+.2} h, {:+.3}%, {}/{} rays, asym {:.3}%)",
                 s.time,
+                fs.mean,
+                fx,
+                fs.mean - fx,
+                (fs.mean - fx) / h_fine,
+                100.0 * (fs.mean - fx) / fx,
+                fs.n,
+                N_SECTORS,
+                100.0 * fs.asym
+            );
+            println!(
+                "          reported R(rho=2) {:.6} vs {:.6} ({:+.3}%, {}/{} rays)  asym {:.3}%  L1rho {:.4e}  L1p {:.4e}  dE {:+.3e}",
                 st.mean,
                 rx,
                 100.0 * (st.mean - rx) / rx,

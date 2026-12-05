@@ -241,7 +241,6 @@ fn simulate(n: usize, gas: IdealGas) -> (f64, Vec<CellSample>) {
             cfl: 0.4,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         .add_plugins(TimeTargetPlugin::new(T_FINAL));
     // Override the default air EOS with the requested gas. `add_resource` replaces

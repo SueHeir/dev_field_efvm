@@ -39,8 +39,15 @@ LADDER = ["hllc_n100", "hllc_n200", "hllc_n400", "hllc_n800"]
 
 # ── the bands, verbatim from README.md section 3 ────────────────────────────
 BANDS = {
-    "G1_shock_radius_cells": 6.0,      # |R_num - R_exact| <= 6 h at every gate time
-    "G1b_order_min": 0.5,              # fitted order of |dR| at t=1 vs h
+    # G1/G1b are gated on the MASS-WEIGHTED FRONT radius (README section 2,
+    # "The shock locator"). The superseded iso-density-contour version of G1 is
+    # still computed and printed, as G1-contour/G1b-contour, marked RECORDED so
+    # the defect this benchmark measured against itself stays reproducible; it
+    # does not enter the PASS/FAIL count.
+    "G1_front_cells": 3.0,             # |R_front - lambda_front r2| <= 3 h at every gate time
+    "G1b_order_min": 0.7,              # fitted order of |dR_front| at t=1 vs h
+    "G1_contour_cells_superseded": 6.0,    # the band the contour locator was gated on
+    "G1b_contour_order_min_superseded": 0.5,
     "G2_order_min": 0.5,               # fitted order of L1(rho) and L1(p)
     "G2b_l1_rho_over_rho2": 0.010,     # finest level
     "G2b_l1_p_over_p2": 0.010,         # finest level
@@ -67,11 +74,19 @@ COMMANDS = [
 ]
 
 
+# One cap for every case. `hllc_n800` needs it (10875 steps), and two earlier
+# attempts at this sweep lost cases to caps of 600 s and 2400 s; a cap that is
+# generous for the short cases costs nothing, because a case that finishes early
+# simply exits. `timed_out` in each JSON records whether the cap was reached.
+MAX_SECS = 3600
+
+
 def print_commands() -> None:
     for label, flags in COMMANDS:
         print(
             f"cargo run --release --bin bench_sedov_blast -- --label {label} "
-            f"{flags} --max-secs 900 --out examples/bench_sedov_blast/out/{label}.json"
+            f"{flags} --max-secs {MAX_SECS} "
+            f"--out examples/bench_sedov_blast/out/{label}.json"
         )
 
 
@@ -84,7 +99,10 @@ def load_exact():
         for rec in csv.reader(fh):
             if not rec or rec[0].startswith("#") or rec[0] == "t":
                 if rec and rec[0] == "t":
-                    contours = [float(c.split("_")[-1]) for c in rec[12:]]
+                    contours = [float(c.split("_")[-1]) for c in rec[12:-1]]
+                    assert rec[-1] == "r_front_mw", \
+                        "the exact bin table has no r_front_mw column: regenerate " \
+                        "reference/ with `python3 sedov_exact.py`"
                 continue
             t = float(rec[0])
             b = int(rec[2])
@@ -94,7 +112,8 @@ def load_exact():
                 "rho": float(rec[9]),
                 "u": float(rec[10]),
                 "p": float(rec[11]),
-                "r_contour": [float(x) for x in rec[12:]],
+                "r_contour": [float(x) for x in rec[12:-1]],
+                "r_front_mw": float(rec[-1]),
             }
     consts = json.loads((REF / "sedov_constants.json").read_text())
     assert contours == consts["rho_contours"], "contour columns disagree with the constants file"
@@ -224,7 +243,22 @@ class Case:
                     "abs_err": abs(st["mean"] - r_ex) if math.isfinite(st["mean"]) else float("nan"),
                     "rel_err": (st["mean"] - r_ex) / r_ex if math.isfinite(st["mean"]) else float("nan"),
                 })
-            self.m[t] = {"l1_rho": l1_rho, "l1_p": l1_p, "l1_rho_full": l1_rho_f,
+            fm = s["front_mw"]
+            fst = ray_stats(fm["rays"])
+            self._check(f"t{t}:front:mean", fst["mean"], fm["r_mean"], 1e-9)
+            self._check(f"t{t}:front:asym", fst["asym"], fm["asymmetry"], 1e-9)
+            if fst["n"] != fm["rays_found"]:
+                self.mismatch.append(
+                    f"{self.label}:t{t}:front rays_found {fst['n']} vs {fm['rays_found']}")
+            f_ex = ex[0]["r_front_mw"]
+            self._check(f"t{t}:front:r_exact", f_ex, fm["r_exact"], 1e-12)
+            front = {
+                "r_exact": f_ex, **fst,
+                "abs_err": abs(fst["mean"] - f_ex) if math.isfinite(fst["mean"]) else float("nan"),
+                "rel_err": (fst["mean"] - f_ex) / f_ex if math.isfinite(fst["mean"]) else float("nan"),
+            }
+            self.m[t] = {"front": front,
+                         "l1_rho": l1_rho, "l1_p": l1_p, "l1_rho_full": l1_rho_f,
                          "l1_p_full": l1_p_f, "energy_drift": drift,
                          "energy_drift_json": s.get("energy_drift"),
                          "mass_drift": (s["mass_2d"] - self.d["mass_2d_initial"])
@@ -239,6 +273,12 @@ def gate(cases, consts):
 
     def add(g, subj, measured, band, ok):
         results.append((g, subj, measured, band, "PASS" if ok else "FAIL"))
+
+    def record(g, subj, measured, band, ok):
+        """A superseded gate, kept on the record. RECORDED never enters the
+        PASS/FAIL count; the verdict it WOULD have carried is printed with it."""
+        results.append((g, subj, measured, band,
+                        "RECORDED" + ("(pass)" if ok else "(FAIL)")))
 
     # A case cut short by its wall-clock cap is INCOMPLETE, never PASS: it is
     # reported as WITHHELD and excluded from every ladder fit, because a fitted
@@ -256,24 +296,48 @@ def gate(cases, consts):
             results.append(("G0", f"{l} complete", f"t_final={cases[l].d['t_final']:.4f}",
                             "t_final = 1.0", "WITHHELD"))
 
-    # G1 / G1b
+    # G1 / G1b -- GATED on the mass-weighted front radius.
     for c in ladder:
         for t in GATE_TIMES:
             if t not in c.m:
                 add("G1", f"{c.label} t={t}", "no snapshot", "required", False)
                 continue
-            con = c.m[t]["contours"][0]
-            band = BANDS["G1_shock_radius_cells"] * c.h
-            ok = math.isfinite(con["abs_err"]) and con["abs_err"] <= band and con["n"] == 64
+            fr = c.m[t]["front"]
+            band = BANDS["G1_front_cells"] * c.h
+            ok = math.isfinite(fr["abs_err"]) and fr["abs_err"] <= band and fr["n"] == 64
             add("G1", f"{c.label} t={t:.2f}",
-                f"|dR|={con['abs_err']:.5f} ({con['rel_err']*100:+.2f}%), {con['n']}/64 rays",
-                f"<= {band:.5f} (6h), 64/64", ok)
+                f"|dR_front|={fr['abs_err']:.5f} = {fr['abs_err']/c.h:.2f}h "
+                f"({fr['rel_err']*100:+.3f}%), {fr['n']}/64 rays",
+                f"<= {band:.5f} (3h), 64/64", ok)
+    if len(ladder) >= 2:
+        hs = [c.h for c in ladder]
+        errs = [c.m[1.00]["front"]["abs_err"] for c in ladder if 1.00 in c.m]
+        q = fit_order(hs, errs)
+        add("G1b", "fitted order of |dR_front| at t=1 vs h", f"{q:.3f}",
+            f">= {BANDS['G1b_order_min']}", math.isfinite(q) and q >= BANDS["G1b_order_min"])
+
+    # G1-contour / G1b-contour -- SUPERSEDED, recorded, not counted. This is the
+    # gate as originally declared and run: the outermost rho = 2 crossing against
+    # the exact rho = 2 contour radius. It cannot converge (README 6.3 finding 2)
+    # and it is kept here so the defect stays measured rather than deleted.
+    for c in ladder:
+        for t in GATE_TIMES:
+            if t not in c.m:
+                continue
+            con = c.m[t]["contours"][0]
+            band = BANDS["G1_contour_cells_superseded"] * c.h
+            ok = math.isfinite(con["abs_err"]) and con["abs_err"] <= band and con["n"] == 64
+            record("G1*", f"{c.label} t={t:.2f} (superseded rho=2 contour)",
+                   f"|dR|={con['abs_err']:.5f} = {con['abs_err']/c.h:.1f}h "
+                   f"({con['rel_err']*100:+.2f}%), {con['n']}/64 rays",
+                   f"<= {band:.5f} (6h), 64/64", ok)
     if len(ladder) >= 2:
         hs = [c.h for c in ladder]
         errs = [c.m[1.00]["contours"][0]["abs_err"] for c in ladder if 1.00 in c.m]
         q = fit_order(hs, errs)
-        add("G1b", "fitted order of |dR| at t=1 vs h", f"{q:.3f}",
-            f">= {BANDS['G1b_order_min']}", math.isfinite(q) and q >= BANDS["G1b_order_min"])
+        record("G1b*", "fitted order of |dR| at t=1 vs h (superseded contour)", f"{q:.3f}",
+               f">= {BANDS['G1b_contour_order_min_superseded']}",
+               math.isfinite(q) and q >= BANDS["G1b_contour_order_min_superseded"])
 
     # G2 / G2b
     if len(ladder) >= 2:
@@ -402,12 +466,20 @@ def make_plots(cases, exact, r_centers, consts):
         ax[0].set_xlabel("h"); ax[0].set_ylabel("area-weighted L1, 0.1 <= r <= 1")
         ax[0].set_title("profile error ladder, t = 1"); ax[0].grid(alpha=0.3, which="both")
         ax[0].legend(fontsize=8)
+        ef = [c.m[1.00]["front"]["abs_err"] for c in lad]
+        ax[1].loglog(hs, ef, "o-", color="#117733",
+                     label=f"GATED |dR| mass-weighted front, order {fit_order(hs, ef):.2f}")
+        ax[1].loglog(hs, [BANDS["G1_front_cells"] * h for h in hs], "g--", lw=1.0,
+                     label="band 3h")
         e = [c.m[1.00]["contours"][0]["abs_err"] for c in lad]
-        ax[1].loglog(hs, e, "o-", label=f"|dR| (rho=2 contour), order {fit_order(hs, e):.2f}")
-        ax[1].loglog(hs, [BANDS["G1_shock_radius_cells"] * h for h in hs], "r--", lw=1.0,
-                     label="band 6h")
+        ax[1].loglog(hs, e, "s--", color="#cc6677",
+                     label=f"superseded rho=2 contour, order {fit_order(hs, e):.2f}")
+        ax[1].axhline(lad[0].m[1.00]["contours"][0]["r_exact"]
+                      * (1.0 / consts["lambda_of_contour"][0] - 1.0),
+                      color="#cc6677", lw=0.8, ls=":",
+                      label="contour's non-zero limit (1/lambda_thr - 1)")
         ax[1].set_xlabel("h"); ax[1].set_ylabel("|R_num - R_exact|")
-        ax[1].set_title("shock-contour radius error, t = 1")
+        ax[1].set_title("shock-radius error, t = 1: front locator vs contour")
         ax[1].grid(alpha=0.3, which="both"); ax[1].legend(fontsize=8)
         fig.tight_layout(); fig.savefig(PLOTS / "ladder.png", dpi=130); plt.close(fig)
 
@@ -419,20 +491,24 @@ def make_plots(cases, exact, r_centers, consts):
             continue
         c = cases[lab]
         got = [t for t in ts if t in c.m]
-        ax[0].plot(got, [c.m[t]["contours"][0]["rel_err"] * 100 for t in got], "o-",
-                   color=colors.get(lab), label=f"n={c.d['n_fine']}")
+        ax[0].plot(got, [c.m[t]["front"]["rel_err"] * 100 for t in got], "o-",
+                   color=colors.get(lab), label=f"n={c.d['n_fine']} (front)")
+        ax[0].plot(got, [c.m[t]["contours"][0]["rel_err"] * 100 for t in got], "s:",
+                   ms=3, lw=0.8, color=colors.get(lab),
+                   label=f"n={c.d['n_fine']} (superseded contour)")
         ax[1].plot(got, [c.m[t]["contours"][0]["asym"] * 100 for t in got], "o-",
                    color=colors.get(lab), label=f"n={c.d['n_fine']}")
     if "amr_n400" in cases:
         c = cases["amr_n400"]
         got = [t for t in ts if t in c.m]
-        ax[0].plot(got, [c.m[t]["contours"][0]["rel_err"] * 100 for t in got], "^--",
+        ax[0].plot(got, [c.m[t]["front"]["rel_err"] * 100 for t in got], "^--",
                    color="#aa4499", label="amr (fine h = 2.4/400)")
         ax[1].plot(got, [c.m[t]["contours"][0]["asym"] * 100 for t in got], "^--",
                    color="#aa4499", label="amr (fine h = 2.4/400)")
     ax[0].axhline(0, color="k", lw=0.8)
     ax[0].set_xlabel("t"); ax[0].set_ylabel("(R_num - R_exact)/R_exact  [%]")
-    ax[0].set_title("rho = 2 contour radius vs the exact self-similar radius")
+    ax[0].set_title("shock radius vs the exact self-similar radius\n"
+                    "solid: gated mass-weighted front; dotted: superseded rho=2 contour")
     ax[1].set_xlabel("t"); ax[1].set_ylabel("(max - min)/mean over 64 sectors  [%]")
     ax[1].set_title("azimuthal asymmetry of the contour")
     for a in ax:
@@ -475,8 +551,10 @@ def summary_table(cases):
             continue
         con = m["contours"][0]
         c4 = m["contours"][1]
+        fr = m["front"]
         rows.append((
             lab, c.d["n_fine"], c.d["mesh"], c.d["flux"], c.d["n_cells_total"], c.d["steps"],
+            f"{fr['rel_err']*100:+.3f}% ({fr['abs_err']/c.h:.2f}h)",
             f"{con['rel_err']*100:+.2f}%", f"{con['asym']*100:.2f}%",
             f"{m['l1_rho']:.4e}", f"{m['l1_p']:.4e}",
             f"{m['energy_drift_json']:+.2e}",
@@ -484,13 +562,14 @@ def summary_table(cases):
             f"{c4['rel_err']*100:+.2f}%" if math.isfinite(c4["rel_err"]) else "n/r",
             c.d["min_rho"], c.d["min_p"], c.d["rdep"], c.d["host"], c.d["arch"],
         ))
-    hdr = ("| case | n_fine | mesh | flux | cells | steps | dR/R (rho=2) | asym | L1(rho) | "
+    hdr = ("| case | n_fine | mesh | flux | cells | steps | GATED dR/R (front) | "
+           "dR/R (rho=2, superseded) | asym | L1(rho) | "
            "L1(p) | dE/E | wall s | dR/R (rho=4) | min rho | min p | r_dep | host | arch |")
-    sep = "|" + "---|" * 18
+    sep = "|" + "---|" * 19
     lines = [hdr, sep]
     for r in rows:
         if len(r) == 12:
-            r = list(r) + ["-"] * 6
+            r = list(r) + ["-"] * 7
         lines.append("| " + " | ".join(
             f"{x:.4g}" if isinstance(x, float) else str(x) for x in r) + " |")
     return "\n".join(lines)
@@ -526,12 +605,16 @@ def main() -> int:
 
     results = gate(cases, consts)
     w = min(max(len(r[1]) for r in results), 78)
+    vw = max(len(r[4]) for r in results)
     npass = sum(1 for r in results if r[4] == "PASS")
     nfail = sum(1 for r in results if r[4] == "FAIL")
     nheld = sum(1 for r in results if r[4] == "WITHHELD")
+    nrec = sum(1 for r in results if r[4].startswith("RECORDED"))
     for g, subj, meas, band, verdict in results:
-        print(f"{verdict:8s} {g:4s} {subj:<{w}s}  {meas}   (band {band})")
-    print(f"\n{npass} PASS, {nfail} FAIL, {nheld} WITHHELD, of {len(results)} reported points")
+        print(f"{verdict:<{vw}s} {g:5s} {subj:<{w}s}  {meas}   (band {band})")
+    print(f"\n{npass} PASS, {nfail} FAIL, {nheld} WITHHELD, of "
+          f"{len(results) - nrec} gated points; {nrec} further points RECORDED from the "
+          f"superseded contour locator and excluded from the count")
     overall = "PASS" if nfail == 0 and nheld == 0 else ("FAIL" if nfail else "INCOMPLETE")
     print(f"OVERALL: {overall}")
 

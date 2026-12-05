@@ -174,7 +174,6 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
             cfl: cfg.run.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         // Land on t_final EXACTLY. The loop this replaces tested the clock before
         // a step and then took a whole step, so it stopped somewhere in

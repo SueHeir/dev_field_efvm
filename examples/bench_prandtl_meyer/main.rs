@@ -407,7 +407,6 @@ fn main() {
             cfl: case.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: true,
         }));
     app.prepare();
 
@@ -541,7 +540,10 @@ fn main() {
                 let c = mesh.idx(i, j, 0);
                 let xc = mesh.cell_centroid(c);
                 let r = (xc[0] * xc[0] + xc[1] * xc[1]).sqrt();
-                if r < R_LO * LX || r > R_HI * LX {
+                // Equivalent to `r < lo || r > hi` for the finite `r` a
+                // centroid radius always is; rewritten only to satisfy
+                // `clippy::manual_range_contains`, which the CI gate enforces.
+                if !(R_LO * LX..=R_HI * LX).contains(&r) {
                     continue;
                 }
                 let p = eos.cons_to_prim(&s.u[c]);
