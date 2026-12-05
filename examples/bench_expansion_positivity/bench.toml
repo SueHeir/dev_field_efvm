@@ -1,0 +1,119 @@
+# Registry fragment for examples/bench_expansion_positivity/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number is read out of the 42 committed results/*.json; the two bands
+# quoted are read by AST out of this benchmark's own sweep.py, where they were
+# fixed before the matrix ran. The verdict word is DECLARED, not derived: the
+# recorded result is a PASS on the gated set with three deliberately
+# NOT-gated points recorded as failures, and re-deriving that one word here
+# would mean reimplementing sweep.py's gate inside the index generator. The
+# counts under it ARE derived, so the sentence cannot drift from the evidence
+# without the counts contradicting it.
+
+[bench]
+name = "bench_expansion_positivity"
+
+[[row]]
+manifest_id = "bench_expansion_positivity"
+table = "validations"
+label = '''[bench_expansion_positivity](bench_expansion_positivity/README.md)'''
+col2 = '''analytical (exact centred Prandtl-Meyer fan; Anderson, *Modern Compressible Flow* 3rd ed. §4.14 Eqs. (4.44)/(4.45), Eq. (4.1), §3.3 Eqs. (3.28)/(3.30)/(3.31)), pinned digit-for-digit against bench_prandtl_meyer's own committed exact block'''
+col3 = '''full ({n_total} runs = 7 expansion strengths x 6 reconstruction options, one Mac mini)'''
+evidence = "json"
+result = '''{verdict} — reproduces the defect `bench_prandtl_meyer` WITHHELD: today's default reconstruction (conserved variables, monotonized-central, no clip) goes non-physical at M₁=5 / θ=20° / p₁/p₂={pr_fail:.1f}, and the face-state scan catches it at step {fail_face_step:g} with **ρ_face = {fail_rho:.4g} > 0 and p_face = {fail_p:.4g} < 0** — a negative-pressure failure at positive density, {fail_steps_earlier:g} steps before the end-of-step cell scan sees anything. Of {n_total} runs, {n_completed} complete 3 flow-throughs and {n_nonphysical} go non-physical; **every one of the {n_nonphysical} is the conserved+no-clip baseline or a past-the-gate strength**, and all {n_clip_runs} clip-enabled runs complete. At the weakest point the accuracy cost of each fix is gated at {l1_factor:g}x the baseline's own L1(p) = {l1_base:.3e} (band {l1_base.band:.1e}). Unit-tested on the recorded failing stencil itself: conserved+MC gives p < 0, all five non-default options keep all six face states positive, and the generalised path in conserved mode is BITWISE equal to the legacy one.'''
+
+[row.verdict]
+kind = "declared"
+text = "**PASS on the gated set; 3 stronger points recorded, not gated**"
+reason = """sweep.py owns the aggregation over 7 strengths x 6 options. The \
+clip's guarantee is gated only at or below the recorded failure strength, \
+because the clip bounds the RECONSTRUCTION and does not make the scheme \
+positivity-preserving in the Zhang-Shu sense (which also needs a limiter on \
+the updated cell average and a quadrature CFL restriction). The three stronger \
+points, up to p1/p2 = 372.6, are run and recorded rather than claimed."""
+
+# ── the reproduction gate: the defect, caught at the face ───────────────────
+[row.check.baseline_fails]
+file = "results/f_m5_t20__conserved.json"
+path = "run.stop_reason"
+equals = "nonphysical"
+
+[row.value.fail_rho]
+file = "results/f_m5_t20__conserved.json"
+path = "face_violation.rho_face"
+gated = false
+
+[row.value.fail_p]
+file = "results/f_m5_t20__conserved.json"
+path = "face_violation.p_face"
+gated = false
+
+[row.value.fail_face_step]
+file = "results/f_m5_t20__conserved.json"
+path = "face_violation.step"
+gated = false
+
+[row.value.fail_steps_earlier]
+file = "results/f_m5_t20__conserved.json"
+path = "cell_violation.step"
+gated = false
+
+[row.value.pr_fail]
+file = "results/f_m5_t20__conserved.json"
+path = "exact.pressure_ratio"
+gated = false
+
+# ── the fix, at the recorded failure point: all five non-default options ────
+[row.check.primitive_survives_the_failure_point]
+file = "results/f_m5_t20__primitive.json"
+path = "run.stop_reason"
+equals = "max_flow_through"
+
+[row.check.characteristic_survives_the_failure_point]
+file = "results/f_m5_t20__characteristic.json"
+path = "run.stop_reason"
+equals = "max_flow_through"
+
+[row.check.conserved_clip_survives_the_failure_point]
+file = "results/f_m5_t20__conserved_clip.json"
+path = "run.stop_reason"
+equals = "max_flow_through"
+
+[row.check.primitive_clip_survives_the_failure_point]
+file = "results/f_m5_t20__primitive_clip.json"
+path = "run.stop_reason"
+equals = "max_flow_through"
+
+[row.check.characteristic_clip_survives_the_failure_point]
+file = "results/f_m5_t20__characteristic_clip.json"
+path = "run.stop_reason"
+equals = "max_flow_through"
+
+# ── the accuracy anchor, at the weakest point ──────────────────────────────
+[row.value.l1_base]
+file = "results/w2_m5_t10__conserved.json"
+path = "l1.p"
+band_py = "sweep.py:BAND_L1_P_WEAK"
+cmp = "le"
+
+[row.const.l1_factor]
+py = "sweep.py:BAND_L1_COST_FACTOR"
+
+# ── derived counts over the whole matrix ───────────────────────────────────
+[row.count.n_total]
+glob = "results/*.json"
+
+[row.count.n_completed]
+glob = "results/*.json"
+where = { "run.stop_reason" = "max_flow_through" }
+
+[row.count.n_nonphysical]
+glob = "results/*.json"
+where = { "run.stop_reason" = "nonphysical" }
+
+[row.count.n_clip_runs]
+glob = "results/*.json"
+where = { "clip_enabled" = true }
