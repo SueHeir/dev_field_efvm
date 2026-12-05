@@ -1,0 +1,527 @@
+# Registry fragment for examples/bench_vortex_order/ -- see tools/registry.py.
+#
+# This file is the ONLY place this benchmark appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, the Yee1999
+# reference, the pre-stated bands and the weaknesses stay in
+# validation/manifest.toml under the three `manifest_id`s below, and the full
+# write-up is examples/bench_vortex_order/README.md.
+#
+# WHERE THE NUMBERS COME FROM. This benchmark commits no result JSON. It
+# commits two things that are equivalent for this purpose:
+#
+#   * results/*.csv -- one file per case, written by the binary, holding every
+#     level of every ladder and every crossing of every long-time run; and
+#   * results/log/verdict.txt -- written by `sweep.py --verdict`, which is the
+#     only thing in this benchmark that sees more than one case at a time and
+#     therefore the only thing that can apply the cross-case bands (the
+#     decay-rate ratio between two resolutions, the L1 agreement between rank
+#     counts). It prints every measured number beside the band it was gated
+#     against and the PASS/FAIL word that came out of the comparison.
+#
+# So every number below is read out of verdict.txt at generate time (`log` +
+# `re`), anchored with `section` to one gate's block, and every PASS/FAIL word
+# this row reports is the gate's own word rather than a re-derivation of it.
+# `sweep.py --verdict` rewrites that file on every run, so a drifted gate turns
+# these rows red by itself; it is not possible for this fragment to keep a
+# number the gate has stopped producing, because an unmatched regex is fatal.
+#
+# Converting this benchmark to a result JSON would be strictly better and is a
+# follow-up (the CSVs already hold everything a JSON would). Retyping any of
+# these numbers here would not be, and is the drift tools/registry.py exists to
+# prevent.
+
+[bench]
+name = "bench_vortex_order"
+
+# ── Gate 1: observed order of accuracy (a VALIDATION: Yee1999's exact solution,
+# and the expected orders are properties of the schemes, not of this code) ────
+
+[[row]]
+manifest_id = "vortex_order"
+table = "validations"
+label = '''[bench_vortex_order](bench_vortex_order/README.md) gate 1'''
+col2 = '''observed order of accuracy on a 5-level ladder (32^2..512^2), in L1 and L2 of **density and entropy**, after one domain crossing, for 1st-order x MUSCL and HLLC x Rusanov'''
+col3 = '''full (16 gated points over 4 combinations + a 12-point ungated diagnostic ladder, both Macs)'''
+evidence = "json"
+result = '''{verdict} — MUSCL+MC+HLLC PASSes all four metrics (fitted order {mh_rho_l1:.3f} / {mh_rho_l2:.3f} / {mh_s_l1:.3f} / {mh_s_l2:.3f} in L1(rho) / L2(rho) / L1(s) / L2(s), band [{muscl_lo:.2f}, {muscl_hi:.2f}], fit residuals {mh_rho_l1_resid:.3f}–{mh_rho_l2_resid:.3f}); MUSCL+MC+Rusanov FAILs L1(rho) at {mr_rho_l1:.3f} and passes its other three; **both first-order rows FAIL all four** (HLLC {fh_rho_l1:.3f} / {fh_rho_l2:.3f} / {fh_s_l1:.3f} / {fh_s_l2:.3f}, Rusanov {fr_rho_l1:.3f} / {fr_rho_l2:.3f} / {fr_s_l1:.3f} / {fr_s_l2:.3f}, band [{first_lo:.2f}, {first_hi:.2f}]). The first-order failure is **saturation, not miswiring**: the SAME ladder at a tenth of a crossing gives {short_fh_rho_l1:.3f} / {short_fh_rho_l2:.3f} for HLLC and {short_fr_rho_l1:.3f} for Rusanov, in band, and after a full crossing the first-order errors sit ON the exact vortex's own L1 norm over this box, {saturation} — the level at which a density error stops being a discretization error and starts meaning "the vortex is gone". {gates.in_band} of {gates.total} gated points PASS; no band widened'''
+
+# The band, read off the same lines it was applied to, once per reconstruction
+# family. Gated = false because the gating is the status word below: the band is
+# an interval and `band_re` carries a single bound, so quoting it here as two
+# derived endpoints is the honest form -- the comparison itself is the gate's.
+[row.value.first_lo]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +rho_l1 +[-0-9.]+ +[0-9.]+ +([0-9.]+)\.\.'''
+gated = false
+
+[row.value.first_hi]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +rho_l1 +[-0-9.]+ +[0-9.]+ +[0-9.]+\.\.([0-9.]+)'''
+gated = false
+
+[row.value.muscl_lo]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l1 +[-0-9.]+ +[0-9.]+ +([0-9.]+)\.\.'''
+gated = false
+
+[row.value.muscl_hi]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l1 +[-0-9.]+ +[0-9.]+ +[0-9.]+\.\.([0-9.]+)'''
+gated = false
+
+# The fitted orders. Four per combination; the status word for each is a
+# separate check below, so these are quoted, not re-gated.
+[row.value.mh_rho_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.mh_rho_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l2 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.mh_s_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +s_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.mh_s_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +s_l2 +(-?[0-9.]+)'''
+gated = false
+
+# The two fit residuals the row quotes as a range: a large residual would mean
+# the ladder is not in the asymptotic range, so the fitted order would not mean
+# what it claims.
+[row.value.mh_rho_l1_resid]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l2 +-?[0-9.]+ +([0-9.]+)'''
+gated = false
+
+[row.value.mh_rho_l2_resid]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l1 +-?[0-9.]+ +([0-9.]+)'''
+gated = false
+
+[row.value.mr_rho_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-rusanov +rho_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fh_rho_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +rho_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fh_rho_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +rho_l2 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fh_s_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +s_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fh_s_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +s_l2 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fr_rho_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +rho_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fr_rho_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +rho_l2 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fr_s_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +s_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.fr_s_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +s_l2 +(-?[0-9.]+)'''
+gated = false
+
+# The ungated 0.1-crossing diagnostic ladder, out of its OWN block of the same
+# log. This is what separates "this scheme is not 1st-order accurate" from
+# "over a full crossing it has already destroyed the vortex, so refinement has
+# nothing left to converge".
+[row.value.short_fh_rho_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1 diagnostic, NOT gated"
+re = '''first-hllc +rho_l1 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.short_fh_rho_l2]
+log = "results/log/verdict.txt"
+section = "Gate 1 diagnostic, NOT gated"
+re = '''first-hllc +rho_l2 +(-?[0-9.]+)'''
+gated = false
+
+[row.value.short_fr_rho_l1]
+log = "results/log/verdict.txt"
+section = "Gate 1 diagnostic, NOT gated"
+re = '''first-rusanov +rho_l1 +(-?[0-9.]+)'''
+gated = false
+
+# The 16 gated points, as the gate's own PASS/FAIL words. These are what
+# `gates.in_band` of `gates.total` counts and what the row's verdict is derived
+# from, so the ledger in the rendered row cannot disagree with the gate.
+[row.check.mh_rho_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mh_rho_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +rho_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mh_s_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +s_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mh_s_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-hllc +s_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mr_rho_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-rusanov +rho_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mr_rho_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-rusanov +rho_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mr_s_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-rusanov +s_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mr_s_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''muscl-mc-rusanov +s_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fh_rho_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +rho_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fh_rho_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +rho_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fh_s_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +s_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fh_s_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-hllc +s_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fr_rho_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +rho_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fr_rho_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +rho_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fr_s_l1_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +s_l1 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fr_s_l2_s]
+log = "results/log/verdict.txt"
+section = "Gate 1: observed order"
+re = '''first-rusanov +s_l2 .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+# The one claim in this row that is neither a field of a result file nor
+# derivable without reimplementing the gate: the saturation level itself, which
+# is the exact vortex's own norm over this box. It is computed by the binary and
+# drawn on the committed plot; the sentence is quoted from this benchmark's own
+# README, so it goes away rather than going stale.
+[row.quote.saturation]
+file = "README.md"
+text = "**1.7583e-2** (L2 6.7950e-2)"
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL recorded, by design**"
+
+# ── Gate 2: long-time dissipation (a VERIFICATION: Yee1999 stops at 10
+# crossings of this box, so 50 has no published value to compare against and
+# the band is self-consistency under refinement) ─────────────────────────────
+
+[[row]]
+manifest_id = "vortex_longtime_dissipation"
+table = "verifications"
+label = '''[bench_vortex_order](bench_vortex_order/README.md) gate 2'''
+col2 = '''how much of a vortex the solver still carries over 50 domain crossings — peak-vorticity decay, peak-density-deficit decay and entropy production per crossing at 64^2 / 128^2 / 256^2, with the **CFL held fixed across resolutions** so numerical dissipation is not confounded with time-integration error'''
+# The crossing counts in `col3` would be a second, hand-kept copy of two numbers
+# the result cell already derives, so it says only which cases ran; the result
+# cell says how far each got, read out of the gate's own summary table.
+col3 = '''full (6 cases, both Macs; the 256^2 MUSCL case is PARTIAL — see the result)'''
+evidence = "json"
+result = '''{verdict} — MUSCL+MC+HLLC **PASSes both mesh doublings** (64->128 ratio {mh_ratio_64_128:.2f} on the per-crossing peak-vorticity decay rate, against a pre-stated band >= {ratio_band:.1f}; at 128->256 its decay has fallen below what this diagnostic resolves, which the gate reports as such rather than as a number, and which satisfies the band), and at 128^2 the vortex still keeps **{mh_128_kept:.0f} % of its peak |omega|** after 50 crossings against {fh_128_kept:.1f} % for 1st order. 1st-order HLLC **FAILs both** (ratios {fh_ratio_64_128:.3f} and {fh_ratio_128_256:.3f}, both far below the band): its decay rate is {fh_64_lw:~.3e} / {fh_128_lw:~.3e} per crossing at 64^2 / 128^2, i.e. **it does not converge under refinement at all**, and its cumulative entropy production ({fh_64_s:~.3e} / {fh_128_s:~.3e}) says the same. Second law held and positivity held in every case. **Crossings reached at 256^2: {fh_256_cross:.0f}** (1st order) **and {mh_256_cross:.0f}** (MUSCL) of the {target_cross:.0f} every coarser case completed — a 50-crossing run at 256^2 costs hours single-threaded, so a shortfall is recorded as WITHHELD and the cross-resolution ratios are taken at a crossing count BOTH resolutions reached, never averaged away. {gates.in_band} of {gates.total} gated checks PASS'''
+
+# The pre-stated ratio band, off the same line it was applied to.
+[row.value.ratio_band]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc: GATED lambda_w\(64\) / lambda_w\(128\) = .*band >= ([0-9.]+)\)'''
+gated = false
+
+# Per-crossing decay rate and cumulative entropy production, per (combination,
+# resolution), out of the gate's own summary table.
+[row.value.fh_64_lw]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc +64 +[0-9]+ +([0-9.eE+-]+)'''
+gated = false
+
+[row.value.fh_128_lw]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc +128 +[0-9]+ +([0-9.eE+-]+)'''
+gated = false
+
+[row.value.fh_64_s]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc +64 +[0-9]+ +[0-9.eE+-]+ +[0-9.eE+-]+ +([0-9.eE+-]+)'''
+gated = false
+
+[row.value.fh_128_s]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc +128 +[0-9]+ +[0-9.eE+-]+ +[0-9.eE+-]+ +([0-9.eE+-]+)'''
+gated = false
+
+# The headline physical statement of this gate: the fraction of peak |omega|
+# still standing after the run, which is what "how much plume or bow-shock wake
+# can this solver carry without smearing it away" means quantitatively.
+[row.value.mh_128_kept]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc +128 +[0-9]+ +[0-9.eE+-]+ +[0-9.eE+-]+ +[0-9.eE+-]+ +([0-9.]+)%'''
+gated = false
+
+[row.value.fh_128_kept]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc +128 +[0-9]+ +[0-9.eE+-]+ +[0-9.eE+-]+ +[0-9.eE+-]+ +([0-9.]+)%'''
+gated = false
+
+# The four GATED cross-resolution ratios, as the gate's own words -- including
+# the "no measurable decay" case, which the gate prints instead of a number
+# when the finer grid's decay falls below what the diagnostic resolves.
+[row.value.mh_ratio_64_128]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc: GATED lambda_w\(64\) / lambda_w\(128\) = ([0-9.]+)'''
+gated = false
+
+[row.value.fh_ratio_64_128]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc: GATED lambda_w\(64\) / lambda_w\(128\) = ([0-9.]+)'''
+gated = false
+
+[row.value.fh_ratio_128_256]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc: GATED lambda_w\(128\) / lambda_w\(256\) = ([0-9.]+)'''
+gated = false
+
+[row.check.mh_64_128_s]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc: GATED lambda_w\(64\) / lambda_w\(128\) = .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.mh_128_256_s]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc: GATED lambda_w\(128\) / lambda_w\(256\) = .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fh_64_128_s]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc: GATED lambda_w\(64\) / lambda_w\(128\) = .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.check.fh_128_256_s]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc: GATED lambda_w\(128\) / lambda_w\(256\) = .*?(PASS|FAIL)'''
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+# How many long-time histories this benchmark actually committed, counted from
+# the tree rather than stated: one per (combination, resolution).
+[row.count.longtime_csvs]
+glob = "results/longtime_*.csv"
+
+# The crossing count each 256^2 case actually reached, so the row states the
+# shortfall as a number out of the gate's own summary table rather than as a
+# sentence that would have to be rewritten when a longer run lands.
+[row.value.fh_256_cross]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''first-hllc +256 +([0-9]+)'''
+gated = false
+
+[row.value.mh_256_cross]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc +256 +([0-9]+)'''
+gated = false
+
+# The crossing count the gate was asked for, read off a case that completed it
+# rather than retyped from config.toml.
+[row.value.target_cross]
+log = "results/log/verdict.txt"
+section = "Gate 2: long-time dissipation"
+re = '''muscl-mc-hllc +128 +([0-9]+)'''
+gated = false
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL recorded, by design**"
+
+# ── Gate 3: MPI rank-count invariance (a VERIFICATION by construction: it
+# compares the code to itself) ───────────────────────────────────────────────
+
+[[row]]
+manifest_id = "vortex_rank_invariance"
+table = "verifications"
+label = '''[bench_vortex_order](bench_vortex_order/README.md) gate 3'''
+col2 = '''whether the same 128^2 problem gives the same L1 density error on 1, 2, 4 and 8 MPI ranks, and whether that agreement is **bitwise** or only to a reduction-order tolerance'''
+col3 = '''full, needs MPI (4 rank counts x 2 reconstructions, one Mac)'''
+evidence = "json"
+result = '''{verdict} — 1st-order HLLC **PASSes**: np = 1/2/4/8 agree to a max relative deviation of {fh_dev:~.3e} against a {fh_dev.band:~.0e} band, and the agreement is **NOT bitwise** (the gate records `{fh_bitwise}`, only the 1e-12 tolerance) — the four IEEE-754 patterns differ in the last mantissa bits, from the non-associative per-rank partial sums of the L1 reduction alone. MUSCL+MC+HLLC **FAILs by a factor of {mh_dev:.1f}** ({mh_dev:~.3e} against the same band): `cfd_solver` reconstructs a face's far side only where the neighbour is rank-local and zeroes the slope otherwise, so **every rank-partition seam silently drops to first order**. That is a property of the shipped scheme, not of this benchmark, and is not fixed here. {gates.in_band} of {gates.total} gated checks PASS'''
+
+[row.value.fh_dev]
+log = "results/log/verdict.txt"
+section = "Gate 3: MPI rank-count invariance"
+re = '''first-hllc +np=\[1, 2, 4, 8\] +max rel dev ([0-9.eE+-]+)'''
+band_re = '''first-hllc +np=\[1, 2, 4, 8\] +max rel dev [0-9.eE+-]+ +\(band <= ([0-9.eE+-]+)\)'''
+cmp = "le"
+
+[row.value.mh_dev]
+log = "results/log/verdict.txt"
+section = "Gate 3: MPI rank-count invariance"
+re = '''muscl-mc-hllc +np=\[1, 2, 4, 8\] +max rel dev ([0-9.eE+-]+)'''
+band_re = '''muscl-mc-hllc +np=\[1, 2, 4, 8\] +max rel dev [0-9.eE+-]+ +\(band <= ([0-9.eE+-]+)\)'''
+cmp = "le"
+
+# Bitwise or not, as the gate recorded it. This is the question the goal asked
+# to be answered plainly, so it is read rather than described: `False` means the
+# four rank counts agree to a reduction-order tolerance and NOT bit for bit.
+[row.quote.fh_bitwise]
+file = "results/log/verdict.txt"
+text = "bitwise=False"
+
+[row.count.rank_csvs]
+glob = "results/ranks_np*.csv"
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL recorded, by design**"

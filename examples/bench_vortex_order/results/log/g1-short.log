@@ -1,0 +1,35 @@
+[mac-run] host=mini-1 slot=5/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 1s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+CAP=1200
+── Gate 1: observed order of accuracy, 0.1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=1
+   first-hllc         N=32   steps=44      t=1.021969  L1(rho)=7.365870e-3 L2(rho)=1.732786e-2 L1(s)=4.017037e-3 L2(s)=1.160794e-2  [0.0s]
+   first-hllc         N=64   steps=88      t=1.009934  L1(rho)=4.151179e-3 L2(rho)=9.708991e-3 L1(s)=2.454560e-3 L2(s)=7.690191e-3  [0.2s]
+   first-hllc         N=128  steps=176     t=1.002672  L1(rho)=2.230562e-3 L2(rho)=5.194090e-3 L1(s)=1.377545e-3 L2(s)=4.527468e-3  [1.7s]
+   first-hllc         N=256  steps=353     t=1.001461  L1(rho)=1.165912e-3 L2(rho)=2.708946e-3 L1(s)=7.354382e-4 L2(s)=2.481645e-3  [13.7s]
+   first-hllc         N=512  steps=707     t=1.000646  L1(rho)=5.972921e-4 L2(rho)=1.386957e-3 L1(s)=3.806037e-4 L2(s)=1.302592e-3  [106.1s]
+   first-hllc         rho_l1  order= 0.9081  lsq_resid=0.0264  monotone=true  band=0.8..1.25   PASS
+   first-hllc         rho_l2  order= 0.9128  lsq_resid=0.0249  monotone=true  band=0.8..1.25   PASS
+   first-hllc         s_l1    order= 0.8538  lsq_resid=0.0463  monotone=true  band=0.8..1.25   PASS
+   first-hllc         s_l2    order= 0.7943  lsq_resid=0.0651  monotone=true  band=0.8..1.25   FAIL
+wrote /tmp/vx-g1-short/order_levels_first-hllc.csv
+wrote /tmp/vx-g1-short/order_fit_first-hllc.csv
+
+order: FAIL / INCOMPLETE
+===CSVFILE order_fit_first-hllc.csv
+combo,metric,order,lsq_resid,monotone,band,status
+first-hllc,rho_l1,9.08075748897037127e-1,2.64002586398243873e-2,true,0.8..1.25,PASS
+first-hllc,rho_l2,9.12778523986596979e-1,2.49205927330536647e-2,true,0.8..1.25,PASS
+first-hllc,s_l1,8.53832916079012239e-1,4.63184032357773154e-2,true,0.8..1.25,PASS
+first-hllc,s_l2,7.94303169590945934e-1,6.50673773325501220e-2,true,0.8..1.25,FAIL
+===CSVFILE order_levels_first-hllc.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+first-hllc,32,44,1.02196923882814605e0,7.36587038787541414e-3,1.73278562964722382e-2,4.01703733776376682e-3,1.16079351057159271e-2
+first-hllc,64,88,1.00993400861430471e0,4.15117875911666552e-3,9.70899106633377890e-3,2.45456001368755776e-3,7.69019121796564627e-3
+first-hllc,128,176,1.00267207762827937e0,2.23056157472874272e-3,5.19409018049452487e-3,1.37754493692998701e-3,4.52746800307508163e-3
+first-hllc,256,353,1.00146108062119232e0,1.16591152326035057e-3,2.70894593027450449e-3,7.35438168562589601e-4,2.48164525173959032e-3
+first-hllc,512,707,1.00064568150433164e0,5.97292139335183067e-4,1.38695747132614009e-3,3.80603710614954766e-4,1.30259165792923114e-3
+===RC 1
+[mac-run] exit=1 host=mini-1 wall=122s

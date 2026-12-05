@@ -1,0 +1,128 @@
+# CI gates re-run on the twice-merged tree, elizabeth-hpc (x86_64-unknown-linux-gnu)
+# 2026-12-05T16:00:24Z; HEAD c5b4215; origin/main c9736b6
+# rustc: rustc 1.96.1 (31fca3adb 2026-06-26); pinned gate toolchain: cargo 1.96.1 (356927216 2026-06-26)
+
+================ qsub job 8129 ================
+┌─────────────────────────────────────────┐
+│ Task 8129:    failed with exit code 101 │
+└─────────────────────────────────────────┘
+Command: bash -lc source\ ~/projects/.build-env\ \&\&\ cd\ /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks\ \&\&\ cargo\ +1.96.1\ clippy\ --locked\ --workspace\ --all-targets\ --\ -D\ warnings\ -A\ clippy::excessive_precision\ -A\ clippy::approx_constant\ -A\ clippy::neg_cmp_op_on_partial_ord\ -A\ clippy::doc_overindented_list_items
+   Path: /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks
+  Label: vxclippy
+  Start: Sat, 5 Dec 2026 15:55:47 +0000
+    End: Sat, 5 Dec 2026 15:55:47 +0000
+
+output:
+error: duplicate key
+   --> Cargo.toml:126:1
+    |
+126 | mpi_uniform = [
+    | ^^^^^^^^^^^
+
+================ qsub job 8141 ================
+┌─────────────────────────────────────────┐
+│ Task 8141:    failed with exit code 101 │
+└─────────────────────────────────────────┘
+Command: bash -lc source\ ~/projects/.build-env\ \&\&\ cd\ /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks\ \&\&\ cargo\ +1.96.1\ clippy\ --locked\ --workspace\ --all-targets\ --\ -D\ warnings\ -A\ clippy::excessive_precision\ -A\ clippy::approx_constant\ -A\ clippy::neg_cmp_op_on_partial_ord\ -A\ clippy::doc_overindented_list_items
+   Path: /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks
+  Label: vxclippy2
+  Start: Sat, 5 Dec 2026 15:57:53 +0000
+    End: Sat, 5 Dec 2026 15:58:00 +0000
+
+output: (last 15 lines)
+    Checking cfd_riemann v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_riemann)
+    Checking cfd_boundary v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_boundary)
+    Checking cfd_solver v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_solver)
+    Checking cfd_ibm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_ibm)
+error: unused import: `FvMesh`
+   --> crates/cfd_boundary/src/lib.rs:683:26
+    |
+683 |         use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+    |                          ^^^^^^
+    |
+    = note: `-D unused-imports` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: could not compile `cfd_boundary` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+
+================ qsub job 8142 ================
+┌──────────────────────────────────────┐
+│ Task 8142:    completed successfully │
+└──────────────────────────────────────┘
+Command: bash -lc source\ ~/projects/.build-env\ \&\&\ cd\ /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks\ \&\&\ cargo\ build\ --locked\ --workspace\ --all-targets\ \&\&\ cargo\ build\ --locked\ --bin\ bench_vortex_order\ --features\ mpi_uniform\ \&\&\ cargo\ build\ --locked\ --bin\ bench_viscous_periodic_shear\ --features\ mpi_uniform
+   Path: /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks
+  Label: vxbuild
+  Start: Sat, 5 Dec 2026 15:58:00 +0000
+    End: Sat, 5 Dec 2026 15:58:13 +0000
+
+output: (last 15 lines)
+   Compiling cfd_state v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_state)
+   Compiling field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+   Compiling cfd_eos v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_eos)
+   Compiling cfd_diag v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_diag)
+   Compiling cfd_riemann v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_riemann)
+   Compiling cfd_ibm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_ibm)
+   Compiling cfd_solver v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_solver)
+   Compiling cfd_boundary v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_boundary)
+   Compiling cfd_output v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_output)
+   Compiling cfd_steady v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_steady)
+   Compiling test_cfd v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/test_cfd)
+   Compiling dev_field_efvm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.55s
+   Compiling dev_field_efvm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
+
+================ qsub job 8148 ================
+┌─────────────────────────────────────────┐
+│ Task 8148:    failed with exit code 101 │
+└─────────────────────────────────────────┘
+Command: bash -lc source\ ~/projects/.build-env\ \&\&\ cd\ /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks\ \&\&\ cargo\ +1.96.1\ clippy\ --locked\ --workspace\ --exclude\ cfd_boundary\ --all-targets\ --\ -D\ warnings\ -A\ clippy::excessive_precision\ -A\ clippy::approx_constant\ -A\ clippy::neg_cmp_op_on_partial_ord\ -A\ clippy::doc_overindented_list_items
+   Path: /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks
+  Label: vxclippy3
+  Start: Sat, 5 Dec 2026 15:59:26 +0000
+    End: Sat, 5 Dec 2026 15:59:27 +0000
+
+output: (last 15 lines)
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+     = note: `-D clippy::unnecessary-cast` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::unnecessary_cast)]`
+
+error: casting to the same type is unnecessary (`f64` -> `f64`)
+    --> examples/bench_oblique_shock/main.rs:1191:34
+     |
+1191 |                 let theta: f64 = (theta_deg as f64).to_radians();
+     |                                  ^^^^^^^^^^^^^^^^^^ help: try: `theta_deg`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: could not compile `dev_field_efvm` (bin "bench_oblique_shock" test) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+
+================ qsub job 8149 ================
+┌──────────────────────────────────────┐
+│ Task 8149:    completed successfully │
+└──────────────────────────────────────┘
+Command: bash -lc source\ ~/projects/.build-env\ \&\&\ cd\ /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks\ \&\&\ cargo\ +1.96.1\ clippy\ --locked\ --bin\ bench_vortex_order\ --features\ mpi_uniform\ --\ -D\ warnings\ -A\ clippy::excessive_precision\ -A\ clippy::approx_constant\ -A\ clippy::neg_cmp_op_on_partial_ord\ -A\ clippy::doc_overindented_list_items
+   Path: /home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks
+  Label: vxclippy4
+  Start: Sat, 5 Dec 2026 15:59:50 +0000
+    End: Sat, 5 Dec 2026 15:59:53 +0000
+
+output:
+    Checking field_core v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+    Checking cfd_state v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_state)
+    Checking field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+    Checking cfd_eos v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_eos)
+    Checking cfd_diag v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_diag)
+    Checking cfd_riemann v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_riemann)
+    Checking cfd_boundary v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_boundary)
+    Checking cfd_ibm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_ibm)
+    Checking cfd_solver v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_solver)
+    Checking cfd_output v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_output)
+    Checking cfd_steady v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_steady)
+    Checking test_cfd v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks/crates/test_cfd)
+    Checking dev_field_efvm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-efvm-vortex-order-longtime-ranks)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.93s
+

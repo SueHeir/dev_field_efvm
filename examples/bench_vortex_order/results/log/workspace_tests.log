@@ -1,0 +1,269 @@
+[mac-run] host=mini-2 slot=6/7 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 1s
+HOST=Elizabeths-Mac-Mini-2
+[1m[33mwarning[0m[1m: unused dependency `field_amr`[0m
+  [1m[94m--> [0mcrates/test_cfd/Cargo.toml:21:1
+   [1m[94m|[0m
+[1m[94m21[0m [1m[94m|[0m field_amr.workspace = true
+   [1m[94m|[0m [1m[33m^^^^^^^^^[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `cargo::unused_dependencies` is set to `warn` by default
+[1m[96mhelp[0m: consider removing the dependency on `field_amr`
+[1m[96mhelp[0m: to still use for development builds, move to `dev-dependencies`
+[1m[33mwarning[0m[1m: unused dependency `grass_io`[0m
+  [1m[94m--> [0mcrates/test_cfd/Cargo.toml:20:1
+   [1m[94m|[0m
+[1m[94m20[0m [1m[94m|[0m grass_io.workspace = true
+   [1m[94m|[0m [1m[33m^^^^^^^^[0m
+   [1m[94m|[0m
+[1m[96mhelp[0m: consider removing the dependency on `grass_io`
+[1m[33mwarning[0m: `test_cfd` (manifest) generated 2 warnings
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.03s
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_boundary/79a36a00fc0a7d44/out/cfd_boundary-79a36a00fc0a7d44)
+
+running 10 tests
+test tests::outflow_copies_interior ... ok
+test tests::periodic_is_a_registry_marker ... ok
+test tests::periodic_wrap_rejects_a_decomposed_mesh_before_any_wrap ... ok
+test tests::periodic_wrap_copies_opposite_owned_slab_through_registry ... ok
+test tests::periodic_xhi_without_xlo_is_rejected ... ok
+test tests::periodic_xlo_without_xhi_is_rejected ... ok
+test tests::registry_dispatches_per_side ... ok
+test tests::slip_wall_reflects_only_normal_momentum ... ok
+test tests::supersonic_inflow_is_prescribed ... ok
+test tests::structured_plugin_rejects_xlo_only_before_stepping - should panic ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_eos/344aaea5a9900191/out/cfd_eos-344aaea5a9900191)
+
+running 3 tests
+test tests::sound_speed_air ... ok
+test tests::cons_prim_roundtrip ... ok
+test tests::sutherland_and_conductivity ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_ibm/b8b44c5256806564/out/cfd_ibm-b8b44c5256806564)
+
+running 6 tests
+test coupling::tests::schiller_naumann_and_cgw_agree_within_a_few_percent ... ok
+test coupling::tests::schiller_naumann_reduces_to_stokes_at_low_re ... ok
+test coupling::tests::terminal_velocity_matches_stokes_in_the_stokes_limit ... ok
+test coupling::tests::wen_yu_recovers_single_sphere_drag_as_eps_to_one ... ok
+test sphere::tests::sphere_geometry_and_wall_velocity ... ok
+test sphere::tests::fibonacci_markers_sum_to_sphere_area_and_lie_on_surface ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_output/a29d35c951ec6856/out/cfd_output-a29d35c951ec6856)
+
+running 1 test
+test tests::writes_well_formed_vtk ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_riemann/5510d454b1a684d9/out/cfd_riemann-5510d454b1a684d9)
+
+running 7 tests
+test tests::flux_symmetry ... ok
+test tests::flux_normal_conservative_between_two_cells ... ok
+test tests::hllc_direction_consistency ... ok
+test tests::flux_normal_matches_directional_flux ... ok
+test tests::hllc_sod_shock_finite ... ok
+test tests::hllc_uniform_state ... ok
+test tests::rusanov_dissipation ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_solver/c7b60153048e94f7/out/cfd_solver-c7b60153048e94f7)
+
+running 7 tests
+test integrate::tests::rk3_constant_rhs_matches_euler_total ... ok
+test integrate::tests::euler_step_basic ... ok
+test tests::viscous_operator_matches_laplacian ... ok
+test tests::fast_path_matches_generic ... ok
+test tests::closed_box_conserves_mass_under_slip_walls ... ok
+test tests::sod_conserves_mass_and_evolves ... ok
+test tests::uniform_flow_is_preserved ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m tests/isentropic_vortex_convergence.rs (target/release/build/cfd_solver/54ea2b8fcc6f8d49/out/isentropic_vortex_convergence-54ea2b8fcc6f8d49)
+
+running 1 test
+test isentropic_vortex_is_first_order_accurate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.56s
+
+[1m[92m     Running[0m tests/isentropic_vortex_muscl_convergence.rs (target/release/build/cfd_solver/64a469c3bcd75714/out/isentropic_vortex_muscl_convergence-64a469c3bcd75714)
+
+running 1 test
+test isentropic_vortex_muscl_is_second_order_accurate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.74s
+
+[1m[92m     Running[0m tests/poiseuille_channel_validation.rs (target/release/build/cfd_solver/431941ea63ceaa5f/out/poiseuille_channel_validation-431941ea63ceaa5f)
+
+running 1 test
+test poiseuille_profile_matches_analytic_parabola ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+[1m[92m     Running[0m tests/sod_exact_convergence.rs (target/release/build/cfd_solver/b8a1e954befb0fb9/out/sod_exact_convergence-b8a1e954befb0fb9)
+
+running 1 test
+test sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_state/d243b1584af0fb69/out/cfd_state-d243b1584af0fb69)
+
+running 4 tests
+test tests::consvar_component_round_trip ... ok
+test tests::cons_var_arithmetic ... ok
+test tests::cons_var_velocity_and_ke ... ok
+test tests::cfdstate_columns_behave ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/bench_carbuncle/cylinder_carbuncle.rs (target/release/build/dev_field_efvm/975ab6f866eb3c0c/out/bench_carbuncle_cylinder-975ab6f866eb3c0c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/bench_carbuncle/quirk_duct.rs (target/release/build/dev_field_efvm/22a5a1effe61cef6/out/bench_carbuncle_quirk-22a5a1effe61cef6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/bench_vortex_order/main.rs (target/release/build/dev_field_efvm/7df1fc4733458488/out/bench_vortex_order-7df1fc4733458488)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/bench_blast_waves/main.rs (target/release/build/dev_field_efvm/7e175a8c16ccf6ac/out/blast_waves-7e175a8c16ccf6ac)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/config_driven/main.rs (target/release/build/dev_field_efvm/79aeadfc4c4ecc82/out/config_driven-79aeadfc4c4ecc82)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/cylinder_drag_validation/main.rs (target/release/build/dev_field_efvm/27d6e206f1606914/out/cylinder_drag_validation-27d6e206f1606914)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/dkt_sedimentation/main.rs (target/release/build/dev_field_efvm/83f093c446813239/out/dkt_sedimentation-83f093c446813239)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/isentropic_vortex/main.rs (target/release/build/dev_field_efvm/ef84ff930068fefb/out/isentropic_vortex-ef84ff930068fefb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/periodic_advected_pulse/main.rs (target/release/build/dev_field_efvm/b5c0de66baef1133/out/periodic_advected_pulse-b5c0de66baef1133)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/poisson_mms/main.rs (target/release/build/dev_field_efvm/2ba8ba330be9d535/out/poisson_mms-2ba8ba330be9d535)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/sod_shock_tube/main.rs (target/release/build/dev_field_efvm/917283cf79f723c5/out/sod_shock_tube-917283cf79f723c5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/sphere_drag_resolved/main.rs (target/release/build/dev_field_efvm/13b219a436207f06/out/sphere_drag_resolved-13b219a436207f06)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests examples/sphere_drag_validation/main.rs (target/release/build/dev_field_efvm/78f77197be47a355/out/sphere_drag_validation-78f77197be47a355)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/test_cfd/85afacb3d050f17a/out/test_cfd-85afacb3d050f17a)
+
+running 5 tests
+test tests::amr_closed_box_conserves_mass_across_refinement ... ok
+test tests::amr_uniform_flow_is_preserved ... ok
+test tests::sod_bundle_rk3_hllc_runs_and_conserves ... ok
+test tests::viscous_cylinder_is_stable ... ok
+test tests::cylinder_in_flow_is_stable_with_stagnation ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+[1m[92m   Doc-tests[0m cfd_boundary
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_eos
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_ibm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_output
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_riemann
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_solver
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_state
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m test_cfd
+
+running 1 test
+test crates/test_cfd/src/lib.rs - (line 9) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+TESTRC=0
+[mac-run] exit=0 host=mini-2 wall=14s

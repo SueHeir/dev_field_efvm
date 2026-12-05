@@ -1,0 +1,5 @@
+combo,metric,order,lsq_resid,monotone,band,status
+first-hllc,rho_l1,9.08075748897037127e-1,2.64002586398243873e-2,true,0.8..1.25,PASS
+first-hllc,rho_l2,9.12778523986596979e-1,2.49205927330536647e-2,true,0.8..1.25,PASS
+first-hllc,s_l1,8.53832916079012239e-1,4.63184032357773154e-2,true,0.8..1.25,PASS
+first-hllc,s_l2,7.94303169590945934e-1,6.50673773325501220e-2,true,0.8..1.25,FAIL

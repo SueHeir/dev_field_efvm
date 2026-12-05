@@ -1,0 +1,18 @@
+[mac-run] host=mini-1 slot=4/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 1s
+[1m[92m   Compiling[0m field_derive v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+[1m[92m   Compiling[0m field_core v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_state)
+[1m[92m   Compiling[0m field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_eos)
+[1m[92m   Compiling[0m cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_diag)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_riemann)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_ibm)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_steady)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/test_cfd)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 2.73s
+[mac-run] exit=0 host=mini-1 wall=3s

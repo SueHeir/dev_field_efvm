@@ -1385,3 +1385,60 @@ on this branch alike, so there is nothing left here to fix or to follow up:
 `positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
 records is a defect that was real while it was being measured, together with
 the measurement, rather than a standing complaint.
+
+---
+
+## Smooth-flow order, long-time dissipation and rank invariance (bench_vortex_order)
+
+These three are **numerical** verification rather than harness verification, so
+by the split stated at the top of this file they would otherwise sit in
+[`VALIDATION.md`](VALIDATION.md#verifications-self-consistency-not-physical-validation);
+they are recorded here in full because they are the deliverable of one goal, and
+cross-referenced from there. Nothing in this section is evidence about the test
+machinery.
+
+[`bench_vortex_order`](bench_vortex_order/README.md) turns the Yee1999 isentropic
+vortex into three gates. Gate 1 is a **validation** and so is indexed in
+[`VALIDATION.md`](VALIDATION.md) as well: the vortex is a closed-form solution of
+the 2-D compressible Euler equations published by someone else (Yee, Sandham &
+Djomehri 1999, every constant taken from NASA/CR-208350 §3.1), and the expected
+orders — 1 for piecewise-constant Godunov, 2 for MUSCL — are properties of the
+*schemes*, not of this code. Gates 2 and 3 are **verifications** and are recorded
+only here: Yee et al. stop at `t = 100`, which is 10 crossings of this box, so the
+50-crossing dissipation numbers have no external reference and are gated on
+self-consistency under refinement; and rank-count invariance compares the code to
+itself by construction.
+
+| gate | what it pins | mode | result |
+|---|---|---|---|
+| gate 1 — observed order of accuracy | the formal spatial order of each flux x reconstruction combination, in L1 and L2 of **density and entropy**, on a 5-level ladder 32^2..512^2 after one domain crossing | full (both Macs) | **FAIL recorded, by design** — MUSCL+MC+HLLC PASSes all four metrics (fitted order 1.956 / 2.000 / 2.078 / 2.146 in L1(rho) / L2(rho) / L1(s) / L2(s), fit residuals 0.033–0.060); MUSCL+MC+Rusanov FAILs L1(rho) at 1.667 against band [1.70, 2.25] and passes the other three; **both first-order rows FAIL all four** (HLLC 0.536 / 0.519 / 0.414 / 0.231, Rusanov 0.339 / 0.303 / 0.231 / −0.068). The first-order failure is **saturation, not miswiring**: the same ladder at 0.1 crossings gives 0.908 / 0.844, and the exact vortex's own L1 norm over this box is 1.7583e-2, which the first-order errors sit on. 9 of 16 gated points not PASS; no band widened. |
+| gate 2 — long-time dissipation | how much of a vortex the solver still carries over 50 domain crossings: peak-vorticity decay, peak-density-deficit decay and entropy production per crossing, at 64^2/128^2/256^2, with the CFL held fixed across resolutions | full (both Macs) | **FAIL recorded, by design** — MUSCL+MC+HLLC **PASS** at both mesh doublings: compared at a common 28 crossings, λ_deficit falls 7.674× (64→128) and 7.911× (128→256) against a pre-stated band ≥ 2.5, and at 128² the vortex keeps **78 % of peak |ω| and 73 % of core depth after 50 crossings**. First-order HLLC **FAILs both doublings**, now over **three complete 50-crossing runs**: its λ_ω is 8.9999e-2 / 9.2249e-2 / 9.0849e-2 at 64² / 128² / 256² — three grids over a 4× refinement, none of them capped, agreeing to 2.5 %, so the ratios are 0.976 and 1.015 — i.e. **its long-time dissipation does not converge under refinement at all**, and cumulative entropy production (1.0501e-2 / 1.0486e-2 / 1.0487e-2) agrees. Second law held and positivity held everywhere. **WITHHELD:** one run, not two — the first-order 256² case now completes 50 of 50 (5952 s, mini-1), and MUSCL at 256² reached 28 of 50 under the same 6600 s cap. Measured cost, single-threaded and not parallelisable: **236 s/crossing** for MUSCL and **119 s/crossing** for first order, i.e. 3.3 h and 1.7 h for 50 crossings. Re-verified byte-identical at 64²/128² across 201 commits of main. |
+| gate 3 — MPI rank-count invariance | whether the same 128^2 problem gives the same L1 density error on 1, 2, 4 and 8 ranks, and whether the agreement is bitwise or only to a reduction-order tolerance | full, needs MPI | **FAIL recorded, by design** — first-order HLLC **PASS**: np = 1/2/4/8 agree to a max relative deviation of **5.115e-15** against a 1e-12 band, and the agreement is **NOT bitwise** — the four IEEE-754 patterns differ in the last two or three mantissa bits, purely from the non-associative per-rank partial sums of the L1 reduction (dt comes from an exact, order-independent `all_reduce_min_f64`). MUSCL+MC+HLLC **FAIL** by a factor of **6.3**: L1 goes 8.454e-5 → 4.108e-4 → 5.292e-4 → 6.185e-4, i.e. **7.3× the serial error at 8 ranks**, because `cfd_solver` reconstructs a face's far side only when `is_local_cell(other)` and zeroes non-local slopes, so every rank-partition seam drops to first order. A property of the shipped scheme, not of this benchmark; not fixed here. Re-run **bit-identical** after merging current `main`. |
+
+**Provenance, and what was re-measured.** The gates were re-run rather than
+re-asserted across two merges of `main` totalling **201 commits**, and every
+committed CSV compared field by field:
+[`merge_reverification.log`](bench_vortex_order/results/log/merge_reverification.log)
+reports **0 moved numbers** on both merges — gate 3's four rank CSVs and the four
+64²/128² long-time histories byte-identical, all five order ladders
+byte-identical including the 512² rung. What was *not* re-measured twice is
+stated there too: three of the five order ladders (≈31 min per 512² rung) stand
+on the first merged tree, and so do the two 256² long-time runs (hours each).
+The repo's own CI gates were re-run on the final tree
+([`post_merge3_ci_gates.log`](bench_vortex_order/results/log/post_merge3_ci_gates.log)):
+`cargo test --locked --workspace` passes 223/0/3 over 58 binaries, and the two
+gates that are **red on `main` today** — the pinned-1.96.1 clippy gate and
+`tools/registry.py check` — are red for five reasons in four *other* benchmarks,
+each named with file and line in
+[the benchmark's §7](bench_vortex_order/README.md#7-re-verification-across-two-merges-of-main-and-what-is-red-on-main).
+
+**What these three do not cover** — read
+[the benchmark's own weakness section](bench_vortex_order/README.md#5-where-this-is-weak)
+rather than this line. The headline limits: smooth periodic flow activates **no
+limiter and no shock path**, so these gates are complementary to, and must be read
+alongside, [`bench_blast_waves`](bench_blast_waves/README.md) and
+[`bench_carbuncle`](bench_carbuncle/README.md), where the flux that is most
+accurate here (HLLC) is the one that fails. The long-time gate holds the CFL fixed
+across resolutions so that numerical dissipation is not confounded with
+time-integration error; the price is that the two cannot be *separated* by that
+sweep. Uniform Cartesian mesh only, 2-D, inviscid.

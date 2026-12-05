@@ -211,7 +211,7 @@ if [ "$MODE" = "full" ]; then
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 13
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -293,6 +293,31 @@ if [ "$MODE" = "full" ]; then
   # --workspace` in CI.
   cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer
   python3 examples/bench_prandtl_meyer/sweep.py --judge-only
+  # AND NOT RUN HERE EITHER, for the same reason as bench_carbuncle above: the
+  # `vortex_order` / `vortex_longtime_dissipation` / `vortex_rank_invariance`
+  # entries (examples/bench_vortex_order -- the Yee1999 isentropic vortex as this
+  # repo's smooth-flow order, long-time-dissipation and rank-invariance evidence).
+  # Their declared and reproduced result CONTAINS FAILS: the first-order flux
+  # misses its order band because at one full domain crossing its error has
+  # saturated, its long-time dissipation does not converge under refinement at
+  # all between 64^2 and 256^2, and MUSCL is NOT rank-count invariant because
+  # cfd_solver drops to first order on every partition seam. All three are the
+  # deliverable, not a harness fault. Unlike bench_carbuncle, each
+  # bench_vortex_order case exits NON-zero on a FAIL (it is a gate), which is
+  # exactly why `set -e` here would wedge the whole set red forever on a known,
+  # recorded result. The evidence is committed as
+  # examples/bench_vortex_order/results/*.csv, and `sweep.py --verdict` reapplies
+  # every band to them with no compute. Run it on demand, ~35 min across both
+  # Macs for everything except the two 256^2 long-time cases, which are hours:
+  #   examples/bench_vortex_order/sweep.py --build    # once per Mac
+  #   examples/bench_vortex_order/sweep.py --run      # 15 jobs, both Macs
+  #   examples/bench_vortex_order/sweep.py --verdict  # bands, from the CSVs
+  #   examples/bench_vortex_order/sweep.py --plot     # plots, from the CSVs (matplotlib)
+  # Gate 3 additionally needs mpirun and the `mpi_uniform` feature (which, unlike
+  # `mpi_backend`, needs no p4est), and its cross-rank-count comparison can only
+  # be made by sweep.py: one process sees one rank count. These entries are
+  # likewise flagged `run_by_run_sh = false` in the manifest, so the two files
+  # can be checked against each other without reading this comment.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #

@@ -1,0 +1,77 @@
+[mac-run] host=mini-1 slot=2/7 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 0s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+--- np=1
+── Gate 3: MPI rank-count invariance at 128² ──
+   200 fixed steps, CFL=0.4, transmissive sides, running on 1 rank(s)
+   transmissive, not periodic: FIELD has adjacent-rank halo links but no 
+   periodic rank-wrap exchange, so a decomposed periodic run would evolve a 
+   different problem (cfd_boundary::validate_periodic_mesh refuses it).
+   first-hllc         np=1  L1(rho)=2.45859770837039433e-3  bits=0x3f64240d980c0dba  n_local(rank0)=16384 decomposed=false
+   muscl-mc-hllc      np=1  L1(rho)=8.45426275743978628e-5  bits=0x3f16298f483e3ec6  n_local(rank0)=16384 decomposed=false
+wrote /tmp/vx-g3b/ranks_np1.csv
+   cross-rank-count comparison (band: rel <= 1.0e-12) is made by sweep.py, which is 
+   the only thing that sees more than one rank count.
+
+ranks: PASS
+mpirun_rc=0
+--- np=2
+── Gate 3: MPI rank-count invariance at 128² ──
+   200 fixed steps, CFL=0.4, transmissive sides, running on 2 rank(s)
+   transmissive, not periodic: FIELD has adjacent-rank halo links but no 
+   periodic rank-wrap exchange, so a decomposed periodic run would evolve a 
+   different problem (cfd_boundary::validate_periodic_mesh refuses it).
+   first-hllc         np=2  L1(rho)=2.45859770837038175e-3  bits=0x3f64240d980c0d9d  n_local(rank0)=8192 decomposed=true
+   muscl-mc-hllc      np=2  L1(rho)=4.10843661915940119e-4  bits=0x3f3aecd017798287  n_local(rank0)=8192 decomposed=true
+wrote /tmp/vx-g3b/ranks_np2.csv
+   cross-rank-count comparison (band: rel <= 1.0e-12) is made by sweep.py, which is 
+   the only thing that sees more than one rank count.
+
+ranks: PASS
+mpirun_rc=0
+--- np=4
+── Gate 3: MPI rank-count invariance at 128² ──
+   200 fixed steps, CFL=0.4, transmissive sides, running on 4 rank(s)
+   transmissive, not periodic: FIELD has adjacent-rank halo links but no 
+   periodic rank-wrap exchange, so a decomposed periodic run would evolve a 
+   different problem (cfd_boundary::validate_periodic_mesh refuses it).
+   first-hllc         np=4  L1(rho)=2.45859770837039563e-3  bits=0x3f64240d980c0dbd  n_local(rank0)=4096 decomposed=true
+   muscl-mc-hllc      np=4  L1(rho)=5.29208476667405938e-4  bits=0x3f4157528cce8519  n_local(rank0)=4096 decomposed=true
+wrote /tmp/vx-g3b/ranks_np4.csv
+   cross-rank-count comparison (band: rel <= 1.0e-12) is made by sweep.py, which is 
+   the only thing that sees more than one rank count.
+
+ranks: PASS
+mpirun_rc=0
+--- np=8
+── Gate 3: MPI rank-count invariance at 128² ──
+   200 fixed steps, CFL=0.4, transmissive sides, running on 8 rank(s)
+   transmissive, not periodic: FIELD has adjacent-rank halo links but no 
+   periodic rank-wrap exchange, so a decomposed periodic run would evolve a 
+   different problem (cfd_boundary::validate_periodic_mesh refuses it).
+   first-hllc         np=8  L1(rho)=2.45859770837038782e-3  bits=0x3f64240d980c0dab  n_local(rank0)=2048 decomposed=true
+   muscl-mc-hllc      np=8  L1(rho)=6.18548904866183190e-4  bits=0x3f4444c3a89fce2b  n_local(rank0)=2048 decomposed=true
+wrote /tmp/vx-g3b/ranks_np8.csv
+   cross-rank-count comparison (band: rel <= 1.0e-12) is made by sweep.py, which is 
+   the only thing that sees more than one rank count.
+
+ranks: PASS
+mpirun_rc=0
+===CSVFILE ranks_np1.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,1,2.45859770837039433e-3,0x3f64240d980c0dba,16384,false
+muscl-mc-hllc,1,8.45426275743978628e-5,0x3f16298f483e3ec6,16384,false
+===CSVFILE ranks_np2.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,2,2.45859770837038175e-3,0x3f64240d980c0d9d,8192,true
+muscl-mc-hllc,2,4.10843661915940119e-4,0x3f3aecd017798287,8192,true
+===CSVFILE ranks_np4.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,4,2.45859770837039563e-3,0x3f64240d980c0dbd,4096,true
+muscl-mc-hllc,4,5.29208476667405938e-4,0x3f4157528cce8519,4096,true
+===CSVFILE ranks_np8.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,8,2.45859770837038782e-3,0x3f64240d980c0dab,2048,true
+muscl-mc-hllc,8,6.18548904866183190e-4,0x3f4444c3a89fce2b,2048,true
+===RC 0
+[mac-run] exit=0 host=mini-1 wall=15s

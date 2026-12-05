@@ -1,0 +1,35 @@
+[mac-run] host=mini-2 slot=4/8 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 1s
+HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
+CAP=4200
+── Gate 1: observed order of accuracy, 0.1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=1
+   first-rusanov      N=32   steps=43      t=1.019132  L1(rho)=1.070286e-2 L2(rho)=3.051135e-2 L1(s)=7.033415e-3 L2(s)=1.708250e-2  [0.1s]
+   first-rusanov      N=64   steps=87      t=1.010555  L1(rho)=6.584466e-3 L2(rho)=1.925025e-2 L1(s)=4.917580e-3 L2(s)=1.371700e-2  [0.1s]
+   first-rusanov      N=128  steps=175     t=1.003670  L1(rho)=3.721388e-3 L2(rho)=1.092536e-2 L1(s)=3.044121e-3 L2(s)=9.287794e-3  [1.4s]
+   first-rusanov      N=256  steps=352     t=1.002198  L1(rho)=2.001674e-3 L2(rho)=5.858697e-3 L1(s)=1.725653e-3 L2(s)=5.529732e-3  [14.5s]
+   first-rusanov      N=512  steps=706     t=1.001086  L1(rho)=1.041329e-3 L2(rho)=3.038535e-3 L1(s)=9.233309e-4 L2(s)=3.032705e-3  [106.2s]
+   first-rusanov      rho_l1  order= 0.8441  lsq_resid=0.0466  monotone=true  band=0.8..1.25   PASS
+   first-rusanov      rho_l2  order= 0.8372  lsq_resid=0.0546  monotone=true  band=0.8..1.25   PASS
+   first-rusanov      s_l1    order= 0.7369  lsq_resid=0.0750  monotone=true  band=0.8..1.25   FAIL
+   first-rusanov      s_l2    order= 0.6298  lsq_resid=0.1072  monotone=true  band=0.8..1.25   FAIL
+wrote /tmp/vx-g1-short-rus/order_levels_first-rusanov.csv
+wrote /tmp/vx-g1-short-rus/order_fit_first-rusanov.csv
+
+order: FAIL / INCOMPLETE
+===CSVFILE order_fit_first-rusanov.csv
+combo,metric,order,lsq_resid,monotone,band,status
+first-rusanov,rho_l1,8.44085803630951093e-1,4.65841909814042610e-2,true,0.8..1.25,PASS
+first-rusanov,rho_l2,8.37202255605269952e-1,5.46150616542824749e-2,true,0.8..1.25,PASS
+first-rusanov,s_l1,7.36941741409014139e-1,7.50151315084587461e-2,true,0.8..1.25,FAIL
+first-rusanov,s_l2,6.29836723102285445e-1,1.07245211049109029e-1,true,0.8..1.25,FAIL
+===CSVFILE order_levels_first-rusanov.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+first-rusanov,32,43,1.01913191487565302e0,1.07028626715977605e-2,3.05113545495331769e-2,7.03341457672685810e-3,1.70824962860122477e-2
+first-rusanov,64,87,1.01055479815540772e0,6.58446606735704331e-3,1.92502496290306788e-2,4.91758001825027408e-3,1.37170004048798276e-2
+first-rusanov,128,175,1.00366958633507530e0,3.72138831433719034e-3,1.09253609871990884e-2,3.04412140490995051e-3,9.28779380065816382e-3
+first-rusanov,256,352,1.00219825272346030e0,2.00167354155802264e-3,5.85869719330930037e-3,1.72565270333271958e-3,5.52973214295753718e-3
+first-rusanov,512,706,1.00108589627672973e0,1.04132880431494169e-3,3.03853461672707074e-3,9.23330944443314446e-4,3.03270476170578113e-3
+===RC 1
+[mac-run] exit=1 host=mini-2 wall=122s

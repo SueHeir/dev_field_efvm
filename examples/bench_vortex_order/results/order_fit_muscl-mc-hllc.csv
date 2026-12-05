@@ -1,0 +1,5 @@
+combo,metric,order,lsq_resid,monotone,band,status
+muscl-mc-hllc,rho_l1,1.95558211634702928e0,6.00109261813078776e-2,true,1.7..2.25,PASS
+muscl-mc-hllc,rho_l2,2.00015674677924693e0,3.35785031436140538e-2,true,1.7..2.25,PASS
+muscl-mc-hllc,s_l1,2.07811337465880763e0,3.46500873526198669e-2,true,1.7..2.25,PASS
+muscl-mc-hllc,s_l2,2.14592794446441593e0,5.29252217902989042e-2,true,1.7..2.25,PASS
