@@ -245,7 +245,7 @@ fn uniform_dt(case: &AspectCase, generic: bool) -> f64 {
         .add_plugins(CfdStatePlugin::new(move |x: Vec3| probe_state(x, lo, hi)))
         .add_plugins(IdealGasPlugin);
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.4, fixed_dt: None, viscous: false, muscl: false });
+    app.add_resource(SolverConfig { cfl: 0.4, fixed_dt: None, viscous: false });
     if generic {
         app.add_update_system(cfl_generic_system::<UniformMesh>, MeshScheduleSet::Setup);
     } else {
@@ -315,7 +315,6 @@ fn uniform_vortex(n: usize) -> (f64, u64) {
             cfl: VORTEX_CFL,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
     app.prepare();
 
@@ -399,7 +398,6 @@ fn forest_vortex(base_n: usize, refine: bool, legacy: bool) -> (f64, u64, usize)
         cfl: VORTEX_CFL,
         fixed_dt: None,
         viscous: false,
-        muscl: false,
     });
     app.add_resource(vortex_bcs());
     register_field_data!(app, CfdState::default());

@@ -435,19 +435,39 @@ impl MarkerForce {
     }
 }
 
+/// The fluid side of a marker traction integral, grouped into one value so the
+/// two integrators below share a single argument list instead of threading six
+/// positional parameters each (and so adding a body-wise variant does not push
+/// the list past what is readable at a call site).
+///
+/// All fields are borrows or `Copy` scalars, so this is free to pass by value.
+#[derive(Clone, Copy)]
+pub struct TractionSample<'a, M: StructuredMesh> {
+    /// The mesh the markers are embedded in (supplies the trilinear stencil).
+    pub mesh: &'a M,
+    /// The fluid state being integrated.
+    pub state: &'a CfdState,
+    /// Which cells are solid — sampling skips them.
+    pub mask: &'a SolidMask,
+    /// Equation of state, to recover `p` and `T` from the conserved state.
+    pub eos: &'a dyn Eos,
+    /// How far out along each marker normal the fluid is sampled (≈ one cell
+    /// width). It is also the wall-normal gradient length for `μ·u_t/offset`.
+    pub sample_offset: f64,
+    /// Transport model turning the sampled temperature into `μ`.
+    pub visc: Viscosity,
+}
+
 /// Integrate pressure + viscous traction over the markers. Each marker samples
-/// the fluid one `sample_offset` (≈ a cell width) out along its normal: pressure
-/// traction `−p·n̂·A`, viscous traction `μ·u_tangential/offset·A`. Marker areas are
-/// analytic, so the result is insensitive to the staircase mask.
+/// the fluid one [`sample_offset`](TractionSample::sample_offset) (≈ a cell
+/// width) out along its normal: pressure traction `−p·n̂·A`, viscous traction
+/// `μ·u_tangential/offset·A`. Marker areas are analytic, so the result is
+/// insensitive to the staircase mask.
 pub fn compute_marker_loadings<M: StructuredMesh>(
-    mesh: &M,
-    state: &CfdState,
-    mask: &SolidMask,
-    eos: &dyn Eos,
+    sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
-    sample_offset: f64,
-    visc: Viscosity,
 ) -> (Vec3, Vec3) {
+    let TractionSample { mesh, state, mask, eos, sample_offset, visc } = sample;
     let mut fp = [0.0; 3];
     let mut fv = [0.0; 3];
     for m in &markers.markers {
@@ -507,15 +527,11 @@ impl BodyLoad {
 /// FSI handoff for a multi-body run (drafting-kissing-tumbling): each immersed
 /// particle needs its *own* net fluid load and torque, not the domain sum.
 pub fn compute_marker_loadings_per_body<M: StructuredMesh>(
-    mesh: &M,
-    state: &CfdState,
-    mask: &SolidMask,
-    eos: &dyn Eos,
+    sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
-    sample_offset: f64,
-    visc: Viscosity,
     centers: &[Vec3],
 ) -> Vec<BodyLoad> {
+    let TractionSample { mesh, state, mask, eos, sample_offset, visc } = sample;
     let n_bodies = centers.len();
     let mut out = vec![BodyLoad::default(); n_bodies];
     for m in &markers.markers {
@@ -609,7 +625,15 @@ fn marker_force_system<M: StructuredMesh>(
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
     let dx = mesh.spacing(0, 0);
-    let (p, v) = compute_marker_loadings(&*mesh, &state, &mask, &*eos.0, &markers, dx, *visc);
+    let sample = TractionSample {
+        mesh: &*mesh,
+        state: &state,
+        mask: &mask,
+        eos: &*eos.0,
+        sample_offset: dx,
+        visc: *visc,
+    };
+    let (p, v) = compute_marker_loadings(sample, &markers);
     force.pressure = p;
     force.viscous = v;
 }

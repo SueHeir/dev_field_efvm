@@ -89,7 +89,6 @@ fn build(n: usize, cfl: f64, fixed_dt: Option<f64>, target: Option<TimeTargetPlu
             cfl,
             fixed_dt,
             viscous: false,
-            muscl: false,
         }));
     if let Some(t) = target {
         app.add_plugins(t);

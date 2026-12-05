@@ -51,8 +51,29 @@ pub struct RiemannFluxResource(pub Arc<dyn RiemannFlux>);
 pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 
 /// Static solver settings. Deserializable from a `[solver]` config section.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+///
+/// Every field here is read by [`SolverPlugin`] (or [`CfdCorePlugin`]) — that is
+/// the contract, and `deny_unknown_fields` is what keeps it true from the config
+/// side: a `[solver]` key this struct does not have is a hard error, not a
+/// silently ignored request.
+///
+/// **Reconstruction order is not a field here, deliberately.** Spatial order is
+/// selected by *which flux plugin* you add — [`FluxPlugin`] / [`FastFluxPlugin`]
+/// for the 1st-order piecewise-constant sweep, [`MusclPlugin`] for 2nd-order
+/// MUSCL — because that choice also carries the Riemann solver and the slope
+/// limiter, which a `bool` cannot express, and because exactly one plugin may
+/// register a system in `MeshScheduleSet::Flux` (two would both *accumulate*
+/// into the same RHS and double the flux divergence). A `muscl: bool` field used
+/// to sit here, initialised at 45 call sites across 29 files (counted against
+/// main @ 4e1fd11; it was 15 when the goal to delete it was written, and the
+/// count grew at every rebase) and set by a `muscl =` key in three example
+/// `config.toml`s, and **read nowhere** — so a
+/// config-driven run asking for MUSCL silently got 1st order. It is gone rather
+/// than wired, and `deny_unknown_fields` means `muscl = true` in a TOML now
+/// fails loudly instead of being dropped. See
+/// `tests::muscl_is_a_plugin_choice_not_a_config_field`.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct SolverConfig {
     /// CFL number (used when `fixed_dt` is `None`).
     pub cfl: f64,
@@ -61,14 +82,11 @@ pub struct SolverConfig {
     /// Add the viscous (Navier–Stokes) terms. Bounds the solver to a
     /// `StructuredMesh` and tightens the CFL with the viscous spectral radius.
     pub viscous: bool,
-    /// Use 2nd-order MUSCL reconstruction (minmod-limited slopes) instead of the
-    /// 1st-order flux. Bounds the inviscid sweep to a `CartesianMesh`.
-    pub muscl: bool,
 }
 
 impl Default for SolverConfig {
     fn default() -> Self {
-        Self { cfl: 0.4, fixed_dt: None, viscous: false, muscl: false }
+        Self { cfl: 0.4, fixed_dt: None, viscous: false }
     }
 }
 
@@ -148,6 +166,19 @@ pub fn flux_system<M: FvMesh>(
 /// formally 2nd-order on uniform-spaced stencils; at a coarse/fine seam it
 /// degrades toward 1st-order (still bounded by the limiter — stable, just less
 /// accurate). A distance-weighted slope would recover full order there.
+///
+/// **Measured, and not reproduced:** `examples/bench_amr_interface_order` ran a
+/// four-rung ladder on a `field_p4est` forest carrying one planar 2:1 seam normal
+/// to the flow, with a smooth exact entropy wave crossing it, against uniform-fine
+/// and uniform-coarse controls and with reconstruction off. With the
+/// monotonized-central limiter the fitted L1 order at the interface was **1.942**
+/// versus 1.867 / 1.904 for the two uniform controls, and the L∞ in a band about
+/// the seam — taken with the feature sitting ON the seam — converged at 1.563
+/// versus 1.535 / 1.635 uniform. **No order loss was measurable in that geometry,
+/// globally or locally.** The caveat above is therefore unconfirmed where it has
+/// now been looked for; it is kept because that benchmark covers only one seam
+/// orientation and a quasi-1D feature (see its README §6), which are exactly the
+/// cases where it might still hold.
 #[derive(Default)]
 pub struct MusclSlopes(pub Vec<[ConsVar; 3]>);
 
@@ -561,9 +592,9 @@ pub fn viscous_face_flux(
 
     // Face velocity gradient `g[i][j] = ∂u_i/∂x_j`.
     let mut g = [[0.0f64; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            g[i][j] = if j == n {
+    for (i, g_i) in g.iter_mut().enumerate() {
+        for (j, g_ij) in g_i.iter_mut().enumerate() {
+            *g_ij = if j == n {
                 (hi.vel[i] - lo.vel[i]) * inv_h
             } else {
                 match (lo.has_grad, hi.has_grad) {
@@ -782,11 +813,11 @@ pub fn viscous_cell_states<M: StructuredMesh>(
                     let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
                     let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
-                    for m in 0..3 {
+                    for (m, grad_m) in grad.iter_mut().enumerate() {
                         // A solid neighbour is a no-slip wall: u = 0.
                         let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
                         let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
-                        grad[m][axis] = (v_hi - v_lo) / span;
+                        grad_m[axis] = (v_hi - v_lo) / span;
                     }
                 }
                 cells[c].grad = grad;
@@ -1160,6 +1191,19 @@ impl<M: FvMesh> FluxPlugin<M> {
     pub fn hllc() -> Self {
         Self { flux: Arc::new(cfd_riemann::Hllc), _marker: PhantomData }
     }
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006) with Liou's cut-off Mach number
+    /// `m_co` — for an external flow, the free-stream Mach number. `m_co = 1`
+    /// is the AUSM+ limit (`f_a = 1`); a smaller value turns on the low-Mach
+    /// rescaling of the pressure/velocity diffusion terms.
+    ///
+    /// # Panics
+    /// If `m_co` is outside `(0, 1]` — see [`cfd_riemann::AusmPlusUp`].
+    pub fn ausm_plus_up(m_co: f64) -> Self {
+        Self {
+            flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
+            _marker: PhantomData,
+        }
+    }
 }
 
 impl<M: FvMesh> Plugin for FluxPlugin<M> {
@@ -1196,6 +1240,15 @@ impl<M: CartesianMesh> MusclPlugin<M> {
     }
     pub fn hllc() -> Self {
         Self { flux: Arc::new(cfd_riemann::Hllc), limiter: SlopeLimiter::default(), _marker: PhantomData }
+    }
+    /// MUSCL reconstruction on top of AUSM+-up (Liou 2006). `m_co` is Liou's
+    /// cut-off Mach number; see [`FluxPlugin::ausm_plus_up`].
+    pub fn ausm_plus_up(m_co: f64) -> Self {
+        Self {
+            flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
+            limiter: SlopeLimiter::default(),
+            _marker: PhantomData,
+        }
     }
     /// Select the slope limiter (default [`SlopeLimiter::Minmod`]). Use
     /// [`SlopeLimiter::MonotonizedCentral`] for full 2nd-order accuracy on smooth

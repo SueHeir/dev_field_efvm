@@ -358,7 +358,6 @@ fn run_case(cfg: &Config, t: &TestCase, scheme: Scheme, n: usize) -> CaseResult 
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme == Scheme::MusclRk3,
     }));
     // r_gas = 1 here, not air's 287.058: replace the default EOS so the
     // nondimensional pressures in the config are the pressures the solver sees.
@@ -410,7 +409,6 @@ fn run_case(cfg: &Config, t: &TestCase, scheme: Scheme, n: usize) -> CaseResult 
             cfl,
             fixed_dt: Some(dt),
             viscous: false,
-            muscl: scheme == Scheme::MusclRk3,
         });
         for _ in 0..n_sub {
             app.run();

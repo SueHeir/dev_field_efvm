@@ -567,9 +567,27 @@ def resolve_values(row: dict, base: str, where: str) -> tuple[dict, list]:
             out[f"{key}.band"] = band
             # `center` is for a band stated as a deviation from a design value
             # ("order 1.0 +/- 0.2"); without it the comparison would be against
-            # zero and would read as a failure for every passing order.
-            ok = in_band(val - spec.get("center", 0.0), band,
-                         spec.get("cmp", "abs_le"))
+            # zero and would read as a failure for every passing order. A STRING
+            # `center` is a path into the same result file, for the benchmarks
+            # that record their band as the interval [lo, hi] rather than as a
+            # centre and a tolerance: without this, expressing such a band here
+            # means retyping its midpoint into the fragment, which is exactly the
+            # second source of truth this generator exists to remove.
+            # `scale` has already been applied to `val` and to `band`, so it has
+            # to be applied to a resolved centre too or the comparison is made in
+            # two different units.
+            center = spec.get("center", 0.0)
+            if isinstance(center, str):
+                if "file" not in spec:
+                    raise Fatal(f"{w}: `center` is a path into `file`, which "
+                                f"this value does not have -- give a number")
+                center = dig(read_json(base, spec["file"], w), center,
+                             f"{w}: center in {spec['file']}")
+                if isinstance(center, bool) or not isinstance(center, (int, float)):
+                    raise Fatal(f"{w}: center resolves to {center!r}, not a "
+                                f"number")
+                center = center * scale
+            ok = in_band(val - center, band, spec.get("cmp", "abs_le"))
             out[f"{key}.in_band"] = ok
             if gated:
                 gates.append((key, ok))
