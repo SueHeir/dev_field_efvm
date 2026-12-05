@@ -510,10 +510,18 @@ def cmd_start(args):
 
     # ONE HOST, ONE JOB. The 30-case form of this sweep had to split into two
     # sequential `mac-run` phases so that five R/dx = 80 cases and fifteen
-    # R/dx = 40 cases did not starve each other of memory bandwidth. The
-    # single-Mach decomposition is six cases totalling well under half a
-    # gigabyte, so it runs as a SINGLE job: one rsync, one slot, one pull, and
+    # R/dx = 40 cases did not starve each other of memory bandwidth. This rung's
+    # eight cases carry TWO R/dx = 80 cases and total ~0.6 M cells, well under a
+    # gigabyte, so they run as a SINGLE job: one rsync, one slot, one pull, and
     # no window in which phase 2's `rsync --delete` could wipe phase 1's output.
+    #
+    # That last clause is load-bearing, and the way to violate it is to dispatch
+    # a SECOND mac-run job from the same worktree while the first is running:
+    # mac-run uploads with `rsync -a --delete` into one per-worktree remote
+    # directory, so the second job's upload deletes the first job's logs and the
+    # data/ files it has already written but that do not exist locally yet. Use
+    # `--no-sync` for any such re-run. (`--pull` is `rsync -a` with no --delete,
+    # so pulling is safe either way.)
     shard = sorted(tags, key=order_key)
     jobs = args.jobs or SWEEP_JOBS
     remote = (f"python3 {REL_DIR}/sweep.py exec --jobs {jobs} "

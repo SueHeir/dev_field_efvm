@@ -9,7 +9,7 @@
 **Headline:** `WITHHELD` at **all three** Mach numbers, and the reason is the
 same measured carbuncle at each — not a missing number and not a Mach number out
 of range. Every ladder is non-monotone (`Δ/R` 0.7475/0.6601/0.7143 at `M = 4`,
-0.6369/0.5532/0.6067/0.5827 at `M = 6`, 0.6307/0.5768/0.5626 at `M = 8`, against
+0.6369/0.5532/0.6067/0.5827 at `M = 6`, 0.6307/0.5767/0.5626 at `M = 8`, against
 Billig's 0.5168/0.4395/0.4152), so no observed order and no Richardson limit
 exist and **nothing was compared to the correlation**.
 
@@ -37,9 +37,9 @@ The one judgement call, the predecessor's open item, is answered with data:
 `M = 8` at `R/Δx = 20` is an **unfinished transient, not a limit cycle** —
 `osc_rel` and the whole-field residual decay with the same measured `e`-folding
 of ≈ 29 flow-throughs about a level already stationary to `1e-4` — and it meets
-the gate at ≈ 97 flow-throughs once the `R/Δx = 20` wall cap is raised from
-600 s to 1200 s. It then settles onto a carbuncled front, so settling rescues
-nothing. No unsteady history was averaged into a value, and no band was touched.
+the gate at **96.86** flow-throughs once the `R/Δx = 20` wall cap is raised from
+600 s to 1200 s, in 533 s of the 1200 s. It does settle — `plateau` at 96.86 flow-throughs — and it settles onto a
+carbuncled front, so settling rescues nothing. No unsteady history was averaged into a value, and no band was touched.
 <!-- /STATUS-HEADLINE -->
 
 **Rung 1.1 / top-10 #5 of the fleet CFD validation ladder — the anchor benchmark
@@ -266,13 +266,26 @@ the fits rest on, and that is the range:
   6** only.
 
 So: the supporting envelope is roughly **M ≈ 1.4–12.3**, and this benchmark's
-single Mach number, **M = 6, sits inside it twice over** — inside the standoff
-fit's supporting data (which reach M = 12.3) *and* at the top of the one figure
-in which Billig plots cylinder shocks at all (Fig. 2: M = 1.8, 2.7, 4, 6). That
-is why M = 6 was the rung kept when the scope was cut: it is the highest Mach
-number at which this comparison is not an extrapolation of anything the author
-drew. `M = 8` and `M = 10` would be inside the standoff envelope but above the
-highest cylinder condition he plots.
+three Mach numbers stand differently inside it, which the README states rather
+than averages over:
+
+- **`M = 4` and `M = 6` sit inside it twice over** — inside the standoff fit's
+  supporting data (which reach M = 12.3) *and* among the four conditions of the
+  one figure in which Billig plots cylinder shocks at all (Fig. 2: M = 1.8, 2.7,
+  4, 6). `M = 6` is the highest of those, which is why it was the rung kept when
+  the scope was cut; `M = 4` is the only other one this ladder reaches.
+- **`M = 8` sits inside it once.** It is inside the standoff fit's supporting
+  data, which is the envelope that matters for the only thing gated here, but it
+  is **above** the highest cylinder condition Billig draws. The comparison is
+  therefore legitimate and is *not* claimed to be inside a figure of his. `M = 10`
+  would stand the same way, further out.
+
+Billig also puts a scale on where his own note stops applying cleanly: real-gas
+effects "will affect the shock-wave shape only at Mach numbers greater than about
+8 and then not too significantly". `M = 8` is that threshold exactly. Both sides
+of the comparison here are perfect-gas, so it stays internally consistent (see
+below), but the top rung of this ladder is at the edge of the regime the author
+flags, and that is recorded as a weakness rather than smoothed over.
 
 One more thing the paper says that bears directly on this sweep: the correlations
 "were based on tests made at relatively low temperature", so "it would be
@@ -884,16 +897,15 @@ exact mirror are located identically):
 
 | `asym` [cells] | `R/Δx = 10` | `R/Δx = 20` | `R/Δx = 40` | `R/Δx = 80` |
 |---|---|---|---|---|
-| `M = 4` | 3.7e-11 | 8.2e-5 | **1.820** | see the tables below |
+| `M = 4` | 3.7e-11 | 8.2e-5 | **1.820** | @@ASYM_M4_R80@@ |
 | `M = 6` | 1.2e-6 | 4.3e-2 | **2.762** | **7.016** |
-| `M = 8` | 1.7e-1 | **0.867** | **2.717** | see the tables below |
+| `M = 8` | 1.7e-1 | **0.867** | **2.717** | @@ASYM_M8_R80@@ |
 
 Read down a column and the metric rises with Mach number by **orders of
 magnitude** at `R/Δx = 10` and `R/Δx = 20` — 3.7e-11 → 1.2e-6 → 1.7e-1 at the
 coarsest rung, which is a symmetry broken at the round-off level at `M = 4` and
-at the percent-of-a-cell level at `M = 8`. Read across a row and it rises with
-refinement, as
-the carbuncle literature says it must (Quirk 1994; Pandolfi & D'Ambrosio 2001;
+and at a fifth of a cell at `M = 8`. Read across a row and it rises with
+refinement, as the carbuncle literature says it must (Quirk 1994; Pandolfi & D'Ambrosio 2001;
 Kitamura, Roe & Ismail 2009). The **first flagged rung** is `R/Δx = 40`
 (80 cells/D) at `M = 4` and `M = 6`, and `R/Δx = 20` (**40 cells/D**) at
 `M = 8`. That last number is the one worth keeping:
@@ -907,9 +919,9 @@ measured** locator quantisation floor:
 
 | `rough/floor` | `R/Δx = 10` | `R/Δx = 20` | `R/Δx = 40` | `R/Δx = 80` |
 |---|---|---|---|---|
-| `M = 4` | 1.24× | 2.24× | **5.90×** | see table |
+| `M = 4` | 1.24× | 2.24× | **5.90×** | @@RF_M4_R80@@ |
 | `M = 6` | 1.27× | 3.61× | 4.26× | **32.49×** |
-| `M = 8` | 2.98× | 3.73× | 3.83× | see table |
+| `M = 8` | 2.98× | 3.73× | 3.83× | @@RF_M8_R80@@ |
 
 At `R/Δx = 40` this ratio goes **down** with Mach number (5.90 → 4.26 → 3.83)
 while the asymmetry at the same rung is flat (1.82, 2.76, 2.72) and both are far
@@ -927,9 +939,9 @@ is divided into spans a factor of 43 — so the problem is in what the roughness
 reduction measures, not in the floor.
 
 **3. Every ladder is non-monotone, so every grid study is void.** `Δ/R` goes
-0.7475 → 0.6601 → 0.7143 at `M = 4`, 0.6369 → 0.5532 → 0.6067 → 0.5827 at
-`M = 6`, and 0.6307 → 0.5768 → 0.5626 at `M = 8` (see the table for the
-`R/Δx = 80` rungs). Refinement is not converging at any Mach number, so no
+0.7475 → 0.6601 → 0.7143 → @@D_M4_R80@@ at `M = 4`,
+0.6369 → 0.5532 → 0.6067 → 0.5827 at `M = 6`, and
+0.6307 → 0.5767 → 0.5626 → @@D_M8_R80@@ at `M = 8`. Refinement is not converging at any Mach number, so no
 observed order and no Richardson limit exist — they print `nan` — and **nothing
 was compared to the correlation**. The finest-grid deviations in the table are
 not results; they are the deviations of carbuncled fields.
@@ -969,7 +981,7 @@ The case was run **twice**, and both runs are on the record:
 | run | cap | stopped | steps | flow-throughs | `ptp_rel` | `stop_reason` |
 |---|---|---|---|---|---|---|
 | first dispatch | 600 s (inherited from the `M = 6` rung) | on the cap | 56 830 | 94.4 | **1.668e-3** | `wall_cap` |
-| re-run | 1200 s | see the tables above | — | — | — | — |
+| re-run | 1200 s | @@RERUN_ROW@@ |
 
 The first run's record is kept as
 [`data/superseded_m8_r20_hllc_fo_cap600.json`](data/superseded_m8_r20_hllc_fo_cap600.json),
@@ -989,7 +1001,7 @@ the flow.
 | **20–40** | **0.5759** | **2.15e-2** | **2.21e-2** | **9.29e-3** | 1.2267 |
 | 40–60 | 0.57639 | 6.83e-3 | 7.28e-3 | 3.37e-3 | 1.2269 |
 | 60–80 | 0.57635 | 3.43e-3 | 3.68e-3 | 1.75e-3 | 1.2267 |
-| 80–95 | 0.57635 | 2.11e-3 | 2.26e-3 | 1.06e-3 | 1.2267 |
+| 80–97 | 0.57635 | 2.01e-3 | 2.17e-3 | 1.01e-3 | 1.2267 |
 
 Three things are visible, and they are what the criterion rests on:
 
@@ -1001,8 +1013,8 @@ Three things are visible, and they are what the criterion rests on:
    **8 % away** from where the solution actually goes. That is the ten-flow-through
    floor earning its place, on a case it was not designed for.
 2. **After it, both decay at the same rate.** `osc_rel` halves roughly every 20
-   flow-throughs (2.21e-2 → 7.28e-3 → 3.68e-3 → 2.26e-3) and `resid_rho` halves
-   on the same clock (9.29e-3 → 3.37e-3 → 1.75e-3 → 1.06e-3). An `e`-folding of
+   flow-throughs (2.21e-2 → 7.28e-3 → 3.68e-3 → 2.17e-3) and `resid_rho` halves
+   on the same clock (9.29e-3 → 3.37e-3 → 1.75e-3 → 1.01e-3). An `e`-folding of
    **≈ 29 flow-throughs**, measured on two independent channels that agree.
    That is the discriminator: a limit cycle leaves the residual on a *plateau*,
    and this one does not plateau. **`M = 8` at `R/Δx = 20` is an unfinished
@@ -1013,14 +1025,17 @@ Three things are visible, and they are what the criterion rests on:
    span. So the thing still moving is the *amplitude* about a fixed level, not
    the level.
 
-Extrapolating the measured `e`-folding from `1.668e-3` to the `1.5e-3` gate gives
-`29 · ln(1.668/1.5) ≈ 3` more flow-throughs, i.e. the gate is met at **≈ 97**.
-The 30-case sweep's own histories put the same number at 97, from a different
-machine and a different sweep, which is as close to an independent check as this
-benchmark has.
+Extrapolating the measured `e`-folding from the first run's `1.668e-3` to the
+`1.5e-3` gate gives `29 · ln(1.668/1.5) ≈ 3` more flow-throughs, i.e. a gate met
+at **≈ 97**. The re-run with the 1200 s cap **measured 96.86** — `ptp_rel`
+1.495e-3 at 58 300 steps, `stop_reason = plateau`, 532.8 s of wall clock, so it
+had 56 % of its cap left over. And the 30-case sweep's own histories put the same
+number at 97, from a different sweep, which is as close to an independent check
+as this benchmark has. Three estimates, two of them independent of this run,
+agreeing to one flow-through.
 
 **The criterion, stated:** at this condition the peak-to-peak gate is met at
-≈ 97 flow-throughs, ~7.5× the 12.6 `M = 6` needs at the same resolution, and the
+**96.86** flow-throughs, ~7.5× the 12.6 `M = 6` needs at the same resolution, and the
 honest cap at `R/Δx = 20` is therefore **1200 s and not 600 s**.
 
 **Two things this does *not* license.** First, it is **not** a general statement
