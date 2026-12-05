@@ -43,8 +43,8 @@
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
 use cfd_eos::{Eos, IdealGas, Viscosity};
 use cfd_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
-    SolverState,
+    axis_centre_coords, viscous_cell_states, viscous_face_flux, CfdStatePlugin, FluxPlugin,
+    IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin, SolverState,
 };
 use cfd_state::{CfdState, PrimVar};
 use field_core::{
@@ -102,8 +102,30 @@ fn exact_u(y: f64) -> f64 {
 /// but **before** the `Update` phase touches `CfdState::u`. So `u_raw` below is
 /// exactly the velocity field the viscous stencil differenced, ghosts included,
 /// and `rhs_rho_u` is exactly what it wrote.
+///
+/// When `heavy` is set, the same capture also evaluates
+/// `cfd_solver::viscous_cell_states` and `cfd_solver::viscous_face_flux` on
+/// that very state — the solver's **own** two public entry points, with the
+/// same arguments `cfd_solver::assemble_viscous` passes them — and stores
+/// `τ_{x,y}` for every `y` face of the column in `face_tau`. That is the wall
+/// shear this benchmark gates: not a finite difference written here, but the
+/// number the shipped operator formed. `pred_rhs` is the same flux pair divided
+/// by the cell thickness, i.e. the operator's own RHS assembly, which gate
+/// **B5** compares against the measured viscous RHS.
+///
+/// `heavy` is off during the `relax` ladder's millions of substeps (it is an
+/// extra full-mesh gradient pass) and switched on for one final substep, so the
+/// read costs one pass instead of one per step.
 #[derive(Clone, Default)]
 struct ColumnProbe {
+    /// Evaluate the solver's viscous face flux on this capture.
+    heavy: bool,
+    /// `y` of the `nj + 1` y-faces of the column, lowest first.
+    face_y: Vec<f64>,
+    /// `τ_{x,y}` through each of them, from `cfd_solver::viscous_face_flux`.
+    face_tau: Vec<f64>,
+    /// `[τ⁺_j − τ⁻_j]/Δy_j` per owned cell: the solver's own RHS assembly.
+    pred_rhs: Vec<f64>,
     /// `y` of every raw cell in the probe column, ghost layers included.
     y_raw: Vec<f64>,
     /// x-velocity of every raw cell, ghost layers included.
@@ -133,6 +155,7 @@ fn column_probe_system(
     mesh: Res<UniformMesh>,
     reg: Res<FieldRegistry>,
     gas: Res<IdealGas>,
+    visc: Res<Viscosity>,
     mut probe: ResMut<ColumnProbe>,
 ) {
     let state = reg.expect::<CfdState>("CfdState not registered");
@@ -157,6 +180,40 @@ fn column_probe_system(
         let c = mesh.idx_raw(ir, j + ng, kr);
         probe.rhs_rho_u.push(state.rhs[c].rho_u);
         probe.rhs_rho_v.push(state.rhs[c].rho_v);
+    }
+
+    probe.face_y.clear();
+    probe.face_tau.clear();
+    probe.pred_rhs.clear();
+    if probe.heavy {
+        // The solver's own viscous flux, through the solver's own functions.
+        // `assemble_viscous` builds exactly these `cells` (same mask: none, no
+        // IBM here), reads the same `coord`, and calls `viscous_face_flux` with
+        // the same `(axis, lo, hi, h)` for each face — so `tau` below is not a
+        // reimplementation of the operator, it IS the operator, evaluated on the
+        // state it just differenced.
+        let cells = viscous_cell_states(&*mesh, &state.u, None, &gas, &visc);
+        let coord = axis_centre_coords(&*mesh);
+        let tau_at = |jr_lo: usize, jr_hi: usize| -> f64 {
+            let c_lo = mesh.idx_raw(ir, jr_lo, kr);
+            let c_hi = mesh.idx_raw(ir, jr_hi, kr);
+            let h = coord[1][jr_hi] - coord[1][jr_lo];
+            // `viscous_neighbour` is the identity without a solid mask, so the
+            // two cell states go in unmodified, exactly as `assemble_viscous`
+            // passes them.
+            viscous_face_flux(1, &cells[c_lo], &cells[c_hi], h).stress[0]
+        };
+        for j in 0..nj {
+            let jr = j + ng;
+            let tau_m = tau_at(jr - 1, jr);
+            let tau_p = tau_at(jr, jr + 1);
+            probe.face_y.push(0.5 * (coord[1][jr - 1] + coord[1][jr]));
+            probe.face_tau.push(tau_m);
+            probe.pred_rhs.push((tau_p - tau_m) / mesh.spacing(1, j));
+        }
+        let jr = nj - 1 + ng;
+        probe.face_y.push(0.5 * (coord[1][jr] + coord[1][jr + 1]));
+        probe.face_tau.push(tau_at(jr, jr + 1));
     }
     probe.captures += 1;
 }
@@ -240,64 +297,57 @@ fn build_app(ny: usize, dt: f64, start_from_exact: bool, viscous: bool) -> App {
 
 // ── Reading the solver's own viscous momentum flux ──────────────────────────
 
-/// `τ⁻_j`, `τ⁺_j` and the stencil residual for the captured column.
+/// `τ⁻_j`, `τ⁺_j` and the operator's own RHS assembly for the captured column —
+/// all three **read out of the probe**, which obtained them from
+/// `cfd_solver::viscous_face_flux`. Nothing in this file differences a velocity
+/// field.
 ///
-/// `cfd_solver::viscous_system` writes the x-momentum RHS of owned cell `j` as
+/// `cfd_solver::assemble_viscous` writes the x-momentum RHS of owned cell `j`,
+/// for the `y` axis, as
 ///
 /// ```text
-///   μ(T_j) · [ (u_{j+1} − u_j)·inv_hp − (u_j − u_{j−1})·inv_hm ] · inv_hs2
-///     = [ τ⁺_j − τ⁻_j ] · inv_hs2 ,
-///   inv_hm = 1/(y_j − y_{j−1}),  inv_hp = 1/(y_{j+1} − y_j),
-///   inv_hs2 = 2/((y_j − y_{j−1}) + (y_{j+1} − y_j)) ,
-///   τ⁻_j = μ(T_j) · (u_j − u_{j−1}) · inv_hm ,
-///   τ⁺_j = μ(T_j) · (u_{j+1} − u_j) · inv_hp ,
+///   RHS_j |_y = [ τ⁺_j − τ⁻_j ] / Δy_j ,
+///   τ^∓_j     = viscous_face_flux(1, lo, hi, h).stress[0]
+///             = μ_f · ( ∂u/∂y + ∂v/∂x )|_face ,
+///   μ_f       = ½(μ_lo + μ_hi),   ∂u/∂y = (u_hi − u_lo)/h ,
 /// ```
 ///
-/// i.e. a non-conservative Laplacian with **cell-centred** `μ`, not a face
-/// flux. `τ⁻_0` is therefore the momentum flux the shipped operator actually
-/// applies at the lower wall, with `u_{−1}` taken from the solver's own
-/// BC-filled ghost layer; `τ⁺_{nj−1}` is the same at the upper wall. With
-/// `Viscosity::Constant` the cell-centred `μ` makes `τ⁺_j = τ⁻_{j+1}` and the
-/// reading is unambiguous; under Sutherland `μ(T)` it would not be, which is a
-/// real property of the discretisation, recorded as a finding (README Sec. 8),
-/// not fixed here.
+/// a **conservative face-flux difference** with face-averaged `μ` and the full
+/// symmetric stress tensor (the `−⅔ μ ∇·u` term lands on the *normal*
+/// component, `stress[1]` here, so it does not enter `τ_xy`). The `∂v/∂x` term
+/// comes from the two cells' centred gradients; in this case `v ≡ 0` and the
+/// flow is `x`-invariant, so it contributes nothing, which is *why* a scalar
+/// `τ_xy` is the whole story here — and equally why this gate says nothing
+/// about the cross-derivative machinery (README Sec. 5, weakness 2).
+///
+/// `τ⁻_0` is therefore the momentum flux the shipped operator applies at the
+/// lower wall, with `u_{−1}` taken from the solver's own BC-filled ghost layer,
+/// and `τ⁺_{nj−1}` the same at the upper wall. Gate **B5** checks `pred_rhs`
+/// against the measured viscous RHS, which is what proves the probe called the
+/// operator the way `assemble_viscous` calls it.
 struct Stencil {
     /// `y` of the `nj + 1` y-faces of the column, lowest first.
     face_y: Vec<f64>,
     /// The solver's viscous momentum flux through each of them.
     face_tau: Vec<f64>,
-    /// `[τ⁺_j − τ⁻_j]·inv_hs2` per owned cell — the face-flux form of the RHS.
+    /// `[τ⁺_j − τ⁻_j]/Δy_j` per owned cell — the operator's own RHS assembly.
     pred_rhs: Vec<f64>,
 }
 
-fn stencil(probe: &ColumnProbe, visc: &Viscosity) -> Stencil {
-    let nj = probe.n_owned();
-    let y = |jr: usize| probe.y_raw[jr];
-    let u = |jr: usize| probe.u_raw[jr];
-    let mu = |jr: usize| visc.mu(probe.t_raw[jr]);
-
-    let mut face_y = Vec::with_capacity(nj + 1);
-    let mut face_tau = Vec::with_capacity(nj + 1);
-    let mut pred_rhs = Vec::with_capacity(nj);
-    for j in 0..nj {
-        let jr = probe.jr(j);
-        let inv_hm = 1.0 / (y(jr) - y(jr - 1));
-        let inv_hp = 1.0 / (y(jr + 1) - y(jr));
-        let inv_hs2 = 2.0 / ((y(jr) - y(jr - 1)) + (y(jr + 1) - y(jr)));
-        let tau_m = mu(jr) * (u(jr) - u(jr - 1)) * inv_hm;
-        let tau_p = mu(jr) * (u(jr + 1) - u(jr)) * inv_hp;
-        // τ⁻_j: the lower face of cell j, as cell j forms it.
-        face_y.push(0.5 * (y(jr) + y(jr - 1)));
-        face_tau.push(tau_m);
-        pred_rhs.push((tau_p - tau_m) * inv_hs2);
+/// Lift the probe's solver-computed numbers into [`Stencil`], refusing a probe
+/// that was captured with `heavy` off (which would silently gate an empty read).
+fn stencil(probe: &ColumnProbe) -> Stencil {
+    assert_eq!(
+        probe.face_tau.len(),
+        probe.n_owned() + 1,
+        "the probe captured no viscous face flux — `heavy` was not set on the \
+         final substep, so there is nothing to gate",
+    );
+    Stencil {
+        face_y: probe.face_y.clone(),
+        face_tau: probe.face_tau.clone(),
+        pred_rhs: probe.pred_rhs.clone(),
     }
-    // τ⁺ of the topmost owned cell: the upper wall face.
-    let jr = probe.jr(nj - 1);
-    let inv_hp = 1.0 / (y(jr + 1) - y(jr));
-    face_y.push(0.5 * (y(jr) + y(jr + 1)));
-    face_tau.push(mu(jr) * (u(jr + 1) - u(jr)) * inv_hp);
-
-    Stencil { face_y, face_tau, pred_rhs }
 }
 
 // ── Measurement of the owned profile ────────────────────────────────────────
@@ -427,6 +477,22 @@ fn shear_json(s: &Stencil) -> String {
     )
 }
 
+/// Flip [`ColumnProbe::heavy`] on a prepared `App`.
+///
+/// `grass_app` exposes no typed `get_resource_mut`, so this goes through the raw
+/// resource cell. Used to keep the extra full-mesh gradient pass out of the
+/// `relax` ladder's millions of substeps and pay for it exactly once, on the
+/// final substep whose numbers are reported.
+fn set_probe_heavy(app: &mut App, heavy: bool) {
+    let cell = app
+        .resource_cell(std::any::TypeId::of::<ColumnProbe>())
+        .expect("ColumnProbe not registered");
+    cell.borrow_mut()
+        .downcast_mut::<ColumnProbe>()
+        .expect("ColumnProbe cell holds the wrong type")
+        .heavy = heavy;
+}
+
 fn probe_of(app: &App) -> ColumnProbe {
     let p = app.get_resource_ref::<ColumnProbe>().unwrap();
     assert!(
@@ -448,7 +514,6 @@ fn main() {
     });
     let gas = IdealGas::air();
     let a0 = (gas.gamma * gas.r_gas * T0).sqrt();
-    let visc = Viscosity::Constant(MU);
 
     // Gate B7: the moving wall must be a strict generalisation of the shipped
     // stationary no-slip wall, or a pass here says nothing about shipped code.
@@ -486,6 +551,7 @@ fn main() {
         // `viscous_system`'s output.
         "exact" => {
             let mut app_v = build_app(ny, dt, true, true);
+            set_probe_heavy(&mut app_v, true);
             app_v.run();
             let probe_v = probe_of(&app_v);
             assert_eq!(probe_v.captures, 1, "exact mode must take exactly one substep");
@@ -508,7 +574,7 @@ fn main() {
                  — the RHS difference would not isolate viscous_system",
             );
 
-            let s = stencil(&probe_v, &visc);
+            let s = stencil(&probe_v);
             let scale = MU * U_WALL / (H * H); // μU/H²: the RHS a curved profile of this amplitude carries
 
             // Gate B5: the face-flux form equals the solver's own viscous RHS.
@@ -570,12 +636,21 @@ fn main() {
                 guard += 1;
                 assert!(guard < 10 * nsteps + 10_000, "solver not completing steps");
             }
+            // One final substep with the heavy read switched on: the viscous
+            // face flux comes from the solver's own functions (see
+            // `ColumnProbe`), which costs a full-mesh gradient pass and must not
+            // be paid on every one of the millions of substeps above. The state
+            // is at steady state by now, and `probe_vs_final_state_delta` below
+            // records how far the probed stage state is from the reported field.
+            set_probe_heavy(&mut app, true);
+            app.run();
+
             let s0 = app.get_resource_ref::<SolverState>().unwrap();
             let (t_now, step) = (s0.time, s0.step);
             drop(s0);
 
             let probe = probe_of(&app);
-            let s = stencil(&probe, &visc);
+            let s = stencil(&probe);
             let m = measure(&app);
             let scale = MU * U_WALL / (H * H);
             let rhs_total_max = probe

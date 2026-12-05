@@ -181,12 +181,36 @@ this benchmark.** What was tried, on 2026-12-05:
   notes and solution-manual spam; none could be used to attribute an equation
   number to a book nobody here has read.
 
+* on 2026-12-05, after the rebase onto today's `main`, three further
+  retrieval routes were tried and all failed: Internet Archive full-text
+  "search inside" on the three items its own metadata API returns for the book
+  (`viscousfluidflow0000fran`, Frank M. White, 1991 — the 2nd edition;
+  `isbn_5554251074501`; `viscousfluidflow0000whit`, 1974) and on
+  `boundarylayerthe0000schl_h9u4` (1968) — the `api.archivelab.org`
+  search-inside endpoint no longer responds and the per-item
+  `fulltext/inside.php` endpoint returns *"Item not available"*, both books
+  being lending-restricted; the Springer chapter page for Schlichting &
+  Gersten Chap. 5 (`10.1007/978-3-662-52919-5_5`) serves no preview text; and
+  the Google Books volumes API returns no full-text snippet for the title.
+
 A listing of the Schlichting/Gersten contents does show Chapter 5 is *Exact
 Solutions of the Navier–Stokes Equations* with a §5.3.3 *Start-up of Couette
 Flow*, but that is a table of contents, not the equation, so it is recorded
 here and not cited as a reference. The shipped Poiseuille test cites "White 3rd
 ed. §3-2.3"; this benchmark does **not** propagate that pointer and does not
 change it (see [Sec. 8](#8-findings-not-fixed-here)).
+
+**The sibling benchmark did get them, for a different problem.**
+`examples/bench_stokes_first/README.md` §2.2 — the other half of the goal this
+one was split out of, landed on `main` as `cfd-efvm-stokes-first-problem` —
+carries page-level-verified citations for *Stokes' first problem*: White,
+*Viscous Fluid Flow*, 2nd ed. 1991, §3-5, p. 137, **Eq. (3-107)**, and
+Schlichting, *Boundary-Layer Theory*, 7th ed. 1979, Chap. V §V.a.4, p. 90,
+**Eq. (5.22)**. That is evidence the two books are reachable *somehow* from
+this fleet, and it is why the shortfall here is recorded as a FOLLOWUP to
+retry rather than as a dead end. It is **not** evidence about Couette: those
+are different sections with different numbering, and this benchmark will not
+infer one equation number from another.
 
 This is recorded as weakness (6) in [Sec. 5](#5-weaknesses-stated). What makes
 it survivable is that `(Bib7)` does not need a citation to be checkable: it is a
@@ -272,8 +296,8 @@ before any production case ran. Nothing below was moved afterwards.
 | **B2** | `relax`, each level: `|τ_wall/τ_exact − 1|` at **both** walls | `≤ 1e-9` | same floor: `τ_w` is linear in the wall-adjacent cell value, so a velocity error `δ·U` moves `τ` by `2δ·ny` relative — at `ny=256`, `2·8.84e-12·256 = 4.5e-9`… which is **above** the band, so B2 is the *tighter* of the two gates and can fail while B1 passes. Kept at `1e-9` deliberately rather than loosened per level. |
 | **B3** | `relax`, each level: sign of `τ` at both walls | both `> 0` | Oxford §1.10.2: `σ₁₂ = +μU/h` on both plates for `U > 0`. Sign is gated separately from magnitude. |
 | **B4** | `exact`, each of 4 levels: `max` over all `ny+1` `y` faces of `|τ_face/τ_exact − 1|` | `≤ 1e-12` | with the exact profile in, the mirror ghost reproduces the exact line through the ghost centroid *exactly* (Sec. 4.3), so every face flux is `μU/H` in exact arithmetic. Round-off only. |
-| **B5** | `exact`, each level: `max_j |pred_j − rhs^visc_j| / (μU/H²)` | `≤ 1e-10` | the face-flux form must reproduce `viscous_system`'s own output bit-for-bit up to round-off (Sec. 4.1). |
-| **B6** | `exact`, each level: `max_j |rhs^visc_j| / (μU/H²)` | `≤ 1e-10` | the discrete Laplacian must annihilate a linear profile exactly; cancellation of two terms of size `μU/(HΔy)` leaves `~ε·ny` relative, i.e. `≤1e-13` at `ny=512`. |
+| **B5** | `exact`, each level: `max_j |pred_j − rhs^visc_j| / (μU/H²)` | `≤ 1e-10` | `[τ⁺_j − τ⁻_j]/Δy_j`, assembled from the probe's calls into `viscous_face_flux`, must reproduce `viscous_system`'s own output up to round-off — the measurement that the probe called the operator the way `assemble_viscous` does (Sec. 4.1). |
+| **B6** | `exact`, each level: `max_j |rhs^visc_j| / (μU/H²)` | `≤ 1e-10` | the flux difference must annihilate a linear profile exactly; cancellation of two face fluxes of size `μU/H` divided by `Δy` leaves `~ε·ny` relative, i.e. `≤1e-13` at `ny=512`. |
 | **B7** | every run: `MovingNoSlipWall(0,0,0)` vs shipped `cfd_boundary::NoSlipWall`, worst conserved component | `≤ 1e-13` | the two are algebraically identical (Sec. 4.4); without this gate the benchmark would be validating a wall only this example has. |
 | **B8a** | negative control: measured `τ` compared against a 1.5×-wrong `μ` | `≥ 100 ×` B2 | a band that cannot reject a 50 %-wrong viscosity is not measuring viscosity. Predicted value `1/3`. |
 | **B8b** | negative control: measured `τ` compared against a sign-flipped viscous flux | `≥ 100 ×` B2 | predicted value `2`. |
@@ -286,53 +310,79 @@ before any production case ran. Nothing below was moved afterwards.
 This is the subtle part of the benchmark and the reason it exists, so it is
 spelled out rather than asserted.
 
-### 4.1 The viscous flux is not a face flux in this solver, and it is read anyway
+### 4.1 The number is produced by the solver's own two public entry points
 
-`cfd_solver::viscous_system` does not assemble face fluxes. It writes, for each
-owned cell `j`, a **non-conservative Laplacian with cell-centred `μ`**:
+`cfd_solver::assemble_viscous` is a **conservative face-flux difference**. For
+the `y` axis it writes, for each owned cell `j`,
 
 ```text
-  rhs_ρu[j] = μ(T_j) · [ (u_{j+1} − u_j)·inv_hp − (u_j − u_{j−1})·inv_hm ] · inv_hs2
-            = [ τ⁺_j − τ⁻_j ] · inv_hs2 ,
-  inv_hm = 1/(y_j − y_{j−1}),   inv_hp = 1/(y_{j+1} − y_j),
-  inv_hs2 = 2/((y_j − y_{j−1}) + (y_{j+1} − y_j)) ,
-  τ⁻_j = μ(T_j)·(u_j − u_{j−1})·inv_hm ,     τ⁺_j = μ(T_j)·(u_{j+1} − u_j)·inv_hp .
+  rhs_ρu[j] |_y = [ τ⁺_j − τ⁻_j ] / Δy_j ,
+  τ^∓_j         = viscous_face_flux(1, lo, hi, h).stress[0]
+                = μ_f · ( ∂u/∂y + ∂v/∂x )|_face ,
+  μ_f           = ½(μ_lo + μ_hi) ,   ∂u/∂y = (u_hi − u_lo)/h ,
 ```
 
-`τ⁻_0` is therefore the momentum flux the shipped operator actually applies at
-the lower wall, with `u_{−1}` taken from the solver's own BC-filled ghost layer;
-`τ⁺_{ny−1}` is the same at the upper wall. Those are the two numbers gate B2
-and gate B4 report, and they are **not** a post-hoc finite difference on the
-interior profile: they are differences taken across the wall face, between the
-wall-adjacent cell and the ghost cell the boundary condition filled.
+with `h` the centre-to-centre distance from `axis_centre_coords` and `Δy_j` the
+cell thickness from `mesh.spacing(1, j)`. The `−⅔ μ ∇·u` term of the full
+stress tensor lands on the face-*normal* component (`stress[1]` for a `y`
+face), so it does not enter `τ_xy`; the `∂v/∂x` term comes from the two cells'
+centred gradients and is identically zero here, because `v ≡ 0` and the flow is
+`x`-invariant.
 
-Writing that formula out in the example is still a re-implementation, so the
-benchmark **proves** it is the solver's operator instead of claiming it:
+**This benchmark does not re-derive any of that.** `cfd_solver` makes
+`viscous_cell_states` and `viscous_face_flux` public, and says so in
+`viscous_cell_states`' own doc comment: *"a validation harness that wants the
+viscous flux through a particular face calls this, then `viscous_face_flux`,
+and gets exactly the numbers `assemble_viscous` used."* The `ColumnProbe` here
+does exactly that:
 
-* a `ColumnProbe` system runs in the `PostFlux` phase — after `Boundary` has
-  filled the ghosts and after both `flux_system` and `viscous_system` have
-  accumulated into `CfdState::rhs`, but before `Update` touches `CfdState::u`.
-  It captures the whole wall-normal column *including both ghost layers* and
-  the x-momentum RHS. So the column it records is exactly the field the viscous
-  stencil differenced, and the RHS is exactly what the solver wrote.
+* it runs in the `PostFlux` phase — after `Boundary` has filled the ghost
+  layers and after both `flux_system` and `viscous_system` have accumulated
+  into `CfdState::rhs`, but before `Update` touches `CfdState::u`. So the state
+  it hands the solver's functions is the state the viscous operator just
+  differenced, ghost cells included;
+* it calls `viscous_cell_states(&mesh, &state.u, None, &gas, &visc)` — same
+  arguments `assemble_viscous` builds, same empty mask (there is no IBM here,
+  so `viscous_neighbour` is the identity) — and then
+  `viscous_face_flux(1, &cells[c_lo], &cells[c_hi], h)` for every one of the
+  `ny + 1` `y` faces of the column, recording `stress[0]`;
+* `τ⁻_0` is therefore the momentum flux the shipped operator applies at the
+  lower wall, formed across the wall face between the wall-adjacent cell and
+  the ghost cell the boundary condition filled — **not** a post-hoc finite
+  difference on the interior profile. `τ⁺_{ny−1}` is the same at the upper
+  wall. Those are the numbers gates **B2** and **B4** report.
+
+Calling the right function with the wrong arguments would still be a wrong
+read, so the benchmark also **measures** that it assembled the operator the way
+`assemble_viscous` does:
+
 * `--mode exact` builds the case **twice**, once with `SolverConfig::viscous =
   true` and once with `false`, on bit-identical initial state (asserted at run
-  time: `twin_state_delta`). The difference of the two captured RHS fields
-  **is** `viscous_system`'s contribution, with nothing re-implemented.
-* **Gate B5** then requires `[τ⁺_j − τ⁻_j]·inv_hs2` to equal that difference,
-  for every owned cell, to `1e-10` of `μU/H²`.
+  time as `twin_state_delta`). The difference of the two captured x-momentum
+  RHS fields **is** `viscous_system`'s contribution, with nothing
+  re-implemented and no flag to trust.
+* **Gate B5** requires `[τ⁺_j − τ⁻_j]/Δy_j`, assembled from the probe's own
+  face fluxes, to equal that difference for every owned cell to `1e-10` of
+  `μU/H²`.
 
 If B5 passes, the wall number is the solver's own viscous flux as a measured
-fact. If the example's formula were wrong — or if the `x` or `z` legs of the
-stencil were contributing something, or `μ` were being taken from the wrong
-cell — B5 would fail. The `relax` ladder reads `τ` through the same formula at
-the same four discretisations the `exact` ladder certifies.
+fact. If the probe had picked the wrong face spacing, the wrong axis, the wrong
+stress component, or a state from the wrong phase, B5 would fail. The `relax`
+ladder reads `τ` through the same calls, on its own steady state, at the same
+discretisations the `exact` ladder certifies.
+
+Because the heavy read costs one extra full-mesh gradient pass, it is switched
+off during the `relax` ladder's millions of substeps and switched on for one
+final substep, whose numbers are the ones reported;
+`probe_vs_final_state_delta` records how far that stage state is from the
+reported field.
 
 ### 4.2 Couette's exact solution is in the discrete solution space — and what that means for "order"
 
-`u = U y/H` is annihilated exactly by the 3-point second difference above, and
-(Sec. 4.3) the no-slip mirror ghost reproduces the same straight line through
-the ghost centroid exactly. The exact discrete steady state of this problem is
+`u = U y/H` is annihilated exactly by the flux difference above — every face
+carries the same `μ_f ∂u/∂y = μU/H`, so `τ⁺_j − τ⁻_j = 0` — and (Sec. 4.3) the
+no-slip mirror ghost reproduces the same straight line through the ghost
+centroid exactly. The exact discrete steady state of this problem is
 therefore the exact continuous solution, to round-off.
 
 That makes Couette a very strong **consistency and wall-flux** gate: a wrong
@@ -361,9 +411,11 @@ value `u_0 = U(Δy/2)/H`, so `u_g = −U(Δy/2)/H`, which is the exact linear
 profile evaluated at the ghost centroid `y = −Δy/2`. Hence
 
 ```text
-  τ⁻_0 = μ (u_0 − u_g)/Δy = μ (2·U(Δy/2)/H)/Δy = μ U / H   exactly.
+  τ⁻_0 = μ_f (u_0 − u_g)/Δy = μ (2·U(Δy/2)/H)/Δy = μ U / H   exactly
 ```
 
+(the face `μ_f = ½(μ_0 + μ_g) = μ` under `Viscosity::Constant`, and the ghost's
+copied temperature makes the two equal under any `μ(T)` at an adiabatic wall).
 At the upper wall, `u_g = 2U − u_{ny−1} = U(H + Δy/2)/H`, again the exact line
 at the ghost centroid, giving `τ⁺_{ny−1} = μU/H` exactly. B4's `1e-12` band is
 therefore a round-off band, not an accuracy band — and because `τ` is read from
@@ -396,10 +448,15 @@ is the obvious promotion candidate out of this work (Sec. 8).
    the isothermal wall this repo does not have (Sec. 6).
 2. **Only one direction of the viscous operator is exercised.** `∂/∂x = ∂/∂z =
    0` by construction, and the `x` and `z` legs of the stencil contribute
-   exactly zero (that is *why* gate B5 can close). So this benchmark pins the
-   `y` leg and the `y`-wall boundary coupling only. A bug in the `x` or `z` leg,
-   in the cross-derivative terms the solver does not have at all, or in the
-   dilatation term `∇(∇·u)` that `μ∇²u` omits, is invisible here.
+   exactly zero (that is *why* gate B5 can close, and why a scalar `τ_xy` is
+   the whole story here). So this benchmark pins the `y` leg and the `y`-wall
+   boundary coupling only. The solver's face flux *does* carry the full
+   symmetric stress tensor — `μ_f(∂u_i/∂x_n + ∂u_n/∂x_i)` with a `−⅔ μ ∇·u` on
+   the normal component — but here `∂v/∂x ≡ 0` and `∇·u ≡ 0`, so a bug in the
+   `x` or `z` leg, in the tangential (cross-derivative) columns of `∇u`, or in
+   the dilatation term is invisible to this gate. The tangential columns are
+   also the part `cfd_solver` documents as *not* bitwise rank-count invariant,
+   and this benchmark never exercises them.
 3. **The fitted spatial order is not an order of accuracy.** See Sec. 4.2. The
    goal asked for "a four-level wall-normal ladder giving a fitted spatial
    order"; the ladder is run and the slope is reported, but because
@@ -412,26 +469,31 @@ is the obvious promotion candidate out of this work (Sec. 8).
    (`tau_mult = 25`) plus round-off. They would catch a broken viscous
    coefficient by many orders; they are not a statement that the scheme's
    velocity error is `1e-9`-small in general.
-5. **The wall shear is read through a formula written in the example.** B5
-   proves that formula equals `viscous_system`'s own output on the exact
-   profile at each of four `ny`, which is as close to "the solver's number" as
-   an external example can get without editing `cfd_solver`. It is not the same
-   thing as the solver exposing a wall-flux diagnostic — see the `PROMOTE:`
-   candidate in Sec. 8. The B5 identity is established in `exact` mode only;
-   the `relax` ladder reads `τ` with the same certified formula at the same
-   discretisations, but its own states are not independently twin-run.
+5. **The read is the solver's function, called from outside; the *arguments*
+   are the example's.** `τ` itself comes from `cfd_solver::viscous_face_flux`
+   on states from `cfd_solver::viscous_cell_states`, so no stress formula is
+   written in this benchmark. What the benchmark still chooses is *which* faces
+   to ask about and with what spacing, and whether the state it passes is the
+   one the operator saw. Gate B5 measures that choice against
+   `viscous_system`'s own RHS at four `ny` — but **only in `exact` mode**. The
+   `relax` ladder makes the same calls on its own steady state without an
+   independent twin run, so for those four levels the identity is inherited,
+   not re-measured. A first-class wall-shear diagnostic inside `cfd_solver`
+   would remove even that gap; see the `PROMOTE:` candidate in Sec. 8.
 6. **White and Schlichting were not obtained.** The goal asked for the equation
    number and constants from one of those two books; neither is on this machine
    or reachable from it, so no equation number from either is quoted. The
    reference actually used, with its own equation number `(Bib7)`, is Brennen's
    *Internet Book on Fluid Dynamics*, read in full, confirmed by the Oxford
    B5.3 notes, also read in full. Full account in Sec. 2.3.
-7. **`Viscosity::Constant`, so the cell-centred-`μ` ambiguity is hidden.**
-   Under `Viscosity::Constant` the solver's cell-centred `μ` makes `τ⁺_j =
-   τ⁻_{j+1}` and the face reading is unambiguous. Under Sutherland `μ(T)` it
-   would not be: the same face would carry two different fluxes depending on
-   which cell formed it. That is a real property of the shipped
-   discretisation, recorded as a finding (Sec. 8) and **not** fixed here.
+7. **`Viscosity::Constant`, so the `μ(T)` path is never exercised.** The face
+   `μ_f = ½(μ_lo + μ_hi)` is shared by the two cells that own the face, so the
+   operator is conservative in `μ` whatever `μ(T)` does — but with
+   `μ = Viscosity::Constant(1)` and `ΔT ~ 10⁻¹² K` this gate cannot tell
+   `μ_f = ½(μ_lo + μ_hi)` from `μ_f = μ(T_lo)`, and says nothing about
+   Sutherland's own evaluation. Constant `μ` is deliberate: it pins `ν` as a
+   known number so the reference does not depend on a temperature field this
+   benchmark does not gate.
 8. **Results are aarch64 / macOS.** Every JSON records `host`, `arch` and `os`.
    The verdicts sit orders of magnitude from their bands, so last-bit
    FP differences between macOS/aarch64 and Linux/x86_64 cannot move one; but
@@ -455,7 +517,9 @@ is the obvious promotion candidate out of this work (Sec. 8).
 11. **No MPI, no AMR, one block, uniform mesh.** The wall-normal direction is
     uniformly spaced in every case (`y_edges = None`). A graded mesh would
     still be exact for a linear profile, so nothing was gained by stretching
-    it, but it also means the non-uniform `inv_hs2` path is not exercised.
+    it, but it also means the operator's non-uniform path — `h` from
+    `axis_centre_coords` differing from `Δy` from `mesh.spacing` — is never
+    exercised with `h ≠ Δy`.
 
 12. **Only HLLC is exercised.** The gate is run with one inviscid flux. With
     Rusanov the tangential numerical viscosity would be 5.4× the physical `μ`
@@ -529,16 +593,21 @@ Files:
 
 These are recorded, not repaired; this PR changes no `cfd_*` crate.
 
-* **`viscous_system` places `μ` at the cell centre, not the face.** The
-  x-momentum RHS of cell `j` uses `μ(T_j)` for *both* of its faces, so under
-  Sutherland `μ(T)` the same interior face carries two different momentum
-  fluxes depending on which cell forms it, and the operator is not
-  conservative in `μ`. Invisible under `Viscosity::Constant`, which is what
-  this benchmark and the shipped Poiseuille gate both use. Worth a goal.
-* **No wall-flux diagnostic exists in `cfd_solver`.** The only way to read the
-  wall momentum flux is to re-form the stencil outside and prove the identity,
-  which is what gate B5 does. A first-class `wall_shear` probe would make that
-  proof unnecessary for every future wall gate.
+* **No wall-flux *diagnostic* exists in `cfd_solver`, only the ingredients.**
+  `viscous_cell_states` and `viscous_face_flux` are public and documented for
+  exactly this use, which is what lets this benchmark read the solver's own
+  number (Sec. 4.1) — but each consumer still has to pick the face, the
+  spacing and the schedule phase itself, and then prove it picked right (gate
+  B5). A first-class `wall_shear` probe system, owning the face enumeration and
+  returning `τ_w` per boundary face, would make that proof unnecessary for
+  every future wall gate and is the `PROMOTE:` candidate out of this work.
+* **The `relax` ladder cannot run the B5 twin check.** Isolating the viscous
+  RHS needs a second, bit-identical run with `viscous = false`, which for a
+  cold-start relaxation is a second million-step integration *and* a different
+  solution (it would never spin up a profile at all). So the identity is
+  measured on the `exact` ladder and inherited by `relax`. A solver-side
+  diagnostic that reported the viscous RHS separately from the inviscid one
+  would close this; it is weakness (5).
 * **No isothermal wall.** Section 6. The blocker for the entire wall-heat-flux
   ladder.
 * **The shipped Poiseuille test's citation looks misnumbered.** It cites
