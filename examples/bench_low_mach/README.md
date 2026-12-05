@@ -432,7 +432,7 @@ deliberately not in order of importance: **read 10 and 11 first.**
    asserted here, and the controlled comparison that would isolate one was not
    run.
 
-12. **One architecture.** All five reproductions are `aarch64-apple-darwin` on
+12. **One architecture.** All six reproductions are `aarch64-apple-darwin` on
    the two Mac minis. There is no `x86_64-linux` reproduction of these digits,
    so nothing here separates a property of the scheme from a property of this
    target's `libm` (the initial condition is built from `sin`/`cos`, which are
@@ -454,7 +454,7 @@ Membership, references and bands for the whole set are declared in
 
 ## Measured result
 
-Run on: Elizabeths-Mac-Mini (aarch64-macos), Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 19.2 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
+Run on: Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 17.1 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
 
 **Scope: case 1 only.** Case 2 (the Gresho rotating-vortex ladder) is declared in `gresho.toml` and was **not run** — see [_Case 2 ... WITHHELD_](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld).
 
@@ -466,11 +466,11 @@ Gated row: group `gated`, N = 64, t_final = 1, identical at every Mach number.
 
 | M | dp/p at t=0 | dp/p at t_final | L2 velocity error | Ekin(T)/Ekin(0) | RK3 steps | wall s | host |
 |---|---|---|---|---|---|---|---|
-| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 85.3 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 25.7 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 8.8 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.6 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 1.0 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 73.7 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 21.5 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 7.1 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.2 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 0.7 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
 
 Wall times are **not** comparable across hosts and were measured under contention from other fleet jobs; they are reported for cost, not performance.
 
@@ -511,15 +511,23 @@ A fit over a shorter Mach range is not the same measurement as the gated one, so
 ### On hosts — this paragraph lives outside the generated block on purpose
 
 `sweep.py` fans the 15 shards across both minis via `mac-run --host auto`; which
-mini a shard lands on is whatever was free at dispatch. The committed records are
-**run 5's**, and run 5 used **both** minis at once: mini-2 took the single
-heaviest shard (`M = 0.003`, `N = 128`, 645 s — 56 % of the whole sweep's CPU in
-one run) while mini-1 worked through the other fourteen (505 s in total). Earlier
-reproductions were placed differently again — run 4 landed entirely on mini-1
-because mini-2 was saturated by other fleet jobs at dispatch — and **every physics
-field agreed bit-for-bit across all of those placements**. That is a real, if
-narrow, piece of evidence: this measurement is invariant to which of the two minis
-it ran on, and to whether it was split or not.
+mini a shard lands on is whatever was free at dispatch. Over the six
+reproductions that placement has, without being arranged, covered **all three
+possible shapes**, and the physics is identical in every one of them:
+
+| run | placement | result |
+|---|---|---|
+| 4 | all 15 shards on **mini-1** | — |
+| 5 | **split**: mini-2 took the single heaviest shard (`M = 0.003`, `N = 128`, 645 s — 56 % of the sweep's CPU in one run), mini-1 the other fourteen (505 s) | bit-identical to run 4 |
+| 6 | all 15 shards on **mini-2** — the committed records | bit-identical to run 5 |
+
+Run 6 is the one that closes this: mini-1 had gone **unhealthy** by then
+(`mac-run --status` reported `BAD  cargo -V failed/hung: timeout`), so the whole
+sweep went to mini-2, giving the first single-host run on the mini that had
+previously carried exactly 1 of 15 shards. Single-host mini-1, single-host mini-2
+and the split run agree on all 240 non-volatile fields. **This measurement is
+invariant to which of the two minis it ran on and to whether it was split** — and
+that is now measured in all three configurations rather than inferred from two.
 
 It is **not** cross-architecture evidence; every reproduction is
 `aarch64-apple-darwin` and no `x86_64-linux` reproduction of these digits exists
@@ -533,9 +541,9 @@ be lost by re-running the harness — which is also why the marker comment says
 
 ## Reproduction, and what was corrected after the first run
 
-The 15-run sweep has now been measured **five times, on five different bases**,
+The 15-run sweep has now been measured **six times, on six different bases**,
 and the physics has not moved once. Every re-run was forced by the base changing
-under the branch — `main` moved five times during this work, because other agents
+under the branch — `main` moved six times during this work, because other agents
 were landing into the same repo — and none was done for reassurance.
 
 | run | base it was measured on | core-minutes | physics |
@@ -544,40 +552,44 @@ were landing into the same repo — and none was done for reassurance.
 | 2 | a `main` carrying the CFL unification + the conservative viscous energy flux | 18.3 | bit-identical to run 1 |
 | 3 | `origin/main` `4ee8a36` (adds `cfd_solver::positivity`, `cfd_output::residual`) | 20.1 | bit-identical to run 2 |
 | 4 | `origin/main` `3d62e40` (adds `cfd_output::movie`, `bench_billig_standoff`, `bench_sedov_blast`, `bench_oblique_shock`, and makes `field_amr` a non-optional dependency) | 20.1 | bit-identical to run 3 |
-| 5 | `origin/main` `d642334` — **the records committed here** (adds a whole new crate, `crates/cfd_steady`, plus `bench_riemann_suite` and `bench_local_time_stepping`) | 19.2 | bit-identical to run 4 |
+| 5 | `origin/main` `d642334` (adds a whole new crate, `crates/cfd_steady`, plus `bench_riemann_suite` and `bench_local_time_stepping`) | 19.2 | bit-identical to run 4 |
+| 6 | `origin/main` `3e393b6` — **the base this branch ships on, and the records committed here** (adds `bench_stokes_first`'s noise-floor re-gate and its `x86_64` cross-check harness) | 17.1 | bit-identical to run 5 |
 
-### The sixth base change, and why it was NOT re-measured
+### The sixth base change was predicted not to move anything, and then measured anyway
 
-`main` moved once more after run 5, to `3e393b6` (`bench_stokes_first`'s
-noise-floor re-gate). **That base change was not re-measured, and the reason is
-that re-measuring it would have been weaker evidence than what was checked
-instead.** Two facts, both machine-checked:
+`main` moved once more after run 5, to `3e393b6`. Two things said in advance that
+nothing could move, and both were checked before the sweep was dispatched:
 
 - `git diff --stat d642334 3e393b6 -- crates/ Cargo.toml Cargo.lock` is **empty**.
   The newer commits touch `examples/bench_stokes_first/` and docs only.
 - After merging `3e393b6`, `cargo build --release -p dev_field_efvm --bin
-  bench_low_mach` was run again on **both** minis and compiled **nothing** —
-  `Finished` in 0.24 s and 0.06 s, zero crates rebuilt. Cargo's fingerprint check
-  compares every source input of every crate in the dependency graph; a no-op
-  means the binary on disk is the same binary that produced run 5's records.
+  bench_low_mach` compiled **nothing** on either mini — `Finished` in 0.24 s and
+  0.06 s, zero crates rebuilt. Cargo's fingerprint check compares every source
+  input of every crate in the dependency graph, so a no-op means the binary on
+  disk is the same binary that produced run 5's records.
 
-Re-running the sweep would have re-executed *that same binary on the same inputs*,
-so it could only reproduce run 5 by construction. The identity of the binary is
-the stronger claim, and it is the one on the record.
+**That prediction was then tested rather than relied on, and it held:** run 6 is
+the full 15-shard sweep on the merged base, and all **240 non-volatile fields
+match run 5 exactly** across the 15 records, with `plots/asymptotic.png`
+byte-identical and `q`, `s` and the worst `L2` error unchanged to every printed
+digit. The argument from the no-op build is kept above because it is the reason
+the re-run was *expected* to agree — but it is not what the entry rests on.
 
-**A re-run was in fact attempted and then killed, which is worth saying because
-it is the sort of thing that otherwise disappears.** A 15-shard sweep was
-launched on the merged base; both minis then went to 4/4 saturation from other
-fleet jobs, and `sweep.py`'s documented contract is to wait `--mac-wait` seconds
-(default 900) for a slot and then fall back to running the shard **locally**. On
-elizabeth-hpc that would have put release CFD runs in the foreground of a shared
-box — against this fleet's standing rule — and would also have silently mixed
-`x86_64-linux` records into an `aarch64` sweep. It was killed before the fallback
-fired and the committed records were restored from git. One shard
-(`gated-m0.003-n64`) had completed on a Mac before the kill; its record was
-discarded with the rest rather than kept, because a sweep assembled from two
-different dispatches is not one measurement. Nothing was left running on either
-mini.
+**A first attempt at run 6 was launched and then killed, which is worth saying
+because it is the sort of thing that otherwise disappears.** Both minis went to
+4/4 saturation from other fleet jobs, and `sweep.py`'s documented contract is to
+wait `--mac-wait` seconds (default 900) for a slot and then fall back to running
+the shard **locally**. On elizabeth-hpc that would have put release CFD runs in
+the foreground of a shared box — against this fleet's standing rule — and would
+also have silently mixed `x86_64-linux` records into an `aarch64` sweep. It was
+killed before the fallback fired and the committed records were restored from
+git. One shard (`gated-m0.003-n64`) had completed on a Mac before the kill; its
+record was discarded with the rest rather than kept, because a sweep assembled
+from two different dispatches is not one measurement. Nothing was left running on
+either mini. The successful run 6 was then dispatched with
+`--no-fallback-local --mac-wait 1500`, so the fallback could not fire at all:
+**if a shard cannot get a Mac slot the sweep fails instead of quietly changing
+architecture.** That is the invocation to use.
 
 Run 2 is the one that mattered most: it was forced by two landed changes that
 **do** touch the time-step estimate (`cfl_system` / `cfl_generic_system` now
@@ -590,29 +602,30 @@ schedule in this benchmark installs, plus other benchmarks' example files; there
 untouched, so no movement was expected — and the expectation was then measured
 instead of asserted, which is the only reason it is reportable.
 
-**Run 5 is the one to read, because its records are the ones committed here.**
-All 15 came back bit-identical in physics to run 4's: **240 non-volatile fields
-compared key by key across the 15 files** — every one of `mach`, `n`, `t_final`,
+**Run 6 is the one to read, because its records are the ones committed here.**
+All 15 came back bit-identical in physics to run 5's (and run 5's to run 4's):
+**240 non-volatile fields compared key by key across the 15 files** — every one of `mach`, `n`, `t_final`,
 `t_reached`, `steps`, `dp_rel`, `dp_rel_initial`, `vel_l2_err`, `ke_ratio`,
 `umax_ratio`, `rho_min`, `rho_max`, `truncated`, `case`, `group` **and the full
 `ke_history` series** — with **zero mismatches**. The only fields that moved were
-`wall_s` (all 15, as expected) and `host` (1 of 15, because this dispatch put the
-heaviest shard on mini-2). The comparison was done as a script over the two record
-sets, asserting first that the two sets had the same 15 filenames and that each
-pair had the same key set, so a field *added* by a base change would have failed
-the comparison rather than been skipped.
+`wall_s` (all 15, as expected) and `host` (14 of 15, because run 6 ran entirely on
+mini-2 while run 5 had been split). The comparison was done as a script over the
+two record sets, asserting first that the two sets had the same 15 filenames and
+that each pair had the same key set, so a field *added* by a base change would
+have failed the comparison rather than been skipped.
 
 `plots/asymptotic.png` regenerated **byte-identically** (MD5
 `c148c5f7d59975ea1631241fa9688b2c`) in every re-run, and `sweep.py --merge-only`
 re-derives `q = 2.0169`, `s = +0.0112` and worst `L2 = 1.3688e-2` from the
 committed records alone, without the Macs and without the binary's own gate. The
 benchmark is inviscid on a uniform structured mesh, so none of the landed changes
-has a path into it; that is now measured five times rather than argued.
+has a path into it; that is now measured six times rather than argued.
 
 **Core-minutes are not a stable quantity here and should not be read as one.**
-19.4 / 18.3 / 20.1 / 20.1 / 19.2 across the five runs is contention on the Macs,
-nothing else — runs 3, 4 and 5 were each dispatched while most or all of the eight
-Mac slots were held by other fleet jobs. The step count is the stable cost
+19.4 / 18.3 / 20.1 / 20.1 / 19.2 / 17.1 across the six runs is contention on the
+Macs, nothing else — runs 3-5 were each dispatched while most or all of the eight
+Mac slots were held by other fleet jobs, and run 6 had a quieter mini-2 to itself,
+which is the whole of why it is the fastest. The step count is the stable cost
 measure: **128,811 RK3 steps**, identical in every run.
 
 ### A cost figure that was wrong, and is corrected here
@@ -622,13 +635,14 @@ Run 2's write-up stated, in `README.md`, `validation/manifest.toml` and
 Mach numbers at `N = 128`. That number is not supported by the records it was
 committed alongside: summing `wall_s` over those two runs in run 2's
 `results/*.jsonl` gives **884 s**, against a 1098 s total. It is corrected to the
-directly measured figure from the committed run 5 — **894.6 s of 1150.0 s, i.e.
-77.8 % of the whole sweep in two of its fifteen runs** — which is the real point
+directly measured figure from the committed run 6 — **808.0 s of 1023.2 s, i.e.
+79.0 % of the whole sweep in two of its fifteen runs** — which is the real point
 the number was there to make, and which the `1/M` step-count scaling predicts.
 The erroneous figure is recorded here rather than quietly replaced. (Being a wall
 clock, it moves with contention like the core-minute total: 884 s / 949 s / 979 s
-/ 894.6 s over runs 2-5. The fraction of the sweep it represents, **~80 %**, is
-the stable part of the claim, and that is the form it should be quoted in.)
+/ 894.6 s / 808.0 s over runs 2-6, i.e. 77.8-81 % of the sweep every time. The
+fraction, **~80 %**, is the stable part of the claim, and that is the form it
+should be quoted in.)
 
 ### A claim that was wrong, and is corrected on the record
 
