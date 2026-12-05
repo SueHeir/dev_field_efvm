@@ -798,10 +798,15 @@ fn main() {
         eos.prim_to_cons(&PrimVar::new(rho_inf, u_inf, 0.0, 0.0, flow.p_inf, flow.t_inf));
     let init = move |_x: Vec3| freestream;
 
-    // Detection floor: a one-sided density rise of 0.1 ρ∞ per cell. The weakest
-    // case here (M = 3) has a normal-shock density ratio of 2.68, so a real bow
-    // shock clears this by more than an order of magnitude; the floor exists only
-    // to return "no shock" rather than noise when the front is outside the window.
+    // Detection floor: a one-sided density rise of 0.1 ρ∞ per cell. At this
+    // benchmark's single condition, M = 6, the normal-shock density ratio is
+    // (γ+1)M²/((γ−1)M²+2) = 5.268 at γ = 1.4, a jump of 4.268 ρ∞ spread over a
+    // measured 1.19–1.41 cells, so the peak per-cell rise is 3.0–3.6 ρ∞, i.e.
+    // 30–36× this floor. The floor exists only to return "no shock" rather than
+    // noise when the front is outside the window; it does not bind here. (An
+    // earlier form of this benchmark justified the same floor from an M = 3 rung
+    // and quoted 2.68 for its density ratio; M = 3 gives 3.857, and M = 3 is no
+    // longer run. Both the stale rung and the wrong number are gone.)
     let g_min = 0.1 * rho_inf / dx;
 
     let bcs = BoundaryRegistry::default()

@@ -675,6 +675,68 @@ def billig_delta_over_r(m):
 # comparison is the next rung. See the module docstring under SCOPE.
 
 
+def missing_case_reason(tag):
+    """Why case `tag` produced no `data/case_<tag>` row, and where that was read.
+
+    A cross-check that died before writing a row has no case row and no case
+    JSON -- its only record is the `CASE-STATUS:` line the binary prints on its
+    way out (main.rs: "NONPHYSICAL  (negative or non-finite state)").  That line
+    lands in `logs/<tag>.log`, which is `.gitignored`, because the streamed
+    solver logs are raw run output and not the benchmark's evidence.
+
+    That is a reproducibility hole: run `graph` in a fresh clone and the reason
+    silently degrades from a measured RESULT about that scheme to "not run",
+    which is a different and weaker claim.  So the reason is persisted into the
+    TRACKED file `data/status_<tag>.txt` the first time it is read off a log,
+    and read back from there when the log is gone.  The log always wins when
+    both exist, so a re-run overwrites a stale status file rather than being
+    masked by it.
+
+    Returns `(why, source)`.
+    """
+    log = os.path.join(SCRIPT_DIR, "logs", f"{tag}.log")
+    status_path = os.path.join(DATA_DIR, f"status_{tag}.txt")
+    if os.path.exists(log):
+        why = "no case row written; log present but gives no reason"
+        try:
+            with open(log, errors="replace") as lf:
+                for line in lf:
+                    if line.startswith("CASE-STATUS:"):
+                        why = line.split(":", 1)[1].strip()
+        except OSError:
+            pass
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(status_path, "w") as f:
+                f.write(
+                    "# Durable record of a case that produced NO case row.\n"
+                    "# Written by sweep.py graph from the (gitignored) streamed\n"
+                    "# log logs/%s.log, so that `graph` in a fresh clone still\n"
+                    "# reports this scheme's measured outcome instead of\n"
+                    "# downgrading it to \"not run\".  Regenerated whenever the\n"
+                    "# log is present; the log always wins.\n"
+                    "tag=%s\n"
+                    "host=%s\n"
+                    "case_status=%s\n"
+                    % (tag, tag, os.environ.get("MAC_RUN_HOST", "unknown"), why)
+                )
+        except OSError:
+            pass
+        return why, "log"
+    if os.path.exists(status_path):
+        why = None
+        try:
+            with open(status_path, errors="replace") as f:
+                for line in f:
+                    if line.startswith("case_status="):
+                        why = line.split("=", 1)[1].strip()
+        except OSError:
+            pass
+        if why:
+            return why, "status-file"
+    return "no case row, no log and no committed status; not run", "none"
+
+
 def cmd_graph(args):
     try:
         import numpy as np
@@ -865,17 +927,7 @@ def cmd_graph(args):
             tag = tag_of(m, XCHECK_GRID, name)
             row = rows.get(tag)
             if row is None:
-                log = os.path.join(SCRIPT_DIR, "logs", f"{tag}.log")
-                why = "no case row and no log; not run"
-                if os.path.exists(log):
-                    why = "no case row written; log present but gives no reason"
-                    try:
-                        with open(log, errors="replace") as lf:
-                            for line in lf:
-                                if line.startswith("CASE-STATUS:"):
-                                    why = line.split(":", 1)[1].strip()
-                    except OSError:
-                        pass
+                why, _src = missing_case_reason(tag)
                 xcheck_missing.append({"scheme": name, "mach": m, "tag": tag,
                                        "why": why})
                 continue
