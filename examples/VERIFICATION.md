@@ -454,6 +454,7 @@ transmissive, not periodic, sides — for the reason given above.
 | final confirmation re-run, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
 | re-run after rebase onto `main` tip `9f27474` (lands the `cfl_generic_system` change above), 2026-12-05: all three, full sweep, 102/102, 2 min 25 s | elizabeth-hpc (`build` queue, job 6717) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
 | re-run on the same rebase, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 70/70, 52 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
+| re-run after rebase onto `main` tip `f8f318e` (lands the conservative viscous energy flux), 2026-12-05: all three, full sweep, 102/102, 2 min 39 s — regenerated CSVs **and** plots came back **byte-identical** to the committed ones (`git status` clean), so that change provably does not touch these inviscid gates | elizabeth-hpc (`build` queue, job 6817) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
 
 The gates that need p4est or `mpirun` are **Linux-only on this fleet** — neither
 Mac mini has p4est installed — so the AMR and rank-invariance results have no
