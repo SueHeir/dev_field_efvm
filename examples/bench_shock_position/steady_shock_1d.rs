@@ -519,7 +519,7 @@ fn run_case(
             continue; // mid-RK substep
         }
         steps_done = now;
-        if now % resid_every != 0 && now != steps {
+        if !now.is_multiple_of(resid_every) && now != steps {
             continue;
         }
         let cur = rho_of(&app);
@@ -747,9 +747,9 @@ fn main() {
                 limiter.label()
             );
             println!(
-                "   {:>5}  {:>4}  {:>9}  {:>7}  {:>10}  {:>10}  {:>8}  {:>8}  {:>6}  {}",
+                "   {:>5}  {:>4}  {:>9}  {:>7}  {:>10}  {:>10}  {:>8}  {:>8}  {:>6}  verdict",
                 "M0", "eps", "res_ord", "stable", "pert_fin", "pert_grow", "drift", "rho_out",
-                "secs", "verdict"
+                "secs"
             );
             for &mach in &machs {
                 for &eps in &epss {

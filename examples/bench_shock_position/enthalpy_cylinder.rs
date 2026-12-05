@@ -334,7 +334,7 @@ fn run_case(
             continue; // mid-RK substep
         }
         steps_done = now;
-        if now % resid_every != 0 && now != steps {
+        if !now.is_multiple_of(resid_every) && now != steps {
             continue;
         }
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
