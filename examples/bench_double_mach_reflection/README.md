@@ -179,10 +179,10 @@ the literature, because that comparison isolates the effect of adaptation.
 
 | case | cells | steps | wall s | host | arch | primary TP | secondary TP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| uniform 1/60 | 14400 | 988 | 13 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
-| uniform 1/120 | 57600 | 2026 | 111 | Elizabeths-Mac-Mini-2 | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
-| uniform 1/240 | 230400 | 4160 | 917 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
-| AMR base 1/60 + 1 level | 28554 | 2408 | 288 | elizabeth-hpc | x86_64 | (2.726, 0.417) | (2.274, 0.396) |
+| uniform 1/60 | 14400 | 988 | 22 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
+| uniform 1/120 | 57600 | 2026 | 170 | Elizabeths-Mac-Mini-2 | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
+| uniform 1/240 | 230400 | 4160 | 1049 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
+| AMR base 1/60 + 1 level | 28554 | 2408 | 292 | elizabeth-hpc | x86_64 | (2.726, 0.417) | (2.274, 0.396) |
 
 Cases not present in `out/`: uniform_480.
 
@@ -342,10 +342,16 @@ appear in this diff at all:
 | `density_resolution_series.png` | `5148977b6c82ac620d61513376158029` |
 | `triple_point_convergence.png` | `507fb86c1409db532c5407c90496d7e2` |
 
-The only lines `results.json` gains in this diff are the four `wall_s` fields —
-16.0 / 145.4 / 1126.6 / 320.8 s against 13.1 / 111.1 / 916.8 / 288.3 s. Those
-are machine-load numbers, not physics, and the two sets are not comparable as
-timings. Every gate row, every band and the `PASS`, 10/10 verdict are unchanged.
+The only numbers that moved were the four `wall_s` fields — that re-run measured
+16.0 / 145.4 / 1126.6 / 320.8 s against the first run's
+13.1 / 111.1 / 916.8 / 288.3 s. Those are machine-load numbers, not physics, and
+the two sets are not comparable as timings. Every gate row, every band and the
+`PASS`, 10/10 verdict were unchanged. **Correction, made by the third re-run
+below:** that paragraph claimed `results.json` *gained* those four fields, and it
+did not — the file that actually landed kept the first run's
+13.1 / 111.1 / 916.8 / 288.3 s, so the committed tree and this sentence
+disagreed. The third re-run commits its own measured timings and the
+disagreement is gone.
 
 Hosts, again recorded per case from `MAC_RUN_HOST`: the uniform ladder on
 **ONE** Mac mini, `Elizabeths-Mac-Mini-2` (`aarch64`, release), and the AMR case
@@ -361,22 +367,74 @@ byte-identically afterwards.
 
 **One thing about the surrounding tree, which is not this benchmark's:**
 `tools/registry.py index` — the generator that is supposed to emit
-`examples/VALIDATION.md` — currently exits 2 on `main` itself, for two reasons
-that have nothing to do with this gate. `examples/bench_prandtl_meyer/` has no
+`examples/VALIDATION.md` — currently exits 2 on `main` itself, for a reason that
+has nothing to do with this gate: `examples/bench_prandtl_meyer/` has no
 `bench.toml` fragment at all (its fragment exists only on the unmerged branch
-`auto/cfd-efvm-per-bench-registries`), and `examples/bench_sedov_blast/bench.toml`
-points at `sweep.py:BANDS.G5_energy_drift`, which no longer resolves in that
-script. Both were reproduced on a pristine `origin/main` checkout, so neither is
-a merge artefact of this branch, and the committed `examples/VALIDATION.md` has
-visibly drifted as a result (four `bench_sedov_blast` rows, two each of
-`bench_cfl_consistency` and `bench_stokes_first`, and no `bench_viscous_analytic`
-row at all). Fixing other benchmarks' fragments is out of scope here, so this
+`auto/cfd-efvm-per-bench-registries`). That was reproduced against
+`origin/main`'s own tree, so it is not a merge artefact of this branch, and the
+committed `examples/VALIDATION.md` has visibly drifted as a result — by the third
+re-run below it carried **five** `bench_sedov_blast` rows and three each of
+`bench_cfl_consistency` and `bench_stokes_first`, up from four / two / two one
+`main` earlier. (The second defect this paragraph used to name,
+`examples/bench_sedov_blast/bench.toml` pointing at the non-existent
+`sweep.py:BANDS.G5_energy_drift`, has since been fixed on `main` and is gone.) Fixing other benchmarks' fragments is out of scope here, so this
 row was produced by calling the generator's own `row_text()` on *this* bench's
 fragment — the same code path, so the row's numbers are still read out of the
 committed `results.json` at generate time and none of them is typed in — and
 appended at the end of the Validations table without touching another entry.
 Two FOLLOWUPs are filed for the two defects; once either is fixed,
 `registry.py index` reproduces this row.
+
+### The third re-run, a further 52 commits of `main` later (2026-12-05)
+
+`main` moved **52 commits** again — the per-bench registry rows under
+`validation/rows/`, the AUSM entropy fix, the MMS viscous operator benchmark —
+before this branch could merge, so the verdict was not trusted a fourth time
+either. The whole gate was run once more from an **empty `out/`** on the merged
+tree, both halves rebuilt from scratch.
+
+**Every physics number reproduced bit-identically again, in all four cases.** A
+field-by-field comparison of the 108 case fields in `results.json` against the
+four fresh `out/<case>/summary.json` files returns equality on **104** of them,
+the other four being the `wall_s` timings. That includes both triple points of
+every case to all 17 digits, `mass_initial`, `mass_final`, `mass_outflow`,
+`mass_residual`, `regrid_mass_residual`, the step counts 988 / 2026 / 4160 /
+2408, 28554 AMR cells and 241 regrids. All ten gate rows — name, measured
+string, band string and `pass` flag — compare equal, and the verdict is `PASS`,
+10/10.
+
+**All three committed plots regenerated byte-identically a second time**, at the
+same three md5s tabulated above, so they do not appear in this diff either.
+
+The four `wall_s` fields this re-run does commit are
+**21.8 / 169.8 / 1049.0 / 291.6 s**, against the committed
+13.1 / 111.1 / 916.8 / 288.3 s. The uniform rungs are 1.1–1.6x slower because
+both Mac minis were running four concurrent `mac-run` jobs for other goals
+throughout; these are machine-load numbers under contention, not physics, and no
+two of these three sets are comparable as timings.
+
+Hosts, recorded per case from `MAC_RUN_HOST` as before: the uniform ladder on
+**ONE** Mac mini, `Elizabeths-Mac-Mini-2` (`aarch64`, release), deliberately the
+same mini as the two runs it is compared against; the AMR case on
+`elizabeth-hpc` (`x86_64`, release), which needs p4est with
+`P4EST_PREFIX=$HOME/.local/p4est-validation` and the feature `mpi_backend`.
+
+The fragment's fail-loud property was re-proved by mutation on this tree too:
+perturbing G4d's *recorded* sharpness ratio in `results.json` below its own
+*recorded* band renders the row 9/10 rather than 10/10, and the file was restored
+byte-identically (md5 `c661ecf4f0cb6c55ad5c4ec010190557` before and after).
+
+**An operational finding, not a physics one.** The 1/240 rung was interrupted at
+step 3800 of 4160 on two successive attempts, the first under a backgrounded
+`sweep.py` and the second under a `qsub` job — both times with `mac-run` exiting
+130 from its own `on_signal` handler. `mac-run` re-arms `trap ... INT TERM HUP`,
+which *overrides* the ignored-SIGHUP disposition a caller inherits from `nohup`,
+so any HUP reaching the caller's process group takes down a run of this length
+with it. Launching it as `setsid nohup mac-run ...`, in its own session, it
+completed on the first attempt (1050 s wall). Short cases never saw this: the
+1/60 and 1/120 rungs are 22 s and 170 s and finished inside the window. A
+FOLLOWUP is filed; nothing in this benchmark was changed for it, and the
+completed run is on the same pinned host as every other rung.
 
 ### Where this benchmark is registered
 
