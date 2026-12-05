@@ -226,3 +226,7 @@ path = "examples/bench_stokes_first/main.rs"
 [[bin]]
 name = "bench_verification"
 path = "examples/bench_verification/main.rs"
+
+[[bin]]
+name = "shu_osher"
+path = "examples/bench_shu_osher/main.rs"
