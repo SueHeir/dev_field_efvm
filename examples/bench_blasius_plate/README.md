@@ -186,7 +186,17 @@ prints the sensitivity factor with every result.
 
 ![skin friction](plots/skin_friction.png)
 
-> ### ⚠ The committed ladder predates the viscous energy flux now on `main`
+> ### ⚠ The committed ladder predates the viscous energy flux now on `main` — but the **gated rung** has now been re-measured on it, and still PASSes
+>
+> **Short version, for a reader who stops here.** The ladder tables below were run
+> before `eabf27d`. The gated rung, 406 x 90, has since been re-run on today's
+> `main` and **PASSes every gate at every station with every band unchanged**:
+> `theta` 3.589 % (band 5 %), `delta*` 1.881 % (3 %), `C_f` 1.324 % (3 %),
+> `delta_99` 6.639 % (12 %), profile L2 0.00608 (0.02), `|u_e/U − 1|` 0.333 %
+> (2 %), `C_f(t)` plateau ptp 0.303 % (2 %). So the verdict is **measured** on the
+> current solver, not inherited from the merge base. Six of the seven runs now
+> have a measured offset; only `shift2e5_ny90`, a diagnostic variant that carries
+> no verdict, is still outstanding.
 >
 > **Every number in this file was produced before `eabf27d` ("cfd_solver: put the
 > shear work and the Fourier flux in one conservative viscous energy flux") landed
@@ -194,9 +204,8 @@ prints the sensitivity factor with every result.
 > case's weakness #2 recorded, so it is the right change — but it moves this
 > gate's numbers, and the ladder below has **not** been regenerated on top of it.
 >
-> **The size of the shift is now measured on five of the seven runs, not
-> extrapolated from one.** Every case except the two 406 x 90 rungs was re-run on
-> the merged tree. Nothing on `origin/main` has changed the solver's numerics *for
+> **The size of the shift is now measured on six of the seven runs, including the
+> gated one.** Every case except `shift2e5_ny90` was re-run on the merged tree. Nothing on `origin/main` has changed the solver's numerics *for
 > this case* since `eabf27d`, so these re-runs are current. That is an audit of
 > every `crates/` change in `eabf27d..origin/main`, not an assumption, and an
 > earlier draft of this paragraph listed the audit incompletely — it omitted the
@@ -230,6 +239,7 @@ prints the sensitivity factor with every result.
 > | `ny32` | 145 x 32 | 7.37 → 7.75 (+0.38) | 1.61 → 2.01 (+0.41) | 2.43 → 1.93 (−0.50) | 18.91 → 19.14 (+0.23) | 0.0119 → 0.0120 | 162581 → 162587 | FAIL → FAIL |
 > | `ny45` | 203 x 45 | 5.66 → 5.94 (+0.27) | 1.97 → 2.28 (+0.31) | 1.11 → 1.44 (+0.32) | 12.28 → 12.61 (+0.33) | 0.0086 → 0.0090 | 232643 → 232652 | FAIL → FAIL |
 > | `ny64` | 290 x 64 | 5.16 → 5.40 (+0.25) | 2.17 → 2.43 (+0.26) | 1.09 → 1.37 (+0.28) | 11.05 → 11.30 (+0.25) | 0.0076 → 0.0081 | 335865 → 335879 | FAIL → FAIL |
+> | **`ny90` (gated)** | **406 x 90** | **3.37 → 3.59 (+0.22)** | **1.65 → 1.88 (+0.23)** | **1.06 → 1.32 (+0.26)** | **6.38 → 6.64 (+0.26)** | **0.0056 → 0.0061** | **478035 → 478057** | **PASS → PASS** |
 > | `mach010` | 145 x 32 | 6.94 → 7.20 (+0.26) | 1.49 → 1.74 (+0.25) | 1.92 → 1.58 (−0.34) | 18.38 → 18.55 (+0.17) | 0.0110 → 0.0111 | 322103 → 322108 | FAIL → FAIL |
 > | `shift2e5_ny64` | 290 x 64 | 5.63 → 5.87 (+0.24) | 2.08 → 2.35 (+0.27) | 1.06 → 1.34 (+0.28) | 12.11 → 12.28 (+0.18) | 0.0083 → 0.0088 | 333873 → 333883 | FAIL → FAIL |
 >
@@ -237,54 +247,125 @@ prints the sensitivity factor with every result.
 > `results/post_eabf27d/`. They are *not* in `results/` and `sweep.py` does not
 > read them: putting two solver versions into one ladder would destroy the internal
 > consistency that is the ladder's whole value. They are there so the next worker
-> starts with five of the seven runs already done.
+> starts with six of the seven runs already done.
 >
-> **What the five runs establish.** Pooled over all 25 stations the shift is
-> **+0.20 to +0.38 pp on `theta`** (mean +0.27), +0.22 to +0.43 pp on `delta*`
+> **What the six runs establish.** Pooled over all 30 stations the signed shift is
+> **+0.20 to +0.38 pp on `theta`** (mean +0.26), +0.22 to +0.44 pp on `delta*`
 > (mean +0.29), +0.11 to +0.48 pp on `delta_99` (mean +0.26), and −0.50 to
-> +0.43 pp on `C_f` — `C_f` is the one metric whose error *magnitude* does not move
-> in a single direction, because its signed error changes sign across the station
-> range, and an earlier draft of this banner wrongly said all four moved "in the
-> same direction at all five stations". **No verdict moved on any of the five.**
-> Step counts move by 5 to 14 steps out of 160k to 340k, consistent with `bb18478`
+> +0.43 pp on `C_f` — `C_f` is the one metric whose shift does not move in a single
+> direction, and an earlier draft of this banner wrongly said all four moved "in
+> the same direction at all five stations". **No verdict moved on any of the six.**
+> Step counts move by 5 to 22 steps out of 160k to 478k, consistent with `bb18478`
 > leaving the viscous CFL term at `2 nu`.
 >
-> **And the offset shrinks as the mesh refines**, monotonically, on the three
-> ladder rungs that were re-run: `theta` +0.38 → +0.27 → +0.25 pp and `delta*`
-> +0.41 → +0.31 → +0.26 pp across 145x32, 203x45 and 290x64. So the honest bound
-> for the un-re-run 406 x 90 rung is **at most about +0.25 pp**, not the +0.4 pp
-> the single-rung record carried forward: `theta` would read about 3.6 % against
-> its 5 % band and `delta*` about 1.9 % against 3 %. **That is still an
-> extrapolation — from a trend rather than from one point — and it must not be read
-> as the gate's result.** The 290 x 64 rung's own re-run is the useful half of this
-> exercise: it goes 5.16 → 5.40 % on `theta`, so it is a FAIL rung on the new
-> solver too, and the decision to move the gated rung to the ladder's finest is
-> *better* supported after `eabf27d`, not worse.
+> `C_f`'s spread is resolution, not noise: on the three rungs that resolve the
+> first station with 12 cells or more (`ny64`, `ny90`, `shift2e5_ny64`) the `C_f`
+> offset is a tight **+0.25 to +0.28 pp at every station**, and it is only on the
+> three coarse 145x32-class runs (`ny32`, `ny45`, `mach010`) that it spans both
+> signs. At the gated rung the offset is near-uniform across the decade on every
+> metric: `theta` +0.216 to +0.223 pp, `delta*` +0.234 to +0.242, `C_f` +0.248 to
+> +0.262, `delta_99` +0.169 to +0.255.
 >
-> **Why the two 406 x 90 rungs were not re-run.** They were launched, on both Macs
-> concurrently, and killed at 44 min once the measured rate put them past this
-> worker's budget: `ny90` had reached flow-through 2.0 of 6.0 (159353 of ~478041
-> steps) and `shift2e5_ny90` 2.7 of 6.0 (213358 of ~474120), i.e. about 132 min and
-> 98 min of wall clock respectively. That is **wall clock on a Mac shared with
-> concurrent fleet work, not a solver cost**: at identical step counts the five
-> re-runs took 1.35x to 2.38x their committed wall times, so the "~56 min of one
-> core" figure quoted elsewhere in this directory is still the right *single-core*
-> estimate, and `eabf27d` did not make the solver measurably slower per step.
-> Regenerating the two 406 x 90 rungs is the one open item; it needs an uncontended
-> Mac, or a job that can hold one core for about an hour. Until it is done, treat
-> the verdict below as measured against the merge-base solver, the table above as
-> the measured offset, and the +0.25 pp bound as a trend extrapolation.
+> **The offset shrinks as the mesh refines**, monotonically, on all four ladder
+> rungs: `theta` +0.38 → +0.27 → +0.25 → +0.22 pp and `delta*`
+> +0.41 → +0.31 → +0.26 → +0.23 pp across 145x32, 203x45, 290x64 and 406x90. That
+> is the shape a consistency correction should have — a change that made the
+> *converged* answer wrong would not shrink under refinement — and it is now four
+> points, not three.
+>
+> **The trend extrapolation this banner used to carry has been checked against the
+> measurement, and it was right.** The previous record predicted, from the
+> three-rung trend alone, "at most about +0.25 pp" for the un-re-run 406 x 90 rung,
+> with `theta` reading "about 3.6 %" and `delta*` "about 1.9 %". Measured:
+> **+0.216 pp, `theta` 3.589 %, `delta*` 1.881 %.** The prediction is recorded
+> here as having been made *before* the run rather than fitted to it, which is the
+> only circumstance in which an extrapolation agreeing with a measurement means
+> anything. It is now superseded: **the numbers in the two sentences above are
+> measurements, and nothing in this banner is an extrapolation any more** except
+> where `shift2e5_ny90` is explicitly named.
+>
+> **The gated rung's verdict on today's `main`.** `ny90` re-run: PASS, all seven
+> gates at all five `Re_x` stations, **every band unchanged**. Worst station:
+> `theta` 3.589 % (band 5 %, 1.41 pp of margin), `delta*` 1.881 % (3 %),
+> `C_f sqrt(Re_x)` 1.324 % (3 %), `delta_99` 6.639 % (12 %), profile L2 0.00608
+> (0.02), `|u_e/U − 1|` 0.333 % (2 %), `C_f(t)` plateau ptp 0.303 % (2 %). The
+> wrong-viscosity negative control scores 0.0883 to 0.0913, i.e. 14.5x to 15.0x
+> the worst profile L2 it is compared against and 4.4x to 4.6x the band, so the
+> profile metric still demonstrably resolves `nu` on the new solver.
+>
+> **One diagnosis specifically survives `eabf27d`.** `delta*`'s error floor is
+> attributed below to `SubsonicInflow` injecting total pressure, measured as a
+> far-field over-speed that is identical on every rung. On the gated rung that
+> over-speed reads `u_far/U_inf` = 1.00444 committed → **1.00447** re-run: the new
+> viscous energy flux does not touch it. So the floor is still a
+> boundary-condition floor, `delta*`'s band still must not be tightened, and
+> `cfd-efvm-subsonic-inflow-stagnation-bc` still owns it.
+>
+> The 290 x 64 rung's re-run remains the other useful half of the exercise: it
+> goes 5.16 → 5.40 % on `theta`, so it is a FAIL rung on the new solver too, and
+> the decision to move the gated rung to the ladder's finest is *better* supported
+> after `eabf27d`, not worse.
+>
+> **What is still outstanding, and what it costs.** `shift2e5_ny90` — and only
+> that one. It is the `Re_x` 2e4..2e5 variant at 406 x 90: a diagnostic that
+> carries **no verdict** (the gate is `config.toml`, i.e. `ny90`), whose job is to
+> show that moving the first station out of the leading-edge region makes the error
+> *worse*. Its 290 x 64 twin `shift2e5_ny64` has been re-run (+0.24 pp on `theta`)
+> and shows that conclusion is unmoved by `eabf27d`, so the missing rung would
+> sharpen a diagnostic, not change a verdict.
+>
+> It was launched on `mini-2` alongside `ny90` on `mini-1` and reached
+> flow-through 3.9 of 6.0 (308184 of ~474120 steps) before its `mac-run` was
+> interrupted at about 09:06 UTC and the remote process stopped — so no JSON was
+> written. Its step count at the 2.7-flow-through checkpoint, 213358, is
+> **bit-identical** to the earlier, independently killed attempt recorded in the
+> previous draft of this banner, which is a free determinism check on the two
+> hosts and worth more than the lost 35 %.
+>
+> On cost: `ny90` took **5455 s of wall clock on `mini-1`** against 3368 s
+> committed, at 478057 against 478035 steps. That 1.62x is **Mac contention, not a
+> solver cost** — the box was running four other fleet jobs — and it is inside the
+> 1.35x to 2.38x spread the other re-runs showed at identical step counts. The
+> "~56 min of one core" figure quoted elsewhere in this directory is therefore
+> still the right *single-core* estimate, and `eabf27d` did not make the solver
+> measurably slower per step.
+>
+> **Do not quote the ladder statistics that the Mac's own `sweep.py --stage run`
+> printed at the end of this re-run.** It read `results/ny90.json`, which the
+> re-run had just overwritten *on the Mac*, so its observed-order fits
+> (`theta` 0.63, `dstar` −0.16, ...) come from a ladder whose three coarse rungs
+> are merge-base and whose finest is post-`eabf27d`. A mixed-version ladder
+> measures nothing. Only `results/post_eabf27d/ny90.json` was pulled back; the
+> committed `results/*.json` ladder in this repository is untouched and remains a
+> single-version set, and the generated tables below are still that single-version
+> ladder.
 
 > ## STATUS: **PASS**
 >
 > **PASS** at the gated rung, 406 x 90, with **every band unchanged** from the
-> first record of this case. All seven gates clear at all five `Re_x` stations:
-> `C_f sqrt(Re_x)` worst 1.06 % (band 3 %), `delta*` worst 1.65 % (band 3 %),
-> `theta` worst 3.37 % (band 5 %), `delta_99` worst 6.38 % (band 12 %), profile
-> L2 worst 0.0056 (band 0.02), `|u_e/U - 1|` worst 0.33 % (band 2 %), and the
-> `C_f(t)` plateau peak-to-peak worst 0.30 % (band 2 %). The wrong-viscosity
-> negative control scores 0.0889-0.0919, i.e. 4.4x-4.6x the profile band, so the
-> profile metric does reject a mis-set `nu` rather than being insensitive to it.
+> first record of this case — and **PASS on both solver versions**, which is the
+> part that took two workers to establish.
+>
+> | | merge-base solver (the ladder below) | today's `main`, post-`eabf27d` | band |
+> |---|---|---|---|
+> | `C_f sqrt(Re_x)` | 1.06 % | 1.32 % | 3 % |
+> | `delta*` | 1.65 % | 1.88 % | 3 % |
+> | `theta` | 3.37 % | **3.59 %** | **5 %** |
+> | `delta_99` | 6.38 % | 6.64 % | 12 % |
+> | profile L2 | 0.0056 | 0.0061 | 0.02 |
+> | `\|u_e/U - 1\|` | 0.33 % | 0.33 % | 2 % |
+> | `C_f(t)` plateau ptp | 0.30 % | 0.30 % | 2 % |
+>
+> Worst station of five in both columns; all seven gates clear at all five `Re_x`
+> stations in both. The wrong-viscosity negative control scores 0.0889-0.0919 and
+> 0.0883-0.0913 respectively, i.e. 4.4x-4.6x the profile band, so the profile
+> metric does reject a mis-set `nu` rather than being insensitive to it.
+>
+> The left column is the four-rung, single-version ladder generated below and is
+> what every table and plot in this file shows. The right column is one run —
+> `results/post_eabf27d/ny90.json`, `mini-1`, `aarch64-apple-darwin`, 2026-12-05 —
+> and is **not** in the ladder, for the reason the banner above gives. Read the
+> gate's verdict from the right column and its convergence evidence from the left.
 >
 > **What moved to get here, and what did not.** The previous record was a FAIL:
 > `theta` 5.16 % against its 5 % band at the lowest station, on a 290 x 64 mesh.
@@ -736,9 +817,12 @@ it is.
    would give ≈ +2.4 K). `eabf27d` on `main` — merged into this branch — fixes
    exactly that, assembling the shear work and the Fourier flux into one
    conservative viscous energy flux; it is the reason the ladder below is stale by
-   the +0.20 to +0.43 pp measured on five of the seven runs in the banner above,
-   and the wall temperature rise quoted here should be re-measured when the two
-   406 x 90 rungs are regenerated. What does **not** change is the conclusion: `cfd_boundary` still
+   the +0.20 to +0.44 pp measured on six of the seven runs in the banner above.
+   The `≈ +0.6 K` figure here, though, has **not** been re-measured and cannot be
+   from the committed artefacts: this binary reports no wall temperature, in the
+   JSON or on stdout, so that number came from a separate inspection and
+   re-measuring it needs a wall-temperature probe added to `main.rs`, not just a
+   re-run. Treat it as a merge-base measurement until that probe exists. What does **not** change is the conclusion: `cfd_boundary` still
    has no isothermal-wall BC, so there is still no way to prescribe `T_wall` or
    measure a wall heat flux. **This case gates momentum, not the viscous energy
    budget.** Do not treat a PASS here as clearance for the Fay–Riddell heat-flux
@@ -893,22 +977,33 @@ Files:
 | `sweep.py` | ladder driver, plots, summary tables |
 | `plots/` | committed figures, regenerated by `sweep.py --stage plot` |
 | `results/` | per-level JSON + logs (regenerated; not the source of truth) |
-| `results/post_eabf27d/` | the five runs re-done on `main`'s new viscous energy flux; **not** part of the ladder and not read by `sweep.py` (see the banner) |
+| `results/post_eabf27d/` | the six runs re-done on `main`'s new viscous energy flux, including the gated 406 x 90 rung that carries the verdict; **not** part of the ladder and not read by `sweep.py` (see the banner) |
 
 ## FOLLOWUP
 
 Recorded here, deliberately **not** fixed in this change:
 
-- **The two 406 x 90 rungs have not been re-run on `eabf27d`'s viscous energy
-  flux.** Five of the seven runs have (`results/post_eabf27d/`, banner at the
-  top); `ny90` and `shift2e5_ny90` have not, because under concurrent fleet load
-  they measured 132 min and 98 min of wall clock and did not fit a 3 h worker
-  budget. The whole ladder must then be regenerated **together**, all seven runs,
-  rather than the two rungs patched into the committed five: the ladder's value is
-  its internal consistency, and `sweep.py --stage run` with no `--only` already
-  does exactly that in one pass. Budget about 2 h of wall clock on an uncontended
-  Mac and expect the PASS to stand with about 1.4 pp of margin on `theta`, which
-  the trend in the banner predicts but does not measure.
+- **Regenerate the whole ladder on `eabf27d`'s viscous energy flux, in one pass.**
+  Six of the seven runs now have a measured offset (`results/post_eabf27d/`,
+  banner at the top), including the gated 406 x 90 rung, so the **verdict** no
+  longer needs this: the gate PASSes on today's `main` at 3.59 % on `theta`
+  against a 5 % band, measured. What still needs it is the **convergence
+  evidence** — the ladder, the Richardson table, the observed orders and the five
+  plots are all single-version at the merge base, and the honest way to put them
+  on the current solver is to re-run all seven cases together rather than patch
+  the six into the committed set, because a ladder's whole value is its internal
+  consistency. `sweep.py --stage run` with no `--only` does exactly that in one
+  pass. Budget about 2.5 h of wall clock for the two 406 x 90 rungs on an
+  **uncontended** Mac (measured here: 5455 s for `ny90` with four other fleet jobs
+  on the box, against 3368 s committed) and expect every verdict to stand: the
+  offset is +0.20 to +0.44 pp on 30 measured stations and shrinks monotonically
+  with refinement.
+
+- **`shift2e5_ny90` is the one run with no post-`eabf27d` measurement.** It
+  reached flow-through 3.9 of 6.0 before its `mac-run` was interrupted. It carries
+  no verdict — it is the station-range diagnostic — and its 290 x 64 twin has been
+  re-run, so this is a completeness item, not a correctness one. It is subsumed by
+  the one-pass regeneration above and should be done as part of it, not alone.
 
 - **`cfd_boundary` has no isothermal-wall boundary condition.** The stock set is
   `SupersonicOutflow`, `Periodic`, `SupersonicInflow`, `SlipWall`, `NoSlipWall`
@@ -927,7 +1022,7 @@ Recorded here, deliberately **not** fixed in this change:
   heating should give ≈ +2.4 K at `M = 0.2`. `eabf27d` on `main` has since
   assembled the shear work and the Fourier flux into one conservative viscous
   energy flux, which is what makes this case's committed ladder stale by the
-  +0.20 to +0.43 pp measured on five of the seven runs in the banner at the top.
+  +0.20 to +0.44 pp measured on six of the seven runs in the banner at the top.
   What remains open is the *gate*: the plane-Couette viscous-heating exact
   solution, and a re-measurement of the recovery temperature here once the two
   406 x 90 rungs are regenerated.
