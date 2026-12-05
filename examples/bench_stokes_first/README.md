@@ -15,7 +15,10 @@ a rung already saturated at round-off entered a five-point fit. That floor is no
 tested per rung, the ladder was shifted upward in `dt` so its truncation error
 stays clear of round-off, and both changes were committed before the re-run. §7.1
 has the superseded record and the diagnosis, §7.2 the new result, §7.4 a
-second-target cross-check.
+second-target cross-check — which found that every number here is bit-identical on
+both Macs and on Linux/x86-64, and that the superseded records were not wrong but
+**stale**, produced against a `cfd_solver` that `main` replaced before their branch
+merged.
 
 | | |
 |---|---|
@@ -23,7 +26,7 @@ second-target cross-check.
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
 | evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
 | hosts | both Mac minis via `~/projects/fleet/bin/mac-run`; host recorded in every JSON |
-| second target | `out/x86/*.json` + `out/x86/compare.txt` — the same 17 levels re-run on `x86_64-unknown-linux-gnu` and compared digit for digit (§7.4). Not gated |
+| second target | `out/x86/*.json` + `out/x86/compare.txt` — the same 17 levels re-run on `x86_64-unknown-linux-gnu` and compared digit for digit; `out/hostcmp/` — the superseded ladder re-run on each Mac and on a binary built at the predecessor's own commit (§7.4). Not gated |
 | superseded | `out/superseded_ny32/` — the `ny = 32` temporal ladder and verdict table whose gate-2 FAIL this change diagnoses and fixes (§7.1). Kept as the record, not scored |
 
 ---
@@ -47,8 +50,9 @@ carried over here with attribution in `common.rs`. That goal's **retry**,
 `cfd-efvm-couette-wall-shear-only`, is still working inside
 `examples/bench_viscous_analytic/` and covers steady Couette plus wall shear, so
 this benchmark deliberately lives in `examples/bench_stokes_first/` and shares no
-file with it. Nothing outside this directory changed except one `[[bin]]` stanza
-in `Cargo.toml` and one row in `examples/VALIDATION.md`.
+file with it. Nothing outside this directory has ever changed for it except one
+`[[bin]]` stanza in `Cargo.toml`, one row in `examples/VALIDATION.md` and one
+block in `validation/manifest.toml`.
 
 Per the goal: **no crate was modified.** In particular `cfd_solver` is untouched.
 The moving-wall boundary condition this case needs is example-local (§3).
@@ -425,16 +429,16 @@ Stated plainly, because a validation that hides its weaknesses is a demo.
    and it is one-sided in the conservative direction. But a reader who wants the
    raw ladder should read the full `d_k` list in §7.2, which is printed whether a
    rung is retained or not.
-8. **The numbers on the round-off floor are not reproducible across machines, and
-   that is measured, not assumed** (§7.4). The 11 gated records are bit-identical
-   between `Elizabeths-Mac-Mini` and `x86_64-unknown-linux-gnu`. But the
-   *predecessor's* records, made on `Elizabeths-Mac-Mini-2`, differ from both — by
-   6e-6 relative at `2.3e-10` of `U`, rising to **53 %** at `3.9e-13` — so its
-   failing 5-rung fit is `2.4580` where the same ladder on the other two machines
-   gives `2.3412`. Why mini-2 differs is an open question this goal could not get
-   a window on that host to answer. Everything gate 2 now reports is above
-   `10⁻¹²`; gates 1 and 3 never went near it; but the benchmark has no guard that
-   would *detect* a host behaving that way, and adding one is a FOLLOWUP.
+8. **Committed evidence can go stale without anything looking wrong, and this
+   benchmark cannot detect it** (§7.4). The predecessor's `out/json/` records were
+   produced against a `cfd_solver` that `main` had already replaced by the time its
+   branch merged — proved by rebuilding at its own commit and reproducing them
+   bit-for-bit. Nothing in the benchmark noticed: the drift was in the last bits,
+   `L2` against `erfc` agreed to 7 significant figures, and every fitted order was
+   unchanged. It showed up only because a quantity on the round-off floor moved by
+   53 %. All 11 cases are re-run against current `main` here, but there is still no
+   check that the committed records match the crate as merged, and adding one is a
+   FOLLOWUP.
 9. **`ny = 16` for gate 2 only.** The temporal ladder runs on a grid whose error
    against `erfc` is `2.8 × 10⁻³`–`8.5 × 10⁻³` of `U`, four times the `ny = 32`
    figure. That is irrelevant to a self-convergence measurement (the spatial error
@@ -488,9 +492,15 @@ All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini`
 (mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05. Wall
 clock per case: 0.047 s (`ny = 16`, coarsest `dt`) to 76.4 s (`ny = 512`), 161 s
 of compute in total, so the 900 s / 2400 s caps were never approached. **Only one
-Mac was used**, which is not the intent: mini-2 was saturated by another fleet
-job for the whole window and `mac-run --host auto` placed both buckets on mini-1.
-That matters more than it looks — see §7.4.
+Mac was used** for the gated set, which is not the intent: mini-2 was saturated by
+another fleet job when the buckets were dispatched and `mac-run --host auto`
+placed both on mini-1. It is also, as it turns out, immaterial — §7.4 shows that
+every number here is bit-identical on mini-1, mini-2 and `x86_64-unknown-linux-gnu`.
+
+**All 11 cases were re-run, not only gate 2's six.** Gates 1 and 3 did not change
+and did not need to, but their committed records had gone stale against `main`
+(§7.4), so they were regenerated too. Their reported figures are unchanged to
+every digit this README quotes.
 
 ### Gate 1 — spatial order: **PASS**
 
@@ -651,7 +661,7 @@ not a substitute for the Mach sweep that weakness asks for.
 
 ---
 
-### 7.4 Second target: `x86_64-unknown-linux-gnu` — and a surprise about the Macs
+### 7.4 Second target — and the stale record it turned up
 
 Every committed number of this benchmark's predecessor came from
 `aarch64-apple-darwin`, and the number that made it FAIL (`3.8619e-13` of `U`) sat
@@ -663,58 +673,62 @@ for digit by `x86_compare.py`. Records in `out/x86/`, table in
 `out/x86/compare.txt`. **None of it is gated** — `sweep.py` scores `out/json/`
 only.
 
-**The gated result reproduces exactly.** Every one of the 11 gated records from
-`Elizabeths-Mac-Mini` is **bit-identical** to its `x86_64` counterpart: all 512
-cells of the `ny = 512` profile, all 16 of every `ny = 16` profile, the `θ` and
-`δ₁` samples to the last bit, hence identical fitted orders 2.0026 / 2.0013 /
-2.0004, 3.0176 / 3.0099 / 3.0070 and 0.499969, and identical non-gated
-diagnostics down to `max |Δρ|/ρ₀ = 1.374e-12`. That is a stronger result than
-expected and it is the right one to expect: `rustc` does not contract `f64`
-multiply-add by default, so IEEE-754 arithmetic is reproducible across these two
-targets, and the solver's reductions are evidently order-stable (re-running the
-Linux ladder under `RAYON_NUM_THREADS=2`, matching what `mac-run` sets, changes
-nothing).
+**The gated result is bit-identical across every machine tried.** All 11 gated
+records from `Elizabeths-Mac-Mini` match their `x86_64-unknown-linux-gnu`
+counterparts *exactly*: all 512 cells of the `ny = 512` profile, all 16 of every
+`ny = 16` profile, every `θ` and `δ₁` sample to the last bit, hence identical
+fitted orders 2.0026 / 2.0013 / 2.0004, 3.0176 / 3.0099 / 3.0070 and 0.499969,
+and identical non-gated diagnostics down to `max |Δρ|/ρ₀ = 1.374e-12`. Running
+the superseded `ny = 32` ladder on `Elizabeths-Mac-Mini-2` as well gives the same
+bits again, and running the Linux ladder under `RAYON_NUM_THREADS = 2` rather
+than the default changes nothing. So in this case `f64` is reproducible across
+both Macs, Linux/x86-64 and thread count — which is what one should expect, since
+`rustc` does not contract `f64` multiply-add by default.
 
-**The predecessor's committed digits do not, and the cause is not the
-architecture.** On the superseded `ny = 32` ladder the committed records disagree
-with `x86_64` from the second rung onward:
+**The predecessor's committed digits are the one thing that does not reproduce,
+and the cause is not the machine.** On the superseded `ny = 32` ladder at `T₃`:
 
-| rung, `T₃` | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|
-| committed (`Elizabeths-Mac-Mini-2`) | 2.290825e-10 | 2.852929e-11 | 3.523606e-12 | 4.003542e-13 | 3.861944e-13 |
-| `x86_64-unknown-linux-gnu` | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 |
-| `Elizabeths-Mac-Mini`, re-run here | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 |
-| relative difference | 6e-6 | 3e-4 | 4e-3 | 3.8 % | **53 %** |
+| rung | 1 | 2 | 3 | 4 | 5 | 5-rung fit | per-rung fit |
+|---|---|---|---|---|---|---|---|
+| committed (`out/superseded_ny32/`) | 2.290825e-10 | 2.852929e-11 | 3.523606e-12 | 4.003542e-13 | 3.861944e-13 | **2.4580** | 3.0113 |
+| mini-1, mini-2 and `x86_64` today | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 | **2.3412** | 3.0084 |
+| relative difference | 6e-6 | 3e-4 | 4e-3 | 3.8 % | **53 %** | | |
 
-Row 2 and row 3 are **bit-identical to each other**. So the divergence is not
-`aarch64` against `x86_64` at all — it is **`Elizabeths-Mac-Mini-2` against both
-`Elizabeths-Mac-Mini` and `x86_64-unknown-linux-gnu`**, on the same source at the
-same commit, run the same way (`RAYON_NUM_THREADS=2`, release). The re-run on
-mini-1 is in `out/hostcmp/`, produced by the same six commands as the committed
-set; mini-1 reports `rustc 1.100.1 (20ddd0171 2026-11-25)`, 12 cores, Apple M6.
-**What differs on mini-2 is not established here** — a different toolchain
-revision on that host is the obvious candidate and the one to check first, but
-this goal did not get a window on mini-2 to test it (that Mac was saturated by
-another fleet job for the entire run; see the FOLLOWUP). It is recorded as an open
-question, not diagnosed.
+The `examples/bench_stokes_first/` directory is byte-identical between the
+predecessor's branch tip `8bce9f5` and the `main` commit `43b1469` that merged it,
+so the example did not change. `crates/` did: `git diff 8bce9f5 43b1469 --
+crates/` is **+1201 / −95 lines**, `crates/cfd_solver/src/lib.rs` alone +443/−95,
+which is the rework that *"put the shear work and the Fourier flux in one
+conservative viscous energy flux"* (`eabf27d`, merged as `f8f318e`). It landed on
+`main` **after** the predecessor ran its sweep and **before** its branch was
+merged, and the records were never regenerated.
 
-**What this costs, and what it does not.** The disagreement grows monotonically as
-the quantity shrinks: 6e-6 relative at `2.3e-10`, 4e-3 at `3.5e-12`, 3.8 % at
-`4e-13`, and **53 %** at the bottom, where `x86_64` and mini-1 even give a
-Richardson order of `−0.615` for the finest pair — the difference *grows* as `dt`
-falls, which no convergent scheme does, and which is unambiguous evidence of
-arithmetic noise. So the superseded gate's **FAIL reproduced but its failing digit
-did not**: the 5-rung fit at `T₃` is **2.3412** on mini-1 and on `x86_64` against
-the committed **2.4580**, both outside `[2.70, 3.30]`, neither a number worth
-quoting. Re-scored with the §4.2 rule the same three sets give **3.0113**
-(committed), **3.0084** (mini-1), **3.0084** (`x86_64`).
+That is a hypothesis until it is run, so it was run. A binary built from the
+predecessor's own commit `8bce9f5` — on `x86_64-unknown-linux-gnu`, with
+`rustc 1.96.1`, i.e. a different target *and* a different toolchain from the
+`aarch64` / `rustc 1.100.1` that produced them — reproduces the committed records
+**bit-for-bit: 0 of 192 profile cells differ, at every one of the three sample
+times**, while differing from today's build in **192 of 192**. Records in
+`out/hostcmp/x86_64-linux_at-8bce9f5/`.
 
-Which is the argument for the rule, stated in the strongest available form: a
-number below `10⁻¹²` of `U` in this benchmark is not reproducible even between two
-nominally identical machines, so it must not be allowed to enter a fit. Everything
-gate 2 now reports sits above that line, and gates 1 and 3 never went near it.
+**So the finding is not a portability problem, it is a staleness problem.**
+`out/json/` had drifted out of date with the crate it measures, silently, because
+a benchmark branch was merged after `main` moved underneath it. The drift is
+confined to the last bits — the `L2` errors against `erfc` agree to 7 significant
+figures, gate 1's fitted orders are unchanged to four decimals and gate 3's
+exponent is unchanged to six, which is what one wants from a change to the *energy*
+flux in a momentum-only gate — but it is exactly large enough to move a quantity
+sitting on the round-off floor by 53 %, and with it a five-point fit from 2.4580 to
+2.3412. Both are outside `[2.70, 3.30]`; neither was ever a number worth quoting.
 
-Recorded as §5 weakness 8.
+This PR re-ran **all 11** gated cases against current `main`, so `out/json/` is now
+current. Nothing stops it drifting again, and this benchmark has no guard that
+would notice: that is a FOLLOWUP, and §5 weakness 8.
+
+Which also leaves the rule of §4.2 standing on a better argument than the one it
+was written with: a quantity below `10⁻¹²` of `U` in this benchmark can move by
+half its own size under a change that moves every gated number by less than one
+part in `10⁶`. It must not be allowed into a fit.
 
 ---
 

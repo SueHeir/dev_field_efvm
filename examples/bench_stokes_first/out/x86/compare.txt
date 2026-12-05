@@ -68,17 +68,26 @@ HOST-TO-HOST: the same superseded ny = 32 ladder re-run per machine
   (committed = the predecessor's records, made on Elizabeths-Mac-Mini-2)
   t = 5.0000e-03 s
     Elizabeths-Mac-Mini    1.101606e-08, 1.358304e-09, 1.686338e-10, 2.100915e-11, 2.609475e-12   all-5 3.0102   per-rung(5) 3.0102
+    Elizabeths-Mac-Mini-2  1.101606e-08, 1.358304e-09, 1.686338e-10, 2.100915e-11, 2.609475e-12   all-5 3.0102   per-rung(5) 3.0102
+    x86_64-linux_at-8bce9f5 1.101606e-08, 1.358303e-09, 1.686335e-10, 2.100498e-11, 2.605285e-12   all-5 3.0107   per-rung(5) 3.0107
     committed(mini-2)      1.101606e-08, 1.358303e-09, 1.686335e-10, 2.100498e-11, 2.605285e-12   all-5 3.0107   per-rung(5) 3.0107
     x86_64-linux           1.101606e-08, 1.358304e-09, 1.686338e-10, 2.100915e-11, 2.609475e-12   all-5 3.0102   per-rung(5) 3.0102
   t = 1.0000e-02 s
     Elizabeths-Mac-Mini    1.571076e-09, 1.950607e-10, 2.429739e-11, 3.038243e-12, 3.196142e-13   all-5 3.0531   per-rung(4) 3.0048
+    Elizabeths-Mac-Mini-2  1.571076e-09, 1.950607e-10, 2.429739e-11, 3.038243e-12, 3.196142e-13   all-5 3.0531   per-rung(4) 3.0048
+    x86_64-linux_at-8bce9f5 1.571075e-09, 1.950592e-10, 2.429478e-11, 3.005077e-12, 3.334873e-13   all-5 3.0424   per-rung(4) 3.0096
     committed(mini-2)      1.571075e-09, 1.950592e-10, 2.429478e-11, 3.005077e-12, 3.334873e-13   all-5 3.0424   per-rung(4) 3.0096
     x86_64-linux           1.571076e-09, 1.950607e-10, 2.429739e-11, 3.038243e-12, 3.196142e-13   all-5 3.0531   per-rung(4) 3.0048
   t = 2.0000e-02 s
     Elizabeths-Mac-Mini    2.290839e-10, 2.853785e-11, 3.538008e-12, 3.852851e-13, 5.901954e-13   all-5 2.3412   per-rung(3) 3.0084
+    Elizabeths-Mac-Mini-2  2.290839e-10, 2.853785e-11, 3.538008e-12, 3.852851e-13, 5.901954e-13   all-5 2.3412   per-rung(3) 3.0084
+    x86_64-linux_at-8bce9f5 2.290825e-10, 2.852929e-11, 3.523606e-12, 4.003542e-13, 3.861944e-13   all-5 2.4580   per-rung(3) 3.0113
     committed(mini-2)      2.290825e-10, 2.852929e-11, 3.523606e-12, 4.003542e-13, 3.861944e-13   all-5 2.4580   per-rung(3) 3.0113
     x86_64-linux           2.290839e-10, 2.853785e-11, 3.538008e-12, 3.852851e-13, 5.901954e-13   all-5 2.3412   per-rung(3) 3.0084
   Elizabeths-Mac-Mini: rustc | 1.100.1 | (20ddd0171 | 2026-11-25) | 12 | Apple | M6
+  Elizabeths-Mac-Mini-2: rustc | 1.100.1 | (20ddd0171 | 2026-11-25) | 12 | Apple | M6 | 27.2.1
+  Elizabeths-Mac-Mini-2_ny16: rustc | 1.100.1 | (20ddd0171 | 2026-11-25) | 12 | Apple | M6 | 27.2.1
+  x86_64-linux_at-8bce9f5: built | from | 8bce9f5 | (predecessor | branch | tip), | x86_64-unknown-linux-gnu | rustc | 1.96.1 | (31fca3adb | 2026-06-26)
 
 NON-GATED round-off diagnostics (max over every run of each set)
   x86_64  ny=16 ladder: max u_top/U 5.8822e-06, max Mach 2.5163e-06, max |dT| 4.775e-10 K, max |drho|/rho0 1.374e-12
