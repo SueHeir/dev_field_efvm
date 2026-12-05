@@ -237,6 +237,26 @@ def rank_invariance(rows: list[dict], bands: dict) -> list[dict]:
 
 
 # ── plots ────────────────────────────────────────────────────────────────────
+def _tidy_log_x(ax, hs):
+    """Label the actual mesh rungs instead of matplotlib's decade minor ticks.
+
+    Each ladder spans barely one decade (h goes 6.25e-2 -> 3.9e-3 over five
+    levels), and in that regime the default LogFormatter labels minor ticks too:
+    `4x10^-3`, `6x10^-3`, `10^-2`, `2x10^-2` ... all printed on top of one
+    another, which is what the first committed version of these plots did. One
+    tick per rung is both readable and more informative, since the rungs are the
+    only x values that exist.
+    """
+    from matplotlib.ticker import FixedFormatter, FixedLocator, NullFormatter
+
+    hs = sorted({float(h) for h in hs})
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.xaxis.set_minor_locator(FixedLocator([]))
+    ax.xaxis.set_major_locator(FixedLocator(hs))
+    ax.xaxis.set_major_formatter(FixedFormatter([f"{h:.3g}" for h in hs]))
+    ax.tick_params(axis="x", labelsize=6.5, rotation=45)
+
+
 def plot_all(rows: list[dict], data: dict, bands: dict) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -275,6 +295,7 @@ def plot_all(rows: list[dict], data: dict, bands: dict) -> None:
             ax.set_yticks([])
             continue
         ax.set_title(f"{pid}\nrho error, full domain (formal order {formal:g})", fontsize=9)
+        _tidy_log_x(ax, r["hs"])
         ax.set_xlabel("cell size h [m]")
         ax.set_ylabel("discretization error in rho")
         ax.grid(True, which="both", alpha=0.22)
@@ -296,6 +317,8 @@ def plot_all(rows: list[dict], data: dict, bands: dict) -> None:
             ax.loglog(rr["hs"], [e0 * (h / h0) ** 2 for h in rr["hs"]], "--",
                       color=C["ref"], lw=1.0, label="slope 2")
     ax.set_title(f"{FOREST_PATH}\nrho L1, p4est 2:1 jump, 1/2/4 MPI ranks", fontsize=9)
+    if forest_ranks and rr:
+        _tidy_log_x(ax, rr["hs"])
     ax.set_xlabel("coarse-half cell size h [m]")
     ax.set_ylabel("L1 error in rho")
     ax.grid(True, which="both", alpha=0.22)
@@ -303,16 +326,20 @@ def plot_all(rows: list[dict], data: dict, bands: dict) -> None:
 
     # observed-order-vs-h panel (Roy Fig. 8 style)
     ax = axes[5]
+    mid_ticks = []
     for pid, marker in zip(UNIFORM_PATHS, ["o", "s", "^", "v"]):
         r = by.get((pid, 1, "interior", "rho", "l1"))
         if not r:
             continue
         mids = [math.sqrt(a * b) for a, b in zip(r["hs"], r["hs"][1:])]
+        mid_ticks = mids if len(mids) > len(mid_ticks) else mid_ticks
         ax.semilogx(mids, r["orders"], marker + "-", lw=1.4, ms=5, label=pid)
     for y in (1.0, 2.0):
         ax.axhline(y, color=C["ref"], lw=0.9, ls="--")
     ax.set_title("observed order vs mesh level (rho, L1, interior)\n"
                  "flat = asymptotic range reached", fontsize=9)
+    if mid_ticks:
+        _tidy_log_x(ax, mid_ticks)
     ax.set_xlabel("cell size h [m] (pair midpoint)")
     ax.set_ylabel("observed order p")
     ax.set_ylim(0, 3)
