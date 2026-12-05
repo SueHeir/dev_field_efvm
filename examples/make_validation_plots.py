@@ -545,7 +545,7 @@ def write_index():
         # bench_oblique_shock likewise owns its README and plots via its own
         # sweep.py; only the index row lives here. Keep it in step with
         # validation/manifest.toml.
-        '| [bench_oblique_shock](bench_oblique_shock/README.md) | analytical (exact θ–β–M relation + oblique-shock jumps) | full | PASS — 11/11; Δβ +0.023/−0.001/+0.001/−0.000° at n_x=64→384 and |Δβ|≤0.004° across the M–θ matrix, jumps ≤0.13%; the stated 1e-4 residual drop is reached by only 2 of 11 (see README) |',
+        '| [bench_oblique_shock](bench_oblique_shock/README.md) | analytical (Anderson2006 2nd ed. Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8), by equation number) | full (ONE case, one coarse grid, fixed step budget) | PASS — 8/8 bands; M=3, θ=20°, n_x=64, 8000 fixed RK3 steps: Δβ +0.0228° (band 0.25°), p₂/p₁ +0.006%, ρ₂/ρ₁ +0.038%, M₂ +0.029% (band 2%). The β extraction spread, 0.175°, EXCEEDS Δβ and is the honest bar. ONE UNREFINED GRID — no grid-convergence claim. |',
         "",
         "## Verifications (self-consistency, not physical validation)",
         "",

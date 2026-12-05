@@ -173,14 +173,26 @@ def write_results(d: dict, checks: list[dict], ok: bool, steady_ok: bool, steady
     L.append(f"| M₂ | {me['m2']:.5f} | {ex['m2']:.5f} "
              f"(Eqs. 2.6/2.8) | {er['m2_rel']:+.3%} |")
     L.append("")
-    L.append(f"The exact M₂ by the independent normal-shock-plus-rotation route is "
-             f"{ex['m2_rotation_route']:.12f}, against {ex['m2']:.12f} from Eqs. (2.6)/(2.8) — "
-             f"a difference of {abs(ex['m2'] - ex['m2_rotation_route']):.2e}.\n")
+    dm2 = abs(ex["m2"] - ex["m2_rotation_route"])
+    if dm2 == 0.0:
+        L.append(f"The gated exact M₂ = {ex['m2']:.12f} comes from Eqs. (2.6)/(2.8); the "
+                 f"independent normal-shock-plus-rotation route gives the same value to every "
+                 f"digit the JSON records. The real bound on their agreement is the unit test "
+                 f"`oblique::tests::the_two_m2_routes_agree`, which requires < 1e-12 over "
+                 f"M ∈ {{1.8, 2, 3, 5, 8}} × θ ∈ {{1, 5, 10, 15, 20}}° — this line cannot "
+                 f"resolve better than the JSON's own precision.\n")
+    else:
+        L.append(f"The exact M₂ by the independent normal-shock-plus-rotation route is "
+                 f"{ex['m2_rotation_route']:.12f}, against {ex['m2']:.12f} from "
+                 f"Eqs. (2.6)/(2.8) — a difference of {dm2:.2e}.\n")
     L.append("## Bands\n")
     L.append("| # | check | value | band | verdict |\n|---|---|---|---|---|")
     for c in checks:
         val = c["fmt"].format(c["value"])
-        L.append(f"| {c['id']} | {c['what']} | {val} | {c['band']} | "
+        # `what` contains |...| absolute-value bars, which would split the
+        # markdown table cell; escape them.
+        what = c["what"].replace("|", "\\|")
+        L.append(f"| {c['id']} | {what} | {val} | {c['band']} | "
                  f"{'**PASS**' if c['ok'] else '**FAIL**'} |")
     L.append("")
     L.append(f"**{'PASS' if ok else 'FAIL'}: {sum(c['ok'] for c in checks)}/{len(checks)} "
@@ -293,7 +305,21 @@ def plot(d: dict) -> None:
         cut = 0.75 * run["steps"]
         ax.axvspan(cut, run["steps"], color="orange", alpha=0.15,
                    label=f"last quarter: drift {run['beta_drift_deg_last_quarter']:.2e}°")
-        ax.legend(fontsize=8)
+        # Zoom on the band. The first sample or two are far off-scale while the
+        # wave is still forming; showing them compresses the settled region to a
+        # flat line and hides the thing this panel exists to show.
+        lo = min(ex["beta_deg"] - 1.5 * BAND_BETA_DEG, float(bh[:, 2].min()))
+        hi = max(ex["beta_deg"] + 1.5 * BAND_BETA_DEG, 0.0)
+        ax.set_ylim(max(lo, ex["beta_deg"] - 1.5 * BAND_BETA_DEG),
+                    ex["beta_deg"] + 1.5 * BAND_BETA_DEG)
+        n_off = int((bh[:, 2] < ex["beta_deg"] - 1.5 * BAND_BETA_DEG).sum()
+                    + (bh[:, 2] > ex["beta_deg"] + 1.5 * BAND_BETA_DEG).sum())
+        if n_off:
+            ax.text(0.98, 0.04, f"{n_off} early sample(s) off-scale below\n"
+                                f"(wave still forming)",
+                    transform=ax.transAxes, ha="right", va="bottom", fontsize=7.5,
+                    color="dimgray")
+        ax.legend(fontsize=8, loc="lower left")
     ax.set_title("(c) measured β during the march — did it settle?", fontsize=10)
     ax.set_xlabel("RK3 step")
     ax.set_ylabel("β (deg)")
