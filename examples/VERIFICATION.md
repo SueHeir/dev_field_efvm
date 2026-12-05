@@ -826,13 +826,24 @@ The load-bearing ones:
 
 **Where the evidence lives:** [`bench_mms_viscous_operator`](bench_mms_viscous_operator/README.md),
 with its declarative entry in [`validation/manifest.toml`](../validation/manifest.toml)
-(`mms_viscous_operator_crossvalidation`) and its row in
-[`VALIDATION.md`](VALIDATION.md). By this repo's own split that is where it
-belongs — it compares the code against a closed-form reference it did not
-produce, so it is a *validation* entry, not software/harness verification. It is
-recorded here as well because it is the gate that answers two of this file's own
-"what is not verified here" bullets, and because the goal that created it asked
-for a row here.
+(`mms_viscous_operator_crossvalidation`) and its registry fragment
+[`bench_mms_viscous_operator/bench.toml`](bench_mms_viscous_operator/bench.toml),
+from which [`VALIDATION.md`](VALIDATION.md) is generated. By this repo's own
+split that is where it belongs — it compares the code against a closed-form
+reference it did not produce, so it is a *validation* entry, not
+software/harness verification. It is recorded here as well because it is the
+gate that answers two of this file's own "what is not verified here" bullets,
+and because the goal that created it asked for a row here.
+
+**Caveat on the index, stated rather than hidden:** `VALIDATION.md` does not yet
+carry the generated row, because `tools/registry.py` cannot run on this tree at
+all — three fragments that are not this benchmark's are broken on `main`
+(`examples/bench_prandtl_meyer/` has no `bench.toml`, and
+`bench_sedov_blast/bench.toml` points at a band and quotes a literal that its
+own `sweep.py` and README no longer contain), and the generator is
+all-or-nothing by design. The fragment here was proved to resolve by driving
+`registry.py`'s own readers over it alone; the rendered row is quoted in the
+benchmark's README §4.1.
 
 **Evidence tier:** closed-form analytic reference. The continuum Newtonian
 stress tensor `τ_ij = μ(∂_ju_i + ∂_iu_j) − ⅔μδ_ij∇·u` and the viscous energy
@@ -850,12 +861,23 @@ Sutherland `μ(T)`) × two input variants. Formal order 2.
 **Result: PASS** — 32/32 order gates and 26 non-vacuity checks, nothing
 WITHHELD, no band widened. 1.930–2.017 fitted / 1.992–2.003 finest-pair for
 `∇·τ`; 1.879–1.890 / 1.964–1.978 for the shear work; 1.905–2.017 / 1.976–2.003
-for conduction and for the total. Relative error 1.0e-4 to 1.1e-3 at N = 128.
-Run 2026-12-05 on mini-1 and mini-2 (`aarch64-apple-darwin`, release),
+for conduction and for the total. Over **every** one of the 32 gates the fitted
+order lies in [1.872, 2.017] and the finest-pair order in [1.959, 2.003], and
+all 32 L2 ladders are strictly monotone. Relative error 1.0e-4 to 1.1e-3 at
+N = 128. Run 2026-12-05 on mini-1 and mini-2 (`aarch64-apple-darwin`, release),
 concurrently. The reconstructed flux divergence is **bitwise** the `rhs` that
 `cfd_solver::assemble_viscous` writes, at all 2 396 672 owned cells of the
 ladder, in each case — which is what makes it evidence about the shipped
 operator rather than about a copy of it.
+
+**Re-verified on `main` @ 6c11274**, 129 commits after the run above: every
+committed `ladder.*`, `summary.*` and `verdicts.*` file reproduces
+**byte-identically** on both Macs, and `sweep.py`'s independent NumPy
+recomputation still agrees to 4.515e-10 against its 1e-9 tolerance. The C3
+negative control was re-applied on the same tree and still takes the gate out
+in exactly the same way (8 of 57 checks fail, all `work`, relative error
+1.0000, `energy` still PASS at 2.0303), with the corrupted file restored and
+its md5 verified equal to the committed one afterwards.
 
 **Why it exists.** `bench_mms_order`'s viscous half is self-consistent by
 construction: its analytic source is derived from a model of the viscous

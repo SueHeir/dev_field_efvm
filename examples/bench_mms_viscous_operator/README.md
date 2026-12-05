@@ -188,6 +188,102 @@ The `analytic-grad` variant gives 1.872–2.017 fitted / 1.959–2.003 finest-pa
 across the same 16 checks — all PASS. Every one of the 32 L2 ladders is strictly
 monotone, and every one used all 5 points (none was round-off limited).
 
+### Re-verified again on `main` @ 6c11274 — 129 commits later, not one digit moved
+
+The branch was then rebased a second time, over **129 commits** of `main` (AUSM+-up,
+`cfd_diag::convergence`, the per-bench validation registry, four landed
+benchmarks), and re-run on both Macs: `trig3d-uniform` + `taylor-green-uniform`
+on mini-1 with a forced rebuild (10 s), `trig3d-stretched` +
+`trig3d-stretched-sutherland` on mini-2 (12 s), concurrently.
+
+`ladder.mac1.csv`, `ladder.mac2.csv`, `ladder.mac.csv`, the three `summary.*.csv`
+and the three `verdicts.*.txt` came back **byte-identical** to the committed
+ones — the git diff for this commit shows no change to any of them, which is the
+proof. `main` touched `cfd_solver/src/lib.rs` only to add the AUSM+-up
+constructors, so the viscous operator is the same code; the re-run is what makes
+that checkable rather than asserted. `sweep.py --tag mac`'s independent NumPy
+recomputation also reproduces to the digit (worst disagreement **4.515e-10**
+against the 1e-9 tolerance, and both committed plots regenerate byte-identically).
+
+Two things *were* fixed on this tree, and neither moves a number:
+
+* **Eight clippy errors.** The repo gained a
+  `cargo +1.96.1 clippy --workspace --all-targets -- -D warnings` gate while
+  this branch was parked, and seven `needless_range_loop`s in this benchmark's
+  own `field.rs`/`main.rs` were failing it (the eighth was in the new code
+  below). They are mechanical `iter_mut().enumerate()` rewrites that preserve
+  the loop order exactly, which is why the numbers above are unchanged.
+  `bench_oblique_shock` still fails the same gate with two `unnecessary_cast`
+  errors; that is `main`'s, is untouched here, and is reported as a follow-up.
+* **A machine-readable copy of the verdict.** The binary now also writes
+  `results/gate.<tag>.json`: the declared bands (with the interval restated as
+  centre ± tolerance, computed in the binary rather than written down), the
+  per-gate record for all 32 order gates, the non-vacuity measurements
+  aggregated to their **worst** value over the cases the invocation ran, the
+  tally, and `pass`. `merge_tags.py` merges the two hosts' copies with the bands
+  **asserted equal** — a differing band would mean the two halves were not the
+  same gate — taking the worse of the two for every aggregate and the AND for
+  `pass`, so the merge cannot improve the result.
+
+  That file exists because `main`'s per-bench validation registry
+  (`tools/registry.py`) will not let a row type a number in: every number must
+  be read, at generate time, out of a committed result file of the benchmark's
+  own, beside the band it was gated against. This benchmark wrote CSVs and prose
+  and kept no band next to any number, so there was nothing a fragment could
+  honestly read. [`bench.toml`](bench.toml) is now that fragment, and it is
+  fully derived — no `quote`, not one literal — with its PASS/FAIL word taken
+  from the gate's own `pass` field, so the index goes red by itself if this
+  operator ever drifts out of band.
+
+  `extremes` in that file carries the worst fitted and finest-pair order **in
+  both directions** over every gate (fitted **[1.872, 2.017]**, finest-pair
+  **[1.959, 2.003]**, all 32 monotone), so the index quotes one pair of numbers
+  that means all 32 rather than a chosen case.
+
+**One caveat, stated plainly:** `python3 tools/registry.py index` cannot be run
+on this tree, so `examples/VALIDATION.md` does **not** yet carry this row. Three
+registry fragments that are not this benchmark's are broken on `main` —
+`examples/bench_prandtl_meyer/` has no `bench.toml` at all (while
+`VALIDATION.md` carries a `bench_prandtl_meyer` row, so that file is already
+stale), and `bench_sedov_blast/bench.toml` points at a `BANDS.G5_energy_drift`
+its own `sweep.py` no longer defines and quotes a `1.3e-16` its own README no
+longer contains. The generator is all-or-nothing by design, so it exits 2 and
+writes nothing. The fragment here was proved to resolve by driving
+`registry.py`'s own readers over it alone; the rendered row is in §4.1 below. It
+will appear in the index the moment those three are fixed, with no further edit
+here. Reported as a follow-up rather than patched, because patching another
+benchmark's row would mean inventing its numbers.
+
+### 4.1 The row this benchmark contributes, as the generator renders it
+
+> **PASS** — 32 of 32 order gates and 26 of 26 non-vacuity checks, nothing
+> WITHHELD. Over **every** gate the fitted order lies in [1.872, 2.017] and the
+> order from the two finest levels in [1.959, 2.003] (bands 0.3 and 0.25 about
+> formal order 2); worst relative error at N = 128 is 1.05e-3 of the reference
+> field's own L2. The shear work `div(tau.u)` is gated SEPARATELY from the total
+> viscous energy flux, because at `mu = 0.25`, `T ~ 300 K` conduction is four
+> orders larger: 1.890 on the Taylor-Green case (live mixed derivatives, `tau`
+> entirely off-diagonal) and 1.880 on the stretched mesh with Sutherland
+> `mu(T)`. The object measured is the shipped operator, not a copy: the
+> reconstructed flux divergence is **bitwise** the `rhs`
+> `cfd_solver::assemble_viscous` writes, at all 9586688 owned cells of the
+> ladder (bitwise identical). Non-vacuity: stretched meshes really stretch
+> (worst min(y,z) spacing ratio 3.739, need >= 2), the closed-form algebra
+> matches a 4th-order finite difference of itself to 2.1e-11 (tol 1e-07), the
+> Taylor-Green plane-wave series equals its product form to 4.4e-16 (tol
+> 1e-12), and no ladder point is round-off limited — the smallest error/floor
+> ratio anywhere is 1.80e6 against the declared 100x margin. Negative control
+> C3 reproduces the historical defect (drop `tau.u` from the energy flux):
+> `work` collapses to -0.1783 at relative error 1.0000 while the **total**
+> energy flux still PASSES at 2.0303 — which is why the two are gated apart.
+
+Every number in that paragraph was read out of `results/gate.mac.json` or
+`results/verdicts.C3-no-shear-work.txt` at render time. `9586688` is the
+bitwise-identity cell count summed over the four cases (2 396 672 each);
+`1.80e6` is the smallest error/floor ratio anywhere on the ladder, which is a
+stricter statement than §4's "1.1e7 to 2.1e8 at N = 128" because it includes the
+coarse levels.
+
 ### The ladders themselves (`stencil`, inner region, L2 at N = 8/16/32/64/128, then the pairwise orders)
 
 | case | quantity | L2 | pairwise order |
@@ -272,6 +368,35 @@ passed with, and this gate now catches it.
 
 Equally, the controls show the gate is *specific*: `cond` is untouched by all
 four corruptions, as it must be, since none of them touches the Fourier flux.
+
+### C3 re-run on `main` @ 6c11274 — the control still bites, to the digit
+
+The four controls above were measured on the earlier tree, so C3 — the one the
+whole design rests on — was re-applied on the rebased tree, on mini-1, by the
+same method: corrupt the **remote** copy of `crates/cfd_solver/src/lib.rs`
+(`let energy = stress·ū − heat` → `let energy = -heat;`), force a rebuild,
+measure the N = 8/16/32 sub-ladder, restore the file, and rebuild the pristine
+operator so no later job on that host can inherit the corrupted binary. The
+committed tree was never touched: md5 of `crates/cfd_solver/src/lib.rs`
+**`d710a7842fefc74b68fbf92f32ad6d66`** before, `da557b4f58e3dda336f56333a57aec6a`
+corrupted, and **`d710a7842fefc74b68fbf92f32ad6d66`** again after — equal to the
+local file's md5. (That differs from the `4ff8f096…` in
+`results/negative_control.md`, because `main` added the AUSM+-up constructors to
+the same file; the viscous operator itself is unchanged.)
+
+Result, [`results/summary.C3-recheck.csv`](results/summary.C3-recheck.csv) and
+[`results/verdicts.C3-recheck.txt`](results/verdicts.C3-recheck.txt): **8 of 57
+checks fail, all of them `work`**, in all four cases, at a relative error of
+exactly **1.0000** — and every `mom`, `cond` and `energy` check still PASSES,
+`energy` at **2.0303**. Every column of `summary.C3-recheck.csv` is identical to
+the committed `summary.C3-no-shear-work.csv`. The gate still rejects the
+historical defect, and the total energy flux still does not.
+
+The control's own machine-readable record is
+[`results/gate.C3-recheck.json`](results/gate.C3-recheck.json): `"pass": false`,
+`order_gates_pass: 24` of 32. That file is committed on purpose — it is the one
+piece of evidence here produced by an operator that is **not** the shipped one,
+and it is labelled as such by its tag.
 
 ## 6. What this found: the operator does not converge at a ghost-adjacent face
 
@@ -367,6 +492,18 @@ Three things follow, and none of them is hidden:
   the operator's behaviour near round-off.
 * **`cargo test` covers a 16³ level only.** The full ladder is the binary, and
   `validation/run.sh` runs it in the `full` set, not on every push.
+* **This row is not in `examples/VALIDATION.md` yet**, through no fault of this
+  fragment: three other benchmarks' registry fragments are broken on `main` and
+  `tools/registry.py` is all-or-nothing (§4). Until they are fixed, the index a
+  sceptic reads first does not list this gate — `validation/manifest.toml`,
+  `VERIFICATION.md` and this README do. The fragment was proved to resolve by
+  driving `registry.py`'s own readers over it alone, which is weaker evidence
+  than a green `registry.py check`.
+* **`gate.<tag>.json` is the same run's own output, not a second opinion.** It
+  makes the index non-drifting and the verdict self-reddening; it adds nothing
+  to the *independence* of the measurement. The independent layers are still
+  `field.rs`'s closed-form algebra against its own finite differences, and
+  `sweep.py`'s NumPy recomputation of both sides.
 
 
 ## 8. Reproducing it
@@ -402,3 +539,46 @@ mac-run --host mini-2 --pull examples/bench_mms_viscous_operator/results -- \
    ./target/release/bench_mms_viscous_operator trig3d-stretched trig3d-stretched-sutherland --tag mac2'
 python3 examples/bench_mms_viscous_operator/merge_tags.py mac mac1 mac2
 ```
+
+`merge_tags.py` writes `gate.mac.json` as well as the three text files, and
+exits non-zero rather than merging if the two hosts were gated against different
+bands or ran different ladders.
+
+The first command above — the one `validation/run.sh` runs verbatim in its
+`full` set — was executed on mini-1 on the committed tree: **57 checks, 0 not
+passing, exit 0, 17 s** for all four cases and both variants on one host, with
+every file written into the git-ignored `out/` and nothing in `results/`
+touched. (57 rather than the merged tag's 58, because the Taylor–Green
+plane-wave identity is one check per *run* and the merged tag holds one copy
+from each host.)
+
+### Two traps in that recipe, both of which have already faked a result here
+
+1. **A stale binary.** `mac-run` syncs with `rsync -a`, which preserves the
+   local mtime; if the remote copy's `crates/` was edited in place by an earlier
+   job — which is exactly what the negative controls do — cargo's fingerprint
+   can see a source file *older* than the binary and skip the rebuild, so the
+   next run silently executes the previous job's binary. That happened on the
+   first re-run attempt during the original work: it reproduced the `C4`
+   control's numbers from a tree whose `lib.rs` md5 matched the pristine file.
+   Every command above therefore `touch`es the sources it depends on before
+   `cargo build`, and the C3 re-run rebuilds the pristine operator again at the
+   end so nothing is left behind on that host.
+2. **Two hosts pulling the same directory.** Both commands `--pull` the *same*
+   `results/` directory, and each pull copies back that host's **whole** copy of
+   it — including the other host's files as they were at upload time. Run
+   concurrently, the later pull therefore overwrites the earlier host's fresh
+   output with a stale copy of it. That is not hypothetical: on the run recorded
+   here, mini-2's pull silently replaced mini-1's brand-new `gate.mac1.json`
+   with the previous run's version, and it was caught only because the merge
+   then failed on a missing key. It is invisible for the three text files,
+   because both hosts' copies of the other host's CSVs are byte-identical to
+   begin with — which is precisely what makes it dangerous. Either run the two
+   hosts **sequentially**, or re-pull each host's own files afterwards:
+
+   ```bash
+   # mini-1's own result, pulled without going through a mac-run slot
+   R=compute/work/dev_field_efvm-$(basename "$PWD")
+   rsync -a mini-1:$R/examples/bench_mms_viscous_operator/results/gate.mac1.json \
+            examples/bench_mms_viscous_operator/results/gate.mac1.json
+   ```
