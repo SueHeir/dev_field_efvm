@@ -562,7 +562,7 @@ Checkouts" above. Revisions:
 
 | repo | revision | note |
 |---|---|---|
-| `dev_field_efvm` | `ce54a79a` | this branch merged onto `origin/main` `e56f97c`, 2026-12-05; `da60f9e` (2026-07-06) used for the stale-checkout reproduction |
+| `dev_field_efvm` | `40dea6ab` | this branch's tip, merged onto `origin/main` `6c11274`, 2026-12-05; `ce54a79a` is the commit inside it that moves the pin, and `da60f9e` (2026-07-06) is what the stale-checkout reproduction used |
 | `field` | `2d9e56c8` | `origin/main`, 2026-12-05 — **now the pinned revision**; was `5c1dc207`, before that `f2d1f575`, and `8732e027` before that, all on the same day |
 | `grass` | `becbc61e` | `origin/main`, 2026-07-21 — already the pinned revision, unchanged |
 
@@ -574,7 +574,7 @@ one `git+...#becbc61e` and one `path+.../grass/crates/...`), and
 | configuration | errors | breakdown |
 |---|---|---|
 | **A** — `dev_field_efvm` `da60f9e` (path-dep vintage) with fresh `../field` `2d9e56c8` and `../grass` `becbc61e` as siblings. This is the reporter's setup. | **26** (25 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 1 `cfd_boundary/src/lib.rs` |
-| **B** — today's tree (`ce54a79a`) with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, `../grass` `becbc61e`. | **30** (29 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 3 `cfd_boundary/src/lib.rs` |
+| **B** — today's tree (`ce54a79a`, the pin-bump commit) with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, `../grass` `becbc61e`. | **30** (29 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 3 `cfd_boundary/src/lib.rs` |
 
 Both rows were re-measured on 2026-12-05 against FIELD `2d9e56c8`, each in its
 own empty `CARGO_TARGET_DIR`; `ASSERT_A_RC=1`, `CHECK_A_RC=101`,
@@ -677,7 +677,7 @@ regardless of build order, flags, parallelism or target-directory state, which
 is why it and not an error tally is what CI gates.
 
 **The fix, verified from a clean clone pair.** `git clone` of this repo into an
-otherwise empty directory, with `cargo` fetching FIELD `5c1dc207` and GRASS
+otherwise empty directory, with `cargo` fetching FIELD `2d9e56c8` and GRASS
 `becbc61e` from their git sources itself — no sibling directories anywhere, no
 `[patch]` — then the single-copy assertion, a release build of the whole
 workspace with all targets, and the whole test suite. Every exit code below was
@@ -689,17 +689,20 @@ read from `$?` directly, never through a pipe:
 | no siblings, no `.cargo/config.toml` | `ls` of the clone's parent shows `repo` only; `ls .cargo` → *No such file or directory* | same |
 | single-copy, serial graph | `ASSERT_RC=0` (9 crates) | `ASSERT_RC=0` (9 crates) |
 | `cargo build --release --workspace --all-targets --locked` | `BUILD_RC=0` (78 units compiled) | `BUILD_RC=0` (78 units compiled) |
-| `cargo test --release --workspace --locked` | `TEST_RC=0` — 55 binaries, **210 passed, 0 failed** | `TEST_RC=0` — 55 binaries, **210 passed, 0 failed** |
+| `cargo test --release --workspace --locked` | `TEST_RC=0` — 55 binaries, **215 passed, 0 failed** | `TEST_RC=0` — 55 binaries, **215 passed, 0 failed** |
 | single-copy, `mpi_backend` graph | `ASSERT_MPI_RC=0` (10 crates) | n/a |
-| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0` (14 further units), `TEST_MPI_RC=0` — 64 binaries, **217 passed, 0 failed** | **not run**: elizabeth-hpc has no p4est, so `field_p4est`'s build script cannot run there |
+| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0` (14 further units), `TEST_MPI_RC=0` — 64 binaries, **222 passed, 0 failed** | **not run**: elizabeth-hpc has no p4est, so `field_p4est`'s build script cannot run there |
 | the five p4est test targets named explicitly (`p4est_cutcell`, `p4est_euler`, `p4est_isentropic_vortex_order`, `p4est_muscl`, `p4est_regrid`) | `TEST_P4EST_RC=0` — 5 binaries, **7 passed, 0 failed** | n/a |
 
-Both hosts cloned `ce54a79a`, which is the commit that moves the pin, straight
-from GitHub by branch name; the commits after it in this branch change only this
-README and one comment block in `Cargo.toml`, and both single-copy assertions
-were re-run on that final tree — `ASSERT_FINAL_RC=0` (9 crates, serial) and
-`ASSERT_FINAL_MPI_RC=0` (10 crates, `mpi_backend`), both against the committed
-lock with `--locked`. The `mpi_backend` arm used mini-1's `P4EST_PREFIX=~/compute/opt/p4est`
+Both hosts cloned `40dea6ab`, pushed to GitHub and fetched back by branch name —
+not a working copy, and not the bare pin-bump commit. Only this README changes
+after it. The clone is the whole proof: cargo had to resolve FIELD and GRASS from
+their git sources with nothing on disk to help it. The run was repeated at this tip
+(rather than only at `ce54a79a`, the commit that moves the pin) because merging
+`origin/main` in between brought two example `main.rs` files with it, which
+changes the build and test surface; it also raises the passed counts from 210
+to 215 serial and 217 to 222 under `mpi_backend`, all from benchmark work that
+landed on `main` while this branch was being verified. The `mpi_backend` arm used mini-1's `P4EST_PREFIX=~/compute/opt/p4est`
 (p4est 2.8.7, installed on both minis 2026-12-04); that arm is **Mac-only** here,
 which is also why the serial arm is the one with two hosts. The lock's git
 sources, read out of the fresh clone rather than asserted:
@@ -709,14 +712,11 @@ source = "git+https://github.com/SueHeir/field.git?branch=main#2d9e56c8c289c57c1
 source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
 ```
 
-Test counts from a Mac and from Linux agree exactly — same 55 binaries, same 210
+Test counts from a Mac and from Linux agree exactly — same 55 binaries, same 215
 passed — so nothing here is sensitive to the last bits of floating point; the
 64-vs-55 binary count is the nine p4est/MPI test targets the feature set adds,
-not a difference between hosts. (Both are one higher than the 54/63 an earlier
-revision of this table recorded, because `main` has since added one more binary
-target, `bench_cfl_dt_agreement`; the passed counts are unchanged, since the new
-target carries no `#[test]`.) The whole mini-1 leg took 71 s of wall clock
-(`mac-run exit=0 host=mini-1 wall=71s`); that is **not** a from-scratch compile
+not a difference between hosts. The whole mini-1 leg took 76 s of wall clock
+(`mac-run exit=0 host=mini-1 wall=76s`); that is **not** a from-scratch compile
 time. The clone got its own empty `target/` (403 MB when done, 78 units
 compiled), but `RUSTC_WRAPPER=sccache` with the mini's shared cache served most
 of the codegen. Speed here is evidence about the cache, not about the build.
