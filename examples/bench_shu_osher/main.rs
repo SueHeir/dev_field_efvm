@@ -111,10 +111,19 @@ struct Exact {
     u2: f64,
     p2: f64,
     s: f64,
-    /// Post-shock entropy wavenumber: the upstream wave is compressed by exactly
-    /// the density ratio as it is swallowed, so k2 = k_up * rho2/rho1. See
-    /// README §6 for the derivation.
+    /// Post-shock sound speed and the speed of the backward-running acoustic
+    /// wave train the shock leaves behind it.
+    a2: f64,
+    c_a: f64,
+    /// Post-shock ENTROPY wavenumber: the upstream wave is compressed by exactly
+    /// the density ratio as it is swallowed, so k2 = k_up * rho2/rho1.
     k2: f64,
+    /// Post-shock ACOUSTIC wavenumber. The shock emits both families at the same
+    /// temporal period T = lambda_up/s; a train emitted by a source moving at s
+    /// and travelling at c has wavelength |c - s|*T, hence k = k_up*s/(s - c).
+    /// With c = u2 this reproduces k2, which is the check that the two agree.
+    /// See README §6.
+    k_a: f64,
     x0: f64,
     t_ref: f64,
 }
@@ -152,7 +161,10 @@ impl Exact {
             u2,
             p2,
             s,
+            a2: (gamma * p2 / rho2).sqrt(),
+            c_a: u2 - (gamma * p2 / rho2).sqrt(),
             k2: k_up * rho2 / rho1,
+            k_a: k_up * s / (s - (u2 - (gamma * p2 / rho2).sqrt())),
             x0: cfg.f("problem.x_shock_initial"),
             t_ref: cfg.f("problem.t_reference"),
         }
@@ -456,57 +468,77 @@ fn json_field(json: &str, key: &str) -> Option<String> {
 
 // ─── The wave fit ───────────────────────────────────────────────────────────
 
-/// Least-squares fit of `rho ~ c0 + c1*(x - xm) + A*cos(k x) + B*sin(k x)` over
-/// the cells whose centroid lies in [lo, hi]. The linear term absorbs the slowly
-/// varying post-shock mean so it cannot leak into the wave amplitude.
+/// Least-squares fit of the post-shock density over the cells whose centroid
+/// lies in [lo, hi], to the TWO wave families the shock actually leaves behind:
 ///
-/// Returns (amplitude, phase, n_points, rms_residual). `phase` is defined by
-/// `A cos(kx) + B sin(kx) = amp * cos(k x - phase)`, i.e. `phase = atan2(B, A)`.
-fn fit_wave(x: &[f64], rho: &[f64], k: f64, lo: f64, hi: f64) -> (f64, f64, usize, f64) {
+///   rho ~ c0 + c1*(x - xm)
+///         + Ae*cos(ke x) + Be*sin(ke x)      (entropy, advecting at u2)
+///         + Aa*cos(ka x) + Ba*sin(ka x)      (acoustic, travelling at u2 - a2)
+///
+/// Both wavenumbers come from the exact jump relations; neither is fitted. The
+/// acoustic term is NOT optional book-keeping: the two families overlap over the
+/// whole window (README §6), and omitting it leaves a residual as large as the
+/// entropy amplitude itself, so a one-mode fit does not measure the entropy wave
+/// at all. The linear term absorbs the slowly varying post-shock mean.
+///
+/// Returns (entropy amplitude, entropy phase, acoustic amplitude, n, rms), with
+/// `Ae cos(ke x) + Be sin(ke x) = amp * cos(ke x - phase)`.
+fn fit_waves(x: &[f64], rho: &[f64], ke: f64, ka: f64, lo: f64, hi: f64) -> WaveFit {
+    const M: usize = 6;
     let idx: Vec<usize> = (0..x.len()).filter(|&i| x[i] >= lo && x[i] <= hi).collect();
-    assert!(idx.len() >= 16, "wave-fit window holds only {} cells", idx.len());
+    assert!(idx.len() >= 4 * M, "wave-fit window holds only {} cells", idx.len());
     let xm = 0.5 * (lo + hi);
-    let basis = |xi: f64| [1.0, xi - xm, (k * xi).cos(), (k * xi).sin()];
+    let basis = |xi: f64| {
+        [1.0, xi - xm, (ke * xi).cos(), (ke * xi).sin(), (ka * xi).cos(), (ka * xi).sin()]
+    };
 
-    // Normal equations, solved by Gaussian elimination with partial pivoting.
-    let mut a = [[0.0f64; 4]; 4];
-    let mut b = [0.0f64; 4];
+    // Normal equations, solved by Gauss-Jordan with partial pivoting.
+    let mut m = [[0.0f64; M + 1]; M];
     for &i in &idx {
         let g = basis(x[i]);
-        for r in 0..4 {
-            for c in 0..4 {
-                a[r][c] += g[r] * g[c];
+        for r in 0..M {
+            for c in 0..M {
+                m[r][c] += g[r] * g[c];
             }
-            b[r] += g[r] * rho[i];
+            m[r][M] += g[r] * rho[i];
         }
     }
-    let mut m = [[0.0f64; 5]; 4];
-    for r in 0..4 {
-        m[r][..4].copy_from_slice(&a[r]);
-        m[r][4] = b[r];
-    }
-    for col in 0..4 {
-        let piv = (col..4).max_by(|&p, &q| m[p][col].abs().total_cmp(&m[q][col].abs())).unwrap();
+    for col in 0..M {
+        let piv = (col..M).max_by(|&p, &q| m[p][col].abs().total_cmp(&m[q][col].abs())).unwrap();
         m.swap(col, piv);
         assert!(m[col][col].abs() > 1e-300, "singular wave-fit normal equations");
-        for r in 0..4 {
+        for r in 0..M {
             if r == col {
                 continue;
             }
             let f = m[r][col] / m[col][col];
-            for c in col..5 {
+            for c in col..=M {
                 m[r][c] -= f * m[col][c];
             }
         }
     }
-    let c: Vec<f64> = (0..4).map(|r| m[r][4] / m[r][r]).collect();
+    let c: Vec<f64> = (0..M).map(|r| m[r][M] / m[r][r]).collect();
     let mut ss = 0.0;
     for &i in &idx {
         let g = basis(x[i]);
-        let f: f64 = (0..4).map(|r| c[r] * g[r]).sum();
+        let f: f64 = (0..M).map(|r| c[r] * g[r]).sum();
         ss += (rho[i] - f) * (rho[i] - f);
     }
-    (c[2].hypot(c[3]), c[3].atan2(c[2]), idx.len(), (ss / idx.len() as f64).sqrt())
+    WaveFit {
+        amp_e: c[2].hypot(c[3]),
+        phase_e: c[3].atan2(c[2]),
+        amp_a: c[4].hypot(c[5]),
+        n: idx.len(),
+        rms: (ss / idx.len() as f64).sqrt(),
+    }
+}
+
+struct WaveFit {
+    amp_e: f64,
+    phase_e: f64,
+    amp_a: f64,
+    n: usize,
+    rms: f64,
 }
 
 fn wrap_pi(mut d: f64) -> f64 {
@@ -666,8 +698,10 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
     // over the identical interval.
     let f_lo = ex.x_contact() + cfg.f("gate.wave_window_margin_contact");
     let f_hi = x_frozen - cfg.f("gate.wave_window_margin_shock");
-    let (amp_c, ph_c, n_fit, rms_c) = fit_wave(&case.x, &case.rho, ex.k2, f_lo, f_hi);
-    let (amp_r, ph_r, _, rms_r) = fit_wave(&fine.x, &fine.rho, ex.k2, f_lo, f_hi);
+    let fc = fit_waves(&case.x, &case.rho, ex.k2, ex.k_a, f_lo, f_hi);
+    let fr = fit_waves(&fine.x, &fine.rho, ex.k2, ex.k_a, f_lo, f_hi);
+    let (amp_c, ph_c, n_fit, rms_c) = (fc.amp_e, fc.phase_e, fc.n, fc.rms);
+    let (amp_r, ph_r, rms_r) = (fr.amp_e, fr.phase_e, fr.rms);
     let ratio = amp_c / amp_r;
     let (lo4, hi4) = (cfg.f("gate.amp_ratio_min"), cfg.f("gate.amp_ratio_max"));
     push(
@@ -721,11 +755,19 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
     println!("# bench_shu_osher — Shu & Osher (1989) Example 8");
     println!("# gated grid N = {n_gated} (dx = {dx:.6}); reference grid N = {n_ref}");
     println!(
-        "# exact RH: rho2 = {:.9}, u2 = {:.9}, p2 = {:.9}, s = {:.9}, k2 = {:.9}",
-        ex.rho2, ex.u2, ex.p2, ex.s, ex.k2
+        "# exact RH: rho2 = {:.9}, u2 = {:.9}, p2 = {:.9}, a2 = {:.9}, s = {:.9}",
+        ex.rho2, ex.u2, ex.p2, ex.a2, ex.s
+    );
+    println!(
+        "# post-shock wave families: entropy c = {:.9}, k = {:.9}; acoustic c = {:.9}, k = {:.9}",
+        ex.u2, ex.k2, ex.c_a, ex.k_a
     );
     println!("# contact (left edge of the wave train) at x = {:.6}", ex.x_contact());
     println!("# wave-fit rms residual: gated {rms_c:.3e}, reference {rms_r:.3e}");
+    println!(
+        "# acoustic family (k_a = {:.6}, NOT gated): gated amplitude {:.5}, reference {:.5}",
+        ex.k_a, fc.amp_a, fr.amp_a
+    );
     println!();
     println!("{:<4} {:<8} {:<14} {:<20} {}", "gate", "verdict", "value", "band", "quantity");
     for r in &rows {
