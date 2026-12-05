@@ -352,28 +352,67 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 
 ## Results
 
-**NOT YET MEASURED — no verdict is claimed.** The 30-case sweep has been
-generated and dispatched (`sweep.py start --hosts mini-1,mini-2 --jobs 6`) but
-had not returned when this was written: both Mac minis were at 4/4 `mac-run`
-slots with other fleet jobs, and the two shards are queued behind them. Nothing
-in this repo should cite a Billig standoff number until the table below is
-filled in from a completed run.
+**NO VERDICT. All five Mach points are `WITHHELD` because the sweep is
+incomplete.** This section records a snapshot of a run that was still going when
+it was written; it is committed so the harness's own output is on the record, not
+because it is evidence about the solver.
 
-What *is* established, and does not depend on the run:
+What happened, exactly. The 30-case sweep was dispatched to the Mac minis first,
+as the track requires (`sweep.py start --hosts mini-1,mini-2 --jobs 6`). Both
+minis sat at **4/4 `mac-run` slots** with other fleet jobs for 20 minutes without
+a slot opening, so the shards were cancelled and the sweep was re-dispatched to
+the local queue instead:
 
-- the reference, its coefficients, its supporting Mach range and its accuracy
-  claim, all read out of the primary paper — see
-  [Provenance](#provenance--read-out-of-the-primary-source);
-- the pass band and what brackets it;
-- the measurement procedure, the steadiness gate, the four-grid Richardson
-  criterion and the three carbuncle diagnostics, all implemented and compiling
-  (`cargo check --release --bin bench_billig_standoff`, clean on
-  x86_64-unknown-linux-gnu).
+```
+qsub -N billig_sweep_local -q build -- cargo build --release --bin bench_billig_standoff \
+    && python3 examples/bench_billig_standoff/sweep.py exec --jobs 12 --tags <all 30>
+```
 
-When the sweep completes, `sweep.py graph` writes `data/summary.csv`,
-`data/summary.md` and the five figures in `plots/`, and the markdown table from
-`data/summary.md` is pasted in below. Any Mach point that is `UNSTEADY` or
-carbuncle-flagged is recorded `WITHHELD` — not averaged into a PASS.
+**Host for every number below: `elizabeth-hpc`, `x86_64-unknown-linux-gnu`,
+release, 12-way.** Not a Mac. The `host` column in `data/case_*.csv` reads
+`local` because `MAC_RUN_HOST` is unset off a Mac. Re-running the whole sweep on
+one Mac mini is a tracked follow-up — a grid-convergence ladder must come from
+one machine, and these rows are from a different one than the goal specifies.
+
+Snapshot at the moment of writing — 8 of 30 cases returned, the `R/Δx = 40` cases
+at roughly 4 700 steps and the `R/Δx = 80` cases at roughly 1 000:
+
+```
+    M    Billig      r=10      r=20      r=40      r=80   verdict   reason
+    3    0.6485    0.9343        --        --        --   WITHHELD  missing grids [20, 40, 80]
+    4    0.5168    0.7475    0.6601        --        --   WITHHELD  missing grids [40, 80]
+    6    0.4395    0.6369    0.5532        --        --   WITHHELD  missing grids [40, 80]
+    8    0.4152    0.6307        --        --        --   WITHHELD  missing grids [20, 40, 80]
+   10    0.4045    0.6251    0.5011        --        --   WITHHELD  missing grids [40, 80]
+
+VALIDATION: 0 PASS, 0 FAIL, 5 WITHHELD out of 5 Mach points
+```
+
+Two things this snapshot *does* establish, and one it does not.
+
+- **The gate refuses to report a number it has not earned.** Every Mach point
+  with an incomplete ladder is `WITHHELD`, not quietly compared on whatever grids
+  happened to finish. That is the behaviour the design claims, exercised.
+- **The coarse-grid standoff is strongly over-predicted and falling with
+  refinement**, which is the expected signature of a first-order scheme on a
+  staircase immersed body: at M = 6, `Δ/R` goes 0.6369 → 0.5532 against the
+  correlation's 0.4395 (+44.9 % → +25.9 %). A first-order sequence halving its
+  error per refinement would land near the correlation in the Richardson limit —
+  **but that is a projection from two points, not a result**, and it is exactly
+  what the four-grid gate exists to accept or reject. Do not quote it.
+- It establishes **nothing** about whether this solver matches Billig. No row
+  here may be cited as agreement or disagreement.
+
+To finish: let `qsub` job `billig_sweep_local` drain (it writes `data/case_*.csv`
+into this directory), then re-run
+
+```bash
+BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
+    examples/bench_billig_standoff/sweep.py graph
+```
+
+which overwrites `data/summary.csv`, `data/summary.md` and the five figures in
+`plots/`, and paste the regenerated `data/summary.md` table in here.
 
 <!-- RESULTS -->
 

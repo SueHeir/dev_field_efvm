@@ -1,0 +1,6 @@
+mach,billig_delta_over_r,delta_over_r_r10,delta_over_r_r20,delta_over_r_r40,delta_over_r_r80,order_coarse_triplet,order_fine_triplet,richardson_coarse_triplet,richardson_fine_triplet,fine_grid_change,gci_fine,monotone,order_consistent,richardson_consistent,rel_err_finest,rel_err_richardson,steady_all_grids,carbuncle_suspect_finest,rough_cells_finest,asym_cells_finest,verdict,reason
+3.0,0.648542,0.934294,nan,nan,nan,nan,nan,nan,nan,nan,nan,False,False,False,nan,nan,True,,nan,nan,WITHHELD,"missing grids [20, 40, 80]"
+4.0,0.516829,0.747543,0.660135,nan,nan,nan,nan,nan,nan,nan,nan,False,False,False,nan,nan,True,,nan,nan,WITHHELD,"missing grids [40, 80]"
+6.0,0.439466,0.636924,0.553174,nan,nan,nan,nan,nan,nan,nan,nan,False,False,False,nan,nan,True,,nan,nan,WITHHELD,"missing grids [40, 80]"
+8.0,0.415219,0.630677,nan,nan,nan,nan,nan,nan,nan,nan,nan,False,False,False,nan,nan,True,,nan,nan,WITHHELD,"missing grids [20, 40, 80]"
+10.0,0.404454,0.625067,0.501069,nan,nan,nan,nan,nan,nan,nan,nan,False,False,False,nan,nan,True,,nan,nan,WITHHELD,"missing grids [40, 80]"
