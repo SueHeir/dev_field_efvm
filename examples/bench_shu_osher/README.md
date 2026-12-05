@@ -755,6 +755,7 @@ Linux and the re-run was on an Apple-silicon mini.
 | what | result |
 |---|---|
 | `cargo build --release --workspace --all-targets` (mini-2) | **exit 0** |
+| `cargo test --release --workspace` (mini-2) | **exit 0** — 284 passed, 0 failed, 3 ignored, 74 test binaries |
 | Rust `--gate`, rebuilt from the merged source | exit 1; `data/gate.log` **byte-identical** |
 | `sweep.py` re-derivation, all 38 verdicts | **identical, verdict for verdict, to the pre-merge run** |
 | `plots/shu_osher_density.png`, `plots/shu_osher_ladder.png` | regenerated **byte-identically** |
