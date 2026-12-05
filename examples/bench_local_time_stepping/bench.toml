@@ -1,0 +1,131 @@
+# Registry fragment for examples/bench_local_time_stepping/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# This benchmark commits no result JSON. It commits something equivalent: the
+# gate's own output, data/gate.log, written by `sweep.py --run` straight from
+# the binary, with every gated number printed beside the band it was gated
+# against. Every number this row quotes is read out of that file at generate
+# time (`log` + `re`), anchored on the gate's own labels and on which case
+# block it is in, so a gate that drifts, renames a quantity or stops printing
+# one is a non-zero exit rather than a stale row. Converting it to a result
+# JSON would be strictly better and is a follow-up; retyping the numbers here
+# would not be, and is the thing this generator exists to prevent.
+
+[bench]
+name = "bench_local_time_stepping"
+
+[[row]]
+manifest_id = "local_time_stepping_equivalence"
+table = "verifications"
+label = '''[bench_local_time_stepping](bench_local_time_stepping/README.md)'''
+col2 = '''local (per-cell CFL) time stepping reaches the same converged answer as global `dt`, faster on a stiff mesh, and is bitwise inert when off'''
+col3 = '''full (4 cases, one process, mini-1, main @ 4eafe63)'''
+evidence = "json"
+result = '''{verdict} — wedge/billig/stiff agree to {g1_wedge:~.1e} / {g1_billig:~.1e} / {g1_stiff:~.1e} relative (band {g1_wedge.band:~.0e}); β identical to {beta_deg:~.1e}°, Δ/R to {standoff_diff:~.1e} ({beta_cells:~.1e} and {standoff_cells:~.1e} cells of front position, band {beta_cells.band:.2f}); exact steady solution to {exact_stiff:~.2e} (band {exact_stiff.band:~.0e}); ×{wall_stiff:.2f} wall clock on the stiff viscous mesh (band ×{wall_stiff.band:.1f}); plugin absent vs disabled {inert}; {residual_csvs} committed residual histories, {byte_identical} over nine runs across mini-1, mini-2 and elizabeth-hpc. Wedge wall clock is only ×{wall_wedge:.2f} ({wedge_spread}) — reported, not gated, see README. {gates.in_band} of {gates.total} gated checks in band'''
+
+# G1 agreement, per case: the field difference between the global-dt and
+# local-dt marches, against the 1.0e-3 band printed on the same line.
+[row.value.g1_wedge]
+log = "data/gate.log"
+section = "case: oblique shock on a wedge"
+re = '''max over all 5 vars = ([0-9.eE+-]+)'''
+band_re = '''max over all 5 vars = [0-9.eE+-]+ +\(band ([0-9.eE+-]+)\)'''
+
+[row.value.g1_billig]
+log = "data/gate.log"
+section = "case: Billig bow-shock standoff on a cylinder"
+re = '''max over all 5 vars = ([0-9.eE+-]+)'''
+band_re = '''max over all 5 vars = [0-9.eE+-]+ +\(band ([0-9.eE+-]+)\)'''
+
+[row.value.g1_stiff]
+log = "data/gate.log"
+section = "case: stiff wall-clustered mesh, viscous"
+re = '''max over all 5 vars = ([0-9.eE+-]+)'''
+band_re = '''max over all 5 vars = [0-9.eE+-]+ +\(band ([0-9.eE+-]+)\)'''
+
+# G2 observable, per case, gated in cells of front position. The degrees and
+# the Delta/R difference the row actually quotes are the same measurement in
+# the units the reader wants, so they are read too and not gated twice.
+[row.value.beta_cells]
+log = "data/gate.log"
+section = "case: oblique shock on a wedge"
+re = '''diff = [0-9.eE+-]+ deg = ([0-9.eE+-]+) cells'''
+band_re = '''\(band ([0-9.eE+-]+) cells\)'''
+
+[row.value.beta_deg]
+log = "data/gate.log"
+section = "case: oblique shock on a wedge"
+re = '''diff = ([0-9.eE+-]+) deg'''
+gated = false
+
+[row.value.standoff_cells]
+log = "data/gate.log"
+section = "case: Billig bow-shock standoff on a cylinder"
+re = '''diff = [0-9.eE+-]+ = ([0-9.eE+-]+) cells'''
+band_re = '''\(band ([0-9.eE+-]+) cells\)'''
+
+[row.value.standoff_diff]
+log = "data/gate.log"
+section = "case: Billig bow-shock standoff on a cylinder"
+re = '''standoff Delta/R: global [0-9.eE+-]+ +local [0-9.eE+-]+ +diff = ([0-9.eE+-]+)'''
+gated = false
+
+# G5 exact: distance from the closed-form steady solution, the one case that
+# has one, against the band on the same line.
+[row.value.exact_stiff]
+log = "data/gate.log"
+section = "case: stiff wall-clustered mesh, viscous"
+re = '''distance from the exact steady solution: global [0-9.eE+-]+ +local ([0-9.eE+-]+)'''
+band_re = '''distance from the exact steady solution:.* +\(band ([0-9.eE+-]+)\)'''
+
+# G3 speedup: the ONE gated timing number, on the stiff case only.
+[row.value.wall_stiff]
+log = "data/gate.log"
+section = "case: stiff wall-clustered mesh, viscous"
+re = '''speedup to steadiness: steps x[0-9.]+ +wall-clock x([0-9.]+)'''
+band_re = '''\(band x([0-9.]+) wall-clock\)'''
+cmp = "ge"
+
+# The wedge's wall clock is a LOSS and is reported, not gated. It is read here
+# for the same reason it is in the README: a speedup table that quietly omits
+# the case where the method is slower is not evidence.
+[row.value.wall_wedge]
+log = "data/gate.log"
+section = "case: oblique shock on a wedge"
+re = '''speedup to steadiness: steps x[0-9.]+ +wall-clock x([0-9.]+)'''
+gated = false
+
+# G4 inert: the off-by-default claim, as the gate recorded it.
+[row.check.inert]
+log = "data/gate.log"
+re = '''bitwise identical \(absent vs disabled, ghosts included\): (\w+)'''
+equals = "true"
+pass_text = "bitwise identical"
+fail_text = "NOT bitwise identical"
+
+# How many residual histories this benchmark actually committed, counted from
+# the tree rather than stated.
+[row.count.residual_csvs]
+glob = "data/*_residual.csv"
+
+# A claim about nine runs across three hosts cannot be derived from one tree;
+# it is checked to be present, byte for byte, in this benchmark's own committed
+# gate log and README instead. `registry.py check --require-json` reports this
+# row as not fully derived because of these two.
+[row.quote.byte_identical]
+file = "data/gate.log"
+text = "BYTE-IDENTICAL run to run"
+
+[row.quote.wedge_spread]
+file = "README.md"
+text = "×0.86–×1.02 over nine runs"
+
+[row.verdict]
+kind = "log"
+log = "data/gate.log"
+re = '''OVERALL (PASS|FAIL|WITHHELD)'''
+equals = "PASS"
+

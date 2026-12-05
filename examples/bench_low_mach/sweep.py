@@ -804,49 +804,86 @@ def main() -> int:
     plot_asymptotic(ares, recs)
     splice_readme(readme_block(ares, recs, truncated, withheld))
 
-    print("\n=== independent re-evaluation of every declared band (case 1) ===")
+    # Every gated number, printed AND written to results/gate.log beside the
+    # band it was gated against. The log is a committed artefact for the same
+    # reason the JSONL records are: examples/bench_low_mach/bench.toml reads
+    # q, s and the worst L2 error out of it at index-generation time, so
+    # examples/VALIDATION.md quotes this gate's own output rather than a number
+    # retyped by hand. q and s are log-log fits ACROSS the five gated records,
+    # so they exist in no single record's JSON -- the fit has to be written
+    # down somewhere, and the honest place is the gate's own output.
+    out: list[str] = []
+
+    def emit(line: str = "") -> None:
+        out.append(line)
+        print(line)
+
+    emit("\n=== independent re-evaluation of every declared band (case 1) ===")
     ab = ares["band"]
-    print(
+    emit(
         f"A1 pressure exponent q = {ares['q']:.4f}  band "
         f"[{ab['pressure_exponent_lo']}, {ab['pressure_exponent_hi']}] "
         f"-> {'PASS' if ares['A1'] else 'FAIL'}"
     )
+    # The same A1 verdict as a one-sided deviation from the correct scaling.
+    # Identical arithmetic -- |q - centre| <= half-width IS lo <= q <= hi -- and
+    # it exists because the two-sided form cannot be re-derived downstream from
+    # one captured number and one captured band. Both the centre and the
+    # half-width come from the band declared in asymptotic.toml, so this line
+    # cannot drift from the band above: centre is where the CORRECT exponent is
+    # (q = 2, RR-3160 eq. 10-12), not where the measurement landed.
+    q_centre = 0.5 * (ab["pressure_exponent_lo"] + ab["pressure_exponent_hi"])
+    q_half = 0.5 * (ab["pressure_exponent_hi"] - ab["pressure_exponent_lo"])
+    emit(
+        f"A1 |q - {q_centre:g}| = {abs(ares['q'] - q_centre):.4f}  band {q_half:g} "
+        f"(the same band, centred on the correct scaling q = {q_centre:g}) "
+        f"-> {'PASS' if ares['A1'] else 'FAIL'}"
+    )
     if ares["godunov_confirmed"]:
-        print(
+        emit(
             f"   >>> CONFIRMED Godunov O(M) pressure mode: q <= "
             f"{ab['pressure_exponent_godunov_max']} (RR-3160 Prop. 3.1 / eq. 24)"
         )
-    print(
+    emit(
         f"A2 velocity exponent s = {ares['s']:.4f}  requires s >= "
         f"{ab['velocity_exponent_lo']} -> {'PASS' if ares['A2'] else 'FAIL'}"
     )
     if ares["inverse_mach_confirmed"]:
-        print(
+        emit(
             f"   >>> CONFIRMED inverse-Mach error growth: s <= "
             f"{ab['velocity_exponent_inverse_mach_max']} (s = -1 is exactly 1/M)"
         )
-    print(
+    emit(
         f"A3 worst L2 error      = {ares['worst_err']:.4e} limit "
         f"{ab['velocity_error_max']} -> {'PASS' if ares['A3'] else 'FAIL'}"
     )
-    print(
+    emit(
         f"   reported, NOT gated: exponent of the excess over the well-prepared "
         f"gamma*M^2 pedestal = {ares['q_excess']:.4f} "
         f"(NaN = the excess changes sign, i.e. no systematic O(M) mode)"
     )
-    print(
+    emit(
         f"   reported, NOT gated: |C| <= {ares['c_bound']:.3e} for a spurious C*M mode; "
         f"it would overtake the gamma*M^2 pedestal only below M ~ {ares['mach_needed']:.2e}"
     )
+    emit(
+        f"   runs gated: {len(ares['rows'])} of {len(recs)} usable records; "
+        f"{sum(r['steps'] for r in recs)} RK3 steps over the whole sweep"
+    )
     if truncated:
-        print(f"WITHHELD: {len(truncated)} truncated run(s), excluded from every fit")
+        emit(f"WITHHELD: {len(truncated)} truncated run(s), excluded from every fit")
     if withheld:
-        print(
+        emit(
             f"WITHHELD: {len(withheld)} ungated robustness run(s) absent: {withheld}  "
             "(context, not the gate)"
         )
-    print("\nCase 2 (Gresho ladder): WITHHELD, not run here -- separate goal.")
-    print(f"\nOVERALL: {'PASS' if ares['pass'] else 'FAIL'}")
+    emit("\nCase 2 (Gresho ladder): WITHHELD, not run here -- separate goal.")
+    emit(f"\nOVERALL: {'PASS' if ares['pass'] else 'FAIL'}")
+    # Written last so a crash in the gate above leaves no log claiming a verdict.
+    # No wall clock, no host and no path goes in here: this file has to be
+    # byte-reproducible by `--merge-only` from the committed records alone, or
+    # `registry.py check` would go red on a re-gate that measured nothing new.
+    (RESULTS / "gate.log").write_text("\n".join(out).strip() + "\n", encoding="utf-8")
     print(f"plot written to {PLOTS / 'asymptotic.png'}, README block spliced")
     # A truthfully recorded FAIL is a successful *measurement*; the exit code
     # still reports the gate, so CI and validation/run.sh see it.

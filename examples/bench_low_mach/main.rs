@@ -484,7 +484,6 @@ fn run_case(cfg: &Config, group: &str, mach: f64, n: usize, max_secs: Option<f64
             cfl: cfg.run.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: true,
         }));
     app.prepare();
 

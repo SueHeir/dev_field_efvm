@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "VTK structured-grid output for the CFD state."
+description = "VTK structured-grid output, requested-time snapshots, and the long-run benchmark case recorder."
 
 [dependencies]
 field_core.workspace = true
@@ -12,11 +12,12 @@ grass_app.workspace = true
 grass_scheduler.workspace = true
 cfd_state.workspace = true
 cfd_eos.workspace = true
-# The residual probe is a *scheduled* plugin, so it needs the solver's
-# `SolverState` / `RkStage` to tell a completed step from an RK substage. This
-# makes a cycle with cfd_solver's `cfd_output` **dev**-dependency, which Cargo
-# permits (dev-dependency cycles do not affect the build graph of either lib);
-# `cargo build -p cfd_output` and `cargo test -p cfd_solver` both resolve.
+# The residual probe is a *scheduled* plugin, and the snapshot writer has to read
+# the clock and the requested output times, so both need the solver's
+# `SolverState` / `RkStage` / `TimeTarget`. This makes a cycle with cfd_solver's
+# `cfd_output` **dev**-dependency, which Cargo permits (dev-dependency cycles do
+# not affect the build graph of either lib); `cargo build -p cfd_output` and
+# `cargo test -p cfd_solver` both resolve.
 cfd_solver.workspace = true
 
 [dev-dependencies]

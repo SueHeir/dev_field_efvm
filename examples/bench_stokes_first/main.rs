@@ -171,7 +171,6 @@ fn build_app(ny: usize, dt: f64) -> App {
             cfl: CFL,
             fixed_dt: Some(dt),
             viscous: true,
-            muscl: false,
         }));
     app.add_resource(Viscosity::Constant(MU));
     app.prepare();

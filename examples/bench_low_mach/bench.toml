@@ -1,0 +1,135 @@
+# Registry fragment for examples/bench_low_mach/ -- see tools/registry.py.
+#
+# This file is the ONLY place this benchmark appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, bands and
+# weaknesses stay in validation/manifest.toml under the `manifest_id` below.
+#
+# WHY THE NUMBERS COME OUT OF A LOG AND NOT OUT OF THE RESULT JSON. The three
+# gated quantities are not fields of any one record. A1's q and A2's s are
+# log-log fits ACROSS the five gated records, and A3's worst error is a max over
+# them; no single JSON carries any of the three, and this generator cannot fit a
+# line. So `sweep.py` writes every gated number into
+# `results/gate.log` beside the band it was gated against, and this fragment
+# reads them from there -- the same arrangement bench_local_time_stepping uses.
+# The log is reproducible from the committed records alone with
+#
+#   examples/bench_low_mach/sweep.py --merge-only
+#
+# and carries no wall clock, host or path, so a re-gate that measures nothing
+# new rewrites it byte for byte.
+#
+# The per-run records are committed too (results/asymptotic-*.jsonl, counted
+# below rather than stated), so the fit is re-derivable from this tree without
+# a Mac or the cluster -- which is what `--merge-only` does.
+
+[bench]
+name = "bench_low_mach"
+
+[[row]]
+manifest_id = "low_mach_asymptotic_scaling"
+table = "validations"
+label = '''[bench_low_mach](bench_low_mach/README.md) (case 1, asymptotic)'''
+col2 = '''analytical (Guillard & Viozat RR-3160 / Comput. Fluids 28(1):63-86, low-Mach asymptotic expansion, by equation number)'''
+col3 = '''full ({records} cases, {n_gated} of them gated; shards fan across both Macs)'''
+evidence = "json"
+result = '''{verdict} — q = {q:.4f} against a band of q = {q_centre:g} ± {q_dev.band:g} declared before the run, s = {s:+.4f} (requires >= {s.band}), worst relative L2 velocity error {worst:~.3e} (limit {worst.band}); {gates.in_band} of {gates.total} gated checks in band over {steps} RK3 steps. **Reach is bounded:** the well-prepared IC puts a gamma*M^2 pedestal under A1, so the PASS means "no spurious O(M) mode with \|C\| > {c_bound:~.1e}", not low-Mach consistency; such a mode would overtake the pedestal only below M ~ {mach_needed:~.0e}. The benchmark's own pre-run prediction (q ~ 1, a FAIL) was NOT borne out and is left on the record. {reproductions} — bit-identical in physics every time, with only `wall_s` and the host assignment moving, and `plots/asymptotic.png` byte-identical; placement is covered in all three shapes (all-on-mini-1, split, all-on-mini-2) and they agree field for field. **Cross-architecture:** the whole declared set was also run on elizabeth-hpc (`x86_64-unknown-linux-gnu`) and compared per-target by `x86_compare.py` — {x86} — but **1 of those 15 runs (ungated, N = 128, M = 0.003) hit the 1800 s cap and is WITHHELD**, so the gated row is cross-architecture while the full declared set has no x86_64 verdict. Gresho ladder WITHHELD — named in the README as the follow-on rung, and a separate goal.'''
+
+# ── A1: the pressure-fluctuation scaling exponent ────────────────────────────
+# Read twice from the same gate, deliberately. The gate's primary line states
+# the two-sided band it was declared with, `[1.8, 2.2]`, which cannot be
+# re-derived downstream from one captured number and one captured bound; the
+# second line states the identical verdict as |q - centre| <= half-width. The
+# fit itself (`q`) is ungated HERE because the deviation below is what carries
+# the band -- gating both would count A1 twice in `gates.total`.
+[row.value.q]
+log = "results/gate.log"
+re = '''A1 pressure exponent q = ([0-9.eE+-]+)'''
+gated = false
+
+[row.value.q_centre]
+log = "results/gate.log"
+re = '''A1 \|q - ([0-9.]+)\|'''
+gated = false
+
+[row.value.q_dev]
+log = "results/gate.log"
+re = '''A1 \|q - [0-9.]+\| = ([0-9.eE+-]+)'''
+band_re = '''A1 \|q - [0-9.]+\| = [0-9.eE+-]+ +band ([0-9.eE+-]+)'''
+cmp = "abs_le"
+
+# ── A2: the velocity-error scaling exponent, one-sided ───────────────────────
+# s >= -0.2. The FAIL mode this guards is inverse-Mach error growth (s -> -1),
+# which is why the band is one-sided and why a large POSITIVE s is not a
+# failure.
+[row.value.s]
+log = "results/gate.log"
+re = '''A2 velocity exponent s = ([0-9.eE+-]+)'''
+band_re = '''requires s >= (-?[0-9.eE+-]+)'''
+cmp = "ge"
+
+# ── A3: the degenerate-pass guard ────────────────────────────────────────────
+# A scheme that annihilates the vortex shows small pressure fluctuations and a
+# flat error curve, so it would pass A1 and A2 on nothing. A3 requires the
+# solution still to BE the vortex.
+[row.value.worst]
+log = "results/gate.log"
+re = '''A3 worst L2 error += ([0-9.eE+-]+)'''
+band_re = '''A3 worst L2 error +=.* limit ([0-9.eE+-]+)'''
+cmp = "le"
+
+# ── Reported, never gated: how much power A1 actually has ────────────────────
+# The bound on a spurious C*M mode, and the Mach number below which such a mode
+# would overtake the well-prepared pedestal. Both are derived from this sweep's
+# own numbers by the gate, and no band for either was declared before the run,
+# so neither is gated -- declaring one now from these numbers is the
+# band-fitting this benchmark refuses to do.
+[row.value.c_bound]
+log = "results/gate.log"
+re = '''\|C\| <= ([0-9.eE+-]+)'''
+gated = false
+
+[row.value.mach_needed]
+log = "results/gate.log"
+re = '''below M ~ ([0-9.eE+-]+)'''
+gated = false
+
+[row.value.n_gated]
+log = "results/gate.log"
+re = '''runs gated: ([0-9]+) of'''
+gated = false
+
+[row.value.steps]
+log = "results/gate.log"
+re = '''([0-9]+) RK3 steps over the whole sweep'''
+gated = false
+
+# How many per-run records this benchmark actually committed, counted from the
+# tree rather than asserted. The gate log's own "of 15 usable records" is a
+# second, independent statement of the same number; if a record is deleted the
+# two disagree and `--merge-only` rewrites the log, so the row cannot keep
+# quoting a case count the tree no longer has.
+[row.count.records]
+glob = "results/asymptotic-*.jsonl"
+
+# Two claims that are true of a HISTORY of runs rather than of this tree: no
+# single checkout can derive "reproduced six times on six bases" or the
+# cross-architecture comparison, because the earlier bases and the x86_64 fits
+# are not in it. They are checked to be present, byte for byte, in this
+# benchmark's own write-up instead, which is why
+# `registry.py check --require-json` reports this row as quoted rather than
+# fully derived. The x86_64 RECORDS are committed (results/x86/) and
+# `x86_compare.py` re-derives the comparison from them with no Macs and no
+# cluster; what is quoted is its conclusion, not its data.
+[row.quote.reproductions]
+file = "README.md"
+text = "Reproduced end-to-end **seven times on seven different bases**"
+
+[row.quote.x86]
+file = "README.md"
+text = "all three gated verdicts PASS on both targets"
+
+[row.verdict]
+kind = "log"
+log = "results/gate.log"
+re = '''OVERALL (PASS|FAIL|WITHHELD)'''
+equals = "PASS"
