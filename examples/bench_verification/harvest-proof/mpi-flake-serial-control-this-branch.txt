@@ -1,0 +1,5 @@
+MINE binary: /home/suehr/projects/worktrees/fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/target/debug/deps/cfd_solver-d217ac695f0cd774
+MINE SERIAL RESULT runs=12 deaths=0 codes=[]
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+

@@ -1,0 +1,80 @@
+STATUS: start sod:hllc1:N100 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:hllc1:N100 stop_reason=reached_t_out steps=108 t_final=2.000000e-1 wall=0.003s us_per_step=26.8 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:hllc1:N200 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:hllc1:N200 stop_reason=reached_t_out steps=217 t_final=2.000000e-1 wall=0.011s us_per_step=49.2 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:hllc1:N400 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:hllc1:N400 stop_reason=reached_t_out steps=436 t_final=2.000000e-1 wall=0.034s us_per_step=78.8 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:hllc1:N800 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:hllc1:N800 stop_reason=reached_t_out steps=875 t_final=2.000000e-1 wall=0.131s us_per_step=149.3 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:muscl_rk3:N100 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:muscl_rk3:N100 stop_reason=reached_t_out steps=108 t_final=2.000000e-1 wall=0.012s us_per_step=108.1 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:muscl_rk3:N200 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:muscl_rk3:N200 stop_reason=reached_t_out steps=217 t_final=2.000000e-1 wall=0.040s us_per_step=183.0 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:muscl_rk3:N400 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:muscl_rk3:N400 stop_reason=reached_t_out steps=437 t_final=2.000000e-1 wall=0.153s us_per_step=349.1 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start sod:muscl_rk3:N800 t_out=0.2 host=Elizabeths-Mac-Mini
+STATUS: done sod:muscl_rk3:N800 stop_reason=reached_t_out steps=875 t_final=2.000000e-1 wall=0.679s us_per_step=776.4 min_rho=1.2500e-1 min_p=1.0000e-1
+STATUS: start lax:hllc1:N100 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:hllc1:N100 stop_reason=reached_t_out steps=188 t_final=1.600000e-1 wall=0.005s us_per_step=26.9 min_rho=3.3925e-1 min_p=5.7100e-1
+STATUS: start lax:hllc1:N200 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:hllc1:N200 stop_reason=reached_t_out steps=377 t_final=1.600000e-1 wall=0.016s us_per_step=43.5 min_rho=3.3925e-1 min_p=5.7100e-1
+STATUS: start lax:hllc1:N400 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:hllc1:N400 stop_reason=reached_t_out steps=753 t_final=1.600000e-1 wall=0.065s us_per_step=86.7 min_rho=3.3925e-1 min_p=5.7100e-1
+STATUS: start lax:hllc1:N800 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:hllc1:N800 stop_reason=reached_t_out steps=1505 t_final=1.600000e-1 wall=0.259s us_per_step=172.1 min_rho=3.3925e-1 min_p=5.7100e-1
+STATUS: start lax:muscl_rk3:N100 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:muscl_rk3:N100 stop_reason=reached_t_out steps=189 t_final=1.600000e-1 wall=0.019s us_per_step=99.2 min_rho=3.3260e-1 min_p=5.7100e-1
+STATUS: start lax:muscl_rk3:N200 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:muscl_rk3:N200 stop_reason=reached_t_out steps=377 t_final=1.600000e-1 wall=0.075s us_per_step=199.2 min_rho=3.3260e-1 min_p=5.7100e-1
+STATUS: start lax:muscl_rk3:N400 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:muscl_rk3:N400 stop_reason=reached_t_out steps=753 t_final=1.600000e-1 wall=0.293s us_per_step=389.4 min_rho=3.3260e-1 min_p=5.7100e-1
+STATUS: start lax:muscl_rk3:N800 t_out=0.16 host=Elizabeths-Mac-Mini
+STATUS: done lax:muscl_rk3:N800 stop_reason=reached_t_out steps=1505 t_final=1.600000e-1 wall=1.190s us_per_step=790.5 min_rho=3.3260e-1 min_p=5.7100e-1
+STATUS: start toro2_123:hllc1:N100 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:hllc1:N100 stop_reason=reached_t_out steps=104 t_final=1.500000e-1 wall=0.003s us_per_step=24.9 min_rho=2.0606e-2 min_p=6.8822e-3
+STATUS: start toro2_123:hllc1:N200 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:hllc1:N200 stop_reason=reached_t_out steps=207 t_final=1.500000e-1 wall=0.010s us_per_step=47.6 min_rho=1.7482e-2 min_p=5.4666e-3
+STATUS: start toro2_123:hllc1:N400 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:hllc1:N400 stop_reason=reached_t_out steps=413 t_final=1.500000e-1 wall=0.034s us_per_step=81.5 min_rho=1.5187e-2 min_p=4.4887e-3
+STATUS: start toro2_123:hllc1:N800 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:hllc1:N800 stop_reason=reached_t_out steps=825 t_final=1.500000e-1 wall=0.134s us_per_step=163.0 min_rho=1.3116e-2 min_p=3.6557e-3
+STATUS: start toro2_123:muscl_rk3:N100 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:muscl_rk3:N100 stop_reason=reached_t_out steps=104 t_final=1.500000e-1 wall=0.011s us_per_step=101.8 min_rho=6.0392e-3 min_p=1.9981e-3
+STATUS: start toro2_123:muscl_rk3:N200 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:muscl_rk3:N200 stop_reason=reached_t_out steps=207 t_final=1.500000e-1 wall=0.037s us_per_step=180.6 min_rho=6.0094e-3 min_p=1.9846e-3
+STATUS: start toro2_123:muscl_rk3:N400 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:muscl_rk3:N400 stop_reason=reached_t_out steps=413 t_final=1.500000e-1 wall=0.144s us_per_step=348.9 min_rho=6.0094e-3 min_p=1.9846e-3
+STATUS: start toro2_123:muscl_rk3:N800 t_out=0.15 host=Elizabeths-Mac-Mini
+STATUS: done toro2_123:muscl_rk3:N800 stop_reason=reached_t_out steps=825 t_final=1.500000e-1 wall=0.598s us_per_step=724.7 min_rho=6.0094e-3 min_p=1.9846e-3
+STATUS: start toro3_strong_shock:hllc1:N100 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:hllc1:N100 stop_reason=reached_t_out steps=159 t_final=1.200000e-2 wall=0.004s us_per_step=27.6 min_rho=5.5950e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:hllc1:N200 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:hllc1:N200 stop_reason=reached_t_out steps=320 t_final=1.200000e-2 wall=0.015s us_per_step=45.5 min_rho=5.5950e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:hllc1:N400 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:hllc1:N400 stop_reason=reached_t_out steps=641 t_final=1.200000e-2 wall=0.057s us_per_step=88.5 min_rho=5.5950e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:hllc1:N800 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:hllc1:N800 stop_reason=reached_t_out steps=1282 t_final=1.200000e-2 wall=0.218s us_per_step=170.1 min_rho=5.5950e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:muscl_rk3:N100 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:muscl_rk3:N100 stop_reason=reached_t_out steps=160 t_final=1.200000e-2 wall=0.016s us_per_step=101.7 min_rho=5.3591e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:muscl_rk3:N200 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:muscl_rk3:N200 stop_reason=reached_t_out steps=321 t_final=1.200000e-2 wall=0.061s us_per_step=189.1 min_rho=5.3591e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:muscl_rk3:N400 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:muscl_rk3:N400 stop_reason=reached_t_out steps=642 t_final=1.200000e-2 wall=0.255s us_per_step=397.3 min_rho=5.3591e-1 min_p=1.0000e-2
+STATUS: start toro3_strong_shock:muscl_rk3:N800 t_out=0.012 host=Elizabeths-Mac-Mini
+STATUS: done toro3_strong_shock:muscl_rk3:N800 stop_reason=reached_t_out steps=1284 t_final=1.200000e-2 wall=1.016s us_per_step=791.6 min_rho=5.3591e-1 min_p=1.0000e-2
+STATUS: start toro4_two_shock:hllc1:N100 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:hllc1:N100 stop_reason=reached_t_out steps=263 t_final=3.500000e-2 wall=0.007s us_per_step=26.0 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:hllc1:N200 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:hllc1:N200 stop_reason=reached_t_out steps=525 t_final=3.500000e-2 wall=0.022s us_per_step=42.1 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:hllc1:N400 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:hllc1:N400 stop_reason=reached_t_out steps=1049 t_final=3.500000e-2 wall=0.094s us_per_step=89.9 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:hllc1:N800 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:hllc1:N800 stop_reason=reached_t_out steps=2098 t_final=3.500000e-2 wall=0.352s us_per_step=167.6 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:muscl_rk3:N100 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:muscl_rk3:N100 stop_reason=reached_t_out steps=263 t_final=3.500000e-2 wall=0.025s us_per_step=95.2 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:muscl_rk3:N200 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:muscl_rk3:N200 stop_reason=reached_t_out steps=525 t_final=3.500000e-2 wall=0.096s us_per_step=183.5 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:muscl_rk3:N400 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:muscl_rk3:N400 stop_reason=reached_t_out steps=1049 t_final=3.500000e-2 wall=0.384s us_per_step=365.7 min_rho=5.9924e0 min_p=4.6095e1
+STATUS: start toro4_two_shock:muscl_rk3:N800 t_out=0.035 host=Elizabeths-Mac-Mini
+STATUS: done toro4_two_shock:muscl_rk3:N800 stop_reason=reached_t_out steps=2098 t_final=3.500000e-2 wall=1.537s us_per_step=732.4 min_rho=5.9924e0 min_p=4.6095e1

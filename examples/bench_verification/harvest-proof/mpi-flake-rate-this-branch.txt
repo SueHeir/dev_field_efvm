@@ -1,0 +1,6 @@
+MINE binary: /home/suehr/projects/worktrees/fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/target/debug/deps/cfd_solver-d217ac695f0cd774
+MINE sha256: 4546afc918f1631a25c7f6f48010fdd5f5bd483096fa0c08eaab46b8d2d237da
+MINE ntests: 39
+MINE mpi_symbol: 1
+/home/suehr/scratch/fleet-tmp/cfd-plugin-efvm-verify-sink-and-diagnostics/proof/flake_rate.sh: line 28: 3784388 Aborted                    (core dumped) "$BIN" > /dev/null 2>&1
+MINE RESULT runs=40 deaths=1 codes=[ 134]
