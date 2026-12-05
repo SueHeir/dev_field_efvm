@@ -536,25 +536,37 @@ fails and `cfd_solver` is never type-checked at all: the same tree reports
 *1 + 10* errors instead of *26*. Count the *graph*, not the errors — run
 `ci/assert-single-copy.py`, which gives one answer regardless of build order.
 
-**The fix, verified from a clean clone pair.** `git clone` of this branch,
+**The fix, verified from a clean clone pair.** `git clone` of this repo, with
 `cargo` fetching FIELD `f2d1f575` and GRASS `becbc61e` from their git sources
-itself — no sibling directories anywhere — on **elizabeth-hpc** (x86-64 Linux,
-cargo 1.96.1), exit codes read directly rather than through a pipe:
+itself — no sibling directories anywhere, no `[patch]` — then the single-copy
+assertion, a release build of the whole workspace with all targets, and the
+whole test suite. Every exit code below was read from `$?` directly, never
+through a pipe:
+
+| | mini-2 (`aarch64-apple-darwin`, cargo 1.100.1) | elizabeth-hpc (`x86_64` Linux, cargo 1.96.1) |
+|---|---|---|
+| clone | `CLONE_RC=0` | `CLONE_RC=0` |
+| single-copy, serial graph | `ASSERT_RC=0` (9 crates) | `ASSERT_RC=0` (9 crates) |
+| `cargo build --release --workspace --all-targets --locked` | `BUILD_RC=0` | `BUILD_RC=0` |
+| `cargo test --release --workspace --locked` | `TEST_RC=0` — 50 binaries, **170 passed, 0 failed** | `TEST_RC=0` — 50 binaries, **170 passed, 0 failed** |
+| single-copy, `mpi_backend` graph | `ASSERT_MPI_RC=0` (10 crates) | n/a |
+| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0`, `TEST_MPI_RC=0` — 59 binaries, **177 passed, 0 failed** | **not run**: elizabeth-hpc has no p4est, so `field_p4est`'s build script cannot run there |
+| the five p4est AMR tests named explicitly | `TEST_P4EST_RC=0` | n/a |
+
+Both hosts cloned `1d03c798`. The `mpi_backend` arm used mini-2's
+`P4EST_PREFIX=~/compute/opt/p4est` (p4est 2.8.7, installed on both minis
+2026-12-04); that arm is **Mac-only** here, which is also why the serial arm is
+the one with two hosts. The lock's git sources, read out of the fresh clone
+rather than asserted:
 
 ```text
-CLONE_RC=0
 source = "git+https://github.com/SueHeir/field.git?branch=main#f2d1f575e803fe0097f77ac886e25b8afbd7c795"
 source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
-9 GRASS/FIELD crates in the fresh-clone serial graph (elizabeth-hpc)
-OK: exactly one GRASS and one FIELD in the fresh-clone serial graph (elizabeth-hpc)
-ASSERT_RC=0          # cargo metadata --locked | ci/assert-single-copy.py
-BUILD_RC=0           # cargo build --release --workspace --all-targets --locked
-TEST_RC=0            # cargo test  --release --workspace --locked
 ```
 
-50 test binaries, **170 tests passed, 0 failed**, at `6a3c918`. Local
-(non-clone) runs of the same assertion on the bumped lock give 9 crates on the
-serial graph and 10 on the `mpi_backend` graph, one copy each.
+Test counts from a Mac and from Linux agree here, so nothing in this change is
+sensitive to the last bits of floating point; the 59-vs-50 binary count is the
+nine p4est/MPI test targets the feature set adds, not a difference between hosts.
 
 
 ## What Is Not Proven Yet
