@@ -169,6 +169,28 @@ tabulates it. It stays **reported**: the shock front is located to the nearest
 cell on a staircased ghost-cell wall, so at 20 cells/D one cell is 5 % of the
 diameter — the measurement's resolution, not the scheme's accuracy, dominates.
 
+### 3.6 Arm (D): CFL stability map (diagnostic, added after arm (A) ran)
+
+Arm (A) at `CFL = 0.3` recorded AUSM⁺-up diverging at `M ≤ 0.03`. Arm (D) exists
+to say *why*, and its band was derived and written into `sweep.py` when the arm
+was added, not fitted to the table: `M_p` carries `K_p/f_a`, so the mass flux's
+pressure-diffusion coefficient grows like `1/f_a` while the CFL condition stays
+acoustic. Treating that term as a density diffusion with coefficient
+`D ≈ (K_p/f_a)·a·Δx/γ` and requiring `Δt < Δx²/(2D)` against `Δt = CFL·Δx/a`
+gives
+
+```text
+CFL_max  ≈  γ f_a / (2 K_p)  =  2.8 f_a
+```
+
+— `0.53` at `M = 0.1`, `0.165` at `0.03`, `0.056` at `0.01`. Arm (D) tests that
+on a 40² grid at `CFL ∈ {0.3, 0.1, 0.05, 0.02}` for AUSM⁺-up and HLLC, plus an
+80² row at `CFL = 0.05` so the L2 refinement property is *measurable* at the
+Mach numbers where arm (A) had already diverged. **Arm (D) does not replace arm
+(A)'s verdict**: arm (A) is still reported from its own `CFL = 0.3` runs and it
+still FAILs. See weakness 6 — this bound is a scaling argument, not a von
+Neumann analysis, and nothing in the repo enforces it.
+
 ## 4. Pass bands
 
 **Fixed before the first production run. Never widened.**
@@ -436,7 +458,7 @@ Hypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity (band `0.0
 
 ```bash
 cd examples/bench_ausm_plus_up
-python3 sweep.py --plan                       # 37 cases, no compute
+python3 sweep.py --plan                       # 61 cases, no compute
 python3 sweep.py --build                      # one release build per Mac
 python3 sweep.py --run                        # both Macs, 2 cases each at a time
 python3 sweep.py --plot                       # rewrites §5 and plots/ from out/json
