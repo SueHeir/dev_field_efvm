@@ -21,7 +21,7 @@ manifest_id = "ausm_entropy_fix_sound_speed"
 table = "validations"
 label = '''[bench_ausm_entropy_fix](bench_ausm_entropy_fix/README.md)'''
 col2 = '''analytical (stationary normal shock from Rankine-Hugoniot, derived and asserted in-driver; exact Riemann solution of Liou's inverse-shock problem, independent Newton/self-similar solver) + analytical/qualitative-structure (Quirk 1992/94 duct, band inherited unchanged)'''
-col3 = '''full ({n_gated} cases, one process and one JSON each)'''
+col3 = '''full (one process and one JSON per case, elizabeth-hpc; the case count is derived in the result column)'''
 evidence = "json"
 result = '''{verdict} -- Liou 2006 Eq. (30) is the right a_1/2 and it does not fix the duct. Arm 1, stationary normal shock over 2000 steps: Eq. (30) err_max {err_eq30:~.2e} against band {err_eq30.band:~.0e} (round-off), the arithmetic mean of Eq. (69) {err_mean:~.2e}. Arm 2, Liou's inverse shock at his own N = 100: Eq. (28) keeps the entropy-violating expansion shock (jump_max {jump_eq28:.3f} vs band {jump_eq28.band}, exactly his Fig. 5) and Eq. (30) removes it (jump_max {jump_eq30:.3f}, his Fig. 6). Arm 3, Quirk duct at the same 800 x 20 and CFL 0.5 as the committed bench_ausm_plus_up arm: Dmax {dmax_eq30:~.3e} with Eq. (30) against {dmax_mean:~.3e} with the mean, band {dmax_eq30.band:~.0e} unchanged -- so the 1-D odd-even instability is NOT the arithmetic-mean a_1/2. The committed-binary control reproduces the mean at Dmax {dmax_ctrl:~.6e}. {n_gated} gated, {n_not_pass} not PASS.'''
 

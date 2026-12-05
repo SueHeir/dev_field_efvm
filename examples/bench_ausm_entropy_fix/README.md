@@ -256,5 +256,222 @@ variants through the replicate, plus the unmodified `bench_carbuncle_quirk`
 binary as the old-vs-new reference.
 
 <!-- RESULTS:BEGIN -->
-<!-- filled by the production sweep -->
+## 4. Results
+
+Run 2026-12-05 on **elizabeth-hpc** (`x86_64-unknown-linux-gnu`, release,
+through the `qsub` build queue), 22 cases, 4 workers, whole sweep 3 m 51 s.
+Every case `stop_reason = steps_complete` with its full step budget; longest
+case 230 s. Every number below is read out of `out/json/*.json`.
+
+**The Macs were unusable for this sweep**, so the mac-fleet fallback applies and
+both attempt logs are committed: `mini-1` is `BAD` (`cargo -V failed/hung` — the
+known wedged-launcher mode) and `mini-2` was at 4/4 slots held by other fleet
+agents through two attempts, `--wait 300` and `--wait 1500`, the first of which
+exited **75** (`out/log/mac-run-build-attempt.log`, `out/log/mac-run-build-2.log`).
+No number here is a timing comparison, so the host matters only for the record.
+
+### 4.1 Headline
+
+**Liou's Eq. (30) is the right `a_½`, and it does not fix Quirk's duct.** Arms 1
+and 2 reproduce Liou's Figs. 4, 5 and 6 exactly, including the failure Fig. 5 is
+*about*. Arm 3 then measures the duct with the corrected sound speed and finds
+`Dmax` **worse**, not better: `3.492672e-01` against the arithmetic mean's
+`2.450994e-01`, a factor of 1.43, against a band of `1e-2` that was not touched.
+
+So the measured cause of the duct FAIL is **not** the arithmetic-mean interface
+sound speed. The hypothesis in this goal's title is falsified by its own gate,
+and the FAIL is recorded with the evidence.
+
+### 4.2 Arm 1 — stationary normal shock (Liou Fig. 4)
+
+Rankine–Hugoniot residual on the derived states: **`1.480e-16`** (hard error
+above `1e-13`), so the three jump conditions and `u₁u₂ = a*²` hold to round-off
+on the states the arm is run with.
+
+`a_½` at the shock interface, and the flux error against the exact
+Rankine–Hugoniot flux — the side-by-side the goal asks for, printed by every
+case:
+
+| `a_½` form | `a_½` | max rel. flux error vs exact R–H flux |
+|---|---|---|
+| mean, Eq. (69) | `1.149519052838e+00` | `4.105379e-02` |
+| Eq. (28) | `7.500000000000e-01` | `0` |
+| Eq. (30) | `7.500000000000e-01` | `0` |
+
+`7.5e-01` is the post-shock velocity `u₂` **exactly** — the prediction of the
+re-derivation in §1 (`â_L = a*²/u_L = u₂` by Prandtl, `â_R = a*`, `a_½ = min`),
+which also forces `M_R = 1` and hence `M⁻_(4) = P⁻_(5) = M_p = p_u = 0`. The
+sign flip of Eq. (30) is inert here because the downstream state is subsonic,
+which is why the two forms agree to the last printed digit.
+
+| `a_½` | N = 40 | N = 100 | N = 200 | band | verdict |
+|---|---|---|---|---|---|
+| Eq. (28) | `2.368476e-16` | `2.368476e-16` | `2.368476e-16` | `1e-10` | **PASS** |
+| Eq. (30) | `2.368476e-16` | `2.368476e-16` | `2.368476e-16` | `1e-10` | **PASS** |
+| mean | `2.372992e-01` | `2.373009e-01` | `2.372912e-01` | `1e-10` | **FAIL** |
+
+`front_shift = 0` cells in every case. The error is **resolution-independent**
+for all three forms, which is the signature of a pointwise flux property rather
+than a truncation error — the mean's `2.37e-1` is the steady state the
+not-quite-R–H interface flux relaxes to, not something refinement can remove.
+Fourteen orders of magnitude separate the passing from the failing rows, so no
+verdict here depends on where in that gap the band sits.
+
+### 4.3 Arm 2 — Liou's inverse-shock problem (Figs. 5 and 6)
+
+`a_½` at the reversed (entropy-violating) jump, which is where the three forms
+part company:
+
+| `a_½` form | `a_½` | reproduces the forbidden jump's own flux? |
+|---|---|---|
+| mean, Eq. (69) | `1.149519052838e+00` | no (rel. err `1.094768e-01`) |
+| Eq. (28) | `7.500000000000e-01` = `u_L` | **yes, exactly** (`0`) |
+| Eq. (30) | `1.224744871392e+00` = `a*` | no (rel. err `1.410774e-01`) |
+
+That is §2.3.2 in two rows: Eq. (28) picks `a_½ = u_L`, which puts `M_L = 1` and
+reproduces the Rankine–Hugoniot flux of a discontinuity the entropy condition
+forbids, so the expansion shock is a steady discrete solution; Eq. (30)'s sign
+change replaces `u_L` with `a* = √1.5`, and it is not.
+
+| `a_½` | metric | N = 100 | N = 200 | N = 400 | band | verdict |
+|---|---|---|---|---|---|---|
+| Eq. (28) | `jump_max` | `1.000000e+00` | `1.000000e+00` | `1.000000e+00` | `0.25` | **FAIL** |
+| Eq. (28) | `l1_rho` | `4.9484e-02` | `4.9484e-02` | `4.9490e-02` | `0.05` | pass (see below) |
+| Eq. (30) | `jump_max` | `1.6699e-01` | `9.3739e-02` | `4.9367e-02` | `0.25` | **PASS** |
+| Eq. (30) | `l1_rho` | `1.0660e-02` | `7.1543e-03` | `4.6216e-03` | `0.05` | **PASS** |
+| mean | `jump_max` | `1.7490e-01` | `9.9857e-02` | `5.4405e-02` | `0.25` | **PASS** |
+| mean | `l1_rho` | `1.1032e-02` | `7.4460e-03` | `4.8451e-03` | `0.05` | **PASS** |
+
+**Eq. (28)'s `jump_max` is exactly `1.000000e+00` at every resolution** — the
+initial one-cell discontinuity has not moved or smeared by a single cell in
+2000-odd steps on three different grids. That is Liou's Fig. 5, left panel,
+reproduced as a number. Eq. (30) is Fig. 6, left panel: the jump has become a
+fan whose steepest adjacent-cell step falls like `1/N` (`0.167 → 0.094 →
+0.049`, ratios `0.561 / 0.527`), i.e. the structure is a resolved expansion, not
+a shock.
+
+Eq. (30) is also **uniformly more accurate than the mean** on this problem, by
+3.4 % / 3.9 % / 4.6 % of `l1_rho` at the three resolutions, with the same
+fitted convergence (`l1_rho` ratios `0.671 / 0.646` against the mean's
+`0.675 / 0.651`). Small, but one-signed across the ladder.
+
+**An honest weakness in arm 2's own band**, recorded rather than fixed: the
+`l1_rho <= 0.05` leg of the gate is nearly uninformative here. Eq. (28)'s
+preserved expansion shock scores `4.948e-02` — *inside* the 0.05 band — because
+the forbidden jump happens to sit where the exact fan is, so an L1 norm barely
+notices that the solution is structurally wrong. The arm catches it only through
+`jump_max`, which was declared alongside it precisely because a norm cannot ask
+a structural question. The band is **not** tightened after the fact; what is
+recorded is that it would not have caught this on its own.
+
+### 4.4 Arm 3 — Quirk's odd–even duct, old `Dmax` against new
+
+`800 × 20` unit cells, `Ms = 6`, `ε = ±1e-6`, fixed `dt` at CFL 0.5, 2000 steps.
+Band `1e-2` — `bench_carbuncle`'s, **unchanged**.
+
+| case | binary | `a_½` | `Dmax` | band | steps | wall [s] | verdict |
+|---|---|---|---|---|---|---|---|
+| `quirk_carbuncle_binary_ausm` | `bench_carbuncle_quirk` (**unmodified**) | mean (its default) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 227.5 | **FAIL** |
+| `quirk_mean` | this bench's replicate | mean, Eq. (69) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 220.1 | **FAIL** |
+| `quirk_eq28` | replicate | Eq. (28) | `3.492671756586e-01` | `1e-2` | 2000/2000 | 230.4 | **FAIL** |
+| `quirk_eq30` | replicate | Eq. (30) | `3.492671762992e-01` | `1e-2` | 2000/2000 | 229.5 | **FAIL** |
+
+Four things this table establishes, in order of how load-bearing they are:
+
+1. **The hypothesis is falsified.** Eq. (30) raises `Dmax` from `2.45e-01` to
+   `3.49e-01`, a factor of **1.4253**, and leaves it **34.9×** outside the band.
+   Correcting `a_½` to the form Liou's §2.3 argues for does not cure Quirk's
+   odd–even decoupling; it makes the measured deviation worse. The band was not
+   moved, and the FAIL is the result.
+2. **The replicate is faithful and the default path did not move.** The
+   unmodified `bench_carbuncle_quirk` binary and this bench's replicate give
+   `Dmax = 2.450994013801e-01` — identical in all 13 printed digits — and that
+   number is the `2.450994e-01` already committed in
+   [`bench_ausm_plus_up`](../bench_ausm_plus_up/README.md) §(B). So (a) the copy
+   in `quirk_duct_replicate.rs` reproduces the arm it replicates, and (b) adding
+   `InterfaceSoundSpeed` to `cfd_riemann` left the arithmetic-mean path exactly
+   where it was. `bench_carbuncle` and `bench_ausm_plus_up` were not edited and
+   do not need re-running.
+3. **Eq. (28) and Eq. (30) agree to 1.8e-09 relative on the duct**
+   (`3.492671756586e-01` vs `3.492671762992e-01`). That is a prediction of §1's
+   algebra, not a coincidence: the duct's wave is a *compression* shock, where
+   the sign flip in `â_R` is provably inert (`max(a*, −u_R) = max(a*, u_R) = a*`
+   whenever the downstream state is subsonic — the unit test
+   `eq30_differs_from_eq28_only_on_the_inverse_shock` asserts bit-for-bit
+   equality there). The residual `1.8e-09` is the transient sonic interfaces
+   inside the decoupling sawtooth, which is the only place in this problem the
+   two forms can differ. **Arm 3 therefore measures Eq. (28)'s exact-shock
+   property, not Eq. (30)'s entropy fix** — and it is the exact-shock property
+   that makes `Dmax` worse.
+4. **Which points at a mechanism, stated as a hypothesis and not gated here.**
+   Exactly preserving a stationary discontinuity means the scheme adds *no*
+   dissipation to a shock-aligned interface. Quirk's §3 mechanism is a transverse
+   density perturbation fed linearly in step count by a pressure perturbation
+   inside the shock, and what suppresses it is transverse dissipation at the
+   shock (his §3.2 contrast: Rusanov's `ρ̃^{n+1} = (1 − 2ν_y)ρ̃^n` decays).
+   Removing the last of the normal-direction interface dissipation — which is
+   what "exactly preserved" means — plausibly leaves the odd–even mode slightly
+   freer. This benchmark does **not** establish that; it establishes the sign and
+   the size of the effect. A FOLLOWUP proposes the measurement that would.
+
+### 4.5 Verdict per arm
+
+| arm | what it gates | verdict |
+|---|---|---|
+| 1 — stationary normal shock | Eq. (28)/(30) capture it exactly; the mean does not | **PASS** for Eq. (28) and Eq. (30) (3/3 resolutions each); **FAIL**, as expected, for the mean |
+| 2 — Liou's inverse shock | the entropy-violating expansion shock must disappear | **PASS** for Eq. (30) and the mean (3/3 each); **FAIL** for Eq. (28) (3/3) — *and that FAIL is the verification*, it is Liou's Fig. 5 |
+| 3 — Quirk duct replicate | `Dmax <= 1e-2`, band inherited unchanged | **FAIL** for all four cases. Eq. (30) is 1.43× worse than the mean. No band widened |
+
+22 gated records, 10 not PASS. 9 of those 10 are *expected* not-PASSes (the
+mean on arm 1, Eq. (28) on arm 2), which is what "MIXED, by design" means; the
+tenth group is the four duct FAILs.
+
+### 4.6 Unit tests
+
+`cargo test -p cfd_riemann`: **24 passed, 0 failed** (16 pre-existing, 8 new).
+The pre-existing `split_mach_properties` and `split_pressure_properties`
+([M1]–[M6]/[P1]–[P6], Liou TM-106524 Propositions 2.1/2.2) are untouched and
+green, as are `mirror_symmetry`, `supersonic_upwinding_is_exact`,
+`consistency_uniform_state_is_physical_flux` and
+`ausm_alpha_reduces_to_ausm_plus`.
+
+## 5. Weaknesses, stated plainly
+
+1. **The TM-106524 cross-check is incomplete**, for the reason given in §1: the
+   report is not in the drop and this agent had no network. What stands in for
+   it is Liou 2006's own statement that "the same formula is valid here as well"
+   plus an independent re-derivation that is checked numerically. FOLLOWUP filed.
+2. **Arm 2's `l1_rho` band would not have caught Eq. (28) on its own**
+   (`4.948e-02` against `0.05`). See §4.3. Not tightened after the fact.
+3. **The `H_n` reading of Eq. (29) is an interpretation**, not something the
+   paper states, and arm 3 is the one arm where it can matter (the duct carries a
+   transverse velocity component). The interpretation is justified by the Prandtl
+   relation and measured by `eq28_exact_shock_survives_a_tangential_velocity`,
+   but no arm here isolates how much of arm 3's `Dmax` depends on it. A
+   `--enthalpy full|normal` sweep would answer that; it is a FOLLOWUP, not
+   silently chosen.
+4. **`γ = ρa²/p`** is exact for a calorically perfect gas and *only* for one. A
+   real-gas EOS would need Eq. (29) rederived, not just this identity replaced.
+5. **Arms 1 and 2 are 1-D and inviscid at one shock strength** (`M₁ = 2`,
+   `γ = 1.4`). The exactness of Eq. (28)/(30) is asserted over
+   `M₁ ∈ {1.5, 2, 3, 6, 12}` in the unit tests but gated at `M₁ = 2` only.
+6. **Arm 3 duplicates ~1050 lines** of `bench_carbuncle/quirk_duct.rs`, because
+   that file is owned by a concurrent goal. The duplication is measured-faithful
+   (§4.4.2) but it is still duplication, and a `PROMOTE:` FOLLOWUP names the fix.
+7. **No arm here measures accuracy on a smooth problem.** `bench_ausm_plus_up`
+   records AUSM⁺-up converging slightly below first order on its low-Mach
+   vortex with the arithmetic mean; whether Eq. (30) moves that is not measured,
+   and Eq. (30) is **not** made the default, so nothing downstream changes until
+   it is.
+8. **x86_64/Linux only.** No cross-architecture check was possible (both Macs
+   unavailable, §4). The verdicts are separated from their bands by between 1.4×
+   and fourteen orders, so last-bit FP differences cannot move one — but the
+   13-digit agreement in §4.4.2 is a same-host agreement.
+
+## 6. Reusable pieces (promotion candidates, not moved in this PR)
+
+See the `FOLLOWUPS` of this goal's report. In short: the exact Riemann solver and
+the Rankine–Hugoniot state builder in `shock_1d.rs` are wanted by at least three
+existing benchmarks; `PerturbedDuctMesh` + `RotatedFlux` are now duplicated in
+two directories and want to be a crate.
 <!-- RESULTS:END -->
