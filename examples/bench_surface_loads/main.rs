@@ -338,7 +338,14 @@ fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
             cfl: 0.3,
             fixed_dt: None,
             viscous: true,
-            muscl: true,
+            // MUSCL is NOT a `SolverConfig` field: second-order reconstruction
+            // comes from `MusclPlugin` above, which registers
+            // `muscl_flux_system` in place of the first-order `flux_system`.
+            // `SolverConfig` used to carry a `muscl: bool` that was read
+            // nowhere, so setting it here was decoration; main removed it (and
+            // made the TOML `deny_unknown_fields`) so the dead knob can no
+            // longer read as a choice. Dropping it changes no number in
+            // README Sec. 4.3: the plugin was always what selected MUSCL.
         }));
     app.add_resource(Viscosity::Constant(c.mu));
     app.add_resource(ExactField(hh.clone()));
