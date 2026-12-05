@@ -354,7 +354,13 @@ def screen_rungs(diffs: Sequence[float], screen: RungScreen | None = None) -> Ru
     notes: list[str] = []
     n_total = len(d)
     for i, di in enumerate(d):
-        if math.isnan(di) or di <= 0.0 or di < s.noise_floor:
+        if math.isnan(di):
+            notes.append(
+                f"rung {i + 1} discarded: difference is NaN, so neither it nor any "
+                f"finer rung measures anything"
+            )
+            return _finish(i, n_total, notes, s)
+        if di <= 0.0 or di < s.noise_floor:
             notes.append(
                 f"rung {i + 1} discarded: difference {di:.4e} is below the "
                 f"{s.noise_floor:.0e} round-off floor, so it and every finer rung "

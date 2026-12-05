@@ -210,6 +210,15 @@ class TestScreen(unittest.TestCase):
         self.assertEqual(scan.n_kept, 3)
         self.assertEqual(len(scan.notes), 1)
 
+    def test_a_nan_difference_says_so_rather_than_claiming_the_floor(self):
+        # A NaN is not a small number, and a note that calls it "below the
+        # floor" would be a false statement in a gate log.
+        scan = cv.screen_rungs([1.0e-9, 1.25e-10, 1.5625e-11, float("nan"), 1.0e-13])
+        self.assertEqual(scan.verdict, "fit")
+        self.assertEqual(scan.n_kept, 3)
+        self.assertEqual(len(scan.notes), 1)
+        self.assertIn("is NaN", scan.notes[0])
+
     def test_the_screen_cannot_manufacture_a_pass(self):
         diffs = [1.0e-4 / (cv.RATIO_MIN * 1.001) ** k for k in range(5)]
         scan = cv.screen_rungs(diffs)

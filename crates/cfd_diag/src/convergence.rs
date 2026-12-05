@@ -376,7 +376,15 @@ pub fn screen_rungs(diffs: &[f64], screen: &RungScreen) -> RungScan {
     let mut notes: Vec<String> = Vec::new();
     let n_total = diffs.len();
     for (i, d) in diffs.iter().copied().enumerate() {
-        if d.is_nan() || d <= 0.0 || d < screen.noise_floor {
+        if d.is_nan() {
+            notes.push(format!(
+                "rung {} discarded: difference is NaN, so neither it nor any finer \
+                 rung measures anything",
+                i + 1
+            ));
+            return finish(i, n_total, notes, screen);
+        }
+        if d <= 0.0 || d < screen.noise_floor {
             notes.push(format!(
                 "rung {} discarded: difference {:.4e} is below the {:.0e} round-off \
                  floor, so it and every finer rung measure arithmetic, not the scheme",

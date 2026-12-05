@@ -377,3 +377,14 @@ fn reproduces_bench_stokes_firsts_committed_gate_2() {
         assert_eq!(format!("{p:.4}"), want, "{diffs:?}");
     }
 }
+
+#[test]
+fn a_nan_difference_says_so_rather_than_claiming_the_floor() {
+    // A NaN is not a small number, and a note that calls it "below the floor"
+    // would be a false statement in a gate log.
+    let diffs = [1.0e-9, 1.25e-10, 1.5625e-11, f64::NAN, 1.0e-13];
+    let scan = screen_rungs(&diffs, &RungScreen::default());
+    assert_eq!(scan.verdict, Verdict::Fit { n_kept: 3, n_total: 5 });
+    assert_eq!(scan.notes.len(), 1);
+    assert!(scan.notes[0].contains("is NaN"), "{}", scan.notes[0]);
+}
