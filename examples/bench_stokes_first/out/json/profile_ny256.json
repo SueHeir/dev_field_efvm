@@ -1,7 +1,7 @@
 {
   "case": "stokes_first",
   "mode": "profile",
-  "host": "Elizabeths-Mac-Mini", "arch": "aarch64", "os": "macos", "profile": "release",
+  "host": "Elizabeths-Mac-Mini-2", "arch": "aarch64", "target": "aarch64-apple-darwin", "os": "macos", "profile": "release",
   "constants": {
     "L_m": 1.00000000000000000e0, "rho0_kg_m3": 1.00000000000000000e0, "T0_K": 3.00000000000000000e2, "mu_Pa_s": 1.00000000000000000e0, "nu_m2_s": 1.00000000000000000e0, "U_wall_m_s": 1.00000000000000002e-3, "a0_m_s": 3.47223789507573940e2, "mach_wall": 2.87998700036705645e-6, "cfl_nominal": 2.99999999999999989e-1,
     "nx": 3, "nz": 1, "n_ghost": 2,
@@ -38,5 +38,5 @@
   ],
   "stop_reason": "complete",
   "max_secs": 2400.0,
-  "wall_seconds": 11.141
+  "wall_seconds": 11.837
 }

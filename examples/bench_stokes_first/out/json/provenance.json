@@ -1,13 +1,13 @@
 {
-  "commit": "824bd5721d87d7490da186b1b997799c233de98a",
-  "short": "824bd57",
+  "commit": "a134f840d72fa3d2e3dccec4447ccb14daca6aac",
+  "short": "a134f84",
   "dirty": false,
   "fingerprint": {
-    "crates": "88a29c8238dc1655b769c556ef939141aa7f0561",
-    "Cargo.lock": "69e791073e4fa1f62af6454eaeebf2adb086955b",
-    "Cargo.toml": "3aa723a0b56fc466b80e1c0b22d6417a0818a739",
-    "examples/bench_stokes_first/main.rs": "d9cde679ec6c888dd1ae1274eaef6a588f8b8087",
-    "examples/bench_stokes_first/common.rs": "e56371df3fe8d75dadde936fd9ea26ab26e831de"
+    "crates": "8d5a8e13eb7ef50863b2895fa26e7d1a399f6b12",
+    "Cargo.lock": "16afdc00ee5cea0b9867c6f29610890eccbe74e0",
+    "Cargo.toml": "dc499377bd37958a8641ee05492ca2440ea3402c",
+    "examples/bench_stokes_first/main.rs": "cb25bd9e91ff26c005c7b8af598f1b67bc7d488b",
+    "examples/bench_stokes_first/common.rs": "36dedf4aafdbe114e1ffddcfafc296cccde7dffd"
   },
   "cases": [
     "profile_ny64",
