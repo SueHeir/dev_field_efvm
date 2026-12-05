@@ -238,3 +238,7 @@ path = "examples/bench_verification/main.rs"
 [[bin]]
 name = "bench_local_time_stepping"
 path = "examples/bench_local_time_stepping/main.rs"
+
+[[bin]]
+name = "bench_shu_osher"
+path = "examples/bench_shu_osher/main.rs"
