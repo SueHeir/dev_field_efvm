@@ -62,6 +62,26 @@ BAND_FIT_R2 = 0.999      # B6  shock-line fit quality
 BAND_P_SPREAD = 0.05     # B7  post-shock p relative spread
 BAND_STOP_REASON = "fixed_step_budget"   # B8
 
+# main.rs's beta fit window, mirrored so that `rows_crossed` can be derived for
+# the schema/2 JSONs that predate main.rs publishing it. Must match main.rs.
+FIT_LO, FIT_HI = 0.25, 0.85
+
+
+def rows_crossed(d: dict) -> float:
+    """Wall-normal cell rows the EXACT wave climbs across the beta fit window.
+
+    The quantity that sets the column detector's resolution (README §6
+    weakness 4). Published directly by main.rs since schema `/3`; for the
+    schema `/2` JSONs it is derived here from fields those JSONs already carry
+    -- the exact beta, theta, Lx and dx -- and nothing else. Those cases all ran
+    under `legacy_clamped`, where dy == dx exactly, which is why dx suffices.
+    """
+    if d.get("shock_rows_crossed") is not None:
+        return d["shock_rows_crossed"]
+    slope = math.tan(math.radians(d["exact"]["beta_deg"] - d["theta_deg"]))
+    dy = d.get("dy") or d["dx"]
+    return slope * (FIT_HI - FIT_LO) * d["lx"] / dy
+
 
 def theta_of_beta_deg(mach: float, beta_deg: float, gamma: float = GAMMA) -> float:
     """Anderson2006 2nd ed. Eq. (2.16), evaluated forwards.
@@ -242,7 +262,7 @@ def credibility(d: dict) -> list[str]:
     me, er, run = d["measured"], d["error"], d["run"]
     spread = me["beta_deg_extraction_spread"]
     dbeta = abs(er["beta_deg"])
-    rows = d.get("shock_rows_crossed")
+    rows = rows_crossed(d)
     sizing = d.get("mesh_sizing", "legacy_clamped")
     if spread > BAND_BETA_DEG:
         notes.append(
@@ -251,7 +271,7 @@ def credibility(d: dict) -> list[str]:
             f"{spread / BAND_BETA_DEG:.1f}× the {BAND_BETA_DEG}° band, so the detector "
             f"cannot resolve the band and neither a PASS nor a FAIL on it would carry "
             f"information. What is recorded instead of a β verdict is the spread and the "
-            f"mesh: {'' if rows is None else f'{rows:.1f} wall-normal rows crossed, '}"
+            f"mesh: {rows:.1f} wall-normal rows crossed, "
             f"ny = {d['ny']}, sizing = `{sizing}`. **No β is quoted for this case.**")
     elif dbeta < spread:
         notes.append(
@@ -323,7 +343,7 @@ def credibility(d: dict) -> list[str]:
                 f"first came inside band B1 at all. The same 20.5918 flow-throughs that "
                 f"leave the gated point settled four orders below its detector spread buy "
                 f"much less margin here.")
-    if sizing == "legacy_clamped" and rows is not None and rows < 12.0:
+    if sizing == "legacy_clamped" and rows < 12.5:
         notes.append(
             f"the mesh was sized by the **superseded `legacy_clamped` rule** "
             f"(`ly = clamp(1.30·Lx·slope, 0.30·Lx, 1.20·Lx)`, `ny = max(round(ly/dx), 24)`, "
@@ -384,9 +404,8 @@ def case_row(d: dict, checks: list[dict], verdict: str) -> str:
         bmeas, berr = "⊘ withheld", "⊘ withheld"
     else:
         bmeas, berr = f"{me['beta_deg']:.4f}", f"{er['beta_deg']:+.4f}"
-    rows = d.get("shock_rows_crossed")
     return (f"| {d['mach']:g} | {d['theta_deg']:g}° | {d['theta_over_theta_max']:.3f} "
-            f"| {d['ny']} | {'—' if rows is None else f'{rows:.1f}'} "
+            f"| {d['ny']} | {rows_crossed(d):.1f} "
             f"| {ex['beta_deg']:.4f} | {bmeas} | {berr} "
             f"| {me['beta_deg_extraction_spread']:.3f} "
             f"| {er['p2_over_p1_rel']:+.3%} | {er['rho2_over_rho1_rel']:+.3%} "
@@ -673,9 +692,8 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
             continue
         run = d["run"]
         sok, _ = steadiness(d)
-        rows = d.get("shock_rows_crossed")
         L.append(f"| `{r['label']}` | `{d.get('mesh_sizing', 'legacy_clamped')}` "
-                 f"| {d['ny']} | {'—' if rows is None else f'{rows:.1f}'} "
+                 f"| {d['ny']} | {rows_crossed(d):.1f} "
                  f"| {run['beta_drift_deg_last_quarter']:.2e} "
                  f"| {d['measured']['beta_deg_extraction_spread']:.3f} "
                  f"| {run['resid_min_over_resid0']:.2e} | {run['resid_min_step']} "
@@ -760,7 +778,7 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             mach=d["mach"], theta_deg=d["theta_deg"],
             theta_over_theta_max=d["theta_over_theta_max"],
             mesh_sizing=d.get("mesh_sizing", "legacy_clamped"),
-            shock_rows_crossed=d.get("shock_rows_crossed"),
+            shock_rows_crossed=rows_crossed(d),
             cell_aspect_dx_over_dy=d.get("cell_aspect_dx_over_dy"),
             nx=d["nx"], ny=d["ny"], n_cells=d["n_cells"], steps=run["steps"],
             wall_secs=run["wall_secs"], stop_reason=run["stop_reason"],
@@ -820,9 +838,7 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             beta_spread_deg=max(r["beta_spread_deg"] for r in g),
             min_fit_r2=min(r["fit_r2"] for r in g),
             max_p_spread=max(r["p_spread"] for r in g),
-            min_shock_rows_crossed=min(
-                (r["shock_rows_crossed"] for r in g
-                 if r["shock_rows_crossed"] is not None), default=None),
+            min_shock_rows_crossed=min(r["shock_rows_crossed"] for r in g),
             label_worst_beta=(max(gb, key=lambda r: r["abs_beta_err_deg"])["label"]
                               if gb else None),
             mach_worst_beta=(max(gb, key=lambda r: r["abs_beta_err_deg"])["mach"]
@@ -1021,7 +1037,7 @@ def plot_matrix(found: dict, table: list[dict]) -> None:
         ax = fig.add_subplot(gs[thetas.index(r["theta_deg"]), machs.index(r["mach"])])
         density_panel(ax, d, np, fontsize=9)
         verdict = judge(d)[1]
-        rows_c = d.get("shock_rows_crossed")
+        rows_c = rows_crossed(d)
         dbeta = ("Δβ withheld" if verdict == WITHHELD
                  else f"Δβ = {d['error']['beta_deg']:+.4f}°")
         ax.set_title(f"M₁ = {d['mach']:g}, θ = {d['theta_deg']:g}°  "
@@ -1029,7 +1045,7 @@ def plot_matrix(found: dict, table: list[dict]) -> None:
                      f"{verdict}\n"
                      f"{dbeta}, detector spread "
                      f"{d['measured']['beta_deg_extraction_spread']:.3f}°"
-                     + ("" if rows_c is None else f", {rows_c:.1f} rows"),
+                     + f", {rows_c:.1f} rows",
                      fontsize=9.5)
 
     # (g) Δβ vs θ/θ_max, with the band and each case's own detector spread
@@ -1242,11 +1258,11 @@ def main() -> int:
         tag = "PROBE" if r["group"] == "detach" else "gated"
         beta = ("withheld" if verdict == WITHHELD
                 else f"{d['error']['beta_deg']:+.4f}°")
-        rows_c = d.get("shock_rows_crossed")
+        rows_c = rows_crossed(d)
         print(f"  {r['label']:26s} {tag:6s} {verdict:8s} "
               f"{n_pass(checks)}/{n_scored(checks)}  Δβ={beta:>9s}  "
               f"spread={d['measured']['beta_deg_extraction_spread']:.3f}°  "
-              f"rows={'—' if rows_c is None else f'{rows_c:.1f}'}  "
+              f"rows={rows_c:.1f}  "
               f"sizing={d.get('mesh_sizing', 'legacy_clamped')}  "
               f"failed={bad}" + (f"  withheld={wh}" if wh else ""))
     n_wh = sum(1 for r in table

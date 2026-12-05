@@ -10,15 +10,37 @@ at n_x = 64 + a 4-level grid ladder at M₁ = 3, θ = 20°), plus a near-detachm
 probe at θ/θ_max = 0.98 that also passed 8/8 and is **not part of the gate** by
 the declaration in §5.1 made before it ran. Run 2026-12-05 on mini-2.
 
-**Read [RESULTS.md](RESULTS.md) §1.1 before citing that PASS.** Three things the
-table measured that the verdicts do not say:
+**The M₁ = 5 column is now a test of β, and was not before.** Attempt 6
+(`cfd-efvm-oblique-shock-m5-row-floor`, 2026-12-05) fixed the mesh rule that made
+it one. The old rule clamped the wall-normal extent and floored `ny` at 24 with
+`dy = dx`, so at M₁ = 5 the exact wave climbed only **6.3** cell rows across the
+β fit window and the detector's own spread was **1.012°/1.064°** — 4× band B1's
+0.25°, i.e. the instrument error exceeded the band it was being judged against.
+`main.rs` now sizes the wall-normal extent *and* resolution from the exact wave
+so the shock crosses a **declared 32 rows** at every (M₁, θ). Re-run on mini-2:
 
-* at **M₁ = 5 the β detector's own spread is 4× band B1 itself** (1.01° and
-  1.06° against a 0.25° band), so a B1 PASS there does not establish β to 0.25°;
-  `matrix_m5_t20_n64` is also the worst gated case, clearing B1 by 8 %;
-* **no ladder level has |Δβ| above its own detector spread**, so the apparent
-  order p ≈ 3 on β is a slope through unresolved numbers. The usable convergence
-  result is the post-shock jumps, p ≈ 1.3–1.9 — reported, **not gated**;
+| M₁ = 5, n_x = 64 | rows crossed | detector spread | Δβ | fit columns |
+|---|---|---|---|---|
+| θ = 10°, before | 6.3 | 1.0115° | +0.0077° | 31 of 39 |
+| θ = 10°, **after** | **32.3** | **0.0210°** | **−0.0021°** | **38 of 38** |
+| θ = 20°, before | 6.8 | 1.0645° | +0.2295° | 32 of 39 |
+| θ = 20°, **after** | **32.3** | **0.0143°** | **−0.0008°** | **38 of 38** |
+
+The spread fell 48× and 74×, to 12× and 17× *inside* the band — so **B1 at
+M₁ = 5 now resolves what it claims to**. Band B1 was not touched. Only the
+M₁ = 5 column was re-run; §6 weakness 4 says which cases are still on the old
+rule and why.
+
+**Read [RESULTS.md](RESULTS.md) §1.1 before citing that PASS.** Three things the
+table measured that the verdicts still do not say:
+
+* **no case in the table has |Δβ| above its own detector spread** — the M₁ = 5
+  re-run included. The β agreement is as good as the instrument can see and no
+  better claim is supported; the detector spread, not Δβ, is the error bar
+  everywhere here;
+* the apparent order p ≈ 3 on β from the ladder is therefore a slope through
+  unresolved numbers. The usable convergence result is the post-shock jumps,
+  p ≈ 1.3–1.9 — reported, **not gated**;
 * the **residual floor gets 13.5× worse** from n_x = 64 to 192. That is the
   leading-edge corner singularity, which has no length scale to refine.
 
@@ -471,6 +493,19 @@ Stated plainly, and none of these is hedged by a passing band.
       band**, by the rule in §5.2 — B1 and B5 recorded WITHHELD, the spread and
       the row count published in place of a β, the case counted as neither a
       pass nor a fail.
+
+   **What the re-run measured.** At 32.3 rows the M₁ = 5 detector spread is
+   **0.0210°** (θ = 10°) and **0.0143°** (θ = 20°), against 1.0115° and 1.0645°
+   on 6.3 and 6.8 rows — a fall of 48× and 74×, landing 12× and 17× inside band
+   B1. Both cases now fit **38 of 38** columns in the fit window at *every one of
+   the 11 detector settings*, where before they fitted 31 and 32 and one setting
+   found too few columns to report at all; that column count is the mechanism in
+   its most direct form. |Δβ| also fell, to 0.0021° and 0.0008°, but that is the
+   *less* informative number: it is now well below the spread, so the β
+   agreement at M₁ = 5 is unresolved-and-excellent rather than measured. The
+   withholding rule of §5.2 was therefore **not** triggered on either case.
+   `matrix_m5_t20_n64`, previously the worst gated case at 92 % of the band, is
+   now the best.
 
    **Which cases this is live on.** Only the M₁ = 5 column was re-run under the
    fixed rule. Every other case's committed JSON was produced under the old rule

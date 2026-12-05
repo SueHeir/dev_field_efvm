@@ -141,7 +141,8 @@ def mesh_size(mach, theta_deg, nx, sizing, min_shock_rows=MIN_SHOCK_ROWS):
     elif sizing == "wave_scaled":
         ly = LY_FACTOR * LX * slope
         ny_rows = math.ceil(min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO))
-        ny = max(ny_rows, int(round(ly / dx)), LEGACY_NY_FLOOR)
+        # ceil, not round: see the comment on main.rs's `size_mesh`.
+        ny = max(ny_rows, math.ceil(ly / dx - 1e-9), LEGACY_NY_FLOOR)
         dy = ly / ny
     else:
         raise SystemExit(f"unknown sizing {sizing!r}")

@@ -215,7 +215,15 @@ fn size_mesh(sizing: MeshSizing, slope_exact: f64, nx: usize, min_shock_rows: f6
         MeshSizing::WaveScaled => {
             let ly = LY_FACTOR * LX * slope_exact;
             let ny_rows = (min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO)).ceil() as usize;
-            let ny_square = (ly / dx).round() as usize;
+            // `ceil`, not `round`: `ly` is no longer snapped to a whole number of
+            // `dx`, so rounding down leaves `dy` a fraction of a per cent *larger*
+            // than `dx` and the rule would coarsen the wall-normal direction
+            // instead of only ever refining it. (Found by
+            // `wave_scaled_delivers_the_declared_row_count` at M = 2, theta = 5
+            // deg, n_x = 96, where `ly/dx` lands just above an integer.) The 1e-9
+            // slack keeps an `ly/dx` that is an integer up to round-off — the
+            // n_x = 192 ladder rung is one — from being pushed to the next row.
+            let ny_square = (ly / dx - 1e-9).ceil() as usize;
             let ny = ny_rows.max(ny_square).max(LEGACY_NY_FLOOR);
             MeshSize { ny, ly, dy: ly / ny as f64 }
         }
@@ -1192,7 +1200,7 @@ mod tests {
                     );
                     // and never coarser in y than square cells would be
                     assert!(
-                        m.dy <= LX / nx as f64 * (1.0 + 1e-12),
+                        m.dy <= LX / nx as f64 * (1.0 + 1e-9),
                         "M={mach} theta={theta_deg} nx={nx}: dy {} > dx {}",
                         m.dy,
                         LX / nx as f64

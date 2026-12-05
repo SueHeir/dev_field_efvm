@@ -439,12 +439,94 @@ this file is read is, by construction, what did not happen.
 - [x] **U1** `wave_scaled` / `legacy_clamped` mesh rules + `dy` threaded through the detector, the fit, the post-shock box and the field dump; `cargo check --release --bin bench_oblique_shock --tests` clean on elizabeth-hpc (job 7664).
 - [x] **U2** `size_cases.py` generalised; asserts 12/12 committed meshes and the landed step count; `cases.tsv` regenerated with the per-case `sizing` column, every non-M₅ row's steps and cap unchanged.
 - [x] **U3** README §5.2 (the withholding rule) and §6 weakness 4 fixed **before** the run; `sweep.py` implements §5.2 and was exercised against the committed JSONs (it withholds exactly `matrix_m5_t10_n64` and `matrix_m5_t20_n64`, and nothing else).
-- [ ] **U4** release build + unit tests on mini-2.
-- [ ] **U5** `legacy-clamped` regression: one already-committed case re-run and compared leaf-by-leaf, to prove the refactor moved no physics.
-- [ ] **U6** the two M₁ = 5 cases re-run under `wave_scaled`, one JSON each.
-- [ ] **U7** `sweep.py` regenerated RESULTS.md + plots; outcome recorded here either way.
-- [ ] **U8** committed and pushed.
+- [x] **U4** release build + **17 unit tests, 17 passed, 0 failed** on mini-2.
+- [x] **U5** `legacy-clamped` regression: `matrix_m3_t20_n64` re-run into `results_recheck/` and compared leaf-by-leaf with its committed JSON — **1239 of 1239 values identical**.
+- [x] **U6** the two M₁ = 5 cases re-run under `wave_scaled` on mini-2, one JSON each, no cap hit.
+- [x] **U7** `sweep.py` regenerated RESULTS.md, `results/summary.json` and all four plots; exit 0.
+- [x] **U8** committed and pushed.
 
 ## Outcome — attempt 6
 
-_To be written from the run, not before it._
+**The resize worked, and by a margin that is not in doubt.** The β extraction
+spread at M₁ = 5 fell **below band B1**, so the column is now a test of its own
+quantity and nothing is withheld.
+
+| M₁ = 5, n_x = 64 | n_y | rows crossed | rise per column | detector spread | Δβ | fit columns (of 39 in window) |
+|---|---|---|---|---|---|---|
+| θ = 10°, before | 24 (floor) | 6.3 | 0.17 | 1.0115° | +0.0077° | 31, and one detector setting reported nothing |
+| θ = 10°, **after** | 70 | **32.3** | 0.84 | **0.0210°** | −0.0021° | **38 of 38, at all 11 settings** |
+| θ = 20°, before | 24 (floor) | 6.8 | 0.17 | 1.0645° | +0.2295° | 32, and one detector setting reported nothing |
+| θ = 20°, **after** | 70 | **32.3** | 0.84 | **0.0143°** | −0.0008° | **38 of 38, at all 11 settings** |
+
+* **Spread down 48× and 74×**, to **12× and 17× inside** the 0.25° band. The
+  instrument error no longer exceeds the band, which is the single thing this
+  goal was about. B1 was not touched.
+* **The column-count row is the mechanism, measured.** Before the fix the
+  detector rejected 8 and 7 of the 39 columns in the fit window, and its widest
+  half-window found too few columns to report at all — because the ridge sat
+  2.6 rows off the wall at the window's near end and the detector needs
+  `jstar ≥ half_win + 1`. After, every one of the 11 settings fits all 38
+  usable columns. That is why the spread collapsed.
+* **|Δβ| fell too**, to 0.0021° and 0.0008° (from 0.0077° and 0.2295°), and
+  `matrix_m5_t20_n64` went from the worst gated case — 92 % of the band — to the
+  best. This is the *less* informative number and is reported as such: both are
+  now far below their own detector spread, so the β agreement at M₁ = 5 is
+  unresolved-and-excellent rather than measured. The spread is still the error
+  bar, published beside the value, as §5.2 and §6 weakness 4 require.
+* **GATE: PASS, 10/10 gated cases, 8/8 bands each**, 0 withheld. The probe still
+  passes 8/8 and is still a probe. `sweep.py` exits 0.
+* **Nothing else moved.** `matrix_m3_t20_n64` was re-run under
+  `--mesh-sizing legacy-clamped` and compared leaf-by-leaf with its committed
+  JSON: **1239 of 1239 values identical** (only `run.wall_secs`, `host`, `arch`
+  and the four new schema-`/3` mesh fields excluded). The `dy` refactor — which
+  had to be right, because feeding `dx` twice would have returned `slope·dy/dx`
+  on a stretched mesh — moved no physics on a square mesh.
+* **Cost.** 27.9 s and 37.0 s on mini-2 against 28 s and 36 s predicted by
+  `size_cases.py`'s generalised dt model, so the anisotropic CFL prediction is
+  good to ~3 %. Both ended on `fixed_step_budget`; neither came near its
+  230 s / 290 s cap. Caps sized at 8× the prediction, as before.
+* **One thing worth noting for later.** `matrix_m5_t20_n64` on the new mesh
+  drove its density residual to **1.9e-14** of its first-step value at step
+  13139 of 13953 — machine level, not the 1e-4-ish limit cycle every
+  `legacy_clamped` case in the table sits on. That is a single observation and
+  is not gated or explained here; the corner singularity of §6 weakness 3 is
+  still there. Worth a look, and named as a follow-up.
+
+### Independent cross-check on a second architecture
+
+The two cases were also run on **elizabeth-hpc (Linux x86_64, job 7751)** from
+the same tree, into a scratch directory that was then deleted. β agrees with the
+mini-2 (aarch64) result to **3.4e-11°** on `matrix_m5_t10_n64` and **exactly**
+on `matrix_m5_t20_n64` and on the `legacy_clamped` regression case; the detector
+spreads agree to all six published digits. So the numbers reported here are not
+an artefact of one toolchain or one architecture. The host of record for the
+committed JSONs is **Elizabeths-Mac-Mini-2**, as `host`/`arch` in each file say.
+
+`results_recheck/` and `results_hpc/` were both deleted afterwards, locally and
+on the Mac: they are evidence that the committed numbers reproduce, not a second
+set of results to commit.
+
+### The new §5.2 machinery was proven to work in both directions
+
+A withholding rule that has never been seen to fire is as empty as a gate that
+has never been seen to fail, so both were forced on a scratch copy of this
+directory (never committed):
+
+| forced fault | printed | exit |
+|---|---|---|
+| a gated case's `error.beta_deg` pushed to 0.9° (band 0.25°) | that case **FAIL**, `failed=B1,B5` | **1** |
+| a gated case's `beta_deg_extraction_spread` pushed to 0.9° | that case **WITHHELD 6/6 scored, 2 withheld**; `⊘` in the B1 and B5 cells and in its β and Δβ cells; the headline says "the gate's claim is therefore about 9 cases, not 10" | **0** |
+
+The second row is §5.2 working as declared: no β printed, the spread and the
+32.3-row mesh printed in its place, the case counted as neither a pass nor a
+fail, and the exit code left as a failure detector. §5.2 also fired for real,
+before the re-run: `sweep.py` run against the *pre-fix* JSONs withheld exactly
+`matrix_m5_t10_n64` and `matrix_m5_t20_n64` and nothing else — which is the
+honest statement of what attempt 5's M₁ = 5 column was worth.
+
+### Hosts, again
+
+Everything ran on **mini-2**. mini-1 was `BAD` throughout (`_dyld_start`
+launcher wedge, still unfixed), and mini-2 was saturated at 4/4 slots by other
+agents for ~45 minutes before a slot freed, which is most of this attempt's
+wall-clock. The two-Mac split this track asks for was not available.
