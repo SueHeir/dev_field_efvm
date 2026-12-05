@@ -186,6 +186,44 @@ prints the sensitivity factor with every result.
 
 ![skin friction](plots/skin_friction.png)
 
+> ### ⚠ The committed ladder predates the viscous energy flux now on `main`
+>
+> **Every number in this file was produced before `eabf27d` ("cfd_solver: put the
+> shear work and the Fourier flux in one conservative viscous energy flux") landed
+> on `main`, which this branch merges.** That change is exactly the omission this
+> case's weakness #2 recorded, so it is the right change — but it moves this
+> gate's numbers, and the ladder below has **not** been regenerated on top of it.
+>
+> The size of the shift is measured, not guessed. Re-running the ladder's cheapest
+> rung (`ny32`, 145 x 32) on the merged tree on `Elizabeths-Mac-Mini-2` moves the
+> errors by **+0.34 to +0.50 pp**, in the same direction at all five stations:
+>
+> | `Re_x` | `theta` err | `delta*` err | `C_f` err | `delta_99` err | profile L2 |
+> |---|---|---|---|---|---|
+> | 9493 | 7.37 % → 7.75 % | 0.73 % → 1.16 % | 2.43 % → 1.93 % | 18.91 % → 19.14 % | 0.0119 → 0.0120 |
+> | 19532 | 5.48 % → 5.85 % | 1.61 % → 2.01 % | 0.17 % → 0.60 % | 13.73 % → 14.21 % | 0.0079 → 0.0085 |
+> | 34554 | 3.88 % → 4.25 % | 1.48 % → 1.87 % | 0.89 % → 1.30 % | 11.41 % → 11.70 % | 0.0061 → 0.0069 |
+> | 59528 | 2.14 % → 2.48 % | 0.83 % → 1.20 % | 0.73 % → 1.13 % | 5.79 % → 5.97 % | 0.0039 → 0.0047 |
+> | 100601 | 1.69 % → 2.04 % | 0.57 % → 0.95 % | 0.20 % → 0.59 % | 6.50 % → 6.77 % | 0.0028 → 0.0036 |
+>
+> (The step count moves 162581 → 162587, consistent with the viscous CFL term
+> `bb18478` left at `2 nu`. `ny32` is a FAIL rung before and after, so its verdict
+> is unchanged.)
+>
+> **What that implies for the gated rung, and what it does not.** Carrying the same
+> +0.4 pp across to the gated 406 x 90 rung would put `theta` near 3.8 % against
+> its 5 % band, `delta*` near 2.1 % against 3 %, `C_f` near 1.5 % against 3 %,
+> `delta_99` near 6.7 % against 12 % and the profile L2 near 0.0064 against 0.02 —
+> i.e. the PASS would be expected to survive with roughly 1.2 pp of margin on its
+> tightest gate. **That is an extrapolation from one rung, not a measurement, and
+> it must not be read as the gate's result.** The gated rung costs 3368 s of one
+> core and both Macs were fully subscribed by concurrent fleet work, so it was not
+> re-run here. Until it is, treat the verdict below as measured against the
+> merge-base solver and the shift above as the known offset. Regenerating the full
+> seven-run ladder on the new viscous energy flux is a FOLLOWUP, and the right fix
+> is to regenerate *all* rungs together rather than patch one, because the ladder's
+> value is in its internal consistency.
+
 > ## STATUS: **PASS**
 >
 > **PASS** at the gated rung, 406 x 90, with **every band unchanged** from the
@@ -218,8 +256,10 @@ prints the sensitivity factor with every result.
 > `cfd-efvm-subsonic-inflow-stagnation-bc`, and deliberately not fixed here).
 > `delta*`'s band must therefore not be tightened, and its observed order must not
 > be quoted, until that BC is replaced. The case gates viscous **momentum** only:
-> `cfd_solver::viscous_system` omits the dissipation term, so a PASS here is not
-> clearance for any heat-transfer or Fay-Riddell target.
+> `cfd_boundary` has no isothermal-wall BC, so no wall heat flux can be prescribed
+> or measured, and a PASS here is not clearance for any heat-transfer or
+> Fay-Riddell target. (The dissipation term `tau:grad u` that these runs lacked is
+> now on `main` via `eabf27d`; see the banner above.)
 
 The tables below are **not transcribed**: they are exactly what the binary
 printed, spliced in from `results/*.json` by
@@ -639,11 +679,19 @@ it is.
    `cfd_solver::viscous_system` adds `μ∇²u` and `κ∇²T`, omitting
    `(μ+λ) ∇(∇·u)`. At `∇·u ≈ 0` that term is negligible here — which is exactly
    why this case cannot be read as validating the *compressible* viscous operator.
-   The energy equation likewise carries `u·(∇·τ)` but not the dissipation
-   `Φ = τ:∇u`, so the measured wall temperature rise is smaller than the true
-   recovery value (≈ +0.6 K observed where recovery heating would give ≈ +2.4 K).
-   **This case gates momentum, not the viscous energy budget.** Do not treat a PASS
-   here as clearance for the Fay–Riddell heat-flux target.
+   The energy equation, **as the committed numbers were run**, carried `u·(∇·τ)`
+   but not the dissipation `Φ = τ:∇u`, so the measured wall temperature rise was
+   smaller than the true recovery value (≈ +0.6 K observed where recovery heating
+   would give ≈ +2.4 K). `eabf27d` on `main` — merged into this branch — fixes
+   exactly that, assembling the shear work and the Fourier flux into one
+   conservative viscous energy flux; it is the reason the ladder below is stale by
+   the measured +0.34 to +0.50 pp recorded in the banner above, and the wall
+   temperature rise quoted here should be re-measured when the ladder is
+   regenerated. What does **not** change is the conclusion: `cfd_boundary` still
+   has no isothermal-wall BC, so there is still no way to prescribe `T_wall` or
+   measure a wall heat flux. **This case gates momentum, not the viscous energy
+   budget.** Do not treat a PASS here as clearance for the Fay–Riddell heat-flux
+   target.
 
 3. **Leading-edge singularity — present, but measured *not* to be what limits the
    first station.** Blasius has `τ_w → ∞` as `x → 0`, and the boundary-layer
@@ -810,12 +858,15 @@ Recorded here, deliberately **not** fixed in this change:
   case (e.g. the Couette-with-heat-transfer exact solution, or the constant-wall-
   temperature Blasius thermal layer with `Nu_x = 0.332 Pr^{1/3} √Re_x`), *before*
   anything stagnation-point is attempted.
-- **The viscous energy equation omits the dissipation term `Φ = τ:∇u`**
-  (`cfd_solver::viscous_system`). The present case shows the consequence: the
-  measured adiabatic-wall temperature rise is ≈ +0.6 K where recovery heating
-  should give ≈ +2.4 K at `M = 0.2`. Any heat-flux validation needs this fixed
-  first, and it needs its own gate (the plane-Couette viscous-heating exact
-  solution is the obvious one).
+- **DONE UPSTREAM — the viscous energy equation omitted the dissipation term
+  `Φ = τ:∇u`** (`cfd_solver::viscous_system`). The present case measured the
+  consequence: an adiabatic-wall temperature rise of ≈ +0.6 K where recovery
+  heating should give ≈ +2.4 K at `M = 0.2`. `eabf27d` on `main` has since
+  assembled the shear work and the Fourier flux into one conservative viscous
+  energy flux, which is what makes this case's committed ladder stale by the
+  measured +0.34 to +0.50 pp in the banner at the top. What remains open is the
+  *gate*: the plane-Couette viscous-heating exact solution, and a re-measurement
+  of the recovery temperature here once the ladder is regenerated.
 - **`SubsonicInflow` injects total pressure, and it is `δ*`'s error floor here.**
   It prescribes `(ρ, u, T)` and extrapolates `p`, so wherever the interior
   pressure at the inflow plane rises it keeps feeding the same mass flux at the

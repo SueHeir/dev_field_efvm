@@ -122,8 +122,9 @@ the one *developing* viscous gate — streamwise convection against wall-normal
 diffusion, a no-slip wall under an oncoming stream, `Re_x` over a decade in one
 solution — but it is laminar, 2-D, steady, adiabatic and zero-pressure-gradient,
 run in a compressible solver against an incompressible reference, and it gates
-viscous **momentum** only: `cfd_solver::viscous_system` omits the dissipation
-term, so its PASS is not clearance for any heat-transfer target.
+viscous **momentum** only: `cfd_boundary` has no isothermal-wall BC, so no wall
+heat flux can be prescribed or measured, and its PASS is not clearance for any
+heat-transfer target.
 
 ## How To Run The Checks
 
@@ -313,8 +314,9 @@ being discovered the next time someone bumps the pin.
   density and total energy, i.e. it is adiabatic. There is no way to prescribe a
   wall temperature and therefore no way to measure a wall heat flux, so no
   heat-transfer case (Fay-Riddell stagnation-point heat flux included) can be
-  validated yet. The viscous energy equation also omits the dissipation term
-  `tau:grad u`. See the FOLLOWUP section of
+  validated yet. (The viscous energy equation's missing dissipation term
+  `tau:grad u`, which that case measured, has since been fixed on `main` by
+  `eabf27d`; the isothermal-wall BC has not.) See the FOLLOWUP section of
   `examples/bench_blasius_plate/README.md`.
 - DEM-CFD and SPH-CFD seams live in dedicated `dev_couple_*` repositories.
 - Most examples are written to expose the mechanism plainly. Expect to read and
