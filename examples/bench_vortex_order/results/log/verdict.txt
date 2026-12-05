@@ -1,4 +1,4 @@
-── Gate 1: observed order of accuracy ──
+# ── Gate 1: observed order of accuracy ──
   combo              metric      order  lsq_resid band          pair orders (coarse->fine)         status
   first-hllc         rho_l1     0.5359     0.1001 0.8..1.25     0.27 0.45 0.63 0.78                FAIL
   first-hllc         rho_l2     0.5191     0.1100 0.8..1.25     0.23 0.42 0.63 0.79                FAIL
@@ -21,7 +21,7 @@
   muscl-minmod-hllc  s_l1       1.3969     0.1357 -             1.11 1.27 1.43 1.83                DIAGNOSTIC
   muscl-minmod-hllc  s_l2       1.3422     0.1598 -             0.87 1.29 1.42 1.77                DIAGNOSTIC
 
-  diagnostic, NOT gated: the same ladder at 0.1 crossings
+# ── Gate 1 diagnostic, NOT gated: the same ladder at 0.1 crossings ──
   first-hllc         rho_l1     0.9081     0.0264 (0.1 crossing) 0.83 0.90 0.94 0.96                PASS
   first-hllc         rho_l2     0.9128     0.0249 (0.1 crossing) 0.84 0.90 0.94 0.97                PASS
   first-hllc         s_l1       0.8538     0.0463 (0.1 crossing) 0.71 0.83 0.91 0.95                PASS
@@ -35,7 +35,7 @@
   muscl-mc-hllc      s_l1       2.2001     0.0910 (0.1 crossing) 1.97 2.11 2.30 2.42                PASS
   muscl-mc-hllc      s_l2       2.0836     0.0639 (0.1 crossing) 2.06 1.93 2.11 2.30                PASS
 
-── Gate 2: long-time dissipation ──
+# ── Gate 2: long-time dissipation ──
   combo                  N  crossings  lambda_w/cross  lambda_def/cross   entropy prod  |w| kept
   first-hllc            64         50      8.9999e-02        5.9604e-02     1.0501e-02    1.11%
   first-hllc           128         50      9.2249e-02        6.1229e-02     1.0486e-02    0.99%
@@ -58,7 +58,7 @@
   muscl-mc-hllc: at 26 crossings, lambda_deficit(128) / lambda_deficit(256) = 8.223
   muscl-mc-hllc: GATED lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -1.74e-03 <= 0, no measurable decay) (each over its own crossing count; band >= 2.5)  PASS
 
-── Gate 3: MPI rank-count invariance ──
+# ── Gate 3: MPI rank-count invariance ──
   first-hllc         np=[1, 2, 4, 8]  max rel dev 5.115e-15 (band <= 1e-12)  bitwise=False  PASS
       np=1  L1=2.45859770837039433e-03  bits=0x3f64240d980c0dba
       np=2  L1=2.45859770837038175e-03  bits=0x3f64240d980c0d9d
@@ -83,3 +83,5 @@ FAIL (12):
   gate2 first-hllc decay-rate ratio 64->128
   gate2 first-hllc decay-rate ratio 128->256
   gate3 muscl-mc-hllc rank-count dependent (rel 6.316e+00)
+
+OVERALL FAIL

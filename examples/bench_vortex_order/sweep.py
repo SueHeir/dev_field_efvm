@@ -312,11 +312,11 @@ def load_levels(short: bool = False) -> dict[str, dict[int, dict]]:
     return out
 
 
-def verdict() -> int:
+def verdict_body() -> int:
     cfg = read_toml(HERE / "config.toml")
     fails: list[str] = []
 
-    print("── Gate 1: observed order of accuracy ──")
+    print("# ── Gate 1: observed order of accuracy ──")
     print(f"  {'combo':<18} {'metric':<8} {'order':>8} {'lsq_resid':>10} "
           f"{'band':<13} {'pair orders (coarse->fine)':<34} status")
     levels = load_levels()
@@ -349,7 +349,7 @@ def verdict() -> int:
 
     short = load_levels(short=True)
     if short:
-        print("\n  diagnostic, NOT gated: the same ladder at 0.1 crossings")
+        print("\n# ── Gate 1 diagnostic, NOT gated: the same ladder at 0.1 crossings ──")
         for p in sorted(RESULTS.glob("order_fit_*.csv")):
             if SHORT_TAG not in p.name:
                 continue
@@ -367,7 +367,7 @@ def verdict() -> int:
                       f"{float(r['lsq_resid']):>10.4f} {'(0.1 crossing)':<13} {pair:<34} "
                       f"{r['status']}")
 
-    print("\n── Gate 2: long-time dissipation ──")
+    print("\n# ── Gate 2: long-time dissipation ──")
     print(f"  {'combo':<18} {'N':>5} {'crossings':>10} {'lambda_w/cross':>15} "
           f"{'lambda_def/cross':>17} {'entropy prod':>14} {'|w| kept':>9}")
     summ: dict[tuple[str, int], dict] = {}
@@ -446,7 +446,7 @@ def verdict() -> int:
             if not ok:
                 fails.append(f"gate2 {combo} decay-rate ratio {a}->{b}")
 
-    print("\n── Gate 3: MPI rank-count invariance ──")
+    print("\n# ── Gate 3: MPI rank-count invariance ──")
     per: dict[str, dict[int, tuple[float, str]]] = {}
     for p in sorted(RESULTS.glob("ranks_np*.csv")):
         for r in read_csv(p):
@@ -468,8 +468,52 @@ def verdict() -> int:
 
     print("\n" + ("ALL GATES PASS" if not fails else
                   "FAIL (" + str(len(fails)) + "):\n  " + "\n  ".join(fails)))
+    # A single machine-readable word, so the registry fragment (and anything
+    # else) reads this gate's own verdict instead of re-deriving it.
+    print(f"\nOVERALL {'PASS' if not fails else 'FAIL'}")
     return 0 if not fails else 1
 
+
+
+VERDICT_LOG = LOGS / "verdict.txt"
+
+
+class _Tee:
+    """Write to both a stream and a file, so one run produces both."""
+
+    def __init__(self, stream, fh):
+        self._stream, self._fh = stream, fh
+
+    def write(self, text: str) -> int:
+        self._fh.write(text)
+        return self._stream.write(text)
+
+    def flush(self) -> None:
+        self._fh.flush()
+        self._stream.flush()
+
+
+def verdict() -> int:
+    """`verdict_body()`, with its output committed to results/log/verdict.txt.
+
+    The verdict log is a result file in the same sense the CSVs are: it is the
+    only place the bands, the measured numbers and the PASS/FAIL words appear
+    side by side, and `bench.toml` reads this benchmark's index row out of it.
+    Writing it here rather than by a shell redirection is what makes that read
+    honest -- `sweep.py --verdict` cannot leave a stale log behind, and a gate
+    that stops printing a quantity turns the index row red instead of keeping
+    the old number.
+    """
+    LOGS.mkdir(parents=True, exist_ok=True)
+    with VERDICT_LOG.open("w") as fh:
+        real = sys.stdout
+        sys.stdout = _Tee(real, fh)
+        try:
+            rc = verdict_body()
+        finally:
+            sys.stdout = real
+    print(f"\nwrote {VERDICT_LOG}")
+    return rc
 
 # ── Plots ────────────────────────────────────────────────────────────────────
 
