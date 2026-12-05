@@ -61,6 +61,7 @@ The crate split mirrors the physics responsibilities:
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
 | `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
 | `cfd_diag` | shock/contact/front locators, with their measured sub-cell noise floor ([README](crates/cfd_diag/README.md)) |
+| `cfd_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
 | `test_cfd` | top-level bundle and p4est-oriented tests |
 
 ## Validated Cases
