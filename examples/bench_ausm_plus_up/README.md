@@ -161,14 +161,57 @@ faces. AUSM⁺-up runs with `m_co = M_max` (Liou's "cut-off = the case's referen
 Mach number"); HLLC here carries this repo's Thornber low-Mach correction and
 Rusanov is the known-bad reference, so all three are informative.
 
-### 3.5 Arm: Billig standoff (reported, never gated)
+### 3.5 Arm: Billig standoff, sub-cell (reported, never gated)
 
-The cylinder driver already evaluates the Billig (1967) correlation
-`Δ/R = 0.386 exp(4.67/M²)` for every case. Arm (B)'s cylinder JSONs therefore
-carry it for both fluxes on both grids at both Mach numbers, and `--plot`
-tabulates it. It stays **reported**: the shock front is located to the nearest
-cell on a staircased ghost-cell wall, so at 20 cells/D one cell is 5 % of the
-diameter — the measurement's resolution, not the scheme's accuracy, dominates.
+The cylinder driver evaluates the Billig (1967) correlation
+`Δ/R = 0.386 exp(4.67/M²)` for every case, and arm (B)'s eight cylinder JSONs
+carry it for both fluxes on both grids at both Mach numbers.
+
+**This arm was re-measured on 2026-12-05 and its reading changed.** The first
+version of it reported the driver's own `standoff` field. That field is
+`cfd_diag::FrontRule::HalfJumpCrossing` in all but name — *the first cell from
+the inflow whose pressure exceeds `p∞ + ½(p₂ − p∞)`*, reported at the **cell
+centre**. That rule is right for the carbuncle diagnostics it was written for
+(monotone, never invents a position, and its band is in cells so the
+quantisation cancels) and wrong for a standoff, in two scheme-dependent ways at
+once:
+
+* it is quantised to `Δx`, which is 10 % of the standoff itself at 20 cells/D;
+* it fires on the first cell that has felt the shock *at all*, so it is biased
+  upstream by roughly half the captured front's width — and therefore reports a
+  **larger** standoff for a scheme that smears the front over more cells.
+
+Those two biases cannot be separated from a displaced shock, so the old arm
+could not support the comparison it was being used for.
+[`standoff_subcell.rs`](standoff_subcell.rs) separates them, and re-runs **no
+physics**: the stagnation-line profile a front locator needs (`stagline` = `x`,
+`p/p∞`, `ρ/ρ∞`) is already in every committed cylinder JSON. On that profile it
+
+1. reproduces the driver's rule, and **asserts** that it recovers the committed
+   `standoff` bit for bit — all eight cases do, so the two locators below are
+   being compared on one dataset rather than on two runs;
+2. locates the front with `cfd_diag::FrontRule::GradientMax` on **density**,
+   with parabolic sub-cell refinement, inside
+   `SearchWindow::billig_blunt_body` and above the floor `g_min = 0.1 ρ∞/Δx` —
+   `bench_billig_standoff`'s declared recipe, reused verbatim rather than
+   re-chosen here;
+3. measures the captured front's **width** as the width of the linear ramp with
+   the measured peak gradient and the exact Rankine–Hugoniot density jump,
+   `w = (ρ₂/ρ∞ − 1)/(g_peak Δx)` cells;
+4. puts an **error bar on itself** at that width, with
+   `cfd_diag::measure_subcell_noise` on a ramp probe of width `w` translated
+   across one cell in 16 phases. This is not decoration: it is what shows that
+   the two HLLC cases at 40 cells/D — whose carbuncle widens the captured front
+   to 4.1 and 4.4 cells — carry a locator uncertainty of `±0.44` and `±0.69`
+   cell against `±0.085` everywhere else, because past about four cells a ramp
+   has no single gradient peak left to refine.
+
+It stays **reported, not gated**, for reasons that are now sharper than
+"resolution": every case of **both** fluxes is 35–88 % above the correlation
+(§5, reading 4), so what this arm is dominated by is not the flux. The ±5 % band
+in the table is `bench_billig_standoff`'s own, borrowed for scale — that bench
+is not on `main`, and the two grids here are arm (B)'s carbuncle grids, not a
+convergence ladder.
 
 ### 3.6 Arm (D): CFL stability map (diagnostic, added after arm (A) ran)
 
@@ -207,6 +250,15 @@ Neumann analysis, and nothing in the repo enforces it.
 | **L1** low-Mach asymptotic consistency | `e_v(M=0.01)/e_v(M=0.1) ≤ 2.0`, every grid | the `1/M` argument predicts `≈10` for an acoustically-scaled flux; `2.0` sits a factor 5 below that and a factor 2 above the ideal `1.0` |
 | **L2** low-Mach convergence | `e_v` falls monotonically over 40 → 80 → 160, every Mach | consistency: a convergent scheme's error must decrease under refinement |
 | **L3** robustness | `ρ > 0` and `p > 0` throughout | positivity is not negotiable |
+
+The Billig standoff arm has **no band of its own** and is not in the table
+above, because it is not gated. The ±5 % on `Δ/R` that §5's arm (C) table checks
+against is `bench_billig_standoff`'s, borrowed only so the numbers have a scale
+to be read against; that bench justifies it by bracketing the only two figures
+Billig attaches to the word "close" (0.9–1.5 % consistency with theory, a 9.1 %
+excursion he calls "relatively unimportant"). Every case of both fluxes is
+outside it. See §3.5 for why that is a statement about the immersed-boundary
+cylinder rather than about either flux.
 
 L1–L3 are gated for AUSM⁺-up. HLLC and Rusanov run the identical matrix and are
 **reported** — the purpose of printing all three is to place the new flux
@@ -281,22 +333,52 @@ Four things qualify that, and none of them are small:
    grade-0 carbuncle. The honest summary is **AUSM⁺-up trades ~1.5× Sod
    dissipation for shock stability**, which is the trade the entry and plume
    rungs need.
-4. **The Billig standoff is measurably *worse* for AUSM⁺-up**, and it is the
-   one number here that is not in the new flux's favour: 47–66 % above the
-   correlation versus HLLC's 11–15 % on the clean (20 cells/D) grids. Two
-   things are tangled in that, and this benchmark cannot separate them: the
-   standoff is read to the nearest cell (`Δx/R = 0.1` at 20 cells/D, so one
-   cell is 10 % of `Δ`), and AUSM⁺-up at `m_co = 1` is the more dissipative
-   scheme, which smears the captured front upstream. HLLC's 40 cells/D numbers
-   are contaminated by its own carbuncle (grade 0), so the only uncontaminated
-   comparison is at 20 cells/D, where AUSM⁺-up is clearly worse. This is why
-   the standoff stays **reported, not gated** — and it is a specific,
-   falsifiable follow-up: re-measure with a sub-cell front locator from
-   `cfd_diag` (the four locators harvested there on 2026-12-05 exist precisely
-   for this), on a grid ladder, before concluding anything about the scheme.
+4. **The Billig standoff does *not* separate the two fluxes, and the earlier
+   reading that it did was a locator artefact.** The first version of this arm
+   reported AUSM⁺-up 47–66 % above the correlation against HLLC's 11–15 %, and
+   called that the one number not in the new flux's favour. Re-measured with a
+   sub-cell density-gradient locator on the **same committed profiles** (§3.5),
+   that contrast mostly disappears:
+
+   | | AUSM⁺-up | HLLC |
+   |---|---|---|
+   | 20 cells/D, M∞ = 10 / 20 | +84.8 % / +87.7 % | +38.5 % / +35.5 % |
+   | 40 cells/D, M∞ = 10 / 20 | +54.9 % / +58.4 % | +49.6 % / +52.1 % |
+
+   Three things follow, and the third is the important one.
+
+   *HLLC's old advantage was the rule, not the shock.* Its +11–15 % at 20
+   cells/D came from the half-jump rule firing early on its narrower pre-shock
+   pressure rise. Measured at the density-gradient maximum it is +35–38 %, three
+   times further from the correlation than the old table said.
+
+   *On the finer grid the two fluxes agree to within the instrument.* At 40
+   cells/D they differ by `0.0107` and `0.0122` in `Δ` — `0.43` and `0.49` cell
+   — against a locator uncertainty of `±0.44` and `±0.69` cell on the HLLC rows,
+   whose carbuncle widens the captured front to 4.1 and 4.4 cells. That is **not
+   a resolved difference**. At 20 cells/D they do differ, by ~1.8 cells against
+   `±0.085` cell of locator noise, with AUSM⁺-up further upstream; and the two
+   fluxes approach `Δ ≈ 0.30–0.31` from opposite sides as the grid refines
+   (AUSM⁺-up falling, HLLC rising), which is what a shared, grid-limited
+   geometry error looks like and not what a flux difference looks like. Two
+   grids cannot prove that, which is exactly why this stays ungated.
+
+   *The excess is common to both fluxes and survives refinement, so it is the
+   setup.* Everything here is 35–88 % above a correlation whose author claims
+   "close correspondence" with experiment, and refining 20 → 40 cells/D does not
+   shrink it (it grows for HLLC). The most likely cause is the thing both fluxes
+   share: a staircased ghost-cell cylinder on a Cartesian mesh, whose effective
+   body is blunter than the circle the correlation is written for. That reading
+   has one piece of independent support, quoted rather than measured here —
+   `docs/migrations/README.md` records `bench_billig_standoff` (not on `main`)
+   measuring `Δ/R = 0.5531736` on its own first-order HLLC case at `M∞ = 6`,
+   against Billig's `0.4394662`: **+25.9 %**, same sign, different Mach number,
+   different grid, same immersed-boundary substrate. Confirming it needs a grid
+   ladder on a proper Billig case, which is a different goal — see the
+   follow-ups.
 
 <!-- RESULTS:BEGIN -->
-Generated by `sweep.py --plot` from `out/json/*.json` — one JSON per case, written by the case itself the moment it finished. Hosts: local, unknown (x86_64, release build). Regenerate with `sweep.py --build && sweep.py --run && sweep.py --plot`.
+Generated by `sweep.py --plot` from `out/json/*.json` — one JSON per case, written by the case itself the moment it finished. Hosts: elizabeth-hpc, local, unknown (x86_64, release build). Regenerate with `sweep.py --build && sweep.py --run && sweep.py --plot`.
 
 ### (A) Stationary low-Mach vortex — normalised L1 velocity error `e_v`, 0.1 of one turnover
 
@@ -370,16 +452,27 @@ Hypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity (band `0.0
 | hllc | 20 | 20 | `0.00000` | `-0.387` | 2 | 8.81 | +2.7% | 6000/6000 | 11 | **PASS** |
 | hllc | 20 | 40 | `0.05175` | `4.018` | 0 | 10.09 | -27.5% | 12000/12000 | 72 | **FAIL** |
 
-### (C) Billig (1967) standoff, reported on the same grids
+### (C) Billig (1967) standoff, sub-cell, on the same grids
 
-`Delta/R = 0.386 exp(4.67/M^2)` — the correlation the cylinder driver already evaluates per case. Reported, never gated: the staircased ghost-cell wall sets the resolution of a standoff measurement, so this is a sanity check on shock placement, not an accuracy claim.
+`Delta/R = 0.386 exp(4.67/M^2)`. Two locators on the **same committed** stagnation-line profiles, so the difference between the columns is the locator and nothing else:
 
-| M | cells/D | Billig `Delta` | AUSM+-up `Delta` | rel err | HLLC `Delta` | rel err |
-|---|---|---|---|---|---|---|
-| 10 | 20 | `0.20223` | `0.32500` | 60.7% | `0.22500` | 11.3% |
-| 10 | 40 | `0.20223` | `0.31250` | 54.5% | `0.28750` | 42.2% |
-| 20 | 20 | `0.19527` | `0.32500` | 66.4% | `0.22500` | 15.2% |
-| 20 | 40 | `0.19527` | `0.28750` | 47.2% | `0.28750` | 47.2% |
+* **half-jump** is the cylinder driver's own rule (first cell whose pressure exceeds `p_inf + (p2-p_inf)/2`, reported at the cell centre) -- quantised to `dx` and biased upstream by half the captured shock's width, so a more dissipative scheme reports a larger standoff *because* it is more dissipative;
+* **grad-max** is `cfd_diag`'s `GradientMax` on density with parabolic sub-cell refinement, floor `0.1 rho_inf/dx`, inside `SearchWindow::billig_blunt_body` -- `bench_billig_standoff`'s declared recipe, reused verbatim.
+
+`front` is the captured shock's width in cells, from the measured peak gradient and the exact Rankine-Hugoniot jump. `bias` is the locator's own systematic error at that width, measured by `cfd_diag::measure_subcell_noise` on a ramp probe of that width over 16 sub-cell phases, and `|err|` is that probe's worst case -- NOT subtracted from the measurement, reported beside it. `|err|` is the number to read before believing a flux-to-flux difference: it jumps by 5x once the captured front passes ~4 cells, which is the width at which `GradientMax`'s parabolic refinement stops having a single peak to refine. Band `{100.0 * BAND_STANDOFF_REL:.0f}%` on `Delta/R` is `bench_billig_standoff`'s, borrowed for reporting; this arm is **not gated** (see README section 3.5).
+
+| flux | M | cells/D | Billig `Delta` | half-jump `Delta` | rel err | grad-max `Delta` | rel err | `front` [cells] | `bias` [cells] | `|err|` [cells] | within 5%? |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ausm | 10 | 20 | `0.20223` | `0.32500` | +60.7% | `0.37363` | +84.8% | 2.31 | +0.000 | 0.085 | **no** |
+| ausm | 10 | 40 | `0.20223` | `0.31250` | +54.5% | `0.31321` | +54.9% | 2.25 | +0.000 | 0.085 | **no** |
+| ausm | 20 | 20 | `0.19527` | `0.32500` | +66.4% | `0.36655` | +87.7% | 2.45 | +0.000 | 0.085 | **no** |
+| ausm | 20 | 40 | `0.19527` | `0.28750` | +47.2% | `0.30925` | +58.4% | 2.46 | +0.000 | 0.085 | **no** |
+| hllc | 10 | 20 | `0.20223` | `0.22500` | +11.3% | `0.28004` | +38.5% | 2.37 | +0.000 | 0.085 | **no** |
+| hllc | 10 | 40 | `0.20223` | `0.28750` | +42.2% | `0.30252` | +49.6% | 4.09 | +0.000 | 0.438 | **no** |
+| hllc | 20 | 20 | `0.19527` | `0.22500` | +15.2% | `0.26455` | +35.5% | 2.18 | +0.000 | 0.085 | **no** |
+| hllc | 20 | 40 | `0.19527` | `0.28750` | +47.2% | `0.29706` | +52.1% | 4.42 | +0.000 | 0.688 | **no** |
+
+Every half-jump column above was checked against the `standoff` field the driver committed and is identical to it: the two locators are being compared on the same data, not on two different runs.
 <!-- RESULTS:END -->
 
 ## 6. Weaknesses, stated plainly
@@ -485,10 +578,30 @@ Hypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity (band `0.0
    Nothing here is a timing, and nothing sits near a tolerance edge, but a
    re-run on the Macs is the cheap confirmation that no result here is
    x86-specific.
-10. **The Billig standoff comparison is resolution-limited and AUSM⁺-up loses
-   it.** See reading point 4 in §5. This bench does not separate "the scheme
-   places the shock badly" from "the front locator reads one cell". Do not
-   quote the standoff numbers as a scheme comparison until that follow-up runs.
+10. **The Billig standoff is still not a scheme comparison, for a new reason.**
+   The sub-cell re-measurement (§3.5) removed the locator's quantisation and its
+   upstream bias, and in doing so moved the problem rather than solving it: both
+   fluxes are now 35–88 % above the correlation and the excess does not shrink
+   from 20 to 40 cells/D. So the dominant error is shared — most plausibly the
+   staircased immersed cylinder — and this arm measures that, not the flux. The
+   residual flux-to-flux difference at 40 cells/D (`0.43–0.49` cell) is inside
+   the locator's own uncertainty on the HLLC rows (`±0.44–0.69` cell). Do not
+   quote any standoff number here as an accuracy statement about either scheme.
+   What would settle it: a grid ladder on a body-fitted or cut-cell cylinder,
+   with the locator's noise floor reported per grid — i.e. the proper Billig
+   bench, which exists on `origin/auto/cfd-efvm-billig-bowshock-standoff` and is
+   not on `main`.
+
+11. **Nothing in this arm re-ran any physics, by design — and that cuts both
+   ways.** Measuring from the committed `stagline` arrays is why the re-
+   measurement cost no compute and why the half-jump cross-check is exact. It
+   also means the sub-cell numbers inherit every property of those runs,
+   including that they came from elizabeth-hpc (weakness 9) and that the
+   stagnation row is the single `y = 0` row rather than a pair average: the
+   cylinder mesh here has odd `ny`, so there *is* a row on the axis and
+   `cfd_diag::stagnation_pair_average` is not needed, but a front that is
+   asymmetric about the axis — which a carbuncled HLLC front at 40 cells/D is —
+   is sampled on one row rather than averaged over two.
 
 ## 7. How to re-run
 
@@ -507,3 +620,13 @@ python3 sweep.py --plot                       # rewrites §5 and plots/ from out
 
 `sweep.py --local` falls back to elizabeth-hpc if `mac-run` reports no usable
 Mac (exit 75).
+
+`--standoff` shells out to `cargo run`, so on elizabeth-hpc it needs the build
+environment that `mpi-sys`' bindgen step wants:
+
+```bash
+bash -lc 'source ~/projects/.build-env && python3 examples/bench_ausm_plus_up/sweep.py --standoff'
+```
+
+Without it the build script fails with `'stddef.h' file not found` and every
+case reports `rc=101`.
