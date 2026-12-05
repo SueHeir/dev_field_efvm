@@ -343,6 +343,34 @@ measured = "uniform L1 8.762939e-3 / 5.226953e-3 / 2.883452e-3 / 1.526171e-3 (fi
 not_gated = "The before/after step counts this binary prints for the matched AMR-vs-uniform pair (329 -> 233 AMR steps against 233 uniform steps; ratio 1.4120 -> 1.0000). They are an audit of the defect, reported with the gate but not asserted on, because the right number for them is 'whatever the correct estimate gives', not a band."
 weakness = "Smooth, inviscid, serial, 2-D-in-a-slab, statically refined. It does not exercise shocks, dynamic regrid, more than one rank, or the viscous CFL term (still structured-only, on cfl_system). Both ladders are still climbing toward order 1 at the finest pair (0.918 and 0.937). The empirical maximum stable CFL is NOT measured here -- stability rests on the cited condition, not on a bisection search."
 
+[[validation]]
+id = "vortex_order"
+mode = "full"
+kind = "bench-sweep"
+example = "bench_vortex_order"
+features = ["mpi_uniform (gate 3 only; unlike mpi_backend it needs no p4est)"]
+requires = ["mpirun (gate 3 only)", "mac-run or 2 hosts for the fan-out (~35 min)"]
+command = "examples/bench_vortex_order/sweep.py --build && examples/bench_vortex_order/sweep.py --run && examples/bench_vortex_order/sweep.py --verdict && examples/bench_vortex_order/sweep.py --plot"
+# NOT RUN BY validation/run.sh, and the reason is recorded on both sides. The
+# declared, reproduced result CONTAINS FAILS -- they are the deliverable -- and
+# each case exits NON-zero on a FAIL because it is a gate. run.sh's `set -e`
+# contract is "non-zero exit = a number left its band", so adding this entry
+# would wedge the whole set red forever on a known result. The evidence is
+# committed as examples/bench_vortex_order/results/*.csv and
+# `sweep.py --verdict` reapplies every band to them with no compute.
+run_by_run_sh = false
+expected_result = "FAIL, by design, on the first-order order band (gate 1) and on MUSCL rank invariance (gate 3)"
+tier_of_evidence = "analytical (exact solution of the 2-D compressible Euler equations)"
+reference = "H. C. Yee, N. D. Sandham, M. J. Djomehri, 'Low Dissipative High Order Shock-Capturing Methods Using Characteristic-Based Filters', NASA/CR-208350 = RIACS Technical Report 98.11 (May 1998), published J. Comput. Phys. 150(1):199-238 (1999), DOI 10.1006/jcph.1998.6177. Read in full from NTRS citation 19980201047 on 2026-12-05 (the ScienceDirect and UNL DigitalCommons copies are both inaccessible), and cited by equation and section number, NOT from the fleet benchmarks.csv row V05. Every initial-condition constant comes from sec. 3.1 'Isentropic Vortex Evolution': the perturbation (du,dv) = (beta/2pi) exp((1-r^2)/2) (-yhat, xhat) and dT = -(gamma-1) beta^2/(8 gamma pi^2) exp(1-r^2) with dS = 0 are eqs. (3.1)-(3.2); rho = T^(1/(gamma-1)), p = rho^gamma are eqs. (3.3)-(3.6); beta = 5 is the strength labelled on their Fig. 3.1; the core radius is 1 because eqs. (3.1)-(3.2) use unmodified r with no r/r_c scaling; rho_inf = p_inf = T_inf = 1 and gamma = 1.4 are stated in sec. 3.1; the mean flow (u_inf, v_inf) = (1, 0) is their case 2 ('a horizontally convecting vortex'), which makes M_inf = u_inf/sqrt(gamma p_inf/rho_inf) = 1/sqrt(1.4) = 0.845154 (derived; they print no Mach number for this case); and the 10 x 10 periodic box 0 <= x <= 10, -5 <= y <= 5 with the vortex at its centre is their sec. 3.1.3 'small computational box (81 x 81)' at dx = dy = 0.125. THREE DELIBERATE DEPARTURES, all stated in the README sec. 1: Yee et al. run the convecting case in a 110-long box rather than a periodic square (we close their square box periodically, because that is what makes 'one domain crossing' a definition); they fix one grid spacing (we refine 32^2..512^2 around it, with their 81^2 between the 64^2 and 128^2 rungs); and their longest vortex run is t = 100 = 10 crossings of this box, whereas gate 2 runs 50 crossings, so GATE 2 IS A VERIFICATION, not a validation against a published number, and is indexed as such in examples/VERIFICATION.md. The order values the gate is judged against (1 for piecewise-constant Godunov, 2 for MUSCL) are properties of the schemes, not of this code."
+checks = [
+  "gate 1, ladder 32^2 / 64^2 / 128^2 / 256^2 / 512^2 after ONE domain crossing (t = L/u_inf = 10), SSP-RK3, CFL 0.4 identical at every level so dt is proportional to h: fitted order and the RMS residual of the least-squares ln(err) vs ln(N) fit are reported for FOUR metrics per combination -- L1 and L2 of (rho - rho_exact) and L1 and L2 of the entropy s = ln(p/rho^gamma), whose exact value is identically 0 for this vortex because S == 1 everywhere for all time",
+  "gate 1 gated combinations: {1st-order, MUSCL + monotonized-central} x {HLLC, Rusanov}. PASS iff the error decreases monotonically under refinement AND the fitted order is in [0.80, 1.25] (1st order) or [1.70, 2.25] (MUSCL) AND the fit residual is <= 0.15 in natural-log units. The residual band is what decides whether a fitted order MEANS anything: a large residual says the ladder spans two regimes and the slope is a chord, not an order",
+  "gate 1 non-gating diagnostic: MUSCL + minmod with HLLC, recorded but never a FAIL, because cfd_solver documents that minmod zeros the slope at every smooth extremum and therefore lands near 1.6 on this problem by construction; gating it at 2 would be gating a band nobody derived",
+  "exact-solution error floor, reported: the translated Gaussian vortex is not exactly a solution of the PERIODIC problem. The reference is evaluated at the nearest periodic image, leaving the next-nearest ones as a floor of exp(1 - (L/2)^2) = exp(-24) ~ 3.8e-11 in density -- four orders below the finest-grid error, so it moves no verdict",
+]
+measured = "MEASURED_G1"
+weakness = "Eight, listed in full in examples/bench_vortex_order/README.md sec. 5; the load-bearing ones. (1) SMOOTH PERIODIC FLOW EXERCISES NO LIMITER AND NO SHOCK PATH. The TVD limiter never activates on a real discontinuity, HLLC's middle wave never resolves a strong contact, positivity is never stressed. Nothing here gates the shock path, and the flux that is most accurate here (HLLC) is the one that carbuncles in examples/bench_carbuncle; the two sets must be read together. (2) The first-order FAIL is a SATURATION result, not a wiring result: the same ladder at a tenth of a crossing recovers first order, so this gate does not establish that the first-order flux implementation is wrong -- it establishes that over a full crossing there is nothing left for refinement to converge. (3) The MUSCL gate names its limiter. MonotonizedCentral is gated; Minmod is a recorded diagnostic that lands below 2 by construction, so 'the MUSCL path is 2nd order' is true only of the MC limiter. (4) ONE MESH TOPOLOGY: uniform Cartesian, 2-D, inviscid, serial. No AMR seams, no cut cells, no viscous walls. The p4est forest has its own order test (crates/test_cfd/tests/p4est_isentropic_vortex_order.rs). (5) The periodic exact solution is minimum-image, leaving an exp(-24) ~ 4e-11 floor -- four orders below the finest-grid error, so it moves nothing, but it is there. (6) The 512^2 rung costs ~19-35 min per combination, so this is a full-mode gate that nothing runs on a push. (7) Results are aarch64/macOS (Apple M6, mini-1/mini-2 via mac-run); the host of every run is the first line of its log in results/log/. No x86_64/Linux cross-check was made, which matters only for gate 3's bitwise question, and gate 3's answer there is 'not bitwise' on the platform measured. (8) The entropy norm uses the exact fact that S == 1 for this vortex; it is a strong diagnostic here precisely because the exact field is trivial, and it does not transfer to a case where the exact entropy field is not known."
+
 # ── VERIFICATIONS: self-consistency gates, not physical validation ───────────
 # Real gates (non-zero exit on failure), but they compare dev_field_efvm to
 # itself. They are NOT evidence that the CFD physics is right.
@@ -399,6 +427,46 @@ checks = [
 ]
 measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
 weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."
+
+[[verification]]
+id = "vortex_longtime_dissipation"
+mode = "full"
+kind = "bench-sweep"
+example = "bench_vortex_order"
+requires = ["mac-run or 2 hosts (the 256^2 case alone is ~80 min)"]
+command = "examples/bench_vortex_order/sweep.py --run && examples/bench_vortex_order/sweep.py --verdict"
+run_by_run_sh = false
+tier_of_evidence = "self-consistency (convergence of the dissipation rate under refinement)"
+reference = "None external. Yee1999 sec. 3.1.2 stops at t = 100, which is 10 crossings of this 10 x 10 box; this gate runs 50 (t = 500), five times further, so there is no published number to compare against and the gate is on self-consistency under refinement. The problem set-up is the same Yee1999 vortex as the `vortex_order` validation entry; see its `reference` field for the per-constant provenance."
+checks = [
+  "50 domain crossings at 64^2, 128^2 and 256^2 with MUSCL + monotonized-central + HLLC, plus 1st-order HLLC at 64^2 and 128^2 as the dissipation contrast. Sampled at EVERY crossing: peak |omega| (centred differences, read through the periodic ghost slabs), peak density deficit 1 - min(rho), volume-averaged rho*s, min(rho), min(p), and L1(rho - rho_exact)",
+  "CFL = 0.4 HELD FIXED across resolutions, so dt is proportional to h and SSP-RK3's O(dt^3) error refines together with the spatial O(h^p) error. Without this the measured decay would be a property of an independently chosen timestep rather than of the scheme. The price, stated as a limit and not resolved here, is that the two error sources cannot be SEPARATED by this sweep",
+  "band, structural (no literature magnitude exists at 50 crossings): entropy production <rho s>(t) - <rho s>(0) >= 0 at every resolution (the discrete second law; a negative value would be a bug, not dissipation); positivity held for all 50 crossings (rho > 0, p > 0, omega finite); and the per-crossing decay rate lambda_omega = -ln(peak|omega|(n)/peak|omega|(0))/n must fall by a factor >= 2.5 per mesh doubling (a formally 2nd-order scheme would give 4; 2.5 leaves room for the limiter and for the decay being finite-amplitude rather than asymptotic)",
+  "a non-positive lambda_omega at the finer grid is reported as 'no measurable decay' rather than as a number, and satisfies the ratio band: it means the decay fell below what this diagnostic resolves. The centred-difference peak can sit a few per cent ABOVE its t = 0 discrete value, which is a projection artefact of the diagnostic and not a second-law problem -- the entropy check is the one that would catch that",
+]
+measured = "MEASURED_G2"
+weakness = "Four. (1) NO EXTERNAL REFERENCE AT ALL: Yee et al. stop at 10 crossings of this box, so the 50-crossing numbers are self-consistency only and the band is structural rather than a published magnitude. (2) The CFL is held fixed across resolutions so numerical dissipation is not CONFOUNDED with time-integration error -- but that also means the two cannot be SEPARATED by this sweep. Attributing the residual would need a second sweep holding dt fixed while refining h, which is not run here. (3) The peak-|omega| diagnostic is a centred difference on the discrete field and can read a few per cent ABOVE its t = 0 value for the first crossings before decaying; it is a projection artefact, and the entropy curve (which has no such freedom) is the one to trust for monotonicity. (4) Smooth flow only -- same first weakness as the order gate."
+
+[[verification]]
+id = "vortex_rank_invariance"
+mode = "full"
+kind = "mpi-bench"
+example = "bench_vortex_order"
+features = ["mpi_uniform"]
+requires = ["mpirun"]
+command = "cargo build --release --bin bench_vortex_order --features mpi_uniform && for np in 1 2 4 8; do mpirun -np $np target/release/bench_vortex_order ranks examples/bench_vortex_order/config.toml; done && examples/bench_vortex_order/sweep.py --verdict"
+run_by_run_sh = false
+tier_of_evidence = "self-consistency (the code against its own single-rank run)"
+reference = "None external. Same Yee1999 vortex as the `vortex_order` entry, at 128^2."
+checks = [
+  "the SAME problem at np = 1, 2, 4 and 8 must give the same global L1 density error. PASS iff the max relative deviation between any two rank counts is <= 1e-12, AND the report states plainly whether the agreement is bitwise or only to a reduction-order tolerance (both are measured: the L1 value is printed to 17 digits and as its exact IEEE-754 bit pattern)",
+  "a FIXED step count (200 SSP-RK3 steps), not a fixed end time, so every rank count performs exactly the same arithmetic and a difference can only be a decomposition artefact. dt is identical by construction: it comes from an all_reduce_min_f64, and min is exact and order-independent",
+  "non-vacuity: a run at np > 1 whose mesh came back undecomposed FAILs rather than passing trivially; the per-rank local cell count is recorded in the CSV",
+  "TRANSMISSIVE sides, not periodic, and this is a real limitation of the gate rather than a choice: FIELD has ordinary adjacent-rank halo links and NO periodic rank-wrap exchange, and cfd_boundary::validate_periodic_mesh refuses a decomposed periodic mesh rather than silently evolving a different problem. 200 steps keeps the vortex >= 4 core radii from every side, where the exterior state is the mean flow to ~1e-7",
+  "run for BOTH 1st-order and MUSCL + monotonized-central, because they are expected to differ: cfd_solver::muscl_flux_system reconstructs a face's far side only when is_local_cell(other) and compute_slopes_system zeroes the slopes of every non-local cell, so every face on a partition seam drops to 1st order",
+]
+measured = "MEASURED_G3"
+weakness = "Four. (1) NOT THE SAME PROBLEM AS GATES 1-2: transmissive sides, not periodic, because FIELD has no periodic rank-wrap exchange. The invariance statement is about the decomposition, not about the periodic problem. (2) The first-order PASS is NOT bitwise, and the gate says so: the four IEEE-754 bit patterns differ in the last two or three mantissa bits because the global L1 is a sum of per-rank partial sums and floating-point addition is not associative. A bitwise claim would need a deterministic reduction, which grass_mpi does not offer. (3) The MUSCL FAIL is a property of the shipped scheme (first-order reconstruction on every partition seam), measured but NOT fixed here; the fix belongs in cfd_solver and is proposed as a follow-up. (4) One resolution (128^2) and one problem. Whether the MUSCL seam error scales as the goal's physics would predict at other resolutions is not measured."
 
 # ── DEMOS (NOT validations) ──────────────────────────────────────────────────
 # These run the end-to-end FIELD/CFD path and write VTK, but compare against
