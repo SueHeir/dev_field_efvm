@@ -42,6 +42,7 @@ struct Args {
     max_steps: u64,
     min_crossings: f64,
     max_crossings: f64,
+    max_secs: f64,
     out: String,
     label: String,
     limiter: String,
@@ -58,6 +59,7 @@ impl Args {
             max_steps: 400_000,
             min_crossings: 2.5,
             max_crossings: 7.0,
+            max_secs: 1800.0,
             out: String::new(),
             label: String::new(),
             limiter: "minmod".to_string(),
@@ -76,6 +78,7 @@ impl Args {
                 "--max-steps" => a.max_steps = val().parse().expect("--max-steps"),
                 "--min-crossings" => a.min_crossings = val().parse().expect("--min-crossings"),
                 "--max-crossings" => a.max_crossings = val().parse().expect("--max-crossings"),
+                "--max-secs" => a.max_secs = val().parse().expect("--max-secs"),
                 "--out" => a.out = val(),
                 "--label" => a.label = val(),
                 "--limiter" => a.limiter = val(),
@@ -155,6 +158,11 @@ struct Output {
     time_s: f64,
     crossings: f64,
     converged: bool,
+    hit_wall_cap: bool,
+    max_secs: f64,
+    disk_found: bool,
+    disk_near_outflow: bool,
+    domain_x_hi_over_deff: f64,
     wall_seconds: f64,
     host: String,
     arch: String,
@@ -282,6 +290,14 @@ fn drive<M: field_core::CartesianMesh>(
         if crossings >= args.max_crossings || step >= args.max_steps {
             break;
         }
+        if t_start.elapsed().as_secs_f64() >= args.max_secs {
+            eprintln!(
+                "  WALL-CLOCK CAP: {:.0} s reached at step {step} ({crossings:.2} crossings); \
+                 recording the run as not converged",
+                args.max_secs
+            );
+            break;
+        }
     }
     let wall = t_start.elapsed().as_secs_f64();
 
@@ -292,25 +308,32 @@ fn drive<M: field_core::CartesianMesh>(
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.get::<CfdState>().unwrap();
     let profile = centreline(&column, &state, &eos, p_a);
-    let disk = match locate_mach_disk(&profile, x_search_min) {
-        Some(d) => d,
-        None => {
-            eprintln!("no Mach disk found; centreline profile (x/D_eff, M, p/pa, rho):");
-            for s in profile.iter() {
-                eprintln!("  {:8.3} {:8.4} {:12.4} {:12.5e}", s.x_over_d, s.mach, s.p_over_pa, s.rho);
-            }
-            panic!("no Mach disk found on the centreline at the end of the run");
+    // Both end-of-run diagnostics are *recorded*, never fatal: a 20-minute run
+    // must not throw away its JSON because the disk could not be located. The
+    // flags are what `sweep.py` gates on, and an unlocated disk is a FAIL there.
+    let found = locate_mach_disk(&profile, x_search_min);
+    if found.is_none() {
+        eprintln!("no Mach disk found; centreline profile (x/D_eff, M, p/pa, rho):");
+        for s in profile.iter() {
+            eprintln!("  {:8.3} {:8.4} {:12.4} {:12.5e}", s.x_over_d, s.mach, s.p_over_pa, s.rho);
         }
-    };
+    }
+    let disk = found.unwrap_or(MachDisk {
+        x_over_d_steepest: f64::NAN,
+        x_over_d_sonic: f64::NAN,
+        mach_peak: f64::NAN,
+        mach_post: f64::NAN,
+    });
 
-    // Guard: a disk sitting on the outflow boundary is a domain error, not a result.
+    // A disk sitting on the outflow boundary is a domain error, not a result.
     let x_hi_over_deff = bx.x_hi / d_eff;
-    assert!(
-        disk.x_over_d_steepest < 0.92 * x_hi_over_deff,
-        "Mach disk at x/D = {:.2} is too close to the x-outflow at {:.2}; enlarge the domain",
-        disk.x_over_d_steepest,
-        x_hi_over_deff
-    );
+    let disk_near_outflow = !(disk.x_over_d_steepest < 0.92 * x_hi_over_deff);
+    if disk_near_outflow {
+        eprintln!(
+            "  WARNING: Mach disk at x/D = {:.2} is not safely inside the x-outflow at {:.2}",
+            disk.x_over_d_steepest, x_hi_over_deff
+        );
+    }
 
     let (dn, dmean, drms) = mach_decay_error(&profile, disk.x_over_d_steepest);
 
@@ -332,6 +355,11 @@ fn drive<M: field_core::CartesianMesh>(
         time_s: time,
         crossings: time / t_cross,
         converged,
+        hit_wall_cap: wall >= args.max_secs,
+        max_secs: args.max_secs,
+        disk_found: found.is_some(),
+        disk_near_outflow,
+        domain_x_hi_over_deff: x_hi_over_deff,
         wall_seconds: wall,
         host: std::env::var("MAC_RUN_HOST")
             .or_else(|_| std::env::var("HOSTNAME"))
