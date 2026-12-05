@@ -166,6 +166,19 @@ pub fn flux_system<M: FvMesh>(
 /// formally 2nd-order on uniform-spaced stencils; at a coarse/fine seam it
 /// degrades toward 1st-order (still bounded by the limiter — stable, just less
 /// accurate). A distance-weighted slope would recover full order there.
+///
+/// **Measured, and not reproduced:** `examples/bench_amr_interface_order` ran a
+/// four-rung ladder on a `field_p4est` forest carrying one planar 2:1 seam normal
+/// to the flow, with a smooth exact entropy wave crossing it, against uniform-fine
+/// and uniform-coarse controls and with reconstruction off. With the
+/// monotonized-central limiter the fitted L1 order at the interface was **1.942**
+/// versus 1.867 / 1.904 for the two uniform controls, and the L∞ in a band about
+/// the seam — taken with the feature sitting ON the seam — converged at 1.563
+/// versus 1.535 / 1.635 uniform. **No order loss was measurable in that geometry,
+/// globally or locally.** The caveat above is therefore unconfirmed where it has
+/// now been looked for; it is kept because that benchmark covers only one seam
+/// orientation and a quasi-1D feature (see its README §6), which are exactly the
+/// cases where it might still hold.
 #[derive(Default)]
 pub struct MusclSlopes(pub Vec<[ConsVar; 3]>);
 

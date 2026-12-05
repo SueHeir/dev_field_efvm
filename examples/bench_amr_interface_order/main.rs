@@ -184,8 +184,17 @@ mod bench {
     const X_SEAM: f64 = 0.5;
     /// CFL used to size the (then fixed) timestep.
     const CFL: f64 = 0.4;
-    /// Coarse-side base resolutions — the four-rung ladder.
+    /// Coarse-side base resolutions — the four-rung ladder. This is THE ladder
+    /// the gate is declared against.
     const LADDER: [i32; 4] = [64, 128, 256, 512];
+    /// Two extra rungs run for the `first_order` control only, under
+    /// `--fo-extra`, and reported as a **labelled diagnostic that is not part of
+    /// the gate**: the 1st-order ladder above is far from asymptotic (Rusanov on a
+    /// contact wave is very diffusive, and sigma/h starts at 3.2), so the
+    /// pre-declared [0.80, 1.25] band can fail on resolution alone. Extending the
+    /// control is the evidence for *why* it failed; the declared 4-rung verdict
+    /// stands exactly as measured and is not replaced.
+    const LADDER_FO_EXTRA: [i32; 2] = [1024, 2048];
     /// Half-width, in *coarse* cells, of the band around `X_SEAM` whose Linf
     /// error is reported separately to localise where an error lives.
     const SEAM_BAND_COARSE_CELLS: f64 = 2.0;
@@ -343,6 +352,12 @@ mod bench {
         /// Max |ρ - ρ0| over cells more than 6σ from the pulse centre: an upper
         /// bound on how much the zero-gradient x faces contaminated the answer.
         far_field: f64,
+        /// The same L1 and seam-band Linf, taken at t = T_FINAL/2 — the instant the
+        /// pulse centre sits exactly ON the seam. `linf_seam_mid` is the LOCAL
+        /// accuracy of the reconstruction at the coarse/fine interface, which the
+        /// end-of-run norms cannot see: by T_FINAL the pulse has moved past.
+        l1_mid: f64,
+        linf_seam_mid: f64,
         steps: usize,
         dt: f64,
         secs: f64,
@@ -383,6 +398,55 @@ mod bench {
         ForestMesh::new(grid)
     }
 
+    /// Mesh-average L1, global Linf, seam-band Linf and far-field drift of the
+    /// density against the exact cell average at time `t`.
+    struct Measure {
+        l1: f64,
+        linf: f64,
+        linf_seam: f64,
+        far_field: f64,
+        profile: Vec<(f64, f64, f64, f64, u8)>,
+    }
+
+    fn measure(
+        m: &ForestMesh,
+        state: &CfdState,
+        t: f64,
+        h_max: f64,
+        want_profile: bool,
+    ) -> Measure {
+        let seam_half = SEAM_BAND_COARSE_CELLS * h_max;
+        let x_pulse = X0 + U0 * t;
+        let (mut num, mut vol) = (0.0, 0.0);
+        let (mut linf, mut linf_seam, mut far) = (0.0f64, 0.0f64, 0.0f64);
+        let mut profile = Vec::new();
+        for c in 0..m.n_cells_total() {
+            if !m.is_local_cell(c) {
+                continue;
+            }
+            let xc = m.cell_centroid(c)[0];
+            let hx = m.cell_size_at(c)[0];
+            let exact = rho_exact_avg(t, xc, hx);
+            let rho = state.u[c].rho;
+            let e = (rho - exact).abs();
+            let cv = m.cell_volume(c);
+            num += e * cv;
+            vol += cv;
+            linf = linf.max(e);
+            if (xc - X_SEAM).abs() < seam_half {
+                linf_seam = linf_seam.max(e);
+            }
+            if (xc - x_pulse).abs() > 6.0 * SIGMA {
+                far = far.max((rho - RHO0).abs());
+            }
+            if want_profile {
+                profile.push((xc, hx, rho, exact, m.cell_level(c)));
+            }
+        }
+        profile.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        Measure { l1: num / vol, linf, linf_seam, far_field: far, profile }
+    }
+
     fn run_case(config: Config, scheme: Scheme, n: i32, want_profile: bool) -> Case {
         let t_start = Instant::now();
         let mesh = build_mesh(config, n);
@@ -408,7 +472,10 @@ mod bench {
         // lambda = 3(|u| + c)/h with c = sqrt(gamma p / rho) <= sqrt(gamma p0 / rho0).
         let c_max = (GAMMA * P0 / RHO0).sqrt();
         let dt_cfl = CFL * h_min / (3.0 * (U0.abs() + c_max));
-        let steps = (T_FINAL / dt_cfl).ceil() as usize;
+        // Even, so t = T_FINAL/2 lands exactly on a completed step and the
+        // mid-run snapshot is taken with the pulse centre exactly on the seam.
+        let mut steps = (T_FINAL / dt_cfl).ceil() as usize;
+        steps += steps % 2;
         let dt = T_FINAL / steps as f64;
 
         let ic = |_x: Vec3| cons_from_rho(RHO0); // overwritten below with cell averages
@@ -465,8 +532,24 @@ mod bench {
             }
         }
 
-        for _ in 0..(3 * steps) {
-            // RK3: three app.run() calls per completed step.
+        // RK3: three app.run() calls per completed step. Snapshot at the halfway
+        // point, where the pulse centre is exactly on the seam.
+        for _ in 0..(3 * (steps / 2)) {
+            app.run();
+        }
+        let (l1_mid, linf_seam_mid) = {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let m = app.get_resource_ref::<ForestMesh>().unwrap();
+            let state = reg.get::<CfdState>().unwrap();
+            let t = app.get_resource_ref::<SolverState>().unwrap().time;
+            assert!(
+                (t - 0.5 * T_FINAL).abs() < 1e-12 * T_FINAL,
+                "mid snapshot landed at t={t}, not T_FINAL/2",
+            );
+            let mm = measure(&m, &state, t, h_max, false);
+            (mm.l1, mm.linf_seam)
+        };
+        for _ in 0..(3 * (steps - steps / 2)) {
             app.run();
         }
 
@@ -487,37 +570,7 @@ mod bench {
             scheme.name(),
         );
 
-        let gas = eos();
-        let seam_half = SEAM_BAND_COARSE_CELLS * h_max;
-        let x_pulse = X0 + U0 * T_FINAL;
-        let (mut num, mut vol) = (0.0, 0.0);
-        let (mut linf, mut linf_seam, mut far) = (0.0f64, 0.0f64, 0.0f64);
-        let mut profile = Vec::new();
-        for c in 0..m.n_cells_total() {
-            if !m.is_local_cell(c) {
-                continue;
-            }
-            let xc = m.cell_centroid(c)[0];
-            let hx = m.cell_size_at(c)[0];
-            let exact = rho_exact_avg(T_FINAL, xc, hx);
-            let rho = state.u[c].rho;
-            let e = (rho - exact).abs();
-            let cv = m.cell_volume(c);
-            num += e * cv;
-            vol += cv;
-            linf = linf.max(e);
-            if (xc - X_SEAM).abs() < seam_half {
-                linf_seam = linf_seam.max(e);
-            }
-            if (xc - x_pulse).abs() > 6.0 * SIGMA {
-                far = far.max((rho - RHO0).abs());
-            }
-            if want_profile {
-                profile.push((xc, hx, rho, exact, m.cell_level(c)));
-            }
-        }
-        let _ = gas; // (kept: pressure/velocity diagnostics are not part of the gate)
-        profile.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        let fin = measure(&m, &state, T_FINAL, h_max, want_profile);
 
         Case {
             config,
@@ -528,14 +581,16 @@ mod bench {
             n_cells,
             levels,
             n_coarse_fine_faces: n_cf,
-            l1: num / vol,
-            linf,
-            linf_seam,
-            far_field: far,
+            l1: fin.l1,
+            linf: fin.linf,
+            linf_seam: fin.linf_seam,
+            far_field: fin.far_field,
+            l1_mid,
+            linf_seam_mid,
             steps,
             dt,
             secs: t_start.elapsed().as_secs_f64(),
-            profile,
+            profile: fin.profile,
         }
     }
 
@@ -565,6 +620,7 @@ mod bench {
     pub fn main() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let mut max_secs = 2400.0f64;
+        let mut fo_extra = false;
         let mut i = 0;
         while i < args.len() {
             match args[i].as_str() {
@@ -572,7 +628,11 @@ mod bench {
                     max_secs = args[i + 1].parse().expect("--max-secs <seconds>");
                     i += 2;
                 }
-                a => panic!("unknown argument {a:?} (only --max-secs <seconds>)"),
+                "--fo-extra" => {
+                    fo_extra = true;
+                    i += 1;
+                }
+                a => panic!("unknown argument {a:?} (--max-secs <seconds> | --fo-extra)"),
             }
         }
 
@@ -606,7 +666,7 @@ mod bench {
                     println!(
                         "  {:<14} {:<13} n={:<4}  cells={:<7} h=[{:.3e},{:.3e}] lv0/lv1={}/{} \
                          cf={:<4} steps={:<6} L1={:.6e} Linf={:.3e} Linf_seam={:.3e} far={:.2e} \
-                         ({:.1}s)",
+                         | mid L1={:.4e} Linf_seam={:.4e} ({:.1}s)",
                         c.config.name(),
                         c.scheme.name(),
                         c.n,
@@ -621,6 +681,8 @@ mod bench {
                         c.linf,
                         c.linf_seam,
                         c.far_field,
+                        c.l1_mid,
+                        c.linf_seam_mid,
                         c.secs,
                     );
                     cases.push(c);
@@ -745,6 +807,135 @@ mod bench {
             }
         }
 
+        // ── Local order AT the seam, while the pulse is on it ───────────────
+        //
+        // Declared before this metric was first measured, and deliberately NOT
+        // gated: it is a new L-infinity diagnostic whose noise properties are not
+        // characterised here, and inventing a band for it after seeing the numbers
+        // would be fitting the band to the result. The discrimination rule stated
+        // in advance is:
+        //
+        //   order(Linf_seam_mid) ~ 2  =>  the reconstruction keeps its 2nd order
+        //                                 LOCALLY at the 2:1 seam;
+        //   order(Linf_seam_mid) ~ 1  =>  it degrades locally, and a 2nd-order
+        //                                 global L1 would then be a measure effect
+        //                                 (the seam is a codim-1 set) rather than
+        //                                 local accuracy.
+        //
+        // `cfd_solver`'s own MusclSlopes doc comment asserts the second case
+        // ("at a coarse/fine seam it degrades toward 1st-order"), so this is the
+        // measurement that speaks to that claim directly.
+        println!();
+        println!(
+            "LOCAL order at the seam: Linf over |x - {X_SEAM}| < {SEAM_BAND_COARSE_CELLS} coarse \
+             cells, at t = {} (pulse centre ON the seam)",
+            0.5 * T_FINAL
+        );
+        println!("  (reported, NOT gated — see the comment above this table in main.rs)");
+        println!(
+            "  {:<13} {:<14} {:>11} {:>11} {:>11} {:>11}  {:>7}",
+            "scheme", "config", "n0", "n1", "n2", "n3", "fitted"
+        );
+        let mut seam_rows = Vec::new();
+        for scheme in Scheme::all() {
+            for config in Config::all() {
+                let mut ns = Vec::new();
+                let mut errs = Vec::new();
+                for &n in LADDER.iter() {
+                    if let Some(c) =
+                        cases.iter().find(|c| c.config == config && c.scheme == scheme && c.n == n)
+                    {
+                        ns.push(n);
+                        errs.push(c.linf_seam_mid);
+                    }
+                }
+                if ns.len() < 2 {
+                    continue;
+                }
+                let order = fitted_order(&ns, &errs);
+                let mut cells = String::new();
+                for k in 0..LADDER.len() {
+                    if k < errs.len() {
+                        let _ = write!(cells, " {:>11.4e}", errs[k]);
+                    } else {
+                        let _ = write!(cells, " {:>11}", "-");
+                    }
+                }
+                println!(
+                    "  {:<13} {:<14}{}  {:>7.3}",
+                    scheme.name(),
+                    config.name(),
+                    cells,
+                    order
+                );
+                seam_rows.push((scheme, config, order));
+            }
+        }
+
+        // ── first_order control, diagnostic extension ───────────────────────
+        let mut fo_rows: Vec<(Config, Vec<i32>, Vec<f64>, f64)> = Vec::new();
+        if fo_extra {
+            println!();
+            println!(
+                "first_order control, ladder extended to {LADDER_FO_EXTRA:?} — DIAGNOSTIC ONLY, \
+                 not part of the gate"
+            );
+            println!("  (the gated 4-rung first_order verdicts above stand exactly as measured)");
+            for config in Config::all() {
+                let mut ns: Vec<i32> = LADDER.to_vec();
+                let mut errs: Vec<f64> = Vec::new();
+                for &n in LADDER.iter() {
+                    match cases
+                        .iter()
+                        .find(|c| c.config == config && c.scheme == Scheme::FirstOrder && c.n == n)
+                    {
+                        Some(c) => errs.push(c.l1),
+                        None => {
+                            errs.clear();
+                            break;
+                        }
+                    }
+                }
+                if errs.is_empty() {
+                    println!("  {:<14} WITHHELD (base ladder incomplete)", config.name());
+                    continue;
+                }
+                for &n in LADDER_FO_EXTRA.iter() {
+                    if t0.elapsed().as_secs_f64() > max_secs {
+                        withheld.push(format!("{}/first_order/N={n} (diagnostic)", config.name()));
+                        continue;
+                    }
+                    let c = run_case(config, Scheme::FirstOrder, n, false);
+                    println!(
+                        "    {:<14} n={:<5} cells={:<7} steps={:<7} L1={:.6e} ({:.1}s)",
+                        config.name(),
+                        c.n,
+                        c.n_cells,
+                        c.steps,
+                        c.l1,
+                        c.secs
+                    );
+                    ns.push(c.n);
+                    errs.push(c.l1);
+                    cases.push(c);
+                }
+                let order = fitted_order(&ns, &errs);
+                let pair: Vec<String> = errs
+                    .windows(2)
+                    .map(|w| format!("{:.3}", (w[0] / w[1]).log2()))
+                    .collect();
+                println!(
+                    "  {:<14} n={:?}  fitted order over all rungs = {:.3}; successive-pair orders \
+                     = [{}]",
+                    config.name(),
+                    ns,
+                    order,
+                    pair.join(", ")
+                );
+                fo_rows.push((config, ns, errs, order));
+            }
+        }
+
         // ── Artifacts ───────────────────────────────────────────────────────
         std::fs::create_dir_all(format!("{OUT_DIR}/json")).expect("create out dir");
         let mut j = String::from("{\n  \"cases\": [\n");
@@ -755,7 +946,7 @@ mod bench {
                  \"h_min\": {:.17e}, \"h_max\": {:.17e}, \"level0\": {}, \"level1\": {}, \
                  \"coarse_fine_faces\": {}, \"steps\": {}, \"dt\": {:.17e}, \"l1\": {:.17e}, \
                  \"linf\": {:.17e}, \"linf_seam\": {:.17e}, \"far_field\": {:.17e}, \
-                 \"secs\": {:.4}}}{}\n",
+                 \"l1_mid\": {:.17e}, \"linf_seam_mid\": {:.17e}, \"secs\": {:.4}}}{}\n",
                 json_escape(c.config.name()),
                 json_escape(c.scheme.name()),
                 c.n,
@@ -771,6 +962,8 @@ mod bench {
                 c.linf,
                 c.linf_seam,
                 c.far_field,
+                c.l1_mid,
+                c.linf_seam_mid,
                 c.secs,
                 if k + 1 == cases.len() { "" } else { "," }
             );
@@ -794,6 +987,31 @@ mod bench {
                 if is_gated(band) { format!("{}", band.hi) } else { "null".into() },
                 json_escape(verdict),
                 if k + 1 == rows.len() { "" } else { "," }
+            );
+        }
+        j.push_str("  ],\n  \"seam_local_orders\": [\n");
+        for (k, (scheme, config, order)) in seam_rows.iter().enumerate() {
+            let _ = write!(
+                j,
+                "    {{\"scheme\": \"{}\", \"config\": \"{}\", \"linf_seam_mid_order\": {:.17e}, \
+                 \"gated\": false}}{}\n",
+                json_escape(scheme.name()),
+                json_escape(config.name()),
+                order,
+                if k + 1 == seam_rows.len() { "" } else { "," }
+            );
+        }
+        j.push_str("  ],\n  \"first_order_diagnostic\": [\n");
+        for (k, (config, ns, errs, order)) in fo_rows.iter().enumerate() {
+            let _ = write!(
+                j,
+                "    {{\"config\": \"{}\", \"n\": {:?}, \"l1\": [{}], \
+                 \"fitted_order_all_rungs\": {:.17e}, \"gated\": false}}{}\n",
+                json_escape(config.name()),
+                ns,
+                errs.iter().map(|e| format!("{e:.17e}")).collect::<Vec<_>>().join(", "),
+                order,
+                if k + 1 == fo_rows.len() { "" } else { "," }
             );
         }
         let _ = write!(
