@@ -143,7 +143,7 @@ DKT_INDEX = (
 CYLINDER_INDEX = (
     "PASS — Cd 5.6564 vs 5.5795 (1.38%), ptp 0.16% "
     "(was 5.6312 / 0.93% / 0.19% pre-stress-fix); "
-    "density residual 1.88 orders (reported, not gated, and CARRIED FORWARD: that diagnostic landed on main after the viscous re-run recorded here, so it is the earlier run's figure, not this one's)"
+    "density residual 1.77 orders (reported, not gated; was 1.88 pre-stress-fix)"
 )
 
 # `cargo run --release --bin sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml`
@@ -341,7 +341,14 @@ def main():
         "marker-integrated drag. Re-run 2026-12-05 under the full Newtonian viscous "
         "stress (mini-2, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs "
         "reference 5.5795, 1.38% error, peak-to-peak 0.16% over the averaging "
-        "window, PASS**. The previous operator `tau_ij = mu du_i/dx_j` gave Cd "
+        "window, PASS**, plus a reported-but-not-gated steady-state density "
+        "residual of 1.77 orders of RMS d(rho) reduction over 145 samples "
+        "(1.1076e-2 at step 200 -> 1.8828e-4 at step 14600). That residual "
+        "diagnostic landed on `main` while this revalidation was running, "
+        "quoting 1.88 orders beside the pre-fix Cd; re-measuring it under the "
+        "current stress gives 1.77, so it was stale for the same reason the "
+        "drag numbers were. The previous operator `tau_ij = mu du_i/dx_j` "
+        "gave Cd "
         "5.6312 / 0.93% / ptp 0.19% against the same benchmark value and the same "
         "bands, so the full stress moved Cd by **+0.0252 (+0.45%)** and the error "
         "away from the benchmark, from 0.93% to 1.38% of a 5% band. That move is "

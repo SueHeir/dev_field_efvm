@@ -21,4 +21,6 @@
 # Cd relative error: 1.38%   (tolerance 5.0%)
 # Cd peak-to-peak over window: 0.16%   (steady gate 2.0%)
 # Cl diagnostic (non-gating): 0.0129   ref 0.0106   |err| 0.0023
+# density residual (reported, not gated): 1.77 orders of RMS d(rho) reduction over 145 samples, every 100 completed steps
+#   first 1.1076e-2 at step 200  ->  last 1.8828e-4 at step 14600
 VALIDATION: PASS  (Cd = 5.6564 vs 5.5795, 1.38% <= 5.0%; ptp 0.16% <= 2.0%; Cl diagnostic 0.0129)
