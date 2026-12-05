@@ -145,11 +145,27 @@ def run(max_secs: float | None) -> int:
 
 
 def gate() -> int:
-    exe = REPO / "target" / "release" / "bench_limiters"
-    if not exe.exists():
-        exe = REPO / "target" / "debug" / "bench_limiters"
-    p = subprocess.run([str(exe), str(CONFIG), "--gate", "--out-dir", str(OUT)])
-    return p.returncode
+    """Apply every band in config.toml.
+
+    Prefers a local binary. If there is none -- the normal case on
+    elizabeth-hpc, where the Macs do the building -- run the gate on a Mac
+    instead of failing, since `out/` is committed and the gate is pure
+    file-reading. The remote sees the same committed `out/`, because mac-run
+    ships the worktree.
+    """
+    for sub in ("release", "debug"):
+        exe = REPO / "target" / sub / "bench_limiters"
+        if exe.exists():
+            return subprocess.run(
+                [str(exe), str(CONFIG), "--gate", "--out-dir", str(OUT)]).returncode
+    print("[gate] no local binary; running the gate on a Mac via mac-run")
+    rel_cfg = CONFIG.relative_to(REPO)
+    rel_out = OUT.relative_to(REPO)
+    return subprocess.run(
+        [str(MAC_RUN), "--host", "auto", "--",
+         f"cargo build --release --bin bench_limiters && {BIN} {rel_cfg} "
+         f"--gate --out-dir {rel_out}"],
+        cwd=REPO).returncode
 
 
 def ensure_mpl() -> None:

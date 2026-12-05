@@ -1,0 +1,4 @@
+# Per-job staging directories that sweep.py --run creates and then merges into
+# out/. Only the merged out/<key>.toml files are evidence worth committing.
+out/job_*/
+out/*.log
