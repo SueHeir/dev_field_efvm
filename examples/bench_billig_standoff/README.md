@@ -6,20 +6,40 @@
 **Host:** <!-- STATUS-HOST -->**Elizabeths-Mac-Mini-2** (`aarch64-macos`) — every one of the 5 cases, on one machine<!-- /STATUS-HOST -->
 
 <!-- STATUS-HEADLINE -->
-**Headline:** `WITHHELD`, and the reason is a **measured carbuncle**, not a
-missing number. The four-rung ladder is non-monotone (`Δ/R` = 0.6369, 0.5532,
-0.6067, 0.5827 at `R/Δx` = 10, 20, 40, 80 against Billig's 0.4395), and the
-per-case **measured** locator-quantisation floor shows why: the front's
-row-to-row roughness grows from `1.27×` that floor at `R/Δx = 10` to `32.5×` at
-`R/Δx = 80`, and the `+y`/`−y` front asymmetry from `1.2e-6` cells to `7.02`
-cells against a `0.5`-cell tolerance. First-order HLLC on this staircased
-ghost-cell cylinder **carbuncles at M = 6 from 80 cells/D upward**, worsening
-with refinement — which independently reproduces, at a lower Mach number, what
-[`bench_carbuncle`](../bench_carbuncle/README.md) measured at `M ≥ 10`. The
-finest rung additionally hit its 3600 s wall cap at 9.9 of the required 10
-flow-throughs, but that is **not** the load-bearing reason: a carbuncled front
-would have been `WITHHELD` at any wall clock. No standoff value is reported, and
-no band was touched.
+**Headline:** `WITHHELD` at **all three** Mach numbers, and the reason is the
+same measured carbuncle at each — not a missing number and not a Mach number out
+of range. Every ladder is non-monotone (`Δ/R` 0.7475/0.6601/0.7143 at `M = 4`,
+0.6369/0.5532/0.6067/0.5827 at `M = 6`, 0.6307/0.5768/0.5626 at `M = 8`, against
+Billig's 0.5168/0.4395/0.4152), so no observed order and no Richardson limit
+exist and **nothing was compared to the correlation**.
+
+What this rung actually bought is a *trend in the contamination*, which is worth
+more than a third `WITHHELD`: the front's `+y`/`−y` asymmetry at a fixed
+resolution rises by orders of magnitude with Mach number (`3.7e-11` → `1.2e-6` →
+`1.7e-1` cells at `R/Δx = 10`), and the **first flagged rung moves to coarser
+grids as Mach rises** — `R/Δx = 40` (80 cells/D) at `M = 4` and `M = 6`,
+`R/Δx = 20` (**40 cells/D**) at `M = 8`. That last figure is exactly where
+[`bench_carbuncle`](../bench_carbuncle/README.md) measured onset at `M = 10` and
+`M = 20`, with a different metric on a different case: two benchmarks meeting.
+
+Two further measured statements. **The symmetry metric carried every detection**
+— `rough_over_floor` at `R/Δx = 40` reads 5.90×/4.26×/3.83× for `M = 4/6/8`,
+*falling* with Mach number on three fields the symmetry test shows are equally
+contaminated, so that channel fires at `M = 4` and not at `M = 6` or `M = 8`: it
+is **mis-ordered**, not merely thin, and that is a sharper statement of weakness
+item 5 than the `M = 6` rung could make. And **the deviations are large,
+positive and same-signed everywhere** (`+25.9 %` to `+51.9 %`), with Rusanov —
+the flux that does *not* carbuncle — just as far out (`+39.74 %`), which points
+at the staircased ghost-cell body and the first-order scheme rather than at the
+carbuncle or at Billig.
+
+The one judgement call, the predecessor's open item, is answered with data:
+`M = 8` at `R/Δx = 20` is an **unfinished transient, not a limit cycle** —
+`osc_rel` and the whole-field residual decay with the same measured `e`-folding
+of ≈ 29 flow-throughs about a level already stationary to `1e-4` — and it meets
+the gate at ≈ 97 flow-throughs once the `R/Δx = 20` wall cap is raised from
+600 s to 1200 s. It then settles onto a carbuncled front, so settling rescues
+nothing. No unsteady history was averaged into a value, and no band was touched.
 <!-- /STATUS-HEADLINE -->
 
 **Rung 1.1 / top-10 #5 of the fleet CFD validation ladder — the anchor benchmark
@@ -834,8 +854,9 @@ transcription but is not independent evidence of the run.
 ## Results
 
 **Host for every number below: `Elizabeths-Mac-Mini-2`
-(`aarch64-macos`, release, one `mac-run` job, six-way).** Not `elizabeth-hpc`,
-and not two machines. The `host` and `target` columns of
+(`aarch64-macos`, release).** Not `elizabeth-hpc`, and not two machines — the
+`M = 6` rung's six cases and this rung's eight were deliberately sent to the
+same machine. The `host` and `target` columns of
 [`data/summary.csv`](data/summary.csv) and of every `data/case_*.json` say so,
 and `sweep.py graph` refuses to write this section at all if they disagree.
 
@@ -848,46 +869,91 @@ into a value.
 
 ### What the run established
 
-**`M = 6` is `WITHHELD`. No standoff value may be quoted from this benchmark.**
-Three separate things are true, and the order matters:
+**All three Mach points are `WITHHELD`. No standoff value may be quoted from
+this benchmark at any Mach number.** The reason is the same at all three, and it
+is a *measured* reason: first-order HLLC on this staircased ghost-cell cylinder
+carbuncles, and it does so at a resolution that **falls as the Mach number
+rises**. What this rung added is not a standoff trend — there is none to have —
+but a quantified carbuncle-onset trend, and that is a more useful thing than a
+third `WITHHELD`.
 
-1. **The front carbuncles, and the measured floor is what makes that
-   statement defensible.** The roughness-to-floor ratio climbs monotonically
-   with refinement — `1.27×` → `3.61×` → `4.26×` → `32.49×` at
-   `R/Δx = 10, 20, 40, 80` — and the front's `+y`/`−y` asymmetry climbs with it,
-   `1.2e-6` → `0.043` → `2.762` → `7.016` cells against a fixed `0.5`-cell
-   tolerance. The two finest rungs are flagged. A `32×`-above-floor roughness is
-   not a marginal call, and against the old *fixed* `0.5`-cell threshold the
-   `R/Δx = 20` and `R/Δx = 40` rungs (0.465 and 0.577 cells) would have
-   straddled the threshold with nothing to say about which side was noise.
-   **Onset is between 40 and 80 cells/D at `M = 6`** on the asymmetry metric,
-   which is the same resolution band in which
-   [`bench_carbuncle`](../bench_carbuncle/README.md) measured the onset at
-   `M = 10` and `M = 20` — an independent benchmark, an independent metric, and
-   a lower Mach number, agreeing.
-2. **The ladder is therefore non-monotone and the grid study is void.**
-   `Δ/R` goes 0.6369 → 0.5532 → 0.6067 → 0.5827. Refinement is not converging,
-   so no observed order and no Richardson limit exist (both print `nan`), and
-   there is nothing to compare to the correlation. The `+32.58 %` finest-grid
-   deviation in the table is **not** a result: it is the deviation of a
-   carbuncled field.
-3. **The finest rung also ran out of wall clock, and that is the least of it.**
-   `R/Δx = 80` stopped on its 3600 s cap at **9.9** of the required 10
-   flow-throughs, so it is `UNSTEADY` by the `wall_cap` route and is classified
-   `CUT-SHORT`: there is no post-floor record, so whether more time would have
-   settled it is **unknown**, and the harness says "unknown" rather than
-   guessing. But it would not have mattered — a front with 7 cells of asymmetry
-   is `WITHHELD` at any wall clock.
+**1. The carbuncle onset moves to coarser grids with Mach number.** The front's
+`+y`/`−y` asymmetry, in cells, against its fixed `0.5`-cell tolerance (a
+tolerance that needs no quantisation floor subtracted, because a row and its
+exact mirror are located identically):
 
-And one negative result worth recording:
-`hllc_muscl` at `R/Δx = 40` went **non-physical** (negative or non-finite state)
-and wrote no case row at all. That is the same failure
+| `asym` [cells] | `R/Δx = 10` | `R/Δx = 20` | `R/Δx = 40` | `R/Δx = 80` |
+|---|---|---|---|---|
+| `M = 4` | 3.7e-11 | 8.2e-5 | **1.820** | see the tables below |
+| `M = 6` | 1.2e-6 | 4.3e-2 | **2.762** | **7.016** |
+| `M = 8` | 1.7e-1 | **0.867** | **2.717** | see the tables below |
+
+Read down a column and the metric rises with Mach number by **orders of
+magnitude** at `R/Δx = 10` and `R/Δx = 20` — 3.7e-11 → 1.2e-6 → 1.7e-1 at the
+coarsest rung, which is a symmetry broken at the round-off level at `M = 4` and
+at the percent-of-a-cell level at `M = 8`. Read across a row and it rises with
+refinement, as
+the carbuncle literature says it must (Quirk 1994; Pandolfi & D'Ambrosio 2001;
+Kitamura, Roe & Ismail 2009). The **first flagged rung** is `R/Δx = 40`
+(80 cells/D) at `M = 4` and `M = 6`, and `R/Δx = 20` (**40 cells/D**) at
+`M = 8`. That last number is the one worth keeping:
+[`bench_carbuncle`](../bench_carbuncle/README.md) measured the onset at exactly
+**40 cells/D** at `M = 10` and `M = 20`, with a different metric, on a different
+case, in a different benchmark. The two meet.
+
+**2. The two carbuncle metrics do not rank the cases the same way, and the
+symmetry metric is the sharper of them.** Roughness over each case's **own
+measured** locator quantisation floor:
+
+| `rough/floor` | `R/Δx = 10` | `R/Δx = 20` | `R/Δx = 40` | `R/Δx = 80` |
+|---|---|---|---|---|
+| `M = 4` | 1.24× | 2.24× | **5.90×** | see table |
+| `M = 6` | 1.27× | 3.61× | 4.26× | **32.49×** |
+| `M = 8` | 2.98× | 3.73× | 3.83× | see table |
+
+At `R/Δx = 40` this ratio goes **down** with Mach number (5.90 → 4.26 → 3.83)
+while the asymmetry at the same rung is flat (1.82, 2.76, 2.72) and both are far
+past tolerance — so the roughness metric fires at `M = 4` and *not* at `M = 6` or
+`M = 8` on rungs that are unambiguously contaminated by the symmetry test. The
+honest reading: **the symmetry metric is what detects the carbuncle here**, at
+every Mach number, and the roughness-over-floor ratio is a second, weaker channel
+that is informative about *severity* (the `32×` at `M = 6`, `R/Δx = 80` is not a
+marginal call) but is not reliable as the trigger. That is a new, measured
+statement about this benchmark's own detector, and it sharpens weakness item 5:
+the thin margin there is not merely thin, it is *mis-ordered* across Mach number.
+The measured floor itself behaves exactly as a floor should — 0.079–0.134 cells
+across all twelve cases, flat to within a factor of 1.7 while the roughness it
+is divided into spans a factor of 43 — so the problem is in what the roughness
+reduction measures, not in the floor.
+
+**3. Every ladder is non-monotone, so every grid study is void.** `Δ/R` goes
+0.7475 → 0.6601 → 0.7143 at `M = 4`, 0.6369 → 0.5532 → 0.6067 → 0.5827 at
+`M = 6`, and 0.6307 → 0.5768 → 0.5626 at `M = 8` (see the table for the
+`R/Δx = 80` rungs). Refinement is not converging at any Mach number, so no
+observed order and no Richardson limit exist — they print `nan` — and **nothing
+was compared to the correlation**. The finest-grid deviations in the table are
+not results; they are the deviations of carbuncled fields.
+
+**4. The deviations are large, positive and in the same direction at every Mach
+number.** `Δ_meas/Δ_Billig − 1` runs `+27.7 %` to `+44.6 %` at `M = 4`,
+`+25.9 %` to `+44.9 %` at `M = 6` and `+35.5 %` to `+51.9 %` at `M = 8`. A number worth stating
+plainly: **this solver's measured standoff is ~30–50 % too large at every
+condition tested, and the sign never changes.** That is far outside the ±5 %
+band and far too large to be the carbuncle alone, so it points at the staircased
+immersed boundary and the first-order scheme (weaknesses 4 and 7) rather than at
+the correlation. It is *not* reported as a FAIL, because a FAIL is a claim about
+a measurement and these are measurements of a contaminated field — but it is
+also not a number a reader should be allowed to miss, and nothing about it gets
+better with refinement.
+
+And the negative result from the `M = 6` cross-checks, which this rung did not
+re-run and does not supersede: `hllc_muscl` at `R/Δx = 40` went **non-physical**
+(negative or non-finite state) and wrote no case row at all, the same failure
 [`bench_carbuncle`](../bench_carbuncle/README.md) records for MUSCL + ghost-cell
-IBM on this cylinder at `M ≥ 10`; here it is reproduced at `M = 6`, so the
-MUSCL-with-IBM path's unusability on this set-up is not confined to the
-hypersonic end. `rusanov_fo` at the same rung ran clean and unflagged
-(`+39.74 %`), consistent with `bench_carbuncle`'s finding that the dissipative
-central-type flux does not carbuncle.
+IBM at `M ≥ 10`. `rusanov_fo` at the same rung ran clean and unflagged
+(`+39.74 %`) — note that its deviation is as large as HLLC's, which is the
+clearest evidence in this benchmark that the `+30–50 %` offset is **not** the
+carbuncle: the flux that does not carbuncle is just as far out.
 
 ### The settling question: `M = 8` at `R/Δx = 20`
 
@@ -1157,6 +1223,19 @@ Stated plainly, worst first.
    lowering it would flag clean cases. The honest statement is that this detector
    resolves a strong carbuncle and not a weak one, and closing rung 0.5 is the
    fix, not tuning this number.
+   **This rung measured something worse than thinness.** Across `M = 4, 6, 8` at
+   `R/Δx = 40`, `rough_over_floor` goes 5.90× → 4.26× → 3.83× — *down* with Mach
+   number — while the symmetry metric at the same three cases reads 1.820, 2.762
+   and 2.717 cells against a 0.5-cell tolerance, i.e. all three are
+   unambiguously contaminated. So the roughness channel **fires at `M = 4` and
+   not at `M = 6` or `M = 8` on equally contaminated fields**: it is not merely
+   close to its threshold, it ranks the cases in the wrong order. The measured
+   floor is not the culprit — it is 0.079–0.134 cells across all twelve cases,
+   flat to a factor of 1.7 while the roughness it divides spans a factor of 43 —
+   so what is weak is the row-to-row second difference as a *detector*, not the
+   floor that normalises it. The symmetry metric carried every detection in this
+   benchmark. Reporting both is what made this visible; gating on the roughness
+   channel alone would have passed two carbuncled rungs.
 6. **The measured floor rests on one modelling step.** Steps 1–4 of the
    derivation use the real locator, the real search window and the real
    per-row `ρ_pre`, `ρ_post` and thickness — but the synthetic front's *shape*
