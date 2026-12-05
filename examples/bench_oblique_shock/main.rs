@@ -416,7 +416,6 @@ fn main() {
             cfl: case.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: true,
         }));
     app.prepare();
 

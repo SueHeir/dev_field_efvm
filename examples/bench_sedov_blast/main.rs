@@ -574,7 +574,6 @@ where
             cfl: a.cfl,
             fixed_dt: Some(dt),
             viscous: false,
-            muscl: a.flux == FluxKind::MusclHllcRk3,
         });
         for _ in 0..n_sub {
             app.run();
@@ -682,7 +681,6 @@ fn main() {
                 cfl: a.cfl,
                 fixed_dt: None,
                 viscous: false,
-                muscl: a.flux == FluxKind::MusclHllcRk3,
             };
             match (a.mesh, a.flux) {
                 (MeshKind::Uniform, FluxKind::Hllc1) => {
@@ -733,7 +731,7 @@ fn main() {
                 bounds_hi: [HALF, HALF, lz],
                 refine,
             };
-            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false, muscl: false };
+            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false };
             let mut app = App::new();
             app.add_plugins(CommPlugin)
                 .add_plugins(FieldRegistryPlugin)
