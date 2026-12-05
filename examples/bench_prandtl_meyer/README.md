@@ -6,10 +6,13 @@ Mach angle — not a correlation, not another code, not a fit. The exact solutio
 inside the fan is self-similar in the polar angle about the corner, so the
 comparison is *pointwise in the field*, not only between two uniform states.
 
-This is the expansion half of the supersonic wave pair. The sibling
-[`bench_oblique_shock`](../bench_oblique_shock/README.md) gates the compression
-half (θ–β–M and the oblique-shock jumps) and deliberately dropped this case from
-its scope; it lives here, in its own directory, sharing no file with it.
+This is the expansion half of the supersonic wave pair. The compression half
+(θ–β–M and the oblique-shock jumps) belongs to a sibling benchmark,
+`examples/bench_oblique_shock`, which is owned by a separate concurrent goal and
+is **not on `main` at the time of writing** — so it is named here rather than
+linked, and nothing in this directory depends on it. This case was deliberately
+dropped from that benchmark's scope; it lives here, in its own directory,
+sharing no file with it.
 
 > **Result in one line: of the six points carrying a full accuracy band, five
 > PASS inside bands fixed before the sweep ran, and the four-rung grid ladder
@@ -194,12 +197,15 @@ using the solver's **own** two plateaus (so the angle measurement is about
 
 That estimator is **biased, and not slightly**. The exact p(φ) leaves each
 plateau with a finite slope, so the ε level is crossed a finite distance *inside*
-the fan even with zero numerical error. On the M₁ = 3, θ = 20° fan the bias at
-ε = 0.02 is **+1.07° at the trailing characteristic and +0.37° at the leading
-one** — comparable to the whole band one would like to gate. A unit test
-(`raw_threshold_crossing_is_biased_by_about_a_degree`) measures that bias so the
-reason this subsection exists is a number in the test suite, not a claim in a
-comment.
+the fan even with zero numerical error. On the gated M₁ = 3, θ = 20° fan at
+n_x = 192 the bias at ε = 0.02 is **+1.18° at the trailing characteristic and
+−0.29° at the leading one** — the trailing one alone is comparable to the whole
+1.5° band one would like to gate. Those two numbers are `chars.trail[0].bias_deg`
+and `chars.lead[0].bias_deg` in [`results/m3_t20.json`](results/m3_t20.json), so
+they are read off the committed evidence rather than asserted here; a unit test
+(`raw_threshold_crossing_is_biased_by_about_a_degree`) independently pins their
+*signs* and bounds them to 0.2–5°, which is what stops the correction being
+applied the wrong way round.
 
 So the estimator is applied **identically to the exact profile** — averaged over
 the very same cells, binned the same way — and the gated error is
@@ -308,8 +314,8 @@ looser one was taken.
   which backstop fired.** `resid_core` excludes a disc of 8 cells around the
   corner, because the corner is a genuine singularity of the exact solution: the
   cell containing it cannot reach a steady state on any mesh, and on the sibling
-  oblique-shock case exactly that one cell held the global residual on a plateau
-  until the wall-clock cap fired. `resid_all`, over every owned cell, is recorded
+  oblique-shock case (see above: not yet on `main`) exactly that one cell held
+  the global residual on a plateau until the wall-clock cap fired. `resid_all`, over every owned cell, is recorded
   next to it in every JSON and plotted, so the plateau stays visible. The gate is
   `resid_core` having fallen by ≥ 1000×.
 * **Both Macs at once.** The 12 cases were split into independent `mac-run`
