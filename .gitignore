@@ -13,3 +13,6 @@ graphify-out/
 # other per-case output) into `examples/<case>/out/` rather than the repo root,
 # so running the validation set never dirties the tree.
 examples/*/out/
+
+# Python bytecode from the per-example sweep drivers.
+__pycache__/
