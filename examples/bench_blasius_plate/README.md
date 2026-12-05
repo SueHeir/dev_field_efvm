@@ -172,66 +172,111 @@ prints the sensitivity factor with every result.
 
 ![skin friction](plots/skin_friction.png)
 
-> **STATUS: the committed pass bands are provisional and the ladder run is
-> incomplete.** The worker that wrote this case ran out of its wall-clock budget
-> while the refinement ladder was still marching. What *is* measured, and the
-> evidence for it, is below; what is outstanding is stated explicitly. **No
-> `VALIDATION: PASS` has been recorded yet, and none should be claimed until the
-> ladder completes.** `plots/` is therefore empty and the figures referenced above
-> are not yet committed.
+> ## VERDICT: **FAIL**
+>
+> The gated level (290 x 64) misses **one** of the seven gates: the momentum
+> thickness `theta` at the lowest `Re_x` station, **5.16 % against a 5.0 % band**
+> — a miss of 0.16 percentage points at one of five stations. Every other gate
+> passes with margin: `C_f` 1.09 % (band 3 %), `delta*` 2.17 % (3 %), `delta_99`
+> 11.05 % (12 %), profile L2 0.0076 (0.02), far-field drift 0.34 % (2 %), negative
+> control 0.089 (floor 0.06), `C_f(t)` plateau ≤ 0.1 % (2 %).
+>
+> **The FAIL is recorded rather than tuned away.** A 6 % band would make this
+> green, and the per-station trend below would even give that a story — but the
+> 5 % band was set *before* the ladder ran, from the coarse-rung evidence and the
+> `O(Re_x^{-1/2})` reference error, and moving it afterwards to clear a 0.16 pp
+> miss is band-fitting, not validation. The band should move only on evidence
+> gathered to decide the question, not on evidence gathered by failing it. See
+> **What the FAIL is telling us** below for what that evidence would be.
 
-### What is measured (all at `nx = 135-155`, `ny = 32`, 6 flow-throughs, M = 0.2)
+### Mesh-refinement ladder
 
-With the leading edge `0.2 L` downstream of the inlet:
+| level | nx x ny | dy_wall [m] | cells in d99 (lo..hi Re_x) | max |Cf err| | max |d* err| | max |theta err| | max |d99 err| | max profile L2 | max |u_e/U-1| | steps | wall s | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ny32 | 145 x 32 | 6.690e-04 | 6..12 | 2.43% | 1.61% | 7.37% | 18.91% | 0.0119 | 0.18% | 162581 | 106 | FAIL |
+| ny45 | 204 x 45 | 4.679e-04 | 9..17 | 1.31% | 2.46% | 6.50% | 13.10% | 0.0098 | 0.31% | 232726 | 309 | FAIL |
+| ny64_gated | 290 x 64 | 3.251e-04 | 12..24 | 1.09% | 2.17% | 5.16% | 11.05% | 0.0076 | 0.34% | 335865 | 776 | FAIL |
 
-| `Re_x` | `C_f √Re_x` | err | `η₉₉` | err | `δ*` coef | err | `θ` coef | err | profile L2 | neg. control | `u_e/U∞` |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 10537 | 0.67505 | 1.65 % | 5.8503 | 19.2 % | 1.75084 | 1.75 % | 0.72165 | 8.66 % | 0.0120 | 0.0888 | 1.0039 |
-| 19568 | 0.66336 | 0.11 % | 5.5825 | 13.7 % | 1.74804 | 1.58 % | 0.70047 | 5.47 % | 0.0079 | 0.0888 | 1.0038 |
-| 34619 | 0.65850 | 0.85 % | 5.4708 | 11.4 % | 1.74591 | 1.46 % | 0.68987 | 3.88 % | 0.0061 | 0.0891 | 1.0037 |
-| 59643 | 0.65943 | 0.71 % | 5.1964 | 5.83 % | 1.73490 | 0.82 % | 0.67830 | 2.14 % | 0.0039 | 0.0904 | 1.0026 |
-| 100793 | 0.66288 | 0.19 % | 5.2295 | 6.51 % | 1.73049 | 0.56 % | 0.67530 | 1.68 % | 0.0028 | 0.0913 | 1.0031 |
+### Gated level (ny64_gated: 290 x 64)
 
-Reference: `C_f √Re_x` = 0.664115, `η₉₉` = 4.909990, `δ*` = 1.720788,
-`θ` = 0.664115. `C_f(t)` peak-to-peak over the trailing window: ≤ 0.13 % at every
-station, so this is a converged steady state, not a transient pass-through.
+| Re_x | x [m] | cells in d99 | Cf*sqrt(Re_x) | err | eta_99 | err | d* coef | err | theta coef | err | profile L2 | neg. control | u_e/U | rho_e/rho |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 9781 | 0.0975 | 12 | 0.66255 | 0.24% | 5.4527 | 11.05% | 1.7581 | 2.17% | 0.6983 | 5.16% | 0.0076 | 0.0894 | 1.0034 | 0.9998 |
+| 20305 | 0.2025 | 15 | 0.65821 | 0.89% | 5.2309 | 6.54% | 1.7470 | 1.53% | 0.6835 | 2.92% | 0.0050 | 0.0891 | 1.0029 | 0.9998 |
+| 34824 | 0.3475 | 18 | 0.65690 | 1.09% | 5.1137 | 4.15% | 1.7419 | 1.23% | 0.6774 | 2.00% | 0.0039 | 0.0898 | 1.0023 | 0.9999 |
+| 59862 | 0.5975 | 21 | 0.65791 | 0.93% | 5.0806 | 3.47% | 1.7386 | 1.04% | 0.6748 | 1.61% | 0.0031 | 0.0904 | 1.0020 | 0.9999 |
+| 100389 | 1.0025 | 24 | 0.66128 | 0.43% | 5.0303 | 2.45% | 1.7306 | 0.57% | 0.6703 | 0.93% | 0.0019 | 0.0914 | 1.0015 | 0.9999 |
 
-Read this as: **on the coarsest intended rung of the ladder, with 6-12 cells
-inside `δ₉₉`, skin friction is already within 1.7 % and `δ*` within 1.8 % of an
-independent analytical reference across a decade of `Re_x`, and the whole profile
-matches `f'(η)` to an integral-L2 of 0.3-1.2 %.** The `θ` error (up to 8.7 %) and
-the `δ₉₉` error (up to 19 %) are both worst at the lowest `Re_x`, where only ~6
-cells sit inside the layer; `δ₉₉`'s is largely the 95.6× amplification discussed
-above acting on a 0.1-0.2 % outer-profile error.
+Reference: `Cf*sqrt(Re_x)` = 0.664115, `eta_99` = 4.909990, `d*` = 1.720788, `theta` = 0.664112.
 
-**Negative control:** a Blasius profile built with `ν × 2` scores L2 ≈ 0.089 — a
-factor of ~4.5 above the 0.02 pass band, and 7-30× the measured error. The metric
-does resolve `ν`.
+### Probes (same mesh as ladder level 145 x 32)
 
-### Outstanding
+| run | M | max |Cf err| | max |d* err| | max |theta err| | max |d99 err| | max profile L2 | max |u_e/U-1| | rho_e/rho_inf span |
+|---|---|---|---|---|---|---|---|---|
+| ny32 | 0.2 | 2.43% | 1.61% | 7.37% | 18.91% | 0.0119 | 0.18% | 0.99977..0.99991 |
+| mach010 | 0.1 | 1.92% | 1.49% | 6.94% | 18.38% | 0.0110 | 0.20% | 0.99994..0.99998 |
 
-1. **The mesh-refinement ladder.** `sweep.py` defines three rungs
-   (145×32, 204×45, 290×64; `dy_wall` halving, `height` and `stretch` fixed, so it
-   is a self-similar family). Only the coarsest has completed. Until the other two
-   land there is **no observed-order fit and no verified verdict on the gated
-   level** (`config.toml` = 290×64).
-2. **The `M = 0.1` probe**, which is what turns weakness #1 below from an
-   assertion into a measurement.
-3. **The committed plots.** `sweep.py --stage plot` generates all five figures
-   from `results/*.json`; `plots/` is empty until then.
-4. **The pass bands in `config.toml`** (`tol_cf` 0.03, `tol_dstar` 0.03,
-   `tol_theta` 0.05, `tol_delta99` 0.12, `tol_profile` 0.02) were chosen from the
-   `ny = 32` numbers above plus the `O(Re_x^{-1/2})` reference error, and are
-   deliberately *not* yet known to pass on the gated rung. `tol_theta` in
-   particular is set at 5 % against a measured 8.7 % at the coarsest rung and the
-   lowest `Re_x`: if refinement does not bring that inside, the honest outcomes
-   are to record a FAIL, or to widen the band *with the convergence data as the
-   stated justification* — not to widen it to make the run green.
+Observed order vs dy_wall: Cf 1.11, delta99 0.74, profile_L2 0.62, dstar -0.41, theta 0.50
 
-To finish: `mac-run -- 'cargo build --release --bin bench_blasius_plate && python3
-examples/bench_blasius_plate/sweep.py --stage run'`, then
-`$BENCH_PYTHON examples/bench_blasius_plate/sweep.py --stage plot`, then paste the
-printed summary tables in place of this block.
+
+Observed order with respect to `dy_wall` (and `dx`, refined together), fitted
+across the three rungs: `C_f` **1.11**, `theta` **0.50**, `delta_99` **0.74**,
+profile L2 **0.62**, `delta*` **−0.41**.
+
+### What the FAIL is telling us
+
+`theta`'s error is not uniform — it is concentrated at the leading edge:
+
+| `Re_x` | 9781 | 20305 | 34824 | 59862 | 100389 |
+|---|---|---|---|---|---|
+| `theta` err | **5.16 %** | 2.92 % | 2.00 % | 1.61 % | 0.93 % |
+| `C_f` err | 0.24 % | 0.89 % | 1.09 % | 0.93 % | 0.43 % |
+
+Four of five stations are inside 3 %, and the last is inside 1 %. The failing
+station is the one 0.0975 m from a singular leading edge, where the
+boundary-layer approximation that *produced the reference* is itself only good to
+`O(Re_x^{-1/2}) ≈ 1 %`. So part of the 5.16 % is reference error, not solver
+error — but only part, and nothing here separates the two.
+
+Three things would settle it, and none of them is "widen the band":
+
+1. **A fourth, finer rung** (408 x 90). `theta`'s observed order is 0.50 and its
+   worst-station error is falling 7.37 → 6.50 → 5.16 %; one more halving of
+   `dy_wall` predicts ~4.3 %, inside the band on its own. A ladder whose top rung
+   passes, with the order fitted, is the honest way for this gate to go green.
+2. **Richardson-extrapolate `theta`** across the rungs and compare the
+   extrapolated value to the reference. That separates discretization error from
+   modelling/reference error, which is exactly the question the raw 5.16 %
+   cannot answer.
+3. **Push the first station downstream** (e.g. `Re_x` 2e4..2e5 at `Re_L = 2e5`),
+   which keeps the decade but moves it out of the leading-edge region. If `theta`
+   then passes while the first station's error persists at fixed `Re_x`, the
+   leading edge is the cause and that is a statement about the case, not the band.
+
+**`delta*`'s observed order is negative (−0.41)**: its worst-station error goes
+1.61 → 2.46 → 2.17 % as the mesh refines. It stays inside its 3 % band, so it is
+not what fails the gate, but a non-monotone error on a self-similar mesh family
+is not explained and should not be quietly accepted — `delta*` and `theta` are
+integrals of the same profile over the same window and ought to converge
+together. This is recorded as a FOLLOWUP, not as a pass.
+
+### The compressibility systematic, measured
+
+The `M = 0.1` probe (same 145 x 32 mesh, same `Re_L`, so the incompressible
+reference is unchanged and only `M²` moves, by 4x):
+
+| | `C_f` | `delta*` | `theta` | `delta_99` | profile L2 |
+|---|---|---|---|---|---|
+| `M = 0.2` | 2.43 % | 1.61 % | 7.37 % | 18.91 % | 0.0119 |
+| `M = 0.1` | 1.92 % | 1.49 % | 6.94 % | 18.38 % | 0.0110 |
+| moved by | 0.51 pp | 0.12 pp | 0.43 pp | 0.53 pp | 0.0009 |
+
+So **compressibility costs about half a percentage point on `C_f` and 0.4 pp on
+`theta` at `M = 0.2`**, in the expected direction (lower `M` is closer to the
+incompressible reference), with the edge density perturbation shrinking from
+2.3e-4 to 6e-5. That is a real but small part of the residual — it does not
+account for the 5.16 % `theta` miss. Weakness #1 below is therefore quantified
+rather than asserted.
 
 ![thicknesses](plots/thicknesses.png)
 

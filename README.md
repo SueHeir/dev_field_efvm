@@ -84,7 +84,12 @@ cross-checked against the published `f''(0) = 0.33205733621519630` and
 `beta = 1.7207876575205`), not a refined-grid self-comparison. The case gates the
 `u/u_e` similarity profile, `C_f sqrt(Re_x)` against `2 f''(0) = 0.664115`, the
 `delta*` and `theta` coefficients, `delta_99` against `eta_99 = 4.90999`, far-field
-drift, and a steady plateau, with a wrong-viscosity negative control. This is the
+drift, and a steady plateau, with a wrong-viscosity negative control. **It
+currently records FAIL**, on one of seven gates at one of five stations (momentum
+thickness 5.16 % against a 5.0 % band at the lowest `Re_x`, next to the singular
+leading edge); skin friction is within 1.09 % and the profile within 0.8 % across
+the decade. The FAIL is recorded rather than tuned away - see that case's README
+for the convergence evidence and the three ways to settle it. This is the
 **only** gate on the *developing* boundary layer: the plane-Poiseuille gate below
 is fully developed and `x`-invariant, so it never tests streamwise
 convection-diffusion balance or the no-slip wall under inflow. The case lives in
