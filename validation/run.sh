@@ -54,6 +54,17 @@ cargo run --release -p dev_field_efvm --bin poisson_mms -- \
 cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 
+# Steady planar Couette against the exact linear profile u = U y/H and the exact
+# constant wall shear mu*U/H read out of the solver's OWN viscous operator -- the
+# gate that pins the sign and the coefficient of the x-momentum viscous flux at a
+# wall. Its two four-level ladders are generated on the Mac minis (the relax
+# levels are O(ny^3) explicit viscous substeps), so what runs here is the gating
+# stage over the COMMITTED evidence: `--gate` re-applies every band to
+# examples/bench_viscous_analytic/out/json/*.json and exits non-zero on any
+# non-PASS, with no compute, no matplotlib and no file writes. Regenerate the
+# evidence itself with --build/--run/--plot (see that README Sec. 7). <1 s.
+python3 examples/bench_viscous_analytic/sweep.py --gate
+
 # NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.

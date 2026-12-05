@@ -11,6 +11,7 @@ RESULT block empty. Nothing here can lose a finished case.
     sweep.py --build     # cargo build --release, once per Mac host
     sweep.py --run       # launch every case concurrently, split across the Macs
     sweep.py --plot      # fit, gate, figures, tables; reads committed JSON only
+    sweep.py --gate      # re-gate the committed JSON only: no plots, no README write
 
 `--plot` touches no compute and no Mac: it reads `out/json/*.json` and nothing
 else, so every number and figure in the README regenerates from a fresh clone.
@@ -278,7 +279,10 @@ def complete(d: dict | None) -> bool:
     return bool(d) and d.get("stop_reason") == "complete"
 
 
-def stage_plot() -> int:
+def stage_plot(write: bool = True) -> int:
+    """Gate the committed JSON. `write=False` is the `--gate` stage: same
+    verdicts, but it writes nothing, so it is safe inside `validation/run.sh`
+    and in CI (no Macs, no matplotlib, no artefact churn)."""
     g = Gates()
     exact = {ny: load("exact", ny) for ny in EXACT_NY}
     relax = {ny: load("relax", ny) for ny in RELAX_NY}
@@ -353,7 +357,7 @@ def stage_plot() -> int:
                                    for _, d in rel_ok])
 
     # ── figures ─────────────────────────────────────────────────────────────
-    made = make_plots(exact, relax)
+    made = make_plots(exact, relax) if write else []
 
     # ── README result block ─────────────────────────────────────────────────
     verdict = "FAIL" if g.fail else ("WITHHELD" if g.withheld else "PASS")
@@ -406,9 +410,17 @@ def stage_plot() -> int:
         "the job of Stokes' first problem, the other half of the split goal",
         "(`cfd-efvm-stokes-first-problem-only`). See Sec. 5, weakness (3).",
         "",
-        f"Figures: {', '.join(made) if made else 'none (matplotlib unavailable)'}",
+        (f"Figures: {', '.join(made)}" if made else
+         "Figures: not regenerated in this stage (`--gate` writes nothing; "
+         "use `--plot`)" if not write else
+         "Figures: none — matplotlib unavailable"),
     ]
     block = "\n".join(lines)
+
+    if not write:
+        print(block)
+        print(f"\n[gate] verdict: {verdict}  (fail={g.fail} withheld={g.withheld})")
+        return 1 if (g.fail or g.withheld) else 0
 
     readme = HERE / "README.md"
     txt = readme.read_text()
@@ -480,9 +492,9 @@ def make_plots(exact: dict, relax: dict) -> list[str]:
         ax[2].axhline(BAND_RELAX_VEL, color="tab:green", ls="--", lw=1.2,
                       label=f"B1/B2 band {BAND_RELAX_VEL:.0e}")
         o = fit_order(dy, ve)
-        ax[2].set_title("(c) relax ladder\n"
-                        f"fitted slope of velocity error = "
-                        f"{o:.2f} (NOT an order — see README)"
+        ax[2].set_title("(c) relax ladder: error floor is the\n"
+                        "start-up transient, not truncation\n"
+                        f"(fitted slope {o:+.2f}; NOT an order)"
                         if o is not None else "(c) relax ladder")
     ax[2].set_xlabel(r"$\Delta y$  [m]")
     ax[2].set_ylabel("relative error")
@@ -510,6 +522,8 @@ def main() -> int:
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--gate", action="store_true",
+                    help="re-gate the committed JSON; writes nothing")
     ap.add_argument("--hosts", default="mini-1,mini-2")
     ap.add_argument("--slots", type=int, default=2,
                     help="concurrent mac-run jobs per host")
@@ -522,7 +536,9 @@ def main() -> int:
     if a.run:
         return stage_run(hosts, a.slots)
     if a.plot:
-        return stage_plot()
+        return stage_plot(write=True)
+    if a.gate:
+        return stage_plot(write=False)
     ap.print_help()
     return 2
 
