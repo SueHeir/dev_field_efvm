@@ -1,0 +1,18 @@
+# Registry fragment for examples/bench_riemann_suite/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_riemann_suite"
+
+[[row]]
+manifest_id = "riemann_suite"
+table = "validations"
+label = '''[bench_riemann_suite](bench_riemann_suite/README.md)'''
+col2 = '''analytical (exact Riemann solution, Toro 2009 Ch. 4 tests + Lax)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''**FAIL** (band defect, not widened) — 15 of 40 cases break the declared L1 band, all first-order HLLC (1.04-1.53x); all 20 MUSCL cases pass; positivity, shock position (worst 2.07 of 3 cells), monotone refinement and achieved time all PASS. One constant in units of the exact density range does not transfer across the five tests — see the manifest weakness'''
+transcript_note = '''No committed result JSON read by this row yet: the benchmark DOES commit results.json, but this fragment was written during a rebase onto a main that had just added the benchmark, and transcribing its row was the honest minimum. Its numbers come from the `measured` line of this entry in validation/manifest.toml, which names the host and date. Converting it to `evidence = "json"` against examples/bench_riemann_suite/results.json is a follow-up, and is a change to this one file.'''

@@ -155,9 +155,22 @@ if [ "$MODE" = "full" ]; then
   # When the band is re-derived per test and the suite goes green, it belongs
   # here.
 
-  # Those two are the ONLY manifest entries run.sh skips by design; both are
-  # flagged there with `run_by_run_sh = false`, so the two files can be checked
-  # against each other without reading these comments.
+  # Those are not the only manifest entries run.sh skips by design. There are
+  # FIVE: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
+  # above, plus `stokes_first` (examples/bench_stokes_first) and
+  # `bench_sedov_blast` (examples/bench_sedov_blast), which are not mentioned
+  # anywhere in this script and which skip for the carbuncle reason -- each
+  # records deliberate FAILs and each exits 0 on them. All five are flagged in
+  # the manifest with `run_by_run_sh = false`, so the two files can be checked
+  # against each other without reading these comments:
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 5
+  # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
+  # then "those two", while stokes_first and bench_sedov_blast had carried the
+  # flag since before either sentence was written. Run those two on demand;
+  # each entry's `command` in the manifest is the exact invocation, and both
+  # re-gate from their own committed JSON:
+  #   python3 examples/bench_stokes_first/sweep.py --run-local
+  #   python3 examples/bench_sedov_blast/sweep.py --gate-only
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
