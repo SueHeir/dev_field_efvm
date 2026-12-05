@@ -595,18 +595,31 @@ JSON's own numbers is a hard error.
 
 ---
 
-## 6. Results — 2026-12-05, second production sweep
+## 6. Results — 2026-12-05, third production sweep
 
 **OVERALL: FAIL. All 13 cases complete, nothing WITHHELD.** 35 PASS, 1 FAIL,
-0 WITHHELD of 36 gated points, plus 17 further points RECORDED from the
-superseded contour locator and excluded from the count.
+0 WITHHELD of 36 gated points, plus 27 further points RECORDED (17 from the
+superseded contour locator, 10 from the superseded absolute energy band and the
+compensated-reduction control) and excluded from the count.
 
-**No band was widened and two were tightened.** G1 and G1b are the only bands
-that moved since the first sweep: `3h` in place of `6h`, and a minimum fitted
-order of `0.7` in place of `0.5`. Both are *stricter*. That re-declaration was
-committed and pushed **before any case was rerun**, and the superseded bands —
-with the 12 FAILs they recorded — are still computed and printed by `sweep.py`
-as `G1*`/`G1b*`.
+**No band was widened; two were tightened and one was re-derived.** G1 and G1b
+moved before the *second* sweep: `3h` in place of `6h`, and a minimum fitted
+order of `0.7` in place of `0.5`, both *stricter*. **G5 is re-derived for this
+third sweep** — from an absolute `1e-11` to
+`eps * (0.10 * N_cells + 1.0 * stages * steps(t))` (section 3). Calling that a
+widening or a tightening would both be wrong: at `n = 100` the new band is
+**34x tighter** (2.96e-13 against 1e-11) and at `n = 800` it is 1.7x looser, and
+the point of the change is that the old band could not be either, because it did
+not depend on the run. Every one of those re-declarations was committed and
+pushed **before any case was rerun**, and every superseded band — with the FAILs
+it recorded — is still computed and printed by `sweep.py` as `G1*`/`G1b*`/`G5*`.
+
+**The G5 re-declaration predicted its own result and was not moved afterwards.**
+Section 3 wrote down, before the run, the margins this band would give against
+the *committed* numbers: 7.00x / 7.99x / 2.77x / 3.05x at `n = 100/200/400/800`.
+Measured on the rerun: **7.00x / 7.99x / 2.77x / 3.05x**. The drift reproduced
+to all printed digits, so the instrumentation added for the re-declaration did
+not perturb the gated quantity.
 
 **The one FAIL left is neither this benchmark's nor this solver's.**
 `field_amr`'s coarse/fine interface loses 3.6e-2 of the total energy, where
@@ -615,6 +628,21 @@ forest — loses 1e-13 to 1e-12 (6.3, finding 1). It is reported as a finding
 against FIELD, not fixed, because `field_amr/src` is out of bounds for this goal.
 
 ### 6.1 What was rerun, and why all of it was
+
+**This third sweep reran all 13 cases again, for the same reason the second one
+did: the re-declaration changed the binary.** G5's band is per step, so it needs
+the step count at *every* gate time, and no committed JSON carried one; the
+compensated-reduction control and `rk_stages` are new fields too, and the
+conserved totals are now printed to 17 digits instead of 13. None of those
+touch the naive accumulator the gate reads, and the rerun confirms it: **every
+case returned the same `energy_drift` as its committed JSON**, and the same
+`steps`, `L1`, front radii and asymmetries. Only `wall_seconds` moved.
+
+| attempt | what it was | outcome |
+|---|---|---|
+| **5, this run** | **all 13 cases on the re-derived G5 band**, two concurrent drivers on mini-2 | **all 13 at `t = 1.0`, `timed_out: false`**; every pre-declared margin reproduced |
+
+The second sweep's history, below, is unchanged.
 
 Twelve of the first sweep's 13 FAILs were **one defect in the measurement**,
 which the fourth level of the ladder diagnosed (the 13th was `field_amr`'s
@@ -663,15 +691,19 @@ case left 1284 s (36%) of margin on the longest one, and `sweep.py
 | **G2b** finest-level normalised `L1` | PASS | `L1_rho/rho2` = **0.00896**, `L1_p/P2` = **0.00928** at `n = 800` | `<= 0.010` both |
 | **G3** azimuthal asymmetry at t = 1 | PASS | **5.082%** / **1.766%** / **0.137%** / **0.200%** at `n = 100/200/400/800`, all 64 sectors | `<= 10.595%` / `<= 5.297%` / `<= 3.000%` / `<= 3.000%` |
 | **G4** per-step positivity | PASS | clean at all four levels; `min_rho` 3.60e-2 / 1.38e-2 / 5.20e-3 / 1.95e-03 | zero violations |
-| **G5** energy conservation | PASS | **4.225e-14 / 1.399e-13 / 1.606e-12 / 5.460e-12** at `n = 100/200/400/800` | `<= 1e-11` |
+| **G5** energy conservation, re-derived band | **4 PASS** | **4.225e-14 / 1.399e-13 / 1.553e-12 / 5.455e-12** at `n = 100/200/400/800`, i.e. **0.143 / 0.125 / 0.362 / 0.328** of the band — margins **7.00x / 7.99x / 2.77x / 3.05x** | `<= eps*(0.10*N + stages*steps)` = 2.958e-13 / 1.119e-12 / 4.294e-12 / 1.663e-11 |
+| `G5*` the same drift vs the SUPERSEDED absolute band | RECORDED: 4 would-pass | same four numbers | `<= 1e-11` |
+| `G5*` the same total, COMPENSATED reduction (control) | RECORDED (info) | **0 exactly at every gate time and every level** | reported, not gated |
 | **G6** AMR accuracy at matched finest `h` | **PASS, by 0.1%** | `L1(rho)` ratio **1.998**; cells **150320** (126080 fine + 24240 coarse) vs **160000** uniform | `<= 2.0` |
 | **G6** AMR positivity | PASS | clean | zero violations |
-| **G6** AMR energy conservation | **FAIL** | **3.615e-02** | `<= 1e-11` |
+| **G6** AMR energy conservation | **FAIL** | **3.476e-02** at `t = 0.75` is the worst *ratio* (8.84e9 x band); 3.615e-02 at `t = 1` | `<= eps*(0.10*150320 + 2673)` = 3.931e-12 |
+| `G6*` AMR drift vs the SUPERSEDED absolute band | RECORDED: FAIL | 3.615e-02 | `<= 1e-11` |
+| `G6*` AMR drift, COMPENSATED reduction (control) | RECORDED (info) | **3.615e-02** — unchanged | reported, not gated |
 | `G1*` superseded `rho = 2` contour | RECORDED: 5 would-pass, 11 would-FAIL | `\|dR\|` 1.9–4.2 h at `n = 100`, rising to 25.7 h at `n = 800` — it does not converge | `<= 6h`, 64/64 |
 | `G1b*` its fitted order | RECORDED: FAIL | **0.127** | `>= 0.5` |
 
-**35 PASS, 1 FAIL, 0 WITHHELD of 36 gated points**, with 17 `G1*`/`G1b*` points
-RECORDED outside the count. **No band was widened**: the only two that moved,
+**35 PASS, 1 FAIL, 0 WITHHELD of 36 gated points**, with 27 `G1*`/`G1b*`/`G5*`/`G6*`
+points RECORDED outside the count. **No band was widened**: the only two that moved,
 G1 and G1b, were made stricter, and the move is reproducible from the commit
 that declared it with
 `git show <declaration>:examples/bench_sedov_blast/README.md`.
@@ -702,14 +734,55 @@ pre-declared band is worth anything.
 
 **G3, read carefully.** 0.137% at `n = 400` rises to 0.200% at `n = 800`, so the sequence 5.082 / 1.766 / 0.137 / 0.200 is **not monotone** and should not be read as a clean convergence. It passes with 15x of margin at the finest level. The gate asks whether a grid-aligned imprint is present at the percent level, and the answer is no at `n >= 400`; it does not support a claim about the asymptotic rate of the asymmetry. It is also still computed on the **superseded** contour, by design (section 4, weakness 5).
 
-**G5 passes, but its band is absolute and the drift is round-off that
-accumulates with step count.** Per step the drift is 1.3e-16, 1.3e-16, 4.8e-16,
-5.0e-16 at `n = 100/200/400/800` — machine epsilon at every level, which is the
-result the gate is for. The *total* grows only because the step count grows 3.2x
-per level, so an `n = 1600` case would accumulate roughly 1.8e-11 and fail a
-fixed 1e-11 band on round-off alone. The band as declared is therefore
-resolution-dependent in a way section 3 did not notice. It is **not** widened
-here; redeclaring it per step is a followup.
+**G5 passes on the re-derived band, and the control says the solver's own
+conservation is exact.** The four margins are the ones section 3 wrote down
+before the run (7.00x / 7.99x / 2.77x / 3.05x), and three things are worth
+reading carefully:
+
+*The margin shrinks with step count inside every case, which is what the band is
+for.* The band's dominant term does not depend on `t`, while the drift grows
+with `t`, so the margin falls monotonically across the four gate times:
+
+| case | steps at t = 0.25 / 0.50 / 0.75 / 1.00 | margin at those times |
+|---|---|---|
+| `hllc_n100` | 110 / 190 / 263 / 332 | **27.1x / 14.4x / 7.8x / 7.00x** |
+| `hllc_n200` | 331 / 584 / 817 / 1039 | **45.0x / 19.1x / 11.5x / 7.99x** |
+| `hllc_n400` | 1037 / 1857 / 2617 / 3340 | **7.9x / 4.7x / 3.4x / 2.77x** |
+| `hllc_n800` | 3339 / 6021 / 8507 / 10875 | **7.6x / 4.8x / 3.7x / 3.05x** |
+
+The gated verdict is the **worst** of the four, and for every case that is
+`t = 1.00`. The gate is therefore tightest exactly where the superseded absolute
+band was loosest, and the `n = 1600` rung the old band would fail on round-off
+alone would sit at a 3x margin here (section 3).
+
+*The drift the gate measures is, on every first-order case, entirely the
+diagnostic's own round-off.* The compensated-reduction control declared in
+section 3 is unambiguous: accumulating the same energy terms in the same order
+with Neumaier compensation gives a total that is **bit-identical** to its
+initial value at every gate time, at `n = 100`, 200, 400 and 800, on the
+structured flux path, the generic flux path and an unrefined forest — 332 to
+10875 steps, and 11 of the 13 cases. One value, `ugen_n400` at `t = 0.25`, is
+**1 ulp** off. For scale, the naive sum's own error at `t = 0` is already
+**-4.2e-12 relative** at `n = 400`, larger than the 1.55e-12 drift G5 reports
+there. So first-order flux differencing on this closed domain conserves total
+energy to at or below half an ulp of the total (1.8e-16 relative) over the whole
+integration, and what G5 gates is the reduction, not the solver. Section 3
+predicted this before the run and weakness 8b records it as the band's main
+limitation.
+
+*The one uniform case with a real solver residual is the second-order one, and
+it is per step.* `muscl_n400` (MUSCL–minmod + RK3) has a compensated drift of
+-8.379e-14 / -1.494e-13 / -2.098e-13 / -2.681e-13 at the four gate times, over
+1409 / 2518 / 3546 / 4525 steps — **5.95 / 5.93 / 5.92 / 5.93 e-17 per step**,
+constant to 0.5%. That is **0.267 eps per time step, 0.089 eps per RK stage**,
+comfortably under the `K_s = 1.0` per state update the band grants and the first
+direct measurement of that channel this benchmark has. The committed numbers
+could not identify it (section 3) because on the naive reduction it is buried
+under round-off five times larger.
+
+*`amr_n400` fails either way.* Its 3.6e-2 drift is **identical** on the
+compensated reduction, which is the cleanest possible statement that it is a
+flux imbalance and not a summation artefact (6.3, finding 1).
 
 **G6 passes by a hair and should not be read as a pass for AMR.** 1.998 against
 a band of 2.0 is 0.1% of margin on a band section 3 itself calls "loose", and
@@ -738,15 +811,22 @@ either direction.
 measured over the full integration, and the matrix localises it, because the
 matrix contains the controls that localise it:
 
-| case | mesh | coarse/fine faces | `energy_drift` at t = 1, from the case JSON |
-|---|---|---|---|
-| `hllc_n200` | `UniformMesh`, structured fast flux | none | **-1.399e-13** |
-| `ugen_n200` | `UniformMesh`, generic `FvMesh` flux | none | **-1.401e-13** |
-| `amr_n400_noref` | `ForestMesh`, `--amr-radius 0` (nothing refined) | none | **-1.401e-13** |
-| `hllc_n400` | `UniformMesh` | none | **+1.553e-12** |
-| `hllc_n800` | `UniformMesh` | none | **5.460e-12** |
-| `muscl_n400` | `UniformMesh`, MUSCL + RK3 | none | **+1.247e-12** |
-| `amr_n400` | `ForestMesh`, one level inside `r < 0.85` | yes | **+3.615e-02** |
+| case | mesh | coarse/fine faces | `energy_drift` at t = 1 | the same, on the **compensated** reduction |
+|---|---|---|---|---|
+| `hllc_n200` | `UniformMesh`, structured fast flux | none | **-1.399e-13** | **0 exactly** |
+| `ugen_n200` | `UniformMesh`, generic `FvMesh` flux | none | **-1.401e-13** | **0 exactly** |
+| `amr_n400_noref` | `ForestMesh`, `--amr-radius 0` (nothing refined) | none | **-1.401e-13** | **0 exactly** |
+| `hllc_n400` | `UniformMesh` | none | **+1.553e-12** | **0 exactly** |
+| `hllc_n800` | `UniformMesh` | none | **-5.455e-12** | **0 exactly** |
+| `muscl_n400` | `UniformMesh`, MUSCL + RK3 | none | **+1.247e-12** | **-2.681e-13** (0.089 eps/stage) |
+| `amr_n400` | `ForestMesh`, one level inside `r < 0.85` | yes | **+3.615e-02** | **+3.615e-02**, unchanged |
+
+**The compensated column, new this sweep, removes the last alternative
+explanation.** Before it, a sceptic could say the 1e-13 to 1e-12 "drift" of the
+unrefined controls was itself round-off in the diagnostic and that the real
+comparison was therefore unmeasured. It is: the controls conserve *exactly*,
+`amr_n400` is unmoved at 3.6e-2, and the gap between them is 14 orders of
+magnitude rather than 10.
 
 So it is neither the generic flux path nor the forest mesh per se: a forest with
 no refinement conserves to the same 1e-13 as the uniform mesh, and so does a
@@ -877,6 +957,66 @@ cross-platform.**
 
 ### 6.4 Provenance of these numbers
 
+**This sweep (attempt 5, the G5 re-declaration).** All 13 cases on
+`Elizabeths-Mac-Mini-2` (`aarch64-apple-darwin`, Apple M6, 12 cores), from one
+`cargo build --release --bin bench_sedov_blast` on that host (Rust stable,
+9.75 s against the shared `sccache`), on the tree of the commit
+"bench_sedov_blast: re-declare G5 before rerunning it, not after" — **the commit
+that declares the band, which is the parent of the commit that carries these
+JSONs.** Two concurrent drivers: one running `hllc_n800` alone, one running the
+other twelve in sequence. Caps `--max-secs 2700` (`hllc_n800`), 1500
+(`muscl_n400`), 600 or 300 for the rest; **no case reached its cap**, and the
+longest left 819 s (30%) of margin.
+
+| case | steps | wall s | s/step | | case | steps | wall s | s/step |
+|---|---|---|---|---|---|---|---|---|
+| `hllc_n100` | 332 | 0.5 | 0.0014 | | `ugen_n200` | 1 039 | 7.7 | 0.0074 |
+| `hllc_n200` | 1 039 | 6.5 | 0.0063 | | `ugen_n400` | 3 340 | 101.0 | 0.0302 |
+| `hllc_n400` | 3 340 | 117.6 | 0.0352 | | `amr_n400` | 3 406 | 101.3 | 0.0297 |
+| `hllc_n800` | 10 875 | 1881.1 | 0.1730 | | `amr_n400_noref` | 1 701 | 36.7 | 0.0216 |
+| `muscl_n400` | 4 525 | 677.9 | 0.1498 | | `rdep2_n200` | 1 701 | 10.6 | 0.0063 |
+| `rdepfix_n200` | 1 039 | 6.6 | 0.0064 | | `rdep8_n200` | 681 | 4.3 | 0.0063 |
+| `rdepfix_n400` | 2 088 | 74.0 | 0.0354 | | | | | |
+
+**None of those are performance data either.** mini-2 carried four other fleet
+agents' jobs throughout, including another agent running its own copy of
+`hllc_n800`, so every `wall_seconds` is an upper bound under contention. They
+are lower than the second sweep's (1881 s against 2316 s for `hllc_n800`) only
+because this sweep used two concurrent jobs rather than six; that is a
+scheduling difference, not a speed-up.
+
+**Every case reproduced its committed result.** All 13 returned the same
+`steps`, the same `energy_drift` to all printed digits, and the same `L1`, front
+radii and asymmetries as the second sweep's committed JSONs, across the
+instrumentation change. `hllc_n400`'s `energy_drift` reads `+1.553e-12` here
+against the `1.606e-12` the second sweep's G5 row quoted. The JSON value was
+`1.552815e-12` then and is `1.552815e-12` now; the `1.606e-12` was **`sweep.py`'s
+own recomputation from the 13-digit printed energies**, which the old gate took
+the maximum of. Recomputing it from the superseded JSON reproduces exactly that:
+6.423e-13 / 9.634e-13 / 1.285e-12 / **1.606e-12** against the JSON's
+4.799e-13 / 8.500e-13 / 1.201e-12 / 1.553e-12. So the verifier was reporting a
+number inflated by **34% at `t = 0.25`** and 3.4% at `t = 1`, purely from
+decimal printing, and the gate was passing on the larger of the two. That is the second reason the totals
+are now printed to 17 digits, and it is why the numbers in this sweep's G5 row
+differ slightly from the last one's even though the runs are identical.
+
+**Not launched through `mac-run`, for the reason already recorded below.**
+`mac-run` was used for the build (slot 3 of 6 on mini-2, exit 0) and its remote
+runner killed the simulation jobs three times when the local caller's stdin
+closed — once under `nohup`, twice under a held-open pipe. The sweep then ran as
+a detached `nohup bash` over `ssh` in the `mac-run`-shaped workdir, claiming and
+releasing `~/compute/slots/slot-3` and `slot-4` by hand so the other agents'
+`mac-run` jobs still saw the load. Both slots were released on exit; nothing of
+this goal's was left running on either Mac.
+
+**mini-1 was again unusable**, with the same wedged-launcher fault recorded
+below: `mac-run --status` reports `BAD cargo -V failed/hung: timeout`. It has
+now failed this way on 2026-12-04 and 2026-12-05.
+
+---
+
+**The second sweep's provenance, unchanged.**
+
 **One host, one build, one sweep — which is new.** The first sweep was
 mixed-host (x86_64/Linux for seven cases, both Macs for the rest) and its wall
 times were not comparable row to row. This rerun put **all 13 cases on
@@ -955,9 +1095,14 @@ geometric grid that puts few points in `0.84 <= lambda <= 1`, not a
 disagreement, and it is recorded here so the weaker check is not mistaken for a
 tighter one than it is. `sweep.py` confirms that its own
 independent Python recomputation agrees with all 13 case JSONs to 1e-9 relative
-on `L1`, the contour and front means and the asymmetries, and to 2e-12 absolute
-on the energy drift (the limit of the JSON's printed precision), and regenerates
-all four PNGs from the committed JSON alone.
+on `L1`, the contour and front means and the asymmetries, and — since the
+conserved totals are printed to 17 digits and so round-trip exactly — to
+**1e-11 relative** on the energy drift, where it used to be 2e-12 *absolute*,
+the limit of the old 13-digit printing. That tightening was necessary, not
+cosmetic: the new G5 band at `n = 100` is 2.96e-13, finer than the old
+cross-check could resolve, so the gate would have been checking a number its own
+verifier could not see. `sweep.py` regenerates all five PNGs from the committed
+JSON alone.
 
 ### 6.5 Plots
 
@@ -967,3 +1112,4 @@ all four PNGs from the committed JSON alone.
 | `plots/ladder.png` | `L1` against `h`, and the **gated** front-radius error against `h` with its `3h` band, drawn over the superseded contour error and the non-zero limit that one converges to |
 | `plots/radius_and_symmetry.png` | radius error vs time — solid for the gated front locator, dotted for the superseded contour — and the azimuthal asymmetry of the contour |
 | `plots/deposition_and_amr.png` | the deposition-radius study, and AMR on vs off |
+| `plots/conservation.png` | **new**: the G5 re-declaration in three panels — drift against cell count with the new band, the superseded `1e-11` line and the compensated control; the fixed-mesh step-count control that excluded a per-step law; and the margin falling with step count inside every ladder case |
