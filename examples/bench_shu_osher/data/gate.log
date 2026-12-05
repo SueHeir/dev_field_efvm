@@ -20,9 +20,13 @@
 
 # REPORTED, NOT GATED — reference entropy amplitude per rung average: N200=0.61636, N400=0.63500, N800=0.63947, N1600=0.64078
 # REPORTED, NOT GATED — capture-width arm at N = 400 (control at 52 cells):
-#   muscl_minmod  width   4.17 cells   L_tot  2.2182   L_age  6.9497   L_tr -4.7314   f_age  3.133
-#   muscl_mc      width   2.40 cells   L_tot  1.0504   L_age  2.4193   L_tr -1.3690   f_age  2.303
-#   first_order   width  10.56 cells   L_tot  3.4740   L_age 21.6352   L_tr -18.1612   f_age  6.228
+#   muscl_minmod  width   4.17 cells   L_tot  2.2182   L_age   6.9497   L_tr   -4.7314   f_age  3.133
+#                   age-matched: L_agem  2.3871   L_tr  -0.1689   f_agem  1.076
+#   muscl_mc      width   2.40 cells   L_tot  1.0504   L_age   2.4193   L_tr   -1.3690   f_age  2.303
+#                   age-matched: L_agem  1.0763   L_tr  -0.0259   f_agem  1.025
+#   first_order   width  10.56 cells   L_tot  3.4740   L_age  21.6352   L_tr  -18.1612   f_age  6.228
+#                   age-matched: L_agem  4.8245   L_tr  -1.3505   f_agem  1.389
+# REPORTED, NOT GATED — age-matched transit log-loss by capture width: muscl_mc(w=2.40) -0.0259, muscl_minmod(w=4.17) -0.1689, first_order(w=10.56) -1.3505
 
 gate  verdict     value                  band                               quantity
 G7    PASS        reached_t_final        reached_t_final                    independent ENO reference N = 6400 reached t = 1.8
