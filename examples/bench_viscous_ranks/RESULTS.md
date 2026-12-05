@@ -246,3 +246,100 @@ diff (elizabeth-hpc, queue job **7829**, 14:27–14:31 UTC):
 | `git status` after the sweep rewrote all 20 CSVs and both PNGs | **empty** |
 
 Fifth independent reproduction, and the one on the tree this branch merges from.
+
+## Re-run after the THIRD rebase, onto `main` @ `6c11274` (2026-12-05, 15:16–15:34 UTC)
+
+The branch sat again while **16 more commits** landed on `main` (the oblique-shock
+M = 5 row floor, the Sedov G5 per-step band). This rebase was clean, and for a
+checkable reason rather than a hopeful one: `git log e56f97c..6c11274 --
+crates/cfd_solver` is **empty**, so nothing on `main` touched the crate this
+change lives in. The only textual overlap was the one appended row in
+`examples/VALIDATION.md` and one block in `validation/manifest.toml`, both
+resolved append-only.
+
+All five load-bearing files are **byte-identical across the rebase** — checked by
+blob hash, not by eye: `cfd_solver/src/lib.rs`, `cfd_solver/src/viscous_tests.rs`,
+`bench_viscous_ranks/main.rs`, `bench_viscous_ranks/sweep.py` and
+`bench_viscous_ranks/bench.toml`. Re-run anyway, because "the sources are
+identical" is an argument about the diff and not a measurement.
+
+Chain re-run on **elizabeth-hpc** (`x86_64-unknown-linux-gnu`, release,
+`P4EST_PREFIX=~/.local/p4est-validation`, queue job **8006**):
+
+| step | result |
+|---|---|
+| `cargo build --release --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | ok |
+| `sweep.py --no-build` (1/2/4/8 ranks) | **ALL CHECKS PASSED**, exit 0 |
+| `cargo test --release -p cfd_solver --lib viscous` | **12 passed, 0 failed** — the 11 in `viscous_tests` plus `tests::viscous_operator_matches_laplacian` |
+| `cargo test --release --workspace --features …mpi_backend… -- --test-threads=1` | **224 passed, 0 failed** across 65 test groups |
+| `git status` after the sweep rewrote all 20 CSVs and both PNGs | **empty** |
+
+Gate numbers, re-measured on this tree and **byte-for-byte identical** to the
+tables above:
+
+| gate | measured | band | verdict |
+|---|---|---|---|
+| 1, np2/np4/np8 | `0.000000e+00`, `bitexact_component_frac = 1.000000e+00` | `<= 0.0e+00` | PASS |
+| 2, np2/np4/np8 | `3.275362e-04` | `> 1.0e-06` | PASS |
+| 3, np2/np4/np8 | `1.771989e-14` / `1.983057e-14` / `2.002692e-14` | `<= 1.0e-11` | PASS |
+
+Supporting diagnostics unchanged: `halo_recv_cells` 4 096 / 8 192 / 12 288,
+`ghost_gradients_received` 1.228800e4 at np8, `max_tangential_grad_jump`
+`3.070652e-02`. The unit-test negative control printed
+`max |Δ RHS| = 1.0741840728466609e-2` under `--nocapture`, as before. This is the
+**sixth** independent reproduction of the ladder and the third on a tree that
+merges.
+
+Serial comm backend, on **mini-1** (`aarch64-apple-darwin`, release):
+`cargo test --release --workspace` → **217 passed, 0 failed** across 55 groups
+(fewer groups than the Linux run because the `mpi_backend` targets are absent
+there, which is the point of running it).
+
+### The index row is derived, not transcribed — checked mechanically
+
+`examples/VALIDATION.md` is a generated file, and this branch's row was placed by
+hand because two **pre-existing** faults on `main` stop the generator before it
+writes. So the row was re-derived and compared: with the generator run over this
+benchmark's fragment and manifest block alone, the row it emits is **byte-identical
+(2 903 bytes) to the row committed here**. Every number the index quotes is
+therefore read out of this benchmark's own committed CSVs at generate time,
+beside the band the Rust gate took from the tolerance declared in `main.rs`.
+
+The two blockers are both on `main` and neither is reachable from this diff —
+verified by running the generator against a pristine `origin/main` tree, where it
+fails identically:
+
+1. `examples/bench_prandtl_meyer/` has **no `bench.toml` at all**, which
+   `registry.py` treats as fatal.
+2. `examples/bench_sedov_blast/bench.toml` is stale against the G5 re-declaration
+   that landed in these very 16 commits: it reads
+   `sweep.py:BANDS.G5_energy_drift`, which no longer resolves, and quotes
+   `1.3e-16` from a README that has moved on.
+
+Both are reported as follow-ups rather than fixed here: they are other
+benchmarks' fragments, in a file several workers are editing concurrently.
+
+### Clippy: this branch is clean, `main`'s gate is not
+
+The CI gate is `cargo +1.96.1 clippy --locked --workspace --all-targets -D
+warnings` with four deliberate `-A`s (`.github/workflows/ci.yml`). Run verbatim on
+this tree it **fails with 2 errors — both on `main`, neither in this diff**:
+`unnecessary_cast` at `examples/bench_oblique_shock/main.rs:1172` and `:1191`,
+introduced by `30afa2e`, which is one of the 16 commits just merged. That file is
+byte-identical to `origin/main` here and this branch does not touch it.
+
+This branch's own code passes the same lint set:
+
+| scope | host | result |
+|---|---|---|
+| `clippy -p cfd_solver --all-targets` (CI `-A` set) | mini-1 | **0 warnings** |
+| `clippy --bin bench_viscous_ranks --features mpi_backend` (CI `-A` set) | elizabeth-hpc, job 8018 | **0 warnings** |
+
+The benchmark binary is `required-features = ["mpi_backend"]`, so the Macs have no
+p4est to lint it with; that is the one clippy run that has to be on Linux.
+
+A first attempt at this check reported three errors in `crates/cfd_steady` — that
+was the stricter command, run without CI's `-A` flags, and
+`neg_cmp_op_on_partial_ord` is one of the four CI allows on the written-out
+grounds that `!(x > 0.0)` is this codebase's deliberate NaN guard. Recorded
+because the wrong command is an easy mistake to repeat.
