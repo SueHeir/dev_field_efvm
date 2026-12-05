@@ -1154,7 +1154,7 @@ the range and the ratio are quoted instead.) The step
 count is the stable cost measure: **128,811 RK3 steps**, identical in every run. (Run 8's
 14 completed shards read 23.4 core-minutes against 19.7 for the same 14 in run 7
 — the widest gap yet, measured while mini-2 was carrying four other agents' jobs
-and mini-1 was down. It is not in the seven-run list above because run 8 is not a
+and mini-1 was down. It is not in the eight-run list above because run 8 is not a
 reproduction; it is quoted here because it is the same contention effect, larger.)
 
 ### A cost figure that was wrong, and is corrected here
