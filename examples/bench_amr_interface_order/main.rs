@@ -525,13 +525,14 @@ mod bench {
             }
         }
         app.add_plugins(IntegratorPlugin::rk3());
+        // No reconstruction setting here: spatial order is the `match scheme`
+        // above, i.e. WHICH flux plugin is added. `SolverConfig` used to carry a
+        // `muscl: bool` as well, which this benchmark set and which nothing read
+        // -- deleted from cfd_solver on 2026-12-05, with `deny_unknown_fields`
+        // added so a config asking for it now fails loudly. Dropping it here
+        // cannot move these numbers, and the re-run confirms it did not.
         app.add_plugins(CfdCorePlugin::<ForestMesh>::new(
-            SolverConfig {
-                cfl: CFL,
-                fixed_dt: Some(dt),
-                viscous: false,
-                muscl: scheme != Scheme::FirstOrder,
-            },
+            SolverConfig { cfl: CFL, fixed_dt: Some(dt), viscous: false },
             ic,
         ));
         app.prepare();
@@ -727,8 +728,8 @@ mod bench {
         println!();
         println!("ladder fits (L1 of density vs the exact cell average, at t = {T_FINAL})");
         println!(
-            "  {:<13} {:<14} {:>10} {:>10} {:>10} {:>10}  {:>7} {:>7}  {}",
-            "scheme", "config", "L1(n0)", "L1(n1)", "L1(n2)", "L1(n3)", "fitted", "fine2", "verdict"
+            "  {:<13} {:<14} {:>10} {:>10} {:>10} {:>10}  {:>7} {:>7}  verdict",
+            "scheme", "config", "L1(n0)", "L1(n1)", "L1(n2)", "L1(n3)", "fitted", "fine2"
         );
 
         let mut any_fail = false;
@@ -957,13 +958,13 @@ mod bench {
         std::fs::create_dir_all(format!("{OUT_DIR}/json")).expect("create out dir");
         let mut j = String::from("{\n  \"cases\": [\n");
         for (k, c) in cases.iter().enumerate() {
-            let _ = write!(
+            let _ = writeln!(
                 j,
                 "    {{\"config\": \"{}\", \"scheme\": \"{}\", \"n\": {}, \"n_cells\": {}, \
                  \"h_min\": {:.17e}, \"h_max\": {:.17e}, \"level0\": {}, \"level1\": {}, \
                  \"coarse_fine_faces\": {}, \"steps\": {}, \"dt\": {:.17e}, \"l1\": {:.17e}, \
                  \"linf\": {:.17e}, \"linf_seam\": {:.17e}, \"far_field\": {:.17e}, \
-                 \"l1_mid\": {:.17e}, \"linf_seam_mid\": {:.17e}, \"secs\": {:.4}}}{}\n",
+                 \"l1_mid\": {:.17e}, \"linf_seam_mid\": {:.17e}, \"secs\": {:.4}}}{}",
                 json_escape(c.config.name()),
                 json_escape(c.scheme.name()),
                 c.n,
@@ -988,11 +989,11 @@ mod bench {
         j.push_str("  ],\n  \"ladders\": [\n");
         for (k, (scheme, config, order, fine2, monotone, verdict)) in rows.iter().enumerate() {
             let band = band_for(*scheme);
-            let _ = write!(
+            let _ = writeln!(
                 j,
                 "    {{\"scheme\": \"{}\", \"config\": \"{}\", \"fitted_order\": {:.17e}, \
                  \"finest_pair_order\": {:.17e}, \"monotone\": {}, \"gated\": {}, \
-                 \"design_order\": {}, \"band_lo\": {}, \"band_hi\": {}, \"verdict\": \"{}\"}}{}\n",
+                 \"design_order\": {}, \"band_lo\": {}, \"band_hi\": {}, \"verdict\": \"{}\"}}{}",
                 json_escape(scheme.name()),
                 json_escape(config.name()),
                 order,
@@ -1018,9 +1019,9 @@ mod bench {
         j.push_str("  ],\n  \"ladders_by_key\": {\n");
         for (k, (scheme, config, order, fine2, monotone, verdict)) in rows.iter().enumerate() {
             let band = band_for(*scheme);
-            let _ = write!(
+            let _ = writeln!(
                 j,
-                "    \"{}_{}\": {{\"scheme\": \"{}\", \"config\": \"{}\",                  \"fitted_order\": {:.17e}, \"finest_pair_order\": {:.17e},                  \"monotone\": {}, \"gated\": {}, \"design_order\": {},                  \"band_lo\": {}, \"band_hi\": {}, \"band_center\": {},                  \"band_tol\": {}, \"verdict\": \"{}\"}}{}\n",
+                "    \"{}_{}\": {{\"scheme\": \"{}\", \"config\": \"{}\",                  \"fitted_order\": {:.17e}, \"finest_pair_order\": {:.17e},                  \"monotone\": {}, \"gated\": {}, \"design_order\": {},                  \"band_lo\": {}, \"band_hi\": {}, \"band_center\": {},                  \"band_tol\": {}, \"verdict\": \"{}\"}}{}",
                 json_escape(scheme.name()),
                 json_escape(config.name()),
                 json_escape(scheme.name()),
@@ -1048,10 +1049,10 @@ mod bench {
         }
         j.push_str("  },\n  \"seam_local_orders\": [\n");
         for (k, (scheme, config, order)) in seam_rows.iter().enumerate() {
-            let _ = write!(
+            let _ = writeln!(
                 j,
                 "    {{\"scheme\": \"{}\", \"config\": \"{}\", \"linf_seam_mid_order\": {:.17e}, \
-                 \"gated\": false}}{}\n",
+                 \"gated\": false}}{}",
                 json_escape(scheme.name()),
                 json_escape(config.name()),
                 order,
@@ -1060,10 +1061,10 @@ mod bench {
         }
         j.push_str("  ],\n  \"first_order_diagnostic\": [\n");
         for (k, (config, ns, errs, order)) in fo_rows.iter().enumerate() {
-            let _ = write!(
+            let _ = writeln!(
                 j,
                 "    {{\"config\": \"{}\", \"n\": {:?}, \"l1\": [{}], \
-                 \"fitted_order_all_rungs\": {:.17e}, \"gated\": false}}{}\n",
+                 \"fitted_order_all_rungs\": {:.17e}, \"gated\": false}}{}",
                 json_escape(config.name()),
                 ns,
                 errs.iter().map(|e| format!("{e:.17e}")).collect::<Vec<_>>().join(", "),
@@ -1071,9 +1072,9 @@ mod bench {
                 if k + 1 == fo_rows.len() { "" } else { "," }
             );
         }
-        let _ = write!(
+        let _ = writeln!(
             j,
-            "  ],\n  \"withheld\": [{}],\n  \"gated_ladders\": {},\n  \"any_fail\": {}\n}}\n",
+            "  ],\n  \"withheld\": [{}],\n  \"gated_ladders\": {},\n  \"any_fail\": {}\n}}",
             withheld
                 .iter()
                 .map(|w| format!("\"{}\"", json_escape(w)))

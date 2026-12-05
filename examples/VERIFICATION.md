@@ -707,6 +707,16 @@ reproduced bit-identically both times:
    fields, zero differences**; all nine ladders, all nine seam-local orders and
    all three diagnostic ladders bit-identical; the nine profile CSVs and all
    three PNGs byte-identical.
+3. **Over 14 further commits**, one of which forced a code change here:
+   `cfd-efvm-muscl-config-flag-and-clippy-retry` deleted `SolverConfig::muscl`
+   (dead everywhere, including here — spatial order is which flux plugin is
+   added) and added a pinned clippy gate. Re-run again after dropping the field
+   and after fixing six clippy errors in `main.rs`: **42 of 42 cases, 714
+   compared fields identical**, every ladder identical, nine profile CSVs and
+   three PNGs byte-identical; `results.json` differs from the previous run only
+   in the 42 per-case wall clocks. Clippy now exits 0 on **both** the serial
+   graph (the CI gate) and the `mpi_backend` graph (which the CI gate does not
+   cover, and where this benchmark lives).
 
 None of the commits in (2) *should* be able to reach this benchmark — it is
 inviscid, pins `fixed_dt`, and uses neither `cfd_steady` nor `cfd_output` — but

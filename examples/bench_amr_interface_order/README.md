@@ -241,6 +241,17 @@ and touches neither `cfd_steady` nor `cfd_output` — and that is now checked
 rather than assumed. The only change to `results.json` across that re-run is the
 **added** `ladders_by_key` block (§7).
 
+*Third,* over **14 further commits**, which this time included a change that
+could not be waved away: `cfd-efvm-muscl-config-flag-and-clippy-retry` **deleted
+`SolverConfig::muscl`** and added `deny_unknown_fields`. This benchmark was one
+of the 45 call sites setting that field, so it stopped compiling. The field was
+genuinely dead here — spatial order is the `match scheme` that picks
+`FluxPlugin` / `MusclPlugin`, never a config bool — so dropping it should move
+nothing, and that was checked rather than argued: re-run again, **42 of 42 cases
+and 714 compared fields identical**, every ladder identical, nine profile CSVs
+and three PNGs byte-identical. The same commit added a **clippy gate**; see
+§7.
+
 ### 4.1 Gated ladders — mesh-average L1 of density at `t = t_final`
 
 | scheme | config | L1 (n=64) | L1 (n=128) | L1 (n=256) | L1 (n=512) | fitted order | finest pair | design | band | verdict |
@@ -482,6 +493,35 @@ The second row is the one that matters: the PASS/FAIL word and the "N of 6"
 count are derived, so a regression in the claim under test turns this table red
 without anyone editing it, and a bad fragment fails loud instead of printing a
 plausible number.
+
+### Clippy
+
+`main` gained a pinned clippy gate (`cargo +1.96.1 clippy --locked --workspace
+--all-targets -- -D warnings`, four lints allowed by name) on 2026-12-05. That
+gate deliberately runs the **serial** graph only, on the stated grounds that no
+host a fleet worker can reach has p4est — so this benchmark, which is
+`mpi_backend`-only, is **outside** it. It was nevertheless not clean under the
+gate's own rules: six errors in `main.rs`, one `literal_string_with_formatting_args`
+and five `write_with_newline`.
+
+They are fixed here rather than left for whoever widens the gate. All six are
+style-only — the five `write!(… "…\n")` became `writeln!(… "…")`, and the one
+`println!` header passed the literal `"verdict"` through a bare `{}` — so the
+committed artefacts must not move, and that is checked rather than asserted:
+after the fix the whole matrix was re-run and `results.json` came back
+**identical except the 42 per-case wall clocks**, with the nine profile CSVs and
+all three PNGs byte-identical. Both graphs now report clippy clean:
+
+```
+cargo +1.96.1 clippy --locked --workspace --all-targets                        -> 0
+cargo +1.96.1 clippy --locked --workspace --all-targets --features mpi_backend -> 0
+```
+
+Note for whoever picks that up: the gate's premise is now out of date on one
+point. elizabeth-hpc *does* have a p4est install, at
+`$HOME/.local/p4est-validation`, which is what every run recorded here used. So
+widening the gate to the `mpi_backend` graph is verifiable locally today. It is a
+followup, not done here.
 
 It exits **1** on a band violation. That is intentional and the current state:
 the `first_order` control FAILs (§5). The entry in
