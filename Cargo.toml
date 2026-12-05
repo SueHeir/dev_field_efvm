@@ -198,6 +198,15 @@ name = "bench_prandtl_meyer"
 path = "examples/bench_prandtl_meyer/main.rs"
 
 [[bin]]
+name = "bench_mms_order"
+path = "examples/bench_mms_order/main.rs"
+
+[[bin]]
+name = "bench_mms_order_forest"
+path = "examples/bench_mms_order/forest_main.rs"
+required-features = ["mpi_backend"]
+
+[[bin]]
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]

@@ -1,0 +1,128 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Acceptance bands for examples/bench_mms_order.
+#
+# DECLARED BEFORE THE RUN (Roy2004MMS step 6 is a comparison against a formal
+# order fixed in advance; a band chosen after seeing the numbers verifies
+# nothing). This file is the single source of truth: the Rust driver reads it to
+# decide PASS/FAIL, and sweep.py reads it again to recompute the verdict
+# independently from the emitted CSV.
+#
+# `region`:
+#   full      — every owned cell.
+#   interior  — only cells whose centroid lies in [margin, L-margin]^2, i.e. no
+#               cell whose flux stencil touches a domain-boundary face. This
+#               separates the *interior scheme's* order from the solver's
+#               documented first-order fallback on physical-boundary faces
+#               (`muscl_flux_system`: "Physical-boundary faces stay 1st-order").
+#
+# Each band is [lo, hi] on the observed order of accuracy
+#   p_k = ln(L_{k+1} / L_k) / ln(r),  r = 2        (Roy2004MMS Eq. 14)
+# measured on the FINEST pair of the ladder, for every gated variable
+# (rho, rho_u, rho_v, rho_e) in every gated norm.
+#
+# `asym_tol` is the asymptotic-range check: |p_finest - p_second_finest| must not
+# exceed it. Roy2004MMS reports observed order against h over the whole ladder
+# rather than one refinement pair for exactly this reason — a single pair cannot
+# tell a converged rate from one still drifting.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[global]
+margin = 0.125            # interior-region margin, in units of L
+refinement_ratio = 2.0
+# Round-off floor: a norm below this is not a meaningful error measurement and
+# the level is reported but excluded from order fits.
+error_floor_rel = 1.0e-13
+
+[[path]]
+id = "euler-hllc1"
+title = "Euler, 1st-order HLLC + forward Euler, periodic"
+formal_order = 1.0
+asym_tol = 0.20
+# A 1st-order scheme is 1st order at boundary faces too, so `full` and `interior`
+# carry the same band: there is no boundary-order deficit to separate out.
+interior_l1 = [0.85, 1.25]
+interior_l2 = [0.85, 1.25]
+interior_linf = [0.85, 1.25]
+full_l1 = [0.85, 1.25]
+full_l2 = [0.85, 1.25]
+full_linf = [0.85, 1.25]
+
+[[path]]
+id = "euler-muscl2"
+title = "Euler, MUSCL (monotonized-central) + SSP-RK3, periodic"
+formal_order = 2.0
+asym_tol = 0.25
+interior_l1 = [1.70, 2.30]
+interior_l2 = [1.70, 2.30]
+interior_linf = [1.70, 2.30]
+# Relaxed on the full domain, for a stated structural reason and not to make a
+# number pass: `muscl_flux_system` deliberately does not reconstruct across a
+# face carrying a `patch`, and FIELD presents a serial periodic face as a
+# patched boundary face. One cell row on each side therefore sees an O(h) flux
+# error, which leaves an O(h) solution error on a set of volume fraction O(h):
+# L1 ~ h^2 (unchanged), L2 ~ h^1.5, Linf ~ h^1. These bands encode that
+# prediction; failing them means something other than the known fallback is wrong.
+full_l1 = [1.70, 2.30]
+full_l2 = [1.30, 2.30]
+full_linf = [0.80, 2.30]
+
+[[path]]
+id = "ns-hllc1"
+title = "Navier-Stokes (constant mu = 10), 1st-order HLLC + forward Euler, periodic"
+formal_order = 1.0
+asym_tol = 0.20
+interior_l1 = [0.85, 1.25]
+interior_l2 = [0.85, 1.25]
+interior_linf = [0.85, 1.25]
+full_l1 = [0.85, 1.25]
+full_l2 = [0.85, 1.25]
+full_linf = [0.85, 1.25]
+
+[[path]]
+id = "ns-muscl2"
+title = "Navier-Stokes (constant mu = 10), MUSCL (monotonized-central) + SSP-RK3, periodic"
+formal_order = 2.0
+asym_tol = 0.25
+interior_l1 = [1.70, 2.30]
+interior_l2 = [1.70, 2.30]
+interior_linf = [1.70, 2.30]
+full_l1 = [1.70, 2.30]
+full_l2 = [1.30, 2.30]
+full_linf = [0.80, 2.30]
+
+# ── p4est forest repeat: a 2:1 refinement jump, and 1/2/4 MPI ranks ───────────
+#
+# Same manufactured Euler solution and the same MUSCL + SSP-RK3 scheme, on a
+# p4est `ForestMesh` whose left half is refined one extra level, so a 2:1
+# coarse/fine seam runs down x = L/2. p4est has no periodic connectivity here, so
+# the boundaries are exact-Dirichlet ghosts filled from the manufactured solution
+# — which is what Roy2004MMS itself does (his §2.4).
+#
+# Both known first-order features of the implementation are present and are the
+# reason for the wider bands:
+#   * `MusclSlopes` documents that the slope stencil treats neighbour cell-means
+#     as one cell-width apart, so at a 2:1 seam the reconstruction "degrades
+#     toward 1st-order";
+#   * the exact-Dirichlet boundary faces carry a `patch`, so they take the same
+#     first-order fallback as above.
+# Both sets are codimension-1, so L1 should stay near 2 while Linf drops toward 1.
+# `interior` is not gated here: a fixed margin cannot exclude the interior seam.
+[[path]]
+id = "euler-muscl2-forest"
+title = "Euler, MUSCL + SSP-RK3, p4est forest with a 2:1 refinement jump, exact-Dirichlet BCs"
+formal_order = 2.0
+asym_tol = 0.40
+full_l1 = [1.50, 2.30]
+full_l2 = [1.00, 2.30]
+full_linf = [0.50, 2.30]
+
+[rank_invariance]
+# The observed order must not depend on how the forest is partitioned. Measured
+# as |p(np ranks) - p(1 rank)| on the finest pair of the ladder, per norm.
+#
+# NOT a bitwise-identity claim: MPI changes the order in which a coarse cell's
+# fine sub-face fluxes are summed, so the arithmetic differs at round-off, and
+# the MUSCL reconstruction is one-sided at a halo face exactly as it is at a
+# patched face. This gates the *order*, which is what the goal asks.
+ranks = [1, 2, 4]
+order_tol = 0.25

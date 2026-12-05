@@ -479,3 +479,152 @@ fn solver_config_rejects_an_unknown_key() {
     // Not special-cased: any unknown key is rejected the same way.
     assert!(toml::from_str::<SolverConfig>("cfl = 0.25\nclf = 0.9\n").is_err());
 }
+
+/// Build the uniform-state app used by the two [`SourcePlugin`] tests, run it for
+/// `n_steps` forward-Euler steps at a **fixed** `dt`, and return the owned-cell
+/// conserved state alongside each cell's centroid.
+///
+/// Fixed `dt` (not CFL-selected) is what makes the expected totals below exact
+/// rather than approximate.
+#[cfg(test)]
+fn run_source_app(
+    source: impl Fn(field_core::Vec3, f64) -> ConsVar + Send + Sync + 'static,
+    u0: ConsVar,
+    n_steps: usize,
+    dt: f64,
+) -> (Vec<ConsVar>, Vec<field_core::Vec3>) {
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+        .add_plugins(CfdStatePlugin::new(move |_x| u0))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::default())
+        .add_plugins(FluxPlugin::<UniformMesh>::rusanov())
+        .add_plugins(IntegratorPlugin::euler())
+        .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+            cfl: 0.3,
+            fixed_dt: Some(dt),
+            viscous: false,
+        }))
+        .add_plugins(SourcePlugin::<UniformMesh>::new(source));
+    app.prepare();
+    for _ in 0..n_steps {
+        app.run();
+    }
+
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let state = reg.get::<CfdState>().unwrap();
+    let [ni, nj, nk] = mesh.dims();
+    let mut us = Vec::new();
+    let mut xs = Vec::new();
+    for i in 0..ni {
+        for j in 0..nj {
+            for k in 0..nk {
+                let c = mesh.idx(i, j, k);
+                us.push(state.u[c]);
+                xs.push(mesh.cell_centroid(c));
+            }
+        }
+    }
+    assert_eq!(us.len(), ni * nj * nk, "every owned cell must be collected");
+    (us, xs)
+}
+
+/// [`SourcePlugin`] must add exactly `dt · S(x_c)` to each owned cell in **one**
+/// forward-Euler step, with `S` evaluated at that cell's centroid.
+///
+/// This is the exact (not asymptotic) check on the hook, and it is deliberately a
+/// *single* step: the initial state is uniform, so the flux divergence is exactly
+/// zero on that first step only, and `ρe₁ = ρe₀ + dt·S_e(x_c)` holds to round-off
+/// with nothing else in the balance. A strictly position-dependent `S_e` is used,
+/// so this pins the centroid evaluation, the magnitude, and the sign all at once.
+/// A source applied at the wrong phase (before `zero_rhs_system`), scaled by cell
+/// volume or face area, evaluated at a node or a face instead of the centroid, or
+/// leaking into another conserved component all fail it.
+///
+/// (From step 2 onward the source has itself created a pressure gradient, so a
+/// real flux divergence enters and the balance is no longer the source alone —
+/// that is physics, not a defect, and is why the per-step accumulation over many
+/// steps is pinned separately by
+/// [`volumetric_source_accumulates_exactly_every_step`] with a source that keeps
+/// the state uniform.)
+#[test]
+fn volumetric_source_adds_exactly_dt_times_s_in_one_step() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let eos = IdealGas::air();
+    let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 30.0, 0.0, 0.0, 100_000.0, 348.4));
+    // Strictly position-dependent energy source; mass and momentum untouched.
+    let s_e = |x: field_core::Vec3| 1.0e10 * (1.0 + x[0] + 2.0 * x[1]);
+    let src = move |x: field_core::Vec3, _t: f64| ConsVar::new(0.0, 0.0, 0.0, 0.0, s_e(x));
+
+    const DT: f64 = 1.0e-7;
+    let (us, xs) = run_source_app(src, u0, 1, DT);
+
+    let mut max_rel = 0.0f64;
+    for (u, x) in us.iter().zip(&xs) {
+        let want = u0.rho_e + DT * s_e(*x);
+        let rel = (u.rho_e - want).abs() / want.abs();
+        max_rel = max_rel.max(rel);
+        assert!(
+            rel <= 1.0e-12,
+            "cell at {x:?}: rho_e {:e} != rho_e0 + dt*S_e = {want:e} (rel {rel:e})",
+            u.rho_e,
+        );
+        assert!(
+            (u.rho - u0.rho).abs() < 1e-12 && u.rho_u == u0.rho_u && u.rho_v == u0.rho_v,
+            "cell at {x:?}: energy source leaked into mass or momentum",
+        );
+    }
+    // Non-vacuous: the source must actually have moved the state well above the
+    // tolerance it was just checked against.
+    let moved = (us[0].rho_e - u0.rho_e).abs() / u0.rho_e;
+    assert!(
+        moved > 1.0e-3 && moved > 1.0e6 * max_rel.max(f64::MIN_POSITIVE),
+        "source barely moved the state (rel {moved:e}); the exactness check is vacuous",
+    );
+}
+
+/// [`SourcePlugin`] must fire **once per step, every step**, with no drift.
+///
+/// Over many steps the position-dependent source of the test above stops being
+/// separable from the flux divergence it induces, so here `S_e` is spatially
+/// *uniform*: the state then stays uniform for all time, the flux divergence stays
+/// exactly zero (pinned independently by `uniform_flow_is_preserved`), and
+/// `ρe_n = ρe₀ + n·dt·S_e` is again exact to round-off. This is what catches a
+/// hook that is applied only on the first stage, applied twice, or accumulated
+/// into a buffer that is not cleared between steps — none of which the
+/// single-step test above can see.
+#[test]
+fn volumetric_source_accumulates_exactly_every_step() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let eos = IdealGas::air();
+    let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 30.0, 0.0, 0.0, 100_000.0, 348.4));
+    const S_E: f64 = 1.0e10;
+    let src = move |_x: field_core::Vec3, _t: f64| ConsVar::new(0.0, 0.0, 0.0, 0.0, S_E);
+
+    const N_STEPS: usize = 12;
+    const DT: f64 = 1.0e-7;
+    let (us, xs) = run_source_app(src, u0, N_STEPS, DT);
+
+    let want = u0.rho_e + N_STEPS as f64 * DT * S_E;
+    for (u, x) in us.iter().zip(&xs) {
+        assert!(
+            (u.rho_e - want).abs() <= 1.0e-12 * want.abs(),
+            "cell at {x:?}: rho_e {:e} != rho_e0 + n*dt*S_e = {want:e}",
+            u.rho_e,
+        );
+        assert!(
+            (u.rho - u0.rho).abs() < 1e-12,
+            "cell at {x:?}: source leaked into density",
+        );
+    }
+    // Non-vacuous, and specifically sensitive to an off-by-one in the step count:
+    // the total deposited is ~4.8% of rho_e0, so one extra or missing application
+    // would move rho_e by ~0.4% — four orders of magnitude above the tolerance
+    // this was just checked against.
+    let moved = (us[0].rho_e - u0.rho_e).abs() / u0.rho_e;
+    assert!(
+        moved > 0.01,
+        "source deposited only {moved:e} of rho_e0; the exactness check is vacuous",
+    );
+}

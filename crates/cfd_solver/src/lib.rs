@@ -50,6 +50,73 @@ pub struct RiemannFluxResource(pub Arc<dyn RiemannFlux>);
 /// Initial-condition closure: maps a cell centroid to its conserved state.
 pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 
+/// A user-supplied **volumetric source term** `S(x, t)`, in conserved variables
+/// per unit volume per unit time, added to the conservative update:
+///
+/// ```text
+/// ∂U/∂t + ∇·F(U) = S(x, t)
+/// ```
+///
+/// This is the generic hook for *any* right-hand-side forcing that is a function
+/// of position and time rather than of the neighbouring state: gravity / body
+/// force, a prescribed volumetric heat release, a sponge/relaxation forcing, and
+/// — the reason it exists — the analytical source term of a **manufactured
+/// solution** used to verify the formal order of accuracy
+/// (`examples/bench_mms_order/`).
+///
+/// It deliberately takes `(position, time)` and *not* the local state: a
+/// state-dependent source (chemistry, a drag closure against a particle phase)
+/// couples to the EOS and the integrator's stage structure and belongs in its own
+/// system, not in this hook.
+///
+/// Evaluated at the **cell centroid** and multiplied by nothing else — i.e. the
+/// midpoint rule for the cell-average of `S`, which is 2nd-order accurate in the
+/// cell size. It therefore bounds any scheme wired through this hook to at most
+/// 2nd order, which is a real limit on what a manufactured-solution gate built
+/// on it can measure (see `examples/bench_mms_order/README.md`). If a
+/// higher-order path ever needs this hook, the fix is a higher-order volume
+/// quadrature here, not a change at the call site.
+///
+/// An earlier revision of this comment attributed the midpoint choice to Roy,
+/// Nelson, Smith & Ober, *Int. J. Numer. Meth. Fluids* **44**(6):599–620 (2004)
+/// §4.1 and quoted a sentence about "the control-volume centroid" from it. That
+/// sentence is **not in that paper** — checked against the full text — and the
+/// attribution has been withdrawn. The midpoint rule is this crate's own choice,
+/// defended on its own terms above. (Roy's codes are node-centred finite volume,
+/// so the question does not arise there in the same form.)
+pub struct VolumetricSource(pub Arc<dyn Fn(Vec3, f64) -> ConsVar + Send + Sync>);
+
+impl VolumetricSource {
+    pub fn new(f: impl Fn(Vec3, f64) -> ConsVar + Send + Sync + 'static) -> Self {
+        Self(Arc::new(f))
+    }
+}
+
+/// `PostFlux`: accumulate the [`VolumetricSource`] into the RHS of every **owned**
+/// cell, evaluated at that cell's centroid and the current solver time.
+///
+/// Runs in `PostFlux` so it lands after both the inviscid and the viscous `Flux`
+/// systems have accumulated and before `Update`, and so a reflux pass (also
+/// `PostFlux`) and this one are order-independent (both are pure `+=`).
+///
+/// Ghost cells are skipped: their RHS is never read by the integrator for an owned
+/// update, and adding a source there would double-count under a reverse exchange.
+pub fn source_system<M: FvMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    src: Res<VolumetricSource>,
+    sstate: Res<SolverState>,
+) {
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    let t = sstate.time;
+    for c in 0..mesh.n_cells_total() {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        state.rhs[c] += (src.0)(mesh.cell_centroid(c), t);
+    }
+}
+
 /// Static solver settings. Deserializable from a `[solver]` config section.
 ///
 /// Every field here is read by [`SolverPlugin`] (or [`CfdCorePlugin`]) — that is
@@ -1282,6 +1349,46 @@ impl<F: FluxScheme + RiemannFlux + Clone + Send + Sync + 'static> Plugin for Fas
     }
     fn requires(&self) -> Vec<&str> {
         vec!["cfd_state", "eos", "structured_mesh"]
+    }
+}
+
+/// Adds a [`VolumetricSource`] and the `PostFlux` system that accumulates it.
+///
+/// Compose it beside any flux plugin and either solver core
+/// ([`SolverPlugin`]/[`CfdCorePlugin`]); it is generic over the mesh so it serves
+/// the uniform grid, the p4est forest, and any future `FvMesh`.
+///
+/// ```ignore
+/// app.add_plugins(SourcePlugin::<UniformMesh>::new(|x, _t| {
+///     ConsVar::new(0.0, 0.0, -9.81 * rho(x), 0.0, 0.0) // body force
+/// }));
+/// ```
+pub struct SourcePlugin<M: FvMesh = field_core::UniformMesh> {
+    source: Arc<dyn Fn(Vec3, f64) -> ConsVar + Send + Sync>,
+    _marker: PhantomData<fn() -> M>,
+}
+
+impl<M: FvMesh> SourcePlugin<M> {
+    pub fn new(f: impl Fn(Vec3, f64) -> ConsVar + Send + Sync + 'static) -> Self {
+        Self { source: Arc::new(f), _marker: PhantomData }
+    }
+    /// Build from an already-shared closure (so a case can hand the same source
+    /// to the plugin and to its own diagnostics without cloning the physics).
+    pub fn from_arc(source: Arc<dyn Fn(Vec3, f64) -> ConsVar + Send + Sync>) -> Self {
+        Self { source, _marker: PhantomData }
+    }
+}
+
+impl<M: FvMesh> Plugin for SourcePlugin<M> {
+    fn build(&self, app: &mut App) {
+        app.add_resource(VolumetricSource(self.source.clone()));
+        app.add_update_system(source_system::<M>, MeshScheduleSet::PostFlux);
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["volumetric_source"]
+    }
+    fn requires(&self) -> Vec<&str> {
+        vec!["cfd_state", "mesh", "solver"]
     }
 }
 
