@@ -99,6 +99,31 @@ jobs:
           rustup toolchain install 1.96.1 --profile minimal --component clippy
           cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings
 
+      # The invariant that makes FIELD's generic machinery usable from here:
+      # exactly one GRASS and one FIELD in the graph. Two copies give two
+      # distinct `MeshScheduleSet` / `ScheduleSet` / `CommBackend` types that
+      # share a name and do not unify, which reads as a FIELD API break and is
+      # not one (28 E0308s across cfd_solver, cfd_ibm and cfd_boundary, measured
+      # 2026-12-05).
+      #
+      # Asserted against `cargo metadata` -- the graph cargo actually resolves --
+      # rather than by grepping Cargo.lock, for two reasons the lock cannot cover:
+      #
+      #   * The crate set is *discovered*, not hard-coded. The previous grep named
+      #     nine crates and `grass_multi` was not one of them, so a tenth GRASS
+      #     crate sat in the graph unguarded; and a crate renamed upstream would
+      #     have made the grep fail with a count of zero, a false red that invites
+      #     someone to delete the check rather than fix it.
+      #   * It is checked once per feature set. `field_p4est` only enters the
+      #     graph under `mpi_backend`, so the serial pass cannot see it.
+      #
+      # The script also prints both conflicting sources when it fires, so the
+      # diagnosis is in the CI log instead of needing to be re-derived.
+      # `set -o pipefail` is load-bearing: without it a pipeline reports only the
+      # last command's status, so a failing `cargo metadata` would be judged by
+      # python's exit code. (The script returns 2 on empty/invalid stdin, so it
+      # would still fail -- but on the wrong reason, and that is how a false
+      # "success" gets manufactured.)
       - name: Assert exactly one GRASS and one FIELD (serial graph)
         working-directory: dev_field_efvm
         run: |
