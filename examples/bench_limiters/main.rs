@@ -1141,11 +1141,15 @@ fn gate(cfg: &Config, out_dir: &Path) -> bool {
             let h = rows.iter().find(|r| r.flux == "hllc" && r.limiter == lim.key() && ok(r));
             let ru = rows.iter().find(|r| r.flux == "rusanov" && r.limiter == lim.key() && ok(r));
             if let (Some(h), Some(ru)) = (h, ru) {
-                for k in 0..h.l1.len().min(ru.l1.len()) {
-                    if !(h.l1[k] <= ru.l1[k] * (1.0 + tol)) {
+                // zip stops at the shorter ladder, which is the
+                // `min(len, len)` this used to index by hand.
+                for (k, (&l1_hllc, &l1_rusanov)) in
+                    h.l1.iter().zip(ru.l1.iter()).enumerate()
+                {
+                    if !(l1_hllc <= l1_rusanov * (1.0 + tol)) {
                         fails.push(format!(
                             "B4 {} {}: HLLC L1 {:.4e} > Rusanov L1 {:.4e} at N={} (tol {tol})",
-                            p.key, lim.key(), h.l1[k], ru.l1[k], ns[k]
+                            p.key, lim.key(), l1_hllc, l1_rusanov, ns[k]
                         ));
                     }
                 }
