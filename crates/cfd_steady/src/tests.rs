@@ -4,6 +4,24 @@
 //! `cfd_solver`'s own tests do, so they exercise the whole seam: CFL, halo,
 //! boundary fill, flux scatter, the `PostFlux` residual record, the `PreUpdate`
 //! RHS scaling and the integrator.
+//!
+//! Because they build a real `App`, FIELD's `CommPlugin` gives each one a live
+//! `MpiCommBackend` under `--features mpi_backend`, and `residual_system` calls
+//! `all_reduce_sum_f64` on it. The stack runs at `MPI_THREAD_SINGLE`
+//! (`grass_mpi` bootstraps with plain `MPI_Init`), but libtest runs these tests
+//! one per core, so without serialisation several threads sit inside
+//! `PMPI_Allreduce` at once and OpenMPI corrupts its own heap. Measured on
+//! elizabeth-hpc before this fix, on this binary, under `mpi_backend`:
+//! `free(): invalid size` / `double free or corruption (!prev)` and SIGABRT.
+//!
+//! So [`cfd_test_harness::serialize_mpi`] is taken as the **first** statement of
+//! every test here, including the pure-`ResidualHistory` ones that never touch
+//! MPI: `ci/assert-mpi-gate.py` enforces the rule at file granularity, because
+//! the `App` is built in a helper rather than in the test body and a per-test
+//! exemption would rot the moment a helper changed. The guard must be the first
+//! local, since locals drop in reverse order, so one bound first is released
+//! last -- after the `App` and its communicator, whose drop is itself an MPI
+//! call.
 
 use super::*;
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
@@ -182,6 +200,7 @@ fn all_state(app: &App) -> Vec<ConsVar> {
 /// the plugin to a shared setup routine is unsafe for time-accurate cases.
 #[test]
 fn disabled_plugin_is_bitwise_inert() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let mut without = build_steady_case(16, 6, 1.4, None, None);
     let mut with_disabled =
         build_steady_case(16, 6, 1.4, Some(LocalTimeStepConfig::default()), None);
@@ -212,6 +231,7 @@ fn disabled_plugin_is_bitwise_inert() {
 /// later "make it on by default for convenience" edit.
 #[test]
 fn default_config_is_disabled() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     assert!(!LocalTimeStepConfig::default().enabled);
     assert!(!LocalTimeSteppingPlugin::<UniformMesh>::disabled().config.enabled);
     assert!(LocalTimeSteppingPlugin::<UniformMesh>::enabled().config.enabled);
@@ -224,6 +244,7 @@ fn default_config_is_disabled() {
 /// spread must actually be there on a stretched mesh.
 #[test]
 fn ratios_are_the_per_cell_cfl_step_over_the_global_one() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let growth = 1.5;
     let mut app =
         build_steady_case(16, 8, growth, Some(LocalTimeStepConfig { enabled: true, ..Default::default() }), None);
@@ -269,6 +290,7 @@ fn ratios_are_the_per_cell_cfl_step_over_the_global_one() {
 /// look like LTS without behaving like it.
 #[test]
 fn max_ratio_cap_is_applied_and_counted() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let cfg = LocalTimeStepConfig { enabled: true, max_ratio: 2.0, ..Default::default() };
     let mut app = build_steady_case(16, 8, 1.5, Some(cfg), None);
     march(&mut app, 5);
@@ -283,6 +305,7 @@ fn max_ratio_cap_is_applied_and_counted() {
 /// global step while the shock forms.
 #[test]
 fn ramp_eases_the_ratio_in() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let cfg = LocalTimeStepConfig { enabled: true, ramp_steps: 20, ..Default::default() };
     let mut app = build_steady_case(16, 8, 1.5, Some(cfg), None);
     // One step: ramp factor 0 ⇒ every ratio exactly 1 ⇒ identical to global dt.
@@ -309,6 +332,7 @@ fn ramp_eases_the_ratio_in() {
 /// record, and the relative measure starts at exactly 1.
 #[test]
 fn residual_history_is_recorded_once_per_step() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let mut app = build_steady_case(16, 6, 1.4, None, None);
     march(&mut app, 12);
     let hist = app.get_resource_ref::<ResidualHistory>().unwrap();
@@ -332,6 +356,7 @@ fn residual_history_is_recorded_once_per_step() {
 /// `every = n` thins the history without changing which steps are sampled.
 #[test]
 fn residual_monitor_every_thins_the_history() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let mut app = build_steady_case_full(
         16,
         6,
@@ -375,6 +400,7 @@ fn ref_crit(c: SteadyCriterion) -> SteadyCriterion {
 
 #[test]
 fn criterion_needs_patience_and_is_sticky() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let crit = ref_crit(SteadyCriterion { rel_tol: 1e-3, patience: 3, ..Default::default() });
     // One dip below tolerance is not convergence.
     let mut s = SteadyState::default();
@@ -396,6 +422,7 @@ fn criterion_needs_patience_and_is_sticky() {
 
 #[test]
 fn criterion_takes_the_worst_equation_not_the_first() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     // Continuity is converged; energy is not. The verdict must be "not steady".
     let mut h = ResidualHistory::default();
     // Record 0 sets the reference at unity in every equation; records 1..5 have
@@ -436,6 +463,7 @@ fn criterion_takes_the_worst_equation_not_the_first() {
 
 #[test]
 fn criterion_flags_divergence() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let crit = ref_crit(SteadyCriterion { divergence_factor: 100.0, ..Default::default() });
     let mut s = SteadyState::default();
     evaluate_steady(&crit, &hist_from(&[1.0, 10.0, 1e3]), &mut s);
@@ -445,6 +473,7 @@ fn criterion_flags_divergence() {
 
 #[test]
 fn criterion_honours_min_steps_and_abs_tol() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let crit = ref_crit(SteadyCriterion {
         rel_tol: 1e-30, // unreachable, so only abs_tol can fire
         abs_tol_mass: 1e-3,
@@ -459,6 +488,7 @@ fn criterion_honours_min_steps_and_abs_tol() {
 
 #[test]
 fn rel_to_peak_normalises_on_the_startup_spike() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     // A history that spikes 100x above its first value before decaying: the
     // reference-normalised measure reads 1e-2 at the end, the peak-normalised
     // one reads 1e-4. Both are stored; the peak one is what the criterion uses.
@@ -476,6 +506,7 @@ fn rel_to_peak_normalises_on_the_startup_spike() {
 /// residual, and normalising on it made the criterion meaningless.
 #[test]
 fn an_equation_that_never_carried_residual_is_excluded() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let mut h = ResidualHistory::default();
     for (i, v) in [1.0f64, 1e-3, 1e-6].iter().enumerate() {
         h.push(
@@ -520,6 +551,7 @@ fn an_equation_that_never_carried_residual_is_excluded() {
 /// not by the path to it.
 #[test]
 fn global_and_local_converge_to_the_same_state_and_local_is_faster() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let crit =
         SteadyCriterion { rel_tol: 1e-9, patience: 5, min_steps: 20, ..Default::default() };
     let mut g = build_steady_case(24, 10, 1.45, None, Some(crit));

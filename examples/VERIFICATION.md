@@ -50,8 +50,20 @@ the first statement of every test in an affected binary and released only after
 the `App` and its communicator have been dropped (itself an MPI call). At most
 one thread is then inside MPI, and the lock's happens-before edge orders each MPI
 call after the previous one — the same single-threaded-access property production
-has. Four binaries are gated: `cfd_solver`'s lib tests (7), `test_cfd`'s lib
-tests (5), `test_cfd`'s `p4est_muscl` (2) and `p4est_regrid` (2).
+has. Five binaries are gated: `cfd_solver`'s lib tests (7), `cfd_steady`'s lib
+tests (14), `test_cfd`'s lib tests (5), `test_cfd`'s `p4est_muscl` (2) and
+`p4est_regrid` (2).
+
+`cfd_steady`'s binary was added by the local-time-stepping work and is the second
+binary with a *measured* rate, not an inferred one — and the only one that failed
+**deterministically** rather than intermittently. Its `residual_system` calls
+`all_reduce_sum_f64` every step, so all 14 tests reach MPI on every run rather
+than only at CFL time: before the guard, `cargo test --release -p cfd_steady
+--features mpi_backend` aborted on the *first* attempt on elizabeth-hpc with
+`free(): invalid size` / `double free or corruption (!prev)` and SIGABRT after 7
+of 14 tests had reported. With the guard it is 14/14 on 5 consecutive runs. A
+collective on every step is the worst case for this hazard, which is why it needed
+no 60-run campaign to see it.
 
 This is a harness fix only: no solver, flux, CFL, boundary or AMR code changed,
 and no validation number moved.

@@ -168,6 +168,7 @@ dependencies = [
  "cfd_riemann",
  "cfd_solver",
  "cfd_state",
+ "cfd_test_harness",
  "field_core",
  "grass_app",
  "grass_mpi",

@@ -9,6 +9,32 @@
 //! | [`ResidualMonitorPlugin`] | records the per-step residual history | `PostFlux` |
 //! | [`SteadyStopPlugin`] | evaluates a steadiness stop criterion from that history | `Output` |
 //!
+//! # Not the same thing as `cfd_output`'s residual probe
+//!
+//! There are now two residual monitors in this workspace and they measure
+//! **different quantities**. Picking the wrong one gives a number that looks
+//! plausible and means something else, so:
+//!
+//! * [`ResidualMonitorPlugin`] here records the **right-hand side**,
+//!   `‖R_m(U)‖₂` for each of the five conserved equations separately. `R(U) = 0`
+//!   is the *definition* of the steady state, so this is the residual a
+//!   convergence criterion should be built on — and it is what
+//!   [`SteadyStopPlugin`] consumes. It is a snapshot of one state: no history is
+//!   needed to evaluate it, and it does not depend on the time step.
+//! * `cfd_output::DensityResidualMonitor` / `ResidualProbePlugin` records the
+//!   **change in the solution** between two sampled states, `‖ρ(n) − ρ(n−k)‖₂`,
+//!   density only. That is the quantity Kitamura & Shima's shock-robustness
+//!   grading counts orders of reduction in, which is why `bench_carbuncle`
+//!   reports it.
+//!
+//! The practical difference: a solution-change norm is proportional to `dt`, so
+//! under local time stepping (where each cell has its own `dt`) it is not even
+//! comparable between a global-`dt` and a local-`dt` run of the same case. The
+//! RHS norm is, which is exactly why `examples/bench_local_time_stepping` can
+//! gate one march against the other on it. Use `cfd_output`'s probe to report
+//! orders of residual reduction in the Kitamura sense; use this one to decide
+//! whether a steady case has converged.
+//!
 //! # Why local time stepping
 //!
 //! The steady viscous hypersonic cases (double cone, cylinder heating, Billig

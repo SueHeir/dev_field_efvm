@@ -22,3 +22,9 @@ mpi_backend = ["field_core/mpi_backend", "grass_mpi/mpi_backend", "cfd_solver/mp
 [dev-dependencies]
 cfd_riemann.workspace = true
 cfd_boundary.workspace = true
+# Never a `[dependencies]` entry: it holds the process-wide gate that keeps
+# libtest's threads from calling MPI concurrently. The tests here build a real
+# `App` (so FIELD's `CommPlugin` hands each one an `MpiCommBackend`) and
+# `residual_system` calls `all_reduce_sum_f64`, so under `mpi_backend` this
+# binary is exactly the case `ci/assert-mpi-gate.py` exists to enforce.
+cfd_test_harness.workspace = true
