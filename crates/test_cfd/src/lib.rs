@@ -121,6 +121,27 @@ pub mod prelude {
 
 #[cfg(test)]
 mod tests {
+    //! # Every test here holds the MPI gate, and why
+    //!
+    //! Each test builds its own `App` with `CommPlugin` or `FieldDefaultPlugins`,
+    //! so under `mpi_backend` each one gets its own `MpiCommBackend` over
+    //! `MPI_COMM_WORLD` and all-reduces the CFL `dt` once per step.
+    //!
+    //! **What production relies on is one MPI-calling thread per process**: a
+    //! dev_field_efvm run is a single `App` built and driven by the thread that
+    //! created it, and no system in this repo gives `CommResource` to a worker
+    //! thread. That is exactly what `MPI_THREAD_SINGLE` licenses, and
+    //! `MPI_THREAD_SINGLE` is the level the stack has — `grass_mpi` bootstraps
+    //! with `mpi::initialize()`, i.e. plain `MPI_Init`. libtest, which runs these
+    //! tests one per core, is what asks for more than that and makes OpenMPI
+    //! corrupt its own heap on a minority of runs. The gate below keeps at most
+    //! one thread inside MPI; see `crates/cfd_test_harness/src/lib.rs`,
+    //! `examples/VERIFICATION.md` for the measured rates, and
+    //! `ci/mpi-thread-flake-repro.sh` for the reproducer.
+    //!
+    //! The guard is bound first so it is dropped last — after the `App` and its
+    //! communicator, whose drop is itself an MPI call.
+
     use crate::prelude::*;
     use field_amr::{ForestConfig, ForestMesh};
     use field_core::{CommPlugin, FieldRegistryPlugin};
@@ -179,6 +200,7 @@ mod tests {
     /// (any error makes a non-zero RHS at a refinement boundary).
     #[test]
     fn amr_uniform_flow_is_preserved() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 20.0, 0.0, 0.0, 100_000.0, 348.4));
         let mut app = forest_app(&amr_cfg(), BoundaryRegistry::default());
@@ -211,6 +233,7 @@ mod tests {
     /// construction (refluxing-free).
     #[test]
     fn amr_closed_box_conserves_mass_across_refinement() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let bcs = BoundaryRegistry::default()
             .with_axis(0, SlipWall)
@@ -279,6 +302,7 @@ mod tests {
     /// the quiescent interior, and has developed the rightward-moving shock.
     #[test]
     fn sod_bundle_rk3_hllc_runs_and_conserves() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let left = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 100_000.0, 348.4));
         let right = eos.prim_to_cons(&PrimVar::new(0.125, 0.0, 0.0, 0.0, 10_000.0, 278.7));
@@ -345,6 +369,7 @@ mod tests {
     /// the cylinder's front — the signature of a bluff body in a stream.
     #[test]
     fn cylinder_in_flow_is_stable_with_stagnation() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let p_inf = 100_000.0;
         let u_inf = 80.0;
@@ -428,6 +453,7 @@ mod tests {
     /// before the viscous solid-mask coupling was restored.
     #[test]
     fn viscous_cylinder_is_stable() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let (p_inf, u_inf) = (100_000.0, 60.0);
         let freestream = eos.prim_to_cons(&PrimVar::new(

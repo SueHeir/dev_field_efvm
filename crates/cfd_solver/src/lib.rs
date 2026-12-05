@@ -5,7 +5,10 @@
 //! the per-step compute loop. It writes **no** mesh, storage, or halo code: it
 //! reads the registered [`CfdState`], iterates the substrate's faces, and lets
 //! `field_core` move ghosts. The inviscid flux loop is generic over any
-//! [`FvMesh`]; CFL uses [`StructuredMesh`] (per-axis spacing).
+//! [`FvMesh`], and so is the CFL estimate: [`inviscid_lambda`] is the single
+//! signal-speed formula, evaluated from per-axis spacing by [`cfl_system`] and
+//! from face geometry by [`cfl_generic_system`]. Only the *viscous* CFL term
+//! still needs [`StructuredMesh`].
 
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -24,6 +27,12 @@ use grass_scheduler::{Res, ResMut};
 mod integrate;
 pub use integrate::{
     EulerIntegrator, Rk3Integrator, RkStage, SubstepResult, TimeIntegrator, TimeIntegratorResource,
+};
+
+pub mod positivity;
+pub use positivity::{
+    positivity_tripwire_system, reported_velocity, scan_positivity, PositivityScan,
+    PositivityTripwire, PositivityTripwirePlugin, Violation,
 };
 
 // ─── Resources ───────────────────────────────────────────────────────────────
@@ -596,20 +605,352 @@ pub fn flux_fast_system<M: StructuredMesh, F: FluxScheme + Send + Sync + 'static
     }
 }
 
-/// 3-point non-uniform second difference on pre-inverted spacings (multiply-only).
-#[inline(always)]
-fn d2_pre(um: f64, u0: f64, up: f64, inv_hm: f64, inv_hp: f64, inv_hs2: f64) -> f64 {
-    ((up - u0) * inv_hp - (u0 - um) * inv_hm) * inv_hs2
+// ─── Viscous (Navier–Stokes) operator ────────────────────────────────────────
+//
+// The operator is assembled in **conservative face-flux form**. For a cell with
+// per-axis thickness `Δx_d`,
+//
+// ```text
+//   RHS_i = Σ_d [ τ_{i,d}|_{+} − τ_{i,d}|_{−} ] / Δx_d
+//   RHS_E = Σ_d [ G_d|_{+}     − G_d|_{−}     ] / Δx_d ,
+//   G_d   = Σ_i τ_{i,d} ū_i − q_d ,   q_d = −k ∂T/∂x_d
+// ```
+//
+// with the stress the full Newtonian one under Stokes' hypothesis,
+//
+// ```text
+//   τ_ij = μ (∂u_i/∂x_j + ∂u_j/∂x_i) − (2/3) μ (∇·u) δ_ij .
+// ```
+//
+// Writing the energy RHS as the divergence of `τ·u − q` is what makes it carry
+// **both** halves of `∇·(τ·u) = u·(∇·τ) + τ:∇u`. The pre-2026-12 operator
+// carried only `u·(∇·τ) + κ∇²T`, so the shear-work term `Φ = τ:∇u` — every watt
+// of viscous heating — was silently discarded and the viscous operator did not
+// conserve total energy. Because each face has exactly one flux value, shared by
+// the two cells that own it with opposite sign, `Σ_c V_c RHS_c` telescopes to the
+// domain-boundary flux: the only net viscous energy source is the rate of work
+// the boundaries do (zero for a stationary adiabatic wall).
+
+/// One cell's contribution to a viscous face flux.
+///
+/// Carries the primitive state the face needs plus the **cell-centred** velocity
+/// gradient, because the tangential columns of `∇u` at a face cannot be formed
+/// from the two adjacent cells alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ViscousCellState {
+    /// Velocity `[u, v, w]`.
+    pub vel: [f64; 3],
+    /// Temperature.
+    pub t: f64,
+    /// Dynamic viscosity `μ`.
+    pub mu: f64,
+    /// Thermal conductivity `k`.
+    pub kappa: f64,
+    /// Cell-centred velocity gradient, `grad[i][j] = ∂u_i/∂x_j`, from central
+    /// differences over the cell's six axis neighbours.
+    pub grad: [[f64; 3]; 3],
+    /// Whether `grad` is populated.
+    ///
+    /// It is populated for owned fluid cells only. A **ghost** cell's centred
+    /// gradient would need its *tangential* neighbours, which are corner/edge
+    /// ghosts — and FIELD's halo moves only the six axis-face slabs, never the
+    /// diagonals (`field_core::halo` says so explicitly), while
+    /// `cfd_boundary::boundary_system` fills only the ghost across a physical
+    /// boundary *face*. So a ghost's tangential neighbours are unfilled, and a
+    /// face with a ghost on one side takes its tangential gradient one-sided
+    /// from the fluid cell. A solid cell is treated the same way.
+    pub has_grad: bool,
 }
 
-/// `Flux` (after the inviscid sweep): add the viscous Navier–Stokes terms
-/// `μ∇²u` and the conductive `κ∇²T`, via 2nd-order central differences. Wide
-/// directional stencil ⇒ bounded to [`StructuredMesh`]; reaches into ghost layers
-/// with `idx_raw`, so (unlike toy-cfd) there is no `i==0` special-casing. Ported
-/// from toy-cfd's `compute_viscous_rhs`, including its solid-mask coupling: when a
-/// [`SolidMask`] is registered, solid neighbours contribute no-slip (`u=0`) and
-/// adiabatic (`T=T_self`) wall values to the stencil, and solid cells are skipped.
-/// Transport is ideal-gas + Sutherland.
+/// The viscous flux through one face, oriented along **+axis**.
+///
+/// The same face is shared by the cell below it and the cell above it; both read
+/// this one value, with opposite sign in their flux difference, which is what
+/// makes the operator telescope.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ViscousFaceFlux {
+    /// `τ_{i,axis}` — the viscous momentum flux, component by component.
+    pub stress: [f64; 3],
+    /// Fourier heat flux through the face, `q_axis = −k ∂T/∂x_axis`.
+    ///
+    /// Negative when the temperature *increases* along `+axis`: heat flows from
+    /// hot to cold.
+    pub heat: f64,
+    /// Total viscous energy flux, `Σ_i τ_{i,axis} ū_i − q_axis`.
+    pub energy: f64,
+}
+
+/// The viscous flux through the face between `lo` (on the low side) and `hi` (on
+/// the high side) along `axis`, with `h` the centre-to-centre distance.
+///
+/// The face velocity gradient takes its **normal** column from the two-point
+/// difference across the face — which is where the boundary condition enters, via
+/// the ghost state on one side — and its **tangential** columns from the mean of
+/// the two cells' centred gradients, or from whichever single side has one (see
+/// [`ViscousCellState::has_grad`]).
+///
+/// Exact by construction on a linear velocity field: the normal difference of a
+/// linear field is its exact derivative, the centred tangential differences are
+/// exact, and their mean is exact. So uniform translation gives identically zero
+/// stress, a rigid rotation gives identically zero stress (`∂u_i/∂x_j` and
+/// `∂u_j/∂x_i` cancel), and a linear shear `u = (a y, 0, 0)` gives exactly
+/// `τ_xy = μ a`.
+pub fn viscous_face_flux(
+    axis: usize,
+    lo: &ViscousCellState,
+    hi: &ViscousCellState,
+    h: f64,
+) -> ViscousFaceFlux {
+    let n = axis;
+    let inv_h = 1.0 / h;
+
+    // Face velocity gradient `g[i][j] = ∂u_i/∂x_j`.
+    let mut g = [[0.0f64; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            g[i][j] = if j == n {
+                (hi.vel[i] - lo.vel[i]) * inv_h
+            } else {
+                match (lo.has_grad, hi.has_grad) {
+                    (true, true) => 0.5 * (lo.grad[i][j] + hi.grad[i][j]),
+                    (true, false) => lo.grad[i][j],
+                    (false, true) => hi.grad[i][j],
+                    (false, false) => 0.0,
+                }
+            };
+        }
+    }
+
+    let mu_f = 0.5 * (lo.mu + hi.mu);
+    let kappa_f = 0.5 * (lo.kappa + hi.kappa);
+    let div_u = g[0][0] + g[1][1] + g[2][2];
+
+    let mut stress = [0.0f64; 3];
+    for i in 0..3 {
+        stress[i] = mu_f * (g[i][n] + g[n][i]);
+    }
+    stress[n] -= (2.0 / 3.0) * mu_f * div_u;
+
+    let heat = -kappa_f * (hi.t - lo.t) * inv_h;
+    let energy = stress[0] * 0.5 * (lo.vel[0] + hi.vel[0])
+        + stress[1] * 0.5 * (lo.vel[1] + hi.vel[1])
+        + stress[2] * 0.5 * (lo.vel[2] + hi.vel[2])
+        - heat;
+
+    ViscousFaceFlux { stress, heat, energy }
+}
+
+/// The state a *solid* neighbour contributes to `asker`'s face: no-slip `u = 0`
+/// and adiabatic `T = T_asker` (so the face carries no conductive flux), with no
+/// centred gradient of its own. Any other neighbour contributes itself.
+#[inline]
+pub fn viscous_neighbour(
+    asker: &ViscousCellState,
+    neighbour: &ViscousCellState,
+    neighbour_is_solid: bool,
+) -> ViscousCellState {
+    if neighbour_is_solid {
+        ViscousCellState {
+            vel: [0.0; 3],
+            t: asker.t,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        }
+    } else {
+        *neighbour
+    }
+}
+
+/// Accumulate the viscous (Navier–Stokes) terms into `state.rhs`, as a
+/// conservative face-flux difference. The plain-reference core of
+/// [`viscous_system`], so it can be unit-tested on a hand-built mesh and state
+/// without assembling an `App`.
+///
+/// `mask` is the optional immersed-boundary solid mask: solid cells receive no
+/// viscous RHS, and contribute no-slip/adiabatic wall values to their fluid
+/// neighbours' faces (see [`viscous_neighbour`]).
+///
+/// Reads the per-axis cell-centre coordinates off the mesh centroids along one
+/// representative line per axis, which assumes separable Cartesian coordinates —
+/// the same assumption the pre-existing operator made for its y/z weights.
+///
+/// # Known limitation: not bitwise rank-count invariant
+/// The *tangential* columns of `∇u` at a face are averaged from the two adjacent
+/// cells' centred gradients, and a ghost cell has no centred gradient to offer,
+/// because forming one would need its tangential neighbours — which are
+/// corner/edge ghosts, and FIELD's halo moves only the six axis-face slabs
+/// (`field_core::halo` says so, and names a 26-neighbour halo as the substrate
+/// addition a mixed-derivative scheme would need). So a face whose low or high
+/// side is a ghost takes its tangential gradient one-sided from the fluid cell.
+///
+/// At a **physical** boundary that is decomposition-independent, and it is what
+/// the tests in `viscous_tests` measure. At a **subdomain** boundary under MPI it
+/// is not: the same face would use a two-sided average in a serial run, so the
+/// tangential stress there differs by `O(h)` between rank layouts. The *normal*
+/// derivative, the conduction term and the conservation property are unaffected,
+/// and the pre-2026-12 operator had no tangential terms at all, so this is a new
+/// consequence of assembling the real stress tensor. Closing it needs either a
+/// 26-neighbour halo in FIELD or a halo-exchanged gradient field.
+pub fn assemble_viscous<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    gas: &IdealGas,
+    visc: &Viscosity,
+) {
+    let cells = viscous_cell_states(mesh, &state.u, mask, gas, visc);
+    let coord = axis_centre_coords(mesh);
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+
+    // The flux difference. Both faces of a cell along an axis are built from the
+    // canonical (low-side, high-side) pair, so the shared face carries
+    // bit-identical values for the two cells that own it.
+    for k in 0..nk {
+        for j in 0..nj {
+            for i in 0..ni {
+                let interior = [i, j, k];
+                let raw = [i + ng, j + ng, k + ng];
+                let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+                if is_solid(c) {
+                    continue; // solid cells never receive viscous RHS
+                }
+                let sc = cells[c];
+                let mut d = ConsVar::ZERO;
+
+                for axis in 0..3 {
+                    let mut lo_raw = raw;
+                    let mut hi_raw = raw;
+                    lo_raw[axis] -= 1;
+                    hi_raw[axis] += 1;
+                    let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
+                    let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
+                    let s_lo = viscous_neighbour(&sc, &cells[c_lo], is_solid(c_lo));
+                    let s_hi = viscous_neighbour(&sc, &cells[c_hi], is_solid(c_hi));
+
+                    let r = raw[axis];
+                    let h_lo = coord[axis][r] - coord[axis][r - 1];
+                    let h_hi = coord[axis][r + 1] - coord[axis][r];
+                    let f_lo = viscous_face_flux(axis, &s_lo, &sc, h_lo);
+                    let f_hi = viscous_face_flux(axis, &sc, &s_hi, h_hi);
+
+                    // Divide by the **cell thickness**: that is what makes
+                    // Σ_c V_c RHS_c telescope to the boundary flux.
+                    let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
+                    d.rho_u += (f_hi.stress[0] - f_lo.stress[0]) * inv_w;
+                    d.rho_v += (f_hi.stress[1] - f_lo.stress[1]) * inv_w;
+                    d.rho_w += (f_hi.stress[2] - f_lo.stress[2]) * inv_w;
+                    d.rho_e += (f_hi.energy - f_lo.energy) * inv_w;
+                }
+
+                state.rhs[c] += d;
+            }
+        }
+    }
+}
+
+/// Per-axis cell-centre coordinates, ghost layers included, read off the mesh
+/// centroids along one representative line per axis. Assumes separable Cartesian
+/// coordinates — the same assumption the pre-2026-12 operator made for its y/z
+/// weights.
+pub fn axis_centre_coords<M: StructuredMesh>(mesh: &M) -> Vec<Vec<f64>> {
+    let ng = mesh.n_ghost();
+    let total = mesh.total_dims();
+    (0..3)
+        .map(|axis| {
+            (0..total[axis])
+                .map(|r| {
+                    let mut raw = [ng, ng, ng];
+                    raw[axis] = r;
+                    mesh.cell_centroid(mesh.idx_raw(raw[0], raw[1], raw[2]))[axis]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Build the per-cell viscous state for every cell: primitives, transport
+/// coefficients, and the centred velocity gradient for owned fluid cells.
+///
+/// Public because this is half of the operator's input: a validation harness that
+/// wants the viscous flux through a particular face calls this, then
+/// [`viscous_face_flux`], and gets exactly the numbers [`assemble_viscous`] used.
+pub fn viscous_cell_states<M: StructuredMesh>(
+    mesh: &M,
+    u: &[ConsVar],
+    mask: Option<&SolidMask>,
+    gas: &IdealGas,
+    visc: &Viscosity,
+) -> Vec<ViscousCellState> {
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let coord = axis_centre_coords(mesh);
+    let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+
+    // Primitive + transport cache. Ghost entries matter (their BC- or halo-filled
+    // state supplies the wall/inflow gradients); corner/edge ghost entries are
+    // never read — nothing below indexes a diagonal neighbour.
+    let mut cells: Vec<ViscousCellState> = u
+        .iter()
+        .map(|u| {
+            let p = gas.cons_to_prim(u);
+            let mu = visc.mu(p.t);
+            ViscousCellState {
+                vel: [p.u, p.v, p.w],
+                t: p.t,
+                mu,
+                kappa: thermal_conductivity(mu, gas.gamma, gas.r_gas),
+                grad: [[0.0; 3]; 3],
+                has_grad: false,
+            }
+        })
+        .collect();
+
+    // Centred velocity gradients, owned fluid cells only.
+    for k in 0..nk {
+        for j in 0..nj {
+            for i in 0..ni {
+                let raw = [i + ng, j + ng, k + ng];
+                let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+                if is_solid(c) {
+                    continue;
+                }
+                let mut grad = [[0.0f64; 3]; 3];
+                for axis in 0..3 {
+                    let mut lo_raw = raw;
+                    let mut hi_raw = raw;
+                    lo_raw[axis] -= 1;
+                    hi_raw[axis] += 1;
+                    let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
+                    let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
+                    let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
+                    for m in 0..3 {
+                        // A solid neighbour is a no-slip wall: u = 0.
+                        let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
+                        let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
+                        grad[m][axis] = (v_hi - v_lo) / span;
+                    }
+                }
+                cells[c].grad = grad;
+                cells[c].has_grad = true;
+            }
+        }
+    }
+    cells
+}
+
+/// `Flux` (after the inviscid sweep): add the viscous Navier–Stokes terms to the
+/// RHS — the stress divergence `∇·τ`, the shear work `∇·(τ·u)` and the Fourier
+/// conduction `−∇·q`, all as one conservative face-flux difference.
+///
+/// Thin `Res<_>` wrapper over [`assemble_viscous`]; see that function and the
+/// module notes above it for the discretisation. Wide directional stencil ⇒
+/// bounded to [`StructuredMesh`]; reaches into ghost layers with `idx_raw`, so
+/// there is no `i==0` special-casing. Transport is the registered [`Viscosity`]
+/// plus ideal-gas conduction at `Pr = 0.72`.
 pub fn viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -620,99 +961,151 @@ pub fn viscous_system<M: StructuredMesh>(
     let visc = *visc;
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    assemble_viscous(&*mesh, &mut state, mask.as_deref(), &gas, &visc);
+}
 
-    // Primitive cache over all cells (ghosts included — their BC/halo-filled
-    // state supplies the wall/inflow gradients).
-    let prim: Vec<PrimVar> = state.u.iter().map(|u| gas.cons_to_prim(u)).collect();
+/// The **one** inviscid signal-speed estimate used by *both* CFL paths.
+///
+/// ```text
+///                    |u_x| + a     |u_y| + a     |u_z| + a
+///     lambda(cell) = ----------- + ----------- + -----------
+///                        h_x           h_y           h_z
+/// ```
+///
+/// with `a` the sound speed and `h_i` the cell's **directional size** along axis
+/// `i` (see [`directional_cell_sizes`]). The step is then `dt = cfl / max_cells
+/// lambda`, so the configured `cfl` is exactly the sum of the three directional
+/// Courant numbers, and `cfl = 1` is the scheme's stability limit.
+///
+/// # Why the sum, and not a min or a cube-root
+///
+/// Langseth & LeVeque, *A wave propagation method for three-dimensional
+/// hyperbolic conservation laws*, J. Comput. Phys. **165** (2000) 126-166
+/// (doi:10.1006/jcph.2000.6606) define the *directional Courant numbers* of a
+/// linear 3-D system `q_t + A q_x + B q_y + C q_z = 0` in their **Eq. (60)**:
+///
+/// ```text
+///     omega_1 = (dt/dx) max_p |lambda^p|,
+///     omega_2 = (dt/dy) max_q |mu^q|,
+///     omega_3 = (dt/dz) max_l |nu^l|,
+/// ```
+///
+/// i.e. per axis, the time step times the largest characteristic speed along
+/// that axis over the cell size along that axis. Their **Eq. (64)** states the
+/// von Neumann criterion `T(omega) = max_{xi,eta,theta} |T| <= 1`. Applying it in
+/// their section 4.1 to the **donor-cell upwind** method — their Method (1,0,0),
+/// the scheme with one-dimensional Riemann problems at the faces and *no*
+/// transverse/corner-coupling terms — gives the amplification factor
+/// `T^100 = 1 - sum_d omega_d (1 - e^{-i theta_d})` and the conclusion, displayed
+/// (unnumbered) in that section:
+///
+/// ```text
+///     omega_1 + omega_2 + omega_3 <= 1.
+/// ```
+///
+/// They note this is strictly more restrictive than the `max(omega_d) <= 1` of
+/// their Eq. (61), which only the transverse-coupled methods reach, and that on
+/// the diagonal the donor-cell method is stable only for `omega_d <= 1/3`.
+///
+/// [`flux_system`] is exactly that scheme: a face-normal Riemann flux scattered
+/// to the two adjacent cells, with no transverse propagation and no corner
+/// coupling. So the **sum** is the condition that applies here, and the
+/// per-direction `min` used by dimensionally-unsplit CTU codes does not. For the
+/// Euler system the largest characteristic speed along axis `i` is `|u_i| + a`,
+/// which turns Eq. (60) into the three terms above.
+///
+/// `Rk3Integrator` is the Gottlieb-Shu TVD/SSP three-stage scheme, a convex
+/// combination of forward-Euler stages with SSP coefficient 1, so the
+/// forward-Euler bound carries over to it unchanged at the same `dt`.
+///
+/// # Bit-exact agreement of the two paths
+///
+/// On an axis-aligned box `h_i` is the box's own edge length along `i` (exactly —
+/// see [`directional_cell_sizes`]), so [`cfl_system`]'s structured evaluation and
+/// [`cfl_generic_system`]'s face-geometry evaluation are the *same formula*
+/// evaluated two ways. They agree to round-off, not bitwise: the structured path
+/// reads `dx_i` directly while the generic path forms `V / S_i`, and those differ
+/// in the last ulp. `examples/bench_cfl_consistency` gates that difference.
+#[inline]
+pub fn inviscid_lambda(vel: Vec3, a: f64, h: [f64; 3]) -> f64 {
+    (vel[0].abs() + a) / h[0] + (vel[1].abs() + a) / h[1] + (vel[2].abs() + a) / h[2]
+}
 
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let dx = mesh.spacing(0, 0);
-    let dx_inv2 = 1.0 / (dx * dx);
-
-    // Pre-invert non-uniform y/z 3-point weights from cell-center distances.
-    let yc = |jr: usize| mesh.cell_centroid(mesh.idx_raw(ng, jr, ng))[1];
-    let zc = |kr: usize| mesh.cell_centroid(mesh.idx_raw(ng, ng, kr))[2];
-    let (mut y_im, mut y_ip, mut y_is) = (vec![0.0; nj], vec![0.0; nj], vec![0.0; nj]);
-    for j in 0..nj {
-        let jr = j + ng;
-        let (hm, hp) = (yc(jr) - yc(jr - 1), yc(jr + 1) - yc(jr));
-        y_im[j] = 1.0 / hm;
-        y_ip[j] = 1.0 / hp;
-        y_is[j] = 2.0 / (hm + hp);
-    }
-    let (mut z_im, mut z_ip, mut z_is) = (vec![0.0; nk], vec![0.0; nk], vec![0.0; nk]);
-    for k in 0..nk {
-        let kr = k + ng;
-        let (hm, hp) = (zc(kr) - zc(kr - 1), zc(kr + 1) - zc(kr));
-        z_im[k] = 1.0 / hm;
-        z_ip[k] = 1.0 / hp;
-        z_is[k] = 2.0 / (hm + hp);
-    }
-
-    // Neighbour velocity+temperature, substituting no-slip/adiabatic at a solid.
-    let is_solid = |c: usize| mask.as_ref().is_some_and(|m| m.solid[c]);
-    let nb = |c: usize, self_t: f64| -> (f64, f64, f64, f64) {
-        if is_solid(c) {
-            (0.0, 0.0, 0.0, self_t)
-        } else {
-            let p = &prim[c];
-            (p.u, p.v, p.w, p.t)
+/// Per-cell **directional sizes** `[h_x, h_y, h_z]` for an arbitrary [`FvMesh`],
+/// built from the cell's own faces:
+///
+/// ```text
+///     h_i = V / S_i,     S_i = 1/2 * sum_{f in faces(cell)} |(A_f n_f) . e_i|
+/// ```
+///
+/// `S_i` is the cell's projected area normal to axis `i`. For an axis-aligned box
+/// of edges `(dx, dy, dz)` the two faces normal to `x` each contribute `dy*dz`,
+/// so `S_x = dy*dz` and `h_x = (dx*dy*dz)/(dy*dz) = dx` — **exactly** `dx`, at any
+/// aspect ratio. On an octree forest a coarse cell facing four refined neighbours
+/// sees four sub-faces of area `A/4`, which sum back to `A`, so the identity
+/// survives hanging nodes. On a general polyhedron it degrades gracefully to the
+/// usual "volume over projected area" length scale.
+///
+/// A face is visited once by [`FvMesh::for_each_face`], so the sum accumulates
+/// into *both* `owner` and `other`; `owner` is always a local cell, so every
+/// local cell collects all of its own faces (an owned cell that only ever appears
+/// as some other cell's `other` — a coarse cell behind a refined seam — collects
+/// them that way). The returned entry for a non-local (ghost) cell is
+/// `[inf; 3]` and must not be used.
+///
+/// If a cell has no face area projected on some axis (a degenerate or
+/// lower-dimensional cell), that `h_i` is `+inf`, which contributes nothing to
+/// [`inviscid_lambda`] — the correct limit, since nothing is transported along an
+/// axis with no face area.
+///
+/// Cost: one pass over the face list plus one over the cells, i.e. about a third
+/// of one RK3 step's face work. It is recomputed every step because `FvMesh`
+/// exposes no geometry-revision counter to invalidate a cache against; see the
+/// FOLLOWUP in `examples/bench_cfl_consistency/README.md`.
+pub fn directional_cell_sizes<M: FvMesh>(mesh: &M) -> Vec<[f64; 3]> {
+    let n = mesh.n_cells_total();
+    let mut acc = vec![[0.0f64; 3]; n];
+    mesh.for_each_face(&mut |f| {
+        let [ax, ay, az] = f.area_normal;
+        let proj = [ax.abs(), ay.abs(), az.abs()];
+        for (dst, add) in acc[f.owner].iter_mut().zip(proj) {
+            *dst += add;
         }
-    };
-
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let c = mesh.idx_raw(ir, jr, kr);
-                if is_solid(c) {
-                    continue; // solid cells never receive viscous RHS
-                }
-                let ps = prim[c];
-                let mu = visc.mu(ps.t);
-                let kappa = thermal_conductivity(mu, gas.gamma, gas.r_gas);
-
-                let xp = nb(mesh.idx_raw(ir + 1, jr, kr), ps.t);
-                let xm = nb(mesh.idx_raw(ir - 1, jr, kr), ps.t);
-                let yp = nb(mesh.idx_raw(ir, jr + 1, kr), ps.t);
-                let ym = nb(mesh.idx_raw(ir, jr - 1, kr), ps.t);
-                let zp = nb(mesh.idx_raw(ir, jr, kr + 1), ps.t);
-                let zm = nb(mesh.idx_raw(ir, jr, kr - 1), ps.t);
-
-                let vel = [ps.u, ps.v, ps.w];
-                let d2_x = |xm_c: f64, xp_c: f64, vc: f64| (xp_c - 2.0 * vc + xm_c) * dx_inv2;
-                let d2_y = |ym_c: f64, yp_c: f64, vc: f64| {
-                    d2_pre(ym_c, vc, yp_c, y_im[j], y_ip[j], y_is[j])
-                };
-                let d2_z = |zm_c: f64, zp_c: f64, vc: f64| {
-                    d2_pre(zm_c, vc, zp_c, z_im[k], z_ip[k], z_is[k])
-                };
-
-                // (.0,.1,.2,.3) = (u, v, w, t)
-                let visc_fx = mu
-                    * (d2_x(xm.0, xp.0, vel[0]) + d2_y(ym.0, yp.0, vel[0]) + d2_z(zm.0, zp.0, vel[0]));
-                let visc_fy = mu
-                    * (d2_x(xm.1, xp.1, vel[1]) + d2_y(ym.1, yp.1, vel[1]) + d2_z(zm.1, zp.1, vel[1]));
-                let visc_fz = mu
-                    * (d2_x(xm.2, xp.2, vel[2]) + d2_y(ym.2, yp.2, vel[2]) + d2_z(zm.2, zp.2, vel[2]));
-
-                let d2t = d2_x(xm.3, xp.3, ps.t) + d2_y(ym.3, yp.3, ps.t) + d2_z(zm.3, zp.3, ps.t);
-                let visc_energy =
-                    vel[0] * visc_fx + vel[1] * visc_fy + vel[2] * visc_fz + kappa * d2t;
-
-                state.rhs[c] += ConsVar::new(0.0, visc_fx, visc_fy, visc_fz, visc_energy);
-            }
+        for (dst, add) in acc[f.other].iter_mut().zip(proj) {
+            *dst += add;
+        }
+    });
+    for (c, cell) in acc.iter_mut().enumerate() {
+        if !mesh.is_local_cell(c) {
+            *cell = [f64::INFINITY; 3];
+            continue;
+        }
+        let v = mesh.cell_volume(c);
+        for s in cell.iter_mut() {
+            // 0.5 * (A + A) == A exactly in IEEE-754, so the box identity below
+            // is not disturbed by the halving.
+            let proj = 0.5 * *s;
+            *s = if proj > 0.0 { v / proj } else { f64::INFINITY };
         }
     }
+    acc
 }
 
 /// `Setup`: CFL timestep for a **general** (possibly unstructured / adaptive)
-/// `FvMesh` — uses `cell_volume^(1/3)` as the length scale instead of per-axis
-/// spacing, so it works on a `ForestMesh` where `StructuredMesh` is unavailable.
-/// (Inviscid only; the viscous term needs structured spacing.)
+/// `FvMesh`.
+///
+/// Uses the same estimate as [`cfl_system`] — [`inviscid_lambda`] over the cell's
+/// directional sizes from [`directional_cell_sizes`] — so a forest run and a
+/// structured run at the same configured `cfl` take the same step on the same
+/// geometry. (Inviscid only; the viscous term needs structured spacing and stays
+/// on [`cfl_system`].)
+///
+/// Before 2026-12-05 this used `3 * (|V| + a) / volume^(1/3)`, which on a cube is
+/// larger than the formula above by `3|V| - (|u|+|v|+|w|)` over the cell size and
+/// so took a needlessly small step — a factor of 2.3 on a strong-shock case —
+/// making every forest-vs-structured comparison in this repo a comparison at two
+/// different temporal resolutions. `examples/bench_cfl_consistency` gates against
+/// that returning.
 pub fn cfl_generic_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -730,8 +1123,9 @@ pub fn cfl_generic_system<M: FvMesh>(
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
+    let h = directional_cell_sizes(&*mesh);
     let mut lambda_max = 0.0f64;
-    for c in 0..mesh.n_cells_total() {
+    for (c, hc) in h.iter().enumerate() {
         if !mesh.is_local_cell(c) {
             continue;
         }
@@ -739,10 +1133,7 @@ pub fn cfl_generic_system<M: FvMesh>(
         if u.rho <= 0.0 {
             continue;
         }
-        let h = mesh.cell_volume(c).cbrt();
-        let vel = u.velocity();
-        let speed = (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]).sqrt();
-        lambda_max = lambda_max.max(3.0 * (speed + eos.sound_speed(u)) / h);
+        lambda_max = lambda_max.max(inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc));
     }
     let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
     sstate.dt = comm.all_reduce_min_f64(dt_local);
@@ -765,8 +1156,13 @@ pub fn update_system(
 }
 
 /// `Setup`: CFL-limited global timestep. Computed once per full step (on the
-/// first substage) over owned cells, then min-reduced across ranks. Structured-
-/// only (needs per-axis spacing); a generic-mesh CFL is future work.
+/// first substage) over owned cells, then min-reduced across ranks.
+///
+/// Structured-only, because it is the one path that also carries the **viscous**
+/// spectral radius, which needs per-axis spacing. Its inviscid part is
+/// [`inviscid_lambda`] with `h_i = spacing(i, ..)`, the same estimate
+/// [`cfl_generic_system`] evaluates from face geometry — that is why a forest run
+/// and a structured run now take the same step on the same geometry.
 pub fn cfl_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -800,11 +1196,17 @@ pub fn cfl_system<M: StructuredMesh>(
                 }
                 let vel = u.velocity();
                 let a = eos.sound_speed(u);
-                let mut lambda = (vel[0].abs() + a) / dx
-                    + (vel[1].abs() + a) / dy
-                    + (vel[2].abs() + a) / dz;
+                let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
                 if config.viscous {
                     // Viscous spectral radius 2ν(1/dx²+1/dy²+1/dz²), ν = μ/ρ.
+                    //
+                    // The full Newtonian stress diffuses the *normal* velocity
+                    // component at (4/3)ν, not ν, so the true limit is 4/3
+                    // tighter than this estimate. Left as is deliberately: at the
+                    // default CFL = 0.4 the resulting dt is 0.067 h²/ν against a
+                    // limit of 0.125 h²/ν, ~1.9× of margin, and tightening the
+                    // estimate would move dt — and so every committed example
+                    // result — for no stability gain.
                     let nu = visc.mu(eos.cons_to_prim(u).t) / u.rho;
                     lambda += 2.0 * nu * (1.0 / (dx * dx) + 1.0 / (dy * dy) + 1.0 / (dz * dz));
                 }
@@ -1105,3 +1507,6 @@ impl<M: FvMesh> Plugin for CfdCorePlugin<M> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod viscous_tests;

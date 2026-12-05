@@ -58,6 +58,15 @@ cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
 
+# Numerical verification gates (examples/bench_verification, written up in
+# examples/VERIFICATION.md). Exact-invariant checks on the discretisation:
+# free-stream preservation and discrete conservation. ~1 min together, serial,
+# no p4est needed. The negative control exits 0 only when its injected mass leak
+# really does trip the conservation band, so a blind gate fails the harness.
+cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform
+cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
+cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
@@ -113,6 +122,17 @@ if [ "$MODE" = "full" ]; then
   # This is the ONLY manifest entry run.sh skips by design; it is flagged there
   # with `run_by_run_sh = false`, so the two files can be checked against
   # each other without reading this comment.
+  # Attached oblique shock on a wedge: the shock angle beta measured from the
+  # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
+  # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and
+  # (2.6)/(2.8). See examples/bench_oblique_shock/README.md Sec. 3.
+  #
+  # ONE case: M=3, theta=20 deg, nx=64, a FIXED 8000-step budget. No matrix, no
+  # grid ladder, no residual target, no wall-clock cap -- deliberately the
+  # smallest form of this gate, after three larger attempts died without
+  # reporting. Cost: seconds, not minutes.
+  examples/bench_oblique_shock/run_case.sh
+  "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
@@ -152,6 +172,21 @@ if [ "$MODE" = "full" ]; then
     SKIPPED+=("p4est_isentropic_vortex_order")
   fi
 
+  if [ "$have_p4est" = 1 ]; then
+    # CFL consistency: the structured and generic CFL paths must return the same
+    # dt on the same uniform mesh (verification cfl_consistency_dt_agreement),
+    # and the Shu vortex must keep its observed order on a uniform AND a forest
+    # mesh at matched CFL (validation cfl_consistency_vortex_order). Those are
+    # two manifest entries but ONE binary, invoked once here; both verdicts come
+    # out of this single run and it exits non-zero if either fails. ~8 min.
+    cargo run --release -p dev_field_efvm --features mpi_backend \
+      --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
+  else
+    echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
+    echo "SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a binary with the gate above, which needs a forest mesh)"
+    SKIPPED+=("cfl_consistency_vortex_order" "cfl_consistency_dt_agreement")
+  fi
+
   if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
     cargo build --release -p dev_field_efvm \
       --bin restart_determinism --bin p4est_multirank --features mpi_backend
@@ -164,6 +199,14 @@ if [ "$MODE" = "full" ]; then
     # Cross-rank p4est ghost layer: non-vacuous exchange, exactly-preserved
     # uniform flow, global mass conservation, closed coarse/fine seam.
     mpirun -np 2 target/release/p4est_multirank
+
+    # bench_verification's two remaining gates (examples/VERIFICATION.md):
+    # free-stream preservation across p4est 2:1 refinement jumps at np = 1 and
+    # np = 2 (the checkerboard case puts 128 coarse/fine faces across the
+    # partition), and rank-count invariance of the Shu isentropic vortex at
+    # 1/2/4 ranks compared cell by cell. Also regenerates the committed plots
+    # when matplotlib is available. Both are VERIFICATION, not validation.
+    "${BENCH_PYTHON:-python3}" examples/bench_verification/sweep.py
   else
     reason=""
     if [ "$have_mpirun" != 1 ]; then
@@ -177,7 +220,8 @@ if [ "$MODE" = "full" ]; then
     fi
     echo "SKIPPED verification restart_determinism ($reason)"
     echo "SKIPPED verification p4est_multirank ($reason)"
-    SKIPPED+=("restart_determinism" "p4est_multirank")
+    echo "SKIPPED verification verification_mpi_rank_invariance ($reason)"
+    SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance")
   fi
 fi
 

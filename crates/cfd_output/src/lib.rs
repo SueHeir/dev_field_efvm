@@ -3,6 +3,12 @@
 //! `cfd_output`. Writes density, pressure, temperature, velocity, and Mach over
 //! the interior cells.
 
+pub mod residual;
+pub use residual::{
+    fluid_density, residual_probe_system, DensityResidualMonitor, ResidualProbe,
+    ResidualProbePlugin, ResidualSample,
+};
+
 use cfd_eos::{Eos, EosResource};
 use cfd_state::CfdState;
 use field_core::{FieldRegistry, StructuredMesh, UniformMesh};

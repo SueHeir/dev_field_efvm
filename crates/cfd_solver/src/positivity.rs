@@ -1,0 +1,482 @@
+//! The positivity tripwire: *when* did it go non-physical, and where?
+//!
+//! Every explicit compressible solver in this repo can produce `ρ ≤ 0` or
+//! `p ≤ 0` — a strong rarefaction, an unlimited reconstruction, a
+//! near-vacuum — and when it does, the run is over as physics even if the
+//! arithmetic keeps going. The question is what the benchmark says about it.
+//!
+//! Today most cases check `ρ > 0` **once, at the end**. That is a check on the
+//! wrong state: the step that first went negative has long since been
+//! overwritten by the steps after it, the smooth-looking final field is the
+//! *consequence* and not the event, and a case that dipped negative at step 40
+//! and recovered reports a clean pass. The three things a reviewer actually
+//! needs — which step, which cell, how negative — are exactly the three the
+//! end-of-run check destroys.
+//!
+//! So: scan every cell after every completed step, and keep the **first**
+//! offending state verbatim. Harvested from `bench_blast_waves`, whose
+//! `README` is explicit that this is reported as a FAIL with the offending
+//! state and is never relaxed into a clip or a floor.
+//!
+//! # Two deliberate choices
+//!
+//! * **First, not last.** [`PositivityScan`] records the first violation and
+//!   then stops recording, while continuing to track `min ρ` and `min p`. The
+//!   last violation is a state produced by a solver that was already outside
+//!   its validity; the first one is the one with diagnostic value. A caller
+//!   that wants to stop the run there can — see [`PositivityScan::tripped`] —
+//!   but the scan does not stop it, because a case may legitimately want to see
+//!   how bad it gets.
+//! * **`!(x > 0.0)`, not `x <= 0.0`.** `NaN <= 0.0` is false, so the second
+//!   form lets a `NaN` density through a positivity check. The first catches
+//!   it, which is the whole point: `NaN` is the most common way this fails.
+//!
+//! The scan **asserts nothing** and panics nowhere. It is a recorder; the
+//! benchmark decides what a violation means for its verdict.
+
+use std::marker::PhantomData;
+
+use cfd_eos::{Eos, EosResource};
+use cfd_state::CfdState;
+use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh};
+use grass_app::prelude::*;
+use grass_scheduler::{Res, ResMut};
+
+use crate::{RkStage, SolverState};
+
+/// The state that trips the tripwire, kept verbatim so a FAIL can quote it
+/// instead of describing it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Violation {
+    /// Completed-step count at which it was seen.
+    pub step: u64,
+    /// Simulation time at that step.
+    pub time: f64,
+    /// Flat cell index (including ghosts in the indexing, interior by value).
+    pub cell: usize,
+    /// Structured index of the cell.
+    pub ijk: [usize; 3],
+    /// Cell centroid.
+    pub x: [f64; 3],
+    pub rho: f64,
+    pub p: f64,
+    /// Velocity, `NaN` componentwise when `ρ = 0` rather than `±inf`: a
+    /// division by exactly zero is a missing value, not an infinite speed.
+    pub vel: [f64; 3],
+}
+
+/// Velocity that reports `NaN` rather than `±inf` at `ρ = 0`.
+///
+/// `ConsVar::velocity` divides unconditionally, which is right on the hot path
+/// and wrong in a diagnostic record: `rho_u/0.0` is `+inf` for any nonzero
+/// momentum and `NaN` only for zero momentum, so the printed velocity would
+/// depend on which flavour of broken the cell is.
+pub fn reported_velocity(u: &cfd_state::ConsVar) -> [f64; 3] {
+    if u.rho != 0.0 {
+        [u.rho_u / u.rho, u.rho_v / u.rho, u.rho_w / u.rho]
+    } else {
+        [f64::NAN; 3]
+    }
+}
+
+/// Running record of a positivity scan: the minima seen, and the first
+/// violation.
+#[derive(Debug, Clone, Copy)]
+pub struct PositivityScan {
+    min_rho: f64,
+    min_p: f64,
+    first: Option<Violation>,
+}
+
+impl Default for PositivityScan {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PositivityScan {
+    pub fn new() -> Self {
+        Self { min_rho: f64::INFINITY, min_p: f64::INFINITY, first: None }
+    }
+
+    /// Offer one cell's `(ρ, p)` to the scan. Returns whether **this** cell
+    /// violates positivity (whether or not it is the one recorded).
+    ///
+    /// `record` is called only when the violation is the first one, so the
+    /// caller pays for a centroid lookup and a `Violation` exactly once per run
+    /// rather than once per bad cell.
+    ///
+    /// The minima are updated unconditionally — including after the tripwire
+    /// has fired — because `min ρ` over the whole run is the magnitude of the
+    /// failure and is reported even on a clean pass.
+    pub fn observe(&mut self, rho: f64, p: f64, record: impl FnOnce() -> Violation) -> bool {
+        if rho < self.min_rho {
+            self.min_rho = rho;
+        }
+        if p < self.min_p {
+            self.min_p = p;
+        }
+        let bad = !(rho > 0.0) || !(p > 0.0);
+        if bad && self.first.is_none() {
+            self.first = Some(record());
+        }
+        bad
+    }
+
+    /// Smallest density seen, `+inf` if nothing was ever observed.
+    pub fn min_rho(&self) -> f64 {
+        self.min_rho
+    }
+
+    /// Smallest pressure seen, `+inf` if nothing was ever observed.
+    pub fn min_p(&self) -> f64 {
+        self.min_p
+    }
+
+    /// The **first** violation, or `None` on a clean run.
+    pub fn violation(&self) -> Option<&Violation> {
+        self.first.as_ref()
+    }
+
+    /// Has the tripwire fired?
+    pub fn tripped(&self) -> bool {
+        self.first.is_some()
+    }
+}
+
+/// Scan every interior cell of a structured mesh, in `i`-fastest order, at step
+/// `step` / time `time`.
+///
+/// Returns whether any cell in *this* scan violated positivity (not whether the
+/// scan has ever tripped — ask [`PositivityScan::tripped`] for that).
+pub fn scan_positivity<M: StructuredMesh>(
+    mesh: &M,
+    state: &CfdState,
+    eos: &dyn Eos,
+    step: u64,
+    time: f64,
+    scan: &mut PositivityScan,
+) -> bool {
+    let [ni, nj, nk] = mesh.dims();
+    let mut any = false;
+    for k in 0..nk {
+        for j in 0..nj {
+            for i in 0..ni {
+                let c = mesh.idx(i, j, k);
+                let u = &state.u[c];
+                let p = eos.pressure(u);
+                any |= scan.observe(u.rho, p, || Violation {
+                    step,
+                    time,
+                    cell: c,
+                    ijk: [i, j, k],
+                    x: mesh.cell_centroid(c),
+                    rho: u.rho,
+                    p,
+                    vel: reported_velocity(u),
+                });
+            }
+        }
+    }
+    any
+}
+
+/// Resource holding the run's scan.
+pub struct PositivityTripwire(pub PositivityScan);
+
+/// `Output`: scan every interior cell once per **completed** step.
+///
+/// Gated on `rk_stage == First`, the solver's "a full step just finished" flag.
+/// Mid-RK3 stage states are not states the scheme claims anything about — the
+/// Shu–Osher stages are convex combinations that are allowed to be ugly
+/// individually — so scanning them would report violations the scheme never
+/// committed to.
+pub fn positivity_tripwire_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+    sstate: Res<SolverState>,
+    mut tw: ResMut<PositivityTripwire>,
+) {
+    if sstate.rk_stage != RkStage::First || sstate.step == 0 {
+        return;
+    }
+    let state = reg.expect::<CfdState>("CfdState not registered");
+    scan_positivity(&*mesh, &state, &*eos.0, sstate.step, sstate.time, &mut tw.0);
+}
+
+/// Opt-in per-step positivity tripwire.
+///
+/// Adds a [`PositivityTripwire`] resource and the scan system. **Not** added by
+/// any solver plugin: it is one extra full pass over the mesh per step, which a
+/// production run should not pay for silently, and a benchmark that wants it
+/// should say so in its own source where a reviewer can see it.
+pub struct PositivityTripwirePlugin<M: StructuredMesh> {
+    _marker: PhantomData<fn() -> M>,
+}
+
+impl<M: StructuredMesh> Default for PositivityTripwirePlugin<M> {
+    fn default() -> Self {
+        Self { _marker: PhantomData }
+    }
+}
+
+impl<M: StructuredMesh> PositivityTripwirePlugin<M> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl<M: StructuredMesh> Plugin for PositivityTripwirePlugin<M> {
+    fn build(&self, app: &mut App) {
+        app.add_resource(PositivityTripwire(PositivityScan::new()));
+        app.add_update_system(positivity_tripwire_system::<M>, MeshScheduleSet::Output);
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["positivity_tripwire"]
+    }
+    fn requires(&self) -> Vec<&str> {
+        vec!["cfd_state", "eos", "mesh", "solver"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
+    };
+    use cfd_eos::IdealGas;
+    use cfd_state::{ConsVar, PrimVar};
+    use field_core::{
+        FieldDefaultPlugins, FvMesh, UniformMesh, UniformMeshConfig, Vec3,
+    };
+
+    fn v(step: u64, rho: f64, p: f64) -> Violation {
+        Violation {
+            step,
+            time: step as f64 * 0.1,
+            cell: step as usize,
+            ijk: [step as usize, 0, 0],
+            x: [step as f64, 0.0, 0.0],
+            rho,
+            p,
+            vel: [0.0; 3],
+        }
+    }
+
+    /// **The** property: the tripwire reports the first violation, not the last.
+    ///
+    /// Three violating cells are offered in order. Only the first is recorded,
+    /// and it survives the two that follow it — which is precisely what an
+    /// end-of-run `assert!(rho > 0.0)` cannot do, because by then the state that
+    /// caused it has been overwritten.
+    #[test]
+    fn reports_the_first_violation_not_the_last() {
+        let mut scan = PositivityScan::new();
+        assert!(!scan.tripped());
+        // A clean step first, so "first" is not just "the first cell offered".
+        assert!(!scan.observe(1.0, 1.0, || panic!("clean cell must not record")));
+        assert!(scan.observe(-1.0, 1.0, || v(7, -1.0, 1.0)), "negative rho is a violation");
+        assert!(scan.observe(-2.0, 1.0, || v(8, -2.0, 1.0)), "still a violation...");
+        assert!(scan.observe(-3.0, 1.0, || v(9, -3.0, 1.0)), "...and still");
+        let got = scan.violation().expect("tripped");
+        assert_eq!(got.step, 7, "recorded the wrong violation: {got:?}");
+        assert_eq!(got.rho, -1.0);
+        assert!(scan.tripped());
+    }
+
+    /// The minima keep tracking after the tripwire fires: the first violation is
+    /// the diagnostic, but "how bad did it get" is a separate question and both
+    /// are reported.
+    #[test]
+    fn minima_track_past_the_first_violation() {
+        let mut scan = PositivityScan::new();
+        scan.observe(1.0, 2.0, || unreachable!());
+        scan.observe(-1.0, 2.0, || v(1, -1.0, 2.0));
+        scan.observe(-9.0, -4.0, || v(2, -9.0, -4.0));
+        assert_eq!(scan.violation().unwrap().step, 1);
+        assert_eq!(scan.min_rho(), -9.0);
+        assert_eq!(scan.min_p(), -4.0);
+    }
+
+    /// A fresh scan has no violation and `+inf` minima — an unobserved minimum
+    /// must not read as 0.0, which would look like a vacuum.
+    #[test]
+    fn fresh_scan_is_empty_not_zero() {
+        let scan = PositivityScan::new();
+        assert!(!scan.tripped() && scan.violation().is_none());
+        assert_eq!(scan.min_rho(), f64::INFINITY);
+        assert_eq!(scan.min_p(), f64::INFINITY);
+    }
+
+    /// Negative *pressure* at positive density trips it, and so does exactly
+    /// zero: `p = 0` is not a state this solver's EOS or Riemann solvers are
+    /// valid at.
+    #[test]
+    fn pressure_alone_and_exact_zero_both_trip() {
+        let mut s = PositivityScan::new();
+        assert!(s.observe(1.0, -1e-12, || v(1, 1.0, -1e-12)));
+        assert_eq!(s.violation().unwrap().step, 1);
+
+        let mut s = PositivityScan::new();
+        assert!(s.observe(0.0, 1.0, || v(2, 0.0, 1.0)), "rho = 0 exactly is a violation");
+
+        let mut s = PositivityScan::new();
+        assert!(s.observe(1.0, 0.0, || v(3, 1.0, 0.0)), "p = 0 exactly is a violation");
+    }
+
+    /// `NaN` trips it. This is why the predicate is `!(x > 0.0)` and not
+    /// `x <= 0.0`: `NaN <= 0.0` is false, so the natural-looking form lets the
+    /// most common failure mode straight through.
+    #[test]
+    fn nan_trips_it_which_x_le_zero_would_not() {
+        // `std::hint::black_box` so this is a real runtime comparison and not a
+        // constant the lint (rightly) complains about.
+        let nan = std::hint::black_box(f64::NAN);
+        assert!(!(nan <= 0.0), "the trap this predicate avoids");
+        let mut s = PositivityScan::new();
+        assert!(s.observe(f64::NAN, 1.0, || v(1, f64::NAN, 1.0)), "NaN rho must trip");
+        let mut s = PositivityScan::new();
+        assert!(s.observe(1.0, f64::NAN, || v(2, 1.0, f64::NAN)), "NaN p must trip");
+    }
+
+    /// Velocity in the record is `NaN` at `ρ = 0` rather than `±inf`.
+    #[test]
+    fn reported_velocity_at_zero_density_is_nan() {
+        let u = ConsVar::new(0.0, 3.0, 0.0, 0.0, 1.0);
+        assert!(reported_velocity(&u).iter().all(|c| c.is_nan()));
+        let u = ConsVar::new(2.0, 4.0, -6.0, 8.0, 1.0);
+        assert_eq!(reported_velocity(&u), [2.0, -3.0, 4.0]);
+    }
+
+    fn mesh_cfg() -> UniformMeshConfig {
+        UniformMeshConfig {
+            nx: 8,
+            ny: 1,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [1.0, 0.125, 0.125],
+            y_edges: None,
+            z_edges: None,
+        }
+    }
+
+    /// `Output`-phase scan over a real mesh: a clean uniform run never trips,
+    /// and `min ρ` / `min p` are the uniform state.
+    #[test]
+    fn scan_over_a_mesh_is_clean_on_a_clean_field() {
+        let mesh = UniformMesh::from_config(&mesh_cfg());
+        let eos = IdealGas::air();
+        let u = eos.prim_to_cons(&PrimVar::new(1.25, 10.0, 0.0, 0.0, 1e5, 278.7));
+        let mut state = CfdState::default();
+        {
+            use field_core::FieldData;
+            state.resize(mesh.n_cells_total());
+        }
+        for c in state.u.iter_mut() {
+            *c = u;
+        }
+        let mut scan = PositivityScan::new();
+        assert!(!scan_positivity(&mesh, &state, &eos, 1, 0.0, &mut scan));
+        assert!(!scan.tripped());
+        assert!((scan.min_rho() - 1.25).abs() < 1e-15);
+        assert!((scan.min_p() - 1e5).abs() < 1e-9);
+
+        // Now break one interior cell and confirm the record carries its index,
+        // its centroid and its state, not a neighbour's.
+        let bad = mesh.idx(5, 0, 0);
+        state.u[bad].rho = -0.5;
+        let mut scan = PositivityScan::new();
+        assert!(scan_positivity(&mesh, &state, &eos, 42, 1.5, &mut scan));
+        let got = *scan.violation().expect("tripped");
+        assert_eq!(got.step, 42);
+        assert_eq!(got.time, 1.5);
+        assert_eq!(got.cell, bad);
+        assert_eq!(got.ijk, [5, 0, 0]);
+        assert_eq!(got.rho, -0.5);
+        assert!((got.x[0] - mesh.cell_centroid(bad)[0]).abs() < 1e-15);
+    }
+
+    /// Test-only saboteur: drive the state non-physical at a known completed
+    /// step, in `PostUpdate` so the `Output`-phase tripwire sees it.
+    fn sabotage_system(
+        mesh: Res<UniformMesh>,
+        reg: Res<FieldRegistry>,
+        sstate: Res<SolverState>,
+    ) {
+        if sstate.rk_stage != RkStage::First || sstate.step == 0 {
+            return;
+        }
+        let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+        match sstate.step {
+            3 => state.u[mesh.idx(2, 0, 0)].rho = -1.0,
+            4 => state.u[mesh.idx(6, 0, 0)].rho = -5.0,
+            _ => {}
+        }
+    }
+
+    /// End-to-end through the scheduler: a violation injected at completed step
+    /// 3 and a worse one at step 4, and the plugin reports step 3.
+    ///
+    /// This is the case the end-of-run check gets wrong. By the time the run
+    /// finishes, step 3's state is long gone; the tripwire still has it.
+    #[test]
+    fn plugin_reports_the_earliest_step_end_to_end() {
+        let eos = IdealGas::air();
+        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 20.0, 0.0, 0.0, 1e5, 348.4));
+        let init = move |_x: Vec3| u0;
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+            .add_plugins(CfdStatePlugin::new(init))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::default())
+            .add_plugins(FluxPlugin::<UniformMesh>::rusanov())
+            .add_plugins(IntegratorPlugin::euler())
+            .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig::default()))
+            .add_update_system(sabotage_system, MeshScheduleSet::PostUpdate)
+            .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+        app.prepare();
+        for _ in 0..6 {
+            app.run();
+        }
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
+        let got = tw.0.violation().expect("the tripwire must have fired");
+        assert_eq!(got.step, 3, "reported the wrong step: {got:?}");
+        assert_eq!(got.ijk, [2, 0, 0], "reported the wrong cell: {got:?}");
+        assert_eq!(got.rho, -1.0);
+        assert!(tw.0.min_rho() <= -1.0, "min rho {} should see the sabotage", tw.0.min_rho());
+        let _ = mesh;
+    }
+
+    /// A clean run leaves the tripwire un-fired, with real minima — the plugin
+    /// does not produce false positives on an ordinary case.
+    #[test]
+    fn plugin_stays_quiet_on_a_clean_run() {
+        let eos = IdealGas::air();
+        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 20.0, 0.0, 0.0, 1e5, 348.4));
+        let init = move |_x: Vec3| u0;
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+            .add_plugins(CfdStatePlugin::new(init))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::default())
+            .add_plugins(FluxPlugin::<UniformMesh>::rusanov())
+            .add_plugins(IntegratorPlugin::rk3())
+            .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig::default()))
+            .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+        app.prepare();
+        for _ in 0..12 {
+            app.run();
+        }
+        let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
+        assert!(!tw.0.tripped(), "clean run tripped: {:?}", tw.0.violation());
+        assert!(tw.0.min_rho().is_finite() && tw.0.min_rho() > 0.0);
+        assert!(tw.0.min_p().is_finite() && tw.0.min_p() > 0.0);
+    }
+}
