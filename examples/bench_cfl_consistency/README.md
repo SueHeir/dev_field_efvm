@@ -1,0 +1,302 @@
+# bench_cfl_consistency — one CFL estimate for the structured and forest paths
+
+**Status:** VALIDATION + VERIFICATION — two gates, both exit non-zero on failure
+**Evidence tier:** gate 1 = self-consistency (two code paths against each other);
+gate 2 = analytical (Shu isentropic vortex, exact Euler solution)
+**Mode:** `full` — needs `--features mpi_backend` and therefore a p4est install
+
+![the two gates](plots/gates.png)
+
+![matched AMR vs uniform step counts](plots/step_counts.png)
+
+## The defect
+
+`cfd_solver` carried **two different** inviscid time-step estimates:
+
+```text
+cfl_system          (StructuredMesh)  lambda = sum_i (|u_i| + a) / dx_i
+cfl_generic_system  (FvMesh, forest)  lambda = 3 (|V| + a) / volume^(1/3)
+```
+
+These are not the same number, not even on a cube. With `h = volume^(1/3)` the
+second exceeds the first by `(3|V| - (|u|+|v|+|w|)) / h >= 0`, because
+`|u|+|v|+|w| <= sqrt(3)|V| <= 3|V|`. At the same configured CFL the forest path
+therefore always took a **smaller** step than the structured path on identical
+geometry — reported as a factor of 2.3 on `bench_double_mach_reflection`
+(4538 forest steps against 2026 structured), and measured here at **1.41** on the
+Shu vortex. Every AMR-versus-uniform agreement and every wall-time saving
+measured in this repo was therefore a comparison between two runs at two
+different temporal resolutions, with the AMR side quietly paying for extra
+steps it did not need.
+
+## The estimate, and why it is a sum
+
+One estimate, used by both paths:
+
+```text
+                 |u_x| + a     |u_y| + a     |u_z| + a
+  lambda(cell) = ----------- + ----------- + -----------          dt = CFL / max lambda
+                     h_x           h_y           h_z                        cells
+```
+
+**The directional size `h_i`.** For a general `FvMesh` cell, built from the
+cell's own faces:
+
+```text
+  h_i = V / S_i,     S_i = 1/2 * sum_{f in faces(cell)} |(A_f n_f) . e_i|
+```
+
+`S_i` is the cell's area projected normal to axis `i`. On an axis-aligned box
+with edges `(dx, dy, dz)` the two faces normal to `x` each contribute `dy*dz`,
+so `S_x = dy*dz` and `h_x = (dx*dy*dz)/(dy*dz) = dx` — **exactly `dx`, at any
+aspect ratio**, which is what makes the generic formula reduce to the structured
+one rather than merely approximate it. On an octree forest a coarse cell facing
+four refined neighbours sees four sub-faces of area `A/4` that sum back to `A`,
+so the identity survives hanging nodes; on a general polyhedron it degrades to
+the usual volume-over-projected-area length scale. The implementation is
+`cfd_solver::directional_cell_sizes`.
+
+**Why the sum and not a min.** Langseth, J. O. & LeVeque, R. J., *A wave
+propagation method for three-dimensional hyperbolic conservation laws*,
+J. Comput. Phys. **165** (2000) 126–166,
+doi:[10.1006/jcph.2000.6606](https://doi.org/10.1006/jcph.2000.6606).
+Section 4, *Stability*:
+
+- **Eq. (60)** defines the *directional Courant numbers* of a linear 3-D system
+  `q_t + A q_x + B q_y + C q_z = 0`, with `A`, `B`, `C` having eigenvalues
+  `lambda^p`, `mu^q`, `nu^l`:
+
+  ```text
+  omega_1 = (dt/dx) max_p |lambda^p|,  omega_2 = (dt/dy) max_q |mu^q|,  omega_3 = (dt/dz) max_l |nu^l|
+  ```
+
+- **Eq. (61)** states the best a method of this class can hope for,
+  `max(omega_1, omega_2, omega_3) <= 1`.
+- **Eq. (64)** is the von Neumann criterion
+  `T(omega) = max_{xi,eta,theta} |T(xi,eta,theta,omega)| <= 1`.
+- **Section 4.1** applies it to the **donor-cell upwind** method — their Method
+  (1,0,0): one-dimensional Riemann problems at the cell faces with *no*
+  transverse propagation and no corner coupling. Its amplification factor is
+  `T^100 = 1 - omega_1(1 - e^{-i xi}) - omega_2(1 - e^{-i eta}) - omega_3(1 - e^{-i theta})`,
+  and the paper states (displayed, **unnumbered**, immediately after that
+  expression) that the method "can be shown to be stable only when"
+
+  ```text
+  omega_1 + omega_2 + omega_3 <= 1,
+  ```
+
+  "which is more restrictive than our desired bound (61)". Along the diagonal
+  `T(omega_d) = max(1, |1 - 6 omega_d|)`, "so that the method is only stable for
+  `omega_d <= 1/3`".
+
+`cfd_solver::flux_system` **is** that method: a face-normal Riemann flux
+scattered to the two adjacent cells, with no transverse or corner terms. So the
+sum is the condition that governs this solver, and the per-direction `min` used
+by dimensionally-unsplit CTU codes (which earn Eq. (61) by adding the transverse
+terms) does not apply here. For the Euler system the largest characteristic
+speed along axis `i` is `|u_i| + a`, which turns Eq. (60) into the three terms
+above; with `dt = CFL / max lambda`, the configured `CFL` *is*
+`omega_1 + omega_2 + omega_3`, and `CFL = 1` is exactly the stability limit.
+
+The time integrator is `Rk3Integrator`, the Gottlieb–Shu TVD/SSP three-stage
+scheme: a convex combination of forward-Euler stages with SSP coefficient 1, so
+the forward-Euler bound carries over to it at the same `dt`.
+
+*Equation numbers above were read from the authors' preprint at
+`faculty.washington.edu/rjl/pubs/wp3d/3d.pdf`, which is the version consulted;
+the journal version's numbering was not independently checked.*
+
+## What is gated (exactly two things)
+
+Both bands were written into `main.rs` before the first run.
+
+### Gate 1 — the two paths agree on `dt`, to round-off
+
+On the **same** `UniformMesh`, filled with the **same** probe state, `cfl_system`
+and `cfl_generic_system` must return the same `dt`.
+**Band: relative difference <= 1e-13**, across three cell aspect ratios.
+
+The extents and cell counts are deliberately **non-dyadic**. A first draft used
+powers of two and the two paths agreed *bitwise*, because `V / S_i` was exact in
+binary — a true result, but a vacuous test. With `0.9/12`, `2.3/17`, `37/7` and
+friends, `V / S_i` genuinely rounds.
+
+| aspect `dx:dy:dz` | `(dx, dy, dz)` | `dt` structured | `dt` generic | rel. diff | `h_i` vs `spacing()` |
+|---|---|---|---|---|---|
+| 1 : 1 : 1 | (7.500000000e-2, 7.500000000e-2, 7.500000000e-2) | 5.129550966526e-3 | 5.129550966526e-3 | 0.000e0 | 1.850e-16 |
+| 1 : 1.76 : 0.37 | (7.692307692e-2, 1.352941176e-1, 2.818181818e-2) | 3.830899672942e-3 | 3.830899672942e-3 | 2.264e-16 | 2.051e-16 |
+| 1 : 0.011 : 58 | (9.090909091e-2, 1.000000000e-3, 5.285714286e0) | 2.065542432325e-4 | 2.065542432325e-4 | 0.000e0 | 1.527e-16 |
+
+**Worst relative difference 2.264e-16 <= 1e-13 → PASS.** The last column is a
+reported diagnostic, not a third gate: the worst relative error of the
+face-geometry `h_i = V/S_i` against the mesh's own `spacing(i, ..)`, over every
+interior cell — 1–2 ulp, as the box identity predicts.
+
+### Gate 2 — the observed order is unchanged on both meshes at matched CFL
+
+The Shu isentropic vortex (Shu, ICASE Report 97-65 (1998), §4.1 — an exact Euler
+solution that advects rigidly with the mean flow) to `t = 1`, **CFL = 0.3 on
+both meshes**, Rusanov flux and TVD-RK3 on both, so the *only* difference is the
+mesh and the CFL code path. Four levels on each ladder.
+**Bands: each fitted order in `1.0 +/- 0.2`; each L1 sequence monotonically
+decreasing; `|order_uniform - order_forest| <= 0.15`.**
+
+| uniform N (`cfl_system`) | L1(rho) | steps | pairwise order |
+|---|---|---|---|
+| 40 | 8.762939e-3 | 71 | — |
+| 80 | 5.226953e-3 | 145 | 0.745 |
+| 160 | 2.883452e-3 | 292 | 0.858 |
+| 320 | 1.526171e-3 | 587 | 0.918 |
+
+**fitted order 0.842**
+
+| forest base N (`cfl_generic_system`, static level-1 AMR) | cells | L1(rho) | steps | pairwise order |
+|---|---|---|---|---|
+| 32 | 2816 | 6.260592e-3 | 115 | — |
+| 64 | 11264 | 3.580629e-3 | 233 | 0.806 |
+| 128 | 45056 | 1.936596e-3 | 469 | 0.887 |
+| 256 | 180224 | 1.011409e-3 | 941 | 0.937 |
+
+**fitted order 0.878**
+
+Both monotone, both inside `0.80 .. 1.20`, gap **0.035 <= 0.15 → PASS**. Both
+ladders are still climbing toward 1 at the finest pair (0.918 and 0.937), which
+is the expected approach of a first-order Godunov scheme on a smooth solution.
+
+## Reported, not gated: the matched AMR-versus-uniform step counts
+
+The existing case, reproduced without editing it: the Shu vortex on the forest
+of `crates/test_cfd/tests/p4est_isentropic_vortex_order.rs` at base N = 64 with
+its level-1 refinement box (finest spacing `DOMAIN/128`), against a uniform
+`128 x 128 x 1` slab at the same finest spacing — same CFL, same flux, same
+integrator, same boundary conditions. The "before" number comes from
+`legacy_cfl_generic_system` in `main.rs`, a verbatim copy of the deleted
+estimate kept only as this audit's control.
+
+| run | path | steps to `t = 1` | L1(rho) |
+|---|---|---|---|
+| AMR forest, base 64 + level 1 (11264 cells) | `3(|V|+a)/V^(1/3)` (**before**) | **329** | 3.580167e-3 |
+| AMR forest, base 64 + level 1 (11264 cells) | `sum_i (|u_i|+a)/h_i` (**after**) | **233** | 3.580629e-3 |
+| uniform 128x128x1 (same finest dx) | `cfl_system` (unchanged by this work) | **233** | 3.509199e-3 |
+
+**AMR / uniform step-count ratio: 1.4120 before, 1.0000 after.** The AMR run was
+doing 41% more steps than the uniform run it was being compared against; it now
+does exactly the same number. The uniform column is unchanged *by construction*:
+`cfl_system`'s arithmetic was not altered, only re-expressed through the shared
+`inviscid_lambda`, with the same expression and the same association order.
+
+That the AMR "before" L1 (3.580167e-3) is digit-identical to the committed
+`p4est_isentropic_vortex_order` value at base N = 64 is the check that this
+reproduction of the existing case is faithful.
+
+## Effect on existing gates
+
+`cfl_system` is bit-identical, so every structured gate reproduced its published
+number exactly (re-run 2026-12-05 on mini-1, aarch64-apple-darwin, release:
+`validation/run.sh smoke`, `isentropic_vortex`, `cylinder_drag_re20`; mini-2:
+`sphere_drag_re20`, `dkt_sedimentation`).
+
+`cfl_generic_system` changed, so **one existing gate's numbers moved**:
+`p4est_isentropic_vortex_order` still PASSes every one of its four checks, but
+its L1 values shifted in the fourth significant figure, because it now runs at a
+larger (correct) time step:
+
+```text
+before  L1 6.264213e-3 / 3.580167e-3 / 1.933310e-3  (orders 0.807, 0.889)  fitted 0.848
+after   L1 6.260592e-3 / 3.580629e-3 / 1.936596e-3  (orders 0.806, 0.887)  fitted 0.846
+```
+
+Band checks after the change: fitted 0.846 in [0.8, 1.2]; finest-pair 0.887 >=
+0.85; finest L1 1.936596e-3 < 4.0e-3; monotone. The manifest's `measured` line
+for that gate has been updated to the post-change values. No band was touched.
+
+Re-confirmed on 2026-12-05 when this work was landed, on elizabeth-hpc
+(x86_64-unknown-linux-gnu, release, `P4EST_PREFIX=~/.local/p4est-validation`):
+`cargo test --release -p test_cfd --features test_cfd/mpi_backend --test
+p4est_isentropic_vortex_order -- --nocapture` printed `6.260592e-3 /
+3.580629e-3 / 1.936596e-3`, orders `0.806 / 0.887`, fitted `0.846` — the digits
+recorded above and in the manifest — and the full workspace test suite
+(`cargo test --release --workspace --features
+dev_field_efvm/mpi_backend,test_cfd/mpi_backend`) passed with every target
+green. The two gates of this benchmark reprinted their verdicts and every digit
+of `results.json` **byte-identically**, and `sweep.py` regenerated both PNGs
+byte-identically from that re-run. `p4est_isentropic_vortex_order` is the only
+existing gate whose numbers moved; no other gate's number changed.
+
+**One pre-existing flake found while landing, NOT caused by this change and not
+fixed here.** With the `mpi_backend` comm compiled in, the `cfd_solver` *lib*
+unit tests abort nondeterministically inside `PMPI_Allreduce` (`free(): invalid
+size`, SIGABRT/SIGSEGV) when libtest runs them on several threads: each test
+builds its own `App` and `cfl_system`/`cfl_generic_system` call
+`comm.all_reduce_min_f64` concurrently, which OpenMPI cannot serve at
+`MPI_THREAD_SINGLE`. Measured on elizabeth-hpc, same binary identity, 60 runs
+each: **7/60 aborts with the pre-change `cfd_solver/src/lib.rs`** against
+**12/60 with this change's** — the same defect at a rate the two samples cannot
+separate (n = 60; the all-reduce call sites are untouched by this work) — and
+**0/20 with `--test-threads=1`** in both cases. It is a test-harness /
+comm-thread-safety defect in code this benchmark does not own, it makes the CI
+step `Test workspace (mpi_backend + p4est AMR tests)` intermittently red, and it
+is recorded as a FOLLOWUP rather than patched here.
+
+**Fixed 2026-12-05**, in the follow-up goal `cfd-efvm-mpi-comm-test-thread-safety`
+and not by any change to this benchmark: the affected test binaries now take a
+process-wide MPI gate (`cfd_test_harness::serialize_mpi`), re-measured at 0/120
+aborts on each of two hosts against 5–8% with the gate off. The rates, the
+reproducer and the guarantee the production path relies on are recorded in
+[`examples/VERIFICATION.md`](../VERIFICATION.md).
+
+## Honest weakness
+
+- **Gate 1 is self-consistency, not physics.** It proves the two code paths
+  compute the same number on a box; it cannot tell you the number is right. The
+  *stability* claim rests on the citation above and on gate 2 not blowing up,
+  not on an empirical search for the largest stable CFL. Finding that empirical
+  maximum on a strong-shock case is explicitly out of scope here and recorded as
+  a FOLLOWUP.
+- **Gate 2 is smooth, inviscid, serial, and 2-D-in-a-slab.** It says nothing
+  about shocks, about viscous CFL on a forest (the viscous spectral radius is
+  still structured-only, on `cfl_system`), about dynamic regridding, or about
+  more than one rank.
+- **The forest ladder is statically refined.** The refinement box never moves
+  and no regrid happens during the run, so the directional sizes are constant in
+  time — the per-step recomputation is exercised but its *invalidation* is not.
+- **`h_i = V/S_i` is only exact on axis-aligned boxes.** On a skewed or
+  genuinely polyhedral cell it is a reasonable length scale, not an identity,
+  and this bench contains no such cell. A cut cell (`cfd_ibm`) would be the
+  first real test of that, and it is not tested here.
+- **It costs a face pass per step.** `directional_cell_sizes` is recomputed
+  every step on the generic path, because `FvMesh` exposes no geometry-revision
+  counter to invalidate a cache against — roughly a third of one RK3 step's face
+  work. That is a real (small) slowdown of the forest path, traded for not
+  having a stale cache survive a regrid. See the FOLLOWUP.
+
+## Reproducing
+
+Needs p4est (`P4EST_PREFIX`), so `full` mode only; the Macs have no p4est, and
+this was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
+
+```sh
+export P4EST_PREFIX=$HOME/.local/p4est-validation
+cargo run --release -p dev_field_efvm --features mpi_backend \
+  --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
+```
+
+Wall time: about 8 minutes on elizabeth-hpc, dominated by the forest base-N = 256
+ladder point (180224 cells, 941 steps).
+
+`sweep.py` regenerates both figures from the committed `results.json` and
+**independently recomputes** the fitted orders and both pass/fail decisions from
+the raw L1 values, refusing to plot if its verdict disagrees with the binary's:
+
+```sh
+$BENCH_PYTHON examples/bench_cfl_consistency/sweep.py            # replot only
+$BENCH_PYTHON examples/bench_cfl_consistency/sweep.py --run      # re-run the gate first
+```
+
+Membership, references and bands for the whole set are declared in
+[`validation/manifest.toml`](../../validation/manifest.toml);
+[`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+
+The implementation and this harness were produced with AI assistance; the
+primary-source citation, the independent sweep-side recomputation, and review
+are the available checks, not a claim of broad solver verification.

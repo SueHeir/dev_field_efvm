@@ -22,4 +22,7 @@ mpi_backend = ["field_core/mpi_backend", "grass_mpi/mpi_backend"]
 [dev-dependencies]
 cfd_boundary.workspace = true
 cfd_output.workspace = true
+# Holds the process-wide MPI gate the lib tests take. Dev-only: nothing in
+# `src/` outside `#[cfg(test)]` may depend on it.
+cfd_test_harness.workspace = true
 toml = "0.8"

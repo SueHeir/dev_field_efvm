@@ -127,9 +127,11 @@ if [ "$MODE" = "full" ]; then
   #   BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
   #       examples/bench_billig_standoff/sweep.py graph
 
-  # Those two are the ONLY manifest entries run.sh skips by design; both are
-  # flagged there with `run_by_run_sh = false`, so the two files can be checked
-  # against each other without reading these comments.
+  # Every manifest entry run.sh skips by design is flagged there with
+  # `run_by_run_sh = false`, so the two files can be checked against each other
+  # without reading these comments. The two argued above are `carbuncle` and
+  # `billig_standoff_m6`; see the manifest's MEMBERSHIP BOUNDARY paragraph for
+  # the full list and each one's reason.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
@@ -167,6 +169,21 @@ if [ "$MODE" = "full" ]; then
   else
     echo "SKIPPED validation p4est_isentropic_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
     SKIPPED+=("p4est_isentropic_vortex_order")
+  fi
+
+  if [ "$have_p4est" = 1 ]; then
+    # CFL consistency: the structured and generic CFL paths must return the same
+    # dt on the same uniform mesh (verification cfl_consistency_dt_agreement),
+    # and the Shu vortex must keep its observed order on a uniform AND a forest
+    # mesh at matched CFL (validation cfl_consistency_vortex_order). Those are
+    # two manifest entries but ONE binary, invoked once here; both verdicts come
+    # out of this single run and it exits non-zero if either fails. ~8 min.
+    cargo run --release -p dev_field_efvm --features mpi_backend \
+      --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
+  else
+    echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
+    echo "SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a binary with the gate above, which needs a forest mesh)"
+    SKIPPED+=("cfl_consistency_vortex_order" "cfl_consistency_dt_agreement")
   fi
 
   if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
