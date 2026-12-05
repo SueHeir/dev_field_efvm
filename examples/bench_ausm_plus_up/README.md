@@ -249,16 +249,30 @@ on a 40² grid at `CFL ∈ {0.3, 0.1, 0.05, 0.02}` for AUSM⁺-up and HLLC, plus
 80² and 160² rows at `CFL = 0.05` so the L2 refinement property is *measurable*
 at the Mach numbers where arm (A) had already diverged.
 
-The 160² rung was **deferred in the first pass and is measured here.** The
-first pass stopped the ladder at 40 → 80 on an estimate of "~8600 s" taken
-from the step count alone; measured against the arm's own committed 80² rows
-(173 s at `M = 0.01`), the `N²/M` scaling puts a 160² case near 1400 s, so it
-fits, and the ladder is three rungs with a fitted order rather than two rungs
-with a ratio. The two 160² arm-(A) vortex cases that came back INCOMPLETE at a
-900 s cap (`vtx_hllc_m0.01_n160`, `vtx_rusanov_m0.01_n160`) were re-run at a
-2400 s cap for the same reason. **Both are harness budgets, not bands**: no
-pass band in this benchmark moved, and arm (A)'s L2 verdict is still read off
-arm (A)'s own `CFL = 0.3` runs.
+The 160² rung was **deferred in the first pass and is measured here — at two of
+the three Mach numbers.** The first pass stopped the ladder at 40 → 80 on an
+estimate of "~8600 s" taken from the step count alone. Measured against the
+arm's own committed 80² rows (173 s at `M = 0.01`), the `N²·steps` scaling puts
+a 160² case near 1400 s, so a 2400 s cap was set. **That cap held at `M = 0.1`
+and `M = 0.03` and did not hold at `M = 0.01`**: the measured cost came in
+**1.6–2.3× over the scaling** at every Mach number (AUSM⁺-up/HLLC 480/515 s
+against 298/272 predicted at `M = 0.1`, 1224/1383 s against 586/611 at
+`M = 0.03`, and ≈2940/3320 s extrapolated from the step counts reached against
+1383/1706 at `M = 0.01`), because
+these cases ran eight-way concurrent on a box already carrying other fleet
+agents, whereas the 80² rows were measured under a lighter load. So the ladder
+is **three rungs with a fitted order at `M = 0.1` and `M = 0.03`, and two rungs
+with a ratio at `M = 0.01`**, where both fluxes are recorded INCOMPLETE
+(`t/t_target` 0.82 and 0.72) and excluded from the fit. A `--max-secs` of about
+4800 s, or four-way rather than eight-way concurrency, would close it; that is
+a follow-up, not a band.
+
+The two 160² arm-(A) vortex cases that came back INCOMPLETE at a 900 s cap
+(`vtx_hllc_m0.01_n160`, `vtx_rusanov_m0.01_n160`) were re-run at the same 2400 s
+cap, and **both reached their output time** (758 s and 547 s), so arm (A)'s
+160² row is now complete for all three fluxes. **Every cap here is a harness
+budget, not a band**: no pass band in this benchmark moved, and arm (A)'s L2
+verdict is still read off arm (A)'s own `CFL = 0.3` runs.
 
 **Arm (D) does not replace arm (A)'s verdict**: arm (A) is still reported from its own `CFL = 0.3` runs and it
 still FAILs. See weakness 6 — this bound is a scaling argument, not a von
@@ -333,7 +347,7 @@ would place a platform step inside one fitted order. Four of the eight reached
 their output time; **the two 160² `M = 0.01` arm-(D) cases hit the 2400 s cap**
 and are recorded INCOMPLETE rather than entered as numbers — see §3.6 and
 reading 2. The cap was sized from this benchmark's own 80² rows at the ×8
-`N²·steps` scaling (≈1400 s); the measured cost came in ≈2.1× over that at
+`N²·steps` scaling (≈1400 s); the measured cost came in 1.6–2.3× over that at
 every Mach number, because these eight ran eight-way concurrent on a box
 already carrying other fleet agents, whereas the 80² rows were measured under a
 lighter load. That is a throughput statement about the host, not about either
@@ -726,7 +740,28 @@ python3 sweep.py --plot                       # rewrites §5 and plots/ from out
 ```
 
 `sweep.py --local` falls back to elizabeth-hpc if `mac-run` reports no usable
-Mac (exit 75).
+Mac (exit 75) — which is how every case in `out/json` was actually produced, in
+both sittings. To re-run only part of the matrix, `--only` takes a
+comma-separated list of case ids from `--plan`, and `--per-host N` sets the
+concurrency; this is how the eight cases of the second sitting were run:
+
+```bash
+bash -lc 'source ~/projects/.build-env && python3 sweep.py --run --local --per-host 8 \
+    --only cfl160_ausm_m0.1_c0.05,cfl160_ausm_m0.03_c0.05,cfl160_ausm_m0.01_c0.05,\
+cfl160_hllc_m0.1_c0.05,cfl160_hllc_m0.03_c0.05,cfl160_hllc_m0.01_c0.05,\
+vtx_hllc_m0.01_n160,vtx_rusanov_m0.01_n160'
+```
+
+**A new per-case JSON must be force-added**, because the repo-root `.gitignore`
+excludes `examples/*/out/` and git does not descend into an excluded directory:
+
+```bash
+git add -f examples/bench_ausm_plus_up/out/json/*.json
+```
+
+`out/json/.gitignore` says the same thing at more length. Skipping it leaves
+`--plot` reading a table a reviewer's clone cannot reproduce; that has already
+happened once in this benchmark's history.
 
 `--standoff` shells out to `cargo run`, so on elizabeth-hpc it needs the build
 environment that `mpi-sys`' bindgen step wants:
