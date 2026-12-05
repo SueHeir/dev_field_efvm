@@ -1,0 +1,49 @@
+# dev_field_efvm Verification Gates
+
+Following DIRT's split (`~/projects/dirt/examples/VERIFICATION.md`): a
+**validation** compares against something this repo did not produce; a
+**verification** is a real gate — it exits non-zero when a number leaves its
+band — but it compares the code to **itself**. A verification is therefore
+evidence that the implementation is self-consistent, parallel-safe and
+convergent, and is **not** evidence that the physics is right.
+
+The physical-fidelity index is [`VALIDATION.md`](VALIDATION.md); the declarative
+source of truth for references and bands is
+[`validation/manifest.toml`](../validation/manifest.toml).
+
+| gate | what it pins | mode | result |
+|---|---|---|---|
+| [bench_vortex_order](bench_vortex_order/README.md) gate 1 — observed order of accuracy | the formal spatial order of each flux × reconstruction combination, in L1 and L2 of **density and entropy**, on a 5-level ladder 32²…512² after one domain crossing of the Yee1999 isentropic vortex | full (both Macs) | <!-- G1 --> |
+| [bench_vortex_order](bench_vortex_order/README.md) gate 2 — long-time dissipation | how much of a vortex the solver still carries after 50 domain crossings: peak-vorticity decay, peak-density-deficit decay and entropy production per crossing, at 64²/128²/256², with the CFL held fixed across resolutions | full (both Macs) | <!-- G2 --> |
+| [bench_vortex_order](bench_vortex_order/README.md) gate 3 — MPI rank-count invariance | whether the same 128² problem gives the same L1 density error on 1, 2, 4 and 8 ranks, and whether the agreement is bitwise or only to a reduction-order tolerance | full, needs MPI | <!-- G3 --> |
+| [restart_determinism](restart_determinism/README.md) | bitwise checkpoint replay; rank-count-invariant digest | full, needs MPI + p4est | PASS at np = 1 and np = 2 |
+| [p4est_multirank](p4est_multirank/README.md) | cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam | full, needs MPI + p4est | PASS — 40 ghost cells, 64 C/F faces |
+
+## Why gates 1–3 are split between the two indexes
+
+`bench_vortex_order` gate 1 is listed in **both** files on purpose, and the
+distinction is not cosmetic:
+
+- **Gate 1 is a validation.** The isentropic vortex is a closed-form solution of
+  the 2-D compressible Euler equations published by someone else (Yee, Sandham &
+  Djomehri 1999, with every constant taken from NASA/CR-208350 §3.1), and the
+  expected orders — 1 for piecewise-constant Godunov, 2 for MUSCL — are
+  properties of the *schemes*, not of this code. It appears in
+  [`VALIDATION.md`](VALIDATION.md).
+- **Gates 2 and 3 are verifications.** Yee et al. stop at `t = 100`, 10 crossings
+  of this box, so the 50-crossing dissipation numbers have no external reference
+  and are gated on self-consistency under refinement. Rank-count invariance
+  compares the code to itself by construction. Neither belongs in
+  `VALIDATION.md`.
+
+## What these gates do not cover
+
+Read the per-benchmark weakness sections, not this list. The headline limits of
+the vortex gates: smooth periodic flow activates **no limiter and no shock
+path**, so they are complementary to — and must be read alongside —
+[`bench_blast_waves`](bench_blast_waves/README.md) and
+[`bench_carbuncle`](bench_carbuncle/README.md), where the flux that is most
+accurate here is the one that fails. The long-time gate holds the CFL fixed
+across resolutions so that numerical dissipation is not confounded with
+time-integration error; the price is that the two cannot be *separated* by that
+sweep. Uniform Cartesian mesh only, 2-D, inviscid.

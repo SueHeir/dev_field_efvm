@@ -27,10 +27,10 @@ Why it is shaped this way
 3. **Plots read only committed CSVs.** `--plot` touches no compute and no Mac,
    so the figures regenerate from a fresh clone.
 
-Gate 3 exit status is NOT the pass signal. `mpirun` reports
-"exited without calling finalize" at every rank count, including np=1, and
-returns nonzero even when every rank succeeded (see README §"Where this is
-weak"). `--verdict` reads the CSVs.
+Gate 3's verdict comes from the CSVs, not from an exit status: one process sees
+one rank count, so nothing inside the binary can compare rank counts. (The
+binary itself exits cleanly -- it calls `grass_mpi::finalize_mpi()` on every
+rank, and `mpirun` returns 0 at np = 1, 2, 4 and 8.)
 """
 
 from __future__ import annotations
@@ -108,24 +108,47 @@ def build() -> int:
     return 0 if all(rc == 0 for rc in rcs.values()) else 1
 
 
+def _longtime_name(rows: list[str]) -> str | None:
+    """Canonical `longtime_<combo>-<N>.csv` name, derived from the rows.
+
+    The filename is derived from the CONTENT rather than trusted from the
+    producing binary, because a `longtime` CSV must be unique per (combination,
+    resolution) and an older binary on one host named it per combination only --
+    which silently collided `muscl-mc-hllc@64` with `muscl-mc-hllc@256`. The
+    data always carries both fields, so deriving the name here makes the
+    ingestion correct regardless of which binary wrote it.
+    """
+    for r in rows[1:]:
+        f = r.split(",")
+        if len(f) > 2 and f[0] not in ("", "SUMMARY"):
+            return f"longtime_{f[0]}-{f[1]}.csv"
+    return None
+
+
 def split_csvs(log: Path) -> list[str]:
     """Pull `===CSVFILE <name>` blocks out of a job log into results/."""
     RESULTS.mkdir(parents=True, exist_ok=True)
     written = []
+
+    def flush(name: str | None, buf: list[str]) -> None:
+        if not name or not buf:
+            return
+        if name.startswith("longtime_"):
+            name = _longtime_name(buf) or name
+        (RESULTS / name).write_text("\n".join(buf) + "\n")
+        written.append(name)
+
     name, buf = None, []
     for line in log.read_text(errors="replace").splitlines():
         if line.startswith("===CSVFILE "):
-            if name:
-                (RESULTS / name).write_text("\n".join(buf) + "\n")
-                written.append(name)
+            flush(name, buf)
             name, buf = line.split(None, 1)[1].strip(), []
         elif line.startswith("===RC "):
-            if name:
-                (RESULTS / name).write_text("\n".join(buf) + "\n")
-                written.append(name)
+            flush(name, buf)
             name, buf = None, []
         elif name is not None:
             buf.append(line)
+    flush(name, buf)
     return written
 
 

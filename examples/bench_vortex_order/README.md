@@ -190,13 +190,13 @@ These are the reasons not to over-read the numbers above.
    non-local cell, so every face on a rank-partition seam drops to first order.
    That is a documented accuracy caveat in `cfd_solver`; this gate measures its
    size. It is not fixed here.
-6. **`mpirun`'s exit status is not usable as the gate-3 pass signal.** At every
-   rank count, including np = 1, OpenMPI 5.0.11's `prterun` reports "exited
-   without calling finalize" and returns nonzero even when every rank succeeded;
-   `grass_mpi::finalize_mpi()` resets its lifecycle statics but MPI is evidently
-   not finalized before the process exits. `sweep.py --verdict` therefore decides
-   gate 3 from the CSVs. A fix belongs in `grass_mpi`, which this track may not
-   edit, so it is reported as a follow-up.
+6. **Gate 3's verdict is taken from the CSVs, not from an exit status.** The
+   binary sees exactly one rank count per process, so no single process can
+   compare rank counts; `sweep.py --verdict` makes that comparison. (The binary
+   does exit cleanly: `grass_mpi::finalize_mpi()` is called on every rank and
+   `mpirun` returns 0 at np = 1, 2, 4 and 8 — omitting that call is what makes
+   OpenMPI 5.0.11's `prterun` report "exited without calling finalize" and
+   return nonzero, which is how this was found.)
 7. **One mesh topology, no AMR, 2-D, inviscid.** Uniform Cartesian only. The
    p4est forest path has its own order test
    (`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`); this benchmark

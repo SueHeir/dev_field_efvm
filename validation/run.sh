@@ -110,9 +110,29 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
+  # ALSO NOT RUN HERE, for the same reason: the `vortex_order` entry
+  # (examples/bench_vortex_order -- the Yee1999 isentropic vortex as this repo's
+  # smooth-flow order, long-time-dissipation and rank-invariance evidence). Its
+  # declared and reproduced result CONTAINS FAILS: the first-order flux misses
+  # its order band because at one full domain crossing its error has saturated,
+  # and MUSCL is NOT rank-count invariant because cfd_solver drops to first order
+  # on every partition seam. Both are the deliverable, not a harness fault.
+  # Unlike bench_carbuncle, each bench_vortex_order case exits NON-zero on a FAIL
+  # (it is a gate), which is exactly why `set -e` here would wedge the whole set
+  # red forever on a known, recorded result. Its evidence is committed as
+  # examples/bench_vortex_order/results/*.csv, and `sweep.py --verdict` reapplies
+  # the bands to them with no compute. Run it on demand, ~35 min across both Macs:
+  #   examples/bench_vortex_order/sweep.py --build    # once per Mac
+  #   examples/bench_vortex_order/sweep.py --run      # 11 jobs, both Macs
+  #   examples/bench_vortex_order/sweep.py --verdict  # bands, from the CSVs
+  #   examples/bench_vortex_order/sweep.py --plot     # plots, from the CSVs
+  # Gate 3 additionally needs mpirun and the `mpi_uniform` feature (which, unlike
+  # `mpi_backend`, needs no p4est), and its cross-rank-count comparison can only
+  # be made by sweep.py: one process sees one rank count.
+  #
+  # These two are the ONLY manifest entries run.sh skips by design; both are
+  # flagged there with `run_by_run_sh = false`, so the two files can be checked
+  # against each other without reading this comment.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
