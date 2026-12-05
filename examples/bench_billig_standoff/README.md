@@ -399,7 +399,7 @@ hit two cases (`m3_r20`, `m8_r20`) that were still outside the gate at 37 550
 and 35 275 steps — far past the 10-flow-through floor — and the peak-to-peak
 number alone cannot say whether such a case needs more time or will never
 settle. `m8_r20` is in this rung's scope, and
-[the settling question](#the-settling-question-m--8-at-rdx--20) below is the
+[the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter) below is the
 answer to it, measured rather than argued. Both quantities are measured over the
 same window:
 
@@ -423,7 +423,7 @@ and two further channels are recorded in `history_<tag>.csv` alongside `Δ(t)`:
 
 Both are plotted in [`plots/settling_diagnostics.png`](plots/settling_diagnostics.png)
 and the conclusion the data supports is stated in
-[the settling question](#the-settling-question-m--8-at-rdx--20) in [Results](#results).
+[the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter) in [Results](#results).
 
 A case therefore stops for one of four reasons, recorded as `stop_reason` in
 every CSV and in the per-case JSON:
@@ -789,7 +789,7 @@ with `rsync -a --delete` into a per-worktree remote directory, so dispatching a
 **second** `mac-run` job from the same worktree while the first is still running
 would delete the running job's `logs/` and the `data/` files it had already
 written, because those files do not exist locally yet. The one re-run this rung
-needed (see [the settling question](#the-settling-question-m--8-at-rdx--20)) was
+needed (see [the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter)) was
 therefore issued with `--no-sync`, which skips the upload entirely, after
 hand-placing the single regenerated per-case TOML on the Mac. `--pull` uses
 `rsync -a` **without** `--delete`, so pulling is safe either way.
@@ -870,7 +870,7 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 | `data/crosschecks.csv` | scheme cross-checks at `R/Δx = 40` | **yes** |
 | `data/status_<tag>.txt` | written **only** for a case that produced no case row at all, carrying that run's own last `CASE-STATUS:` line. See [the note below](#a-cross-check-with-no-case-row-still-has-to-regenerate). | **yes** |
 | `data/settling.csv` | per-rung settling classification | **yes** |
-| `data/superseded_m8_r20_hllc_fo_cap600.json` | the `M = 8`, `R/Δx = 20` case **as it ran under the old 600 s cap**, kept as the evidence for raising that cap. Superseded by `case_m8_r20_hllc_fo.json`; nothing reads it or gates on it, and its own first field says all of that. See [the settling question](#the-settling-question-m--8-at-rdx--20). | **yes** |
+| `data/superseded_m8_r20_hllc_fo_cap600.json` | the `M = 8`, `R/Δx = 20` case **as it ran under the old 600 s cap**, kept as the evidence for raising that cap. Superseded by `case_m8_r20_hllc_fo.json`; nothing reads it or gates on it, and its own first field says all of that. See [the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter). | **yes** |
 | `plots/*.png` | the six committed figures (there is no shape figure) | **yes** |
 
 ### A cross-check with no case row still has to regenerate
@@ -1017,7 +1017,7 @@ IBM at `M ≥ 10`. `rusanov_fo` at the same rung ran clean and unflagged
 clearest evidence in this benchmark that the `+30–50 %` offset is **not** the
 carbuncle: the flux that does not carbuncle is just as far out.
 
-### The settling question: `M = 8` at `R/Δx = 20`
+### The settling question at `M = 8`, 40 cells across the diameter
 
 This is the one judgement call this rung had to make, and it is the open item the
 failed 30-case sweep left behind: **`M = 8` at `R/Δx = 20` was still outside the
@@ -1121,7 +1121,7 @@ averaged into a value here, and a settled carbuncle is not a value either.
 
 The caps are now `300 / 1200 / 1800 / 3600 s` at `R/Δx = 10 / 20 / 40 / 80`.
 The `R/Δx = 20` cap was **600 s** for the `M = 6` rung and was raised for this
-one; [the settling question](#the-settling-question-m--8-at-rdx--20) is the whole
+one; [the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter) is the whole
 argument, and it is an argument from data. The short version: the number of
 flow-throughs a case needs is **not** a property of the resolution alone, and a
 cap sized on `M = 6`'s 12.6 flow-throughs measures the cap rather than the flow
