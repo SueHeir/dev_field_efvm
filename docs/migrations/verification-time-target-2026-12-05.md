@@ -257,13 +257,39 @@ not hit, the run is step-for-step what it was.
 
 ## Cross-host
 
-The same NEW tree was built and its whole test suite run in release on `mini-1`
-(Apple M6, aarch64, via `~/projects/fleet/bin/mac-run`), and the full 15-case
-`bench_blast_waves` matrix plus `--gate` on `mini-2`. See the commit that
-records those logs. The OLD numbers measured on `elizabeth-hpc` for this
-comparison reproduce the `measured` rows already committed in
-`validation/manifest.toml` **to every printed digit** — which is the check that
-`elizabeth-hpc` is a valid host for the side-by-side in the first place.
+The NEW tree was built and its **whole workspace test suite** run in release on
+`mini-1` (Apple M6, aarch64, Darwin, via `~/projects/fleet/bin/mac-run`):
+
+```
+cargo test --release --workspace -- --nocapture
+...
+test result: ok. 30 passed; 0 failed   (cfd_solver lib, incl. time_target::tests)
+test result: ok. 13 passed; 0 failed   (cfd_output lib, incl. bench::tests)
+test result: ok.  3 passed; 0 failed   (tests/time_target_landing.rs)
+test result: ok.  1 passed; 0 failed   (tests/sod_exact_convergence.rs)
+test result: ok.  1 passed; 0 failed   (tests/isentropic_vortex_convergence.rs)
+test result: ok.  1 passed; 0 failed   (tests/isentropic_vortex_muscl_convergence.rs)
+test result: ok.  1 passed; 0 failed   (tests/poiseuille_channel_validation.rs)
+... 42 test binaries, every one `ok`, 0 failed anywhere
+[mac-run] exit=0 host=mini-1 wall=20s
+MAC_TESTSUITE3_RC=0
+```
+
+The two unit tests that failed on the **first** such run are worth recording
+rather than quietly fixing: `clamps_only_the_landing_step` and
+`snapshot_times_are_sorted_filtered_and_landed_on_in_order` asserted
+`clamp_dt(0.9, 0.3) == 0.1` and `== 0.05` with `assert_eq!` on `f64`. The clamp
+returns `target - t` *as computed in floating point*, and `1.0 - 0.9` is
+`0.09999999999999998`. The *tests* were wrong, not the clamp; they now assert
+that expression and that `t + dt` lands inside the tolerance. The commit that
+first added them had never been run, which is why this leg exists.
+
+The OLD numbers measured on `elizabeth-hpc` for the side-by-side reproduce the
+`measured` rows already committed in `validation/manifest.toml` **to every
+printed digit** (`5.029291e-3 / 2.774181e-3 / 1.467073e-3`, fitted `0.889`;
+`1.733831e-2 / 1.070826e-2 / 6.782218e-3`; `0.791`, `3.035e-14`) — which is the
+check that `elizabeth-hpc` is a valid host for the comparison in the first
+place, since those rows were produced elsewhere.
 
 ## What this does not cover
 

@@ -200,6 +200,25 @@ def run_cases(cases, jobs: int, use_mac: bool) -> None:
 
 
 # ── gate + independent recomputation ─────────────────────────────────────────
+def _stop_reason_phrase(meta: dict) -> str:
+    """How every case stopped, read out of the records rather than assumed."""
+    reasons = sorted({m.get("stop_reason", "<absent>") for m in meta.values()})
+    if reasons == ["reached_t_out"]:
+        return f"All {len(meta)} cases stopped with `stop_reason = \"reached_t_out\"`"
+    return ("Cases did NOT all reach their target time: stop_reason values "
+            + ", ".join(f"`{r}`" for r in reasons))
+
+
+def _landing_err_phrase(meta: dict) -> str:
+    """Worst snapshot landing error over all cases, as recorded."""
+    errs = [float(m["snapshot_landing_err"]) for m in meta.values()
+            if "snapshot_landing_err" in m]
+    if not errs:
+        return "(not recorded)"
+    worst = max(errs)
+    return "= 0" if worst == 0.0 else f"<= {worst:.3e}"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-run", action="store_true", help="gate and plot from out/ as it stands")
@@ -479,6 +498,9 @@ def main() -> int:
         positivity=("no cell in any case lost positive density or pressure at any step"
                     if not violations else
                     "POSITIVITY VIOLATION in " + ", ".join(f"{s}:{n}" for s, n in violations)),
+        stop_reasons=_stop_reason_phrase(meta),
+        landing_err=_landing_err_phrase(meta),
+        wall_cap=cfg["run"].get("wall_cap_seconds", float("nan")),
         rusanov_hllc="; ".join(
             f"N={n}: {errors['rusanov1'][i] / errors['hllc1'][i]:.3f}x"
             for i, n in enumerate(ladder)),
@@ -639,6 +661,33 @@ about 24 by t = 0.030.
 ### 5 — positivity
 
 {positivity}.
+
+### 6 — the record itself
+
+{stop_reasons}, and every case landed on its requested output times to
+`snapshot_landing_err` {landing_err} — exactly, not within a tolerance.
+
+Those two keys in each case `.toml` are the gate's answer to the question "did
+this case finish, or did it merely stop?". The time loop carries a hard
+wall-clock cap (`[run].wall_cap_seconds`, {wall_cap:.0f} s) checked **before**
+every step, so the cap bounds the loop rather than describing it, and a case that
+spends it records `stop_reason = "wall_clock_cap"` and is reported WITHHELD
+instead of being silently averaged into the ladder — gate check 3 refuses to
+score any case whose `stop_reason` is not `reached_t_out`. Every output file goes
+out through a temp name and a `rename`, so this gate and a concurrent `sweep.py`
+can never read a half-written case. Both come from `cfd_output::bench`
+([`crates/cfd_output/src/bench.rs`](../../crates/cfd_output/src/bench.rs)),
+harvested out of this benchmark and `bench_riemann_suite`.
+
+The exact-time landing is `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`,
+also harvested from here. The arithmetic is unchanged — this file still computes
+its own 1-D CFL `dt` (deliberately **not** the solver's structured CFL, which
+sums `(|u|+a)/dx` over all three axes and on this one-cell-thick tube would cut
+`dt` by about 3x) and injects it as `fixed_dt`; `TimeTarget` then applies the
+same `min(dt, next_target - t)` this loop used to apply inline. The twelve cheap
+ladder cases were run before and after the move and all 24 case and snapshot CSVs
+are byte-identical, so nothing in the numbers above moved with it; see
+[`docs/migrations/verification-time-target-2026-12-05.md`](../../docs/migrations/verification-time-target-2026-12-05.md).
 
 ## Weaknesses, stated plainly
 

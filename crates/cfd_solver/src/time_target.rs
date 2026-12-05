@@ -138,6 +138,10 @@ impl TimeTarget {
     /// `dt` truncated so the step lands on [`next_target`](Self::next_target).
     /// A non-finite or non-positive `dt` is passed through untouched — the clamp
     /// is not the right place to paper over a broken timestep.
+    // `!(dt > 0.0)` rather than `dt <= 0.0` on purpose: `NaN <= 0.0` is false, and a
+    // NaN `dt` is exactly the case that must be passed through rather than clamped.
+    // Same idiom, same reason, as the positivity scan's `!(rho > 0.0)`.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn clamp_dt(&self, t: f64, dt: f64) -> f64 {
         if !(dt > 0.0) || !dt.is_finite() {
             return dt;
@@ -243,6 +247,9 @@ pub fn advance_to_time_target(app: &mut App) -> u64 {
 /// Return `false` from the hook to stop early (a positivity tripwire, a
 /// wall-clock cap); the hook's `false` is checked after the step, so it is also
 /// "before the next step" — the cap is an upper bound on the loop either way.
+// `!(t_after > t_before)` below: a NaN clock must trip the stall panic, and
+// `NaN <= t_before` would not.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub fn advance_to_time_target_with(
     app: &mut App,
     mut after_step: impl FnMut(&mut App) -> bool,
