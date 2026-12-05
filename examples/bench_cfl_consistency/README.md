@@ -213,8 +213,10 @@ The cheapest check in the benchmark had the most expensive one's prerequisites.
 Split out (2026-12-05) it is a `smoke` gate.
 
 **Cross-target.** Measured on Elizabeths-Mac-Mini-2 (aarch64-apple-darwin,
-release) and on elizabeth-hpc (x86_64-unknown-linux-gnu, release); the
-cross-target comparison is recorded under *Reproducing* below.
+release) and on elizabeth-hpc (x86_64-unknown-linux-gnu, release). Every gated
+and every reported value is bit-identical across the two targets; the
+field-by-field comparison, and the second run's output file, are under
+*The cross-target comparison* in *Reproducing* below.
 
 ### Gate 2 — the observed order is unchanged on both meshes at matched CFL
 
@@ -420,6 +422,59 @@ cargo run --release -p dev_field_efvm \
 
 Exit status **0** PASS, **1** FAIL (ran, outside the band), **3** INCOMPLETE (a
 per-case cap was hit).
+
+### The cross-target comparison
+
+The *Cross-target* note under gate 1 above pointed here, and until 2026-12-05
+there was nothing here to point at — the two runs had been made but the
+digit-level comparison had never been written down. It is below, and
+`results_dt_mac.json` is the second run's output, committed beside
+`results_dt.json` as the evidence for it.
+
+| | host | target | produced |
+|---|---|---|---|
+| `results_dt.json` | elizabeth-hpc | `x86_64-unknown-linux-gnu` | the verdict of record; what `validation/run.sh` and CI rewrite |
+| `results_dt_mac.json` | Elizabeths-Mac-Mini-2 | `aarch64-apple-darwin` | a snapshot, read by nothing; regenerate with the command below |
+
+Both are **PASS**, worst relative `dt` difference `2.264120212060268e-16` on
+each. Comparing the two files field by field at full `{:.17e}` precision:
+
+```text
+aspect         dt_structured   dt_generic     rel_diff  h_vs_spacing_rel
+1:1:1              IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:2:4              IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:1:16             IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:1.76:0.37        IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+1:0.011:58         IDENTICAL    IDENTICAL    IDENTICAL     IDENTICAL
+```
+
+Every gated and every reported value is **bit-identical across the two
+targets**, including the one non-zero `rel_diff`. That is a stronger result
+than the gate asks for and worth stating plainly: `V / S_i`, the one place this
+gate does arithmetic the structured path does not, rounds the same way on
+Apple silicon and on x86-64, so the 1e-13 band is not absorbing a
+target-dependent difference. It is not, however, evidence about any other
+target — two is two.
+
+```sh
+# from inside the worktree, on elizabeth-hpc
+~/projects/fleet/bin/mac-run \
+  --pull examples/bench_cfl_consistency/results_dt_mac.json -- \
+  'cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement \
+     -- examples/bench_cfl_consistency/results_dt_mac.json'
+
+python3 -c '
+import json
+a=json.load(open("examples/bench_cfl_consistency/results_dt.json"))["gate1_dt_consistency"]["cases"]
+b=json.load(open("examples/bench_cfl_consistency/results_dt_mac.json"))["gate1_dt_consistency"]["cases"]
+F=("dt_structured","dt_generic","rel_diff","h_vs_spacing_rel")
+for x,y in zip(a,b):
+    print(x["aspect"], ["IDENTICAL" if repr(x[f])==repr(y[f]) else "DIFFER" for f in F])
+'
+```
+
+`wall_secs` differs between the two files, as it does between any two runs; it
+is timing, and nothing compares it.
 
 **Gate 2** needs p4est (`P4EST_PREFIX`), so `full` mode only; the Macs have no
 p4est, and it was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
