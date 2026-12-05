@@ -190,3 +190,7 @@ path = "examples/bench_cfl_consistency/main.rs"
 # p4est_multirank above: require the feature and let cargo refuse the build,
 # rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_ausm_low_mach_vortex"
+path = "examples/bench_ausm_plus_up/low_mach_vortex.rs"
