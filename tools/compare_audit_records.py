@@ -31,6 +31,9 @@ compared, including run configuration such as `max_secs`: if a case's inputs
 differ between legs then the legs are not comparable and that is itself worth
 seeing, not hiding.
 
+CSV records have no keys, so timing columns are dropped by *column name*
+(`IGNORE_COLUMNS`) and the dropped names are printed with every comparison.
+
 `--bitwise` additionally reports whole-file sha256 identity, which is the
 strictest statement and the one section 7.4 quotes ("0 of 192 cells differ").
 
@@ -69,6 +72,22 @@ IGNORE_KEYS = frozenset({
 #: records came from; an audit leg that crosses architectures cannot be, and
 #: calling that "does not reproduce" would discard a usable leg A.
 ROUNDOFF_TOL = 1e-12
+
+#: CSV *column* names that are a wall-clock timing or a host identity. A CSV
+#: has no keys, so `IGNORE_KEYS` cannot reach into one; without this list a
+#: `secs` column makes every run disagree with every other run by O(0.1) and
+#: the comparison says "material" when nothing numerical moved.
+#:
+#: Kept deliberately short, and every ignored column is PRINTED with the
+#: comparison. An ignore list is the one place in this tool where a careless
+#: addition silently weakens the check, so a reader must be able to see what
+#: was dropped without reading the source. `steps`, `reached` and every
+#: observable stay compared: a step count that moves is a real finding.
+IGNORE_COLUMNS = frozenset({
+    "secs", "seconds", "wall", "wall_s", "wall_secs", "wall_seconds",
+    "us_per_step", "steps_per_s", "cpu_s", "elapsed_s", "elapsed_seconds",
+    "host", "hostname", "arch", "timestamp", "date",
+})
 
 
 def classify(differing: int, worst: float, structural: int = 0) -> str:
@@ -114,6 +133,7 @@ class Diff:
         self.worst = 0.0         # largest relative difference seen
         self.worst_at = ""       # where that was
         self.structural: list[str] = []   # keys present on one side only
+        self.ignored: set[str] = set()    # columns dropped as timing/host
 
     def note(self, path: str, a, b) -> None:
         self.leaves += 1
@@ -151,21 +171,49 @@ def walk(a, b, d: Diff, path: str = "") -> None:
         d.note(path or "/", a, b)
 
 
+def header_of(rows: list[list[str]]) -> list[str]:
+    """The first row, if it is a header rather than data.
+
+    A row is a header when no cell in it parses as a float. Guessing wrong in
+    the other direction would be the dangerous one -- it would let a numeric
+    first row name the ignored columns -- so the test is on the whole row.
+    """
+    if not rows:
+        return []
+    for cell in rows[0]:
+        try:
+            float(cell)
+        except ValueError:
+            continue
+        return []
+    return [c.strip().lower() for c in rows[0]]
+
+
 def compare_csv(pa: Path, pb: Path, d: Diff) -> None:
     ra = list(csv.reader(pa.read_text().splitlines()))
     rb = list(csv.reader(pb.read_text().splitlines()))
     if len(ra) != len(rb):
         d.structural.append(f"row count {len(ra)} vs {len(rb)}")
         d.differing += 1
+    # Both headers must agree on which columns to drop; if they disagree the
+    # schema changed, which the column loop below reports on its own.
+    head_a, head_b = header_of(ra), header_of(rb)
+    skip = {j for j, name in enumerate(head_a)
+            if name in IGNORE_COLUMNS and j < len(head_b) and head_b[j] == name}
+    for j in sorted(skip):
+        d.ignored.add(head_a[j])
     for i, (rowa, rowb) in enumerate(zip(ra, rb)):
         if len(rowa) != len(rowb):
             d.structural.append(f"row {i}: {len(rowa)} vs {len(rowb)} columns")
             d.differing += 1
         for j, (ca, cb) in enumerate(zip(rowa, rowb)):
+            if j in skip:
+                continue
+            col = head_a[j] if j < len(head_a) else f"col{j}"
             try:
-                walk(float(ca), float(cb), d, f"row{i}col{j}")
+                walk(float(ca), float(cb), d, f"row{i}/{col}")
             except ValueError:
-                d.note(f"row{i}col{j}", ca, cb)
+                d.note(f"row{i}/{col}", ca, cb)
 
 
 def compare_file(pa: Path, pb: Path) -> Diff:
@@ -214,6 +262,7 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
     worst = 0.0
     worst_at = ""
     identical_files = 0
+    ignored: set[str] = set()
     for name in shared:
         d = compare_file(have[name], committed[name])
         same_bytes = (sha256(have[name]) == sha256(committed[name])) if bitwise else None
@@ -221,6 +270,7 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
         tot += d.leaves
         dif += d.differing
         nstruct += len(d.structural)
+        ignored |= d.ignored
         if d.worst > worst:
             worst, worst_at = d.worst, f"{name}{d.worst_at}"
         print(f"{name:34s} {d.leaves:7d} {d.differing:7d} "
@@ -231,6 +281,9 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
           f"{identical_files}/{len(shared)} files byte-identical")
     if worst_at:
         print(f"  worst at: {worst_at}")
+    if ignored:
+        print(f"  columns NOT compared (timing/host): "
+              f"{', '.join(sorted(ignored))}")
     verdict = classify(dif, worst, nstruct)
     print(f"  agreement: {verdict.upper()} "
           f"(round-off threshold {ROUNDOFF_TOL:.0e}"
@@ -238,6 +291,7 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
     return {"ran": True, "files": len(shared), "leaves": tot, "differing": dif,
             "worst": worst, "worst_at": worst_at, "class": verdict,
             "structural": nstruct,
+            "ignored_columns": sorted(ignored),
             "byte_identical": identical_files}
 
 

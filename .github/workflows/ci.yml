@@ -180,6 +180,18 @@ jobs:
         working-directory: dev_field_efvm
         run: bash ci/record-provenance-selftest.sh
 
+      # The audit's comparator is the instrument every magnitude in
+      # docs/RECORD-PROVENANCE-AUDIT-2026-12-05.md is quoted from, and its one
+      # dangerous degree of freedom is its ignore list: a wall-clock column must
+      # be dropped (otherwise every run "differs"), while `max_secs`, `steps`
+      # and every observable must not be (otherwise a benchmark whose digits
+      # moved reads as exact). These tests pin both directions. The comparator
+      # itself is a one-off tool, not part of the gate; only its arithmetic is
+      # gated here.
+      - name: Unit-test the audit comparator's ignore rules
+        working-directory: dev_field_efvm
+        run: python3 -I tools/test_compare_audit_records.py
+
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
         run: cargo test --workspace

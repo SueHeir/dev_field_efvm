@@ -32,6 +32,7 @@
 #   WORKDIR   scratch directory (never /tmp on elizabeth-hpc: that is tmpfs)
 #   GIT_URL   clone source for the exports; reused if already cloned
 #   BENCH     bench_oblique_shock | bench_sedov_blast | bench_prandtl_meyer
+#             | bench_local_time_stepping | bench_riemann_suite
 #   REV       any revision; `HEAD` means the clone's default branch tip
 #
 # Exit 0 if every requested (bench, rev) built and ran. A non-zero case exit is
@@ -54,13 +55,21 @@ else
   git -C "$REPO" fetch --quiet --all || true
 fi
 
-# One shared target dir. Cargo keys a path dependency's fingerprint on its path,
-# so two exports of different revisions are distinct package instances and
-# cannot be confused for one another; sharing only reuses the registry and git
-# dependencies, which is the expensive part. The binary hash is printed per
-# revision precisely so a reader can check that two revisions did not somehow
-# produce the same bytes.
-export CARGO_TARGET_DIR=$WORK/target-shared
+# One target directory PER REVISION, not one shared across revisions.
+#
+# The first version of this script shared `$WORK/target-shared`, on the
+# argument that cargo keys a path dependency's fingerprint on its path and so
+# cannot confuse two exports. That argument was wrong in practice: on a cold
+# cache on `mini-2` the leg B build failed with
+# `error[E0432]: unresolved import cfd_solver::TimeTarget` at a revision that
+# declares and re-exports exactly that item, and which built fine minutes later
+# on another host. It cost the first run of this audit both of its Mac leg Bs.
+# A per-revision target dir costs a full rebuild per revision and removes the
+# whole class of failure; the registry and git dependency caches are still
+# shared through `CARGO_HOME`, which is the expensive part anyway.
+#
+# The binary hash is printed per revision precisely so a reader can check that
+# two revisions did not somehow produce the same bytes.
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-6}
 
 # Which binary each benchmark needs, and which cases it has. The case lists are
@@ -68,9 +77,11 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-6}
 # where noted -- an omission is recorded in the audit document as WITHHELD
 # rather than quietly dropped.
 case "$BENCH" in
-  bench_oblique_shock)  BIN=bench_oblique_shock ;;
-  bench_sedov_blast)    BIN=bench_sedov_blast ;;
-  bench_prandtl_meyer)  BIN=bench_prandtl_meyer ;;
+  bench_oblique_shock)         BIN=bench_oblique_shock ;;
+  bench_sedov_blast)           BIN=bench_sedov_blast ;;
+  bench_prandtl_meyer)         BIN=bench_prandtl_meyer ;;
+  bench_local_time_stepping)   BIN=bench_local_time_stepping ;;
+  bench_riemann_suite)         BIN=riemann_suite ;;
   *) echo "audit: no case list for $BENCH" >&2; exit 64 ;;
 esac
 
@@ -94,6 +105,20 @@ rdepfix_n400|--n 400 --mesh uniform --flux hllc1 --rdep-abs 0.05
 # re-run of the sweep, and the omitted rungs are recorded as WITHHELD.
 PM_CASES="m3_t20 grid_n48 grid_n96 shakedown_n64"
 
+# `bench_local_time_stepping` is the whole committed record set in one
+# invocation: `--case all` writes every `data/*.csv` the benchmark commits,
+# including `summary.csv`. The flags are the ones `sweep.py --run` passes, so
+# the audit runs the benchmark's own configuration and not a variant of it.
+# Its total solver time is ~30 s (see the committed `data/summary.csv`), which
+# makes it the cheapest full-record-set leg in this audit.
+LTS_FLAGS="--case all --max-secs 600 --rel-tol 1e-8 --n-wedge 60 --n-billig 20"
+
+# `bench_riemann_suite` commits a single `results.json` that its `--gate` pass
+# derives from 40 per-case JSONs under `out/` -- and `out/` is NOT committed.
+# So reproducing the committed record means running the whole matrix (5 tests x
+# 2 schemes x 4 rungs, all 1-D) and then re-gating. `--all` is the benchmark's
+# own matrix driver, so the matrix is the config's, not this script's.
+
 rc=0
 for REV in "$@"; do
   SHORT=$(git -C "$REPO" rev-parse --short "$REV") || { rc=2; continue; }
@@ -105,8 +130,10 @@ for REV in "$@"; do
   LOG=$WORK/logs/${BENCH}_${SHORT}.log
   OUT=$WORK/produced/$SHORT/$BENCH
   mkdir -p "$OUT"
+  export CARGO_TARGET_DIR=$WORK/target-$SHORT
   {
     echo "=== $BENCH at $SHORT on $(uname -m)-$(uname -s), host ${MAC_RUN_HOST:-$(hostname -s)}"
+    echo "=== CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
     cargo -V; rustc -V
     cd "$EX" || exit 2
     cargo build --release -p dev_field_efvm --bin "$BIN" || exit 3
@@ -128,6 +155,21 @@ for REV in "$@"; do
           "$B" --label "$label" $flags --max-secs 900 --out "$OUT/$label.json" || bad=1
         done <<< "$SEDOV_CASES"
         [ "$bad" -eq 0 ]
+        ;;
+      bench_local_time_stepping)
+        # shellcheck disable=SC2086
+        "$B" $LTS_FLAGS --out "$OUT" | tee "$OUT/gate.log"
+        ;;
+      bench_riemann_suite)
+        CFG=examples/bench_riemann_suite/config.toml
+        ODIR=$EX/examples/bench_riemann_suite/audit_out
+        mkdir -p "$ODIR"
+        "$B" "$CFG" --all --out-dir "$ODIR" || exit 4
+        # `--gate` writes results.json next to the config, inside the throwaway
+        # export -- never into a tracked record directory.
+        "$B" "$CFG" --gate --out-dir "$ODIR" || true
+        cp -a "$ODIR"/. "$OUT"/ 2>/dev/null
+        cp -a examples/bench_riemann_suite/results.json "$OUT"/ 2>/dev/null
         ;;
       bench_prandtl_meyer)
         mkdir -p examples/bench_prandtl_meyer/audit_out

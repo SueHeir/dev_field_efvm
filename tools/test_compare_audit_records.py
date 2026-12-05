@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Unit tests for `tools/compare_audit_records.py`.
+
+Run from the repository root (no pytest, no dependencies):
+
+    python3 -I tools/test_compare_audit_records.py
+
+The comparator is the instrument the audit's magnitudes are quoted from, so the
+tests that matter most are the ones that pin down what it *refuses* to ignore.
+A comparator with a generous ignore list reports "exact" for a benchmark whose
+digits moved, which is precisely the failure this whole change exists to stop:
+
+* `max_secs`, `steps`, `n` and every observable stay compared, because a run
+  configuration or a step count that moved is itself a finding;
+* only a short, named set of wall-clock and host columns is dropped, and the
+  dropped names are reported;
+* a numeric first row is not mistaken for a header, so no data row can name
+  the columns to drop.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "cmp_audit", Path(__file__).resolve().parent / "compare_audit_records.py")
+cmp_audit = importlib.util.module_from_spec(_spec)
+assert _spec.loader is not None
+_spec.loader.exec_module(cmp_audit)
+
+
+def diff_json(a: dict, b: dict) -> cmp_audit.Diff:
+    d = cmp_audit.Diff()
+    cmp_audit.walk(a, b, d)
+    return d
+
+
+def diff_csv(text_a: str, text_b: str) -> cmp_audit.Diff:
+    d = cmp_audit.Diff()
+    with tempfile.TemporaryDirectory() as td:
+        pa, pb = Path(td) / "a.csv", Path(td) / "b.csv"
+        pa.write_text(text_a)
+        pb.write_text(text_b)
+        cmp_audit.compare_csv(pa, pb, d)
+    return d
+
+
+class TestClassify(unittest.TestCase):
+    def test_no_difference_is_exact(self):
+        self.assertEqual(cmp_audit.classify(0, 0.0), "exact")
+
+    def test_below_threshold_is_roundoff(self):
+        self.assertEqual(cmp_audit.classify(3, 1e-15), "roundoff")
+
+    def test_above_threshold_is_material(self):
+        self.assertEqual(cmp_audit.classify(3, 1e-6), "material")
+
+    def test_all_differences_structural_is_schema_not_material(self):
+        # A record that gained a field has identical digits. Calling that
+        # "material" sends somebody to re-run a benchmark that is fine.
+        self.assertEqual(cmp_audit.classify(2, 0.0, structural=2), "schema")
+
+    def test_threshold_is_the_published_one(self):
+        self.assertEqual(cmp_audit.ROUNDOFF_TOL, 1e-12)
+
+
+class TestRelerr(unittest.TestCase):
+    def test_equal_is_zero(self):
+        self.assertEqual(cmp_audit.relerr(1.25, 1.25), 0.0)
+
+    def test_both_zero_is_zero(self):
+        self.assertEqual(cmp_audit.relerr(0.0, 0.0), 0.0)
+
+    def test_nan_matches_nan(self):
+        self.assertEqual(cmp_audit.relerr(float("nan"), float("nan")), 0.0)
+
+    def test_sign_flip_is_order_one(self):
+        self.assertAlmostEqual(cmp_audit.relerr(-1.0, 1.0), 2.0)
+
+    def test_scaled_by_the_larger_magnitude(self):
+        self.assertAlmostEqual(cmp_audit.relerr(1.0, 1.0 + 1e-9), 1e-9, places=15)
+
+
+class TestJsonIgnores(unittest.TestCase):
+    def test_host_and_wall_time_are_ignored(self):
+        d = diff_json({"host": "mini-2", "wall_seconds": 1.0, "eps": 0.5},
+                      {"host": "elizabeth-hpc", "wall_seconds": 9.0, "eps": 0.5})
+        self.assertEqual(d.differing, 0)
+        self.assertEqual(d.leaves, 1)
+
+    def test_max_secs_is_NOT_ignored(self):
+        # Run configuration is an input. If it moved, the cases are not the
+        # same cases, and the comparison must say so rather than hide it.
+        d = diff_json({"max_secs": 900.0}, {"max_secs": 600.0})
+        self.assertEqual(d.differing, 1)
+
+    def test_steps_is_NOT_ignored(self):
+        d = diff_json({"steps": 2025}, {"steps": 2026})
+        self.assertEqual(d.differing, 1)
+
+    def test_a_missing_key_is_structural_not_silent(self):
+        d = diff_json({"eps": 0.5}, {"eps": 0.5, "new_field": 3})
+        self.assertEqual(d.differing, 1)
+        self.assertEqual(len(d.structural), 1)
+
+    def test_list_length_mismatch_is_structural(self):
+        d = diff_json({"xs": [1, 2]}, {"xs": [1, 2, 3]})
+        self.assertEqual(len(d.structural), 1)
+
+    def test_string_mismatch_counts_as_structural(self):
+        d = diff_json({"verdict": "PASS"}, {"verdict": "FAIL"})
+        self.assertEqual(d.differing, 1)
+        self.assertEqual(len(d.structural), 1)
+
+
+class TestCsvColumnIgnores(unittest.TestCase):
+    HEAD = "case,n,mode,steps,secs,observable\n"
+
+    def test_a_secs_column_alone_does_not_make_a_run_differ(self):
+        d = diff_csv(self.HEAD + "wedge,60,global,2025,4.4706,32.331893\n",
+                     self.HEAD + "wedge,60,global,2025,9.9999,32.331893\n")
+        self.assertEqual(d.differing, 0)
+        self.assertEqual(d.ignored, {"secs"})
+
+    def test_an_observable_change_is_still_caught(self):
+        d = diff_csv(self.HEAD + "wedge,60,global,2025,4.4706,32.331893\n",
+                     self.HEAD + "wedge,60,global,2025,4.4706,32.4\n")
+        self.assertEqual(d.differing, 1)
+        self.assertEqual(cmp_audit.classify(d.differing, d.worst), "material")
+
+    def test_a_step_count_change_is_still_caught(self):
+        d = diff_csv(self.HEAD + "wedge,60,global,2025,4.4706,32.331893\n",
+                     self.HEAD + "wedge,60,global,1999,4.4706,32.331893\n")
+        self.assertEqual(d.differing, 1)
+
+    def test_nothing_is_ignored_when_there_is_no_header(self):
+        # A numeric first row must not be read as a header: otherwise a data
+        # row could name the columns to drop.
+        d = diff_csv("1,2,3\n4,5,6\n", "1,2,3\n4,5,99\n")
+        self.assertEqual(d.ignored, set())
+        self.assertEqual(d.differing, 1)
+
+    def test_ignore_needs_both_sides_to_agree_on_the_column(self):
+        # If the two headers disagree, the schema changed; dropping a column
+        # by position would then compare the wrong pairs silently.
+        d = diff_csv("a,secs\n1,2\n", "a,eps\n1,3\n")
+        self.assertEqual(d.ignored, set())
+        self.assertGreaterEqual(d.differing, 1)
+
+    def test_the_ignore_list_stays_small_and_is_only_time_or_host(self):
+        allowed_substrings = ("sec", "wall", "elapsed", "cpu", "step", "host",
+                              "arch", "time", "date")
+        for name in cmp_audit.IGNORE_COLUMNS:
+            self.assertTrue(any(s in name for s in allowed_substrings),
+                            f"{name!r} is not obviously a timing or host column")
+        self.assertLess(len(cmp_audit.IGNORE_COLUMNS), 20)
+
+    def test_row_count_mismatch_is_reported(self):
+        d = diff_csv(self.HEAD + "a,1,g,1,1,1\n", self.HEAD)
+        self.assertTrue(any("row count" in s for s in d.structural))
+
+
+class TestWholeFileComparison(unittest.TestCase):
+    def test_unparsed_format_falls_back_to_bytes(self):
+        with tempfile.TemporaryDirectory() as td:
+            pa, pb = Path(td) / "a.dat", Path(td) / "b.dat"
+            pa.write_bytes(b"\x00\x01")
+            pb.write_bytes(b"\x00\x02")
+            d = cmp_audit.compare_file(pa, pb)
+        self.assertEqual(d.differing, 1)
+
+    def test_json_records_compare_as_json(self):
+        with tempfile.TemporaryDirectory() as td:
+            pa, pb = Path(td) / "a.json", Path(td) / "b.json"
+            pa.write_text(json.dumps({"eps": 1.0, "host": "x"}))
+            pb.write_text(json.dumps({"eps": 1.0, "host": "y"}))
+            d = cmp_audit.compare_file(pa, pb)
+        self.assertEqual(d.differing, 0)
+
+    def test_the_stamp_itself_is_never_a_record(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "records.provenance.json").write_text("{}")
+            (root / "real.json").write_text("{}")
+            self.assertEqual(sorted(cmp_audit.index(root)), ["real.json"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

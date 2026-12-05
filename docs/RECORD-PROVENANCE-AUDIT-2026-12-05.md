@@ -96,7 +96,7 @@ Linux), scored by `tools/compare_audit_records.py`:
 
 | leg | compared values | differing | worst relative difference | class |
 |---|---:|---:|---:|---|
-| A (at `8bce9f5`) | 2238 | 7 | `2.82e-16` | reproduces, to f64 round-off |
+| A (at `8bce9f5`) | 2238 | 1 | `2.82e-16` | reproduces, to f64 round-off |
 | B (today's tree) | 2238 | 685 | `9.998e-01` | **material** |
 
 Leg A agrees to `2.82e-16` — the f64 round-off floor — from a *different*
