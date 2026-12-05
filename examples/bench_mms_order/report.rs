@@ -93,8 +93,8 @@ impl Acc {
     pub fn norms(&self) -> [[f64; 3]; 4] {
         let inv = if self.vol > 0.0 { 1.0 / self.vol } else { 0.0 };
         let mut out = [[0.0; 3]; 4];
-        for i in 0..4 {
-            out[i] = [self.sum_abs[i] * inv, (self.sum_sq[i] * inv).sqrt(), self.max_abs[i]];
+        for (i, o) in out.iter_mut().enumerate() {
+            *o = [self.sum_abs[i] * inv, (self.sum_sq[i] * inv).sqrt(), self.max_abs[i]];
         }
         out
     }

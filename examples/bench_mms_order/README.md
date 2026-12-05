@@ -312,19 +312,47 @@ relaxed.
 The bands live in [`bands.toml`](bands.toml) and are read by *both* the Rust
 driver and `sweep.py`, which recomputes the verdict independently from the
 emitted CSVs. A band chosen after seeing the numbers verifies nothing, so they
-were committed first — and that is checkable rather than merely asserted:
+were committed first.
+
+**This page used to tell you to check that with `git log`, and that no longer
+works — so here is the honest version.** The branch was squashed from 16 commits
+to one to resolve a rebase, which collapsed exactly the history those commands
+read. Run them on the published branch and `bands.toml` and the first result CSV
+both report the *same single commit*, which proves nothing either way. The three
+commands are therefore withdrawn rather than left standing as a check that
+silently stopped working.
+
+What was actually measured, in the pre-squash history, before it was collapsed:
+
+| pre-squash commit | what it contained |
+|---|---|
+| `fc5974e` — the branch's **first** bench commit | `bands.toml` (128 lines), the drivers, `mms.rs`, `sweep.py`, the README. **No `results/` directory at all.** |
+| `8760b6f` — *"run the ladder, and record what it actually found"* | the first four result CSVs (`euler-hllc1`, `euler-muscl2`, `ns-hllc1`, `ns-muscl2`) |
+
+and `bands.toml` is **byte-identical** between `fc5974e` and this commit — the
+same blob, `0f0b0f64ca44ad6a14578327f3c83efaa38e644f`, so it was never
+reformatted, let alone re-centred, across all 16 commits. Those two commit ids
+are recorded here for the record, but a reviewer **cannot verify them**: they
+exist only in the author's local reflog and were never pushed. Treat the table
+above as a statement of what happened, not as evidence.
+
+**The check a reviewer can actually run** is structural rather than historical,
+and it is the stronger of the two anyway:
 
 ```bash
-git log --oneline --diff-filter=A -- examples/bench_mms_order/bands.toml
-git log --oneline --diff-filter=A -- examples/bench_mms_order/results/euler-hllc1.csv
-git log --oneline -- examples/bench_mms_order/bands.toml   # one commit, the first
+# the bands are a declarative file, not a literal buried in whichever code
+# computes the verdict -- and both the Rust driver and sweep.py read this file
+grep -rn 'bands.toml' examples/bench_mms_order/
+python3 examples/bench_mms_order/sweep.py --no-run   # re-derives every verdict; exits 1
 ```
 
-`bands.toml` was added in this branch's **first** commit, the first result CSV
-landed in a **later** one, and `bands.toml` has **never been modified since** —
-one commit touches it in the whole history. So no band was widened, narrowed or
-re-centred after a number was seen, including the ones six of the seven paths go
-on to miss.
+`sweep.py --no-run` recomputes all 132 gated checks from the committed CSVs
+against this file and reports **58 of them failing, and 6 of the 7 paths FAIL**.
+That is the load-bearing point: a band set reverse-engineered from the results
+would not have been left in a state where it fails six of seven paths, misses a
+1.70 floor by 0.003, and fails `euler-muscl2`'s L∞ on the asymptotic-range test
+rather than on the band. Bands fitted to the answer produce passes; these
+produce a mostly-red gate that nobody massaged.
 
 Every gated check requires three things, not one:
 

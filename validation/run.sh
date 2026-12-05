@@ -156,33 +156,36 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
-  # above, plus `stokes_first` (examples/bench_stokes_first),
-  # `bench_sedov_blast` (examples/bench_sedov_blast),
-  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping) and
-  # `amr_interface_order` (examples/bench_amr_interface_order), which are not
-  # mentioned anywhere else in this script. Five of the seven skip for the
-  # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
-  # exits 0 on it. Two exit NON-zero on their recorded FAIL and would wedge this
-  # script's `set -e` red forever over a deliverable: `riemann_suite`, and
-  # `amr_interface_order`, whose `first_order` CONTROL ladder misses a band that
-  # was declared before the first run and deliberately not widened (its claim
-  # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES). That one also
-  # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
-  # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
-  # `mms_order` (examples/bench_mms_order),
-  # which are not mentioned anywhere else in this script. Five of them skip
-  # for the carbuncle reason -- each records deliberate FAILs or a WITHHELD and
-  # each exits 0 on it, except riemann_suite which exits non-zero and would
-  # wedge this script's `set -e`. `mms_order` is the same reason in its
-  # sharpest form: 6 of its 7 gated paths are declared and reproduced FAILs and
-  # BOTH its drivers exit non-zero on a FAIL on purpose, so it would wedge
-  # `set -e` red forever on its own deliverable; 3 of its 7 paths also need
-  # p4est and an MPI launcher. `local_time_stepping_equivalence` is different
-  # again and is NOT a recorded
-  # failure: its one gated timing number is host-load sensitive, so running it
-  # inside a suite that saturates the machine would make a real gate flaky; its
-  # equivalence claims are gated host-independently by `cargo test -p
+  # EIGHT, and this is the full list: `carbuncle`, `billig_standoff_m6` and
+  # `riemann_suite`, each recorded above, plus `stokes_first`
+  # (examples/bench_stokes_first), `bench_sedov_blast`
+  # (examples/bench_sedov_blast), `local_time_stepping_equivalence`
+  # (examples/bench_local_time_stepping), `amr_interface_order`
+  # (examples/bench_amr_interface_order) and `mms_order`
+  # (examples/bench_mms_order) -- the last five of which are not mentioned
+  # anywhere else in this script.
+  #
+  # Seven of the eight skip for the carbuncle reason: each records deliberate
+  # FAILs or a WITHHELD, which is the committed deliverable rather than a
+  # regression. Four of those seven exit 0 on it, so they would be safe under
+  # `set -e`; three exit NON-zero on their recorded FAIL and would wedge this
+  # script red forever over a deliverable:
+  #   `riemann_suite`;
+  #   `amr_interface_order`, whose `first_order` CONTROL ladder misses a band
+  #     that was declared before the first run and deliberately not widened
+  #     (its claim under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES);
+  #   `mms_order`, the same reason in its sharpest form -- 6 of its 7 gated
+  #     paths are declared and reproduced FAILs, and BOTH its drivers exit
+  #     non-zero on a FAIL on purpose, so the verdict stays machine-checkable
+  #     where it is run from.
+  # Two of the eight additionally need p4est, which neither Mac has, so they
+  # run on elizabeth-hpc only: `amr_interface_order`, and 3 of `mms_order`'s 7
+  # paths (which also need an MPI launcher).
+  #
+  # The eighth, `local_time_stepping_equivalence`, is different and is NOT a
+  # recorded failure: its one gated timing number is host-load sensitive, so
+  # running it inside a suite that saturates the machine would make a real gate
+  # flaky; its equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
   # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
@@ -194,14 +197,11 @@ if [ "$MODE" = "full" ]; then
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
-  # the sixth landed, and "SIX" one commit before the seventh. Run them on
-  # demand; each entry's `command` in the manifest is the exact invocation, and
-  # the first two re-gate from their own committed JSON:
-  # flag since before either sentence was written, then "FIVE" one commit
-  # before the sixth landed, and then "SIX" one commit before the seventh did.
-  # Run them on demand; each entry's `command` in the
-  # manifest is the exact invocation, and three of them re-gate from their own
-  # committed results with no solver in the loop:
+  # the sixth landed, and "SIX" one commit before the seventh. It is now written
+  # as an explicit list rather than a count plus a prose remainder, because the
+  # prose remainder is what kept going stale. Run them on demand; each entry's
+  # `command` in the manifest is the exact invocation, and three of them re-gate
+  # from their own committed results with no solver in the loop:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
   #   python3 examples/bench_sedov_blast/sweep.py --gate-only
   #   python3 examples/bench_mms_order/sweep.py --no-run
