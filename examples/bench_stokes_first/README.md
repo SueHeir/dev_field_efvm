@@ -335,7 +335,7 @@ Walking the ladder from the coarsest `dt`:
    only grows as `dt` falls, so a ladder cannot climb back off the floor.
 2. **A stall *above* the floor → FAIL, never a discard.** If `d_k ≥ 10⁻¹²` but
    the decay ratio `r_k = d_{k−1}/d_k` is below **4**, the scheme has stopped
-   converging while still three decades clear of round-off. That is a real defect,
+   converging while still above the declared floor. That is a real defect,
    not arithmetic, and the gate **fails** with `r_k` and `log₂ r_k`. This is the
    clause that stops the rule from being a way to make a bad ladder pass.
 3. **At least 3 rungs must survive**, otherwise the gate is **WITHHELD** at that
@@ -507,9 +507,9 @@ benchmark's own reduction.
 
 All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini`
 (mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
-`1446a26` — recorded in `out/json/provenance.json` and re-checked on every run
-(§4). Wall clock per case: 0.051 s (`ny = 16`, coarsest `dt`) to 70.2 s
-(`ny = 512`), 156 s of compute in total, so the 900 s / 2400 s caps were never
+`824bd57` — recorded in `out/json/provenance.json` and re-checked on every run
+(§4). Wall clock per case: 0.043 s (`ny = 16`, coarsest `dt`) to 67.4 s
+(`ny = 512`), 150 s of compute in total, so the 900 s / 2400 s caps were never
 approached. **Only one
 Mac was used** for the gated set, which is not the intent: mini-2 was saturated by
 another fleet job when the buckets were dispatched and `mac-run --host auto`
@@ -647,7 +647,7 @@ on a dotted segment, below a dash-dotted line at `10⁻¹²`, so the figure show
 was excluded and why rather than quietly omitting it.
 
 Guards on the six `ny = 16` levels: `stop_reason == "complete"` everywhere, wall
-clock 0.051 s to 0.483 s against a 900 s cap; worst `erfc` self-check residual
+clock 0.043 s to 0.460 s against a 900 s cap; worst `erfc` self-check residual
 `1.780e-10` (band `1e-9`); `MovingNoSlipWall` vs the shipped
 `cfd_boundary::NoSlipWall` exactly `0.0` on every conserved component;
 `max u_top/U = 5.8822e-6` against the `10⁻⁵` band — the tightest guard in the

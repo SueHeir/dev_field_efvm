@@ -3,7 +3,7 @@
 bench_stokes_first — independent re-check of every gate
 ==============================================================================
 hosts: Elizabeths-Mac-Mini   arch: aarch64
-         provenance: records produced at 1446a26; this tree is at 1446a26 — result-bearing source UNCHANGED since compared on 5 path(s): Cargo.lock, Cargo.toml, crates, examples/bench_stokes_first/common.rs, examples/bench_stokes_first/main.rs
+         provenance: records produced at 824bd57; this tree is at 824bd57 — result-bearing source UNCHANGED since compared on 5 path(s): Cargo.lock, Cargo.toml, crates, examples/bench_stokes_first/common.rs, examples/bench_stokes_first/main.rs
 Gate 1 — spatial order on a 4-level wall-normal ladder
   [PASS] ny=64 completed: stop_reason='complete'
   [PASS] ny=64 erfc reference: worst self-check residual 1.780e-10 < 1e-09
