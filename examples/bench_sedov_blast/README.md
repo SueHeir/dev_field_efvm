@@ -728,9 +728,15 @@ times were not comparable row to row. This rerun put **all 13 cases on
 the first time.
 
 - **Tree.** Rebased onto `origin/main` `10ed87a` *before* the sweep, so nothing
-  here predates the current solver. On that tree and host,
-  `cargo build --release --workspace` is clean and
-  `cargo test --release --workspace` reports **170 passed, 0 failed, 3 ignored over 49 test binaries**.
+  here predates the current solver, and onto `9d2bc18` after it. On both of
+  those trees, on this host, `cargo build --release --workspace` is clean and
+  `cargo test --release --workspace` reports **170 passed, 0 failed, 3 ignored
+  over 49 test binaries**. The second rebase was checked rather than assumed:
+  `hllc_n100` and `hllc_n200` were rerun from scratch on the `9d2bc18` tree and
+  came back **byte-identical to the committed JSON in every field except
+  `wall_seconds`** (0.74 s → 0.42 s and 11.96 s → 6.13 s, the Mac being less
+  loaded by then). Nothing in `9d2bc18` moves this benchmark; the only
+  `cfd_solver` change in it is a doc comment.
 - **Build.** `cargo build --release --bin bench_sedov_blast` on mini-2,
   2026-12-05, Rust stable 1.100.1, 7.87 s against the shared `sccache`.
 - **Runs.** All 13 cases, `--max-secs 3600` each, **6 concurrent** on mini-2's
