@@ -79,7 +79,52 @@ from _sweeplib import provenance as prov  # noqa: E402
 # the records were produced; the audit says by how much, where it was measured.
 # Delete an entry when its benchmark has been re-run and re-stamped — and the
 # gate will tell you to, because a matching fingerprint under grace is an error.
-GRACE: dict[str, tuple[str, str]] = {}
+GRACE: dict[str, tuple[str, str]] = {
+    # All ten entries were added on the day the gate landed, because the audit
+    # found that all ten had already drifted -- the defect is repo-wide, not
+    # specific to bench_stokes_first. Each reason names the fingerprinted paths
+    # that moved. Re-running a benchmark and re-stamping it is a goal of its
+    # own, per benchmark, because each needs its own band re-scored by its own
+    # sweep.py and this gate must never be the thing that re-runs it.
+    "bench_stokes_first": (
+        "crates/, Cargo.toml and Cargo.lock moved since 8c4b0f3; this is the "
+        "benchmark that measured the defect (README 7.4) and the audit "
+        "re-confirmed a worst relative difference of 9.998e-01",
+        "cfd-efvm-stokes-first-rerun-and-restamp"),
+    "bench_billig_standoff": (
+        "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
+        "faef02b, and already differed at the merge that landed the records",
+        "cfd-efvm-billig-standoff-rerun-and-restamp"),
+    "bench_carbuncle": (
+        "crates/, Cargo.toml, Cargo.lock and cylinder_carbuncle.rs moved since "
+        "c621aaa",
+        "cfd-efvm-carbuncle-rerun-and-restamp"),
+    "bench_cfl_consistency": (
+        "crates/, Cargo.toml and Cargo.lock moved since d81ac36",
+        "cfd-efvm-cfl-consistency-rerun-and-restamp"),
+    "bench_local_time_stepping": (
+        "Cargo.toml moved since f3c2f6c; crates/ did not, so this is the "
+        "mildest case in the audit and the cheapest to retire",
+        "cfd-efvm-local-time-stepping-rerun-and-restamp"),
+    "bench_oblique_shock": (
+        "crates/, Cargo.toml, Cargo.lock and oblique.rs moved since 13ac61e, "
+        "and already differed at the merge that landed the records",
+        "cfd-efvm-oblique-shock-rerun-and-restamp"),
+    "bench_prandtl_meyer": (
+        "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
+        "9fb1a2c, and already differed at the merge that landed the records",
+        "cfd-efvm-prandtl-meyer-rerun-and-restamp"),
+    "bench_riemann_suite": (
+        "crates/, Cargo.toml and Cargo.lock moved since 6f36de1",
+        "cfd-efvm-riemann-suite-rerun-and-restamp"),
+    "bench_sedov_blast": (
+        "crates/, Cargo.toml and Cargo.lock moved since 8953c30",
+        "cfd-efvm-sedov-blast-rerun-and-restamp"),
+    "bench_verification": (
+        "crates/, Cargo.toml and Cargo.lock moved since 9f4fce4; this one "
+        "carries the VERIFICATION.md conservation and rank-invariance records",
+        "cfd-efvm-verification-rerun-and-restamp"),
+}
 
 
 def main() -> int:
