@@ -183,28 +183,126 @@ pub fn flux_system<M: FvMesh>(
 pub struct MusclSlopes(pub Vec<[ConsVar; 3]>);
 
 /// Which TVD slope limiter [`compute_slopes_system`] applies to the forward/
-/// backward differences. Both are 2nd-order TVD limiters; they differ in how much
-/// they clip near extrema, which sets the scheme's *effective* order on smooth
-/// flows:
-/// - [`Minmod`](SlopeLimiter::Minmod) — the most diffusive TVD limiter: it takes
-///   the smaller-magnitude one-sided difference and **zeros the slope at every
-///   smooth extremum**, so on a smooth field it degrades the formal 2nd order to
-///   ≈1.6 in L1 (the extremum is clipped to piecewise-constant). Most robust near
-///   strong shocks.
-/// - [`MonotonizedCentral`](SlopeLimiter::MonotonizedCentral) — van Leer's MC
-///   limiter: the central difference bounded by twice each one-sided difference.
-///   Still TVD, but it only clips where a genuine over/undershoot would occur, so
-///   it preserves the reconstruction's **full 2nd-order** accuracy on smooth flows
-///   (≈2.0 in L1 on the isentropic vortex — see the order gate).
+/// backward differences. All five are 2nd-order TVD limiters in Sweby's sense
+/// (Sweby, *SIAM J. Numer. Anal.* 21 (1984) 995–1011): written as a flux-limiter
+/// function `φ(r)` of the ratio of one-sided differences `r = a/b`, each satisfies
+/// `0 ≤ φ(r) ≤ min(2r, 2)` and `φ(1) = 1`. They differ in *where inside* that
+/// region they sit, which sets how much they clip near extrema and therefore the
+/// scheme's *effective* order and dissipation:
 ///
-/// Default is [`Minmod`](SlopeLimiter::Minmod), preserving the historical scheme;
-/// choose `MonotonizedCentral` when 2nd-order accuracy on smooth flow matters more
-/// than maximal shock robustness.
+/// - [`Minmod`](SlopeLimiter::Minmod) — `φ = max(0, min(1, r))`, the lower edge of
+///   the TVD region and the most diffusive choice: it takes the smaller-magnitude
+///   one-sided difference and **zeros the slope at every smooth extremum**, so on
+///   a smooth field it degrades the formal 2nd order to ≈1.6 in L1. Most robust
+///   near strong shocks.
+/// - [`VanAlbada`](SlopeLimiter::VanAlbada) — `φ = (r² + r)/(r² + 1)` for `r > 0`
+///   (van Albada, van Leer & Roberts, *Astron. Astrophys.* 108 (1982) 76–84). A
+///   smooth (differentiable) limiter, strictly interior to the TVD region
+///   (`max φ ≈ 1.207`), slightly less dissipative than minmod.
+/// - [`VanLeer`](SlopeLimiter::VanLeer) — `φ = 2r/(1 + r)` for `r > 0`
+///   (van Leer, *J. Comput. Phys.* 14 (1974) 361–370), i.e. the **harmonic mean**
+///   of the two one-sided differences. Smooth, symmetric, interior to the TVD
+///   region, and the limiter Druguet, Candler & Nompelis (*AIAA J.* 43(3) (2005)
+///   616–623) name as "the best choice" for the Mach-8 double cone.
+/// - [`MonotonizedCentral`](SlopeLimiter::MonotonizedCentral) — van Leer's MC
+///   limiter, `φ = max(0, min(2r, (1 + r)/2, 2))`: the central difference bounded
+///   by twice each one-sided difference. Preserves the reconstruction's **full
+///   2nd-order** accuracy on smooth flows (≈2.0 in L1 on the isentropic vortex —
+///   see the order gate).
+/// - [`Superbee`](SlopeLimiter::Superbee) — `φ = max(0, min(2r, 1), min(r, 2))`
+///   (Roe, *Ann. Rev. Fluid Mech.* 18 (1986) 337–365), the **upper** edge of the
+///   TVD region and the least dissipative choice: it compresses discontinuities
+///   onto 1–2 cells. Druguet et al. rank it least dissipative on the double cone
+///   but warn it "may introduce undesired spatial oscillations"; it also squares
+///   off smooth profiles (artificial steepening).
+///
+/// Default is [`Minmod`](SlopeLimiter::Minmod), preserving the historical scheme.
+/// See `examples/VERIFICATION.md` for the measured L1/order comparison across all
+/// five on Sod, Toro 1–5, Shu–Osher and Woodward–Colella.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum SlopeLimiter {
     #[default]
     Minmod,
+    VanAlbada,
+    VanLeer,
     MonotonizedCentral,
+    Superbee,
+}
+
+impl SlopeLimiter {
+    /// Every selectable limiter, ordered from most to least dissipative (the
+    /// ordering Druguet et al. 2005 §VI report for the double-cone separation
+    /// length: minmod < van Albada < van Leer < superbee; MC sits between van Leer
+    /// and superbee by construction, since its `φ` is pointwise ≥ van Leer's).
+    /// Lets a sweep iterate the whole suite without hard-coding names.
+    pub const ALL: [SlopeLimiter; 5] = [
+        SlopeLimiter::Minmod,
+        SlopeLimiter::VanAlbada,
+        SlopeLimiter::VanLeer,
+        SlopeLimiter::MonotonizedCentral,
+        SlopeLimiter::Superbee,
+    ];
+
+    /// Stable lowercase key, for config files, CLI flags and output filenames.
+    pub fn key(self) -> &'static str {
+        match self {
+            SlopeLimiter::Minmod => "minmod",
+            SlopeLimiter::VanAlbada => "van_albada",
+            SlopeLimiter::VanLeer => "van_leer",
+            SlopeLimiter::MonotonizedCentral => "mc",
+            SlopeLimiter::Superbee => "superbee",
+        }
+    }
+
+    /// Inverse of [`key`](SlopeLimiter::key). `None` for an unknown name — callers
+    /// should treat that as a hard error rather than silently defaulting, or a
+    /// typo in a sweep script silently measures minmod five times.
+    pub fn from_key(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.key() == s)
+    }
+
+    /// The limiter as Sweby's flux-limiter function `φ(r)`, `r` = ratio of the
+    /// one-sided differences. Exposed so a test can sweep `r` over the TVD region
+    /// without reaching into the private slope functions, and so a diagnostic can
+    /// plot the Sweby diagram. Related to the two-argument form by
+    /// `limit(a, b) = φ(a/b)·b`.
+    pub fn phi(self, r: f64) -> f64 {
+        match self {
+            SlopeLimiter::Minmod => 0.0f64.max(1.0f64.min(r)),
+            SlopeLimiter::VanAlbada => {
+                if r > 0.0 {
+                    (r * r + r) / (r * r + 1.0)
+                } else {
+                    0.0
+                }
+            }
+            SlopeLimiter::VanLeer => {
+                if r > 0.0 {
+                    2.0 * r / (1.0 + r)
+                } else {
+                    0.0
+                }
+            }
+            SlopeLimiter::MonotonizedCentral => 0.0f64.max((2.0 * r).min(0.5 * (1.0 + r)).min(2.0)),
+            SlopeLimiter::Superbee => 0.0f64.max((2.0 * r).min(1.0).max(r.min(2.0))),
+        }
+    }
+
+    /// The limiter in its two-argument slope form: `a` the forward difference,
+    /// `b` the backward difference (either order — all five are symmetric under
+    /// `(a, b) → (b, a)`), returning the limited slope. This is the form the
+    /// reconstruction uses; [`phi`](SlopeLimiter::phi) is the same function
+    /// rescaled.
+    #[inline]
+    pub fn limit(self, a: f64, b: f64) -> f64 {
+        match self {
+            SlopeLimiter::Minmod => minmod(a, b),
+            SlopeLimiter::VanAlbada => van_albada(a, b),
+            SlopeLimiter::VanLeer => van_leer(a, b),
+            SlopeLimiter::MonotonizedCentral => monotonized_central(a, b),
+            SlopeLimiter::Superbee => superbee(a, b),
+        }
+    }
 }
 
 /// Two-argument minmod: 0 if the one-sided differences disagree in sign, else the
@@ -236,15 +334,68 @@ fn monotonized_central(a: f64, b: f64) -> f64 {
     }
 }
 
+/// van Leer's (1974) harmonic-mean limiter, `2ab/(a + b)`, zero when the one-sided
+/// differences disagree in sign. Writing it as the harmonic mean rather than as
+/// `φ(a/b)·b` avoids forming the ratio, so it is finite and exact when `b = 0`
+/// (then `a·b = 0` and the sign guard returns 0 first). Smooth in `r`, so unlike
+/// minmod/MC/superbee it introduces no kink into the residual — which is why
+/// Druguet et al. found it converged the double cone where superbee stalled.
+#[inline]
+fn van_leer(a: f64, b: f64) -> f64 {
+    if a * b <= 0.0 {
+        0.0
+    } else {
+        2.0 * a * b / (a + b)
+    }
+}
+
+/// van Albada, van Leer & Roberts (1982) limiter, `ab(a + b)/(a² + b²)`, zero when
+/// the differences disagree in sign. The algebraic rearrangement of `φ(r)·b` with
+/// `φ = (r² + r)/(r² + 1)`; done this way it needs no division by `b` and stays
+/// symmetric to the last bit under `(a, b) → (b, a)`. Smooth like van Leer, and
+/// strictly inside the TVD region (`φ ≤ (3 + √8)/... ≈ 1.2071`), so it is a little
+/// more dissipative than van Leer but still far less than minmod.
+#[inline]
+fn van_albada(a: f64, b: f64) -> f64 {
+    if a * b <= 0.0 {
+        0.0
+    } else {
+        a * b * (a + b) / (a * a + b * b)
+    }
+}
+
+/// Roe's (1986) superbee limiter: `sign · max(min(2|a|, |b|), min(|a|, 2|b|))`,
+/// zero when the differences disagree in sign. The upper boundary of the TVD
+/// region — the least dissipative second-order TVD limiter there is. It keeps
+/// contacts and shocks on 1–2 cells, at the cost of flattening smooth gradients
+/// into staircases (artificial compression) and of the oscillation risk Druguet
+/// et al. warn about.
+#[inline]
+fn superbee(a: f64, b: f64) -> f64 {
+    if a * b <= 0.0 {
+        0.0
+    } else {
+        let s = if a > 0.0 { 1.0 } else { -1.0 };
+        let (x, y) = (a.abs(), b.abs());
+        s * ((2.0 * x).min(y)).max(x.min(2.0 * y))
+    }
+}
+
 /// Apply `limiter` to the forward/backward differences of every conserved
 /// component. Limiting on *conserved* (not characteristic) variables — the usual
 /// robust heuristic — so it is strictly TVD only for scalar advection; on the
 /// Euler system it can mildly smear contacts near strong shocks.
 #[inline]
 fn limited_slope_cons(fwd: ConsVar, bwd: ConsVar, limiter: SlopeLimiter) -> ConsVar {
+    // Hoist the enum dispatch out of the five component calls (and, with
+    // `compute_slopes_system`'s loop, out of the per-cell inner loop) by resolving
+    // it once to a plain fn pointer.
     let lim: fn(f64, f64) -> f64 = match limiter {
         SlopeLimiter::Minmod => minmod,
+        SlopeLimiter::VanAlbada => van_albada,
+        SlopeLimiter::VanLeer => van_leer,
         SlopeLimiter::MonotonizedCentral => monotonized_central,
+        SlopeLimiter::Superbee => superbee,
     };
     ConsVar::new(
         lim(fwd.rho, bwd.rho),

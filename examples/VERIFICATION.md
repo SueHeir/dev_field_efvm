@@ -768,3 +768,84 @@ The load-bearing ones:
 * **Rusanov only, one exact solution, one amplitude and width.** No HLLC, no
   sensitivity study, and no case where the limiter engages hard — a
   *discontinuity* crossing a seam is a different, untested question.
+
+---
+
+## Slope-limiter selection: which MUSCL limiter should be the default
+
+**Evidence tier:** exact self-similar Riemann solutions (six problems) plus
+self-converged fine-grid references (two), measured over a 320-case matrix of
+5 limiters × 2 fluxes × 8 problems × 4 resolutions. Full method, bands, numbers
+and weaknesses in [`bench_limiters/README.md`](bench_limiters/README.md);
+verbatim gate output in
+[`bench_limiters/results/gate.txt`](bench_limiters/results/gate.txt).
+
+This section exists because of Druguet, M.-C., Candler, G. V. and Nompelis, I.,
+*AIAA Journal* **43**(3) (2005) 616–623, Table 2, which tabulates this repo's
+exact default scheme — HLLC + minmod — as the second-worst of nine flux/limiter
+pairs on the Mach-8 double cone: it reaches a separation length of 5.3807 cm only
+at 1024×512, where Roe + superbee is already at 5.5140 cm on a 16×-coarser
+512×256 grid (converged ≈ 5.61–5.62 cm). Their conclusion is that "the choice of
+the slope limiter is at least as important as the choice of the flux evaluation
+method", and that "the best overall choice of slope limiter is the van Leer".
+
+**The default was not changed by this work, deliberately.**
+`SlopeLimiter::default()` is still `Minmod`. What follows is the recommendation
+and the evidence for it; applying it is a separate goal, because it has a
+prerequisite.
+
+### What was measured
+
+| finding | evidence |
+|---|---|
+| **minmod is the only limiter that completes all eight problems** (counted at each limiter's best flux, which is HLLC for all five). van Albada completes 7, van Leer 6, MC 4, superbee 4. With *Rusanov* minmod itself completes only 7 — Toro 5 kills every limiter on that flux. | 188 of 223 band violations are band B1 (pressure positivity). Toro 2 (near-vacuum) kills every limiter but minmod; Toro 5 kills all but minmod and van Albada. |
+| **The failure is in the reconstruction, not in the dynamics.** | On Toro 5, `hllc+mc` reports the identical `min_p = -1.607e-1` at N = 200, 400, 800 and 1600 — the same number at four grid sizes means a negative face pressure is produced from the *initial* 10⁵ pressure jump, before any grid-dependent evolution. |
+| **van Leer is 35 % more accurate than minmod and never worse on any problem it completes.** | Geometric-mean L1 ratio 0.653 over the five problems it survives, at each problem's finest rung; worst single problem 0.682 (Toro 4). Independently reproduces Druguet's recommendation on a different problem class. |
+| **superbee is worse than minmod on shock collision, and diverges under refinement there.** | Toro 4: 1.714× with HLLC and 5.020× with Rusanov, both measured against the repo default `HLLC + minmod` at N = 1600 (against same-flux `Rusanov + minmod` the figure is 3.919× — see `bench_limiters/README.md` §6.2 for the convention, and `sweep.py --ratios` to regenerate it). Rusanov + superbee L1 *rises* 1.9141e-1 → 2.1543e-1 → 3.3504e-1 over N = 400 → 1600, observed order −0.64. This is Druguet's "may introduce undesired spatial oscillations", measured. |
+| **HLLC is never worse than Rusanov** at matched limiter and grid. | 88/88 comparisons inside the declared 10 % tolerance; median ratio 0.58–0.81. Band B4 **PASS**. The 1-D analogue of Druguet's LF-vs-HLLC rows, same sign. |
+| **The limiter matters more than the flux**, as Druguet found. | Rusanov → HLLC at fixed minmod buys 22 % (median). minmod → van Leer at fixed HLLC buys 35 %. |
+| **Results are bit-identical across architectures.** | All 240 cases of the six exact-reference problems agree exactly in L1, step count and positivity verdict between `aarch64-apple-darwin` (mini-2) and `x86_64-unknown-linux-gnu` (elizabeth-hpc). The positivity failures are a property of the scheme, not of a platform. |
+| **Every number reproduces on today's `main`.** | The whole sweep was re-run from scratch after merging `origin/main` @ `10ed87a` (123 commits, including the conservative viscous energy flux and the deletion of `SolverConfig::muscl`): all 8 result files identical to the committed copies except `wall_seconds`, `results/gate.txt` byte-identical at 223 violations, all five figures byte-identical. 2026-12-05, `Elizabeths-Mac-Mini-2`, `aarch64-apple-darwin`, release. |
+
+### The recommendation
+
+1. **Do not make superbee or MC the default.** Superbee is measurably worse than
+   the incumbent on shock collision and loses convergence there; MC survives only
+   half the problem set. Druguet's Table 2 ranks superbee best, but it reports one
+   separation length on one problem, not robustness across a problem class.
+2. **The target default is van Leer**, matching Druguet's own recommendation and
+   this benchmark's independent finding — **but it is blocked by a prerequisite,
+   not by accuracy.** Promoting it today would trade a known 35 % accuracy cost
+   for an unknown robustness cliff on near-vacuum and strong-blast flows, which
+   are exactly the flows the plume–surface and re-entry targets contain.
+3. **The prerequisite is a positivity-preserving reconstruction**, not a
+   different limiter function: limit on primitive or characteristic variables,
+   and/or fall back per-cell to minmod and then to first order when a
+   reconstructed face state has non-positive ρ or p. The evidence above shows the
+   failures arise at the first reconstruction of a strong discontinuity, which is
+   precisely what such a fallback intercepts. When it lands, re-run
+   `bench_limiters`; if van Leer then completes 8/8, make it the default.
+4. **If a default must move before that**, van Albada is the defensible step:
+   24 % lower L1 than minmod, never worse than minmod on any problem (worst case
+   0.961), and 7 of 8 problems completed against minmod's 8 — it fails only
+   Toro 2 on HLLC.
+
+### What this does not establish
+
+The double cone itself was not run — dev_field_efvm has no axisymmetric
+formulation, which `REVIEW_2026-12-05.md` item 1 names as the biggest gap in the
+tier. These are 1-D Euler shock tubes: they exercise limiter dissipation at
+captured discontinuities, which is the mechanism Druguet's table is about, but
+they contain no shock/boundary-layer interaction, no separation, no transverse
+gradient and no grid-alignment sensitivity. **The limiter ranking measured here
+is a falsifiable prediction about Druguet's Table 2, not a reproduction of it.**
+When the r–z formulation and viscous isothermal walls exist, the double cone
+becomes a direct quantitative check, and that is where this ranking should be
+confirmed or overturned.
+
+One problem in the matrix is **WITHHELD** rather than scored: Shu–Osher, because
+band B5 proved the N = 12800 reference's own self-error (0.12706) is the same
+size as the error it was being used to measure (0.12903). Its post-shock entropy
+wave train is under-resolved in the reference itself, so pointwise L1 against it
+is not a valid convergence metric at these resolutions. The gate refused to score
+it, which is what B5 was declared for.

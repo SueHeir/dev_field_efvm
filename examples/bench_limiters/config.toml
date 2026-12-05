@@ -1,0 +1,123 @@
+# bench_limiters: the five selectable MUSCL slope limiters x {HLLC, Rusanov}, on
+# eight 1-D Euler problems at four resolutions each.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# EVERY band in [bands] was declared in this file BEFORE the production sweep
+# was run, in the commit "bench_limiters: declare the matrix and the bands before
+# measuring anything", and none was fitted to the result afterwards. Each states
+# the reasoning that fixes its value, so a reviewer can argue with the reasoning
+# rather than guess at the provenance.
+#
+# One thing WAS informed by measurement beforehand and is flagged as such: the
+# reference-limiter *mechanism* in [run] below, which exists because an
+# exploratory N = 200 scan showed that several limiters lose pressure positivity
+# on the strong-blast problems. That scan changed the mechanism, not any band.
+# It is reported in full in README.md as "the survival map".
+# ─────────────────────────────────────────────────────────────────────────────
+
+[run]
+# One Courant number for the whole 320-case matrix. A limiter comparison is only
+# controlled if nothing else moves, and the timestep is the thing most likely to
+# interact with the limiter (superbee's steepening can trip a marginal CFL). 0.4
+# matches examples/bench_blast_waves so the Woodward-Colella numbers here are
+# directly comparable with the ones already committed there.
+cfl = 0.4
+
+# Four resolutions, factor-2 refinement, so an observed order is a clean
+# Richardson ratio. Every one divides reference_n and reference_n_coarse exactly,
+# which makes the fine->coarse restriction an exact cell average rather than an
+# interpolation that would add its own error.
+resolutions = [200, 400, 800, 1600]
+
+# The converged reference for the two problems with no closed form (Shu-Osher,
+# Woodward-Colella). 12800 = 8 x the finest ladder grid = 64 x the coarsest.
+reference_n = 12800
+# A second, coarser reference run, used ONLY to measure the reference's own
+# residual error (band B5). Without it the reference's accuracy is an assumption.
+reference_n_coarse = 6400
+# The converged reference is built with HLLC and the FIRST limiter in this list
+# that completes at reference_n. The list runs least- to most-dissipative, so the
+# reference is as sharp as the solver can actually produce on each problem.
+#
+# This is a mechanism, not a preference fitted to a result. It exists because an
+# exploratory N = 200 scan (run before this file was finalised, and reported in
+# the README as "the survival map") showed that conserved-variable MUSCL loses
+# pressure positivity on the strong-blast problems with the looser limiters: on
+# Woodward-Colella, MC and superbee go non-finite within a few steps while van
+# Leer completes. A hard-coded reference limiter would therefore have aborted
+# whole problems. Which one was actually used is recorded in the output file and
+# quoted in examples/VERIFICATION.md, and band B5 below bounds how much of the
+# measured error the reference's own residual accounts for.
+reference_limiter_preference = ["superbee", "mc", "van_leer", "van_albada", "minmod"]
+
+# Wall-clock cap per ladder case, in seconds. A case that hits it is recorded as
+# reached_t_final = false and FAILS band B1 -- it is never silently scored.
+# Reference runs get 6x this.
+max_secs_per_case = 240.0
+
+[bands]
+# ── B2: monotone convergence ────────────────────────────────────────────────
+# L1 must not increase under refinement. A 2% slack absorbs the one genuinely
+# non-monotone mechanism in a TVD scheme: a shock sitting at a different
+# sub-cell position on two grids shifts the error by O(dx) either way.
+monotone_slack = 0.02
+
+# ── B3: observed order of L1 convergence ────────────────────────────────────
+# All eight solutions contain at least one discontinuity. For a monotone or TVD
+# scheme the L1 error at a shock is O(dx) at best -- the shock is captured in a
+# fixed number of cells whose width is proportional to dx -- so first order is
+# the ceiling for the shock-dominated cases, and the practical floor for a
+# smeared stationary contact is around 1/2. Toro test 2 is nearly all smooth
+# rarefaction and can approach second order. Hence [0.4, 2.3]: wide, because
+# this band exists to catch a scheme that does NOT converge (order ~0, or a
+# negative order), not to grade accuracy. Accuracy is graded by the L1 values
+# themselves, which is the whole point of the benchmark.
+order_min = 0.4
+order_max = 2.3
+
+# ── B4: HLLC is not worse than Rusanov ──────────────────────────────────────
+# Rusanov (local Lax-Friedrichs) uses a single maximal wave speed for the whole
+# interface, so it is strictly more dissipative than HLLC, which resolves the
+# contact. Druguet et al. 2005 Table 2 measure that directly: LF + minmod at
+# 1024x512 (L = 4.9752 cm) is worse than HLLC + minmod at 512x256 (4.9847). So
+# HLLC must not be worse at matched limiter and grid. 10% slack, because
+# superbee's over-steepening can produce small oscillations that Rusanov's extra
+# dissipation damps, and the oscillation error can exceed the dissipation error
+# in L1 on a given grid.
+hllc_vs_rusanov_tol = 0.10
+
+# ── B1b: the open ends must stay quiescent ──────────────────────────────────
+# The transmissive x-end ghost (cfd_boundary::SupersonicOutflow) copies the
+# interior cell, which is only right while the end still holds its initial
+# state. For the exact-reference problems that condition is checked analytically
+# at generation time and cannot be fudged. For Shu-Osher there is no closed form,
+# so the outermost cell's relative drift from its initial density is gated here.
+# 1e-3 of the domain's peak density: large enough not to trip on the 1-2 cells of
+# MUSCL diffusion ahead of a rarefaction head, small enough that an actual wave
+# arrival (an O(1) change) cannot hide under it.
+end_cell_drift_max = 1.0e-3
+
+# ── B5: the reference is not the limiting error source ──────────────────────
+# For first-order L1 convergence the N = 12800 reference's own residual error is
+# about 1600/12800 = 1/8 of the finest ladder error. Declaring 0.25 leaves a
+# factor-2 margin on that estimate while still guaranteeing the reference
+# contributes less than a quarter of the smallest number in the table.
+reference_self_error_fraction = 0.25
+
+# ── B6: the exact Riemann solver, cross-checked ─────────────────────────────
+# bench_limiters/main.rs contains a general exact Riemann solver (bisection +
+# Newton on Toro's monotone pressure function). The repo already contains a
+# SECOND, independently written one in
+# crates/cfd_solver/tests/sod_exact_convergence.rs (Newton from the arithmetic
+# mean of the data pressures), for exactly the Sod air states used by problem
+# `sod_air`. A THIRD implementation (standalone Python, bisection to 300
+# iterations) was run while writing this file and gave
+#   p* = 30313.018 Pa, u* = 293.28627 m/s
+# for gamma = 1.4, (1, 0, 1e5) | (0.125, 0, 1e4). Those are the declared values.
+# They are also Toro's tabulated Sod star state p* = 0.30313, u* = 0.92745 scaled
+# by 1e5 and sqrt(1e5) respectively (0.92745 x sqrt(1e5) = 293.28) -- which is an
+# independent confirmation of the digits, since the exact solution is invariant
+# under that scaling.
+sod_air_p_star = 30313.018
+sod_air_u_star = 293.28627
+sod_air_star_tol = 1.0e-6

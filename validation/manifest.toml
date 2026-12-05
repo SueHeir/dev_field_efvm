@@ -47,7 +47,7 @@
 # P4EST_PREFIX=~/.local/p4est-validation), because the Macs have no p4est.
 #
 # MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
-# what validation/run.sh runs -- with SEVEN declared exceptions, each carrying
+# what validation/run.sh runs -- with EIGHT declared exceptions, each carrying
 # `run_by_run_sh = false` and its own reasoning in its own entry:
 #   `carbuncle`          -- its reproduced result deliberately contains FAILs and
 #                           every case exits 0 so that a FAIL is evidence rather
@@ -64,6 +64,11 @@
 #                           recorded FAIL, which under run.sh's `set -e` contract
 #                           would wedge the whole set red on a FAIL that is
 #                           itself the committed deliverable.
+#   `bench_limiters`     -- same as riemann_suite: its gate exits NON-zero on a
+#                           recorded FAIL that is itself the deliverable (188 of
+#                           its 223 violations are pressure positivity, which is
+#                           the finding). 320 ladder cases on both Macs, so it is
+#                           also far too heavy for this script.
 #   `local_time_stepping_equivalence`
 #                        -- not a FAIL at all: its ONE gated timing number (G3,
 #                           wall-clock speedup) is sensitive to host load, so
@@ -77,9 +82,9 @@
 #                           which this script's `set -e` would turn into a
 #                           permanently red suite over a deliverable. It also
 #                           needs p4est, which neither Mac has.
-# run.sh records the same seven absences from the other side. The count is now
+# run.sh records the same eight absences from the other side. The count is now
 # CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 7
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
 # `tools/registry.py check` (which CI runs) re-counts the flag, requires the
 # number on the line above to match, requires run.sh's copy of the same line to
 # state the same number, and requires every flagged id to be named somewhere in
@@ -760,3 +765,38 @@ example = "config_driven"
 command = "cargo run --release -p dev_field_efvm --bin config_driven -- examples/config_driven/config.toml"
 role = "the same Sod state driven entirely from TOML (grass_io Config/InputPlugin/RunPlugin); demonstrates the declarative input path"
 not_a_validation = "Same as sod_shock_tube: no reference comparison, no verdict. It demonstrates plumbing, not accuracy."
+
+# ── bench_limiters (goal cfd-efvm-limiter-suite-druguet, 2026-12-05) ─────────
+# Appended at the END of this file, per the fleet rule on shared registry files.
+[[validation]]
+id = "bench_limiters"
+mode = "full"
+kind = "cargo-bin"
+example = "bench_limiters"
+command = "python3 examples/bench_limiters/sweep.py --run && python3 examples/bench_limiters/sweep.py --gate"
+# NOT run by validation/run.sh, for exactly the reason bench_carbuncle is not:
+# this gate FAILS by design (223 band violations, 188 of them pressure
+# positivity) and that FAIL is the deliverable. run.sh is `set -e` with the
+# contract "non-zero exit = a number left its band", so including it would wedge
+# the whole set red on the finding it exists to record. Run it on demand with
+# the sweep.py stages above; the committed out/<key>.toml files and
+# results/gate.txt are the evidence, and sweep.py --plot regenerates three of
+# the five figures (sweby, ladders, relative_error) from those alone. The two
+# density-profile figures need out/<key>_profiles.csv, ~780 kB per problem and
+# deliberately not committed, so they need a --run first; --plot names them on
+# stderr instead of skipping silently.
+run_by_run_sh = false
+tier_of_evidence = "analytical (6 problems) + self-converged reference (2 problems)"
+reference = "Exact self-similar Riemann solution, cell-averaged, for sod_air (Sod, J. Comput. Phys. 27 (1978) 1-31) and Toro tests 1-5 (Toro, 'Riemann Solvers and Numerical Methods for Fluid Dynamics', 3rd ed., Springer 2009, sec. 4.3.3 Table 4.1, times/positions from sec. 6.4 Table 6.1). Self-converged N = 12800 reference for shu_osher (Shu & Osher, J. Comput. Phys. 83 (1989) 32-78, sec. 6 example 8) and woodward_colella (Woodward & Colella, J. Comput. Phys. 54 (1984) 115-173, sec. IVa p. 125, t = 0.038 of Fig. 2h). Motivation and the target ranking: Druguet, Candler & Nompelis, 'Effects of Numerics on Navier-Stokes Computations of Hypersonic Double-Cone Flows', AIAA J. 43(3) (2005) 616-623, DOI 10.2514/1.6190, Table 2 p. 622 and sec. VI. The exact solver's Sod star state is cross-checked against TWO independent implementations (crates/cfd_solver/tests/sod_exact_convergence.rs and a standalone Python bisection) and against Toro's tabulated p* = 0.30313, u* = 0.92745 rescaled."
+checks = [
+  "B1: every one of the 320 ladder cases reaches t_final with finite, strictly positive rho and p",
+  "B1b: on the converged-reference problems the outermost cell's relative drift from its initial density stays <= 1e-3, so the zero-gradient end ghost is still valid",
+  "B2: L1 density error does not increase under refinement, within a 2% slack for sub-cell shock position",
+  "B3: observed order of L1 convergence lies in [0.4, 2.3] for every (flux, limiter) pair",
+  "B4: HLLC's L1 is not more than 10% worse than Rusanov's at matched limiter and matched grid",
+  "B5: the self-converged reference's own residual error (N = 12800 vs N = 6400) is below 0.25x the smallest measured case error",
+  "B6: the built-in exact Riemann solver reproduces p* = 30313.018 Pa and u* = 293.28627 m/s for the Sod air states to 1e-6",
+]
+measured = "FAIL by design, 223 band violations. 188 are B1 (positivity) and are the finding: only minmod completes all 8 problems (van Albada 7, van Leer 6, MC 4, superbee 4; counted at each limiter's best flux, HLLC for all five -- on Rusanov minmod itself completes only 7); Toro 2 kills every limiter but minmod, Toro 5 all but minmod and van Albada. Where they survive: van Leer 0.653x minmod's L1 (geomean over its 5 problems at each problem's finest rung, worst single 0.682, never worse than minmod; `sweep.py --ratios` regenerates the whole table from the committed out/*.toml), van Albada 0.764x (worst 0.961), MC 0.687x, superbee 0.981x but 1.714x WORSE on Toro 4 with HLLC and 5.020x with Rusanov (both against the default HLLC+minmod at N=1600; against same-flux Rusanov+minmod it is 3.919x), where its L1 RISES 1.9141e-1 -> 2.1543e-1 -> 3.3504e-1 over N = 400..1600 (order -0.64; B2 and B3 violations). B4 PASS, 88/88, median HLLC/Rusanov ratio 0.58-0.81. B6 PASS, p* = 30313.017805 Pa, u* = 293.286270 m/s. B5 FAIL on shu_osher only (reference self-error 1.2706e-1 vs smallest case L1 1.2903e-1) and PASS on woodward_colella (6.4881e-3 vs 3.2605e-2, ratio 0.199). All 8 problems ran on Elizabeths-Mac-Mini-2 (aarch64-apple-darwin), 11 s to 1218 s each; the 6 exact-reference problems were re-run on elizabeth-hpc (x86_64-unknown-linux-gnu) and all 240 cases are BIT-IDENTICAL in L1, step count and positivity verdict. REPRODUCED on 2026-12-05 after merging origin/main @ 10ed87a (123 commits, including the conservative viscous energy flux, the positivity/residual probes and the deletion of the dead SolverConfig::muscl field): the whole sweep was re-run from scratch on Elizabeths-Mac-Mini-2 (aarch64-apple-darwin, release, 8 concurrent mac-run jobs) and every field of all 8 out/<key>.toml is identical to the committed copy except wall_seconds, results/gate.txt is BYTE-IDENTICAL (GATE: FAIL -- 223 band violation(s)), and all five figures in plots/ regenerate byte-identically. The merge needed one no-op code change in the example (the two SolverConfig call sites that set the deleted muscl flag); the bit-identical re-run is the evidence that it changed no number. The 6 exact-reference problems were ALSO re-run on elizabeth-hpc (x86_64-unknown-linux-gnu, rustc 1.96.1, release) into out_linux/, every field identical to the committed copy except wall_seconds, and the cross-architecture comparison was redone from those fresh files: 0 differing lines in l1_rho, steps, min_rho, min_p, nonfinite, reached_t_final and end_cell_drift over all 240 cases. cargo test --release --workspace on the merged tree: exit 0, 51 targets, 184 tests passed, 0 failed (mini-2, release, default features), including the 14 slope-limiter property tests. cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings (the exact CI gate) FAILED on a needless_range_loop in the benchmark's own B4 comparison and passes after rewriting that loop as a zip; the gate output is byte-identical before and after, which is the evidence the rewrite changed no verdict. See examples/bench_limiters/README.md section 6.5b."
+withheld = "shu_osher accuracy numbers. Band B5 showed the N = 12800 reference's own self-error (0.12706) is the same size as the error being measured (0.12903), because the post-shock amplified entropy-wave train is under-resolved in the reference itself; L1 therefore RISES from N = 800 to N = 1600 for all five limiters at once (order -0.78 to -1.15) while every case reaches t_final with positive rho, p and ~1e-17 end drift. The metric is invalid at these resolutions, not the scheme. B1b separately caught a real setup defect there: the left end at x = -5 is a supersonic INFLOW and SupersonicOutflow's zero-gradient ghost is the wrong BC (drift up to 1.996e-2 on the Rusanov rows, converging away under refinement)."
+weakness = "NOT the double cone. dev_field_efvm has no axisymmetric formulation, so Druguet's actual case is out of reach and these are 1-D Euler shock tubes: no shock/boundary-layer interaction, no separation, no transverse gradient, no grid-alignment sensitivity. The limiter ranking here is a falsifiable PREDICTION about their Table 2, not a reproduction of it. One dimension only, so multidimensional limiting is untested (see bench_carbuncle). The comparison is of limiters applied to CONSERVED variables; a primitive- or characteristic-variable reconstruction would likely rank them differently and would probably remove the B1 failures entirely. L1 on density only. One CFL (0.4) for the whole matrix, so nothing is known about how the ranking moves with the Courant number, and superbee is the most CFL-sensitive limiter. Two of eight references are self-generated, so a systematic error shared by all resolutions would cancel out invisibly; the six exact-reference problems are the defence. shu_osher and woodward_colella were not cross-run on x86_64 (their references cost 583 s and 964 s)."

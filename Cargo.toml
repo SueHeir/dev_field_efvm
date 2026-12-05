@@ -207,6 +207,10 @@ name = "bench_sedov_blast"
 path = "examples/bench_sedov_blast/main.rs"
 
 [[bin]]
+name = "bench_limiters"
+path = "examples/bench_limiters/main.rs"
+
+[[bin]]
 name = "bench_carbuncle_quirk"
 path = "examples/bench_carbuncle/quirk_duct.rs"
 
