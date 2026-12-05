@@ -26,8 +26,13 @@
 //!   and pass no heat). Momentum is **not** an invariant here — the walls exert
 //!   a reaction force — so it is reported as a diagnostic and not gated.
 //!
-//! * **`shear`** — **doubly periodic** decaying double shear layer
-//!   (Bell, Colella & Glaz, *J. Comput. Phys.* **85**(2):257–283, 1989, §4.2),
+//! * **`shear`** — **doubly periodic** decaying double shear layer: the familiar
+//!   `tanh` double-layer configuration of the incompressible-flow literature
+//!   (Bell/Colella/Glaz-style projection-method tests, and Minion & Brown's
+//!   under-resolved-flow studies). **No published number is used as a reference
+//!   here** — the parameters below are this case's own choice, and the reference
+//!   this benchmark measures against is the exact conservation law, not a
+//!   dataset. The shape is
 //!   `u = U_m + U_s tanh((y - L/4)/delta)` for `y <= L/2`,
 //!   `u = U_m - U_s tanh((y - 3L/4)/delta)` above, with a
 //!   `v = A sin(2 pi x/L)` perturbation. Also divergence-free. A non-zero mean
@@ -235,7 +240,7 @@ fn box_velocity(x: f64, y: f64) -> (f64, f64) {
     (u, v)
 }
 
-/// Bell–Colella–Glaz double shear layer plus a non-zero mean `U_m = U_REF`
+/// `tanh` double shear layer plus a non-zero mean `U_m = U_REF`
 /// (so total x-momentum is a non-zero invariant) and a transverse perturbation.
 fn shear_velocity(x: f64, y: f64) -> (f64, f64) {
     let u = if y <= 0.5 * L {
@@ -663,7 +668,7 @@ fn repro() {
     println!("  total energy  drift/E0   = {:.6e}", de / i0.energy);
     println!("  kinetic       drift/E0   = {:.6e}", (i1.kinetic - i0.kinetic) / i0.energy);
     println!("  internal      drift/E0   = {:.6e}", (i1.internal - i0.internal) / i0.energy);
-    println!("  -dE / integral(Phi dt)   = {:.6f}", -de / phi_int);
+    println!("  -dE / integral(Phi dt)   = {:.6}", -de / phi_int);
     println!("  band(N={}, 10 steps)      = {:.6e}", n * n, band(n * n, 10));
     println!(
         "\n  Total energy falls by the kinetic energy the viscous term removes;"
@@ -741,7 +746,7 @@ fn main() {
     //   shear : mass, all three momentum components, total energy.
     let gate_mom = case == Case::Shear;
     let mut fails: Vec<String> = Vec::new();
-    let mut check = |name: &str, v: f64, fails: &mut Vec<String>| {
+    let check = |name: &str, v: f64, fails: &mut Vec<String>| {
         if !(v.abs() <= tol) {
             fails.push(format!("{name} {v:+.6e} outside +/-{tol:.6e}"));
         }
@@ -773,7 +778,7 @@ fn main() {
     println!("  d_energy / E0         = {d_energy:+.6e}   per step {:+.6e}", d_energy / n_done.max(1) as f64);
     println!("  d_kinetic/ E0         = {d_ke:+.6e}");
     println!("  d_internal/E0         = {d_ie:+.6e}");
-    println!("  -dE / int(Phi dt)     = {phi_ratio:.6f}");
+    println!("  -dE / int(Phi dt)     = {phi_ratio:.6}");
     println!("  step exponent q       = mass {:?} mom_x {:?} energy {:?}", q_mass, q_mom, q_energy);
     println!("  gated                 = mass, energy{}", if gate_mom { ", momentum" } else { " (momentum reported only: wall reaction force)" });
     println!("  wall clock            = {secs:.1} s  stop_reason={stop_reason}");
