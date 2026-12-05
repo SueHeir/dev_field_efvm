@@ -28,7 +28,7 @@
 //!
 //! | this file | Liou 2006 | agrees |
 //! |---|---|---|
-//! | `a_f = ½(a_L + a_R)` | Eq. (69) text: `a_½` is "defined either by Eq. (30) or a simple average of `a_L` and `a_R`" | yes — the **second of two options the paper permits**; a choice, not a derivation |
+//! | `a_f` | Eq. (69) text: `a_½` is "defined either by Eq. (30) or a simple average of `a_L` and `a_R`" | yes — **both** options the paper permits are implemented, selected by [`InterfaceSoundSpeed`]; the default is the simple average, so every result committed before 2026-12-05 reproduces |
 //! | `m_l`, `m_r` `= u/a_f` | Eqs. (16), (69) | **exactly** |
 //! | `mbar_sq = (u_L² + u_R²)/(2a_½²)` | Eq. (70) | **exactly** |
 //! | `m0_sq = min(1, max(M̄², m_co²))` | Eq. (71) `M_0² = min(1, max(M̄², M_∞²))`, with the cut-off of Eqs. (12)–(13), `M_co = κ|M_∞|`, `κ = O(1)` | **exactly**, reading the floor as `M_co` — see "`M_co`" below |
@@ -86,14 +86,64 @@
 //!   after Eq. 77). This file's `a_f` is unscaled in `m_l`, `m_r`, `mbar_sq`
 //!   and `mdot`, which is that statement.
 //!
-//! ### Still a choice, not a derivation
+//! ### The interface speed of sound: three forms, one flag
 //!
-//! `a_½ = ½(a_L + a_R)`. Eq. (69) permits either this or Eq. (30)'s
-//! `â_L = a*²/max(a*, u_L)`, `â_R = a*²/max(a*, −u_R)` — the entropy-fix form
-//! Liou's Fig. 6 uses to cure an expansion shock at a sonic point. This file
-//! uses the arithmetic mean. That is inside the paper's own licence, but it is
-//! **not** the variant its sonic-expansion figure was produced with. See
-//! `examples/bench_ausm_plus_up/README.md` §Weaknesses.
+//! Eq. (69) says only that `a_½` is "defined either by Eq. (30) or a simple
+//! average of `a_L` and `a_R`". Those are *not* equivalent, and §2.3 is where
+//! the difference is decided. All three forms below are implemented and
+//! selected by [`InterfaceSoundSpeed`]; the provenance is Liou 2006 §2.3
+//! "Choice of interface speed of sound `a_½`", Eqs. (28)–(30).
+//!
+//! | variant | formula | Liou 2006 | what §2.3 says it does |
+//! |---|---|---|---|
+//! | [`InterfaceSoundSpeed::ArithmeticMean`] | `a_½ = ½(a_L + a_R)` | Eq. (69), second option | nothing is claimed for it; it is permitted, not derived |
+//! | [`InterfaceSoundSpeed::ExactShock`] | `a_½ = min(â_L, â_R)`, `â = a*²/max(a*, |u|)` | **Eq. (28)** with **Eq. (29)** | §2.3.1: "a stationary shock is exactly preserved" (Fig. 4). §2.3.2: it also preserves an **entropy-violating expansion shock** (Fig. 5, left) |
+//! | [`InterfaceSoundSpeed::EntropyFix`] | `â_L = a*²/max(a*, u_L)`, `â_R = a*²/max(a*, −u_R)`, `a_½ = min(â_L, â_R)` | **Eq. (30)** | §2.3.2: "a slight modification of Eq. (28) will just cure the problem by simply incorporating the information of flow direction". "The initial entropy-violating jump states now turn into a smooth expanding flow, as seen in Fig. 6" |
+//!
+//! with the **critical** speed of sound of Eq. (29),
+//!
+//! ```text
+//! a*² = [2(γ − 1)/(γ + 1)] H_t
+//! ```
+//!
+//! `a*` is "the critical speed of sound evaluated when the local Mach number is
+//! unity" (Liou 2006, text after Eq. 28). The sign flip in `â_R` is the whole
+//! of Eq. (30): for a compression shock (`u_R > 0`) it changes nothing, because
+//! `max(a*, −u_R) = a* = max(a*, u_R)` whenever the downstream state is
+//! subsonic; for the reversed (expansion-shock) data it replaces `a_½ = u_L`
+//! with `a_½ = a*`, which is exactly what stops the scheme from reproducing the
+//! Rankine–Hugoniot flux of a discontinuity the entropy condition forbids. That
+//! algebra is derived in full, and asserted as four unit tests, in
+//! [`tests::eq30_differs_from_eq28_only_on_the_inverse_shock`] and its
+//! neighbours; it is measured end-to-end in
+//! `examples/bench_ausm_entropy_fix/README.md`.
+//!
+//! #### Two readings of Eq. (29) under direction splitting — and which is used
+//!
+//! Liou's §2.3 is 1-D, where `H_t = h + u²/2` is unambiguous. In a
+//! direction-split multi-D flux there are two candidates: the **full** total
+//! enthalpy `H_t = (ρE + p)/ρ = h + |v|²/2`, and the **normal-frame** one
+//! `H_n = h + u_n²/2`, which drops the tangential kinetic energy. This file
+//! uses `H_n`, for a reason that is measured rather than asserted: Eq. (28)'s
+//! exact-shock property rests on the Prandtl relation `u_L u_R = a*²`, which is
+//! a statement about the *normal* components only. With `H_t` and a nonzero
+//! tangential velocity, `a*` is inflated by `u_t²/2` and the Prandtl relation —
+//! hence the exactness — fails. [`tests::eq28_exact_shock_survives_a_tangential_velocity`]
+//! asserts exactness at `u_t = 0.7 a_L` under the `H_n` reading, and that it
+//! would be lost (by ~2 % of the momentum flux) under the `H_t` one. The two
+//! readings coincide whenever `u_t = 0`, which covers all of Liou's 1-D figures.
+//! This is an interpretation of Eq. (29) under splitting, not a statement in
+//! the paper, and it is recorded as such.
+//!
+//! #### Where `γ` comes from
+//!
+//! Eq. (29) needs `γ`, which the [`Eos`] trait does not expose. It is recovered
+//! locally from the state the flux already has, `γ = ρa²/p`, which is exact for
+//! a calorically perfect gas — the only gas Eq. (29) is derived for ("In the
+//! case of perfect gas, this can be expressed in terms of total enthalpy").
+//! For a future real-gas EOS this is the local isentropic exponent, and Eq. (29)
+//! itself would need rederiving; [`tests::gamma_is_recovered_from_the_state`]
+//! pins the identity.
 //!
 //! The AUSM⁺ split polynomials and the `(α, β) = (3/16, 1/8)` selection
 //! argument (`d²M±/dM²(0) = 0`, `d²P±/dM²(∓1) = 0`) are also in Liou's own
@@ -252,6 +302,85 @@ fn fa_and_alpha(mbar_sq: f64, m_co: f64) -> (f64, f64) {
     (f_a, alpha)
 }
 
+// ─── Interface speed of sound ────────────────────────────────────────────────
+
+/// Which of Liou's interface speeds of sound `a_½` the flux uses.
+///
+/// Liou 2006 Eq. (69) permits two forms without choosing between them; §2.3
+/// ("Choice of interface speed of sound `a_½`") is where the choice is argued,
+/// and it names three. See the module documentation for the full table, the
+/// derivation, and the two readings of Eq. (29) under direction splitting.
+///
+/// [`Default`] is [`ArithmeticMean`](Self::ArithmeticMean): it is what this
+/// crate shipped before the other two existed, so every committed result stays
+/// reproducible without re-running it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum InterfaceSoundSpeed {
+    /// `a_½ = ½(a_L + a_R)` — Liou 2006 Eq. (69), "a simple average of `a_L`
+    /// and `a_R`". Permitted by the paper; nothing is proved about it. Neither
+    /// exact for a stationary shock nor entropy-satisfying.
+    #[default]
+    ArithmeticMean,
+    /// Liou 2006 **Eq. (28)** with **Eq. (29)**:
+    /// `a_½ = min(â_L, â_R)`, `â = a*²/max(a*, |u|)`, `a*² = 2(γ−1)/(γ+1) H_t`.
+    ///
+    /// §2.3.1: "a stationary shock is exactly preserved" (Fig. 4). §2.3.2: the
+    /// same exactness means it *also* preserves an entropy-violating expansion
+    /// shock (Fig. 5, left) — which is why Eq. (30) exists.
+    ExactShock,
+    /// Liou 2006 **Eq. (30)** with **Eq. (29)** — the entropy fix:
+    /// `â_L = a*²/max(a*, u_L)`, `â_R = a*²/max(a*, −u_R)`,
+    /// `a_½ = min(â_L, â_R)`.
+    ///
+    /// §2.3.2: Eq. (28) "incorporating the information of flow direction"
+    /// through one sign change. Keeps the exact stationary shock of Eq. (28),
+    /// and turns the entropy-violating jump "into a smooth expanding flow, as
+    /// seen in Fig. 6". This is the form Liou's Figs. 5/6 identify as the one
+    /// satisfying the entropy condition.
+    EntropyFix,
+}
+
+impl InterfaceSoundSpeed {
+    /// Short machine-readable key, used in benchmark records and CLI flags.
+    pub fn key(self) -> &'static str {
+        match self {
+            InterfaceSoundSpeed::ArithmeticMean => "mean",
+            InterfaceSoundSpeed::ExactShock => "eq28",
+            InterfaceSoundSpeed::EntropyFix => "eq30",
+        }
+    }
+    /// Parse [`key`](Self::key).
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "mean" | "arithmetic_mean" => InterfaceSoundSpeed::ArithmeticMean,
+            "eq28" | "exact_shock" => InterfaceSoundSpeed::ExactShock,
+            "eq30" | "entropy_fix" => InterfaceSoundSpeed::EntropyFix,
+            _ => return None,
+        })
+    }
+    /// Human-readable label with the governing equation number.
+    pub fn label(self) -> &'static str {
+        match self {
+            InterfaceSoundSpeed::ArithmeticMean => "arithmetic mean (Eq. 69)",
+            InterfaceSoundSpeed::ExactShock => "exact-shock (Eq. 28)",
+            InterfaceSoundSpeed::EntropyFix => "entropy-fix (Eq. 30)",
+        }
+    }
+}
+
+/// The critical speed of sound `a*` of Liou 2006 **Eq. (29)**,
+/// `a*² = [2(γ−1)/(γ+1)] H_t`, evaluated on one side of the interface from the
+/// quantities the flux already holds.
+///
+/// `h_n` is the **normal-frame** total enthalpy `h + u_n²/2` (see the module
+/// docs for why the tangential kinetic energy is excluded), and `γ` is
+/// recovered as `ρa²/p`, exact for a calorically perfect gas.
+#[inline]
+pub fn critical_sound_speed(rho: f64, p: f64, a: f64, h_n: f64) -> f64 {
+    let gamma = rho * a * a / p;
+    (2.0 * (gamma - 1.0) / (gamma + 1.0) * h_n).sqrt()
+}
+
 // ─── The flux ────────────────────────────────────────────────────────────────
 
 /// AUSM⁺-up flux (Liou 2006). See the module documentation for the formulation
@@ -259,27 +388,38 @@ fn fa_and_alpha(mbar_sq: f64, m_co: f64) -> (f64, f64) {
 ///
 /// `m_co` is Liou's cut-off Mach number; see
 /// [`with_cutoff_mach`](AusmPlusUp::with_cutoff_mach). [`Default`] is
-/// `m_co = 1`, the AUSM⁺ limit.
+/// `m_co = 1`, the AUSM⁺ limit. `sound_speed` selects the interface speed of
+/// sound; see [`InterfaceSoundSpeed`] and
+/// [`with_sound_speed`](AusmPlusUp::with_sound_speed).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AusmPlusUp {
     /// Cut-off Mach number `M_co`, `0 < m_co ≤ 1`. Liou's guidance is the
     /// free-stream Mach number of the case.
     pub m_co: f64,
+    /// Which of Liou's three interface speeds of sound to use. Default
+    /// [`InterfaceSoundSpeed::ArithmeticMean`].
+    pub sound_speed: InterfaceSoundSpeed,
 }
 
 impl Default for AusmPlusUp {
     /// `m_co = 1` ⇒ `f_a ≡ 1`, `α ≡ 3/16`: the AUSM⁺ coefficients, with the
     /// up-terms present but *not* rescaled for low Mach. Deliberate: a silent
     /// small default would make the low-Mach behaviour of every case depend on
-    /// a number nobody chose.
+    /// a number nobody chose. `sound_speed` defaults to the arithmetic mean,
+    /// which is what this crate shipped before the other two forms existed.
     fn default() -> Self {
-        Self { m_co: 1.0 }
+        Self {
+            m_co: 1.0,
+            sound_speed: InterfaceSoundSpeed::ArithmeticMean,
+        }
     }
 }
 
 impl AusmPlusUp {
     /// AUSM⁺-up with Liou's cut-off Mach number set to `m_co` — for an external
-    /// flow, the free-stream Mach number.
+    /// flow, the free-stream Mach number. The interface speed of sound is the
+    /// default arithmetic mean; chain [`with_sound_speed`](Self::with_sound_speed)
+    /// to change it.
     ///
     /// # Panics
     /// If `m_co` is not in `(0, 1]`. `m_co = 0` makes `M_p`'s `1/f_a` singular
@@ -289,7 +429,56 @@ impl AusmPlusUp {
             m_co > 0.0 && m_co <= 1.0,
             "AUSM+-up cut-off Mach number must satisfy 0 < m_co <= 1, got {m_co}"
         );
-        Self { m_co }
+        Self {
+            m_co,
+            sound_speed: InterfaceSoundSpeed::ArithmeticMean,
+        }
+    }
+
+    /// Select the interface speed of sound `a_½` (Liou 2006 §2.3, Eqs. 28–30).
+    pub fn with_sound_speed(mut self, sound_speed: InterfaceSoundSpeed) -> Self {
+        self.sound_speed = sound_speed;
+        self
+    }
+
+    /// `a_½`, per Liou 2006 §2.3 / Eq. (69), for the selected variant.
+    ///
+    /// `u_l`/`u_r` are the **normal** velocity components (`V·n̂`) and `h_l`/`h_r`
+    /// the normal-frame total enthalpies `h + u_n²/2`.
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn interface_sound_speed(
+        &self,
+        rho_l: f64,
+        rho_r: f64,
+        p_l: f64,
+        p_r: f64,
+        a_l: f64,
+        a_r: f64,
+        u_l: f64,
+        u_r: f64,
+        h_l: f64,
+        h_r: f64,
+    ) -> f64 {
+        match self.sound_speed {
+            InterfaceSoundSpeed::ArithmeticMean => 0.5 * (a_l + a_r),
+            InterfaceSoundSpeed::ExactShock => {
+                // Eq. (28): â = a*²/max(a*, |u|), a_½ = min(â_L, â_R).
+                let as_l = critical_sound_speed(rho_l, p_l, a_l, h_l);
+                let as_r = critical_sound_speed(rho_r, p_r, a_r, h_r);
+                let ah_l = as_l * as_l / as_l.max(u_l.abs());
+                let ah_r = as_r * as_r / as_r.max(u_r.abs());
+                ah_l.min(ah_r)
+            }
+            InterfaceSoundSpeed::EntropyFix => {
+                // Eq. (30): the one sign change — â_R uses max(a*, −u_R).
+                let as_l = critical_sound_speed(rho_l, p_l, a_l, h_l);
+                let as_r = critical_sound_speed(rho_r, p_r, a_r, h_r);
+                let ah_l = as_l * as_l / as_l.max(u_l);
+                let ah_r = as_r * as_r / as_r.max(-u_r);
+                ah_l.min(ah_r)
+            }
+        }
     }
 
     /// Generic, monomorphizable flux body. The `RiemannFlux` impl delegates here
@@ -328,11 +517,27 @@ impl AusmPlusUp {
         let u_l = vel_l[dir];
         let u_r = vel_r[dir];
 
-        // Interface sound speed. Liou 2006 Eq. (69) permits either Eq. (30)'s
-        // entropy-fix form or "a simple average of a_L and a_R"; the simple
-        // average is used here. Recorded as a choice, not a derivation — see
-        // the module docs and the bench README's weaknesses section.
-        let a_f = 0.5 * (a_l + a_r);
+        // Interface sound speed, Liou 2006 §2.3 / Eq. (69). Selected by
+        // `self.sound_speed`; see `InterfaceSoundSpeed` and the module docs.
+        // The enthalpies passed in are NORMAL-FRAME total enthalpies
+        // H_n = h + u_n²/2 = H_t − ½(|v|² − u_n²), which is the reading of
+        // Eq. (29) under which Eq. (28)'s exact-shock property survives
+        // direction splitting (module docs, and the unit test
+        // `eq28_exact_shock_survives_a_tangential_velocity`).
+        let a_f = match self.sound_speed {
+            InterfaceSoundSpeed::ArithmeticMean => 0.5 * (a_l + a_r),
+            _ => {
+                let ht_l = (left.rho_e + p_l) / left.rho;
+                let ht_r = (right.rho_e + p_r) / right.rho;
+                let vsq_l = vel_l[0] * vel_l[0] + vel_l[1] * vel_l[1] + vel_l[2] * vel_l[2];
+                let vsq_r = vel_r[0] * vel_r[0] + vel_r[1] * vel_r[1] + vel_r[2] * vel_r[2];
+                let hn_l = ht_l - 0.5 * (vsq_l - u_l * u_l);
+                let hn_r = ht_r - 0.5 * (vsq_r - u_r * u_r);
+                self.interface_sound_speed(
+                    left.rho, right.rho, p_l, p_r, a_l, a_r, u_l, u_r, hn_l, hn_r,
+                )
+            }
+        };
         let inv_a_f = 1.0 / a_f;
 
         let m_l = u_l * inv_a_f;
@@ -392,7 +597,11 @@ impl RiemannFlux for AusmPlusUp {
         self.flux_inline(left, right, eos, dir)
     }
     fn name(&self) -> &'static str {
-        "AUSM+-up"
+        match self.sound_speed {
+            InterfaceSoundSpeed::ArithmeticMean => "AUSM+-up",
+            InterfaceSoundSpeed::ExactShock => "AUSM+-up (a_1/2 Eq. 28)",
+            InterfaceSoundSpeed::EntropyFix => "AUSM+-up (a_1/2 Eq. 30)",
+        }
     }
 }
 
@@ -785,4 +994,381 @@ mod tests {
         );
     }
 
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Interface-speed-of-sound tests: Liou 2006 §2.3, Eqs. (28)–(30).
+//
+// These are deliberately kept in a module of their own: they are not
+// properties of the split polynomials ([M1]–[M6]/[P1]–[P6], above) but of the
+// one quantity Eq. (69) leaves open.
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod sound_speed_tests {
+    use super::*;
+    use crate::physical_flux_inline;
+    use cfd_eos::IdealGas;
+
+    const TIGHT: f64 = 1e-13;
+
+    fn rel(a: f64, b: f64) -> f64 {
+        let s = a.abs().max(b.abs()).max(1.0);
+        (a - b).abs() / s
+    }
+
+    /// The two states either side of a **stationary normal shock**, derived
+    /// here from the Rankine–Hugoniot conditions rather than quoted.
+    ///
+    /// Writing `[·]` for the jump, a steady 1-D discontinuity with no source
+    /// conserves the three fluxes exactly:
+    ///
+    /// ```text
+    /// [ρu] = 0,   [ρu² + p] = 0,   [ρu H] = 0,   H = a²/(γ−1) + u²/2
+    /// ```
+    ///
+    /// Eliminating `ρ₂`, `u₂`, `p₂` between them (standard algebra: divide the
+    /// momentum jump by the mass jump, substitute `a² = γp/ρ`, and use the mass
+    /// jump in the enthalpy jump) gives, with `M₁ = u₁/a₁ > 1`,
+    ///
+    /// ```text
+    /// ρ₂/ρ₁ = (γ+1)M₁² / ((γ−1)M₁² + 2)
+    /// p₂/p₁ = (2γM₁² − (γ−1)) / (γ+1)
+    /// u₂    = ρ₁u₁/ρ₂                      (mass)
+    /// M₂²   = (1 + (γ−1)M₁²/2) / (γM₁² − (γ−1)/2)
+    /// ```
+    ///
+    /// The three jump conditions and the Prandtl relation `u₁u₂ = a*²` are
+    /// *asserted* on the returned states by
+    /// [`rankine_hugoniot_states_satisfy_the_jump_conditions`], so nothing here
+    /// is taken on trust.
+    ///
+    /// `u_t` is a uniform tangential velocity added to both states (continuous
+    /// across a normal shock), used to probe the direction-splitting reading of
+    /// Eq. (29).
+    fn stationary_shock(gas: IdealGas, rho1: f64, p1: f64, mach1: f64, u_t: f64) -> (ConsVar, ConsVar) {
+        let g = gas.gamma;
+        let a1 = (g * p1 / rho1).sqrt();
+        let u1 = mach1 * a1;
+        let m1sq = mach1 * mach1;
+        let rho2 = rho1 * ((g + 1.0) * m1sq) / ((g - 1.0) * m1sq + 2.0);
+        let p2 = p1 * (2.0 * g * m1sq - (g - 1.0)) / (g + 1.0);
+        let u2 = rho1 * u1 / rho2;
+        let cons = |rho: f64, u: f64, p: f64| {
+            let ke = 0.5 * rho * (u * u + u_t * u_t);
+            ConsVar::new(rho, rho * u, rho * u_t, 0.0, p / (g - 1.0) + ke)
+        };
+        (cons(rho1, u1, p1), cons(rho2, u2, p2))
+    }
+
+    /// `a*` from Eq. (29) for a state, taking the **normal-frame** enthalpy.
+    fn a_star(gas: IdealGas, u: &ConsVar, dir: usize) -> f64 {
+        let p = gas.pressure(u);
+        let a = gas.sound_speed(u);
+        let vel = u.velocity();
+        let ht = (u.rho_e + p) / u.rho;
+        let vsq = vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2];
+        let hn = ht - 0.5 * (vsq - vel[dir] * vel[dir]);
+        critical_sound_speed(u.rho, p, a, hn)
+    }
+
+    /// The derivation itself: the states returned by [`stationary_shock`] must
+    /// satisfy the three jump conditions and the Prandtl relation `u₁u₂ = a*²`
+    /// to round-off. Without this, every exactness claim below would be a claim
+    /// about an arbitrary state pair.
+    #[test]
+    fn rankine_hugoniot_states_satisfy_the_jump_conditions() {
+        let gas = IdealGas { gamma: 1.4, r_gas: 287.058 };
+        for &mach1 in &[1.5, 2.0, 3.0, 6.0, 12.0] {
+            let (l, r) = stationary_shock(gas, 1.2, 1.0e5, mach1, 0.0);
+            let fl = physical_flux_inline(&l, &gas, 0);
+            let fr = physical_flux_inline(&r, &gas, 0);
+            for (name, a, b) in [
+                ("mass", fl.rho, fr.rho),
+                ("momentum", fl.rho_u, fr.rho_u),
+                ("energy", fl.rho_e, fr.rho_e),
+            ] {
+                assert!(
+                    rel(a, b) <= TIGHT,
+                    "M1={mach1}: {name} flux jump {a:e} vs {b:e} (rel {:e})",
+                    rel(a, b)
+                );
+            }
+            // Prandtl: u1 u2 = a*^2, and a* is the same on both sides because
+            // H_t is continuous. This is the relation Eq. (28)'s exactness rests on.
+            let as_l = a_star(gas, &l, 0);
+            let as_r = a_star(gas, &r, 0);
+            assert!(rel(as_l, as_r) <= TIGHT, "M1={mach1}: a* not continuous");
+            let u1 = l.rho_u / l.rho;
+            let u2 = r.rho_u / r.rho;
+            assert!(
+                rel(u1 * u2, as_l * as_l) <= TIGHT,
+                "M1={mach1}: Prandtl u1 u2 = {:e} != a*^2 = {:e}",
+                u1 * u2,
+                as_l * as_l
+            );
+        }
+    }
+
+    /// Liou 2006 §2.3.1, Fig. 4: with `a_½` from Eq. (28) — **and** from
+    /// Eq. (30), since the sign flip is inert for a compression shock — the
+    /// AUSM⁺-up flux at a stationary-shock interface is *exactly* the
+    /// Rankine–Hugoniot flux, so the discontinuity cannot move. The arithmetic
+    /// mean of Eq. (69) is not, and the test records by how much.
+    #[test]
+    fn eq28_and_eq30_give_the_exact_stationary_shock_flux() {
+        let gas = IdealGas { gamma: 1.4, r_gas: 287.058 };
+        for &mach1 in &[1.5, 2.0, 3.0, 6.0, 12.0] {
+            let (l, r) = stationary_shock(gas, 1.2, 1.0e5, mach1, 0.0);
+            let exact = physical_flux_inline(&l, &gas, 0);
+            for ss in [InterfaceSoundSpeed::ExactShock, InterfaceSoundSpeed::EntropyFix] {
+                let f = AusmPlusUp::with_cutoff_mach(1.0)
+                    .with_sound_speed(ss)
+                    .flux_inline(&l, &r, &gas, 0);
+                for (name, g, w) in [
+                    ("rho", f.rho, exact.rho),
+                    ("rho_u", f.rho_u, exact.rho_u),
+                    ("rho_e", f.rho_e, exact.rho_e),
+                ] {
+                    assert!(
+                        rel(g, w) <= TIGHT,
+                        "M1={mach1} {}: {name} {g:e} != exact {w:e} (rel {:e})",
+                        ss.key(),
+                        rel(g, w)
+                    );
+                }
+            }
+            // The mean must be *visibly* wrong, or the test above proves nothing.
+            let f_mean = AusmPlusUp::with_cutoff_mach(1.0).flux_inline(&l, &r, &gas, 0);
+            assert!(
+                rel(f_mean.rho, exact.rho) > 1e-3,
+                "M1={mach1}: arithmetic mean unexpectedly exact ({:e})",
+                rel(f_mean.rho, exact.rho)
+            );
+        }
+    }
+
+    /// Liou 2006 §2.3.2, Figs. 5 and 6 — the whole point of Eq. (30).
+    ///
+    /// Reverse the stationary-shock data (left = the *subsonic* state, right =
+    /// the *supersonic* one). That jump satisfies Rankine–Hugoniot but violates
+    /// the entropy condition: it is an expansion shock.
+    ///
+    /// * Eq. (28) still reproduces the jump's own flux exactly ⇒ the expansion
+    ///   shock is a steady discrete solution and **survives** (Fig. 5, left).
+    /// * Eq. (30) does **not** ⇒ the jump is not steady and breaks up into the
+    ///   smooth expansion of Fig. 6, left.
+    ///
+    /// And the mechanism is pinned, not just the outcome: for this data
+    /// Eq. (28) picks `a_½ = u_L` (so `M_L = 1` exactly, the sonic point where
+    /// `M⁺_(4)` reproduces `M`) whereas Eq. (30) picks `a_½ = a*`.
+    #[test]
+    fn eq30_differs_from_eq28_only_on_the_inverse_shock() {
+        let gas = IdealGas { gamma: 1.4, r_gas: 287.058 };
+        for &mach1 in &[1.5, 2.0, 3.0, 6.0] {
+            let (sup, sub) = stationary_shock(gas, 1.2, 1.0e5, mach1, 0.0);
+
+            // (a) Compression ordering: the two forms agree bit-for-bit.
+            let f28 = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::ExactShock)
+                .flux_inline(&sup, &sub, &gas, 0);
+            let f30 = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::EntropyFix)
+                .flux_inline(&sup, &sub, &gas, 0);
+            assert_eq!(
+                (f28.rho, f28.rho_u, f28.rho_e),
+                (f30.rho, f30.rho_u, f30.rho_e),
+                "M1={mach1}: Eq. (30)'s sign flip must be inert for a compression shock"
+            );
+
+            // (b) Inverse (expansion-shock) ordering.
+            let l = sub;
+            let r = sup;
+            let u_l = l.rho_u / l.rho;
+            let u_r = r.rho_u / r.rho;
+            let astar = a_star(gas, &l, 0);
+
+            let a28 = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::ExactShock)
+                .interface_sound_speed(
+                    l.rho, r.rho, gas.pressure(&l), gas.pressure(&r),
+                    gas.sound_speed(&l), gas.sound_speed(&r),
+                    u_l, u_r,
+                    a_star_enthalpy(gas, &l, 0), a_star_enthalpy(gas, &r, 0),
+                );
+            let a30 = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::EntropyFix)
+                .interface_sound_speed(
+                    l.rho, r.rho, gas.pressure(&l), gas.pressure(&r),
+                    gas.sound_speed(&l), gas.sound_speed(&r),
+                    u_l, u_r,
+                    a_star_enthalpy(gas, &l, 0), a_star_enthalpy(gas, &r, 0),
+                );
+            assert!(rel(a28, u_l) <= TIGHT, "M1={mach1}: Eq. (28) a_1/2 {a28:e} != u_L {u_l:e}");
+            assert!(rel(a30, astar) <= TIGHT, "M1={mach1}: Eq. (30) a_1/2 {a30:e} != a* {astar:e}");
+
+            let exact = physical_flux_inline(&l, &gas, 0);
+            let g28 = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::ExactShock)
+                .flux_inline(&l, &r, &gas, 0);
+            let g30 = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::EntropyFix)
+                .flux_inline(&l, &r, &gas, 0);
+            assert!(
+                rel(g28.rho, exact.rho) <= TIGHT,
+                "M1={mach1}: Eq. (28) should PRESERVE the expansion shock, rel {:e}",
+                rel(g28.rho, exact.rho)
+            );
+            assert!(
+                rel(g30.rho, exact.rho) > 1e-3,
+                "M1={mach1}: Eq. (30) must NOT reproduce the expansion-shock flux, rel {:e}",
+                rel(g30.rho, exact.rho)
+            );
+        }
+    }
+
+    /// Normal-frame total enthalpy `H_n = h + u_n²/2`, the argument this file
+    /// feeds to Eq. (29).
+    fn a_star_enthalpy(gas: IdealGas, u: &ConsVar, dir: usize) -> f64 {
+        let p = gas.pressure(u);
+        let vel = u.velocity();
+        let ht = (u.rho_e + p) / u.rho;
+        let vsq = vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2];
+        ht - 0.5 * (vsq - vel[dir] * vel[dir])
+    }
+
+    /// The direction-splitting reading of Eq. (29), **measured**: with a
+    /// tangential velocity present, the exact-shock property of Eq. (28)
+    /// survives under the normal-frame enthalpy `H_n` and is lost under the
+    /// full `H_t`. This is why `flux_core` passes `H_n`.
+    #[test]
+    fn eq28_exact_shock_survives_a_tangential_velocity() {
+        let gas = IdealGas { gamma: 1.4, r_gas: 287.058 };
+        let (l, r) = stationary_shock(gas, 1.2, 1.0e5, 3.0, 0.7 * (1.4 * 1.0e5 / 1.2f64).sqrt());
+        let exact = physical_flux_inline(&l, &gas, 0);
+
+        // Normal-frame reading — what the flux actually does.
+        for ss in [InterfaceSoundSpeed::ExactShock, InterfaceSoundSpeed::EntropyFix] {
+            let f = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(ss)
+                .flux_inline(&l, &r, &gas, 0);
+            for (name, g, w) in [
+                ("rho", f.rho, exact.rho),
+                ("rho_u", f.rho_u, exact.rho_u),
+                ("rho_v", f.rho_v, exact.rho_v),
+                ("rho_e", f.rho_e, exact.rho_e),
+            ] {
+                assert!(
+                    rel(g, w) <= TIGHT,
+                    "{}: {name} {g:e} != exact {w:e} (rel {:e})",
+                    ss.key(),
+                    rel(g, w)
+                );
+            }
+        }
+
+        // Full-H_t reading, computed here for contrast: a_1/2 moves, so the
+        // interface Mach numbers move off the sonic point and the flux is no
+        // longer the Rankine-Hugoniot one.
+        let ht = |u: &ConsVar| (u.rho_e + gas.pressure(u)) / u.rho;
+        let a_half_hn = AusmPlusUp::with_cutoff_mach(1.0)
+            .with_sound_speed(InterfaceSoundSpeed::ExactShock)
+            .interface_sound_speed(
+                l.rho, r.rho, gas.pressure(&l), gas.pressure(&r),
+                gas.sound_speed(&l), gas.sound_speed(&r),
+                l.rho_u / l.rho, r.rho_u / r.rho,
+                a_star_enthalpy(gas, &l, 0), a_star_enthalpy(gas, &r, 0),
+            );
+        let a_half_ht = AusmPlusUp::with_cutoff_mach(1.0)
+            .with_sound_speed(InterfaceSoundSpeed::ExactShock)
+            .interface_sound_speed(
+                l.rho, r.rho, gas.pressure(&l), gas.pressure(&r),
+                gas.sound_speed(&l), gas.sound_speed(&r),
+                l.rho_u / l.rho, r.rho_u / r.rho,
+                ht(&l), ht(&r),
+            );
+        assert!(
+            rel(a_half_hn, a_half_ht) > 1e-3,
+            "the two readings of Eq. (29) must actually differ at u_t != 0 ({a_half_hn:e} vs {a_half_ht:e})"
+        );
+    }
+
+    /// `γ = ρa²/p`, the identity Eq. (29) is evaluated through.
+    #[test]
+    fn gamma_is_recovered_from_the_state() {
+        for &gamma in &[1.2, 1.4, 1.6667] {
+            let gas = IdealGas { gamma, r_gas: 287.058 };
+            let u = gas.prim_to_cons(&PrimVar::new(
+                0.7,
+                310.0,
+                -40.0,
+                12.0,
+                8.1e4,
+                8.1e4 / (0.7 * 287.058),
+            ));
+            let p = gas.pressure(&u);
+            let a = gas.sound_speed(&u);
+            assert!(rel(u.rho * a * a / p, gamma) <= TIGHT, "gamma recovery at {gamma}");
+            // And Eq. (29) itself, against its own closed form at u_t = 0.
+            let h_n = (u.rho_e + p) / u.rho
+                - 0.5 * (u.velocity()[1].powi(2) + u.velocity()[2].powi(2));
+            let want = (2.0 * (gamma - 1.0) / (gamma + 1.0) * h_n).sqrt();
+            assert!(rel(critical_sound_speed(u.rho, p, a, h_n), want) <= TIGHT);
+        }
+    }
+
+    /// Reproducibility guard: the default is the arithmetic mean, so every
+    /// result committed before the flag existed is bit-identical. If this
+    /// fails, `examples/bench_ausm_plus_up/` and `examples/bench_carbuncle/`
+    /// have silently changed.
+    #[test]
+    fn default_sound_speed_is_the_arithmetic_mean() {
+        assert_eq!(
+            AusmPlusUp::default().sound_speed,
+            InterfaceSoundSpeed::ArithmeticMean
+        );
+        assert_eq!(
+            AusmPlusUp::with_cutoff_mach(0.3).sound_speed,
+            InterfaceSoundSpeed::ArithmeticMean
+        );
+        let gas = IdealGas::air();
+        let (l, r) = stationary_shock(gas, 1.2, 1.0e5, 2.5, 0.0);
+        for dir in 0..3 {
+            let (ld, rd) = if dir == 0 {
+                (l, r)
+            } else {
+                // Rotate the normal velocity into `dir`.
+                let rot = |u: &ConsVar| {
+                    let mut c = ConsVar::new(u.rho, 0.0, 0.0, 0.0, u.rho_e);
+                    match dir {
+                        1 => c.rho_v = u.rho_u,
+                        _ => c.rho_w = u.rho_u,
+                    }
+                    c
+                };
+                (rot(&l), rot(&r))
+            };
+            let a = AusmPlusUp::with_cutoff_mach(1.0).flux_inline(&ld, &rd, &gas, dir);
+            let b = AusmPlusUp::with_cutoff_mach(1.0)
+                .with_sound_speed(InterfaceSoundSpeed::ArithmeticMean)
+                .flux_inline(&ld, &rd, &gas, dir);
+            assert_eq!((a.rho, a.rho_u, a.rho_v, a.rho_w, a.rho_e),
+                       (b.rho, b.rho_u, b.rho_v, b.rho_w, b.rho_e),
+                       "dir {dir}: default is not bit-identical to explicit ArithmeticMean");
+        }
+    }
+
+    /// `InterfaceSoundSpeed::parse`/`key` round-trip, so a CLI flag or a JSON
+    /// record cannot drift from the enum.
+    #[test]
+    fn sound_speed_key_round_trips() {
+        for ss in [
+            InterfaceSoundSpeed::ArithmeticMean,
+            InterfaceSoundSpeed::ExactShock,
+            InterfaceSoundSpeed::EntropyFix,
+        ] {
+            assert_eq!(InterfaceSoundSpeed::parse(ss.key()), Some(ss));
+        }
+        assert_eq!(InterfaceSoundSpeed::parse("nonsense"), None);
+    }
 }

@@ -1204,6 +1204,28 @@ impl<M: FvMesh> FluxPlugin<M> {
             _marker: PhantomData,
         }
     }
+    /// AUSM+-up with both of its options set explicitly: Liou's cut-off Mach
+    /// number `m_co` and the interface speed of sound `a_1/2`
+    /// (Liou 2006 Sec. 2.3, Eqs. 28-30 -- see
+    /// [`cfd_riemann::InterfaceSoundSpeed`]).
+    ///
+    /// [`FluxPlugin::ausm_plus_up`] is this with
+    /// `cfd_riemann::InterfaceSoundSpeed::ArithmeticMean`, which is the default
+    /// and what every result committed before 2026-12-05 was produced with.
+    ///
+    /// # Panics
+    /// If `m_co` is outside `(0, 1]`.
+    pub fn ausm_plus_up_with(
+        m_co: f64,
+        sound_speed: cfd_riemann::InterfaceSoundSpeed,
+    ) -> Self {
+        Self {
+            flux: Arc::new(
+                cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co).with_sound_speed(sound_speed),
+            ),
+            _marker: PhantomData,
+        }
+    }
 }
 
 impl<M: FvMesh> Plugin for FluxPlugin<M> {

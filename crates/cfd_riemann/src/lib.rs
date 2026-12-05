@@ -15,7 +15,9 @@ use cfd_eos::Eos;
 use cfd_state::{ConsVar, PrimVar};
 
 mod ausm;
-pub use ausm::{m4_minus, m4_plus, p5_minus, p5_plus, AusmPlusUp};
+pub use ausm::{
+    critical_sound_speed, m4_minus, m4_plus, p5_minus, p5_plus, AusmPlusUp, InterfaceSoundSpeed,
+};
 
 // ─── Physical (Euler) flux ───────────────────────────────────────────────────
 
