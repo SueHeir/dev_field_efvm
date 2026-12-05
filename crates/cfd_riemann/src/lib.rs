@@ -1,9 +1,10 @@
 //! Numerical flux functions for the compressible Euler equations.
 //!
-//! Defines the [`RiemannFlux`] trait and ships [`Rusanov`] as the default
-//! implementation. Adding a new scheme (HLLC, exact Godunov, AUSM+, …) is a
-//! matter of writing one struct that implements [`RiemannFlux`] and exposing a
-//! plugin that registers it in the [`RiemannFluxResource`].
+//! Defines the [`RiemannFlux`] trait and ships [`Rusanov`] (the default),
+//! [`Hllc`] / [`HllcTextbook`], and [`AusmPlusUp`] (AUSM+-up, Liou 2006).
+//! Adding a new scheme (exact Godunov, SLAU2, …) is a matter of writing one
+//! struct that implements [`RiemannFlux`] and exposing a plugin that registers
+//! it in the `RiemannFluxResource`.
 //!
 //! It also ships the **exact** Riemann solution in [`exact`]. That is a
 //! *reference*, not a flux: nothing in the solver path calls it, and it shares
@@ -19,6 +20,9 @@
 
 use cfd_eos::Eos;
 use cfd_state::{ConsVar, PrimVar};
+
+mod ausm;
+pub use ausm::{m4_minus, m4_plus, p5_minus, p5_plus, AusmPlusUp};
 
 pub mod exact;
 

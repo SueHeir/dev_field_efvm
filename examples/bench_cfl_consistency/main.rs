@@ -21,9 +21,16 @@
 //!
 //! 1. **dt consistency.** On the *same* `UniformMesh`, filled with the *same*
 //!    state, `cfl_system` and `cfl_generic_system` return the same `dt` to
-//!    round-off, at three cell aspect ratios (1:1:1, 1:1.76:0.37, 1:0.011:58),
-//!    all built from non-dyadic extents so `V / S_i` really rounds.
+//!    round-off, at five cell aspect ratios (1:1:1, 1:2:4, 1:1:16,
+//!    1:1.76:0.37, 1:0.011:58), all built from non-dyadic extents so
+//!    `V / S_i` really rounds.
 //!    Band stated before running: relative difference <= 1e-13.
+//!
+//!    That gate is defined in `dt_agreement.rs` and ALSO ships as its own
+//!    binary, `bench_cfl_dt_agreement` (`dt_gate.rs`), which needs neither
+//!    p4est nor `mpi_backend` and runs in under a second — it is a `smoke`
+//!    gate on every CI push. This binary runs the same shared module, so the
+//!    two can never disagree.
 //! 2. **Order preservation.** The Shu isentropic vortex keeps its first-order
 //!    observed convergence rate on *both* meshes at the *same* configured CFL,
 //!    over a four-level ladder on each (uniform N = 40, 80, 160, 320; forest
@@ -66,10 +73,9 @@ use cfd_boundary::{boundary_system, BoundaryPlugin, BoundaryRegistry, SlipWall, 
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_riemann::Rusanov;
 use cfd_solver::{
-    cfl_generic_system, cfl_system, directional_cell_sizes, flux_system, halo_system,
-    update_system, zero_rhs_system, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
-    RiemannFluxResource, RkStage, Rk3Integrator, SolverConfig, SolverPlugin, SolverState,
-    TimeIntegratorResource,
+    cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system, CfdStatePlugin,
+    FluxPlugin, IdealGasPlugin, IntegratorPlugin, RiemannFluxResource, RkStage, Rk3Integrator,
+    SolverConfig, SolverPlugin, SolverState, TimeIntegratorResource,
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
@@ -85,10 +91,14 @@ use grass_scheduler::{Res, ResMut};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+/// Gate 1, shared verbatim with the standalone `bench_cfl_dt_agreement` binary
+/// so the band and the aspect-ratio ladder exist in exactly one place.
+#[path = "dt_agreement.rs"]
+mod dt_agreement;
+
 // ─── Bands, declared here and nowhere else ───────────────────────────────────
 
-/// Gate 1 band: relative |dt_structured - dt_generic| across aspect ratios.
-const DT_REL_TOL: f64 = 1.0e-13;
+/// Gate 1's band (`dt_agreement::DT_REL_TOL`) is declared in that module.
 /// Gate 2 band: fitted observed order must sit in `1.0 +/- ORDER_TOL`.
 const DESIGN_ORDER: f64 = 1.0;
 const ORDER_TOL: f64 = 0.2;
@@ -171,122 +181,6 @@ fn legacy_cfl_generic_system<M: FvMesh>(
     }
     let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
     sstate.dt = comm.all_reduce_min_f64(dt_local);
-}
-
-// ─── Gate 1: the two paths on the same uniform mesh ──────────────────────────
-
-/// A probe field with all three velocity components non-zero and unequal, and a
-/// density/pressure variation, so every term of the directional sum is exercised
-/// and the maximising cell is interior. Coordinates are normalised by the box so
-/// the same field is sampled at every aspect ratio.
-fn probe_state(x: Vec3, lo: Vec3, hi: Vec3) -> ConsVar {
-    let eos = IdealGas { gamma: GAMMA, r_gas: 1.0 };
-    let s = |i: usize| (x[i] - lo[i]) / (hi[i] - lo[i]);
-    let tau = std::f64::consts::TAU;
-    let rho = 1.0 + 0.30 * (tau * s(0)).sin() * (tau * s(1)).cos();
-    let u = 0.70 + 0.25 * (tau * s(0)).cos();
-    let v = -0.40 + 0.20 * (tau * s(1)).sin();
-    let w = 0.25 + 0.10 * (tau * s(2)).cos();
-    let p = 1.0 + 0.20 * (tau * s(2)).sin() * (tau * s(0)).cos();
-    let t = p / (rho * eos.r_gas);
-    eos.prim_to_cons(&PrimVar::new(rho, u, v, w, p, t))
-}
-
-struct AspectCase {
-    name: &'static str,
-    n: [usize; 3],
-    lo: Vec3,
-    hi: Vec3,
-}
-
-impl AspectCase {
-    fn spacing(&self) -> [f64; 3] {
-        [
-            (self.hi[0] - self.lo[0]) / self.n[0] as f64,
-            (self.hi[1] - self.lo[1]) / self.n[1] as f64,
-            (self.hi[2] - self.lo[2]) / self.n[2] as f64,
-        ]
-    }
-}
-
-/// Three cell aspect ratios `dx : dy : dz`: cubic, mildly anisotropic, and
-/// extreme (four orders of magnitude between the thinnest and thickest axis).
-///
-/// Every extent and cell count here is deliberately **non-dyadic** — 0.9/12,
-/// 2.3/17, 37/7 and so on. An earlier draft used powers of two, and the generic
-/// path's `h_i = V / S_i` then came out *bitwise* equal to `dx_i` because every
-/// product and quotient was exact in binary. That is a true result but a vacuous
-/// test: it would pass even if the two formulas disagreed at the ulp level on
-/// real geometry. With these spacings `V / S_i` genuinely rounds.
-fn aspect_cases() -> Vec<AspectCase> {
-    vec![
-        AspectCase { name: "1:1:1", n: [12, 12, 12], lo: [0.0; 3], hi: [0.9, 0.9, 0.9] },
-        AspectCase { name: "1:1.76:0.37", n: [13, 17, 11], lo: [0.0; 3], hi: [1.0, 2.3, 0.31] },
-        AspectCase { name: "1:0.011:58", n: [11, 13, 7], lo: [0.0; 3], hi: [1.0, 0.013, 37.0] },
-    ]
-}
-
-/// Build a `UniformMesh` app carrying nothing but the chosen CFL system, run one
-/// scheduler pass, and read the resulting `dt`.
-fn uniform_dt(case: &AspectCase, generic: bool) -> f64 {
-    let mesh = UniformMeshConfig {
-        nx: case.n[0],
-        ny: case.n[1],
-        nz: case.n[2],
-        ng: 2,
-        bounds_lo: case.lo,
-        bounds_hi: case.hi,
-        y_edges: None,
-        z_edges: None,
-    };
-    let (lo, hi) = (case.lo, case.hi);
-    let mut app = App::new();
-    app.add_plugins(FieldDefaultPlugins { mesh })
-        .add_plugins(CfdStatePlugin::new(move |x: Vec3| probe_state(x, lo, hi)))
-        .add_plugins(IdealGasPlugin);
-    app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.4, fixed_dt: None, viscous: false });
-    if generic {
-        app.add_update_system(cfl_generic_system::<UniformMesh>, MeshScheduleSet::Setup);
-    } else {
-        app.add_update_system(cfl_system::<UniformMesh>, MeshScheduleSet::Setup);
-    }
-    app.prepare();
-    app.run();
-    let dt = app.get_resource_ref::<SolverState>().unwrap().dt;
-    dt
-}
-
-/// Diagnostic (reported, not gated): the worst relative error of the
-/// face-geometry directional size `h_i = V / S_i` against the mesh's own
-/// `spacing(i, ..)`, over every interior cell.
-fn directional_size_error(case: &AspectCase) -> f64 {
-    let cfg = UniformMeshConfig {
-        nx: case.n[0],
-        ny: case.n[1],
-        nz: case.n[2],
-        ng: 2,
-        bounds_lo: case.lo,
-        bounds_hi: case.hi,
-        y_edges: None,
-        z_edges: None,
-    };
-    let mesh = UniformMesh::from_config(&cfg);
-    let h = directional_cell_sizes(&mesh);
-    let [ni, nj, nk] = mesh.dims();
-    let mut worst = 0.0f64;
-    for i in 0..ni {
-        for j in 0..nj {
-            for k in 0..nk {
-                let c = mesh.idx(i, j, k);
-                let want = [mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k)];
-                for a in 0..3 {
-                    worst = worst.max(((h[c][a] - want[a]) / want[a]).abs());
-                }
-            }
-        }
-    }
-    worst
 }
 
 // ─── Gate 2 + the audit: vortex runs on both meshes ──────────────────────────
@@ -483,38 +377,22 @@ fn main() {
 
     println!("=== bench_cfl_consistency ===");
     println!(
-        "bands declared in main.rs: dt_rel_tol={DT_REL_TOL:.1e}, order in \
-         {:.2}..{:.2}, |order_uniform - order_forest| <= {ORDER_MATCH_TOL:.2}",
+        "bands: dt_rel_tol={:.1e} (declared in dt_agreement.rs), order in {:.2}..{:.2}, \
+         |order_uniform - order_forest| <= {ORDER_MATCH_TOL:.2} (declared in main.rs)",
+        dt_agreement::DT_REL_TOL,
         DESIGN_ORDER - ORDER_TOL,
         DESIGN_ORDER + ORDER_TOL,
     );
 
-    // ── Gate 1 ──────────────────────────────────────────────────────────────
+    // ── Gate 1 (shared module; also its own binary) ─────────────────────
+    //
+    // Deliberately NOT given an output path here: the standalone
+    // `bench_cfl_dt_agreement` binary owns `results_dt.json`, which is what the
+    // registry and `validation/run.sh` read. This run re-executes the same
+    // module as a cross-check and folds its block into `results.json` too, so
+    // the full run cannot silently stop covering it.
     println!("\n-- GATE 1: cfl_system vs cfl_generic_system on the same UniformMesh --");
-    println!(
-        "  aspect(dx:dy:dz)   (dx, dy, dz)                              dt_structured      \
-         dt_generic         rel.diff    h-vs-spacing"
-    );
-    let mut g1_rows = Vec::new();
-    let mut g1_worst = 0.0f64;
-    for case in aspect_cases() {
-        let ds = uniform_dt(&case, false);
-        let dg = uniform_dt(&case, true);
-        let rel = ((ds - dg) / ds).abs();
-        let herr = directional_size_error(&case);
-        g1_worst = g1_worst.max(rel);
-        let sp = case.spacing();
-        println!(
-            "  {:<17}  ({:.9e}, {:.9e}, {:.9e})  {:.12e}  {:.12e}  {:.3e}   {:.3e}",
-            case.name, sp[0], sp[1], sp[2], ds, dg, rel, herr
-        );
-        g1_rows.push((case.name, ds, dg, rel, herr));
-    }
-    let gate1 = g1_worst <= DT_REL_TOL;
-    println!(
-        "  worst relative dt difference {g1_worst:.3e} (band <= {DT_REL_TOL:.1e}) -> {}",
-        if gate1 { "PASS" } else { "FAIL" }
-    );
+    let g1 = dt_agreement::run(None);
 
     // ── Gate 2 ──────────────────────────────────────────────────────────────
     println!("\n-- GATE 2: Shu-vortex observed order, both meshes, matched CFL = {VORTEX_CFL} --");
@@ -604,36 +482,23 @@ fn main() {
     );
 
     // ── Verdict + machine-readable results ──────────────────────────────────
+    let gate1 = g1.pass;
     let pass = gate1 && gate2;
     println!(
         "\nGATE 1 dt consistency: {}\nGATE 2 order preservation: {}\nbench_cfl_consistency: {}",
-        if gate1 { "PASS" } else { "FAIL" },
+        g1.verdict(),
         if gate2 { "PASS" } else { "FAIL" },
         if pass { "PASS" } else { "FAIL" }
     );
 
     let mut j = String::new();
     j.push_str("{\n");
-    let _ = writeln!(j, "  \"dt_rel_tol\": {},", json_f64(DT_REL_TOL));
+    let _ = writeln!(j, "  \"dt_rel_tol\": {},", json_f64(dt_agreement::DT_REL_TOL));
     let _ = writeln!(j, "  \"design_order\": {DESIGN_ORDER}, \"order_tol\": {ORDER_TOL}, \"order_match_tol\": {ORDER_MATCH_TOL},");
     let _ = writeln!(j, "  \"vortex_cfl\": {VORTEX_CFL},");
-    j.push_str("  \"gate1_dt_consistency\": {\n    \"cases\": [\n");
-    for (i, (name, ds, dg, rel, herr)) in g1_rows.iter().enumerate() {
-        let _ = writeln!(
-            j,
-            "      {{\"aspect\": \"{name}\", \"dt_structured\": {}, \"dt_generic\": {}, \"rel_diff\": {}, \"h_vs_spacing_rel\": {}}}{}",
-            json_f64(*ds),
-            json_f64(*dg),
-            json_f64(*rel),
-            json_f64(*herr),
-            if i + 1 == g1_rows.len() { "" } else { "," }
-        );
-    }
-    let _ = write!(
-        j,
-        "    ],\n    \"worst_rel_diff\": {},\n    \"pass\": {gate1}\n  }},\n",
-        json_f64(g1_worst)
-    );
+    j.push_str("  \"gate1_dt_consistency\": {\n");
+    j.push_str(&dt_agreement::gate_json_block(&g1));
+    j.push_str("  },\n");
     j.push_str("  \"gate2_order\": {\n");
     let _ = writeln!(
         j,
@@ -679,6 +544,12 @@ fn main() {
         Err(e) => eprintln!("could not write {out_path}: {e}"),
     }
 
+    if !g1.complete {
+        // A hit wall-clock cap is INCOMPLETE, not FAIL: exit 3, matching
+        // bench_stokes_first's convention, so a harness cannot read an unrun
+        // case as a measured pass.
+        std::process::exit(3);
+    }
     if !pass {
         std::process::exit(1);
     }
