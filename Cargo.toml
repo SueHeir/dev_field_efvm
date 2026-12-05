@@ -171,6 +171,10 @@ name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
 [[bin]]
+name = "bench_oblique_shock"
+path = "examples/bench_oblique_shock/main.rs"
+
+[[bin]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
 
