@@ -1,0 +1,83 @@
+# Blasius flat-plate laminar boundary layer — the gated rung of the mesh ladder.
+#
+#   cargo run --release -p dev_field_efvm --bin bench_blasius_plate -- \
+#       examples/bench_blasius_plate/config.toml
+#
+# The whole ladder (four levels + the Mach-sensitivity probe) plus plots:
+#   $BENCH_PYTHON examples/bench_blasius_plate/sweep.py
+#
+# This is the viscous/Navier-Stokes gate that plane Poiseuille cannot be: a
+# DEVELOPING wall boundary layer under inflow, so streamwise convection is
+# balanced against wall-normal diffusion and the no-slip wall is loaded by an
+# oncoming stream. See main.rs and README.md.
+#
+# Reference: examples/bench_blasius_plate/blasius_reference.csv, written by the
+# standalone ODE-shooting script blasius_reference.py in this directory (NOT by
+# this solver, and not a refined-grid self-comparison).
+
+[flow]
+rho = 1.0               # freestream density [kg/m^3]
+t = 300.0               # freestream static temperature [K]  -> a_inf = 347.19 m/s
+mach = 0.2              # low Mach: U_inf = 69.44 m/s. See README on the O(M^2) systematic.
+reynolds_l = 100000.0   # Re_L = U_inf L / nu; pins mu = rho U_inf L / Re_L = 6.944e-4 Pa.s
+plate_length = 1.0      # L [m]: the x of the largest Re_x station
+
+[grid]
+# Reference (gated) level of the ladder: the FINEST rung, 406 x 90.
+# dy_wall = 2.293e-4 m -> 17 cells inside delta_99 at the first station, 33 at the
+# last.  This is the gated rung and not the cheaper 290 x 64 one for a reason that
+# is measured, not preferred: theta's error at the first station tracks the number
+# of cells inside delta_99 and NOT the distance from the leading edge (at a matched
+# 9 cells, doubling Re_x from 1.04e4 to 1.95e4 moves it from 5.66 % to 5.63 %;
+# at a matched Re_x ~ 1e4, going from 9 to 17 cells moves it from 5.66 % to 3.37 %).
+# 290 x 64 gives 12 cells at the first station and misses tol_theta at 5.16 %; 406 x
+# 90 gives 17 and makes it with margin.  No band was changed to get there -- see
+# README.md, "What the four-rung ladder settles about theta".  Costs ~56 min of one
+# core, which is why this case is full-mode only.
+nx = 406
+ny = 90
+ng = 1                  # 1 ghost layer is enough: first-order flux + 3-point viscous stencil
+height = 0.2            # H [m] = 12.9 * delta_99(L): far field, not a lid
+stretch = 3.6           # y_j = H (e^{a j/ny} - 1)/(e^a - 1); FIXED across the ladder
+x_le_over_l = 0.3       # leading edge at x = 0.3 L; upstream of it the wall is a SYMMETRY plane.
+                        # Not cosmetic: with the leading edge in the inflow plane the velocity
+                        # inlet injects total pressure (see leading_edge_slip_system in main.rs).
+x_max_over_l = 1.45     # total domain: 0.3 L run-up + 1.0 L plate + 0.15 L past the last station
+z_thickness = 2.0       # z-invariant (one cell, slip walls): affects CFL only, not physics
+
+[solver]
+cfl = 0.3
+muscl = false           # first-order HLLC via FastFluxPlugin (see main.rs)
+integrator = "euler"    # steady target: the integrator only has to be stable
+
+[run]
+flow_throughs = 6.0     # L/U_inf units; the plateau gate below checks this was enough
+sample_every_ft = 0.1
+window_frac = 0.25      # trailing fraction used for the Cf(t) plateau gate
+
+[validation]
+reference = "examples/bench_blasius_plate/blasius_reference.csv"
+# Exactly a decade of Re_x, at x/L = 0.1, 0.2, 0.35, 0.6, 1.0.
+re_x = [10000.0, 20000.0, 35000.0, 60000.0, 100000.0]
+eta_max = 8.0           # profile L2 / integral-thickness window (1.6 delta_99)
+eta_edge_lo = 6.0       # edge state averaged over eta in [6, 8]: outside delta_99 = 4.91
+tol_profile = 0.02
+tol_delta99 = 0.12      # wide ON PURPOSE: d(eta_99)/d(u/u_e) = 1/f''(eta_99) = 95.6, so this
+                        # band is the profile accuracy times an unavoidable amplification.
+                        # d* and theta below are the thickness checks with teeth.
+tol_cf = 0.03
+tol_dstar = 0.03
+tol_theta = 0.05
+tol_edge = 0.02         # |u_e/U_inf - 1|: the anti-blockage gate (see main.rs)
+steady_ptp_tol = 0.02
+wrong_nu_factor = 2.0   # negative control: compare against Blasius built with 2 nu
+# A profile with nu wrong by 2x scores L2 ~= 0.09 on this metric (that is close to the
+# ceiling: f'(eta/sqrt(2)) vs f'(eta) differs by ~0.1 over eta in [1,6] and by nothing
+# outside). Requiring >= 3 x tol_profile asserts the metric separates a wrong-viscosity
+# solution from the pass band by at least 3x; measured separation is ~4.5x.
+neg_control_min_ratio = 3.0
+advisory_stations = []
+
+[output]
+json = "examples/bench_blasius_plate/results/level_ny90.json"
+label = "ny90 (gated)"

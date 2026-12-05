@@ -1,0 +1,148 @@
+# Registry fragment for examples/bench_blasius_plate/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Which result file this row reads, and why it is not the ladder.
+# ---------------------------------------------------------------
+# `config.toml` gates the 406 x 90 rung, so `results/ny90.json` and
+# `results/post_eabf27d/ny90.json` are both "the gate" -- the same case on two
+# solver versions. The committed ladder (`results/*.json`) predates `eabf27d`,
+# which put the shear work and the Fourier flux into one conservative viscous
+# energy flux; `results/post_eabf27d/ny90.json` is that same gated case re-run
+# on today's `main` (mini-1, aarch64-apple-darwin, 2026-12-05).
+#
+# The row's verdict and every band comparison therefore read the
+# post-`eabf27d` file: a generated index should say whether the gate passes on
+# the solver that is actually shipped, and `verdict.kind = "json"` on that
+# file's own `pass` boolean is what turns this table red by itself if it stops
+# passing. The merge-base numbers are quoted beside them, out of
+# `results/ny90.json`, so the row shows the shift rather than hiding it -- and
+# those are `gated = false`, because they are a historical comparison, not a
+# second gate on the current solver.
+#
+# `theta_ny64` is the one number here that is out of its band on purpose: the
+# 290 x 64 rung FAILs `theta` at 5.16 % against 5 %, and the gated rung was
+# moved to the ladder's finest rather than the band widened. It is `gated =
+# false` for that reason -- it is the record of where the resolution floor is,
+# not a gate.
+#
+# Nothing in this fragment is typed: every percentage is a `*_rel_err` field
+# scaled by 100, every band is the `tol_*` field of the same JSON scaled the
+# same way, and the two edge gates are a stored ratio turned into a deviation
+# by `offset`/`abs`. The only literals are the words.
+
+[bench]
+name = "bench_blasius_plate"
+
+[[row]]
+manifest_id = "blasius_flat_plate"
+table = "validations"
+label = '''[bench_blasius_plate](bench_blasius_plate/README.md)'''
+col2 = '''analytical (Blasius similarity solution; reference from an independently written ODE-shooting integrator, cross-checked against Boyd 2008's f''(0) and beta)'''
+col3 = '''full'''
+evidence = "json"
+result = '''{verdict} — on **today's `main`**, at the gated 406 x 90 rung, all seven gates at all five `Re_x` stations: `C_f sqrt(Re_x)` {cf:.2f}% (band {cf.band:.0f}%), `delta*` {dstar:.2f}% ({dstar.band:.0f}%), `theta` {theta:.2f}% ({theta.band:.0f}%), `delta_99` {d99:.2f}% ({d99.band:.0f}%), profile L2 {l2:.4f} ({l2.band:g}), `|u_e/U-1|` {edge:.2f}% ({edge.band:.0f}%), `C_f(t)` plateau ptp {ptp:.2f}% ({ptp.band:.0f}%); wrong-viscosity negative control {neg_lo:.4f}-{neg_hi:.4f}, i.e. {neg_ratio:.1f}x the profile band. The committed ladder below it predates `eabf27d`'s viscous energy flux and reads `theta` {theta_mb:.2f}% and `delta*` {dstar_mb:.2f}% at the same rung, so that change costs about +0.22 pp here and moves no verdict; the ladder, the Richardson table and the five plots are all still single-version at the merge base, which is a FOLLOWUP to regenerate in one pass. **No band was widened**: the gated rung was moved from 290 x 64, which FAILs `theta` at {theta_ny64:.2f}% against the same {theta_ny64.band:.0f}% band, to the ladder's finest, after the four-rung ladder showed `theta`'s miss tracks cells-inside-`delta_99` and not distance from the leading edge. `delta*` converges to a ~1.7% floor from the `SubsonicInflow` total-pressure defect, not to zero, and that floor is unmoved by `eabf27d` (far-field over-speed 1.00444 -> 1.00447), so its band must not be tightened until `cfd-efvm-subsonic-inflow-stagnation-bc` lands.'''
+
+[row.verdict]
+kind = "json"
+file = "results/post_eabf27d/ny90.json"
+path = "pass"
+
+# --- the gate, on today's main: worst station of the five, per metric -------
+
+[row.value.cf]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[2].cf_rel_err"       # Re_x 34902, the worst C_f station
+band = "tol_cf"
+scale = 100.0
+abs = true
+
+[row.value.dstar]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[0].dstar_rel_err"    # Re_x 10210, worst on every thickness
+band = "tol_dstar"
+scale = 100.0
+abs = true
+
+[row.value.theta]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[0].theta_rel_err"
+band = "tol_theta"
+scale = 100.0
+abs = true
+
+[row.value.d99]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[0].eta99_rel_err"
+band = "tol_delta99"
+scale = 100.0
+abs = true
+
+[row.value.l2]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[0].profile_l2"
+band = "tol_profile"
+
+[row.value.edge]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[1].u_edge_ratio"     # Re_x 20242, the worst edge station
+band = "tol_edge"
+offset = -1.0                         # the row quotes |u_e/U_inf - 1|
+abs = true
+scale = 100.0
+
+[row.value.ptp]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[4].cf_ptp"           # Re_x 99979, the worst plateau station
+band = "steady_ptp_tol"
+scale = 100.0
+
+# --- the negative control: the profile metric must reject a mis-set nu ------
+# Gated as a ratio against tol_profile by the binary (neg_control_min_ratio);
+# the two endpoints and the ratio are quoted, not re-gated here.
+
+[row.agg.neg_lo]
+file = "results/post_eabf27d/ny90.json"
+list = "stations"
+op = "min"
+field = "profile_l2_wrong_nu"
+
+[row.agg.neg_hi]
+file = "results/post_eabf27d/ny90.json"
+list = "stations"
+op = "max"
+field = "profile_l2_wrong_nu"
+
+[row.value.neg_ratio]
+file = "results/post_eabf27d/ny90.json"
+path = "stations[0].profile_l2_wrong_nu"
+scale = 50.0                          # /tol_profile = 0.02, i.e. x50
+gated = false
+
+# --- the same rung on the merge-base solver, for the shift -----------------
+
+[row.value.theta_mb]
+file = "results/ny90.json"
+path = "stations[0].theta_rel_err"
+scale = 100.0
+abs = true
+gated = false
+
+[row.value.dstar_mb]
+file = "results/ny90.json"
+path = "stations[0].dstar_rel_err"
+scale = 100.0
+abs = true
+gated = false
+
+# --- the rung the gate was moved off, and the band it misses ---------------
+
+[row.value.theta_ny64]
+file = "results/ny64.json"
+path = "stations[0].theta_rel_err"
+band = "tol_theta"
+scale = 100.0
+abs = true
+gated = false

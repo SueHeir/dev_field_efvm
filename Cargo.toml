@@ -182,6 +182,10 @@ name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
 [[bin]]
+name = "bench_blasius_plate"
+path = "examples/bench_blasius_plate/main.rs"
+
+[[bin]]
 name = "bench_oblique_shock"
 path = "examples/bench_oblique_shock/main.rs"
 

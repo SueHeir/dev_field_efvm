@@ -94,6 +94,7 @@ prints no verdict is a **demo** and may not be cited as validation.
 | [`isentropic_vortex`](examples/isentropic_vortex/) | the same exact Shu vortex through the declarative TOML path | full |
 | `p4est_isentropic_vortex_order` (test_cfd test) | exact Shu vortex on a statically refined p4est forest | full, needs p4est |
 | [`bench_cfl_consistency`](examples/bench_cfl_consistency/) | exact Shu vortex on a uniform **and** a forest mesh at matched CFL, with the stability condition cited to Langseth & LeVeque (2000) Eq. (60)/(64) | full, needs p4est |
+| [`bench_blasius_plate`](examples/bench_blasius_plate/) | Blasius flat-plate similarity solution from an independently written ODE-shooting integrator — the only gate on a *developing* wall layer | full |
 | [`cylinder_drag_validation`](examples/cylinder_drag_validation/) | Schaefer-Turek DFG 2D-1, `Cd = 5.5795` at `Re = 20` | full |
 | [`sphere_drag_validation`](examples/sphere_drag_validation/) | Schiller-Naumann `Cd = 2.6095` at `Re = 20` | full |
 | [`dkt_sedimentation`](examples/dkt_sedimentation/) | qualitative drafting-kissing-tumbling phase sequence | full |
@@ -128,7 +129,14 @@ manufactured-style Euler checks, not turbulence validation; the shock regime is
 gated separately by `sod_exact_convergence`. The cylinder and sphere are single
 steady, low-Re immersed-boundary drag points with a first-order
 staircase/ghost-cell geometry error; they do not prove moving-body FSI, high-Re
-shedding, wall modelling, or general industrial IBM accuracy.
+shedding, wall modelling, or general industrial IBM accuracy. The flat plate is
+the one *developing* viscous gate — streamwise convection against wall-normal
+diffusion, a no-slip wall under an oncoming stream, `Re_x` over a decade in one
+solution — but it is laminar, 2-D, steady, adiabatic and zero-pressure-gradient,
+run in a compressible solver against an incompressible reference, and it gates
+viscous **momentum** only: `cfd_boundary` has no isothermal-wall BC, so no wall
+heat flux can be prescribed or measured, and its PASS is not clearance for any
+heat-transfer target.
 
 ## Movie Gallery
 
@@ -420,6 +428,14 @@ being discovered the next time someone bumps the pin.
   converging-but-unconverged grids. `dkt_sedimentation` does move its bodies,
   but its gates are qualitative phase checks, not a quantitative FSI
   comparison — this is not a complete FSI solver.
+- `cfd_boundary` has **no isothermal-wall boundary condition**: `NoSlipWall` keeps
+  density and total energy, i.e. it is adiabatic. There is no way to prescribe a
+  wall temperature and therefore no way to measure a wall heat flux, so no
+  heat-transfer case (Fay-Riddell stagnation-point heat flux included) can be
+  validated yet. (The viscous energy equation's missing dissipation term
+  `tau:grad u`, which that case measured, has since been fixed on `main` by
+  `eabf27d`; the isothermal-wall BC has not.) See the FOLLOWUP section of
+  `examples/bench_blasius_plate/README.md`.
 - DEM-CFD and SPH-CFD seams live in dedicated `dev_couple_*` repositories.
 - Most examples are written to expose the mechanism plainly. Expect to read and
   change Rust, not only edit input files.

@@ -76,6 +76,19 @@ if [ "$MODE" = "full" ]; then
   cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
     examples/isentropic_vortex/config.toml
 
+  # Blasius flat-plate laminar boundary layer: the viscous/Navier-Stokes gate on a
+  # DEVELOPING wall layer (streamwise convection vs wall-normal diffusion, no-slip
+  # wall under inflow) - none of which the plane-Poiseuille gate above can test.
+  # Reference is an independently written ODE-shooting Blasius table, not a
+  # refined-grid self-comparison. Gates skin friction, delta*, theta, delta_99 and
+  # the similarity profile at five Re_x stations over a decade.
+  # Gated rung is the ladder's FINEST, 406 x 90: ~56 min of one core.  That is not
+  # a cheap default chosen for comfort -- theta's error at the first station tracks
+  # cells-inside-delta_99, so 290 x 64 misses the 5 % band at 5.16 % and 406 x 90
+  # makes it at 3.37 % with no band changed.  The ladder, the evidence and the
+  # 290 x 64 FAIL are all in examples/bench_blasius_plate/README.md.
+  cargo run --release -p dev_field_efvm --bin bench_blasius_plate -- examples/bench_blasius_plate/config.toml
+
   # Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re=20, ghost-cell IBM.
   # Gates the marker-integrated drag coefficient against Cd = 5.5795, a flat
   # steady plateau, and lift. Heavier than a unit test by design.
