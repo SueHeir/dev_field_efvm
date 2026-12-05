@@ -900,6 +900,14 @@ pub fn cfl_system<M: StructuredMesh>(
                     + (vel[2].abs() + a) / dz;
                 if config.viscous {
                     // Viscous spectral radius 2ν(1/dx²+1/dy²+1/dz²), ν = μ/ρ.
+                    //
+                    // The full Newtonian stress diffuses the *normal* velocity
+                    // component at (4/3)ν, not ν, so the true limit is 4/3
+                    // tighter than this estimate. Left as is deliberately: at the
+                    // default CFL = 0.4 the resulting dt is 0.067 h²/ν against a
+                    // limit of 0.125 h²/ν, ~1.9× of margin, and tightening the
+                    // estimate would move dt — and so every committed example
+                    // result — for no stability gain.
                     let nu = visc.mu(eos.cons_to_prim(u).t) / u.rho;
                     lambda += 2.0 * nu * (1.0 / (dx * dx) + 1.0 / (dy * dy) + 1.0 / (dz * dz));
                 }
