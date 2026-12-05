@@ -14,6 +14,48 @@
       "pass": true
     },
     {
+      "name": "G3a primary triple point, AMR vs matched uniform",
+      "measured": "0.0047 (0.6 cells)",
+      "band": "<= 0.0333 (4 cells)",
+      "pass": true
+    },
+    {
+      "name": "G3b secondary triple point, AMR vs matched uniform",
+      "measured": "0.0219 (2.6 cells)",
+      "band": "<= 0.0333 (4 cells)",
+      "pass": true
+    },
+    {
+      "name": "G4a wall-jet peak density, AMR vs uniform",
+      "measured": "16.260 vs 16.708 (rel 0.027)",
+      "band": "rel <= 0.1",
+      "pass": true
+    },
+    {
+      "name": "G4b wall-jet peak location",
+      "measured": "dx = 0.0000 (0.0 cells)",
+      "band": "<= 4 cells",
+      "pass": true
+    },
+    {
+      "name": "G4c primary slip line at x = 2.6",
+      "measured": "y = 0.333 vs 0.333 (0.0 cells)",
+      "band": "<= 4 cells",
+      "pass": true
+    },
+    {
+      "name": "G4d primary slip-line sharpness retained",
+      "measured": "1.274 / 0.687 = 1.85",
+      "band": ">= 0.6",
+      "pass": true
+    },
+    {
+      "name": "G5b regrid transfer mass residual",
+      "measured": "4.801e-14 over 454 regrids",
+      "band": "<= 1e-12",
+      "pass": true
+    },
+    {
       "name": "G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case",
       "measured": "1.016e-12",
       "band": "<= 1e-11",
@@ -90,11 +132,45 @@
         2.253280348725015,
         0.398706360845279
       ]
+    },
+    "amr_60x2": {
+      "mode": "amr",
+      "n_base": 60,
+      "levels": 1,
+      "finest_n": 120,
+      "finest_h": 0.008333333333333,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 4538,
+      "wall_s": 378.038,
+      "host": "unknown",
+      "arch": "x86_64",
+      "n_cells": 28575,
+      "n_cells_equiv_uniform": 57600,
+      "mass_initial": 0.14338333333331246,
+      "mass_final": 0.5235825963015539,
+      "mass_outflow": -0.38019926296819295,
+      "mass_residual": 3.383709e-13,
+      "regrid_mass_residual": 4.800685e-14,
+      "n_regrids": 454,
+      "sample_nx": 360,
+      "sample_ny": 120,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.726141652073109,
+        0.4171914755603688
+      ],
+      "secondary": [
+        2.274970272039688,
+        0.3955130568876388
+      ]
     }
   },
   "missing": [
     "uniform_240",
-    "uniform_480",
-    "amr_60x2"
+    "uniform_480"
   ]
 }
