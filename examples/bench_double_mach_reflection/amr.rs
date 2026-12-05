@@ -273,7 +273,7 @@ pub fn run(o: &Options) -> RunResult {
     app.add_plugins(DmrBoundaryPlugin::<ForestMesh>(std::marker::PhantomData));
     app.add_plugins(MusclPlugin::<ForestMesh>::hllc().with_limiter(o.limiter));
     app.add_plugins(CfdCorePlugin::<ForestMesh>::new(
-        SolverConfig { cfl: o.cfl, fixed_dt: None, viscous: false, muscl: true },
+        SolverConfig { cfl: o.cfl, fixed_dt: None, viscous: false },
         move |x| dmr::initial_state(&eos, x),
     ));
     app.prepare();

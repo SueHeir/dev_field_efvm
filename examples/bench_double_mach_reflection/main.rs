@@ -261,7 +261,6 @@ fn run_uniform(o: &Options) -> RunResult {
         cfl: o.cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: true,
     }));
     app.prepare();
 
