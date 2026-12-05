@@ -246,6 +246,7 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         ng: 2,
         bounds_lo: [lo, 0.0, 0.0],
         bounds_hi: [hi, dx, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

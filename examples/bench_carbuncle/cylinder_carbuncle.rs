@@ -234,6 +234,7 @@ fn main() {
         ng: 2,
         bounds_lo: [x_lo, -y_half, 0.0],
         bounds_hi: [x_hi, y_half, dx], // cubic cells ⇒ the generic CFL's h is right
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
