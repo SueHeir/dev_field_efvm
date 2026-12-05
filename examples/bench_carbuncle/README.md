@@ -32,10 +32,12 @@ contours and transverse slices), and it is the appropriate tier for a
 numerical-instability gate. One *quantitative analytic* reference is reported
 alongside: the Rayleigh pitot pressure at the wall.
 
-Membership, references and bands for the whole set are declared in
-[`validation/manifest.toml`](../../validation/manifest.toml) (entry `carbuncle`);
-[`examples/VALIDATION.md`](../VALIDATION.md) is the index. **This is the one
-manifest entry [`validation/run.sh`](../../validation/run.sh) deliberately does
+This case's reference, band, measured value and known weakness are declared in its own
+[`manifest.toml`](manifest.toml) (entry `carbuncle`), next to this README; the kinds,
+modes and membership rules for the set are in
+[`validation/manifest.toml`](../../validation/manifest.toml), and
+[`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every
+fragment. **This is the one gate [`validation/run.sh`](../../validation/run.sh) deliberately does
 not run**, and the reason is in §3: the result below contains FAILs on purpose,
 and every case exits 0 on a FAIL so that the FAIL is recorded evidence rather
 than a harness error — both incompatible with a `set -e` gate script whose

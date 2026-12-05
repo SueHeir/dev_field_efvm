@@ -1,0 +1,190 @@
+# Per-bench registries: what changed, and the before/after evidence
+
+**Date:** 2026-12-05. **Branch:** `auto/cfd-efvm-per-bench-registries`.
+**Base:** `f8f318e`.
+
+This is the record for a restructure with no physics in it: every gate in this
+repo had to be provable to report the same PASS/FAIL and the same numbers after
+the move as before it. The *reason* for the move is in the root `Cargo.toml`,
+`validation/manifest.toml` and `CONTRIBUTING.md`; this file is the evidence.
+
+## What moved
+
+| before (shared, appended to by every bench) | after (owned, or generated) |
+|---|---|
+| root `Cargo.toml` `[[bin]]` list, 15 entries | `autoexamples = true`; cargo discovers `examples/<dir>/main.rs` as example target `<dir>`. 6 `[[example]]` blocks remain for what auto-discovery cannot express, as a closed set |
+| `validation/manifest.toml`, 20 entries | `examples/<case>/manifest.toml` (14 files), `crates/<crate>/manifest.toml` (2 files); `validation/manifest.toml` keeps the rules and no entries |
+| `validation/run.sh`, one hand-written block per gate | runs the plan `validation/collect.py` builds from the fragments |
+| `examples/VALIDATION.md`, hand-edited table rows | generated from the `doc_*` keys + `validation/VALIDATION.md.in`; CI diffs it |
+| root `.gitignore` | generic rules only; per-bench rules in `examples/bench_<name>/.gitignore` |
+
+The command for every example binary changed once, and only in form:
+
+```bash
+cargo run --release -p dev_field_efvm --bin     <name> -- <args>   # before
+cargo run --release -p dev_field_efvm --example <name> -- <args>   # now
+```
+
+with the artefact at `target/release/examples/<name>` instead of
+`target/release/<name>`. Updated everywhere it was quoted: the two gates that
+run their binary under `mpirun`, `examples/bench_blast_waves/sweep.py` (which
+executes the binary by path), the three other `sweep.py` scripts, every
+per-example `README.md`, `config.toml` header and `main.rs` doc comment, and
+`examples/make_validation_plots.py`.
+
+## Losslessness of the declarations
+
+* The 20 entries were moved **verbatim**, by a script that cut the exact line
+  range of each entry out of the old file, so every comment inside an entry
+  (notably the whole argument attached to `carbuncle`) moved with it. The three
+  comment blocks that belonged to the set rather than to an entry (the
+  `settling_sphere_stokes` note, the VERIFICATIONS preamble, the DEMOS preamble)
+  are kept in `validation/manifest.toml`.
+* `python3 validation/collect.py check` passes: 16 fragments, 15 validations,
+  3 verifications, 2 demos, no duplicate ids, every key `run.sh` needs present.
+* **Every one of the 20 generated index rows is byte-identical** to the rows in
+  the `examples/VALIDATION.md` this branch replaces:
+
+      diff <(grep '^|' <old VALIDATION.md>) <(grep '^|' examples/VALIDATION.md)   # empty
+
+  The only differences in that file are the generated-file banner and two
+  paragraphs that now describe the split.
+
+## Equivalence of what run.sh executes
+
+`VALIDATION_DRY_RUN=1 validation/run.sh full` prints the plan without running
+it. Compared with the commands hand-written in the pre-split script, after the
+documented `--bin` → `--example` and artefact-path substitutions:
+
+* **17 of 18 commands are byte-identical.**
+* The 18th is the `mpi_backend` build: the old script built
+  `restart_determinism` and `p4est_multirank` in one `cargo build`; the plan
+  builds each in its own entry's command. Same cargo work, split in two.
+* Order within `full` changed in one respect: `p4est_isentropic_vortex_order`
+  and `bench_cfl_consistency` now run before the heavy non-p4est gates instead
+  of after them, because one `order` key drives both the run sequence and the
+  index, and the index's order is the committed one. Same set, same `set -e`
+  semantics.
+* `carbuncle` is still not run, for the reason its fragment carries
+  (`run_by_run_sh = false`), and is now *named in the log* as not-run with its
+  recorded outcome rather than only being explained in a comment.
+* `cfl_consistency_vortex_order` and `cfl_consistency_dt_agreement` share one
+  `command`, so the plan groups them: the binary is invoked once and both
+  verdicts come from that single run, exactly as before.
+
+## Two harness bugs this restructure found and fixed
+
+Both were found by running the thing, not by reading it.
+
+1. **`IFS=<tab> read` collapses empty fields** (mini-1, 2026-12-05). A tab is
+   IFS whitespace, so `ids<tab>kinds<tab><tab>command` lost its empty capability
+   field and every capability-free gate parsed its own command as its capability
+   list: all seven smoke gates reported SKIPPED for a nonsense reason, nothing
+   ran, and `run.sh` still exited 0. Fixed by reading the line whole and
+   splitting with `cut`; an unrecognised capability or unparseable line is now a
+   hard exit 70, and a run in which *no* planned invocation executed now fails
+   instead of summarising.
+2. **`mpirun` eats the loop's stdin.** A first, ad-hoc rehearsal script looped
+   over the plan with `done < planfile` and no `</dev/null` on the gate command;
+   `mpirun` consumed the remaining lines, so `p4est_multirank` never ran and the
+   script exited 0 anyway. `validation/run.sh` already redirects
+   `</dev/null`. The rehearsal was re-run with the redirect and asserts the
+   count of invocations it executed, which is how the protection is evidenced
+   below rather than assumed.
+
+## Gate results after the restructure
+
+Hosts: `elizabeth-hpc` (x86_64-unknown-linux-gnu, release,
+`P4EST_PREFIX=~/.local/p4est-validation`) for the p4est/MPI gates, because the
+Mac minis have no p4est; `mini-1` / `mini-2` (aarch64-apple-darwin, release) via
+`mac-run` for the rest.
+
+### p4est / MPI gates — `elizabeth-hpc`, x86_64-unknown-linux-gnu, release, rustc 1.96.1
+
+Run through **`validation/run.sh`'s own plan loop** (same whole-line + `cut`
+parsing, same `</dev/null`), filtered to the four invocations that require
+p4est, and asserting that exactly four ran:
+
+| gate | after | recorded before | verdict |
+|---|---|---|---|
+| `p4est_isentropic_vortex_order` | L1 3.580629e-3 / 1.936596e-3, orders 0.806 / 0.887, fitted 0.846 | same | PASS, identical |
+| `cfl_consistency_dt_agreement` | worst relative dt difference 2.264e-16 (band 1e-13) | 2.264e-16 | PASS, identical |
+| `cfl_consistency_vortex_order` | uniform L1 8.762939e-3 / 5.226953e-3 / 2.883452e-3 / 1.526171e-3 (fitted 0.842); forest 6.260592e-3 / 3.580629e-3 / 1.936596e-3 / 1.011409e-3 (fitted 0.878); gap 0.035 | same to every digit | PASS, identical |
+| `restart_determinism` | np=1 and np=2 both PASS, digest (21398001286, 21099935807) | same digest | PASS, identical |
+| `p4est_multirank` | 40 cross-rank ghost cells, 64 coarse/fine faces, uniform / mass / seam all PASS | same | PASS, identical |
+
+`examples/bench_cfl_consistency/results.json` is committed, and after these runs
+`git status` was clean — it came back **byte-identical**, as did the rest of the
+tree (the output the gates write under `examples/*/out/` is ignored by the new
+root rule, which is itself part of the evidence that the `.gitignore` change
+works).
+
+### Smoke set — `elizabeth-hpc`, through the new `validation/run.sh`
+
+`cargo build --release --workspace --all-targets` first (the CI step, serial
+graph, new manifest): all 15 example targets present in
+`target/release/examples/`. Then `validation/run.sh smoke`, which reported
+`ALL VALIDATIONS PASSED (mode=smoke, 7 invocations)`:
+
+| gate | after | recorded before |
+|---|---|---|
+| `isentropic_vortex_convergence` | L1 2.774181e-3 / 1.467073e-3, fitted 0.889 | identical |
+| `isentropic_vortex_muscl_convergence` | L1 2.122594e-4 / 4.820156e-5, fitted 2.064 | identical |
+| `poiseuille_channel` | relative L2 7.613e-4, wrong-mu control 3.661e-1 | 7.610e-4 — see "platform digits" below |
+| `sod_exact_convergence` | L1 1.070826e-2 / 6.782218e-3; both negative controls rejected | identical |
+| `periodic_advected_pulse` | fitted order 0.791, max mass drift 3.035e-14 | identical |
+| `poisson_mms` | fitted order 2.001, finest L2 1.004109e-4 | identical |
+| `sphere_drag_resolved` | volume 0.10%, uniform residual 4.3e-12, buoyancy 0.58% | identical |
+
+### Heavy gates — Mac minis via `mac-run`, aarch64-apple-darwin, release
+
+| gate | host | after | recorded before |
+|---|---|---|---|
+| `isentropic_vortex` | mini-2 | fitted order 0.911 | identical |
+| `blast_waves` | mini-1, 1553 s | PASS. eps 3.27307e-1 / 2.71124e-1 / 2.09573e-1 / 1.53287e-1 (hllc1, 0.992/0.990/0.975 of W&C Table I), 2.15094e-1 / 1.42287e-1 / 8.40180e-2 / 4.69258e-2 (muscl_rk3, 1.328/1.429/1.519), 3.82610e-1 / 3.39221e-1 / 2.78272e-1 / 2.17240e-1 (rusanov1); fitted orders 0.365 / 0.735 / 0.274; positions 0.6477 / 0.6468 / 0.6493 and 0.8654 / 0.8662 / 0.8627, collision contact 0.7642; peaks 5.2075 / 6.2659 / 4.8012, muscl peak at x = 0.7784; d2/d1 = 0.3735; no positivity violation in any of the 15 cases, reference min rho 1.458756e-1, min p exactly 1.0e-2 | identical to every recorded digit |
+
+### Platform digits, and the one number that moved
+
+Two gates did not reproduce the recorded value to every digit, and neither
+difference is attributable to this branch. The reason it cannot be is small and
+checkable: **`git diff f8f318e HEAD -- crates/` is two ADDED files**
+(`crates/cfd_solver/manifest.toml`, `crates/test_cfd/manifest.toml`) and nothing
+else, and the example sources changed only in doc comments and two printed
+artefact paths. There is no rayon, and no thread pool, anywhere in the dependency
+graph, so a gate is deterministic for a given host and toolchain.
+
+* `poiseuille_channel`: relative L2 **7.613e-4** on elizabeth-hpc
+  (x86_64-linux, rustc 1.96.1) against the recorded **7.610e-4**, which was
+  measured on mini-1 (aarch64-darwin, rustc 1.100.x). Band 5e-3, so both are 6.5x
+  inside it, and the wrong-viscosity negative control reproduced exactly
+  (3.661e-1). This is the cross-platform last-digits case the set's manifest
+  header already anticipates.
+* `cylinder_drag_re20`: **Cd 5.6564 (1.38%), ptp 0.16%, Cl 0.0129** on **mini-2**
+  against the recorded **Cd 5.6312 (0.93%), ptp 0.19%, Cl 0.0124** from
+  **mini-1**. PASS on both (band 5%), and the anti-transient plateau gate holds
+  on both. This is a bigger move than the other gates showed -- 0.45% relative,
+  about twice the plateau's own peak-to-peak -- and it is the most
+  wall-clock-sensitive gate in the set, averaged over the last 10% of 44000 RK
+  substeps on a flow that only asymptotes to steady. `blast_waves`, which ran on
+  **mini-1** -- the same host as its record -- reproduced its record to every one
+  of several dozen printed digits, which is what makes the host, not the
+  restructure, the suspect here.
+
+The recorded `measured` lines were NOT rewritten to the new host's numbers: the
+mini-1 values stay as the record, with the mini-2 observation noted in the
+cylinder fragment, so that a later worker sees the host sensitivity instead of
+inheriting a silently moved number.
+
+## What this does NOT do
+
+* Eleven of the fourteen example directories keep their pre-convention names
+  (`cylinder_drag_validation`, not `bench_cylinder_drag`). Auto-discovery does
+  not care, but the `examples/bench_<name>/` convention is only uniform for new
+  work.
+* `examples/VERIFICATION.md` does not exist in this repo and was not created:
+  `examples/VALIDATION.md` carries the validation, verification and demo tables
+  in one generated file, and splitting it would break inbound links for no gain.
+* Six `[[example]]` blocks remain in the root `Cargo.toml`. They are a closed
+  set and a new bench needs none of them, but they are still there to be read.
+* The generated index is the one file two benches landing together can still
+  collide on. The resolution is `collect.py write-index`, never a hand merge.

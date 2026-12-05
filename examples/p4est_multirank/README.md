@@ -24,4 +24,4 @@ cargo build --release -p dev_field_efvm --example p4est_multirank --features mpi
 mpirun -np 2 target/release/examples/p4est_multirank
 ```
 
-Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+This case's reference, band, measured value and known weakness are declared in its own `manifest.toml`, next to this README; the kinds, modes and membership rules for the set are in [`validation/manifest.toml`](../../validation/manifest.toml), and [`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every fragment.

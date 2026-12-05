@@ -286,9 +286,10 @@ $BENCH_PYTHON examples/bench_cfl_consistency/sweep.py            # replot only
 $BENCH_PYTHON examples/bench_cfl_consistency/sweep.py --run      # re-run the gate first
 ```
 
-Membership, references and bands for the whole set are declared in
-[`validation/manifest.toml`](../../validation/manifest.toml);
-[`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+This case's reference, band, measured value and known weakness are declared in its own
+`manifest.toml`, next to this README; the kinds, modes and membership rules for the set
+are in [`validation/manifest.toml`](../../validation/manifest.toml), and
+[`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every fragment.
 
 The implementation and this harness were produced with AI assistance; the
 primary-source citation, the independent sweep-side recomputation, and review
