@@ -10,7 +10,7 @@
     "examples/bench_riemann_suite/exact.rs": "a84f999eda62ff5926d083b048d6feac09aa5dff",
     "examples/bench_riemann_suite/main.rs": "6618a4f6e66a7685fb52779190cbb9b95355cb05"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED, complete case list: on elizabeth-hpc (x86_64 Linux), the host all 40 committed cases declare, leg A at 6f36de1 and leg B at this branch's tree 2ff92ab both reproduce the committed results.json exactly -- 0 of 869 compared values differ in either leg. Both legs ran the whole 5-test x 2-scheme x 4-rung matrix through the benchmark's own sweep.py, which is what assembles results.json; the three files have three different md5s (timing columns), so these are genuinely fresh runs and not a copy of the committed record. It needs a re-STAMP at a settled main, never a re-run.",
   "produced_at": {
     "commit": "6f36de13b13c8bf6d16d95f11ee17a591746b50c",
     "dirty": false,
@@ -26,7 +26,7 @@
   "records": {
     "examples/bench_riemann_suite/results.json": "3421ed5d5d9a10143c8fd57c431381acebaaa695"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "6f36de1",
   "source_paths": [
     "crates",

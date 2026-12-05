@@ -33,7 +33,7 @@
 #   GIT_URL   clone source for the exports; reused if already cloned
 #   BENCH     bench_oblique_shock | bench_sedov_blast | bench_prandtl_meyer
 #             | bench_local_time_stepping | bench_riemann_suite | bench_carbuncle
-#             | bench_cfl_consistency
+#             | bench_cfl_consistency | bench_verification
 #   REV       any revision; `HEAD` means the clone's default branch tip
 #
 # Exit 0 if every requested (bench, rev) built and ran. A non-zero case exit is
@@ -94,6 +94,11 @@ case "$BENCH" in
   # p4est + `--features mpi_backend`, so both legs must be elizabeth-hpc: the
   # Macs have no p4est. That is also where its committed records came from.
   bench_cfl_consistency)       BIN=bench_cfl_consistency
+                               FEATURES='--features mpi_backend' ;;
+  # MPI rank-invariance records at np1/np2/np4 plus p4est AMR free-stream, so
+  # "same host" here also has to mean "same rank counts". Linux only, which is
+  # where its records came from.
+  bench_verification)          BIN=bench_verification
                                FEATURES='--features mpi_backend' ;;
   *) echo "audit: no case list for $BENCH" >&2; exit 64 ;;
 esac
@@ -231,6 +236,10 @@ for REV in "$@"; do
         # is this benchmark's own committed verdict -- so its exit code must
         # not abort the leg. The verdict is a record to compare, not this
         # script's business.
+        # sweep.py runs the binary as ./target/release/riemann_suite relative
+        # to the repo root; CARGO_TARGET_DIR points elsewhere, so link it (the
+        # prandtl_meyer leg below does the same for the same reason).
+        mkdir -p target/release && ln -sf "$B" target/release/$BIN
         rm -f examples/bench_riemann_suite/results.json
         "${BENCH_PYTHON:-python3}" examples/bench_riemann_suite/sweep.py
         echo "sweep.py exit=$? (non-zero is expected: the committed verdict is FAIL)"
@@ -268,6 +277,22 @@ for REV in "$@"; do
         # relative to the repo root -- here, inside the throwaway export.
         "$B" || exit 4
         cp -a examples/bench_cfl_consistency/results.json "$OUT"/ || exit 5
+        ;;
+      bench_verification)
+        # Its own sweep.py builds, runs all three gates at np1/np2/np4, does
+        # the cross-rank comparison only it can see, and writes
+        # examples/bench_verification/results/*.csv -- inside the throwaway
+        # export. Same anti-vacuity guard as the riemann leg: the tracked
+        # results are deleted first, so a file can only be here if this leg
+        # wrote it. Its exit code is not this script's business (a gate may
+        # legitimately report FAIL, and the committed set contains one).
+        rm -rf examples/bench_verification/results
+        P4EST_PREFIX=${P4EST_PREFIX:-$HOME/.local/p4est-validation} \
+          "${BENCH_PYTHON:-python3}" examples/bench_verification/sweep.py
+        echo "sweep.py exit=$?"
+        [ -d examples/bench_verification/results ] \
+          || { echo "sweep.py wrote no results/ -- leg produced nothing"; exit 4; }
+        cp -a examples/bench_verification/results/. "$OUT"/ || exit 5
         ;;
       bench_prandtl_meyer)
         mkdir -p examples/bench_prandtl_meyer/audit_out

@@ -87,7 +87,7 @@ GRACE: dict[str, tuple[str, str]] = {
     # own, per benchmark, because each needs its own band re-scored by its own
     # sweep.py and this gate must never be the thing that re-runs it.
     #
-    # Three of the ten now say MEASURED, and two of those say the digits did
+    # Seven of the ten now say MEASURED, and six of those say the digits did
     # NOT move. They stay in the list anyway, and the reason is worth stating
     # plainly: a stamp is only green while its fingerprint matches the tree in
     # hand, so a stamp cut at this branch tip goes red the next time main
@@ -112,8 +112,14 @@ GRACE: dict[str, tuple[str, str]] = {
         "c621aaa",
         "cfd-efvm-carbuncle-rerun-and-restamp"),
     "bench_cfl_consistency": (
-        "crates/, Cargo.toml and Cargo.lock moved since d81ac36",
-        "cfd-efvm-cfl-consistency-rerun-and-restamp"),
+        "crates/, Cargo.toml and Cargo.lock moved since d81ac36 -- but it is "
+        "MEASURED and clear on elizabeth-hpc, the only host that can run this "
+        "gate at all (it needs --features mpi_backend and therefore p4est, "
+        "which the Macs do not have): leg A at d81ac36 and leg B at this "
+        "branch's tree each reproduce the committed results.json "
+        "BYTE-IDENTICALLY, 0 of 64 compared values. Complete record set, no "
+        "case withheld. It needs a re-STAMP at a settled main, never a re-run",
+        "cfd-efvm-cfl-consistency-restamp-verified"),
     "bench_local_time_stepping": (
         "Cargo.toml moved since f3c2f6c; crates/ did not. MEASURED and clear: "
         "on mini-2, the arm64 host data/gate.log records these numbers were "
@@ -142,8 +148,13 @@ GRACE: dict[str, tuple[str, str]] = {
         "re-run. It needs a re-STAMP at a settled main, not a re-run",
         "cfd-efvm-prandtl-meyer-restamp-verified"),
     "bench_riemann_suite": (
-        "crates/, Cargo.toml and Cargo.lock moved since 6f36de1",
-        "cfd-efvm-riemann-suite-rerun-and-restamp"),
+        "crates/, Cargo.toml and Cargo.lock moved since 6f36de1 -- but it is "
+        "MEASURED and clear on elizabeth-hpc, the host all 40 committed cases "
+        "declare: leg A at 6f36de1 and leg B at this branch's tree both "
+        "reproduce the committed results.json exactly, 0 of 869 compared "
+        "values, over the whole 5x2x4 matrix with no rung withheld. It needs a "
+        "re-STAMP at a settled main, never a re-run",
+        "cfd-efvm-riemann-suite-restamp-verified"),
     "bench_sedov_blast": (
         "crates/, Cargo.toml and Cargo.lock moved since 8953c30 -- but it is "
         "MEASURED and clear on x86_64, the architecture out/hllc_n200.json "

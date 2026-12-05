@@ -9,7 +9,7 @@
     "crates": "f05c0d05cb84aa81561a947ad065b3c65dd2f77f",
     "examples/bench_cfl_consistency/main.rs": "5d3be356ce933df3549e8558f586d1d288e6d932"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED, complete record set: on elizabeth-hpc (x86_64 Linux) -- the only host that can run this gate, since it needs --features mpi_backend and therefore p4est, which the Macs do not have -- leg A at d81ac36 and leg B at this branch's tree 2ff92ab each reproduce the committed results.json BYTE-IDENTICALLY, 0 of 64 compared values differing. It needs a re-STAMP at a settled main, never a re-run.",
   "produced_at": {
     "commit": "d81ac36a381d6599d721b100a332f2fdaaa745d2",
     "dirty": false,
@@ -24,7 +24,7 @@
   "records": {
     "examples/bench_cfl_consistency/results.json": "171e403a31a3ee43fe37b1c29d263ce4bfe92227"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "d81ac36",
   "source_paths": [
     "crates",
