@@ -2,9 +2,12 @@
 //! timestep, and the GRASS plugins that wire them into [`MeshScheduleSet`].
 //!
 //! This is the dev_field_efvm analog of DIRT's `dirt_granular` — the crate that owns
-//! the per-step compute loop. It writes **no** mesh, storage, or halo code: it
-//! reads the registered [`CfdState`], iterates the substrate's faces, and lets
-//! `field_core` move ghosts. The inviscid flux loop is generic over any
+//! the per-step compute loop. It writes **no** mesh, storage, or halo *plumbing*:
+//! it reads the registered [`CfdState`], iterates the substrate's faces, and lets
+//! `field_core` move ghosts. It does *call* the substrate's exchange a second
+//! time, for the viscous gradient tensor ([`ViscousGradients`]), because that
+//! tensor can only be formed after the state halo has landed — but the plan, the
+//! packing and the transport are all FIELD's. The inviscid flux loop is generic over any
 //! [`FvMesh`], and so is the CFL estimate: [`inviscid_lambda`] is the single
 //! signal-speed formula, evaluated from per-axis spacing by [`cfl_system`] and
 //! from face geometry by [`cfl_generic_system`]. Only the *viscous* CFL term
@@ -542,15 +545,82 @@ pub struct ViscousCellState {
     pub grad: [[f64; 3]; 3],
     /// Whether `grad` is populated.
     ///
-    /// It is populated for owned fluid cells only. A **ghost** cell's centred
-    /// gradient would need its *tangential* neighbours, which are corner/edge
-    /// ghosts — and FIELD's halo moves only the six axis-face slabs, never the
-    /// diagonals (`field_core::halo` says so explicitly), while
+    /// Populated for every owned fluid cell, plus every ghost cell whose
+    /// gradient arrived over the halo (see [`ViscousGradients`] and
+    /// [`overlay_ghost_gradients`]) — which is exactly the ghosts that sit
+    /// across a *subdomain* boundary, because their owner rank computed a full
+    /// centred gradient for them.
+    ///
+    /// It stays `false` for a ghost across a **physical** boundary, and for a
+    /// solid cell. Such a cell has no centred gradient in *any* rank layout —
+    /// forming one locally would need its tangential neighbours, which are
+    /// corner/edge ghosts, and FIELD's halo moves only the six axis-face slabs
+    /// (`field_core::halo` says so explicitly) while
     /// `cfd_boundary::boundary_system` fills only the ghost across a physical
-    /// boundary *face*. So a ghost's tangential neighbours are unfilled, and a
-    /// face with a ghost on one side takes its tangential gradient one-sided
-    /// from the fluid cell. A solid cell is treated the same way.
+    /// boundary *face*. A face with such a cell on one side takes its tangential
+    /// gradient one-sided from the fluid cell, identically at every rank count.
     pub has_grad: bool,
+}
+
+/// Per-cell velocity-gradient tensor, **halo-exchanged** so a ghost cell across
+/// a subdomain boundary carries the same centred gradient its owner computed.
+///
+/// This is what makes [`assemble_viscous`] bitwise rank-count invariant. The
+/// tangential columns of `∇u` at a face are the mean of the two adjacent cells'
+/// centred gradients; before this field existed a ghost had none, so a
+/// subdomain-boundary face silently fell back to a one-sided tangential
+/// gradient and the tangential stress differed by `O(h)` between rank layouts.
+/// Exchanging the gradient *tensor* closes that with the halo FIELD already
+/// has — the six axis-face slabs — instead of needing the 26-neighbour halo a
+/// locally-formed ghost gradient would require.
+///
+/// # Why a resource and not a registered [`FieldRegistry`] field
+/// The gradient depends on the halo-exchanged conserved state, so it can only be
+/// computed *after* `MeshScheduleSet::Halo` — it therefore cannot ride along in
+/// the registry's one `halo_exchange_forward_all` pass, and registering it there
+/// would triple the everyday halo volume (10 f64/cell on top of `CfdState`'s 5)
+/// to move a tensor one phase too early. It lives as a plain resource that
+/// *implements* [`field_core::FieldData`], and [`viscous_gradient_system`] moves
+/// it with a second, targeted [`field_core::halo_exchange_forward`] in `PreFlux`.
+#[derive(field_core::FieldData, Default)]
+pub struct ViscousGradients {
+    /// Row-major `∂u_i/∂x_j` as `grad[3*i + j]`.
+    #[forward]
+    pub grad: Vec<[f64; 9]>,
+    /// Whether this cell's `grad` entry was computed (owned fluid cells) or
+    /// received from its owner (subdomain ghosts).
+    #[forward]
+    pub has_grad: Vec<bool>,
+}
+
+impl ViscousGradients {
+    /// Size both columns to `n` cells and clear them. Called once per assembly,
+    /// so a plan change or a resize can never leave a stale tensor behind.
+    pub fn reset(&mut self, n: usize) {
+        self.grad.clear();
+        self.grad.resize(n, [0.0; 9]);
+        self.has_grad.clear();
+        self.has_grad.resize(n, false);
+    }
+
+    /// Cell `c`'s gradient as a `[[f64; 3]; 3]`, or `None` if it has none.
+    #[inline]
+    pub fn tensor(&self, c: usize) -> Option<[[f64; 3]; 3]> {
+        if !self.has_grad[c] {
+            return None;
+        }
+        let g = &self.grad[c];
+        Some([[g[0], g[1], g[2]], [g[3], g[4], g[5]], [g[6], g[7], g[8]]])
+    }
+
+    /// Store cell `c`'s gradient.
+    #[inline]
+    pub fn set_tensor(&mut self, c: usize, g: [[f64; 3]; 3]) {
+        self.grad[c] = [
+            g[0][0], g[0][1], g[0][2], g[1][0], g[1][1], g[1][2], g[2][0], g[2][1], g[2][2],
+        ];
+        self.has_grad[c] = true;
+    }
 }
 
 /// The viscous flux through one face, oriented along **+axis**.
@@ -667,31 +737,39 @@ pub fn viscous_neighbour(
 /// representative line per axis, which assumes separable Cartesian coordinates —
 /// the same assumption the pre-existing operator made for its y/z weights.
 ///
-/// # Known limitation: not bitwise rank-count invariant
+/// # Rank-count invariance
 /// The *tangential* columns of `∇u` at a face are averaged from the two adjacent
-/// cells' centred gradients, and a ghost cell has no centred gradient to offer,
-/// because forming one would need its tangential neighbours — which are
-/// corner/edge ghosts, and FIELD's halo moves only the six axis-face slabs
-/// (`field_core::halo` says so, and names a 26-neighbour halo as the substrate
-/// addition a mixed-derivative scheme would need). So a face whose low or high
-/// side is a ghost takes its tangential gradient one-sided from the fluid cell.
+/// cells' centred gradients. `grads` supplies the ghost half of that average:
+/// pass `Some` of a [`ViscousGradients`] that [`viscous_gradient_system`] has
+/// filled and halo-exchanged, and every ghost across a *subdomain* boundary
+/// carries the same centred gradient its owner rank computed, so the face takes
+/// the same two-sided average a serial run takes. The exchange needs only the
+/// six axis-face slabs FIELD already moves, not the 26-neighbour halo a
+/// locally-formed ghost gradient would require.
 ///
-/// At a **physical** boundary that is decomposition-independent, and it is what
-/// the tests in `viscous_tests` measure. At a **subdomain** boundary under MPI it
-/// is not: the same face would use a two-sided average in a serial run, so the
-/// tangential stress there differs by `O(h)` between rank layouts. The *normal*
-/// derivative, the conduction term and the conservation property are unaffected,
-/// and the pre-2026-12 operator had no tangential terms at all, so this is a new
-/// consequence of assembling the real stress tensor. Closing it needs either a
-/// 26-neighbour halo in FIELD or a halo-exchanged gradient field.
+/// Measured on `examples/bench_viscous_ranks` (3-D Taylor–Green in a slip-wall
+/// box, `32³` cells, live mixed derivatives, decomposed `[2,1,1]` / `[2,2,1]` /
+/// `[2,2,2]`): the owned-cell viscous RHS is **bitwise identical** at 1, 2, 4
+/// and 8 ranks — max |Δ| exactly `0.0` in all four conserved components, the
+/// tolerance stated before the run. With the gradient exchange suppressed the
+/// same comparison breaks at `O(h)`, which is the gate's negative control.
+///
+/// Pass `None` to assemble from locally-formed gradients only. That is the
+/// serial semantics and is what the `viscous_tests` unit tests use; under MPI it
+/// reproduces the pre-2026-12-05 one-sided fallback and is *not* rank-count
+/// invariant.
 pub fn assemble_viscous<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,
     mask: Option<&SolidMask>,
     gas: &IdealGas,
     visc: &Viscosity,
+    grads: Option<&ViscousGradients>,
 ) {
-    let cells = viscous_cell_states(mesh, &state.u, mask, gas, visc);
+    let mut cells = viscous_cell_states(mesh, &state.u, mask, gas, visc);
+    if let Some(g) = grads {
+        overlay_ghost_gradients(mesh, &mut cells, g);
+    }
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -776,11 +854,6 @@ pub fn viscous_cell_states<M: StructuredMesh>(
     gas: &IdealGas,
     visc: &Viscosity,
 ) -> Vec<ViscousCellState> {
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let coord = axis_centre_coords(mesh);
-    let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
-
     // Primitive + transport cache. Ghost entries matter (their BC- or halo-filled
     // state supplies the wall/inflow gradients); corner/edge ghost entries are
     // never read — nothing below indexes a diagonal neighbour.
@@ -800,7 +873,43 @@ pub fn viscous_cell_states<M: StructuredMesh>(
         })
         .collect();
 
-    // Centred velocity gradients, owned fluid cells only.
+    // Centred velocity gradients, owned fluid cells only. Shared with the
+    // halo-exchanged path so there is exactly one gradient formula in the crate.
+    let mut grads = ViscousGradients::default();
+    compute_viscous_gradients(mesh, u, mask, &mut grads);
+    for c in 0..cells.len() {
+        if let Some(g) = grads.tensor(c) {
+            cells[c].grad = g;
+            cells[c].has_grad = true;
+        }
+    }
+    cells
+}
+
+/// Fill `grads` with the centred velocity gradient `∂u_i/∂x_j` of every **owned
+/// fluid** cell, clearing every other cell (ghosts and solids).
+///
+/// This is the *only* gradient formula in the crate: [`viscous_cell_states`]
+/// calls it for the local half and [`viscous_gradient_system`] calls it for the
+/// half that gets halo-exchanged, so the tensor a ghost receives is bit-for-bit
+/// the tensor its owner used.
+///
+/// Every owned cell's six axis neighbours are either owned or sit in an
+/// axis-face halo slab, so this is exact on every rank — and because the cell
+/// centres come from the mesh's global offset, the result for a given global
+/// cell is bitwise independent of the rank layout.
+pub fn compute_viscous_gradients<M: StructuredMesh>(
+    mesh: &M,
+    u: &[ConsVar],
+    mask: Option<&SolidMask>,
+    grads: &mut ViscousGradients,
+) {
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let coord = axis_centre_coords(mesh);
+    let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+    grads.reset(u.len());
+
     for k in 0..nk {
         for j in 0..nj {
             for i in 0..ni {
@@ -820,17 +929,65 @@ pub fn viscous_cell_states<M: StructuredMesh>(
                     let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
                     for (m, grad_m) in grad.iter_mut().enumerate() {
                         // A solid neighbour is a no-slip wall: u = 0.
-                        let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
-                        let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
+                        let v_lo = if is_solid(c_lo) { 0.0 } else { u[c_lo].velocity()[m] };
+                        let v_hi = if is_solid(c_hi) { 0.0 } else { u[c_hi].velocity()[m] };
                         grad_m[axis] = (v_hi - v_lo) / span;
                     }
                 }
-                cells[c].grad = grad;
-                cells[c].has_grad = true;
+                grads.set_tensor(c, grad);
             }
         }
     }
-    cells
+}
+
+/// Copy halo-received gradients onto the **ghost** entries of `cells`.
+///
+/// Owned entries are left alone: `compute_viscous_gradients` already gave them
+/// the identical tensor, and overwriting them would make the result depend on
+/// whether an exchange had run. A ghost whose `has_grad` is still `false` — one
+/// across a physical boundary — is also left alone, so that face keeps the
+/// one-sided tangential gradient it has in every rank layout.
+pub fn overlay_ghost_gradients<M: FvMesh>(
+    mesh: &M,
+    cells: &mut [ViscousCellState],
+    grads: &ViscousGradients,
+) {
+    debug_assert_eq!(cells.len(), grads.has_grad.len(), "gradient store size mismatch");
+    for c in 0..cells.len() {
+        if mesh.is_local_cell(c) {
+            continue;
+        }
+        if let Some(g) = grads.tensor(c) {
+            cells[c].grad = g;
+            cells[c].has_grad = true;
+        }
+    }
+}
+
+/// `PreFlux`: form the cell-centred velocity gradient tensor and halo-exchange
+/// it, so the viscous sweep that follows in `Flux` sees a *two-sided* tangential
+/// gradient at subdomain-boundary faces, exactly as a serial run does.
+///
+/// Must run after `MeshScheduleSet::Boundary` — an owned cell next to a physical
+/// boundary needs that boundary's ghost velocity — and before `Flux`. `PreFlux`
+/// is the only phase that satisfies both, which is why the gradient cannot ride
+/// in the registry's single `Halo`-phase exchange (see [`ViscousGradients`]).
+///
+/// Serial runs take the same path: [`field_core::halo_exchange_forward`] is a
+/// no-op on an empty plan, so every ghost keeps `has_grad == false` and the
+/// operator's arithmetic is unchanged.
+pub fn viscous_gradient_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+    mut grads: ResMut<ViscousGradients>,
+) {
+    let mask = reg.get::<SolidMask>(); // None when no IBM is registered
+    {
+        let state = reg.expect::<CfdState>("CfdState not registered");
+        compute_viscous_gradients(&*mesh, &state.u, mask.as_deref(), &mut grads);
+    }
+    field_core::halo_exchange_forward(mesh.halo_plan(), &mut *grads, &*comm.0);
 }
 
 /// `Flux` (after the inviscid sweep): add the viscous Navier–Stokes terms to the
@@ -847,12 +1004,13 @@ pub fn viscous_system<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     gas: Res<IdealGas>,
     visc: Res<Viscosity>,
+    grads: Res<ViscousGradients>,
 ) {
     let gas = *gas;
     let visc = *visc;
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    assemble_viscous(&*mesh, &mut state, mask.as_deref(), &gas, &visc);
+    assemble_viscous(&*mesh, &mut state, mask.as_deref(), &gas, &visc, Some(&grads));
 }
 
 /// The **one** inviscid signal-speed estimate used by *both* CFL paths.
@@ -1382,6 +1540,12 @@ impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
         // The inviscid flux system is registered by the flux plugin (`FluxPlugin`
         // or `FastFluxPlugin`); SolverPlugin only requires `riemann_flux`.
         if self.config.viscous {
+            // The gradient tensor and its own targeted halo exchange, in
+            // `PreFlux` — after the BC ghosts are filled, before the sweep that
+            // reads them. This is what makes the viscous operator bitwise
+            // rank-count invariant; see `ViscousGradients`.
+            app.add_resource(ViscousGradients::default());
+            app.add_update_system(viscous_gradient_system::<M>, MeshScheduleSet::PreFlux);
             app.add_update_system(viscous_system::<M>, MeshScheduleSet::Flux);
         }
         app.add_update_system(update_system, MeshScheduleSet::Update);

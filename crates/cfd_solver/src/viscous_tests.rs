@@ -88,7 +88,7 @@ fn assemble(
         *slot = ConsVar::new(1.0, vel[0], vel[1], vel[2], t / (GAS.gamma - 1.0) + ke);
     }
     let mut state = CfdState { u, rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
-    assemble_viscous(m, &mut state, None, &GAS, &VISC);
+    assemble_viscous(m, &mut state, None, &GAS, &VISC, None);
     state
 }
 
@@ -547,4 +547,181 @@ fn dissipation_is_never_negative() {
         // round-off floor rather than a bare `>= 0`.
         assert!(phi >= -1e-12, "field {n}: Φ = {phi} must not be negative");
     }
+}
+
+// ─── Halo-exchanged gradients: bitwise decomposition invariance ──────────────
+//
+// The two tests below emulate a one-cell-deep rank boundary *without MPI*, which
+// is what lets a plain `cargo test` cover the property the MPI gate in
+// `examples/bench_viscous_ranks` measures for real.
+//
+// The trick: build two meshes over the same analytic field —
+//
+//   * `inner`, `n³` cells over `[0, n]³` with 2 ghost layers, and
+//   * `outer`, `(n+2)³` cells over `[-1, n+1]³` with 2 ghost layers,
+//
+// chosen so that every cell of `inner` (interior *and* first ghost layer) has a
+// cell of `outer` at the **same centroid**. `outer` is the serial reference: its
+// first-ghost-layer cells are *owned*, so it forms a full centred gradient there,
+// exactly as the neighbour rank does in a decomposed run. Copying those tensors
+// into `inner`'s six face slabs is precisely what the halo exchange delivers.
+//
+// All coordinates here are integers and half-integers and every spacing is
+// exactly 1, so "the same centroid" is bit-exact, not approximate, and the two
+// assemblies are comparable bit for bit.
+
+/// The `(n+2)³` reference mesh over `[-1, n+1]³`: unit cells, 2 ghost layers,
+/// centred so `outer` raw index `r + 1` has the same centroid as `inner` raw `r`.
+fn outer_mesh(n: usize) -> UniformMesh {
+    UniformMesh::from_config(&UniformMeshConfig {
+        nx: n + 2,
+        ny: n + 2,
+        nz: n + 2,
+        ng: 2,
+        bounds_lo: [-1.0, -1.0, -1.0],
+        bounds_hi: [n as f64 + 1.0, n as f64 + 1.0, n as f64 + 1.0],
+        y_edges: None,
+        z_edges: None,
+    })
+}
+
+/// A field with **live mixed derivatives**: `∂u_x/∂y` varies with `x`, so the two
+/// cells either side of an `x`-face have *different* tangential gradients and the
+/// two-sided average differs from the one-sided fallback at `O(h)`.
+///
+/// A linear field would not do: there the centred gradient is the same constant
+/// in every cell, so averaging it with itself hides the defect entirely. This is
+/// the discretely 3-D Taylor–Green velocity plus a non-separable temperature.
+fn mixed_derivative_field(x: [f64; 3]) -> ([f64; 3], f64) {
+    const K: f64 = 0.3;
+    let (sx, cx) = ((K * x[0]).sin(), (K * x[0]).cos());
+    let (sy, cy) = ((K * x[1]).sin(), (K * x[1]).cos());
+    let (sz, cz) = ((K * x[2]).sin(), (K * x[2]).cos());
+    (
+        [sx * cy * cz, -cx * sy * cz, 0.25 * sx * sy * sz],
+        2.0 + 0.25 * cx * cy * cz,
+    )
+}
+
+/// Fill every cell of `m` from an analytic `(velocity, temperature)` field.
+fn analytic_state(m: &UniformMesh, field: impl Fn([f64; 3]) -> ([f64; 3], f64)) -> CfdState {
+    let n = m.n_cells_total();
+    let mut u = vec![ConsVar::ZERO; n];
+    for (c, slot) in u.iter_mut().enumerate() {
+        let x = m.cell_centroid(c);
+        let (vel, t) = field([x[0], x[1], x[2]]);
+        let ke = 0.5 * (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]);
+        *slot = ConsVar::new(1.0, vel[0], vel[1], vel[2], t / (GAS.gamma - 1.0) + ke);
+    }
+    CfdState { u, rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] }
+}
+
+/// Per-axis raw index triple of a cell, recovered from the flat index.
+fn raw_ijk(m: &UniformMesh, c: usize) -> [usize; 3] {
+    let [_, nj, nk] = m.total_dims();
+    [c / (nj * nk), (c / nk) % nj, c % nk]
+}
+
+/// Build the gradient store an MPI halo would hand `inner`: `outer`'s centred
+/// tensors, copied into `inner`'s six **axis-face slabs** only.
+///
+/// Deliberately *not* the corner/edge ghosts — those are what FIELD's face-only
+/// halo cannot deliver, and the point of this emulation is that the operator does
+/// not need them.
+fn halo_gradients(inner: &UniformMesh, outer: &UniformMesh, outer_u: &[ConsVar]) -> ViscousGradients {
+    let mut outer_grads = ViscousGradients::default();
+    compute_viscous_gradients(outer, outer_u, None, &mut outer_grads);
+
+    let ng = inner.n_ghost();
+    let [ni, nj, nk] = inner.dims();
+    let hi = [ng + ni, ng + nj, ng + nk]; // first high-side ghost layer, per axis
+    let mut grads = ViscousGradients::default();
+    grads.reset(inner.n_cells_total());
+    let mut slab_cells = 0usize;
+    for c in 0..inner.n_cells_total() {
+        let r = raw_ijk(inner, c);
+        // Exactly one axis in its first ghost layer, the other two interior:
+        // that is the definition of a face slab.
+        let on_face: Vec<usize> = (0..3)
+            .filter(|&d| r[d] == ng - 1 || r[d] == hi[d])
+            .collect();
+        let interior_elsewhere = (0..3)
+            .filter(|&d| !on_face.contains(&d))
+            .all(|d| r[d] >= ng && r[d] < hi[d]);
+        if on_face.len() != 1 || !interior_elsewhere {
+            continue;
+        }
+        let oc = outer.idx_raw(r[0] + 1, r[1] + 1, r[2] + 1);
+        // Same centroid, bit for bit — the premise of the whole emulation.
+        assert_eq!(inner.cell_centroid(c), outer.cell_centroid(oc));
+        let g = outer_grads
+            .tensor(oc)
+            .expect("outer mesh owns inner's first ghost layer, so it has a gradient there");
+        grads.set_tensor(c, g);
+        slab_cells += 1;
+    }
+    assert_eq!(slab_cells, 6 * ni * nj, "six n² face slabs");
+    grads
+}
+
+#[test]
+fn halo_gradients_make_the_operator_bitwise_decomposition_invariant() {
+    let n = 6;
+    let inner = mesh(n);
+    let outer = outer_mesh(n);
+    let outer_state = analytic_state(&outer, mixed_derivative_field);
+    let grads = halo_gradients(&inner, &outer, &outer_state.u);
+
+    // Reference: the "serial" assembly on the larger mesh.
+    let mut reference = analytic_state(&outer, mixed_derivative_field);
+    assemble_viscous(&outer, &mut reference, None, &GAS, &VISC, None);
+
+    // The "decomposed" assembly: `inner` sees its neighbour only through the
+    // exchanged gradient tensor.
+    let mut decomposed = analytic_state(&inner, mixed_derivative_field);
+    assemble_viscous(&inner, &mut decomposed, None, &GAS, &VISC, Some(&grads));
+
+    for ([i, j, k], c) in interior_cells(&inner) {
+        let oc = outer.idx(i + 1, j + 1, k + 1);
+        let (got, want) = (decomposed.rhs[c], reference.rhs[oc]);
+        // Bitwise. The tolerance is zero and is stated as zero: both assemblies
+        // visit the same faces in the same axis order with the same operands, so
+        // there is no reassociation left to absorb.
+        assert_eq!(
+            got, want,
+            "cell ({i},{j},{k}) viscous RHS is not bitwise invariant: {got:?} vs {want:?}"
+        );
+    }
+}
+
+#[test]
+fn without_halo_gradients_the_boundary_layer_moves_by_order_h() {
+    // The negative control for the test above: the same comparison with the
+    // gradient exchange suppressed must *fail*, and fail by a truncation-sized
+    // amount rather than by round-off — otherwise the test above proves nothing.
+    let n = 6;
+    let inner = mesh(n);
+    let outer = outer_mesh(n);
+
+    let mut reference = analytic_state(&outer, mixed_derivative_field);
+    assemble_viscous(&outer, &mut reference, None, &GAS, &VISC, None);
+    let mut one_sided = analytic_state(&inner, mixed_derivative_field);
+    assemble_viscous(&inner, &mut one_sided, None, &GAS, &VISC, None);
+
+    let mut worst = 0.0f64;
+    for ([i, j, k], c) in interior_cells(&inner) {
+        let oc = outer.idx(i + 1, j + 1, k + 1);
+        let d = one_sided.rhs[c] - reference.rhs[oc];
+        for v in [d.rho_u, d.rho_v, d.rho_w, d.rho_e] {
+            worst = worst.max(v.abs());
+        }
+    }
+    println!("one-sided vs two-sided tangential gradient: max |Δ RHS| = {worst:e}");
+    // Orders above the round-off floor of the bitwise test, i.e. a genuine O(h)
+    // truncation difference, not reassociation noise.
+    assert!(
+        worst > 1e-3,
+        "one-sided tangential gradients must differ from the two-sided reference by \
+         O(h), got {worst:e} — if this is round-off the invariance test is vacuous"
+    );
 }
