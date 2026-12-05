@@ -42,21 +42,59 @@ time, which is not a second source but a view of the first one. VALIDATION.md
 is the index skeptics read, DIRT-style, with a result per row, so the rows keep
 their numbers -- and keep them honest by deriving them.
 
+Where the numbers come from
+---------------------------
+A fragment declares, per number, which committed artefact of its own benchmark
+it is read out of:
+
+  * `[row.value.<k>]` with `file` + `path` -- a field of a committed result
+    JSON, with `band` (another path), `band_py` (a module-level literal in the
+    benchmark's own gate script, read by AST) or `band_re` beside it;
+  * `[row.value.<k>]` with `log` + `re` -- a number out of a committed gate
+    log, optionally anchored to one `# -- case:` block by `section`. A gate log
+    the benchmark wrote and the repo stores is a result file in the same sense
+    its JSON is, and some gates record a number ONLY there, on the same line as
+    the band it was gated against;
+  * `[row.agg.<k>]` -- total / count / min / max / sum over a list inside a
+    result file, with `where` / `where_not` filters and `flatten` for a list of
+    lists. "15 of 40 cases break the declared L1 band, all first-order HLLC
+    (1.04-1.53x)" is five numbers that are all in `cases`;
+  * `[row.count.<k>]` -- how many committed result files match a glob;
+  * `[row.check.<k>]` -- a non-numeric gate, by exact equality, from a JSON
+    path or a log regex;
+  * `[row.quote.<k>]` -- a literal that must appear, byte for byte, in a
+    committed file of this benchmark's own. Weakest of the lot, for the few
+    claims that are neither a field nor derivable without reimplementing the
+    gate; reported separately by `check`.
+
+An empty selection, an absent path, a regex that matches nothing, a regex that
+matches two different values, a missing file, or a gated value with no recorded
+band is **fatal**: exit 2, nothing written.
+
 What is NOT fixed here, on the record
 -------------------------------------
-Rows whose evidence is a run transcript rather than a committed result file --
-every `cargo test` gate, and the IBM cases `cylinder_drag_validation`,
-`sphere_drag_validation`, `sphere_drag_resolved`, `dkt_sedimentation`,
-`isentropic_vortex`, `periodic_advected_pulse`, `poisson_mms`,
-`restart_determinism`, `p4est_multirank`, `bench_blast_waves`,
-`bench_verification` -- declare `evidence = "transcript"` and carry their
-result text verbatim, with `manifest_id` naming the `validation/manifest.toml`
-entry that records the run. Those rows are still hand-transcribed and can still
-drift. They are not invented: the manifest records the host and date of the run
-each came from. `registry.py check --require-json` lists them and exits
-non-zero, so the remaining work is a report rather than a secret; it is a
-follow-up goal, because closing it means re-running those gates and committing
-their output as JSON, which is a sweep, not an index change.
+Seventeen rows still carry their result text verbatim, `evidence =
+"transcript"`, because the gate prints its numbers to stdout and the repo
+stores nothing: every `cargo test` gate (the five under `validation/rows/`),
+the IBM cases `cylinder_drag_validation`, `sphere_drag_validation`,
+`sphere_drag_resolved`, `dkt_sedimentation`, `isentropic_vortex`,
+`periodic_advected_pulse`, `poisson_mms`, `restart_determinism`,
+`p4est_multirank`, `bench_blast_waves`, `bench_billig_standoff` and
+`bench_verification`. Each names, in `manifest_id`, the `validation/manifest.toml`
+entry whose `measured` line records the host and date of the run it came from,
+and each must carry a `transcript_note` saying so -- so they are transcribed,
+not invented, but they can still drift. `registry.py check` lists them, and
+`--require-json` exits non-zero on them, so the remaining work is a report
+rather than a secret. Closing it means re-running those gates and committing
+their output, which is a sweep, not an index change.
+
+A second, smaller group (`bench_sedov_blast`, `bench_stokes_first`,
+`bench_riemann_suite`, `bench_local_time_stepping`) derives its numbers and
+quotes one or more literals from its own write-up for the claims that would
+need the gate reimplemented -- a Richardson fit, a PASS/FAIL ledger over 36
+points, "pass monotone refinement everywhere". `check` reports those
+separately, because a derived row with one quoted sentence is not the same risk
+as a row that is typed end to end.
 
 Stdlib only, on purpose: this runs in CI, which installs no python packages.
 Needs python >= 3.11 for `tomllib`, same as FIELD's `tools/registry.py`. CI
@@ -66,17 +104,11 @@ tools/registry.py ...` is the way to run it; the generator is a pure text
 transform over committed files, so the host it runs on cannot change its
 output -- which is the point of the sha256 comparison in the PR.
 
-Verified on mini-1 (Elizabeths-Mac-Mini, arm64) on 2026-12-05 against the
-rebased tree: regenerating examples/VALIDATION.md there left it byte-identical,
-sha256 f13a8a82882ad791f620d6a5d0f539a1f8348c19d130949444777fdba4c05f89 before
-and after; `check` exited 0, `check --require-json` exited 1, and four fail-loud
-paths (a bench_* directory with no fragment, a band path absent from the result
-JSON, a gated value with no recorded band, a result file not in the tree) each
-exited 2 and left the file untouched at the same sha256.
+MAC VERIFICATION PENDING for this tree -- see the commit that follows.
 
     python3 tools/registry.py index     # regenerate examples/VALIDATION.md
     python3 tools/registry.py check     # fragments resolve + index is fresh
-    python3 tools/registry.py check --require-json   # also: no transcript rows
+    python3 tools/registry.py check --require-json   # also: no un-derived rows
 """
 
 from __future__ import annotations
@@ -272,6 +304,77 @@ def resolve_py(base: str, spec: str, where: str):
         else:
             raise Fatal(f"{where}: {spec!r} does not resolve in {script}")
     return cur
+
+
+def resolve_aggs(row: dict, base: str, where: str) -> dict:
+    """Every `[row.agg.<key>]`: count / min / max / sum over a list in a result file.
+
+    A row that says "15 of 40 cases break the declared L1 band, all first-order
+    HLLC (1.04-1.53x)" is quoting five numbers that ARE in the committed
+    results.json -- as a 40-element list of per-case records. Retyping the
+    tally is the drift this generator exists to stop, and re-running the
+    benchmark's own gate here would be reimplementing it; aggregating the
+    committed list is neither. An empty selection is fatal: "0 of 40 failed"
+    and "my filter matched nothing" render identically and mean opposite
+    things.
+    """
+    out = {}
+    for key, spec in (row.get("agg") or {}).items():
+        w = f"{where}: agg {key!r}"
+        for req in ("file", "list", "op"):
+            if req not in spec:
+                raise Fatal(f"{w}: needs `{req}`")
+        doc = read_json(base, spec["file"], w)
+        items = dig(doc, spec["list"], f"{w} in {spec['file']}")
+        if not isinstance(items, list):
+            raise Fatal(f"{w}: {spec['list']!r} is not a list")
+        if "flatten" in spec:
+            # cases[].shocks: one record per shock, over every case.
+            flat = []
+            for it in items:
+                inner = dig(it, spec["flatten"], f"{w} in {spec['file']}")
+                if not isinstance(inner, list):
+                    raise Fatal(f"{w}: `flatten` {spec['flatten']!r} is not a "
+                                f"list")
+                flat.extend(inner)
+            items = flat
+        total = len(items)
+        if not total:
+            raise Fatal(f"{w}: {spec['list']!r} is empty, so there is nothing "
+                        f"to aggregate")
+        eq = spec.get("where") or {}
+        ne = spec.get("where_not") or {}
+        sel = [it for it in items
+               if all(dig(it, k, f"{w} element") == v for k, v in eq.items())
+               and all(dig(it, k, f"{w} element") != v for k, v in ne.items())]
+        op = spec["op"]
+        if op == "total":
+            out[key] = total
+            continue
+        if op == "count":
+            if not sel and not spec.get("allow_empty", False):
+                raise Fatal(f"{w}: the filter selected none of the {total} "
+                            f"elements. A count of 0 reads as evidence that "
+                            f"nothing failed; say `allow_empty = true` if that "
+                            f"is really what this row claims")
+            out[key] = len(sel)
+            continue
+        if op not in ("min", "max", "sum"):
+            raise Fatal(f"{w}: op = {op!r} (total | count | min | max | sum)")
+        if "field" not in spec:
+            raise Fatal(f"{w}: op = {op!r} needs `field`")
+        if not sel:
+            raise Fatal(f"{w}: the filter selected none of the {total} "
+                        f"elements, so {op}({spec['field']}) does not exist")
+        vals = []
+        for it in sel:
+            v = dig(it, spec["field"], f"{w} element")
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise Fatal(f"{w}: {spec['field']!r} is {v!r}, not a number")
+            vals.append(v)
+        out[key] = {"min": min, "max": max, "sum": sum}[op](vals) \
+            * spec.get("scale", 1.0)
+    return out
 
 
 _TEXT_CACHE: dict[str, str] = {}
@@ -676,6 +779,7 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
         checks, check_gates = resolve_checks(row, frag["_base"], where)
         values.update(checks)
         counts = resolve_counts(row, frag["_base"], where)
+        counts.update(resolve_aggs(row, frag["_base"], where))
         counts.update(resolve_consts(row, frag["_base"], where))
         counts.update(resolve_quotes(row, frag["_base"], where))
         clash = set(counts) & set(values)
@@ -753,9 +857,10 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
                     raise Fatal(f"{where}: row {mid!r} needs `{col}`")
             text, backed = row_text(frag, row, man_by_id)
             if not backed and row.get("evidence") == "transcript":
-                transcripts.append((mid, where, row.get("transcript_note")))
+                transcripts.append(("transcribed", mid, where,
+                                    row.get("transcript_note")))
             elif not backed and row.get("evidence") == "json":
-                transcripts.append((mid, where, f"Derived from this "
+                transcripts.append(("quoted", mid, where, f"Derived from this "
                                     f"benchmark's own committed result files, "
                                     f"except {sorted(row['quote'])}, which are "
                                     f"literals checked to be present in its "
@@ -933,12 +1038,27 @@ def cmd_index(args) -> int:
 
 
 def report_transcripts(transcripts) -> None:
+    """The remaining work, in two groups, because they are not the same gap.
+
+    A row whose numbers are all typed is a different risk from a row that
+    derives its numbers and quotes one sentence of its own write-up. Reporting
+    one count over both read as if 21 rows were hand-typed when 17 are.
+    """
     if not transcripts:
         return
-    print(f"\n{len(transcripts)} rows are hand-transcribed (no committed result "
-          f"JSON to read them from):")
-    for mid, where, note in transcripts:
-        print(f"  * {mid:38s} {where}\n      {note}")
+    groups = (
+        ("transcribed", "rows are hand-transcribed (no committed result file "
+                        "to read their numbers from)"),
+        ("quoted", "rows derive their numbers but quote a literal from their "
+                   "own write-up"),
+    )
+    for kind, headline in groups:
+        group = [t for t in transcripts if t[0] == kind]
+        if not group:
+            continue
+        print(f"\n{len(group)} {headline}:")
+        for _, mid, where, note in group:
+            print(f"  * {mid:38s} {where}\n      {note}")
 
 
 def cmd_check(args) -> int:
