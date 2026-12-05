@@ -94,10 +94,17 @@ cfd_diag = { path = "crates/cfd_diag" }
 mpi_backend = [
     "dep:field_amr",
     "dep:field_p4est",
-    "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
 ]
+# Real MPI ranks on a *structured* FIELD mesh, with no p4est in the graph.
+# `mpi_backend` above additionally pulls `field_p4est` (forest AMR), which needs
+# a p4est install and therefore cannot build on the Mac minis; a gate that only
+# needs `UniformMesh`'s Cartesian rank decomposition (field_core's
+# `decompose_mesh`) does not need p4est at all, so it gets its own feature and
+# can be swept on the Macs. Enables exactly the two things that turn
+# `field_core::CommPlugin` from `SingleProcessComm` into `MpiCommBackend`.
+mpi_uniform = ["field_core/mpi_backend", "grass_mpi/mpi_backend"]
 
 [dependencies]
 field_core.workspace = true
@@ -105,7 +112,7 @@ field_amr = { workspace = true, optional = true }
 field_p4est = { workspace = true, optional = true }
 grass_app.workspace = true
 grass_scheduler.workspace = true
-grass_mpi = { workspace = true, optional = true }
+grass_mpi.workspace = true
 grass_io.workspace = true
 serde.workspace = true
 cfd_state.workspace = true
@@ -173,6 +180,10 @@ path = "examples/config_driven/main.rs"
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_vortex_order"
+path = "examples/bench_vortex_order/main.rs"
 
 [[bin]]
 name = "bench_carbuncle_quirk"
