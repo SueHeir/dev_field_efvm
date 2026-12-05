@@ -6,8 +6,8 @@
 pub mod movie;
 pub mod residual;
 pub use movie::{
-    capture_movie_frame, grad_rho_mag, MovieCadence, MovieConfig, MovieField, MovieFile, MovieMeta,
-    MovieRecorder, MovieWriterPlugin,
+    capture_movie_frame, finish_movie, grad_rho_mag, movie_capture_system, MovieCadence,
+    MovieConfig, MovieField, MovieFile, MovieMeta, MovieProbe, MovieRecorder, MovieWriterPlugin,
 };
 pub use residual::{
     fluid_density, residual_probe_system, DensityResidualMonitor, ResidualProbe,

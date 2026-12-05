@@ -65,6 +65,7 @@
 //! once, so an explicit [`capture_movie_frame`] for the final state cannot
 //! double-write a frame the scheduled system already took.
 
+use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufWriter, Seek, Write};
@@ -74,9 +75,9 @@ use std::path::{Path, PathBuf};
 use cfd_eos::{Eos, EosResource};
 use cfd_solver::{RkStage, SolverState};
 use cfd_state::{CfdState, ConsVar, SolidMask};
-use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
+use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::Res;
 
 /// File magic, 8 bytes.
 pub const MAGIC: &[u8; 8] = b"CFDMOVIE";
@@ -564,6 +565,19 @@ impl Drop for MovieRecorder {
 
 // ─── Plugin ─────────────────────────────────────────────────────────────────
 
+/// Resource wrapper so a scheduled system *and* a hand-written run loop can
+/// both reach the recorder.
+///
+/// The `RefCell` is not decoration. The pinned GRASS `App` (rev `becbc61`)
+/// exposes `get_resource_ref` and no `get_resource_mut`, so a bench that drives
+/// `app.run()` itself — which is every bench here — cannot borrow a resource
+/// mutably from outside a system. Interior mutability is the way to write a
+/// frame from the run loop without touching the substrate; adding
+/// `get_resource_mut` to GRASS would be a substrate change, and this does not
+/// need one. (`ResMut` inside a system would work; `Res` plus `borrow_mut` is
+/// the same cell either way, and keeps one access path instead of two.)
+pub struct MovieProbe(pub RefCell<MovieRecorder>);
+
 /// `Output`: take a frame at the configured cadence, once per **completed**
 /// step.
 ///
@@ -576,11 +590,12 @@ pub fn movie_capture_system<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     sstate: Res<SolverState>,
     eos: Res<EosResource>,
-    mut rec: ResMut<MovieRecorder>,
+    probe: Res<MovieProbe>,
 ) {
     if sstate.rk_stage != RkStage::First {
         return;
     }
+    let mut rec = probe.0.borrow_mut();
     if !rec.due(sstate.step, sstate.time) {
         return;
     }
@@ -597,12 +612,12 @@ pub fn movie_capture_system<M: StructuredMesh>(
 /// recorded twice, so calling this after the last `app.run()` is always safe.
 /// Returns `true` if a frame was written.
 pub fn capture_movie_frame<M: StructuredMesh>(app: &App) -> bool {
-    let (Some(mesh), Some(reg), Some(sstate), Some(eos), Some(mut rec)) = (
+    let (Some(mesh), Some(reg), Some(sstate), Some(eos), Some(probe)) = (
         app.get_resource_ref::<M>(),
         app.get_resource_ref::<FieldRegistry>(),
         app.get_resource_ref::<SolverState>(),
         app.get_resource_ref::<EosResource>(),
-        app.get_resource_mut::<MovieRecorder>(),
+        app.get_resource_ref::<MovieProbe>(),
     ) else {
         return false;
     };
@@ -610,7 +625,43 @@ pub fn capture_movie_frame<M: StructuredMesh>(app: &App) -> bool {
         return false;
     };
     let mask = reg.get::<SolidMask>();
-    rec.write_frame(&*mesh, &state, &*eos.0, mask.as_deref(), sstate.step, sstate.time)
+    // Bound, not returned directly: as a tail expression the `borrow_mut()`
+    // temporary would outlive `probe`.
+    let wrote = probe.0.borrow_mut().write_frame(
+        &*mesh,
+        &state,
+        &*eos.0,
+        mask.as_deref(),
+        sstate.step,
+        sstate.time,
+    );
+    wrote
+}
+
+/// Flush the stream and print a one-line summary under `prefix`.
+///
+/// What a bench calls after its last `app.run()` (and after its final
+/// [`capture_movie_frame`]) instead of reaching into the resource itself.
+/// Returns `false` if the recorder hit an I/O error, which a bench may report
+/// but should not treat as a case failure — a lost movie is a lost diagnostic,
+/// not a wrong answer.
+pub fn finish_movie(app: &App, prefix: &str) -> bool {
+    let Some(probe) = app.get_resource_ref::<MovieProbe>() else {
+        return true;
+    };
+    let mut rec = probe.0.borrow_mut();
+    rec.finish();
+    let (n, bytes, path) = (rec.frames(), rec.bytes_written(), rec.path().display().to_string());
+    match rec.error() {
+        Some(e) => {
+            eprintln!("{prefix}movie ERROR: {e} ({n} frames written before it)");
+            false
+        }
+        None => {
+            println!("{prefix}movie: {n} frames, {bytes} bytes -> {path}");
+            true
+        }
+    }
 }
 
 /// Records a `.cfdmovie` for the run. Opt-in: nothing pulls it in.
@@ -630,20 +681,10 @@ impl<M: StructuredMesh> MovieWriterPlugin<M> {
 
 impl<M: StructuredMesh> Plugin for MovieWriterPlugin<M> {
     fn build(&self, app: &mut App) {
-        app.add_resource(MovieRecorder::new(self.cfg.clone()));
+        app.add_resource(MovieProbe(RefCell::new(MovieRecorder::new(self.cfg.clone()))));
         app.add_update_system(movie_capture_system::<M>, MeshScheduleSet::Output);
         app.add_cleanup_with_app(move |app: &mut App| {
-            let Some(mut rec) = app.get_resource_mut::<MovieRecorder>() else {
-                return;
-            };
-            rec.finish();
-            let n = rec.frames();
-            let bytes = rec.bytes_written();
-            let path = rec.path().display().to_string();
-            match rec.error() {
-                Some(e) => eprintln!("MovieWriterPlugin: {e} ({n} frames written before the error)"),
-                None => println!("MovieWriterPlugin: wrote {path} — {n} frames, {bytes} bytes"),
-            }
+            finish_movie(app, "MovieWriterPlugin: ");
         });
     }
     fn provides(&self) -> Vec<&str> {
@@ -774,7 +815,7 @@ mod tests {
         CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     };
     use cfd_state::PrimVar;
-    use field_core::{FieldData, UniformMesh, UniformMeshConfig, Vec3};
+    use field_core::{FieldData, FvMesh, UniformMesh, UniformMeshConfig, Vec3};
 
     fn mesh_cfg(nx: usize, ny: usize) -> UniformMeshConfig {
         UniformMeshConfig {

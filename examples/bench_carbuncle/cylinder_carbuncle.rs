@@ -96,8 +96,8 @@ use cfd_solver::{
     SolverState,
 };
 use cfd_output::{
-    capture_movie_frame, fluid_density, DensityResidualMonitor, MovieConfig, MovieField,
-    MovieMeta, MovieRecorder, MovieWriterPlugin,
+    capture_movie_frame, finish_movie, fluid_density, DensityResidualMonitor, MovieConfig,
+    MovieField, MovieMeta, MovieWriterPlugin,
 };
 use cfd_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
@@ -416,18 +416,7 @@ fn main() {
     // explicitly. `capture_movie_frame` will not write a step twice.
     if !movie_path.is_empty() {
         capture_movie_frame::<UniformMesh>(&app);
-        if let Some(mut rec) = app.get_resource_mut::<MovieRecorder>() {
-            rec.finish();
-            match rec.error() {
-                Some(e) => eprintln!("# movie ERROR: {e}"),
-                None => println!(
-                    "# movie: {} frames, {} bytes -> {}",
-                    rec.frames(),
-                    rec.bytes_written(),
-                    rec.path().display()
-                ),
-            }
-        }
+        finish_movie(&app, "# ");
     }
 
     // ── Diagnose the converged bow shock ────────────────────────────────────

@@ -29,7 +29,7 @@ use std::sync::Arc;
 use cfd_diag::{detect_features, ScaleJumpRule};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_output::{
-    capture_movie_frame, MovieConfig, MovieField, MovieMeta, MovieRecorder, MovieWriterPlugin,
+    capture_movie_frame, finish_movie, MovieConfig, MovieField, MovieMeta, MovieWriterPlugin,
 };
 use cfd_riemann::{Hllc, Rusanov};
 use cfd_solver::{
@@ -384,18 +384,7 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
     // A step already recorded is never recorded twice.
     if movie.is_some() {
         capture_movie_frame::<UniformMesh>(&app);
-        if let Some(mut rec) = app.get_resource_mut::<MovieRecorder>() {
-            rec.finish();
-            match rec.error() {
-                Some(e) => eprintln!("  movie ERROR: {e}"),
-                None => println!(
-                    "  movie: {} frames, {} bytes -> {}",
-                    rec.frames(),
-                    rec.bytes_written(),
-                    rec.path().display()
-                ),
-            }
-        }
+        finish_movie(&app, "  ");
     }
 
     let (min_rho, min_p, violation) = {
