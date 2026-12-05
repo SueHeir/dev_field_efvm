@@ -529,6 +529,20 @@ def write_index():
         "| [cylinder_drag_validation](cylinder_drag_validation/README.md) | published benchmark (Schaefer-Turek DFG 2D-1) | full | PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19% |",
         "| [sphere_drag_validation](sphere_drag_validation/README.md) | empirical correlation (Schiller-Naumann) | full | " + SPHERE_INDEX + " |",
         "| [dkt_sedimentation](dkt_sedimentation/README.md) | qualitative (DKT phase sequence) | full | " + DKT_INDEX + " |",
+        # bench_riemann_suite owns its own README and plots
+        # (examples/bench_riemann_suite/sweep.py generates both, and refuses to write
+        # the README unless an independent Python recomputation agrees with the Rust
+        # gate), so this script carries only its index row. Keep the row in step with
+        # validation/manifest.toml. This row records a FAIL that is the deliverable: a
+        # band declared before the run was falsified and is left on the record instead
+        # of being widened -- see the manifest entry for why a known-FAIL gate is not
+        # in validation/run.sh.
+        "| [bench_riemann_suite](bench_riemann_suite/README.md) | analytical (exact Riemann "
+        "solution, Toro 2009 Ch. 4 tests + Lax) | full | **FAIL** (band defect, not widened) "
+        "\u2014 15 of 40 cases break the declared L1 band, all first-order HLLC (1.04-1.53x); "
+        "all 20 MUSCL cases pass; positivity, shock position (worst 2.07 of 3 cells), monotone "
+        "refinement and achieved time all PASS. One constant in units of the exact density range "
+        "does not transfer across the five tests \u2014 see the manifest weakness |",
         # bench_blast_waves owns its own README and plots (examples/bench_blast_waves/sweep.py
         # generates both, the way periodic_advected_pulse does), so this script only
         # carries its index row. Keep the row in step with validation/manifest.toml.
