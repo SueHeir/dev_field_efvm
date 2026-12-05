@@ -1,0 +1,33 @@
+case,variant,quantity,fitted_order,finest_pair_order,monotone,finest_l2,finest_rel,points_used,verdict
+trig3d-uniform,stencil,mom,1.259746,1.140909,true,1.354246182e-1,1.236863878e-2,3,FAIL (fitted 1.260 outside [1.7; 2.3]; finest pair 1.141 outside [1.75; 2.25])
+trig3d-uniform,stencil,work,1.635721,1.608897,true,1.152528305e-1,1.446832677e-2,3,FAIL (fitted 1.636 outside [1.7; 2.3]; finest pair 1.609 outside [1.75; 2.25])
+trig3d-uniform,stencil,cond,2.031586,2.017811,true,1.244123126e3,3.208635955e-3,3,PASS
+trig3d-uniform,stencil,energy,2.031592,2.017818,true,1.244132221e3,3.208639525e-3,3,PASS
+trig3d-uniform,analytic-grad,mom,1.281894,1.154956,true,1.360122143e-1,1.242230527e-2,3,FAIL (fitted 1.282 outside [1.7; 2.3]; finest pair 1.155 outside [1.75; 2.25])
+trig3d-uniform,analytic-grad,work,1.614419,1.564027,true,1.125883707e-1,1.413384236e-2,3,FAIL (fitted 1.614 outside [1.7; 2.3]; finest pair 1.564 outside [1.75; 2.25])
+trig3d-uniform,analytic-grad,cond,2.031586,2.017811,true,1.244123126e3,3.208635955e-3,3,PASS
+trig3d-uniform,analytic-grad,energy,2.031591,2.017817,true,1.244128066e3,3.208628809e-3,3,PASS
+taylor-green-uniform,stencil,mom,0.956151,1.002392,true,8.377981274e-1,6.015268248e-2,3,FAIL (fitted 0.956 outside [1.7; 2.3]; finest pair 1.002 outside [1.75; 2.25])
+taylor-green-uniform,stencil,work,1.047065,1.058401,true,8.605556274e-1,6.931983377e-2,3,FAIL (fitted 1.047 outside [1.7; 2.3]; finest pair 1.058 outside [1.75; 2.25])
+taylor-green-uniform,stencil,cond,1.840988,1.887792,true,1.032518474e3,3.208635955e-3,3,PASS
+taylor-green-uniform,stencil,energy,1.840915,1.887762,true,1.032513056e3,3.208622717e-3,3,PASS
+taylor-green-uniform,analytic-grad,mom,1.031458,1.032697,true,8.437254118e-1,6.057825285e-2,3,FAIL (fitted 1.031 outside [1.7; 2.3]; finest pair 1.033 outside [1.75; 2.25])
+taylor-green-uniform,analytic-grad,work,1.024017,1.050688,true,8.574285725e-1,6.906794195e-2,3,FAIL (fitted 1.024 outside [1.7; 2.3]; finest pair 1.051 outside [1.75; 2.25])
+taylor-green-uniform,analytic-grad,cond,1.840988,1.887792,true,1.032518474e3,3.208635955e-3,3,PASS
+taylor-green-uniform,analytic-grad,energy,1.840924,1.887766,true,1.032513824e3,3.208625105e-3,3,PASS
+trig3d-stretched,stencil,mom,1.265587,1.172925,true,1.959519084e-1,1.765537053e-2,3,FAIL (fitted 1.266 outside [1.7; 2.3]; finest pair 1.173 outside [1.75; 2.25])
+trig3d-stretched,stencil,work,1.658673,1.693418,true,1.586860724e-1,1.948072393e-2,3,FAIL (fitted 1.659 outside [1.7; 2.3]; finest pair 1.693 outside [1.75; 2.25])
+trig3d-stretched,stencil,cond,1.918268,1.955896,true,2.216789768e3,5.725058585e-3,3,PASS
+trig3d-stretched,stencil,energy,1.918272,1.955900,true,2.216804992e3,5.725061215e-3,3,PASS
+trig3d-stretched,analytic-grad,mom,1.267572,1.179027,true,1.938865780e-1,1.746928317e-2,3,FAIL (fitted 1.268 outside [1.7; 2.3]; finest pair 1.179 outside [1.75; 2.25])
+trig3d-stretched,analytic-grad,work,1.616762,1.662174,true,1.503161102e-1,1.845320513e-2,3,FAIL (fitted 1.617 outside [1.7; 2.3]; finest pair 1.662 outside [1.75; 2.25])
+trig3d-stretched,analytic-grad,cond,1.918268,1.955896,true,2.216789768e3,5.725058585e-3,3,PASS
+trig3d-stretched,analytic-grad,energy,1.918271,1.955899,true,2.216802958e3,5.725055962e-3,3,PASS
+trig3d-stretched-sutherland,stencil,mom,1.269134,1.175504,true,1.461915780e-5,1.768556857e-2,3,FAIL (fitted 1.269 outside [1.7; 2.3]; finest pair 1.176 outside [1.75; 2.25])
+trig3d-stretched-sutherland,stencil,work,1.660741,1.688012,true,1.195133541e-5,1.937873248e-2,3,FAIL (fitted 1.661 outside [1.7; 2.3]; finest pair 1.688 outside [1.75; 2.25])
+trig3d-stretched-sutherland,stencil,cond,1.931991,1.966739,true,1.733376055e-1,5.831318436e-3,3,PASS
+trig3d-stretched-sutherland,stencil,energy,1.931996,1.966743,true,1.733390333e-1,5.831327057e-3,3,PASS
+trig3d-stretched-sutherland,analytic-grad,mom,1.268221,1.181054,true,1.447936443e-5,1.751645315e-2,3,FAIL (fitted 1.268 outside [1.7; 2.3]; finest pair 1.181 outside [1.75; 2.25])
+trig3d-stretched-sutherland,analytic-grad,work,1.616741,1.655945,true,1.134360001e-5,1.839330773e-2,3,FAIL (fitted 1.617 outside [1.7; 2.3]; finest pair 1.656 outside [1.75; 2.25])
+trig3d-stretched-sutherland,analytic-grad,cond,1.931991,1.966739,true,1.733376055e-1,5.831318436e-3,3,PASS
+trig3d-stretched-sutherland,analytic-grad,energy,1.931994,1.966742,true,1.733388736e-1,5.831321685e-3,3,PASS

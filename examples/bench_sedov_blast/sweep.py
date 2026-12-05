@@ -250,6 +250,24 @@ class Case:
                 self._check(f"t{t}:energy_drift_comp",
                             (s["energy_2d_comp"] - e0c) / e0c,
                             s.get("energy_drift_comp"), 1e-11)
+            # The mass reduction is the second conserved total, and it is now
+            # printed to 17 digits too, so its drift can be cross-checked at the
+            # same relative tolerance instead of not at all.
+            m0 = self.d["mass_2d_initial"]
+            mass_drift = (s["mass_2d"] - m0) / m0
+            mass_drift_comp = None
+            if s.get("mass_2d_comp") is not None:
+                # `mass_2d_comp` only exists in JSONs written since the mass
+                # reduction was compensated, which is also when the mass totals
+                # started being printed to 17 digits. Both checks are tied to
+                # that marker: on a 13-digit JSON the recomputation cannot be
+                # bit-for-bit, and a relative check on a 1e-13 drift computed
+                # from truncated totals would be meaningless rather than wrong.
+                self._check(f"t{t}:mass_drift", mass_drift, s.get("mass_drift"), 1e-11)
+                m0c = self.d["mass_2d_initial_comp"]
+                mass_drift_comp = (s["mass_2d_comp"] - m0c) / m0c
+                self._check(f"t{t}:mass_drift_comp", mass_drift_comp,
+                            s.get("mass_drift_comp"), 1e-11)
             cons = []
             for c in s["contours"]:
                 st = ray_stats(c["rays"])
@@ -284,8 +302,8 @@ class Case:
                          "energy_drift_json": s.get("energy_drift"),
                          "energy_drift_comp": s.get("energy_drift_comp"),
                          "steps": s.get("steps"),
-                         "mass_drift": (s["mass_2d"] - self.d["mass_2d_initial"])
-                                       / self.d["mass_2d_initial"],
+                         "mass_drift": mass_drift,
+                         "mass_drift_comp": mass_drift_comp,
                          "contours": cons, "r2_exact": s["r2_exact"]}
 
 
@@ -337,6 +355,17 @@ def g5_report(results, add, record, gname, c):
                                      f" (control, see section 3)",
                         f"{worst_comp:.3e}",
                         f"reported; naive is {worst_abs:.3e}", "RECORDED(info)"))
+    # The same control on the OTHER conserved total. Mass has never been gated
+    # here, so this row is information only on both halves -- but it is a second,
+    # independent reduction over the same cell volumes, which is what makes it
+    # worth printing beside the energy pair.
+    m_naive = max(abs(c.m[t]["mass_drift"]) for t in sorted(c.m))
+    m_comp = [c.m[t]["mass_drift_comp"] for t in sorted(c.m)]
+    if all(x is not None for x in m_comp):
+        results.append((f"{gname}*", f"{c.label} MASS drift, naive vs COMPENSATED"
+                                     f" reduction (control, see section 3)",
+                        f"{max(abs(x) for x in m_comp):.3e}",
+                        f"reported; naive is {m_naive:.3e}", "RECORDED(info)"))
 
 
 def gate(cases, consts):
@@ -630,6 +659,28 @@ def make_plots(cases, exact, r_centers, consts):
                      color="#117733", mfc="none",
                      label=f"compensated drift EXACTLY 0 ({len(cz)} cases;\n"
                            f"plotted at {floor:.0e} -- the total is bit-identical)")
+    # The instrument's OWN error, measured at t = 0 before a single step: the
+    # naive sum of the same terms in the same order, minus the compensated one.
+    # This is what makes "the gate is gating its own summation" a measurement
+    # rather than an argument -- at n >= 400 it is larger than the drift above.
+    for key, kc, marker, col, lab in [
+        ("energy", "energy_2d_initial", "D", "#ddaa33",
+         "naive reduction's OWN error at t = 0 (energy)"),
+        ("mass", "mass_2d_initial", "d", "#882255",
+         "naive reduction's OWN error at t = 0 (mass)"),
+    ]:
+        xs, ys = [], []
+        for lab_ in [l for l, _ in COMMANDS]:
+            c = cases.get(lab_)
+            if c is None or c.incomplete or c.d["mesh"] == "amr" and lab_ == "amr_n400":
+                continue
+            comp = c.d.get(kc + "_comp")
+            if comp is None:
+                continue
+            xs.append(c.d["n_cells_total"])
+            ys.append(abs(c.d[kc] - comp) / abs(comp))
+        if xs:
+            ax[0].loglog(xs, ys, marker, ms=4, mfc="none", color=col, label=lab)
     order = sorted(set(nc))
     ax[0].loglog(order, [BANDS["G5_eps"] * BANDS["G5_K_cells"] * n for n in order],
                  "-", color="#cc6677", label="G5 band, cell channel only")
@@ -737,7 +788,8 @@ def main() -> int:
         return 1
     print(f"cross-check: python recomputation agrees with all {len(cases)} case JSONs "
           f"to 1e-9 relative on L1, contour means and asymmetries, and to 1e-11 "
-          f"relative on the energy drift (the conserved totals round-trip exactly)\n")
+          f"relative on BOTH conserved totals' drifts, naive and compensated "
+          f"(all four round-trip exactly at 17 digits)\n")
 
     results = gate(cases, consts)
     w = min(max(len(r[1]) for r in results), 78)
@@ -751,7 +803,8 @@ def main() -> int:
     print(f"\n{npass} PASS, {nfail} FAIL, {nheld} WITHHELD, of "
           f"{len(results) - nrec} gated points; {nrec} further points RECORDED "
           f"(superseded contour locator, superseded absolute energy band, and the "
-          f"compensated-reduction control) and excluded from the count")
+          f"compensated-reduction control on BOTH conserved totals) and "
+          f"excluded from the count")
     overall = "PASS" if nfail == 0 and nheld == 0 else ("FAIL" if nfail else "INCOMPLETE")
     print(f"OVERALL: {overall}")
 

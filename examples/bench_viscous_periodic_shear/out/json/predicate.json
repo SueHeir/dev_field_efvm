@@ -1,0 +1,12 @@
+{
+  "mode": "predicate",
+  "rows": [
+    {"case": "undecomposed/no-wrap", "accepted": true, "expected": true, "status": "PASS"},
+    {"case": "single-rank/wrapped", "accepted": true, "expected": true, "status": "PASS"},
+    {"case": "decomposed/wrapped-on-periodic-axis", "accepted": true, "expected": true, "status": "PASS"},
+    {"case": "decomposed/periodic-axis-unwrapped", "accepted": false, "expected": false, "status": "PASS"},
+    {"case": "decomposed/no-wrap", "accepted": false, "expected": false, "status": "PASS"},
+    {"case": "decomposed/no-periodic-bc", "accepted": true, "expected": true, "status": "PASS"}
+  ],
+  "status": "PASS"
+}

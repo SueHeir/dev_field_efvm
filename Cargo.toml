@@ -42,9 +42,13 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 # `MeshScheduleSet` from one copy will not unify with the other. It shows up as a
 # wall of E0308 "expected trait `grass_mpi::CommBackend`, found trait
 # `CommBackend`" carrying a "there are multiple different versions of crate
-# `grass_mpi`" note — 28 of them across cfd_solver, cfd_boundary and cfd_ibm,
-# measured 2026-12-05. That is a dependency-resolution fault, not a FIELD API
-# break; see README "Pinning FIELD And GRASS".
+# `grass_mpi`" note — 11 to 30 of them across cfd_solver, cfd_boundary and
+# cfd_ibm, measured 2026-12-05. Do not try to match that count: it depends on
+# which end of the pair resolves GRASS by path, and the rest is a race between
+# the failing crates, so identical fresh trees gave 26, 26, 26 and 11. Count the
+# *graph* instead, with `ci/assert-single-copy.py`. That is a
+# dependency-resolution fault, not a FIELD API break; see README "Pinning FIELD
+# And GRASS", whose first box is the whole recipe.
 #
 # To develop against a local FIELD or GRASS, override the git source *without*
 # editing this file, with a `[patch]` in `.cargo/config.toml` (git-ignored) that
@@ -103,6 +107,20 @@ mpi_backend = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
+]
+
+# Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
+# build.rs needs a p4est install; neither Mac mini has one, so a rank ladder on
+# a plain `UniformMesh` could not run there at all. This feature turns on the
+# same `grass_mpi`/`field_core` MPI backends and nothing else, which is all a
+# structured periodic box needs. `examples/bench_viscous_periodic_shear` is its
+# only consumer today. Enabling it together with `mpi_backend` is harmless —
+# cargo unions features and the two agree on every shared entry.
+mpi_uniform = [
+    "dep:grass_mpi",
+    "field_core/mpi_backend",
+    "grass_mpi/mpi_backend",
+    "cfd_solver/mpi_backend",
 ]
 
 [dependencies]
@@ -277,3 +295,21 @@ path = "examples/bench_viscous_analytic/couette.rs"
 [[bin]]
 name = "bench_cfl_dt_agreement"
 path = "examples/bench_cfl_consistency/dt_gate.rs"
+
+# Cross-validates `cfd_solver`'s viscous operator against the CONTINUUM viscous
+# terms of a manufactured solution (closed-form `div tau`, `div(tau.u)` and
+# `div(kappa grad T)`), on a resolution ladder, on uniform and stretched meshes.
+# No MPI, no p4est, no time integration: pure operator arithmetic, so it runs on
+# the default feature set and on the Macs.
+[[bin]]
+name = "bench_mms_viscous_operator"
+path = "examples/bench_mms_viscous_operator/main.rs"
+# Whole-domain conservation of mass, all three momenta and total energy on a
+# triply periodic decaying shear layer, at 1/2/4/8 MPI ranks. Needs real MPI but
+# NOT p4est, so it takes `mpi_uniform` rather than `mpi_backend` and therefore
+# builds and runs on the Mac minis. Without the feature `main` prints the
+# invocation and exits 2 rather than exiting 0 on a gate that never ran —
+# following `bench_amr_interface_order` above.
+[[bin]]
+name = "bench_viscous_periodic_shear"
+path = "examples/bench_viscous_periodic_shear/main.rs"

@@ -442,6 +442,25 @@ if [ "$MODE" = "full" ]; then
   fi
 fi
 
+# --- appended by cfd-efvm-mms-viscous-operator-crossvalidation ---
+# Cross-validates cfd_solver's viscous operator against the CONTINUUM viscous
+# terms of a manufactured solution: closed-form div(tau), div(tau.u) and
+# div(kappa grad T) against the discrete flux divergence built from
+# viscous_cell_states + viscous_face_flux, on an N = 8..128 ladder, in four
+# cases (two of them on a stretched mesh, one of those with Sutherland mu(T)).
+# 32 order gates + 26 non-vacuity checks; exits non-zero on any failure. This is
+# the gate that bench_mms_order's viscous half cannot be: that one derives its
+# source from a model of the operator written in its own source file, so it
+# passed while the shipped operator discarded the whole shear-work term.
+# ~3 min, serial, no MPI and no p4est -- full rather than smoke only because of
+# the two N = 128 levels per case.
+if [ "$MODE" = "full" ]; then
+  # --out keeps the run out of the committed results/ directory, whose CSVs are
+  # the evidence the README cites; --tag ci names this run's files.
+  cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
+    --out examples/bench_mms_viscous_operator/out --tag ci
+fi
+
 if [ "${#SKIPPED[@]}" -gt 0 ] || [ "${#KNOWN_FAIL[@]}" -gt 0 ]; then
   line="ALL EXECUTED VALIDATIONS REPRODUCED THEIR DECLARED RESULT (mode=$MODE)"
   if [ "${#SKIPPED[@]}" -gt 0 ]; then
