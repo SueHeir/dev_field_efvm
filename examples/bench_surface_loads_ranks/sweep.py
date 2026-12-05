@@ -248,31 +248,43 @@ def plot(recs, out_dir):
     except Exception as e:  # pragma: no cover
         print(f"[sweep] no matplotlib ({e}); skipping plot", file=sys.stderr)
         return
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.0))
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.2))
+    FLOOR = 1e-18  # so an exact zero is drawable on a log axis
+
+    def mag(v):
+        return math.sqrt(sum(c * c for c in v))
+
     for ax, arm in zip(axes, ("exact", "cfd")):
         ref = recs.get((arm, 1))
         if ref is None:
             ax.set_title(f"{arm}: no record")
             continue
         s = wall_of(ref, GATED_SIDE)["gathered"]
-        rs, gathered, ungathered = [], [], []
+        sr = wall_of(ref, GATED_SIDE)["reintegrated"]
+        rs, g_area, g_force, g_set, ctrl = [], [], [], [], []
         for r in DEFAULT_RANKS:
             rec = recs.get((arm, r))
             if rec is None:
                 continue
             w = wall_of(rec, GATED_SIDE)
             rs.append(r)
-            gathered.append(max(rel(w["gathered"]["area"], s["area"]), 1e-18))
-            ungathered.append(max(rel(w["rank0_local"]["area"], s["area"]), 1e-18))
-        ax.semilogy(rs, gathered, "o-", label="gathered (this fix)")
-        ax.semilogy(rs, ungathered, "s--", label="rank-0 local (the defect)")
+            g_area.append(max(rel(w["gathered"]["area"], s["area"]), FLOOR))
+            g_force.append(max(rel(mag(w["gathered"]["force"]), mag(s["force"])), FLOOR))
+            g_set.append(max(rel(mag(w["reintegrated"]["force"]), mag(sr["force"])), FLOOR))
+            ctrl.append(max(rel(w["rank0_local"]["area"], s["area"]), FLOOR))
+        ax.semilogy(rs, ctrl, "s--", color="tab:orange",
+                    label="rank-0 local area (the defect)")
+        ax.semilogy(rs, g_force, "o-", color="tab:blue", label="gathered |F| (allreduce)")
+        ax.semilogy(rs, g_set, "^-", color="tab:green", label="gathered set, re-integrated |F|")
+        ax.semilogy(rs, g_area, "d:", color="tab:purple", label="gathered area")
         ax.axhline(BAND_REL, color="k", ls=":", label=f"band {BAND_REL:.2e}")
+        ax.set_ylim(FLOOR / 3, 3.0)
         ax.set_xticks(DEFAULT_RANKS)
         ax.set_xlabel("MPI ranks")
-        ax.set_ylabel("relative deviation of wetted area from serial")
+        ax.set_ylabel("relative deviation from the 1-rank run")
         ax.set_title(f"arm `{arm}`, {GATED_SIDE} wall")
         ax.grid(True, which="both", alpha=0.3)
-        ax.legend(fontsize=8)
+        ax.legend(fontsize=7, loc="center right")
     fig.suptitle("cfd_surface: rank-count invariance of the gathered wall integral")
     fig.tight_layout()
     d = os.path.join(HERE, "plots")
