@@ -356,6 +356,38 @@ checks = [
 measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
 weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."
 
+[[verification]]
+id = "axisym_freestream_rz"
+example = "bench_axisymmetric"
+command = "cargo run --release -p dev_field_efvm --bin bench_axisym_freestream"
+mode = "smoke"
+tier_of_evidence = "self-consistency (exact property of the axisymmetric Euler equations)"
+reference = "None external. The axisymmetric finite-volume discretisation with exact 2*pi*r_bar volumes/areas and a p/r_c hoop source cancels identically for a uniform state, so the residual is zero in exact arithmetic."
+checks = [
+  "a supersonic free stream along the axis and a quiescent gas each stay uniform to <= 1e-12 relative over 200 SSP-RK3 steps at CFL 0.5",
+  "the axis row (j = 0) is gated separately at the same band -- it is the row a wrong hoop quadrature breaks first",
+  "every case is run at 32x24 AND 64x48: round-off is grid-insensitive, a mis-quadratured hoop term is not (its residual scales like p*dr/r and grows as the axis row is refined)",
+  "16 combinations: {free stream, quiescent} x {HLLC, MUSCL-HLLC/MC} x {plain r-z, sheared 20-deg cone grid} x {two grids}",
+]
+measured = "PASS, all 16. Worst E = 2.74e-14 (quiescent, MUSCL-HLLC, sheared, 32x24); worst E_axis = 2.36e-14; free-stream cases at 1.4e-16 to 8.8e-15. elizabeth-hpc, x86_64-linux, release, 2026-12-05."
+weakness = "Shows a uniform state is preserved exactly; says nothing about the hoop term's MAGNITUDE, since a source lambda*p/r with lambda merely close to 1 would also cancel nearly exactly. The gate that pins the coefficient is the Taylor-Maccoll cone validation. Inviscid, serial, and the momentum normalisation is rho*max(|u|,a) (the earlier rho*(1 m/s) floor was not a relative error for a gas at rest; both normalisations are printed)."
+
+[[validation]]
+id = "axisym_cone_taylor_maccoll"
+example = "bench_axisymmetric"
+command = "python3 examples/bench_axisymmetric/sweep.py"
+mode = "full"
+tier_of_evidence = "analytical (ODE)"
+reference = "Taylor & Maccoll, 'The Air Pressure on a Cone Moving at High Speeds', Proc. Roy. Soc. London A 139(838):278-311 (1933), doi:10.1098/rspa.1933.0017. Integrated independently in examples/bench_axisymmetric/taylor_maccoll.rs; shock-angle iteration and isentropic surface-pressure recovery per Anderson, Modern Compressible Flow 3rd ed. sec. 10.4, oblique-shock relations sec. 4.3-4.4."
+checks = [
+  "P1: cone surface pressure at MATCHED polar angle, |E_p| <= 0.02",
+  "P2: shock angle, |beta_num - beta_ref| <= 0.5 deg, located with the shared cfd_diag sub-cell locator",
+  "P3: observed order on L1_smooth reported, weakly gated >= 0.8",
+  "the reference itself is checked before use (--self-check): RK4 step convergence to 1e-7, the theta_c -> 0 Mach-angle limit, and cone-below-wedge at all nine (M, theta_c) pairs -- the check that would catch a sign error in the cot(theta) term, which is the whole content of the hoop source",
+]
+measured = "PARTIAL, 4 of 18 ladder cases run on 2026-12-05 (elizabeth-hpc, x86_64-linux, release; both Mac minis were at their job-slot limit with other fleet work and the local build queue was saturated). M=2/theta_c=20/nr=40: E_p -0.01337, beta 37.7015 vs 37.7959 deg (-0.0945), L1_smooth 1.242e-2, PASS. M=2/30/40: E_p -0.01080, beta 48.0682 vs 48.0791 (-0.0109), L1_smooth 2.193e-2, PASS. M=4/30/40: E_p -0.00726, beta 36.9535 vs 36.9373 (+0.0162), L1_smooth 2.243e-1, PASS. M=2/10/40: E_p -0.01387 (PASS) but beta 30.3956 vs 31.2061 (-0.8105 deg), FAIL on P2. Reference self-check PASS for all nine pairs. The other 14 cases are WITHHELD -- not run, not estimated."
+weakness = "Inviscid, so no boundary-layer displacement; the comparison is with the inviscid ODE, which is self-consistent but is not experiment. The sheared grid is uniform in logical (x,y), so the apex -- a genuine singularity of conical flow -- is never resolved, which is why every measurement is restricted to z/L in [0.5,0.9]. The reference is an ODE this repo integrates, checked against its own limits and the wedge inequality, NOT against Sims NASA SP-3004 (1964), which is not in the local literature drop. No grid ladder has yet been completed, so no observed order is reported. Serial only."
+
 # ── DEMOS (NOT validations) ──────────────────────────────────────────────────
 # These run the end-to-end FIELD/CFD path and write VTK, but compare against
 # NOTHING and print no verdict. Their main.rs says so on line 1 and they must
