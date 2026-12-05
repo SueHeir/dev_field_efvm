@@ -107,9 +107,9 @@ Three rules make this safe to depend on:
    them and the reader resolves indices from it. Adding a column, or reordering
    them, cannot break a conforming reader — there is a test for exactly that
    (`reader_resolves_columns_by_name_not_position`).
-2. **`#` lines are comments**, except that `n_missed=<n>` inside one is data
+3. **`#` lines are comments**, except that `n_missed=<n>` inside one is data
    (§4). A reader must skip any other `#` line it does not recognise.
-3. **An absent `q_w` is an empty field**, not a zero.
+4. **An absent `q_w` is an empty field**, not a zero.
 
 Breaking changes bump `HANDOFF_VERSION` and the `v<N>` in the first line.
 Additive changes (a new column) do not.
@@ -152,19 +152,30 @@ A consumer that cares about accuracy can filter on it.
    *under-reads* — it does not warn. `examples/bench_surface_loads` measures the
    error as a function of near-wall resolution on Hiemenz flow; read that before
    trusting a number from a coarse grid.
-2. **Single-rank only, today.** The probe is correct per rank, but there is no
+2. **More samples is not currently more accuracy, against this repo's solver.**
+   The probe offers a `k`-sample fit whose formal order is `k`, and on an
+   *exact* field it delivers it (`bench_surface_loads` §4.1: observed 1.0 and
+   2.9 for `k = 1, 2`). Against the **solver's** field it does not: §4.3
+   measures `k = 2` converging at 0.95 and carrying 6–11× the error of `k = 1`,
+   with the gap widening under refinement. Until that is diagnosed — it points
+   at the near-wall viscous-momentum discretisation, not at the probe, but the
+   benchmark cannot prove it — **a coupler should use `ProbeConfig::first_order`
+   on solver output** and treat the higher-order configurations as verified for
+   the fit, not for the pipeline. This paragraph is the one place a consumer
+   would otherwise reasonably assume the opposite.
+3. **Single-rank only, today.** The probe is correct per rank, but there is no
    cross-rank gather and no test of one. A multi-rank consumer must assemble the
    station list itself, and no part of this document has been verified under MPI.
-3. **No ejecta, no particle-size distribution.** The hand-off is the *surface
+4. **No ejecta, no particle-size distribution.** The hand-off is the *surface
    load*. `cfd_erosion` turns it into a mass flux and a recession rate; neither
    crate models what the liberated grains then do — that is the DEM side's job,
    and Metzger 2008's size-distribution integral and ejection-angle model are
    not implemented anywhere in this repo.
-4. **One-way.** Nothing here moves the wall or feeds back on the flow, so it
+5. **One-way.** Nothing here moves the wall or feeds back on the flow, so it
    inherits DIGGEM's own stated limitation to "cases which are loosely coupled
    (very shallow craters)". Two-way coupling needs a deforming wall, which is a
    coupler concern, not a probe concern.
-5. **`gas_speed` is the near-wall gas speed, which is not obviously Roberts'
+6. **`gas_speed` is the near-wall gas speed, which is not obviously Roberts'
    `u`.** Roberts' balance uses "the gas velocity" without saying where it is
    measured; the near-wall value is the defensible CFD reading and is what
    `cfd_erosion::erode` uses, but `erode_with` exists precisely so a coupler can

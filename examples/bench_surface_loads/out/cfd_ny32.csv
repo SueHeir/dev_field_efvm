@@ -1,0 +1,2 @@
+ny,steps,t_final_over_tau,tau_err_1pt,tau_err_2pt,p_err,tau_drift,wall_secs,mach_max,host,target
+32,70080,8.000112,4.3791570209e-3,2.7068512689e-2,1.3802140240e-5,3.6249510165e-6,116.998,0.052906,local,x86_64-linux

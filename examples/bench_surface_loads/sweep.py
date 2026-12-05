@@ -13,6 +13,11 @@ so a cap or a kill cannot destroy the cases that already completed. Use
 
 Plots are written to `plots/` and read ONLY the committed CSVs in `out/`, so
 `--plot` reproduces the committed figures without re-running anything.
+
+`--plot` needs matplotlib, which the system python3 on elizabeth-hpc does not
+have. Use the fleet's benchmark interpreter:
+
+    source ~/projects/.build-env && "$BENCH_PYTHON" .../sweep.py --plot
 """
 import argparse
 import csv
@@ -26,9 +31,17 @@ ROOT = HERE.parent.parent
 OUT = HERE / "out"
 PLOTS = HERE / "plots"
 BIN = "bench_surface_loads"
-# Resolutions of the CFD ladder. 32/64/128 fit comfortably; 256 is the one that
-# may hit its cap, and is recorded as WITHHELD rather than trimmed silently.
-CFD_NYS = [32, 64, 128, 256]
+# Resolutions of the CFD ladder, and the per-case wall-clock cap in seconds.
+#
+# The caps come from MEASURED cost, not from a guess: on an M6 Mac mini
+# (aarch64-apple-darwin, release) this case takes 57.5 s at ny = 32, 193 s at
+# ny = 48 and 477 s at ny = 64, which is clean ny^3 scaling (cells x acoustic
+# step count). Extrapolating, ny = 128 is about 64 min and ny = 256 about 8.5 h,
+# so 128 is the last rung that fits a single goal's budget and 256 is out of
+# reach here. Each case writes its CSV the moment it finishes, so a cap can only
+# cost the case that hit it.
+CFD_NYS = [32, 48, 64, 96, 128]
+CFD_CAPS = {32: 900, 48: 900, 64: 1500, 96: 2100, 128: 2700}
 CFD_MAX_SECS = 1500
 
 
@@ -57,9 +70,20 @@ def run_cfd(use_mac):
         inner = [
             "cargo", "run", "--release", "--bin", BIN, "--",
             "cfd", "--ny", str(ny), "--taus", "8",
-            "--max-secs", str(CFD_MAX_SECS), "--out", str(OUT),
+            "--max-secs", str(CFD_CAPS.get(ny, CFD_MAX_SECS)), "--out", str(OUT),
         ]
         if use_mac:
+            # One mac-run job per case, each pulling out/ when it finishes.
+            #
+            # CAUTION, learned the hard way on 2026-12-05: mac-run's UPLOAD is
+            # `rsync -a --delete`, so starting a second job on the SAME Mac
+            # deletes any remote result that has not been pulled back yet. That
+            # is what destroyed this ladder's first ny = 32 CSV (the run had
+            # finished; only its stdout log survived, and the rung had to be
+            # re-run). Launching all the cases together as below is safe,
+            # because every upload happens before any case has produced output.
+            # Adding a case to a ladder that is already running is NOT safe —
+            # wait for the in-flight jobs to pull first.
             mac = str(Path.home() / "projects/fleet/bin/mac-run")
             cmd = [mac, "--host", "auto", "--pull",
                    "examples/bench_surface_loads/out", "--", " ".join(inner)]
@@ -175,20 +199,36 @@ def plot():
         cfd += read_csv(f)
     if cfd:
         cfd.sort(key=lambda r: int(r["ny"]))
-        ny = [int(r["ny"]) for r in cfd]
-        fig, ax = plt.subplots(figsize=(6, 4.2))
-        for key, lab, mk in [("tau_err_1pt", "1 sample", "o"),
-                             ("tau_err_2pt", "2 samples", "s"),
-                             ("p_err", "$p_w$", "^")]:
-            ax.loglog(ny, [float(r[key]) for r in cfd], mk + "-", label=lab)
-        e0 = float(cfd[0]["tau_err_1pt"])
-        for p, style in [(1, ":"), (2, "--")]:
-            ax.loglog(ny, [e0 * (ny[0] / m) ** p for m in ny], style,
-                      color="0.6", lw=1, label=f"slope {p}")
+        # A rung that hit its wall-clock cap did NOT reach the common end time
+        # t = 8/a, so its error is not comparable to the others and must not be
+        # drawn as if it were, nor fitted. Split on what the CSV records rather
+        # than on a hard-coded resolution: the data say which rungs completed.
+        done = [r for r in cfd if float(r["t_final_over_tau"]) >= 7.9]
+        part = [r for r in cfd if float(r["t_final_over_tau"]) < 7.9]
+        ny = [int(r["ny"]) for r in done]
+        fig, ax = plt.subplots(figsize=(6.6, 4.4))
+        for key, lab, mk, col in [("tau_err_1pt", "1 sample", "o", "C0"),
+                                  ("tau_err_2pt", "2 samples", "s", "C1"),
+                                  ("p_err", "$p_w$ (extrapolated)", "^", "C2")]:
+            ax.loglog(ny, [float(r[key]) for r in done], mk + "-", color=col, label=lab)
+            if part:
+                ax.loglog([int(r["ny"]) for r in part],
+                          [float(r[key]) for r in part],
+                          mk, mfc="none", color=col, alpha=0.55)
+        if part:
+            capped = ", ".join(f'$n_y$={r["ny"]} at $t$={float(r["t_final_over_tau"]):.2f}/a'
+                               for r in part)
+            ax.text(0.015, 0.03,
+                    f"hollow = capped before $t=8/a$ ({capped}); WITHHELD from the fits",
+                    transform=ax.transAxes, fontsize=7, color="0.35")
+        e0 = float(done[0]["tau_err_1pt"])
+        for q, style in [(1, ":"), (2, "--")]:
+            ax.loglog(ny, [e0 * (ny[0] / m) ** q for m in ny], style,
+                      color="0.6", lw=1, label=f"slope {q}")
         ax.set_xlabel("cells per side ($6\\delta$ square domain)")
         ax.set_ylabel(r"relative $L_2$ error")
         ax.set_title("viscous solver + probe, steady Hiemenz")
-        ax.legend(fontsize=8)
+        ax.legend(fontsize=7, ncol=2)
         ax.grid(True, which="both", alpha=0.3)
         fig.tight_layout()
         fig.savefig(PLOTS / "cfd_ladder.png", dpi=130)

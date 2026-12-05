@@ -278,7 +278,97 @@ the **drift** metric (relative change in measured peak `τ_w` over the last 10 %
 of the run) rather than by a transient, and a solver walking away from the exact
 answer would show up there.
 
-<!--CFD-RESULTS-->
+Run 2026-12-05. Four rungs reached the common end time `t = 8/a`; the fifth
+(`n_y = 128`) hit its wall-clock cap and is **WITHHELD from the fits** — see
+below. Host is recorded in every row because `wall` is a timing number:
+`mini-1`/`mini-2` are M6 Mac minis (`aarch64-apple-darwin`), `elizabeth-hpc` is
+`x86_64-unknown-linux-gnu`. All release builds.
+
+| `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `p_w` | peak-`τ` drift | `t_final` | `M_max` | wall [s] | host |
+|---|---|---|---|---|---|---|---|---|
+| 32 | 4.3792e-3 | 2.7069e-2 | 1.3802e-5 | 3.625e-6 | 8.00/a | 0.0529 | 117.0 | elizabeth-hpc |
+| 48 | 2.3017e-3 | 1.8586e-2 | 1.0553e-5 | 5.434e-6 | 8.00/a | 0.0531 | 193.2 | mini-2 |
+| 64 | 1.4968e-3 | 1.4124e-2 | 8.7893e-6 | 6.973e-6 | 8.00/a | 0.0533 | 477.3 | mini-1 |
+| 96 | 8.3569e-4 | 9.5073e-3 | 6.9105e-6 | 9.359e-6 | 8.00/a | 0.0534 | 1716.9 | mini-2 |
+| 128 | *(5.7964e-4)* | *(7.1549e-3)* | *(6.1257e-6)* | *NaN* | **3.82/a** | 0.0535 | 2700.0 (capped) | mini-1 |
+
+Observed orders over the four complete rungs (least squares on `log e` vs
+`log n_y`, the same fit the gated cases use):
+
+| quantity | observed order | formal order of the fit |
+|---|---|---|
+| `τ_w`, 1 sample | **1.507** | 1 |
+| `τ_w`, 2 samples | **0.953** | 2 |
+| `p_w` (extrapolated) | **0.630** | — (no claim) |
+
+**The headline result is negative, and it is the most useful thing here: on this
+solver's field the 2-sample fit is the *worse* estimator, and getting worse.**
+It is 6.2× the 1-sample error at `n_y = 32`, 8.1× at 48, 9.4× at 64 and 11.4× at
+96 — the gap widens monotonically because the 2-sample fit converges at 0.95
+while the 1-sample fit converges at 1.51. That is the exact opposite of §4.1,
+where the same two code paths on the *exact* field gave 2.9 and 1.0. So the
+probe's higher-order option, which is real and measured on an exact field,
+**does not deliver its extra order on this solver's near-wall field**, and a
+caller who pays for the second sample here gets a worse answer.
+
+Both convergence rates are also *off their formal values in opposite
+directions*, which says the error being measured is not the fit's own:
+
+* the 1-sample fit beats its formal order 1 (1.51), the signature of a partial
+  cancellation between the fit's one-sided truncation error, which under-reads
+  the gradient, and a solver error in the first cell of the opposite sign;
+* the 2-sample fit, which has no such cancellation available, falls to 0.95 —
+  first order, i.e. the order of the *solver's* near-wall velocity error rather
+  than of the fit.
+
+Together those point at the near-wall viscous-momentum discretisation as the
+error source, not at `cfd_surface`. **This benchmark does not establish that**,
+because it cannot separate the two: it has one solver. Confirming it needs the
+probe run against a second, independent near-wall solution, and a FOLLOWUP
+proposes exactly that. Until then the honest statement is that §4.1 bounds the
+probe's own error and §4.3 bounds *probe + solver together*, and the difference
+between them — a factor of 10² at `n_y = 96` for the 2-sample path — belongs to
+the solver, the boundary condition, or their interaction.
+
+**Why `n_y = 128` is withheld.** It reached `t = 3.82/a` of its `8/a` target
+when the 2700 s cap fired, so it is not at the same point in the run as the
+other four and its errors are not comparable to them. Worse, its drift metric
+came back `NaN`: the reference snapshot was keyed to 90 % of the *target* time,
+so a run cut short before that never took one — the one rung whose steadiness
+was in doubt was the only rung with no steadiness measurement. That defect is
+fixed in `main.rs` (the reference is now taken at 90 % of the target time **or**
+90 % of the wall cap, whichever comes first), but the committed CSV keeps the
+`NaN` it was actually measured with rather than a number from a re-run that did
+not happen. Its three error values are shown in parentheses because they do
+continue the trend, and are excluded from every fit.
+
+**Steadiness of the four that count.** Drift in peak `τ_w` over the last 10 % of
+each run is 3.6e-6 to 9.4e-6 — three orders below the smallest error being
+measured, so these are discrete steady states and the reported errors are
+discretisation error, not an unconverged transient. Drift *grows* with `n_y`
+(the acoustic step shrinks, so 8/a is fewer physical relaxation times per unit
+of numerical work), which is why the cap bites at 128.
+
+**Compressibility.** `M_max` is 0.0529–0.0535 across the ladder, against the
+0.04 the case was designed for (§2): the peak is in the free-stream corner, not
+at the wall. The `O(M²)` floor against an incompressible reference is therefore
+≈ 0.28 %, not 0.16 %. That is **above** the 1-sample `τ_w` error at `n_y ≥ 48`
+(2.3e-3 = 0.23 %), so at the finer rungs this ladder is measuring against a
+reference that is itself systematically wrong at the same order. A sharper test
+would lower the Mach number and pay the `1/M` step-count cost, or use a
+compressible reference. This is the ladder's floor and it is not far below where
+the ladder sits.
+
+**Cross-platform check (free, and worth recording).** `n_y = 32` was run on both
+architectures — the first attempt on `mini-2` (whose CSV a later `mac-run`
+upload deleted before it was pulled, see `sweep.py`) and the committed re-run on
+`elizabeth-hpc`. Every error agreed to all printed digits: 1-sample 4.3792e-3,
+2-sample 2.7069e-2, `p_w` 1.3802e-5, drift 3.625e-6, and the same 70080 steps.
+Only wall time differed, 57.5 s on `mini-2` against 117.0 s on `elizabeth-hpc`.
+So nothing in this section is an `aarch64`-vs-`x86_64` artefact.
+
+![cfd ladder](plots/cfd_ladder.png)
+
 
 ---
 
@@ -286,14 +376,29 @@ answer would show up there.
 
 ### 5.1 The `cfd` case is reported, not gated, and the reason is wall clock
 
-One CFD rung at `n_y = 64` is ≈ 18 min of Mac time, and the cost scales like
-`n_y³` (cells × acoustic step count), so `n_y = 128` is ≈ 2.4 h and `n_y = 256`
-is ≈ 19 h. Inside this goal's 3 h budget only a short ladder fits, and a
-two- or three-point ladder is too thin to place a defensible band on. Rather
-than gate on a number whose grid-convergence is unestablished, the case
-**measures and records**, and a FOLLOWUP proposes gating it once the full
-ladder has been run on dedicated time. **The probe's own gate is §4.1**, which
-is grid-converged over five refinements and is the claim this PR actually makes.
+Four rungs now reach the common end time and the convergence is clean (§4.3),
+so "too thin to fit" is no longer the reason — the earlier estimate in this
+section (18 min at `n_y = 64`) was a guess and the measurement is 477 s, about
+2.4× cheaper. The real cost is `n_y³`: 57.5 s / 193 s / 477 s / 1717 s at
+`n_y` = 32 / 48 / 64 / 96 on an M6 Mac mini, extrapolating to ≈ 64 min at 128
+(which is why the 2700 s cap fired there) and ≈ 8.5 h at 256.
+
+**It stays ungated for a different and better reason: the bands were not
+declared before the run.** Every gated band in this benchmark was fixed from
+the formal order of the method *before* anything executed, which is what makes
+a FAIL meaningful. Picking a band for §4.3 now, having seen 1.507 and 0.953,
+would be fitting the band to the measurement — the one thing a validation set
+must never do. §4.3's numbers are therefore the evidence a *future* band should
+be declared against, not a band.
+
+There is also something to declare a band *about* now, which there was not
+before: §4.3 found the 2-sample path converging at 0.95 and running 6–11×
+worse than the 1-sample path. A gate written today would have to encode that
+as acceptable, freezing in a behaviour that looks like a solver defect. Better
+to diagnose it first (FOLLOWUP) and gate the fixed thing.
+
+**The probe's own gate is §4.1**, which is grid-converged over six refinements
+and is the claim this PR actually makes.
 
 ### 5.2 `probe` verifies the probe, not the solver — on purpose
 
@@ -302,7 +407,10 @@ Its error is the probe's and nothing else, which is what makes it a clean order
 measurement — and also what makes it **not** evidence that this repo's viscous
 solver produces a correct `τ_w`. That is §4.3's job, and §4.3 is not gated. The
 two sections must be read together; neither alone supports "dev_field_efvm
-measures wall shear correctly".
+measures wall shear correctly". §4.3 now puts a number on the gap: at
+`n_y = 96` the probe's own 2-sample error on the exact field is ≈ 4e-5 (§4.1,
+interpolating the ladder) while probe-plus-solver is 9.5e-3 — two orders of
+magnitude, all of it outside `cfd_surface`.
 
 ### 5.3 Hiemenz is the kindest possible wall
 

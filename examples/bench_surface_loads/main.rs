@@ -363,9 +363,23 @@ fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
             eprintln!("  ny={ny}: wall-clock cap {max_secs:.0}s hit at t/tau={:.2}", t_now * c.a);
             break;
         }
-        // Record the measured peak shear at 90 % of the target time, so the final
-        // value can be compared against it: a drift metric on the gated quantity.
-        if drift_ref.is_none() && t_now >= 0.9 * t_target {
+        // Record the measured peak shear at 90 % of the run, so the final value
+        // can be compared against it: a drift metric on the quantity of interest
+        // rather than on a generic norm.
+        //
+        // "90 % of the run" means 90 % of the target time OR of the wall-clock
+        // cap, whichever arrives first. Keying it on `t_target` alone was a
+        // defect: a run that hit its cap before 90 % of the target time never
+        // took a reference and reported `tau_drift = NaN`, so the one run whose
+        // steadiness is actually in doubt was the one run with no steadiness
+        // measurement. That is exactly what happened to the ny = 128 rung on
+        // 2026-12-05 (capped at t = 3.82/a of a target 8/a; its committed CSV
+        // still carries that NaN, because it was measured before this fix).
+        // `t_final_over_tau` in the CSV says which window the drift spans, so
+        // one number stays one column.
+        let frac_time = t_now / t_target;
+        let frac_wall = t0.elapsed().as_secs_f64() / max_secs;
+        if drift_ref.is_none() && (frac_time >= 0.9 || frac_wall >= 0.9) {
             drift_ref = Some(measure_peak_tau(&app, &hh));
         }
         app.run();

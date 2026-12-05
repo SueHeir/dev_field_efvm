@@ -778,15 +778,30 @@ mass to 4.215e-15. handoff: 32 rows written and read back, wetted area 1.125000e
 (extrapolated to the wall), exactly as cfd_surface's doc comment predicts; erosion order with the \
 threshold inside the domain 2.004 (it was expected to DEGRADE from the kink in mdot(r) and did \
 not -- only the constant worsens by about 4x). The end-to-end CFD rungs are in \
-examples/bench_surface_loads/out/cfd_ny*.csv with their host recorded per file."""
+examples/bench_surface_loads/out/cfd_ny*.csv with their host recorded per file; ny = 32/48/64/96 \
+reached the common end time t = 8/a and ny = 128 is WITHHELD, capped at t = 3.82/a. Their result \
+is NEGATIVE and is the most useful thing in the benchmark: against the SOLVER's field the probe's \
+1-sample tau_w converges at 1.507 (better than its formal 1) while the 2-sample fit converges at \
+0.953 (far below its formal 2) and is 6.2x / 8.1x / 9.4x / 11.4x the 1-sample ERROR at the four \
+rungs -- a gap that WIDENS under refinement, and the exact opposite of the 2.9-vs-1.0 the same two \
+code paths give on the exact field in `probe`. The opposed deviations (one fit above its formal \
+order, one below) indicate the near-wall viscous-momentum discretisation rather than cfd_surface, \
+but this benchmark has only one solver and CANNOT establish that; see the FOLLOWUPs. Free \
+cross-platform check: ny = 32 run on both aarch64-apple-darwin and x86_64-unknown-linux-gnu agreed \
+to every printed digit (1-sample 4.3792e-3, 2-sample 2.7069e-2, p_w 1.3802e-5, same 70080 steps); \
+only wall time differed, 57.5 s vs 117.0 s."""
 weakness = """Eight, in full in examples/bench_surface_loads/README.md Sec. 5; the load-bearing \
 ones. (1) THE END-TO-END CFD CASE IS NOT GATED. The gated `probe` case imposes the exact field on \
 the mesh and asks the probe to recover tau_w, so its error is the PROBE's alone -- which is what \
 makes it a clean order measurement and also what makes it NOT evidence that this repo's viscous \
 solver produces a correct tau_w. The CFD rung costs about 18 min of Mac time at ny = 64 and scales \
-like ny^3, so a ladder long enough to place a defensible band on does not fit this goal's budget; \
-it is measured and recorded rather than gated, and a FOLLOWUP proposes gating it on dedicated \
-time. Sec. 4.1 and Sec. 4.3 must be read together: neither alone supports "dev_field_efvm measures \
+like ny^3 (measured: 57.5 / 193 / 477 / 1717 s at ny = 32/48/64/96 on an M6 Mac mini, so ny = 256 \
+is about 8.5 h). A four-rung ladder DID fit and was run, so the reason it is not gated is no \
+longer cost: it is that the bands were not declared before the run, and choosing one now -- having \
+seen 1.507 and 0.953 -- would be fitting the band to the measurement, which is the one thing a \
+validation set must not do. A band would also have to encode the 2-sample degradation as \
+acceptable, freezing in what looks like a solver defect. Diagnose first, gate the fixed thing; \
+FOLLOWUPs propose both. Sec. 4.1 and Sec. 4.3 must be read together: neither alone supports "dev_field_efvm measures \
 wall shear correctly". (2) HIEMENZ IS THE KINDEST POSSIBLE WALL -- attached, laminar, steady, \
 grid-aligned, flat, favourable pressure gradient, no separation, no shock, tau_w linear in x. \
 Nothing here establishes probe accuracy on a CURVED IMMERSED wall, where the staircase mask, the \
