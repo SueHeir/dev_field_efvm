@@ -77,8 +77,11 @@ and measured **0.982 us per cell-step** against the probe's
 the scale of run-to-run scatter to read every wall clock here with.
 
 **The 1-D case is not slow — it is cheap**, which is the finding the probe
-returned. The whole 14-case matrix is **89 s** of measured wall clock,
-against a declared per-case cap of 900 s that nothing came close to. Measured
+returned. All **14** committed cases together are **123 s** of
+measured wall clock — every case in `out/`, the gated ladder and the
+reference-evidence and ungated rungs alike, summed from the same files the count
+is taken from — against a declared per-case cap of 900 s that nothing came
+close to. Measured
 costs for every case are in the table below and in each case's JSON
 (`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`, `host`).
 Hosts: Elizabeths-Mac-Mini-2.local.
@@ -211,28 +214,33 @@ every scheme and the reference.
 | `hllc1` | 400 | ABSENT | — | 2 | 1.7327e-01 | — |
 | `hllc1` | 800 | ABSENT | — | 2 | 2.0466e-01 | — |
 
-* **Monotone recovery**: `A/A_ref` for `muscl_minmod` never decreases under
-  refinement by more than `0.02`; worst observed decrease
-  **nan**.
+* **Monotone recovery**: `A/A_ref` for `muscl_minmod` **WITHHELD — not measured, and not a pass.** The check needs two gated levels that each resolved the wave, and only 1 did: of N = 200, 400, 800, the ones that fall short give 200 -> 1 pair(s), 400 -> 2 pair(s) against the declared minimum of 4. There is no sequence of amplitudes to be monotone in, so no verdict is reported here.
 * **Floor at the paper's finest compared grid**: `A/A_ref` at `N = 800`
   is **0.370**, band `>= 0.6`. Window sensitivity of that same
   ratio across the three declared windows: **0.066** absolute.
 
 ### Does the limiter damp the high-frequency wave?
 
-Yes, and here is by how much. `muscl_minmod` and `muscl_mc` differ **only** in
-the slope limiter — same HLLC flux, same SSP-RK3, same CFL — so the difference
-between these two columns is the limiter's own contribution and nothing else.
+Yes, and here is by how much — on the 1 of 3 gated rungs where
+both schemes have an amplitude to compare. `muscl_minmod` and `muscl_mc` differ
+**only** in the slope limiter — same HLLC flux, same SSP-RK3, same CFL — so the
+difference between these two columns is the limiter's own contribution and
+nothing else. `ABSENT` is the same test the gate table applies: fewer than
+4 alternating peak-to-trough pairs in the window is a detector artefact and
+not an amplitude, so those rungs are not differenced. That is most of the
+ladder, and it is the honest shape of this result: the limiter's cost is
+measured at **one** resolution, not traced across three.
 
 | N | minmod `A/A_ref` | MC `A/A_ref` | minmod - MC |
 |---|---|---|---|
-| 200 | 0.325 | 0.325 | -0.000 |
-| 400 | 0.363 | 0.306 | +0.057 |
+| 200 | ABSENT | ABSENT | — |
+| 400 | ABSENT | 0.306 | — |
 | 800 | 0.370 | 0.865 | -0.495 |
 
 A negative last column is minmod damping the entropy wave relative to the less
 compressive limiter. `hllc1`, with no reconstruction at all, is the floor both
-are improving on.
+are improving on — and it never clears 4 pairs on any gated level, which is
+itself the answer for a scheme with no reconstruction.
 
 ## Explicitly out of scope
 
