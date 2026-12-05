@@ -17,34 +17,29 @@
 # underneath it ARE derived, so the sentence cannot contradict the committed
 # evidence without the derived numbers contradicting it too.
 
-# ONE CAVEAT, ON THE RECORD. This fragment is correct and `registry.py index`
-# renders this benchmark's row from it -- that was verified by running the
-# generator, which emitted the row now in examples/VALIDATION.md verbatim. But
-# the generator cannot currently be run on a clean tree, for two reasons that
-# are nothing to do with this benchmark and that are NOT fixed here:
+# ONE CAVEAT, ON THE RECORD -- NOW CLOSED BY MAIN, AND LEFT HERE BECAUSE IT WAS
+# TRUE WHEN THIS FRAGMENT WAS WRITTEN. Through 2026-12-05 `registry.py index`
+# could not be run on a clean tree at all: examples/bench_prandtl_meyer/ had no
+# bench.toml, and examples/bench_stokes_first/bench.toml quoted "70 of 71" from a
+# README that said "71 of 71" -- exactly the drift the registry exists to catch,
+# caught. So this benchmark's row was placed by hand twice, byte for byte as the
+# generator emitted it with those two stubbed out locally and then reverted.
 #
-#   * examples/bench_prandtl_meyer/ has no bench.toml at all, so the generator
-#     stops with "a benchmark with no registry fragment";
-#   * examples/bench_stokes_first/bench.toml quotes "70 of 71" from its own
-#     README, which now says "71 of 71" -- exactly the drift the registry
-#     exists to catch, caught.
+# Both are fixed on main (`a6e1b42 Make examples/VALIDATION.md generable again`
+# and `5c641ea cfd-efvm-validation-md-dedupe`, among 177 commits merged here).
+# On the merged tree `python3 tools/registry.py index` runs clean and
+# `tools/registry.py check` reports **registry check OK**, so the hand placement
+# is gone: examples/VALIDATION.md in this merge is the GENERATOR'S output, and
+# its diff against main is exactly ONE line -- this benchmark's row. The row
+# order drift and the duplicated bench_sedov_blast row that the hand-splice
+# surfaced before the merge are also gone, fixed by main's dedupe rather than by
+# anything here.
 #
-# So the row in examples/VALIDATION.md was placed by hand this once, byte for
-# byte as the generator emitted it (checked with the two above stubbed out
-# locally, then reverted). Once either is fixed, `python3 tools/registry.py
-# index` regenerates it from this file and the hand placement goes away. Both
-# are reported as follow-up goals rather than patched from here.
-#
-# RE-CHECKED after merging main @ 9d2bc18: with the same two stubbed out, the
-# generator re-emitted this benchmark's row BYTE-IDENTICALLY to the one already
-# in examples/VALIDATION.md (`git diff` on that file showed no line mentioning
-# bench_shu_osher), and `tools/registry.py check` reported no error against this
-# fragment -- its only complaint was that the index is stale, which is the
-# stubbing itself. Both blockers are still present on main and are still not
-# fixed here. The same re-check also confirmed the `run_by_run_sh = false`
-# bookkeeping this entry adds: the flag count is now EIGHT in both
-# validation/manifest.toml and validation/run.sh, and run.sh names
-# `shu_osher_entropy_wave`, which is what check_skips() requires.
+# The `run_by_run_sh = false` bookkeeping this entry adds still holds after the
+# merge: the flag count is now TEN in both validation/manifest.toml and
+# validation/run.sh, and run.sh names `shu_osher_entropy_wave`, which is what
+# check_skips() requires -- and `registry check OK` is the proof, since that
+# check is what re-counts it.
 
 [bench]
 name = "bench_shu_osher"
@@ -53,21 +48,20 @@ name = "bench_shu_osher"
 manifest_id = "shu_osher_entropy_wave"
 table = "validations"
 label = '''[bench_shu_osher](bench_shu_osher/README.md)'''
-col2 = '''**convergence-style** (fine-grid self-reference, N=12800 block-averaged x32) for the wave gates + analytical (exact Rankine-Hugoniot; exact pre-shock stationarity) for the rest; problem from Shu & Osher, ICASE 88-24 / NASA CR-181656 (= JCP 83(1):32-78, 1989), eq. (5.11) printed p. 22, Fig. 46-52 captions printed p. 31, domain from the Fig. 46 axis printed p. 54'''
-col3 = '''full (TWO cases, ONE gated resolution, mini-2)'''
+col2 = '''**INDEPENDENT third-order ENO reference** (Roe flux, characteristic-wise, N=6400, examples/bench_shu_osher/eno3_reference.rs -- a separate binary linking NONE of the crates under test; itself gated against closed form and against formal order) for the wave gates + analytical (exact Rankine-Hugoniot; exact pre-shock stationarity) for the rest; problem from Shu & Osher, ICASE 88-24 / NASA CR-181656, eq. (5.11) printed p. 22, Fig. 46-52 captions printed p. 31, domain from the Fig. 46 axis printed p. 54. The journal pagination (JCP 83(1):32-78, 1989) is UNCONFIRMED: acquisition_status.md claims a PDF the NAS mount does not hold'''
+col3 = '''full (4-rung ladder N=200/400/800/1600, PASS/FAIL per rung, + 2 capture-width arms, 6 ageing controls, 3 ENO reference grids and an ENO order test; elizabeth-hpc x86_64, and the WHOLE ladder regenerated on both Mac minis (aarch64-apple-darwin) with all 38 verdicts and every printed digit holding -- one round-off line of 71 moves)'''
 evidence = "json"
-result = '''{verdict} — 8 of 9 checks PASS, no band widened. The exact-RH checks all pass: the paper's (5.11) left state reproduces the M=3 jump relations to {g1:~.3e} (band {g1.band:~.0e}); the pre-shock field is frozen to {g2:~.2e} against a ROUND-OFF band {g2.band:~.0e} over 74 cells; the shock sits at x=2.40281 against the exact-RH frozen-Mach trajectory 2.41508 and the planar 2.38937, |Δx|={g3:.5f} in band {g3.band:.5f}, between the two models as it should be; positivity clean in both runs and both reached t=1.8 exactly (G6/G7, checked against the committed JSON sidecars). **G4 FAILS: the N=400 entropy-wave amplitude is {amp_gated:.5f} against the reference {amp_ref:.5f}, a ratio of {g4:.4f} against the pre-declared band [{g4_lo:.2f}, {g4_hi:.2f}]** — the wave is flattened, not displaced, since G5 puts its phase within {g5:.5f} rad (band {g5.band:.2f}), 0.11 of one cell. That is MUSCL+minmod at ~13 cells per post-shock wavelength behaving as the source itself describes ("ENO-RF-3 with 200 points has roughly the same resolution as the second order MUSCL type TVD scheme with 800 points", printed p. 22): the band was set too optimistically and is deliberately NOT widened. **Weakness:** G4/G5 compare against a reference this same binary and scheme generated, so they are a self-convergence check, not an independent one, until the refinement-ladder goal lands; the reference is itself a 2nd-order solution and so a weaker "exact" than the paper's 3rd-order ENO at 1600 points, which makes {g4:.4f} an UPPER bound on retention. ONE RESOLUTION — no order of convergence is measured. The source also contradicts itself on the perturbation amplitude (text says eps=0.1, its own Fig. 46 shows 0.2); `reference/digitize_fig46.py` measures the figure and eps=0.2 is used on that evidence.'''
+result = '''{verdict} — 32 of 38 checks PASS, no band widened, every rung gated separately. **The amplitude gate the single-resolution landing recorded a FAIL against now PASSES at all four rungs against an INDEPENDENT reference**: retention 0.0161 / 0.1088 / 0.4154 / 0.7881 at N=200/400/800/1600, monotone (G9), both fine rungs beating the 0.109 baseline, and N=400 measuring {g4_400:.4f} against the superseded self-reference's 0.1089 — the two references disagree about the converged amplitude by 0.1%, so the self-reference was not flattering the solver, it merely could not have failed to. The loss is a measured power law, L(N) proportional to N^-{g8_p:.4f} (band [1,3], from theory: p=3 if the limiter never fires, p=1 if minmod clips every crest), with fit rms {g8_rms:.4f} (band {g8_rms.band:.2f}) over three octaves. The reference earns its name: formal L1 order {g11:.4f} (band >= {g11.band:.2f}) on a smooth problem with an exact solution, entropy amplitude converged to {g10:.4f} (band {g10.band:.2f}) between N=3200 and 6400, its own shock within 0.01856 of the exact-RH trajectory and its own pre-shock field frozen to 1.71e-13 against exact cell averages (G12). **THREE FINDINGS, all recorded as FAILs rather than banded away.** (1) G5, phase: FAILS at N=200, 800 and 1600 and passes only at N=400 — {g5_1600:.4f} cells at N=1600 against a band of 0.50 cells. The error is roughly constant in RADIANS (0.056/0.150/0.091 over the three finest rungs), so declaring the band in cells tightens it faster than refinement reduces the error; the N=400 PASS the first landing reported was not representative. (2) G2, pre-shock stationarity: FAILS at N=200 at {g2_200:~.2e} against a ROUND-OFF band {g2_200.band:~.0e}, and holds to 2.2e-16 at N=800 and 1600. The error decays 25x per cell away from the window's left edge: the margin is declared in physical units (0.25 = 5 cells at N=200) and the measured 10%-90% capture width there is 4.75 cells, so the window includes the shock's foot. A defect in the WINDOW, not the solver. (3) G13/G14, the loss-mechanism separation: FAIL as declared, because the ageing control held at the single age t=1.8 destroys {g13:.4f}x more of the wave than the shock problem loses in total — the wave train is not all one age (its ages run 0.135 to 1.691 across the gate window). The AGE-MATCHED decomposition, reported and not gated, settles it: ageing accounts for f_age = 1.18/1.08/0.99/0.98 of the whole log-loss across the ladder and shock transit for nothing measurable (|L_tr| <= 0.17 at N=400), and widening the captured front 4.4x at fixed points-per-wavelength (2.40 -> 10.56 cells, three reconstructions) produces no transit loss. **This overturns the previous landing's README section 8 item 8, which inferred the opposite.** **Weaknesses:** the independent reference is independent of implementation and numerical method but NOT of authorship -- same agent, same sitting, same textbooks -- so a shared conceptual error would still cancel; genuine third-party validation would be the paper's own Fig. 46 digitized. The per-rung amplitude band is wide (a factor of three at N=1600): one calibration point plus a bounded exponent cannot support better, and the tight gate on the curve's shape is G8. G3's measured error grows with N while its band shrinks, so a fifth rung would likely fail it -- that is the frozen-Mach model's error, not the solver's. The age-matched separation is a REPORTED number, not a gate, because its definition was arrived at after the rungs ran. **NEW, found by regenerating the ladder on aarch64: the independent reference is not bitwise portable and cannot be** -- ENO stencil selection is a discrete branch on floating-point data, so a last-bit tie-break flips the stencil and changes the interpolant at O(h^3); the reference's raw field moves up to 4.7e-4 across instruction sets against the solver under test's 4.7e-13 (and exact bit-identity at N=200 and N=400). Inside the gate window it is 1.7e-5, 450x below the 0.18% G10 measures, and no gated digit moves -- but the reference is method-limited rather than round-off-limited in its reproducibility. 1-D, uniform mesh, single rank, one flux, one integrator.'''
 
 [row.verdict]
 kind = "declared"
 text = "**FAIL recorded, by design**"
-reason = """One of nine checks fails -- G4, the entropy-wave amplitude -- against \
-a band committed before the first case was ever run. The band is not widened \
-and the gated resolution is not moved to one that passes, so the FAIL is the \
-recorded result. Which of the nine failed is sweep.py's and the Rust gate's \
-aggregation; the index quotes the verdict and derives every number under it."""
+reason = """Six of thirty-eight checks fail: G5 at three rungs, G2 at one, and G13/G14 once each. Every band was committed before the corresponding run; none is widened and no rung is dropped, so the FAILs are the recorded result. Each is diagnosed in the README (sections 7.3, 7.4 and 10) as a defect in the BAND or the WINDOW rather than in the solver, and each has a FOLLOWUP. Which of the thirty-eight failed is sweep.py's and the Rust gate's aggregation; the index quotes the verdict and derives every number under it."""
 
-# ── the four gated scalars, each beside the band printed on its own line ─────
+# ── the gated scalars, each read beside the band printed on its OWN line ─────
+# Every regex is anchored on the rung or the band it belongs to, because the
+# gate log now holds one line per gate PER RUNG and an unanchored `G4 ...`
+# would silently match N = 200.
 
 [row.value.g1]
 log = "data/gate.log"
@@ -75,78 +69,50 @@ re = '''G1 +\w+ +([0-9.eE+-]+) '''
 band_re = '''G1 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
 cmp = "le"
 
-[row.value.g2]
+[row.value.g2_200]
 log = "data/gate.log"
-re = '''G2 +\w+ +([0-9.eE+-]+),'''
-band_re = '''G2 +\w+ +[0-9.eE+-]+, [0-9.eE+-]+, [0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
+re = '''G2 +\w+ +([0-9.eE+-]+), [0-9.eE+-]+, [0-9.eE+-]+ +<= [0-9.eE+-]+ +N = 200:'''
+band_re = '''G2 +\w+ +[0-9.eE+-]+, [0-9.eE+-]+, [0-9.eE+-]+ +<= ([0-9.eE+-]+) +N = 200:'''
 cmp = "le"
 
-[row.value.g3]
+[row.value.g5_1600]
 log = "data/gate.log"
-re = '''G3 +\w+ +([0-9.eE+-]+) '''
-band_re = '''G3 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
+re = '''G5 +\w+ +([0-9.]+) cells +<= [0-9.]+ cells +N = 1600:'''
+band_re = '''G5 +\w+ +[0-9.]+ cells +<= ([0-9.]+) cells +N = 1600:'''
 cmp = "le"
 
-[row.value.g5]
+[row.value.g8_rms]
 log = "data/gate.log"
-re = '''G5 +\w+ +([0-9.eE+-]+) '''
-band_re = '''G5 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+) rad'''
+re = '''G8 +\w+ +([0-9.eE+-]+) +<= [0-9.eE+-]+ +rms residual'''
+band_re = '''G8 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+) +rms residual'''
 cmp = "le"
 
-# G4's band is two-sided, which `cmp` cannot express, so the ratio and both
-# band ends are read separately and the FAIL is carried by the declared
-# verdict above. The ratio is still read out of the gate log, not typed here.
-[row.value.g4]
+[row.value.g10]
 log = "data/gate.log"
-re = '''G4 +\w+ +([0-9.eE+-]+) +\['''
+re = '''G10 +\w+ +([0-9.eE+-]+) +<= [0-9.eE+-]+'''
+band_re = '''G10 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
+cmp = "le"
+
+[row.value.g11]
+log = "data/gate.log"
+re = '''G11 +\w+ +([0-9.eE+-]+) +>= [0-9.eE+-]+'''
+band_re = '''G11 +\w+ +[0-9.eE+-]+ +>= ([0-9.eE+-]+)'''
+cmp = "ge"
+
+# Two-sided or classification bands, which `cmp` cannot express: the value is
+# still READ out of the gate log rather than typed here, and the FAIL (where
+# there is one) is carried by the declared verdict above.
+[row.value.g4_400]
+log = "data/gate.log"
+re = '''G4 +\w+ +([0-9.eE+-]+) +\[[0-9.]+, [0-9.]+\] +N = 400:'''
 gated = false
 
-[row.value.g4_lo]
+[row.value.g8_p]
 log = "data/gate.log"
-re = '''G4 +\w+ +[0-9.eE+-]+ +\[([0-9.]+), [0-9.]+\]'''
+re = '''G8 +\w+ +([0-9.eE+-]+) +\[1.00, 3.00\]'''
 gated = false
 
-[row.value.g4_hi]
+[row.value.g13]
 log = "data/gate.log"
-re = '''G4 +\w+ +[0-9.eE+-]+ +\[[0-9.]+, ([0-9.]+)\]'''
+re = '''G13 +\w+ +([0-9.eE+-]+) +\[0, [0-9.]+\]'''
 gated = false
-
-# The two amplitudes the ratio is formed from, so the reader can see that the
-# gated run retains 0.069 of a reference 0.634 rather than only the quotient.
-[row.value.amp_gated]
-log = "data/gate.log"
-re = '''entropy-wave amplitude on .*: ([0-9.eE+-]+) vs ref'''
-gated = false
-
-[row.value.amp_ref]
-log = "data/gate.log"
-re = '''entropy-wave amplitude on .*: [0-9.eE+-]+ vs ref ([0-9.eE+-]+)'''
-gated = false
-
-# ── G6/G7, from the committed result JSONs rather than the log ──────────────
-# These are fields the runs wrote themselves, so they are checked against the
-# sidecars directly; the gate log would only be repeating them. They are
-# deliberately NOT interpolated into `result` -- a bare "clean/clean" reads as
-# noise -- but they are still enforced: registry.py evaluates every [row.check]
-# whether or not the row's text mentions it, and a mismatch is fatal. So a
-# truncated or non-positive run cannot reach the index even silently.
-
-[row.check.stop_gated]
-file = "reference/case_muscl_rk3_N400.json"
-path = "stop_reason"
-equals = "reached_t_final"
-
-[row.check.stop_ref]
-file = "reference/fine_N12800.json"
-path = "stop_reason"
-equals = "reached_t_final"
-
-[row.check.pos_gated]
-file = "reference/case_muscl_rk3_N400.json"
-path = "positivity_violation"
-equals = false
-
-[row.check.pos_ref]
-file = "reference/fine_N12800.json"
-path = "positivity_violation"
-equals = false
