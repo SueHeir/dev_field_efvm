@@ -42,7 +42,7 @@ genuinely new findings, each recorded rather than banded away:
 | Measured loss exponent | L(N) ∝ N^−**1.369**, fit rms 0.171 in ln L over three octaves (G8) |
 | Reference's own order | **2.998** on a smooth entropy wave (G11); amplitude converged to 0.18 % between N = 3200 and 6400 (G10) |
 | Overall | **FAIL** (6 of 38; see the three findings above) |
-| Hosts | elizabeth-hpc, x86_64-linux (whole ladder in 32 s; ENO N = 6400 in 37 s). Cross-checked on a Mac mini, aarch64-apple-darwin — §9 |
+| Hosts | elizabeth-hpc, x86_64-linux (whole ladder in 32 s; ENO N = 6400 in 37 s). Whole ladder **regenerated** on both Mac minis, aarch64-apple-darwin: all 38 verdicts and every printed digit hold, one round-off line of 71 moves — §9.2, §9.3 |
 
 ![density at t = 1.8](plots/shu_osher_density.png)
 
@@ -542,6 +542,20 @@ specifically, which is the most clipping of the common limiters.
     solver under test.
 12. **No MPI, no AMR, 1-D.** This is a uniform single-rank 1-D tube. Nothing
     here says the same wave survives a 2:1 AMR seam or a rank boundary.
+13. **The independent reference is not bitwise portable, and cannot be**
+    (§9.3). ENO grows its stencil by *comparing* two undivided differences and
+    keeping the smaller, so stencil choice is a discrete branch on
+    floating-point data: a last-bit difference between instruction sets flips
+    the branch where the candidates nearly tie, and the two stencils differ at
+    O(h³), not at round-off. Regenerating the reference on aarch64 moves its
+    raw field by up to **4.7e−4** — nine orders above the solver under test's
+    own 4.7e−13 cross-platform drift. Inside the gate window it is 1.7e−5
+    (relative 4e−6, 450× below the 0.18 % G10 measures) and no gated digit
+    moves, so nothing here is at risk today. But the reference's reproducibility
+    is **method-limited rather than round-off-limited**, which means a future
+    gate tightened past ~1e−5 on the reference field would become
+    platform-dependent. The committed copy is the x86_64 Linux one and §9.3
+    says so.
 
 ## 9. The independent reference, and how this was reproduced
 
@@ -606,9 +620,11 @@ at 37 s. The declared wall-clock caps (120/180/300/600 s for the rungs,
 1200 s for the reference) are therefore a factor of 20–30 of headroom, which is
 what they were sized for.
 
-**Cross-platform.** The gate was rebuilt and re-run on **mini-2
-(aarch64-apple-darwin, macOS 27.2.1)** through `mac-run --host auto`, reading
-the committed `reference/` directory. Its output is committed verbatim as
+**Cross-platform, the weaker check.** The gate was rebuilt and re-run on
+**mini-2 (aarch64-apple-darwin, macOS 27.2.1)** through `mac-run --host auto`,
+reading the committed `reference/` directory. (The stronger check — regenerating
+every simulation on the minis and gating *that* — is §9.3, and it found one
+thing this check could not see.) Its output is committed verbatim as
 `data/mac_gate.log` and is **byte-identical** to `data/gate.log` produced on
 x86_64 Linux — all 38 verdicts, every reported number, every digit. The ENO
 order test was also re-run natively there and reproduced its four L1 errors
@@ -621,6 +637,93 @@ implementations of the same arithmetic: the Rust binary writes raw per-cell
 numbers and no verdict, the Python script writes verdicts. Every value in the
 38-row table agrees between them to the printed digits, so a bug in one
 reduction cannot also write its own pass.
+
+### 9.3 The whole ladder, regenerated on the Mac minis — and one thing that is *not* bitwise portable
+
+§9.2's cross-platform check re-ran the *gate* on a Mac against the committed
+`reference/` data. That is the weaker of the two checks available, because the
+data it judged was still the x86_64 copy. This subsection records the stronger
+one: **every simulation the gate reads was re-run from scratch on the Mac
+minis** through `sweep.py --run` (eleven dispatched jobs, sixteen runs, each
+going out as `mac-run --host auto`), on 2026-12-05, and the Rust gate was then
+rebuilt and run *there* against that Mac-generated data. Both minis took work —
+twelve of the sixteen runs landed on mini-1 and four on mini-2 — and the whole
+thing, builds included, took under three minutes of wall clock. One job (the
+ENO `N = 3200` convergence run) lost its ssh connection mid-dispatch and exited
+255; it was re-dispatched on its own and completed on mini-2, which is why the
+count below is sixteen and not fifteen. The gate's output is committed verbatim
+as **`data/mac_ladder_gate.log`**.
+
+**Every verdict survives, and so does almost every digit.** `diff` between
+`data/gate.log` (x86_64 Linux data, x86_64 Linux gate) and
+`data/mac_ladder_gate.log` (aarch64 data, aarch64 gate) is **one line of 71**:
+
+```
+-G12  PASS  1.71e-13, 1.50e-14, 5.60e-14 <= 1.0e-10   ENO reference pre-shock frozen ...
++G12  PASS  1.68e-13, 1.67e-14, 5.76e-14 <= 1.0e-10   ENO reference pre-shock frozen ...
+```
+
+All 38 verdicts, all four retentions, p = 1.3687, the fit rms, the ENO order
+2.9977, the convergence 0.0018, every phase and every shock position: identical
+to the printed digits. The one line that moves is a round-off residual against
+a band twelve hundred times larger than it.
+
+**The raw per-cell data, however, is *not* bit-identical — and the two halves
+of the benchmark fail to be so for very different reasons.** Comparing the
+committed CSVs cell by cell against the Mac-generated ones:
+
+| file | fields compared | largest \|Δ\| anywhere | in which field, and its value there | mechanism |
+|---|---|---|---|---|
+| `case_muscl_rk3_N200.csv` | 800 | **0 — bit-identical** | — | — |
+| `case_muscl_rk3_N400.csv` | 1600 | **0 — bit-identical** | — | — |
+| `case_muscl_rk3_N800.csv` | 3200 | 4.62e−13 | p, where p = 3.707178 | FP round-off over 1706 steps |
+| `case_muscl_rk3_N1600.csv` | 6400 | 4.72e−13 | p, where p = 2.591914 | FP round-off over 3435 steps |
+| `eno3_N1600.csv` | 6400 | 1.16e−04 | p, where p = 10.18326 | **stencil selection** |
+| `eno3_N3200.csv` | 12800 | 2.63e−04 | p, where p = 10.97100 | **stencil selection** |
+| `eno3_N6400.csv` | 25600 | 4.72e−04 | ρ, where ρ = 3.893360 | **stencil selection** |
+
+The solver under test is reproducible to round-off and, at the two coarse rungs,
+*exactly*: N = 200 and N = 400 came back byte for byte, which is the same
+cross-machine determinism the first landing recorded. The accumulation at
+N = 800/1600 is 4.7e−13 over three thousand steps, i.e. ordinary last-bit drift
+from a different FMA/vectorisation schedule, and it is nine orders of magnitude
+below anything gated.
+
+**The ENO reference is different in kind, and this is a new weakness** (item 13
+below). Its reconstruction grows a three-cell stencil by *comparing* two
+undivided differences and keeping the smaller (§9.1). That comparison is a
+**discrete branch on floating-point data**: where the two candidates are nearly
+equal, a last-bit difference flips which stencil is chosen, and the two choices
+give interpolants that differ at O(h³) — not at round-off. So the reference is
+*not* bitwise portable even in principle, and the 4.7e−4 above is that effect,
+not an error.
+
+Three things bound what it costs, and the first is the one that matters:
+
+* **Inside the gate window** `[0.833, 2.265]`, where every wave gate is
+  evaluated, the largest disagreement is **1.7e−5** — against ρ ≈ 4, a relative
+  4e−6, which is **450× smaller than the 0.18 % residual G10 measures between
+  N = 3200 and N = 6400**. The reference's gated entropy amplitude 0.64106 does
+  not move in any printed digit.
+* The large differences sit at x ≈ −1.55 and x ≈ −2.56, in the far-left
+  post-shock field that no gate reads.
+* **Ahead of the shock** (x ≥ 2.647) the disagreement is **1.9e−14**, i.e. round-off
+  — as it must be, since there the exact solution is stationary and the stencil
+  comparison has no near-ties to resolve. That is G12's domain, and it is why
+  G12 is the only line of the gate log that moves at all.
+
+1671 of 6400 cells of `eno3_N6400.csv` differ by more than 1e−6 and all 6400
+differ in their last digit, so this is a property of the method, not a
+localized glitch. It is reported here rather than suppressed, and the committed
+data stays the **x86_64 Linux** copy that every number in §7, §9.2 and
+`bench.toml` was read from.
+
+**A note on what this did *not* show.** The goal statement for this work
+expected N = 1600 to dominate the cost and to need the minis for that reason.
+It does not (§9.2): the rung is 21.5 s on elizabeth-hpc and 5.9 s on a mini, and
+the ladder was never the expensive thing. The minis earned their place here for
+a different reason — a second instruction set, which is what turned one
+reproduction into a portability measurement.
 
 ## 10. Separating the two loss mechanisms
 
@@ -731,6 +834,7 @@ bench.toml                        registry fragment: VALIDATION.md's row is gene
 config.toml                       problem, ladder, arms + every band (committed before the runs)
 data/gate.log                     verbatim stdout of `--gate` on x86_64 Linux; bench.toml reads the row out of it
 data/mac_gate.log                 the same gate on mini-2, aarch64-apple-darwin -- byte-identical (§9.2)
+data/mac_ladder_gate.log          the same gate on aarch64, judging data REGENERATED on the minis (§9.3)
 main.rs                           --case / --advect / --reduce / --gate; writes no verdict in --case
 eno3_reference.rs                 the INDEPENDENT third-order ENO reference, a separate binary (§9.1)
 sweep.py                          Mac dispatch of 11 jobs, independent re-derivation of all 38 verdicts, plots

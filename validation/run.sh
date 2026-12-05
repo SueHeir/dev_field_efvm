@@ -169,9 +169,13 @@ if [ "$MODE" = "full" ]; then
   # `amr_interface_order`, whose `first_order` CONTROL ladder misses a band that
   # was declared before the first run and deliberately not widened (its claim
   # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES); and
-  # `shu_osher_entropy_wave`, whose single gated resolution misses its
-  # entropy-wave amplitude band, likewise declared before the first run and
-  # likewise not widened. The AMR one also
+  # `shu_osher_entropy_wave`, which now gates a FOUR-RUNG ladder and misses six
+  # of its thirty-eight checks: the phase band at three rungs, the pre-shock
+  # window at the coarsest, and the two loss-separation checks. (Its
+  # entropy-wave AMPLITUDE band, the single thing the one-resolution version
+  # failed, now PASSES at every rung against an independent third-order ENO
+  # reference.) Every one of those bands was declared before the corresponding
+  # run and none is widened. The AMR one also
   # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
   # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
   # failure: its one gated timing number is host-load sensitive, so running it

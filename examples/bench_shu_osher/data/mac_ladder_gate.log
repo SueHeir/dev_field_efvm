@@ -1,0 +1,71 @@
+# bench_shu_osher — Shu & Osher (1989) Example 8, refinement ladder
+# ladder N = 200/400/800/1600; INDEPENDENT reference: third-order ENO, N = 6400 (eno3_reference.rs)
+# exact RH: rho2 = 3.857142857, u2 = 2.629368792, p2 = 10.333333333, a2 = 1.936651049, s = 3.549647870
+# post-shock wave families: entropy c = 2.629368792, k = 19.285714286; acoustic c = 0.692717744, k = 6.212346318
+# wave-fit window [0.832864, 2.265081] from closed form only; contact at x = 0.732864
+# post-shock wavelength lambda2 = 0.325795
+
+# REPORTED, NOT GATED — the ladder, and the ageing control beside it
+#      N     ppw retention    L_tot    L_age    f_age    width  cells   fit_rms acoustic
+#  (L_age is the control at the single age t_ref, which is what G13 is declared against;
+#   L_agem below is the AGE-MATCHED ageing-only prediction, reported and not gated)
+#    200    6.52    0.0161   4.1316  10.3192   2.4976   4.7450     28  2.652e-2   0.1908
+#        L_agem = 4.8911 (age-matched ageing only), f_agem = 1.1838, L_tr = -0.7595; wave ages across the window 0.135 .. 1.691
+#    400   13.03    0.1088   2.2182   6.9497   3.1330   4.1735     58  5.439e-2   0.1932
+#        L_agem = 2.3871 (age-matched ageing only), f_agem = 1.0761, L_tr = -0.1689; wave ages across the window 0.135 .. 1.691
+#    800   26.06    0.4154   0.8786   1.9261   2.1923   3.5660    114  8.961e-2   0.1933
+#        L_agem = 0.8736 (age-matched ageing only), f_agem = 0.9944, L_tr = 0.0049; wave ages across the window 0.135 .. 1.691
+#   1600   52.13    0.7881   0.2381   0.4878   2.0482   3.4034    229  8.541e-2   0.2049
+#        L_agem = 0.2324 (age-matched ageing only), f_agem = 0.9758, L_tr = 0.0058; wave ages across the window 0.135 .. 1.691
+
+# REPORTED, NOT GATED — reference entropy amplitude per rung average: N200=0.61636, N400=0.63500, N800=0.63947, N1600=0.64078
+# REPORTED, NOT GATED — capture-width arm at N = 400 (control at 52 cells):
+#   muscl_minmod  width   4.17 cells   L_tot  2.2182   L_age   6.9497   L_tr   -4.7314   f_age  3.133
+#                   age-matched: L_agem  2.3871   L_tr  -0.1689   f_agem  1.076
+#   muscl_mc      width   2.40 cells   L_tot  1.0504   L_age   2.4193   L_tr   -1.3690   f_age  2.303
+#                   age-matched: L_agem  1.0763   L_tr  -0.0259   f_agem  1.025
+#   first_order   width  10.56 cells   L_tot  3.4740   L_age  21.6352   L_tr  -18.1612   f_age  6.228
+#                   age-matched: L_agem  4.8245   L_tr  -1.3505   f_agem  1.389
+# REPORTED, NOT GATED — age-matched transit log-loss by capture width: muscl_mc(w=2.40) -0.0259, muscl_minmod(w=4.17) -0.1689, first_order(w=10.56) -1.3505
+
+gate  verdict     value                  band                               quantity
+G7    PASS        reached_t_final        reached_t_final                    independent ENO reference N = 6400 reached t = 1.8
+G1    PASS        3.226e-7               <= 1.0e-6                          paper (5.11) left state vs exact RH, M = 3 (worst: p)
+G7    PASS        reached_t_final        reached_t_final                    rung N = 200 reached t = 1.8
+G2    FAIL        1.38e-6, 9.16e-7, 1.72e-6 <= 1.0e-10                         N = 200: pre-shock field frozen on [2.661, 4.500] (37 cells); max|drho|, |u|, |dp|
+G3    PASS        0.00451                <= 0.17571                         N = 200: shock x 2.41057 vs exact-RH 2.41508 (planar 2.38937)
+G4    PASS        0.0161                 [0.0000, 0.1090]                   N = 200: entropy amplitude 0.00990 vs INDEPENDENT ENO ref 0.61636 on [0.833, 2.265] (28 cells); L = 4.1316
+G5    FAIL        1.0887 cells           <= 0.50 cells                      N = 200: entropy phase -3.10705 vs ref -2.05721 rad (1.04984 rad)
+G6    PASS        false                  false                              N = 200: positivity tripwire
+G7    PASS        reached_t_final        reached_t_final                    rung N = 400 reached t = 1.8
+G2    PASS        1.09e-13, 7.32e-14, 1.36e-13 <= 1.0e-10                         N = 400: pre-shock field frozen on [2.653, 4.500] (74 cells); max|drho|, |u|, |dp|
+G3    PASS        0.01227                <= 0.10071                         N = 400: shock x 2.40281 vs exact-RH 2.41508 (planar 2.38937)
+G4    PASS        0.1088                 [0.0119, 0.3302]                   N = 400: entropy amplitude 0.06909 vs INDEPENDENT ENO ref 0.63500 on [0.833, 2.265] (58 cells); L = 2.2182
+G5    PASS        0.1165 cells           <= 0.50 cells                      N = 400: entropy phase -2.11274 vs ref -2.05659 rad (0.05615 rad)
+G6    PASS        false                  false                              N = 400: positivity tripwire
+G7    PASS        reached_t_final        reached_t_final                    rung N = 800 reached t = 1.8
+G2    PASS        2.22e-16, 0.00e0, 0.00e0 <= 1.0e-10                         N = 800: pre-shock field frozen on [2.650, 4.500] (148 cells); max|drho|, |u|, |dp|
+G3    PASS        0.01528                <= 0.06321                         N = 800: shock x 2.39980 vs exact-RH 2.41508 (planar 2.38937)
+G4    PASS        0.4154                 [0.1090, 0.8706]                   N = 800: entropy amplitude 0.26562 vs INDEPENDENT ENO ref 0.63947 on [0.833, 2.265] (114 cells); L = 0.8786
+G5    FAIL        0.6227 cells           <= 0.50 cells                      N = 800: entropy phase -1.90686 vs ref -2.05697 rad (0.15011 rad)
+G6    PASS        false                  false                              N = 800: positivity tripwire
+G7    PASS        reached_t_final        reached_t_final                    rung N = 1600 reached t = 1.8
+G2    PASS        2.22e-16, 0.00e0, 0.00e0 <= 1.0e-10                         N = 1600: pre-shock field frozen on [2.648, 4.500] (296 cells); max|drho|, |u|, |dp|
+G3    PASS        0.01668                <= 0.04446                         N = 1600: shock x 2.39840 vs exact-RH 2.41508 (planar 2.38937)
+G4    PASS        0.7881                 [0.3302, 0.9828]                   N = 1600: entropy amplitude 0.50499 vs INDEPENDENT ENO ref 0.64078 on [0.833, 2.265] (229 cells); L = 0.2381
+G5    FAIL        0.7575 cells           <= 0.50 cells                      N = 1600: entropy phase -1.96592 vs ref -2.05722 rad (0.09131 rad)
+G6    PASS        false                  false                              N = 1600: positivity tripwire
+G6    PASS        false                  false                              independent ENO reference: positivity
+G12   PASS        0.01856                <= 0.03040                         ENO reference shock x 2.39652 vs exact-RH 2.41508
+G12   PASS        1.68e-13, 1.67e-14, 5.76e-14 <= 1.0e-10                         ENO reference pre-shock frozen on [2.647, 4.500] (1186 cells) vs exact cell averages
+G8    PASS        1.3687                 [1.00, 3.00]                       measured exponent of L(N) = L_cal (N_cal/N)^p over the 4-rung ladder
+G8    PASS        0.1711                 <= 0.35                            rms residual of the single power law in ln L
+G9    PASS        monotone               strictly increasing                retention rises with N across the ladder: 0.0161 < 0.1088 < 0.4154 < 0.7881
+G9    PASS        N800=0.4154, N1600=0.7881 > 0.109                            every rung finer than N = 400 beats the landed baseline retention
+G10   PASS        0.0018                 <= 0.05                            ENO reference amplitude: N = 3200 gives 0.63988, N = 6400 gives 0.64106
+G11   PASS        2.9977                 >= 2.50                            ENO reference formal L1 order on the smooth entropy wave, N = 40/80/160/320 (fit rms 0.001)
+G13   FAIL        3.1330                 [0, 1.20]                          ageing fraction of the log-loss at N = 400, scheme under test: L_age = 6.9497 of L_tot = 2.2182
+G13   PASS        4.406                  >= 1.50                            measured capture widths (10%-90% pressure rise, cells): muscl_minmod 4.17, muscl_mc 2.40, first_order 10.56
+G14   FAIL        not increasing         strictly increasing with capture width transit log-loss L_tr = L_tot - L_age, ordered by capture width: muscl_mc(w=2.40) -1.3690, muscl_minmod(w=4.17) -4.7314, first_order(w=10.56) -18.1612
+
+OVERALL: FAIL (6 of 38 checks not PASS; 0 INCOMPLETE)
