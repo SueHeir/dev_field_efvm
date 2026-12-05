@@ -437,40 +437,62 @@ def sh(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, **kw)
 
 
-def build_once_per_host(use_mac: bool) -> list[str]:
+def build_once_per_host(use_mac: bool) -> tuple[list[str], list[dict]]:
     """Build the binary once on each host that will run cases.
 
-    Returns the list of hosts that built successfully. On the Macs this is the
-    only step that uploads the worktree; every case run afterwards uses
-    `--no-sync`, so several jobs per Mac can run concurrently with no risk of
-    two rsyncs racing into the same remote tree.
+    Returns (hosts that built successfully, one attempt record per host). On the
+    Macs this is the only step that uploads the worktree; every case run
+    afterwards uses `--no-sync`, so several jobs per Mac can run concurrently
+    with no risk of two rsyncs racing into the same remote tree.
+
+    The attempt records are committed to results.json as `host_acquisition`,
+    because WHY a host was not used is a fact about the run and the README used
+    to assert it as static prose. "Both minis were saturated" and "mini-1's
+    launcher is wedged so mac-run's health probe fails" are different facts with
+    the same symptom (one host), and the one that was true on 2026-12-05 was the
+    second; `mac-run --status` is captured per host so a reader can tell.
     """
     if not use_mac:
         status("building locally (cargo build --release)")
         r = sh(["cargo", "build", "--release", "--bin", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local build failed, rc={r.returncode}")
-        return ["local"]
+        return ["local"], [{"host": "local", "rc": 0, "outcome": "used",
+                            "note": "--mac not requested"}]
     ok = []
+    attempts = []
+    # Captured, not printed: this goes into results.json so a reader can tell a
+    # wedged launcher from a saturated fleet months later.
+    probe = sh([str(MAC_RUN), "--status"], capture_output=True, text=True)
     for h in HOSTS:
+        health = next((ln.strip() for ln in (probe.stdout or "").splitlines()
+                       if ln.split(" ")[0] == h), "")
         status(f"building once on {h} (waiting up to {MAC_WAIT} s for a slot)")
         r = sh([str(MAC_RUN), "--host", h, "--wait", str(MAC_WAIT), "--",
                 f"cargo build --release --bin {BIN}"])
         if r.returncode == 0:
             ok.append(h)
+            attempts.append({"host": h, "rc": 0, "outcome": "used",
+                             "mac_run_status": health})
         elif r.returncode == 75:
-            status(f"{h}: no free slot within {MAC_WAIT} s (other fleet jobs hold them); "
+            status(f"{h}: no slot or no healthy host within {MAC_WAIT} s; "
                    "that host is dropped")
+            attempts.append({"host": h, "rc": 75, "outcome": "unusable",
+                             "mac_run_status": health})
         else:
             status(f"build on {h} failed, rc={r.returncode} (that host is dropped)")
+            attempts.append({"host": h, "rc": r.returncode,
+                             "outcome": "build_failed", "mac_run_status": health})
     if not ok:
         status("NEITHER Mac was usable; building locally instead and recording the host "
                "as such. This is the documented fallback, not a silent substitution.")
         r = sh(["cargo", "build", "--release", "--bin", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local fallback build failed, rc={r.returncode}")
-        return ["local"]
-    return ok
+        attempts.append({"host": "local", "rc": 0, "outcome": "used",
+                         "note": "documented fallback: no Mac was usable"})
+        return ["local"], attempts
+    return ok, attempts
 
 
 def run_anchor(hosts: list[str]) -> dict:
@@ -558,6 +580,9 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
 
 XPLAT = "xplat_summary.json"
 XPLAT_SUMMARY = "reference/xplat_mac_vs_hpc.json"
+# Committed run-to-run reproduction: this revision's matrix against the
+# PREVIOUS revision's, produced by compare_results.py. See load_repro_summary.
+REPRO_SUMMARY = "reference/repro_mini2_vs_two_mac.json"
 # How many significant digits a case JSON records per field (`{:.12e}` in
 # main.rs). A cross-platform comparison cannot resolve anything finer than this,
 # so the claim written into the README is bounded by it rather than being called
@@ -647,6 +672,25 @@ def load_xplat_summary() -> dict | None:
     if not p.exists():
         return None
     return json.loads(p.read_text())
+
+
+def load_repro_summary(rows) -> dict | None:
+    """The committed run-to-run reproduction record, checked for staleness.
+
+    `compare_results.py OLD.json NEW.json` is how this benchmark states "the
+    numbers did not move", and the output is committed because `out/` is not.
+    The risk in citing a committed comparison is that it describes a DIFFERENT
+    run from the one that wrote the README beside it, so this refuses to cite a
+    file whose `hosts_new` is not this run's host set: a stale record is
+    reported as stale instead of being quoted as evidence.
+    """
+    p = CASE / REPRO_SUMMARY
+    if not p.exists():
+        return None
+    rep = json.loads(p.read_text())
+    if sorted(rep.get("hosts_new") or []) != sorted({r.get("host", "?") for r in rows}):
+        rep["stale"] = True
+    return rep
 
 
 def needed(cfg) -> list[tuple[str, str, int]]:
@@ -898,9 +942,13 @@ def main() -> int:
 
     anchor_rec = None
     hosts: list[str] | None = None
+    # On --no-run nothing is acquired, so the committed record is carried
+    # forward rather than invented or dropped.
+    acq = (json.loads(RESULTS.read_text()).get("host_acquisition")
+           if RESULTS.exists() else None)
     if not args.no_run:
         status("sweep start")
-        hosts = build_once_per_host(args.mac)
+        hosts, acq = build_once_per_host(args.mac)
         anchor_rec = run_anchor(hosts)
         run_matrix(needed(cfg), hosts, args.per_host)
         status("matrix finished")
@@ -991,16 +1039,24 @@ def main() -> int:
                     pband = b["star_plateau_k"] * win["bound"] / win["full"]
                     meas = plateau_measure(win, r["x"], r["rho"], r["p"], r["u"],
                                            s_max, b["star_plateau_min_cells"])
-                    rec = dict(window=win["label"], x_lo=win["lo"], x_hi=win["hi"],
+                    # test/scheme/n are repeated into the window record on
+                    # purpose: results.json's plateau list is read back by
+                    # tools/registry.py with `flatten = "plateaus"`, which
+                    # discards the parent case, so a claim like "every failing
+                    # window is on toro2_123" can only be DERIVED if the window
+                    # knows which case it came from.
+                    rec = dict(test=t["key"], scheme=scheme, n=n,
+                               window=win["label"], x_lo=win["lo"], x_hi=win["hi"],
                                full_width=win["full"], bounding_smear=win["bound"],
                                band=pband, rho_exact=win["rho"], p_exact=win["p"],
                                u_exact=win["u"], **meas)
                     if meas["unresolved"]:
                         rec["verdict"] = "UNRESOLVED"
+                        rec["ratio"] = None
                     else:
-                        rec["verdict"] = ("PASS" if max(meas["d_rho"], meas["d_p"],
-                                                        meas["d_u"]) <= pband
-                                          else "FAIL")
+                        worst = max(meas["d_rho"], meas["d_p"], meas["d_u"])
+                        rec["ratio"] = worst / pband
+                        rec["verdict"] = "PASS" if worst <= pband else "FAIL"
                     plats.append(rec)
                 rows.append(dict(test=t["key"], scheme=scheme, n=n, eps=eps,
                                  band=band, dr=dr, a_n=a_n, span=span,
@@ -1065,6 +1121,7 @@ def main() -> int:
                             disagreements.append(
                                 f"{t['key']}:{scheme}:N{n} {rec['window']}: rust plateau "
                                 f"{name} {rust_v:.8e} != python {py_v:.8e}")
+    ladders = ladder_records(cfg, rows, gate.stdout, disagreements)
     n_unres = sum(1 for r in rows for q in r["plateaus"] if q["unresolved"])
     if n_unres != b["star_plateau_unresolved_windows"]:
         disagreements.append(
@@ -1110,10 +1167,10 @@ def main() -> int:
     nrej = sum(1 for c in controls if c["wrong_gamma_rejected"] and c["shift_rejected"])
     status(f"negative controls: {nrej}/{len(controls)} tests reject BOTH a "
            f"wrong-gamma reference and a 5-cell-shifted reference")
-    write_results(cfg, rows, verdict, load_xplat(), controls)
+    write_results(cfg, rows, verdict, load_xplat(), controls, ladders, acq)
 
     write_readme(cfg, stars, rows, recs, verdict, gate.stdout, anchor_rec,
-                 load_xplat(), controls)
+                 load_xplat(), controls, acq)
     status(f"README written; verdict {verdict}")
     return gate.returncode
 
@@ -1202,7 +1259,54 @@ def negative_controls(cfg, recs, stars) -> list[dict]:
     return out
 
 
-def write_results(cfg, rows, verdict, xplat, controls) -> None:
+def ladder_records(cfg, rows, gate_text, disagreements):
+    """Monotone refinement, per test and scheme, recorded as DATA.
+
+    The generated examples/VALIDATION.md row used to carry this one claim as a
+    `[row.quote]` -- a literal string that had to appear in README.md -- because
+    the monotone verdict was nowhere in results.json. A quote is the weakest
+    evidence tools/registry.py accepts: it goes stale the moment the sentence is
+    reworded, which is exactly what happened when this benchmark's README was
+    rewritten. So the verdict is recorded here instead, and it is the RUST
+    GATE'S OWN verdict, parsed off the gate line that produced it, cross-checked
+    against the python recomputation of the same ladder. A disagreement refuses
+    the README like every other one.
+    """
+    levels = list(cfg["matrix"]["ladder"])
+    out = []
+    for t in cfg["tests"]:
+        for scheme in cfg["matrix"]["schemes"]:
+            eps = [r["eps"] for lvl in levels for r in rows
+                   if r["test"] == t["key"] and r["scheme"] == scheme
+                   and r["n"] == lvl]
+            if len(eps) != len(levels):
+                # Not scored at every level: the Rust gate does not gate
+                # monotonicity there either (it emits a note, not a check).
+                continue
+            py_pass = all(b < a for a, b in zip(eps, eps[1:]))
+            tag = f"{t['key']}:{scheme}: eps decreases at every doubling"
+            hit = next((ln for ln in gate_text.splitlines() if tag in ln), None)
+            if hit is None:
+                disagreements.append(
+                    f"{t['key']}:{scheme}: the Rust gate printed no monotone-"
+                    f"refinement line for a ladder python scored at every level")
+                continue
+            rust_pass = "[PASS]" in hit
+            if rust_pass != py_pass:
+                disagreements.append(
+                    f"{t['key']}:{scheme}: rust monotone verdict "
+                    f"{'PASS' if rust_pass else 'FAIL'} != python "
+                    f"{'PASS' if py_pass else 'FAIL'}")
+                continue
+            out.append({
+                "test": t["key"], "scheme": scheme, "levels": levels,
+                "eps": eps, "fitted_order": fitted_order(levels, eps),
+                "monotone_verdict": "PASS" if rust_pass else "FAIL",
+            })
+    return out
+
+
+def write_results(cfg, rows, verdict, xplat, controls, ladders, acq) -> None:
     """Commit the per-case verdicts as data, not only as prose in the README.
 
     The full case records in `out/` carry whole density/velocity/pressure
@@ -1218,6 +1322,8 @@ def write_results(cfg, rows, verdict, xplat, controls) -> None:
         "matrix": dict(cfg["matrix"]),
         "cross_platform": xplat,
         "negative_controls": controls,
+        "host_acquisition": acq,
+        "ladders": ladders,
         "cases": [],
     }
     for r in rows:
@@ -1248,7 +1354,7 @@ def write_results(cfg, rows, verdict, xplat, controls) -> None:
 
 
 def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
-                 controls):
+                 controls, acq=None):
     ladder = cfg["matrix"]["ladder"]
     schemes = cfg["matrix"]["schemes"]
     b = cfg["band"]
@@ -1915,6 +2021,12 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     # ── why it failed twice ──
     w("## Why this goal failed twice")
     w("")
+    w("This section is dated history, kept because the mechanism it measured is "
+      "still live. It is about the two attempts that produced no artifact at "
+      "all; the run that wrote *this* file is a later one, made after a rebase "
+      "onto main, and its own host acquisition is recorded as data in "
+      "`results.json` (`host_acquisition`) rather than told as a story here.")
+    w("")
     w("Both previous attempts were recorded as *\"no STATUS line; timed out or "
       "crashed\"* on a matrix the measurements above show costs seconds. The "
       f"evidence is that the physics was never the problem: {len(rows)} cases, "
@@ -2093,21 +2205,54 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
           "the `--no-sync` multi-host path that an expensive benchmark will "
           "need, but no one should read it as a necessary optimisation here.")
     else:
+        dropped = [a for a in (acq or []) if a["outcome"] != "used"]
+        why = "; ".join(
+            f"`{a['host']}`: `mac-run` rc {a['rc']}"
+            + (f", health probe `{a['mac_run_status']}`"
+               if a.get("mac_run_status") else "")
+            for a in dropped) or "not recorded by the run that wrote this file"
         w("- **This matrix was measured on ONE host, not split across the two "
           f"Macs.** Every case above ran on `{matrix_hosts[0]}`. The goal asked "
           "for the two-Mac `--no-sync` split, and the harness does implement it "
           "(`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — "
           "it was exercised on this benchmark by the earlier reproduction "
           "recorded in `reference/xplat_mac_vs_hpc.json`, which ran 21 cases on "
-          "`Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. It could "
-          "not be re-run for *this* file: both minis were saturated by the rest "
-          "of the fleet and every `mac-run` call either timed out or was killed "
-          "(the table under *Why this goal failed twice* has the measured "
-          "numbers). Since the whole matrix is "
-          f"{total_wall:.1f} s of CPU on one core, nothing about the result "
-          "depends on the split; what is lost is only the demonstration of the "
-          "multi-host path, and the scored numbers from the two-host run are "
-          "reproduced here field for field.")
+          "`Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. Why the "
+          "other host was dropped is not asserted here as prose: it is the "
+          f"`host_acquisition` record this run committed to `results.json` — "
+          f"{why}. (A wedged launcher and a saturated fleet produce the SAME "
+          "symptom — one usable host — and are different facts; `mac-run "
+          "--status` is captured per host so a reader can tell which it was.) "
+          f"Since the whole matrix is {total_wall:.1f} s of CPU on one core, "
+          "nothing about the result depends on the split; what is lost is only "
+          "the demonstration of the multi-host path.")
+        rep = load_repro_summary(rows)
+        if rep is None:
+            w(f"  Whether the numbers from the two-host run are reproduced here "
+              f"is NOT established in this revision: `{REPRO_SUMMARY}` is not "
+              f"committed. Regenerate it with `compare_results.py`.")
+        elif rep.get("stale"):
+            w(f"  `{REPRO_SUMMARY}` is STALE and is therefore not cited as "
+              f"evidence here: it compares a run on "
+              f"{', '.join(rep.get('hosts_new') or ['?'])}, not this one. "
+              f"Regenerate it with `compare_results.py`.")
+        else:
+            w(f"  That the one-host run reproduces the two-host one is measured, "
+              f"not assumed: [`{REPRO_SUMMARY}`]({REPRO_SUMMARY}), written by "
+              f"`compare_results.py`, compares this matrix "
+              f"({', '.join(rep['hosts_new'])}) against the previous revision's "
+              f"({', '.join(rep['hosts_old'])}) over "
+              f"**{rep['scored_fields_compared']} scored fields** of "
+              f"{rep['cases_compared']} cases — every L1 error, band and band "
+              f"ratio, every shock offset, and now every plateau mean, plateau "
+              f"band and plateau verdict — and finds "
+              f"**{rep['scored_field_differences']} differences**, verdict "
+              f"{rep['verdict_old']} on both. The "
+              f"{rep['fields_only_on_one_side']} fields it reports on one side "
+              f"only are the ones this revision ADDED (each window's "
+              f"`test`/`scheme`/`n`/`ratio`, and the `ladders` list); they are "
+              f"counted apart from differences on purpose, because a new field "
+              f"is not a drifted number.")
     if xplat is None:
         xsum = load_xplat_summary()
         if xsum is None:
@@ -2119,8 +2264,9 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
         else:
             w("- **Cross-platform, measured — but against a *previous* run, not "
               "within this one.** `sweep.py --xplat` (which compares whole density "
-              "profiles in one invocation) could not run here, because the Macs "
-              "were saturated and this matrix was measured on one host. The "
+              "profiles in one invocation) could not run here, because this "
+              "matrix was measured on one host (see `host_acquisition` in "
+              "`results.json` for why). The "
               "durable comparison was done instead, on the committed summaries: "
               f"`{XPLAT_SUMMARY}`, regenerated by "
               "`compare_results.py OLD.json NEW.json`, compares the "
