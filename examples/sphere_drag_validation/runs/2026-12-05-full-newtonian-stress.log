@@ -1,0 +1,22 @@
+# Resolved single-sphere drag Cd(Re) — 3-D ghost-cell IBM
+# Re = 20.000   mu = 0.280500   U = 56.100   M = 0.150
+# D = 0.1   D/dx = 12.0   cells = 144x72x72   markers/sphere = 2000
+# Cd(SN 1935) = 2.6095   Cd(CGW 1978) = 2.7352   |SN−CGW|/CGW = 4.59%
+# step        Cd(marker)   Cd(staircase)
+       0        3.6548       11.4555
+    1000        3.0564        4.7253
+    2000        2.9830        4.4209
+    3000        2.6269        3.9471
+    4000        2.5414        3.8185
+    5000        2.5550        3.7978
+    6000        2.6130        3.8691
+    7000        2.5011        3.7155
+    8000        2.5607        3.7879
+    8999        2.5023        3.7138
+#
+# ── result ─────────────────────────────────────────────
+# Cd (marker, averaged over last 20%): 2.5413
+# Cd reference (correlation): 2.6095
+# Cd relative error: 2.61%   (tolerance 5.0%)
+# Cd peak-to-peak over window: 2.57%   (steady gate 3.0%)
+VALIDATION: PASS  (Cd = 2.5413 vs 2.6095, 2.61% <= 5.0%; ptp 2.57% <= 3.0%)
