@@ -68,7 +68,7 @@
 use std::marker::PhantomData;
 
 use cfd_eos::{Eos, EosResource, Viscosity};
-use cfd_solver::{RkStage, SolverConfig, SolverState};
+use cfd_solver::{inviscid_lambda, RkStage, SolverConfig, SolverState};
 use cfd_state::{CfdState, SolidMask};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
@@ -161,6 +161,16 @@ impl LocalTimeStep {
 /// Per-cell inviscid+viscous spectral radius, the same formula
 /// [`cfd_solver::cfl_system`] minimises over. Returns `None` for a
 /// non-physical cell.
+///
+/// The inviscid part is [`cfd_solver::inviscid_lambda`] itself, not a copy of
+/// it: that function is the single signal-speed estimate both of the solver's
+/// CFL paths use, so a per-cell `dt = cfl / lambda` here is by construction the
+/// step the global path would have taken had this cell been the limiting one.
+/// Calling it rather than re-typing the three terms is what keeps
+/// `dt_global == min_cells dt_c` exact, which the `ratio >= 1` clamp in
+/// [`local_time_step_system`] relies on. The viscous term is added here in the
+/// same form `cfl_system` uses; it has no `cfl_generic_system` counterpart
+/// because that path is inviscid-only.
 fn lambda_cell<M: StructuredMesh>(
     mesh: &M,
     u: &cfd_state::ConsVar,
@@ -182,8 +192,7 @@ fn lambda_cell<M: StructuredMesh>(
     if !a.is_finite() {
         return None;
     }
-    let mut lambda =
-        (vel[0].abs() + a) / dx + (vel[1].abs() + a) / dy + (vel[2].abs() + a) / dz;
+    let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
     if viscous {
         let nu = visc.mu(eos.cons_to_prim(u).t) / u.rho;
         lambda += 2.0 * nu * (1.0 / (dx * dx) + 1.0 / (dy * dy) + 1.0 / (dz * dz));

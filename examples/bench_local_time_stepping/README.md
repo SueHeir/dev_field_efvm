@@ -53,9 +53,12 @@ SSP-RK3 in the tree.
 
 **Measured, and it is the central finding of this bench: on a uniform mesh with
 inviscid hypersonic flow there is almost no per-cell `dt` spread to exploit.**
-The two cases the goal named come out at `dt_max/dt_min` = 1.08 (wedge) and 1.42
-(Billig), so the measured speedups are ×1.03 and ×1.20 — real but small, and
-below any band worth gating.
+The two cases the goal named come out at `dt_max/dt_min` = 1.08 (wedge) and 1.43
+(Billig), so they save only 7 % and 12 % of the steps and the wall-clock
+speedups land at ×0.94 and ×1.07 (see the results table below) — a loss and a
+near-null, both below any band worth gating. Across three runs the wedge has
+measured ×0.91, ×1.02 and ×0.94: 7 % fewer steps is simply not enough to pay for
+the per-step cost of computing the ratios.
 
 The reason is not a defect, it is arithmetic. The inviscid limit is
 `(|u| + a)/Δx` summed over the axes. Across a strong bow shock the velocity
@@ -117,16 +120,33 @@ cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
 python3 examples/bench_local_time_stepping/sweep.py
 ```
 
-Measured 2026-12-05 on **mini-1** (`Elizabeths-Mac-Mini.local`, Apple M6),
+Measured 2026-12-05 on **mini-2** (`Elizabeths-Mac-Mini-2.local`, Apple M6),
 release build, all four cases in one process; full output in
-[`data/gate.log`](data/gate.log).
+[`data/gate.log`](data/gate.log). The same gate was run three times the same day
+across both Macs; every deterministic quantity below (step counts, field
+agreement, observables, `dt_max/dt_min`) came out *identical* on both hosts, and
+only the wall-clock numbers moved — see "Where this test is weak".
 
 | case | G1 field agreement (band 1e-3) | G2 observable (band 0.25 cells) | steps global → local | wall-clock speedup | verdict |
 |---|---|---|---|---|---|
-| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.91** (reported) | PASS |
+| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.94** (reported; ×0.91–×1.02 over three runs) | PASS |
 | `billig` | **9.69e-8** | **5.9e-8 cells** (Δ/R 0.586267 both) | 7 610 → 6 769 (×1.12) | ×1.07 (reported) | PASS |
-| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 143 (×1.79) | **×1.70** (gated) | PASS |
+| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 141 (×1.79) | **×1.73** (gated) | PASS |
 | `timeaccurate` | bitwise identical, digest `0xb876714e95558993` both | — | 300 / 300 | — | PASS |
+
+These numbers are on top of the conservative viscous energy flux that landed in
+`cfd_solver` on 2026-12-05 (shear work + Fourier flux in one face flux). That
+change is also why the `stiff` case's *absolute* wall clock rose — the global-`dt`
+march went from 4.28 s to 7.27 s on the same host — while the local-vs-global
+*ratio* barely moved (×1.70 → ×1.73). A more expensive viscous operator makes the
+per-cell-`dt` saving worth proportionally more, not less, which is the regime the
+plugin exists for.
+
+The wedge case has also been run at `n = 60` on **elizabeth-hpc** (Linux,
+x86_64) as part of the MUSCL check below: it returned 2 025 → 1 895 steps, a
+field agreement of 4.243e-10 and β = 32.33189° in both modes — the same numbers
+to every digit printed above, on a different architecture. The equivalence
+claim is therefore not an artefact of one machine's floating point.
 
 Three things in that table are worth saying out loud:
 
@@ -134,13 +154,14 @@ Three things in that table are worth saying out loud:
   shock angle is identical to 2.1e-13 degrees and Billig's standoff to 5.9e-9
   of `Δ/R`; the field difference is at the level of the residual the two marches
   stopped at. The fixed point really is independent of the path.
-* **On the wedge, local time stepping is *slower* in wall clock (×0.91)** even
-  though it needs 7 % fewer steps: with `dt_max/dt_min` = 1.08 the per-step cost
-  of computing the ratios and scaling the RHS outweighs the saving. That is the
-  honest result on a uniform inviscid mesh and the reason G3 is not gated there.
+* **On the wedge, local time stepping buys nothing in wall clock** — ×0.94 here,
+  and ×0.91 to ×1.02 over three runs, i.e. a 6 % loss on average — even though it
+  needs 7 % fewer steps: with `dt_max/dt_min` = 1.08 the per-step cost of computing the
+  ratios and scaling the RHS eats the whole saving. That is the honest result on
+  a uniform inviscid mesh and the reason G3 is not gated there.
 * **On the stiff mesh the gain is real and is not an artefact of the step count**
-  — ×1.79 in steps and ×1.70 in wall clock, i.e. the per-step overhead of the
-  plugin is about 5 %.
+  — ×1.79 in steps and ×1.73 in wall clock, i.e. the per-step overhead of the
+  plugin is about 3 %.
 
 [`data/summary.md`](data/summary.md) is regenerated from
 [`data/summary.csv`](data/summary.csv); the residual histories are in
@@ -166,19 +187,30 @@ Three things in that table are worth saying out loud:
   because the mesh is stretched in one direction only and the `x` and `z` terms
   of `λ` do not shrink with it. A real wall-resolved mesh clusters far harder
   and would see more. Nothing here measures a wall-resolved mesh.
-* **MUSCL + minmod stalls the steady residual on the wedge.** Measured: 28 734
-  steps, residual plateauing at ~7e-3 of peak, versus 1 186 steps to 8.5e-9 at
-  first order. That is limiter chatter at the captured shock, a known
-  phenomenon, and it means the equivalence gate cannot get a converged pair out
-  of the MUSCL path at all — so the gated wedge run is **first order**, and the
-  shock is correspondingly smeared (β error +0.38° at `n = 30`). `--muscl` opts
-  back in for anyone who wants to see the stall. Fixing the stall (residual
-  smoothing, a limiter freeze near convergence) is a FOLLOWUP.
-* **Wall-clock is measured once per mode, on a shared host.** The Macs run
-  several fleet jobs at a time, so a single timing pair carries real noise. The
-  back-to-back, same-process arrangement cancels the slow component of that, and
-  steps-to-steadiness (reported) is immune to it, but a 1.2× measurement should
-  not be read as a 1.2× guarantee. The host is printed with every run.
+* **MUSCL + minmod stalls the steady residual on the wedge.** Re-measured at the
+  gated resolution (`n = 60`, elizabeth-hpc, 180 s cap per march): MUSCL-HLLC
+  with minmod ran 19 668 steps (global) and 17 889 (local) with the residual
+  plateaued at 6.7e-3 and 6.0e-3 of peak and **neither march converged**, so the
+  bench reports `FAIL: both runs must reach the same steadiness criterion to be
+  compared` — it refuses to compare two unconverged marches rather than quietly
+  passing on a field difference. First order at the same resolution converged in
+  2 025 / 1 895 steps to 8.7e-9. That stall is limiter chatter at the captured
+  shock, a known phenomenon, and it is why the gated wedge run is **first
+  order**. The price is accuracy, and it is the opposite of small: the gated
+  first-order β is +0.0915° from the exact θ–β–M value, while the unconverged
+  MUSCL field sits at +0.0017°. `--muscl` opts back in for anyone who wants to
+  see the stall. Fixing it (residual smoothing, a limiter freeze near
+  convergence) is a FOLLOWUP.
+* **Wall-clock is measured once per mode, on a shared host — and the noise is
+  now quantified.** The Macs run several fleet jobs at a time (both were
+  oversubscribed, 6–9 jobs against 4 slots, while this ran). Running the same
+  gate three times across both Macs reproduced every deterministic quantity
+  exactly and moved the wedge wall-clock ratio over ×0.91 / ×1.02 / ×0.94 — about
+  12 % of spread on a ratio of two ~4 s marches. The gated `stiff` number was
+  ×1.70 and ×1.73, so it clears its ×1.2 band by much more than that spread, but
+  a wall-clock ratio measured this way should be read with a ~±15 % error bar and
+  steps-to-steadiness (×1.79, identical on every run) is the host-independent
+  number. The host is printed with every run.
 * **The residual monitor is a necessary, not sufficient, convergence test.** A
   small residual cannot distinguish a converged steady state from a small-amplitude
   limit cycle. On a genuinely unsteady case (vortex shedding; the Type V
