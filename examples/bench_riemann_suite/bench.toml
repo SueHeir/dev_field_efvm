@@ -60,7 +60,7 @@ label = '''[bench_riemann_suite](bench_riemann_suite/README.md)'''
 col2 = '''analytical (exact Riemann solution, Toro 2009 Ch. 4 tests + Lax)'''
 col3 = '''full'''
 evidence = "json"
-result = '''{verdict} (measured solver limitation, not widened) — the star-state/plateau gate fails on {n_plateau_fail} of {n_plateau_windows} windows, {n_plateau_fail_other} of them on any test other than the 123 / double-rarefaction problem, whose near-vacuum star state both schemes overshoot by up to {worst_plateau:.1f}x the band (worst passing window {worst_pass_plateau:.2f}x) while keeping positivity — which is the point of the gate, since positivity was this test's only sharp check before. {n_plateau_unresolved} windows are narrower than the declared minimum and are scored UNRESOLVED, not passed. Every other declared band holds, counted from the same file: the re-derived **per-test** L1 band on all {n_cases} cases ({ratio_lo:.2f}-{ratio_hi:.2f} of band, {n_l1_fail} outside), positivity {n_positivity_fail} violations, shock position {n_shock_fail} of {n_shocks} shocks outside the {shock_band:g}-cell band (worst {worst_shock:.2f}), {n_time_fail} cases stopped before their output time, monotone refinement on {n_ladders} of {n_ladders_total} test/scheme ladders. Run by `validation/run.sh` under an expected-failure contract against `reference/known_fails.txt` — see the manifest entry'''
+result = '''{verdict} (measured solver limitation, not widened) — the star-state/plateau gate fails on {n_plateau_fail} of {n_plateau_windows} windows, {n_plateau_fail_other} of them on any test other than the 123 / double-rarefaction problem, whose near-vacuum star state both schemes overshoot by up to {worst_plateau:.1f}x the band (worst passing window {worst_pass_plateau:.2f}x) while keeping positivity — which is the point of the gate, since positivity was this test's only sharp check before. {n_plateau_unresolved} windows are narrower than the declared minimum and are scored UNRESOLVED, not passed. The passing margin is NOT uniform: the worst passing window is `toro3_strong_shock`/`hllc1`/N=800 `star_left` at {wp_ratio:.3f} of band ({wp_d_rho:.2f}% plateau density error against a {wp_band:.2f}% band over {wp_cells:.0f} cells) — which must equal the {worst_pass_plateau:.3f} above, and the row prints both so it can be checked — against {worst_pass_plateau_other_tests:.3f} for the worst passing window of every other test. That one window's margin CLIMBS monotonically under refinement, {wp_ratio_n100:.3f}/{wp_ratio_n200:.3f}/{wp_ratio_n400:.3f}/{wp_ratio:.3f} at N=100/200/400/800, because its band tightens as N^-1/2 ({wp_band_n100:.2f}% to {wp_band:.2f}%) while its measured error barely moves ({wp_d_rho_n100:.2f}% to {wp_d_rho:.2f}%): a declared band the next rung is on track to break, stated in the manifest's `weakness` rather than widened. Every other declared band holds, counted from the same file: the re-derived **per-test** L1 band on all {n_cases} cases ({ratio_lo:.2f}-{ratio_hi:.2f} of band, {n_l1_fail} outside), positivity {n_positivity_fail} violations, shock position {n_shock_fail} of {n_shocks} shocks outside the {shock_band:g}-cell band (worst {worst_shock:.2f}), {n_time_fail} cases stopped before their output time, monotone refinement on {n_ladders} of {n_ladders_total} test/scheme ladders. Run by `validation/run.sh` under an expected-failure contract against `reference/known_fails.txt` — see the manifest entry'''
 
 # The gate's own recorded verdict, so a suite that starts passing turns this
 # row green without anyone editing this file.
@@ -123,6 +123,125 @@ flatten = "plateaus"
 where = { verdict = "PASS" }
 op = "max"
 field = "ratio"
+
+# ── THE MARGIN ON THE PASSING SET ───────────────────────────────────────────
+#
+# `worst_pass_plateau` above is the max ratio over the 60 PASSING windows. It
+# was already derived here and already correct (0.72) when the hand-written
+# `measured` line in validation/manifest.toml said the worst passing window was
+# "toro3's right star state at 0.44 of band (11.5% density error against a 26%
+# band at N = 800 hllc1, a window only 24 cells wide)". Every one of those four
+# numbers was wrong: the worst passing window is toro3's LEFT star state at
+# 0.718, and the parenthetical fused `star_right` at N = 400 (11.5% d_rho, 8
+# cells) with `star_right` at N = 800 (26% band, 24 cells, ratio 0.233). Two
+# reviewers rejected the change over it, correctly: it made a k = 1 band look
+# 1.6x more comfortable than measured, which is the question a reader uses to
+# decide whether the 123 FAIL is specific or whether the band is tight
+# everywhere.
+#
+# So the identity of that window is pinned here too, not just its ratio. The
+# filters name it explicitly, which buys two things: if the window ever leaves
+# the matrix, `registry.py index` is FATAL rather than quietly reporting some
+# other window's number; and if it stays but stops being the worst, `wp_ratio`
+# stops equalling `worst_pass_plateau` -- so the row renders BOTH, and a
+# disagreement between them is visible in examples/VALIDATION.md itself.
+[row.agg.wp_ratio]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 800 }
+op = "max"
+field = "ratio"
+
+[row.agg.wp_d_rho]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 800 }
+op = "max"
+field = "d_rho"
+scale = 100.0
+
+[row.agg.wp_band]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 800 }
+op = "max"
+field = "band"
+scale = 100.0
+
+[row.agg.wp_cells]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 800 }
+op = "max"
+field = "cells"
+
+# The adjacent half of the same superseded sentence -- "sod, lax and toro4 are
+# all under 0.3 of band at every resolution and both schemes" -- which happened
+# to be TRUE but was equally untethered. Derived: the worst passing window on
+# any test other than the one that owns the worst window overall.
+[row.agg.worst_pass_plateau_other_tests]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { verdict = "PASS" }
+where_not = { test = "toro3_strong_shock" }
+op = "max"
+field = "ratio"
+
+# ── and the trend inside the passing set, which the same sentence hid ───────
+#
+# That window's band is `bounding smear / window width`: the smear falls as
+# N^-1/2 and the window's width is fixed, so the band TIGHTENS with every
+# doubling while the measured error barely moves. The margin therefore climbs
+# monotonically -- 0.300 / 0.431 / 0.591 / 0.718 -- which is a declared band
+# the next rung is on track to break, and no PASS count can show it. The three
+# coarser ratios are aggregated here so the manifest's weakness paragraph and
+# the README's are reading the same four numbers out of the same file.
+[row.agg.wp_ratio_n100]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 100 }
+op = "max"
+field = "ratio"
+
+[row.agg.wp_ratio_n200]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 200 }
+op = "max"
+field = "ratio"
+
+[row.agg.wp_ratio_n400]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 400 }
+op = "max"
+field = "ratio"
+
+[row.agg.wp_d_rho_n100]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 100 }
+op = "max"
+field = "d_rho"
+scale = 100.0
+
+[row.agg.wp_band_n100]
+file = "results.json"
+list = "cases"
+flatten = "plateaus"
+where = { test = "toro3_strong_shock", scheme = "hllc1", window = "star_left", n = 100 }
+op = "max"
+field = "band"
+scale = 100.0
 
 # ── the L1 band, which now holds on every case ──────────────────────────────
 [row.agg.n_cases]

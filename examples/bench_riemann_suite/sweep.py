@@ -437,6 +437,82 @@ def sh(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, **kw)
 
 
+def plateau_margin_facts(rows: list[dict]) -> dict:
+    """The margin on the PASSING plateau windows, and which of them are closing.
+
+    This function exists because the sentence it replaces was hand-written into
+    `validation/manifest.toml` for the previous revision of this benchmark and
+    was wrong on every number in it, in the REASSURING direction: it named
+    toro3's RIGHT star state "at 0.44 of band (11.5% density error against a
+    26% band at N = 800)", which fuses two different windows at two different
+    resolutions, where the committed results.json says the worst passing window
+    is the LEFT one at 0.718. Both reviewers found it by reading the JSON
+    beside the prose.
+
+    "All the passing windows clear with margin" is exactly the claim a reader
+    uses to decide whether the 123 FAIL is specific or whether the band is
+    globally tight, so it is load-bearing -- and a load-bearing number must not
+    be retyped. Everything the README and the manifest say about that margin is
+    derived here, from the same per-window records the tables print, and
+    `examples/bench_riemann_suite/bench.toml`'s `[row.agg]` blocks re-derive the
+    same figures straight out of the committed results.json so the two cannot
+    drift apart silently.
+
+    `climbing` is the second thing the hand-written sentence hid. The band is
+    `bounding smear / window width`: the smear falls as `N^-1/2` while a
+    window's width is fixed, so the band TIGHTENS with refinement. A window
+    whose own error converges slower than half order therefore walks towards
+    its band while still converging -- a declared band the next rung may break,
+    invisible in any PASS count.
+    """
+    recs = [(r, q) for r in rows for q in r["plateaus"]
+            if q["verdict"] == "PASS"]
+    out = {"n_pass": len(recs)}
+    if not recs:
+        return out
+    wr, wq = max(recs, key=lambda rq: rq[1]["ratio"])
+    others = sorted({r["test"] for r, _ in recs} - {wr["test"]})
+    out.update(worst=dict(test=wr["test"], scheme=wr["scheme"], n=wr["n"],
+                          window=wq["window"], ratio=wq["ratio"],
+                          d_rho=wq["d_rho"], band=wq["band"],
+                          cells=wq["cells"]),
+               other_tests=others,
+               other_worst=max((q["ratio"] for r, q in recs
+                                if r["test"] in others), default=0.0))
+    groups: dict[tuple, list] = {}
+    for r, q in recs:
+        groups.setdefault((r["test"], r["scheme"], q["window"]), []).append(
+            (r["n"], q))
+    climbing = []
+    for key, items in groups.items():
+        items.sort(key=lambda nq: nq[0])
+        if len(items) < 3:
+            continue
+        rats = [q["ratio"] for _, q in items]
+        if all(b > a for a, b in zip(rats, rats[1:])):
+            climbing.append((key, items))
+    out["n_ladders"] = len(groups)
+    out["n_climbing"] = len(climbing)
+    if climbing:
+        (ct, cs, cw), items = max(climbing,
+                                  key=lambda ki: ki[1][-1][1]["ratio"])
+        ns = [n for n, _ in items]
+        drs = [q["d_rho"] for _, q in items]
+        bds = [q["band"] for _, q in items]
+        # The band's step factor is MEASURED off the last rung rather than
+        # assumed to be 1/sqrt(2), and the projection holds the error where it
+        # actually is. Both are stated as such wherever this is printed.
+        bfac = bds[-1] / bds[-2]
+        out["climb"] = dict(
+            test=ct, scheme=cs, window=cw, ns=ns,
+            ratios=[q["ratio"] for _, q in items], d_rho=drs, bands=bds,
+            order=(math.log(drs[0] / drs[-1]) / math.log(ns[-1] / ns[0])
+                   if drs[-1] > 0 and drs[0] > 0 else float("nan")),
+            band_factor=bfac, next_n=ns[-1] * 2,
+            next_band=bds[-1] * bfac, next_ratio=drs[-1] / (bds[-1] * bfac))
+    return out
+
+
 def build_once_per_host(use_mac: bool) -> tuple[list[str], list[dict]]:
     """Build the binary once on each host that will run cases.
 
@@ -1766,6 +1842,53 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w(f"**{pl_pass} window-resolutions PASS, {len(pl_fail)} FAIL, "
       f"{len(pl_unres)} UNRESOLVED** (the declared count).")
     w("")
+    # The margin on the passing set, and the window ladders that are closing
+    # on their own band. Every number derived -- see plateau_margin_facts for
+    # why that is not fussiness here.
+    pm = plateau_margin_facts(rows)
+    if "worst" in pm:
+        o = pm["worst"]
+        w(f"**The margin on those {pm['n_pass']} passing windows is not "
+          f"uniform, and the worst of them is {o['ratio']:.3f} of band** — "
+          f"`{o['test']}`/`{o['scheme']}`/N = {o['n']}, the `{o['window']}` "
+          f"window: a plateau density error of {o['d_rho'] * 100:.2f}% against "
+          f"a band of {o['band'] * 100:.2f}%, over {o['cells']} cells. The "
+          f"other {len(pm['other_tests'])} tests with a passing window "
+          f"({', '.join('`' + x + '`' for x in pm['other_tests'])}) are "
+          "comfortable by comparison: no passing window of any of them exceeds "
+          f"**{pm['other_worst']:.3f}** of band at any resolution or either "
+          "scheme. So the FAIL on `toro2_123` is not a symptom of a band that "
+          "is tight everywhere — but neither is the passing set uniformly "
+          "safe, and the next paragraph is why.")
+        w("")
+    if "climb" in pm:
+        c = pm["climb"]
+        w(f"**{pm['n_climbing']} of the {pm['n_ladders']} window ladders have a "
+          "margin that CLIMBS under refinement, and the worst of those is the "
+          "same window.** The band is `bounding smear / window width`; the "
+          "smear falls as `N^-1/2` while a window's width is fixed, so the "
+          "band tightens at every doubling — "
+          + " / ".join(f"{x * 100:.2f}%" for x in c["bands"])
+          + " at N = " + " / ".join(str(n) for n in c["ns"])
+          + f" on `{c['test']}`/`{c['scheme']}`/`{c['window']}`. The measured "
+          "density error does not keep up: "
+          + " / ".join(f"{x * 100:.2f}%" for x in c["d_rho"])
+          + f", an observed order of **{c['order']:.2f}** over a "
+          f"{c['ns'][-1] // c['ns'][0]}x refinement. So the ratio climbs "
+          + " / ".join(f"{x:.3f}" for x in c["ratios"])
+          + ". Extrapolating the band by the factor it actually took on the "
+          f"last rung ({c['band_factor']:.3f}) and holding the error where it "
+          f"is, N = {c['next_n']} projects to **{c['next_ratio']:.2f} of "
+          f"band** ({c['next_band'] * 100:.2f}% against "
+          f"{c['d_rho'][-1] * 100:.2f}%) — so the first thing a reader "
+          "extending this ladder should expect to go red is this window, not "
+          "the 123 problem. **That is an extrapolation, not a measurement**: "
+          f"N = {c['next_n']} is not in this ladder, and the error need only "
+          "resume converging at better than half order for the window to stay "
+          "in band. It is stated because a PASS count hides it, and because "
+          "the superseded reviewer-facing summary of this benchmark hid it "
+          "twice over by naming the wrong window.")
+        w("")
     if pl_fail:
         tests_failing = sorted({r["test"] for r, _ in pl_fail})
         w(f"**Every failure is on {', '.join('`' + x + '`' for x in tests_failing)}, "
@@ -2189,6 +2312,32 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "table, as `bench_blast_waves` does against Woodward & Colella's "
       "Table I — there is no such table for these tests in anything that could "
       "be retrieved.")
+    if "climb" in pm:
+        c = pm["climb"]
+        w("- **A second measured limitation sits INSIDE the passing set, and a "
+          "hand-written summary of this benchmark hid it.** The plateau band "
+          "tightens as `N^-1/2` (it is a smear width over a fixed window "
+          f"width), and on `{c['test']}`/`{c['scheme']}`/`{c['window']}` the "
+          "measured plateau density error does not keep up — observed order "
+          f"**{c['order']:.2f}** over a {c['ns'][-1] // c['ns'][0]}x "
+          "refinement ("
+          + " / ".join(f"{x * 100:.2f}%" for x in c["d_rho"])
+          + f" at N = " + " / ".join(str(n) for n in c["ns"])
+          + ") — so its margin climbs "
+          + " / ".join(f"{x:.3f}" for x in c["ratios"])
+          + f" and a rung at N = {c['next_n']} projects to "
+          f"{c['next_ratio']:.2f} of band on a flat error. First-order HLLC's "
+          "plateau density behind a strong shock is close to non-convergent at "
+          "these resolutions; MUSCL+SSP-RK3 on the same window goes the other "
+          "way, so this is a property of the first-order path and not of the "
+          "window or the band. Nothing is widened for it: the ladder stops at "
+          f"N = {c['ns'][-1]}, where the window passes at "
+          f"{c['ratios'][-1]:.3f}, and the projection is stated as a "
+          "projection. The reason it is called out at all is that the "
+          "previous revision's `measured` line in validation/manifest.toml "
+          "claimed the worst passing window was elsewhere and 1.6x more "
+          "comfortable than it is; that sentence is now generated from "
+          "results.json (`plateau_margin_facts`), as is this one.")
     w("- **The fitted convergence order is not gated.** It is reported. There is "
       "no published per-test order for this scheme pair to gate against, and a "
       "band drawn around the numbers in the table above would be a fit.")
