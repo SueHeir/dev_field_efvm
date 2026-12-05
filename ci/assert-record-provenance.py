@@ -89,7 +89,8 @@ GRACE: dict[str, tuple[str, str]] = {
     "bench_stokes_first": (
         "crates/, Cargo.toml and Cargo.lock moved since 8c4b0f3; this is the "
         "benchmark that measured the defect (README 7.4) and the audit "
-        "re-confirmed a worst relative difference of 9.998e-01",
+        "re-confirmed a worst relative difference of 9.998e-01 (685 of 2238 "
+        "compared values, leg A agreeing to 2.82e-16)",
         "cfd-efvm-stokes-first-rerun-and-restamp"),
     "bench_billig_standoff": (
         "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
@@ -107,19 +108,31 @@ GRACE: dict[str, tuple[str, str]] = {
         "mildest case in the audit and the cheapest to retire",
         "cfd-efvm-local-time-stepping-rerun-and-restamp"),
     "bench_oblique_shock": (
-        "crates/, Cargo.toml, Cargo.lock and oblique.rs moved since 13ac61e, "
-        "and already differed at the merge that landed the records",
-        "cfd-efvm-oblique-shock-rerun-and-restamp"),
+        "crates/, Cargo.toml, Cargo.lock and oblique.rs moved since 13ac61e -- "
+        "but the audit MEASURED this one and its digits did not move: leg A is "
+        "bit-exact on both aarch64 and x86_64 (0 of 2968 values) and leg B's "
+        "only difference is an added max_secs field. It needs a re-STAMP, not a "
+        "re-run; it stays graced only because leg B ran at 7925717, which is "
+        "not this branch's tree, so that evidence does not cover this "
+        "fingerprint",
+        "cfd-efvm-oblique-shock-restamp-verified"),
     "bench_prandtl_meyer": (
         "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
-        "9fb1a2c, and already differed at the merge that landed the records",
-        "cfd-efvm-prandtl-meyer-rerun-and-restamp"),
+        "9fb1a2c, and already differed at the merge that landed the records. "
+        "Leg A is exact on the records' own architecture (0 of 16069 values), "
+        "so a leg B difference would be attributable to the source change -- "
+        "but leg B did not fit this goal's budget and no magnitude is claimed",
+        "cfd-efvm-prandtl-meyer-legb-and-restamp"),
     "bench_riemann_suite": (
         "crates/, Cargo.toml and Cargo.lock moved since 6f36de1",
         "cfd-efvm-riemann-suite-rerun-and-restamp"),
     "bench_sedov_blast": (
-        "crates/, Cargo.toml and Cargo.lock moved since 8953c30",
-        "cfd-efvm-sedov-blast-rerun-and-restamp"),
+        "crates/, Cargo.toml and Cargo.lock moved since 8953c30 -- and worse, "
+        "the audit found its records do not reproduce from their OWN revision "
+        "on their own architecture (2 of 6606 values, worst 4.03e-05, in a "
+        "contour ray). Fix the non-determinism BEFORE re-running and "
+        "re-stamping, or the new stamp just blesses the noise",
+        "cfd-efvm-sedov-blast-contour-nondeterminism"),
     "bench_verification": (
         "crates/, Cargo.toml and Cargo.lock moved since 9f4fce4; this one "
         "carries the VERIFICATION.md conservation and rank-invariance records",
