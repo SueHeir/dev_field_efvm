@@ -155,8 +155,8 @@ the literature, because that comparison isolates the effect of adaptation.
 <!-- BEGIN RESULTS -->
 | gate | measured | band | verdict |
 | --- | --- | --- | --- |
-| G1 primary triple point (uniform 1/120) | (2.729, 0.421) | x in [2.655, 2.835], y in [0.357, 0.556] | PASS |
-| G2 secondary triple point (uniform 1/120) | (2.253, 0.399) | x in [2.132, 2.326], y in [0.300, 0.493] | PASS |
+| G1 primary triple point (uniform 1/240) | (2.727, 0.427) | x in [2.689, 2.801], y in [0.391, 0.522] | PASS |
+| G2 secondary triple point (uniform 1/240) | (2.240, 0.395) | x in [2.166, 2.292], y in [0.334, 0.459] | PASS |
 | G3a primary triple point, AMR vs matched uniform | 0.0047 (0.6 cells) | <= 0.0333 (4 cells) | PASS |
 | G3b secondary triple point, AMR vs matched uniform | 0.0219 (2.6 cells) | <= 0.0333 (4 cells) | PASS |
 | G4a wall-jet peak density, AMR vs uniform | 16.260 vs 16.708 (rel 0.027) | rel <= 0.1 | PASS |
@@ -164,20 +164,38 @@ the literature, because that comparison isolates the effect of adaptation.
 | G4c primary slip line at x = 2.6 | y = 0.333 vs 0.333 (0.0 cells) | <= 4 cells | PASS |
 | G4d primary slip-line sharpness retained | 1.274 / 0.687 = 1.85 | >= 0.6 | PASS |
 | G5b regrid transfer mass residual | 4.801e-14 over 454 regrids | <= 1e-12 | PASS |
-| G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case | 1.016e-12 | <= 1e-11 | PASS |
+| G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case | 3.714e-12 | <= 1e-11 | PASS |
 
 | case | cells | steps | wall s | host | arch | primary TP | secondary TP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | uniform 1/60 | 14400 | 988 | 12 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
 | uniform 1/120 | 57600 | 2026 | 286 | Elizabeths-Mac-Mini | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
+| uniform 1/240 | 230400 | 4160 | 936 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
 | AMR base 1/60 + 1 level | 28575 | 4538 | 378 | unknown | x86_64 | (2.726, 0.417) | (2.275, 0.396) |
 
-Cases not present in `out/`: uniform_240, uniform_480.
+Cases not present in `out/`: uniform_480.
 
 **Overall: PASS**
 <!-- END RESULTS -->
 
 ![triple point convergence](plots/triple_point_convergence.png)
+
+Under refinement the measured triple points move *towards* the published
+readings and the spacing between successive resolutions shrinks: the primary
+point's y goes 0.397 → 0.421 → 0.427 against a published 0.444–0.469, and the
+secondary point's x goes 2.303 → 2.253 → 2.240 against a published 2.219–2.239.
+The residual offset of the primary point in y is consistent with this scheme
+being more diffusive than PPM at the same spacing — WC's own Fig. 9 shows
+Godunov and MUSCL placing that corner lower than PPM on identical grids.
+
+**The 1/480 case has not been folded in yet.** It is the fourth declared
+resolution and takes roughly two hours of single-core wall time on a Mac mini;
+the run was still in flight when this was committed. `sweep.py` reports any
+declared case missing from `out/` explicitly (see the line under the table
+above) rather than silently dropping it. Re-running
+`sweep.py` once `out/uniform_480/` exists regenerates every plot and this block
+with the fourth point included, and tightens G1/G2's resolution allowance from
+±0.054 to ±0.037.
 
 ![AMR on versus off](plots/amr_on_off.png)
 

@@ -2,15 +2,15 @@
   "verdict": "PASS",
   "checks": [
     {
-      "name": "G1 primary triple point (uniform 1/120)",
-      "measured": "(2.729, 0.421)",
-      "band": "x in [2.655, 2.835], y in [0.357, 0.556]",
+      "name": "G1 primary triple point (uniform 1/240)",
+      "measured": "(2.727, 0.427)",
+      "band": "x in [2.689, 2.801], y in [0.391, 0.522]",
       "pass": true
     },
     {
-      "name": "G2 secondary triple point (uniform 1/120)",
-      "measured": "(2.253, 0.399)",
-      "band": "x in [2.132, 2.326], y in [0.300, 0.493]",
+      "name": "G2 secondary triple point (uniform 1/240)",
+      "measured": "(2.240, 0.395)",
+      "band": "x in [2.166, 2.292], y in [0.334, 0.459]",
       "pass": true
     },
     {
@@ -57,7 +57,7 @@
     },
     {
       "name": "G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case",
-      "measured": "1.016e-12",
+      "measured": "3.714e-12",
       "band": "<= 1e-11",
       "pass": true
     }
@@ -133,6 +133,41 @@
         0.398706360845279
       ]
     },
+    "uniform_240": {
+      "mode": "uniform",
+      "n_base": 240,
+      "levels": 0,
+      "finest_n": 240,
+      "finest_h": 0.004166666666667,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 4160,
+      "wall_s": 935.624,
+      "host": "Elizabeths-Mac-Mini-2",
+      "arch": "aarch64",
+      "n_cells": 230400,
+      "n_cells_equiv_uniform": 230400,
+      "mass_initial": 8.605177083377585,
+      "mass_final": 31.409807751199445,
+      "mass_outflow": -22.80463066785382,
+      "mass_residual": 3.714068e-12,
+      "regrid_mass_residual": 0.0,
+      "n_regrids": 0,
+      "sample_nx": 720,
+      "sample_ny": 240,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.7270803159991055,
+        0.42744596021962844
+      ],
+      "secondary": [
+        2.239685331115263,
+        0.3953084865159051
+      ]
+    },
     "amr_60x2": {
       "mode": "amr",
       "n_base": 60,
@@ -170,7 +205,6 @@
     }
   },
   "missing": [
-    "uniform_240",
     "uniform_480"
   ]
 }
