@@ -695,6 +695,11 @@ fields that moved are **exactly these, and nothing else**:
 | `mass_2d_initial`, `snapshots.N.mass_2d`, `snapshots.N.mass_drift` | 13 + 52 + 52 | **4.1e-13** | printed to 17 digits now, not 13 — the *value* did not change, the print did |
 | `wall_seconds` | 13 | — | not performance data (6.4) |
 
+That list is checkable without trusting this paragraph: the superseded JSONs are
+the parent of the commit that carries these, so
+`git show <this-commit>^:examples/bench_sedov_blast/out/<case>.json` against the
+working copy reproduces it case by case.
+
 Everything else is **bit-identical to the committed JSON**: every `energy_drift`,
 every `energy_drift_comp`, every `steps`, every `L1`, every front and contour
 radius, every asymmetry, every `min_rho`. So the gated ledger is unchanged at
