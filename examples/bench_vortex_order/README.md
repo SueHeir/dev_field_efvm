@@ -55,7 +55,7 @@ pointwise at every instant.
 | free-stream Mach | **0.845154** | *derived*: `c∞ = √(γ p∞/ρ∞) = √1.4`, so `M∞ = u∞/c∞ = 1/√1.4`. Yee et al. do not print a Mach number for this case |
 | periodic box | **10 × 10**: `0 ≤ x ≤ 10`, `−5 ≤ y ≤ 5` | §3.1.3 "Boundary Effects" runs "the same test case … on the same smaller computational domain of 0 < x < 10 and −5 < y < 5 … the grid is now 81 × 81", i.e. Δx = Δy = 0.125. Figs. 3.6–3.8 label it "the small computational box (81 × 81)" |
 | vortex centre | **(5, 0)** = box centre | §3.1.1 puts the stationary vortex at `(x − x_v0, y − y_v0) = (25, 0)` in the 0–50 box and §3.1.2 the convecting one at `(5, 0)`; in the 10 × 10 box the centre is `(5, 0)` either way |
-| boundaries | **periodic in x and y** | §3.1: periodic BCs are used in both directions for the two vortex cases; non-periodic BCs with the stable treatments of Gustafsson & Olsson (1995) are named as future work |
+| boundaries | **periodic in x and y** — *the one reading in this table that is not clean* | §3.1. The NASA/CR copy is a **scan**, and the OCR of this particular sentence is column-scrambled, so it is quoted as fragments rather than verbatim: `"Periodic … BCs … are used … in both … directions"`, set against `"non-periodic BCs and stable … treatments … suggested by Gustafsson and Olsson (1995) … for a future study"` and, on the preceding page, `"Nonreflecting and stable boundary treatments … are not yet implemented"`. Periodic in both directions with non-periodic treatments deferred is the only reading consistent with all three. Recorded as a provenance weakness (§5, item 8), not presented as a clean quotation |
 
 **Three deliberate deviations from Yee1999, stated rather than hidden.**
 
@@ -96,7 +96,7 @@ first, which is exactly the quantity a plume or wake calculation cares about.
 | gate | configuration | parallelism |
 |---|---|---|
 | **1 — order** | ladder 32², 64², 128², 256², 512²; one domain crossing (`t = 10`); L1 and L2 of (ρ − ρ_exact) and of s; combinations {1st-order, MUSCL+monotonized-central} × {HLLC, Rusanov}, plus MUSCL+minmod with HLLC as a diagnostic; SSP-RK3; CFL 0.4 at **every** level | serial, periodic |
-| **2 — long-time** | 50 domain crossings (`t = 500`) at 64², 128², 256²; peak \|ω\|, peak density deficit `1 − min ρ`, and `⟨ρ s⟩` sampled at every crossing; MUSCL+MC+HLLC, with 1st-order HLLC as the dissipation contrast; **CFL 0.4 held fixed across resolutions** | serial, periodic |
+| **2 — long-time** | 50 domain crossings (`t = 500`) at 64² and 128², and a **partial** run at 256² (see the WITHHELD note in §4); peak \|ω\|, peak density deficit `1 − min ρ`, and `⟨ρ s⟩` sampled at every crossing; MUSCL+MC+HLLC, with 1st-order HLLC as the dissipation contrast; **CFL 0.4 held fixed across resolutions** | serial, periodic |
 | **3 — ranks** | 128², 200 fixed SSP-RK3 steps, CFL 0.4, np = 1, 2, 4, 8; global L1 density error compared across rank counts, both as a relative deviation and bitwise | `mpirun`, **transmissive** sides |
 
 Gate 3 cannot be periodic. FIELD has ordinary adjacent-rank halo links and **no
@@ -325,6 +325,8 @@ diagnostic.
 from 64² to 128²), which is the discrete second law holding and the dissipation
 converging. No run went non-physical: ρ > 0 and p > 0 at every sampled crossing.
 
+**WITHHELD: 50 crossings at 256².** {{W256}}
+
 A caveat on the vorticity diagnostic: centred differences on the discrete field
 can read a peak |ω| a few per cent *above* its t = 0 value for the first few
 crossings before decaying (visible at 128² in the plot). That is a property of
@@ -431,7 +433,14 @@ These are the reasons not to over-read the numbers above.
    p4est forest path has its own order test
    (`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`); this benchmark
    does not cover refinement seams, cut cells, or viscous walls.
-8. **Results are aarch64/macOS.** Every number was produced on the Mac minis
+8. **The periodicity of Yee et al.'s own vortex runs is read from a scrambled
+   OCR, not quoted cleanly.** See the boundaries row of §1: the sentence is
+   reconstructed from fragments of a scanned NASA/CR, cross-checked against two
+   other fragments. Every *numeric* constant in that table is unambiguous in the
+   OCR; this one sentence is not. Nothing in the three gates depends on it — the
+   periodic square is this benchmark's own choice, declared as deviation (1) —
+   but the claim "Yee et al. used periodic BCs" rests on that reconstruction.
+9. **Results are aarch64/macOS.** Every number was produced on the Mac minis
    (`aarch64-apple-darwin`, Apple M6); the host of each run is recorded in
    `results/log/`. Floating-point results can differ in the last bits from
    x86_64/Linux, which is well inside every band here except gate 3's bitwise
