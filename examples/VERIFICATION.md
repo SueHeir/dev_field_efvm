@@ -136,13 +136,98 @@ are enabled, not skipped" assertion. No validation number moved.
 The abort is invisible in a single CI run: at a few percent per run it needs tens
 of repeats to show up. A regression therefore cannot be caught by running the
 tests, so it is caught statically instead.
-[`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py), wired into CI as
-`Assert every multi-test MPI-touching test binary serialises MPI`, fails if any
-test file that declares two or more `#[test]`s and mentions `CommPlugin`,
-`FieldDefaultPlugins` or `ForestGrid::new` in code has a test that does not take
-the gate first. Adding a second `#[test]` to one of the three single-test p4est
-binaries — which is safe today only because one test cannot race itself — is
-exactly the change this catches.
+[`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails if any test file that
+declares two or more `#[test]`s and mentions `CommPlugin`, `FieldDefaultPlugins`
+or `ForestGrid::new` in code has a test that does not take the gate first. Adding
+a second `#[test]` to one of the three single-test p4est binaries — which is safe
+today only because one test cannot race itself — is exactly the change this
+catches.
+
+It runs as its own CI job, `Assert MPI-thread gate`, with a bare checkout and no
+cargo, no OpenMPI and no p4est. It used to be the fifth *step* of the single
+`build + test + validation` job, behind two `cargo build --workspace
+--all-targets` runs, and that is how it managed to rot: on 2026-12-05 it stood
+red on `main` with **22 violations** — `cfd_solver`'s `positivity.rs` (9 tests,
+2 building a live `App`) and `cfd_output`'s `residual.rs` (7 tests, 1 `App`) and
+`movie.rs` (6 tests, 5 building an `App` through an `app_with` helper) — under a
+check name that says nothing about MPI, so every cfd worker saw a red CI and none
+read it as the gate. As its own job it reports on its own terms in under a second
+and cannot be masked by an unrelated build failure.
+
+`cfd_solver`'s case is the one worth remembering: `tests.rs` was fully gated and
+`positivity.rs`, in the **same lib binary**, was not gated at all. The gate is a
+plain mutex, so it excludes only its participants — one abstainer in a binary
+restores the original flake in full while every gated test still looks correct.
+Partial compliance is therefore not partial safety, which is why the remedy for a
+violation is the guard and not an exemption.
+
+That remedy was chosen against the alternative the goal offered — narrowing the
+file-granularity rule and recording an exemption — and the code rules the
+alternative out. `residual.rs` builds `App::new()` + `FieldDefaultPlugins` +
+`prepare()` inside `plugin_samples_completed_steps_only`, and `positivity.rs`
+does the same in both of its end-to-end plugin tests. Each file therefore
+*does* construct a live communicator, so a file-level exemption would have
+exempted the MPI-touching tests along with the pure-unit ones. There was no
+narrowing to make; the guard is on every test of both files.
+
+#### The gate rotted a second time the same day, by the other mechanism
+
+While this branch sat on a `main` that then moved 129 commits, the gate went red
+again on `main` — this time through the **single-test exemption**, which until
+now was only a predicted failure mode. `cfd_solver/tests/sod_exact_convergence.rs`
+had one `#[test]`, so it was exempt: one test cannot race itself. The AUSM+-up
+goal added `sod_ausm_plus_up_matches_exact_riemann_profile` and
+`sod_ausm_plus_up_wrong_gamma_negative_control` to it, and all three of its tests
+call the `simulate` helper that builds an `App` with `FieldDefaultPlugins`. The
+file went from legitimately exempt to a 3-test MPI-touching binary with nothing
+gated, in a commit whose subject is a flux function — exactly the "no other
+visible change" the exemption was flagged for. The three tests are now gated.
+
+Both rots happened on 2026-12-05, by two different mechanisms, in goals about
+something else. That is the argument for the separate CI job: a check that only
+rots sideways has to be legible on its own terms or it stays red.
+
+#### Re-verified on the merged tree, 2026-12-05
+
+The gate and the test suite were re-run after merging today's `origin/main`
+(129 commits) into the fix branch. Both configurations are covered because the
+Macs have no p4est, so the `mpi_backend` + p4est arm — the one the gate actually
+protects — has to run on Linux.
+
+| where | command | result |
+|---|---|---|
+| `mini-2` (`Elizabeths-Mac-Mini-2`, arm64-apple-darwin, rustc 1.100.1) | `python3 -I ci/assert-mpi-gate.py` | `OK — 10 multi-test MPI-touching test file(s), every test gated`, exit 0 |
+| `mini-2` | `cargo test --workspace` (serial comm backend) | exit 0; 55 test binaries, **215 passed, 0 failed**; 101 s wall against a warm remote `target/` |
+| elizabeth-hpc (x86_64-linux, rustc 1.96.1, `P4EST_PREFIX=$HOME/.local/p4est-validation`) | `python3 -I ci/assert-mpi-gate.py` | exit 0 |
+| elizabeth-hpc | `cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0 |
+| elizabeth-hpc | `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0; 64 test binaries, **222 passed, 0 failed**; all five p4est AMR tests ran and passed, none skipped |
+
+The Mac timing is a warm-cache incremental figure on a Mac that was already
+running three other fleet jobs; it is recorded for provenance, not as a
+performance claim.
+
+This is a single pass of each suite, not a repeat-run flake measurement. The
+0/240-run evidence that the guard actually suppresses the abort is the earlier
+table above, taken on the gated tree; this pass only shows that the three newly
+gated tests still pass and that nothing else moved.
+
+Two *other* CI steps are red on `main` today for reasons outside this change,
+and the claim above is deliberately about the test suite and the gate, not about
+the whole job. On elizabeth-hpc (rustc 1.96.1):
+
+- `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …`
+  exits 101 on two `unnecessary_cast` errors in
+  `examples/bench_oblique_shock/main.rs:1172` and `:1191`
+  (`(theta_deg as f64).to_radians()` where `theta_deg` is already `f64`).
+- `python3 -I tools/registry.py check` exits 2: `examples/bench_prandtl_meyer/`
+  is a benchmark with no `bench.toml` fragment, so the generated index would not
+  know it exists. `tools/registry_selftest.sh` then exits 1 for the same reason.
+
+Both reproduce on an untouched `origin/main` checkout (registry check: exit 2;
+selftest: exit 1) and neither file appears in this change —
+`git diff origin/main...HEAD -- examples/bench_oblique_shock tools/` is empty.
+They are recorded here rather than fixed, because fixing another goal's
+benchmark from this one is how a one-line gate fix turns into a merge conflict.
 
 ### Honest weakness
 
