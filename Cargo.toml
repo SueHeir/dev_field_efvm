@@ -184,3 +184,11 @@ path = "examples/bench_carbuncle/quirk_duct.rs"
 [[bin]]
 name = "bench_carbuncle_cylinder"
 path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
+
+[[bin]]
+name = "bench_axisym_freestream"
+path = "examples/bench_axisymmetric/freestream_rz.rs"
+
+[[bin]]
+name = "bench_axisym_cone"
+path = "examples/bench_axisymmetric/cone_rz.rs"
