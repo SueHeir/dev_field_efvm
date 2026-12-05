@@ -66,6 +66,14 @@ tools/registry.py ...` is the way to run it; the generator is a pure text
 transform over committed files, so the host it runs on cannot change its
 output -- which is the point of the sha256 comparison in the PR.
 
+Verified on mini-1 (Elizabeths-Mac-Mini, arm64) on 2026-12-05 against the
+rebased tree: regenerating examples/VALIDATION.md there left it byte-identical,
+sha256 f13a8a82882ad791f620d6a5d0f539a1f8348c19d130949444777fdba4c05f89 before
+and after; `check` exited 0, `check --require-json` exited 1, and four fail-loud
+paths (a bench_* directory with no fragment, a band path absent from the result
+JSON, a gated value with no recorded band, a result file not in the tree) each
+exited 2 and left the file untouched at the same sha256.
+
     python3 tools/registry.py index     # regenerate examples/VALIDATION.md
     python3 tools/registry.py check     # fragments resolve + index is fresh
     python3 tools/registry.py check --require-json   # also: no transcript rows
