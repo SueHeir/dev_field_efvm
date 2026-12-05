@@ -152,23 +152,38 @@ def main() -> int:
     # ── Figure 1: the two gates ─────────────────────────────────────────────
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.2), dpi=150)
 
+    # Two series, because the gated one is mostly invisible on purpose: three of
+    # the five ratios give an EXACTLY zero dt difference. Plotting the gated
+    # quantity alone would be a near-empty panel that looks like a broken test
+    # rather than a passing one. The second series is the reported h = V/S_i
+    # vs spacing() diagnostic, which is 1-2 ulp on EVERY rung -- that is the
+    # evidence the comparison is not vacuous, i.e. that V/S_i really does round
+    # and the dt it feeds just happens to round back to the same double.
     names = [c["aspect"] for c in cases]
-    rels = [max(float(c["rel_diff"]), 1e-18) for c in cases]
-    ax1.bar(names, rels, color="#4477aa", width=0.55, label="|dt_struct - dt_generic| / dt_struct")
+    floor = 1e-18
+    rels = [max(float(c["rel_diff"]), floor) for c in cases]
+    herrs = [max(float(c["h_vs_spacing_rel"]), floor) for c in cases]
+    xs = range(len(names))
+    ax1.bar([x - 0.19 for x in xs], rels, color="#4477aa", width=0.34,
+            label="GATED: |dt_struct - dt_generic| / dt_struct")
+    ax1.bar([x + 0.19 for x in xs], herrs, color="#bbbbbb", width=0.34, edgecolor="#777777",
+            label="reported: worst |h_i / spacing(i) - 1| over cells")
     ax1.axhline(dt_tol, color="#cc3311", linestyle="--", label=f"band {dt_tol:.0e}")
+    ax1.set_xticks(list(xs))
+    ax1.set_xticklabels(names, fontsize=7.5)
     ax1.set_yscale("log")
-    ax1.set_ylim(1e-18, max(dt_tol * 1e3, 1e-10))
+    ax1.set_ylim(floor, max(dt_tol * 1e3, 1e-10))
     ax1.set_title("Gate 1 — structured vs generic dt,\nsame mesh and same state")
     ax1.set_xlabel("cell aspect ratio dx : dy : dz")
     ax1.set_ylabel("relative difference")
     ax1.grid(True, which="both", axis="y", alpha=0.25)
-    ax1.legend(loc="upper right", fontsize=7.5)
-    ax1.set_xticklabels(names, fontsize=7.5)
+    ax1.legend(loc="center right", fontsize=7)
     ax1.text(
-        0.02, 0.06,
+        0.02, 0.93,
         f"worst {worst:.2e} <= {dt_tol:.0e}: {'PASS' if gate1 else 'FAIL'}\n"
-        "(a missing bar is an exact zero difference)",
-        transform=ax1.transAxes, fontsize=7.5,
+        "a missing blue bar is an exact zero difference; the grey bar\n"
+        "being non-zero there is what makes that rung non-vacuous",
+        transform=ax1.transAxes, fontsize=7, va="top",
         bbox={"facecolor": "white", "alpha": 0.85, "edgecolor": "none"},
     )
 

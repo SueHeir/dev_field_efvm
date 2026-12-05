@@ -59,7 +59,7 @@ Adding a benchmark means adding `examples/<case>/bench.toml` and nothing else: n
 
 | case | what it pins | mode | result |
 |---|---|---|---|
-| [bench_cfl_consistency](bench_cfl_consistency/README.md) | `cfl_system` and `cfl_generic_system` return the same `dt` on the same uniform mesh, at three cell aspect ratios | full, needs p4est | PASS — worst relative difference 2.264e-16 (band 1e-13) |
+| [bench_cfl_consistency](bench_cfl_consistency/README.md) | `cfl_system` and `cfl_generic_system` return the same `dt` on the same uniform mesh, at five cell aspect ratios (1:1:1, 1:2:4, 1:1:16, 1:1.76:0.37, 1:0.011:58) | smoke, no p4est | PASS — worst relative difference 2.264e-16 (band 1e-13) |
 | [restart_determinism](restart_determinism/README.md) | bitwise checkpoint replay; rank-count-invariant digest | full, needs MPI + p4est | PASS at np = 1 and np = 2 |
 | [p4est_multirank](p4est_multirank/README.md) | cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam | full, needs MPI + p4est | PASS — 40 ghost cells, 64 C/F faces |
 | [bench_verification](bench_verification/README.md) | free-stream preservation (uniform mesh + p4est 2:1 jumps), discrete conservation, MPI rank-count invariance — written up in [VERIFICATION.md](VERIFICATION.md) | smoke (free-stream, conservation); full, needs MPI + p4est (AMR, rank invariance) | PASS — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-14, rank agreement 4.8e-15 |
