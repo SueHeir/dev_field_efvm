@@ -57,6 +57,25 @@ only host here with p4est; see the provenance note in validation/manifest.toml.
 cylinder_drag_validation no longer carries a "not re-run" caveat: it was re-run
 (mini-1, 456 s) and printed Cd 5.6312 / 0.93% / ptp 0.19% again.
 
+4. **2026-12-05, later the same day: the viscous-operator revalidation.** The
+   conservative viscous energy flux (commit eabf27d) replaced the momentum stress
+   `tau_ij = mu du_i/dx_j` with the full Newtonian stress under Stokes' hypothesis,
+   `tau_ij = mu(du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij`, and was scoped
+   to unit tests: it touched no example. That invalidates every committed number
+   here whose flow has `div(u) != 0` or a surviving tangential derivative. The four
+   affected cases were re-run from scratch on the Macs and the values below are the
+   NEW ones; the old value is quoted beside each so the move is visible. Nothing
+   was re-banded and no reference was swapped -- same `cd_ref`, same `tol_rel`,
+   same `steady_ptp_tol`, same DKT thresholds. All four still PASS.
+
+   `sphere_drag_resolved` is in that list only because the goal named it; it has
+   no flow solve at all (two static analytic pressure fields), so the stress model
+   cannot reach it. It was re-run anyway and reproduced its committed digits
+   exactly, which is the evidence for that claim rather than an argument for it.
+   Poiseuille, Couette and plane shear are likewise untouched, for the algebraic
+   reason recorded in eabf27d: for those fields `div(u) = 0` and the transpose does
+   not survive the divergence.
+
     python3 examples/make_validation_plots.py
 """
 
@@ -73,54 +92,112 @@ ROOT = Path(__file__).resolve().parent
 # ---------------------------------------------------------------------------
 
 # `cargo run --release --bin sphere_drag_validation -- examples/sphere_drag_validation/config.toml`
-#   Cd (marker, averaged over last 20%) 2.5402 vs correlation 2.6095 -> 2.66%
-#   (tol 5.0%); Cd peak-to-peak over the window 2.65% (steady gate 3.0%).
-SPHERE_CD = 2.5402
+#   2026-12-05, under the full Newtonian stress (mini-1, aarch64-apple-darwin,
+#   2983 s): Cd (marker, averaged over last 20%) 2.5413 vs correlation 2.6095
+#   -> 2.61% (tol 5.0%); Cd peak-to-peak over the window 2.57% (steady gate
+#   3.0%). Was 2.5402 / 2.66% / 2.65% under tau_ij = mu du_i/dx_j.
+SPHERE_CD = 2.5413
 SPHERE_RESULT = (
     "A live 3-D Navier-Stokes solve past a `cfd_ibm::Sphere` at Re = 20 on a "
     "D/dx = 12 grid, with the marker-integrated drag averaged over a converged "
-    "window. Measured **Cd 2.5402 vs the Schiller-Naumann correlation 2.6095, "
-    "2.66% error (tolerance 5.0%), and a Cd peak-to-peak of 2.65% over the "
-    "averaging window (steady gate 3.0%) — PASS**."
+    "window. Re-run 2026-12-05 under the full Newtonian viscous stress "
+    "(mini-1, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the "
+    "Schiller-Naumann correlation 2.6095, 2.61% error (tolerance 5.0%), and a "
+    "Cd peak-to-peak of 2.57% over the averaging window (steady gate 3.0%) — "
+    "PASS**, plus a reported-but-not-gated steady-state density residual of "
+    "1.31 orders of RMS d(rho) reduction over 59 samples (1.8254e-3 at step "
+    "100 -> 8.8677e-5 at step 3000) — the same 1.31 `main`'s index row "
+    "already quoted, so unlike the cylinder's residual this one had not gone "
+    "stale. An independent run on `main` reported exactly these three drag "
+    "digits "
+    "(2.5413 / 2.61% / 2.57%) before this one and asked for whoever re-ran the "
+    "`full` set next to land them with evidence; this is that evidence, and it "
+    "means the value is reproduced rather than single-sourced. The previous "
+    "operator `tau_ij = mu du_i/dx_j` gave Cd 2.5402 / "
+    "2.66% / ptp 2.65% against the same reference and the same bands, so the "
+    "stress model moved this gate by **+0.0011 in Cd (+0.04%)** — one "
+    "sixtieth of its own 2.57% window ripple. On this case the number is "
+    "therefore unchanged *within the gate\'s own steadiness*, and this run is "
+    "not evidence that the operator change is invisible, only that this gate "
+    "cannot see something that small."
 )
-SPHERE_INDEX = "PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65%"
+SPHERE_INDEX = (
+    "PASS - Cd 2.5413 vs 2.6095 (2.61%), ptp 2.57% "
+    "(was 2.5402 / 2.66% / 2.65% pre-stress-fix; shift 0.04%, under the ripple; "
+    "an independent run on main had already reported 2.5413 / 2.61% / 2.57% "
+    "before this one, so these digits are reproduced, not single-sourced); "
+    "density residual 1.31 orders (reported, not gated; re-measured here, "
+    "and unlike the cylinder's it had NOT gone stale)"
+)
 
 # `cargo run --release --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
-#   Re-run 2026-12-05 on mini-1 (Apple M6, aarch64-apple-darwin, release,
-#   1245 s, exit 0), 62000/62000 steps, stop_reason = reached_t_out:
-#   DRAFTING 50.6% (gate >= 40%); KISSING min gap 3.53 cells (gate <= 5.0);
-#   TUMBLING 5.463 d (gate >= 0.50); max Mach 0.269 (gate <= 0.30).
+#   Measured 2026-12-05 twice, on both Macs, and the two agree on every
+#   printed digit: mini-2 (aarch64-apple-darwin, release, 1164 s) in the
+#   viscous-revalidation goal, and mini-1 (Apple M6, release, 1245 s, exit 0),
+#   62000/62000 steps, stop_reason = reached_t_out, in the TimeTarget harvest.
+#   DRAFTING 50.6% (gate >= 40%); KISSING min gap 3.53 cells (gate <= 5.0) at
+#   t.u_g/d = 10.24; TUMBLING 5.463 d (gate >= 0.50); max Mach 0.269
+#   (gate <= 0.30).
+#
 #   The values here previously read 51.7 / 3.47 / 5.754 / 0.286, recorded
 #   2026-11-28 (d107d6f). They did NOT move because of the TimeTarget /
-#   case-record harvest: this case is step-count bounded, has no TimeTarget, and
-#   the only change made to it was a wall-clock guard that never fired. Proof:
-#   origin/main and this branch, run from the same config, print an IDENTICAL
-#   trace through step 4000 (and an identical setup header) even across hosts.
-#   The cause is upstream of this goal -- two solver changes landed on main on
-#   2026-12-05, AFTER that row was written: eabf27d (the shear work and the
-#   Fourier flux folded into one conservative viscous energy flux; this case is
-#   viscous) and d81ac36 (the CFL unification, which changes dt). Separating the
-#   two needs a dedicated re-run on main alone and is a follow-up. Every band
-#   still holds and no band was touched.
+#   case-record harvest: this case is step-count bounded, has no TimeTarget,
+#   and the only change made to it was a wall-clock guard that never fired.
+#   Proof: origin/main and that branch, run from the same config, print an
+#   IDENTICAL trace through step 4000 (and an identical setup header) even
+#   across hosts. TWO solver changes landed on main on 2026-12-05, AFTER that
+#   row was written: eabf27d (the momentum operator's full Newtonian stress --
+#   transpose plus -(2/3) mu div(u) -- and the conservative viscous energy
+#   flux; this case is viscous) and d81ac36 (the CFL unification, which
+#   changes dt). NEITHER the viscous revalidation nor the harvest bisected
+#   between them, so the move is attributable to the PAIR, not to the stress
+#   fix alone. Separating them needs a re-run with only one applied and is a
+#   follow-up. Every band still holds and no band was touched.
 DKT_VALUES = [50.6, 3.53, 5.463]
 DKT_RESULT = (
     "Two circular particles settling in a viscous fluid, resolved by the "
     "sharp-interface ghost-cell IBM at D/dx = 10, with the published "
-    "dimensionless groups (density ratio 1.5, Galileo number 40). Measured: "
-    "**drafting closes 50.6% of the maximum approach gap (gate >= 40%) with the "
-    "trailing particle catching up; kissing reaches a minimum gap of 0.353d = "
-    "3.53 cells (gate <= 5.0) at t.u_g/d = 10.24; tumbling reaches 5.463d of "
-    "post-kiss lateral separation (gate >= 0.50d) with the trailing particle "
-    "overtaking; maximum Mach 0.269 (gate <= 0.30) — PASS**. These four numbers "
-    "moved from 51.7 / 3.47 / 5.754 / 0.286, recorded 2026-11-28, because of two "
-    "solver changes that landed on `main` on 2026-12-05 (the conservative "
-    "viscous energy flux and the CFL unification) and not because of anything in "
-    "this example; see the note above `DKT_VALUES` in "
-    "`examples/make_validation_plots.py`."
+    "dimensionless groups (density ratio 1.5, Galileo number 40). Measured "
+    "2026-12-05 on mini-2 (aarch64-apple-darwin, 1164 s) in the viscous "
+    "revalidation and independently reproduced on mini-1 (1245 s, "
+    "62000/62000 steps, stop_reason = reached_t_out): **drafting closes "
+    "50.6% of the maximum approach gap (gate >= 40%) with the trailing "
+    "particle catching up; kissing reaches a minimum gap of 0.353d = 3.53 "
+    "cells (gate <= 5.0) at t.u_g/d = 10.24; tumbling reaches 5.463d of "
+    "post-kiss lateral separation (gate >= 0.50d) with the trailing "
+    "particle overtaking; maximum Mach 0.269 (gate <= 0.30) — PASS**. These "
+    "four numbers moved from 51.7% / 3.47 cells / 5.754d / Mach 0.286, "
+    "recorded 2026-11-28, against the same four thresholds, none of which "
+    "was touched. Every phase still occurs in order; the kiss is 0.06 cells "
+    "looser and 2% later in `t.u_g/d`, and the tumble separation is 5% "
+    "smaller, which is the largest relative move of the four cases the "
+    "revalidation re-ran. **Two** solver changes landed on `main` between "
+    "the old row and this one — the momentum operator's full Newtonian "
+    "stress `tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) "
+    "delta_ij` with its conservative viscous energy flux, and the CFL "
+    "unification, which changes `dt` — and neither run bisected between "
+    "them, so the move is the pair's and not the stress fix's alone. See "
+    "[`examples/VISCOUS-REVALIDATION-2026-12-05.md`](../VISCOUS-REVALIDATION-2026-12-05.md)."
 )
 DKT_INDEX = (
-    "PASS — draft 50.6%, kiss 3.53 cells, tumble 5.463d, Mach 0.269"
+    "PASS \u2014 draft 50.6%, kiss 3.53 cells, tumble 5.463d, Mach 0.269 "
+    "(was 51.7 / 3.47 / 5.754 / 0.286 before the 2026-12-05 solver changes)"
 )
+
+# `cargo run --release --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml`
+#   2026-12-05, under the full Newtonian stress (mini-2, aarch64-apple-darwin,
+#   725 s): Cd 5.6564 vs 5.5795 -> 1.38% (tol 5.0%); ptp 0.16% (steady gate
+#   2.0%); Cl diagnostic 0.0129 (not gated). Was 5.6312 / 0.93% / 0.19% / 0.0124.
+CYLINDER_INDEX = (
+    "PASS — Cd 5.6564 vs 5.5795 (1.38%), ptp 0.16% "
+    "(was 5.6312 / 0.93% / 0.19% pre-stress-fix); "
+    "density residual 1.77 orders (reported, not gated; was 1.88 pre-stress-fix)"
+)
+
+# `cargo run --release --bin sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml`
+#   Unchanged by the viscous-stress fix: this case runs no flow solve. Re-run
+#   2026-12-05 (mini-1, 0.22 s) and reproduced every digit.
+RESOLVED_INDEX = "PASS — 0.10% / 4.3e-12 / 0.58% (unchanged by the viscous-stress fix: no flow solve)"
 
 STATUS_LABEL = {
     "validation": "VALIDATION — gated against an independent reference",
@@ -300,7 +377,7 @@ def main():
         "Cylinder Drag Re=20",
         "Cd",
         ["Re=20"],
-        [5.6312],
+        [5.6564],
         [5.5795],
         0.05,
     )
@@ -309,8 +386,24 @@ def main():
         "Cylinder Drag Re=20",
         "validation",
         "Schaefer-Turek DFG 2D-1 flow around a cylinder at Re = 20, ghost-cell IBM, "
-        "marker-integrated drag. Measured **Cd 5.6312 vs reference 5.5795, 0.93% "
-        "error, peak-to-peak 0.19% over the averaging window, PASS**.",
+        "marker-integrated drag. Re-run 2026-12-05 under the full Newtonian viscous "
+        "stress (mini-2, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs "
+        "reference 5.5795, 1.38% error, peak-to-peak 0.16% over the averaging "
+        "window, PASS**, plus a reported-but-not-gated steady-state density "
+        "residual of 1.77 orders of RMS d(rho) reduction over 145 samples "
+        "(1.1076e-2 at step 200 -> 1.8828e-4 at step 14600). That residual "
+        "diagnostic landed on `main` while this revalidation was running, "
+        "quoting 1.88 orders beside the pre-fix Cd; re-measuring it under the "
+        "current stress gives 1.77, so it was stale for the same reason the "
+        "drag numbers were. The previous operator `tau_ij = mu du_i/dx_j` "
+        "gave Cd "
+        "5.6312 / 0.93% / ptp 0.19% against the same benchmark value and the same "
+        "bands, so the full stress moved Cd by **+0.0252 (+0.45%)** and the error "
+        "away from the benchmark, from 0.93% to 1.38% of a 5% band. That move is "
+        "about 2.8x the plateau ripple (0.16% of 5.65 = 0.009), so unlike the "
+        "sphere it is resolved by this gate rather than buried in it. The "
+        "non-gated lift diagnostic moved with it, 0.0124 -> 0.0129 against "
+        "`cl_ref = 0.0106`.",
         tier="published benchmark (Schaefer & Turek DFG 2D-1)",
         band="Relative Cd error `<= 5%` against `cd_ref = 5.5795` and Cd "
              "peak-to-peak over the averaging window `<= 2%` (`tol_rel` / "
@@ -323,7 +416,48 @@ def main():
         weakness="One steady, low-Re, 2-D immersed-boundary drag point with a "
                  "first-order staircase/ghost-cell geometry error. It does not prove "
                  "moving-body FSI, high-Re shedding, wall modelling, or general "
-                 "industrial IBM accuracy.",
+                 "industrial IBM accuracy.\n\nThree weaknesses the 2026-12-05 "
+                 "viscous revalidation exposed, none of them new to this run:\n\n"
+                 "1. **The gate does not test the new stress tensor on the surface "
+                 "it integrates.** `cfd_ibm::compute_marker_loadings` builds the "
+                 "viscous traction as `mu * u_tangential / sample_offset * A` — a "
+                 "one-sided wall-shear estimate from a single trilinear probe one "
+                 "cell out along the normal. It never forms `tau . n` and so never "
+                 "sees the transpose or the `-2/3 mu div(u)` term. The stress model "
+                 "reaches Cd only indirectly, through the flow field, which is part "
+                 "of why the move here is sub-percent. A gate that integrated the "
+                 "solver's own face stresses would be a sharper test of the "
+                 "operator and is not what this is.\n"
+                 "2. **Serial only, and the operator is no longer bitwise "
+                 "rank-count invariant.** `assemble_viscous` takes a face's "
+                 "tangential velocity gradients one-sided wherever a side is a "
+                 "ghost, because FIELD's halo moves only the six axis-face slabs "
+                 "and the tangential neighbours of a ghost are corner ghosts. At a "
+                 "physical wall that is decomposition-independent; at a subdomain "
+                 "boundary it is not. This case runs on one rank, so it cannot "
+                 "detect that, and a multi-rank Cd for this geometry is not "
+                 "established anywhere in this repo.\n"
+                 "3. **The one piece of evidence that the FIELD converged "
+                 "got weaker, and no gate can see it.** The Cd "
+                 "peak-to-peak gate says the *force* stopped moving, not "
+                 "that the field did. The reported-but-not-gated "
+                 "steady-state density residual is **1.77 orders** of RMS "
+                 "`d(rho)` reduction over 145 samples (1.1076e-2 at step "
+                 "200 -> 1.8828e-4 at step 14600). That is not three: "
+                 "Kitamura & Shima's steady-state criterion, used by "
+                 "`bench_carbuncle`, wants at least three orders, and this "
+                 "case — which the gate calls steady on a 0.16% drag "
+                 "plateau — delivers under two. It also moved the wrong "
+                 "way across the stress fix, 1.88 -> 1.77 orders, at the "
+                 "same time as the drag error grew 0.93% -> 1.38%; both "
+                 "moves are invisible to the two gates that decide PASS. "
+                 "It is reported rather than gated for the same reason as "
+                 "in `bench_carbuncle`: a staircased Cartesian ghost-cell "
+                 "IBM changes its solid-fluid stencil discontinuously "
+                 "along the surface, putting a geometry-induced floor "
+                 "under the global residual that has nothing to do with "
+                 "wake convergence, and this case cannot separate that "
+                 "floor from the physics.",
         command="cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \\\n"
                 "  examples/cylinder_drag_validation/config.toml",
     )
@@ -344,7 +478,11 @@ def main():
         "The cut-cell embedded-boundary integrator turns an analytic pressure field "
         "into the net force on a `cfd_ibm::Sphere`, checked against two closed-form "
         "answers at D/dx = 16. Measured **solid volume error 0.10%, uniform-pressure "
-        "null-force residual 4.3e-12, Archimedes buoyancy error 0.58% — all PASS**.",
+        "null-force residual 4.3e-12, Archimedes buoyancy error 0.58% — all PASS**. "
+        "Re-run 2026-12-05 under the full Newtonian viscous stress (mini-1, "
+        "aarch64-apple-darwin, 0.22 s) and **every digit reproduced**: this case "
+        "performs no flow solve, so the momentum stress model cannot reach it, and "
+        "the re-run is the evidence for that rather than an argument for it.",
         tier="analytical (exact sphere volume, Archimedes' principle)",
         band="`tol_volume = 2%`, `tol_uniform_ratio = 2.0e-2`, "
              "`tol_buoyancy = 5%` (`[validation]` in `config.toml`), set from the "
@@ -352,7 +490,11 @@ def main():
         weakness="No flow solve: this gates geometry, quadrature and the "
                  "pressure-to-force handoff on static analytic fields. The Cd(Re) "
                  "line it prints is explicitly informational and is NOT gated here — "
-                 "the live 3-D drag gate is `sphere_drag_validation`.",
+                 "the live 3-D drag gate is `sphere_drag_validation`.\n\nSaid the "
+                 "other way round, which is the way that matters: because this case "
+                 "never calls `assemble_viscous`, it gives the viscous operator "
+                 "**zero coverage**. Its immunity to the 2026-12-05 stress fix is a "
+                 "statement about its coverage, not about the fix being safe.",
         command="cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \\\n"
                 "  examples/sphere_drag_resolved/config.toml",
     )
@@ -381,7 +523,26 @@ def main():
                  "D/dx = 8, 2.316 at 10, 2.540 at 12, 2.600 at 14 — the ladder is in "
                  "the config header), so the committed D/dx = 12 point is on a "
                  "converging-but-unconverged grid. The reference is an empirical fit, "
-                 "not an experiment. Heavy: ~9000 explicit steps on 144x72x72.",
+                 "not an experiment. Heavy: ~9000 explicit steps on 144x72x72 "
+                 "(2983 s on mini-1).\n\nThree further weaknesses, named by the "
+                 "2026-12-05 viscous revalidation:\n\n"
+                 "1. **The 2.57% window ripple is coarser than the effect under "
+                 "test.** The stress change moved Cd by 0.04%. Any conclusion "
+                 "about the viscous operator drawn from THIS gate is therefore "
+                 "below its own noise floor; a sharper test needs a longer or "
+                 "better-absorbed plateau, not a tighter tolerance on the same run.\n"
+                 "2. **The drag integrand is not the solver's stress tensor.** "
+                 "`cfd_ibm::compute_marker_loadings` uses "
+                 "`mu * u_tangential / sample_offset * A`, a one-sided wall-shear "
+                 "estimate from one trilinear probe a cell off the wall. It never "
+                 "forms `tau . n`, so neither the transpose nor the "
+                 "`-2/3 mu div(u)` term appears in the force; they enter only "
+                 "through the flow field.\n"
+                 "3. **Serial only.** `assemble_viscous` takes tangential face "
+                 "gradients one-sided wherever a side is a ghost (FIELD's halo "
+                 "carries only the six axis-face slabs), so the operator is no "
+                 "longer bitwise rank-count invariant. This gate runs on one rank "
+                 "and cannot see that; no multi-rank Cd is established here.",
         command="cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \\\n"
                 "  examples/sphere_drag_validation/config.toml",
     )
@@ -411,7 +572,25 @@ def main():
                  "from a paper. Without a sub-grid lubrication model the approach "
                  "halts near 0.35d, so the 0.5d kissing threshold is the "
                  "near-contact film scale rather than true contact. Longest case in "
-                 "the set: 62000 steps on 120x390.",
+                 "the set: 62000 steps on 120x390 (1164 s on mini-2).\n\nTwo "
+                 "further weaknesses, named by the 2026-12-05 viscous "
+                 "revalidation:\n\n"
+                 "1. **The thresholds are loose enough to hide the physics they "
+                 "are supposed to sense.** The stress change moved tumbling "
+                 "separation from 5.754d to 5.463d against a `>= 0.50d` gate, and "
+                 "the kiss gap from 3.47 to 3.53 cells against a `<= 5.0` gate. "
+                 "Both margins are an order of magnitude wider than the move, so "
+                 "this gate would have passed identically under either operator. "
+                 "It gates the phase SEQUENCE, which is what the qualitative "
+                 "evidence tier claims, and nothing about the quantitative "
+                 "trajectory — and that is precisely the gap a trajectory "
+                 "comparison against Feng & Michaelides would close.\n"
+                 "2. **The two-way coupling inherits the same traction model as "
+                 "the drag cases.** `compute_marker_loadings_per_body` builds each "
+                 "particle's viscous load from `mu * u_tangential / "
+                 "sample_offset`, not from the solver's `tau . n`, so the new "
+                 "stress tensor reaches the particle motion only through the "
+                 "fluid field.",
         command="cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \\\n"
                 "  examples/dkt_sedimentation/config.toml",
     )

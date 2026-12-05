@@ -1,0 +1,10 @@
+# Cut-cell IBM surface-load integration — resolved sphere net pressure force
+# D = 0.2   D/dx = 16.0   cells = 64x64x64
+# rho_f = 1.2   mu = 1.800e-5   g_z = -9.81   V_sphere = 4.1888e-3 m^3
+#
+# solid volume:   4.192871e-3  (ref 4.188790e-3, err 0.10%, tol 2.0%)
+# uniform p force: [2.0583534876550402e-13, -5.517808432387028e-14, 6.661338147750939e-16]   |F|/|F_hydro| = 4.35e-12  (tol 2.0e-2)
+# hydrostatic Fz:  4.902653e-2  (Archimedes 4.931044e-2, err 0.58%, tol 5.0%)
+# follow-up TARGET (informational, NOT validated here — no flow solve) resolved Cd @ Re=20.000: Cd_stokes = 24/Re = 1.2000   Cd_SN = 2.6095   (U_inf = 0.15)
+#
+VALIDATION: PASS  (volume 0.10%<= 2.0%; uniform-residual 4.3e-12<= 2.0e-2; buoyancy 0.58%<= 5.0%)

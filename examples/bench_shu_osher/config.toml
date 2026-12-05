@@ -1,0 +1,122 @@
+# bench_shu_osher — Shu & Osher (1989) Example 8: a Mach 3 shock advancing into a
+# sinusoidally perturbed density field.
+#
+# PROVENANCE OF EVERY NUMBER IN [problem]
+# ---------------------------------------
+# Primary source, read directly (the JCP article itself is paywalled and is NOT
+# in the fleet's nas_pdfs/nas_txt mirror; see README §2):
+#
+#   Shu, C.-W. and Osher, S., "Efficient Implementation of Essentially
+#   Non-Oscillatory Shock Capturing Schemes, II", ICASE Report No. 88-24,
+#   NASA CR-181656 (NAS 1.26:181656), April 1988. NTRS ID 19880014833.
+#   Published as J. Comput. Phys. 83(1):32-78 (1989),
+#   DOI 10.1016/0021-9991(89)90222-2.
+#
+#   * Initial condition, equation (5.11), printed page 22.
+#   * gamma = 1.4, Example 6, equation (5.8a,b), printed page 20
+#     ("gamma = 1.4 is used"); Example 8's figures are captioned
+#     "(5.8a,b)-(5.11)", i.e. the Example 6 equations with the (5.11) data.
+#   * Mach number: "a moving Mach = 3 shock interacting with sine waves in
+#     density", printed page 22.
+#   * Output time t = 1.8: figure captions for Figures 46-52, printed page 31.
+#   * Domain [-5, 5]: the x axis of Figures 46-52, printed pages 54-57.
+#   * Perturbation amplitude epsilon = 0.2: taken from the paper's own
+#     Figure 46, NOT from its text. The text on printed page 22 says
+#     "We take epsilon = 0.1", which is inconsistent with the figure the same
+#     sentence points at. Digitizing the pre-shock region of Figure 46
+#     (reference/digitize_fig46.py) recovers amplitude 0.187 at wavenumber
+#     5.11 about a mean of 0.987 -- i.e. epsilon = 0.2. See README §2.
+#   * NOT taken from the fleet's benchmarks.csv (row V04), which also says 0.2
+#     but is a lead, not a source.
+#
+# Nothing below is tuned. The bands in [gate] were written and committed
+# before the first case was ever run; `git log -p` on this file shows it.
+
+[problem]
+gamma = 1.4
+# Dimensionless problem: r_gas = 1 so temperature is a pure diagnostic.
+r_gas = 1.0
+
+# Left (post-shock, driving) state of eq. (5.11), x < -4.
+rho_left = 3.857143
+u_left = 2.629369
+p_left = 10.33333
+
+# Right (pre-shock) state of eq. (5.11), x >= -4:  rho = 1 + eps*sin(k*x),
+# u = 0, p = 1.
+rho_right_mean = 1.0
+rho_right_eps = 0.2
+rho_right_k = 5.0
+u_right = 0.0
+p_right = 1.0
+
+# Initial shock location, domain and output time.
+x_shock_initial = -4.0
+domain_lo = -5.0
+domain_hi = 5.0
+t_reference = 1.8
+
+# The shock Mach number the paper states. Used to rebuild the left state from
+# the exact Rankine-Hugoniot relations in gate G1; it is NOT used to set the
+# initial condition, which is literally the paper's (5.11) numbers above.
+shock_mach = 3.0
+
+[run]
+cfl = 0.4
+land_exactly_on_t_reference = true
+# The single gated resolution (this goal lands exactly one; the refinement
+# ladder is a follow-on goal -- README §8).
+n_gated = 400
+# The fine grid whose block average is the reference. 12800 = 32 * 400, so the
+# block average onto the gated grid is exact.
+n_reference = 12800
+# Plot-resolution block average of the same fine run. 1600 = 12800 / 8.
+n_reference_plot = 1600
+
+[gate]
+# ─ G1: the paper's (5.11) left state vs the exact Rankine-Hugoniot post-shock
+#   state for a Mach 3 shock running into (rho, u, p) = (1, 0, 1). Tolerance is
+#   set by the paper's own rounding: it prints 7 significant figures.
+rh_rel_tol = 1.0e-6
+
+# ─ G2: ahead of the shock the exact solution is the initial condition, frozen:
+#   u = 0 and p = 1 are uniform, so rho_t = -(rho u)_x = 0 identically. A
+#   well-formed scheme preserves this to round-off, so the band is a round-off
+#   band, not an accuracy band.
+preshock_tol = 1.0e-10
+# Window: from the shock position plus this margin, to the domain's right edge
+# minus this margin (keeps the shock smear and the outflow ghost out of it).
+preshock_margin_shock = 0.25
+preshock_margin_right = 0.50
+
+# ─ G3: shock position against the exact jump relations. Reference is the
+#   constant-shock-Mach-number trajectory dx/dt = M_s*sqrt(gamma*p1/rho_up(x))
+#   integrated from x = -4; see README §5. Band = |that trajectory minus the
+#   unperturbed planar one| (the honest spread between two exact-RH models)
+#   plus `shock_smear_cells` coarse cells of shock-capturing smear.
+shock_smear_cells = 3.0
+
+# ─ G4/G5: amplitude and phase of the post-shock entropy waves against the
+#   block-averaged fine-grid reference. The fit window runs from the contact
+#   (x = -4 + u2*t, the left edge of the processed wave train) plus a margin,
+#   to the exact shock trajectory minus a margin. Both margins are in physical
+#   units and both runs use the identical window, computed from exact-RH
+#   quantities, never from either run's own data.
+wave_window_margin_contact = 0.10
+wave_window_margin_shock = 0.15
+# A dissipative second-order scheme can only lose amplitude relative to the
+# converged solution; 1.05 allows for fit noise and dispersive overshoot.
+# 0.60 is the point below which 13 points per post-shock wavelength would have
+# lost more than 40% of the wave, i.e. the scheme would not be representing the
+# physics at all rather than merely under-resolving it. See README §6 -- this
+# is the weakest gate in the set and is labelled as such.
+amp_ratio_min = 0.60
+amp_ratio_max = 1.05
+# 0.25 rad at the post-shock wavenumber k2 = 19.2857 is a shift of 0.0130,
+# i.e. 0.52 of one coarse cell: the wave train must sit in the right place to
+# within half a cell.
+phase_tol_rad = 0.25
+
+# ─ G6: positivity. The tripwire must not fire in either run.
+# ─ G7: completeness. Both runs must report stop_reason = "reached_t_final";
+#   a run cut short by --max-secs is INCOMPLETE, never PASS.
