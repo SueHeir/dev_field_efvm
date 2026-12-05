@@ -313,6 +313,42 @@ struct Snapshot {
     /// reduction from round-off in the solver update (README section 3, G5).
     energy_2d_comp: f64,
     mass_2d: f64,
+    /// The same total mass, accumulated with Neumaier compensated summation.
+    /// Reported, not gated, for the same reason as `energy_2d_comp`: the mass
+    /// drift is the *other* conserved-total reduction this example runs, and it
+    /// is a second, independent measurement of the diagnostic's own summation
+    /// error on exactly the same cell volumes.
+    mass_2d_comp: f64,
+}
+
+/// Neumaier compensated summation (Neumaier 1974; the Kahan--Babuska variant
+/// that is also correct when the incoming term is larger than the running sum).
+///
+/// Both conserved-total reductions in [`scan`] run one of these *alongside*
+/// their naive sequential accumulator, over the same terms in the same order.
+/// The naive accumulators are what G5 and the mass drift are declared against
+/// and are left untouched; this is the control that says how much of a reported
+/// drift is the diagnostic's own round-off rather than the solver's.
+#[derive(Default, Clone, Copy)]
+struct Neumaier {
+    sum: f64,
+    err: f64,
+}
+
+impl Neumaier {
+    fn add(&mut self, term: f64) {
+        let t = self.sum + term;
+        if self.sum.abs() >= term.abs() {
+            self.err += (self.sum - t) + term;
+        } else {
+            self.err += (term - t) + self.sum;
+        }
+        self.sum = t;
+    }
+
+    fn total(&self) -> f64 {
+        self.sum + self.err
+    }
 }
 
 /// `(cell index, rho, p, x, y)` of the first non-physical cell a scan met.
@@ -336,10 +372,10 @@ fn scan<M: FvMesh>(
     let mut min_p = f64::INFINITY;
     let mut bad: Option<BadCell> = None;
     let mut energy = 0.0f64;
-    // Neumaier compensated sum of the same terms, in the same order.
-    let mut energy_c = 0.0f64;
-    let mut energy_c_err = 0.0f64;
     let mut mass = 0.0f64;
+    // Neumaier compensated sums of the same terms, in the same order.
+    let mut energy_c = Neumaier::default();
+    let mut mass_c = Neumaier::default();
 
     let n_shell = (R_BIN_MAX / h_fine).ceil() as usize + 1;
     let mut sec_rho = vec![0.0f64; if want_snapshot { N_SECTORS * n_shell } else { 0 }];
@@ -378,16 +414,10 @@ fn scan<M: FvMesh>(
         }
         let e_term = u.rho_e * vol;
         energy += e_term;
-        {
-            let t = energy_c + e_term;
-            if energy_c.abs() >= e_term.abs() {
-                energy_c_err += (energy_c - t) + e_term;
-            } else {
-                energy_c_err += (e_term - t) + energy_c;
-            }
-            energy_c = t;
-        }
-        mass += u.rho * vol;
+        energy_c.add(e_term);
+        let m_term = u.rho * vol;
+        mass += m_term;
+        mass_c.add(m_term);
 
         if let Some(s) = snap.as_mut() {
             let cc = mesh.cell_centroid(c);
@@ -419,8 +449,9 @@ fn scan<M: FvMesh>(
 
     if let Some(s) = snap.as_mut() {
         s.energy_2d = energy / lz;
-        s.energy_2d_comp = (energy_c + energy_c_err) / lz;
+        s.energy_2d_comp = energy_c.total() / lz;
         s.mass_2d = mass / lz;
+        s.mass_2d_comp = mass_c.total() / lz;
         for b in 0..N_BINS {
             if s.bin_vol[b] > 0.0 {
                 s.bin_rho[b] /= s.bin_vol[b];
@@ -567,6 +598,7 @@ struct CaseOut {
     e0_2d: f64,
     e0_2d_comp: f64,
     m0_2d: f64,
+    m0_2d_comp: f64,
     min_rho: f64,
     min_p: f64,
     violation: Option<Violation>,
@@ -618,6 +650,7 @@ where
     let e0: f64;
     let e0_comp: f64;
     let m0: f64;
+    let m0_comp: f64;
 
     // Step-0 scan: the initial conserved totals the conservation gate measures
     // against, plus the first positivity check.
@@ -632,6 +665,7 @@ where
         e0 = s.energy_2d;
         e0_comp = s.energy_2d_comp;
         m0 = s.mass_2d;
+        m0_comp = s.mass_2d_comp;
         if let Some((_c, x, y, rho, p)) = bad {
             violation = Some(Violation { step: 0, time: 0.0, x, y, rho, p });
         }
@@ -706,6 +740,7 @@ where
         e0_2d: e0,
         e0_2d_comp: e0_comp,
         m0_2d: m0,
+        m0_2d_comp: m0_comp,
         min_rho,
         min_p,
         violation,
@@ -1020,7 +1055,8 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         jnum17(out.e0_2d_comp)
     );
     let _ = writeln!(j, "  \"rk_stages\": {},", n_stages(a.flux));
-    let _ = writeln!(j, "  \"mass_2d_initial\": {},", jnum(out.m0_2d));
+    let _ = writeln!(j, "  \"mass_2d_initial\": {},", jnum17(out.m0_2d));
+    let _ = writeln!(j, "  \"mass_2d_initial_comp\": {},", jnum17(out.m0_2d_comp));
     let _ = writeln!(j, "  \"r_bin_centers\": {},", jarr(&exact.r));
     let _ = writeln!(j, "  \"snapshots\": [");
     for (si, s) in out.snaps.iter().enumerate() {
@@ -1083,8 +1119,14 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         let _ = writeln!(
             j,
             "      \"mass_2d\": {}, \"mass_drift\": {},",
-            jnum(s.mass_2d),
-            jnum((s.mass_2d - out.m0_2d) / out.m0_2d)
+            jnum17(s.mass_2d),
+            jnum17((s.mass_2d - out.m0_2d) / out.m0_2d)
+        );
+        let _ = writeln!(
+            j,
+            "      \"mass_2d_comp\": {}, \"mass_drift_comp\": {},",
+            jnum17(s.mass_2d_comp),
+            jnum17((s.mass_2d_comp - out.m0_2d_comp) / out.m0_2d_comp)
         );
         if let Some(i) = ti {
             let l1 = l1_of(s, exact, i);

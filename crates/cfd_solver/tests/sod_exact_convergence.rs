@@ -334,6 +334,11 @@ fn l1_density_error(cells: &[CellSample], t: f64, ref_gamma: f64) -> f64 {
 /// resolution-justified L1 tolerance, and a physically-wrong γ must fail it.
 #[test]
 fn sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control() {
+    // MPI_THREAD_SINGLE: every test here calls `simulate`, which builds a real
+    // `App` with FieldDefaultPlugins -> CommPlugin -> MpiCommBackend, and
+    // `cfl_system` then calls MPI_Allreduce. libtest would run the three
+    // concurrently. See cfd_test_harness and ci/assert-mpi-gate.py.
+    let _mpi = cfd_test_harness::serialize_mpi();
     let air = IdealGas::air();
 
     // --- Wave-containment sanity: every wave stays strictly inside (0, 1) at
@@ -501,6 +506,11 @@ fn sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control() {
 /// output and not only in the README.
 #[test]
 fn sod_ausm_plus_up_matches_exact_riemann_profile() {
+    // MPI_THREAD_SINGLE: every test here calls `simulate`, which builds a real
+    // `App` with FieldDefaultPlugins -> CommPlugin -> MpiCommBackend, and
+    // `cfl_system` then calls MPI_Allreduce. libtest would run the three
+    // concurrently. See cfd_test_harness and ci/assert-mpi-gate.py.
+    let _mpi = cfd_test_harness::serialize_mpi();
     let air = IdealGas::air();
     let ns = [100usize, 200, 400];
     let tol = |n: usize| 0.25 / (n as f64).sqrt();
@@ -565,6 +575,11 @@ fn sod_ausm_plus_up_matches_exact_riemann_profile() {
 /// is loose".
 #[test]
 fn sod_ausm_plus_up_wrong_gamma_negative_control() {
+    // MPI_THREAD_SINGLE: every test here calls `simulate`, which builds a real
+    // `App` with FieldDefaultPlugins -> CommPlugin -> MpiCommBackend, and
+    // `cfl_system` then calls MPI_Allreduce. libtest would run the three
+    // concurrently. See cfd_test_harness and ci/assert-mpi-gate.py.
+    let _mpi = cfd_test_harness::serialize_mpi();
     let air = IdealGas::air();
     const WRONG_GAMMA: f64 = 1.67;
     let wrong_gas = IdealGas { gamma: WRONG_GAMMA, r_gas: air.r_gas };

@@ -1,0 +1,89 @@
+# Registry fragment for examples/bench_ausm_entropy_fix/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, bands and
+# weaknesses stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number below is read out of this benchmark's own committed
+# out/json/*.json, beside the band recorded in the same file. The verdict word
+# is DECLARED rather than derived, for the same reason bench_carbuncle's is:
+# the recorded result deliberately contains FAILs (Eq. 28 is SUPPOSED to fail
+# the inverse-shock arm -- that is Liou's Fig. 5), so re-deriving one word here
+# would mean reimplementing sweep.py's gate inside the index generator. The
+# counts underneath it ARE derived, so the sentence cannot drift from the
+# committed evidence without the derived counts contradicting it.
+
+[bench]
+name = "bench_ausm_entropy_fix"
+
+[[row]]
+manifest_id = "ausm_entropy_fix_sound_speed"
+table = "validations"
+label = '''[bench_ausm_entropy_fix](bench_ausm_entropy_fix/README.md)'''
+col2 = '''analytical (stationary normal shock from Rankine-Hugoniot, derived and asserted in-driver; exact Riemann solution of Liou's inverse-shock problem, independent Newton/self-similar solver) + analytical/qualitative-structure (Quirk 1992/94 duct, band inherited unchanged)'''
+col3 = '''full (one process and one JSON per case, elizabeth-hpc; the case count is derived in the result column)'''
+evidence = "json"
+result = '''{verdict} -- Liou 2006 Eq. (30) is the right a_1/2 and it does not fix the duct. Arm 1, stationary normal shock over 2000 steps: Eq. (30) err_max {err_eq30:~.2e} against band {err_eq30.band:~.0e} (round-off), the arithmetic mean of Eq. (69) {err_mean:~.2e}. Arm 2, Liou's inverse shock at his own N = 100: Eq. (28) keeps the entropy-violating expansion shock (jump_max {jump_eq28:.3f} vs band {jump_eq28.band}, exactly his Fig. 5) and Eq. (30) removes it (jump_max {jump_eq30:.3f}, his Fig. 6). Arm 3, Quirk duct at the same 800 x 20 and CFL 0.5 as the committed bench_ausm_plus_up arm: Dmax {dmax_eq30:~.3e} with Eq. (30) against {dmax_mean:~.3e} with the mean, band {dmax_eq30.band:~.0e} unchanged -- so the 1-D odd-even instability is NOT the arithmetic-mean a_1/2. The committed-binary control reproduces the mean at Dmax {dmax_ctrl:~.6e}. {n_gated} gated, {n_not_pass} not PASS.'''
+
+[row.verdict]
+kind = "declared"
+text = "**MIXED, by design -- and no band was moved**"
+reason = """One of the three a_1/2 variants is EXPECTED to fail arm 2: Liou's \
+Fig. 5 is the statement that Eq. (28) preserves an entropy-violating expansion \
+shock, so reproducing that failure is the verification, not a defect. The duct \
+FAIL is recorded against bench_carbuncle's own 1e-2 band, untouched. sweep.py \
+owns that aggregation; the index quotes it and derives the counts."""
+
+[row.value.err_eq30]
+file = "out/json/stationary_eq30_n100.json"
+path = "err_max"
+band = "band_err_max"
+cmp = "le"
+
+[row.value.err_mean]
+file = "out/json/stationary_mean_n100.json"
+path = "err_max"
+band = "band_err_max"
+cmp = "le"
+
+[row.value.jump_eq28]
+file = "out/json/inverse_eq28_n100.json"
+path = "jump_max"
+band = "band_jump_max"
+cmp = "le"
+
+[row.value.jump_eq30]
+file = "out/json/inverse_eq30_n100.json"
+path = "jump_max"
+band = "band_jump_max"
+cmp = "le"
+
+[row.value.dmax_eq30]
+file = "out/json/quirk_eq30.json"
+path = "dmax"
+band = "band_dmax"
+cmp = "le"
+
+[row.value.dmax_mean]
+file = "out/json/quirk_mean.json"
+path = "dmax"
+band = "band_dmax"
+cmp = "le"
+
+# The control: examples/bench_carbuncle's OWN binary, unmodified, run through
+# this bench's sweep. Its default a_1/2 is the arithmetic mean, so it must agree
+# with quirk_mean. Reported, and gated against the same band as every other
+# duct case, because a disagreement would mean the new config flag moved the
+# default path.
+[row.value.dmax_ctrl]
+file = "out/json/quirk_carbuncle_binary_ausm.json"
+path = "dmax"
+band = "band_dmax"
+cmp = "le"
+
+[row.count.n_gated]
+glob = "out/json/*.json"
+
+[row.count.n_not_pass]
+glob = "out/json/*.json"
+where_not = { verdict = "PASS" }
