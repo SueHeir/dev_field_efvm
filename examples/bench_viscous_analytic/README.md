@@ -687,6 +687,33 @@ Files:
 | `sweep.py` | the four stages, the pass bands, the gating, the figures, the Result block |
 | `out/json/*.json` | one committed JSON per case — the evidence (the repo root `.gitignore` excludes `examples/*/out/`, so these are force-added, as `bench_carbuncle` does) |
 | `plots/validation.png` | regenerated from the committed JSON by `--plot` |
+| `bench.toml` | the registry fragment `tools/registry.py` reads to emit this benchmark's row of `examples/VALIDATION.md`; every number in that row is read out of `out/json/` at generate time beside the band it is gated against, which comes by AST out of `sweep.py`'s own `BAND_*` constants |
+
+**On `examples/VALIDATION.md`.** That file became a *generated* file on `main`
+(`cfd-efvm-validation-index-from-results`), so this benchmark adds its row the
+only supported way: a `bench.toml` fragment in this directory, plus its
+membership entry in `validation/manifest.toml`, which is what fixes row order.
+`examples/VALIDATION.md` itself is **not** edited here.
+
+That means the row appears the next time `python3 tools/registry.py index` is
+run, and **that command does not currently succeed on `main`** — for two
+reasons that are not this benchmark's and are not fixed here:
+
+* `examples/bench_prandtl_meyer/` has no `bench.toml` at all (`FATAL: ... is a
+  benchmark with no bench.toml registry fragment`), and
+* `examples/bench_stokes_first/bench.toml` quotes the literal `70 of 71` from
+  its own README, which that README no longer contains — it now says `71 of
+  71`, because the FAIL was superseded after the fragment was written
+  (`FATAL: ... the write-up this row quotes has moved on`).
+
+Both reproduce on a clean `git archive origin/main`, with no part of this
+branch present. This fragment was validated against the generator in a scratch
+copy of `main` with those two pre-existing faults stubbed out: `registry.py
+index` then exits 0 and emits this benchmark's row, reading `stencil_resid`,
+`tau_exact`, `rhs_visc`, `noslip`, `vel_err`, `tau_relax` and the two negative
+controls out of `out/json/`, counting the 8 cases with
+`stop_reason = "complete"`, and checking the three `quote`s against this README.
+Both faults are FOLLOWUPs.
 
 ---
 
