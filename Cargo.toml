@@ -97,7 +97,6 @@ cfd_test_harness = { path = "crates/cfd_test_harness" }
 
 [features]
 mpi_backend = [
-    "dep:field_amr",
     "dep:field_p4est",
     "dep:grass_mpi",
     "field_core/mpi_backend",
@@ -106,7 +105,12 @@ mpi_backend = [
 
 [dependencies]
 field_core.workspace = true
-field_amr = { workspace = true, optional = true }
+# Non-optional: `bench_sedov_blast` compares AMR-on against AMR-off, and
+# `field_amr::ForestMesh` is pure-Rust (its only dependency is field_core) with
+# no p4est and no MPI, so it costs the default build nothing and builds on the
+# Macs. `field_p4est` stays optional behind `mpi_backend`, which is the one that
+# actually needs p4est.
+field_amr.workspace = true
 field_p4est = { workspace = true, optional = true }
 grass_app.workspace = true
 grass_scheduler.workspace = true
@@ -175,6 +179,10 @@ name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
 [[bin]]
+name = "bench_oblique_shock"
+path = "examples/bench_oblique_shock/main.rs"
+
+[[bin]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
 
@@ -182,6 +190,10 @@ path = "examples/config_driven/main.rs"
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_sedov_blast"
+path = "examples/bench_sedov_blast/main.rs"
 
 [[bin]]
 name = "bench_carbuncle_quirk"

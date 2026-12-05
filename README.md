@@ -57,9 +57,9 @@ The crate split mirrors the physics responsibilities:
 | `cfd_eos` | equation of state and transport helpers |
 | `cfd_riemann` | inviscid numerical fluxes |
 | `cfd_boundary` | boundary-condition traits and registry |
-| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms |
+| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire |
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
-| `cfd_output` | CFD-specific VTK fields |
+| `cfd_output` | CFD-specific VTK fields, and the steady-state density-residual probe |
 | `cfd_diag` | shock/contact/front locators, with their measured sub-cell noise floor ([README](crates/cfd_diag/README.md)) |
 | `test_cfd` | top-level bundle and p4est-oriented tests |
 

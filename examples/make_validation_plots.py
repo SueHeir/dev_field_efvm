@@ -542,6 +542,10 @@ def write_index():
         # step with validation/manifest.toml. This row records a deliberate FAIL: see
         # the manifest entry for why a known-FAIL benchmark is not in validation/run.sh.
         "| [bench_carbuncle](bench_carbuncle/README.md) | analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk \u00a72.4 carbuncle; Kitamura 2/1/0 grade) | full (17 cases, both Macs) | **FAIL recorded, by design** \u2014 Rusanov PASSes all 5 of its gated points (1 duct + 4 cylinder); HLLC FAILs the duct (Dmax 4.86e-1 vs band 1e-2) and carbuncles at 40 cells/D at M=10 and M=20 (P = 3.24 / 4.02 cells vs band 1.0); MUSCL-HLLC FAILs the duct and goes non-physical on all 4 cylinder points. 15 gated, 8 not PASS. |",
+        # bench_oblique_shock likewise owns its README and plots via its own
+        # sweep.py; only the index row lives here. Keep it in step with
+        # validation/manifest.toml.
+        '| [bench_oblique_shock](bench_oblique_shock/README.md) | analytical (Anderson2006 2nd ed. Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8), by equation number) | full (ONE case, one coarse grid, fixed step budget) | PASS — 8/8 bands; M=3, θ=20°, n_x=64, 8000 fixed RK3 steps: Δβ +0.0228° (band 0.25°), p₂/p₁ +0.006%, ρ₂/ρ₁ +0.038%, M₂ +0.029% (band 2%). The β extraction spread, 0.175°, EXCEEDS Δβ and is the honest bar. ONE UNREFINED GRID — no grid-convergence claim. |',
         # bench_billig_standoff owns its own README, tables and figures
         # (examples/bench_billig_standoff/sweep.py graph generates all three from
         # the committed data/case_*.{csv,json}), so this script carries only its

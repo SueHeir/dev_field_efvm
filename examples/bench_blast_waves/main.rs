@@ -30,8 +30,9 @@ use cfd_diag::{detect_features, ScaleJumpRule};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_riemann::{Hllc, Rusanov};
 use cfd_solver::{
-    CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
-    SolverConfig, SolverPlugin, SolverState,
+    CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
+    PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin,
+    SolverState, Violation,
 };
 use cfd_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
@@ -144,18 +145,10 @@ impl Config {
 
 // ─── One case ───────────────────────────────────────────────────────────────
 
-/// The state that trips the positivity tripwire, kept verbatim so the FAIL can
-/// quote it instead of describing it.
-#[derive(Clone, Debug)]
-struct Violation {
-    step: u64,
-    time: f64,
-    cell_i: usize,
-    x: f64,
-    rho: f64,
-    p: f64,
-    u: f64,
-}
+// The `Violation` record, the first-violation rule and the per-step scan all
+// live in `cfd_solver::positivity` now: this benchmark is where they were
+// written, and every other case in the repo still checks `rho > 0` once at the
+// end, on a state that has already overwritten the one that broke.
 
 struct CaseResult {
     x: Vec<f64>,
@@ -252,11 +245,14 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
     // which would leave the same dynamics but a nonsensical temperature.
     app.add_resource(gas);
     app.add_resource(EosResource(Arc::new(gas)));
+    // The positivity tripwire, as a plugin: scans every cell after every
+    // completed step and keeps the FIRST offending state. Opt-in, and this is
+    // the case that opts in — the whole point of the gate is that a violation is
+    // reported with the state that caused it rather than clipped away.
+    app.add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
     app.prepare();
 
     let n_sub = scheme.substeps();
-    let mut violation: Option<Violation> = None;
-    let (mut min_rho, mut min_p) = (f64::INFINITY, f64::INFINITY);
     let mut snapshots: Vec<(f64, Vec<f64>)> = Vec::new();
     let mut want: Vec<f64> = cfg
         .floats("problem.t_snapshots")
@@ -306,47 +302,31 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
             app.run();
         }
 
-        // Positivity tripwire, every completed step, every local cell.
+        // The positivity scan itself already ran, inside the schedule's `Output`
+        // phase, on exactly the state this loop iteration produced. All that is
+        // left here is the paper's intermediate density snapshots.
         {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let ss = app.get_resource_ref::<SolverState>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.get::<CfdState>().unwrap();
             let [ni, _, _] = mesh.dims();
-            for i in 0..ni {
-                let c = mesh.idx(i, 0, 0);
-                let uc = &state.u[c];
-                let p = gas.pressure(uc);
-                if uc.rho < min_rho {
-                    min_rho = uc.rho;
-                }
-                if p < min_p {
-                    min_p = p;
-                }
-                if violation.is_none() && (!(uc.rho > 0.0) || !(p > 0.0)) {
-                    violation = Some(Violation {
-                        step: ss.step,
-                        time: ss.time,
-                        cell_i: i,
-                        x: mesh.cell_centroid(c)[0],
-                        rho: uc.rho,
-                        p,
-                        u: if uc.rho != 0.0 { uc.rho_u / uc.rho } else { f64::NAN },
-                    });
-                }
-            }
             if next_snapshot < want.len() && ss.time >= want[next_snapshot] - 1e-15 {
                 let rho: Vec<f64> = (0..ni).map(|i| state.u[mesh.idx(i, 0, 0)].rho).collect();
                 snapshots.push((want[next_snapshot], rho));
                 next_snapshot += 1;
             }
         }
-        if violation.is_some() {
+        if app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped() {
             break; // Keep the first bad state; do not evolve past it.
         }
     }
     let wall_s = t_start.elapsed().as_secs_f64();
 
+    let (min_rho, min_p, violation) = {
+        let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
+        (tw.0.min_rho(), tw.0.min_p(), tw.0.violation().copied())
+    };
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.get::<CfdState>().unwrap();
@@ -402,11 +382,11 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
             let _ = writeln!(meta, "[violation]");
             let _ = writeln!(meta, "step = {}", v.step);
             let _ = writeln!(meta, "time = {:.17e}", v.time);
-            let _ = writeln!(meta, "cell_i = {}", v.cell_i);
-            let _ = writeln!(meta, "x = {:.10e}", v.x);
+            let _ = writeln!(meta, "cell_i = {}", v.ijk[0]);
+            let _ = writeln!(meta, "x = {:.10e}", v.x[0]);
             let _ = writeln!(meta, "rho = {:.10e}", v.rho);
             let _ = writeln!(meta, "p = {:.10e}", v.p);
-            let _ = writeln!(meta, "u = {:.10e}", v.u);
+            let _ = writeln!(meta, "u = {:.10e}", v.vel[0]);
         }
     }
     std::fs::write(dir.join(format!("{stem}.toml")), meta).expect("cannot write case meta");
