@@ -179,7 +179,7 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
+  # TEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
   # above, plus `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
   # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
@@ -194,7 +194,9 @@ if [ "$MODE" = "full" ]; then
   # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES); and
   # `shu_osher_entropy_wave`, whose single gated resolution misses its
   # entropy-wave amplitude band, likewise declared before the first run and
-  # likewise not widened. The AMR one also
+  # likewise not widened; and `shock_position`, whose part (b) K-B1 band was
+  # declared before the first run and fails in all six columns because this
+  # tier has no H-preserving flux. The AMR one also
   # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
   # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
   # failure: its one gated timing number is host-load sensitive, so running it
@@ -202,9 +204,13 @@ if [ "$MODE" = "full" ]; then
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
+  # The ninth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
   # its own paragraph further down: the carbuncle reason, inherited, because one
-  # of its four arms IS the carbuncle pair run with --flux ausm.
+  # of its four arms IS the carbuncle pair run with --flux ausm. The TENTH is
+  # `shock_position` (examples/bench_shock_position), also named in its own
+  # paragraph further down: the 1-D half of the carbuncle question plus
+  # total-enthalpy preservation, with deliberate FAILs in both parts and a
+  # WITHHELD third part, and a non-zero exit that would wedge `set -e`.
   #
   # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
@@ -272,9 +278,29 @@ if [ "$MODE" = "full" ]; then
   # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
   # against the same band on the same grids.
   #
-  # These TWO manifest entries are the only ones run.sh skips by design; both
-  # are flagged there with `run_by_run_sh = false`, so the two files can be
-  # checked against each other without reading this comment.
+  # NOT RUN HERE either: the `shock_position` entry
+  # (examples/bench_shock_position, Kitamura's 1-D steady-shock eps sweep and
+  # total-enthalpy preservation across the bow shock). It extends `carbuncle`
+  # -- that entry gates the MULTIDIMENSIONAL shock instability, this one the
+  # 1-D mode that depends on where the shock sits inside a cell -- and it
+  # skips for the carbuncle reason with one difference that matters here:
+  # its binaries exit NON-ZERO on a recorded FAIL, like `riemann_suite` and
+  # `shu_osher_entropy_wave`, so adding it would wedge this script's `set -e`
+  # red forever over a deliverable. The FAILs ARE the deliverable: part (b)'s
+  # K-B1 fails in all six columns because this tier ships only
+  # non-H-preserving fluxes and part (b) exists to quantify what that costs,
+  # and part (c) (the viscous Fay-Riddell heat-flux study) is WITHHELD because
+  # no isothermal-wall BC exists in this tier yet. 221 of 318 gated points
+  # pass; the per-column CSVs and the reduced summary.json are committed under
+  # examples/bench_shock_position/out/, and the verdicts re-derive from them
+  # with no solver, no Mac and no queue:
+  #   $BENCH_PYTHON examples/bench_shock_position/sweep.py --plot --check
+  # Re-measuring instead is `--build` then `--run` (15 independent jobs, which
+  # prefer the Macs and fall back to `qsub -q sim`).
+  #
+  # These THREE manifest entries are the only ones this part of the script
+  # skips by design; all are flagged there with `run_by_run_sh = false`, so the
+  # two files can be checked against each other without reading this comment.
 
   # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
   # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
