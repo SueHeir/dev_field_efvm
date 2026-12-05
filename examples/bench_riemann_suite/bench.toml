@@ -49,6 +49,21 @@
 # VALIDATION.md was restored to the committed bytes -- which is the "edit only
 # your own entry" rule for shared files. Both reds are FOLLOWUPs in the PR; a
 # branch that fixes them should regenerate the whole index in one commit.
+#
+# RE-VERIFIED 2026-12-05 after merging origin/main. Both reds reproduce on a
+# PRISTINE origin/main tree (`git archive origin/main | tar -x` into a scratch
+# directory; `registry.py check` and `index` are both FATAL there on
+# bench_prandtl_meyer alone), so neither is this branch's. With both stubbed
+# locally, `registry.py check` reports exactly ONE error -- that
+# examples/VALIDATION.md is stale -- and no `run_by_run_sh` skip-count error, so
+# the manifest's and validation/run.sh's "-> 7" both match the seven flagged
+# entries and every flagged id is named in run.sh. The staleness is attributable:
+# 15 generated lines differ from the committed index, across SIX benchmarks
+# (amr_interface_order, cfl_consistency, oblique_shock, prandtl_meyer,
+# sedov_blast, stokes_first) -- main's hand-appended duplicate rows plus the two
+# stubs. bench_riemann_suite is NOT one of them: the row committed here is
+# byte-identical to the generator's output for it, which is the check that
+# matters for a hand-patched shared file and is cheap to repeat.
 
 [bench]
 name = "bench_riemann_suite"
@@ -60,7 +75,7 @@ label = '''[bench_riemann_suite](bench_riemann_suite/README.md)'''
 col2 = '''analytical (exact Riemann solution, Toro 2009 Ch. 4 tests + Lax)'''
 col3 = '''full'''
 evidence = "json"
-result = '''{verdict} (measured solver limitation, not widened) — the star-state/plateau gate fails on {n_plateau_fail} of {n_plateau_windows} windows, {n_plateau_fail_other} of them on any test other than the 123 / double-rarefaction problem, whose near-vacuum star state both schemes overshoot by up to {worst_plateau:.1f}x the band (worst passing window {worst_pass_plateau:.2f}x) while keeping positivity — which is the point of the gate, since positivity was this test's only sharp check before. {n_plateau_unresolved} windows are narrower than the declared minimum and are scored UNRESOLVED, not passed. The passing margin is NOT uniform: the worst passing window is `toro3_strong_shock`/`hllc1`/N=800 `star_left` at {wp_ratio:.3f} of band ({wp_d_rho:.2f}% plateau density error against a {wp_band:.2f}% band over {wp_cells:.0f} cells) — which must equal the {worst_pass_plateau:.3f} above, and the row prints both so it can be checked — against {worst_pass_plateau_other_tests:.3f} for the worst passing window of every other test. That one window's margin CLIMBS monotonically under refinement, {wp_ratio_n100:.3f}/{wp_ratio_n200:.3f}/{wp_ratio_n400:.3f}/{wp_ratio:.3f} at N=100/200/400/800, because its band tightens as N^-1/2 ({wp_band_n100:.2f}% to {wp_band:.2f}%) while its measured error barely moves ({wp_d_rho_n100:.2f}% to {wp_d_rho:.2f}%): a declared band the next rung is on track to break, stated in the manifest's `weakness` rather than widened. Every other declared band holds, counted from the same file: the re-derived **per-test** L1 band on all {n_cases} cases ({ratio_lo:.2f}-{ratio_hi:.2f} of band, {n_l1_fail} outside), positivity {n_positivity_fail} violations, shock position {n_shock_fail} of {n_shocks} shocks outside the {shock_band:g}-cell band (worst {worst_shock:.2f}), {n_time_fail} cases stopped before their output time, monotone refinement on {n_ladders} of {n_ladders_total} test/scheme ladders. Run by `validation/run.sh` under an expected-failure contract against `reference/known_fails.txt` — see the manifest entry'''
+result = '''{verdict} (measured solver limitation, not widened) — the star-state/plateau gate fails on {n_plateau_fail} of {n_plateau_windows} windows, {n_plateau_fail_other} of them on any test other than the 123 / double-rarefaction problem, whose near-vacuum star state both schemes overshoot by up to {worst_plateau:.1f}x the band (worst passing window {worst_pass_plateau:.3f}x) while keeping positivity — which is the point of the gate, since positivity was this test's only sharp check before. {n_plateau_unresolved} windows are narrower than the declared minimum and are scored UNRESOLVED, not passed. The passing margin is NOT uniform: the worst passing window is `toro3_strong_shock`/`hllc1`/N=800 `star_left` at {wp_ratio:.3f} of band ({wp_d_rho:.2f}% plateau density error against a {wp_band:.2f}% band over {wp_cells:.0f} cells) — which must equal the {worst_pass_plateau:.3f} above, and the row prints both so it can be checked — against {worst_pass_plateau_other_tests:.3f} for the worst passing window of every other test. That one window's margin CLIMBS monotonically under refinement, {wp_ratio_n100:.3f}/{wp_ratio_n200:.3f}/{wp_ratio_n400:.3f}/{wp_ratio:.3f} at N=100/200/400/800, because its band tightens as N^-1/2 ({wp_band_n100:.2f}% to {wp_band:.2f}%) while its measured error barely moves ({wp_d_rho_n100:.2f}% to {wp_d_rho:.2f}%): a declared band the next rung is on track to break, stated in the manifest's `weakness` rather than widened. Every other declared band holds, counted from the same file: the re-derived **per-test** L1 band on all {n_cases} cases ({ratio_lo:.2f}-{ratio_hi:.2f} of band, {n_l1_fail} outside), positivity {n_positivity_fail} violations, shock position {n_shock_fail} of {n_shocks} shocks outside the {shock_band:g}-cell band (worst {worst_shock:.2f}), {n_time_fail} cases stopped before their output time, monotone refinement on {n_ladders} of {n_ladders_total} test/scheme ladders. Run by `validation/run.sh` under an expected-failure contract against `reference/known_fails.txt` — see the manifest entry'''
 
 # The gate's own recorded verdict, so a suite that starts passing turns this
 # row green without anyone editing this file.
