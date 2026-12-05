@@ -281,8 +281,15 @@ fn main() {
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.get::<CfdState>().unwrap();
-        match write_vtk("isentropic_vortex.vtk", &*mesh, &state, &eos) {
-            Ok(()) => println!("wrote isentropic_vortex.vtk (finest grid N={n})"),
+        // Artifacts go under the case's own `out/` directory (gitignored)
+        // rather than the repo root, so a validation run never dirties the
+        // tree. Paths are relative to the workspace root, where cargo starts.
+        const OUT_DIR: &str = "examples/isentropic_vortex/out";
+        const OUT_VTK: &str = "examples/isentropic_vortex/out/isentropic_vortex.vtk";
+        match std::fs::create_dir_all(OUT_DIR)
+            .and_then(|()| write_vtk(OUT_VTK, &*mesh, &state, &eos))
+        {
+            Ok(()) => println!("wrote {OUT_VTK} (finest grid N={n})"),
             Err(e) => eprintln!("VTK write failed: {e}"),
         }
     }

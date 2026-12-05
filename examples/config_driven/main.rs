@@ -2,8 +2,9 @@
 //! settings, and run length all come from a TOML file (toy-cfd's `grass_io`
 //! config workflow).
 //!
-//! This demonstrates the declarative input path and writes VTK, but it does not
-//! compare against an exact Riemann solution or exit with a PASS/FAIL verdict.
+//! This demonstrates the declarative input path and writes
+//! `examples/config_driven/out/config_driven.vtk`, but it does not compare
+//! against an exact Riemann solution or exit with a PASS/FAIL verdict.
 //!
 //! `cargo run -p dev_field_efvm --bin config_driven -- examples/config_driven/config.toml`
 
@@ -11,8 +12,19 @@ use cfd_solver::SolverConfig;
 use grass_io::{Config, InputPlugin, RunPlugin};
 use test_cfd::prelude::*;
 
+/// Artifacts go under the case's own `out/` directory (gitignored) rather than
+/// the repo root, so running the demo never dirties the tree. Paths are relative
+/// to the workspace root, which is where `cargo run` starts.
+const OUT_DIR: &str = "examples/config_driven/out";
+const OUT_VTK: &str = "examples/config_driven/out/config_driven.vtk";
+
 fn main() {
     println!("DEMO (not a validation): config-driven Sod shock tube; no PASS/FAIL gate");
+
+    // OutputPlugin writes at cleanup via `File::create`, which will not create
+    // missing parents, so the directory has to exist before the run starts.
+    std::fs::create_dir_all(OUT_DIR)
+        .unwrap_or_else(|e| panic!("cannot create output dir {OUT_DIR}: {e}"));
 
     let mut app = App::new();
     // InputPlugin parses argv[1] as a TOML file into the `Config` resource.
@@ -45,7 +57,7 @@ fn main() {
         // RunPlugin drives `[run].steps` iterations, then ends the App.
         .add_plugins(RunPlugin)
         .add_plugins(OutputPlugin {
-            path: "config_driven.vtk".into(),
+            path: OUT_VTK.into(),
         });
 
     app.start();

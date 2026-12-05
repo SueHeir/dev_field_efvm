@@ -8,3 +8,8 @@
 
 # local knowledge-graph tooling output
 graphify-out/
+
+# Example/demo run artifacts. The example binaries write their VTK (and any
+# other per-case output) into `examples/<case>/out/` rather than the repo root,
+# so running the validation set never dirties the tree.
+examples/*/out/
