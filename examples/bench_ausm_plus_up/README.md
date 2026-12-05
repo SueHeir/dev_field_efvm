@@ -103,6 +103,23 @@ PASS iff  L1 density error < 0.25/√N  at N = 100, 200, 400
 
 Both schemes' errors are printed side by side on the same three grids, so the
 "report each against HLLC" comparison is in the test output, not just here.
+Measured (release, elizabeth-hpc, `x86_64-linux`, 2026-12-05 — this table is
+the test's own stderr, transcribed):
+
+| N | HLLC L1 | AUSM⁺-up L1 | AUSM/HLLC | band `0.25/√N` | AUSM⁺-up verdict |
+|---|---|---|---|---|---|
+| 100 | `1.733831e-2` | `2.471329e-2` | 1.4254 | `2.500000e-2` | **PASS** |
+| 200 | `1.070826e-2` | `1.574049e-2` | 1.4699 | `1.767767e-2` | **PASS** |
+| 400 | `6.782218e-3` | `1.005175e-2` | 1.4821 | `1.250000e-2` | **PASS** |
+
+AUSM⁺-up L1 orders `0.651 / 0.647` (floor 0.5). Negative control (γ = 1.67):
+wrong-γ L1 `2.649954e-2` at N = 400 against the `1.250000e-2` band, and it does
+not shrink under refinement — **the control correctly FAILs**, so the gate is
+testing the analytic profile and not the mesh. `cargo test --release
+-p cfd_riemann` passes all 17 unit tests. The margin at N = 100 is 1.2 %
+(`2.471e-2` against `2.500e-2`): AUSM⁺-up clears the incumbent's band, but
+barely, on the coarsest grid. That is reported, not tuned away — the band was
+not touched.
 
 ### 3.3 Arm: the merged carbuncle gate (the existing gate, unchanged bands)
 
@@ -180,8 +197,166 @@ Verdict vocabulary is `bench_carbuncle`'s, for the same reasons: **PASS**
 
 ## 5. Results
 
+**Where these numbers were produced, and why not on the Macs.** `mac-run` was
+tried first, as the mac-fleet rule requires: a `--build` was launched on both
+minis and sat at `all slots busy on mini-{1,2} (max 4 each); waiting...` for
+~15 minutes while other fleet agents held all 8 slots. Rather than burn the
+budget waiting, the whole matrix was run on **elizabeth-hpc**
+(`x86_64-linux`, release, through the `qsub` build queue) — the documented
+fallback. Every JSON records its host; the vortex driver's records say
+`unknown` because it read `MAC_RUN_HOST`, which a local run does not set (now
+fixed to fall back to the hostname, so a re-run records `elizabeth-hpc`).
+**No number here is a timing or a throughput**, so the host affects only
+last-bit floating point; nothing below sits near a tolerance edge. The Quirk
+duct wall times (199 s vs 184 s) are *not* comparable to `bench_carbuncle`'s
+committed Mac times.
+
+### Reading of the results (hand-written; the block below is generated)
+
+**The headline: AUSM⁺-up is the first flux in this repo that is carbuncle-free
+on the hypersonic cylinder.** It takes grade 2 on all four gated points. HLLC,
+in the same build on the same grids, takes grade 0 at 40 cells/D at both
+`M∞ = 10` and `20` — `P = 3.24` and `4.02` cells of nose protrusion against a
+band of 1.0, with a 25–28 % pitot-pressure deficit at the wall. That reproduces
+`bench_carbuncle`'s committed finding and answers the question it left open:
+the repo now has a flux that is both shock-stable and not Rusanov.
+
+Four things qualify that, and none of them are small:
+
+1. **Quirk's odd–even duct still FAILs.** `Dmax = 2.45e-1` against a band of
+   `1e-2` — better than HLLC's `4.86e-1` by almost exactly a factor of two, and
+   still 24× outside the band. The AUSM family is not entropy-satisfying in
+   Quirk's sense; Kitamura, Roe & Ismail 2009 treat the 1-D and the
+   multidimensional instabilities as *distinct*, and this is a clean
+   measurement of a flux that cures one and not the other. Only Rusanov passes
+   the duct.
+2. **The low-Mach arm FAILs as declared, and the reason is a time-step
+   constraint rather than a flux defect.** At `CFL = 0.3`, AUSM⁺-up with
+   `m_co = M_max` goes non-physical within ~12–41 steps at `M ≤ 0.03` on every
+   grid, so L1, L2 (at `M ≤ 0.03`) and L3 all FAIL. Arm (D) explains it with a
+   bound written down before the arm ran: `M_p` carries `K_p/f_a`, so the mass
+   flux's pressure-diffusion coefficient grows like `1/f_a` while the CFL
+   condition is still acoustic, giving `CFL_max ≈ γ f_a / (2K_p) = 2.8 f_a` —
+   `0.53` at `M = 0.1`, `0.165` at `0.03`, `0.056` at `0.01`. The measured
+   thresholds **bracket that prediction at both testable Mach numbers**: stable
+   at CFL 0.1 but not 0.3 for `M = 0.03` (bound 0.165), and stable at 0.05 but
+   not 0.1 for `M = 0.01` (bound 0.056). Inside the bound the scheme is
+   asymptotically consistent — `e_v` is `2.50e-2 / 2.25e-2 / 2.17e-2` across
+   the decade, a ratio of **0.87**, and it converges at `0.86–0.88`
+   order in L1 on the 40 → 80 pair at every Mach number (error ratios
+   `0.550 / 0.543 / 0.542`). So the scheme does what Liou says; the
+   explicit SSP-RK3 driver needs a Mach-scaled CFL to use it, and this repo's
+   generic CFL does not know that.
+3. **HLLC is more accurate than AUSM⁺-up wherever HLLC is stable.** On Sod,
+   AUSM⁺-up's L1 density error is `1.43–1.48×` HLLC's on all three grids
+   (it still clears the `0.25/√N` band on each). On the low-Mach vortex at a
+   stable CFL it is `2.5–2.9×` HLLC's `e_v`, and HLLC's own
+   `e_v(0.01)/e_v(0.1) = 0.97` is as flat as AUSM⁺-up's. That is not a
+   surprise and it is not a reason to prefer HLLC: this repo's HLLC carries the
+   Thornber low-Mach correction, so the vortex arm is AUSM⁺-up against an
+   already-corrected scheme, and HLLC buys that accuracy at the price of a
+   grade-0 carbuncle. The honest summary is **AUSM⁺-up trades ~1.5× Sod
+   dissipation for shock stability**, which is the trade the entry and plume
+   rungs need.
+4. **The Billig standoff is measurably *worse* for AUSM⁺-up**, and it is the
+   one number here that is not in the new flux's favour: 47–66 % above the
+   correlation versus HLLC's 11–15 % on the clean (20 cells/D) grids. Two
+   things are tangled in that, and this benchmark cannot separate them: the
+   standoff is read to the nearest cell (`Δx/R = 0.1` at 20 cells/D, so one
+   cell is 10 % of `Δ`), and AUSM⁺-up at `m_co = 1` is the more dissipative
+   scheme, which smears the captured front upstream. HLLC's 40 cells/D numbers
+   are contaminated by its own carbuncle (grade 0), so the only uncontaminated
+   comparison is at 20 cells/D, where AUSM⁺-up is clearly worse. This is why
+   the standoff stays **reported, not gated** — and it is a specific,
+   falsifiable follow-up: re-measure with a sub-cell front locator from
+   `cfd_diag` (the four locators harvested there on 2026-12-05 exist precisely
+   for this), on a grid ladder, before concluding anything about the scheme.
+
 <!-- RESULTS:BEGIN -->
-*Not yet generated — run `sweep.py --build && sweep.py --run && sweep.py --plot`.*
+Generated by `sweep.py --plot` from `out/json/*.json` — one JSON per case, written by the case itself the moment it finished. Hosts: local, unknown (x86_64, release build). Regenerate with `sweep.py --build && sweep.py --run && sweep.py --plot`.
+
+### (A) Stationary low-Mach vortex — normalised L1 velocity error `e_v`, 0.1 of one turnover
+
+`e_v = L1|v − v_exact| / v_max`. The exact solution is *stationary*, so every value here is numerical error. `ratio` is `e_v(M=0.01)/e_v(M=0.1)` on that grid — band `<= 2.0` for AUSM+-up (an acoustically-scaled flux is predicted to give ~10).
+
+| flux | grid | M=0.1 | M=0.03 | M=0.01 | ratio 0.01/0.1 | band | verdict |
+|---|---|---|---|---|---|---|---|
+| rusanov | 40x40 | `1.0308e-01` | `1.4796e-01` | `1.4501e-01` | `1.407` | `2.0` | *reported* |
+| rusanov | 80x80 | `7.1786e-02` | `1.2709e-01` | `1.5216e-01` | `2.120` | `2.0` | *reported* |
+| rusanov | 160x160 | `4.4622e-02` | `9.5080e-02` | — | — | `2.0` | *reported* |
+| hllc | 40x40 | `8.7638e-03` | `8.5291e-03` | `8.5213e-03` | `0.972` | `2.0` | *reported* |
+| hllc | 80x80 | `4.2926e-03` | `4.0908e-03` | `4.0872e-03` | `0.952` | `2.0` | *reported* |
+| hllc | 160x160 | `2.1481e-03` | `2.0053e-03` | — | — | `2.0` | *reported* |
+| ausm | 40x40 | `2.5074e-02` | **DIVERGED** (39 steps) | **DIVERGED** (12 steps) | — | `2.0` | **FAIL** |
+| ausm | 80x80 | `1.3792e-02` | **DIVERGED** (41 steps) | **DIVERGED** (12 steps) | — | `2.0` | **FAIL** |
+| ausm | 160x160 | `7.3010e-03` | **DIVERGED** (41 steps) | **DIVERGED** (13 steps) | — | `2.0` | **FAIL** |
+
+L2 (e_v falls monotonically under refinement, 40 -> 80 -> 160):
+
+| flux | M=0.1 | M=0.03 | M=0.01 |
+|---|---|---|---|
+| rusanov | PASS | PASS | NO_RESULT |
+| hllc | PASS | PASS | NO_RESULT |
+| ausm | PASS | FAIL | FAIL |
+
+L3 (density and pressure positive throughout, gated AUSM+-up cases): **FAIL (vtx_ausm_m0.01_n160, vtx_ausm_m0.01_n40, vtx_ausm_m0.01_n80, vtx_ausm_m0.03_n160, vtx_ausm_m0.03_n40, vtx_ausm_m0.03_n80)**
+
+### (D) CFL stability map — why arm (A)'s AUSM+-up cases diverge (diagnostic, 40x40 grid)
+
+`e_v` where the run completed; `DIVERGED` where it went non-physical. `CFL_max ~ 2.8 f_a` is the stiffness bound on AUSM+-up's `M_p` term derived in `sweep.py` — a *prediction*, written down with this arm, not fitted to the table.
+
+| flux | M | `f_a` | predicted `CFL_max` | CFL 0.3 | CFL 0.1 | CFL 0.05 | CFL 0.02 |
+|---|---|---|---|---|---|---|---|
+| ausm | 0.1 | `0.1900` | `0.532` | `2.5074e-02` | `2.5049e-02` | `2.5049e-02` | `2.5049e-02` |
+| ausm | 0.03 | `0.0591` | `0.165` | **DIVERGED** (39 steps) | `2.2515e-02` | `2.2515e-02` | `2.2513e-02` |
+| ausm | 0.01 | `0.0199` | `0.056` | **DIVERGED** (12 steps) | **DIVERGED** (41 steps) | `2.1696e-02` | `2.1696e-02` |
+| hllc | 0.1 | `0.1900` | `0.532` | `8.7638e-03` | `8.7548e-03` | `8.7503e-03` | `8.7494e-03` |
+| hllc | 0.03 | `0.0591` | `0.165` | `8.5291e-03` | `8.5231e-03` | `8.5217e-03` | `8.5208e-03` |
+| hllc | 0.01 | `0.0199` | `0.056` | `8.5213e-03` | `8.5203e-03` | `8.5203e-03` | `8.5203e-03` |
+
+Refinement at CFL 0.05, inside the bound at every Mach number above — the L2 property (does `e_v` fall under refinement?) measured where arm (A)'s CFL-0.3 runs had already diverged. The 40 -> 80 pair is what fits the budget; see the follow-ups for 160.
+
+| flux | M | 40x40 | 80x80 | ratio | falls? |
+|---|---|---|---|---|---|
+| ausm | 0.1 | `2.5049e-02` | `1.3780e-02` | `0.550` | yes |
+| ausm | 0.03 | `2.2515e-02` | `1.2232e-02` | `0.543` | yes |
+| ausm | 0.01 | `2.1696e-02` | `1.1752e-02` | `0.542` | yes |
+| hllc | 0.1 | `8.7503e-03` | `4.2890e-03` | `0.490` | yes |
+| hllc | 0.03 | `8.5217e-03` | `4.0905e-03` | `0.480` | yes |
+| hllc | 0.01 | `8.5203e-03` | `4.0872e-03` | `0.480` | yes |
+
+### (B) Merged carbuncle gate, AUSM+-up vs HLLC in the same build
+
+Quirk odd–even duct, 20 x 800 unit cells, Ms = 6, centre-line ±1e-6, 2000 steps. Band and diagnostic are `bench_carbuncle`'s own, unchanged.
+
+| flux | `Dmax` | band | steps | stop_reason | wall [s] | verdict |
+|---|---|---|---|---|---|---|
+| ausm | `2.450994e-01` | `0.01` | 2000/2000 | steps_complete | 199 | **FAIL** |
+| hllc | `4.861306e-01` | `0.01` | 2000/2000 | steps_complete | 184 | **FAIL** |
+
+Hypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity (band `0.02`); `P` = nose protrusion in cells (band `1.0`); grade = Kitamura 2/1/0.
+
+| flux | M | cells/D | `N` | `P` | grade | resid [orders] | `p_wall/p_t2 − 1` | steps | wall [s] | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ausm | 10 | 20 | `0.00000` | `-0.387` | 2 | 8.97 | -11.7% | 6000/6000 | 11 | **PASS** |
+| ausm | 10 | 40 | `0.00028` | `0.379` | 2 | 9.62 | -7.4% | 12000/12000 | 70 | **PASS** |
+| ausm | 20 | 20 | `0.00000` | `-0.194` | 2 | 9.06 | -13.9% | 6000/6000 | 11 | **PASS** |
+| ausm | 20 | 40 | `0.00035` | `0.446` | 2 | 9.53 | -10.4% | 12000/12000 | 68 | **PASS** |
+| hllc | 10 | 20 | `0.00000` | `0.688` | 2 | 7.33 | +2.5% | 6000/6000 | 16 | **PASS** |
+| hllc | 10 | 40 | `0.04576` | `3.235` | 0 | 7.95 | -25.2% | 12000/12000 | 73 | **FAIL** |
+| hllc | 20 | 20 | `0.00000` | `-0.387` | 2 | 8.81 | +2.7% | 6000/6000 | 11 | **PASS** |
+| hllc | 20 | 40 | `0.05175` | `4.018` | 0 | 10.09 | -27.5% | 12000/12000 | 72 | **FAIL** |
+
+### (C) Billig (1967) standoff, reported on the same grids
+
+`Delta/R = 0.386 exp(4.67/M^2)` — the correlation the cylinder driver already evaluates per case. Reported, never gated: the staircased ghost-cell wall sets the resolution of a standoff measurement, so this is a sanity check on shock placement, not an accuracy claim.
+
+| M | cells/D | Billig `Delta` | AUSM+-up `Delta` | rel err | HLLC `Delta` | rel err |
+|---|---|---|---|---|---|---|
+| 10 | 20 | `0.20223` | `0.32500` | 60.7% | `0.22500` | 11.3% |
+| 10 | 40 | `0.20223` | `0.31250` | 54.5% | `0.28750` | 42.2% |
+| 20 | 20 | `0.19527` | `0.32500` | 66.4% | `0.22500` | 15.2% |
+| 20 | 40 | `0.19527` | `0.28750` | 47.2% | `0.28750` | 47.2% |
 <!-- RESULTS:END -->
 
 ## 6. Weaknesses, stated plainly
@@ -224,19 +399,38 @@ Verdict vocabulary is `bench_carbuncle`'s, for the same reasons: **PASS**
    three fluxes see identical boundaries, so the *comparison* is sound; the
    absolute `e_v` is not a clean infinite-domain number. A periodic or
    characteristic far-field would fix this.
-6. **`0.1` of a turnover is a short time.** It is enough to expose the `1/M`
+6. **The low-Mach arm's gate is failed by a divergence, and the gate is right
+   to fail it.** Arm (D) explains the divergence and shows the scheme is sound
+   inside `CFL ≲ 2.8 f_a`, but arm (A)'s declared band was at `CFL = 0.3` and
+   arm (A) FAILs. The `2.8 f_a` bound is a scaling argument of mine, confirmed
+   only to the extent that it brackets two measured thresholds; it is **not**
+   from Liou, who uses implicit time integration for low-Mach cases. Treating
+   it as a production CFL rule needs a proper von Neumann analysis of the
+   `M_p` term, which this bench does not do. Nothing in the repo currently
+   enforces it: `cfl_generic_system` computes `Δt` from `|v| + a` and knows
+   nothing about `f_a`, so **a user who selects `ausm_plus_up` with a small
+   `m_co` and the default CFL will get a divergence**, exactly as measured
+   here. That is a real usability hazard and it is a follow-up, not something
+   this PR silently papers over by clamping the CFL inside the flux.
+7. **`0.1` of a turnover is a short time.** It is enough to expose the `1/M`
    scaling (which is linear in time) and it is what fits the budget; it is not a
    long-time stability statement about the vortex.
-7. **One limiter, one integrator, first order in space.** Every arm here is
+8. **One limiter, one integrator, first order in space.** Every arm here is
    first-order (no MUSCL) except where `bench_carbuncle` runs its own MUSCL row.
    `MusclPlugin::ausm_plus_up` exists and is **not** gated by this bench. The
    Chief of Staff's review flags minmod as the repo's worst accuracy choice
    (Druguet, Candler & Nompelis 2005, Table 2); pairing AUSM⁺-up with a better
    limiter is a separate goal.
-8. **Mac-only numbers.** Every number below was produced on Apple-silicon
-   `aarch64-apple-darwin`. FP results can differ in the last bits from
-   Linux/x86_64; nothing here is near a tolerance edge, but the host is recorded
-   in every JSON.
+9. **The numbers are from elizabeth-hpc, not the Macs.** Both minis were
+   saturated by other fleet agents (8/8 slots) for the whole window, so the
+   matrix ran on `x86_64-linux` through `qsub`. See the note at the top of §5.
+   Nothing here is a timing, and nothing sits near a tolerance edge, but a
+   re-run on the Macs is the cheap confirmation that no result here is
+   x86-specific.
+10. **The Billig standoff comparison is resolution-limited and AUSM⁺-up loses
+   it.** See reading point 4 in §5. This bench does not separate "the scheme
+   places the shock badly" from "the front locator reads one cell". Do not
+   quote the standoff numbers as a scheme comparison until that follow-up runs.
 
 ## 7. How to re-run
 

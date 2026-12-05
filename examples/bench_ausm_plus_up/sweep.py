@@ -399,18 +399,31 @@ def vortex_table(recs: list[dict]) -> tuple[str, dict]:
     lines.append("|---" * (3 + len(VORTEX_MACH) + 2) + "|")
     verdicts: dict[str, str] = {}
     series: dict[tuple[str, int], list[float]] = {}
+    # A case that ran and went non-physical is a FAIL of the gate, not a
+    # NO_RESULT: the question was asked and the answer was "it diverged".
+    # NO_RESULT is reserved for a case with no record at all.
+    diverged: dict[tuple[str, int], list[bool]] = {}
     for f in VORTEX_FLUXES:
         for n in VORTEX_N:
             row = []
             vals: list[float | None] = []
+            div: list[bool] = []
             for m in VORTEX_MACH:
                 r = v.get(f"vtx_{f}_m{m}_n{n}")
                 e = r.get("e_v_normalised") if r else None
-                incomplete = (not r) or r.get("verdict") == "NO_RESULT" or \
+                bad = bool(r) and (r.get("stop_reason") == "nonphysical"
+                                   or r.get("l3_positivity") is False)
+                missing = (not r) or r.get("verdict") == "NO_RESULT"
+                unusable = missing or bad or e is None or \
                     r.get("stop_reason") not in (None, "t_final_reached")
-                vals.append(None if (e is None or incomplete) else float(e))
-                row.append("—" if vals[-1] is None else f"`{vals[-1]:.4e}`")
+                div.append(bad)
+                vals.append(None if unusable else float(e))
+                if bad:
+                    row.append(f"**DIVERGED** ({r.get('steps', '?')} steps)")
+                else:
+                    row.append("—" if vals[-1] is None else f"`{vals[-1]:.4e}`")
             series[(f, n)] = vals
+            diverged[(f, n)] = div
             lo, hi = vals[VORTEX_MACH.index("0.1")], vals[VORTEX_MACH.index("0.01")]
             if lo and hi and lo > 0:
                 ratio = hi / lo
@@ -418,12 +431,12 @@ def vortex_table(recs: list[dict]) -> tuple[str, dict]:
             else:
                 ratio, rs = None, "—"
             if f == "ausm":
-                if ratio is None:
-                    verdict = "NO_RESULT"
-                elif ratio <= BAND_L1_RATIO:
-                    verdict = "**PASS**"
+                if ratio is not None:
+                    verdict = "**PASS**" if ratio <= BAND_L1_RATIO else "**FAIL**"
+                elif any(div):
+                    verdict = "**FAIL**"   # diverged: the band cannot be met
                 else:
-                    verdict = "**FAIL**"
+                    verdict = "NO_RESULT"
                 verdicts[f"L1_n{n}"] = verdict.strip("*")
             else:
                 verdict = "*reported*"
@@ -434,7 +447,9 @@ def vortex_table(recs: list[dict]) -> tuple[str, dict]:
     for f in VORTEX_FLUXES:
         for k, m in enumerate(VORTEX_MACH):
             col = [series[(f, n)][k] for n in VORTEX_N]
-            if any(c is None for c in col):
+            if any(diverged[(f, n)][k] for n in VORTEX_N):
+                l2[(f, m)] = "FAIL"
+            elif any(c is None for c in col):
                 l2[(f, m)] = "NO_RESULT"
             else:
                 l2[(f, m)] = "PASS" if all(col[i + 1] < col[i] for i in range(len(col) - 1)) else "FAIL"

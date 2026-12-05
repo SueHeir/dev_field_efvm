@@ -347,7 +347,15 @@ fn main() {
     println!("wall_s              = {wall:.1}");
 
     if !json_path.is_empty() {
-        let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into());
+        // `MAC_RUN_HOST` is set by `mac-run`; a local (elizabeth-hpc) run has
+        // no such variable, so fall back to the machine's own hostname rather
+        // than to "unknown" — every number has to carry the host that produced
+        // it, and "unknown" is not a host.
+        let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
+            std::fs::read_to_string("/etc/hostname")
+                .map(|h| h.trim().to_string())
+                .unwrap_or_else(|_| "local".into())
+        });
         let j = format!(
             "{{\n  \"case\": \"low_mach_vortex\",\n  \"scheme\": \"{}\",\n  \"mach\": {mach},\n  \
              \"n\": {n},\n  \"t_frac\": {t_frac},\n  \"cfl\": {cfl},\n  \"beta\": {beta},\n  \
