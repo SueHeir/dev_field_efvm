@@ -62,8 +62,9 @@ use std::time::Instant;
 /// Band: relative `|dt_structured - dt_generic|`, worst over all aspect ratios.
 pub const DT_REL_TOL: f64 = 1.0e-13;
 
-/// Hard per-case wall-clock cap. Each case is a single scheduler pass over at
-/// most 1755 cells and measures in milliseconds; 30 s is three orders of
+/// Hard per-case wall-clock cap. Each case is a pair of scheduler passes over at
+/// most 2431 interior cells (5355 counting the `ng = 2` ghost layers, which the
+/// generic path walks) and measures in milliseconds; 30 s is three orders of
 /// magnitude of headroom, so hitting it means something is wrong, not slow.
 pub const CASE_SECS_CAP: f64 = 30.0;
 

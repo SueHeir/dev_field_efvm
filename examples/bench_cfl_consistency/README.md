@@ -119,6 +119,23 @@ the forward-Euler bound carries over to it at the same `dt`.
 `faculty.washington.edu/rjl/pubs/wp3d/3d.pdf`, which is the version consulted;
 the journal version's numbering was not independently checked.*
 
+**Re-checked against that PDF on 2026-12-05**, page by page, by a second reader
+who had not written the paragraph above. The PDF's text layer does not extract
+(old dvips Type-3 fonts: both `pypdf` and `pymupdf` return mojibake), so the
+pages were rasterised and read. What is on them, by the preprint's own printed
+page numbers:
+
+| preprint p. | what is there |
+|---|---|
+| 28 | heading `4 Stability`; **Eq. (60)** `omega_1 = (Dt/Dx) max_p |lambda^p|, omega_2 = (Dt/Dy) max_q |mu^q|, omega_3 = (Dt/Dz) max_l |nu^l|`; **Eq. (61)** `max(omega_1, omega_2, omega_3) <= 1`, introduced as "the best we can hope for with methods of the type developed here" |
+| 29 | **Eq. (64)** `T(omega) = max_{xi,eta,theta} |T(xi,eta,theta,omega)| <= 1`; heading `4.1 Scalar advection` |
+| 30 | "consider the donor cell upwind method ... This is the wave-propagation Method (1,0,0) from Section 2", its `T^100 = 1 - omega_1(1 - e^{-i xi}) - omega_2(1 - e^{-i eta}) - omega_3(1 - e^{-i theta})`, and — displayed and **unnumbered**, exactly as described above — "This donor cell method can be shown to be stable only when `omega_1 + omega_2 + omega_3 <= 1`, which is more restrictive than our desired bound (61)", followed by `T(omega_d) = max(1, |1 - 6 omega_d|)` and "so that the method is only stable for `omega_d <= 1/3`" |
+
+Every claim the paragraph above makes about the source holds, including that the
+sum condition carries no equation number and that it sits in Section 4.1. The
+journal version's numbering is still unchecked — it is paywalled and no copy is
+held locally — so the preprint remains the version of record for these numbers.
+
 ## What is gated (exactly two things)
 
 Gate 2's bands were written into `main.rs`, and gate 1's into `dt_agreement.rs`,
@@ -181,7 +198,8 @@ has three orders of magnitude of headroom and hitting it means something is
 wrong rather than slow.
 
 **Why it is its own binary.** This claim needs no forest, no p4est, no MPI and
-no time integration — it is two scheduler passes over at most 1755 cells.
+no time integration — it is two scheduler passes over at most 2431 interior
+cells (5355 counting the `ng = 2` ghost layers the generic path walks).
 Bundled into the full binary it inherited `required-features = ["mpi_backend"]`
 and the eight-minute order ladder, so `validation/run.sh` printed
 
