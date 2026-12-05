@@ -207,9 +207,15 @@
     },
     {
       "host": "mini-2",
+      "rc": -15,
+      "outcome": "build_failed",
+      "mac_run_status": "mini-2   OK    active=5/4"
+    },
+    {
+      "host": "local",
       "rc": 0,
       "outcome": "used",
-      "mac_run_status": "mini-2   OK    active=5/4"
+      "note": "documented fallback: no Mac was usable"
     }
   ],
   "ladders": [
@@ -470,9 +476,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 108,
-      "wall_seconds": 0.007126,
+      "wall_seconds": 0.007218,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -549,9 +555,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 217,
-      "wall_seconds": 0.011639,
+      "wall_seconds": 0.027434,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -628,9 +634,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 436,
-      "wall_seconds": 0.044405,
+      "wall_seconds": 0.160934,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -707,9 +713,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 875,
-      "wall_seconds": 0.135048,
+      "wall_seconds": 0.589882,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -786,9 +792,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 108,
-      "wall_seconds": 0.013735,
+      "wall_seconds": 0.023098,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -865,9 +871,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 217,
-      "wall_seconds": 0.046864,
+      "wall_seconds": 0.083804,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -944,9 +950,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 437,
-      "wall_seconds": 0.196265,
+      "wall_seconds": 0.593623,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "sod",
@@ -1023,9 +1029,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 875,
-      "wall_seconds": 0.665738,
+      "wall_seconds": 2.190363,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1102,9 +1108,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 188,
-      "wall_seconds": 0.006392,
+      "wall_seconds": 0.015285,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1181,9 +1187,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 377,
-      "wall_seconds": 0.018436,
+      "wall_seconds": 0.07556,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1260,9 +1266,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 753,
-      "wall_seconds": 0.078442,
+      "wall_seconds": 0.14179,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1339,9 +1345,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1505,
-      "wall_seconds": 0.247506,
+      "wall_seconds": 0.581132,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1418,9 +1424,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 189,
-      "wall_seconds": 0.021693,
+      "wall_seconds": 0.049614,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1497,9 +1503,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 377,
-      "wall_seconds": 0.085331,
+      "wall_seconds": 0.201929,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1576,9 +1582,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 753,
-      "wall_seconds": 0.33366,
+      "wall_seconds": 0.801803,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "lax",
@@ -1655,9 +1661,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1505,
-      "wall_seconds": 1.102622,
+      "wall_seconds": 3.422585,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1696,9 +1702,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 104,
-      "wall_seconds": 0.002613,
+      "wall_seconds": 0.004112,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1743,9 +1749,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 207,
-      "wall_seconds": 0.010826,
+      "wall_seconds": 0.016845,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1790,9 +1796,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 413,
-      "wall_seconds": 0.03771,
+      "wall_seconds": 0.134166,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1837,9 +1843,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 825,
-      "wall_seconds": 0.151056,
+      "wall_seconds": 0.479987,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1878,9 +1884,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 104,
-      "wall_seconds": 0.011063,
+      "wall_seconds": 0.035188,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1925,9 +1931,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 207,
-      "wall_seconds": 0.041141,
+      "wall_seconds": 0.146375,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -1972,9 +1978,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 413,
-      "wall_seconds": 0.15907,
+      "wall_seconds": 0.332389,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro2_123",
@@ -2019,9 +2025,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 825,
-      "wall_seconds": 0.552763,
+      "wall_seconds": 1.42811,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2092,9 +2098,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 159,
-      "wall_seconds": 0.004362,
+      "wall_seconds": 0.010201,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2165,9 +2171,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 320,
-      "wall_seconds": 0.017514,
+      "wall_seconds": 0.037386,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2244,9 +2250,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 641,
-      "wall_seconds": 0.062182,
+      "wall_seconds": 0.194723,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2323,9 +2329,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1282,
-      "wall_seconds": 0.251848,
+      "wall_seconds": 0.475902,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2396,9 +2402,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 160,
-      "wall_seconds": 0.017693,
+      "wall_seconds": 0.065318,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2469,9 +2475,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 321,
-      "wall_seconds": 0.071796,
+      "wall_seconds": 0.139351,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2548,9 +2554,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 642,
-      "wall_seconds": 0.28303,
+      "wall_seconds": 1.027345,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro3_strong_shock",
@@ -2627,9 +2633,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1284,
-      "wall_seconds": 1.163793,
+      "wall_seconds": 3.179206,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -2713,9 +2719,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 263,
-      "wall_seconds": 0.00677,
+      "wall_seconds": 0.016332,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -2799,9 +2805,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 525,
-      "wall_seconds": 0.022917,
+      "wall_seconds": 0.073964,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -2885,9 +2891,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1049,
-      "wall_seconds": 0.095634,
+      "wall_seconds": 0.160394,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -2971,9 +2977,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 2098,
-      "wall_seconds": 0.389886,
+      "wall_seconds": 1.004442,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -3057,9 +3063,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 263,
-      "wall_seconds": 0.027048,
+      "wall_seconds": 0.068018,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -3143,9 +3149,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 525,
-      "wall_seconds": 0.103083,
+      "wall_seconds": 0.269835,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -3229,9 +3235,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1049,
-      "wall_seconds": 0.413391,
+      "wall_seconds": 1.111341,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     },
     {
       "test": "toro4_two_shock",
@@ -3315,9 +3321,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 2098,
-      "wall_seconds": 1.651661,
+      "wall_seconds": 3.860607,
       "stop_reason": "reached_t_out",
-      "host": "Elizabeths-Mac-Mini-2"
+      "host": "elizabeth-hpc"
     }
   ]
 }

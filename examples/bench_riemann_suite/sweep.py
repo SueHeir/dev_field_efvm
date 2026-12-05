@@ -658,7 +658,15 @@ XPLAT = "xplat_summary.json"
 XPLAT_SUMMARY = "reference/xplat_mac_vs_hpc.json"
 # Committed run-to-run reproduction: this revision's matrix against the
 # PREVIOUS revision's, produced by compare_results.py. See load_repro_summary.
-REPRO_SUMMARY = "reference/repro_mini2_vs_two_mac.json"
+# RE-POINTED 2026-12-05: it was `reference/repro_mini2_vs_two_mac.json`, the
+# mini-2-vs-two-Mac pair. Neither side of that pair is the run of record any
+# more, so load_repro_summary would (correctly) refuse to cite it as stale. The
+# file is KEPT, because it is a real measurement and the commit that made it
+# cites it; it is simply no longer the current record. The current one has the
+# same two-Mac run on its `old` side and this revision's run on its `new` side,
+# which is a strictly stronger statement: it spans both Macs AND x86_64 Linux.
+REPRO_SUMMARY = "reference/repro_two_mac_vs_hpc.json"
+SUPERSEDED_REPRO = "reference/repro_mini2_vs_two_mac.json"
 # How many significant digits a case JSON records per field (`{:.12e}` in
 # main.rs). A cross-platform comparison cannot resolve anything finer than this,
 # so the claim written into the README is bounded by it rather than being called
@@ -735,19 +743,30 @@ def load_xplat() -> dict | None:
     return json.loads(p.read_text())
 
 
-def load_xplat_summary() -> dict | None:
-    """The durable, committed cross-platform record.
+def load_xplat_summary(rows=None) -> dict | None:
+    """The durable, committed cross-platform record, and whether it is CURRENT.
 
     `out/xplat_summary.json` is written only by a `--xplat` run and lives in the
     uncommitted `out/`. This one is a committed artifact produced by
     `compare_results.py` from two committed `results.json` files, so the
     cross-platform claim survives in git after `out/` is gone. See that script
     for what the comparison does and does not cover.
+
+    The `current` flag is the same guard `load_repro_summary` already applied,
+    which this function was missing: a committed comparison may describe a pair
+    of runs NEITHER of which wrote the README beside it. If `hosts_new` is this
+    run's own host set, the record is about this revision and may be cited as
+    such; otherwise it is evidence about an earlier revision and the README says
+    so instead of quietly upgrading it.
     """
     p = CASE / XPLAT_SUMMARY
     if not p.exists():
         return None
-    return json.loads(p.read_text())
+    x = json.loads(p.read_text())
+    x["current"] = rows is not None and (
+        sorted(x.get("hosts_new") or [])
+        == sorted({r.get("host", "?") for r in rows}))
+    return x
 
 
 def load_repro_summary(rows) -> dict | None:
@@ -2360,13 +2379,22 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
             + (f", health probe `{a['mac_run_status']}`"
                if a.get("mac_run_status") else "")
             for a in dropped) or "not recorded by the run that wrote this file"
+        rep0 = load_repro_summary(rows)
+        split_hosts = [h for h in ((rep0 or {}).get("hosts_old") or [])
+                       if h != "local"]
+        split_note = (
+            "it was exercised on this benchmark by the earlier run on "
+            + " and ".join(f"`{h}`" for h in split_hosts)
+            + ", which is the `old` side of the reproduction record cited below"
+            if len(split_hosts) > 1 else
+            "no committed record of this benchmark on two hosts at once is "
+            "cited here, so that path is implemented and not currently "
+            "evidenced")
         w("- **This matrix was measured on ONE host, not split across the two "
           f"Macs.** Every case above ran on `{matrix_hosts[0]}`. The goal asked "
           "for the two-Mac `--no-sync` split, and the harness does implement it "
           "(`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — "
-          "it was exercised on this benchmark by the earlier reproduction "
-          "recorded in `reference/xplat_mac_vs_hpc.json`, which ran 21 cases on "
-          "`Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. Why the "
+          + split_note + ". Why the "
           "other host was dropped is not asserted here as prose: it is the "
           f"`host_acquisition` record this run committed to `results.json` — "
           f"{why}. (A wedged launcher and a saturated fleet produce the SAME "
@@ -2403,7 +2431,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
               f"counted apart from differences on purpose, because a new field "
               f"is not a drifted number.")
     if xplat is None:
-        xsum = load_xplat_summary()
+        xsum = load_xplat_summary(rows)
         if xsum is None:
             w("- **Cross-platform: not measured in the run that wrote this file.** "
               "`sweep.py --xplat` reruns every case on whichever host the script is "
@@ -2411,11 +2439,20 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
               "release binary, which a `--mac` run does not produce. No claim about "
               "x86_64-vs-aarch64 agreement is made here.")
         else:
-            w("- **Cross-platform, measured — but against a *previous* run, not "
-              "within this one.** `sweep.py --xplat` (which compares whole density "
-              "profiles in one invocation) could not run here, because this "
-              "matrix was measured on one host (see `host_acquisition` in "
-              "`results.json` for why). The "
+            w(("- **Cross-platform, measured IN THIS REVISION.** The matrix "
+               "above is the x86_64-linux side of the comparison itself, so the "
+               "aarch64-vs-x86_64 statement is about these numbers and not an "
+               "earlier revision's. `sweep.py --xplat` (which additionally "
+               "compares whole density profiles in one invocation) still could "
+               "not run, because that needs both platforms in ONE invocation "
+               "and no Mac was usable (see `host_acquisition` in "
+               "`results.json`)."
+               if xsum.get("current") else
+               "- **Cross-platform, measured — but against a *previous* run, "
+               "not within this one.** `sweep.py --xplat` (which compares whole "
+               "density profiles in one invocation) could not run here, because "
+               "this matrix was measured on one host (see `host_acquisition` in "
+               "`results.json` for why).") + " The "
               "durable comparison was done instead, on the committed summaries: "
               f"`{XPLAT_SUMMARY}`, regenerated by "
               "`compare_results.py OLD.json NEW.json`, compares the "
