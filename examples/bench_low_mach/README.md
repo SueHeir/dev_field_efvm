@@ -449,7 +449,7 @@ Membership, references and bands for the whole set are declared in
 
 ## Measured result
 
-Run on: Elizabeths-Mac-Mini (aarch64-macos). 15 runs, 128,811 RK3 steps total, 20.1 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
+Run on: Elizabeths-Mac-Mini (aarch64-macos), Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 19.2 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
 
 **Scope: case 1 only.** Case 2 (the Gresho rotating-vortex ladder) is declared in `gresho.toml` and was **not run** — see [_Case 2 ... WITHHELD_](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld).
 
@@ -461,15 +461,13 @@ Gated row: group `gated`, N = 64, t_final = 1, identical at every Mach number.
 
 | M | dp/p at t=0 | dp/p at t_final | L2 velocity error | Ekin(T)/Ekin(0) | RK3 steps | wall s | host |
 |---|---|---|---|---|---|---|---|
-| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 77.0 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 22.7 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 7.6 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.1 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 0.7 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 85.3 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 25.7 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 8.8 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.6 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 1.0 | Elizabeths-Mac-Mini (aarch64-macos) |
 
 Wall times are **not** comparable across hosts and were measured under contention from other fleet jobs; they are reported for cost, not performance.
-
-**On hosts.** `sweep.py` fans the 15 shards across both minis via `mac-run --host auto`; which mini a shard lands on is whatever was free. The committed records are run 4's, and run 4 happened to be placed entirely on **mini-1** because mini-2 was saturated by other fleet jobs at dispatch. Runs 1-3 were split across **both** minis — see the reproduction table below — and every physics field agreed bit-for-bit between the split runs and the single-host one. That is a real, if narrow, piece of evidence: this measurement is invariant to which of the two minis it ran on. It is **not** cross-architecture evidence; all four runs are `aarch64-apple-darwin` and no `x86_64-linux` reproduction of these digits exists (see the weakness list).
 
 - **A1** pressure-fluctuation exponent `q` in `dp/p ~ M^q`: measured **2.0169**, band [1.8, 2.2] -> **PASS**
 - **A2** velocity-error exponent `s` in `L2(u) ~ M^s`: measured **0.0112**, requires `s >= -0.2` -> **PASS**
