@@ -476,15 +476,23 @@ Band: max relative deviation ≤ 1e-12. `first-hllc` **PASS** (5.115e-15, not bi
 up to a `main` that had meanwhile landed a new conservative viscous energy flux
 and the test-harness MPI gate in `cfd_solver`, so every number above was
 originally produced against a different solver than the one in the tree. Gate 3
-was re-run at np = 1, 2, 4 and 8 on `mini-1` after the merge and all eight L1
-values came back **bit-identical** — the same eight IEEE-754 patterns in the
-table, not merely equal to tolerance
+was re-run at np = 1, 2, 4 and 8 after the merge and all eight L1 values came
+back **bit-identical** — the same eight IEEE-754 patterns in the table, not
+merely equal to tolerance
 ([`results/log/g3c.log`](results/log/g3c.log), diffed against
 `results/ranks_np*.csv`). Gates 1 and 2 are inviscid and so cannot be reached by
 a viscous-flux change, but that is an argument; gate 3's bitwise reproduction is
-evidence. The whole workspace also builds `--locked` and
-`cargo test --release --workspace` is **89 passed / 0 failed** on `mini-2`
-([`results/log/post_merge_build_and_tests.log`](results/log/post_merge_build_and_tests.log)).
+evidence.
+
+**Done twice.** A second merge brought 35 further commits of `main`, including a
+new `cfd_solver/src/positivity.rs` and a residual writer, and gate 3 was re-run
+again: still the same eight bit patterns
+([`results/log/g3d.log`](results/log/g3d.log)). Across both merges the workspace
+builds `--locked` and `cargo test --release --workspace` goes from **89 passed /
+0 failed** to **117 passed / 0 failed** as `main` added tests, with no failures
+at either point
+([`results/log/post_merge_build_and_tests.log`](results/log/post_merge_build_and_tests.log),
+[`results/log/post_merge2_build_and_tests.log`](results/log/post_merge2_build_and_tests.log)).
 
 **First-order HLLC: PASS, and explicitly *not* bitwise.** The four rank counts
 agree to a maximum relative deviation of **5.115e-15** — about 23 ULP at this

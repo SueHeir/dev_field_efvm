@@ -1,0 +1,22 @@
+[mac-run] host=mini-1 slot=4/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 0s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+===CSVFILE ranks_np1.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,1,2.45859770837039433e-3,0x3f64240d980c0dba,16384,false
+muscl-mc-hllc,1,8.45426275743978628e-5,0x3f16298f483e3ec6,16384,false
+===CSVFILE ranks_np2.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,2,2.45859770837038175e-3,0x3f64240d980c0d9d,8192,true
+muscl-mc-hllc,2,4.10843661915940119e-4,0x3f3aecd017798287,8192,true
+===CSVFILE ranks_np4.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,4,2.45859770837039563e-3,0x3f64240d980c0dbd,4096,true
+muscl-mc-hllc,4,5.29208476667405938e-4,0x3f4157528cce8519,4096,true
+===CSVFILE ranks_np8.csv
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,8,2.45859770837038782e-3,0x3f64240d980c0dab,2048,true
+muscl-mc-hllc,8,6.18548904866183190e-4,0x3f4444c3a89fce2b,2048,true
+===RC 0
+[mac-run] exit=0 host=mini-1 wall=11s
+mac-run exit=0
