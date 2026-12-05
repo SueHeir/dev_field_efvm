@@ -395,6 +395,41 @@ keyed to a Mach number, a label or a mesh rule. On the eleven cases attempt 5
 landed it withholds exactly the two the floor starved and nothing else — the
 next-largest spread in the table is 0.175°, inside the band.
 
+### 5.3 The cell-aspect-ratio arm is a declared diagnostic arm, not a gate
+
+**Fixed here before the arm was judged**, for the same kind of reason as §5.1.
+
+The arm re-runs **one** cell of the matrix — M₁ = 5, θ = 20°, n_x = 64 — with
+the wall-normal cell count forced across six values by `--ny`, so that `dx/dy`
+spans ~1 to ~10 while `ly`, the exact solution, the scheme and the settling time
+(20.5918 streamwise flow-throughs) are all held fixed. It exists to answer the
+one question weakness 3 below could not: **is the ~1e-4 residual limit cycle a
+property of the leading-edge corner, or of the square cells the pre-fix records
+used?**
+
+It is reported and **excluded from `sweep.py`'s exit code**, because:
+
+* the arm's coarse rungs are *chosen* to be below the β detector's resolving
+  power — at `dx/dy ≈ 1` the exact wave climbs ~6.5 cell rows across the fit
+  window, which is the starved-detector condition weakness 4 names. Gating a
+  case whose mesh was set to starve the instrument would be gating the knob, not
+  the solver;
+* the quantity the arm measures is the **density residual**, which is reported
+  and never gated anywhere in this benchmark (see the "deliberately NOT gated"
+  list in §5) — so there is no band for it to pass or fail;
+* one rung of the arm is, by construction, the mesh rule's own choice
+  (`n_y = 70`, `dx/dy = 4.87`), and that case **is** gated, under its own label
+  `matrix_m5_t20_n64`. Gating it twice would double-count it.
+
+Every band is still evaluated and published per rung, with B1/B5 withheld by
+§5.2 wherever the spread exceeds them, and RESULTS.md §6 prints the whole table.
+Two **reporting thresholds** are declared here so the residual verdict is read
+off a number rather than off a plot, and neither is a band: a last-quarter
+log₁₀(residual) trend of **≤ −0.05 decades per 1000 steps** counts as "still
+falling", and failing that, a scatter of **≥ 0.05 decades** about that trend
+counts as a cycle rather than a flat floor. The 1e-10 cut used to label a rung
+"machine level" is likewise a reporting threshold.
+
 ---
 
 ## 6. Where this test is weak — read this before citing it
@@ -566,18 +601,18 @@ Stated plainly, and none of these is hedged by a passing band.
 #    measurement. Writes cases.tsv; asserts the dt model reproduces the landed run.
 python3 examples/bench_oblique_shock/size_cases.py
 
-# 1. build once per host, then run. All 11 cases take ~6 min serial.
+# 1. build once per host, then run. All 17 cases take ~15 min serial.
 cargo build --release --bin bench_oblique_shock
 examples/bench_oblique_shock/run_matrix.sh                  # everything
 examples/bench_oblique_shock/run_matrix.sh matrix           # one group
-examples/bench_oblique_shock/run_matrix.sh ladder detach
+examples/bench_oblique_shock/run_matrix.sh ladder detach aspect
 examples/bench_oblique_shock/run_matrix.sh ladder_m3_t20_n192   # one case
 
-# the M1 = 5 column on its own (the two cases on the fixed `wave_scaled` mesh)
-examples/bench_oblique_shock/run_matrix.sh matrix_m5_t10_n64 matrix_m5_t20_n64
+# the cell-aspect-ratio arm on its own (6 rungs, one flow condition, section 5.3)
+examples/bench_oblique_shock/run_matrix.sh aspect
 
-# or the single landed point on its own, unchanged from PR #31
-examples/bench_oblique_shock/run_case.sh
+# the one gated point on its own (M1 = 3, theta = 20 deg, n_x = 64)
+examples/bench_oblique_shock/run_matrix.sh matrix_m3_t20_n64
 
 # 2. regenerate RESULTS.md and the committed plots from the JSONs
 $BENCH_PYTHON examples/bench_oblique_shock/sweep.py   # ~/.venvs/bench/bin/python on elizabeth-hpc (matplotlib)
@@ -587,19 +622,31 @@ On the Macs, build once and then run the groups against that one build:
 
 ```bash
 mac-run --host mini-2 -- cargo build --release --bin bench_oblique_shock
-for g in matrix ladder detach; do
+for g in matrix ladder detach aspect; do
   mac-run --host mini-2 --no-sync -- "examples/bench_oblique_shock/run_matrix.sh $g" &
 done; wait
 mac-run --host mini-2 --no-sync --pull examples/bench_oblique_shock/results -- true
 ```
 
-`run_matrix.sh` passes each case the **mesh-sizing rule from the table**, never
-one of its own: `wave_scaled` (main.rs's default, `ny` from a declared row
-crossing) on the M₁ = 5 column, `legacy_clamped` on every case whose committed
-JSON predates the fix. Calling the binary by hand without `--mesh-sizing` gets
-`wave_scaled`, which is the fixed rule but **not** the mesh the nine
-`legacy_clamped` JSONs were produced on — so reproducing one of those means
-passing the flag, which is exactly what `cases.tsv` does.
+`main.rs` has **one** mesh rule and no flag to choose another: `ly` from the
+exact wave slope with no clamp, `n_y` from the declared ≥ 32 rows crossed,
+`dy = ly/n_y ≤ dx`. The clamped `dy = dx` rule that produced the pre-2026-12-05
+records is **gone from the tree** (§6 weakness 4), so `cases.tsv` has no sizing
+column and `run_matrix.sh` has nothing to pin. The only per-case mesh knob is
+`ny_override`, which is `-` on all eleven gated/probe cases and an integer on the
+six rungs of the cell-aspect-ratio arm, where it becomes `--ny N` — the one way
+to vary `dx/dy` at fixed (M₁, θ, n_x). Calling the binary by hand with no
+mesh argument gets exactly the gated cases' rule.
+
+One consequence, stated rather than hidden: `results/onepoint_m3_t20_n64.json`
+(the landed PR #31 record) **can no longer be reproduced by the code in this
+tree**, because the rule that produced it no longer exists here. It is kept as a
+historical record; `size_cases.py` reads two rule-independent numbers out of it
+(the 20.5918 flow-throughs and the s/cell-step cost model) and skips it by label
+in its mesh self-check, printing that it did. The same physical point is live and
+gated as `matrix_m3_t20_n64`, on the current rule. `run_case.sh`, whose only job
+was to reproduce that one pre-fix case bit-for-bit, is deleted for the same
+reason.
 
 Each case is **its own process** and the binary writes `results/<label>.json`
 **the moment its march ends**, before any analysis — so a kill loses at most one
@@ -614,12 +661,11 @@ not from the report).
 
 | file | what it is |
 |---|---|
-| `main.rs` | the one-case driver: mesh, BCs, march, β extraction, JSON output. Still exactly one case per process; it holds no case table. The two mesh-sizing rules and the derivation of the row-crossing count are documented on `MeshSizing`. |
+| `main.rs` | the one-case driver: mesh, BCs, march, β extraction, JSON output. Still exactly one case per process; it holds no case table. The one mesh rule, the derivation of the row-crossing count, and what `--ny` is for are documented on `size_mesh`; the retired clamped rule survives only as the unit test `the_retired_clamped_rule_starved_the_detector_at_m5`. |
 | `oblique.rs` | the exact relations, with the Anderson2006 equation numbers and the verification tests |
 | `size_cases.py` | derives every case's step budget and wall-clock cap from the landed JSON; writes `cases.tsv`. Asserts the dt model against the landed run. |
-| `cases.tsv` | generated; the declared case table (group, label, M₁, θ, n_x, steps, cap, **mesh-sizing rule**) |
+| `cases.tsv` | generated; the declared case table (group, label, M₁, θ, n_x, steps, cap, **`ny_override`**) |
 | `run_matrix.sh` | runs cases from `cases.tsv`, one process each, selectable by group or label. Chooses nothing itself. |
-| `run_case.sh` | runs the single landed point, unchanged from PR #31 |
 | `sweep.py` | JSONs → bands → `RESULTS.md` + `plots/*.png` |
 | `STATUS.md` | attempt scope and stage log, written before the first build |
 | `RESULTS.md` | generated; the PASS/FAIL record |
@@ -629,3 +675,4 @@ not from the report).
 | `plots/matrix.png` | the Mach–θ matrix: errors and density fields |
 | `plots/ladder.png` | the four-level ladder at M₁ = 3, θ = 20° |
 | `plots/detachment.png` | the near-detachment probe, reported as its own entry |
+| `plots/aspect.png` | the cell-aspect-ratio arm: residual floor against dx/dy, and the six residual histories |

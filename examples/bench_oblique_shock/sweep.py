@@ -354,7 +354,7 @@ def credibility(d: dict) -> list[str]:
             f"{spread:.3f}°, so the β agreement is unresolved: it is as good as the "
             f"instrument can see, and no better claim is supported.")
     head = dbeta / BAND_BETA_DEG
-    if head > 0.8:
+    if head > 0.8 and spread <= BAND_BETA_DEG:
         notes.append(
             f"**B1 passed with only {(1 - head):.0%} margin** "
             f"(|Δβ| = {dbeta:.4f}° against a {BAND_BETA_DEG}° band). A near-miss is "
@@ -690,26 +690,40 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                 f"raised the rows crossed to ≥ 32 at every level and cut the spread, but it "
                 f"cut |Δβ| by at least as much, so the ratio did not cross.\n")
         if n_above < len(lad):
+            below = [f"n_x = {n} ({e:.4f}° against {sp:.4f}°)"
+                     for n, e, sp, ab in zip(nxs, e_beta, sp_list, above) if not ab]
             L.append(
-                f"So the β row is **not a measurement of the scheme's order**. At every "
-                f"level |Δβ| sits *below* the spread of the β extraction over its own "
-                f"settings, which means the β error is unresolved at every level and the "
-                f"apparent p = "
-                f"{'—' if p_beta is None else f'{p_beta:.2f}'} is a slope through four "
-                f"numbers that are each smaller than the instrument's resolution. The "
-                f"detector spread is itself falling at p = "
+                f"So the β row is **not a measurement of the scheme's order**. The levels "
+                f"where |Δβ| sits at or below the β extraction's own spread are "
+                f"{', '.join(below)}, so the apparent p = "
+                f"{'—' if p_beta is None else f'{p_beta:.2f}'} is a slope fitted through "
+                f"numbers at least some of which are smaller than the instrument's own "
+                f"resolution. The detector spread is itself falling at p = "
                 f"{'—' if p_spread is None else f'{p_spread:.2f}'} over the same levels, "
                 f"which is the direct evidence for that reading: Δβ is tracking the "
                 f"shrinking noise floor, not a converging discretisation error.\n")
+            ps = {"p₂/p₁": observed_order(nxs, e_p),
+                  "ρ₂/ρ₁": observed_order(nxs, e_rho),
+                  "M₂": observed_order(nxs, e_m2)}
+            good = {k: v for k, v in ps.items() if v is not None and 0.8 <= v <= 2.4}
+            bad = {k: v for k, v in ps.items() if k not in good}
             L.append(
-                "**The post-shock jump rows are the usable convergence result.** p₂/p₁, "
-                "ρ₂/ρ₁ and M₂ are area averages over a box, not gradient detections, so "
-                "they carry no detector-window sensitivity at all. Their observed p above "
-                "is between 1 and 2 — which is what a captured-shock-dominated error on a "
-                "formally 2nd-order scheme (MUSCL + TVD-RK3, 1st order at the "
-                "discontinuity) should give. That is a consistent, physically sensible "
-                "convergence statement, and it is still **reported, not gated**, for the "
-                "reason in README §5.\n")
+                f"**The post-shock jump rows are the only ones that could be a convergence "
+                f"result at all.** p₂/p₁, ρ₂/ρ₁ and M₂ are area averages over a box, not "
+                f"gradient detections, so they carry no detector-window sensitivity. "
+                + (f"{len(good)} of 3 land where a captured-shock-dominated error on a "
+                   f"formally 2nd-order scheme (MUSCL + TVD-RK3, 1st order at the "
+                   f"discontinuity) should: "
+                   + ", ".join(f"{k} at p = {v:.2f}" for k, v in good.items()) + ". "
+                   if good else "None of the three lands where a captured-shock-dominated "
+                   "error on a formally 2nd-order scheme should. ")
+                + (f"**{', '.join(f'{k} does not: p = ' + (chr(8212) if v is None else f'{v:.2f}') for k, v in bad.items())}** "
+                   f"— a non-positive or implausibly large exponent means that quantity's "
+                   f"error is not converging monotonically over these four levels, and the "
+                   f"per-level values in the table above are the thing to read rather than "
+                   f"the slope. It is published as measured; no level was dropped to "
+                   f"straighten the fit. " if bad else "")
+                + f"All of it is **reported, not gated**, for the reason in README §5.\n")
         else:
             L.append("All levels are solver-dominated on that test, which is the condition "
                      "an order-of-accuracy statement needs — but it is still reported and "
@@ -893,6 +907,13 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
         # of log(floor) against log(dx/dy), which is the sign a reader expects.
         _p = observed_order([int(round(a * 1000)) for a in aspects], floors)
         slope = None if _p is None else -_p
+        # The slope is worthless if one rung carries it, which is exactly the
+        # case here, so say so with the number: refit without the deepest rung.
+        _deep = min(range(len(floors)), key=lambda i: floors[i])
+        _a2 = [a for i, a in enumerate(aspects) if i != _deep]
+        _f2 = [f for i, f in enumerate(floors) if i != _deep]
+        _p2 = observed_order([int(round(a * 1000)) for a in _a2], _f2)
+        slope_wo = None if _p2 is None else -_p2
         L.append(f"`resid floor` is min |dρ/dt|₂ over the run, relative to its first-step "
                  f"value; `tail trend`, `tail scatter` and `tail` are defined in §4 and are "
                  f"what distinguishes a run still converging from one parked on a cycle. "
@@ -901,7 +922,12 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                  f"**{'—' if slope is None else f'{slope:.2f}'}** "
                  f"(reported, not gated; with {len(asp)} points and a floor spanning "
                  f"{max(floors) / min(floors):.1e}, read it as a sign and an order of "
-                 f"magnitude, not as an exponent).\n")
+                 f"magnitude, not as an exponent). **Drop the single deepest rung "
+                 f"(dx/dy = {aspects[_deep]:.2f}, floor {floors[_deep]:.2e}) and the slope "
+                 f"over the remaining {len(_f2)} becomes "
+                 f"{'—' if slope_wo is None else f'{slope_wo:+.2f}'}** — i.e. the whole "
+                 f"of the apparent trend is that one point, which is the first thing this "
+                 f"arm measured and the reason the verdict below reads as it does.\n")
         if mach_level and not_mach and min(mach_level) > max(not_mach):
             L.append(
                 f"**Measured answer: yes — wall-normal stretching is what suppresses it, and "
@@ -1629,7 +1655,7 @@ def main() -> int:
         checks, verdict = judge(d)
         bad = ",".join(c["id"] for c in checks if c["ok"] is False) or "-"
         wh = ",".join(c["id"] for c in checks if c["ok"] is None)
-        tag = "PROBE" if r["group"] == "detach" else "gated"
+        tag = {"detach": "PROBE", "aspect": "ARM"}.get(r["group"], "gated")
         beta = ("withheld" if verdict == WITHHELD
                 else f"{d['error']['beta_deg']:+.4f}°")
         rows_c = rows_crossed(d)
