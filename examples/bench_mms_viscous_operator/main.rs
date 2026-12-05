@@ -825,12 +825,18 @@ mod tests {
     fn taylor_green_is_the_product_form_and_solenoidal() {
         assert!(field::taylor_green_matches_product_form() < 1e-12);
         let f = Manufactured::by_name("taylor_green").unwrap();
+        // `∇·u ≡ 0` holds at EVERY point; `∂²u/∂x∂y = −k² cos(kx) sin(ky)` does
+        // not — it vanishes on the lines x = ¼L, ¾L and y = 0, ½L, L, so the
+        // mixed-derivative claim is about its maximum over the field, which is
+        // also what the binary's `mixed-derivatives-live` check measures.
+        let mut worst_mixed = 0.0f64;
         for a in 0..5 {
             let x = [0.11 * a as f64, 0.27 * a as f64, 0.5];
             let g = f.grad_vel(x);
             assert!((g[0][0] + g[1][1] + g[2][2]).abs() < 1e-12, "TG must be divergence free");
-            assert!(f.vel[0].dd(x, 0, 1).abs() > 1.0, "TG mixed derivative must be live");
+            worst_mixed = worst_mixed.max(f.vel[0].dd(x, 0, 1).abs());
         }
+        assert!(worst_mixed > 1.0, "TG mixed derivative must be live somewhere: {worst_mixed}");
     }
 
     /// A 16³ level of the cheapest case: the reconstructed divergence is bitwise

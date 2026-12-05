@@ -1,0 +1,57 @@
+PASS     nonvacuity/taylor-green-identity                                       worst |series - product form| = 4.441e-16 (tol 1e-12)
+PASS     trig3d-uniform/nonvacuity/analytic-algebra-independent                 worst 6.700e-12 on div (kappa grad T) over 1696 comparisons
+PASS     trig3d-uniform/nonvacuity/mixed-derivatives-live                       off 1.1844e1 / diag 3.1453e1 = 0.377
+PASS     trig3d-uniform/nonvacuity/is-the-production-operator                   reconstructed divergence bitwise == assemble_viscous rhs for 37376 cells across 3 levels
+PASS     trig3d-uniform/stencil/nonvacuity/dilatation-live                      L2(div u) = 4.3061e0 > 0, Stokes trace term live
+FAIL     trig3d-uniform/stencil/mom                                             fitted -0.0328, finest-pair -0.0114, monotone false, finest L2 1.442809e1 (rel 1.3178e0)
+FAIL     trig3d-uniform/stencil/work                                            fitted -0.1328, finest-pair -0.0943, monotone false, finest L2 9.989617e0 (rel 1.2541e0)
+PASS     trig3d-uniform/stencil/cond                                            fitted 2.0316, finest-pair 2.0178, monotone true, finest L2 1.244123e3 (rel 3.2086e-3)
+PASS     trig3d-uniform/stencil/energy                                          fitted 2.0299, finest-pair 2.0150, monotone true, finest L2 1.247285e3 (rel 3.2168e-3)
+PASS     trig3d-uniform/analytic-grad/nonvacuity/dilatation-live                L2(div u) = 4.3061e0 > 0, Stokes trace term live
+FAIL     trig3d-uniform/analytic-grad/mom                                       fitted -0.0287, finest-pair -0.0096, monotone false, finest L2 1.443427e1 (rel 1.3183e0)
+FAIL     trig3d-uniform/analytic-grad/work                                      fitted -0.1279, finest-pair -0.0929, monotone false, finest L2 9.992377e0 (rel 1.2544e0)
+PASS     trig3d-uniform/analytic-grad/cond                                      fitted 2.0316, finest-pair 2.0178, monotone true, finest L2 1.244123e3 (rel 3.2086e-3)
+PASS     trig3d-uniform/analytic-grad/energy                                    fitted 2.0299, finest-pair 2.0150, monotone true, finest L2 1.247287e3 (rel 3.2168e-3)
+PASS     taylor-green-uniform/nonvacuity/analytic-algebra-independent           worst 2.072e-11 on d2 u0/dx0dx1 over 1696 comparisons
+PASS     taylor-green-uniform/nonvacuity/mixed-derivatives-live                 off 3.3697e1 / diag 3.3697e1 = 1.000
+PASS     taylor-green-uniform/nonvacuity/is-the-production-operator             reconstructed divergence bitwise == assemble_viscous rhs for 37376 cells across 3 levels
+PASS     taylor-green-uniform/stencil/nonvacuity/dilatation-live                L2(div u) = 0.000e0, declared solenoidal: this case cannot see the Stokes trace term
+PASS     taylor-green-uniform/stencil/mom                                       fitted 1.9275, finest-pair 1.9690, monotone true, finest L2 1.558399e-1 (rel 1.1189e-2)
+FAIL     taylor-green-uniform/stencil/work                                      fitted -0.0593, finest-pair -0.0533, monotone false, finest L2 1.904580e1 (rel 1.5342e0)
+PASS     taylor-green-uniform/stencil/cond                                      fitted 1.8410, finest-pair 1.8878, monotone true, finest L2 1.032518e3 (rel 3.2086e-3)
+PASS     taylor-green-uniform/stencil/energy                                    fitted 1.8407, finest-pair 1.8874, monotone true, finest L2 1.032328e3 (rel 3.2080e-3)
+PASS     taylor-green-uniform/analytic-grad/nonvacuity/dilatation-live          L2(div u) = 0.000e0, declared solenoidal: this case cannot see the Stokes trace term
+PASS     taylor-green-uniform/analytic-grad/mom                                 fitted 1.9607, finest-pair 1.9823, monotone true, finest L2 8.188277e-2 (rel 5.8791e-3)
+FAIL     taylor-green-uniform/analytic-grad/work                                fitted -0.0461, finest-pair -0.0482, monotone false, finest L2 1.906203e1 (rel 1.5355e0)
+PASS     taylor-green-uniform/analytic-grad/cond                                fitted 1.8410, finest-pair 1.8878, monotone true, finest L2 1.032518e3 (rel 3.2086e-3)
+PASS     taylor-green-uniform/analytic-grad/energy                              fitted 1.8408, finest-pair 1.8874, monotone true, finest L2 1.032329e3 (rel 3.2081e-3)
+PASS     trig3d-stretched/nonvacuity/analytic-algebra-independent               worst 6.700e-12 on div (kappa grad T) over 1696 comparisons
+PASS     trig3d-stretched/nonvacuity/mixed-derivatives-live                     off 1.1830e1 / diag 3.1302e1 = 0.378
+PASS     trig3d-stretched/nonvacuity/is-the-production-operator                 reconstructed divergence bitwise == assemble_viscous rhs for 37376 cells across 3 levels
+PASS     trig3d-stretched/stencil/nonvacuity/stretch-real                       worst min(y,z) spacing ratio 3.739 (need >= 2)
+PASS     trig3d-stretched/stencil/nonvacuity/dilatation-live                    L2(div u) = 4.3066e0 > 0, Stokes trace term live
+FAIL     trig3d-stretched/stencil/mom                                           fitted -0.0345, finest-pair -0.0031, monotone false, finest L2 1.458295e1 (rel 1.3139e0)
+FAIL     trig3d-stretched/stencil/work                                          fitted -0.0896, finest-pair -0.0621, monotone false, finest L2 1.014751e1 (rel 1.2457e0)
+PASS     trig3d-stretched/stencil/cond                                          fitted 1.9183, finest-pair 1.9559, monotone true, finest L2 2.216790e3 (rel 5.7251e-3)
+PASS     trig3d-stretched/stencil/energy                                        fitted 1.9177, finest-pair 1.9549, monotone true, finest L2 2.218847e3 (rel 5.7303e-3)
+PASS     trig3d-stretched/analytic-grad/nonvacuity/stretch-real                 worst min(y,z) spacing ratio 3.739 (need >= 2)
+PASS     trig3d-stretched/analytic-grad/nonvacuity/dilatation-live              L2(div u) = 4.3066e0 > 0, Stokes trace term live
+FAIL     trig3d-stretched/analytic-grad/mom                                     fitted -0.0306, finest-pair -0.0007, monotone false, finest L2 1.459237e1 (rel 1.3148e0)
+FAIL     trig3d-stretched/analytic-grad/work                                    fitted -0.0862, finest-pair -0.0602, monotone false, finest L2 1.015213e1 (rel 1.2463e0)
+PASS     trig3d-stretched/analytic-grad/cond                                    fitted 1.9183, finest-pair 1.9559, monotone true, finest L2 2.216790e3 (rel 5.7251e-3)
+PASS     trig3d-stretched/analytic-grad/energy                                  fitted 1.9177, finest-pair 1.9549, monotone true, finest L2 2.218850e3 (rel 5.7303e-3)
+PASS     trig3d-stretched-sutherland/nonvacuity/analytic-algebra-independent    worst 7.514e-12 on div (tau.u) over 1696 comparisons
+PASS     trig3d-stretched-sutherland/nonvacuity/mixed-derivatives-live          off 1.1830e1 / diag 3.1302e1 = 0.378
+PASS     trig3d-stretched-sutherland/nonvacuity/is-the-production-operator      reconstructed divergence bitwise == assemble_viscous rhs for 37376 cells across 3 levels
+PASS     trig3d-stretched-sutherland/stencil/nonvacuity/stretch-real            worst min(y,z) spacing ratio 3.739 (need >= 2)
+PASS     trig3d-stretched-sutherland/stencil/nonvacuity/dilatation-live         L2(div u) = 4.3066e0 > 0, Stokes trace term live
+FAIL     trig3d-stretched-sutherland/stencil/mom                                fitted -0.0354, finest-pair -0.0044, monotone false, finest L2 1.090311e-3 (rel 1.3190e0)
+FAIL     trig3d-stretched-sutherland/stencil/work                               fitted -0.0912, finest-pair -0.0642, monotone false, finest L2 7.733024e-4 (rel 1.2539e0)
+PASS     trig3d-stretched-sutherland/stencil/cond                               fitted 1.9320, finest-pair 1.9667, monotone true, finest L2 1.733376e-1 (rel 5.8313e-3)
+PASS     trig3d-stretched-sutherland/stencil/energy                             fitted 1.9313, finest-pair 1.9656, monotone true, finest L2 1.735251e-1 (rel 5.8376e-3)
+PASS     trig3d-stretched-sutherland/analytic-grad/nonvacuity/stretch-real      worst min(y,z) spacing ratio 3.739 (need >= 2)
+PASS     trig3d-stretched-sutherland/analytic-grad/nonvacuity/dilatation-live   L2(div u) = 4.3066e0 > 0, Stokes trace term live
+FAIL     trig3d-stretched-sutherland/analytic-grad/mom                          fitted -0.0310, finest-pair -0.0018, monotone false, finest L2 1.091055e-3 (rel 1.3199e0)
+FAIL     trig3d-stretched-sutherland/analytic-grad/work                         fitted -0.0875, finest-pair -0.0621, monotone false, finest L2 7.736932e-4 (rel 1.2545e0)
+PASS     trig3d-stretched-sutherland/analytic-grad/cond                         fitted 1.9320, finest-pair 1.9667, monotone true, finest L2 1.733376e-1 (rel 5.8313e-3)
+PASS     trig3d-stretched-sutherland/analytic-grad/energy                       fitted 1.9313, finest-pair 1.9656, monotone true, finest L2 1.735254e-1 (rel 5.8376e-3)

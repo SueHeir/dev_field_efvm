@@ -819,3 +819,64 @@ The load-bearing ones:
 * **Rusanov only, one exact solution, one amplitude and width.** No HLLC, no
   sensitivity study, and no case where the limiter engages hard — a
   *discontinuity* crossing a seam is a different, untested question.
+
+---
+
+## Viscous operator cross-validation (numerical verification, indexed here by request)
+
+**Where the evidence lives:** [`bench_mms_viscous_operator`](bench_mms_viscous_operator/README.md),
+with its declarative entry in [`validation/manifest.toml`](../validation/manifest.toml)
+(`mms_viscous_operator_crossvalidation`) and its row in
+[`VALIDATION.md`](VALIDATION.md). By this repo's own split that is where it
+belongs — it compares the code against a closed-form reference it did not
+produce, so it is a *validation* entry, not software/harness verification. It is
+recorded here as well because it is the gate that answers two of this file's own
+"what is not verified here" bullets, and because the goal that created it asked
+for a row here.
+
+**Evidence tier:** closed-form analytic reference. The continuum Newtonian
+stress tensor `τ_ij = μ(∂_ju_i + ∂_iu_j) − ⅔μδ_ij∇·u` and the viscous energy
+flux `G = τ·u − q`, `q = −κ∇T`, differentiated by hand in the benchmark's
+`field.rs` — which never calls `cfd_solver`. Not an experiment.
+
+**Pass band (declared before the first run,
+`git log --diff-filter=A -- examples/bench_mms_viscous_operator/bands.toml`):**
+fitted order of the volume-weighted L2 error ∈ [1.70, 2.30], order from the two
+finest levels ∈ [1.75, 2.25], error strictly monotone, on a ladder
+N = 8/16/32/64/128, for `∇·τ`, `∇·(τ·u)`, `∇·(κ∇T)` and the total viscous
+energy term, in four cases (uniform, Taylor–Green, stretched-mesh, stretched +
+Sutherland `μ(T)`) × two input variants. Formal order 2.
+
+**Result: PASS** — 32/32 order gates and 26 non-vacuity checks, nothing
+WITHHELD, no band widened. 1.930–2.017 fitted / 1.992–2.003 finest-pair for
+`∇·τ`; 1.879–1.890 / 1.964–1.978 for the shear work; 1.905–2.017 / 1.976–2.003
+for conduction and for the total. Relative error 2.0e-4 to 1.1e-3 at N = 128.
+Run 2026-12-05 on mini-1 and mini-2 (`aarch64-apple-darwin`, release),
+concurrently. The reconstructed flux divergence is **bitwise** the `rhs` that
+`cfd_solver::assemble_viscous` writes, at all 2 396 672 owned cells of the
+ladder, in each case — which is what makes it evidence about the shipped
+operator rather than about a copy of it.
+
+**Why it exists.** `bench_mms_order`'s viscous half is self-consistent by
+construction: its analytic source is derived from a model of the viscous
+operator written in its own `mms.rs`, and its consistency test
+finite-differences that same model. It passed while `cfd_solver` carried only
+`u·(∇·τ) + κ∇²T` and discarded `τ:∇u` — every watt of viscous heating. This
+gate compares the operator against the continuum instead, and its C3 negative
+control reproduces exactly that defect: with the stress work dropped from the
+energy flux, the separately-gated `∇·(τ·u)` fails at a relative error of 1.000
+while the **total** viscous energy flux still passes at order 2.030, because
+conduction is four orders larger. That is why the two are gated separately.
+
+**Honest weakness.** It is code verification, not validation: it says the
+operator discretises those three terms at second order, not that the continuum
+model is the right physics (Stokes' hypothesis, constant `Pr`, perfect gas, no
+bulk viscosity, no thermal non-equilibrium). Single rank. No IBM mask. y/z
+stretching only. And one thing it found rather than gated: in the single owned
+cell layer next to a ghost the momentum RHS **does not converge at all** —
+L∞ 3.543 → 4.929 across N = 8..128 on Taylor–Green — attributed exactly to
+`ViscousCellState::has_grad = false` on ghost cells, since the variant that
+differs only in giving ghosts an exact gradient is second order over the same
+full interior. The conduction term is unaffected. That layer is excluded from
+the gated norm by declaration, with the reason, and measured and reported
+separately rather than hidden.
