@@ -425,8 +425,9 @@ output are kept verbatim in
 against this directory's "no committed logs" convention and for the reason that
 convention already names: a README claim rests on it and it cannot be
 re-measured. (2) The minis are much faster at this workload — 3057 s of total case
-wall clock against 14142 s on elizabeth-hpc, and `cfl160_hllc_m0.01_c0.05`
-specifically in **846 s on `mini-1` against 3576 s on elizabeth-hpc**. That is a
+wall clock over the 67 cases against 14858 s for the same 67 on elizabeth-hpc
+(4.9x), and `cfl160_hllc_m0.01_c0.05` specifically in **846 s on `mini-1`
+against 3576 s on elizabeth-hpc**. That is a
 *throughput* number and nothing more: the elizabeth-hpc figures were measured
 under heavy fleet concurrency, so it is not a per-core comparison, and no
 accuracy claim anywhere in this README rests on a wall clock.
@@ -444,6 +445,22 @@ GRASS/FIELD single-copy invariant all pass; the Sod/Toro gate reprints
 re-running `sweep.py --plot && sweep.py --standoff` leaves the working tree
 **byte-identical**, so the block below and both plots are reproducible from
 `out/json` alone on this commit.
+
+**And against a third rebase, after the aarch64 sitting.** `main` moved again
+while that sweep ran; this branch was rebased onto it (one conflict, in
+`examples/VALIDATION.md`, where `main` had added a `bench_viscous_analytic` row
+beside the one this bench owns — resolved by keeping `main`'s row and
+re-applying the one-string `col3` edit to this bench's row only). On the
+rebased tree, through `mac-run` on **mini-2 (`aarch64-apple-darwin`, release)**:
+`cargo build --release --workspace` plus `cargo test --release -p cfd_riemann`
+(43 passed, 0 failed), `-p cfd_solver --test sod_exact_convergence` (3 passed,
+0 failed) and `-p cfd_diag` (57 passed, 0 failed over its four test binaries)
+— `exit=0`, 0 failed anywhere. And re-running
+`sweep.py --plot`, `sweep.py --tag arm64 --plot` and `sweep.py --tag arm64
+--standoff` leaves the tree byte-identical, so **both** results blocks, both
+plot directories and arm (C) on both architectures regenerate from the
+committed JSON alone. `xarch.py` is reproducible the same way: re-running it
+reproduces `XARCH-x86-vs-aarch64.md` byte for byte.
 
 ### Reading of the results (hand-written; the block below is generated)
 
