@@ -96,26 +96,36 @@ elif [ -d "../toy-cfd/third_party/p4est-install/include" ]; then
   have_p4est=1
 fi
 
-missing_cap() {   # $1 = capability name; echoes a reason, or nothing if present
+# Echoes a reason when the capability is absent, nothing when it is present.
+# Only ever called for a name `known_cap` has already accepted -- the `*` arm
+# here is unreachable defence, and it cannot be the place that aborts, because
+# this function runs inside a command substitution where `exit` would only kill
+# the subshell. `known_cap` does the aborting, from the main shell.
+missing_cap() {
   case "$1" in
     mpirun) [ "$have_mpirun" = 1 ] || echo "no mpirun on PATH" ;;
     p4est)  [ "$have_p4est" = 1 ] || echo "no p4est install (set P4EST_PREFIX to a dir with include/ and lib/)" ;;
-    *)
-      # NOT a skip. An unrecognised capability means this script and
-      # collect.py disagree about the plan format, and the shape that bug takes
-      # is "every gate is skipped for a nonsense reason and the script still
-      # exits 0" -- which is how a false green gets manufactured. Caught for
-      # real on 2026-12-05 on mini-1: `IFS=<tab> read -r a b c d` COLLAPSES the
-      # empty field of `ids<tab>kinds<tab><tab>command`, because a tab is IFS
-      # whitespace, so every capability-free gate parsed its own command as its
-      # capability list. Field extraction below now uses cut, which does not
-      # collapse empty fields, and this arm is fatal.
-      echo "validation/run.sh: INTERNAL ERROR: unknown capability '"'"'$1'"'"' in the" >&2
-      echo "collected plan. This script and validation/collect.py disagree; refusing" >&2
-      echo "to report a skip (or a pass) over it." >&2
-      exit 70
-      ;;
+    *)      echo "unknown capability [$1]" ;;
   esac
+}
+
+# An unrecognised capability is NOT a skip. It means this script and collect.py
+# disagree about the plan, and the shape that bug takes is "every gate is
+# skipped for a nonsense reason and the script still exits 0" -- which is how a
+# false green gets manufactured. It happened for real on 2026-12-05 on mini-1:
+# `IFS=<tab> read -r a b c d` COLLAPSES the empty field of
+# `ids<tab>kinds<tab><tab>command`, because a tab is IFS whitespace, so every
+# capability-free gate parsed its own command as its capability list. The plan
+# is now split with cut, which does not collapse empty fields, and this check is
+# fatal rather than forgiving.
+known_cap() {
+  case "$1" in
+    mpirun|p4est) return 0 ;;
+  esac
+  echo "validation/run.sh: INTERNAL ERROR: unknown capability [$1] in the" >&2
+  echo "collected plan. This script and validation/collect.py disagree; refusing" >&2
+  echo "to report a skip (or a pass) over it." >&2
+  exit 70
 }
 
 SKIPPED=""
@@ -139,6 +149,7 @@ while IFS= read -r line; do
   reason=""
   if [ -n "${caps:-}" ]; then
     for cap in $(echo "$caps" | tr ',' ' '); do
+      known_cap "$cap"
       why="$(missing_cap "$cap")"
       if [ -n "$why" ]; then
         if [ -n "$reason" ]; then reason="$reason; "; fi
@@ -161,7 +172,7 @@ while IFS= read -r line; do
   echo "--- running: $ids"
   echo "    $command"
   if [ "${VALIDATION_DRY_RUN:-0}" = 1 ]; then
-    DRY=1
+    :   # printed above; deliberately not executed
   else
     bash -c "$command" </dev/null
   fi
