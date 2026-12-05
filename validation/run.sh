@@ -110,9 +110,22 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
+  # NOT RUN HERE either, for exactly the same reason: the `ausm_plus_up` entry
+  # (examples/bench_ausm_plus_up, AUSM+-up vs HLLC on the low-Mach vortex, the
+  # carbuncle pair and the Billig standoff). Its declared and reproduced result
+  # also CONTAINS FAILS -- the Quirk duct, and the low-Mach vortex at CFL 0.3 --
+  # and its cases also exit 0 on a FAIL. Run it on demand:
+  #   python3 examples/bench_ausm_plus_up/sweep.py --build
+  #   python3 examples/bench_ausm_plus_up/sweep.py --run
+  #   python3 examples/bench_ausm_plus_up/sweep.py --plot
+  # That benchmark's Sod/Toro arm IS run here: it lives in
+  # crates/cfd_solver/tests/sod_exact_convergence.rs and is covered by the
+  # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
+  # against the same band on the same grids.
+  #
+  # These TWO manifest entries are the only ones run.sh skips by design; both
+  # are flagged there with `run_by_run_sh = false`, so the two files can be
+  # checked against each other without reading this comment.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
