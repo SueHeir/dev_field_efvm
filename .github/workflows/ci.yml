@@ -192,6 +192,19 @@ jobs:
         working-directory: dev_field_efvm
         run: python3 -I tools/test_compare_audit_records.py
 
+      # tools/record_declarations.py reads what every committed record declares
+      # about the architecture, host and stop condition it was produced under.
+      # The audit's most load-bearing rule is "rebuild leg A on the architecture
+      # the record declares", and this is the only thing that checks the rule is
+      # checkable at all. Its tests include one assertion about the REAL tree --
+      # that exactly one committed directory mixes architectures
+      # (examples/bench_sedov_blast/out) -- so if a new benchmark commits an
+      # arm64 record beside an x86_64 one in the same directory, CI says so
+      # instead of the next auditor discovering it after a wasted leg.
+      - name: Unit-test the record-declaration census
+        working-directory: dev_field_efvm
+        run: python3 -I tools/test_record_declarations.py
+
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
         run: cargo test --workspace
