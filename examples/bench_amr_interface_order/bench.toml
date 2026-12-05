@@ -1,0 +1,148 @@
+# Registry fragment for examples/bench_amr_interface_order/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, the full
+# nine-item weakness list and the `measured` provenance are the
+# [[validation]]/[[verification]] entry at the bottom of this same file, under the
+# `manifest_id` below -- they moved out of validation/manifest.toml so that adding
+# a benchmark touches only this directory. The long write-up is
+# examples/VERIFICATION.md.
+#
+# Every number and every band in the row below is read out of this benchmark's
+# own committed out/json/results.json at generate time, and the PASS/FAIL word is
+# DERIVED from those bands (`verdict kind = "bands"`), not declared. That matters
+# more here than on a passing bench: this row's recorded verdict is FAIL -- the
+# `first_order` CONTROL ladder misses a band declared before the first run and
+# deliberately not widened -- while the CLAIM UNDER TEST (does MUSCL keep its 2nd
+# order across a 2:1 coarse/fine AMR seam?) passes. Deriving the word means
+# nobody can quietly turn that FAIL into a PASS by editing this table, and means
+# the table goes red by itself if the muscl_mc ladders ever regress.
+#
+# The six gated orders are addressed through `ladders_by_key`, not through the
+# `ladders` LIST, because a JSON path into a list is a positional index and would
+# silently point at a different ladder if main.rs's loop order changed.
+# `band_center` / `band_tol` are the same band as `band_lo` / `band_hi` in the
+# centre + half-width form `center` + `band` compares against; main.rs computes
+# them from lo and hi, so there is still exactly one place the band is written.
+
+[bench]
+name = "bench_amr_interface_order"
+
+[[row]]
+manifest_id = "amr_interface_order"
+table = "verifications"
+label = '''[bench_amr_interface_order](bench_amr_interface_order/README.md)'''
+col2 = '''order of accuracy of MUSCL reconstruction across a 2:1 coarse/fine AMR seam on a p4est forest (exact smooth entropy wave; uniform-fine and uniform-coarse mesh controls, and the whole ladder repeated with reconstruction OFF) — written up in [VERIFICATION.md](VERIFICATION.md)'''
+col3 = '''full, needs p4est (elizabeth-hpc only — no p4est on the Macs)'''
+evidence = "json"
+result = '''{verdict} ({gates.in_band} of {gates.total} gated ladders in band) — **the claim under test PASSES**: `muscl_mc` fits L1 order {mc_if:.3f} across the 2:1 seam against band [{mc_lo:g}, {mc_hi:g}] (design order {mc_design:g}), versus {mc_uf:.3f} and {mc_uc:.3f} on the two uniform-mesh controls, so the seam costs no measurable order. **The FAIL is the `first_order` CONTROL**, which misses [{fo_lo:g}, {fo_hi:g}] in all three configurations ({fo_uf:.3f} uniform_fine / {fo_uc:.3f} uniform_coarse / {fo_if:.3f} interface) — a band mis-specified for the chosen four-rung ladder, recorded and NOT widened.'''
+
+[row.verdict]
+kind = "bands"
+
+# ── the claim under test: MUSCL + monotonized-central, design order 2 ────────
+[row.value.mc_if]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.fitted_order"
+band = "ladders_by_key.muscl_mc_interface.band_tol"
+center = "ladders_by_key.muscl_mc_interface.band_center"
+
+[row.value.mc_uf]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_uniform_fine.fitted_order"
+band = "ladders_by_key.muscl_mc_uniform_fine.band_tol"
+center = "ladders_by_key.muscl_mc_uniform_fine.band_center"
+
+[row.value.mc_uc]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_uniform_coarse.fitted_order"
+band = "ladders_by_key.muscl_mc_uniform_coarse.band_tol"
+center = "ladders_by_key.muscl_mc_uniform_coarse.band_center"
+
+# ── the control: reconstruction OFF, design order 1 ─────────────────────────
+[row.value.fo_if]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_interface.fitted_order"
+band = "ladders_by_key.first_order_interface.band_tol"
+center = "ladders_by_key.first_order_interface.band_center"
+
+[row.value.fo_uf]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_uniform_fine.fitted_order"
+band = "ladders_by_key.first_order_uniform_fine.band_tol"
+center = "ladders_by_key.first_order_uniform_fine.band_center"
+
+[row.value.fo_uc]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_uniform_coarse.fitted_order"
+band = "ladders_by_key.first_order_uniform_coarse.band_tol"
+center = "ladders_by_key.first_order_uniform_coarse.band_center"
+
+# ── the band endpoints and design orders, for display only ──────────────────
+# Not gated (the six values above carry the gates); these exist so the row can
+# print the band it was judged against instead of a retyped copy of it.
+[row.value.mc_lo]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.band_lo"
+gated = false
+
+[row.value.mc_hi]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.band_hi"
+gated = false
+
+[row.value.mc_design]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.design_order"
+gated = false
+
+[row.value.fo_lo]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_interface.band_lo"
+gated = false
+
+[row.value.fo_hi]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_interface.band_hi"
+gated = false
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ───────────────────────
+[[verification]]
+id = "amr_interface_order"
+order = 275          # slot in the generated index; ties break by id
+requires_caps = ["p4est"]
+mode = "full"
+kind = "sweep-script"
+example = "bench_amr_interface_order"
+features = ["mpi_backend"]
+requires = ["p4est via P4EST_PREFIX (the mpi_backend feature pulls field_p4est)"]
+command = "examples/bench_amr_interface_order/sweep.py --build && examples/bench_amr_interface_order/sweep.py --run && examples/bench_amr_interface_order/sweep.py --plot"
+# ONE OF THE ENTRIES validation/run.sh DOES NOT RUN, and like `riemann_suite`
+# that is not an oversight: the binary exits 1 on a band violation, and one of
+# its six gated ladders -- the `first_order` CONTROL -- is a recorded FAIL (see
+# `measured`). run.sh is a `set -e` gate whose contract is "non-zero exit = a
+# number left its band", so wiring this in would wedge the whole set red forever
+# on a result that is the deliverable. The per-ladder verdicts live in
+# examples/bench_amr_interface_order/out/json/results.json, which is committed,
+# and `sweep.py --plot` regenerates the README tables and all three plots from it
+# alone. It also needs p4est, which neither Mac has. See the MEMBERSHIP BOUNDARY
+# paragraph at the top of this file for the full list of flagged entries, and
+# validation/run.sh, which records the same absence from its own side.
+run_by_run_sh = false
+run_by_run_sh_reason = "Exits 1 on the recorded FAIL of its `first_order` control band, which under run.sh's `set -e` contract would wedge the whole set red on a result that is the deliverable. Needs p4est (elizabeth-hpc only). Run it on demand: examples/bench_amr_interface_order/sweep.py --build && --run && --plot; `--plot` alone re-gates from the committed results.json."
+
+expected_result = "PASS on the 3 muscl_mc ladders (the claim under test); FAIL, recorded not re-baselined, on the 3 first_order control ladders"
+tier_of_evidence = "self-consistency (code order-of-accuracy verification against an exact solution of the governing equations -- it says the discretization converges at its formal order, NOT that the physics matches any measurement)"
+reference = "None external in the validation sense. The exact solution is a smooth constant-pressure entropy (contact) wave of the compressible Euler equations, rho(x,t) = rho0 + A exp(-0.5 ((x - x0 - u0 t)/sigma)^2) at constant p and u; LeVeque, Finite Volume Methods for Hyperbolic Problems, Cambridge 2002, DOI 10.1017/CBO9780511791253. The SAME exact solution the uniform-grid gate periodic_advected_pulse already uses, deliberately, so the uniform ladders here check against an existing gate rather than only against themselves. Runs on a real field_p4est::ForestMesh; MusclPlugin is instantiated at ForestMesh with no change to FIELD -- ForestMesh already implements field_core::CartesianMesh at the pinned commit 8732e027 (crates/field_p4est/src/mesh.rs:408)."
+checks = [
+  "3 configurations x 3 schemes x a 4-rung ladder n = 64, 128, 256, 512, all on a p4est forest, single rank. uniform_fine = 2n trees at level 0; uniform_coarse = n trees at level 0; interface = n trees at level 0 with everything at x < 0.5 refined to level 1, giving ONE planar 2:1 seam normal to the flow, spanning the full cross-section, with each coarse cell on it abutting FOUR finer cells (the axis_neighbors 4-slice path). The smooth feature starts at x = 0.25, ends at x = 0.75, and crosses the seam at t_final/2",
+  "GATED: fitted L1 order of muscl_mc (MUSCL + monotonized-central) in [1.80, 2.30] against design order 2, in all three configurations, with monotone L1 decrease. 1.80 is the same threshold as the uniform-grid gate crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs",
+  "GATED: fitted L1 order of first_order (piecewise-constant Rusanov) in [0.80, 1.25] against design order 1, in all three configurations. This is the CONTROL -- running the whole ladder with reconstruction off is what attributes an order loss to the interface rather than to the scheme",
+  "NOT GATED, reported: muscl_minmod. cfd_solver's own documentation states minmod zeroes the slope at every smooth extremum and degrades the formal 2nd order to ~1.6 in L1 on smooth flow, so there is no clean design order to gate",
+  "NOT GATED, reported, with its discrimination rule declared BEFORE it was first measured: Linf over a +/-2-coarse-cell band about the seam at t_final/2, with the feature centred ON the seam. Order ~2 => the reconstruction keeps its 2nd order locally at the seam; order ~1 => it degrades locally and a 2nd-order global L1 would be a measure effect (the seam is a codim-1 set) rather than local accuracy",
+  "errors are taken against the exact CELL AVERAGE by 5-point Gauss-Legendre, not the centroid value (whose h^2 rho''/24 offset is itself O(h^2), the same order as the error under test), and the initial condition is seeded from the same cell averages",
+  "fixed, h-proportional, even-numbered timestep so every rung lands exactly on t_final with no final-step overshoot and the mid-run snapshot lands on a completed step",
+]
+measured = "Run 2026-12-05 on elizabeth-hpc (Linux x86_64, release, single rank) through the fleet queue -- NOT the Macs, which have no p4est install (re-checked by mac-run on mini-2 the same day: no p4est.h under /opt/homebrew/include, /usr/local/include or $HOME/.local, even though its login shell exports a P4EST_PREFIX; mini-1 unreachable, cargo -V timing out). 36 gated cases + 6 diagnostic cases, 336.9 s in one process. Re-run end-to-end after rebasing onto the `bench_cfl_consistency` landing, which rewrote cfl_generic_system: every field of all 42 cases reproduced BIT-IDENTICALLY (excluding only per-case wall clock) and the three committed PNGs regenerated byte-identically, as they must -- this benchmark pins fixed_dt, which short-circuits cfl_generic_system before any of the changed code runs. THE CLAIM UNDER TEST PASSES: muscl_mc fitted L1 order 1.942 on `interface`, versus 1.867 (uniform_fine) and 1.904 (uniform_coarse) -- the 2:1 seam costs no measurable order, and the interface ladder is not below either control. Interface L1 is bracketed by the two controls at every rung (n=512: 2.311e-5 fine < 5.445e-5 interface < 8.468e-5 coarse). The seam-local Linf order is likewise indistinguishable: 1.563 interface vs 1.535 / 1.635 uniform, so whatever makes that number ~1.55 instead of 2 is shared by the uniform meshes (an Linf-at-a-smooth-extremum effect under a TVD limiter) and is not a property of the seam. muscl_minmod, reported: 1.563 interface vs 1.638 / 1.507 uniform. RECORDED FAIL, NOT RE-BASELINED: the first_order CONTROL misses its [0.80, 1.25] band in all three configurations -- 0.671 (uniform_fine), 0.532 (uniform_coarse), 0.582 (interface). Diagnosis carried as a labelled non-gating extension of the control ladder to n = 1024, 2048: the successive-pair orders climb monotonically 0.382 -> 0.535 -> 0.679 -> 0.796 -> 0.881 -> 0.934 and have not reached 1 by n = 2048, i.e. Rusanov on a contact wave is too diffusive for this four-rung window to be asymptotic. The band was mis-specified for the chosen ladder; it was NOT widened and the ladder was NOT re-chosen. The muscl_mc conclusion does not depend on the control hitting its band, only on the three configurations agreeing within each scheme, and at first order they do (interface 0.582 sits between uniform_coarse 0.532 and uniform_fine 0.671, exactly as its half-fine/half-coarse mixture implies). Overall verdict FAIL, exit 1. REPRODUCED TWICE, on two successive rebases. First over the CFL unification (bench_cfl_consistency's shared cfl_generic_system formula): every field of all 42 cases bit-identical to the pre-rebase results.json, wall clock excluded, and the three PNGs byte-identical. Second over 126 FURTHER commits of main -- the per-bench registry that now generates VALIDATION.md, the conservative viscous energy flux in cfd_solver, the positivity/residual probes, cfd_steady and local time stepping, and cfd_output's movie recorder: re-run 2026-12-05 on elizabeth-hpc through the `sim` queue (the `build` queue was 18 jobs deep on 4 slots; a benchmark sweep is what `sim` is for), 360.0 s in one process, 42 of 42 cases and 714 compared fields with ZERO differences, all nine ladders and all nine seam-local orders and all three diagnostic ladders bit-identical, and the nine profile CSVs plus all three PNGs byte-identical. None of those commits should be able to reach this bench -- it is inviscid, pins fixed_dt and uses neither cfd_steady nor cfd_output -- and that is now checked rather than assumed. The only change to results.json across the second re-run is the ADDED ladders_by_key block, which examples/bench_amr_interface_order/bench.toml addresses so the generated VALIDATION.md row cannot be pinned to a positional index into the ladders list. REPRODUCED A THIRD TIME over 14 further commits of main, this time after a forced code change: cfd-efvm-muscl-config-flag-and-clippy-retry deleted SolverConfig::muscl (dead everywhere, this bench included -- spatial order is which flux plugin is added, never a config bool) and added a pinned clippy gate. After dropping the field and fixing six clippy errors in main.rs (one literal_string_with_formatting_args, five write_with_newline; all style-only), the matrix was re-run again: 42 of 42 cases and 714 compared fields identical, every ladder identical, nine profile CSVs and three PNGs byte-identical, and results.json differing from the previous run only in the 42 per-case wall clocks. Clippy exits 0 on BOTH the serial graph (the CI gate) and the mpi_backend graph, which the CI gate does not cover and where this bench lives; note that the gate's stated reason for excluding mpi_backend -- that no reachable host has p4est -- is out of date, since elizabeth-hpc has one at $HOME/.local/p4est-validation and every run recorded here used it."
+weakness = "Nine, in full in examples/bench_amr_interface_order/README.md Sec. 6; the load-bearing ones. (1) ONE SEAM ORIENTATION: a single plane normal to the flow, with the feature's gradient normal to it. A seam parallel to a strong gradient, an angled seam, a corner of three seams, and a cell with different levels on two different axes are all untested -- the axis_neighbors 4-slice path is exercised, the 2-axis and 3-axis mixed-level stencils are not. (2) QUASI-1D: the solution is y/z-invariant by construction, so the y and z slopes are identically zero everywhere and only the x stencil is loaded. (3) uniform_coarse is NOT an independent ladder -- uniform_coarse at n is literally the same mesh as uniform_fine at n/2 and the L1 values agree to every printed digit, so there are two distinct mesh families here, not three (the agreement is a useful determinism check on the harness, and that is all it is). (4) STATIC refinement only: nothing here covers a dynamic regrid or the solution-transfer operator. (5) SINGLE RANK: a seam straddling an MPI partition takes the `axis_neighbors => empty slice => 1st order on that axis` fallback, which this benchmark never reaches; p4est_multirank gates cross-rank C/F geometry and conservation, not order. (6) NOISE FLOOR: the far-field residual sits at ~1.0e-6 and does NOT fall with h (a fixed artefact of the zero-gradient x faces), while the finest uniform_fine L1 is 2.31e-5 -- only ~23x above it. One more rung would measure the boundary treatment rather than the reconstruction, which is why the ladder stops at n = 512. (7) Rusanov only; no HLLC, and no claim about any reconstruction above 2nd order. (8) muscl_mc fits 1.87-1.94, not 2.00, even on a uniform mesh, so the absolute claim should be read as 'at least 1.8, consistent with 2', not '2.00'. (9) The wave is smooth everywhere by construction; a DISCONTINUITY crossing a seam is a different and untested question. Separately: this result does NOT reproduce the degradation asserted by cfd_solver's own MusclSlopes doc comment ('at a coarse/fine seam it degrades toward 1st-order'); that caveat is unconfirmed where it has now been looked for, and weaknesses (1) and (2) are exactly the places it might still hold."

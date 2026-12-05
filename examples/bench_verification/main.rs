@@ -261,9 +261,6 @@ impl Scheme {
             Scheme::MusclMonotonizedCentral => "muscl-hllc-mc",
         }
     }
-    fn is_muscl(self) -> bool {
-        matches!(self, Scheme::MusclMinmod | Scheme::MusclMonotonizedCentral)
-    }
 }
 
 /// Assemble the inviscid Euler solver on a uniform mesh with the given scheme,
@@ -308,7 +305,6 @@ fn uniform_app(
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: scheme.is_muscl(),
         }));
     app.prepare();
     app
@@ -724,7 +720,6 @@ mod mpi_gates {
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         });
         app.add_resource(bcs);
         register_field_data!(app, CfdState::default());

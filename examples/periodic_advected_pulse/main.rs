@@ -10,8 +10,8 @@ use cfd_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugi
 use cfd_eos::{Eos, IdealGas};
 use cfd_output::write_vtk;
 use cfd_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
-    SolverState,
+    advance_to_time_target, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
@@ -96,9 +96,11 @@ fn run_case(cfg: &Config, n: usize) -> (f64, f64, App) {
         "rusanov" => FluxPlugin::<UniformMesh>::rusanov(),
         s => panic!("unknown flux scheme {s:?}"),
     };
-    let (integrator, n_sub) = match cfg.run.integrator.as_str() {
-        "rk3" => (IntegratorPlugin::rk3(), 3),
-        "euler" => (IntegratorPlugin::euler(), 1),
+    // No `n_sub` here any more: `advance_to_time_target` reads the substep count
+    // off the registered integrator, so the driver cannot fall out of step with it.
+    let integrator = match cfg.run.integrator.as_str() {
+        "rk3" => IntegratorPlugin::rk3(),
+        "euler" => IntegratorPlugin::euler(),
         s => panic!("unknown integrator {s:?}"),
     };
 
@@ -113,19 +115,25 @@ fn run_case(cfg: &Config, n: usize) -> (f64, f64, App) {
             cfl: cfg.run.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
-        }));
+        }))
+        // Land on t_final EXACTLY — see the note in examples/isentropic_vortex:
+        // the old loop overshot by up to one dt, and dt shrinks with N, so the
+        // three rungs of this ladder stopped at three different physical times.
+        .add_plugins(TimeTargetPlugin::new(cfg.run.t_final));
     app.prepare();
     let initial_mass = total_mass(&app);
 
-    loop {
+    let steps = advance_to_time_target(&mut app);
+    {
         let t = app.get_resource_ref::<SolverState>().unwrap().time;
-        if t >= cfg.run.t_final {
-            break;
-        }
-        for _ in 0..n_sub {
-            app.run();
-        }
+        let tol = TimeTarget::default_tol(cfg.run.t_final);
+        assert!(
+            (t - cfg.run.t_final).abs() <= tol,
+            "N={n}: landed at t = {t:.17e}, not t_final = {:.17e} (off by {:.3e}, \
+             tolerance {tol:.3e}) after {steps} steps",
+            cfg.run.t_final,
+            t - cfg.run.t_final,
+        );
     }
 
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();

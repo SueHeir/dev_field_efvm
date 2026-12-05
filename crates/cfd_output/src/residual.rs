@@ -83,7 +83,7 @@ impl DensityResidualMonitor {
     /// (`bench_carbuncle` also samples the final step, whatever it is) ORs this
     /// with them and calls [`sample`](Self::sample) directly.
     pub fn due(&self, step: u64) -> bool {
-        self.every > 0 && step % self.every == 0
+        self.every > 0 && step.is_multiple_of(self.every)
     }
 
     /// Record `values` as the current field and return the RMS difference from

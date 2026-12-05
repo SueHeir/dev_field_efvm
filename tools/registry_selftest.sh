@@ -72,7 +72,7 @@ nc() {
 # The bug this whole generator exists to stop: a benchmark lands and the index
 # does not know it. bench_local_time_stepping did exactly this on 2026-12-05.
 nc "bench_* directory with no fragment"   examples/bench_oblique_shock/bench.toml MOVE
-nc "result JSON not in the tree"          examples/bench_oblique_shock/results/onepoint_m3_t20_n64.json MOVE
+nc "result JSON not in the tree"          examples/bench_riemann_suite/results.json MOVE
 nc "band path absent from result JSON"    examples/bench_riemann_suite/bench.toml \
    's{band\.shock_position_cells}{band.shock_position_cells_typo}'
 nc "gated value with no recorded band"    examples/bench_oblique_shock/bench.toml \
@@ -83,12 +83,20 @@ nc "agg filter selects nothing"           examples/bench_riemann_suite/bench.tom
    's{where_not = \{ l1_verdict = "PASS" \}\nop = "min"}{where = \{ l1_verdict = "NOSUCH" \}\nop = "min"}'
 nc "quoted literal left the write-up"     examples/bench_riemann_suite/bench.toml \
    's{pass monotone refinement everywhere}{pass monotone refinement in every case}'
-# The membership boundary: run.sh and the manifest must agree on how many
-# entries run.sh skips by design, and that count went stale three times.
+# The membership boundary. run.sh no longer carries a LIST of the gates it
+# skips -- it prints them from the collected plan, so it cannot name a stale one
+# -- but three files still state the COUNT, and that count went stale three
+# times before it was gated. One control per file that states it, plus one for
+# the other half of the boundary: the reason has to travel with the entry, as
+# data run.sh can print, or run.sh has nothing to say about a gate it skipped.
 nc "manifest understates the skip count"  validation/manifest.toml \
-   's{validation/manifest\.toml   # -> 6}{validation/manifest.toml   # -> 5}' check
-nc "run.sh stops naming a skipped entry"  validation/run.sh \
-   's{`local_time_stepping_equivalence` \(examples/bench_local_time_stepping\)}{(an entry this comment no longer names)}' check
+   's{validation/rows/\*\.toml \| wc -l   # -> 8}{validation/rows/*.toml | wc -l   # -> 7}' check
+nc "run.sh understates the skip count"    validation/run.sh \
+   's{validation/rows/\*\.toml \| wc -l   # -> 8}{validation/rows/*.toml | wc -l   # -> 9}' check
+nc "CONTRIBUTING understates the count"   CONTRIBUTING.md \
+   's{validation/rows/\*\.toml \| wc -l   # -> 8}{validation/rows/*.toml | wc -l   # -> 6}' check
+nc "flagged entry loses its reason"       examples/bench_carbuncle/bench.toml \
+   's{^run_by_run_sh_reason = """}{unread_run_by_run_sh_reason = """}m' check
 
 $PY tools/registry.py check >/dev/null 2>&1
 rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX")"

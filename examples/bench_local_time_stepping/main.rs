@@ -380,7 +380,6 @@ fn build_wedge(
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl,
         }))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::every_step())
         .add_plugins(SteadyStopPlugin::new(crit));
@@ -536,7 +535,6 @@ fn build_billig(
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::every_step())
         .add_plugins(SteadyStopPlugin::new(crit));
@@ -656,7 +654,6 @@ fn build_stiff(
             cfl,
             fixed_dt: None,
             viscous: true,
-            muscl: false,
         }))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::every_step())
         .add_plugins(SteadyStopPlugin::new(crit));
@@ -786,7 +783,6 @@ fn build_sod(n: usize, cfl: f64, lts: Option<LocalTimeStepConfig>) -> (App, Cons
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::every_step());
     if let Some(cfg) = lts {

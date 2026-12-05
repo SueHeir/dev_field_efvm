@@ -55,7 +55,6 @@ fn main() {
                 cfl: 0.4,
                 fixed_dt: None,
                 viscous: false,
-                muscl: false,
             }),
     );
     app.prepare();

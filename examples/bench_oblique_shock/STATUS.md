@@ -167,3 +167,183 @@ track, so this branch will be behind again by the time it is reviewed. That is
 expected; what matters is that the two registry files it edits were reconciled
 by hand once, and that both reconciliations keep every other benchmark's entry
 byte-identical.
+
+---
+
+# Attempt 5 — `cfd-efvm-oblique-shock-mach-theta-matrix` (2026-12-05)
+
+Written **before the first build of this attempt**, as the rule above requires,
+and updated in place as each stage lands.
+
+## What this attempt is
+
+The next rung on the gate that `cfd-efvm-oblique-shock-one-point` landed as one
+point (PR #31). It **adds no physics and changes no band**. B1–B8 are exactly
+the bands of §5 of the README, applied unchanged to every new case; the solver,
+the reference relations and the β extraction are the landed ones.
+
+What it adds is *coverage*, sized in advance:
+
+| | |
+|---|---|
+| Mach–θ matrix | M₁ ∈ {2, 3, 5} × θ ∈ {10, 20}°, **one** resolution (n_x = 64) — 6 cases |
+| grid ladder | **four** levels, n_x ∈ {64, 96, 128, 192}, on the already-gated point (M=3, θ=20°) **only** |
+| near-detachment | **exactly one** point: M = 3, θ = 33.39° = 0.98 θ_max. Reported honestly as its own entry — a FAIL, or "not converged in N steps" with the residual history published, **is** the deliverable there. No band is widened for it, and it is excluded from no total. |
+| stopping rule | still a fixed RK3 step budget, plus a **hard per-case wall-clock cap** that sets `stop_reason = wall_clock_cap` (B8 then fails, by design) |
+| references | Anderson2006 2nd ed. by equation number, as before — Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8). Nothing from `benchmarks.csv`, nothing from memory. |
+
+## The budget, measured before launching anything
+
+`size_cases.py` derives every case's step count and wall-clock cap from the
+landed JSON and writes `cases.tsv`. Nothing downstream picks a budget.
+
+* Settling time: every case gets **the same 20.5918 streamwise flow-throughs**
+  the landed run recorded (`run.flow_throughs`) — the budget over whose last
+  quarter β moved 1.49e-05°.
+* Converted to steps through the solver's own CFL rule,
+  `dt = CFL·dx / (V₁(cos θ + sin θ) + 3a₁)`, which is **checked against the
+  landed run and predicts its 8000 steps to better than one step** and its
+  `sim_time` to 1e-4 relative. That check is an assert in `size_cases.py`.
+* Cost: 5.742e-07 s per cell-step, from the landed `wall_secs` on
+  Elizabeths-Mac-Mini. Predicted total for all 11 cases: **384 s serial**
+  (6.4 min). Caps are 8× the prediction, floor 60 s.
+
+| group | cases | steps | predicted |
+|---|---|---|---|
+| matrix (n_x = 64) | 6 | 5883 – 9754 | 61 s |
+| ladder (M=3, θ=20°) | 4 | 8000 – 24000 | 308 s |
+| near-detachment | 1 | 9413 | 15 s |
+
+## Hosts
+
+`mac-run --status` at the start of this attempt:
+
+```text
+mini-1   BAD   active=-/4 cargo -V failed/hung: timeout
+mini-2   OK    active=4/4
+```
+
+**mini-1 is still wedged** — the `_dyld_start` launcher failure recorded in the
+mac-fleet skill for 2026-12-04, now several sessions old. So the split across
+two Macs this goal asks for is **not available**: everything runs on **mini-2**,
+said here rather than quietly halving the matrix. Build once on mini-2, then
+every case with `--no-sync` against that one build.
+
+## Stage log
+
+Checked only once the stage has actually happened. Anything still unchecked when
+this file is read is, by construction, what did not happen.
+
+- [x] **T0** STATUS written, case table sized from the landed JSON, before any build.
+- [x] **T1** `--max-secs` wall-clock cap + `wall_clock_cap` stop reason added to `main.rs`.
+- [x] **T2** release build + unit tests on mini-2.
+- [x] **T3** matrix (6 cases) run; one JSON written the moment each case ends.
+- [x] **T4** ladder (4 cases) run.
+- [x] **T5** near-detachment case run.
+- [x] **T6** `sweep.py` regenerated RESULTS.md + plots over all cases.
+- [x] **T7** README STATUS, VALIDATION.md row updated; committed and pushed.
+
+## Outcome — attempt 5
+
+**GATE PASS: 10/10 gated cases, 8/8 bands each.** 6-case Mach–θ matrix at
+n_x = 64 + a 4-level grid ladder (n_x = 64, 96, 128, 192) at M₁ = 3, θ = 20°.
+The near-detachment probe at θ/θ_max = 0.98 **also passed 8/8** and stays a
+probe, per the declaration in README §5.1 written before it ran.
+
+All eleven cases ran on **mini-2 only** — mini-1 was `BAD` at the start and
+still is (`_dyld_start` launcher wedge, several sessions old), so the two-Mac
+split this goal asked for was unavailable. Said here rather than the matrix
+being quietly halved. 11 cases, 0 failures, no case hit its wall-clock cap,
+every `stop_reason` is `fixed_step_budget`. Predicted 384 s serial; actual
+626 s across three concurrent jobs on one Mac.
+
+### The three things the verdicts do not say
+
+Published in RESULTS.md §1.1 and §2.1, computed from the JSONs by
+`sweep.py:credibility()`, **and none of them moved a band**:
+
+1. **At M₁ = 5 band B1 is inside the detector's own noise.** The β extraction
+   spans 1.012° (θ = 10°) and 1.064° (θ = 20°) over its settings — 4× the 0.25°
+   band. `matrix_m5_t20_n64` is the worst gated case and clears B1 by 8 %. The
+   cause is mechanical: `main.rs` clamps the domain at a 24-row floor, and at
+   M₁ = 5 the wave is shallow enough that both cases hit it. A B1 PASS there
+   does not establish β to 0.25°.
+2. **The ladder's β slope is not an order of accuracy.** |Δβ| falls 0.0228° →
+   0.0007° over n_x 64 → 192, apparent p = 2.99 — but 0 of 4 levels have |Δβ|
+   above that level's own detector spread, and the spread is itself falling at
+   p = 3.88. The usable convergence result is the post-shock jumps (area
+   averages, no detector sensitivity): p = 1.33 / 1.93 / 1.71, between 1 and 2,
+   which is what a captured-shock-dominated error on MUSCL + TVD-RK3 should
+   give. Reported, not gated.
+3. **The residual floor gets 13.5× *worse* with refinement** (2.63e-04 at
+   n_x = 64 against 3.56e-03 at n_x = 192). That is the leading-edge corner
+   singularity measured directly — it has no length scale, so refining puts the
+   same unresolved feature in smaller cells. It also vindicates the one-point
+   attempt's refusal of a residual-target stopping rule: the target the coarsest
+   level reaches, the finest cannot.
+
+On the probe: it passes, but its β was still **rising monotonically** at the
+budget's end, its residual minimum is on the very last step, and the wave took
+56 % of the budget to first enter B1. It is called settled only because its
+drift is 2.3× below its own 0.108° spread — not the sense in which the gated
+cases are settled. Budget not extended.
+
+### Continuity
+
+`ladder_m3_t20_n064` re-ran the landed one-point case's exact parameters;
+measured β differs from the committed landed value by **0.000e+00°**, so the
+`--max-secs` backstop added here changed no physics. Unit tests 12/12 and
+`cargo build --release --workspace` both green on mini-2 against the final tree.
+
+### One thing this attempt could NOT do
+
+`python3 tools/registry.py index`, which generates `examples/VALIDATION.md`,
+**does not run on `main`** — it exits fatal on two *other* benchmarks:
+`examples/bench_prandtl_meyer/` has no `bench.toml` fragment at all, and
+`examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from a
+README that now says `"71 of 71"`. Neither is this benchmark's entry, so neither
+was touched. This benchmark's fragment **was** rewritten and verified to
+generate correctly (in a scratch copy of the tree with throwaway stubs for those
+two, never committed), and the generated row was then applied to
+`examples/VALIDATION.md` by hand — the only edit to that file, which also drops
+a stale duplicate of this benchmark's own row. Both generator blockers are
+reported as follow-ups.
+
+### The gate was proven able to go red
+
+A gate that has never been seen to fail is a gate on nothing, so all four
+declared failure modes were forced on a scratch copy of this directory (never
+committed) and `sweep.py` behaved exactly as §5 and §5.1 say it should:
+
+| forced fault | printed | exit |
+|---|---|---|
+| a **gated** case's `error.beta_deg` pushed to 0.9° (band 0.25°) | that case FAIL 7/8, failed=B1 | **1** |
+| the **probe's** `error.beta_deg` pushed to 0.9° | probe FAIL 7/8, failed=B1, **GATE still PASS** | **0** |
+| a gated case's JSON deleted | GATE FAIL, the case listed as NOT RUN / WITHHELD | **1** |
+| a gated case's `stop_reason` set to `wall_clock_cap` | that case FAIL 7/8, failed=**B8** | **1** |
+
+The second row is the §5.1 declaration working in both directions: the probe's
+verdict is printed and recorded whatever it is, and it moves no exit code. The
+fourth is the `--max-secs` backstop working as designed — a capped run fails
+B8 rather than passing as if it had run its budget.
+
+### Re-verified on the merged tree, after `main` changed the solver API
+
+`origin/main` moved eight commits under this branch while it ran, including
+`SolverConfig::muscl`'s deletion — a change to an API this benchmark's driver
+uses. So the merge was not taken on trust:
+
+* `cargo build --release --bin bench_oblique_shock` and
+  `cargo test --release --bin bench_oblique_shock` on the **merged** tree:
+  build 0, **12 passed, 0 failed**, on mini-2.
+* **All eleven cases were re-run end to end on the merged tree** into
+  `results_recheck/` and compared leaf-by-leaf with the committed JSONs:
+  **17 540 of 17 540 values are identical**, with only `run.wall_secs`,
+  `host`, `arch` and `max_secs` excluded from the comparison. The merge moved
+  no physics, and the march is deterministic across repeats.
+* `sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all four
+  plots **byte-identically** from the committed JSONs, exit 0.
+
+`results_recheck/` was deleted afterwards, locally and on the Mac: it is
+evidence that the committed numbers reproduce, not a second set of results to
+commit.

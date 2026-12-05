@@ -58,9 +58,9 @@ The crate split mirrors the physics responsibilities:
 | `cfd_eos` | equation of state and transport helpers |
 | `cfd_riemann` | inviscid numerical fluxes |
 | `cfd_boundary` | boundary-condition traits and registry |
-| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire |
+| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire, exact-time landing (`TimeTarget`) |
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
-| `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
+| `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, requested-time snapshots, the long-run benchmark case recorder (`bench`), and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
 | `cfd_diag` | shock/contact/front locators, with their measured sub-cell noise floor ([README](crates/cfd_diag/README.md)) |
 | `cfd_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
 | `test_cfd` | top-level bundle and p4est-oriented tests |

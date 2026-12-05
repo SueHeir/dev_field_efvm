@@ -129,12 +129,12 @@ Notes that save a review round:
   or because its one gated number is host-load sensitive — sets
   `run_by_run_sh = false`, `run_by_run_sh_reason` and `expected_result`.
   `run.sh` then prints it in the log, by name, with that reason and that
-  outcome, instead of a comment claiming it. Six entries are in that position
-  today; read `examples/bench_carbuncle/bench.toml` before adding a seventh.
+  outcome, instead of a comment claiming it. Eight entries are in that position
+  today; read `examples/bench_carbuncle/bench.toml` before adding a ninth.
   How many there are is a derived number, not a sentence:
 
   ```bash
-  grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 6
+  grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 8
   ```
 
   `tools/registry.py check` re-derives it and fails if this line, or the same

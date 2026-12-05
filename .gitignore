@@ -27,3 +27,6 @@ graphify-out/
 examples/*/out/**
 __pycache__/
 
+# Scratch log directory some verification re-runs write at the repo ROOT. Generic
+# (it is not under examples/ and no single benchmark owns it), so it stays here.
+verify-logs/

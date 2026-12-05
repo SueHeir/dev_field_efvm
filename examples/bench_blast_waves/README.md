@@ -178,6 +178,33 @@ record (step, t, cell, x, rho, p, u) written into each case's `.toml`. The scan
 asserts nothing; this benchmark decides that a violation is a FAIL, and the
 per-case numbers below are unchanged by the move.
 
+### 6 — the record itself
+
+All 15 cases stopped with `stop_reason = "reached_t_out"`, and every case landed on its requested output times to
+`snapshot_landing_err` = 0 — exactly, not within a tolerance.
+
+Those two keys in each case `.toml` are the gate's answer to the question "did
+this case finish, or did it merely stop?". The time loop carries a hard
+wall-clock cap (`[run].wall_cap_seconds`, 5400 s) checked **before**
+every step, so the cap bounds the loop rather than describing it, and a case that
+spends it records `stop_reason = "wall_clock_cap"` and is reported WITHHELD
+instead of being silently averaged into the ladder — gate check 3 refuses to
+score any case whose `stop_reason` is not `reached_t_out`. Every output file goes
+out through a temp name and a `rename`, so this gate and a concurrent `sweep.py`
+can never read a half-written case. Both come from `cfd_output::bench`
+([`crates/cfd_output/src/bench.rs`](../../crates/cfd_output/src/bench.rs)),
+harvested out of this benchmark and `bench_riemann_suite`.
+
+The exact-time landing is `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`,
+also harvested from here. The arithmetic is unchanged — this file still computes
+its own 1-D CFL `dt` (deliberately **not** the solver's structured CFL, which
+sums `(|u|+a)/dx` over all three axes and on this one-cell-thick tube would cut
+`dt` by about 3x) and injects it as `fixed_dt`; `TimeTarget` then applies the
+same `min(dt, next_target - t)` this loop used to apply inline. The twelve cheap
+ladder cases were run before and after the move and all 24 case and snapshot CSVs
+are byte-identical, so nothing in the numbers above moved with it; see
+[`docs/migrations/verification-time-target-2026-12-05.md`](../../docs/migrations/verification-time-target-2026-12-05.md).
+
 ## Weaknesses, stated plainly
 
 - **The wave positions are read off a printed figure.** The paper publishes this
@@ -247,12 +274,12 @@ cargo run --release -p dev_field_efvm --example blast_waves -- \
     examples/bench_blast_waves/config.toml --gate      # gate alone, from out/
 ```
 
-Wall times, for the record: 1449 s of CPU across 15 independent cases. The N = 12800 reference run alone is
-1186 s; the twelve ladder cases together are 18 s. The
-numbers committed with this README were produced on the Mac minis
-(aarch64-apple-darwin, release): the reference on mini-2, the 3200/6400
-reference-ladder pair and the whole ladder on mini-1, all through
-`~/projects/fleet/bin/mac-run`.
+Wall times, for the record: 1254 s of CPU across 15 independent cases. The N = 12800 reference run alone is
+956 s; the twelve ladder cases together are 30 s. The
+numbers committed with this README were produced on mini-2
+(Apple M6, aarch64-apple-darwin, release) through
+`~/projects/fleet/bin/mac-run`, all fifteen cases on the one host in a single
+job, which is why the wall times above are directly comparable to each other.
 
 `sweep.py` reloads every case CSV and recomputes the errors, orders, positions
 and peaks in its own Python implementation of the detection rule; it refuses to
@@ -303,6 +330,21 @@ reference: J. Comput. Phys. 54 (1984) 115-173, Sec. IVa/VIa, Fig. 2h + Table I
   [PASS] rusanov1 N=400: landed on t = 3.79999999999999991e-2 (target 0.038)
   [PASS] rusanov1 N=800: landed on t = 3.79999999999999991e-2 (target 0.038)
   [PASS] rusanov1 N=1600: landed on t = 3.79999999999999991e-2 (target 0.038)
+  [PASS] hllc1 N=200: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] hllc1 N=400: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] hllc1 N=800: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] hllc1 N=1600: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=200: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=400: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=800: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=1600: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=3200: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=6400: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] muscl_rk3 N=12800: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] rusanov1 N=200: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] rusanov1 N=400: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] rusanov1 N=800: stop_reason = reached_t_out (must be reached_t_out)
+  [PASS] rusanov1 N=1600: stop_reason = reached_t_out (must be reached_t_out)
 
 --- Reference convergence (muscl_rk3 at N = [3200, 6400, 12800] -> 12800) ---
   [ -- ] |rho_3200 - rho_12800| projected on N=200: 2.044465e-2

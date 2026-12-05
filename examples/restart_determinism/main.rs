@@ -136,7 +136,6 @@ mod rd {
             cfl: 0.2,
             fixed_dt: Some(2.0e-5),
             viscous: false,
-            muscl: false,
         }));
         app.prepare();
         app

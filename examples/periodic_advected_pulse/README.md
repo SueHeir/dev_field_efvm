@@ -7,7 +7,7 @@
 
 The left panel compares the measured L1 error with the declared first-order acceptance band (including the monotone-refinement check); the right panel compares each measured mass drift with its declared tolerance.
 
-Periodic FIELD wrap gate: fitted order 0.791 (independently recomputed 0.791) against 1.0 +/- 0.25, max mass drift 3.035e-14 <= 1.0e-12; PASS.
+Periodic FIELD wrap gate: fitted order 0.790 (independently recomputed 0.790) against 1.0 +/- 0.25, max mass drift 3.002e-14 <= 1.0e-12; PASS.
 
 ## Reference and limits
 

@@ -55,7 +55,6 @@ channel_height = 0.41
 
 [solver]
 cfl = 0.3
-muscl = false
 
 [sponge]
 # Downstream absorbing (fringe) layer over x in [x_start, 2.2] that relaxes the

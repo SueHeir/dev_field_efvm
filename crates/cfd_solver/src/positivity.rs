@@ -116,6 +116,13 @@ impl PositivityScan {
         if p < self.min_p {
             self.min_p = p;
         }
+        // The negation is load-bearing and is NOT a clumsy `<=`. Every
+        // comparison with NaN is false, so `!(rho > 0.0)` is true for NaN
+        // whereas `rho <= 0.0` is false for it. Taking clippy's
+        // `neg_cmp_op_on_partial_ord` suggestion here would make the tripwire
+        // stop firing on exactly the state it exists to catch: a run that has
+        // already gone non-physical and produced NaN. Allowed, not rewritten.
+        #[allow(clippy::neg_cmp_op_on_partial_ord)]
         let bad = !(rho > 0.0) || !(p > 0.0);
         if bad && self.first.is_none() {
             self.first = Some(record());

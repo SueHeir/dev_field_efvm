@@ -6,17 +6,32 @@
 # same file, under the `manifest_id` below -- they moved out of
 # validation/manifest.toml so that adding a benchmark touches only this directory.
 #
-# Every number comes from the committed results/onepoint_m3_t20_n64.json; every
-# band comes from the BAND_* constants at the top of this benchmark's own
-# sweep.py, which were "fixed BEFORE the case ran" (sweep.py's own words) and
-# are read here by AST rather than retyped. The verdict is DERIVED: PASS only
-# if each of those gated numbers is inside its band, so a drift flips this row.
+# Every number in the row below is READ, at generate time, out of a committed
+# result file in this directory, beside the band it is gated against; every
+# band is read by AST out of this benchmark's own sweep.py, where the BAND_*
+# constants are the ones the landed one-point gate (PR #31) fixed before its
+# run and that this attempt did NOT change. The verdict is DERIVED: PASS only
+# if each gated number is inside its band, so a drift flips this row.
+#
+# The row is now a TEN-case gate (6-cell Mach-theta matrix at n_x = 64 plus a
+# 4-level grid ladder at M=3, theta=20 deg), so most of what it quotes is an
+# aggregate over cases and cannot come from a single per-case JSON. It comes
+# from results/summary.json, which sweep.py writes in the same pass as
+# RESULTS.md and which copies/min/max/counts the per-case JSONs and nothing
+# else. The worst gated case is what is gated here: if the WORST case is in
+# band then all ten are, and quoting the worst is the honest summary of ten.
 #
 # Seven of the eight declared bands are gated here. The eighth, B5
 # (|theta(beta_meas) - theta|, the search-free inverse of Anderson Eq. 2.16),
-# is recomputed by sweep.py from `beta_deg` and is not stored in the JSON, so
+# is recomputed by sweep.py from `beta_deg` and is not stored in any JSON, so
 # this generator cannot read it; the row says so rather than claiming 8/8 on
 # seven numbers.
+#
+# The near-detachment case is NOT in any gated figure here. README section 5.1
+# declared it a probe before it ran: its eight bands are evaluated and
+# published like any other case's, but it does not gate. Its numbers appear in
+# the row as ungated values, so the reader sees the probe's result without the
+# gate's verdict depending on it.
 
 [bench]
 name = "bench_oblique_shock"
@@ -26,79 +41,156 @@ manifest_id = "bench_oblique_shock"
 table = "validations"
 label = '''[bench_oblique_shock](bench_oblique_shock/README.md)'''
 col2 = '''analytical (Anderson2006 2nd ed. Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8), by equation number)'''
-col3 = '''full (ONE case, one coarse grid, fixed step budget)'''
+# col3 is NOT run through the value formatter by registry.py, so it carries no
+# placeholders: every count in it is also stated, and read from the JSONs, in
+# `result` below, where a drift would show.
+col3 = '''full (10 gated cases: a Mach-theta matrix at one resolution + a 4-level grid ladder on one point; + 1 near-detachment probe, not gated)'''
 evidence = "json"
-result = '''{verdict} — {gates.in_band}/{gates.total} JSON-recorded bands (sweep.py gates an 8th, B5, which it recomputes from β and does not store); M={mach:g}, θ={theta:g}°, n_x={nx:g}, {steps:g} fixed RK3 steps: Δβ {beta_err:+.4f}° (band {beta_err.band:g}°), p₂/p₁ {p_err:+.3f}%, ρ₂/ρ₁ {rho_err:+.3f}%, M₂ {m2_err:+.3f}% (band {p_err.band:g}%). The β extraction spread, {spread:.3f}°, EXCEEDS Δβ and is the honest bar. ONE UNREFINED GRID — no grid-convergence claim.'''
+result = '''{verdict} — {gates.in_band}/{gates.total} JSON-recorded bands on the WORST of {gate_cases:g} gated cases, and {cases_all_pass:g}/{gate_cases:g} cases met all 8 (sweep.py gates an 8th band per case, B5, which it recomputes from β and does not store). Worst Δβ is {worst_beta:+.4f}° (band {worst_beta.band:g}°) at M₁={worst_mach:g}, θ={worst_theta:g}° — but the β detector's own spread THERE is {worst_spread:.3f}°, i.e. larger than the band itself, so that PASS does not establish β to {worst_beta.band:g}°; {n_noisy:g} of {gate_cases:g} gated cases are in that state and **{n_above_detector:g}** have Δβ above their own detector spread. Worst jump errors {worst_p:+.3f}% / {worst_rho:+.3f}% / {worst_m2:+.3f}% (band {worst_p.band:g}%). LADDER n_x {ladder_coarse:g}→{ladder_fine:g}: |Δβ| down to {finest_beta:.4f}° but the detector spread falls to {finest_spread:.4f}° with it, so the observed order is REPORTED NOT GATED; the residual floor gets **{floor_ratio:.1f}× WORSE** ({coarse_floor:.2e}→{fine_floor:.2e}) because the leading-edge corner has no length scale to refine. PROBE at θ/θ_max={probe_ratio:.2f}: {probe_bands:g}/8 bands, Δβ {probe_beta:+.4f}°, NOT part of the gate (README §5.1, declared before it ran) and its β was still rising at the budget's end. MESH-ALIGNED WALL — nothing here tests staircased or cut-cell geometry, at any resolution.'''
 
 [row.verdict]
 kind = "bands"
 
-[row.value.beta_err]
-file = "results/onepoint_m3_t20_n64.json"
-path = "error.beta_deg"
+# ── the gated quantities: the WORST gated case, against the unchanged bands ──
+[row.value.worst_beta]
+file = "results/summary.json"
+path = "worst_gated.abs_beta_err_deg"
 band_py = "sweep.py:BAND_BETA_DEG"
 
-[row.value.p_err]
-file = "results/onepoint_m3_t20_n64.json"
-path = "error.p2_over_p1_rel"
+[row.value.worst_p]
+file = "results/summary.json"
+path = "worst_gated.abs_p_err_rel"
 band_py = "sweep.py:BAND_P_REL"
-scale = 100.0         # the row quotes these four as percentages
+scale = 100.0         # the row quotes these three as percentages
 
-[row.value.rho_err]
-file = "results/onepoint_m3_t20_n64.json"
-path = "error.rho2_over_rho1_rel"
+[row.value.worst_rho]
+file = "results/summary.json"
+path = "worst_gated.abs_rho_err_rel"
 band_py = "sweep.py:BAND_RHO_REL"
 scale = 100.0
 
-[row.value.m2_err]
-file = "results/onepoint_m3_t20_n64.json"
-path = "error.m2_rel"
+[row.value.worst_m2]
+file = "results/summary.json"
+path = "worst_gated.abs_m2_err_rel"
 band_py = "sweep.py:BAND_M2_REL"
 scale = 100.0
 
-# B6 and B7: gated, and counted in {gates.in_band}, but not quoted in the row.
-[row.value.fit_r2]
-file = "results/onepoint_m3_t20_n64.json"
-path = "measured.shock_fit_r2"
+# B6 and B7 over the worst gated case: gated and counted, not quoted.
+[row.value.min_fit_r2]
+file = "results/summary.json"
+path = "worst_gated.min_fit_r2"
 band_py = "sweep.py:BAND_FIT_R2"
 cmp = "ge"
 
-[row.value.p_spread]
-file = "results/onepoint_m3_t20_n64.json"
-path = "measured.post_shock_p_rel_spread"
+[row.value.max_p_spread]
+file = "results/summary.json"
+path = "worst_gated.max_p_spread"
 band_py = "sweep.py:BAND_P_SPREAD"
 
-# B8: not a number, so it is a `check`, and it counts as a gate like the rest.
-[row.check.stop_reason]
-file = "results/onepoint_m3_t20_n64.json"
-path = "run.stop_reason"
-equals = "fixed_step_budget"
+# B8 is not a number, so it is a `check`. Every gated case must have ended on
+# the declared stopping rule; a case stopped by the wall-clock backstop or by a
+# non-physical state would show here.
+[row.check.gate_verdict]
+file = "results/summary.json"
+path = "gate.verdict"
+equals = "PASS"
 
-# Reported, not gated: the case's inputs, and the extraction spread that is the
-# honest bar on the beta number above.
-[row.value.spread]
-file = "results/onepoint_m3_t20_n64.json"
-path = "measured.beta_deg_extraction_spread"
+# ── counts and context: read, reported, not gated ────────────────────────────
+[row.agg.gate_cases]
+file = "results/summary.json"
+list = "cases"
+op = "count"
+where = { gated = true }
+
+[row.agg.cases_all_pass]
+file = "results/summary.json"
+list = "cases"
+op = "count"
+where = { gated = true, all_bands_pass = true }
+
+[row.agg.ladder_levels]
+file = "results/summary.json"
+list = "cases"
+op = "count"
+where = { group = "ladder" }
+
+[row.agg.n_above_detector]
+file = "results/summary.json"
+list = "cases"
+op = "count"
+where = { gated = true, beta_err_above_detector = true }
+allow_empty = true
+
+[row.value.n_noisy]
+file = "results/summary.json"
+path = "worst_gated.n_cases_spread_exceeds_b1_band"
 gated = false
 
-[row.value.mach]
-file = "results/onepoint_m3_t20_n64.json"
-path = "mach"
+[row.value.worst_spread]
+file = "results/summary.json"
+path = "worst_gated.beta_spread_at_worst_beta"
 gated = false
 
-[row.value.theta]
-file = "results/onepoint_m3_t20_n64.json"
-path = "theta_deg"
+[row.value.worst_mach]
+file = "results/summary.json"
+path = "worst_gated.mach_worst_beta"
 gated = false
 
-[row.value.nx]
-file = "results/onepoint_m3_t20_n64.json"
-path = "nx"
+[row.value.worst_theta]
+file = "results/summary.json"
+path = "worst_gated.theta_worst_beta"
 gated = false
 
-[row.value.steps]
-file = "results/onepoint_m3_t20_n64.json"
-path = "run.steps"
+[row.value.ladder_coarse]
+file = "results/summary.json"
+path = "ladder.coarsest_nx"
+gated = false
+
+[row.value.ladder_fine]
+file = "results/summary.json"
+path = "ladder.finest_nx"
+gated = false
+
+[row.value.finest_beta]
+file = "results/summary.json"
+path = "ladder.finest_abs_beta_err_deg"
+gated = false
+
+[row.value.finest_spread]
+file = "results/summary.json"
+path = "ladder.finest_beta_spread_deg"
+gated = false
+
+[row.value.coarse_floor]
+file = "results/summary.json"
+path = "ladder.coarsest_resid_floor"
+gated = false
+
+[row.value.fine_floor]
+file = "results/summary.json"
+path = "ladder.finest_resid_floor"
+gated = false
+
+[row.value.floor_ratio]
+file = "results/summary.json"
+path = "ladder.resid_floor_ratio_fine_over_coarse"
+gated = false
+
+# The probe. Read from its own per-case JSON, deliberately NOT from any
+# `worst_gated` or `gate` field, so that nothing it does can move the verdict.
+[row.value.probe_ratio]
+file = "results/detach_m3_t33.39_n64.json"
+path = "theta_over_theta_max"
+gated = false
+
+[row.value.probe_beta]
+file = "results/detach_m3_t33.39_n64.json"
+path = "error.beta_deg"
+gated = false
+
+[row.value.probe_bands]
+file = "results/summary.json"
+path = "probe.bands_passed"
 gated = false
 
 # ── validation-set membership: the entry this gate had in
