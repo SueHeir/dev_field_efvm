@@ -61,6 +61,7 @@ Both were checked against the primary text in `nas_txt/`:
 | file | what it is |
 |---|---|
 | `low_mach_vortex.rs` | the new driver: a **stationary** low-Mach isentropic vortex (the goal's stated fallback — this repo has no Gresho bench) |
+| `standoff_subcell.rs` | arm (C)'s re-measurement: `cfd_diag`'s sub-cell front locator on the **already-committed** cylinder profiles, with the locator's own error bar. Re-runs no physics |
 | `sweep.py` | `--plan / --build / --run / --plot`, one process + one JSON per case, split across both Macs |
 | `out/json/*.json` | one record per case, written by the case itself |
 | `out/log/*` | per-case stdout and the `mac-run` driver logs |
@@ -383,19 +384,54 @@ Hypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity (band `0.0
 
 ## 6. Weaknesses, stated plainly
 
-1. **The primary source for the "-up" terms was not read.** Liou's JCP 2006
-   paper is paywalled and is **not** in the fleet's literature drop. The AUSM⁺
-   polynomials and `(α, β) = (3/16, 1/8)` come from Liou's own NASA TM-106524,
-   read in full from NTRS; the `M_p`, `p_u`, `f_a`, `α(f_a)` and
-   `(K_p, K_u, σ) = (0.25, 0.75, 1.0)` definitions come from a peer-reviewed
-   restatement (arXiv:2510.24146v1 §II.2.5) that gives them in Liou's notation
-   and attributes them to Liou 2006. The two sources are cross-checked
-   numerically (`α(f_a=1) = 3/16`), and the implementation satisfies every
-   property the primary source proves. **This is weaker provenance than the
-   repo's HLLC** (Toro's textbook, read directly). Anyone with JCP access
-   should diff `ausm.rs` against Liou 2006 §§4–5. The DOI
-   `10.1016/j.jcp.2005.09.020` *was* independently confirmed against the MaRDI
-   bibliographic record, as the goal asked.
+1. **Liou 2006 itself is still not read, but the formulation is now confirmed
+   term by term by a second, independent, peer-reviewed restatement.** The JCP
+   paper is paywalled and is not in the fleet's drop. What changed on
+   2026-12-05 is that the implementation was checked against a restatement that
+   shares no authorship with the one it was written from, and that is in the
+   drop:
+
+   > R. W. Houim & E. S. Oran, *A multiphase model for compressible
+   > granular–gaseous flows: formulation and initial tests*, J. Fluid Mech.
+   > **789**:166–220 (2016), `doi:10.1017/jfm.2015.728`, Appendix B.4,
+   > Eqs. (B 20)–(B 39)
+   > (`cfd_literature/nas_txt/scihub_10.1017_jfm.2015.728.txt`)
+
+   who give "the AUSM⁺-up flux of Liou (2006)" with a granular modification
+   controlled by a parameter `G` and state it "reduces to the unmodified scheme
+   if `F = 0`, `G = 2` and `ϵ = 0`". In that limit the split-Mach polynomials
+   (B 32)–(B 34) with `β = 0.125`, the split-pressure polynomials (B 35), the
+   Mach-dependent `ξ = α = 3/16(−4 + 5f_a²)` (B 36), `M̄²` (B 30), the mass
+   flux's pressure diffusion `M_p` (B 29), the pressure flux's velocity
+   diffusion `p_u` (B 31), `K_p = 0.25` (B 37) and `K_u = 0.75` (B 38) all match
+   [`ausm.rs`](../../crates/cfd_riemann/src/ausm.rs) **exactly** — algebraically
+   identical after expanding their `M±_(2)[1 ∓ 16β M∓_(2)]` form. The citation
+   is independently confirmed three ways: the dblp record
+   `journals/jcphy/Liou06`, reference [40] of
+   `nas_txt/scihub_10.1016_j.actaastro.2020.05.042.txt`, and the MaRDI record
+   for `10.1016/j.jcp.2005.09.020`, all giving *J. Comput. Phys.* **214**
+   (2006) 137–170 as the goal stated.
+
+   **The one disagreement is `σ`**, and it is kept at `1.0` rather than
+   averaged: Houim & Oran's (B 39) is `σ = 0.75 G/2`, which is `0.75` at
+   `G = 2`. Three things decide it. (i) `σ = 1` is the only value for which
+   `max(1 − σ M̄², 0)` vanishes identically at a sonic interface, which is what
+   makes exact supersonic upwinding — a property Liou claims and this bench's
+   `supersonic_upwinding_is_exact` test asserts to `1e-12` — true at all; at
+   `σ = 0.75` the factor is still `0.25` there. (ii) Their `K_p` and `K_u` ramps
+   are built to return Liou's values at `G = 2` and their `σ` ramp is not, so
+   their reduction statement holds for the constants that were constructed to
+   reduce. (iii) Two further preprints (arXiv:2610.31836, arXiv:2602.15404 —
+   read only through a search snippet, **not** opened) quote the same standard
+   triple `(K_p, K_u, σ) = (0.25, 0.75, 1.0)` as the original secondary source
+   did. This is recorded as a discrepancy between sources, not resolved by
+   authority.
+
+   What remains unverified is therefore narrow and specific: not the
+   polynomials or the up-terms, but `σ`, and the interface sound speed
+   (weakness 2). Anyone with JCP access should still diff `ausm.rs` against
+   Liou 2006 §§4–5.
+
 2. **The interface sound speed is a choice, not a derivation.** `a_½ = ½(a_L +
    a_R)`. The secondary source states Liou permits the arithmetic or the
    geometric mean; AUSM⁺ (TM-106524 §2.3) derives a *numerical* sound speed that
@@ -461,6 +497,7 @@ cd examples/bench_ausm_plus_up
 python3 sweep.py --plan                       # 61 cases, no compute
 python3 sweep.py --build                      # one release build per Mac
 python3 sweep.py --run                        # both Macs, 2 cases each at a time
+python3 sweep.py --standoff                   # arm (C) sub-cell, from the committed JSON (no physics)
 python3 sweep.py --plot                       # rewrites §5 and plots/ from out/json
 
 # the unit + Sod/Toro arms
