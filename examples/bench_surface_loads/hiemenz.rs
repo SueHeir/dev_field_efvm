@@ -62,9 +62,17 @@ pub struct Hiemenz {
     pub fp: Vec<f64>,
     /// `f″` on the grid.
     pub fpp: Vec<f64>,
-    /// `η` at which the table switched to the exact free-stream asymptote.
+    /// `η` at which the table switched to the exact free-stream asymptote, or
+    /// `NaN` if the switch never fired. **With [`ASYMPTOTE_TOL`] = 1e-9 and the
+    /// shoot of `solve` it does not fire** — see the note on [`solve`]. The
+    /// field is kept because it is the only way a caller can tell a table that
+    /// was patched from one that was integrated throughout, and that distinction
+    /// must not be silent.
     pub eta_switch: f64,
-    /// The displacement constant `β` in `f → η − β`.
+    /// The displacement constant `β` in `f → η − β`, read off the far end of the
+    /// table (`β = η_max − f(η_max)`). Always finite: it is a property of the
+    /// integrated solution, not of the asymptote patch, so it is reported
+    /// whether or not [`Self::eta_switch`] fired.
     pub beta: f64,
 }
 
@@ -146,6 +154,22 @@ fn shoot(s: f64, deta: f64) -> f64 {
 /// into visible divergence by `η ≈ 10` — the table would be *wrong where the
 /// exact answer is trivially known*. The switch point is recorded in
 /// [`Hiemenz::eta_switch`] so a caller can see where it happened.
+///
+/// **Measured 2026-12-05: with [`ASYMPTOTE_TOL`] = 1e-9 the switch never fires,
+/// and `eta_switch` is `NaN`.** The blocker is `f″`, not `f′`: the true `f″`
+/// decays like `exp(−η²/2)`, so it only passes 1e-9 at `η ≈ 6.4`, and past
+/// `η = SHOOT_ETA = 6` the shoot's own error floor (`f′(12) − 1 ≈ 9e-9`,
+/// printed by the `ode` case) already exceeds the tolerance. So the safeguard is
+/// inert at this tolerance and the whole table is integrated.
+///
+/// That is left as it is on purpose. **No gate in `examples/bench_surface_loads`
+/// samples `η > 6`** — the domain is `6δ` tall, so `η_max` on the mesh is
+/// exactly 6, where `f′ − 1 = 1.6e-14`. Loosening the tolerance enough to fire
+/// (≈ 1e-7) would move the switch to `η ≈ 5.7`, i.e. *inside* the sampled
+/// region, replacing verified integration with the asymptote where the two
+/// differ by `O(TOL)`. Trading an exercised safeguard for a perturbation of a
+/// passing gate is the wrong trade; the honest record is this note plus the
+/// `NaN` the `ode` case prints.
 pub fn solve(eta_max: f64, deta: f64) -> Hiemenz {
     let (mut lo, mut hi) = (0.5f64, 3.0f64);
     assert!(shoot(lo, deta) < 0.0, "lower bracket does not undershoot");
@@ -195,7 +219,11 @@ pub fn solve(eta_max: f64, deta: f64) -> Hiemenz {
             fpp.push(y[2]);
         }
     }
-    let beta = switched.unwrap_or(f64::NAN);
+    // β from the far end of the integrated table rather than from `switched`,
+    // which is `None` at this tolerance (see the note above). `f → η − β`, so
+    // β = η_max − f(η_max); this is finite whether or not the switch fired, and
+    // when it does fire the two agree by construction.
+    let beta = eta_max - f[n];
     Hiemenz { fpp0, deta, f, fp, fpp, eta_switch, beta }
 }
 

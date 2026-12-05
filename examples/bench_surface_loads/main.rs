@@ -634,7 +634,20 @@ fn main() {
         println!("  |difference|     = {err:.3e}  (band {FPP0_TOL:.0e})  {}", verdict(ok));
         println!("  f'(eta_max={}) − 1 = {:.3e}  (far-field condition actually met)", h.eta_max(), h.fp[h.fp.len() - 1] - 1.0);
         println!("  f'({ETA_DOMAIN}) − 1 = {:.3e}, f''({ETA_DOMAIN}) = {:.3e}  (domain top is in the free stream)", h.fp_at(ETA_DOMAIN) - 1.0, h.fpp_at(ETA_DOMAIN));
-        println!("  free-stream match at eta = {:.4}, displacement beta = {:.6}  (reported; the asymptote f -> eta - beta)", h.eta_switch, h.beta);
+        // Both REPORTED, not gated. `beta` has no re-read published value in
+        // this goal (Schlichting tabulates the asymptote but the number was not
+        // read from the source here, and an unsourced constant must not become
+        // a band), so it is printed as a measurement only. `eta_switch` is NaN
+        // whenever the asymptote safeguard did not fire, which at the tolerance
+        // in hiemenz.rs it does not; printing "not reached" rather than "NaN"
+        // states which of the two happened.
+        let switch = if h.eta_switch.is_finite() {
+            format!("eta = {:.4}", h.eta_switch)
+        } else {
+            "not reached (safeguard inert at this tolerance; see hiemenz.rs `solve`)".to_string()
+        };
+        println!("  displacement beta = {:.6} from f -> eta - beta at eta_max  (reported, no band)", h.beta);
+        println!("  free-stream asymptote switch: {switch}");
     }
 
     // ── probe ────────────────────────────────────────────────────────────────
@@ -733,15 +746,24 @@ fn main() {
         println!("  tau_w rel-L2: 1-sample = {:.4e}, 2-sample = {:.4e}", r.tau_err1, r.tau_err2);
         println!("  p_w   rel-L2: {:.4e}", r.p_err);
         println!("  peak-tau drift over the last 10% of the run = {:.3e}", r.tau_drift);
+        // `wall_secs` is a timing number, and a timing number without its host is
+        // not a number: these runs go to the Mac minis (aarch64-apple-darwin) while
+        // the gated cases run on elizabeth-hpc (x86_64-unknown-linux-gnu), and the
+        // two must never be compared as if they came from the same machine.
+        // `MAC_RUN_HOST` is set by `mac-run`; absent it, the run is local.
+        let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".to_string());
+        let arch = std::env::consts::ARCH;
+        let os = std::env::consts::OS;
+        println!("  host = {host}, target = {arch}-{os}");
         let line = format!(
-            "{},{},{:.6},{:.10e},{:.10e},{:.10e},{:.10e},{:.3},{:.6}\n",
+            "{},{},{:.6},{:.10e},{:.10e},{:.10e},{:.10e},{:.3},{:.6},{},{}-{}\n",
             r.ny, r.steps, r.t_final, r.tau_err1, r.tau_err2, r.p_err, r.tau_drift, r.wall_secs,
-            r.mach_max
+            r.mach_max, host, arch, os
         );
         let path = format!("{outdir}/cfd_ny{}.csv", r.ny);
         std::fs::write(
             &path,
-            format!("ny,steps,t_final_over_tau,tau_err_1pt,tau_err_2pt,p_err,tau_drift,wall_secs,mach_max\n{line}"),
+            format!("ny,steps,t_final_over_tau,tau_err_1pt,tau_err_2pt,p_err,tau_drift,wall_secs,mach_max,host,target\n{line}"),
         )
         .expect("write cfd csv");
         println!("  wrote {path}");

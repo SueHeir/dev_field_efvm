@@ -54,6 +54,19 @@ cargo run --release -p dev_field_efvm --bin poisson_mms -- \
 cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 
+# The CFD->DIRT surface-load bridge: cfd_surface's wall-gradient probe against
+# the EXACT Hiemenz (1911) plane stagnation-point similarity solution (the ODE is
+# solved from scratch and checked against the published f''(0) = 1.232588 first),
+# and cfd_erosion's Roberts/Metzger/DIGGEM excess-shear law against the
+# closed-form surface integral of a Gaussian shear footprint. 11 gated numbers,
+# including a negative control that must fail against a wrong f''(0). 0.3 s, so
+# it is a smoke gate. The end-to-end CFD rung (`-- cfd --ny N`) is deliberately
+# NOT run here: it is minutes-to-hours and is REPORTED, not gated -- see
+# examples/bench_surface_loads/README.md Sec. 5.1 and the `surface_loads` entry
+# in validation/manifest.toml.
+cargo run --release -p dev_field_efvm --bin bench_surface_loads -- \
+  all --out examples/bench_surface_loads/out
+
 # NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
