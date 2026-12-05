@@ -136,13 +136,30 @@ are enabled, not skipped" assertion. No validation number moved.
 The abort is invisible in a single CI run: at a few percent per run it needs tens
 of repeats to show up. A regression therefore cannot be caught by running the
 tests, so it is caught statically instead.
-[`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py), wired into CI as
-`Assert every multi-test MPI-touching test binary serialises MPI`, fails if any
-test file that declares two or more `#[test]`s and mentions `CommPlugin`,
-`FieldDefaultPlugins` or `ForestGrid::new` in code has a test that does not take
-the gate first. Adding a second `#[test]` to one of the three single-test p4est
-binaries — which is safe today only because one test cannot race itself — is
-exactly the change this catches.
+[`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails if any test file that
+declares two or more `#[test]`s and mentions `CommPlugin`, `FieldDefaultPlugins`
+or `ForestGrid::new` in code has a test that does not take the gate first. Adding
+a second `#[test]` to one of the three single-test p4est binaries — which is safe
+today only because one test cannot race itself — is exactly the change this
+catches.
+
+It runs as its own CI job, `Assert MPI-thread gate`, with a bare checkout and no
+cargo, no OpenMPI and no p4est. It used to be the fifth *step* of the single
+`build + test + validation` job, behind two `cargo build --workspace
+--all-targets` runs, and that is how it managed to rot: on 2026-12-05 it stood
+red on `main` with **22 violations** — `cfd_solver`'s `positivity.rs` (9 tests,
+2 building a live `App`) and `cfd_output`'s `residual.rs` (7 tests, 1 `App`) and
+`movie.rs` (6 tests, 5 building an `App` through an `app_with` helper) — under a
+check name that says nothing about MPI, so every cfd worker saw a red CI and none
+read it as the gate. As its own job it reports on its own terms in under a second
+and cannot be masked by an unrelated build failure.
+
+`cfd_solver`'s case is the one worth remembering: `tests.rs` was fully gated and
+`positivity.rs`, in the **same lib binary**, was not gated at all. The gate is a
+plain mutex, so it excludes only its participants — one abstainer in a binary
+restores the original flake in full while every gated test still looks correct.
+Partial compliance is therefore not partial safety, which is why the remedy for a
+violation is the guard and not an exemption.
 
 ### Honest weakness
 
