@@ -114,6 +114,7 @@ fn mesh_config(ny: usize) -> UniformMeshConfig {
         ng: NG,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, L, 1.0],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }

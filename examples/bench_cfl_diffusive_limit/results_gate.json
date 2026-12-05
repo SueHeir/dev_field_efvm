@@ -1,0 +1,27 @@
+{
+  "gate": "cfl_diffusive_limit",
+  "probe_cfl": 0.4,
+  "probe_mu": 2e1,
+  "gamma": 1.4,
+  "rows": [
+    {"pr": 0.72, "lambda_diff": 5.437123053380143e4, "lambda_diff_times_pr": 3.9147285984337024e4, "dt_structured": 4.272698124484676e-6, "dt_generic": 4.272698124484676e-6, "dt_hand": 4.272698124484676e-6, "dt_rel_spread": 0e0},
+    {"pr": 0.2, "lambda_diff": 1.9573642992168514e5, "lambda_diff_times_pr": 3.914728598433703e4, "dt_structured": 1.3562132720697467e-6, "dt_generic": 1.3562132720697467e-6, "dt_hand": 1.3562132720697467e-6, "dt_rel_spread": 0e0},
+    {"pr": 0.05, "lambda_diff": 7.829457196867405e5, "lambda_diff_times_pr": 3.914728598433703e4, "dt_structured": 3.5360798763121753e-7, "dt_generic": 3.5360798763121753e-7, "dt_hand": 3.5360798763121753e-7, "dt_rel_spread": 0e0}
+  ],
+  "g1_pr_scaling_spread": 1.8586109946662873e-16,
+  "g1_band": 1e-14,
+  "g2_conduction_off_factor": 1.3333333333333333,
+  "g2_conduction_off_rel": 0e0,
+  "g2_band": 1e-15,
+  "g3_both_paths_worst": 0e0,
+  "g3_band": 1e-13,
+  "g4_factor_measured": 1.9444444444444446,
+  "g4_factor_expected": 1.9444444444444444,
+  "g4_factor_rel": 1.1419436824715897e-16,
+  "g4_band": 1e-13,
+  "dt_legacy_pr072": 7.141810807257536e-6,
+  "dt_new_pr072": 4.272698124484676e-6,
+  "wall_secs": 0.001971834,
+  "complete": true,
+  "verdict": "PASS"
+}

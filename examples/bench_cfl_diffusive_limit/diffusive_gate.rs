@@ -139,6 +139,7 @@ fn mesh_config() -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0; 3],
         bounds_hi: PROBE_HI,
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }
