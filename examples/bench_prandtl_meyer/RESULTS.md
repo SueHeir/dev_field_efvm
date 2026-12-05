@@ -13,13 +13,13 @@ Scheme: `HLLC + MUSCL(MonotonizedCentral) + TVD-RK3, inviscid`, CFL 0.4. Hosts: 
 | `m3_t10` | matrix | 3 | 10° | 192 | -0.043 % | +0.053 % | -0.014 % | +0.899° | -1.219° | 3.27e-05 | residual_converged | PASS |
 | `m3_t20` | matrix | 3 | 20° | 192 | -0.124 % | -0.046 % | -0.110 % | +0.870° | -1.007° | 3.25e-05 | residual_converged | PASS |
 | `m5_t10` | matrix | 5 | 10° | 192 | -0.235 % | +0.208 % | -0.191 % | +0.869° | -1.129° | 2.17e-04 | residual_converged | PASS |
-| `m5_t20` | withheld | 5 | 20° | 192 | -26.883 % | +36.194 % | -11.224 % | +0.249° | -2.025° | 3.17e-02 | nonphysical | **WITHHELD** — 21 check(s) out of band, not gated |
+| `m5_t20` | withheld | 5 | 20° | 192 | -26.883 % | +36.194 % | -11.224 % | +0.249° | -2.025° | 3.17e-02 | nonphysical | **WITHHELD** — 22 check(s) out of band, not gated |
 | `grid_n48` | ladder | 3 | 20° | 48 | -1.563 % | +2.888 % | +0.803 % | +2.396° | -3.188° | 3.46e-03 | residual_converged | PASS |
 | `grid_n96` | ladder | 3 | 20° | 96 | -0.305 % | +0.153 % | -0.029 % | +1.762° | -2.023° | 3.97e-04 | residual_converged | PASS |
 | `grid_n384` | ladder | 3 | 20° | 384 | -0.063 % | -0.011 % | -0.048 % | +0.443° | -0.485° | 5.93e-06 | residual_converged | PASS |
 | `shakedown_n64` | shakedown | 3 | 20° | 64 | -0.784 % | +1.011 % | +0.184 % | +2.346° | -2.877° | 1.53e-03 | residual_converged | not gated (shakedown) |
-| `m5_t20_minmod` | diagnostic | 5 | 20° | 192 | -15.339 % | +10.240 % | -18.405 % | +2.246° | -0.626° | 2.36e-02 | max_flow_through | diagnostic, not gated — 9 strong-band check(s) out of band |
-| `m5_t20_cfl02` | diagnostic | 5 | 20° | 192 | -18.521 % | +4.351 % | -28.201 % | +0.911° | -0.753° | 3.54e-02 | nonphysical | diagnostic, not gated — 9 strong-band check(s) out of band |
+| `m5_t20_minmod` | diagnostic | 5 | 20° | 192 | -15.339 % | +10.240 % | -18.405 % | +2.246° | -0.626° | 2.36e-02 | max_flow_through | diagnostic, not gated — 10 strong-band check(s) out of band |
+| `m5_t20_cfl02` | diagnostic | 5 | 20° | 192 | -18.521 % | +4.351 % | -28.201 % | +0.911° | -0.753° | 3.54e-02 | nonphysical | diagnostic, not gated — 10 strong-band check(s) out of band |
 
 ## Grid ladder ($M_1$ = 3, $\theta$ = 20°)
 
@@ -50,6 +50,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | case | check | measured | band | verdict |
 |---|---|---|---|---|
 | `m2_t10` | resid_core/r0 | 3.206e-05 | 0.001 | PASS |
+| `m2_t10` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `m2_t10` | stop_reason | residual_converged | — | — |
 | `m2_t10` | flow_throughs | 2.00 | — | — |
 | `m2_t10` | M2 rel | -0.0001237 | 0.01 | PASS |
@@ -84,6 +85,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m2_t10` | entropy dn rms | 4.300e-04 | 0.02 | PASS |
 | `m2_t10` | entropy dn max | 2.336e-03 | 0.08 | PASS |
 | `m2_t20` | resid_core/r0 | 4.496e-06 | 0.001 | PASS |
+| `m2_t20` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `m2_t20` | stop_reason | residual_converged | — | — |
 | `m2_t20` | flow_throughs | 2.00 | — | — |
 | `m2_t20` | M2 rel | -0.0002646 | 0.01 | PASS |
@@ -118,6 +120,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m2_t20` | entropy dn rms | 2.407e-03 | 0.02 | PASS |
 | `m2_t20` | entropy dn max | 1.288e-02 | 0.08 | PASS |
 | `m3_t10` | resid_core/r0 | 1.214e-06 | 0.001 | PASS |
+| `m3_t10` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `m3_t10` | stop_reason | residual_converged | — | — |
 | `m3_t10` | flow_throughs | 2.00 | — | — |
 | `m3_t10` | M2 rel | -0.0004333 | 0.01 | PASS |
@@ -152,6 +155,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m3_t10` | entropy dn rms | 1.671e-03 | 0.02 | PASS |
 | `m3_t10` | entropy dn max | 7.637e-03 | 0.08 | PASS |
 | `m3_t20` | resid_core/r0 | 6.473e-07 | 0.001 | PASS |
+| `m3_t20` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `m3_t20` | stop_reason | residual_converged | — | — |
 | `m3_t20` | flow_throughs | 2.00 | — | — |
 | `m3_t20` | M2 rel | -0.001243 | 0.01 | PASS |
@@ -186,6 +190,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m3_t20` | entropy dn rms | 1.760e-02 | 0.02 | PASS |
 | `m3_t20` | entropy dn max | 6.743e-02 | 0.08 | PASS |
 | `m5_t10` | resid_core/r0 | 1.865e-08 | 0.001 | PASS |
+| `m5_t10` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `m5_t10` | stop_reason | residual_converged | — | — |
 | `m5_t10` | flow_throughs | 2.00 | — | — |
 | `m5_t10` | M2 rel | -0.002346 | 0.01 | PASS |
@@ -220,6 +225,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m5_t10` | entropy dn rms | 1.207e-02 | 0.02 | PASS |
 | `m5_t10` | entropy dn max | 4.034e-02 | 0.08 | PASS |
 | `m5_t20` | resid_core/r0 | null (non-finite) | 0.001 | **out of band (not gated)** |
+| `m5_t20` | stop_reason is residual_converged | 1 | 0 | **out of band (not gated)** |
 | `m5_t20` | stop_reason | nonphysical | — | — |
 | `m5_t20` | flow_throughs | 0.48 | — | — |
 | `m5_t20` | M2 rel | -0.2688 | 0.02 | **out of band (not gated)** |
@@ -254,12 +260,15 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m5_t20` | entropy dn rms | 6.263e-01 | 0.04 | **out of band (not gated)** |
 | `m5_t20` | entropy dn max | 1.091e+00 | 0.15 | **out of band (not gated)** |
 | `grid_n48` | resid_core/r0 | 4.428e-09 | 0.001 | PASS |
+| `grid_n48` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `grid_n48` | stop_reason | residual_converged | — | — |
 | `grid_n48` | flow_throughs | 2.00 | — | — |
 | `grid_n96` | resid_core/r0 | 2.252e-08 | 0.001 | PASS |
+| `grid_n96` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `grid_n96` | stop_reason | residual_converged | — | — |
 | `grid_n96` | flow_throughs | 2.00 | — | — |
 | `grid_n384` | resid_core/r0 | 5.852e-07 | 0.001 | PASS |
+| `grid_n384` | stop_reason is residual_converged | 0 | 0 | PASS |
 | `grid_n384` | stop_reason | residual_converged | — | — |
 | `grid_n384` | flow_throughs | 2.00 | — | — |
 | `grid_n384` | M2 rel | -0.0006293 | 0.01 | PASS |
@@ -294,6 +303,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `grid_n384` | entropy dn rms | 1.209e-02 | 0.02 | PASS |
 | `grid_n384` | entropy dn max | 6.739e-02 | 0.08 | PASS |
 | `m5_t20_minmod` | resid_core/r0 | 8.897e-03 | 0.001 | **out of band (not gated)** |
+| `m5_t20_minmod` | stop_reason is residual_converged | 1 | 0 | **out of band (not gated)** |
 | `m5_t20_minmod` | stop_reason | max_flow_through | — | — |
 | `m5_t20_minmod` | flow_throughs | 10.00 | — | — |
 | `m5_t20_minmod` | M2 rel | -0.1534 | 0.02 | **out of band (not gated)** |
@@ -328,6 +338,7 @@ Observed order between each pair of rungs, and over the ladder as a whole. The t
 | `m5_t20_minmod` | entropy dn rms | 4.764e-01 | 0.04 | **out of band (not gated)** |
 | `m5_t20_minmod` | entropy dn max | 7.989e-01 | 0.15 | **out of band (not gated)** |
 | `m5_t20_cfl02` | resid_core/r0 | null (non-finite) | 0.001 | **out of band (not gated)** |
+| `m5_t20_cfl02` | stop_reason is residual_converged | 1 | 0 | **out of band (not gated)** |
 | `m5_t20_cfl02` | stop_reason | nonphysical | — | — |
 | `m5_t20_cfl02` | flow_throughs | 0.78 | — | — |
 | `m5_t20_cfl02` | M2 rel | -0.1852 | 0.02 | **out of band (not gated)** |

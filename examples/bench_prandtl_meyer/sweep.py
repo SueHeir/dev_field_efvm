@@ -164,10 +164,22 @@ def edge(d, side, eps=EPS_GATED):
     raise KeyError(f"no eps = {eps} record for {side}")
 
 
+# The only terminal state that makes a case a measurement. `wall_clock_cap` and
+# `max_flow_through` mean the march was cut short: the case may well sit inside
+# every band -- the x86_64 rung in results_linux/ does -- but it is INCOMPLETE,
+# not PASS, and the distinction is the whole reason stop_reason is recorded.
+# `nonphysical` is a failure. Checking only the residual is not enough: a run
+# stopped one step short of its minimum flow-through count can carry a perfectly
+# converged residual, which is exactly what results_linux/grid_n384.json does.
+OK_STOP = "residual_converged"
+
+
 def judge_case(v, label, d, band):
     dn, up, ent = d["downstream"], d["upstream"], d["entropy"]
     # Always gated, on every case including the coarse rungs.
     v.check(label, "resid_core/r0", d["run"]["resid_core_over_r0"], band["resid"], "{:.3e}")
+    v.check(label, "stop_reason is " + OK_STOP, 0 if d["run"]["stop_reason"] == OK_STOP else 1,
+            0, "{:.0f}")
     v.note(label, "stop_reason", d["run"]["stop_reason"], "{}")
     v.note(label, "flow_throughs", d["run"]["flow_throughs"], "{:.2f}")
     if len(band) == 1:
