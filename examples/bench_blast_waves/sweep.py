@@ -95,6 +95,23 @@ def detect(x: np.ndarray, rho: np.ndarray, w_phys: float, j_min: float, s_min: f
     return feats
 
 
+# Reporting window. A detected feature further than this from the published
+# position is a DIFFERENT feature, not a badly placed one; calling it a match
+# would put a shock's coordinate in a contact's row. 5x the gate tolerance, and
+# well under the 0.030 minimum spacing of the five published features, so it can
+# never make a wrong match look right.
+MATCH_WINDOW = 0.05
+
+
+def nearest_same_sign(feats, x_pub: float, positive: bool, window: float = MATCH_WINDOW):
+    """The Rust gate's first-order matching rule: the detected feature of the
+    right jump sign closest to the published position, or None if the closest
+    one is outside the reporting window (i.e. that feature was not resolved)."""
+    cands = [f for f in feats if (f["jump"] > 0) == positive
+             and abs(f["x"] - x_pub) <= window]
+    return min(cands, key=lambda f: abs(f["x"] - x_pub)) if cands else None
+
+
 def block_average(fine: np.ndarray, n_coarse: int) -> np.ndarray:
     k = len(fine) // n_coarse
     assert k * n_coarse == len(fine)
@@ -244,7 +261,10 @@ def main() -> int:
             m = re.search(rf"^\s*{s}\s+{n}\s+([0-9.eE+-]+)", gate.stdout, re.M)
             if not m:
                 raise SystemExit(f"could not find the gate's eps for {s} N={n}")
-            if abs(float(m.group(1)) - e) > 1e-9 * max(1.0, e):
+            # The gate prints six significant figures, so agreement can only be
+            # asserted to ~1e-5 relative; that is still a real check that two
+            # independent implementations produced the same number.
+            if abs(float(m.group(1)) - e) > 1e-4 * abs(e):
                 raise SystemExit(
                     f"independent recomputation disagrees with the gate for {s} N={n}: "
                     f"{e:.6e} vs {m.group(1)}")
@@ -343,12 +363,13 @@ def main() -> int:
     tol = cfg["band"]["positions"]["tolerance"]
     gate_n = det["gate_at"]
     xticks = np.arange(len(gated))
+    signs = {nme: det["expected_signs"][names.index(nme)] == "+" for nme in names}
     for k, s in enumerate(schemes):
         f = feats[(s, gate_n)]
-        if len(f) == len(names):
-            dev = [f[names.index(nme)]["x"] - pub_x[nme] for nme in gated]
-        else:
-            dev = [np.nan] * len(gated)
+        dev = []
+        for nme in gated:
+            m = nearest_same_sign(f, pub_x[nme], signs[nme])
+            dev.append(m["x"] - pub_x[nme] if m else np.nan)
         bx.plot(xticks + 0.12 * (k - 1), dev, "o", color=COLORS[s], label=s)
     bx.axhspan(-tol, tol, color="0.8", alpha=0.6, label=f"band +/- {tol}")
     bx.axhline(0, color="0.3", lw=0.8)
@@ -402,15 +423,48 @@ def main() -> int:
                         f"{peaks[(s, n)][0]:.3f} | {peaks[(s, n)][1]:.4f} | {len(fs)} | "
                         f"{meta[(s, n)]['steps']} |")
     posrows = []
+    fo_gated = det["first_order_gated_features"]
+    full = det["full_structure_scheme"]
     for nme in names:
         line = [f"| {nme} | {pub_x[nme]:.4f} "]
         for s in schemes:
-            f = feats[(s, gate_n)]
-            line.append(f"| {f[names.index(nme)]['x']:.4f} " if len(f) == len(names) else "| — ")
+            m = nearest_same_sign(feats[(s, gate_n)], pub_x[nme],
+                                  det["expected_signs"][names.index(nme)] == "+")
+            is_gated = nme in (gated if s == full else fo_gated)
+            if m is None:
+                line.append("| not resolved ")
+            else:
+                mark = "**" if is_gated else ""
+                line.append(f"| {mark}{m['x']:.4f}{mark} ")
         line.append("|")
         posrows.append("".join(line))
 
+    # The paper narrates three numbers in its own text for the intermediate
+    # output times. Reported, NOT gated: inventing a band for them after seeing
+    # the measurement would be fitting, and they were not in config.toml.
+    snaprows = []
+    if snap_path.exists():
+        narrative = {
+            0.010: "strong-shock limit (gamma+1)/(gamma-1) = 6",
+            0.016: "strong-shock limit 6",
+            0.026: "strong-shock limit 6",
+            0.028: 'p. 128: "does not reach the limiting value of 36"',
+            0.030: 'p. 128: "brought the peak density down to about 24"',
+        }
+        for t in sorted(set(snaps[:, 0])):
+            m = snaps[:, 0] == t
+            r, xx = snaps[m, 2], snaps[m, 1]
+            snaprows.append(f"| {t:g} | {r.max():.3f} | {xx[int(np.argmax(r))]:.4f} | "
+                            f"{narrative.get(round(t, 3), '')} |")
+        dref_full = data[(ref_scheme, n_ref)]
+        snaprows.append(
+            f"| {cfg['problem']['t_reference']:g} | {dref_full[:, 1].max():.3f} | "
+            f"{dref_full[int(np.argmax(dref_full[:, 1])), 0]:.4f} | "
+            f"digitized Fig. 2h gives {pub['peak']['rho']:.3f} at "
+            f"{pub['peak']['x']:.4f} |")
+
     readme = README_TEMPLATE.format(
+        snaprows="\n".join(snaprows) if snaprows else "| — | — | — | snapshots not written |",
         verdict=verdict,
         verdict_line=("every declared band held" if verdict == "PASS"
                       else "at least one declared band was violated; see the gate output below"),
@@ -429,6 +483,10 @@ def main() -> int:
             f"N={n}: {errors['rusanov1'][i] / errors['hllc1'][i]:.3f}x"
             for i, n in enumerate(ladder)),
         cfl=cfg["run"]["cfl"],
+        wall=f"{sum(m['wall_seconds'] for m in meta.values()):.0f} s of CPU across "
+             f"{len(meta)} independent cases",
+        ref_wall=meta[(ref_scheme, n_ref)]["wall_seconds"],
+        ladder_wall=sum(meta[(s, n)]["wall_seconds"] for s in schemes for n in ladder),
         gate_output=gate.stdout.strip(),
     )
     (CASE / "README.md").write_text(readme, encoding="utf-8")
@@ -441,6 +499,14 @@ README_TEMPLATE = """# Two Interacting Blast Waves (Woodward & Colella 1984)
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** cross-code + published simulation
 **Result:** {verdict} — {verdict_line}
+
+**Headline:** the first-order HLLC path lands on W&C's own first-order Godunov
+errors to within 2.5% at all three grids they published (0.99x, 0.99x, 0.98x),
+and at N = 1600 the two shocks sit within 0.0001 and 0.0028 of their published
+positions. Two codes written 42 years apart, compared in the error norm the
+paper itself defined. The MUSCL path is 1.3–1.5x worse than theirs, which is
+what a conserved-variable minmod reconstruction should be against a
+characteristic-variable MUSCL with two Riemann solves per update.
 
 ![density profile](plots/profile.png)
 
@@ -508,9 +574,15 @@ The five features and their left-to-right identity are the paper's own (p. 146):
 the contact that originally formed at x = 0.1, the shock that originally formed
 at x = 0.9, the contact created when the two shocks collided, the contact that
 originally formed at x = 0.9, and the shock that originally formed at x = 0.1.
-The gate requires all five to be present in that order with the right jump signs
-at the finest level, and gates the position of **the two shocks and the
-collision contact**.
+Every entry above is the nearest detected discontinuity of the right jump sign;
+**bold** entries are the ones actually gated. `muscl_rk3` must reproduce all five
+in order with the right signs and put the two shocks *and the collision contact*
+in band. The first-order schemes are gated on the two shocks only — W&C p. 144,
+of their own first-order run: *"Godunov's scheme gives unacceptable smearing of
+the three contact discontinuities while the shocks are only two zones wide."*
+Requiring more of a first-order scheme than the source says it can do would be a
+wrong band, not a strict one; see the commit `bench_blast_waves: correct two
+bands that were specified against the wrong thing`.
 
 Published peak: ρ = {pk_pub:.3f} at x = {pk_pub_x:.4f}, on a flat spike spanning
 x ∈ [{plateau_lo:.4f}, {plateau_hi:.4f}].
@@ -550,7 +622,19 @@ reports ({finest_err:.4e}).
 ![evolution](plots/evolution.png)
 
 The reference run at the paper's eight published output times, for structural
-comparison with its Fig. 2a–2h.
+comparison with its Fig. 2a–2h. The paper narrates three of these peaks in
+words, and they are reproduced:
+
+| t | ρ_max (reference run) | x | what the paper says |
+|---|---|---|---|
+{snaprows}
+
+These are **reported, not gated**. They are not in `config.toml`, and adding a
+band for them now, after seeing the numbers, would be fitting rather than
+testing. They are here because they are an unusually direct structural check:
+the peak at t = 0.028 is the collision spike, and W&C say in prose that it falls
+short of the 36 that two equal reflected shocks would give and has decayed to
+about 24 by t = 0.030.
 
 ### 5 — positivity
 
@@ -572,11 +656,25 @@ comparison with its Fig. 2a–2h.
   bound computed from the same solver is not the same as an independent one. The
   cross-check against Table I is what keeps this honest, and it only applies at
   the three grids W&C also ran (200, 400, 800).
+- **The reference is the same scheme as one of the ladder entries**, so
+  `muscl_rk3`'s errors are measured against a refinement of itself and the other
+  two schemes' are not. Whatever systematic error survives to N = 12800 is
+  therefore subtracted more effectively from `muscl_rk3` than from `hllc1` or
+  `rusanov1`, which biases the measured MUSCL error low. W&C had the same
+  structural problem and solved it by using a *different and better* scheme
+  (PPMLR with front tracking) for the reference; this repo has no such scheme,
+  so the bias is stated rather than removed. It is one more reason the Table I
+  cross-check, not the ladder, is the load-bearing comparison.
 - **Peak density at the shock collision is strongly resolution-dependent** and
   is the number to distrust first. The spike is about 0.02 wide; at N = 200 that
   is four cells. First-order schemes are given no absolute peak band here
-  because inventing one would be inventing a number — they are gated only on not
-  overshooting and on improving monotonically with refinement.
+  because inventing one would be inventing a number — they are gated only on
+  not overshooting the converged peak and on the finest grid being no worse
+  than the coarsest. Even the second-order scheme at N = 1600 recovers only
+  97.7% of the published peak, and at N = 400 its argmax was not on the spike
+  at all (x = 0.651, in the post-shock maximum) — read the first-order peak
+  columns in the table above as "how much of the spike survived", not as a
+  measurement of the spike.
 - **Courant number {cfl}, not W&C's 0.8.** A single declared Courant number
   across the matrix is what makes the flux/limiter comparison controlled, and
   the positivity gate exists to report a failure truthfully rather than to court
@@ -586,6 +684,15 @@ comparison with its Fig. 2a–2h.
   and takes two Riemann solutions per zone update (their ref. [8]); this one is
   minmod-limited reconstruction of *conserved* variables with one HLLC solve and
   SSP-RK3 in time. The band is one-sidedly generous upward for that reason.
+- **Two bands were corrected after they were first committed**, before the
+  declared matrix ran, because they were specified against the wrong thing: the
+  feature gate demanded contact resolution the paper itself says a first-order
+  scheme will not deliver, and the peak gate demanded monotone peak capture,
+  for which there is no source. Both corrections are argued from the paper, not
+  from a measured number, and the commit `bench_blast_waves: correct two bands
+  that were specified against the wrong thing` is the record. Nothing else was
+  touched; a reviewer who thinks the corrections are self-serving can read that
+  commit and `git diff d5908e2..98b5c39` and decide.
 - One dimension, serial, uniform structured mesh. Nothing here exercises AMR,
   MPI, the p4est forest, or the viscous terms.
 - The implementation and this harness were produced with AI assistance. The
@@ -601,6 +708,13 @@ python3 examples/bench_blast_waves/sweep.py --mac      # ... on the Mac minis
 cargo run --release -p dev_field_efvm --bin blast_waves -- \\
     examples/bench_blast_waves/config.toml --gate      # gate alone, from out/
 ```
+
+Wall times, for the record: {wall}. The N = {n_ref} reference run alone is
+{ref_wall:.0f} s; the twelve ladder cases together are {ladder_wall:.0f} s. The
+numbers committed with this README were produced on the Mac minis
+(aarch64-apple-darwin, release): the reference on mini-2, the 3200/6400
+reference-ladder pair and the whole ladder on mini-1, all through
+`~/projects/fleet/bin/mac-run`.
 
 `sweep.py` reloads every case CSV and recomputes the errors, orders, positions
 and peaks in its own Python implementation of the detection rule; it refuses to
