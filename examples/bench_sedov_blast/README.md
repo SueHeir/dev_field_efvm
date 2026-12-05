@@ -692,14 +692,16 @@ fields that moved are **exactly these, and nothing else**:
 
 | what moved | how many fields | worst relative move | why |
 |---|---|---|---|
-| `mass_2d_initial`, `snapshots.N.mass_2d`, `snapshots.N.mass_drift` | 12 + 48 + 48 | **4.1e-13** | printed to 17 digits now, not 13 — the *value* did not change, the print did |
+| `mass_2d_initial`, `snapshots.N.mass_2d`, `snapshots.N.mass_drift` | 13 + 52 + 52 | **4.1e-13** | printed to 17 digits now, not 13 — the *value* did not change, the print did |
 | `wall_seconds` | 13 | — | not performance data (6.4) |
 
 Everything else is **bit-identical to the committed JSON**: every `energy_drift`,
 every `energy_drift_comp`, every `steps`, every `L1`, every front and contour
 radius, every asymmetry, every `min_rho`. So the gated ledger is unchanged at
-**35 PASS, 1 FAIL, 0 WITHHELD of 36**, and the 13 new `RECORDED(info)` mass-control
-rows are the only additions to the printed output.
+**35 PASS, 1 FAIL, 0 WITHHELD of 36**, and the five new `RECORDED(info)`
+mass-control rows — the four gated ladder rungs and `amr_n400`, which are
+exactly the cases `G5*`/`G6*` is printed for — are the only additions to the
+printed output, taking the RECORDED count from 27 to 32.
 
 #### Finding 2, `cfd-efvm-sedov-compensated-reductions`: CONFIRMED, on both conserved totals
 
@@ -793,7 +795,7 @@ sweep gates on, and it would still have caught `amr_n400` by ten orders. It
 changes the gated quantity, so it needs its own declare-then-run pair; this
 change does not touch G5.
 
-#### Finding 1, `cfd-efvm-sedov-amr-n400-restale`: the premise is about an unmerged FIELD branch, and the fix moves 14 numbers
+#### Finding 1, `cfd-efvm-sedov-amr-n400-restale`: the premise is about an unmerged FIELD branch, and the fix moves every `amr_n400` number
 
 The finding says the committed `amr_n400` numbers "predate the ghost-aliasing
 fix", that the pre-fix run "took wave speeds partly from aliased ghosts", and
@@ -834,9 +836,10 @@ exactly, which is what licenses the comparison:
 | `min_rho` | 5.223501e-03 | 5.197552e-03 | positivity clean either way |
 | `amr_n400_noref` | — | **bit-identical across the fix** | the control: with nothing refined there is no refinement to mirror, so the fix cannot touch it |
 
-So **14 of this benchmark's committed `amr_n400` numbers move when that FIELD
-commit lands**, and the direction is that every one of them becomes the uniform
-control's answer. The G6 verdict changes shape entirely: its accuracy half stops
+So **every committed `amr_n400` number moves when that FIELD commit lands** —
+the twelve tabulated above, and with them every per-sector ray, every radial bin
+and every earlier gate time behind them — and the direction is that each one
+becomes the uniform control's answer. The G6 verdict changes shape entirely: its accuracy half stops
 passing "by 0.1%" against a 2.0 band (ratio 1.998) and instead returns an `L1`
 ratio of **1.000**, its conservation half stops failing, and the symmetry and
 front-position degradations recorded in 6.3 finding 1 disappear. These numbers
@@ -849,7 +852,13 @@ commit on `main`.
 
 ### 6.1 What was rerun, and why all of it was
 
-**This third sweep reran all 13 cases again, for the same reason the second one
+**Every sweep since the second has rerun all 13 cases, for one reason: each
+changed the binary.** The fourth sweep's reason and its result are in 6.0 — the
+mass reduction gained a compensated control and 17-digit totals, and every gated
+number came back bit-identical. The third sweep's reason, below, was the same in
+kind.
+
+**The third sweep reran all 13 cases, for the same reason the second one
 did: the re-declaration changed the binary.** G5's band is per step, so it needs
 the step count at *every* gate time, and no committed JSON carried one; the
 compensated-reduction control and `rk_stages` are new fields too, and the
