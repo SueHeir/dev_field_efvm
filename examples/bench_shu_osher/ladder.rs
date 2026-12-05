@@ -372,6 +372,12 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, max_secs: f64) -> CaseResult
         ng: 2,
         bounds_lo: [lo, 0.0, 0.0],
         bounds_hi: [hi, dx, dx],
+        // All three axes are uniform. x_edges is the newest of the three
+        // (FIELD, 2026-12-05) and None is what makes x uniform; FIELD's
+        // uniform.rs states that a non-graded x axis keeps the historical
+        // closed-form spacing arithmetic BITWISE, so adding this field moves
+        // no number in this arm. Same value as the sibling arm's main.rs.
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

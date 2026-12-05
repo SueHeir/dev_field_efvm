@@ -21,17 +21,17 @@ analytic, from eq. (5.11) alone (re-derived and asserted against ladder.toml):
   extraction window        = [0.85, 2.15]  (3.990 post-shock wavelengths)
 
 --- Cost (wall clock as measured, host recorded) ---
-  [ -- ] hllc1 N=200: 0.02 s wall, 419 steps, 0.0000 s/step, 0.232 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] hllc1 N=400: 0.07 s wall, 839 steps, 0.0001 s/step, 0.214 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] hllc1 N=800: 0.31 s wall, 1687 steps, 0.0002 s/step, 0.226 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=200: 0.09 s wall, 420 steps, 0.0002 s/step, 1.023 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=400: 0.34 s wall, 851 steps, 0.0004 s/step, 0.997 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=800: 1.38 s wall, 1724 steps, 0.0008 s/step, 1.004 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=3200: 25.95 s wall, 6920 steps, 0.0038 s/step, 1.172 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=6400: 103.45 s wall, 13850 steps, 0.0075 s/step, 1.167 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_minmod N=200: 0.09 s wall, 420 steps, 0.0002 s/step, 1.042 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_minmod N=400: 0.35 s wall, 844 steps, 0.0004 s/step, 1.035 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_minmod N=800: 1.40 s wall, 1706 steps, 0.0008 s/step, 1.022 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] hllc1 N=200: 0.01 s wall, 419 steps, 0.0000 s/step, 0.173 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] hllc1 N=400: 0.06 s wall, 839 steps, 0.0001 s/step, 0.176 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] hllc1 N=800: 0.23 s wall, 1687 steps, 0.0001 s/step, 0.171 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=200: 0.07 s wall, 420 steps, 0.0002 s/step, 0.818 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=400: 0.28 s wall, 851 steps, 0.0003 s/step, 0.826 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=800: 1.13 s wall, 1724 steps, 0.0007 s/step, 0.817 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=3200: 21.20 s wall, 6920 steps, 0.0031 s/step, 0.957 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=6400: 73.17 s wall, 13850 steps, 0.0053 s/step, 0.825 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=200: 0.07 s wall, 420 steps, 0.0002 s/step, 0.826 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_minmod N=400: 0.27 s wall, 844 steps, 0.0003 s/step, 0.808 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=800: 1.11 s wall, 1706 steps, 0.0007 s/step, 0.817 us/cell-step, host Elizabeths-Mac-Mini-2.local
 
 --- Status and positivity (rho > 0 and p > 0 in every cell after every step) ---
   [PASS] hllc1:200 min rho 8.005352e-1, min p 1.000000e0 over 419 steps
@@ -90,6 +90,3 @@ analytic, from eq. (5.11) alone (re-derived and asserted against ladder.toml):
 RESULT: FAIL (2 failure(s), 0 withheld)
   - muscl_minmod: three-level fitted order p = 0.450 >= 0.8 (a shock caps L1 convergence of a limited 2nd-order scheme at 1st order)
   - muscl_minmod: at N=800, A/Aref = 0.3754 >= 0.6 (the declared floor; see ladder.toml for why that number)
-
-independent Python recomputation agrees with the Rust gate (9 cases).
-wrote README-ladder.md and 5 plots; verdict FAIL

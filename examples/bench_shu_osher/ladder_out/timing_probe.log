@@ -1,10 +1,10 @@
 === TIMING PROBE: muscl_minmod:200 on Elizabeths-Mac-Mini-2.local ===
-wall clock        : 0.075 s
+wall clock        : 0.072 s
 time steps        : 420
 substage calls    : 1260
 t_final           : 1.80000000000000004e0 (target 1.80000000000000004e0)
-seconds / step    : 0.000179
-us / cell-step    : 0.8930
+seconds / step    : 0.000171
+us / cell-step    : 0.8557
 min rho / min p   : 8.005352e-1 / 1.000000e0
 
 --- projected cost of the whole matrix, from THIS measurement ---
@@ -18,8 +18,8 @@ min rho / min p   : 8.005352e-1 / 1.000000e0
   hllc1                    N=200    ~       0.0 s
   hllc1                    N=400    ~       0.1 s
   hllc1                    N=800    ~       0.4 s
-  muscl_mc (reference)     N=3200   ~      19.2 s
-  muscl_mc (reference)     N=6400   ~      76.8 s
-  TOTAL                             ~      99.7 s serial, i.e. ~1.7 min
+  muscl_mc (reference)     N=3200   ~      18.4 s
+  muscl_mc (reference)     N=6400   ~      73.6 s
+  TOTAL                             ~      95.5 s serial, i.e. ~1.6 min
 
-The most expensive projected case is ~77 s, inside the declared per-case cap of 900 s, and the whole matrix is ~1.7 min serial (less across two Macs). The ladder as declared in ladder.toml fits; launching it.
+The most expensive projected case is ~74 s, inside the declared per-case cap of 900 s, and the whole matrix is ~1.6 min serial (less across two Macs). The ladder as declared in ladder.toml fits; launching it.

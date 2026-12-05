@@ -109,27 +109,27 @@ per-case wall-clock cap of 900 s.
 The probe's own output is committed verbatim as
 [`ladder_out/timing_probe.log`](ladder_out/timing_probe.log), and these are its numbers, read
 back out of that file: on an Apple M6 Mac mini the coarse gated case
-(`muscl_minmod`, `N = 200`) ran in **0.075 s** over 420 time
-steps — **0.893 us per cell-step**. Projecting the reference at
-`N = 6400` from that one measurement alone gave **77 s**; the
-reference case, when the ladder was actually run, took **103 s**, so the
-`N^2` sizing rule was good to 26% on this problem and the ladder was
+(`muscl_minmod`, `N = 200`) ran in **0.072 s** over 420 time
+steps — **0.856 us per cell-step**. Projecting the reference at
+`N = 6400` from that one measurement alone gave **74 s**; the
+reference case, when the ladder was actually run, took **73 s**, so the
+`N^2` sizing rule was good to 1% on this problem and the ladder was
 launched on it.
 
 The matrix later re-ran that same coarse case as its own `N = 200` rung
-and measured **1.042 us per cell-step** against the probe's
-**0.893 us** — the same case timed twice on the same hardware, which is
+and measured **0.826 us per cell-step** against the probe's
+**0.856 us** — the same case timed twice on the same hardware, which is
 the scale of run-to-run scatter to read every wall clock here with.
 
 **The 1-D case is not slow — it is cheap**, which is the finding the probe
-returned. All **14** committed cases together are **146 s** of
+returned. All **14** committed cases together are **108 s** of
 measured wall clock — every case in `ladder_out/`, the gated ladder and the
 reference-evidence and ungated rungs alike, summed from the same files the count
 is taken from — against a declared per-case cap of 900 s that nothing came
 close to. Measured
 costs for every case are in the table below and in each case's JSON
 (`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`, `host`).
-Hosts: Elizabeths-Mac-Mini-2.local.
+Hosts: Elizabeths-Mac-Mini-2.local, Elizabeths-Mac-Mini.local.
 
 ## What this test can and cannot establish
 
@@ -171,15 +171,15 @@ to each coarse grid by **exact conservative cell averaging** (every grid divides
 
 | scheme | N | dx | L1 error | pairwise order | steps | wall (s) | ms/step |
 |---|---|---|---|---|---|---|---|
-| `muscl_minmod` | 200 | 0.05000 | 8.3902e-01 |  | 420 | 0.1 | 0.21 |
-| `muscl_minmod` | 400 | 0.02500 | 6.9859e-01 | 0.264 | 844 | 0.3 | 0.41 |
-| `muscl_minmod` | 800 | 0.01250 | 4.4937e-01 | 0.637 | 1706 | 1.4 | 0.82 |
-| `muscl_mc` | 200 | 0.05000 | 7.5898e-01 |  | 420 | 0.1 | 0.20 |
-| `muscl_mc` | 400 | 0.02500 | 5.4533e-01 | 0.477 | 851 | 0.3 | 0.40 |
-| `muscl_mc` | 800 | 0.01250 | 2.0817e-01 | 1.389 | 1724 | 1.4 | 0.80 |
-| `hllc1` | 200 | 0.05000 | 1.0496e+00 |  | 419 | 0.0 | 0.05 |
-| `hllc1` | 400 | 0.02500 | 8.8328e-01 | 0.249 | 839 | 0.1 | 0.09 |
-| `hllc1` | 800 | 0.01250 | 7.4655e-01 | 0.243 | 1687 | 0.3 | 0.18 |
+| `muscl_minmod` | 200 | 0.05000 | 8.3902e-01 |  | 420 | 0.1 | 0.17 |
+| `muscl_minmod` | 400 | 0.02500 | 6.9859e-01 | 0.264 | 844 | 0.3 | 0.32 |
+| `muscl_minmod` | 800 | 0.01250 | 4.4937e-01 | 0.637 | 1706 | 1.1 | 0.65 |
+| `muscl_mc` | 200 | 0.05000 | 7.5898e-01 |  | 420 | 0.1 | 0.16 |
+| `muscl_mc` | 400 | 0.02500 | 5.4533e-01 | 0.477 | 851 | 0.3 | 0.33 |
+| `muscl_mc` | 800 | 0.01250 | 2.0817e-01 | 1.389 | 1724 | 1.1 | 0.65 |
+| `hllc1` | 200 | 0.05000 | 1.0496e+00 |  | 419 | 0.0 | 0.03 |
+| `hllc1` | 400 | 0.02500 | 8.8328e-01 | 0.249 | 839 | 0.1 | 0.07 |
+| `hllc1` | 800 | 0.01250 | 7.4655e-01 | 0.243 | 1687 | 0.2 | 0.14 |
 
 Three-level fitted order for the gated scheme `muscl_minmod`: **0.450**, band
 `>= 0.8`.

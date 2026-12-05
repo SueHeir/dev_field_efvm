@@ -304,6 +304,19 @@ def main() -> int:
     if proc.returncode == 2:
         print("gate could not run; not writing plots or README")
         return 2
+    # Commit the gate's own verbatim output. bench.toml reads this arm's gated
+    # numbers OUT of this file with `log` + `re` -- the three gates are all
+    # comparisons ACROSS cases, so none of them is a field of any single case
+    # JSON and there is nowhere else for the registry to read them from. Until
+    # 2026-12-05 this script printed the gate output and never wrote it, so
+    # gate.log was a hand-made artifact (`... --gate > gate.log`) that could
+    # drift from the committed JSONs without anything noticing: a re-measured
+    # matrix left the old per-case wall clocks and the old host sitting in the
+    # file the registry trusts, and `tools/registry.py check` still passed
+    # because it validates the row against gate.log rather than gate.log
+    # against the JSONs. It is written here, from the same process whose exit
+    # code decides the verdict, so the log and the data can no longer disagree.
+    (OUT / "gate.log").write_text(gate_out, encoding="utf-8")
     verdict = "PASS" if proc.returncode == 0 else "FAIL"
 
     m, p = cfg["matrix"], cfg["problem"]
