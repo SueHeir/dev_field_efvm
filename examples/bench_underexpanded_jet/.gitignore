@@ -1,0 +1,4 @@
+# Run logs are large (a dead run dumps the whole centreline) and are not
+# evidence once the JSON next to them carries the measurements and the
+# positivity record. The JSON *is* committed.
+out/json/*.log
