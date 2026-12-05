@@ -355,8 +355,11 @@ fn viscous_operator_matches_laplacian() {
 // ─── The MUSCL / SolverConfig contract ───────────────────────────────────────
 //
 // `SolverConfig` once carried a `muscl: bool`, documented as selecting 2nd-order
-// MUSCL reconstruction. It was written by 15 call sites and read by none, so a
-// config-driven run asking for MUSCL got 1st order and no warning. The flag is
+// MUSCL reconstruction. It was initialised at 44 call sites across 28 files and
+// read by none, so a config-driven run asking for MUSCL got 1st order and no
+// warning. (Counted against main @ 7666d5a; the count grew with every rebase,
+// which is itself the argument — the field was spreading, not converging.) The
+// flag is
 // gone rather than wired, because the real selector — which flux plugin is added
 // — already carries strictly more information (the Riemann solver and the slope
 // limiter), and because only one plugin may own `MeshScheduleSet::Flux`: two

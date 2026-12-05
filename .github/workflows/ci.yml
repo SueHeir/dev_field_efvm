@@ -62,20 +62,50 @@ jobs:
         run: cargo build --locked --workspace --all-targets
 
       # `-D warnings` over the whole workspace and every target. There was no
-      # clippy gate here until 2026-12-05, and by then `cargo clippy --workspace
-      # --all-targets` failed on main with 14 lint instances: three
-      # explicit_auto_deref and one too_many_arguments in the cfd_* libraries,
-      # one needless_range_loop in cfd_ibm's own unit tests, and nine across four
-      # example bins that only `--all-targets` reaches. All fourteen are fixed;
-      # this step is what keeps them fixed. Two had to be `#[allow]`ed with a
-      # stated reason rather than rewritten -- a NaN-detecting negated comparison
-      # in bench_blast_waves, and a GRASS system whose nine arguments the
-      # scheduler injects by type and so cannot be grouped. Prefer that over
-      # taking clippy's suggestion whenever the suggestion changes behaviour.
+      # clippy gate here until 2026-12-05. Measured on main @ 7666d5a with this
+      # exact command minus `-D warnings` (so nothing aborts and every crate is
+      # reached), on mini-2 under 1.96.1: 31 lint sites, 14 in crates/ and 17 in
+      # examples/, across 8 lints --
+      #
+      #   9  needless_range_loop    cfd_solver x3, cfd_steady, cfd_ibm/sphere,
+      #                             quirk_duct, oblique.rs, bench_sedov_blast,
+      #                             bench_billig_standoff
+      #   6  manual_is_multiple_of  cfd_output x2, cfd_steady, quirk_duct x2,
+      #                             bench_sedov_blast
+      #   4  explicit_auto_deref    cfd_boundary x3, quirk_duct
+      #   4  too_many_arguments     cfd_ibm, cfd_steady x2, dkt_sedimentation
+      #   4  manual_range_contains  bench_oblique_shock x2, bench_prandtl_meyer,
+      #                             bench_sedov_blast
+      #   2  type_complexity        bench_oblique_shock, bench_sedov_blast
+      #   1  unnecessary_map_or     oblique.rs
+      #   1  doc_lazy_continuation  dkt_sedimentation
+      #
+      # All 31 are fixed, and this step is what keeps them fixed. The list above
+      # is a record of one measurement, not a thing to keep in sync by hand: the
+      # authoritative inventory is whatever this step prints.
+      #
+      # SEVEN sites are `#[allow]`ed with a reason stated at the site rather than
+      # rewritten, because clippy's suggestion would have changed behaviour:
+      #
+      #   * two NaN-detecting negated comparisons -- cfd_solver's positivity
+      #     tripwire and bench_blast_waves. See the neg_cmp_op_on_partial_ord
+      #     note below; this is the same argument, written at the two sites that
+      #     most need it.
+      #   * three GRASS systems/helpers whose arguments the scheduler injects
+      #     *by type* (cfd_steady x2, dkt_sedimentation), so a struct wrapper is
+      #     not injectable and grouping is not available.
+      #   * two Gaussian-elimination inner loops that write one row of an array
+      #     while reading another (bench_billig_standoff, oblique.rs); clippy's
+      #     iterator form does not borrow-check without `split_at_mut`.
+      #
+      # Everything else was rewritten. Prefer an `#[allow]` with a reason over
+      # taking a suggestion that changes behaviour -- and never the reverse.
       #
       # `--workspace --all-targets`, not a hand-listed set of `-p` crates, for the
-      # same reason the build and test steps are not: nine of the fourteen were
-      # in the root package's example bins, which a crate list would have missed.
+      # same reason the build and test steps are not: 17 of the 31 were in the
+      # root package's example bins, which a crate list would have missed, and
+      # one more (cfd_ibm/sphere.rs) was in a unit test, which `--all-targets`
+      # reaches and a plain `cargo clippy` does not.
       #
       # THE TOOLCHAIN IS PINNED, and deliberately not `stable`. clippy's lint set
       # grows with every release, so a floating `stable` turns an upstream release

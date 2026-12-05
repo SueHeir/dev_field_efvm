@@ -275,14 +275,16 @@ fn lsq(xs: &[f64], ys: &[f64]) -> (f64, f64, f64) {
 const FIT_LO: f64 = 0.25;
 const FIT_HI: f64 = 0.85;
 
+/// The result of a least-squares shock-line fit: `(intercept, slope, r2, the
+/// fitted xs, the fitted ys)`. Named only so the return type below is not a
+/// five-tuple spelled out at the signature; `r2` is the coefficient of
+/// determination `lsq` returns, not a residual norm.
+type ShockLineFit = (f64, f64, f64, Vec<f64>, Vec<f64>);
+
 /// Fit a straight line to the per-column shock height over the fit window.
 /// `cols[i][j]` is the field being tracked. Returns
 /// `(intercept, slope, r2, xs, ys)`, or `None` if fewer than 8 columns yielded
 /// a usable ridge.
-/// A least-squares shock-line fit: `(intercept a, slope b, RMS residual, the
-/// fitted xs, the fitted ys)`. `None` when too few columns yielded a height.
-type ShockLineFit = (f64, f64, f64, Vec<f64>, Vec<f64>);
-
 fn fit_shock_line(
     cols: &[Vec<f64>],
     nj: usize,

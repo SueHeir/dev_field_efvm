@@ -64,9 +64,12 @@ pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 /// limiter, which a `bool` cannot express, and because exactly one plugin may
 /// register a system in `MeshScheduleSet::Flux` (two would both *accumulate*
 /// into the same RHS and double the flux divergence). A `muscl: bool` field used
-/// to sit here, written by 15 call sites and read by none; it is gone rather
-/// than wired, so `muscl = true` in a TOML now fails loudly instead of quietly
-/// running 1st order. See `tests::muscl_is_a_plugin_choice_not_a_config_field`.
+/// to sit here, initialised at 44 call sites across 28 files (and set by a
+/// `muscl =` key in three example `config.toml`s) and **read nowhere** — so a
+/// config-driven run asking for MUSCL silently got 1st order. It is gone rather
+/// than wired, and `deny_unknown_fields` means `muscl = true` in a TOML now
+/// fails loudly instead of being dropped. See
+/// `tests::muscl_is_a_plugin_choice_not_a_config_field`.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SolverConfig {

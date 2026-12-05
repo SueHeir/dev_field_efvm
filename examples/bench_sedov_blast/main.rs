@@ -268,14 +268,14 @@ struct Snapshot {
     mass_2d: f64,
 }
 
-/// One pass over the owned cells: positivity, conserved totals, radial bins and
-/// the (sector, shell) density field the shock locator needs.
 /// `(cell index, rho, p, x, y)` of the first non-physical cell a scan met.
 type BadCell = (usize, f64, f64, f64, f64);
 
-/// One `scan` result: `(min rho, min p, first bad cell, optional snapshot)`.
+/// One [`scan`] result: `(min rho, min p, first bad cell, optional snapshot)`.
 type ScanResult = (f64, f64, Option<BadCell>, Option<Snapshot>);
 
+/// One pass over the owned cells: positivity, conserved totals, radial bins and
+/// the (sector, shell) density field the shock locator needs.
 #[allow(clippy::too_many_arguments)]
 fn scan<M: FvMesh>(
     mesh: &M,
