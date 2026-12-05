@@ -51,6 +51,23 @@ examples/bench_low_mach/sweep.py --merge-only       # re-gate + re-plot the comm
 
 `sweep.py` needs `matplotlib`; on elizabeth-hpc that is `~/.venvs/bench/bin/python`.
 
+Three committed artefacts let a reader check this benchmark without a Mac, a
+cluster or `matplotlib`:
+
+```
+examples/bench_low_mach/results/*.jsonl    # one record per run, as it finished
+examples/bench_low_mach/results/gate.log   # every gated number beside its band
+examples/bench_low_mach/rerun_compare.py   # two record sets, field by field
+examples/bench_low_mach/x86_compare.py     # aarch64 vs x86_64, per-target gates
+```
+
+`results/gate.log` is written by `sweep.py` on every gate, carries no wall clock,
+host or path, and is what `examples/bench_low_mach/bench.toml` reads so that the
+row in [`examples/VALIDATION.md`](../VALIDATION.md) quotes this gate's own output
+instead of a number retyped by hand. `q` and `s` are log-log fits *across* the
+five gated records, so they are in no single record's JSON and the index
+generator cannot derive them — hence a log.
+
 or case 1 on its own, which gates itself:
 
 ```
@@ -433,16 +450,23 @@ deliberately not in order of importance: **read 10 and 11 first.**
    run.
 
 12. **Two architectures now, but only one of them ran the whole declared set.**
-   All six `aarch64-apple-darwin` reproductions are on the two Mac minis, and an
+   All seven `aarch64-apple-darwin` reproductions are on the two Mac minis, and an
    `x86_64-unknown-linux-gnu` cross-check has now been run — see
    [_Cross-architecture_](#cross-architecture-the-gated-row-reproduces-on-x86_64-linux).
    **The gated verdicts reproduce and `q` agrees to 3-4 significant figures**, so
    the claim is no longer hostage to one target's `libm`. What is still weak: the
-   x86_64 side is **one run on one host**, not six; `1` of its `15` runs hit the
+   x86_64 side is **one run on one host**, not seven; `1` of its `15` runs hit the
    `--max-secs` cap and is WITHHELD, so the x86_64 side of the *full declared set*
    has no verdict (the gated row is complete — the truncated run is an ungated
    robustness point); and two targets is not a survey of compilers or of
-   `-march` settings.
+   `-march` settings. **The x86_64 side was also not re-run on run 7's base.** The
+   58-commit delta that run 7 measured is the one that deletes
+   `SolverConfig::muscl`, so the committed `results/x86/` set was produced by a
+   binary built from a *different* source tree than the committed `aarch64` set.
+   Everything that delta does to this benchmark is now measured on `aarch64` and
+   moved nothing, which is why the cross-architecture claim is still quoted — but
+   it is a claim about two targets at two different bases, and saying so is
+   cheaper than implying otherwise. Re-running it is a FOLLOWUP.
 
 Membership, references and bands for the whole set are declared in
 [`validation/manifest.toml`](../../validation/manifest.toml);
@@ -454,7 +478,7 @@ Membership, references and bands for the whole set are declared in
 
 ## Measured result
 
-Run on: Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 17.1 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
+Run on: Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 20.1 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
 
 **Scope: case 1 only.** Case 2 (the Gresho rotating-vortex ladder) is declared in `gresho.toml` and was **not run** — see [_Case 2 ... WITHHELD_](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld).
 
@@ -466,10 +490,10 @@ Gated row: group `gated`, N = 64, t_final = 1, identical at every Mach number.
 
 | M | dp/p at t=0 | dp/p at t_final | L2 velocity error | Ekin(T)/Ekin(0) | RK3 steps | wall s | host |
 |---|---|---|---|---|---|---|---|
-| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 73.7 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
-| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 21.5 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
-| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 7.1 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
-| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.2 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 74.6 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 21.8 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 6.4 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 1.9 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
 | 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 0.7 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
 
 Wall times are **not** comparable across hosts and were measured under contention from other fleet jobs; they are reported for cost, not performance.
@@ -511,7 +535,7 @@ A fit over a shorter Mach range is not the same measurement as the gated one, so
 ### On hosts — this paragraph lives outside the generated block on purpose
 
 `sweep.py` fans the 15 shards across both minis via `mac-run --host auto`; which
-mini a shard lands on is whatever was free at dispatch. Over the six
+mini a shard lands on is whatever was free at dispatch. Over the seven
 reproductions that placement has, without being arranged, covered **all three
 possible shapes**, and the physics is identical in every one of them:
 
@@ -519,7 +543,8 @@ possible shapes**, and the physics is identical in every one of them:
 |---|---|---|
 | 4 | all 15 shards on **mini-1** | — |
 | 5 | **split**: mini-2 took the single heaviest shard (`M = 0.003`, `N = 128`, 645 s — 56 % of the sweep's CPU in one run), mini-1 the other fourteen (505 s) | bit-identical to run 4 |
-| 6 | all 15 shards on **mini-2** — the committed records | bit-identical to run 5 |
+| 6 | all 15 shards on **mini-2** | bit-identical to run 5 |
+| 7 | all 15 shards on **mini-2** again — the committed records; mini-1 was still unhealthy, so a two-Mac fan-out was **not available** for this run and is reported as such rather than claimed | bit-identical to run 6 |
 
 Run 6 is the one that closes this: mini-1 had gone **unhealthy** by then
 (`mac-run --status` reported `BAD  cargo -V failed/hung: timeout`), so the whole
@@ -529,9 +554,17 @@ and the split run agree on all 240 non-volatile fields. **This measurement is
 invariant to which of the two minis it ran on and to whether it was split** — and
 that is now measured in all three configurations rather than inferred from two.
 
-It is **not** cross-architecture evidence; every reproduction is
-`aarch64-apple-darwin` and no `x86_64-linux` reproduction of these digits exists
-(weakness 12).
+**mini-1 was still `BAD` at run 7, 70 minutes later**, with the same wedged
+launcher — ssh answers, `cargo -V` hangs. That is a host fault needing a local
+login, not something an agent can clear, so run 7 is a single-Mac sweep: the
+15 shards ran 4-at-a-time on mini-2 in 1204 s of CPU. It is reported this way
+because the goal called for both minis and only one was available; what is lost
+is wall-clock, not coverage, since run 5 already measured the split placement.
+
+Placement is **not** cross-architecture evidence on its own — every one of the
+seven reproductions is `aarch64-apple-darwin`. That hole is closed separately,
+and only for the gated row, by the `x86_64-linux` run in the
+[next section](#cross-architecture-the-gated-row-reproduces-on-x86_64-linux).
 
 An earlier draft of this paragraph sat *inside* the `SWEEP:BEGIN`/`SWEEP:END`
 block and was silently deleted the next time `sweep.py` regenerated it. It is
@@ -541,7 +574,7 @@ be lost by re-running the harness — which is also why the marker comment says
 
 ### Cross-architecture: the gated row reproduces on `x86_64-linux`
 
-Every one of the six reproductions above is `aarch64-apple-darwin`, which left a
+Every one of the seven reproductions above is `aarch64-apple-darwin`, which left a
 real hole: the initial condition is built from `sin`/`cos`, which are **not**
 bit-specified across platforms, and the two builds differ in FMA contraction, so
 nothing separated "a property of the scheme" from "a property of the Macs'
@@ -561,6 +594,10 @@ did. The agreement is quantified instead:
 | **A1** `q` | **2.0169** | **2.0163** | both **PASS**, band `[1.8, 2.2]` |
 | **A2** `s` | **+0.0112** | **+0.0114** | both **PASS**, requires `≥ −0.2` |
 | **A3** worst `L2` | **1.3688e-02** | **1.3688e-02** | both **PASS**, limit `0.5` |
+
+So **all three gated verdicts PASS on both targets**, which is the claim this
+comparison exists to make: what agrees across the two architectures is the
+gate's *decision*, re-derived independently on each, and not merely its digits.
 
 Worst relative difference per recorded field, over the 14 runs untruncated on
 both targets:
@@ -621,50 +658,78 @@ no cluster:
 examples/bench_low_mach/x86_compare.py
 ```
 
-### MERGE NOTE for whoever lands this: one line of `main.rs` will not compile on today's `main`
+### The merge prediction was tested, and it held — run 7, on a base that *does* touch the solver
 
-This branch's records are measured on `origin/main` `3e393b6`. While it was being
-finished `main` moved a further **58 commits**, and that delta **does** touch
-`crates/cfd_solver` — so, unlike the six base changes above, it was *not*
-re-measured here and **nothing in this document is claimed to survive it**. What
-was done instead is to read the delta and say exactly what it will do, so the
-merge is not a surprise:
+The six base changes above were all argued, then measured. The seventh was
+different and deserves its own section, because for one commit this document
+carried a **prediction and nothing else**, clearly labelled as one.
 
-1. **It will fail to compile, at `main.rs:487`.** `SolverConfig` on today's `main`
-   has **deleted its `muscl: bool` field** and gained
-   `#[serde(deny_unknown_fields)]`. This benchmark builds a `SolverConfig { cfl,
-   fixed_dt, viscous, muscl: true }` literal, so that field initialiser is now a
-   hard error. **The fix is to delete the `muscl: true` line, and nothing else.**
-2. **That fix cannot change any number here, and this was checked rather than
-   assumed.** On this branch's base, `SolverConfig::muscl` is *written* at every
-   construction site and **read nowhere** — `grep -rn '\.muscl' crates/` returns
-   only struct-literal initialisers, no reads. That is the defect the upstream
-   goal deleted it for. This benchmark's second-order reconstruction comes from
-   the **flux plugin**, `MusclPlugin::<UniformMesh>::hllc().with_limiter(limiter)`
-   at `main.rs:466`/`481`, which is unaffected. So `muscl: true` was already a
-   no-op and removing it is a no-op.
-3. Neither `asymptotic.toml` nor `gresho.toml` contains a `[solver]` section or a
-   `muscl =` key, so `deny_unknown_fields` has nothing to reject here.
-4. The rest of the `cfd_solver` delta is a new **opt-in** `time_target` module
-   (`TimeTargetPlugin`, which no schedule in this benchmark installs) plus
-   clippy-driven rewrites of existing loops into iterator form, which are the same
-   arithmetic in the same order.
+When this branch was otherwise finished, `main` had moved a further **58
+commits**, and — unlike the earlier five no-op deltas — that one **does** touch
+`crates/cfd_solver`. Both minis were unavailable at that moment (mini-1
+unhealthy, mini-2 saturated), so the delta was *read* and what it would do was
+written down in advance:
 
-**None of that is a substitute for re-running the sweep, and it is not offered as
-one.** Items 1-4 are a prediction, exactly like the one in
-[_The sixth base change_](#the-sixth-base-change-was-predicted-not-to-move-anything-and-then-measured-anyway)
-— and that prediction was only worth anything because it was then tested. Run
-`sweep.py --max-secs 1800 --no-fallback-local --mac-wait 1500` after the merge and
-compare against the committed records with the same field-by-field script; if the
-240 fields still match, say so in the entry, and if they do not, the entry is
-wrong and should be corrected rather than defended. A FOLLOWUP is filed for it.
+1. **It will fail to compile, at `main.rs:487`.** `SolverConfig` has **deleted
+   its `muscl: bool` field** and gained `#[serde(deny_unknown_fields)]`, and this
+   benchmark passed `muscl: true` in a struct literal. **The fix is to delete
+   that one line, and nothing else.**
+2. **That fix cannot change any number here.** On the old base
+   `SolverConfig::muscl` was *written* at every construction site and **read
+   nowhere** — which is the defect the upstream goal deleted it for. This
+   benchmark's second-order reconstruction comes from the **flux plugin**,
+   `MusclPlugin::<UniformMesh>::hllc().with_limiter(limiter)` at
+   `main.rs:466`/`481`, which the delta does not touch.
+3. Neither `asymptotic.toml` nor `gresho.toml` has a `[solver]` section, so
+   `deny_unknown_fields` has nothing to reject here.
+4. The rest of the delta is a new **opt-in** `time_target` module no schedule
+   here installs, plus clippy rewrites of loops into iterator form.
+
+**All four held, and items 1-2 were tested rather than trusted.** `SolverConfig`
+on the merged base is `{ cfl, fixed_dt, viscous }` and documents at length why
+reconstruction order is a plugin choice and not a config bool; deleting the one
+line was the entire source change the merge needed; `cargo build --release -p
+dev_field_efvm --bin bench_low_mach` then compiled clean on mini-2; and **run 7
+is the full 15-shard sweep on that merged base**, which came back
+**bit-identical in physics to run 6** — 240 scalar fields *and* all 15
+`ke_history` series equal, `plots/asymptotic.png` and `results/gate.log` both
+byte-identical, `q = 2.0169` / `s = +0.0112` / worst `L2 = 1.3688e-2` unchanged
+to every printed digit.
+
+**The prediction is left above in full, including the parts that were easy.** It
+is the fourth time in this document that an argument from "the diff cannot reach
+this benchmark" has been followed by the measurement that settles it, and the
+only reason any of those arguments is worth reading is that none of them was
+allowed to stand alone.
+
+**What is new in run 7 and was not available for runs 1-6:** the comparison is no
+longer an ad-hoc script described in prose. It is
+[`rerun_compare.py`](rerun_compare.py), committed here, which matches two record
+sets on `(case, group, mach, n)`, fails on a key-set disagreement, refuses a
+cross-target comparison outright, and compares every field for **exact** equality
+except `wall_s` and `host`. Its output for run 7 against run 6, verbatim:
+
+```
+compared 240 scalar fields and 15 ke_history series over 15 matched records
+excluded as volatile: wall_s, host
+core-minutes  old: 17.1   new: 20.1
+
+VERDICT: every compared field is bit-identical
+```
+
+The `240` in this document's older paragraphs was a hand count; it is now a
+number the script prints, and the 15 kinetic-energy histories it also compares
+were never in that figure at all.
 
 ## Reproduction, and what was corrected after the first run
 
-The 15-run sweep has now been measured **six times, on six different bases**,
-and the physics has not moved once. Every re-run was forced by the base changing
-under the branch — `main` moved six times during this work, because other agents
-were landing into the same repo — and none was done for reassurance.
+Reproduced end-to-end **seven times on seven different bases**, and the physics
+has not moved once. Every re-run was forced by the base changing under the
+branch — `main` moved seven times during this work, because other agents were
+landing into the same repo — and none was done for reassurance. The seventh is
+the only one whose base **touches `crates/cfd_solver`**, and it is the one that
+settles the question the other six could only narrow; it has
+[its own section](#the-merge-prediction-was-tested-and-it-held--run-7-on-a-base-that-does-touch-the-solver).
 
 | run | base it was measured on | core-minutes | physics |
 |---|---|---|---|
@@ -673,7 +738,8 @@ were landing into the same repo — and none was done for reassurance.
 | 3 | `origin/main` `4ee8a36` (adds `cfd_solver::positivity`, `cfd_output::residual`) | 20.1 | bit-identical to run 2 |
 | 4 | `origin/main` `3d62e40` (adds `cfd_output::movie`, `bench_billig_standoff`, `bench_sedov_blast`, `bench_oblique_shock`, and makes `field_amr` a non-optional dependency) | 20.1 | bit-identical to run 3 |
 | 5 | `origin/main` `d642334` (adds a whole new crate, `crates/cfd_steady`, plus `bench_riemann_suite` and `bench_local_time_stepping`) | 19.2 | bit-identical to run 4 |
-| 6 | `origin/main` `3e393b6` — **the base this branch ships on, and the records committed here** (adds `bench_stokes_first`'s noise-floor re-gate and its `x86_64` cross-check harness) | 17.1 | bit-identical to run 5 |
+| 6 | `origin/main` `3e393b6` (adds `bench_stokes_first`'s noise-floor re-gate and its `x86_64` cross-check harness) | 17.1 | bit-identical to run 5 |
+| 7 | `origin/main` `10ed87a` — **the base this branch ships on, and the records committed here**. The only base change that **touches `crates/cfd_solver`**: it deletes `SolverConfig::muscl`, adds `deny_unknown_fields` and an opt-in `time_target` module, and rewrites loops into iterator form | 20.1 | bit-identical to run 6 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`) |
 
 ### The sixth base change was predicted not to move anything, and then measured anyway
 
@@ -722,31 +788,46 @@ schedule in this benchmark installs, plus other benchmarks' example files; there
 untouched, so no movement was expected — and the expectation was then measured
 instead of asserted, which is the only reason it is reportable.
 
-**Run 6 is the one to read, because its records are the ones committed here.**
-All 15 came back bit-identical in physics to run 5's (and run 5's to run 4's):
-**240 non-volatile fields compared key by key across the 15 files** — every one of `mach`, `n`, `t_final`,
+**Run 7 is the one to read, because its records are the ones committed here, and
+because its base is the only one that touches the solver.** All 15 came back
+bit-identical in physics to run 6's (and run 6's to run 5's, run 5's to run 4's):
+**240 scalar fields compared key by key across the 15 files** — every one of `mach`, `n`, `t_final`,
 `t_reached`, `steps`, `dp_rel`, `dp_rel_initial`, `vel_l2_err`, `ke_ratio`,
-`umax_ratio`, `rho_min`, `rho_max`, `truncated`, `case`, `group` **and the full
-`ke_history` series** — with **zero mismatches**. The only fields that moved were
-`wall_s` (all 15, as expected) and `host` (14 of 15, because run 6 ran entirely on
-mini-2 while run 5 had been split). The comparison was done as a script over the
-two record sets, asserting first that the two sets had the same 15 filenames and
-that each pair had the same key set, so a field *added* by a base change would
-have failed the comparison rather than been skipped.
+`umax_ratio`, `rho_min`, `rho_max`, `truncated`, `case`, `group`, `arch` — **plus
+all 15 full `ke_history` series**, with **zero mismatches**. The only field that
+moved at all was `wall_s`; `host` is identical too this time, because runs 6 and
+7 both ran entirely on mini-2.
+
+That comparison is [`rerun_compare.py`](rerun_compare.py), committed here as of
+run 7 rather than described. It asserts first that the two sets have the same 15
+keys and that each pair has the same key set, so a field *added* by a base change
+fails the comparison instead of being skipped; it refuses outright to compare
+two sets on different `arch` values, because across targets exact equality is
+the wrong test (that is [`x86_compare.py`](x86_compare.py)'s job); and it
+excludes exactly two fields, `wall_s` and `host`, each with its reason in the
+docstring. Runs 1-6 made this claim from a script that was not kept. It is kept
+now.
 
 `plots/asymptotic.png` regenerated **byte-identically** (MD5
-`c148c5f7d59975ea1631241fa9688b2c`) in every re-run, and `sweep.py --merge-only`
+`c148c5f7d59975ea1631241fa9688b2c`) in every re-run, as did `results/gate.log`
+(MD5 `6f3093ce6ffd3ce8d0dc7d6ad3d10b3f`, which is why it is safe for
+`examples/VALIDATION.md` to be generated from it), and `sweep.py --merge-only`
 re-derives `q = 2.0169`, `s = +0.0112` and worst `L2 = 1.3688e-2` from the
 committed records alone, without the Macs and without the binary's own gate. The
 benchmark is inviscid on a uniform structured mesh, so none of the landed changes
-has a path into it; that is now measured six times rather than argued.
+has a path into it; that is now measured **seven** times rather than argued, and
+the seventh base is the first one where "no path into it" was not already obvious
+from `git diff --stat -- crates/`.
 
 **Core-minutes are not a stable quantity here and should not be read as one.**
-19.4 / 18.3 / 20.1 / 20.1 / 19.2 / 17.1 across the six runs is contention on the
-Macs, nothing else — runs 3-5 were each dispatched while most or all of the eight
-Mac slots were held by other fleet jobs, and run 6 had a quieter mini-2 to itself,
-which is the whole of why it is the fastest. The step count is the stable cost
-measure: **128,811 RK3 steps**, identical in every run.
+19.4 / 18.3 / 20.1 / 20.1 / 19.2 / 17.1 / 20.1 across the seven runs is contention
+on the Macs, nothing else — runs 3-5 were each dispatched while most or all of the
+eight Mac slots were held by other fleet jobs, run 6 had a quieter mini-2 to
+itself, which is the whole of why it is the fastest, and run 7 had all four of its
+concurrent shards on that same single mini because mini-1 was down. The spread is
+17.1-20.1 core-minutes, ±8 %, over seven runs of **arithmetically identical**
+work; quoting any one of them as "the cost" would be quoting the queue. The step
+count is the stable cost measure: **128,811 RK3 steps**, identical in every run.
 
 ### A cost figure that was wrong, and is corrected here
 
@@ -755,14 +836,17 @@ Run 2's write-up stated, in `README.md`, `validation/manifest.toml` and
 Mach numbers at `N = 128`. That number is not supported by the records it was
 committed alongside: summing `wall_s` over those two runs in run 2's
 `results/*.jsonl` gives **884 s**, against a 1098 s total. It is corrected to the
-directly measured figure from the committed run 6 — **808.0 s of 1023.2 s, i.e.
-79.0 % of the whole sweep in two of its fifteen runs** — which is the real point
+directly measured figure from the committed run — **985.8 s of 1204.2 s, i.e.
+81.9 % of the whole sweep in two of its fifteen runs (run 7; it read 808.0 s of
+1023.2 s = 79.0 % in run 6)** — which is the real point
 the number was there to make, and which the `1/M` step-count scaling predicts.
 The erroneous figure is recorded here rather than quietly replaced. (Being a wall
 clock, it moves with contention like the core-minute total: 884 s / 949 s / 979 s
-/ 894.6 s / 808.0 s over runs 2-6, i.e. 77.8-81 % of the sweep every time. The
-fraction, **~80 %**, is the stable part of the claim, and that is the form it
-should be quoted in.)
+/ 894.6 s / 808.0 s / 985.8 s over runs 2-7, i.e. 77.8-81.9 % of the sweep every
+time. The fraction, **~80 %**, is the stable part of the claim, and that is the
+form it should be quoted in. The committed run 7 reads **985.8 s of 1204.2 s =
+81.9 %**, in the two runs `M = 0.003, N = 128` at 771.4 s / 50981 steps and
+`M = 0.01, N = 128` at 214.5 s / 15331 steps.)
 
 ### A claim that was wrong, and is corrected on the record
 

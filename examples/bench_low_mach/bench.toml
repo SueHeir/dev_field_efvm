@@ -30,9 +30,11 @@ manifest_id = "low_mach_asymptotic_scaling"
 table = "validations"
 label = '''[bench_low_mach](bench_low_mach/README.md) (case 1, asymptotic)'''
 col2 = '''analytical (Guillard & Viozat RR-3160 / Comput. Fluids 28(1):63-86, low-Mach asymptotic expansion, by equation number)'''
-col3 = '''full ({records} cases, {n_gated} of them gated; shards fan across both Macs)'''
+# NOTE: only `result` is a template -- `label`, `col2` and `col3` are emitted
+# verbatim, so the case counts live in `result` where they are derived.
+col3 = '''full; shards fan across both Macs via `mac-run --host auto` (run 7 had only mini-2, see README)'''
 evidence = "json"
-result = '''{verdict} — q = {q:.4f} against a band of q = {q_centre:g} ± {q_dev.band:g} declared before the run, s = {s:+.4f} (requires >= {s.band}), worst relative L2 velocity error {worst:~.3e} (limit {worst.band}); {gates.in_band} of {gates.total} gated checks in band over {steps} RK3 steps. **Reach is bounded:** the well-prepared IC puts a gamma*M^2 pedestal under A1, so the PASS means "no spurious O(M) mode with \|C\| > {c_bound:~.1e}", not low-Mach consistency; such a mode would overtake the pedestal only below M ~ {mach_needed:~.0e}. The benchmark's own pre-run prediction (q ~ 1, a FAIL) was NOT borne out and is left on the record. {reproductions} — bit-identical in physics every time, with only `wall_s` and the host assignment moving, and `plots/asymptotic.png` byte-identical; placement is covered in all three shapes (all-on-mini-1, split, all-on-mini-2) and they agree field for field. **Cross-architecture:** the whole declared set was also run on elizabeth-hpc (`x86_64-unknown-linux-gnu`) and compared per-target by `x86_compare.py` — {x86} — but **1 of those 15 runs (ungated, N = 128, M = 0.003) hit the 1800 s cap and is WITHHELD**, so the gated row is cross-architecture while the full declared set has no x86_64 verdict. Gresho ladder WITHHELD — named in the README as the follow-on rung, and a separate goal.'''
+result = '''{verdict} — {records} runs, {n_gated:.0f} of them gated: q = {q:.4f} against a band of q = {q_centre:g} ± {q_dev.band:g} declared before the run, s = {s:+.4f} (requires >= {s.band}), worst relative L2 velocity error {worst:~.3e} (limit {worst.band}); {gates.in_band} of {gates.total} gated checks in band over {steps:.0f} RK3 steps. **Reach is bounded:** the well-prepared IC puts a gamma*M^2 pedestal under A1, so the PASS means "no spurious O(M) mode with \|C\| > {c_bound:~.1e}", not low-Mach consistency; such a mode would overtake the pedestal only below M ~ {mach_needed:~.0e}. The benchmark's own pre-run prediction (q ~ 1, a FAIL) was NOT borne out and is left on the record. {reproductions} — bit-identical in physics every time, with only `wall_s` and the host assignment moving, and `plots/asymptotic.png` byte-identical; placement is covered in all three shapes (all-on-mini-1, split, all-on-mini-2) and they agree field for field. **Cross-architecture:** the whole declared set was also run on elizabeth-hpc (`x86_64-unknown-linux-gnu`) and compared per-target by `x86_compare.py` — {x86} — but **1 of those 15 runs (ungated, N = 128, M = 0.003) hit the 1800 s cap and is WITHHELD**, so the gated row is cross-architecture while the full declared set has no x86_64 verdict — and the x86_64 set was produced at an EARLIER base than the committed aarch64 set, which run 7's solver-touching merge moved, so it is two targets at two bases. Gresho ladder WITHHELD — named in the README as the follow-on rung, and a separate goal.'''
 
 # ── A1: the pressure-fluctuation scaling exponent ────────────────────────────
 # Read twice from the same gate, deliberately. The gate's primary line states
@@ -131,5 +133,5 @@ text = "all three gated verdicts PASS on both targets"
 [row.verdict]
 kind = "log"
 log = "results/gate.log"
-re = '''OVERALL (PASS|FAIL|WITHHELD)'''
+re = '''OVERALL: (PASS|FAIL|WITHHELD)'''
 equals = "PASS"
