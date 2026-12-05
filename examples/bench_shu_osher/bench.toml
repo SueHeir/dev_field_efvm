@@ -34,6 +34,17 @@
 # locally, then reverted). Once either is fixed, `python3 tools/registry.py
 # index` regenerates it from this file and the hand placement goes away. Both
 # are reported as follow-up goals rather than patched from here.
+#
+# RE-CHECKED after merging main @ 9d2bc18: with the same two stubbed out, the
+# generator re-emitted this benchmark's row BYTE-IDENTICALLY to the one already
+# in examples/VALIDATION.md (`git diff` on that file showed no line mentioning
+# bench_shu_osher), and `tools/registry.py check` reported no error against this
+# fragment -- its only complaint was that the index is stale, which is the
+# stubbing itself. Both blockers are still present on main and are still not
+# fixed here. The same re-check also confirmed the `run_by_run_sh = false`
+# bookkeeping this entry adds: the flag count is now EIGHT in both
+# validation/manifest.toml and validation/run.sh, and run.sh names
+# `shu_osher_entropy_wave`, which is what check_skips() requires.
 
 [bench]
 name = "bench_shu_osher"
