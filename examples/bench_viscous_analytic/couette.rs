@@ -289,7 +289,6 @@ fn build_app(ny: usize, dt: f64, start_from_exact: bool, viscous: bool) -> App {
             cfl: CFL,
             fixed_dt: Some(dt),
             viscous,
-            muscl: false,
         }));
     app.add_resource(Viscosity::Constant(MU));
     app.add_resource(ColumnProbe::default());
