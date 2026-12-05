@@ -1,0 +1,16 @@
+# Registry fragment for examples/sod_shock_tube/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sod_shock_tube"
+
+[[row]]
+manifest_id = "sod_shock_tube"
+table = "demos"
+label = '''[sod_shock_tube](sod_shock_tube/README.md)'''
+col2 = '''end-to-end FIELD/CFD path and VTK output for the classic Sod problem'''
+col3 = '''no reference comparison, no verdict; the gate is `cargo test -p cfd_solver --test sod_exact_convergence`'''
+evidence = "none"

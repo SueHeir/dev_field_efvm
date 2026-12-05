@@ -1,0 +1,28 @@
+# Registry fragment for examples/bench_cfl_consistency/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_cfl_consistency"
+
+[[row]]
+manifest_id = "cfl_consistency_vortex_order"
+table = "validations"
+label = '''[bench_cfl_consistency](bench_cfl_consistency/README.md)'''
+col2 = '''analytical (Shu vortex, uniform **and** forest at matched CFL)'''
+col3 = '''full, needs p4est'''
+evidence = "transcript"
+result = '''PASS — fitted order 0.842 (uniform) vs 0.878 (forest), each in band 1.0 +/- 0.2 and both L1 ladders monotone; gap 0.035 <= 0.15'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+[[row]]
+manifest_id = "cfl_consistency_dt_agreement"
+table = "verifications"
+label = '''[bench_cfl_consistency](bench_cfl_consistency/README.md)'''
+col2 = '''`cfl_system` and `cfl_generic_system` return the same `dt` on the same uniform mesh, at three cell aspect ratios'''
+col3 = '''full, needs p4est'''
+evidence = "transcript"
+result = '''PASS — worst relative difference 2.264e-16 (band 1e-13)'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

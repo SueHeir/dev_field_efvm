@@ -1,0 +1,18 @@
+# Registry fragment for examples/bench_oblique_shock/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_oblique_shock"
+
+[[row]]
+manifest_id = "bench_oblique_shock"
+table = "validations"
+label = '''[bench_oblique_shock](bench_oblique_shock/README.md)'''
+col2 = '''analytical (Anderson2006 2nd ed. Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8), by equation number)'''
+col3 = '''full (ONE case, one coarse grid, fixed step budget)'''
+evidence = "transcript"
+result = '''PASS — 8/8 bands; M=3, θ=20°, n_x=64, 8000 fixed RK3 steps: Δβ +0.0228° (band 0.25°), p₂/p₁ +0.006%, ρ₂/ρ₁ +0.038%, M₂ +0.029% (band 2%). The β extraction spread, 0.175°, EXCEEDS Δβ and is the honest bar. ONE UNREFINED GRID — no grid-convergence claim.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

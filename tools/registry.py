@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""dev_field_efvm validation index: one registry fragment per benchmark.
+
+Why this exists
+---------------
+`examples/VALIDATION.md` used to be emitted by `write_index()` inside
+`examples/make_validation_plots.py` from a hard-coded list of rows carrying
+hard-coded measured numbers -- `Cd 5.6312`, `L1 ... 6.782218e-3`, p4est
+`fitted order 0.848`. Two failure modes followed from that, and both had
+already happened by 2026-12-05:
+
+1. **A drifted or failing gate stayed green in the committed table.** The
+   numbers were string literals in a Python file, so nothing connected them to
+   the gate's actual output. The p4est row said 0.848 after the CFL unification
+   moved it to 0.846, and the sphere row said 2.5402 after the viscous-energy
+   fix moved it to 2.5413.
+2. **A benchmark not in the list was silently dropped.** `bench_cfl_consistency`,
+   `bench_stokes_first`, `bench_sedov_blast` and `bench_verification` were all
+   added to the committed table by hand and were all absent from the generator,
+   so the next person to run it would have deleted their rows without a word.
+
+So the list is gone. Each example owns a `bench.toml` fragment in its *own*
+directory (the five gates that are cargo tests with no directory own a file
+under `validation/rows/`), and the index is assembled from those fragments:
+
+  * adding a benchmark touches only that benchmark's directory;
+  * every number a `bench_*` row quotes is read out of that benchmark's
+    committed result JSON at generate time, next to the band it is gated
+    against, which is itself read out of the same JSON or out of the
+    benchmark's own gate script -- never typed into the fragment;
+  * a fragment that points at a result file that is not there, at a JSON path
+    that is not there, or at a band that is not there, is **fatal**: the
+    generator exits non-zero and writes nothing, rather than emitting a row.
+
+This mirrors `tools/registry.py` in FIELD (`cfd-field-per-bench-registries`),
+with one deliberate departure. FIELD's generated `INDEX.md` restates no number
+at all, on the grounds that "a generated copy of a pass band is a second source
+of truth that can silently drift from the one that was measured". That argument
+is exactly right about *copies*; it is why the old hard-coded list drifted. It
+does not apply to a number read out of the committed result file at generate
+time, which is not a second source but a view of the first one. VALIDATION.md
+is the index skeptics read, DIRT-style, with a result per row, so the rows keep
+their numbers -- and keep them honest by deriving them.
+
+What is NOT fixed here, on the record
+-------------------------------------
+Rows whose evidence is a run transcript rather than a committed result file --
+every `cargo test` gate, and the IBM cases `cylinder_drag_validation`,
+`sphere_drag_validation`, `sphere_drag_resolved`, `dkt_sedimentation`,
+`isentropic_vortex`, `periodic_advected_pulse`, `poisson_mms`,
+`restart_determinism`, `p4est_multirank`, `bench_blast_waves`,
+`bench_verification` -- declare `evidence = "transcript"` and carry their
+result text verbatim, with `manifest_id` naming the `validation/manifest.toml`
+entry that records the run. Those rows are still hand-transcribed and can still
+drift. They are not invented: the manifest records the host and date of the run
+each came from. `registry.py check --require-json` lists them and exits
+non-zero, so the remaining work is a report rather than a secret; it is a
+follow-up goal, because closing it means re-running those gates and committing
+their output as JSON, which is a sweep, not an index change.
+
+Stdlib only, on purpose: this runs in CI, which installs no python packages.
+
+    python3 tools/registry.py index     # regenerate examples/VALIDATION.md
+    python3 tools/registry.py check     # fragments resolve + index is fresh
+    python3 tools/registry.py check --require-json   # also: no transcript rows
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import glob
+import json
+import os
+import re
+import sys
+import tomllib
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXAMPLES = os.path.join(REPO, "examples")
+ROWS_DIR = os.path.join(REPO, "validation", "rows")
+MANIFEST = os.path.join(REPO, "validation", "manifest.toml")
+INDEX = os.path.join(EXAMPLES, "VALIDATION.md")
+
+GENERATED_BY = "tools/registry.py index"
+
+TABLES = ("validations", "verifications", "demos")
+
+
+class Fatal(Exception):
+    """A fragment makes a claim the tree does not back. Never recoverable."""
+
+
+# ---------------------------------------------------------------------------
+# fragment discovery
+# ---------------------------------------------------------------------------
+
+def example_dirs() -> list[str]:
+    return sorted(
+        d for d in os.listdir(EXAMPLES)
+        if os.path.isdir(os.path.join(EXAMPLES, d)) and not d.startswith(".")
+    )
+
+
+def load_fragments() -> list[dict]:
+    """Every registry fragment, each tagged with the directory it speaks for.
+
+    `_base` is the directory JSON paths and gate scripts resolve against.
+    """
+    frags = []
+    for name in example_dirs():
+        path = os.path.join(EXAMPLES, name, "bench.toml")
+        if not os.path.exists(path):
+            continue
+        with open(path, "rb") as fh:
+            frag = tomllib.load(fh)
+        frag["_path"] = path
+        frag["_base"] = os.path.join(EXAMPLES, name)
+        frag["_dir"] = name
+        declared = frag.get("bench", {}).get("name")
+        if declared != name:
+            raise Fatal(f"{rel(path)}: [bench] name = {declared!r} but the "
+                        f"directory is {name!r}")
+        frags.append(frag)
+    for path in sorted(glob.glob(os.path.join(ROWS_DIR, "*.toml"))):
+        with open(path, "rb") as fh:
+            frag = tomllib.load(fh)
+        frag["_path"] = path
+        frag["_base"] = REPO
+        frag["_dir"] = None
+        frags.append(frag)
+    return frags
+
+
+def rel(path: str) -> str:
+    return os.path.relpath(path, REPO)
+
+
+def load_manifest() -> tuple[dict, list[str]]:
+    """The manifest keyed by id, plus its declaration order.
+
+    validation/manifest.toml stays the reviewer-facing source of truth for
+    membership, references, bands and weaknesses. This generator uses it for
+    exactly two things: the order rows appear in (so the order is data, not a
+    hand-kept list), and the set of entries a row must exist for (so a gate
+    cannot be in the manifest and missing from the index).
+    """
+    with open(MANIFEST, "rb") as fh:
+        man = tomllib.load(fh)
+    by_id, order = {}, []
+    for section in ("validation", "verification", "demo"):
+        for entry in man.get(section, []):
+            entry["_section"] = section
+            by_id[entry["id"]] = entry
+            order.append(entry["id"])
+    return by_id, order
+
+
+# ---------------------------------------------------------------------------
+# evidence: numbers and bands, read at generate time
+# ---------------------------------------------------------------------------
+
+_INDEX_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[(-?\d+)\]$")
+
+
+def dig(obj, path: str, where: str):
+    """Walk a dotted path, with `name[i]` for list elements. Fatal if absent.
+
+    `snapshots[-1].contours[0].rel_error` is the shape these result files want.
+    """
+    cur = obj
+    for part in path.split("."):
+        m = _INDEX_RE.match(part)
+        if m:
+            key, idx = m.group(1), int(m.group(2))
+            if not isinstance(cur, dict) or key not in cur:
+                raise Fatal(f"{where}: no key {key!r} on the way to {path!r}")
+            cur = cur[key]
+            if not isinstance(cur, list):
+                raise Fatal(f"{where}: {key!r} is not a list in {path!r}")
+            if not -len(cur) <= idx < len(cur):
+                raise Fatal(f"{where}: {key}[{idx}] out of range "
+                            f"(len {len(cur)}) in {path!r}")
+            cur = cur[idx]
+            continue
+        if not isinstance(cur, dict) or part not in cur:
+            raise Fatal(f"{where}: no key {part!r} on the way to {path!r}")
+        cur = cur[part]
+    return cur
+
+
+_JSON_CACHE: dict[str, object] = {}
+
+
+def read_json(base: str, name: str, where: str):
+    path = os.path.join(base, name)
+    if path not in _JSON_CACHE:
+        if not os.path.exists(path):
+            raise Fatal(f"{where}: no committed result file {rel(path)} -- a row "
+                        f"may not quote a number this repo has not committed")
+        try:
+            with open(path, "rb") as fh:
+                _JSON_CACHE[path] = json.load(fh)
+        except json.JSONDecodeError as exc:
+            raise Fatal(f"{where}: {rel(path)} is not valid JSON: {exc}")
+    return _JSON_CACHE[path]
+
+
+_PY_CACHE: dict[str, dict] = {}
+
+
+def py_consts(base: str, script: str, where: str) -> dict:
+    """Module-level literal assignments in a gate script, by AST.
+
+    Bands for bench_oblique_shock, bench_sedov_blast and bench_stokes_first are
+    declared as constants at the top of their own sweep.py ("fixed before the
+    first run"), not written into the result JSON. Reading them from there is
+    reading the recorded band; retyping them into the fragment would not be.
+    """
+    path = os.path.join(base, script)
+    if path not in _PY_CACHE:
+        if not os.path.exists(path):
+            raise Fatal(f"{where}: no gate script {rel(path)} to read a band from")
+        tree = ast.parse(open(path, encoding="utf-8").read(), filename=path)
+        consts = {}
+        for node in tree.body:
+            if not isinstance(node, ast.Assign):
+                continue
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    try:
+                        consts[tgt.id] = ast.literal_eval(node.value)
+                    except ValueError:
+                        pass
+        _PY_CACHE[path] = consts
+    return _PY_CACHE[path]
+
+
+def resolve_py(base: str, spec: str, where: str):
+    """`sweep.py:BANDS.G5_energy_drift` or `sweep.py:BAND_SPACE_ORDER.1`."""
+    if ":" not in spec:
+        raise Fatal(f"{where}: band_py = {spec!r} is not `<script>:<NAME>[.key]`")
+    script, dotted = spec.split(":", 1)
+    parts = dotted.split(".")
+    consts = py_consts(base, script, where)
+    if parts[0] not in consts:
+        raise Fatal(f"{where}: {script} has no module-level literal {parts[0]!r} "
+                    f"-- the recorded band is absent")
+    cur = consts[parts[0]]
+    for part in parts[1:]:
+        if isinstance(cur, (list, tuple)):
+            try:
+                cur = cur[int(part)]
+            except (ValueError, IndexError):
+                raise Fatal(f"{where}: {spec!r} cannot index {type(cur).__name__}")
+        elif isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            raise Fatal(f"{where}: {spec!r} does not resolve in {script}")
+    return cur
+
+
+def resolve_checks(row: dict, base: str, where: str) -> tuple[dict, list]:
+    """Every `[row.check.<key>]`: a non-numeric gate, by exact equality.
+
+    `positivity_violation = null` and `stop_reason = "fixed_step_budget"` are
+    real declared gates that are not numbers; they count toward the row's
+    `n_gated` / `n_in_band` like any other.
+    """
+    out, gates = {}, []
+    for key, spec in (row.get("check") or {}).items():
+        w = f"{where}: check {key!r}"
+        if "file" not in spec or "path" not in spec or "equals" not in spec:
+            raise Fatal(f"{w}: needs `file`, `path` and `equals`")
+        doc = read_json(base, spec["file"], w)
+        got = dig(doc, spec["path"], f"{w} in {spec['file']}")
+        want = spec["equals"]
+        if want == "@null":
+            ok = got is None
+        else:
+            ok = got == want
+        out[key] = spec.get("pass_text", "clean") if ok else \
+            spec.get("fail_text", "VIOLATED")
+        gates.append((key, ok))
+    return out, gates
+
+
+def resolve_values(row: dict, base: str, where: str) -> dict:
+    """Every `[row.value.<key>]` -> a number, and `<key>.band` -> its band.
+
+    A value declared `gated = true` (the default) MUST produce a band. That is
+    the second half of the fail-loud contract: a row may not quote a gated
+    number without quoting what it was gated against.
+    """
+    out: dict[str, object] = {}
+    gates: list[tuple[str, bool]] = []
+    for key, spec in (row.get("value") or {}).items():
+        w = f"{where}: value {key!r}"
+        if "file" not in spec or "path" not in spec:
+            raise Fatal(f"{w}: needs both `file` and `path`")
+        doc = read_json(base, spec["file"], w)
+        val = dig(doc, spec["path"], f"{w} in {spec['file']}")
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise Fatal(f"{w}: {spec['path']} is {val!r}, not a number")
+        scale = spec.get("scale", 1.0)
+        out[key] = val * scale
+        gated = spec.get("gated", True)
+        band = None
+        if "band" in spec:
+            band = dig(doc, spec["band"], f"{w}: band in {spec['file']}")
+        elif "band_py" in spec:
+            band = resolve_py(base, spec["band_py"], w)
+        if gated and band is None:
+            raise Fatal(f"{w}: gated, but no `band` or `band_py` -- the recorded "
+                        f"PASS band is absent, so the row is not emitted")
+        if band is not None:
+            if isinstance(band, bool) or not isinstance(band, (int, float)):
+                raise Fatal(f"{w}: band resolves to {band!r}, not a number")
+            out[f"{key}.band"] = band * scale
+            # `center` is for a band stated as a deviation from a design value
+            # ("order 1.0 +/- 0.2"); without it the comparison would be against
+            # zero and would read as a failure for every passing order.
+            ok = in_band(val - spec.get("center", 0.0), band,
+                         spec.get("cmp", "abs_le"))
+            out[f"{key}.in_band"] = ok
+            if gated:
+                gates.append((key, ok))
+    return out
+
+
+def in_band(val: float, band: float, cmp: str) -> bool:
+    if cmp == "abs_le":
+        return abs(val) <= band
+    if cmp == "le":
+        return val <= band
+    if cmp == "ge":
+        return val >= band
+    raise Fatal(f"unknown cmp {cmp!r} (abs_le | le | ge)")
+
+
+def resolve_counts(row: dict, base: str, where: str) -> dict:
+    """Every `[row.count.<key>]`: how many committed result files match.
+
+    `glob` must match at least one file -- a count over an empty glob would
+    silently render 0 and look like evidence.
+    """
+    out = {}
+    for key, spec in (row.get("count") or {}).items():
+        w = f"{where}: count {key!r}"
+        pattern = spec.get("glob")
+        if not pattern:
+            raise Fatal(f"{w}: needs `glob`")
+        paths = sorted(glob.glob(os.path.join(base, pattern)))
+        if not paths:
+            raise Fatal(f"{w}: glob {pattern!r} matched no committed result file")
+        # Which committed cases are *gated* is sometimes knowledge in the gate
+        # script rather than a flag in the JSON (bench_carbuncle's two duct
+        # diagnostics). Excluding them by name is declarative and checkable;
+        # inferring it would not be.
+        excluded = spec.get("exclude") or []
+        if excluded and not spec.get("exclude_reason"):
+            raise Fatal(f"{w}: `exclude` needs an `exclude_reason`")
+        for name in excluded:
+            if not os.path.exists(os.path.join(base, name)):
+                raise Fatal(f"{w}: excludes {name!r}, which is not in the tree")
+        keep = [p for p in paths
+                if os.path.relpath(p, base) not in excluded]
+        if not keep:
+            raise Fatal(f"{w}: `exclude` removed every matching file")
+        n = 0
+        for path in keep:
+            doc = read_json(base, os.path.relpath(path, base), w)
+            where_eq = spec.get("where") or {}
+            where_ne = spec.get("where_not") or {}
+            if all(dig(doc, k, f"{w} in {rel(path)}") == v
+                   for k, v in where_eq.items()) and \
+               all(dig(doc, k, f"{w} in {rel(path)}") != v
+                   for k, v in where_ne.items()):
+                n += 1
+        out[key] = n
+    return out
+
+
+def resolve_verdict(row: dict, base: str, values: dict, where: str) -> str:
+    """The row's PASS/FAIL word, derived wherever it can be derived.
+
+    `kind = "json"` reads the gate's own boolean out of the result file, so a
+    gate that starts failing turns this table red by itself. `kind = "bands"`
+    derives it from the gated values the row already quotes, which does the
+    same for benchmarks whose JSON has no verdict field. `kind = "declared"`
+    is for the benchmarks whose recorded result is a deliberate FAIL across
+    many sub-gates: re-deriving those here would be reimplementing their gate
+    script, so the word is declared and must carry a `reason`.
+    """
+    spec = row.get("verdict")
+    if spec is None:
+        return ""
+    kind = spec.get("kind")
+    if kind == "json":
+        doc = read_json(base, spec["file"], where)
+        val = dig(doc, spec["path"], f"{where}: verdict")
+        if not isinstance(val, bool):
+            raise Fatal(f"{where}: verdict path {spec['path']!r} is {val!r}, "
+                        f"not a boolean")
+        return spec.get("pass", "PASS") if val else spec.get("fail", "FAIL")
+    if kind == "bands":
+        gated = [k for k in values if k.endswith(".in_band")]
+        if not gated:
+            raise Fatal(f"{where}: verdict kind = \"bands\" but no gated value")
+        ok = all(values[k] for k in gated)
+        return spec.get("pass", "PASS") if ok else spec.get("fail", "FAIL")
+    if kind == "declared":
+        if not spec.get("text") or not spec.get("reason"):
+            raise Fatal(f"{where}: verdict kind = \"declared\" needs both `text` "
+                        f"and `reason`")
+        return spec["text"]
+    raise Fatal(f"{where}: verdict kind = {kind!r} (json | bands | declared)")
+
+
+# ---------------------------------------------------------------------------
+# rendering
+# ---------------------------------------------------------------------------
+
+_TOKEN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)(?::([^}]*))?\}")
+
+
+def render(template: str, values: dict, where: str) -> str:
+    def sub(m):
+        name, fmt = m.group(1), m.group(2)
+        if name not in values:
+            raise Fatal(f"{where}: template names {{{name}}}, which no value, "
+                        f"count or verdict in this fragment produces")
+        val = values[name]
+        if fmt and fmt.startswith("~"):
+            return trim_exp(val, fmt[1:], where)
+        if fmt:
+            return format(val, fmt)
+        return str(val)
+    text = _TOKEN.sub(sub, template)
+    if "|" in text:
+        raise Fatal(f"{where}: rendered result contains `|`, which would break "
+                    f"the markdown table")
+    return text
+
+
+def trim_exp(val: float, fmt: str, where: str) -> str:
+    """`{x:~e2}` -> `4.86e-1`, not `4.86e-01`.
+
+    The committed table writes exponents without the zero padding python's
+    `e` format insists on, and this generator has to reproduce the committed
+    text exactly or the diff stops meaning anything.
+    """
+    try:
+        text = format(val, fmt)
+    except ValueError:
+        raise Fatal(f"{where}: `~{fmt}` is not a format python understands")
+    return re.sub(r"e([+-])0*(\d)", lambda m: "e" + ("-" if m.group(1) == "-"
+                                                     else "") + m.group(2), text)
+
+
+def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
+    """One row's `result` cell, and whether it is JSON-backed."""
+    where = f"{rel(frag['_path'])} row {row.get('manifest_id', '?')!r}"
+    evidence = row.get("evidence")
+    if evidence == "json":
+        values = resolve_values(row, frag["_base"], where)
+        checks, check_gates = resolve_checks(row, frag["_base"], where)
+        values.update(checks)
+        values.update(resolve_counts(row, frag["_base"], where))
+        gates = [(k[:-len(".in_band")], values[k])
+                 for k in list(values) if k.endswith(".in_band")]
+        gates += check_gates
+        values["n_gated"] = len(gates)
+        values["n_in_band"] = sum(1 for _, ok in gates if ok)
+        verdict = resolve_verdict(row, frag["_base"], values, where)
+        if verdict:
+            values["verdict"] = verdict
+        if "result" not in row:
+            raise Fatal(f"{where}: evidence = \"json\" needs a `result` template")
+        return render(row["result"], values, where), True
+    if evidence == "transcript":
+        if not row.get("result"):
+            raise Fatal(f"{where}: evidence = \"transcript\" needs `result`")
+        if not row.get("transcript_note"):
+            raise Fatal(f"{where}: evidence = \"transcript\" needs a "
+                        f"`transcript_note` saying where the number came from")
+        mid = row.get("manifest_id")
+        if mid and mid in man_by_id and not man_by_id[mid].get("measured"):
+            raise Fatal(f"{where}: manifest entry {mid!r} records no `measured` "
+                        f"line, so there is no transcript to point at")
+        return row["result"], False
+    if evidence == "none":
+        # demos: they compare against nothing, so there is no number to source.
+        return row.get("result", ""), False
+    raise Fatal(f"{where}: evidence = {evidence!r} "
+                f"(json | transcript | none)")
+
+
+def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
+    """Every row, ordered by validation/manifest.toml's declaration order."""
+    rows, transcripts = [], []
+    seen: dict[str, str] = {}
+    for frag in frags:
+        for row in frag.get("row", []):
+            where = rel(frag["_path"])
+            mid = row.get("manifest_id")
+            if not mid:
+                raise Fatal(f"{where}: every [[row]] needs a `manifest_id`")
+            if mid not in man_by_id:
+                raise Fatal(f"{where}: manifest_id {mid!r} is not an entry in "
+                            f"validation/manifest.toml")
+            if mid in seen:
+                raise Fatal(f"{where}: manifest_id {mid!r} is already claimed by "
+                            f"{seen[mid]}")
+            seen[mid] = where
+            # One row may report several manifest entries -- bench_verification
+            # is one row over three gates inside one binary. Those entries are
+            # claimed here so the "declared but not indexed" check still fires
+            # for anything genuinely missing.
+            for also in row.get("covers", []):
+                if also not in man_by_id:
+                    raise Fatal(f"{where}: covers {also!r}, which is not an "
+                                f"entry in validation/manifest.toml")
+                if also in seen:
+                    raise Fatal(f"{where}: covers {also!r}, already claimed by "
+                                f"{seen[also]}")
+                seen[also] = where
+            table = row.get("table")
+            if table not in TABLES:
+                raise Fatal(f"{where}: table = {table!r} {TABLES}")
+            for col in ("label", "col2", "col3"):
+                if not row.get(col):
+                    raise Fatal(f"{where}: row {mid!r} needs `{col}`")
+            text, backed = row_text(frag, row, man_by_id)
+            if not backed and row.get("evidence") == "transcript":
+                transcripts.append((mid, where, row.get("transcript_note")))
+            rows.append({
+                "mid": mid, "table": table, "order": man_order.index(mid),
+                "label": row["label"], "col2": row["col2"], "col3": row["col3"],
+                "result": text,
+            })
+    missing = [m for m in man_order if m not in seen]
+    if missing:
+        raise Fatal("validation/manifest.toml declares gates with no registry "
+                    "row, so the index would silently drop them: "
+                    + ", ".join(missing))
+    rows.sort(key=lambda r: r["order"])
+    return rows, transcripts
+
+
+HEADERS = {
+    "validations": ("case", "evidence tier", "mode", "result"),
+    "verifications": ("case", "what it pins", "mode", "result"),
+    "demos": ("case", "what it shows", "why it is not a validation", ""),
+}
+
+
+def render_index(rows: list[dict]) -> str:
+    lines = [
+        "# dev_field_efvm Validation Examples",
+        "",
+        f"<!-- GENERATED FILE. Do not edit by hand: run `python3 {GENERATED_BY}`.",
+        "     One `examples/<case>/bench.toml` fragment per example (plus",
+        "     `validation/rows/*.toml` for the gates that are cargo tests with no",
+        "     example directory) is the source. Every number a `bench_*` row",
+        "     quotes is read from that benchmark's committed result JSON at",
+        "     generate time, beside the band it is gated against; a fragment that",
+        "     points at a missing file, path or band is a non-zero exit, not a",
+        "     row. Row order is validation/manifest.toml's declaration order. -->",
+        "",
+        "Status of every top-level example and gate, decided from what the code "
+        "actually checks. The declarative source of truth — references, bands, "
+        "measured values and known weaknesses — is "
+        "[`validation/manifest.toml`](../validation/manifest.toml); "
+        "[`validation/run.sh`](../validation/run.sh) runs the set (`smoke` by "
+        "default, `full` for the heavy, MPI and p4est gates).",
+        "",
+        "Following DIRT's split: a **validation** compares against something this "
+        "repo did not produce, a **verification** is a real gate but only against "
+        "the code itself, and a **demo** compares against nothing and gates "
+        "nothing. The numerical/software verification gates — free-stream "
+        "preservation, discrete conservation, MPI rank-count invariance — are "
+        "written up at length, with evidence tier, pass band and weakness per "
+        "entry, in [`VERIFICATION.md`](VERIFICATION.md).",
+        "",
+        "Software/harness verification — evidence that a green CI run means "
+        "something, rather than evidence about the physics — lives in "
+        "[`VERIFICATION.md`](VERIFICATION.md).",
+        "",
+        "Adding a benchmark means adding `examples/<case>/bench.toml` and nothing "
+        "else: no row in this file, no entry in a list in a generator. See "
+        "[`../tools/registry.py`](../tools/registry.py) for the fragment schema "
+        "and for which rows are still hand-transcribed rather than read from a "
+        "committed result file.",
+        "",
+    ]
+    titles = {
+        "validations": "## Validations",
+        "verifications": "## Verifications (self-consistency, not physical validation)",
+        "demos": "## Demos (not validations)",
+    }
+    for table in TABLES:
+        group = [r for r in rows if r["table"] == table]
+        if not group:
+            continue
+        head = HEADERS[table]
+        ncol = 4 if table != "demos" else 3
+        lines += [titles[table], ""]
+        lines.append("| " + " | ".join(head[:ncol]) + " |")
+        lines.append("|" + "---|" * ncol)
+        for r in group:
+            cells = [r["label"], r["col2"], r["col3"]]
+            if ncol == 4:
+                cells.append(r["result"])
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# commands
+# ---------------------------------------------------------------------------
+
+def build() -> tuple[str, list]:
+    man_by_id, man_order = load_manifest()
+    frags = load_fragments()
+    bench_dirs = [d for d in example_dirs() if d.startswith("bench_")]
+    for d in bench_dirs:
+        if not os.path.exists(os.path.join(EXAMPLES, d, "bench.toml")):
+            raise Fatal(f"examples/{d}/ is a benchmark with no bench.toml "
+                        f"registry fragment, so the index would not know it "
+                        f"exists")
+    rows, transcripts = collect_rows(frags, man_by_id, man_order)
+    return render_index(rows), transcripts
+
+
+def cmd_index(args) -> int:
+    text, transcripts = build()
+    with open(INDEX, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    print(f"wrote {rel(INDEX)}")
+    report_transcripts(transcripts)
+    if args.require_json and transcripts:
+        print(f"FAILED: {len(transcripts)} rows are not backed by a committed "
+              f"result file", file=sys.stderr)
+        return 1
+    return 0
+
+
+def report_transcripts(transcripts) -> None:
+    if not transcripts:
+        return
+    print(f"\n{len(transcripts)} rows are hand-transcribed (no committed result "
+          f"JSON to read them from):")
+    for mid, where, note in transcripts:
+        print(f"  * {mid:38s} {where}\n      {note}")
+
+
+def cmd_check(args) -> int:
+    text, transcripts = build()
+    errors = []
+    if not os.path.exists(INDEX):
+        errors.append(f"{rel(INDEX)} does not exist")
+    elif open(INDEX, encoding="utf-8").read() != text:
+        errors.append(f"{rel(INDEX)} is stale: regenerate with "
+                      f"`python3 {GENERATED_BY}`")
+    report_transcripts(transcripts)
+    if args.require_json and transcripts:
+        errors.append(f"{len(transcripts)} rows are not backed by a committed "
+                      f"result file")
+    if errors:
+        print("\nregistry check FAILED:", file=sys.stderr)
+        for e in errors:
+            print("  * " + e, file=sys.stderr)
+        return 1
+    print("\nregistry check OK")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("index", cmd_index), ("check", cmd_check)):
+        p = sub.add_parser(name)
+        p.add_argument("--require-json", action="store_true",
+                       help="treat a hand-transcribed row as an error")
+        p.set_defaults(fn=fn)
+    args = ap.parse_args()
+    try:
+        return args.fn(args)
+    except Fatal as exc:
+        print("FATAL: " + str(exc), file=sys.stderr)
+        print("\nNothing was written. A registry fragment claims evidence this "
+              "tree does not contain; fix the fragment or commit the result "
+              "file. The index never invents a number.", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

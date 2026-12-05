@@ -1,0 +1,18 @@
+# Registry fragment for examples/bench_stokes_first/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_stokes_first"
+
+[[row]]
+manifest_id = "stokes_first"
+table = "validations"
+label = '''[bench_stokes_first](bench_stokes_first/README.md)'''
+col2 = '''analytical (Stokes' first problem, `u/U = erfc(y/(2*sqrt(nu t)))`; White, *Viscous Fluid Flow*, 2nd ed. 1991, §3-5 Eq. (3-107), p. 137, **and** Schlichting, *Boundary-Layer Theory*, 7th ed. 1979, Chap. V §V.a.4 Eq. (5.22), p. 90)'''
+col3 = '''full (11 cases, both Macs)'''
+evidence = "transcript"
+result = '''**FAIL recorded, by design** — 70 of 71 gated checks PASS. Spatial order 2.0026 / 2.0013 / 2.0004 at the three sample times on the ny = 64..512 ladder (band 2.0 +/- 0.3, finest L2 2.6e-6 of U); momentum-thickness exponent 0.499969 over exactly one decade in t with worst |theta/theta_exact - 1| = 8.4e-5 (band 0.02). The temporal ladder gives 3.0107 and 3.0424 at t = 5e-3 and 1e-2 s but **2.4580 at t = 2e-2 s against band [2.70, 3.30]**, because its two finest rungs differ by 3.9e-13 of U — the f64 round-off floor — and the floor test declared in advance checked the largest difference, not each rung. The three resolved triples at that time give 3.005 / 3.017 / 3.138. The rule is deliberately **not** corrected in the PR that found it; `cfd_solver` was not touched.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

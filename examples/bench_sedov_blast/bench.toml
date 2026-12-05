@@ -1,0 +1,18 @@
+# Registry fragment for examples/bench_sedov_blast/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_sedov_blast"
+
+[[row]]
+manifest_id = "bench_sedov_blast"
+table = "validations"
+label = '''[bench_sedov_blast](bench_sedov_blast/README.md)'''
+col2 = '''analytical (exact self-similar Sedov, Kamm & Timmes LA-UR-07-2849 Tables 2/4/5)'''
+col3 = '''full (13 cases)'''
+evidence = "transcript"
+result = '''**FAIL, nothing WITHHELD** — 23 PASS / 13 FAIL / 0 WITHHELD of 36 points, no band widened, all 13 cases at t = 1.0 so the 4-level ladder (100/200/400/800^2) is measured. PASS: `L1` order 0.710 (rho) / 0.788 (p) over four levels; G2b at 800^2 `L1(rho)/rho2` = 0.00896 and `L1(p)/P2` = 0.00928 against a 0.010 band that was extrapolated from 100^2 before the run and predicted "1.0%"; azimuthal asymmetry 0.137% / 0.200% at 400^2 / 800^2 (not monotone); per-step positivity clean at every level; energy drift 4.2e-14 → 5.5e-12 across the ladder, i.e. 1.3–5.0e-16 **per step** — machine epsilon — against a 1e-11 band that is absolute and so would fail at 1600^2 on round-off alone. The AMR-vs-uniform accuracy half passes **by 0.1%** (L1 ratio 1.998 vs band 2.0) at 150320 cells against 160000 uniform — which is not a pass for AMR: the same run fails conservation and degrades symmetry to 7.70%. FAIL, two defects not thirteen: **(a) G1/G1b is a gate whose reference value is wrong**, which 800^2 settled — the locator takes the *outermost* rho=2 crossing, which converges to the shock front, and compares it against the contour radius 9.4% inside it, so dR/R converges first-order to 1/0.9061−1 = +10.361% (measured +14.71 / +13.35 / +12.11 / +11.33%, excess halving) instead of to 0, with the rho=4 control converging to its own +3.169%, and the 800^2 binned peak sitting at r = 0.745 against an exact r2 = 0.74999. The solver finds the shock radius to first order; the gate subtracts the wrong exact value. Left as a FAIL rather than redefined after the fact. **(b)** `field_amr`'s coarse/fine interface loses 3.6e-2 of total energy, growing monotonically, where an unrefined forest and all three uniform meshes lose 1.4e-13 to 5.5e-12 — reported as a finding against FIELD, not fixed.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
