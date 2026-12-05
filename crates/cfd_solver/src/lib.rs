@@ -5,7 +5,10 @@
 //! the per-step compute loop. It writes **no** mesh, storage, or halo code: it
 //! reads the registered [`CfdState`], iterates the substrate's faces, and lets
 //! `field_core` move ghosts. The inviscid flux loop is generic over any
-//! [`FvMesh`]; CFL uses [`StructuredMesh`] (per-axis spacing).
+//! [`FvMesh`], and so is the CFL estimate: [`inviscid_lambda`] is the single
+//! signal-speed formula, evaluated from per-axis spacing by [`cfl_system`] and
+//! from face geometry by [`cfl_generic_system`]. Only the *viscous* CFL term
+//! still needs [`StructuredMesh`].
 
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -558,10 +561,148 @@ pub fn viscous_system<M: StructuredMesh>(
     }
 }
 
+/// The **one** inviscid signal-speed estimate used by *both* CFL paths.
+///
+/// ```text
+///                    |u_x| + a     |u_y| + a     |u_z| + a
+///     lambda(cell) = ----------- + ----------- + -----------
+///                        h_x           h_y           h_z
+/// ```
+///
+/// with `a` the sound speed and `h_i` the cell's **directional size** along axis
+/// `i` (see [`directional_cell_sizes`]). The step is then `dt = cfl / max_cells
+/// lambda`, so the configured `cfl` is exactly the sum of the three directional
+/// Courant numbers, and `cfl = 1` is the scheme's stability limit.
+///
+/// # Why the sum, and not a min or a cube-root
+///
+/// Langseth & LeVeque, *A wave propagation method for three-dimensional
+/// hyperbolic conservation laws*, J. Comput. Phys. **165** (2000) 126-166
+/// (doi:10.1006/jcph.2000.6606) define the *directional Courant numbers* of a
+/// linear 3-D system `q_t + A q_x + B q_y + C q_z = 0` in their **Eq. (60)**:
+///
+/// ```text
+///     omega_1 = (dt/dx) max_p |lambda^p|,
+///     omega_2 = (dt/dy) max_q |mu^q|,
+///     omega_3 = (dt/dz) max_l |nu^l|,
+/// ```
+///
+/// i.e. per axis, the time step times the largest characteristic speed along
+/// that axis over the cell size along that axis. Their **Eq. (64)** states the
+/// von Neumann criterion `T(omega) = max_{xi,eta,theta} |T| <= 1`. Applying it in
+/// their section 4.1 to the **donor-cell upwind** method — their Method (1,0,0),
+/// the scheme with one-dimensional Riemann problems at the faces and *no*
+/// transverse/corner-coupling terms — gives the amplification factor
+/// `T^100 = 1 - sum_d omega_d (1 - e^{-i theta_d})` and the conclusion, displayed
+/// (unnumbered) in that section:
+///
+/// ```text
+///     omega_1 + omega_2 + omega_3 <= 1.
+/// ```
+///
+/// They note this is strictly more restrictive than the `max(omega_d) <= 1` of
+/// their Eq. (61), which only the transverse-coupled methods reach, and that on
+/// the diagonal the donor-cell method is stable only for `omega_d <= 1/3`.
+///
+/// [`flux_system`] is exactly that scheme: a face-normal Riemann flux scattered
+/// to the two adjacent cells, with no transverse propagation and no corner
+/// coupling. So the **sum** is the condition that applies here, and the
+/// per-direction `min` used by dimensionally-unsplit CTU codes does not. For the
+/// Euler system the largest characteristic speed along axis `i` is `|u_i| + a`,
+/// which turns Eq. (60) into the three terms above.
+///
+/// `Rk3Integrator` is the Gottlieb-Shu TVD/SSP three-stage scheme, a convex
+/// combination of forward-Euler stages with SSP coefficient 1, so the
+/// forward-Euler bound carries over to it unchanged at the same `dt`.
+///
+/// # Bit-exact agreement of the two paths
+///
+/// On an axis-aligned box `h_i` is the box's own edge length along `i` (exactly —
+/// see [`directional_cell_sizes`]), so [`cfl_system`]'s structured evaluation and
+/// [`cfl_generic_system`]'s face-geometry evaluation are the *same formula*
+/// evaluated two ways. They agree to round-off, not bitwise: the structured path
+/// reads `dx_i` directly while the generic path forms `V / S_i`, and those differ
+/// in the last ulp. `examples/bench_cfl_consistency` gates that difference.
+#[inline]
+pub fn inviscid_lambda(vel: Vec3, a: f64, h: [f64; 3]) -> f64 {
+    (vel[0].abs() + a) / h[0] + (vel[1].abs() + a) / h[1] + (vel[2].abs() + a) / h[2]
+}
+
+/// Per-cell **directional sizes** `[h_x, h_y, h_z]` for an arbitrary [`FvMesh`],
+/// built from the cell's own faces:
+///
+/// ```text
+///     h_i = V / S_i,     S_i = 1/2 * sum_{f in faces(cell)} |(A_f n_f) . e_i|
+/// ```
+///
+/// `S_i` is the cell's projected area normal to axis `i`. For an axis-aligned box
+/// of edges `(dx, dy, dz)` the two faces normal to `x` each contribute `dy*dz`,
+/// so `S_x = dy*dz` and `h_x = (dx*dy*dz)/(dy*dz) = dx` — **exactly** `dx`, at any
+/// aspect ratio. On an octree forest a coarse cell facing four refined neighbours
+/// sees four sub-faces of area `A/4`, which sum back to `A`, so the identity
+/// survives hanging nodes. On a general polyhedron it degrades gracefully to the
+/// usual "volume over projected area" length scale.
+///
+/// A face is visited once by [`FvMesh::for_each_face`], so the sum accumulates
+/// into *both* `owner` and `other`; `owner` is always a local cell, so every
+/// local cell collects all of its own faces (an owned cell that only ever appears
+/// as some other cell's `other` — a coarse cell behind a refined seam — collects
+/// them that way). The returned entry for a non-local (ghost) cell is
+/// `[inf; 3]` and must not be used.
+///
+/// If a cell has no face area projected on some axis (a degenerate or
+/// lower-dimensional cell), that `h_i` is `+inf`, which contributes nothing to
+/// [`inviscid_lambda`] — the correct limit, since nothing is transported along an
+/// axis with no face area.
+///
+/// Cost: one pass over the face list plus one over the cells, i.e. about a third
+/// of one RK3 step's face work. It is recomputed every step because `FvMesh`
+/// exposes no geometry-revision counter to invalidate a cache against; see the
+/// FOLLOWUP in `examples/bench_cfl_consistency/README.md`.
+pub fn directional_cell_sizes<M: FvMesh>(mesh: &M) -> Vec<[f64; 3]> {
+    let n = mesh.n_cells_total();
+    let mut acc = vec![[0.0f64; 3]; n];
+    mesh.for_each_face(&mut |f| {
+        let [ax, ay, az] = f.area_normal;
+        let proj = [ax.abs(), ay.abs(), az.abs()];
+        for (dst, add) in acc[f.owner].iter_mut().zip(proj) {
+            *dst += add;
+        }
+        for (dst, add) in acc[f.other].iter_mut().zip(proj) {
+            *dst += add;
+        }
+    });
+    for (c, cell) in acc.iter_mut().enumerate() {
+        if !mesh.is_local_cell(c) {
+            *cell = [f64::INFINITY; 3];
+            continue;
+        }
+        let v = mesh.cell_volume(c);
+        for s in cell.iter_mut() {
+            // 0.5 * (A + A) == A exactly in IEEE-754, so the box identity below
+            // is not disturbed by the halving.
+            let proj = 0.5 * *s;
+            *s = if proj > 0.0 { v / proj } else { f64::INFINITY };
+        }
+    }
+    acc
+}
+
 /// `Setup`: CFL timestep for a **general** (possibly unstructured / adaptive)
-/// `FvMesh` — uses `cell_volume^(1/3)` as the length scale instead of per-axis
-/// spacing, so it works on a `ForestMesh` where `StructuredMesh` is unavailable.
-/// (Inviscid only; the viscous term needs structured spacing.)
+/// `FvMesh`.
+///
+/// Uses the same estimate as [`cfl_system`] — [`inviscid_lambda`] over the cell's
+/// directional sizes from [`directional_cell_sizes`] — so a forest run and a
+/// structured run at the same configured `cfl` take the same step on the same
+/// geometry. (Inviscid only; the viscous term needs structured spacing and stays
+/// on [`cfl_system`].)
+///
+/// Before 2026-12-05 this used `3 * (|V| + a) / volume^(1/3)`, which on a cube is
+/// larger than the formula above by `3|V| - (|u|+|v|+|w|)` over the cell size and
+/// so took a needlessly small step — a factor of 2.3 on a strong-shock case —
+/// making every forest-vs-structured comparison in this repo a comparison at two
+/// different temporal resolutions. `examples/bench_cfl_consistency` gates against
+/// that returning.
 pub fn cfl_generic_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -579,8 +720,9 @@ pub fn cfl_generic_system<M: FvMesh>(
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
+    let h = directional_cell_sizes(&*mesh);
     let mut lambda_max = 0.0f64;
-    for c in 0..mesh.n_cells_total() {
+    for (c, hc) in h.iter().enumerate() {
         if !mesh.is_local_cell(c) {
             continue;
         }
@@ -588,10 +730,7 @@ pub fn cfl_generic_system<M: FvMesh>(
         if u.rho <= 0.0 {
             continue;
         }
-        let h = mesh.cell_volume(c).cbrt();
-        let vel = u.velocity();
-        let speed = (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]).sqrt();
-        lambda_max = lambda_max.max(3.0 * (speed + eos.sound_speed(u)) / h);
+        lambda_max = lambda_max.max(inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc));
     }
     let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
     sstate.dt = comm.all_reduce_min_f64(dt_local);
@@ -614,8 +753,13 @@ pub fn update_system(
 }
 
 /// `Setup`: CFL-limited global timestep. Computed once per full step (on the
-/// first substage) over owned cells, then min-reduced across ranks. Structured-
-/// only (needs per-axis spacing); a generic-mesh CFL is future work.
+/// first substage) over owned cells, then min-reduced across ranks.
+///
+/// Structured-only, because it is the one path that also carries the **viscous**
+/// spectral radius, which needs per-axis spacing. Its inviscid part is
+/// [`inviscid_lambda`] with `h_i = spacing(i, ..)`, the same estimate
+/// [`cfl_generic_system`] evaluates from face geometry — that is why a forest run
+/// and a structured run now take the same step on the same geometry.
 pub fn cfl_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -649,9 +793,7 @@ pub fn cfl_system<M: StructuredMesh>(
                 }
                 let vel = u.velocity();
                 let a = eos.sound_speed(u);
-                let mut lambda = (vel[0].abs() + a) / dx
-                    + (vel[1].abs() + a) / dy
-                    + (vel[2].abs() + a) / dz;
+                let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
                 if config.viscous {
                     // Viscous spectral radius 2ν(1/dx²+1/dy²+1/dz²), ν = μ/ρ.
                     let nu = visc.mu(eos.cons_to_prim(u).t) / u.rho;

@@ -90,6 +90,7 @@ prints no verdict is a **demo** and may not be cited as validation.
 | [`sphere_drag_resolved`](examples/sphere_drag_resolved/) | exact sphere volume and Archimedes buoyancy through the cut-cell IBM | smoke |
 | [`isentropic_vortex`](examples/isentropic_vortex/) | the same exact Shu vortex through the declarative TOML path | full |
 | `p4est_isentropic_vortex_order` (test_cfd test) | exact Shu vortex on a statically refined p4est forest | full, needs p4est |
+| [`bench_cfl_consistency`](examples/bench_cfl_consistency/) | exact Shu vortex on a uniform **and** a forest mesh at matched CFL, with the stability condition cited to Langseth & LeVeque (2000) Eq. (60)/(64) | full, needs p4est |
 | [`cylinder_drag_validation`](examples/cylinder_drag_validation/) | Schaefer-Turek DFG 2D-1, `Cd = 5.5795` at `Re = 20` | full |
 | [`sphere_drag_validation`](examples/sphere_drag_validation/) | Schiller-Naumann `Cd = 2.6095` at `Re = 20` | full |
 | [`dkt_sedimentation`](examples/dkt_sedimentation/) | qualitative drafting-kissing-tumbling phase sequence | full |
@@ -101,6 +102,10 @@ checkpoint replay and a rank-count-invariant digest) and
 [`p4est_multirank`](examples/p4est_multirank/) (cross-rank p4est ghost exchange,
 exactly-preserved uniform flow, global mass conservation, closed coarse/fine
 seam). Both need `--features mpi_backend`, an MPI launcher, and a p4est install.
+A third, [`bench_cfl_consistency`](examples/bench_cfl_consistency/), pins the two
+CFL code paths to the same `dt` on the same mesh (it needs p4est, but not an MPI
+launcher) — it is the same binary as the validation of the same name above, so
+`run.sh` invokes it once and reads both verdicts from that one run.
 
 **Demos — not validations.** [`sod_shock_tube`](examples/sod_shock_tube/) and
 [`config_driven`](examples/config_driven/) run the end-to-end path and write
@@ -276,12 +281,22 @@ being discovered the next time someone bumps the pin.
   PASS/FAIL verdict. The exact-Riemann gate for that initial state is the cargo
   test `crates/cfd_solver/tests/sod_exact_convergence.rs`, which IS in the
   validation set — cite that, not the examples.
-- The p4est/AMR path now has two gates of its own — an exact-vortex order check
-  (`p4est_isentropic_vortex_order`) and a cross-rank ghost-exchange verification
-  (`p4est_multirank`) — but both are `full`-mode, so they run nightly rather
+- The p4est/AMR path now has three gates of its own — an exact-vortex order check
+  (`p4est_isentropic_vortex_order`), a cross-rank ghost-exchange verification
+  (`p4est_multirank`), and the CFL-consistency pair
+  (`bench_cfl_consistency`) — but all are `full`-mode, so they run nightly rather
   than on every push, they need a p4est install, and the refinement is static.
   There is no gated dynamic-regrid result, and the default validation story is
   still the uniform FIELD path.
+- **AMR-versus-uniform comparisons published before 2026-12-05 compared two
+  different time steps.** `cfl_generic_system` (the forest path) and
+  `cfl_system` (the structured path) carried different signal-speed estimates,
+  so at the same configured CFL the forest run always took a smaller step —
+  measured at 1.41x on the Shu vortex, reported at 2.3x on a strong-shock case.
+  Both paths now evaluate one formula, `cfd_solver::inviscid_lambda`, and
+  [`bench_cfl_consistency`](examples/bench_cfl_consistency/) gates them to
+  round-off. Any AMR timing or agreement number quoted from before that date
+  should be re-measured.
 - The validated IBM drag story is two stationary analytic bodies at one steady
   Reynolds number each (2-D cylinder, 3-D sphere, both `Re = 20`), on
   converging-but-unconverged grids. `dkt_sedimentation` does move its bodies,
