@@ -78,6 +78,20 @@ cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uni
 cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
 cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control
 
+# Viscous discrete conservation, smoke path of the `viscous_conservation` entry.
+# Closed no-slip adiabatic box, 32x32, 200 TVD-RK3 steps, twice: constant mu0,
+# and the shipped default Viscosity::Sutherland across a temperature gradient
+# (T = 450 +/- 250 K, so mu varies by 2.5553 and the face-averaged mu_f differs
+# from the cell value mu(T_c)). Gates total energy against the pre-registered
+# round-off band AND requires the viscous terms to have moved >= 1e3 bands of
+# energy out of kinetic, net of an in-process inviscid twin -- so it cannot pass
+# by doing nothing. The only path in that binary that reports through the exit
+# code, which is why `set -e` catches a regression here. The full 15-case matrix
+# is NOT run from here (it needs both Macs and ~10 minutes); its own gate is
+# `python3 examples/bench_viscous_conservation/sweep.py --run` / `--plot`, both
+# of which exit non-zero on any gated case that is not PASS. ~1 s.
+cargo run --release -p dev_field_efvm --bin bench_viscous_conservation -- --case quick
+
 # The structured and generic CFL paths must return the SAME dt on the same
 # uniform mesh, at five cell aspect ratios (verification
 # cfl_consistency_dt_agreement). Two scheduler passes over a few thousand

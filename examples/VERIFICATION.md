@@ -471,7 +471,10 @@ mass check, at a looser `1e-10` band over 40 steps). The periodic box is
 serial-*only* by construction: FIELD carries no periodic rank-wrap exchange and
 `cfd_boundary::validate_periodic_mesh` refuses a decomposed periodic mesh rather
 than wrap rank-local data, so the momentum gate can never be run under MPI as
-written. Inviscid only — viscous fluxes are not in this gate. And "conserved to
+written. Inviscid only — viscous fluxes are not in this gate; the viscous half
+is [`bench_viscous_conservation`](#discrete-conservation-of-the-viscous-path)
+below, which is a separate closed box with **no-slip adiabatic** walls rather
+than slip ones. And "conserved to
 round-off" is not "accurate": a badly dissipative scheme conserves mass
 perfectly.
 
@@ -663,7 +666,14 @@ mpirun -np 4 target/release/bench_verification vortex-ranks       # mpi_backend
   above is a static Cartesian or static octree mesh with cubic cells. The
   geometric conservation law on a deforming grid — the case that matters for the
   moving-body and re-entry work — has no gate.
-* **No viscous conservation check.** All three gates are inviscid Euler.
+* **Viscous conservation: now covered, with named gaps.** All three gates in
+  this section are inviscid Euler; the viscous path is gated separately by
+  [`bench_viscous_conservation`](#discrete-conservation-of-the-viscous-path)
+  below. What that still does **not** cover: a non-adiabatic wall (the only
+  viscous wall this repo has is `NoSlipWall`, which is adiabatic by
+  construction, and an isothermal or prescribed-flux wall makes total energy a
+  non-invariant), a graded mesh, and multi-rank — all three for the same
+  reasons as the bullets around this one.
 * **No MUSCL under MPI.** Blocked by a real substrate limit (axis-only halo
   ghosts), not by choice, and stated above rather than papered over. The other
   half of this bullet — *no MUSCL across a refinement jump* — **is now covered**,
@@ -1535,3 +1545,188 @@ on this branch alike, so there is nothing left here to fix or to follow up:
 `positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
 records is a defect that was real while it was being measured, together with
 the measurement, rather than a standing complaint.
+
+---
+
+## Discrete conservation of the viscous path
+
+**Gate:** [`examples/bench_viscous_conservation`](bench_viscous_conservation/README.md)
+· manifest entry `viscous_conservation` · `run_by_run_sh = true` (through the
+seconds-long `--case quick` smoke path; the 15-case matrix is `sweep.py --run`).
+
+**Evidence tier:** self-consistency against an **exact discrete invariant**. In a
+closed box with stationary no-slip adiabatic walls, total mass and total energy
+are conserved exactly — not to `O(h)` — so the only admissible drift is
+floating-point round-off. No external reference is involved, and this is
+therefore *not* evidence that the viscous physics is right; the external
+validation of the same operator is
+[`crates/cfd_solver/tests/poiseuille_channel_validation.rs`](../crates/cfd_solver/tests/poiseuille_channel_validation.rs)
+(analytic plane-Poiseuille parabola).
+
+### Why this gate had to exist, and why it is only now meaningful
+
+Every conservation gate in the section above is inviscid Euler, while the entire
+entry-heating ladder — plume–surface interaction, re-entry, coupled material
+response — is viscous. Until 2026-12 there was also nothing worth gating:
+`viscous_system` added `u·(μ∇²u) + κ∇²T` to the energy RHS, i.e. only the
+`u·(div τ)` half of `div(τ·u)`, discarding `τ:∇u` — every watt of viscous
+heating — so total energy *could not* be conserved and a gate would only have
+re-measured a hole already visible in the operator's algebra. **The predecessor
+run of this benchmark did exactly that and recorded the FAIL** (branch
+`auto/cfd-efvm-viscous-conservation-box`, commit `977d6a1`): energy drift 4–6
+orders above the band, h-independent across `N = 32…256`, and equal to the
+missing dissipation to five significant figures.
+
+`cfd_solver::assemble_viscous` is now a conservative face-flux difference — one
+`ViscousFaceFlux` per face read with opposite sign by the two cells that share it,
+carrying the full Newtonian stress (dilatation included), the shear work
+`Σ_i τ_{i,d} ū_i`, and the Fourier flux `q_d = −k ∂T/∂x_d`. `Σ_c V_c RHS_c`
+therefore telescopes to a domain-boundary flux, and at a stationary adiabatic wall
+that flux is **identically** zero: `NoSlipWall`'s ghost copies `ρ` and `ρe` and
+negates all three momenta, which makes the face velocity `½(u_ghost + u_cell)`
+zero in every component (so the shear-work flux vanishes *whatever* `τ` is) and
+leaves `T_ghost = T_cell` (so the wall is adiabatic exactly). The invariant is
+exact, which is what makes a round-off band the right band.
+
+### Pass band, fixed before the run
+
+```text
+    tol(N_cells, n_steps) = K · ε · (stages · n_steps) · sqrt(N_cells)
+    K = 20,  ε = 2.220446049250313e-16,  stages = 3 (TVD-RK3)
+```
+
+Each cell accrues `O(ε|u_c|)` per RK substage from `u += dt·rhs`; those roundings
+are sign-independent across cells, so their contribution to a *global* sum grows
+as `sqrt(N_cells)` (a spatial random walk), while the substage count enters
+**linearly** — the pessimistic, perfectly-time-correlated choice rather than the
+`sqrt` a time random walk would give. `K = 20` covers the per-face arithmetic and
+the reduction order. Committed on the predecessor branch (`8f70f41`) *before* its
+first production run and unchanged here: not widened, not re-derived, not
+re-fitted. The two `dt` values it is evaluated at were tightened, which makes
+every case stricter.
+
+A second, independent threshold was likewise fixed before this run: a **power
+guard** requiring every case that *can* dissipate to show
+`|ΔKE_visc/E₀| / tol ≥ 1e3`, where `ΔKE_visc` is differenced against an
+in-process **inviscid twin** of the identical case. A case inside the band but
+under the guard reads `INCONCLUSIVE`, never PASS. The subtraction is load-bearing:
+a closed box at `M ≈ 0.1` exchanges kinetic and internal energy reversibly through
+pressure work whether or not the viscous terms are on, and the inviscid control
+itself moves `ΔKE/E₀ = −1.548e-5`, which a raw-`ΔKE` guard scores at `9.1e3` —
+i.e. it passes the control. The first version of this guard had that defect; it is
+recorded with its numbers in the benchmark README §4.1 rather than quietly fixed.
+
+### Result: PASS — 14 of 14 gated cases, 28 of 28 gated checks
+
+15 cases, all `stop_reason = completed`, so no number below comes from a capped
+run. Momentum is measured and reported on every case and **not** gated: a walled
+box does not conserve it (the walls exert a reaction force), and with the
+temperature gradient on `Δp_x/p_ref` reaches `6.2e-3` — three orders above any
+band, physical, and exactly why gating it would be wrong.
+
+| discriminator | measurement | reads as |
+|---|---|---|
+| μ sweep, `N = 64`, 2000 steps, **identical `dt`** for every μ | `ΔE/E₀` = `-1.311e-13` / `-1.251e-13` / `-1.277e-13` at `μ₀/10` / `μ₀` / `10μ₀` (band `1.705e-9`), while the viscous kinetic transfer grows `-9.19e-6 → -6.06e-4`, a factor 66 | the drift **does not scale with μ** across a factor 100. Pre-fix the same column was `-1.852e-5 → -8.624e-4`, a clean slope 1 in μ |
+| resolution ladder, `μ₀`, 1000 steps, identical `dt` at every rung | `ΔE/E₀` = `-6.09e-14` → `-3.11e-14` for `N = 32 → 256`, against bands `4.26e-10` → `3.41e-9` | the drift **tracks round-off, not `h`**; relative to the band it improves 16×. Pre-fix it was flat at `2.94e-5` |
+| Sutherland `μ(T)` across `T = 450 ± 250 K`, μ spanning `1.337e-5…3.415e-5 Pa·s` (×2.555) | `ΔE/E₀` = `-6.08e-14` / `-5.76e-14` / `-6.37e-14` at `N = 32/64/128`, versus `-5.39e-14` uniform-`T` control and `-5.64e-14` `Viscosity::Constant` control at the same gradient | **a varying `μ` changes nothing.** With `μ` uniform a cell-centred `μ(T_c)∇²u` and the face-flux `div(μ∇u)` are indistinguishable; nothing else in this repository exercises `Viscosity::Sutherland` with a non-uniform `T` at all |
+| negative controls: `viscous = false`, and `viscous = true` with `μ = 0` | **bit-identical** `Δmass = -1.1908841260060722e-13`, `ΔE = -1.2452836488437072e-13`, `Δp_x = -6.034653274183295e-16` | the viscous system's mere *presence* changes nothing; only its coefficient does. Both measure the round-off floor and neither is subject to the guard |
+| power guard | cleared by `5.39e3` / `5.15e4` / `3.56e5` bands on the μ sweep and `1.49e4` on the Sutherland ladder (needs `≥ 1e3`) | the PASS is **not vacuous** — the operator really did move energy |
+| `ΔE_int` vs `ΔKE` | equal and opposite to every printed digit in every viscous case | the dissipated kinetic energy **appears as heat**. Pre-fix, `ΔKE ≈ ΔE` with `ΔE_int ≈ 0`: energy destroyed |
+
+**The guard's own null test.** One case, `sut_macro`, is in the matrix *expected
+to fail the guard*: the Sutherland case at `L = 1 m`, where air's own `μ(T)` puts
+the viscous transfer at `-8.64e-9` of `E₀` — `5.07` bands against a guard of 1000
+— so it reads `INCONCLUSIVE` while its drift, `-1.214e-13`, sits well inside the
+band. Because `power ~ μU²/(L N² (a+U) E₀)` scales inversely with `L` and
+independently of `dt` and step count, no amount of running longer can lift it;
+only the geometry can. A threshold nothing in the matrix can fail is not a
+threshold.
+
+**Stability.** Every declared `dt` is held to `dt·λ ≤ 0.25` with
+`λ = (|u|+a)Σ1/dx_d + 2DΣ1/dx_d²`, `D` the **thermal** diffusivity
+`α = μ/(ρPr) = 1.389ν` evaluated at the hottest cell — stricter than
+`cfl_system`'s own estimate, which uses `ν` and ignores conduction entirely.
+Worst case over the whole matrix is `0.241`, so no drift reported here can be a
+stability artefact. (That `cfl_system` omits the conduction limit is a finding
+about `cfl_system`, carried as a followup, not a property of this benchmark.)
+
+### Where this one is weak
+
+Ten weaknesses are listed in full in the
+[benchmark README §7](bench_viscous_conservation/README.md#7-where-this-test-is-weak).
+The load-bearing ones:
+
+* **Adiabatic walls only.** `NoSlipWall` is the only viscous wall this repository
+  has, and it is adiabatic by construction. A prescribed-temperature or
+  prescribed-heat-flux wall — the wall every entry-heating case needs — is **not
+  covered**, and when one lands total energy stops being an invariant (the wall
+  becomes a source), so this gate will need a companion that checks the budget
+  against the integrated wall flux instead.
+* **The Sutherland case is not physically realistic.** At `L = 50 µm` and 1 atm,
+  `Kn ≈ 3e-3` and an `N = 128` cell is about two mean free paths across — the
+  slip/transitional regime, where continuum Navier–Stokes is not the right model.
+  The geometry is forced by `Viscosity::Sutherland` having no amplitude knob
+  (it *is* air) plus `power ~ 1/L`. It is defensible only because discrete
+  conservation is a property of the flux difference's **algebra** — one value per
+  face, read with opposite signs — and not of the physics that produced the
+  state. It supports "the operator conserves with `μ(T)` varying", **not** "air
+  does this in a 50 µm cavity".
+* **Serial, one rank, and the operator is known not to be rank-invariant.**
+  `assemble_viscous`'s own doc comment says the tangential columns of `∇u` at a
+  face are averaged from the two cells' centred gradients; a ghost has no centred
+  gradient (FIELD's halo moves only the six axis-face slabs, not corner/edge
+  diagonals), so a face with a ghost on one side takes its tangential gradient
+  one-sided and the tangential stress differs by `O(h)` between rank layouts.
+  Conservation itself *should* survive — the two cells sharing a face still read
+  one value — but **nothing here measures that**, and nothing else in the
+  repository does either.
+* **Uniform mesh only**, so the per-axis spacings `assemble_viscous` reads off
+  `axis_centre_coords` are never exercised; **2-D with `w = 0`**, so the `z`
+  component runs only in its trivial branch; **nearly divergence-free**, so the
+  `−⅔μ(div u)` dilatational stress is present and inside the conserved flux but
+  barely loaded; and **one flux scheme** (HLLC, `muscl = false`).
+* **The power guard's subtraction is an estimate, not an identity.** It differences
+  two separate trajectories and the viscous run damps the acoustics slightly, so
+  `ΔKE_visc` carries an `O(viscous effect)` error on an `O(viscous effect)`
+  quantity. It is *recommended* by scaling the way real dissipation must
+  (`1 : 9.57 : 66.0` across `μ₀/10 : μ₀ : 10μ₀`) where raw `ΔKE` scaled
+  `1 : 4.2 : 25`. The exact alternative — reduce `Σ_c V_c u_c · (ρu)̇_visc`
+  straight out of `assemble_viscous`, which would also give a *pointwise*
+  `Σ_c V_c RHS_E = 0` check rather than a time-integrated one — is sharper and is
+  not done here.
+* **Round-off magnitudes are platform numbers.** Every JSON records `host` and
+  `target`. The committed leg is `aarch64-apple-darwin`, run across **both** Mac
+  minis; an `x86_64-unknown-linux-gnu` leg of the same 15 cases **on the same base
+  commit** agrees on **15 of 15 verdicts** and on every band, with `ΔE` differing
+  by at most a relative `5.618e-3` and `power` by `1.255e-11` — expected at
+  round-off magnitudes (FMA contraction, libm), reported rather than hidden, and
+  nowhere near anything a verdict rests on. *Within* aarch64 the numbers are
+  bit-identical across both hosts and across four fleet merges of main: 248 of 248
+  compared fields, with seven of the fifteen cases changing mini. The **compiler**
+  axis is untested — every run used the same rustc and the same `--release`
+  profile.
+
+### How this reaches `VALIDATION.md`, and the blocker that is now gone
+
+`examples/VALIDATION.md` is generated by `tools/registry.py index` from one
+`bench.toml` per example, so this benchmark adds a fragment and no row. An
+earlier version of this section had to record that the index could not be run at
+all, because `examples/bench_prandtl_meyer/` had no `bench.toml` and
+`examples/bench_stokes_first/bench.toml` quoted `70 of 71` from a README that had
+moved on to `71 of 71`. **Both have since been fixed on main.** Measured on this
+branch's landing base: `index` on a **pristine clone of main** exits 0 and
+regenerates `VALIDATION.md` byte-identically, and on this tree it exits 0 with a
+diff against main of **one line added and nothing removed** — this benchmark's
+own row. The five mutation controls that show the row goes **FAIL** when the
+evidence it reads is perturbed are consequently re-run through `index` itself
+rather than through `registry.py`'s resolvers, and all five still bite; they are
+tabulated in
+[the benchmark README §6.1](bench_viscous_conservation/README.md#61-how-this-bench-reaches-examplesvalidationmd).
+
+`validation/run.sh`'s own CI clippy step is **red on main** for a reason this
+gate does not touch — a `#[cfg(test)]` `unused import: FvMesh` in
+`crates/cfd_boundary/src/lib.rs`, plus two `f64 -> f64` casts in
+`examples/bench_oblique_shock/main.rs` — both reproduced on a pristine clone of
+main and recorded in
+[README §6.2](bench_viscous_conservation/README.md#62-cis-clippy-gate-is-red-on-main-for-a-reason-this-branch-does-not-touch).
+Scoped to this benchmark's own binary, clippy is green.

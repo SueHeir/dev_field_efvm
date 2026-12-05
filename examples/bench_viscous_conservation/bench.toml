@@ -1,0 +1,291 @@
+# Registry fragment for examples/bench_viscous_conservation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number this row quotes is a field of this benchmark's own committed
+# per-case JSON in out/json/, read at generate time, beside the threshold it
+# was gated against -- which is also a field of the SAME file (`band` for the
+# round-off band, `snr_min` for the power guard), because the binary writes both
+# into each record. So there is no second copy of either threshold anywhere in
+# this fragment, and a run whose drift left its band, or whose viscous terms
+# stopped moving energy, turns this table red by itself rather than going stale.
+#
+# The tallies are counted over the committed files (`[row.count]` with a
+# `where` filter on the JSON), not stated: "14 of 14 gated cases PASS" is a
+# count of files whose own `verdict` field says PASS, and "15 of 15 completed"
+# a count of those whose `stop_reason` says completed. If a case were cut short
+# by the 900 s cap it would be INCOMPLETE, and both tallies would fall here.
+#
+# Nothing in this row is a `quote`, so `registry.py check --require-json`
+# reports it as fully derived.
+
+[bench]
+name = "bench_viscous_conservation"
+
+[[row]]
+manifest_id = "viscous_conservation"
+table = "verifications"
+label = '''[bench_viscous_conservation](bench_viscous_conservation/README.md)'''
+col2 = '''**viscous** discrete conservation: total mass, momentum and total energy over 1000-2000 steps in a closed no-slip adiabatic box, with `Viscosity::Constant` and with the shipped default `Viscosity::Sutherland` across a temperature gradient, against a band derived from round-off scaling and committed before the run, plus a pre-registered power guard that the viscous terms moved >= 1e3 bands of energy out of kinetic (net of an in-process inviscid twin)'''
+col3 = '''full (15 cases, run twice: aarch64-apple-darwin on mini-1 + mini-2, and x86_64-unknown-linux-gnu on elizabeth-hpc, BOTH legs on main @ 16c9302); smoke path `--case quick` gated by `validation/run.sh`'''
+evidence = "json"
+result = '''**{verdict}** — {gated_pass} of {gated_total} gated cases PASS, {completed} of {cases_total} `stop_reason = completed` (no capped run quoted). Total energy holds at {e_mu0:~.2e} of E0 against a band of {e_mu0.band:~.2e}, mass at {m_mu0:~.2e}. **The drift does not scale with μ**: across μ0/10 → 10μ0, a factor 100, ΔE/E0 is {e_mulo:~.3e} / {e_mu0:~.3e} / {e_muhi:~.3e} while the viscous kinetic transfer grows {dke_mulo:~.2e} → {dke_muhi:~.2e}; the pre-fix operator gave a clean slope 1 in μ. **It tracks the band, not h**: N = 32 → 256 at fixed dt gives {e_n32:~.2e} (band {e_n32.band:~.2e}) → {e_n256:~.2e} (band {e_n256.band:~.2e}). **μ(T) varying changes nothing**: Sutherland at N = 128 with μ spanning {mu_lo:~.3e}–{mu_hi:~.3e} Pa·s gives {e_sut128:~.2e}, indistinguishable from the uniform-μ control {e_sut_unif:~.2e} and the `Viscosity::Constant` control at the same T gradient {e_sut_const:~.2e}. Power guard cleared by {p_mulo:~.2e} / {p_muhi:~.2e} / {p_sut128:~.2e} bands (need >= {p_mu0.band:~.0e}), so the PASS is not vacuous. Momentum is measured and **not** gated — a walled box does not conserve it. One non-gating diagnostic, `sut_macro` (the same case at L = 1 m), reads INCONCLUSIVE by design at {macro_power:.2f} bands: the null test for the guard. Gate recorded a **FAIL** before `cfd_solver::assemble_viscous` became a conservative face-flux difference. {gates.in_band} of {gates.total} gated checks in band'''
+
+# ── the two gated invariants, against the band in the same record ────────────
+[row.value.e_mu0]
+file = "out/json/box_musweep_mu0.json"
+path = "d_energy"
+band = "band"
+
+[row.value.m_mu0]
+file = "out/json/box_musweep_mu0.json"
+path = "d_mass"
+band = "band"
+
+# First discriminator: round-off is INDEPENDENT of mu, a non-conservative flux
+# scales WITH it. Same dt and same step count across all three.
+[row.value.e_mulo]
+file = "out/json/box_musweep_mulo.json"
+path = "d_energy"
+band = "band"
+
+[row.value.e_muhi]
+file = "out/json/box_musweep_muhi.json"
+path = "d_energy"
+band = "band"
+
+# Second discriminator: round-off grows as sqrt(N_cells), a conservation defect
+# is h-independent. The two ends of the ladder, at fixed dt and step count.
+[row.value.e_n32]
+file = "out/json/box_ladder_n32.json"
+path = "d_energy"
+band = "band"
+
+[row.value.e_n256]
+file = "out/json/box_ladder_n256.json"
+path = "d_energy"
+band = "band"
+
+# The mu(T) case the follow-up named, and its two controls.
+[row.value.e_sut128]
+file = "out/json/sut_ladder_n128.json"
+path = "d_energy"
+band = "band"
+
+[row.value.e_sut_unif]
+file = "out/json/sut_uniform_t.json"
+path = "d_energy"
+band = "band"
+
+[row.value.e_sut_const]
+file = "out/json/sut_const_mu.json"
+path = "d_energy"
+band = "band"
+
+# ── the power guard, gated the other way round (cmp = ge) ────────────────────
+# `snr_min` is the guard the binary recorded in the same file, so the threshold
+# this row quotes is the one the run was held to.
+[row.value.p_mu0]
+file = "out/json/box_musweep_mu0.json"
+path = "power"
+band = "snr_min"
+cmp = "ge"
+
+[row.value.p_mulo]
+file = "out/json/box_musweep_mulo.json"
+path = "power"
+band = "snr_min"
+cmp = "ge"
+
+[row.value.p_muhi]
+file = "out/json/box_musweep_muhi.json"
+path = "power"
+band = "snr_min"
+cmp = "ge"
+
+[row.value.p_sut128]
+file = "out/json/sut_ladder_n128.json"
+path = "power"
+band = "snr_min"
+cmp = "ge"
+
+# ── reported, not gated ──────────────────────────────────────────────────────
+# The viscous-only kinetic transfer, net of the inviscid twin: the quantity
+# whose 66x growth across the same mu range makes the flat energy column above
+# a statement rather than a coincidence.
+[row.value.dke_mulo]
+file = "out/json/box_musweep_mulo.json"
+path = "d_kinetic_viscous_only"
+gated = false
+
+[row.value.dke_muhi]
+file = "out/json/box_musweep_muhi.json"
+path = "d_kinetic_viscous_only"
+gated = false
+
+# The mu span across the mesh at t = 0, read as the two endpoints rather than
+# as a ratio: a ratio is not a stored field and dividing here would put a
+# hand-computed number in this file.
+[row.value.mu_lo]
+file = "out/json/sut_ladder_n128.json"
+path = "mu_lo0"
+gated = false
+
+[row.value.mu_hi]
+file = "out/json/sut_ladder_n128.json"
+path = "mu_hi0"
+gated = false
+
+# The diagnostic that is SUPPOSED to miss the guard. Not gated here, exactly as
+# it is not gated by sweep.py -- if it were, this row would be red.
+[row.value.macro_power]
+file = "out/json/sut_macro.json"
+path = "power"
+gated = false
+
+# ── every gated case's own verdict, as a gate ────────────────────────────────
+# The numeric gates above prove the specific claims the row makes, each against
+# the band in its own record. They do NOT, on their own, cover a case the row
+# does not quote: a negative control run on this fragment showed that marking
+# box_musweep_mu0 `stop_reason = wall_clock_cap` / `verdict = INCOMPLETE` moved
+# the tallies to "13 of 14" but left the row's word at PASS, because that case's
+# drift was still inside its band. So each of the fourteen gated cases also
+# contributes its OWN recorded verdict as a check. A case that is FAIL,
+# INCONCLUSIVE or INCOMPLETE -- which is what the binary writes for a run that
+# hit the 900 s cap or went non-physical, and for a run whose inviscid twin did
+# -- now turns this row red by itself. That is the point of the goal's rule that
+# a capped case is never quoted as a PASS: here it cannot be.
+
+[row.check.v_box_musweep_inviscid]
+file = "out/json/box_musweep_inviscid.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_musweep_mu0e0]
+file = "out/json/box_musweep_mu0e0.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_musweep_mulo]
+file = "out/json/box_musweep_mulo.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_musweep_mu0]
+file = "out/json/box_musweep_mu0.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_musweep_muhi]
+file = "out/json/box_musweep_muhi.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_ladder_n32]
+file = "out/json/box_ladder_n32.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_ladder_n64]
+file = "out/json/box_ladder_n64.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_ladder_n128]
+file = "out/json/box_ladder_n128.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_box_ladder_n256]
+file = "out/json/box_ladder_n256.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_sut_ladder_n32]
+file = "out/json/sut_ladder_n32.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_sut_ladder_n64]
+file = "out/json/sut_ladder_n64.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_sut_ladder_n128]
+file = "out/json/sut_ladder_n128.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_sut_uniform_t]
+file = "out/json/sut_uniform_t.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+[row.check.v_sut_const_mu]
+file = "out/json/sut_const_mu.json"
+path = "verdict"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "NOT PASS"
+
+# And the one non-gating diagnostic, gated the other way: `sut_macro` MUST read
+# INCONCLUSIVE. It is the null test for the power guard -- a threshold nothing
+# in the matrix can fail is not a threshold -- so if air's own mu(T) at L = 1 m
+# ever started clearing the guard, the guard would have stopped discriminating
+# and this row must say so rather than quietly gain a fifteenth PASS.
+[row.check.v_sut_macro]
+file = "out/json/sut_macro.json"
+path = "verdict"
+equals = "INCONCLUSIVE"
+pass_text = "INCONCLUSIVE as designed"
+fail_text = "NOT INCONCLUSIVE -- the guard has stopped biting"
+
+# ── tallies, counted over the committed records ──────────────────────────────
+[row.count.cases_total]
+glob = "out/json/*.json"
+
+[row.count.gated_total]
+glob = "out/json/*.json"
+where = { gated = true }
+
+[row.count.gated_pass]
+glob = "out/json/*.json"
+where = { gated = true, verdict = "PASS" }
+
+[row.count.completed]
+glob = "out/json/*.json"
+where = { stop_reason = "completed" }
+
+# The row's word is derived from the gated values above -- nine energy/mass
+# drifts against their own recorded bands and four powers against the recorded
+# guard. No verdict string is declared anywhere in this fragment.
+[row.verdict]
+kind = "bands"

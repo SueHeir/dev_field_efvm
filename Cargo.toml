@@ -328,3 +328,13 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+# Discrete conservation of the VISCOUS path: a closed box with no-slip adiabatic
+# walls must conserve total mass and total energy to round-off, because
+# `cfd_solver::assemble_viscous` is a conservative face-flux difference carrying
+# both the shear work and the Fourier flux. Uniform structured mesh, serial, no
+# forest and no MPI, so no `required-features`. The binary's `--case quick` path
+# is the seconds-long gate run from validation/run.sh; the 15-case matrix is
+# driven by examples/bench_viscous_conservation/sweep.py.
+[[bin]]
+name = "bench_viscous_conservation"
+path = "examples/bench_viscous_conservation/main.rs"
