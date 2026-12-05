@@ -570,6 +570,41 @@ resolution next to the roughness actually measured.
 A case flagged on the finest grid makes the Mach point **WITHHELD**, never
 `PASS`.
 
+#### This is not the only copy of this machinery any more
+
+`crates/cfd_diag` landed on `main` as this branch was being cut (commit
+`315831b`, *cfd-plugin-efvm-shock-locator-diag*) and it is the **shared** home
+for exactly this: `locate_front` / `scan_front` with
+`FrontRule::GradientMax` — harvested from *this* benchmark — plus
+`measure_front_noise`, which builds the same kind of floor by running the
+identical locator row by row over an analytic front and reports both
+`roughness_cells` and `roughness_cells_exact`. Its own README cites this
+benchmark's `0.5`-cell gate and the `0.465` measured on one case as the reason
+it exists.
+
+**This benchmark does not use it yet.** `main.rs` still carries its own
+`locate_gradient_max`, `scan_row_fits`, `fit_even_quartic` and
+`derive_quantisation_floor`. Migrating is a listed follow-up, not a silent
+rewrite, and it is not a drop-in swap for two reasons worth recording:
+
+- `cfd_diag::FrontProbeGeometry::billig` places its analytic probe front on
+  **Billig's hyperbola**, which this benchmark deliberately no longer uses for
+  anything (see [What was cut](#what-was-cut-and-why-it-is-the-next-rung)). The
+  local derivation fits an even quartic to the **measured** front instead, and
+  uses each row's **measured** jump and captured thickness, so the floor is a
+  property of the case rather than of a reference curve.
+- `cfd_diag` **subtracts** the exact front's own curvature
+  (`roughness_excess_cells`) to isolate the locator's contribution; this
+  benchmark keeps the full reduction floor as the threshold base. Those are the
+  same decision seen from two sides, and it is the decision that made the old
+  `margin · floor + geometry` formula double-count — so reconciling the two is
+  part of the migration, not an afterthought.
+
+One number here supersedes `cfd_diag`'s README: the `0.465`-cell case it cites
+is `m6_r20_hllc_fo`, and its floor is now measured at `0.1287` cells, i.e. that
+roughness is `3.61×` the floor and **CLEAN**, not a `7 %` margin against a
+guess.
+
 #### `m6_r20_hllc_fo` re-reported against the derived tolerance
 
 This is the case the previous worker left open, measured on
