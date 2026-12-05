@@ -55,10 +55,10 @@ SSP-RK3 in the tree.
 inviscid hypersonic flow there is almost no per-cell `dt` spread to exploit.**
 The two cases the goal named come out at `dt_max/dt_min` = 1.08 (wedge) and 1.43
 (Billig), so they save only 7 % and 12 % of the steps and the wall-clock
-speedups land at ×1.00 and ×1.08 (see the results table below) — a null and a
-near-null, both below any band worth gating. Across four runs the wedge has
-measured ×0.91, ×1.02, ×0.94 and ×1.00: 7 % fewer steps is simply not enough to
-pay for the per-step cost of computing the ratios.
+speedups land at ×0.97 and ×1.08 (see the results table below) — a null and a
+near-null, both below any band worth gating. Across five runs the wedge has
+measured ×0.91, ×1.02, ×0.94, ×1.00 and ×0.97: 7 % fewer steps is simply not
+enough to pay for the per-step cost of computing the ratios.
 
 The reason is not a defect, it is arithmetic. The inviscid limit is
 `(|u| + a)/Δx` summed over the axes. Across a strong bow shock the velocity
@@ -120,18 +120,25 @@ cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
 python3 examples/bench_local_time_stepping/sweep.py
 ```
 
-Measured 2026-12-05 on **mini-2** (`Elizabeths-Mac-Mini-2.local`, Apple M6),
+Measured 2026-12-05 on **mini-1** (`Elizabeths-Mac-Mini.local`, Apple M6),
 release build, all four cases in one process, against `dev_field_efvm` **main @
-43b1469**; full output in [`data/gate.log`](data/gate.log). The same gate was run
-four times the same day across both Macs, the last of them after rebasing onto
+1bf19e1**; full output in [`data/gate.log`](data/gate.log). The same gate was run
+five times the same day across both Macs, the last of them after rebasing onto
 that commit; every deterministic quantity below (step counts, field agreement,
 observables, `dt_max/dt_min`, digests) came out *identical* on every run and on
 both hosts, and only the wall-clock numbers moved — see "Where this test is
 weak".
 
+The strongest form of that statement is from this last run: it was taken on
+**mini-1**, where the four before it were on mini-2 or elizabeth-hpc, and all
+nine residual-history CSVs in [`data/`](data/) came back **byte-identical** to
+the mini-2 run — not merely agreeing to the printed digits, but the same bytes
+for all 30 000-odd recorded residual values. The equivalence being gated here is
+therefore not a property of one host's floating point.
+
 | case | G1 field agreement (band 1e-3) | G2 observable (band 0.25 cells) | steps global → local | wall-clock speedup | verdict |
 |---|---|---|---|---|---|
-| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×1.00** (reported; ×0.91–×1.02 over four runs) | PASS |
+| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.97** (reported; ×0.91–×1.02 over five runs) | PASS |
 | `billig` | **9.69e-8** | **5.9e-8 cells** (Δ/R 0.586267 both) | 7 610 → 6 769 (×1.12) | ×1.08 (reported) | PASS |
 | `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 141 (×1.79) | **×1.73** (gated) | PASS |
 | `timeaccurate` | bitwise identical, digest `0xb876714e95558993` both | — | 300 / 300 | — | PASS |
@@ -139,8 +146,8 @@ weak".
 These numbers are on top of the conservative viscous energy flux that landed in
 `cfd_solver` on 2026-12-05 (shear work + Fourier flux in one face flux). That
 change is also why the `stiff` case's *absolute* wall clock rose — the global-`dt`
-march went from 4.28 s to 7.27 s on the same host — while the local-vs-global
-*ratio* barely moved (×1.70 → ×1.73). A more expensive viscous operator makes the
+march went from 4.28 s to 7.27 s on the same host (7.40 s on mini-1 here) — while
+the local-vs-global *ratio* barely moved (×1.70 → ×1.73). A more expensive viscous operator makes the
 per-cell-`dt` saving worth proportionally more, not less, which is the regime the
 plugin exists for.
 
@@ -156,8 +163,8 @@ Three things in that table are worth saying out loud:
   shock angle is identical to 2.1e-13 degrees and Billig's standoff to 5.9e-9
   of `Δ/R`; the field difference is at the level of the residual the two marches
   stopped at. The fixed point really is independent of the path.
-* **On the wedge, local time stepping buys nothing in wall clock** — ×1.00 here,
-  and ×0.91 to ×1.02 over four runs, i.e. break-even on average — even though it
+* **On the wedge, local time stepping buys nothing in wall clock** — ×0.97 here,
+  and ×0.91 to ×1.02 over five runs, i.e. break-even on average — even though it
   needs 7 % fewer steps: with `dt_max/dt_min` = 1.08 the per-step cost of computing the
   ratios and scaling the RHS eats the whole saving. That is the honest result on
   a uniform inviscid mesh and the reason G3 is not gated there.
@@ -206,11 +213,12 @@ Three things in that table are worth saying out loud:
 * **Wall-clock is measured once per mode, on a shared host — and the noise is
   now quantified.** The Macs run several fleet jobs at a time (both were
   oversubscribed, 6–9 jobs against 4 slots, while this ran). Running the same
-  gate four times across both Macs reproduced every deterministic quantity
-  exactly and moved the wedge wall-clock ratio over ×0.91 / ×1.02 / ×0.94 / ×1.00
+  gate five times across both Macs reproduced every deterministic quantity
+  exactly — byte-identically, in the residual CSVs — and moved the wedge
+  wall-clock ratio over ×0.91 / ×1.02 / ×0.94 / ×1.00 / ×0.97
   — about 12 % of spread on a ratio of two ~4 s marches. The gated `stiff` number
-  was ×1.70, ×1.73 and ×1.73, so it clears its ×1.2 band by much more than that
-  spread, but
+  was ×1.70, ×1.73, ×1.73 and ×1.73, so it clears its ×1.2 band by much more than
+  that spread, but
   a wall-clock ratio measured this way should be read with a ~±15 % error bar and
   steps-to-steadiness (×1.79, identical on every run) is the host-independent
   number. The host is printed with every run.
