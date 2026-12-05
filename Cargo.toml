@@ -24,6 +24,8 @@ members = [
     "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
+    "crates/cfd_surface",
+    "crates/cfd_erosion",
 ]
 
 [workspace.package]
@@ -90,6 +92,8 @@ cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 cfd_steady = { path = "crates/cfd_steady" }
 cfd_verify = { path = "crates/cfd_verify" }
+cfd_surface = { path = "crates/cfd_surface" }
+cfd_erosion = { path = "crates/cfd_erosion" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -150,6 +154,8 @@ cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_steady.workspace = true
 cfd_verify.workspace = true
+cfd_surface.workspace = true
+cfd_erosion.workspace = true
 toml = "0.8"
 
 [[bin]]
@@ -328,3 +334,6 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+[[bin]]
+name = "bench_surface_loads"
+path = "examples/bench_surface_loads/main.rs"
