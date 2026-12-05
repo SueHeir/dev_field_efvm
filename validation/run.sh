@@ -159,6 +159,27 @@ if [ "$MODE" = "full" ]; then
   # flagged there with `run_by_run_sh = false`, so the two files can be checked
   # against each other without reading these comments.
 
+  # NOT RUN HERE either: the `bench_shu_osher` entry (examples/bench_shu_osher,
+  # the Shu & Osher 1989 Mach-3 shock / sine-density-wave interaction). Same
+  # reason as riemann_suite: its reproduced result CONTAINS FAILS -- the gated
+  # muscl_minmod misses both the observed-order band (0.469 vs >= 0.8) and the
+  # entropy-wave amplitude floor (0.370 vs >= 0.60), neither band widened -- and
+  # its gate exits NON-ZERO on them, which under `set -e` would wedge the whole
+  # set red forever on a FAIL that is itself the committed deliverable. It also
+  # needs numpy + matplotlib from $BENCH_PYTHON for its aggregation step. Its
+  # per-case verdicts are committed as examples/bench_shu_osher/out/*.json and
+  # its README tables and four figures regenerate from those alone. Run it on
+  # demand:
+  #   python3 examples/bench_shu_osher/sweep.py --probe --mac  # the timing probe
+  #   python3 examples/bench_shu_osher/sweep.py --mac          # matrix, gate, plots
+  #   python3 examples/bench_shu_osher/sweep.py --no-run       # re-gate out/ as it stands
+  # When G2's band is re-derived from the right argument (its stated reasoning,
+  # not the band itself, is what the measurement falsified -- see the manifest
+  # weakness) and the ladder reaches far enough to resolve the entropy wave, it
+  # belongs here. NOTE: the "ONLY ... both" sentence just above predates this
+  # entry and was left untouched rather than rewritten; the manifest's
+  # `run_by_run_sh = false` flags are the authoritative list.
+
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
   # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and

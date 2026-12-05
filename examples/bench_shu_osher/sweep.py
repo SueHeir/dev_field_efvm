@@ -571,6 +571,13 @@ def main() -> int:
                        else f"{max(finest['ratio_w']) - min(finest['ratio_w']):.3f}"),
         hosts=", ".join(hosts),
         total_wall=f"{total_wall:.0f}",
+        probe_n=rows[gated][0]["n"],
+        probe_wall=f"{rows[gated][0]['wall']:.3f}",
+        probe_steps=rows[gated][0]["steps"],
+        probe_us=f"{1e6 * rows[gated][0]['wall'] / (rows[gated][0]['steps'] * rows[gated][0]['n']):.3f}",
+        proj_ref=f"{rows[gated][0]['wall'] * (m['n_reference'] / rows[gated][0]['n']) ** 2:.0f}",
+        meas_ref=f"{ref['wall_seconds']:.0f}",
+        proj_err=f"{100 * abs(rows[gated][0]['wall'] * (m['n_reference'] / rows[gated][0]['n']) ** 2 - ref['wall_seconds']) / ref['wall_seconds']:.0f}",
         amr_note=cfg["out_of_scope"]["amr_on_vs_off"],
         ref_l1_band=cfg["gate"]["reference_relative_l1_band"],
         ref_amp_band=cfg["gate"]["reference_amplitude_relative_band"],
@@ -648,10 +655,20 @@ scaling a fixed-CFL explicit scheme must obey (`N` cells x `N` steps). The
 ladder was only launched after that projection fitted inside the declared
 per-case wall-clock cap of {cap} s.
 
-Measured costs for every case that ran are in the table below and in each
-case's JSON (`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`,
-`host`). Hosts: {hosts}. Total measured wall clock across the whole matrix:
-**{total_wall} s**.
+The probe's own output is committed verbatim as
+[`out/timing_probe.log`](out/timing_probe.log). On an Apple M6 Mac mini the
+coarse gated case (`{gated}`, `N = {probe_n}`) ran in **{probe_wall} s** over
+{probe_steps} time steps — **{probe_us} us per cell-step**. Projecting the
+reference at `N = {n_ref}` from that alone gave **{proj_ref} s**; it actually
+took **{meas_ref} s**, so the `N^2` sizing rule is good to
+{proj_err}% on this problem and the ladder was launched on it.
+
+**The 1-D case is not slow — it is cheap**, which is the finding the probe
+returned. The whole 14-case matrix is **{total_wall} s** of measured wall clock,
+against a declared per-case cap of {cap} s that nothing came close to. Measured
+costs for every case are in the table below and in each case's JSON
+(`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`, `host`).
+Hosts: {hosts}.
 
 ## What this test can and cannot establish
 

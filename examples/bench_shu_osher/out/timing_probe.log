@@ -1,0 +1,29 @@
+[mac-run] host=mini-1 slot=2/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal
+[mac-run] synced worktree in 0s
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.15s
+=== TIMING PROBE: muscl_minmod:200 on Elizabeths-Mac-Mini.local ===
+wall clock        : 0.095 s
+time steps        : 416
+substage calls    : 1248
+t_final           : 1.80000000000000004e0 (target 1.80000000000000004e0)
+seconds / step    : 0.000229
+us / cell-step    : 1.1471
+min rho / min p   : 9.002676e-1 / 1.000000e0
+
+--- projected cost of the whole matrix, from THIS measurement ---
+(cost ~ N^2 at fixed CFL: N cells x N steps; scaled by substages/step)
+  muscl_minmod             N=200    ~       0.1 s
+  muscl_minmod             N=400    ~       0.4 s
+  muscl_minmod             N=800    ~       1.5 s
+  muscl_mc                 N=200    ~       0.1 s
+  muscl_mc                 N=400    ~       0.4 s
+  muscl_mc                 N=800    ~       1.5 s
+  hllc1                    N=200    ~       0.0 s
+  hllc1                    N=400    ~       0.1 s
+  hllc1                    N=800    ~       0.5 s
+  muscl_mc (reference)     N=3200   ~      24.4 s
+  muscl_mc (reference)     N=6400   ~      97.7 s
+  TOTAL                             ~     126.8 s serial, i.e. ~2.1 min
+
+The most expensive projected case is ~98 s, inside the declared per-case cap of 900 s, and the whole matrix is ~2.1 min serial (less across two Macs). The ladder as declared in config.toml fits; launching it.
+[mac-run] exit=0 host=mini-1 wall=1s

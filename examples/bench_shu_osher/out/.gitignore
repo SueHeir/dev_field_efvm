@@ -1,0 +1,16 @@
+# The committed evidence is out/*.json -- one self-contained JSON per case,
+# written by the case itself THE MOMENT it finished, carrying the full x / rho /
+# u / p profile plus steps, wall clock, per-step cost, host and the positivity
+# record. README.md, the four plots and every number in the gate regenerate from
+# those alone (`sweep.py --no-run`), so the benchmark is re-checkable without
+# re-running anything. out/timing_probe.log is the goal's first deliverable, the
+# measurement the ladder was sized from, and out/gate.log is the gate's own
+# output for the committed matrix.
+#
+# Not committed: the per-batch staging directories mac-run pulls back into
+# out/batchK/, which sweep.py merges into out/ and which are not the record.
+*
+!.gitignore
+!*.json
+!timing_probe.log
+!gate.log
