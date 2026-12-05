@@ -138,16 +138,25 @@ bench_sedov_blast rows in it.
 
 elizabeth-hpc (x86_64-unknown-linux-gnu, python 3.14.4) and mini-2
 (Elizabeths-Mac-Mini-2, arm64, python 3.12 via uv) both regenerate
-examples/VALIDATION.md to sha256
-59d50f1a81c6866441ea71c6d569508b825e0cd89712a579fb18d03c7d9cedd9, byte-identical
-to the committed file and to each other -- which is the point: the generator is
-a pure text transform over committed files, so the host cannot change its
-output. On both, `check` exited 0, `check --require-json` exited 1, and
+examples/VALIDATION.md to the same sha256, byte-identical to the committed file
+and to each other -- which is the point: the generator is a pure text transform
+over committed files, so the host cannot change its output. That sha was
+59d50f1a81c6866441ea71c6d569508b825e0cd89712a579fb18d03c7d9cedd9 when both
+hosts were measured; the final rebase onto main picked up
+`bench_ausm_entropy_fix`, which had landed with a fragment and a manifest entry
+and NO row in the committed index -- the silent drop again, in the three days
+the generator was unrunnable -- so the committed index is now
+92fa571db5e08ff469ee901b73f241d0d6bb2cc30a16351e9c16065bcbdabfe3, regenerated
+and re-checked on elizabeth-hpc only. mini-1 stayed saturated by the rest of
+the fleet (active=5/4, then 4/4, for the whole window) and is NOT claimed.
+On both hosts, `check` exited 0, `check --require-json` exited 1, and
 `tools/registry_selftest.sh` passed all ELEVEN controls (nine fail-loud paths,
 now including both halves of the `indexed = false` escape, plus both halves of
 the run.sh/manifest membership boundary), every control exiting non-zero and
-leaving the index untouched at that sha256. `ci/assert-no-duplicate-rows.py`
-and its own two fixtures passed on both as well.
+leaving the index untouched. `ci/assert-no-duplicate-rows.py` and its own two
+fixtures passed on both as well, and run against main's pre-fix
+examples/VALIDATION.md it reports exactly the seven duplicate rows that were
+there.
 
 Three of those controls had ROTTED into passing vacuously and were rewritten in
 the same change; the count above is of controls that are known to fail when
