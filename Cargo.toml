@@ -178,3 +178,11 @@ path = "examples/bench_carbuncle/quirk_duct.rs"
 [[bin]]
 name = "bench_carbuncle_cylinder"
 path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
+
+[[bin]]
+name = "bench_viscous_stokes"
+path = "examples/bench_viscous_analytic/stokes_first.rs"
+
+[[bin]]
+name = "bench_viscous_couette"
+path = "examples/bench_viscous_analytic/couette.rs"
