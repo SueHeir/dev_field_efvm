@@ -1,0 +1,436 @@
+//! Case definition, mesh-generic solver wiring, and centreline diagnostics for
+//! the sonic underexpanded free-jet Mach-disk benchmark.
+//!
+//! Everything in here is generic over the FIELD mesh type (`CartesianMesh`), so
+//! the uniform-grid run and the p4est-AMR run execute **the same physics code**
+//! — that is what makes the AMR-vs-uniform comparison in the README meaningful.
+
+use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use cfd_eos::{Eos, EosResource, IdealGas};
+use cfd_riemann::Hllc;
+use cfd_solver::{
+    cfl_generic_system, compute_slopes_system, halo_system, muscl_flux_system, update_system,
+    zero_rhs_system, MusclSlopes, Rk3Integrator, RiemannFluxResource, SlopeLimiter, SolverConfig,
+    SolverState, TimeIntegratorResource,
+};
+use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_core::{
+    register_field_data, BoundarySide, CartesianMesh, CommPlugin, FieldRegistry,
+    FieldRegistryPlugin, FvMesh, MeshScheduleSet, Vec3,
+};
+use grass_app::prelude::*;
+use grass_scheduler::Res;
+use std::sync::Arc;
+
+// ─── Physical constants of the case ──────────────────────────────────────────
+
+/// Orifice (sonic throat) diameter, metres. All lengths are reported as x/D*.
+pub const D_STAR: f64 = 1.0e-3;
+/// Stagnation (plenum) pressure, Pa. Ambient is p0 / PR.
+pub const P0: f64 = 1.0e6;
+/// Stagnation temperature, K. The ambient gas is at the same temperature.
+pub const T0: f64 = 300.0;
+
+/// Correlation constant from Crist, Sherman & Glass (1966), AIAA J. 4(1):68–71.
+/// Their Eq. (3) is `p0/p_inf ~= 2.4 (x_M/D_j)^2`, i.e. `x_M/D_j = (1/sqrt(2.4)) sqrt(p0/p_inf)`.
+pub const C_CRIST: f64 = 0.645_497_224_367_903; // 1/sqrt(2.4)
+/// Correlation constant from Ashkenas & Sherman (1966), NASA-CR-60423, Eq. (5):
+/// `x_M/D = 0.67 (p0/p1)^(1/2)`, independent of gamma, for 15 <= p0/p1 <= 17 000.
+pub const C_ASHKENAS: f64 = 0.67;
+/// Midpoint of the two primary-source constants; used only to *size the domain*.
+pub const C_MID: f64 = 0.5 * (C_CRIST + C_ASHKENAS);
+
+/// Ashkenas & Sherman (1966) Table 1 constants for the centreline Mach-number
+/// fitting formula, Eq. (1), at gamma = 1.4 (air).
+pub const AS_A_GAMMA14: f64 = 3.65;
+pub const AS_X0_OVER_D_GAMMA14: f64 = 0.40;
+/// Ashkenas & Sherman Table 1: the two-term formula `Eq. (1)` is only claimed
+/// accurate for `x > x_min_2T`, which is `6D` at gamma = 1.4.
+pub const AS_X_MIN_2T_GAMMA14: f64 = 6.0;
+
+/// Ashkenas & Sherman (1966) Eq. (1): centreline Mach number of a free jet,
+/// `M = A((x-x0)/D)^(g-1) - 0.5((g+1)/(g-1)) [A((x-x0)/D)^(g-1)]^-1`.
+pub fn ashkenas_sherman_centreline_mach(x_over_d: f64, gamma: f64, a: f64, x0_over_d: f64) -> f64 {
+    let s = x_over_d - x0_over_d;
+    if s <= 0.0 {
+        return f64::NAN;
+    }
+    let t = a * s.powf(gamma - 1.0);
+    t - 0.5 * ((gamma + 1.0) / (gamma - 1.0)) / t
+}
+
+// ─── Case geometry ───────────────────────────────────────────────────────────
+
+/// Everything the mesh builders and the plenum forcing need.
+#[derive(Clone, Copy, Debug)]
+pub struct Case {
+    /// Overall pressure ratio p0 / p_ambient.
+    pub pressure_ratio: f64,
+    /// Cells across the nominal orifice diameter at the finest level.
+    pub cells_per_d: usize,
+    /// Domain: x from `-X_PLENUM` to `lx`, y and z from 0 to `r_max` (metres).
+    pub lx: f64,
+    pub r_max: f64,
+}
+
+/// Axial thickness of the clamped nozzle block upstream of the exit plane x = 0.
+pub const X_PLENUM: f64 = 2.0 * D_STAR;
+
+impl Case {
+    pub fn new(pressure_ratio: f64, cells_per_d: usize) -> Self {
+        // Size the box from the *expected* standoff so every pressure ratio gets
+        // the same relative resolution and margin. (The domain is sized by the
+        // correlation; the answer is never taken from it.)
+        let xm = C_MID * pressure_ratio.sqrt() * D_STAR;
+        let lx = (1.35 * xm).max(4.5 * D_STAR);
+        let r_max = (0.50 * xm).max(1.8 * D_STAR);
+        Self { pressure_ratio, cells_per_d, lx, r_max }
+    }
+
+    pub fn p_ambient(&self) -> f64 {
+        P0 / self.pressure_ratio
+    }
+    pub fn rho_ambient(&self) -> f64 {
+        self.p_ambient() / (287.058 * T0)
+    }
+    /// Finest cell size (metres).
+    pub fn h_fine(&self) -> f64 {
+        D_STAR / self.cells_per_d as f64
+    }
+    /// Expected standoff, in D*, from the midpoint correlation (domain sizing only).
+    pub fn xm_expected_over_d(&self) -> f64 {
+        C_MID * self.pressure_ratio.sqrt()
+    }
+
+    /// Sonic (M = 1) throat state imposed inside the orifice disk.
+    pub fn throat_prim(&self) -> PrimVar {
+        let g = 1.4;
+        let t_star = T0 * 2.0 / (g + 1.0);
+        let p_star = P0 * (2.0 / (g + 1.0f64)).powf(g / (g - 1.0));
+        let rho_star = p_star / (287.058 * t_star);
+        let u_star = (g * 287.058 * t_star).sqrt();
+        PrimVar::new(rho_star, u_star, 0.0, 0.0, p_star, t_star)
+    }
+
+    pub fn ambient_prim(&self) -> PrimVar {
+        PrimVar::new(self.rho_ambient(), 0.0, 0.0, 0.0, self.p_ambient(), T0)
+    }
+}
+
+/// The clamped nozzle block: `x < 0`. Inside the orifice radius the cell is held
+/// at the sonic throat state; outside it is held at quiescent ambient, which
+/// models a flush (180 deg) nozzle face backed by an infinite ambient reservoir.
+/// Crist et al. (1966) measured Mach-disk location to be insensitive to nozzle
+/// lip geometry, which is what licenses this simplification.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum PlenumZone {
+    Orifice,
+    Face,
+    Flow,
+}
+
+#[inline]
+pub fn plenum_zone(p: Vec3) -> PlenumZone {
+    if p[0] >= 0.0 {
+        return PlenumZone::Flow;
+    }
+    let r = (p[1] * p[1] + p[2] * p[2]).sqrt();
+    if r < 0.5 * D_STAR {
+        PlenumZone::Orifice
+    } else {
+        PlenumZone::Face
+    }
+}
+
+// ─── Forcing system ──────────────────────────────────────────────────────────
+
+/// Resource holding the two clamped conserved states.
+pub struct Plenum {
+    pub throat: ConsVar,
+    pub ambient: ConsVar,
+}
+
+/// `PostUpdate`: re-impose the clamped nozzle block after every RK substage.
+pub fn plenum_system<M: FvMesh>(mesh: Res<M>, reg: Res<FieldRegistry>, plenum: Res<Plenum>) {
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    for c in 0..mesh.n_cells_total() {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        match plenum_zone(mesh.cell_centroid(c)) {
+            PlenumZone::Orifice => state.u[c] = plenum.throat,
+            PlenumZone::Face => state.u[c] = plenum.ambient,
+            PlenumZone::Flow => {}
+        }
+    }
+}
+
+// ─── Generic wiring ──────────────────────────────────────────────────────────
+
+/// Build the App for any Cartesian FIELD mesh (uniform or p4est forest).
+///
+/// Physics: inviscid Euler, HLLC flux, MUSCL (monotonized-central limiter)
+/// reconstruction, TVD-RK3 in time. Boundaries: slip (symmetry) on y = 0 and
+/// z = 0, zero-gradient everywhere else.
+pub fn build_app<M: CartesianMesh>(mesh: M, case: &Case, cfl: f64, limiter: SlopeLimiter) -> App {
+    let eos = IdealGas::air();
+    let ambient = eos.prim_to_cons(&case.ambient_prim());
+    let throat = eos.prim_to_cons(&case.throat_prim());
+
+    let mut app = App::new();
+    app.add_plugins(CommPlugin);
+    app.add_plugins(FieldRegistryPlugin);
+    app.add_resource(mesh);
+    app.add_resource(EosResource(Arc::new(eos)));
+    app.add_resource(RiemannFluxResource(Arc::new(Hllc)));
+    app.add_resource(TimeIntegratorResource(Arc::new(Rk3Integrator)));
+    app.add_resource(SolverState::default());
+    app.add_resource(SolverConfig { cfl, fixed_dt: None, viscous: false, muscl: true });
+    app.add_resource(MusclSlopes::default());
+    app.add_resource(limiter);
+    app.add_resource(Plenum { throat, ambient });
+    app.add_resource(
+        BoundaryRegistry::default()
+            .with(BoundarySide::XLo, SupersonicOutflow)
+            .with(BoundarySide::XHi, SupersonicOutflow)
+            .with(BoundarySide::YLo, SlipWall) // symmetry plane
+            .with(BoundarySide::YHi, SupersonicOutflow)
+            .with(BoundarySide::ZLo, SlipWall) // symmetry plane
+            .with(BoundarySide::ZHi, SupersonicOutflow),
+    );
+    register_field_data!(app, CfdState::default());
+
+    app.add_setup_system(field_core::resize_fields::<M>, grass_app::ScheduleSetupSet::Setup);
+    app.add_update_system(cfl_generic_system::<M>, MeshScheduleSet::Setup);
+    app.add_update_system(halo_system::<M>, MeshScheduleSet::Halo);
+    app.add_update_system(boundary_system::<M>, MeshScheduleSet::Boundary);
+    app.add_update_system(zero_rhs_system::<M>, MeshScheduleSet::PreFlux);
+    app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
+    app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+    app.add_update_system(update_system, MeshScheduleSet::Update);
+    app.add_update_system(plenum_system::<M>, MeshScheduleSet::PostUpdate);
+    app
+}
+
+/// Fill the initial condition: quiescent ambient everywhere, with the clamped
+/// nozzle block already imposed.
+pub fn initialise<M: FvMesh>(app: &mut App) {
+    let (ambient, throat) = {
+        let p = app.get_resource_ref::<Plenum>().unwrap();
+        (p.ambient, p.throat)
+    };
+    let mesh = app.get_resource_ref::<M>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let mut state = reg.get_mut::<CfdState>().unwrap();
+    for c in 0..mesh.n_cells_total() {
+        state.u[c] = match plenum_zone(mesh.cell_centroid(c)) {
+            PlenumZone::Orifice => throat,
+            PlenumZone::Face => ambient,
+            PlenumZone::Flow => ambient,
+        };
+    }
+}
+
+// ─── Diagnostics ─────────────────────────────────────────────────────────────
+
+/// One centreline sample.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct Sample {
+    pub x_over_d: f64,
+    pub mach: f64,
+    pub p_over_pa: f64,
+    pub rho: f64,
+}
+
+/// Effective orifice diameter of the *discrete* staircase orifice: the diameter
+/// of the circle whose area equals the clamped orifice area. This is the length
+/// the jet actually issues from on a Cartesian grid, and it converges to `D*`
+/// as the mesh is refined. Computed over the quarter domain, so the counted
+/// area is multiplied by 4.
+pub fn effective_orifice_diameter<M: FvMesh>(mesh: &M, h_fine: f64) -> f64 {
+    let mut n = 0usize;
+    // Count orifice cells in exactly one axial layer of the clamped block, the
+    // one adjacent to the exit plane.
+    for c in 0..mesh.n_cells_total() {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        let p = mesh.cell_centroid(c);
+        if p[0] <= -h_fine || p[0] >= 0.0 {
+            continue;
+        }
+        if plenum_zone(p) == PlenumZone::Orifice {
+            n += 1;
+        }
+    }
+    let area = 4.0 * n as f64 * h_fine * h_fine;
+    2.0 * (area / std::f64::consts::PI).sqrt()
+}
+
+/// Extract the near-axis cell column, as `(cell index, x/D_ref)` sorted by x.
+///
+/// Works on any mesh: a cell is "on the axis" when its centre lies within 0.75
+/// of its own cell size of the axis, which selects exactly the first cell off
+/// each of the two symmetry planes, at whatever refinement level is local there.
+pub fn axis_column<M: FvMesh>(mesh: &M, d_ref: f64) -> Vec<(usize, f64)> {
+    let mut out: Vec<(usize, f64)> = Vec::new();
+    for c in 0..mesh.n_cells_total() {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        let p = mesh.cell_centroid(c);
+        if p[0] <= 0.0 {
+            continue;
+        }
+        let h = mesh.cell_volume(c).cbrt();
+        let r = (p[1] * p[1] + p[2] * p[2]).sqrt();
+        if r > 0.75 * h {
+            continue;
+        }
+        out.push((c, p[0] / d_ref));
+    }
+    out.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+    out
+}
+
+/// Sample the centreline profile from the current state.
+pub fn centreline(
+    column: &[(usize, f64)],
+    state: &CfdState,
+    eos: &IdealGas,
+    p_ambient: f64,
+) -> Vec<Sample> {
+    column
+        .iter()
+        .map(|&(c, x_over_d)| {
+            let u = state.u[c];
+            let prim = eos.cons_to_prim(&u);
+            let a = eos.sound_speed(&u);
+            Sample {
+                x_over_d,
+                mach: if a > 0.0 { prim.velocity_magnitude() / a } else { 0.0 },
+                p_over_pa: prim.p / p_ambient,
+                rho: prim.rho,
+            }
+        })
+        .collect()
+}
+
+/// Result of locating the Mach disk on a centreline profile.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct MachDisk {
+    /// Standoff from the steepest centreline Mach collapse (the shock centre).
+    pub x_over_d_steepest: f64,
+    /// Standoff from the first downward M = 1 crossing after the Mach peak.
+    pub x_over_d_sonic: f64,
+    /// Peak centreline Mach number upstream of the collapse.
+    pub mach_peak: f64,
+    /// Minimum centreline Mach number in the 3 D downstream of the collapse.
+    pub mach_post: f64,
+}
+
+/// Locate the Mach disk from the centreline Mach-number collapse.
+///
+/// `x_M` is taken as the centre of the captured shock, i.e. the axial location
+/// of the steepest negative `dM/dx`, refined to sub-cell accuracy by a parabolic
+/// fit. This matches the experimental convention: Crist et al. (1966) measured
+/// "the middle of the shock" on their schlieren images, and Ashkenas & Sherman
+/// (1966) identified "the center of a broad impact pressure dip".
+pub fn locate_mach_disk(profile: &[Sample], x_search_min: f64) -> Option<MachDisk> {
+    if profile.len() < 7 {
+        return None;
+    }
+    // Peak Mach number (start of the collapse) must be clearly supersonic.
+    let (mut ipeak, mut mpeak) = (0usize, 0.0f64);
+    for (i, s) in profile.iter().enumerate() {
+        if s.x_over_d >= x_search_min && s.mach > mpeak {
+            mpeak = s.mach;
+            ipeak = i;
+        }
+    }
+    if mpeak < 1.5 {
+        return None;
+    }
+    // Steepest negative dM/dx downstream of the peak.
+    let mut best = (usize::MAX, 0.0f64);
+    for i in (ipeak + 1)..(profile.len() - 1) {
+        let dx = profile[i + 1].x_over_d - profile[i - 1].x_over_d;
+        if dx <= 0.0 {
+            continue;
+        }
+        let slope = (profile[i + 1].mach - profile[i - 1].mach) / dx;
+        if slope < best.1 {
+            best = (i, slope);
+        }
+    }
+    let i = best.0;
+    if i == usize::MAX || i == 0 || i + 1 >= profile.len() {
+        return None;
+    }
+    // Parabolic refinement on the three slope samples around the minimum.
+    let slope_at = |j: usize| -> f64 {
+        (profile[j + 1].mach - profile[j - 1].mach)
+            / (profile[j + 1].x_over_d - profile[j - 1].x_over_d)
+    };
+    let x_steep = if i >= 2 && i + 2 < profile.len() {
+        let (sm, s0, sp) = (slope_at(i - 1), slope_at(i), slope_at(i + 1));
+        let denom = sm - 2.0 * s0 + sp;
+        let dx = profile[i + 1].x_over_d - profile[i - 1].x_over_d;
+        let delta = if denom.abs() > 1e-30 { 0.5 * (sm - sp) / denom } else { 0.0 };
+        profile[i].x_over_d + delta.clamp(-1.0, 1.0) * 0.5 * dx
+    } else {
+        profile[i].x_over_d
+    };
+
+    // First downward M = 1 crossing after the peak.
+    let mut x_sonic = f64::NAN;
+    for j in ipeak..(profile.len() - 1) {
+        if profile[j].mach >= 1.0 && profile[j + 1].mach < 1.0 {
+            let (x0, x1) = (profile[j].x_over_d, profile[j + 1].x_over_d);
+            let (m0, m1) = (profile[j].mach, profile[j + 1].mach);
+            x_sonic = x0 + (1.0 - m0) * (x1 - x0) / (m1 - m0);
+            break;
+        }
+    }
+
+    // Minimum Mach number within 3 D downstream of the shock.
+    let mach_post = profile
+        .iter()
+        .filter(|s| s.x_over_d > x_steep && s.x_over_d < x_steep + 3.0)
+        .map(|s| s.mach)
+        .fold(f64::INFINITY, f64::min);
+
+    Some(MachDisk {
+        x_over_d_steepest: x_steep,
+        x_over_d_sonic: x_sonic,
+        mach_peak: mpeak,
+        mach_post: if mach_post.is_finite() { mach_post } else { f64::NAN },
+    })
+}
+
+/// Compare the simulated centreline Mach decay with Ashkenas & Sherman Eq. (1)
+/// over the window where that two-term fit is claimed valid (`x > 6D` at
+/// gamma = 1.4) and the flow is still in the inviscid expansion (upstream of
+/// 0.75 x_M). Returns `(n_samples, mean_relative_error, rms_relative_error)`.
+pub fn mach_decay_error(profile: &[Sample], xm_over_d: f64) -> (usize, f64, f64) {
+    let lo = AS_X_MIN_2T_GAMMA14;
+    let hi = 0.75 * xm_over_d;
+    let mut n = 0usize;
+    let (mut sum, mut sum2) = (0.0f64, 0.0f64);
+    for s in profile.iter().filter(|s| s.x_over_d >= lo && s.x_over_d <= hi) {
+        let m_ref =
+            ashkenas_sherman_centreline_mach(s.x_over_d, 1.4, AS_A_GAMMA14, AS_X0_OVER_D_GAMMA14);
+        if !m_ref.is_finite() || m_ref <= 0.0 {
+            continue;
+        }
+        let e = (s.mach - m_ref) / m_ref;
+        n += 1;
+        sum += e;
+        sum2 += e * e;
+    }
+    if n == 0 {
+        (0, f64::NAN, f64::NAN)
+    } else {
+        (n, sum / n as f64, (sum2 / n as f64).sqrt())
+    }
+}

@@ -148,6 +148,7 @@ cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_steady.workspace = true
 toml = "0.8"
+serde_json = "1"
 
 [[bin]]
 name = "bench_billig_standoff"
@@ -325,3 +326,11 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# Sonic underexpanded free jet, Mach-disk standoff against the Crist (1966) /
+# Ashkenas & Sherman (1966) square-root pressure-ratio correlation. The AMR arm
+# needs p4est, the uniform arm does not, so the binary carries no
+# `required-features` and the mesh is chosen at runtime by `--mesh`.
+[[bin]]
+name = "underexpanded_jet"
+path = "examples/bench_underexpanded_jet/main.rs"
