@@ -210,6 +210,34 @@ Band checks after the change: fitted 0.846 in [0.8, 1.2]; finest-pair 0.887 >=
 0.85; finest L1 1.936596e-3 < 4.0e-3; monotone. The manifest's `measured` line
 for that gate has been updated to the post-change values. No band was touched.
 
+Re-confirmed on 2026-12-05 when this work was landed, on elizabeth-hpc
+(x86_64-unknown-linux-gnu, release, `P4EST_PREFIX=~/.local/p4est-validation`):
+`cargo test --release -p test_cfd --features test_cfd/mpi_backend --test
+p4est_isentropic_vortex_order -- --nocapture` printed `6.260592e-3 /
+3.580629e-3 / 1.936596e-3`, orders `0.806 / 0.887`, fitted `0.846` — the digits
+recorded above and in the manifest — and the full workspace test suite
+(`cargo test --release --workspace --features
+dev_field_efvm/mpi_backend,test_cfd/mpi_backend`) passed with every target
+green. The two gates of this benchmark reprinted their verdicts and every digit
+of `results.json` **byte-identically**, and `sweep.py` regenerated both PNGs
+byte-identically from that re-run. `p4est_isentropic_vortex_order` is the only
+existing gate whose numbers moved; no other gate's number changed.
+
+**One pre-existing flake found while landing, NOT caused by this change and not
+fixed here.** With the `mpi_backend` comm compiled in, the `cfd_solver` *lib*
+unit tests abort nondeterministically inside `PMPI_Allreduce` (`free(): invalid
+size`, SIGABRT/SIGSEGV) when libtest runs them on several threads: each test
+builds its own `App` and `cfl_system`/`cfl_generic_system` call
+`comm.all_reduce_min_f64` concurrently, which OpenMPI cannot serve at
+`MPI_THREAD_SINGLE`. Measured on elizabeth-hpc, same binary identity, 60 runs
+each: **7/60 aborts with the pre-change `cfd_solver/src/lib.rs`** against
+**12/60 with this change's** — the same defect at a rate the two samples cannot
+separate (n = 60; the all-reduce call sites are untouched by this work) — and
+**0/20 with `--test-threads=1`** in both cases. It is a test-harness /
+comm-thread-safety defect in code this benchmark does not own, it makes the CI
+step `Test workspace (mpi_backend + p4est AMR tests)` intermittently red, and it
+is recorded as a FOLLOWUP rather than patched here.
+
 ## Honest weakness
 
 - **Gate 1 is self-consistency, not physics.** It proves the two code paths
