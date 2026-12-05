@@ -1,0 +1,27 @@
+PASS     nonvacuity/taylor-green-identity                                       worst |series - product form| = 4.441e-16 (tol 1e-12)
+PASS     trig3d-uniform/nonvacuity/analytic-algebra-independent                 worst 6.700e-12 on div (kappa grad T) over 1696 comparisons
+PASS     trig3d-uniform/nonvacuity/mixed-derivatives-live                       off 1.1844e1 / diag 3.1453e1 = 0.377
+PASS     trig3d-uniform/nonvacuity/is-the-production-operator                   reconstructed divergence bitwise == assemble_viscous rhs for 2396672 cells across 5 levels
+PASS     trig3d-uniform/stencil/nonvacuity/dilatation-live                      L2(div u) = 4.3857e0 > 0, Stokes trace term live
+PASS     trig3d-uniform/stencil/mom                                             fitted 1.9769, finest-pair 1.9970, monotone true, finest L2 2.277240e-3 (rel 2.0656e-4)
+PASS     trig3d-uniform/stencil/work                                            fitted 1.8786, finest-pair 1.9778, monotone true, finest L2 5.898715e-3 (rel 7.0476e-4)
+PASS     trig3d-uniform/stencil/cond                                            fitted 2.0172, finest-pair 2.0032, monotone true, finest L2 7.719686e1 (rel 2.0078e-4)
+PASS     trig3d-uniform/stencil/energy                                          fitted 2.0172, finest-pair 2.0032, monotone true, finest L2 7.719767e1 (rel 2.0078e-4)
+PASS     trig3d-uniform/analytic-grad/nonvacuity/dilatation-live                L2(div u) = 4.3857e0 > 0, Stokes trace term live
+PASS     trig3d-uniform/analytic-grad/mom                                       fitted 1.9754, finest-pair 1.9967, monotone true, finest L2 2.226506e-3 (rel 2.0195e-4)
+PASS     trig3d-uniform/analytic-grad/work                                      fitted 1.8815, finest-pair 1.9771, monotone true, finest L2 5.316643e-3 (rel 6.3521e-4)
+PASS     trig3d-uniform/analytic-grad/cond                                      fitted 2.0172, finest-pair 2.0032, monotone true, finest L2 7.719686e1 (rel 2.0078e-4)
+PASS     trig3d-uniform/analytic-grad/energy                                    fitted 2.0172, finest-pair 2.0032, monotone true, finest L2 7.719746e1 (rel 2.0078e-4)
+PASS     taylor-green-uniform/nonvacuity/analytic-algebra-independent           worst 2.072e-11 on d2 u0/dx0dx1 over 1696 comparisons
+PASS     taylor-green-uniform/nonvacuity/mixed-derivatives-live                 off 3.3697e1 / diag 3.3697e1 = 1.000
+PASS     taylor-green-uniform/nonvacuity/is-the-production-operator             reconstructed divergence bitwise == assemble_viscous rhs for 2396672 cells across 5 levels
+PASS     taylor-green-uniform/stencil/nonvacuity/dilatation-live                L2(div u) = 0.000e0, declared solenoidal: this case cannot see the Stokes trace term
+PASS     taylor-green-uniform/stencil/mom                                       fitted 2.0087, finest-pair 2.0005, monotone true, finest L2 1.401501e-3 (rel 1.0042e-4)
+PASS     taylor-green-uniform/stencil/work                                      fitted 1.8898, finest-pair 1.9639, monotone true, finest L2 1.429053e-2 (rel 1.0530e-3)
+PASS     taylor-green-uniform/stencil/cond                                      fitted 1.9047, finest-pair 1.9756, monotone true, finest L2 6.803434e1 (rel 2.0078e-4)
+PASS     taylor-green-uniform/stencil/energy                                    fitted 1.9047, finest-pair 1.9756, monotone true, finest L2 6.803433e1 (rel 2.0078e-4)
+PASS     taylor-green-uniform/analytic-grad/nonvacuity/dilatation-live          L2(div u) = 0.000e0, declared solenoidal: this case cannot see the Stokes trace term
+PASS     taylor-green-uniform/analytic-grad/mom                                 fitted 1.9853, finest-pair 1.9992, monotone true, finest L2 2.335122e-3 (rel 1.6732e-4)
+PASS     taylor-green-uniform/analytic-grad/work                                fitted 1.8829, finest-pair 1.9587, monotone true, finest L2 1.189988e-2 (rel 8.7680e-4)
+PASS     taylor-green-uniform/analytic-grad/cond                                fitted 1.9047, finest-pair 1.9756, monotone true, finest L2 6.803434e1 (rel 2.0078e-4)
+PASS     taylor-green-uniform/analytic-grad/energy                              fitted 1.9047, finest-pair 1.9756, monotone true, finest L2 6.803433e1 (rel 2.0078e-4)

@@ -1,0 +1,237 @@
+# bench_mms_viscous_operator — PASS BANDS, DECLARED BEFORE THE FIRST RUN.
+#
+# This file is DATA. `main.rs` reads none of it: the same numbers are `const`s in
+# `main.rs` so the binary cannot be run with a widened band by editing a file.
+# It is here so a reviewer can diff the declaration against the source and
+# against the committed results, and see that nothing was fitted after the fact.
+#
+# Declared and committed in the commit that creates this directory, BEFORE the
+# example compiled and before any number existed. Git history is the proof:
+# `git log --diff-filter=A -- examples/bench_mms_viscous_operator/bands.toml`.
+#
+# WHAT THIS GATE IS FOR
+# ---------------------
+# `bench_mms_order` measures the order of accuracy of the whole solver against a
+# manufactured solution. Its viscous half is *self-consistent by construction*:
+# the analytic source term it subtracts is differentiated from a model of the
+# viscous operator written in the benchmark's own source file, and its internal
+# consistency test (`navier_stokes_source_matches_divergence_minus_viscous`)
+# finite-differences that same model. So the viscous MMS passed for months while
+# `cfd_solver`'s viscous operator carried only `u·(∇·τ) + κ∇²T` and silently
+# discarded every watt of shear work `τ:∇u` — the benchmark's assumed operator
+# and the shipped operator were wrong in the same direction, and the residual
+# cancelled.
+#
+# This gate closes that hole from the other side. It never integrates in time and
+# never forms a source term. It calls `cfd_solver::viscous_cell_states` +
+# `cfd_solver::viscous_face_flux` — the production functions, on a mesh whose
+# every cell including ghosts is set from the analytic solution — forms the
+# discrete flux divergence, and compares it against the continuum terms
+# `∇·τ`, `∇·(τ·u)` and `∇·(κ∇T)` differentiated in closed form.
+
+[declaration]
+declared_on = "2026-12-05"
+declared_by = "goal cfd-efvm-mms-viscous-operator-crossvalidation"
+formal_order = 2.0
+reason_for_formal_order = """
+Every ingredient of `viscous_face_flux` is a symmetric second-order
+approximation AT THE FACE: the normal column of ∇u is the two-point difference
+of the two adjacent cell centres (exact derivative at their midpoint, which sits
+within O(h²) of the face centre on a smoothly stretched mesh), the tangential
+columns are the arithmetic mean of the two cells' centred gradients (each exact
+at its own centre to O(h²), their mean within O(h²) of the face value), μ and κ
+are face-averaged (O(h²)), and the conservative difference (F₊−F₋)/Δx of a
+quantity carrying a smooth O(h²) error is itself O(h²). So the formal order of
+the discrete viscous flux divergence is 2, on uniform AND on smoothly stretched
+meshes. Non-smooth stretching is NOT claimed and is not tested.
+"""
+
+# ── Pass bands ───────────────────────────────────────────────────────────────
+[bands]
+# Least-squares fit of log(L2 error) against log(h) over the whole ladder.
+fitted_order_min = 1.70
+fitted_order_max = 2.30
+# Order from the two finest levels alone (N = 64 → 128), which is where the
+# asymptotic claim actually lives.
+finest_pair_order_min = 1.75
+finest_pair_order_max = 2.25
+# The L2 error must strictly decrease at every refinement step.
+monotone_required = true
+# Applies to EVERY quantity below, in BOTH variants, in ALL FOUR cases.
+
+[ladder]
+n = [8, 16, 32, 64, 128]
+norm = """
+Volume-weighted discrete L2 (and L∞, reported, not gated) over the INNER REGION:
+owned interior cells whose six axis neighbours are all themselves owned interior
+cells, i.e. 1..N-1 along each axis. The outermost interior layer is excluded by
+declaration, because `viscous_cell_states` populates a centred gradient for
+owned fluid cells only — a ghost has none, FIELD's halo moves no corner ghosts —
+so a face touching a ghost takes its tangential gradient ONE-SIDED, which is
+first-order by the operator's own documentation. That is a real, documented
+property of the operator at a domain/subdomain edge, not something this gate is
+entitled to hide, so the full-interior norm is also computed and reported as a
+DIAGNOSTIC with no band. Gating the interior scheme on the inner region and
+reporting the edge separately is the honest split.
+"""
+
+[[quantity]]
+id = "mom"
+compares = "Σ_axis [τ_{i,axis}|₊ − τ_{i,axis}|₋] / Δx_axis  →  (∇·τ)_i, all three components, as one vector L2"
+analytic = "∂_j[ μ(∂_j u_i + ∂_i u_j) − (2/3) μ δ_ij ∇·u ], product rule expanded, μ = μ(T) where the case says so"
+
+[[quantity]]
+id = "work"
+compares = "Σ_axis [ (Σ_i τ_{i,axis} ū_i) |₊ − |₋ ] / Δx_axis  →  ∇·(τ·u)"
+analytic = "u·(∇·τ) + τ:∇u"
+why_separate = """
+MUST be gated separately from the total energy term. With μ = 0.25 and T ≈ 300 K
+the Fourier term ∇·(κ∇T) is ~4 orders of magnitude larger than ∇·(τ·u), so a
+gate on the total energy flux alone would be a gate on conduction with the shear
+work inside the noise — which is exactly how the historical defect survived. The
+work half is recovered from the operator's own output exactly, as
+`flux.energy + flux.heat`, with no re-derivation.
+"""
+
+[[quantity]]
+id = "cond"
+compares = "Σ_axis [ −q_axis|₊ + q_axis|₋ ] / Δx_axis  →  ∇·(κ∇T)"
+analytic = "∂_j(κ ∂_j T) = (dκ/dT)|∇T|² + κ ∇²T"
+
+[[quantity]]
+id = "energy"
+compares = "Σ_axis [ G_axis|₊ − G_axis|₋ ] / Δx_axis, G = Σ_i τ_{i,axis} ū_i − q_axis  →  ∇·(τ·u) + ∇·(κ∇T)"
+analytic = "work + cond"
+
+# ── The two variants ─────────────────────────────────────────────────────────
+[[variant]]
+id = "stencil"
+what = "`ViscousCellState` built by `cfd_solver::viscous_cell_states` — the production path, centred-difference cell gradients and all."
+gated = true
+
+[[variant]]
+id = "analytic-grad"
+what = """
+`ViscousCellState` built field by field from the analytic solution, with `grad`
+set to the EXACT cell-centred ∂u_i/∂x_j and `has_grad = true`, then handed to
+`viscous_face_flux`. This isolates the face-flux arithmetic — the stress tensor
+assembly, the Stokes trace removal, the face averaging, the energy flux
+composition — from the gradient stencil that feeds it. A sign error inside
+`viscous_face_flux` shows up here with nothing to hide behind.
+"""
+gated = true
+
+# ── The four cases ───────────────────────────────────────────────────────────
+[[case]]
+id = "trig3d-uniform"
+field = "trig3d"
+mesh = "uniform, [0,1]³, N³ cells, ng = 2"
+viscosity = "Constant(0.25)"
+why = "Fully three-dimensional, all three velocity components live, all three directions live, ∇·u ≠ 0 so the Stokes trace term is live, and plane-wave cross terms so ∂²u_i/∂x∂y, ∂x∂z, ∂y∂z are all live. Catches axis swaps, which a 2-D field cannot."
+
+[[case]]
+id = "taylor-green-uniform"
+field = "taylor_green"
+mesh = "uniform, [0,1]³, N³ cells, ng = 2"
+viscosity = "Constant(0.25)"
+why = "The case the goal names. u = U sin(2πx)cos(2πy), v = −U cos(2πx)sin(2πy), w = 0 — exactly divergence-free, so ∇·τ reduces to μ∇²u, and the mixed derivatives are the whole of the off-diagonal stress. Written in the same plane-wave machinery via sin a cos b = ½[sin(a+b)+sin(a−b)], and cross-checked against the direct product form."
+expected_dormant = "∇·u ≡ 0 and w ≡ 0, ∂/∂z ≡ 0. Declared: this case CANNOT exercise the Stokes trace term or the z axis. trig3d is what covers those."
+
+[[case]]
+id = "trig3d-stretched"
+field = "trig3d"
+mesh = "y stretched by the fixed symmetric map y = ½[1 + tanh(1.5(2ξ−1))/tanh(1.5)], z by the fixed one-sided map z = (e^{1.6ξ}−1)/(e^{1.6}−1), x uniform (UniformMesh stretches y and z only). The MAP IS HELD FIXED as N grows, so the spacing ratio does not drift with refinement and the mesh family is a smooth refinement of one geometry."
+viscosity = "Constant(0.25)"
+why = "Uniform spacing hides sign and metric errors: with Δx = Δy = Δz every 1/h is the same number, so a term divided by the wrong axis's spacing, or a face distance confused with a cell thickness, is invisible. Here they differ by a factor of ~5 within one mesh and the two maps have different shapes (symmetric vs one-sided), so a y/z confusion is also visible."
+
+[[case]]
+id = "trig3d-stretched-sutherland"
+field = "trig3d-warm"
+mesh = "as trig3d-stretched"
+viscosity = "Sutherland (air), so μ = μ(T) and κ = κ(T) vary in space"
+why = "Every heat-transfer and TPS-coupling run uses Sutherland, not a pinned μ. With constant μ the face average (μ_lo+μ_hi)/2 is exactly μ and the ∂_jμ terms of ∇·τ are identically zero — half the operator is untested. This case makes them live."
+
+# ── Round-off floor ──────────────────────────────────────────────────────────
+[roundoff]
+# Declared before the run, as a formula, not as a number read off a plot.
+formula = "floor(N) = 16 · ε · Q / h_min(N)²,  ε = f64::EPSILON = 2.220446049250313e-16"
+q_mom = "max over the mesh of |μ| · max|u_i|"
+q_work = "max over the mesh of |μ| · max|u_i|²"
+q_cond = "max over the mesh of |κ| · max|T|"
+q_energy = "max(q_work, q_cond)"
+rationale = """
+A face flux is a difference of two cell values divided by h, so it carries
+absolute round-off ~ε·Q/h; the conservative divergence divides a difference of
+two such fluxes by the cell thickness, giving ~ε·Q/h². The factor 16 covers the
+~10 floating-point operations between the input and the output of one face.
+"""
+gate = """
+A ladder point whose measured L2 error is below 100 × floor(N) is ROUNDOFF
+LIMITED: it is excluded from the order fit and reported as such. If that leaves
+fewer than 3 usable points the case reports WITHHELD rather than a number. This
+is declared so that a future finer ladder cannot be read as a regression. On the
+ladder above the floor is expected to be 7+ orders below the error at N = 128,
+i.e. THIS GATE DOES NOT EXERCISE THE ROUND-OFF REGIME — the floor is computed
+and printed so the claim is checkable, not because it binds.
+"""
+
+# ── Non-vacuity ──────────────────────────────────────────────────────────────
+# Every one of these must hold or the case FAILS, regardless of the orders. A
+# convergence gate on a field that is secretly zero measures nothing.
+[[nonvacuity]]
+id = "analytic-nonzero"
+check = "the L2 norm of each analytic reference field (∇·τ, ∇·(τ·u), ∇·(κ∇T)) is > 0 at every level"
+
+[[nonvacuity]]
+id = "mixed-derivatives-live"
+check = "max|∂²u_i/∂x_j∂x_m| over the off-diagonal (j ≠ m) entries is at least 0.1 × the max over the diagonal entries"
+
+[[nonvacuity]]
+id = "dilatation-live"
+check = "L2(∇·u) > 0 for the three trig3d cases; recorded as exactly 0 for taylor-green (declared above, not a failure)"
+
+[[nonvacuity]]
+id = "stretch-real"
+check = "for the stretched cases, max/min cell spacing ≥ 2.0 along y and along z, at every level"
+
+[[nonvacuity]]
+id = "is-the-production-operator"
+check = "for the `stencil` variant, the reconstructed flux divergence is BITWISE equal to the `rhs` that `cfd_solver::assemble_viscous` writes for the same mesh and state. If this fails the gate is measuring something other than the shipped operator and every number is void."
+
+[[nonvacuity]]
+id = "analytic-algebra-independent"
+check = """
+`--self-check` compares, at 32 pseudo-random interior points per case: the
+closed-form first derivatives against Richardson-extrapolated central
+differences of the field values; the closed-form second derivatives (mixed
+included) against the same of the first derivatives; the closed-form ∇·τ,
+∇·(τ·u) and ∇·(κ∇T) against the same of the closed-form τ, τ·u and −q. Worst
+relative mismatch must be ≤ 1e-7. This is the guard against an algebra slip in
+the reference itself; it is a DIFFERENT chain from the operator under test, so it
+is not the self-consistency hole this gate exists to close.
+"""
+
+# ── Negative controls ────────────────────────────────────────────────────────
+# Declared before the run. Each is a one-line edit to `crates/cfd_solver/src/lib.rs`
+# applied locally, measured, and REVERTED. The corruption is NOT committed; the
+# numbers it produced are (results/negative_control.csv), along with the exact
+# edit so anyone can reproduce it.
+[[control]]
+id = "C1-no-dilatation"
+edit = "delete `stress[n] -= (2.0 / 3.0) * mu_f * div_u;` from `viscous_face_flux`"
+expected = "mom and energy out of band on the trig3d cases; taylor-green UNAFFECTED (∇·u ≡ 0 there), which is itself the declaration that TG cannot see this defect"
+
+[[control]]
+id = "C2-antisymmetric-strain"
+edit = "`mu_f * (g[i][n] + g[n][i])` → `mu_f * (g[i][n] - g[n][i])`"
+expected = "mom, work and energy out of band in every case: the strain rate becomes the rotation rate"
+
+[[control]]
+id = "C3-no-shear-work"
+edit = "drop the three `stress[i] * 0.5 * (lo.vel[i] + hi.vel[i])` terms from `energy`, leaving `energy = -heat`"
+expected = "work out of band in every case (it becomes identically zero); mom and cond UNAFFECTED; energy total barely moves at μ = 0.25 — which is the point: this is the historical defect, and only the separated `work` quantity catches it"
+
+[[control]]
+id = "C4-one-sided-tangential"
+edit = "`(true, true) => 0.5 * (lo.grad[i][j] + hi.grad[i][j])` → `(true, true) => lo.grad[i][j]`"
+expected = "mom, work and energy fall to ~1st order in the `stencil` variant in every case; the `analytic-grad` variant is affected too, since it also goes through `viscous_face_flux`"
