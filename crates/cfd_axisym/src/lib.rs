@@ -50,12 +50,16 @@
 pub mod axis_bc;
 pub mod mesh;
 pub mod plugin;
+pub mod rotated;
 pub mod source;
 
 pub use axis_bc::{AxisSymmetry, SlipWallOriented};
 pub use mesh::{AxisymmetricMesh, AxisymmetricMetrics};
-pub use plugin::{AxisymmetricMeshPlugin, AxisymmetricSolverPlugin};
-pub use source::{cfl_axisym_system, hoop_pressure_system};
+pub use plugin::{
+    AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
+};
+pub use rotated::RotatedFlux;
+pub use source::{cfl_axisym_system, hoop_pressure_system, HoopSourceEnabled};
 
 #[cfg(test)]
 mod tests;

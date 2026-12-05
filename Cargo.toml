@@ -193,3 +193,11 @@ path = "examples/bench_cfl_consistency/main.rs"
 # p4est_multirank above: require the feature and let cargo refuse the build,
 # rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_axisym_freestream"
+path = "examples/bench_axisymmetric/freestream_rz.rs"
+
+[[bin]]
+name = "bench_axisym_cone"
+path = "examples/bench_axisymmetric/cone_rz.rs"

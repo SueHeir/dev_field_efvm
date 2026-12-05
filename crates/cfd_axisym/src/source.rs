@@ -56,6 +56,19 @@ use grass_scheduler::{Res, ResMut};
 
 use crate::mesh::AxisymmetricMetrics;
 
+/// Switch for the hoop-pressure source, so a benchmark can run the *same* r–z
+/// discretisation with the term removed and show what it is worth. Defaults to
+/// enabled; `false` makes the run a deliberately wrong control, not a
+/// configuration anyone should use for physics.
+#[derive(Clone, Copy, Debug)]
+pub struct HoopSourceEnabled(pub bool);
+
+impl Default for HoopSourceEnabled {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
 /// `Flux`: add the hoop-pressure source `+p/r` to the radial momentum RHS of
 /// every owned cell.
 ///
@@ -66,7 +79,11 @@ pub fn hoop_pressure_system<M: AxisymmetricMetrics>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
+    enabled: Res<HoopSourceEnabled>,
 ) {
+    if !enabled.0 {
+        return;
+    }
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     for c in 0..mesh.n_cells_total() {

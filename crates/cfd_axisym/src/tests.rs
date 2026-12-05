@@ -265,3 +265,117 @@ fn rejects_a_negative_radial_bound() {
     c.bounds_lo[1] = -0.5;
     let _ = AxisymmetricMesh::new(&c, 0.0);
 }
+
+// ─── RotatedFlux ─────────────────────────────────────────────────────────────
+
+/// Rotational invariance, tested rather than assumed: for an axis-aligned
+/// normal, `RotatedFlux` must reproduce the directional scheme (bit-for-bit, via
+/// its fast path), and for a rotated normal it must reproduce the flux of a
+/// *rotated problem* — i.e. rotating the states, taking the x-flux, and rotating
+/// the answer back must agree with taking the normal flux directly.
+#[test]
+fn rotated_flux_agrees_with_the_directional_scheme_on_grid_axes() {
+    use cfd_riemann::{Hllc, RiemannFlux};
+    use crate::RotatedFlux;
+
+    let eos = IdealGas::air();
+    let l = eos.prim_to_cons(&PrimVar::new(1.0, 300.0, -40.0, 0.0, 1.0e5, 348.3));
+    let r = eos.prim_to_cons(&PrimVar::new(0.4, 600.0, 10.0, 0.0, 3.0e4, 261.2));
+    let w = RotatedFlux(Hllc);
+    for (n, _dir) in [([1.0, 0.0, 0.0], 0usize), ([-1.0, 0.0, 0.0], 0), ([0.0, 1.0, 0.0], 1), ([0.0, -1.0, 0.0], 1)] {
+        let a = w.flux_normal(&l, &r, &eos, n);
+        let b = Hllc.flux_normal(&l, &r, &eos, n);
+        for (x, y) in [
+            (a.rho, b.rho),
+            (a.rho_u, b.rho_u),
+            (a.rho_v, b.rho_v),
+            (a.rho_w, b.rho_w),
+            (a.rho_e, b.rho_e),
+        ] {
+            assert_eq!(x, y, "axis-aligned normal {n:?} must take the unwrapped path exactly");
+        }
+    }
+}
+
+#[test]
+fn rotated_flux_is_rotationally_invariant() {
+    use cfd_riemann::{Hllc, RiemannFlux};
+    use crate::RotatedFlux;
+
+    let eos = IdealGas::air();
+    let w = RotatedFlux(Hllc);
+    let theta = 20.0_f64.to_radians();
+    // The sheared cone grid's radial-face normal.
+    let n = [-theta.sin(), theta.cos(), 0.0];
+    let l = eos.prim_to_cons(&PrimVar::new(1.0, 300.0, -40.0, 0.0, 1.0e5, 348.3));
+    let r = eos.prim_to_cons(&PrimVar::new(0.4, 600.0, 10.0, 0.0, 3.0e4, 261.2));
+    let got = w.flux_normal(&l, &r, &eos, n);
+
+    // Independent construction: rotate the whole problem so the normal is +x,
+    // take the x-direction flux, rotate the momentum flux back.
+    let rot = |u: &ConsVar, s: f64| -> ConsVar {
+        // Rotate by -theta_n about the azimuthal axis, where theta_n = atan2(n_y, n_x).
+        let (ca, sa) = (n[0], n[1]); // n is a unit vector: (cos, sin) of its angle
+        ConsVar::new(
+            u.rho,
+            s * (ca * u.rho_u + sa * u.rho_v),
+            s * (-sa * u.rho_u + ca * u.rho_v),
+            u.rho_w,
+            u.rho_e,
+        )
+    };
+    let fx = Hllc.flux(&rot(&l, 1.0), &rot(&r, 1.0), &eos, 0);
+    let (ca, sa) = (n[0], n[1]);
+    let want = ConsVar::new(
+        fx.rho,
+        ca * fx.rho_u - sa * fx.rho_v,
+        sa * fx.rho_u + ca * fx.rho_v,
+        fx.rho_w,
+        fx.rho_e,
+    );
+    for (name, x, y) in [
+        ("rho", got.rho, want.rho),
+        ("rho_u", got.rho_u, want.rho_u),
+        ("rho_v", got.rho_v, want.rho_v),
+        ("rho_w", got.rho_w, want.rho_w),
+        ("rho_e", got.rho_e, want.rho_e),
+    ] {
+        let s = want.rho_e.abs().max(1.0);
+        assert!((x - y).abs() <= 1e-10 * s, "{name}: {x} vs {y}");
+    }
+}
+
+/// A uniform state's normal flux through a rotated face must be the exact
+/// physical Euler flux — no numerical dissipation can act when both sides agree.
+/// This is what makes the free-stream gate exact on the sheared grid.
+#[test]
+fn rotated_flux_of_a_uniform_state_is_the_exact_physical_flux() {
+    use cfd_riemann::{Hllc, RiemannFlux};
+    use crate::RotatedFlux;
+
+    let eos = IdealGas::air();
+    let w = RotatedFlux(Hllc);
+    let p = 5.0e4;
+    let u = eos.prim_to_cons(&PrimVar::new(0.8, 900.0, 0.0, 0.0, p, p / (0.8 * 287.058)));
+    let theta = 30.0_f64.to_radians();
+    let n = [-theta.sin(), theta.cos(), 0.0];
+    let got = w.flux_normal(&u, &u, &eos, n);
+    let un = 900.0 * n[0];
+    let want = ConsVar::new(
+        u.rho * un,
+        u.rho_u * un + p * n[0],
+        u.rho_v * un + p * n[1],
+        u.rho_w * un + p * n[2],
+        (u.rho_e + p) * un,
+    );
+    for (name, x, y) in [
+        ("rho", got.rho, want.rho),
+        ("rho_u", got.rho_u, want.rho_u),
+        ("rho_v", got.rho_v, want.rho_v),
+        ("rho_w", got.rho_w, want.rho_w),
+        ("rho_e", got.rho_e, want.rho_e),
+    ] {
+        let s = want.rho_e.abs().max(1.0);
+        assert!((x - y).abs() <= 1e-9 * s, "{name}: {x} vs {y}");
+    }
+}

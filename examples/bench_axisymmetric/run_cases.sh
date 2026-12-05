@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run a subset of the cone ladder in parallel on one host.
+#   run_cases.sh <parallel-jobs> <case> [<case> ...]
+# with each case "mach:theta_deg:nr".  Writes out/cone_m<M>_t<T>_n<N>.json and
+# .log next to it.  Exits non-zero if any case exits non-zero.
+set -u
+jobs=$1; shift
+mkdir -p examples/bench_axisymmetric/out
+printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash -c '
+  IFS=: read -r m t n <<< "{}"
+  o=examples/bench_axisymmetric/out/cone_m${m}_t${t}_n${n}
+  ./target/release/bench_axisym_cone --mach "$m" --theta-deg "$t" --nr "$n" \
+      --flux muscl_hllc --max-seconds 600 --json "${o}.json" > "${o}.log" 2>&1
+  echo "case {} rc=$?"
+'

@@ -14,6 +14,7 @@ grass_scheduler.workspace = true
 grass_mpi.workspace = true
 cfd_state.workspace = true
 cfd_eos.workspace = true
+cfd_riemann.workspace = true
 cfd_solver.workspace = true
 cfd_boundary.workspace = true
 
