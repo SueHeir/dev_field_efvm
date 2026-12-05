@@ -1,0 +1,47 @@
+{
+  "bench": "bench_verification",
+  "commit": "9f4fce43cab1223447d0557711f352c6838d2f70",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "4aa3f4435c56060bd1a59ba506ed56fdf04d5387",
+    "Cargo.toml": "40fb02e0aea8bc0012b3bd55a6f1e823322479cb",
+    "crates": "ef2e459ec40f2af1804167e106d1e00c97a2b0bb",
+    "examples/bench_verification/main.rs": "1009c293063830aae7a73d18d666d75c542535db"
+  },
+  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "produced_at": {
+    "commit": "9f4fce43cab1223447d0557711f352c6838d2f70",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "4aa3f4435c56060bd1a59ba506ed56fdf04d5387",
+      "Cargo.toml": "40fb02e0aea8bc0012b3bd55a6f1e823322479cb",
+      "crates": "ef2e459ec40f2af1804167e106d1e00c97a2b0bb",
+      "examples/bench_verification/main.rs": "1009c293063830aae7a73d18d666d75c542535db"
+    },
+    "short": "9f4fce4"
+  },
+  "records": {
+    "examples/bench_verification/results/conservation.csv": "92080a2e912aaf70b62929178548dc237e381ebd",
+    "examples/bench_verification/results/conservation_negative_control.csv": "b1b3e4610f17d70f9741e418f0e65df096916f5f",
+    "examples/bench_verification/results/freestream_amr_np1.csv": "bc76c7ae0ae55929fbda81566ccae76bdce0239a",
+    "examples/bench_verification/results/freestream_amr_np2.csv": "cbd7fa180be3a630eb8d048b4f806d8f440ba2dd",
+    "examples/bench_verification/results/freestream_uniform.csv": "516b0b71d07f979ca0ec51c63a0184210b221a57",
+    "examples/bench_verification/results/rank_invariance.csv": "68efd050ecc8f5b14062b7ee3c6453aa6a9bbbcf",
+    "examples/bench_verification/results/vortex_ranks_np1.csv": "c72207ff12843bc9bcb639efbd079f6ff94405c6",
+    "examples/bench_verification/results/vortex_ranks_np2.csv": "699ba86afbb5d69516ca1424637d7a84eb03aab5",
+    "examples/bench_verification/results/vortex_ranks_np4.csv": "b9a79ad6c0ab5f70f87b367743d7c1be8ae59c74",
+    "examples/bench_verification/results/vortex_summary_np1.csv": "f388736ad9aa8608a038ba7c279019f647f046f2",
+    "examples/bench_verification/results/vortex_summary_np2.csv": "104259ab54e151543fe16517cd7a096dd07bcd2d",
+    "examples/bench_verification/results/vortex_summary_np4.csv": "a635e338c804fd911c6f8fdda64226ab738f6e9f"
+  },
+  "reproduces": "unverified",
+  "short": "9f4fce4",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_verification/main.rs"
+  ],
+  "stamp_version": 1
+}

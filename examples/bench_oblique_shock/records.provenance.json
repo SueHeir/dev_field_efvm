@@ -1,0 +1,40 @@
+{
+  "bench": "bench_oblique_shock",
+  "commit": "13ac61e6f47f69282fd682e734080a58492a5c2c",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "e53502ddac903e0a6921d48ab510889cf55b58ed",
+    "Cargo.toml": "43d934e869597dba1eb657e6b44adca5874b3795",
+    "crates": "3e0c9c9d4a910f2975f108fb1bed1d29fd51c731",
+    "examples/bench_oblique_shock/main.rs": "5a588ae969d2e5b85f16be12475fcf8f484c569c",
+    "examples/bench_oblique_shock/oblique.rs": "35ab4d342619eb1dc6fb06e7ef29e9e9393eb9b8"
+  },
+  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "produced_at": {
+    "commit": "13ac61e6f47f69282fd682e734080a58492a5c2c",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "e53502ddac903e0a6921d48ab510889cf55b58ed",
+      "Cargo.toml": "43d934e869597dba1eb657e6b44adca5874b3795",
+      "crates": "3e0c9c9d4a910f2975f108fb1bed1d29fd51c731",
+      "examples/bench_oblique_shock/main.rs": "5a588ae969d2e5b85f16be12475fcf8f484c569c",
+      "examples/bench_oblique_shock/oblique.rs": "35ab4d342619eb1dc6fb06e7ef29e9e9393eb9b8"
+    },
+    "short": "13ac61e"
+  },
+  "records": {
+    "examples/bench_oblique_shock/results/field_onepoint_m3_t20_n64.csv": "6260a10b7fb6a83efd378030d7a1509c79643023",
+    "examples/bench_oblique_shock/results/onepoint_m3_t20_n64.json": "473ac7d7c37063999f7db96aeeba687e2201ce1f"
+  },
+  "reproduces": "unverified",
+  "short": "13ac61e",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_oblique_shock/main.rs",
+    "examples/bench_oblique_shock/oblique.rs"
+  ],
+  "stamp_version": 1
+}

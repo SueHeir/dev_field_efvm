@@ -1,0 +1,45 @@
+{
+  "bench": "bench_local_time_stepping",
+  "commit": "f3c2f6cf521cecd3d2fa515dd7e295abc7a92677",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "ed9f21e9b0e7200f993e9f0bc7df5580a6f8bdbb",
+    "Cargo.toml": "0f39992cdb4a956d7b5e759bee999aa9f19a7fe9",
+    "crates": "9ec5e0c8501229c70c7d1bfc371a000dabaa2662",
+    "examples/bench_local_time_stepping/main.rs": "3906b8148e674e0ae59bb0e915474b444dd21591"
+  },
+  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "produced_at": {
+    "commit": "f3c2f6cf521cecd3d2fa515dd7e295abc7a92677",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "ed9f21e9b0e7200f993e9f0bc7df5580a6f8bdbb",
+      "Cargo.toml": "0f39992cdb4a956d7b5e759bee999aa9f19a7fe9",
+      "crates": "9ec5e0c8501229c70c7d1bfc371a000dabaa2662",
+      "examples/bench_local_time_stepping/main.rs": "3906b8148e674e0ae59bb0e915474b444dd21591"
+    },
+    "short": "f3c2f6c"
+  },
+  "records": {
+    "examples/bench_local_time_stepping/data/billig_n20_global_residual.csv": "6f16a38c95e8af7075f9a81178910352bbb9c21c",
+    "examples/bench_local_time_stepping/data/billig_n20_local_residual.csv": "da48f7a894bc21cd20efd85b695456fe4764ac32",
+    "examples/bench_local_time_stepping/data/sod_n200_absent_residual.csv": "bc11035e17b68c07a8d7dea93222ce3c49485ef6",
+    "examples/bench_local_time_stepping/data/sod_n200_disabled_residual.csv": "bc11035e17b68c07a8d7dea93222ce3c49485ef6",
+    "examples/bench_local_time_stepping/data/sod_n200_enabled_residual.csv": "af0243c9572c5921d2010500b84104c0f6e50ed3",
+    "examples/bench_local_time_stepping/data/stiff_n48x24_global_residual.csv": "4a7aeee14521598eb2b9769eb93cd299d4982498",
+    "examples/bench_local_time_stepping/data/stiff_n48x24_local_residual.csv": "fb2ddb5d4e808f69701339de1e0c955b0bf65655",
+    "examples/bench_local_time_stepping/data/summary.csv": "3ef26adaf07d8fbe0c960ec92c5ecc7b2c443039",
+    "examples/bench_local_time_stepping/data/wedge_n60_global_residual.csv": "8148bbb06b3fb2a90a685e49de5dd28adc742485",
+    "examples/bench_local_time_stepping/data/wedge_n60_local_residual.csv": "d9f96fe017f1af6372bb72bcce3533167ce32870"
+  },
+  "reproduces": "unverified",
+  "short": "f3c2f6c",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_local_time_stepping/main.rs"
+  ],
+  "stamp_version": 1
+}

@@ -1,0 +1,63 @@
+{
+  "bench": "bench_prandtl_meyer",
+  "commit": "9fb1a2cca5a1e15e2d52560899f7faaa638e11a2",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "e53502ddac903e0a6921d48ab510889cf55b58ed",
+    "Cargo.toml": "60fb053ad565e3db30e4f9bd173fb8b35b187a47",
+    "crates": "3e0c9c9d4a910f2975f108fb1bed1d29fd51c731",
+    "examples/bench_prandtl_meyer/main.rs": "57107f09b20363fa4506a5fdd2c76bc441859ec6",
+    "examples/bench_prandtl_meyer/pm.rs": "51d20b27c8997a38966c3ec01e52e4a3c314ddb1"
+  },
+  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "produced_at": {
+    "commit": "9fb1a2cca5a1e15e2d52560899f7faaa638e11a2",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "e53502ddac903e0a6921d48ab510889cf55b58ed",
+      "Cargo.toml": "60fb053ad565e3db30e4f9bd173fb8b35b187a47",
+      "crates": "3e0c9c9d4a910f2975f108fb1bed1d29fd51c731",
+      "examples/bench_prandtl_meyer/main.rs": "57107f09b20363fa4506a5fdd2c76bc441859ec6",
+      "examples/bench_prandtl_meyer/pm.rs": "51d20b27c8997a38966c3ec01e52e4a3c314ddb1"
+    },
+    "short": "9fb1a2c"
+  },
+  "records": {
+    "examples/bench_prandtl_meyer/results/field_m3_t20.csv": "8e8e15e023a6c1fea58dc6100724a3a8569d9ddc",
+    "examples/bench_prandtl_meyer/results/grid_n384.json": "279edbf24ccf90b09e99b51a04eb3d55e5909ae1",
+    "examples/bench_prandtl_meyer/results/grid_n48.json": "0bbe0b456d5a708faa8da80149aab88a5cde6eb4",
+    "examples/bench_prandtl_meyer/results/grid_n96.json": "5ced1511b1c8810c7cc74ce3367673df68a05b9f",
+    "examples/bench_prandtl_meyer/results/m2_t10.json": "34d3e42f1f40afe7edd218dd392eb2b76e657446",
+    "examples/bench_prandtl_meyer/results/m2_t20.json": "bca8260871130d202d9d2505ff8810284e2a0420",
+    "examples/bench_prandtl_meyer/results/m3_t10.json": "4fb08c03ea8ce168cab182f26ec7478be2fb266b",
+    "examples/bench_prandtl_meyer/results/m3_t20.json": "1f06c881a50659fb08a2cf2468858b83dfbd99b1",
+    "examples/bench_prandtl_meyer/results/m5_t10.json": "eec485b9409f1ca484f9f9761f946fff0e728ee4",
+    "examples/bench_prandtl_meyer/results/m5_t20.json": "1f730574bf712d2b8bef48b39be64302e079fa55",
+    "examples/bench_prandtl_meyer/results/m5_t20_cfl02.json": "2e084265931c0f31c3de7d7d10248618d1800c40",
+    "examples/bench_prandtl_meyer/results/m5_t20_minmod.json": "6bccf11c9af42b509b4c97f2cbb87177d48dc55b",
+    "examples/bench_prandtl_meyer/results/shakedown_n64.json": "3b513ff165ac61ecc84359a9ea9732e292d6c8fb",
+    "examples/bench_prandtl_meyer/results_linux/grid_n384.json": "076bc3ca453b7e2a99819aff490a3dff1804ef3f",
+    "examples/bench_prandtl_meyer/results_linux/grid_n48.json": "44e5260007e354d255858491b88e71aa358cf503",
+    "examples/bench_prandtl_meyer/results_linux/grid_n96.json": "4670337c39ce00c1732157b16719c13fc8a8d573",
+    "examples/bench_prandtl_meyer/results_linux/m2_t10.json": "123d08d33c16a16157b3a0e59fa976e686bdc568",
+    "examples/bench_prandtl_meyer/results_linux/m2_t20.json": "70f50ab8a09838f5af6884fe32662b3101f15432",
+    "examples/bench_prandtl_meyer/results_linux/m3_t10.json": "32e92da98a6d5aa3d08df0f8f097dcdb9e7b54d0",
+    "examples/bench_prandtl_meyer/results_linux/m3_t20.json": "f2e87e77fb130874b07de2b84d905ec4424d8c7f",
+    "examples/bench_prandtl_meyer/results_linux/m5_t10.json": "b39dfda2cbb72f4b553de72338e18c6b6fb327d9",
+    "examples/bench_prandtl_meyer/results_linux/m5_t20.json": "e01f76ccfb009f297c9c387225453ae954b54b7b",
+    "examples/bench_prandtl_meyer/results_linux/m5_t20_cfl02.json": "c072c4bbacdbb25304988eecbea047a50f6b448f",
+    "examples/bench_prandtl_meyer/results_linux/m5_t20_minmod.json": "d9ff4358719d0e0789f782ea6f9e87b71456531d",
+    "examples/bench_prandtl_meyer/results_linux/shakedown_n64.json": "c4e153650ab2a07670002bf5df0361fe7fe3d68b"
+  },
+  "reproduces": "unverified",
+  "short": "9fb1a2c",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_prandtl_meyer/main.rs",
+    "examples/bench_prandtl_meyer/pm.rs"
+  ],
+  "stamp_version": 1
+}
