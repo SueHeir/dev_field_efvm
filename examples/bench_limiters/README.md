@@ -71,8 +71,14 @@ Three things in that table matter here.
    1024×512 (5.3807 → 5.3856); swapping minmod→superbee at fixed Roe moves it by
    **0.22 cm** (5.3856 → 5.6060), 44× larger.
 3. **Their recommendation is van Leer, not superbee.** §VI: "the best overall
-   choice of slope limiter is the van Leer", because superbee, while least
-   dissipative, "may introduce undesired spatial oscillations".
+   choice of slope limiter is the van Leer", and conclusion 5: "The van Leer
+   limiter is the best choice for this flow, whereas minmod is a poor choice
+   because it introduces excessive levels of numerical dissipation." Superbee,
+   while least dissipative, "can introduce undesired oscillations" (§VI) — and,
+   directly on point for this benchmark, they note it "is known to produce
+   oscillations in the simulations of one-dimensional shock waves" while *not*
+   showing spatial oscillations on their own double cone. These eight problems
+   are one-dimensional shock waves, which is the regime their caveat names.
 
 Run conditions for that case, from Wright, M. J., Sinha, K., Olejniczak, J.,
 Candler, G. V., Magruder, T. D. and Smits, A. J., "Numerical and Experimental
@@ -408,9 +414,12 @@ Three readings:
   minmod with HLLC and **402 % worse** with Rusanov. Its error *grows* under
   refinement there: Rusanov + superbee goes 1.9141e-1 (N=400) → 2.1543e-1
   (N=800) → 3.3504e-1 (N=1600), observed order **−0.64**, which is what tripped
-  bands B2 and B3. This is Druguet et al.'s warning that superbee "may introduce
-  undesired spatial oscillations", measured: the over-steepening that sharpens an
-  isolated shock turns into growing oscillation when two strong shocks collide.
+  bands B2 and B3. This is Druguet et al.'s warning that superbee "is known to
+  produce oscillations in the simulations of one-dimensional shock waves",
+  measured on exactly that class: the over-steepening that sharpens an isolated
+  shock turns into growing oscillation when two strong shocks collide. Note they
+  saw no spatial oscillation from superbee on the double cone itself, so this is
+  their 1-D caveat reproduced, not a contradiction of their 2-D result.
   Superbee being least dissipative on the double cone is not an argument for it
   as a default.
 - **minmod's cost is as advertised.** Observed orders cluster at 0.6–0.9 on the

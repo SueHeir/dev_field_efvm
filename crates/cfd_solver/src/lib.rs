@@ -213,8 +213,10 @@ pub struct MusclSlopes(pub Vec<[ConsVar; 3]>);
 ///   (Roe, *Ann. Rev. Fluid Mech.* 18 (1986) 337–365), the **upper** edge of the
 ///   TVD region and the least dissipative choice: it compresses discontinuities
 ///   onto 1–2 cells. Druguet et al. rank it least dissipative on the double cone
-///   but warn it "may introduce undesired spatial oscillations"; it also squares
-///   off smooth profiles (artificial steepening).
+///   but warn it "can introduce undesired oscillations", and specifically that it
+///   "is known to produce oscillations in the simulations of one-dimensional
+///   shock waves" — which `examples/bench_limiters` measures; it also squares off
+///   smooth profiles (artificial steepening).
 ///
 /// Default is [`Minmod`](SlopeLimiter::Minmod), preserving the historical scheme.
 /// See `examples/VERIFICATION.md` for the measured L1/order comparison across all
