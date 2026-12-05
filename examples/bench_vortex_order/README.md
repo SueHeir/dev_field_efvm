@@ -781,15 +781,32 @@ were still A's copies and their "byte-identical" rows mean *same file*, not
 *re-measured*. Those two runs are the one part of the matrix that was not
 re-measured twice; see the provenance note at the end of this section.
 
-**B → C is argued from the code and then measured.** The `cfd_boundary` rewrite
-changes two things, and neither can reach this benchmark: the wrap routine's
-guard became `dims[axis] == 0 || wrapped_by_halo.axis(axis)`, which on an
-undecomposed mesh still takes the `dims[axis] == 0` branch it always took; and
-the validation that used to reject *any* periodic BC on a non-serial mesh now
-returns `Ok` early for a serial one and otherwise rejects only axes the halo
-plan does not wrap. Gates 1 and 2 are serial, and gate 3 uses transmissive
-sides, so neither path changes. That is an argument about someone else's 228-line
-diff, so it is also measured; see the table in §4.
+**B → C was argued from the code, and then measured.** The argument first: the
+`cfd_boundary` rewrite changes two things and neither can reach this benchmark.
+The wrap routine's guard became `dims[axis] == 0 || wrapped_by_halo.axis(axis)`,
+which on an undecomposed mesh still takes the `dims[axis] == 0` branch it always
+took; and the validation that used to reject *any* periodic BC on a non-serial
+mesh now returns `Ok` early for a serial one and otherwise rejects only axes the
+halo plan does not wrap. Gates 1 and 2 are serial, and gate 3 uses transmissive
+sides, so neither path is reached.
+
+That is an argument about someone else's 228-line diff, so ten cases were re-run
+on C as well — the ones that are cheap enough not to starve the two 256² jobs
+still in flight, chosen to touch every gate:
+
+> **26 files; 26 byte-identical, 0 same-numbers, 0 with a moved number or a
+> different shape.**
+
+**18 of those 26 files were genuinely re-measured on C** and came back byte-
+identical: gate 3's four rank CSVs, the four 64²/128² long-time histories, and
+five order ladders (`first-hllc` and `muscl-mc-hllc` at all five levels, plus all
+three 0.1-crossing diagnostic ladders) with their fits. The other eight are the
+*same files* — `muscl-mc-rusanov`, `muscl-minmod-hllc` and `first-rusanov`'s full
+ladders, which each spend ~31 min on a 512² rung, and the two 256² long-time
+histories, which take hours each. Those three ladders stand on B, i.e. on a tree
+142 commits newer than the one they were first measured on and 23 commits older
+than this one, and the 18 files around them are the evidence that those 23
+commits are inert here.
 
 ### The CI gates, re-run on C
 
@@ -799,7 +816,8 @@ Raw queue output for all five jobs is committed at
 | gate | result on C | whose |
 |---|---|---|
 | `cargo build --locked --workspace --all-targets`, plus both MPI binaries | **pass** (job 8142) | — |
-| `cargo test --release --workspace` (mini-2, `aarch64-apple-darwin`) | **pass**, 215 passed / 0 failed / 3 ignored over 56 test binaries | — |
+| `cargo test --locked --workspace` (CI's exact command, elizabeth-hpc, `x86_64-unknown-linux-gnu`) | **pass** (job 8223), **223 passed / 0 failed / 3 ignored over 58 test binaries** — full log at [`results/log/post_merge3_workspace_tests_linux.log`](results/log/post_merge3_workspace_tests_linux.log) | — |
+| `cargo test --release --workspace` (mini-2, `aarch64-apple-darwin`) | **pass**, 215 passed / 0 failed / 3 ignored over 56 test binaries — on tree **B**, not C | — |
 | `cargo +1.96.1 clippy --locked --bin bench_vortex_order --features mpi_uniform -- -D warnings …` | **pass** (job 8149) — this benchmark's own code is clean under the repo's pinned gate | — |
 | `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …` (CI's exact command) | **FAILS** (job 8141) | **`main`'s.** `error: unused import: FvMesh` at `crates/cfd_boundary/src/lib.rs:683`, in a plain `#[cfg(test)] mod tests` of a crate with no features, so `--all-targets` always reaches it. That file is byte-identical here to `origin/main`. Excluding only that crate (job 8148) then fails on `examples/bench_oblique_shock/main.rs:1191` `unnecessary_cast`, ×2 — also byte-identical to `origin/main` |
 | `python3 -I tools/registry.py check` (CI's exact command) | **FAILS** | **`main`'s**, four independent ways — see §8 |
