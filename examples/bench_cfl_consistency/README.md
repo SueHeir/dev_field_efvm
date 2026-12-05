@@ -126,11 +126,36 @@ who had not written the paragraph above. The PDF's text layer does not extract
 pages were rasterised and read. What is on them, by the preprint's own printed
 page numbers:
 
-| preprint p. | what is there |
-|---|---|
-| 28 | heading `4 Stability`; **Eq. (60)** `omega_1 = (Dt/Dx) max_p |lambda^p|, omega_2 = (Dt/Dy) max_q |mu^q|, omega_3 = (Dt/Dz) max_l |nu^l|`; **Eq. (61)** `max(omega_1, omega_2, omega_3) <= 1`, introduced as "the best we can hope for with methods of the type developed here" |
-| 29 | **Eq. (64)** `T(omega) = max_{xi,eta,theta} |T(xi,eta,theta,omega)| <= 1`; heading `4.1 Scalar advection` |
-| 30 | "consider the donor cell upwind method ... This is the wave-propagation Method (1,0,0) from Section 2", its `T^100 = 1 - omega_1(1 - e^{-i xi}) - omega_2(1 - e^{-i eta}) - omega_3(1 - e^{-i theta})`, and — displayed and **unnumbered**, exactly as described above — "This donor cell method can be shown to be stable only when `omega_1 + omega_2 + omega_3 <= 1`, which is more restrictive than our desired bound (61)", followed by `T(omega_d) = max(1, |1 - 6 omega_d|)` and "so that the method is only stable for `omega_d <= 1/3`" |
+**preprint p. 28** — heading `4 Stability`; **Eq. (60)**, the directional
+Courant numbers
+
+```text
+omega_1 = (dt/dx) max_p |lambda^p|,  omega_2 = (dt/dy) max_q |mu^q|,  omega_3 = (dt/dz) max_l |nu^l|
+```
+
+and **Eq. (61)**, `max(omega_1, omega_2, omega_3) <= 1`, introduced as "the best
+we can hope for with methods of the type developed here".
+
+**preprint p. 29** — **Eq. (64)**, the von Neumann criterion
+
+```text
+T(omega) = max_{xi,eta,theta} |T(xi,eta,theta,omega)| <= 1
+```
+
+followed by the heading `4.1 Scalar advection`.
+
+**preprint p. 30** — "consider the donor cell upwind method ... This is the
+wave-propagation Method (1,0,0) from Section 2", its amplification factor
+
+```text
+T^100 = 1 - omega_1(1 - e^{-i xi}) - omega_2(1 - e^{-i eta}) - omega_3(1 - e^{-i theta})
+```
+
+and then, displayed and **unnumbered** exactly as described above: "This donor
+cell method can be shown to be stable only when `omega_1 + omega_2 + omega_3
+<= 1`, which is more restrictive than our desired bound (61)", followed by
+`T(omega_d) = max(1, |1 - 6 omega_d|)` and "so that the method is only stable
+for `omega_d <= 1/3`".
 
 Every claim the paragraph above makes about the source holds, including that the
 sum condition carries no equation number and that it sits in Section 4.1. The
@@ -262,8 +287,8 @@ estimate kept only as this audit's control.
 
 | run | path | steps to `t = 1` | L1(rho) |
 |---|---|---|---|
-| AMR forest, base 64 + level 1 (11264 cells) | `3(|V|+a)/V^(1/3)` (**before**) | **329** | 3.580167e-3 |
-| AMR forest, base 64 + level 1 (11264 cells) | `sum_i (|u_i|+a)/h_i` (**after**) | **233** | 3.580629e-3 |
+| AMR forest, base 64 + level 1 (11264 cells) | `3(\|V\|+a)/V^(1/3)` (**before**) | **329** | 3.580167e-3 |
+| AMR forest, base 64 + level 1 (11264 cells) | `sum_i (\|u_i\|+a)/h_i` (**after**) | **233** | 3.580629e-3 |
 | uniform 128x128x1 (same finest dx) | `cfl_system` (unchanged by this work) | **233** | 3.509199e-3 |
 
 **AMR / uniform step-count ratio: 1.4120 before, 1.0000 after.** The AMR run was
