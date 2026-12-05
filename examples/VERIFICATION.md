@@ -1385,3 +1385,134 @@ on this branch alike, so there is nothing left here to fix or to follow up:
 `positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
 records is a defect that was real while it was being measured, together with
 the measurement, rather than a standing complaint.
+
+## The declared-case rule: a gate must run the cases it declared (2026-12-05)
+
+**What was wrong.** `cfd_verify::Results::verdict` was `checks > 0 && failed ==
+0`. The `checks > 0` clause stops a gate passing on *no* data; nothing stopped a
+gate passing on *half* its data. A gate whose scheme-by-BC-by-resolution matrix
+silently lost cases — a build that skipped a feature, a case that `return`ed
+early, a loop whose bound came from a config that changed — leaves every
+surviving row passing, so it prints PASS over a CSV that looks entirely
+plausible with half the rows gone. Nobody counts rows in a CSV. This was
+recorded as the `cfd_verify` crate's own stated weakness on the day the crate
+landed, and this section is its closure.
+
+**What was built.** `Results::expect_cases(&[...])` records the intended case
+set at construction; `finish` enforces it both ways, and `verdict` carries the
+same clauses so the two can never disagree:
+
+| condition | row written | status |
+|---|---|---|
+| a declared case produced no **gated** row | `<case>,case_missing`, the case named in the `case` column, `value` = rows of any kind it did produce | FAIL |
+| a case produced rows and was never declared | `<case>,case_undeclared`, `value` = rows it produced | FAIL |
+| coverage complete | one `(declared-cases),declared_cases_present`, `value` = the declared count | PASS |
+
+A declared case needs a *gated* row, not merely a row: a case that got as far as
+its `note`s and then returned before its `check` is the early exit this is for,
+and the `value` column distinguishes "never ran" (`0`) from "ran and stopped"
+(`2`). The symmetric undeclared half is what catches a **rename**: without it,
+`format!("{}/{}", scheme.name(), bc)` changing under a gate's feet reads as one
+quiet gap plus one quiet addition, and only one of those is loud.
+
+The declaration is deliberately a **literal list**, not generated from the loop
+that walks the matrix: a declaration derived from the same source as the loop
+cannot catch that source shrinking, which is the whole failure mode. The cost is
+two lists kept in agreement by hand, and the gate FAILs, naming the case, the
+moment they drift.
+
+**Tier of evidence**: *exact-invariant* for the rule itself (nine unit tests on
+pathological inputs, no mesh and no solver involved — see
+`crates/cfd_verify/src/lib.rs`), and *behaviour-preservation* for the adoption.
+
+**Where it is adopted, and where it is not.** Seven gates declare their cases:
+`bench_verification`'s `freestream-uniform` (6), `conservation` (6),
+`conservation-control` (1), `freestream-amr` (5, including its gate-level
+`all-cases` row, declared on rank 0 only because rank 0 is the only rank that
+records rows) and `vortex-ranks` (1), plus `p4est_multirank` (3) and
+`restart_determinism` (2). **Every other gate in the repo declares nothing and
+its coverage is exactly as unproven as it was before.** The table in
+[`crates/cfd_verify/README.md`](../crates/cfd_verify/README.md) is the
+inventory; a gate absent from it has no declared-case protection, and nothing
+enforces that a gate joins it.
+
+### Two gates converted from hand-printed booleans
+
+`p4est_multirank` and `restart_determinism` printed PASS/FAIL words, wrote no
+CSV, and had no vacuity rule. Both are now `Results` gates:
+
+* `p4est_multirank`'s two non-vacuity conditions — `exchanged == 0` and
+  `seam_faces == 0` — were hand-rolled `exit(1)`s *inside* `if rank == 0`, so on
+  a multi-rank run only rank 0 exited non-zero. They are now `require` rows,
+  which means every rank fails them. `mpirun`'s own exit status is unchanged
+  either way.
+* `restart_determinism` gained the non-vacuity row it never had: a bitwise
+  comparison over **zero owned cells** is satisfied perfectly and means nothing,
+  so `comparison_nonvacuous` requires that some cells were compared at all. Its
+  `digest_nonvacuous` row does the same for a `(0, 0)` digest.
+* Both now reduce their numbers across the communicator, so the CSV speaks for
+  every rank. The restart comparison was previously purely rank-local: a
+  mismatch on rank 1 failed rank 1 only and never appeared anywhere a human
+  would read. Both also write one CSV per rank count (`<gate>_np<N>.csv`), the
+  same convention `bench_verification`'s MPI gates use.
+* The measurement functions return numbers instead of bools, so each `require`
+  row can carry the quantity that motivated its verdict.
+
+**Band changes: none.** The two inline comparisons `drift < 1e-10` and
+`worst < 1e-9` became `Results::check` rows against the same two constants.
+`check` compares `<=`, so a value of *exactly* the band now passes where it
+previously failed. Measured values are ~1e-16 and 0, so nothing sits near that
+edge; it is recorded because it is a semantic change, not because it moved
+anything.
+
+### Proof
+
+[`bench_verification/declared-cases-proof/`](bench_verification/declared-cases-proof/)
+holds the evidence and the comparator. Base: `main` @ `961035e`; the before side
+is a pristine `git clone` of that commit, not this tree with the change
+reverted.
+
+| what | result |
+|---|---|
+| 19 result CSVs, `{:.17e}`, before vs after | **identical** once the one coverage row is set aside — every measurement row, band, status and verdict |
+| `p4est_multirank` at np 1 / 2 / 4, 15 quantities | **all SAME**: ghosts exchanged 0 / 40 / 88, cross-rank C/F faces 0 / 64 / 128, mass drift 8.9e-16 / 0 / 2.2e-16, closure residual 0 |
+| `restart_determinism` at np 1 / 2, 8 quantities | **all SAME**: digest `(21398001286, 21099935807)` at both rank counts, 128 owned cells compared, 0 mismatching |
+| 15 process exit codes, elizabeth-hpc | **identical**, all 0 |
+| 24 process exit codes, Mac minis (12 before on `mini-1`, 12 after on `mini-2`) | **identical**, all 0 |
+| `cargo test --release --locked --workspace` on `mini-2`, after | rc 0, 61 ok binaries, the nine new `expect_cases` tests seen by name |
+
+**The one number that moves, reported rather than re-baselined.** Each declaring
+gate's summary line counts one more gated row, because the coverage rule writes
+one: `freestream_uniform` 12/12 → 13/13, `conservation` 45/45 → 46/46,
+`conservation_negative_control` 0/1 → 1/2 (still FAIL, which is its job),
+`freestream_amr` 13/13 → 14/14, `vortex_ranks` 6/6 → 7/7. Verdicts unchanged.
+That row is deliberate: a coverage rule that leaves no trace in the CSV when it
+passes is the same unprovable claim `cfd_verify` exists to refuse.
+
+### An environment correction
+
+An earlier section of this document says the p4est-backed binaries "need p4est,
+which the Mac minis do not have", and `~/.claude/skills/mac-fleet/SKILL.md` says
+the same. That is **no longer true as of 2026-12-05**: `cargo build --release
+--features mpi_backend` and all twelve `mpirun` gate runs succeeded on both
+`mini-1` and `mini-2`, and the numbers agree with elizabeth-hpc exactly. The
+statement is left in place where it was written, because it was true when it was
+written and the flake-rate measurement it qualifies was made under it; the
+correction is recorded here. A followup is emitted to fix the skill.
+
+### Weakness
+
+* **The rule cannot see a wrong quantity under a right name.** A gate that
+  declares `hllc/periodic` and reports a `max_rel_drift` row under it, computed
+  from the wrong array, passes every rule in `cfd_verify`. That half of the old
+  weakness is untouched.
+* **A declaration shrunk in the same edit as its loop is invisible.** What is
+  caught is drift between the two lists.
+* **Most gates in the repo still declare nothing** (see the inventory above).
+* **The two Mac MPI runs used two different Macs** — `mini-1` before, `mini-2`
+  after — because those were the free slots. Both are M6 / `arm64` on rustc
+  1.100.1 and nothing differed, but a last-bit difference between them could not
+  have been attributed to the code without re-running one side on the other host.
+* **`vortex_ranks`'s declaration is weak by construction**: one case whose name
+  *is* the rank count, so it cannot catch a lost case. It catches a mislabelled
+  one.

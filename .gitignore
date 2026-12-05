@@ -29,3 +29,10 @@ verify-logs/
 # Scratch: the Mac driver script and its logs for a re-run. Not evidence.
 /.scratch/
 /.scratch_build.log
+
+# p4est_multirank and restart_determinism write their cfd_verify CSV into their
+# own results/ dir by default (2026-12-05). Representative CSVs from every rank
+# count are committed under examples/bench_verification/declared-cases-proof/
+# as evidence; a local `run.sh full` should not dirty the tree with more.
+examples/p4est_multirank/results/
+examples/restart_determinism/results/

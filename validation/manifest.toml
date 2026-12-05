@@ -691,9 +691,11 @@ reference = "None external. Checks the code against its own uninterrupted / sing
 checks = [
   "restart: a rank-local checkpoint written after a completed step, reloaded into a rebuilt app and continued, reproduces the uninterrupted final state BITWISE (exact equality, no tolerance)",
   "rank invariance: a fixed smooth Euler problem yields the same coordinate-keyed digest at np = 1 and np = 2 (exact equality)",
+  "non-vacuity (new 2026-12-05): more than zero owned cells were actually compared, and the digest is non-zero -- a bitwise comparison over nothing, or a digest of (0,0), is satisfied perfectly and means nothing",
+  "declared-case coverage (new 2026-12-05): both declared cases (restart/checkpoint, ranks/fixed-problem) reported a gated row, else FAIL naming the case",
 ]
-measured = "np=1 and np=2 both PASS; digest (21398001286, 21099935807) identical at both rank counts"
-weakness = "Self-consistency only, and only up to 2 ranks on one node. Bitwise equality at np=1 vs np=2 is a strong statement about the halo/ownership bookkeeping, but it says nothing about whether the physics is correct. Needs the mpi_backend feature, which pulls field_p4est and therefore a p4est install; `run.sh full` skips it, loudly, where that is missing."
+measured = "np=1 and np=2 both PASS; digest (21398001286, 21099935807) identical at both rank counts; 128 owned cells compared, 0 mismatching. Re-measured 2026-12-05 after the cfd_verify conversion on elizabeth-hpc and on both Mac minis (arm64, rustc 1.100.1): identical numbers, all four runs rc=0."
+weakness = "Self-consistency only, and only up to 2 ranks on one node. Bitwise equality at np=1 vs np=2 is a strong statement about the halo/ownership bookkeeping, but it says nothing about whether the physics is correct. Needs the mpi_backend feature, which pulls field_p4est and therefore a p4est install; `run.sh full` skips it, loudly, where that is missing. The declared-case rule catches a case that stopped reporting, not a case reporting the wrong quantity under the right name, and not a case deleted from the loop and the declaration in one edit."
 
 [[verification]]
 id = "p4est_multirank"
@@ -710,9 +712,10 @@ checks = [
   "a uniform flow stays EXACTLY uniform after many steps across the partition boundary",
   "a closed slip-wall box conserves total mass globally (summed across ranks) as a pressure pulse sloshes through the distributed mesh",
   "the cross-rank coarse/fine refinement seam is geometrically closed",
+  "declared-case coverage (new 2026-12-05): all three declared cases (uniform/partitioned, mass/slipwall-box, seam/checkerboard) reported a gated row, else FAIL naming the case",
 ]
-measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
-weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."
+measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS. Re-measured 2026-12-05 after the cfd_verify conversion at np=1/2/4 on elizabeth-hpc and on both Mac minis (arm64, rustc 1.100.1): ghosts 0/40/88, cross-rank C/F faces 0/64/128, mass drift 8.9e-16/0/2.2e-16, closure residual 0 -- identical to pre-conversion, all twelve runs rc=0."
+weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. Run at up to 4 ranks, one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing. The two band comparisons (1e-10 global mass, 1e-9 seam closure) became `Results::check` rows on 2026-12-05, which compares `<=` where the inline tests were `<`; same constants, and measured values are ~1e-16 and 0. The declared-case rule catches a case that stopped reporting, not a case reporting the wrong quantity under the right name."
 
 [[verification]]
 id = "verification_freestream_preservation"
