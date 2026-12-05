@@ -106,8 +106,22 @@ Derived reference coefficients the gate compares against:
 C_f √(Re_x)        = 2 f''(0) = 0.664114672
 δ₉₉ √(Re_x) / x    = η₉₉      = 4.909990
 δ*  √(Re_x) / x    = β        = 1.720788
-θ   √(Re_x) / x    = 2 f''(0) = 0.664115
+θ   √(Re_x) / x    = ∫ f'(1−f') dη = 0.664111905
 ```
+
+One wrinkle in that list, stated rather than smoothed over: `θ`'s coefficient is
+analytically *exactly* `2 f''(0) = 0.664114672`, but the gate does not use the
+analytic value — `main.rs` trapezoid-integrates `f'(1−f')` over the committed
+table (`dη = 0.01`, out to `η = 10`) and so compares against **0.664111905**,
+low by `4.2e-6` relative. `C_f` uses the analytic `2 f''(0)`, which is why two
+analytically equal numbers print differently in the generated tables below
+(0.664115 against 0.664112). The gap is `4.2e-4 %` against a 5 % band — four
+orders of magnitude below it, so it changes no verdict — but it is a real
+difference in how two references are obtained, and the Python generator's own
+`4.6e-10` check of the same identity is the evidence that the analytic value is
+the right one. Switching `theta_coef` to `2.0 * bl.fpp0` would be strictly
+better; it is left alone here because it would perturb every committed number in
+this file for no change in any result, and it is carried as a FOLLOWUP instead.
 
 - [1] J. P. Boyd, "The Blasius Function: Computations Before Computers, the Value
   of Tricks, Undergraduate Projects, and Open Research Problems", *SIAM Review*
@@ -819,3 +833,15 @@ Recorded here, deliberately **not** fixed in this change:
   is a uniform ≈0.3 % rescale of the effective `μ` at `r = 1.12` rather than a
   spurious momentum source — but on a non-smooth grading it would be one. Worth a
   targeted gate (graded-mesh Poiseuille with a known `μ`).
+- **`theta_coef` should be the analytic `2 f''(0)`, not a trapezoid of the
+  table.** `main.rs` builds `θ`'s reference coefficient by trapezoid-integrating
+  `f'(1−f')` over the committed table, landing on 0.664111905 where the von
+  Kármán identity gives exactly `2 f''(0) = 0.664114672` — low by `4.2e-6`
+  relative, i.e. `4.2e-4 %` against a 5 % band, so it moves no verdict in this
+  file (θ's worst reported error is 3.37 % and would read 3.37 % either way).
+  `C_f`'s reference already uses the analytic value, which is the only reason two
+  analytically equal quantities print as 0.664115 and 0.664112 in the generated
+  tables. One-line fix (`let theta_coef = 2.0 * fpp0;`, keeping the trapezoid as
+  an assertion that the table integrates to it, which the Python generator
+  already checks to `4.6e-10`); not taken here because it would perturb every
+  committed number in this directory for no change in any result.
