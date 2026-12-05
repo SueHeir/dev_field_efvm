@@ -119,9 +119,12 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
+  # This is one of TWO manifest entries run.sh skips by design (the other is
+  # `bench_limiters`, added 2026-12-05, whose limiter-suite gate also FAILS by
+  # design -- 188 of its 223 violations are pressure positivity, which is that
+  # benchmark's finding). Both are flagged there with `run_by_run_sh = false`,
+  # so the two files can be checked against each other without reading this
+  # comment.
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
   # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and

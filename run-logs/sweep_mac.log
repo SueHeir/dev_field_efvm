@@ -1,0 +1,16 @@
+[run] launching sod_air -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_sod_air.log
+[run] launching toro1 -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_toro1.log
+[run] launching toro2 -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_toro2.log
+[run] launching toro3 -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_toro3.log
+[run] launching toro4 -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_toro4.log
+[run] launching toro5 -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_toro5.log
+[run] launching shu_osher -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_shu_osher.log
+[run] launching woodward_colella -> /home/suehr/projects/worktrees/fleet-cfd-efvm-limiter-suite-druguet/examples/bench_limiters/out/run_woodward_colella.log
+[run] sod_air exit 0
+[run] toro1 exit 0
+[run] toro2 exit 0
+[run] toro3 exit 0
+[run] toro4 exit 0
+[run] toro5 exit 0
+[run] shu_osher exit 0
+[run] woodward_colella exit 0

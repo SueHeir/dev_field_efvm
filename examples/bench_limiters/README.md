@@ -11,6 +11,19 @@ slope limiter cost? It does not change the default — that is deliberately a
 separate decision, with the recommendation recorded in
 [`examples/VERIFICATION.md`](../VERIFICATION.md) and as a FOLLOWUP goal.
 
+**Status: FAIL recorded, by design — 223 band violations, and the FAIL is the
+result.** 188 of them are band B1, pressure positivity: under this repo's
+conserved-variable MUSCL reconstruction, **minmod is the only limiter that
+completes all eight problems**, while van Albada completes 7, van Leer 6, and MC
+and superbee 4 (§6.1). Where the looser limiters do survive they are markedly
+more accurate — van Leer is 35 % lower in L1 than minmod and never worse on any
+problem it completes (§6.2) — so the recommendation is **van Leer, blocked on a
+positivity-preserving reconstruction**, with van Albada as the safe interim step
+(§6.7). Band **B4 passes** 88/88 (HLLC never worse than Rusanov) and **B6
+passes** (exact-solver cross-check). `shu_osher` is **WITHHELD**: band B5 proved
+its own reference under-resolved (§6.4). Full numbers in §6, verbatim gate output
+in [`results/gate.txt`](results/gate.txt).
+
 | | |
 |---|---|
 | binary | `cargo run --release --bin bench_limiters -- examples/bench_limiters/config.toml --problem <key>` |
@@ -281,8 +294,233 @@ which is the point of the benchmark.
 
 ## 6. Results
 
-See §6.1 onwards. Numbers, host provenance and the gate verdict are filled in
-from the committed `out/*.toml` files.
+**Status: FAIL recorded, by design — and the FAIL is the finding.** The gate
+reports **223 band violations** over the 320-case matrix. **188 of them are band
+B1, pressure positivity**, and they are not a defect in the run: they are the
+measurement. Verbatim gate output, including every per-problem L1/order table,
+is committed at [`results/gate.txt`](results/gate.txt).
+
+All eight problems ran to completion on **`Elizabeths-Mac-Mini-2`**
+(`aarch64-apple-darwin`), launched as eight concurrent `mac-run` jobs: 11 s
+(`toro2`) to 1218 s (`woodward_colella`) of wall clock each. No case hit the
+240 s per-case cap. The two self-generated references cost 583 s / 29 975 steps
+(Shu–Osher, N = 12800, reference limiter **superbee** — accepted first try) and
+964 s / 51 311 steps (Woodward–Colella, reference limiter **van Leer** —
+superbee and MC were both rejected as non-finite, exactly the fallback the
+mechanism in §4 exists for).
+
+### 6.1 The headline result is a survival map, not an error table
+
+`x` = completed all four resolutions with finite, positive ρ and p;
+`·` = lost positivity or went non-finite.
+
+| problem | HLLC minmod | v.Albada | v.Leer | MC | superbee | Rus. minmod | v.Albada | v.Leer | MC | superbee |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `sod_air` | x | x | x | x | x | x | x | x | x | x |
+| `toro1` | x | x | x | x | x | x | x | x | x | x |
+| `toro2` | x | · | · | · | · | x | x | · | · | · |
+| `toro3` | x | x | x | · | · | x | x | x | · | · |
+| `toro4` | x | x | x | x | x | x | x | x | x | x |
+| `toro5` | x | x | · | · | · | · | · | · | · | · |
+| `shu_osher` | x | x | x | x | x | x | x | x | x | x |
+| `woodward_colella` | x | x | x | · | · | x | x | x | · | · |
+| **problems completed / 8** | **8** | **7** | **6** | **4** | **4** | **7** | **7** | **6** | **4** | **4** |
+
+**Under this repo's conserved-variable MUSCL reconstruction, minmod + HLLC is
+the only one of the ten scheme pairs that completes all eight problems.** Toro 2
+(the 123 problem, near-vacuum centre) kills every limiter except minmod on HLLC;
+Toro 5 (strong blast with a nearly stationary contact) kills everything except
+HLLC + minmod and HLLC + van Albada.
+
+The failure is immediate, not gradual. On `toro5`, `hllc+mc` reports exactly
+`min_rho 5.591e-1, min_p -1.607e-1` at **every** resolution from N = 200 to
+N = 1600 — the identical number at four grid sizes means the reconstruction
+produces a negative face pressure from the *initial* discontinuity (a 10⁵
+pressure ratio across one cell face), before any grid-dependent dynamics exist.
+This is a property of limiting conserved variables without a positivity
+fallback, and it is why §8 item 3 is the most consequential caveat in this
+benchmark.
+
+### 6.2 Accuracy, where it can be had
+
+L1 density error at N = 1600, HLLC, as a ratio to HLLC + minmod on the same
+problem (`—` = that limiter lost positivity on that problem, so there is no
+number to compare). `shu_osher` is excluded from all accuracy scoring — see
+§6.4.
+
+| problem | minmod | van Albada | van Leer | MC | superbee |
+|---|---|---|---|---|---|
+| `sod_air` | 1.000 | 0.733 | 0.656 | **0.598** | 0.784 |
+| `toro1` | 1.000 | 0.723 | 0.654 | **0.594** | 0.702 |
+| `toro2` | 1.000 | — | — | — | — |
+| `toro3` | 1.000 | 0.748 | **0.662** | — | — |
+| `toro4` | 1.000 | 0.751 | **0.682** | 0.913 | 1.714 |
+| `toro5` | 1.000 | **0.961** | — | — | — |
+| `woodward_colella` | 1.000 | 0.696 | **0.614** | — | — |
+
+Geometric mean of that ratio, taken over only the problems each limiter
+actually survives (so the count differs per row, and the rows are **not**
+directly comparable with each other — the point of each is its comparison with
+minmod on matched problems):
+
+| scheme | problems scored | geomean L1 vs HLLC+minmod | worst single problem |
+|---|---|---|---|
+| HLLC + minmod | 7 | 1.000 | — |
+| HLLC + van Albada | 6 | **0.764** | `toro5` 0.961 |
+| HLLC + van Leer | 5 | **0.653** | `toro4` 0.682 |
+| HLLC + MC | 3 | 0.687 | `toro4` 0.913 |
+| HLLC + superbee | 3 | 0.981 | `toro4` **1.714** |
+| Rusanov + minmod | 6 | 1.265 | `sod_air` 1.444 |
+| Rusanov + van Albada | 6 | 0.889 | `sod_air` 0.984 |
+| Rusanov + van Leer | 5 | 0.778 | `sod_air` 0.861 |
+| Rusanov + MC | 3 | 0.809 | `toro4` 0.854 |
+| Rusanov + superbee | 3 | 2.170 | `toro4` **5.020** |
+
+Three readings:
+
+- **van Leer is the most accurate limiter that is also well behaved.** 35 %
+  lower L1 than minmod in the geometric mean, and — the part that matters — it
+  is **never worse than minmod on any problem it completes** (worst case 0.682).
+  That is Druguet et al.'s own recommendation, reproduced here independently on
+  a completely different class of problem.
+- **superbee is measurably dangerous, and the gate caught it.** It is the *least*
+  accurate non-minmod limiter on average (0.981 — essentially no better than
+  minmod) and on `toro4`, the two-shock collision, it is **71 % worse** than
+  minmod with HLLC and **402 % worse** with Rusanov. Its error *grows* under
+  refinement there: Rusanov + superbee goes 1.9141e-1 (N=400) → 2.1543e-1
+  (N=800) → 3.3504e-1 (N=1600), observed order **−0.64**, which is what tripped
+  bands B2 and B3. This is Druguet et al.'s warning that superbee "may introduce
+  undesired spatial oscillations", measured: the over-steepening that sharpens an
+  isolated shock turns into growing oscillation when two strong shocks collide.
+  Superbee being least dissipative on the double cone is not an argument for it
+  as a default.
+- **minmod's cost is as advertised.** Observed orders cluster at 0.6–0.9 on the
+  shock-dominated problems; every smooth-capable limiter beats it everywhere it
+  survives. On `woodward_colella`, which has an independently published reference
+  figure, van Leer reaches L1 = 3.26e-2 against minmod's 5.31e-2 at N = 1600 —
+  minmod needs roughly **4× the cells** to match it at first-order convergence.
+
+### 6.3 Band B4 passes outright: HLLC is never worse than Rusanov
+
+Ratio of HLLC to Rusanov L1 at matched limiter *and* matched grid, over every
+comparable case:
+
+| limiter | cases | median ratio | worst ratio | cases where HLLC is >10 % worse |
+|---|---|---|---|---|
+| minmod | 24 | 0.780 | 1.012 | **0** |
+| van Albada | 20 | 0.810 | 0.914 | **0** |
+| van Leer | 20 | 0.813 | 0.932 | **0** |
+| MC | 12 | 0.757 | 1.069 | **0** |
+| superbee | 12 | 0.588 | 0.836 | **0** |
+
+88 comparisons, zero violations of the declared 10 % tolerance. This is the 1-D
+analogue of Druguet's LF-vs-HLLC rows, and it reproduces their sign: the flux
+choice matters, but less than the limiter choice. Swapping Rusanov → HLLC at
+fixed minmod buys 22 % (median 0.780); swapping minmod → van Leer at fixed HLLC
+buys 35 %.
+
+### 6.4 Shu–Osher: WITHHELD, and why
+
+`shu_osher` **must not be used for accuracy**, and band B5 is what established
+that. The N = 12800 reference's own self-error — its L1 difference from the
+N = 6400 reference, restricted onto the same grid — is **0.12706**, while the
+smallest error it is being asked to measure is **0.12903**. The reference is
+therefore contributing ~98 % of the measured "error", not the declared ≤ 25 %.
+
+The mechanism is visible in the ladder: L1 falls from N = 200 to N = 800 and then
+roughly **doubles** at N = 1600, for all five limiters at once
+(e.g. HLLC + van Leer: 8.21e-2 → 7.29e-2 → 6.24e-2 → **1.29e-1**, observed order
+**−1.05**). That is not a solver failure — every case reached `t_final` with
+positive ρ and p and an end-cell drift of ~1e-17. It is the post-shock amplified
+entropy-wave train: at N = 1600 the solution begins to resolve fine structure
+whose *phase* differs from the reference's, so pointwise L1 against a reference
+that is itself under-resolved gets worse as both get better. At N ≤ 800 both are
+smoothed and agree artificially well.
+
+So Shu–Osher is reported as **WITHHELD** rather than FAIL-on-accuracy: the
+problem is the metric, not the scheme. Two secondary findings from it, both real:
+
+- **B1b caught a genuine setup defect.** The outermost-cell drift exceeds the
+  1e-3 band for all five Rusanov rows (up to 1.996e-2 at N = 200, falling to
+  6.049e-3 at N = 1600). The left end at x = −5 is a **supersonic inflow**
+  (post-shock state, u = +2.629), and `SupersonicOutflow`'s zero-gradient ghost
+  is the wrong BC there. It converges away under refinement and never reaches
+  the HLLC rows, but the correct fix is a fixed Dirichlet inflow.
+- The *relative* limiter ordering at N = 800, where the metric is still
+  monotone, is the expected one: minmod 7.66e-2 > van Albada 6.80e-2 > van Leer
+  6.24e-2 > MC 5.83e-2, i.e. the same ranking as §6.2. That is weak corroboration
+  only, and it is not counted in any number above.
+
+`woodward_colella`, by contrast, **passes** B5: reference self-error 6.49e-3
+against a smallest case L1 of 3.26e-2, a ratio of 0.199 inside the declared
+0.25. Its numbers are used.
+
+### 6.5 Cross-architecture reproducibility: bit-identical
+
+The six exact-reference problems were re-run independently on **elizabeth-hpc**
+(`x86_64-unknown-linux-gnu`, rustc 1.96.1) through the local `sim` queue, and
+committed to [`out_linux/`](out_linux/).
+
+| compared | result |
+|---|---|
+| 240 cases (6 problems × 10 schemes × 4 resolutions) | **max relative L1 difference 0.000e+00** |
+| `nonfinite`, `reached_t_final`, `steps`, positivity verdict | **identical in all 240** |
+
+Every L1 value agrees exactly, and every positivity failure reproduces on both
+architectures with the same step count. That closes §8 item 7 for these six
+problems and, more importantly, establishes that the B1 failures of §6.1 are a
+property of the **scheme**, not of macOS, aarch64, or a particular libm. (The
+agreement is exact rather than merely close because the solver's hot loops
+contain no reductions whose order differs between the two builds; this is a
+stronger result than the benchmark needed and should not be assumed to survive
+a future vectorisation or threading change.)
+
+### 6.6 Band-by-band verdict
+
+| band | verdict | detail |
+|---|---|---|
+| **B1** positivity / completion | **FAIL** — 188 violations | §6.1. 0 of them are wall-clock caps; all are non-finite or negative pressure |
+| **B1b** quiescent open ends | **FAIL** — 18 violations | all `shu_osher` Rusanov rows; wrong BC at a supersonic inflow (§6.4) |
+| **B2** monotone convergence | **FAIL** — 8 violations | 6 are `shu_osher` (§6.4); 2 are `toro4` Rusanov + superbee, which is a genuine divergence (§6.2) |
+| **B3** observed order ∈ [0.4, 2.3] | **FAIL** — 8 violations | 5 `shu_osher` (§6.4); 3 superbee (`toro1` 0.145, `toro4` 0.110 and −0.637) |
+| **B4** HLLC ≥ Rusanov | **PASS** | 88/88 comparisons (§6.3) |
+| **B5** reference not limiting | **FAIL** — 1 violation | `shu_osher` only (§6.4); `woodward_colella` passes at 0.199 |
+| **B6** exact solver cross-check | **PASS** | p\* = 30313.017805 Pa vs declared 30313.018; u\* = 293.286270 vs 293.28627; both inside 1e-6 |
+
+`sod_air` is the only problem that passes every band outright.
+
+### 6.7 Recommended default, and why it is not applied here
+
+The goal that produced this benchmark explicitly forbids changing the default,
+so `SlopeLimiter::default()` is still `Minmod`. The recommendation, recorded in
+[`examples/VERIFICATION.md`](../VERIFICATION.md) and emitted as a FOLLOWUP:
+
+**Do not switch the default to superbee or MC.** Superbee is measurably worse
+than minmod on shock collision and diverges under refinement there (§6.2); MC
+survives only 4 of 8 problems. Druguet's Table 2 ranks superbee best on the
+double cone, but that table reports a *separation length on one problem*, not
+robustness across a problem class, and §6.2 shows the robustness cost directly.
+
+**The right default is van Leer — and it is blocked by a prerequisite, not by
+accuracy.** van Leer is 35 % more accurate than minmod and never worse on any
+problem it completes, which is both Druguet's recommendation and this
+benchmark's independent finding. But it loses pressure positivity on Toro 2 and
+Toro 5, so promoting it today would trade a known 35 % accuracy cost for an
+unknown robustness cliff on near-vacuum and strong-blast flows — exactly the
+flows the plume–surface and re-entry targets contain.
+
+**The prerequisite is a positivity-preserving reconstruction**, not a different
+limiter: limit on primitive or characteristic variables, and/or fall back
+per-cell to minmod (then to first order) when a reconstructed face state has
+non-positive ρ or p. §6.1 shows the failures come from the very first
+reconstruction of a strong discontinuity, which is precisely what such a
+fallback catches. Once it exists, re-run this benchmark; if van Leer then
+completes 8/8, it should become the default.
+
+**If a default must move before that work lands, van Albada is the defensible
+step:** 24 % lower L1 than minmod, never worse than minmod on any problem
+(worst case 0.961), and 7 of 8 problems completed versus minmod's 8 — it fails
+only Toro 2 on HLLC. That is a smaller gain for a much smaller risk.
 
 ---
 
@@ -332,9 +570,18 @@ python3 examples/bench_limiters/sweep.py --plot     # regenerate plots/ from out
 6. **One CFL.** 0.4 for the entire matrix. That makes the comparison controlled
    but says nothing about how the ranking moves with the Courant number, and
    superbee in particular is the limiter most likely to be CFL-sensitive.
-7. **macOS/aarch64.** All numbers come from the Mac minis. Last-bit differences
-   against x86_64 Linux are expected; the L1 values here are far above that
-   floor, but the benchmark has not been cross-run on both architectures.
+7. **Cross-architecture: now checked for six of eight problems, not all eight.**
+   The six exact-reference problems are bit-identical between the Mac minis
+   (aarch64-apple-darwin) and elizabeth-hpc (x86_64-linux) across all 240 cases
+   (§6.5). `shu_osher` and `woodward_colella` were **not** cross-run — their
+   N = 12800 references cost 583 s and 964 s each and the second leg did not fit
+   this goal's wall clock. Their numbers rest on a single architecture.
+8. **The reference limiter differs between the two converged-reference
+   problems** (superbee for Shu-Osher, van Leer for Woodward-Colella, by the
+   §4 fallback). Band B5 bounds the consequence for Woodward-Colella (0.199,
+   inside 0.25) and *rejected* Shu-Osher outright, so the mechanism is
+   accounted for rather than assumed harmless — but it does mean the two
+   problems' references are not built the same way.
 
 ---
 
