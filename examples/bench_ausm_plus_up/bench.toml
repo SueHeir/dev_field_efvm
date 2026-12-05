@@ -31,6 +31,14 @@
 # generator placed them. Once either defect above is fixed, regenerating in
 # place must leave both rows untouched.
 #
+# 2026-12-05, third sitting: `col3` gained the aarch64 re-measurement. Because
+# the generator still cannot run on this tree for the two reasons above, the SAME
+# string was substituted into the one row of examples/VALIDATION.md this fragment
+# owns, by exact string replacement in both files, and both were then checked to
+# contain it exactly once. No other row in that file was touched and no `result`
+# number moved -- out/json/ still holds 75 records and every value the row derives
+# comes from arm (B), which this sitting did not re-run into the primary set.
+#
 # Every number in `result` is read out of this benchmark's own committed
 # out/json/*.json at generate time, beside the band recorded in the same file.
 # The verdict word is DECLARED, for bench_carbuncle's reason: this benchmark's
@@ -48,7 +56,7 @@ manifest_id = "ausm_plus_up"
 table = "validations"
 label = '''[bench_ausm_plus_up](bench_ausm_plus_up/README.md)'''
 col2 = '''analytical (exact stationary Shu vortex; Sod/Toro exact Riemann) + analytical/qualitative-structure (Quirk 1992/94 duct + §2.4 carbuncle) + empirical correlation, reported not gated (Billig 1967)'''
-col3 = '''full (four arms, one process and one JSON per case, elizabeth-hpc)'''
+col3 = '''full (four arms, one process and one JSON per case, elizabeth-hpc x86_64-linux; whole 67-case matrix re-measured on the Mac minis (aarch64-apple-darwin) and all 112 verdicts agree)'''
 evidence = "json"
 result = '''{verdict} — AUSM⁺-up (Liou 2006, JCP 214:137–170, read from the primary) takes Kitamura grade 2 on all {n_cyl_ausm_pass} carbuncle-cylinder points (nose protrusion `P` = {p_ausm_m10:.2f} / {p_ausm_m20:.2f} cells at 40 cells/D, M∞ = 10 / 20, band {p_ausm_m10.band:.1f}) where HLLC in the same build on the same grids takes grade 0 on {n_cyl_hllc_fail} of them ({p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells). It FAILs Quirk's odd–even duct — `Dmax` {dmax_ausm:~.2e} against band {dmax_ausm.band:~.0e}, against HLLC's {dmax_hllc:~.2e} — and FAILs the low-Mach vortex at CFL 0.3, going non-physical on {n_vtx_ausm_nonphysical} of its {n_vtx_ausm} gated vortex cases; arm (D) locates that in a time-step constraint `CFL ≲ 2.8·f_a`, measured to bracket the prediction, not in a flux defect. Billig standoff reported for both fluxes and separates neither. {n_cases} committed case records.'''
 
