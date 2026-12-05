@@ -244,6 +244,12 @@ fn run_uniform(o: &Options) -> RunResult {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [DOMAIN_X, DOMAIN_Y, 1.0],
+        // Uniform in all three directions: this gate's whole point is a
+        // resolution ladder of EQUAL spacing, so a stretched axis would change
+        // what G1/G2 measure. `x_edges` arrived on `main` after this benchmark
+        // was written (cfd-efvm-x-edges-downstream-patch); `None` is the
+        // uniform case and preserves every committed number.
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
