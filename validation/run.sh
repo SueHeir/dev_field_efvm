@@ -178,14 +178,35 @@ if [ "$MODE" = "full" ]; then
   # When the band is re-derived per test and the suite goes green, it belongs
   # here.
 
+  # NOT RUN HERE EITHER, and this one's argument is the WEAKEST of the set and
+  # is written out as such rather than borrowed from the two above: the
+  # `double_mach_reflection` entry (examples/bench_double_mach_reflection, the
+  # Mach 10 shock on a 30 deg wedge, gated on triple-point coordinates read off
+  # Woodward & Colella 1984 Fig. 4a and Kemm 2014 Fig. 4). It is NOT about the
+  # verdict: sweep.py there exits 0 on PASS and 1 on FAIL, so it is a
+  # well-behaved `set -e` citizen and COULD be wired in. What stops it is that
+  # its two halves need two different machines. The uniform resolution ladder
+  # wants a Mac mini, and the ladder is itself the convergence measurement, so it
+  # has to be pinned to ONE host (`sweep.py --mac-host`); the AMR half needs
+  # p4est, which is not installed on the Macs, so it runs here. A `set -e` gate
+  # that quietly fell back to running 1/240 locally when no Mac answered would be
+  # gating a ladder it had not run on one machine. Run it on demand:
+  #   python3 examples/bench_double_mach_reflection/sweep.py --run --only uniform \
+  #       --mac-host mini-2 --resolutions 60,120,240   # ~20 min on one Mac
+  #   python3 examples/bench_double_mach_reflection/sweep.py --run --only amr
+  #   python3 examples/bench_double_mach_reflection/sweep.py   # plots + verdict
+  # Wiring it in once this script can express "this half there, that half here"
+  # is a reasonable future change.
+
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
-  # above, plus `stokes_first` (examples/bench_stokes_first),
+  # ELEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite` and
+  # `double_mach_reflection`, recorded above, plus
+  # `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
   # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
   # `amr_interface_order` (examples/bench_amr_interface_order) and
   # `shu_osher_entropy_wave` (examples/bench_shu_osher), which are not
-  # mentioned anywhere else in this script. Five of the eight skip for the
+  # mentioned anywhere else in this script. Five of the eleven skip for the
   # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
   # exits 0 on it. Three exit NON-zero on their recorded FAIL and would wedge
   # this script's `set -e` red forever over a deliverable: `riemann_suite`;
@@ -200,22 +221,29 @@ if [ "$MODE" = "full" ]; then
   # failure: its one gated timing number is host-load sensitive, so running it
   # inside a suite that saturates the machine would make a real gate flaky; its
   # equivalence claims are gated host-independently by `cargo test -p
-  # cfd_steady`, which every push runs.
+  # cfd_steady`, which every push runs. `double_mach_reflection` is an
+  # environment-and-cost argument, argued above: a green gate half of which
+  # needs one pinned Mac and half of which needs p4est here.
   #
-  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
+  # The tenth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
   # its own paragraph further down: the carbuncle reason, inherited, because one
   # of its four arms IS the carbuncle pair run with --flux ausm.
   #
-  # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All eleven are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
-  # the sixth landed, and "SIX" one commit before the seventh. Run them on
+  # the sixth landed, "SIX" one commit before the seventh, and "EIGHT" while
+  # the manifest already carried nine -- which is what made the count line
+  # below, and `tools/registry.py check`, worth more than the prose.
+  # double_mach_reflection brings the tenth, and `ausm_entropy_fix_sound_speed`
+  # -- which landed on `main` from its own goal while this branch waited to
+  # merge -- the eleventh. Run them on
   # demand; each entry's `command` in the manifest is the exact invocation, and
   # the first two re-gate from their own committed JSON:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
@@ -224,7 +252,7 @@ if [ "$MODE" = "full" ]; then
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
   #
-  # The tenth is `ausm_entropy_fix_sound_speed`
+  # The eleventh is `ausm_entropy_fix_sound_speed`
   # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
   # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
   # statement that Eq. (28) preserves an entropy-violating expansion shock, so

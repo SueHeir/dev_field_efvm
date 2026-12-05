@@ -1,0 +1,87 @@
+# Double Mach reflection benchmark — declared cases, detection rule and
+# acceptance bands. `sweep.py` reads this file; nothing here is recomputed from
+# the results, so the bands are fixed before a run rather than fitted to it.
+#
+#   python3 examples/bench_double_mach_reflection/sweep.py --run
+#   python3 examples/bench_double_mach_reflection/sweep.py           # analyse only
+
+[problem]
+# Woodward & Colella (1984) §IVc: Mach 10 shock, 60 deg to a reflecting wall
+# that starts at x = 1/6, undisturbed air rho = 1.4, p = 1, gamma = 1.4.
+gamma = 1.4
+rho_pre = 1.4
+p_pre = 1.0
+rho_post = 8.0
+p_post = 116.5
+t_final = 0.2
+# Reported window and the conventional density contour set, both read off
+# WC1984 Fig. 4a: "30 contours: 1.731e+00 to 2.092e+01".
+view_x = 3.0
+contour_lo = 1.731
+contour_hi = 20.92
+contour_n = 30
+
+[resolutions]
+# Cells per unit length. 1/120 is exactly the grid of WC1984 Fig. 4.
+uniform = [60, 120, 240, 480]
+# AMR-on vs AMR-off at matched finest spacing: base x 2^levels == uniform n.
+amr_base = 60
+amr_levels = 1
+amr_match = 120
+
+[detect]
+# ── Primary triple point: incident shock meets Mach stem ──────────────────────
+# Front locus x_f(y) = largest x where rho >= rho_half, linearly interpolated
+# between the bracketing samples. rho_half is the midpoint of the incident
+# shock's density jump, 0.5*(1.4 + 8.0).
+rho_half = 4.7
+# Straight-line least-squares fit bands, chosen to sit clear of the triple
+# point itself, of the top ghost row, and of the wall jet.
+incident_band = [0.60, 0.90]
+machstem_band = [0.10, 0.30]
+
+# ── Secondary triple point: reflected shock meets the secondary Mach stem ─────
+# Upper-front locus y_t(x) = largest y where rho >= rho_sec. rho_sec sits
+# strictly above the once-shocked density 8.0 found ahead of both the reflected
+# shock and the secondary Mach stem, and below the twice-shocked density behind
+# them.
+rho_sec = 9.0
+reflected_band = [2.35, 2.62]
+secondary_stem_band = [1.80, 2.10]
+
+[reference]
+# Both reference points are READ OFF PUBLISHED FIGURES — no paper tabulates
+# them. Provenance and the pixel calibration are documented in README.md.
+#   wc        = Woodward & Colella 1984, Fig. 4a (density, PPMDE, dx = 1/120)
+#   kemm      = Kemm 2014 (arXiv:1404.6510), Fig. 4 left (rho*v, clawpack
+#               second-order TVD, dx = 1/480), the standard WC setup
+# The accepted interval is the hull of the two published readings, widened by
+# the figure-reading uncertainty, then by a resolution allowance (see README).
+primary_wc = [2.742, 0.444]
+primary_kemm = [2.748, 0.469]
+secondary_wc = [2.239, 0.387]
+secondary_kemm = [2.219, 0.406]
+# Figure-reading uncertainty applied to each published coordinate.
+read_uncertainty = 0.020
+# Resolution allowance, in finest cells, added to each side of the hull. A
+# shock is smeared over ~4 cells by a second-order limited scheme, and a corner
+# located by intersecting two fitted fronts inherits roughly twice that.
+resolution_cells = 8.0
+
+[gates]
+# G1/G2: the finest uniform run's triple points lie in the accepted interval.
+# G3: AMR reproduces the matched uniform run's triple points to this many
+#     finest cells.
+amr_triple_point_cells = 4.0
+# G4: AMR keeps the wall jet and the primary slip line.
+jet_box = [2.20, 2.95, 0.0, 0.06]
+jet_peak_rel_tol = 0.10          # |rho_max,amr / rho_max,uniform - 1|
+jet_location_cells = 4.0
+slip_cut_x = 2.60
+slip_band = [0.05, 0.38]
+slip_location_cells = 4.0
+slip_sharpness_frac = 0.60       # AMR per-cell density jump / uniform's
+# G5: the discrete mass budget closes to round-off, and every regrid transfer
+#     conserves mass to round-off across the refinement jumps.
+mass_residual_tol = 1.0e-11
+regrid_mass_tol = 1.0e-12

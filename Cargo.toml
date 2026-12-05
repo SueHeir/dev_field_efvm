@@ -328,3 +328,12 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# bench_double_mach_reflection: the strong-shock AMR benchmark. The uniform
+# resolution ladder runs on the default feature set; the p4est forest half of
+# the same binary needs `--features mpi_backend`, and `main` prints the
+# invocation and exits 2 rather than exiting 0 on a gate that never ran, so
+# this entry carries NO `required-features`.
+[[bin]]
+name = "double_mach_reflection"
+path = "examples/bench_double_mach_reflection/main.rs"

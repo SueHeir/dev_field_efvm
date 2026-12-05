@@ -1,0 +1,210 @@
+{
+  "verdict": "PASS",
+  "checks": [
+    {
+      "name": "G1 primary triple point (uniform 1/240)",
+      "measured": "(2.727, 0.427)",
+      "band": "x in [2.689, 2.801], y in [0.391, 0.522]",
+      "pass": true
+    },
+    {
+      "name": "G2 secondary triple point (uniform 1/240)",
+      "measured": "(2.240, 0.395)",
+      "band": "x in [2.166, 2.292], y in [0.334, 0.459]",
+      "pass": true
+    },
+    {
+      "name": "G3a primary triple point, AMR vs matched uniform",
+      "measured": "0.0048 (0.6 cells)",
+      "band": "<= 0.0333 (4 cells)",
+      "pass": true
+    },
+    {
+      "name": "G3b secondary triple point, AMR vs matched uniform",
+      "measured": "0.0213 (2.6 cells)",
+      "band": "<= 0.0333 (4 cells)",
+      "pass": true
+    },
+    {
+      "name": "G4a wall-jet peak density, AMR vs uniform",
+      "measured": "16.254 vs 16.708 (rel 0.027)",
+      "band": "rel <= 0.1",
+      "pass": true
+    },
+    {
+      "name": "G4b wall-jet peak location",
+      "measured": "dx = 0.0000 (0.0 cells)",
+      "band": "<= 4 cells",
+      "pass": true
+    },
+    {
+      "name": "G4c primary slip line at x = 2.6",
+      "measured": "y = 0.333 vs 0.333 (0.0 cells)",
+      "band": "<= 4 cells",
+      "pass": true
+    },
+    {
+      "name": "G4d primary slip-line sharpness retained",
+      "measured": "1.279 / 0.687 = 1.86",
+      "band": ">= 0.6",
+      "pass": true
+    },
+    {
+      "name": "G5b regrid transfer mass residual",
+      "measured": "4.801e-14 over 241 regrids",
+      "band": "<= 1e-12",
+      "pass": true
+    },
+    {
+      "name": "G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case",
+      "measured": "3.714e-12",
+      "band": "<= 1e-11",
+      "pass": true
+    }
+  ],
+  "cases": {
+    "uniform_60": {
+      "mode": "uniform",
+      "n_base": 60,
+      "levels": 0,
+      "finest_n": 60,
+      "finest_h": 0.01666666666667,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 988,
+      "wall_s": 21.768,
+      "host": "Elizabeths-Mac-Mini-2",
+      "arch": "aarch64",
+      "n_cells": 14400,
+      "n_cells_equiv_uniform": 14400,
+      "mass_initial": 8.602999999998408,
+      "mass_final": 31.426055811596406,
+      "mass_outflow": -22.823055811597314,
+      "mass_residual": 7.928874e-14,
+      "regrid_mass_residual": 0.0,
+      "n_regrids": 0,
+      "sample_nx": 180,
+      "sample_ny": 60,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.7309337931323054,
+        0.39691412247466584
+      ],
+      "secondary": [
+        2.3031540093936256,
+        0.4027131385213615
+      ]
+    },
+    "uniform_120": {
+      "mode": "uniform",
+      "n_base": 120,
+      "levels": 0,
+      "finest_n": 120,
+      "finest_h": 0.008333333333333,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 2026,
+      "wall_s": 169.811,
+      "host": "Elizabeths-Mac-Mini-2",
+      "arch": "aarch64",
+      "n_cells": 57600,
+      "n_cells_equiv_uniform": 57600,
+      "mass_initial": 8.604833333337753,
+      "mass_final": 31.416656521931742,
+      "mass_outflow": -22.81182318858525,
+      "mass_residual": 1.015671e-12,
+      "regrid_mass_residual": 0.0,
+      "n_regrids": 0,
+      "sample_nx": 360,
+      "sample_ny": 120,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.728805705433873,
+        0.42110973729000845
+      ],
+      "secondary": [
+        2.253280348725015,
+        0.398706360845279
+      ]
+    },
+    "uniform_240": {
+      "mode": "uniform",
+      "n_base": 240,
+      "levels": 0,
+      "finest_n": 240,
+      "finest_h": 0.004166666666667,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 4160,
+      "wall_s": 1049.031,
+      "host": "Elizabeths-Mac-Mini-2",
+      "arch": "aarch64",
+      "n_cells": 230400,
+      "n_cells_equiv_uniform": 230400,
+      "mass_initial": 8.605177083377585,
+      "mass_final": 31.409807751199445,
+      "mass_outflow": -22.80463066785382,
+      "mass_residual": 3.714068e-12,
+      "regrid_mass_residual": 0.0,
+      "n_regrids": 0,
+      "sample_nx": 720,
+      "sample_ny": 240,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.7270803159991055,
+        0.42744596021962844
+      ],
+      "secondary": [
+        2.239685331115263,
+        0.3953084865159051
+      ]
+    },
+    "amr_60x2": {
+      "mode": "amr",
+      "n_base": 60,
+      "levels": 1,
+      "finest_n": 120,
+      "finest_h": 0.008333333333333,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 2408,
+      "wall_s": 291.594,
+      "host": "elizabeth-hpc",
+      "arch": "x86_64",
+      "n_cells": 28554,
+      "n_cells_equiv_uniform": 57600,
+      "mass_initial": 0.14338333333331246,
+      "mass_final": 0.5235814697221168,
+      "mass_outflow": -0.3801981363887309,
+      "mass_residual": 5.125893e-13,
+      "regrid_mass_residual": 4.800685e-14,
+      "n_regrids": 241,
+      "sample_nx": 360,
+      "sample_ny": 120,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.7261246895530236,
+        0.41718345389013967
+      ],
+      "secondary": [
+        2.2743257831169155,
+        0.39562512693399776
+      ]
+    }
+  },
+  "missing": [
+    "uniform_480"
+  ]
+}

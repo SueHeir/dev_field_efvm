@@ -1,0 +1,229 @@
+# Registry fragment for examples/bench_double_mach_reflection/ -- see
+# tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, the two published
+# references, where every band comes from and all nine weaknesses stay in
+# validation/manifest.toml under the `manifest_id` below; the long form is
+# README.md in this directory.
+#
+# Every number in the row is read out of the committed results.json at generate
+# time. Two kinds of read are used, and the split is forced by the file rather
+# than chosen:
+#
+#   * the triple-point COORDINATES are numbers in `cases.<case>.primary` /
+#     `.secondary`, so they are read with `file` + `path`;
+#   * the BANDS are not numbers in that file. sweep.py formats each gate's band
+#     as the human-readable string it prints in the verdict table ("x in
+#     [2.689, 2.801], y in [0.391, 0.522]", "<= 0.0333 (4 cells)"), because the
+#     band is computed from config.toml at analysis time and that string is what
+#     is recorded. They are therefore read as log captures out of the same
+#     committed file, each regex ANCHORED ON THE GATE'S OWN DECLARED NAME, so a
+#     renamed, removed or re-ordered gate is a non-zero exit rather than a stale
+#     number. log_capture() also refuses a pattern that resolves to two
+#     different values, so an over-broad anchor cannot silently render the first
+#     match.
+#
+# Eight of the ten gates are a single number against a single bound, so they are
+# gated VALUES: the generator re-derives band compliance from the recorded
+# number and the recorded band rather than trusting the gate's own `pass` flag,
+# which means a results.json whose verdict disagreed with its own numbers would
+# be a non-zero exit here. The other two, G1 and G2, are a point inside a 2-D
+# interval rather than a bound, so they are `check` reads of the `pass` flag
+# beside their own names, with the four interval endpoints read out separately
+# for display. `gates.total` / `gates.in_band` therefore count 10, once each,
+# and the overall verdict word comes from the file's own `verdict` field -- so a
+# gate that starts failing turns this row red by itself.
+#
+# The two check keys are prefixed `gate_` because resolve_checks() writes its
+# pass/fail WORDS into the same namespace as resolve_values()' numbers and is
+# applied after them, so a check named `g5a` would silently replace the number
+# `g5a` with the string "clean"; the generator's clash guard covers counts
+# against values but not checks.
+
+[bench]
+name = "bench_double_mach_reflection"
+
+[[row]]
+manifest_id = "double_mach_reflection"
+table = "validations"
+label = '''[bench_double_mach_reflection](bench_double_mach_reflection/README.md)'''
+col2 = '''cross-code + published simulation (Woodward & Colella 1984, J. Comput. Phys. 54:115-173, sec. IVc + Fig. 4a; Kemm 2014, [arXiv:1404.6510](https://arxiv.org/abs/1404.6510), Fig. 4 left)'''
+col3 = '''full (3 uniform rungs on ONE Mac mini + 1 p4est AMR case on elizabeth-hpc)'''
+evidence = "json"
+result = '''{verdict} — {gates.in_band}/{gates.total} declared gates. **Bands were fixed in `config.toml` before the run** as the hull of the two published figure readings, widened by the ±0.020 figure-reading uncertainty and a resolution allowance of 8 finest cells, so the band TIGHTENS as the grid refines. G1/G2 at uniform 1/240: primary triple point ({g1x:.3f}, {g1y:.3f}) in x [{g1xlo:.3f}, {g1xhi:.3f}] / y [{g1ylo:.3f}, {g1yhi:.3f}], secondary ({g2x:.3f}, {g2y:.3f}) in x [{g2xlo:.3f}, {g2xhi:.3f}] / y [{g2ylo:.3f}, {g2yhi:.3f}]. G3a/G3b, AMR against the MATCHED uniform 1/120 run rather than against the literature, so adaptation is isolated from the scheme's own offset: triple points agree to {g3a:.4f} ({g3a_cells:.1f} cells) and {g3b:.4f} ({g3b_cells:.1f} cells) against a {g3_cells:.0f}-cell ({g3a.band:.4f}) band. G4a-G4d, the wall jet and the primary slip line survive AMR coarsening: jet peak density {g4a_amr:.3f} vs {g4a_uni:.3f} (rel {g4a_rel:.3f}, band {g4a_rel.band:.2f}) at dx = {g4b_cells:.1f} cells, slip line at x = 2.6 within {g4c_cells:.1f} cells, sharpness ratio {g4d:.2f} (band ≥ {g4d.band:.1f}). G5a discrete mass budget {g5a:~.3e} (band {g5a.band:~.0e}) and G5b regrid transfer {g5b:~.3e} over {n_regrids:.0f} regrids (band {g5b.band:~.0e}) are pure round-off, which is what makes a non-conservative coarse/fine interface visible. **Weak in three stated ways** (nine in the manifest, full list in the README): triple-point extraction is RESOLUTION-SENSITIVE — the corner is the intersection of two straight-line fits to a front the scheme smears over several cells, so the fitted point moves with the grid even where the solution has converged; the reference coordinates are READ OFF PUBLISHED FIGURES at ±0.020, not tabulated by either paper, and the two readings are of different quantities (density vs ρv) at different resolutions, so the hull is a band of published practice and not a converged value; and there is NO EXACT SOLUTION, so a PASS means "this solver puts the shock structure where two published simulations put it", not "this solver is correct". The fourth declared rung is NOT MEASURED — uniform 1/480, ~2 h of single-core Mac time — and `sweep.py` reports it in the verdict as {n_missing} case missing from `out/` rather than dropping it; folding it in would TIGHTEN G1/G2, so these gates are reported against the looser band.'''
+
+[row.verdict]
+kind = "json"
+file = "results.json"
+path = "verdict"
+equals = "PASS"
+
+# ── the ten gate verdicts, each read beside its own declared name ────────────
+
+[row.check.gate_g1]
+log = "results.json"
+re = '(?s)"G1 primary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "[^"]*",\s*"pass": (\w+)'
+equals = "true"
+
+[row.check.gate_g2]
+log = "results.json"
+re = '(?s)"G2 secondary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "[^"]*",\s*"pass": (\w+)'
+equals = "true"
+
+# ── G1/G2: the measured points are numbers; their bands are the recorded strings
+
+[row.value.g1x]
+file = "results.json"
+path = "cases.uniform_240.primary[0]"
+gated = false
+
+[row.value.g1y]
+file = "results.json"
+path = "cases.uniform_240.primary[1]"
+gated = false
+
+[row.value.g2x]
+file = "results.json"
+path = "cases.uniform_240.secondary[0]"
+gated = false
+
+[row.value.g2y]
+file = "results.json"
+path = "cases.uniform_240.secondary[1]"
+gated = false
+
+[row.value.g1xlo]
+log = "results.json"
+re = '(?s)"G1 primary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[([0-9.]+),'
+gated = false
+
+[row.value.g1xhi]
+log = "results.json"
+re = '(?s)"G1 primary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[[0-9.]+, ([0-9.]+)\]'
+gated = false
+
+[row.value.g1ylo]
+log = "results.json"
+re = '(?s)"G1 primary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[[^]]*\], y in \[([0-9.]+),'
+gated = false
+
+[row.value.g1yhi]
+log = "results.json"
+re = '(?s)"G1 primary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[[^]]*\], y in \[[0-9.]+, ([0-9.]+)\]'
+gated = false
+
+[row.value.g2xlo]
+log = "results.json"
+re = '(?s)"G2 secondary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[([0-9.]+),'
+gated = false
+
+[row.value.g2xhi]
+log = "results.json"
+re = '(?s)"G2 secondary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[[0-9.]+, ([0-9.]+)\]'
+gated = false
+
+[row.value.g2ylo]
+log = "results.json"
+re = '(?s)"G2 secondary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[[^]]*\], y in \[([0-9.]+),'
+gated = false
+
+[row.value.g2yhi]
+log = "results.json"
+re = '(?s)"G2 secondary triple point \(uniform 1/240\)",\s*"measured": "[^"]*",\s*"band": "x in \[[^]]*\], y in \[[0-9.]+, ([0-9.]+)\]'
+gated = false
+
+# ── G3: AMR against the matched uniform run ─────────────────────────────────
+
+[row.value.g3a]
+log = "results.json"
+re = '(?s)"G3a primary triple point, AMR vs matched uniform",\s*"measured": "([0-9.]+) \('
+band_re = '(?s)"G3a primary triple point, AMR vs matched uniform",\s*"measured": "[^"]*",\s*"band": "<= ([0-9.]+) \('
+cmp = "le"
+
+[row.value.g3a_cells]
+log = "results.json"
+re = '(?s)"G3a primary triple point, AMR vs matched uniform",\s*"measured": "[0-9.]+ \(([0-9.]+) cells\)"'
+gated = false
+
+[row.value.g3b]
+log = "results.json"
+re = '(?s)"G3b secondary triple point, AMR vs matched uniform",\s*"measured": "([0-9.]+) \('
+band_re = '(?s)"G3b secondary triple point, AMR vs matched uniform",\s*"measured": "[^"]*",\s*"band": "<= ([0-9.]+) \('
+cmp = "le"
+
+[row.value.g3b_cells]
+log = "results.json"
+re = '(?s)"G3b secondary triple point, AMR vs matched uniform",\s*"measured": "[0-9.]+ \(([0-9.]+) cells\)"'
+gated = false
+
+# The band is one number stated two ways -- an absolute distance and the cell
+# count it was derived from -- and both are recorded on the same line, so both
+# are read rather than one being recomputed here.
+
+[row.value.g3_cells]
+log = "results.json"
+re = '(?s)"G3a primary triple point, AMR vs matched uniform",\s*"measured": "[^"]*",\s*"band": "<= [0-9.]+ \(([0-9.]+) cells\)"'
+gated = false
+
+# ── G4: the wall jet and the primary slip line under AMR coarsening ─────────
+
+[row.value.g4a_amr]
+log = "results.json"
+re = '(?s)"G4a wall-jet peak density, AMR vs uniform",\s*"measured": "([0-9.]+) vs '
+gated = false
+
+[row.value.g4a_uni]
+log = "results.json"
+re = '(?s)"G4a wall-jet peak density, AMR vs uniform",\s*"measured": "[0-9.]+ vs ([0-9.]+) '
+gated = false
+
+[row.value.g4a_rel]
+log = "results.json"
+re = '(?s)"G4a wall-jet peak density, AMR vs uniform",\s*"measured": "[^"]*\(rel ([0-9.]+)\)"'
+band_re = '(?s)"G4a wall-jet peak density, AMR vs uniform",\s*"measured": "[^"]*",\s*"band": "rel <= ([0-9.]+)"'
+cmp = "le"
+
+[row.value.g4b_cells]
+log = "results.json"
+re = '(?s)"G4b wall-jet peak location",\s*"measured": "dx = [0-9.]+ \(([0-9.]+) cells\)"'
+band_re = '(?s)"G4b wall-jet peak location",\s*"measured": "[^"]*",\s*"band": "<= ([0-9.]+) cells"'
+cmp = "le"
+
+[row.value.g4c_cells]
+log = "results.json"
+re = '(?s)"G4c primary slip line at x = 2.6",\s*"measured": "[^(]*\(([0-9.]+) cells\)"'
+band_re = '(?s)"G4c primary slip line at x = 2.6",\s*"measured": "[^"]*",\s*"band": "<= ([0-9.]+) cells"'
+cmp = "le"
+
+[row.value.g4d]
+log = "results.json"
+re = '(?s)"G4d primary slip-line sharpness retained",\s*"measured": "[0-9.]+ / [0-9.]+ = ([0-9.]+)"'
+band_re = '(?s)"G4d primary slip-line sharpness retained",\s*"measured": "[^"]*",\s*"band": ">= ([0-9.]+)"'
+cmp = "ge"
+
+# ── G5: the mass budget and the regrid transfer residual ────────────────────
+
+[row.value.g5a]
+log = "results.json"
+re = '(?s)"G5a discrete mass budget [^"]*",\s*"measured": "([0-9.e+-]+)"'
+band_re = '(?s)"G5a discrete mass budget [^"]*",\s*"measured": "[^"]*",\s*"band": "<= ([0-9.e+-]+)"'
+cmp = "le"
+
+[row.value.g5b]
+log = "results.json"
+re = '(?s)"G5b regrid transfer mass residual",\s*"measured": "([0-9.e+-]+) over'
+band_re = '(?s)"G5b regrid transfer mass residual",\s*"measured": "[^"]*",\s*"band": "<= ([0-9.e+-]+)"'
+cmp = "le"
+
+[row.value.n_regrids]
+file = "results.json"
+path = "cases.amr_60x2.n_regrids"
+gated = false
+
+# A declared case that is not in `out/` is reported, not dropped -- the missing
+# list IS the evidence that the fourth rung is a stated gap and not a quiet one.
+[row.agg.n_missing]
+file = "results.json"
+list = "missing"
+op = "total"
