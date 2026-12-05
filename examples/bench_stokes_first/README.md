@@ -18,8 +18,10 @@ numbers, diagnosis and a minimal reproducer in §7.
 |---|---|
 | binary | `cargo run --release --bin bench_stokes_first -- --mode {profile,thickness} ...` |
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
-| evidence | `out/json/*.json` (11 committed records, one per ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
+| evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
 | hosts | both Mac minis via `~/projects/fleet/bin/mac-run`; host recorded in every JSON |
+| second target | `out/x86/*.json` + `out/x86/compare.txt` — the same 17 levels re-run on `x86_64-unknown-linux-gnu` and compared digit for digit (§7.4). Not gated |
+| superseded | `out/superseded_ny32/` — the `ny = 32` temporal ladder and verdict table whose gate-2 FAIL this change diagnoses and fixes (§7.1). Kept as the record, not scored |
 
 ---
 
@@ -274,24 +276,83 @@ is fitted across the four levels.
 
 ### 4.2 Gate 2 — temporal order on a time-step ladder at fixed grid
 
-`ny = 32` fixed; six time steps spanning a factor of 32, `dt = T₁/k` for
-`k ∈ {120, 240, 480, 960, 1920, 3840}` (so the three sample times land on whole
-steps at every level, and the coarsest level runs at an effective CFL of ≈ 0.6).
+`ny = 16` fixed; six time steps spanning a factor of 32, `dt = T₁/k` for
+`k ∈ {60, 120, 240, 480, 960, 1920}` (so the three sample times land on whole
+steps at every level, and the coarsest level runs at an effective CFL of ≈ 0.62).
 
 The closed form **cannot** measure this. At fixed grid the `O(Δy²)` spatial error
 is independent of `dt` and dominates, so the error against `erfc` is flat down the
 ladder. `sweep.py` prints that flat column for the record and measures the
 temporal order by **self-convergence** instead: the norm of the difference between
-consecutive ladder levels, `‖u_k − u_{k+1}‖₂ / U`, fitted against `dt_k`.
+consecutive ladder levels, `d_k = ‖u_k − u_{k+1}‖₂ / U`, fitted against `dt_k`,
+with the levels ordered coarsest-`dt`-first so a converging ladder has `d_k`
+falling by about `2^p` per rung.
 
 * **band: fitted order in [2.70, 3.30] at each of the three sample times.**
   Expected value 3 (SSP-RK3).
-* Richardson orders from consecutive triples, `log₂(d_k/d_{k+1})`, are printed
-  alongside as a reference-free cross-check.
-* **WITHHELD condition, declared in advance:** if the largest consecutive
-  difference falls below `10⁻¹²` the ladder is in the f64 noise floor and no
-  temporal order is measurable; `sweep.py` then records WITHHELD with the number
-  rather than fitting a slope through round-off.
+* Richardson orders from consecutive retained triples, `log₂(d_k/d_{k+1})`, are
+  printed alongside as a reference-free cross-check.
+
+#### The per-rung noise-floor rule
+
+A self-convergence ladder has a bottom. Once two consecutive levels agree to a
+few ulp of the profile, `d_k` stops shrinking, and that rung measures f64
+arithmetic rather than SSP-RK3. **The rule below replaced an earlier one that
+tested only the largest `d_k`; it is declared here, and committed, before the
+ladder it scores was run** (commit "declare the per-rung noise-floor rule, before
+re-running"; §7.1 records what went wrong with the earlier rule and what the new
+one does to the superseded data). The threshold `10⁻¹²` is unchanged — what
+changed is that it is applied to every rung.
+
+Walking the ladder from the coarsest `dt`:
+
+1. **Round-off saturation → discard.** The first rung with `d_k < 10⁻¹²`
+   truncates the ladder: it and every finer rung are dropped, with the number
+   printed. Dropping the finer rungs too is not an extrapolation — the step count
+   only grows as `dt` falls, so a ladder cannot climb back off the floor.
+2. **A stall *above* the floor → FAIL, never a discard.** If `d_k ≥ 10⁻¹²` but
+   the decay ratio `r_k = d_{k−1}/d_k` is below **4**, the scheme has stopped
+   converging while still three decades clear of round-off. That is a real defect,
+   not arithmetic, and the gate **fails** with `r_k` and `log₂ r_k`. This is the
+   clause that stops the rule from being a way to make a bad ladder pass.
+3. **At least 3 rungs must survive**, otherwise the gate is **WITHHELD** at that
+   sample time with the count — the signal that the ladder needs a wider `dt`
+   span or a coarser grid, not a different band.
+
+`r_min = 4` is a factor-2 refinement decaying at **local order 2**, which is
+strictly *outside* the pass band, whose lower edge is 2.70. A rung can therefore
+survive the screen and still fail the gate: the screen can only remove rungs that
+have stopped converging, it cannot pull a surviving slope toward 3. The looser
+"within a few percent of the next one" test is subsumed — two differences within
+a few percent have `r_k ≈ 1`, far below 4. The rule is also deliberately
+one-sided: a rung slightly below `10⁻¹²` that happens to still be converging
+cleanly is thrown away anyway. That costs a point of the fit and can never hide a
+failure.
+
+#### Why `ny` moved from 32 to 16, in the same change
+
+Correcting the rule alone is not enough. Applied to the already-committed
+`ny = 32` ladder, it retains only **3 of 5** rungs at `t = 2 × 10⁻² s` — the bare
+minimum the rule allows — because at that grid the truncation error at the latest
+sample time is simply too close to round-off. A gate whose measurement sits one
+rung away from being undecidable is not a gate. So the ladder was given headroom:
+
+`dt_cfl` on this case is **acoustic-dominated**, not viscous-dominated —
+`main.rs::dt_cfl` gives `λ = (U + a₀)/Δx + a₀/Δy + a₀/Δz + 2ν Σ 1/h_i²`, which at
+`Δx = 1/3`, `Δz = 1`, `ν = 1` is `λ(ny) = 1406.4 + 347.1·ny + 2·ny²` s⁻¹. Halving
+`ny` therefore nearly halves `λ` and nearly doubles the stable `dt`. Doubling
+every `dt` multiplies a third-order truncation error by **8** at every rung, while
+the finest rung now takes half as many steps to `T₃` (7 680 rather than 15 360)
+and so accumulates less round-off. Both ends of the dynamic range move the right
+way. The coarsest rung stays at effective CFL 0.62 — where the old coarsest rung
+sat, 0.607 — and the span stays a factor of 32, so this is the *same ladder shifted
+upward*, not a shorter one.
+
+What `ny = 16` costs: the error of this ladder against `erfc` is four times the
+`ny = 32` figure (reported, never gated here — gate 1 is what measures spatial
+accuracy, on its own 64–512 ladder). The guards still apply at full strength, and
+the one with the least margin is `u_top/U < 10⁻⁵`, since the top cell centre moves
+from `y = 0.984` to `y = 0.969`; the measured value is in §7.2.
 
 ### 4.3 Gate 3 — momentum-thickness growth over a decade in `t`
 
@@ -352,6 +413,28 @@ Stated plainly, because a validation that hides its weaknesses is a demo.
    not its agreement with the exact solution. A time integrator that converged at
    3rd order to the wrong answer would pass gate 2 and fail gate 1; the two gates
    are only meaningful together.
+7. **Gate 2 has a bottom, and the rule that finds it is a judgement call.** The
+   per-rung floor in §4.2 is a declared threshold, not a derivation: `10⁻¹²` of
+   `U` and a decay ratio of 4 were chosen to be comfortably clear of the observed
+   round-off level and comfortably outside the pass band respectively, and a
+   different pair of numbers would retain a different number of rungs. What the
+   rule *cannot* do is turn a non-converging ladder into a pass (§4.2, clause 2),
+   and it is one-sided in the conservative direction. But a reader who wants the
+   raw ladder should read the full `d_k` list in §7.2, which is printed whether a
+   rung is retained or not.
+8. **The numbers on the round-off floor are not portable, and that is measured,
+   not assumed** (§7.4). On `x86_64-unknown-linux-gnu` every `d_k` above `10⁻¹²`
+   reproduces the `aarch64-apple-darwin` value to 3–5 significant figures, but the
+   two rungs *below* it differ by up to 53 %, and the superseded 5-rung fit at
+   `T₃` gives `2.3412` on Linux against `2.4580` on the Macs. So the *old* gate's
+   FAIL was reproducible but its failing digit was not. Everything this gate now
+   reports is from above the floor; nothing in gates 1 or 3 is affected.
+9. **`ny = 16` for gate 2 only.** The temporal ladder runs on a grid whose error
+   against `erfc` is `2.8 × 10⁻³`–`8.5 × 10⁻³` of `U`, four times the `ny = 32`
+   figure. That is irrelevant to a self-convergence measurement (the spatial error
+   is `dt`-independent and cancels in `u_k − u_{k+1}`) but it does mean gate 2's
+   grid is *not* a grid anyone would use for accuracy, and the two gates are
+   measured on different meshes.
 
 ---
 
@@ -407,57 +490,75 @@ of `1e-2`. Max-norm errors behave the same way (`1.58e-3 → 6.19e-6` at `T₃`)
 `plots/spatial_ladder.png`, whose right panel is the `η`-collapse of the
 `ny = 512` profiles onto `erfc(η)` at all three times.
 
-### Gate 2 — temporal order: **FAIL at `t = 2e-2 s`**, PASS at the other two
+### 7.1 Gate 2 on the superseded `ny = 32` ladder — the FAIL this change fixes
+
+Kept because it is the evidence, not because it is the result. The records are in
+`out/superseded_ny32/` and the verbatim verdict table of the failing run is
+`out/superseded_ny32/recheck_ny32.txt`.
 
 `ny = 32`; `dt` from `4.1667e-5 s` (effective CFL 0.6070) down to `1.3021e-6 s`
-(CFL 0.0190). The error against `erfc` is flat to 6–7 significant figures down
-the whole ladder (`1.9479e-3`, `1.1444e-3`, `6.7651e-4` at the three times), which
-is the predicted behaviour from §4.2 and confirms that the closed form cannot
-measure this gate. The self-convergence ladder:
+(CFL 0.0190). The error against `erfc` was flat to 6–7 significant figures down
+the whole ladder (`1.9479e-3`, `1.1444e-3`, `6.7651e-4` at the three times),
+which is the predicted behaviour from §4.2. The self-convergence ladder, with the
+verdict the **superseded** rule gave it:
 
-| `t` [s] | `‖u_k − u_{k+1}‖₂ / U` for the 5 consecutive pairs | fitted order | Richardson per triple | verdict |
+| `t` [s] | `d_k = ‖u_k − u_{k+1}‖₂ / U` for the 5 consecutive pairs | 5-rung fit | Richardson per triple | old verdict |
 |---|---|---|---|---|
-| 5e-3 | 1.1016e-8, 1.3583e-9, 1.6863e-10, 2.1005e-11, 2.6053e-12 | **3.0107** | 3.020, 3.010, 3.005, 3.011 | PASS |
-| 1e-2 | 1.5711e-9, 1.9506e-10, 2.4295e-11, 3.0051e-12, 3.3349e-13 | **3.0424** | 3.010, 3.005, 3.015, 3.172 | PASS |
+| 5e-3 | 1.1016e-8, 1.3583e-9, 1.6863e-10, 2.1005e-11, 2.6053e-12 | 3.0107 | 3.020, 3.010, 3.005, 3.011 | PASS |
+| 1e-2 | 1.5711e-9, 1.9506e-10, 2.4295e-11, 3.0051e-12, 3.3349e-13 | 3.0424 | 3.010, 3.005, 3.015, 3.172 | PASS |
 | 2e-2 | 2.2908e-10, 2.8529e-11, 3.5236e-12, 4.0035e-13, **3.8619e-13** | **2.4580** | 3.005, 3.017, 3.138, **0.052** | **FAIL** |
 
-**Diagnosis.** At `T₃` the last two consecutive differences are `4.0035e-13` and
-`3.8619e-13` — equal to within 3.5 %, giving a Richardson order of `0.052`. The
-ladder has run into a floor, and the floor is round-off: the profile values are
-`O(10⁻³)`, the difference being normalised by `U = 10⁻³`, so `3.9e-13` is an
-absolute velocity difference of `3.9e-16 m/s`, which is a few ulp of `10⁻³`
-accumulated over the 15 360 steps (× 3 RK stages) the finest level takes to reach
-`T₃`. The three *resolved* triples at that same time give `3.005`, `3.017`,
-`3.138` — third order, exactly as at the earlier times. So what fails is the
-five-point least-squares fit, which happily averages one saturated rung in with
-four good ones.
+**What went wrong.** At `T₃` the last two differences were `4.0035e-13` and
+`3.8619e-13` — equal to within 3.5 %, a Richardson order of `0.052` for that
+pair. `3.9e-13` of `U` is an absolute velocity difference of `3.9e-16 m/s`, a few
+ulp of the `O(10⁻³)` profile accumulated over the 15 360 steps × 3 RK stages the
+finest level takes to reach `T₃`. The three *resolved* triples at that same time
+gave `3.005`, `3.017`, `3.138` — third order, as at the earlier times. What failed
+was the five-point least-squares fit, which averaged one rung of f64 arithmetic in
+with four rungs of SSP-RK3.
 
-**The declared WITHHELD rule did not catch it, and that is the real finding.**
-§4.2 declared a floor test on the *largest* consecutive difference
-(`2.2908e-10` here, far above `1e-12`), not a per-rung test. The correct rule is
-per-difference — drop any rung whose difference is within a few percent of the
-next one, or require `d_k / d_{k+1} > 4` before including the pair — and it would
-have made this a 3-rung PASS at `T₃` rather than a 5-rung FAIL. **That change is
-not being made in this PR**, because changing the gate after seeing the number is
-band-fitting, which is an automatic rejection in this repo. It is written up as a
-FOLLOWUP, where the corrected rule can be declared before it is applied.
+**And the declared floor test said nothing**, because it tested only the *largest*
+difference — `2.2908e-10` at `T₃`, three decades above the `10⁻¹²` floor. A rule
+that looks only at the top of a ladder cannot see the bottom of it. That is the
+defect this change repairs, in the benchmark's own measurement; no crate was
+touched then and none is touched now.
 
-**Minimal reproducer** (two runs plus six lines of Python; ~3 s total):
+**Minimal reproducer of the floor itself** (two runs plus six lines of Python;
+~3 s total; `ny = 32`, i.e. the superseded grid):
 
 ```bash
 cargo build --release --bin bench_stokes_first
 for k in 960 1920 3840; do
   ./target/release/bench_stokes_first --mode profile --ny 32 --steps-t1 $k \
-      --out /tmp/stokes_k$k.json
+      --out "$TMPDIR/stokes_k$k.json"
 done
 python3 -c '
-import json, math
-def u(k): return json.load(open(f"/tmp/stokes_k{k}.json"))["profiles"][2]["u"]  # [2] = T3
+import json, math, os
+T = os.environ["TMPDIR"]
+def u(k): return json.load(open(f"{T}/stokes_k{k}.json"))["profiles"][2]["u"]  # [2] = T3
 def d(a, b): return math.sqrt(sum((x-y)**2 for x, y in zip(u(a), u(b))))/len(u(a))**0.5/1e-3
-print("d(960,1920) =", d(960, 1920))     # 4.0035e-13
-print("d(1920,3840) =", d(1920, 3840))   # 3.8619e-13  <- same number: round-off floor
+print("d(960,1920) =", d(960, 1920))     # 4.0035e-13 (aarch64), 3.8529e-13 (x86_64)
+print("d(1920,3840) =", d(1920, 3840))   # 3.8619e-13 (aarch64), 5.9020e-13 (x86_64)
 print("ratio =", d(960,1920)/d(1920,3840), "(third order would give 8)")'
 ```
+
+**What the corrected rule of §4.2 does to this same data**, as a check that the
+rule is a measurement fix and not a band move. Re-scoring the committed
+`out/superseded_ny32/` records, unchanged, with the new per-rung screen:
+
+| `t` [s] | rungs retained | discarded because | corrected fit | verdict |
+|---|---|---|---|---|
+| 5e-3 | 5 of 5 | — | **3.0107** | PASS |
+| 1e-2 | 4 of 5 | rung 5 = 3.3349e-13 < 1e-12 | **3.0096** | PASS |
+| 2e-2 | 3 of 5 | rung 4 = 4.0035e-13 < 1e-12 | **3.0113** | PASS |
+
+Three third-order numbers inside `[2.70, 3.30]` with nothing else altered, which
+is the point: the ladder was always third order, the reduction was reading its
+floor. But note the last row — **3 of 5 rungs is the bare minimum §4.2 allows**,
+and one more sample time or one more decade of `t` would have pushed it to
+WITHHELD. That is why the ladder was also re-shaped (`ny = 32 → 16`, `k` shifted
+down by a factor of 2), and the gated result below is from the re-shaped ladder,
+not from this re-scoring.
 
 ### Gate 3 — momentum-thickness growth: **PASS**
 
@@ -489,6 +590,60 @@ not a substitute for the Mach sweep that weakness asks for.
 
 ---
 
+### 7.4 Second target: `x86_64-unknown-linux-gnu`
+
+Every committed number of this benchmark's predecessor came from
+`aarch64-apple-darwin`, and the number that made it FAIL (`3.8619e-13` of `U`)
+sat on the f64 round-off floor — exactly the kind of value that differs on a
+target with different FMA contraction and a different libm. So all 17 ladder
+levels were re-run on elizabeth-hpc (`x86_64-unknown-linux-gnu`, release,
+`rustc` from the same workspace, via `x86_crosscheck.sh`) and compared digit for
+digit. Records in `out/x86/`, table in `out/x86/compare.txt`, regenerated by
+`x86_compare.py`. **None of it is gated** — `sweep.py` scores `out/json/` only.
+
+**Above the floor, everything reproduces.**
+
+| quantity | `aarch64-apple-darwin` | `x86_64-unknown-linux-gnu` |
+|---|---|---|
+| gate 1, rel. `L2` at `ny = 64…512`, `T₁` | 4.783656e-4, 1.190785e-4, 2.973795e-5, 7.432511e-6 | **identical to 7 s.f.** |
+| gate 1, fitted spatial order, `T₁/T₂/T₃` | 2.0026 / 2.0013 / 2.0004 | **2.0026 / 2.0013 / 2.0004** |
+| gate 1, worst disagreement over all 12 `L2` values | — | 4e-7 relative (one ulp-level digit, `ny = 512` at `T₃`: 2.628820e-6 vs 2.628819e-6) |
+| gate 3, `θ` exponent / worst `\|θ/θ_exact − 1\|` | 0.499969 / 8.4325e-5 | **0.499969 / 8.4325e-5** |
+| gate 3, `δ₁` exponent (not gated) | 0.500044 | **0.500044** |
+
+**On the floor, it does not — and that is the finding.** On the superseded
+`ny = 32` ladder at `T₃`:
+
+| rung | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| aarch64 `d_k` | 2.2908e-10 | 2.8529e-11 | 3.5236e-12 | 4.0035e-13 | 3.8619e-13 |
+| x86_64 `d_k` | 2.2908e-10 | 2.8538e-11 | 3.5380e-12 | 3.8529e-13 | **5.9020e-13** |
+| relative difference | 7e-7 | 3e-4 | 4e-3 | 3.8 % | **53 %** |
+
+The three rungs above `10⁻¹²` agree to 7, 4 and 3 significant figures; the two
+below it disagree by 3.8 % and **53 %**, and on `x86_64` the finest pair's
+Richardson order is `−0.615` — the difference *grows* as `dt` falls, which is not
+a thing a convergent scheme does and is unambiguous evidence of arithmetic noise.
+So the superseded gate's **FAIL reproduced but its failing digit did not**: the
+5-rung fit at `T₃` gives **2.3412** on `x86_64` against **2.4580** on the Macs,
+both outside `[2.70, 3.30]`, neither a number worth quoting. The corrected
+per-rung rule discards those rungs on both targets and returns **3.0113**
+(aarch64) and **3.0084** (x86_64).
+
+Two non-gated diagnostics also sit on the floor and differ by an order of
+magnitude between targets, recorded here so nobody mistakes them for physics:
+`max |ΔT|` is `6.79e-11 K` on aarch64 against `4.78e-10 K` on x86_64, and
+`max |Δρ|/ρ₀` is `1.99e-14` against `1.47e-12`. Both are round-off-level
+excursions from a quiescent state at `M ≈ 3e-6`; neither is gated, and §5
+weakness 1 already says why they exist.
+
+**Conclusion.** The divergence between the two targets is confined entirely to
+quantities below `10⁻¹²` of `U`. Nothing in gate 1 or gate 3 is affected, and
+after the §4.2 rule nothing gate 2 reports comes from there either. The practical
+consequence is recorded as §5 weakness 8.
+
+---
+
 ## 8. Reproducing
 
 ```bash
@@ -496,6 +651,14 @@ not a substitute for the Mach sweep that weakness asks for.
 # bucket of cases concurrently on that Mac, then pulls out/json/ back and
 # re-checks every gate. This is how the committed numbers were produced.
 python3 examples/bench_stokes_first/sweep.py --run
+
+# The second-target cross-check of §7.4: re-runs the gate-1 ladder, BOTH
+# temporal ladders (the gated ny = 16 one and the superseded ny = 32 one) and
+# the thickness case on this host, into out/x86/, then prints the comparison.
+# Nothing it writes is gated. On elizabeth-hpc put the first line on the queue
+# (`qsub -N stokes-x86 -q build -- ...`) rather than in the foreground.
+./examples/bench_stokes_first/x86_crosscheck.sh
+python3 examples/bench_stokes_first/x86_compare.py
 
 # Anywhere that can build the workspace: run all 11 cases here, sequentially,
 # with plain cargo. No Mac, no mac-run. This is the form validation/manifest.toml
