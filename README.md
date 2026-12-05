@@ -70,7 +70,9 @@ limits attached. The declarative source of truth is
 [`validation/manifest.toml`](validation/manifest.toml) — reference, pass band,
 last measured value and known weakness for every entry — and
 [`examples/VALIDATION.md`](examples/VALIDATION.md) is the index.
-[`validation/run.sh`](validation/run.sh) runs the set.
+[`validation/run.sh`](validation/run.sh) runs the set. Verification of the test
+machinery itself — rather than of the physics — is in
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md).
 
 Following DIRT's split, an entry is a **validation** only if it compares against
 something this repo did not produce; a check that only compares the code to
@@ -107,6 +109,15 @@ A third, [`bench_cfl_consistency`](examples/bench_cfl_consistency/), pins the tw
 CFL code paths to the same `dt` on the same mesh (it needs p4est, but not an MPI
 launcher) — it is the same binary as the validation of the same name above, so
 `run.sh` invokes it once and reads both verdicts from that one run.
+
+[`bench_verification`](examples/bench_verification/) adds the three
+exact-invariant gates the rest of the suite rests on — free-stream preservation
+over 1000 steps on the uniform mesh and across p4est 2:1 refinement jumps,
+discrete conservation of mass/momentum/energy in a closed box for HLLC, Rusanov
+and MUSCL, and rank-count invariance of the isentropic vortex at 1/2/4 ranks —
+written up with evidence tier, pass band and weakness per entry in
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md). Its first two gates are
+`smoke` and need neither MPI nor p4est.
 
 **Demos — not validations.** [`sod_shock_tube`](examples/sod_shock_tube/) and
 [`config_driven`](examples/config_driven/) run the end-to-end path and write

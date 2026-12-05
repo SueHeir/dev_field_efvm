@@ -1,0 +1,14 @@
+gate,case,metric,value,band,status
+rank_invariance,np1,cells_owned,4096.0,,PASS
+rank_invariance,np2,cell_labels_identical,4096.0,,PASS
+rank_invariance,np2,max_rel_field_deviation,3.3308446289125476e-15,1e-12,PASS
+rank_invariance,np2,bitexact_component_frac,0.346240234375,,PASS
+rank_invariance,np2,rel_l1_error_disagreement,1.0491716517706256e-14,1e-12,PASS
+rank_invariance,np2,rel_final_time_disagreement,0.0,1e-12,PASS
+rank_invariance,np2,halo_recv_cells,256.0,,PASS
+rank_invariance,np4,cell_labels_identical,4096.0,,PASS
+rank_invariance,np4,max_rel_field_deviation,4.758103428918591e-15,1e-12,PASS
+rank_invariance,np4,bitexact_component_frac,0.3369140625,,PASS
+rank_invariance,np4,rel_l1_error_disagreement,1.2691592561741438e-14,1e-12,PASS
+rank_invariance,np4,rel_final_time_disagreement,1.4240021269791832e-16,1e-12,PASS
+rank_invariance,np4,halo_recv_cells,512.0,,PASS

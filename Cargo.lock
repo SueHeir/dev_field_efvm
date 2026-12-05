@@ -140,6 +140,7 @@ dependencies = [
  "cfd_output",
  "cfd_riemann",
  "cfd_state",
+ "cfd_test_harness",
  "field_core",
  "grass_app",
  "grass_mpi",
@@ -154,6 +155,10 @@ version = "0.1.0"
 dependencies = [
  "field_core",
 ]
+
+[[package]]
+name = "cfd_test_harness"
+version = "0.1.0"
 
 [[package]]
 name = "cfg-if"
@@ -643,6 +648,7 @@ dependencies = [
  "cfd_riemann",
  "cfd_solver",
  "cfd_state",
+ "cfd_test_harness",
  "field_amr",
  "field_core",
  "field_p4est",
