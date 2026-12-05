@@ -542,6 +542,14 @@ def write_index():
         # step with validation/manifest.toml. This row records a deliberate FAIL: see
         # the manifest entry for why a known-FAIL benchmark is not in validation/run.sh.
         "| [bench_carbuncle](bench_carbuncle/README.md) | analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk \u00a72.4 carbuncle; Kitamura 2/1/0 grade) | full (17 cases, both Macs) | **FAIL recorded, by design** \u2014 Rusanov PASSes all 5 of its gated points (1 duct + 4 cylinder); HLLC FAILs the duct (Dmax 4.86e-1 vs band 1e-2) and carbuncles at 40 cells/D at M=10 and M=20 (P = 3.24 / 4.02 cells vs band 1.0); MUSCL-HLLC FAILs the duct and goes non-physical on all 4 cylinder points. 15 gated, 8 not PASS. |",
+        # bench_billig_standoff owns its own README, tables and figures
+        # (examples/bench_billig_standoff/sweep.py graph generates all three from
+        # the committed data/case_*.{csv,json}), so this script carries only its
+        # index row. Keep the row in step with validation/manifest.toml. This row
+        # records a WITHHELD: the benchmark reported no standoff value because
+        # the front carbuncles. A WITHHELD IS NOT A PASS and must never be
+        # summarised as one.
+        "| [bench_billig_standoff](bench_billig_standoff/README.md) | empirical correlation (Billig 1967 Eq. (3), read from the primary PDF; the standoff fit is Ambrosio \u0026 Wortman's, reprinted by Billig) | full (6 cases, ONE Mac mini) | **WITHHELD, no value reportable** \u2014 the M = 6 ladder is non-monotone (\u0394/R 0.6369/0.5532/0.6067/0.5827 vs Billig 0.4395) because the front carbuncles: roughness over each case's OWN measured locator floor goes 1.27x/3.61x/4.26x/32.49x and front asymmetry 1.2e-6/0.043/2.762/7.016 cells (tol 0.5) at R/\u0394x = 10/20/40/80, onset between 40 and 80 cells/D. R/\u0394x = 80 also hit its 3600 s cap at 9.9 of 10 flow-throughs; that is not the load-bearing reason. MUSCL-HLLC went non-physical; Rusanov ran clean. |",
         "",
         "## Verifications (self-consistency, not physical validation)",
         "",

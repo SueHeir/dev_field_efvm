@@ -110,9 +110,26 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
+  # NOT RUN HERE EITHER, deliberately: the `billig_standoff_m6` entry
+  # (examples/bench_billig_standoff, the Billig/Ambrosio-Wortman bow-shock
+  # standoff at M = 6 on a four-grid ladder). Its declared, reproduced result is
+  # WITHHELD -- the front carbuncles from 80 cells/D upward, so the ladder is
+  # non-monotone and no standoff value is reportable -- and `sweep.py graph`
+  # exits 0 on a WITHHELD because a WITHHELD is evidence, not a harness error.
+  # Wiring it in would print "ALL VALIDATIONS PASSED" over a benchmark that
+  # reported no number. It also needs ONE Mac mini and ~1 h of wall clock for
+  # six cases (run.sh's heaviest current gate is ~25 min serial), and its
+  # aggregation step needs numpy + matplotlib from $BENCH_PYTHON. Its per-case
+  # verdicts are committed as examples/bench_billig_standoff/data/case_*.json
+  # and its README tables and six figures regenerate from those alone. Run it on
+  # demand, on ONE host:
+  #   python3 examples/bench_billig_standoff/sweep.py start --hosts mini-2 --jobs 6
+  #   BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
+  #       examples/bench_billig_standoff/sweep.py graph
+
+  # Those two are the ONLY manifest entries run.sh skips by design; both are
+  # flagged there with `run_by_run_sh = false`, so the two files can be checked
+  # against each other without reading these comments.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
