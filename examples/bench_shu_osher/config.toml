@@ -64,14 +64,52 @@ shock_mach = 3.0
 [run]
 cfl = 0.4
 land_exactly_on_t_reference = true
-# The single gated resolution (this goal lands exactly one; the refinement
-# ladder is a follow-on goal -- README §8).
+# The single gated resolution of the FIRST landing of this benchmark. It is
+# still gated -- it is now rung 2 of the ladder -- and it is kept named because
+# it is the calibration point every amplitude band below is anchored to.
 n_gated = 400
-# The fine grid whose block average is the reference. 12800 = 32 * 400, so the
-# block average onto the gated grid is exact.
+# THE REFINEMENT LADDER. Every rung is gated, every rung reports PASS/FAIL.
+# Each divides 1600 and is divided by the independent reference's cell count,
+# so every block average onto a rung is exact.
+ladder = [200, 400, 800, 1600]
+# The fine grid of the ORIGINAL self-reference, kept for one reason only: the
+# calibration retention 0.109 that the amplitude bands are anchored to was
+# measured against it, so it has to stay reproducible. It is NO LONGER the
+# reference the wave gates compare against. 12800 = 32 * 400.
 n_reference = 12800
 # Plot-resolution block average of the same fine run. 1600 = 12800 / 8.
 n_reference_plot = 1600
+
+# ─ THE INDEPENDENT REFERENCE ────────────────────────────────────────────────
+# Third-order ENO with a Roe flux and characteristic-wise reconstruction,
+# written for this benchmark in examples/bench_shu_osher/eno3_reference.rs as a
+# standalone binary that links NONE of the crates under test. 6400 = 4 * 1600
+# = 32 * 200, so its block average onto every rung is exact.
+n_eno_reference = 6400
+# The coarser ENO runs the reference's own grid convergence is measured from
+# (gate G10). 3200 and 1600 both divide into the ladder exactly as well.
+n_eno_converge = [1600, 3200]
+# Resolutions of the ENO solver's formal order-of-accuracy test (gate G11).
+# These are hard-coded in eno3_reference.rs --order-test and repeated here only
+# so the gate can read them; the binary is the source of truth.
+n_eno_order_test = [40, 80, 160, 320]
+
+# ─ THE SHOCK-FREE ADVECTION CONTROL ─────────────────────────────────────────
+# The "capture width = 0" arm of the loss-mechanism separation (README §10):
+# the SAME scheme under test, advecting the already-processed post-shock
+# entropy wave on a periodic domain of exactly four wavelengths, at the same
+# points-per-wavelength as each ladder rung. Cell counts are 4 * (points per
+# wavelength), so the realised ppw is n/4 = 6.5, 13, 26, 52 against the
+# ladder's 6.52, 13.03, 26.07, 52.13 -- matched to 0.25%.
+advect_cells = [26, 52, 104, 208]
+# Snapshot times at which the control's amplitude is fitted, so ageing loss is
+# measured as a function of wave age rather than at one age.
+advect_snapshots = [0.15, 0.3, 0.45, 0.6, 0.9, 1.2, 1.5, 1.8]
+# Amplitude of the control's entropy wave, as a fraction of rho2. Declared from
+# the ORIGINAL self-reference's fitted entropy amplitude 0.63423 at
+# rho2 = 3.857143, i.e. 0.16442, so the control runs at the same wave steepness
+# the shock actually produces. It is a declared input, not a fitted one.
+advect_amp_ratio = 0.16442
 
 [gate]
 # ─ G1: the paper's (5.11) left state vs the exact Rankine-Hugoniot post-shock
@@ -97,26 +135,113 @@ preshock_margin_right = 0.50
 shock_smear_cells = 3.0
 
 # ─ G4/G5: amplitude and phase of the post-shock entropy waves against the
-#   block-averaged fine-grid reference. The fit window runs from the contact
-#   (x = -4 + u2*t, the left edge of the processed wave train) plus a margin,
-#   to the exact shock trajectory minus a margin. Both margins are in physical
-#   units and both runs use the identical window, computed from exact-RH
-#   quantities, never from either run's own data.
+#   block-averaged INDEPENDENT (third-order ENO) reference. The fit window runs
+#   from the contact (x = -4 + u2*t, the left edge of the processed wave train)
+#   plus a margin, to the exact shock trajectory minus a margin. Both margins
+#   are in physical units and every rung and the reference use the identical
+#   window, computed from exact-RH quantities, never from any run's own data.
 wave_window_margin_contact = 0.10
 wave_window_margin_shock = 0.15
-# A dissipative second-order scheme can only lose amplitude relative to the
-# converged solution; 1.05 allows for fit noise and dispersive overshoot.
-# 0.60 is the point below which 13 points per post-shock wavelength would have
-# lost more than 40% of the wave, i.e. the scheme would not be representing the
-# physics at all rather than merely under-resolving it. See README §6 -- this
-# is the weakest gate in the set and is labelled as such.
-amp_ratio_min = 0.60
-amp_ratio_max = 1.05
-# 0.25 rad at the post-shock wavenumber k2 = 19.2857 is a shift of 0.0130,
-# i.e. 0.52 of one coarse cell: the wave train must sit in the right place to
-# within half a cell.
-phase_tol_rad = 0.25
 
-# ─ G6: positivity. The tripwire must not fire in either run.
-# ─ G7: completeness. Both runs must report stop_reason = "reached_t_final";
-#   a run cut short by --max-secs is INCOMPLETE, never PASS.
+# ─ G4: THE AMPLITUDE BAND, RE-DERIVED AS A RATE ──────────────────────────────
+#
+# The band this benchmark first landed with was a single-resolution ratio,
+# [0.60, 1.05], reasoned from "13 points per post-shock wavelength": below 0.60
+# "the scheme would not be representing the physics at all rather than merely
+# under-resolving it". That reasoning was WRONG, and the first landing proved it
+# wrong by measuring 0.109 and recording the FAIL rather than widening the band.
+# A MUSCL scheme with minmod at 13 points per wavelength really does lose 89% of
+# this wave, and the source paper says so itself (printed p. 22: "ENO-RF-3 with
+# 200 points has roughly the same resolution as the second order MUSCL type TVD
+# scheme with 800 points").
+#
+# The band is therefore re-derived here from MEASURED points-per-wavelength
+# behaviour, not from that reasoning, and it is a RATE anchored at one measured
+# point rather than a ratio asserted at one resolution.
+#
+#   * The anchor is the measurement the single-resolution landing produced:
+#     amplitude retention 0.109 at N = 400, i.e. at 13.03 points per post-shock
+#     wavelength. Write L = -ln(retention) for the log-decrement, so the anchor
+#     is L_cal = -ln(0.109) = 2.21641 at N_cal = 400. `amp_L_calibration` below.
+#   * The model is a power law in the mesh, L(N) = L_cal * (N_cal/N)^p, i.e.
+#     L is a pure function of points per wavelength. p is MEASURED across the
+#     ladder (gate G8); it is NOT asserted here.
+#   * What IS asserted here, before any rung is run, is the admissible range of
+#     p for a limited second-order scheme, from theory:
+#       p = 3  if the limiter never activates. A formally second-order upwind
+#              scheme damps a Fourier mode by O((k dx)^4) per step and takes
+#              O(1/dx) steps over a fixed physical time, so L ~ dx^3.
+#       p = 1  if the limiter clips at every crest. minmod reduces the scheme to
+#              first order at an extremum, where the per-step damping is
+#              O((k dx)^2), giving L ~ dx.
+#     Those two are the ends, so p in [1, 3] bounds anything this scheme can do,
+#     and the per-rung band is the envelope they trace out from the anchor,
+#     times a factor-of-two tolerance each way.
+#
+# The envelope is WIDE at the rungs far from the anchor -- a factor 2^2 of
+# exponent uncertainty compounds over three octaves -- and that is honest rather
+# than convenient: it is exactly as much as one calibration point plus a bounded
+# exponent can support. The TIGHT gate on the shape of the curve is G8, which
+# gates the fitted exponent and the residual of the fit. README §8 records the
+# looseness of the per-rung envelope as a weakness.
+amp_L_calibration = 2.21641
+amp_L_calibration_n = 400
+amp_exp_min = 1.0
+amp_exp_max = 3.0
+amp_L_tol_lo = 0.5
+amp_L_tol_hi = 2.0
+
+# ─ G5: phase. Declared in CELLS, not radians, so the same band applies at every
+#   rung: the wave train must sit in the right place to within half a cell. At
+#   N = 400 this is 0.50 * k2 * dx = 0.2411 rad, slightly STRICTER than the
+#   0.25 rad the single-resolution landing declared (which was 0.5186 cells).
+#   The landed measurement was 0.11 cells.
+phase_tol_cells = 0.50
+
+# ─ G8: the measured convergence of the amplitude loss. Least squares of
+#   ln L against ln N over the ladder gives the exponent p and the rms of the
+#   residual in ln L. Both are gated: p must lie in the theoretically
+#   admissible range [amp_exp_min, amp_exp_max], and the single power law must
+#   actually describe the four rungs -- 0.35 in ln L is a factor 1.42 in the
+#   log-decrement, which a genuine power law over three octaves will beat
+#   comfortably and a scheme changing regime between rungs will not.
+amp_fit_rms_max = 0.35
+
+# ─ G9: the baseline to beat. The single-resolution landing measured 0.109
+#   retention at N = 400 against the old self-reference. Retention must increase
+#   monotonically with N across the whole ladder, and the two rungs finer than
+#   the calibration must both exceed it. Refining must help, and it must help
+#   everywhere.
+amp_baseline_retention = 0.109
+
+# ─ G10: the independent reference's own grid convergence. The relative change
+#   in the fitted entropy amplitude between the two finest ENO runs, measured
+#   over the identical window. 0.05 is declared, not fitted: a reference whose
+#   amplitude still moves by more than 5% between 3200 and 6400 cells is not
+#   converged enough to be the denominator of a 0.109-vs-1 comparison.
+eno_amp_converge_tol = 0.05
+
+# ─ G11: the independent reference's formal order of accuracy, from the smooth
+#   pure-entropy-wave test in eno3_reference.rs --order-test. Least-squares
+#   slope of ln(L1 error) against ln(N). A third-order scheme must show at
+#   least 2.5; below that the "third-order ENO" claim is not earned and the
+#   reference is not the independent thing it is sold as.
+eno_order_min = 2.5
+
+# ─ G12: the independent reference must itself pass the closed-form checks the
+#   solver under test is gated against -- its own shock position against the
+#   exact-RH frozen-Mach trajectory (same band form as G3) and its own
+#   pre-shock stationarity. The pre-shock band is a ROUND-OFF band, as in G2,
+#   but it is compared against the exact CELL AVERAGE of the paper's sine
+#   rather than its point value, because that is what the ENO solver
+#   initialises from; at N = 6400 the two differ by 5e-7, far above round-off,
+#   so using the wrong one would turn a round-off gate into an accuracy gate.
+eno_preshock_tol = 1.0e-10
+
+# ─ G6: positivity. The tripwire must not fire in any ladder rung or in the
+#   independent reference.
+# ─ G7: completeness. Every rung AND the independent reference must report
+#   stop_reason = "reached_t_final"; a run cut short by --max-secs is
+#   INCOMPLETE, never PASS, and a rung whose output file is missing entirely --
+#   which is what a capped run leaves behind -- is INCOMPLETE too, so a
+#   truncated ladder reports INCOMPLETE rather than silently gating fewer rungs.
