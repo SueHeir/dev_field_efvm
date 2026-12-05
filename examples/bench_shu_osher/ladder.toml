@@ -28,12 +28,35 @@
 #  If e = 0, this is a pure Mach = 3 shock moving to the right. We take
 #  e = 0.1."
 #
-# gamma = 1.4 is inherited from EXAMPLE 6, equation (5.8b), p. 21: "gamma = 1.4
-# is used."
+# gamma = 1.4 is inherited from EXAMPLE 6, from the sentence that closes the
+# equation group (5.8a,b,c) -- "gamma = 1.4 is used." -- printed p. 20. The
+# figure legends for this example cite the equation set as "(5.8a,b)", which is
+# how it is referred to below.
 #
-# Output time t = 1.8 is the paper's own, from the Figure legends for Figures
-# 46-52 (pp. 28-29), e.g. "Figure 46: ENO-RF-3, (5.8a,b)-(5.11), 200 points,
-# t = 1.8, density".
+# Output time t = 1.8 is the paper's own, from the legends for Figures 46-52 in
+# the List of Figures, printed p. 31, e.g. "Figure 46: ENO-RF-3,
+# (5.8a,b)-(5.11), 200 points, t = 1.8, density".
+#
+# THE THREE PAGE NUMBERS ABOVE WERE RE-VERIFIED AGAINST THE PRIMARY SOURCE on
+# 2026-12-05, directly in the NTRS full text (the URL above), by locating the
+# report's own printed page markers around each quotation:
+#
+#   marker  line in the NTRS .txt   what follows it
+#   -20-    1645                    eq. (5.8a,b,c) and "gamma = 1.4 is used."
+#   -21-    1778  (OCR'd "-Ll-")    eq. (5.9a,b), Examples 6-7
+#   -22-    1870                    EXAMPLE 8 and eq. (5.11)
+#   -31-    2563                    the Figure 46-52 legends
+#   -33-    2720                    (the legend block ends before here)
+#
+# A marker precedes the page it labels, which is fixed by the -22-/EXAMPLE 8
+# pair above. TWO OF THE THREE CITATIONS IN THIS FILE WERE WRONG before that
+# check and are corrected here: gamma was cited to "equation (5.8b), p. 21"
+# (the sentence is on p. 20, and it follows (5.8c), not (5.8b)), and the figure
+# legends were cited to "pp. 28-29" (they are on p. 31). Neither error touched a
+# number -- gamma = 1.4 and t = 1.8 are quoted correctly and are what ran -- but
+# a page citation a reader cannot follow is not a citation, and the
+# single-resolution arm beside this one had both pages right, so the two arms
+# disagreed in the repo. They now agree, and they agree with the source.
 #
 # NOTE ON THE AMPLITUDE -- SETTLED BY THE PAPER'S OWN FIGURE, NOT BY THE TEXT.
 # The source states the initial condition twice and the two disagree. Eq. (5.11)
@@ -56,8 +79,32 @@
 # This arm's first attempt ran e = 0.1 on the strength of the text alone and
 # recorded the discrepancy as an open question. That was superseded, not merely
 # re-opinioned: the digitizer is a measurement of the primary source and it
-# answers the question the open note was holding. Every number this arm reports
-# was re-measured at e = 0.2; none was carried over.
+# answers the question the open note was holding.
+#
+# THIS PARAGRAPH USED TO CLAIM "Every number this arm reports was re-measured at
+# e = 0.2; none was carried over." THAT CLAIM WAS FALSE, and is corrected here
+# rather than quietly deleted, because the correction is the reason the numbers
+# in README-ladder.md moved. `epsilon` was changed to 0.2 in this file, but the
+# case JSONs committed beside it were never re-run: every one of them still held
+# a solution with a pre-shock density wave of amplitude 0.0996, i.e. e = 0.1.
+# Measured directly, 2026-12-05, on the predecessor's own committed evidence
+# (recovered from the pre-merge tip 92cf559, whose contents a later merge
+# dropped): in `muscl_minmod_N200.json` the last twenty pre-shock cells ran
+# min rho 0.9005 / max rho 1.0996, half-range 0.0996. The same cells of the
+# re-run below give 0.8009 / 1.1993, half-range 0.1992. So the committed
+# evidence and the committed configuration disagreed by exactly the factor of
+# two that separates the paper's text from the paper's figure, and the reference
+# amplitude A_ref the whole of G3 is scored against was therefore reported at
+# half its value for the declared problem (0.6714 against 1.3593).
+#
+# The entire matrix below -- all 14 cases, the timing probe, the gate log and
+# the four plots -- was re-measured at e = 0.2 on 2026-12-05 on mini-2, and
+# nothing is carried over from the e = 0.1 run. Both FAILs survive the
+# correction and no band was touched; what changed is that the numbers now
+# describe the problem this file declares. The lesson is the one the registry
+# discipline already encodes: a claim that a number was re-measured is worth
+# nothing next to a committed artefact that can be checked, which is why the
+# pre-shock half-range above is quoted from the JSONs rather than asserted.
 #
 # The declared bands below are NOT re-tuned for the change. Both gated
 # quantities are dimensionless -- an observed order, and an amplitude RATIO

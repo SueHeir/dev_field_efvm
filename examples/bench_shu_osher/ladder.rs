@@ -5,7 +5,8 @@
 //! Shu and Stanley Osher, "Efficient implementation of essentially
 //! non-oscillatory shock-capturing schemes, II", J. Comput. Phys. 83 (1989)
 //! 32-78, DOI 10.1016/0021-9991(89)90222-2, Section 5 EXAMPLE 8, eq. (5.11),
-//! with gamma = 1.4 from eq. (5.8b) and t = 1.8 from the Figure 46-52 legends —
+//! with gamma = 1.4 from the "gamma = 1.4 is used." sentence closing eq. (5.8a,b,c),
+//! printed p. 20, and t = 1.8 from the Figure 46-52 legends, printed p. 31 —
 //! and not out of the fleet's `benchmarks.csv`. See `ladder.toml` for the
 //! verbatim quotations and for which edition of the text was actually read.
 //!
@@ -850,7 +851,7 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
 
     println!("=== Shu & Osher (1989) Mach-3 shock / sine density wave, t = {} ===", cfg.f("problem.t_reference"));
     println!("source: J. Comput. Phys. 83 (1989) 32-78, DOI 10.1016/0021-9991(89)90222-2,");
-    println!("        Sec. 5 EXAMPLE 8 eq. (5.11); gamma from eq. (5.8b); t from the Fig. 46-52 legends.");
+    println!("        Sec. 5 EXAMPLE 8 eq. (5.11), printed p. 22; gamma = 1.4 from the sentence\n        closing eq. (5.8a,b,c), printed p. 20; t = 1.8 from the Fig. 46-52 legends, printed p. 31.");
     println!("evidence tier: CROSS-CODE WITH A SELF-GENERATED REFERENCE.");
     println!("  A reference produced by this same code tests CONVERGENCE and NUMERICAL");
     println!("  DISSIPATION. It does NOT test correctness of the scheme: a consistent but");
