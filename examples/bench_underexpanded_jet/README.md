@@ -65,6 +65,80 @@ reference itself: Crist et al. used two external geometries (a flush 180° face
 and a 60° cone) and report "Two different nozzle lip geometries were used with
 no resultant change in Mach disk location."
 
+### Positivity-admissible slope guard, and why this case needs one
+
+`cfd_solver::compute_slopes_system` limits the slope of each **conserved**
+variable independently with a TVD limiter, and its own doc comment is explicit
+that it "does not re-check the reconstructed face value, so it is stable rather
+than provably monotone". Bounding `rho`, `rho u` and `rho E` separately does not
+bound the nonlinear function of them that the Riemann solver actually needs:
+
+    p = (gamma - 1) (rho E - |m|^2 / (2 rho))
+
+On this jet's centreline the Mach number reaches 9-14, where
+`p / (rho u^2) = 1/(gamma M^2)` is a few parts in a thousand: the pressure is the
+small difference of two large numbers. A perfectly TVD slope in each conserved
+component is then easily large enough to make that difference negative at a face,
+which hands HLLC a state with `p < 0`.
+
+**That is not hypothetical here; it is what the first pass of this benchmark
+did.** `p0/pa = 100` at `D*/h = 12` and *every* run at `p0/pa = 1000` and `5000`
+ended with `rho` and `p` non-finite in every cell, while the coarser, lower-Mach
+runs at the same CFL were fine. Finer mesh and higher pressure ratio both make
+the slope larger relative to the pressure, which is the signature of this failure
+and not of a timestep that is too large.
+
+So `case.rs` adds a guard as a system of its own, registered in `PreFlux`
+immediately after the slopes are built. For every local cell and each axis
+independently it finds the largest `theta` in `[0, 1]` such that **both**
+half-cell extrapolations `u ± ½ theta s_axis` have `rho > 0` and `p > 0`, and
+scales that axis's slope by it. The admissible set `{rho > 0, rho E − |m|²/(2rho)
+> 0}` is convex and contains the cell average, so the admissible `theta` form an
+interval `[0, theta*]` and bisection converges to it; `theta = 1` is tested first,
+so a cell that was already fine costs six inequalities and no bisection.
+`theta = 0` is first order on that axis, which is exactly what the limiter
+already falls back to on a rank-boundary axis.
+
+**What it is not.** It is not a floor, a clip, or a fix-up of the solution. The
+state array is never touched; only the *reconstruction* is constrained, which is
+a free choice of the numerical method in the same way that picking minmod over
+monotonized-central is. And it cannot hide a solution that goes non-physical:
+the same pass scans the cell averages themselves every substage and records
+`min rho`, `min p`, the worst count of non-physical cells and the first substage
+at which one appeared. Those four numbers are in every JSON record, are printed
+in `out/report.md` under **Positivity record**, and a run with any of them bad is
+marked `!dead` and is **excluded from every gate** — even if it later located a
+disk. Measured effect on `p0/pa = 1000` at `D*/h = 4`: before, NaN everywhere;
+after, `min p = 5.95 Pa`, zero non-physical cells at any substage, and a disk at
+`x_M/D_eff = 19.41`.
+
+The guard is local to this benchmark on purpose, so that landing it cannot move
+any other benchmark's numbers in the same change. That its absence is fatal above
+`p0/pa ~ 300` is a finding about `cfd_solver`'s MUSCL reconstruction, not a
+property of this case, and it is raised as a promotion candidate rather than
+patched into the shared crate here.
+
+### The AMR refinement criterion, and the cell-count saving
+
+The forest is refined **statically** from the geometry rather than adaptively
+from the solution: the plume envelope is a cone `r_env(x) = 0.75 D + 0.32 (x +
+2D)` held at the finest level, and the mesh drops one level per `band` of
+distance outside that envelope and downstream of `1.12 x_M`. Static refinement is
+the defensible choice for a steady case whose feature locations are known a
+priori from the correlation; it also means the AMR and uniform runs execute the
+*same* physics code on different meshes, which is what makes gate 4 a mesh
+comparison rather than a solver comparison.
+
+`band = max(1.5 D, 0.08 x_M)`. The first pass used a `4 D` floor, and at
+`p0/pa = 15` and `100` the domain is only `1.8 D` and `3.3 D` in radius, so no
+cell was ever more than one band outside the envelope: the forest refined to the
+finest level everywhere and both cases reported a cell-count saving of exactly
+`1.00x`, i.e. gate 4 compared a mesh with itself. At `1.5 D` — still three cells
+of the coarsest level — the far field does coarsen. A saving near `1x` at
+`p0/pa = 15` is the physical answer there, since that domain is essentially all
+plume; the saving grows with pressure ratio, which is the point, because AMR is
+how this case reaches flight pressure ratios later.
+
 ### Steady state
 
 Each run marches until the located `x_M` changes by less than 0.3 % over five
@@ -227,6 +301,21 @@ the window `[6D, 0.75 x_M]` is empty or nearly so. Ashkenas & Sherman's Eq. (1)
 simply does not apply there, and the honest verdict is to say so rather than to
 widen the window until it passes.
 
+Gate 3's 15 % is a **declared numerical tolerance, not a figure from either
+paper.** Ashkenas & Sherman state the accuracy of their own fit as "about ½ % of
+M" (their page 4) over `M > 5.5`, which is the accuracy of the *reference*; a
+shock-capturing Euler scheme on a Cartesian mesh at 3–6 cells across the orifice
+is nowhere near that, and 15 % is this benchmark's own statement of what it will
+accept. It is reported with the measured number next to it so a reader can judge
+the choice, and it is **not** widened to make a case pass. Where the measured
+error exceeds it, that is recorded as a FAIL.
+
+A run marked `!dead` in the results table — one whose cell averages left
+`{rho > 0, p > 0}` at any substage — contributes to **no** gate; the gate is
+WITHHELD and names it. That is decided from the positivity scan rather than from
+the final field, so a run that went bad early and looked smooth at the end cannot
+slip through.
+
 ---
 
 ## 5. Results
@@ -293,6 +382,31 @@ Stated honestly, and none of these are fixed by passing the gate.
    the agreement band of 5 % is far wider than any plausible floating-point
    difference, but the split is recorded rather than hidden. Every JSON carries
    its own `host` and `arch`.
+8. **The reconstruction had to be constrained for this case to run at all.**
+   Above `p0/pa` of a few hundred the stock MUSCL reconstruction produces
+   negative face pressures and the run dies; §2 documents the positivity-
+   admissible slope guard that fixes it and the evidence that it is a
+   reconstruction problem and not a timestep one. The guard is a legitimate
+   numerical choice, but it is a choice: it makes the scheme first order on the
+   worst cells, and the number of cells it touches (`out/report.md`,
+   **Positivity record**) is large — of order a thousand `(cell, axis)` pairs
+   per substage at `p0/pa = 1000`. So the formal order of the scheme in the
+   expansion region is **not** 2, and nothing here measures what it actually is.
+   An order study of the guarded scheme is a separate piece of work.
+9. **The runs are wall-clock capped, and most do not meet the convergence
+   criterion.** Each case stops at 3 box-crossing times or at a wall-clock cap,
+   whichever comes first, and the convergence test (`x_M` stable to 0.3 % over
+   five probes) is met by few of them. `converged`, `crossings`, `hit_wall_cap`
+   and `max_secs` are in every record and `!cap` is flagged in the results
+   table. What is gated is therefore "`x_M` after ~2–3 box crossings", not
+   "`x_M` at steady state"; the two agree to the extent that the history in
+   `history` has flattened, which the reader can check per case. The high
+   pressure ratios are the ones that suffer, because their domains are the
+   largest.
+10. **Only the standoff is gated against measurement.** The barrel shock, the
+   reflected shock, the triple point and the Mach-disk diameter are all in the
+   solution and none of them is compared with anything. Crist et al. measured
+   the disk *diameter* too; that comparison is not done here.
 
 ---
 
@@ -309,11 +423,19 @@ cargo run --release --features mpi_backend --bin underexpanded_jet -- \
     --pr 1000 --cells-per-d 6 --mesh amr --amr-levels 3 \
     --out out/json/pr1000_n6_amr.json
 
-# the whole ladder (uniform -> Mac mini, AMR -> local sim queue)
+# the whole ladder: the uniform arm split across both Macs, the AMR arm local
+bash examples/bench_underexpanded_jet/run_uniform_arm.sh a   # on a Mac, 8 cases
+bash examples/bench_underexpanded_jet/run_uniform_arm.sh b   # on the other, 4
+bash examples/bench_underexpanded_jet/run_amr_arm.sh         # on elizabeth-hpc
+# (the two run_uniform_arm.sh halves are what `mac-run --host mini-1|mini-2`
+#  was given; the header of that script has the exact invocation)
+
+# or, from elizabeth-hpc, let sweep.py dispatch both arms itself
 python3 examples/bench_underexpanded_jet/sweep.py --run
 
 # re-derive every verdict and every plot from the committed JSON, anywhere
 python3 examples/bench_underexpanded_jet/sweep.py
 ```
 
-`sweep.py` exits non-zero if any gate is FAIL.
+`sweep.py` exits non-zero if any gate is FAIL. It reads only
+`out/json/*.json`; nothing in the verdict path needs a solver, a Mac or p4est.

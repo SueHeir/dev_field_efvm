@@ -208,6 +208,30 @@ def decay_error(rec):
     return (n, s / n, math.sqrt(s2 / n))
 
 
+def is_dead(rec) -> bool:
+    """Did this run leave the physically admissible set?
+
+    Two independent witnesses, because they fail at different times. The
+    `slope_guard` record is the live one: the guard scans every local cell every
+    RK substage and sets `worst_bad_cells` / `first_bad_call` the first time a
+    cell average has `rho <= 0` or `p <= 0`, so it catches a run that went bad at
+    step 40 and was overwritten by step 1200. The centreline is the end-of-run
+    one, and is kept for records written before the guard existed: an all-NaN or
+    all-zero-Mach profile is a dead field however it got there.
+    """
+    g = rec.get("slope_guard") or {}
+    if g.get("worst_bad_cells", 0) > 0 or g.get("first_bad_call", -1) >= 0:
+        return True
+    mr, mp = g.get("min_rho"), g.get("min_p")
+    for v in (mr, mp):
+        if v is not None and not (isinstance(v, (int, float)) and math.isfinite(v) and v > 0.0):
+            return True
+    prof = rec.get("centreline") or []
+    if prof and all(not math.isfinite(q.get("rho", float("nan"))) for q in prof):
+        return True
+    return False
+
+
 def verdicts():
     """Build the full PASS/FAIL table. Returns (rows, gates)."""
     rows = []
@@ -242,6 +266,8 @@ def verdicts():
                     wall=rec.get("wall_seconds"),
                     host=rec.get("host"), arch=rec.get("arch"),
                     decay_n=dn, decay_mean=dmean, decay_rms=drms,
+                    guard=rec.get("slope_guard"),
+                    dead=is_dead(rec),
                 ))
     return rows
 
@@ -256,13 +282,32 @@ def gate_table(rows):
     for pr in PRESSURE_RATIOS:
         ns = LADDERS[pr]
         uni = [by.get((pr, n, "uniform")) for n in ns]
+        # A run that left the admissible set is excluded even if it later found a
+        # disk: the guard records the FIRST non-physical cell average and keeps
+        # recording min rho / min p after it, so a run that dipped negative at
+        # step 40 and looked smooth at step 1200 is still disqualified here
+        # rather than quietly contributing a number to a gate.
         ok = [r for r in uni if r and r["status"] == "OK" and r.get("found")
+              and not r.get("dead")
               and r.get("c") is not None and math.isfinite(r["c"])]
 
         # GATE 1: standoff vs the two primary correlations, every resolution.
         if not ok:
+            have = [r for r in uni if r and r["status"] == "OK"]
+            dead = [r for r in have if r.get("dead")]
+            nodisk = [r for r in have if not r.get("dead") and not r.get("found")]
+            why = []
+            if dead:
+                why.append(
+                    "left the admissible set (rho <= 0 or p <= 0 in a cell average, "
+                    "per the slope-guard scan): " + ",".join(f"n{r['n']}" for r in dead))
+            if nodisk:
+                why.append("stayed physical but no Mach disk could be located: "
+                           + ",".join(f"n{r['n']}" for r in nodisk))
+            if not have:
+                why.append("no record on disk")
             gates.append(dict(pr=pr, gate="standoff", verdict="WITHHELD",
-                              detail="no usable uniform run"))
+                              detail="no usable uniform run -- " + "; ".join(why)))
         else:
             bad = [r for r in ok if not (BAND_C[0] <= r["c"] <= BAND_C[1])]
             v = "PASS" if not bad else "FAIL"
@@ -310,12 +355,25 @@ def gate_table(rows):
         nf = AMR_CASES[pr]
         a = by.get((pr, nf, "amr"))
         u = by.get((pr, nf, "uniform"))
-        if not a or a["status"] != "OK" or not a.get("found"):
-            gates.append(dict(pr=pr, gate="amr-vs-uniform", verdict="WITHHELD",
-                              detail="AMR run missing or no disk located"))
-        elif not u or u["status"] != "OK" or not u.get("found"):
-            gates.append(dict(pr=pr, gate="amr-vs-uniform", verdict="WITHHELD",
-                              detail="matched uniform run missing"))
+        def unusable(r, which):
+            if not r or r["status"] != "OK":
+                return f"{which} run missing"
+            if r.get("dead"):
+                return f"{which} run left the admissible set"
+            if not r.get("found"):
+                return f"{which} run located no Mach disk"
+            return None
+        bad_a, bad_u = unusable(a, "AMR"), unusable(u, "matched uniform")
+        if bad_a or bad_u:
+            sav = (u["cells_uniform"] / a["cells"]
+                   if a and a.get("cells") else float("nan"))
+            gates.append(dict(
+                pr=pr, gate="amr-vs-uniform", verdict="WITHHELD",
+                detail="; ".join(x for x in (bad_a, bad_u) if x)
+                       + (f" (the forest did build {a['cells']} leaves vs "
+                          f"{u['cells_uniform']} uniform-equivalent = {sav:.2f}x)"
+                          if a and a.get("cells") and u and u.get("cells_uniform")
+                          else "")))
         else:
             d = abs(a["c"] - u["c"]) / abs(u["c"])
             sav = (u["cells_uniform"] / a["cells"]) if a.get("cells") else float("nan")
@@ -355,9 +413,36 @@ def report(rows, gates) -> str:
             flag += "!nodisk"
         if r.get("near_outflow"):
             flag += "!outflow"
+        if r.get("dead"):
+            flag += "!dead"
         out.append(f"| {r['label']:24} | {r['c']:7.4f} | {r['xm']:9.3f} | "
                    f"{r['d_eff']:8.3f} | {r['mach_peak']:6.2f} | {r['cells']:9d} | "
                    f"{str(r['converged'])[0] + flag:>5} | {str(r['host'])[:22]:>22} |")
+    out.append("\n## Positivity record\n")
+    out.append("What the positivity-admissible slope guard did, and -- separately --")
+    out.append("whether the cell averages themselves ever left the admissible set.")
+    out.append("`min rho` and `min p` are over every local cell and every RK")
+    out.append("substage, not just the final field. `bad cells` > 0 or `first bad`")
+    out.append(">= 0 is a dead run and disqualifies it from every gate.\n")
+    ph = (f"| {'case':24} | {'axes limited':>12} | {'to 1st order':>12} | "
+          f"{'min theta':>9} | {'min rho':>10} | {'min p':>10} | {'bad cells':>9} | "
+          f"{'first bad':>9} |")
+    out.append(ph)
+    out.append("|" + "|".join("-" * (w + 2) for w in
+                              [24, 12, 12, 9, 10, 10, 9, 9]) + "|")
+    for r in rows:
+        if r["status"] != "OK":
+            continue
+        g = r.get("guard")
+        if not g:
+            out.append(f"| {r['label']:24} | {'(no record)':>12} | {'-':>12} | "
+                       f"{'-':>9} | {'-':>10} | {'-':>10} | {'-':>9} | {'-':>9} |")
+            continue
+        out.append(
+            f"| {r['label']:24} | {g.get('axes_limited', 0):12d} | "
+            f"{g.get('axes_zeroed', 0):12d} | {g.get('min_theta', float('nan')):9.3f} | "
+            f"{g.get('min_rho', float('nan')):10.3e} | {g.get('min_p', float('nan')):10.3e} | "
+            f"{g.get('worst_bad_cells', 0):9d} | {g.get('first_bad_call', -1):9d} |")
     out.append("\n## Gates\n")
     for g in gates:
         out.append(f"* **p0/pa = {g['pr']:>4}  {g['gate']:<16} {g['verdict']:<8}** {g['detail']}")
@@ -508,34 +593,33 @@ def make_plots(rows):
 
 
 # ── run dispatch ────────────────────────────────────────────────────────────
-def remote_uniform_script() -> str:
-    lines = ["set -u",
-             "cargo build --release --bin underexpanded_jet || exit 1",
-             "OUT=examples/bench_underexpanded_jet/out/json",
-             "mkdir -p \"$OUT\"",
-             "run() { local pr=$1 n=$2 cap=$3; local lbl=\"pr${pr}_n${n}_uniform\";",
-             "  ./target/release/underexpanded_jet --pr \"$pr\" --cells-per-d \"$n\" "
-             f"--mesh uniform --min-crossings {MIN_CROSSINGS} --max-crossings {MAX_CROSSINGS} "
-             "--max-secs \"$cap\" --out \"$OUT/${lbl}.json\" --label \"$lbl\" "
-             "> \"$OUT/${lbl}.log\" 2>&1; echo \"rc=$? $lbl\"; }"]
-    for pr in PRESSURE_RATIOS:
-        for n in LADDERS[pr]:
-            lines.append(f"run {pr} {n} {CAPS[pr]} &")
-    lines += ["wait", "echo ALL DONE"]
-    return "\n".join(lines)
+# The two arms are shell scripts next to this file rather than strings built
+# here, so that what is committed is exactly what was run and can be re-run by
+# hand on either machine. `run_uniform_arm.sh a|b` is the two halves of the
+# uniform arm (split so both Macs work at once); `run_amr_arm.sh` submits the
+# four p4est cases to the local `sim` queue, because p4est is not installed on
+# the Macs.
+UNIFORM_ARM = "examples/bench_underexpanded_jet/run_uniform_arm.sh"
+AMR_ARM = "examples/bench_underexpanded_jet/run_amr_arm.sh"
 
 
 def do_run():
     JSON_DIR.mkdir(parents=True, exist_ok=True)
-    print("== uniform arm -> Mac mini ==")
-    cmd = [str(MAC_RUN), "--wait", "3600",
-           "--pull", "examples/bench_underexpanded_jet/out/json",
-           "--", remote_uniform_script()]
-    rc_u = subprocess.call(cmd, cwd=str(ROOT))
-    print(f"uniform arm exit {rc_u}")
+    procs = []
+    for host, half in (("mini-1", "a"), ("mini-2", "b")):
+        cmd = [str(MAC_RUN), "--host", host, "--wait", "1800",
+               "--pull", "examples/bench_underexpanded_jet/out/json",
+               "--", f"bash {UNIFORM_ARM} {half}"]
+        print(f"== uniform arm {half} -> {host} ==")
+        procs.append((host, half, subprocess.Popen(cmd, cwd=str(ROOT))))
     print("== AMR arm -> local sim queue (no p4est on the Macs) ==")
-    rc_a = subprocess.call(["bash", str(CASE.parent.parent / "run_amr.sh")])
-    print(f"amr arm exit {rc_a}")
+    rc_a = subprocess.call(["bash", str(ROOT / AMR_ARM)], cwd=str(ROOT))
+    print(f"amr arm submitted, exit {rc_a}; poll it with qstat")
+    rc_u = 0
+    for host, half, pr in procs:
+        rc = pr.wait()
+        print(f"uniform arm {half} on {host} exit {rc}")
+        rc_u = rc_u or rc
     return rc_u or rc_a
 
 
