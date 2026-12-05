@@ -172,36 +172,46 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_limiters/sweep.py --gate --plot
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # SEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite` and
-  # `bench_limiters`, recorded above, plus `stokes_first` (examples/bench_stokes_first),
-  # `bench_sedov_blast` (examples/bench_sedov_blast) and
-  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
-  # which are not mentioned anywhere else in this script. The first six skip
-  # for the carbuncle reason -- each records deliberate FAILs or a WITHHELD and
-  # each exits 0 on it, except riemann_suite and bench_limiters which exit
-  # non-zero and would wedge this script's `set -e`. The seventh is different and is NOT a recorded
+  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite` and
+  # `bench_limiters`, recorded above, plus `stokes_first`
+  # (examples/bench_stokes_first), `bench_sedov_blast`
+  # (examples/bench_sedov_blast), `local_time_stepping_equivalence`
+  # (examples/bench_local_time_stepping) and `amr_interface_order`
+  # (examples/bench_amr_interface_order), the last of which is not mentioned
+  # anywhere else in this script. Five of the eight skip for the carbuncle
+  # reason -- each records deliberate FAILs or a WITHHELD and each exits 0 on
+  # it. Three exit NON-zero on their recorded FAIL and would wedge this
+  # script's `set -e` red forever over a deliverable: `riemann_suite`,
+  # `bench_limiters` (188 of its 223 band violations are pressure positivity,
+  # which is that benchmark's finding), and `amr_interface_order`, whose
+  # `first_order` CONTROL ladder misses a band that was declared before the
+  # first run and deliberately not widened (its claim under test, MUSCL's 2nd
+  # order across a 2:1 AMR seam, PASSES). That last one also needs p4est, which
+  # neither Mac has, so it runs on elizabeth-hpc only. The eighth,
+  # `local_time_stepping_equivalence`, is different and is NOT a recorded
   # failure: its one gated timing number is host-load sensitive, so running it
   # inside a suite that saturates the machine would make a real gate flaky; its
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # All seven are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 7
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
-  # flag since before either sentence was written, then "FIVE" one commit
-  # before the sixth landed, and then "SIX" one commit before bench_limiters
-  # landed. The count on the line above is checked, which is why this keeps
-  # being caught. Run them on demand; each entry's `command` in the
-  # manifest is the exact invocation, and the first two re-gate from their own
-  # committed JSON:
+  # flag since before either sentence was written, then "FIVE" one commit before
+  # the sixth landed, and "SIX" one commit before the seventh and eighth landed
+  # together. The count on the line above is checked, which is why this keeps
+  # being caught. Run them on demand; each entry's `command` in the manifest is
+  # the exact invocation, and the first two re-gate from their own committed
+  # JSON:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
   #   python3 examples/bench_sedov_blast/sweep.py --gate-only
   #   cargo run --release --bin bench_local_time_stepping -- --case all
+  #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd

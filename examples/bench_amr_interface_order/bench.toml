@@ -1,0 +1,105 @@
+# Registry fragment for examples/bench_amr_interface_order/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, the full
+# nine-item weakness list and the `measured` provenance stay in
+# validation/manifest.toml under the `manifest_id` below, and the long write-up
+# is examples/VERIFICATION.md.
+#
+# Every number and every band in the row below is read out of this benchmark's
+# own committed out/json/results.json at generate time, and the PASS/FAIL word is
+# DERIVED from those bands (`verdict kind = "bands"`), not declared. That matters
+# more here than on a passing bench: this row's recorded verdict is FAIL -- the
+# `first_order` CONTROL ladder misses a band declared before the first run and
+# deliberately not widened -- while the CLAIM UNDER TEST (does MUSCL keep its 2nd
+# order across a 2:1 coarse/fine AMR seam?) passes. Deriving the word means
+# nobody can quietly turn that FAIL into a PASS by editing this table, and means
+# the table goes red by itself if the muscl_mc ladders ever regress.
+#
+# The six gated orders are addressed through `ladders_by_key`, not through the
+# `ladders` LIST, because a JSON path into a list is a positional index and would
+# silently point at a different ladder if main.rs's loop order changed.
+# `band_center` / `band_tol` are the same band as `band_lo` / `band_hi` in the
+# centre + half-width form `center` + `band` compares against; main.rs computes
+# them from lo and hi, so there is still exactly one place the band is written.
+
+[bench]
+name = "bench_amr_interface_order"
+
+[[row]]
+manifest_id = "amr_interface_order"
+table = "verifications"
+label = '''[bench_amr_interface_order](bench_amr_interface_order/README.md)'''
+col2 = '''order of accuracy of MUSCL reconstruction across a 2:1 coarse/fine AMR seam on a p4est forest (exact smooth entropy wave; uniform-fine and uniform-coarse mesh controls, and the whole ladder repeated with reconstruction OFF) — written up in [VERIFICATION.md](VERIFICATION.md)'''
+col3 = '''full, needs p4est (elizabeth-hpc only — no p4est on the Macs)'''
+evidence = "json"
+result = '''{verdict} ({gates.in_band} of {gates.total} gated ladders in band) — **the claim under test PASSES**: `muscl_mc` fits L1 order {mc_if:.3f} across the 2:1 seam against band [{mc_lo:g}, {mc_hi:g}] (design order {mc_design:g}), versus {mc_uf:.3f} and {mc_uc:.3f} on the two uniform-mesh controls, so the seam costs no measurable order. **The FAIL is the `first_order` CONTROL**, which misses [{fo_lo:g}, {fo_hi:g}] in all three configurations ({fo_uf:.3f} uniform_fine / {fo_uc:.3f} uniform_coarse / {fo_if:.3f} interface) — a band mis-specified for the chosen four-rung ladder, recorded and NOT widened.'''
+
+[row.verdict]
+kind = "bands"
+
+# ── the claim under test: MUSCL + monotonized-central, design order 2 ────────
+[row.value.mc_if]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.fitted_order"
+band = "ladders_by_key.muscl_mc_interface.band_tol"
+center = "ladders_by_key.muscl_mc_interface.band_center"
+
+[row.value.mc_uf]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_uniform_fine.fitted_order"
+band = "ladders_by_key.muscl_mc_uniform_fine.band_tol"
+center = "ladders_by_key.muscl_mc_uniform_fine.band_center"
+
+[row.value.mc_uc]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_uniform_coarse.fitted_order"
+band = "ladders_by_key.muscl_mc_uniform_coarse.band_tol"
+center = "ladders_by_key.muscl_mc_uniform_coarse.band_center"
+
+# ── the control: reconstruction OFF, design order 1 ─────────────────────────
+[row.value.fo_if]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_interface.fitted_order"
+band = "ladders_by_key.first_order_interface.band_tol"
+center = "ladders_by_key.first_order_interface.band_center"
+
+[row.value.fo_uf]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_uniform_fine.fitted_order"
+band = "ladders_by_key.first_order_uniform_fine.band_tol"
+center = "ladders_by_key.first_order_uniform_fine.band_center"
+
+[row.value.fo_uc]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_uniform_coarse.fitted_order"
+band = "ladders_by_key.first_order_uniform_coarse.band_tol"
+center = "ladders_by_key.first_order_uniform_coarse.band_center"
+
+# ── the band endpoints and design orders, for display only ──────────────────
+# Not gated (the six values above carry the gates); these exist so the row can
+# print the band it was judged against instead of a retyped copy of it.
+[row.value.mc_lo]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.band_lo"
+gated = false
+
+[row.value.mc_hi]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.band_hi"
+gated = false
+
+[row.value.mc_design]
+file = "out/json/results.json"
+path = "ladders_by_key.muscl_mc_interface.design_order"
+gated = false
+
+[row.value.fo_lo]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_interface.band_lo"
+gated = false
+
+[row.value.fo_hi]
+file = "out/json/results.json"
+path = "ladders_by_key.first_order_interface.band_hi"
+gated = false
