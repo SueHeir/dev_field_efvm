@@ -111,13 +111,16 @@ not invented, but they can still drift. `registry.py check` lists them, and
 rather than a secret. Closing it means re-running those gates and committing
 their output, which is a sweep, not an index change.
 
-A second, smaller group (`bench_sedov_blast`, `bench_stokes_first`,
-`bench_riemann_suite`, `bench_local_time_stepping`) derives its numbers and
+A second, smaller group of seven (`bench_sedov_blast`, `bench_stokes_first`,
+`bench_oblique_shock`, `bench_prandtl_meyer`, `bench_riemann_suite`,
+`bench_local_time_stepping`, `bench_viscous_analytic`) derives its numbers and
 quotes one or more literals from its own write-up for the claims that would
 need the gate reimplemented -- a Richardson fit, a PASS/FAIL ledger over 36
 points, "pass monotone refinement everywhere". `check` reports those
 separately, because a derived row with one quoted sentence is not the same risk
-as a row that is typed end to end.
+as a row that is typed end to end. (This paragraph named four when there were
+already six; `check` prints the real list on every run, so take that over any
+count written here.)
 
 Stdlib only, on purpose: this runs in CI, which installs no python packages.
 Needs python >= 3.11 for `tomllib`, same as FIELD's `tools/registry.py`. CI
