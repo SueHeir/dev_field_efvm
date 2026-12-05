@@ -295,13 +295,12 @@ fn measure(case: &Case, variant: &str, n: usize) -> Level {
 
     // Scales for the round-off floor (declared formula, bands.toml [roundoff]).
     let (mut mu_max, mut vel_max, mut kappa_max, mut t_max) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-    for c in 0..ncells {
-        let s = &cells[c];
+    for s in cells.iter().take(ncells) {
         mu_max = mu_max.max(s.mu.abs());
         kappa_max = kappa_max.max(s.kappa.abs());
         t_max = t_max.max(s.t.abs());
-        for i in 0..3 {
-            vel_max = vel_max.max(s.vel[i].abs());
+        for v in &s.vel {
+            vel_max = vel_max.max(v.abs());
         }
     }
     let eps = f64::EPSILON;
@@ -346,8 +345,8 @@ fn measure(case: &Case, variant: &str, n: usize) -> Level {
                     let f_lo = viscous_face_flux(axis, &cells[c_lo], &sc, h_lo);
                     let f_hi = viscous_face_flux(axis, &sc, &cells[c_hi], h_hi);
                     let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
-                    for m in 0..3 {
-                        d_mom[m] += (f_hi.stress[m] - f_lo.stress[m]) * inv_w;
+                    for (m, dm) in d_mom.iter_mut().enumerate() {
+                        *dm += (f_hi.stress[m] - f_lo.stress[m]) * inv_w;
                     }
                     // `energy = Σ τ_i ū_i − heat`, so the stress-work half is
                     // recovered exactly as `energy + heat` and the conduction
@@ -457,6 +456,85 @@ struct Verdict {
     detail: String,
 }
 
+/// One order gate, as a record rather than as a line of prose.
+///
+/// `verdicts.<tag>.txt` and `summary.<tag>.csv` are for a human; this is the
+/// same decision in a form `tools/registry.py` can read, so the row this
+/// benchmark contributes to `examples/VALIDATION.md` quotes a number that came
+/// out of the run rather than one somebody retyped — and goes red by itself if
+/// the operator ever drifts out of the band. The band travels in the same file,
+/// beside the number, because a quoted number without its band is not evidence.
+#[derive(Clone, Debug)]
+struct GateRow {
+    case: String,
+    variant: &'static str,
+    quantity: &'static str,
+    fitted: f64,
+    finest_pair: f64,
+    monotone: bool,
+    finest_l2: f64,
+    finest_rel: f64,
+    points_used: usize,
+    pass: bool,
+    withheld: bool,
+}
+
+/// The non-vacuity measurements, aggregated to their worst value over whatever
+/// subset of the cases this invocation ran. Worst, not first: a run that ran
+/// two cases must not be able to report the easier one.
+#[derive(Clone, Debug)]
+struct NonVacuity {
+    tg_identity: f64,
+    worst_self_check: f64,
+    worst_mixed_ratio: f64,
+    /// `None` when this invocation ran no stretched case.
+    worst_stretch_ratio: Option<f64>,
+    bitwise_cells: usize,
+    bitwise_ok: bool,
+    /// Smallest `L2 / round-off floor` over every gated ladder point. The floor
+    /// does not bind anywhere unless this is below `ROUNDOFF_MARGIN`.
+    min_floor_margin: f64,
+    /// Smallest `L2(div u)` over the cases declared NON-solenoidal (the Stokes
+    /// trace term is live there), and the largest over those declared
+    /// solenoidal (it is identically zero there, by declaration).
+    div_u_min_live: Option<f64>,
+    div_u_max_solenoidal: Option<f64>,
+}
+
+impl Default for NonVacuity {
+    fn default() -> Self {
+        Self {
+            tg_identity: f64::NAN,
+            worst_self_check: 0.0,
+            worst_mixed_ratio: f64::INFINITY,
+            worst_stretch_ratio: None,
+            bitwise_cells: 0,
+            bitwise_ok: true,
+            min_floor_margin: f64::INFINITY,
+            div_u_min_live: None,
+            div_u_max_solenoidal: None,
+        }
+    }
+}
+
+/// JSON with no dependency: `null` for a non-finite number, because a NaN
+/// literal is not JSON and a silent 0.0 would read as a measurement.
+fn json_f64(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:.12e}")
+    } else {
+        "null".into()
+    }
+}
+
+fn json_opt(v: Option<f64>) -> String {
+    v.map_or_else(|| "null".into(), json_f64)
+}
+
+fn json_str(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 fn main() {
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     let mut out = PathBuf::from("examples/bench_mms_viscous_operator/results");
@@ -503,6 +581,8 @@ fn main() {
 
     let ladder: Vec<usize> = LADDER.iter().copied().filter(|n| *n <= max_n).collect();
     let mut verdicts: Vec<Verdict> = Vec::new();
+    let mut gates: Vec<GateRow> = Vec::new();
+    let mut nv = NonVacuity::default();
     let mut csv = String::from(
         "case,variant,region,quantity,n,h,h_min,l2,linf,ref_l2,rel_l2,floor,pair_order\n",
     );
@@ -522,6 +602,7 @@ fn main() {
 
     // ── Non-vacuity: the analytic reference's own algebra ────────────────────
     let tg_identity = field::taylor_green_matches_product_form();
+    nv.tg_identity = tg_identity;
     verdicts.push(Verdict {
         label: "nonvacuity/taylor-green-identity".into(),
         pass: tg_identity < 1e-12,
@@ -537,6 +618,7 @@ fn main() {
         tr.assert_matches_cfd_eos(271.3);
 
         let sc = field::self_check(&f, &tr, 32);
+        nv.worst_self_check = nv.worst_self_check.max(sc.worst);
         println!(
             "[{}] self-check: worst relative mismatch {:.3e} on {} over {} comparisons (tol {:.0e})",
             case.id, sc.worst, sc.what, sc.checks, SELF_CHECK_TOL
@@ -550,6 +632,7 @@ fn main() {
 
         let (off, diag) = mixed_derivative_strength(case, ladder[0]);
         let mixed_ok = off >= MIXED_DERIV_MIN_FRACTION * diag && off > 0.0;
+        nv.worst_mixed_ratio = nv.worst_mixed_ratio.min(off / diag);
         println!(
             "[{}] mixed second derivatives: max|off-diag| {:.4e} vs max|diag| {:.4e} (ratio {:.3})",
             case.id,
@@ -591,6 +674,8 @@ fn main() {
             // Non-vacuity that depends on the levels.
             if variant == "stencil" {
                 let ok = levels.iter().all(|l| l.bitwise_ok && l.bitwise_cells > 0);
+                nv.bitwise_ok &= ok;
+                nv.bitwise_cells += levels.iter().map(|l| l.bitwise_cells).sum::<usize>();
                 verdicts.push(Verdict {
                     label: format!("{}/nonvacuity/is-the-production-operator", case.id),
                     pass: ok,
@@ -608,6 +693,8 @@ fn main() {
                     .iter()
                     .map(|l| l.stretch_ratio[1].min(l.stretch_ratio[2]))
                     .fold(f64::INFINITY, f64::min);
+                nv.worst_stretch_ratio =
+                    Some(nv.worst_stretch_ratio.map_or(worst, |w: f64| w.min(worst)));
                 verdicts.push(Verdict {
                     label: format!("{}/{}/nonvacuity/stretch-real", case.id, variant),
                     pass: worst >= MIN_STRETCH_RATIO,
@@ -617,6 +704,13 @@ fn main() {
             }
             let div_u = levels.last().unwrap().div_u_l2;
             let expect_solenoidal = case.field == "taylor_green";
+            if expect_solenoidal {
+                nv.div_u_max_solenoidal =
+                    Some(nv.div_u_max_solenoidal.map_or(div_u, |w: f64| w.max(div_u)));
+            } else {
+                nv.div_u_min_live =
+                    Some(nv.div_u_min_live.map_or(div_u, |w: f64| w.min(div_u)));
+            }
             verdicts.push(Verdict {
                 label: format!("{}/{}/nonvacuity/dilatation-live", case.id, variant),
                 pass: if expect_solenoidal { div_u < 1e-12 } else { div_u > 0.0 },
@@ -673,6 +767,10 @@ fn main() {
                             hs.push(l.h);
                             es.push(nm.l2());
                             used.push(l.n);
+                        }
+                        if region == "inner" && l.floor[q] > 0.0 {
+                            nv.min_floor_margin =
+                                nv.min_floor_margin.min(nm.l2() / l.floor[q]);
                         }
                     }
 
@@ -744,6 +842,19 @@ fn main() {
                         norms(last)[q].rel(),
                         verdict_s
                     );
+                    gates.push(GateRow {
+                        case: case.id.into(),
+                        variant,
+                        quantity: qname,
+                        fitted: fit,
+                        finest_pair: finest,
+                        monotone,
+                        finest_l2: norms(last)[q].l2(),
+                        finest_rel: norms(last)[q].rel(),
+                        points_used: used.len(),
+                        pass,
+                        withheld,
+                    });
                     verdicts.push(Verdict {
                         label: format!("{}/{}/{}", case.id, variant, qname),
                         pass,
@@ -782,6 +893,172 @@ fn main() {
         .unwrap();
     }
     std::fs::write(out.join(format!("verdicts.{tag}.txt")), &report).unwrap();
+
+    // ── The same decision, machine-readable ─────────────────────────────────
+    //
+    // `tools/registry.py` reads this to build this benchmark's row in
+    // examples/VALIDATION.md: every number in that row comes out of here, next
+    // to the band it was gated against, and `pass` below is the row's verdict.
+    // So the index cannot carry a stale order, and a future regression turns
+    // the table red without anybody editing it.
+    let n_order = gates.len();
+    let n_order_pass = gates.iter().filter(|g| g.pass).count();
+    let n_nonvac = verdicts.len() - n_order;
+    let n_nonvac_pass = verdicts.len() - failed.len() - n_order_pass;
+    let mut j = String::new();
+    j.push_str("{\n");
+    writeln!(j, "  \"bench\": \"bench_mms_viscous_operator\",").unwrap();
+    writeln!(j, "  \"tag\": {},", json_str(&tag)).unwrap();
+    writeln!(
+        j,
+        "  \"host\": {},",
+        json_str(&std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "  \"ladder\": [{}],",
+        ladder.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "  \"cases\": [{}],",
+        cases()
+            .iter()
+            .filter(|c| only.is_empty() || only.iter().any(|o| o == c.id))
+            .map(|c| json_str(c.id))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+    .unwrap();
+    // The bands, exactly as declared at the top of this file. `center`/`tol` are
+    // the same interval restated, computed here rather than written down, so a
+    // reader of the index is never shown a midpoint nobody derived.
+    j.push_str("  \"bands\": {\n");
+    writeln!(j, "    \"fitted_order_min\": {},", json_f64(FITTED_ORDER_MIN)).unwrap();
+    writeln!(j, "    \"fitted_order_max\": {},", json_f64(FITTED_ORDER_MAX)).unwrap();
+    writeln!(
+        j,
+        "    \"fitted_order_center\": {},",
+        json_f64(0.5 * (FITTED_ORDER_MIN + FITTED_ORDER_MAX))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"fitted_order_tol\": {},",
+        json_f64(0.5 * (FITTED_ORDER_MAX - FITTED_ORDER_MIN))
+    )
+    .unwrap();
+    writeln!(j, "    \"finest_pair_order_min\": {},", json_f64(FINEST_PAIR_ORDER_MIN)).unwrap();
+    writeln!(j, "    \"finest_pair_order_max\": {},", json_f64(FINEST_PAIR_ORDER_MAX)).unwrap();
+    writeln!(
+        j,
+        "    \"finest_pair_order_center\": {},",
+        json_f64(0.5 * (FINEST_PAIR_ORDER_MIN + FINEST_PAIR_ORDER_MAX))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"finest_pair_order_tol\": {},",
+        json_f64(0.5 * (FINEST_PAIR_ORDER_MAX - FINEST_PAIR_ORDER_MIN))
+    )
+    .unwrap();
+    writeln!(j, "    \"monotone_required\": true,").unwrap();
+    writeln!(j, "    \"self_check_tol\": {},", json_f64(SELF_CHECK_TOL)).unwrap();
+    writeln!(j, "    \"taylor_green_identity_tol\": {},", json_f64(1.0e-12)).unwrap();
+    writeln!(j, "    \"mixed_deriv_min_fraction\": {},", json_f64(MIXED_DERIV_MIN_FRACTION))
+        .unwrap();
+    writeln!(j, "    \"min_stretch_ratio\": {},", json_f64(MIN_STRETCH_RATIO)).unwrap();
+    writeln!(j, "    \"roundoff_margin\": {},", json_f64(ROUNDOFF_MARGIN)).unwrap();
+    writeln!(j, "    \"min_fit_points\": {}", MIN_FIT_POINTS).unwrap();
+    j.push_str("  },\n");
+    j.push_str("  \"tally\": {\n");
+    writeln!(j, "    \"checks\": {},", verdicts.len()).unwrap();
+    writeln!(j, "    \"pass\": {},", verdicts.len() - failed.len()).unwrap();
+    writeln!(j, "    \"fail\": {},", failed.iter().filter(|v| !v.withheld).count()).unwrap();
+    writeln!(j, "    \"withheld\": {},", failed.iter().filter(|v| v.withheld).count()).unwrap();
+    writeln!(j, "    \"order_gates\": {},", n_order).unwrap();
+    writeln!(j, "    \"order_gates_pass\": {},", n_order_pass).unwrap();
+    writeln!(j, "    \"nonvacuity\": {},", n_nonvac).unwrap();
+    writeln!(j, "    \"nonvacuity_pass\": {}", n_nonvac_pass).unwrap();
+    j.push_str("  },\n");
+    j.push_str("  \"nonvacuity\": {\n");
+    writeln!(j, "    \"taylor_green_identity\": {},", json_f64(nv.tg_identity)).unwrap();
+    writeln!(j, "    \"worst_self_check\": {},", json_f64(nv.worst_self_check)).unwrap();
+    writeln!(j, "    \"worst_mixed_ratio\": {},", json_f64(nv.worst_mixed_ratio)).unwrap();
+    writeln!(j, "    \"worst_stretch_ratio\": {},", json_opt(nv.worst_stretch_ratio)).unwrap();
+    writeln!(j, "    \"bitwise_cells\": {},", nv.bitwise_cells).unwrap();
+    writeln!(j, "    \"bitwise_ok\": {},", nv.bitwise_ok).unwrap();
+    writeln!(j, "    \"min_floor_margin\": {},", json_f64(nv.min_floor_margin)).unwrap();
+    writeln!(j, "    \"div_u_min_live\": {},", json_opt(nv.div_u_min_live)).unwrap();
+    writeln!(j, "    \"div_u_max_solenoidal\": {}", json_opt(nv.div_u_max_solenoidal)).unwrap();
+    j.push_str("  },\n");
+    // The worst order IN BOTH DIRECTIONS over every gate this invocation ran,
+    // so one gated number covers all of them: a row that quotes the extremes
+    // and the band cannot be read as a claim about a cherry-picked case, and it
+    // goes out of band as soon as any single gate does.
+    let ext = |f: fn(&GateRow) -> f64, worst: fn(f64, f64) -> f64| -> f64 {
+        gates
+            .iter()
+            .filter(|g| !g.withheld)
+            .map(f)
+            .fold(f64::NAN, |a, b| if a.is_nan() { b } else { worst(a, b) })
+    };
+    j.push_str("  \"extremes\": {\n");
+    writeln!(j, "    \"fitted_order_min\": {},", json_f64(ext(|g| g.fitted, f64::min))).unwrap();
+    writeln!(j, "    \"fitted_order_max\": {},", json_f64(ext(|g| g.fitted, f64::max))).unwrap();
+    writeln!(
+        j,
+        "    \"finest_pair_order_min\": {},",
+        json_f64(ext(|g| g.finest_pair, f64::min))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"finest_pair_order_max\": {},",
+        json_f64(ext(|g| g.finest_pair, f64::max))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"worst_finest_rel\": {},",
+        json_f64(ext(|g| g.finest_rel, f64::max))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"all_monotone\": {}",
+        gates.iter().filter(|g| !g.withheld).all(|g| g.monotone)
+    )
+    .unwrap();
+    j.push_str("  },\n");
+    j.push_str("  \"gates\": [\n");
+    for (gi, g) in gates.iter().enumerate() {
+        writeln!(
+            j,
+            "    {{\"case\": {}, \"variant\": {}, \"quantity\": {}, \"fitted_order\": {}, \
+             \"finest_pair_order\": {}, \"monotone\": {}, \"finest_l2\": {}, \
+             \"finest_rel\": {}, \"points_used\": {}, \"pass\": {}, \"withheld\": {}}}{}",
+            json_str(&g.case),
+            json_str(g.variant),
+            json_str(g.quantity),
+            json_f64(g.fitted),
+            json_f64(g.finest_pair),
+            g.monotone,
+            json_f64(g.finest_l2),
+            json_f64(g.finest_rel),
+            g.points_used,
+            g.pass,
+            g.withheld,
+            if gi + 1 == gates.len() { "" } else { "," }
+        )
+        .unwrap();
+    }
+    j.push_str("  ],\n");
+    writeln!(j, "  \"pass\": {}", failed.is_empty()).unwrap();
+    j.push_str("}\n");
+    std::fs::write(out.join(format!("gate.{tag}.json")), &j).unwrap();
 
     println!("\n{} checks, {} not passing", verdicts.len(), failed.len());
     for v in &failed {

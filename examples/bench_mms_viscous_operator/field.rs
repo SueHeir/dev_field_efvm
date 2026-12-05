@@ -255,9 +255,9 @@ impl Manufactured {
     /// `∂u_i/∂x_j` at `x`.
     pub fn grad_vel(&self, x: [f64; 3]) -> [[f64; 3]; 3] {
         let mut g = [[0.0; 3]; 3];
-        for i in 0..3 {
-            for j in 0..3 {
-                g[i][j] = self.vel[i].d(x, j);
+        for (i, gi) in g.iter_mut().enumerate() {
+            for (j, gij) in gi.iter_mut().enumerate() {
+                *gij = self.vel[i].d(x, j);
             }
         }
         g
@@ -348,20 +348,20 @@ pub fn local(f: &Manufactured, tr: &Transport, x: [f64; 3]) -> Local {
     // ∂u_i/∂x_j and ∂²u_i/∂x_j∂x_m.
     let mut dv = [[0.0f64; 3]; 3];
     let mut ddv = [[[0.0f64; 3]; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            dv[i][j] = f.vel[i].d(x, j);
-            for m in 0..3 {
-                ddv[i][j][m] = f.vel[i].dd(x, j, m);
+    for (i, (dvi, ddvi)) in dv.iter_mut().zip(ddv.iter_mut()).enumerate() {
+        for (j, (dvij, ddvij)) in dvi.iter_mut().zip(ddvi.iter_mut()).enumerate() {
+            *dvij = f.vel[i].d(x, j);
+            for (m, ddvijm) in ddvij.iter_mut().enumerate() {
+                *ddvijm = f.vel[i].dd(x, j, m);
             }
         }
     }
     let mut dt = [0.0f64; 3];
     let mut ddt = [[0.0f64; 3]; 3];
-    for j in 0..3 {
-        dt[j] = f.t.d(x, j);
-        for m in 0..3 {
-            ddt[j][m] = f.t.dd(x, j, m);
+    for (j, (dtj, ddtj)) in dt.iter_mut().zip(ddt.iter_mut()).enumerate() {
+        *dtj = f.t.d(x, j);
+        for (m, ddtjm) in ddtj.iter_mut().enumerate() {
+            *ddtjm = f.t.dd(x, j, m);
         }
     }
 
@@ -579,8 +579,8 @@ pub fn taylor_green_matches_product_form() -> f64 {
             let (kx, ky) = (TAU * x[0] / L, TAU * x[1] / L);
             let want = [kx.sin() * ky.cos(), -kx.cos() * ky.sin(), 0.0];
             let want_t = 300.0 + 25.0 * kx.cos() * ky.cos();
-            for i in 0..3 {
-                worst = worst.max((f.vel[i].value(x) - want[i]).abs());
+            for (i, wanti) in want.iter().enumerate() {
+                worst = worst.max((f.vel[i].value(x) - wanti).abs());
             }
             worst = worst.max((f.t.value(x) - want_t).abs() / 300.0);
         }
