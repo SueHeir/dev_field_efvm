@@ -135,6 +135,16 @@ No dependencies beyond the standard library (its own Gauss–Legendre nodes).
 - Flux: HLLC, first order in space, explicit Euler in time, CFL 0.40 on the 2-D
   sum form. A MUSCL–minmod + RK3 variant is reported but not gated.
 - `dt` is clamped so each gate time is landed on exactly.
+- **The time step is this example's own.** `cfl_dt` in `main.rs` computes the
+  2-D sum-form estimate `dt = CFL / max_c((|u|+a)/h + (|v|+a)/h)` directly, with
+  `h = cell_volume^(1/3)`, rather than calling `cfd_solver::cfl_system` /
+  `cfl_generic_system`. That is deliberate here — the same expression has to
+  serve a `UniformMesh` and a `ForestMesh` with no `StructuredMesh` impl — but it
+  does mean this benchmark is a *third* copy of the CFL estimate alongside the two
+  that [bench_cfl_consistency](../bench_cfl_consistency/README.md) unified, and
+  that it does not exercise either of them. Recorded as a followup, not fixed
+  here. One consequence is useful: nothing in this gate depends on the solver's
+  `dt`, which is why the rebase in 6.4 left every number bit-identical.
 
 ### The deposition radius is a documented convergence parameter
 
@@ -474,6 +484,19 @@ comparable across rows, and none of them are performance data.**
   `rdep8_n200`, `rdepfix_n200` — unchanged from the earlier run: `qsub -q sim`
   job 6577 on elizabeth-hpc, x86_64/Linux, 13 concurrent cases on a loaded
   32-core box. These completed inside the old cap and were not rerun.
+
+**Rebase, and the reproducibility check that licenses reusing the earlier JSON.**
+This branch was rebased onto a `main` that had since gained `crates/cfd_diag`
+and a 617-line change to `crates/cfd_solver/src/lib.rs` (the CFL-consistency and
+viscous-energy-flux work). The `n = 200` and smaller rows were produced against
+the *older* solver, so reusing them had to be justified rather than assumed.
+`hllc_n100` was therefore rerun from scratch on the rebased tree: the new JSON is
+**byte-identical to the committed one in every field except `wall_seconds` and
+`arch`** — same 332 steps, same `L1`, same contour radii, same energy drift to all
+12 printed digits. That is a two-way check, because the rerun was on aarch64 and
+the committed row on x86_64. The reason is 2's note on `cfl_dt`: this example sets
+`fixed_dt` from its own estimate every step, so the solver's CFL change cannot
+reach it. The rerun is not committed (`out/` holds one JSON per gated case only).
 
 `sedov_exact.py --check` reports all three reference files unchanged.
 `sweep.py` confirms its own Python recomputation agrees with all 13 case JSONs
