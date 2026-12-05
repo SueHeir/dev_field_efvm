@@ -749,10 +749,13 @@ pub fn viscous_neighbour(
 ///
 /// Measured on `examples/bench_viscous_ranks` (3-D Taylor–Green in a slip-wall
 /// box, `32³` cells, live mixed derivatives, decomposed `[2,1,1]` / `[2,2,1]` /
-/// `[2,2,2]`): the owned-cell viscous RHS is **bitwise identical** at 1, 2, 4
-/// and 8 ranks — max |Δ| exactly `0.0` in all four conserved components, the
-/// tolerance stated before the run. With the gradient exchange suppressed the
-/// same comparison breaks at `O(h)`, which is the gate's negative control.
+/// `[2,2,2]`, so at 8 ranks every axis carries a seam): the owned-cell viscous
+/// RHS is **bitwise identical** at 1, 2, 4 and 8 ranks — max |Δ| exactly `0.0`,
+/// 163 840 of 163 840 conserved components the same `f64` as the serial run.
+/// The tolerance was stated as zero before the run, not fitted after it.
+/// Suppressing only the gradient exchange moves the same comparison to
+/// `3.275362e-04`, nine orders higher on identical inputs; that negative control
+/// is what makes the zero mean something.
 ///
 /// Pass `None` to assemble from locally-formed gradients only. That is the
 /// serial semantics and is what the `viscous_tests` unit tests use; under MPI it

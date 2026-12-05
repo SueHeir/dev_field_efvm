@@ -1,0 +1,9 @@
+gate,case,metric,value,band,status
+evolved,np8,cells_total,3.27680000000000000e4,,DIAGNOSTIC
+evolved,np8,halo_recv_cells,1.22880000000000000e4,,DIAGNOSTIC
+evolved,np8,kinetic_energy,1.21126946451078927e-3,,DIAGNOSTIC
+evolved,np8,final_time,6.50170184566833620e-1,,DIAGNOSTIC
+evolved,np8,cells_match_global_grid,3.27680000000000000e4,,PASS
+evolved,np8,halo_nonvacuous,1.22880000000000000e4,,PASS
+evolved,np8,steps_completed,2.00000000000000000e2,,PASS
+evolved,np8,kinetic_energy_decayed,9.39651463378066598e-1,,PASS

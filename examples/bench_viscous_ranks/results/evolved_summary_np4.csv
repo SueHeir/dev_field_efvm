@@ -1,0 +1,2 @@
+ranks,cells,halo_recv,kinetic_energy,final_time,band_evolved
+4,32768,8192,1.21126946451078623e-3,6.50170184566833398e-1,9.99999999999999939e-12
