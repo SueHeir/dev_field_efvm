@@ -372,6 +372,13 @@ by a pass that had not produced any of the numbers it was checking.
   passing.
 * **The citation** was re-checked page by page against the preprint — see the
   table under *The estimate, and why it is a sum* above.
+* **The whole `smoke` set** (`validation/run.sh smoke`, which is what CI runs on
+  every push) was then run end to end on elizabeth-hpc: `ALL VALIDATIONS PASSED
+  (mode=smoke)`, exit 0, **5 min 54 s**. That is the check that gate 1 is
+  genuinely wired into the every-push set and not merely runnable by hand — the
+  run reached `bench_cfl_dt_agreement`, printed `PASS`, and the only file the
+  whole smoke set left modified in the worktree was `results_dt.json`, whose
+  only changed fields were `wall_secs`.
 
 Nothing in this re-run moved a band, a gate verdict or a measured physics
 digit. Two documentation figures were corrected by it: the gate-2 wall time
