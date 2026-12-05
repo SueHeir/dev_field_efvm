@@ -135,6 +135,17 @@ if [ "$MODE" = "full" ]; then
   # This is the ONLY manifest entry run.sh skips by design; it is flagged there
   # with `run_by_run_sh = false`, so the two files can be checked against
   # each other without reading this comment.
+  # Attached oblique shock on a wedge: the shock angle beta measured from the
+  # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
+  # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and
+  # (2.6)/(2.8). See examples/bench_oblique_shock/README.md Sec. 3.
+  #
+  # ONE case: M=3, theta=20 deg, nx=64, a FIXED 8000-step budget. No matrix, no
+  # grid ladder, no residual target, no wall-clock cap -- deliberately the
+  # smallest form of this gate, after three larger attempts died without
+  # reporting. Cost: seconds, not minutes.
+  examples/bench_oblique_shock/run_case.sh
+  "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
