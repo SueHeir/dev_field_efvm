@@ -462,7 +462,7 @@ reference/fine_N12800.json        reference provenance: host, wall time, stop re
   "t_final": 1.80000000000000004e0, "stop_reason": "reached_t_final",
   "min_rho": 8.0000002172e-1, "min_p": 1.0000000000e0,
   "positivity_violation": false,
-  "wall_seconds": 373.960, "host": "Elizabeths-Mac-Mini-2.local" }
+  "wall_seconds": 531.342, "host": "Elizabeths-Mac-Mini-2.local" }
 ```
 
 The committed CSVs are exact conservative block averages of that run's cell
