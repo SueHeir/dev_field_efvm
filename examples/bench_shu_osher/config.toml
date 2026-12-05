@@ -1,0 +1,243 @@
+# Shu & Osher (1989) Mach-3 shock / sine-density-wave interaction.
+#
+# EVERY band in this file was written down and committed BEFORE any case was
+# run (commit "bench_shu_osher: declare the problem, the extraction window and
+# the bands before running anything"). Nothing here was fitted to a measured
+# number. If a band turns out to be wrong, the honest move is a new commit that
+# says so and re-runs; silently widening it is an automatic rejection.
+
+# ── The problem, read out of the paper, not out of benchmarks.csv ────────────
+#
+# Chi-Wang Shu and Stanley Osher, "Efficient implementation of essentially
+# non-oscillatory shock-capturing schemes, II", J. Comput. Phys. 83 (1989)
+# 32-78, DOI 10.1016/0021-9991(89)90222-2.
+#
+# The Elsevier text is paywalled. The source actually read here is the authors'
+# own ICASE preprint of the same paper, with the same title, section and
+# equation numbering: NASA Contractor Report 181656 / ICASE Report No. 88-24,
+# April 1988, NTRS 19880014833, full text at
+# https://ntrs.nasa.gov/api/citations/19880014833/downloads/19880014833.txt
+#
+# Section 5 ("Numerical Experiments"), EXAMPLE 8, p. 22, equation (5.11), in
+# full: "we solve the Euler's equation in Example 6 with a moving Mach = 3
+# shock interacting with sine waves in density, i.e., initially
+#
+#     { rho = 3.857143; q = 2.629369; P = 10.33333   when x < -4
+#     { rho = 1 + e sin 5x; q = 0; P = 1             when x >= -4      (5.11)
+#
+#  If e = 0, this is a pure Mach = 3 shock moving to the right. We take
+#  e = 0.1."
+#
+# gamma = 1.4 is inherited from EXAMPLE 6, equation (5.8b), p. 21: "gamma = 1.4
+# is used."
+#
+# Output time t = 1.8 is the paper's own, from the Figure legends for Figures
+# 46-52 (pp. 28-29), e.g. "Figure 46: ENO-RF-3, (5.8a,b)-(5.11), 200 points,
+# t = 1.8, density".
+#
+# NOTE ON THE AMPLITUDE. The paper's own value is e = 0.1. The fleet's
+# benchmarks.csv row V04 says "rho=1+0.2 sin(5x)", and e = 0.2 is what most of
+# the later literature calls "the Shu-Osher problem". This benchmark runs the
+# paper's e = 0.1, because the goal is to take the initial condition from the
+# source. The discrepancy is recorded in the README as an open question: the
+# preprint says 0.1, and the Elsevier-published version could not be read to
+# check whether it was changed to 0.2 in press.
+[problem]
+gamma = 1.4
+# The problem is dimensionless. r_gas = 1 so that temperature is a pure
+# diagnostic and rho, q, P carry the paper's numbers unchanged.
+r_gas = 1.0
+# Left (already post-shock) state, eq. (5.11), x < -4.
+rho_left = 3.857143
+u_left = 2.629369
+p_left = 10.33333
+# Right (pre-shock, perturbed) state, eq. (5.11), x >= -4.
+rho_right_mean = 1.0
+epsilon = 0.1
+wavenumber = 5.0
+u_right = 0.0
+p_right = 1.0
+x_shock_initial = -4.0
+t_reference = 1.8
+
+# DOMAIN PROVENANCE. The paper does not state the computational domain in
+# words. It is read off the x axes of Figures 46-52, whose labelled ticks run
+# -4, -2, 0, 2, 4 with plotted data extending beyond both outer ticks; and
+# eq. (5.11) requires x < -4 to lie inside the domain, so the left edge is
+# below -4. [-5, 5] is therefore the domain, and is also what the subsequent
+# literature uses for this problem. This is the one piece of the setup that is
+# inferred from the figures rather than quoted, and it is flagged as such in
+# the README.
+domain_lo = -5.0
+domain_hi = 5.0
+
+# BOUNDARY CONDITIONS. Also not stated by the paper. Derived from the problem:
+# the left state is post-shock with q = 2.629369 and a = sqrt(gamma P / rho) =
+# 1.9366507, so M = 1.3577 > 1 and the left boundary is a genuine supersonic
+# inflow held at the eq. (5.11) left state. At t = 1.8 the shock has reached
+# x = 2.3894 (see derived_analytic below) and the gas at x = 5 is still
+# untouched, so the right boundary never carries an outgoing wave; it is
+# zero-gradient extrapolation (cfd_boundary::SupersonicOutflow). The transverse
+# boundaries are slip walls on a one-cell-thick tube and nothing crosses them.
+boundary_x_lo = "supersonic_inflow_at_left_state"
+boundary_x_hi = "zero_gradient_extrapolation"
+
+# ── Analytic quantities, all derived from eq. (5.11) alone ───────────────────
+# These fix the extraction window BEFORE any run. Every number here is closed
+# form; main.rs recomputes each one from [problem] and asserts it matches to
+# 1e-9, so the window cannot have been chosen by looking at a solution.
+[derived_analytic]
+# a_1 = sqrt(gamma * p_right / rho_right_mean)
+sound_speed_preshock = 1.1832159566199232
+# The shock is Mach 3 into gas at rest, so S = 3 * a_1.
+shock_speed = 3.5496478698597693
+# x_shock_initial + S * t_reference
+x_shock_at_t_reference = 2.3893661657475853
+# Fluid shocked at t = 0 is advected at the post-shock speed u_left, so the
+# left edge of the processed, oscillatory region is here. Left of this the
+# initial x < -4 state was uniform and carries no oscillation.
+x_leading_processed_fluid = 0.7328641999999999
+# Pre-shock wavelength 2*pi/wavenumber.
+wavelength_preshock = 1.2566370614359172
+# Compressed entropy-wave wavelength behind the shock,
+# lambda_2 = lambda_1 * (S - u_left) / S.
+wavelength_postshock = 0.3257947202430065
+
+# ── Metric 1 of 2: L1 density error and observed order ──────────────────────
+[metric.l1_density]
+# L1 over the WHOLE domain, including the shock, which is the norm the paper's
+# own resolution comparison is about. The reference is restricted to the coarse
+# grid by exact conservative cell averaging (the refinement ratio is an
+# integer), so no interpolation error enters the comparison.
+norm = "L1 over all cells, sum_i |rho_i - Rrho_i| * dx, R = conservative restriction of the reference"
+# The solution contains a shock, so L1 convergence of a limited second-order
+# scheme is first order, not second: the shock contributes O(dx) regardless of
+# the reconstruction. This repo's own sod_exact_convergence gate sits at the
+# same place. The band is therefore "at least first order, less a margin for
+# the three-point fit", not "at least second order".
+min_observed_order = 0.8
+require_monotone_decrease = true
+
+# ── Metric 2 of 2: post-shock entropy-wave amplitude ────────────────────────
+[metric.amplitude]
+# EXTRACTION WINDOW, DECLARED BEFORE ANY RUN, derived only from
+# [derived_analytic] above:
+#   left  edge 0.85 > x_leading_processed_fluid = 0.7329, by 0.36 * lambda_2,
+#              so the window starts inside fully processed flow;
+#   right edge 2.15 < x_shock_at_t_reference   = 2.3894, by 0.72 * lambda_2,
+#              so no part of the numerically smeared shock enters the window.
+# The window spans (2.15 - 0.85) / lambda_2 = 3.990 post-shock wavelengths,
+# i.e. very nearly a whole number of them, which is what keeps a peak-to-trough
+# average from depending on where the window happens to cut.
+window_lo = 0.85
+window_hi = 2.15
+# EXTRACTION RULE, also declared before any run. Applied identically to every
+# resolution, every scheme and the reference:
+#   1. keep cells whose centroid lies in [window_lo, window_hi];
+#   2. mark strict interior local maxima (rho_i > rho_{i-1} and rho_i > rho_{i+1})
+#      and strict interior local minima;
+#   3. walk the marked cells left to right and collapse runs of the same type,
+#      keeping the most extreme member, so the sequence strictly alternates;
+#   4. A = mean over adjacent (max, min) pairs of |rho_max - rho_min|.
+# This is a peak-to-trough average, so it does not care that the window holds
+# 3.99 wavelengths rather than exactly 4.
+rule = "alternating peak-to-trough average of cell-centred rho inside the window"
+# Fewer than this many alternating pairs means the wave was not resolved at all
+# and the amplitude is reported as absent rather than as a number.
+min_pairs = 4
+# Reported alongside A as an independent cross-check, not gated: the equivalent
+# sinusoidal amplitude 2*sqrt(2)*RMS of rho about its least-squares linear fit
+# over the same window.
+report_rms_cross_check = true
+# WINDOW SENSITIVITY, declared up front because the goal requires the
+# sensitivity to be stated rather than asserted: A is recomputed on the window
+# shrunk by half a post-shock wavelength at each end, and the spread over the
+# three windows is reported as the metric's own uncertainty.
+sensitivity_shift = 0.16289736012150325
+
+# ── The gates. Exactly two things are gated on the coarse ladder. ───────────
+[gate]
+# G1 — the self-generated reference is converged. The two finest levels must
+# agree, in both of the quantities the coarse ladder is scored against, before
+# the finer of them is used as a reference at all.
+reference_relative_l1_band = 0.02
+reference_amplitude_relative_band = 0.05
+
+# G2 — L1 density error and its observed order on the three-level coarse
+# ladder, for the gated scheme only.
+# (bands in [metric.l1_density])
+
+# G3 — post-shock entropy-wave amplitude on the same three levels.
+# A convergent scheme must recover more of the entropy wave as dx shrinks, so
+# the amplitude ratio A_N / A_ref must not go DOWN as N goes up. The tolerance
+# absorbs the few-cells-per-wavelength discreteness of the extremum detector at
+# the coarsest level; it is not a licence for a real reversal.
+amplitude_ratio_monotone_tol = 0.02
+# At the paper's finest compared grid (800 points) a second-order limited
+# scheme should be visibly damped but not gutted. The paper's own statement of
+# the comparison, Section 5 EXAMPLE 8, p. 22, is that "ENO-RF-3 with 200 points
+# has roughly the same resolution as the second order MUSCL type TVD scheme
+# with 800 points", against a 1600-point ENO-RF-3 solution it calls exact. A
+# scheme matching a 200-point third-order ENO run is one that keeps most of the
+# wave, not one that keeps a tenth of it. 0.60 is the declared floor. It is a
+# judgement call made in advance, and if it fails it is recorded as a FAIL.
+amplitude_ratio_at_finest_min = 0.60
+amplitude_ratio_at_finest_n = 800
+# Positivity is never relaxed: a negative density or pressure anywhere, at any
+# step, is a FAIL that quotes the offending state.
+require_positivity = true
+
+# ── The matrix ───────────────────────────────────────────────────────────────
+[matrix]
+# Three-level coarse ladder. These are exactly the three grids the paper runs
+# for this example (Figures 46-48: 200, 400 and 800 points), so the ladder is
+# the paper's and not one chosen for convenience.
+ladder = [200, 400, 800]
+# The gated scheme. Only this one is scored against [gate]; the others run the
+# same ladder as diagnostics for the limiter question.
+gated_scheme = "muscl_minmod"
+schemes = ["muscl_minmod", "muscl_mc", "hllc1"]
+# The self-generated converged reference, and the two successive fine levels
+# whose agreement is the evidence that it IS converged (gate G1). Sized from a
+# measured timing probe, not guessed; see README "Timing first".
+reference_scheme = "muscl_mc"
+n_reference = 6400
+reference_evidence_ladder = [3200, 6400]
+
+[run]
+# One Courant number for the whole matrix, so that differences between schemes
+# are the reconstruction and the flux and nothing else.
+cfl = 0.4
+# The timestep is clamped so the final step lands EXACTLY on t_reference.
+# Without that, each resolution stops at a slightly different time and the
+# ladder compares different solutions.
+land_exactly_on_t_reference = true
+# Hard wall-clock cap per case, in seconds. A case that exceeds it writes its
+# JSON with status = "timeout" and the partial time reached, and the gate
+# records the metric as WITHHELD rather than inventing a number.
+max_seconds_default = 900.0
+
+[scheme.muscl_minmod]
+label = "MUSCL (minmod) + HLLC + SSP-RK3"
+flux = "hllc"
+reconstruction = "muscl_minmod"
+integrator = "ssp_rk3"
+note = "the gated scheme; the paper's analogue is its 'second order MUSCL type TVD scheme'"
+
+[scheme.muscl_mc]
+label = "MUSCL (monotonized central) + HLLC + SSP-RK3"
+flux = "hllc"
+reconstruction = "muscl_mc"
+integrator = "ssp_rk3"
+note = "same order and flux as muscl_minmod, less compressive limiter: isolates the limiter's share of the damping"
+
+[scheme.hllc1]
+label = "HLLC, 1st order (forward Euler, no reconstruction)"
+flux = "hllc"
+reconstruction = "none"
+integrator = "euler"
+note = "no reconstruction at all: the floor the limiter is improving on"
+
+# ── Explicitly OUT of scope ─────────────────────────────────────────────────
+[out_of_scope]
+amr_on_vs_off = "An AMR-on-versus-off leg at matched finest spacing is NOT part of this benchmark. It is named in the README as the follow-on rung."
