@@ -32,7 +32,8 @@
 #   WORKDIR   scratch directory (never /tmp on elizabeth-hpc: that is tmpfs)
 #   GIT_URL   clone source for the exports; reused if already cloned
 #   BENCH     bench_oblique_shock | bench_sedov_blast | bench_prandtl_meyer
-#             | bench_local_time_stepping | bench_riemann_suite
+#             | bench_local_time_stepping | bench_riemann_suite | bench_carbuncle
+#             | bench_cfl_consistency
 #   REV       any revision; `HEAD` means the clone's default branch tip
 #
 # Exit 0 if every requested (bench, rev) built and ran. A non-zero case exit is
@@ -71,6 +72,8 @@ fi
 # The binary hash is printed per revision precisely so a reader can check that
 # two revisions did not somehow produce the same bytes.
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-6}
+EXTRA_BINS=${EXTRA_BINS:-}
+FEATURES=${FEATURES:-}
 
 # Which binary each benchmark needs, and which cases it has. The case lists are
 # the benchmark's own, copied from its runner, with the slowest rungs omitted
@@ -82,6 +85,16 @@ case "$BENCH" in
   bench_prandtl_meyer)         BIN=bench_prandtl_meyer ;;
   bench_local_time_stepping)   BIN=bench_local_time_stepping ;;
   bench_riemann_suite)         BIN=riemann_suite ;;
+  # Two binaries, so BIN is the one whose hash is printed; the build line below
+  # asks for both. Carbuncle's committed records declare `target: arm64-darwin`,
+  # so a verdict-bearing leg pair for it has to run on a Mac (see the
+  # architecture rule in docs/RECORD-PROVENANCE-AUDIT-2026-12-05.md).
+  bench_carbuncle)             BIN=bench_carbuncle_cylinder
+                               EXTRA_BINS='--bin bench_carbuncle_quirk' ;;
+  # p4est + `--features mpi_backend`, so both legs must be elizabeth-hpc: the
+  # Macs have no p4est. That is also where its committed records came from.
+  bench_cfl_consistency)       BIN=bench_cfl_consistency
+                               FEATURES='--features mpi_backend' ;;
   *) echo "audit: no case list for $BENCH" >&2; exit 64 ;;
 esac
 
@@ -113,6 +126,37 @@ PM_CASES="m3_t20 grid_n48 grid_n96 shakedown_n64"
 # makes it the cheapest full-record-set leg in this audit.
 LTS_FLAGS="--case all --max-secs 600 --rel-tol 1e-8 --n-wedge 60 --n-billig 20"
 
+# `bench_carbuncle`'s matrix, transcribed from `examples/bench_carbuncle/sweep.py`
+# `cases()` at the revision being audited: three gated duct fluxes, two
+# non-gating duct diagnostics, and a 3-flux x 2-Mach x 2-resolution cylinder
+# ladder -- all 17 cases the benchmark commits, with no rung omitted. Its own
+# sweep.py cannot drive this leg: that script dispatches each case *through*
+# `mac-run`, which does not work from inside a Mac, and its `--local` fallback
+# hard-codes `CARB_TARGET=x86_64-linux`, which would stamp an arm64 run with an
+# x86_64 target and make the `target` field a spurious difference. So the cases
+# are run directly and `CARB_TARGET` is set the way sweep.py's remote path sets
+# it, from `uname`.
+CARB_CASES="
+quirk_rusanov|bench_carbuncle_quirk|--flux rusanov --nx 800 --ny 20 --eps 1e-6 --steps 2000
+quirk_hllc|bench_carbuncle_quirk|--flux hllc --nx 800 --ny 20 --eps 1e-6 --steps 2000
+quirk_muscl_hllc|bench_carbuncle_quirk|--flux muscl_hllc --nx 800 --ny 20 --eps 1e-6 --steps 2000
+quirk_hllc_textbook|bench_carbuncle_quirk|--flux hllc_textbook --nx 800 --ny 20 --eps 1e-6 --steps 2000
+quirk_hllc_eps0|bench_carbuncle_quirk|--flux hllc --nx 800 --ny 20 --eps 0 --steps 2000
+cyl_rusanov_m10_n20|bench_carbuncle_cylinder|--flux rusanov --mach 10 --cells-per-d 20
+cyl_rusanov_m10_n40|bench_carbuncle_cylinder|--flux rusanov --mach 10 --cells-per-d 40
+cyl_rusanov_m20_n20|bench_carbuncle_cylinder|--flux rusanov --mach 20 --cells-per-d 20
+cyl_rusanov_m20_n40|bench_carbuncle_cylinder|--flux rusanov --mach 20 --cells-per-d 40
+cyl_hllc_m10_n20|bench_carbuncle_cylinder|--flux hllc --mach 10 --cells-per-d 20
+cyl_hllc_m10_n40|bench_carbuncle_cylinder|--flux hllc --mach 10 --cells-per-d 40
+cyl_hllc_m20_n20|bench_carbuncle_cylinder|--flux hllc --mach 20 --cells-per-d 20
+cyl_hllc_m20_n40|bench_carbuncle_cylinder|--flux hllc --mach 20 --cells-per-d 40
+cyl_muscl_hllc_m10_n20|bench_carbuncle_cylinder|--flux muscl_hllc --mach 10 --cells-per-d 20
+cyl_muscl_hllc_m10_n40|bench_carbuncle_cylinder|--flux muscl_hllc --mach 10 --cells-per-d 40
+cyl_muscl_hllc_m20_n20|bench_carbuncle_cylinder|--flux muscl_hllc --mach 20 --cells-per-d 20
+cyl_muscl_hllc_m20_n40|bench_carbuncle_cylinder|--flux muscl_hllc --mach 20 --cells-per-d 40
+"
+CARB_CAP=${CARB_CAP:-1200}
+
 # `bench_riemann_suite` commits a single `results.json` that its `--gate` pass
 # derives from 40 per-case JSONs under `out/` -- and `out/` is NOT committed.
 # So reproducing the committed record means running the whole matrix (5 tests x
@@ -142,7 +186,8 @@ for REV in "$@"; do
     echo "=== CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
     cargo -V; rustc -V
     cd "$EX" || exit 2
-    cargo build --release -p dev_field_efvm --bin "$BIN" || exit 3
+    # shellcheck disable=SC2086
+    cargo build --release -p dev_field_efvm $FEATURES --bin "$BIN" $EXTRA_BINS || exit 3
     echo "binary sha256: $(shasum -a 256 "$CARGO_TARGET_DIR/release/$BIN" 2>/dev/null \
         || sha256sum "$CARGO_TARGET_DIR/release/$BIN")"
     B=$CARGO_TARGET_DIR/release/$BIN
@@ -176,6 +221,37 @@ for REV in "$@"; do
         "$B" "$CFG" --gate --out-dir "$ODIR" || true
         cp -a "$ODIR"/. "$OUT"/ 2>/dev/null
         cp -a examples/bench_riemann_suite/results.json "$OUT"/ 2>/dev/null
+        ;;
+      bench_carbuncle)
+        # One JSON per case, written straight into the audit output directory.
+        # CARB_TARGET is what the benchmark stamps into its `target` field, and
+        # it is set from `uname` exactly as sweep.py's remote command sets it,
+        # so an arm64 leg records `arm64-darwin` and the field compares equal.
+        CARB_TARGET="$(uname -m)-$(uname -s | tr '[:upper:]' '[:lower:]')"
+        export CARB_TARGET
+        echo "CARB_TARGET=$CARB_TARGET"
+        # Case logs go beside the audit log, NOT under $OUT: $OUT is compared
+        # against the committed record directory, and a file the committed set
+        # does not have reads as `only_produced` noise in that comparison.
+        CARB_LOG=$WORK/logs/${BENCH}_${SHORT}_cases
+        mkdir -p "$OUT/json" "$CARB_LOG"
+        bad=0
+        while IFS='|' read -r label bin flags; do
+          [ -n "$label" ] || continue
+          echo "--- $label ($bin)"
+          # shellcheck disable=SC2086
+          timeout -k 10 $((CARB_CAP + 120)) "$CARGO_TARGET_DIR/release/$bin" $flags \
+              --json "$OUT/json/$label.json" --max-seconds "$CARB_CAP" \
+              > "$CARB_LOG/$label.log" 2>&1 || bad=1
+          tail -3 "$CARB_LOG/$label.log"
+        done <<< "$CARB_CASES"
+        [ "$bad" -eq 0 ]
+        ;;
+      bench_cfl_consistency)
+        # The gate binary writes examples/bench_cfl_consistency/results.json
+        # relative to the repo root -- here, inside the throwaway export.
+        "$B" || exit 4
+        cp -a examples/bench_cfl_consistency/results.json "$OUT"/ || exit 5
         ;;
       bench_prandtl_meyer)
         mkdir -p examples/bench_prandtl_meyer/audit_out
