@@ -9,6 +9,18 @@
 > `first_order` control — and that FAIL is recorded as measured, with a
 > diagnosis, rather than re-baselined. See [§5](#5-the-recorded-fail).
 
+> **This gate's result is `DECLARED FAIL, reproduced (not passed)`, and its exit
+> status is 0.** Those two facts are not in tension and neither is a PASS. Since
+> 2026-12-05 the exit status is the *declared-failing-set contract*
+> ([§5.1](#51-the-declared-failing-set-contract-and-why-this-gate-is-now-in-runsh)):
+> the set of gated checks that are out of band is **committed**, keyed per check,
+> in [`expected_failures.txt`](expected_failures.txt), and the reproduced set is
+> diffed against it key for key. Exit 0 means "the recorded result reproduced
+> exactly"; a key that appears, disappears or changes verdict is non-zero. That is
+> what put this benchmark inside `validation/run.sh`, where it had never been.
+> **No band was widened, no measured order moved and no physics changed** to get
+> it there — only the exit rule.
+
 Every AMR result in this repository rests on the reconstruction keeping its
 formal order across a coarse/fine refinement seam, and until this benchmark the
 repo had no evidence either way.
@@ -204,16 +216,119 @@ would be fitting the band to the result.
 ## 4. Results
 
 Machine: **elizabeth-hpc** (Linux x86_64), single rank, through the fleet queue.
-Not the Macs: `~/.claude/skills/mac-fleet/SKILL.md` records that neither Mac has
-a p4est install, and this benchmark is entirely a `field_p4est` study. (Checked
-again on 2026-12-05 rather than quoted: `mac-run` on mini-2 finds no `p4est.h`
-under `/opt/homebrew/include`, `/usr/local/include` or `$HOME/.local`, although
-its login shell does export a `P4EST_PREFIX` pointing at a directory — so the
-variable being set there is not evidence of an install. mini-1 was unreachable at
-the time, `cargo -V` timing out.) Whole matrix (36 gated cases + 6 diagnostic
-cases): **336.9 s** wall clock in one process on the first run, **360.0 s** on
-the 2026-12-05 re-run on a loaded box. Regenerate with `sweep.py --build && sweep.py --run`; regenerate the
-tables and plots from the committed JSON alone with `sweep.py --plot`.
+Whole matrix (36 gated cases + 6 diagnostic cases): **336.9 s** wall clock in one
+process on the first run, **360.0 s** on the first 2026-12-05 re-run on a loaded
+box, **394.1 s / 322.6 s** on the x86_64 before/after pair recorded in §4.0
+below, and **241 s / 234 s** on the aarch64 before/after pair run on **mini-1**,
+also in §4.0.
+Regenerate with `sweep.py --build && sweep.py --run`; re-judge the committed JSON
+with no solver via `sweep.py --gate`; regenerate the tables and plots from it
+alone with `sweep.py --plot`.
+
+Earlier revisions of this section said the Macs could not run this benchmark at
+all, because `~/.claude/skills/mac-fleet/SKILL.md` recorded that neither mini had
+p4est, and that was checked on 2026-12-05 rather than quoted: `mac-run` on mini-2
+found no `p4est.h` under `/opt/homebrew/include`, `/usr/local/include` or
+`$HOME/.local`, even though its login shell exported a `P4EST_PREFIX` pointing at
+a directory — so the variable being set there was not evidence of an install;
+mini-1 was unreachable, `cargo -V` timing out. **That has since changed: p4est
+2.8.7 is installed on both minis with `P4EST_PREFIX` exported from
+`~/compute/env.sh`, and the whole matrix has now been run on mini-1 under both
+exit rules** (§4.0, the aarch64 pair). This benchmark is no longer
+elizabeth-hpc-only.
+
+A revision after that said the Macs still could not *build* it. That was half
+right and the diagnosis was wrong, so it is corrected here rather than quietly
+dropped: the `mpi_backend` graph does not build on a mini **with the default
+environment**, and the reason is that `field_p4est/build.rs` probes `pkg-config`
+for `ompi` and falls back to a hard-coded
+`/opt/homebrew/Cellar/open-mpi/5.0.9/{include,lib}` — but the probe does not
+"miss", it cannot run at all, because **neither mini has `pkg-config` installed**
+(checked on both on 2026-12-05; `PKG_CONFIG_PATH` is exported and
+`.../openmpi/lib/pkgconfig/ompi.pc` is present, with no binary to read it). Two
+environment variables in the `mac-run` command are enough to get past it without
+patching FIELD or installing anything on the minis — see
+[§7](#7-reproducing) — and that is how the aarch64 pair below was run. The
+underlying fallback is still a FIELD defect and is carried as a followup.
+
+The committed `results.json` and the committed plots remain the elizabeth-hpc
+x86_64 measurement on purpose — every earlier reproduction of this matrix was on
+that host and keeping the committed artifact on one architecture is what makes
+the bit-identity claims below mean something; the Mac run is a cross-platform
+check against it, not a replacement for it.
+
+### 4.0 Before and after the exit-rule change — nothing moved
+
+The declared-failing-set contract ([§5.1](#51-the-declared-failing-set-contract-and-why-this-gate-is-now-in-runsh))
+replaced this benchmark's exit rule, so the obvious question is whether anything
+else changed with it. It did not, and that was measured rather than argued.
+**Both exit rules were built and run back to back in one job** on elizabeth-hpc
+(`sim` queue, release, single rank, `P4EST_PREFIX=$HOME/.local/p4est-validation`),
+from the same tree, with the same arguments `--fo-extra --max-secs 1800`. The exit
+codes below are read out of the job log, not inferred:
+
+| | exit rule | wall clock | **exit code** | what it printed |
+|---|---|---|---|---|
+| **before** | `exit 1 if any gated ladder left its band` | 394.1 s | **1** | `6 gated ladder(s); overall: FAIL` |
+| **after** | the declared-failing-set contract | 322.6 s | **0** | `DECLARED FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared` |
+| **after**, re-judged | `sweep.py --gate`, no solver, no p4est | ~0.05 s | **0** | the same phrase, re-derived from the committed JSON |
+
+**The same pair was then run on a Mac mini**, which is what takes this benchmark
+off the elizabeth-hpc-only list. One `mac-run` job on **mini-1**
+(`Elizabeths-Mac-Mini`, Darwin arm64, `rustc 1.100.1`, release, single rank,
+`P4EST_PREFIX=/Users/suehr/compute/opt/p4est` = p4est 2.8.7 from
+`~/compute/env.sh`), same tree, same arguments `--fo-extra --max-secs 1800`,
+485 s of wall clock for both builds and both runs together. Exit codes read out
+of the job log:
+
+| | exit rule | wall clock | **exit code** | what it printed |
+|---|---|---|---|---|
+| **before**, aarch64 | `exit 1 if any gated ladder left its band` | 241 s | **1** | `6 gated ladder(s); overall: FAIL` |
+| **after**, aarch64 | the declared-failing-set contract | 234 s | **0** | `declared-failing-set contract HELD: DECLARED FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared` |
+| **after**, aarch64, re-judged | `sweep.py --gate` on the JSON that run just wrote | <1 s | **0** | the same phrase, with the six keys and verdicts listed |
+
+So the exit-rule change is not an x86_64 artefact: **1 → 0 on both
+architectures**, with the FAIL still reported as a FAIL in words. The whole job
+log is committed —
+[`runs/2026-12-05-mini-1-before-after.log`](runs/2026-12-05-mini-1-before-after.log),
+336 lines, both builds and both runs — and the driver that produced it is
+[`runs/before_after_mac.sh`](runs/before_after_mac.sh), so the exit codes quoted
+above can be read rather than taken on trust. Neither is part of the gate: the
+gate is the single `cargo run` in `validation/run.sh` plus `sweep.py --gate`, and
+that script only exists to run the superseded exit rule beside the current one.
+
+And the physics did not move across the architecture either, to within one bit
+of one non-gated diagnostic. Flattened field for field, **995 compared fields**
+(excluding per-case wall clocks, the host string and the `declared_fail_contract`
+block):
+
+* aarch64 *before* vs aarch64 *after*: **0 differences**;
+* committed x86_64 vs aarch64 *after*: **1 difference**, and it is
+  `cases[41].l1_mid` — `8.391846186341521e-4` on x86_64 against
+  `8.391846186341522e-4` on aarch64, one unit in the last place. Case 41 is the
+  largest case in the matrix (`interface` / `first_order` / n = 2048, 9216 cells,
+  33536 steps) and it belongs to the **non-gating** `--fo-extra` diagnostic
+  extension; `l1_mid` is the **reported-not-gated** mid-time seam diagnostic
+  (§4.2, "Local accuracy AT the seam"). Its gated `l1` is bit-identical, and so are all six gated fitted
+  orders — `0.671 / 0.532 / 0.582` for the `first_order` control and
+  `1.867 / 1.904 / 1.942` for `muscl_mc`, which is also what the bands are
+  judged on.
+
+That is reported rather than smoothed over: two architectures agreeing to the
+last bit on 994 of 995 fields of a 33536-step run is not a promise of bitwise
+cross-platform identity, and the one ULP is what tells you this ladder has one
+too. A future cross-platform difference in the last digits is a platform
+difference, not automatically a regression — the gate is the band and the
+declared set, neither of which moved.
+
+And the physics did not move. The three `results.json` files — the one committed
+before this change, the *before* run and the *after* run — were flattened and
+compared field for field: **995 compared fields, zero differences in all three
+pairings**, excluding only the 42 per-case wall clocks and the newly added
+`declared_fail_contract` block. The nine profile CSVs are byte-identical (git
+reports no change to them) and all three PNGs regenerate byte-identically from
+the new JSON. The FAIL is the same FAIL, the fitted orders are the same orders,
+and the bands are the ones declared before the first production run.
 
 **Reproduced twice, on two successive rebases.**
 
@@ -330,8 +445,12 @@ than deleted.
 ## 5. The recorded FAIL
 
 **The `first_order` control FAILs its pre-declared [0.80, 1.25] band in all three
-configurations** (0.671 / 0.532 / 0.582). The binary exits 1 and the overall
-verdict of the benchmark is FAIL.
+configurations** (0.671 / 0.532 / 0.582). The overall **band** verdict of the
+benchmark is therefore FAIL, and the benchmark's reported result is
+**`DECLARED FAIL, reproduced (not passed)`**. The binary used to exit 1 on this;
+it now exits 0 *because the FAIL reproduced exactly* — see
+[§5.1](#51-the-declared-failing-set-contract-and-why-this-gate-is-now-in-runsh)
+before reading that as a pass, because it is not one.
 
 The band is **not** widened and the ladder is **not** re-chosen. The diagnosis is
 carried instead, as a labelled, non-gating extension of the control ladder to
@@ -357,6 +476,131 @@ half-fine/half-coarse mixture implies), so nothing about the seam is anomalous a
 1st order either. The gated `muscl_mc` conclusion does not depend on the control
 hitting its band; it depends on the three configurations agreeing within each
 scheme, and they do.
+
+### 5.1 The declared-failing-set contract, and why this gate is now in `run.sh`
+
+Until 2026-12-05 this benchmark was the only entry in `validation/manifest.toml`
+flagged `run_by_run_sh = false` *for a reason that defeated its own purpose*. The
+flag's stated reason was correct as far as it went: the binary exited 1 on the
+recorded FAIL, `validation/run.sh` is a `set -e` gate whose contract is
+"non-zero exit = a number left its band", and wiring this benchmark in would
+therefore have wedged the entire validation set permanently red over a result
+that is this benchmark's deliverable.
+
+The consequence that reasoning quietly accepted is the problem. **The only gate
+in this repository that proves MUSCL keeps its 2nd order across a 2:1
+coarse/fine seam was also the only gate CI never ran.** So a change to the
+reconstruction, to `axis_neighbors`, or to the forest geometry could have
+*repaired* the `first_order` control or *worsened* the `muscl_mc` claim under
+test and nothing would have noticed, in either direction. A gate nobody runs is
+not a gate.
+
+Two obvious repairs are both dishonest and neither was taken. Widening the
+`first_order` band to swallow 0.532 would fit a band to a result after seeing it.
+Making the binary exit 0 unconditionally — which is what the five `carbuncle`-
+style entries in the manifest do — would print "ALL VALIDATIONS PASSED" over a
+recorded failure and would still miss a regression.
+
+**What changed is the exit rule, and only the exit rule.** The set of gated
+checks that are out of band is now *declared*, in
+[`expected_failures.txt`](expected_failures.txt), one `<key> <verdict>` line per
+check, with `<key>` the `<scheme>_<config>` key `results.json` already uses:
+
+```
+first_order_uniform_fine    FAIL
+first_order_uniform_coarse  FAIL
+first_order_interface       FAIL
+```
+
+At the end of every run `main.rs` collects the verdict of **all six** gated
+checks, keeps the ones that are not `PASS`, and diffs that reproduced set against
+the declaration **key for key**:
+
+| diff | meaning | status |
+|---|---|---|
+| identical sets, identical verdict words | the recorded result reproduced | **exit 0**, reports `DECLARED FAIL, reproduced (not passed)` |
+| a key **appears** | a check that was in band is not any more — a regression | non-zero |
+| a key **disappears** | a declared failure now passes — a repair, which must be re-declared here, in §5 and in the manifest's `measured` line in the same commit | non-zero |
+| a key **changes verdict** | e.g. a declared `FAIL` came back `WITHHELD` — a run that did not finish, which is not a reproduction | non-zero |
+| a declared key names no gated check | a stale declaration, which would otherwise sit in the file doing nothing | non-zero |
+
+So **exit 0 means *reproduced*, not *passed***, and the word the run prints, the
+word in this README and the word in the generated
+[`VALIDATION.md`](../VALIDATION.md) row are all the same phrase —
+`DECLARED FAIL, reproduced (not passed)` — precisely so that nobody downstream
+can read a zero status as a PASS.
+
+Three things worth being explicit about:
+
+* **It is strictly stronger than the old rule on the claim under test.**
+  `exit 1 if any gated ladder is out of band` was already saturated by the
+  control's FAIL, so it could not have detected `muscl_mc` *also* failing. Under
+  the contract, `muscl_mc_interface` turning `FAIL` is a key that appears, and
+  the suite goes red.
+* **It gates a repair as well as a regression**, which no exit-on-FAIL rule can.
+  If a future change makes the `first_order` control hit its band, that is a
+  *result* and has to be written down; the contract refuses to let it be
+  absorbed silently.
+* **It is not a band and it is not a tolerance.** Every band is still the one
+  declared in `main.rs` before the first production run ([§3](#3-pass-bands-declared-in-advance)),
+  and the numbers in [§4](#4-results) are unchanged. A number that moves is the
+  finding — this is the machinery that makes a moved number impossible to miss.
+
+Re-judging the committed result needs no solver, no p4est and no Mac:
+
+```sh
+examples/bench_amr_interface_order/sweep.py --gate
+```
+
+which re-derives the diff from `out/json/results.json` and
+`expected_failures.txt` rather than trusting the `declared_fail_contract` block
+the run wrote, and additionally fails if that recorded flag and the recorded
+per-check verdicts disagree.
+
+#### Negative controls on the contract
+
+Four, each a single mutation on the otherwise-reproducing tree, each restored
+afterwards, all run on elizabeth-hpc on 2026-12-05 against the committed
+`results.json`:
+
+| mutation | required behaviour | observed |
+|---|---|---|
+| none | contract holds | exit 0, `DECLARED FAIL, reproduced (not passed)` |
+| `first_order_interface` verdict forced to `PASS` (a silent repair) | non-zero, named | exit 1, `DISAPPEARED first_order_interface: declared FAIL, now PASS` |
+| `muscl_mc_interface` verdict forced to `FAIL` (**the claim under test regressing**) | non-zero, named | exit 1, `APPEARED muscl_mc_interface (FAIL): not declared — a regression` |
+| `first_order_uniform_fine` verdict forced to `WITHHELD` | non-zero, named | exit 1, `CHANGED first_order_uniform_fine: declared FAIL, reproduced WITHHELD` |
+| one line added declaring the **ungated** `muscl_minmod_interface` | non-zero, named | exit 1, `UNKNOWN KEY muscl_minmod_interface: declared but it names no gated check` |
+
+#### Where it is now run
+
+`validation/run.sh` `full` mode, inside the same `have_p4est` guard as the other
+p4est gates, so a developer box without p4est reports it as `SKIPPED` by name
+rather than silently dropping it — and `run.sh` withholds the words "ALL
+VALIDATIONS PASSED" whenever anything was skipped. Both sides of that guard were
+exercised rather than assumed, by lifting the p4est-detection block and the three
+gates it guards out of `run.sh` verbatim into a shim with the `cargo` lines
+stubbed: with `P4EST_PREFIX` set it reaches
+`cargo run … --bin bench_amr_interface_order -- --fo-extra --max-secs 1800`, and
+with it unset it prints `SKIPPED verification amr_interface_order (no p4est
+install; …)` and carries that name into the `SKIPPED (not run, not passed)`
+summary. **Both branches were re-run on the final rebased `run.sh`**, after this
+branch's merge conflicts in that file were resolved by hand, because the
+resolution is exactly the kind of edit that can silently drop a block:
+`have_p4est=1` reaches
+`run --release -p dev_field_efvm --features mpi_backend --bin
+bench_amr_interface_order -- --fo-extra --max-secs 1800` and the shim exits 0;
+`have_p4est=0` prints the `SKIPPED verification amr_interface_order` line and
+`ALL EXECUTED VALIDATIONS PASSED (mode=full); SKIPPED (not run, not passed):
+amr_interface_order`. CI installs p4est and sets `P4EST_PREFIX=/usr`, and runs
+`full` on its nightly schedule, so the gate really does execute there.
+
+The manifest entry no longer carries `run_by_run_sh = false`, which took the
+repo's flagged count **from nine to eight** — the first time that count has gone
+*down*. (It was eight to seven when this change was written; `ausm_plus_up` took
+the flag upstream in the meantime, which is exactly why the number is re-derived
+by `tools/registry.py check` rather than asserted: both prose paragraphs and both
+numerals had to come down by one on the rebase, and a wrong one is a failed CI
+step rather than a stale sentence.)
 
 ---
 
@@ -406,10 +650,67 @@ scheme, and they do.
 
 ## 7. Reproducing
 
-p4est is required and the Macs do not have it, so this runs on elizabeth-hpc
-through the fleet queue. The *build* belongs in `-q build`; the run is a
-benchmark sweep, which is what `-q sim` is for (12 slots against `build`'s 4),
-and the 2026-12-05 re-run used `sim` for both because `build` was 18 jobs deep:
+p4est is required. **Both Mac minis now have one** — p4est 2.8.7, with
+`P4EST_PREFIX` exported from `~/compute/env.sh` — so this benchmark is no longer
+elizabeth-hpc-only and `mac-run` is the first choice for it like every other
+`dev_field_efvm` release run. **This is the invocation that was actually run**
+(mini-1, 2026-12-05, both exit rules, §4.0), and the two exported variables are
+load-bearing:
+
+```sh
+~/projects/fleet/bin/mac-run --host mini-1 -- \
+  'export CFLAGS="-I$HOME/compute/opt/openmpi/include"
+   export LIBRARY_PATH="$HOME/compute/opt/openmpi/lib"
+   cargo run --release -p dev_field_efvm --features mpi_backend \
+       --bin bench_amr_interface_order -- --fo-extra --max-secs 1800'
+```
+
+Without them the build fails before any number appears, and **the reason is not
+p4est**. p4est 2.8.7 is genuinely there on both minis —
+`P4EST_PREFIX=/Users/suehr/compute/opt/p4est`, exported by `~/compute/env.sh`,
+with `include/p4est.h` (25231 bytes, dated 2026-12-04) and `lib/libp4est.a` +
+`lib/libsc.a` present — but the C shim does not compile with the default
+environment:
+
+```
+cargo:warning=csrc/shim.c:7:10: fatal error: 'mpi.h' file not found
+error occurred in cc-rs: … "-I" "/Users/suehr/compute/opt/p4est/include"
+                           "-I" "/opt/homebrew/Cellar/open-mpi/5.0.9/include" …
+=== before BUILD FAILED rc=101 ===
+```
+
+`field_p4est/build.rs` probes `pkg-config` for `ompi` and, when that fails, falls
+back to a **hard-coded** `/opt/homebrew/Cellar/open-mpi/5.0.9/{include,lib}`
+(build.rs lines 51–63 at the pinned FIELD commit `8732e02`), which no mini has.
+An earlier revision of this section said the probe "misses" because the MPI in
+use is the source build under `~/compute/opt/openmpi`. That was the wrong
+diagnosis, and the real one is simpler: **`pkg-config` is not installed on either
+mini at all**, so the probe cannot run. Checked on both on 2026-12-05 —
+`command -v pkg-config` finds nothing, and nothing is in `/opt/homebrew/bin`,
+`/usr/local/bin` or `/usr/bin` either, even though `~/compute/env.sh` exports
+`PKG_CONFIG_PATH=$HOME/compute/opt/openmpi/lib/pkgconfig` and `ompi.pc` is
+sitting there. `CFLAGS` feeds the real OpenMPI include directory to `cc-rs` and
+`LIBRARY_PATH` feeds its `lib` to the linker for `-lmpi`, which is enough; the
+prefix itself comes from `dirname $(dirname $(command -v mpicc))` in the driver
+rather than being typed twice.
+
+The hard-coded fallback is still a FIELD defect — a build script that pins one
+Homebrew version of one MPI will keep doing this on every machine that builds
+MPI from source — and it is reported as a **followup** rather than patched from a
+consumer repo. Installing `pkg-config` on the minis would also fix it and is not
+this branch's call to make.
+
+The committed `results.json` and the committed plots are still the
+**elizabeth-hpc, x86_64** measurement, deliberately — every earlier reproduction
+of this matrix was on that host, and keeping the committed artifact on one
+architecture is what makes the bit-identity claims in [§4](#4-results)
+meaningful. The Mac run is a cross-platform check against it (§4.0: 995 fields,
+one differing by one ULP, in a non-gated diagnostic), not a replacement.
+
+On elizabeth-hpc, through the fleet queue. The *build* belongs in `-q build`; the
+run is a benchmark sweep, which is what `-q sim` is for (12 slots against
+`build`'s 4), and the 2026-12-05 re-runs used `sim` for both because `build` was
+many jobs deep:
 
 ```sh
 qsub -N amr-order -q sim -- bash -lc '
@@ -438,45 +739,120 @@ cargo run --release -p dev_field_efvm --bin bench_amr_interface_order \
 `VALIDATION.md` is **generated**, by `tools/registry.py index`, from one
 `bench.toml` fragment per benchmark. This benchmark's fragment reads every number
 and every band it prints out of the committed `out/json/results.json`, and
-derives its PASS/FAIL word from those bands (`verdict kind = "bands"`) instead of
-declaring it — so the row cannot be turned green by editing a table, and goes red
-by itself if the `muscl_mc` ladders regress. It addresses the ladders through
+derives its verdict word from that same file instead of declaring it — so the row
+cannot be turned green by editing a table. Since 2026-12-05 the verdict is
+`kind = "json"` on `declared_fail_contract.reproduced_exactly`, printing
+**`DECLARED FAIL, reproduced (not passed)`** when it is `true` and
+**`DECLARED FAIL, NOT reproduced`** when it is `false`; it was `kind = "bands"`
+(all six gated orders in band ⇒ PASS) before that. The change makes the row
+*stricter*, not looser: the old word was plain `FAIL`, which said nothing about
+whether the recorded result still held, whereas the contract flag is false if a
+`muscl_mc` ladder regresses (a key appears), false if a `first_order` ladder
+silently repairs (a key disappears), and false if any gated check comes back
+`WITHHELD`. The six band values are still read and still printed — they are the
+evidence the contract is computed from. It addresses the ladders through
 `results.json`'s `ladders_by_key` object rather than the `ladders` list, because
 a JSON path into a list is a positional index and would silently point at a
 different ladder if `main.rs`'s loop order changed. `band_center` / `band_tol` in
 that object are the same band as `band_lo` / `band_hi` in centre + half-width
 form, computed in `main.rs` from lo and hi so the band is still written once.
 
-The generated row reads, verbatim:
+The generated row reads, verbatim (produced by `tools/registry.py index` on
+2026-12-05, cut and pasted out of the generated file):
 
-> FAIL (3 of 6 gated ladders in band) — **the claim under test PASSES**:
-> `muscl_mc` fits L1 order 1.942 across the 2:1 seam against band [1.8, 2.3]
-> (design order 2), versus 1.867 and 1.904 on the two uniform-mesh controls, so
-> the seam costs no measurable order. **The FAIL is the `first_order` CONTROL**,
-> which misses [0.8, 1.25] in all three configurations (0.671 uniform_fine /
-> 0.532 uniform_coarse / 0.582 interface) — a band mis-specified for the chosen
-> four-rung ladder, recorded and NOT widened.
+> **DECLARED FAIL, reproduced (not passed)** — 3 of 6 gated ladders in band, and
+> the ones out of band are exactly the set declared in
+> [`expected_failures.txt`](expected_failures.txt), so the recorded result
+> REPRODUCED. **Exit 0 from this gate means reproduced, never passed**; a declared
+> failure that silently repairs, or a new one that appears, turns this row red by
+> itself. **The claim under test PASSES**: `muscl_mc` fits L1 order 1.942 across
+> the 2:1 seam against band [1.8, 2.3] (design order 2), versus 1.867 and 1.904
+> on the two uniform-mesh controls, so the seam costs no measurable order. **The
+> FAIL is the `first_order` CONTROL**, which misses [0.8, 1.25] in all three
+> configurations (0.671 uniform_fine / 0.532 uniform_coarse / 0.582 interface) —
+> a band mis-specified for the chosen four-rung ladder, recorded and NOT widened.
 
-**`VALIDATION.md` is nevertheless not regenerated in the commit that added this
-benchmark, and the row is not yet in it.** `tools/registry.py index` writes
-nothing at all unless every fragment in the tree resolves, and on this base two
-fragments that have nothing to do with this benchmark do not:
+Its mode column likewise now reads *"full, **run by `validation/run.sh full`**;
+needs p4est (elizabeth-hpc, and both Macs since p4est 2.8.7 was installed
+there)"*, which is the CI-visible half of the change: before this, that column
+said the gate needed p4est and the index said nothing at all about the fact that
+no automated run ever executed it.
 
-* `examples/bench_prandtl_meyer/` has **no** `bench.toml`, which the generator
-  treats as fatal. That benchmark landed on `main` without one; a fragment for it
-  exists on another worker's unmerged branch.
-* `examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from
-  its own README, which now says `71 of 71`.
+**`VALIDATION.md` is nevertheless not regenerated in the commit that put this
+benchmark into the running set, and the row is not yet in it.**
+`tools/registry.py index` writes nothing at all unless **every** fragment in the
+tree resolves, and on this base (rebased onto `origin/main` at `c9736b6`) three
+fatals in three *other* benchmarks stop it, one at a time, in this order:
 
-Both predate this branch, both belong to other work, and neither is patched here.
-The row above was produced by supplying both missing pieces **locally and
-uncommitted**, to prove this fragment resolves; the index regenerates to include
-it the moment either of those two is fixed.
+1. `examples/bench_prandtl_meyer/` has **no** `bench.toml`, which the generator
+   treats as fatal. That benchmark landed on `main` without one — and because its
+   manifest entry *does* exist, removing the directory is not a way round it
+   either (`validation/manifest.toml declares gates with no registry row`).
+2. `examples/bench_viscous_periodic_shear/` likewise has no `bench.toml`.
+3. `examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from
+   its own README, which now says `71 of 71`.
 
-Both failures were confirmed **pre-existing** rather than assumed to be: a
-pristine detached worktree at `origin/main`, with nothing from this branch in it,
-gives `registry.py check` exit 2 and `registry_selftest.sh` exit 1 with the
-identical `bench_prandtl_meyer` message.
+This count went DOWN while the branch was open and is quoted from a re-run
+rather than carried: on the previous base it was **seven** fatals in four
+benchmarks, four of them `bench_sedov_blast`'s (a `BANDS` key renamed out from
+under its fragment, and three stale quoted literals).
+`cfd-efvm-sedov-restale-and-compensated-reduction` landed and fixed exactly
+those, which is the one upstream change between the two bases that touched this
+section.
+
+**All three predate this branch and were confirmed pre-existing rather than
+assumed to be**: a pristine `git archive origin/main` tree, with nothing from
+this branch in it, gives `tools/registry.py check` exit **2** and
+`tools/registry_selftest.sh` exit **1** (`baseline: check exit=2 (want 0)`) with
+the identical `bench_prandtl_meyer` message — the same two codes and the same
+message this branch gives. None is patched here.
+
+With throwaway stubs for all three — a stub fragment for `bench_prandtl_meyer`,
+`bench_viscous_periodic_shear` moved aside, and that one literal appended to
+`bench_stokes_first`'s README — in a **scratch `git archive` copy of this branch,
+never in the worktree and never committed**, `tools/registry.py check` resolves
+every fragment and reports exactly one remaining error —
+`examples/VALIDATION.md is stale` — which is the pre-existing staleness of that
+generated file on `main`. `tools/registry.py index` then exits **0** and writes
+the row quoted above, verbatim, as **line 61** of the generated
+`examples/VALIDATION.md`. That regenerated file is **not** committed here,
+because it would carry three stub rows with it.
+
+The row *itself* needs none of those stubs, and that is checked separately on the
+real worktree with no stubs anywhere: loading this fragment through
+`registry.load_fragments()` and rendering it through `registry.row_text()`
+produces the same four cells — including `json-backed: True`, i.e. every number
+in it was read out of the committed `out/json/results.json` rather than typed.
+
+The half of the discovery step that *is* committed and does pass here is the
+membership check, which is the half this change is about:
+`tools/registry.py check`'s `check_skips()` re-counts `run_by_run_sh = false`
+across the manifest, requires the stated count in **both**
+`validation/manifest.toml` and `validation/run.sh` to equal it, and requires
+every still-flagged id to be named in `run.sh`. With this change it reports **no
+errors at 8 flagged entries**, which is what proves both prose paragraphs came
+down from nine along with the flag. (Nine, not eight: `ausm_plus_up` took the
+flag while this branch was in flight, so the numeral this change decrements is
+the rebased one. Both files' numerals, and both prose counts, were brought to 8
+by hand and are now re-derived by CI.) The negative control was run rather than
+assumed: setting the manifest's numeral back to 9 gives
+
+```
+validation/manifest.toml: says 9 entries carry `run_by_run_sh = false`, but
+validation/manifest.toml has 8 (riemann_suite, carbuncle, stokes_first,
+bench_sedov_blast, billig_standoff_m6, ausm_plus_up,
+local_time_stepping_equivalence, shu_osher_entropy_wave)
+```
+
+and restoring it gives no errors again.
+
+One pre-existing, unrelated FOLLOWUP falls out of this: `registry.py check`
+cannot reach `check_skips()` at all on `main`, because `build()` is fatal first
+on the missing `bench_prandtl_meyer` fragment — so the CI step that runs it is
+red on `main` for a reason that has nothing to do with membership. Reaching
+`check_skips()` here therefore meant calling it directly
+(`python3 -c "import registry; registry.check_skips()"`), which is what the
+quoted output above comes from.
 
 Four negative controls on *this* fragment, each one mutation on the otherwise
 resolving tree, all run 2026-12-05 on elizabeth-hpc:
@@ -484,15 +860,30 @@ resolving tree, all run 2026-12-05 on elizabeth-hpc:
 | mutation | required behaviour | observed |
 |---|---|---|
 | none | index written | exit 0 |
-| `muscl_mc` / `interface` fitted order forced to 1.20 (out of band) | row tracks the gate | exit 0, row reads **`FAIL (2 of 6 gated ladders in band)`** — the in-band count fell from 3 to 2 by itself |
+| `muscl_mc` / `interface` fitted order forced to 1.20 (out of band) | row tracks the gate | exit 0, row reads **`2 of 6 gated ladders in band`** — the in-band count fell from 3 to 2 by itself |
 | `ladders_by_key` deleted from `results.json` | fatal, nothing written | exit 2, `no key 'ladders_by_key' on the way to …` |
 | `band_tol` deleted from one gated ladder | fatal (a gated value may not be quoted without its band) | exit 2, `band in out/json/results.json: no key 'band_tol' …` |
 | `center` pointed at a field that does not exist | fatal, **not** silently compared against 0 | exit 2, `center in out/json/results.json: no key 'no_such_field' …` |
 
-The second row is the one that matters: the PASS/FAIL word and the "N of 6"
-count are derived, so a regression in the claim under test turns this table red
-without anyone editing it, and a bad fragment fails loud instead of printing a
-plausible number.
+Two more were added with the contract verdict, re-run on 2026-12-05:
+
+| mutation | required behaviour | observed |
+|---|---|---|
+| `declared_fail_contract.reproduced_exactly` flipped to `false` | the row's word flips | exit 0, row reads **`DECLARED FAIL, NOT reproduced`** |
+| the whole `declared_fail_contract` block deleted | fatal, **no** row invented | exit 2, `verdict: no key 'declared_fail_contract' on the way to 'declared_fail_contract.reproduced_exactly'` |
+
+The middle rows are the ones that matter: the verdict word and the "N of 6"
+count are both derived, so a regression in the claim under test turns this table
+red without anyone editing it, and a bad fragment fails loud instead of printing
+a plausible number.
+
+One limitation, declared rather than discovered later: the row reads the
+contract's recorded *flag*, so a `results.json` hand-edited to set
+`reproduced_exactly = true` while its per-check verdicts say otherwise would
+produce a green-looking row. Nothing writes that file but the binary, which
+computes both from the same pass; and `sweep.py --gate` exists partly to close
+this by re-deriving the diff from the per-check verdicts and failing if the
+recorded flag disagrees with them. The index generator does not re-derive it.
 
 ### Clippy
 
@@ -517,15 +908,38 @@ cargo +1.96.1 clippy --locked --workspace --all-targets                        -
 cargo +1.96.1 clippy --locked --workspace --all-targets --features mpi_backend -> 0
 ```
 
+**Those two zeroes were measured on the earlier base and no longer reproduce on
+this one — for two reasons that are not this branch's.** Re-run after rebasing
+onto `origin/main` (at `28a4242`; `c9736b6`, the final base, changes no crate
+code — `git diff 28a4242 c9736b6 -- crates/ Cargo.toml Cargo.lock` is empty),
+the workspace gate exits **101**, first on
+`crates/cfd_boundary/src/lib.rs:683` (`unused import: FvMesh`, in a `#[cfg(test)]`
+module) and, with that target excluded, on
+`examples/bench_oblique_shock/*` (two `unnecessary_cast`s, e.g.
+`(theta_deg as f64).to_radians()` where `theta_deg` is already `f64`). Both files
+are **byte-identical to `origin/main`** here (`git diff origin/main HEAD --
+crates/cfd_boundary/src/lib.rs examples/bench_oblique_shock/` is empty), so the
+repo's own clippy gate is red on `main` and this branch neither caused it nor
+fixes it: that is a FOLLOWUP for whoever owns those two. What *is* verified here
+is this benchmark's own target, which is what this branch touched:
+
+```
+cargo +1.96.1 clippy --locked -p dev_field_efvm --features mpi_backend \
+    --bin bench_amr_interface_order -- -D warnings <the four named -A s>  -> 0
+```
+
 Note for whoever picks that up: the gate's premise is now out of date on one
 point. elizabeth-hpc *does* have a p4est install, at
 `$HOME/.local/p4est-validation`, which is what every run recorded here used. So
 widening the gate to the `mpi_backend` graph is verifiable locally today. It is a
 followup, not done here.
 
-It exits **1** on a band violation. That is intentional and the current state:
-the `first_order` control FAILs (§5). The entry in
-[`validation/manifest.toml`](../../validation/manifest.toml) therefore carries
-`run_by_run_sh = false`, for the same reason `bench_carbuncle` does — a gate
-script whose contract is "non-zero exit = something left its band" cannot host a
-benchmark whose recorded result *is* a FAIL.
+It **used to exit 1** on a band violation, which — because the `first_order`
+control FAILs (§5) — meant it exited 1 every time, and the entry in
+[`validation/manifest.toml`](../../validation/manifest.toml) therefore carried
+`run_by_run_sh = false`, for the same reason `bench_carbuncle` does: a gate script
+whose contract is "non-zero exit = something left its band" cannot host a
+benchmark whose recorded result *is* a FAIL. **That is no longer the case.** The
+exit status is now the declared-failing-set contract
+([§5.1](#51-the-declared-failing-set-contract-and-why-this-gate-is-now-in-runsh)),
+the flag is gone, and `validation/run.sh full` runs this gate.

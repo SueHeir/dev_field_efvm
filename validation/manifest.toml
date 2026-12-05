@@ -49,8 +49,25 @@
 # dt-agreement half needs no p4est, is a `smoke` gate, and runs anywhere.
 #
 # MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
-# what validation/run.sh runs -- with EIGHT declared exceptions, each carrying
-# `run_by_run_sh = false` and its own reasoning in its own entry:
+# what validation/run.sh runs -- with NINE declared exceptions, each carrying
+# `run_by_run_sh = false` and its own reasoning in its own entry.
+#
+# `amr_interface_order` USED TO BE one of them and is no longer: it is now run by
+# validation/run.sh. It was the clearest case of the hole this flag can dig --
+# the only gate in the repo proving MUSCL keeps its 2nd order across a 2:1
+# coarse/fine seam was also the only gate CI never executed, so a change that
+# silently REPAIRED or silently WORSENED that seam would have gone unnoticed. The
+# fix is not to widen anything: the benchmark now commits a DECLARED FAILING SET
+# (examples/bench_amr_interface_order/expected_failures.txt), keyed per gated
+# check, and diffs the reproduced set against it key for key. Exit 0 iff the two
+# match exactly, non-zero if any key appears, disappears or changes verdict; the
+# word it reports is "DECLARED FAIL, reproduced (not passed)", never PASS. Every
+# band, every measured order and the physics are untouched. The same contract is
+# the obvious candidate for those entries below that exit 0 on their recorded
+# FAIL or WITHHELD, which is why it is written as a reusable pattern rather than
+# a one-off; see the FOLLOWUP in the landing PR.
+#
+# The nine that remain:
 #   `carbuncle`          -- its reproduced result deliberately contains FAILs and
 #                           every case exits 0 so that a FAIL is evidence rather
 #                           than a harness error.
@@ -74,11 +91,6 @@
 #                           equivalence and off-by-default claims ARE gated
 #                           host-independently by `cargo test -p cfd_steady`,
 #                           which every push runs.
-#   `amr_interface_order`-- the riemann_suite reason: it exits NON-zero on the
-#                           recorded FAIL of its `first_order` CONTROL band,
-#                           which this script's `set -e` would turn into a
-#                           permanently red suite over a deliverable. It also
-#                           needs p4est, which neither Mac has.
 #   `shu_osher_entropy_wave`
 #                        -- the riemann_suite reason again: its declared result
 #                           is a FAIL (G4, the entropy-wave amplitude, against a
@@ -96,9 +108,17 @@
 #                           at CFL 0.3), and every case exits 0 so that a FAIL is
 #                           evidence rather than a harness error. Its Sod/Toro
 #                           arm IS run here, under `sod_exact_convergence`.
-# run.sh records the same eight absences from the other side. The count is now
+#   `ausm_entropy_fix_sound_speed`
+#                        -- appended to the flag set by the
+#                           `bench_ausm_entropy_fix` landing, and named in this
+#                           list for the first time here so that the list matches
+#                           the count it asserts. Its reasoning is the
+#                           `carbuncle` one and is written out in its own entry
+#                           and in run.sh's own paragraph for it; this line
+#                           records only its membership.
+# run.sh records the same nine absences from the other side. The count is now
 # CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
 # `tools/registry.py check` (which CI runs) re-counts the flag, requires the
 # number on the line above to match, requires run.sh's copy of the same line to
 # state the same number, and requires every flagged id to be named somewhere in
@@ -114,7 +134,9 @@
 # edited only their own copy; then the hand-maintained "FIVE" went stale within
 # one commit, when bench_local_time_stepping landed and brought the sixth flag
 # with it. A prose count goes stale every time this set grows, which is why the
-# fourth attempt makes it a gate instead of a sentence.)
+# fourth attempt makes it a gate instead of a sentence. The count has now moved
+# DOWN for the first time, 10 -> 9, and the same gate caught the two stale
+# sentences that move would otherwise have left behind, here and in run.sh.)
 #
 # It is NOT an index of the whole test
 # suite: `cargo test --workspace` also runs ordinary correctness tests, including
@@ -796,22 +818,44 @@ kind = "sweep-script"
 example = "bench_amr_interface_order"
 features = ["mpi_backend"]
 requires = ["p4est via P4EST_PREFIX (the mpi_backend feature pulls field_p4est)"]
-command = "examples/bench_amr_interface_order/sweep.py --build && examples/bench_amr_interface_order/sweep.py --run && examples/bench_amr_interface_order/sweep.py --plot"
-# ONE OF THE ENTRIES validation/run.sh DOES NOT RUN, and like `riemann_suite`
-# that is not an oversight: the binary exits 1 on a band violation, and one of
-# its six gated ladders -- the `first_order` CONTROL -- is a recorded FAIL (see
-# `measured`). run.sh is a `set -e` gate whose contract is "non-zero exit = a
-# number left its band", so wiring this in would wedge the whole set red forever
-# on a result that is the deliverable. The per-ladder verdicts live in
-# examples/bench_amr_interface_order/out/json/results.json, which is committed,
-# and `sweep.py --plot` regenerates the README tables and all three plots from it
-# alone. It also needs p4est, which neither Mac has. See the MEMBERSHIP BOUNDARY
-# paragraph at the top of this file for the full list of flagged entries, and
-# validation/run.sh, which records the same absence from its own side.
-run_by_run_sh = false
-run_by_run_sh_reason = "Exits 1 on the recorded FAIL of its `first_order` control band, which under run.sh's `set -e` contract would wedge the whole set red on a result that is the deliverable. Needs p4est (elizabeth-hpc only). Run it on demand: examples/bench_amr_interface_order/sweep.py --build && --run && --plot; `--plot` alone re-gates from the committed results.json."
+command = "cargo run --release -p dev_field_efvm --features mpi_backend --bin bench_amr_interface_order"
+# RUN BY validation/run.sh since 2026-12-05 (`full` mode, guarded by the same
+# have_p4est check as the other p4est gates). It carried `run_by_run_sh = false`
+# until then, for the `riemann_suite` reason: its recorded result CONTAINS a FAIL
+# -- the `first_order` CONTROL ladder misses a band declared before the first
+# production run and deliberately not widened -- and the binary exited 1 on it,
+# which under run.sh's `set -e` contract would have wedged the whole set red
+# forever over a deliverable.
+#
+# That reasoning was sound about `set -e` and wrong about the consequence it
+# accepted: it left the ONLY gate in this repo that proves MUSCL keeps its 2nd
+# order across a 2:1 coarse/fine seam as the ONLY gate CI never ran, so a change
+# that silently repaired the control OR silently worsened the claim under test
+# would have gone unnoticed in both directions.
+#
+# What changed is the EXIT RULE, and nothing else. The benchmark now commits a
+# DECLARED FAILING SET, examples/bench_amr_interface_order/expected_failures.txt,
+# keyed per gated check, and at the end of a run diffs the reproduced non-PASS
+# set against it KEY FOR KEY:
+#   * exit 0 iff the two sets are identical -- same keys, same verdict word --
+#     and then it reports "DECLARED FAIL, reproduced (not passed)";
+#   * exit non-zero if any key APPEARS (a regression), DISAPPEARS (a repair that
+#     must be re-declared, never silently absorbed) or CHANGES VERDICT (e.g. a
+#     declared FAIL that came back WITHHELD, which is an unfinished run).
+# No band was widened, no measured order moved and no physics was touched; the
+# `measured` line below records the whole matrix reproduced field for field.
+#
+# The per-ladder verdicts live in the committed
+# examples/bench_amr_interface_order/out/json/results.json, which now also
+# carries the contract's own verdict as `declared_fail_contract`. Two cheaper
+# entry points exist and neither needs p4est or a solver:
+#   examples/bench_amr_interface_order/sweep.py --gate   # re-judge the committed JSON
+#   examples/bench_amr_interface_order/sweep.py --plot   # README tables + 3 plots
+# `--gate` re-derives the diff from results.json and expected_failures.txt rather
+# than trusting the recorded flag, and additionally fails if the recorded flag
+# and the recorded per-check verdicts disagree.
 
-expected_result = "PASS on the 3 muscl_mc ladders (the claim under test); FAIL, recorded not re-baselined, on the 3 first_order control ladders"
+expected_result = "DECLARED FAIL, reproduced (not passed): PASS on the 3 muscl_mc ladders (the claim under test); FAIL, recorded not re-baselined, on the 3 first_order control ladders. The exit status is the declared-failing-set contract, not the band verdict, so 0 means the recorded result reproduced exactly and NEVER means PASS."
 tier_of_evidence = "self-consistency (code order-of-accuracy verification against an exact solution of the governing equations -- it says the discretization converges at its formal order, NOT that the physics matches any measurement)"
 reference = "None external in the validation sense. The exact solution is a smooth constant-pressure entropy (contact) wave of the compressible Euler equations, rho(x,t) = rho0 + A exp(-0.5 ((x - x0 - u0 t)/sigma)^2) at constant p and u; LeVeque, Finite Volume Methods for Hyperbolic Problems, Cambridge 2002, DOI 10.1017/CBO9780511791253. The SAME exact solution the uniform-grid gate periodic_advected_pulse already uses, deliberately, so the uniform ladders here check against an existing gate rather than only against themselves. Runs on a real field_p4est::ForestMesh; MusclPlugin is instantiated at ForestMesh with no change to FIELD -- ForestMesh already implements field_core::CartesianMesh at the pinned commit 8732e027 (crates/field_p4est/src/mesh.rs:408)."
 checks = [
@@ -822,8 +866,9 @@ checks = [
   "NOT GATED, reported, with its discrimination rule declared BEFORE it was first measured: Linf over a +/-2-coarse-cell band about the seam at t_final/2, with the feature centred ON the seam. Order ~2 => the reconstruction keeps its 2nd order locally at the seam; order ~1 => it degrades locally and a 2nd-order global L1 would be a measure effect (the seam is a codim-1 set) rather than local accuracy",
   "errors are taken against the exact CELL AVERAGE by 5-point Gauss-Legendre, not the centroid value (whose h^2 rho''/24 offset is itself O(h^2), the same order as the error under test), and the initial condition is seeded from the same cell averages",
   "fixed, h-proportional, even-numbered timestep so every rung lands exactly on t_final with no final-step overshoot and the mid-run snapshot lands on a completed step",
+  "GATED, and it is what the exit status now is: the DECLARED-FAILING-SET CONTRACT. The reproduced non-PASS set over all 6 gated checks, keyed `<scheme>_<config>`, must equal the committed examples/bench_amr_interface_order/expected_failures.txt exactly -- same keys, same verdict word. Exit 0 iff it does, and then the word reported is `DECLARED FAIL, reproduced (not passed)`; non-zero if any key appears (regression), disappears (a silent repair) or changes verdict (e.g. FAIL -> WITHHELD, an unfinished run). A declared key naming a check that is not gated is also non-zero, so a stale declaration cannot sit in the file doing nothing. Verified by four negative controls, each a one-field mutation of the committed results.json or one added line in the declaration, each restored afterwards: a declared FAIL turning PASS (DISAPPEARED, rc 1); muscl_mc_interface -- the claim under test -- turning FAIL (APPEARED, rc 1); a declared FAIL returning WITHHELD (CHANGED, rc 1); a declared key naming the ungated muscl_minmod ladder (UNKNOWN KEY, rc 1)",
 ]
-measured = "Run 2026-12-05 on elizabeth-hpc (Linux x86_64, release, single rank) through the fleet queue -- NOT the Macs, which have no p4est install (re-checked by mac-run on mini-2 the same day: no p4est.h under /opt/homebrew/include, /usr/local/include or $HOME/.local, even though its login shell exports a P4EST_PREFIX; mini-1 unreachable, cargo -V timing out). 36 gated cases + 6 diagnostic cases, 336.9 s in one process. Re-run end-to-end after rebasing onto the `bench_cfl_consistency` landing, which rewrote cfl_generic_system: every field of all 42 cases reproduced BIT-IDENTICALLY (excluding only per-case wall clock) and the three committed PNGs regenerated byte-identically, as they must -- this benchmark pins fixed_dt, which short-circuits cfl_generic_system before any of the changed code runs. THE CLAIM UNDER TEST PASSES: muscl_mc fitted L1 order 1.942 on `interface`, versus 1.867 (uniform_fine) and 1.904 (uniform_coarse) -- the 2:1 seam costs no measurable order, and the interface ladder is not below either control. Interface L1 is bracketed by the two controls at every rung (n=512: 2.311e-5 fine < 5.445e-5 interface < 8.468e-5 coarse). The seam-local Linf order is likewise indistinguishable: 1.563 interface vs 1.535 / 1.635 uniform, so whatever makes that number ~1.55 instead of 2 is shared by the uniform meshes (an Linf-at-a-smooth-extremum effect under a TVD limiter) and is not a property of the seam. muscl_minmod, reported: 1.563 interface vs 1.638 / 1.507 uniform. RECORDED FAIL, NOT RE-BASELINED: the first_order CONTROL misses its [0.80, 1.25] band in all three configurations -- 0.671 (uniform_fine), 0.532 (uniform_coarse), 0.582 (interface). Diagnosis carried as a labelled non-gating extension of the control ladder to n = 1024, 2048: the successive-pair orders climb monotonically 0.382 -> 0.535 -> 0.679 -> 0.796 -> 0.881 -> 0.934 and have not reached 1 by n = 2048, i.e. Rusanov on a contact wave is too diffusive for this four-rung window to be asymptotic. The band was mis-specified for the chosen ladder; it was NOT widened and the ladder was NOT re-chosen. The muscl_mc conclusion does not depend on the control hitting its band, only on the three configurations agreeing within each scheme, and at first order they do (interface 0.582 sits between uniform_coarse 0.532 and uniform_fine 0.671, exactly as its half-fine/half-coarse mixture implies). Overall verdict FAIL, exit 1. REPRODUCED TWICE, on two successive rebases. First over the CFL unification (bench_cfl_consistency's shared cfl_generic_system formula): every field of all 42 cases bit-identical to the pre-rebase results.json, wall clock excluded, and the three PNGs byte-identical. Second over 126 FURTHER commits of main -- the per-bench registry that now generates VALIDATION.md, the conservative viscous energy flux in cfd_solver, the positivity/residual probes, cfd_steady and local time stepping, and cfd_output's movie recorder: re-run 2026-12-05 on elizabeth-hpc through the `sim` queue (the `build` queue was 18 jobs deep on 4 slots; a benchmark sweep is what `sim` is for), 360.0 s in one process, 42 of 42 cases and 714 compared fields with ZERO differences, all nine ladders and all nine seam-local orders and all three diagnostic ladders bit-identical, and the nine profile CSVs plus all three PNGs byte-identical. None of those commits should be able to reach this bench -- it is inviscid, pins fixed_dt and uses neither cfd_steady nor cfd_output -- and that is now checked rather than assumed. The only change to results.json across the second re-run is the ADDED ladders_by_key block, which examples/bench_amr_interface_order/bench.toml addresses so the generated VALIDATION.md row cannot be pinned to a positional index into the ladders list. REPRODUCED A THIRD TIME over 14 further commits of main, this time after a forced code change: cfd-efvm-muscl-config-flag-and-clippy-retry deleted SolverConfig::muscl (dead everywhere, this bench included -- spatial order is which flux plugin is added, never a config bool) and added a pinned clippy gate. After dropping the field and fixing six clippy errors in main.rs (one literal_string_with_formatting_args, five write_with_newline; all style-only), the matrix was re-run again: 42 of 42 cases and 714 compared fields identical, every ladder identical, nine profile CSVs and three PNGs byte-identical, and results.json differing from the previous run only in the 42 per-case wall clocks. Clippy exits 0 on BOTH the serial graph (the CI gate) and the mpi_backend graph, which the CI gate does not cover and where this bench lives; note that the gate's stated reason for excluding mpi_backend -- that no reachable host has p4est -- is out of date, since elizabeth-hpc has one at $HOME/.local/p4est-validation and every run recorded here used it."
+measured = "Run 2026-12-05 on elizabeth-hpc (Linux x86_64, release, single rank) through the fleet queue, and ALSO on mini-1 (aarch64-apple-darwin) -- see the aarch64 paragraph at the end of this line, which supersedes the statement this line used to open with (that the Macs had no p4est). 36 gated cases + 6 diagnostic cases, 336.9 s in one process. Re-run end-to-end after rebasing onto the `bench_cfl_consistency` landing, which rewrote cfl_generic_system: every field of all 42 cases reproduced BIT-IDENTICALLY (excluding only per-case wall clock) and the three committed PNGs regenerated byte-identically, as they must -- this benchmark pins fixed_dt, which short-circuits cfl_generic_system before any of the changed code runs. THE CLAIM UNDER TEST PASSES: muscl_mc fitted L1 order 1.942 on `interface`, versus 1.867 (uniform_fine) and 1.904 (uniform_coarse) -- the 2:1 seam costs no measurable order, and the interface ladder is not below either control. Interface L1 is bracketed by the two controls at every rung (n=512: 2.311e-5 fine < 5.445e-5 interface < 8.468e-5 coarse). The seam-local Linf order is likewise indistinguishable: 1.563 interface vs 1.535 / 1.635 uniform, so whatever makes that number ~1.55 instead of 2 is shared by the uniform meshes (an Linf-at-a-smooth-extremum effect under a TVD limiter) and is not a property of the seam. muscl_minmod, reported: 1.563 interface vs 1.638 / 1.507 uniform. RECORDED FAIL, NOT RE-BASELINED: the first_order CONTROL misses its [0.80, 1.25] band in all three configurations -- 0.671 (uniform_fine), 0.532 (uniform_coarse), 0.582 (interface). Diagnosis carried as a labelled non-gating extension of the control ladder to n = 1024, 2048: the successive-pair orders climb monotonically 0.382 -> 0.535 -> 0.679 -> 0.796 -> 0.881 -> 0.934 and have not reached 1 by n = 2048, i.e. Rusanov on a contact wave is too diffusive for this four-rung window to be asymptotic. The band was mis-specified for the chosen ladder; it was NOT widened and the ladder was NOT re-chosen. The muscl_mc conclusion does not depend on the control hitting its band, only on the three configurations agreeing within each scheme, and at first order they do (interface 0.582 sits between uniform_coarse 0.532 and uniform_fine 0.671, exactly as its half-fine/half-coarse mixture implies). Overall verdict FAIL, exit 1. REPRODUCED TWICE, on two successive rebases. First over the CFL unification (bench_cfl_consistency's shared cfl_generic_system formula): every field of all 42 cases bit-identical to the pre-rebase results.json, wall clock excluded, and the three PNGs byte-identical. Second over 126 FURTHER commits of main -- the per-bench registry that now generates VALIDATION.md, the conservative viscous energy flux in cfd_solver, the positivity/residual probes, cfd_steady and local time stepping, and cfd_output's movie recorder: re-run 2026-12-05 on elizabeth-hpc through the `sim` queue (the `build` queue was 18 jobs deep on 4 slots; a benchmark sweep is what `sim` is for), 360.0 s in one process, 42 of 42 cases and 714 compared fields with ZERO differences, all nine ladders and all nine seam-local orders and all three diagnostic ladders bit-identical, and the nine profile CSVs plus all three PNGs byte-identical. None of those commits should be able to reach this bench -- it is inviscid, pins fixed_dt and uses neither cfd_steady nor cfd_output -- and that is now checked rather than assumed. The only change to results.json across the second re-run is the ADDED ladders_by_key block, which examples/bench_amr_interface_order/bench.toml addresses so the generated VALIDATION.md row cannot be pinned to a positional index into the ladders list. REPRODUCED A THIRD TIME over 14 further commits of main, this time after a forced code change: cfd-efvm-muscl-config-flag-and-clippy-retry deleted SolverConfig::muscl (dead everywhere, this bench included -- spatial order is which flux plugin is added, never a config bool) and added a pinned clippy gate. After dropping the field and fixing six clippy errors in main.rs (one literal_string_with_formatting_args, five write_with_newline; all style-only), the matrix was re-run again: 42 of 42 cases and 714 compared fields identical, every ladder identical, nine profile CSVs and three PNGs byte-identical, and results.json differing from the previous run only in the 42 per-case wall clocks. Clippy exits 0 on BOTH the serial graph (the CI gate) and the mpi_backend graph, which the CI gate does not cover and where this bench lives; note that the gate's stated reason for excluding mpi_backend -- that no reachable host has p4est -- is out of date, since elizabeth-hpc has one at $HOME/.local/p4est-validation and every run recorded here used it. REPRODUCED A FOURTH TIME, 2026-12-05, as the before/after measurement for the declared-failing-set contract that put this entry into validation/run.sh. BOTH exit rules were built and run back to back in ONE job on elizabeth-hpc (x86_64-unknown-linux-gnu, release, single rank, `sim` queue, P4EST_PREFIX=$HOME/.local/p4est-validation), from the same source tree, with the same arguments (--fo-extra --max-secs 1800), and the exit codes were read from the job log rather than inferred: BEFORE (the committed `exit 1 if any gated ladder left its band` rule) EXIT CODE 1, 394.1 s; AFTER (the contract) EXIT CODE 0, 322.6 s, printing `DECLARED FAIL, reproduced (not passed) -- 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared`; and `sweep.py --gate`, which re-judges the committed JSON with no solver and no p4est, EXIT CODE 0. NOTHING MOVED between them: the three results.json files (committed, before, after) were flattened and compared field for field -- 995 compared fields, ZERO differences across all three pairs, excluding only the 42 per-case wall clocks and the newly added declared_fail_contract block -- the nine profile CSVs are byte-identical (git reports no change) and all three PNGs regenerate byte-identically from the new JSON. So the FAIL is the same FAIL, the orders are the same orders, the bands are the bands declared before the first production run, and what changed is the exit rule alone. REPRODUCED A FIFTH TIME, AND ON THE OTHER ARCHITECTURE, after rebasing onto origin/main @ 28a4242 (141 further commits). (The branch was then rebased again onto c9736b6; that range changed no crate code at all -- `git diff 28a4242 c9736b6 -- crates/ Cargo.toml Cargo.lock` is empty, it touches only examples/bench_sedov_blast, validation/ and .gitignore -- so the aarch64 measurement below stands on the final base and was not re-run for it.) The same before/after pair ran on mini-1 (Elizabeths-Mac-Mini, Darwin arm64, rustc 1.100.1, release, single rank, P4EST_PREFIX=/Users/suehr/compute/opt/p4est = p4est 2.8.7 exported by ~/compute/env.sh), in ONE mac-run job, same tree, same arguments (--fo-extra --max-secs 1800), 485 s of wall clock for both builds and both runs. Exit codes read from the job log: BEFORE rule EXIT CODE 1, 241 s, printing `6 gated ladder(s); overall: FAIL`; AFTER (the contract) EXIT CODE 0, 234 s, printing `declared-failing-set contract HELD: DECLARED FAIL, reproduced (not passed) -- 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared`; sweep.py --gate on the JSON that run had just written EXIT CODE 0. So the exit-rule change is 1 -> 0 on BOTH architectures. Field for field over the flattened JSONs, 995 compared fields: aarch64 before vs aarch64 after ZERO differences; committed x86_64 vs aarch64 after ONE difference, cases[41].l1_mid = 8.391846186341521e-4 (x86_64) against 8.391846186341522e-4 (aarch64), one unit in the last place, in a NON-GATING diagnostic field (l1_mid, the reported-not-gated mid-time seam L1) of a NON-GATING case (the --fo-extra extension rung interface/first_order/n=2048, 9216 cells, 33536 steps). Every gated number is bit-identical across the two architectures, including all six gated fitted orders (0.671/0.532/0.582 and 1.867/1.904/1.942). That one ULP is RECORDED, not smoothed over: it means this ladder is not bitwise identical across architectures, so a future last-digit cross-platform difference is a platform difference and not automatically a regression -- the gate is the band and the declared set. The Macs could not BUILD this before that run, and the diagnosis in an earlier revision of this entry was wrong: field_p4est/build.rs probes pkg-config for ompi and falls back to a hard-coded /opt/homebrew/Cellar/open-mpi/5.0.9, but the probe does not miss -- pkg-config is NOT INSTALLED on either mini (checked on both; PKG_CONFIG_PATH is exported and ompi.pc is present, with no binary to read it). Exporting CFLAGS=-I$HOME/compute/opt/openmpi/include and LIBRARY_PATH=$HOME/compute/opt/openmpi/lib in the mac-run command is enough, patches nothing and installs nothing; the FIELD fallback is carried as a followup."
 weakness = "Nine, in full in examples/bench_amr_interface_order/README.md Sec. 6; the load-bearing ones. (1) ONE SEAM ORIENTATION: a single plane normal to the flow, with the feature's gradient normal to it. A seam parallel to a strong gradient, an angled seam, a corner of three seams, and a cell with different levels on two different axes are all untested -- the axis_neighbors 4-slice path is exercised, the 2-axis and 3-axis mixed-level stencils are not. (2) QUASI-1D: the solution is y/z-invariant by construction, so the y and z slopes are identically zero everywhere and only the x stencil is loaded. (3) uniform_coarse is NOT an independent ladder -- uniform_coarse at n is literally the same mesh as uniform_fine at n/2 and the L1 values agree to every printed digit, so there are two distinct mesh families here, not three (the agreement is a useful determinism check on the harness, and that is all it is). (4) STATIC refinement only: nothing here covers a dynamic regrid or the solution-transfer operator. (5) SINGLE RANK: a seam straddling an MPI partition takes the `axis_neighbors => empty slice => 1st order on that axis` fallback, which this benchmark never reaches; p4est_multirank gates cross-rank C/F geometry and conservation, not order. (6) NOISE FLOOR: the far-field residual sits at ~1.0e-6 and does NOT fall with h (a fixed artefact of the zero-gradient x faces), while the finest uniform_fine L1 is 2.31e-5 -- only ~23x above it. One more rung would measure the boundary treatment rather than the reconstruction, which is why the ladder stops at n = 512. (7) Rusanov only; no HLLC, and no claim about any reconstruction above 2nd order. (8) muscl_mc fits 1.87-1.94, not 2.00, even on a uniform mesh, so the absolute claim should be read as 'at least 1.8, consistent with 2', not '2.00'. (9) The wave is smooth everywhere by construction; a DISCONTINUITY crossing a seam is a different and untested question. Separately: this result does NOT reproduce the degradation asserted by cfd_solver's own MusclSlopes doc comment ('at a coarse/fine seam it degrades toward 1st-order'); that caveat is unconfirmed where it has now been looked for, and weaknesses (1) and (2) are exactly the places it might still hold."
 
 [[validation]]
