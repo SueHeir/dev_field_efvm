@@ -21,6 +21,7 @@ Following DIRT's split: a **validation** compares against something this repo di
 | [sphere_drag_validation](sphere_drag_validation/README.md) | empirical correlation (Schiller-Naumann) | full | PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65% |
 | [dkt_sedimentation](dkt_sedimentation/README.md) | qualitative (DKT phase sequence) | full | PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286 |
 | [bench_blast_waves](bench_blast_waves/README.md) | cross-code + published simulation (Woodward & Colella 1984, Table I + Fig. 2h) | full | PASS — L1 0.99x/0.99x/0.98x their Godunov (HLLC 1st) and 1.33x/1.43x/1.52x their MUSCL; shocks within 0.0028 of the published positions at N=1600; no positivity violation |
+| [bench_axisymmetric](bench_axisymmetric/README.md) — gate 2, cone | analytical (Taylor & Maccoll 1933 ODE, integrated here; procedure per Anderson *Modern Compressible Flow* 3rd ed. §10.4) | full | **PARTIAL (4 of 18 ladder cases run)** — M 2 at theta_c 20/30 deg and M 4 at theta_c 30 deg all PASS (E_p -1.34 % / -1.08 % / -0.73 % vs band 2 %, beta within 0.09 / 0.01 / 0.02 deg of the reference vs band 0.5 deg); M 2 / 10 deg FAILs beta by -0.81 deg at nr=40 (weakest shock in the matrix, on the coarsest grid). The remaining 14 cases are WITHHELD, not run — see the README |
 | [bench_carbuncle](bench_carbuncle/README.md) | analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk §2.4 carbuncle; Kitamura 2/1/0 grade) | full (17 cases, both Macs) | **FAIL recorded, by design** — Rusanov PASSes all 5 of its gated points (1 duct + 4 cylinder); HLLC FAILs the duct (Dmax 4.86e-1 vs band 1e-2) and carbuncles at 40 cells/D at M=10 and M=20 (P = 3.24 / 4.02 cells vs band 1.0); MUSCL-HLLC FAILs the duct and goes non-physical on all 4 cylinder points. 15 gated, 8 not PASS. |
 
 ## Verifications (self-consistency, not physical validation)
@@ -29,6 +30,7 @@ Following DIRT's split: a **validation** compares against something this repo di
 |---|---|---|---|
 | [restart_determinism](restart_determinism/README.md) | bitwise checkpoint replay; rank-count-invariant digest | full, needs MPI + p4est | PASS at np = 1 and np = 2 |
 | [p4est_multirank](p4est_multirank/README.md) | cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam | full, needs MPI + p4est | PASS — 40 ghost cells, 64 C/F faces |
+| [bench_axisymmetric](bench_axisymmetric/README.md) — gate 1 | that the r-z cylindrical metrics and the `p/r` hoop source preserve a uniform state to round-off, **including the axis row**, on two grids so that round-off is distinguishable from an O(dr) source error | smoke | PASS — all 16 cases; worst relative drift 2.74e-14 over 200 SSP-RK3 steps vs band 1e-12, and it does not grow under radial refinement |
 
 ## Demos (not validations)
 
