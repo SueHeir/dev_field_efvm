@@ -183,6 +183,10 @@ name = "bench_oblique_shock"
 path = "examples/bench_oblique_shock/main.rs"
 
 [[bin]]
+name = "riemann_suite"
+path = "examples/bench_riemann_suite/main.rs"
+
+[[bin]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
 
