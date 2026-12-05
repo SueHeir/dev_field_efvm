@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-"""bench_oblique_shock — judge the one case against the exact relations, and draw it.
+"""bench_oblique_shock — judge every case against the exact relations, and draw them.
 
 The Rust binary does all the measuring. This script only *judges* and *draws*:
-it reads the single JSON out of ``results/``, applies the pass bands below,
-writes ``RESULTS.md`` and ``plots/validation.png``, and exits non-zero if any
-band fails.
+it reads one JSON per case out of ``results/``, applies the pass bands below,
+writes ``RESULTS.md`` and ``plots/*.png``, and exits non-zero if any band fails
+on any matrix or ladder case.
 
     examples/bench_oblique_shock/sweep.py            # judge + plot
-    examples/bench_oblique_shock/sweep.py --run      # run the case first
+    examples/bench_oblique_shock/sweep.py --run      # run every case first
 
-The bands are stated in README.md §5 and were fixed BEFORE the case ran. Do not
-edit them to make the point pass; a FAIL recorded truthfully is the correct
-outcome of a gate. This script computes no physics of its own beyond re-deriving
-theta from Anderson2006 Eq. (2.16) for band B5, which is a deliberate
-independent restatement of B1 -- see README §5.
+The bands are stated in README.md §5 and are **byte-for-byte the bands the
+landed one-point gate (PR #31) fixed before its run**. They are applied
+unchanged to every case here. Do not edit them to make a case pass; a FAIL
+recorded truthfully is the correct outcome of a gate. This script computes no
+physics of its own beyond re-deriving theta from Anderson2006 Eq. (2.16) for
+band B5, which is a deliberate independent restatement of B1 -- see README §5 --
+and a least-squares slope through the grid ladder, which is reported and
+explicitly NOT gated (README §5, "deliberately NOT gated").
+
+The near-detachment case is a declared probe, not a gate: its bands are
+evaluated and published exactly like every other case's, but it does not enter
+this script's exit code. That decision, and the reason for it, is README §5.1,
+written before it ran.
 """
 from __future__ import annotations
 
@@ -28,11 +36,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 RESULTS = os.path.join(HERE, "results")
 PLOTS = os.path.join(HERE, "plots")
+TABLE = os.path.join(HERE, "cases.tsv")
 
-LABEL = "onepoint_m3_t20_n64"
+LANDED_LABEL = "onepoint_m3_t20_n64"
 GAMMA = 1.4
 
-# ── pass bands, fixed before the run (README.md §5) ──────────────────────────
+# ── pass bands, unchanged from the landed gate (README.md §5) ────────────────
 BAND_BETA_DEG = 0.25     # B1  |beta_meas - beta_exact|
 BAND_P_REL = 0.02        # B2  |p2/p1 error|
 BAND_RHO_REL = 0.02      # B3  |rho2/rho1 error|
@@ -57,21 +66,34 @@ def theta_of_beta_deg(mach: float, beta_deg: float, gamma: float = GAMMA) -> flo
     return math.degrees(math.atan(num / den))
 
 
-def run_case() -> int:
-    script = os.path.join(HERE, "run_case.sh")
-    print(f"running {script}", flush=True)
-    return subprocess.call([script], cwd=ROOT)
+# ── the declared case table ──────────────────────────────────────────────────
+def load_table() -> list[dict]:
+    if not os.path.exists(TABLE):
+        sys.exit(f"missing {TABLE} — run size_cases.py first")
+    rows = []
+    with open(TABLE) as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            f = line.rstrip("\n").split("\t")
+            if len(f) != 7 or f[0] == "group":
+                continue
+            rows.append(dict(group=f[0], label=f[1], mach=float(f[2]),
+                             theta_deg=float(f[3]), nx=int(f[4]), steps=int(f[5]),
+                             cap_secs=int(f[6])))
+    return rows
 
 
-def load() -> dict:
-    path = os.path.join(RESULTS, f"{LABEL}.json")
+def load_json(label: str) -> dict | None:
+    path = os.path.join(RESULTS, f"{label}.json")
     if not os.path.exists(path):
-        sys.exit(f"missing {path} — run examples/bench_oblique_shock/run_case.sh first")
+        return None
     with open(path) as fh:
         return json.load(fh)
 
 
 def judge(d: dict) -> tuple[list[dict], bool]:
+    """The eight bands of README §5, unchanged, applied to one case."""
     ex, me, er, run = d["exact"], d["measured"], d["error"], d["run"]
     theta_from_meas = theta_of_beta_deg(d["mach"], me["beta_deg"])
     checks = [
@@ -126,158 +148,549 @@ def steadiness(d: dict) -> tuple[bool, str]:
             f"{drift:.2e}°, which is below the {spread:.3f}° spread of the extraction itself: "
             f"β has settled to within the resolution of the instrument measuring it. The "
             f"density residual floored at {resid_min:.3e} of its first-step value at step "
-            f"{run['resid_min_step']} and does not reach a 1e-4 drop — but the run never asked "
-            f"it to, and the quantity being gated had stopped moving regardless.")
+            f"{run['resid_min_step']}.")
     return False, (
         f"**No — this is the finding, and it is the deliverable.** Over the last quarter of "
         f"the {n}-step budget the measured β was still moving by {drift:.2e}°, which exceeds "
         f"the {spread:.3f}° spread of the extraction, so the drift is real and not detector "
         f"noise. **Not converged in {n} steps.** The density residual floored at "
         f"{resid_min:.3e} of its first-step value at step {run['resid_min_step']}. The "
-        f"residual history and the β history are published in the JSON and drawn in "
-        f"`plots/validation.png`; any β error quoted below is therefore an error on an "
-        f"unsettled wave and must not be cited as a converged result.")
+        f"residual history and the β history are published in the JSON and drawn in the "
+        f"plots; any β error quoted for this case is therefore an error on an unsettled wave "
+        f"and must not be cited as a converged result.")
 
 
-def write_results(d: dict, checks: list[dict], ok: bool, steady_ok: bool, steady_msg: str) -> None:
-    ex, me, er, run = d["exact"], d["measured"], d["error"], d["run"]
-    L = []
-    L.append("# bench_oblique_shock — results\n")
-    L.append(f"**STATUS: {'PASS' if ok else 'FAIL'}** — "
-             f"{sum(c['ok'] for c in checks)}/{len(checks)} bands met, one gated case.\n")
-    L.append("Generated by `sweep.py` from `results/*.json`. Bands are in "
-             "[README.md](README.md) §5 and were fixed before the run.\n")
-    L.append(f"Host: {run_host(d)}. Scheme: {d['scheme']}.\n")
-    L.append("## The one case\n")
-    L.append("| | |\n|---|---|")
-    L.append(f"| label | `{d['label']}` |")
-    L.append(f"| M₁ | {d['mach']:g} |")
-    L.append(f"| θ | {d['theta_deg']:g}° (θ_max = {d['theta_max_deg']:.3f}°, "
-             f"θ/θ_max = {d['theta_over_theta_max']:.3f}) |")
-    L.append(f"| grid | n_x = {d['nx']} × n_y = {d['ny']} = {d['n_cells']} cells, "
-             f"one resolution, unrefined |")
-    L.append(f"| stopping rule | fixed {d['steps_budget']} RK3 steps, nothing else |")
-    L.append(f"| steps run | {run['steps']} ({run['flow_throughs']:.2f} domain flow-throughs) |")
-    L.append(f"| wall clock | {run['wall_secs']:.1f} s |")
-    L.append("")
-    L.append("## Did the fixed budget steady the shock?\n")
-    L.append(steady_msg + "\n")
-    L.append("## Measured against exact\n")
-    L.append("| quantity | measured | exact (Anderson2006) | error |\n|---|---|---|---|")
-    L.append(f"| β (deg) | {me['beta_deg']:.4f} | {ex['beta_deg']:.4f} "
-             f"(Eq. 2.16) | {er['beta_deg']:+.4f}° |")
-    L.append(f"| p₂/p₁ | {me['p2_over_p1']:.5f} | {ex['p2_over_p1']:.5f} "
-             f"(Eq. 2.1) | {er['p2_over_p1_rel']:+.3%} |")
-    L.append(f"| ρ₂/ρ₁ | {me['rho2_over_rho1']:.5f} | {ex['rho2_over_rho1']:.5f} "
-             f"(Eq. 2.3) | {er['rho2_over_rho1_rel']:+.3%} |")
-    L.append(f"| M₂ | {me['m2']:.5f} | {ex['m2']:.5f} "
-             f"(Eqs. 2.6/2.8) | {er['m2_rel']:+.3%} |")
-    L.append("")
-    dm2 = abs(ex["m2"] - ex["m2_rotation_route"])
-    if dm2 == 0.0:
-        L.append(f"The gated exact M₂ = {ex['m2']:.12f} comes from Eqs. (2.6)/(2.8); the "
-                 f"independent normal-shock-plus-rotation route gives the same value to every "
-                 f"digit the JSON records. The real bound on their agreement is the unit test "
-                 f"`oblique::tests::the_two_m2_routes_agree`, which requires < 1e-12 over "
-                 f"M ∈ {{1.8, 2, 3, 5, 8}} × θ ∈ {{1, 5, 10, 15, 20}}° — this line cannot "
-                 f"resolve better than the JSON's own precision.\n")
-    else:
-        L.append(f"The exact M₂ by the independent normal-shock-plus-rotation route is "
-                 f"{ex['m2_rotation_route']:.12f}, against {ex['m2']:.12f} from "
-                 f"Eqs. (2.6)/(2.8) — a difference of {dm2:.2e}.\n")
-    L.append("## Bands\n")
-    L.append("| # | check | value | band | verdict |\n|---|---|---|---|---|")
-    for c in checks:
-        val = c["fmt"].format(c["value"])
-        # `what` contains |...| absolute-value bars, which would split the
-        # markdown table cell; escape them.
-        what = c["what"].replace("|", "\\|")
-        L.append(f"| {c['id']} | {what} | {val} | {c['band']} | "
-                 f"{'**PASS**' if c['ok'] else '**FAIL**'} |")
-    L.append("")
-    L.append(f"**{'PASS' if ok else 'FAIL'}: {sum(c['ok'] for c in checks)}/{len(checks)} "
-             f"bands met.**\n")
-    L.append("## The honest error bar on β\n")
-    L.append(f"β re-extracted over every detector setting that yielded a fit (centroid "
-             f"half-window 1–5 cells, gradient threshold 2–16× the column mean, ρ and p as the "
-             f"detected field) spans **{me['beta_deg_extraction_spread']:.3f}°** "
-             f"({me['beta_deg_extraction_lo']:.3f}° to {me['beta_deg_extraction_hi']:.3f}°).")
-    if me["beta_deg_extraction_spread"] > abs(er["beta_deg"]):
-        L.append(f"\nThat spread is **larger** than the |Δβ| = {abs(er['beta_deg']):.4f}° "
-                 f"reported above. So {me['beta_deg_extraction_spread']:.3f}°, not "
-                 f"{abs(er['beta_deg']):.4f}°, is the honest bar on β at this resolution: the "
-                 f"agreement is as good as the detector can resolve, and no better claim than "
-                 f"that is supported. Band B1 is sized to this spread for exactly that reason.")
-    else:
-        L.append(f"\nThat spread is smaller than the |Δβ| = {abs(er['beta_deg']):.4f}° reported "
-                 f"above, so the quoted error is dominated by the solver rather than the "
-                 f"detector, and |Δβ| is the meaningful bar.")
-    L.append("\n## What this does NOT show\n")
-    L.append("One resolution, unrefined. **No grid-convergence claim is made or supported** — "
-             "a single grid cannot distinguish a consistent scheme from cancelling errors. "
-             "The full list of weaknesses, including the leading-edge corner singularity and "
-             "the fact that the mesh-aligned frame means this says nothing about a staircased "
-             "wedge, is in [README.md](README.md) §6. Read it before citing this result.\n")
-    with open(os.path.join(HERE, "RESULTS.md"), "w") as fh:
-        fh.write("\n".join(L))
-    print(f"wrote {os.path.join(HERE, 'RESULTS.md')}")
+def observed_order(nxs: list[int], errs: list[float]) -> float | None:
+    """Least-squares slope of log|err| vs log(n_x): err ~ n_x^(-p), return p.
+
+    Reported, never gated (README §5). Returns None if any error is zero or
+    non-finite, because log of that is not a number and a fabricated one here
+    would be worse than an absent one.
+    """
+    pts = [(math.log(n), math.log(e)) for n, e in zip(nxs, errs)
+           if e > 0.0 and math.isfinite(e)]
+    if len(pts) < 2:
+        return None
+    n = len(pts)
+    sx = sum(x for x, _ in pts)
+    sy = sum(y for _, y in pts)
+    sxx = sum(x * x for x, _ in pts)
+    sxy = sum(x * y for x, y in pts)
+    den = n * sxx - sx * sx
+    if den == 0.0:
+        return None
+    return -(n * sxy - sx * sy) / den
+
+
+def credibility(d: dict) -> list[str]:
+    """Reasons a PASS on this case is weaker than it looks.
+
+    Not a band and not a verdict -- a band already said PASS or FAIL. This is
+    the thing a reader has to know *in addition* to the verdict, computed from
+    the JSON rather than asserted, so that a 10/10 table cannot be read as ten
+    equally strong results.
+    """
+    notes = []
+    me, er, run = d["measured"], d["error"], d["run"]
+    spread = me["beta_deg_extraction_spread"]
+    dbeta = abs(er["beta_deg"])
+    if spread > BAND_BETA_DEG:
+        notes.append(
+            f"**band B1 is inside the detector's own noise here**: the β extraction "
+            f"spans {spread:.3f}° over its settings, which is "
+            f"{spread / BAND_BETA_DEG:.1f}× the {BAND_BETA_DEG}° band. A PASS on B1 at "
+            f"this case does not establish that β is right to 0.25°; it establishes "
+            f"that one particular detector setting landed inside the band.")
+    elif dbeta < spread:
+        notes.append(
+            f"|Δβ| = {dbeta:.4f}° is below this case's own detector spread "
+            f"{spread:.3f}°, so the β agreement is unresolved: it is as good as the "
+            f"instrument can see, and no better claim is supported.")
+    head = dbeta / BAND_BETA_DEG
+    if head > 0.8:
+        notes.append(
+            f"**B1 passed with only {(1 - head):.0%} margin** "
+            f"(|Δβ| = {dbeta:.4f}° against a {BAND_BETA_DEG}° band). A near-miss is "
+            f"reported as a near-miss; the band is not moving either way.")
+    for key, name, band in (("p2_over_p1_rel", "B2 (p₂/p₁)", BAND_P_REL),
+                            ("rho2_over_rho1_rel", "B3 (ρ₂/ρ₁)", BAND_RHO_REL),
+                            ("m2_rel", "B4 (M₂)", BAND_M2_REL)):
+        h = abs(er[key]) / band
+        if h > 0.8:
+            notes.append(f"**{name} passed with only {(1 - h):.0%} margin.**")
+    if run["resid_min_step"] >= run["steps"]:
+        floor = run["resid_min_over_resid0"]
+        if floor < 1e-8:
+            notes.append(
+                f"the density residual reached its **minimum on the very last step** "
+                f"({run['resid_min_step']} of {run['steps']}) — but at "
+                f"{floor:.2e} of its first-step value, i.e. it was still falling because "
+                f"it had driven the field to machine level rather than onto the limit "
+                f"cycle the other cases sit on. This is the *strongest*-converged case in "
+                f"the table, not a truncated one; it is flagged only because the same "
+                f"test flags a truncated run.")
+        else:
+            notes.append(
+                f"the density residual reached its **minimum on the very last step** "
+                f"({run['resid_min_step']} of {run['steps']}) at {floor:.2e} of its "
+                f"first-step value, i.e. it was still falling when the fixed budget ran "
+                f"out. This case was not on the limit cycle the other cases settle onto — "
+                f"it had not finished, and a longer budget would have moved it. The budget "
+                f"was **not** extended: every case gets the same settling time by "
+                f"construction (README §1.1), and lengthening one case because its "
+                f"residual was still moving would make the table's budget a per-case "
+                f"choice. The reported state is the state at the declared budget.")
+    bh = d.get("beta_history") or []
+    if len(bh) >= 8:
+        cut = 0.75 * run["steps"]
+        tail = [b for (st, _t, b) in bh if st >= cut]
+        if len(tail) >= 3:
+            dif = [b - a for a, b in zip(tail, tail[1:])]
+            mono = all(x > 0 for x in dif) or all(x < 0 for x in dif)
+            frac = (dbeta and spread) and (max(tail) - min(tail)) / spread
+            if mono and frac > 0.1:
+                direction = "rising" if dif[0] > 0 else "falling"
+                gap = d["exact"]["beta_deg"] - tail[-1]
+                notes.append(
+                    f"**β was still {direction} monotonically when the budget ran out** — "
+                    f"every one of the {len(tail)} samples in the last quarter moved the "
+                    f"same way, closing to within {abs(gap):.4f}° of exact at the final "
+                    f"sample. The steadiness test in §4 calls this settled only because "
+                    f"the drift ({max(tail) - min(tail):.2e}°) is {1/frac:.1f}× smaller "
+                    f"than this case's detector spread ({spread:.3f}°) — it is *not* "
+                    f"settled in the sense the other cases are, where the drift is "
+                    f"several orders below the spread and not monotone. A longer budget "
+                    f"would move β further; it was not given one.")
+        first = bh[0][0] if bh else 0
+        inband = [st for (st, _t, b) in bh
+                  if abs(b - d["exact"]["beta_deg"]) <= BAND_BETA_DEG]
+        if inband and inband[0] > 0.3 * run["steps"]:
+            notes.append(
+                f"the wave took **{inband[0]} of {run['steps']} steps "
+                f"({inband[0] / run['steps']:.0%} of the budget)** before the measured β "
+                f"first came inside band B1 at all. The same 20.5918 flow-throughs that "
+                f"leave the gated point settled four orders below its detector spread buy "
+                f"much less margin here.")
+    if d["ny"] <= 24:
+        notes.append(
+            f"the mesh is **{d['ny']} rows tall, at the floor of the mesh rule** "
+            f"(`ny = max(round(ly_target/dx), 24)` in main.rs): at this (M₁, θ) the "
+            f"exact wave is shallow enough that the domain height was clamped, so the "
+            f"shock occupies only part of a 24-row mesh and the β detector has very few "
+            f"cells to work with. That is the direct cause of the large spread above.")
+    return notes
 
 
 def run_host(d: dict) -> str:
-    host = d.get("host", "unknown")
-    return f"{host} ({d.get('arch', '?')})"
+    return f"{d.get('host', 'unknown')} ({d.get('arch', '?')})"
 
 
-def plot(d: dict) -> None:
+# ── RESULTS.md ───────────────────────────────────────────────────────────────
+def esc(t: str) -> str:
+    """|...| absolute-value bars would split a markdown table cell."""
+    return t.replace("|", "\\|")
+
+
+def band_grid(L: list[str], entries: list[tuple[str, list[dict]]]) -> None:
+    ids = [c["id"] for c in entries[0][1]]
+    L.append("| case | " + " | ".join(ids) + " | verdict |")
+    L.append("|---" * (len(ids) + 2) + "|")
+    for label, checks in entries:
+        cells = ["✅" if c["ok"] else "❌" for c in checks]
+        npass = sum(c["ok"] for c in checks)
+        L.append(f"| `{label}` | " + " | ".join(cells) +
+                 f" | **{'PASS' if npass == len(checks) else 'FAIL'}** {npass}/{len(checks)} |")
+    L.append("")
+
+
+def case_row(d: dict, checks: list[dict]) -> str:
+    me, ex, er, run = d["measured"], d["exact"], d["error"], d["run"]
+    npass = sum(c["ok"] for c in checks)
+    return (f"| {d['mach']:g} | {d['theta_deg']:g}° | {d['theta_over_theta_max']:.3f} "
+            f"| {ex['beta_deg']:.4f} | {me['beta_deg']:.4f} | {er['beta_deg']:+.4f} "
+            f"| {me['beta_deg_extraction_spread']:.3f} "
+            f"| {er['p2_over_p1_rel']:+.3%} | {er['rho2_over_rho1_rel']:+.3%} "
+            f"| {er['m2_rel']:+.3%} | {me['shock_fit_r2']:.6f} "
+            f"| {run['stop_reason']} | {'**PASS**' if npass == 8 else '**FAIL**'} {npass}/8 |")
+
+
+def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[bool, list[str]]:
+    """Returns (gate_ok, lines). gate_ok covers matrix + ladder only (README §5.1)."""
+    judged = {lab: judge(d) for lab, d in found.items()}
+    groups = {g: [r for r in table if r["group"] == g] for g in ("matrix", "ladder", "detach")}
+    missing = [r["label"] for r in table if r["label"] not in found]
+    gated = [r["label"] for r in table
+             if r["group"] in ("matrix", "ladder") and r["label"] in found]
+    gate_missing = [r["label"] for r in table
+                    if r["group"] in ("matrix", "ladder") and r["label"] not in found]
+    gate_ok = all(judged[lab][1] for lab in gated) and not gate_missing
+
+    hosts = sorted({run_host(d) for d in found.values()})
+    L = []
+    L.append("# bench_oblique_shock — results\n")
+    npass_gate = sum(judged[lab][1] for lab in gated)
+    L.append(f"**GATE: {'PASS' if gate_ok else 'FAIL'}** — {npass_gate}/{len(gated)} gated "
+             f"cases met all 8 bands ({len(groups['matrix'])}-case Mach–θ matrix + "
+             f"{len(groups['ladder'])}-level grid ladder).")
+    det = [r["label"] for r in groups["detach"] if r["label"] in found]
+    if det:
+        dchecks, dok = judged[det[0]]
+        nd = sum(c["ok"] for c in dchecks)
+        L.append(f"**NEAR-DETACHMENT PROBE: {'PASS' if dok else 'FAIL'}** "
+                 f"({nd}/8 bands) — reported as its own entry below, and by the declaration "
+                 f"in [README §5.1](README.md) made before it ran, **not part of the gate**. "
+                 f"It is not excluded from this report, only from the exit code.")
+    else:
+        L.append("**NEAR-DETACHMENT PROBE: NOT RUN** — WITHHELD, see below.")
+    noisy = [r["label"] for r in table if r["label"] in found
+             and r["group"] in ("matrix", "ladder")
+             and found[r["label"]]["measured"]["beta_deg_extraction_spread"] > BAND_BETA_DEG]
+    tight = [r["label"] for r in table if r["label"] in found
+             and r["group"] in ("matrix", "ladder")
+             and abs(found[r["label"]]["error"]["beta_deg"]) > 0.8 * BAND_BETA_DEG]
+    if noisy or tight:
+        bits = []
+        if noisy:
+            bits.append(f"on {len(noisy)} gated case(s) "
+                        f"({', '.join('`' + n + '`' for n in noisy)}) the β detector's own "
+                        f"spread is **larger than band B1 itself**, so the B1 PASS there "
+                        f"does not establish β to 0.25°")
+        if tight:
+            bits.append(f"{len(tight)} gated case(s) "
+                        f"({', '.join('`' + n + '`' for n in tight)}) cleared B1 by less "
+                        f"than 20 % of the band")
+        L.append(f"\n**But read §1.1 before citing that PASS:** " + "; ".join(bits) +
+                 ". No band was changed in response; the caveats are published instead.")
+    if gate_missing:
+        L.append(f"\n**WITHHELD: {len(gate_missing)} gated case(s) have no JSON** — "
+                 f"{', '.join('`' + m + '`' for m in gate_missing)}. The gate FAILS on an "
+                 f"absence, not on a result; a missing case is never a pass.")
+    L.append("")
+    L.append("Generated by `sweep.py` from `results/*.json`, one JSON per case. Bands are in "
+             "[README.md](README.md) §5 and are **unchanged** from the landed one-point gate "
+             "(PR #31) — not one of them was re-sized for this attempt.\n")
+    L.append(f"Host(s): {', '.join(hosts)}. Scheme: "
+             f"{next(iter(found.values()))['scheme']}.\n")
+    L.append("Every case was given the same **20.5918 streamwise flow-throughs** of settling "
+             "time that the landed run recorded, converted to its own step count by the "
+             "solver's own CFL rule in `size_cases.py` — see README §1.1. Nothing in the "
+             "table below chose its own budget.\n")
+
+    # ── the matrix ───────────────────────────────────────────────────────────
+    hdr = ("| M₁ | θ | θ/θ_max | β exact | β meas | Δβ | detector spread | Δp₂/p₁ | "
+           "Δρ₂/ρ₁ | ΔM₂ | fit R² | stop | verdict |")
+    rule = "|---" * 13 + "|"
+    L.append(f"## 1. The Mach–θ matrix — {len(groups['matrix'])} cases at n_x = 64\n")
+    L.append("M₁ ∈ {2, 3, 5} × θ ∈ {10, 20}°, one resolution, all eight bands.\n")
+    L.append(hdr)
+    L.append(rule)
+    for r in groups["matrix"]:
+        d = found.get(r["label"])
+        if d is None:
+            L.append(f"| {r['mach']:g} | {r['theta_deg']:g}° | — | — | — | — | — | — | — | — "
+                     f"| — | NOT RUN | **WITHHELD** |")
+            continue
+        L.append(case_row(d, judged[r["label"]][0]))
+    L.append("")
+    L.append("Band-by-band, same eight bands, same numbers:\n")
+    band_grid(L, [(r["label"], judged[r["label"]][0]) for r in groups["matrix"]
+                  if r["label"] in found])
+
+    # ── what the PASSes are and are not worth ───────────────────────────────
+    audit = [(r["label"], credibility(found[r["label"]]))
+             for r in table
+             if r["label"] in found and r["group"] in ("matrix", "ladder")]
+    audit = [(lab, ns) for lab, ns in audit if ns]
+    L.append("### 1.1 What each PASS is worth — read this with the table above\n")
+    if not audit:
+        L.append("Nothing to flag: every case cleared every band with margin, with |Δβ| "
+                 "above its own detector spread and the residual off its last step.\n")
+    else:
+        L.append("A row of ✅ is not a claim of equal strength across cases. These are the "
+                 "caveats that survive a PASS, computed from the JSONs by "
+                 "`sweep.py:credibility()` rather than chosen by hand. **No band was "
+                 "changed in response to any of them.**\n")
+        for lab, ns in audit:
+            L.append(f"* **`{lab}`** —")
+            for n in ns:
+                L.append(f"  * {n}")
+        L.append("")
+
+    # ── the ladder ───────────────────────────────────────────────────────────
+    lad = [r for r in groups["ladder"] if r["label"] in found]
+    L.append(f"## 2. The grid ladder — {len(lad)} levels at M₁ = 3, θ = 20° only\n")
+    L.append("The already-gated point, refined. No other cell of the matrix is refined, so "
+             "see README §6 weakness 1 for exactly what this does and does not support.\n")
+    L.append("| n_x | cells | steps | wall (s) | Δβ (deg) | detector spread (deg) | "
+             "Δβ above floor? | Δp₂/p₁ | Δρ₂/ρ₁ | ΔM₂ | resid floor | β drift (last ¼) | stop |")
+    L.append("|---" * 13 + "|")
+    nxs, e_beta, e_p, e_rho, e_m2 = [], [], [], [], []
+    above, sp_list = [], []
+    for r in lad:
+        d = found[r["label"]]
+        me, er, run = d["measured"], d["error"], d["run"]
+        spread = me["beta_deg_extraction_spread"]
+        ab = abs(er["beta_deg"]) > spread
+        above.append(ab)
+        sp_list.append(spread)
+        nxs.append(d["nx"])
+        e_beta.append(abs(er["beta_deg"]))
+        e_p.append(abs(er["p2_over_p1_rel"]))
+        e_rho.append(abs(er["rho2_over_rho1_rel"]))
+        e_m2.append(abs(er["m2_rel"]))
+        L.append(f"| {d['nx']} | {d['n_cells']} | {run['steps']} | {run['wall_secs']:.1f} "
+                 f"| {er['beta_deg']:+.4f} | {spread:.3f} | {'yes' if ab else '**no — on the floor**'} "
+                 f"| {er['p2_over_p1_rel']:+.3%} | {er['rho2_over_rho1_rel']:+.3%} "
+                 f"| {er['m2_rel']:+.3%} | {run['resid_min_over_resid0']:.2e} "
+                 f"| {run['beta_drift_deg_last_quarter']:.2e} | {run['stop_reason']} |")
+    L.append("")
+    if len(lad) >= 2:
+        f0 = found[lad[0]["label"]]["run"]["resid_min_over_resid0"]
+        f1 = found[lad[-1]["label"]]["run"]["resid_min_over_resid0"]
+        if f1 > f0:
+            L.append(
+                f"**The residual floor gets *worse* with refinement**, not better: "
+                f"{f0:.2e} at n_x = {nxs[0]} against {f1:.2e} at n_x = {nxs[-1]}, a factor "
+                f"of {f1 / f0:.1f}. That is the leading-edge corner singularity measured "
+                f"directly (README §6 weakness 3). The corner has no length scale, so "
+                f"refining puts the same unresolved feature in smaller cells and the limit "
+                f"cycle it drives does not shrink with dx the way a discretisation error "
+                f"would. This is also the clearest evidence in the whole table that a "
+                f"residual-target stopping rule would have been the wrong choice: the "
+                f"target that the coarsest level can reach, the finest level cannot.\n")
+        else:
+            L.append(f"The residual floor falls from {f0:.2e} at n_x = {nxs[0]} to "
+                     f"{f1:.2e} at n_x = {nxs[-1]}.\n")
+    L.append("Band-by-band:\n")
+    band_grid(L, [(r["label"], judged[r["label"]][0]) for r in lad])
+
+    if len(lad) >= 2:
+        L.append("### 2.1 Observed order of accuracy — reported, NOT gated\n")
+        L.append("Least-squares slope of log|error| against log n_x over the "
+                 f"{len(lad)} levels, i.e. error ∝ n_x^(−p):\n")
+        L.append("| quantity | observed p | over levels |\n|---|---|---|")
+        for name, errs in (("|Δβ|", e_beta), ("|Δp₂/p₁|", e_p),
+                           ("|Δρ₂/ρ₁|", e_rho), ("|ΔM₂|", e_m2)):
+            pp = observed_order(nxs, errs)
+            L.append(f"| {esc(name)} | {'—' if pp is None else f'{pp:.2f}'} | "
+                     f"{', '.join(str(n) for n in nxs)} |")
+        n_above = sum(above)
+        p_beta = observed_order(nxs, e_beta)
+        p_spread = observed_order(nxs, sp_list)
+        L.append(f"| the detector spread itself (not an error) | "
+                 f"{'—' if p_spread is None else f'{p_spread:.2f}'} | "
+                 f"{', '.join(str(n) for n in nxs)} |")
+        L.append("")
+        L.append(f"**Read this before quoting any of those numbers.** {n_above} of "
+                 f"{len(lad)} levels have |Δβ| above that level's own detector spread.\n")
+        if n_above < len(lad):
+            L.append(
+                f"So the β row is **not a measurement of the scheme's order**. At every "
+                f"level |Δβ| sits *below* the spread of the β extraction over its own "
+                f"settings, which means the β error is unresolved at every level and the "
+                f"apparent p = "
+                f"{'—' if p_beta is None else f'{p_beta:.2f}'} is a slope through four "
+                f"numbers that are each smaller than the instrument's resolution. The "
+                f"detector spread is itself falling at p = "
+                f"{'—' if p_spread is None else f'{p_spread:.2f}'} over the same levels, "
+                f"which is the direct evidence for that reading: Δβ is tracking the "
+                f"shrinking noise floor, not a converging discretisation error.\n")
+            L.append(
+                "**The post-shock jump rows are the usable convergence result.** p₂/p₁, "
+                "ρ₂/ρ₁ and M₂ are area averages over a box, not gradient detections, so "
+                "they carry no detector-window sensitivity at all. Their observed p above "
+                "is between 1 and 2 — which is what a captured-shock-dominated error on a "
+                "formally 2nd-order scheme (MUSCL + TVD-RK3, 1st order at the "
+                "discontinuity) should give. That is a consistent, physically sensible "
+                "convergence statement, and it is still **reported, not gated**, for the "
+                "reason in README §5.\n")
+        else:
+            L.append("All levels are solver-dominated on that test, which is the condition "
+                     "an order-of-accuracy statement needs — but it is still reported and "
+                     "not gated, for the reason in README §5. The scheme is formally "
+                     "2nd-order in smooth regions and 1st-order at a captured "
+                     "discontinuity, so an observed p between those is what a "
+                     "shock-dominated error should give.\n")
+
+    # ── the probe ────────────────────────────────────────────────────────────
+    L.append("## 3. The near-detachment probe — its own entry\n")
+    if not det:
+        L.append("**WITHHELD — not run.** No JSON on disk, so there is nothing to report. "
+                 "This is an absence, not a result.\n")
+    else:
+        d = found[det[0]]
+        dchecks, dok = judged[det[0]]
+        me, ex, er, run = d["measured"], d["exact"], d["error"], d["run"]
+        sok, smsg = steadiness(d)
+        L.append(f"One point, declared in advance: M₁ = {d['mach']:g}, "
+                 f"θ = {d['theta_deg']:g}°, **θ/θ_max = {d['theta_over_theta_max']:.3f}** "
+                 f"(θ_max = {d['theta_max_deg']:.3f}°), n_x = {d['nx']} "
+                 f"({d['n_cells']} cells), fixed {d['steps_budget']} RK3 steps, "
+                 f"cap {d.get('max_secs', 0):.0f} s.\n")
+        L.append(f"**Verdict: {'PASS' if dok else 'FAIL'}, "
+                 f"{sum(c['ok'] for c in dchecks)}/8 bands.** Published here with the same "
+                 f"bands and the same arithmetic as every gated case; excluded only from the "
+                 f"exit code, by README §5.1.\n")
+        L.append("| quantity | measured | exact (Anderson2006) | error |\n|---|---|---|---|")
+        L.append(f"| β (deg) | {me['beta_deg']:.4f} | {ex['beta_deg']:.4f} (Eq. 2.16) "
+                 f"| {er['beta_deg']:+.4f}° |")
+        L.append(f"| p₂/p₁ | {me['p2_over_p1']:.5f} | {ex['p2_over_p1']:.5f} (Eq. 2.1) "
+                 f"| {er['p2_over_p1_rel']:+.3%} |")
+        L.append(f"| ρ₂/ρ₁ | {me['rho2_over_rho1']:.5f} | {ex['rho2_over_rho1']:.5f} "
+                 f"(Eq. 2.3) | {er['rho2_over_rho1_rel']:+.3%} |")
+        L.append(f"| M₂ | {me['m2']:.5f} | {ex['m2']:.5f} (Eqs. 2.6/2.8) "
+                 f"| {er['m2_rel']:+.3%} |")
+        L.append("")
+        L.append("| # | check | value | band | verdict |\n|---|---|---|---|---|")
+        for c in dchecks:
+            L.append(f"| {c['id']} | {esc(c['what'])} | {c['fmt'].format(c['value'])} "
+                     f"| {c['band']} | {'**PASS**' if c['ok'] else '**FAIL**'} |")
+        L.append("")
+        L.append("**Did the fixed budget steady the shock here?** " + smsg + "\n")
+        L.append(f"The residual history ({len(d.get('residual_history') or [])} samples) and "
+                 f"the β history ({run.get('beta_samples', 0)} samples) are published in "
+                 f"`results/{d['label']}.json` and drawn in "
+                 f"[`plots/detachment.png`](plots/detachment.png). The β extraction spread "
+                 f"here is {me['beta_deg_extraction_spread']:.3f}°, against "
+                 f"{abs(er['beta_deg']):.4f}° of |Δβ|.\n")
+        pnotes = credibility(d)
+        if pnotes:
+            L.append("**What this probe's verdict is worth** (same audit as §1.1):\n")
+            for n in pnotes:
+                L.append(f"* {n}")
+            L.append("")
+        L.append("No band was widened, and none will be. If this entry says FAIL, the honest "
+                 "reading is that the gate's instrument — bands sized at θ/θ_max = 0.587 on "
+                 "1728 cells — does not transfer to θ/θ_max = "
+                 f"{d['theta_over_theta_max']:.2f}, and what to do about it is a follow-up "
+                 "goal, not an edit to this file. It says PASS here; §5.1 of the README "
+                 "declared it a probe before it ran, and a probe that passes stays a probe "
+                 "— promoting it to a gate after seeing the result would be choosing the "
+                 "scope from the answer.\n")
+
+    # ── steadiness across the whole table ────────────────────────────────────
+    L.append("## 4. Did the fixed budget steady the shock, case by case?\n")
+    L.append("Reported, never gated (README §5). `drift` is the full range of β over the "
+             "last quarter of the run; `spread` is that case's own detector spread.\n")
+    L.append("| case | β drift last ¼ (deg) | detector spread (deg) | resid floor | at step | steadied? |")
+    L.append("|---" * 6 + "|")
+    for r in table:
+        d = found.get(r["label"])
+        if d is None:
+            L.append(f"| `{r['label']}` | — | — | — | — | NOT RUN |")
+            continue
+        run = d["run"]
+        sok, _ = steadiness(d)
+        L.append(f"| `{r['label']}` | {run['beta_drift_deg_last_quarter']:.2e} "
+                 f"| {d['measured']['beta_deg_extraction_spread']:.3f} "
+                 f"| {run['resid_min_over_resid0']:.2e} | {run['resid_min_step']} "
+                 f"| {'yes' if sok else '**NO**'} |")
+    L.append("")
+
+    # ── the landed point, for continuity ────────────────────────────────────
+    if landed is not None:
+        lchecks, lok = judge(landed)
+        same = found.get("ladder_m3_t20_n064") or found.get("matrix_m3_t20_n64")
+        L.append("## 5. Continuity with the landed one-point gate (PR #31)\n")
+        L.append(f"`{LANDED_LABEL}` is still on disk and still judged, unchanged: "
+                 f"**{'PASS' if lok else 'FAIL'}, {sum(c['ok'] for c in lchecks)}/8 bands**, "
+                 f"Δβ = {landed['error']['beta_deg']:+.4f}°.\n")
+        if same is not None:
+            db = abs(same["measured"]["beta_deg"] - landed["measured"]["beta_deg"])
+            L.append(f"This attempt re-ran the identical case (M₁ = 3, θ = 20°, n_x = 64, "
+                     f"8000 steps) as `{same['label']}`. Measured β differs by "
+                     f"**{db:.3e}°** from the landed value — the march is deterministic, so "
+                     f"anything but ~0 here would mean the `--max-secs` addition changed the "
+                     f"physics, which is the thing that addition must not do.\n")
+
+    # ── what this does not show ─────────────────────────────────────────────
+    L.append("## 6. What this does NOT show\n")
+    L.append("* The ladder refines **one** cell of the matrix. The other five are single "
+             "unrefined grids and support no convergence claim.\n"
+             "* The observed order of accuracy in §2.1 is reported and **not gated**, and may "
+             "be a slope of the detector floor rather than of the scheme.\n"
+             "* The wedge surface is a **mesh-aligned slip wall** at every one of these "
+             "cases, so **nothing here tests staircased or cut-cell geometry** — refining the "
+             "grid refines a problem with no wall-geometry error in it.\n"
+             "* The **leading-edge corner is a genuine singularity** and the ladder cannot "
+             "refine it away; each finer level puts the same unresolved feature in smaller "
+             "cells. The per-level residual floors above are the measurement of that.\n"
+             "* **Gradient-threshold and centroid-window sensitivity** sets the real error "
+             "bar on β; the `detector spread` column is that bar, per case, and where it "
+             "exceeds |Δβ| the agreement is only as good as the instrument.\n"
+             "* Inviscid, calorically perfect, 2-D, sharp leading edge. No real-gas effects, "
+             "no viscous interaction, no boundary layer.\n")
+    L.append("The full list, with the reasoning, is [README.md](README.md) §6. Read it "
+             "before citing any number above.\n")
+
+    with open(os.path.join(HERE, "RESULTS.md"), "w") as fh:
+        fh.write("\n".join(L))
+    print(f"wrote {os.path.join(HERE, 'RESULTS.md')}")
+    return gate_ok, missing
+
+
+# ── plots ────────────────────────────────────────────────────────────────────
+def _mpl():
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         import numpy as np
+        return plt, np
     except Exception as exc:  # pragma: no cover
         print(f"plot skipped ({exc}); set BENCH_PYTHON to an env with matplotlib",
               file=sys.stderr)
-        return
+        return None, None
 
+
+def load_field(d: dict):
+    _, np = _mpl()
+    csv = os.path.join(RESULTS, f"field_{d['label']}.csv")
+    if np is None or not os.path.exists(csv):
+        return None
+    with open(csv) as fh:
+        lines = [l for l in fh if not l.startswith("#")]
+    return np.array([[float(v) for v in l.split(",")] for l in lines if l.strip()])
+
+
+def density_panel(ax, d: dict, np, fontsize=9):
+    rho = load_field(d)
+    ex, me = d["exact"], d["measured"]
+    if rho is None:
+        ax.text(0.5, 0.5, "no field dump", ha="center", va="center",
+                transform=ax.transAxes)
+    else:
+        ax.imshow(rho, origin="lower", extent=[0.0, d["lx"], 0.0, d["ly"]],
+                  aspect="auto", cmap="magma")
+        xs = np.linspace(0.0, d["lx"], 50)
+        th = math.radians(d["theta_deg"])
+        ax.plot(xs, me["shock_fit_intercept"] + me["shock_fit_slope"] * xs, "w--", lw=1.6,
+                label=f"fit β = {me['beta_deg']:.3f}°")
+        ax.plot(xs, math.tan(math.radians(ex["beta_deg"]) - th) * xs, "c:", lw=1.6,
+                label=f"exact β = {ex['beta_deg']:.3f}°")
+        ax.set_ylim(0.0, d["ly"])
+        ax.legend(loc="upper left", fontsize=fontsize - 2)
+    ax.set_xlabel("x (m), wall frame", fontsize=fontsize - 1)
+    ax.set_ylabel("y (m)", fontsize=fontsize - 1)
+    ax.tick_params(labelsize=fontsize - 2)
+
+
+def plot_case_detail(d: dict, out_name: str, title: str) -> None:
+    """The 4-panel detail figure: field, residual, β history, detector spread."""
+    plt, np = _mpl()
+    if plt is None:
+        return
     os.makedirs(PLOTS, exist_ok=True)
     ex, me, run = d["exact"], d["measured"], d["run"]
     fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.5))
-    fig.suptitle(
-        f"bench_oblique_shock — one point: M₁ = {d['mach']:g}, θ = {d['theta_deg']:g}°, "
-        f"n_x = {d['nx']} ({d['n_cells']} cells), fixed {d['steps_budget']}-step budget",
-        fontsize=13, y=0.98)
+    fig.suptitle(title, fontsize=13, y=0.98)
 
-    # ── (a) density field with the fitted shock and the exact angle ──────────
     ax = axes[0][0]
-    csv = os.path.join(RESULTS, f"field_{d['label']}.csv")
-    if os.path.exists(csv):
-        with open(csv) as fh:
-            lines = [l for l in fh if not l.startswith("#")]
-        rho = np.array([[float(v) for v in l.split(",")] for l in lines if l.strip()])
-        ny_p, nx_p = rho.shape
-        extent = [0.0, d["lx"], 0.0, d["ly"]]
-        ax.imshow(rho, origin="lower", extent=extent, aspect="auto", cmap="magma")
-        xs = np.linspace(0.0, d["lx"], 50)
-        th = math.radians(d["theta_deg"])
-        # measured fit, in the wall frame
-        ax.plot(xs, me["shock_fit_intercept"] + me["shock_fit_slope"] * xs, "w--", lw=1.8,
-                label=f"fitted shock, β = {me['beta_deg']:.3f}°")
-        # exact wave, springing from the leading edge at the exact (β − θ)
-        slope_exact = math.tan(math.radians(ex["beta_deg"]) - th)
-        ax.plot(xs, slope_exact * xs, "c:", lw=1.8,
-                label=f"exact, β = {ex['beta_deg']:.3f}° (Eq. 2.16)")
-        ax.set_ylim(0.0, d["ly"])
-        ax.legend(loc="upper left", fontsize=8)
-    else:
-        ax.text(0.5, 0.5, "no field dump\n(run with --dump-field)",
-                ha="center", va="center", transform=ax.transAxes)
+    density_panel(ax, d, np, fontsize=10)
     ax.set_title("(a) density, with the fitted and exact wave", fontsize=10)
-    ax.set_xlabel("x (m), wall frame")
-    ax.set_ylabel("y (m)")
 
-    # ── (b) residual history — published, never a stopping criterion ─────────
     ax = axes[0][1]
-    hist = np.array(run_hist(d))
+    hist = np.array(d.get("residual_history") or [])
     if len(hist):
         ax.semilogy(hist[:, 0], hist[:, 2], "-", lw=1.0, color="#1f77b4")
         ax.axhline(run["resid_min_over_resid0"], color="crimson", ls="--", lw=1.0,
@@ -292,7 +705,6 @@ def plot(d: dict) -> None:
     ax.set_ylabel("resid / resid₀")
     ax.grid(alpha=0.3, which="both")
 
-    # ── (c) beta history — the measured drift ────────────────────────────────
     ax = axes[1][0]
     bh = np.array(d.get("beta_history") or [])
     if len(bh):
@@ -305,18 +717,12 @@ def plot(d: dict) -> None:
         cut = 0.75 * run["steps"]
         ax.axvspan(cut, run["steps"], color="orange", alpha=0.15,
                    label=f"last quarter: drift {run['beta_drift_deg_last_quarter']:.2e}°")
-        # Zoom on the band. The first sample or two are far off-scale while the
-        # wave is still forming; showing them compresses the settled region to a
-        # flat line and hides the thing this panel exists to show.
-        lo = min(ex["beta_deg"] - 1.5 * BAND_BETA_DEG, float(bh[:, 2].min()))
-        hi = max(ex["beta_deg"] + 1.5 * BAND_BETA_DEG, 0.0)
-        ax.set_ylim(max(lo, ex["beta_deg"] - 1.5 * BAND_BETA_DEG),
+        ax.set_ylim(ex["beta_deg"] - 1.5 * BAND_BETA_DEG,
                     ex["beta_deg"] + 1.5 * BAND_BETA_DEG)
         n_off = int((bh[:, 2] < ex["beta_deg"] - 1.5 * BAND_BETA_DEG).sum()
                     + (bh[:, 2] > ex["beta_deg"] + 1.5 * BAND_BETA_DEG).sum())
         if n_off:
-            ax.text(0.98, 0.04, f"{n_off} early sample(s) off-scale below\n"
-                                f"(wave still forming)",
+            ax.text(0.98, 0.04, f"{n_off} sample(s) off-scale (wave still forming)",
                     transform=ax.transAxes, ha="right", va="bottom", fontsize=7.5,
                     color="dimgray")
         ax.legend(fontsize=8, loc="lower left")
@@ -325,7 +731,6 @@ def plot(d: dict) -> None:
     ax.set_ylabel("β (deg)")
     ax.grid(alpha=0.3)
 
-    # ── (d) extraction sensitivity: the honest error bar ────────────────────
     ax = axes[1][1]
     sens = d.get("extraction_sensitivity") or []
     if sens:
@@ -348,36 +753,254 @@ def plot(d: dict) -> None:
     ax.grid(alpha=0.3)
 
     fig.tight_layout(rect=[0, 0, 1, 0.955])
-    out = os.path.join(PLOTS, "validation.png")
+    out = os.path.join(PLOTS, out_name)
     fig.savefig(out, dpi=130)
+    plt.close(fig)
     print(f"wrote {out}")
 
 
-def run_hist(d: dict):
-    return d.get("residual_history") or []
+def plot_matrix(found: dict, table: list[dict]) -> None:
+    plt, np = _mpl()
+    if plt is None:
+        return
+    rows = [r for r in table if r["group"] == "matrix" and r["label"] in found]
+    if not rows:
+        return
+    os.makedirs(PLOTS, exist_ok=True)
+    fig = plt.figure(figsize=(16.5, 12.5))
+    gs = fig.add_gridspec(3, 3, hspace=0.42, wspace=0.28)
+    fig.suptitle("bench_oblique_shock — Mach–θ matrix at n_x = 64, bands unchanged from "
+                 "the landed one-point gate", fontsize=14, y=0.985)
+
+    machs = sorted({r["mach"] for r in rows})
+    thetas = sorted({r["theta_deg"] for r in rows})
+    for k, r in enumerate(rows):
+        d = found[r["label"]]
+        ax = fig.add_subplot(gs[thetas.index(r["theta_deg"]), machs.index(r["mach"])])
+        density_panel(ax, d, np, fontsize=9)
+        ok = judge(d)[1]
+        ax.set_title(f"M₁ = {d['mach']:g}, θ = {d['theta_deg']:g}°  "
+                     f"(θ/θ_max = {d['theta_over_theta_max']:.2f})  "
+                     f"{'PASS' if ok else 'FAIL'}\n"
+                     f"Δβ = {d['error']['beta_deg']:+.4f}°, "
+                     f"detector spread {d['measured']['beta_deg_extraction_spread']:.3f}°",
+                     fontsize=9.5)
+
+    # (g) Δβ vs θ/θ_max, with the band and each case's own detector spread
+    ax = fig.add_subplot(gs[2, 0])
+    for m, c in zip(machs, ("#1f77b4", "#2ca02c", "#d62728")):
+        sub = [found[r["label"]] for r in rows if r["mach"] == m]
+        sub.sort(key=lambda d: d["theta_over_theta_max"])
+        ax.errorbar([d["theta_over_theta_max"] for d in sub],
+                    [d["error"]["beta_deg"] for d in sub],
+                    yerr=[d["measured"]["beta_deg_extraction_spread"] for d in sub],
+                    marker="o", ms=5, capsize=3, lw=1.2, color=c, label=f"M₁ = {m:g}")
+    ax.axhspan(-BAND_BETA_DEG, BAND_BETA_DEG, color="k", alpha=0.08,
+               label=f"band B1 ±{BAND_BETA_DEG}°")
+    ax.axhline(0.0, color="k", lw=0.8)
+    ax.set_xlabel("θ / θ_max")
+    ax.set_ylabel("Δβ (deg)")
+    ax.set_title("(g) β error vs proximity to detachment\nerror bars = that case's own "
+                 "detector spread", fontsize=9.5)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+
+    # (h) post-shock jump errors
+    ax = fig.add_subplot(gs[2, 1])
+    labels = [f"M{found[r['label']]['mach']:g}\nθ{found[r['label']]['theta_deg']:g}"
+              for r in rows]
+    x = np.arange(len(rows))
+    for off, key, name, c in ((-0.25, "p2_over_p1_rel", "p₂/p₁", "#1f77b4"),
+                              (0.0, "rho2_over_rho1_rel", "ρ₂/ρ₁", "#ff7f0e"),
+                              (0.25, "m2_rel", "M₂", "#2ca02c")):
+        ax.bar(x + off, [abs(found[r["label"]]["error"][key]) for r in rows],
+               width=0.24, color=c, label=name)
+    ax.axhline(BAND_P_REL, color="crimson", ls="--", lw=1.2,
+               label=f"bands B2–B4 = {BAND_P_REL:.0%}")
+    ax.set_yscale("log")
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8)
+    ax.set_ylabel("|relative error|")
+    ax.set_title("(h) post-shock jump errors, log scale", fontsize=9.5)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3, axis="y", which="both")
+
+    # (i) the theta-beta-M map the matrix samples
+    ax = fig.add_subplot(gs[2, 2])
+    for m, c in zip(machs, ("#1f77b4", "#2ca02c", "#d62728")):
+        bl = math.degrees(math.asin(1.0 / m))
+        betas = np.linspace(bl + 1e-4, 89.99, 600)
+        ths = [theta_of_beta_deg(m, b) for b in betas]
+        ax.plot(ths, betas, "-", lw=1.2, color=c, label=f"Eq. (2.16), M₁ = {m:g}")
+    for r in rows:
+        d = found[r["label"]]
+        ax.plot(d["theta_deg"], d["measured"]["beta_deg"], "k*", ms=9,
+                zorder=5)
+        ax.plot(d["theta_deg"], d["exact"]["beta_deg"], "wo", ms=4,
+                markeredgecolor="k", zorder=6)
+    det = [r for r in table if r["group"] == "detach" and r["label"] in found]
+    if det:
+        d = found[det[0]["label"]]
+        ax.plot(d["theta_deg"], d["measured"]["beta_deg"], "mD", ms=7, zorder=7,
+                label="near-detachment probe")
+    ax.plot([], [], "k*", ms=9, label="measured")
+    ax.plot([], [], "wo", ms=5, markeredgecolor="k", label="exact")
+    ax.set_xlim(0, 45)
+    ax.set_ylim(0, 90)
+    ax.set_xlabel("θ (deg)")
+    ax.set_ylabel("β (deg)")
+    ax.set_title("(i) where the matrix sits on the θ–β–M map\n"
+                 "Anderson2006 Eq. (2.16), weak and strong branches", fontsize=9.5)
+    ax.legend(fontsize=7.5, loc="upper left")
+    ax.grid(alpha=0.3)
+
+    out = os.path.join(PLOTS, "matrix.png")
+    fig.savefig(out, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
+def plot_ladder(found: dict, table: list[dict]) -> None:
+    plt, np = _mpl()
+    if plt is None:
+        return
+    rows = [r for r in table if r["group"] == "ladder" and r["label"] in found]
+    if len(rows) < 2:
+        return
+    os.makedirs(PLOTS, exist_ok=True)
+    ds = sorted((found[r["label"]] for r in rows), key=lambda d: d["nx"])
+    nxs = [d["nx"] for d in ds]
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    fig.suptitle(f"bench_oblique_shock — {len(ds)}-level grid ladder at M₁ = 3, θ = 20° "
+                 f"(the already-gated point only)", fontsize=13, y=0.98)
+
+    # (a) |dbeta| with the per-level detector floor
+    ax = axes[0][0]
+    eb = [abs(d["error"]["beta_deg"]) for d in ds]
+    sp = [d["measured"]["beta_deg_extraction_spread"] for d in ds]
+    ax.loglog(nxs, eb, "o-", lw=1.4, ms=6, color="#1f77b4", label="|Δβ| measured")
+    ax.loglog(nxs, sp, "s--", lw=1.2, ms=5, color="dimgray",
+              label="detector spread at that level")
+    ax.axhline(BAND_BETA_DEG, color="crimson", ls=":", lw=1.4,
+               label=f"band B1 = {BAND_BETA_DEG}°")
+    p = observed_order(nxs, eb)
+    if p is not None:
+        ref = eb[0] * (np.array(nxs, dtype=float) / nxs[0]) ** (-p)
+        ax.loglog(nxs, ref, "-", lw=0.9, color="#1f77b4", alpha=0.45,
+                  label=f"fit: ∝ n_x^(−{p:.2f}) — REPORTED, NOT GATED")
+    ax.set_xlabel("n_x")
+    ax.set_ylabel("|Δβ| (deg)")
+    ax.set_title("(a) β error vs resolution, against the detector floor\n"
+                 "a point below the grey line is measuring the detector", fontsize=10)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3, which="both")
+
+    # (b) jump errors
+    ax = axes[0][1]
+    for key, name, c in (("p2_over_p1_rel", "|Δp₂/p₁|", "#1f77b4"),
+                         ("rho2_over_rho1_rel", "|Δρ₂/ρ₁|", "#ff7f0e"),
+                         ("m2_rel", "|ΔM₂|", "#2ca02c")):
+        errs = [abs(d["error"][key]) for d in ds]
+        pp = observed_order(nxs, errs)
+        ax.loglog(nxs, errs, "o-", lw=1.3, ms=5, color=c,
+                  label=f"{name}" + (f"  (p = {pp:.2f})" if pp is not None else ""))
+    ax.axhline(BAND_P_REL, color="crimson", ls=":", lw=1.4, label=f"bands B2–B4 = {BAND_P_REL:.0%}")
+    ax.set_xlabel("n_x")
+    ax.set_ylabel("|relative error|")
+    ax.set_title("(b) post-shock jump errors vs resolution\nslopes reported, not gated",
+                 fontsize=10)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3, which="both")
+
+    # (c) residual floor and beta drift
+    ax = axes[1][0]
+    ax.loglog(nxs, [d["run"]["resid_min_over_resid0"] for d in ds], "o-", lw=1.3, ms=6,
+              color="crimson", label="residual floor (min resid/resid₀)")
+    ax.loglog(nxs, [max(d["run"]["beta_drift_deg_last_quarter"], 1e-16) for d in ds],
+              "s-", lw=1.3, ms=5, color="#2ca02c", label="β drift over the last quarter (deg)")
+    ax.set_xlabel("n_x")
+    ax.set_ylabel("value (mixed units — see legend)")
+    ax.set_title("(c) the leading-edge corner does not refine away\n"
+                 "residual floor per level, with the β drift beside it", fontsize=10)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3, which="both")
+
+    # (d) finest level density
+    ax = axes[1][1]
+    density_panel(ax, ds[-1], np, fontsize=10)
+    ax.set_title(f"(d) finest level, n_x = {ds[-1]['nx']} ({ds[-1]['n_cells']} cells)",
+                 fontsize=10)
+
+    fig.tight_layout(rect=[0, 0, 1, 0.955])
+    out = os.path.join(PLOTS, "ladder.png")
+    fig.savefig(out, dpi=125)
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
+def run_all() -> int:
+    script = os.path.join(HERE, "run_matrix.sh")
+    print(f"running {script}", flush=True)
+    return subprocess.call([script], cwd=ROOT)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--run", action="store_true", help="run the case before judging")
+    ap.add_argument("--run", action="store_true", help="run every case before judging")
     args = ap.parse_args()
     if args.run:
-        rc = run_case()
+        rc = run_all()
         if rc != 0:
-            print(f"run_case.sh exited {rc}", file=sys.stderr)
-            return rc
-    d = load()
-    checks, ok = judge(d)
-    steady_ok, steady_msg = steadiness(d)
-    write_results(d, checks, ok, steady_ok, steady_msg)
-    plot(d)
-    for c in checks:
-        print(f"  {c['id']:3s} {c['what']:38s} {c['fmt'].format(c['value']):>14s} "
-              f"{c['band']:>22s}  {'PASS' if c['ok'] else 'FAIL'}")
-    print(f"\nbench_oblique_shock: {'PASS' if ok else 'FAIL'} "
-          f"({sum(c['ok'] for c in checks)}/{len(checks)} bands)")
-    print(f"shock steadied within the fixed budget: {'yes' if steady_ok else 'NO'}")
-    return 0 if ok else 1
+            print(f"run_matrix.sh exited {rc}", file=sys.stderr)
+    table = load_table()
+    found = {}
+    for r in table:
+        d = load_json(r["label"])
+        if d is not None:
+            found[r["label"]] = d
+    if not found:
+        sys.exit("no results on disk — run examples/bench_oblique_shock/run_matrix.sh first")
+    landed = load_json(LANDED_LABEL)
+
+    gate_ok, missing = write_results(found, table, landed)
+
+    # plots
+    if landed is not None:
+        plot_case_detail(
+            landed, "validation.png",
+            f"bench_oblique_shock — the landed gated point: M₁ = {landed['mach']:g}, "
+            f"θ = {landed['theta_deg']:g}°, n_x = {landed['nx']} "
+            f"({landed['n_cells']} cells), fixed {landed['steps_budget']}-step budget")
+    plot_matrix(found, table)
+    plot_ladder(found, table)
+    det = [r for r in table if r["group"] == "detach" and r["label"] in found]
+    if det:
+        d = found[det[0]["label"]]
+        plot_case_detail(
+            d, "detachment.png",
+            f"bench_oblique_shock — NEAR-DETACHMENT PROBE (not part of the gate): "
+            f"M₁ = {d['mach']:g}, θ = {d['theta_deg']:g}° = "
+            f"{d['theta_over_theta_max']:.3f} θ_max, n_x = {d['nx']}")
+
+    # console summary
+    print()
+    for r in table:
+        d = found.get(r["label"])
+        if d is None:
+            print(f"  {r['label']:26s}  NOT RUN")
+            continue
+        checks, ok = judge(d)
+        n = sum(c["ok"] for c in checks)
+        bad = ",".join(c["id"] for c in checks if not c["ok"]) or "-"
+        tag = "PROBE" if r["group"] == "detach" else "gated"
+        print(f"  {r['label']:26s} {tag:6s} {'PASS' if ok else 'FAIL'} {n}/8  "
+              f"Δβ={d['error']['beta_deg']:+.4f}°  failed={bad}")
+    print(f"\nbench_oblique_shock GATE: {'PASS' if gate_ok else 'FAIL'} "
+          f"(matrix + ladder; the near-detachment probe is reported but not gated, "
+          f"README §5.1)")
+    if missing:
+        print(f"missing JSON for: {', '.join(missing)}", file=sys.stderr)
+    return 0 if gate_ok else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,51 @@
+bench_oblique_shock  label=matrix_m5_t10_n64  M=5  theta=10 deg  nx=64 ny=24  (1536 cells)
+  exact: beta = 19.3760 deg   p2/p1 = 3.043673  rho2/rho1 = 2.129891  M2 = 3.999162   (theta_max = 41.118 deg at beta = 66.584 deg, theta/theta_max = 0.2432)
+  host = Elizabeths-Mac-Mini-2   arch = aarch64
+    step     200  t = 4.1779e-4 s (0.70 flow-throughs)  resid/resid0 = 3.185e-1  [0 s elapsed]
+    step     400  t = 8.3557e-4 s (1.40 flow-throughs)  resid/resid0 = 7.022e-3  [0 s elapsed]
+    step     600  t = 1.2534e-3 s (2.10 flow-throughs)  resid/resid0 = 4.881e-3  [1 s elapsed]
+    step     800  t = 1.6711e-3 s (2.80 flow-throughs)  resid/resid0 = 4.847e-3  [1 s elapsed]
+    step    1000  t = 2.0889e-3 s (3.50 flow-throughs)  resid/resid0 = 5.624e-3  [1 s elapsed]
+    step    1200  t = 2.5067e-3 s (4.20 flow-throughs)  resid/resid0 = 5.303e-3  [2 s elapsed]
+    step    1400  t = 2.9245e-3 s (4.90 flow-throughs)  resid/resid0 = 5.567e-3  [2 s elapsed]
+    step    1600  t = 3.3423e-3 s (5.60 flow-throughs)  resid/resid0 = 5.330e-3  [2 s elapsed]
+    step    1800  t = 3.7601e-3 s (6.30 flow-throughs)  resid/resid0 = 4.844e-3  [2 s elapsed]
+    step    2000  t = 4.1779e-3 s (7.00 flow-throughs)  resid/resid0 = 5.341e-3  [3 s elapsed]
+    step    2200  t = 4.5956e-3 s (7.70 flow-throughs)  resid/resid0 = 4.902e-3  [3 s elapsed]
+    step    2400  t = 5.0134e-3 s (8.40 flow-throughs)  resid/resid0 = 5.360e-3  [3 s elapsed]
+    step    2600  t = 5.4312e-3 s (9.10 flow-throughs)  resid/resid0 = 5.468e-3  [3 s elapsed]
+    step    2800  t = 5.8490e-3 s (9.80 flow-throughs)  resid/resid0 = 4.972e-3  [4 s elapsed]
+    step    3000  t = 6.2668e-3 s (10.50 flow-throughs)  resid/resid0 = 5.468e-3  [4 s elapsed]
+    step    3200  t = 6.6846e-3 s (11.20 flow-throughs)  resid/resid0 = 4.903e-3  [4 s elapsed]
+    step    3400  t = 7.1024e-3 s (11.90 flow-throughs)  resid/resid0 = 5.277e-3  [4 s elapsed]
+    step    3600  t = 7.5202e-3 s (12.60 flow-throughs)  resid/resid0 = 5.441e-3  [5 s elapsed]
+    step    3800  t = 7.9379e-3 s (13.30 flow-throughs)  resid/resid0 = 4.931e-3  [5 s elapsed]
+    step    4000  t = 8.3557e-3 s (14.00 flow-throughs)  resid/resid0 = 5.397e-3  [5 s elapsed]
+    step    4200  t = 8.7735e-3 s (14.70 flow-throughs)  resid/resid0 = 4.973e-3  [5 s elapsed]
+    step    4400  t = 9.1913e-3 s (15.40 flow-throughs)  resid/resid0 = 5.210e-3  [6 s elapsed]
+    step    4600  t = 9.6091e-3 s (16.10 flow-throughs)  resid/resid0 = 5.691e-3  [6 s elapsed]
+    step    4800  t = 1.0027e-2 s (16.80 flow-throughs)  resid/resid0 = 5.262e-3  [6 s elapsed]
+    step    5000  t = 1.0445e-2 s (17.50 flow-throughs)  resid/resid0 = 5.650e-3  [6 s elapsed]
+    step    5200  t = 1.0862e-2 s (18.20 flow-throughs)  resid/resid0 = 5.158e-3  [7 s elapsed]
+    step    5400  t = 1.1280e-2 s (18.90 flow-throughs)  resid/resid0 = 5.121e-3  [7 s elapsed]
+    step    5600  t = 1.1698e-2 s (19.60 flow-throughs)  resid/resid0 = 5.688e-3  [7 s elapsed]
+    step    5800  t = 1.2116e-2 s (20.30 flow-throughs)  resid/resid0 = 4.900e-3  [8 s elapsed]
+  stopped: fixed_step_budget after 5883 RK3 steps, t = 1.2289e-2 s (20.59 flow-throughs), resid/resid0 = 4.876e-3, 7.6 s wall
+  residual floor: min resid/resid0 = 4.547e-3 at step 454 (reported, not a stopping criterion)
+  beta drift over the last quarter of the budget: 1.69e-3 deg from 23 samples
+  wrote examples/bench_oblique_shock/results/field_matrix_m5_t10_n64.csv
+  measured: beta = 19.3837 deg  (exact 19.3760, err +0.0077 deg)
+            p2/p1 = 3.043645 (-0.001 %)   rho2/rho1 = 2.127638 (-0.106 %)   M2 = 3.996234 (-0.073 %)
+            fit R^2 = 0.999752 over 31 columns; post-shock box 46 cells, flow angle -0.002 deg off the wall, p spread 0.178 %
+            extraction sensitivity: beta over 10 detector settings spans 19.2338..20.2453 deg (spread 1.0115 deg)
+              rho half_win=1 rel_thresh=4    -> beta = 19.3581 deg (38 cols)
+              rho half_win=2 rel_thresh=4    -> beta = 19.2338 deg (37 cols)
+              rho half_win=3 rel_thresh=4    -> beta = 19.3837 deg (31 cols)
+              rho half_win=4 rel_thresh=4    -> beta = 19.7078 deg (25 cols)
+              rho half_win=5 rel_thresh=4    -> beta = 20.2453 deg (19 cols)
+              rho half_win=3 rel_thresh=2    -> beta = 19.3837 deg (31 cols)
+              rho half_win=3 rel_thresh=8    -> beta = 19.3765 deg (27 cols)
+                p half_win=2 rel_thresh=4    -> beta = 19.3206 deg (37 cols)
+                p half_win=3 rel_thresh=4    -> beta = 19.3861 deg (31 cols)
+                p half_win=4 rel_thresh=4    -> beta = 19.3697 deg (24 cols)
+  wrote examples/bench_oblique_shock/results/matrix_m5_t10_n64.json

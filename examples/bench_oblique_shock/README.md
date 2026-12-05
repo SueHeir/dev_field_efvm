@@ -408,7 +408,7 @@ examples/bench_oblique_shock/run_matrix.sh ladder_m3_t20_n192   # one case
 examples/bench_oblique_shock/run_case.sh
 
 # 2. regenerate RESULTS.md and the committed plots from the JSONs
-python3 examples/bench_oblique_shock/sweep.py
+$BENCH_PYTHON examples/bench_oblique_shock/sweep.py   # ~/.venvs/bench/bin/python on elizabeth-hpc (matplotlib)
 ```
 
 On the Macs, build once and then run the groups against that one build:
