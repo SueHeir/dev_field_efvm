@@ -47,6 +47,7 @@ CASE = Path(__file__).resolve().parent
 ROOT = CASE.parent.parent
 OUT = CASE / "out"
 PLOTS = CASE / "plots"
+RESULTS = CASE / "results.json"
 BIN = "riemann_suite"
 CFG_REL = "examples/bench_riemann_suite/config.toml"
 MAC_RUN = Path.home() / "projects/fleet/bin/mac-run"
@@ -304,6 +305,116 @@ def run_anchor(hosts: list[str]) -> dict:
     return rec
 
 
+def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
+    """Run the Rust gate on whichever host actually has the binary.
+
+    `--mac` builds once per Mac and nowhere else, so elizabeth-hpc has no
+    `riemann_suite` to gate with. Starting a second release build here would
+    starve the box -- fleet policy is that release builds go through a queue or
+    a Mac -- so the gate runs where the binary already is. That mac-run call
+    deliberately omits `--no-sync`: the worktree sync is exactly what carries
+    `out/*.json` up to the Mac for the gate to read. `--quiet` keeps mac-run's
+    own progress lines out of the gate transcript that goes into the README.
+    """
+    local = ROOT / f"target/release/{BIN}"
+    if local.exists():
+        status("gating locally (a release binary is present here)")
+        return subprocess.run([str(local), CFG_REL, "--gate"], cwd=ROOT, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # With --no-run there is no host list, because nothing was built this run;
+    # fall back to the Macs, where a previous --mac run left a binary.
+    remote = [h for h in (HOSTS if hosts is None else hosts) if h != "local"]
+    if not remote:
+        raise SystemExit(
+            f"no ./target/release/{BIN} here and no remote host that built one. "
+            f"Build it first -- on a Mac: mac-run -- cargo build --release --bin {BIN}; "
+            f"or locally through the queue -- then rerun with --no-run.")
+    h = remote[0]
+    status(f"gating on {h}: no release binary here, and the worktree sync carries "
+           f"out/*.json up to the host that built one")
+    return subprocess.run(
+        [str(MAC_RUN), "--host", h, "--quiet", "--wait", str(MAC_WAIT), "--",
+         f"./target/release/{BIN} {CFG_REL} --gate"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+XPLAT = "xplat_summary.json"
+# How many significant digits a case JSON records per field (`{:.12e}` in
+# main.rs). A cross-platform comparison cannot resolve anything finer than this,
+# so the claim written into the README is bounded by it rather than being called
+# "bitwise".
+JSON_SIG_DIGITS = 13
+
+
+def run_xplat(cfg) -> dict | None:
+    """Rerun the whole matrix on THIS host and compare it to the matrix in out/.
+
+    The previous revision of this script asserted x86_64-vs-aarch64 agreement in
+    prose. Prose cannot go stale loudly, so the claim is now measured here and
+    the README is written from the measurement -- or says the check was not run.
+
+    Returns None (and writes nothing) when there is no local release binary to
+    compare with, which is the normal state right after a `--mac` run.
+    """
+    local = ROOT / f"target/release/{BIN}"
+    if not local.exists():
+        status(f"cross-platform check skipped: no ./target/release/{BIN} on this host")
+        return None
+    xd = OUT / "xplat"
+    if xd.exists():
+        shutil.rmtree(xd)
+    xd.mkdir(parents=True)
+    cases = [(t["key"], s_, n) for t in cfg["tests"]
+             for s_ in cfg["matrix"]["schemes"] for n in cfg["matrix"]["ladder"]]
+    status(f"cross-platform check: rerunning {len(cases)} case(s) on this host")
+    for t, s_, n in cases:
+        sh(["bash", "-c",
+            f"./target/release/{BIN} {CFG_REL} --case {t}:{s_}:{n} "
+            f"--out-dir examples/bench_riemann_suite/out/xplat || true"])
+    worst, worst_case, steps_same, compared = 0.0, None, 0, 0
+    hosts_a, hosts_b = set(), set()
+    for t, s_, n in cases:
+        a = OUT / f"{t}_{s_}_N{n}.json"
+        b = xd / f"{t}_{s_}_N{n}.json"
+        if not (a.exists() and b.exists()):
+            continue
+        da, db = json.loads(a.read_text()), json.loads(b.read_text())
+        compared += 1
+        hosts_a.add(f"{da['host']} ({da['arch']}/{da['os']})")
+        hosts_b.add(f"{db['host']} ({db['arch']}/{db['os']})")
+        if da["steps"] == db["steps"]:
+            steps_same += 1
+        ra = np.array([float(v) for v in da["rho"]], dtype=float)
+        rb = np.array([float(v) for v in db["rho"]], dtype=float)
+        if ra.shape != rb.shape:
+            worst, worst_case = float("inf"), f"{t}:{s_}:N{n} (different cell count)"
+            continue
+        scale = max(float(np.max(np.abs(ra))), 1e-300)
+        d = float(np.max(np.abs(ra - rb)) / scale)
+        if worst_case is None or d > worst:
+            worst, worst_case = d, f"{t}:{s_}:N{n}"
+    summary = {
+        "cases_compared": compared,
+        "steps_identical": steps_same,
+        "max_rel_drho": worst,
+        "worst_case": worst_case,
+        "json_sig_digits": JSON_SIG_DIGITS,
+        "hosts_matrix": sorted(hosts_a),
+        "hosts_local": sorted(hosts_b),
+    }
+    (OUT / XPLAT).write_text(json.dumps(summary, indent=2) + "\n")
+    status(f"cross-platform check: {steps_same}/{compared} cases with identical step "
+           f"counts, worst relative density difference {worst:.3e} ({worst_case})")
+    return summary
+
+
+def load_xplat() -> dict | None:
+    p = OUT / XPLAT
+    if not p.exists():
+        return None
+    return json.loads(p.read_text())
+
+
 def needed(cfg) -> list[tuple[str, str, int]]:
     out = []
     for t in cfg["tests"]:
@@ -538,6 +649,9 @@ def main() -> int:
                     help="concurrent --no-sync batches per host (Macs allow 4 slots)")
     ap.add_argument("--mac-wait", type=int, default=MAC_WAIT,
                     help="seconds to wait for a free Mac slot before dropping that host")
+    ap.add_argument("--xplat", action="store_true",
+                    help="after the matrix, rerun every case on THIS host and measure "
+                         "the cross-platform difference (needs a local release binary)")
     args = ap.parse_args()
     MAC_WAIT = args.mac_wait
 
@@ -549,12 +663,16 @@ def main() -> int:
     b = cfg["band"]
 
     anchor_rec = None
+    hosts: list[str] | None = None
     if not args.no_run:
         status("sweep start")
         hosts = build_once_per_host(args.mac)
         anchor_rec = run_anchor(hosts)
         run_matrix(needed(cfg), hosts, args.per_host)
-        status("matrix finished; gating")
+        status("matrix finished")
+    if args.xplat:
+        run_xplat(cfg)
+    status("gating")
 
     miss = needed(cfg)
     if miss:
@@ -562,9 +680,7 @@ def main() -> int:
         raise SystemExit(f"missing case output for {miss}; rerun without --no-run")
 
     # --- the Rust gate is the gate ------------------------------------------
-    gate = subprocess.run([f"./target/release/{BIN}", CFG_REL, "--gate"],
-                          cwd=ROOT, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    gate = run_gate(hosts)
     print(gate.stdout, end="")
     verdict = {0: "PASS", 1: "FAIL", 3: "WITHHELD"}.get(gate.returncode, "ERROR")
     status(f"rust gate verdict {verdict} (rc={gate.returncode})")
@@ -650,12 +766,57 @@ def main() -> int:
     plot_near_vacuum(cfg, recs, stars)
     status("plots written")
 
-    write_readme(cfg, stars, rows, recs, verdict, gate.stdout, anchor_rec)
+    write_results(cfg, rows, verdict, load_xplat())
+
+    write_readme(cfg, stars, rows, recs, verdict, gate.stdout, anchor_rec,
+                 load_xplat())
     status(f"README written; verdict {verdict}")
     return gate.returncode
 
 
-def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec):
+def write_results(cfg, rows, verdict, xplat) -> None:
+    """Commit the per-case verdicts as data, not only as prose in the README.
+
+    The full case records in `out/` carry whole density/velocity/pressure
+    profiles and are too big to belong in git; this is the scored summary of
+    them -- one object per case with its error, its declared band, the band
+    ratio and its PASS/FAIL -- so a reviewer can audit every verdict in the
+    README table without rerunning anything, and a future run can be diffed
+    against this one case by case.
+    """
+    out = {
+        "verdict": verdict,
+        "band": dict(cfg["band"]),
+        "matrix": dict(cfg["matrix"]),
+        "cross_platform": xplat,
+        "cases": [],
+    }
+    for r in rows:
+        out["cases"].append({
+            "test": r["test"], "scheme": r["scheme"], "n": r["n"],
+            "eps": r["eps"], "band": r["band"], "eps_over_band": r["eps"] / r["band"],
+            "l1_verdict": "PASS" if r["eps"] <= r["band"] else "FAIL",
+            "drho_exact": r["dr"],
+            "k_measured": r["eps"] * r["n"] ** 0.5 / r["dr"],
+            "shocks": [{"wave": kind, "x_exact": xw, "x_numeric": xn,
+                        "cells_off": off,
+                        "verdict": ("PASS" if off is not None
+                                    and off <= cfg["band"]["shock_position_cells"]
+                                    else "FAIL")}
+                       for kind, xw, xn, off in r["shocks"]],
+            "min_rho": r["min_rho"], "min_p": r["min_p"],
+            "positivity_verdict": "FAIL" if r["viol"] else "PASS",
+            "positivity_violation": r["viol"],
+            "steps": r["steps"], "wall_seconds": r["wall"],
+            "stop_reason": r["stop"], "host": r["host"],
+        })
+    (RESULTS).write_text(json.dumps(out, indent=2) + "\n")
+    npass = sum(1 for c in out["cases"] if c["l1_verdict"] == "PASS")
+    status(f"results.json written: {npass}/{len(out['cases'])} cases inside the "
+           f"declared L1 band")
+
+
+def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat):
     ladder = cfg["matrix"]["ladder"]
     schemes = cfg["matrix"]["schemes"]
     b = cfg["band"]
@@ -1068,13 +1229,28 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec):
       "physics by a wide margin. The split is kept because it exercises the "
       "`--no-sync` multi-host path that an expensive benchmark will need, but no "
       "one should read it as a necessary optimisation here.")
-    w("- **Cross-platform, for the record.** Every case in this matrix was also run "
-      "on elizabeth-hpc (x86_64-unknown-linux-gnu, release) while the Macs were "
-      "slot-contended, and the two platforms agree **bitwise**: identical step "
-      "counts in all 40 cases and a maximum relative density difference of "
-      "exactly 0. That is a property of these cases, not a promise — a future "
-      "last-digit difference between the platforms would be a platform "
-      "difference, not automatically a regression.")
+    if xplat is None:
+        w("- **Cross-platform: not measured in the run that wrote this file.** "
+          "`sweep.py --xplat` reruns every case on whichever host the script is "
+          "driven from and compares it to the matrix above; it needs a local "
+          "release binary, which a `--mac` run does not produce. No claim about "
+          "x86_64-vs-aarch64 agreement is made here.")
+    else:
+        w(f"- **Cross-platform, measured.** Every case in this matrix was also rerun "
+          f"on {', '.join(xplat['hosts_local'])} and compared against "
+          f"{', '.join(xplat['hosts_matrix'])}: "
+          f"{xplat['steps_identical']} of {xplat['cases_compared']} cases took an "
+          f"identical number of steps, and the largest relative density difference "
+          f"over all cells of all cases was **{xplat['max_rel_drho']:.3e}**"
+          + (f" (worst case {xplat['worst_case']})."
+             if xplat['worst_case'] and xplat['max_rel_drho'] > 0 else ".")
+          + " This is not a *bitwise* claim and must not be "
+          f"read as one: the case JSONs record "
+          f"{xplat['json_sig_digits']} significant digits, so agreement finer than "
+          f"that is invisible to this check. It is also a property of these cases, "
+          f"not a promise — a future last-digit difference between the platforms "
+          f"would be a platform difference, not automatically a regression. "
+          f"Regenerated by `sweep.py --xplat`, from `out/{XPLAT}`.")
     w("- The implementation and this harness were produced with AI assistance. The "
       "analytic reference, the published-star-state check and the independent "
       "Python recomputation are the available checks, not a claim of broad solver "
@@ -1090,9 +1266,12 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec):
     w(f"    {CFG_REL} --anchor")
     w("")
     w("# 2. the whole matrix, gate, recompute, replot, regenerate this README")
-    w("python3 examples/bench_riemann_suite/sweep.py            # local, serial")
-    w("python3 examples/bench_riemann_suite/sweep.py --mac      # across both Mac minis")
-    w("python3 examples/bench_riemann_suite/sweep.py --no-run   # gate from out/ as it stands")
+    w("#    $BENCH_PYTHON is ~/.venvs/bench/bin/python on elizabeth-hpc; the system")
+    w("#    python3 there has neither numpy nor matplotlib.")
+    w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py          # local, serial")
+    w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py --mac    # across both Mac minis")
+    w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py --no-run # gate from out/ as it stands")
+    w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py --mac --xplat  # + cross-platform check")
     w("")
     w("# 3. the gate alone")
     w(f"cargo run --release -p dev_field_efvm --bin {BIN} -- {CFG_REL} --gate")
@@ -1104,6 +1283,22 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec):
       "JSON afterwards and recomputes the exact solution, the L1 errors, the "
       "bands and the shock positions in its own Python implementation; it refuses "
       "to write this README if any of those disagree with the Rust gate.")
+    w("")
+    w("The gate itself runs wherever the binary is. After `--mac` there is no "
+      "release binary on elizabeth-hpc, so `sweep.py` gates on the Mac that built "
+      "one, through a *syncing* `mac-run` — that sync is what carries `out/*.json` "
+      "up for the gate to read. With a local binary present it gates locally. "
+      "Either way the transcript below is the gate's own output, not a Python "
+      "paraphrase of it.")
+    w("")
+    w("")
+    w("Per-case data: [`results.json`](results.json) carries every scored case as "
+      "data -- its L1 error, its declared band, the band ratio, the measured band "
+      "constant, each shock's offset in cells, the positivity minima and the "
+      "PASS/FAIL that the tables above state in prose. The full case records in "
+      "`out/` (whole profiles) are not committed; this summary of them is, so a "
+      "reviewer can audit each verdict and a future run can be diffed against this "
+      "one case by case.")
     w("")
     w("Membership, references and bands for the whole set are declared in "
       "[`validation/manifest.toml`](../../validation/manifest.toml); "
