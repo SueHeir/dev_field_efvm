@@ -545,6 +545,7 @@ possible shapes**, and the physics is identical in every one of them:
 | 5 | **split**: mini-2 took the single heaviest shard (`M = 0.003`, `N = 128`, 645 s — 56 % of the sweep's CPU in one run), mini-1 the other fourteen (505 s) | bit-identical to run 4 |
 | 6 | all 15 shards on **mini-2** | bit-identical to run 5 |
 | 7 | all 15 shards on **mini-2** again — the committed records; mini-1 was still unhealthy, so a two-Mac fan-out was **not available** for this run and is reported as such rather than claimed | bit-identical to run 6 |
+| 8 | 13 of 15 shards on **mini-2**; mini-1 `BAD` for the third run running, and mini-2 saturated by other agents, so two gated shards never ran | **incomplete** — the 13 that ran are bit-identical to run 7's same 13 |
 
 Run 6 is the one that closes this: mini-1 had gone **unhealthy** by then
 (`mac-run --status` reported `BAD  cargo -V failed/hung: timeout`), so the whole
@@ -721,10 +722,138 @@ The `240` in this document's older paragraphs was a hand count; it is now a
 number the script prints, and the 15 kinetic-energy histories it also compares
 were never in that figure at all.
 
+### The eighth base change could not reach the solver, and the eighth sweep did not finish — both are recorded
+
+`main` moved an **eighth** time while this branch waited for review, to
+`origin/main` `9d2bc18` (`bench_amr_interface_order` and its registry wiring).
+This section exists because the eighth re-measurement is the first one in this
+document that was **dispatched and did not complete**, and the entry now rests
+partly on a diff instead of entirely on a sweep. That is weaker than runs 1-7 and
+is written down as such rather than smoothed over.
+
+**What the base change is.** The whole of the delta under `crates/` is a
+**13-line doc comment** — no code:
+
+```
+git diff --stat 10ed87a 9d2bc18 -- crates/
+ crates/cfd_solver/src/lib.rs | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+```
+
+and those 13 lines are a `///` block on `MusclSlopes` recording what
+`bench_amr_interface_order` measured about MUSCL order across a 2:1 AMR seam.
+The rest of the delta is that benchmark's own `examples/` tree, `tools/registry.py`
+and the two shared registry files. **Unlike run 7's base, this one contains no
+executable change that could reach this benchmark**, and that is a claim about
+the diff, checkable by the command above.
+
+**The merge was not clean, and the conflict is worth naming**, because it is the
+failure mode `tools/registry.py check` was built for. `validation/manifest.toml`
+and `validation/run.sh` both say in prose how many entries carry
+`run_by_run_sh = false` and why. On `main`, `bench_amr_interface_order` had
+written **"SEVEN"**, counting itself as the seventh; on this branch,
+`low_mach_asymptotic_scaling` had written **"SEVEN"**, counting itself. Both
+sentences were true where they were written and jointly wrong, and the merge put
+them side by side. The resolution keeps **both** exception paragraphs and makes
+the count **EIGHT** in all three places the checker compares — the manifest's
+prose, the manifest's `grep -c` line, and `run.sh`'s copy of that line — and
+`grep -c '^run_by_run_sh = false' validation/manifest.toml` now returns 8.
+
+**Run 8 was dispatched with the same invocation as runs 6 and 7**
+(`--no-fallback-local --mac-wait 1500 --max-secs 1800`), and **13 of its 15
+shards completed. The two that did not are the two lowest-Mach shards of the
+GATED row** — `M = 0.003` and `M = 0.01` at `N = 64` — which both exited
+`mac-run` code **75**, "no usable Mac within `--mac-wait`":
+
+```
+WARNING: 2 shard(s) exited non-zero: [('asymptotic-gated-m0.003-n64', 75, 'mac'),
+                                      ('asymptotic-gated-m0.01-n64', 75, 'mac')]
+asymptotic: the gated group "gated" is missing 2 declared run(s): [('gated', 0.003, 64), ('gated', 0.01, 64)]
+  The A1/A2 exponents are fits across the whole declared Mach range; refusing rather than fitting a shorter range under the same band.
+```
+
+mini-1 was `BAD` for the third reproduction running — the same wedged launcher,
+`cargo -V` hangs — and mini-2 sat at `active=4/4` (briefly `5/4`) for the entire
+window, held by other agents' jobs. A targeted retry of **only** those two shards
+was then launched and waited a further 20 minutes without ever being given a
+slot; it was killed, and nothing of this benchmark's was left running on either
+mini. **`sweep.py` refusing the shorter fit is the designed behaviour working
+against its author's convenience:** A1 and A2 are log-log fits across the whole
+declared Mach decade, and a `q` fitted over `M = 0.3 … 0.03` is a different
+measurement that must not be scored against a band declared for five points.
+
+**So run 8 is INCOMPLETE and is not counted as an eighth reproduction.** What it
+does give, and what it does not:
+
+- **It does give** 13 of the 15 shards, which are **bit-identical to run 7's
+  same 13** — `rerun_compare.py` over the matching subsets, 208 scalar fields and
+  13 `ke_history` series, zero mismatches:
+
+  ```
+  compared 208 scalar fields and 13 ke_history series over 13 matched records
+  excluded as volatile: wall_s, host
+  core-minutes  old: 18.5   new: 22.1
+
+  VERDICT: every compared field is bit-identical
+  ```
+
+  That covers the whole `N = 32` and `N = 128` robustness ladder and the top
+  three Mach numbers of the gated row. The 13 records are committed at
+  [`results/run8-incomplete/`](results/run8-incomplete/) with a
+  [`WHY.md`](results/run8-incomplete/WHY.md) saying what they are not, so that
+  comparison re-runs from the tree with no Macs; `sweep.py` globs
+  `results/*.jsonl` **non-recursively**, so nothing in that subdirectory can ever
+  be picked up by the gate, the plot or the index.
+- **It does not give** a verdict. The gated row is 3 of 5 points, so no `q`, no
+  `s` and no A1/A2 verdict comes from run 8 at all, and none is quoted.
+
+**The committed records are still run 7's, unchanged**, and what *was* verified
+on the merged base is that the gate re-derives from them with no compute:
+`sweep.py --merge-only` on `9d2bc18` rewrote `plots/asymptotic.png` and
+`results/gate.log` **byte-identically** (same md5 before and after) and spliced a
+`SWEEP:BEGIN` block identical to the committed one, printing `q = 2.0169`,
+`s = 0.0112`, worst `L2 = 1.3688e-02`, `OVERALL: PASS`. The release binary also
+still builds on the merged base (`cargo build --release --bin bench_low_mach`,
+clean on mini-2).
+
+**One thing on this base is broken and is NOT this benchmark's doing, stated so a
+reviewer does not spend time on it.** `tools/registry.py index` — the generator
+that produces this row in [`examples/VALIDATION.md`](../VALIDATION.md) from
+[`bench.toml`](bench.toml) — **refuses to run at all on pristine `origin/main`
+`9d2bc18`**:
+
+```
+FATAL: examples/bench_prandtl_meyer/ is a benchmark with no bench.toml registry fragment,
+       so the index would not know it exists
+```
+
+That was checked in a clean worktree of `origin/main` with none of this branch's
+files in it, so it is pre-existing: `bench_prandtl_meyer` landed before the
+per-bench-registry convention and has no fragment. The consequence here is
+narrow and is disclosed rather than worked around — this benchmark's
+`VALIDATION.md` row could not be **regenerated**, so the run-8 sentence was
+appended to `bench.toml`'s `result` template **as literal text** and the
+identical literal text was appended to the row in `VALIDATION.md`, which is why
+the two still agree character for character and why a later successful
+`registry.py index` will reproduce the row rather than rewrite it. Fixing
+`bench_prandtl_meyer` is somebody else's goal and is emitted as a FOLLOWUP, not
+done here.
+
+**The honest summary of this section:** for the first time in eight base changes,
+"the base moved and the physics did not" is supported by a diff plus 13 of 15
+shards, not by a completed sweep. The diff is unusually strong evidence — a doc
+comment cannot change a number — but it is not the same kind of evidence, and the
+next person who touches this benchmark should re-run the full 15 when both minis
+are healthy. That is written as a FOLLOWUP rather than left implicit.
+
 ## Reproduction, and what was corrected after the first run
 
 Reproduced end-to-end **seven times on seven different bases**, and the physics
-has not moved once. Every re-run was forced by the base changing under the
+has not moved once. An **eighth** sweep was dispatched on an eighth base and
+**did not complete** — 13 of 15 shards, both of the missing ones in the gated
+row, so no verdict is claimed from it; it has
+[its own section](#the-eighth-base-change-could-not-reach-the-solver-and-the-eighth-sweep-did-not-finish--both-are-recorded)
+and is not counted in the seven. Every re-run was forced by the base changing under the
 branch — `main` moved seven times during this work, because other agents were
 landing into the same repo — and none was done for reassurance. The seventh is
 the only one whose base **touches `crates/cfd_solver`**, and it is the one that
@@ -740,6 +869,7 @@ settles the question the other six could only narrow; it has
 | 5 | `origin/main` `d642334` (adds a whole new crate, `crates/cfd_steady`, plus `bench_riemann_suite` and `bench_local_time_stepping`) | 19.2 | bit-identical to run 4 |
 | 6 | `origin/main` `3e393b6` (adds `bench_stokes_first`'s noise-floor re-gate and its `x86_64` cross-check harness) | 17.1 | bit-identical to run 5 |
 | 7 | `origin/main` `10ed87a` — **the base this branch ships on, and the records committed here**. The only base change that **touches `crates/cfd_solver`**: it deletes `SolverConfig::muscl`, adds `deny_unknown_fields` and an opt-in `time_target` module, and rewrites loops into iterator form | 20.1 | bit-identical to run 6 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`) |
+| 8 | `origin/main` `9d2bc18` — **the base this branch now ships on** (adds `bench_amr_interface_order`; the entire `crates/` delta is a 13-line doc comment) | 22.1 for 13 of 15 | **INCOMPLETE — not a reproduction.** 13 of 15 shards landed and are bit-identical to run 7's same 13 (208 scalar fields + 13 `ke_history` series); the two lowest-Mach **gated** shards never got a Mac slot, so `sweep.py` refused the fit and no verdict is claimed |
 
 ### The sixth base change was predicted not to move anything, and then measured anyway
 
@@ -827,7 +957,11 @@ itself, which is the whole of why it is the fastest, and run 7 had all four of i
 concurrent shards on that same single mini because mini-1 was down. The spread is
 17.1-20.1 core-minutes, ±8 %, over seven runs of **arithmetically identical**
 work; quoting any one of them as "the cost" would be quoting the queue. The step
-count is the stable cost measure: **128,811 RK3 steps**, identical in every run.
+count is the stable cost measure: **128,811 RK3 steps**, identical in every run. (Run 8's
+13 completed shards read 22.1 core-minutes against 18.5 for the same 13 in run 7
+— the widest gap yet, measured while mini-2 was carrying four other agents' jobs
+and mini-1 was down. It is not in the seven-run list above because run 8 is not a
+reproduction; it is quoted here because it is the same contention effect, larger.)
 
 ### A cost figure that was wrong, and is corrected here
 
