@@ -12,9 +12,18 @@ plugin-absent run. That is a verification, and calling it a validation would be
 wrong, because the thing being checked is an *equivalence*, not a physical
 answer. Each steady case nevertheless carries an independent reference, and the
 measured values against those references are **printed and recorded but not
-gated here** — the exact θ–β–M relation is the oblique-shock bench's gate and
-the Billig correlation is the standoff bench's gate, and duplicating their
-bands in a third place is how bands drift.
+gated here** — the exact θ–β–M relation is
+[`bench_oblique_shock`](../bench_oblique_shock/README.md)'s gate (it landed
+separately, and evaluates Anderson 2006 by equation number at machine
+precision) and the Billig correlation is the standoff bench's gate, so
+duplicating their bands in a third place is how bands drift.
+
+Note for whoever consolidates this: the θ–β–M helpers are now transcribed
+*twice* in the tree — `theta_of_beta` and `beta_weak` exist both in this
+bench's `main.rs` and in `bench_oblique_shock/oblique.rs`, with the same names
+and different argument orders. Two independent transcriptions of the same
+closed form is exactly the drift this paragraph warns about, one level down.
+A `PROMOTE:` followup proposes extracting them.
 
 ## Why this exists
 
@@ -65,10 +74,10 @@ this bench compares, whereas the RHS norm is. See the module docs of
 inviscid hypersonic flow there is almost no per-cell `dt` spread to exploit.**
 The two cases the goal named come out at `dt_max/dt_min` = 1.08 (wedge) and 1.43
 (Billig), so they save only 7 % and 12 % of the steps and the wall-clock
-speedups land at ×0.86 and ×1.12 (see the results table below) — a loss and a
-near-null, both below any band worth gating. Across six runs the wedge has
-measured ×0.86, ×0.91, ×0.94, ×0.97, ×1.00 and ×1.02: 7 % fewer steps is simply
-not enough to pay for the per-step cost of computing the ratios.
+speedups land at ×0.92 and ×1.07 (see the results table below) — a loss and a
+near-null, both below any band worth gating. Across seven runs the wedge has
+measured ×0.86, ×0.91, ×0.92, ×0.94, ×0.97, ×1.00 and ×1.02: 7 % fewer steps is
+simply not enough to pay for the per-step cost of computing the ratios.
 
 The reason is not a defect, it is arithmetic. The inviscid limit is
 `(|u| + a)/Δx` summed over the axes. Across a strong bow shock the velocity
@@ -132,13 +141,13 @@ python3 examples/bench_local_time_stepping/sweep.py
 
 Measured 2026-12-05 on **mini-2** (`Elizabeths-Mac-Mini-2.local`, Apple M6),
 release build, all four cases in one process, against `dev_field_efvm` **main @
-4ee8a36**; full output in [`data/gate.log`](data/gate.log). The same gate was run
-six times the same day, across **both Macs and elizabeth-hpc** and against three
+bd5ee20**; full output in [`data/gate.log`](data/gate.log). The same gate was run
+seven times the same day, across **both Macs and elizabeth-hpc** and against four
 successive mains; every deterministic quantity below (step counts, field
 agreement, observables, `dt_max/dt_min`, digests) came out *identical* on every
 run, and only the wall-clock numbers moved — see "Where this test is weak".
 
-The strongest form of that statement: across those six runs all nine
+The strongest form of that statement: across those seven runs all nine
 residual-history CSVs in [`data/`](data/) are **byte-identical** — not merely
 agreeing to the printed digits, but the same bytes for all 30 000-odd recorded
 residual values, on aarch64 and x86_64 alike. The equivalence being gated here is
@@ -146,16 +155,16 @@ therefore not a property of one host's floating point or of one tree.
 
 | case | G1 field agreement (band 1e-3) | G2 observable (band 0.25 cells) | steps global → local | wall-clock speedup | verdict |
 |---|---|---|---|---|---|
-| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.86** (reported; ×0.86–×1.02 over six runs) | PASS |
-| `billig` | **9.69e-8** | **5.9e-8 cells** (Δ/R 0.586267 both) | 7 610 → 6 769 (×1.12) | ×1.12 (reported) | PASS |
-| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 141 (×1.79) | **×1.72** (gated) | PASS |
+| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.92** (reported; ×0.86–×1.02 over seven runs) | PASS |
+| `billig` | **9.69e-8** | **5.9e-8 cells** (Δ/R 0.586267 both) | 7 610 → 6 769 (×1.12) | ×1.07 (reported) | PASS |
+| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 141 (×1.79) | **×1.75** (gated) | PASS |
 | `timeaccurate` | bitwise identical, digest `0xb876714e95558993` both | — | 300 / 300 | — | PASS |
 
 These numbers are on top of the conservative viscous energy flux that landed in
 `cfd_solver` on 2026-12-05 (shear work + Fourier flux in one face flux). That
 change is also why the `stiff` case's *absolute* wall clock rose — the global-`dt`
-march went from 4.28 s to 7.27 s on the same host (7.88 s here) — while
-the local-vs-global *ratio* barely moved (×1.70 → ×1.72). A more expensive viscous operator makes the
+march went from 4.28 s to 7.27 s on the same host (7.73 s here) — while
+the local-vs-global *ratio* barely moved (×1.70 → ×1.75). A more expensive viscous operator makes the
 per-cell-`dt` saving worth proportionally more, not less, which is the regime the
 plugin exists for.
 
@@ -171,14 +180,14 @@ Three things in that table are worth saying out loud:
   shock angle is identical to 2.1e-13 degrees and Billig's standoff to 5.9e-9
   of `Δ/R`; the field difference is at the level of the residual the two marches
   stopped at. The fixed point really is independent of the path.
-* **On the wedge, local time stepping buys nothing in wall clock** — ×0.86 here,
-  and ×0.86 to ×1.02 over six runs, i.e. break-even on average — even though it
+* **On the wedge, local time stepping buys nothing in wall clock** — ×0.92 here,
+  and ×0.86 to ×1.02 over seven runs, i.e. break-even on average — even though it
   needs 7 % fewer steps: with `dt_max/dt_min` = 1.08 the per-step cost of computing the
   ratios and scaling the RHS eats the whole saving. That is the honest result on
   a uniform inviscid mesh and the reason G3 is not gated there.
 * **On the stiff mesh the gain is real and is not an artefact of the step count**
-  — ×1.79 in steps and ×1.72 in wall clock, i.e. the per-step overhead of the
-  plugin is about 4 %.
+  — ×1.79 in steps and ×1.75 in wall clock, i.e. the per-step overhead of the
+  plugin is about 2 %.
 
 [`data/summary.md`](data/summary.md) is regenerated from
 [`data/summary.csv`](data/summary.csv); the residual histories are in
@@ -221,13 +230,13 @@ Three things in that table are worth saying out loud:
 * **Wall-clock is measured once per mode, on a shared host — and the noise is
   now quantified.** The Macs run several fleet jobs at a time (both were
   oversubscribed, 6–9 jobs against 4 slots, while this ran). Running the same
-  gate six times across both Macs and elizabeth-hpc reproduced every
+  gate seven times across both Macs and elizabeth-hpc reproduced every
   deterministic quantity exactly — byte-identically, in the residual CSVs — and
   moved the wedge wall-clock ratio over
-  ×0.86 / ×0.91 / ×0.94 / ×0.97 / ×1.00 / ×1.02
+  ×0.86 / ×0.91 / ×0.92 / ×0.94 / ×0.97 / ×1.00 / ×1.02
   — about 19 % of spread on a ratio of two ~4 s marches. The gated `stiff` number
-  was ×1.70, ×1.72, ×1.73, ×1.73 and ×1.73, so it clears its ×1.2 band by much
-  more than that spread, but
+  was ×1.70, ×1.72, ×1.73, ×1.73, ×1.73 and ×1.75, so it clears its ×1.2 band by
+  much more than that spread, but
   a wall-clock ratio measured this way should be read with a ~±15 % error bar and
   steps-to-steadiness (×1.79, identical on every run) is the host-independent
   number. The host is printed with every run.
