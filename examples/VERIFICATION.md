@@ -211,6 +211,24 @@ This is a single pass of each suite, not a repeat-run flake measurement. The
 table above, taken on the gated tree; this pass only shows that the three newly
 gated tests still pass and that nothing else moved.
 
+Two *other* CI steps are red on `main` today for reasons outside this change,
+and the claim above is deliberately about the test suite and the gate, not about
+the whole job. On elizabeth-hpc (rustc 1.96.1):
+
+- `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …`
+  exits 101 on two `unnecessary_cast` errors in
+  `examples/bench_oblique_shock/main.rs:1172` and `:1191`
+  (`(theta_deg as f64).to_radians()` where `theta_deg` is already `f64`).
+- `python3 -I tools/registry.py check` exits 2: `examples/bench_prandtl_meyer/`
+  is a benchmark with no `bench.toml` fragment, so the generated index would not
+  know it exists. `tools/registry_selftest.sh` then exits 1 for the same reason.
+
+Both reproduce on an untouched `origin/main` checkout (registry check: exit 2;
+selftest: exit 1) and neither file appears in this change —
+`git diff origin/main...HEAD -- examples/bench_oblique_shock tools/` is empty.
+They are recorded here rather than fixed, because fixing another goal's
+benchmark from this one is how a one-line gate fix turns into a merge conflict.
+
 ### Honest weakness
 
 - **A rate is not a proof.** 0/120 bounds the per-run abort probability at about
