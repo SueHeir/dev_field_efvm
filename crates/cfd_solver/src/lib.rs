@@ -880,10 +880,10 @@ pub fn viscous_cell_states<M: StructuredMesh>(
     // halo-exchanged path so there is exactly one gradient formula in the crate.
     let mut grads = ViscousGradients::default();
     compute_viscous_gradients(mesh, u, mask, &mut grads);
-    for c in 0..cells.len() {
+    for (c, cell) in cells.iter_mut().enumerate() {
         if let Some(g) = grads.tensor(c) {
-            cells[c].grad = g;
-            cells[c].has_grad = true;
+            cell.grad = g;
+            cell.has_grad = true;
         }
     }
     cells
@@ -965,13 +965,13 @@ pub fn overlay_ghost_gradients<M: FvMesh>(
     grads: &ViscousGradients,
 ) {
     debug_assert_eq!(cells.len(), grads.has_grad.len(), "gradient store size mismatch");
-    for c in 0..cells.len() {
+    for (c, cell) in cells.iter_mut().enumerate() {
         if mesh.is_local_cell(c) {
             continue;
         }
         if let Some(g) = grads.tensor(c) {
-            cells[c].grad = g;
-            cells[c].has_grad = true;
+            cell.grad = g;
+            cell.has_grad = true;
         }
     }
 }
