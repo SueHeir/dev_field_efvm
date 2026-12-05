@@ -967,6 +967,21 @@ benchmark's binary has no flux selector and every record says
 `scheme=hllc+MUSCL(mc)`; re-running A1/A2/A3 under `--flux ausm` would be a new
 measurement of a different scheme and is a FOLLOWUP, not a result of run 9.
 
+**A TENTH base landed while this was being written, and it contains no code at
+all.** `origin/main` moved to `6c11274` (`bench_oblique_shock`'s `M = 5` row
+floor) and `git diff --stat b502219 origin/main -- crates/ Cargo.toml Cargo.lock`
+is **empty** — the whole delta is that benchmark's own `examples/` tree plus the
+two shared registry files, so there is not one line of compiled code in it. The
+merge was clean. No re-run is claimed for base 10 and none is needed: what was
+checked is that the gate still re-derives from the committed records with no
+compute (`sweep.py --merge-only` leaves `plots/asymptotic.png`,
+`results/gate.log` and the spliced README block **byte-identical**, the working
+tree clean), that `row_check.py` still matches the regenerated row, and that
+`registry.py`'s `check_skips()` reports no errors on the ten-way exemption count.
+Base 9 remains the base the measurement was made on, and this paragraph exists so
+that the distinction between "re-measured" and "argued from an empty diff" stays
+visible instead of being blurred by a tenth row in the table.
+
 **The same base change made this benchmark a duplicate, and that is recorded
 rather than fixed here.** Base 9 also added `crates/cfd_diag/src/convergence.rs`
 and `examples/_sweeplib/convergence.py`, and both ship a `log_log_slope(xs, ys)`
