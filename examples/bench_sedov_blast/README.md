@@ -165,49 +165,127 @@ two give the same convergence rates to two significant figures in 1-D.
 
 ### The shock locator
 
-The density spike behind a Sedov shock is extremely narrow: from Table 2, `g`
-falls from 1 to 0.5 between `lambda = 1` and `lambda = 0.945`, i.e. 5.5% of the
-radius — about **one cell at `n = 100`**. A threshold near `rho2 = 6` is
-therefore unreachable on a coarse grid and makes a useless gate (verified: the
-peak binned density at `n = 100` is 2.71, not 6).
+**Two estimators, one gated.** The gated one is a mass-weighted front position.
+The iso-density contour this benchmark originally gated on is kept as a reported
+diagnostic, because the benchmark measured it to be defective and that
+measurement is part of the record (see 6.3 finding 2 and "The defect this
+benchmark recorded against itself" below).
 
-So the locator measures the radius of a **fixed iso-density contour** and
-compares it against the exact solution's radius for the **same** contour,
-`lambda_thr * r2(t)`:
+Both are built from the same (sector, shell) field: 64 angular sectors over
+`2 pi`; within each sector, cells are volume-averaged into radial shells one
+finest-cell wide. The locators' own resolution floor is therefore `h_fine`.
+
+**GATED: the mass-weighted front radius.** Per sector,
+
+    R_front = sum_s (rho_s - rho0) r_s^2 / sum_s (rho_s - rho0) r_s
+
+over the shells whose volume-averaged density exceeds a floor of
+`1.1 rho0`, i.e. the first moment in `r` of the swept-up mass in the post-shock
+shell (`(rho - rho0) r` is the 2-D area weight for a sector, `dA = dtheta r dr`).
+The gate compares the 64-sector mean against the **same functional of the exact
+solution**, `lambda_front * r2(t)` with
+
+| quantity | value | where from |
+|---|---|---|
+| `lambda_front` | **0.9564396028** | `sedov_exact.py`, first moment of `rho2 g(lambda) - rho0` over the shell |
+| `lambda(rho = rho0)` (shell's inner edge) | 0.8292201991 | bisection on the paper's `g(lambda)` |
+| `lambda(rho = 1.1 rho0)` (floor) | 0.8405046185 | bisection on the paper's `g(lambda)` |
+| `R_front_exact` at `t = 1` | **0.717325** | `lambda_front * r2(1) = 0.9564396 * 0.7499939` |
+
+all computed from Kamm & Timmes' own `g(lambda)` (eqs. 30–38), not from
+`benchmarks.csv` or any other secondary table.
+
+**Why this estimator is robust to capture width.** The scheme is conservative,
+so the *total* excess mass in the shell is pinned by the initial condition no
+matter what the flux function does to the front's shape. A first-order capture
+redistributes that mass over an `O(h)` neighbourhood of `r2`, which can displace
+its first moment by at most `O(h)`. Picking a level set out of the same smeared
+profile has no such protection: the level sits wherever the smearing puts it.
+
+The construction rests on an identity the paper never prints and which
+`sedov_exact.py` CHECK 7 verifies independently: all the mass missing from the
+evacuated cavity is in the shell,
+
+    int_0^{lambda_c} (rho0 - rho) lambda dlambda == int_{lambda_c}^1 (rho - rho0) lambda dlambda
+
+which it reproduces to `1.5e-15` relative. That is a second, independent check on
+the tabulated `g(lambda)` as well as the foundation of the locator.
+
+The `1.1 rho0` floor exists to exclude the weak numerical precursor that the
+finite ambient pressure leaves all the way out to the domain edge. **The gate is
+not sensitive to it**: raising the floor from `rho0` to `1.1 rho0` excludes 0.18%
+of the exact shell mass and moves `lambda_front` by `2.2e-4` (0.02%), and to
+`1.2 rho0` by `5.5e-4`. There is no data-dependent window: every shell above the
+floor contributes, and the exact counterpart integrates the identical functional
+over the identical floor.
+
+It is still **not** the radius of the discontinuity itself, which no
+finite-volume solution has; it is a well-defined functional of the solution whose
+exact value is known. See "Weaknesses".
+
+**REPORTED (superseded): fixed iso-density contours.** The radius of a fixed
+iso-density contour, taken as the **outermost** linear interpolation of the
+crossing between adjacent populated shells, compared against the exact
+solution's radius for the same contour, `lambda_thr * r2(t)`:
 
 | contour | exact `lambda_thr` | exact radius at `t = 1` | role |
 |---|---|---|---|
-| `rho = 2` | 0.9061178 | 0.679583 | **gated** |
+| `rho = 2` | 0.9061178 | 0.679583 | **was gated; now reported** |
 | `rho = 4` | 0.9692869 | 0.726959 | reported where resolved |
 
-This still tests the self-similar growth law `R ~ sqrt(t)` and its amplitude, and
-it is resolution-robust. It is **not** the radius of the discontinuity itself,
-which no finite-volume solution has — see "Weaknesses".
+The `rho = 2` contour still gates **G3** (azimuthal symmetry), unchanged, because
+a radius bias that is nearly the same in every sector barely affects
+`(max - min)/mean`, and G3's band was declared and passed against that contour.
 
-Mechanics: 64 angular sectors over `2 pi`; within each sector, cells are
-volume-averaged into radial shells one finest-cell wide; the sector's radius is
-the **outermost** linear interpolation of the contour crossing between adjacent
-populated shells. The locator's own resolution floor is therefore `h_fine`.
+### The defect this benchmark recorded against itself
+
+The first production sweep (section 6, 2026-12-05) gated G1 on the outermost
+`rho = 2` crossing and recorded **13 FAILs**, and the four-level ladder diagnosed
+why: the outermost crossing of a fixed contour sits at the *outer* edge of the
+numerical capture, just ahead of `r2`, while the exact `rho = 2` contour sits at
+`0.9061 r2`, 9.4% *inside* the front. The two estimators are measuring different
+geometric objects, so their difference cannot converge to zero — it converges to
+`1/0.9061178 - 1 = +10.361%`. Measured, at `t = 1`: `+14.708%`, `+13.348%`,
+`+12.110%`, `+11.327%` at `n = 100/200/400/800`, with the excess over `+10.361%`
+halving with `h`. The `rho = 4` contour, whose limit is `1/0.9692869 - 1 =
++3.169%`, read `+2.581%` and `+3.094%` at the two levels that resolve it.
+
+**That FAIL stays on the record.** It is not deleted, and the band it failed is
+not widened. `sweep.py` still computes it, prints it as `G1*`/`G1b*` with the
+verdict it would have carried, and marks it `RECORDED` so it does not enter the
+PASS/FAIL count. The correction is to the **measurement**, which was wrong, and
+not to the band, which was not. The new G1 band below is **tighter** than the one
+the contour locator failed (`3h` against `6h`) and the new G1b order requirement
+is **higher** (`0.7` against `0.5`), so no reading of this change makes it a
+weakening.
 
 ---
 
 ## 3. Gates and bands — stated before the production sweep
 
+**G1 and G1b were re-declared on 2026-12-05 against the new estimator, and the
+re-declaration was committed and pushed before any case was rerun** (commit
+"bench_sedov_blast: re-declare G1 against a mass-weighted front locator"). Their
+superseded forms, the bands they carried, and the FAILs they recorded are all
+still here — see "The defect this benchmark recorded against itself" above and
+the `G1*`/`G1b*` rows `sweep.py` prints. **Every other band is byte-identical to
+its original declaration.**
+
 All bands below were fixed, committed and pushed before any production case ran
 (see the commit immediately preceding the results commit in this directory's
 history). Two preliminary smoke runs at `n = 100` and an AMR `n = 200` preceded
 them, and changed exactly one thing: they showed a `rho = 3.5` locator threshold
-is unreachable on a coarse grid, which is why the locator is the iso-density
-contour described above. The band *values* are derived from cell-count
-arithmetic and from the published 1-D convergence rates, not fitted to those
-runs.
+is unreachable on a coarse grid, which is why the *original* locator was the
+iso-density contour (now superseded; see above). The band *values* are derived
+from cell-count arithmetic and from the published 1-D convergence rates, not
+fitted to those runs.
 
 `h = h_fine = 2.4 / n` throughout. Resolution ladder: `n = 100, 200, 400, 800`.
 
 | # | gate | band | why this band |
 |---|---|---|---|
-| **G1** | shock-contour radius vs time: `\|R_num(t) - lambda_thr r2(t)\|` at `t = 0.25, 0.50, 0.75, 1.00`, `rho = 2` contour | `<= 6 h` at every gate time, and all 64 sectors must find a crossing | A first-order scheme smears a strong shock over ~3–5 cells and pushes a density precursor ahead of it, so the outermost contour crossing carries an `O(h)` bias of a few cells. 6 cells is that, with margin. |
-| **G1b** | convergence of G1: fitted order of `\|Delta R\|` at `t = 1.0` against `h` over the 4-level ladder | `>= 0.5` | If the bias is `O(h)` the order is 1; 0.5 is a real requirement that a non-converging locator fails. |
+| **G1** | **mass-weighted front radius** vs time: `\|R_front(t) - lambda_front r2(t)\|` at `t = 0.25, 0.50, 0.75, 1.00`, 64-sector mean, `lambda_front = 0.9564396028` | `<= 3 h` at every gate time, and all 64 sectors must find a shell above the floor | Three independent `O(h)` contributions, summed: the locator quantises `r` to shells of width `h` (`<= h/2`, and less after the weighted sum over many shells); a first-order capture spreads the front over 3–5 cells with an upwind-biased, i.e. asymmetric, profile, and in the worst case displaces the outermost shell of excess mass inward by about `2h` — the shell itself is `0.171 r2` wide (`lambda_c = 0.829` to 1), so the displaced fraction of the shell mass is `1/5` at `n = 100` falling to `1/40` at `n = 800`, and the moment shift is bounded by that displacement; and the per-sector staircase of a circle on a Cartesian grid adds `~h/2` of scatter per sector, which the sector mean averages down. `3h` is that sum. It is **half** the `6h` the superseded locator carried. |
+| **G1b** | convergence of G1: fitted order of `\|Delta R_front\|` at `t = 1.0` against `h` over the 4-level ladder | `>= 0.7` | The error is a mass displacement over an `O(h)` capture region, so the order is 1. `0.7` leaves 30% of margin against that and is a far sharper test than the `0.5` the superseded locator carried, which was sized for a locator that could not converge at all. |
 | **G2** | `L1` error of the radial-binned `rho` and `p` against the exact solution, 120 bins on `[0, 1.2]` (the paper's own zoning for this case), area-weighted in the form of their eq. 79, over the window `0.10 <= r <= 1.00` | fitted order `>= 0.5` for **both** `rho` and `p` over the 4-level ladder | Kamm & Timmes Table 10 measures `q = 0.61 -> 0.96` for density and pressure with their own code in 1-D spherical. 0.5 is below their coarsest pair and above zero. |
 | **G2b** | finest level (`n = 800`) normalised `L1` | `L1_rho / rho2 <= 0.010` **and** `L1_p / P2 <= 0.010` | 3.9% and 4.8% at `n = 100`; order-0.65 convergence over 8x gives 1.0%. |
 | **G3** | azimuthal symmetry: `(max_theta R - min_theta R) / mean_theta R` for the `rho = 2` contour at `t = 1.0`, 64 sectors | `<= max(0.03, 3 h / R_exact)`, all 64 sectors found | The locator quantises the radius to one shell (`h`), so three shells is its floor: 10.6% at `n = 100`, 2.6% at `n = 400`. The 3% asymptote is a genuine symmetry requirement; carbuncle-grade imprint (tens of percent) fails at every level. |
@@ -220,8 +298,24 @@ G1, G2, G3, G4, G5 are gated on the uniform ladder. G6 compares
 `--mesh uniform-generic --n 400`, which runs the *same* generic `FvMesh` flux
 path on a uniform mesh, so the only difference is the mesh.
 
-**Reported, not gated:** the `rho = 4` contour; MUSCL–minmod + RK3 at `n = 400`;
-the deposition-radius study; the `L1` over the full `[0, 1.2]` window.
+**Reported, not gated:** the superseded `rho = 2` contour radius (printed as
+`G1*`/`G1b*` with the verdict it would have carried, `RECORDED`, outside the
+PASS/FAIL count); the `rho = 4` contour; MUSCL–minmod + RK3 at `n = 400`; the
+deposition-radius study; the `L1` over the full `[0, 1.2]` window; the azimuthal
+asymmetry of the new front locator.
+
+**What informed the G1 band, and what did not.** The band above is arithmetic on
+cell counts and the exact shell width, as written. Before declaring it, the new
+estimator was evaluated offline on the **committed 120-bin azimuthal averages**
+of the existing case JSONs — a *different* discretisation from the gated
+per-sector shells (bin width 0.01, i.e. 3.3 `h` at `n = 800`) — purely to confirm
+the estimator has no `O(1)` bias of the kind the contour locator has. It does
+not: that check gave `+0.6 h` at every level, with `|dR|` of 0.01417, 0.00755,
+0.00336, 0.00148 at `n = 100/200/400/800` and a fitted order of 1.09. The band
+value `3h` was **not** taken from those numbers; had it been, it would have been
+set near `1h`. The declaration is deliberately looser than that check, because
+the gated locator runs on per-sector shells, which are noisier than an azimuthal
+average, and the band has to hold for every sector-mean at every gate time.
 
 ---
 
