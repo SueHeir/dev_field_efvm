@@ -5,6 +5,16 @@
 //! Adding a new scheme (exact Godunov, SLAU2, …) is a matter of writing one
 //! struct that implements [`RiemannFlux`] and exposing a plugin that registers
 //! it in the `RiemannFluxResource`.
+//!
+//! Two things in here are not numerical fluxes:
+//!
+//! * [`exact`] — the **exact** Riemann solver (Toro 1997/2009 Ch. 4), the
+//!   analytic reference the shock-tube gates score against. It deliberately
+//!   does not use [`RiemannFlux`] or the production EOS; see its module docs.
+//! * [`RotatedFlux`] — a normal-frame wrapper that makes any of the schemes
+//!   above work on a face whose normal is not axis-aligned.
+//!
+//! See `README.md` for who consumes which, and who needs them next.
 
 // The cached fast-path flux (`flux_scheme_cached`) intrinsically takes L/R
 // states, their primitives, both sound speeds, the EOS, and a direction — the
@@ -18,6 +28,12 @@ mod ausm;
 pub use ausm::{
     critical_sound_speed, m4_minus, m4_plus, p5_minus, p5_plus, AusmPlusUp, InterfaceSoundSpeed,
 };
+
+pub mod exact;
+pub use exact::{RiemannProblem, Star, State, Wave, WaveKind};
+
+mod rotated;
+pub use rotated::{frame, rotate_into, rotate_out, Frame, RotatedFlux};
 
 // ─── Physical (Euler) flux ───────────────────────────────────────────────────
 

@@ -6,9 +6,9 @@
 //! Dynamics*, 3rd ed. 2009, Ch. 4), evaluated as a cell average at the time the
 //! run actually reached. It shares no flux, EOS-evaluation, reconstruction or
 //! time-integration path with the solver under test. The exact solver itself is
-//! the one already in `crates/cfd_solver/tests/sod_exact_convergence.rs`,
-//! copied into `exact.rs` with provenance and generalised from Sod's hard-coded
-//! constants to an arbitrary state pair — see that file's header.
+//! the one that was already in `crates/cfd_solver/tests/sod_exact_convergence.rs`,
+//! promoted into `cfd_riemann::exact` and generalised from Sod's hard-coded
+//! constants to an arbitrary state pair — see that module's header.
 //!
 //! Three modes:
 //!
@@ -52,8 +52,11 @@ use cfd_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
 use toml::Value;
 
-mod exact;
-use exact::{RiemannProblem, State, WaveKind};
+// The exact Riemann reference now lives in `cfd_riemann::exact` (promoted out of
+// this example's own `exact.rs`, which it *is* — moved with `git mv`). Nothing
+// about the numbers changed; see `docs/promote-proof/` for the old-vs-new run.
+use cfd_riemann::exact;
+use cfd_riemann::exact::{RiemannProblem, State, WaveKind};
 
 // ─── Scheme ─────────────────────────────────────────────────────────────────
 
