@@ -1,7 +1,7 @@
 {
   "case": "couette_planar",
   "mode": "exact",
-  "host": "Elizabeths-Mac-Mini", "arch": "aarch64", "os": "macos", "profile": "release",
+  "host": "Elizabeths-Mac-Mini-2", "arch": "aarch64", "os": "macos", "profile": "release",
   "reference": "Brennen, An Internet Book on Fluid Dynamics, 'Couette and Planar Poiseuille Flow', Eq. (Bib7): u_x = U y / h, tau = mu U / h; sign convention Oxford B5.3 Viscous Flow §1.10.2",
   "constants": {
     "H_m": 1.00000000000000000e0, "rho0_kg_m3": 1.00000000000000000e0, "T0_K": 3.00000000000000000e2, "mu_Pa_s": 1.00000000000000000e0, "nu_m2_s": 1.00000000000000000e0, "U_wall_m_s": 1.00000000000000002e-3, "a0_m_s": 3.47223789507573940e2, "mach_wall": 2.87998700036705645e-6, "Re_H": 1.00000000000000002e-3, "cfl": 2.99999999999999989e-1,

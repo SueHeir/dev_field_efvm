@@ -81,13 +81,13 @@ check is not PASS.
 | mode | ny | dy [m] | dt [s] | steps | max rel vel err | tau_lo rel err | tau_hi rel err | max all-face tau dev | host | arch | wall [s] |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | exact | 64 | 1.562500e-02 | 9.4271e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 6.072e-15 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
-| exact | 128 | 7.812500e-03 | 3.8157e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 1.301e-14 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
+| exact | 128 | 7.812500e-03 | 3.8157e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 1.301e-14 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
 | exact | 256 | 3.906250e-03 | 1.3552e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 2.689e-14 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
-| exact | 512 | 1.953125e-03 | 4.2645e-07 | 1 | 0.000e+00 | +0.000e+00 | -1.102e-13 | 1.102e-13 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
-| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | Elizabeths-Mac-Mini | aarch64-macos | 12.4 |
-| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | Elizabeths-Mac-Mini | aarch64-macos | 50.8 |
-| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | Elizabeths-Mac-Mini | aarch64-macos | 244.2 |
-| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | Elizabeths-Mac-Mini | aarch64-macos | 1332.6 |
+| exact | 512 | 1.953125e-03 | 4.2645e-07 | 1 | 0.000e+00 | +0.000e+00 | -1.102e-13 | 1.102e-13 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
+| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 10.2 |
+| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | Elizabeths-Mac-Mini | aarch64-macos | 51.9 |
+| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 225.7 |
+| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | Elizabeths-Mac-Mini | aarch64-macos | 1568.1 |
 
 ### Fitted spatial order over the relax ladder — reported, not gated
 
@@ -195,6 +195,23 @@ this benchmark.** What was tried, on 2026-12-05:
   being lending-restricted; the Springer chapter page for Schlichting &
   Gersten Chap. 5 (`10.1007/978-3-662-52919-5_5`) serves no preview text; and
   the Google Books volumes API returns no full-text snippet for the title.
+
+* on the **second** rebase of this branch onto `main` (`d642334`, still
+  2026-12-05) two further full-text web searches were run and are recorded here
+  so the shortfall stays auditable rather than inherited: `White "Viscous Fluid
+  Flow" "3-2" Couette flow "u = U y/h" equation number textbook section
+  "Couette flows"` and `Schlichting "Boundary-Layer Theory" chapter V "Couette
+  flow" equation (5.2) "y/h" shear stress exact solutions Navier-Stokes page
+  79`. Neither returned a page-level source. The first returned the two sources
+  this benchmark already cites (Brennen and the Oxford B5.3 notes) plus
+  secondary pages, and the one hit that mentions White at all is a third-party
+  paper paraphrasing him (*"the first viscous fluid flow treated in the
+  classical book by White (2006) is the steady flow between a fixed and a
+  moving plate"*) with no equation number. The second returned only Springer
+  landing pages for Schlichting & Gersten, whose own front matter puts the
+  exact-solutions chapter at pp. 101-142 in the 2017 edition — enough to show
+  that *any* page number guessed from the 7th edition's numbering would be
+  wrong for the modern one, and not enough to cite either.
 
 A listing of the Schlichting/Gersten contents does show Chapter 5 is *Exact
 Solutions of the Navier–Stokes Equations* with a §5.3.3 *Start-up of Couette
@@ -513,10 +530,17 @@ is the obvious promotion candidate out of this work (Sec. 8).
    Sutherland's own evaluation. Constant `μ` is deliberate: it pins `ν` as a
    known number so the reference does not depend on a temperature field this
    benchmark does not gate.
-8. **Results are aarch64 / macOS.** Every JSON records `host`, `arch` and `os`.
-   The verdicts sit orders of magnitude from their bands, so last-bit
-   FP differences between macOS/aarch64 and Linux/x86_64 cannot move one; but
-   the numbers in the Result block are Mac numbers and are labelled as such.
+8. **Results are aarch64 / macOS, and nothing here was run on
+   Linux / x86_64.** Every JSON records `host`, `arch` and `os`. The committed
+   evidence is split across the two Mac minis, and every gated number is
+   bit-identical between them — `relax ny = 32` and `exact ny = 128/512`
+   changed machine between the two runs of the ladder and did not move by one
+   bit (Sec. 7) — so the *host* is not a weakness. The *target triple* still
+   is: the verdicts sit orders of magnitude from their bands, so last-bit FP
+   differences between macOS/aarch64 and Linux/x86_64 cannot move a verdict,
+   but that is an argument and not a measurement. An x86_64-linux re-run is a
+   FOLLOWUP, and until it exists the numbers in the Result block are Mac
+   numbers and are labelled as such.
 9. **The `y`-momentum RHS is not exactly zero and is not gated.** The
    `exact`-mode runs record `max_abs_rhs_rho_v_over_scale` =
    `9.31e-7 / 1.86e-6 / 3.73e-6 / 7.45e-6` at `ny = 64/128/256/512` — exactly
@@ -602,21 +626,50 @@ matplotlib, which on `elizabeth-hpc` is in `~/.venvs/bench`
 (`~/.venvs/bench/bin/python examples/bench_viscous_analytic/sweep.py --plot`);
 the system `python3` has none, and `--gate` deliberately needs none at all.
 
-**How the committed evidence was actually produced, 2026-12-05.** All eight
-cases ran on **mini-1** (`Elizabeths-Mac-Mini`, aarch64-apple-darwin,
-release), not split across both Macs: mini-2 was slot-saturated by other fleet
-jobs for the whole session and never freed one, so `sweep.py --build` could not
-even build there, and running a case on an unsynced mini-2 with `--no-sync`
-would have silently run stale code. Three further attempts at the two finest
-`relax` levels acquired a slot on mini-1 and were then killed by `SIGINT` /
-`SIGTERM` reaching `mac-run` from outside this benchmark — visible as
-`mac-run: interrupted; stopping remote job` and `rc=130`. Both completed once
-the same `mac-run` calls were issued from inside the local `fleet` queue
-(`qsub -q sim`) instead of from the agent's own shell, which is recorded here
-because it is a harness lesson, not a result: `relax ny=128` then took 244 s
-and `ny=256` 1333 s on mini-1. Those two JSONs therefore carry a wall clock
-inflated by contention, and `cap_for()` in `sweep.py` is sized for that, with
-the reason in its docstring.
+**How the committed evidence was actually produced, 2026-12-05.** The committed
+JSONs are the **second** full run of the ladder, made after this branch was
+rebased onto `main` at `d642334` (which adds `cfd_steady` and touches no
+`cfd_*` viscous code — `git diff 3d62e40..d642334 -- crates/cfd_solver/src/lib.rs`
+is empty). That re-run was **split across both Macs**, four cases each, and the
+hosts are in the Result table per case: `relax ny = 32/128` and `exact ny =
+128/512` on **mini-2** (`Elizabeths-Mac-Mini-2`), `relax ny = 64/256` and
+`exact ny = 64/256` on **mini-1** (`Elizabeths-Mac-Mini`), both
+aarch64-apple-darwin, release, built on each host by `--build`.
+
+**Every gated number reproduced bit-identically.** Across the rebase *and*
+across the host swap, all eight JSONs differ from the first run's only in
+`host`, `wall_seconds` and the two harness caps `max_seconds` — checked field
+by field over the flattened JSON, including all `ny + 1` per-face `τ` values at
+every level. Nothing physical moved by one bit when `relax ny = 32` and
+`exact ny = 128/512` changed machine, which is a stronger statement about
+cross-host reproducibility than the two Macs being nominally the same
+hardware, and it is why weakness (8) is about the *target triple* and not about
+the individual mini.
+
+The first run's own history is kept, because it is a harness lesson rather than
+a result. In that session mini-2 was slot-saturated by other fleet jobs and
+never freed one, so all eight cases ran on mini-1; three attempts at the two
+finest `relax` levels acquired a slot and were then killed by `SIGINT` /
+`SIGTERM` reaching `mac-run` from outside the benchmark (`mac-run: interrupted;
+stopping remote job`, `rc=130`), and both only completed once the same
+`mac-run` calls were issued from inside the local `fleet` queue (`qsub -q sim`)
+rather than from the agent's own shell. **The same thing happened again in the
+re-run, with the same signature**: `exact ny = 128` and `ny = 512` were queued
+behind the long `relax` cases, and when an unrelated background poll in the
+agent's shell hit its own time limit the signal reached their `mac-run`
+processes too, killing both at 497 s and 466 s with `rc=-15`. Those two cases
+were **not** reported as passes on the strength of the older JSON: `run_one`
+deletes a stale JSON before each case and writes a
+`stop_reason = "killed_by_harness_timeout"` stub when none comes back, so
+`--gate` returned **WITHHELD (fail=0 withheld=14)** and exited non-zero until
+both were genuinely re-run (foreground `mac-run --host mini-2 --no-sync`, each
+`exit=0` with its JSON pulled). The gate refusing to pass on missing evidence
+is the behaviour being recorded here.
+
+Wall clocks therefore say more about fleet contention than about the cases:
+`relax ny = 256` took 1568 s of solver time inside a 1934 s `mac-run`, and
+`ny = 128` 226 s. `cap_for()` in `sweep.py` is sized for that contention, with
+the reason in its docstring; no gate reads it.
 
 Files:
 
