@@ -58,6 +58,15 @@ cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
 
+# Numerical verification gates (examples/bench_verification, written up in
+# examples/VERIFICATION.md). Exact-invariant checks on the discretisation:
+# free-stream preservation and discrete conservation. ~1 min together, serial,
+# no p4est needed. The negative control exits 0 only when its injected mass leak
+# really does trip the conservation band, so a blind gate fails the harness.
+cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform
+cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
+cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
@@ -110,29 +119,46 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # ALSO NOT RUN HERE, for the same reason: the `vortex_order` entry
-  # (examples/bench_vortex_order -- the Yee1999 isentropic vortex as this repo's
-  # smooth-flow order, long-time-dissipation and rank-invariance evidence). Its
-  # declared and reproduced result CONTAINS FAILS: the first-order flux misses
-  # its order band because at one full domain crossing its error has saturated,
-  # and MUSCL is NOT rank-count invariant because cfd_solver drops to first order
-  # on every partition seam. Both are the deliverable, not a harness fault.
-  # Unlike bench_carbuncle, each bench_vortex_order case exits NON-zero on a FAIL
-  # (it is a gate), which is exactly why `set -e` here would wedge the whole set
-  # red forever on a known, recorded result. Its evidence is committed as
+  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
+  # with `run_by_run_sh = false`, so the two files can be checked against
+  # each other without reading this comment.
+  # Attached oblique shock on a wedge: the shock angle beta measured from the
+  # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
+  # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and
+  # (2.6)/(2.8). See examples/bench_oblique_shock/README.md Sec. 3.
+  #
+  # ONE case: M=3, theta=20 deg, nx=64, a FIXED 8000-step budget. No matrix, no
+  # grid ladder, no residual target, no wall-clock cap -- deliberately the
+  # smallest form of this gate, after three larger attempts died without
+  # reporting. Cost: seconds, not minutes.
+  examples/bench_oblique_shock/run_case.sh
+  "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
+
+  # AND NOT RUN HERE EITHER, for the same reason as bench_carbuncle above: the
+  # `vortex_order` / `vortex_longtime_dissipation` / `vortex_rank_invariance`
+  # entries (examples/bench_vortex_order -- the Yee1999 isentropic vortex as this
+  # repo's smooth-flow order, long-time-dissipation and rank-invariance evidence).
+  # Their declared and reproduced result CONTAINS FAILS: the first-order flux
+  # misses its order band because at one full domain crossing its error has
+  # saturated, its long-time dissipation does not converge under refinement at
+  # all between 64^2 and 256^2, and MUSCL is NOT rank-count invariant because
+  # cfd_solver drops to first order on every partition seam. All three are the
+  # deliverable, not a harness fault. Unlike bench_carbuncle, each
+  # bench_vortex_order case exits NON-zero on a FAIL (it is a gate), which is
+  # exactly why `set -e` here would wedge the whole set red forever on a known,
+  # recorded result. The evidence is committed as
   # examples/bench_vortex_order/results/*.csv, and `sweep.py --verdict` reapplies
-  # the bands to them with no compute. Run it on demand, ~35 min across both Macs:
+  # every band to them with no compute. Run it on demand, ~35 min across both
+  # Macs for everything except the two 256^2 long-time cases, which are hours:
   #   examples/bench_vortex_order/sweep.py --build    # once per Mac
-  #   examples/bench_vortex_order/sweep.py --run      # 11 jobs, both Macs
+  #   examples/bench_vortex_order/sweep.py --run      # 15 jobs, both Macs
   #   examples/bench_vortex_order/sweep.py --verdict  # bands, from the CSVs
-  #   examples/bench_vortex_order/sweep.py --plot     # plots, from the CSVs
+  #   examples/bench_vortex_order/sweep.py --plot     # plots, from the CSVs (matplotlib)
   # Gate 3 additionally needs mpirun and the `mpi_uniform` feature (which, unlike
   # `mpi_backend`, needs no p4est), and its cross-rank-count comparison can only
-  # be made by sweep.py: one process sees one rank count.
-  #
-  # These two are the ONLY manifest entries run.sh skips by design; both are
-  # flagged there with `run_by_run_sh = false`, so the two files can be checked
-  # against each other without reading this comment.
+  # be made by sweep.py: one process sees one rank count. These entries are
+  # likewise flagged `run_by_run_sh = false` in the manifest, so the two files
+  # can be checked against each other without reading this comment.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
@@ -199,6 +225,14 @@ if [ "$MODE" = "full" ]; then
     # Cross-rank p4est ghost layer: non-vacuous exchange, exactly-preserved
     # uniform flow, global mass conservation, closed coarse/fine seam.
     mpirun -np 2 target/release/p4est_multirank
+
+    # bench_verification's two remaining gates (examples/VERIFICATION.md):
+    # free-stream preservation across p4est 2:1 refinement jumps at np = 1 and
+    # np = 2 (the checkerboard case puts 128 coarse/fine faces across the
+    # partition), and rank-count invariance of the Shu isentropic vortex at
+    # 1/2/4 ranks compared cell by cell. Also regenerates the committed plots
+    # when matplotlib is available. Both are VERIFICATION, not validation.
+    "${BENCH_PYTHON:-python3}" examples/bench_verification/sweep.py
   else
     reason=""
     if [ "$have_mpirun" != 1 ]; then
@@ -212,7 +246,8 @@ if [ "$MODE" = "full" ]; then
     fi
     echo "SKIPPED verification restart_determinism ($reason)"
     echo "SKIPPED verification p4est_multirank ($reason)"
-    SKIPPED+=("restart_determinism" "p4est_multirank")
+    echo "SKIPPED verification verification_mpi_rank_invariance ($reason)"
+    SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance")
   fi
 fi
 
