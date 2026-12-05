@@ -11,7 +11,7 @@ Following DIRT's split: a **validation** compares against something this repo di
 | `crates/cfd_solver/tests/isentropic_vortex_convergence.rs` | analytical (Shu vortex) | smoke | PASS — fitted order 0.889, finest L1 1.467e-3 |
 | `crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs` | analytical (Shu vortex, MUSCL) | smoke | PASS — fitted order 2.064 (gate >= 1.8), finest L1 4.820e-5 |
 | `crates/cfd_solver/tests/poiseuille_channel_validation.rs` | analytical (plane Poiseuille) | smoke | PASS — relative L2 7.610e-4 (tol 5e-3), wrong-mu control rejected |
-| `crates/cfd_solver/tests/sod_exact_convergence.rs` | analytical (exact Riemann, Sod 1978 / Toro Ch. 4) | smoke | PASS — L1 1.734e-2 / 1.071e-2 / 6.782e-3, each under 0.25/sqrt(N); wrong-gamma control correctly rejected |
+| `crates/cfd_solver/tests/sod_exact_convergence.rs` | analytical (exact Riemann, Sod 1978 / Toro Ch. 4) | smoke | PASS — HLLC L1 1.734e-2 / 1.071e-2 / 6.782e-3 and AUSM+-up L1 2.471e-2 / 1.574e-2 / 1.005e-2, each under the same 0.25/sqrt(N) band; both wrong-gamma controls correctly rejected |
 | [periodic_advected_pulse](periodic_advected_pulse/README.md) | analytical (exact contact wave) | smoke | PASS — order 0.791, mass drift 3.035e-14 |
 | [poisson_mms](poisson_mms/README.md) | analytical (manufactured solution) | smoke | PASS — order 2.001, finest L2 1.004e-4 |
 | [sphere_drag_resolved](sphere_drag_resolved/README.md) | analytical (volume, Archimedes) | smoke | PASS — 0.10% / 4.3e-12 / 0.58% |
@@ -23,6 +23,7 @@ Following DIRT's split: a **validation** compares against something this repo di
 | [dkt_sedimentation](dkt_sedimentation/README.md) | qualitative (DKT phase sequence) | full | PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286 |
 | [bench_blast_waves](bench_blast_waves/README.md) | cross-code + published simulation (Woodward & Colella 1984, Table I + Fig. 2h) | full | PASS — L1 0.99x/0.99x/0.98x their Godunov (HLLC 1st) and 1.33x/1.43x/1.52x their MUSCL; shocks within 0.0028 of the published positions at N=1600; no positivity violation |
 | [bench_carbuncle](bench_carbuncle/README.md) | analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk §2.4 carbuncle; Kitamura 2/1/0 grade) | full (17 cases, both Macs) | **FAIL recorded, by design** — Rusanov PASSes all 5 of its gated points (1 duct + 4 cylinder); HLLC FAILs the duct (Dmax 4.86e-1 vs band 1e-2) and carbuncles at 40 cells/D at M=10 and M=20 (P = 3.24 / 4.02 cells vs band 1.0); MUSCL-HLLC FAILs the duct and goes non-physical on all 4 cylinder points. 15 gated, 8 not PASS. |
+| [bench_ausm_plus_up](bench_ausm_plus_up/README.md) | analytical (exact stationary Shu vortex; Sod/Toro exact Riemann) + analytical/qualitative-structure (Quirk 1992/94 duct + §2.4 carbuncle) | full (61 cases) | **MIXED, by design** — AUSM+-up (Liou 2006) takes Kitamura grade 2 on all 4 carbuncle-cylinder points where HLLC takes grade 0 at 40 cells/D, and clears the unchanged Sod band on all 3 grids (L1 1.43–1.48× HLLC's); it FAILs Quirk's duct (Dmax 2.45e-1 vs band 1e-2, vs HLLC's 4.86e-1) and FAILs the low-Mach vortex at CFL 0.3 (non-physical at M ≤ 0.03 — a time-step constraint CFL ≲ 2.8·f_a, bracketed by the measurement, not a flux defect). Billig standoff reported, worse than HLLC. |
 
 ## Verifications (self-consistency, not physical validation)
 
