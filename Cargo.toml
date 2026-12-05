@@ -152,6 +152,10 @@ name = "sod_shock_tube"
 path = "examples/sod_shock_tube/main.rs"
 
 [[bin]]
+name = "blast_waves"
+path = "examples/bench_blast_waves/main.rs"
+
+[[bin]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
 

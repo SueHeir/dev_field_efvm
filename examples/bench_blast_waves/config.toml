@@ -1,0 +1,182 @@
+# Woodward & Colella (1984) two interacting blast waves — declarative case +
+# acceptance bands.
+#
+# EVERY band in this file was written down and committed BEFORE the sweep was
+# run (commit "bench_blast_waves: declare the problem and the bands before
+# running anything"). Nothing here was fitted to a measured number. If a band
+# turns out to be wrong, the honest move is a new commit that says so and
+# re-runs; silently widening it is an automatic rejection.
+
+# ── The problem, read out of the paper, not out of benchmarks.csv ────────────
+#
+# Woodward & Colella, J. Comput. Phys. 54 (1984) 115-173, Section IVa, p. 125:
+#   "The initial condition consists of three constant states of a gamma-law gas,
+#    with gamma = 1.4, which is at rest between reflecting walls separated by a
+#    distance of unity. The density is everywhere unity, while in the leftmost
+#    tenth of the volume the pressure is 1000, in the rightmost tenth it is 100,
+#    and in between it is 0.01."
+# Output times, Fig. 2a-2h, pp. 125-129: 0.010, 0.016, 0.026, 0.028, 0.030,
+# 0.032, 0.034, 0.038; p. 129: "In Fig. 2h the flow is shown at time 0.038.
+# This is the time at which all our test runs in Section VIa are displayed."
+# The problem is dimensionless: r_gas is set to 1 so that temperature is a pure
+# diagnostic and p, rho, u carry the paper's numbers unchanged.
+[problem]
+gamma = 1.4
+r_gas = 1.0
+rho_initial = 1.0
+velocity_initial = 0.0
+pressure_left = 1000.0
+pressure_middle = 0.01
+pressure_right = 100.0
+x_split_left = 0.1
+x_split_right = 0.9
+domain_lo = 0.0
+domain_hi = 1.0
+# Reflecting walls at BOTH x ends. In this repo that is cfd_boundary::SlipWall on
+# axis 0: the ghost state mirrors the wall-normal momentum and copies rho and
+# rho_e, which is the standard reflecting-wall ghost for the Euler equations.
+# cfd_solver::muscl_flux_system deliberately drops to first order on physical
+# boundary faces so the wall mass flux stays exactly zero.
+boundary_x = "reflecting_wall"
+t_reference = 0.038
+# Snapshots at the paper's other published output times, written for the plots.
+t_snapshots = [0.010, 0.016, 0.026, 0.028, 0.030, 0.032, 0.034, 0.038]
+
+[run]
+# W&C ran Godunov and MUSCL at Courant 0.8 (Table I). This benchmark runs at 0.4
+# for all schemes: the point of the positivity gate below is to report a failure
+# truthfully, not to court one, and a single declared Courant number across the
+# whole matrix is what makes the flux/limiter comparison a controlled one. The
+# difference from 0.8 is recorded in the README as a known departure.
+cfl = 0.4
+# The timestep is clamped so the last step lands EXACTLY on t_reference. Without
+# that, each resolution stops at a different time and the ladder compares
+# different solutions. See main.rs: the CFL dt is computed per step from the 1-D
+# condition dt = cfl * dx / max_i(|u_i| + c_i) and injected as SolverConfig.fixed_dt.
+land_exactly_on_t_reference = true
+
+# ── The matrix ───────────────────────────────────────────────────────────────
+[matrix]
+# Four-level ladder. 200/400/800 are grids W&C also ran, so the cross-code band
+# below applies at those three; 1600 is finer than any grid in their Table I, so
+# it is reported but NOT compared against the table.
+ladder = [200, 400, 800, 1600]
+# The self-generated converged reference and the three grids that demonstrate
+# ITS convergence. All four use the reference scheme.
+reference_scheme = "muscl_rk3"
+n_reference = 12800
+reference_ladder = [3200, 6400, 12800]
+schemes = ["hllc1", "muscl_rk3", "rusanov1"]
+
+[scheme.hllc1]
+label = "HLLC, 1st order (forward Euler, no reconstruction)"
+flux = "hllc"
+reconstruction = "none"
+integrator = "euler"
+published_analogue = "Godunov (Table I)"
+
+[scheme.muscl_rk3]
+label = "MUSCL (minmod) + HLLC + SSP-RK3"
+flux = "hllc"
+reconstruction = "muscl_minmod"
+integrator = "ssp_rk3"
+published_analogue = "MUSCL (Table I)"
+
+[scheme.rusanov1]
+label = "Rusanov, 1st order (forward Euler, no reconstruction)"
+flux = "rusanov"
+reconstruction = "none"
+integrator = "euler"
+published_analogue = "none — more diffusive than Godunov by construction"
+
+# ── Feature detection rule ───────────────────────────────────────────────────
+# One rule, applied identically to the solver's cell-centred density field and to
+# the digitized published figure (reference/digitize_fig2h.py). It is stated here
+# so it cannot be tuned per scheme.
+[detection]
+w_phys = 0.008
+j_min = 0.25
+s_min = 0.35
+rule = "jump(x) = rho(x+w) - rho(x-w) with w = round(w_phys/dx) cells; a feature is a local extremum of |jump| over +/- w cells with |jump| >= j_min AND |jump| / max(rho(x-w), rho(x+w)) >= s_min; candidates within 2w are merged keeping the strongest; the feature's position is where rho crosses the midpoint of the median left state (over [i-2w, i-w]) and the median right state (over [i+w, i+2w])"
+# W&C p. 146 name the five discontinuities left to right at t = 0.038; the gate
+# requires exactly these five, in this order, with these jump signs.
+expected_features = ["contact_from_x0.1", "shock_from_x0.9", "contact_from_collision", "contact_from_x0.9", "shock_from_x0.1"]
+expected_signs = ["+", "+", "+", "-", "-"]
+# "the positions of the two shocks and the contact" (the goal) = the two shocks
+# plus the contact created by their collision.
+gated_features = ["shock_from_x0.9", "contact_from_collision", "shock_from_x0.1"]
+# The position gate is applied only at the finest ladder level: at 200 cells a
+# first-order scheme smears the left contact across ~6% of the domain and the
+# five-feature count is not expected to survive. Coarser levels are REPORTED.
+gate_at = 1600
+
+# ── Bands ────────────────────────────────────────────────────────────────────
+[band.positions]
+# Published positions come from reference/wc1984_fig2h_features.toml, digitized
+# from Fig. 2h with the same detection rule. The figure reading is good to about
+# +/- 0.002 (line thickness / pixel size); the band is 5x that, which is 16 cells
+# at N = 1600, to leave room for genuine scheme error at a finite resolution.
+tolerance = 0.010
+applies_to = ["hllc1", "muscl_rk3", "rusanov1"]
+
+[band.peak_density]
+# Published peak: rho = 6.411 at x = 0.778, on a flat-topped spike spanning
+# x in [0.770, 0.790]. This is the single most resolution-sensitive number in the
+# problem, so the bands differ by scheme class and are deliberately one-sided
+# where diffusion can only lose peak.
+#
+# All schemes, all levels: the captured peak must never OVERSHOOT the converged
+# value by more than 8% (a monotone scheme must not manufacture density), and it
+# must increase monotonically with refinement.
+max_overshoot_fraction = 0.08
+require_monotone_in_n = true
+# Second-order scheme at the finest level only: an absolute capture band.
+muscl_rk3_finest_min = 5.45     # 0.85 x 6.411
+muscl_rk3_finest_max = 6.92     # 1.08 x 6.411
+# All schemes at the finest level: the peak must sit on the published spike,
+# [0.770, 0.790] widened by the position tolerance.
+x_min = 0.756
+x_max = 0.804
+# First-order schemes get no absolute peak band: at these resolutions a
+# first-order scheme is expected to lose a large fraction of the spike, and
+# inventing a band for it would be inventing a number.
+
+[band.l1_error]
+# W&C's own error definition, eps = (1/N) sum_i |rho_i - rho_i^ref|, with
+# rho_i^ref the n_reference solution conservatively block-averaged onto the
+# coarse grid (n_reference is an exact multiple of every ladder level).
+require_monotone_in_n = true
+first_order_order_min = 0.20    # W&C's Godunov fit over 200..1200 is ~0.33
+first_order_order_max = 0.70
+muscl_order_min = 0.55          # W&C's MUSCL fit over 200..1200 is ~0.78
+muscl_order_max = 1.10
+# Cross-code band, at the three ladder levels W&C also ran (200, 400, 800).
+# Ratio of our error to the published error of the analogous scheme.
+hllc1_vs_godunov_min = 0.60
+hllc1_vs_godunov_max = 1.60
+muscl_vs_muscl_min = 0.50
+muscl_vs_muscl_max = 2.50       # ours is minmod on conserved variables with one
+                                # Riemann solve; theirs is a characteristic-
+                                # variable MUSCL with two. Ours should be the
+                                # worse of the two, and the band says by how much.
+# Flux sensitivity, the reason Rusanov is in the matrix at all: at identical
+# order, limiter and Courant number, the more diffusive flux must cost accuracy.
+require_rusanov_worse_than_hllc = true
+
+[band.reference_convergence]
+# The reference must be demonstrably converged, not merely fine. Project the
+# three reference-ladder solutions onto the coarsest ladder grid (200) and
+# measure successive differences d1 = |rho_3200 - rho_12800|, d2 = |rho_6400 -
+# rho_12800| in the same (1/N) sum_i |.| norm.
+require_d2_le_fraction_of_d1 = 0.60
+# Richardson estimate of the reference's own residual error, with the measured
+# order p of the reference scheme: err_ref ~ d2 * 2^-p / (1 - 2^-p). It must be
+# small compared with the smallest error the ladder reports.
+residual_max_fraction_of_finest_ladder_error = 0.35
+
+[band.positivity]
+# Not a tolerance: a tripwire. Any cell with rho <= 0 or p <= 0 at the end of any
+# completed step, at any resolution, for any scheme, is a FAIL, reported with the
+# offending state. No limiter, floor or CFL reduction is applied to make it pass.
+rho_min = 0.0
+p_min = 0.0
