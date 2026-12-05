@@ -167,9 +167,25 @@ is **not** a disagreement:
 | `euler-muscl2` | **1.6e-10** | differs |
 
 `euler-muscl2` is the looser of the two because it marches 3301 steps at
-N = 256 through a limiter, so round-off accumulates further. `steps`, `n_cells`
-and `t_final` agree **exactly**, to all 18 digits, in every row of both files —
-only the error norms move.
+N = 256 through a limiter, so round-off accumulates further.
+
+`steps` and `n_cells` agree **exactly**, to all 18 digits, in every row of both
+files. **`t_final` does not, and an earlier revision of this page wrongly said it
+did** ("`steps`, `n_cells` and `t_final` agree exactly, to all 18 digits, in
+every row"). Re-measured on a fresh `x86_64` repeat of both ladders:
+
+| ladder | levels where `t_final` differs | worst difference |
+|---|---|---|
+| `euler-hllc1` | n = 64, 128 (of 16/32/64/128/256) | 1.73e-16 relative, **0.78 ulp** |
+| `euler-muscl2` | n = 32, 64, 128, 256 | 3.47e-16 relative, **1.56 ulp** |
+
+That is one or two units in the last place of an f64 — the end time is reached by
+summing CFL-limited steps, and that sum re-associates differently under a
+different `libm` and different FMA contraction, exactly like the error norms do.
+It does not weaken anything on this page: `t_final` is not a gated quantity, the
+step *counts* are identical, and the gated orders move by at most 2.4e-10. It is
+corrected here because "agree exactly, to all 18 digits" was a precise claim and
+it was false.
 
 What actually matters is whether the *gated* quantity moves, and it does not.
 Recomputing the finest-pair observed order (Roy Eq. 14) from the `x86_64` CSVs
