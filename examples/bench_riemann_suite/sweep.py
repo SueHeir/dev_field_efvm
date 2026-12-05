@@ -111,6 +111,52 @@ def star_state(g, L, R):
     return dict(p=p, u=us, rho_l=rsl, rho_r=rsr, margin=margin, aL=aL, aR=aR)
 
 
+def star_p_bisect(g, L, R):
+    """`p*` by BISECTION, as an independent check on `star_state`'s Newton solve.
+
+    Deliberately not a refactor of `star_state`. The pressure functions are
+    transcribed separately from Toro (2009) eqs. 4.6-4.7, and the root is found
+    by bracketed bisection rather than by Newton from an estimated guess. The two
+    therefore share no code path and no initial-guess logic: a transcription slip
+    or a Newton convergence failure in one shows up as a disagreement, which
+    `write_readme` refuses to write past.
+
+    Bisection is used rather than scipy's brentq so that this check carries no
+    dependency beyond the standard library.
+    """
+    rL, uL, pL = L
+    rR, uR, pR = R
+    du = uR - uL
+
+    def fk(p, rk, pk):
+        ak = math.sqrt(g * pk / rk)
+        if p > pk:  # shock branch, Toro eq. 4.6
+            A = 2.0 / ((g + 1.0) * rk)
+            B = (g - 1.0) / (g + 1.0) * pk
+            return (p - pk) * math.sqrt(A / (p + B))
+        # rarefaction branch, Toro eq. 4.7
+        return 2.0 * ak / (g - 1.0) * ((p / pk) ** ((g - 1.0) / (2.0 * g)) - 1.0)
+
+    def f(p):
+        return fk(p, rL, pL) + fk(p, rR, pR) + du
+
+    # Bracket the root: f is monotone increasing in p.
+    lo, hi = 1e-14, max(pL, pR)
+    while f(hi) < 0.0:
+        hi *= 2.0
+        if hi > 1e14:
+            raise SystemExit("star_p_bisect: cannot bracket p*")
+    for _ in range(400):
+        mid = 0.5 * (lo + hi)
+        if f(mid) > 0.0:
+            hi = mid
+        else:
+            lo = mid
+        if hi - lo <= 1e-15 * max(1.0, hi):
+            break
+    return 0.5 * (lo + hi)
+
+
 def exact_rho(g, L, R, st, s):
     """Exact density at self-similar speed s = (x-x0)/t. Vectorised over s."""
     rL, uL, pL = L
@@ -360,6 +406,7 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
 
 
 XPLAT = "xplat_summary.json"
+XPLAT_SUMMARY = "reference/xplat_mac_vs_hpc.json"
 # How many significant digits a case JSON records per field (`{:.12e}` in
 # main.rs). A cross-platform comparison cannot resolve anything finer than this,
 # so the claim written into the README is bounded by it rather than being called
@@ -431,6 +478,21 @@ def run_xplat(cfg) -> dict | None:
 
 def load_xplat() -> dict | None:
     p = OUT / XPLAT
+    if not p.exists():
+        return None
+    return json.loads(p.read_text())
+
+
+def load_xplat_summary() -> dict | None:
+    """The durable, committed cross-platform record.
+
+    `out/xplat_summary.json` is written only by a `--xplat` run and lives in the
+    uncommitted `out/`. This one is a committed artifact produced by
+    `compare_results.py` from two committed `results.json` files, so the
+    cross-platform claim survives in git after `out/` is gone. See that script
+    for what the comparison does and does not cover.
+    """
+    p = CASE / XPLAT_SUMMARY
     if not p.exists():
         return None
     return json.loads(p.read_text())
@@ -782,6 +844,29 @@ def main() -> int:
                          "refusing to write the README")
     status("python recomputation agrees with the Rust gate on every scored case")
 
+    # Independent root-finder check on the REFERENCE itself. The published-digit
+    # check covers three numbers on two of the five tests; this one covers p* on
+    # all five, by bisection against the Newton solve (see star_p_bisect).
+    star_disagreements = []
+    for t in cfg["tests"]:
+        pn = stars[t["key"]]["p"]
+        pb = star_p_bisect(cfg["problem"]["gamma"],
+                           (t["rho_l"], t["u_l"], t["p_l"]),
+                           (t["rho_r"], t["u_r"], t["p_r"]))
+        rel = abs(pn - pb) / max(abs(pb), 1e-300)
+        if rel > 1e-9:
+            star_disagreements.append(
+                f"{t['key']}: newton p* {pn:.12e} != bisection p* {pb:.12e} "
+                f"(rel {rel:.2e})")
+    if star_disagreements:
+        status(f"STAR-STATE SOLVERS DISAGREE: {star_disagreements}")
+        for d in star_disagreements:
+            print("  DISAGREEMENT:", d)
+        raise SystemExit("the two independent p* solves disagree; the analytic "
+                         "reference is not trustworthy; refusing to write the README")
+    status("newton and bisection p* agree to better than 1e-9 relative on all "
+           f"{len(cfg['tests'])} tests")
+
     plot_profiles(cfg, recs, stars)
     plot_ladder(cfg, rows)
     plot_near_vacuum(cfg, recs, stars)
@@ -1031,6 +1116,30 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "(see Weaknesses), and it is a check of the *reference*, which is what "
       "matters: if the exact solver were wrong, every band in the suite would be "
       "measuring the wrong thing.")
+    w("")
+    w("### And `p*` is re-solved by a second, independent root-finder")
+    w("")
+    w("The published digits above cover only three numbers on two of the five "
+      "tests, so they cannot catch a transcription slip in the other three. "
+      "`star_p_bisect` closes that gap: it transcribes Toro's pressure functions "
+      "(eqs. 4.6-4.7) separately and finds the root by **bracketed bisection** "
+      "instead of the Newton iteration `star_state` uses, sharing no code path "
+      "and no initial guess with it. `sweep.py` refuses to write this README if "
+      "the two disagree by more than a relative 1e-9.")
+    w("")
+    w("| test | `p*` (Newton) | `p*` (bisection) | relative difference |")
+    w("|---|---|---|---|")
+    for t in cfg["tests"]:
+        st = stars[t["key"]]
+        pb = star_p_bisect(cfg["problem"]["gamma"],
+                           (t["rho_l"], t["u_l"], t["p_l"]),
+                           (t["rho_r"], t["u_r"], t["p_r"]))
+        rel = abs(st["p"] - pb) / max(abs(pb), 1e-300)
+        w(f"| `{t['key']}` | {st['p']:.10g} | {pb:.10g} | {rel:.2e} |")
+    w("")
+    w("This is a check that the *same algorithm* was transcribed twice without "
+      "error, not an independent derivation of the Riemann solution — see "
+      "Weaknesses.")
     w("")
 
     # ── bands ──
@@ -1324,6 +1433,54 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "genuinely slow 1-D case would have been *the finding*, with a number, "
       "rather than a budget spent on a matrix that could not finish.")
     w("")
+    w("### A sufficient mechanism, measured: the queue, not the physics")
+    w("")
+    w("The third attempt at this goal measured something that would produce "
+      "exactly the recorded symptom. Across 2026-12-05T07:11-07:45 both Mac "
+      "minis were saturated by the ~24 other agents in the fleet — `mac-run "
+      "--status` reported `mini-1 active=5/4` (over its own stated maximum) and "
+      "`mini-2 active=4/4` — and every `mac-run` call this sweep makes either "
+      "blocked to its ceiling or was killed outright:")
+    w("")
+    w("| call | `--wait` given | outcome | wall |")
+    w("|---|---|---|---|")
+    w("| build on `mini-1` | 600 s | got a slot, built from sccache | 2 s |")
+    w("| build on `mini-2` | 600 s | `rc=-15`, SIGTERM, never got a slot | 449 s |")
+    w("| anchor on `mini-1` (`--no-sync`) | 600 s | `rc=75`, *no free slot within 600 s* | 608 s |")
+    w("| build on `mini-1` (retry) | 2700 s | `rc=-15`, SIGTERM at 313 s | 313 s |")
+    w("")
+    w("Two things in that table are worth separating. The `rc=75` row is "
+      "`mac-run` behaving exactly as documented: it waited out its ceiling and "
+      "returned its \"no usable Mac\" code — **608 s of wall clock to not "
+      "perform a 0.006 s computation.** The two `rc=-15` rows are *not* the "
+      "ceiling: the last one was SIGTERMed at 313 s with a 2700 s ceiling "
+      "given, so raising `--wait` does not buy a slot. Something outside this "
+      "sweep terminates `mac-run` on a saturated box; this run measured that it "
+      "happens but did not establish what does it, and both kills landed before "
+      "this session sent any signal of its own. The same matrix then ran "
+      "locally, end to end, in **17 s** (07:30:11 to 07:30:28).")
+    w("")
+    w("The mechanism follows. `mac-run`'s *default* `--wait` is **2 hours**. A "
+      "sweep that issues one build call per host plus one call per batch — "
+      "seven or more — each able to block for two hours on a saturated fleet, "
+      "can consume a 3 h goal budget without ever running a single case, and "
+      "dies with no output. That is "
+      "*\"no STATUS line; timed out or crashed\"*, on a matrix that costs "
+      "seconds, with the physics entirely innocent.")
+    w("")
+    w("This is offered as a **sufficient mechanism, not a proven cause**: the "
+      "two failed attempts left no artifact, which is precisely why their cause "
+      "cannot be established and why the first deliverable here was a "
+      "measurement. Three things in this harness are what convert that hang "
+      "into a report: every `mac-run` call is capped at "
+      f"`MAC_WAIT` ({MAC_WAIT} s as run, `--mac-wait` to change) rather than "
+      "left at the two-hour default; a host that fails to build is **dropped** "
+      "rather than retried forever; and `out/STATUS` is written before any "
+      "work. The `STATUS` file from the run above is the evidence — it records "
+      "the dropped hosts and the `rc=75` anchor, then the local run that "
+      "succeeded, because a degraded path that *reports* is worth more than a "
+      "fast path that hangs.")
+    w("")
     w("### The STATUS file itself had this bug, and the reproduction run found it")
     w("")
     w("Worth recording, because it is the same class of defect as the failure "
@@ -1390,7 +1547,11 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "is the independence that matters, but it is not a second author's "
       "implementation. The Python recomputation in `sweep.py` is a separate "
       "implementation of the same algorithm and is what catches a transcription "
-      "error; it is not an independent derivation either.")
+      "error; it is not an independent derivation either. The same holds for the "
+      "bisection `p*` check above: two transcriptions of Toro's eqs. 4.6-4.7 "
+      "agreeing to 1e-9 rules out a transcription slip in either, and rules out "
+      "nothing about the equations themselves. What would actually close this "
+      "gap is the book, or a second author's code — neither was obtainable.")
     w("- **The absolute L1 band carries real headroom.** The `eps/band` column "
       "above shows how much. The band is a *bound* argued from contact smearing, "
       "not a prediction, so a case well inside it is expected; the sharp gates "
@@ -1408,18 +1569,60 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "here exercises AMR, MPI, the p4est forest, the viscous terms, or more than "
       "one cell transverse. A 1-D Riemann suite is a necessary gate, not a "
       "sufficient one.")
-    w("- **Splitting this matrix across two Macs is overkill and the measurements "
-      "prove it.** The goal asked for it; the whole matrix is "
-      f"{total_wall:.1f} s of CPU, so the ssh and rsync overhead dominates the "
-      "physics by a wide margin. The split is kept because it exercises the "
-      "`--no-sync` multi-host path that an expensive benchmark will need, but no "
-      "one should read it as a necessary optimisation here.")
+    matrix_hosts = sorted({r.get("host", "?") for r in rows})
+    if len(matrix_hosts) > 1:
+        w("- **Splitting this matrix across two Macs is overkill and the "
+          "measurements prove it.** The goal asked for it; the whole matrix is "
+          f"{total_wall:.1f} s of CPU, so the ssh and rsync overhead dominates "
+          "the physics by a wide margin. The split is kept because it exercises "
+          "the `--no-sync` multi-host path that an expensive benchmark will "
+          "need, but no one should read it as a necessary optimisation here.")
+    else:
+        w("- **This matrix was measured on ONE host, not split across the two "
+          f"Macs.** Every case above ran on `{matrix_hosts[0]}`. The goal asked "
+          "for the two-Mac `--no-sync` split, and the harness does implement it "
+          "(`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — "
+          "it was exercised on this benchmark by the earlier reproduction "
+          "recorded in `reference/xplat_mac_vs_hpc.json`, which ran 21 cases on "
+          "`Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. It could "
+          "not be re-run for *this* file: both minis were saturated by the rest "
+          "of the fleet and every `mac-run` call either timed out or was killed "
+          "(the table under *Why this goal failed twice* has the measured "
+          "numbers). Since the whole matrix is "
+          f"{total_wall:.1f} s of CPU on one core, nothing about the result "
+          "depends on the split; what is lost is only the demonstration of the "
+          "multi-host path, and the scored numbers from the two-host run are "
+          "reproduced here field for field.")
     if xplat is None:
-        w("- **Cross-platform: not measured in the run that wrote this file.** "
-          "`sweep.py --xplat` reruns every case on whichever host the script is "
-          "driven from and compares it to the matrix above; it needs a local "
-          "release binary, which a `--mac` run does not produce. No claim about "
-          "x86_64-vs-aarch64 agreement is made here.")
+        xsum = load_xplat_summary()
+        if xsum is None:
+            w("- **Cross-platform: not measured in the run that wrote this file.** "
+              "`sweep.py --xplat` reruns every case on whichever host the script is "
+              "driven from and compares it to the matrix above; it needs a local "
+              "release binary, which a `--mac` run does not produce. No claim about "
+              "x86_64-vs-aarch64 agreement is made here.")
+        else:
+            w("- **Cross-platform, measured — but against a *previous* run, not "
+              "within this one.** `sweep.py --xplat` (which compares whole density "
+              "profiles in one invocation) could not run here, because the Macs "
+              "were saturated and this matrix was measured on one host. The "
+              "durable comparison was done instead, on the committed summaries: "
+              f"`{XPLAT_SUMMARY}`, regenerated by "
+              "`compare_results.py OLD.json NEW.json`, compares the "
+              f"{', '.join(xsum['hosts_old'])} matrix "
+              f"(aarch64/macos) against the {', '.join(xsum['hosts_new'])} matrix "
+              f"on every **scored** field: {xsum['scored_fields_compared']} fields "
+              f"across {xsum['cases_compared']} cases, "
+              f"**{xsum['scored_field_differences']} differences**, verdict "
+              f"{xsum['verdict_old']} on both. That covers each case's L1 error, "
+              "band, band ratio, measured constant, every shock offset, the "
+              "positivity minima, the step count and the stop reason — which is "
+              "everything the gates read. Two things it does **not** cover, and "
+              "`--xplat` does: the density profiles cell by cell (only the "
+              "functionals of them are compared here), and any difference finer "
+              "than the precision `results.json` was written with. It is "
+              "therefore **not** a bitwise claim, and it is a property of these "
+              "cases rather than a promise about the platforms.")
     else:
         w(f"- **Cross-platform, measured.** Every case in this matrix was also rerun "
           f"on {', '.join(xplat['hosts_local'])} and compared against "
@@ -1460,6 +1663,13 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("")
     w("# 3. the gate alone")
     w(f"cargo run --release -p dev_field_efvm --bin {BIN} -- {CFG_REL} --gate")
+    w("")
+    w("# 4. compare this run's scored numbers against an earlier committed run")
+    w("#    (exits non-zero on any difference; excludes host and wall clock)")
+    w("git show <rev>:examples/bench_riemann_suite/results.json > /tmp/old.json")
+    w("python3 examples/bench_riemann_suite/compare_results.py \\")
+    w("    /tmp/old.json examples/bench_riemann_suite/results.json \\")
+    w(f"    -o examples/bench_riemann_suite/{XPLAT_SUMMARY}")
     w("```")
     w("")
     w("`sweep.py --mac` builds the binary **once on each Mac**, then runs every "
