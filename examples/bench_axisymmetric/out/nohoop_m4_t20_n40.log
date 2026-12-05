@@ -1,0 +1,18 @@
+# Gate 2: Taylor-Maccoll cone in r-z
+# evidence tier: VALIDATION (Taylor-Maccoll ODE, integrated independently)
+# reference: Taylor & Maccoll 1933, doi:10.1098/rspa.1933.0017; Anderson, Modern
+#            Compressible Flow 3rd ed. sec. 10.4
+# M_inf = 4  theta_c = 20 deg  gamma = 1.4  inviscid  flux = muscl_hllc
+# hoop source: OFF (control run)
+# reference: beta = 26.4851 deg  p_w/p_inf = 4.006184  M_w = 2.8890  Cp_w = 0.268409
+# grid: 199 x 40 = 7960 cells   logical d = 0.005036   H_outer = 0.201430  shear = 0.363970
+# PASS BAND: |E_p| <= 0.02, |beta_num - beta_ref| <= 0.5 deg
+
+# t_final = 1.500125 of 1.500000   steps = 5828   wall = 35.7s  (time_reached)
+# density-residual reduction: 1.66 orders over 28 samples
+p_surf_num/p_inf   = 6.639559     (reference at the wall: 4.006184)
+E_p (matched theta) = +0.65754    band +-0.02      FAIL
+beta_num = 29.2646 deg (spread 2.6132 deg)   beta_ref = 26.4851 deg   d = +2.7794 deg   band +-0.5   FAIL
+L1(p)/p_inf: all = 1.823878e0  smooth(excl. 3 cells at shock) = 1.823878e0
+# VERDICT: FAIL
+# wrote examples/bench_axisymmetric/out/nohoop_m4_t20_n40.json
