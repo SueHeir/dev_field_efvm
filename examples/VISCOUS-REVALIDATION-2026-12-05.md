@@ -299,3 +299,46 @@ sphere_drag_validation:   code-identical to main (comments only)
 dkt_sedimentation:        code-identical to main (comments only)
 sphere_drag_resolved:     code-identical to main (comments only)
 ```
+
+## Third merge (`origin/main @ 7925717`): inert by inspection, and NOT re-run
+
+`main` moved again by 65 commits while the fifth run was in flight, bringing
+`cfd-efvm-ausm-land-finished-branch`, `cfd-efvm-couette-wall-shear-only` and
+`cfd-plugin-efvm-convergence-diag` among others. The four cases were **not**
+re-run on this merge, and unlike the fifth run that is an argument from the
+diff rather than a measurement. The argument:
+
+* The only crate sources that changed anywhere in these four binaries'
+  dependency closure are `crates/cfd_solver/src/lib.rs` (+22 lines) and
+  `crates/cfd_riemann/src/lib.rs` (+12), and both diffs are **purely
+  additive**: a new `mod ausm` with `AusmPlusUp`, two new constructors
+  `FluxPlugin::ausm_plus_up` / `MusclPlugin::ausm_plus_up`, and a module doc
+  comment. **No existing line of any existing code path was modified.**
+* **No viscous symbol appears in the whole `crates/` diff.** Filtering it for
+  `assemble_viscous`, `viscous_face_flux` and `viscous_cell_states` yields
+  zero hits, so the operator whose change forced this revalidation did not
+  change again.
+* **`Cargo.lock` is untouched**, so no dependency and neither the `field` nor
+  the `grass` pin moved.
+* None of the four examples' `main.rs`, `config.toml` or `bench.toml` files was
+  touched by the incoming commits.
+* The new `AUSM+-up` flux is reachable only by explicitly constructing it;
+  these four cases construct HLLC and Rusanov and cannot select it.
+
+What was re-checked on the merged tree, by running it rather than by argument:
+all four `plots/validation.png` still regenerate **byte-identically** (md5
+verified before and after), the four index rows still equal their `bench.toml`
+`result` strings verbatim, every one of the four `checks[]` arrays in
+`validation/manifest.toml` is still **identical** to the pre-merge `main`, and
+the tree merged with no conflicts in any shared registry file.
+
+**Why there is no sixth run, stated plainly rather than implied.** One was
+launched on the merged tree -- `sphere_drag_resolved` (0.2 s) and
+`cylinder_drag_validation` (~725 s), the two that fit the remaining budget --
+and it **never got a slot**: `mini-1` has been in the wedged-launcher state all
+day (`mac-run --status`: `BAD cargo -V failed/hung: timeout`, needs a local
+login from Liz) and `mini-2` sat at `active=4/4` with other fleet goals' jobs
+for 19 minutes, at which point the job was **killed rather than left running**,
+because a build plus the cylinder would not have fitted in the remaining time.
+No capped or partial run is quoted anywhere above. Re-running all four on this
+merge is named as a follow-up.
