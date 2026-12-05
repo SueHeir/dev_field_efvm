@@ -681,6 +681,51 @@ and wiring in a benchmark whose recorded result *is* a FAIL would wedge the whol
 set red forever. `sweep.py --plot` regenerates the README tables and all three
 plots from the committed `out/json/results.json` with no compute.
 
+### Provenance, and two reproductions
+
+Run on **elizabeth-hpc** (Linux x86_64, release, single rank) through the fleet
+queue, 2026-12-05. 36 gated cases + 6 diagnostic cases, 336.9 s in one process on
+the first run. **Not** the Macs: this is entirely a `field_p4est` study and
+neither Mac has a p4est install — re-checked on the day rather than quoted, with
+`mac-run` on mini-2 finding no `p4est.h` under `/opt/homebrew/include`,
+`/usr/local/include` or `$HOME/.local`, even though its login shell does export a
+`P4EST_PREFIX` (so that variable being set is not evidence of an install); mini-1
+was unreachable, `cargo -V` timing out.
+
+The matrix has been re-run from scratch on **two successive rebases**, and
+reproduced bit-identically both times:
+
+1. **Over the CFL unification** (`bench_cfl_consistency` landing its shared
+   `cfl_generic_system` formula). Every field of all 42 cases bit-identical to the
+   pre-rebase `results.json`, per-case wall clock excluded; all three PNGs
+   byte-identical.
+2. **Over 126 further commits of `main`** — the per-bench registry that now
+   generates [`VALIDATION.md`](VALIDATION.md), the conservative viscous energy
+   flux in `cfd_solver`, the positivity and residual probes, `cfd_steady` and
+   local time stepping, and `cfd_output`'s movie recorder. Re-run 2026-12-05
+   through the `sim` queue, 360.0 s in one process: **42 of 42 cases, 714 compared
+   fields, zero differences**; all nine ladders, all nine seam-local orders and
+   all three diagnostic ladders bit-identical; the nine profile CSVs and all
+   three PNGs byte-identical.
+
+None of the commits in (2) *should* be able to reach this benchmark — it is
+inviscid, pins `fixed_dt`, and uses neither `cfd_steady` nor `cfd_output` — but
+"should not" is only worth something once it has been checked. The only change to
+`results.json` across (2) is the **added** `ladders_by_key` block, which exists so
+the generated `VALIDATION.md` row can address a ladder by name instead of by a
+positional index into a list.
+
+`VALIDATION.md` itself is **not** regenerated here, and this benchmark's row is
+not yet in it. `tools/registry.py index` writes nothing unless *every* fragment
+in the tree resolves, and two fragments unrelated to this work do not on this
+base: `examples/bench_prandtl_meyer/` carries no `bench.toml` at all (fatal to
+the generator; a fragment for it exists on another worker's unmerged branch), and
+`examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from a
+README that now says `71 of 71`. Both predate this branch and neither is patched
+here. This benchmark's own fragment was verified to resolve by supplying those
+two pieces **locally and uncommitted**; the row it generates is quoted in
+[the benchmark README §7](bench_amr_interface_order/README.md#7-reproducing).
+
 ### Where this one is weak
 
 Nine weaknesses are listed in full in the
