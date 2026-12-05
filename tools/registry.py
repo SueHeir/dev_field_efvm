@@ -130,18 +130,28 @@ tools/registry.py ...` is the way to run it; the generator is a pure text
 transform over committed files, so the host it runs on cannot change its
 output -- which is the point of the sha256 comparison in the PR.
 
-Verified on BOTH Mac minis (mini-1 Elizabeths-Mac-Mini and mini-2
-Elizabeths-Mac-Mini-2, arm64, python 3.12.16 via uv) on 2026-12-05 against this
-tree, rebased onto main @ d642334: regenerating
-examples/VALIDATION.md there left it byte-identical, sha256
-89e33de04f9b2ce38b865177d552e320f39a61d89b48b7662cecce69129ac093 before and
-after, the same sha256 elizabeth-hpc (python 3.14.4) produces -- which is the
-point: the generator is a pure text transform over committed files, so the host
-cannot change its output. `check` exited 0, `check --require-json` exited 1,
-and `tools/registry_selftest.sh` -- nine negative controls, seven fail-loud
-paths plus both halves of the run.sh/manifest membership boundary -- passed on
-both hosts, every control exiting non-zero and leaving the index untouched at
-that sha256.
+RE-VERIFIED 2026-12-05 on the dedupe branch (`cfd-efvm-validation-md-dedupe`),
+which is the first tree on which `index` runs at all. The earlier record here
+quoted sha256 89e33de0... on main @ d642334; that sha is superseded, because
+the index on main was never the index the fragments generate -- it had five
+bench_sedov_blast rows in it.
+
+elizabeth-hpc (x86_64-unknown-linux-gnu, python 3.14.4) and mini-2
+(Elizabeths-Mac-Mini-2, arm64, python 3.12 via uv) both regenerate
+examples/VALIDATION.md to sha256
+59d50f1a81c6866441ea71c6d569508b825e0cd89712a579fb18d03c7d9cedd9, byte-identical
+to the committed file and to each other -- which is the point: the generator is
+a pure text transform over committed files, so the host cannot change its
+output. On both, `check` exited 0, `check --require-json` exited 1, and
+`tools/registry_selftest.sh` passed all ELEVEN controls (nine fail-loud paths,
+now including both halves of the `indexed = false` escape, plus both halves of
+the run.sh/manifest membership boundary), every control exiting non-zero and
+leaving the index untouched at that sha256. `ci/assert-no-duplicate-rows.py`
+and its own two fixtures passed on both as well.
+
+Three of those controls had ROTTED into passing vacuously and were rewritten in
+the same change; the count above is of controls that are known to fail when
+they should.
 
     python3 tools/registry.py index     # regenerate examples/VALIDATION.md
     python3 tools/registry.py check     # fragments resolve + index is fresh
