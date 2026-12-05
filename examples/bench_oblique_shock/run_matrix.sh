@@ -3,7 +3,7 @@
 #
 #   examples/bench_oblique_shock/run_matrix.sh                 # every case
 #   examples/bench_oblique_shock/run_matrix.sh matrix          # one group
-#   examples/bench_oblique_shock/run_matrix.sh ladder detach
+#   examples/bench_oblique_shock/run_matrix.sh ladder detach aspect
 #   examples/bench_oblique_shock/run_matrix.sh ladder_m3_t20_n192
 #   BENCH_BIN=/path/to/bench_oblique_shock examples/bench_oblique_shock/run_matrix.sh
 #
@@ -58,21 +58,25 @@ echo "=== table: $TABLE   selection: ${want[*]:-ALL} ==="
 
 ok=0; bad=0; failed=()
 t0=$SECONDS
-while IFS=$'\t' read -r group label mach theta nx steps cap sizing; do
+while IFS=$'\t' read -r group label mach theta nx steps cap ny_override; do
   case "$group" in '#'*|group|'') continue;; esac
   selected "$group" "$label" || continue
-  # The mesh-sizing rule is per case and comes from the table, never from this
-  # script: `wave_scaled` is main.rs's default (fixed rule), `legacy_clamped` is
-  # pinned on the cases whose committed JSONs were produced under the old rule so
-  # that re-running them reproduces those numbers instead of replacing them.
-  [ -n "${sizing:-}" ] || { echo "no sizing column for $label in $TABLE" >&2; exit 2; }
+  # There is ONE mesh rule, so there is nothing to select. The only per-case
+  # mesh knob is `ny_override`: '-' means ny comes from the declared row count
+  # (every gated case), an integer means --ny N, which varies dx/dy at fixed
+  # (M, theta, nx) and is the cell-aspect-ratio arm. Never chosen here.
+  [ -n "${ny_override:-}" ] || { echo "no ny_override column for $label in $TABLE" >&2; exit 2; }
+  # Built up as one array rather than with a conditional `"${maybe[@]}"`:
+  # macOS ships bash 3.2, where expanding an EMPTY array under `set -u` is an
+  # unbound-variable error, and every gated case has an empty one.
+  argv=("${cmd[@]}" --label "$label" --mach "$mach" --theta-deg "$theta" --nx "$nx"
+        --steps "$steps" --max-secs "$cap" --beta-every 250 --dump-field)
+  [ "$ny_override" = "-" ] || argv+=(--ny "$ny_override")
+  argv+=(--out "$OUT")
   echo
-  echo "--- $label: M=$mach theta=$theta deg nx=$nx steps=$steps cap=${cap}s sizing=$sizing ---"
+  echo "--- $label: M=$mach theta=$theta deg nx=$nx steps=$steps cap=${cap}s ny_override=$ny_override ---"
   c0=$SECONDS
-  "${cmd[@]}" --label "$label" --mach "$mach" --theta-deg "$theta" --nx "$nx" \
-      --steps "$steps" --max-secs "$cap" --beta-every 250 --dump-field \
-      --mesh-sizing "${sizing//_/-}" \
-      --out "$OUT" 2>&1 | tee "$OUT/$label.log"
+  "${argv[@]}" 2>&1 | tee "$OUT/$label.log"
   rc=${PIPESTATUS[0]}
   echo "--- $label exit=$rc  $((SECONDS-c0))s wall ---"
   if [ "$rc" -eq 0 ]; then ok=$((ok+1)); else bad=$((bad+1)); failed+=("$label(rc=$rc)"); fi

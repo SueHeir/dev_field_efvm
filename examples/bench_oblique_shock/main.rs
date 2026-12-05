@@ -96,18 +96,26 @@ const LX: f64 = 1.0;
 /// the wave leaves through the **outflow** face at ~1/1.30 = 77 % of the box
 /// height and the whole top boundary stays upstream of it (where a prescribed
 /// freestream Dirichlet condition is exact rather than merely tolerable).
-/// Common to both mesh-sizing rules.
+/// This is the one mesh rule's wall-normal extent; see [`size_mesh`].
 const LY_FACTOR: f64 = 1.30;
-/// The legacy rule's clamp on `ly`, and its row floor. Kept only so
-/// [`MeshSizing::LegacyClamped`] reproduces the cases already on record
-/// bit-for-bit; it is the defect this attempt fixes. See [`MeshSizing`].
-const LEGACY_LY_LO: f64 = 0.30;
-const LEGACY_LY_HI: f64 = 1.20;
-const LEGACY_NY_FLOOR: usize = 24;
+/// The name of the one mesh-sizing rule this benchmark has. Recorded in every
+/// JSON as `mesh_sizing` so that a reader of a committed result can tell it
+/// apart from the pre-2026-12-05 records produced under the superseded clamped
+/// rule, which carried `"legacy_clamped"` (or no field at all).
+const MESH_RULE: &str = "wave_scaled";
 
-/// How the wall-normal extent and resolution are chosen.
+/// Absolute floor on the wall-normal cell count, so that a very shallow wave
+/// cannot produce a mesh too thin to carry the two ghost layers and the
+/// post-shock sampling box. It is inherited from the superseded clamped rule
+/// (where it was the *binding* constraint at M₁ = 5 and the cause of the defect
+/// recorded on [`size_mesh`]); under the wave-scaled rule the declared row
+/// count is always larger, so it never binds for any case in `cases.tsv`.
+const NY_FLOOR: usize = 24;
+
+/// How the wall-normal extent and resolution are chosen: `rows_crossed` is the
+/// declared quantity, and everything else follows from it.
 ///
-/// # The defect, stated as a number
+/// # The defect this rule replaced, stated as a number
 ///
 /// The β detector works **column by column**: in each column of the fit window
 /// it finds the wall-normal density-gradient peak and refines it to a
@@ -127,9 +135,11 @@ const LEGACY_NY_FLOOR: usize = 24;
 /// (the detector needs `jstar >= half_win + 1`, so a shock sitting 2.6 rows up
 /// is invisible to the `half_win = 3..5` settings).
 ///
-/// [`MeshSizing::LegacyClamped`] ties `dy` to `dx` and floors `ny` at 24, which
-/// makes `rows_crossed` fall with the wave angle and bottom out. Measured on
-/// the eleven cases already on record (`results/*.json`, attempt 5):
+/// Attempts 1-5 of this benchmark sized the mesh as
+/// `ly = clamp(1.30*LX*slope, 0.30*LX, 1.20*LX)`, `ny = max(round(ly/dx), 24)`,
+/// `dy = dx`, which makes `rows_crossed` fall with the wave angle and bottom
+/// out. Measured on the eleven cases that rule produced (`results/*.json` as of
+/// attempt 5; the full table is in README §6 weakness 4):
 ///
 /// | case | rows crossed | β extraction spread |
 /// |---|---|---|
@@ -142,14 +152,15 @@ const LEGACY_NY_FLOOR: usize = 24;
 /// | `matrix_m5_t20_n64`  | **6.8** | **1.064°** |
 ///
 /// The two M₁ = 5 cases are the two that hit the 24-row floor, and they are the
-/// two whose detector spread exceeds band B1 (0.25°) — by 4×. A B1 verdict
-/// there is a verdict on the instrument, not on the solver.
+/// two whose detector spread exceeded band B1 (0.25°) — by 4×. A B1 verdict
+/// there is a verdict on the instrument, not on the solver. That rule is gone
+/// from this tree: it was the defect, and it has no remaining consumer.
 ///
-/// # The fix
+/// # The rule, and why the slope cancels
 ///
-/// [`MeshSizing::WaveScaled`] drops the clamp and the tie `dy = dx`, and picks
-/// `ny` from the **declared** minimum `rows_crossed`. Because `ly` is itself
-/// proportional to the wave slope, the slope cancels:
+/// Drop the clamp and the tie `dy = dx`, and pick `ny` from the **declared**
+/// minimum `rows_crossed`. Because `ly` is itself proportional to the wave
+/// slope, the slope cancels:
 ///
 /// ```text
 ///   ly = LY_FACTOR * LX * slope_exact,   dy = ly / ny
@@ -160,40 +171,23 @@ const LEGACY_NY_FLOOR: usize = 24;
 /// so `ny = ceil(min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO))` delivers the
 /// declared row count at **every** (M₁, θ) — which is what "scale the row count
 /// with the wave instead of clamping" means here. `ny` is additionally never
-/// taken below the square-cell count `round(ly/dx)`, so `dy <= dx` always and
+/// taken below the square-cell count `ceil(ly/dx)`, so `dy <= dx` always and
 /// the rule can only ever refine the wall-normal direction, never coarsen it;
 /// at the fine rungs of the ladder (n_x = 192) the square-cell count already
-/// wins and the two rules agree.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum MeshSizing {
-    /// `ly = clamp(1.30*LX*slope, 0.30*LX, 1.20*LX)`, `ny = max(round(ly/dx), 24)`,
-    /// `dy = dx` exactly. **The defective rule.** Retained, and reachable only
-    /// by passing `--mesh-sizing legacy-clamped`, so that every case already on
-    /// record stays reproducible to the bit by the code in the tree.
-    LegacyClamped,
-    /// `ly = 1.30*LX*slope` (no clamp), `ny` from the declared minimum row
-    /// crossing, `dy = ly/ny <= dx`. **The default.**
-    WaveScaled,
-}
-
-impl MeshSizing {
-    fn parse(s: &str) -> Self {
-        match s {
-            "wave-scaled" | "wave_scaled" => MeshSizing::WaveScaled,
-            "legacy-clamped" | "legacy_clamped" => MeshSizing::LegacyClamped,
-            other => panic!(
-                "unknown --mesh-sizing {other}: expected wave-scaled or legacy-clamped"
-            ),
-        }
-    }
-    fn tag(self) -> &'static str {
-        match self {
-            MeshSizing::WaveScaled => "wave_scaled",
-            MeshSizing::LegacyClamped => "legacy_clamped",
-        }
-    }
-}
-
+/// wins.
+///
+/// # `ny_override`: the cell-aspect-ratio arm
+///
+/// `Some(ny)` bypasses the row-count choice and sets `ny` directly, leaving
+/// `ly` (and therefore the physics, the domain and the wave) untouched. That is
+/// the *only* way to vary `dx/dy = ny*dx/ly` at fixed `(M₁, θ, n_x)`, which is
+/// what the `aspect` group of `cases.tsv` does: it asks whether wall-normal
+/// stretching is what suppresses the ~1e-4 residual limit cycle attributed to
+/// the leading-edge corner singularity (README §6 weakness 3). An override can
+/// legitimately land below the detector's resolving power — the arm deliberately
+/// spans `dx/dy ≈ 1` — so the `rows_at_fit_lo` precondition is a warning there
+/// and an assertion everywhere else, and β is withheld by the §5.2 rule exactly
+/// as it would be for any other under-resolved case.
 /// The chosen mesh: `(ny, ly, dy)`. `dy` is **not** `dx` in general.
 struct MeshSize {
     ny: usize,
@@ -201,21 +195,25 @@ struct MeshSize {
     dy: f64,
 }
 
-/// Apply a [`MeshSizing`] rule. Pure arithmetic on the exact wave slope, so it
-/// is unit-testable without running anything — see the tests at the bottom.
-fn size_mesh(sizing: MeshSizing, slope_exact: f64, nx: usize, min_shock_rows: f64) -> MeshSize {
+/// Pure arithmetic on the exact wave slope, so it is unit-testable without
+/// running anything — see the tests at the bottom. See the long comment above
+/// for the derivation and for what `ny_override` is for.
+fn size_mesh(
+    slope_exact: f64,
+    nx: usize,
+    min_shock_rows: f64,
+    ny_override: Option<usize>,
+) -> MeshSize {
     let dx = LX / nx as f64;
-    match sizing {
-        MeshSizing::LegacyClamped => {
-            let ly_target = (LY_FACTOR * LX * slope_exact).clamp(LEGACY_LY_LO * LX, LEGACY_LY_HI * LX);
-            let ny = ((ly_target / dx).round() as usize).max(LEGACY_NY_FLOOR);
-            // `ly` snapped to a whole number of dx is what makes dy == dx exactly.
-            MeshSize { ny, ly: ny as f64 * dx, dy: dx }
+    let ly = LY_FACTOR * LX * slope_exact;
+    let ny = match ny_override {
+        Some(n) => {
+            assert!(n >= 8, "--ny {n} is too thin to carry the fit window and the ghost layers");
+            n
         }
-        MeshSizing::WaveScaled => {
-            let ly = LY_FACTOR * LX * slope_exact;
+        None => {
             let ny_rows = (min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO)).ceil() as usize;
-            // `ceil`, not `round`: `ly` is no longer snapped to a whole number of
+            // `ceil`, not `round`: `ly` is not snapped to a whole number of
             // `dx`, so rounding down leaves `dy` a fraction of a per cent *larger*
             // than `dx` and the rule would coarsen the wall-normal direction
             // instead of only ever refining it. (Found by
@@ -224,10 +222,10 @@ fn size_mesh(sizing: MeshSizing, slope_exact: f64, nx: usize, min_shock_rows: f6
             // slack keeps an `ly/dx` that is an integer up to round-off — the
             // n_x = 192 ladder rung is one — from being pushed to the next row.
             let ny_square = (ly / dx - 1e-9).ceil() as usize;
-            let ny = ny_rows.max(ny_square).max(LEGACY_NY_FLOOR);
-            MeshSize { ny, ly, dy: ly / ny as f64 }
+            ny_rows.max(ny_square).max(NY_FLOOR)
         }
-    }
+    };
+    MeshSize { ny, ly, dy: ly / ny as f64 }
 }
 
 /// Rows of cells the exact shock climbs across the fit window.
@@ -280,14 +278,14 @@ struct Case {
     /// gated quantity had stopped moving when the fixed budget ran out, which a
     /// residual norm over the whole field only indirectly implies.
     beta_every: u64,
-    /// Which mesh-sizing rule chooses `ly`, `ny` and `dy`. Default
-    /// [`MeshSizing::WaveScaled`]; `legacy-clamped` exists only to reproduce
-    /// the cases already on record. Recorded in the JSON as `mesh_sizing`.
-    mesh_sizing: MeshSizing,
     /// The **declared** minimum number of wall-normal cell rows the exact shock
-    /// must climb across the fit window, under [`MeshSizing::WaveScaled`].
-    /// Ignored by the legacy rule.
+    /// must climb across the fit window. See [`size_mesh`].
     min_shock_rows: f64,
+    /// `--ny N`: set the wall-normal cell count directly instead of deriving it
+    /// from `min_shock_rows`, which varies `dx/dy` at fixed `(M₁, θ, n_x)`.
+    /// The cell-aspect-ratio arm, and nothing else, uses it. Recorded in the
+    /// JSON as `ny_override` (0 = not used).
+    ny_override: Option<usize>,
     out_dir: String,
     dump_field: bool,
 }
@@ -303,8 +301,8 @@ impl Case {
             steps: 8000,
             max_secs: 0.0,
             beta_every: 250,
-            mesh_sizing: MeshSizing::WaveScaled,
             min_shock_rows: 32.0,
+            ny_override: None,
             out_dir: "examples/bench_oblique_shock/results".into(),
             dump_field: false,
         };
@@ -352,8 +350,8 @@ impl Case {
                     c.beta_every = num(i) as u64;
                     i += 2;
                 }
-                "--mesh-sizing" => {
-                    c.mesh_sizing = MeshSizing::parse(&next(i));
+                "--ny" => {
+                    c.ny_override = Some(num(i) as usize);
                     i += 2;
                 }
                 "--min-shock-rows" => {
@@ -471,10 +469,11 @@ type ShockLineFit = (f64, f64, f64, Vec<f64>, Vec<f64>);
 /// `(intercept, slope, r2, xs, ys)`, or `None` if fewer than 8 columns yielded
 /// a usable ridge.
 ///
-/// `dx` and `dy` are **separate**: the cells are square only under
-/// [`MeshSizing::LegacyClamped`]. Passing `dx` for both — which is what this
-/// function used to do — silently turns the fitted slope into `slope * dy/dx`
-/// the moment the mesh is anisotropic.
+/// `dx` and `dy` are **separate**: under this benchmark's mesh rule the cells
+/// are never square (`dy <= dx`, and `dx/dy = 4.87` at the M₁ = 5 matrix cell).
+/// Passing `dx` for both — which is what this function used to do — silently
+/// turns the fitted slope into `slope * dy/dx` the moment the mesh is
+/// anisotropic.
 fn fit_shock_line(
     cols: &[Vec<f64>],
     nj: usize,
@@ -543,7 +542,7 @@ fn main() {
     let slope_exact = (exact.beta - theta).tan();
     let dx = LX / case.nx as f64;
     let MeshSize { ny, ly, dy } =
-        size_mesh(case.mesh_sizing, slope_exact, case.nx, case.min_shock_rows);
+        size_mesh(slope_exact, case.nx, case.min_shock_rows, case.ny_override);
     let n_rows_crossed = rows_crossed(slope_exact, dy);
     let rise_per_column = slope_exact * dx / dy;
     // The detector needs the ridge at least `half_win + 1` rows off the wall at
@@ -552,11 +551,21 @@ fn main() {
     // trust it, because a silent failure here shows up only as a quiet drop in
     // `shock_fit_columns`.
     let rows_at_fit_lo = slope_exact * FIT_LO * LX / dy;
-    if case.mesh_sizing == MeshSizing::WaveScaled {
+    if case.ny_override.is_none() {
         assert!(
             rows_at_fit_lo >= 7.0,
-            "wave-scaled mesh puts the shock only {rows_at_fit_lo:.1} rows off the wall at \
+            "the mesh rule puts the shock only {rows_at_fit_lo:.1} rows off the wall at \
              x = {FIT_LO}*LX; the detector needs >= 7 for its widest half-window"
+        );
+    } else if rows_at_fit_lo < 7.0 {
+        // The aspect arm deliberately reaches dx/dy ~ 1, which is under-resolved
+        // for the detector. Say so loudly; the run is still valid evidence about
+        // the residual, and the §5.2 withholding rule handles beta.
+        println!(
+            "  WARNING: --ny {} puts the shock only {rows_at_fit_lo:.1} rows off the wall at \
+             x = {FIT_LO}*LX (the detector needs >= 7 for its widest half-window), so beta \
+             from this case is expected to be detector-limited and withheld",
+            case.ny_override.unwrap()
         );
     }
 
@@ -596,10 +605,12 @@ fn main() {
         case.nx * ny
     );
     println!(
-        "  mesh sizing = {} (min_shock_rows = {})   ly = {ly:.6}  dx = {dx:.6e}  \
+        "  mesh sizing = {MESH_RULE} ({})   ly = {ly:.6}  dx = {dx:.6e}  \
          dy = {dy:.6e}  dx/dy = {:.3}",
-        case.mesh_sizing.tag(),
-        case.min_shock_rows,
+        match case.ny_override {
+            Some(n) => format!("ny = {n} forced by --ny; min_shock_rows ignored"),
+            None => format!("min_shock_rows = {}", case.min_shock_rows),
+        },
         dx / dy
     );
     println!(
@@ -783,6 +794,38 @@ fn main() {
          (reported, not a stopping criterion)"
     );
 
+    // ── residual tail: a floor, or a limit cycle, and how wide ──────────────
+    //
+    // `resid_min` says how far down the residual ever got. It does not say
+    // whether the run then *sat on a cycle*, which is the claim README §6
+    // weakness 3 makes about the leading-edge corner. These numbers separate
+    // the two: over the last quarter of the realised budget, the sampled
+    // relative residual's min, max and geometric mean, and the peak-to-peak
+    // spread as a multiple of that mean. A run that has genuinely converged has
+    // an amplitude near zero; a limit cycle has an O(1) one, and keeps it no
+    // matter how long the budget is. Diagnostic only — nothing gates on it.
+    let (tail_min, tail_max, tail_geo, tail_amp, tail_n) = {
+        let cut = (final_step as f64 * 0.75) as u64;
+        let t: Vec<f64> = history
+            .iter()
+            .filter(|(st, _, r)| *st >= cut && r.is_finite() && *r > 0.0)
+            .map(|(_, _, r)| *r)
+            .collect();
+        if t.len() < 2 {
+            (f64::NAN, f64::NAN, f64::NAN, f64::NAN, t.len())
+        } else {
+            let lo = t.iter().cloned().fold(f64::INFINITY, f64::min);
+            let hi = t.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            // Geometric, not arithmetic: these span decades within one run.
+            let geo = (t.iter().map(|r| r.ln()).sum::<f64>() / t.len() as f64).exp();
+            (lo, hi, geo, (hi - lo) / geo, t.len())
+        }
+    };
+    println!(
+        "  residual tail (last quarter, {tail_n} samples): {tail_min:.3e} .. {tail_max:.3e}, \
+         geomean {tail_geo:.3e}, peak-to-peak {tail_amp:.3} x geomean"
+    );
+
     // ── β drift over the last quarter of the budget ──────────────────────────
     //
     // The headline answer to "did the fixed budget steady the shock". β is
@@ -960,7 +1003,7 @@ fn main() {
     let json = format!(
         r#"{{
   "label": "{label}",
-  "schema": "bench_oblique_shock/3",
+  "schema": "bench_oblique_shock/4",
   "host": "{host}",
   "arch": "{arch}",
   "scheme": "HLLC + MUSCL(minmod) + TVD-RK3, inviscid",
@@ -976,6 +1019,7 @@ fn main() {
   "lx": {lx},
   "ly": {ly},
   "mesh_sizing": "{meshsizing}",
+  "ny_override": {nyoverride},
   "min_shock_rows_declared": {minrows},
   "shock_rows_crossed": {nrows},
   "shock_rise_per_column": {risecol},
@@ -1026,6 +1070,11 @@ fn main() {
     "resid_min_over_resid0": {srmin},
     "resid_min_step": {srminstep},
     "resid0": {sr0},
+    "resid_tail_min_over_resid0": {rtmin},
+    "resid_tail_max_over_resid0": {rtmax},
+    "resid_tail_geomean_over_resid0": {rtgeo},
+    "resid_tail_peak_to_peak_over_geomean": {rtamp},
+    "resid_tail_samples": {rtn},
     "beta_drift_deg_last_quarter": {bdrift},
     "beta_samples": {bnsamp},
     "wall_secs": {swall}
@@ -1049,10 +1098,11 @@ fn main() {
         dy = json_num(dy),
         lx = json_num(LX),
         ly = json_num(ly),
-        meshsizing = case.mesh_sizing.tag(),
-        minrows = json_num(match case.mesh_sizing {
-            MeshSizing::WaveScaled => case.min_shock_rows,
-            MeshSizing::LegacyClamped => f64::NAN,
+        meshsizing = MESH_RULE,
+        nyoverride = case.ny_override.unwrap_or(0),
+        minrows = json_num(match case.ny_override {
+            None => case.min_shock_rows,
+            Some(_) => f64::NAN,
         }),
         nrows = json_num(n_rows_crossed),
         risecol = json_num(rise_per_column),
@@ -1103,6 +1153,11 @@ fn main() {
         srmin = json_num(resid_min),
         srminstep = resid_min_step,
         sr0 = json_num(resid0),
+        rtmin = json_num(tail_min),
+        rtmax = json_num(tail_max),
+        rtgeo = json_num(tail_geo),
+        rtamp = json_num(tail_amp),
+        rtn = tail_n,
         bdrift = json_num(beta_drift_last_quarter),
         bnsamp = beta_history.len(),
         swall = json_num(wall_secs),
@@ -1155,35 +1210,9 @@ mod tests {
         }
     }
 
-    /// The legacy rule is reproduced exactly as the cases already on record ran
-    /// it: `dy == dx` to the bit, `ny` clamped at 24, `ly` a whole number of
-    /// `dx`. These five `(M, theta) -> ny` pairs are read off the committed
-    /// JSONs in `results/`, not recomputed.
-    #[test]
-    fn legacy_rule_reproduces_the_committed_meshes() {
-        for (mach, theta_deg, nx, ny_expect) in [
-            (2.0, 10.0, 64, 47usize),
-            (2.0, 20.0, 64, 55),
-            (3.0, 10.0, 64, 26),
-            (3.0, 20.0, 64, 27),
-            (5.0, 10.0, 64, 24), // the floor
-            (5.0, 20.0, 64, 24), // the floor
-            (3.0, 20.0, 192, 80),
-        ] {
-            let theta = (theta_deg as f64).to_radians();
-            let ex = oblique::oblique_exact(mach, theta, GAMMA).expect("attached");
-            let slope = (ex.beta - theta).tan();
-            let m = size_mesh(MeshSizing::LegacyClamped, slope, nx, 32.0);
-            assert_eq!(m.ny, ny_expect, "M={mach} theta={theta_deg} nx={nx}");
-            let dx = LX / nx as f64;
-            assert_eq!(m.dy, dx, "legacy cells must be square to the bit");
-            assert_eq!(m.ly, ny_expect as f64 * dx);
-        }
-    }
-
-    /// The whole point of the fix: under `WaveScaled` the row count the shock
-    /// climbs across the fit window is the **declared** one at every (M, theta)
-    /// and every n_x, because the wave slope cancels out of it.
+    /// The whole point of the rule: the row count the shock climbs across the
+    /// fit window is the **declared** one at every (M, theta) and every n_x,
+    /// because the wave slope cancels out of it.
     #[test]
     fn wave_scaled_delivers_the_declared_row_count() {
         let declared = 32.0;
@@ -1193,7 +1222,7 @@ mod tests {
                 let Some(ex) = oblique::oblique_exact(mach, theta, GAMMA) else { continue };
                 let slope = (ex.beta - theta).tan();
                 for nx in [64usize, 96, 128, 192] {
-                    let m = size_mesh(MeshSizing::WaveScaled, slope, nx, declared);
+                    let m = size_mesh(slope, nx, declared, None);
                     let rows = rows_crossed(slope, m.dy);
                     assert!(
                         rows >= declared,
@@ -1213,35 +1242,81 @@ mod tests {
         }
     }
 
-    /// The legacy rule does **not** deliver it — this is the defect, asserted so
-    /// that the two rules cannot be confused for each other. At M = 5 the wave
-    /// is shallow enough that the 24-row floor leaves the detector ~6 rows.
+    /// The row count is also *exactly* `(FIT_HI - FIT_LO)/LY_FACTOR * ny`, with
+    /// no M, no theta and no n_x in it. That identity is the reason one declared
+    /// number fixes the instrument everywhere, and it is what makes `--ny` a
+    /// clean aspect-ratio knob: `rows_crossed` depends on `ny` alone.
     #[test]
-    fn legacy_rule_starves_the_detector_at_m5() {
+    fn rows_crossed_depends_on_ny_alone() {
+        for mach in [2.0, 3.0, 5.0] {
+            for theta_deg in [10.0f64, 20.0, 30.0] {
+                let theta = theta_deg.to_radians();
+                let Some(ex) = oblique::oblique_exact(mach, theta, GAMMA) else { continue };
+                let slope = (ex.beta - theta).tan();
+                for ny in [14usize, 29, 43, 70, 101, 144] {
+                    let m = size_mesh(slope, 64, 32.0, Some(ny));
+                    let expect = (FIT_HI - FIT_LO) / LY_FACTOR * ny as f64;
+                    let rows = rows_crossed(slope, m.dy);
+                    assert!(
+                        (rows / expect - 1.0).abs() < 1e-12,
+                        "M={mach} theta={theta_deg} ny={ny}: {rows} vs {expect}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// `--ny` varies `dx/dy` and **nothing else**: the domain, and therefore the
+    /// physics and the exact wave, are identical across the aspect arm. If this
+    /// ever stops holding, the aspect sweep stops being controlled.
+    #[test]
+    fn ny_override_moves_only_the_aspect_ratio() {
+        let theta: f64 = 20f64.to_radians();
+        let ex = oblique::oblique_exact(5.0, theta, GAMMA).expect("attached");
+        let slope = (ex.beta - theta).tan();
+        let dx = LX / 64.0;
+        let ref_ly = size_mesh(slope, 64, 32.0, None).ly;
+        let mut last = 0.0;
+        for ny in [14usize, 29, 43, 72, 101, 144] {
+            let m = size_mesh(slope, 64, 32.0, Some(ny));
+            assert_eq!(m.ny, ny);
+            assert_eq!(m.ly, ref_ly, "ly must not move with --ny");
+            let aspect = dx / m.dy;
+            assert!(aspect > last, "dx/dy must rise with ny: {aspect} after {last}");
+            last = aspect;
+        }
+        // The declared-rows mesh is one of the aspect ratios, not a special case.
+        let rule = size_mesh(slope, 64, 32.0, None);
+        assert_eq!(rule.ly, ref_ly);
+        assert!((dx / rule.dy - 4.870).abs() < 1e-3, "dx/dy = {}", dx / rule.dy);
+    }
+
+    /// The defect, kept on the record as arithmetic now that the rule itself is
+    /// gone. The superseded rule was
+    /// `ly = clamp(1.30*LX*slope, 0.30*LX, 1.20*LX)`, `ny = max(round(ly/dx), 24)`,
+    /// `dy = dx`; at M = 5 the wave is shallow enough that `ny` hit the 24 floor
+    /// and the detector got ~6 rows where it needs tens. Written out here so the
+    /// claim in README §6 weakness 4 is checked by the test suite rather than
+    /// resting on JSONs nothing in the tree can still reproduce.
+    #[test]
+    fn the_retired_clamped_rule_starved_the_detector_at_m5() {
         for theta_deg in [10.0f64, 20.0] {
             let theta = theta_deg.to_radians();
             let ex = oblique::oblique_exact(5.0, theta, GAMMA).expect("attached");
             let slope = (ex.beta - theta).tan();
-            let legacy = size_mesh(MeshSizing::LegacyClamped, slope, 64, 32.0);
-            let rows = rows_crossed(slope, legacy.dy);
-            assert!(rows < 7.0, "theta={theta_deg}: legacy gave {rows:.2} rows");
-            let fixed = size_mesh(MeshSizing::WaveScaled, slope, 64, 32.0);
-            assert!(rows_crossed(slope, fixed.dy) >= 32.0);
+            let dx = LX / 64.0;
+            // the retired rule, inline
+            let ly_clamped = (LY_FACTOR * LX * slope).clamp(0.30 * LX, 1.20 * LX);
+            let ny_clamped = ((ly_clamped / dx).round() as usize).max(24);
+            assert_eq!(ny_clamped, 24, "theta={theta_deg}: the floor was the binding constraint");
+            let rows_clamped = rows_crossed(slope, dx);
+            assert!(rows_clamped < 7.0, "theta={theta_deg}: clamped gave {rows_clamped:.2} rows");
+            // the rule in the tree
+            let fixed = size_mesh(slope, 64, 32.0, None);
+            let rows_fixed = rows_crossed(slope, fixed.dy);
+            assert!(rows_fixed >= 32.0, "theta={theta_deg}: fixed gave {rows_fixed:.2} rows");
+            assert!(rows_fixed / rows_clamped > 4.0);
         }
-    }
-
-    /// Where the legacy rule was *not* starved, the fix changes little: at
-    /// n_x = 192 the square-cell count already exceeds the declared row count,
-    /// so `ny` is identical and `dy` differs only by the `ly` snapping.
-    #[test]
-    fn the_two_rules_agree_on_the_fine_ladder_rung() {
-        let theta: f64 = 20f64.to_radians();
-        let ex = oblique::oblique_exact(3.0, theta, GAMMA).expect("attached");
-        let slope = (ex.beta - theta).tan();
-        let a = size_mesh(MeshSizing::LegacyClamped, slope, 192, 32.0);
-        let b = size_mesh(MeshSizing::WaveScaled, slope, 192, 32.0);
-        assert_eq!(a.ny, b.ny);
-        assert!((a.dy / b.dy - 1.0).abs() < 2e-3, "dy {} vs {}", a.dy, b.dy);
     }
 
     /// An anisotropic mesh must not corrupt the fitted slope. A synthetic ridge

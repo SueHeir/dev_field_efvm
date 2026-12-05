@@ -617,3 +617,323 @@ column is a test of its own quantity. B1 was not touched.
 launcher wedge, now several days old) and mini-2 was again at 4/4 slots at
 launch, so the two-Mac split this track asks for was unavailable for the third
 attempt running. Everything ran on mini-2 after a queue wait.
+
+---
+
+# Attempt 7 — `cfd-efvm-oblique-shock-wave-scaled-matrix`, 2026-12-05
+
+**Scope, fixed before anything ran.** Attempt 6 found and fixed a mesh-sizing
+defect in its own instrument and then applied the fix to **two of its eleven
+cases**, pinning the other nine (including every ladder rung) to the defective
+rule via `--mesh-sizing legacy-clamped`. That left the ladder measuring an order
+of accuracy on a detector README §6 weakness 2 says in writing it cannot. This
+attempt:
+
+| | |
+|---|---|
+| retire the defect | delete the clamped rule from `main.rs`, `sweep.py`, `cases.tsv` and `run_matrix.sh` — no flag, no sizing column, no reachable code path |
+| re-run and re-report | all four M₁ = 2 / M₁ = 3 matrix cells, all four ladder rungs, the near-detachment probe, and (for continuity) both M₁ = 5 cells |
+| answer the ladder question plainly | state whether the ladder now measures a real order and report it, **or record honestly that it still cannot** |
+| the aspect arm | the controlled sweep `cfd-efvm-oblique-shock-residual-floor-vs-aspect` asks for: fixed (M₁ = 5, θ = 20°, n_x), `dx/dy` across ≥ 4 values, does wall-normal stretching actually suppress the ~1e-4 residual limit cycle |
+| bands | **no band changed.** If a cell leaves its band, record the FAIL with the measured value. |
+
+**Declared before the arm was judged:** README §5.3 — the arm is a diagnostic
+arm, not a gate, for three stated reasons (its coarse rungs are chosen to starve
+the detector; the quantity it measures is the residual, which this benchmark
+never gates; and one of its six rungs is already gated under another label). Its
+two residual reporting thresholds (−0.05 dex/kstep of trend, 0.05 dex of
+scatter) and the 1e-10 machine-level cut are declared there too, and none of
+them is a band.
+
+## Stage log
+
+- [x] **S1** mesh rule reduced to one; `--ny N` added as the only mesh knob;
+      `MeshSizing`, `--mesh-sizing`, `LEGACY_LY_LO/HI` deleted. The defect kept
+      on the record as the unit test
+      `the_retired_clamped_rule_starved_the_detector_at_m5`, which writes the
+      retired arithmetic out inline. `run_case.sh` deleted (its only job was
+      reproducing one pre-fix case bit-for-bit).
+- [x] **S2** residual-tail instrumentation added to `main.rs` (last-quarter min,
+      max, geomean, peak-to-peak) and schema bumped to `/4`. The peak-to-peak
+      then proved unable to distinguish "still falling three decades" from "wide
+      limit cycle", so the decomposition that answers weakness 3 was put in
+      `sweep.py` instead — a least-squares fit of log₁₀(resid) against step over
+      the last quarter, giving a **trend** and a **scatter**. Computed from
+      `residual_history`, so no case had to be re-run for it.
+- [x] **S3** `size_cases.py` re-derived: one rule, the `aspect` group added, and
+      the landed-run self-check fed that run's **own recorded mesh** rather than
+      a rule (the rule that produced it no longer exists here). 17 cases,
+      850 s predicted.
+- [x] **S4** `cargo test --release --bin bench_oblique_shock` — **17/17** on
+      mini-1, including the two new tests that `rows_crossed` depends on `ny`
+      alone and that `--ny` moves the aspect ratio and nothing else.
+- [x] **S5** all 17 cases run on mini-1 via `mac-run`, two concurrent jobs
+      (matrix+probe, ladder+arm), one process and one JSON per case, every case
+      under its own wall-clock cap. 7/7 and 10/10 exit 0; 206 s and 740 s.
+      **mini-2 was at 4/4 slots with other fleet workers for the whole window**,
+      so the two-Mac split was again unavailable — said rather than the table
+      being quietly halved.
+- [x] **S6** `sweep.py` → **GATE PASS, 10/10 gated cases, 8/8 bands each**, no
+      band changed. RESULTS.md, `results/summary.json` and five plots (new:
+      `plots/aspect.png`) regenerated from the committed JSONs alone, exit 0.
+- [x] **S7** registry fragment updated and **validated by generating the row**
+      in a scratch tree with throwaway stubs for the two pre-existing blockers
+      (`bench_prandtl_meyer` has no `bench.toml`; `bench_sedov_blast`'s fragment
+      quotes strings its README no longer contains) — `tools/registry.py index`
+      exits 0 there and the row renders PASS. Only this benchmark's own row was
+      applied to `examples/VALIDATION.md` by hand.
+
+## Outcome, in the order the goal asked
+
+1. **The ladder STILL cannot measure an order of accuracy in β.** This is the
+   headline and it is a negative result. With every level at ≥ 32 rows crossed,
+   3 of 4 levels have |Δβ| below the detector spread measured at that level, and
+   the fourth clears it by 3 %. |Δβ| fits p = 0.68 against a detector spread
+   falling at p = 3.13. Retiring the clamped rule cut the spread 6× at n_x = 64
+   and cut |Δβ| 19×, so the ratio moved the **wrong** way. Of the three
+   post-shock jumps, ρ₂/ρ₁ (p = 1.72) and M₂ (p = 2.30) are solver-dominated and
+   sensible; p₂/p₁ is at p = −1.08, its error growing over the four levels while
+   staying three orders inside band B2 — published as measured, no level dropped.
+2. **The aspect arm answers its question NO.** The residual floor is not
+   monotone in `dx/dy`: 7.2e-3, 1.0e-2, 9.0e-3, **1.9e-14**, 3.0e-4, 6.3e-3 at
+   dx/dy 0.97 → 10.02. One rung reached machine level and it is the mesh rule's
+   own choice, reproduced to the digit under two labels. Wall-normal stretching
+   is not the explanation; *why that one mesh converges to machine level is now
+   recorded as unexplained*, which is sharper than the claim it replaces.
+3. **Two of attempt 6's numbers are withdrawn on measurement**: the clean "the
+   residual floor gets 13.5× worse with refinement" (now a non-monotone 3.4×
+   span) and the blanket "the residual floors on a limit cycle rather than
+   converging" (true of 2 of 11 cases; 5 were still falling, 4 on a flat floor).
+4. **No band was changed and nothing left its band.** The §5.2 withholding rule
+   withholds nothing on the gated table (worst spread 0.0321°, 7.8× inside B1)
+   and fired on exactly one case in the whole run — the dx/dy ≈ 1 arm rung at
+   0.672°, which was chosen to trip it, so the rule is still non-vacuous.
+
+### A determinism check the arm paid for by accident
+
+The arm's `n_y = 70` rung is, by construction, the same mesh the rule chooses for
+`matrix_m5_t20_n64` — one reached through the declared row count, the other
+through `--ny 70`. Comparing the two committed JSONs leaf by leaf: **2039 of
+2040 values identical**, the single exception being `run.wall_secs` (37.27 s
+against 40.87 s on the same host). So `--ny` reproduces the rule's own mesh
+exactly rather than approximately, the march is deterministic over ~14 000 RK3
+steps, and the 1.935e-14 residual floor is a property of that mesh and not a
+one-off.
+
+### One artefact lost, and deleted rather than left stale
+
+`results/matrix_m2_t10_n64.log` did not come back in the `mac-run --pull` from
+mini-1 (its JSON did, and 16 of 17 logs did). An audit comparing each log's
+header `ny` against its JSON's `ny` caught it — the file on disk was attempt 6's
+log, at `ny = 47`, beside attempt 7's JSON at `ny = 70`. **The stale file is
+deleted, not kept**: a log from a different mesh sitting under this run's label
+would read as this run's trace. Re-running the case for its log alone did not
+fit — both Macs were at 4/4 slots with other fleet workers when this was found,
+and `mac-run` returned "no free slot within 420 s". The gated evidence for that
+case is its JSON, which is complete and was judged like every other.
+
+The same audit confirms something useful on the way: the two coarse arm rungs'
+logs begin with the `--ny` under-resolution **WARNING** `main.rs` prints when a
+forced `n_y` puts the shock fewer than 7 rows off the wall at the near end of
+the fit window (2.7 rows at `--ny 14`, 5.6 at `--ny 29`), so that path is
+exercised and visible rather than merely written.
+
+---
+
+# Attempt 8 — `cfd-efvm-oblique-shock-wave-scaled-matrix` (continuation), 2026-12-05
+
+**Why there is an attempt 8 at all.** Attempt 7 did the work this goal asked for
+and pushed it to `origin/auto/cfd-efvm-oblique-shock-wave-scaled-matrix`, but it
+never reported, so the goal came back. The branch was therefore **not** restarted
+— it was picked up where it stood, and the open ends were closed:
+
+| | |
+|---|---|
+| the branch had fallen behind | `main` moved from `6c11274` to `f6f0253` while attempt 7 ran, and **three solver crates changed under it** (`cfd_boundary` periodic MPI, `cfd_riemann` AUSM interface sound speeds, `cfd_solver` positivity). Committed results are only evidence if the tree still produces them. |
+| one artefact was missing | `results/matrix_m2_t10_n64.log`, deleted rather than left stale when the pull-back lost it. |
+| one generated sentence over-claimed | RESULTS.md §2 printed "the residual floor gets *worse* with refinement … a factor of 3.4" from the two end levels, which reads as the monotone trend README §6 weakness 3 explicitly withdraws. |
+| two textual traces of the retired rule survived in live code | `d.get("mesh_sizing", "legacy_clamped")` fallbacks in `sweep.py` and `size_cases.py`. |
+
+**No band was changed, no case was dropped, and no conclusion of attempt 7 was
+edited to fit a re-run.** The re-run was launched before its outcome was known,
+with the bands and the write-up already committed, so it could only confirm them
+or contradict them on the record.
+
+## Stage log
+
+- [x] **T1** `git merge origin/main` (→ `f6f0253`) — clean, no conflicts.
+- [x] **T2** `sweep.py` re-run against the **unchanged** committed JSONs on the
+      merged tree first, to separate "the judge still works" from "the solver
+      still agrees": exit 0, GATE PASS, and RESULTS.md + `results/summary.json`
+      regenerated **byte-identically**. Only the five PNGs differed, by
+      matplotlib metadata.
+- [x] **T3** `cargo test --release --bin bench_oblique_shock` on mini-1 via
+      `mac-run` — **17/17**.
+- [x] **T4** all 17 cases re-run: matrix + probe (7) on **mini-1**, ladder (4)
+      and arm (6) on **mini-2**, two `mac-run` jobs at once so both Macs worked,
+      one process and one JSON per case, each under its own `cases.tsv` cap.
+      7/7, 4/4 and 6/6 exit 0; 208 s, 477 s and 276 s of job wall clock;
+      `fixed_step_budget` on 17 of 17.
+- [x] **T5** leaf-by-leaf comparison against the records they replaced:
+      **33 804 of 33 831 values identical**, the 27 exceptions being
+      17 × `run.wall_secs` and 10 × `host`. All 17 field-dump CSVs
+      (834 226 bytes) byte-identical.
+- [x] **T6** `sweep.py` → **GATE PASS, 10/10 gated cases, 8/8 bands each**, no
+      band changed; RESULTS.md, `results/summary.json` and all five plots
+      regenerated from the committed JSONs alone, exit 0.
+- [x] **T7a** `cargo test --release --workspace` on the merged tree, mini-2 —
+      **exit 0**, 59 test binaries ok, 0 failures. Run as
+      `cargo test ... > log; rc=$?` and not through a pipe, because a
+      `cargo test | tail` reports *tail's* status and has already produced one
+      false success in this project.
+- [x] **T7** the `bench.toml` row re-rendered from the re-run JSONs
+      (`registry.py:row_text` on this fragment alone) is **character-identical**
+      to the cell already in `examples/VALIDATION.md`, so no shared-surface edit
+      was needed. `registry.py index` over the whole tree still fails on the
+      same pre-existing blocker attempt 7 recorded — `examples/bench_prandtl_meyer/`
+      has no `bench.toml` — which is another benchmark's gap, not this one's.
+
+## Outcome — attempt 8
+
+1. **Every physics number in this benchmark reproduces on today's `main`, on a
+    second machine.** Not "within tolerance": identical, to the last digit of
+    every JSON leaf and every byte of every field dump. The three changed solver
+    crates do not touch this configuration (inviscid HLLC + MUSCL + TVD-RK3,
+    serial, no AUSM flag), and that is now measured rather than assumed.
+2. **The answers attempt 7 recorded stand, unchanged.** The ladder still cannot
+    measure an order of accuracy in β (3 of 4 levels below their own detector
+    spread; p = 0.68 for |Δβ| against p = 3.13 for the spread). The aspect arm
+    still answers its question **no** — the residual floor is not monotone in
+    `dx/dy` (7.2e-3, 1.0e-2, 9.0e-3, **1.935e-14**, 3.0e-4, 6.3e-3) — and the
+    single machine-level rung now carries that value on **two hosts** under two
+    labels, which makes it harder to dismiss as a fluke without making it any
+    easier to explain.
+3. **Two statements were sharpened and one artefact restored**, all listed in
+    README §7.1: the generated residual-floor sentence now reads the shape off
+    all four levels (not monotone, 4.0× span, worst level n_x = 96, against the
+    3.4× end-to-end figure the registry row quotes); README §6 weakness 3 now
+    distinguishes the two numbers; and `results/matrix_m2_t10_n64.log` is back,
+    regenerated beside a byte-identical JSON.
+
+### Two `mac-run` jobs died on mini-1, and that is why ten cases are mini-2's
+
+The first ladder+arm job and its retry were both killed by a signal mid-march on
+mini-1 — `mac-run` printed `interrupted; stopping remote job` while the solver
+was mid-step trace, with no solver error and no non-zero case exit — during a
+window when both Macs were oversubscribed by other fleet workers (`--status`
+showed `active=5/4` on each). The same groups then ran 4/4 and 6/6 on mini-2
+without incident. **Nothing was salvaged from the interrupted jobs**: each group
+was re-run whole, into its own output directory, so no case in the committed
+table came from a partially-killed run. Two details worth keeping for whoever
+hits this next:
+
+* `mac-run` rsyncs with `--delete`, so two concurrent jobs **from the same
+  worktree to the same Mac** will have the second one's upload overwrite the
+  first one's not-yet-pulled results with the committed copies. The two jobs here
+  were pinned to different hosts and written to separate `OBLIQUE_OUT`
+  directories for exactly that reason.
+* A `mac-run` backgrounded with `nohup &` from a short-lived shell did not
+  survive; the same command run as a tracked background job did. The host
+  pinning, not the backgrounding, is what made the results safe.
+
+## T8–T10 — `main` moved again, so the table was re-run again
+
+- [x] **T8** `main` advanced from `f6f0253` to `961035e` while the attempt-8
+      write-up was being committed: new `cfd_eos/gasdynamics.rs`,
+      `cfd_riemann/{exact,rotated}.rs`, `cfd_solver/diagnostics.rs`, a new
+      `cfd_verify` crate, plus edits to `cfd_boundary`, `cfd_riemann/lib.rs`,
+      `cfd_solver` and `Cargo.toml`. Merged; the one conflict was
+      `examples/VALIDATION.md`, which `main` had **deduplicated** (32 rows → 29)
+      under another goal. Resolved by taking `main`'s deduplicated table whole
+      and transplanting this benchmark's own row into it — the row `main` carried
+      was the pre-attempt-7 text (1846 chars) and this branch's is the current
+      one (3834 chars). `ci/assert-no-duplicate-rows.py`, which arrived in the
+      same merge, passes on the result.
+- [x] **T9** rather than let "re-verified on today's main" go stale by one
+      commit, **the whole table was re-run a second time** on the merged tree,
+      with the hosts deliberately swapped so that every one of the 17 cases has
+      now been produced on **both** Macs: matrix + probe on mini-1 *and* mini-2,
+      the ladder on mini-1 (it was mini-2's the first round), the arm on mini-2.
+      17/17 unit tests again on mini-1. 7/7, 7/7, 4/4 and 6/6 cases exit 0.
+      **24 case-runs, 45 703 leaf values, 0 real differences** — the 35 that
+      moved are all `run.wall_secs` or `host`.
+- [x] **T10** that comparison is committed as a *tool plus its output*, not as a
+      claim: `recheck.py` (leaf-by-leaf JSON comparison, standard library only,
+      non-zero exit on any leaf outside the two machine-dependent keys) and the
+      generated `RECHECK.md`. The second round's JSONs are **not** committed —
+      they differ from the committed set only in `wall_secs` and `host`, so
+      replacing 34 files would have hidden the finding rather than recorded it.
+
+- [x] **T10a** `cargo test --release --workspace` re-run on the second merge,
+      mini-2 — **exit 0**, 61 test binaries ok (two more than on the first
+      merge, which is the new crates arriving), 0 failures, status captured
+      without a pipe.
+
+**The committed evidence is therefore first-round.** Said plainly because it
+matters: `results/*.json` are the records produced on `f6f0253`, and the claim
+that `961035e` reproduces them is carried by RECHECK.md and reproducible with
+`recheck.py`, not by a second copy of the table.
+
+---
+
+# Attempt 9 — `cfd-efvm-oblique-shock-wave-scaled-matrix` (second continuation), 2026-12-05
+
+**Why there is an attempt 9.** Attempt 8 pushed its work and, like attempt 7,
+never reported, so the goal came back a third time. The branch was again picked
+up where it stood rather than restarted. Two things were open, one of them a
+real defect in the document:
+
+| | |
+|---|---|
+| the README's own front matter was attempt 6's | Lines 8–48 still said "**Only the M₁ = 5 column was re-run**; §6 weakness 4 says which cases are still on the old rule" — directly contradicted by the §6 weakness 4 it points at, which says *all of them*. It also still quoted the two numbers attempt 7 **withdrew** on measurement (the ladder's "apparent order p ≈ 3 on β" and "the residual floor gets 13.5× worse from n_x = 64 to 192"), and gave the jump orders as "p ≈ 1.3–1.9" rather than the measured 1.72 / 2.30 / −1.08. The most-read part of the benchmark was the least current part of it. |
+| the goal's headline question was answered everywhere except the front page | "state plainly whether the ladder now measures a real order" was in §1, §6, RESULTS.md §2.1 and STATUS.md, but the header a citer reads first still implied an order of 3. |
+| nothing had re-run the table under this session's own hands | Both earlier rounds are attempt 7/8's. A third, independent round costs 13 minutes of Mac time and converts "a predecessor says it reproduces" into a measurement. |
+
+**No band was changed, no result was edited, and no conclusion moved.** Every
+number written into the README header in this attempt was read out of
+`results/summary.json` as committed; the re-run was launched before any of it
+was touched, and it came back identical.
+
+## Stage log
+
+- [x] **V1** `cargo test --release --bin bench_oblique_shock` on **mini-2** via
+      `mac-run` — **17/17**, 0 failed.
+- [x] **V2** all 17 cases re-run, split reversed from attempt 8: the four
+      M₁ = 2/M₁ = 3 matrix cells, the four ladder rungs and the probe on
+      **mini-2**; the six arm rungs and the M₁ = 5 column on **mini-1**. Two
+      concurrent `mac-run` jobs pinned to different hosts, writing to separate
+      `OBLIQUE_OUT` directories (the `rsync --delete` trap attempt 8 recorded).
+      9/9 and 8/8 exit 0; 474 s and 292 s; `fixed_step_budget` 17 of 17.
+- [x] **V3** `recheck.py --subset` against the committed records:
+      **33 803 of 33 831 leaf values identical, 0 real differences**, exit 0.
+      The 28 that moved are 17 × `run.wall_secs` and 11 × `host`. The arm's
+      unexplained rung came back as `1.935093036e-14` to the last digit, now on
+      a third host-round. Both tables are appended to RECHECK.md, which now
+      covers **41 case-runs and 79 534 leaf values** with 0 real differences.
+- [x] **V4** `sweep.py` re-run against the **unchanged** committed JSONs:
+      exit 0, **GATE PASS 10/10 gated cases, 8/8 bands each**, and RESULTS.md +
+      `results/summary.json` regenerated **byte-identically** (`md5sum -c` on
+      both, plus the five PNGs, all OK — the plots were untouched because this
+      host has no matplotlib, which `sweep.py` says out loud rather than
+      silently skipping).
+- [x] **V5** README header rewritten from the committed summary: the retirement
+      of the clamped rule, the ladder's **negative** result stated as the
+      headline, the two withdrawn numbers marked withdrawn with what replaced
+      them, and the aspect arm's **no**. §1's attempt count corrected from
+      "sixth … third to report" to "seventh … fourth to report", which is how
+      this file has numbered them since attempt 5.
+
+## Outcome — attempt 9
+
+1. **The answers stand, measured a third time.** The ladder still cannot
+   measure an order of accuracy in β (p = 0.68 for |Δβ| against p = 3.13 for the
+   detector spread; 9 of 10 gated cases have |Δβ| below their own spread). The
+   aspect arm still answers **no**. Every physics leaf of all 17 cases is
+   identical across three rounds and both Macs.
+2. **The front page now says what the body says.** The contradiction a citer
+   would have hit first is gone, and the two withdrawn numbers are no longer
+   quoted anywhere as live.
+3. **Nothing new is claimed.** No case was added, no band touched, no committed
+   JSON replaced — the third round's JSONs are not committed, for the same
+   reason the second round's are not: a re-run that moves only `wall_secs` and
+   `host` is a check, not evidence, and RECHECK.md is where checks go.

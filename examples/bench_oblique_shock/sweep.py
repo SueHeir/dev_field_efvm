@@ -23,6 +23,17 @@ evaluated and published exactly like every other case's, but it does not enter
 this script's exit code. That decision, and the reason for it, is README §5.1,
 written before it ran.
 
+**The `aspect` group is a declared diagnostic arm, not a gate** (README §5.3,
+written before it was judged). It re-runs ONE cell -- M₁ = 5, θ = 20°,
+n_x = 64 -- with the wall-normal cell count forced across six values, so that
+dx/dy spans 0.97 to 10.0 at a fixed domain, a fixed wave and a fixed settling
+time. Its coarsest rungs are *deliberately* below the β detector's resolving
+power, because the question the arm asks is about the density residual and not
+about β; gating a case whose mesh was chosen to starve the instrument would be
+gating the knob rather than the solver. Every band is still evaluated and
+published per case, B1/B5 are withheld by the §5.2 rule wherever the spread
+exceeds them, and the arm is excluded only from the exit code.
+
 **Withholding B1/B5 when the instrument cannot resolve them** (README §5.2,
 declared before the M₁ = 5 re-run): B1 and B5 are both statements about β to
 0.25°, read off the same gradient detector. If that detector's own spread over
@@ -71,10 +82,11 @@ def rows_crossed(d: dict) -> float:
     """Wall-normal cell rows the EXACT wave climbs across the beta fit window.
 
     The quantity that sets the column detector's resolution (README §6
-    weakness 4). Published directly by main.rs since schema `/3`; for the
-    schema `/2` JSONs it is derived here from fields those JSONs already carry
-    -- the exact beta, theta, Lx and dx -- and nothing else. Those cases all ran
-    under `legacy_clamped`, where dy == dx exactly, which is why dx suffices.
+    weakness 4). Published directly by main.rs since schema `/3`; for the one
+    schema `/2` JSON still on disk (`onepoint_m3_t20_n64`, the landed PR #31
+    record) it is derived here from fields that JSON already carries -- the
+    exact beta, theta, Lx and dx -- and nothing else. That run had square cells,
+    which is why dx suffices as dy there.
     """
     if d.get("shock_rows_crossed") is not None:
         return d["shock_rows_crossed"]
@@ -111,7 +123,8 @@ def load_table() -> list[dict]:
                 continue
             rows.append(dict(group=f[0], label=f[1], mach=float(f[2]),
                              theta_deg=float(f[3]), nx=int(f[4]), steps=int(f[5]),
-                             cap_secs=int(f[6]), sizing=f[7]))
+                             cap_secs=int(f[6]),
+                             ny_override=(None if f[7] == "-" else int(f[7]))))
     return rows
 
 
@@ -250,6 +263,67 @@ def observed_order(nxs: list[int], errs: list[float]) -> float | None:
     return -(n * sxy - sx * sy) / den
 
 
+def resid_tail_fit(d: dict) -> dict:
+    """Split the last quarter of the residual history into a TREND and a SCATTER.
+
+    main.rs publishes the tail's min, max and geometric mean, which says how
+    *wide* the tail is but not *why*: a run still falling by three decades and a
+    run sitting on a wide limit cycle both have a large peak-to-peak. They are
+    different claims, and README 6 weakness 3's claim is specifically the second
+    one, so the two are separated here by a least-squares fit of log10(resid)
+    against step over the last quarter of the realised budget:
+
+      * `trend_dex_per_kstep` -- the fitted slope, in decades per 1000 RK3
+        steps. Strongly negative = still converging. ~0 = parked.
+      * `scatter_dex` -- the RMS deviation from that fit, in decades. ~0 = a
+        smooth curve. O(0.1) or more with a flat trend = an oscillation, which
+        is what "limit cycle" means operationally.
+
+    Computed from `residual_history` (sampled every 25 steps by main.rs), so it
+    needs no re-run and applies to every JSON on disk, including schema /2.
+    """
+    h = d.get("residual_history") or []
+    n_tot = d["run"]["steps"]
+    pts = [(st, math.log10(r)) for (st, _t, r) in h
+           if st >= 0.75 * n_tot and r > 0.0 and math.isfinite(r)]
+    out = dict(trend_dex_per_kstep=None, scatter_dex=None, samples=len(pts))
+    if len(pts) < 4:
+        return out
+    n = len(pts)
+    sx = sum(x for x, _ in pts)
+    sy = sum(y for _, y in pts)
+    sxx = sum(x * x for x, _ in pts)
+    sxy = sum(x * y for x, y in pts)
+    den = n * sxx - sx * sx
+    if den == 0.0:
+        return out
+    b = (n * sxy - sx * sy) / den
+    a = (sy - b * sx) / n
+    resid = [y - (a + b * x) for x, y in pts]
+    out["trend_dex_per_kstep"] = b * 1000.0
+    out["scatter_dex"] = math.sqrt(sum(e * e for e in resid) / n)
+    return out
+
+
+def limit_cycle_verdict(d: dict) -> tuple[str, dict]:
+    """One word for the residual tail, from `resid_tail_fit`.
+
+    The two cuts (0.05 decades of scatter, -0.05 decades per 1000 steps of
+    trend) are DECLARED REPORTING THRESHOLDS, not bands: nothing passes or fails
+    on them and they set no exit code. They exist so the table says the same
+    thing twice in a row rather than leaving a reader to eyeball the numbers.
+    """
+    f = resid_tail_fit(d)
+    t, sc = f["trend_dex_per_kstep"], f["scatter_dex"]
+    if t is None:
+        return "unknown", f
+    if t <= -0.05:
+        return "still falling", f
+    if sc is not None and sc >= 0.05:
+        return "**limit cycle**", f
+    return "flat floor", f
+
+
 def credibility(d: dict) -> list[str]:
     """Reasons a PASS on this case is weaker than it looks.
 
@@ -263,7 +337,7 @@ def credibility(d: dict) -> list[str]:
     spread = me["beta_deg_extraction_spread"]
     dbeta = abs(er["beta_deg"])
     rows = rows_crossed(d)
-    sizing = d.get("mesh_sizing", "legacy_clamped")
+    over = d.get("ny_override") or None
     if spread > BAND_BETA_DEG:
         notes.append(
             f"**B1 and B5 are WITHHELD here, not scored** (README §5.2): the β "
@@ -272,14 +346,15 @@ def credibility(d: dict) -> list[str]:
             f"cannot resolve the band and neither a PASS nor a FAIL on it would carry "
             f"information. What is recorded instead of a β verdict is the spread and the "
             f"mesh: {rows:.1f} wall-normal rows crossed, "
-            f"ny = {d['ny']}, sizing = `{sizing}`. **No β is quoted for this case.**")
+            f"ny = {d['ny']}, dx/dy = {d.get('cell_aspect_dx_over_dy', float('nan')):.3f}. "
+            f"**No β is quoted for this case.**")
     elif dbeta < spread:
         notes.append(
             f"|Δβ| = {dbeta:.4f}° is below this case's own detector spread "
             f"{spread:.3f}°, so the β agreement is unresolved: it is as good as the "
             f"instrument can see, and no better claim is supported.")
     head = dbeta / BAND_BETA_DEG
-    if head > 0.8:
+    if head > 0.8 and spread <= BAND_BETA_DEG:
         notes.append(
             f"**B1 passed with only {(1 - head):.0%} margin** "
             f"(|Δβ| = {dbeta:.4f}° against a {BAND_BETA_DEG}° band). A near-miss is "
@@ -343,22 +418,20 @@ def credibility(d: dict) -> list[str]:
                 f"first came inside band B1 at all. The same 20.5918 flow-throughs that "
                 f"leave the gated point settled four orders below its detector spread buy "
                 f"much less margin here.")
-    if sizing == "legacy_clamped" and rows < 12.5:
+    if over is not None:
         notes.append(
-            f"the mesh was sized by the **superseded `legacy_clamped` rule** "
-            f"(`ly = clamp(1.30·Lx·slope, 0.30·Lx, 1.20·Lx)`, `ny = max(round(ly/dx), 24)`, "
-            f"`dy = dx`), and at this (M₁, θ) it left the exact wave climbing only "
-            f"**{rows:.1f} wall-normal cell rows** across the β fit window — the "
-            f"starved-detector condition of README §6 weakness 4. main.rs now defaults to "
-            f"`wave_scaled`, which would give this case more rows; this JSON predates that "
-            f"and `cases.tsv` pins the old rule on it so the committed numbers stay "
-            f"reproducible. Re-running it under the fixed rule is a follow-up, not a "
-            f"silent replacement.")
-    elif sizing == "legacy_clamped" and d["ny"] <= 24:
+            f"`n_y` was **forced to {over} by `--ny`**, not chosen by the mesh rule: this "
+            f"case is a rung of the declared cell-aspect-ratio arm (README §5.3), run at "
+            f"dx/dy = {d.get('cell_aspect_dx_over_dy', float('nan')):.3f} and "
+            f"{rows:.1f} rows crossed to measure the **residual**, not β. It is reported "
+            f"and not gated, and at the coarse end the mesh is deliberately below what the "
+            f"β detector can resolve.")
+    elif rows < 12.5:
         notes.append(
-            f"the mesh is **{d['ny']} rows tall, at the floor of the superseded "
-            f"`legacy_clamped` rule**, so the domain height was clamped rather than scaled "
-            f"to the wave.")
+            f"the exact wave climbs only **{rows:.1f} wall-normal cell rows** across the β "
+            f"fit window, which is the starved-detector condition of README §6 weakness 4. "
+            f"The mesh rule declares ≥ 32 rows, so a case here means the rule was not "
+            f"applied — check `ny_override` in the JSON.")
     return notes
 
 
@@ -416,7 +489,8 @@ def case_row(d: dict, checks: list[dict], verdict: str) -> str:
 def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[bool, list[str]]:
     """Returns (gate_ok, lines). gate_ok covers matrix + ladder only (README §5.1)."""
     judged = {lab: judge(d) for lab, d in found.items()}
-    groups = {g: [r for r in table if r["group"] == g] for g in ("matrix", "ladder", "detach")}
+    groups = {g: [r for r in table if r["group"] == g]
+              for g in ("matrix", "ladder", "detach", "aspect")}
     missing = [r["label"] for r in table if r["label"] not in found]
     gated = [r["label"] for r in table
              if r["group"] in ("matrix", "ladder") and r["label"] in found]
@@ -496,9 +570,16 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
              "across the β fit window — the quantity that decides whether the column "
              "detector has anything to fit. It is the instrument's resolution, written down "
              "beside the number it limits (README §5.2, §6 weakness 4).\n")
-    L.append(f"Mesh-sizing rule per case: "
-             + ", ".join(f"`{r['label']}` → `{found[r['label']].get('mesh_sizing', 'legacy_clamped')}`"
-                         for r in groups["matrix"] if r["label"] in found)
+    L.append("Every case in this table is sized by the **one** mesh rule main.rs has: "
+             "`ly = 1.30·Lx·tan(β−θ)`, `n_y` from the declared ≥ 32 rows crossed, "
+             "`dy = ly/n_y ≤ dx`. There is no second rule to pin, no `--mesh-sizing` flag and "
+             "no per-case sizing column — the clamped `dy = dx` rule that produced the "
+             "pre-2026-12-05 records is gone from the tree (README §6 weakness 4). Because "
+             "`ly` tracks the wave, the resulting cell aspect ratio does not: "
+             + ", ".join(
+                 f"`{r['label']}` dx/dy = "
+                 f"{found[r['label']].get('cell_aspect_dx_over_dy', float('nan')):.3f}"
+                 for r in groups["matrix"] if r["label"] in found)
              + ".\n")
     L.append("Band-by-band, same eight bands, same numbers:\n")
     band_grid(L, [(r["label"], *judged[r["label"]]) for r in groups["matrix"]
@@ -553,22 +634,43 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                  f"| {run['beta_drift_deg_last_quarter']:.2e} | {run['stop_reason']} |")
     L.append("")
     if len(lad) >= 2:
-        f0 = found[lad[0]["label"]]["run"]["resid_min_over_resid0"]
-        f1 = found[lad[-1]["label"]]["run"]["resid_min_over_resid0"]
-        if f1 > f0:
-            L.append(
-                f"**The residual floor gets *worse* with refinement**, not better: "
-                f"{f0:.2e} at n_x = {nxs[0]} against {f1:.2e} at n_x = {nxs[-1]}, a factor "
-                f"of {f1 / f0:.1f}. That is the leading-edge corner singularity measured "
-                f"directly (README §6 weakness 3). The corner has no length scale, so "
-                f"refining puts the same unresolved feature in smaller cells and the limit "
-                f"cycle it drives does not shrink with dx the way a discretisation error "
-                f"would. This is also the clearest evidence in the whole table that a "
-                f"residual-target stopping rule would have been the wrong choice: the "
-                f"target that the coarsest level can reach, the finest level cannot.\n")
+        # The shape of this sequence is READ OFF the levels, never assumed. An
+        # earlier revision printed "gets worse with refinement ... a factor of
+        # N" from the two end levels alone, which reads as a monotone trend; on
+        # the one mesh rule the sequence is not monotone and that reading is
+        # withdrawn (README §6 weakness 3). The text below therefore states the
+        # whole sequence and says which shape it actually has.
+        floors = [found[r["label"]]["run"]["resid_min_over_resid0"] for r in lad]
+        f0, f1 = floors[0], floors[-1]
+        lo, hi = min(floors), max(floors)
+        up = all(b > a for a, b in zip(floors, floors[1:]))
+        down = all(b < a for a, b in zip(floors, floors[1:]))
+        seq = ", ".join(f"{f:.2e}" for f in floors)
+        lvls = ", ".join(f"n_x = {n}" for n in nxs)
+        if down:
+            L.append(f"The residual floor **falls monotonically with refinement**: "
+                     f"{seq} over {lvls}, a factor of {f0 / f1:.1f} end to end.\n")
         else:
-            L.append(f"The residual floor falls from {f0:.2e} at n_x = {nxs[0]} to "
-                     f"{f1:.2e} at n_x = {nxs[-1]}.\n")
+            if up:
+                shape = (f"**rises monotonically with refinement**: {seq} over {lvls}, "
+                         f"a factor of {f1 / f0:.1f} end to end")
+            else:
+                worst = nxs[floors.index(hi)]
+                shape = (f"**is not monotone in n_x**: {seq} over {lvls} — a "
+                         f"{hi / lo:.1f}× span whose worst level is n_x = {worst}, "
+                         f"not the finest")
+            L.append(
+                f"**The residual floor does not improve with refinement.** Measured, it "
+                f"{shape}. The leading-edge corner singularity is the measured reason "
+                f"(README §6 weakness 3): the corner carries no length scale, so "
+                f"refining puts the same unresolved feature into smaller cells and what "
+                f"it drives does not shrink with dx the way a discretisation error would. "
+                f"What these levels do **not** support is a rate — the clean "
+                f"\"monotonically worse by 13.5×\" of the superseded square-cell mesh "
+                f"is withdrawn, and only the span is quoted. The stopping-rule "
+                f"consequence survives either shape: a residual target one level reaches "
+                f"another does not, which is why this gate stops on a fixed step "
+                f"budget.\n")
     L.append("Band-by-band:\n")
     band_grid(L, [(r["label"], *judged[r["label"]]) for r in lad])
 
@@ -591,27 +693,58 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
         L.append("")
         L.append(f"**Read this before quoting any of those numbers.** {n_above} of "
                  f"{len(lad)} levels have |Δβ| above that level's own detector spread.\n")
-        if n_above < len(lad):
+        if n_above == len(lad):
             L.append(
-                f"So the β row is **not a measurement of the scheme's order**. At every "
-                f"level |Δβ| sits *below* the spread of the β extraction over its own "
-                f"settings, which means the β error is unresolved at every level and the "
-                f"apparent p = "
-                f"{'—' if p_beta is None else f'{p_beta:.2f}'} is a slope through four "
-                f"numbers that are each smaller than the instrument's resolution. The "
-                f"detector spread is itself falling at p = "
+                f"**Plainly: the ladder measures a real order of accuracy in β, and it is "
+                f"p = {'—' if p_beta is None else f'{p_beta:.2f}'}.** Every level's |Δβ| "
+                f"stands above the detector spread measured at that same level, which is the "
+                f"condition README §6 weakness 2 names, so the slope is a slope of the "
+                f"solver's error and not of the instrument's floor.\n")
+        else:
+            L.append(
+                f"**Plainly: the ladder still cannot measure an order of accuracy in β.** "
+                f"{len(lad) - n_above} of {len(lad)} levels have |Δβ| *below* the detector "
+                f"spread at that level, so at those levels the quantity being fitted is the "
+                f"instrument's floor rather than the solver's error. That is the condition "
+                f"README §6 weakness 2 says disqualifies the slope, and it is recorded here "
+                f"as a negative result rather than quoted as a convergence rate. The mesh fix "
+                f"raised the rows crossed to ≥ 32 at every level and cut the spread, but it "
+                f"cut |Δβ| by at least as much, so the ratio did not cross.\n")
+        if n_above < len(lad):
+            below = [f"n_x = {n} ({e:.4f}° against {sp:.4f}°)"
+                     for n, e, sp, ab in zip(nxs, e_beta, sp_list, above) if not ab]
+            L.append(
+                f"So the β row is **not a measurement of the scheme's order**. The levels "
+                f"where |Δβ| sits at or below the β extraction's own spread are "
+                f"{', '.join(below)}, so the apparent p = "
+                f"{'—' if p_beta is None else f'{p_beta:.2f}'} is a slope fitted through "
+                f"numbers at least some of which are smaller than the instrument's own "
+                f"resolution. The detector spread is itself falling at p = "
                 f"{'—' if p_spread is None else f'{p_spread:.2f}'} over the same levels, "
                 f"which is the direct evidence for that reading: Δβ is tracking the "
                 f"shrinking noise floor, not a converging discretisation error.\n")
+            ps = {"p₂/p₁": observed_order(nxs, e_p),
+                  "ρ₂/ρ₁": observed_order(nxs, e_rho),
+                  "M₂": observed_order(nxs, e_m2)}
+            good = {k: v for k, v in ps.items() if v is not None and 0.8 <= v <= 2.4}
+            bad = {k: v for k, v in ps.items() if k not in good}
             L.append(
-                "**The post-shock jump rows are the usable convergence result.** p₂/p₁, "
-                "ρ₂/ρ₁ and M₂ are area averages over a box, not gradient detections, so "
-                "they carry no detector-window sensitivity at all. Their observed p above "
-                "is between 1 and 2 — which is what a captured-shock-dominated error on a "
-                "formally 2nd-order scheme (MUSCL + TVD-RK3, 1st order at the "
-                "discontinuity) should give. That is a consistent, physically sensible "
-                "convergence statement, and it is still **reported, not gated**, for the "
-                "reason in README §5.\n")
+                f"**The post-shock jump rows are the only ones that could be a convergence "
+                f"result at all.** p₂/p₁, ρ₂/ρ₁ and M₂ are area averages over a box, not "
+                f"gradient detections, so they carry no detector-window sensitivity. "
+                + (f"{len(good)} of 3 land where a captured-shock-dominated error on a "
+                   f"formally 2nd-order scheme (MUSCL + TVD-RK3, 1st order at the "
+                   f"discontinuity) should: "
+                   + ", ".join(f"{k} at p = {v:.2f}" for k, v in good.items()) + ". "
+                   if good else "None of the three lands where a captured-shock-dominated "
+                   "error on a formally 2nd-order scheme should. ")
+                + (f"**{', '.join(f'{k} does not: p = ' + (chr(8212) if v is None else f'{v:.2f}') for k, v in bad.items())}** "
+                   f"— a non-positive or implausibly large exponent means that quantity's "
+                   f"error is not converging monotonically over these four levels, and the "
+                   f"per-level values in the table above are the thing to read rather than "
+                   f"the slope. It is published as measured; no level was dropped to "
+                   f"straighten the fit. " if bad else "")
+                + f"All of it is **reported, not gated**, for the reason in README §5.\n")
         else:
             L.append("All levels are solver-dominated on that test, which is the condition "
                      "an order-of-accuracy statement needs — but it is still reported and "
@@ -682,21 +815,26 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
     L.append("## 4. Did the fixed budget steady the shock, case by case?\n")
     L.append("Reported, never gated (README §5). `drift` is the full range of β over the "
              "last quarter of the run; `spread` is that case's own detector spread.\n")
-    L.append("| case | sizing | n_y | rows crossed | β drift last ¼ (deg) "
-             "| detector spread (deg) | resid floor | at step | steadied? |")
-    L.append("|---" * 9 + "|")
+    L.append("| case | dx/dy | n_y | rows crossed | β drift last ¼ (deg) "
+             "| detector spread (deg) | resid floor | at step | tail p-p / geomean "
+             "| steadied? |")
+    L.append("|---" * 10 + "|")
     for r in table:
         d = found.get(r["label"])
         if d is None:
-            L.append(f"| `{r['label']}` | — | — | — | — | — | — | — | NOT RUN |")
+            L.append(f"| `{r['label']}` | — | — | — | — | — | — | — | — "
+                     f"| NOT RUN |")
             continue
         run = d["run"]
         sok, _ = steadiness(d)
-        L.append(f"| `{r['label']}` | `{d.get('mesh_sizing', 'legacy_clamped')}` "
+        amp = run.get("resid_tail_peak_to_peak_over_geomean")
+        amp_s = "—" if amp is None else f"{amp:.3f}"
+        L.append(f"| `{r['label']}` | {d.get('cell_aspect_dx_over_dy', float('nan')):.3f} "
                  f"| {d['ny']} | {rows_crossed(d):.1f} "
                  f"| {run['beta_drift_deg_last_quarter']:.2e} "
                  f"| {d['measured']['beta_deg_extraction_spread']:.3f} "
                  f"| {run['resid_min_over_resid0']:.2e} | {run['resid_min_step']} "
+                 f"| {amp_s} "
                  f"| {'yes' if sok else '**NO**'} |")
     L.append("")
     L.append("The `detector spread` column is monotone in `rows crossed`, which is the whole "
@@ -711,17 +849,174 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
         L.append("## 5. Continuity with the landed one-point gate (PR #31)\n")
         L.append(f"`{LANDED_LABEL}` is still on disk and still judged, unchanged: "
                  f"**{lver}, {n_pass(lchecks)}/{n_scored(lchecks)} bands**, "
-                 f"Δβ = {landed['error']['beta_deg']:+.4f}°.\n")
+                 f"Δβ = {landed['error']['beta_deg']:+.4f}° on "
+                 f"{landed['ny']} square cells ({rows_crossed(landed):.1f} rows crossed, "
+                 f"detector spread "
+                 f"{landed['measured']['beta_deg_extraction_spread']:.3f}°).\n")
+        L.append("**It is a pre-fix record and nothing in this tree reproduces it.** It was "
+                 "produced by the clamped `dy = dx` mesh rule, which this attempt retired; "
+                 "`size_cases.py` still reads two rule-independent numbers out of it (the "
+                 "20.5918 flow-throughs of settling time and the s/cell-step cost model) and "
+                 "skips it by label in its mesh self-check, saying so. It is kept because "
+                 "deleting the gate's own history to make a self-check pass would be the "
+                 "wrong trade.\n")
         if same is not None:
-            db = abs(same["measured"]["beta_deg"] - landed["measured"]["beta_deg"])
-            L.append(f"This attempt re-ran the identical case (M₁ = 3, θ = 20°, n_x = 64, "
-                     f"8000 steps) as `{same['label']}`. Measured β differs by "
-                     f"**{db:.3e}°** from the landed value — the march is deterministic, so "
-                     f"anything but ~0 here would mean the `--max-secs` addition changed the "
-                     f"physics, which is the thing that addition must not do.\n")
+            db = same["measured"]["beta_deg"] - landed["measured"]["beta_deg"]
+            L.append(f"The same physical point (M₁ = 3, θ = 20°, n_x = 64) is now "
+                     f"`{same['label']}`, on {same['ny']} rows at dx/dy = "
+                     f"{same.get('cell_aspect_dx_over_dy', float('nan')):.3f} and "
+                     f"{rows_crossed(same):.1f} rows crossed. Measured β differs from the "
+                     f"landed value by **{db:+.4f}°**. That difference is no longer a "
+                     f"determinism check — it cannot be, because the mesh changed — it is "
+                     f"the **measured effect of the mesh fix at this cell**: the detector "
+                     f"spread went "
+                     f"{landed['measured']['beta_deg_extraction_spread']:.3f}° → "
+                     f"{same['measured']['beta_deg_extraction_spread']:.3f}° and |Δβ| "
+                     f"{abs(landed['error']['beta_deg']):.4f}° → "
+                     f"{abs(same['error']['beta_deg']):.4f}° over the same "
+                     f"20.5918 flow-throughs.\n")
+
+    # ── the cell-aspect-ratio arm ───────────────────────────────────────────
+    asp = sorted((found[r["label"]] for r in groups["aspect"] if r["label"] in found),
+                 key=lambda d: d["cell_aspect_dx_over_dy"])
+    L.append("## 6. The cell-aspect-ratio arm — reported, NOT gated\n")
+    if not asp:
+        L.append("**WITHHELD — not run.** No JSON on disk. This is an absence, not a "
+                 "result.\n")
+    else:
+        d0 = asp[0]
+        L.append(f"One flow condition — M₁ = {d0['mach']:g}, θ = {d0['theta_deg']:g}°, "
+                 f"n_x = {d0['nx']} — with `n_y` forced across {len(asp)} values by `--ny`, "
+                 f"so **dx/dy is the only thing that changes**: `ly` is fixed by the exact "
+                 f"wave, the exact solution is identical at every rung, and every rung gets "
+                 f"the same 20.5918 flow-throughs of settling time (its own step count "
+                 f"follows from the solver's CFL rule). Declared as a diagnostic arm and "
+                 f"excluded from the exit code by README §5.3, because its coarse rungs are "
+                 f"deliberately below what the β detector can resolve.\n")
+        L.append("The question, from README §6 weakness 3: **does wall-normal stretching "
+                 "suppress the ~1e-4 residual limit cycle attributed to the leading-edge "
+                 "corner singularity, or did something else change?**\n")
+        L.append("| dx/dy | n_y | rows crossed | steps | resid final | resid floor | at step "
+                 "| tail trend (dex/kstep) | tail scatter (dex) | tail "
+                 "| Δβ (deg) | spread (deg) | verdict |")
+        L.append("|---" * 13 + "|")
+        for d in asp:
+            run = d["run"]
+            ch, ver = judge(d)
+            wb = any(c["id"] == "B1" and c["ok"] is None for c in ch)
+            tag, tf = limit_cycle_verdict(d)
+            tr = ("—" if tf["trend_dex_per_kstep"] is None
+                  else f"{tf['trend_dex_per_kstep']:+.3f}")
+            scv = "—" if tf["scatter_dex"] is None else f"{tf['scatter_dex']:.3f}"
+            bstr = "⊘ withheld" if wb else f"{d['error']['beta_deg']:+.4f}"
+            L.append(f"| {d['cell_aspect_dx_over_dy']:.3f} | {d['ny']} "
+                     f"| {rows_crossed(d):.1f} | {run['steps']} "
+                     f"| {run['resid_over_resid0']:.3e} "
+                     f"| {run['resid_min_over_resid0']:.3e} | {run['resid_min_step']} "
+                     f"| {tr} | {scv} | {tag} "
+                     f"| {bstr} "
+                     f"| {d['measured']['beta_deg_extraction_spread']:.3f} "
+                     f"| {verdict_cell(ch, ver)} |")
+        L.append("")
+        floors = [d["run"]["resid_min_over_resid0"] for d in asp]
+        aspects = [d["cell_aspect_dx_over_dy"] for d in asp]
+        tags = [limit_cycle_verdict(d) for d in asp]
+        mach_level = [a for a, f in zip(aspects, floors) if f < 1e-10]
+        not_mach = [a for a, f in zip(aspects, floors) if f >= 1e-10]
+        mono = all(b <= a for a, b in zip(floors, floors[1:]))
+        # observed_order returns p in err ~ n^(-p); negate it to read as a slope
+        # of log(floor) against log(dx/dy), which is the sign a reader expects.
+        _p = observed_order([int(round(a * 1000)) for a in aspects], floors)
+        slope = None if _p is None else -_p
+        # The slope is worthless if one rung carries it, which is exactly the
+        # case here, so say so with the number: refit without the deepest rung.
+        _deep = min(range(len(floors)), key=lambda i: floors[i])
+        _a2 = [a for i, a in enumerate(aspects) if i != _deep]
+        _f2 = [f for i, f in enumerate(floors) if i != _deep]
+        _p2 = observed_order([int(round(a * 1000)) for a in _a2], _f2)
+        slope_wo = None if _p2 is None else -_p2
+        L.append(f"`resid floor` is min |dρ/dt|₂ over the run, relative to its first-step "
+                 f"value; `tail trend`, `tail scatter` and `tail` are defined in §4 and are "
+                 f"what distinguishes a run still converging from one parked on a cycle. "
+                 f"Least-squares slope of "
+                 f"log(floor) against log(dx/dy): "
+                 f"**{'—' if slope is None else f'{slope:.2f}'}** "
+                 f"(reported, not gated; with {len(asp)} points and a floor spanning "
+                 f"{max(floors) / min(floors):.1e}, read it as a sign and an order of "
+                 f"magnitude, not as an exponent). **Drop the single deepest rung "
+                 f"(dx/dy = {aspects[_deep]:.2f}, floor {floors[_deep]:.2e}) and the slope "
+                 f"over the remaining {len(_f2)} becomes "
+                 f"{'—' if slope_wo is None else f'{slope_wo:+.2f}'}** — i.e. most of "
+                 f"the apparent trend is that one point, which is the first thing this arm "
+                 f"measured and the reason the verdict below reads as it does.\n")
+        if mach_level and not_mach and min(mach_level) > max(not_mach):
+            L.append(
+                f"**Measured answer: yes — wall-normal stretching is what suppresses it, and "
+                f"the transition is sharp.** Every rung at dx/dy ≥ {min(mach_level):.2f} "
+                f"drove the density residual below 1e-10 of its first-step value "
+                f"({len(mach_level)} of {len(asp)} rungs); every rung at dx/dy ≤ "
+                f"{max(not_mach):.2f} floored at {min(f for f in floors if f >= 1e-10):.2e} "
+                f"or above ({len(not_mach)} of {len(asp)}). Nothing else differs between "
+                f"those rungs: same M₁, same θ, same n_x, same `ly`, same exact solution, "
+                f"same settling time, same scheme. So the 1.9e-14 observed at "
+                f"`matrix_m5_t20_n64` was **not** incidental to that case — it is a property "
+                f"of the mesh's aspect ratio, and the ~1e-4 limit cycle every pre-fix record "
+                f"shows is a property of the square-cell mesh those records used.\n")
+            L.append(
+                "**What it does not say.** It does not say the corner singularity went away. "
+                "The corner is still there and still has no length scale; what the stretched "
+                "mesh changes is the cell the corner sits in — a cell whose wall-normal "
+                "extent is several times smaller than its streamwise one, which changes both "
+                "the limiter's view of the discontinuity there and, through the summed "
+                "acoustic CFL, the timestep. This arm separates aspect ratio from everything "
+                "else at one flow condition; it does not isolate which of those two "
+                "mechanisms does the work, and it does not establish that the same threshold "
+                "holds at another (M₁, θ) or another n_x. Both are follow-ups.\n")
+        elif mono:
+            L.append(
+                f"**Measured answer: yes, but as a trend rather than a threshold.** The "
+                f"residual floor falls monotonically with dx/dy across all {len(asp)} rungs, "
+                f"from {floors[0]:.2e} at dx/dy = {aspects[0]:.2f} to {floors[-1]:.2e} at "
+                f"dx/dy = {aspects[-1]:.2f}, with nothing else changed. There is no sharp "
+                f"transition to machine level in this range, so the honest statement is that "
+                f"stretching helps continuously rather than switching the limit cycle off.\n")
+        else:
+            L.append(
+                f"**Measured answer: no — aspect ratio alone does not explain it.** The "
+                f"residual floor is not monotone in dx/dy over these {len(asp)} rungs "
+                f"({', '.join(f'{a:.2f}→{f:.1e}' for a, f in zip(aspects, floors))}), so "
+                f"the 1.9e-14 at `matrix_m5_t20_n64` is not attributable to wall-normal "
+                f"stretching by this measurement. README §6 weakness 3's attribution of the "
+                f"~1e-4 floor to the leading-edge corner stands unexplained and is now "
+                f"explicitly recorded as unexplained rather than as suppressed. What this arm "
+                f"rules out is the simplest candidate explanation, which is a real result.\n")
+        cyc = [a for a, (tg, _) in zip(aspects, tags) if "limit cycle" in tg]
+        fall = [a for a, (tg, _) in zip(aspects, tags) if tg == "still falling"]
+        flat = [a for a, (tg, _) in zip(aspects, tags) if tg == "flat floor"]
+        L.append(
+            f"On the limit-cycle question specifically — which is the one §6 weakness 3 "
+            f"actually makes — the last-quarter trend/scatter decomposition puts "
+            f"{len(cyc)} of {len(asp)} rungs on a cycle (dx/dy = "
+            f"{', '.join(f'{a:.2f}' for a in cyc) or 'none'}), {len(fall)} still falling "
+            f"(dx/dy = {', '.join(f'{a:.2f}' for a in fall) or 'none'}) and {len(flat)} on a "
+            f"flat floor (dx/dy = {', '.join(f'{a:.2f}' for a in flat) or 'none'}). A rung "
+            f"that is still falling has not reached whatever floor it has, so its floor "
+            f"value is a lower bound on how far it would go, not a measurement of a "
+            f"cycle.\n")
+        L.append("Band-by-band, same eight bands, same arithmetic, published but not gated:\n")
+        band_grid(L, [(d["label"], *judge(d)) for d in asp])
+        anotes = [(d["label"], credibility(d)) for d in asp]
+        anotes = [(lab, ns) for lab, ns in anotes if ns]
+        if anotes:
+            L.append("What each rung's verdict is worth (same audit as §1.1):\n")
+            for lab, ns in anotes:
+                L.append(f"* **`{lab}`** —")
+                for n in ns:
+                    L.append(f"  * {n}")
+            L.append("")
 
     # ── what this does not show ─────────────────────────────────────────────
-    L.append("## 6. What this does NOT show\n")
+    L.append("## 7. What this does NOT show\n")
     L.append("* The ladder refines **one** cell of the matrix. The other five are single "
              "unrefined grids and support no convergence claim.\n"
              "* The observed order of accuracy in §2.1 is reported and **not gated**, and may "
@@ -737,13 +1032,15 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
              "exceeds |Δβ| the agreement is only as good as the instrument.\n"
              "* Inviscid, calorically perfect, 2-D, sharp leading edge. No real-gas effects, "
              "no viscous interaction, no boundary layer.\n"
-             "* **The table is not sized by one mesh rule.** `main.rs` now defaults to "
-             "`wave_scaled` (wall-normal extent and resolution set from the exact wave so the "
-             "shock crosses a declared minimum row count), but every case whose JSON predates "
-             "that still runs under the superseded `legacy_clamped` rule, pinned in "
-             "`cases.tsv` so its committed numbers reproduce. The `sizing` column in §4 says "
-             "which is which. Comparing a `wave_scaled` case against a `legacy_clamped` one "
-             "compares two meshes as well as two flow conditions.\n")
+             "* **The whole table is now sized by one rule, which means every cell of the "
+             "matrix sits on an anisotropic mesh** — dx/dy from 1.0 to 5.1 — and none of "
+             "them is the square-cell mesh the pre-2026-12-05 records used. That is the point "
+             "(the detector needs the rows), but it does mean the matrix no longer contains a "
+             "square-cell case to compare against; the `aspect` arm in §7 is where "
+             "square cells are measured.\n"
+             "* **The `aspect` arm varies one knob at one flow condition.** It says what cell "
+             "aspect ratio does to the residual at M₁ = 5, θ = 20°, n_x = 64 and nowhere "
+             "else, and it is reported, not gated (README §5.3).\n")
     L.append("The full list, with the reasoning, is [README.md](README.md) §6. Read it "
              "before citing any number above.\n")
 
@@ -751,6 +1048,52 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
         fh.write("\n".join(L))
     print(f"wrote {os.path.join(HERE, 'RESULTS.md')}")
     return gate_ok, missing
+
+
+def _aspect_summary(arm: list[dict]) -> dict | None:
+    """Roll up the cell-aspect-ratio arm. Copies, counts and one slope; no physics.
+
+    `machine_level_threshold_dx_over_dy` is the SMALLEST dx/dy whose residual
+    floor fell below 1e-10 of its first-step value, and it is reported as a
+    threshold only when every rung above it did too and every rung below it did
+    not -- otherwise it is None and the arm did not find a clean threshold.
+    """
+    if not arm:
+        return None
+    a = [r["cell_aspect_dx_over_dy"] for r in arm]
+    f = [r["resid_floor"] for r in arm]
+    mach = [x for x, y in zip(a, f) if y < 1e-10]
+    not_mach = [x for x, y in zip(a, f) if y >= 1e-10]
+    clean = bool(mach) and bool(not_mach) and min(mach) > max(not_mach)
+    p = observed_order([int(round(x * 1000)) for x in a], f)
+    return dict(
+        note=("One flow condition (M1, theta, nx fixed), ny forced by --ny, so dx/dy is "
+              "the only variable. Reported, never gated (README 5.3). The 1e-10 cut that "
+              "defines `machine_level` is a declared reporting threshold, not a band."),
+        mach=arm[0]["mach"], theta_deg=arm[0]["theta_deg"], nx=arm[0]["nx"],
+        rungs=len(arm),
+        cell_aspect_dx_over_dy=a,
+        ny=[r["ny"] for r in arm],
+        shock_rows_crossed=[r["shock_rows_crossed"] for r in arm],
+        steps=[r["steps"] for r in arm],
+        resid_floor=f,
+        resid_floor_step=[r["resid_floor_step"] for r in arm],
+        resid_tail_geomean=[r["resid_tail_geomean"] for r in arm],
+        resid_tail_peak_to_peak_over_geomean=[
+            r["resid_tail_peak_to_peak_over_geomean"] for r in arm],
+        resid_tail_trend_dex_per_kstep=[r["resid_tail_trend_dex_per_kstep"] for r in arm],
+        resid_tail_scatter_dex=[r["resid_tail_scatter_dex"] for r in arm],
+        resid_tail=[r["resid_tail"] for r in arm],
+        beta_spread_deg=[r["beta_spread_deg"] for r in arm],
+        abs_beta_err_deg=[r["abs_beta_err_deg"] for r in arm],
+        verdicts=[r["verdict"] for r in arm],
+        resid_floor_monotone_in_aspect=all(y <= x for x, y in zip(f, f[1:])),
+        resid_floor_span=max(f) / min(f),
+        slope_log_floor_vs_log_aspect=(None if p is None else -p),
+        n_machine_level=len(mach),
+        machine_level_threshold_dx_over_dy=(min(mach) if clean else None),
+        highest_non_machine_level_dx_over_dy=(max(not_mach) if not_mach else None),
+    )
 
 
 def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
@@ -777,7 +1120,14 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             label=r["label"], group=r["group"], gated=r["group"] in ("matrix", "ladder"),
             mach=d["mach"], theta_deg=d["theta_deg"],
             theta_over_theta_max=d["theta_over_theta_max"],
-            mesh_sizing=d.get("mesh_sizing", "legacy_clamped"),
+            mesh_sizing=d.get("mesh_sizing", "unrecorded"),
+            ny_override=d.get("ny_override") or None,
+            resid_tail_geomean=run.get("resid_tail_geomean_over_resid0"),
+            resid_tail_peak_to_peak_over_geomean=run.get(
+                "resid_tail_peak_to_peak_over_geomean"),
+            resid_tail_trend_dex_per_kstep=resid_tail_fit(d)["trend_dex_per_kstep"],
+            resid_tail_scatter_dex=resid_tail_fit(d)["scatter_dex"],
+            resid_tail=limit_cycle_verdict(d)[0].replace("*", ""),
             shock_rows_crossed=rows_crossed(d),
             cell_aspect_dx_over_dy=d.get("cell_aspect_dx_over_dy"),
             nx=d["nx"], ny=d["ny"], n_cells=d["n_cells"], steps=run["steps"],
@@ -875,9 +1225,12 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             levels_with_beta_err_above_detector=sum(
                 1 for r in lad if r["beta_err_above_detector"]),
             levels_beta_withheld=sum(1 for r in lad if r["beta_withheld"]),
-            sizing=[r["mesh_sizing"] for r in lad],
+            cell_aspect_dx_over_dy=[r["cell_aspect_dx_over_dy"] for r in lad],
         ),
         probe=probe,
+        aspect_arm=_aspect_summary(sorted(
+            (r for r in rows if r["group"] == "aspect"),
+            key=lambda r: r["cell_aspect_dx_over_dy"] or 0.0)),
         cases=rows,
     )
     path = os.path.join(RESULTS, "summary.json")
@@ -1012,6 +1365,73 @@ def plot_case_detail(d: dict, out_name: str, title: str) -> None:
 
     fig.tight_layout(rect=[0, 0, 1, 0.955])
     out = os.path.join(PLOTS, out_name)
+    fig.savefig(out, dpi=130)
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
+def plot_aspect(found: dict, table: list[dict]) -> None:
+    """The cell-aspect-ratio arm: residual floor vs dx/dy, and the histories.
+
+    Two panels, because the claim has two halves: *how far down* the residual
+    goes (left) and *whether it is a cycle or a floor* (right).
+    """
+    plt, np = _mpl()
+    if plt is None:
+        return
+    arm = sorted((found[r["label"]] for r in table
+                  if r["group"] == "aspect" and r["label"] in found),
+                 key=lambda d: d["cell_aspect_dx_over_dy"])
+    if not arm:
+        return
+    os.makedirs(PLOTS, exist_ok=True)
+    fig, axes = plt.subplots(1, 2, figsize=(14.5, 5.8))
+    d0 = arm[0]
+    fig.suptitle(
+        f"bench_oblique_shock — cell-aspect-ratio arm at M₁ = {d0['mach']:g}, "
+        f"θ = {d0['theta_deg']:g}°, n_x = {d0['nx']}: only dx/dy changes "
+        f"(REPORTED, NOT GATED — README §5.3)", fontsize=12.5, y=0.99)
+
+    ax = axes[0]
+    a = [d["cell_aspect_dx_over_dy"] for d in arm]
+    f = [d["run"]["resid_min_over_resid0"] for d in arm]
+    fin = [d["run"]["resid_over_resid0"] for d in arm]
+    ax.plot(a, f, "o-", ms=7, lw=1.6, color="#1f77b4", label="min resid/resid₀ over the run")
+    ax.plot(a, fin, "s--", ms=5, lw=1.1, color="#ff7f0e", alpha=0.8,
+            label="resid/resid₀ at the final step")
+    ax.axhline(1e-10, color="crimson", ls=":", lw=1.3,
+               label="1e-10 reporting cut (declared, not a band)")
+    for x, y, d in zip(a, f, arm):
+        ax.annotate(f"n_y={d['ny']}", (x, y), textcoords="offset points",
+                    xytext=(0, -14), ha="center", fontsize=7.5, color="dimgray")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("cell aspect ratio dx/dy")
+    ax.set_ylabel("density residual, relative to first step")
+    ax.set_title("(a) how far down the residual goes", fontsize=10.5)
+    ax.grid(alpha=0.3, which="both")
+    ax.legend(fontsize=8)
+
+    ax = axes[1]
+    cmap = plt.get_cmap("viridis")
+    for k, d in enumerate(arm):
+        h = np.array(d.get("residual_history") or [])
+        if not len(h):
+            continue
+        ax.semilogy(h[:, 0] / d["run"]["steps"], h[:, 2], lw=1.2,
+                    color=cmap(k / max(1, len(arm) - 1)),
+                    label=f"dx/dy = {d['cell_aspect_dx_over_dy']:.2f} (n_y = {d['ny']})")
+    ax.axvspan(0.75, 1.0, color="orange", alpha=0.12,
+               label="last quarter (where the tail metrics are taken)")
+    ax.set_xlabel("fraction of the fixed step budget")
+    ax.set_ylabel("resid / resid₀")
+    ax.set_title("(b) a floor, or a limit cycle?\nevery rung gets the same settling time",
+                 fontsize=10.5)
+    ax.grid(alpha=0.3, which="both")
+    ax.legend(fontsize=7.5, loc="lower left")
+
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    out = os.path.join(PLOTS, "aspect.png")
     fig.savefig(out, dpi=130)
     plt.close(fig)
     print(f"wrote {out}")
@@ -1236,6 +1656,7 @@ def main() -> int:
             f"({landed['n_cells']} cells), fixed {landed['steps_budget']}-step budget")
     plot_matrix(found, table)
     plot_ladder(found, table)
+    plot_aspect(found, table)
     det = [r for r in table if r["group"] == "detach" and r["label"] in found]
     if det:
         d = found[det[0]["label"]]
@@ -1255,7 +1676,7 @@ def main() -> int:
         checks, verdict = judge(d)
         bad = ",".join(c["id"] for c in checks if c["ok"] is False) or "-"
         wh = ",".join(c["id"] for c in checks if c["ok"] is None)
-        tag = "PROBE" if r["group"] == "detach" else "gated"
+        tag = {"detach": "PROBE", "aspect": "ARM"}.get(r["group"], "gated")
         beta = ("withheld" if verdict == WITHHELD
                 else f"{d['error']['beta_deg']:+.4f}°")
         rows_c = rows_crossed(d)
@@ -1263,7 +1684,7 @@ def main() -> int:
               f"{n_pass(checks)}/{n_scored(checks)}  Δβ={beta:>9s}  "
               f"spread={d['measured']['beta_deg_extraction_spread']:.3f}°  "
               f"rows={rows_c:.1f}  "
-              f"sizing={d.get('mesh_sizing', 'legacy_clamped')}  "
+              f"dx/dy={d.get('cell_aspect_dx_over_dy', float('nan')):.2f}  "
               f"failed={bad}" + (f"  withheld={wh}" if wh else ""))
     n_wh = sum(1 for r in table
                if r["label"] in found and r["group"] in ("matrix", "ladder")

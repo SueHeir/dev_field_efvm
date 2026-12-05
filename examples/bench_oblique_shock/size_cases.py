@@ -32,22 +32,29 @@ general form above is what is used now, because the `wave_scaled` mesh rule
 (see `mesh_size`) makes dy < dx = dz and the collapsed form would then
 over-predict dt by up to ~2x.
 
-## The mesh rule, and why the M = 5 column is sized differently
+## The mesh rule, and the cell-aspect-ratio arm
 
-Attempt 5's mesh rule clamped the wall-normal extent at `0.30*LX` with a 24-row
-floor and tied `dy = dx`.  At M1 = 5 the wave is shallow enough that both matrix
-cases landed on that floor, so the exact shock climbed only ~6.3 cell rows
+Attempts 1-5's mesh rule clamped the wall-normal extent at `0.30*LX` with a
+24-row floor and tied `dy = dx`.  At M1 = 5 the wave is shallow enough that both
+matrix cases landed on that floor, so the exact shock climbed only ~6.3 cell rows
 across the beta fit window and the column detector's own spread (1.012 deg and
 1.064 deg) came out 4x *larger* than band B1 (0.25 deg): the B1 verdict there
 measured the instrument, not the solver.
 
-`main.rs` now defaults to a `wave_scaled` rule that sizes `ly` from the exact
+`main.rs` now has exactly ONE rule, `wave_scaled`: it sizes `ly` from the exact
 wave slope with no clamp and picks `ny` from a declared minimum row crossing
-(32 rows; see README section 5.2), which the slope cancels out of.  Every case
-already on record was run under the old rule, so this table pins
-`--mesh-sizing legacy-clamped` on each of them -- their committed JSONs stay
-reproducible to the bit by the code in the tree -- and `wave_scaled` on the two
-M1 = 5 cases, which is the column this attempt re-runs.
+(32 rows; see README section 5.2), which the slope cancels out of.  The clamped
+rule is gone from the tree, so every case in this table is sized by the one rule
+and `cases.tsv` no longer carries a per-case sizing column.
+
+The `aspect` group is the one exception to "ny comes from the rule", and it is
+not a different rule: it forces `ny` directly with `--ny`, which varies
+`dx/dy = ny*dx/ly` at fixed (M1, theta, n_x) -- `ly` does not move -- so it is a
+controlled sweep of cell aspect ratio.  It exists to test whether wall-normal
+stretching is what drove the M1 = 5 density residual to 1.9e-14 where every
+square-cell case floors on a ~1e-4 limit cycle (README section 6 weakness 3).
+Its coarsest rungs are deliberately under-resolved for the beta detector; their
+beta is withheld by the section 5.2 rule, and the residual is what they are for.
 
 Writes `cases.tsv`, which `run_matrix.sh` consumes.  Nothing downstream picks a
 step count or a cap of its own.
@@ -69,13 +76,13 @@ RHO_INF = 1.225
 LX = 1.0
 CFL = 0.4
 
-# main.rs's two mesh rules, mirrored here only to predict cell counts and dt.
+# main.rs's mesh rule, mirrored here only to predict cell counts and dt.
 # Any change must be made in both places; `assert_mesh_matches_committed()`
-# below checks the legacy branch against every committed JSON.
+# below checks this mirror against every committed JSON.
 LY_FACTOR = 1.30
-LEGACY_LY_LO, LEGACY_LY_HI, LEGACY_NY_FLOOR = 0.30, 1.20, 24
+NY_FLOOR = 24
 FIT_LO, FIT_HI = 0.25, 0.85
-MIN_SHOCK_ROWS = 32.0     # the declared row crossing for `wave_scaled`
+MIN_SHOCK_ROWS = 32.0     # the declared row crossing
 
 
 # ── Anderson2006 2nd ed. Eq. (2.16), theta(beta; M) ────────────────────────────
@@ -129,53 +136,63 @@ SEC_PER_CELL_STEP = landed["run"]["wall_secs"] / (LANDED_STEPS * LANDED_CELLS)
 A_INF = math.sqrt(GAMMA * P_INF / RHO_INF)
 
 
-def mesh_size(mach, theta_deg, nx, sizing, min_shock_rows=MIN_SHOCK_ROWS):
+def mesh_size(mach, theta_deg, nx, ny_override=None, min_shock_rows=MIN_SHOCK_ROWS):
     """main.rs's `size_mesh`, mirrored. Returns (ny, ly, dy, rows_crossed)."""
     th = math.radians(theta_deg)
     slope = math.tan(beta_weak(mach, th) - th)
     dx = LX / nx
-    if sizing == "legacy_clamped":
-        ly_target = min(max(LY_FACTOR * LX * slope, LEGACY_LY_LO * LX), LEGACY_LY_HI * LX)
-        ny = max(int(round(ly_target / dx)), LEGACY_NY_FLOOR)
-        ly, dy = ny * dx, dx
-    elif sizing == "wave_scaled":
-        ly = LY_FACTOR * LX * slope
+    ly = LY_FACTOR * LX * slope
+    if ny_override is not None:
+        ny = ny_override
+    else:
         ny_rows = math.ceil(min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO))
         # ceil, not round: see the comment on main.rs's `size_mesh`.
-        ny = max(ny_rows, math.ceil(ly / dx - 1e-9), LEGACY_NY_FLOOR)
-        dy = ly / ny
-    else:
-        raise SystemExit(f"unknown sizing {sizing!r}")
+        ny = max(ny_rows, math.ceil(ly / dx - 1e-9), NY_FLOOR)
+    dy = ly / ny
     return ny, ly, dy, slope * (FIT_HI - FIT_LO) * LX / dy
 
 
-def predict_dt(mach, theta_deg, nx, sizing):
+def predict_dt_for_dy(mach, theta_deg, nx, dy):
     """cfd_solver's inviscid CFL, summed over axes, at the freestream state.
 
-    dz = dx: the mesh is one cell deep with bounds_hi[2] = dx.
+    dz = dx: the mesh is one cell deep with bounds_hi[2] = dx.  Takes `dy`
+    rather than a sizing rule so that the self-check below can be run against
+    the landed JSON's own RECORDED mesh -- that run predates the rule in this
+    tree and there is deliberately no code here that reproduces it.
     """
     th = math.radians(theta_deg)
     v1 = mach * A_INF
     dx = LX / nx
-    _ny, _ly, dy, _rows = mesh_size(mach, theta_deg, nx, sizing)
     lam = ((v1 * math.cos(th) + A_INF) / dx
            + (v1 * math.sin(th) + A_INF) / dy
            + A_INF / dx)
     return CFL / lam
 
 
-def predict_steps(mach, theta_deg, nx, sizing, t_ft=T_FT):
-    """Steps to give this case the same `t_ft` streamwise flow-throughs."""
+def predict_dt(mach, theta_deg, nx, ny_override=None):
+    _ny, _ly, dy, _rows = mesh_size(mach, theta_deg, nx, ny_override)
+    return predict_dt_for_dy(mach, theta_deg, nx, dy)
+
+
+def steps_for_dt(mach, theta_deg, dt, t_ft=T_FT):
     th = math.radians(theta_deg)
     t_flow_through = LX / (mach * A_INF * math.cos(th))
-    return t_ft * t_flow_through / predict_dt(mach, theta_deg, nx, sizing)
+    return t_ft * t_flow_through / dt
+
+
+def predict_steps(mach, theta_deg, nx, ny_override=None, t_ft=T_FT):
+    """Steps to give this case the same `t_ft` streamwise flow-throughs."""
+    return steps_for_dt(mach, theta_deg, predict_dt(mach, theta_deg, nx, ny_override), t_ft)
 
 
 # ── self-check: the dt model must reproduce the landed run ────────────────────
-pred = predict_steps(landed["mach"], landed["theta_deg"], landed["nx"], "legacy_clamped")
+# Fed the landed run's own recorded mesh (dy = ly/ny, square there), because the
+# rule that produced it has been retired and nothing in this tree re-derives it.
+LANDED_DY = landed["ly"] / landed["ny"]
+_landed_dt = predict_dt_for_dy(landed["mach"], landed["theta_deg"], landed["nx"], LANDED_DY)
+pred = steps_for_dt(landed["mach"], landed["theta_deg"], _landed_dt)
 assert abs(pred - LANDED_STEPS) < 1.0, f"dt model predicts {pred}, landed ran {LANDED_STEPS}"
-pred_t = LANDED_STEPS * predict_dt(landed["mach"], landed["theta_deg"], landed["nx"],
-                                   "legacy_clamped")
+pred_t = LANDED_STEPS * _landed_dt
 assert abs(pred_t / landed["run"]["sim_time"] - 1.0) < 1e-4, (pred_t, landed["run"]["sim_time"])
 
 # The collapsed square-cell form of the same rule, kept as an independent check
@@ -183,63 +200,88 @@ assert abs(pred_t / landed["run"]["sim_time"] - 1.0) < 1e-4, (pred_t, landed["ru
 _th = math.radians(landed["theta_deg"])
 _collapsed = (T_FT * (landed["nx"] / CFL)
               * (math.cos(_th) + math.sin(_th) + 3.0 / landed["mach"]) / math.cos(_th))
+assert abs(LANDED_DY - LX / landed["nx"]) < 1e-15, "the landed mesh was square"
 assert abs(_collapsed - pred) < 1e-6, (_collapsed, pred)
 
 
-# ── self-check: the legacy mesh rule must reproduce every committed mesh ──────
+# ── self-check: the mesh rule must reproduce every committed mesh ────────────
+# The ONE record it cannot is `onepoint_m3_t20_n64.json`, the landed PR #31 gate:
+# it was produced under the superseded clamped rule, which this tree no longer
+# contains, so it is skipped by label with that said out loud rather than
+# silently tolerated.  Its two inherited numbers (T_ft and s/cell-step) do not
+# depend on the mesh rule.
+PRE_FIX_RECORDS = {"onepoint_m3_t20_n64"}
+
+
 def assert_mesh_matches_committed():
-    """Every JSON in results/ was run under one of the two rules. Re-derive its
-    (ny, ly, dy) here and insist on an exact match, so this script and main.rs
-    cannot drift apart silently."""
+    """Re-derive (ny, ly, dy) for every JSON in results/ and insist on an exact
+    match, so this script and main.rs cannot drift apart silently."""
     import glob
-    n = 0
+    n = skipped = 0
     for path in sorted(glob.glob(os.path.join(HERE, "results", "*.json"))):
-        if os.path.basename(path) == "summary.json":
+        label = os.path.basename(path)[:-5]
+        if label == "summary":
             continue
         with open(path) as fh:
             d = json.load(fh)
-        sizing = d.get("mesh_sizing", "legacy_clamped")
-        ny, ly, dy, _rows = mesh_size(d["mach"], d["theta_deg"], d["nx"], sizing)
-        assert ny == d["ny"], f"{path}: ny {ny} != {d['ny']} ({sizing})"
+        if label in PRE_FIX_RECORDS or d.get("mesh_sizing") != "wave_scaled":
+            skipped += 1
+            continue
+        over = d.get("ny_override") or None
+        ny, ly, dy, _rows = mesh_size(d["mach"], d["theta_deg"], d["nx"], over)
+        assert ny == d["ny"], f"{path}: ny {ny} != {d['ny']} (ny_override={over})"
         assert abs(ly / d["ly"] - 1.0) < 1e-9, f"{path}: ly {ly} != {d['ly']}"
         if "dy" in d:
             assert abs(dy / d["dy"] - 1.0) < 1e-9, f"{path}: dy {dy} != {d['dy']}"
         n += 1
-    print(f"mesh rule reproduces {n} committed case mesh(es) exactly")
+    print(f"mesh rule reproduces {n} committed case mesh(es) exactly "
+          f"({skipped} pre-fix record(s) skipped: {sorted(PRE_FIX_RECORDS)})")
 
 
 assert_mesh_matches_committed()
 
 # ── the declared case table ───────────────────────────────────────────────────
-# group        label                 M     theta_deg  nx
+# group        label                 M     theta_deg  nx    ny_override
 #
-# `sizing` is per case, and deliberately not uniform.  `wave_scaled` is main.rs's
-# default and the fixed rule; `legacy_clamped` is pinned on every case whose JSON
-# is already committed, so that re-running it reproduces the committed numbers
-# bit-for-bit rather than quietly replacing them with a different mesh.  Only the
-# M1 = 5 column -- the column whose detector the floor starved -- moves to the
-# fixed rule here.  Migrating the rest of the matrix and the ladder onto
-# `wave_scaled` means re-running and re-reporting them, which is a goal of its
-# own (see README section 6 weakness 4).
+# There is one mesh rule, so there is no per-case sizing column any more.  The
+# `aspect` group forces `ny` with `--ny` instead of taking it from the declared
+# row count; that is a knob on the SAME rule (`ly` is unchanged), not a second
+# rule, and it is the controlled cell-aspect-ratio sweep of README section 6
+# weakness 3.
 CASES = []
 for mach in (2.0, 3.0, 5.0):
     for th in (10.0, 20.0):
-        sizing = "wave_scaled" if mach == 5.0 else "legacy_clamped"
-        CASES.append(("matrix", f"matrix_m{mach:g}_t{th:g}_n64", mach, th, 64, sizing))
+        CASES.append(("matrix", f"matrix_m{mach:g}_t{th:g}_n64", mach, th, 64, None))
 for nx in (64, 96, 128, 192):
-    CASES.append(("ladder", f"ladder_m3_t20_n{nx:03d}", 3.0, 20.0, nx, "legacy_clamped"))
+    CASES.append(("ladder", f"ladder_m3_t20_n{nx:03d}", 3.0, 20.0, nx, None))
 
 # the ONE near-detachment point: M = 3 (same Mach as the gated point, so theta
 # is the only thing that changed), at theta/theta_max = 0.98.  Rounded to 0.01
 # deg so the number in the label is the number run.
 _, th_max_3 = detachment(3.0)
 TH_ND = round(math.degrees(th_max_3) * 0.98, 2)
-CASES.append(("detach", f"detach_m3_t{TH_ND:g}_n64", 3.0, TH_ND, 64, "legacy_clamped"))
+CASES.append(("detach", f"detach_m3_t{TH_ND:g}_n64", 3.0, TH_ND, 64, None))
+
+# ── the cell-aspect-ratio arm ────────────────────────────────────────────────
+# Fixed (M1 = 5, theta = 20 deg, n_x = 64) -- the cell whose residual fell to
+# 1.9e-14 on the rule's own mesh -- with `ny` forced to six values spanning
+# dx/dy = 1 (square, which is what every pre-fix case ran) to dx/dy = 10.  The
+# rule's own choice (ny = 70, dx/dy = 4.87) is one of the six by construction,
+# so the arm contains the observation it is testing.
+ASPECT_M, ASPECT_TH, ASPECT_NX = 5.0, 20.0, 64
+_, _ly_a, _, _ = mesh_size(ASPECT_M, ASPECT_TH, ASPECT_NX)
+_ny_rule, _, _, _ = mesh_size(ASPECT_M, ASPECT_TH, ASPECT_NX)
+# ny for a target dx/dy: dx/dy = ny*dx/ly  =>  ny = round(target * ly / dx).
+ASPECT_NYS = sorted({max(8, int(round(t * _ly_a * ASPECT_NX / LX))) for t in (1.0, 2.0, 3.0, 7.0, 10.0)}
+                    | {_ny_rule})
+for ny_f in ASPECT_NYS:
+    CASES.append(("aspect", f"aspect_m5_t20_n64_ny{ny_f:03d}", ASPECT_M, ASPECT_TH,
+                  ASPECT_NX, ny_f))
 
 rows = []
-for group, label, mach, th, nx, sizing in CASES:
-    steps = int(math.ceil(predict_steps(mach, th, nx, sizing)))
-    ny, _ly, _dy, rows_crossed = mesh_size(mach, th, nx, sizing)
+for group, label, mach, th, nx, ny_over in CASES:
+    steps = int(math.ceil(predict_steps(mach, th, nx, ny_over)))
+    ny, _ly, _dy, rows_crossed = mesh_size(mach, th, nx, ny_over)
     cells = nx * ny
     est = SEC_PER_CELL_STEP * steps * cells
     # Hard per-case wall-clock cap: 8x the predicted cost, floor 60 s.  Generous
@@ -251,7 +293,8 @@ for group, label, mach, th, nx, sizing in CASES:
     rows.append(
         dict(
             group=group, label=label, mach=mach, theta_deg=th, nx=nx, ny=ny,
-            cells=cells, steps=steps, est_secs=est, cap_secs=cap, sizing=sizing,
+            cells=cells, steps=steps, est_secs=est, cap_secs=cap,
+            ny_override=ny_over, aspect=(LX / nx) / _dy,
             rows_crossed=rows_crossed,
             beta_deg=math.degrees(beta), theta_over_theta_max=th / math.degrees(thm),
         )
@@ -262,22 +305,26 @@ with open(out, "w") as fh:
     fh.write("# generated by size_cases.py from results/onepoint_m3_t20_n64.json\n")
     fh.write(f"# T_ft = {T_FT:.6f} streamwise flow-throughs (the landed run's recorded settling budget)\n")
     fh.write(f"# cost model = {SEC_PER_CELL_STEP:.6e} s per cell-step (landed wall_secs on Elizabeths-Mac-Mini)\n")
-    fh.write(f"# sizing: wave_scaled = main.rs default, >= {MIN_SHOCK_ROWS:g} wall-normal rows "
-             f"crossed; legacy_clamped = the rule the committed JSONs were run under\n")
-    fh.write("group\tlabel\tmach\ttheta_deg\tnx\tsteps\tcap_secs\tsizing\n")
+    fh.write(f"# one mesh rule: ly = {LY_FACTOR:g}*LX*tan(beta-theta), ny from the declared "
+             f">= {MIN_SHOCK_ROWS:g} wall-normal rows crossed, dy = ly/ny <= dx\n")
+    fh.write("# ny_override: '-' = ny from the rule; an integer = --ny N, the cell-aspect-ratio arm\n")
+    fh.write("group\tlabel\tmach\ttheta_deg\tnx\tsteps\tcap_secs\tny_override\n")
     for r in rows:
-        fh.write(f"{r['group']}\t{r['label']}\t{r['mach']:g}\t{r['theta_deg']:g}\t{r['nx']}\t{r['steps']}\t{r['cap_secs']}\t{r['sizing']}\n")
+        over = "-" if r["ny_override"] is None else str(r["ny_override"])
+        fh.write(f"{r['group']}\t{r['label']}\t{r['mach']:g}\t{r['theta_deg']:g}\t{r['nx']}\t{r['steps']}\t{r['cap_secs']}\t{over}\n")
 
 w = 0.0
 print(f"T_ft = {T_FT:.6f} flow-throughs; cost = {SEC_PER_CELL_STEP:.4e} s/cell-step")
-print(f"{'group':7} {'label':26} {'M':>4} {'theta':>7} {'nx':>4} {'ny':>4} {'cells':>6} "
-      f"{'steps':>7} {'beta':>8} {'th/thmax':>8} {'rows':>6} {'est_s':>8} {'cap_s':>6} sizing")
+print(f"{'group':7} {'label':28} {'M':>4} {'theta':>7} {'nx':>4} {'ny':>4} {'cells':>6} "
+      f"{'steps':>7} {'beta':>8} {'th/thmax':>8} {'rows':>6} {'dx/dy':>6} {'est_s':>8} "
+      f"{'cap_s':>6} ny_override")
 for r in rows:
     w += r["est_secs"]
-    print(f"{r['group']:7} {r['label']:26} {r['mach']:4g} {r['theta_deg']:7g} {r['nx']:4d} "
+    print(f"{r['group']:7} {r['label']:28} {r['mach']:4g} {r['theta_deg']:7g} {r['nx']:4d} "
           f"{r['ny']:4d} {r['cells']:6d} {r['steps']:7d} {r['beta_deg']:8.3f} "
-          f"{r['theta_over_theta_max']:8.3f} {r['rows_crossed']:6.1f} {r['est_secs']:8.1f} "
-          f"{r['cap_secs']:6d} {r['sizing']}")
+          f"{r['theta_over_theta_max']:8.3f} {r['rows_crossed']:6.1f} {r['aspect']:6.3f} "
+          f"{r['est_secs']:8.1f} {r['cap_secs']:6d} "
+          f"{'-' if r['ny_override'] is None else r['ny_override']}")
 print(f"\n{len(rows)} cases, predicted total {w:.0f} s serial "
       f"({w/60:.1f} min) on Elizabeths-Mac-Mini-class hardware")
 print(f"wrote {out}")

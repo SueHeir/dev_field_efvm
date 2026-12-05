@@ -49,9 +49,9 @@ col2 = '''analytical (Anderson2006 2nd ed. Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8
 # col3 is NOT run through the value formatter by registry.py, so it carries no
 # placeholders: every count in it is also stated, and read from the JSONs, in
 # `result` below, where a drift would show.
-col3 = '''full (10 gated cases: a Mach-theta matrix at one resolution + a 4-level grid ladder on one point; + 1 near-detachment probe, not gated)'''
+col3 = '''full (10 gated cases: a Mach-theta matrix at one resolution + a 4-level grid ladder on one point; + 1 near-detachment probe and a 6-rung cell-aspect-ratio arm, neither gated)'''
 evidence = "json"
-result = '''{verdict} — {gates.in_band}/{gates.total} JSON-recorded bands on the WORST of {gate_cases:g} gated cases, and {cases_all_pass:g}/{gate_cases:g} cases met all 8 (sweep.py gates an 8th band per case, B5, which it recomputes from β and does not store). B1/B5 are WITHHELD rather than scored on any case whose β detector spread exceeds the band, with no β quoted (README §5.2, declared before the M₁=5 re-run): **{n_withheld:g} of {gate_cases:g}** gated cases are in that state, so the β figures here cover the **{n_beta_scored:g}** whose β was SCORED. Worst scored Δβ is {worst_beta:+.4f}° (band {worst_beta.band:g}°) at M₁={worst_mach:g}, θ={worst_theta:g}°, whose own detector spread is {worst_spread:.3f}°; **{n_above_detector:g}** scored cases have Δβ above their own detector spread. MESH FIX: the β error bar is set by how many wall-normal cell rows the exact wave crosses the fit window, and the old clamped rule left M₁=5 on a 24-row floor at {m5_rows_old} rows with a detector spread of {m5_spread_old}° — 4× the band. The M₁=5 column is re-run here on a wave-scaled mesh at **{m5_rows:.1f} rows**, where its spread is **{m5_spread_t10:.4f}°/{m5_spread_t20:.4f}°**; the fewest rows on any gated case is now {min_rows:.1f} (README §6 weakness 4). Worst jump errors {worst_p:+.3f}% / {worst_rho:+.3f}% / {worst_m2:+.3f}% (band {worst_p.band:g}%). LADDER n_x {ladder_coarse:g}→{ladder_fine:g}: |Δβ| down to {finest_beta:.4f}° but the detector spread falls to {finest_spread:.4f}° with it, so the observed order is REPORTED NOT GATED; the residual floor gets **{floor_ratio:.1f}× WORSE** ({coarse_floor:.2e}→{fine_floor:.2e}) because the leading-edge corner has no length scale to refine. PROBE at θ/θ_max={probe_ratio:.2f}: {probe_bands:g}/8 bands, Δβ {probe_beta:+.4f}°, NOT part of the gate (README §5.1, declared before it ran) and its β was still rising at the budget's end. MESH-ALIGNED WALL — nothing here tests staircased or cut-cell geometry, at any resolution.'''
+result = '''{verdict} — {gates.in_band}/{gates.total} JSON-recorded bands on the WORST of {gate_cases:g} gated cases, and {cases_all_pass:g}/{gate_cases:g} cases met all 8 (sweep.py gates an 8th band per case, B5, which it recomputes from β and does not store). B1/B5 are WITHHELD rather than scored on any case whose β detector spread exceeds the band, with no β quoted (README §5.2, declared before the M₁=5 re-run): **{n_withheld:g} of {gate_cases:g}** gated cases are in that state, so the β figures here cover the **{n_beta_scored:g}** whose β was SCORED. Worst scored Δβ is {worst_beta:+.4f}° (band {worst_beta.band:g}°) at M₁={worst_mach:g}, θ={worst_theta:g}°, whose own detector spread is {worst_spread:.3f}°; **{n_above_detector:g}** scored cases have Δβ above their own detector spread. MESH DEFECT RETIRED: the β error bar is set by how many wall-normal cell rows the exact wave crosses the fit window, and the old clamped rule (ly clamped at 0.30*Lx, ny floored at 24, dy = dx) left M₁=5 at {m5_rows_old} rows with a detector spread of {m5_spread_old}° — 4× the band. That rule is now DELETED from main.rs, sweep.py and cases.tsv: there is one rule, no --mesh-sizing flag and no per-case sizing column, and ALL ELEVEN matrix/ladder/probe cases were re-run on it (attempt 6 had migrated only the two M₁=5 cases). Measured: every gated case now crosses **{min_rows:.1f} rows** and the worst detector spread over the whole gated table is **{worst_gated_spread:.4f}°**, {worst_gated_spread.band:g}°-band — against 0.002°–1.064° before; `n_cases_spread_exceeds_b1_band` is **0 of {gate_cases:g}**, so §5.2 withholds nothing on the gated table (it withholds exactly one case in the whole run: the dx/dy≈1 arm rung, chosen to trip it). M₁=5 spreads are {m5_spread_t10:.4f}°/{m5_spread_t20:.4f}°. Worst jump errors {worst_p:+.3f}% / {worst_rho:+.3f}% / {worst_m2:+.3f}% (band {worst_p.band:g}%). LADDER n_x {ladder_coarse:g}→{ladder_fine:g}, now all four on one rule: |Δβ| down to {finest_beta:.4f}° but the detector spread falls to {finest_spread:.4f}° with it, so **the ladder STILL does not measure an order of accuracy in β** — only **{n_above_detector:g} of {gate_cases:g}** gated cases have |Δβ| above their own detector spread, so the slope (p=0.68 for |Δβ| against p=3.13 for the spread) is a slope of the instrument's floor and is recorded as a negative result, not quoted as a rate. ρ₂/ρ₁ (p=1.72) and M₂ (p=2.30) do converge; p₂/p₁ does not (p=-1.08, both values ~1e-5 and three orders inside B2). The ladder's residual floor spans {coarse_floor:.2e}→{fine_floor:.2e} ({floor_ratio:.1f}×) but is NO LONGER MONOTONE in n_x, so attempt 5's clean "13.5x worse with refinement" is WITHDRAWN. ASPECT ARM (6 rungs, M₁=5/θ=20°/n_x=64, ny forced so dx/dy spans 0.97–10.0, everything else fixed; README §5.3, reported not gated): asks whether wall-normal stretching suppresses the ~1e-4 residual limit cycle. **ANSWER: NO.** The floor is not monotone in dx/dy, only {aspect_n_machine:g} of {aspect_rungs:g} rungs reached machine level, and that one rung is the mesh rule's own choice (dx/dy=4.87, floor 1.9e-14, reproduced to the digit under two labels); the log-log slope is -2.98 with it and -0.76 without. So the 1.9e-14 is a property of ONE mesh, unexplained, and recorded as unexplained. A last-quarter trend/scatter decomposition further shows only 2 of 11 gated/probe cases are on an actual limit cycle, 5 were still falling at the budget's end — so "the residual floors on a limit cycle" is true of some cases and not others. PROBE at θ/θ_max={probe_ratio:.2f}: {probe_bands:g}/8 bands, Δβ {probe_beta:+.4f}°, NOT part of the gate (README §5.1, declared before it ran); on the fixed mesh its density residual reached its minimum on the very LAST step and its last-quarter trend is still falling at -0.14 dex/kstep, and the wave took 49% of the budget to first come inside band B1 at all, so it is the least settled case in the table. MESH-ALIGNED WALL — nothing here tests staircased or cut-cell geometry, at any resolution.'''
 
 [row.verdict]
 kind = "bands"
@@ -209,11 +209,6 @@ path = "probe.bands_passed"
 gated = false
 
 # ── the mesh fix: read from the two re-run M1 = 5 JSONs ──────────────────────
-[row.value.m5_rows]
-file = "results/matrix_m5_t10_n64.json"
-path = "shock_rows_crossed"
-gated = false
-
 [row.value.m5_spread_t10]
 file = "results/matrix_m5_t10_n64.json"
 path = "measured.beta_deg_extraction_spread"
@@ -233,3 +228,26 @@ text = "6.3"
 [row.quote.m5_spread_old]
 file = "README.md"
 text = "1.012"
+
+# ── the whole-table spread, and the cell-aspect-ratio arm ────────────────────
+[row.value.worst_gated_spread]
+file = "results/summary.json"
+path = "worst_gated.beta_spread_deg"
+band_py = "sweep.py:BAND_BETA_DEG"
+gated = false
+
+[row.agg.aspect_rungs]
+file = "results/summary.json"
+list = "cases"
+op = "count"
+where = { group = "aspect" }
+
+[row.value.aspect_n_machine]
+file = "results/summary.json"
+path = "aspect_arm.n_machine_level"
+gated = false
+
+[row.check.aspect_floor_monotone]
+file = "results/summary.json"
+path = "aspect_arm.resid_floor_monotone_in_aspect"
+equals = false
