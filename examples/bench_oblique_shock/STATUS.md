@@ -347,3 +347,273 @@ uses. So the merge was not taken on trust:
 `results_recheck/` was deleted afterwards, locally and on the Mac: it is
 evidence that the committed numbers reproduce, not a second set of results to
 commit.
+
+---
+
+# Attempt 6 — `cfd-efvm-oblique-shock-m5-row-floor` (2026-12-05)
+
+Written **before the first build of this attempt**, as the rule above requires,
+and updated in place as each stage lands.
+
+## What this attempt is
+
+Attempt 5 landed a 10-case gate and, in the same breath, published the reason
+two of those ten cases do not mean what a PASS looks like
+(README §6 weakness 4). This attempt closes **that one defect** and nothing
+else.
+
+| | |
+|---|---|
+| the defect | `main.rs` sized the wall-normal extent as `clamp(1.30·Lx·tan(β−θ), 0.30·Lx, 1.20·Lx)` with `ny = max(round(ly/dx), 24)` and `dy = dx`. At M₁ = 5 the wave is shallow enough that **both** matrix cases land on the 24-row floor. |
+| the consequence, measured | the exact shock then climbs only **6.3** and **6.8** cell rows across the β fit window, and the β extraction's own spread over its declared settings is **1.012°** and **1.064°** against band B1's **0.25°**. The instrument error is 4× the band, so the B1 verdict at M₁ = 5 carries no information. |
+| the fix | `main.rs` gains a `wave_scaled` mesh rule (now the **default**): no clamp, `dy` untied from `dx`, and `ny` chosen from a **declared** minimum row crossing. Because `ly ∝ slope`, the slope cancels — `rows_crossed = (FIT_HI−FIT_LO)/LY_FACTOR · ny` — so one `ny` delivers the declared count at every (M₁, θ). **32 rows** declared, giving ny = 70 at n_x = 64. |
+| scope | **only the M₁ = 5 column is re-run.** M₁ = 2, M₁ = 3, the four ladder rungs and the probe are not touched: `cases.tsv` pins `--mesh-sizing legacy-clamped` on each of them, so their committed JSONs stay reproducible by the code in the tree instead of being silently replaced by a different mesh. |
+| bands | **B1 is not changed. No band is changed.** 0.25° stays 0.25°. |
+| what *is* new in the judging | README **§5.2**, fixed before the run: where the detector spread exceeds B1, B1 and B5 are recorded **WITHHELD** rather than scored, no β is quoted, and the spread and the row count reached are published in their place. A WITHHELD case is not a FAIL and not a pass. |
+| the deliverable | **the honest outcome either way.** If the resize drops the spread below 0.25°, the M₁ = 5 column becomes a real test of β and the numbers are reported. If it does not, M₁ = 5 is recorded WITHHELD with the measured spread and the row count reached, and no β is quoted. Both are a result. |
+
+## Why 32 rows, decided before running anything
+
+Not a guess, and not tuned to an answer. The twelve JSONs attempt 5 left on disk
+already contain the calibration — detector spread against rows crossed, over a
+4.8× range of resolutions and three Mach numbers:
+
+| rows crossed | 6.3 | 6.8 | 12.0 | 12.3 | 18.5 | 19.4 | 21.6 | 24.6 | 25.3 | 36.9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| detector spread (deg) | 1.012 | 1.064 | 0.141 | 0.175 | 0.028 | 0.108 | 0.054 | 0.020 | 0.140 | 0.002 |
+
+The observed envelope at ≥ 24 rows is 0.020°–0.140°, i.e. already inside B1 with
+≥ 1.8× of margin; at ≥ 36 rows it is 0.002°. 32 rows sits in the resolved part of
+that envelope and costs almost nothing (below). It also puts the shock's
+wall-normal advance at **0.84 rows per column** — near one row per column, where
+the per-column ridge positions give the least-squares fit a well-conditioned
+baseline instead of a near-constant. The legacy M₁ = 5 mesh advanced the shock
+**0.17 rows per column**, which is the defect in one number.
+
+This is a calibration of the *instrument* against data already on record, not a
+band. If the re-run's spread lands above 0.25° anyway, §5.2 withholds the value;
+the row target is not moved afterwards to rescue it.
+
+## The budget, measured before launching anything
+
+`size_cases.py` derives it, as before, and now has two new asserts: its mirror of
+**both** mesh rules must reproduce the `(ny, ly, dy)` of **every one of the
+twelve committed JSONs exactly**, and its generalised dt model must still
+reproduce the landed run's 8000 steps and collapse to the old `dx`-only form on a
+square mesh. (The solver's CFL *sums* per-axis speeds — `cfd_solver`'s
+`inviscid_lambda`, Langseth & LeVeque Eq. (60) — so once `dy < dx = dz` the old
+collapsed form over-predicts `dt` by up to ~2× and would under-fund the run.)
+
+| case | sizing | n_y | rows | steps | cells | predicted | cap |
+|---|---|---|---|---|---|---|---|
+| `matrix_m5_t10_n64` | `wave_scaled` | 70 | 32.3 | 11003 | 4480 | 28 s | 230 s |
+| `matrix_m5_t20_n64` | `wave_scaled` | 70 | 32.3 | 13953 | 4480 | 36 s | 290 s |
+
+Both get **the same 20.5918 streamwise flow-throughs** of settling time every
+other case got; the step counts rise only because `dt` falls with `dy`. Every
+other row of `cases.tsv` keeps the step count and cap it already had — checked,
+not assumed.
+
+## Hosts
+
+`mac-run --status` at the start of this attempt:
+
+```text
+mini-1   BAD   active=-/4 cargo -V failed/hung: timeout
+mini-2   OK    active=4/4
+```
+
+**mini-1 is still wedged** (`_dyld_start` launcher failure, recorded in the
+mac-fleet skill for 2026-12-04 and several sessions old), and mini-2 was
+saturated at 4/4 slots by other agents at launch. So the two-Mac split is
+unavailable again, and the two cases queue behind other work on **mini-2**. Said
+here rather than quietly moving the run to elizabeth-hpc, where the timing would
+not be comparable with the committed numbers.
+
+## Stage log
+
+Checked only once the stage has actually happened. Anything still unchecked when
+this file is read is, by construction, what did not happen.
+
+- [x] **U0** STATUS written, row target calibrated from the committed JSONs, before any build.
+- [x] **U1** `wave_scaled` / `legacy_clamped` mesh rules + `dy` threaded through the detector, the fit, the post-shock box and the field dump; `cargo check --release --bin bench_oblique_shock --tests` clean on elizabeth-hpc (job 7664).
+- [x] **U2** `size_cases.py` generalised; asserts 12/12 committed meshes and the landed step count; `cases.tsv` regenerated with the per-case `sizing` column, every non-M₅ row's steps and cap unchanged.
+- [x] **U3** README §5.2 (the withholding rule) and §6 weakness 4 fixed **before** the run; `sweep.py` implements §5.2 and was exercised against the committed JSONs (it withholds exactly `matrix_m5_t10_n64` and `matrix_m5_t20_n64`, and nothing else).
+- [x] **U4** release build + **17 unit tests, 17 passed, 0 failed** on mini-2 — and **17 passed, 0 failed** again on elizabeth-hpc (Linux x86_64, job 7791), so none of the new mesh-rule tolerances is aarch64-specific.
+- [x] **U5** `legacy-clamped` regression: `matrix_m3_t20_n64` re-run into `results_recheck/` and compared leaf-by-leaf with its committed JSON — **1239 of 1239 values identical**.
+- [x] **U6** the two M₁ = 5 cases re-run under `wave_scaled` on mini-2, one JSON each, no cap hit.
+- [x] **U7** `sweep.py` regenerated RESULTS.md, `results/summary.json` and all four plots; exit 0.
+- [x] **U8** committed and pushed.
+
+## Outcome — attempt 6
+
+**The resize worked, and by a margin that is not in doubt.** The β extraction
+spread at M₁ = 5 fell **below band B1**, so the column is now a test of its own
+quantity and nothing is withheld.
+
+| M₁ = 5, n_x = 64 | n_y | rows crossed | rise per column | detector spread | Δβ | fit columns (of 39 in window) |
+|---|---|---|---|---|---|---|
+| θ = 10°, before | 24 (floor) | 6.3 | 0.17 | 1.0115° | +0.0077° | 31, and one detector setting reported nothing |
+| θ = 10°, **after** | 70 | **32.3** | 0.84 | **0.0210°** | −0.0021° | **38 of 38, at all 11 settings** |
+| θ = 20°, before | 24 (floor) | 6.8 | 0.17 | 1.0645° | +0.2295° | 32, and one detector setting reported nothing |
+| θ = 20°, **after** | 70 | **32.3** | 0.84 | **0.0143°** | −0.0008° | **38 of 38, at all 11 settings** |
+
+* **Spread down 48× and 74×**, to **12× and 17× inside** the 0.25° band. The
+  instrument error no longer exceeds the band, which is the single thing this
+  goal was about. B1 was not touched.
+* **The column-count row is the mechanism, measured.** Before the fix the
+  detector rejected 8 and 7 of the 39 columns in the fit window, and its widest
+  half-window found too few columns to report at all — because the ridge sat
+  2.6 rows off the wall at the window's near end and the detector needs
+  `jstar ≥ half_win + 1`. After, every one of the 11 settings fits all 38
+  usable columns. That is why the spread collapsed.
+* **|Δβ| fell too**, to 0.0021° and 0.0008° (from 0.0077° and 0.2295°), and
+  `matrix_m5_t20_n64` went from the worst gated case — 92 % of the band — to the
+  best. This is the *less* informative number and is reported as such: both are
+  now far below their own detector spread, so the β agreement at M₁ = 5 is
+  unresolved-and-excellent rather than measured. The spread is still the error
+  bar, published beside the value, as §5.2 and §6 weakness 4 require.
+* **GATE: PASS, 10/10 gated cases, 8/8 bands each**, 0 withheld. The probe still
+  passes 8/8 and is still a probe. `sweep.py` exits 0.
+* **Nothing else moved.** `matrix_m3_t20_n64` was re-run under
+  `--mesh-sizing legacy-clamped` and compared leaf-by-leaf with its committed
+  JSON: **1239 of 1239 values identical** (only `run.wall_secs`, `host`, `arch`
+  and the four new schema-`/3` mesh fields excluded). The `dy` refactor — which
+  had to be right, because feeding `dx` twice would have returned `slope·dy/dx`
+  on a stretched mesh — moved no physics on a square mesh.
+* **Cost.** 27.9 s and 37.0 s on mini-2 against 28 s and 36 s predicted by
+  `size_cases.py`'s generalised dt model, so the anisotropic CFL prediction is
+  good to ~3 %. Both ended on `fixed_step_budget`; neither came near its
+  230 s / 290 s cap. Caps sized at 8× the prediction, as before.
+* **One thing worth noting for later.** `matrix_m5_t20_n64` on the new mesh
+  drove its density residual to **1.9e-14** of its first-step value at step
+  13139 of 13953 — machine level, not the 1e-4-ish limit cycle every
+  `legacy_clamped` case in the table sits on. That is a single observation and
+  is not gated or explained here; the corner singularity of §6 weakness 3 is
+  still there. Worth a look, and named as a follow-up.
+
+### Independent cross-check on a second architecture
+
+The two cases were also run on **elizabeth-hpc (Linux x86_64, job 7751)** from
+the same tree, into a scratch directory that was then deleted. β agrees with the
+mini-2 (aarch64) result to **3.4e-11°** on `matrix_m5_t10_n64` and **exactly**
+on `matrix_m5_t20_n64` and on the `legacy_clamped` regression case; the detector
+spreads agree to all six published digits. So the numbers reported here are not
+an artefact of one toolchain or one architecture. The host of record for the
+committed JSONs is **Elizabeths-Mac-Mini-2**, as `host`/`arch` in each file say.
+
+`results_recheck/` and `results_hpc/` were both deleted afterwards, locally and
+on the Mac: they are evidence that the committed numbers reproduce, not a second
+set of results to commit.
+
+### The new §5.2 machinery was proven to work in both directions
+
+A withholding rule that has never been seen to fire is as empty as a gate that
+has never been seen to fail, so both were forced on a scratch copy of this
+directory (never committed):
+
+| forced fault | printed | exit |
+|---|---|---|
+| a gated case's `error.beta_deg` pushed to 0.9° (band 0.25°) | that case **FAIL**, `failed=B1,B5` | **1** |
+| a gated case's `beta_deg_extraction_spread` pushed to 0.9° | that case **WITHHELD 6/6 scored, 2 withheld**; `⊘` in the B1 and B5 cells and in its β and Δβ cells; the headline says "the gate's claim is therefore about 9 cases, not 10" | **0** |
+
+The second row is §5.2 working as declared: no β printed, the spread and the
+32.3-row mesh printed in its place, the case counted as neither a pass nor a
+fail, and the exit code left as a failure detector. §5.2 also fired for real,
+before the re-run: `sweep.py` run against the *pre-fix* JSONs withheld exactly
+`matrix_m5_t10_n64` and `matrix_m5_t20_n64` and nothing else — which is the
+honest statement of what attempt 5's M₁ = 5 column was worth.
+
+### Hosts, again
+
+Everything ran on **mini-2**. mini-1 was `BAD` throughout (`_dyld_start`
+launcher wedge, still unfixed), and mini-2 was saturated at 4/4 slots by other
+agents for ~45 minutes before a slot freed, which is most of this attempt's
+wall-clock. The two-Mac split this track asks for was not available.
+
+### Re-checked on the merged tree
+
+`origin/main` moved **79 commits** under this attempt (the billig-standoff
+second rung, ausm_plus_up, the viscous-drag revalidation and others) and was
+merged here rather than left for the reviewer. One conflict, in
+`examples/VALIDATION.md`, where this branch's deletion of a stale duplicate
+`bench_oblique_shock` row landed at the same place main added
+`bench_ausm_plus_up`: resolved by keeping **both** of main's new rows
+byte-identical and applying only this branch's own deletion, so the index now
+holds exactly one `bench_oblique_shock` row — the regenerated one. No other
+benchmark's text was reordered, reformatted or edited. (`bench_stokes_first`
+appears three times in the index on main; that is another benchmark's entry and
+was deliberately left alone — reported as a follow-up.)
+
+On the merged tree: `cargo check --release --bin bench_oblique_shock --tests`
+**succeeds** (elizabeth-hpc, job 7795, exit code read directly and not through a
+pipe), `size_cases.py`'s twelve mesh asserts and its landed-step assert still
+hold, and `sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all
+four plots **byte-identically** with **exit 0**.
+
+### U9 — the whole result re-run from scratch on today's main, by a fresh process
+
+Attempt 6's work landed and pushed, but the process that did it was killed
+before it emitted a status line, so the goal came back round. Rather than
+assume the pushed branch was good, **everything above was re-derived from
+scratch** on a tree merged up to `origin/main` at `b502219`
+(`cfd-efvm-sedov-g5-per-step-band`), 17 commits further on than U8. That merge
+was **clean** — the sedov and cfl-consistency work touches
+`validation/manifest.toml` and `validation/run.sh` in sections this gate does
+not, and `examples/VALIDATION.md` did not conflict — so nothing had to be
+reconciled by hand this time.
+
+What was actually re-run, not re-read:
+
+* **The M₁ = 5 column was re-run end to end on mini-2** (`mac-run`, release,
+  merged tree, `OBLIQUE_OUT=results_recheck`, one JSON per case, each under the
+  `--max-secs` cap from `cases.tsv`) and compared **leaf by leaf** against the
+  committed JSONs: **1648 of 1648** values identical on `matrix_m5_t10_n64` and
+  **2035 of 2035** on `matrix_m5_t20_n64`, excluding only `run.wall_secs`,
+  `host` and `arch`. Both ended on `fixed_step_budget`; neither came near its
+  230 s / 290 s cap (39.0 s and 40.4 s wall on a mini-2 that was running three
+  other agents' jobs, against 27.9 s and 37.0 s committed — the physics output
+  is identical, only the wall-clock moved).
+* **Release build exit 0 and 17 unit tests, 17 passed, 0 failed** on mini-2
+  against the merged tree, including `legacy_rule_starves_the_detector_at_m5`,
+  `wave_scaled_delivers_the_declared_row_count`,
+  `legacy_rule_reproduces_the_committed_meshes` and
+  `fit_recovers_the_slope_on_an_anisotropic_mesh`.
+* **`size_cases.py` still reproduces all 12 committed meshes exactly** and
+  regenerates a `cases.tsv` identical to the committed one.
+* **`sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all four
+  PNGs byte-identically** (md5-checked, matplotlib 3.11.0) with **exit 0** and
+  **GATE: PASS, 10/10 gated, 0 withheld**.
+* **The six exact values of the M₁ = 5 column were recomputed from Eq. (2.16)
+  and the normal-shock relations by a separate implementation outside this
+  repo** and agree with `exact` in both JSONs to every published digit:
+  β 19.3760105162° / 29.8009155292°, M_{n,1} 1.6588308986 / 2.4849391349,
+  p₂/p₁ 3.043673275 / 7.037409588, ρ₂/ρ₁ 2.129891148 / 3.315417625,
+  T₂/T₁ 1.429027619 / 2.122631410, M₂ 3.999161930 / 3.022151647,
+  θ_max 41.117663° for both.
+* **The defect itself was re-derived arithmetically**, so the diagnosis is not
+  taken on trust either. At M₁ = 5, θ = 10°, `1.30·Lx·tan(β−θ) = 0.2147·Lx`,
+  which is **below** the old `0.30·Lx` floor, so `ly` was clamped *up* to
+  `0.30·Lx`, `ny = max(round(0.30/0.015625), 24) = 24` hit the floor, `dy = dx`,
+  and the wave crossed `0.1651·0.60/0.015625 = 6.34` rows. Under `wave_scaled`,
+  `dy = 1.30·0.1651/70 = 3.0665e-3` and the wave crosses
+  `(0.85−0.25)/1.30·70 = 32.31` rows — slope-free, as §5.2's derivation claims.
+* **Both failure paths were forced again on scratch copies** (never committed),
+  because a withholding rule nobody has seen fire is worth nothing: pushing
+  `error.beta_deg` to 0.9° printed that case **FAIL 7/8 failed=B1** and exited
+  **1**; pushing `beta_deg_extraction_spread` to 0.9° printed
+  **WITHHELD 6/6 scored, 2 withheld**, `⊘` in the B1/B5/β/Δβ cells, the
+  "claim is therefore about 9 cases, not 10" headline, and exited **0**.
+
+`results_recheck/` and both scratch copies were deleted afterwards: they are
+evidence that the committed numbers reproduce, not a second set of results.
+
+**Nothing in the attempt-6 outcome above changed as a result of this re-check.**
+The M₁ = 5 detector spread is 0.0210° and 0.0143° against B1's 0.25°, from
+32.3 crossed rows at ny = 70 — so the resize did what the goal asked, and the
+column is a test of its own quantity. B1 was not touched.
+
+**Hosts.** mini-1 was still `BAD` (`cargo -V` timeout, the `_dyld_start`
+launcher wedge, now several days old) and mini-2 was again at 4/4 slots at
+launch, so the two-Mac split this track asks for was unavailable for the third
+attempt running. Everything ran on mini-2 after a queue wait.

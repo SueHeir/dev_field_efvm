@@ -78,6 +78,18 @@ cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uni
 cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
 cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control
 
+# The structured and generic CFL paths must return the SAME dt on the same
+# uniform mesh, at five cell aspect ratios (verification
+# cfl_consistency_dt_agreement). Two scheduler passes over a few thousand
+# cells: under a second, serial, no p4est, no time integration. It used to be
+# bundled into the quarter-hour bench_cfl_consistency binary and so was skipped
+# on every box without p4est, which is exactly backwards -- it is the cheapest
+# gate in the set and it pins the defect that made every AMR-versus-uniform
+# comparison in this repo not like-for-like. Exits 1 outside the band and 3 if
+# a per-case wall-clock cap is hit; it never reports an unrun case as a pass.
+cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement -- \
+  examples/bench_cfl_consistency/results_dt.json
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
@@ -330,18 +342,18 @@ if [ "$MODE" = "full" ]; then
   fi
 
   if [ "$have_p4est" = 1 ]; then
-    # CFL consistency: the structured and generic CFL paths must return the same
-    # dt on the same uniform mesh (verification cfl_consistency_dt_agreement),
-    # and the Shu vortex must keep its observed order on a uniform AND a forest
-    # mesh at matched CFL (validation cfl_consistency_vortex_order). Those are
-    # two manifest entries but ONE binary, invoked once here; both verdicts come
-    # out of this single run and it exits non-zero if either fails. ~8 min.
+    # The Shu vortex must keep its observed order on a uniform AND a forest mesh
+    # at matched CFL (validation cfl_consistency_vortex_order). 9-15 min. This
+    # binary also re-runs the cheap dt-agreement gate executed in the smoke set
+    # above, as a cross-check that the two binaries of that example still agree
+    # (sweep.py compares the two JSON blocks and refuses to plot if they do
+    # not); the verdict of record for cfl_consistency_dt_agreement is the smoke
+    # run's results_dt.json, not this file.
     cargo run --release -p dev_field_efvm --features mpi_backend \
       --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
   else
     echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
-    echo "SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a binary with the gate above, which needs a forest mesh)"
-    SKIPPED+=("cfl_consistency_vortex_order" "cfl_consistency_dt_agreement")
+    SKIPPED+=("cfl_consistency_vortex_order")
   fi
 
   if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
