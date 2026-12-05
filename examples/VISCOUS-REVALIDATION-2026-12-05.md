@@ -143,3 +143,36 @@ script, to a byte pattern that is stable across repeated runs (two consecutive
 regenerations agree). So the committed png there is stale, not the script
 nondeterministic. It was reverted, not fixed -- it belongs to another
 benchmark -- and is carried as a follow-up.
+
+## Independent re-confirmation from a fresh worktree (2026-12-05, later the same day)
+
+Everything above was measured and re-measured from one worktree. The numbers
+were then re-run **once more from a different worktree and a fresh remote
+upload**, to check that nothing in them depended on a stale remote `target/` or
+on files left behind by an earlier run in the same directory:
+
+| case | host | wall | result | versus the committed log |
+|---|---|---|---|---|
+| sphere_drag_resolved | mini-2, `aarch64-apple-darwin`, release | 0.20 s | volume 0.10%, uniform residual 4.35e-12, buoyancy 0.58% — PASS | **byte-identical** (`diff` clean) |
+| cylinder_drag_validation | mini-2, `aarch64-apple-darwin`, release | 888 s | Cd 5.6564 vs 5.5795 = 1.38% (band 5.0%), ptp 0.16% (gate 2.0%), Cl 0.0129, residual 1.77 orders — PASS | **byte-identical** (`diff` clean), including every step of the Cd trace |
+
+The comparison was `diff` against the committed
+`runs/2026-12-05-full-newtonian-stress.log`, not an eyeball of the result line,
+so the whole step-by-step trace is what reproduced, not just the verdict.
+
+`dkt_sedimentation` and `sphere_drag_validation` did **not** get a fourth run
+here, and the reason is capacity rather than anything about the cases: `mini-1`
+is in the wedged-launcher state (`mac-run --status` reports
+`BAD cargo -V failed/hung: timeout`; every non-system binary hangs at
+`_dyld_start`, which needs a local login from Liz and cannot be fixed by an
+agent), and `mini-2` sat at `active=4/4` with other fleet goals' jobs for the
+whole window, so `mac-run` returned 75 (`no free slot within 900s`) for the
+job that would have carried them. Only one job per host was ever launched from
+this worktree, because `mac-run` uploads with `rsync -a --delete` and a second
+concurrent job from the same worktree would delete the first's `out/`.
+
+Their evidence therefore remains the three runs recorded above — pre-rebase,
+post-rebase and post-merge, on both Macs, byte-identical each time, two of them
+by an independent goal — and **not** a fourth run from this worktree. That is a
+weaker claim for those two than for the cylinder and the resolved handoff, and
+it is stated that way deliberately.
