@@ -151,6 +151,32 @@ def remote_script(cases: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def run_local() -> int:
+    """Run every case here, sequentially, with `cargo run`. No Mac, no mac-run.
+
+    This is the form the manifest quotes, so the gate is reproducible on any box
+    that can build the workspace; `--run` is the faster path on elizabeth-hpc.
+    """
+    JSON_DIR.mkdir(parents=True, exist_ok=True)
+    build = subprocess.run(
+        ["cargo", "build", "--release", "--bin", BIN], cwd=ROOT, text=True
+    )
+    if build.returncode != 0:
+        print(f"[local] cargo build exited {build.returncode}")
+        return 1
+    bad = 0
+    for c in sorted(all_cases(), key=lambda c: c["weight"]):
+        out = JSON_DIR / f"{c['name']}.json"
+        cmd = [str(ROOT / "target" / "release" / BIN), *c["argv"],
+               "--out", str(out.relative_to(ROOT))]
+        print(f"[local] {c['name']}: {' '.join(cmd[1:])}", flush=True)
+        rc = subprocess.run(cmd, cwd=ROOT, text=True).returncode
+        if rc != 0:
+            print(f"[local] {c['name']} exited {rc}")
+            bad += 1
+    return bad
+
+
 def dispatch() -> int:
     hosts = ["mini-1", "mini-2"]
     buckets = split_cases(all_cases(), len(hosts))
@@ -346,10 +372,18 @@ def gate_thickness(rep: Report) -> dict:
     span = d["samples"][-1]["t_s"] / d["samples"][0]["t_s"]
     rep.check(span >= 9.5, "sampled span in t",
               f"{span:.3f}x (>= 9.5x, i.e. a decade)")
-    p = d["theta_t_exponent"]
+    # Recomputed here from the raw (t, theta) samples, not read out of the
+    # JSON: the Rust binary's own `theta_t_exponent` is then cross-checked
+    # against it, so a bug in either reduction shows up as a disagreement.
+    ts = [s["t_s"] for s in d["samples"]]
+    ths = [s["theta_m"] for s in d["samples"]]
+    p = fit_slope(ts, ths)
     lo, hi = BAND_THETA_EXPONENT
     rep.check(lo <= p <= hi, "fitted exponent of theta(t)",
               f"{p:.5f} in [{lo}, {hi}] (exact 1/2)")
+    rep.check(abs(p - d["theta_t_exponent"]) < 1e-12,
+              "python and rust agree on the exponent",
+              f"|{p:.12f} - {d['theta_t_exponent']:.12f}| < 1e-12")
     worst = max(abs(s["theta_ratio"] - 1.0) for s in d["samples"])
     rep.check(worst <= BAND_THETA_RATIO, "theta against the closed form",
               f"worst |theta/theta_exact - 1| = {worst:.4e} <= {BAND_THETA_RATIO}")
@@ -485,14 +519,23 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true",
                     help="dispatch every case to the Mac minis, then re-check")
+    ap.add_argument("--run-local", action="store_true",
+                    help="run every case here with cargo, sequentially, then re-check")
     ap.add_argument("--no-plots", action="store_true")
     args = ap.parse_args()
 
+    if args.run and args.run_local:
+        raise SystemExit("pick one of --run (Macs) or --run-local")
     if args.run:
         bad = dispatch()
         if bad:
             print(f"[dispatch] {bad} host job(s) reported failure; "
                   "re-checking whatever landed", flush=True)
+    if args.run_local:
+        bad = run_local()
+        if bad:
+            print(f"[local] {bad} case(s) failed; re-checking whatever landed",
+                  flush=True)
 
     rep = Report()
     space = gate_space(rep)

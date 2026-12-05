@@ -1,3 +1,0 @@
-# Raw field dumps are not evidence and are large; the JSON records under
-# out/json/ ARE the evidence and are committed.
-out/vtk/

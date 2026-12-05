@@ -6,14 +6,19 @@ unsteady one-dimensional momentum equation. Three gates, all momentum-only:
 a wall-normal grid ladder, a time-step ladder, and momentum-thickness growth
 over a decade in time.
 
-**Status:** see §7 (*Result*), which is written from the committed
-`out/json/*.json` and re-derived by `sweep.py`.
+**Status: FAIL recorded, by design.** 70 of 71 gated checks pass. Gate 1
+(spatial order 2.0026 / 2.0013 / 2.0004) and gate 3 (momentum-thickness exponent
+0.499969, worst ratio error 8.4e-5) PASS. Gate 2 PASSes at two of three sample
+times (3.0107, 3.0424) and FAILs at the third with a fitted order of 2.4580
+against a band of [2.70, 3.30], because the two finest rungs of that ladder sit
+on the f64 round-off floor and the declared floor test did not catch it. Full
+numbers, diagnosis and a minimal reproducer in §7.
 
 | | |
 |---|---|
 | binary | `cargo run --release --bin bench_stokes_first -- --mode {profile,thickness} ...` |
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
-| evidence | `out/json/*.json` (committed), `plots/*.png` (committed) |
+| evidence | `out/json/*.json` (11 committed records, one per ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
 | hosts | both Mac minis via `~/projects/fleet/bin/mac-run`; host recorded in every JSON |
 
 ---
@@ -68,7 +73,62 @@ In terms of the similarity variable `η = y / (2 √(ν t))`,
     u(y, t) / U = erfc(η) = 1 - erf(η) .
 ```
 
-SOURCE_BLOCK_PLACEHOLDER
+**Primary source, with equation numbers.** Two independent textbook statements,
+both verified against page-level scans of the editions named (not recalled, and
+not taken from the repo's bibliography, which contains no viscous-exact-solution
+entry):
+
+| source | section | equation | what it states |
+|---|---|---|---|
+| **White, F. M., *Viscous Fluid Flow*, 2nd ed., McGraw-Hill, 1991** | **§3-5, "Unsteady Flows with Moving Boundaries"**, p. 137 | **Eq. (3-107)** | `u/U₀ = 1 − erf(y/(2√(νt))) = erfc(y/(2√(νt)))` |
+| **Schlichting, H., *Boundary-Layer Theory*, 7th ed., McGraw-Hill, 1979** | **Chap. V, "Exact solutions of the Navier-Stokes equations"**, §V.a.4, *"The flow near a suddenly accelerated plane wall; Stokes's first problem"*, p. 90 | **Eq. (5.22)**, with `η` from **Eq. (5.19)** | `u = U₀ erfc η`, `η = y/(2√(νt))` |
+
+White's §3-5 states the reduced problem as his Eq. (3-105)
+(`∂u/∂t = ν ∂²u/∂y²`), the general moving-plate statement as (3-106), and the
+*suddenly stopped* plate (the `erf` complement) as (3-108). Schlichting's chain on
+p. 90 is (5.19) `η = y/(2√(νt))` → (5.20) `u = U₀ f(η)` → (5.21) `f'' + 2ηf' = 0`
+→ (5.22) `u = U₀ erfc η`.
+
+Schlichting's footnote on the same page is worth repeating, since this case is
+often called the Rayleigh problem: *"Some authors refer to this problem as the
+'Rayleigh problem'; there is no justification for this designation because the
+problem can be found fully discussed"* in Stokes' 1851 paper. This README uses
+Stokes' name throughout.
+
+The modern Schlichting & Gersten editions (8th, Springer 2000; 9th, Springer
+2016) move the case to **Chap. 5, §5.3.1, "Flow at a Wall Suddenly Set into
+Motion (First Stokes Problem)"**, p. 126, with `η` as **Eq. (5.95)** and the
+solution as **Eq. (5.97)**, p. 127. The section number, title and page and
+Eq. (5.95) are verified directly; **(5.97)** is one step of inference — the
+right-margin numbers (5.96)–(5.98) could not be read off against their own
+equation lines, and the identification rests on p. 128's *"From Eq. (5.97) we
+find the wall shear stress to be τ_w = μ(∂u/∂y)_w = −ρU₀√(ν/(πt))"*. It is
+flagged here rather than asserted. The 7th-edition number (5.22) and White's
+(3-107) are the two citations this benchmark relies on.
+
+**What the books do *not* give, and this README therefore does not claim.**
+
+* **No equation number for White's 3rd (2006) or 4th (2022) edition.** No
+  digitised text of either chapter 3 is reachable, and chapter 3 lost a section
+  between the 2nd and 3rd editions, so the pre-§3-5 numbering may have shifted.
+  Cite (3-107) as **2nd ed.** only.
+* Neither book gives a section *titled* "flow due to a suddenly accelerated
+  plate" — in White that is an index entry (p. 610), and the suddenly
+  accelerated plate is "Case 1" inside the body of §3-5 with no heading of its
+  own.
+* **Neither book quotes a displacement or momentum thickness for this profile.**
+  §2.3 therefore presents `δ₁` and `θ` as *derived*, and verifies them
+  numerically, rather than quoting them.
+* The books' own layer-thickness conventions, for completeness and **not**
+  gated here: White 2nd ed. **Eq. (3-109)**, p. 138, `δ ≈ 3.64 √(νt)`, the point
+  where `u/U = 0.01` (`erfc(β) = 0.01`, `β ≈ 1.82`); Schlichting 7th ed.
+  **Eq. (5.23)**, p. 91, `δ = 2η₀√(νt) ≈ 4 √(νt)` with the looser statement that
+  (5.22) *"has a value of about 0.01 at η = 2.0"*; and Schlichting & Gersten
+  8th/9th ed. **Eq. (5.99)**, p. 128, `δ = 3.6 √(νt)`. Note that Schlichting's
+  constant **changed between editions** (4 → 3.6) and that the modern editions
+  agree with White. The frequently repeated value `u/U = 0.0047` at the 7th
+  edition's `η₀ = 2.0` is simply `erfc(2) = 0.0046777`; it is **not** a criterion
+  either book states, so it is not used here.
 
 ### 2.3 The two derived integral constants
 
@@ -88,6 +148,13 @@ with `dy = 2√(νt) dη`, from the two standard integrals
     ∫₀^∞ erfc(η) dη  = 1/√π ,
     ∫₀^∞ erfc²(η) dη = (2 − √2)/√π .
 ```
+
+Those two integrals are standard and citable independently of this repo: Wolfram
+MathWorld, *"Erfc"* (<https://mathworld.wolfram.com/Erfc.html>), gives them as
+its Eqs. (10) and (11); the first also follows from NIST DLMF §7.18,
+Eq. 7.18.2 (<https://dlmf.nist.gov/7.18>) at `n = 1`, `z = 0`. Neither White nor
+Schlichting states `δ₁` or `θ` for this profile, which is why they are derived
+and numerically re-verified here instead of quoted.
 
 `erfc_self_check()` evaluates both by midpoint quadrature to `η = 10`
 (`erfc(10) ≈ 2e-45`) and **panics** if either disagrees with the closed form by
@@ -312,7 +379,113 @@ FOLLOWUP.
 
 ## 7. Result
 
-RESULT_PLACEHOLDER
+**RESULT: FAIL — 70 of 71 gated checks pass; gate 2 fails at the last sample time
+only, at `2.4580` against the band `[2.70, 3.30]`.** Recorded as a FAIL, with the
+number, because the band was declared in advance and is not being moved now. The
+cause is identified below and it is a defect in *this benchmark's measurement*,
+not a defect found in `cfd_solver`. No crate was touched.
+
+All 11 runs completed (`stop_reason == "complete"`), on
+`Elizabeths-Mac-Mini` (mini-1) and `Elizabeths-Mac-Mini-2` (mini-2),
+`aarch64-apple-darwin`, release, via `mac-run`. Wall clock per case: 0.1 s
+(`ny = 32`, coarsest `dt`) to 61.4 s (`ny = 512`); the whole set is under two
+minutes of compute on each Mac, so the wall-clock caps were never approached.
+
+### Gate 1 — spatial order: **PASS**
+
+| `ny` | `dy` [m] | `dt` [s] | CFL | rel. `L2` @ `t = 5e-3` | @ `1e-2` | @ `2e-2` |
+|---|---|---|---|---|---|---|
+| 64 | 1.5625e-2 | 9.4162e-6 | 0.2997 | 4.7837e-4 | 2.8362e-4 | 1.6840e-4 |
+| 128 | 7.8125e-3 | 3.8139e-6 | 0.2999 | 1.1908e-4 | 7.0754e-5 | 4.2056e-5 |
+| 256 | 3.9063e-3 | 1.3550e-6 | 0.3000 | 2.9738e-5 | 1.7679e-5 | 1.0511e-5 |
+| 512 | 1.9531e-3 | 4.2644e-7 | 0.3000 | 7.4325e-6 | 4.4192e-6 | 2.6288e-6 |
+| **fitted order** | | | | **2.0026** | **2.0013** | **2.0004** |
+
+Textbook second order, to four digits, at all three sample times, with every
+ladder monotone and the finest-grid error `2.6e-6`–`7.4e-6` of `U` against a band
+of `1e-2`. Max-norm errors behave the same way (`1.58e-3 → 6.19e-6` at `T₃`). See
+`plots/spatial_ladder.png`, whose right panel is the `η`-collapse of the
+`ny = 512` profiles onto `erfc(η)` at all three times.
+
+### Gate 2 — temporal order: **FAIL at `t = 2e-2 s`**, PASS at the other two
+
+`ny = 32`; `dt` from `4.1667e-5 s` (effective CFL 0.6070) down to `1.3021e-6 s`
+(CFL 0.0190). The error against `erfc` is flat to 6–7 significant figures down
+the whole ladder (`1.9479e-3`, `1.1444e-3`, `6.7651e-4` at the three times), which
+is the predicted behaviour from §4.2 and confirms that the closed form cannot
+measure this gate. The self-convergence ladder:
+
+| `t` [s] | `‖u_k − u_{k+1}‖₂ / U` for the 5 consecutive pairs | fitted order | Richardson per triple | verdict |
+|---|---|---|---|---|
+| 5e-3 | 1.1016e-8, 1.3583e-9, 1.6863e-10, 2.1005e-11, 2.6053e-12 | **3.0107** | 3.020, 3.010, 3.005, 3.011 | PASS |
+| 1e-2 | 1.5711e-9, 1.9506e-10, 2.4295e-11, 3.0051e-12, 3.3349e-13 | **3.0424** | 3.010, 3.005, 3.015, 3.172 | PASS |
+| 2e-2 | 2.2908e-10, 2.8529e-11, 3.5236e-12, 4.0035e-13, **3.8619e-13** | **2.4580** | 3.005, 3.017, 3.138, **0.052** | **FAIL** |
+
+**Diagnosis.** At `T₃` the last two consecutive differences are `4.0035e-13` and
+`3.8619e-13` — equal to within 3.5 %, giving a Richardson order of `0.052`. The
+ladder has run into a floor, and the floor is round-off: the profile values are
+`O(10⁻³)`, the difference being normalised by `U = 10⁻³`, so `3.9e-13` is an
+absolute velocity difference of `3.9e-16 m/s`, which is a few ulp of `10⁻³`
+accumulated over the 15 360 steps (× 3 RK stages) the finest level takes to reach
+`T₃`. The three *resolved* triples at that same time give `3.005`, `3.017`,
+`3.138` — third order, exactly as at the earlier times. So what fails is the
+five-point least-squares fit, which happily averages one saturated rung in with
+four good ones.
+
+**The declared WITHHELD rule did not catch it, and that is the real finding.**
+§4.2 declared a floor test on the *largest* consecutive difference
+(`2.2908e-10` here, far above `1e-12`), not a per-rung test. The correct rule is
+per-difference — drop any rung whose difference is within a few percent of the
+next one, or require `d_k / d_{k+1} > 4` before including the pair — and it would
+have made this a 3-rung PASS at `T₃` rather than a 5-rung FAIL. **That change is
+not being made in this PR**, because changing the gate after seeing the number is
+band-fitting, which is an automatic rejection in this repo. It is written up as a
+FOLLOWUP, where the corrected rule can be declared before it is applied.
+
+**Minimal reproducer** (two runs plus six lines of Python; ~3 s total):
+
+```bash
+cargo build --release --bin bench_stokes_first
+for k in 960 1920 3840; do
+  ./target/release/bench_stokes_first --mode profile --ny 32 --steps-t1 $k \
+      --out /tmp/stokes_k$k.json
+done
+python3 -c '
+import json, math
+def u(k): return json.load(open(f"/tmp/stokes_k{k}.json"))["profiles"][2]["u"]  # [2] = T3
+def d(a, b): return math.sqrt(sum((x-y)**2 for x, y in zip(u(a), u(b))))/len(u(a))**0.5/1e-3
+print("d(960,1920) =", d(960, 1920))     # 4.0035e-13
+print("d(1920,3840) =", d(1920, 3840))   # 3.8619e-13  <- same number: round-off floor
+print("ratio =", d(960,1920)/d(1920,3840), "(third order would give 8)")'
+```
+
+### Gate 3 — momentum-thickness growth: **PASS**
+
+Nine samples over `t ∈ [2.0000e-3, 2.0000e-2] s`, span exactly `10.000×`,
+`ny = 512`, one fixed `dt = 4.2644e-7 s`.
+
+* **Fitted exponent of `θ(t)`: `0.499969`** against the exact `1/2` and a band of
+  `[0.48, 0.52]`. Recomputed independently in `sweep.py` from the raw `(t, θ)`
+  samples and agreeing with the binary's own reduction to `< 1e-12`.
+* **Worst `|θ/θ_exact − 1|` over the nine samples: `8.4325e-5`** against a band of
+  `0.02`, i.e. 237× inside it. The ratio is monotone in `t`
+  (`1.000084 → 1.000008`), consistent with a shrinking `Δy/δ`.
+* Reported, not gated: `δ₁` exponent `0.500044`, worst
+  `|δ₁/δ₁,exact − 1| = 1.1923e-4`.
+
+The diffusion rate is therefore **not** wrong: `θ` tracks
+`2(√2−1)/√π · √(νt)` to better than one part in 10⁴ across a full decade in `t`.
+See `plots/thickness.png`.
+
+### Compressibility, for the record (not gated beyond the Mach guard)
+
+Across every run: `max Mach ≤ 2.869e-6`, `max |ΔT| ≤ 1.443e-10 K`,
+`max |Δρ|/ρ₀ ≤ 5.52e-14`. The far-field slip boundary is reached only in the
+sense that `u_top/U` rises to `1.149e-6`–`1.984e-6` at `T₃`, against the exact
+`erfc(L/(2√(νT₃))) = 5.6e-7` — same order, and three to four decades below the
+errors being measured. The acoustic transient from the impulsive start is thus
+measurable but immaterial here, which is the evidence behind §5 weakness 1 and
+not a substitute for the Mach sweep that weakness asks for.
 
 ---
 
@@ -321,8 +494,13 @@ RESULT_PLACEHOLDER
 ```bash
 # On elizabeth-hpc. Dispatches one mac-run job per Mac mini, each running its
 # bucket of cases concurrently on that Mac, then pulls out/json/ back and
-# re-checks every gate.
+# re-checks every gate. This is how the committed numbers were produced.
 python3 examples/bench_stokes_first/sweep.py --run
+
+# Anywhere that can build the workspace: run all 11 cases here, sequentially,
+# with plain cargo. No Mac, no mac-run. This is the form validation/manifest.toml
+# quotes. About two minutes of compute.
+python3 examples/bench_stokes_first/sweep.py --run-local
 
 # Anywhere, from the committed JSON: re-derive every verdict and rebuild the plots.
 python3 examples/bench_stokes_first/sweep.py

@@ -1,0 +1,13 @@
+# The repo root .gitignore excludes examples/*/out/ wholesale. The committed
+# evidence for this benchmark is out/json/*.json — one self-contained record per
+# ladder level, written by the case itself the moment it finished — plus
+# out/recheck.txt, the verbatim verdict table sweep.py printed from those JSONs,
+# and plots/, which sweep.py regenerates from the same JSONs alone.
+#
+# NOT committed: the raw mac-run transport logs (mac_*.log), which are rsync and
+# cargo chatter with no number in them, and any field dump.
+*
+!.gitignore
+!json/
+!json/*.json
+!recheck.txt
