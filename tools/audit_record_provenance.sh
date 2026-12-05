@@ -129,7 +129,12 @@ rdepfix_n400|--n 400 --mesh uniform --flux hllc1 --rdep-abs 0.05
 # grid_n384 (3600 s cap) and the five 192-cell matrix/diagnostic cases are
 # omitted: the point is a bit-for-bit comparison on representative cases, not a
 # re-run of the sweep, and the omitted rungs are recorded as WITHHELD.
-PM_CASES="m3_t20 grid_n48 grid_n96 shakedown_n64"
+# Overridable, because this benchmark commits TWO single-architecture record
+# sets -- `results/` (aarch64) and `results_linux/` (x86_64) -- and a leg must
+# take the one its host can speak for. `grid_n384` is excluded from both by
+# default: the x86_64 record for it declares `wall_clock_cap`, so it is
+# unauditable for the same reason bench_billig_standoff's r80 case is.
+PM_CASES=${PM_CASES:-"m3_t20 grid_n48 grid_n96 shakedown_n64"}
 
 # `bench_local_time_stepping` is the whole committed record set in one
 # invocation: `--case all` writes every `data/*.csv` the benchmark commits,

@@ -180,6 +180,70 @@ leg A host.
 Each verdict below states which host produced it. No verdict mixes hosts for its
 leg A/leg B pair, which is the one rule the method cannot bend.
 
+### What the records declare, read rather than inferred
+
+The architecture rule above is the most load-bearing rule in this method, and
+the third pass was still applying it by *reasoning* about where each number
+probably came from. `tools/record_declarations.py` reads the fields instead, for
+every committed record in the repository, and prints the architectures, hosts and
+stop reasons each record set declares with a count per value:
+
+```bash
+python3 -I tools/record_declarations.py            # one row per benchmark
+python3 -I tools/record_declarations.py --per-file # one row per record file
+```
+
+It is a reader, not a gate: it exits 0 whatever it finds. Three things it found
+change statements made earlier in this document.
+
+**1. Exactly one committed directory mixes architectures, and it is the one the
+audit called "partial for budget reasons".** `examples/bench_sedov_blast/out`
+holds thirteen case records in one directory, and they declare **seven x86_64
+against six aarch64**, the aarch64 ones split across two different Macs. The
+fourth pass's grace note said the seven unmeasured cases "did not fit the
+budget". That is not the reason. **No single host may compare that directory at
+all** — six of its cases forbid an x86_64 leg and seven forbid an arm64 one —
+and the six cases the x86_64 leg did compare are exactly six of the seven its
+records claim x86_64 for. Budget was never the binding constraint; the record
+format was.
+
+**2. Two benchmarks keep two architectures in *separate* directories, and that
+is the pattern to copy.** `bench_prandtl_meyer` commits `results/` (aarch64,
+twelve records) beside `results_linux/` (x86_64, twelve records), and
+`bench_stokes_first` keeps its x86_64 §7.4 leg in its own `out/hostcmp/` tree.
+Each directory is single-architecture, so each is auditable on its own host, and
+a cross-platform comparison is available for free. The census therefore judges
+mixing **per directory** and says so, because flagging those two would mean
+flagging the only benchmarks that got this right.
+
+**3. Five of the eleven benchmarks have record files that declare no
+architecture at all**, and the existing `cfd-efvm-records-declare-host-and-arch`
+followup named only three of them:
+
+| benchmark | record files with no declared architecture |
+|---|---|
+| `bench_verification` | 12 of 12 |
+| `bench_local_time_stepping` | 10 of 10 |
+| `bench_cfl_consistency` | 1 of 1 |
+| `bench_riemann_suite` | 1 of 1 |
+| `bench_oblique_shock` | 1 of 2 |
+
+`bench_local_time_stepping` is the addition that matters, because it is the
+benchmark whose **arm64-versus-x86_64 difference this audit measured at 1.72e-04
+over 52 179 values** — the single piece of evidence for the architecture rule —
+and not one of its ten committed records says which architecture produced it.
+The host had to be recovered from a line in its `data/gate.log`. Any future leg
+for it is one careless host choice away from the same false defect, and nothing
+in the record would warn the auditor.
+
+The census also prints stop reasons, which is how a record that nobody else can
+reproduce becomes visible: `bench_billig_standoff` declares `plateau` in
+eighteen files and `wall_cap` in five, and `bench_prandtl_meyer`'s
+`results_linux/grid_n384.json` declares `wall_clock_cap`. A `plateau` is a
+residual condition and reproducible anywhere; a `wall_cap` is a property of one
+machine's clock. Those five files are a quarter of that benchmark's record set,
+and the section on it below is what measuring the other eighteen looks like.
+
 ## Level 2 result — by how much
 
 Every leg B below ran at **a commit on this branch** — `727c393`, `2ff92ab`,
