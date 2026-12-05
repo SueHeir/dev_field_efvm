@@ -717,7 +717,8 @@ struct Loaded {
     host: String,
     min_rho: f64,
     min_p: f64,
-    violated: bool,
+    /// `Some` iff the positivity tripwire fired; carries the offending state
+    /// verbatim so a FAIL can quote it instead of describing it.
     violation_text: Option<String>,
 }
 
@@ -792,7 +793,6 @@ fn load_case(dir: &Path, scheme: &str, n: usize) -> Option<Loaded> {
         host: json_s(&src, "host"),
         min_rho: json_f(&src, "min_rho"),
         min_p: json_f(&src, "min_p"),
-        violated,
         violation_text,
     })
 }
@@ -885,6 +885,15 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
             wanted.push((ref_scheme.clone(), *n));
         }
     }
+    // Ungated diagnostic rungs, if any have been declared. Missing ones are not
+    // an error: they gate nothing, so the gate still runs without them.
+    let extra: Vec<usize> = cfg
+        .root
+        .get("diagnostic")
+        .and_then(|d| d.get("extra_levels"))
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_integer()).map(|i| i as usize).collect())
+        .unwrap_or_default();
     for w in &wanted {
         match load_case(dir, &w.0, w.1) {
             Some(l) => {
@@ -1058,7 +1067,73 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
             }
         }
     }
-    println!();
+
+    // --- 3b. UNGATED diagnostics: where the L1 error lives, and one more rung
+    // Added after the gated matrix had already run and failed; they explain the
+    // failure and gate nothing. See the [diagnostic] block in config.toml.
+    if let Some(d) = cfg.root.get("diagnostic") {
+        let hw = d
+            .get("shock_band_halfwidth")
+            .and_then(|v| v.as_float())
+            .expect("diagnostic.shock_band_halfwidth must be a float");
+        println!("--- UNGATED diagnostic: where does the L1 error actually live? ---");
+        println!("  shock band = |x - {:.4}| < {hw}; entropy wave = {:.4} < x < {:.4}; elsewhere = the rest",
+                 a.x_shock_at_t_ref, a.x_leading_processed_fluid, a.x_shock_at_t_ref - hw);
+        for s in &schemes {
+            for n in &ladder {
+                let Some(l) = usable.get(&(s.key().to_owned(), *n)) else { continue };
+                let dxc = (hi - lo) / *n as f64;
+                let r = restrict(&reference.rho, *n);
+                let (mut e_shock, mut e_wave, mut e_rest) = (0.0, 0.0, 0.0);
+                for i in 0..l.x.len() {
+                    let e = (l.rho[i] - r[i]).abs() * dxc;
+                    if (l.x[i] - a.x_shock_at_t_ref).abs() < hw {
+                        e_shock += e;
+                    } else if l.x[i] > a.x_leading_processed_fluid
+                        && l.x[i] < a.x_shock_at_t_ref - hw
+                    {
+                        e_wave += e;
+                    } else {
+                        e_rest += e;
+                    }
+                }
+                let tot = e_shock + e_wave + e_rest;
+                g.note(format!(
+                    "{}:{n} L1 split: shock band {e_shock:.4e} ({:.0}%), entropy wave                      {e_wave:.4e} ({:.0}%), elsewhere {e_rest:.4e} ({:.0}%)",
+                    s.key(),
+                    100.0 * e_shock / tot,
+                    100.0 * e_wave / tot,
+                    100.0 * e_rest / tot
+                ));
+            }
+        }
+        if !extra.is_empty() {
+            println!("  ungated extra rungs (NOT part of the three-level fit gate G2 scores):");
+            for s in &schemes {
+                let mut line = format!("{}: ", s.key());
+                let mut any = false;
+                for n in &extra {
+                    let Some(l) = load_case(dir, s.key(), *n) else { continue };
+                    if l.status != "complete" {
+                        continue;
+                    }
+                    any = true;
+                    let dxc = (hi - lo) / *n as f64;
+                    let e = l1_error(&l.rho, &restrict(&reference.rho, *n), dxc);
+                    let (amp, pairs) = amplitude(&l.x, &l.rho, wins[0].0, wins[0].1);
+                    let _ = write!(
+                        line,
+                        "  N={n} L1={e:.6e} A={amp:.4e} A/Aref={:.3} ({pairs} pairs)",
+                        amp / a_ref_nominal
+                    );
+                }
+                if any {
+                    g.note(line);
+                }
+            }
+        }
+        println!();
+    }
 
     // --- 4. G3: post-shock entropy-wave amplitude ---------------------------
     println!("--- G3: post-shock entropy-wave amplitude in the declared window ---");

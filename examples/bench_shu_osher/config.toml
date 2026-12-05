@@ -241,3 +241,30 @@ note = "no reconstruction at all: the floor the limiter is improving on"
 # ── Explicitly OUT of scope ─────────────────────────────────────────────────
 [out_of_scope]
 amr_on_vs_off = "An AMR-on-versus-off leg at matched finest spacing is NOT part of this benchmark. It is named in the README as the follow-on rung."
+
+# ── Diagnostics, added AFTER the gated matrix had already been run ──────────
+#
+# EVERYTHING ABOVE THIS LINE was committed before any case was run. This block
+# was NOT: it was added after the gated matrix ran and FAILED two of its bands,
+# in order to explain the failure. It is recorded as what it is, and it gates
+# NOTHING — no band here can turn a FAIL into a PASS, and the three-level fit
+# that gate G2 scores is still fitted on [matrix.ladder] alone.
+[diagnostic]
+# A fourth, UNGATED rung. The three-level fitted order came out at 0.469 while
+# the pairwise orders rose steadily (0.321 then 0.617), which is the signature
+# of a ladder that has not reached its asymptotic regime yet rather than of a
+# scheme that is not converging. One more level says which. 1600 divides
+# n_reference = 6400, so it is still an exact conservative restriction.
+extra_levels = [1600]
+# Where the L1 error actually lives, split three ways. The split is the whole
+# explanation of the G2 failure, so it is defined explicitly rather than
+# described:
+#   shock band  : |x - x_shock_at_t_reference| < shock_band_halfwidth
+#   entropy wave: x_leading_processed_fluid < x < x_shock - shock_band_halfwidth
+#   elsewhere   : everything else (the uniform left state, the undisturbed
+#                 pre-shock sine field, and the start-up acoustic from the
+#                 eq. (5.11) initial discontinuity)
+# 0.15 is a hair under half a compressed wavelength (lambda_2/2 = 0.16290), so
+# the shock band is wide enough to hold a numerically smeared shock and narrow
+# enough not to swallow a post-shock oscillation.
+shock_band_halfwidth = 0.15

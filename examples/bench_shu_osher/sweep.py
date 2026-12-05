@@ -1,0 +1,789 @@
+#!/usr/bin/env python3
+"""Run the Shu-Osher shock/entropy-wave matrix, gate it, and regenerate this
+directory's plots and README.
+
+    python3 examples/bench_shu_osher/sweep.py --probe      # the TIMING PROBE only
+    python3 examples/bench_shu_osher/sweep.py --mac        # run the matrix on the Macs, gate, plot
+    python3 examples/bench_shu_osher/sweep.py --no-run     # gate + plot from out/ as it stands
+
+The probe comes first by design: it is the goal's first deliverable, and the
+ladder is sized from its measured number rather than from a guess.
+
+This script does NOT trust the Rust gate's arithmetic. It reloads every case
+JSON and recomputes the L1 density errors, the fitted order and the entropy-wave
+amplitudes in Python, with its own implementation of the extraction rule, and
+refuses to write the README if the two disagree. The bands themselves are read
+out of config.toml and never duplicated here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover
+    import tomli as tomllib
+
+CASE = Path(__file__).resolve().parent
+ROOT = CASE.parents[1]
+OUT = CASE / "out"
+PLOTS = CASE / "plots"
+BIN = "shu_osher"
+RELCASE = "examples/bench_shu_osher"
+
+COLORS = {"muscl_minmod": "#4477aa", "muscl_mc": "#228833", "hllc1": "#cc6677"}
+LABELS = {
+    "muscl_minmod": "MUSCL minmod + HLLC + RK3",
+    "muscl_mc": "MUSCL MC + HLLC + RK3",
+    "hllc1": "HLLC 1st order",
+}
+
+
+def load_cfg() -> dict:
+    with (CASE / "config.toml").open("rb") as f:
+        return tomllib.load(f)
+
+
+def load_case(scheme: str, n: int) -> dict | None:
+    p = OUT / f"{scheme}_N{n}.json"
+    if not p.exists():
+        return None
+    with p.open() as f:
+        d = json.load(f)
+    d["x"] = np.asarray(d["x"], dtype=float)
+    d["rho"] = np.asarray(d["rho"], dtype=float)
+    d["u"] = np.asarray(d["u"], dtype=float)
+    d["p"] = np.asarray(d["p"], dtype=float)
+    return d
+
+
+# ── the metrics, reimplemented from [metric] in config.toml ──────────────────
+def restrict(fine: np.ndarray, n_coarse: int) -> np.ndarray:
+    k = len(fine) // n_coarse
+    assert k * n_coarse == len(fine), "reference is not an integer multiple of the coarse grid"
+    return fine.reshape(n_coarse, k).mean(axis=1)
+
+
+def l1_error(a: np.ndarray, b: np.ndarray, dx: float) -> float:
+    return float(np.abs(a - b).sum() * dx)
+
+
+def fitted_order(ns, errs) -> float:
+    xs, ys = np.log(np.asarray(ns, float)), np.log(np.asarray(errs, float))
+    return float(-np.polyfit(xs, ys, 1)[0])
+
+
+def amplitude(x: np.ndarray, rho: np.ndarray, lo: float, hi: float):
+    """Steps 1-4 of [metric.amplitude].rule, independently implemented."""
+    m = (x >= lo) & (x <= hi)
+    xs, rs = x[m], rho[m]
+    if len(rs) < 3:
+        return float("nan"), 0
+    marked = []
+    for i in range(1, len(rs) - 1):
+        if rs[i] > rs[i - 1] and rs[i] > rs[i + 1]:
+            marked.append((True, float(rs[i])))
+        elif rs[i] < rs[i - 1] and rs[i] < rs[i + 1]:
+            marked.append((False, float(rs[i])))
+    alt: list[list] = []
+    for is_max, v in marked:
+        if alt and alt[-1][0] == is_max:
+            if (is_max and v > alt[-1][1]) or (not is_max and v < alt[-1][1]):
+                alt[-1][1] = v
+        else:
+            alt.append([is_max, v])
+    if len(alt) < 2:
+        return float("nan"), 0
+    diffs = [abs(alt[i][1] - alt[i + 1][1]) for i in range(len(alt) - 1)]
+    return float(np.mean(diffs)), len(diffs)
+
+
+def amplitude_rms(x: np.ndarray, rho: np.ndarray, lo: float, hi: float) -> float:
+    m = (x >= lo) & (x <= hi)
+    xs, rs = x[m], rho[m]
+    if len(rs) < 4:
+        return float("nan")
+    slope, icept = np.polyfit(xs, rs, 1)
+    resid = rs - (slope * xs + icept)
+    return float(2.0 * math.sqrt(2.0) * math.sqrt((resid ** 2).mean()))
+
+
+def windows(cfg) -> list[tuple[float, float]]:
+    a = cfg["metric"]["amplitude"]
+    lo, hi, s = a["window_lo"], a["window_hi"], a["sensitivity_shift"]
+    return [(lo, hi), (lo + s, hi), (lo, hi - s)]
+
+
+# ── running ─────────────────────────────────────────────────────────────────
+def wanted(cfg) -> list[tuple[str, int]]:
+    m = cfg["matrix"]
+    cases = [(s, n) for s in m["schemes"] for n in m["ladder"]]
+    # Ungated diagnostic rungs. They gate nothing (see [diagnostic] in
+    # config.toml); they are run so the shape of the convergence curve is
+    # evidenced rather than asserted.
+    for n in cfg.get("diagnostic", {}).get("extra_levels", []):
+        cases += [(s, n) for s in m["schemes"]]
+    for n in sorted(set(m["reference_evidence_ladder"] + [m["n_reference"]])):
+        if (m["reference_scheme"], n) not in cases:
+            cases.append((m["reference_scheme"], n))
+    return cases
+
+
+def missing(cfg) -> list[tuple[str, int]]:
+    out = []
+    for s, n in wanted(cfg):
+        d = load_case(s, n)
+        if d is None or d.get("status") == "timeout":
+            out.append((s, n))
+    return out
+
+
+def run_probe(cfg, use_mac: bool) -> int:
+    m = cfg["matrix"]
+    spec = f"{m['gated_scheme']}:{min(m['ladder'])}"
+    inner = (f"cargo build --release --bin {BIN} && "
+             f"./target/release/{BIN} {RELCASE}/config.toml --probe {spec}")
+    cmd = ([str(Path.home() / "projects/fleet/bin/mac-run"), "--host", "auto", "--", inner]
+           if use_mac else ["bash", "-c", inner])
+    print(f"=== timing probe: {spec} ===")
+    return subprocess.run(cmd, cwd=ROOT).returncode
+
+
+def run_cases(cases, jobs: int, use_mac: bool, max_secs: float) -> None:
+    """Run the missing cases, `jobs` batches at a time.
+
+    Locally that is one process per batch. On the Macs it is one `mac-run` per
+    BATCH, not per case: mac-run ships the worktree to a per-worktree remote
+    directory, so several of them racing to rsync into the same place is asking
+    for a half-written tree. Each batch gets its own `out/batchK`, pulled back
+    and merged here; launches are staggered so the uploads do not overlap.
+    """
+    import shutil
+
+    if not cases:
+        return
+    # Under --mac each batch builds on its own Mac (mac-run ships the worktree),
+    # so there is nothing to build here. A release build in the foreground on
+    # elizabeth-hpc starves the box; it goes through the Macs or through qsub.
+    if not use_mac:
+        subprocess.run(["cargo", "build", "--release", "--bin", BIN], cwd=ROOT, check=True)
+    OUT.mkdir(exist_ok=True)
+    # Longest first, dealt round-robin, so the reference starts at once and the
+    # batches finish at roughly the same time.
+    cases = sorted(cases, key=lambda c: -c[1])
+    batches: list[list[tuple[str, int]]] = [[] for _ in range(max(1, jobs))]
+    for i, c in enumerate(cases):
+        batches[i % len(batches)].append(c)
+    batches = [b for b in batches if b]
+
+    procs = []
+    for k, batch in enumerate(batches):
+        sub = f"batch{k}" if use_mac else ""
+        odir = f"{RELCASE}/out/{sub}" if sub else f"{RELCASE}/out"
+        # `|| true`: a case that exits non-zero has found a positivity violation,
+        # which is a RESULT. The gate reports it with its state; the harness must
+        # not drop the other cases in the batch because of it.
+        inner = "; ".join(
+            f"./target/release/{BIN} {RELCASE}/config.toml --case {s}:{n} "
+            f"--out-dir {odir} --max-secs {max_secs:g} || true" for s, n in batch)
+        if use_mac:
+            cmd = [str(Path.home() / "projects/fleet/bin/mac-run"), "--host", "auto",
+                   "--pull", f"{RELCASE}/out/{sub}", "--",
+                   f"cargo build --release --bin {BIN} && {inner}"]
+        else:
+            cmd = ["bash", "-c", inner]
+        print(f"  batch {k}: {[f'{s}:{n}' for s, n in batch]}")
+        procs.append((sub, subprocess.Popen(cmd, cwd=ROOT)))
+        if use_mac and k + 1 < len(batches):
+            time.sleep(20)  # stagger the worktree uploads
+
+    for sub, p in procs:
+        rc = p.wait()
+        if rc != 0:
+            print(f"  batch exited {rc}; continuing to the gate so any failure is reported "
+                  "with its state rather than swallowed")
+        if sub:
+            src = OUT / sub
+            for f in sorted(src.glob("*.json")) if src.exists() else []:
+                shutil.copy2(f, OUT / f.name)
+
+
+# ── gate + independent recomputation ────────────────────────────────────────
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-run", action="store_true", help="gate and plot out/ as it stands")
+    ap.add_argument("--probe", action="store_true", help="run only the timing probe")
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--mac", action="store_true", help="push each batch to a Mac via mac-run")
+    args = ap.parse_args()
+
+    cfg = load_cfg()
+    if args.probe:
+        return run_probe(cfg, args.mac)
+    if not args.no_run:
+        run_cases(missing(cfg), args.jobs, args.mac, cfg["run"]["max_seconds_default"])
+
+    # The Rust gate is the authority on PASS/FAIL. Python recomputes the numbers.
+    proc = subprocess.run(
+        [str(ROOT / "target/release" / BIN), str(CASE / "config.toml"), "--gate",
+         "--out-dir", str(OUT)],
+        cwd=ROOT, capture_output=True, text=True)
+    gate_out = proc.stdout + proc.stderr
+    print(gate_out)
+    if proc.returncode == 2:
+        print("gate could not run; not writing plots or README")
+        return 2
+    verdict = "PASS" if proc.returncode == 0 else "FAIL"
+
+    m, p = cfg["matrix"], cfg["problem"]
+    lo, hi = p["domain_lo"], p["domain_hi"]
+    wins = windows(cfg)
+    ref = load_case(m["reference_scheme"], m["n_reference"])
+    if ref is None:
+        print("no reference case; not writing plots or README")
+        return 2
+    a_ref, pairs_ref = amplitude(ref["x"], ref["rho"], *wins[0])
+    a_ref_w = [amplitude(ref["x"], ref["rho"], *w)[0] for w in wins]
+
+    # --- independent L1 / order / amplitude ----------------------------------
+    rows: dict[str, list[dict]] = {}
+    for s in m["schemes"]:
+        row = []
+        for n in m["ladder"]:
+            d = load_case(s, n)
+            if d is None or d["status"] != "complete":
+                continue
+            dxc = (hi - lo) / n
+            e = l1_error(d["rho"], restrict(ref["rho"], n), dxc)
+            a, pairs = amplitude(d["x"], d["rho"], *wins[0])
+            row.append({"n": n, "l1": e, "amp": a, "pairs": pairs,
+                        "rms": amplitude_rms(d["x"], d["rho"], *wins[0]),
+                        "ratio": a / a_ref,
+                        "ratio_w": [amplitude(d["x"], d["rho"], *w)[0] / ar
+                                    for w, ar in zip(wins, a_ref_w)],
+                        "wall": d["wall_seconds"], "steps": d["steps"],
+                        "host": d.get("host", "?")})
+        rows[s] = row
+
+    # --- cross-check Python against the Rust gate ----------------------------
+    disagreements = []
+    for s, row in rows.items():
+        for r in row:
+            pat = rf"N={r['n']} L1=([0-9.eE+-]+)"
+            for line in gate_out.splitlines():
+                if line.strip().startswith(f"[ -- ] {s}:") and "L1=" in line:
+                    for mm in re.finditer(rf"N=({r['n']}) L1=([0-9.eE+-]+)", line):
+                        got = float(mm.group(2))
+                        if abs(got - r["l1"]) > 1e-6 * max(abs(got), 1e-300):
+                            disagreements.append(
+                                f"{s} N={r['n']}: rust L1 {got:.8e} vs python {r['l1']:.8e}")
+            for line in gate_out.splitlines():
+                if line.strip().startswith(f"[ -- ] {s}:") and "A=" in line:
+                    for mm in re.finditer(rf"N=({r['n']}) A=([0-9.eE+-]+)", line):
+                        got = float(mm.group(2))
+                        if abs(got - r["amp"]) > 1e-3 * max(abs(got), 1e-300):
+                            disagreements.append(
+                                f"{s} N={r['n']}: rust A {got:.6e} vs python {r['amp']:.6e}")
+    if disagreements:
+        print("INDEPENDENT RECOMPUTATION DISAGREES WITH THE RUST GATE:")
+        for d in disagreements:
+            print("  " + d)
+        print("refusing to write the README")
+        return 3
+    print(f"independent Python recomputation agrees with the Rust gate "
+          f"({sum(len(r) for r in rows.values())} cases).")
+
+    gated = m["gated_scheme"]
+    order = (fitted_order([r["n"] for r in rows[gated]], [r["l1"] for r in rows[gated]])
+             if len(rows[gated]) >= 2 else float("nan"))
+
+    # --- ungated diagnostics: the error split, and the extra rungs -----------
+    diag = cfg.get("diagnostic", {})
+    hw = diag.get("shock_band_halfwidth", 0.15)
+    x_sh = cfg["derived_analytic"]["x_shock_at_t_reference"]
+    x_ld = cfg["derived_analytic"]["x_leading_processed_fluid"]
+
+    def split(d, n):
+        dxc = (hi - lo) / n
+        e = np.abs(d["rho"] - restrict(ref["rho"], n)) * dxc
+        shock = np.abs(d["x"] - x_sh) < hw
+        wave = (d["x"] > x_ld) & (d["x"] < x_sh - hw)
+        rest = ~(shock | wave)
+        return float(e[shock].sum()), float(e[wave].sum()), float(e[rest].sum())
+
+    split_lines = []
+    for s_ in m["schemes"]:
+        for r in rows[s_]:
+            d = load_case(s_, r["n"])
+            a_, b_, c_ = split(d, r["n"])
+            t_ = a_ + b_ + c_
+            split_lines.append(
+                f"| `{s_}` | {r['n']} | {a_:.3e} ({100*a_/t_:.0f}%) | {b_:.3e} ({100*b_/t_:.0f}%) "
+                f"| {c_:.3e} ({100*c_/t_:.0f}%) |")
+
+    extra_lines = []
+    for n in diag.get("extra_levels", []):
+        for s_ in m["schemes"]:
+            d = load_case(s_, n)
+            if d is None or d["status"] != "complete":
+                continue
+            dxc = (hi - lo) / n
+            e = l1_error(d["rho"], restrict(ref["rho"], n), dxc)
+            a_, pairs_ = amplitude(d["x"], d["rho"], *wins[0])
+            prev = [r for r in rows[s_] if r["n"] < n]
+            pw = (f"{math.log2(prev[-1]['l1'] / e):.3f}"
+                  if prev and prev[-1]["n"] * 2 == n else "")
+            extra_lines.append(
+                f"| `{s_}` | {n} | {e:.4e} | {pw} | "
+                f"{'ABSENT' if pairs_ < cfg['metric']['amplitude']['min_pairs'] else f'{a_:.4e}'} | "
+                f"{'—' if pairs_ < cfg['metric']['amplitude']['min_pairs'] else f'{a_ / a_ref:.3f}'} |")
+
+    # --- plots ---------------------------------------------------------------
+    PLOTS.mkdir(exist_ok=True)
+    xs_lo, xs_hi = wins[0]
+
+    # 1. density, whole domain, every scheme at the finest ladder level, over ref
+    nfin = max(m["ladder"])
+    fig, ax = plt.subplots(2, 1, figsize=(9, 7.5), height_ratios=[2, 1.4])
+    ax[0].plot(ref["x"], ref["rho"], "-", color="0.35", lw=1.1,
+               label=f"reference {LABELS[m['reference_scheme']]}, N={m['n_reference']}")
+    for s in m["schemes"]:
+        d = load_case(s, nfin)
+        if d is None:
+            continue
+        ax[0].plot(d["x"], d["rho"], "-", color=COLORS[s], lw=1.0, alpha=0.9,
+                   label=f"{LABELS[s]}, N={nfin}")
+    ax[0].axvspan(xs_lo, xs_hi, color="#ffd966", alpha=0.25, zorder=0)
+    ax[0].set_ylabel(r"$\rho$")
+    ax[0].set_title(f"Shu & Osher (1989) eq. (5.11), $t={p['t_reference']}$, "
+                    f"$\\epsilon={p['epsilon']}$ (the paper's own value)")
+    ax[0].legend(fontsize=7.5, loc="upper left")
+    ax[0].grid(alpha=0.25)
+    # 2. zoom on the extraction window
+    ax[1].plot(ref["x"], ref["rho"], "-", color="0.35", lw=1.2, label="reference")
+    for s in m["schemes"]:
+        d = load_case(s, nfin)
+        if d is None:
+            continue
+        ax[1].plot(d["x"], d["rho"], "o-", color=COLORS[s], ms=2.0, lw=0.9, label=LABELS[s])
+    ax[1].set_xlim(xs_lo - 0.1, xs_hi + 0.1)
+    ax[1].axvline(xs_lo, color="#b8860b", ls="--", lw=0.9)
+    ax[1].axvline(xs_hi, color="#b8860b", ls="--", lw=0.9)
+    ax[1].set_xlabel("x")
+    ax[1].set_ylabel(r"$\rho$")
+    ax[1].set_title(f"extraction window [{xs_lo}, {xs_hi}], declared before any run", fontsize=9)
+    ax[1].grid(alpha=0.25)
+    fig.tight_layout()
+    fig.savefig(PLOTS / "density_and_window.png", dpi=140)
+    plt.close(fig)
+
+    # 3. the gated scheme's own ladder, in the window
+    fig, ax = plt.subplots(figsize=(9, 4.2))
+    ax.plot(ref["x"], ref["rho"], "-", color="0.35", lw=1.3, label=f"reference N={m['n_reference']}")
+    shades = ["#aaccee", "#6699cc", "#225588"]
+    for sh, n in zip(shades, m["ladder"]):
+        d = load_case(gated, n)
+        if d is None:
+            continue
+        ax.plot(d["x"], d["rho"], "o-", color=sh, ms=2.4, lw=1.0, label=f"{gated} N={n}")
+    ax.set_xlim(xs_lo - 0.1, xs_hi + 0.1)
+    ax.set_xlabel("x")
+    ax.set_ylabel(r"$\rho$")
+    ax.set_title(f"{gated}: the entropy wave recovered under refinement")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.25)
+    fig.tight_layout()
+    fig.savefig(PLOTS / "ladder_window.png", dpi=140)
+    plt.close(fig)
+
+    # 4. convergence + amplitude ratio
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
+    for s in m["schemes"]:
+        if not rows[s]:
+            continue
+        ns = [r["n"] for r in rows[s]]
+        ax[0].loglog(ns, [r["l1"] for r in rows[s]], "o-", color=COLORS[s], label=LABELS[s])
+        ax[1].semilogx(ns, [r["ratio"] for r in rows[s]], "o-", color=COLORS[s], label=LABELS[s])
+    if rows[gated]:
+        n0, e0 = rows[gated][0]["n"], rows[gated][0]["l1"]
+        ns = np.array([r["n"] for r in rows[gated]], float)
+        ax[0].loglog(ns, e0 * (n0 / ns), "k--", lw=0.9, label="1st order")
+        ax[0].loglog(ns, e0 * (n0 / ns) ** 2, "k:", lw=0.9, label="2nd order")
+    ax[0].set_xlabel("N")
+    ax[0].set_ylabel(r"$L_1$ error in $\rho$ vs reference")
+    ax[0].set_title(f"observed order (3-level fit, {gated}) = {order:.3f}")
+    ax[0].legend(fontsize=7.5)
+    ax[0].grid(alpha=0.25, which="both")
+    ax[1].axhline(cfg["gate"]["amplitude_ratio_at_finest_min"], color="#aa3377", ls="--", lw=1.0,
+                  label=f"declared floor {cfg['gate']['amplitude_ratio_at_finest_min']} "
+                        f"at N={cfg['gate']['amplitude_ratio_at_finest_n']}")
+    ax[1].axhline(1.0, color="0.6", lw=0.8)
+    ax[1].set_xlabel("N")
+    ax[1].set_ylabel(r"$A_N / A_{\rm ref}$")
+    ax[1].set_title("entropy-wave amplitude retained")
+    ax[1].legend(fontsize=7.5)
+    ax[1].grid(alpha=0.25, which="both")
+    fig.tight_layout()
+    fig.savefig(PLOTS / "convergence_and_amplitude.png", dpi=140)
+    plt.close(fig)
+
+    # 5. the reference's own convergence evidence (G1)
+    fig, ax = plt.subplots(figsize=(9, 4.0))
+    for n, c in zip(m["reference_evidence_ladder"], ["#dd8452", "#4c72b0"]):
+        d = load_case(m["reference_scheme"], n)
+        if d is None:
+            continue
+        ax.plot(d["x"], d["rho"], "-", color=c, lw=1.1, label=f"{m['reference_scheme']} N={n}")
+    ax.set_xlim(xs_lo - 0.1, xs_hi + 0.1)
+    ax.set_xlabel("x")
+    ax.set_ylabel(r"$\rho$")
+    ax.set_title("G1: the two successive fine levels whose agreement is the reference's evidence")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.25)
+    fig.tight_layout()
+    fig.savefig(PLOTS / "reference_convergence.png", dpi=140)
+    plt.close(fig)
+
+    # --- README --------------------------------------------------------------
+    def tbl_l1() -> str:
+        out = []
+        for s in m["schemes"]:
+            for i, r in enumerate(rows[s]):
+                pw = "" if i == 0 else f"{math.log2(rows[s][i-1]['l1'] / r['l1']):.3f}"
+                out.append(f"| `{s}` | {r['n']} | {(hi-lo)/r['n']:.5f} | {r['l1']:.4e} | {pw} "
+                           f"| {r['steps']} | {r['wall']:.1f} | {r['wall']/r['steps']*1e3:.2f} |")
+        return "\n".join(out)
+
+    def tbl_amp() -> str:
+        out = []
+        for s in m["schemes"]:
+            for r in rows[s]:
+                absent = r["pairs"] < cfg["metric"]["amplitude"]["min_pairs"] or not np.isfinite(r["amp"])
+                a = "ABSENT" if absent else f"{r['amp']:.4e}"
+                rt = "—" if absent else f"{r['ratio']:.3f}"
+                spread = ("—" if absent
+                          else f"{max(r['ratio_w']) - min(r['ratio_w']):.3f}")
+                out.append(f"| `{s}` | {r['n']} | {a} | {rt} | {r['pairs']} | {r['rms']:.4e} "
+                           f"| {spread} |")
+        return "\n".join(out)
+
+    mono_worst = float("nan")
+    gr = [r for r in rows[gated] if r["pairs"] >= cfg["metric"]["amplitude"]["min_pairs"]]
+    if len(gr) >= 2:
+        mono_worst = max((gr[i]["ratio"] - gr[i + 1]["ratio"]) for i in range(len(gr) - 1))
+
+    mc_rows = {r["n"]: r for r in rows.get("muscl_mc", [])}
+    mm_rows = {r["n"]: r for r in rows.get("muscl_minmod", [])}
+    lim_lines = []
+    for n in m["ladder"]:
+        if n in mc_rows and n in mm_rows:
+            lim_lines.append(
+                f"| {n} | {mm_rows[n]['ratio']:.3f} | {mc_rows[n]['ratio']:.3f} | "
+                f"{mm_rows[n]['ratio'] - mc_rows[n]['ratio']:+.3f} |")
+
+    finest_n = cfg["gate"]["amplitude_ratio_at_finest_n"]
+    finest = next((r for r in rows[gated] if r["n"] == finest_n), None)
+
+    hosts = sorted({r["host"] for row in rows.values() for r in row} |
+                   {load_case(m["reference_scheme"], m["n_reference"])["host"]})
+    total_wall = sum(r["wall"] for row in rows.values() for r in row) + ref["wall_seconds"]
+
+    readme = README_TEMPLATE.format(
+        verdict=verdict,
+        eps=p["epsilon"],
+        t_ref=p["t_reference"],
+        ladder=", ".join(str(n) for n in m["ladder"]),
+        gated=gated,
+        ref_scheme=m["reference_scheme"],
+        n_ref=m["n_reference"],
+        ref_ladder=" and ".join(str(n) for n in m["reference_evidence_ladder"]),
+        order=f"{order:.3f}",
+        min_order=cfg["metric"]["l1_density"]["min_observed_order"],
+        win_lo=wins[0][0], win_hi=wins[0][1],
+        shift=f"{cfg['metric']['amplitude']['sensitivity_shift']:.6f}",
+        lam2=f"{cfg['derived_analytic']['wavelength_postshock']:.6f}",
+        x_shock=f"{cfg['derived_analytic']['x_shock_at_t_reference']:.6f}",
+        x_lead=f"{cfg['derived_analytic']['x_leading_processed_fluid']:.6f}",
+        tbl_l1=tbl_l1(),
+        tbl_amp=tbl_amp(),
+        a_ref=f"{a_ref:.6e}",
+        pairs_ref=pairs_ref,
+        a_ref_spread=f"{(max(a_ref_w) - min(a_ref_w)) / a_ref * 100:.2f}",
+        lim_table="\n".join(lim_lines),
+        mono_worst=f"{mono_worst:.4f}",
+        mono_tol=cfg["gate"]["amplitude_ratio_monotone_tol"],
+        floor=cfg["gate"]["amplitude_ratio_at_finest_min"],
+        finest_n=finest_n,
+        finest_ratio=("—" if finest is None else f"{finest['ratio']:.3f}"),
+        finest_spread=("—" if finest is None
+                       else f"{max(finest['ratio_w']) - min(finest['ratio_w']):.3f}"),
+        hosts=", ".join(hosts),
+        total_wall=f"{total_wall:.0f}",
+        amr_note=cfg["out_of_scope"]["amr_on_vs_off"],
+        ref_l1_band=cfg["gate"]["reference_relative_l1_band"],
+        ref_amp_band=cfg["gate"]["reference_amplitude_relative_band"],
+        cap=f"{cfg['run']['max_seconds_default']:.0f}",
+        cfl=cfg["run"]["cfl"],
+        split_table="\n".join(split_lines),
+        extra_table="\n".join(extra_lines) or "| — | — | — | — | — | — |",
+        hw=hw,
+    )
+    (CASE / "README.md").write_text(readme, encoding="utf-8")
+    print(f"wrote README.md and {len(list(PLOTS.glob('*.png')))} plots; verdict {verdict}")
+    return 0 if verdict == "PASS" else 1
+
+
+README_TEMPLATE = """# Mach-3 Shock into a Sinusoidal Density Field (Shu & Osher 1989)
+
+**Verdict: {verdict}.**
+Evidence tier: **cross-code with a self-generated reference.**
+
+Everything in this README is regenerated by `sweep.py` from the committed case
+JSON in `out/`. Do not hand-edit it; edit `sweep.py`'s template or `config.toml`.
+
+## The problem, and where every number came from
+
+Chi-Wang Shu and Stanley Osher, "Efficient implementation of essentially
+non-oscillatory shock-capturing schemes, II", *J. Comput. Phys.* **83** (1989)
+32-78, **DOI [10.1016/0021-9991(89)90222-2](https://doi.org/10.1016/0021-9991(89)90222-2)**.
+
+| what | where in the paper |
+|---|---|
+| initial condition | Section 5 ("Numerical Experiments"), **EXAMPLE 8**, **eq. (5.11)** |
+| `gamma = 1.4` | **EXAMPLE 6**, **eq. (5.8b)** ("gamma = 1.4 is used") |
+| output time `t = {t_ref}` | the legends of **Figures 46-52** ("... 200 points, t = 1.8, density") |
+| the ladder {ladder} | the grids the paper itself runs for this example (Figs. 46-48) |
+
+Verbatim, eq. (5.11):
+
+```
+rho = 3.857143; q = 2.629369; P = 10.33333    when x < -4
+rho = 1 + e sin 5x; q = 0;    P = 1           when x >= -4
+```
+
+followed by "If e = 0, this is a pure Mach = 3 shock moving to the right. **We
+take e = 0.1.**"
+
+**The Elsevier text is paywalled.** What was actually read is the authors' own
+ICASE preprint of the same paper, with the same title and the same section and
+equation numbering: NASA CR-181656 / ICASE Report No. 88-24, April 1988, NTRS
+19880014833.
+
+**Open question, recorded rather than resolved.** The paper says `e = 0.1`.
+The fleet's `benchmarks.csv` row V04 and most of the later literature say
+`0.2`, and "the Shu-Osher problem" in common usage means the `0.2` variant.
+This benchmark runs the paper's **{eps}**, because the goal was to take the
+initial condition from the source. Whether the published Elsevier version
+changed `0.1` to `0.2` in press could not be checked, because that version
+could not be read.
+
+**Inferred, not quoted: the domain and the boundary conditions.** The paper
+states neither. The domain `[-5, 5]` is read off the x axes of Figures 46-52
+(labelled ticks at -4, -2, 0, 2, 4 with data beyond both outer ticks) together
+with eq. (5.11)'s requirement that `x < -4` lie inside the domain; it is also
+what the subsequent literature uses. The left boundary is a supersonic inflow
+held at the eq. (5.11) left state (that state has `M = 1.358 > 1`); the right is
+zero-gradient, and at `t = {t_ref}` the shock has only reached `x = {x_shock}`,
+so nothing outgoing ever reaches it. These two choices are the weakest part of
+the setup and are flagged as such.
+
+## Timing first
+
+The first deliverable was a measurement, not the matrix. `sweep.py --probe`
+runs one coarse case end to end, reports wall clock and per-step cost, and
+projects every case in the declared matrix from that one number using the `N^2`
+scaling a fixed-CFL explicit scheme must obey (`N` cells x `N` steps). The
+ladder was only launched after that projection fitted inside the declared
+per-case wall-clock cap of {cap} s.
+
+Measured costs for every case that ran are in the table below and in each
+case's JSON (`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`,
+`host`). Hosts: {hosts}. Total measured wall clock across the whole matrix:
+**{total_wall} s**.
+
+## What this test can and cannot establish
+
+The reference is produced by **this same code**, at `{ref_scheme}` `N={n_ref}`.
+
+* It **can** establish that the scheme converges under refinement, and that it
+  recovers progressively more of the post-shock entropy wave as `dx` shrinks.
+  Those are statements about **convergence** and about **numerical
+  dissipation**.
+* It **cannot** establish that the scheme is solving the right equations. A
+  self-generated reference shares every modelling and discretisation choice
+  this code makes, so a consistent-but-wrong flux would converge to its own
+  wrong answer and pass this benchmark cleanly. **Correctness of the scheme is
+  established elsewhere** — `sod_shock_tube` against the exact Riemann
+  solution, `bench_blast_waves` against Woodward & Colella's published figure.
+* The amplitude metric is **sensitive to the extraction window**. That is not a
+  caveat added afterwards: the window is declared in `config.toml` before any
+  run, and the metric is reported on three windows so the sensitivity is a
+  measured number (below) rather than an assurance.
+
+## Is the self-generated reference converged? (gate G1)
+
+Evidence: two successive fine levels, `{ref_scheme}` at `N = {ref_ladder}`, must
+agree in **both** quantities the coarse ladder is scored against, inside bands
+written down before any run — relative `L1` in rho within `{ref_l1_band}`, and
+entropy-wave amplitude within `{ref_amp_band}`. The finer level is only used as
+a reference if both hold. `plots/reference_convergence.png` shows the two.
+
+Reference amplitude in the declared window: `A_ref = {a_ref}` from
+{pairs_ref} peak-to-trough pairs. Over the three declared windows its spread is
+**{a_ref_spread}%** of the nominal value — the amplitude metric's own
+uncertainty.
+
+## Gate G2: L1 density error and observed order
+
+`L1` over the whole domain including the shock, against the reference restricted
+to each coarse grid by **exact conservative cell averaging** (every grid divides
+`N = {n_ref}`), so no interpolation error enters the comparison.
+
+| scheme | N | dx | L1 error | pairwise order | steps | wall (s) | ms/step |
+|---|---|---|---|---|---|---|---|
+{tbl_l1}
+
+Three-level fitted order for the gated scheme `{gated}`: **{order}**, band
+`>= {min_order}`.
+
+The band was declared before any run, with this stated reasoning: the solution
+contains a shock, which contributes `O(dx)` to an `L1` norm over the whole
+domain regardless of the reconstruction, so a limited second-order scheme can
+manage first order and no better, and `0.8` leaves a margin for a three-point
+fit. This repo's `sod_exact_convergence` gate sits in the same place for the
+same reason.
+
+### Where the L1 error actually lives (ungated diagnostic)
+
+The band's *reasoning* is what the measurement falsified, and the split below is
+the evidence. Shock band is `|x - {x_shock}| < {hw}`; entropy wave is
+`{x_lead} < x < {x_shock} - {hw}`; elsewhere is the uniform left state, the
+undisturbed pre-shock sine field and the start-up acoustic from the eq. (5.11)
+initial discontinuity.
+
+| scheme | N | shock band | entropy wave | elsewhere |
+|---|---|---|---|---|
+{split_table}
+
+The `L1` error on this problem is **not** shock-dominated at these resolutions:
+it is **entropy-wave dominated**, 64-78% of the total. The shock-band and
+"elsewhere" contributions do converge at close to first order, exactly as the
+band's reasoning assumed. What they are swamped by is the entropy-wave term,
+which is nearly **saturated** while the wave is unresolved — the error there is
+simply "the whole wave", and it cannot start falling until the grid begins to
+resolve a `{lam2}`-long wavelength. So the scheme is behaving as a limited
+second-order scheme should; the ladder is not yet in its asymptotic regime for
+this norm.
+
+### One more rung, ungated
+
+To show that is what is happening rather than merely assert it, a fourth level
+was run **outside the gate**. It is not part of the three-level fit that gate G2
+scores, and it cannot turn the FAIL into a PASS.
+
+| scheme | N | L1 error | pairwise order vs previous | A | A/A_ref |
+|---|---|---|---|---|---|
+{extra_table}
+
+## Gate G3: post-shock entropy-wave amplitude
+
+The extraction window `[{win_lo}, {win_hi}]` was fixed **before any run**, from
+closed-form quantities only: it starts `0.36` compressed wavelengths right of
+the leading processed fluid at `x = {x_lead}`, ends `0.72` wavelengths left of
+the shock at `x = {x_shock}`, and spans `3.990` compressed wavelengths
+(`lambda_2 = {lam2}`). `main.rs` re-derives all of those from eq. (5.11) and
+asserts them before it will run a case, so the window cannot have been chosen by
+looking at a solution.
+
+The rule — alternating peak-to-trough average of cell-centred rho inside the
+window — is in `[metric.amplitude]`, applied identically to every resolution,
+every scheme and the reference.
+
+| scheme | N | A | A/A_ref | pairs | RMS cross-check | window spread in A/A_ref |
+|---|---|---|---|---|---|---|
+{tbl_amp}
+
+* **Monotone recovery**: `A/A_ref` for `{gated}` never decreases under
+  refinement by more than `{mono_tol}`; worst observed decrease
+  **{mono_worst}**.
+* **Floor at the paper's finest compared grid**: `A/A_ref` at `N = {finest_n}`
+  is **{finest_ratio}**, band `>= {floor}`. Window sensitivity of that same
+  ratio across the three declared windows: **{finest_spread}** absolute.
+
+### Does the limiter damp the high-frequency wave?
+
+Yes, and here is by how much. `muscl_minmod` and `muscl_mc` differ **only** in
+the slope limiter — same HLLC flux, same SSP-RK3, same CFL — so the difference
+between these two columns is the limiter's own contribution and nothing else.
+
+| N | minmod `A/A_ref` | MC `A/A_ref` | minmod - MC |
+|---|---|---|---|
+{lim_table}
+
+A negative last column is minmod damping the entropy wave relative to the less
+compressive limiter. `hllc1`, with no reconstruction at all, is the floor both
+are improving on.
+
+## Explicitly out of scope
+
+{amr_note}
+
+The follow-on rung is an **AMR-on-versus-off leg at matched finest spacing**: run
+this same problem with `field_amr` refining on the shock down to the same finest
+`dx` as a uniform run, and check that the amplitude metric and the `L1` error
+agree with the uniform result inside a band. That tests whether AMR's
+coarse/fine interfaces damp the entropy wave as it crosses them, which is a
+different question from the one gated here and needs its own reference.
+
+## Reproducing
+
+```sh
+python3 examples/bench_shu_osher/sweep.py --probe --mac   # the timing measurement
+python3 examples/bench_shu_osher/sweep.py --mac           # the matrix, gate, plots, this README
+python3 examples/bench_shu_osher/sweep.py --no-run        # re-gate and re-plot out/ as it stands
+```
+
+CFL `{cfl}` for the whole matrix, so differences between schemes are the
+reconstruction and the flux and nothing else. The last step of every case is
+clamped to land exactly on `t = {t_ref}`; without that each resolution stops at
+a slightly different time and the ladder compares different solutions. Every
+case has a hard wall-clock cap ({cap} s) and writes its JSON the moment it
+finishes; a case that hits the cap writes `status = "timeout"` and the gate
+records its metrics as WITHHELD rather than inventing a number.
+
+`sweep.py` does not trust the Rust gate's arithmetic: it reloads every case JSON
+and recomputes the `L1` errors, the fitted order and the amplitudes with its own
+independent implementation of the extraction rule, and refuses to write this
+README if the two disagree.
+
+## Plots
+
+| plot | what it shows |
+|---|---|
+| `plots/density_and_window.png` | density over the whole domain at the finest ladder level, all three schemes over the reference, with the extraction window shaded; and a zoom on the window |
+| `plots/ladder_window.png` | the gated scheme recovering the entropy wave as the grid refines |
+| `plots/convergence_and_amplitude.png` | `L1` error vs `N` with first- and second-order guides, and `A/A_ref` vs `N` against the declared floor |
+| `plots/reference_convergence.png` | gate G1: the two fine levels whose agreement is the reference's evidence |
+
+[`examples/VALIDATION.md`](../VALIDATION.md) is the index. This README is
+generated; `config.toml` is the source of every band and was committed before
+any case was run.
+"""
+
+
+if __name__ == "__main__":
+    sys.exit(main())
