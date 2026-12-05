@@ -289,7 +289,7 @@ itself the answer for a scheme with no reconstruction.
 
 ## Explicitly out of scope
 
-An AMR-on-versus-off leg at matched finest spacing is NOT part of this benchmark. It is named in the README as the follow-on rung.
+An AMR-on-versus-off leg at matched finest spacing is NOT part of this benchmark and no AMR claim is made here. THE FOLLOW-ON RUNG IS THIS: re-run the gated muscl_minmod ladder on a field_amr forest refined so the FINEST spacing matches a uniform rung exactly, and compare the L1 error, the retained entropy-wave amplitude and the cost against that uniform rung -- the question being whether AMR buys the same amplitude for less work, and whether the 2:1 seams cost amplitude the uniform mesh keeps. It needs a converged reference finer than the matched spacing, which this arm already commits at N = 6400, so it is a separate goal rather than a separate benchmark.
 
 The follow-on rung is an **AMR-on-versus-off leg at matched finest spacing**: run
 this same problem with `field_amr` refining on the shock down to the same finest
