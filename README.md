@@ -568,6 +568,16 @@ Test counts from a Mac and from Linux agree here, so nothing in this change is
 sensitive to the last bits of floating point; the 59-vs-50 binary count is the
 nine p4est/MPI test targets the feature set adds, not a difference between hosts.
 
+**One thing the invariant does *not* require: that the two repos pin the same
+GRASS revision.** FIELD's own `Cargo.lock` pins GRASS `b804e720` (2026-07-12);
+this repo's pins `becbc61e` (2026-07-21, grass `origin/main`), eight commits
+later. That is not a second copy and not a defect: a dependency's lockfile is
+never consulted, so when this workspace is the root there is exactly one GRASS
+in the graph and this repo's lock chooses it — which is what the assertions above
+measure. Matching the two revisions would mean pinning GRASS *backwards* off
+`origin/main` to satisfy a lockfile cargo does not read. **Source identity is the
+invariant; revision agreement is not.**
+
 
 ## What Is Not Proven Yet
 
