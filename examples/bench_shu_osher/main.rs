@@ -96,9 +96,13 @@ impl Scheme {
             _ => 3,
         }
     }
-    fn is_muscl(self) -> bool {
-        self != Scheme::Hllc1
-    }
+    // No `is_muscl()`. Reconstruction order is not a SolverConfig field: it is
+    // chosen by WHICH flux plugin `build_app` adds -- FluxPlugin for the
+    // 1st-order sweep, MusclPlugin for 2nd order -- because that choice also
+    // carries the Riemann solver and the limiter, which a bool cannot express.
+    // The `muscl: bool` this method used to feed was read nowhere and main
+    // deleted it; see cfd_solver::SolverConfig's own note and
+    // cfd_solver::tests::muscl_is_a_plugin_choice_not_a_config_field.
 }
 
 // ─── Config ─────────────────────────────────────────────────────────────────
@@ -405,7 +409,6 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, max_secs: f64) -> CaseResult
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme.is_muscl(),
     }));
     // gamma = 1.4 with r_gas = 1 (the problem is dimensionless): replace the
     // default air EOS, which would leave the same dynamics but a nonsense T.
@@ -457,7 +460,6 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, max_secs: f64) -> CaseResult
             cfl,
             fixed_dt: Some(dt),
             viscous: false,
-            muscl: scheme.is_muscl(),
         });
         for _ in 0..n_sub {
             app.run();
