@@ -70,7 +70,9 @@ limits attached. The declarative source of truth is
 [`validation/manifest.toml`](validation/manifest.toml) — reference, pass band,
 last measured value and known weakness for every entry — and
 [`examples/VALIDATION.md`](examples/VALIDATION.md) is the index.
-[`validation/run.sh`](validation/run.sh) runs the set.
+[`validation/run.sh`](validation/run.sh) runs the set. Verification of the test
+machinery itself — rather than of the physics — is in
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md).
 
 Following DIRT's split, an entry is a **validation** only if it compares against
 something this repo did not produce; a check that only compares the code to

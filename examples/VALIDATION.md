@@ -4,6 +4,8 @@ Status of every top-level example and gate, decided from what the code actually 
 
 Following DIRT's split: a **validation** compares against something this repo did not produce, a **verification** is a real gate but only against the code itself, and a **demo** compares against nothing and gates nothing.
 
+Software/harness verification — evidence that a green CI run means something, rather than evidence about the physics — lives in [`VERIFICATION.md`](VERIFICATION.md).
+
 ## Validations
 
 | case | evidence tier | mode | result |

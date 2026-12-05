@@ -101,6 +101,25 @@ jobs:
               --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend \
             | python3 -I ci/assert-single-copy.py "mpi_backend graph"
 
+      # The stack runs at MPI_THREAD_SINGLE (grass_mpi bootstraps with
+      # `mpi::initialize()`, i.e. plain MPI_Init), so only one thread per process
+      # may be inside MPI. libtest runs a binary's `#[test]`s one per core, so a
+      # test binary that builds two MPI-touching things must serialise them --
+      # before the gate existed, `cfd_solver`'s 7-test lib binary died on 3 of 60
+      # runs on each of two hosts, inside PMPI_Allreduce, which is what made the
+      # "Test workspace (mpi_backend + p4est AMR tests)" step below intermittently
+      # red and every cfd goal's verification unreliable.
+      #
+      # The failure is invisible in a single CI run (it needs tens of repeats to
+      # show up), so the regression this guards against -- adding a second
+      # `#[test]` to one of the single-test p4est binaries, or a new MPI-touching
+      # test to an already-gated one -- cannot be caught by running the tests. It
+      # is a static check on purpose. See crates/cfd_test_harness/src/lib.rs and
+      # ci/mpi-thread-flake-repro.sh.
+      - name: Assert every multi-test MPI-touching test binary serialises MPI
+        working-directory: dev_field_efvm
+        run: python3 -I ci/assert-mpi-gate.py
+
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
         run: cargo test --workspace

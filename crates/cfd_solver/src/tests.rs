@@ -2,6 +2,36 @@
 //! through forward-Euler steps. These exercise the full FIELD↔dev_field_efvm seam —
 //! state registration, field resize, halo, boundary fill, the `for_each_face`
 //! flux scatter, and the integrator — not just isolated functions.
+//!
+//! # Every test here holds the MPI gate, and why
+//!
+//! Each test below builds its **own** `App`, so with the `mpi_backend` feature on
+//! each one gets its own `MpiCommBackend` over `MPI_COMM_WORLD` from FIELD's
+//! `CommPlugin`, and `cfl_system` / `cfl_generic_system` then call
+//! `MPI_Allreduce` on it once per step.
+//!
+//! **The guarantee the production path relies on is one MPI-calling thread per
+//! process.** A dev_field_efvm run is a single `App` built and driven by the
+//! thread that created it; no system in this repo hands `CommResource` to a
+//! worker thread. That is all `MPI_THREAD_SINGLE` allows, and
+//! `MPI_THREAD_SINGLE` is all the stack has — `grass_mpi` bootstraps with
+//! `mpi::initialize()`, i.e. plain `MPI_Init`, and never asks for more. It is
+//! also the promise behind `unsafe impl Send + Sync for MpiCommBackend`.
+//! Production neither needs nor may assume concurrent MPI.
+//!
+//! libtest is what breaks that promise: it runs these tests one per core, so
+//! several threads sit inside `PMPI_Allreduce` at once and OpenMPI corrupts its
+//! own heap (`free(): invalid size`, or a bogus `MPI_ERR_OP` from a trampled
+//! datatype/op handle) on a minority of runs. The abort is in the harness's
+//! request, not in the solver, so the harness is where it is fixed:
+//! [`cfd_test_harness::serialize_mpi`] is taken as the first statement of every
+//! test here, which keeps at most one thread inside MPI and orders each MPI call
+//! after the previous one. Measured rates are in
+//! `examples/VERIFICATION.md`; `ci/mpi-thread-flake-repro.sh` is the reproducer.
+//!
+//! The guard must be the first local in the test: locals drop in reverse order,
+//! so a guard bound first is released last — after the `App` and its
+//! communicator, whose drop is itself an MPI call.
 
 use super::*;
 use cfd_eos::{sutherland_viscosity, Eos, IdealGas};
@@ -29,6 +59,7 @@ fn mesh_cfg() -> UniformMeshConfig {
 /// this immediately.
 #[test]
 fn uniform_flow_is_preserved() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let eos = IdealGas::air();
     let u_uniform = eos.prim_to_cons(&PrimVar::new(1.0, 30.0, 0.0, 0.0, 100_000.0, 348.4));
 
@@ -66,6 +97,7 @@ fn uniform_flow_is_preserved() {
 /// conserved — and the field genuinely evolves (the contact/shock move).
 #[test]
 fn sod_conserves_mass_and_evolves() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let eos = IdealGas::air();
     let left = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 100_000.0, 348.4));
     let right = eos.prim_to_cons(&PrimVar::new(0.125, 0.0, 0.0, 0.0, 10_000.0, 278.7));
@@ -140,6 +172,7 @@ fn sod_conserves_mass_and_evolves() {
 /// exercises the real `BoundaryPlugin` ghost-fill, not just the BC math.
 #[test]
 fn closed_box_conserves_mass_under_slip_walls() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     use cfd_boundary::{BoundaryRegistry, SlipWall};
 
     let eos = IdealGas::air();
@@ -201,6 +234,7 @@ fn closed_box_conserves_mass_under_slip_walls() {
 /// ways and compare cell-for-cell.
 #[test]
 fn fast_path_matches_generic() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     use cfd_riemann::Rusanov;
 
     let eos = IdealGas::air();
@@ -254,6 +288,7 @@ fn fast_path_matches_generic() {
 /// cell. Viscous-off must give ~zero change.
 #[test]
 fn viscous_operator_matches_laplacian() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let a = 10.0;
     let eos = IdealGas::air();
     let t0 = 100_000.0 / (1.0 * 287.058);
