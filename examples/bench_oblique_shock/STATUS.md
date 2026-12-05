@@ -781,6 +781,11 @@ or contradict them on the record.
 - [x] **T6** `sweep.py` → **GATE PASS, 10/10 gated cases, 8/8 bands each**, no
       band changed; RESULTS.md, `results/summary.json` and all five plots
       regenerated from the committed JSONs alone, exit 0.
+- [x] **T7a** `cargo test --release --workspace` on the merged tree, mini-2 —
+      **exit 0**, 59 test binaries ok, 0 failures. Run as
+      `cargo test ... > log; rc=$?` and not through a pipe, because a
+      `cargo test | tail` reports *tail's* status and has already produced one
+      false success in this project.
 - [x] **T7** the `bench.toml` row re-rendered from the re-run JSONs
       (`registry.py:row_text` on this fragment alone) is **character-identical**
       to the cell already in `examples/VALIDATION.md`, so no shared-surface edit

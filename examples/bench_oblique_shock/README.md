@@ -812,6 +812,7 @@ tree** rather than the table being carried over:
 | | |
 |---|---|
 | unit tests | `cargo test --release --bin bench_oblique_shock` → **17/17**, on mini-1 |
+| repo gate | `cargo test --release --workspace` → **exit 0**, 59 test binaries ok, 0 failures, on mini-2 — run without a pipe, so the status read is cargo's and not `tail`'s |
 | cases re-run | **all 17** — the 6 matrix cells and the probe on **mini-1**, the 4 ladder rungs and the 6 arm rungs on **mini-2**, one process and one JSON per case, each under its own `cases.tsv` wall-clock cap |
 | wall clock | 207.5 s of solver time on mini-1 (`Elizabeths-Mac-Mini`, aarch64-apple-darwin) and 752.9 s on mini-2 (`Elizabeths-Mac-Mini-2`), both release |
 | stop reason | `fixed_step_budget` on 17 of 17; no case came within its cap |
