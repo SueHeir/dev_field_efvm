@@ -328,6 +328,7 @@ fn build_wedge(
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [nx as f64 * dx, ny as f64 * dx, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
@@ -491,6 +492,7 @@ fn build_billig(
         ng: 2,
         bounds_lo: [x_lo, -y_half, 0.0],
         bounds_hi: [x_hi, y_half, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
@@ -610,6 +612,7 @@ fn build_stiff(
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [x_hi, y_hi, dx],
+        x_edges: None,
         y_edges: Some(stretched_y_edges(ny, y_hi, growth)),
         z_edges: None,
     };
@@ -758,6 +761,7 @@ fn build_sod(n: usize, cfl: f64, lts: Option<LocalTimeStepConfig>) -> (App, Cons
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 4.0 / n as f64, 1.0 / n as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

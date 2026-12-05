@@ -259,6 +259,7 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
         ng: 2,
         bounds_lo: [lo, 0.0, 0.0],
         bounds_hi: [hi, dx, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
