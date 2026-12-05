@@ -353,6 +353,20 @@ already carrying other fleet agents, whereas the 80² rows were measured under a
 lighter load. That is a throughput statement about the host, not about either
 flux, and it is the only reason anything here is INCOMPLETE.
 
+**Checked against a second rebase, not assumed.** After the sweep finished,
+`main` moved another 24 commits (Shu-Osher, the Sedov locator rework, the
+n=800 rung) and this branch was rebased onto it. On that tree:
+`cargo build --release --workspace`, `cargo test --release -p cfd_riemann
+-p cfd_solver -p cfd_diag` (88 tests, 0 failed), CI's pinned
+`cargo +1.96.1 clippy --locked --workspace --all-targets -D warnings` and the
+GRASS/FIELD single-copy invariant all pass; the Sod/Toro gate reprints
+`1.729423e-2 / 1.094240e-2 / 6.782194e-3` and
+`2.467885e-2 / 1.587972e-2 / 1.005054e-2` with orders
+`0.6360893455224218, 0.659912371530628` — **unchanged in every digit**; and
+re-running `sweep.py --plot && sweep.py --standoff` leaves the working tree
+**byte-identical**, so the block below and both plots are reproducible from
+`out/json` alone on this commit.
+
 ### Reading of the results (hand-written; the block below is generated)
 
 **The headline: AUSM⁺-up is the first flux in this repo that is carbuncle-free
