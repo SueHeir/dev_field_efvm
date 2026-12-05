@@ -421,7 +421,11 @@ def main():
         weakness="No flow solve: this gates geometry, quadrature and the "
                  "pressure-to-force handoff on static analytic fields. The Cd(Re) "
                  "line it prints is explicitly informational and is NOT gated here — "
-                 "the live 3-D drag gate is `sphere_drag_validation`.",
+                 "the live 3-D drag gate is `sphere_drag_validation`.\n\nSaid the "
+                 "other way round, which is the way that matters: because this case "
+                 "never calls `assemble_viscous`, it gives the viscous operator "
+                 "**zero coverage**. Its immunity to the 2026-12-05 stress fix is a "
+                 "statement about its coverage, not about the fix being safe.",
         command="cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \\\n"
                 "  examples/sphere_drag_resolved/config.toml",
     )
