@@ -84,10 +84,10 @@ check is not PASS.
 | exact | 128 | 7.812500e-03 | 3.8157e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 1.301e-14 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
 | exact | 256 | 3.906250e-03 | 1.3552e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 2.689e-14 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
 | exact | 512 | 1.953125e-03 | 4.2645e-07 | 1 | 0.000e+00 | +0.000e+00 | -1.102e-13 | 1.102e-13 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
-| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 15.1 |
-| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 70.6 |
-| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 255.4 |
-| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | Elizabeths-Mac-Mini-2 | aarch64-macos | 1277.1 |
+| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 10.4 |
+| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 59.8 |
+| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 242.4 |
+| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | Elizabeths-Mac-Mini-2 | aarch64-macos | 1501.0 |
 
 ### Fitted spatial order over the relax ladder — reported, not gated
 
@@ -708,23 +708,74 @@ matplotlib, which on `elizabeth-hpc` is in `~/.venvs/bench`
 the system `python3` has none, and `--gate` deliberately needs none at all.
 
 **How the committed evidence was actually produced, 2026-12-05.** The committed
-JSONs are the **third** full run of the ladder, all eight cases on **mini-2**
-(`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin, release, built there by
-`--build` with `rc=0`), made with this branch rebased onto `main` at `7666d5a`.
+JSONs are the **fourth** full run of the ladder, all eight cases on **mini-2**
+(`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin, release, built there with
+`rc=0`), made with this branch rebased onto `main` at **`10ed87a`** — today's
+`main`, 23 commits ahead of the `7666d5a` the third run was measured on.
+
+That re-run was **not** optional, for two reasons. First, `10ed87a` **deleted
+`SolverConfig::muscl`**, a field that was initialised at 45 call sites and read
+nowhere; `couette.rs` set it, so this branch **did not compile at all** against
+today's `main` until the line was removed (the example adds
+`FluxPlugin::hllc()` explicitly, which is what actually selects the 1st-order
+sweep, so removing a field with no reader is exactly equivalent). Second, and
+more to the point for a gate on the viscous flux, the same 23 commits
+**rewrote the index loops inside `viscous_face_flux` and `viscous_cell_states`
+as iterator chains** (`for i in 0..3` → `for (i, g_i) in g.iter_mut()
+.enumerate()`), a clippy-driven refactor of the exact two functions this
+benchmark reads its wall shear out of. Inheriting the old numbers across that
+change would have been an untested assumption; re-measuring turns it into a
+result, below.
+
+**The re-run is also the measurement that the refactor was behaviour-
+preserving.** All **eight** JSONs came back **bit-identical** to the third
+run's committed copies, field by field over the flattened JSON — including
+every one of the `ny + 1` per-face `τ` values at each of the four `exact`
+levels — with the **only** differing field anywhere being `wall_seconds`.
+Not `host` this time, because both runs were on mini-2; literally nothing but
+the clock. Every case reported `stop_reason = complete`. So the clippy rewrite
+of the viscous operator's loops changed no gated number by one bit, and that
+is now recorded rather than assumed.
+
+mini-1 was unusable again — `mac-run --status` reported
+`mini-1 BAD cargo -V failed/hung: timeout`, the wedged-launcher condition the
+`mac-fleet` skill documents — so the fan-across-both-Macs split was not
+available and the ladder was run on the one healthy Mac, which is what the
+goal asks for ("run the ladder on a Mac mini").
+
+**The signal-propagation hazard this README already documented bit again, a
+third time, and the fix is now known.** In the fourth run `relax ny = 32` and
+`relax ny = 256` were both killed mid-flight (`rc=-15` at 562 s and `rc=130`
+at 1733 s, each leaving `[mac-run] interrupted; stopping remote job` in its
+driver log) at the moment an *unrelated* background poll in the agent's shell
+hit its own time limit — the same signature recorded for the first and second
+runs. Neither was passed off on the older JSON: `run_one` had already deleted
+the stale file and wrote a `stop_reason = "killed_by_harness_timeout"` stub, so
+`--gate` returned **WITHHELD (fail=0 withheld=6)** and exited non-zero.
+Resubmitting the two cases through the **local fleet queue** (`qsub -q sim`)
+recovered `ny = 32` (job 7478, `Success`), but `ny = 256` was then
+`Killed by system or user` at 842 s with the same `interrupted` line — so the
+queue is *not* a sufficient shield either. What finally worked for `ny = 256`
+was `setsid nohup mac-run … &` launched detached, into its own session with no
+controlling terminal, which ran 1501 s to `exit=0` and pulled its JSON. **Four
+attempts at that one case, three of them killed by signals that had nothing to
+do with the simulation.** The gate refusing to pass on a stub JSON through all
+of it is the behaviour being recorded here.
 mini-1 was unusable that afternoon — `mac-run --status` reported
 `mini-1 BAD cargo -V failed/hung: timeout`, the wedged-launcher condition the
 `mac-fleet` skill documents — so the fan-across-both-Macs split was not
 available and the ladder was run on the one healthy Mac, which is what the
 goal asks for ("run the ladder on a Mac mini").
 
-The **second** run, for the record, was made after the rebase onto `main` at
-`d642334` (which adds `cfd_steady` and touches no `cfd_*` viscous code —
+The **third** run, for the record, was all eight cases on mini-2 with the
+branch rebased onto `main` at `7666d5a`. The **second** run was made after the
+rebase onto `main` at `d642334` (which adds `cfd_steady` and touches no `cfd_*` viscous code —
 `git diff 3d62e40..d642334 -- crates/cfd_solver/src/lib.rs` is empty) and was
 split across both Macs, four cases each: `relax ny = 32/128` and `exact ny =
 128/512` on mini-2, `relax ny = 64/256` and `exact ny = 64/256` on **mini-1**
 (`Elizabeths-Mac-Mini`).
 
-**Every gated number has now reproduced bit-identically three times.** Across
+**Every gated number has now reproduced bit-identically four times.** Across
 two rebases and two host swaps, the eight JSONs differ from each other **only**
 in `host`, `wall_seconds` and the two harness caps `max_seconds` — checked
 field by field over the flattened JSON, including all `ny + 1` per-face `τ`
