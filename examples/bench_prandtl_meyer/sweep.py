@@ -672,7 +672,12 @@ def main():
         judge_case(v, lab, d, band)
     ladder = judge_ladder(v, cases)
 
-    write_results_md(cases, v, ladder)
+    # RESULTS.md is the committed record of the GATED set in results/. Judging a
+    # foreign directory (--results, e.g. results_linux) must not overwrite it,
+    # or the documented cross-platform re-check would silently replace the
+    # evidence file it is supposed to corroborate.
+    if not args.results:
+        write_results_md(cases, v, ladder)
     if not args.judge_only:
         try:
             make_plots(cases, ladder)
