@@ -1181,10 +1181,24 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
         g.note(line);
     }
     // The limiter question, answered with the numbers rather than asserted.
+    //
+    // Only on a level where BOTH schemes resolved the wave. The peak-to-trough
+    // rule returns a number for almost any profile, so differencing the finest
+    // rung unconditionally would compare two detector artefacts and report the
+    // difference as the limiter's cost. `min_pairs` is the declared line
+    // between an amplitude and an artefact and it applies here too.
     {
         let row = &ratios[gated.key()];
-        if let Some(last) = row.last() {
-            let mc = &ratios["muscl_mc"];
+        let mc = &ratios["muscl_mc"];
+        let comparable = row
+            .iter()
+            .filter(|r| r.2 >= min_pairs && r.1.is_finite())
+            .filter(|r| {
+                mc.iter()
+                    .any(|m| m.0 == r.0 && m.2 >= min_pairs && m.1.is_finite())
+            })
+            .next_back();
+        if let Some(last) = comparable {
             let mc_same = mc.iter().find(|r| r.0 == last.0);
             if let Some(mc_same) = mc_same {
                 g.note(format!(
@@ -1198,6 +1212,11 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                     100.0 * (mc_same.1 - last.1).abs() / a_ref_nominal
                 ));
             }
+        } else {
+            g.withhold(format!(
+                "LIMITER: no gated level has >= {min_pairs} alternating pairs in BOTH                  {} and muscl_mc, so the limiter's cost in amplitude is not measurable                  on this ladder",
+                gated.key()
+            ));
         }
     }
     {

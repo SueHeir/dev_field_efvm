@@ -539,11 +539,26 @@ def main() -> int:
                            f"| {r['steps']} | {r['wall']:.1f} | {r['wall']/r['steps']*1e3:.2f} |")
         return "\n".join(out)
 
+    minp = cfg["metric"]["amplitude"]["min_pairs"]
+
+    def resolved(r) -> bool:
+        """Did this level resolve the entropy wave well enough to HAVE an amplitude?
+
+        The alternating peak-to-trough rule returns a number for almost any
+        profile -- two adjacent wiggles are enough -- so a raw `ratio` exists
+        even where the wave is not resolved at all. `min_pairs` is the declared
+        line between a measurement and a detector artefact, and EVERY table that
+        quotes an amplitude has to apply it, not just the gate table. Quoting
+        `ratio` without this test is how the limiter table below came to print
+        0.325 for two levels the amplitude table on the same page calls ABSENT.
+        """
+        return r["pairs"] >= minp and np.isfinite(r["amp"])
+
     def tbl_amp() -> str:
         out = []
         for s in m["schemes"]:
             for r in rows[s]:
-                absent = r["pairs"] < cfg["metric"]["amplitude"]["min_pairs"] or not np.isfinite(r["amp"])
+                absent = not resolved(r)
                 a = "ABSENT" if absent else f"{r['amp']:.4e}"
                 rt = "—" if absent else f"{r['ratio']:.3f}"
                 spread = ("—" if absent
@@ -552,19 +567,46 @@ def main() -> int:
                            f"| {spread} |")
         return "\n".join(out)
 
-    mono_worst = float("nan")
-    gr = [r for r in rows[gated] if r["pairs"] >= cfg["metric"]["amplitude"]["min_pairs"]]
+    # The monotone-recovery check needs two levels that each HAVE an amplitude.
+    # With fewer, there is no decrease to observe and the check is WITHHELD --
+    # which must be said in those words. Formatting a nan into the sentence
+    # "worst observed decrease **nan**" reads like a measurement that passed.
+    gr = [r for r in rows[gated] if resolved(r)]
     if len(gr) >= 2:
         mono_worst = max((gr[i]["ratio"] - gr[i + 1]["ratio"]) for i in range(len(gr) - 1))
+        mono_line = (f"never decreases under refinement by more than "
+                     f"`{cfg['gate']['amplitude_ratio_monotone_tol']}`; worst observed "
+                     f"decrease **{mono_worst:.4f}**, over the "
+                     f"{len(gr)} gated level(s) that resolved the wave "
+                     f"(N = {', '.join(str(r['n']) for r in gr)}).")
+    else:
+        mono_worst = float("nan")
+        mono_line = (
+            f"**WITHHELD — not measured, and not a pass.** The check needs two "
+            f"gated levels that each resolved the wave, and only {len(gr)} did: "
+            f"of N = {', '.join(str(n) for n in m['ladder'])}, the ones that "
+            f"fall short give "
+            + ", ".join(f"{r['n']} -> {r['pairs']} pair(s)"
+                        for r in rows[gated] if not resolved(r))
+            + f" against the declared minimum of {minp}. There is no sequence of "
+              f"amplitudes to be monotone in, so no verdict is reported here.")
 
     mc_rows = {r["n"]: r for r in rows.get("muscl_mc", [])}
     mm_rows = {r["n"]: r for r in rows.get("muscl_minmod", [])}
     lim_lines = []
+    lim_both = 0
     for n in m["ladder"]:
-        if n in mc_rows and n in mm_rows:
-            lim_lines.append(
-                f"| {n} | {mm_rows[n]['ratio']:.3f} | {mc_rows[n]['ratio']:.3f} | "
-                f"{mm_rows[n]['ratio'] - mc_rows[n]['ratio']:+.3f} |")
+        if n not in mc_rows or n not in mm_rows:
+            continue
+        mm, mc = mm_rows[n], mc_rows[n]
+        f_mm = f"{mm['ratio']:.3f}" if resolved(mm) else "ABSENT"
+        f_mc = f"{mc['ratio']:.3f}" if resolved(mc) else "ABSENT"
+        if resolved(mm) and resolved(mc):
+            lim_both += 1
+            diff = f"{mm['ratio'] - mc['ratio']:+.3f}"
+        else:
+            diff = "—"
+        lim_lines.append(f"| {n} | {f_mm} | {f_mc} | {diff} |")
 
     finest_n = cfg["gate"]["amplitude_ratio_at_finest_n"]
     finest = next((r for r in rows[gated] if r["n"] == finest_n), None)
@@ -596,8 +638,11 @@ def main() -> int:
         pairs_ref=pairs_ref,
         a_ref_spread=f"{(max(a_ref_w) - min(a_ref_w)) / a_ref * 100:.2f}",
         lim_table="\n".join(lim_lines),
-        mono_worst=f"{mono_worst:.4f}",
+        mono_line=mono_line,
         mono_tol=cfg["gate"]["amplitude_ratio_monotone_tol"],
+        lim_both=lim_both,
+        lim_rungs=len(lim_lines),
+        minp=minp,
         floor=cfg["gate"]["amplitude_ratio_at_finest_min"],
         finest_n=finest_n,
         finest_ratio=("—" if finest is None else f"{finest['ratio']:.3f}"),
@@ -814,18 +859,22 @@ every scheme and the reference.
 |---|---|---|---|---|---|---|
 {tbl_amp}
 
-* **Monotone recovery**: `A/A_ref` for `{gated}` never decreases under
-  refinement by more than `{mono_tol}`; worst observed decrease
-  **{mono_worst}**.
+* **Monotone recovery**: `A/A_ref` for `{gated}` {mono_line}
 * **Floor at the paper's finest compared grid**: `A/A_ref` at `N = {finest_n}`
   is **{finest_ratio}**, band `>= {floor}`. Window sensitivity of that same
   ratio across the three declared windows: **{finest_spread}** absolute.
 
 ### Does the limiter damp the high-frequency wave?
 
-Yes, and here is by how much. `muscl_minmod` and `muscl_mc` differ **only** in
-the slope limiter — same HLLC flux, same SSP-RK3, same CFL — so the difference
-between these two columns is the limiter's own contribution and nothing else.
+Yes, and here is by how much — on the {lim_both} of {lim_rungs} gated rungs where
+both schemes have an amplitude to compare. `muscl_minmod` and `muscl_mc` differ
+**only** in the slope limiter — same HLLC flux, same SSP-RK3, same CFL — so the
+difference between these two columns is the limiter's own contribution and
+nothing else. `ABSENT` is the same test the gate table applies: fewer than
+{minp} alternating peak-to-trough pairs in the window is a detector artefact and
+not an amplitude, so those rungs are not differenced. That is most of the
+ladder, and it is the honest shape of this result: the limiter's cost is
+measured at **one** resolution, not traced across three.
 
 | N | minmod `A/A_ref` | MC `A/A_ref` | minmod - MC |
 |---|---|---|---|
@@ -833,7 +882,8 @@ between these two columns is the limiter's own contribution and nothing else.
 
 A negative last column is minmod damping the entropy wave relative to the less
 compressive limiter. `hllc1`, with no reconstruction at all, is the floor both
-are improving on.
+are improving on — and it never clears {minp} pairs on any gated level, which is
+itself the answer for a scheme with no reconstruction.
 
 ## Explicitly out of scope
 
