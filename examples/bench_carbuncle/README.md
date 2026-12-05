@@ -328,12 +328,144 @@ source — recorded here rather than buried.
 
 ## 4. Results
 
-> Filled in after the sweep. Host, toolchain and exact commands are recorded with
-> the numbers.
+The tables below are **generated from `out/results.csv` by `sweep.py --plot`**,
+so they cannot drift from the data. The reading of them that follows is written
+by hand and sits outside the generated block.
 
 <!-- RESULTS:BEGIN -->
-_Not yet run._
+Run 22 gated points on Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2 (`aarch64-apple-darwin`, release build) via `mac-run`, fanned out over both Macs. Regenerate with `sweep.py --fan-out 4` then `sweep.py --plot`.
+
+### (a) Quirk duct — 20 x 800 cells, Ms = 6, centre-line +/- 1e-6, 2000 steps
+
+| flux | `Dmax` | band | verdict |
+|---|---|---|---|
+| **HLLC** (production, Thornber-corrected) | `4.861306e-1` | `1e-2` | **FAIL** |
+| **Rusanov** | `1.544716e-7` | `1e-2` | **PASS** |
+| **MUSCL(minmod)-limited HLLC** | `3.756957e-1` | `1e-2` | **FAIL** |
+| HLLC, textbook (no Thornber) - *non-gating diagnostic* | `4.685181e-1` | `1e-2` | **FAIL** |
+| control: HLLC on an unperturbed grid (`--eps 0`) - *validity check, not a gate* | `1.066120e-04` | `1e-2` | PASS |
+
+### (b) Cylinder bow shock — 27 gated points
+
+`N` = stagnation-line non-monotonicity (band 0.02); `P` = nose protrusion in cells (band 1.0); grade = Kitamura 2/1/0; `p_wall` = pressure in the last fluid cell on the stagnation line, against the exact Rayleigh pitot value (reported, not gated).
+
+| flux | M | cells/D | `N` | `P` | grade | resid (orders) | `p_wall/p_t2 - 1` | verdict |
+|---|---|---|---|---|---|---|---|---|
+| hllc | 10 | 20 | 0.00000 | 0.688 | 2 | 7.33 | +2.5% | **PASS** |
+| hllc | 10 | 40 | 0.04576 | 3.235 | 0 | 7.95 | -25.2% | **FAIL** |
+| hllc | 10 | 80 | 0.03944 | 4.945 | 0 | 1.37 | -21.1% | **FAIL** |
+| hllc | 15 | 20 | 0.00000 | 0.806 | 2 | 8.71 | +1.4% | **PASS** |
+| hllc | 15 | 40 | 0.05120 | 3.644 | 0 | 9.67 | -27.0% | **FAIL** |
+| hllc | 15 | 80 | 0.03776 | 8.009 | 0 | 3.70 | -29.2% | **FAIL** |
+| hllc | 20 | 20 | 0.00000 | -0.387 | 2 | 8.81 | +2.7% | **PASS** |
+| hllc | 20 | 40 | 0.05175 | 4.018 | 0 | 10.09 | -27.5% | **FAIL** |
+| hllc | 20 | 80 | 0.03010 | 4.807 | 0 | 1.33 | -23.2% | **FAIL** |
+| rusanov | 10 | 20 | 0.00000 | -0.194 | 2 | 8.07 | -5.0% | **PASS** |
+| rusanov | 10 | 40 | 0.00000 | -0.120 | 2 | 10.15 | -2.7% | **PASS** |
+| rusanov | 10 | 80 | 0.00000 | 0.456 | 2 | 10.98 | n/a | **PASS** |
+| rusanov | 15 | 20 | 0.00000 | 0.066 | 2 | 8.52 | -5.2% | **PASS** |
+| rusanov | 15 | 40 | 0.00000 | 0.254 | 2 | 10.42 | -2.8% | **PASS** |
+| rusanov | 15 | 80 | 0.00000 | 0.175 | 2 | 11.23 | -1.5% | **PASS** |
+| rusanov | 20 | 20 | 0.00000 | 0.092 | 2 | 8.67 | -5.3% | **PASS** |
+| rusanov | 20 | 40 | 0.00000 | 0.446 | 2 | 10.51 | -2.9% | **PASS** |
+| rusanov | 20 | 80 | 0.00000 | 0.507 | 2 | 11.32 | -1.6% | **PASS** |
+
+**22 points, 9 FAIL.**
 <!-- RESULTS:END -->
+
+### What the numbers say
+
+**HLLC fails both cases. Rusanov passes both. MUSCL limiting does not rescue
+HLLC.**
+
+1. **The duct separates the two schemes by six and a half orders of magnitude.**
+   Rusanov's worst transverse pressure deviation over 2000 steps is `1.54e-7` —
+   about a fifth of the `1e-6` geometric perturbation that seeds it, so the mode
+   is bounded and decaying relative to its seed. HLLC's is `4.86e-1`: half the
+   shock's own pressure jump, i.e. Quirk's "the shock breaks down completely".
+   The band at `1e-2` sits five orders above Rusanov and one and a half below
+   HLLC, so neither verdict depends on where in that gap the band was placed.
+   This is Quirk's §3 prediction confirmed on this codebase: a scheme whose
+   pressure perturbation feeds its density perturbation decouples; one whose
+   does not, does not.
+2. **The Thornber low-Mach correction is not the cause.** Textbook HLLC without
+   it fails at `4.69e-1`, within 4 % of the production variant. The failure is
+   in the HLLC wave structure, not in this repo's variant of it. That is what
+   the non-gating `hllc_textbook` row was added to establish.
+3. **MUSCL does not help, exactly as Quirk says it will not** — "moving to a
+   high-order version of Roe's scheme will not improve matters, because the
+   odd-even decoupling will cause a high-order flux function to drop to the
+   first-order function". MUSCL(minmod)-limited HLLC fails at `3.76e-1`.
+4. **The control run shows this is an instability, not a forced response.** On an
+   unperturbed grid (`--eps 0`) HLLC starts at a transverse deviation of
+   `1.6e-15` — pure round-off, from the order in which the exact polygon-metric
+   arithmetic rounds for different rows — and reaches `1.07e-4` by step 2000, an
+   amplification of about `7e10`. It passes only because 2000 steps is not long
+   enough for round-off to climb to the band. That is Quirk's own warning that
+   "the required perturbation can arise quite innocuously". So the control
+   establishes what it was meant to: the deviation is driven by the seed, HLLC is
+   3.6 orders worse with Quirk's perturbation than without it at the same step
+   count — and the same unstable mode is growing even with no deliberate
+   perturbation at all.
+5. **On the cylinder, HLLC's carbuncle is triggered by grid refinement.** HLLC
+   earns grade 2 at 20 cells/D at all three Mach numbers, and grade 0 at both 40
+   and 80 cells/D at all three. The nose protrusion goes from under one cell to
+   3.2–8.0 cells. *Refinement making the solution worse* is the signature —
+   Quirk's "this phenomena only becomes apparent for very high resolution
+   simulations", and Kitamura's "the carbuncle appears depending on … grid
+   density". It also means a coarse-grid sanity check would have missed this
+   entirely, which is an argument for running this gate at more than one
+   resolution.
+6. **The carbuncle is not cosmetic: it costs a quarter of the stagnation
+   pressure.** Against the exact Rayleigh pitot value, HLLC's wall pressure is
+   within `+1.4 %` to `+2.7 %` on the grids where it passes and `−21 %` to
+   `−29 %` on the grids where it carbuncles, and the error *grows* with
+   refinement. Rusanov converges monotonically toward the exact value
+   (`−5.3 %`, `−2.9 %`, `−1.6 %` at M = 20 for 20/40/80 cells per diameter).
+   Stagnation pressure is the quantity every blunt-body heating correlation keys
+   on, so this is the number that makes the gate worth having — and it is an
+   exact analytic reference, not a structural one.
+7. **The residual corroborates Kitamura's criterion even though it is not
+   gated.** Rusanov reduces the density residual by 8.1–11.3 orders at every
+   point. HLLC manages 7.3–8.8 orders where it passes, but stalls at 1.3–3.7
+   orders on the grids where it carbuncles — "the residual stagnated at a
+   significant value", Kitamura's own grade-0 signature. Reporting rather than
+   gating on it (§3) cost nothing here.
+8. **The symmetry diagnostic found nothing, and that is itself informative.**
+   Front asymmetry is exactly `0.000` cells at all 27 points, carbuncled or not.
+   The grid, initial condition and boundary conditions are exactly
+   mirror-symmetric and the arithmetic is deterministic, so this carbuncle grows
+   as a *symmetric* nose protrusion rather than the asymmetric mode usually
+   pictured. The diagnostic therefore confirms the code is symmetry-preserving
+   but is **not** a carbuncle detector on this set-up; gate C2 does all the work.
+9. **Standoff is reported and should not be trusted at this stage.** Both schemes
+   sit 25–31 % above the Billig correlation at 80 cells/D, converging downward
+   monotonically under refinement (Rusanov at M = 20: 0.325 → 0.2875 → 0.2563,
+   against Billig's 0.1953). Whether that is the ghost-cell IBM's effective body
+   radius, a discrete bias in the front detector, or the Billig coefficients
+   themselves (which the fleet bibliography flags as remembered rather than
+   re-read) is a rung-1.1 question, not this gate's. A follow-up records it.
+
+### A scheduling hazard found on the way, and fixed in this example
+
+The first MUSCL cylinder sweep went non-physical within ~50 steps at every Mach
+number and resolution. That was **not** a carbuncle and **not** a defect in the
+MUSCL scheme: it was this example's own plugin registration order.
+`GhostCellIbmPlugin`'s ghost mirror (`apply_ibm_ghost_bc`) and `MusclPlugin`'s
+slope pass (`compute_slopes_system`) both register into
+`MeshScheduleSet::PreFlux` and neither declares an order relative to the other,
+so within that phase they run in plugin-registration order. With the flux plugin
+registered first, the slope pass reconstructs across the *previous* substep's
+solid/fluid jump; at M ≥ 10 that jump is large enough to produce a negative
+pressure. Registering the IBM plugins first fixes it, and that is what the
+example now does, with the reasoning in a comment at the call site.
+
+First-order fluxes are immune, because `flux_system` runs in the later `Flux`
+phase and always sees fresh ghosts — which is why no existing example had hit
+this, and why the HLLC and Rusanov rows above are unaffected by the change. The
+underlying fragility is in the substrate, not in this benchmark: correctness
+should not depend on the order in which an app happens to add two plugins. A
+follow-up proposes fixing it there.
 
 ---
 

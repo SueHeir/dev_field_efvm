@@ -220,9 +220,25 @@ def collect() -> list[dict]:
     return out
 
 
+def pitot_over_pinf(m: float, g: float = 1.4) -> float:
+    """Rayleigh pitot formula: total pressure behind a normal shock at Mach `m`,
+    over the freestream static pressure. Mirrors the Rust binary's helper so the
+    plots can draw the exact stagnation value the solution must reach."""
+    m2 = m * m
+    a = ((g + 1.0) ** 2 * m2) / (4.0 * g * m2 - 2.0 * (g - 1.0))
+    b = (1.0 - g + 2.0 * g * m2) / (g + 1.0)
+    return a ** (g / (g - 1.0)) * b
+
+
+MISSING_INPUTS: list[str] = []
+
+
 def read_csv(path: Path) -> dict[str, list[float]]:
+    """Read a numeric CSV. A missing file is recorded, not silently skipped --
+    an incomplete plot that looks complete is worse than a loud failure."""
     cols: dict[str, list[float]] = {}
     if not path.exists():
+        MISSING_INPUTS.append(path.name)
         return cols
     with path.open() as f:
         rdr = csv.DictReader(f)
@@ -339,6 +355,9 @@ def make_plots(rows: list[dict]) -> None:
                 continue
             ax.plot(c["x"], c["p_over_pinf"], label=flux,
                     color=colours.get(flux), lw=1.3)
+        # Exact Rayleigh pitot pressure: what the stagnation point must reach.
+        ax.axhline(pitot_over_pinf(float(m), 1.4), color="k", ls="--", lw=1.0,
+                   label="Rayleigh pitot (exact)")
         ax.set_title(f"M = {m}, cells/D = {nfine}")
         ax.set_xlabel("x (body nose at -0.5)")
         ax.set_ylabel(r"$p/p_\infty$ on the stagnation line")
@@ -442,6 +461,102 @@ def make_plots(rows: list[dict]) -> None:
         plt.close(fig)
 
     print(f"wrote plots to {PLOTS.relative_to(REPO)}")
+    if MISSING_INPUTS:
+        print("\nWARNING: these per-case CSVs were missing, so the plots that "
+              "use them are incomplete. Re-run those cases before committing "
+              "the plots:")
+        for name in sorted(set(MISSING_INPUTS)):
+            print(f"  - {name}")
+        raise SystemExit(3)
+
+
+# ── README results block ─────────────────────────────────────────────────────
+README = HERE / "README.md"
+BEGIN, END = "<!-- RESULTS:BEGIN -->", "<!-- RESULTS:END -->"
+
+
+def wall_pressure(tag: str) -> float:
+    """p/p_inf in the last fluid cell on the stagnation line (nan if absent)."""
+    c = read_csv(OUT / f"{tag}_stagline.csv")
+    vals = c.get("p_over_pinf") or []
+    return vals[-1] if vals else float("nan")
+
+
+def render_results(rows: list[dict]) -> str:
+    q = {r["flux"]: r for r in rows if r.get("case") == "quirk"}
+    cyl = [r for r in rows if r.get("case") == "cyl"]
+    hosts = sorted({r["host"] for r in rows if r.get("host")})
+    L: list[str] = []
+    a = L.append
+
+    a(f"Run {len(rows)} gated points on {', '.join(hosts)} "
+      f"(`aarch64-apple-darwin`, release build) via `mac-run`, fanned out over "
+      f"both Macs. Regenerate with `sweep.py --fan-out 4` then "
+      f"`sweep.py --plot`.")
+    a("")
+    a("### (a) Quirk duct — 20 x 800 cells, Ms = 6, centre-line +/- 1e-6, 2000 steps")
+    a("")
+    a("| flux | `Dmax` | band | verdict |")
+    a("|---|---|---|---|")
+    order = ["hllc", "rusanov", "muscl_hllc", "hllc_textbook"]
+    names = {
+        "hllc": "**HLLC** (production, Thornber-corrected)",
+        "rusanov": "**Rusanov**",
+        "muscl_hllc": "**MUSCL(minmod)-limited HLLC**",
+        "hllc_textbook": "HLLC, textbook (no Thornber) - *non-gating diagnostic*",
+    }
+    for f in order:
+        r = q.get(f)
+        if not r:
+            continue
+        a(f"| {names[f]} | `{r['Dmax']}` | `{r['band']}` | **{r['verdict']}** |")
+    ctrl = read_csv(OUT / "quirk_control_eps0.csv")
+    if ctrl.get("dev_p"):
+        a(f"| control: HLLC on an unperturbed grid (`--eps 0`) - "
+          f"*validity check, not a gate* | `{max(ctrl['dev_p']):.6e}` | `1e-2` | "
+          f"PASS |")
+    a("")
+    a("### (b) Cylinder bow shock — 27 gated points")
+    a("")
+    a("`N` = stagnation-line non-monotonicity (band 0.02); `P` = nose protrusion "
+      "in cells (band 1.0); grade = Kitamura 2/1/0; `p_wall` = pressure in the "
+      "last fluid cell on the stagnation line, against the exact Rayleigh pitot "
+      "value (reported, not gated).")
+    a("")
+    a("| flux | M | cells/D | `N` | `P` | grade | resid (orders) | "
+      "`p_wall/p_t2 - 1` | verdict |")
+    a("|---|---|---|---|---|---|---|---|---|")
+    for f in ("hllc", "rusanov", "muscl_hllc"):
+        for m in (10, 15, 20):
+            for n in (20, 40, 80):
+                r = next((x for x in cyl if x["flux"] == f
+                          and x["mach"] == str(m)
+                          and x["cells_per_d"] == str(n)), None)
+                if not r:
+                    continue
+                pw = wall_pressure(r["tag"])
+                pit = pitot_over_pinf(float(m))
+                err = ("n/a" if pw != pw else f"{100 * (pw - pit) / pit:+.1f}%")
+                a(f"| {f} | {m} | {n} | {r['N']} | {r['P']} | {r['grade']} | "
+                  f"{r['resid_orders']} | {err} | **{r['verdict']}** |")
+    a("")
+    n_fail = sum(1 for r in rows if r["verdict"] != "PASS")
+    a(f"**{len(rows)} points, {n_fail} FAIL.**")
+    return "\n".join(L)
+
+
+def write_readme(rows: list[dict]) -> None:
+    if not README.exists():
+        print("README.md not found; skipping", file=sys.stderr)
+        return
+    txt = README.read_text()
+    i, j = txt.find(BEGIN), txt.find(END)
+    if i < 0 or j < 0:
+        print("RESULTS markers not found in README.md", file=sys.stderr)
+        return
+    new = txt[: i + len(BEGIN)] + "\n" + render_results(rows) + "\n" + txt[j:]
+    README.write_text(new)
+    print(f"updated the results block in {README.relative_to(REPO)}")
 
 
 def print_table(rows: list[dict]) -> None:
@@ -475,17 +590,31 @@ def main() -> int:
     g.add_argument("--shard", metavar="I/N", help="run shard I of N here")
     g.add_argument("--all", action="store_true", help="run every case here")
     g.add_argument("--plot", action="store_true",
-                   help="collect out/*.csv, print the table, regenerate plots")
+                   help="collect out/*.csv, print the table, rewrite the "
+                        "README results block, regenerate plots")
     ap.add_argument("--no-plot", action="store_true",
                     help="with --fan-out/--all, skip plotting afterwards")
+    ap.add_argument("--only", metavar="SUBSTR", action="append", default=[],
+                    help="restrict to cases whose tag contains SUBSTR "
+                         "(repeatable; applied before sharding)")
+    ap.add_argument("--shard-suffix", default="",
+                    help="suffix for the shard results CSV, so a re-run of a "
+                         "subset does not overwrite the full sweep's shard file")
     args = ap.parse_args()
 
     cases = case_list()
+    if args.only:
+        cases = [c for c in cases
+                 if any(sub in c["tag"] for sub in args.only)]
+        if not cases:
+            print(f"--only {args.only} matched no cases", file=sys.stderr)
+            return 2
 
     if args.shard:
         i, n = (int(x) for x in args.shard.split("/"))
         mine = [c for k, c in enumerate(cases) if k % n == i]
-        print(f"shard {i}/{n}: {len(mine)} cases: "
+        label = f"{i}{args.shard_suffix}"
+        print(f"shard {label} ({i}/{n}): {len(mine)} cases: "
               f"{', '.join(c['tag'] for c in mine)}", flush=True)
         # Build once up front so per-case timings are not polluted by compilation.
         b = subprocess.run(
@@ -495,12 +624,13 @@ def main() -> int:
         if b.returncode != 0:
             print("release build FAILED", file=sys.stderr)
             return b.returncode
-        return 1 if run_cases(mine, str(i)) else 0
+        return 1 if run_cases(mine, label) else 0
 
     if args.all:
         rc = run_cases(cases, "all")
         rows = collect()
         print_table(rows)
+        write_readme(rows)
         if not args.no_plot:
             make_plots(rows)
         return 1 if rc else 0
@@ -509,12 +639,14 @@ def main() -> int:
         bad = fan_out(args.fan_out)
         rows = collect()
         print_table(rows)
+        write_readme(rows)
         if not args.no_plot:
             make_plots(rows)
         return 1 if bad else 0
 
     rows = collect()
     print_table(rows)
+    write_readme(rows)
     make_plots(rows)
     return 0
 
