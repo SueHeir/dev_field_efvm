@@ -71,6 +71,29 @@ An empty selection, an absent path, a regex that matches nothing, a regex that
 matches two different values, a missing file, or a gated value with no recorded
 band is **fatal**: exit 2, nothing written.
 
+Every benchmark has a row, or says why not
+------------------------------------------
+Three rules, which exist because each of them was broken in turn:
+
+  * a `bench_*` directory with no `bench.toml` is fatal -- that is the silent
+    drop this module was written for;
+  * a fragment with no `[[row]]` is fatal too, because the first rule is
+    satisfied by a file that says nothing;
+  * the one escape is `[bench] indexed = false` with a `not_indexed_reason`,
+    for a benchmark that is gated and written up in `examples/VERIFICATION.md`
+    and has no `validation/manifest.toml` entry, so there is no manifest id for
+    a row to claim. `check` PRINTS every such declaration on every run, and the
+    two halves are required together: a reason on an indexed fragment is fatal,
+    and so is `indexed = false` without one. The escape has to be loud or it is
+    just the hole with paperwork.
+
+What this module does NOT check, on purpose: whether the COMMITTED index has a
+row twice. That cannot happen while the index is generated and `check` compares
+it byte for byte -- but it did happen, five times over for one benchmark, while
+`index` was unrunnable for a missing fragment. `ci/assert-no-duplicate-rows.py`
+checks that directly, and in `README.md` and `examples/VERIFICATION.md` too,
+which are not generated at all.
+
 What is NOT fixed here, on the record
 -------------------------------------
 Seventeen rows still carry their result text verbatim, `evidence =
