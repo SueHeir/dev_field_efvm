@@ -427,7 +427,7 @@ three runs reproduce on `x86_64-unknown-linux-gnu` with the same
 `stop_reason` and every gated scalar agreeing to round-off
 ([`results_linux/`](results_linux/README.md)).
 
-**Why this is the useful part of the result.** The four passing matrix points
+**Why this is the useful part of the result.** The five passing matrix points
 show the solver reproduces a centred expansion to a few tenths of a percent and
 its characteristic angles to about a degree. This point shows where that stops:
 at a hypersonic expansion corner strong enough to drop the static pressure by a
