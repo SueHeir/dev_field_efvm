@@ -58,6 +58,15 @@ cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
 
+# Numerical verification gates (examples/bench_verification, written up in
+# examples/VERIFICATION.md). Exact-invariant checks on the discretisation:
+# free-stream preservation and discrete conservation. ~1 min together, serial,
+# no p4est needed. The negative control exits 0 only when its injected mass leak
+# really does trip the conservation band, so a blind gate fails the harness.
+cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform
+cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
+cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
@@ -190,6 +199,14 @@ if [ "$MODE" = "full" ]; then
     # Cross-rank p4est ghost layer: non-vacuous exchange, exactly-preserved
     # uniform flow, global mass conservation, closed coarse/fine seam.
     mpirun -np 2 target/release/p4est_multirank
+
+    # bench_verification's two remaining gates (examples/VERIFICATION.md):
+    # free-stream preservation across p4est 2:1 refinement jumps at np = 1 and
+    # np = 2 (the checkerboard case puts 128 coarse/fine faces across the
+    # partition), and rank-count invariance of the Shu isentropic vortex at
+    # 1/2/4 ranks compared cell by cell. Also regenerates the committed plots
+    # when matplotlib is available. Both are VERIFICATION, not validation.
+    "${BENCH_PYTHON:-python3}" examples/bench_verification/sweep.py
   else
     reason=""
     if [ "$have_mpirun" != 1 ]; then
@@ -203,7 +220,8 @@ if [ "$MODE" = "full" ]; then
     fi
     echo "SKIPPED verification restart_determinism ($reason)"
     echo "SKIPPED verification p4est_multirank ($reason)"
-    SKIPPED+=("restart_determinism" "p4est_multirank")
+    echo "SKIPPED verification verification_mpi_rank_invariance ($reason)"
+    SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance")
   fi
 fi
 
