@@ -583,3 +583,62 @@ reproduces on a second architecture and a third host and is not a one-host
 artefact. It remains **deliberately uncorrected here**: refreshing a measured
 physics record is a physics owner's edit, and a structural PR quietly
 overwriting one is what would make a structural PR untrustworthy.
+
+### 3. elizabeth-hpc (x86_64-unknown-linux-gnu, release, rustc 1.96.1): both
+### builds, every static check, the smoke set, and all five p4est/MPI gates
+
+One `qsub -q build` job, **8444**, log
+`~/scratch/fleet-tmp/cfd-efvm-per-bench-registries/logs/hpc-verify.log`,
+`P4EST_PREFIX=$HOME/.local/p4est-validation`. Every step's exit code was
+captured and printed rather than inferred from a pipeline:
+
+| step | exit |
+|---|---|
+| `cargo build --release --workspace --all-targets` | **0** |
+| `cargo build --release --workspace --all-targets --features mpi_backend` | **0** |
+| `cargo metadata … \| ci/assert-example-tests.py` | **0** |
+| `tools/registry.py check` | **0** |
+| `tools/registry_selftest.sh` (17 controls) | **0** |
+| `ci/assert-no-duplicate-rows.py` + its selftest | **0** / **0** |
+| `validation/collect.py check` (35 fragments, 26 validations, 8 verifications, 2 demos) | **0** |
+| `validation/run.sh smoke` → `ALL VALIDATIONS PASSED (mode=smoke, 11 invocations)` | **0** |
+
+Then the five invocations of the `full` plan that declare a `p4est` or `mpirun`
+capability, run through the same whole-line + `cut` parsing `run.sh` uses, with
+`</dev/null` on each (the two faults the first pass found), asserting that
+exactly five ran — **"p4est/mpi invocations executed: 5"**:
+
+| gate | main's record | this run | |
+|---|---|---|---|
+| `p4est_isentropic_vortex_order` | fitted 0.846, L1 6.260592e-3 / 3.580629e-3 / 1.936596e-3 | identical | PASS |
+| `cfl_consistency_vortex_order` (+ gate 1 in the same binary) | uniform 8.762939e-3 / 5.226953e-3 / 2.883452e-3 / 1.526171e-3 (fitted 0.842); forest 6.260592e-3 / 3.580629e-3 / 1.936596e-3 / 1.011409e-3 (fitted 0.878); gap 0.035; worst dt difference 2.264e-16 | identical to every digit | PASS |
+| `restart_determinism` | np=1 and np=2 both PASS, digest (21398001286, 21099935807) | identical, both rank counts | PASS |
+| `p4est_multirank` | 40 cross-rank ghost cells, 64 coarse/fine faces, uniform / mass / seam all PASS | identical | PASS |
+| `verification_mpi_rank_invariance` | 102 gated checks, negative control trips | 102 passed, 0 failed, control tripped | PASS |
+
+**The tree came back clean except for wall-clock fields.** `git status` after the
+run showed exactly one modified tracked file,
+`examples/bench_cfl_consistency/results.json`, and the whole diff is **five
+`wall_secs` values** — 0 of the 12 changed lines contains anything else, every
+`dt_structured`, `dt_generic`, `rel_diff` and `h_vs_spacing_rel` bit-identical:
+
+    git diff examples/bench_cfl_consistency/results.json \
+      | grep '^[+-]' | grep -v '^[+-][+-]' | grep -vc wall_secs    # -> 0
+
+The file was restored rather than committed with new timings. Everything else
+the gates wrote landed under `examples/*/out/` and `examples/*/results/`, which
+the root `.gitignore`'s generic rules cover — which is itself the evidence that
+the `.gitignore` split works.
+
+### 4. WITHHELD, and what is outstanding
+
+The heavy aarch64 half — `cylinder_drag_re20`, `sphere_drag_re20`,
+`dkt_sedimentation`, `blast_waves` and `mms_viscous_operator_crossvalidation` —
+was launched as a second `mac-run` job on the other Mac at the same time as the
+leg above.
+
+* `cylinder_drag_re20` on `mini-2` **PASS: Cd 5.6564 against Schäfer–Turek's
+  5.5795 (1.38 %, band 5 %), peak-to-peak 0.16 % (band 2 %), Cl diagnostic
+  0.0129.** Those are the second pass's re-measured values to every printed
+  digit, on a different host from the one that measured them — so the viscous
+  move attributed to `f8f318e` reproduces, and this restructure moves nothing.
