@@ -157,11 +157,12 @@ cyl_muscl_hllc_m20_n40|bench_carbuncle_cylinder|--flux muscl_hllc --mach 20 --ce
 "
 CARB_CAP=${CARB_CAP:-1200}
 
-# `bench_riemann_suite` commits a single `results.json` that its `--gate` pass
-# derives from 40 per-case JSONs under `out/` -- and `out/` is NOT committed.
-# So reproducing the committed record means running the whole matrix (5 tests x
-# 2 schemes x 4 rungs, all 1-D) and then re-gating. `--all` is the benchmark's
-# own matrix driver, so the matrix is the config's, not this script's.
+# `bench_riemann_suite` commits a single `results.json` that is assembled by
+# its own `sweep.py` from 40 per-case JSONs under `out/` -- and `out/` is NOT
+# committed. So reproducing the committed record means running the whole matrix
+# (5 tests x 2 schemes x 4 rungs, all 1-D) through sweep.py, which needs
+# numpy/matplotlib and therefore `$BENCH_PYTHON`: Linux only, which is also
+# where its records came from (all 40 cases declare host elizabeth-hpc).
 
 rc=0
 for REV in "$@"; do
@@ -212,15 +213,30 @@ for REV in "$@"; do
         "$B" $LTS_FLAGS --out "$OUT" | tee "$OUT/gate.log"
         ;;
       bench_riemann_suite)
-        CFG=examples/bench_riemann_suite/config.toml
-        ODIR=$EX/examples/bench_riemann_suite/audit_out
-        mkdir -p "$ODIR"
-        "$B" "$CFG" --all --out-dir "$ODIR" || exit 4
-        # `--gate` writes results.json next to the config, inside the throwaway
-        # export -- never into a tracked record directory.
-        "$B" "$CFG" --gate --out-dir "$ODIR" || true
-        cp -a "$ODIR"/. "$OUT"/ 2>/dev/null
-        cp -a examples/bench_riemann_suite/results.json "$OUT"/ 2>/dev/null
+        # The committed record is `results.json`, and the BINARY DOES NOT WRITE
+        # IT. `--all` runs the 40-case matrix and gates it, but only
+        # `sweep.py` assembles results.json (its line "results.json written:
+        # N/40 cases inside the declared L1 band"). An earlier version of this
+        # branch ran the binary and then did
+        #     cp examples/bench_riemann_suite/results.json "$OUT"/
+        # which copies the EXPORT'S TRACKED FILE -- that is, the committed
+        # record itself -- and the comparison then reports a perfect match
+        # having measured nothing. Two guards against that, both load-bearing:
+        #
+        #   1. the tracked results.json is DELETED from the export first, so
+        #      the file can only exist if this leg wrote it;
+        #   2. its absence is a hard failure below.
+        #
+        # sweep.py also exits non-zero when the gate verdict is FAIL -- which
+        # is this benchmark's own committed verdict -- so its exit code must
+        # not abort the leg. The verdict is a record to compare, not this
+        # script's business.
+        rm -f examples/bench_riemann_suite/results.json
+        "${BENCH_PYTHON:-python3}" examples/bench_riemann_suite/sweep.py
+        echo "sweep.py exit=$? (non-zero is expected: the committed verdict is FAIL)"
+        [ -f examples/bench_riemann_suite/results.json ] \
+          || { echo "sweep.py wrote no results.json -- leg produced nothing"; exit 4; }
+        cp -a examples/bench_riemann_suite/results.json "$OUT"/ || exit 5
         ;;
       bench_carbuncle)
         # One JSON per case, written straight into the audit output directory.

@@ -90,6 +90,102 @@ IGNORE_COLUMNS = frozenset({
 })
 
 
+#: Record fields that name the PLATFORM a record was produced on. These are in
+#: `IGNORE_KEYS` -- they must not count as a moved digit -- but ignoring them
+#: entirely was a mistake: the audit's own architecture rule says leg A has to
+#: run on the architecture the record declares, and the only way to check that
+#: rule was obeyed is to read these fields and compare them.
+PLATFORM_KEYS = frozenset({"arch", "target", "target_triple", "host",
+                           "hostname", "machine", "platform"})
+
+#: Record fields that say the run STOPPED SOMEWHERE ELSE. A benchmark with a
+#: wall-clock cap does not run the same number of steps on two machines: it
+#: runs for the same number of SECONDS. When `stop_reason` differs between the
+#: committed record and a leg, the two did not solve the same problem, and
+#: every digit downstream is incomparable -- not stale, not wrong, incomparable.
+#:
+#: `bench_billig_standoff` is why this exists. Its committed records stopped
+#: `plateau` on an Apple-silicon Mac; an x86_64 leg A of the same cases at the
+#: same revision stopped `wall_cap` after a quarter of the steps, and the
+#: comparison reported 2487 of 15494 values differing, worst 1.0 -- which this
+#: tool then described as "something in this benchmark is not deterministic".
+#: That conclusion was false and would have been published as a defect.
+STOP_KEYS = frozenset({"stop_reason", "stopped", "stop", "steps_done",
+                       "steps", "reached", "steady"})
+
+
+def declared(path: Path, keys: frozenset[str]) -> dict[str, set[str]]:
+    """Values a record file declares for `keys`, however it is formatted.
+
+    JSON is walked recursively. A CSV is read two ways, because the benchmarks
+    here use both: `# host=... target=... stop_reason=...` comment lines, and
+    ordinary named columns. Returns a set per key, because one file can carry
+    several cases.
+    """
+    found: dict[str, set[str]] = {}
+
+    def add(k: str, v) -> None:
+        if v is None:
+            return
+        found.setdefault(k.strip().lower(), set()).add(str(v))
+
+    text = path.read_text(errors="replace")
+    if path.suffix == ".json":
+        try:
+            def rec(o):
+                if isinstance(o, dict):
+                    for k, v in o.items():
+                        if k.lower() in keys and not isinstance(v, (dict, list)):
+                            add(k, v)
+                        else:
+                            rec(v)
+                elif isinstance(o, list):
+                    for x in o:
+                        rec(x)
+            rec(json.loads(text))
+            return found
+        except json.JSONDecodeError:
+            pass
+    if path.suffix in (".csv", ".tsv"):
+        for line in text.splitlines():
+            if line.lstrip().startswith("#"):
+                for tok in line.lstrip("# 	").split():
+                    if "=" in tok:
+                        k, _, v = tok.partition("=")
+                        if k.lower() in keys:
+                            add(k, v)
+        rows = list(csv.reader(text.splitlines()))
+        head = header_of(rows)
+        cols = {j: n for j, n in enumerate(head) if n in keys}
+        if cols:
+            for row in rows[1:]:
+                for j, n in cols.items():
+                    if j < len(row):
+                        add(n, row[j])
+    return found
+
+
+def comparability(committed: dict[str, Path], have: dict[str, Path],
+                  shared: list[str]) -> tuple[list[str], list[str]]:
+    """Platform and stop-point mismatches between a leg and the committed set.
+
+    Returned, never raised: this is a report. But the verdict must refuse to
+    call a stop-point mismatch a defect, because it is not one.
+    """
+    plat: list[str] = []
+    stop: list[str] = []
+    for name in shared:
+        for keys, bucket in ((PLATFORM_KEYS, plat), (STOP_KEYS, stop)):
+            dc = declared(committed[name], keys)
+            dl = declared(have[name], keys)
+            for k in sorted(set(dc) & set(dl)):
+                if dc[k] != dl[k]:
+                    bucket.append(f"{name}: {k} = "
+                                  f"{','.join(sorted(dc[k]))} (committed) vs "
+                                  f"{','.join(sorted(dl[k]))} (leg)")
+    return plat, stop
+
+
 def classify(differing: int, worst: float, structural: int = 0) -> str:
     """Name the kind of disagreement, which is not the same as its size.
 
@@ -257,6 +353,21 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
         print(f"  no record filenames in common "
               f"(committed: {len(committed)}, produced: {len(have)})")
         return {"ran": True, "files": 0}
+    plat, stop = comparability(committed, have, shared)
+    if plat:
+        print(f"  PLATFORM: this leg declares a different platform than the "
+              f"committed records, in {len(plat)} record(s):")
+        for m in plat[:4]:
+            print(f"    ~ {m}")
+        print("    (a cross-architecture leg cannot be bit-exact; see the "
+              "architecture rule in the audit document)")
+    if stop:
+        print(f"  NOT COMPARABLE: this leg STOPPED SOMEWHERE ELSE than the "
+              f"committed records, in {len(stop)} record(s):")
+        for m in stop[:4]:
+            print(f"    ! {m}")
+        print("    (a wall-clock-capped case runs for the same seconds, not "
+              "the same steps; the digits below are not a drift measurement)")
     print(f"{'record':34s} {'leaves':>7s} {'differ':>7s} {'worst rel':>11s}  identical")
     tot = dif = nstruct = 0
     worst = 0.0
@@ -292,7 +403,9 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
             "worst": worst, "worst_at": worst_at, "class": verdict,
             "structural": nstruct,
             "ignored_columns": sorted(ignored),
-            "byte_identical": identical_files}
+            "byte_identical": identical_files,
+            "platform_mismatch": plat,
+            "stop_mismatch": stop}
 
 
 def main() -> int:
@@ -322,6 +435,30 @@ def main() -> int:
 
     a, b = out.get("leg_a", {}), out.get("leg_b", {})
     print(f"\n{'=' * 78}\nVERDICT for {args.bench}\n{'=' * 78}")
+
+    # A leg that stopped somewhere else did not solve the same problem, and no
+    # verdict below is valid for it. This is checked FIRST and short-circuits,
+    # because the alternative -- letting the numeric comparison speak -- is
+    # exactly how this tool once described a wall-clock cap as
+    # non-determinism in bench_billig_standoff.
+    blocked = [(n, leg["stop_mismatch"]) for n, leg in (("A", a), ("B", b))
+               if leg.get("ran") and leg.get("stop_mismatch")]
+    if blocked:
+        for n, ms in blocked:
+            print(f"  NOT COMPARABLE — leg {n} stopped somewhere else than the "
+                  f"committed records ({len(ms)} record(s), e.g. {ms[0]}).")
+        print("  No staleness verdict is possible for this benchmark from these "
+              "legs. The cases are capped by WALL CLOCK, so a slower or faster\n"
+              "  host runs a different number of steps and the digits are "
+              "incomparable by construction -- not stale, not wrong, "
+              "incomparable.\n"
+              "  To get a verdict: run the leg on the host the record declares, "
+              "or re-run both legs to a step count rather than a time cap.")
+        out["verdict"] = "not_comparable"
+        if args.json_out:
+            args.json_out.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
+        return 0
+
     if a.get("ran") and b.get("ran") and a.get("files") and b.get("files"):
         ca, cb = a.get("class"), b.get("class")
         if ca in ("exact", "roundoff", "schema") and cb == "material":
@@ -371,6 +508,18 @@ def main() -> int:
                   f"  This establishes the precondition and nothing more: with "
                   f"no leg B at today's tree on this host, whether the digits "
                   f"have since MOVED is not measured here. WITHHELD, not passed.")
+        elif a.get("platform_mismatch"):
+            # Do NOT call this a failure. The leg crossed platforms, which the
+            # audit has MEASURED to produce differences eight orders above the
+            # round-off threshold with no source change at all
+            # (bench_local_time_stepping: 52179 of 338772 values, 1.72e-04).
+            print(f"  LEG A CROSSED PLATFORMS — {a['differing']} of "
+                  f"{a['leaves']} values differ, worst {a['worst']:.3e} at "
+                  f"{a['worst_at']}, but this leg ran on a different platform "
+                  f"than the committed records declare:\n"
+                  f"    {a['platform_mismatch'][0]}\n"
+                  f"  That difference is not attributable to the source. "
+                  f"WITHHELD: re-run leg A on the platform the record names.")
         else:
             print(f"  LEG A FAILS — the committed records are NOT reproducible "
                   f"from the revision that produced them: {a['differing']} of "

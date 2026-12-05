@@ -16,6 +16,13 @@ digits moved, which is precisely the failure this whole change exists to stop:
   dropped names are reported;
 * a numeric first row is not mistaken for a header, so no data row can name
   the columns to drop.
+
+The second group of tests pins down the opposite refusal, added after the tool
+mis-described `bench_billig_standoff`: when a leg STOPPED SOMEWHERE ELSE than
+the committed record -- a different `stop_reason`, a different step count --
+the comparator must report NOT COMPARABLE and must not call the resulting
+numeric difference a defect. A wall-clock-capped case runs for the same
+seconds on two machines, not the same steps.
 """
 
 from __future__ import annotations
@@ -188,6 +195,104 @@ class TestWholeFileComparison(unittest.TestCase):
             (root / "records.provenance.json").write_text("{}")
             (root / "real.json").write_text("{}")
             self.assertEqual(sorted(cmp_audit.index(root)), ["real.json"])
+
+
+class TestDeclaredFields(unittest.TestCase):
+    """Reading the platform and stop-point a record declares, in every format."""
+
+    def _write(self, name: str, text: str) -> Path:
+        d = Path(self._td.name)
+        p = d / name
+        p.write_text(text)
+        return p
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+
+    def test_json_nested_fields_are_found(self):
+        p = self._write("r.json", json.dumps(
+            {"meta": {"arch": "aarch64"}, "cases": [{"stop_reason": "plateau"}]}))
+        self.assertEqual(cmp_audit.declared(p, cmp_audit.PLATFORM_KEYS),
+                         {"arch": {"aarch64"}})
+        self.assertEqual(cmp_audit.declared(p, cmp_audit.STOP_KEYS),
+                         {"stop_reason": {"plateau"}})
+
+    def test_csv_comment_line_key_values_are_found(self):
+        p = self._write("r.csv",
+                        "# host=mini-2 target=aarch64-macos stop_reason=plateau\n"
+                        "x,rho\n0.5,1.0\n")
+        self.assertEqual(cmp_audit.declared(p, cmp_audit.PLATFORM_KEYS)["target"],
+                         {"aarch64-macos"})
+        self.assertEqual(cmp_audit.declared(p, cmp_audit.STOP_KEYS)["stop_reason"],
+                         {"plateau"})
+
+    def test_csv_named_columns_are_found(self):
+        p = self._write("r.csv", "tag,arch,stop_reason\na,x86_64,wall_cap\n")
+        self.assertEqual(cmp_audit.declared(p, cmp_audit.PLATFORM_KEYS)["arch"],
+                         {"x86_64"})
+        self.assertEqual(cmp_audit.declared(p, cmp_audit.STOP_KEYS)["stop_reason"],
+                         {"wall_cap"})
+
+    def test_a_field_absent_from_one_side_is_not_a_mismatch(self):
+        """Only keys BOTH sides declare are compared, so adding `arch` to a
+        record format later does not retroactively invalidate old legs."""
+        a = self._write("a.json", json.dumps({"arch": "aarch64"}))
+        b = self._write("b.json", json.dumps({"stop_reason": "plateau"}))
+        plat, stop = cmp_audit.comparability({"r.json": a}, {"r.json": b},
+                                             ["r.json"])
+        self.assertEqual(plat, [])
+        self.assertEqual(stop, [])
+
+
+class TestComparability(unittest.TestCase):
+    """The billig_standoff lesson, as assertions."""
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        self.d = Path(self._td.name)
+
+    def _pair(self, a: dict, b: dict) -> tuple[list[str], list[str]]:
+        pa, pb = self.d / "ca.json", self.d / "cb.json"
+        pa.write_text(json.dumps(a))
+        pb.write_text(json.dumps(b))
+        return cmp_audit.comparability({"r.json": pa}, {"r.json": pb}, ["r.json"])
+
+    def test_same_platform_same_stop_is_comparable(self):
+        rec = {"arch": "x86_64", "stop_reason": "plateau", "steps": 100}
+        plat, stop = self._pair(rec, dict(rec))
+        self.assertEqual((plat, stop), ([], []))
+
+    def test_differing_stop_reason_blocks_the_comparison(self):
+        plat, stop = self._pair({"stop_reason": "plateau", "steps": 7925},
+                                {"stop_reason": "wall_cap", "steps": 7707})
+        self.assertEqual(plat, [])
+        self.assertEqual(len(stop), 2)          # stop_reason AND steps
+        self.assertIn("plateau", stop[0] + stop[1])
+        self.assertIn("wall_cap", stop[0] + stop[1])
+
+    def test_differing_arch_is_a_platform_note_not_a_stop_mismatch(self):
+        plat, stop = self._pair({"arch": "aarch64", "stop_reason": "plateau"},
+                                {"arch": "x86_64", "stop_reason": "plateau"})
+        self.assertEqual(stop, [])
+        self.assertEqual(len(plat), 1)
+        self.assertIn("aarch64", plat[0])
+
+    def test_platform_keys_are_still_ignored_as_digits(self):
+        """The precheck must READ these fields without un-ignoring them: a
+        differing `arch` must never count as a moved number."""
+        for k in ("arch", "host", "target_triple"):
+            self.assertIn(k, cmp_audit.IGNORE_KEYS)
+            self.assertIn(k, cmp_audit.PLATFORM_KEYS)
+
+    def test_a_steps_mismatch_alone_blocks_the_comparison(self):
+        """`steps` stays a compared observable AND a comparability signal. A
+        benchmark that ran 7707 steps instead of 7925 did not solve the same
+        problem, whatever else agrees."""
+        plat, stop = self._pair({"steps": 7925}, {"steps": 7707})
+        self.assertEqual(plat, [])
+        self.assertEqual(len(stop), 1)
 
 
 if __name__ == "__main__":
