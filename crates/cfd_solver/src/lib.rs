@@ -35,6 +35,12 @@ pub use positivity::{
     PositivityTripwire, PositivityTripwirePlugin, Violation,
 };
 
+mod time_target;
+pub use time_target::{
+    advance_to_time_target, advance_to_time_target_with, substeps_per_step, time_target_reached,
+    time_target_system, TimeTarget, TimeTargetPlugin,
+};
+
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
 
@@ -45,8 +51,29 @@ pub struct RiemannFluxResource(pub Arc<dyn RiemannFlux>);
 pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 
 /// Static solver settings. Deserializable from a `[solver]` config section.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+///
+/// Every field here is read by [`SolverPlugin`] (or [`CfdCorePlugin`]) — that is
+/// the contract, and `deny_unknown_fields` is what keeps it true from the config
+/// side: a `[solver]` key this struct does not have is a hard error, not a
+/// silently ignored request.
+///
+/// **Reconstruction order is not a field here, deliberately.** Spatial order is
+/// selected by *which flux plugin* you add — [`FluxPlugin`] / [`FastFluxPlugin`]
+/// for the 1st-order piecewise-constant sweep, [`MusclPlugin`] for 2nd-order
+/// MUSCL — because that choice also carries the Riemann solver and the slope
+/// limiter, which a `bool` cannot express, and because exactly one plugin may
+/// register a system in `MeshScheduleSet::Flux` (two would both *accumulate*
+/// into the same RHS and double the flux divergence). A `muscl: bool` field used
+/// to sit here, initialised at 45 call sites across 29 files (counted against
+/// main @ 4e1fd11; it was 15 when the goal to delete it was written, and the
+/// count grew at every rebase) and set by a `muscl =` key in three example
+/// `config.toml`s, and **read nowhere** — so a
+/// config-driven run asking for MUSCL silently got 1st order. It is gone rather
+/// than wired, and `deny_unknown_fields` means `muscl = true` in a TOML now
+/// fails loudly instead of being dropped. See
+/// `tests::muscl_is_a_plugin_choice_not_a_config_field`.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct SolverConfig {
     /// CFL number (used when `fixed_dt` is `None`).
     pub cfl: f64,
@@ -55,14 +82,11 @@ pub struct SolverConfig {
     /// Add the viscous (Navier–Stokes) terms. Bounds the solver to a
     /// `StructuredMesh` and tightens the CFL with the viscous spectral radius.
     pub viscous: bool,
-    /// Use 2nd-order MUSCL reconstruction (minmod-limited slopes) instead of the
-    /// 1st-order flux. Bounds the inviscid sweep to a `CartesianMesh`.
-    pub muscl: bool,
 }
 
 impl Default for SolverConfig {
     fn default() -> Self {
-        Self { cfl: 0.4, fixed_dt: None, viscous: false, muscl: false }
+        Self { cfl: 0.4, fixed_dt: None, viscous: false }
     }
 }
 
@@ -706,9 +730,9 @@ pub fn viscous_face_flux(
 
     // Face velocity gradient `g[i][j] = ∂u_i/∂x_j`.
     let mut g = [[0.0f64; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            g[i][j] = if j == n {
+    for (i, g_i) in g.iter_mut().enumerate() {
+        for (j, g_ij) in g_i.iter_mut().enumerate() {
+            *g_ij = if j == n {
                 (hi.vel[i] - lo.vel[i]) * inv_h
             } else {
                 match (lo.has_grad, hi.has_grad) {
@@ -927,11 +951,11 @@ pub fn viscous_cell_states<M: StructuredMesh>(
                     let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
                     let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
-                    for m in 0..3 {
+                    for (m, grad_m) in grad.iter_mut().enumerate() {
                         // A solid neighbour is a no-slip wall: u = 0.
                         let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
                         let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
-                        grad[m][axis] = (v_hi - v_lo) / span;
+                        grad_m[axis] = (v_hi - v_lo) / span;
                     }
                 }
                 cells[c].grad = grad;

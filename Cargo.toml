@@ -22,6 +22,7 @@ members = [
     "crates/cfd_output",
     "crates/cfd_diag",
     "crates/cfd_test_harness",
+    "crates/cfd_steady",
 ]
 
 [workspace.package]
@@ -82,6 +83,7 @@ test_cfd = { path = "crates/test_cfd" }
 cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
+cfd_steady = { path = "crates/cfd_steady" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -97,7 +99,6 @@ cfd_test_harness = { path = "crates/cfd_test_harness" }
 
 [features]
 mpi_backend = [
-    "dep:field_amr",
     "dep:field_p4est",
     "dep:grass_mpi",
     "field_core/mpi_backend",
@@ -106,7 +107,12 @@ mpi_backend = [
 
 [dependencies]
 field_core.workspace = true
-field_amr = { workspace = true, optional = true }
+# Non-optional: `bench_sedov_blast` compares AMR-on against AMR-off, and
+# `field_amr::ForestMesh` is pure-Rust (its only dependency is field_core) with
+# no p4est and no MPI, so it costs the default build nothing and builds on the
+# Macs. `field_p4est` stays optional behind `mpi_backend`, which is the one that
+# actually needs p4est.
+field_amr.workspace = true
 field_p4est = { workspace = true, optional = true }
 grass_app.workspace = true
 grass_scheduler.workspace = true
@@ -122,7 +128,12 @@ test_cfd.workspace = true
 cfd_ibm.workspace = true
 cfd_output.workspace = true
 cfd_diag.workspace = true
+cfd_steady.workspace = true
 toml = "0.8"
+
+[[bin]]
+name = "bench_billig_standoff"
+path = "examples/bench_billig_standoff/main.rs"
 
 [[bin]]
 name = "cylinder_drag_validation"
@@ -175,13 +186,25 @@ name = "bench_oblique_shock"
 path = "examples/bench_oblique_shock/main.rs"
 
 [[bin]]
+name = "riemann_suite"
+path = "examples/bench_riemann_suite/main.rs"
+
+[[bin]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
+
+[[bin]]
+name = "bench_prandtl_meyer"
+path = "examples/bench_prandtl_meyer/main.rs"
 
 [[bin]]
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_sedov_blast"
+path = "examples/bench_sedov_blast/main.rs"
 
 [[bin]]
 name = "bench_limiters"
@@ -207,6 +230,7 @@ required-features = ["mpi_backend"]
 [[bin]]
 name = "bench_stokes_first"
 path = "examples/bench_stokes_first/main.rs"
+
 # Numerical-verification gates (free-stream preservation, discrete conservation,
 # MPI rank-count invariance). The AMR and multi-rank subcommands need
 # `--features mpi_backend`; the uniform-mesh ones run on the default feature set,
@@ -214,3 +238,7 @@ path = "examples/bench_stokes_first/main.rs"
 [[bin]]
 name = "bench_verification"
 path = "examples/bench_verification/main.rs"
+
+[[bin]]
+name = "bench_local_time_stepping"
+path = "examples/bench_local_time_stepping/main.rs"

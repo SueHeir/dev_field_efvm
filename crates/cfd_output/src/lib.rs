@@ -3,11 +3,20 @@
 //! `cfd_output`. Writes density, pressure, temperature, velocity, and Mach over
 //! the interior cells.
 
+pub mod movie;
 pub mod residual;
+pub use movie::{
+    capture_movie_frame, finish_movie, grad_rho_mag, movie_capture_system, MovieCadence,
+    MovieConfig, MovieField, MovieFile, MovieMeta, MovieProbe, MovieRecorder, MovieWriterPlugin,
+};
 pub use residual::{
     fluid_density, residual_probe_system, DensityResidualMonitor, ResidualProbe,
     ResidualProbePlugin, ResidualSample,
 };
+
+pub mod bench;
+mod snapshot;
+pub use snapshot::{Snapshot, SnapshotLog, SnapshotPlugin, SnapshotSink};
 
 use cfd_eos::{Eos, EosResource};
 use cfd_state::CfdState;

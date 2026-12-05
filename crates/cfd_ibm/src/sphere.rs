@@ -338,8 +338,8 @@ mod tests {
         // Centroid of an equal-area lattice on a centered sphere ≈ origin.
         let mut c = [0.0; 3];
         for x in &m {
-            for d in 0..3 {
-                c[d] += x.position[d];
+            for (d, cd) in c.iter_mut().enumerate() {
+                *cd += x.position[d];
             }
         }
         for d in 0..3 {

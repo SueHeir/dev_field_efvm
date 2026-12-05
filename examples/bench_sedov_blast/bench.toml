@@ -1,0 +1,213 @@
+# Registry fragment for examples/bench_sedov_blast/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Read from the committed out/*.json: every contour radius error and its
+# halving across the four levels, the azimuthal asymmetries, the energy drifts
+# of the uniform ladder and of the two AMR runs, the cell counts of the
+# AMR-vs-uniform pair, the exact shock radius, and the positivity tripwire at
+# the finest level. Bands come from the BANDS dict at the top of this
+# benchmark's own sweep.py.
+#
+# The PASS/FAIL/WITHHELD ledger over 36 points and the fitted L1 orders are
+# produced by sweep.py's gating ACROSS the 13 committed files and are stored in
+# no JSON; the same is true of the per-step drift range, the AMR margin, the
+# G1 asymptote and the binned peak. Those are `quote`s: literals that must be
+# present byte for byte in this benchmark's own README, which is the full
+# write-up. The generator stops if one of them is no longer there -- it will
+# not keep quoting a number the write-up has dropped. Making these JSON reads
+# means teaching sweep.py to emit its gate ledger as JSON, which is a change to
+# the benchmark, not to the index.
+#
+# Only the FINEST level's positivity tripwire is quoted in the row, because
+# that is the level the row's sentence is strongest about; the other three are
+# in the README's per-level table.
+
+[bench]
+name = "bench_sedov_blast"
+
+[[row]]
+manifest_id = "bench_sedov_blast"
+table = "validations"
+label = '''[bench_sedov_blast](bench_sedov_blast/README.md)'''
+col2 = '''analytical (exact self-similar Sedov, Kamm & Timmes LA-UR-07-2849 Tables 2/4/5)'''
+col3 = '''full (13 cases)'''
+evidence = "json"
+result = '''**FAIL, nothing WITHHELD** — {ledger_pass} / {ledger_fail} / {ledger_withheld} of {ledger_total} points, no band widened, all {n_cases} at t = {t_final:.1f} so the 4-level ladder ({n100:g}/{n200:g}/{n400:g}/{n800:g}^2) is measured. PASS: `L1` order {order_rho} (rho) / {order_p} (p) over four levels; G2b at 800^2 `L1(rho)/rho2` = {g2b_rho} and `L1(p)/P2` = {g2b_p} against a {g2b_band:.3f} band that was extrapolated from 100^2 before the run and predicted "1.0%"; azimuthal asymmetry {asym400:.3f}% / {asym800:.3f}% at 400^2 / 800^2 (not monotone); per-step positivity {pos_finest} at every level; energy drift {drift100:~.1e} → {drift800:~.1e} across the ladder, i.e. {per_step_lo}–{per_step_hi} **per step** — machine epsilon — against a {g5_band:~.0e} band that is absolute and so would fail at 1600^2 on round-off alone. The AMR-vs-uniform accuracy half passes **by {amr_margin}** (L1 ratio {l1_ratio} vs band {g6_band:.1f}) at {amr_cells:g} cells against {uni_cells:g} uniform — which is not a pass for AMR: the same run fails conservation and degrades symmetry to {amr_asym}. FAIL, two defects not thirteen: **(a) G1/G1b is a gate whose reference value is wrong**, which 800^2 settled — the locator takes the *outermost* rho=2 crossing, which converges to the shock front, and compares it against the contour radius {contour_gap} inside it, so dR/R converges first-order to 1/{sedov_ratio}−1 = {dr_limit} (measured {rel100:+.2f} / {rel200:+.2f} / {rel400:+.2f} / {rel800:+.2f}%, excess halving) instead of to 0, with the rho=4 control converging to its own {dr_limit_rho4}, and the 800^2 binned peak sitting at r = {binned_peak} against an exact r2 = {r2_exact:.5f}. The solver finds the shock radius to first order; the gate subtracts the wrong exact value. Left as a FAIL rather than redefined after the fact. **(b)** `field_amr`'s coarse/fine interface loses {amr_drift:~.1e} of total energy, growing monotonically, where an unrefined forest and all three uniform meshes lose {drift_noref:~.1e} to {drift800:~.1e} — reported as a finding against FIELD, not fixed.'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL, nothing WITHHELD**"
+reason = """The verdict is an aggregate over 36 gated points in 13 cases, two \
+of which are genuine defects (a wrong G1 reference value, and field_amr's \
+coarse/fine energy loss). sweep.py owns that aggregation; re-deriving the one \
+word here would mean reimplementing it."""
+
+# ── contour radius errors, the FAIL, one per level ──────────────────────────
+[row.value.rel100]
+file = "out/hllc_n100.json"
+path = "snapshots[-1].contours[0].rel_error"
+band_py = "sweep.py:BANDS.G1b_order_min"
+scale = 100.0
+gated = false     # G1/G1b gate the FITTED ORDER of these, not each value
+[row.value.rel200]
+file = "out/hllc_n200.json"
+path = "snapshots[-1].contours[0].rel_error"
+scale = 100.0
+gated = false
+[row.value.rel400]
+file = "out/hllc_n400.json"
+path = "snapshots[-1].contours[0].rel_error"
+scale = 100.0
+gated = false
+[row.value.rel800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].contours[0].rel_error"
+scale = 100.0
+gated = false
+
+# ── azimuthal asymmetry (G3) ────────────────────────────────────────────────
+[row.value.asym400]
+file = "out/hllc_n400.json"
+path = "snapshots[-1].contours[0].asymmetry"
+band_py = "sweep.py:BANDS.G3_asym_floor"
+scale = 100.0
+[row.value.asym800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].contours[0].asymmetry"
+band_py = "sweep.py:BANDS.G3_asym_floor"
+scale = 100.0
+
+# ── energy conservation (G5) ────────────────────────────────────────────────
+[row.value.drift100]
+file = "out/hllc_n100.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+[row.value.drift800]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+[row.value.drift_noref]
+file = "out/amr_n400_noref.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+# The defect: the refined forest, against the same band the others pass.
+[row.value.amr_drift]
+file = "out/amr_n400.json"
+path = "snapshots[-1].energy_drift"
+band_py = "sweep.py:BANDS.G5_energy_drift"
+abs = true
+
+# ── the AMR-vs-uniform pair (G6) ────────────────────────────────────────────
+[row.value.amr_cells]
+file = "out/amr_n400.json"
+path = "n_cells_total"
+gated = false
+[row.value.uni_cells]
+file = "out/ugen_n400.json"
+path = "n_cells_total"
+gated = false
+
+# ── case inputs and the exact reference ─────────────────────────────────────
+[row.value.t_final]
+file = "out/hllc_n800.json"
+path = "t_final"
+gated = false
+[row.value.r2_exact]
+file = "out/hllc_n800.json"
+path = "snapshots[-1].r2_exact"
+gated = false
+[row.value.n100]
+file = "out/hllc_n100.json"
+path = "n_fine"
+gated = false
+[row.value.n200]
+file = "out/hllc_n200.json"
+path = "n_fine"
+gated = false
+[row.value.n400]
+file = "out/hllc_n400.json"
+path = "n_fine"
+gated = false
+[row.value.n800]
+file = "out/hllc_n800.json"
+path = "n_fine"
+gated = false
+
+[row.check.pos_finest]
+file = "out/hllc_n800.json"
+path = "positivity_violation"
+equals = "@null"
+pass_text = "clean"
+fail_text = "**VIOLATED**"
+
+[row.const.g2b_band]
+py = "sweep.py:BANDS.G2b_l1_rho_over_rho2"
+[row.const.g5_band]
+py = "sweep.py:BANDS.G5_energy_drift"
+[row.const.g6_band]
+py = "sweep.py:BANDS.G6_l1_ratio_max"
+
+# ── quotes: in the README, not in any JSON ──────────────────────────────────
+[row.quote.ledger_pass]
+file = "README.md"
+text = "23 PASS"
+[row.quote.ledger_fail]
+file = "README.md"
+text = "13 FAIL"
+[row.quote.ledger_withheld]
+file = "README.md"
+text = "0 WITHHELD"
+[row.quote.ledger_total]
+file = "README.md"
+text = "36"
+[row.quote.n_cases]
+file = "README.md"
+text = "13 cases"
+[row.quote.order_rho]
+file = "README.md"
+text = "0.710"
+[row.quote.order_p]
+file = "README.md"
+text = "0.788"
+[row.quote.g2b_rho]
+file = "README.md"
+text = "0.00896"
+[row.quote.g2b_p]
+file = "README.md"
+text = "0.00928"
+[row.quote.per_step_lo]
+file = "README.md"
+text = "1.3"
+[row.quote.per_step_hi]
+file = "README.md"
+text = "5.0e-16"
+[row.quote.amr_margin]
+file = "README.md"
+text = "0.1%"
+[row.quote.l1_ratio]
+file = "README.md"
+text = "1.998"
+[row.quote.amr_asym]
+file = "README.md"
+text = "7.70%"
+[row.quote.contour_gap]
+file = "README.md"
+text = "9.4%"
+[row.quote.sedov_ratio]
+file = "README.md"
+text = "0.9061"
+[row.quote.dr_limit]
+file = "README.md"
+text = "+10.361%"
+[row.quote.dr_limit_rho4]
+file = "README.md"
+text = "+3.169%"
+[row.quote.binned_peak]
+file = "README.md"
+text = "0.745"
