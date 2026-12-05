@@ -64,21 +64,31 @@ let k = (((th / TAU) * N_SECTORS as f64) as usize).min(N_SECTORS - 1);
 `N_SECTORS = 64` is a multiple of 8, so the two axes and the two diagonals are
 all sector boundaries, and this mesh puts cells exactly on them:
 
-* **Every cell with `x == y` is exactly on the 45-degree boundary.** The
-  centroid expression is `-HALF + (i + 0.5) h` in both coordinates, so `i == j`
-  gives bitwise `x == y`: 200 cells of 40 000 at `n = 200`, 400 counting the
-  `x == -y` ones that are also exact. For those, `(atan2(v,v) / TAU) * 64` is a
-  tie at exactly `8.0`, and whether it lands at `8.0` or one ulp below decides
-  sector 8 against sector 7. `atan2` is not required by IEEE-754 to be
-  correctly rounded, glibc and Apple libm do not agree on its last bit here,
-  and seven of the 100 first-quadrant diagonal cells came out differently.
+* **Cells land exactly on the 45-degree boundaries.** The record now counts
+  them: `binning.sector_exact_ties` is **104** of the 40 000 cells at
+  `n = 200` and **47** at `n = 100` (counted over the cells inside
+  `r < R_BIN_MAX` that the binning actually visits). For each of those,
+  `(atan2(v, v) / TAU) * 64` is a tie at exactly `8.0`, and whether it lands at
+  `8.0` or one ulp below decides sector 8 against sector 7. `atan2` is not
+  required by IEEE-754 to be correctly rounded, glibc and Apple libm do not
+  agree on its last bit there, and seven cells came out differently.
 
-* **And an exact test on the coordinates would not have been enough.** Cells
-  near the *anti*-diagonal have `x` and `-y` differing by one ulp — the
-  centroid expression is not exactly antisymmetric in `i` — yet `atan2` rounds
-  them onto `3 pi / 4` anyway. Measured over the production mesh, the closest
-  cell that is **not** exactly on a boundary is nevertheless **0 sectors** from
-  one at every resolution:
+* **And an exact test on the coordinates would not have been enough** — this is
+  the part worth dwelling on, because it is the reason the first attempt at this
+  fix was wrong. Two separate things put cells *near* a boundary without putting
+  them exactly on it:
+
+  1. `field_core::UniformMesh::cell_centroid` returns
+     `[x_center_raw(ir), y_arr[jr], z_arr[kr]]`: `x` is computed from a scalar
+     spacing and `y` is read out of a precomputed edge array, because only `y`
+     and `z` can be graded. The two coordinates of a nominally diagonal cell are
+     therefore **not always bitwise equal**, even though the mesh is square.
+  2. The centroid expression is not exactly antisymmetric in the index either,
+     so cells near the *anti*-diagonal have `x` and `-y` differing by one ulp.
+
+  In both cases `atan2` rounds the result onto the boundary anyway. Measured
+  over the analytic centroid formula, the closest cell that is **not** exactly
+  on a boundary is nevertheless **0 sectors** from one at every resolution:
 
   | `n` | exactly antisymmetric centroid pairs | closest non-exact cell to a boundary |
   |---:|---:|---:|
@@ -159,7 +169,7 @@ Each record now also declares the rule it was binned with:
 ```json
 "binning": {"n_sectors": 64, "n_bins": 120,
             "sector_tie_rule": "libm-free: octant by exact comparison, ...",
-            "sector_exact_ties": 262, "shell_tie_margin": 1.07e-03}
+            "sector_exact_ties": 104, "shell_tie_margin": 2.525284732627e-03}
 ```
 
 `shell_tie_margin` is the same question for the radial binning and answers it in
@@ -174,15 +184,34 @@ Same four cases, same two hosts, `compare_legs.py`, before and after.
 asymmetry,rel_error}`; "worst front" over `snapshots[*]/front_mw/*`.
 `wall_seconds` is excluded throughout — it is a timing, not a result.
 
-| case | worst contour, before | worst front, before | worst contour, after | worst front, after |
-|---|---:|---:|---:|---:|
-| `hllc_n100` | `0` | `0` | PENDING | PENDING |
-| `hllc_n200` | `3.081e-05` (rel `4.03e-05`) | `4.471e-05` (rel `6.22e-05`) | PENDING | PENDING |
-| `ugen_n200` | `3.081e-05` (rel `4.03e-05`) | `4.471e-05` (rel `6.22e-05`) | PENDING | PENDING |
-| `rdep2_n200` | `7.959e-05` (rel `1.04e-04`) | `5.645e-05` (rel `7.83e-05`) | PENDING | PENDING |
+| case | values compared | differing, before | worst contour, before | worst front, before | differing, after | worst, after |
+|---|---:|---:|---:|---:|---:|---:|
+| `hllc_n100` | 2517 / 2521 | 0 | `0` | `0` | **0** | **`0`** |
+| `hllc_n200` | 2517 / 2521 | 9 | `3.081e-05` (rel `4.03e-05`) | `4.471e-05` (rel `6.22e-05`) | **0** | **`0`** |
+| `ugen_n200` | 2517 / 2521 | 9 | `3.081e-05` (rel `4.03e-05`) | `4.471e-05` (rel `6.22e-05`) | **0** | **`0`** |
+| `rdep2_n200` | 2517 / 2521 | 9 | `7.959e-05` (rel `1.04e-04`) | `5.645e-05` (rel `7.83e-05`) | **0** | **`0`** |
+
+After the fix the two legs are **bit-for-bit identical in every compared value**,
+and so are the raw `(sector, shell)` mass and volume accumulators underneath
+them — not merely equal to a tolerance. (The compared count rises from 2517 to
+2521 because the post-fix records carry the four new `binning` fields, of which
+three are numeric and compared; `sector_tie_rule` is a string.)
+
+`hllc_n100` had no disagreement even before the fix, which is the uncomfortable
+half of the result: whether a given resolution trips the tie is luck.
+
+The `4.03e-05` in the followup is the *relative* difference of
+`snapshots[3]/contours[0]/rays[7]` in `hllc_n200`, reproduced here to three
+figures, so this is the same discrepancy the audit saw and not a different one.
 
 ## Where this is weak
 
+* The post-fix arm64 leg ran on **`mini-1`**, not `mini-2`, because `mini-2` was
+  occupied with the `hllc_n800` production case and concurrent `mac-run` jobs on
+  one host share a remote directory. Both minis are Apple M6/arm64 and the
+  solver was already measured bit-identical across *architectures*, so this
+  weakens the comparison less than it would if any value still differed — but
+  the literal "same two hosts, before and after" holds for the x86_64 leg only.
 * The two architectures tested are x86_64/glibc and arm64/Apple libm. The claim
   that the new binning is target-independent rests on IEEE-754 semantics for
   division and comparison, not on a measurement across more targets; what is

@@ -404,15 +404,18 @@ const SECTOR_TAN: [f64; N_SECTORS / 8 - 1] = [
 /// required to be correctly rounded and is not bit-identical across libm
 /// implementations, and this mesh puts cells exactly where that matters:
 ///
-/// * every cell with `x == y` sits exactly on the 45-degree boundary (200 of
-///   40 000 cells at `n = 200`), and `N_SECTORS` is a multiple of 8, so that
-///   really is a sector boundary;
-/// * and many cells near the *anti*-diagonal have `x` and `-y` differing by one
-///   ulp -- the centroid expression `-HALF + (i + 0.5) h` is not exactly
-///   antisymmetric in `i` -- yet round to `atan2 = 3 pi / 4` exactly, so they
-///   are ties too, and an exact test on the coordinates does not catch them.
-///   Measured over the production mesh, the closest such cell is **0 sectors**
-///   from a boundary at every one of `n = 100, 200, 400, 800`.
+/// * `N_SECTORS` is a multiple of 8, so the axes and the diagonals really are
+///   sector boundaries, and cells land exactly on them: 104 of the 40 000 at
+///   `n = 200`, reported with every record as `binning.sector_exact_ties`;
+/// * and an exact test on the coordinates would not have caught the rest. Two
+///   separate roundings put cells one ulp *off* a boundary while `atan2` still
+///   rounds them onto it: `UniformMesh::cell_centroid` builds `x` from a scalar
+///   spacing and reads `y` out of an edge array, so a nominally diagonal cell's
+///   coordinates need not be bitwise equal; and `-HALF + (i + 0.5) h` is not
+///   exactly antisymmetric in `i`, so cells near the *anti*-diagonal have `x`
+///   and `-y` differing by an ulp. Measured over that centroid formula, the
+///   closest cell that is not exactly on a boundary is still **0 sectors** from
+///   one at every one of `n = 100, 200, 400, 800`.
 ///
 /// Measured consequence, with the field held bit-identical: 7 of the 100
 /// first-quadrant diagonal cells of `hllc_n200` were binned into sector 8 by
@@ -1468,8 +1471,13 @@ mod tests {
     /// Every sector index must be in range, the whole circle must be covered,
     /// and -- the property the `atan2` binning could not offer -- the rule must
     /// agree with the ideal `floor(theta / sector)` everywhere it is not a tie.
+    ///
+    /// Over the analytic centroid formula `-HALF + (i + 0.5) h`, not over
+    /// `UniformMesh`'s own centroids, which are built from a scalar `dx` and a
+    /// `y` edge array and so are slightly *less* symmetric than this. The
+    /// production tie counts are the ones each record reports.
     #[test]
-    fn production_mesh_is_binned_exactly_as_floor_would() {
+    fn analytic_mesh_is_binned_exactly_as_floor_would() {
         for n in [100usize, 200, 400, 800] {
             let h = 2.0 * HALF / n as f64;
             let mut hit = vec![0usize; N_SECTORS];

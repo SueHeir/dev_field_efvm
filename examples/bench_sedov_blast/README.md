@@ -178,10 +178,15 @@ Both are built from the same (sector, shell) field: 64 angular sectors over
 finest-cell wide. The locators' own resolution floor is therefore `h_fine`.
 
 **The binning uses no `atan2`, on purpose.** 64 is a multiple of 8, so the axes
-and the diagonals are sector boundaries, and *every* cell with `x == y` sits
-exactly on one — 200 of 40 000 at `n = 200`. `atan2` is not required to be
-correctly rounded, glibc and Apple libm disagree on its last bit at
-`atan2(v, v)`, and until 2026-12-05 that last bit decided those cells' sector.
+and the diagonals are sector boundaries, and cells sit exactly on them — 104 of
+the 40 000 at `n = 200`, which each record now reports as
+`binning.sector_exact_ties`. `atan2` is not required to be correctly rounded,
+glibc and Apple libm disagree on its last bit at `atan2(v, v)`, and until
+2026-12-05 that last bit decided those cells' sector. An exact `x == y` test
+would not have been enough either: `UniformMesh` builds `x` from a scalar
+spacing and `y` out of an edge array, so the two coordinates of a nominally
+diagonal cell need not be bitwise equal, yet `atan2` rounds onto the boundary
+anyway.
 Measured: seven cells of `hllc_n200` were binned into sector 8 on x86_64 and
 sector 7 on arm64, with the field bit-identical, which moved a reported contour
 ray by `4.0e-05` and a front ray by `4.5e-05`. The sector is now found by
