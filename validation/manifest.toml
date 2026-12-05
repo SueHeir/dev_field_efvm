@@ -24,7 +24,32 @@
 # Every band below is the band already declared in the example's config or
 # source. Nothing here was widened, and no band was fitted to the measured
 # value. `measured` records the output of the run committed with this manifest
-# (2026-11-28, elizabeth-hpc, release build) so a later drift is visible.
+# so a later drift is visible.
+#
+# Provenance of the `measured` lines: all 14 gates (12 validations + 2
+# verifications) were re-run on 2026-12-05 and every value below reproduced to
+# the digits recorded here -- including cylinder_drag_re20, whose line until now
+# admitted it had not been re-run. The non-p4est gates ran on mini-1/mini-2
+# (aarch64-apple-darwin, release): the whole smoke set plus isentropic_vortex and
+# cylinder on mini-1 (456 s), sphere on mini-2, DKT on mini-1 (771 s). The p4est
+# and MPI gates ran on elizabeth-hpc (x86_64-unknown-linux-gnu,
+# P4EST_PREFIX=~/.local/p4est-validation) because the Macs have no p4est. That
+# the drag and DKT numbers are digit-identical across x86_64-linux and
+# aarch64-darwin is itself worth recording, but it is a coincidence of these
+# cases, not a promise: a future cross-platform difference in the last digits is
+# a platform difference, not automatically a regression.
+#
+# MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
+# exactly what validation/run.sh runs. It is NOT an index of the whole test
+# suite: `cargo test --workspace` also runs ordinary correctness tests, including
+# crates/test_cfd/tests/p4est_{cutcell,euler,muscl,regrid}.rs. Those are real
+# assertions but they are developer tests, not entries here -- p4est_euler,
+# p4est_muscl and p4est_regrid check the code against itself (mass conservation,
+# relative dissipation, conservative transfer), and p4est_cutcell, which does
+# compare cut-cell volume against the analytic sphere, duplicates on a forest
+# mesh what the sphere_drag_resolved gate already measures on a uniform one.
+# Promoting p4est_cutcell is a reasonable future change; it is called out here so
+# its absence is a decision on the record rather than an oversight.
 
 [set]
 name = "dev_field_efvm-validation"
@@ -96,6 +121,21 @@ checks = [
 ]
 measured = "L1 1.733831e-2 / 1.070826e-2 / 6.782218e-3 (orders 0.695, 0.659); wrong-gamma control 2.525440e-2 > tol 1.767767e-2 at N=200 and 2.433553e-2 > 1.250000e-2 at N=400 -> PASS"
 weakness = "One fixed time on a 1-D tube with a first-order HLLC/Godunov path, so the L1 rate is contact-smearing-limited (~0.66) rather than 1.0. It gates shock/contact PLACEMENT and strength, not resolution of the contact. THIS is the Sod exact-Riemann gate in this repo -- the examples/sod_shock_tube and examples/config_driven binaries are demos and gate nothing."
+
+[[validation]]
+id = "isentropic_vortex"
+mode = "full"
+kind = "cargo-bin"
+example = "isentropic_vortex"
+command = "cargo run --release -p dev_field_efvm --bin isentropic_vortex -- examples/isentropic_vortex/config.toml"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, reached through the DECLARATIVE path: domain, mean flow, vortex strength, flux scheme, integrator, the refinement sequence and the design order all come from examples/isentropic_vortex/config.toml. Same exact solution and same physics as isentropic_vortex_convergence (identical L1 at the three shared resolutions), carried one grid further to N = 320."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160, 320",
+  "fitted order in [0.8, 1.2] (config design_order 1.0 +/- order_tol 0.2)",
+]
+measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 / 7.577411e-4 (orders 0.858, 0.919, 0.953); fitted 0.911 -> PASS"
+weakness = "Smooth, inviscid, serial, uniform mesh, like the vortex gates above. It adds little physics over the smoke test isentropic_vortex_convergence -- the same three L1 values to every printed digit -- so what it earns beyond that test is the N = 320 point (the order is still climbing: 0.858, 0.919, 0.953) and coverage of the TOML config path itself. It has no finest-grid error bound, only the order band, so a scheme that converged at rate 1 toward a wrong answer would still pass. ~2 min, hence full mode."
 
 [[validation]]
 id = "p4est_isentropic_vortex_order"
@@ -175,11 +215,11 @@ command = "cargo run --release -p dev_field_efvm --bin cylinder_drag_validation 
 tier_of_evidence = "published-benchmark"
 reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re = 20; ghost-cell IBM marker-integrated drag against the benchmark Cd = 5.5795."
 checks = [
-  "relative Cd error inside the tolerance declared in [validation] of the config",
-  "flat steady plateau -- the binary waits for the drag to plateau, so a transient pass-through value is not accepted",
-  "lift gate",
+  "|Cd - 5.5795| / 5.5795 <= 5% (config [validation].tol_rel), on the marker-integrated Cd averaged over the last 10% of 44000 RK substeps (config average_frac)",
+  "Cd peak-to-peak over that averaging window <= 2% (config steady_ptp_tol) -- the anti-transient gate: the binary waits for the plateau, so a transient value passing through the reference does not validate",
 ]
-measured = "Cd 5.6312 vs 5.5795 -> 0.93% -> PASS. NOT re-run for this manifest change; carried over unchanged from the previously committed run, unlike every other `measured` line here."
+not_gated = "The lift coefficient. It is printed against the DFG cl_ref = 0.0106, but main.rs gates on pass_cd && pass_steady only -- the published 2D-1 lift series is not a converged reference at this resolution, and the config says so. An earlier version of this entry listed a third check, `lift gate`, that does not exist in the code; this key replaces it so the omission stays visible instead of silently vanishing."
+measured = "Cd 5.6312 (marker, averaged over the last 10%) vs 5.5795 -> 0.93% <= 5.0%; Cd peak-to-peak over the window 0.19% <= 2.0%; Cl diagnostic 0.0124 vs ref 0.0106 (not gated) -> PASS. Re-run 2026-12-05 on mini-1 (aarch64-apple-darwin, release, 456 s wall) and it reproduced the previously committed x86_64 value to all four printed digits; the earlier `carried over, not re-run` caveat on this line is therefore retired."
 weakness = "One steady, low-Re, 2-D immersed-boundary drag point with a first-order staircase/ghost-cell geometry error. It does not prove moving-body FSI, high-Re shedding, wall modelling, or general industrial IBM accuracy. Heavy (waits for the plateau) -- full mode only."
 
 [[validation]]

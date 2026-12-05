@@ -20,7 +20,10 @@ after the 2026-11-28 inventory reconciliation:
    p4est_isentropic_vortex_order.rs``. Both sets of numbers were real; both were
    attached to a case that does not produce them.)
 3. Bands are quoted from the example's own config/source. Nothing here widens a
-   band.
+   band. (2026-12-05: the cylinder band here used to say only "relative Cd error
+   and a flat steady plateau, with lift as a diagnostic". The two real gates are
+   Cd within 5% and Cd peak-to-peak within 2%; lift is printed and not gated, as
+   ``main.rs`` shows. The band is now stated numerically, as the others are.)
 
 ``periodic_advected_pulse`` is deliberately absent: that case has its own
 ``sweep.py``, which RUNS the gate, parses the real output, reads the thresholds
@@ -30,9 +33,13 @@ follow-up in the PR); until they do, this script holds the last measured values
 so the READMEs at least state them honestly. Re-running this script would
 clobber the better artifact, so it does not touch that case.
 
-Measurements below were taken on 2026-11-28 (elizabeth-hpc, release build),
-except cylinder_drag_validation, which is carried over unchanged from the
-previous committed run.
+Measurements below were taken on 2026-11-28 (elizabeth-hpc, x86_64, release
+build) and re-run on 2026-12-05, when every one of them reproduced to the digits
+quoted here. The 2026-12-05 run of the CPU gates was on the Mac minis
+(aarch64-apple-darwin) and of the p4est/MPI gates on elizabeth-hpc, which is the
+only host here with p4est; see the provenance note in validation/manifest.toml.
+cylinder_drag_validation no longer carries a "not re-run" caveat: it was re-run
+(mini-1, 456 s) and printed Cd 5.6312 / 0.93% / ptp 0.19% again.
 
     python3 examples/make_validation_plots.py
 """
@@ -268,12 +275,16 @@ def main():
         "validation",
         "Schaefer-Turek DFG 2D-1 flow around a cylinder at Re = 20, ghost-cell IBM, "
         "marker-integrated drag. Measured **Cd 5.6312 vs reference 5.5795, 0.93% "
-        "error, PASS** (carried over from the previously committed run).",
+        "error, peak-to-peak 0.19% over the averaging window, PASS**.",
         tier="published benchmark (Schaefer & Turek DFG 2D-1)",
-        band="Relative Cd error and a flat steady plateau, with lift as a "
-             "diagnostic; see `[validation]` in `config.toml` for the numbers. The "
-             "binary waits for the drag to plateau — a transient pass-through value "
-             "is not accepted.",
+        band="Relative Cd error `<= 5%` against `cd_ref = 5.5795` and Cd "
+             "peak-to-peak over the averaging window `<= 2%` (`tol_rel` / "
+             "`steady_ptp_tol` in `config.toml`). Both must hold or the binary "
+             "exits non-zero; the binary waits for the drag to plateau, so a "
+             "transient pass-through value is not accepted. The lift coefficient "
+             "is printed against the DFG `cl_ref = 0.0106` but is **not** gated — "
+             "the published 2D-1 lift series is not a converged reference at this "
+             "resolution.",
         weakness="One steady, low-Re, 2-D immersed-boundary drag point with a "
                  "first-order staircase/ghost-cell geometry error. It does not prove "
                  "moving-body FSI, high-Re shedding, wall modelling, or general "
@@ -515,7 +526,7 @@ def write_index():
         "| [sphere_drag_resolved](sphere_drag_resolved/README.md) | analytical (volume, Archimedes) | smoke | PASS — 0.10% / 4.3e-12 / 0.58% |",
         "| [isentropic_vortex](isentropic_vortex/README.md) | analytical (Shu vortex, declarative path) | full | PASS — fitted order 0.911 |",
         "| `crates/test_cfd/tests/p4est_isentropic_vortex_order.rs` | analytical (Shu vortex on a p4est forest) | full, needs p4est | PASS — fitted order 0.848, finest L1 1.933e-3 |",
-        "| [cylinder_drag_validation](cylinder_drag_validation/README.md) | published benchmark (Schaefer-Turek DFG 2D-1) | full | PASS — Cd 5.6312 vs 5.5795 (0.93%), carried over from the previous run |",
+        "| [cylinder_drag_validation](cylinder_drag_validation/README.md) | published benchmark (Schaefer-Turek DFG 2D-1) | full | PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19% |",
         "| [sphere_drag_validation](sphere_drag_validation/README.md) | empirical correlation (Schiller-Naumann) | full | " + SPHERE_INDEX + " |",
         "| [dkt_sedimentation](dkt_sedimentation/README.md) | qualitative (DKT phase sequence) | full | " + DKT_INDEX + " |",
         "",
