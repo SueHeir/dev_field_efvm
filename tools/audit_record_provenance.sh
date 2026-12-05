@@ -233,6 +233,16 @@ for REV in "$@"; do
         bad=0
         while IFS='|' read -r label flags; do
           [ -n "$label" ] || continue
+          # `CASES` restricts the leg to a named subset. This benchmark's
+          # committed record set is MIXED-ARCHITECTURE -- seven cases declare
+          # `arch: x86_64`, six declare `aarch64` on two different Macs -- so
+          # the audit's architecture rule forbids running all thirteen on one
+          # host. A leg must take the subset its own host can legitimately
+          # speak for, and say which subset that was.
+          if [ -n "${CASES:-}" ] && ! printf '%s\n' $CASES | grep -qx "$label"; then
+            echo "--- $label SKIPPED (not in CASES)"
+            continue
+          fi
           echo "--- $label"
           # shellcheck disable=SC2086
           "$B" --label "$label" $flags --max-secs 900 --out "$OUT/$label.json" || bad=1
