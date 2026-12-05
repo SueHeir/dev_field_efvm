@@ -23,11 +23,14 @@
 //! (formal order of accuracy); this one gates the *discontinuous* regime (shock +
 //! contact placement and strength) against an independent analytic reference.
 //!
-//! The exact solver below is self-contained (a Newton solve for the star-region
-//! pressure followed by self-similar sampling), so the reference is INDEPENDENT
-//! of the code under test — it shares no flux, EOS-evaluation, or time-integration
-//! path with the solver. It lives in the test, not the crate core: it serves
-//! exactly this one benchmark.
+//! The exact solver is `cfd_riemann::exact` — a Newton solve for the star-region
+//! pressure followed by self-similar sampling. The reference is INDEPENDENT of
+//! the code under test: it shares no flux, EOS-evaluation, reconstruction or
+//! time-integration path with the solver, and takes γ as a plain number rather
+//! than through `Eos`. It used to live inline in this file; it was promoted to
+//! the crate when a second, generalised copy appeared in
+//! `examples/bench_riemann_suite/`, because two copies of a reference solution
+//! is one typo away from a gate that agrees with itself and with nothing else.
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas};
@@ -84,124 +87,37 @@ impl Flux {
 // ---------------------------------------------------------------------------
 // Exact Riemann solver for the ideal-gas Euler equations (Toro, Ch. 4).
 // ---------------------------------------------------------------------------
+//
+// It is no longer HERE. This file used to carry its own `f_and_df`,
+// `star_state` and `exact_density` — a Newton solve plus a self-similar
+// sampler, hard-wired to Sod's data through the module constants above. That
+// code was then copied into `examples/bench_riemann_suite/` and generalised, so
+// the repo held the same reference twice and a typo could be fixed in one copy
+// and left in the other. It now lives once, in `cfd_riemann::exact`, with the
+// published-value pins this file never had; the two copies are deleted and both
+// gates call the module. The L1 numbers below did not move — the move is proven
+// by re-running this gate before and after, in `docs/promote-proof/`.
+//
+// The reference stays INDEPENDENT of the code under test in exactly the sense
+// this file always claimed: `cfd_riemann::exact` takes γ as a plain field and
+// does not touch `Eos`, `RiemannFlux`, reconstruction or time integration. It
+// shares a *crate* with the numerical fluxes, not a code path.
 
-/// Pressure function `f_K(p)` and its derivative for one side of the interface
-/// (Toro eqs. 4.6–4.7): a shock branch when `p > p_k`, a rarefaction branch
-/// otherwise.
-fn f_and_df(p: f64, rho_k: f64, p_k: f64, a_k: f64, gamma: f64) -> (f64, f64) {
-    if p > p_k {
-        // Shock.
-        let a_cap = 2.0 / ((gamma + 1.0) * rho_k);
-        let b_cap = (gamma - 1.0) / (gamma + 1.0) * p_k;
-        let sq = (a_cap / (b_cap + p)).sqrt();
-        let f = (p - p_k) * sq;
-        let df = sq * (1.0 - 0.5 * (p - p_k) / (b_cap + p));
-        (f, df)
-    } else {
-        // Rarefaction.
-        let f = 2.0 * a_k / (gamma - 1.0) * ((p / p_k).powf((gamma - 1.0) / (2.0 * gamma)) - 1.0);
-        let df = 1.0 / (rho_k * a_k) * (p / p_k).powf(-(gamma + 1.0) / (2.0 * gamma));
-        (f, df)
-    }
-}
+use cfd_riemann::exact::{RiemannProblem, State, Star};
 
-/// Solve for the star-region pressure `p*` and velocity `u*` by Newton iteration
-/// on `f_L(p) + f_R(p) + (u_R − u_L) = 0` (Toro §4.3).
-fn star_state(gamma: f64) -> (f64, f64) {
-    let a_l = (gamma * P_L / RHO_L).sqrt();
-    let a_r = (gamma * P_R / RHO_R).sqrt();
-
-    // A robust positive initial guess (arithmetic mean of the data pressures);
-    // Newton converges quadratically for Sod from here.
-    let mut p = (0.5 * (P_L + P_R)).max(1e-6);
-    for _ in 0..100 {
-        let (fl, dfl) = f_and_df(p, RHO_L, P_L, a_l, gamma);
-        let (fr, dfr) = f_and_df(p, RHO_R, P_R, a_r, gamma);
-        let f = fl + fr + (U_R - U_L);
-        let df = dfl + dfr;
-        let p_new = (p - f / df).max(1e-9);
-        if (2.0 * (p_new - p) / (p_new + p)).abs() < 1e-12 {
-            p = p_new;
-            break;
-        }
-        p = p_new;
-    }
-    let (fl, _) = f_and_df(p, RHO_L, P_L, a_l, gamma);
-    let (fr, _) = f_and_df(p, RHO_R, P_R, a_r, gamma);
-    let u_star = 0.5 * (U_L + U_R) + 0.5 * (fr - fl);
-    (p, u_star)
-}
-
-/// Sample the self-similar exact solution at speed `s = (x − X0)/t`, returning
-/// the exact density there (Toro §4.5, the `sample` routine). Only density is
-/// needed for the L1 gate.
-fn exact_density(gamma: f64, p_star: f64, u_star: f64, s: f64) -> f64 {
-    let a_l = (gamma * P_L / RHO_L).sqrt();
-    let a_r = (gamma * P_R / RHO_R).sqrt();
-    let g1 = (gamma - 1.0) / (gamma + 1.0);
-
-    if s <= u_star {
-        // Left of the contact.
-        if p_star > P_L {
-            // Left shock.
-            let sl = U_L
-                - a_l
-                    * ((gamma + 1.0) / (2.0 * gamma) * p_star / P_L
-                        + (gamma - 1.0) / (2.0 * gamma))
-                        .sqrt();
-            if s <= sl {
-                RHO_L
-            } else {
-                RHO_L * (p_star / P_L + g1) / (g1 * p_star / P_L + 1.0)
-            }
-        } else {
-            // Left rarefaction.
-            let shl = U_L - a_l;
-            if s <= shl {
-                RHO_L
-            } else {
-                let a_star = a_l * (p_star / P_L).powf((gamma - 1.0) / (2.0 * gamma));
-                let stl = u_star - a_star;
-                if s >= stl {
-                    // Star region (left of contact).
-                    RHO_L * (p_star / P_L).powf(1.0 / gamma)
-                } else {
-                    // Inside the fan.
-                    let a = 2.0 / (gamma + 1.0) * (a_l + (gamma - 1.0) / 2.0 * (U_L - s));
-                    RHO_L * (a / a_l).powf(2.0 / (gamma - 1.0))
-                }
-            }
-        }
-    } else {
-        // Right of the contact.
-        if p_star > P_R {
-            // Right shock.
-            let sr = U_R
-                + a_r
-                    * ((gamma + 1.0) / (2.0 * gamma) * p_star / P_R
-                        + (gamma - 1.0) / (2.0 * gamma))
-                        .sqrt();
-            if s >= sr {
-                RHO_R
-            } else {
-                RHO_R * (p_star / P_R + g1) / (g1 * p_star / P_R + 1.0)
-            }
-        } else {
-            // Right rarefaction.
-            let shr = U_R + a_r;
-            if s >= shr {
-                RHO_R
-            } else {
-                let a_star = a_r * (p_star / P_R).powf((gamma - 1.0) / (2.0 * gamma));
-                let str_tail = u_star + a_star;
-                if s <= str_tail {
-                    RHO_R * (p_star / P_R).powf(1.0 / gamma)
-                } else {
-                    let a = 2.0 / (gamma + 1.0) * (a_r - (gamma - 1.0) / 2.0 * (U_R - s));
-                    RHO_R * (a / a_r).powf(2.0 / (gamma - 1.0))
-                }
-            }
-        }
+/// Sod's problem as `cfd_riemann::exact` wants it. `t_out`/domain are carried
+/// for completeness; this gate scores at the time each run actually reached,
+/// which is `T_FINAL` to round-off because `TimeTargetPlugin` clamps the last
+/// step.
+fn sod_problem(gamma: f64) -> RiemannProblem {
+    RiemannProblem {
+        gamma,
+        left: State::new(RHO_L, U_L, P_L),
+        right: State::new(RHO_R, U_R, P_R),
+        x0: X0,
+        t_out: T_FINAL,
+        domain_lo: 0.0,
+        domain_hi: 1.0,
     }
 }
 
@@ -319,11 +235,12 @@ fn simulate(n: usize, gas: IdealGas, flux: Flux) -> (f64, Vec<CellSample>) {
 /// Volume-weighted L1 density error of a numerical field against the exact
 /// Riemann solution built with `ref_gamma`, evaluated at `t`.
 fn l1_density_error(cells: &[CellSample], t: f64, ref_gamma: f64) -> f64 {
-    let (p_star, u_star) = star_state(ref_gamma);
+    let prob = sod_problem(ref_gamma);
+    let star: Star = prob.star();
     let (mut num, mut vol) = (0.0, 0.0);
     for &(x, rho_num, cv) in cells {
         let s = (x - X0) / t;
-        let rho_ex = exact_density(ref_gamma, p_star, u_star, s);
+        let rho_ex = prob.density_at_speed(&star, s);
         num += (rho_num - rho_ex).abs() * cv;
         vol += cv;
     }
@@ -338,16 +255,14 @@ fn sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control() {
 
     // --- Wave-containment sanity: every wave stays strictly inside (0, 1) at
     // T_FINAL, so the transmissive ends never touch the scored interior. -------
-    let (p_star, u_star) = star_state(AIR_GAMMA);
-    let a_l = (AIR_GAMMA * P_L / RHO_L).sqrt();
-    let a_r = (AIR_GAMMA * P_R / RHO_R).sqrt();
-    let x_head = X0 + (U_L - a_l) * T_FINAL; // rarefaction head (leftmost wave)
-    let s_shock = U_R
-        + a_r
-            * ((AIR_GAMMA + 1.0) / (2.0 * AIR_GAMMA) * p_star / P_R
-                + (AIR_GAMMA - 1.0) / (2.0 * AIR_GAMMA))
-                .sqrt();
-    let x_shock = X0 + s_shock * T_FINAL; // shock (rightmost wave)
+    let prob = sod_problem(AIR_GAMMA);
+    let star = prob.star();
+    let (p_star, u_star) = (star.p, star.u);
+    // The wave positions come from the reference itself rather than from a
+    // second transcription of the same wave-speed algebra in this file.
+    let waves = prob.waves(&star, T_FINAL);
+    let x_head = waves.first().expect("Sod has waves").x; // rarefaction head
+    let x_shock = waves.last().expect("Sod has waves").x; // right shock
     eprintln!(
         "exact star state: p* = {p_star:.1} Pa, u* = {u_star:.2} m/s; \
          rarefaction head x = {x_head:.3}, shock x = {x_shock:.3}",

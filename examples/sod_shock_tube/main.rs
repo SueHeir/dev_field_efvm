@@ -6,7 +6,16 @@
 //! but it does not compare against an exact Riemann solution or exit with a
 //! PASS/FAIL verdict.
 //!
-//! It does, since the `cfd_diag` harvest, say **where the waves are**, with the
+//! Since the `cfd_riemann::exact` harvest it prints the **exact** Riemann
+//! solution beside the numerical one — the same reference
+//! `crates/cfd_solver/tests/sod_exact_convergence.rs` and
+//! `examples/bench_riemann_suite` gate against, which makes this demo the
+//! cheapest possible eyeball check on it: the exact profile is the smooth
+//! fan / flat star region / sharp jumps a reader already knows, and the
+//! numerical one should smear them and nothing else. Still no PASS/FAIL here;
+//! see those two for the gates.
+//!
+//! It also says, since the `cfd_diag` harvest, **where the waves are**, with the
 //! same 1-D locator `bench_blast_waves` gates on. That is the cheapest possible
 //! smoke test of the locator against a profile a reader can check by eye: the
 //! rarefaction is smooth and must NOT be reported as a discontinuity, while the
@@ -17,6 +26,7 @@
 
 use cfd_diag::{detect_features, locate_front, measure_subcell_noise, FrontRule, ProbeProfile,
     ProbeShape, Row, ScaleJumpRule, SearchWindow};
+use cfd_riemann::exact::{RiemannProblem, State};
 use cfd_solver::SolverState;
 use cfd_state::CfdState;
 use test_cfd::prelude::*;
@@ -73,14 +83,41 @@ fn main() {
         "Sod shock tube — {} RK3 steps, t = {:.5e} s",
         ss.step, ss.time
     );
-    println!("   x      rho       u        p");
+    // The exact solution at the time the run actually reached, from the shared
+    // reference in `cfd_riemann::exact` (Toro Ch. 4). Not a gate: printed
+    // side by side so the smearing is visible.
+    let exact = RiemannProblem {
+        gamma: eos.gamma,
+        left: State::new(1.0, 0.0, 100_000.0),
+        right: State::new(0.125, 0.0, 10_000.0),
+        x0: 0.5,
+        t_out: ss.time,
+        domain_lo: 0.0,
+        domain_hi: 1.0,
+    };
+    let star = exact.star();
+    println!(
+        "exact star state: p* = {:.1} Pa, u* = {:.2} m/s  (Toro Ch. 4, cfd_riemann::exact)",
+        star.p, star.u
+    );
+    println!("   x      rho       u        p   |   rho_ex     u_ex      p_ex");
     let [ni, _, _] = mesh.dims();
     for i in (0..ni).step_by(4) {
         let c = mesh.idx(i, 0, 0);
         let p = eos.cons_to_prim(&state.u[c]);
         let x = mesh.cell_centroid(c)[0];
-        println!("{:5.3}  {:7.4}  {:8.2}  {:9.0}", x, p.rho, p.u, p.p);
+        let e = exact.sample(&star, (x - exact.x0) / ss.time);
+        println!(
+            "{:5.3}  {:7.4}  {:8.2}  {:9.0}  |  {:7.4}  {:8.2}  {:9.0}",
+            x, p.rho, p.u, p.p, e.rho, e.u, e.p
+        );
     }
+    // Where the exact waves sit at this time, left to right.
+    print!("exact waves:");
+    for w in exact.waves(&star, ss.time) {
+        print!(" {:?}@{:.4}", w.kind, w.x);
+    }
+    println!();
 
     // ── Where are the waves? (cfd_diag, the same locator bench_blast_waves
     //    gates on) ──────────────────────────────────────────────────────────
