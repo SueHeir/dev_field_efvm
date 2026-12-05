@@ -206,7 +206,7 @@ def main():
         "isentropic_vortex",
         "Isentropic Vortex Order",
         [40, 80, 160, 320],
-        [5.029291e-3, 2.774181e-3, 1.467073e-3, 7.577411e-4],
+        [5.024006e-3, 2.765523e-3, 1.466025e-3, 7.574386e-4],
         1.0,
     )
     write_readme(
@@ -215,8 +215,8 @@ def main():
         "validation",
         "The smooth Shu vortex is an exact solution of the 2-D compressible Euler "
         "equations that simply advects with the mean flow, so the discretization "
-        "error is known pointwise. Measured L1 density error 5.029e-3 / 2.774e-3 / "
-        "1.467e-3 / 7.577e-4 at N = 40 / 80 / 160 / 320, **fitted order 0.911, "
+        "error is known pointwise. Measured L1 density error 5.024e-3 / 2.766e-3 / "
+        "1.466e-3 / 7.574e-4 at N = 40 / 80 / 160 / 320, **fitted order 0.910, "
         "PASS**. The first-order HLLC/Godunov path is the one under test here.",
         tier="analytical (Shu, ICASE Report 97-65, 1998, sec. 4.1)",
         band="Monotone error decrease under refinement, and fitted order inside "
@@ -517,14 +517,14 @@ def write_index():
         "",
         "| case | evidence tier | mode | result |",
         "|---|---|---|---|",
-        "| `crates/cfd_solver/tests/isentropic_vortex_convergence.rs` | analytical (Shu vortex) | smoke | PASS — fitted order 0.889, finest L1 1.467e-3 |",
-        "| `crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs` | analytical (Shu vortex, MUSCL) | smoke | PASS — fitted order 2.064 (gate >= 1.8), finest L1 4.820e-5 |",
+        "| `crates/cfd_solver/tests/isentropic_vortex_convergence.rs` | analytical (Shu vortex) | smoke | PASS — fitted order 0.888, finest L1 1.466e-3 |",
+        "| `crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs` | analytical (Shu vortex, MUSCL) | smoke | PASS — fitted order 2.062 (gate >= 1.8), finest L1 4.808e-5 |",
         "| `crates/cfd_solver/tests/poiseuille_channel_validation.rs` | analytical (plane Poiseuille) | smoke | PASS — relative L2 7.610e-4 (tol 5e-3), wrong-mu control rejected |",
-        "| `crates/cfd_solver/tests/sod_exact_convergence.rs` | analytical (exact Riemann, Sod 1978 / Toro Ch. 4) | smoke | PASS — L1 1.734e-2 / 1.071e-2 / 6.782e-3, each under 0.25/sqrt(N); wrong-gamma control correctly rejected |",
-        "| [periodic_advected_pulse](periodic_advected_pulse/README.md) | analytical (exact contact wave) | smoke | PASS — order 0.791, mass drift 3.035e-14 |",
+        "| `crates/cfd_solver/tests/sod_exact_convergence.rs` | analytical (exact Riemann, Sod 1978 / Toro Ch. 4) | smoke | PASS — L1 1.729e-2 / 1.094e-2 / 6.782e-3, each under 0.25/sqrt(N); wrong-gamma control correctly rejected |",
+        "| [periodic_advected_pulse](periodic_advected_pulse/README.md) | analytical (exact contact wave) | smoke | PASS — order 0.790, mass drift 3.002e-14 |",
         "| [poisson_mms](poisson_mms/README.md) | analytical (manufactured solution) | smoke | PASS — order 2.001, finest L2 1.004e-4 |",
         "| [sphere_drag_resolved](sphere_drag_resolved/README.md) | analytical (volume, Archimedes) | smoke | PASS — 0.10% / 4.3e-12 / 0.58% |",
-        "| [isentropic_vortex](isentropic_vortex/README.md) | analytical (Shu vortex, declarative path) | full | PASS — fitted order 0.911 |",
+        "| [isentropic_vortex](isentropic_vortex/README.md) | analytical (Shu vortex, declarative path) | full | PASS — fitted order 0.910 |",
         "| `crates/test_cfd/tests/p4est_isentropic_vortex_order.rs` | analytical (Shu vortex on a p4est forest) | full, needs p4est | PASS — fitted order 0.848, finest L1 1.933e-3 |",
         "| [cylinder_drag_validation](cylinder_drag_validation/README.md) | published benchmark (Schaefer-Turek DFG 2D-1) | full | PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19% |",
         "| [sphere_drag_validation](sphere_drag_validation/README.md) | empirical correlation (Schiller-Naumann) | full | " + SPHERE_INDEX + " |",

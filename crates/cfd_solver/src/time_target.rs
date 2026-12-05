@@ -286,8 +286,14 @@ mod tests {
         let tt = TimeTarget::new(1.0);
         // Far from the target: untouched.
         assert_eq!(tt.clamp_dt(0.0, 0.3), 0.3);
-        // The step that would overshoot is truncated to land exactly.
-        assert_eq!(tt.clamp_dt(0.9, 0.3), 0.1);
+        // The step that would overshoot is truncated to land exactly. The clamp
+        // returns `target - t` *as computed in floating point*, so what there is
+        // to assert is that expression, and that `t + dt` lands inside the
+        // tolerance — not the decimal literal 0.1, which is not representable
+        // and is not what `1.0 - 0.9` evaluates to.
+        let dt = tt.clamp_dt(0.9, 0.3);
+        assert_eq!(dt, 1.0 - 0.9);
+        assert!((0.9 + dt - 1.0).abs() <= tt.tolerance());
         // Already at the target: nothing left, dt passes through (the driver's
         // completion test, not the clamp, ends the run).
         assert_eq!(tt.clamp_dt(1.0, 0.3), 0.3);
@@ -301,7 +307,9 @@ mod tests {
         assert_eq!(tt.next_target(0.0), 0.25);
         assert_eq!(tt.next_target(0.25), 0.5);
         assert_eq!(tt.next_target(0.5), 1.0);
-        assert_eq!(tt.clamp_dt(0.2, 0.3), 0.05);
+        let dt = tt.clamp_dt(0.2, 0.3);
+        assert_eq!(dt, 0.25 - 0.2); // the next target is the 0.25 snapshot
+        assert!((0.2 + dt - 0.25).abs() <= tt.tolerance());
     }
 
     #[test]
