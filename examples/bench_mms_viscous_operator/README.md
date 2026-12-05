@@ -45,7 +45,7 @@ Three layers, each checkable:
 
 | layer | what it is | how it is checked |
 |---|---|---|
-| the analytic reference | `field.rs`: plane-wave series with closed-form 1st and 2nd derivatives (mixed included), product-rule expansion of `∂_j τ_ij`, `∇·(τ·u)` and `∇·(κ∇T)` | `--self-check` / `cargo test`: every closed form against a 4th-order Richardson finite difference of the level below it, at 32 points per case, worst relative mismatch reported |
+| the analytic reference | `field.rs`: plane-wave series with closed-form 1st and 2nd derivatives (mixed included), product-rule expansion of `∂_j τ_ij`, `∇·(τ·u)` and `∇·(κ∇T)` | run unconditionally at the start of every case (and again as a `cargo test`): every closed form against a 4th-order Richardson finite difference of the level below it, at 32 points per case, worst relative mismatch printed and gated at 1e-7. `bands.toml` called this `--self-check`; it needs no flag, because it costs milliseconds and a check you can switch off is a check that gets switched off. |
 | the operator under test | `cfd_solver::viscous_cell_states` + `viscous_face_flux`, called directly | the reconstructed flux divergence is **bitwise** the `rhs` that `cfd_solver::assemble_viscous` writes, checked at every cell of every level |
 | the harness | mesh geometry, norms, order fits | [`sweep.py`](sweep.py) re-implements *both* sides again in NumPy, from the documented definitions, and refuses to plot if its L2 errors disagree with the Rust ones by more than 1e-9 relative |
 
@@ -97,9 +97,11 @@ over the **inner region**: owned cells whose six axis neighbours are themselves
 owned cells. The outermost owned layer is excluded, by declaration, before the
 first run, for a stated reason: `viscous_cell_states` gives a centred gradient
 to owned fluid cells only, so a face touching a ghost takes its *tangential*
-gradient one-sided, which is first-order — the operator's own documentation says
-so, and says what closing it needs (a 26-neighbour halo in FIELD, or a
-halo-exchanged gradient field). That is a real property of the operator at a
+gradient one-sided, which costs an order. The operator's own documentation says
+so — it describes the effect as `O(h)` on the tangential stress, and says what
+closing it needs (a 26-neighbour halo in FIELD, or a halo-exchanged gradient
+field). What that does to the *RHS* of that cell is worse than `O(h)`, and §6
+measures it. That is a real property of the operator at a
 domain or subdomain edge, so it is not hidden: the **full-interior** norm is
 computed and reported at every level as a DIAGNOSTIC with no band, and it is
 visible in the plot as the faint series. Gating the interior scheme on the
