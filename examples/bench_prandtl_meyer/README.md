@@ -366,7 +366,7 @@ outside the strong-expansion band. They are reported in full in
 **What was and was not done about it.**
 
 * The band was **not** widened. It is still 2.0 % / 5 % / 4 % / 2.5° / 1e-2, and
-  the case is still scored against it; 21 of its checks are recorded as out of
+  the case is still scored against it; 22 of its checks are recorded as out of
   band.
 * The point is **withheld** rather than gated, in DIRT's sense: a gate's job is
   to catch regressions in what currently works, and this does not work. It is an
@@ -412,11 +412,13 @@ this strong.
 
 **And this is why the point is still WITHHELD rather than quietly replaced by
 the minmod run.** Minmod stops the blow-up; it does not earn a PASS. On the
-unchanged strong-expansion band it is still out of band on nine checks —
-M₂ −15.3 %, ρ₂/ρ₁ −18.4 %, the ξ = 0.10 ray −3.9 % against a 3.0 % band, in-fan
-entropy rms 2.4e-2 against 1.0e-2 — and its residual *plateaus* at 8.9e-3,
-never reaching the 1e-3 the gate requires, so it has not reached a steady state
-either. Swapping the limiter would therefore have bought a running case and a
+unchanged strong-expansion band it is still out of band on **ten** checks: eight
+accuracy checks — M₂ −15.3 %, p₂/p₁ +10.2 %, ρ₂/ρ₁ −18.4 %, the ξ = 0.10 ray
+−3.9 % against a 3.0 % band, and all four entropy norms, in-fan rms 2.4e-2
+against 1.0e-2 — plus the two completeness checks, because its residual
+*plateaus* at 8.9e-3, never reaching the 1e-3 the gate requires, and it
+therefore stopped on the flow-through backstop rather than converging, so it has
+not reached a steady state either. Swapping the limiter would therefore have bought a running case and a
 FAIL, not a PASS; recording it as a diagnostic and withholding the declared
 point is the honest form of the same information.
 
