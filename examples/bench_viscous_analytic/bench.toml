@@ -1,0 +1,102 @@
+# Registry fragment for examples/bench_viscous_analytic/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, the full
+# check list and the eleven weaknesses stay in validation/manifest.toml under
+# the `manifest_id` below.
+#
+# Every number the row quotes is read, at generate time, out of this
+# benchmark's own committed result JSON, beside the band it is gated against;
+# the bands are read by AST out of the BAND_* constants at the top of this
+# benchmark's own sweep.py, which are "fixed before the runs" (README Sec. 3.3)
+# and are the same constants --gate applies. The one thing that is NOT read is
+# the 27-point tally and the two fitted slopes: --gate computes those across
+# the committed ladder and stores them in no JSON, so reproducing them here
+# would mean reimplementing the gate, and retyping them is the drift this
+# generator exists to stop. They are `quote`s -- literals that must appear
+# byte for byte in this benchmark's own README, which carries the full
+# per-gate ledger. If the README is revised and a literal goes, the generator
+# stops rather than keeping a stale number.
+#
+# The verdict is `kind = "bands"`: it is derived from the gated values in this
+# row, so if the viscous flux ever drifts off mu*U/H this table goes red by
+# itself.
+
+[bench]
+name = "bench_viscous_analytic"
+
+[[row]]
+manifest_id = "viscous_couette"
+table = "validations"
+label = '''[bench_viscous_analytic](bench_viscous_analytic/README.md)'''
+col2 = '''analytical (steady planar Couette; Brennen, *An Internet Book on Fluid Dynamics*, "Couette and Planar Poiseuille Flow", Eq. (Bib7) `u = Uy/h`, `τ = μU/h`; sign convention Oxford B5.3 §1.10.2. White and Schlichting were asked for by the goal and **not obtained** — README Sec. 2.3)'''
+col3 = '''smoke (gating stage; evidence from 8 cases on both Macs)'''
+evidence = "json"
+result = '''{verdict} — {n_points} gated points, over {n_complete} committed cases that all reached `stop_reason = "complete"`. Wall shear is produced by the solver's **own** `cfd_solver::viscous_face_flux` on states from `cfd_solver::viscous_cell_states`: at ny = 512 the probe-vs-`viscous_system` RHS residual is {stencil_resid:g} (band {stencil_resid.band:g}), all-face `|τ/τ_exact − 1|` is {tau_exact:~.3e} (band {tau_exact.band:g}) and the viscous RHS on the exact linear profile is {rhs_visc:~.3e} of `μU/H²` (band {rhs_visc.band:g}). Relax ladder, finest rung ny = 256 after 1 869 125 steps: max velocity error {vel_err:~.3e} (band {vel_err.band:g}) and worse-wall `τ` error {tau_relax:~.3e} (band {tau_relax.band:g}), both walls positive-signed; the three coarser rungs sit at the declared {transient} start-up-transient floor. Fitted slope {slope_vel}, **reported not gated** — Couette's exact solution is in the discrete solution space, so it is a round-off random walk and not an order of accuracy (the operator's order, 2.00, is measured in bench_stokes_first). `MovingNoSlipWall(0,0,0)` vs the shipped `NoSlipWall` is {noslip:g} (band {noslip.band:g}). Negative controls reject a 1.5×-wrong μ at {ctl_mu:.4f} and a sign-flipped flux at {ctl_sign:.4f}, six and seven orders above the {tau_relax.band:g} band.'''
+
+# ── the solver's own flux, read at the finest `exact` rung ───────────────────
+[row.value.stencil_resid]
+file = "out/json/couette_exact_ny512.json"
+path = "stencil_identity_resid"     # B5: probe's flux difference vs viscous_system's RHS
+band_py = "sweep.py:BAND_EXACT_ID"
+
+[row.value.tau_exact]
+file = "out/json/couette_exact_ny512.json"
+path = "tau_max_rel_dev_all_faces"  # B4: worst of all ny+1 y faces
+band_py = "sweep.py:BAND_EXACT_TAU"
+
+[row.value.rhs_visc]
+file = "out/json/couette_exact_ny512.json"
+path = "max_abs_rhs_visc_over_scale"  # B6: operator annihilates u = U y/H
+band_py = "sweep.py:BAND_EXACT_RHS"
+
+[row.value.noslip]
+file = "out/json/couette_exact_ny512.json"
+path = "movingwall_vs_shipped_noslip_rel"  # B7
+band_py = "sweep.py:BAND_NOSLIP"
+
+# ── the relax ladder's finest rung ───────────────────────────────────────────
+[row.value.vel_err]
+file = "out/json/couette_relax_ny256.json"
+path = "max_rel_vel_err"            # B1
+band_py = "sweep.py:BAND_RELAX_VEL"
+
+[row.value.tau_relax]
+file = "out/json/couette_relax_ny256.json"
+path = "tau_max_rel_dev_all_faces"  # B2, worse of the two walls
+band_py = "sweep.py:BAND_RELAX_TAU"
+
+# ── negative controls: gated as a MULTIPLE of the B2 band (>= 100x), not ────
+# against a band of their own, so they are declared ungated here and the
+# multiple they must clear is quoted from sweep.py beside them.
+[row.value.ctl_mu]
+file = "out/json/couette_relax_ny256.json"
+path = "control_tau_vs_1p5mu_rel_err"
+gated = false
+
+[row.value.ctl_sign]
+file = "out/json/couette_relax_ny256.json"
+path = "control_tau_vs_sign_flipped_rel_err"
+gated = false
+
+# ── how many cases the gate actually committed ───────────────────────────────
+[row.count.n_complete]
+glob = "out/json/couette_*.json"
+where = { stop_reason = "complete" }
+
+# ── not in any JSON: the tally and the fit live in the gate, so they are ─────
+# quoted from this benchmark's own README instead of retyped.
+[row.quote.n_points]
+file = "README.md"
+text = "27 PASS, 0 FAIL, 0 WITHHELD"
+[row.quote.slope_vel]
+file = "README.md"
+text = "−0.867"
+[row.quote.transient]
+file = "README.md"
+text = "8.84e-12"
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL**"
