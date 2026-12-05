@@ -466,3 +466,51 @@ deliberate `-A` flags, re-checked on this tree (job 8236):
 |---|---|
 | `clippy --locked -p cfd_solver --all-targets` | **rc 0, 0 warnings** |
 | `clippy --locked -p dev_field_efvm --features mpi_backend --bin bench_viscous_ranks --bin bench_mms_viscous_operator` | **rc 0, 0 warnings** |
+
+## A defect found in this branch's own `validation/run.sh` wiring, and fixed
+
+Found while reviewing the rebased diff rather than by a failing gate, which is
+why it is written down. The line this branch added to `validation/run.sh` read
+
+    "${BENCH_PYTHON:-python3}" examples/bench_viscous_ranks/sweep.py --no-build
+
+and `--no-build` was wrong. The `cargo build` earlier in that same `full`-mode
+block builds only `--bin restart_determinism --bin p4est_multirank`, so on a
+clean checkout `target/release/bench_viscous_ranks` does not exist when the line
+runs, and `run.sh` is a `set -e` script.
+
+Measured on a clean `git archive HEAD` tree with no `target/` at all
+(`$TMPDIR/cleantree2`, elizabeth-hpc, job 8265), both arms from the same tree:
+
+| arm | what ran | result |
+|---|---|---|
+| A — the line as this branch had it | `sweep.py --no-build --ranks 1,2` | **rc 1**, `mpirun` exit 183 on all six invocations, then a Python traceback: `RuntimeError: np=1: expected 1 dumps matching vrhs_withhalo_np1_rank*.csv, found 0` |
+| B — the fixed line | `sweep.py --ranks 1,2,4,8` | **rc 0, ALL CHECKS PASSED** |
+
+So `validation/run.sh full` would have gone red on a clean checkout, and it would
+have read as this gate failing rather than as a missing binary. The fix drops
+`--no-build`: `sweep.py` builds exactly `--bin bench_viscous_ranks --features
+mpi_backend` and is a no-op when that is already current, so letting it build is
+both correct and cheap. Adding the bin to the shared `cargo build` line above
+would also work and is deliberately not done — that line is shared with other
+benchmarks, and this repo's append-only convention exists to keep concurrent
+workers out of each other's lines.
+
+Arm B is also the **ninth** reproduction of the whole ladder, and the first from
+a cold tree: built from scratch in a `git archive` export with no `target/`, it
+reproduced **73 of 73** committed artefacts — all 26 result CSVs, `sweep.log`'s
+companions and both PNGs — **byte-identically**. That is a clean-clone
+reproduction, not an incremental re-run in a warm worktree.
+
+## Final state of this branch, as committed
+
+| check | command | result |
+|---|---|---|
+| the ladder, 1/2/4/8 ranks | `sweep.py --ranks 1,2,4,8` (job 8251) | **ALL CHECKS PASSED**, `git status` empty afterwards |
+| the clean-tree ladder | arm B above (job 8265) | **ALL CHECKS PASSED**, 73/73 artefacts byte-identical |
+| viscous unit tests | `cargo test -p cfd_solver --lib viscous_tests` | **11 passed, 0 failed** |
+| cfd_solver in full, incl. doctests | `cargo test -p cfd_solver` (job 8248) | **44 passed, 0 failed** |
+| whole workspace, serial backend | `cargo test --workspace` (job 8206) | ok |
+| whole workspace, MPI + p4est | `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` (job 8250) | **240 passed, 0 failed, 3 ignored** |
+| clippy, CI's exact lint set | `-p cfd_solver --all-targets`; both touched bins under `mpi_backend` (job 8248) | **rc 0, 0 warnings** |
+| the index row is derived | generator over this tree vs committed row | **byte-identical, 2 903 bytes** |

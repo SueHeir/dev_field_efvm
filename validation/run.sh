@@ -374,7 +374,17 @@ if [ "$MODE" = "full" ]; then
     # BITWISE identical at 1/2/4/8 ranks (tolerance exactly 0.0), a negative
     # control with the gradient halo suppressed must FAIL, and a 200-step
     # viscous run must agree to 1e-11. VERIFICATION, not validation.
-    "${BENCH_PYTHON:-python3}" examples/bench_viscous_ranks/sweep.py --no-build
+    #
+    # NOT `--no-build`: the `cargo build` above this block builds only
+    # restart_determinism and p4est_multirank, so on a clean checkout
+    # `target/release/bench_viscous_ranks` does not exist yet and `--no-build`
+    # would mpirun a missing path -- a red `run.sh full` that looks like a gate
+    # failure. sweep.py builds exactly that one bin with --features mpi_backend
+    # and is a no-op when it is already current, so letting it build is both
+    # correct and cheap. (Adding the bin to the shared `cargo build` line above
+    # would work too; it is deliberately left alone, being a line several
+    # benchmarks share.)
+    "${BENCH_PYTHON:-python3}" examples/bench_viscous_ranks/sweep.py
   else
     reason=""
     if [ "$have_mpirun" != 1 ]; then
