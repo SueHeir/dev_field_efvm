@@ -17,7 +17,10 @@
 # grid-alignment/staircase asymmetry unless a separate converged lift campaign is
 # run.
 #
-# Grid convergence of the STEADY marker-integrated drag toward the benchmark
+# Grid convergence of the STEADY marker-integrated drag toward the benchmark.
+# ALL THREE RUNGS BELOW ARE PRE-FIX: they were measured with the old momentum
+# stress tau_ij = mu du_i/dx_j and were NOT re-run on 2026-12-05 (see the
+# VISCOUS-STRESS REVALIDATION note below for the current value of this case).
 # (measured with the sponge on, averaged over a converged window; this is a
 # *first-order* ghost-cell IBM, so the drag converges ~linearly and brackets the
 # benchmark between D/dx = 15 and 20):
@@ -31,6 +34,20 @@
 # Because that series is not a converged lift reference, c_L is not a validation
 # gate. The 5 % Cd tolerance is set from the convergence behaviour above
 # (comfortably met at D/dx = 20), NOT tuned to pass.
+#
+# 2026-12-05 -- VISCOUS-STRESS REVALIDATION. Commit eabf27d gave the momentum
+# operator the full Newtonian stress under Stokes' hypothesis,
+#   tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij,
+# in place of tau_ij = mu du_i/dx_j, and was scoped to unit tests. This case was
+# therefore re-run from scratch: Cd 5.6564 (1.38%), ptp 0.16%, Cl 0.0129 -- PASS,
+# against the same cd_ref and the same tol_rel / steady_ptp_tol below. The old
+# operator gave 5.6312 (0.93%) / 0.19% / 0.0124.
+#
+# The three-point ladder above was NOT re-run: it is pre-fix evidence. The 5%
+# tolerance is left exactly as it was, but note that what justifies it is now a
+# ladder measured with a different stress tensor. Re-running D/dx = 10 and 15
+# under the current operator is a follow-on, not something this band depends on
+# being true today.
 
 [grid]
 # Channel 2.2 x 0.41 (the DFG geometry), one cell thick in z (2-D). D/dx = 20.
