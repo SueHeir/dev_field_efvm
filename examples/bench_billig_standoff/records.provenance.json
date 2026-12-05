@@ -1,0 +1,58 @@
+{
+  "bench": "bench_billig_standoff",
+  "commit": "faef02bdc962ffee810d6090578db420a30e2d91",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "e53502ddac903e0a6921d48ab510889cf55b58ed",
+    "Cargo.toml": "f3db19cb49d22d43160ef890c4d95e1f2b2b197f",
+    "crates": "d2918f332b6010b93624f4c4872f042acb3879d3",
+    "examples/bench_billig_standoff/main.rs": "ba1b7119b6d6b2904f76234fa6b672f173d33f80"
+  },
+  "note": "Level 2 ATTEMPTED and NOT COMPARABLE -- the only record set in this repository that this method cannot settle as the records stand. A leg A at faef02b on elizabeth-hpc (x86_64) differs from the committed records in 2487 of 15494 values, worst 1.000e+00, but that number means nothing: the cases stop on a WALL-CLOCK cap, so the leg ran 7707 steps and stopped 'wall_cap' where the committed record ran 7925 and stopped 'plateau'. The two legs never solved the same problem. The records also declare target arm64-macos, so the leg crossed architectures as well. Its followup should make the cases stop on a step count or a residual threshold rather than a wall clock, which is what makes a record auditable from any host, and then re-run and re-stamp. NOT a staleness claim: nothing is known about whether these digits moved.",
+  "produced_at": {
+    "commit": "faef02bdc962ffee810d6090578db420a30e2d91",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "e53502ddac903e0a6921d48ab510889cf55b58ed",
+      "Cargo.toml": "f3db19cb49d22d43160ef890c4d95e1f2b2b197f",
+      "crates": "d2918f332b6010b93624f4c4872f042acb3879d3",
+      "examples/bench_billig_standoff/main.rs": "ba1b7119b6d6b2904f76234fa6b672f173d33f80"
+    },
+    "short": "faef02b"
+  },
+  "records": {
+    "examples/bench_billig_standoff/data/case_m6_r10_hllc_fo.csv": "193ceb37a5d960b14e7db0108d0fb30d0e8af961",
+    "examples/bench_billig_standoff/data/case_m6_r10_hllc_fo.json": "6e8f3fc741a57e2bb8fc22e558f3403af4585868",
+    "examples/bench_billig_standoff/data/case_m6_r20_hllc_fo.csv": "8323beb4364b110f41196c7e3f60ab85bba04a00",
+    "examples/bench_billig_standoff/data/case_m6_r20_hllc_fo.json": "875e7d7b29b2d89a018af9fc067f37e46a197aa2",
+    "examples/bench_billig_standoff/data/case_m6_r40_hllc_fo.csv": "02a442d8d5633c12e1d4ca7dd4f034d90fd4bc0a",
+    "examples/bench_billig_standoff/data/case_m6_r40_hllc_fo.json": "5a1334ee60cb706efe9457ce586dbc9fcc7e966b",
+    "examples/bench_billig_standoff/data/case_m6_r40_rusanov_fo.csv": "894c18c197e17155ca8c3f7dc4f0f1853a2f81e2",
+    "examples/bench_billig_standoff/data/case_m6_r40_rusanov_fo.json": "a109feba54391f0525435b7def2e7226304ce8b3",
+    "examples/bench_billig_standoff/data/case_m6_r80_hllc_fo.csv": "e87b37c8f61566598ae5f57677852ab5b95bab2a",
+    "examples/bench_billig_standoff/data/case_m6_r80_hllc_fo.json": "ec89019e20058facf22b084a0c4c3a89a32cdce0",
+    "examples/bench_billig_standoff/data/crosschecks.csv": "a186125837e31f831e3229234c1eeac9d996cdbd",
+    "examples/bench_billig_standoff/data/history_m6_r10_hllc_fo.csv": "2359256ba109f23a246e51cf90061ee3f71af08a",
+    "examples/bench_billig_standoff/data/history_m6_r20_hllc_fo.csv": "d04ad18e5155c36103bb413c5d4d7b839d6d14a7",
+    "examples/bench_billig_standoff/data/history_m6_r40_hllc_fo.csv": "69273aeff31df30a060f2ce92b9f424d6bcef445",
+    "examples/bench_billig_standoff/data/history_m6_r40_rusanov_fo.csv": "37676d9994ef0cf72907520d6ac60e9ba76920b4",
+    "examples/bench_billig_standoff/data/history_m6_r80_hllc_fo.csv": "543a5f29be0f909c81345f05c6fb9efab9e87168",
+    "examples/bench_billig_standoff/data/settling.csv": "aa14f72a4633aec1a92a5045cf925be8a6033e5b",
+    "examples/bench_billig_standoff/data/shape_m6_r10_hllc_fo.csv": "11db20a2c1e10822ffc9c0715b294b9a14ed31a0",
+    "examples/bench_billig_standoff/data/shape_m6_r20_hllc_fo.csv": "6e1b42bba4481a9ef9fc7bfe4ebc7376824e6574",
+    "examples/bench_billig_standoff/data/shape_m6_r40_hllc_fo.csv": "3b290775879fc0c9db60962e06e54e3f07fb5410",
+    "examples/bench_billig_standoff/data/shape_m6_r40_rusanov_fo.csv": "dc216a360af4fa69a4236502b72fe34b88967c38",
+    "examples/bench_billig_standoff/data/shape_m6_r80_hllc_fo.csv": "34a22b91ce74923b3b8286860cbdcb523b9f87d4",
+    "examples/bench_billig_standoff/data/summary.csv": "56a4c883342e8e8a0c7ef539409de77b6e77cc1c"
+  },
+  "reproduces": "unverified",
+  "short": "faef02b",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_billig_standoff/main.rs"
+  ],
+  "stamp_version": 1
+}

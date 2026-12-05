@@ -1,0 +1,55 @@
+{
+  "bench": "bench_carbuncle",
+  "commit": "c621aaa4518ee8ad4478041d0b04bfc1024e9174",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "ef4cd34b417869119b18396e634fc46fdb214e1f",
+    "Cargo.toml": "11612587a9d19d3d6f32e78f6b6349235f3977ec",
+    "crates": "dfbb2fb6c266ebe28b785fbe06c2c2b4a1db8c5c",
+    "examples/bench_carbuncle/cylinder_carbuncle.rs": "1011aee8315baf77464c25d5d860741f60a9da58",
+    "examples/bench_carbuncle/quirk_duct.rs": "7cbbb7335be5a2a283ea960ef790abab6abc4cfd"
+  },
+  "note": "Level 2 MEASURED, complete 17-case set: on mini-2 (arm64 Darwin, the architecture every committed JSON declares as target arm64-darwin), leg A at c621aaa and leg B at this branch's tree 2939c4f both reproduce the committed records exactly -- 0 of 86370 compared values differ in either leg. Eight of the seventeen committed cases were captured on the OTHER Mac (host Elizabeths-Mac-Mini) and mini-2 reproduced them bit-exactly anyway, so this record set is host-to-host reproducible across the two minis. It needs a re-STAMP at a settled main, never a re-run.",
+  "produced_at": {
+    "commit": "c621aaa4518ee8ad4478041d0b04bfc1024e9174",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "ef4cd34b417869119b18396e634fc46fdb214e1f",
+      "Cargo.toml": "11612587a9d19d3d6f32e78f6b6349235f3977ec",
+      "crates": "dfbb2fb6c266ebe28b785fbe06c2c2b4a1db8c5c",
+      "examples/bench_carbuncle/cylinder_carbuncle.rs": "1011aee8315baf77464c25d5d860741f60a9da58",
+      "examples/bench_carbuncle/quirk_duct.rs": "7cbbb7335be5a2a283ea960ef790abab6abc4cfd"
+    },
+    "short": "c621aaa"
+  },
+  "records": {
+    "examples/bench_carbuncle/out/json/cyl_hllc_m10_n20.json": "f10a2ea5dc530c9e0ade6ccc092cba21e838d067",
+    "examples/bench_carbuncle/out/json/cyl_hllc_m10_n40.json": "5bed824570ce4a7c032496b0530380f3a8e42f35",
+    "examples/bench_carbuncle/out/json/cyl_hllc_m20_n20.json": "1ad05eb78728b1053e9398162298ec261da19b60",
+    "examples/bench_carbuncle/out/json/cyl_hllc_m20_n40.json": "8d019e5ae6ae7c2485d894430ba9e9d17246c260",
+    "examples/bench_carbuncle/out/json/cyl_muscl_hllc_m10_n20.json": "07f37464b3c3ee7c91f4dfb0d4170c8d26fb12bf",
+    "examples/bench_carbuncle/out/json/cyl_muscl_hllc_m10_n40.json": "fa8302ec3b9b575e8f02025d2fde13aa1e2952eb",
+    "examples/bench_carbuncle/out/json/cyl_muscl_hllc_m20_n20.json": "c7901082a48267145fcdeaba462ac70e4b58ee24",
+    "examples/bench_carbuncle/out/json/cyl_muscl_hllc_m20_n40.json": "0ce5a6e66bef7565f48315f65f39108a6ee26f66",
+    "examples/bench_carbuncle/out/json/cyl_rusanov_m10_n20.json": "699a73825d5f93aaddc1fdb1b564772f0543b73a",
+    "examples/bench_carbuncle/out/json/cyl_rusanov_m10_n40.json": "3054754cc4dc168c54d97783ca6682202db24b6d",
+    "examples/bench_carbuncle/out/json/cyl_rusanov_m20_n20.json": "726a1f5faee2091775a662c37a9fdb522a4ee47b",
+    "examples/bench_carbuncle/out/json/cyl_rusanov_m20_n40.json": "8c04a60f59d3c286228ea2bdec815210c62c5b44",
+    "examples/bench_carbuncle/out/json/quirk_hllc.json": "4f4c3818bc21631735e5ca04304f50fe8e2bbffe",
+    "examples/bench_carbuncle/out/json/quirk_hllc_eps0.json": "29f048d4281b1f22d3c766ba013142033fc107ad",
+    "examples/bench_carbuncle/out/json/quirk_hllc_textbook.json": "92beb18b848938d9a0db7f39fe64909a9126b54f",
+    "examples/bench_carbuncle/out/json/quirk_muscl_hllc.json": "22c5c07e02168c3e8118492748cfd80a9dddbf7c",
+    "examples/bench_carbuncle/out/json/quirk_rusanov.json": "9b60cc6ac993e7fa350346cbcf4835a00c99d2c8"
+  },
+  "reproduces": "verified",
+  "short": "c621aaa",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_carbuncle/cylinder_carbuncle.rs",
+    "examples/bench_carbuncle/quirk_duct.rs"
+  ],
+  "stamp_version": 1
+}

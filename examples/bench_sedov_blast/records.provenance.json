@@ -1,0 +1,48 @@
+{
+  "bench": "bench_sedov_blast",
+  "commit": "8953c30c35103efc5779a52ca89a433ddb932199",
+  "dirty": false,
+  "extra_source_paths": [],
+  "fingerprint": {
+    "Cargo.lock": "69e791073e4fa1f62af6454eaeebf2adb086955b",
+    "Cargo.toml": "3aa723a0b56fc466b80e1c0b22d6417a0818a739",
+    "crates": "88a29c8238dc1655b769c556ef939141aa7f0561",
+    "examples/bench_sedov_blast/main.rs": "58d8b9fe95808c6f8e050f6b572df780dc1fcfce"
+  },
+  "note": "Level 2 MEASURED on elizabeth-hpc (x86_64, the architecture out/hllc_n200.json itself declares): leg A at 8953c30 and leg B at this branch's tree 727c393 both reproduce the committed records exactly over the six cases at N<=200 (hllc_n100, hllc_n200, ugen_n200, rdep2_n200, rdep8_n200, rdepfix_n200) -- 0 of 13212 compared values differ. The seven N>=400 cases are WITHHELD. The first pass ran leg A on mini-2 (arm64) and read the resulting 2-value, 4.03e-05 disagreement as non-determinism; three repeat runs per host show the solver is run-to-run deterministic on both, so that difference is an architecture sensitivity in a contour-ray diagnostic.",
+  "produced_at": {
+    "commit": "8953c30c35103efc5779a52ca89a433ddb932199",
+    "dirty": false,
+    "fingerprint": {
+      "Cargo.lock": "69e791073e4fa1f62af6454eaeebf2adb086955b",
+      "Cargo.toml": "3aa723a0b56fc466b80e1c0b22d6417a0818a739",
+      "crates": "88a29c8238dc1655b769c556ef939141aa7f0561",
+      "examples/bench_sedov_blast/main.rs": "58d8b9fe95808c6f8e050f6b572df780dc1fcfce"
+    },
+    "short": "8953c30"
+  },
+  "records": {
+    "examples/bench_sedov_blast/out/amr_n400.json": "4602b8f67ca252aa588d0ea2ca960d6d3e8ff4ed",
+    "examples/bench_sedov_blast/out/amr_n400_noref.json": "bb5689dc60b1482929b575223bfcaecb326bc95a",
+    "examples/bench_sedov_blast/out/hllc_n100.json": "dc2b288324b923663744e9e8fbfe757a7e41f48a",
+    "examples/bench_sedov_blast/out/hllc_n200.json": "71649322e42948c1992d34ffec9023cc5a02f5f5",
+    "examples/bench_sedov_blast/out/hllc_n400.json": "64566422fea4e59c14b261f64f0fe434af5419d0",
+    "examples/bench_sedov_blast/out/hllc_n800.json": "2802bdc061676a854f853a4bc98499eb8091b832",
+    "examples/bench_sedov_blast/out/muscl_n400.json": "6ba27c4e682f03589251628a9285047c5ca79ef7",
+    "examples/bench_sedov_blast/out/rdep2_n200.json": "e0de28b2082b0eac9e22e192b30af3d5b7cb5bfa",
+    "examples/bench_sedov_blast/out/rdep8_n200.json": "8a94472b29178eebeb3cfef35f81d9cd516659e2",
+    "examples/bench_sedov_blast/out/rdepfix_n200.json": "b01ef6050e5b8a403a27957982b05696449f9fbd",
+    "examples/bench_sedov_blast/out/rdepfix_n400.json": "017480aec1d85c682eb741535941ea898a9deef8",
+    "examples/bench_sedov_blast/out/ugen_n200.json": "eec029f3a05e37e08d601833d2085d7d71b9197c",
+    "examples/bench_sedov_blast/out/ugen_n400.json": "04b1a08ec2f4705ebb88d3bed2dffce123c2849c"
+  },
+  "reproduces": "verified",
+  "short": "8953c30",
+  "source_paths": [
+    "crates",
+    "Cargo.toml",
+    "Cargo.lock",
+    "examples/bench_sedov_blast/main.rs"
+  ],
+  "stamp_version": 1
+}

@@ -275,6 +275,72 @@ jobs:
         working-directory: dev_field_efvm
         run: bash tools/registry_selftest.sh
 
+      # Every examples/bench_*/ that commits build-produced numbers must carry
+      # examples/bench_<name>/records.provenance.json, and that stamp's
+      # fingerprint of the result-bearing source (crates/, Cargo.toml,
+      # Cargo.lock, the benchmark's own *.rs) must still match this tree.
+      #
+      # This is the gate for the evidence-integrity defect bench_stokes_first
+      # measured in its README section 7.4: its predecessor's records were
+      # produced at 8bce9f5 and merged at 43b1469 with crates/cfd_solver
+      # reworked (+443/-95 in lib.rs) in between. A binary built from a git
+      # archive of 8bce9f5 reproduces the committed digits bit-for-bit while
+      # today's build differs in 192 of 192 profile cells, and nothing in the
+      # repository noticed. Paths are fingerprinted rather than the commit id so
+      # that a docs commit is not drift and a crate change is.
+      #
+      # Benchmarks whose records are ALREADY stale carry an explicit GRACE entry
+      # in the script, each with the followup goal that retires it; the audit in
+      # docs/RECORD-PROVENANCE-AUDIT-2026-12-05.md is where those came from. A
+      # graced benchmark whose fingerprint matches again is itself a failure, so
+      # the list cannot outlive the drift it covers. Needs no build: it is git
+      # object ids only, and works on actions/checkout's default depth.
+      - name: Assert committed records still match the tree that produced them
+        working-directory: dev_field_efvm
+        run: python3 -I ci/assert-record-provenance.py
+
+      # The library behind that gate, including the negative controls that keep
+      # it from crying wolf (a README-only commit must NOT read as drift) and
+      # the re-enactment of the 7.4 merge window on a throwaway repository.
+      # Standard library only; about three seconds.
+      - name: Unit-test the provenance fingerprint library
+        working-directory: dev_field_efvm
+        run: python3 -I examples/_sweeplib/test_provenance.py
+
+      # The gate above currently reports "10 in grace, 0 failing", which from
+      # the exit code alone is indistinguishable from a gate that has been
+      # switched off. These controls prove by mutation that it still bites --
+      # above all that an unstamped record set fails, which is the case a NEW
+      # benchmark hits. Restores every file it touches.
+      - name: Assert the record-provenance gate still fails when it should
+        working-directory: dev_field_efvm
+        run: bash ci/record-provenance-selftest.sh
+
+      # The audit's comparator is the instrument every magnitude in
+      # docs/RECORD-PROVENANCE-AUDIT-2026-12-05.md is quoted from, and its one
+      # dangerous degree of freedom is its ignore list: a wall-clock column must
+      # be dropped (otherwise every run "differs"), while `max_secs`, `steps`
+      # and every observable must not be (otherwise a benchmark whose digits
+      # moved reads as exact). These tests pin both directions. The comparator
+      # itself is a one-off tool, not part of the gate; only its arithmetic is
+      # gated here.
+      - name: Unit-test the audit comparator's ignore rules
+        working-directory: dev_field_efvm
+        run: python3 -I tools/test_compare_audit_records.py
+
+      # tools/record_declarations.py reads what every committed record declares
+      # about the architecture, host and stop condition it was produced under.
+      # The audit's most load-bearing rule is "rebuild leg A on the architecture
+      # the record declares", and this is the only thing that checks the rule is
+      # checkable at all. Its tests include one assertion about the REAL tree --
+      # that exactly one committed directory mixes architectures
+      # (examples/bench_sedov_blast/out) -- so if a new benchmark commits an
+      # arm64 record beside an x86_64 one in the same directory, CI says so
+      # instead of the next auditor discovering it after a wasted leg.
+      - name: Unit-test the record-declaration census
+        working-directory: dev_field_efvm
+        run: python3 -I tools/test_record_declarations.py
+
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
         run: cargo test --workspace
