@@ -521,3 +521,12 @@ cargo run --release --bin bench_stokes_first -- \
 `--max-secs` is a hard wall-clock cap. A run that hits it writes nothing useful,
 prints `INCOMPLETE`, and **exits 3**; `sweep.py` refuses to score a level whose
 `stop_reason` is not `"complete"`.
+
+`--steps-t1` lets you pick `dt` directly, including values the scheme is not
+stable at. That is deliberate and it fails loudly: a smoke run at `--ny 16
+--steps-t1 20` (`dt = 2.5e-4 s`, effective CFL ≈ 1.9, i.e. past the
+`ω₁ + ω₂ + ω₃ ≤ 1` bound `cfd_solver::inviscid_lambda` is documented against)
+panics at `main.rs` with `state went non-physical` on
+`x86_64-unknown-linux-gnu` rather than returning a plausible-looking profile.
+The six levels of the committed temporal ladder run at effective CFL 0.6070 down
+to 0.0190 and all complete. Checked 2026-12-05 on elizabeth-hpc.
