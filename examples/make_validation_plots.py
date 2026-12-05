@@ -546,6 +546,14 @@ def write_index():
         # sweep.py; only the index row lives here. Keep it in step with
         # validation/manifest.toml.
         '| [bench_oblique_shock](bench_oblique_shock/README.md) | analytical (Anderson2006 2nd ed. Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8), by equation number) | full (ONE case, one coarse grid, fixed step budget) | PASS — 8/8 bands; M=3, θ=20°, n_x=64, 8000 fixed RK3 steps: Δβ +0.0228° (band 0.25°), p₂/p₁ +0.006%, ρ₂/ρ₁ +0.038%, M₂ +0.029% (band 2%). The β extraction spread, 0.175°, EXCEEDS Δβ and is the honest bar. ONE UNREFINED GRID — no grid-convergence claim. |',
+        # bench_billig_standoff owns its own README, tables and figures
+        # (examples/bench_billig_standoff/sweep.py graph generates all three from
+        # the committed data/case_*.{csv,json}), so this script carries only its
+        # index row. Keep the row in step with validation/manifest.toml. This row
+        # records a WITHHELD: the benchmark reported no standoff value because
+        # the front carbuncles. A WITHHELD IS NOT A PASS and must never be
+        # summarised as one.
+        "| [bench_billig_standoff](bench_billig_standoff/README.md) | empirical correlation (Billig 1967 Eq. (3), read from the primary PDF; the standoff fit is Ambrosio \u0026 Wortman's, reprinted by Billig) | full (6 cases, ONE Mac mini) | **WITHHELD, no value reportable** \u2014 the M = 6 ladder is non-monotone (\u0394/R 0.6369/0.5532/0.6067/0.5827 vs Billig 0.4395) because the front carbuncles: roughness over each case's OWN measured locator floor goes 1.27x/3.61x/4.26x/32.49x and front asymmetry 1.2e-6/0.043/2.762/7.016 cells (tol 0.5) at R/\u0394x = 10/20/40/80, onset between 40 and 80 cells/D. R/\u0394x = 80 also hit its 3600 s cap at 9.9 of 10 flow-throughs; that is not the load-bearing reason. MUSCL-HLLC went non-physical; Rusanov ran clean. |",
         "",
         "## Verifications (self-consistency, not physical validation)",
         "",
