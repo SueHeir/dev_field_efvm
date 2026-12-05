@@ -12,6 +12,12 @@ on:
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # field_p4est's build script locates the p4est C library through P4EST_PREFIX
+  # (a prefix holding include/ and lib/). Ubuntu's libp4est-dev puts the headers
+  # in /usr/include and libp4est.a / libsc.a in /usr/lib/<triple>; the build
+  # script searches lib/ and its subdirectories for libp4est.a, so /usr works
+  # for Debian multiarch without any extra link flags.
+  P4EST_PREFIX: /usr
 
 jobs:
   test:
@@ -41,10 +47,10 @@ jobs:
           repository: SueHeir/soil
           path: soil
 
-      - name: Install OpenMPI
+      - name: Install OpenMPI + p4est
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopenmpi-dev openmpi-bin
+          sudo apt-get install -y libopenmpi-dev openmpi-bin libp4est-dev
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -52,13 +58,47 @@ jobs:
         with:
           workspaces: dev_field_efvm -> target
 
-      - name: Build workspace
+      # These four steps are deliberately `--workspace`, never a hand-listed set
+      # of `-p` crates. The old list named only the seven cfd_* crates, which
+      # silently excluded (a) the root `dev_field_efvm` package and therefore
+      # every validation example binary, and (b) `crates/test_cfd`, which owns
+      # all five p4est AMR tests. Both compiled only on Liz's box. That is the
+      # same hole that let `cfd_ibm_fiber` rot unnoticed in dev_couple_dem_cfd,
+      # and AMR correctness is load-bearing for the PSI / re-entry road, so the
+      # gate is the whole workspace and a hand-maintained list cannot drift.
+      - name: Build workspace (serial comm backend)
         working-directory: dev_field_efvm
-        run: cargo build -p cfd_state -p cfd_eos -p cfd_riemann -p cfd_solver -p cfd_boundary -p cfd_ibm -p cfd_output --all-targets
+        run: cargo build --workspace --all-targets
 
-      - name: Test workspace
+      - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
-        run: cargo test -p cfd_state -p cfd_eos -p cfd_riemann -p cfd_solver -p cfd_boundary -p cfd_ibm -p cfd_output
+        run: cargo test --workspace
+
+      # `mpi_backend` is a separate feature on two packages and the root
+      # feature does NOT turn on test_cfd's, so both are named explicitly:
+      # without `test_cfd/mpi_backend` the five p4est tests stay unbuilt.
+      - name: Build workspace (mpi_backend + p4est)
+        working-directory: dev_field_efvm
+        run: cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+
+      - name: Test workspace (mpi_backend + p4est AMR tests)
+        working-directory: dev_field_efvm
+        run: cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+
+      # Guard against a silent regression in the step above: a test target whose
+      # `required-features` are unmet is skipped by `--workspace` without any
+      # error. Naming the five p4est targets explicitly turns that into a hard
+      # failure ("target `p4est_cutcell` ... requires the features"). They have
+      # already run for real in the previous step, so this only has to compile.
+      - name: Assert the five p4est AMR tests are enabled, not skipped
+        working-directory: dev_field_efvm
+        run: |
+          cargo test --no-run -p test_cfd --features test_cfd/mpi_backend \
+            --test p4est_cutcell \
+            --test p4est_euler \
+            --test p4est_isentropic_vortex_order \
+            --test p4est_muscl \
+            --test p4est_regrid
 
       # Every push/PR runs the fast smoke gates; the nightly `schedule` run (and
       # a manual workflow_dispatch) runs `full`, which adds the heavy cylinder

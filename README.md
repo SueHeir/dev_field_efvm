@@ -103,6 +103,37 @@ cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
 The cylinder case is intentionally heavier than a unit test because it waits for
 the drag to plateau; a transient pass-through value is not accepted as validation.
 
+### What CI gates
+
+`.github/workflows/ci.yml` builds and tests the **whole workspace**, not a
+hand-listed subset of crates: the root `dev_field_efvm` package (and therefore
+every validation example binary) plus all eight crates, including
+`crates/test_cfd`. It does so twice: once with the serial comm backend, and once
+with `--features dev_field_efvm/mpi_backend,test_cfd/mpi_backend`, which
+switches on the real MPI backend and the p4est forest mesh. Both package
+features have to be named: the root `mpi_backend` does **not** turn on
+`test_cfd`'s, and without `test_cfd/mpi_backend` the five p4est AMR tests
+(`p4est_cutcell`, `p4est_euler`, `p4est_isentropic_vortex_order`, `p4est_muscl`,
+`p4est_regrid`) are never built. A following CI step names those five test
+targets explicitly, so if the feature wiring ever drifts they fail loudly
+instead of being silently skipped.
+
+CI gets p4est from Ubuntu's `libp4est-dev` (2.3.6, built with MPI) and points the
+`field_p4est` build script at it with `P4EST_PREFIX=/usr`. To reproduce that pass
+locally on Debian/Ubuntu:
+
+```bash
+sudo apt-get install -y libopenmpi-dev openmpi-bin libp4est-dev
+export P4EST_PREFIX=/usr
+cargo build --workspace --all-targets \
+  --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+cargo test --workspace \
+  --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+```
+
+The MPI/p4est pass needs a p4est install, so it is Linux-only here; the serial
+pass needs nothing beyond OpenMPI and covers the whole workspace on macOS too.
+
 ## What Is Not Proven Yet
 
 - No peer review, no independent production-code comparison suite, and no claim
