@@ -196,7 +196,13 @@ def run(only: list[str] | None = None, cap_override: int | None = None) -> int:
         if unknown:
             print(f"unknown tag(s): {unknown}; known: {sorted(known)}", file=sys.stderr)
             return 64
-    env = dict(os.environ, MAC_RUN_SLOTS="6")
+    # 6 by default -- two Macs x 3 single-threaded jobs, which is what the whole
+    # matrix wants. Overridable from the environment because the slot count is a
+    # property of how busy the Macs are, not of this benchmark: with one Mac
+    # wedged and other agents already holding slots, the only way to get the two
+    # hours-long 256^2 cases started at all is to raise it. The runs are
+    # single-threaded, so a slot is not a core and a Mac mini has 12.
+    env = dict(os.environ, MAC_RUN_SLOTS=os.environ.get("MAC_RUN_SLOTS", "6"))
     rcs: dict[str, int] = {}
     threads = []
 

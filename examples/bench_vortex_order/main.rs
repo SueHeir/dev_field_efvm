@@ -266,10 +266,6 @@ impl Combo {
             Combo::MusclMinmodHllc => None,
         }
     }
-
-    fn is_muscl(self) -> bool {
-        !matches!(self, Combo::FirstHllc | Combo::FirstRusanov)
-    }
 }
 
 /// Filename suffix for a set of combinations.
@@ -345,11 +341,19 @@ fn build_app(cfg: &Config, n: usize, combo: Combo, cfl: f64, periodic: bool) -> 
         }
     }
     app.add_plugins(IntegratorPlugin::rk3())
+        // Reconstruction order is NOT a SolverConfig field: it is carried by which
+        // flux plugin was added above (`FluxPlugin` = 1st order piecewise-constant,
+        // `MusclPlugin` = 2nd order), because that choice also carries the Riemann
+        // solver and the slope limiter. `SolverConfig::muscl` used to be set here
+        // from `combo.is_muscl()` and was read nowhere -- main deleted it in 94edd62
+        // precisely so that a request for MUSCL cannot be silently dropped. Nothing
+        // this benchmark measures changes: every combination already selected its
+        // reconstruction through the plugin, which is why the committed gate-1 and
+        // gate-2 numbers reproduce bit-for-bit across the deletion (see README sec. 4).
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: combo.is_muscl(),
         }));
     app.prepare();
     app
