@@ -950,6 +950,15 @@ pub fn compute_viscous_gradients<M: StructuredMesh>(
 /// whether an exchange had run. A ghost whose `has_grad` is still `false` — one
 /// across a physical boundary — is also left alone, so that face keeps the
 /// one-sided tangential gradient it has in every rank layout.
+///
+/// **Known cost.** Leaving owned entries alone means the owned-cell gradients
+/// are formed twice per RK substage: once in [`viscous_gradient_system`], whose
+/// output is what gets exchanged, and again inside [`viscous_cell_states`]. That
+/// is deliberate — it makes a stale or mis-sized store physically unable to
+/// perturb an owned cell — and it is a performance item, not a correctness one.
+/// Reading the owned half straight out of the store would be bit-identical (same
+/// function, same inputs) and is left as a follow-up rather than folded into the
+/// change that is being gated.
 pub fn overlay_ghost_gradients<M: FvMesh>(
     mesh: &M,
     cells: &mut [ViscousCellState],
