@@ -235,10 +235,76 @@ Checked only once the stage has actually happened. Anything still unchecked when
 this file is read is, by construction, what did not happen.
 
 - [x] **T0** STATUS written, case table sized from the landed JSON, before any build.
-- [ ] **T1** `--max-secs` wall-clock cap + `wall_clock_cap` stop reason added to `main.rs`.
-- [ ] **T2** release build + unit tests on mini-2.
-- [ ] **T3** matrix (6 cases) run; one JSON written the moment each case ends.
-- [ ] **T4** ladder (4 cases) run.
-- [ ] **T5** near-detachment case run.
-- [ ] **T6** `sweep.py` regenerated RESULTS.md + plots over all cases.
-- [ ] **T7** README STATUS, VALIDATION.md row updated; committed and pushed.
+- [x] **T1** `--max-secs` wall-clock cap + `wall_clock_cap` stop reason added to `main.rs`.
+- [x] **T2** release build + unit tests on mini-2.
+- [x] **T3** matrix (6 cases) run; one JSON written the moment each case ends.
+- [x] **T4** ladder (4 cases) run.
+- [x] **T5** near-detachment case run.
+- [x] **T6** `sweep.py` regenerated RESULTS.md + plots over all cases.
+- [x] **T7** README STATUS, VALIDATION.md row updated; committed and pushed.
+
+## Outcome — attempt 5
+
+**GATE PASS: 10/10 gated cases, 8/8 bands each.** 6-case Mach–θ matrix at
+n_x = 64 + a 4-level grid ladder (n_x = 64, 96, 128, 192) at M₁ = 3, θ = 20°.
+The near-detachment probe at θ/θ_max = 0.98 **also passed 8/8** and stays a
+probe, per the declaration in README §5.1 written before it ran.
+
+All eleven cases ran on **mini-2 only** — mini-1 was `BAD` at the start and
+still is (`_dyld_start` launcher wedge, several sessions old), so the two-Mac
+split this goal asked for was unavailable. Said here rather than the matrix
+being quietly halved. 11 cases, 0 failures, no case hit its wall-clock cap,
+every `stop_reason` is `fixed_step_budget`. Predicted 384 s serial; actual
+626 s across three concurrent jobs on one Mac.
+
+### The three things the verdicts do not say
+
+Published in RESULTS.md §1.1 and §2.1, computed from the JSONs by
+`sweep.py:credibility()`, **and none of them moved a band**:
+
+1. **At M₁ = 5 band B1 is inside the detector's own noise.** The β extraction
+   spans 1.012° (θ = 10°) and 1.064° (θ = 20°) over its settings — 4× the 0.25°
+   band. `matrix_m5_t20_n64` is the worst gated case and clears B1 by 8 %. The
+   cause is mechanical: `main.rs` clamps the domain at a 24-row floor, and at
+   M₁ = 5 the wave is shallow enough that both cases hit it. A B1 PASS there
+   does not establish β to 0.25°.
+2. **The ladder's β slope is not an order of accuracy.** |Δβ| falls 0.0228° →
+   0.0007° over n_x 64 → 192, apparent p = 2.99 — but 0 of 4 levels have |Δβ|
+   above that level's own detector spread, and the spread is itself falling at
+   p = 3.88. The usable convergence result is the post-shock jumps (area
+   averages, no detector sensitivity): p = 1.33 / 1.93 / 1.71, between 1 and 2,
+   which is what a captured-shock-dominated error on MUSCL + TVD-RK3 should
+   give. Reported, not gated.
+3. **The residual floor gets 13.5× *worse* with refinement** (2.63e-04 at
+   n_x = 64 against 3.56e-03 at n_x = 192). That is the leading-edge corner
+   singularity measured directly — it has no length scale, so refining puts the
+   same unresolved feature in smaller cells. It also vindicates the one-point
+   attempt's refusal of a residual-target stopping rule: the target the coarsest
+   level reaches, the finest cannot.
+
+On the probe: it passes, but its β was still **rising monotonically** at the
+budget's end, its residual minimum is on the very last step, and the wave took
+56 % of the budget to first enter B1. It is called settled only because its
+drift is 2.3× below its own 0.108° spread — not the sense in which the gated
+cases are settled. Budget not extended.
+
+### Continuity
+
+`ladder_m3_t20_n064` re-ran the landed one-point case's exact parameters;
+measured β differs from the committed landed value by **0.000e+00°**, so the
+`--max-secs` backstop added here changed no physics. Unit tests 12/12 and
+`cargo build --release --workspace` both green on mini-2 against the final tree.
+
+### One thing this attempt could NOT do
+
+`python3 tools/registry.py index`, which generates `examples/VALIDATION.md`,
+**does not run on `main`** — it exits fatal on two *other* benchmarks:
+`examples/bench_prandtl_meyer/` has no `bench.toml` fragment at all, and
+`examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from a
+README that now says `"71 of 71"`. Neither is this benchmark's entry, so neither
+was touched. This benchmark's fragment **was** rewritten and verified to
+generate correctly (in a scratch copy of the tree with throwaway stubs for those
+two, never committed), and the generated row was then applied to
+`examples/VALIDATION.md` by hand — the only edit to that file, which also drops
+a stale duplicate of this benchmark's own row. Both generator blockers are
+reported as follow-ups.
