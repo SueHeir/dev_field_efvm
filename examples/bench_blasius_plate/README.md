@@ -172,7 +172,66 @@ prints the sensitivity factor with every result.
 
 ![skin friction](plots/skin_friction.png)
 
-<!-- RESULTS-TABLES -->
+> **STATUS: the committed pass bands are provisional and the ladder run is
+> incomplete.** The worker that wrote this case ran out of its wall-clock budget
+> while the refinement ladder was still marching. What *is* measured, and the
+> evidence for it, is below; what is outstanding is stated explicitly. **No
+> `VALIDATION: PASS` has been recorded yet, and none should be claimed until the
+> ladder completes.** `plots/` is therefore empty and the figures referenced above
+> are not yet committed.
+
+### What is measured (all at `nx = 135-155`, `ny = 32`, 6 flow-throughs, M = 0.2)
+
+With the leading edge `0.2 L` downstream of the inlet:
+
+| `Re_x` | `C_f √Re_x` | err | `η₉₉` | err | `δ*` coef | err | `θ` coef | err | profile L2 | neg. control | `u_e/U∞` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10537 | 0.67505 | 1.65 % | 5.8503 | 19.2 % | 1.75084 | 1.75 % | 0.72165 | 8.66 % | 0.0120 | 0.0888 | 1.0039 |
+| 19568 | 0.66336 | 0.11 % | 5.5825 | 13.7 % | 1.74804 | 1.58 % | 0.70047 | 5.47 % | 0.0079 | 0.0888 | 1.0038 |
+| 34619 | 0.65850 | 0.85 % | 5.4708 | 11.4 % | 1.74591 | 1.46 % | 0.68987 | 3.88 % | 0.0061 | 0.0891 | 1.0037 |
+| 59643 | 0.65943 | 0.71 % | 5.1964 | 5.83 % | 1.73490 | 0.82 % | 0.67830 | 2.14 % | 0.0039 | 0.0904 | 1.0026 |
+| 100793 | 0.66288 | 0.19 % | 5.2295 | 6.51 % | 1.73049 | 0.56 % | 0.67530 | 1.68 % | 0.0028 | 0.0913 | 1.0031 |
+
+Reference: `C_f √Re_x` = 0.664115, `η₉₉` = 4.909990, `δ*` = 1.720788,
+`θ` = 0.664115. `C_f(t)` peak-to-peak over the trailing window: ≤ 0.13 % at every
+station, so this is a converged steady state, not a transient pass-through.
+
+Read this as: **on the coarsest intended rung of the ladder, with 6-12 cells
+inside `δ₉₉`, skin friction is already within 1.7 % and `δ*` within 1.8 % of an
+independent analytical reference across a decade of `Re_x`, and the whole profile
+matches `f'(η)` to an integral-L2 of 0.3-1.2 %.** The `θ` error (up to 8.7 %) and
+the `δ₉₉` error (up to 19 %) are both worst at the lowest `Re_x`, where only ~6
+cells sit inside the layer; `δ₉₉`'s is largely the 95.6× amplification discussed
+above acting on a 0.1-0.2 % outer-profile error.
+
+**Negative control:** a Blasius profile built with `ν × 2` scores L2 ≈ 0.089 — a
+factor of ~4.5 above the 0.02 pass band, and 7-30× the measured error. The metric
+does resolve `ν`.
+
+### Outstanding
+
+1. **The mesh-refinement ladder.** `sweep.py` defines three rungs
+   (145×32, 204×45, 290×64; `dy_wall` halving, `height` and `stretch` fixed, so it
+   is a self-similar family). Only the coarsest has completed. Until the other two
+   land there is **no observed-order fit and no verified verdict on the gated
+   level** (`config.toml` = 290×64).
+2. **The `M = 0.1` probe**, which is what turns weakness #1 below from an
+   assertion into a measurement.
+3. **The committed plots.** `sweep.py --stage plot` generates all five figures
+   from `results/*.json`; `plots/` is empty until then.
+4. **The pass bands in `config.toml`** (`tol_cf` 0.03, `tol_dstar` 0.03,
+   `tol_theta` 0.05, `tol_delta99` 0.12, `tol_profile` 0.02) were chosen from the
+   `ny = 32` numbers above plus the `O(Re_x^{-1/2})` reference error, and are
+   deliberately *not* yet known to pass on the gated rung. `tol_theta` in
+   particular is set at 5 % against a measured 8.7 % at the coarsest rung and the
+   lowest `Re_x`: if refinement does not bring that inside, the honest outcomes
+   are to record a FAIL, or to widen the band *with the convergence data as the
+   stated justification* — not to widen it to make the run green.
+
+To finish: `mac-run -- 'cargo build --release --bin bench_blasius_plate && python3
+examples/bench_blasius_plate/sweep.py --stage run'`, then
+`$BENCH_PYTHON examples/bench_blasius_plate/sweep.py --stage plot`, then paste the
+printed summary tables in place of this block.
 
 ![thicknesses](plots/thicknesses.png)
 
