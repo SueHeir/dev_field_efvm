@@ -874,7 +874,7 @@ model is the right physics (Stokes' hypothesis, constant `Pr`, perfect gas, no
 bulk viscosity, no thermal non-equilibrium). Single rank. No IBM mask. y/z
 stretching only. And one thing it found rather than gated: in the single owned
 cell layer next to a ghost the momentum RHS **does not converge at all** —
-L∞ 3.543 → 4.929 across N = 8..128 on Taylor–Green — attributed exactly to
+L∞ converges to a non-zero constant, 3.543 → 4.929 across N = 8..128 on Taylor–Green — attributed exactly to
 `ViscousCellState::has_grad = false` on ghost cells, since the variant that
 differs only in giving ghosts an exact gradient is second order over the same
 full interior. The conduction term is unaffected. That layer is excluded from

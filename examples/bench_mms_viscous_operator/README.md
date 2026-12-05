@@ -150,6 +150,28 @@ dependency build), `trig3d-stretched` + `trig3d-stretched-sutherland` on
 [`results/summary.mac.csv`](results/summary.mac.csv),
 [`results/verdicts.mac.txt`](results/verdicts.mac.txt).
 
+### Re-verified after rebasing onto `main` @ 3e393b6
+
+Both halves were re-run on the rebased tree and reproduce **byte-identically**:
+`trig3d-stretched` + `trig3d-stretched-sutherland` on mini-2 (11 s), and
+`trig3d-uniform` + `taylor-green-uniform` on mini-1 with a **forced rebuild**
+(56 s), committed as [`results/ladder.mac1-recheck.csv`](results/ladder.mac1-recheck.csv):
+all 160 rows equal to `ladder.mac1.csv` character for character. (`main` moved
+by one crate, `cfd_steady`, which is not in this binary's dependency graph.)
+
+The forced rebuild is not decoration. `mac-run` syncs with `rsync -a`, which
+**preserves the local mtime**; if the remote copy's `crates/` was edited in place
+by an earlier job — which is exactly what the negative controls do — cargo's
+mtime fingerprint then sees a source file *older* than the binary and skips the
+rebuild, so the next run silently executes the previous job's binary. That
+happened here on the first re-run attempt: it reproduced the `C4` control's
+numbers from a tree whose `lib.rs` md5 matched the pristine file. It was caught
+because the numbers were recognisable, the run was discarded, and the recheck
+above forces the rebuild with `touch crates/cfd_solver/src/lib.rs` first. Anyone
+re-running the controls should do the same. The committed `mac1` and `mac2`
+numbers predate any corruption on either host, and `mac1` is now independently
+confirmed by the forced-rebuild recheck.
+
 Fitted order over the ladder / order from the two finest levels, `stencil`
 variant, inner region (band [1.70, 2.30] / [1.75, 2.25]):
 
@@ -263,16 +285,20 @@ faces:
 |---|---|---|---|---|---|
 | `trig3d-uniform` | mom | **0.561** | 1.902 → 1.375 | 1.993 | 1.051 → 4.198e-3 |
 | `trig3d-uniform` | work | **1.061** | 4.086 → 1.013 | 1.975 | 3.822 → 1.647e-2 |
-| `taylor-green-uniform` | mom | **0.423** | 3.543 → **4.929** | 1.995 | 0.720 → 3.301e-3 |
+| `taylor-green-uniform` | mom | **0.423** | 3.543 → **4.929** (limit) | 1.995 | 0.720 → 3.301e-3 |
 | `taylor-green-uniform` | work | **0.663** | 6.871 → 4.914 | 1.970 | 4.934 → 3.428e-2 |
 | `trig3d-stretched` | mom | **0.732** | 2.382 → 1.384 | 1.823 | 3.033 → 1.012e-1 |
 | `trig3d-stretched` | work | **1.169** | 6.253 → 1.020 | 1.857 | 5.569 → 8.931e-2 |
 | `trig3d-uniform` | cond | 1.993 | — | 1.993 | — |
 
 Read the L∞ column: in the `stencil` variant the worst-cell error does **not
-decrease** under refinement — on Taylor–Green it grows, 3.54 → 4.93. The error
-in the ghost-adjacent layer is **O(1)**, not O(h). The volume-weighted L2 then
-converges at ≈ ½ simply because that layer is an O(h) fraction of the volume.
+go to zero** under refinement — it converges to a non-zero constant. On
+Taylor–Green it rises to it from below (3.5429, 4.5624, 4.8402, 4.9111,
+**4.9289** at N = 8/16/32/64/128); on `trig3d-uniform` it falls to it from above
+(1.9022, 1.4496, 1.3869, 1.3769, **1.3754**). Both are the signature of an
+**O(1)** error in the ghost-adjacent layer, not an O(h) one. The volume-weighted
+L2 then converges at ≈ ½ simply because that layer is an O(h) fraction of the
+volume, and `sqrt(O(h)·O(1)²)` is `O(h^½)`.
 
 The attribution is exact, and it is the `analytic-grad` column: the only
 difference between the two variants is whether a ghost cell offers a
