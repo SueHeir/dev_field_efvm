@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 """
-Billig bow-shock standoff benchmark driver, M = 6 only — dev_field_efvm.
+Billig bow-shock standoff benchmark driver, M = 4, 6, 8 — dev_field_efvm.
 
 Rung 1.1 / top-10 #5 of the fleet CFD validation ladder: the anchor benchmark for
 the re-entry north star. A 2-D cylinder bow shock is run on the existing
 `cfd_ibm::Cylinder` immersed body with `cfd_boundary::SupersonicInflow`, the
 shock standoff distance is measured from the density-gradient maximum along the
 stagnation line, and the measurement is gated against the Billig (1967)
-correlation at **Mach 6 only** -- after it has been shown grid-converged over
-four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2) measured on ONE
-host.
+correlation at **M = 4, 6 and 8** -- each after it has been shown grid-converged
+over four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2) measured on
+ONE host.
 
-SCOPE, deliberately cut. An earlier 30-case form of this sweep (M = 3, 4, 6, 8,
-10 x 4 grids x schemes, plus a shock-shape comparison against Billig's
-hyperbola) did not finish inside its budget and produced no verdict at all. This
-driver runs the single-Mach decomposition instead: M = 6, its four-grid ladder,
-and the two scheme cross-checks. The other four Mach numbers and the shock-shape
-comparison are the NEXT rung and are argued for in README.md
-("What was cut, and why it is the next rung"). Nothing about the pass band, the
-correlation, its coefficients, its validity range or its stated accuracy claim
-changed with the cut.
+SCOPE, grown by exactly two rungs. An earlier 30-case form of this sweep
+(M = 3, 4, 6, 8, 10 x 4 grids x schemes, plus a shock-shape comparison against
+Billig's hyperbola) did not finish inside its budget and produced no verdict at
+all; the form that replaced it ran M = 6 alone and closed. This driver adds the
+SECOND rung: M = 4 and M = 8, each with the same four-grid ladder, nothing else.
+M = 3, M = 10 and the shock-shape comparison remain the NEXT rung and are argued
+for in README.md ("What is still cut, and why it is the next rung"). Nothing
+about the pass band, the correlation, its coefficients, its validity range or
+its stated accuracy claim changed when the scope grew -- growing scope is not
+permission to widen a band any more than cutting it was.
 
 Reference
 ---------
@@ -86,16 +87,39 @@ MAC_RUN = os.path.expanduser("~/projects/fleet/bin/mac-run")
 
 # ── Sweep definition ─────────────────────────────────────────────────────────
 
-# ONE Mach number, on purpose. See SCOPE in the module docstring and the README
-# section "What was cut, and why it is the next rung". M = 6 is the rung chosen
-# because it is the HIGHEST Mach number at which Billig actually plots a
-# cylinder shock (his Fig. 2 covers M = 1.8, 2.7, 4 and 6), so it is inside the
-# envelope of his own figures rather than an extrapolation of them, and it is
-# squarely in the hypersonic regime the re-entry north star needs.
-MACHS = [6.0]
+# THREE Mach numbers: the M = 6 rung that closed, plus the two this rung adds.
+# See SCOPE in the module docstring and the README section "The second rung:
+# which two Mach numbers, and why these two".
+#
+#   M = 4  is a direct condition of Billig's OWN cylinder figure (Fig. 2 is
+#          drawn at M = 1.8, 2.7, 4 and 6), so like M = 6 it is inside the
+#          envelope of a figure he actually plots -- not an extrapolation.
+#   M = 6  the rung that already closed (its four cases and two scheme
+#          cross-checks are committed in data/ and are NOT re-run here).
+#   M = 8  is above the highest cylinder condition Billig plots, but inside the
+#          supporting data of the STANDOFF fit this benchmark gates against
+#          (which reaches M = 12.3, his Makofski point), so the Delta/R
+#          comparison is legitimate there. It is also where Billig puts the
+#          onset of real-gas effects on the shape -- "greater than about 8 and
+#          then not too significantly" -- which is recorded as a weakness, not
+#          as a reason to move the band.
+#
+# M = 3 and M = 10 are deliberately still out: see the README. Taking exactly
+# two more rather than all four is what keeps the finest grids affordable, and
+# the fine grids are what this ladder's cost is made of.
+MACHS = [4.0, 6.0, 8.0]
 GRIDS = [10, 20, 40, 80]            # cells per body radius; refinement ratio 2
 FINEST = GRIDS[-1]
 XCHECK_GRID = 40                    # grid the scheme cross-checks run on
+# The scheme cross-checks stay at M = 6 ONLY, and that is a cost decision
+# stated rather than hidden. Two extra cases per Mach number would be four more
+# processes competing for memory bandwidth with the two R/dx = 80 rungs that are
+# ALREADY the cases at risk of their wall cap (the M = 6 run's finest rung hit
+# its cap). The scheme question -- does the verdict depend on the flux? -- is
+# answered once, at M = 6, and bench_carbuncle answers it independently at
+# M = 10 and M = 20. Extending the cross-checks to M = 4 and M = 8 is a listed
+# follow-up.
+XCHECK_MACHS = [6.0]
 
 # (name, flux, muscl, limiter)
 SCHEMES = {
@@ -177,13 +201,13 @@ OSC_CONFIRM_SAMPLES = 120
 # point is WITHHELD. It is NEVER averaged into a value -- that is the whole
 # point of having a hard cap rather than an open-ended run.
 MAX_WALL_S = {10: 300.0, 20: 600.0, 40: 1800.0, 80: 3600.0}
-# Concurrency. The single-Mach decomposition is SIX cases -- four grid rungs
-# plus two scheme cross-checks at R/dx = 40 -- so they all fit in ONE mac-run
-# job, six-way, on one 12-core Mac mini. Peak resident set is dominated by the
-# single R/dx = 80 case (230 400 cells, ~150 MB); six processes together stay
-# under ~400 MB, so there is no reason to split the sweep into phases the way
-# the 30-case form had to.
-SWEEP_JOBS = 6
+# Concurrency. This rung dispatches EIGHT cases -- the M = 4 and M = 8 four-grid
+# ladders -- in ONE mac-run job on one 12-core Mac mini. Peak resident set is
+# dominated by the two R/dx = 80 cases (230 400 cells, ~150 MB each); eight
+# processes together stay well under a gigabyte, so there is still no reason to
+# split into the two sequential phases the 30-case form needed. The committed
+# M = 6 cases are not re-run, so `start` is given an explicit --tags list.
+SWEEP_JOBS = 8
 
 
 def tag_of(mach, r, scheme):
@@ -199,7 +223,7 @@ def all_cases():
     for name in SCHEMES:
         if name == PRIMARY:
             continue
-        for m in MACHS:
+        for m in XCHECK_MACHS:
             cases.append({"mach": m, "r": XCHECK_GRID, "scheme": name})
     for c in cases:
         c["tag"] = tag_of(c["mach"], c["r"], c["scheme"])
