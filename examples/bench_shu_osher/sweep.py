@@ -417,7 +417,42 @@ def main() -> int:
             continue
         ns = [r["n"] for r in rows[s]]
         ax[0].loglog(ns, [r["l1"] for r in rows[s]], "o-", color=COLORS[s], label=LABELS[s])
-        ax[1].semilogx(ns, [r["ratio"] for r in rows[s]], "o-", color=COLORS[s], label=LABELS[s])
+        # Only levels that actually resolved the wave (>= min_pairs alternating
+        # peak-to-trough pairs) carry a filled marker. A level the rule calls
+        # ABSENT is drawn as an x, because the number behind it is the detector
+        # scraping two extrema out of a wave that is not there.
+        minp = cfg["metric"]["amplitude"]["min_pairs"]
+        ax[1].semilogx(ns, [r["ratio"] for r in rows[s]], "-", color=COLORS[s], label=LABELS[s])
+        ok = [r for r in rows[s] if r["pairs"] >= minp]
+        no = [r for r in rows[s] if r["pairs"] < minp]
+        ax[1].semilogx([r["n"] for r in ok], [r["ratio"] for r in ok], "o", color=COLORS[s])
+        ax[1].semilogx([r["n"] for r in no], [r["ratio"] for r in no], "x", color=COLORS[s], ms=7)
+    # The ungated extra rungs, as open markers on a dashed line, so they can
+    # never be mistaken for part of the three-level fit the gate scores.
+    for s_ in m["schemes"]:
+        pts = []
+        for n in list(m["ladder"]) + list(diag.get("extra_levels", [])):
+            d = load_case(s_, n)
+            if d is None or d["status"] != "complete" or n in m["ladder"]:
+                if n in m["ladder"]:
+                    r = next((r for r in rows[s_] if r["n"] == n), None)
+                    if r:
+                        pts.append((n, r["l1"], r["ratio"]))
+                continue
+            dxc = (hi - lo) / n
+            e = l1_error(d["rho"], restrict(ref["rho"], n), dxc)
+            a_, _ = amplitude(d["x"], d["rho"], *wins[0])
+            pts.append((n, e, a_ / a_ref))
+        if len(pts) > len(rows[s_]):
+            ax[0].loglog([q[0] for q in pts], [q[1] for q in pts], "--", color=COLORS[s_],
+                         lw=0.8, alpha=0.6, zorder=0)
+            ax[0].loglog([pts[-1][0]], [pts[-1][1]], "o", mfc="white", mec=COLORS[s_], ms=7,
+                         zorder=5)
+            ax[1].semilogx([q[0] for q in pts], [q[2] for q in pts], "--", color=COLORS[s_],
+                           lw=0.8, alpha=0.6, zorder=0)
+            ax[1].semilogx([pts[-1][0]], [pts[-1][2]], "o", mfc="white", mec=COLORS[s_], ms=7,
+                           zorder=5)
+    ax[0].plot([], [], "o", mfc="white", mec="0.3", ms=7, label="ungated extra rung")
     if rows[gated]:
         n0, e0 = rows[gated][0]["n"], rows[gated][0]["l1"]
         ns = np.array([r["n"] for r in rows[gated]], float)
@@ -432,6 +467,9 @@ def main() -> int:
                   label=f"declared floor {cfg['gate']['amplitude_ratio_at_finest_min']} "
                         f"at N={cfg['gate']['amplitude_ratio_at_finest_n']}")
     ax[1].axhline(1.0, color="0.6", lw=0.8)
+    ax[1].plot([], [], "x", color="0.3", ms=7,
+               label=f"ABSENT (< {cfg['metric']['amplitude']['min_pairs']} pairs): "
+                     "the wave is not resolved at all")
     ax[1].set_xlabel("N")
     ax[1].set_ylabel(r"$A_N / A_{\rm ref}$")
     ax[1].set_title("entropy-wave amplitude retained")

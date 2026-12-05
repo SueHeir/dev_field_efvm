@@ -1,0 +1,203 @@
+[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
+[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
+[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
+[mac-run] host=mini-1 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal
+[mac-run] synced worktree in 0s
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.07s
+running muscl_mc:1600 on Elizabeths-Mac-Mini.local (cap 900 s)
+wrote examples/bench_shu_osher/out/batch1/muscl_mc_N1600.json
+muscl_mc:1600 complete in 5.00 s (3370 steps, 0.0015 s/step)
+[mac-run] exit=0 host=mini-1 wall=6s
+[mac-run] pulled examples/bench_shu_osher/out/batch1/
+[mac-run] host=mini-1 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal
+[mac-run] synced worktree in 0s
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.03s
+running muscl_minmod:1600 on Elizabeths-Mac-Mini.local (cap 900 s)
+wrote examples/bench_shu_osher/out/batch0/muscl_minmod_N1600.json
+muscl_minmod:1600 complete in 4.66 s (3360 steps, 0.0014 s/step)
+[mac-run] exit=0 host=mini-1 wall=5s
+[mac-run] pulled examples/bench_shu_osher/out/batch0/
+[mac-run] host=mini-2 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal
+[mac-run] synced worktree in 1s
+[1m[92m   Compiling[0m proc-macro2 v1.0.106
+[1m[92m   Compiling[0m quote v1.0.46
+[1m[92m   Compiling[0m unicode-ident v1.0.24
+[1m[92m   Compiling[0m shlex v2.0.1
+[1m[92m   Compiling[0m find-msvc-tools v0.1.9
+[1m[92m   Compiling[0m glob v0.3.3
+[1m[92m   Compiling[0m libc v0.2.186
+[1m[92m   Compiling[0m serde_core v1.0.228
+[1m[92m   Compiling[0m clang-sys v1.8.1
+[1m[92m   Compiling[0m cc v1.2.65
+[1m[92m   Compiling[0m cfg-if v1.0.4
+[1m[92m   Compiling[0m regex-syntax v0.8.11
+[1m[92m   Compiling[0m minimal-lexical v0.2.1
+[1m[92m   Compiling[0m memchr v2.8.2
+[1m[92m   Compiling[0m serde v1.0.228
+[1m[92m   Compiling[0m regex-automata v0.4.14
+[1m[92m   Compiling[0m nom v7.1.3
+[1m[92m   Compiling[0m libloading v0.8.9
+[1m[92m   Compiling[0m shell-words v1.1.1
+[1m[92m   Compiling[0m pkg-config v0.3.33
+[1m[92m   Compiling[0m either v1.16.0
+[1m[92m   Compiling[0m bindgen v0.69.5
+[1m[92m   Compiling[0m build-probe-mpi v0.1.5
+[1m[92m   Compiling[0m itertools v0.12.1
+[1m[92m   Compiling[0m syn v2.0.118
+[1m[92m   Compiling[0m cexpr v0.6.0
+[1m[92m   Compiling[0m regex v1.12.4
+[1m[92m   Compiling[0m shlex v1.3.0
+[1m[92m   Compiling[0m rustc-hash v1.1.0
+[1m[92m   Compiling[0m lazycell v1.3.0
+[1m[92m   Compiling[0m serde_derive v1.0.228
+[1m[92m   Compiling[0m lazy_static v1.5.0
+[1m[92m   Compiling[0m bitflags v2.13.0
+[1m[92m   Compiling[0m libffi-sys v2.3.0
+[1m[92m   Compiling[0m heck v0.5.0
+[1m[92m   Compiling[0m autocfg v1.5.1
+[1m[92m   Compiling[0m memoffset v0.9.1
+[1m[92m   Compiling[0m grass_derive v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+[1m[92m   Compiling[0m thiserror v1.0.69
+[1m[92m   Compiling[0m grass_scheduler v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+[1m[92m   Compiling[0m thiserror-impl v1.0.69
+[1m[92m   Compiling[0m mpi v0.8.0
+[1m[92m   Compiling[0m custom_derive v0.1.7
+[1m[92m   Compiling[0m downcast-rs v1.2.1
+[1m[92m   Compiling[0m conv v0.3.3
+[1m[92m   Compiling[0m grass_app v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+[1m[92m   Compiling[0m libffi v3.2.0
+[1m[92m   Compiling[0m mpi-derive v0.1.3
+[1m[92m   Compiling[0m smallvec v1.15.2
+[1m[92m   Compiling[0m once_cell v1.21.4
+[1m[92m   Compiling[0m field_derive v0.1.0 (https://github.com/SueHeir/field.git?branch=main#8732e027)
+[1m[92m   Compiling[0m equivalent v1.0.2
+[1m[92m   Compiling[0m hashbrown v0.17.1
+[1m[92m   Compiling[0m winnow v0.7.15
+[1m[92m   Compiling[0m indexmap v2.14.0
+[1m[92m   Compiling[0m toml_write v0.1.2
+[1m[92m   Compiling[0m serde_spanned v0.6.9
+[1m[92m   Compiling[0m toml_datetime v0.6.11
+[1m[92m   Compiling[0m toml_edit v0.22.27
+[1m[92m   Compiling[0m mpi-sys v0.2.3
+[1m[92m   Compiling[0m toml v0.8.23
+[1m[92m   Compiling[0m grass_multi v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+[1m[92m   Compiling[0m grass_io v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+[1m[92m   Compiling[0m grass_mpi v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+[1m[92m   Compiling[0m field_core v0.1.0 (https://github.com/SueHeir/field.git?branch=main#8732e027)
+[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_state)
+[1m[92m   Compiling[0m field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#8732e027)
+[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_eos)
+[1m[92m   Compiling[0m cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_diag)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_riemann)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_ibm)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/cfd_solver)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal/crates/test_cfd)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-shu-osher-minimal)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 7.56s
+running hllc1:1600 on Elizabeths-Mac-Mini-2.local (cap 900 s)
+wrote examples/bench_shu_osher/out/batch2/hllc1_N1600.json
+hllc1:1600 complete in 1.01 s (3341 steps, 0.0003 s/step)
+[mac-run] exit=0 host=mini-2 wall=8s
+[mac-run] pulled examples/bench_shu_osher/out/batch2/
+  batch 0: ['muscl_minmod:1600']
+  batch 1: ['muscl_mc:1600']
+  batch 2: ['hllc1:1600']
+=== Shu & Osher (1989) Mach-3 shock / sine density wave, t = 1.8 ===
+source: J. Comput. Phys. 83 (1989) 32-78, DOI 10.1016/0021-9991(89)90222-2,
+        Sec. 5 EXAMPLE 8 eq. (5.11); gamma from eq. (5.8b); t from the Fig. 46-52 legends.
+evidence tier: CROSS-CODE WITH A SELF-GENERATED REFERENCE.
+  A reference produced by this same code tests CONVERGENCE and NUMERICAL
+  DISSIPATION. It does NOT test correctness of the scheme: a consistent but
+  wrong flux would converge to its own wrong answer and pass cleanly here.
+  Correctness is established by sod_shock_tube (exact Riemann) and
+  bench_blast_waves (Woodward & Colella's published figure), not by this test.
+  The amplitude metric is also genuinely window-sensitive; its spread over
+  three declared windows is reported below as its own uncertainty.
+
+analytic, from eq. (5.11) alone (re-derived and asserted against config.toml):
+  a_preshock               = 1.1832159566
+  shock speed S = 3 a_1    = 3.5496478699
+  x_shock(t=1.8)           = 2.3893661657
+  leading processed fluid   = 0.7328642000
+  lambda_preshock          = 1.2566370614
+  lambda_postshock         = 0.3257947202
+  extraction window        = [0.85, 2.15]  (3.990 post-shock wavelengths)
+
+--- Cost (wall clock as measured, host recorded) ---
+  [ -- ] hllc1 N=200: 0.02 s wall, 416 steps, 0.0000 s/step, 0.213 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] hllc1 N=400: 0.07 s wall, 832 steps, 0.0001 s/step, 0.211 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] hllc1 N=800: 0.30 s wall, 1666 steps, 0.0002 s/step, 0.222 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=200: 0.08 s wall, 416 steps, 0.0002 s/step, 1.004 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=400: 0.28 s wall, 836 steps, 0.0003 s/step, 0.834 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=800: 1.22 s wall, 1684 steps, 0.0007 s/step, 0.902 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=3200: 24.32 s wall, 6741 steps, 0.0036 s/step, 1.127 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=6400: 97.77 s wall, 13486 steps, 0.0072 s/step, 1.133 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_minmod N=200: 0.08 s wall, 416 steps, 0.0002 s/step, 0.982 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_minmod N=400: 0.33 s wall, 833 steps, 0.0004 s/step, 0.992 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_minmod N=800: 1.11 s wall, 1675 steps, 0.0007 s/step, 0.826 us/cell-step, host Elizabeths-Mac-Mini.local
+
+--- Status and positivity (rho > 0 and p > 0 in every cell after every step) ---
+  [PASS] hllc1:200 min rho 9.002676e-1, min p 1.000000e0 over 416 steps
+  [PASS] hllc1:400 min rho 9.000651e-1, min p 1.000000e0 over 832 steps
+  [PASS] hllc1:800 min rho 9.000166e-1, min p 1.000000e0 over 1666 steps
+  [PASS] muscl_mc:200 min rho 9.002676e-1, min p 1.000000e0 over 416 steps
+  [PASS] muscl_mc:400 min rho 9.000651e-1, min p 1.000000e0 over 836 steps
+  [PASS] muscl_mc:800 min rho 9.000166e-1, min p 1.000000e0 over 1684 steps
+  [PASS] muscl_mc:3200 min rho 9.000010e-1, min p 1.000000e0 over 6741 steps
+  [PASS] muscl_mc:6400 min rho 9.000003e-1, min p 1.000000e0 over 13486 steps
+  [PASS] muscl_minmod:200 min rho 9.002676e-1, min p 1.000000e0 over 416 steps
+  [PASS] muscl_minmod:400 min rho 9.000651e-1, min p 1.000000e0 over 833 steps
+  [PASS] muscl_minmod:800 min rho 9.000166e-1, min p 1.000000e0 over 1675 steps
+
+--- G1: is the self-generated reference converged? ---
+  [PASS] muscl_mc N=3200 vs N=6400 (restricted): relative L1 in rho = 4.6169e-4 <= 2.0000e-2
+  [PASS] muscl_mc entropy-wave amplitude: A(N=3200) = 6.590314e-1, A(N=6400) = 6.713558e-1, relative change 1.8357e-2 <= 5.0000e-2
+
+--- G2: L1 density error vs the converged reference, and observed order ---
+  (gated scheme = muscl_minmod; the others are diagnostics for the limiter question)
+  [ -- ] muscl_minmod:   N=200 L1=4.631186e-1  N=400 L1=3.706505e-1 (p=0.321)  N=800 L1=2.415918e-1 (p=0.617)
+  [ -- ] muscl_mc:   N=200 L1=4.027390e-1  N=400 L1=3.081171e-1 (p=0.386)  N=800 L1=1.224028e-1 (p=1.332)
+  [ -- ] hllc1:   N=200 L1=6.194115e-1  N=400 L1=4.847878e-1 (p=0.354)  N=800 L1=4.019701e-1 (p=0.270)
+  [FAIL] muscl_minmod: three-level fitted order p = 0.469 >= 0.8 (a shock caps L1 convergence of a limited 2nd-order scheme at 1st order)
+  [PASS] muscl_minmod: L1 error decreases at every refinement
+--- UNGATED diagnostic: where does the L1 error actually live? ---
+  shock band = |x - 2.3894| < 0.15; entropy wave = 0.7329 < x < 2.2394; elsewhere = the rest
+  [ -- ] muscl_minmod:200 L1 split: shock band 7.5308e-2 (16%), entropy wave                      2.9436e-1 (64%), elsewhere 9.3451e-2 (20%)
+  [ -- ] muscl_minmod:400 L1 split: shock band 4.4423e-2 (12%), entropy wave                      2.7685e-1 (75%), elsewhere 4.9381e-2 (13%)
+  [ -- ] muscl_minmod:800 L1 split: shock band 2.8632e-2 (12%), entropy wave                      1.8885e-1 (78%), elsewhere 2.4110e-2 (10%)
+  [ -- ] muscl_mc:200 L1 split: shock band 5.2958e-2 (13%), entropy wave                      2.9011e-1 (72%), elsewhere 5.9676e-2 (15%)
+  [ -- ] muscl_mc:400 L1 split: shock band 3.3045e-2 (11%), entropy wave                      2.3949e-1 (78%), elsewhere 3.5584e-2 (12%)
+  [ -- ] muscl_mc:800 L1 split: shock band 1.9981e-2 (16%), entropy wave                      8.5724e-2 (70%), elsewhere 1.6698e-2 (14%)
+  [ -- ] hllc1:200 L1 split: shock band 1.4101e-1 (23%), entropy wave                      3.0442e-1 (49%), elsewhere 1.7398e-1 (28%)
+  [ -- ] hllc1:400 L1 split: shock band 6.8558e-2 (14%), entropy wave                      3.0426e-1 (63%), elsewhere 1.1197e-1 (23%)
+  [ -- ] hllc1:800 L1 split: shock band 4.5496e-2 (11%), entropy wave                      2.8793e-1 (72%), elsewhere 6.8547e-2 (17%)
+  ungated extra rungs (NOT part of the three-level fit gate G2 scores):
+  [ -- ] muscl_minmod:   N=1600 L1=1.036373e-1 A=4.7890e-1 A/Aref=0.713 (6 pairs)
+  [ -- ] muscl_mc:   N=1600 L1=4.677837e-2 A=6.5280e-1 A/Aref=0.972 (6 pairs)
+  [ -- ] hllc1:   N=1600 L1=3.184802e-1 A=1.7745e-1 A/Aref=0.264 (4 pairs)
+
+--- G3: post-shock entropy-wave amplitude in the declared window ---
+  [ -- ] reference muscl_mc N=6400: A = 6.713558e-1 from 7 peak-to-trough pairs; RMS cross-check 7.005938e-1
+  [ -- ] reference A over the three declared windows: 6.713558e-1, 6.584321e-1, 6.569622e-1 -> spread 2.14% of the nominal (this metric's OWN uncertainty)
+  [ -- ] muscl_minmod:   N=200 A=ABSENT(1 pairs < 4)  N=400 A=ABSENT(2 pairs < 4)  N=800 A=2.4837e-1 A/Aref=0.370 (6 pairs, RMS 3.6001e-1)
+  [ -- ] muscl_mc:   N=200 A=ABSENT(1 pairs < 4)  N=400 A=2.0549e-1 A/Aref=0.306 (6 pairs, RMS 3.2803e-1)  N=800 A=5.8042e-1 A/Aref=0.865 (7 pairs, RMS 6.5676e-1)
+  [ -- ] hllc1:   N=200 A=ABSENT(1 pairs < 4)  N=400 A=ABSENT(2 pairs < 4)  N=800 A=ABSENT(2 pairs < 4)
+  [ -- ] LIMITER: at N=800, minmod keeps A/Aref = 0.370 and monotonized-central keeps 0.865; the compressive limiter DAMPS the high-frequency wave by 49.5% of the reference amplitude relative to MC
+  [WITHHELD] muscl_minmod: fewer than two levels resolved the wave at all, so monotonicity of A/Aref cannot be checked
+  [FAIL] muscl_minmod: at N=800, A/Aref = 0.3700 >= 0.6 (the declared floor; see config.toml for why that number)
+  [ -- ] muscl_minmod: the same ratio on the three declared windows: 0.3700, 0.3772, 0.3114 -> window sensitivity 0.0658 absolute
+
+--- Out of scope, named as the follow-on rung ---
+  [ -- ] An AMR-on-versus-off leg at matched finest spacing is NOT part of this benchmark. It is named in the README as the follow-on rung.
+
+WITHHELD (1):
+  - muscl_minmod: fewer than two levels resolved the wave at all, so monotonicity of A/Aref cannot be checked
+RESULT: FAIL (2 failure(s), 1 withheld)
+  - muscl_minmod: three-level fitted order p = 0.469 >= 0.8 (a shock caps L1 convergence of a limited 2nd-order scheme at 1st order)
+  - muscl_minmod: at N=800, A/Aref = 0.3700 >= 0.6 (the declared floor; see config.toml for why that number)
+
+independent Python recomputation agrees with the Rust gate (9 cases).
+wrote README.md and 4 plots; verdict FAIL

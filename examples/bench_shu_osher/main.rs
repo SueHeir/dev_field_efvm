@@ -1099,7 +1099,7 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                 }
                 let tot = e_shock + e_wave + e_rest;
                 g.note(format!(
-                    "{}:{n} L1 split: shock band {e_shock:.4e} ({:.0}%), entropy wave                      {e_wave:.4e} ({:.0}%), elsewhere {e_rest:.4e} ({:.0}%)",
+                    "{}:{n} L1 split: shock band {e_shock:.4e} ({:.0}%), entropy wave {e_wave:.4e} ({:.0}%), elsewhere {e_rest:.4e} ({:.0}%)",
                     s.key(),
                     100.0 * e_shock / tot,
                     100.0 * e_wave / tot,

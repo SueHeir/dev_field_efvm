@@ -119,11 +119,54 @@ to each coarse grid by **exact conservative cell averaging** (every grid divides
 Three-level fitted order for the gated scheme `muscl_minmod`: **0.469**, band
 `>= 0.8`.
 
-The band is first order, not second, and deliberately so: the solution contains
-a shock, which contributes `O(dx)` to an `L1` norm taken over the whole domain
-regardless of how good the reconstruction is. A limited second-order scheme
-cannot do better than first order in this norm on this problem. This repo's
-`sod_exact_convergence` gate sits in the same place for the same reason.
+The band was declared before any run, with this stated reasoning: the solution
+contains a shock, which contributes `O(dx)` to an `L1` norm over the whole
+domain regardless of the reconstruction, so a limited second-order scheme can
+manage first order and no better, and `0.8` leaves a margin for a three-point
+fit. This repo's `sod_exact_convergence` gate sits in the same place for the
+same reason.
+
+### Where the L1 error actually lives (ungated diagnostic)
+
+The band's *reasoning* is what the measurement falsified, and the split below is
+the evidence. Shock band is `|x - 2.389366| < 0.15`; entropy wave is
+`0.732864 < x < 2.389366 - 0.15`; elsewhere is the uniform left state, the
+undisturbed pre-shock sine field and the start-up acoustic from the eq. (5.11)
+initial discontinuity.
+
+| scheme | N | shock band | entropy wave | elsewhere |
+|---|---|---|---|---|
+| `muscl_minmod` | 200 | 7.531e-02 (16%) | 2.944e-01 (64%) | 9.345e-02 (20%) |
+| `muscl_minmod` | 400 | 4.442e-02 (12%) | 2.768e-01 (75%) | 4.938e-02 (13%) |
+| `muscl_minmod` | 800 | 2.863e-02 (12%) | 1.889e-01 (78%) | 2.411e-02 (10%) |
+| `muscl_mc` | 200 | 5.296e-02 (13%) | 2.901e-01 (72%) | 5.968e-02 (15%) |
+| `muscl_mc` | 400 | 3.304e-02 (11%) | 2.395e-01 (78%) | 3.558e-02 (12%) |
+| `muscl_mc` | 800 | 1.998e-02 (16%) | 8.572e-02 (70%) | 1.670e-02 (14%) |
+| `hllc1` | 200 | 1.410e-01 (23%) | 3.044e-01 (49%) | 1.740e-01 (28%) |
+| `hllc1` | 400 | 6.856e-02 (14%) | 3.043e-01 (63%) | 1.120e-01 (23%) |
+| `hllc1` | 800 | 4.550e-02 (11%) | 2.879e-01 (72%) | 6.855e-02 (17%) |
+
+The `L1` error on this problem is **not** shock-dominated at these resolutions:
+it is **entropy-wave dominated**, 64-78% of the total. The shock-band and
+"elsewhere" contributions do converge at close to first order, exactly as the
+band's reasoning assumed. What they are swamped by is the entropy-wave term,
+which is nearly **saturated** while the wave is unresolved — the error there is
+simply "the whole wave", and it cannot start falling until the grid begins to
+resolve a `0.325795`-long wavelength. So the scheme is behaving as a limited
+second-order scheme should; the ladder is not yet in its asymptotic regime for
+this norm.
+
+### One more rung, ungated
+
+To show that is what is happening rather than merely assert it, a fourth level
+was run **outside the gate**. It is not part of the three-level fit that gate G2
+scores, and it cannot turn the FAIL into a PASS.
+
+| scheme | N | L1 error | pairwise order vs previous | A | A/A_ref |
+|---|---|---|---|---|---|
+| `muscl_minmod` | 1600 | 1.0364e-01 | 1.221 | 4.7890e-01 | 0.713 |
+| `muscl_mc` | 1600 | 4.6778e-02 | 1.388 | 6.5280e-01 | 0.972 |
+| `hllc1` | 1600 | 3.1848e-01 | 0.336 | 1.7745e-01 | 0.264 |
 
 ## Gate G3: post-shock entropy-wave amplitude
 
