@@ -20,6 +20,7 @@ Following DIRT's split: a **validation** compares against something this repo di
 | [cylinder_drag_validation](cylinder_drag_validation/README.md) | published benchmark (Schaefer-Turek DFG 2D-1) | full | PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19% |
 | [sphere_drag_validation](sphere_drag_validation/README.md) | empirical correlation (Schiller-Naumann) | full | PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65% |
 | [dkt_sedimentation](dkt_sedimentation/README.md) | qualitative (DKT phase sequence) | full | PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286 |
+| [bench_oblique_shock](bench_oblique_shock/README.md) | analytical (exact θ–β–M + oblique-shock jumps, Anderson 3rd ed. §4.3) | full | PASS — 11/11 points; gated grid sweep \|Δβ\| ≤ 0.023° and jumps ≤ 0.04 %; near-detachment (M=2, θ=22°, θ/θ_max=0.958) Δβ −0.349°, p₂/p₁ −1.55 % against its own wider band |
 
 ## Verifications (self-consistency, not physical validation)
 
