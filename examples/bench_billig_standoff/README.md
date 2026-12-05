@@ -18,9 +18,11 @@ more than a third `WITHHELD`: the front's `+y`/`−y` asymmetry at a fixed
 resolution rises by orders of magnitude with Mach number (`3.7e-11` → `1.2e-6` →
 `1.7e-1` cells at `R/Δx = 10`), and the **first flagged rung moves to coarser
 grids as Mach rises** — `R/Δx = 40` (80 cells/D) at `M = 4` and `M = 6`,
-`R/Δx = 20` (**40 cells/D**) at `M = 8`. That last figure is exactly where
-[`bench_carbuncle`](../bench_carbuncle/README.md) measured onset at `M = 10` and
-`M = 20`, with a different metric on a different case: two benchmarks meeting.
+`R/Δx = 20` (**40 cells/D**) at `M = 8` — with 20 cells/D still clean there, so
+the `M = 8` onset is **bracketed between 20 and 40 cells/D**. That is the *same
+bracket* [`bench_carbuncle`](../bench_carbuncle/README.md) measured at `M = 10`
+and `M = 20` (PASS at 20 cells/D, FAIL at 40), with a different metric on a
+different case: two benchmarks meeting.
 
 Two further measured statements. **The symmetry metric carried every detection**
 — `rough_over_floor` at `R/Δx = 40` reads 5.90×/4.26×/3.83× for `M = 4/6/8`,
@@ -908,10 +910,14 @@ and at a fifth of a cell at `M = 8`. Read across a row and it rises with
 refinement, as the carbuncle literature says it must (Quirk 1994; Pandolfi & D'Ambrosio 2001;
 Kitamura, Roe & Ismail 2009). The **first flagged rung** is `R/Δx = 40`
 (80 cells/D) at `M = 4` and `M = 6`, and `R/Δx = 20` (**40 cells/D**) at
-`M = 8`. That last number is the one worth keeping:
-[`bench_carbuncle`](../bench_carbuncle/README.md) measured the onset at exactly
-**40 cells/D** at `M = 10` and `M = 20`, with a different metric, on a different
-case, in a different benchmark. The two meet.
+`M = 8`. Stated as the bracket the data actually supports: onset is between
+**40 and 80 cells/D** at `M = 4` and `M = 6` (the 40 cells/D rung is clean at
+both), and between **20 and 40 cells/D** at `M = 8` (20 cells/D is clean,
+40 cells/D is flagged). That last bracket is the one worth keeping:
+[`bench_carbuncle`](../bench_carbuncle/README.md) measured HLLC PASS at
+20 cells/D and FAIL at 40 cells/D at `M = 10` *and* `M = 20` — the same bracket,
+with a different metric, on a different case, in a different benchmark. The two
+meet, and they meet at the Mach number nearest to each other.
 
 **2. The two carbuncle metrics do not rank the cases the same way, and the
 symmetry metric is the sharper of them.** Roughness over each case's **own
