@@ -167,19 +167,26 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
+  # TEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
   # above, plus `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
   # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
-  # `amr_interface_order` (examples/bench_amr_interface_order) and
-  # `shu_osher_entropy_wave` (examples/bench_shu_osher), which are not
-  # mentioned anywhere else in this script. Five of the eight skip for the
+  # `amr_interface_order` (examples/bench_amr_interface_order) and the TWO arms
+  # of examples/bench_shu_osher -- `shu_osher_entropy_wave` (the single gated
+  # resolution) and `shu_osher_refinement_ladder` (the three-level refinement
+  # ladder) -- which are not
+  # mentioned anywhere else in this script. Five of the ten skip for the
   # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
-  # exits 0 on it. Three exit NON-zero on their recorded FAIL and would wedge
+  # exits 0 on it. Four exit NON-zero on their recorded FAIL and would wedge
   # this script's `set -e` red forever over a deliverable: `riemann_suite`;
   # `amr_interface_order`, whose `first_order` CONTROL ladder misses a band that
   # was declared before the first run and deliberately not widened (its claim
-  # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES); and
+  # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES);
+  # `shu_osher_refinement_ladder`, which misses its fitted-order band (a shock
+  # in the L1 norm caps a limited 2nd-order scheme at 1st order) and its
+  # retained-amplitude band, both declared before the first run and neither
+  # widened, while the gate's OWN precondition G1 -- that the self-generated
+  # reference is converged -- PASSES; and
   # `shu_osher_entropy_wave`, whose single gated resolution misses its
   # entropy-wave amplitude band, likewise declared before the first run and
   # likewise not widened. The AMR one also
@@ -190,20 +197,22 @@ if [ "$MODE" = "full" ]; then
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
-  # its own paragraph further down: the carbuncle reason, inherited, because one
-  # of its four arms IS the carbuncle pair run with --flux ausm.
+  # The last of the ten is `ausm_plus_up` (examples/bench_ausm_plus_up), named
+  # again in its own paragraph further down: the carbuncle reason, inherited,
+  # because one of its four arms IS the carbuncle pair run with --flux ausm.
   #
-  # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
-  # the sixth landed, and "SIX" one commit before the seventh. Run them on
+  # the sixth landed, and "SIX" one commit before the seventh, and "EIGHT" while
+  # nine carried the flag. That last drift is why the number is now derived by
+  # `tools/registry.py check` rather than counted by hand. Run them on
   # demand; each entry's `command` in the manifest is the exact invocation, and
   # the first two re-gate from their own committed JSON:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
@@ -211,6 +220,7 @@ if [ "$MODE" = "full" ]; then
   #   cargo run --release --bin bench_local_time_stepping -- --case all
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
+  #   $BENCH_PYTHON examples/bench_shu_osher/sweep_ladder.py --no-run   # ladder arm; --mac to re-measure
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd

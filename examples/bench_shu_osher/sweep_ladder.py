@@ -732,12 +732,23 @@ Chi-Wang Shu and Stanley Osher, "Efficient implementation of essentially
 non-oscillatory shock-capturing schemes, II", *J. Comput. Phys.* **83** (1989)
 32-78, **DOI [10.1016/0021-9991(89)90222-2](https://doi.org/10.1016/0021-9991(89)90222-2)**.
 
-| what | where in the paper |
-|---|---|
-| initial condition | Section 5 ("Numerical Experiments"), **EXAMPLE 8**, **eq. (5.11)** |
-| `gamma = 1.4` | **EXAMPLE 6**, **eq. (5.8b)** ("gamma = 1.4 is used") |
-| output time `t = {t_ref}` | the legends of **Figures 46-52** ("... 200 points, t = 1.8, density") |
-| the ladder {ladder} | the grids the paper itself runs for this example (Figs. 46-48) |
+| what | where in the paper | printed page |
+|---|---|---|
+| initial condition | Section 5 ("Numerical Experiments"), **EXAMPLE 8**, **eq. (5.11)** | p. 22 |
+| `gamma = 1.4` | **EXAMPLE 6**, the sentence closing **eq. (5.8a,b,c)** ("gamma = 1.4 is used"); the figure legends cite the set as "(5.8a,b)" | p. 20 |
+| output time `t = {t_ref}` | the legends of **Figures 46-52** ("... 200 points, t = 1.8, density") | p. 31 |
+| the ladder {ladder} | the grids the paper itself runs for this example (Figs. 46-48) | p. 31 |
+| domain `[-5, 5]` | **inferred**, not quoted: read off the Figure 46-52 x axes, and eq. (5.11) requires `x < -4` inside the domain | pp. 53-57 |
+
+The page numbers are the ICASE report's own printed numbering and were
+re-verified against the primary source on 2026-12-05, directly in the NTRS full
+text, by locating the report's printed page markers around each quotation
+(marker `-20-` then the `gamma` sentence, `-21-`, then `-22-` immediately before
+EXAMPLE 8 and eq. (5.11); `-31-` then the Figure 46-52 legends, which end before
+`-33-`). A marker precedes the page it labels, which that `-22-`/EXAMPLE 8
+pairing fixes. Two of these citations were wrong in an earlier revision of this
+arm -- `gamma` was cited to "eq. (5.8b), p. 21" and the legends to "pp. 28-29" --
+and are corrected here; neither error touched a number that was run.
 
 Verbatim, eq. (5.11):
 
