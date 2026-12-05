@@ -1,0 +1,68 @@
+# Case 2: the Gresho rotating vortex at low Mach, fully periodic.
+#
+# Initial condition: Gresho & Chan, Int. J. Numer. Methods Fluids 11(5):621-659
+# (1990), DOI 10.1002/fld.1650110510 -- PAYWALLED AND NOT READ (see README).
+# Taken instead, by equation number, from the earliest openly readable
+# restatement we could actually read and then verified by differentiation in
+# the binary's own unit tests:
+#   F. Miczek, F. K. Roepke, P. V. F. Edelmann, Astronomy & Astrophysics 576,
+#   A50 (2015), DOI 10.1051/0004-6361/201425059, section 4:
+#     u_phi(r) piecewise 5r / 2-5r / 0        (unnumbered, sec. 4)
+#     p(r)                                    (eq. 13)
+#     p0 = rho0 u_phi,max^2/(gamma M_max^2) - 1/2   (eq. 14)
+#
+# Cross-code reference: Miczek et al. Table 1, 40x40 cells, one revolution,
+# row "not preconditioned" (unlimited piecewise-linear MUSCL + Roe + implicit
+# ESDIRK34): 94.47 / 74.52 / 49.24 % of the initial kinetic energy at
+# M_max = 1e-1 / 1e-2 / 1e-3.
+#
+# EVERY BAND BELOW WAS DECLARED AND COMMITTED BEFORE THE SWEEP WAS RUN.
+
+[case]
+kind  = "gresho"
+gamma = 1.4
+
+[run]
+# One revolution of the solid-body core (Omega = 5), i.e. T = 2*pi/5 =
+# 1.2566370614359172. This is exactly the duration Miczek et al. Table 1
+# reports, so the cross-code comparison is like for like in physical time.
+t_final         = 1.2566370614359172
+cfl             = 0.4
+scheme          = "hllc"
+limiter         = "mc"
+history_samples = 60
+
+# The four-level grid ladder at a single Mach number.
+[[group]]
+name        = "ladder"
+machs       = [0.1]
+resolutions = [32, 64, 128, 256]
+
+# The reference's own grid, swept over the reference's own Mach numbers.
+[[group]]
+name        = "cross_code"
+machs       = [0.1, 0.01, 0.001]
+resolutions = [40]
+
+[gresho]
+ladder_group     = "ladder"
+cross_code_group = "cross_code"
+
+# G3. The Gresho vortex is a steady solution; a scheme may dissipate it but must
+# never gain kinetic energy. Miczek et al. Fig. 3 shows central fluxes doing
+# exactly that. 1e-9 is round-off headroom on a ratio, not a tolerance.
+ke_ratio_max = 1.000000001
+
+# G4. Cross-code band at the reference's grid and Mach number. The reference
+# loses 5.53 % over one revolution; we allow up to FOUR TIMES that loss, i.e.
+# retention >= 0.7788, rounded to 0.78. The factor of four is a declared
+# judgement about the two schemes' differences -- we run a *limited* MUSCL
+# (monotonized central) with an HLLC flux and explicit TVD-RK3, against the
+# reference's *unlimited* piecewise-linear MUSCL with a Roe flux and implicit
+# ESDIRK34 -- and it was fixed before the sweep, not fitted to the result.
+# The upper bound is 1.0: beating a non-dissipative reference would mean
+# gaining energy.
+cross_code_mach  = 0.1
+cross_code_n     = 40
+cross_code_ke_lo = 0.78
+cross_code_ke_hi = 1.0

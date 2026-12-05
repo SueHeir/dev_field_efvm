@@ -136,11 +136,38 @@ if [ "$MODE" = "full" ]; then
   #   BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
   #       examples/bench_billig_standoff/sweep.py graph
 
+  # NOT RUN HERE EITHER, but for a DIFFERENT reason, which matters: the
+  # `low_mach_asymptotic_scaling` entry in validation/manifest.toml
+  # (examples/bench_low_mach, the Guillard & Viozat RR-3160 low-Mach
+  # pressure-scaling test on a periodic Taylor-Green vortex). Its result is a
+  # PASS and the binary exits 0, so -- unlike bench_carbuncle above -- nothing
+  # about its verdict keeps it out. It is exempt on COST ALONE. The binary
+  # refuses to gate a subset (a --group/--mach/--n filter prints PARTIAL and
+  # returns with no verdict, so that an incomplete sweep cannot acquire one), so
+  # the self-gating invocation is the whole 15-run declared set: a measured 20.1
+  # core-minutes on aarch64, 979 s of that 1208 s -- 81 % of the sweep -- in the
+  # two lowest Mach numbers at N = 128, because explicit stepping costs ~1/M.
+  # (An earlier draft said 1038 s; the records it shipped with give 884 s.
+  # Corrected, and kept as an erratum in the README rather than swapped.)
+  # Both wall-clock figures are contention-dependent: the core-minute total has
+  # read 19.4 / 18.3 / 20.1 / 20.1 across four reproductions of bit-identical
+  # physics. The stable cost measure is the 128811 RK3 steps, and the stable
+  # form of the cost claim is "~80 % of the sweep in 2 of its 15 runs". It also writes its records
+  # into the committed examples/bench_low_mach/results/ tree. Run it on demand,
+  # and give it a cap:
+  #   examples/bench_low_mach/sweep.py --max-secs 1800   # 15 shards, both Macs
+  #   examples/bench_low_mach/sweep.py --merge-only      # re-gate + re-plot only
+  # Its per-run records are committed as examples/bench_low_mach/results/*.jsonl
+  # and its README table and plot regenerate from those alone.
+
   # Every manifest entry run.sh skips by design is flagged there with
   # `run_by_run_sh = false`, so the two files can be checked against each other
-  # without reading these comments. The two argued above are `carbuncle` and
-  # `billig_standoff_m6`; see the manifest's MEMBERSHIP BOUNDARY paragraph for
-  # the full list and each one's reason.
+  # without reading these comments. The three argued above are `carbuncle`,
+  # `billig_standoff_m6` and `low_mach_asymptotic_scaling`; see the manifest's
+  # MEMBERSHIP BOUNDARY paragraph for the full list and each one's reason.
+  # Note the three are exempt for THREE DIFFERENT reasons -- a FAIL by design, a
+  # WITHHELD by design, and cost alone against a PASS -- which is why each one
+  # argues its own case rather than inheriting a neighbour's.
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd

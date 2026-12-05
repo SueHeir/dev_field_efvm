@@ -1,0 +1,589 @@
+# Low-Mach-number behaviour of the collocated Godunov scheme
+
+**Status:** VALIDATION — **case 1 run and gated: A1/A2/A3 all PASS**
+(`q = 2.0169` against a `q = 2` band declared before the run), **with a
+quantified limit on what that PASS establishes** — see weakness 10 and
+[_That prediction was not borne out_](#that-prediction-was-not-borne-out-and-this-is-what-happened-instead).
+Case 2 declared and **WITHHELD**
+(see [below](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld))
+**Evidence tier:** **analytical** — the asymptotic expansion of the Euler
+equations in the reference Mach number, with bands declared before any run
+
+Nothing in this repository measured low-Mach behaviour before this benchmark.
+Every long-run target with a subsonic region depends on it: the subsonic core
+of a re-entry wake, the plenum of a plume, and any future conjugate-heat-transfer
+case. This benchmark measures what the solver actually does there, and reports
+the answer whatever it is.
+
+### What is in scope here, and what is not
+
+This directory declares **two** cases. Only the first was run.
+
+| case | what it measures | state |
+|---|---|---|
+| **1 — asymptotic** (`asymptotic.toml`) | the exponent `q` in `Δp/p̄ ∝ M^q` on a fixed grid over five Mach numbers, against Guillard & Viozat's expansion | **run, gated, reported below** |
+| **2 — Gresho** (`gresho.toml`) | kinetic-energy and peak-speed retention of the Gresho rotating vortex over a four-level grid ladder, against Miczek et al. Table 1 | **WITHHELD — not run** |
+
+Case 2 is the deliberately larger half: its ladder reaches `N = 256` at
+`M = 0.1` and its cross-code sweep reaches `M = 10⁻³`, where explicit stepping
+costs ~1000× the `M = 10⁻¹` run. Splitting it off is what made case 1 fit in a
+budget at all. Its code, its initial-condition unit tests and its bands are all
+committed here and verified by `cargo test`; what is missing is the sweep. It is
+named as the follow-on rung and belongs to a separate goal — `sweep.py` in this
+directory will not gate or plot it, so an un-run case cannot acquire a verdict.
+
+### Why there is no boundary condition anywhere in this measurement
+
+Both cases are **fully periodic in x and y** — slip walls appear only on the
+inert z axis of the single-cell-thick slab, where `w ≡ 0`, so they never act. No
+boundary condition takes part in either measurement, which is deliberate: it
+keeps the result free of boundary-treatment error, and it keeps this benchmark
+from overlapping the concurrent `bench_subsonic_inflow` work.
+
+Run it:
+
+```
+examples/bench_low_mach/sweep.py                    # case 1, sharded over the two Macs
+examples/bench_low_mach/sweep.py --local            # ... or locally
+examples/bench_low_mach/sweep.py --max-secs 900     # ... with a hard per-run cap
+examples/bench_low_mach/sweep.py --merge-only       # re-gate + re-plot the committed records
+```
+
+`sweep.py` needs `matplotlib`; on elizabeth-hpc that is `~/.venvs/bench/bin/python`.
+
+or case 1 on its own, which gates itself:
+
+```
+cargo run --release -p dev_field_efvm --bin bench_low_mach -- \
+    examples/bench_low_mach/asymptotic.toml
+```
+
+**The wall-clock cap.** `--max-secs <S>` bounds each individual run. Explicit
+stepping sets `dt` by `|u| + a` with `a = U₀/M`, so at fixed physical time the
+step count grows as `1/M` and the two lowest Mach numbers hold essentially the
+whole sweep's cost. A run that hits the cap is written out with
+`"truncated": true` — so its cost is on the record — and is then **excluded from
+every fit** by both the binary and `sweep.py`, which refuse to proceed and
+report it as WITHHELD. A truncated run reached a different physical time from
+its neighbours; fitting an exponent through it would compare different problems,
+which is worse than having no number. Each record is appended and flushed as its
+run finishes, so a shard killed in its last and most expensive run still leaves
+every cheaper run on disk.
+
+---
+
+## Case 1 — the low-Mach asymptotic scaling test
+
+### Reference, by equation number
+
+**H. Guillard and C. Viozat, "On the Behavior of Upwind Schemes in the Low Mach
+Number Limit", INRIA Research Report RR-3160 (April 1997)**; journal version
+*Computers & Fluids* **28**(1):63–86 (1999), DOI
+[10.1016/S0045-7930(98)00017-6](https://doi.org/10.1016/S0045-7930(98)00017-6).
+Read in full as RR-3160 (HAL `inria-00073529`); equation numbers below are
+those printed in the report.
+
+Non-dimensionalise the compressible Euler equations with a reference Mach
+number `M* = u*/a*` (RR-3160 eq. 7) to get the system eq. (8) with the state law
+eq. (9), then expand every variable in powers of `M*`. Collecting terms:
+
+| order | result | equation |
+|---|---|---|
+| `1/M*²` | `∇p₀ = 0` | (10) |
+| `1/M*` | `∇p₁ = 0` | (11) |
+| `0` | the order-0 Euler system | (12.a–c) |
+
+RR-3160 p. 5 draws the conclusion directly:
+
+> *"The order `1/M*²` and `1/M*` equations imply that the pressure is constant
+> in space up to fluctuations of order `M*²`. Thus we may write:
+> `p(x,t) = P₀(t) + M*² p₂(x,t)`."*
+
+and the order-0 system reduces to the incompressible Euler equations, eq. (13).
+
+The *discrete* system does not inherit that scaling. RR-3160 **Proposition 3.1**:
+
+> *"The solutions of the discrete Euler equations (14) support pressure
+> fluctuations of order `M*`:*
+> &nbsp;&nbsp;&nbsp;&nbsp;`p(x,t) = P₀(t) + M* p₁(x,t)`&nbsp;&nbsp;&nbsp;&nbsp;**(24)**"
+
+and p. 12 states the consequence we measure:
+
+> *"Therefore, on a fixed mesh (δ = constant), we cannot recover the correct
+> scaling of the pressure with the Mach number. … Moreover the ratio between the
+> numerical pressure fluctuations and the exact ones will increase as the Mach
+> number goes to zero."*
+
+RR-3160 Fig. 2 shows this on a fixed 3114-node NACA0012 mesh. From the printed
+pressure extremes — `71.0919 / 73.5268` at `M∞ = 0.1`, `7138.77 / 7159.34` at
+`10⁻²`, `714244 / 714446` at `10⁻³` — the normalised fluctuation
+`(p_max − p_min)/p_min` is `3.42e-2`, `2.88e-3`, `2.83e-4`, a fitted exponent of
+**1.04**, i.e. `O(M)` and not `O(M²)`. Those three points are plotted alongside
+ours. RR-3160 Fig. 3 plots exactly the quantity this case measures,
+`(p_max − p_min)/p_max` against the inflow Mach number, and p. 14 reads: *"In
+perfect agreement with the theoretical predictions, it is easily checked that
+the pressure fluctuations are proportional to the Mach number. Thus the accuracy
+of the numerical results in the incompressible limit is very low and this
+accuracy deteriorates as the Mach number decreases."*
+
+**And the report predicts this specifically for a second-order scheme like
+ours.** RR-3160 p. 14, immediately after Fig. 3:
+
+> *"One way to recover a better accuracy could be to use an improved spatial
+> approximation. On figure 3 is also plotted the results obtained with a second
+> order MUSCL type scheme. Although, the previous theory does not strictly apply
+> to this case where the dissipative terms are of fourth order while the theory
+> has been performed for second order dissipative terms, it can be seen that the
+> pressure fluctuations still scale approximately with the Mach number and not
+> with its square. Therefore the use of second order schemes gives only a
+> marginal improvement with respect to the first order ones."*
+
+So the expected outcome for the HLLC + MUSCL scheme gated here is `q ≈ 1`, i.e.
+a **FAIL of A1**. The band is still set at the *correct* scaling `q = 2`, not at
+the expected one: a gate records what a correct solver must do, and a benchmark
+whose band is fitted to the known defect measures nothing. The remedy the report
+identifies is the **preconditioned dissipation** of its §4 — replacing Roe's
+`|A|Δq` by `P⁻¹|PA|Δq`, eq. (25) — which its Fig. 6 shows recovers `q = 2`
+exactly.
+
+> ### That prediction was not borne out, and this is what happened instead
+>
+> The paragraph above was written and committed **before** the sweep ran, and it
+> is left standing because a prediction is only worth anything if it is still
+> legible after the measurement. The measured exponent is
+> **`q = 2.0169`, inside the `q = 2` band — A1 PASSES**, at all three
+> resolutions (`q = 1.97 / 2.02 / 2.00` at `N = 32 / 64 / 128`). A2 passes too,
+> with `s = +0.011`: the velocity error is **flat** in Mach number, not growing
+> as `1/M`. The numbers are in [_Measured result_](#measured-result) below.
+>
+> **This is not evidence that the solver is low-Mach consistent, and the
+> benchmark says so with a number.** The reason is structural, and it is a
+> property of *this test*, not of the solver: the initial condition is
+> deliberately well prepared, so `Δp/p̄ = γM²` is already correct at `t = 0`, and
+> the vortex is a steady solution, so it stays correct. Any spurious `O(M)`
+> component is measured on top of that `O(M²)` pedestal and is invisible until it
+> exceeds it. Working that through (see
+> [_What A1 is and is not sensitive to_](#what-a1-is-and-is-not-sensitive-to-reported-not-gated))
+> bounds a spurious `C·M` mode at **`|C| ≲ 4.2e-4`** and puts the Mach number at
+> which such a mode would finally dominate the pedestal at **`M ≈ 3e-4`** —
+> about 10× below the lowest point run here, at ~10× the cost per point.
+> Supporting evidence that there is no systematic `O(M)` mode at this level: the
+> excess over the pedestal **changes sign** across the gated row, so it behaves
+> like truncation error on a smooth, well-resolved flow rather than a one-signed
+> mode.
+>
+> **Why the disagreement with RR-3160 Fig. 3 is not a contradiction.** Their
+> measurement is a *steady external* flow around a NACA0012 on an *unstructured*
+> mesh, iterated to steady state, with a stagnation point and a far-field
+> boundary. Ours is a smooth, fully periodic, *unsteady-but-steady-state-exact*
+> cellular vortex on a *uniform Cartesian* grid, run for 0.159 of a rotation,
+> with no boundary and no stagnation point. Those differ in mesh family,
+> boundary treatment, flow topology and integration length, and this benchmark
+> measured only one of them. It would be easy, and wrong, to write here that the
+> difference "is" the mesh family: the low-Mach behaviour of upwind schemes is
+> reported in the literature to depend on cell geometry, but **we did not read a
+> primary source for that claim in preparing this benchmark and do not cite one**,
+> and we did not run the controlled comparison that would settle it. It is
+> therefore recorded as an open question with a proposed follow-on, not as an
+> explanation.
+>
+> The preconditioning remedy of RR-3160 §4 remains the right follow-up, but the
+> honest justification for it has changed: it is no longer "our solver shows the
+> `O(M)` mode and preconditioning would fix it", it is "this configuration cannot
+> resolve whether our solver has the `O(M)` mode, and the configurations where
+> the mode is documented to appear are the ones to run next".
+
+**Provenance of this section.** The RR-3160 quotations and equation numbers above
+were transcribed on the branch this work continues from
+(`auto/cfd-efvm-low-mach-accuracy-gresho`), whose author states the report was
+read in full as HAL `inria-00073529`. They were **not independently re-read while
+making the measurement reported below**, so they carry that branch's authority,
+not a second reading's. The quantities actually gated here do not depend on the
+quotations being verbatim — `q = 2` for the continuous limit is standard
+low-Mach asymptotics — but the specific equation numbers and the Fig. 2 pressure
+extremes do.
+
+### Setup
+
+A 2D Taylor–Green cellular vortex on `[0, 2π]²`, fully periodic:
+
+```
+u = U₀ sin(kx) cos(ky),   v = −U₀ cos(kx) sin(ky),   k = 2π/L = 1,   U₀ = 1
+ρ = ρ₀ = 1
+p = p∞ + (ρ₀U₀²/4)(cos 2kx + cos 2ky),   p∞ = ρ₀U₀²/(γM²)
+```
+
+This velocity field is an **exact steady solution of the 2D incompressible Euler
+equations**: its vorticity `ω = 2U₀k sin(kx) sin(ky)` is a function of the
+streamfunction `ψ = (U₀/k) sin(kx) sin(ky)` (namely `ω = 2k²ψ`), so the nonlinear
+term is a pure gradient and the flow does not evolve. `p∞ = ρ₀U₀²/(γM²)` makes
+the reference Mach number exactly `M = U₀/a∞`, and makes the *initial* pressure
+fluctuation `Δp/p∞ = γM²` — the initial condition is "well prepared" in the
+sense of eq. (10)–(12), so any `O(M)` component at `t_final` was manufactured by
+the scheme. The pressure–velocity balance and the divergence-free condition are
+verified by finite differences in the binary's own unit tests, not assumed.
+
+Scheme: HLLC + MUSCL with the monotonized-central limiter + TVD-RK3, CFL 0.4,
+`t_final = 1.0` **the same at every Mach number** (that is what makes this an
+asymptotic test rather than five unrelated problems). `t_final = 1.0` is
+`1/(2π) ≈ 0.159` of the vortex-core rotation period `T_rot = 2π`.
+
+Sweep: `M ∈ {0.3, 0.1, 0.03, 0.01, 0.003}`. The gate is evaluated at the fixed
+grid `N = 64`; `N = 32` and `N = 128` are run as well, not gated, to show
+whether the measured exponents are a property of the scheme or of `N = 64`.
+
+### Bands, declared before the run (`asymptotic.toml`)
+
+| id | quantity | band | why |
+|---|---|---|---|
+| **A1** | exponent `q` in `Δp/p̄ ∝ M^q` | `1.8 ≤ q ≤ 2.2` | `q = 2` is RR-3160 eq. (10)–(12); `±0.2` is the fitted-order tolerance this repo already uses (`isentropic_vortex`) |
+| | | `q ≤ 1.5` ⇒ report **confirmed** Godunov `O(M)` mode | halfway between the predicted failure `q = 1` (eq. 24) and the correct `q = 2` |
+| **A2** | exponent `s` in `‖u − u_inc‖₂ ∝ M^s` | `s ≥ −0.2` | `s = 0` is bounded; `s = −1` is exactly the `1/M` growth of RR-3160 p. 12 |
+| | | `s ≤ −0.5` ⇒ report **confirmed** inverse-Mach growth | |
+| **A3** | worst relative `L2` velocity error | `≤ 0.5` | guards the degenerate pass: a scheme that annihilates the vortex has small pressure fluctuations and a flat error curve |
+
+---
+
+## Case 2 — the Gresho rotating vortex at low Mach (WITHHELD)
+
+> **WITHHELD: this case was not run.** Everything below — the initial condition,
+> its equation-numbered provenance, the cross-code reference and the four bands
+> G1–G4 — is **declared** and is committed in `gresho.toml`, and the initial
+> condition is verified against its governing equation by `cargo test`. No
+> number in this section is a measurement of this solver, and no verdict is
+> claimed for G1–G4. This is the **follow-on rung**, to be run by a separate
+> goal, for the reason given in [_What is in scope here_](#what-is-in-scope-here-and-what-is-not):
+> the four-level ladder to `N = 256` plus a Mach sweep to `10⁻³` costs far more
+> than case 1, and running it here would have cost case 1 as well — which is
+> exactly how the combined goal failed the first time, with both halves
+> unmeasured. The follow-on should run the **four-level ladder `N ∈ {32, 64,
+> 128, 256}` at `M_max = 0.1`** and the cross-code row at `N = 40`, and should
+> re-enable the Gresho path in `sweep.py` (deleted here, not hidden: see the
+> module docstring).
+
+### Reference, and an honest note about it
+
+The vortex is **P. M. Gresho and S. T. Chan, Int. J. Numer. Methods Fluids
+**11**(5):621–659 (1990)**, DOI
+[10.1002/fld.1650110510](https://doi.org/10.1002/fld.1650110510).
+
+**We could not read that paper.** Wiley returns HTTP 403; OpenAlex reports
+`oa_status: closed` with no repository copy; there is no OSTI/UCRL preprint. We
+say so rather than cite an equation number we did not see. Instead we take the
+initial condition, by equation number, from the earliest openly readable
+restatement we could actually read:
+
+> **F. Miczek, F. K. Röpke and P. V. F. Edelmann, "New numerical solver for
+> flows at various Mach numbers", *Astronomy & Astrophysics* **576**, A50
+> (2015)**, DOI
+> [10.1051/0004-6361/201425059](https://doi.org/10.1051/0004-6361/201425059),
+> §4 "Testbed: the Gresho vortex problem" — which credits Gresho & Chan (1990)
+> for the vortex and Liska & Wendroff (2003) for its first application to the
+> compressible Euler equations.
+
+and then **we verify it ourselves** rather than trusting the transcription: the
+binary's unit tests differentiate the pressure profile and check
+`dp/dr = ρ u_φ²/r` on every branch, check continuity at both branch joins, and
+check that `M_max` really is attained at `r = 0.2`. If the formulae below were
+mis-transcribed, `cargo test` fails rather than every number in this benchmark
+quietly shifting.
+
+On `[0,1]²` with periodic boundaries, `ϱ = ϱ₀ = 1`, vortex at `(0.5, 0.5)`,
+`r = √((x−0.5)² + (y−0.5)²)`:
+
+```
+           ⎧ 5r,       0   ≤ r < 0.2
+u_φ(r)  =  ⎨ 2 − 5r,   0.2 ≤ r < 0.4          (Miczek et al. §4, unnumbered)
+           ⎩ 0,        0.4 ≤ r
+
+           ⎧ p₀ + (25/2) r²,                                0   ≤ r < 0.2
+p(r)    =  ⎨ p₀ + (25/2) r² + 4(1 − 5r − ln 0.2 + ln r),    0.2 ≤ r < 0.4   (13)
+           ⎩ p₀ − 2 + 4 ln 2,                               0.4 ≤ r
+
+M(r)    =  u_φ(r) / √(γ p(r)/ϱ₀)              (Miczek et al. §4, unnumbered)
+p₀      =  ϱ₀ u²_φ,max / (γ M²_max) − 1/2     (14)
+```
+
+`u_φ,max = 1` at `r = 0.2`. The core `r < 0.2` is in solid-body rotation at
+`Ω = u_φ/r = 5`, so **one revolution is `T = 2π/5 = 1.2566370614…`** — the same
+physical duration as Miczek et al.'s `t = 1.0`, since they set `qᵣ = 0.4π xᵣ/tᵣ`.
+
+`γ = 1.4`. Miczek et al. do not state `γ` for this test; it enters the setup only
+through eq. (14) for `p₀` and through the Mach definition, so the low-Mach
+dynamics are insensitive to it. The choice is recorded rather than hidden.
+
+### Cross-code reference
+
+**Miczek et al. (2015) Table 1** — "Percentage of kinetic energy compared to the
+initial value after one revolution (t = 1.0) of the Gresho vortex", 40×40 cells,
+unlimited piecewise-linear MUSCL reconstruction, implicit ESDIRK34, advective
+CFL 0.5:
+
+| initial max. Mach | 10⁻¹ | 10⁻² | 10⁻³ |
+|---|---|---|---|
+| **not preconditioned** (Roe flux) | 94.47 | 74.52 | 49.24 |
+| preconditioned | 98.70 | 98.72 | 98.72 |
+| preconditioned (explicit RK3) | 97.70 | 97.74 | 98.31 |
+
+The "not preconditioned" row is the one comparable to this solver: a standard
+Godunov-type flux with no low-Mach correction.
+
+### Setup
+
+Four-level grid ladder `N ∈ {32, 64, 128, 256}` at `M_max = 0.1`, one revolution;
+plus the reference's own grid `N = 40` swept over the reference's own Mach
+numbers `M_max ∈ {0.1, 0.01, 0.001}`. Same scheme as case 1 (HLLC + MUSCL/MC +
+RK3, CFL 0.4).
+
+### Bands, declared before the run (`gresho.toml`) — declared, not evaluated
+
+| id | quantity | band | why |
+|---|---|---|---|
+| **G1** | `E_kin(T)/E_kin(0)` across the ladder | strictly increasing in `N` | the vortex is steady; refining must reduce the numerical dissipation |
+| **G2** | peak-speed retention across the ladder | strictly increasing in `N` | same, for the peak angular velocity the goal names |
+| **G3** | `E_kin(T)/E_kin(0)` at every `(N, M)` | `≤ 1 + 1e-9` | a scheme may dissipate a steady vortex but must never gain energy; Miczek et al. Fig. 3 shows central fluxes doing exactly that |
+| **G4** | retention at `N = 40`, `M = 0.1` | `0.78 … 1.00` | the reference loses 5.53 % over one revolution; we allow up to **four times** that loss. The factor of four is a declared judgement about the two schemes' differences — limited (MC) MUSCL + HLLC + explicit TVD-RK3 here, unlimited MUSCL + Roe + implicit ESDIRK34 there — fixed before the sweep, not fitted to the result |
+
+The Mach dependence of the cross-code retention is **reported, not gated**: a gate
+that demanded we reproduce the reference's degradation would penalise the solver
+for being better than the reference, which would be the wrong incentive.
+
+---
+
+## Where this benchmark is weak
+
+State these before reading the numbers. Items 1–4, 6–9 and 12 bear on the case-1
+result reported below; item 5 is about what is missing, and items 10–11 are the
+two that most limit what the PASS below may be cited for. The list is
+deliberately not in order of importance: **read 10 and 11 first.**
+
+1. **There is no exact compressible solution.** The Taylor–Green vortex is an
+   exact *steady* solution of the **incompressible** Euler equations. Run
+   compressibly it is only approximately steady, with the departure itself
+   `O(M²)`. Every number here is therefore "deviation from the incompressible
+   limit", not "error against an exact compressible solution". At `M = 0.3` that
+   `O(M²)` physical departure is ≈ 10 % of the signal and is **not** separated
+   out; at `M ≤ 0.03` it is negligible against what we measure. Because the
+   contaminated point is the *largest* Mach number, it is also the one with the
+   most leverage on a log–log fit over five decades — see item 8.
+2. **Time-step collapse at the lowest Mach numbers limits the achievable
+   physical time.** The explicit CFL condition is set by `|u| + a` with
+   `a = U₀/M`, so at fixed physical time the step count grows as `1/M`.
+   `t_final = 1.0` is deliberately short — `0.159` of a vortex-core rotation —
+   which is why this is a scaling test rather than a long-time integration. A
+   defect that only appears after many rotations would not be caught here.
+3. **Explicit time stepping means the cost grows as the inverse Mach number.**
+   The `M = 0.003` run takes ~100× the steps of the `M = 0.3` run for the same
+   physical time. This is a property of the method, not of the benchmark, and it
+   is the same economics that motivates a preconditioned or implicit low-Mach
+   path. It also bounds how far down in Mach this benchmark can usefully go, and
+   it is why `--max-secs` exists.
+4. **Serial, uniform, structured, 2D.** Nothing here exercises AMR, MPI-rank
+   periodic exchange, p4est forests, viscous terms, or three-dimensional flow.
+5. **The cross-code half of the planned benchmark is missing.** Case 1 is an
+   *analytical* test: it checks the solver against an asymptotic expansion, not
+   against another code's numbers. The cross-code comparison that would have
+   put a second, independent kind of evidence under the same conclusion is case
+   2, and case 2 was not run. Until the follow-on runs, nothing here is
+   cross-code evidence.
+6. **A single limiter and flux.** `minmod`/`rusanov` are selectable in the
+   config but are not swept; the measured exponents are for the HLLC + MC
+   combination. Guillard & Viozat's analysis is carried out for second-order
+   dissipative terms and they note (p. 14) that it "does not strictly apply" to
+   a MUSCL scheme, whose dissipation is fourth order — they observe the `O(M)`
+   scaling survives anyway, but our agreement with them is therefore an
+   empirical agreement, not an instance of a theorem.
+7. **One exponent, five points, one grid.** `q` is a least-squares slope through
+   five `(M, Δp/p̄)` pairs at `N = 64`. The two ungated resolutions (`N = 32`,
+   `N = 128`) are reported alongside precisely so that a reader can see whether
+   `q` is a property of the scheme or of `N = 64`; they are not an independent
+   confirmation, since they share the scheme, the mesh family and the code.
+8. **The fit is not robust-weighted.** A single bad point moves `q`. The
+   per-Mach table is printed in full so the fit can be re-derived or re-fitted
+   by hand from the committed records, and `sweep.py --merge-only` re-evaluates
+   every band from the raw JSONL independently of the Rust binary's own gate —
+   a disagreement between the two shows up rather than passing silently.
+9. The implementation and this harness were produced with AI assistance. The
+   checks available are: the initial conditions verified against their governing
+   equations by the binary's unit tests, the independent re-evaluation of every
+   band by `sweep.py` from the raw records, the primary-source equation numbers
+   above, and review. That is not a claim of broad solver verification.
+
+10. **THE LOAD-BEARING WEAKNESS: A1 passed, and its reach is ~`M = 3e-4`.** The
+   gated quantity is the *total* pressure fluctuation, and this initial
+   condition is well prepared, so the correct `O(M²)` scaling is present at
+   `t = 0` and the flow is steady. A1 therefore measures a spurious `O(M)` mode
+   only once that mode exceeds the `γM²` pedestal. These numbers bound such a
+   mode at `|C| ≲ 4.2e-4` and put the cross-over at `M ≈ 3e-4`, ~10× below the
+   lowest point run. **A1's PASS means "no `O(M)` mode above that bound in this
+   configuration", not "this scheme is low-Mach consistent".** Anyone citing
+   this gate must carry that qualifier with it. The quantity that would be
+   sensitive without the pedestal — the excess over `γM²` — is reported but
+   deliberately **not** gated, because no band for it was declared before the
+   run and inventing one from these numbers is the band-fitting this benchmark
+   exists to refuse.
+11. **A pre-registered prediction of this benchmark was wrong.** The reference
+   section predicted `q ≈ 1` and a FAIL of A1; the measurement is `q = 2.02` and
+   a PASS. The prediction is left in place rather than quietly edited. What that
+   costs the benchmark is the main thing it thought it was testing: it does not
+   reproduce RR-3160 Fig. 3 on this solver, and it does not establish why,
+   because the configurations differ in mesh family, boundary treatment, flow
+   topology and integration length all at once. No single-cause explanation is
+   asserted here, and the controlled comparison that would isolate one was not
+   run.
+
+12. **One architecture.** All four reproductions are `aarch64-apple-darwin` on
+   the two Mac minis. There is no `x86_64-linux` reproduction of these digits,
+   so nothing here separates a property of the scheme from a property of this
+   target's `libm` (the initial condition is built from `sin`/`cos`, which are
+   not bit-specified across platforms). A Linux re-run is a FOLLOWUP, not a
+   claim made here.
+
+Membership, references and bands for the whole set are declared in
+[`validation/manifest.toml`](../../validation/manifest.toml);
+[`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+
+---
+
+<!-- SWEEP:BEGIN - generated by sweep.py; edit the prose outside this block -->
+
+## Measured result
+
+Run on: Elizabeths-Mac-Mini (aarch64-macos). 15 runs, 128,811 RK3 steps total, 20.1 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
+
+**Scope: case 1 only.** Case 2 (the Gresho rotating-vortex ladder) is declared in `gresho.toml` and was **not run** — see [_Case 2 ... WITHHELD_](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld).
+
+### Case 1 - low-Mach asymptotic scaling (Taylor-Green, periodic)
+
+![case 1](plots/asymptotic.png)
+
+Gated row: group `gated`, N = 64, t_final = 1, identical at every Mach number.
+
+| M | dp/p at t=0 | dp/p at t_final | L2 velocity error | Ekin(T)/Ekin(0) | RK3 steps | wall s | host |
+|---|---|---|---|---|---|---|---|
+| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 77.0 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 22.7 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 7.6 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.1 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 0.7 | Elizabeths-Mac-Mini (aarch64-macos) |
+
+Wall times are **not** comparable across hosts and were measured under contention from other fleet jobs; they are reported for cost, not performance.
+
+**On hosts.** `sweep.py` fans the 15 shards across both minis via `mac-run --host auto`; which mini a shard lands on is whatever was free. The committed records are run 4's, and run 4 happened to be placed entirely on **mini-1** because mini-2 was saturated by other fleet jobs at dispatch. Runs 1-3 were split across **both** minis — see the reproduction table below — and every physics field agreed bit-for-bit between the split runs and the single-host one. That is a real, if narrow, piece of evidence: this measurement is invariant to which of the two minis it ran on. It is **not** cross-architecture evidence; all four runs are `aarch64-apple-darwin` and no `x86_64-linux` reproduction of these digits exists (see the weakness list).
+
+- **A1** pressure-fluctuation exponent `q` in `dp/p ~ M^q`: measured **2.0169**, band [1.8, 2.2] -> **PASS**
+- **A2** velocity-error exponent `s` in `L2(u) ~ M^s`: measured **0.0112**, requires `s >= -0.2` -> **PASS**
+- **A3** worst relative L2 velocity error 1.3688e-02, limit 0.5 -> **PASS**
+
+#### What A1 is and is not sensitive to (reported, not gated)
+
+A1 fits the **total** fluctuation `(p_max - p_min)/p̄`. This initial condition is deliberately *well prepared*: at `t = 0` that quantity is exactly `γM²`, so the physically correct `O(M²)` scaling is already present before a single step is taken, and because the vortex is a steady solution it stays. A spurious `O(M)` component is therefore measured on top of an `O(M²)` pedestal, and A1 can only see it once it exceeds that pedestal. The table below removes the pedestal.
+
+| M | dp/p at t=0 (= γM²) | dp/p at t_final | excess | excess / γM² | implied bound on C |
+|---|---|---|---|---|---|
+| 0.003 | 1.2539e-05 | 1.1300e-05 | -1.2396e-06 | -0.0989 | 4.15e-04 |
+| 0.01 | 1.3933e-04 | 1.4577e-04 | +6.4425e-06 | +0.0462 | 6.47e-04 |
+| 0.03 | 1.2539e-03 | 1.2771e-03 | +2.3208e-05 | +0.0185 | 7.77e-04 |
+| 0.1 | 1.3933e-02 | 1.4214e-02 | +2.8102e-04 | +0.0202 | 2.82e-03 |
+| 0.3 | 1.2539e-01 | 1.2595e-01 | +5.5215e-04 | +0.0044 | 1.85e-03 |
+
+**The excess is not even of one sign across the gated row**, so no exponent is fitted to it. That is itself the finding: the deviation from the well-prepared `γM²` pedestal is not a systematic `O(M)` mode here, it is at the level of this scheme's own truncation error on a smooth, well-resolved flow, and it changes sign.
+
+**How much power A1 has, from these numbers.** A spurious mode of amplitude `C·M` (RR-3160 eq. 24) measured against a `γM²` pedestal appears as a relative deviation `C/(γM)`. Attributing the *whole* observed deviation to such a mode bounds `C` at each Mach number (last column); the tightest is **|C| ≲ 4.15e-04**. The same algebra puts the cross-over, where such a mode would finally overtake the pedestal, at `M ≈ C/γ ≈ 3.0e-04` — roughly 10× below the lowest Mach number run here, at ~10× the cost per point, since the step count goes as `1/M`. **So A1 passing is a real measurement with a quantified reach, not a demonstration that this scheme is low-Mach consistent in general.**
+
+**Case 1 overall: PASS** 
+
+#### Is the exponent a property of the scheme, or of N = 64? (not gated)
+
+A fit over a shorter Mach range is not the same measurement as the gated one, so the range each row was fitted over is given explicitly.
+
+| N | Mach numbers fitted | fitted q | fitted s | worst L2 velocity error |
+|---|---|---|---|---|
+| 32 | 0.3, 0.1, 0.03, 0.01, 0.003 (same range) | 1.9700 | -0.0168 | 2.6966e-02 |
+| 64 (gated) | 0.3, 0.1, 0.03, 0.01, 0.003 | 2.0169 | 0.0112 | 1.3688e-02 |
+| 128 | 0.3, 0.1, 0.03, 0.01, 0.003 (same range) | 2.0016 | 0.1162 | 1.1576e-02 |
+
+<!-- SWEEP:END -->
+
+## Reproduction, and what was corrected after the first run
+
+The 15-run sweep has now been measured **four times, on four different bases**,
+and the physics has not moved once. Every re-run was forced by the base changing
+under the branch — `main` moved four times during this work, because other agents
+were landing into the same repo — and none was done for reassurance.
+
+| run | base it was measured on | core-minutes | physics |
+|---|---|---|---|
+| 1 | the predecessor branch's tree (`auto/cfd-efvm-low-mach-accuracy-gresho`) | 19.4 | — |
+| 2 | a `main` carrying the CFL unification + the conservative viscous energy flux | 18.3 | bit-identical to run 1 |
+| 3 | `origin/main` `4ee8a36` (adds `cfd_solver::positivity`, `cfd_output::residual`) | 20.1 | bit-identical to run 2 |
+| 4 | `origin/main` `3d62e40` — **the base this branch actually ships on** (adds `cfd_output::movie`, `bench_billig_standoff`, `bench_sedov_blast`, `bench_oblique_shock`, and makes `field_amr` a non-optional dependency) | 20.1 | bit-identical to run 3 |
+
+Run 2 is the one that mattered most: it was forced by two landed changes that
+**do** touch the time-step estimate (`cfl_system` / `cfl_generic_system` now
+share one formula, see
+[bench_cfl_consistency](../bench_cfl_consistency/README.md), plus a conservative
+viscous energy flux), so the committed numbers genuinely could not be assumed to
+survive it. Runs 3 and 4 picked up only **opt-in** plugin modules that no
+schedule in this benchmark installs, plus other benchmarks' example files; there
+`git diff --stat <old> <new> -- crates/` was checked first and showed the solver
+untouched, so no movement was expected — and the expectation was then measured
+instead of asserted, which is the only reason it is reportable.
+
+**Run 4 is the one to read, because it is the only one measured on the tree this
+branch ships.** All 15 records came back bit-identical in physics to the
+committed ones: 255 fields compared key by key across the 15 files, i.e. every
+one of `mach`, `n`, `t_final`, `t_reached`, `steps`, `dp_rel`,
+`dp_rel_initial`, `vel_l2_err`, `ke_ratio`, `umax_ratio`, `rho_min`, `rho_max`,
+`truncated` **and the full `ke_history` series**, with zero mismatches. Only
+`wall_s` and the host assignment moved. `plots/asymptotic.png` regenerated
+**byte-identically** in every re-run, and `sweep.py --merge-only` re-derives
+`q = 2.0169`, `s = +0.0112` and worst `L2 = 1.3688e-2` from the committed
+records alone, without the Macs and without the binary's own gate. The benchmark
+is inviscid on a uniform structured mesh, so none of the landed changes has a
+path into it; that is now measured four times rather than argued.
+
+**Core-minutes are not a stable quantity here and should not be read as one.**
+19.4 / 18.3 / 20.1 / 20.1 across the four runs is contention on the Macs,
+nothing else — runs 3 and 4 were each dispatched while eight other fleet jobs
+held all eight slots. The step count is the stable cost measure: **128,811 RK3
+steps**, identical in every run.
+
+### A cost figure that was wrong, and is corrected here
+
+Run 2's write-up stated, in `README.md`, `validation/manifest.toml` and
+`validation/run.sh`, that **"1038 s"** of the sweep was spent in the two lowest
+Mach numbers at `N = 128`. That number is not supported by the records it was
+committed alongside: summing `wall_s` over those two runs in run 2's
+`results/*.jsonl` gives **884 s**, against a 1098 s total. It is corrected to
+the directly measured figure from run 4 — **979 s of 1208 s, i.e. 81 % of the
+whole sweep in two of its fifteen runs** — which is the real point the number
+was there to make, and which the `1/M` step-count scaling predicts. The
+erroneous figure is recorded here rather than quietly replaced. (Being a wall
+clock, it moves with contention like the core-minute total: 884 s / 949 s /
+979 s over runs 2-4. The fraction of the sweep it represents, ~80 %, is the
+stable part of the claim.)
+
+### A claim that was wrong, and is corrected on the record
+
+The first draft of this work exempted the gate from `validation/run.sh` and
+wrote, in both `validation/manifest.toml` and `run.sh`, that the reason was that
+*"its declared and reproduced result is a FAIL ... this gate is red by design
+until a low-Mach-corrected flux or preconditioning lands."*
+
+**That sentence was never true of the measurement.** It was written from this
+benchmark's own pre-run prediction — the same prediction recorded above as not
+borne out — and it survived into the registry prose after the sweep returned a
+PASS. A reader of `run.sh` would have come away believing this repo had measured
+the Guillard & Viozat `O(M)` pressure mode on this solver. It has not.
+
+The exemption itself is kept, because it has a real and separate basis, now
+stated: the binary deliberately **refuses to gate a subset** (a
+`--group`/`--mach`/`--n` filter prints `PARTIAL` and returns with no verdict, so
+an incomplete sweep cannot acquire one), so the self-gating invocation is the
+whole 15-run declared set — a measured 20.1 core-minutes, 979 s of it (81 %) in
+the two lowest Mach numbers at `N = 128` alone — against ~8 min for the heaviest
+gate `run.sh` currently carries. It also writes its records into the committed
+`results/` tree. So it is exempt on **cost**, not on a verdict, and
+`bench_carbuncle` and this benchmark are now exempt for explicitly different
+reasons rather than one borrowed one.

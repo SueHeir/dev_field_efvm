@@ -47,20 +47,27 @@
 # P4EST_PREFIX=~/.local/p4est-validation), because the Macs have no p4est.
 #
 # MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
-# what validation/run.sh runs -- with FOUR declared exceptions, each carrying
+# what validation/run.sh runs -- with FIVE declared exceptions, each carrying
 # `run_by_run_sh = false` and its own reasoning in its entry:
 #   `carbuncle`          -- its reproduced result deliberately contains FAILs and
 #                           every case exits 0 so that a FAIL is evidence rather
 #                           than a harness error.
 #   `stokes_first`       -- see its own entry.
 #   `bench_sedov_blast`  -- see its own entry.
+#   `low_mach_asymptotic_scaling`
+#                        -- exempt on COST ALONE, not on a verdict: its result is a
+#                           PASS and the binary exits 0, but the binary refuses to
+#                           gate a subset, so the self-gating invocation is the
+#                           whole 15-run declared set (~20 core-minutes, 128811
+#                           RK3 steps) and it writes into the committed results/
+#                           tree. See its own entry.
 #   `billig_standoff_m6` -- its reproduced result is WITHHELD and `graph` exits 0
 #                           on a WITHHELD for the same reason, so running it here
 #                           would print "ALL VALIDATIONS PASSED" over a benchmark
 #                           that reported no number. It also needs one Mac mini,
 #                           ~1 h of wall clock and $BENCH_PYTHON.
-# `carbuncle` and `billig_standoff_m6` are also recorded by run.sh from the other
-# side. No other entry may set that flag without the same kind of argument. It is NOT an index of the whole test
+# `carbuncle`, `billig_standoff_m6` and `low_mach_asymptotic_scaling` are also
+# recorded by run.sh from the other side. No other entry may set that flag without the same kind of argument. It is NOT an index of the whole test
 # suite: `cargo test --workspace` also runs ordinary correctness tests, including
 # crates/test_cfd/tests/p4est_{cutcell,euler,muscl,regrid}.rs. Those are real
 # assertions but they are developer tests, not entries here -- p4est_euler,
@@ -460,6 +467,63 @@ checks = [
 ]
 measured = "WITHHELD. Six cases, ONE mac-run job, ONE host: Elizabeths-Mac-Mini-2 (aarch64-macos), release, six-way, 2026-12-05; MAC_RUN_HOST is in every case CSV row and every case JSON. Ladder Delta/R = 0.6369 / 0.5532 / 0.6067 / 0.5827 at R/dx = 10 / 20 / 40 / 80 against Billig's 0.4395: NOT MONOTONE, so no observed order and no Richardson limit exist (both nan) and NOTHING was compared to the correlation. The reason is a measured carbuncle. Roughness over each case's own measured locator floor: 1.27x, 3.61x, 4.26x, 32.49x (floor 0.085, 0.129, 0.136, 0.128 cells -- flat, as it should be); front asymmetry 1.2e-6, 0.043, 2.762, 7.016 cells against the fixed 0.5-cell tolerance. The two finest rungs are CARBUNCLE SUSPECT, onset between 40 and 80 cells/D at M = 6, which is the same band bench_carbuncle independently measured at M = 10 and M = 20 with a different metric. R/dx = 80 additionally hit its 3600 s hard wall cap at 9.9 of the required 10 flow-throughs (25964 steps) and is recorded UNSTEADY/CUT-SHORT -- 'cut short' and not 'limit cycle', because with no post-floor record nothing was measured about decay; it would have been WITHHELD on the carbuncle at any wall clock. The +32.58% finest-grid deviation in the table is the deviation of a CARBUNCLED field and is not a result. Scheme cross-checks at R/dx = 40: rusanov_fo +39.74%, clean and unflagged; hllc_fo +38.06%, carbuncle-flagged; hllc_muscl NON-PHYSICAL (negative or non-finite state), no case row written at all -- the same failure bench_carbuncle records for MUSCL + ghost-cell IBM at M >= 10, here reproduced at M = 6. Per-rung wall times 7.1 / 68.9 / 732.4 / 3600(cap) s."
 weakness = "Fifteen, numbered 0-14 and listed in full in examples/bench_billig_standoff/README.md 'Where this is weak'; the load-bearing ones. (0) ONE MACH NUMBER, so this is a point and not a trend: Billig's claim is a curve over Mach number and a single M = 6 rung cannot test its Mach dependence at all. M = 3, 4, 8 and 10 and the shock-shape comparison were CUT after the 30-case form of this benchmark failed to finish and produced no verdict for any Mach number; README 'What was cut, and why it is the next rung' says what was dropped and why each is next. (1) The reference is a correlation and not even a first-hand one: Eq. (3) is Ambrosio & Wortman's fit reprinted by Billig, so this is two steps removed from any shock photograph, and their own paper could not be obtained. (2) The +/-5% band is BRACKETED BY the paper, not quoted FROM it: Billig states no numeric accuracy, so 5% is placed between his 0.9-1.5% agreement with Hayes/Serbin on R_c/R and the 9.1% shape-ordinate excursion (1.64 -> 1.49) he calls 'relatively unimportant'. (3) HALF OF BILLIG'S NOTE IS UNTESTED, and it is the half that is actually his: Eq. (1) the shape hyperbola and Eqs. (4)-(5) the vertex curvature are not exercised and Eq. (5) is not even implemented, so a PASS here could only ever have meant 'agrees with the Ambrosio-Wortman standoff fit as reprinted by Billig'. (4) The carbuncle DETECTOR has a thin margin: at R/dx = 20 the solution's own roughness is already 3.61x the measured floor against a flag at 5x, a factor of 1.4, so a weak carbuncle at that resolution would not be separated. (5) The measured floor rests on ONE modelling step -- the synthetic front's SHAPE is a tanh, chosen because it makes the thickness recoverable in closed form from the measured peak slope; the jump, thickness and geometry are all measured, the shape is not. (6) The R/dx = 80 wall cap is DELIBERATELY UNDER-SIZED (3600 s against an extrapolated ~7800 s need) so the benchmark fits one sitting; the consequence is recorded as UNSTEADY/WITHHELD, not smoothed over. (7) Staircased ghost-cell IBM: the wall is represented at cell granularity, so the standoff -- itself only a fraction of a body radius, ~4-6 cells at R/dx = 10 -- is a first-order-accurate measurement, which is exactly why the gated quantity is the Richardson limit. (8) Perfect gas and inviscid, one freestream state, 2-D, cylinder only; nothing here tests wall heat flux, skin friction, real-gas standoff reduction, or the sphere half of Billig's note. (9) Transverse boundaries are zero-gradient SupersonicOutflow at +/-3R, so the front beyond |y| ~ 2R is not converged. (10) Results are aarch64/macOS from one Mac mini; every CSV row and every JSON records host and target, and `graph` refuses to publish a mixed-host ladder. (14) ONE number in data/ is a TRANSCRIPTION and not a measurement: the hllc_muscl cross-check wrote no case row (it went non-physical and exited first), so its outcome lives in the tracked data/status_m6_r40_hllc_muscl.txt, carried over from the original sweep's own harvest because that run's log is .gitignored and was lost with the worktree, and two attempts to re-run the single case on mini-2 were killed while queued. Everything ELSE in data/ regenerates byte-identically from the committed case CSVs and JSONs -- verified by running `sweep.py graph` on a clean checkout, which is how the hole was found in the first place."
+
+[[validation]]
+id = "low_mach_asymptotic_scaling"
+mode = "full"
+kind = "cargo-bin"
+example = "bench_low_mach"
+command = "cargo run --release -p dev_field_efvm --bin bench_low_mach -- examples/bench_low_mach/asymptotic.toml"
+# THE SECOND OF THE TWO ENTRIES validation/run.sh DOES NOT RUN, and the reason is
+# COST, not a verdict. An earlier draft of this entry justified the exemption by
+# saying its result was a FAIL that would wedge a `set -e` script red forever.
+# That was written from the benchmark's PRE-RUN PREDICTION and is FALSE as a
+# statement about the measurement: the result is a PASS and the binary exits 0.
+# What actually keeps it out is the shape of the run. The binary refuses to gate a
+# subset -- a `--group`/`--mach`/`--n` filter prints PARTIAL and returns without a
+# verdict, deliberately, so that an incomplete sweep cannot acquire one -- so the
+# self-gating invocation above is the ENTIRE declared set: 15 runs, 128811 RK3
+# steps, a MEASURED 20.1 core-minutes on aarch64 (979 s of that 1208 s -- 81 % of
+# the whole sweep -- in the two lowest Mach numbers at N = 128 alone, because
+# explicit stepping costs ~1/M; an earlier draft put that figure at 1038 s, which
+# the records it shipped with do not support -- they give 884 s -- and which is
+# corrected here and kept as an erratum in the README), against
+# ~8 min for the heaviest gate run.sh currently has. It also writes its records
+# into examples/bench_low_mach/results/, i.e. into the committed tree. Run it on
+# demand instead, and cap it:
+#   examples/bench_low_mach/sweep.py --max-secs 1800   # 15 shards, both Macs
+#   examples/bench_low_mach/sweep.py --merge-only      # re-gate + re-plot only
+# sweep.py re-derives every band from the committed results/*.jsonl independently
+# of the binary, so the verdict is checkable without paying for the sweep.
+run_by_run_sh = false
+tier_of_evidence = "analytical"
+reference = "Guillard & Viozat, INRIA RR-3160 (1997) = Computers & Fluids 28(1):63-86 (1999), DOI 10.1016/S0045-7930(98)00017-6, read in full as RR-3160 (HAL inria-00073529). Asymptotic expansion of the non-dimensional Euler system (eq. 7-9) in the reference Mach number: eq. (10) grad p0 = 0 and eq. (11) grad p1 = 0 give the continuous scaling p(x,t) = P0(t) + M^2 p2(x,t) (p.5, after eq. 12), with the order-0 system reducing to incompressible Euler (eq. 13). Proposition 3.1 / eq. (24) shows a Godunov/Roe discretisation instead supports p(x,t) = P0(t) + M p1(x,t), and p.12 states the consequence on a fixed mesh: 'we cannot recover the correct scaling of the pressure with the Mach number ... the ratio between the numerical pressure fluctuations and the exact ones will increase as the Mach number goes to zero'. RR-3160 p.14 extends the same observation to a second-order MUSCL scheme ('the pressure fluctuations still scale approximately with the Mach number and not with its square'), which is the scheme gated here. The flow is a fully periodic 2D Taylor-Green vortex, an exact STEADY solution of the INCOMPRESSIBLE Euler equations, well prepared so the initial pressure fluctuation is exactly gamma*M^2; the binary's unit tests verify that by differentiating p against -rho(u.grad)u rather than assuming it."
+checks = [
+  "A1: fitted exponent q in dp/p ~ M^q lies in [1.8, 2.2] over M = 0.3, 0.1, 0.03, 0.01, 0.003 at fixed N = 64 (q = 2 continuous, q = 1 the Godunov failure of eq. 24); q <= 1.5 is additionally reported as the CONFIRMED O(M) mode",
+  "A2: fitted exponent s in L2(u - u_incompressible) ~ M^s satisfies s >= -0.2 (bounded, not 1/M growth); s <= -0.5 is additionally reported as CONFIRMED inverse-Mach growth",
+  "A3: worst relative L2 velocity error <= 0.5 (guards the degenerate pass where a scheme annihilates the vortex, which would show small pressure fluctuations and a flat error curve)",
+]
+# THE BAND IS THE CORRECT SCALING, NOT THE EXPECTED ONE. q = 2 is what a
+# low-Mach-consistent scheme must deliver. RR-3160 predicts q ~ 1 for this
+# scheme, i.e. it predicts A1 will FAIL, and the band was still declared and
+# committed at q = 2 BEFORE the sweep ran. A band fitted to a known defect
+# measures nothing. Do not narrow it to the measured value.
+measured = "PASS, with a bounded reach. Gated row: group 'gated', N = 64, t_final = 1.0 identical at every Mach, M = 0.3/0.1/0.03/0.01/0.003. A1 fitted exponent q = 2.0169 in [1.8, 2.2] -> PASS; the band value q = 2 was NOT reached by narrowing -- the pre-run prediction recorded in the README was q ~ 1 and a FAIL, and it was NOT borne out. A2 s = +0.0112, requires s >= -0.2 -> PASS: the velocity error is flat in Mach (1.17e-2 / 1.15e-2 / 1.09e-2 / 9.56e-3 / 1.37e-2 at the five Mach numbers), not the 1/M growth RR-3160 p.12 predicts. A3 worst relative L2 velocity error 1.3688e-2 <= 0.5 -> PASS. Ungated robustness rows agree that this is a property of the scheme and not of the gated grid: q = 1.9700 / 2.0169 / 2.0016 and s = -0.0168 / +0.0112 / +0.1162 at N = 32 / 64 / 128, all over the same five Mach numbers. 15 runs, 128811 RK3 steps, 20.1 core-minutes, aarch64-apple-darwin; per-run records in examples/bench_low_mach/results/*.jsonl carry host and arch. HOSTS: sweep.py fans the shards across both minis via mac-run --host auto, and the COMMITTED records are from a run that landed entirely on mini-1 because mini-2 was saturated by other fleet jobs at dispatch; earlier reproductions were split across BOTH minis and agreed bit-for-bit, so the measurement is invariant to which mini it ran on. NOT cross-architecture: all four runs are aarch64-apple-darwin and no x86_64-linux reproduction of these digits exists. MEASURED FOUR TIMES, ON FOUR DIFFERENT BASES, every time because main had moved under the branch (other agents were landing into the same repo) and never for reassurance: (1) the predecessor branch's tree; (2) a main that had landed the CFL unification and the conservative viscous energy flux, both of which DO touch the time-step estimate -- the one re-run where the committed numbers genuinely could not be assumed to survive; (3) origin/main 4ee8a36, adding cfd_solver::positivity and cfd_output::residual; (4) origin/main 3d62e40, THE BASE THIS ENTRY SHIPS ON, adding cfd_output::movie, three other benchmarks' example files, and field_amr as a non-optional dependency. For (3) and (4), `git diff -- crates/` was checked first and showed the solver untouched, so no movement was expected -- it was measured anyway rather than asserted, which is the only reason the agreement is reportable. ALL 15 RECORDS CAME BACK BIT-IDENTICAL IN PHYSICS EVERY TIME -- in runs 3 and 4 that was checked as 255 fields compared key by key across the 15 files, every gated and ungated field including the full ke_history series, zero mismatches -- with only wall_s and the host assignment moving. plots/asymptotic.png regenerated BYTE-IDENTICALLY in every re-run and sweep.py --merge-only re-derives q, s and the worst L2 error to the digits above from the committed records alone, without the Macs and without the binary's own gate. The core-minute total has read 19.4 / 18.3 / 20.1 / 20.1 across the four runs; that is contention on the Macs (runs 3 and 4 were each dispatched while eight other fleet jobs held all eight slots) and NOT a property of the benchmark -- the stable cost measure is the 128811 RK3 steps, identical in every run."
+weakness = "THE PASS HAS A QUANTIFIED REACH AND MUST NOT BE CITED WITHOUT IT. A1 gates the TOTAL fluctuation (p_max-p_min)/p_bar, and this initial condition is deliberately well prepared, so dp/p = gamma*M^2 is already exactly right at t = 0 and the Taylor-Green vortex is a steady solution, so it stays right. A spurious O(M) mode is therefore measured on top of an O(M^2) pedestal and is invisible until it exceeds it. Attributing the whole measured deviation from the pedestal to such a mode bounds its coefficient at |C| <= 4.2e-4, and the cross-over where it would finally dominate is M ~ 3e-4, about 10x below the lowest Mach run here at ~10x the cost per point. So A1 PASS means 'no O(M) pressure mode above that bound in THIS configuration', NOT 'this scheme is low-Mach consistent'. Corroborating that there is no systematic mode at this level: the excess over the pedestal CHANGES SIGN across the gated row (-9.9%, +4.6%, +1.9%, +2.0%, +0.4% of gamma*M^2), behaving like truncation error on a smooth well-resolved flow rather than a one-signed mode. The excess is reported but deliberately NOT gated, because no band for it was declared before the run. This benchmark therefore does NOT reproduce RR-3160 Fig. 3 on this solver and does NOT establish why: their case is a steady external flow around a NACA0012 on an UNSTRUCTURED mesh iterated to steady state with a stagnation point and a far-field boundary, ours is a smooth fully periodic cellular vortex on a UNIFORM CARTESIAN grid run for 0.159 of a rotation with no boundary and no stagnation point -- four differences at once, and the controlled comparison that would isolate one was not run. The literature reportedly ties low-Mach upwind behaviour to cell geometry, but NO PRIMARY SOURCE FOR THAT WAS READ here and none is cited; it is an open question with a proposed follow-on, not an explanation. Further: no exact COMPRESSIBLE solution exists (the vortex is an exact steady solution of the INCOMPRESSIBLE equations, so every number is deviation from the incompressible limit, and at M = 0.3 an O(M^2) physical departure ~10% of signal is not separated out -- and that is the point with the most leverage on a log-log fit). t_final = 1.0 is only 0.159 of a core rotation, so a defect appearing after many rotations would not be caught. Explicit stepping makes cost grow as 1/M, which bounds how far down this can go. Serial, uniform, structured, 2D, one flux and one limiter (HLLC + MUSCL/MC); RR-3160 p.14 notes its second-order-dissipation analysis does not strictly apply to a MUSCL scheme. The RR-3160 quotations and equation numbers were transcribed on the predecessor branch auto/cfd-efvm-low-mach-accuracy-gresho and were NOT independently re-read while making this measurement. The cross-code half of the planned benchmark (the Gresho ladder) was NOT RUN, so nothing here is cross-code evidence."
+
+# NOT AN ENTRY: the Gresho rotating vortex (examples/bench_low_mach/gresho.toml).
+# The config, the initial condition, its equation-numbered provenance (Gresho &
+# Chan 1990, restated by Miczek, Roepke & Edelmann, A&A 576 A50 (2015) sec. 4),
+# the cross-code target (their Table 1) and four bands G1-G4 are all committed
+# and the initial condition is verified against dp/dr = rho u_phi^2/r by the
+# binary's unit tests -- but THE SWEEP WAS NOT RUN, so there is no measured
+# value and no verdict, and it is deliberately absent from this manifest rather
+# than present with an empty `measured`. It is the follow-on rung: a four-level
+# ladder N = 32/64/128/256 at M_max = 0.1 plus the reference's own N = 40 row,
+# which costs far more than the asymptotic case (the M = 1e-3 run takes ~1000x
+# the steps of the M = 1e-1 one). Splitting it off is what let the asymptotic
+# case be measured at all; running both in one goal is how the combined attempt
+# failed with neither half measured. See examples/bench_low_mach/README.md.
 
 # ── VERIFICATIONS: self-consistency gates, not physical validation ───────────
 # Real gates (non-zero exit on failure), but they compare dev_field_efvm to
