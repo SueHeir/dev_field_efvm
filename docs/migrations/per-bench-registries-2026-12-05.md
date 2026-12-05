@@ -130,7 +130,7 @@ graph, new manifest): all 15 example targets present in
 |---|---|---|
 | `isentropic_vortex_convergence` | L1 2.774181e-3 / 1.467073e-3, fitted 0.889 | identical |
 | `isentropic_vortex_muscl_convergence` | L1 2.122594e-4 / 4.820156e-5, fitted 2.064 | identical |
-| `poiseuille_channel` | relative L2 7.613e-4, wrong-mu control 3.661e-1 | 7.610e-4 — see "platform digits" below |
+| `poiseuille_channel` | relative L2 7.613e-4, wrong-mu control 3.661e-1 | 7.610e-4 — moved, see below (the one viscous gate in the smoke set) |
 | `sod_exact_convergence` | L1 1.070826e-2 / 6.782218e-3; both negative controls rejected | identical |
 | `periodic_advected_pulse` | fitted order 0.791, max mass drift 3.035e-14 | identical |
 | `poisson_mms` | fitted order 2.001, finest L2 1.004109e-4 | identical |
@@ -151,58 +151,62 @@ Reproduced exactly:
 | `sphere_drag_re20` | mini-2 | PASS. Cd 2.5413 vs 2.6095 (2.61%), ptp 2.57% | Cd 2.5402 (2.66%), ptp 2.65% (mini-2 recorded) |
 | `dkt_sedimentation` | mini-2 | PASS. draft 51%, kiss 3.53 cells, tumble 5.46d with overtake, max Mach 0.269 | draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286 (mini-1) |
 
-The whole four-gate sequence took 4797 s on mini-2. The three rows above the
-`isentropic_vortex`/`blast_waves` pair moved in their 3rd or 4th significant
-figure; the next section is about them.
+The whole four-gate sequence took 4797 s on mini-2. These three rows moved in
+their 3rd or 4th significant figure, and the next section is about why: they are
+viscous, and the viscous operator changed in the commit this branch is based on.
 
-### The digits that moved, and why they are not this branch's doing
+### The four gates whose numbers moved — and why it is `f8f318e`, not this branch
 
-#### Detail
+Four gates did not reproduce their recorded value to every digit:
+`poiseuille_channel`, `cylinder_drag_re20`, `sphere_drag_re20` and
+`dkt_sedimentation`. **Those are exactly the four VISCOUS gates in the set.**
+Every inviscid or elliptic gate reproduced its record to every printed digit,
+`blast_waves` included — a 51207-step reference run and several dozen printed
+digits, on its own record's host.
 
-Four gates did not reproduce the recorded value to every digit. None of the
-differences is attributable to this branch, and the reason is small and
-checkable: **`git diff f8f318e HEAD -- crates/` is two ADDED files**
-(`crates/cfd_solver/manifest.toml`, `crates/test_cfd/manifest.toml`) and nothing
-else; the example sources changed only in doc comments and two printed artefact
-paths; and twelve other gates -- including the most float-sensitive run in the
-set -- reproduced their records to every printed digit through the new example
-targets.
+The commit this branch is based on, `f8f318e`
+("cfd-efvm-viscous-energy-term-unit-only", merged 2026-12-05), rewrote the
+viscous energy flux: +443 lines in `crates/cfd_solver/src/lib.rs`, because the
+shear-work term `tau:grad u` was being discarded, so viscous heating was exactly
+zero on any parallel shear flow. Its diffstat is three files — the solver, a new
+unit-test module, and seven lines of the Poiseuille test — and **no manifest**.
+It did not re-run the validation set, and this restructure's re-run is the first
+full one since. So the recorded `measured` lines for the viscous gates were
+already stale when this branch started.
 
-* `poiseuille_channel`: relative L2 **7.613e-4** on elizabeth-hpc
-  (x86_64-linux, rustc 1.96.1) against the recorded **7.610e-4**, which was
-  measured on mini-1 (aarch64-darwin, rustc 1.100.x). Band 5e-3, so both are 6.5x
-  inside it, and the wrong-viscosity negative control reproduced exactly
-  (3.661e-1). This is the cross-platform last-digits case the set's manifest
-  header already anticipates.
-* The three immersed-boundary gates -- `cylinder_drag_re20`,
-  `sphere_drag_re20`, `dkt_sedimentation` -- all moved in their 3rd or 4th
-  significant figure when re-run on **mini-2**, by 0.45%, 0.04% and up to 5%
-  (the DKT tumbling separation) respectively. Every band held, and so did every
-  anti-transient plateau gate.
+| gate | recorded (pre-`f8f318e`) | re-measured | band | host |
+|---|---|---|---|---|
+| `poiseuille_channel` | relative L2 7.610e-4 | **7.613e-4** (control 3.661e-1 unchanged) | 5.0e-3 | elizabeth-hpc, x86_64-linux |
+| `cylinder_drag_re20` | Cd 5.6312 (0.93%), ptp 0.19%, Cl 0.0124 | **Cd 5.6564 (1.38%), ptp 0.16%, Cl 0.0129** | 5% / 2% | mini-2 |
+| `sphere_drag_re20` | Cd 2.5402 (2.66%), ptp 2.65% | **Cd 2.5413 (2.61%), ptp 2.57%** | 5% / 3% | mini-2 |
+| `dkt_sedimentation` | draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286 | **draft 51%, kiss 3.53 cells, tumble 5.46d, Mach 0.269** | 40% / 5 cells / 0.5d / 0.30 | mini-2 |
 
-  **This is not an arch or toolchain difference.** Both Macs are Apple M6 on
-  macOS 27.2.1 and both report `rustc 1.100.1 (20ddd0171 2026-11-25)`. And it is
-  not the restructure: no `crates/*/src` file changed, and `blast_waves` --
-  re-run on **mini-1**, which is its own record's host, and the most
-  float-sensitive gate in the set (a 51207-step reference run) -- reproduced
-  several dozen printed digits exactly through an example target.
+All four still PASS, every band untouched. The largest move is the DKT tumbling
+separation, 5.754d to 5.46d, which is a 5% change in a quantity gated at
+>= 0.50d — i.e. the gate has an order of magnitude of headroom there and the
+move does not threaten it, but it is the one a physics owner should look at,
+because adding the missing viscous heating is exactly the kind of change that
+would alter a two-particle wake interaction.
 
-  The honest reading is that these three gates have a **reproducibility floor
-  coarser than the digits recorded for them**, from something outside this
-  repository's diff (the cfd crates contain no `HashMap`/`HashSet` and no rayon,
-  so if the cause is iteration order or scheduling it is in FIELD/GRASS or the
-  host, not here). Each of the three fragments now carries the mini-2 numbers as
-  a marked cross-host observation beside the mini-1 record, rather than
-  overwriting it. A same-host base-vs-branch control for the cylinder gate was
-  queued on elizabeth-hpc (`qsub` 6869-series, label `efvm-cyl-control`) to
-  separate "host-specific" from "not reproducible run to run"; its outcome is a
-  follow-up, and nothing in this branch depends on the answer, because the
-  executed code is provably unchanged.
+**The restructure itself is numerically inert, and that was measured, not
+argued.** On one host (elizabeth-hpc), the base commit's `bin` target and this
+branch's `example` target, same source, same truncated config (2000 RK substeps
+so the control costs a minute instead of an hour):
 
-The recorded `measured` lines were NOT rewritten to the new host's numbers: the
-recorded values stay as the record, with the new observation noted beside them
-in the cylinder, sphere and DKT fragments, so that a later worker sees the
-spread instead of inheriting a silently moved number.
+* printed step traces **bit-identical** — `diff` of the two numeric traces is
+  empty;
+* identical verdict digits (Cd relative error 108.77%, ptp 23.62%, Cl 0.3524 —
+  a FAIL in both, correctly, because 2000 substeps is nowhere near the plateau
+  the real gate waits for).
+
+So compiling an example target instead of a bin target does not move a bit, and
+the four viscous gates moved because the physics under them changed.
+
+The recorded `measured` lines are deliberately **left in place** rather than
+overwritten, with the re-measured value, its host and this attribution annotated
+beside them in each of the four fragments. Refreshing the record for a landed
+physics change is a physics-owning edit, not something a structural PR should do
+quietly; it is written up as a follow-up.
 
 ## What this does NOT do
 

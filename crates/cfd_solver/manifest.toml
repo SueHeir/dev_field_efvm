@@ -73,7 +73,7 @@ checks = [
   "relative L2 of the velocity profile against the analytic parabola < 0.005",
   "NEGATIVE CONTROL: the same profile scored against a wrong viscosity (mu = 15 instead of 10) must exceed 10x that tolerance, so the metric genuinely resolves mu",
 ]
-measured = "relative L2 7.610e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS"
+measured = "relative L2 7.610e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS STALE AS OF f8f318e, RE-MEASURED 2026-12-05 by the per-bench registry split: relative L2 7.613e-4 (tol 0.005), wrong-mu control 3.661e-1 unchanged -- still PASS, no band touched. The numbers above were recorded BEFORE the viscous energy flux was rewritten in that commit (crates/cfd_solver/src/lib.rs, +443 lines: the shear-work term tau:grad u was being discarded, so viscous heating was exactly zero on a parallel shear flow). That commit did not re-run the set, and this is the first full re-run since; every gate that moved is a VISCOUS one and every inviscid or elliptic gate reproduced its record to every printed digit, including blast_waves' 51207-step reference. The restructure itself is numerically inert: on one host, the base commit's bin target and this branch's example target produced BIT-IDENTICAL step traces and identical verdict digits for this case. Host for the new value: elizabeth-hpc, x86_64-unknown-linux-gnu, release. The record above is deliberately left in place rather than overwritten -- refreshing the measured lines for the four viscous gates is a separate, physics-owning change."
 weakness = "One steady, laminar, fully-developed 1-D profile. It gates the viscous term and the no-slip wall, not turbulence, entrance effects or 3-D wall geometry."
 
 # --- per-bench registry keys (validation/collect.py) ---
