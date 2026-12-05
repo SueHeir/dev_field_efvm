@@ -148,8 +148,12 @@ with unit tests of their own:
 The bands above stayed here: the sink is generic machinery, a band is a claim
 about *this* discretisation. `examples/p4est_multirank` and
 `examples/restart_determinism` now use the same `cfd_solver::diagnostics`
-reductions, and every gate's printed output was captured before and after the
-move and compared row by row — see [`../VERIFICATION.md`](../VERIFICATION.md).
+reductions, and every gate's printed output and every result CSV was captured
+before and after the move and diffed: 19 CSVs at full `{:.17e}` and 15 stdout
+transcripts, all byte-identical, all exit codes unchanged. The raw evidence and
+the scripts that regenerate it are in
+[`harvest-proof/`](harvest-proof/README.md); the write-up is in
+[`../VERIFICATION.md`](../VERIFICATION.md).
 
 ## Results
 

@@ -229,9 +229,7 @@ impl Results {
             if verdict { "PASS" } else { "FAIL" }
         );
         if self.checks == 0 {
-            println!(
-                "  (no gated rows: this gate measured nothing, which is a FAIL, not a pass)"
-            );
+            println!("  (no gated rows: this gate measured nothing, which is a FAIL, not a pass)");
         }
         println!("wrote {}", path.display());
         verdict
@@ -270,7 +268,12 @@ mod tests {
     fn require_row_with_no_data_fails_rather_than_passing_vacuously() {
         let mut res = Results::new("freestream_amr");
         let coarse_fine_faces = 0.0; // the measurement: the mesh had no jump
-        let ok = res.require("hllc/slab", "coarse_fine_faces", coarse_fine_faces > 0.0, coarse_fine_faces);
+        let ok = res.require(
+            "hllc/slab",
+            "coarse_fine_faces",
+            coarse_fine_faces > 0.0,
+            coarse_fine_faces,
+        );
         // The drift check itself passes perfectly — on a mesh with nothing to test.
         res.check("hllc/slab", "max_rel_drift", 0.0, 1e-12);
 

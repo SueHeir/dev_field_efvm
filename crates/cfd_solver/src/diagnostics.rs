@@ -288,10 +288,7 @@ mod tests {
     /// structured layout.
     #[test]
     fn owned_cells_skips_ghosts_wherever_they_sit() {
-        let mesh = MockMesh::new(
-            &[false, true, false, true, true, false],
-            &[1.0; 6],
-        );
+        let mesh = MockMesh::new(&[false, true, false, true, true, false], &[1.0; 6]);
         assert_eq!(owned_cells(&mesh).collect::<Vec<_>>(), vec![1, 3, 4]);
         assert_eq!(mesh.n_local_cells(), 3);
     }
@@ -434,7 +431,13 @@ mod tests {
 
     /// The whole point of the probe: a uniform field has zero spread, so a
     /// `require(spread > 0)` row fails on a run that did nothing.
+    ///
+    /// The negated comparison is the assertion, not an accident: what is being
+    /// pinned is that `spread > threshold` is **false**, which is the exact
+    /// expression a caller's `require` row evaluates. `partial_cmp` would state
+    /// something else.
     #[test]
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     fn rho_stats_spread_is_zero_on_a_uniform_field() {
         let mesh = MockMesh::all_owned(16);
         let s = state(&vec![cv(1.225); 16]);
@@ -449,6 +452,7 @@ mod tests {
     /// An empty mesh gives `NaN`, which also fails any `spread > x`
     /// precondition. It must not come back as a plausible-looking number.
     #[test]
+    #[allow(clippy::neg_cmp_op_on_partial_ord)] // as above: the negation is the claim
     fn rho_stats_of_an_empty_mesh_is_not_a_plausible_number() {
         let mesh = MockMesh::new(&[false, false], &[1.0; 2]);
         let s = state(&[cv(1.0), cv(2.0)]);

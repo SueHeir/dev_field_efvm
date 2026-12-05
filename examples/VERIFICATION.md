@@ -1152,3 +1152,115 @@ family, face-only halo, no AMR, no graded mesh; the `O(h)` scaling is two points
 and rank-invariance of a *total* is implied by conservation and is therefore not
 independent evidence that the solver is rank-invariant (it is not — see the
 defect above).
+
+---
+
+## Behaviour preservation of the 2026-12-05 sink + diagnostics harvest
+
+`examples/bench_verification/main.rs` carried its own result sink and its own
+copies of three mesh reductions. Both were harvested — the sink into
+[`crates/cfd_verify`](../crates/cfd_verify/README.md), the reductions into
+`cfd_solver::diagnostics` — and `bench_verification`, `p4est_multirank` and
+`restart_determinism` switched over with the inline copies deleted. This section
+is the evidence that nothing moved.
+
+**What moved, and what did not.** No band, no physics, no initial condition and
+no entry in `validation/manifest.toml` changed. All four reductions visit cells
+in ascending index order and accumulate in a plain `f64`, exactly as the inline
+copies did, so the result is bit-identical rather than merely within tolerance.
+
+| harvested | from | to |
+|---|---|---|
+| `struct Results` (`check` / `note` / `require` / `finish`, the CSV) | `examples/bench_verification/main.rs` | `cfd_verify::Results`, 11 unit tests |
+| `max_rel_drift`, `totals`, `rho_stats` | same file | `cfd_solver::diagnostics`, 14 unit tests |
+| `owned_cells` (the halo-skipping loop) | all three binaries | `cfd_solver::diagnostics::owned_cells` |
+| `count_cells_beyond` (absolute-tolerance cell count, written twice) | `examples/p4est_multirank/main.rs` | `cfd_solver::diagnostics::count_cells_beyond` |
+
+### The side-by-side
+
+Each gate was run on a **pristine checkout of `main` at `3d62e40`** and on the
+changed tree, on the same host, and both the stdout transcript and the
+`{:.17e}` CSV were diffed. Exit codes were captured directly into a file
+(`cmd; echo "rc=$?"`), never through a pipe.
+
+| gate | ranks | before | after | exit (before → after) |
+|---|---|---|---|---|
+| `freestream-uniform` | 1 | `12/12 checks passed -> PASS`, `max_rel_drift` 1.6339e-16 on all six cases | identical | 0 → 0 |
+| `conservation` | 1 | `45/45 checks passed -> PASS`, e.g. muscl-minmod/periodic mass 1.9915e-13, energy 5.8132e-14 | identical | 0 → 0 |
+| `conservation-control` | 1 | `band tripped as required -> control PASS` (sink reports `0/1 -> FAIL`, inverted on purpose), mass 9.9725e-11 | identical | 0 → 0 |
+| `freestream-amr` | 1, 2, 4 | `13/13 checks passed -> PASS` at each; `cross_rank_cf_faces_total` 0 / 256 / 1024 | identical | 0 → 0 |
+| `vortex-ranks` | 1, 2, 4 | `2/2 checks passed -> PASS`; `l1_density_error` 1.02512163123212735e-2 at every rank count | identical | 0 → 0 |
+| `p4est_multirank` | 1, 2, 4 | all three checks PASS; ghosts exchanged 0 / 40 / 88, cross-rank C/F faces 0 / 64 / 128 | identical | 0 → 0 |
+| `restart_determinism` | 1, 2 | bitwise replay PASS, digest `(21398001286, 21099935807)`, rank-count invariant PASS | identical | 0 → 0 |
+
+Artefacts diffed, all **byte-identical**: 3 default-feature result CSVs
+(`conservation.csv` 61 rows, `freestream_uniform.csv` 19,
+`conservation_negative_control.csv` 2); 16 `mpi_backend` CSVs including the raw
+per-rank vortex field dumps (`vortex_np1_rank0.csv` 4097 rows, and the np=2 and
+np=4 splits) and the three `vortex_summary_np*.csv`; and 15 stdout transcripts.
+The only lines excluded from the transcript diff are cargo build chatter, the
+`wrote <path>` line (the `--out` directory differs by construction) and
+OpenMPI's `mca_btl_tcp_proc` interface-pairing warning, whose job id and rank
+interleave vary per run and which is present identically on both sides.
+
+Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
+elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
+`$HOME/.local/p4est-validation`), because the Mac minis have no p4est. The three
+default-feature gates were *also* run before and after on `mini-1`
+(`Elizabeths-Mac-Mini`, aarch64-apple-darwin) and their 98-line transcripts are
+identical there too, with all three exit codes 0 on both sides. No timing is
+reported here and none of these numbers are performance data.
+
+### One behaviour that did change, deliberately
+
+`cfd_verify::Results::verdict` is `checks > 0 && failed == 0`. The inline sink
+returned `failed == 0`, so a gate that emitted only `note` rows — or whose
+`check`/`require` calls were all skipped by an early `return`, a `cfg`, or a loop
+over an empty case list — printed `0/0 checks passed -> PASS` and exited 0.
+"Nothing failed" is not the claim "something passed". Every gate in the repo
+today has at least one gated row, so no current verdict moves; the change closes
+the hole before something walks into it, and
+`gate_with_no_gated_rows_is_not_a_pass` pins it.
+
+The companion test is the one this harvest exists for:
+`require_row_with_no_data_fails_rather_than_passing_vacuously` builds the exact
+shape of `freestream_amr`'s `coarse_fine_faces` precondition on a mesh that
+turned out to carry no refinement jump — the measurement comes back `0.0`, the
+drift `check` beside it passes perfectly on a mesh with nothing to get wrong,
+and the gate verdict is `false`.
+
+### A pre-existing defect this work measured
+
+The harvest did not touch MPI, but running the `mpi_backend` suite surfaced the
+flake described under [Test-harness MPI thread safety](#test-harness-mpi-thread-safety)
+again. It is **already live on `main`** and is not caused by this change:
+
+* [`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails on a pristine
+  `3d62e40` checkout with a byte-identical offender list — 22 ungated tests in
+  `crates/cfd_output/src/movie.rs` (6), `crates/cfd_output/src/residual.rs` (7)
+  and `crates/cfd_solver/src/positivity.rs` (9). `positivity.rs` builds a real
+  `App` with `FieldDefaultPlugins` in two of its tests and takes no
+  `serialize_mpi()` guard. That is exactly the regression the anti-rot gate was
+  written to catch, and it is currently catching it.
+* Measured abort rate of `cfd_solver`'s lib test binary under
+  `--features cfd_solver/mpi_backend` on elizabeth-hpc, debug profile, libtest's
+  default thread count:
+
+  | tree | tests in binary | runs | aborts | exit codes |
+  |---|---|---|---|---|
+  | pristine `main` `3d62e40` | 25 | 40 | **4** (10.0%) | 134, 10, 10, 10 |
+  | this branch | 39 | 40 | **1** (2.5%) | 134 |
+
+  Same two signatures the section above documents: 134 is `free(): invalid size`
+  from the allocator, 10 is OpenMPI's fatal handler carrying `MPI_ERR_OP`. The
+  14 tests this branch adds to that binary touch no mesh resource, no `App` and
+  no MPI, so they cannot call a collective; on these sample sizes the two rates
+  are not distinguishable and the honest reading is "unchanged, and pre-existing".
+* The documented serial control is clean on both trees: with
+  `--test-threads=1`, 0 aborts in 12 runs each, 39/39 and 25/25 tests passing.
+  Concurrency, not the collective, is the trigger — as the section above says.
+* A full `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend`
+  on elizabeth-hpc exits 0 when the flake does not bite.
+
+Fixing `positivity.rs`, `movie.rs` and `residual.rs` is a separate change to
+code this goal did not touch and is recorded as a followup rather than done here.
