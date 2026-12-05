@@ -187,6 +187,30 @@ Both rots happened on 2026-12-05, by two different mechanisms, in goals about
 something else. That is the argument for the separate CI job: a check that only
 rots sideways has to be legible on its own terms or it stays red.
 
+#### Re-verified on the merged tree, 2026-12-05
+
+The gate and the test suite were re-run after merging today's `origin/main`
+(129 commits) into the fix branch. Both configurations are covered because the
+Macs have no p4est, so the `mpi_backend` + p4est arm — the one the gate actually
+protects — has to run on Linux.
+
+| where | command | result |
+|---|---|---|
+| `mini-2` (`Elizabeths-Mac-Mini-2`, arm64-apple-darwin, rustc 1.100.1) | `python3 -I ci/assert-mpi-gate.py` | `OK — 10 multi-test MPI-touching test file(s), every test gated`, exit 0 |
+| `mini-2` | `cargo test --workspace` (serial comm backend) | exit 0; 55 test binaries, **215 passed, 0 failed**; 101 s wall against a warm remote `target/` |
+| elizabeth-hpc (x86_64-linux, rustc 1.96.1, `P4EST_PREFIX=$HOME/.local/p4est-validation`) | `python3 -I ci/assert-mpi-gate.py` | exit 0 |
+| elizabeth-hpc | `cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0 |
+| elizabeth-hpc | `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0; 64 test binaries, **222 passed, 0 failed**; all five p4est AMR tests ran and passed, none skipped |
+
+The Mac timing is a warm-cache incremental figure on a Mac that was already
+running three other fleet jobs; it is recorded for provenance, not as a
+performance claim.
+
+This is a single pass of each suite, not a repeat-run flake measurement. The
+0/240-run evidence that the guard actually suppresses the abort is the earlier
+table above, taken on the gated tree; this pass only shows that the three newly
+gated tests still pass and that nothing else moved.
+
 ### Honest weakness
 
 - **A rate is not a proof.** 0/120 bounds the per-run abort probability at about
