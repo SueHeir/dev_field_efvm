@@ -11,7 +11,7 @@
 //! reflection, under-expanded jet Mach disk — have no way to say where a wave
 //! is at all. See `README.md` for the provenance of every rule here.
 //!
-//! # The three things in here
+//! # The four things in here
 //!
 //! * [`detect_features`] — a resolution-independent **1-D** locator. It finds
 //!   *all* the discontinuities on a line (shocks and contacts alike), using a
@@ -27,6 +27,13 @@
 //!   sub-cell refinement, from `bench_billig_standoff`) and
 //!   [`FrontRule::HalfJumpCrossing`] (first crossing of the half-jump level,
 //!   from `bench_carbuncle`).
+//!
+//! * [`fit_waves`] — a **fixed-wavenumber multi-mode least-squares fit**: given
+//!   wavenumbers the physics already fixes, report each family's amplitude and
+//!   phase. The wavenumbers are inputs, never parameters, which is what stops
+//!   the fit from sliding onto whatever ripple the scheme produced and
+//!   reporting a healthy amplitude for a wave that is not there. Harvested from
+//!   `bench_shu_osher`; `bench_carbuncle`'s odd-even duct needs the same thing.
 //!
 //! * [`measure_subcell_noise`] / [`measure_front_noise`] — the locator's own
 //!   **noise floor**, measured rather than assumed. A sub-cell locator is a
@@ -55,6 +62,7 @@ mod features;
 mod front;
 mod noise;
 mod parabola;
+mod wavefit;
 
 pub mod mesh;
 
@@ -66,3 +74,4 @@ pub use noise::{
     SubcellNoise,
 };
 pub use parabola::{fit_even_parabola, nose_protrusion, EvenParabola, Protrusion};
+pub use wavefit::{fit_waves, wrap_pi, Trend, WaveFit, WaveFitError, WaveMode};

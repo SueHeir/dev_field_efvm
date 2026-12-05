@@ -2,6 +2,13 @@
 //! `StructuredMesh` geometry — no `Grid` internals. Ported from toy-cfd's
 //! `cfd_output`. Writes density, pressure, temperature, velocity, and Mach over
 //! the interior cells.
+//!
+//! Alongside the writers, this crate carries the two pieces of **benchmark
+//! book-keeping** that are not CFD physics and that every long validation case
+//! in this repository needs: [`bench`] (the case record, the wall-clock guard
+//! and the atomic write) and [`coarsen`] (exact conservative projection of cell
+//! averages onto a coarser grid, which is the arithmetic behind every
+//! fine-grid-reference and self-convergence study here).
 
 pub mod movie;
 pub mod residual;
@@ -15,7 +22,9 @@ pub use residual::{
 };
 
 pub mod bench;
+pub mod coarsen;
 mod snapshot;
+pub use coarsen::{block_average, block_average_into, block_average_weighted, block_ratio};
 pub use snapshot::{Snapshot, SnapshotLog, SnapshotPlugin, SnapshotSink};
 
 use cfd_eos::{Eos, EosResource};
