@@ -34,17 +34,21 @@ jobs:
         with:
           path: dev_field_efvm
 
-      # The validation set is DECLARED PER BENCH (examples/<case>/manifest.toml,
-      # crates/<crate>/manifest.toml) and examples/VALIDATION.md is GENERATED
-      # from those fragments, so the one thing that can rot is the committed
-      # index. `collect.py check` asserts three things and exits non-zero with a
-      # diff on any of them: every fragment is well-formed and carries the keys
-      # run.sh needs (a fragment this repo cannot read must be an error, never a
-      # silently dropped gate); the committed index is exactly what the
-      # fragments generate; and the fallback TOML parser collect.py carries for
-      # the Mac minis' python 3.9 agrees with tomllib. No cargo needed, so it
-      # runs first and fails in seconds.
-      - name: Check per-bench validation fragments + generated index
+      # The validation set is DECLARED PER BENCH (examples/<case>/bench.toml, or
+      # validation/rows/<id>.toml for a gate that is a cargo test with no
+      # example directory), and both shared surfaces are DERIVED from those
+      # fragments: examples/VALIDATION.md by tools/registry.py, and the plan
+      # validation/run.sh executes by validation/collect.py. `collect.py check`
+      # asserts, and exits non-zero on: validation/manifest.toml holding no
+      # entries (an entry nothing reads is worse than a merge conflict); every
+      # fragment well-formed and carrying the keys run.sh needs, including the
+      # machine-read `requires_caps` that decides a SKIP (a fragment this repo
+      # cannot read must be an error, never a silently dropped gate); and the
+      # fallback TOML parser collect.py carries for the Mac minis' python 3.9
+      # agreeing with tomllib on every committed fragment, because run.sh builds
+      # its plan with that parser on macOS. No cargo needed, so it runs first
+      # and fails in seconds.
+      - name: Check per-bench gate declarations + the python-3.9 parser
         working-directory: dev_field_efvm
         run: python3 validation/collect.py check
 
@@ -134,11 +138,25 @@ jobs:
         working-directory: dev_field_efvm
         run: python3 -I ci/assert-mpi-gate.py
 
+      # The example binaries are cargo EXAMPLE targets, auto-discovered from
+      # examples/<dir>/main.rs so that adding a benchmark needs no edit to the
+      # root Cargo.toml. An example defaults to `test = false` where a [[bin]]
+      # defaulted to true, so an example carrying its own #[test]s would be
+      # COMPILED by `cargo test` and never RUN -- silently, with a green result.
+      # This reads `cargo metadata` (the targets cargo actually resolved, not a
+      # second hand-kept list) and fails if any examples/ file declaring
+      # `#[test]` belongs to a target without `test = true`.
+      - name: Assert every #[test] under examples/ is in a target cargo runs
+        working-directory: dev_field_efvm
+        run: cargo metadata --format-version 1 --no-deps | python3 -I ci/assert-example-tests.py
+
       # examples/VALIDATION.md is generated from one examples/<case>/bench.toml
       # per example (tools/registry.py). This fails if the committed index is
-      # stale, if a benchmark directory has no fragment, if a manifest entry has
-      # no row, or if a fragment points at a result file, JSON path or recorded
-      # band that is not in the tree -- i.e. it is the check that stops a
+      # stale, if a benchmark directory has no fragment, if a gate entry has
+      # no row, if a `run_by_run_sh = false` entry carries no reason for the
+      # harness to print, if any prose count of those entries disagrees with the
+      # fragments, or if a fragment points at a result file, JSON path or
+      # recorded band that is not in the tree -- i.e. it is the check that stops a
       # measured number in that table from drifting away from its evidence
       # again. ubuntu-latest ships python 3.12, so tomllib is in the stdlib.
       - name: Assert examples/VALIDATION.md is generated and fresh

@@ -1,9 +1,23 @@
-# dev_field_efvm validation set — DECLARATIVE manifest.
+# dev_field_efvm validation set — THE RULES. No entries.
 #
-# This file is DATA, not a script. It is the reviewer-facing source of truth for
-# "what in this repo is a gate, against what reference, to what band". Three
-# kinds of entry, decided from what the example ACTUALLY checks (not from what
-# its name or its README claims):
+# The gate ENTRIES are not here. Each one lives in the registry fragment of the
+# directory that owns it -- examples/<case>/bench.toml, or
+# validation/rows/<id>.toml for a gate that is a cargo test with no examples/
+# directory -- beside the [[row]] that renders it into examples/VALIDATION.md.
+# That is so adding a benchmark touches only its own directory: on 2026-12-05
+# four APPROVED benchmark PRs were thrown back in ten minutes because each had
+# appended an entry to THIS file (and to run.sh, and to the index, and to the
+# root Cargo.toml), and the second PR of any pair conflicted on a file the two
+# PRs had no real argument about. An entry left in this file is now FATAL to
+# both readers (validation/collect.py, tools/registry.py) rather than silently
+# ignored, because a gate nothing reads is worse than a merge conflict.
+#
+# What stays here is what is TRUE OF THE SET rather than of any one gate:
+#
+# This file is DATA, not a script. The SET is the reviewer-facing source of truth
+# for "what in this repo is a gate, against what reference, to what band", and
+# these are the rules its entries are written to. Three kinds, decided from what
+# the example ACTUALLY checks (not from what its name or its README claims):
 #
 #   [[validation]]   compares against a reference dev_field_efvm did not produce
 #                    (closed-form solution, published benchmark, or correlation)
@@ -21,10 +35,12 @@
 # multi-minute refinement sweeps) or needs MPI/p4est, run on schedule / on demand
 # via `validation/run.sh full`.
 #
-# Every band below is the band already declared in the example's config or
-# source. Nothing here was widened, and no band was fitted to the measured
-# value. `measured` records the output of the run committed with this manifest
-# so a later drift is visible.
+# Every band in an entry is the band already declared in that example's config or
+# source. Nothing in this set was widened, and no band was fitted to the measured
+# value. `measured` records the output of the run committed with the entry, so a
+# later drift is visible -- and for a `bench_*` row the generated index re-reads
+# those numbers out of the benchmark's committed result JSON at generate time, so
+# a drifted `measured` line and a drifted row cannot hide behind each other.
 #
 # Provenance of the `measured` lines: all 14 gates (12 validations + 2
 # verifications) were re-run on 2026-12-05 and every value below reproduced to
@@ -46,41 +62,20 @@
 # come from that single run, on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
 # P4EST_PREFIX=~/.local/p4est-validation), because the Macs have no p4est.
 #
-# MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
-# what validation/run.sh runs -- with SIX declared exceptions, each carrying
-# `run_by_run_sh = false` and its own reasoning in its own entry:
-#   `carbuncle`          -- its reproduced result deliberately contains FAILs and
-#                           every case exits 0 so that a FAIL is evidence rather
-#                           than a harness error.
-#   `stokes_first`       -- same, 70 of 71 gated checks PASS and the one failure
-#                           is the deliverable; see its own entry.
-#   `bench_sedov_blast`  -- same, two recorded defects; see its own entry.
-#   `billig_standoff_m6` -- its reproduced result is WITHHELD and the binary
-#                           exits 0 on a WITHHELD, so running it here would
-#                           print "ALL VALIDATIONS PASSED" over a benchmark that
-#                           reported no number. It also needs one Mac mini,
-#                           ~1 h of wall clock and $BENCH_PYTHON.
-#   `riemann_suite`      -- the mirror-image reason: it exits NON-zero on its
-#                           recorded FAIL, which under run.sh's `set -e` contract
-#                           would wedge the whole set red on a FAIL that is
-#                           itself the committed deliverable.
-#   `local_time_stepping_equivalence`
-#                        -- not a FAIL at all: its ONE gated timing number (G3,
-#                           wall-clock speedup) is sensitive to host load, so
-#                           running it inside a suite that saturates the machine
-#                           would turn a real gate into a flaky one. Its
-#                           equivalence and off-by-default claims ARE gated
-#                           host-independently by `cargo test -p cfd_steady`,
-#                           which every push runs.
-# run.sh records the same six absences from the other side. The count is now
-# CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 6
-# `tools/registry.py check` (which CI runs) re-counts the flag, requires the
-# number on the line above to match, requires run.sh's copy of the same line to
-# state the same number, and requires every flagged id to be named somewhere in
-# run.sh. No other entry may set that flag without the same kind of argument,
-# and in particular it may never be used to hide a FAIL that is not already
-# written into the entry's `measured` line.
+# MEMBERSHIP BOUNDARY. The gate set is what validation/run.sh runs, with declared
+# exceptions that each carry `run_by_run_sh = false`, a `run_by_run_sh_reason`
+# and an `expected_result` IN THEIR OWN ENTRY -- and run.sh PRINTS every one of
+# them, by name, with that reason and that outcome, at the end of a run. So the
+# boundary is reported by the harness rather than described here. How many there
+# are is a derived number too:
+#
+#   grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 6
+#
+# `tools/registry.py check`, which CI runs, re-derives that count, requires the
+# line above and run.sh's and CONTRIBUTING.md's copies of it to state the same
+# number, and requires every flagged entry to carry a reason the harness can
+# print. The flag may never be used to hide a FAIL that is not already written
+# into the entry's `measured` line.
 #
 # (This paragraph was wrong three times before 2026-12-05, the same way each
 # time: it said "exactly one declared exception, the `carbuncle` entry" while
@@ -89,8 +84,9 @@
 # one claiming two -- because two benchmarks landed in parallel and each author
 # edited only their own copy; then the hand-maintained "FIVE" went stale within
 # one commit, when bench_local_time_stepping landed and brought the sixth flag
-# with it. A prose count goes stale every time this set grows, which is why the
-# fourth attempt makes it a gate instead of a sentence.)
+# with it. A fourth attempt made the COUNT a gate; this fifth one stops
+# maintaining the LIST as well, because a list of entries in a file the entries
+# no longer live in is the same bug with extra steps.)
 #
 # It is NOT an index of the whole test
 # suite: `cargo test --workspace` also runs ordinary correctness tests, including

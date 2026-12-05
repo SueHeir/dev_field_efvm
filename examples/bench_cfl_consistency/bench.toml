@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 #
 # Both rows read every number out of the committed results.json, beside the
 # tolerance recorded in that same file, and take their PASS/FAIL word from the
@@ -75,7 +77,7 @@ kind = "cargo-bin"
 example = "bench_cfl_consistency"
 features = ["mpi_backend"]
 requires = ["p4est via P4EST_PREFIX (the mpi_backend feature pulls field_p4est)"]
-command = "cargo run --release -p dev_field_efvm --features mpi_backend --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json"
+command = "cargo run --release -p dev_field_efvm --features mpi_backend --example bench_cfl_consistency -- examples/bench_cfl_consistency/results.json"
 tier_of_evidence = "analytical"
 reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, advected to t = 1 on BOTH a uniform structured mesh (cfl_system) and a statically refined field_p4est forest (cfl_generic_system) at the SAME configured CFL = 0.3, same Rusanov flux, same TVD-RK3, four levels on each ladder. The stability condition behind the shared estimate is cited to Langseth & LeVeque, J. Comput. Phys. 165 (2000) 126-166, doi:10.1006/jcph.2000.6606: Eq. (60) defines the directional Courant numbers, Eq. (64) the von Neumann criterion, and sec. 4.1 shows the donor-cell upwind method (their Method (1,0,0), which is exactly cfd_solver::flux_system) is stable only when omega_1 + omega_2 + omega_3 <= 1."
 checks = [
@@ -101,7 +103,7 @@ kind = "cargo-bin"
 example = "bench_cfl_consistency"
 features = ["mpi_backend"]
 requires = ["p4est via P4EST_PREFIX (shares a binary with cfl_consistency_vortex_order, which needs a forest mesh)"]
-command = "cargo run --release -p dev_field_efvm --features mpi_backend --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json"
+command = "cargo run --release -p dev_field_efvm --features mpi_backend --example bench_cfl_consistency -- examples/bench_cfl_consistency/results.json"
 tier_of_evidence = "self-consistency"
 reference = "None external. cfl_system (StructuredMesh, per-axis spacing) against cfl_generic_system (FvMesh, face geometry) on the SAME UniformMesh filled with the SAME state. The two are now one formula -- cfd_solver::inviscid_lambda over directional sizes h_i = V / S_i -- evaluated two ways, so they must agree to round-off and not merely approximately."
 checks = [

@@ -252,6 +252,116 @@ _TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
 
 
+_TRIPLE = ('"""', "'''")
+
+
+def _consume_value(raw_value, lines, i, where, key):
+    """Return (text, next_i): swallow a multi-line value whole.
+
+    For a table this parser skips, only the value's EXTENT matters -- what must
+    never happen is a `[` inside a multi-line string being read as a table
+    header, which is how a selective parser silently loses a gate.
+    """
+    for q in _TRIPLE:
+        if raw_value.startswith(q):
+            body = raw_value[len(q):]
+            while True:
+                end = body.find(q)
+                if end >= 0:
+                    return body[:end], i
+                if i >= len(lines):
+                    raise TomlSubsetError(
+                        "unterminated multi-line string for %r at %s" % (key, where))
+                body += "\n" + lines[i]
+                i += 1
+    if raw_value.lstrip().startswith("["):
+        body = raw_value.lstrip()[1:]
+        while _find_close(body) < 0:
+            if i >= len(lines):
+                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
+            body += "\n" + lines[i]
+            i += 1
+        return "[" + body[: _find_close(body)] + "]", i
+    return _strip_comment(raw_value).strip(), i
+
+
+_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
+_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
+_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
+
+
+_TRIPLE = ('"""', "'''")
+
+
+_LINE_CONT = re.compile(r"\\\n[ \t]*")
+
+
+def _unescape_basic(text, where, key):
+    """A multi-line BASIC string: honour the escapes TOML defines for one.
+
+    The line-continuation backslash at end of line is the one that matters
+    here -- the fragments use it to wrap a long `reference` -- and getting it
+    wrong silently changes the text rather than failing, which is why the
+    self-test compares this parser against tomllib on every committed fragment.
+    """
+    text = _LINE_CONT.sub("", text)
+    out, i = [], 0
+    simple = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\"}
+    while i < len(text):
+        c = text[i]
+        if c != "\\":
+            out.append(c)
+            i += 1
+            continue
+        if i + 1 >= len(text):
+            raise TomlSubsetError("trailing backslash in %r at %s" % (key, where))
+        nxt = text[i + 1]
+        if nxt not in simple:
+            raise TomlSubsetError("unsupported escape \\%s in %r at %s"
+                                  % (nxt, key, where))
+        out.append(simple[nxt])
+        i += 2
+    return "".join(out)
+
+
+def _consume_value(raw_value, lines, i, where, key):
+    """Return (text, next_i): swallow a multi-line value whole.
+
+    For a table this parser skips, only the value's EXTENT matters -- what must
+    never happen is a `[` inside a multi-line string being read as a table
+    header, which is how a selective parser silently loses a gate.
+    """
+    for q in _TRIPLE:
+        if raw_value.startswith(q):
+            body = raw_value[len(q):]
+            while True:
+                end = body.find(q)
+                if end >= 0:
+                    text = body[:end]
+                    if q == '"""':
+                        text = _unescape_basic(text, where, key)
+                    return text, i
+                if i >= len(lines):
+                    raise TomlSubsetError(
+                        "unterminated multi-line string for %r at %s" % (key, where))
+                body += "\n" + lines[i]
+                i += 1
+    if raw_value.lstrip().startswith("["):
+        body = raw_value.lstrip()[1:]
+        while _find_close(body) < 0:
+            if i >= len(lines):
+                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
+            body += "\n" + lines[i]
+            i += 1
+        return "[" + body[: _find_close(body)] + "]", i
+    return _strip_comment(raw_value).strip(), i
+
+
+_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
+_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
+_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
+
+
 def mini_parse(text, where="<toml>", sections=KINDS):
     """Parse the `sections` arrays-of-tables out of a TOML file, skip the rest.
 

@@ -52,7 +52,7 @@ CASES: list[dict] = [
         bin="blast_waves",
         stream=f"{BLAST_STREAMS}/wc_muscl_rk3_N400.cfdmovie",
         cmd=(
-            f"./target/release/blast_waves {BLAST_CFG} --case muscl_rk3:400"
+            f"./target/release/examples/blast_waves {BLAST_CFG} --case muscl_rk3:400"
             f" --out-dir {BLAST_STREAMS}/run_muscl_rk3_N400 --movie-dt {BLAST_DT}"
             f" --movie {BLAST_STREAMS}/wc_muscl_rk3_N400.cfdmovie"
         ),
@@ -63,7 +63,7 @@ CASES: list[dict] = [
         bin="blast_waves",
         stream=f"{BLAST_STREAMS}/wc_hllc1_N400.cfdmovie",
         cmd=(
-            f"./target/release/blast_waves {BLAST_CFG} --case hllc1:400"
+            f"./target/release/examples/blast_waves {BLAST_CFG} --case hllc1:400"
             f" --out-dir {BLAST_STREAMS}/run_hllc1_N400 --movie-dt {BLAST_DT}"
             f" --movie {BLAST_STREAMS}/wc_hllc1_N400.cfdmovie"
         ),
@@ -74,7 +74,7 @@ CASES: list[dict] = [
         bin="bench_carbuncle_cylinder",
         stream=f"{CARB_STREAMS}/cyl_m20_n40_hllc.cfdmovie",
         cmd=(
-            "./target/release/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
+            "./target/release/examples/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
             f" --flux hllc --max-seconds 900 --movie-every {CARB_EVERY}"
             f" --movie {CARB_STREAMS}/cyl_m20_n40_hllc.cfdmovie"
             f" --json {CARB_STREAMS}/cyl_m20_n40_hllc.json"
@@ -86,7 +86,7 @@ CASES: list[dict] = [
         bin="bench_carbuncle_cylinder",
         stream=f"{CARB_STREAMS}/cyl_m20_n40_rusanov.cfdmovie",
         cmd=(
-            "./target/release/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
+            "./target/release/examples/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
             f" --flux rusanov --max-seconds 900 --movie-every {CARB_EVERY}"
             f" --movie {CARB_STREAMS}/cyl_m20_n40_rusanov.cfdmovie"
             f" --json {CARB_STREAMS}/cyl_m20_n40_rusanov.json"
@@ -101,10 +101,10 @@ GATES: list[dict] = [
         name="blast_hllc1_400",
         workdir="examples/bench_blast_waves/out/gate",
         plain=(
-            f"./target/release/blast_waves {BLAST_CFG} --case hllc1:400 --out-dir {{out}}"
+            f"./target/release/examples/blast_waves {BLAST_CFG} --case hllc1:400 --out-dir {{out}}"
         ),
         movie=(
-            f"./target/release/blast_waves {BLAST_CFG} --case hllc1:400 --out-dir {{out}}"
+            f"./target/release/examples/blast_waves {BLAST_CFG} --case hllc1:400 --out-dir {{out}}"
             f" --movie-dt {BLAST_DT} --movie {{out}}/gate.cfdmovie"
         ),
         extra=[
@@ -118,11 +118,11 @@ GATES: list[dict] = [
         name="carbuncle_m20_n40_hllc",
         workdir="examples/bench_carbuncle/out/gate",
         plain=(
-            "./target/release/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
+            "./target/release/examples/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
             " --flux hllc --max-seconds 900 --json {out}/cyl.json"
         ),
         movie=(
-            "./target/release/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
+            "./target/release/examples/bench_carbuncle_cylinder --mach 20 --cells-per-d 40"
             f" --flux hllc --max-seconds 900 --movie-every {CARB_EVERY}"
             " --movie {out}/gate.cfdmovie --json {out}/cyl.json"
         ),

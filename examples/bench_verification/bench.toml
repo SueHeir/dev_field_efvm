@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "bench_verification"
@@ -16,7 +18,7 @@ col2 = '''free-stream preservation (uniform mesh + p4est 2:1 jumps), discrete co
 col3 = '''smoke (free-stream, conservation); full, needs MPI + p4est (AMR, rank invariance)'''
 evidence = "transcript"
 result = '''PASS — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-14, rank agreement 4.8e-15'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -27,7 +29,7 @@ requires_caps = []
 mode = "smoke"
 kind = "cargo-bin"
 example = "bench_verification"
-command = "cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform"
+command = "cargo run --release -p dev_field_efvm --example bench_verification -- freestream-uniform"
 tier_of_evidence = "exact-invariant"
 reference = "Geometric conservation law, fixed-grid form: Thomas & Lombard, 'Geometric conservation law and its application to flow computations on moving grids', AIAA J. 17(10):1030-1037 (1979). For a spatially constant state every numerical flux is the exact physical flux, so the discrete divergence is F(u0) . sum_f n_f A_f = 0 because a closed cell surface has zero vector area. The reference answer is known a priori to be zero change."
 checks = [
@@ -46,7 +48,7 @@ requires_caps = []
 mode = "smoke"
 kind = "cargo-bin"
 example = "bench_verification"
-command = "cargo run --release -p dev_field_efvm --bin bench_verification -- conservation && cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control"
+command = "cargo run --release -p dev_field_efvm --example bench_verification -- conservation && cargo run --release -p dev_field_efvm --example bench_verification -- conservation-control"
 tier_of_evidence = "exact-invariant"
 reference = "Telescoping conservation form: LeVeque, 'Finite Volume Methods for Hyperbolic Problems', CUP (2002), section 4.1. Interior faces are scattered twice with opposite sign, so sum_c V_c du_c/dt reduces to the boundary flux alone; with slip walls the wall mass and energy fluxes are identically zero."
 checks = [
@@ -72,7 +74,7 @@ kind = "mpi-python-sweep"
 example = "bench_verification"
 features = ["mpi_backend"]
 requires = ["mpirun", "p4est via P4EST_PREFIX", "python3 (matplotlib optional, only for the plots)"]
-command = "python3 examples/bench_verification/sweep.py"
+command = "$BENCH_PYTHON examples/bench_verification/sweep.py"
 tier_of_evidence = "self-consistency"
 reference = "None external for the invariance claim itself. The vehicle is the Shu isentropic vortex (Shu, ICASE Report 97-65, 1998, section 4.1) on a 64x64x1 uniform FIELD mesh; the AMR half re-runs the Thomas & Lombard free-stream identity across p4est 2:1 refinement jumps."
 checks = [

@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 #
 # Every number comes from the committed results/onepoint_m3_t20_n64.json; every
 # band comes from the BAND_* constants at the top of this benchmark's own

@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 #
 # Where the number is a field of a committed result file, it is read from
 # there: the finest relative L2, the momentum-thickness exponent and its worst
@@ -25,9 +27,9 @@ manifest_id = "stokes_first"
 table = "validations"
 label = '''[bench_stokes_first](bench_stokes_first/README.md)'''
 col2 = '''analytical (Stokes' first problem, `u/U = erfc(y/(2*sqrt(nu t)))`; White, *Viscous Fluid Flow*, 2nd ed. 1991, §3-5 Eq. (3-107), p. 137, **and** Schlichting, *Boundary-Layer Theory*, 7th ed. 1979, Chap. V §V.a.4 Eq. (5.22), p. 90)'''
-col3 = '''full (11 cases, both Macs)'''
+col3 = '''full (11 cases on a Mac mini; 17 more re-run on x86_64-linux as a non-gated cross-check)'''
 evidence = "json"
-result = '''**FAIL recorded, by design** — {n_checks_passed} gated checks PASS. Spatial order {space_orders} at the three sample times on the ny = 64..512 ladder (band [{space_lo:.2f}, {space_hi:.2f}], finest L2 {l2_finest:~.1e} of U); momentum-thickness exponent {theta_exp:.6f} over exactly one decade in t with worst |theta/theta_exact - 1| = {theta_worst:~.1e} (band {theta_worst.band:g}). The temporal ladder gives {t_order_1} and {t_order_2} at t = 5e-3 and 1e-2 s but **{t_order_3} at t = 2e-2 s against band [{time_lo:.2f}, {time_hi:.2f}]**, because its two finest rungs differ by {rung_gap} of U — the f64 round-off floor — and the floor test declared in advance checked the largest difference, not each rung. The three resolved triples at that time give {triple_1} / {triple_2} / {triple_3}. The rule is deliberately **not** corrected in the PR that found it; `cfd_solver` was not touched.'''
+result = '''**PASS** — {n_checks_passed} gated checks. Spatial order {space_orders} on the ny = 64..512 ladder (band [{space_lo:.2f}, {space_hi:.2f}], finest L2 {l2_finest:~.1e} of U); temporal order {t_order_1} / {t_order_2} / {t_order_3} by self-convergence on an ny = 16, 6-level dt ladder (band [{time_lo:.2f}, {time_hi:.2f}], SSP-RK3); momentum-thickness exponent {theta_exp:.6f} over exactly one decade in t with worst |theta/theta_exact - 1| = {theta_worst:~.1e} (band {theta_worst.band:g}). **This supersedes a recorded FAIL** — gate 2 gave {superseded_order} at t = 2e-2 s — and **no band was moved**: the 1e-12 f64 noise floor the gate had always declared was being tested on the LARGEST consecutive difference only, so a rung already saturated at round-off entered a five-point fit. It is now tested per rung, a ladder that stalls ABOVE the floor fails rather than being discarded, and the ladder was shifted upward in dt so the truncation error stays clear of round-off; rule and ladder were committed before the re-run. Cross-check: the gated records are BIT-IDENTICAL on both Macs and on x86_64-unknown-linux-gnu, and the superseded records differ from all three only because they were **stale** — a binary rebuilt at the predecessor's own commit reproduces them bit for bit, `crates/cfd_solver` having been reworked on main after that sweep ran and before its branch merged.'''
 
 [row.value.l2_finest]
 file = "out/json/profile_ny512.json"
@@ -58,31 +60,23 @@ py = "sweep.py:BAND_TIME_ORDER.1"
 
 [row.quote.n_checks_passed]
 file = "README.md"
-text = "70 of 71"
+text = "71 of 71"
 [row.quote.space_orders]
 file = "README.md"
 text = "2.0026 / 2.0013 / 2.0004"
 [row.quote.t_order_1]
 file = "README.md"
-text = "3.0107"
+text = "3.0176"
 [row.quote.t_order_2]
 file = "README.md"
-text = "3.0424"
+text = "3.0099"
 [row.quote.t_order_3]
 file = "README.md"
+text = "3.0070"
+# The superseded gate-2 value, still in the README's section 7.1 as the record.
+[row.quote.superseded_order]
+file = "README.md"
 text = "2.4580"
-[row.quote.rung_gap]
-file = "README.md"
-text = "3.9e-13"
-[row.quote.triple_1]
-file = "README.md"
-text = "3.005"
-[row.quote.triple_2]
-file = "README.md"
-text = "3.017"
-[row.quote.triple_3]
-file = "README.md"
-text = "3.138"
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────

@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "isentropic_vortex"
@@ -15,7 +17,7 @@ col2 = '''analytical (Shu vortex, declarative path)'''
 col3 = '''full'''
 evidence = "transcript"
 result = '''PASS — fitted order 0.911'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -26,7 +28,7 @@ requires_caps = []
 mode = "full"
 kind = "cargo-bin"
 example = "isentropic_vortex"
-command = "cargo run --release -p dev_field_efvm --bin isentropic_vortex -- examples/isentropic_vortex/config.toml"
+command = "cargo run --release -p dev_field_efvm --example isentropic_vortex -- examples/isentropic_vortex/config.toml"
 tier_of_evidence = "analytical"
 reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, reached through the DECLARATIVE path: domain, mean flow, vortex strength, flux scheme, integrator, the refinement sequence and the design order all come from examples/isentropic_vortex/config.toml. Same exact solution and same physics as isentropic_vortex_convergence (identical L1 at the three shared resolutions), carried one grid further to N = 320."
 checks = [

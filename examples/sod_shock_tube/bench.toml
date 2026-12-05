@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "sod_shock_tube"
@@ -22,6 +24,6 @@ id = "sod_shock_tube"
 order = 280          # slot in the generated index; ties break by id
 requires_caps = []
 example = "sod_shock_tube"
-command = "cargo run --release -p dev_field_efvm --bin sod_shock_tube"
+command = "cargo run --release -p dev_field_efvm --example sod_shock_tube"
 role = "classic Sod shock tube end-to-end on FIELD; prints a sampled 1-D profile and writes sod_shock_tube.vtk"
 not_a_validation = "No exact Riemann solution is computed and no PASS/FAIL verdict is printed. An exact-Riemann gate for this case is proposed, not present."

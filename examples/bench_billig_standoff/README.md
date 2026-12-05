@@ -698,7 +698,7 @@ there automatically.
 A single case runs standalone against the documented template:
 
 ```bash
-cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
+cargo run --release -p dev_field_efvm --example bench_billig_standoff -- \
     examples/bench_billig_standoff/config.toml
 ```
 

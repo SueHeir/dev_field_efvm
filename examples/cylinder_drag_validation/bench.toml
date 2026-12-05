@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "cylinder_drag_validation"
@@ -15,7 +17,7 @@ col2 = '''published benchmark (Schaefer-Turek DFG 2D-1)'''
 col3 = '''full'''
 evidence = "transcript"
 result = '''PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19%; density residual 1.88 orders (reported, not gated)'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -26,7 +28,7 @@ requires_caps = []
 mode = "full"
 kind = "cargo-bin"
 example = "cylinder_drag_validation"
-command = "cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml"
+command = "cargo run --release -p dev_field_efvm --example cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml"
 tier_of_evidence = "published-benchmark"
 reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re = 20; ghost-cell IBM marker-integrated drag against the benchmark Cd = 5.5795."
 checks = [

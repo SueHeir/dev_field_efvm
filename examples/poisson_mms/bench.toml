@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "poisson_mms"
@@ -15,7 +17,7 @@ col2 = '''analytical (manufactured solution)'''
 col3 = '''smoke'''
 evidence = "transcript"
 result = '''PASS — order 2.001, finest L2 1.004e-4'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -26,7 +28,7 @@ requires_caps = []
 mode = "smoke"
 kind = "cargo-bin"
 example = "poisson_mms"
-command = "cargo run --release -p dev_field_efvm --bin poisson_mms -- examples/poisson_mms/config.toml"
+command = "cargo run --release -p dev_field_efvm --example poisson_mms -- examples/poisson_mms/config.toml"
 tier_of_evidence = "analytical"
 reference = "Method of manufactured solutions on FIELD's global solve (PCG + geometric multigrid): u(x,y) = sin(pi x/L) sin(pi y/L) with -lap u = 2 (pi/L)^2 u and u = 0 on the square boundary. Closed form, stated in examples/poisson_mms/config.toml."
 checks = [

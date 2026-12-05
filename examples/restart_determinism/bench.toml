@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "restart_determinism"
@@ -15,7 +17,7 @@ col2 = '''bitwise checkpoint replay; rank-count-invariant digest'''
 col3 = '''full, needs MPI + p4est'''
 evidence = "transcript"
 result = '''PASS at np = 1 and np = 2'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -30,7 +32,7 @@ kind = "mpi-cargo-bin"
 example = "restart_determinism"
 features = ["mpi_backend"]
 requires = ["mpirun", "p4est via P4EST_PREFIX (the mpi_backend feature pulls field_p4est)"]
-command = "cargo build --release -p dev_field_efvm --bin restart_determinism --features mpi_backend && mpirun -np 1 target/release/restart_determinism && mpirun -np 2 target/release/restart_determinism"
+command = "cargo build --release -p dev_field_efvm --example restart_determinism --features mpi_backend && mpirun -np 1 target/release/examples/restart_determinism && mpirun -np 2 target/release/examples/restart_determinism"
 tier_of_evidence = "self-consistency"
 reference = "None external. Checks the code against its own uninterrupted / single-rank run."
 checks = [

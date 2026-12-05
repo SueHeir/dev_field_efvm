@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 #
 # Every number in this row is aggregated from the committed results.json -- the
 # 40-element `cases` list, its per-case `l1_verdict` / `positivity_verdict` /
@@ -133,14 +135,14 @@ requires_caps = []
 mode = "full"
 kind = "cargo-bin"
 example = "bench_riemann_suite"
-command = "cargo run --release -p dev_field_efvm --bin riemann_suite -- examples/bench_riemann_suite/config.toml --all"
+command = "cargo run --release -p dev_field_efvm --example riemann_suite -- examples/bench_riemann_suite/config.toml --all"
 # NOT run by validation/run.sh: this gate's reproduced, committed result is a
 # FAIL (the first-order L1 band, see `measured` and `weakness` below), and the
 # gate exits non-zero on it. Under run.sh's `set -e` contract that would wedge
 # the whole validation set red forever on a band defect that is already fully
 # recorded here, in examples/VALIDATION.md and in the example's README. Run it on
 # demand instead:
-#   cargo run --release -p dev_field_efvm --bin riemann_suite -- \
+#   cargo run --release -p dev_field_efvm --example riemann_suite -- \
 #       examples/bench_riemann_suite/config.toml --anchor   # measure one case
 #   python3 examples/bench_riemann_suite/sweep.py --mac     # matrix + gate + plots
 # When the band is re-derived per test (the followup) and the suite goes green,

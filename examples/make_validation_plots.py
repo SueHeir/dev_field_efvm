@@ -72,7 +72,7 @@ ROOT = Path(__file__).resolve().parent
 # dressed up as a measurement.
 # ---------------------------------------------------------------------------
 
-# `cargo run --release --bin sphere_drag_validation -- examples/sphere_drag_validation/config.toml`
+# `cargo run --release --example sphere_drag_validation -- examples/sphere_drag_validation/config.toml`
 #   Cd (marker, averaged over last 20%) 2.5402 vs correlation 2.6095 -> 2.66%
 #   (tol 5.0%); Cd peak-to-peak over the window 2.65% (steady gate 3.0%).
 SPHERE_CD = 2.5402
@@ -85,7 +85,7 @@ SPHERE_RESULT = (
 )
 SPHERE_INDEX = "PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65%"
 
-# `cargo run --release --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
+# `cargo run --release --example dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
 #   DRAFTING 51.7% (gate >= 40%); KISSING min gap 3.47 cells (gate <= 5.0);
 #   TUMBLING 5.754 d (gate >= 0.50); max Mach 0.286 (gate <= 0.30).
 DKT_VALUES = [51.7, 3.47, 5.754]
@@ -244,7 +244,7 @@ def main():
                  "viscous walls. Runs ~2 min, so it is a `full`-mode gate; the same "
                  "physics is covered in `smoke` by "
                  "`cargo test -p cfd_solver --test isentropic_vortex_convergence`.",
-        command="cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example isentropic_vortex -- \\\n"
                 "  examples/isentropic_vortex/config.toml",
     )
 
@@ -272,7 +272,7 @@ def main():
                  "verifies the elliptic solve and its multigrid preconditioner, not "
                  "the compressible CFD path, and not curved or non-trivial boundary "
                  "data.",
-        command="cargo run --release -p dev_field_efvm --bin poisson_mms -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example poisson_mms -- \\\n"
                 "  examples/poisson_mms/config.toml",
     )
 
@@ -305,7 +305,7 @@ def main():
                  "first-order staircase/ghost-cell geometry error. It does not prove "
                  "moving-body FSI, high-Re shedding, wall modelling, or general "
                  "industrial IBM accuracy.",
-        command="cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example cylinder_drag_validation -- \\\n"
                 "  examples/cylinder_drag_validation/config.toml",
     )
 
@@ -334,7 +334,7 @@ def main():
                  "pressure-to-force handoff on static analytic fields. The Cd(Re) "
                  "line it prints is explicitly informational and is NOT gated here — "
                  "the live 3-D drag gate is `sphere_drag_validation`.",
-        command="cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \\\n"
                 "  examples/sphere_drag_resolved/config.toml",
     )
 
@@ -363,7 +363,7 @@ def main():
                  "the config header), so the committed D/dx = 12 point is on a "
                  "converging-but-unconverged grid. The reference is an empirical fit, "
                  "not an experiment. Heavy: ~9000 explicit steps on 144x72x72.",
-        command="cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example sphere_drag_validation -- \\\n"
                 "  examples/sphere_drag_validation/config.toml",
     )
 
@@ -393,7 +393,7 @@ def main():
                  "halts near 0.35d, so the 0.5d kissing threshold is the "
                  "near-contact film scale rather than true contact. Longest case in "
                  "the set: 62000 steps on 120x390.",
-        command="cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \\\n"
                 "  examples/dkt_sedimentation/config.toml",
     )
 
@@ -432,9 +432,9 @@ def main():
                  "partition/exchange invariants, not an accuracy claim against any "
                  "external CFD result. Needs `--features mpi_backend`, an MPI "
                  "launcher, and a p4est install (`P4EST_PREFIX`).",
-        command="cargo build --release -p dev_field_efvm --bin p4est_multirank "
+        command="cargo build --release -p dev_field_efvm --example p4est_multirank "
                 "--features mpi_backend\n"
-                "mpirun -np 2 target/release/p4est_multirank",
+                "mpirun -np 2 target/release/examples/p4est_multirank",
     )
 
     bar_plot(
@@ -464,10 +464,10 @@ def main():
                  "and about reproducibility, but it says nothing about whether the "
                  "physics is right. Needs `--features mpi_backend`, which pulls "
                  "`field_p4est` and therefore a p4est install.",
-        command="cargo build --release -p dev_field_efvm --bin restart_determinism "
+        command="cargo build --release -p dev_field_efvm --example restart_determinism "
                 "--features mpi_backend\n"
-                "mpirun -np 1 target/release/restart_determinism\n"
-                "mpirun -np 2 target/release/restart_determinism",
+                "mpirun -np 1 target/release/examples/restart_determinism\n"
+                "mpirun -np 2 target/release/examples/restart_determinism",
     )
 
     # ---- DEMOS (no plot, no verdict) --------------------------------------
@@ -491,7 +491,7 @@ def main():
         "An earlier version of this README claimed that gate for this example; it "
         "did not have one.",
         image=False,
-        command="cargo run --release -p dev_field_efvm --bin sod_shock_tube",
+        command="cargo run --release -p dev_field_efvm --example sod_shock_tube",
     )
 
     write_readme(
@@ -507,7 +507,7 @@ def main():
         "There is no such comparison in this binary. The exact-Riemann gate is "
         "`cargo test -p cfd_solver --test sod_exact_convergence`.",
         image=False,
-        command="cargo run --release -p dev_field_efvm --bin config_driven -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example config_driven -- \\\n"
                 "  examples/config_driven/config.toml",
     )
 

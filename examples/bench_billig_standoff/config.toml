@@ -6,7 +6,7 @@
 # cells_per_radius, [scheme] and [output]. See README "What was cut, and why it
 # is the next rung" for why there is only one Mach number.
 #
-#   cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
+#   cargo run --release -p dev_field_efvm --example bench_billig_standoff -- \
 #       examples/bench_billig_standoff/config.toml
 
 [grid]

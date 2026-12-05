@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "config_driven"
@@ -22,6 +24,6 @@ id = "config_driven"
 order = 290          # slot in the generated index; ties break by id
 requires_caps = []
 example = "config_driven"
-command = "cargo run --release -p dev_field_efvm --bin config_driven -- examples/config_driven/config.toml"
+command = "cargo run --release -p dev_field_efvm --example config_driven -- examples/config_driven/config.toml"
 role = "the same Sod state driven entirely from TOML (grass_io Config/InputPlugin/RunPlugin); demonstrates the declarative input path"
 not_a_validation = "Same as sod_shock_tube: no reference comparison, no verdict. It demonstrates plumbing, not accuracy."

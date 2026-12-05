@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "periodic_advected_pulse"
@@ -15,7 +17,7 @@ col2 = '''analytical (exact contact wave)'''
 col3 = '''smoke'''
 evidence = "transcript"
 result = '''PASS — order 0.791, mass drift 3.035e-14'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -26,7 +28,7 @@ requires_caps = []
 mode = "smoke"
 kind = "cargo-bin"
 example = "periodic_advected_pulse"
-command = "cargo run --release -p dev_field_efvm --bin periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml"
+command = "cargo run --release -p dev_field_efvm --example periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml"
 tier_of_evidence = "analytical"
 reference = "A smooth density pulse at constant p and u is an exact Euler entropy/contact wave (LeVeque, Finite Volume Methods for Hyperbolic Problems, Cambridge 2002, DOI 10.1017/CBO9780511791253). The pulse is advected through the periodic x boundary, so the gate also exercises cfd_boundary's periodic wrap."
 checks = [

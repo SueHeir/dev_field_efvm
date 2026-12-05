@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "dkt_sedimentation"
@@ -15,7 +17,7 @@ col2 = '''qualitative (DKT phase sequence)'''
 col3 = '''full'''
 evidence = "transcript"
 result = '''PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
 
 # ── validation-set membership: the entry this gate had in
 #    validation/manifest.toml, moved here verbatim ─────────────────────────
@@ -26,7 +28,7 @@ requires_caps = []
 mode = "full"
 kind = "cargo-bin"
 example = "dkt_sedimentation"
-command = "cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml"
+command = "cargo run --release -p dev_field_efvm --example dkt_sedimentation -- examples/dkt_sedimentation/config.toml"
 tier_of_evidence = "qualitative"
 reference = "Two-particle drafting-kissing-tumbling in a viscous fluid: Glowinski et al. (2001) / Feng & Michaelides (2004) simulations, Fortes, Joseph & Lundgren (1987) experiment. Matched groups: rho_p/rho_f = 1.5, Ga = 40. Resolved by the sharp-interface ghost-cell IBM at D/dx = 10, low Mach (M_g ~ 0.11) as an incompressible surrogate."
 checks = [

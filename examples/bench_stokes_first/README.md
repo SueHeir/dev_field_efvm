@@ -22,7 +22,7 @@ merged.
 
 | | |
 |---|---|
-| binary | `cargo run --release --bin bench_stokes_first -- --mode {profile,thickness} ...` |
+| binary | `cargo run --release --example bench_stokes_first -- --mode {profile,thickness} ...` |
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
 | evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
 | hosts | both Mac minis via `~/projects/fleet/bin/mac-run`; host recorded in every JSON |
@@ -578,9 +578,9 @@ and on current `main` the finer pair is the *larger* of the two, which is as
 plainly non-convergent as a ladder gets:
 
 ```bash
-cargo build --release --bin bench_stokes_first
+cargo build --release --example bench_stokes_first
 for k in 960 1920 3840; do
-  ./target/release/bench_stokes_first --mode profile --ny 32 --steps-t1 $k \
+  ./target/release/examples/bench_stokes_first --mode profile --ny 32 --steps-t1 $k \
       --out "$TMPDIR/stokes_k$k.json"
 done
 python3 -c '
@@ -794,11 +794,11 @@ python3 examples/bench_stokes_first/sweep.py
 One case by hand:
 
 ```bash
-cargo run --release --bin bench_stokes_first -- \
+cargo run --release --example bench_stokes_first -- \
     --mode profile --ny 128 --max-secs 900 \
     --out examples/bench_stokes_first/out/json/profile_ny128.json
 
-cargo run --release --bin bench_stokes_first -- \
+cargo run --release --example bench_stokes_first -- \
     --mode thickness --ny 512 --samples 9 --max-secs 2400 \
     --out examples/bench_stokes_first/out/json/thickness_ny512.json
 ```

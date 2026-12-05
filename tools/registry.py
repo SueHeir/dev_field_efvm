@@ -21,7 +21,13 @@ already happened by 2026-12-05:
 
 So the list is gone. Each example owns a `bench.toml` fragment in its *own*
 directory (the five gates that are cargo tests with no directory own a file
-under `validation/rows/`), and the index is assembled from those fragments:
+under `validation/rows/`), and the index is assembled from those fragments.
+Since 2026-12-05 that fragment carries the gate's `[[validation]]` /
+`[[verification]]` / `[[demo]]` ENTRY as well as its `[[row]]`, so a benchmark
+is declared once, in one file, in its own directory:
+`validation/manifest.toml` keeps the rules and no entries, and
+`validation/collect.py` builds `validation/run.sh`'s plan out of the same
+fragments this generator reads. The index properties below are unchanged:
 
   * adding a benchmark touches only that benchmark's directory;
   * every number a `bench_*` row quotes is read out of that benchmark's
@@ -80,8 +86,9 @@ the IBM cases `cylinder_drag_validation`, `sphere_drag_validation`,
 `sphere_drag_resolved`, `dkt_sedimentation`, `isentropic_vortex`,
 `periodic_advected_pulse`, `poisson_mms`, `restart_determinism`,
 `p4est_multirank`, `bench_blast_waves`, `bench_billig_standoff` and
-`bench_verification`. Each names, in `manifest_id`, the `validation/manifest.toml`
-entry whose `measured` line records the host and date of the run it came from,
+`bench_verification`. Each names, in `manifest_id`, the gate
+entry -- in that same fragment -- whose `measured` line records the host and
+date of the run it came from,
 and each must carry a `transcript_note` saying so -- so they are transcribed,
 not invented, but they can still drift. `registry.py check` lists them, and
 `--require-json` exits non-zero on them, so the remaining work is a report
@@ -877,7 +884,7 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
 
 
 def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
-    """Every row, ordered by validation/manifest.toml's declaration order."""
+    """Every row, ordered by the `order` key its gate entry carries."""
     rows, transcripts = [], []
     seen: dict[str, str] = {}
     for frag in frags:
@@ -887,8 +894,8 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             if not mid:
                 raise Fatal(f"{where}: every [[row]] needs a `manifest_id`")
             if mid not in man_by_id:
-                raise Fatal(f"{where}: manifest_id {mid!r} is not an entry in "
-                            f"validation/manifest.toml")
+                raise Fatal(f"{where}: manifest_id {mid!r} is not a gate "
+                            f"entry in any registry fragment")
             if mid in seen:
                 raise Fatal(f"{where}: manifest_id {mid!r} is already claimed by "
                             f"{seen[mid]}")
@@ -899,8 +906,8 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             # for anything genuinely missing.
             for also in row.get("covers", []):
                 if also not in man_by_id:
-                    raise Fatal(f"{where}: covers {also!r}, which is not an "
-                                f"entry in validation/manifest.toml")
+                    raise Fatal(f"{where}: covers {also!r}, which is not a "
+                                f"gate entry in any registry fragment")
                 if also in seen:
                     raise Fatal(f"{where}: covers {also!r}, already claimed by "
                                 f"{seen[also]}")
@@ -928,7 +935,7 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             })
     missing = [m for m in man_order if m not in seen]
     if missing:
-        raise Fatal("validation/manifest.toml declares gates with no registry "
+        raise Fatal("the fragments declare gates with no registry "
                     "row, so the index would silently drop them: "
                     + ", ".join(missing))
     rows.sort(key=lambda r: r["order"])
@@ -954,15 +961,19 @@ def render_index(rows: list[dict]) -> str:
         "     committed result file -- its result JSON or the gate log it",
         "     wrote -- beside the band it is gated against; a fragment that",
         "     points at a missing file, path, pattern or band is a non-zero",
-        "     exit, not a row. Row order is validation/manifest.toml's",
-        "     declaration order. -->",
+        "     exit, not a row. Row order is the `order` key each gate",
+        "     entry carries in that same fragment; ties break by id. -->",
         "",
         "Status of every top-level example and gate, decided from what the code "
-        "actually checks. The declarative source of truth — references, bands, "
-        "measured values and known weaknesses — is "
-        "[`validation/manifest.toml`](../validation/manifest.toml); "
+        "actually checks. The declarative source of truth — reference, band, "
+        "measured value and known weakness — is the gate entry in the SAME "
+        "per-bench fragment this row comes from; "
+        "[`validation/manifest.toml`](../validation/manifest.toml) holds the "
+        "rules those entries are written to and no entries at all. "
         "[`validation/run.sh`](../validation/run.sh) runs the set (`smoke` by "
-        "default, `full` for the heavy, MPI and p4est gates).",
+        "default, `full` for the heavy, MPI and p4est gates) from the plan "
+        "[`validation/collect.py`](../validation/collect.py) derives from the "
+        "same fragments, so a new gate needs no edit there either.",
         "",
         "Following DIRT's split: a **validation** compares against something this "
         "repo did not produce, a **verification** is a real gate but only against "
@@ -977,7 +988,9 @@ def render_index(rows: list[dict]) -> str:
         "[`VERIFICATION.md`](VERIFICATION.md).",
         "",
         "Adding a benchmark means adding `examples/<case>/bench.toml` and nothing "
-        "else: no row in this file, no entry in a list in a generator. See "
+        "else: no row in this file, no entry in a shared manifest, no block in "
+        "the root `Cargo.toml`, no gate in `run.sh`. See "
+        "[`CONTRIBUTING.md`](../CONTRIBUTING.md) for the convention and "
         "[`../tools/registry.py`](../tools/registry.py) for the fragment schema "
         "and for which rows are still hand-transcribed rather than read from a "
         "committed result file.",

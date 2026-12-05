@@ -69,15 +69,24 @@ The crate split mirrors the physics responsibilities:
 
 These are the cases that currently deserve to be called validation, with their
 limits attached. The declarative source of truth is **per bench**: each gate is
-declared in a fragment owned by the directory it lives in —
-`examples/<case>/manifest.toml` for an example or benchmark,
-`crates/<crate>/manifest.toml` for a crate's own tests — carrying the reference,
-pass band, last measured value and known weakness for that entry.
+declared in ONE fragment owned by the directory it lives in —
+`examples/<case>/bench.toml` for an example or benchmark,
+`validation/rows/<id>.toml` for a gate that is a cargo test with no example
+directory — carrying the reference, pass band, last measured value and known
+weakness for that entry *and* the row it renders into the index.
 [`validation/manifest.toml`](validation/manifest.toml) holds the rules (the
-entry kinds, the `smoke`/`full` split, the membership boundary) and no entries.
-[`validation/collect.py`](validation/collect.py) collects the fragments;
-[`examples/VALIDATION.md`](examples/VALIDATION.md) is the index it generates;
-[`validation/run.sh`](validation/run.sh) runs the plan it produces.
+entry kinds, the `smoke`/`full` split, the membership boundary) and no entries;
+an entry left there is fatal, not ignored.
+
+Two readers, one declaration:
+[`tools/registry.py`](tools/registry.py) generates
+[`examples/VALIDATION.md`](examples/VALIDATION.md), reading every number a
+`bench_*` row quotes out of that benchmark's own committed result file at
+generate time rather than letting it be typed; and
+[`validation/collect.py`](validation/collect.py) builds the plan that
+[`validation/run.sh`](validation/run.sh) executes. CI asserts both: that the
+committed index is what the fragments say, and that every fragment declares
+what the harness needs.
 
 Adding a benchmark therefore touches only `examples/bench_<name>/` — see
 [CONTRIBUTING.md](CONTRIBUTING.md). Nothing is appended to a shared registry:
@@ -267,11 +276,14 @@ validation/run.sh            # smoke: the fast gates, every push/PR
 validation/run.sh full       # adds the heavy, MPI and p4est gates
 
 python3 validation/collect.py plan full   # exactly what that will run, in order
-python3 validation/collect.py check       # fragments valid + index up to date
+python3 validation/collect.py check       # every fragment valid, parseable by python 3.9
+python3 tools/registry.py check           # the committed index is what the fragments say
 ```
 
 `run.sh` contains no list of gates: it executes the plan `collect.py` builds
-from the per-bench fragments, so a new gate appears in the set with no edit to
+from the per-bench fragments — and prints every gate deliberately left out of
+the plan, by name, with the reason out of its own entry — so a new gate appears
+in the set with no edit to
 the script. A single example binary runs as
 
 ```bash
