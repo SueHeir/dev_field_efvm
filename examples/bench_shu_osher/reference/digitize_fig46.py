@@ -11,7 +11,7 @@ disagree about one number.
   NASA CR-181656, April 1988 (published as J. Comput. Phys. 83(1):32-78, 1989,
   DOI 10.1016/0021-9991(89)90222-2). NTRS ID 19880014833.
 
-* Equation (5.11), printed page 23, gives  rho = 1 + eps*sin(5x)  ahead of the
+* Equation (5.11), printed page 22, gives  rho = 1 + eps*sin(5x)  ahead of the
   shock, and the sentence immediately below it says "We take eps = 0.1."
 * Figure 46, printed page 54 -- the figure that same sentence points at
   ("The results are in Figures 46-52") -- plots the density at t = 1.8 with a
@@ -174,7 +174,7 @@ def main() -> int:
 
     eps = np.hypot(c5[1], c5[2])
     print()
-    print(f"=> the figure shows eps = {eps:.3f}; the text on printed p.23 says 0.1.")
+    print(f"=> the figure shows eps = {eps:.3f}; the text on printed p.22 says 0.1.")
     print("=> this benchmark uses eps = 0.2 (config.toml problem.rho_right_eps).")
     return 0
 

@@ -12,16 +12,16 @@
 #   Published as J. Comput. Phys. 83(1):32-78 (1989),
 #   DOI 10.1016/0021-9991(89)90222-2.
 #
-#   * Initial condition, equation (5.11), printed page 23.
+#   * Initial condition, equation (5.11), printed page 22.
 #   * gamma = 1.4, Example 6, equation (5.8a,b), printed page 20
 #     ("gamma = 1.4 is used"); Example 8's figures are captioned
 #     "(5.8a,b)-(5.11)", i.e. the Example 6 equations with the (5.11) data.
 #   * Mach number: "a moving Mach = 3 shock interacting with sine waves in
-#     density", printed page 23.
+#     density", printed page 22.
 #   * Output time t = 1.8: figure captions for Figures 46-52, printed page 31.
 #   * Domain [-5, 5]: the x axis of Figures 46-52, printed pages 54-57.
 #   * Perturbation amplitude epsilon = 0.2: taken from the paper's own
-#     Figure 46, NOT from its text. The text on printed page 23 says
+#     Figure 46, NOT from its text. The text on printed page 22 says
 #     "We take epsilon = 0.1", which is inconsistent with the figure the same
 #     sentence points at. Digitizing the pre-shock region of Figure 46
 #     (reference/digitize_fig46.py) recovers amplitude 0.187 at wavenumber

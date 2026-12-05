@@ -13,7 +13,7 @@
 //! source — Shu, C.-W. and Osher, S., "Efficient Implementation of Essentially
 //! Non-Oscillatory Shock Capturing Schemes, II", ICASE Report No. 88-24 /
 //! NASA CR-181656, April 1988 (published as J. Comput. Phys. 83(1):32-78, 1989,
-//! DOI 10.1016/0021-9991(89)90222-2), eq. (5.11) on printed p. 23 and the
+//! DOI 10.1016/0021-9991(89)90222-2), eq. (5.11) on printed p. 22 and the
 //! Figure 46-52 captions on printed p. 31 — and not out of the fleet's
 //! benchmarks.csv. The one number that does NOT come from the paper's text is
 //! the perturbation amplitude: the text says eps = 0.1 and the paper's own

@@ -53,6 +53,19 @@ where it is, records `stop_reason = "wall_clock_cap"`, and exits 3; gate **G7**
 then reports **INCOMPLETE**, which is not a PASS. A truncated run can never be
 read as a success.
 
+This path is **exercised, not just asserted**. Forcing a truncation on mini-1:
+
+```
+$ ./target/release/bench_shu_osher config.toml --case muscl_rk3:6400 --max-secs 3.0
+case N=6400: steps=298 t_final=0.038862 stop=wall_clock_cap wall=3.0s ...
+INCOMPLETE: stop_reason = wall_clock_cap (not a PASS)
+$ echo $?
+3
+```
+
+and it writes **no `.csv` and no `.json` at all** — so a capped run cannot even
+become reference data by accident, let alone be scored as a pass.
+
 ## 2. Where the numbers come from — and one discrepancy in the source
 
 Every number in `[problem]` is from the primary source, not from the fleet's
@@ -66,8 +79,8 @@ Every number in `[problem]` is from the primary source, not from the fleet's
 
 | quantity | value | where in the source |
 |---|---|---|
-| initial condition (5.11) | ρ,u,p = 3.857143, 2.629369, 10.33333 for x < −4; ρ = 1 + ε sin 5x, u = 0, p = 1 for x ≥ −4 | eq. (5.11), **printed p. 23** |
-| shock Mach number | 3 | "a moving Mach = 3 shock interacting with sine waves in density", **printed p. 23** |
+| initial condition (5.11) | ρ,u,p = 3.857143, 2.629369, 10.33333 for x < −4; ρ = 1 + ε sin 5x, u = 0, p = 1 for x ≥ −4 | eq. (5.11), **printed p. 22** |
+| shock Mach number | 3 | "a moving Mach = 3 shock interacting with sine waves in density", **printed p. 22** |
 | γ | 1.4 | Example 6, eq. (5.8a,b), **printed p. 20**; Example 8's figures are captioned "(5.8a,b)–(5.11)" |
 | output time | t = 1.8 | captions of Figures 46–52, **printed p. 31** |
 | domain | x ∈ [−5, 5] | x axis of Figures 46–52, **printed pp. 54–57** |
@@ -81,6 +94,30 @@ either NAS mount. What was read instead is the authors' own ICASE/NASA
 technical-report version of the same work, which NTRS serves free. Page numbers
 above are that report's printed page numbers. A follow-on goal should confirm
 them against the JCP pagination (pp. 32–78) if the article is ever obtained.
+
+**How the printed page numbers were checked.** The report's printed number is
+centred at the top of each page as `-NN-`, and the scanned PDF carries four
+front-matter pages, so printed = (0-based PDF index) − 4. That offset was
+verified at four independent points rather than assumed:
+
+| PDF index | printed marker | content |
+|---|---|---|
+| 22 | `-18-` | end of the linear-case discussion |
+| 24 | `-20-` | Example 6, eq. (5.8a,b,c), "γ = 1.4 is used" |
+| 26 | `-22-` | **Example 8, eq. (5.11)**, "We take ε = 0.1", the MUSCL-800 remark |
+| 35 | `-31-` | the Figure 42–58 caption list, incl. "Figure 46: … t = 1.8" |
+| 58 | `-54-` | Figure 46 itself |
+
+An earlier revision of this README cited eq. (5.11) as printed p. 23. That was
+off by one: printed p. 23 (PDF index 27) is where Example 9's equations begin.
+Corrected here, in `config.toml`, `main.rs`, the digitizer and the
+`VALIDATION.md` row. Reproduce the check with:
+
+```
+uv run --quiet --with pypdf python -I -c "
+import pypdf; r = pypdf.PdfReader('ntrs_19880014833.pdf')
+print(r.pages[26].extract_text()[:400])"
+```
 
 **The source contradicts itself about ε.** Equation (5.11) writes
 ρ = 1 + ε sin 5x, and the sentence immediately under it says *"We take
@@ -111,6 +148,12 @@ problem and every pass band before running anything", *before* any case had
 been run — `git log -p examples/bench_shu_osher/config.toml` shows it.
 No band has been touched since. In particular the band that fails has not been
 widened, and the gated resolution has not been moved to one that passes.
+
+`config.toml` has had exactly one edit after `bab35b8`: the `p. 23` → `p. 22`
+page-citation fix in its header **comments** (§2). No key, value or band
+changed. `git log -p examples/bench_shu_osher/config.toml` is the check, and
+`git diff bab35b8 -- examples/bench_shu_osher/config.toml` shows only
+comment lines.
 
 ## 4. Set-up, and why the boundaries are harmless
 
@@ -246,7 +289,7 @@ shows it plainly.
 
 **This is the scheme behaving as the primary source says it will.** Shu & Osher
 introduced this problem precisely to separate schemes by how much fine structure
-they destroy, and they report (printed p. 23) that *"ENO-RF-3 with 200 points has
+they destroy, and they report (printed p. 22) that *"ENO-RF-3 with 200 points has
 roughly the same resolution as the second order MUSCL type TVD scheme [9] with
 800 points."* The scheme under test here **is** a second-order MUSCL TVD scheme,
 with minmod — the most clipping of the common limiters — at 400 points, i.e. at
@@ -317,8 +360,10 @@ reference/fine_N12800.json        reference provenance: host, wall time, stop re
 
 ```json
 { "scheme": "muscl_rk3_hllc_minmod", "n": 12800, "cfl": 0.4, "gamma": 1.4,
-  "eps": 0.2, "steps": 27663, "t_final": 1.8, "stop_reason": "reached_t_final",
-  "min_rho": 8.0e-1, "min_p": 1.0e0, "positivity_violation": false,
+  "eps": 0.2, "steps": 27663, "t_reference": 1.80000000000000004e0,
+  "t_final": 1.80000000000000004e0, "stop_reason": "reached_t_final",
+  "min_rho": 8.0000002172e-1, "min_p": 1.0000000000e0,
+  "positivity_violation": false,
   "wall_seconds": 581.368, "host": "Elizabeths-Mac-Mini-2.local" }
 ```
 
@@ -326,3 +371,17 @@ Generated on 2026-12-05 by this same binary at the commit that added it, on
 mini-2, in 581 s, 27663 steps, reaching t = 1.8 exactly with no positivity
 violation. The committed CSVs are exact conservative block averages of that
 run's cell averages (12800 = 32 × 400 = 8 × 1600), computed by `--reduce`.
+
+**Both cases were re-run from scratch on 2026-12-05 to check reproducibility**,
+on a fresh `cargo build --release` and a fresh worktree sync:
+
+| | committed | independent re-run | agreement |
+|---|---|---|---|
+| N = 400 | 844 steps, min_rho 8.0000003081e-1 | 844 steps, min_rho 8.0000003081e-1 | `case_muscl_rk3_N400.csv` **bit-identical** |
+| N = 12800 | 27663 steps, min_rho 8.0000002172e-1 | 27663 steps, min_rho 8.0000002172e-1 | `fine_N12800_avg400.csv` and `fine_N12800_avg1600.csv` **bit-identical** |
+
+Only `wall_seconds` differed (0.288 → 0.357 s on mini-1; 581.368 → 342.791 s on
+mini-2, which was less loaded the second time). The committed JSON sidecars are
+left as the **original** generating run's record rather than overwritten with
+the re-run's timings; everything in them except `wall_seconds` reproduced
+exactly. The gate verdicts below are therefore not a one-off.

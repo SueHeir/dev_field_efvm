@@ -4,7 +4,7 @@
 # The primary source states the initial condition twice and the two statements
 # disagree about the perturbation amplitude:
 #
-#   * eq. (5.11), printed p. 23, writes  rho = 1 + eps*sin(5x), and the sentence
+#   * eq. (5.11), printed p. 22, writes  rho = 1 + eps*sin(5x), and the sentence
 #     under it says "We take eps = 0.1."
 #   * Figure 46, printed p. 54 -- the figure that same sentence points at --
 #     plots a pre-shock wave of amplitude 0.2.
