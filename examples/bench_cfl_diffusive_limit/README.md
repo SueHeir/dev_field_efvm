@@ -163,7 +163,13 @@ pre-2026-12-05 formula deliberately.
 **The probe.** 3000 steps per probe (a mode amplifying by 1.005 grows 10^6 over
 that), blow-up declared at `|u| > 100 U_wall` or any non-finite state, 12
 geometric bisections of `cfl` on `[1/64, 4]` resolving it to 1.4e-3 relative.
-14 probes per arm, 4 arms, 153 s total on mini-1 (aarch64-apple-darwin, release).
+14 probes per arm, 4 arms, 153 s on mini-1 (aarch64-apple-darwin, release) and
+159 s on mini-2 — and **every bisected digit is identical on the two hosts**
+(`runs/2026-12-05-mini1-gate-and-bisection.log` and
+`runs/2026-12-05-mini2-gate-and-bisection-rerun.log`; only `wall_secs` and the
+host name differ in `results.json`). Same architecture and same toolchain, so
+that is a reproducibility statement about the machine and the run, not about
+cross-platform floating point, which is untested here.
 
 | arm | `lambda_inv` | `lambda_diff` | max stable `cfl` | first unstable `cfl` | → max stable `dt` |
 |---|---|---|---|---|---|
@@ -211,14 +217,28 @@ edited by this change — the moves are recorded here as findings.
 
 | gate | committed | re-run here | band | moved? |
 |---|---|---|---|---|
-| `poiseuille_channel` (smoke, `cargo test`) | rel. L2 7.610e-4 | **7.611e-4** (mini-1, release) | < 0.005 | +0.01 %, still PASS. The case marches to a fixed `T_FINAL`, so the correction buys it more steps and a slightly better-converged profile. The manifest line still reads 7.610e-4; it is deliberately **not** rewritten here. |
-| `cylinder_drag_re20` (full) | Cd 5.6564, ptp 0.16 % | see the CYLINDER note below | 5 % / 2 % | the case runs a **fixed 44000 RK substeps**, so a smaller `dt` covers less physical time and the plateau is reached later |
-| `bench_stokes_first` | — | not re-run, and cannot move | — | passes its own `fixed_dt` from its own `dt_cfl`; untouched |
+| `poiseuille_channel` (smoke, `cargo test`) | rel. L2 7.610e-4 | **7.611e-4** | < 0.005 | +0.01 %, still PASS by 6.6x. The case marches to a fixed `T_FINAL`, so the correction buys it more (smaller) steps and a marginally better-converged profile. The wrong-`mu` negative control is unchanged at 3.661e-1. |
+| `cylinder_drag_re20` (full) | Cd **5.6564** (1.38 %), ptp 0.16 %, Cl 0.0129, residual 1.77 orders | Cd **5.6564** (1.38 %), ptp **0.28 %**, Cl **0.0127**, residual **1.74** orders | 5 % / 2 % | PASS, same reference, nothing re-banded. The case runs a **fixed 44000 RK substeps**, so a smaller `dt` covers less physical time — and the plateau statistic moved most: ptp 0.16 % → 0.28 %, still 7x inside its 2 % gate. The averaged Cd reproduces to all four committed digits, which is the useful statement: the drag plateau is a property of the converged solution, not of the step size. |
+| `bench_stokes_first` | — | not re-run, and cannot move | — | passes its own `fixed_dt` from its own `dt_cfl`, which still replicates the pre-change formula deliberately; untouched |
 | `bench_mms_viscous_operator` | — | not re-run, and cannot move | — | pure operator arithmetic, no time integration |
-| `local_time_stepping_equivalence` | — | covered by `cargo test -p cfd_steady` | — | `lambda_cell` now calls `diffusive_lambda`, so `dt_global == min_cells dt_c` stays exact by construction; all 14 `cfd_steady` tests pass |
+| `local_time_stepping_equivalence` | — | covered by `cargo test -p cfd_steady` | — | `lambda_cell` now calls `diffusive_lambda` itself, so `dt_global == min_cells dt_c` stays exact by construction rather than by two copies of a term list agreeing |
+| `sphere_drag_re20`, `dkt_sedimentation` | — | **not re-run** (≈50 min of Mac wall clock each) | — | both are viscous, both are CFL-stepped, so both will move the same way the cylinder did. Recorded as WITHHELD here and as FOLLOWUP 1 below rather than guessed at. |
 
-`cargo test --release --workspace` is green on mini-2 (aarch64-apple-darwin),
-29 s, rc 0.
+Whole-suite evidence, all on this branch:
+
+- `cargo test --release --workspace`: **rc 0**, 29 s, mini-2 (aarch64-apple-darwin).
+- `validation/run.sh smoke` (the every-push set): **ALL VALIDATIONS PASSED**,
+  151 s, mini-2 — and it runs `bench_cfl_diffusive_gate`, which is how the new
+  gate is known to be in that set rather than merely declared to be.
+- `tools/registry.py check` and `ci/assert-no-duplicate-rows.py`: rc 0,
+  elizabeth-hpc.
+- Clippy at CI's pinned 1.96.1 with CI's exact allow list: rc 0 over
+  `cfd_solver`, `cfd_eos`, `cfd_steady` (`--all-targets`) and over both binaries
+  of this benchmark. The **whole-workspace** clippy command CI runs is red on
+  this branch for two reasons that are not this change and are byte-identical to
+  `origin/main` here — `crates/cfd_boundary/src/lib.rs:685` imports `FvMesh`
+  unused in a test, and `examples/bench_oblique_shock/main.rs:1173,1192` cast
+  `f64` to `f64`. Both are reported as findings and neither is touched here.
 
 ## 6. Honest weakness
 
@@ -285,11 +305,14 @@ $BENCH_PYTHON -I examples/bench_cfl_diffusive_limit/sweep.py
 
 None of these is in scope here; each is a separate goal.
 
-1. **The `measured` lines of the viscous gates are now one digit stale.**
-   `poiseuille_channel` measures 7.611e-4 where its manifest line says 7.610e-4.
-   Updating another benchmark's recorded number is deliberately out of scope for
-   this change (it would read as re-baselining), so it is a goal: re-run the
-   viscous gate set and record the moves with their cause.
+1. **Re-run the rest of the viscous gate set and record the moves.**
+   `poiseuille_channel` now measures 7.611e-4 where its manifest line says
+   7.610e-4, and `cylinder_drag_re20`'s ptp is 0.28 % where its line says
+   0.16 %; `sphere_drag_re20` and `dkt_sedimentation` are viscous, CFL-stepped
+   and were **not** re-run here (≈50 min of Mac wall clock each). Editing
+   another benchmark's recorded number is deliberately out of scope for this
+   change — it would read as re-baselining the thing under test — so the whole
+   set is one goal: re-run, record each move beside its cause, touch no band.
 2. **The viscous CFL is still untested on a forest cell.** G3 proves
    `cfl_generic_system` reduces to `cfl_system` on a box. A hanging-node seam,
    and a cut cell where `h_i = V/S_i` stops being an identity, are untested.

@@ -199,7 +199,7 @@ fn is_stable(ny: usize, pr: Prandtl, dt: f64, deadline: Instant) -> Option<bool>
         app.run();
         // Check once per completed step, cheaply, on the first substage boundary.
         let s = app.get_resource_ref::<SolverState>().unwrap().step;
-        if s % 50 == 0 {
+        if s.is_multiple_of(50) {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.get::<CfdState>().unwrap();
             for c in state.u.iter() {
@@ -367,9 +367,9 @@ fn main() {
     ];
 
     println!(
-        "  {:<16} {:>8} {:>7} {:>12} {:>12} {:>13} {:>13} {:>8} {:>9}  {}",
+        "  {:<16} {:>8} {:>7} {:>12} {:>12} {:>13} {:>13} {:>8} {:>9}  stop",
         "arm", "Pr", "formula", "lambda_inv", "lambda_diff", "cfl stable", "cfl unstable",
-        "probes", "wall s", "stop"
+        "probes", "wall s"
     );
     for a in &arms {
         println!(

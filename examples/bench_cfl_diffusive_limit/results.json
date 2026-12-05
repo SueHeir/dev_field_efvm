@@ -1,6 +1,6 @@
 {
   "bench": "cfl_diffusive_limit",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "Elizabeths-Mac-Mini-2",
   "arch": "aarch64",
   "ny": 512,
   "probe_steps": 3000,
@@ -8,10 +8,10 @@
   "bisect_iters": 12,
   "cfl_bracket": [0.015625, 4],
   "arms": [
-    {"label": "Pr=0.72 before", "pr": 0.72, "formula": "legacy", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 5.24308e5, "cfl_stable": 0.8228777390769826, "cfl_unstable": 0.8239925079188832, "probes": 14, "wall_secs": 35.973316959, "stop_reason": "complete"},
-    {"label": "Pr=0.72 after", "pr": 0.72, "formula": "new", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 1.0194877777777778e6, "cfl_stable": 1.400874898129354, "cfl_unstable": 1.4027726912202048, "probes": 14, "wall_secs": 43.0949885, "stop_reason": "complete"},
-    {"label": "Pr=0.05 before", "pr": 0.05, "formula": "legacy", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 5.24308e5, "cfl_stable": 0.0601751857386289, "cfl_unstable": 0.06025670625976033, "probes": 14, "wall_secs": 37.440176, "stop_reason": "complete"},
-    {"label": "Pr=0.05 after", "pr": 0.05, "formula": "new", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 1.4680623999999998e7, "cfl_stable": 1.2707701657675399, "cfl_unstable": 1.2724917033894028, "probes": 14, "wall_secs": 36.314001875, "stop_reason": "complete"}
+    {"label": "Pr=0.72 before", "pr": 0.72, "formula": "legacy", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 5.24308e5, "cfl_stable": 0.8228777390769826, "cfl_unstable": 0.8239925079188832, "probes": 14, "wall_secs": 37.703054292, "stop_reason": "complete"},
+    {"label": "Pr=0.72 after", "pr": 0.72, "formula": "new", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 1.0194877777777778e6, "cfl_stable": 1.400874898129354, "cfl_unstable": 1.4027726912202048, "probes": 14, "wall_secs": 46.852601791, "stop_reason": "complete"},
+    {"label": "Pr=0.05 before", "pr": 0.05, "formula": "legacy", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 5.24308e5, "cfl_stable": 0.0601751857386289, "cfl_unstable": 0.06025670625976033, "probes": 14, "wall_secs": 38.752532708, "stop_reason": "complete"},
+    {"label": "Pr=0.05 after", "pr": 0.05, "formula": "new", "lambda_inviscid": 1.7916747838590815e5, "lambda_diffusive": 1.4680623999999998e7, "cfl_stable": 1.2707701657675399, "cfl_unstable": 1.2724917033894028, "probes": 14, "wall_secs": 33.492957375, "stop_reason": "complete"}
   ],
   "complete": true
 }

@@ -21,7 +21,7 @@
   "g4_band": 1e-13,
   "dt_legacy_pr072": 7.141810807257536e-6,
   "dt_new_pr072": 4.272698124484676e-6,
-  "wall_secs": 0.001971834,
+  "wall_secs": 0.000642916,
   "complete": true,
   "verdict": "PASS"
 }

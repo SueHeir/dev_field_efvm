@@ -1205,6 +1205,12 @@ pub fn directional_cell_sizes<M: FvMesh>(mesh: &M) -> Vec<[f64; 3]> {
 /// making every forest-vs-structured comparison in this repo a comparison at two
 /// different temporal resolutions. `examples/bench_cfl_consistency` gates against
 /// that returning.
+// Nine arguments, none of which can be grouped: every one is a resource the
+// GRASS scheduler injects *by type*, so a struct wrapper would simply not be
+// injectable. Same situation as `cfd_steady::local_time_step_system`. The three
+// `Option<Res<_>>` are what let one CFL system serve both an inviscid app, which
+// registers no transport resources at all, and a viscous one.
+#[allow(clippy::too_many_arguments)]
 pub fn cfl_generic_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -1282,6 +1288,12 @@ pub fn update_system(
 /// is [`diffusive_lambda`], both with `h_i = spacing(i, ..)` — the same two
 /// estimates [`cfl_generic_system`] evaluates from face geometry, which is why a
 /// forest run and a structured run take the same step on the same geometry.
+// Nine arguments, none of which can be grouped: every one is a resource the
+// GRASS scheduler injects *by type*, so a struct wrapper would simply not be
+// injectable. Same situation as `cfd_steady::local_time_step_system`. The three
+// `Option<Res<_>>` are what let one CFL system serve both an inviscid app, which
+// registers no transport resources at all, and a viscous one.
+#[allow(clippy::too_many_arguments)]
 pub fn cfl_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
