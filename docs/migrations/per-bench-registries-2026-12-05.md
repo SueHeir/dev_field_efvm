@@ -324,3 +324,79 @@ tree. Rewriting either would make it claim a command it did not execute.
 * 18 index rows are still hand-transcribed rather than read from a committed
   result file. `registry.py check` lists them and `check --require-json` exits
   non-zero on them, so the debt is reported, not hidden.
+
+## Before/after evidence for the second pass
+
+Nothing under `crates/` changed in this branch relative to `origin/main` —
+`git diff --stat origin/main HEAD -- crates/` is empty apart from four doc
+comments repointed at the moved `VERIFICATION.md` pages — so every number below
+is expected to be *identical*, and the thing actually under test is the harness:
+whether the plan-driven `validation/run.sh` still runs the same gates and still
+reports the same verdicts.
+
+**1. The gate set is the same, mechanically.**
+`python3 -I docs/migrations/compare-runsh-plan.py <origin/main's run.sh>`,
+against `origin/main` @ `7925717`: 26 commands in main's hand-written script,
+27 in the collected plan, and the **only** difference is that main built the two
+`mpi_backend` example targets in ONE `cargo build` invocation where the plan
+builds each in its own. Same targets, same features, same `mpirun` lines.
+
+**2. The gates that ran reproduce their recorded numbers.**
+`validation/run.sh full` on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
+`P4EST_PREFIX=$HOME/.local/p4est-validation`), qsub `build` queue job **7690**,
+log `~/scratch/fleet-tmp/cfd-efvm-per-bench-registries/logs/hpc-full.log`.
+Both builds first: `cargo build --release --workspace --all-targets` and the
+same with `--features mpi_backend`, each exit 0.
+
+| gate | recorded | this run | |
+|---|---|---|---|
+| `isentropic_vortex_convergence` | fitted 0.888, L1 5.024006e-3 / 2.765523e-3 / 1.466025e-3 | identical | PASS |
+| `isentropic_vortex_muscl_convergence` | fitted 2.062 | identical | PASS |
+| `poiseuille_channel` | relative L2 **7.610e-4**, wrong-mu control 3.661e-1 | **7.613e-4**, control 3.661e-1 | PASS (see below) |
+| `sod_exact_convergence` | L1 1.729423e-2 / 1.094240e-2 / 6.782194e-3; wrong-gamma 2.551618e-2 and 2.432698e-2 | identical | PASS |
+| `periodic_advected_pulse` | fitted 0.790, max mass drift 3.002e-14 | identical | PASS |
+| `poisson_mms` | fitted 2.001, finest L2 1.004e-4 | 2.001, 1.004109e-4 | PASS |
+| `sphere_drag_resolved` | 0.10% / 4.3e-12 / 0.58% | identical | PASS |
+| `verification_freestream_preservation` | max relative drift 1.633901e-16, 12 checks | 1.6339e-16, 12/12 | PASS |
+| `verification_conservation` | mass 1.99e-13, energy 6.11e-14, 45 checks + control | mass 1.9933e-13, energy 6.1124e-14, 45/45, control tripped as required | PASS |
+| `isentropic_vortex` | fitted 0.910 | identical | PASS |
+| `p4est_isentropic_vortex_order` | fitted 0.846, finest L1 1.937e-3 | 0.846, 1.936596e-3 | PASS |
+
+**ONE NUMBER DOES NOT MATCH ITS RECORD, AND IT IS NOT THIS PR'S.**
+`poiseuille_channel` measures a relative L2 of **7.613e-4** where its `measured`
+line and its index row both say **7.610e-4** — a 0.04 % difference, three orders
+inside the 5e-3 band, with the wrong-mu negative control reproducing to all four
+printed digits (3.661e-1). It cannot be caused by this branch: `cfd_solver` is
+byte-identical to `origin/main` here. It is a hand-transcribed record on `main`
+that one of main's solver changes moved and nobody re-ran — exactly the class of
+drift the derived-number index exists to stop, and this gate is one of the 18
+rows that is still transcribed because it prints to stdout and stores nothing.
+**The record is deliberately NOT edited here.** Refreshing a physics record is a
+physics-owning change; a structural PR quietly overwriting a measured number is
+the move that makes a structural PR untrustworthy. It is reported as a follow-up.
+
+**3. The final tree builds and its own checks pass.** qsub job **7712**, log
+`hpc-final.log`, on the tree as pushed: `cargo build --release --workspace
+--all-targets` exit 0, the same with `--features mpi_backend` exit 0,
+`cargo metadata | ci/assert-example-tests.py` exit 0 — i.e. every `#[test]`
+under `examples/` still belongs to a target cargo runs, which is the property
+the bin→example move could silently have broken.
+
+**4. WITHHELD, with the reason.** The heavy half of `run.sh full` —
+`cylinder_drag_re20`, `sphere_drag_re20`, `dkt_sedimentation` (~20 min),
+`blast_waves` (~25 min), `bench_oblique_shock`, `prandtl_meyer`,
+`restart_determinism`, `p4est_multirank`, `verification_mpi_rank_invariance` —
+had not completed inside this goal's wall-clock budget. Job 7690 was still
+running at `cylinder_drag_re20` when this was written; its output continues to
+land in `hpc-full.log` and the remaining verdicts can be read from there. Those
+gates are `full`-mode and cost over an hour serially on a box shared with ~24
+other fleet agents. They are recorded as WITHHELD rather than claimed.
+
+**5. The Macs were not usable.** `mac-run --status`: `mini-1` **BAD**
+(`cargo -V failed/hung: timeout` — the wedged-`amfid` fault the mac-fleet skill
+records for that host, which needs a local login), `mini-2` **OK but
+`active=4/4`**, saturated by other fleet agents for the whole of this goal. A
+`mac-run --host mini-2 --wait 3000` job queued at the start of the goal never
+got a slot and was cancelled before finishing rather than left running. So the
+aarch64 leg of this verification is WITHHELD too, and the Linux leg above is
+what there is.
