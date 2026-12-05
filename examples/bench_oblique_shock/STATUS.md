@@ -167,3 +167,78 @@ track, so this branch will be behind again by the time it is reviewed. That is
 expected; what matters is that the two registry files it edits were reconciled
 by hand once, and that both reconciliations keep every other benchmark's entry
 byte-identical.
+
+---
+
+# Attempt 5 — `cfd-efvm-oblique-shock-mach-theta-matrix` (2026-12-05)
+
+Written **before the first build of this attempt**, as the rule above requires,
+and updated in place as each stage lands.
+
+## What this attempt is
+
+The next rung on the gate that `cfd-efvm-oblique-shock-one-point` landed as one
+point (PR #31). It **adds no physics and changes no band**. B1–B8 are exactly
+the bands of §5 of the README, applied unchanged to every new case; the solver,
+the reference relations and the β extraction are the landed ones.
+
+What it adds is *coverage*, sized in advance:
+
+| | |
+|---|---|
+| Mach–θ matrix | M₁ ∈ {2, 3, 5} × θ ∈ {10, 20}°, **one** resolution (n_x = 64) — 6 cases |
+| grid ladder | **four** levels, n_x ∈ {64, 96, 128, 192}, on the already-gated point (M=3, θ=20°) **only** |
+| near-detachment | **exactly one** point: M = 3, θ = 33.39° = 0.98 θ_max. Reported honestly as its own entry — a FAIL, or "not converged in N steps" with the residual history published, **is** the deliverable there. No band is widened for it, and it is excluded from no total. |
+| stopping rule | still a fixed RK3 step budget, plus a **hard per-case wall-clock cap** that sets `stop_reason = wall_clock_cap` (B8 then fails, by design) |
+| references | Anderson2006 2nd ed. by equation number, as before — Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8). Nothing from `benchmarks.csv`, nothing from memory. |
+
+## The budget, measured before launching anything
+
+`size_cases.py` derives every case's step count and wall-clock cap from the
+landed JSON and writes `cases.tsv`. Nothing downstream picks a budget.
+
+* Settling time: every case gets **the same 20.5918 streamwise flow-throughs**
+  the landed run recorded (`run.flow_throughs`) — the budget over whose last
+  quarter β moved 1.49e-05°.
+* Converted to steps through the solver's own CFL rule,
+  `dt = CFL·dx / (V₁(cos θ + sin θ) + 3a₁)`, which is **checked against the
+  landed run and predicts its 8000 steps to better than one step** and its
+  `sim_time` to 1e-4 relative. That check is an assert in `size_cases.py`.
+* Cost: 5.742e-07 s per cell-step, from the landed `wall_secs` on
+  Elizabeths-Mac-Mini. Predicted total for all 11 cases: **384 s serial**
+  (6.4 min). Caps are 8× the prediction, floor 60 s.
+
+| group | cases | steps | predicted |
+|---|---|---|---|
+| matrix (n_x = 64) | 6 | 5883 – 9754 | 61 s |
+| ladder (M=3, θ=20°) | 4 | 8000 – 24000 | 308 s |
+| near-detachment | 1 | 9413 | 15 s |
+
+## Hosts
+
+`mac-run --status` at the start of this attempt:
+
+```text
+mini-1   BAD   active=-/4 cargo -V failed/hung: timeout
+mini-2   OK    active=4/4
+```
+
+**mini-1 is still wedged** — the `_dyld_start` launcher failure recorded in the
+mac-fleet skill for 2026-12-04, now several sessions old. So the split across
+two Macs this goal asks for is **not available**: everything runs on **mini-2**,
+said here rather than quietly halving the matrix. Build once on mini-2, then
+every case with `--no-sync` against that one build.
+
+## Stage log
+
+Checked only once the stage has actually happened. Anything still unchecked when
+this file is read is, by construction, what did not happen.
+
+- [x] **T0** STATUS written, case table sized from the landed JSON, before any build.
+- [ ] **T1** `--max-secs` wall-clock cap + `wall_clock_cap` stop reason added to `main.rs`.
+- [ ] **T2** release build + unit tests on mini-2.
+- [ ] **T3** matrix (6 cases) run; one JSON written the moment each case ends.
+- [ ] **T4** ladder (4 cases) run.
+- [ ] **T5** near-detachment case run.
+- [ ] **T6** `sweep.py` regenerated RESULTS.md + plots over all cases.
+- [ ] **T7** README STATUS, VALIDATION.md row updated; committed and pushed.
