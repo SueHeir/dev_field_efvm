@@ -165,6 +165,14 @@ fn column_probe_system(
 
 /// The step `cfd_solver::cfl_system` would pick, replicated so every run uses
 /// `fixed_dt` and is exactly reproducible.
+///
+/// The inviscid part is `cfd_solver::inviscid_lambda(vel, a, [dx, dy, dz])`
+/// (public since the `cfl-consistency-land` work) and the viscous part is the
+/// `2ν(1/dx² + 1/dy² + 1/dz²)` term `cfl_system` adds when `config.viscous`;
+/// written out here rather than called so this file stays a pure consumer of
+/// the solver's *results*. Nothing in the gates depends on the two agreeing —
+/// `fixed_dt` is set, so `cfl_system` returns before computing anything — but a
+/// reader can check the two expressions against each other by eye.
 fn dt_cfl(ny: usize) -> f64 {
     let gas = IdealGas::air();
     let a0 = (gas.gamma * gas.r_gas * T0).sqrt();
