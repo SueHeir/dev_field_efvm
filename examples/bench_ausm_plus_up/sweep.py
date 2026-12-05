@@ -59,6 +59,37 @@ VORTEX_FLUXES = ["rusanov", "hllc", "ausm"]
 VORTEX_MACH = ["0.1", "0.03", "0.01"]
 VORTEX_N = [40, 80, 160]
 VORTEX_TFRAC = "0.1"
+VORTEX_CFL = "0.3"
+
+# Arm (D), added after the first production sweep recorded arm (A)'s AUSM+-up
+# cases diverging at M <= 0.03 and CFL 0.3. AUSM+-up's mass flux carries
+# `M_p ~ (K_p/f_a) dp/(rho a^2)`, so the pressure-diffusion coefficient grows
+# like `1/f_a` as the cut-off Mach number falls while the CFL condition is still
+# set by the acoustic speed. Treating that term as a density diffusion with
+# coefficient `D ~ (K_p/f_a) a dx / gamma` and demanding `dt < dx^2/(2D)` against
+# `dt = CFL dx / a` gives
+#
+#     CFL_max  ~  gamma * f_a / (2 K_p)   =   2.8 * f_a
+#
+# i.e. 0.53 at M = 0.1 (f_a = 0.190), 0.165 at M = 0.03 (f_a = 0.0591) and
+# 0.056 at M = 0.01 (f_a = 0.0199). CFL 0.3 is inside that bound only at
+# M = 0.1 -- exactly the pattern arm (A) measured. This arm tests that
+# prediction on one grid, at four CFLs, for AUSM+-up and HLLC alike.
+#
+# This arm's band was declared when the arm was added, AFTER arm (A) ran. It is
+# a diagnostic that explains arm (A)'s FAIL; it does not replace it, and arm
+# (A)'s verdict is reported from arm (A)'s own CFL-0.3 runs.
+CFLSWEEP_N = 40
+CFLSWEEP_CFL = ["0.3", "0.1", "0.05", "0.02"]
+CFLSWEEP_FLUXES = ["ausm", "hllc"]
+# A refinement pair at a CFL inside the bound above, so that arm (A)'s L2
+# property (does e_v fall under refinement?) can be *measured* at the low Mach
+# numbers where arm (A)'s CFL-0.3 runs diverged before producing a number. 80^2
+# at CFL 0.05 and M = 0.01 is ~30 k steps; 160^2 would be ~8600 s and does not
+# fit the budget, so the ladder here is 40 -> 80 and the third rung is recorded
+# as a follow-up.
+CFLREFINE_N = 80
+CFLREFINE_CFL = "0.05"
 
 # Arm (B). AUSM+-up plus HLLC as the same-build reference. The carbuncle gate's
 # own committed numbers already cover rusanov / muscl_hllc; re-running HLLC here
@@ -86,8 +117,33 @@ def cases() -> list[dict]:
                     gated=(f == "ausm"),
                     cap=CAP_VORTEX,
                     args=["--scheme", f, "--mach", m, "--n", str(n),
-                          "--t-frac", VORTEX_TFRAC],
+                          "--t-frac", VORTEX_TFRAC, "--cfl", VORTEX_CFL],
                 ))
+    for f in CFLSWEEP_FLUXES:
+        for m in VORTEX_MACH:
+            for c in CFLSWEEP_CFL:
+                if c == VORTEX_CFL:
+                    continue  # arm (A) already has this point at this grid
+                out.append(dict(
+                    id=f"cfl_{f}_m{m}_c{c}",
+                    arm="cflsweep",
+                    bin="bench_ausm_low_mach_vortex",
+                    gated=False,
+                    cap=CAP_VORTEX,
+                    args=["--scheme", f, "--mach", m, "--n", str(CFLSWEEP_N),
+                          "--t-frac", VORTEX_TFRAC, "--cfl", c],
+                ))
+    for f in CFLSWEEP_FLUXES:
+        for m in VORTEX_MACH:
+            out.append(dict(
+                id=f"cfl80_{f}_m{m}_c{CFLREFINE_CFL}",
+                arm="cflsweep",
+                bin="bench_ausm_low_mach_vortex",
+                gated=False,
+                cap=CAP_VORTEX,
+                args=["--scheme", f, "--mach", m, "--n", str(CFLREFINE_N),
+                      "--t-frac", VORTEX_TFRAC, "--cfl", CFLREFINE_CFL],
+            ))
     for f in CARB_FLUXES:
         out.append(dict(
             id=f"duct_{f}",
@@ -193,7 +249,7 @@ def _stub(c: dict, host: str, rc: int, wall: float) -> dict:
              gated=c["gated"],
              note=f"no JSON produced; rc={rc}; see out/log/{c['id']}.macrun.log")
     a = c["args"]
-    if c["arm"] == "vortex":
+    if c["arm"] in ("vortex", "cflsweep"):
         s.update(scheme=a[a.index("--scheme") + 1], mach=float(a[a.index("--mach") + 1]),
                  n=int(a[a.index("--n") + 1]))
     else:
@@ -402,6 +458,64 @@ def vortex_table(recs: list[dict]) -> tuple[str, dict]:
     return "\n".join(lines), dict(verdicts=verdicts, series=series, l2=l2)
 
 
+def cfl_table(recs: list[dict]) -> str:
+    """Arm (D): the CFL-stability map that explains arm (A)'s divergences."""
+    # Arm (A)'s CFL-0.3 cases at the arm-D grid are the CFL-0.3 column.
+    bykey: dict[tuple[str, str, str, int], dict] = {}
+    for r in recs:
+        if r.get("arm") in ("cflsweep", "vortex"):
+            bykey[(r.get("scheme"), f"{r.get('mach')}", f"{r.get('cfl')}",
+                   r.get("n"))] = r
+
+    def cell(f: str, m: str, c: str, n: int) -> str:
+        r = bykey.get((f, m, c, n))
+        if not r:
+            return "—"
+        if r.get("stop_reason") == "nonphysical" or r.get("e_v_normalised") is None:
+            return f"**DIVERGED** ({r.get('steps', '?')} steps)"
+        return f"`{float(r['e_v_normalised']):.4e}`"
+
+    def fa(mach: float) -> float:
+        m0 = min(1.0, max(0.0, mach))
+        return m0 * (2.0 - m0)
+
+    out = ["\n### (D) CFL stability map — why arm (A)'s AUSM+-up cases diverge "
+           f"(diagnostic, {CFLSWEEP_N}x{CFLSWEEP_N} grid)\n",
+           "`e_v` where the run completed; `DIVERGED` where it went non-physical. "
+           "`CFL_max ~ 2.8 f_a` is the stiffness bound on AUSM+-up's `M_p` term "
+           "derived in `sweep.py` — a *prediction*, written down with this arm, "
+           "not fitted to the table.\n",
+           "| flux | M | `f_a` | predicted `CFL_max` | "
+           + " | ".join(f"CFL {c}" for c in CFLSWEEP_CFL) + " |"]
+    out.append("|---" * (4 + len(CFLSWEEP_CFL)) + "|")
+    for f in CFLSWEEP_FLUXES:
+        for m in VORTEX_MACH:
+            cells = [cell(f, m, c, CFLSWEEP_N) for c in CFLSWEEP_CFL]
+            fv = fa(float(m))
+            out.append(f"| {f} | {m} | `{fv:.4f}` | `{2.8 * fv:.3f}` | "
+                       + " | ".join(cells) + " |")
+    out.append(f"\nRefinement at CFL {CFLREFINE_CFL}, inside the bound at every Mach "
+               "number above — the L2 property (does `e_v` fall under refinement?) "
+               "measured where arm (A)'s CFL-0.3 runs had already diverged. The "
+               "40 -> 80 pair is what fits the budget; see the follow-ups for 160.\n")
+    out.append(f"| flux | M | {CFLSWEEP_N}x{CFLSWEEP_N} | "
+               f"{CFLREFINE_N}x{CFLREFINE_N} | ratio | falls? |")
+    out.append("|---|---|---|---|---|---|")
+    for f in CFLSWEEP_FLUXES:
+        for m in VORTEX_MACH:
+            a = bykey.get((f, m, CFLREFINE_CFL, CFLSWEEP_N))
+            b = bykey.get((f, m, CFLREFINE_CFL, CFLREFINE_N))
+            av = a and a.get("e_v_normalised")
+            bv = b and b.get("e_v_normalised")
+            if av and bv:
+                out.append(f"| {f} | {m} | `{av:.4e}` | `{bv:.4e}` | "
+                           f"`{bv / av:.3f}` | {'yes' if bv < av else '**no**'} |")
+            else:
+                out.append(f"| {f} | {m} | {cell(f, m, CFLREFINE_CFL, CFLSWEEP_N)} | "
+                           f"{cell(f, m, CFLREFINE_CFL, CFLREFINE_N)} | — | — |")
+    return "\n".join(out)
+
+
 def carb_table(recs: list[dict]) -> str:
     duct = {r.get("flux_key"): r for r in recs if r.get("arm") == "quirk_duct"}
     cyl = {(r.get("flux_key"), r.get("mach"), r.get("cells_per_d")): r
@@ -419,8 +533,8 @@ def carb_table(recs: list[dict]) -> str:
             continue
         d = r.get("dmax")
         out.append(f"| {f} | `{d:.6e}` | `{BAND_DUCT_DMAX}` | "
-                   f"{r.get('steps_done', '?')}/{r.get('steps', '?')} | "
-                   f"{r.get('stop_reason')} | {r.get('wall_seconds', r.get('wall_s', '?'))} | "
+                   f"{r.get('steps_done', '?')}/{r.get('steps_requested', '?')} | "
+                   f"{r.get('stop_reason')} | {r.get('wall_seconds', r.get('wall_s', '?')):.0f} | "
                    f"**{r.get('verdict')}** |")
     out.append("\nHypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity "
                f"(band `{BAND_CYL_MONO}`); `P` = nose protrusion in cells (band "
@@ -435,14 +549,14 @@ def carb_table(recs: list[dict]) -> str:
                 if not r:
                     out.append(f"| {f} | {m} | {n} | — | — | — | — | — | — | — | **NO_RESULT** |")
                     continue
-                pw = r.get("p_wall_over_pitot")
-                pws = "—" if pw is None else f"{100.0 * (pw - 1.0):+.1f}%"
+                pw, pt = r.get("p_wall_over_pinf"), r.get("p_pitot_over_pinf")
+                pws = "—" if not (pw and pt) else f"{100.0 * (pw / pt - 1.0):+.1f}%"
                 out.append(
-                    f"| {f} | {m} | {n} | `{r.get('nonmono', float('nan')):.5f}` | "
-                    f"`{r.get('protrusion', float('nan')):.3f}` | {r.get('grade')} | "
+                    f"| {f} | {m} | {n} | `{r.get('N', float('nan')):.5f}` | "
+                    f"`{r.get('P', float('nan')):.3f}` | {r.get('grade')} | "
                     f"{r.get('resid_orders', float('nan')):.2f} | {pws} | "
-                    f"{r.get('steps_done', '?')}/{r.get('steps', '?')} | "
-                    f"{r.get('wall_seconds', r.get('wall_s', '?'))} | "
+                    f"{r.get('steps_done', '?')}/{r.get('steps_requested', '?')} | "
+                    f"{r.get('wall_seconds', r.get('wall_s', '?')):.0f} | "
                     f"**{r.get('verdict')}** |")
     # (C) Billig
     out.append("\n### (C) Billig (1967) standoff, reported on the same grids\n")
@@ -537,6 +651,7 @@ def stage_plot() -> int:
     arches = sorted({r.get("arch") or r.get("target") for r in recs
                      if r.get("arch") or r.get("target")})
     vt, info = vortex_table(recs)
+    dt_ = cfl_table(recs)
     ct = carb_table(recs)
     header = (
         "Generated by `sweep.py --plot` from `out/json/*.json` — one JSON per case, "
@@ -546,7 +661,7 @@ def stage_plot() -> int:
         + ", release build). Regenerate with `sweep.py --build && sweep.py --run && "
           "sweep.py --plot`.\n"
     )
-    body = header + "\n" + vt + "\n" + ct + "\n"
+    body = header + "\n" + vt + "\n" + dt_ + "\n" + ct + "\n"
     readme = HERE / "README.md"
     if readme.exists():
         txt = readme.read_text()

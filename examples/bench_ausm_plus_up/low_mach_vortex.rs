@@ -139,6 +139,18 @@ fn exact_state(beta: f64, x: Vec3) -> (f64, [f64; 3], f64) {
     (rho, [u, v, 0.0], p)
 }
 
+/// JSON has no NaN or Infinity literal. Rust's `{}` prints `NaN` / `inf`, which
+/// every strict parser rejects — and a blown-up run is exactly the case whose
+/// record must survive to be read. So every float goes out through this: a
+/// finite value, or `null`.
+fn jnum(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:e}")
+    } else {
+        "null".to_string()
+    }
+}
+
 fn exact_cons(beta: f64, x: Vec3) -> ConsVar {
     let eos = IdealGas { gamma: GAMMA, r_gas: R_GAS };
     let (rho, vel, p) = exact_state(beta, x);
@@ -238,6 +250,15 @@ fn main() {
             let s = app.get_resource_ref::<SolverState>().unwrap();
             (s.time, s.step)
         };
+        // Order matters: a blown-up run's `t` becomes inf, and `inf >= t_final`
+        // is true, so a `t >= t_final` test placed first reports a divergence as
+        // a completed run. (It did, on the first production sweep.)
+        if !t.is_finite() {
+            nonphysical = true;
+            stop_reason = "nonphysical";
+            println!("# NON-PHYSICAL: solver time went non-finite at step {step}");
+            break;
+        }
         if t >= t_final {
             break;
         }
@@ -249,8 +270,12 @@ fn main() {
         for _ in 0..3 {
             app.run();
         }
-        // Positivity check every 200 steps; cheap next to the sweep.
-        if step % 200 == 0 {
+        // Positivity check every 20 steps. A blow-up here is not hypothetical:
+        // AUSM+-up's M_p term carries 1/f_a, so at a small cut-off Mach number
+        // the mass flux's pressure diffusion is stiff and an explicit scheme at
+        // CFL 0.3 can go non-physical in ~10 steps. Checking every 200 steps
+        // was enough to miss *where* it happened.
+        if step % 20 == 0 {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.get::<CfdState>().unwrap();
             if !state.u.iter().all(|u| u.rho.is_finite() && u.rho > 0.0) {
@@ -327,13 +352,20 @@ fn main() {
             "{{\n  \"case\": \"low_mach_vortex\",\n  \"scheme\": \"{}\",\n  \"mach\": {mach},\n  \
              \"n\": {n},\n  \"t_frac\": {t_frac},\n  \"cfl\": {cfl},\n  \"beta\": {beta},\n  \
              \"turnover\": {turnover},\n  \"t_final_target\": {t_final},\n  \
-             \"t_final_reached\": {t_end},\n  \"steps\": {step_end},\n  \
-             \"e_v_normalised\": {e_v},\n  \"e_rho\": {e_rho},\n  \
-             \"dp_numerical\": {dp_num},\n  \"dp_exact\": {dp_exact},\n  \
-             \"min_rho\": {min_rho},\n  \"min_p\": {min_p},\n  \"l3_positivity\": {l3},\n  \
+             \"t_final_reached\": {},\n  \"steps\": {step_end},\n  \
+             \"e_v_normalised\": {},\n  \"e_rho\": {},\n  \
+             \"dp_numerical\": {},\n  \"dp_exact\": {},\n  \
+             \"min_rho\": {},\n  \"min_p\": {},\n  \"l3_positivity\": {l3},\n  \
              \"stop_reason\": \"{stop_reason}\",\n  \"wall_s\": {wall},\n  \
              \"host\": \"{host}\",\n  \"arch\": \"{}\"\n}}\n",
             scheme.label(),
+            jnum(t_end),
+            jnum(e_v),
+            jnum(e_rho),
+            jnum(dp_num),
+            jnum(dp_exact),
+            jnum(min_rho),
+            jnum(min_p),
             std::env::consts::ARCH,
         );
         if let Some(dir) = std::path::Path::new(&json_path).parent() {
