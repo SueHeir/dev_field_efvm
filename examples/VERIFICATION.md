@@ -862,14 +862,17 @@ committed result needs no solver, no p4est and no Mac:
 `sweep.py --gate` re-derives the diff from `out/json/results.json` and the
 declaration (and fails if the recorded flag and the recorded per-check verdicts
 disagree); `sweep.py --plot` regenerates the README tables and all three plots
-from the same JSON. Removing the flag took the repo's flagged count **from nine
-to eight**, the first time it has gone down, and `tools/registry.py check`
+from the same JSON. Removing the flag took the repo's flagged count **from ten
+to nine**, the first time it has gone down, and `tools/registry.py check`
 re-derives that count, so neither of the two prose paragraphs stating it could go
-stale over the change. (Nine, not eight: `ausm_plus_up` took the flag upstream
-while this was in flight, and both files' numerals and both prose counts had to
-come down by one again on the rebase. A wrong one is a failed CI step here, not
-a stale sentence — the negative control was run: forcing the numeral back to 9
-names all eight flagged ids and the mismatch.) The same contract is the obvious
+stale over the change. (Ten to nine, not nine to eight: other benchmarks kept
+taking the flag upstream while this was in flight — `ausm_plus_up` on one base
+and `ausm_entropy_fix_sound_speed` on the next — so both files' numerals and both
+prose counts had to be re-derived on every rebase, which is exactly why the count
+is quoted from a run instead of counted by hand. A wrong one is a failed CI step
+here, not a stale sentence — the negative control was re-run on this base:
+forcing the numeral back to 10 gives `check` exit 1 and names all nine flagged
+ids and the mismatch, and restoring it gives exit 0.) The same contract is the obvious
 candidate for the remaining `carbuncle`-style entries, which exit 0 on a
 recorded FAIL or WITHHELD; adopting it there is a followup.
 
@@ -984,22 +987,40 @@ inviscid, pins `fixed_dt`, and uses neither `cfd_steady` nor `cfd_output` — bu
 the generated `VALIDATION.md` row can address a ladder by name instead of by a
 positional index into a list.
 
-`VALIDATION.md` itself is **not** regenerated here, and this benchmark's row is
-not yet in it. `tools/registry.py index` writes nothing unless *every* fragment
-in the tree resolves, and on this base **three fatals in three other benchmarks**
-stop it: `examples/bench_prandtl_meyer/` and
-`examples/bench_viscous_periodic_shear/` carry no `bench.toml` at all, and
-`examples/bench_stokes_first/bench.toml` quotes `"70 of 71"` from a README that
-now says `71 of 71`. (It was seven in four on the previous base; four of them
-were `bench_sedov_blast`'s and `cfd-efvm-sedov-restale-and-compensated-reduction`
-fixed them while this branch was open.) All three predate this branch —
-confirmed against a pristine `git archive origin/main` tree, same messages, exit
-2 — and none is patched here. This benchmark's own fragment was verified to
-resolve two ways: by rendering it alone on the real worktree with no stubs
-anywhere, and by supplying the three missing pieces in a **scratch copy** of the
-tree, where `registry.py index` then exits 0 and writes the row as line 61. The
-row is quoted in
+`VALIDATION.md` **is** regenerated here, and this benchmark's row is in it. That
+is a change from what this section said on the earlier bases, and the earlier
+text is corrected rather than carried: `tools/registry.py index` writes nothing
+unless *every* fragment in the tree resolves, and on those bases three fatals in
+three *other* benchmarks stopped it (`bench_prandtl_meyer` and
+`bench_viscous_periodic_shear` carried no `bench.toml`; `bench_stokes_first`'s
+quoted `"70 of 71"` where its README said `71 of 71`), so the row could only be
+produced in a scratch copy with throwaway stubs and was not committed. All three
+have since been fixed on `main` by their own benchmarks' goals, not by this one.
+
+On this base — rebased onto `origin/main` @ `961035e` — the discovery step runs
+clean, and it caught something real on the way: `main` had regenerated
+`examples/VALIDATION.md` from its own `bench.toml`, so the committed row for this
+benchmark was the **pre-contract** row again, plain
+`FAIL (3 of 6 gated ladders in band)` — the reading this whole change exists to
+make impossible.
+
+| step | exit | what it said |
+|---|---|---|
+| `python3 -I tools/registry.py check`, before regenerating | **1** | one error: `examples/VALIDATION.md is stale` |
+| `python3 -I tools/registry.py index` | **0** | wrote the contract row |
+| `python3 -I tools/registry.py check`, after | **0** | no errors, at 9 flagged entries |
+
+The one changed line of `examples/VALIDATION.md` in this branch's diff is that
+row, and it now opens **`DECLARED FAIL, reproduced (not passed)`** and says that
+exit 0 from this gate means reproduced and never passed. The row is quoted in
 [the benchmark README §7](bench_amr_interface_order/README.md#7-reproducing).
+
+One practical note, because it bit this work: `registry.py` needs python ≥ 3.11
+for `tomllib` and the Macs ship only the system python 3.9, so a bare
+`python3 -I tools/registry.py check` on a mini fails with
+`ModuleNotFoundError: No module named 'tomllib'` — which is a host limitation and
+not a finding about the tree. Run that step on elizabeth-hpc (or through
+`tools/registry_selftest.sh`, which falls back to `uv run --python 3.12`).
 
 ### Where this one is weak
 

@@ -361,7 +361,8 @@ reports no change to them) and all three PNGs regenerate byte-identically from
 the new JSON. The FAIL is the same FAIL, the fitted orders are the same orders,
 and the bands are the ones declared before the first production run.
 
-**Reproduced twice, on two successive rebases.**
+**Reproduced on four successive rebases**, each one recorded below with what it
+landed and what it moved here (nothing, every time).
 
 *First,* over the CFL unification. `bench_cfl_consistency` landed while this
 branch was being written and rewrote `cfl_generic_system` to share one formula
@@ -397,6 +398,43 @@ nothing, and that was checked rather than argued: re-run again, **42 of 42 cases
 and 714 compared fields identical**, every ladder identical, nine profile CSVs
 and three PNGs byte-identical. The same commit added a **clippy gate**; see
 §7.
+
+*Fourth,* over **20 further commits of `main`**, and this time the substrate
+underneath moved too: FIELD's pin went `2d9e56c` → `3f42048` (the `x_edges`
+landing), so the rebase changes the mesh library this benchmark's forest comes
+from and not only the crates beside it. `main` also gained `cfd_verify`,
+`cfd_eos::gasdynamics`, `cfd_riemann`'s `exact`/`rotated` modules and
+`cfd_solver::diagnostics` — all additive module declarations, and this benchmark
+imports nothing from any of them. That argument is not the evidence; the pair was
+re-run, on **mini-2** (`Elizabeths-Mac-Mini-2`, Darwin arm64, `rustc 1.100.1`,
+release, single rank, same `P4EST_PREFIX` = p4est 2.8.7 from `~/compute/env.sh`),
+one `mac-run` job, both exit rules built and run back to back from the same tree
+with the same `--fo-extra --max-secs 1800`, 530 s for both builds and both runs:
+
+| | exit rule | wall clock | **exit code** | what it printed |
+|---|---|---|---|---|
+| **before**, on `961035e` | `exit 1 if any gated ladder left its band` | 275 s | **1** | `6 gated ladder(s); overall BAND verdict: FAIL` |
+| **after**, on `961035e` | the declared-failing-set contract | 251 s | **0** | `declared-failing-set contract HELD: DECLARED FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared` |
+| **after**, re-judged | `sweep.py --gate` on the JSON that run just wrote | <1 s | **0** | the same phrase, with the six keys and verdicts listed |
+
+`EXITCODES before=1 after=0 gate=0`, read off the committed log
+[`runs/2026-12-05-mini-2-before-after-rebased-961035e.log`](runs/2026-12-05-mini-2-before-after-rebased-961035e.log)
+(275 lines, both builds and both runs; the build line naming
+`field_p4est v0.1.0 (…#3f420480)` is in it, which is how the FIELD pin is read
+rather than assumed). Field for field over the flattened JSONs, **995 compared
+fields**: before vs after **zero** differences, and committed x86_64 vs this run
+exactly **one** — the *same* single ULP in `cases[41].l1_mid` already recorded for
+both earlier Macs, in the same non-gating diagnostic field of the same non-gating
+`--fo-extra` case. All six gated fitted orders are unchanged against bands that
+were not touched: **0.671 / 0.532 / 0.582** FAIL against [0.80, 1.25] and
+**1.867 / 1.904 / 1.942** PASS against [1.80, 2.30]. So neither the FIELD landing
+nor the four crate landings reach this gate at all.
+
+What the same rebase *did* move is the generated index, and in the direction this
+benchmark exists to prevent: `main` had regenerated `examples/VALIDATION.md` from
+its own `bench.toml`, so the committed row was the **pre-contract** row again —
+plain `FAIL (3 of 6 gated ladders in band)`. `tools/registry.py check` caught
+exactly that and nothing else. See [§7](#how-this-benchmark-reaches-examplesvalidationmd).
 
 ### 4.1 Gated ladders — mesh-average L1 of density at `t = t_final`
 
@@ -809,81 +847,65 @@ there)"*, which is the CI-visible half of the change: before this, that column
 said the gate needed p4est and the index said nothing at all about the fact that
 no automated run ever executed it.
 
-**`VALIDATION.md` is nevertheless not regenerated in the commit that put this
-benchmark into the running set, and the row is not yet in it.**
-`tools/registry.py index` writes nothing at all unless **every** fragment in the
-tree resolves, and on this base (rebased onto `origin/main` at `c9736b6`) three
-fatals in three *other* benchmarks stop it, one at a time, in this order:
+**And on today's base the index IS regenerated and committed, which it was not
+when this section was first written.** That earlier text is corrected here rather
+than carried, because it has stopped being true: on the base this branch started
+from, `tools/registry.py index` wrote nothing at all — it writes nothing unless
+*every* fragment in the tree resolves — and three fatals in three *other*
+benchmarks stopped it (`bench_prandtl_meyer` and `bench_viscous_periodic_shear`
+had no `bench.toml`; `bench_stokes_first`'s fragment quoted `"70 of 71"` where
+its README said `71 of 71`). So the row quoted above could only be produced in a
+scratch `git archive` copy with throwaway stubs, and was not committed.
 
-1. `examples/bench_prandtl_meyer/` has **no** `bench.toml`, which the generator
-   treats as fatal. That benchmark landed on `main` without one — and because its
-   manifest entry *does* exist, removing the directory is not a way round it
-   either (`validation/manifest.toml declares gates with no registry row`).
-2. `examples/bench_viscous_periodic_shear/` likewise has no `bench.toml`.
-3. `examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from
-   its own README, which now says `71 of 71`.
+All three have since been fixed on `main`, by their own benchmarks' goals and not
+by this one: `bench_prandtl_meyer` now ships a fragment, `bench_stokes_first`'s
+literal agrees with its README, and `bench_viscous_periodic_shear` now
+*declares* that it has no row (it has no `validation/manifest.toml` entry, so
+there is no manifest id for a row to claim) instead of being a fatal. On this
+tree, rebased onto `origin/main` @ `961035e`:
 
-This count went DOWN while the branch was open and is quoted from a re-run
-rather than carried: on the previous base it was **seven** fatals in four
-benchmarks, four of them `bench_sedov_blast`'s (a `BANDS` key renamed out from
-under its fragment, and three stale quoted literals).
-`cfd-efvm-sedov-restale-and-compensated-reduction` landed and fixed exactly
-those, which is the one upstream change between the two bases that touched this
-section.
+| step | exit | what it said |
+|---|---|---|
+| `python3 -I tools/registry.py check`, before regenerating | **1** | one error: `examples/VALIDATION.md is stale: regenerate with python3 tools/registry.py index` |
+| `python3 -I tools/registry.py index` | **0** | wrote the row above into `examples/VALIDATION.md` |
+| `python3 -I tools/registry.py check`, after | **0** | no errors |
 
-**All three predate this branch and were confirmed pre-existing rather than
-assumed to be**: a pristine `git archive origin/main` tree, with nothing from
-this branch in it, gives `tools/registry.py check` exit **2** and
-`tools/registry_selftest.sh` exit **1** (`baseline: check exit=2 (want 0)`) with
-the identical `bench_prandtl_meyer` message — the same two codes and the same
-message this branch gives. None is patched here.
+That first line is this change's discovery step doing its job on a real tree
+rather than in a scratch copy, and it is worth being precise about *why* it fired:
+`main` had regenerated `examples/VALIDATION.md` from its own `bench.toml`, so the
+committed row for this benchmark was the **pre-contract** row again — plain
+`FAIL (3 of 6 gated ladders in band)`, exactly the wording this benchmark now
+exists to make unreadable as a PASS. The regenerated row carries the contract
+verdict and the sentence that exit 0 means reproduced and never passed. The one
+changed line of `examples/VALIDATION.md` in this branch's diff is that row.
 
-With throwaway stubs for all three — a stub fragment for `bench_prandtl_meyer`,
-`bench_viscous_periodic_shear` moved aside, and that one literal appended to
-`bench_stokes_first`'s README — in a **scratch `git archive` copy of this branch,
-never in the worktree and never committed**, `tools/registry.py check` resolves
-every fragment and reports exactly one remaining error —
-`examples/VALIDATION.md is stale` — which is the pre-existing staleness of that
-generated file on `main`. `tools/registry.py index` then exits **0** and writes
-the row quoted above, verbatim, as **line 61** of the generated
-`examples/VALIDATION.md`. That regenerated file is **not** committed here,
-because it would carry three stub rows with it.
+The membership half of the same check — `check_skips()`, which re-counts
+`run_by_run_sh = false` across the manifest, requires the stated numeral in
+**both** `validation/manifest.toml` and `validation/run.sh` to equal it, and
+requires every still-flagged id to be named in `run.sh` — now runs as part of that
+exit-0 `check` rather than having to be called directly. It reports **no errors at
+9 flagged entries**, down from the **10** on `origin/main`, and the one entry that
+came off the list is this one. (The numeral this change decrements has moved twice
+while the branch was open, as other benchmarks took the flag: 9 → 8 on the older
+base, 10 → 9 here. It is re-derived by CI either way, which is the point of
+quoting it from a run instead of counting by hand.)
 
-The row *itself* needs none of those stubs, and that is checked separately on the
-real worktree with no stubs anywhere: loading this fragment through
-`registry.load_fragments()` and rendering it through `registry.row_text()`
-produces the same four cells — including `json-backed: True`, i.e. every number
-in it was read out of the committed `out/json/results.json` rather than typed.
-
-The half of the discovery step that *is* committed and does pass here is the
-membership check, which is the half this change is about:
-`tools/registry.py check`'s `check_skips()` re-counts `run_by_run_sh = false`
-across the manifest, requires the stated count in **both**
-`validation/manifest.toml` and `validation/run.sh` to equal it, and requires
-every still-flagged id to be named in `run.sh`. With this change it reports **no
-errors at 8 flagged entries**, which is what proves both prose paragraphs came
-down from nine along with the flag. (Nine, not eight: `ausm_plus_up` took the
-flag while this branch was in flight, so the numeral this change decrements is
-the rebased one. Both files' numerals, and both prose counts, were brought to 8
-by hand and are now re-derived by CI.) The negative control was run rather than
-assumed: setting the manifest's numeral back to 9 gives
+The negative control was re-run on this tree, not carried from the old base:
+setting the manifest's numeral back to `10` gives `check` exit **1** with
 
 ```
-validation/manifest.toml: says 9 entries carry `run_by_run_sh = false`, but
-validation/manifest.toml has 8 (riemann_suite, carbuncle, stokes_first,
+validation/manifest.toml: says 10 entries carry `run_by_run_sh = false`, but
+validation/manifest.toml has 9 (riemann_suite, carbuncle, stokes_first,
 bench_sedov_blast, billig_standoff_m6, ausm_plus_up,
-local_time_stepping_equivalence, shu_osher_entropy_wave)
+local_time_stepping_equivalence, shu_osher_entropy_wave,
+ausm_entropy_fix_sound_speed)
 ```
 
-and restoring it gives no errors again.
-
-One pre-existing, unrelated FOLLOWUP falls out of this: `registry.py check`
-cannot reach `check_skips()` at all on `main`, because `build()` is fatal first
-on the missing `bench_prandtl_meyer` fragment — so the CI step that runs it is
-red on `main` for a reason that has nothing to do with membership. Reaching
-`check_skips()` here therefore meant calling it directly
-(`python3 -c "import registry; registry.check_skips()"`), which is what the
-quoted output above comes from.
+and restoring it gives exit **0** and no errors again. The earlier FOLLOWUP
+recorded here — that `check` could not reach `check_skips()` at all because
+`build()` was fatal first on the missing `bench_prandtl_meyer` fragment, leaving
+that CI step red on `main` for an unrelated reason — is therefore **closed**, by
+those upstream fixes rather than by anything here.
 
 Four negative controls on *this* fragment, each one mutation on the otherwise
 resolving tree, all run 2026-12-05 on elizabeth-hpc:
