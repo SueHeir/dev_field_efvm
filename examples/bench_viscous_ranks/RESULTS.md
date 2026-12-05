@@ -157,3 +157,68 @@ Every gate number came back **byte-for-byte identical** to the figures above:
 `git status` reported no modification to any committed CSV or plot after the
 sweep had rewritten all of them. That is a third independent reproduction of the
 ladder, and it is on the tree that will actually merge.
+
+## Re-run after the SECOND rebase, onto `main` @ `b135a0e` (2026-12-05, 14:08–14:35 UTC)
+
+The branch sat again while **134 more commits** landed on `main`, and this time
+the rebase was *not* clean: `main` had touched `crates/cfd_solver` in thirteen
+commits, and three separate things on `main` broke this branch outright. All
+three were caught by a build or a lint, none by inspection, and each is recorded
+here because each one is a reason the earlier "clean rebase" reasoning is not a
+substitute for re-running:
+
+1. **A real content conflict in `compute_viscous_gradients`.** `4d33dd7` had
+   rewritten the same gradient loop to satisfy `clippy::needless_range_loop`
+   (`for (m, grad_m) in grad.iter_mut().enumerate()`), while this branch had
+   moved the loop into a new shared function reading `u[c].velocity()` instead of
+   `cells[c].vel`. Resolved by taking both: `main`'s iterator form with this
+   branch's `u`-based source. Same arithmetic, same order.
+2. **A clippy gate that did not exist when this branch was written.**
+   `94edd62`/`a8341b3` added `cargo +1.96.1 clippy --workspace --all-targets -D
+   warnings` to CI, and the two gradient-overlay loops this branch adds are
+   exactly the shape it rejects. Measured on `mini-2` (`aarch64-apple-darwin`):
+   **2 errors before the fix, 0 after**, both rewritten to
+   `cells.iter_mut().enumerate()`.
+3. **A deleted `SolverConfig` field.** `94edd62` removed the dead `muscl` flag;
+   `main.rs` here still set it, so the bin did not compile (E0560). The line is
+   simply gone — this bench is first-order inviscid by design and never used it.
+
+Chain re-run on **elizabeth-hpc** (`x86_64-unknown-linux-gnu`, release,
+`P4EST_PREFIX=~/.local/p4est-validation`, queue jobs 7793 and 7818):
+
+| step | result |
+|---|---|
+| `cargo build --release --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | ok |
+| `sweep.py --no-build` (1/2/4/8 ranks) | **ALL CHECKS PASSED**, exit 0 |
+| `cargo test --release -p cfd_solver --lib viscous` | **12 passed, 0 failed** — the 11 in `viscous_tests` plus `tests::viscous_operator_matches_laplacian`; negative control printed `max \|Δ RHS\| = 1.0741840728466609e-2` |
+| `cargo test --release --workspace --features …mpi_backend… -- --test-threads=1` | **219 passed, 0 failed** across 64 test groups, including all five p4est AMR tests |
+| `cargo +1.96.1 clippy --locked --workspace --all-targets -D warnings` (serial graph, mini-2) | 0 warnings |
+| `cargo test --release --workspace` (serial comm backend, mini-2) | **212 passed, 0 failed** |
+
+**Every gate number is again byte-for-byte identical** to the tables above: the
+sweep rewrote all 20 CSVs and both PNGs and `git status` reported no modification
+to any of them. That is the fourth independent reproduction of the ladder, the
+second on a tree that merges, and the first across a rebase that genuinely had to
+resolve `cfd_solver`.
+
+### One failure seen, and why it is not this change
+
+The *first* full-suite attempt (libtest default threads, one per core) aborted in
+`crates/cfd_solver/tests/sod_exact_convergence.rs` with `free(): invalid size`
+inside `PMPI_Allreduce`. That is the signature, verbatim, of the
+`MPI_THREAD_SINGLE` harness hazard this repo already documents and fixes —
+[`examples/VERIFICATION.md` § Test-harness MPI thread safety](../VERIFICATION.md#test-harness-mpi-thread-safety)
+— and `sod_exact_convergence` is a binary with **three** `#[test]`s that does
+**not** take `cfd_test_harness::serialize_mpi()`, so it is outside the five
+binaries that fix gates. It cannot be reached by this change: that test sets
+`viscous: false`, so `SolverPlugin` never registers `viscous_gradient_system` and
+never performs the gradient exchange at all.
+
+Measured rather than argued, on that one binary, 10 runs per arm: **0/10 aborts
+at libtest default threads, 0/10 serial** — i.e. the few-percent intermittent the
+repro script describes, not a deterministic regression. Under
+`--test-threads=1`, the documented serial control, the whole workspace is 219/219.
+The ungated binary is reported as a follow-up; widening the existing
+`serialize_mpi` guard to it is not done from here, because it is harness code
+three other workers are touching and it has nothing to do with the viscous
+operator.
