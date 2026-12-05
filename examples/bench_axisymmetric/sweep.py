@@ -130,43 +130,110 @@ def main():
         print("# matplotlib unavailable; plots skipped")
         return
 
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4.2))
+    # Each (M, theta_c) column is plotted at its OWN finest completed rung, not
+    # at the globally finest one: with the M = 4 and M = 8 nr = 160 cases
+    # WITHHELD on cost, keying every panel off max(nr) would silently drop two
+    # thirds of the matrix from the figure. The rung actually used is annotated.
+    def finest(m, t):
+        for nr in sorted(a.nr, reverse=True):
+            c = cases.get((m, t, nr))
+            if c is not None and not c["verdict"].startswith("WITHHELD"):
+                return nr, c
+        return None, None
+
+    fig, ax = plt.subplots(1, 3, figsize=(15.5, 4.4))
     for m, mk in zip(MACHS, "os^"):
-        xs = [t for t in THETAS if (m, t, max(a.nr)) in cases]
-        if not xs:
+        pts = [(t,) + finest(m, t) for t in THETAS]
+        pts = [q for q in pts if q[2] is not None]
+        if not pts:
             continue
-        nrf = max(a.nr)
-        ax[0].plot(xs, [cases[(m, t, nrf)]["beta_ref_deg"] for t in xs],
+        ax[0].plot([q[0] for q in pts], [q[2]["beta_ref_deg"] for q in pts],
                    "k-", lw=1, alpha=.4)
-        ax[0].plot(xs, [cases[(m, t, nrf)]["beta_num_deg"] for t in xs],
+        ax[0].plot([q[0] for q in pts], [q[2]["beta_num_deg"] for q in pts],
                    mk, label=f"M={m}")
-        ax[1].plot(xs, [100 * cases[(m, t, nrf)]["e_p"] for t in xs], mk + "-",
-                   label=f"M={m}")
+        ax[1].plot([q[0] for q in pts], [100 * q[2]["e_p"] for q in pts],
+                   mk + "-", label=f"M={m}")
+        for t, nr, c in pts:
+            ax[1].annotate(f"n{nr}", (t, 100 * c["e_p"]), fontsize=6,
+                           xytext=(2, 3), textcoords="offset points")
     ax[0].set(xlabel=r"cone half-angle $\theta_c$ [deg]",
               ylabel=r"shock angle $\beta$ [deg]",
-              title="shock angle vs Taylor-Maccoll\n(lines = reference)")
+              title="shock angle vs Taylor-Maccoll\n(lines = reference; finest completed rung)")
     ax[0].legend()
     ax[1].axhspan(-2, 2, color="g", alpha=.12)
     ax[1].set(xlabel=r"cone half-angle $\theta_c$ [deg]",
               ylabel=r"$E_p$ [%]",
               title="surface pressure error at matched $\\theta$\n(band $\\pm$2 %)")
     ax[1].legend()
+
+    # Panel 3: the grid ladder. The M = 2 / theta_c = 10 column -- the one this
+    # run existed to settle -- is drawn heavy, because its |d_beta| is what the
+    # resolution question turns on.
+    ref = None
     for m, mk in zip(MACHS, "os^"):
         for t in THETAS:
             pts = [(cases[(m, t, nr)]["d"], cases[(m, t, nr)]["l1_smooth"])
-                   for nr in sorted(a.nr) if (m, t, nr) in cases]
+                   for nr in sorted(a.nr)
+                   if (m, t, nr) in cases
+                   and not cases[(m, t, nr)]["verdict"].startswith("WITHHELD")]
             if len(pts) > 1:
-                ax[2].loglog([p[0] for p in pts], [p[1] for p in pts],
-                             mk + "-", alpha=.7, label=f"M={m}, {t}deg")
-    hs = [p[0] for p in pts] if "pts" in dir() and pts else []
-    if hs:
-        ax[2].loglog(hs, [hs[0] and (y / hs[0]) * pts[0][1] for y in hs],
-                     "k--", lw=1, label="1st order")
-    ax[2].set(xlabel="logical cell size", ylabel=r"$L_1(p)/p_\infty$, smooth",
-              title="grid ladder")
+                hi = (m, t) == (2, 10)
+                ax[2].loglog([q[0] for q in pts], [q[1] for q in pts],
+                             mk + "-", alpha=1.0 if hi else .55,
+                             lw=2.4 if hi else 1.2, ms=7 if hi else 4,
+                             label=f"M={m}, {t}deg" + (" (P2 question)" if hi else ""))
+                ref = ref or pts
+    if ref:
+        h0, e0 = ref[0]
+        hs = [q[0] for q in ref]
+        ax[2].loglog(hs, [e0 * (h / h0) for h in hs], "k--", lw=1,
+                     label="1st order")
+    ax[2].set(xlabel="logical cell size $h$",
+              ylabel=r"$L_1(p)/p_\infty$, smooth",
+              title="grid ladder (completed rungs only)")
     ax[2].legend(fontsize=6, ncol=2)
     fig.tight_layout()
     fig.savefig(os.path.join(PLOTS, "cone_taylor_maccoll.png"), dpi=130)
+
+    # A second figure the first one cannot carry: the M = 2 / theta_c = 10
+    # shock-angle convergence, which is the whole question this gate was re-run
+    # to answer. |d_beta| and the locator's own spread on one pair of axes, so a
+    # reader can see that the error is three to four spreads at nr = 40 and that
+    # both fall at the same rate.
+    col = [(nr, cases[(2, 10, nr)]) for nr in sorted(a.nr) if (2, 10, nr) in cases]
+    if len(col) > 1:
+        f2, b = plt.subplots(1, 2, figsize=(10.5, 4.2))
+        hs = [c["d"] for _, c in col]
+        db = [abs(c["beta_num_deg"] - c["beta_ref_deg"]) for _, c in col]
+        sp = [c["beta_spread_deg"] for _, c in col]
+        b[0].loglog(hs, db, "o-", label=r"$|\Delta\beta|$")
+        b[0].loglog(hs, sp, "s--", label="locator column spread")
+        b[0].loglog(hs, [db[0] * (h / hs[0]) for h in hs], "k:", lw=1,
+                    label="1st order")
+        b[0].loglog(hs, [db[0] * (h / hs[0]) ** 2 for h in hs], "k-.", lw=1,
+                    label="2nd order")
+        b[0].axhline(0.5, color="r", lw=1)
+        b[0].annotate("P2 band 0.5 deg", (hs[-1], 0.5), fontsize=7,
+                      xytext=(2, 3), textcoords="offset points", color="r")
+        b[0].set(xlabel="logical cell size $h$", ylabel="deg",
+                 title=r"$M=2$, $\theta_c=10^\circ$: shock angle converges"
+                       "\n(FAIL at nr=40, PASS at 80 and 160)")
+        b[0].legend(fontsize=7)
+        for nr, c in col:
+            b[1].plot([nr], [c["beta_num_deg"]], "o",
+                      color="tab:red" if c["verdict"].startswith("FAIL") else "tab:green")
+            b[1].annotate(f"nr={nr}", (nr, c["beta_num_deg"]), fontsize=7,
+                          xytext=(4, -2), textcoords="offset points")
+        br = col[0][1]["beta_ref_deg"]
+        b[1].axhline(br, color="k", lw=1, label=f"reference {br:.4f} deg")
+        b[1].axhspan(br - 0.5, br + 0.5, color="g", alpha=.12,
+                     label="P2 band $\\pm 0.5^\\circ$")
+        b[1].set(xscale="log", xlabel="radial cells $nr$",
+                 ylabel=r"$\beta$ [deg]", title="green = PASS, red = FAIL")
+        b[1].legend(fontsize=7)
+        f2.tight_layout()
+        f2.savefig(os.path.join(PLOTS, "cone_m2_t10_shock_angle_ladder.png"), dpi=130)
+        print(f"# wrote {os.path.join(PLOTS, 'cone_m2_t10_shock_angle_ladder.png')}")
     print(f"# wrote {os.path.join(PLOTS, 'cone_taylor_maccoll.png')}")
 
 
