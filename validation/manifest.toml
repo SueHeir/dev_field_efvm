@@ -96,9 +96,22 @@
 #                           at CFL 0.3), and every case exits 0 so that a FAIL is
 #                           evidence rather than a harness error. Its Sod/Toro
 #                           arm IS run here, under `sod_exact_convergence`.
-# run.sh records the same eight absences from the other side. The count is now
+#   `vortex_order` / `vortex_longtime_dissipation` / `vortex_rank_invariance`
+#                        -- the riemann_suite reason for all three: each is a
+#                           gate that exits NON-zero on its recorded FAIL (9 of
+#                           16 gated order points, the 1st-order long-time
+#                           contrast at both mesh doublings, and MUSCL's
+#                           rank-count dependence), and those FAILs are the
+#                           deliverable, so `set -e` would wedge the suite red
+#                           over them. They also cost hours of Mac wall clock
+#                           (the 512-squared ladder rung alone is ~31 min, and a
+#                           50-crossing 256-squared run is hours) and gate 3
+#                           needs mpirun at np = 1/2/4/8. All three re-gate with
+#                           no solver and no Mac from their own committed data:
+#                           `examples/bench_vortex_order/sweep.py --verdict`.
+# run.sh records the same twelve absences from the other side. The count is now
 # CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 12
 # `tools/registry.py check` (which CI runs) re-counts the flag, requires the
 # number on the line above to match, requires run.sh's copy of the same line to
 # state the same number, and requires every flagged id to be named somewhere in
