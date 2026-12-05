@@ -11,11 +11,21 @@ This is the expansion half of the supersonic wave pair. The sibling
 half (θ–β–M and the oblique-shock jumps) and deliberately dropped this case from
 its scope; it lives here, in its own directory, sharing no file with it.
 
-> **Result in one line: 9 of 10 gated points PASS inside bands fixed before the
-> sweep ran; the tenth — the strongest expansion, M₁ = 5 turned through 20° —
-> goes NON-PHYSICAL and is WITHHELD, not gated.** No band was widened to
-> accommodate it. See [The one point this benchmark does not
-> gate](#the-one-point-this-benchmark-does-not-gate).
+> **Result in one line: of the six points carrying a full accuracy band, five
+> PASS inside bands fixed before the sweep ran, and the four-rung grid ladder
+> passes all 18 of its convergence gates; the sixth point — the strongest
+> expansion, M₁ = 5 turned through 20° — goes NON-PHYSICAL and is WITHHELD,
+> not gated.** 172 gated checks, 0 gated failures, 12 of 12 cases present. No
+> band was widened to accommodate the failure. See [The one point this
+> benchmark does not gate](#the-one-point-this-benchmark-does-not-gate).
+
+Two questions were left open when the bands were declared, and the last four
+cases were run to settle them. Both are now settled by measurement:
+
+| open question | answer | evidence |
+|---|---|---|
+| Is the `m5_t20` blow-up caused by the limiter? | **Yes, and it is the limiter and not the time step.** Swapping monotonized-central for minmod removes the non-physical failure entirely (10 flow-throughs, no violation); halving the Courant number with MC still blows up, merely 3.3× later in step count. The point stays WITHHELD, because minmod does not pass either. | `m5_t20_minmod`, `m5_t20_cfl02`, §[the one point](#the-one-point-this-benchmark-does-not-gate) |
+| Are the characteristic angles genuinely sub-first-order (fitted 0.73 / 0.83 over 48/96/192), or is that the angle extractor? | **Neither. They are first order — p = 0.97 and 1.05 between the two finest rungs — and the sub-first-order whole-ladder fit is the n_x = 48 rung alone.** | the `grid_n384` rung, §[weakness 3](#where-this-test-is-weak) |
 
 ![pressure field](plots/pressure_field.png)
 
@@ -302,11 +312,13 @@ looser one was taken.
   until the wall-clock cap fired. `resid_all`, over every owned cell, is recorded
   next to it in every JSON and plotted, so the plateau stays visible. The gate is
   `resid_core` having fallen by ≥ 1000×.
-* **Both Macs at once.** The 10 cases were split into 5 independent `mac-run`
-  jobs — the single expensive n_x = 384 rung alone, the three Mach pairs, and the
-  cheap coarse rungs together — launched concurrently across `mini-1` and
-  `mini-2`. Each job's host and architecture are recorded in every JSON it
-  produced.
+* **Both Macs at once.** The 12 cases were split into independent `mac-run`
+  jobs — the single expensive n_x = 384 rung alone, the three Mach pairs, the
+  two strong-expansion diagnostics, and the cheap coarse rungs together —
+  launched concurrently across `mini-1` and `mini-2`. Each job's host and
+  architecture are recorded in every JSON it produced. The whole set was then
+  run a second time on x86_64 Linux; see
+  [`results_linux/`](results_linux/README.md).
 
 Reproduce:
 
@@ -359,6 +371,53 @@ outside the strong-expansion band. They are reported in full in
   (monotonized-central at CFL 0.2). Their outcomes are in
   [RESULTS.md](RESULTS.md) and in `plots/strong_expansion.png`.
 
+### The diagnosis: it is the limiter, and it is not the time step
+
+The two diagnostics change exactly one thing each from the failing run, which
+makes this a controlled two-way test rather than an anecdote:
+
+| run | limiter | CFL | stop_reason | survived | worst ray \|ΔM/M\| | resid_core / r₀ |
+|---|---|---|---|---|---|---|
+| `m5_t20` (declared scheme) | monotonized-central | 0.4 | **nonphysical** | 0.478 flow-throughs, 462 steps | 12.6 % | — (never finite again) |
+| `m5_t20_cfl02` | monotonized-central | **0.2** | **nonphysical** | 0.784 flow-throughs, 1515 steps | 1.0 % | — |
+| `m5_t20_minmod` | **minmod** | 0.4 | max_flow_through | **10.0 flow-throughs, 9612 steps, no violation** | 3.9 % | 8.90e-3 (plateau) |
+
+Read down the `stop_reason` column:
+
+* **Changing the limiter removes the failure.** Minmod ran the full ten
+  flow-through budget with no non-physical state anywhere.
+* **Halving the Courant number does not.** MC at CFL 0.2 still dies; it dies
+  3.3× later in step count and only 0.31 flow-throughs later in physical time.
+  A time-step stability limit would have been cured, or at least pushed out
+  proportionally, by a 2× smaller Δt. It was not.
+
+So the cause is located in the **reconstruction**, not in the time integration
+or the Courant number. That is consistent with what the two limiters are:
+monotonized-central is the most compressive member of the standard TVD family —
+in the Sweby diagram it rides the upper boundary and returns the largest slope
+the TVD condition permits — while minmod is the most diffusive. Across a fan
+this strong (p falls by 24×, ρ by 9.7× over 24.6° of turn) the MC slope is large
+enough that an extrapolated face state can be driven out of the physical range
+in a single reconstruction. MC is *not* generally at fault here: the same
+limiter converges `m5_t10` (same M₁ = 5, half the turn) to 0.2 % and `m3_t20`
+(same turn, lower M₁) to 0.12 %. It is the combination of MC with an expansion
+this strong.
+
+**And this is why the point is still WITHHELD rather than quietly replaced by
+the minmod run.** Minmod stops the blow-up; it does not earn a PASS. On the
+unchanged strong-expansion band it is still out of band on nine checks —
+M₂ −15.3 %, ρ₂/ρ₁ −18.4 %, the ξ = 0.10 ray −3.9 % against a 3.0 % band, in-fan
+entropy rms 2.4e-2 against 1.0e-2 — and its residual *plateaus* at 8.9e-3,
+never reaching the 1e-3 the gate requires, so it has not reached a steady state
+either. Swapping the limiter would therefore have bought a running case and a
+FAIL, not a PASS; recording it as a diagnostic and withholding the declared
+point is the honest form of the same information.
+
+One further piece of evidence that this is the scheme and not the machine: all
+three runs reproduce on `x86_64-unknown-linux-gnu` with the same
+`stop_reason` and every gated scalar agreeing to round-off
+([`results_linux/`](results_linux/README.md)).
+
 **Why this is the useful part of the result.** The four passing matrix points
 show the solver reproduces a centred expansion to a few tenths of a percent and
 its characteristic angles to about a degree. This point shows where that stops:
@@ -372,10 +431,14 @@ validation case is worth writing.
 
 Stated plainly, in the DIRT house style.
 
-0. **One of the ten points does not work at all**, and the section above is the
-   whole of what is known about why. The strong-expansion entry is the only
-   hypersonic-strength expansion in the set, so with it withheld the gated
-   evidence tops out at M₂ = 6.30 (M₁ = 5, θ = 10°) rather than 8.33.
+0. **One of the six banded points does not work at all.** The section above is
+   now the whole of what is known about why, and it is more than it was: the
+   cause is localised to the limiter by a controlled two-way test, but it is
+   *localised*, not fixed, and no scheme in this repo currently runs this point
+   to a PASS. The strong-expansion entry is the only hypersonic-strength
+   expansion in the set, so with it withheld the gated evidence tops out at
+   M₂ = 6.30 (M₁ = 5, θ = 10°) rather than 8.33. Everything this benchmark says
+   about the solver at M₂ > 6.3 is therefore a statement about how it fails.
 1. **The corner is a genuine singularity and the solver is asked to sit on it.**
    The origin is where a Dirichlet inflow meets a slip wall and where the exact
    solution has unbounded gradients. No mesh resolves it; refinement makes the
@@ -396,14 +459,58 @@ Stated plainly, in the DIRT house style.
    with the upstream wall inside the domain as a staircase — is a strictly
    harder and different test, and is not run here.
 3. **Angle extraction is sensitive to the threshold, and the bias correction
-   does not remove that.** ε = 0.02 is gated; ε = 0.01 and 0.05 are reported for
-   every case so the sensitivity is on the record per point rather than
-   asserted. The correction removes the *estimator's* bias on the exact
-   solution exactly (proved to 1e-12 in a unit test), but how much the remaining
-   error moves with ε is a property of the numerical smearing, and it does move.
-   A reader who prefers a different ε can read the number straight out of the
-   JSON; a reader who wants an estimator with no threshold at all will not find
-   one here.
+   does not remove that — but it is *not* what sets the convergence rate, and
+   the n_x = 384 rung is what establishes the difference.** ε = 0.02 is gated;
+   ε = 0.01 and 0.05 are reported for every case so the sensitivity is on the
+   record per point rather than asserted. The correction removes the
+   *estimator's* bias on the exact solution exactly (proved to 1e-12 in a unit
+   test), but how much the remaining error moves with ε is a property of the
+   numerical smearing, and it does move: at n_x = 192 the gated trailing-angle
+   error is −1.31° / −1.01° / −0.61° at ε = 0.01 / 0.02 / 0.05. A reader who
+   prefers a different ε can read the number straight out of the JSON; a reader
+   who wants an estimator with no threshold at all will not find one here.
+
+   **The sub-first-order question, settled.** Over the three rungs 48 / 96 / 192
+   the two characteristic angles fit orders of only **0.73** and **0.83** (total
+   error reduction 2.75× and 3.17× over a 4× refinement) while the in-fan
+   entropy rms converges at 3.37 — a gap wide enough that it was fair to ask
+   whether the angles are genuinely sub-first-order or whether the
+   gradient-threshold extractor was imposing its own floor. Adding the
+   n_x = 384 rung answers it, and the answer is **neither: the angles converge
+   at first order, and the sub-first-order fit is the n_x = 48 rung.**
+
+   | rung pair | Δx ratio | observed order, φ_lead | observed order, φ_trail |
+   |---|---|---|---|
+   | 48 → 96 | 2 | 0.44 | 0.66 |
+   | 96 → 192 | 2 | 1.02 | 1.01 |
+   | **192 → 384** | 2 | **0.97** | **1.05** |
+   | whole ladder, least squares | 8 | 0.83 | 0.92 |
+
+   Two independent things rule the extractor out as the cause:
+
+   * **The order is the same at every threshold.** Between the two finest rungs
+     the observed order is 0.95 / 0.97 / 1.06 for φ_lead and 1.01 / 1.05 / 1.01
+     for φ_trail at ε = 0.01 / 0.02 / 0.05. An artefact of a gradient threshold
+     would show up as a rate that depends on that threshold. It does not.
+   * **The estimator's own bias has stopped moving by n_x = 192.** `bias_deg`
+     — the estimator applied to the *exact* profile on that mesh — goes
+     −0.2927° → −0.2938° for φ_lead and +1.1808° → +1.1812° between n_x = 192
+     and 384, i.e. it changes by 0.4 % and 0.03 % under a 2× refinement. The
+     subtracted quantity is converged, so it cannot be setting the rate of what
+     is left. On the coarse rungs it is **not** converged (φ_lead's bias swings
+     +1.44° → −0.22° between n_x = 48 and 96), and subtracting a moving bias is
+     precisely what corrupts the 48 → 96 rate.
+
+   First order is also the *expected* answer: the fan edge is a kink in the
+   solution, a second-order scheme smears a kink over O(h), and an edge-position
+   measurement inherits that. So the honest reading is that the angles behave as
+   designed and **the nx = 48 rung is below the asymptotic range for this
+   measurement** — which is itself a limitation worth stating, because it means
+   a three-rung ladder of 48/96/192 would have reported a misleading order, and
+   the only reason this README can say otherwise is that a fourth rung was run.
+   The entropy's order-3 convergence is not comparable: it is a smooth-field
+   norm over the fan interior, not an edge position, and the two are expected to
+   differ.
 4. **Inviscid, adiabatic, calorically perfect.** No boundary layer, no
    expansion–boundary-layer interaction, no real-gas effects. At M₁ = 5 expanded
    to M₂ = 8.3 and T₂/T₁ = 0.40 a real gas would already be outside the
@@ -433,7 +540,13 @@ Stated plainly, in the DIRT house style.
    discretization — but a band satisfied at one resolution says nothing about
    the asymptotic order, which is why the grid ladder is reported as its own
    entry with its own gates rather than folded into the matrix.
-9. **Results come from Apple-silicon Macs** (`aarch64-apple-darwin`), recorded
-   per case in the JSON. The bands are far wider than any plausible
-   last-bit/FMA difference against x86_64 Linux, but no cross-platform
-   comparison was run.
+9. **The gated results come from Apple-silicon Macs** (`aarch64-apple-darwin`),
+   recorded per case in the JSON. A cross-platform comparison *was* run — the
+   whole set a second time on `x86_64-unknown-linux-gnu`, committed under
+   [`results_linux/`](results_linux/README.md) — and on the eleven cases that
+   completed on both, every gated scalar agrees to the eleven digits the JSON
+   carries bar a single 1e-15, with every `stop_reason` identical. What that
+   does *not* cover: the n_x = 384 rung, which hit its wall-clock cap on Linux
+   and is marked INCOMPLETE there; and any third toolchain, compiler version or
+   optimisation level. Two platforms agreeing at round-off is evidence that the
+   arithmetic is not platform-sensitive here, not a portability proof.

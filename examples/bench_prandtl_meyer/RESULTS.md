@@ -13,13 +13,13 @@ Scheme: `HLLC + MUSCL(MonotonizedCentral) + TVD-RK3, inviscid`, CFL 0.4. Hosts: 
 | `m3_t10` | matrix | 3 | 10° | 192 | -0.043 % | +0.053 % | -0.014 % | +0.899° | -1.219° | 3.27e-05 | residual_converged | PASS |
 | `m3_t20` | matrix | 3 | 20° | 192 | -0.124 % | -0.046 % | -0.110 % | +0.870° | -1.007° | 3.25e-05 | residual_converged | PASS |
 | `m5_t10` | matrix | 5 | 10° | 192 | -0.235 % | +0.208 % | -0.191 % | +0.869° | -1.129° | 2.17e-04 | residual_converged | PASS |
-| `m5_t20` | withheld | 5 | 20° | 192 | -26.883 % | +36.194 % | -11.224 % | +0.249° | -2.025° | 3.17e-02 | nonphysical | **WITHHELD** — 0 check(s) out of band, not gated |
+| `m5_t20` | withheld | 5 | 20° | 192 | -26.883 % | +36.194 % | -11.224 % | +0.249° | -2.025° | 3.17e-02 | nonphysical | **WITHHELD** — 21 check(s) out of band, not gated |
 | `grid_n48` | ladder | 3 | 20° | 48 | -1.563 % | +2.888 % | +0.803 % | +2.396° | -3.188° | 3.46e-03 | residual_converged | PASS |
 | `grid_n96` | ladder | 3 | 20° | 96 | -0.305 % | +0.153 % | -0.029 % | +1.762° | -2.023° | 3.97e-04 | residual_converged | PASS |
 | `grid_n384` | ladder | 3 | 20° | 384 | -0.063 % | -0.011 % | -0.048 % | +0.443° | -0.485° | 5.93e-06 | residual_converged | PASS |
 | `shakedown_n64` | shakedown | 3 | 20° | 64 | -0.784 % | +1.011 % | +0.184 % | +2.346° | -2.877° | 1.53e-03 | residual_converged | not gated (shakedown) |
-| `m5_t20_minmod` | diagnostic | 5 | 20° | 192 | -15.339 % | +10.240 % | -18.405 % | +2.246° | -0.626° | 2.36e-02 | max_flow_through | diagnostic, not gated — all strong-band checks in band |
-| `m5_t20_cfl02` | diagnostic | 5 | 20° | 192 | -18.521 % | +4.351 % | -28.201 % | +0.911° | -0.753° | 3.54e-02 | nonphysical | diagnostic, not gated — all strong-band checks in band |
+| `m5_t20_minmod` | diagnostic | 5 | 20° | 192 | -15.339 % | +10.240 % | -18.405 % | +2.246° | -0.626° | 2.36e-02 | max_flow_through | diagnostic, not gated — 9 strong-band check(s) out of band |
+| `m5_t20_cfl02` | diagnostic | 5 | 20° | 192 | -18.521 % | +4.351 % | -28.201 % | +0.911° | -0.753° | 3.54e-02 | nonphysical | diagnostic, not gated — 9 strong-band check(s) out of band |
 
 ## Grid ladder ($M_1$ = 3, $\theta$ = 20°)
 
@@ -30,10 +30,14 @@ Scheme: `HLLC + MUSCL(MonotonizedCentral) + TVD-RK3, inviscid`, CFL 0.4. Hosts: 
 | `m3_t20` | 192 | 0.00521 | 0.8699° | 1.0068° | 0.869 % | 3.249e-05 |
 | `grid_n384` | 384 | 0.00260 | 0.4429° | 0.4852° | 0.466 % | 5.928e-06 |
 
-- `phi_lead`: fitted order over the whole ladder **0.81**, total reduction 5.41x over an 8x refinement
-- `phi_trail`: fitted order over the whole ladder **0.91**, total reduction 6.57x over an 8x refinement
-- `ray M rms`: fitted order over the whole ladder **0.82**, total reduction 5.49x over an 8x refinement
-- `entropy fan rms`: fitted order over the whole ladder **3.06**, total reduction 584.15x over an 8x refinement
+Observed order between each pair of rungs, and over the ladder as a whole. The two columns differ for the angles, and that difference is the point: see README weakness 3.
+
+| quantity | grid_n48 → grid_n96 | grid_n96 → m3_t20 | m3_t20 → grid_n384 | least squares, all rungs | total reduction |
+|---|---|---|---|---|---|
+| `phi_lead` | 0.44 | 1.02 | 0.97 | **0.83** | 5.41x over 8x |
+| `phi_trail` | 0.66 | 1.01 | 1.05 | **0.92** | 6.57x over 8x |
+| `ray M rms` | 0.68 | 0.88 | 0.90 | **0.83** | 5.49x over 8x |
+| `entropy fan rms` | 3.12 | 3.61 | 2.45 | **3.12** | 584.15x over 8x |
 
 ## Withheld point and diagnostics
 

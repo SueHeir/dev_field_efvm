@@ -537,8 +537,12 @@ def write_results_md(cases, v, ladder):
               "$\\rho_2/\\rho_1$ err | $\\Delta\\varphi_{lead}$ | $\\Delta\\varphi_{trail}$ | "
               "fan $|\\Delta s/c_v|$ rms | stop | verdict |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    # Count EVERY out-of-band check, gated or not. Counting only v.failures
+    # (which is gated-only, by construction) made the summary row of the one
+    # withheld case read "0 check(s) out of band" while the per-check table
+    # below it listed 21 -- i.e. the summary of the failure said it was clean.
     fails_by_case = {}
-    for c, *_ in v.failures:
+    for c, *_ in v.failures + v.ungated_failures:
         fails_by_case[c] = fails_by_case.get(c, 0) + 1
     for lab in EXPECTED:
         d = cases.get(lab)
@@ -571,14 +575,24 @@ def write_results_md(cases, v, ladder):
             lines.append(f"| `{r[0]}` | {r[1]} | {r[2]:.5f} | {r[3]:.4f}° | {r[4]:.4f}° | "
                          f"{100 * r[5]:.3f} % | {r[6]:.3e} |")
         if len(ladder) >= 2:
-            lines.append("")
+            dxs = [r[2] for r in ladder]
+            lines += ["",
+                      "Observed order between each pair of rungs, and over the ladder as a "
+                      "whole. The two columns differ for the angles, and that difference is "
+                      "the point: see README weakness 3.",
+                      "",
+                      "| quantity | " + " | ".join(
+                          f"{ladder[i][0]} → {ladder[i + 1][0]}"
+                          for i in range(len(ladder) - 1))
+                      + " | least squares, all rungs | total reduction |",
+                      "|---" * (len(ladder) + 2) + "|"]
             for name, col in (("phi_lead", 3), ("phi_trail", 4), ("ray M rms", 5),
                               ("entropy fan rms", 6)):
-                y0, y1 = ladder[0][col], ladder[-1][col]
-                p = math.log(y0 / y1) / math.log(ladder[0][2] / ladder[-1][2])
-                lines.append(f"- `{name}`: fitted order over the whole ladder **{p:.2f}**, "
-                             f"total reduction {y0 / y1:.2f}x over an "
-                             f"{ladder[0][2] / ladder[-1][2]:.0f}x refinement")
+                y = [r[col] for r in ladder]
+                pw = pairwise_orders(dxs, y)
+                lines.append(f"| `{name}` | " + " | ".join(f"{o:.2f}" for o in pw)
+                             + f" | **{lsq_order(dxs, y):.2f}** | {y[0] / y[-1]:.2f}x over "
+                             f"{dxs[0] / dxs[-1]:.0f}x |")
     if WITHHELD or any(k == "diagnostic" for k in EXPECTED.values()):
         lines += ["", "## Withheld point and diagnostics", ""]
         for lab, why in WITHHELD.items():
