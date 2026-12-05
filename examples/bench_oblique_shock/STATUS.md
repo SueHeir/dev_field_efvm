@@ -550,3 +550,70 @@ On the merged tree: `cargo check --release --bin bench_oblique_shock --tests`
 pipe), `size_cases.py`'s twelve mesh asserts and its landed-step assert still
 hold, and `sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all
 four plots **byte-identically** with **exit 0**.
+
+### U9 — the whole result re-run from scratch on today's main, by a fresh process
+
+Attempt 6's work landed and pushed, but the process that did it was killed
+before it emitted a status line, so the goal came back round. Rather than
+assume the pushed branch was good, **everything above was re-derived from
+scratch** on a tree merged up to `origin/main` at `b502219`
+(`cfd-efvm-sedov-g5-per-step-band`), 17 commits further on than U8. That merge
+was **clean** — the sedov and cfl-consistency work touches
+`validation/manifest.toml` and `validation/run.sh` in sections this gate does
+not, and `examples/VALIDATION.md` did not conflict — so nothing had to be
+reconciled by hand this time.
+
+What was actually re-run, not re-read:
+
+* **The M₁ = 5 column was re-run end to end on mini-2** (`mac-run`, release,
+  merged tree, `OBLIQUE_OUT=results_recheck`, one JSON per case, each under the
+  `--max-secs` cap from `cases.tsv`) and compared **leaf by leaf** against the
+  committed JSONs: **1648 of 1648** values identical on `matrix_m5_t10_n64` and
+  **2035 of 2035** on `matrix_m5_t20_n64`, excluding only `run.wall_secs`,
+  `host` and `arch`. Both ended on `fixed_step_budget`; neither came near its
+  230 s / 290 s cap (39.0 s and 40.4 s wall on a mini-2 that was running three
+  other agents' jobs, against 27.9 s and 37.0 s committed — the physics output
+  is identical, only the wall-clock moved).
+* **Release build exit 0 and 17 unit tests, 17 passed, 0 failed** on mini-2
+  against the merged tree, including `legacy_rule_starves_the_detector_at_m5`,
+  `wave_scaled_delivers_the_declared_row_count`,
+  `legacy_rule_reproduces_the_committed_meshes` and
+  `fit_recovers_the_slope_on_an_anisotropic_mesh`.
+* **`size_cases.py` still reproduces all 12 committed meshes exactly** and
+  regenerates a `cases.tsv` identical to the committed one.
+* **`sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all four
+  PNGs byte-identically** (md5-checked, matplotlib 3.11.0) with **exit 0** and
+  **GATE: PASS, 10/10 gated, 0 withheld**.
+* **The six exact values of the M₁ = 5 column were recomputed from Eq. (2.16)
+  and the normal-shock relations by a separate implementation outside this
+  repo** and agree with `exact` in both JSONs to every published digit:
+  β 19.3760105162° / 29.8009155292°, M_{n,1} 1.6588308986 / 2.4849391349,
+  p₂/p₁ 3.043673275 / 7.037409588, ρ₂/ρ₁ 2.129891148 / 3.315417625,
+  T₂/T₁ 1.429027619 / 2.122631410, M₂ 3.999161930 / 3.022151647,
+  θ_max 41.117663° for both.
+* **The defect itself was re-derived arithmetically**, so the diagnosis is not
+  taken on trust either. At M₁ = 5, θ = 10°, `1.30·Lx·tan(β−θ) = 0.2147·Lx`,
+  which is **below** the old `0.30·Lx` floor, so `ly` was clamped *up* to
+  `0.30·Lx`, `ny = max(round(0.30/0.015625), 24) = 24` hit the floor, `dy = dx`,
+  and the wave crossed `0.1651·0.60/0.015625 = 6.34` rows. Under `wave_scaled`,
+  `dy = 1.30·0.1651/70 = 3.0665e-3` and the wave crosses
+  `(0.85−0.25)/1.30·70 = 32.31` rows — slope-free, as §5.2's derivation claims.
+* **Both failure paths were forced again on scratch copies** (never committed),
+  because a withholding rule nobody has seen fire is worth nothing: pushing
+  `error.beta_deg` to 0.9° printed that case **FAIL 7/8 failed=B1** and exited
+  **1**; pushing `beta_deg_extraction_spread` to 0.9° printed
+  **WITHHELD 6/6 scored, 2 withheld**, `⊘` in the B1/B5/β/Δβ cells, the
+  "claim is therefore about 9 cases, not 10" headline, and exited **0**.
+
+`results_recheck/` and both scratch copies were deleted afterwards: they are
+evidence that the committed numbers reproduce, not a second set of results.
+
+**Nothing in the attempt-6 outcome above changed as a result of this re-check.**
+The M₁ = 5 detector spread is 0.0210° and 0.0143° against B1's 0.25°, from
+32.3 crossed rows at ny = 70 — so the resize did what the goal asked, and the
+column is a test of its own quantity. B1 was not touched.
+
+**Hosts.** mini-1 was still `BAD` (`cargo -V` timeout, the `_dyld_start`
+launcher wedge, now several days old) and mini-2 was again at 4/4 slots at
+launch, so the two-Mac split this track asks for was unavailable for the third
+attempt running. Everything ran on mini-2 after a queue wait.
