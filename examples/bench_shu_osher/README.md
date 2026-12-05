@@ -106,8 +106,9 @@ rather than quietly resolved.
 
 ## 3. The bands were fixed before the first run
 
-Every band lives in `config.toml` and was committed in `dbf015f`, *before* any
-case had been run — `git log -p examples/bench_shu_osher/config.toml` shows it.
+Every band lives in `config.toml` and was committed in `bab35b8`, "declare the
+problem and every pass band before running anything", *before* any case had
+been run — `git log -p examples/bench_shu_osher/config.toml` shows it.
 No band has been touched since. In particular the band that fails has not been
 widened, and the gated resolution has not been moved to one that passes.
 
