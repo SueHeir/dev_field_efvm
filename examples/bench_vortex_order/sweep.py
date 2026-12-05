@@ -56,8 +56,18 @@ FEATURES = "--features mpi_uniform"
 # ── The case matrix ──────────────────────────────────────────────────────────
 # (tag, gate args, wall-clock cap in seconds). Longest first: mac-run hands out
 # slots in request order, so the 256^2 long-time run must ask first.
+#
+# The two 256^2 long-time caps are the measured cost of a COMPLETE 50-crossing
+# run, not a budget: 256^2 costs ~273 s/crossing for MUSCL and ~150 s/crossing
+# for 1st order on a Mac mini (single-threaded), so 50 crossings is ~3.8 h and
+# ~2.1 h of wall clock. The committed 256^2 CSVs were produced under a SHORTER
+# cap than these, because this benchmark's goal had a 3 h budget for everything;
+# the cap each run actually used is echoed as `CAP=` in the first lines of its
+# log under results/log/, and the shortfall is recorded as WITHHELD in the
+# README rather than averaged away. Use `--only <tag> --cap <s>` to finish one.
 CASES: list[tuple[str, str, int]] = [
-    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 3300),
+    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 16000),
+    ("g2-first256", f"longtime {CFG} --case first-hllc@256", 9000),
     ("g1-musclmchllc", f"order {CFG} --combo muscl-mc-hllc", 2700),
     ("g1-musclmcrus", f"order {CFG} --combo muscl-mc-rusanov", 2700),
     ("g1-musclminmod", f"order {CFG} --combo muscl-minmod-hllc", 2700),
@@ -169,7 +179,23 @@ def split_csvs(log: Path, suffix: str = "") -> list[str]:
     return written
 
 
-def run() -> int:
+def run(only: list[str] | None = None, cap_override: int | None = None) -> int:
+    """Dispatch the case matrix across both Macs.
+
+    `only` restricts the matrix to the named tags and `cap_override` replaces
+    every selected case's wall-clock cap. Together they are how a single
+    expensive case is re-run or carried further without re-running the other
+    thirteen -- which matters here because the two 256^2 long-time cases cost
+    hours while everything else costs minutes.
+    """
+    cases = [c for c in CASES if only is None or c[0] in only]
+    want_g3 = only is None or "g3" in only
+    if only is not None:
+        known = {c[0] for c in CASES} | {"g3"}
+        unknown = [t for t in only if t not in known]
+        if unknown:
+            print(f"unknown tag(s): {unknown}; known: {sorted(known)}", file=sys.stderr)
+            return 64
     env = dict(os.environ, MAC_RUN_SLOTS="6")
     rcs: dict[str, int] = {}
     threads = []
@@ -185,8 +211,9 @@ def run() -> int:
         got = split_csvs(log, SUFFIX.get(tag, ""))
         print(f"  {tag}: rc={rcs[tag]} csv={got}")
 
-    for tag, args, cap in CASES:
-        cmd = (f'echo HOST=$MAC_RUN_HOST ARCH=$(uname -m)-$(uname -s); '
+    for tag, args, cap in cases:
+        cap = cap_override or cap
+        cmd = (f'echo HOST=$MAC_RUN_HOST ARCH=$(uname -m)-$(uname -s); echo CAP={cap}; '
                f'O=/tmp/vx-{tag}; rm -rf $O; {BIN} {args} --max-secs {cap} --out $O; rc=$?; '
                f'for f in $O/*.csv; do echo "===CSVFILE $(basename $f)"; cat $f; done; '
                f'echo "===RC $rc"; exit $rc')
@@ -199,9 +226,10 @@ def run() -> int:
           f'O=/tmp/vx-g3; rm -rf $O; st=0; '
           f'for np in {nps}; do echo "--- np=$np"; mpirun -np $np {BIN} ranks {CFG} --out $O || st=1; done; '
           f'for f in $O/*.csv; do echo "===CSVFILE $(basename $f)"; cat $f; done; echo "===RC $st"')
-    t = threading.Thread(target=job, args=("g3", g3))
-    t.start()
-    threads.append(t)
+    if want_g3:
+        t = threading.Thread(target=job, args=("g3", g3))
+        t.start()
+        threads.append(t)
 
     for t in threads:
         t.join()
@@ -570,6 +598,11 @@ def main() -> int:
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--run", action="store_true")
+    ap.add_argument("--only", metavar="TAG", action="append",
+                    help="with --run, dispatch only this case tag (repeatable); "
+                         "see --plan for the tags")
+    ap.add_argument("--cap", type=int, metavar="SECS",
+                    help="with --run, override every selected case's wall-clock cap")
     ap.add_argument("--verdict", action="store_true")
     ap.add_argument("--plot", action="store_true")
     a = ap.parse_args()
@@ -578,7 +611,7 @@ def main() -> int:
     if a.build:
         return build()
     if a.run:
-        return run()
+        return run(a.only, a.cap)
     rc = 0
     if a.verdict:
         rc |= verdict()
