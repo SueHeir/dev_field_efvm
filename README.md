@@ -65,66 +65,198 @@ The crate split mirrors the physics responsibilities:
 ## Validated Cases
 
 These are the cases that currently deserve to be called validation, with their
-limits attached.
+limits attached. The declarative source of truth is
+[`validation/manifest.toml`](validation/manifest.toml) — reference, pass band,
+last measured value and known weakness for every entry — and
+[`examples/VALIDATION.md`](examples/VALIDATION.md) is the index.
+[`validation/run.sh`](validation/run.sh) runs the set.
 
-**Isentropic vortex order of accuracy.** The solver advects the smooth Shu
-isentropic vortex, compares density against the exact translated solution, and
-fits the mesh-refinement order. The first-order HLLC/Godunov path is pinned by
-`crates/cfd_solver/tests/isentropic_vortex_convergence.rs`; the MUSCL path is
-pinned by `crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs` and
-requires a fitted order of at least 1.8. The runnable TOML example is
-`examples/isentropic_vortex/config.toml`.
+Following DIRT's split, an entry is a **validation** only if it compares against
+something this repo did not produce; a check that only compares the code to
+itself is a **verification**; an example that compares against nothing and
+prints no verdict is a **demo** and may not be cited as validation.
 
-**Immersed-boundary cylinder drag.** The ghost-cell IBM runs the Schaefer-Turek
-DFG 2D-1 flow-around-a-cylinder benchmark at `Re = 20`, using the marker-integrated
-drag coefficient against `Cd = 5.5795`. The case gates on drag accuracy, a flat
-steady plateau, and lift. The case lives in
-`examples/cylinder_drag_validation/` with the declarative input
-`examples/cylinder_drag_validation/config.toml`.
+**Validations — against an independent reference.**
 
-**Billig bow-shock standoff and shape (Empirical-correlation tier).** A 2-D
-cylinder bow shock on the ghost-cell IBM, with the standoff measured from the
-stagnation-line density-gradient maximum and compared to Billig's (1967)
-cylinder correlation and shock-shape hyperbola at Mach 3, 4, 6, 8 and 10 over
-four grid resolutions, so the measurement is shown grid-converged before it is
-compared. Carbuncle diagnostics are reported per case and a flagged Mach point
-is WITHHELD rather than passed. The reference is a correlation, not data, and
-the paper itself is paywalled — the benchmark's README records exactly what
-could and could not be read out of the primary source, and why the pass band
-has no primary-source justification. Lives in `examples/bench_billig_standoff/`.
+| case | reference | mode |
+|---|---|---|
+| `isentropic_vortex_convergence` (cfd_solver test) | exact Shu vortex, first-order HLLC/Godunov path | smoke |
+| `isentropic_vortex_muscl_convergence` (cfd_solver test) | exact Shu vortex, MUSCL path (order >= 1.8) | smoke |
+| `poiseuille_channel_validation` (cfd_solver test) | analytic plane-Poiseuille profile | smoke |
+| `sod_exact_convergence` (cfd_solver test) | exact Riemann solution (Sod 1978; Toro Ch. 4), with a wrong-gamma negative control | smoke |
+| [`periodic_advected_pulse`](examples/periodic_advected_pulse/) | exact Euler contact wave through the periodic boundary, plus a mass-drift gate | smoke |
+| [`poisson_mms`](examples/poisson_mms/) | manufactured solution for FIELD's global Poisson solve | smoke |
+| [`sphere_drag_resolved`](examples/sphere_drag_resolved/) | exact sphere volume and Archimedes buoyancy through the cut-cell IBM | smoke |
+| [`isentropic_vortex`](examples/isentropic_vortex/) | the same exact Shu vortex through the declarative TOML path | full |
+| `p4est_isentropic_vortex_order` (test_cfd test) | exact Shu vortex on a statically refined p4est forest | full, needs p4est |
+| [`cylinder_drag_validation`](examples/cylinder_drag_validation/) | Schaefer-Turek DFG 2D-1, `Cd = 5.5795` at `Re = 20` | full |
+| [`sphere_drag_validation`](examples/sphere_drag_validation/) | Schiller-Naumann `Cd = 2.6095` at `Re = 20` | full |
+| [`dkt_sedimentation`](examples/dkt_sedimentation/) | qualitative drafting-kissing-tumbling phase sequence | full |
 
-The three cases above are intentionally narrow. The vortex is a smooth manufactured-style
-Euler check, not a turbulence or shock validation. The cylinder is one steady,
-low-Re, 2-D immersed-boundary drag check with a first-order staircase/ghost-cell
-geometry error; it does not prove moving-body FSI, high-Re shedding, wall-modeling,
-or general industrial IBM accuracy.
+**Verifications — real gates, but only against this code itself.** These exit
+non-zero on failure and are worth running, but they are not evidence of physical
+fidelity: [`restart_determinism`](examples/restart_determinism/) (bitwise
+checkpoint replay and a rank-count-invariant digest) and
+[`p4est_multirank`](examples/p4est_multirank/) (cross-rank p4est ghost exchange,
+exactly-preserved uniform flow, global mass conservation, closed coarse/fine
+seam). Both need `--features mpi_backend`, an MPI launcher, and a p4est install.
+
+**Demos — not validations.** [`sod_shock_tube`](examples/sod_shock_tube/) and
+[`config_driven`](examples/config_driven/) run the end-to-end path and write
+VTK, but compare against nothing and print no verdict.
+
+Two caveats deserve spelling out. The vortex gates are smooth
+manufactured-style Euler checks, not turbulence validation; the shock regime is
+gated separately by `sod_exact_convergence`. The cylinder and sphere are single
+steady, low-Re immersed-boundary drag points with a first-order
+staircase/ghost-cell geometry error; they do not prove moving-body FSI, high-Re
+shedding, wall modelling, or general industrial IBM accuracy.
 
 ## How To Run The Checks
 
-From this repo, with the sibling `grass`, `field`, and `soil` checkouts present:
+From a fresh clone of this repo — FIELD and GRASS come from git, so no sibling
+checkouts are needed (see "Pinning FIELD And GRASS" below):
 
 ```bash
 source ~/projects/.build-env
-cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture
-cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture
-cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
-  examples/cylinder_drag_validation/config.toml
+validation/run.sh            # smoke: the fast gates, every push/PR
+validation/run.sh full       # adds the heavy, MPI and p4est gates
 ```
 
-The cylinder case is intentionally heavier than a unit test because it waits for
-the drag to plateau; a transient pass-through value is not accepted as validation.
+`full` additionally needs an MPI launcher and a p4est install (`P4EST_PREFIX`
+pointing at a directory with `include/` and `lib/`). When either is missing,
+`run.sh` prints `SKIPPED <gate> (<reason>)` for each affected gate and withholds
+the "ALL VALIDATIONS PASSED" wording — a skip is never reported as a pass. CI
+does provision both (`libopenmpi-dev openmpi-bin libp4est-dev`,
+`P4EST_PREFIX=/usr`) and runs `run.sh smoke` on every push and PR and
+`run.sh full` on the nightly schedule, so the p4est and MPI gates are covered
+there; the skip path is for developer boxes without p4est.
+
+The cylinder, sphere and DKT cases are intentionally heavier than a unit test
+because they wait for a plateau or a full settling transient; a transient
+pass-through value is not accepted as validation.
+
+### What CI gates
+
+`.github/workflows/ci.yml` builds and tests the **whole workspace**, not a
+hand-listed subset of crates: the root `dev_field_efvm` package (and therefore
+every validation example binary) plus all eight crates, including
+`crates/test_cfd`. It does so twice: once with the serial comm backend, and once
+with `--features dev_field_efvm/mpi_backend,test_cfd/mpi_backend`, which
+switches on the real MPI backend and the p4est forest mesh. Both package
+features have to be named: the root `mpi_backend` does **not** turn on
+`test_cfd`'s, and without `test_cfd/mpi_backend` the five p4est AMR tests
+(`p4est_cutcell`, `p4est_euler`, `p4est_isentropic_vortex_order`, `p4est_muscl`,
+`p4est_regrid`) are never built. A following CI step names those five test
+targets explicitly, so if the feature wiring ever drifts they fail loudly
+instead of being silently skipped.
+
+CI gets p4est from Ubuntu's `libp4est-dev` (2.3.6, built with MPI) and points the
+`field_p4est` build script at it with `P4EST_PREFIX=/usr`. To reproduce that pass
+locally on Debian/Ubuntu:
+
+```bash
+sudo apt-get install -y libopenmpi-dev openmpi-bin libp4est-dev
+export P4EST_PREFIX=/usr
+cargo build --workspace --all-targets \
+  --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+cargo test --workspace \
+  --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+```
+
+The MPI/p4est pass needs a p4est install, so it is Linux-only here; the serial
+pass needs nothing beyond OpenMPI and covers the whole workspace on macOS too.
+
+## Pinning FIELD And GRASS
+
+`Cargo.toml` takes `field_*` and `grass_*` from their **git** repositories, and
+`Cargo.lock` pins the exact commits. A fresh clone therefore builds with no
+sibling checkouts, and the build is reproducible.
+
+**The one invariant: exactly one copy of GRASS, and one of FIELD, in the graph.**
+FIELD depends on GRASS by the same git URL this workspace uses, so cargo unifies
+them into a single `grass_scheduler` / `grass_mpi` / `grass_derive`. Break that
+and the derived `ScheduleSet` enums and the `CommBackend` trait come from two
+different crates that happen to share a name, and nothing type-checks:
+
+```text
+error[E0308]: mismatched types
+  --> crates/cfd_solver/src/lib.rs:79:55
+   |   halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
+   |                                                      ^^^^^^^^
+   |   expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
+note: there are multiple different versions of crate `grass_mpi` in the
+      dependency graph
+```
+
+Measured 2026-12-05: **28** such errors — 15 in `crates/cfd_solver/src/lib.rs`,
+7 in `crates/cfd_ibm/src/lib.rs`, 3 in `crates/cfd_ibm/src/sphere.rs`, 3 in
+`crates/cfd_boundary/src/lib.rs`. The usual way to cause it is to `[patch]`
+`field_*` to a sibling path checkout of FIELD whose *own* GRASS dependencies are
+path deps (FIELD used to be written that way, and a stale local clone still is):
+FIELD then resolves GRASS through a path source while this workspace resolves it
+through the git source, and cargo keeps both. **It reads like a FIELD API break
+and is not one** — no `MeshScheduleSet` variant or `add_update_system` signature
+changed. CI asserts the invariant directly ("Assert exactly one GRASS and one
+FIELD in the dependency graph") so a future reader does not have to re-diagnose
+it.
+
+If you need to develop against a local FIELD or GRASS, do it with a `[patch]` in
+a git-ignored `.cargo/config.toml`, and patch **both** repos to paths so the
+invariant still holds:
+
+```toml
+[patch."https://github.com/SueHeir/field.git"]
+field_core  = { path = "../field/crates/field_core" }
+field_amr   = { path = "../field/crates/field_amr" }
+field_p4est = { path = "../field/crates/field_p4est" }
+
+[patch."https://github.com/SueHeir/grass.git"]
+grass_app       = { path = "../grass/crates/grass_app" }
+grass_scheduler = { path = "../grass/crates/grass_scheduler" }
+grass_derive    = { path = "../grass/crates/grass_derive" }
+grass_mpi       = { path = "../grass/crates/grass_mpi" }
+grass_io        = { path = "../grass/crates/grass_io" }
+```
+
+### Moving the pins forward
+
+The two pins move **together**. `cargo update -p field_core` on its own fails —
+FIELD and this workspace share the GRASS git source, so a lone FIELD bump cannot
+re-resolve GRASS and cargo reports `failed to select a version for the
+requirement grass_io = "*" (locked to 0.1.0)`. Bump everything in one go and
+commit the resolved lock:
+
+```bash
+cargo update -p field_core -p field_amr -p field_p4est \
+             -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
+```
+
+The nightly CI run does exactly that on a throwaway copy of the lock, so drift
+between this repo and FIELD/GRASS `main` is reported within a day instead of
+being discovered the next time someone bumps the pin.
 
 ## What Is Not Proven Yet
 
 - No peer review, no independent production-code comparison suite, and no claim
   of general CFD fidelity.
-- The Sod shock-tube examples are **DEMO (not a validation)** cases: they exercise
-  the end-to-end FIELD/CFD path and VTK output, but do not compare against an exact
-  Riemann solution or print a PASS/FAIL verdict.
-- AMR/p4est support exists in older tests and examples, but the default validation
-  story above is the uniform FIELD path.
-- The current validated IBM drag story is a stationary analytic cylinder at one
-  steady Reynolds number, not a complete FSI solver.
+- The Sod shock-tube *examples* (`sod_shock_tube`, `config_driven`) are
+  **DEMO (not a validation)** cases: they exercise the end-to-end FIELD/CFD path
+  and VTK output, but do not compare against an exact Riemann solution or print a
+  PASS/FAIL verdict. The exact-Riemann gate for that initial state is the cargo
+  test `crates/cfd_solver/tests/sod_exact_convergence.rs`, which IS in the
+  validation set — cite that, not the examples.
+- The p4est/AMR path now has two gates of its own — an exact-vortex order check
+  (`p4est_isentropic_vortex_order`) and a cross-rank ghost-exchange verification
+  (`p4est_multirank`) — but both are `full`-mode, so they run nightly rather
+  than on every push, they need a p4est install, and the refinement is static.
+  There is no gated dynamic-regrid result, and the default validation story is
+  still the uniform FIELD path.
+- The validated IBM drag story is two stationary analytic bodies at one steady
+  Reynolds number each (2-D cylinder, 3-D sphere, both `Re = 20`), on
+  converging-but-unconverged grids. `dkt_sedimentation` does move its bodies,
+  but its gates are qualitative phase checks, not a quantitative FSI
+  comparison — this is not a complete FSI solver.
 - DEM-CFD and SPH-CFD seams live in dedicated `dev_couple_*` repositories.
 - Most examples are written to expose the mechanism plainly. Expect to read and
   change Rust, not only edit input files.

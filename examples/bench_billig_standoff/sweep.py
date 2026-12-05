@@ -12,24 +12,29 @@ grid-converged over four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2)
 
 Reference
 ---------
-    F. S. Billig, "Shock-wave shapes around spherical- and cylindrical-nosed
-    bodies", Journal of Spacecraft and Rockets 4(6):822-823, 1967.
-    DOI 10.2514/3.28969.
+    F. S. Billig, "Shock-Wave Shapes around Spherical- and Cylindrical-Nosed
+    Bodies", Journal of Spacecraft and Rockets 4(6):822-823, June 1967.
+    DOI 10.2514/3.28969.  Read directly from the PDF (fleet papers library);
+    every coefficient below is transcribed from the primary text, not from
+    benchmarks.csv and not from memory.
 
-    Cylinder standoff      Delta/R   = 0.386 exp(4.67 / M^2)
-    Shock vertex curvature R_c/R     = 1.386 exp(1.8 / (M-1)^0.75)
-    Shock shape (hyperbola, cylinder centred on the origin, flow along +x):
+    Cylinder standoff      Delta/R   = 0.386 exp(4.67 / M^2)     Billig Eq. (3)
+    Shock vertex curvature R_c/R     = 1.386 exp(1.8 / (M-1)^0.75)  Eq. (5)
+    Shock shape (Billig Eq. (1), verbatim):
+        x = R + Delta - R_c cotan^2(theta) [ (1 + y^2 tan^2(theta)/R_c^2)^(1/2) - 1 ]
+    with theta the freestream Mach angle asin(1/M) for a body with no cone or
+    wedge afterbody.  In this case's axes (cylinder at the origin, flow along
+    +x, shock upstream at negative x) the curve is negated:
         x_s(y) = -(R + Delta) + R_c cot^2(mu) [ sqrt(1 + (y tan(mu)/R_c)^2) - 1 ]
-    with mu = asin(1/M) the freestream Mach angle.
 
-READ `README.md` section "Provenance" BEFORE TRUSTING THESE COEFFICIENTS. The
-primary paper is paywalled (arc.aiaa.org returns HTTP 403 to every automated
-request; checked 2026-12-05) and no open-access copy, NTRS reproduction or local
-PDF was found. The coefficients above were read out of secondary sources that
-print them while citing Billig 1967. Billig's own stated validity range and his
-own accuracy claim could NOT be obtained, so the pass band below is NOT
-justified by the paper's accuracy claim. What it IS justified by is written down
-in the README; the gap is recorded as an open finding, not papered over.
+ATTRIBUTION.  Billig introduces Eq. (3) as *not his own*: "Ambrosio and
+Wortman^3 correlated the experimental results for standoff distance from several
+sources as ... Wedge-cylinders: Delta/R = 0.386 exp(4.67/M^2)" (Ambrosio & Wortman,
+ARS J. 32, 281, 1962).  Eqs. (1), (4) and (5) are Billig's own.  The composite
+method (Eqs. 1+3+5) is what the literature calls "the Billig correlation" and is
+what Billig's own Fig. 2 plots for cylinders, so the names here keep the Billig
+prefix -- but the standoff coefficients belong to Ambrosio & Wortman.  See
+README.md section "Provenance".
 
 Commands (run from anywhere):
     sweep.py generate            # write the per-case TOMLs
@@ -88,9 +93,20 @@ PRIMARY = "hllc_fo"
 
 # ── Pass band and grid-convergence gate ──────────────────────────────────────
 # BAND_REL: accepted |Delta / Delta_Billig - 1|.
-#   NOT from Billig1967 -- see README "Provenance". 5% is the band suggested by
-#   the fleet CFD literature review for V11, and it is wider than every
-#   independent published CFD-vs-Billig comparison this benchmark could cite.
+#   Billig states NO numeric accuracy figure. His accuracy claim is qualitative:
+#   "The adequacy of this method is demonstrated by the close correspondence of
+#   data and theory for both spherical- and cylindrical-nosed bodies", and
+#   Ambrosio & Wortman likewise "justify their use on the close correspondence
+#   with the data". The only quantitative scales the paper itself puts on
+#   "close" are (a) Eq. (4) at M -> infinity giving R_c/R = 1.143 against the
+#   theories of Hayes (1.126, 1.5% apart) and Serbin (1.133, 0.9% apart), and
+#   (b) his real-gas example at M = 19.25, where a shock-shape ordinate moving
+#   from y/R = 1.64 to 1.49 -- 9.1% -- is called a difference that "for many
+#   calculations ... would be relatively unimportant". The +/-5% band sits
+#   between those two: tighter than the excursion Billig himself calls
+#   unimportant, looser than his own consistency check against theory. It is a
+#   judgement bracketed by the paper, NOT a figure quoted from it, and the
+#   README says so in those words.
 # GRID_CONV_TOL: the measurement is only compared to the correlation once the
 #   relative change between the two finest grids is below this. A Mach point
 #   that does not clear it is reported WITHHELD, not PASS and not FAIL.

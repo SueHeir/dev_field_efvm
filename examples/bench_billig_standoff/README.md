@@ -20,100 +20,145 @@ measurement itself is not trustworthy.
 
 ---
 
-## Provenance — READ THIS BEFORE TRUSTING THE REFERENCE
+## Provenance — read out of the primary source
 
-The primary source is
+> F. S. Billig, "Shock-Wave Shapes around Spherical- and Cylindrical-Nosed
+> Bodies", *Journal of Spacecraft and Rockets* **4**(6):822–823, June 1967.
+> DOI [10.2514/3.28969](https://doi.org/10.2514/3.28969). Received April 18, 1967.
 
-> F. S. Billig, "Shock-wave shapes around spherical- and cylindrical-nosed
-> bodies", *Journal of Spacecraft and Rockets* **4**(6):822–823, 1967.
-> DOI [10.2514/3.28969](https://doi.org/10.2514/3.28969).
+The paper was **read directly**. `arc.aiaa.org` returns HTTP 403 to automated
+requests, so the copy used is the one in the fleet's papers library
+(`nas:Media/complete/papers/…{BILLIG, F. S.}(1967)[10.2514_3.28969]…pdf`,
+2 pages, 273 403 bytes, stamped *"Downloaded by UNIVERSITY OF STRATHCLYDE on
+October 16, 2014 | http://arc.aiaa.org | DOI: 10.2514/3.28969"*). The text was
+extracted with `pypdf` and the three equations and Figs. 1–3 were re-read from
+the page images, because the 1967 scan's OCR mangles superscripts
+(`"1.386 cxp[l.8/(M_l)°-75]"` for Eq. 5, for instance). Nothing below comes from
+`benchmarks.csv`, from a secondary source, or from memory.
 
-**I could not read it.** `doi.org/10.2514/3.28969` resolves (HTTP 302) to
-`arc.aiaa.org/doi/10.2514/3.28969`, which returns **HTTP 403** to every
-automated request — both the landing page and the `/doi/pdf/` route, with and
-without a browser user agent (checked 2026-12-05). The Semantic Scholar and
-OpenAlex records for the DOI confirm the citation but carry **no abstract**
-(`"elided by the publisher"`), `openAccessPdf: CLOSED`, `has_fulltext: false`.
-An NTRS citation search for the title returns `total: 0`. No copy exists in
-`~/papers-relevant` or `~/nas-papers`. A Utah State lecture PDF that cites it
-fails with an expired TLS certificate.
+### Attribution: the standoff fit is **not** Billig's
 
-Consequences, stated plainly:
+This matters, because "the Billig correlation" is the usual shorthand and it is
+wrong about half of what it names. Billig, p. 822 right column, verbatim:
 
-| What the goal asked for | Status |
-|---|---|
-| correlation **form** read out of the paper | **not from the paper** — read from secondary sources that print it while citing Billig 1967 |
-| **coefficients** read out of the paper | **not from the paper** — same; cross-checked across three independent sources (below) |
-| paper's **stated validity range** | **NOT OBTAINED.** No source consulted quotes a Mach range from Billig |
-| paper's **own accuracy claim**, as the justification for the pass band | **NOT OBTAINED.** There is no quotation to give. The band below is therefore justified by something else, and says so |
+> "Ambrosio and Wortman³ correlated the experimental results for standoff
+> distance from several sources as
+> **Cone-spheres:** Δ/R = 0.143 exp(3.24/M²)  (2)
+> **Wedge-cylinders:** Δ/R = 0.386 exp(4.67/M²)  (3)"
 
-### What the coefficients actually rest on
+Ref. 3 there is *Ambrosio, A. and Wortman, A., "Stagnation point shock detachment
+distance for flow around spheres and cylinders," ARS J. **32**, 281 (1962)*. So
+the **standoff** correlation this benchmark gates against is Ambrosio &
+Wortman's, reprinted by Billig. What is Billig's own is the hyperbola, Eq. (1),
+and the vertex-curvature fits, which he introduces with
 
-The cylinder standoff coefficients `0.386` and `4.67` appear verbatim, attributed
-to "Billig, 1967", in independent sources, and agree with each other to three
-decimals when evaluated at M = 2, 3, 5, 8, 12:
+> "Similar reasoning was used by the writer in obtaining relationships for the
+> vertex radius of curvature: **Sphere-cone:** R_c/R = 1.143 exp[0.54/(M−1)^1.2]
+> (4)  **Cylinder-wedge:** R_c/R = 1.386 exp[1.8/(M−1)^0.75]  (5)"
 
-- a 2026 arXiv preprint on neural shock segmentation (arXiv:2609.17593) prints
-  both the standoff and the curvature correlations and the hyperbola as its
-  Eqs. 8–9, citing Billig;
-- a 2026 arXiv preprint on a physics-informed SUPG framework for inviscid flow
-  over a cylinder (arXiv:2608.14883) tabulates `Δ/R` at M = 2, 5, 8, 12 from the
-  correlation;
-- an open shock-tube/bow-shock solver repository
-  (`github.com/badrelsayedNYU/shock-tube-solver`) prints
-  `Δ/R = 0.386 exp(4.67/M∞²) (Billig, 1967)` and calls it "a curve fit to
-  experimental data, not an exact solution".
+The code keeps the `billig_` prefix, because Eqs. 1+3+5 together are the
+composite method the literature calls Billig's and are exactly the combination
+his own Fig. 2 plots for cylinders — but the credit above is the accurate one.
+(Ambrosio & Wortman 1962 itself is **not** in the local library and ARS Journal
+1962 is not reachable here, so *their* stated validity range and accuracy claim
+remain unread. What follows is Billig's restatement, which is what this
+benchmark actually used.)
 
-One search result claimed `4.76` rather than `4.67` for the cylinder exponent.
-**No page actually read here printed `4.76`**; three printed `4.67`, so `4.67` is
-used. This is exactly the kind of ambiguity a primary read would settle, and it
-is left recorded rather than resolved.
+### The equations, as printed
 
-Also recorded: the widely-quoted **sphere** correlation `Δ/R = 0.143 exp(3.24/M²)`
-is attributed by at least one peer-reviewed source (Phys. Lett. A,
-[S0375960123005650](https://www.sciencedirect.com/science/article/abs/pii/S0375960123005650))
-to **Ambrosio & Wortman (1962)**, not to Billig. This benchmark is a **cylinder**
-case and does not use the sphere form, but the attribution confusion is a reason
-to treat all "Billig" coefficients circulating in the literature with suspicion.
-
-The correlation as used here, for a **cylinder** (`R` = body radius,
-`M` = freestream Mach number):
+Billig's Eq. (1), transcribed from the page image:
 
 ```
-standoff          Δ/R   = 0.386 exp(4.67 / M²)
-shock curvature   R_c/R = 1.386 exp(1.8 / (M−1)^0.75)
+x = R + Δ − R_c cotan²θ [ (1 + y² tan²θ / R_c²)^(1/2) − 1 ]        (1)
+```
+
+with, in his words, "the detached shock wave is a hyperbola that is asymptotic to
+the freestream Mach angle or, in the case of a cone or wedge afterbody, the
+attached shock angle θ". This case has no afterbody, so `θ = μ = asin(1/M)`.
+Billig measures `x` upstream-positive from the body; this benchmark puts the
+cylinder at the origin with the flow along `+x`, so the curve is negated:
+
+```
+standoff          Δ/R    = 0.386 exp(4.67 / M²)              Eq. (3)
+shock curvature   R_c/R  = 1.386 exp(1.8 / (M−1)^0.75)       Eq. (5)
 shock shape       x_s(y) = −(R + Δ) + R_c cot²μ [ √(1 + (y tanμ / R_c)²) − 1 ]
-                  μ = asin(1/M)   (freestream Mach angle)
+                  μ = asin(1/M)                              Eq. (1), negated
 ```
-with the cylinder centred on the origin and the flow along `+x`, so the windward
-stagnation point is at `x = −R` and the shock vertex at `x = −(R + Δ)`.
 
-`benchmarks.csv` in the fleet literature artifacts also carries these numbers.
-They were **not** taken from there; it is cited only to note that its own README
-flags its target numbers as "from memory, not re-read from the PDFs", which is
-precisely why this was re-derived from print sources and why the gap above is
-recorded instead of hidden.
+A note on one circulating variant: some sources print `4.76` rather than `4.67`
+for the cylinder exponent. The primary page reads **`4.67`** (confirmed on the
+rendered equation, not only in the OCR), and `4.67` is what is used.
 
-### What the pass band is justified by, since the paper's claim is unavailable
+### Validity range, as the paper gives it
 
-`BAND_REL = 5 %` on `Δ/R`. Justification, in order of weight:
+Billig states no "valid for M ∈ […]" sentence. What he gives instead is the data
+the fits rest on, and that is the range:
 
-1. It is the band the fleet CFD literature review proposes for this benchmark
-   (V11), explicitly labelled there as *"my suggestion, not values from the
-   sources"*.
-2. It is **wider** than every independent published CFD-vs-Billig agreement this
-   benchmark was able to cite — "within approximately 2 %" at three hypersonic
-   Mach numbers (arXiv:2608.14883), "within 1–2 % at M = 6–8" rising to "+6.8 %
-   at M = 2" (the NYU solver) — so it is not a band chosen to be easy at the high
-   Mach end.
-3. It is **not** Billig's own accuracy claim and is not presented as one.
+- The fits are compared against "Data from Refs. 4–9" — Kim (circular cylinder,
+  J. Phys. Soc. Japan 1956), Heberle–Wood–Gooderum (NACA TN 2000), Moeckel
+  ("Mach numbers between 1.8 and 2.9", NACA RM E50D05), Oliver ("a nominal Mach
+  number of 5.8", GALCIT Memo 26), Crawford–McCauley ("a Mach number of 6.8",
+  NACA TN 3706) and Lees–Kubota.
+- The highest point on his curvature plot is explicitly called out: "The point at
+  **M = 12.3**; 1/M = 0.081 is from unpublished data of Makofski obtained in the
+  Applied Physics Laboratory (APL) Hypersonic Gun Tunnel". His Fig. 3 abscissa
+  runs to 1/M = 0.7, i.e. M ≈ 1.43.
+- His **cylinder** shock-shape figure (Fig. 2) is drawn at **M = 1.8, 2.7, 4 and
+  6** only.
 
-**This band is the weakest link in the benchmark.** Replacing it with the paper's
-own stated accuracy is a tracked follow-up, not a detail. Until that happens, a
-`PASS` here means "agrees with a widely-reused correlation to 5 %", not "agrees
-with Billig's data to within Billig's stated uncertainty".
+So: the supporting envelope is roughly **M ≈ 1.4–12.3**, and this sweep's
+M = 3, 4, 6, 8, 10 sits inside it. But **M = 8 and M = 10 are above the highest
+cylinder shock-shape comparison Billig actually plots** (M = 6); at those two
+Mach numbers the shape comparison is an extrapolation of his figure even though
+the standoff is not. That is stated again in the per-Mach results.
+
+One more thing the paper says that bears directly on this sweep: the correlations
+"were based on tests made at relatively low temperature", so "it would be
+expected that the results would agree with theories for a **perfect gas with
+γ = 1.4**". A perfect-gas solver is therefore the *right* thing to compare
+against this correlation — a real-gas solver would be expected to disagree (see
+[Where this is weak](#where-this-is-weak)).
+
+### What the pass band is justified by
+
+`BAND_REL = 5 %` on `Δ/R`.
+
+**Billig states no numeric accuracy figure.** His accuracy claim, quoted in full,
+is qualitative:
+
+> "The adequacy of this method is demonstrated by the close correspondence of
+> data and theory for both spherical- and cylindrical-nosed bodies."
+
+and of Ambrosio & Wortman's standoff fits specifically:
+
+> "They acknowledged that this functional form differs from other existing
+> relations involving density ratio across the normal shock but justify their use
+> on the close correspondence with the data."
+
+The only two places the paper attaches a *number* to the word "close" are:
+
+1. **His own consistency check against theory.** "Equation (4), which was made to
+   be consistent with Eq. (2), yields R_c/R = 1.143; the method of Hayes¹⁰ yields
+   1.126 and that of Serbin¹¹ yields 1.133." That is **1.5 %** and **0.9 %**.
+2. **His own threshold for "unimportant".** For the most severe real-gas case he
+   examines, "R_c/R is 1.054 instead of 1.16 in Eq. (4), but this only decreases
+   the y/R value at x = 0 from 1.64 to 1.49. For many calculations this
+   difference would be relatively unimportant." 1.64 → 1.49 is **9.1 %**.
+
+The ±5 % band is set **between those two numbers**: tighter than the 9 %
+excursion Billig himself calls relatively unimportant, looser than the 0.9–1.5 %
+at which he judges his fit consistent with theory. It is a judgement *bracketed
+by* the paper, not a figure quoted *from* it, and it is stated that way rather
+than dressed up as the paper's own tolerance. It also coincides with the ±5 %
+the fleet CFD literature review proposes for this rung (V11) — a review that
+labels its own bands "my suggestion, not values from the sources".
+
+A `PASS` here therefore means "agrees to 5 % with an experimental curve fit whose
+author claims only close correspondence", not "agrees with Billig's data to
+within Billig's stated uncertainty" — he states none.
 
 ---
+
 
 ## What is measured
 
@@ -315,22 +360,37 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 
 Stated plainly, worst first.
 
-1. **The reference is a correlation, not data.** Billig's relations are a curve
-   fit to his own shock photographs. Agreeing with them to 5 % proves agreement
-   with a fit, not with a measurement, and carries none of the fit's own
-   uncertainty — which, as recorded above, could not be obtained. Lobb (1964) and
-   Nonaka (2000) hold actual measured standoff data and are the proper next
-   reference.
-2. **The pass band has no primary-source justification.** See
-   [Provenance](#provenance--read-this-before-trusting-the-reference). The band
-   is a reviewer's suggestion cross-checked against third-party CFD comparisons.
-   This is the single thing most worth fixing.
+1. **The reference is a correlation, not data — and not even a first-hand one.**
+   Eq. (3) is Ambrosio & Wortman's (1962) least-squares fit to standoff
+   measurements "from several sources", reprinted by Billig; this benchmark is
+   therefore two steps removed from any shock photograph. Agreeing with it to 5 %
+   proves agreement with a fit, not with a measurement, and the fit carries no
+   published uncertainty: Billig claims only "close correspondence" (see
+   [Provenance](#what-the-pass-band-is-justified-by)), and Ambrosio & Wortman's
+   own paper could not be obtained here. Lobb (1964) and Nonaka (2000) hold
+   actual measured standoff data and are the proper next reference.
+2. **The pass band is bracketed by the paper, not quoted from it.** Billig states
+   no numeric accuracy, so ±5 % is a judgement placed between his 0.9–1.5 %
+   agreement with Hayes/Serbin and the 9.1 % excursion he calls "relatively
+   unimportant" — see
+   [What the pass band is justified by](#what-the-pass-band-is-justified-by).
+   It is defensible and it is *not* the paper's own tolerance. A reviewer who
+   wants a band with a published uncertainty behind it has to move to a data
+   reference, not to a different reading of this one.
 3. **Perfect gas, so there is no real-gas standoff reduction.** At the Mach
    numbers that matter for entry, vibrational excitation and dissociation raise
    the post-shock density and **shrink** the standoff substantially below the
    perfect-gas value — the Hornung (1972) / Wen & Hornung (1995) effect. Billig's
-   correlation is itself a perfect-gas (cold-flow wind-tunnel) fit, so the
-   comparison here is self-consistent, but **neither side is re-entry physics**.
+   correlation is itself a perfect-gas (cold-flow wind-tunnel) fit — Billig:
+   the correlations "were based on tests made at relatively low temperature, it
+   would be expected that the results would agree with theories for a perfect gas
+   with γ = 1.4", and "real gas effects (lower effective γ) **reduce** the
+   standoff distance and vertex radius of curvature" — so the comparison here is
+   self-consistent, but **neither side is re-entry physics**. Billig also puts a
+   scale on it: real-gas effects "will affect the shock-wave shape only at Mach
+   numbers greater than about 8 and then not too significantly", which is why a
+   perfect-gas M = 10 CFD run can legitimately be compared to this fit and a
+   M = 10 *flight* standoff cannot.
    `Δ/R` from this benchmark must not be used as a re-entry standoff prediction.
    That is rung 3.2 (Lobb, Nonaka, Hornung/Wen) and needs a reacting EOS this
    repo does not have.
@@ -355,13 +415,20 @@ Stated plainly, worst first.
    cylinder base, where the near wake is subsonic; nothing in this benchmark
    measures the wake, and the forebody is supersonic so it cannot be fed from
    there, but the base region in the committed fields is not a result.
-7. **Two dimensions only, and one body shape.** This is a cylinder (planar) case.
+7. **At M = 8 and M = 10 the shock-*shape* comparison leaves the figure Billig
+   drew.** His cylinder shape plot (Fig. 2) covers M = 1.8, 2.7, 4 and 6 only.
+   The standoff fit's supporting data reach M = 12.3, so the Δ/R gate is inside
+   the envelope at every sweep Mach number, but the station-by-station shape
+   residuals at M = 8 and 10 are compared against an extrapolation of Eqs. (1)
+   and (5) beyond where the author plotted them. Those two rows are labelled in
+   the shape table and must not be cited as "matches Billig's measured shape".
+8. **Two dimensions only, and one body shape.** This is a cylinder (planar) case.
    The sphere (axisymmetric) half of Billig's note is not exercised at all, and
    this repo has no axisymmetric solver path.
-8. **Inviscid, so nothing here tests wall heat flux or skin friction** — the
+9. **Inviscid, so nothing here tests wall heat flux or skin friction** — the
    quantities that actually matter for a heat shield. That is rung 2 (Fay–Riddell,
    Wieting) and is untouched by this benchmark.
-9. **One freestream state.** `p∞`/`T∞` are fixed; only the Mach number varies.
+10. **One freestream state.** `p∞`/`T∞` are fixed; only the Mach number varies.
    The correlation is a function of Mach number alone, so this is consistent, but
    it means nothing here tests Reynolds- or temperature-dependent behaviour.
 

@@ -102,35 +102,70 @@ const R_GAS: f64 = 287.058; // matches IdealGas::air()
 
 // ─── Billig (1967) correlation ───────────────────────────────────────────────
 //
-// PROVENANCE WARNING — read `README.md` §Provenance before trusting these.
+// PROVENANCE — every constant below was read out of the primary source.
 //
-// The primary source, Billig, F. S., "Shock-wave shapes around spherical- and
-// cylindrical-nosed bodies," J. Spacecraft and Rockets 4(6):822-823, 1967, DOI
-// 10.2514/3.28969, is **paywalled**: doi.org redirects to arc.aiaa.org, which
-// returns HTTP 403 to every automated request (checked 2026-12-05, both the
-// landing page and the PDF route). No open-access copy, NTRS reproduction or
-// local PDF was found. The coefficients below were therefore read out of
-// *secondary* sources that print them while citing Billig 1967, cross-checked
-// for mutual agreement, and they are recorded as such. Billig's own stated
-// validity range and his own accuracy claim could **not** be obtained, so the
-// pass band in `config.toml` is NOT justified by the paper's accuracy claim —
-// see the README for what it is justified by instead.
+//   Billig, F. S., "Shock-Wave Shapes around Spherical- and Cylindrical-Nosed
+//   Bodies," Journal of Spacecraft and Rockets, Vol. 4, No. 6 (June 1967),
+//   pp. 822-823. DOI 10.2514/3.28969. Received April 18, 1967.
+//
+// The PDF was read directly (two pages, text plus Figs. 1-3 rendered from the
+// scan). arc.aiaa.org refuses automated requests, so the copy used is the one in
+// the fleet's local papers library; the extracted text and the rendered
+// equations are what the numbers below come from, not a secondary source and not
+// memory. README.md section "Provenance" records the exact quotes.
+//
+// ATTRIBUTION, which the usual shorthand "the Billig correlation" gets wrong.
+// Billig's page 822, right column, reads verbatim:
+//
+//     "Ambrosio and Wortman^3 correlated the experimental results for standoff
+//      distance from several sources as
+//          Cone-spheres:     Δ/R = 0.143 exp(3.24/M²)      (2)
+//          Wedge-cylinders:  Δ/R = 0.386 exp(4.67/M²)      (3)"
+//
+// So the STANDOFF fit this benchmark gates against is Ambrosio & Wortman's
+// (ARS J. 32, 281, 1962), reprinted by Billig as his Eqs. (2)-(3). What is
+// Billig's own is the hyperbola Eq. (1) and the vertex-curvature fits
+// Eqs. (4)-(5), which he introduces with "Similar reasoning was used by the
+// writer in obtaining relationships for the vertex radius of curvature".
+// The code keeps the `billig_` prefix because that is what the literature calls
+// the composite shock-shape method (Eqs. 1+3+5, the combination Billig's own
+// Fig. 2 plots for cylinders), but the standoff coefficients are credited above.
 
-/// Billig's cylinder standoff correlation, `Δ/R = 0.386 exp(4.67/M∞²)`.
+/// Standoff correlation for a cylindrical nose: `Δ/R = 0.386 exp(4.67/M∞²)`.
+///
+/// Billig (1967) Eq. (3), "Wedge-cylinders", which Billig attributes to
+/// Ambrosio & Wortman (1962). Transcribed from the primary PDF.
 fn billig_delta_over_r(mach: f64) -> f64 {
     0.386 * (4.67 / (mach * mach)).exp()
 }
 
-/// Billig's cylinder shock-vertex curvature correlation,
+/// Shock vertex radius of curvature for a cylindrical nose:
 /// `R_c/R = 1.386 exp[1.8/(M∞−1)^0.75]`.
+///
+/// Billig (1967) Eq. (5), "Cylinder-wedge" — Billig's own fit. Transcribed from
+/// the primary PDF and cross-checked against the same expression printed as an
+/// annotation on his Fig. 3.
 fn billig_rc_over_r(mach: f64) -> f64 {
     1.386 * (1.8 / (mach - 1.0).powf(0.75)).exp()
 }
 
-/// Billig's shock-shape hyperbola, in this case's axes: cylinder centred on the
-/// origin, flow along `+x`, so the shock vertex is at `x = −(R + Δ)` and the
-/// shock sweeps downstream with `|y|`, asymptoting to the freestream Mach angle
-/// `μ = asin(1/M∞)`.
+/// Billig's shock-shape hyperbola, in this case's axes.
+///
+/// Billig (1967) Eq. (1), verbatim from the primary PDF:
+///
+/// ```text
+///     x = R + Δ − R_c cotan²θ [ (1 + y² tan²θ / R_c²)^(1/2) − 1 ]
+/// ```
+///
+/// with, in Billig's words, "the detached shock wave is a hyperbola that is
+/// asymptotic to the freestream Mach angle or, in the case of a cone or wedge
+/// afterbody, the attached shock angle θ". This case has no afterbody, so
+/// `θ = μ = asin(1/M∞)`.
+///
+/// Billig writes `x` as a positive distance measured upstream from the body
+/// origin. This case's axes put the cylinder at the origin with the flow along
+/// `+x`, so the shock vertex sits at `x = −(R + Δ)` and the whole curve is
+/// negated:
 ///
 /// `x_s(y) = −(R + Δ) + R_c cot²μ [ √(1 + (y tanμ / R_c)²) − 1 ]`
 fn billig_shock_x(y: f64, radius: f64, mach: f64) -> f64 {

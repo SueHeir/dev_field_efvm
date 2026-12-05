@@ -28,7 +28,32 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/SueHeir/dev_field_efvm"
 
-# FIELD substrate + GRASS framework, sibling checkouts. Mirrors how DIRT path-deps SOIL.
+# FIELD substrate + GRASS framework, by git URL, so a fresh clone of this repo
+# builds with no sibling checkouts (the same convention FIELD itself now uses).
+#
+# Do NOT convert these to `path = "../field/crates/..."`. FIELD depends on GRASS
+# by the *same* git URL, so as long as both ends name the git source there is
+# exactly one GRASS in the graph. Point FIELD at a sibling path checkout and that
+# checkout resolves GRASS through its own manifest instead — if that manifest
+# uses path deps you get two GRASS copies, and `grass_mpi::CommBackend` /
+# `MeshScheduleSet` from one copy will not unify with the other. It shows up as a
+# wall of E0308 "expected trait `grass_mpi::CommBackend`, found trait
+# `CommBackend`" carrying a "there are multiple different versions of crate
+# `grass_mpi`" note — 28 of them across cfd_solver, cfd_boundary and cfd_ibm,
+# measured 2026-12-05. That is a dependency-resolution fault, not a FIELD API
+# break; see README "Pinning FIELD And GRASS".
+#
+# To develop against a local FIELD or GRASS, override the git source *without*
+# editing this file, with a `[patch]` in `.cargo/config.toml` (git-ignored) that
+# patches BOTH repos to paths, so the single-copy invariant still holds.
+#
+# The exact FIELD and GRASS commits are pinned in Cargo.lock, and they move
+# together: `cargo update -p field_core` on its own fails, because FIELD and this
+# workspace share the GRASS git source and a lone FIELD bump cannot re-resolve
+# it. Bump them in one invocation:
+#
+#     cargo update -p field_core -p field_amr -p field_p4est \
+#                  -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
 [workspace.dependencies]
 field_core = { git = "https://github.com/SueHeir/field.git", branch = "main" }
 field_amr = { git = "https://github.com/SueHeir/field.git", branch = "main" }
@@ -51,8 +76,8 @@ cfd_output = { path = "crates/cfd_output" }
 
 # NOTE: the cross-substrate couplings that used to live here now live in their own
 # dev_couple_* repos, so dev_field_efvm is a pure CFD tier again — no SOIL, DIRT, or
-# SPH in the graph, and no git sources to unify (FIELD/GRASS are all sibling path
-# deps), so the `[patch]` blocks these couplings needed are gone.
+# SPH in the graph, and only the two git sources above to unify, so the `[patch]`
+# blocks these couplings needed are gone.
 #   SPH<->CFD plume_surface        -> SueHeir/dev_couple_sph_cfd
 #   DEM<->CFD settling/bed/fiber   -> SueHeir/dev_couple_dem_cfd
 
@@ -119,6 +144,12 @@ path = "examples/poisson_mms/main.rs"
 [[bin]]
 name = "restart_determinism"
 path = "examples/restart_determinism/main.rs"
+# Both of this binary's gates (bitwise checkpoint replay, rank-count-invariant
+# digest) live behind `mpi_backend`; without the feature `main` is a stub that
+# prints instructions and exits 0. A validation gate that silently exits 0 when
+# mis-invoked is worse than no gate, so require the feature and let cargo refuse
+# the build instead. Matches p4est_multirank below.
+required-features = ["mpi_backend"]
 
 [[bin]]
 name = "sod_shock_tube"
