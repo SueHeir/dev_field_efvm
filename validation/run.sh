@@ -222,15 +222,16 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # TEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite` and
+  # ELEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite` and
   # `low_mach_asymptotic_scaling`, all four recorded above, plus
   # `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
   # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
   # `amr_interface_order` (examples/bench_amr_interface_order),
   # `shu_osher_entropy_wave` (examples/bench_shu_osher) and
-  # `ausm_plus_up` (examples/bench_ausm_plus_up), which are not
-  # mentioned anywhere else in this script. Five of the ten skip for the
+  # `ausm_plus_up` (examples/bench_ausm_plus_up) and
+  # `ausm_entropy_fix_sound_speed` (examples/bench_ausm_entropy_fix), which are
+  # not mentioned anywhere else in this script. Six of the eleven skip for the
   # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
   # exits 0 on it. Three exit NON-zero on their recorded FAIL and would wedge
   # this script's `set -e` red forever over a deliverable: `riemann_suite`;
@@ -249,16 +250,17 @@ if [ "$MODE" = "full" ]; then
   # and `low_mach_asymptotic_scaling`, whose result is a PASS and which is
   # exempt on cost alone, argued at length above.
   #
-  # The tenth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
-  # its own paragraph further down: the carbuncle reason, inherited, because one
-  # of its four arms IS the carbuncle pair run with --flux ausm.
+  # Two of the six carbuncle-reason entries are named again in their own
+  # paragraphs rather than only in the list above. `ausm_plus_up`
+  # (examples/bench_ausm_plus_up) inherits the carbuncle reason because one of
+  # its four arms IS the carbuncle pair run with --flux ausm.
   #
-  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All eleven are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -275,6 +277,15 @@ if [ "$MODE" = "full" ]; then
   #   examples/bench_low_mach/sweep.py --merge-only
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
+  #
+  # The other is `ausm_entropy_fix_sound_speed`
+  # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
+  # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
+  # statement that Eq. (28) preserves an entropy-violating expansion shock, so
+  # reproducing that failure is the verification -- and its Quirk duct arm
+  # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
+  # band. Same contract: every case exits 0 so a FAIL is evidence.
+  #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd

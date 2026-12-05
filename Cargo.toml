@@ -323,3 +323,15 @@ path = "examples/bench_mms_viscous_operator/main.rs"
 [[bin]]
 name = "bench_viscous_periodic_shear"
 path = "examples/bench_viscous_periodic_shear/main.rs"
+
+# bench_ausm_entropy_fix: AUSM+-up's interface speed of sound (Liou 2006 sec 2.3,
+# Eqs. 28-30) against the arithmetic mean Eq. (69) permits. Arms 1 and 2 are the
+# two 1-D problems of Liou's Figs. 4-6; arm 3 is a replicate of the Quirk duct
+# arm (bench_carbuncle is owned by a concurrent goal and is not touched).
+[[bin]]
+name = "bench_ausm_entropy_fix_shock1d"
+path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
+
+[[bin]]
+name = "bench_ausm_entropy_fix_quirk"
+path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"

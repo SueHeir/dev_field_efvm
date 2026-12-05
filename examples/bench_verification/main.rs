@@ -238,6 +238,7 @@ fn cubic_mesh(nx: usize, ny: usize, nz: usize, h: f64) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [nx as f64 * h, ny as f64 * h, nz as f64 * h],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }
@@ -1000,6 +1001,7 @@ mod mpi_gates {
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
             bounds_hi: [V_DOMAIN, V_DOMAIN, h],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         };

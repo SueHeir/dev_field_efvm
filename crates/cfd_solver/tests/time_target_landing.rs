@@ -66,6 +66,7 @@ fn tube(n: usize) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 0.01, 0.01],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }

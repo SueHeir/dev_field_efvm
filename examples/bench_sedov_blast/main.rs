@@ -793,6 +793,7 @@ fn main() {
                 ng: 2,
                 bounds_lo: [-HALF, -HALF, 0.0],
                 bounds_hi: [HALF, HALF, lz],
+                x_edges: None,
                 y_edges: None,
                 z_edges: None,
             };
