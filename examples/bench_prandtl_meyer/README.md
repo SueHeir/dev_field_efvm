@@ -8,11 +8,11 @@ comparison is *pointwise in the field*, not only between two uniform states.
 
 This is the expansion half of the supersonic wave pair. The compression half
 (θ–β–M and the oblique-shock jumps) belongs to a sibling benchmark,
-`examples/bench_oblique_shock`, which is owned by a separate concurrent goal and
-is **not on `main` at the time of writing** — so it is named here rather than
-linked, and nothing in this directory depends on it. This case was deliberately
-dropped from that benchmark's scope; it lives here, in its own directory,
-sharing no file with it.
+[`examples/bench_oblique_shock`](../bench_oblique_shock/README.md), which was
+owned by a separate concurrent goal and has since landed on `main` (merged into
+this branch at `e6278d8`). Nothing in this directory depends on it: this case
+was deliberately dropped from that benchmark's scope, and lives here, in its own
+directory, sharing no file with it.
 
 > **Result in one line: of the six points carrying a full accuracy band, five
 > PASS inside bands fixed before the sweep ran, and the four-rung grid ladder
@@ -315,7 +315,7 @@ looser one was taken.
   which backstop fired.** `resid_core` excludes a disc of 8 cells around the
   corner, because the corner is a genuine singularity of the exact solution: the
   cell containing it cannot reach a steady state on any mesh, and on the sibling
-  oblique-shock case (see above: not yet on `main`) exactly that one cell held
+  oblique-shock case (see above) exactly that one cell held
   the global residual on a plateau until the wall-clock cap fired. `resid_all`, over every owned cell, is recorded
   next to it in every JSON and plotted, so the plateau stays visible. The gate is
   `resid_core` having fallen by ≥ 1000×.
