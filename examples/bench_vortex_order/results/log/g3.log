@@ -1,5 +1,5 @@
-[mac-run] host=mini-2 slot=8/8 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
-[mac-run] synced worktree in 0s
+[mac-run] host=mini-2 slot=2/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 1s
 HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
 --- np=1
 ── Gate 3: MPI rank-count invariance at 128² ──
@@ -70,4 +70,4 @@ combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
 first-hllc,8,2.45859770837038782e-3,0x3f64240d980c0dab,2048,true
 muscl-mc-hllc,8,6.18548904866183190e-4,0x3f4444c3a89fce2b,2048,true
 ===RC 0
-[mac-run] exit=0 host=mini-2 wall=25s
+[mac-run] exit=0 host=mini-2 wall=13s

@@ -227,7 +227,7 @@ equal-crossing tables below, and `sweep.py --plot` regenerates the three figures
 — all three stages from the CSVs alone.
 
 Every number here was re-measured on the tree this branch actually lands on,
-across two merges of `main` totalling 165 commits; see §7 for what moved (nothing)
+across two merges of `main` totalling 201 commits; see §7 for what moved (nothing)
 and what was not re-measured twice (three of the five order ladders, and the two
 256² long-time runs).
 
@@ -773,6 +773,7 @@ reading a number:
 | **A** | the tree the committed numbers were first measured on | — |
 | **B** | A + merge of `origin/main` @ `8b1269a` | **142 commits** |
 | **C** | B + merge of `origin/main` @ `28a4242` | **23 more**, including `crates/cfd_boundary/src/lib.rs` +228/−41 ("Unblock periodic MPI in cfd_boundary"), which is the Periodic boundary gates 1 and 2 run on |
+| **D** | C + merge of `origin/main` @ `961035e` — **the tree this branch lands as** | **36 more**, including a FIELD pin bump that added `x_edges` to `field_core::UniformMeshConfig` |
 
 ### What the re-runs found
 
@@ -845,16 +846,38 @@ a tree 142 commits newer than the one they were first measured on and 23 commits
 older than this one, with the 18 files around them as the evidence that those 23
 commits are inert here.
 
-### The CI gates, re-run on C
+**C → D caught a real break, which is the point of doing it.** main's third move
+of the day bumped the FIELD pin, and `field_core::UniformMeshConfig` gained an
+`x_edges` field. This benchmark builds that struct as a literal, so the merge
+left the tree **not compiling at all** — `error[E0063]: missing field x_edges`,
+on the workspace build *and* on the `bench_vortex_order` binary. A graded axis
+takes an explicit edge array and an axis with none is uniform, so `x_edges: None`
+is the mesh this benchmark has always built; but that is an argument about a
+field someone else added, so four cases were re-run on D — gate 3 at all four
+rank counts, the 0.1-crossing first-order ladder, and both 64² long-time
+histories:
 
-Raw queue output for all five jobs is committed at
-[`results/log/post_merge3_ci_gates.log`](results/log/post_merge3_ci_gates.log).
+> **all eight re-measured files byte-identical; 0 moved numbers.**
+
+Worth recording about *how* that break was found: the first verification run
+reported `BUILD_RC=0` while the build was failing, because the command was
+`cargo build ... | tail -3; echo $?` — which reports **`tail`'s** status, not
+cargo's. The compiler errors were right there in the output. Every exit code in
+[`post_merge4_final_tree_mac.log`](results/log/post_merge4_final_tree_mac.log) is
+now captured directly from the command, not through a pipe.
+
+### The CI gates, re-run on the final tree
+
+Raw queue output for all six jobs is committed at
+[`results/log/post_merge3_ci_gates.log`](results/log/post_merge3_ci_gates.log);
+the final tree's own build/test run is
+[`results/log/post_merge4_final_tree_mac.log`](results/log/post_merge4_final_tree_mac.log).
 
 | gate | result on C | whose |
 |---|---|---|
-| `cargo build --locked --workspace --all-targets`, plus both MPI binaries | **pass** (job 8142) | — |
+| `cargo build --locked --workspace --all-targets`, plus both MPI binaries | **pass** on D (mini-2, `BUILD_RC=0` and `BIN_RC=0` captured directly) and on C (job 8142) | — |
 | `cargo test --locked --workspace` (CI's exact command, elizabeth-hpc, `x86_64-unknown-linux-gnu`) | **pass** (job 8223), **223 passed / 0 failed / 3 ignored over 58 test binaries** — full log at [`results/log/post_merge3_workspace_tests_linux.log`](results/log/post_merge3_workspace_tests_linux.log) | — |
-| `cargo test --release --workspace` (mini-2, `aarch64-apple-darwin`) | **pass**, 215 passed / 0 failed / 3 ignored over 56 test binaries — on tree **B**, not C | — |
+| `cargo test --release --workspace` (mini-2, `aarch64-apple-darwin`) | **pass on D**, **284 passed / 0 failed / 3 ignored over 62 test binaries** (`TEST_RC=0`). The counts grow with each merge because `main` keeps adding tests: 215/56 on B, 223/58 on C, 284/62 on D | — |
 | `cargo +1.96.1 clippy --locked --bin bench_vortex_order --features mpi_uniform -- -D warnings …` | **pass** (job 8149) — this benchmark's own code is clean under the repo's pinned gate | — |
 | `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …` (CI's exact command) | **FAILS** (job 8141) | **`main`'s.** `error: unused import: FvMesh` at `crates/cfd_boundary/src/lib.rs:683`, in a plain `#[cfg(test)] mod tests` of a crate with no features, so `--all-targets` always reaches it. That file is byte-identical here to `origin/main`. Excluding only that crate (job 8148) then fails on `examples/bench_oblique_shock/main.rs:1191` `unnecessary_cast`, ×2 — also byte-identical to `origin/main` |
 | `python3 -I tools/registry.py check` (CI's exact command) | **FAILS** | **`main`'s**, four independent ways — see §8 |

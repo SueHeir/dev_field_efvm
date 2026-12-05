@@ -288,6 +288,12 @@ fn build_app(cfg: &Config, n: usize, combo: Combo, cfl: f64, periodic: bool) -> 
         ng: 2,
         bounds_lo: [v.origin[0], v.origin[1], 0.0],
         bounds_hi: [v.origin[0] + l, v.origin[1] + l, h],
+        // All three axes uniform. FIELD grew `x_edges` on 2026-12-05 (a graded
+        // axis takes an explicit edge array; an axis with none is uniform), so
+        // `None` on every axis is exactly the mesh this benchmark has always
+        // built -- which matters, because every number in the write-up was
+        // measured before the field gained the knob and must not move now.
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

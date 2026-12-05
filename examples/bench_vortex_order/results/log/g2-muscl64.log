@@ -1,7 +1,7 @@
-[mac-run] host=mini-1 slot=4/8 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] host=mini-1 slot=3/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
 [mac-run] synced worktree in 0s
 HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
-CAP=4200
+CAP=1200
 ── Gate 2: long-time dissipation, 50 crossings ──
    CFL=0.4 held fixed at every level (so dt ∝ h)
    muscl-mc-hllc      N=64   crossing 0: |w|_max=2.560878e0 rho_deficit=5.012937e-1 <rho s>=-3.131659e-18
@@ -119,4 +119,4 @@ muscl-mc-hllc,64,49,4.90004287806422553e2,5.72783363744688745e-1,1.1417274142968
 muscl-mc-hllc,64,50,5.00008337978675968e2,5.63025259014037105e-1,1.11354749055408209e-1,8.16283114509741385e-3,8.88645250944591791e-1,9.17958349729263823e-1,2.58341134382537585e-2
 SUMMARY,muscl-mc-hllc,64,5.00000000000000000e1,3.02956171454490802e-2,3.00894242593620249e-2,8.16283114509741732e-3,2.19856359491294784e-1,2.22134724743020179e-1,0.00000000000000000e0
 ===RC 0
-[mac-run] exit=0 host=mini-1 wall=158s
+[mac-run] exit=0 host=mini-1 wall=132s
