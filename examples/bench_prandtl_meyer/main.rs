@@ -571,8 +571,10 @@ fn main() {
         );
 
         if case.dump_field {
-            let sx = (ni / 300).max(1);
-            let sy = (nj / 300).max(1);
+            // Coarsen to <= ~140 points per axis: enough for the committed field
+            // plot, small enough that the CSV is a sane thing to keep in git.
+            let sx = ni.div_ceil(140).max(1);
+            let sy = nj.div_ceil(140).max(1);
             let mut csv = format!(
                 "# nx={ni} ny={nj} stride_x={sx} stride_y={sy} dx={dx:.12e} lx={lx:.12e} ly={ly:.12e}\n# rows: j ascending; columns: i ascending; value = p/p1\n",
                 lx = LX

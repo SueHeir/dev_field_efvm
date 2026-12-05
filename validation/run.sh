@@ -114,6 +114,20 @@ if [ "$MODE" = "full" ]; then
   # with `run_by_run_sh = false`, so the two files can be checked against
   # each other without reading this comment.
 
+  # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
+  # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
+  # re-run: it scores the ten committed per-case JSONs in
+  # examples/bench_prandtl_meyer/results/ against the bands declared in sweep.py
+  # and exits non-zero if any point is outside its band or any case is missing.
+  # Re-running the solver is `examples/bench_prandtl_meyer/run_cases.sh` and
+  # takes tens of minutes on both Macs; the judge is seconds and needs only the
+  # standard library, which is why it and not the sweep is what CI gates.
+  # The exact-solution implementation itself is pinned against the textbook's own
+  # tabulated values by sixteen unit tests, run here and by `cargo test
+  # --workspace` in CI.
+  cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer
+  python3 examples/bench_prandtl_meyer/sweep.py --judge-only
+
   # --- p4est / MPI gates ------------------------------------------------------
   #
   # The remaining gates need the `mpi_backend` feature, which pulls field_p4est

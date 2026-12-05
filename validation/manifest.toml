@@ -343,6 +343,43 @@ measured = "uniform L1 8.762939e-3 / 5.226953e-3 / 2.883452e-3 / 1.526171e-3 (fi
 not_gated = "The before/after step counts this binary prints for the matched AMR-vs-uniform pair (329 -> 233 AMR steps against 233 uniform steps; ratio 1.4120 -> 1.0000). They are an audit of the defect, reported with the gate but not asserted on, because the right number for them is 'whatever the correct estimate gives', not a band."
 weakness = "Smooth, inviscid, serial, 2-D-in-a-slab, statically refined. It does not exercise shocks, dynamic regrid, more than one rank, or the viscous CFL term (still structured-only, on cfl_system). Both ladders are still climbing toward order 1 at the finest pair (0.918 and 0.937). The empirical maximum stable CFL is NOT measured here -- stability rests on the cited condition, not on a bisection search."
 
+[[validation]]
+id = "bench_prandtl_meyer"
+mode = "full"
+kind = "python-judge"
+example = "bench_prandtl_meyer"
+command = "cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer && python3 examples/bench_prandtl_meyer/sweep.py --judge-only"
+tier_of_evidence = "analytical"
+reference = """\
+Exact centred (Prandtl-Meyer) expansion fan for a calorically perfect gas, from \
+J. D. Anderson, Jr., Modern Compressible Flow: With Historical Perspective, 3rd \
+ed., McGraw-Hill, 2003, Sec. 4.14 (pp. 167-173): the Prandtl-Meyer function \
+Eq. (4.44), nu(M2) = nu(M1) + theta Eq. (4.45), the Mach angle Eq. (4.1), the \
+fan bounded by mu1 and mu2 (Sec. 4.14 item 3), ds = 0 through the fan \
+(Sec. 4.14 item 5), and the isentropic ratios Eqs. (3.28)/(3.30)/(3.31). \
+Implemented in examples/bench_prandtl_meyer/pm.rs and pinned against the book's \
+own Table A.5 values and its Sec. 4.14 worked example (M1 = 1.5, theta = 20 deg \
+-> M2 = 2.207, forward Mach line 41.81 deg, rearward 6.95 deg) before being used \
+as a reference. The exact solution inside the fan is self-similar in the polar \
+angle about the corner, so the comparison is pointwise in the field, not only \
+between two uniform states. Shares no flux, EOS-evaluation or time-integration \
+path with the solver under test."""
+checks = [
+  "SCOPE: this entry is a JUDGE of the ten committed per-case JSONs in examples/bench_prandtl_meyer/results/, not a re-run of the solver. Re-running is examples/bench_prandtl_meyer/run_cases.sh (tens of minutes on both Macs). The judge exits non-zero if any gated point leaves its band OR any expected case is missing, so a shrunken suite cannot pass.",
+  "16 unit tests pin pm.rs against Anderson's Table A.5 (0.01 deg), nu_max = 130.454 deg, and the Sec. 4.14 worked example including the forward/rearward Mach-line convention",
+  "matrix (M1 in {2,3} x theta in {10,20} deg, plus M1=5 theta=10 deg, nx=192): downstream M2 within 1.0 %, p2/p1 within 2.5 %, rho2/rho1 within 2.0 %",
+  "matrix: leading and trailing characteristic angles within 1.5 deg, measured by a pressure-threshold crossing applied IDENTICALLY to the exact profile so the estimator's own bias (+1.07 deg at the trailing characteristic, measured by a unit test) cancels",
+  "matrix: local Mach number on five stated rays through the fan (xi = 0.10/0.25/0.50/0.75/0.90) within 1.5 %, and p/p1, rho/rho1 within the exact isentropic sensitivity |dlnp/dlnM| (3.1 to 6.5) times that band",
+  "matrix: spurious entropy |ds/cv| inside the fan, rms <= 5e-3 and max <= 3e-2 -- the exact value is identically zero, and a numerically generated entropy rise in an isentropic expansion is the defect this case exists to find",
+  "matrix: spurious entropy in the downstream uniform window, rms <= 2e-2 and max <= 8e-2 (looser, because the corner singularity's entropy convects downstream along the near-wall streamlines)",
+  "every case: upstream freestream preservation p and M within 0.3 %, flow angle within 0.2 deg of the imposed theta; downstream flow angle within 0.5 deg of the wall; downstream relative p spread <= 2 %; no non-physical state",
+  "every case: resid_core (density residual excluding an 8-cell disc around the corner singularity) fallen by >= 1000x, so steady state is a measured number and not an inference from which backstop stopped the march",
+  "STRONG-EXPANSION ENTRY, its own wider band stated in advance (M1=5, theta=20 deg: p falls by a factor 24, M2 = 8.33 so |dlnp/dlnM| = 6.5, and the downstream uniform wedge subtends only 6.90 deg = ~12 cells at nx=192): M2 2.0 %, p2/p1 5 %, rho2/rho1 4 %, angles 2.5 deg, fan entropy rms 1e-2",
+  "GRID LADDER at the gated point (M1=3, theta=20 deg; nx = 48, 96, 192, 384, where the nx=192 rung IS the gated matrix case m3_t20): |d phi_lead|, |d phi_trail|, worst per-ray Mach rms and in-fan entropy rms each non-increasing rung to rung within 10 %, each falling >= 3x across the 8x refinement, and observed order of the two characteristic angles on the two finest rungs >= 0.8 (first order is the design expectation for an edge-position measurement: the fan edge is a kink, so its smearing is O(h))",
+]
+measured = "MEASURED_PLACEHOLDER"
+weakness = "The corner is a genuine singularity and no mesh resolves it: everything is measured in an annulus 0.35 <= r/Lx <= 0.75 and the residual gate excludes an 8-cell disc around the origin, so this case does NOT show that the solver drives a singular steady supersonic problem to machine zero everywhere (resid_all is recorded and plotted so that is visible). Solving in the downstream wall's frame makes that wall exactly mesh-aligned and puts the upstream wall outside the domain, so there is no staircased geometry at all -- deliberate, because it isolates the fan, but it means the case says nothing about cut-cell/IBM surface accuracy or about a corner oblique to the mesh. Angle extraction remains sensitive to the pressure threshold: eps = 0.02 is gated and eps = 0.01/0.05 are reported per case, and the bias correction removes the estimator's bias on the exact solution exactly but not the threshold dependence of the residual smearing error. Inviscid, adiabatic, calorically perfect: at M2 = 8.3 and T2/T1 = 0.40 a real gas is outside gamma = 1.4, so the hypersonic entry tests numerics, not hypersonic physics. The ray p and rho gates are not independent of the ray Mach gate (one isentrope), which is why their bands are derived from it rather than invented."
+
 # ── VERIFICATIONS: self-consistency gates, not physical validation ───────────
 # Real gates (non-zero exit on failure), but they compare dev_field_efvm to
 # itself. They are NOT evidence that the CFD physics is right.
