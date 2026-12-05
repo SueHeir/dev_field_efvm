@@ -15,6 +15,15 @@
 //! state to be bitwise-identical to an uninterrupted run. The rank-count check
 //! advances a fixed smooth Euler problem and compares a coordinate-keyed digest
 //! to the single-rank reference, so the same binary gates both np=1 and np=2.
+//!
+//! Both are `cfd_verify::Results` rows, so the gate writes one
+//! `gate,case,metric,value,band,status` CSV (`--out DIR`, default
+//! `examples/restart_determinism/results`) instead of only printing booleans,
+//! each exactness claim carries a non-vacuity precondition beside it — a
+//! bitwise comparison over zero owned cells, or a digest of zero, is satisfied
+//! perfectly by a run that compared nothing — and the gate declares its two
+//! cases up front so one that silently stopped running is a FAIL rather than an
+//! invisible gap. See `cfd_verify::Results::expect_cases`.
 
 #[cfg(not(feature = "mpi_backend"))]
 fn main() {
@@ -27,40 +36,107 @@ fn main() {
 }
 
 #[cfg(feature = "mpi_backend")]
+const CASE_RESTART: &str = "restart/checkpoint";
+#[cfg(feature = "mpi_backend")]
+const CASE_RANKS: &str = "ranks/fixed-problem";
+
+/// The two cases this gate declares to `cfd_verify`. A literal rather than
+/// anything derived from the two measurement calls below, deliberately: a
+/// declaration generated from the same source as the measurements cannot catch
+/// that source losing an entry.
+#[cfg(feature = "mpi_backend")]
+const CASES: [&str; 2] = [CASE_RESTART, CASE_RANKS];
+
+#[cfg(feature = "mpi_backend")]
 fn main() {
+    use cfd_verify::Results;
     use grass_mpi::{world_rank, world_size};
 
     let rank = world_rank();
     let size = world_size();
+    let out = out_dir();
 
-    let restart_ok = rd::restart_checkpoint_is_bitwise();
+    let restart = rd::restart_checkpoint_is_bitwise();
     let (rank_ok, digest) = rd::fixed_problem_digest_matches_reference();
 
-    if rank == 0 {
+    // Both measurements are reduced across the communicator inside `rd`, so
+    // every rank holds the same numbers and reaches the same verdict. Rank 0
+    // owns the sink because it writes the CSV; the others re-derive the verdict,
+    // which is what keeps `mpirun`'s exit status what it was. (The restart
+    // comparison used to be purely rank-local, so a mismatch on rank 1 only
+    // failed rank 1; it is now summed, so it fails every rank and appears in the
+    // CSV. `mpirun`'s own status is non-zero either way.)
+    let verdict = if rank == 0 {
+        let mut res = Results::new("restart_determinism").expect_cases(&CASES);
         println!("------------------------------------------------");
-        println!("CFD restart/determinism validation on {size} rank(s)");
-        println!("  restart checkpoint bitwise replay : {}", pass(restart_ok));
-        println!(
-            "  fixed-problem rank-count digest   : ({:.0}, {:.0})",
-            digest.0, digest.1
+        println!("CFD restart/determinism verification on {size} rank(s)");
+        println!("------------------------------------------------");
+
+        res.note(CASE_RESTART, "owned_cells_compared", restart.cells);
+        // A bitwise comparison over zero cells is satisfied perfectly and means
+        // nothing. There was no such row before.
+        res.require(
+            CASE_RESTART,
+            "comparison_nonvacuous",
+            restart.cells > 0.0,
+            restart.cells,
         );
-        println!("  rank-count invariant digest       : {}", pass(rank_ok));
-        println!("------------------------------------------------");
-    }
+        res.require(
+            CASE_RESTART,
+            "ranks_with_solver_state_mismatch",
+            restart.header_mismatch_ranks == 0.0,
+            restart.header_mismatch_ranks,
+        );
+        res.require(
+            CASE_RESTART,
+            "cells_not_bitwise_identical",
+            restart.mismatching_cells == 0.0,
+            restart.mismatching_cells,
+        );
+
+        res.note(CASE_RANKS, "ranks", f64::from(size));
+        res.note(CASE_RANKS, "digest_lo", digest.0);
+        res.note(CASE_RANKS, "digest_hi", digest.1);
+        // A digest of (0, 0) matches nothing real; the reference is non-zero, so
+        // this would be caught anyway, but a zero digest means "no owned cells
+        // were hashed" and that is a different defect worth naming.
+        res.require(
+            CASE_RANKS,
+            "digest_nonvacuous",
+            digest.0 > 0.0 && digest.1 > 0.0,
+            digest.0,
+        );
+        res.require(
+            CASE_RANKS,
+            "digest_matches_reference",
+            rank_ok,
+            digest.0 - rd::FIXED_DIGEST_REF.0,
+        );
+
+        res.finish(&out)
+    } else {
+        restart.ok() && rank_ok && digest.0 > 0.0 && digest.1 > 0.0
+    };
 
     grass_mpi::finalize_mpi();
-    if !(restart_ok && rank_ok) {
+    if !verdict {
         std::process::exit(1);
     }
 }
 
+/// `--out DIR`, defaulting to this example's own `results/` directory — the
+/// same convention `bench_verification` uses.
 #[cfg(feature = "mpi_backend")]
-fn pass(ok: bool) -> &'static str {
-    if ok {
-        "PASS"
-    } else {
-        "FAIL"
+fn out_dir() -> std::path::PathBuf {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--out" && i + 1 < args.len() {
+            return std::path::PathBuf::from(&args[i + 1]);
+        }
+        i += 1;
     }
+    std::path::PathBuf::from("examples/restart_determinism/results")
 }
 
 #[cfg(feature = "mpi_backend")]
@@ -84,7 +160,34 @@ mod rd {
 
     const STEPS_TOTAL: usize = 10;
     const STEPS_CHECKPOINT: usize = 5;
-    const FIXED_DIGEST_REF: (f64, f64) = (21_398_001_286.0, 21_099_935_807.0);
+    pub const FIXED_DIGEST_REF: (f64, f64) = (21_398_001_286.0, 21_099_935_807.0);
+
+    /// What [`restart_checkpoint_is_bitwise`] measured. Every field is summed
+    /// across the communicator, so every rank holds the same numbers.
+    ///
+    /// The pre-sink code returned a bare rank-local bool. Three numbers instead
+    /// of one bool, because the sink's `require` rows want the quantity that
+    /// motivated each verdict: how many cells were compared at all (the
+    /// non-vacuity half), how many ranks disagreed on the solver state, and how
+    /// many cells differed.
+    pub struct Restart {
+        /// Ranks whose `SolverState`/mesh header did not match. Was the early
+        /// `return false` in the old `same_local_state`.
+        pub header_mismatch_ranks: f64,
+        /// Owned cells of the uninterrupted run that were compared, summed.
+        pub cells: f64,
+        /// Compared cells that were not bit-identical (or not owned by the
+        /// resumed run), summed.
+        pub mismatching_cells: f64,
+    }
+
+    impl Restart {
+        /// The verdict the old rank-local bool carried, plus the non-vacuity
+        /// condition that did not exist before.
+        pub fn ok(&self) -> bool {
+            self.header_mismatch_ranks == 0.0 && self.mismatching_cells == 0.0 && self.cells > 0.0
+        }
+    }
 
     fn mesh_config() -> UniformMeshConfig {
         UniformMeshConfig {
@@ -149,7 +252,7 @@ mod rd {
         }
     }
 
-    pub fn restart_checkpoint_is_bitwise() -> bool {
+    pub fn restart_checkpoint_is_bitwise() -> Restart {
         let mut continuous = build_app();
         run_steps(&mut continuous, STEPS_TOTAL);
 
@@ -163,7 +266,16 @@ mod rd {
         let _ = fs::remove_file(&path);
         run_steps(&mut resumed, STEPS_TOTAL - STEPS_CHECKPOINT);
 
-        same_local_state(&continuous, &resumed)
+        let local = compare_local_state(&continuous, &resumed);
+        // Reduce, so the CSV speaks for every rank and every rank reaches the
+        // same verdict. `continuous`'s comm is as good as any: all three apps
+        // are built from the same `mesh_config` on the same communicator.
+        let comm = continuous.get_resource_ref::<CommResource>().unwrap();
+        Restart {
+            header_mismatch_ranks: comm.all_reduce_sum_f64(if local.header_ok { 0.0 } else { 1.0 }),
+            cells: comm.all_reduce_sum_f64(local.cells as f64),
+            mismatching_cells: comm.all_reduce_sum_f64(local.mismatching as f64),
+        }
     }
 
     pub fn fixed_problem_digest_matches_reference() -> (bool, (f64, f64)) {
@@ -282,7 +394,19 @@ mod rd {
         }
     }
 
-    fn same_local_state(a: &App, b: &App) -> bool {
+    /// Rank-local comparison of two apps' final state.
+    struct LocalCompare {
+        header_ok: bool,
+        cells: usize,
+        mismatching: usize,
+    }
+
+    /// The old `same_local_state`, counting instead of returning early.
+    ///
+    /// `header_ok == true && mismatching == 0` is exactly the bool it used to
+    /// return; the cell loop now runs even when the header disagrees, so the
+    /// CSV can say *how much* differed rather than only *that* something did.
+    fn compare_local_state(a: &App, b: &App) -> LocalCompare {
         let mesh_a = a.get_resource_ref::<UniformMesh>().unwrap();
         let mesh_b = b.get_resource_ref::<UniformMesh>().unwrap();
         let reg_a = a.get_resource_ref::<FieldRegistry>().unwrap();
@@ -292,25 +416,32 @@ mod rd {
         let solver_a = a.get_resource_ref::<SolverState>().unwrap();
         let solver_b = b.get_resource_ref::<SolverState>().unwrap();
 
-        if solver_a.step != solver_b.step
-            || solver_a.time.to_bits() != solver_b.time.to_bits()
-            || solver_a.dt.to_bits() != solver_b.dt.to_bits()
-            || solver_a.rk_stage != solver_b.rk_stage
-            || mesh_a.n_cells_total() != mesh_b.n_cells_total()
-        {
-            return false;
-        }
+        let header_ok = solver_a.step == solver_b.step
+            && solver_a.time.to_bits() == solver_b.time.to_bits()
+            && solver_a.dt.to_bits() == solver_b.dt.to_bits()
+            && solver_a.rk_stage == solver_b.rk_stage
+            && mesh_a.n_cells_total() == mesh_b.n_cells_total();
 
         // Owned cells of the uninterrupted run must be owned by the resumed run
         // too, and carry bit-identical state. (Both apps are built from the same
         // `mesh_config`, so the partitions are the same by construction; the
         // ownership check is what would catch it if they were not.)
+        let mut cells = 0usize;
+        let mut mismatching = 0usize;
         for c in owned_cells(&*mesh_a) {
-            if !mesh_b.is_local_cell(c) || !same_cons(state_a.u[c], state_b.u[c]) {
-                return false;
+            cells += 1;
+            if c >= state_b.u.len()
+                || !mesh_b.is_local_cell(c)
+                || !same_cons(state_a.u[c], state_b.u[c])
+            {
+                mismatching += 1;
             }
         }
-        true
+        LocalCompare {
+            header_ok,
+            cells,
+            mismatching,
+        }
     }
 
     fn state_digest(app: &App) -> (f64, f64) {

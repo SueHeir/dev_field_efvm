@@ -52,11 +52,11 @@ use cfd_boundary::{
 };
 use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
 use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, MarkerForce, WallForce};
+use cfd_output::{ResidualProbe, ResidualProbePlugin};
 use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, RkStage, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_output::{ResidualProbe, ResidualProbePlugin};
 use cfd_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,

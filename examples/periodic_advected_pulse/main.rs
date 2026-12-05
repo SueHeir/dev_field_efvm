@@ -15,7 +15,8 @@ use cfd_solver::{
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
-    FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh, UniformMeshConfig, Vec3,
+    FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh, UniformMeshConfig,
+    Vec3,
 };
 use grass_app::prelude::*;
 use serde::Deserialize;
@@ -60,7 +61,10 @@ struct ConservationCfg {
 }
 
 fn pulse_state(p: &PulseCfg, t: f64, x: Vec3) -> ConsVar {
-    let eos = IdealGas { gamma: p.gamma, r_gas: 1.0 };
+    let eos = IdealGas {
+        gamma: p.gamma,
+        r_gas: 1.0,
+    };
     let center = (p.center + p.velocity * t).rem_euclid(p.domain);
     let dx = periodic_delta(x[0] - center, p.domain);
     let rho = 1.0 + p.amplitude * (-0.5 * (dx / p.sigma).powi(2)).exp();
@@ -235,7 +239,10 @@ fn main() {
     );
 
     if let Some((n, app)) = last_app {
-        let eos = IdealGas { gamma: cfg.pulse.gamma, r_gas: 1.0 };
+        let eos = IdealGas {
+            gamma: cfg.pulse.gamma,
+            r_gas: 1.0,
+        };
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.get::<CfdState>().unwrap();

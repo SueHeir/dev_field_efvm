@@ -90,7 +90,11 @@ pub fn m_from_nu(nu_target: f64, gamma: f64) -> Option<f64> {
 pub fn isentropic_ratios(m1: f64, m: f64, gamma: f64) -> (f64, f64, f64) {
     let c = 0.5 * (gamma - 1.0);
     let r = (1.0 + c * m1 * m1) / (1.0 + c * m * m);
-    (r.powf(gamma / (gamma - 1.0)), r.powf(1.0 / (gamma - 1.0)), r)
+    (
+        r.powf(gamma / (gamma - 1.0)),
+        r.powf(1.0 / (gamma - 1.0)),
+        r,
+    )
 }
 
 /// `|d ln p / d ln M|` and `|d ln ρ / d ln M|` along an isentrope. Used to turn a
@@ -270,7 +274,11 @@ mod tests {
     /// `ν_max` at γ = 1.4 is the textbook 130.45°, and ν approaches it.
     #[test]
     fn nu_max_matches_closed_form() {
-        assert!((deg(nu_max(G)) - 130.4541).abs() < 1e-3, "{}", deg(nu_max(G)));
+        assert!(
+            (deg(nu_max(G)) - 130.4541).abs() < 1e-3,
+            "{}",
+            deg(nu_max(G))
+        );
         assert!(deg(nu(1.0e6, G)) > 130.45);
     }
 
@@ -279,11 +287,23 @@ mod tests {
     /// μ(1.5) = 41.81°. Table A.5 is printed to 0.01°, so 0.01° is the tolerance.
     #[test]
     fn nu_and_mu_match_table_a5() {
-        assert!((deg(nu(1.5, G)) - 11.91).abs() <= 0.01, "{}", deg(nu(1.5, G)));
+        assert!(
+            (deg(nu(1.5, G)) - 11.91).abs() <= 0.01,
+            "{}",
+            deg(nu(1.5, G))
+        );
         assert!((deg(mach_angle(1.5)) - 41.81).abs() <= 0.01);
         // Widely tabulated values at the three sweep Mach numbers.
-        for (m, nu_deg, mu_deg) in [(2.0, 26.38, 30.00), (3.0, 49.76, 19.47), (5.0, 76.92, 11.54)] {
-            assert!((deg(nu(m, G)) - nu_deg).abs() <= 0.01, "nu({m}) = {}", deg(nu(m, G)));
+        for (m, nu_deg, mu_deg) in [
+            (2.0, 26.38, 30.00),
+            (3.0, 49.76, 19.47),
+            (5.0, 76.92, 11.54),
+        ] {
+            assert!(
+                (deg(nu(m, G)) - nu_deg).abs() <= 0.01,
+                "nu({m}) = {}",
+                deg(nu(m, G))
+            );
             assert!((deg(mach_angle(m)) - mu_deg).abs() <= 0.01);
         }
     }
@@ -312,7 +332,13 @@ mod tests {
     /// `state_on_ray` and `fan`.
     #[test]
     fn ray_solution_matches_fan_edges() {
-        for (m1, th) in [(2.0, 10.0), (2.0, 20.0), (3.0, 20.0), (5.0, 10.0), (5.0, 20.0)] {
+        for (m1, th) in [
+            (2.0, 10.0),
+            (2.0, 20.0),
+            (3.0, 20.0),
+            (5.0, 10.0),
+            (5.0, 20.0),
+        ] {
             let f = fan(m1, rad(th), G).unwrap();
             let lead = state_on_ray(&f, f.phi_lead - 1e-12);
             let trail = state_on_ray(&f, f.phi_trail + 1e-12);
@@ -389,8 +415,14 @@ mod tests {
             let dlnp = (pp.ln() - pm_.ln()) / ((m + h).ln() - (m - h).ln());
             let dlnr = (rp.ln() - rm.ln()) / ((m + h).ln() - (m - h).ln());
             let (ap, ar) = isentropic_sensitivity(m, G);
-            assert!((dlnp.abs() - ap).abs() < 1e-5 * ap, "p at M {m}: {dlnp} vs {ap}");
-            assert!((dlnr.abs() - ar).abs() < 1e-5 * ar, "rho at M {m}: {dlnr} vs {ar}");
+            assert!(
+                (dlnp.abs() - ap).abs() < 1e-5 * ap,
+                "p at M {m}: {dlnp} vs {ap}"
+            );
+            assert!(
+                (dlnr.abs() - ar).abs() < 1e-5 * ar,
+                "rho at M {m}: {dlnr} vs {ar}"
+            );
         }
     }
 }

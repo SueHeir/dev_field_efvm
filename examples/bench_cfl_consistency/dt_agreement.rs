@@ -82,7 +82,10 @@ const GAMMA: f64 = 1.4;
 /// and the maximising cell is interior. Coordinates are normalised by the box so
 /// the same field is sampled at every aspect ratio.
 fn probe_state(x: Vec3, lo: Vec3, hi: Vec3) -> ConsVar {
-    let eos = IdealGas { gamma: GAMMA, r_gas: 1.0 };
+    let eos = IdealGas {
+        gamma: GAMMA,
+        r_gas: 1.0,
+    };
     let s = |i: usize| (x[i] - lo[i]) / (hi[i] - lo[i]);
     let tau = std::f64::consts::TAU;
     let rho = 1.0 + 0.30 * (tau * s(0)).sin() * (tau * s(1)).cos();
@@ -142,7 +145,12 @@ impl AspectCase {
 pub fn aspect_cases() -> Vec<AspectCase> {
     vec![
         // dx = 0.9/12.
-        AspectCase { name: "1:1:1", n: [12, 12, 12], lo: [0.0; 3], hi: [0.9, 0.9, 0.9] },
+        AspectCase {
+            name: "1:1:1",
+            n: [12, 12, 12],
+            lo: [0.0; 3],
+            hi: [0.9, 0.9, 0.9],
+        },
         // dx = 1.1/15; Ly = 2 dx * 9 = 19.8/15; Lz = 4 dx * 7 = 30.8/15.
         AspectCase {
             name: "1:2:4",
@@ -157,8 +165,18 @@ pub fn aspect_cases() -> Vec<AspectCase> {
             lo: [0.0; 3],
             hi: [0.7, 7.7 / 13.0, 56.0 / 13.0],
         },
-        AspectCase { name: "1:1.76:0.37", n: [13, 17, 11], lo: [0.0; 3], hi: [1.0, 2.3, 0.31] },
-        AspectCase { name: "1:0.011:58", n: [11, 13, 7], lo: [0.0; 3], hi: [1.0, 0.013, 37.0] },
+        AspectCase {
+            name: "1:1.76:0.37",
+            n: [13, 17, 11],
+            lo: [0.0; 3],
+            hi: [1.0, 2.3, 0.31],
+        },
+        AspectCase {
+            name: "1:0.011:58",
+            n: [11, 13, 7],
+            lo: [0.0; 3],
+            hi: [1.0, 0.013, 37.0],
+        },
     ]
 }
 
@@ -186,7 +204,11 @@ fn uniform_dt(case: &AspectCase, generic: bool) -> f64 {
         .add_plugins(CfdStatePlugin::new(move |x: Vec3| probe_state(x, lo, hi)))
         .add_plugins(IdealGasPlugin);
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: PROBE_CFL, fixed_dt: None, viscous: false });
+    app.add_resource(SolverConfig {
+        cfl: PROBE_CFL,
+        fixed_dt: None,
+        viscous: false,
+    });
     if generic {
         app.add_update_system(cfl_generic_system::<UniformMesh>, MeshScheduleSet::Setup);
     } else {
@@ -415,7 +437,12 @@ pub fn run(out_path: Option<&Path>) -> Gate {
     }
 
     let complete = !capped && cases.iter().all(|c| c.stop_reason == "complete");
-    let gate = Gate { cases, worst_rel_diff: worst, complete, pass: complete && worst <= DT_REL_TOL };
+    let gate = Gate {
+        cases,
+        worst_rel_diff: worst,
+        complete,
+        pass: complete && worst <= DT_REL_TOL,
+    };
     println!(
         "  worst relative dt difference {:.3e} (band <= {DT_REL_TOL:.1e}), {} of {} cases complete \
          -> {}",

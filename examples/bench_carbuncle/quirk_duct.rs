@@ -95,7 +95,9 @@
 //!     --flux hllc --steps 2000 --csv out/quirk_hllc.csv
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use cfd_boundary::{
+    BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
+};
 use cfd_eos::gasdynamics::MovingShock;
 use cfd_eos::{Eos, IdealGas};
 use cfd_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlux, Rusanov};
@@ -150,7 +152,10 @@ impl PerturbedDuctMesh {
     /// centre-line perturbation amplitude `eps`. `nj` must be even so the duct
     /// has a genuine centre-line node row.
     pub fn new(ni: usize, nj: usize, ng: usize, dx: f64, dy: f64, dz: f64, eps: f64) -> Self {
-        assert!(nj.is_multiple_of(2), "duct needs an even transverse cell count");
+        assert!(
+            nj.is_multiple_of(2),
+            "duct needs an even transverse cell count"
+        );
         assert!(ng >= 1, "need at least one ghost layer");
         let (nk, nit, njt, nkt) = (1, ni + 2 * ng, nj + 2 * ng, 1 + 2 * ng);
         let mut m = Self {
@@ -315,11 +320,8 @@ impl FvMesh for PerturbedDuctMesh {
         for ii in 0..self.ni as i64 {
             for jj in 0..self.nj as i64 {
                 for kk in 0..self.nk as i64 {
-                    let owner = self.raw_idx(
-                        (ii + ng) as usize,
-                        (jj + ng) as usize,
-                        (kk + ng) as usize,
-                    );
+                    let owner =
+                        self.raw_idx((ii + ng) as usize, (jj + ng) as usize, (kk + ng) as usize);
                     let q = self.corners(ii, jj);
                     let (area_xy, ctr) = Self::quad_area_centroid(&q);
                     let zc = self.z_center(kk);
@@ -373,11 +375,7 @@ impl FvMesh for PerturbedDuctMesh {
                             owner,
                             other,
                             area_normal: [-dyn_ * self.dz, self.dx * self.dz, 0.0],
-                            centroid: [
-                                0.5 * (q[3][0] + q[2][0]),
-                                0.5 * (q[3][1] + q[2][1]),
-                                zc,
-                            ],
+                            centroid: [0.5 * (q[3][0] + q[2][0]), 0.5 * (q[3][1] + q[2][1]), zc],
                             patch,
                         });
                     }
@@ -392,11 +390,7 @@ impl FvMesh for PerturbedDuctMesh {
                             owner,
                             other,
                             area_normal: [dyn_ * self.dz, -self.dx * self.dz, 0.0],
-                            centroid: [
-                                0.5 * (q[0][0] + q[1][0]),
-                                0.5 * (q[0][1] + q[1][1]),
-                                zc,
-                            ],
+                            centroid: [0.5 * (q[0][0] + q[1][0]), 0.5 * (q[0][1] + q[1][1]), zc],
                             patch: Some(BoundarySide::YLo as u32),
                         });
                     }
@@ -633,9 +627,8 @@ fn main() {
     // records `stop_reason = "wall_clock"`; it is never silently reported as a
     // PASS on a short run (see the verdict logic below). 0 disables the cap.
     let max_seconds: f64 = arg("--max-seconds", "1800").parse().expect("--max-seconds");
-    let scheme = Scheme::parse(&arg("--flux", "hllc")).expect(
-        "--flux must be one of: rusanov | hllc | hllc_textbook | muscl_hllc",
-    );
+    let scheme = Scheme::parse(&arg("--flux", "hllc"))
+        .expect("--flux must be one of: rusanov | hllc | hllc_textbook | muscl_hllc");
 
     // Pre-shock gas at rest, scaled so a1 = 1 (⇒ shock speed W = Ms exactly, and
     // one step of unit CFL moves the shock one cell). γ = 1.4 ⇒ ρ1 = γ, p1 = 1
@@ -643,7 +636,16 @@ fn main() {
     // shock of Mach number Ms moving into still gas — `cfd_eos::gasdynamics`,
     // pinned there against NACA 1135 Table II.
     let shock = MovingShock::into_still_gas(ms, gamma, gamma, 1.0);
-    let MovingShock { rho1, p1, a1, rho2, p2, u2, a2, .. } = shock;
+    let MovingShock {
+        rho1,
+        p1,
+        a1,
+        rho2,
+        p2,
+        u2,
+        a2,
+        ..
+    } = shock;
 
     // Fixed Δt from the analytic post-shock state, using the standard
     // multi-dimensional sum form Δt·Σ_d (|v_d| + a)/Δ_d = CFL. Fixing it (rather
@@ -654,26 +656,17 @@ fn main() {
     let dt = cfl / lambda;
 
     let eos = IdealGas::air();
-    let post = eos.prim_to_cons(&PrimVar::new(
-        rho2,
-        u2,
-        0.0,
-        0.0,
-        p2,
-        p2 / (rho2 * R_GAS),
-    ));
-    let pre = eos.prim_to_cons(&PrimVar::new(
-        rho1,
-        0.0,
-        0.0,
-        0.0,
-        p1,
-        p1 / (rho1 * R_GAS),
-    ));
+    let post = eos.prim_to_cons(&PrimVar::new(rho2, u2, 0.0, 0.0, p2, p2 / (rho2 * R_GAS)));
+    let pre = eos.prim_to_cons(&PrimVar::new(rho1, 0.0, 0.0, 0.0, p1, p1 / (rho1 * R_GAS)));
     let init = move |x: Vec3| if x[0] < x_shock0 { post } else { pre };
 
-    println!("# Quirk odd-even decoupling duct (Quirk, ICASE 92-64 / IJNMF 18:555-574, 1994, sec 2.6)");
-    println!("# flux = {}   mesh = {ni} x {nj} cells, unit spacing", scheme.label());
+    println!(
+        "# Quirk odd-even decoupling duct (Quirk, ICASE 92-64 / IJNMF 18:555-574, 1994, sec 2.6)"
+    );
+    println!(
+        "# flux = {}   mesh = {ni} x {nj} cells, unit spacing",
+        scheme.label()
+    );
     println!("# centre-line perturbation = +/- {eps:e} (Quirk: +/- 1e-6)");
     println!("# Ms = {ms}   gamma = {gamma}");
     println!("# pre-shock : rho = {rho1:.6}  p = {p1:.6}  u = 0        a = {a1:.6}");
@@ -695,7 +688,13 @@ fn main() {
         // so the post-shock state is a characteristically correct hard inflow.
         .with(
             BoundarySide::XLo,
-            SupersonicInflow { rho: rho2, u: u2, v: 0.0, w: 0.0, p: p2 },
+            SupersonicInflow {
+                rho: rho2,
+                u: u2,
+                v: 0.0,
+                w: 0.0,
+                p: p2,
+            },
         )
         .with(BoundarySide::XHi, SupersonicOutflow)
         .with_axis(1, SlipWall) // the duct walls (flat, unperturbed)
@@ -817,9 +816,7 @@ fn main() {
     println!("#");
     println!("# ── result ─────────────────────────────────────────────");
     println!("# scheme: {}", scheme.label());
-    println!(
-        "# max transverse pressure deviation Dmax = {dmax:.6e}  (band {band:e})"
-    );
+    println!("# max transverse pressure deviation Dmax = {dmax:.6e}  (band {band:e})");
     println!(
         "# worst at step {} with the front at x = {:.1} cells ({:.1} channel widths travelled)",
         dmax_at.0,
@@ -880,14 +877,18 @@ fn main() {
         j.push_str(&format!("  \"ms\": {ms}, \"gamma\": {gamma},\n"));
         j.push_str(&format!("  \"cfl\": {cfl}, \"dt\": {dt:.12e},\n"));
         j.push_str(&format!("  \"p1\": {p1:.12e}, \"p2\": {p2:.12e},\n"));
-        j.push_str(&format!("  \"rho1\": {rho1:.12e}, \"rho2\": {rho2:.12e},\n"));
+        j.push_str(&format!(
+            "  \"rho1\": {rho1:.12e}, \"rho2\": {rho2:.12e},\n"
+        ));
         j.push_str(&format!("  \"band_dmax\": {band:e},\n"));
         j.push_str(&format!("  \"dmax\": {dmax:.12e},\n"));
         j.push_str(&format!("  \"dmax_step\": {},\n", dmax_at.0));
         j.push_str(&format!("  \"dmax_front_x\": {:.6},\n", dmax_at.1));
         j.push_str(&format!(
             "  \"nonphysical_at\": {},\n",
-            nonphysical_at.map(|s| s.to_string()).unwrap_or_else(|| "null".into())
+            nonphysical_at
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "null".into())
         ));
         j.push_str(&format!("  \"gate_frozen\": {frozen},\n"));
         j.push_str(&format!(

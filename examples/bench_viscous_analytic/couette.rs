@@ -52,8 +52,7 @@ use cfd_solver::{
 use cfd_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
-    UniformMesh,
-    UniformMeshConfig, Vec3,
+    UniformMesh, UniformMeshConfig, Vec3,
 };
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
@@ -557,7 +556,10 @@ fn main() {
             set_probe_heavy(&mut app_v, true);
             app_v.run();
             let probe_v = probe_of(&app_v);
-            assert_eq!(probe_v.captures, 1, "exact mode must take exactly one substep");
+            assert_eq!(
+                probe_v.captures, 1,
+                "exact mode must take exactly one substep"
+            );
 
             let mut app_i = build_app(ny, dt, true, false);
             app_i.run();
@@ -667,8 +669,7 @@ fn main() {
             // is not silently taken from a stage state.
             let mut stage_delta = 0.0f64;
             for j in 0..m.u.len() {
-                stage_delta = stage_delta
-                    .max((probe.u_raw[probe.jr(j)] - m.u[j]).abs() / U_WALL);
+                stage_delta = stage_delta.max((probe.u_raw[probe.jr(j)] - m.u[j]).abs() / U_WALL);
             }
 
             // Bound on the remaining start-up transient: the n = 1 Fourier mode

@@ -16,7 +16,17 @@
 //!   cargo build --release -p dev_field_efvm --bin p4est_multirank --features mpi_backend
 //!   mpirun -np 2 target/release/p4est_multirank
 //!
-//! Exits non-zero if either check fails, so `mpirun` propagates the failure.
+//! Every check is a `cfd_verify::Results` row, so the gate writes one
+//! `gate,case,metric,value,band,status` CSV (`--out DIR`, default
+//! `examples/p4est_multirank/results`) instead of only printing booleans, and
+//! the two non-vacuity preconditions that used to be hand-rolled `exit(1)`s —
+//! `exchanged == 0` and `seam_faces == 0` — are now `require` rows that FAIL
+//! the gate through the same mechanism as everything else. The gate also
+//! declares its three cases up front, so a case that silently stopped running
+//! is a FAIL rather than an invisible gap; see
+//! `cfd_verify::Results::expect_cases`.
+//!
+//! Exits non-zero if any check fails, so `mpirun` propagates the failure.
 #![allow(clippy::needless_range_loop)] // explicit axis/cell indexing reads clearest here
 
 #[cfg(not(feature = "mpi_backend"))]
@@ -29,62 +39,122 @@ fn main() {
 }
 
 #[cfg(feature = "mpi_backend")]
+const CASE_UNIFORM: &str = "uniform/partitioned";
+#[cfg(feature = "mpi_backend")]
+const CASE_MASS: &str = "mass/slipwall-box";
+#[cfg(feature = "mpi_backend")]
+const CASE_SEAM: &str = "seam/checkerboard";
+
+/// The three cases this gate declares to `cfd_verify`. A literal rather than
+/// anything derived from the three measurement calls below, deliberately: a
+/// declaration generated from the same source as the measurements cannot catch
+/// that source losing an entry, which is the whole reason `expect_cases` exists.
+#[cfg(feature = "mpi_backend")]
+const CASES: [&str; 3] = [CASE_UNIFORM, CASE_MASS, CASE_SEAM];
+
+/// Pass band on the global relative mass drift of the closed box over 40 steps.
+/// The same 1e-10 this gate has always applied; the only difference is that
+/// `Results::check` compares `<=` where the inline test was `<`, so a drift of
+/// *exactly* 1e-10 would now pass. Measured drift is ~1e-16, so nothing here
+/// sits near that edge.
+#[cfg(feature = "mpi_backend")]
+const BAND_GLOBAL_MASS: f64 = 1e-10;
+
+/// Pass band on the worst per-cell `|Σ area_normal| / ref_area`. The same 1e-9
+/// applied inline before, with the same `<` -> `<=` caveat.
+#[cfg(feature = "mpi_backend")]
+const BAND_SEAM_CLOSURE: f64 = 1e-9;
+
+#[cfg(feature = "mpi_backend")]
 fn main() {
+    use cfd_verify::Results;
+
     // Initialize MPI (via rsmpi) BEFORE the first ForestGrid::new — the p4est
     // shim's amr_init then cooperates with the already-running MPI_Init instead
     // of starting its own.
     let rank = grass_mpi::world_rank();
     let size = grass_mpi::world_size();
+    let out = out_dir();
 
-    let (uniform_ok, exchanged) = mr::uniform_preserved_across_ranks();
-    let mass_ok = mr::mass_conserved_globally();
-    let (seam_closed, seam_faces) = mr::coarse_fine_seam_is_closed();
+    let uni = mr::uniform_preserved_across_ranks();
+    let mass = mr::mass_conserved_globally();
+    let seam = mr::coarse_fine_seam_is_closed();
 
-    if rank == 0 {
+    // Every number above is an MPI reduction over the whole communicator, so
+    // every rank holds the same values and can reach the same verdict. Rank 0
+    // owns the sink because it writes the CSV; the other ranks re-derive the
+    // verdict from the identical numbers, which is what makes them exit
+    // non-zero too. The pre-sink code exited non-zero on the two *non-vacuity*
+    // failures on rank 0 only, so those two conditions now fail every rank
+    // rather than one — `mpirun`'s own exit status is unchanged either way.
+    let verdict = if rank == 0 {
+        let mut res = Results::new("p4est_multirank").expect_cases(&CASES);
         println!("─────────────────────────────────────────────");
-        println!("p4est multi-rank validation on {size} rank(s)");
-        println!("  cross-rank ghost cells exchanged        : {exchanged}");
-        println!(
-            "  uniform flow preserved across partition : {}",
-            pass(uniform_ok)
-        );
-        println!(
-            "  closed-box mass conserved globally      : {}",
-            pass(mass_ok)
-        );
-        println!("  cross-rank coarse/fine faces            : {seam_faces}");
-        println!(
-            "  coarse/fine seam geometrically closed   : {}",
-            pass(seam_closed)
-        );
+        println!("p4est multi-rank verification on {size} rank(s)");
         println!("─────────────────────────────────────────────");
-        // A multi-rank run with no exchanged ghosts / no cross-rank C/F seam
-        // would make the respective checks vacuous.
-        if size > 1 && exchanged == 0 {
-            eprintln!("FAIL: multi-rank run exchanged zero ghost cells (vacuous)");
-            grass_mpi::finalize_mpi();
-            std::process::exit(1);
-        }
-        if size > 1 && seam_faces == 0 {
-            eprintln!("FAIL: refinement seam did not straddle the partition (vacuous)");
-            grass_mpi::finalize_mpi();
-            std::process::exit(1);
-        }
-    }
+
+        res.note(CASE_UNIFORM, "ghost_cells_exchanged", uni.exchanged);
+        // Was a hand-rolled `exit(1)` on rank 0. A multi-rank run that
+        // exchanged no ghosts makes the uniformity row below vacuous: there is
+        // no cross-rank face left for a wrong ghost value to spoil.
+        res.require(
+            CASE_UNIFORM,
+            "ghost_exchange_nonvacuous",
+            size == 1 || uni.exchanged > 0.0,
+            uni.exchanged,
+        );
+        res.require(
+            CASE_UNIFORM,
+            "cells_off_uniform",
+            uni.violations == 0.0,
+            uni.violations,
+        );
+
+        res.note(CASE_MASS, "initial_mass", mass.mass0);
+        res.check(CASE_MASS, "mass_rel_drift", mass.drift, BAND_GLOBAL_MASS);
+
+        res.note(CASE_SEAM, "cross_rank_cf_faces", seam.faces);
+        // Was the second hand-rolled `exit(1)`. A refinement seam that did not
+        // straddle the partition means the closure row below tested only the
+        // single-rank geometry.
+        res.require(
+            CASE_SEAM,
+            "cross_rank_cf_nonvacuous",
+            size == 1 || seam.faces > 0.0,
+            seam.faces,
+        );
+        res.check(CASE_SEAM, "closure_residual", seam.worst, BAND_SEAM_CLOSURE);
+        res.require(
+            CASE_SEAM,
+            "cells_off_uniform",
+            seam.drift == 0.0,
+            seam.drift,
+        );
+
+        res.finish(&out)
+    } else {
+        uni.ok(size) && mass.ok() && seam.ok(size)
+    };
 
     grass_mpi::finalize_mpi();
-    if !(uniform_ok && mass_ok && seam_closed) {
+    if !verdict {
         std::process::exit(1);
     }
 }
 
+/// `--out DIR`, defaulting to this example's own `results/` directory — the
+/// same convention `bench_verification` uses.
 #[cfg(feature = "mpi_backend")]
-fn pass(b: bool) -> &'static str {
-    if b {
-        "PASS"
-    } else {
-        "FAIL"
+fn out_dir() -> std::path::PathBuf {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--out" && i + 1 < args.len() {
+            return std::path::PathBuf::from(&args[i + 1]);
+        }
+        i += 1;
     }
+    std::path::PathBuf::from("examples/p4est_multirank/results")
 }
 
 #[cfg(feature = "mpi_backend")]
@@ -111,6 +181,55 @@ mod mr {
 
     fn resize_forest(mesh: Res<ForestMesh>, reg: Res<FieldRegistry>) {
         reg.resize_all(mesh.n_cells_total());
+    }
+
+    /// What [`uniform_preserved_across_ranks`] measured. Every field is already
+    /// reduced across the whole communicator, so every rank holds the same
+    /// values. `violations` replaces the bare `preserved` bool the gate used to
+    /// return: the sink's `require` row wants the number that motivated the
+    /// verdict, and "how many owned cells left the uniform state" is it.
+    pub struct Uniform {
+        pub violations: f64,
+        pub exchanged: f64,
+    }
+
+    impl Uniform {
+        /// The verdict the pre-sink `uniform_ok` bool carried, plus the
+        /// non-vacuity condition that used to be a hand-rolled `exit(1)`.
+        pub fn ok(&self, size: i32) -> bool {
+            self.violations == 0.0 && (size == 1 || self.exchanged > 0.0)
+        }
+    }
+
+    /// What [`mass_conserved_globally`] measured: the initial global mass and
+    /// the relative drift over the run, both globally reduced.
+    pub struct Mass {
+        pub mass0: f64,
+        pub drift: f64,
+    }
+
+    impl Mass {
+        pub fn ok(&self) -> bool {
+            self.drift <= super::BAND_GLOBAL_MASS
+        }
+    }
+
+    /// What [`coarse_fine_seam_is_closed`] measured, globally reduced.
+    pub struct Seam {
+        /// Worst per-cell `|Σ area_normal| / ref_area` over all ranks.
+        pub worst: f64,
+        /// Owned cells that left the uniform state after 20 steps.
+        pub drift: f64,
+        /// Cross-rank coarse/fine faces, summed over ranks.
+        pub faces: f64,
+    }
+
+    impl Seam {
+        pub fn ok(&self, size: i32) -> bool {
+            self.worst <= super::BAND_SEAM_CLOSURE
+                && self.drift == 0.0
+                && (size == 1 || self.faces > 0.0)
+        }
     }
 
     /// The uniform state both uniform-flow checks below advect. Oblique to the
@@ -185,9 +304,10 @@ mod mr {
 
     /// Build a partitioned forest, run uniform inviscid flow, and check that no
     /// cell drifted from the uniform state on ANY rank (reduced globally).
-    /// Returns `(preserved, total_ghost_cells_exchanged)` — the second value is
-    /// the global count of received halo cells, proving the test is non-vacuous.
-    pub fn uniform_preserved_across_ranks() -> (bool, u64) {
+    /// Returns the globally reduced violation count and the global count of
+    /// received halo cells, the second of which is what proves the test is
+    /// non-vacuous.
+    pub fn uniform_preserved_across_ranks() -> Uniform {
         let mut grid = ForestGrid::new(base_layout()).expect("forest");
         // Refinement triggers p8est_partition → leaves split across ranks, and
         // creates coarse/fine faces (some straddling the partition boundary).
@@ -228,9 +348,10 @@ mod mr {
             count_cells_beyond(&*mesh, &s, &u0, UNIFORM_TOL)
         };
         // Zero iff every cell on every rank held uniform.
-        let preserved = all_reduce_sum(&app, local_violations) == 0.0;
-        let exchanged = all_reduce_sum(&app, local_recv) as u64;
-        (preserved, exchanged)
+        Uniform {
+            violations: all_reduce_sum(&app, local_violations),
+            exchanged: all_reduce_sum(&app, local_recv),
+        }
     }
 
     /// Force coarse/fine interfaces to straddle the partition by refining a
@@ -243,8 +364,9 @@ mod mr {
     /// rank that owns it, whose fine neighbours live on another rank, is missing
     /// its fine sub-faces unless cross-rank C/F is handled — and an unclosed cell
     /// shows up *immediately*, no time-stepping needed.
-    /// Returns `(closed, cross_rank_cf_faces)`.
-    pub fn coarse_fine_seam_is_closed() -> (bool, u64) {
+    /// Returns the globally reduced closure residual, uniform-drift count and
+    /// cross-rank coarse/fine face count.
+    pub fn coarse_fine_seam_is_closed() -> Seam {
         let mut grid = ForestGrid::new(base_layout()).expect("forest");
         grid.refine(1, |cx, cy, _cz, h| {
             // Only level-0 cells (size > 0.1), checkerboard by base (i+j) parity.
@@ -305,14 +427,16 @@ mod mr {
             let comm = app.get_resource_ref::<CommResource>().unwrap();
             -comm.0.all_reduce_min_f64(-worst) // max via -min(-x)
         };
-        let seam = all_reduce_sum(&app, local_seam) as u64;
-        let drift = all_reduce_sum(&app, local_drift);
-        (global_worst < 1e-9 && drift == 0.0, seam)
+        Seam {
+            worst: global_worst,
+            drift: all_reduce_sum(&app, local_drift),
+            faces: all_reduce_sum(&app, local_seam),
+        }
     }
 
     /// Build a partitioned closed (slip-wall) box, slosh a pressure pulse, and
-    /// check the GLOBAL mass (summed across ranks) is conserved.
-    pub fn mass_conserved_globally() -> bool {
+    /// return the GLOBAL mass (summed across ranks) and its relative drift.
+    pub fn mass_conserved_globally() -> Mass {
         let mut grid = ForestGrid::new(base_layout()).expect("forest");
         grid.refine(1, |cx, cy, _cz, _h| {
             (cx - 0.5).abs() < 0.25 && (cy - 0.5).abs() < 0.25
@@ -360,6 +484,9 @@ mod mr {
         }
         let mass1 = all_reduce_sum(&app, local_mass(&app));
 
-        (mass1 - mass0).abs() / mass0 < 1e-10
+        Mass {
+            mass0,
+            drift: (mass1 - mass0).abs() / mass0,
+        }
     }
 }

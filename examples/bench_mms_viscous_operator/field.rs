@@ -101,7 +101,10 @@ pub struct Series {
 
 impl Series {
     pub fn new(mean: f64, terms: &[Term]) -> Self {
-        Series { mean, terms: terms.to_vec() }
+        Series {
+            mean,
+            terms: terms.to_vec(),
+        }
     }
     pub fn value(&self, x: [f64; 3]) -> f64 {
         self.mean + self.terms.iter().map(|t| t.amp * t.f(x)).sum::<f64>()
@@ -112,7 +115,10 @@ impl Series {
     }
     /// `∂²/∂x_j∂x_m`, mixed included. `f'' = −f`.
     pub fn dd(&self, x: [f64; 3], j: usize, m: usize) -> f64 {
-        self.terms.iter().map(|t| -t.amp * t.k(j) * t.k(m) * t.f(x)).sum()
+        self.terms
+            .iter()
+            .map(|t| -t.amp * t.k(j) * t.k(m) * t.f(x))
+            .sum()
     }
 }
 
@@ -215,11 +221,20 @@ pub fn taylor_green() -> Manufactured {
     Manufactured {
         name: "taylor_green",
         vel: [
-            Series::new(0.0, &[Term::new(0.5 * U, p, true), Term::new(0.5 * U, m, true)]),
-            Series::new(0.0, &[Term::new(-0.5 * U, p, true), Term::new(0.5 * U, m, true)]),
+            Series::new(
+                0.0,
+                &[Term::new(0.5 * U, p, true), Term::new(0.5 * U, m, true)],
+            ),
+            Series::new(
+                0.0,
+                &[Term::new(-0.5 * U, p, true), Term::new(0.5 * U, m, true)],
+            ),
             Series::new(0.0, &[]),
         ],
-        t: Series::new(300.0, &[Term::new(0.5 * DT, p, false), Term::new(0.5 * DT, m, false)]),
+        t: Series::new(
+            300.0,
+            &[Term::new(0.5 * DT, p, false), Term::new(0.5 * DT, m, false)],
+        ),
         rho: Series::new(1.20, &[Term::new(0.10, p, false)]),
     }
 }
@@ -240,7 +255,11 @@ impl Manufactured {
     /// temperature the operator reads back is the analytic one to round-off.
     pub fn cons(&self, x: [f64; 3], gas: &IdealGas) -> ConsVar {
         let rho = self.rho.value(x);
-        let v = [self.vel[0].value(x), self.vel[1].value(x), self.vel[2].value(x)];
+        let v = [
+            self.vel[0].value(x),
+            self.vel[1].value(x),
+            self.vel[2].value(x),
+        ];
         let t = self.t.value(x);
         let ke = 0.5 * rho * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
         ConsVar::new(
@@ -414,7 +433,18 @@ pub fn local(f: &Manufactured, tr: &Transport, x: [f64; 3]) -> Local {
         cond += dkappa[j] * dt[j] + kappa * ddt[j][j];
     }
 
-    Local { vel, dv, t, mu, kappa, div_u, tau, div_tau, work, cond }
+    Local {
+        vel,
+        dv,
+        t,
+        mu,
+        kappa,
+        div_u,
+        tau,
+        div_tau,
+        work,
+        cond,
+    }
 }
 
 // ─── The independence check on the algebra above ─────────────────────────────
@@ -481,7 +511,11 @@ pub fn self_check(f: &Manufactured, tr: &Transport, n: usize) -> SelfCheck {
     };
 
     for _ in 0..n {
-        let x = [0.05 + 0.9 * next(), 0.05 + 0.9 * next(), 0.05 + 0.9 * next()];
+        let x = [
+            0.05 + 0.9 * next(),
+            0.05 + 0.9 * next(),
+            0.05 + 0.9 * next(),
+        ];
         let lo = local(f, tr, x);
 
         // Scales, so "relative" means relative to the field, not to a zero.
@@ -556,10 +590,19 @@ pub fn self_check(f: &Manufactured, tr: &Transport, n: usize) -> SelfCheck {
                 delta,
             );
         }
-        note("div (kappa grad T)".into(), lo.cond, fd_cond, lo.kappa * ts / (L * L));
+        note(
+            "div (kappa grad T)".into(),
+            lo.cond,
+            fd_cond,
+            lo.kappa * ts / (L * L),
+        );
     }
 
-    SelfCheck { worst, what, checks }
+    SelfCheck {
+        worst,
+        what,
+        checks,
+    }
 }
 
 /// The Taylor–Green plane-wave decomposition against the direct product form.

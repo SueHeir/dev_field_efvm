@@ -166,7 +166,9 @@ fn parse_args() -> Args {
         let k = argv[i].as_str();
         let mut val = || {
             i += 1;
-            argv.get(i).cloned().unwrap_or_else(|| panic!("{k} needs a value"))
+            argv.get(i)
+                .cloned()
+                .unwrap_or_else(|| panic!("{k} needs a value"))
         };
         match k {
             "--label" => a.label = val(),
@@ -243,7 +245,9 @@ fn read_exact(path: &PathBuf) -> ExactBins {
             continue;
         }
         let t: f64 = f[0].parse().expect("t");
-        let Some(ti) = GATE_TIMES.iter().position(|g| (g - t).abs() < 1e-9) else { continue };
+        let Some(ti) = GATE_TIMES.iter().position(|g| (g - t).abs() < 1e-9) else {
+            continue;
+        };
         let b: usize = f[2].parse().expect("bin");
         assert!(b < N_BINS, "bin index {b} out of range in the exact table");
         e.r2[ti] = f[1].parse().expect("r2");
@@ -263,7 +267,10 @@ fn read_exact(path: &PathBuf) -> ExactBins {
                 "exact table is missing t={t_gate} bin={b}",
             );
         }
-        assert!(e.r2[ti].is_finite(), "exact table is missing r2 for t={t_gate}");
+        assert!(
+            e.r2[ti].is_finite(),
+            "exact table is missing r2 for t={t_gate}"
+        );
         assert!(
             e.r_contour[ti].iter().all(|v| v.is_finite()),
             "exact table is missing the contour radii for t={t_gate}",
@@ -378,8 +385,22 @@ fn scan<M: FvMesh>(
     let mut mass_c = Neumaier::default();
 
     let n_shell = (R_BIN_MAX / h_fine).ceil() as usize + 1;
-    let mut sec_rho = vec![0.0f64; if want_snapshot { N_SECTORS * n_shell } else { 0 }];
-    let mut sec_vol = vec![0.0f64; if want_snapshot { N_SECTORS * n_shell } else { 0 }];
+    let mut sec_rho = vec![
+        0.0f64;
+        if want_snapshot {
+            N_SECTORS * n_shell
+        } else {
+            0
+        }
+    ];
+    let mut sec_vol = vec![
+        0.0f64;
+        if want_snapshot {
+            N_SECTORS * n_shell
+        } else {
+            0
+        }
+    ];
     let mut snap = if want_snapshot {
         Some(Snapshot {
             bin_rho: vec![0.0; N_BINS],
@@ -438,8 +459,8 @@ fn scan<M: FvMesh>(
                 if th < 0.0 {
                     th += std::f64::consts::TAU;
                 }
-                let k = (((th / std::f64::consts::TAU) * N_SECTORS as f64) as usize)
-                    .min(N_SECTORS - 1);
+                let k =
+                    (((th / std::f64::consts::TAU) * N_SECTORS as f64) as usize).min(N_SECTORS - 1);
                 let sh = ((r / h_fine) as usize).min(n_shell - 1);
                 sec_rho[k * n_shell + sh] += u.rho * vol;
                 sec_vol[k * n_shell + sh] += vol;
@@ -551,8 +572,14 @@ fn deposit<M: FvMesh>(
     r_dep: f64,
     lz: f64,
 ) -> (f64, usize, f64) {
-    let ambient =
-        gas.prim_to_cons(&PrimVar::new(RHO0, 0.0, 0.0, 0.0, P_AMBIENT, P_AMBIENT / (RHO0 * R_GAS)));
+    let ambient = gas.prim_to_cons(&PrimVar::new(
+        RHO0,
+        0.0,
+        0.0,
+        0.0,
+        P_AMBIENT,
+        P_AMBIENT / (RHO0 * R_GAS),
+    ));
     for c in 0..mesh.n_cells_total() {
         state.u[c] = ambient;
     }
@@ -568,14 +595,23 @@ fn deposit<M: FvMesh>(
             n_dep += 1;
         }
     }
-    assert!(n_dep > 0, "deposition radius {r_dep} contains no cell centroid");
+    assert!(
+        n_dep > 0,
+        "deposition radius {r_dep} contains no cell centroid"
+    );
     let p_dep = P_AMBIENT + (GAMMA - 1.0) * (EBLAST_2D * lz) / v_dep;
     // Ghost cells are overwritten by the boundary/halo pass; setting them too
     // keeps the pre-`run` state self-consistent for the step-0 scan.
     for c in 0..mesh.n_cells_total() {
         if inside(c) {
-            state.u[c] =
-                gas.prim_to_cons(&PrimVar::new(RHO0, 0.0, 0.0, 0.0, p_dep, p_dep / (RHO0 * R_GAS)));
+            state.u[c] = gas.prim_to_cons(&PrimVar::new(
+                RHO0,
+                0.0,
+                0.0,
+                0.0,
+                p_dep,
+                p_dep / (RHO0 * R_GAS),
+            ));
         }
     }
     (v_dep, n_dep, p_dep)
@@ -623,7 +659,9 @@ where
     let r_dep = a.rdep_abs.unwrap_or(a.rdep_cells * h_fine);
     let (v_dep, n_dep, p_dep, n_tot, n_fine, n_coarse) = {
         let mesh = app.get_resource_ref::<M>().expect("mesh resource");
-        let reg = app.get_resource_ref::<FieldRegistry>().expect("field registry");
+        let reg = app
+            .get_resource_ref::<FieldRegistry>()
+            .expect("field registry");
         let mut state = reg.get_mut::<CfdState>().expect("CfdState");
         let (v, n, p) = deposit(&*mesh, &mut state, &gas, r_dep, lz);
         let mut tot = 0usize;
@@ -640,7 +678,11 @@ where
         (v, n, p, tot, fine, tot - fine)
     };
 
-    let mut want: Vec<f64> = GATE_TIMES.iter().copied().filter(|t| *t <= a.t_end + 1e-12).collect();
+    let mut want: Vec<f64> = GATE_TIMES
+        .iter()
+        .copied()
+        .filter(|t| *t <= a.t_end + 1e-12)
+        .collect();
     want.sort_by(|x, y| x.partial_cmp(y).unwrap());
     let mut next = 0usize;
     let mut snaps: Vec<Snapshot> = Vec::new();
@@ -667,14 +709,24 @@ where
         m0 = s.mass_2d;
         m0_comp = s.mass_2d_comp;
         if let Some((_c, x, y, rho, p)) = bad {
-            violation = Some(Violation { step: 0, time: 0.0, x, y, rho, p });
+            violation = Some(Violation {
+                step: 0,
+                time: 0.0,
+                x,
+                y,
+                rho,
+                p,
+            });
         }
     }
 
     let t_start = std::time::Instant::now();
     let mut timed_out = false;
     loop {
-        let t = app.get_resource_ref::<SolverState>().expect("solver state").time;
+        let t = app
+            .get_resource_ref::<SolverState>()
+            .expect("solver state")
+            .time;
         if t >= a.t_end - 1e-15 {
             break;
         }
@@ -714,7 +766,14 @@ where
             min_p = min_p.min(mp);
             if violation.is_none() {
                 if let Some((_c, x, y, rho, p)) = bad {
-                    violation = Some(Violation { step, time, x, y, rho, p });
+                    violation = Some(Violation {
+                        step,
+                        time,
+                        x,
+                        y,
+                        rho,
+                        p,
+                    });
                 }
             }
             if let Some(mut s) = snap {
@@ -772,12 +831,18 @@ fn n_stages(flux: FluxKind) -> u32 {
 }
 
 fn walls() -> BoundaryRegistry {
-    BoundaryRegistry::default().with_axis(0, SlipWall).with_axis(1, SlipWall).with_axis(2, SlipWall)
+    BoundaryRegistry::default()
+        .with_axis(0, SlipWall)
+        .with_axis(1, SlipWall)
+        .with_axis(2, SlipWall)
 }
 
 fn main() {
     let a = parse_args();
-    let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let gas = IdealGas {
+        gamma: GAMMA,
+        r_gas: R_GAS,
+    };
     let exact = read_exact(&a.reference);
 
     // Finest in-plane cell width, and the slab thickness. Cells are cubic at the
@@ -843,7 +908,10 @@ fn main() {
             // refinement inside `amr_radius`, which contains the shock for the
             // whole run (r2(t_end) = 0.75 < 0.85). field_amr splits 2x2x2, so a
             // refined base cell becomes two z layers of four in-plane cells.
-            assert!(a.n.is_multiple_of(2), "--n must be even for --mesh amr (base = n/2)");
+            assert!(
+                a.n.is_multiple_of(2),
+                "--n must be even for --mesh amr (base = n/2)"
+            );
             let nc = a.n / 2;
             let dc = 2.0 * HALF / nc as f64;
             let lz = dc;
@@ -865,7 +933,11 @@ fn main() {
                 bounds_hi: [HALF, HALF, lz],
                 refine,
             };
-            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false };
+            let cfg = SolverConfig {
+                cfl: a.cfl,
+                fixed_dt: None,
+                viscous: false,
+            };
             let mut app = App::new();
             app.add_plugins(CommPlugin)
                 .add_plugins(FieldRegistryPlugin)
@@ -916,10 +988,26 @@ fn l1_of(snap: &Snapshot, exact: &ExactBins, ti: usize) -> L1 {
         }
     }
     L1 {
-        rho: if acc[2] > 0.0 { acc[0] / acc[2] } else { f64::NAN },
-        p: if acc[2] > 0.0 { acc[1] / acc[2] } else { f64::NAN },
-        rho_full: if acc[5] > 0.0 { acc[3] / acc[5] } else { f64::NAN },
-        p_full: if acc[5] > 0.0 { acc[4] / acc[5] } else { f64::NAN },
+        rho: if acc[2] > 0.0 {
+            acc[0] / acc[2]
+        } else {
+            f64::NAN
+        },
+        p: if acc[2] > 0.0 {
+            acc[1] / acc[2]
+        } else {
+            f64::NAN
+        },
+        rho_full: if acc[5] > 0.0 {
+            acc[3] / acc[5]
+        } else {
+            f64::NAN
+        },
+        p_full: if acc[5] > 0.0 {
+            acc[4] / acc[5]
+        } else {
+            f64::NAN
+        },
     }
 }
 
@@ -934,14 +1022,26 @@ struct RayStats {
 fn ray_stats(rays: &[f64]) -> RayStats {
     let good: Vec<f64> = rays.iter().copied().filter(|r| r.is_finite()).collect();
     if good.is_empty() {
-        return RayStats { mean: f64::NAN, min: f64::NAN, max: f64::NAN, asym: f64::NAN, n: 0 };
+        return RayStats {
+            mean: f64::NAN,
+            min: f64::NAN,
+            max: f64::NAN,
+            asym: f64::NAN,
+            n: 0,
+        };
     }
     let mean = good.iter().sum::<f64>() / good.len() as f64;
     let min = good.iter().copied().fold(f64::INFINITY, f64::min);
     let max = good.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     // Only meaningful when every sector found a crossing; otherwise the spread
     // is over a subset and the JSON's `rays_found` says so.
-    RayStats { mean, min, max, asym: (max - min) / mean, n: good.len() }
+    RayStats {
+        mean,
+        min,
+        max,
+        asym: (max - min) / mean,
+        n: good.len(),
+    }
 }
 
 fn jnum(v: f64) -> String {
@@ -980,9 +1080,8 @@ fn jarr(v: &[f64]) -> String {
 
 fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
     let mut j = String::new();
-    let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-        std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into())
-    });
+    let host = std::env::var("MAC_RUN_HOST")
+        .unwrap_or_else(|_| std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into()));
     let _ = writeln!(j, "{{");
     let _ = writeln!(j, "  \"label\": \"{}\",", a.label);
     let _ = writeln!(
@@ -1030,7 +1129,11 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         jnum(out.wall_s),
         out.timed_out
     );
-    let _ = writeln!(j, "  \"host\": \"{host}\", \"arch\": \"{}\",", std::env::consts::ARCH);
+    let _ = writeln!(
+        j,
+        "  \"host\": \"{host}\", \"arch\": \"{}\",",
+        std::env::consts::ARCH
+    );
     let _ = writeln!(
         j,
         "  \"min_rho\": {}, \"min_p\": {},",
@@ -1143,7 +1246,11 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         let _ = writeln!(j, "      \"bin_rho\": {},", jarr(&s.bin_rho));
         let _ = writeln!(j, "      \"bin_p\": {},", jarr(&s.bin_p));
         let _ = writeln!(j, "      \"bin_ur\": {}", jarr(&s.bin_ur));
-        let _ = writeln!(j, "    }}{}", if si + 1 == out.snaps.len() { "" } else { "," });
+        let _ = writeln!(
+            j,
+            "    }}{}",
+            if si + 1 == out.snaps.len() { "" } else { "," }
+        );
     }
     let _ = writeln!(j, "  ]");
     let _ = writeln!(j, "}}");
@@ -1166,7 +1273,12 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()),
         std::env::consts::ARCH
     );
-    println!("  min_rho {:.6e}  min_p {:.6e}  violation {}", out.min_rho, out.min_p, out.violation.is_some());
+    println!(
+        "  min_rho {:.6e}  min_p {:.6e}  violation {}",
+        out.min_rho,
+        out.min_p,
+        out.violation.is_some()
+    );
     for s in &out.snaps {
         if let Some(i) = GATE_TIMES.iter().position(|g| (g - s.time).abs() < 1e-9) {
             let l1 = l1_of(s, exact, i);
@@ -1201,7 +1313,10 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         }
     }
     if out.timed_out {
-        println!("  WALL-CLOCK CAP HIT at --max-secs {}: this case is INCOMPLETE", a.max_secs);
+        println!(
+            "  WALL-CLOCK CAP HIT at --max-secs {}: this case is INCOMPLETE",
+            a.max_secs
+        );
         std::process::exit(2);
     }
 }

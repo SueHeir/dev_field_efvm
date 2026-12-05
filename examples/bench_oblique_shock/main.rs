@@ -79,7 +79,10 @@ mod oblique;
 
 use std::time::Instant;
 
-use cfd_solver::{CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin, SolverState};
+use cfd_solver::{
+    CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
+    SolverState,
+};
 use cfd_state::CfdState;
 use test_cfd::prelude::*;
 
@@ -181,9 +184,9 @@ impl MeshSizing {
         match s {
             "wave-scaled" | "wave_scaled" => MeshSizing::WaveScaled,
             "legacy-clamped" | "legacy_clamped" => MeshSizing::LegacyClamped,
-            other => panic!(
-                "unknown --mesh-sizing {other}: expected wave-scaled or legacy-clamped"
-            ),
+            other => {
+                panic!("unknown --mesh-sizing {other}: expected wave-scaled or legacy-clamped")
+            }
         }
     }
     fn tag(self) -> &'static str {
@@ -207,10 +210,15 @@ fn size_mesh(sizing: MeshSizing, slope_exact: f64, nx: usize, min_shock_rows: f6
     let dx = LX / nx as f64;
     match sizing {
         MeshSizing::LegacyClamped => {
-            let ly_target = (LY_FACTOR * LX * slope_exact).clamp(LEGACY_LY_LO * LX, LEGACY_LY_HI * LX);
+            let ly_target =
+                (LY_FACTOR * LX * slope_exact).clamp(LEGACY_LY_LO * LX, LEGACY_LY_HI * LX);
             let ny = ((ly_target / dx).round() as usize).max(LEGACY_NY_FLOOR);
             // `ly` snapped to a whole number of dx is what makes dy == dx exactly.
-            MeshSize { ny, ly: ny as f64 * dx, dy: dx }
+            MeshSize {
+                ny,
+                ly: ny as f64 * dx,
+                dy: dx,
+            }
         }
         MeshSizing::WaveScaled => {
             let ly = LY_FACTOR * LX * slope_exact;
@@ -225,7 +233,11 @@ fn size_mesh(sizing: MeshSizing, slope_exact: f64, nx: usize, min_shock_rows: f6
             // n_x = 192 ladder rung is one — from being pushed to the next row.
             let ny_square = (ly / dx - 1e-9).ceil() as usize;
             let ny = ny_rows.max(ny_square).max(LEGACY_NY_FLOOR);
-            MeshSize { ny, ly, dy: ly / ny as f64 }
+            MeshSize {
+                ny,
+                ly,
+                dy: ly / ny as f64,
+            }
         }
     }
 }
@@ -317,7 +329,9 @@ impl Case {
                     .unwrap_or_else(|| panic!("missing value for {}", args[i]))
             };
             let num = |i: usize| -> f64 {
-                next(i).parse().unwrap_or_else(|e| panic!("bad number for {}: {e}", args[i]))
+                next(i)
+                    .parse()
+                    .unwrap_or_else(|e| panic!("bad number for {}: {e}", args[i]))
             };
             match args[i].as_str() {
                 "--label" => {
@@ -440,7 +454,11 @@ fn lsq(xs: &[f64], ys: &[f64]) -> (f64, f64, f64) {
     let xbar = xs.iter().sum::<f64>() / n;
     let ybar = ys.iter().sum::<f64>() / n;
     let sxx: f64 = xs.iter().map(|x| (x - xbar) * (x - xbar)).sum();
-    let sxy: f64 = xs.iter().zip(ys).map(|(x, y)| (x - xbar) * (y - ybar)).sum();
+    let sxy: f64 = xs
+        .iter()
+        .zip(ys)
+        .map(|(x, y)| (x - xbar) * (y - ybar))
+        .sum();
     let b = sxy / sxx;
     let a = ybar - b * xbar;
     let sst: f64 = ys.iter().map(|y| (y - ybar) * (y - ybar)).sum();
@@ -574,7 +592,13 @@ fn main() {
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SupersonicInflow { rho: RHO_INF, u: u_inf, v: v_vert, w: 0.0, p: P_INF },
+            SupersonicInflow {
+                rho: RHO_INF,
+                u: u_inf,
+                v: v_vert,
+                w: 0.0,
+                p: P_INF,
+            },
         )
         .with(BoundarySide::XHi, SupersonicOutflow)
         // The wedge surface.
@@ -582,7 +606,13 @@ fn main() {
         // Entirely upstream of the shock by construction: hold the freestream.
         .with(
             BoundarySide::YHi,
-            SupersonicInflow { rho: RHO_INF, u: u_inf, v: v_vert, w: 0.0, p: P_INF },
+            SupersonicInflow {
+                rho: RHO_INF,
+                u: u_inf,
+                v: v_vert,
+                w: 0.0,
+                p: P_INF,
+            },
         )
         .with_axis(2, SlipWall);
 
@@ -729,9 +759,7 @@ fn main() {
             let cols: Vec<Vec<f64>> = (0..ni)
                 .map(|i| (0..nj).map(|j| st.u[mesh.idx(i, j, 0)].rho).collect())
                 .collect();
-            if let Some((_, b, _, _, _)) =
-                fit_shock_line(&cols, nj, dx, dy, HALF_WIN, REL_THRESH)
-            {
+            if let Some((_, b, _, _, _)) = fit_shock_line(&cols, nj, dx, dy, HALF_WIN, REL_THRESH) {
                 beta_history.push((step, time, (theta + b.atan()).to_degrees()));
             }
         }
@@ -793,8 +821,11 @@ fn main() {
     // the number actually being gated, which is the one that matters.
     let beta_drift_last_quarter = {
         let cut = (final_step as f64 * 0.75) as u64;
-        let tail: Vec<f64> =
-            beta_history.iter().filter(|(st, _, _)| *st >= cut).map(|(_, _, b)| *b).collect();
+        let tail: Vec<f64> = beta_history
+            .iter()
+            .filter(|(st, _, _)| *st >= cut)
+            .map(|(_, _, b)| *b)
+            .collect();
         if tail.len() < 2 {
             f64::NAN
         } else {
@@ -829,7 +860,11 @@ fn main() {
         // genuine Rankine-Hugoniot jump, so this is a real cross-check, not a
         // reparameterisation of the same number.
         let pcol: Vec<Vec<f64>> = (0..ni)
-            .map(|i| (0..nj).map(|j| eos.cons_to_prim(&s.u[mesh.idx(i, j, 0)]).p).collect())
+            .map(|i| {
+                (0..nj)
+                    .map(|j| eos.cons_to_prim(&s.u[mesh.idx(i, j, 0)]).p)
+                    .collect()
+            })
             .collect();
         let fitted = fit_shock_line(&col, nj, dx, dy, HALF_WIN, REL_THRESH)
             .expect("too few usable columns for the shock fit — the wave is not in the fit window");
@@ -919,7 +954,10 @@ fn main() {
     let beta_err = beta_meas - exact.beta.to_degrees();
     let rel_err = |m: f64, e: f64| (m - e) / e;
 
-    println!("  measured: beta = {beta_meas:.4} deg  (exact {:.4}, err {beta_err:+.4} deg)", exact.beta.to_degrees());
+    println!(
+        "  measured: beta = {beta_meas:.4} deg  (exact {:.4}, err {beta_err:+.4} deg)",
+        exact.beta.to_degrees()
+    );
     println!(
         "            p2/p1 = {p_ratio:.6} ({:+.3} %)   rho2/rho1 = {rho_ratio:.6} ({:+.3} %)   \
          M2 = {m2_bar:.6} ({:+.3} %)",
@@ -936,7 +974,11 @@ fn main() {
     );
     let sens_lo = sens.iter().map(|t| t.3).fold(f64::INFINITY, f64::min);
     let sens_hi = sens.iter().map(|t| t.3).fold(f64::NEG_INFINITY, f64::max);
-    let sens_spread = if sens.is_empty() { f64::NAN } else { sens_hi - sens_lo };
+    let sens_spread = if sens.is_empty() {
+        f64::NAN
+    } else {
+        sens_hi - sens_lo
+    };
     println!(
         "            extraction sensitivity: beta over {} detector settings spans \
          {sens_lo:.4}..{sens_hi:.4} deg (spread {sens_spread:.4} deg)",
@@ -1149,8 +1191,8 @@ mod tests {
                 let y = (j as f64 + 0.5) * dy;
                 1.0 + 1.5 * (0.5 * (1.0 + ((y0 - y) / (2.0 * dy)).tanh()))
             };
-            let y = shock_height_in_column_cfg(&rho, nj, dy, HALF_WIN, REL_THRESH)
-                .expect("peak found");
+            let y =
+                shock_height_in_column_cfg(&rho, nj, dy, HALF_WIN, REL_THRESH).expect("peak found");
             assert!((y - y0).abs() < 0.35 * dy, "y0 = {y0}, got {y} (dy = {dy})");
         }
     }
@@ -1190,7 +1232,9 @@ mod tests {
         for mach in [2.0, 3.0, 5.0, 8.0] {
             for theta_deg in [5.0, 10.0, 20.0, 30.0] {
                 let theta: f64 = (theta_deg as f64).to_radians();
-                let Some(ex) = oblique::oblique_exact(mach, theta, GAMMA) else { continue };
+                let Some(ex) = oblique::oblique_exact(mach, theta, GAMMA) else {
+                    continue;
+                };
                 let slope = (ex.beta - theta).tan();
                 for nx in [64usize, 96, 128, 192] {
                     let m = size_mesh(MeshSizing::WaveScaled, slope, nx, declared);
@@ -1255,7 +1299,10 @@ mod tests {
         let slope = 0.165119_f64; // M = 5, theta = 10 deg, in the wedge frame
         let ly = LY_FACTOR * LX * slope;
         let dy = ly / ny as f64;
-        assert!(dy < 0.3 * dx, "this test is only meaningful on a stretched mesh");
+        assert!(
+            dy < 0.3 * dx,
+            "this test is only meaningful on a stretched mesh"
+        );
         let cols: Vec<Vec<f64>> = (0..nx)
             .map(|i| {
                 let x = (i as f64 + 0.5) * dx;

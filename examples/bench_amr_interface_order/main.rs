@@ -150,7 +150,12 @@ mod bench {
 
     impl Plugin for ForestMeshPlugin {
         fn build(&self, app: &mut App) {
-            let mesh = self.0.lock().expect("mesh lock").take().expect("ForestMeshPlugin built twice");
+            let mesh = self
+                .0
+                .lock()
+                .expect("mesh lock")
+                .take()
+                .expect("ForestMeshPlugin built twice");
             app.add_resource(mesh);
         }
         fn provides(&self) -> Vec<&str> {
@@ -213,7 +218,10 @@ mod bench {
     const SEAM_BAND_COARSE_CELLS: f64 = 2.0;
 
     fn eos() -> IdealGas {
-        IdealGas { gamma: GAMMA, r_gas: 1.0 }
+        IdealGas {
+            gamma: GAMMA,
+            r_gas: 1.0,
+        }
     }
 
     /// Exact density of the entropy wave at time `t`, position `x`.
@@ -275,7 +283,11 @@ mod bench {
             }
         }
         fn all() -> [Config; 3] {
-            [Config::UniformFine, Config::UniformCoarse, Config::Interface]
+            [
+                Config::UniformFine,
+                Config::UniformCoarse,
+                Config::Interface,
+            ]
         }
     }
 
@@ -327,14 +339,32 @@ mod bench {
     ///   supporting evidence (it must not be *better* than `muscl_mc`), not as a
     ///   pass/fail.
     const BANDS: [Band; 3] = [
-        Band { scheme: Scheme::FirstOrder, design: 1.0, lo: 0.80, hi: 1.25 },
-        Band { scheme: Scheme::MusclMc, design: 2.0, lo: 1.80, hi: 2.30 },
+        Band {
+            scheme: Scheme::FirstOrder,
+            design: 1.0,
+            lo: 0.80,
+            hi: 1.25,
+        },
+        Band {
+            scheme: Scheme::MusclMc,
+            design: 2.0,
+            lo: 1.80,
+            hi: 2.30,
+        },
         // Reported only: lo > hi marks "not gated".
-        Band { scheme: Scheme::MusclMinmod, design: f64::NAN, lo: 1.0, hi: 0.0 },
+        Band {
+            scheme: Scheme::MusclMinmod,
+            design: f64::NAN,
+            lo: 1.0,
+            hi: 0.0,
+        },
     ];
 
     fn band_for(s: Scheme) -> &'static Band {
-        BANDS.iter().find(|b| b.scheme == s).expect("every scheme has a band row")
+        BANDS
+            .iter()
+            .find(|b| b.scheme == s)
+            .expect("every scheme has a band row")
     }
 
     fn is_gated(b: &Band) -> bool {
@@ -457,7 +487,13 @@ mod bench {
             }
         }
         profile.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-        Measure { l1: num / vol, linf, linf_seam, far_field: far, profile }
+        Measure {
+            l1: num / vol,
+            linf,
+            linf_seam,
+            far_field: far,
+            profile,
+        }
     }
 
     fn run_case(config: Config, scheme: Scheme, n: i32, want_profile: bool) -> Case {
@@ -532,7 +568,11 @@ mod bench {
         // added so a config asking for it now fails loudly. Dropping it here
         // cannot move these numbers, and the re-run confirms it did not.
         app.add_plugins(CfdCorePlugin::<ForestMesh>::new(
-            SolverConfig { cfl: CFL, fixed_dt: Some(dt), viscous: false },
+            SolverConfig {
+                cfl: CFL,
+                fixed_dt: Some(dt),
+                viscous: false,
+            },
             ic,
         ));
         app.prepare();
@@ -716,7 +756,10 @@ mod bench {
         for scheme in Scheme::all() {
             for config in Config::all() {
                 for &n in LADDER.iter() {
-                    if !cases.iter().any(|c| c.config == config && c.scheme == scheme && c.n == n) {
+                    if !cases
+                        .iter()
+                        .any(|c| c.config == config && c.scheme == scheme && c.n == n)
+                    {
                         missing.push(format!("{}/{}/N={n}", config.name(), scheme.name()));
                     }
                 }
@@ -741,8 +784,9 @@ mod bench {
                 let mut ns = Vec::new();
                 let mut errs = Vec::new();
                 for &n in LADDER.iter() {
-                    if let Some(c) =
-                        cases.iter().find(|c| c.config == config && c.scheme == scheme && c.n == n)
+                    if let Some(c) = cases
+                        .iter()
+                        .find(|c| c.config == config && c.scheme == scheme && c.n == n)
                     {
                         ns.push(n);
                         errs.push(c.l1);
@@ -771,7 +815,11 @@ mod bench {
                     if !ok {
                         any_fail = true;
                     }
-                    if ok { "PASS".to_string() } else { "FAIL".to_string() }
+                    if ok {
+                        "PASS".to_string()
+                    } else {
+                        "FAIL".to_string()
+                    }
                 };
                 let mut cells = String::new();
                 for k in 0..LADDER.len() {
@@ -801,24 +849,30 @@ mod bench {
 
         // ── Where the error lives ───────────────────────────────────────────
         println!();
-        println!("seam localisation at the finest rung (n = {})", LADDER[LADDER.len() - 1]);
+        println!(
+            "seam localisation at the finest rung (n = {})",
+            LADDER[LADDER.len() - 1]
+        );
         println!(
             "  {:<13} {:<14} {:>11} {:>11} {:>11} {:>9}",
             "scheme", "config", "Linf", "Linf_seam", "ratio", "far_field"
         );
         for scheme in Scheme::all() {
             for config in Config::all() {
-                if let Some(c) = cases
-                    .iter()
-                    .find(|c| c.config == config && c.scheme == scheme && c.n == *LADDER.last().unwrap())
-                {
+                if let Some(c) = cases.iter().find(|c| {
+                    c.config == config && c.scheme == scheme && c.n == *LADDER.last().unwrap()
+                }) {
                     println!(
                         "  {:<13} {:<14} {:>11.4e} {:>11.4e} {:>11.3} {:>9.2e}",
                         scheme.name(),
                         config.name(),
                         c.linf,
                         c.linf_seam,
-                        if c.linf > 0.0 { c.linf_seam / c.linf } else { f64::NAN },
+                        if c.linf > 0.0 {
+                            c.linf_seam / c.linf
+                        } else {
+                            f64::NAN
+                        },
                         c.far_field,
                     );
                 }
@@ -860,8 +914,9 @@ mod bench {
                 let mut ns = Vec::new();
                 let mut errs = Vec::new();
                 for &n in LADDER.iter() {
-                    if let Some(c) =
-                        cases.iter().find(|c| c.config == config && c.scheme == scheme && c.n == n)
+                    if let Some(c) = cases
+                        .iter()
+                        .find(|c| c.config == config && c.scheme == scheme && c.n == n)
                     {
                         ns.push(n);
                         errs.push(c.linf_seam_mid);
@@ -1000,9 +1055,21 @@ mod bench {
                 fine2,
                 monotone,
                 is_gated(band),
-                if is_gated(band) { format!("{}", band.design) } else { "null".into() },
-                if is_gated(band) { format!("{}", band.lo) } else { "null".into() },
-                if is_gated(band) { format!("{}", band.hi) } else { "null".into() },
+                if is_gated(band) {
+                    format!("{}", band.design)
+                } else {
+                    "null".into()
+                },
+                if is_gated(band) {
+                    format!("{}", band.lo)
+                } else {
+                    "null".into()
+                },
+                if is_gated(band) {
+                    format!("{}", band.hi)
+                } else {
+                    "null".into()
+                },
                 json_escape(verdict),
                 if k + 1 == rows.len() { "" } else { "," }
             );
@@ -1067,7 +1134,10 @@ mod bench {
                  \"fitted_order_all_rungs\": {:.17e}, \"gated\": false}}{}",
                 json_escape(config.name()),
                 ns,
-                errs.iter().map(|e| format!("{e:.17e}")).collect::<Vec<_>>().join(", "),
+                errs.iter()
+                    .map(|e| format!("{e:.17e}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 order,
                 if k + 1 == fo_rows.len() { "" } else { "," }
             );
@@ -1092,16 +1162,28 @@ mod bench {
         for c in cases.iter().filter(|c| !c.profile.is_empty()) {
             let mut s = String::from("x,hx,rho_num,rho_exact_avg,err,level\n");
             for &(x, hx, rn, re, lv) in &c.profile {
-                let _ = writeln!(s, "{x:.17e},{hx:.17e},{rn:.17e},{re:.17e},{:.17e},{lv}", rn - re);
+                let _ = writeln!(
+                    s,
+                    "{x:.17e},{hx:.17e},{rn:.17e},{re:.17e},{:.17e},{lv}",
+                    rn - re
+                );
             }
-            let p = format!("{OUT_DIR}/json/profile_{}_{}.csv", c.scheme.name(), c.config.name());
+            let p = format!(
+                "{OUT_DIR}/json/profile_{}_{}.csv",
+                c.scheme.name(),
+                c.config.name()
+            );
             std::fs::write(&p, s).expect("write profile");
         }
 
         // ── Summary ─────────────────────────────────────────────────────────
         println!();
         if !withheld.is_empty() {
-            println!("WITHHELD ({} cases, wall-clock cap {max_secs}s): {}", withheld.len(), withheld.join(", "));
+            println!(
+                "WITHHELD ({} cases, wall-clock cap {max_secs}s): {}",
+                withheld.len(),
+                withheld.join(", ")
+            );
         }
         println!(
             "{} gated ladder(s); overall: {}",

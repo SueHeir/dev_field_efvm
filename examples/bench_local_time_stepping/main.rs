@@ -18,7 +18,9 @@
 //!     --case all --out examples/bench_local_time_stepping/data
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use cfd_boundary::{
+    BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
+};
 use cfd_diag::mesh::blunt_body_standoff;
 use cfd_diag::{locate_front, FrontRule, Row, SearchWindow};
 use cfd_eos::{Eos, IdealGas};
@@ -75,7 +77,7 @@ fn theta_of_beta(beta: f64, m: f64, g: f64) -> f64 {
 /// (detached shock — no attached-wedge solution exists).
 fn beta_weak(theta: f64, m: f64, g: f64) -> Option<f64> {
     let mu = (1.0 / m).asin(); // Mach angle: θ = 0
-    // β at θ_max: scan for the maximum of θ(β).
+                               // β at θ_max: scan for the maximum of θ(β).
     let n = 200_000;
     let (mut b_best, mut t_best) = (mu, 0.0);
     for i in 0..=n {
@@ -181,11 +183,19 @@ fn march(app: &mut App, label: &str, max_steps: u64, max_secs: f64) -> RunResult
         if step >= max_steps {
             break;
         }
-        if app.get_resource_ref::<SteadyState>().map(|s| s.reached).unwrap_or(false) {
+        if app
+            .get_resource_ref::<SteadyState>()
+            .map(|s| s.reached)
+            .unwrap_or(false)
+        {
             stop_reason = "steady";
             break;
         }
-        if app.get_resource_ref::<SteadyState>().map(|s| s.diverged).unwrap_or(false) {
+        if app
+            .get_resource_ref::<SteadyState>()
+            .map(|s| s.diverged)
+            .unwrap_or(false)
+        {
             stop_reason = "diverged";
             break;
         }
@@ -201,8 +211,10 @@ fn march(app: &mut App, label: &str, max_steps: u64, max_secs: f64) -> RunResult
         .get_resource_ref::<SteadyState>()
         .map(|s| (s.reached, s.rel))
         .unwrap_or((false, f64::NAN));
-    let hist_csv =
-        app.get_resource_ref::<ResidualHistory>().map(|h| h.to_csv()).unwrap_or_default();
+    let hist_csv = app
+        .get_resource_ref::<ResidualHistory>()
+        .map(|h| h.to_csv())
+        .unwrap_or_default();
     let (ratio_mean, ratio_max, n_capped, dt_spread) = app
         .get_resource_ref::<LocalTimeStep>()
         .map(|l| {
@@ -210,7 +222,11 @@ fn march(app: &mut App, label: &str, max_steps: u64, max_secs: f64) -> RunResult
                 l.ratio_mean,
                 l.ratio_max,
                 l.n_clamped_high,
-                if l.dt_min > 0.0 { l.dt_max / l.dt_min } else { f64::NAN },
+                if l.dt_min > 0.0 {
+                    l.dt_max / l.dt_min
+                } else {
+                    f64::NAN
+                },
             )
         })
         .unwrap_or((1.0, 1.0, 0, f64::NAN));
@@ -431,7 +447,9 @@ fn measure_wedge(
     let rho2 = rho_inf * normal_shock_rho_ratio(mach * beta_x.sin(), GAMMA);
     let g_min = g_min_frac * (rho2 - rho_inf) / dx;
 
-    let ys: Vec<f64> = (0..nj).map(|j| mesh.cell_centroid(mesh.idx(0, j, 0))[1]).collect();
+    let ys: Vec<f64> = (0..nj)
+        .map(|j| mesh.cell_centroid(mesh.idx(0, j, 0))[1])
+        .collect();
     // Skip the leading-edge corner (the first 15 % of the plate, where the
     // start-up structure and the finite-volume corner live) and the last 10 %
     // (within the shock's own thickness of the outflow boundary).
@@ -441,9 +459,11 @@ fn measure_wedge(
     for i in i_lo..i_hi {
         let col: Vec<f64> = (0..nj).map(|j| state.u[mesh.idx(i, j, 0)].rho).collect();
         let x = mesh.cell_centroid(mesh.idx(i, 0, 0))[0];
-        if let Some(h) =
-            locate_front(Row::new(&ys, &col, dx), &SearchWindow::unbounded(), &FrontRule::GradientMax { g_min })
-        {
+        if let Some(h) = locate_front(
+            Row::new(&ys, &col, dx),
+            &SearchWindow::unbounded(),
+            &FrontRule::GradientMax { g_min },
+        ) {
             pts.push((x, h.x));
         }
     }
@@ -515,7 +535,13 @@ fn build_billig(
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SupersonicInflow { rho: rho_inf, u: u_inf, v: 0.0, w: 0.0, p: p_inf },
+            SupersonicInflow {
+                rho: rho_inf,
+                u: u_inf,
+                v: 0.0,
+                w: 0.0,
+                p: p_inf,
+            },
         )
         .with(BoundarySide::XHi, SupersonicOutflow)
         .with_axis(1, SupersonicOutflow)
@@ -528,7 +554,10 @@ fn build_billig(
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(GhostCellIbmPlugin)
         .add_plugins(CylinderIbmPlugin::new(
-            Cylinder { center_xy: [0.0, 0.0], radius },
+            Cylinder {
+                center_xy: [0.0, 0.0],
+                radius,
+            },
             freestream,
         ))
         .add_plugins(FluxPlugin::<UniformMesh>::hllc())
@@ -556,7 +585,6 @@ fn measure_billig(app: &App, dx: f64, radius: f64, mach: f64) -> Option<f64> {
     let g_min = 0.25 * (rho2 - 1.0) / dx;
     blunt_body_standoff(&*mesh, dx, radius, g_min, |c| state.u[c].rho).map(|d| d / radius)
 }
-
 
 // ─── Case 3: the stiff mesh — where local time stepping actually pays ────────
 
@@ -623,8 +651,7 @@ fn build_stiff(
     let a_inf = (GAMMA * p_inf / rho_inf).sqrt();
     let u_inf = mach * a_inf;
     let eos = IdealGas::air();
-    let freestream =
-        eos.prim_to_cons(&PrimVar::new(rho_inf, u_inf, 0.0, 0.0, p_inf, t_inf));
+    let freestream = eos.prim_to_cons(&PrimVar::new(rho_inf, u_inf, 0.0, 0.0, p_inf, t_inf));
     let init = move |x: Vec3| {
         let r = ((x[0] - 0.5) / 0.15).powi(2) + ((x[1] - 0.12) / 0.06).powi(2);
         let f = 1.0 + 0.3 * (-r).exp();
@@ -640,7 +667,13 @@ fn build_stiff(
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SupersonicInflow { rho: rho_inf, u: u_inf, v: 0.0, w: 0.0, p: p_inf },
+            SupersonicInflow {
+                rho: rho_inf,
+                u: u_inf,
+                v: 0.0,
+                w: 0.0,
+                p: p_inf,
+            },
         )
         .with(BoundarySide::XHi, SupersonicOutflow)
         .with_axis(1, SlipWall)
@@ -706,8 +739,16 @@ fn case_stiff(
     let rl = march(&mut l, "local", max_steps, max_secs);
     print_run(&rl);
 
-    write_csv(out, &format!("stiff_n{nx}x{ny}_global_residual.csv"), &rg.hist_csv);
-    write_csv(out, &format!("stiff_n{nx}x{ny}_local_residual.csv"), &rl.hist_csv);
+    write_csv(
+        out,
+        &format!("stiff_n{nx}x{ny}_global_residual.csv"),
+        &rg.hist_csv,
+    );
+    write_csv(
+        out,
+        &format!("stiff_n{nx}x{ny}_local_residual.csv"),
+        &rl.hist_csv,
+    );
 
     let (d_rho, d_all) = field_difference(&rg.interior, &rl.interior, &fs);
     let eg = measure_stiff(&g, &fs);
@@ -767,8 +808,14 @@ fn build_sod(n: usize, cfl: f64, lts: Option<LocalTimeStepConfig>) -> (App, Cons
     };
     let eos = IdealGas::air();
     let left = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1.0, 1.0 / (1.0 * R_GAS)));
-    let right =
-        eos.prim_to_cons(&PrimVar::new(0.125, 0.0, 0.0, 0.0, 0.1, 0.1 / (0.125 * R_GAS)));
+    let right = eos.prim_to_cons(&PrimVar::new(
+        0.125,
+        0.0,
+        0.0,
+        0.0,
+        0.1,
+        0.1 / (0.125 * R_GAS),
+    ));
     let init = move |x: Vec3| if x[0] < 0.5 { left } else { right };
 
     let bcs = BoundaryRegistry::default()
@@ -851,8 +898,15 @@ fn case_wedge(
     let beta_exact = beta_weak(theta, mach, GAMMA).expect("attached oblique shock expected");
     let p_ratio_exact = normal_shock_p_ratio(mach * beta_exact.sin(), GAMMA);
     println!("\n# ── case: oblique shock on a wedge ──────────────────────────────");
-    println!("# M_inf = {mach}  theta = {theta_deg} deg  gamma = {GAMMA}  inviscid  \
-              flux = {}", if muscl { "MUSCL-HLLC (minmod)" } else { "HLLC 1st order" });
+    println!(
+        "# M_inf = {mach}  theta = {theta_deg} deg  gamma = {GAMMA}  inviscid  \
+              flux = {}",
+        if muscl {
+            "MUSCL-HLLC (minmod)"
+        } else {
+            "HLLC 1st order"
+        }
+    );
     println!(
         "# exact (theta-beta-M, Anderson eq. 4.17): beta = {:.5} deg   p2/p_inf = {:.5}",
         beta_exact.to_degrees(),
@@ -866,7 +920,11 @@ fn case_wedge(
     let rl = march(&mut l, "local", max_steps, max_secs);
     print_run(&rl);
 
-    write_csv(out, &format!("wedge_n{n}_global_residual.csv"), &rg.hist_csv);
+    write_csv(
+        out,
+        &format!("wedge_n{n}_global_residual.csv"),
+        &rg.hist_csv,
+    );
     write_csv(out, &format!("wedge_n{n}_local_residual.csv"), &rl.hist_csv);
 
     let (d_rho, d_all) = field_difference(&rg.interior, &rl.interior, &fs);
@@ -904,9 +962,7 @@ fn case_wedge(
                 bg - beta_exact.to_degrees(),
                 bl - beta_exact.to_degrees()
             );
-            println!(
-                "# p2/p_inf: exact {p_ratio_exact:.4}   global {pg:.4}   local {pl:.4}"
-            );
+            println!("# p2/p_inf: exact {p_ratio_exact:.4}   global {pg:.4}   local {pl:.4}");
             pass &= cells <= band_obs_cells;
             rows.push(format!(
                 "wedge,{n},{mach},{theta_deg},global,{},{:.4},{},{:.6},{:.6},{:.6e},{:.6e},{:.3},{:.3}",
@@ -918,8 +974,11 @@ fn case_wedge(
             ));
         }
         _ => {
-            println!("# FAIL: the shock front was not located on enough rows (global: {}, local: {})",
-                mg.is_some(), ml.is_some());
+            println!(
+                "# FAIL: the shock front was not located on enough rows (global: {}, local: {})",
+                mg.is_some(),
+                ml.is_some()
+            );
             pass = false;
         }
     }
@@ -933,7 +992,11 @@ fn case_wedge(
     );
     let _ = band_speedup;
     println!("# {} wedge", verdict(pass));
-    CaseOutcome { name: "wedge", rows, pass }
+    CaseOutcome {
+        name: "wedge",
+        rows,
+        pass,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -964,8 +1027,16 @@ fn case_billig(
     let rl = march(&mut l, "local", max_steps, max_secs);
     print_run(&rl);
 
-    write_csv(out, &format!("billig_n{n}_global_residual.csv"), &rg.hist_csv);
-    write_csv(out, &format!("billig_n{n}_local_residual.csv"), &rl.hist_csv);
+    write_csv(
+        out,
+        &format!("billig_n{n}_global_residual.csv"),
+        &rg.hist_csv,
+    );
+    write_csv(
+        out,
+        &format!("billig_n{n}_local_residual.csv"),
+        &rl.hist_csv,
+    );
 
     let (d_rho, d_all) = field_difference(&rg.interior, &rl.interior, &fs);
     let sg = measure_billig(&g, dx, radius, mach);
@@ -1020,7 +1091,11 @@ fn case_billig(
     );
     let _ = band_speedup;
     println!("# {} billig", verdict(pass));
-    CaseOutcome { name: "billig", rows, pass }
+    CaseOutcome {
+        name: "billig",
+        rows,
+        pass,
+    }
 }
 
 fn case_timeaccurate(n: usize, cfl: f64, steps: u64, out: &str) -> CaseOutcome {
@@ -1034,7 +1109,10 @@ fn case_timeaccurate(n: usize, cfl: f64, steps: u64, out: &str) -> CaseOutcome {
     let (mut c, _) = build_sod(
         n,
         cfl,
-        Some(LocalTimeStepConfig { enabled: true, ..Default::default() }),
+        Some(LocalTimeStepConfig {
+            enabled: true,
+            ..Default::default()
+        }),
     );
     let rc = march(&mut c, "enabled", steps, 0.0);
     print_run(&ra);
@@ -1042,23 +1120,23 @@ fn case_timeaccurate(n: usize, cfl: f64, steps: u64, out: &str) -> CaseOutcome {
     print_run(&rc);
 
     write_csv(out, &format!("sod_n{n}_absent_residual.csv"), &ra.hist_csv);
-    write_csv(out, &format!("sod_n{n}_disabled_residual.csv"), &rb.hist_csv);
+    write_csv(
+        out,
+        &format!("sod_n{n}_disabled_residual.csv"),
+        &rb.hist_csv,
+    );
     write_csv(out, &format!("sod_n{n}_enabled_residual.csv"), &rc.hist_csv);
 
     let (da, db) = (digest(&ra.raw), digest(&rb.raw));
     let dc = digest(&rc.raw);
     let bitwise = ra.raw.len() == rb.raw.len()
-        && ra
-            .raw
-            .iter()
-            .zip(rb.raw.iter())
-            .all(|(x, y)| {
-                x.rho.to_bits() == y.rho.to_bits()
-                    && x.rho_u.to_bits() == y.rho_u.to_bits()
-                    && x.rho_v.to_bits() == y.rho_v.to_bits()
-                    && x.rho_w.to_bits() == y.rho_w.to_bits()
-                    && x.rho_e.to_bits() == y.rho_e.to_bits()
-            });
+        && ra.raw.iter().zip(rb.raw.iter()).all(|(x, y)| {
+            x.rho.to_bits() == y.rho.to_bits()
+                && x.rho_u.to_bits() == y.rho_u.to_bits()
+                && x.rho_v.to_bits() == y.rho_v.to_bits()
+                && x.rho_w.to_bits() == y.rho_w.to_bits()
+                && x.rho_e.to_bits() == y.rho_e.to_bits()
+        });
     let clock_same = {
         let ta = a.get_resource_ref::<SolverState>().unwrap().time;
         let tb = b.get_resource_ref::<SolverState>().unwrap().time;
@@ -1108,8 +1186,12 @@ fn main() {
     let ramp: u64 = arg("--ramp", "200").parse().expect("--ramp");
     // Pass bands, fixed in README.md before the first run.
     let band_field: f64 = arg("--band-field", "1e-3").parse().expect("--band-field");
-    let band_obs_cells: f64 = arg("--band-obs-cells", "0.25").parse().expect("--band-obs-cells");
-    let band_speedup: f64 = arg("--band-speedup", "1.2").parse().expect("--band-speedup");
+    let band_obs_cells: f64 = arg("--band-obs-cells", "0.25")
+        .parse()
+        .expect("--band-obs-cells");
+    let band_speedup: f64 = arg("--band-speedup", "1.2")
+        .parse()
+        .expect("--band-speedup");
 
     let n_wedge: usize = arg("--n-wedge", "60").parse().expect("--n-wedge");
     let n_billig: usize = arg("--n-billig", "20").parse().expect("--n-billig");
@@ -1119,7 +1201,9 @@ fn main() {
     let growth: f64 = arg("--growth", "1.25").parse().expect("--growth");
     let mach_stiff: f64 = arg("--mach-stiff", "3.0").parse().expect("--mach-stiff");
     let band_exact: f64 = arg("--band-exact", "1e-6").parse().expect("--band-exact");
-    let g_min_frac: f64 = arg("--wedge-gmin-frac", "0.1").parse().expect("--wedge-gmin-frac");
+    let g_min_frac: f64 = arg("--wedge-gmin-frac", "0.1")
+        .parse()
+        .expect("--wedge-gmin-frac");
     let sod_steps: u64 = arg("--sod-steps", "300").parse().expect("--sod-steps");
     let mach_wedge: f64 = arg("--mach-wedge", "3.0").parse().expect("--mach-wedge");
     let theta_deg: f64 = arg("--theta", "15.0").parse().expect("--theta");
@@ -1146,11 +1230,15 @@ fn main() {
         ramp_steps: ramp,
     };
 
-    println!("# bench_local_time_stepping — does per-cell CFL stepping reach the same answer, faster?");
+    println!(
+        "# bench_local_time_stepping — does per-cell CFL stepping reach the same answer, faster?"
+    );
     println!("# plugin under test: cfd_steady::LocalTimeSteppingPlugin (+ ResidualMonitorPlugin, SteadyStopPlugin)");
     println!("# steadiness criterion (both modes, identical): max_m ||R_m||_2 / ||R_m^0||_2 <= {rel_tol:.1e}");
     println!("#   for {patience} consecutive steps, not before step {min_steps}; caps: {max_steps} steps / {max_secs} s per march");
-    println!("# LTS config: cfl inherited from the solver, max_ratio = {max_ratio}, ramp_steps = {ramp}");
+    println!(
+        "# LTS config: cfl inherited from the solver, max_ratio = {max_ratio}, ramp_steps = {ramp}"
+    );
     println!("# PASS BANDS (fixed in README.md before the first run):");
     println!("#   G1 agreement   max relative |global - local| over all 5 conserved vars <= {band_field:.1e}");
     println!("#   G2 observable  |global - local| of the case observable <= {band_obs_cells} cells of front position");

@@ -38,10 +38,13 @@ run freestream_amr_np4 4 "$B" freestream-amr --out "$R"
 run vortex_ranks_np1 1 "$B" vortex-ranks --out "$R"
 run vortex_ranks_np2 2 "$B" vortex-ranks --out "$R"
 run vortex_ranks_np4 4 "$B" vortex-ranks --out "$R"
-run p4est_multirank_np1 1 target/release/p4est_multirank
-run p4est_multirank_np2 2 target/release/p4est_multirank
-run p4est_multirank_np4 4 target/release/p4est_multirank
-run restart_determinism_np1 1 target/release/restart_determinism
-run restart_determinism_np2 2 target/release/restart_determinism
+# `--out` is new with the 2026-12-05 expect_cases conversion; the pre-conversion
+# binaries take no arguments at all and ignore it, so the same invocation works
+# on both trees and the before/after comparison stays a comparison.
+run p4est_multirank_np1 1 target/release/p4est_multirank --out "$R"
+run p4est_multirank_np2 2 target/release/p4est_multirank --out "$R"
+run p4est_multirank_np4 4 target/release/p4est_multirank --out "$R"
+run restart_determinism_np1 1 target/release/restart_determinism --out "$R"
+run restart_determinism_np2 2 target/release/restart_determinism --out "$R"
 echo "ALL DONE"
 cat "$OUT/exitcodes.txt"

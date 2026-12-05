@@ -24,8 +24,10 @@
 //!
 //! `cargo run -p dev_field_efvm --bin sod_shock_tube`
 
-use cfd_diag::{detect_features, locate_front, measure_subcell_noise, FrontRule, ProbeProfile,
-    ProbeShape, Row, ScaleJumpRule, SearchWindow};
+use cfd_diag::{
+    detect_features, locate_front, measure_subcell_noise, FrontRule, ProbeProfile, ProbeShape, Row,
+    ScaleJumpRule, SearchWindow,
+};
 use cfd_riemann::exact::{RiemannProblem, State};
 use cfd_solver::SolverState;
 use cfd_state::CfdState;
@@ -142,7 +144,9 @@ fn main() {
     const W_PHYS: f64 = 0.03;
     const J_MIN: f64 = 0.04;
     const S_MIN: f64 = 0.20;
-    let xs: Vec<f64> = (0..ni).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect();
+    let xs: Vec<f64> = (0..ni)
+        .map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0])
+        .collect();
     let rho: Vec<f64> = (0..ni).map(|i| state.u[mesh.idx(i, 0, 0)].rho).collect();
     let dx = (xs[ni - 1] - xs[0]) / (ni - 1) as f64;
 
@@ -163,7 +167,11 @@ fn main() {
         }
     }
     for f in &feats {
-        let kind = if f.jump > 0.0 { "jump up  " } else { "jump down" };
+        let kind = if f.jump > 0.0 {
+            "jump up  "
+        } else {
+            "jump down"
+        };
         println!(
             "   x = {:6.4}  {kind}  rho {:6.4} -> {:6.4}  (Delta rho = {:+7.4})",
             f.x, f.left, f.right, f.jump
@@ -176,7 +184,9 @@ fn main() {
     let g_peak = (1..ni - 1)
         .map(|i| (rho[i + 1] - rho[i - 1]).abs() / (2.0 * dx))
         .fold(0.0f64, f64::max);
-    let rule = FrontRule::GradientMax { g_min: 0.25 * g_peak };
+    let rule = FrontRule::GradientMax {
+        g_min: 0.25 * g_peak,
+    };
     match locate_front(Row::new(&xs, &rho, dx), &SearchWindow::unbounded(), &rule) {
         Some(h) => println!(
             "\nstrongest density front (cfd_diag::locate_front, GradientMax): \

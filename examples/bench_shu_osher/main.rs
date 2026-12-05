@@ -65,7 +65,11 @@ impl Config {
     fn load(path: &Path) -> Self {
         let text = std::fs::read_to_string(path)
             .unwrap_or_else(|e| panic!("cannot read config {}: {e}", path.display()));
-        Config { root: text.parse::<Value>().expect("config.toml is not valid TOML") }
+        Config {
+            root: text
+                .parse::<Value>()
+                .expect("config.toml is not valid TOML"),
+        }
     }
     fn at(&self, dotted: &str) -> &Value {
         let mut v = &self.root;
@@ -83,11 +87,14 @@ impl Config {
             .unwrap_or_else(|| panic!("config key `{dotted}` is not a number"))
     }
     fn i(&self, dotted: &str) -> usize {
-        self.at(dotted).as_integer().unwrap_or_else(|| panic!("`{dotted}` is not an integer"))
-            as usize
+        self.at(dotted)
+            .as_integer()
+            .unwrap_or_else(|| panic!("`{dotted}` is not an integer")) as usize
     }
     fn b(&self, dotted: &str) -> bool {
-        self.at(dotted).as_bool().unwrap_or_else(|| panic!("`{dotted}` is not a bool"))
+        self.at(dotted)
+            .as_bool()
+            .unwrap_or_else(|| panic!("`{dotted}` is not a bool"))
     }
 }
 
@@ -134,7 +141,10 @@ impl Exact {
         let rho1 = cfg.f("problem.rho_right_mean");
         let p1 = cfg.f("problem.p_right");
         let u1 = cfg.f("problem.u_right");
-        assert_eq!(u1, 0.0, "the exact relations below assume the paper's u = 0 ahead of the shock");
+        assert_eq!(
+            u1, 0.0,
+            "the exact relations below assume the paper's u = 0 ahead of the shock"
+        );
         let eps = cfg.f("problem.rho_right_eps");
         let k_up = cfg.f("problem.rho_right_k");
         let mach = cfg.f("problem.shock_mach");
@@ -236,8 +246,11 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
 
     // The paper's (5.11), verbatim: the left state is its printed numbers, not
     // the Rankine-Hugoniot ones (gate G1 is what checks the two agree).
-    let (rho_l, u_l, p_l) =
-        (cfg.f("problem.rho_left"), cfg.f("problem.u_left"), cfg.f("problem.p_left"));
+    let (rho_l, u_l, p_l) = (
+        cfg.f("problem.rho_left"),
+        cfg.f("problem.u_left"),
+        cfg.f("problem.p_left"),
+    );
     let x_split = ex.x0;
     let ex_c = *ex;
     let init = move |x: Vec3| {
@@ -272,7 +285,16 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
     let bcs = BoundaryRegistry::default()
         .with_axis(1, SlipWall)
         .with_axis(2, SlipWall)
-        .with(BoundarySide::XLo, SupersonicInflow { rho: rho_l, u: u_l, v: 0.0, w: 0.0, p: p_l })
+        .with(
+            BoundarySide::XLo,
+            SupersonicInflow {
+                rho: rho_l,
+                u: u_l,
+                v: 0.0,
+                w: 0.0,
+                p: p_l,
+            },
+        )
         .with(BoundarySide::XHi, SupersonicOutflow);
     bcs.validate_periodic_pairs().expect("boundary registry");
 
@@ -330,11 +352,20 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
             }
         };
         let dt = dt_cfl.min(t_ref - t);
-        app.add_resource(SolverConfig { cfl, fixed_dt: Some(dt), viscous: false });
+        app.add_resource(SolverConfig {
+            cfl,
+            fixed_dt: Some(dt),
+            viscous: false,
+        });
         for _ in 0..3 {
             app.run();
         }
-        if app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped() {
+        if app
+            .get_resource_ref::<PositivityTripwire>()
+            .unwrap()
+            .0
+            .tripped()
+        {
             stop_reason = "positivity_tripwire";
             break; // Keep the first bad state; do not evolve past it.
         }
@@ -356,7 +387,11 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
         let uc = &state.u[c];
         x.push(mesh.cell_centroid(c)[0]);
         rho.push(uc.rho);
-        u.push(if uc.rho != 0.0 { uc.rho_u / uc.rho } else { f64::NAN });
+        u.push(if uc.rho != 0.0 {
+            uc.rho_u / uc.rho
+        } else {
+            f64::NAN
+        });
         p.push(gas.pressure(uc));
     }
     CaseResult {
@@ -380,7 +415,11 @@ fn write_case(dir: &Path, stem: &str, n: usize, r: &CaseResult, ex: &Exact, cfl:
     std::fs::create_dir_all(dir).expect("cannot create output directory");
     let mut csv = String::from("x,rho,u,p\n");
     for i in 0..r.x.len() {
-        let _ = writeln!(csv, "{:.16e},{:.16e},{:.16e},{:.16e}", r.x[i], r.rho[i], r.u[i], r.p[i]);
+        let _ = writeln!(
+            csv,
+            "{:.16e},{:.16e},{:.16e},{:.16e}",
+            r.x[i], r.rho[i], r.u[i], r.p[i]
+        );
     }
     std::fs::write(dir.join(format!("{stem}.csv")), csv).expect("cannot write case csv");
 
@@ -436,7 +475,10 @@ fn load_csv(path: &Path) -> Loaded {
         if line.trim().is_empty() {
             continue;
         }
-        let f: Vec<f64> = line.split(',').map(|s| s.trim().parse().expect("csv field")).collect();
+        let f: Vec<f64> = line
+            .split(',')
+            .map(|s| s.trim().parse().expect("csv field"))
+            .collect();
         assert_eq!(f.len(), 4, "csv row must be x,rho,u,p");
         x.push(f[0]);
         rho.push(f[1]);
@@ -451,7 +493,11 @@ fn load_csv(path: &Path) -> Loaded {
 /// Conservative block average of a fine uniform field onto a coarse uniform grid.
 /// `fine.len()` must be an exact multiple of `n_coarse`.
 fn block_average(fine: &[f64], n_coarse: usize) -> Vec<f64> {
-    assert_eq!(fine.len() % n_coarse, 0, "fine grid is not an exact multiple of the coarse grid");
+    assert_eq!(
+        fine.len() % n_coarse,
+        0,
+        "fine grid is not an exact multiple of the coarse grid"
+    );
     let m = fine.len() / n_coarse;
     (0..n_coarse)
         .map(|i| fine[i * m..(i + 1) * m].iter().sum::<f64>() / m as f64)
@@ -486,10 +532,21 @@ fn json_field(json: &str, key: &str) -> Option<String> {
 fn fit_waves(x: &[f64], rho: &[f64], ke: f64, ka: f64, lo: f64, hi: f64) -> WaveFit {
     const M: usize = 6;
     let idx: Vec<usize> = (0..x.len()).filter(|&i| x[i] >= lo && x[i] <= hi).collect();
-    assert!(idx.len() >= 4 * M, "wave-fit window holds only {} cells", idx.len());
+    assert!(
+        idx.len() >= 4 * M,
+        "wave-fit window holds only {} cells",
+        idx.len()
+    );
     let xm = 0.5 * (lo + hi);
     let basis = |xi: f64| {
-        [1.0, xi - xm, (ke * xi).cos(), (ke * xi).sin(), (ka * xi).cos(), (ka * xi).sin()]
+        [
+            1.0,
+            xi - xm,
+            (ke * xi).cos(),
+            (ke * xi).sin(),
+            (ka * xi).cos(),
+            (ka * xi).sin(),
+        ]
     };
 
     // Normal equations, solved by Gauss-Jordan with partial pivoting.
@@ -504,9 +561,14 @@ fn fit_waves(x: &[f64], rho: &[f64], ke: f64, ka: f64, lo: f64, hi: f64) -> Wave
         }
     }
     for col in 0..M {
-        let piv = (col..M).max_by(|&p, &q| m[p][col].abs().total_cmp(&m[q][col].abs())).unwrap();
+        let piv = (col..M)
+            .max_by(|&p, &q| m[p][col].abs().total_cmp(&m[q][col].abs()))
+            .unwrap();
         m.swap(col, piv);
-        assert!(m[col][col].abs() > 1e-300, "singular wave-fit normal equations");
+        assert!(
+            m[col][col].abs() > 1e-300,
+            "singular wave-fit normal equations"
+        );
         // The pivot row is copied out (it is `[f64; M + 1]`, so `Copy`) before
         // the elimination rather than indexed inside it. The elimination reads
         // one row while writing another, which `m.iter_mut()` cannot express
@@ -594,7 +656,11 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
     let fine_json = std::fs::read_to_string(ref_dir.join(format!("fine_N{n_ref}.json")))
         .unwrap_or_else(|e| panic!("cannot read fine reference json: {e}"));
     assert_eq!(case.x.len(), n_gated, "gated case has the wrong cell count");
-    assert_eq!(fine.x.len(), n_gated, "block-averaged reference has the wrong cell count");
+    assert_eq!(
+        fine.x.len(),
+        n_gated,
+        "block-averaged reference has the wrong cell count"
+    );
 
     let mut rows: Vec<Row> = Vec::new();
     let mut fail = 0;
@@ -606,9 +672,16 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
     };
 
     // ── G7 completeness (first, because it governs how to read the rest) ────
-    for (tag, js) in [("gated", case.json.as_str()), ("reference", fine_json.as_str())] {
+    for (tag, js) in [
+        ("gated", case.json.as_str()),
+        ("reference", fine_json.as_str()),
+    ] {
         let sr = json_field(js, "stop_reason").unwrap_or_else(|| "missing".into());
-        let v = if sr == "reached_t_final" { "PASS" } else { "INCOMPLETE" };
+        let v = if sr == "reached_t_final" {
+            "PASS"
+        } else {
+            "INCOMPLETE"
+        };
         push(
             &mut rows,
             &mut fail,
@@ -638,7 +711,10 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
         &mut fail,
         Row {
             name: "G1",
-            what: format!("paper (5.11) left state vs exact RH, M = {} (worst: {})", ex.mach, worst.0),
+            what: format!(
+                "paper (5.11) left state vs exact RH, M = {} (worst: {})",
+                ex.mach, worst.0
+            ),
             value: format!("{:.3e}", worst.1),
             band: format!("<= {tol:.1e}"),
             verdict: if worst.1 <= tol { "PASS" } else { "FAIL" },
@@ -744,7 +820,10 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
     );
 
     // ── G6 positivity ───────────────────────────────────────────────────────
-    for (tag, js) in [("gated", case.json.as_str()), ("reference", fine_json.as_str())] {
+    for (tag, js) in [
+        ("gated", case.json.as_str()),
+        ("reference", fine_json.as_str()),
+    ] {
         let v = json_field(js, "positivity_violation").unwrap_or_else(|| "missing".into());
         push(
             &mut rows,
@@ -770,7 +849,10 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
         "# post-shock wave families: entropy c = {:.9}, k = {:.9}; acoustic c = {:.9}, k = {:.9}",
         ex.u2, ex.k2, ex.c_a, ex.k_a
     );
-    println!("# contact (left edge of the wave train) at x = {:.6}", ex.x_contact());
+    println!(
+        "# contact (left edge of the wave train) at x = {:.6}",
+        ex.x_contact()
+    );
     println!("# wave-fit rms residual: gated {rms_c:.3e}, reference {rms_r:.3e}");
     println!(
         "# acoustic family (k_a = {:.6}, NOT gated): gated amplitude {:.5}, reference {:.5}",
@@ -790,20 +872,36 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
         println!(
             "# half-window entropy amplitude, {} half [{:.3}, {:.3}] \
              ({} cells, NOT gated): gated {:.5}, reference {:.5}, ratio {:.4}",
-            tag, h_lo, h_hi, hc.n, hc.amp_e, hr.amp_e, hc.amp_e / hr.amp_e
+            tag,
+            h_lo,
+            h_hi,
+            hc.n,
+            hc.amp_e,
+            hr.amp_e,
+            hc.amp_e / hr.amp_e
         );
     }
     println!();
     // "quantity" is inlined rather than passed as an argument only to satisfy
     // clippy::print_literal; the four widths are still the ones the data rows
     // below use, so the columns cannot drift apart.
-    println!("{:<4} {:<8} {:<14} {:<20} quantity", "gate", "verdict", "value", "band");
+    println!(
+        "{:<4} {:<8} {:<14} {:<20} quantity",
+        "gate", "verdict", "value", "band"
+    );
     for r in &rows {
-        println!("{:<4} {:<8} {:<14} {:<20} {}", r.name, r.verdict, r.value, r.band, r.what);
+        println!(
+            "{:<4} {:<8} {:<14} {:<20} {}",
+            r.name, r.verdict, r.value, r.band, r.what
+        );
     }
     println!();
     let overall = if fail == 0 { "PASS" } else { "FAIL" };
-    println!("OVERALL: {overall} ({} of {} checks failed)", fail, rows.len());
+    println!(
+        "OVERALL: {overall} ({} of {} checks failed)",
+        fail,
+        rows.len()
+    );
     if fail == 0 {
         0
     } else {
@@ -828,7 +926,11 @@ fn reduce(cfg: &Config, out_dir: &Path, ref_dir: &Path) {
         let p = block_average(&fine.p, n);
         let mut csv = String::from("x,rho,u,p\n");
         for i in 0..n {
-            let _ = writeln!(csv, "{:.16e},{:.16e},{:.16e},{:.16e}", x[i], rho[i], u[i], p[i]);
+            let _ = writeln!(
+                csv,
+                "{:.16e},{:.16e},{:.16e},{:.16e}",
+                x[i], rho[i], u[i], p[i]
+            );
         }
         std::fs::write(ref_dir.join(format!("fine_N{n_ref}_avg{n}.csv")), csv)
             .unwrap_or_else(|e| panic!("cannot write {tag}: {e}"));
@@ -852,7 +954,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let flag = |name: &str| args.iter().any(|a| a == name);
     let opt = |name: &str| -> Option<String> {
-        args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
     };
     let cfg_path = args
         .get(1)
@@ -863,12 +968,12 @@ fn main() {
     let ex = Exact::new(&cfg);
 
     let base = PathBuf::from("examples/bench_shu_osher");
-    let out_dir = PathBuf::from(opt("--out-dir").unwrap_or_else(|| {
-        base.join("out").to_string_lossy().into_owned()
-    }));
-    let ref_dir = PathBuf::from(opt("--ref-dir").unwrap_or_else(|| {
-        base.join("reference").to_string_lossy().into_owned()
-    }));
+    let out_dir = PathBuf::from(
+        opt("--out-dir").unwrap_or_else(|| base.join("out").to_string_lossy().into_owned()),
+    );
+    let ref_dir = PathBuf::from(
+        opt("--ref-dir").unwrap_or_else(|| base.join("reference").to_string_lossy().into_owned()),
+    );
 
     if flag("--gate") {
         std::process::exit(gate(&cfg, &ex, &ref_dir));
@@ -886,17 +991,21 @@ fn main() {
         std::process::exit(64);
     };
     let (scheme, n) = case.split_once(':').expect("--case takes <scheme>:<N>");
-    assert_eq!(scheme, "muscl_rk3", "this benchmark ships exactly one scheme");
+    assert_eq!(
+        scheme, "muscl_rk3",
+        "this benchmark ships exactly one scheme"
+    );
     let n: usize = n.parse().expect("--case N");
-    let max_secs: f64 = opt("--max-secs").map(|s| s.parse().expect("--max-secs")).unwrap_or(1800.0);
+    let max_secs: f64 = opt("--max-secs")
+        .map(|s| s.parse().expect("--max-secs"))
+        .unwrap_or(1800.0);
 
     // The right boundary is zero-gradient, which is only harmless while the
     // leftward acoustic characteristic launched from x = domain_hi has not yet
     // reached the shock. Check that here rather than trusting the README.
     {
         let a1 = (ex.gamma * ex.p1 / (ex.rho1 - ex.eps)).sqrt(); // fastest leftward signal
-        let t_contaminate =
-            (cfg.f("problem.domain_hi") - ex.x0) / (ex.s + a1);
+        let t_contaminate = (cfg.f("problem.domain_hi") - ex.x0) / (ex.s + a1);
         assert!(
             t_contaminate > ex.t_ref,
             "the outflow boundary reaches the shock at t = {t_contaminate:.4} <= t_ref = {}; \

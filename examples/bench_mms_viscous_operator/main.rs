@@ -67,7 +67,10 @@ const MIN_STRETCH_RATIO: f64 = 2.0;
 /// The analytic-vs-finite-difference check on `field.rs`'s own algebra.
 const SELF_CHECK_TOL: f64 = 1.0e-7;
 
-const GAS: IdealGas = IdealGas { gamma: 1.4, r_gas: 287.058 };
+const GAS: IdealGas = IdealGas {
+    gamma: 1.4,
+    r_gas: 287.058,
+};
 const MU_PINNED: f64 = 0.25;
 
 const QUANTITIES: [&str; 4] = ["mom", "work", "cond", "energy"];
@@ -137,7 +140,9 @@ fn tanh_edges(n: usize) -> Vec<f64> {
 fn exp_edges(n: usize) -> Vec<f64> {
     const B: f64 = 1.6;
     let den = B.exp() - 1.0;
-    (0..=n).map(|i| ((B * (i as f64 / n as f64)).exp() - 1.0) / den).collect()
+    (0..=n)
+        .map(|i| ((B * (i as f64 / n as f64)).exp() - 1.0) / den)
+        .collect()
 }
 
 fn build_mesh(stretch: Stretch, n: usize) -> UniformMesh {
@@ -234,7 +239,10 @@ fn analytic_state(f: &Manufactured, tr: &Transport, x: [f64; 3]) -> ViscousCellS
 
 fn measure(case: &Case, variant: &str, n: usize) -> Level {
     let f = Manufactured::by_name(case.field).expect("unknown field");
-    let tr = Transport { visc: case.visc, gas: GAS };
+    let tr = Transport {
+        visc: case.visc,
+        gas: GAS,
+    };
     let mesh = build_mesh(case.stretch, n);
     let ncells = mesh.n_cells_total();
     let ng = mesh.n_ghost();
@@ -261,7 +269,11 @@ fn measure(case: &Case, variant: &str, n: usize) -> Level {
 
     // The reference `rhs`, for the bitwise identity check.
     let reference_rhs: Option<Vec<ConsVar>> = if variant == "stencil" {
-        let mut st = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; ncells], u0: Vec::new() };
+        let mut st = CfdState {
+            u: u.clone(),
+            rhs: vec![ConsVar::ZERO; ncells],
+            u0: Vec::new(),
+        };
         assemble_viscous(&mesh, &mut st, None, &GAS, &case.visc);
         Some(st.rhs)
     } else {
@@ -436,8 +448,10 @@ fn mixed_derivative_strength(case: &Case, n: usize) -> (f64, f64) {
 /// accuracy. `err ~ C h^p` ⇒ `log err = log C + p log h`, so the slope IS `p`.
 fn fitted_order(h: &[f64], e: &[f64]) -> f64 {
     let n = h.len() as f64;
-    let (lx, ly): (Vec<f64>, Vec<f64>) =
-        (h.iter().map(|v| v.ln()).collect(), e.iter().map(|v| v.ln()).collect());
+    let (lx, ly): (Vec<f64>, Vec<f64>) = (
+        h.iter().map(|v| v.ln()).collect(),
+        e.iter().map(|v| v.ln()).collect(),
+    );
     let mx = lx.iter().sum::<f64>() / n;
     let my = ly.iter().sum::<f64>() / n;
     let num: f64 = lx.iter().zip(&ly).map(|(a, b)| (a - mx) * (b - my)).sum();
@@ -598,7 +612,10 @@ fn main() {
         "  bands: fitted order [{FITTED_ORDER_MIN}, {FITTED_ORDER_MAX}], \
          finest pair [{FINEST_PAIR_ORDER_MIN}, {FINEST_PAIR_ORDER_MAX}], monotone required"
     );
-    println!("  host: {}", std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()));
+    println!(
+        "  host: {}",
+        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into())
+    );
     println!();
 
     // ── Non-vacuity: the analytic reference's own algebra ────────────────────
@@ -612,9 +629,15 @@ fn main() {
     });
     println!("taylor-green plane-wave identity: {tg_identity:.3e}");
 
-    for case in cases().iter().filter(|c| only.is_empty() || only.iter().any(|o| o == c.id)) {
+    for case in cases()
+        .iter()
+        .filter(|c| only.is_empty() || only.iter().any(|o| o == c.id))
+    {
         let f = Manufactured::by_name(case.field).unwrap();
-        let tr = Transport { visc: case.visc, gas: GAS };
+        let tr = Transport {
+            visc: case.visc,
+            gas: GAS,
+        };
         tr.assert_matches_cfd_eos(300.0);
         tr.assert_matches_cfd_eos(271.3);
 
@@ -628,7 +651,10 @@ fn main() {
             label: format!("{}/nonvacuity/analytic-algebra-independent", case.id),
             pass: sc.worst <= SELF_CHECK_TOL,
             withheld: false,
-            detail: format!("worst {:.3e} on {} over {} comparisons", sc.worst, sc.what, sc.checks),
+            detail: format!(
+                "worst {:.3e} on {} over {} comparisons",
+                sc.worst, sc.what, sc.checks
+            ),
         });
 
         let (off, diag) = mixed_derivative_strength(case, ladder[0]);
@@ -700,7 +726,9 @@ fn main() {
                     label: format!("{}/{}/nonvacuity/stretch-real", case.id, variant),
                     pass: worst >= MIN_STRETCH_RATIO,
                     withheld: false,
-                    detail: format!("worst min(y,z) spacing ratio {worst:.3} (need >= {MIN_STRETCH_RATIO})"),
+                    detail: format!(
+                        "worst min(y,z) spacing ratio {worst:.3} (need >= {MIN_STRETCH_RATIO})"
+                    ),
                 });
             }
             let div_u = levels.last().unwrap().div_u_l2;
@@ -709,8 +737,7 @@ fn main() {
                 nv.div_u_max_solenoidal =
                     Some(nv.div_u_max_solenoidal.map_or(div_u, |w: f64| w.max(div_u)));
             } else {
-                nv.div_u_min_live =
-                    Some(nv.div_u_min_live.map_or(div_u, |w: f64| w.min(div_u)));
+                nv.div_u_min_live = Some(nv.div_u_min_live.map_or(div_u, |w: f64| w.min(div_u)));
             }
             verdicts.push(Verdict {
                 label: format!("{}/{}/nonvacuity/dilatation-live", case.id, variant),
@@ -770,8 +797,7 @@ fn main() {
                             used.push(l.n);
                         }
                         if region == "inner" && l.floor[q] > 0.0 {
-                            nv.min_floor_margin =
-                                nv.min_floor_margin.min(nm.l2() / l.floor[q]);
+                            nv.min_floor_margin = nv.min_floor_margin.min(nm.l2() / l.floor[q]);
                         }
                     }
 
@@ -919,7 +945,11 @@ fn main() {
     writeln!(
         j,
         "  \"ladder\": [{}],",
-        ladder.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")
+        ladder
+            .iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
     )
     .unwrap();
     writeln!(
@@ -937,8 +967,18 @@ fn main() {
     // the same interval restated, computed here rather than written down, so a
     // reader of the index is never shown a midpoint nobody derived.
     j.push_str("  \"bands\": {\n");
-    writeln!(j, "    \"fitted_order_min\": {},", json_f64(FITTED_ORDER_MIN)).unwrap();
-    writeln!(j, "    \"fitted_order_max\": {},", json_f64(FITTED_ORDER_MAX)).unwrap();
+    writeln!(
+        j,
+        "    \"fitted_order_min\": {},",
+        json_f64(FITTED_ORDER_MIN)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"fitted_order_max\": {},",
+        json_f64(FITTED_ORDER_MAX)
+    )
+    .unwrap();
     writeln!(
         j,
         "    \"fitted_order_center\": {},",
@@ -951,8 +991,18 @@ fn main() {
         json_f64(0.5 * (FITTED_ORDER_MAX - FITTED_ORDER_MIN))
     )
     .unwrap();
-    writeln!(j, "    \"finest_pair_order_min\": {},", json_f64(FINEST_PAIR_ORDER_MIN)).unwrap();
-    writeln!(j, "    \"finest_pair_order_max\": {},", json_f64(FINEST_PAIR_ORDER_MAX)).unwrap();
+    writeln!(
+        j,
+        "    \"finest_pair_order_min\": {},",
+        json_f64(FINEST_PAIR_ORDER_MIN)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"finest_pair_order_max\": {},",
+        json_f64(FINEST_PAIR_ORDER_MAX)
+    )
+    .unwrap();
     writeln!(
         j,
         "    \"finest_pair_order_center\": {},",
@@ -967,33 +1017,92 @@ fn main() {
     .unwrap();
     writeln!(j, "    \"monotone_required\": true,").unwrap();
     writeln!(j, "    \"self_check_tol\": {},", json_f64(SELF_CHECK_TOL)).unwrap();
-    writeln!(j, "    \"taylor_green_identity_tol\": {},", json_f64(1.0e-12)).unwrap();
-    writeln!(j, "    \"mixed_deriv_min_fraction\": {},", json_f64(MIXED_DERIV_MIN_FRACTION))
-        .unwrap();
-    writeln!(j, "    \"min_stretch_ratio\": {},", json_f64(MIN_STRETCH_RATIO)).unwrap();
+    writeln!(
+        j,
+        "    \"taylor_green_identity_tol\": {},",
+        json_f64(1.0e-12)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"mixed_deriv_min_fraction\": {},",
+        json_f64(MIXED_DERIV_MIN_FRACTION)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"min_stretch_ratio\": {},",
+        json_f64(MIN_STRETCH_RATIO)
+    )
+    .unwrap();
     writeln!(j, "    \"roundoff_margin\": {},", json_f64(ROUNDOFF_MARGIN)).unwrap();
     writeln!(j, "    \"min_fit_points\": {}", MIN_FIT_POINTS).unwrap();
     j.push_str("  },\n");
     j.push_str("  \"tally\": {\n");
     writeln!(j, "    \"checks\": {},", verdicts.len()).unwrap();
     writeln!(j, "    \"pass\": {},", verdicts.len() - failed.len()).unwrap();
-    writeln!(j, "    \"fail\": {},", failed.iter().filter(|v| !v.withheld).count()).unwrap();
-    writeln!(j, "    \"withheld\": {},", failed.iter().filter(|v| v.withheld).count()).unwrap();
+    writeln!(
+        j,
+        "    \"fail\": {},",
+        failed.iter().filter(|v| !v.withheld).count()
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"withheld\": {},",
+        failed.iter().filter(|v| v.withheld).count()
+    )
+    .unwrap();
     writeln!(j, "    \"order_gates\": {},", n_order).unwrap();
     writeln!(j, "    \"order_gates_pass\": {},", n_order_pass).unwrap();
     writeln!(j, "    \"nonvacuity\": {},", n_nonvac).unwrap();
     writeln!(j, "    \"nonvacuity_pass\": {}", n_nonvac_pass).unwrap();
     j.push_str("  },\n");
     j.push_str("  \"nonvacuity\": {\n");
-    writeln!(j, "    \"taylor_green_identity\": {},", json_f64(nv.tg_identity)).unwrap();
-    writeln!(j, "    \"worst_self_check\": {},", json_f64(nv.worst_self_check)).unwrap();
-    writeln!(j, "    \"worst_mixed_ratio\": {},", json_f64(nv.worst_mixed_ratio)).unwrap();
-    writeln!(j, "    \"worst_stretch_ratio\": {},", json_opt(nv.worst_stretch_ratio)).unwrap();
+    writeln!(
+        j,
+        "    \"taylor_green_identity\": {},",
+        json_f64(nv.tg_identity)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"worst_self_check\": {},",
+        json_f64(nv.worst_self_check)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"worst_mixed_ratio\": {},",
+        json_f64(nv.worst_mixed_ratio)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"worst_stretch_ratio\": {},",
+        json_opt(nv.worst_stretch_ratio)
+    )
+    .unwrap();
     writeln!(j, "    \"bitwise_cells\": {},", nv.bitwise_cells).unwrap();
     writeln!(j, "    \"bitwise_ok\": {},", nv.bitwise_ok).unwrap();
-    writeln!(j, "    \"min_floor_margin\": {},", json_f64(nv.min_floor_margin)).unwrap();
-    writeln!(j, "    \"div_u_min_live\": {},", json_opt(nv.div_u_min_live)).unwrap();
-    writeln!(j, "    \"div_u_max_solenoidal\": {}", json_opt(nv.div_u_max_solenoidal)).unwrap();
+    writeln!(
+        j,
+        "    \"min_floor_margin\": {},",
+        json_f64(nv.min_floor_margin)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"div_u_min_live\": {},",
+        json_opt(nv.div_u_min_live)
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"div_u_max_solenoidal\": {}",
+        json_opt(nv.div_u_max_solenoidal)
+    )
+    .unwrap();
     j.push_str("  },\n");
     // The worst order IN BOTH DIRECTIONS over every gate this invocation ran,
     // so one gated number covers all of them: a row that quotes the extremes
@@ -1007,8 +1116,18 @@ fn main() {
             .fold(f64::NAN, |a, b| if a.is_nan() { b } else { worst(a, b) })
     };
     j.push_str("  \"extremes\": {\n");
-    writeln!(j, "    \"fitted_order_min\": {},", json_f64(ext(|g| g.fitted, f64::min))).unwrap();
-    writeln!(j, "    \"fitted_order_max\": {},", json_f64(ext(|g| g.fitted, f64::max))).unwrap();
+    writeln!(
+        j,
+        "    \"fitted_order_min\": {},",
+        json_f64(ext(|g| g.fitted, f64::min))
+    )
+    .unwrap();
+    writeln!(
+        j,
+        "    \"fitted_order_max\": {},",
+        json_f64(ext(|g| g.fitted, f64::max))
+    )
+    .unwrap();
     writeln!(
         j,
         "    \"finest_pair_order_min\": {},",
@@ -1063,7 +1182,12 @@ fn main() {
 
     println!("\n{} checks, {} not passing", verdicts.len(), failed.len());
     for v in &failed {
-        println!("  {} {}: {}", if v.withheld { "WITHHELD" } else { "FAIL" }, v.label, v.detail);
+        println!(
+            "  {} {}: {}",
+            if v.withheld { "WITHHELD" } else { "FAIL" },
+            v.label,
+            v.detail
+        );
     }
     println!("wrote {}", out.display());
     if failed.is_empty() {
@@ -1111,10 +1235,16 @@ mod tests {
         for a in 0..5 {
             let x = [0.11 * a as f64, 0.27 * a as f64, 0.5];
             let g = f.grad_vel(x);
-            assert!((g[0][0] + g[1][1] + g[2][2]).abs() < 1e-12, "TG must be divergence free");
+            assert!(
+                (g[0][0] + g[1][1] + g[2][2]).abs() < 1e-12,
+                "TG must be divergence free"
+            );
             worst_mixed = worst_mixed.max(f.vel[0].dd(x, 0, 1).abs());
         }
-        assert!(worst_mixed > 1.0, "TG mixed derivative must be live somewhere: {worst_mixed}");
+        assert!(
+            worst_mixed > 1.0,
+            "TG mixed derivative must be live somewhere: {worst_mixed}"
+        );
     }
 
     /// A 16³ level of the cheapest case: the reconstructed divergence is bitwise
@@ -1125,6 +1255,10 @@ mod tests {
         let c = &cases()[0];
         let l = measure(c, "stencil", 16);
         assert!(l.bitwise_ok && l.bitwise_cells == 16 * 16 * 16);
-        assert!(l.inner[0].rel() < 0.2, "mom rel error {:.3e}", l.inner[0].rel());
+        assert!(
+            l.inner[0].rel() < 0.2,
+            "mom rel error {:.3e}",
+            l.inner[0].rel()
+        );
     }
 }

@@ -635,7 +635,12 @@ fn array(src: &str, key: &str) -> Option<Vec<f64>> {
         rest[..end]
             .split(',')
             .filter(|s| !s.trim().is_empty())
-            .map(|s| s.trim().trim_matches('"').parse::<f64>().unwrap_or(f64::NAN))
+            .map(|s| {
+                s.trim()
+                    .trim_matches('"')
+                    .parse::<f64>()
+                    .unwrap_or(f64::NAN)
+            })
             .collect(),
     )
 }
@@ -826,10 +831,7 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
         let star = prob.star();
         let (rlo, rhi) = prob.density_range(&star, t.t_out, 200_001);
         let waves = prob.waves(&star, t.t_out);
-        let (xl, xr) = (
-            waves.first().unwrap().x,
-            waves.last().unwrap().x,
-        );
+        let (xl, xr) = (waves.first().unwrap().x, waves.last().unwrap().x);
         let span = t.domain_hi - t.domain_lo;
         g.check(
             xl > t.domain_lo + margin * span && xr < t.domain_hi - margin * span,
@@ -940,7 +942,10 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
             ),
             other => g.check(
                 false,
-                format!("{}:{}:N{}: unknown stop_reason `{other}`", c.test, c.scheme, c.n),
+                format!(
+                    "{}:{}:N{}: unknown stop_reason `{other}`",
+                    c.test, c.scheme, c.n
+                ),
             ),
         }
     }
@@ -986,8 +991,7 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                 if c.stop_reason != "reached_t_out" {
                     continue;
                 }
-                let eps =
-                    l1_density_error(&prob, &star, &c.x, &c.rho, c.t_final, quad);
+                let eps = l1_density_error(&prob, &star, &c.x, &c.rho, c.t_final, quad);
                 let band = if s.is_first_order() {
                     k1 * dr * (n as f64).powf(-e1)
                 } else {
@@ -1036,7 +1040,11 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
         for &s in &schemes {
             let errs: Vec<f64> = ladder
                 .iter()
-                .filter_map(|&n| eps_of.get(&(t.key.clone(), s.key().to_string(), n)).copied())
+                .filter_map(|&n| {
+                    eps_of
+                        .get(&(t.key.clone(), s.key().to_string(), n))
+                        .copied()
+                })
                 .collect();
             if errs.len() != ladder.len() {
                 g.note(format!(
@@ -1054,7 +1062,10 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                     "{}:{}: eps decreases at every doubling ({})",
                     t.key,
                     s.key(),
-                    errs.iter().map(|e| format!("{e:.4e}")).collect::<Vec<_>>().join(", ")
+                    errs.iter()
+                        .map(|e| format!("{e:.4e}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
             );
             g.note(format!(
@@ -1139,8 +1150,7 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
     // ── Cost, for the record ───────────────────────────────────────────────
     g.head("Cost (recorded, not gated)");
     let total: f64 = cases.values().map(|c| c.wall_s).sum();
-    let hosts: std::collections::BTreeSet<&str> =
-        cases.values().map(|c| c.host.as_str()).collect();
+    let hosts: std::collections::BTreeSet<&str> = cases.values().map(|c| c.host.as_str()).collect();
     g.note(format!(
         "{} cases, {:.2} s of CPU in total, on host(s) {:?}",
         cases.len(),
@@ -1212,16 +1222,34 @@ fn anchor(cfg: &Config, dir: &Path, host: &str) -> i32 {
 
     let us_step = r.wall_s * 1e6 / r.steps.max(1) as f64;
     let us_cell_step = us_step / n as f64;
-    println!("STATUS: anchor {} after {:.3} s", r.stop_reason.key(), r.wall_s);
+    println!(
+        "STATUS: anchor {} after {:.3} s",
+        r.stop_reason.key(),
+        r.wall_s
+    );
     println!();
-    println!("--- Timing anchor: {} / {} / N = {n} ---", t.key, scheme.key());
-    println!("  host                : {host} ({}/{})", std::env::consts::ARCH, std::env::consts::OS);
+    println!(
+        "--- Timing anchor: {} / {} / N = {n} ---",
+        t.key,
+        scheme.key()
+    );
+    println!(
+        "  host                : {host} ({}/{})",
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    );
     println!("  steps               : {}", r.steps);
     println!("  wall clock          : {:.4} s", r.wall_s);
     println!("  per step            : {us_step:.2} us");
     println!("  per cell-step       : {us_cell_step:.4} us");
-    println!("  t_final             : {:.6e} (target {})", r.t_final, t.t_out);
-    println!("  min rho / min p     : {:.6e} / {:.6e}", r.min_rho, r.min_p);
+    println!(
+        "  t_final             : {:.6e} (target {})",
+        r.t_final, t.t_out
+    );
+    println!(
+        "  min rho / min p     : {:.6e} / {:.6e}",
+        r.min_rho, r.min_p
+    );
     println!("  stop_reason         : {}", r.stop_reason.key());
     println!();
 
@@ -1331,9 +1359,7 @@ fn main() {
             }
             "--out-dir" => {
                 i += 1;
-                out_dir = Some(PathBuf::from(
-                    args.get(i).expect("--out-dir needs a path"),
-                ));
+                out_dir = Some(PathBuf::from(args.get(i).expect("--out-dir needs a path")));
             }
             "--gate" => do_gate = true,
             "--anchor" => do_anchor = true,
@@ -1342,8 +1368,8 @@ fn main() {
         }
         i += 1;
     }
-    let config_path = config_path
-        .unwrap_or_else(|| PathBuf::from("examples/bench_riemann_suite/config.toml"));
+    let config_path =
+        config_path.unwrap_or_else(|| PathBuf::from("examples/bench_riemann_suite/config.toml"));
     let cfg_dir = config_path.parent().unwrap_or(Path::new(".")).to_path_buf();
     let cfg = Config::load(&config_path);
     let dir = out_dir.unwrap_or_else(|| cfg_dir.join("out"));
@@ -1367,7 +1393,8 @@ fn main() {
         let parts: Vec<&str> = spec.split(':').collect();
         assert_eq!(parts.len(), 3, "--case expects <test>:<scheme>:<N>");
         let t = cfg.test(parts[0]);
-        let scheme = Scheme::parse(parts[1]).unwrap_or_else(|| panic!("unknown scheme `{}`", parts[1]));
+        let scheme =
+            Scheme::parse(parts[1]).unwrap_or_else(|| panic!("unknown scheme `{}`", parts[1]));
         let n: usize = parts[2].parse().expect("--case N must be an integer");
         // STATUS line FIRST, before the run: a log truncated by a kill still
         // says which case was in flight. Two previous attempts at this goal
@@ -1416,7 +1443,10 @@ fn main() {
         for t in cfg.tests() {
             for &s in &schemes {
                 for n in cfg.ints("matrix.ladder") {
-                    if dir.join(format!("{}_{}_N{n}.json", t.key, s.key())).exists() {
+                    if dir
+                        .join(format!("{}_{}_N{n}.json", t.key, s.key()))
+                        .exists()
+                    {
                         println!("STATUS: reuse {}:{}:N{n}", t.key, s.key());
                         continue;
                     }

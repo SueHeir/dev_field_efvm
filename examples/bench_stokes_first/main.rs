@@ -249,7 +249,13 @@ fn sample_column(app: &App) -> Column {
         y.push(mesh.cell_centroid(c)[1]);
         u.push(state.u[c].rho_u / state.u[c].rho);
     }
-    Column { y, u, mach_max, dt_max, drho_rel_max: drho }
+    Column {
+        y,
+        u,
+        mach_max,
+        dt_max,
+        drho_rel_max: drho,
+    }
 }
 
 /// Grid-normalised relative L2 and max-norm errors of a sampled profile against
@@ -271,8 +277,12 @@ fn profile_errors(col: &Column, t: f64, nu: f64) -> (f64, f64) {
 fn thicknesses(col: &Column) -> (f64, f64) {
     let dy = L / col.y.len() as f64;
     let d1: f64 = col.u.iter().map(|u| u / U_WALL).sum::<f64>() * dy;
-    let th: f64 =
-        col.u.iter().map(|u| (u / U_WALL) * (1.0 - u / U_WALL)).sum::<f64>() * dy;
+    let th: f64 = col
+        .u
+        .iter()
+        .map(|u| (u / U_WALL) * (1.0 - u / U_WALL))
+        .sum::<f64>()
+        * dy;
     (d1, th)
 }
 
@@ -290,8 +300,10 @@ fn main() {
     // solver number exists. Both panic rather than warn.
     let erfc_report = erfc_self_check();
     let noslip_delta = assert_reduces_to_noslip(&gas);
-    let erfc_json: Vec<String> =
-        erfc_report.iter().map(|(k, v)| format!("    {k:?}: {v:.6e}")).collect();
+    let erfc_json: Vec<String> = erfc_report
+        .iter()
+        .map(|(k, v)| format!("    {k:?}: {v:.6e}"))
+        .collect();
 
     let common_head = format!(
         "  \"case\": \"stokes_first\",\n  \"mode\": {mode:?},\n  {prov},\n  \
@@ -367,7 +379,10 @@ fn main() {
                     y = jarr(&col.y),
                     u = jarr(&col.u),
                     ue = jarr(
-                        &col.y.iter().map(|&y| exact_u(y, t_now, nu)).collect::<Vec<_>>()
+                        &col.y
+                            .iter()
+                            .map(|&y| exact_u(y, t_now, nu))
+                            .collect::<Vec<_>>()
                     ),
                 ));
             }
@@ -444,7 +459,10 @@ fn main() {
             }
             // Fitted exponent of θ(t) and δ₁(t); the closed form gives exactly 1/2.
             let (th_exp, d1_exp) = if t_list.len() >= 2 {
-                (fitted_order(&t_list, &th_list), fitted_order(&t_list, &d1_list))
+                (
+                    fitted_order(&t_list, &th_list),
+                    fitted_order(&t_list, &d1_list),
+                )
             } else {
                 (f64::NAN, f64::NAN)
             };

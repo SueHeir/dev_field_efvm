@@ -167,18 +167,40 @@ impl Case {
         let mut i = 0;
         while i < args.len() {
             let next = |i: usize| -> String {
-                args.get(i + 1).cloned().unwrap_or_else(|| panic!("missing value for {}", args[i]))
+                args.get(i + 1)
+                    .cloned()
+                    .unwrap_or_else(|| panic!("missing value for {}", args[i]))
             };
             let num = |i: usize| -> f64 {
-                next(i).parse().unwrap_or_else(|e| panic!("bad number for {}: {e}", args[i]))
+                next(i)
+                    .parse()
+                    .unwrap_or_else(|e| panic!("bad number for {}: {e}", args[i]))
             };
             match args[i].as_str() {
-                "--label" => { c.label = next(i); i += 2; }
-                "--kind" => { c.kind = next(i); i += 2; }
-                "--mach" => { c.mach = num(i); i += 2; }
-                "--theta-deg" => { c.theta_deg = num(i); i += 2; }
-                "--nx" => { c.nx = num(i) as usize; i += 2; }
-                "--cfl" => { c.cfl = num(i); i += 2; }
+                "--label" => {
+                    c.label = next(i);
+                    i += 2;
+                }
+                "--kind" => {
+                    c.kind = next(i);
+                    i += 2;
+                }
+                "--mach" => {
+                    c.mach = num(i);
+                    i += 2;
+                }
+                "--theta-deg" => {
+                    c.theta_deg = num(i);
+                    i += 2;
+                }
+                "--nx" => {
+                    c.nx = num(i) as usize;
+                    i += 2;
+                }
+                "--cfl" => {
+                    c.cfl = num(i);
+                    i += 2;
+                }
                 "--limiter" => {
                     c.limiter = match next(i).as_str() {
                         "minmod" => SlopeLimiter::Minmod,
@@ -187,12 +209,30 @@ impl Case {
                     };
                     i += 2;
                 }
-                "--resid-drop" => { c.resid_drop = num(i); i += 2; }
-                "--max-secs" => { c.max_secs = num(i); i += 2; }
-                "--max-ft" => { c.max_ft = num(i); i += 2; }
-                "--min-ft" => { c.min_ft = num(i); i += 2; }
-                "--out" => { c.out_dir = next(i); i += 2; }
-                "--dump-field" => { c.dump_field = true; i += 1; }
+                "--resid-drop" => {
+                    c.resid_drop = num(i);
+                    i += 2;
+                }
+                "--max-secs" => {
+                    c.max_secs = num(i);
+                    i += 2;
+                }
+                "--max-ft" => {
+                    c.max_ft = num(i);
+                    i += 2;
+                }
+                "--min-ft" => {
+                    c.min_ft = num(i);
+                    i += 2;
+                }
+                "--out" => {
+                    c.out_dir = next(i);
+                    i += 2;
+                }
+                "--dump-field" => {
+                    c.dump_field = true;
+                    i += 1;
+                }
                 other => panic!("unknown argument {other}"),
             }
         }
@@ -209,11 +249,19 @@ fn mean(v: &[f64]) -> f64 {
 fn rel_spread(v: &[f64]) -> f64 {
     let m = mean(v);
     let sd = (v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / v.len() as f64).sqrt();
-    if m == 0.0 { f64::INFINITY } else { sd / m.abs() }
+    if m == 0.0 {
+        f64::INFINITY
+    } else {
+        sd / m.abs()
+    }
 }
 
 fn json_num(v: f64) -> String {
-    if v.is_finite() { format!("{v:.10e}") } else { "null".into() }
+    if v.is_finite() {
+        format!("{v:.10e}")
+    } else {
+        "null".into()
+    }
 }
 
 /// One sampled cell, reduced to the quantities every measurement needs, with the
@@ -295,11 +343,19 @@ fn crossing(profile: &[(f64, f64)], level: f64, from_high: bool) -> Option<f64> 
         return None;
     }
     // profile is sorted ascending in φ.
-    let idx: Vec<usize> = if from_high { (0..n).rev().collect() } else { (0..n).collect() };
+    let idx: Vec<usize> = if from_high {
+        (0..n).rev().collect()
+    } else {
+        (0..n).collect()
+    };
     for w in idx.windows(2) {
         let (a, b) = (profile[w[0]], profile[w[1]]);
         // Walking outward→inward: a is outside the fan, b is further in.
-        let crossed = if from_high { b.1 <= level && a.1 > level } else { b.1 >= level && a.1 < level };
+        let crossed = if from_high {
+            b.1 <= level && a.1 > level
+        } else {
+            b.1 >= level && a.1 < level
+        };
         if crossed {
             let (qa, qb) = (a.1, b.1);
             if (qb - qa).abs() < 1e-300 {
@@ -358,7 +414,13 @@ fn main() {
         y_edges: None,
         z_edges: None,
     };
-    let inflow = || SupersonicInflow { rho: RHO_INF, u: u_inf, v: w_inf, w: 0.0, p: P_INF };
+    let inflow = || SupersonicInflow {
+        rho: RHO_INF,
+        u: u_inf,
+        v: w_inf,
+        w: 0.0,
+        p: P_INF,
+    };
     let bcs = BoundaryRegistry::default()
         // Entirely upstream of the leading characteristic: exact.
         .with(BoundarySide::XLo, inflow())
@@ -372,7 +434,14 @@ fn main() {
     println!(
         "bench_prandtl_meyer  label={}  kind={}  M1={}  theta={} deg  nx={} ny={}  ({} cells)  \
          limiter={:?}",
-        case.label, case.kind, case.mach, case.theta_deg, case.nx, ny, case.nx * ny, case.limiter
+        case.label,
+        case.kind,
+        case.mach,
+        case.theta_deg,
+        case.nx,
+        ny,
+        case.nx * ny,
+        case.limiter
     );
     println!(
         "  exact: M2 = {:.6}  p2/p1 = {:.6}  rho2/rho1 = {:.6}  T2/T1 = {:.6}",
@@ -422,7 +491,10 @@ fn main() {
     let t_ft = LX / u_inf;
     let r_core = 8.0 * dx;
     let t_start = Instant::now();
-    let n_total = app.get_resource_ref::<UniformMesh>().unwrap().n_cells_total();
+    let n_total = app
+        .get_resource_ref::<UniformMesh>()
+        .unwrap()
+        .n_cells_total();
     let mut rho_prev: Vec<f64> = vec![0.0; n_total];
     {
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -518,7 +590,12 @@ fn main() {
         let ss = app.get_resource_ref::<SolverState>().unwrap();
         (ss.step, ss.time)
     };
-    history.push((final_step, final_time, resid_all / r0_all, resid_core / r0_core));
+    history.push((
+        final_step,
+        final_time,
+        resid_all / r0_all,
+        resid_core / r0_core,
+    ));
     println!(
         "  stopped: {stop_reason} after {final_step} steps, t = {:.4e} s ({:.2} ft), \
          resid_core/0 = {:.3e}, resid_all/0 = {:.3e}, {wall_secs:.1} s wall",
@@ -609,7 +686,11 @@ fn main() {
         .copied()
         .filter(|s| s.phi <= fan.phi_trail - PLATEAU_GAP * width)
         .collect();
-    assert!(up.len() >= 20, "upstream plateau window holds only {} cells", up.len());
+    assert!(
+        up.len() >= 20,
+        "upstream plateau window holds only {} cells",
+        up.len()
+    );
     assert!(
         dn.len() >= 20,
         "downstream plateau window holds only {} cells — the uniform wedge below \
@@ -646,8 +727,10 @@ fn main() {
     // hidden: see `chars.*.bias_deg` in the JSON.
     let n_bins = (samples.len() / 40).clamp(24, 600);
     let bins = bin_by_phi(&samples, n_bins);
-    let q_meas: Vec<(f64, f64)> =
-        bins.iter().map(|b| (b.phi, (b.p - p_dn) / (p_up - p_dn))).collect();
+    let q_meas: Vec<(f64, f64)> = bins
+        .iter()
+        .map(|b| (b.phi, (b.p - p_dn) / (p_up - p_dn)))
+        .collect();
     let q_exact: Vec<(f64, f64)> = bins
         .iter()
         .map(|b| (b.phi, (b.p_ex - fan.p2_over_p1) / (1.0 - fan.p2_over_p1)))
@@ -686,8 +769,11 @@ fn main() {
     let mut rays: Vec<Ray> = Vec::new();
     for &xi in RAY_XI.iter() {
         let phi_k = fan.phi_of_xi(xi);
-        let band: Vec<Sample> =
-            samples.iter().copied().filter(|s| (s.phi - phi_k).abs() <= ray_half).collect();
+        let band: Vec<Sample> = samples
+            .iter()
+            .copied()
+            .filter(|s| (s.phi - phi_k).abs() <= ray_half)
+            .collect();
         assert!(
             band.len() >= 15,
             "ray xi = {xi} (phi = {:.3} deg) holds only {} cells",
@@ -724,7 +810,11 @@ fn main() {
         .filter(|s| s.phi >= fan.phi_trail && s.phi <= fan.phi_lead)
         .map(|s| s.ds_over_cv)
         .collect();
-    assert!(in_fan.len() >= 50, "only {} cells inside the fan", in_fan.len());
+    assert!(
+        in_fan.len() >= 50,
+        "only {} cells inside the fan",
+        in_fan.len()
+    );
     let stat = |v: &[f64]| {
         let n = v.len() as f64;
         (
@@ -1154,7 +1244,11 @@ mod tests {
         // Plateaus, exactly as `main` measures them.
         let w = fan.width();
         let pick = |f: &dyn Fn(&Sample) -> bool| -> f64 {
-            let v: Vec<f64> = samples.iter().filter(|s| f(s)).map(|s| s.p_over_p1).collect();
+            let v: Vec<f64> = samples
+                .iter()
+                .filter(|s| f(s))
+                .map(|s| s.p_over_p1)
+                .collect();
             assert!(!v.is_empty());
             mean(&v)
         };
@@ -1162,8 +1256,10 @@ mod tests {
             s.phi >= fan.phi_lead + PLATEAU_GAP * w && s.phi <= fan.phi_lead + PLATEAU_SPAN * w
         });
         let p_dn = pick(&|s: &Sample| s.phi <= fan.phi_trail - PLATEAU_GAP * w);
-        let q_meas: Vec<(f64, f64)> =
-            bins.iter().map(|b| (b.phi, (b.p - p_dn) / (p_up - p_dn))).collect();
+        let q_meas: Vec<(f64, f64)> = bins
+            .iter()
+            .map(|b| (b.phi, (b.p - p_dn) / (p_up - p_dn)))
+            .collect();
         let q_ex: Vec<(f64, f64)> = bins
             .iter()
             .map(|b| (b.phi, (b.p_ex - fan.p2_over_p1) / (1.0 - fan.p2_over_p1)))
@@ -1175,8 +1271,10 @@ mod tests {
                 crossing(&q_meas, 1.0 - eps, true).unwrap(),
                 crossing(&q_ex, 1.0 - eps, true).unwrap(),
             );
-            let (tm, tr) =
-                (crossing(&q_meas, eps, false).unwrap(), crossing(&q_ex, eps, false).unwrap());
+            let (tm, tr) = (
+                crossing(&q_meas, eps, false).unwrap(),
+                crossing(&q_ex, eps, false).unwrap(),
+            );
             lead.push((lm, lr, lm - lr));
             trail.push((tm, tr, tm - tr));
         }
@@ -1194,11 +1292,21 @@ mod tests {
         let samples = synthetic(&fan, 0.0, 6000);
         let (lead, trail) = extract(&fan, &samples);
         for (i, eps) in EDGE_EPS.iter().enumerate() {
-            assert!(lead[i].2.abs() < 1e-12, "eps {eps}: lead err {}", lead[i].2.to_degrees());
-            assert!(trail[i].2.abs() < 1e-12, "eps {eps}: trail err {}", trail[i].2.to_degrees());
+            assert!(
+                lead[i].2.abs() < 1e-12,
+                "eps {eps}: lead err {}",
+                lead[i].2.to_degrees()
+            );
+            assert!(
+                trail[i].2.abs() < 1e-12,
+                "eps {eps}: trail err {}",
+                trail[i].2.to_degrees()
+            );
         }
         // And the exact solution carries no entropy through the chain.
-        let worst = samples.iter().fold(0.0f64, |a, s| a.max(s.ds_over_cv.abs()));
+        let worst = samples
+            .iter()
+            .fold(0.0f64, |a, s| a.max(s.ds_over_cv.abs()));
         assert!(worst < 1e-13, "ds/cv = {worst}");
     }
 
@@ -1215,8 +1323,14 @@ mod tests {
         // eps = 0.02 is the gated threshold (EDGE_EPS[0]).
         let lead_bias = (lead[0].1 - fan.phi_lead).to_degrees();
         let trail_bias = (trail[0].1 - fan.phi_trail).to_degrees();
-        assert!(lead_bias < -0.2 && lead_bias > -5.0, "lead bias {lead_bias} deg");
-        assert!(trail_bias > 0.2 && trail_bias < 5.0, "trail bias {trail_bias} deg");
+        assert!(
+            lead_bias < -0.2 && lead_bias > -5.0,
+            "lead bias {lead_bias} deg"
+        );
+        assert!(
+            trail_bias > 0.2 && trail_bias < 5.0,
+            "trail bias {trail_bias} deg"
+        );
     }
 
     /// With the bias removed, symmetric smearing of the fan edge — the thing a
@@ -1236,7 +1350,10 @@ mod tests {
                 "sigma {sigma_deg} deg: bias-free error {worst} deg exceeds the smearing width"
             );
             if i > 0 {
-                assert!(worst < prev, "error did not fall when sigma halved: {worst} vs {prev}");
+                assert!(
+                    worst < prev,
+                    "error did not fall when sigma halved: {worst} vs {prev}"
+                );
             }
             prev = worst;
         }

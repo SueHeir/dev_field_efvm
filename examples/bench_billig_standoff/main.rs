@@ -163,7 +163,13 @@ struct GridCfg {
 
 impl Default for GridCfg {
     fn default() -> Self {
-        Self { cells_per_radius: 20, x_lo: -4.0, x_hi: 2.0, y_half: 3.0, ng: 2 }
+        Self {
+            cells_per_radius: 20,
+            x_lo: -4.0,
+            x_hi: 2.0,
+            y_half: 3.0,
+            ng: 2,
+        }
     }
 }
 
@@ -189,7 +195,11 @@ struct FlowCfg {
 
 impl Default for FlowCfg {
     fn default() -> Self {
-        Self { mach: 6.0, p_inf: 1000.0, t_inf: 250.0 }
+        Self {
+            mach: 6.0,
+            p_inf: 1000.0,
+            t_inf: 250.0,
+        }
     }
 }
 
@@ -210,7 +220,12 @@ struct SchemeCfg {
 
 impl Default for SchemeCfg {
     fn default() -> Self {
-        Self { flux: "hllc".into(), muscl: false, limiter: "minmod".into(), cfl: 0.4 }
+        Self {
+            flux: "hllc".into(),
+            muscl: false,
+            limiter: "minmod".into(),
+            cfl: 0.4,
+        }
     }
 }
 
@@ -300,7 +315,11 @@ struct OutputCfg {
 
 impl Default for OutputCfg {
     fn default() -> Self {
-        Self { dir: "results".into(), tag: "case".into(), write_history: true }
+        Self {
+            dir: "results".into(),
+            tag: "case".into(),
+            write_history: true,
+        }
     }
 }
 
@@ -352,14 +371,20 @@ fn locate_gradient_max(
     }
     let (gm, gp) = (grad(i - 1), grad(i + 1));
     let den = gm - 2.0 * g + gp;
-    let shift = if den < 0.0 { (0.5 * (gm - gp) / den).clamp(-0.5, 0.5) } else { 0.0 };
+    let shift = if den < 0.0 {
+        (0.5 * (gm - gp) / den).clamp(-0.5, 0.5)
+    } else {
+        0.0
+    };
     Some((xs[i] + shift * dx, g))
 }
 
 /// Cell-centre x coordinates of the `k = 0`, `j = 0` interior row.
 fn row_x_coords<M: StructuredMesh + FvMesh>(mesh: &M) -> Vec<f64> {
     let [ni, _, _] = mesh.dims();
-    (0..ni).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect()
+    (0..ni)
+        .map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0])
+        .collect()
 }
 
 /// Cell-centre y coordinate of interior row `j`.
@@ -378,8 +403,11 @@ fn row_density<M: StructuredMesh>(mesh: &M, state: &CfdState, j: usize) -> Vec<f
 /// downstream of `−0.25 R`, so the shoulder expansion cannot be mistaken for the
 /// bow shock.
 fn search_x_max(y: f64, radius: f64, dx: f64) -> f64 {
-    let x_body =
-        if y.abs() < radius { -(radius * radius - y * y).sqrt() } else { 0.0 };
+    let x_body = if y.abs() < radius {
+        -(radius * radius - y * y).sqrt()
+    } else {
+        0.0
+    };
     (x_body - 1.5 * dx).min(-0.25 * radius)
 }
 
@@ -503,7 +531,13 @@ fn scan_row_fits<M: StructuredMesh + FvMesh>(
         } else {
             f64::NAN
         };
-        fits.push(RowFit { y, x_s, w_cells, rho_pre, rho_post });
+        fits.push(RowFit {
+            y,
+            x_s,
+            w_cells,
+            rho_pre,
+            rho_post,
+        });
     }
     fits
 }
@@ -652,9 +686,7 @@ fn derive_quantisation_floor(
     let Some(c) = fit_even_quartic(&pts) else {
         return out;
     };
-    out.slope_at_band = (2.0 * c[1] * band * radius
-        + 4.0 * c[2] * (band * radius).powi(3))
-    .abs();
+    out.slope_at_band = (2.0 * c[1] * band * radius + 4.0 * c[2] * (band * radius).powi(3)).abs();
 
     // the thickness scale, measured
     let mut ws: Vec<f64> = fits
@@ -677,7 +709,11 @@ fn derive_quantisation_floor(
             syn.push(None);
             continue;
         }
-        let w = if f.w_cells.is_finite() && f.w_cells > 0.0 { f.w_cells } else { w_med } * dx;
+        let w = if f.w_cells.is_finite() && f.w_cells > 0.0 {
+            f.w_cells
+        } else {
+            w_med
+        } * dx;
         let (rho_pre, rho_post) = (f.rho_pre, f.rho_post);
         if !(rho_pre.is_finite() && rho_post.is_finite() && rho_post > rho_pre) {
             syn.push(None);
@@ -739,7 +775,7 @@ fn linfit(x: &[f64], y: &[f64]) -> (f64, f64) {
         return (sy / n, 0.0);
     }
     let slope = (n * sxy - sx * sy) / den;
-    (( sy - slope * sx) / n, slope)
+    ((sy - slope * sx) / n, slope)
 }
 
 // ─── Main ────────────────────────────────────────────────────────────────────
@@ -809,8 +845,9 @@ fn main() {
     let rho_inf = flow.p_inf / (R_GAS * flow.t_inf);
     let a_inf = (eos.gamma * R_GAS * flow.t_inf).sqrt();
     let u_inf = flow.mach * a_inf;
-    let freestream =
-        eos.prim_to_cons(&PrimVar::new(rho_inf, u_inf, 0.0, 0.0, flow.p_inf, flow.t_inf));
+    let freestream = eos.prim_to_cons(&PrimVar::new(
+        rho_inf, u_inf, 0.0, 0.0, flow.p_inf, flow.t_inf,
+    ));
     let init = move |_x: Vec3| freestream;
 
     // Detection floor: a one-sided density rise of 0.1 ρ∞ per cell. At this
@@ -827,7 +864,13 @@ fn main() {
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SupersonicInflow { rho: rho_inf, u: u_inf, v: 0.0, w: 0.0, p: flow.p_inf },
+            SupersonicInflow {
+                rho: rho_inf,
+                u: u_inf,
+                v: 0.0,
+                w: 0.0,
+                p: flow.p_inf,
+            },
         )
         .with(BoundarySide::XHi, SupersonicOutflow)
         .with_axis(1, SupersonicOutflow) // transverse: zero-gradient, shock exits
@@ -839,7 +882,10 @@ fn main() {
         viscous: false, // perfect-gas Euler: this rung is inviscid by construction
     };
 
-    let cyl = Cylinder { center_xy: [0.0, 0.0], radius };
+    let cyl = Cylinder {
+        center_xy: [0.0, 0.0],
+        radius,
+    };
 
     let mut app = App::new();
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
@@ -888,7 +934,11 @@ fn main() {
     let scheme_name = format!(
         "{}{}",
         scheme.flux,
-        if scheme.muscl { format!("+muscl-{}", scheme.limiter) } else { "+fo".into() }
+        if scheme.muscl {
+            format!("+muscl-{}", scheme.limiter)
+        } else {
+            "+fo".into()
+        }
     );
     let billig_delta = billig_delta_over_r(flow.mach);
 
@@ -907,7 +957,10 @@ fn main() {
 
     println!("# Billig (1967) bow-shock standoff — 2-D cylinder, ghost-cell IBM");
     println!("# host           = {host}");
-    println!("# arch           = {}   target = {target}", std::env::consts::ARCH);
+    println!(
+        "# arch           = {}   target = {target}",
+        std::env::consts::ARCH
+    );
     println!("# tag            = {}", out.tag);
     println!("# scheme         = {scheme_name}   CFL = {}", scheme.cfl);
     println!(
@@ -961,7 +1014,10 @@ fn main() {
         }
         (xs, ys_all, j_p1, j_m1, base_cells, fluid_cells)
     };
-    assert!(!base_cells.is_empty(), "base-pressure region is empty — check the domain");
+    assert!(
+        !base_cells.is_empty(),
+        "base-pressure region is empty — check the domain"
+    );
 
     // ── march to steady ─────────────────────────────────────────────────────
     let mut history: Vec<Sample> = Vec::new();
@@ -999,7 +1055,7 @@ fn main() {
         }
         if step % run.sample_every != 0 {
             if step >= run.max_steps {
-                    break;
+                break;
             }
             continue;
         }
@@ -1016,7 +1072,10 @@ fn main() {
                     .map(|(x, _)| x / radius)
                     .unwrap_or(f64::NAN)
             };
-            let p_base = base_cells.iter().map(|&i| eos.pressure(&state.u[i])).sum::<f64>()
+            let p_base = base_cells
+                .iter()
+                .map(|&i| eos.pressure(&state.u[i]))
+                .sum::<f64>()
                 / base_cells.len() as f64
                 / flow.p_inf;
             let rho_now: Vec<f64> = fluid_cells.iter().map(|&i| state.u[i].rho).collect();
@@ -1044,7 +1103,7 @@ fn main() {
 
         let Some(delta_r) = delta_r else {
             if step >= run.max_steps {
-                    break;
+                break;
             }
             continue; // shock not yet formed / not in the window
         };
@@ -1058,14 +1117,22 @@ fn main() {
             let mean = window.iter().sum::<f64>() / window.len() as f64;
             let hi = window.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
             let lo = window.iter().cloned().fold(f64::INFINITY, f64::min);
-            ptp_rel = if mean.abs() > 0.0 { (hi - lo) / mean.abs() } else { f64::INFINITY };
+            ptp_rel = if mean.abs() > 0.0 {
+                (hi - lo) / mean.abs()
+            } else {
+                f64::INFINITY
+            };
             // Split the window's variation into a trend part and a residual
             // part. A monotonically settling transient is nearly all trend; a
             // limit cycle is nearly all residual. The old gate saw only their
             // sum, so it could not tell "needs longer" from "will never settle".
             let (a, b) = linfit(&window_step, &window);
             let span = window_step[window.len() - 1] - window_step[0];
-            drift_rel = if mean.abs() > 0.0 { (b * span).abs() / mean.abs() } else { f64::INFINITY };
+            drift_rel = if mean.abs() > 0.0 {
+                (b * span).abs() / mean.abs()
+            } else {
+                f64::INFINITY
+            };
             let mut rhi = f64::NEG_INFINITY;
             let mut rlo = f64::INFINITY;
             for (s, v) in window_step.iter().zip(&window) {
@@ -1073,7 +1140,11 @@ fn main() {
                 rhi = rhi.max(r);
                 rlo = rlo.min(r);
             }
-            osc_rel = if mean.abs() > 0.0 { (rhi - rlo) / mean.abs() } else { f64::INFINITY };
+            osc_rel = if mean.abs() > 0.0 {
+                (rhi - rlo) / mean.abs()
+            } else {
+                f64::INFINITY
+            };
         }
         history.push(Sample {
             step,
@@ -1165,8 +1236,7 @@ fn main() {
 
     // The roughness tolerance, measured rather than assumed. See
     // `derive_quantisation_floor`.
-    let qf =
-        derive_quantisation_floor(&fits, &xs, radius, dx, diag.roughness_band, g_min);
+    let qf = derive_quantisation_floor(&fits, &xs, radius, dx, diag.roughness_band, g_min);
     // `qf.rough_cells` is the SAME reduction evaluated on a front that is smooth
     // by construction, so it already contains the quartic's own curvature term
     // (`qf.geom_rough_cells`, ~0.03 cells). Adding that term again would widen
@@ -1226,8 +1296,14 @@ fn main() {
     println!("#");
     println!("# ── case result ────────────────────────────────────────");
     println!("# host / target      : {host} / {target}");
-    println!("# steps run          : {last_step}  (max {})", run.max_steps);
-    println!("# wall time          : {wall_s:.1} s  (cap {:.0} s)", run.max_wall_s);
+    println!(
+        "# steps run          : {last_step}  (max {})",
+        run.max_steps
+    );
+    println!(
+        "# wall time          : {wall_s:.1} s  (cap {:.0} s)",
+        run.max_wall_s
+    );
     println!("# stop reason        : {stop_reason}");
     println!(
         "# steady             : {steady}   (ptp_rel {ptp_rel:.3e} vs tol {:.3e}; \
@@ -1263,7 +1339,10 @@ fn main() {
          (derived tol {rough_tol:.4} = {:.1}x the MEASURED floor {:.4})",
         diag.carbuncle_rough_margin, qf.rough_cells
     );
-    println!("# carbuncle asym     : {asym_cells:.3} cells (tol {:.3})", diag.carbuncle_asym_tol);
+    println!(
+        "# carbuncle asym     : {asym_cells:.3} cells (tol {:.3})",
+        diag.carbuncle_asym_tol
+    );
     println!("# front position at the symmetry stations (raw; compared to nothing):");
     println!("#   y/R(req)   y/R(row)   x_s/R(meas)");
     for st in &stations {
@@ -1271,7 +1350,12 @@ fn main() {
             let yreq = if y >= 0.0 { st.y_req } else { -st.y_req };
             match x {
                 Some(x) => {
-                    println!("#   {:>+8.3}   {:>+8.4}   {:>11.5}", yreq, y / radius, x / radius)
+                    println!(
+                        "#   {:>+8.3}   {:>+8.4}   {:>11.5}",
+                        yreq,
+                        y / radius,
+                        x / radius
+                    )
                 }
                 None => {
                     println!("#   {:>+8.3}   {:>+8.4}   {:>11}", yreq, y / radius, "none")
@@ -1279,9 +1363,19 @@ fn main() {
             }
         }
     }
-    println!("CASE-STATUS: {}", if steady { "STEADY" } else { "UNSTEADY" });
+    println!(
+        "CASE-STATUS: {}",
+        if steady { "STEADY" } else { "UNSTEADY" }
+    );
     println!("CASE-STOP: {stop_reason}");
-    println!("CARBUNCLE: {}", if carbuncle_suspect { "SUSPECT" } else { "CLEAN" });
+    println!(
+        "CARBUNCLE: {}",
+        if carbuncle_suspect {
+            "SUSPECT"
+        } else {
+            "CLEAN"
+        }
+    );
 
     // ── CSV + JSON output ───────────────────────────────────────────────────
     let dir = std::path::Path::new(&out.dir);
@@ -1399,14 +1493,23 @@ fn main() {
     let shape_path = dir.join(format!("shape_{}.csv", out.tag));
     let mut f = std::fs::File::create(&shape_path)
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", shape_path.display()));
-    writeln!(f, "# host={host} target={target} tag={} stop_reason={stop_reason}", out.tag).unwrap();
+    writeln!(
+        f,
+        "# host={host} target={target} tag={} stop_reason={stop_reason}",
+        out.tag
+    )
+    .unwrap();
     writeln!(f, "y_over_r,xs_over_r,w_cells").unwrap();
     for (j, &y) in ys.iter().enumerate() {
         match front[j] {
-            Some(x) => {
-                writeln!(f, "{:.9e},{:.9e},{:.6e}", y / radius, x / radius, fits[j].w_cells)
-                    .unwrap()
-            }
+            Some(x) => writeln!(
+                f,
+                "{:.9e},{:.9e},{:.6e}",
+                y / radius,
+                x / radius,
+                fits[j].w_cells
+            )
+            .unwrap(),
             None => writeln!(f, "{:.9e},nan,nan", y / radius).unwrap(),
         }
     }
@@ -1416,8 +1519,12 @@ fn main() {
         let hist_path = dir.join(format!("history_{}.csv", out.tag));
         let mut f = std::fs::File::create(&hist_path)
             .unwrap_or_else(|e| panic!("cannot write {}: {e}", hist_path.display()));
-        writeln!(f, "# host={host} target={target} tag={} stop_reason={stop_reason}", out.tag)
-            .unwrap();
+        writeln!(
+            f,
+            "# host={host} target={target} tag={} stop_reason={stop_reason}",
+            out.tag
+        )
+        .unwrap();
         writeln!(
             f,
             "step,sim_time,flowthroughs,delta_over_r,xs_p1_over_r,xs_m1_over_r,\

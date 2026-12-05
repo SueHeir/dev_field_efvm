@@ -88,17 +88,19 @@
 //!     --mach 20 --cells-per-d 40 --flux hllc --out out/cyl_m20_n40_hllc
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use cfd_boundary::{
+    BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
+};
 use cfd_eos::gasdynamics::{normal_shock_p_ratio, pitot_over_pinf};
 use cfd_eos::{Eos, IdealGas};
 use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
-use cfd_solver::{
-    FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
-    SolverState,
-};
 use cfd_output::{
     capture_movie_frame, finish_movie, fluid_density, DensityResidualMonitor, MovieConfig,
     MovieField, MovieMeta, MovieWriterPlugin,
+};
+use cfd_solver::{
+    FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
+    SolverState,
 };
 use cfd_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
@@ -254,12 +256,24 @@ fn main() {
 
     println!("# Hypersonic cylinder carbuncle gate");
     println!("# reference: Kitamura, Roe & Ismail, AIAA J 47(1):44-53 (2009), doi:10.2514/1.33735");
-    println!("#            grading scale via Kitamura's author-hosted 2016 C&F preprint (see README)");
-    println!("# flux = {}   M_inf = {mach}   gamma = {gamma}   inviscid", scheme.label());
+    println!(
+        "#            grading scale via Kitamura's author-hosted 2016 C&F preprint (see README)"
+    );
+    println!(
+        "# flux = {}   M_inf = {mach}   gamma = {gamma}   inviscid",
+        scheme.label()
+    );
     println!("# D = {d}   R = {radius}   cells/D = {n}   dx = {dx:.6}");
-    println!("# grid = {nx} x {ny} x 1   x in [{x_lo}, {x_hi}]   y in [{:.6}, {:.6}]", -y_half, y_half);
+    println!(
+        "# grid = {nx} x {ny} x 1   x in [{x_lo}, {x_hi}]   y in [{:.6}, {:.6}]",
+        -y_half, y_half
+    );
     println!("# freestream: rho = {rho_inf}  p = {p_inf:.6}  a = {a_inf:.6}  u = {u_inf:.6}");
-    println!("# normal-shock p2/p_inf = {:.4}   pitot p_t2/p_inf = {:.4}", p2_normal / p_inf, p_pitot / p_inf);
+    println!(
+        "# normal-shock p2/p_inf = {:.4}   pitot p_t2/p_inf = {:.4}",
+        p2_normal / p_inf,
+        p_pitot / p_inf
+    );
     println!("# steps = {steps} (SSP-RK3, CFL {cfl})");
     println!("# PASS BAND (fixed before running):");
     println!("#   C1 stagnation-line non-monotonicity N = max(-dp)+ / p_t2 <= {band_mono}");
@@ -272,11 +286,20 @@ fn main() {
         viscous: false,
     };
 
-    let cyl = Cylinder { center_xy: [0.0, 0.0], radius };
+    let cyl = Cylinder {
+        center_xy: [0.0, 0.0],
+        radius,
+    };
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SupersonicInflow { rho: rho_inf, u: u_inf, v: 0.0, w: 0.0, p: p_inf },
+            SupersonicInflow {
+                rho: rho_inf,
+                u: u_inf,
+                v: 0.0,
+                w: 0.0,
+                p: p_inf,
+            },
         )
         // Downstream and lateral boundaries sit in supersonic flow, so
         // zero-gradient extrapolation convects disturbances out.
@@ -558,12 +581,19 @@ fn main() {
     println!("# stagnation row j = {j_stag} at y = {y_stag:.3e} (want 0)");
     println!(
         "# C1 non-monotonicity N = {nonmono:.5}  (band {band_mono})  worst near x = {}",
-        if nonmono_x.is_nan() { "none (profile monotone)".to_string() } else { format!("{nonmono_x:.4}") }
+        if nonmono_x.is_nan() {
+            "none (profile monotone)".to_string()
+        } else {
+            format!("{nonmono_x:.4}")
+        }
     );
     println!(
         "# C2 nose protrusion  P = {protrusion:.3} cells  (band {band_spike})  at y = {protrusion_y:.4}"
     );
-    println!("#    off-nose parabolic fit: x_s = {fit_a:.5} + {fit_b:.5}*y^2  ({} pts)", fit_pts.len());
+    println!(
+        "#    off-nose parabolic fit: x_s = {fit_a:.5} + {fit_b:.5}*y^2  ({} pts)",
+        fit_pts.len()
+    );
     println!("# front asymmetry (reported): {asym:.3} cells");
     match standoff {
         Some(s) => println!(
@@ -572,7 +602,10 @@ fn main() {
         ),
         None => println!("# standoff (reported): no front located on the stagnation row"),
     }
-    println!("# density-residual reduction (reported): {orders:.2} orders over {} samples", resid.len());
+    println!(
+        "# density-residual reduction (reported): {orders:.2} orders over {} samples",
+        resid.len()
+    );
     if let Some(s) = nonphysical_at {
         println!("# NOTE: state went non-physical by step {s}");
     }
@@ -596,8 +629,7 @@ fn main() {
         }
         std::fs::write(format!("{out_prefix}_front.csv"), s).expect("write front csv");
 
-        std::fs::write(format!("{out_prefix}_resid.csv"), resid.to_csv())
-            .expect("write resid csv");
+        std::fs::write(format!("{out_prefix}_resid.csv"), resid.to_csv()).expect("write resid csv");
 
         // A coarse pressure field for the carbuncle plots (fluid cells only).
         let mut s = String::from("x,y,p_over_pinf\n");
@@ -650,7 +682,11 @@ fn main() {
     // to re-run a case.
     if !json_path.is_empty() {
         let fin = |v: f64| -> String {
-            if v.is_finite() { format!("{v:.9e}") } else { "null".into() }
+            if v.is_finite() {
+                format!("{v:.9e}")
+            } else {
+                "null".into()
+            }
         };
         let mut j = String::new();
         j.push_str("{\n");
@@ -666,33 +702,56 @@ fn main() {
         j.push_str(&format!("  \"max_seconds\": {max_seconds},\n"));
         j.push_str(&format!("  \"steps_requested\": {steps},\n"));
         j.push_str(&format!("  \"steps_done\": {last_step},\n"));
-        j.push_str(&format!("  \"nx\": {ni}, \"ny\": {nj}, \"dx\": {dx:.9e},\n"));
+        j.push_str(&format!(
+            "  \"nx\": {ni}, \"ny\": {nj}, \"dx\": {dx:.9e},\n"
+        ));
         j.push_str(&format!("  \"radius\": {radius},\n"));
         j.push_str(&format!("  \"gamma\": {gamma}, \"cfl\": {cfl},\n"));
-        j.push_str(&format!("  \"p_inf\": {p_inf:.9e}, \"rho_inf\": {rho_inf},\n"));
-        j.push_str(&format!("  \"p_pitot_over_pinf\": {:.9e},\n", p_pitot / p_inf));
-        j.push_str(&format!("  \"p_trigger_over_pinf\": {:.9e},\n", p_trigger / p_inf));
-        j.push_str(&format!("  \"band_mono\": {band_mono}, \"band_spike\": {band_spike},\n"));
+        j.push_str(&format!(
+            "  \"p_inf\": {p_inf:.9e}, \"rho_inf\": {rho_inf},\n"
+        ));
+        j.push_str(&format!(
+            "  \"p_pitot_over_pinf\": {:.9e},\n",
+            p_pitot / p_inf
+        ));
+        j.push_str(&format!(
+            "  \"p_trigger_over_pinf\": {:.9e},\n",
+            p_trigger / p_inf
+        ));
+        j.push_str(&format!(
+            "  \"band_mono\": {band_mono}, \"band_spike\": {band_spike},\n"
+        ));
         j.push_str(&format!("  \"N\": {},\n", fin(nonmono)));
         j.push_str(&format!("  \"P\": {},\n", fin(protrusion)));
         j.push_str(&format!("  \"P_at_y\": {},\n", fin(protrusion_y)));
         j.push_str(&format!("  \"N_at_x\": {},\n", fin(nonmono_x)));
-        j.push_str(&format!("  \"fit_a\": {}, \"fit_b\": {},\n", fin(fit_a), fin(fit_b)));
+        j.push_str(&format!(
+            "  \"fit_a\": {}, \"fit_b\": {},\n",
+            fin(fit_a),
+            fin(fit_b)
+        ));
         j.push_str(&format!("  \"fit_points\": {},\n", fit_pts.len()));
         j.push_str(&format!("  \"asymmetry_cells\": {},\n", fin(asym)));
         j.push_str(&format!("  \"resid_orders\": {},\n", fin(orders)));
         j.push_str(&format!(
             "  \"standoff\": {},\n",
-            standoff.map(|v| format!("{v:.9e}")).unwrap_or_else(|| "null".into())
+            standoff
+                .map(|v| format!("{v:.9e}"))
+                .unwrap_or_else(|| "null".into())
         ));
         j.push_str(&format!("  \"billig_standoff\": {billig_standoff:.9e},\n"));
         j.push_str(&format!(
             "  \"nonphysical_at\": {},\n",
-            nonphysical_at.map(|s| s.to_string()).unwrap_or_else(|| "null".into())
+            nonphysical_at
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "null".into())
         ));
         j.push_str(&format!(
             "  \"p_wall_over_pinf\": {},\n",
-            stag_profile.last().map(|t| format!("{:.9e}", t.1)).unwrap_or_else(|| "null".into())
+            stag_profile
+                .last()
+                .map(|t| format!("{:.9e}", t.1))
+                .unwrap_or_else(|| "null".into())
         ));
         j.push_str(&format!(
             "  \"host\": \"{}\",\n",

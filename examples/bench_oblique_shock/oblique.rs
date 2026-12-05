@@ -195,14 +195,15 @@ pub fn oblique_exact(m1: f64, theta: f64, gamma: f64) -> Option<ObliqueExact> {
     let rho2_over_rho1 = ((gamma + 1.0) * mn1_sq) / ((gamma - 1.0) * mn1_sq + 2.0); // Eq. (2.3)
     let p2_over_p1 = 1.0 + 2.0 * gamma / (gamma + 1.0) * (mn1_sq - 1.0); // Eq. (2.1)
     let t2_over_t1 = p2_over_p1 / rho2_over_rho1; // Eq. (2.5) group, from p = ρRT
-    // M2 from the numbered equations only -- Eqs. (2.6) and (2.8) for the
-    // velocity vector, Eq. (2.5) group for T2/T1. This is the value the
-    // benchmark gates against, so the citation is load-bearing: a wrong
-    // Eq. (2.8) would move the gated number, not just a comment.
+                                                  // M2 from the numbered equations only -- Eqs. (2.6) and (2.8) for the
+                                                  // velocity vector, Eq. (2.5) group for T2/T1. This is the value the
+                                                  // benchmark gates against, so the citation is load-bearing: a wrong
+                                                  // Eq. (2.8) would move the gated number, not just a comment.
     let m2 = m2_from_velocity_components(m1, beta, gamma);
     // The classical route, kept as the cross-check value.
     // `tests::the_two_m2_routes_agree` requires these to agree to 1e-12.
-    let mn2 = ((1.0 + 0.5 * (gamma - 1.0) * mn1_sq) / (gamma * mn1_sq - 0.5 * (gamma - 1.0))).sqrt();
+    let mn2 =
+        ((1.0 + 0.5 * (gamma - 1.0) * mn1_sq) / (gamma * mn1_sq - 0.5 * (gamma - 1.0))).sqrt();
     let m2_rotation_route = mn2 / (beta - theta).sin();
     Some(ObliqueExact {
         beta,
@@ -271,7 +272,9 @@ mod tests {
         for m1 in [1.8f64, 2.0, 3.0, 5.0, 8.0] {
             for th_deg in [1.0f64, 5.0, 10.0, 15.0, 20.0] {
                 let theta = th_deg.to_radians();
-                let Some(e) = oblique_exact(m1, theta, G) else { continue };
+                let Some(e) = oblique_exact(m1, theta, G) else {
+                    continue;
+                };
                 assert!(
                     (e.m2 - e.m2_rotation_route).abs() < 1e-12,
                     "M={m1} th={th_deg}: Eq.(2.6)/(2.8) route {} vs rotation route {}",
@@ -299,10 +302,18 @@ mod tests {
     fn theta_max_matches_chart() {
         for (m, expect) in [(2.0, 22.97), (3.0, 34.07), (5.0, 41.12)] {
             let (_, tmax) = detachment(m, G);
-            assert!((deg(tmax) - expect).abs() < 0.05, "M={m}: theta_max = {}", deg(tmax));
+            assert!(
+                (deg(tmax) - expect).abs() < 0.05,
+                "M={m}: theta_max = {}",
+                deg(tmax)
+            );
         }
         let (_, tinf) = detachment(1.0e6, G);
-        assert!((deg(tinf) - 45.58).abs() < 0.05, "theta_max(inf) = {}", deg(tinf));
+        assert!(
+            (deg(tinf) - 45.58).abs() < 0.05,
+            "theta_max(inf) = {}",
+            deg(tinf)
+        );
     }
 
     /// At β = 90° the oblique relations must degenerate to the normal shock. For
@@ -410,9 +421,9 @@ mod tests {
                 a[r][3] = -f[r];
             }
             for col in 0..3 {
-                let piv = (col..3).max_by(|&i, &j| {
-                    a[i][col].abs().partial_cmp(&a[j][col].abs()).unwrap()
-                }).unwrap();
+                let piv = (col..3)
+                    .max_by(|&i, &j| a[i][col].abs().partial_cmp(&a[j][col].abs()).unwrap())
+                    .unwrap();
                 a.swap(col, piv);
                 assert!(a[col][col].abs() > 0.0, "singular Jacobian");
                 for r in 0..3 {
@@ -468,13 +479,7 @@ mod tests {
     /// closed form picks the guesses, so the *answer* still comes only from the
     /// residuals. If nothing converges to a compression the trivial root is
     /// returned, which is the correct answer for β <= μ.
-    fn jump_at_beta_numeric(
-        rho1: f64,
-        p1: f64,
-        v1: f64,
-        beta: f64,
-        gamma: f64,
-    ) -> (f64, f64, f64) {
+    fn jump_at_beta_numeric(rho1: f64, p1: f64, v1: f64, beta: f64, gamma: f64) -> (f64, f64, f64) {
         let un1 = v1 * beta.sin();
         let mut best: Option<[f64; 3]> = None;
         for (fr, fp) in [
@@ -526,7 +531,10 @@ mod tests {
                 // Bisect beta on the weak branch for delta(beta) == theta, using
                 // only the numeric jump.
                 let (mut lo, mut hi) = (mach_angle(m1) + 1e-6, closed.beta + 0.2);
-                assert!(delta_of_beta(lo) < theta, "weak branch does not bracket theta");
+                assert!(
+                    delta_of_beta(lo) < theta,
+                    "weak branch does not bracket theta"
+                );
                 for _ in 0..200 {
                     let mid = 0.5 * (lo + hi);
                     if delta_of_beta(mid) < theta {

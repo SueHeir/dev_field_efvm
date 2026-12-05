@@ -109,20 +109,24 @@ pub fn fitted_order(x: &[f64], y: &[f64]) -> f64 {
 /// `--flag value` lookup over `std::env::args`, with a default.
 pub fn arg_f64(name: &str, default: f64) -> f64 {
     arg_str(name).map_or(default, |s| {
-        s.parse().unwrap_or_else(|_| panic!("--{name} wants a number, got {s:?}"))
+        s.parse()
+            .unwrap_or_else(|_| panic!("--{name} wants a number, got {s:?}"))
     })
 }
 
 pub fn arg_usize(name: &str, default: usize) -> usize {
     arg_str(name).map_or(default, |s| {
-        s.parse().unwrap_or_else(|_| panic!("--{name} wants an integer, got {s:?}"))
+        s.parse()
+            .unwrap_or_else(|_| panic!("--{name} wants an integer, got {s:?}"))
     })
 }
 
 pub fn arg_str(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     let key = format!("--{name}");
-    args.iter().position(|a| a == &key).and_then(|i| args.get(i + 1).cloned())
+    args.iter()
+        .position(|a| a == &key)
+        .and_then(|i| args.get(i + 1).cloned())
 }
 
 pub fn has_flag(name: &str) -> bool {
@@ -148,7 +152,11 @@ pub fn provenance() -> String {
         host,
         std::env::consts::ARCH,
         std::env::consts::OS,
-        if cfg!(debug_assertions) { "debug" } else { "release" }
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
     )
 }
 

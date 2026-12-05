@@ -249,8 +249,25 @@ fn require_serial(app: &App, gate: &str) {
 
 // ─── Gate 1a: free-stream preservation on the uniform FIELD mesh ─────────────
 
+/// The case matrix gate 1a declares to `cfd_verify`.
+///
+/// Written out as a literal rather than generated from the `(scheme, bc)` array
+/// in the loop below, **deliberately**: a declaration derived from the same
+/// source as the loop cannot catch that source shrinking, which is the failure
+/// `expect_cases` exists for. These two lists have to be kept in agreement by
+/// hand, and the gate FAILs, naming the case, if they ever drift apart — which
+/// is the point. Changing the matrix is a two-line edit and a deliberate one.
+const FREESTREAM_UNIFORM_CASES: [&str; 6] = [
+    "hllc/periodic",
+    "rusanov/periodic",
+    "muscl-hllc-minmod/periodic",
+    "muscl-hllc-mc/periodic",
+    "hllc/transmissive",
+    "muscl-hllc-minmod/transmissive",
+];
+
 fn gate_freestream_uniform(out: &std::path::Path) -> bool {
-    let mut res = Results::new("freestream_uniform");
+    let mut res = Results::new("freestream_uniform").expect_cases(&FREESTREAM_UNIFORM_CASES);
     println!("── Gate 1a: free-stream preservation, uniform FIELD mesh ──");
     println!(
         "   32x32x8 cubic cells, h = 1/32, oblique U = (103, 71, 37) m/s, \
@@ -337,8 +354,20 @@ fn blob_ic(eos: IdealGas, extent: [f64; 3]) -> impl Fn(Vec3) -> ConsVar + Send +
     }
 }
 
+/// The case matrix gate 2 declares. A literal, for the reason given on
+/// [`FREESTREAM_UNIFORM_CASES`]: three schemes x two box kinds, in the order the
+/// nested loop below walks them.
+const CONSERVATION_CASES: [&str; 6] = [
+    "hllc/slipwall",
+    "hllc/periodic",
+    "rusanov/slipwall",
+    "rusanov/periodic",
+    "muscl-hllc-minmod/slipwall",
+    "muscl-hllc-minmod/periodic",
+];
+
 fn gate_conservation(out: &std::path::Path) -> bool {
-    let mut res = Results::new("conservation");
+    let mut res = Results::new("conservation").expect_cases(&CONSERVATION_CASES);
     println!("── Gate 2: discrete conservation in a closed box ──");
     println!(
         "   32x32x8 cubic cells, h = 1/32, off-centre smooth pressure blob (4x p, 3x rho), \
@@ -442,7 +471,8 @@ fn gate_conservation(out: &std::path::Path) -> bool {
 /// with `leak = 1e-13`, which is ~100x smaller than the smallest physically
 /// interesting leak and still two decades above the band after 1000 steps.
 fn gate_conservation_negative_control(out: &std::path::Path, leak: f64) -> bool {
-    let mut res = Results::new("conservation_negative_control");
+    let mut res =
+        Results::new("conservation_negative_control").expect_cases(&["hllc/slipwall+leak"]);
     println!("── Gate 2 negative control: a {leak:.0e}/step mass leak must FAIL ──");
 
     let eos = IdealGas::air();
@@ -656,8 +686,28 @@ mod mpi_gates {
         ForestMesh::new(grid)
     }
 
+    /// The case matrix gate 1b declares: two geometries x two fluxes, plus the
+    /// gate-level `all-cases` row that carries the cross-rank precondition. A
+    /// literal, for the reason given on `FREESTREAM_UNIFORM_CASES`.
+    ///
+    /// `all-cases` is listed because it is a case name like any other as far as
+    /// the sink is concerned: leaving it out would make the gate's own
+    /// gate-level row an *undeclared* case and FAIL the gate.
+    const FREESTREAM_AMR_CASES: [&str; 5] = [
+        "hllc/slab-2jump",
+        "rusanov/slab-2jump",
+        "hllc/checkerboard",
+        "rusanov/checkerboard",
+        "all-cases",
+    ];
+
     pub fn gate_freestream_amr(out: &std::path::Path) -> bool {
+        // Only rank 0 records rows (see below), so only rank 0 may declare the
+        // matrix: a declaration on a silent rank would report every case missing.
         let mut res = Results::new("freestream_amr");
+        if grass_mpi::world_rank() == 0 {
+            res = res.expect_cases(&FREESTREAM_AMR_CASES);
+        }
         let rank = grass_mpi::world_rank();
         let size = grass_mpi::world_size();
         if rank == 0 {
@@ -928,8 +978,13 @@ mod mpi_gates {
         std::fs::write(&path, text).expect("write vortex field dump");
 
         if rank == 0 {
-            let mut res = Results::new("vortex_ranks");
             let case = format!("np{size}");
+            // One case, and its name is the rank count, so this declaration is
+            // weaker than the other three: it cannot catch a *lost* case,
+            // because there is only ever one. What it does catch is a
+            // mislabelled one — a row written under `np2` by a run that is
+            // actually on 4 ranks.
+            let mut res = Results::new("vortex_ranks").expect_cases(&[case.as_str()]);
             res.note(&case, "l1_density_error", l1);
             res.note(&case, "final_time", final_t);
             res.note(&case, "cells_total", g_cells);

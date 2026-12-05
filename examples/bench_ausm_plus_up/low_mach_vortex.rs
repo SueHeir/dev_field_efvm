@@ -152,7 +152,10 @@ fn jnum(v: f64) -> String {
 }
 
 fn exact_cons(beta: f64, x: Vec3) -> ConsVar {
-    let eos = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let eos = IdealGas {
+        gamma: GAMMA,
+        r_gas: R_GAS,
+    };
     let (rho, vel, p) = exact_state(beta, x);
     let temp = p / (rho * R_GAS);
     eos.prim_to_cons(&PrimVar::new(rho, vel[0], vel[1], vel[2], p, temp))
@@ -179,7 +182,10 @@ fn main() {
     let t_final = t_frac * turnover;
 
     println!("# bench_ausm_plus_up / stationary low-Mach vortex");
-    println!("# scheme = {}   M_max = {mach}   n = {n}x{n}", scheme.label());
+    println!(
+        "# scheme = {}   M_max = {mach}   n = {n}x{n}",
+        scheme.label()
+    );
     println!(
         "# a_inf = {a_inf:.6}  v_max = {v_max:.6e}  beta = {beta:.6e}  \
          turnover = {turnover:.4}  t_final = {t_final:.4} ({t_frac} turnover)"
@@ -209,7 +215,10 @@ fn main() {
         .with(BoundarySide::YHi, SupersonicOutflow)
         .with_axis(2, SlipWall);
 
-    let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let gas = IdealGas {
+        gamma: GAMMA,
+        r_gas: R_GAS,
+    };
     let mut app = App::new();
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(ic))
@@ -339,7 +348,10 @@ fn main() {
     println!("# ── results ──");
     println!("e_v_normalised      = {e_v:.6e}   (L1 |v - v_exact| / v_max)");
     println!("e_rho               = {e_rho:.6e}");
-    println!("dp_numerical        = {dp_num:.6e}   dp_exact = {dp_exact:.6e}   ratio = {:.4}", dp_num / dp_exact);
+    println!(
+        "dp_numerical        = {dp_num:.6e}   dp_exact = {dp_exact:.6e}   ratio = {:.4}",
+        dp_num / dp_exact
+    );
     println!("min_rho             = {min_rho:.6e}   min_p = {min_p:.6e}");
     println!("steps               = {step_end}   t = {t_end:.6} / {t_final:.6}");
     println!("stop_reason         = {stop_reason}");

@@ -45,11 +45,11 @@ use cfd_ibm::{
     cd_clift_grace_weber, cd_schiller_naumann, GhostCellIbmPlugin, MarkerForce, SphereBody,
     SphereIbmPlugin, WallForce,
 };
+use cfd_output::{ResidualProbe, ResidualProbePlugin};
 use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, RkStage, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_output::{ResidualProbe, ResidualProbePlugin};
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,

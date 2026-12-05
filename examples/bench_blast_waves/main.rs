@@ -100,7 +100,11 @@ impl Config {
     fn load(path: &Path) -> Self {
         let text = std::fs::read_to_string(path)
             .unwrap_or_else(|e| panic!("cannot read config {}: {e}", path.display()));
-        Config { root: text.parse::<Value>().expect("config.toml is not valid TOML") }
+        Config {
+            root: text
+                .parse::<Value>()
+                .expect("config.toml is not valid TOML"),
+        }
     }
     fn at(&self, dotted: &str) -> &Value {
         let mut v = &self.root;
@@ -118,14 +122,20 @@ impl Config {
             .unwrap_or_else(|| panic!("config key `{dotted}` is not a number"))
     }
     fn i(&self, dotted: &str) -> usize {
-        self.at(dotted).as_integer().unwrap_or_else(|| panic!("`{dotted}` is not an integer"))
-            as usize
+        self.at(dotted)
+            .as_integer()
+            .unwrap_or_else(|| panic!("`{dotted}` is not an integer")) as usize
     }
     fn b(&self, dotted: &str) -> bool {
-        self.at(dotted).as_bool().unwrap_or_else(|| panic!("`{dotted}` is not a bool"))
+        self.at(dotted)
+            .as_bool()
+            .unwrap_or_else(|| panic!("`{dotted}` is not a bool"))
     }
     fn s(&self, dotted: &str) -> String {
-        self.at(dotted).as_str().unwrap_or_else(|| panic!("`{dotted}` is not a string")).to_owned()
+        self.at(dotted)
+            .as_str()
+            .unwrap_or_else(|| panic!("`{dotted}` is not a string"))
+            .to_owned()
     }
     fn ints(&self, dotted: &str) -> Vec<usize> {
         self.at(dotted)
@@ -152,7 +162,11 @@ impl Config {
             .as_array()
             .unwrap_or_else(|| panic!("`{dotted}` is not an array"))
             .iter()
-            .map(|v| v.as_str().expect("array element is not a string").to_owned())
+            .map(|v| {
+                v.as_str()
+                    .expect("array element is not a string")
+                    .to_owned()
+            })
             .collect()
     }
 }
@@ -215,14 +229,18 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         cfg.f("problem.pressure_middle"),
         cfg.f("problem.pressure_right"),
     );
-    let (xl, xr) = (cfg.f("problem.x_split_left"), cfg.f("problem.x_split_right"));
+    let (xl, xr) = (
+        cfg.f("problem.x_split_left"),
+        cfg.f("problem.x_split_right"),
+    );
     let (lo, hi) = (cfg.f("problem.domain_lo"), cfg.f("problem.domain_hi"));
     let t_ref = cfg.f("problem.t_reference");
     let cfl = cfg.f("run.cfl");
     assert!(cfg.b("run.land_exactly_on_t_reference"));
 
     // The three constant states. T is a pure diagnostic here (r_gas = 1).
-    let state_of = move |p: f64| gas.prim_to_cons(&PrimVar::new(rho0, u0, 0.0, 0.0, p, p / (rho0 * r_gas)));
+    let state_of =
+        move |p: f64| gas.prim_to_cons(&PrimVar::new(rho0, u0, 0.0, 0.0, p, p / (rho0 * r_gas)));
     let (s_l, s_m, s_r) = (state_of(pl), state_of(pm), state_of(pr));
     let init = move |x: Vec3| {
         if x[0] < xl {
@@ -263,16 +281,16 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
     match scheme {
         Scheme::Hllc1 => {
-            app.add_plugins(FastFluxPlugin::new(Hllc)).add_plugins(IntegratorPlugin::euler());
+            app.add_plugins(FastFluxPlugin::new(Hllc))
+                .add_plugins(IntegratorPlugin::euler());
         }
         Scheme::Rusanov1 => {
-            app.add_plugins(FastFluxPlugin::new(Rusanov)).add_plugins(IntegratorPlugin::euler());
+            app.add_plugins(FastFluxPlugin::new(Rusanov))
+                .add_plugins(IntegratorPlugin::euler());
         }
         Scheme::MusclRk3 => {
-            app.add_plugins(
-                MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::Minmod),
-            )
-            .add_plugins(IntegratorPlugin::rk3());
+            app.add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::Minmod))
+                .add_plugins(IntegratorPlugin::rk3());
         }
     }
     app.add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
@@ -335,7 +353,11 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
     // driver cannot disagree with it. (`Scheme::substeps` is kept for the gate's
     // reporting.)
     let n_sub = substeps_per_step(&app);
-    assert_eq!(n_sub, scheme.substeps(), "integrator substeps disagree with the scheme");
+    assert_eq!(
+        n_sub,
+        scheme.substeps(),
+        "integrator substeps disagree with the scheme"
+    );
 
     // Hard wall-clock cap, checked BEFORE every step, carrying the StopReason the
     // case will record. A case that spends its budget now ends with a record that
@@ -391,7 +413,12 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         // state this iteration produced, and `SnapshotPlugin` captured the
         // paper's intermediate density profiles as the clamped steps landed on
         // the requested times.
-        if app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped() {
+        if app
+            .get_resource_ref::<PositivityTripwire>()
+            .unwrap()
+            .0
+            .tripped()
+        {
             guard.stop_with(StopReason::Positivity);
             break; // Keep the first bad state; do not evolve past it.
         }
@@ -441,7 +468,11 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         let uc = &state.u[c];
         x.push(mesh.cell_centroid(c)[0]);
         rho.push(uc.rho);
-        u.push(if uc.rho != 0.0 { uc.rho_u / uc.rho } else { f64::NAN });
+        u.push(if uc.rho != 0.0 {
+            uc.rho_u / uc.rho
+        } else {
+            f64::NAN
+        });
         p.push(gas.pressure(uc));
     }
     CaseResult {
@@ -470,7 +501,11 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
     let stem = format!("{}_N{}", scheme.key(), n);
     let mut csv = String::from("x,rho,u,p\n");
     for i in 0..r.x.len() {
-        let _ = writeln!(csv, "{:.10e},{:.10e},{:.10e},{:.10e}", r.x[i], r.rho[i], r.u[i], r.p[i]);
+        let _ = writeln!(
+            csv,
+            "{:.10e},{:.10e},{:.10e},{:.10e}",
+            r.x[i], r.rho[i], r.u[i], r.p[i]
+        );
     }
     write_atomic(dir, &format!("{stem}.csv"), &csv).expect("cannot write case csv");
 
@@ -483,7 +518,11 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
     let _ = writeln!(meta, "min_p = {:.10e}", r.min_p);
     let _ = writeln!(meta, "wall_seconds = {:.3}", r.wall_s);
     let _ = writeln!(meta, "stop_reason = \"{}\"", r.stop_reason.key());
-    let _ = writeln!(meta, "snapshot_landing_err = {:.3e}", r.snapshot_landing_err);
+    let _ = writeln!(
+        meta,
+        "snapshot_landing_err = {:.3e}",
+        r.snapshot_landing_err
+    );
     match &r.violation {
         None => {
             let _ = writeln!(meta, "positivity_violation = false");
@@ -509,8 +548,7 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
                 let _ = writeln!(snap, "{:.6},{:.10e},{:.10e}", t, r.x[i], v);
             }
         }
-        write_atomic(dir, &format!("{stem}_snapshots.csv"), &snap)
-            .expect("cannot write snapshots");
+        write_atomic(dir, &format!("{stem}_snapshots.csv"), &snap).expect("cannot write snapshots");
     }
 }
 
@@ -533,16 +571,26 @@ fn load_case(dir: &Path, scheme: &str, n: usize) -> Option<Loaded> {
         x.push(a.parse().ok()?);
         rho.push(b.parse().ok()?);
     }
-    Some(Loaded { x, rho, meta: meta.parse().ok()? })
+    Some(Loaded {
+        x,
+        rho,
+        meta: meta.parse().ok()?,
+    })
 }
 
 /// Conservative block average of a fine uniform field onto a coarse uniform grid
 /// (`fine.len()` must be an exact multiple of `n_coarse`). This is W&C's
 /// "appropriate average over values from the special 3096-zone run".
 fn block_average(fine: &[f64], n_coarse: usize) -> Vec<f64> {
-    assert_eq!(fine.len() % n_coarse, 0, "reference grid is not a multiple of the coarse grid");
+    assert_eq!(
+        fine.len() % n_coarse,
+        0,
+        "reference grid is not a multiple of the coarse grid"
+    );
     let k = fine.len() / n_coarse;
-    (0..n_coarse).map(|i| fine[i * k..(i + 1) * k].iter().sum::<f64>() / k as f64).collect()
+    (0..n_coarse)
+        .map(|i| fine[i * k..(i + 1) * k].iter().sum::<f64>() / k as f64)
+        .collect()
 }
 
 /// W&C's fractional error, eps = (1/N) sum_i |rho_i - rho_i^ref|.
@@ -569,10 +617,18 @@ struct Gate {
 
 impl Gate {
     fn new() -> Self {
-        Gate { failures: vec![], report: String::new() }
+        Gate {
+            failures: vec![],
+            report: String::new(),
+        }
     }
     fn check(&mut self, ok: bool, msg: String) {
-        let _ = writeln!(self.report, "  [{}] {}", if ok { "PASS" } else { "FAIL" }, msg);
+        let _ = writeln!(
+            self.report,
+            "  [{}] {}",
+            if ok { "PASS" } else { "FAIL" },
+            msg
+        );
         if !ok {
             self.failures.push(msg);
         }
@@ -583,20 +639,27 @@ impl Gate {
 }
 
 fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
-    let schemes: Vec<Scheme> =
-        cfg.strs("matrix.schemes").iter().map(|s| Scheme::parse(s).expect("unknown scheme")).collect();
+    let schemes: Vec<Scheme> = cfg
+        .strs("matrix.schemes")
+        .iter()
+        .map(|s| Scheme::parse(s).expect("unknown scheme"))
+        .collect();
     let ladder = cfg.ints("matrix.ladder");
     let n_ref = cfg.i("matrix.n_reference");
     let ref_scheme = cfg.s("matrix.reference_scheme");
     let ref_ladder = cfg.ints("matrix.reference_ladder");
-    let (w_phys, j_min, s_min) =
-        (cfg.f("detection.w_phys"), cfg.f("detection.j_min"), cfg.f("detection.s_min"));
+    let (w_phys, j_min, s_min) = (
+        cfg.f("detection.w_phys"),
+        cfg.f("detection.j_min"),
+        cfg.f("detection.s_min"),
+    );
 
     let mut g = Gate::new();
-    println!("=== Woodward & Colella (1984) interacting blast waves — t = {} ===", cfg.f("problem.t_reference"));
     println!(
-        "reference: J. Comput. Phys. 54 (1984) 115-173, Sec. IVa/VIa, Fig. 2h + Table I\n"
+        "=== Woodward & Colella (1984) interacting blast waves — t = {} ===",
+        cfg.f("problem.t_reference")
     );
+    println!("reference: J. Comput. Phys. 54 (1984) 115-173, Sec. IVa/VIa, Fig. 2h + Table I\n");
 
     // --- load everything -----------------------------------------------------
     let mut cases: BTreeMap<(String, usize), Loaded> = BTreeMap::new();
@@ -623,15 +686,25 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
         }
     }
     if !missing.is_empty() {
-        eprintln!("GATE CANNOT RUN: missing case output for {}", missing.join(", "));
-        eprintln!("(run `sweep.py`, or `--case <scheme>:<N>` for each, into {})", dir.display());
+        eprintln!(
+            "GATE CANNOT RUN: missing case output for {}",
+            missing.join(", ")
+        );
+        eprintln!(
+            "(run `sweep.py`, or `--case <scheme>:<N>` for each, into {})",
+            dir.display()
+        );
         return 2;
     }
 
     // --- 0. positivity (a tripwire, checked first and never relaxed) ---------
     println!("--- Positivity (rho > 0 and p > 0 in every cell after every step) ---");
     for ((s, n), l) in &cases {
-        let violated = l.meta.get("positivity_violation").and_then(|v| v.as_bool()).unwrap_or(true);
+        let violated = l
+            .meta
+            .get("positivity_violation")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
         let detail = if violated {
             let v = l.meta.get("violation").expect("violation table missing");
             format!(
@@ -691,22 +764,33 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
     let ref_on_coarse = block_average(fine, n_coarse);
     let mut d: Vec<f64> = vec![];
     for n in &ref_ladder[..ref_ladder.len() - 1] {
-        let e = frac_error(&block_average(&cases[&(ref_scheme.clone(), *n)].rho, n_coarse), &ref_on_coarse);
+        let e = frac_error(
+            &block_average(&cases[&(ref_scheme.clone(), *n)].rho, n_coarse),
+            &ref_on_coarse,
+        );
         d.push(e);
-        g.note(format!("|rho_{n} - rho_{n_ref}| projected on N={n_coarse}: {e:.6e}"));
+        g.note(format!(
+            "|rho_{n} - rho_{n_ref}| projected on N={n_coarse}: {e:.6e}"
+        ));
     }
     let (d1, d2) = (d[0], d[1]);
     let frac = cfg.f("band.reference_convergence.require_d2_le_fraction_of_d1");
     g.check(
         d2 <= frac * d1,
-        format!("successive difference shrinks: d2/d1 = {:.4} <= {frac}", d2 / d1),
+        format!(
+            "successive difference shrinks: d2/d1 = {:.4} <= {frac}",
+            d2 / d1
+        ),
     );
 
     // --- 2. L1 ladder --------------------------------------------------------
     println!("{}", g.report);
     g.report.clear();
     println!("--- L1 density error, eps = (1/N) sum |rho_i - rho_i^ref| ---");
-    println!("{:>12}  {:>6}  {:>12}  {:>12}  {:>8}", "scheme", "N", "eps", "W&C Table I", "ratio");
+    println!(
+        "{:>12}  {:>6}  {:>12}  {:>12}  {:>8}",
+        "scheme", "N", "eps", "W&C Table I", "ratio"
+    );
     let mut errors: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     let table1 = Config::load(&cfg_dir.join("reference/wc1984_table1.toml"));
     let t1_zones = table1.ints("table1.zones");
@@ -722,29 +806,58 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
     for s in &schemes {
         let mut es = vec![];
         for n in &ladder {
-            let e = frac_error(&cases[&(s.key().to_owned(), *n)].rho, &block_average(fine, *n));
+            let e = frac_error(
+                &cases[&(s.key().to_owned(), *n)].rho,
+                &block_average(fine, *n),
+            );
             es.push(e);
             match published(*s, *n) {
-                Some(pv) => println!("{:>12}  {:>6}  {:>12.5e}  {:>12.4}  {:>8.3}", s.key(), n, e, pv, e / pv),
-                None => println!("{:>12}  {:>6}  {:>12.5e}  {:>12}  {:>8}", s.key(), n, e, "-", "-"),
+                Some(pv) => println!(
+                    "{:>12}  {:>6}  {:>12.5e}  {:>12.4}  {:>8.3}",
+                    s.key(),
+                    n,
+                    e,
+                    pv,
+                    e / pv
+                ),
+                None => println!(
+                    "{:>12}  {:>6}  {:>12.5e}  {:>12}  {:>8}",
+                    s.key(),
+                    n,
+                    e,
+                    "-",
+                    "-"
+                ),
             }
         }
         errors.insert(s.key().to_owned(), es);
     }
     println!();
-    let finest_ladder_error = errors.values().map(|v| v[v.len() - 1]).fold(f64::INFINITY, f64::min);
+    let finest_ladder_error = errors
+        .values()
+        .map(|v| v[v.len() - 1])
+        .fold(f64::INFINITY, f64::min);
 
     for s in &schemes {
         let es = &errors[s.key()];
         if cfg.b("band.l1_error.require_monotone_in_n") {
             let mono = es.windows(2).all(|w| w[1] < w[0]);
-            g.check(mono, format!("{}: eps decreases monotonically with N ({es:.3?})", s.key()));
+            g.check(
+                mono,
+                format!("{}: eps decreases monotonically with N ({es:.3?})", s.key()),
+            );
         }
         let order = fitted_order(&ladder, es);
         let (omin, omax) = if s.is_first_order() {
-            (cfg.f("band.l1_error.first_order_order_min"), cfg.f("band.l1_error.first_order_order_max"))
+            (
+                cfg.f("band.l1_error.first_order_order_min"),
+                cfg.f("band.l1_error.first_order_order_max"),
+            )
         } else {
-            (cfg.f("band.l1_error.muscl_order_min"), cfg.f("band.l1_error.muscl_order_max"))
+            (
+                cfg.f("band.l1_error.muscl_order_min"),
+                cfg.f("band.l1_error.muscl_order_max"),
+            )
         };
         g.check(
             (omin..=omax).contains(&order),
@@ -771,7 +884,10 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
                     let r = e / pv;
                     g.check(
                         (rmin..=rmax).contains(&r),
-                        format!("{} N={n}: eps/eps_{who} = {r:.3} in [{rmin}, {rmax}]", s.key()),
+                        format!(
+                            "{} N={n}: eps/eps_{who} = {r:.3} in [{rmin}, {rmax}]",
+                            s.key()
+                        ),
                     );
                 }
             }
@@ -821,7 +937,10 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
         .iter()
         .map(|v| v.get("x").unwrap().as_float().unwrap())
         .collect();
-    assert_eq!(pub_names, expected, "digitized feature names do not match the config's expectation");
+    assert_eq!(
+        pub_names, expected,
+        "digitized feature names do not match the config's expectation"
+    );
 
     println!("\n--- Discontinuity positions at t = {t_ref} (detection rule in [detection]) ---");
     println!("published (W&C Fig. 2h, digitized):");
@@ -836,7 +955,13 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
                 .iter()
                 .map(|q| format!("{:.4}({:.2}->{:.2})", q.x, q.left, q.right))
                 .collect();
-            println!("  {:<12} N={:<5} {} features: [{}]", s.key(), n, f.len(), pos.join(", "));
+            println!(
+                "  {:<12} N={:<5} {} features: [{}]",
+                s.key(),
+                n,
+                f.len(),
+                pos.join(", ")
+            );
             if *n != gate_n {
                 continue;
             }
@@ -846,16 +971,27 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
                 let count_ok = f.len() == expected.len();
                 g.check(
                     count_ok,
-                    format!("{} N={n}: detected {} discontinuities (expected {})", s.key(), f.len(), expected.len()),
+                    format!(
+                        "{} N={n}: detected {} discontinuities (expected {})",
+                        s.key(),
+                        f.len(),
+                        expected.len()
+                    ),
                 );
                 if !count_ok {
                     continue;
                 }
-                let sign_ok = f
-                    .iter()
-                    .zip(&signs)
-                    .all(|(q, sg)| if sg == "+" { q.jump > 0.0 } else { q.jump < 0.0 });
-                g.check(sign_ok, format!("{} N={n}: jump signs match the published ordering", s.key()));
+                let sign_ok = f.iter().zip(&signs).all(|(q, sg)| {
+                    if sg == "+" {
+                        q.jump > 0.0
+                    } else {
+                        q.jump < 0.0
+                    }
+                });
+                g.check(
+                    sign_ok,
+                    format!("{} N={n}: jump signs match the published ordering", s.key()),
+                );
                 for (i, nme) in expected.iter().enumerate() {
                     if !gated.contains(nme) {
                         continue;
@@ -871,16 +1007,28 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
                 // first order — the shocks. Match each one to the nearest
                 // detected feature of the same jump sign.
                 for nme in &first_order_gated {
-                    let i = expected.iter().position(|e| e == nme).expect("unknown gated feature");
+                    let i = expected
+                        .iter()
+                        .position(|e| e == nme)
+                        .expect("unknown gated feature");
                     let want_pos = signs[i] == "+";
                     let best = f
                         .iter()
                         .filter(|q| (q.jump > 0.0) == want_pos)
                         .min_by(|a, b| {
-                            (a.x - pub_x[i]).abs().partial_cmp(&(b.x - pub_x[i]).abs()).unwrap()
+                            (a.x - pub_x[i])
+                                .abs()
+                                .partial_cmp(&(b.x - pub_x[i]).abs())
+                                .unwrap()
                         });
                     match best {
-                        None => g.check(false, format!("{} N={n}: no {nme}-signed discontinuity found at all", s.key())),
+                        None => g.check(
+                            false,
+                            format!(
+                                "{} N={n}: no {nme}-signed discontinuity found at all",
+                                s.key()
+                            ),
+                        ),
                         Some(q) => {
                             let err = (q.x - pub_x[i]).abs();
                             g.check(
@@ -917,7 +1065,14 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
                 }
             }
             peaks.push((pk, pkx));
-            println!("  {:<12} N={:<5} rho_max = {:.4} at x = {:.4}  ({:.1}% of published)", s.key(), n, pk, pkx, 100.0 * pk / pub_peak);
+            println!(
+                "  {:<12} N={:<5} rho_max = {:.4} at x = {:.4}  ({:.1}% of published)",
+                s.key(),
+                n,
+                pk,
+                pkx,
+                100.0 * pk / pub_peak
+            );
             g.check(
                 pk <= pub_peak * (1.0 + overshoot),
                 format!("{} N={n}: rho_max {pk:.4} <= {:.4} (no more than {:.0}% over the converged peak)", s.key(), pub_peak * (1.0 + overshoot), 100.0 * overshoot),
@@ -927,15 +1082,31 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
             let ok = peaks[peaks.len() - 1].0 >= peaks[0].0;
             g.check(
                 ok,
-                format!("{}: finest-grid rho_max {:.3} >= coarsest-grid {:.3} (sequence {:?})", s.key(), peaks[peaks.len() - 1].0, peaks[0].0, peaks.iter().map(|q| format!("{:.3}", q.0)).collect::<Vec<_>>()),
+                format!(
+                    "{}: finest-grid rho_max {:.3} >= coarsest-grid {:.3} (sequence {:?})",
+                    s.key(),
+                    peaks[peaks.len() - 1].0,
+                    peaks[0].0,
+                    peaks
+                        .iter()
+                        .map(|q| format!("{:.3}", q.0))
+                        .collect::<Vec<_>>()
+                ),
             );
         }
         let (pk, pkx) = peaks[peaks.len() - 1];
-        let (xlo, xhi) = (cfg.f("band.peak_density.x_min"), cfg.f("band.peak_density.x_max"));
+        let (xlo, xhi) = (
+            cfg.f("band.peak_density.x_min"),
+            cfg.f("band.peak_density.x_max"),
+        );
         if s.key() == cfg.s("band.peak_density.x_band_scheme") {
             g.check(
                 (xlo..=xhi).contains(&pkx),
-                format!("{} N={}: peak location x = {pkx:.4} in [{xlo}, {xhi}]", s.key(), ladder[ladder.len() - 1]),
+                format!(
+                    "{} N={}: peak location x = {pkx:.4} in [{xlo}, {xhi}]",
+                    s.key(),
+                    ladder[ladder.len() - 1]
+                ),
             );
         } else {
             g.note(format!(
@@ -951,7 +1122,11 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
             );
             g.check(
                 (lo..=hi).contains(&pk),
-                format!("{} N={}: rho_max = {pk:.4} in [{lo}, {hi}]", s.key(), ladder[ladder.len() - 1]),
+                format!(
+                    "{} N={}: rho_max = {pk:.4} in [{lo}, {hi}]",
+                    s.key(),
+                    ladder[ladder.len() - 1]
+                ),
             );
         } else {
             g.note(format!(
@@ -1023,9 +1198,8 @@ fn main() {
         }
         i += 1;
     }
-    let config_path = config_path.unwrap_or_else(|| {
-        PathBuf::from("examples/bench_blast_waves/config.toml")
-    });
+    let config_path =
+        config_path.unwrap_or_else(|| PathBuf::from("examples/bench_blast_waves/config.toml"));
     let cfg_dir = config_path.parent().unwrap_or(Path::new(".")).to_path_buf();
     let cfg = Config::load(&config_path);
     let dir = out_dir.unwrap_or_else(|| cfg_dir.join("out"));
@@ -1045,11 +1219,15 @@ fn main() {
             cfg.f("problem.t_reference"),
             cfg.f("run.wall_cap_seconds")
         );
-        println!("running {}:{n} to t = {} ...", scheme.key(), cfg.f("problem.t_reference"));
+        println!(
+            "running {}:{n} to t = {} ...",
+            scheme.key(),
+            cfg.f("problem.t_reference")
+        );
         let movie = (movie_dt > 0.0).then(|| MovieOpts {
-            path: movie_path.clone().unwrap_or_else(|| {
-                dir.join(format!("{}_N{n}.cfdmovie", scheme.key()))
-            }),
+            path: movie_path
+                .clone()
+                .unwrap_or_else(|| dir.join(format!("{}_N{n}.cfdmovie", scheme.key()))),
             dt: movie_dt,
         });
         let r = run_case(&cfg, scheme, n, movie.as_ref());
@@ -1098,8 +1276,13 @@ fn main() {
                 cases.push((scheme, n));
             }
         }
-        let rs = Scheme::parse(&cfg.s("matrix.reference_scheme")).expect("unknown reference scheme");
-        for n in cfg.ints("matrix.reference_ladder").into_iter().chain([cfg.i("matrix.n_reference")]) {
+        let rs =
+            Scheme::parse(&cfg.s("matrix.reference_scheme")).expect("unknown reference scheme");
+        for n in cfg
+            .ints("matrix.reference_ladder")
+            .into_iter()
+            .chain([cfg.i("matrix.n_reference")])
+        {
             if !cases.contains(&(rs, n)) {
                 cases.push((rs, n));
             }

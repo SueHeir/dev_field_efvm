@@ -69,12 +69,14 @@
 //! ratio and survives octree hanging nodes. See
 //! `cfd_solver::directional_cell_sizes`.
 
-use cfd_boundary::{boundary_system, BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use cfd_boundary::{
+    boundary_system, BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow,
+};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_riemann::Rusanov;
 use cfd_solver::{
     cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system, CfdStatePlugin,
-    FluxPlugin, IdealGasPlugin, IntegratorPlugin, RiemannFluxResource, RkStage, Rk3Integrator,
+    FluxPlugin, IdealGasPlugin, IntegratorPlugin, RiemannFluxResource, Rk3Integrator, RkStage,
     SolverConfig, SolverPlugin, SolverState, TimeIntegratorResource,
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
@@ -117,7 +119,10 @@ const T_FINAL: f64 = 1.0;
 const VORTEX_CFL: f64 = 0.3;
 
 fn vortex_state(t: f64, x: Vec3) -> ConsVar {
-    let eos = IdealGas { gamma: GAMMA, r_gas: 1.0 };
+    let eos = IdealGas {
+        gamma: GAMMA,
+        r_gas: 1.0,
+    };
     let cx = 0.5 * DOMAIN + MEAN_U * t;
     let cy = 0.5 * DOMAIN + MEAN_V * t;
     let dx = x[0] - cx;
@@ -179,7 +184,11 @@ fn legacy_cfl_generic_system<M: FvMesh>(
         let speed = (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]).sqrt();
         lambda_max = lambda_max.max(3.0 * (speed + eos.sound_speed(u)) / h);
     }
-    let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
+    let dt_local = if lambda_max > 0.0 {
+        config.cfl / lambda_max
+    } else {
+        f64::INFINITY
+    };
     sstate.dt = comm.all_reduce_min_f64(dt_local);
 }
 
@@ -278,7 +287,10 @@ fn vortex_forest(base_n: usize, refine: bool) -> ForestMesh {
 /// Hand-wired forest app, matching the existing p4est gate's wiring exactly
 /// except for which CFL system is installed.
 fn forest_vortex(base_n: usize, refine: bool, legacy: bool) -> (f64, u64, usize) {
-    let eos = IdealGas { gamma: GAMMA, r_gas: 1.0 };
+    let eos = IdealGas {
+        gamma: GAMMA,
+        r_gas: 1.0,
+    };
     let mesh = vortex_forest(base_n, refine);
 
     let mut app = App::new();
@@ -299,7 +311,10 @@ fn forest_vortex(base_n: usize, refine: bool, legacy: bool) -> (f64, u64, usize)
 
     app.add_setup_system(resize_forest, ScheduleSetupSet::Setup);
     if legacy {
-        app.add_update_system(legacy_cfl_generic_system::<ForestMesh>, MeshScheduleSet::Setup);
+        app.add_update_system(
+            legacy_cfl_generic_system::<ForestMesh>,
+            MeshScheduleSet::Setup,
+        );
     } else {
         app.add_update_system(cfl_generic_system::<ForestMesh>, MeshScheduleSet::Setup);
     }
@@ -494,14 +509,19 @@ fn main() {
 
     let mut j = String::new();
     j.push_str("{\n");
-    let _ = writeln!(j, "  \"dt_rel_tol\": {},", json_f64(dt_agreement::DT_REL_TOL));
+    let _ = writeln!(
+        j,
+        "  \"dt_rel_tol\": {},",
+        json_f64(dt_agreement::DT_REL_TOL)
+    );
     let _ = writeln!(j, "  \"design_order\": {DESIGN_ORDER}, \"order_tol\": {ORDER_TOL}, \"order_match_tol\": {ORDER_MATCH_TOL},");
     let _ = writeln!(j, "  \"vortex_cfl\": {VORTEX_CFL},");
     j.push_str("  \"gate1_dt_consistency\": {\n");
     j.push_str(&dt_agreement::gate_json_block(&g1));
     j.push_str("  },\n");
     j.push_str("  \"gate2_order\": {\n");
-    let _ = writeln!(
+    let _ =
+        writeln!(
         j,
         "    \"uniform\": {{\"n\": {:?}, \"l1\": [{}], \"steps\": {:?}, \"fitted_order\": {}}},",
         uni_ns,

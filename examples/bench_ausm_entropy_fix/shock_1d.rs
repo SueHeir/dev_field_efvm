@@ -188,11 +188,7 @@ fn check_rankine_hugoniot(gas: &IdealGas, pre: [f64; 3], post: [f64; 3]) -> f64 
     let fr = physical_flux_inline(&r, gas, 0);
     let rel = |a: f64, b: f64| (a - b).abs() / a.abs().max(b.abs()).max(1e-300);
     let mut worst = 0.0f64;
-    for (a, b) in [
-        (fl.rho, fr.rho),
-        (fl.rho_u, fr.rho_u),
-        (fl.rho_e, fr.rho_e),
-    ] {
+    for (a, b) in [(fl.rho, fr.rho), (fl.rho_u, fr.rho_u), (fl.rho_e, fr.rho_e)] {
         worst = worst.max(rel(a, b));
     }
     // Prandtl: u₁u₂ = a*², a* from Liou Eq. (29) on the (continuous) H_t.
@@ -215,10 +211,7 @@ fn f_and_df(p: f64, rho_k: f64, p_k: f64, a_k: f64) -> (f64, f64) {
         let a_cap = 2.0 / ((g + 1.0) * rho_k);
         let b_cap = (g - 1.0) / (g + 1.0) * p_k;
         let sq = (a_cap / (b_cap + p)).sqrt();
-        (
-            (p - p_k) * sq,
-            sq * (1.0 - 0.5 * (p - p_k) / (b_cap + p)),
-        )
+        ((p - p_k) * sq, sq * (1.0 - 0.5 * (p - p_k) / (b_cap + p)))
     } else {
         (
             2.0 * a_k / (g - 1.0) * ((p / p_k).powf((g - 1.0) / (2.0 * g)) - 1.0),
@@ -269,12 +262,14 @@ fn exact_sample(l: [f64; 3], r: [f64; 3], st: &Star, s: f64) -> [f64; 3] {
         // Left of the contact.
         if st.p > l[2] {
             // Left shock.
-            let sh = l[1] - a_l * ((g + 1.0) / (2.0 * g) * st.p / l[2] + (g - 1.0) / (2.0 * g)).sqrt();
+            let sh =
+                l[1] - a_l * ((g + 1.0) / (2.0 * g) * st.p / l[2] + (g - 1.0) / (2.0 * g)).sqrt();
             if s < sh {
                 return l;
             }
-            let rho = l[0] * ((st.p / l[2] + (g - 1.0) / (g + 1.0))
-                / ((g - 1.0) / (g + 1.0) * st.p / l[2] + 1.0));
+            let rho = l[0]
+                * ((st.p / l[2] + (g - 1.0) / (g + 1.0))
+                    / ((g - 1.0) / (g + 1.0) * st.p / l[2] + 1.0));
             [rho, st.u, st.p]
         } else {
             // Left rarefaction fan.
@@ -300,8 +295,7 @@ fn exact_sample(l: [f64; 3], r: [f64; 3], st: &Star, s: f64) -> [f64; 3] {
             return r;
         }
         let rho = r[0]
-            * ((st.p / r[2] + (g - 1.0) / (g + 1.0))
-                / ((g - 1.0) / (g + 1.0) * st.p / r[2] + 1.0));
+            * ((st.p / r[2] + (g - 1.0) / (g + 1.0)) / ((g - 1.0) / (g + 1.0) * st.p / r[2] + 1.0));
         [rho, st.u, st.p]
     } else {
         // Right rarefaction fan.
@@ -414,22 +408,41 @@ fn main() {
         ss_report.push((v.key().to_string(), a_half, err));
     }
 
-    println!("# bench_ausm_entropy_fix / arm {} -- {case} shock",
-        if case == "stationary" { 1 } else { 2 });
+    println!(
+        "# bench_ausm_entropy_fix / arm {} -- {case} shock",
+        if case == "stationary" { 1 } else { 2 }
+    );
     println!("# Liou 2006 (JCP 214:137-170) sec 2.3, Eqs. (28)-(30); sec 3.3 Eq. (69)");
-    println!("# a_1/2 variant under test = {} [{}]", sound_speed.label(), sound_speed.key());
+    println!(
+        "# a_1/2 variant under test = {} [{}]",
+        sound_speed.label(),
+        sound_speed.key()
+    );
     println!("# gamma = {GAMMA}   M1 = {mach1}   m_co = {m_co}");
-    println!("# pre  (supersonic): rho = {:.9}  u = {:.9}  p = {:.9}  a = {:.9}",
-        pre[0], pre[1], pre[2], (GAMMA * pre[2] / pre[0]).sqrt());
-    println!("# post (subsonic)  : rho = {:.9}  u = {:.9}  p = {:.9}  a = {:.9}",
-        post[0], post[1], post[2], (GAMMA * post[2] / post[0]).sqrt());
+    println!(
+        "# pre  (supersonic): rho = {:.9}  u = {:.9}  p = {:.9}  a = {:.9}",
+        pre[0],
+        pre[1],
+        pre[2],
+        (GAMMA * pre[2] / pre[0]).sqrt()
+    );
+    println!(
+        "# post (subsonic)  : rho = {:.9}  u = {:.9}  p = {:.9}  a = {:.9}",
+        post[0],
+        post[1],
+        post[2],
+        (GAMMA * post[2] / post[0]).sqrt()
+    );
     println!("# Rankine-Hugoniot worst relative residual on these states = {rh_resid:.3e}");
     assert!(
         rh_resid < 1e-13,
         "derived Rankine-Hugoniot states do not satisfy the jump conditions (residual {rh_resid:.3e})"
     );
     println!("# mesh: {n} cells on [{x_lo}, {x_hi}], dx = {dx}, jump at x = {x0} (a cell face)");
-    println!("# fixed dt = {dt:.12e} (1-D CFL {cfl}, SSP-RK3), {steps} steps, t_end = {:.9}", dt * steps as f64);
+    println!(
+        "# fixed dt = {dt:.12e} (1-D CFL {cfl}, SSP-RK3), {steps} steps, t_end = {:.9}",
+        dt * steps as f64
+    );
     println!("#");
     println!("# a_1/2 at the initial jump, all three forms side by side:");
     println!("#   variant   a_1/2            max rel. flux error vs exact R-H flux");
@@ -486,7 +499,10 @@ fn main() {
         .add_plugins(CfdStatePlugin::new(ic))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up_with(m_co, sound_speed))
+        .add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up_with(
+            m_co,
+            sound_speed,
+        ))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl,
@@ -508,8 +524,10 @@ fn main() {
         }
         if max_seconds > 0.0 && t0.elapsed().as_secs_f64() >= max_seconds {
             stop_reason = "wall_clock";
-            println!("# HARD WALL CLOCK at {:.1} s after {step}/{steps} steps",
-                t0.elapsed().as_secs_f64());
+            println!(
+                "# HARD WALL CLOCK at {:.1} s after {step}/{steps} steps",
+                t0.elapsed().as_secs_f64()
+            );
             break;
         }
         app.run();
@@ -631,12 +649,18 @@ fn main() {
     println!("#");
     println!("# steps_done = {steps_done}/{steps}   t = {t_now:.9}   wall = {wall:.2} s");
     println!("# err_max  = {err_max:.6e}  (band {BAND_ERR_MAX:e}, gated on arm 1)");
-    println!("# jump_max = {jump_max:.6e}  at x = {jump_at:.4}  (band {BAND_JUMP_MAX}, gated on arm 2)");
+    println!(
+        "# jump_max = {jump_max:.6e}  at x = {jump_at:.4}  (band {BAND_JUMP_MAX}, gated on arm 2)"
+    );
     println!("# l1_rho   = {l1_rho:.6e}  (band {BAND_L1_RHO}, gated on arm 2)");
     println!("# front_shift = {front_shift_cells} cells (gated on arm 1: must be 0)");
     println!(
         "# expansion_shock_present = {}",
-        if jump_max > BAND_JUMP_MAX { "yes" } else { "no" }
+        if jump_max > BAND_JUMP_MAX {
+            "yes"
+        } else {
+            "no"
+        }
     );
     println!(
         "ENTROPY_FIX_RESULT: {verdict}  case={case}  sound_speed={}  n={n}  err_max={err_max:.6e}  jump_max={jump_max:.6e}  l1_rho={l1_rho:.6e}  front_shift={front_shift_cells}  steps={steps_done}/{steps}  stop_reason={stop_reason}  wall_s={wall:.2}",
@@ -658,12 +682,27 @@ fn main() {
     if !json_path.is_empty() {
         let mut j = String::from("{\n");
         j.push_str(&format!("  \"case\": \"{case}_shock\",\n"));
-        j.push_str(&format!("  \"arm\": {},\n", if case == "stationary" { 1 } else { 2 }));
+        j.push_str(&format!(
+            "  \"arm\": {},\n",
+            if case == "stationary" { 1 } else { 2 }
+        ));
         j.push_str(&format!("  \"sound_speed\": \"{}\",\n", sound_speed.key()));
-        j.push_str(&format!("  \"sound_speed_label\": \"{}\",\n", sound_speed.label()));
-        j.push_str(&format!("  \"flux\": \"{}\",\n", AusmPlusUp::with_cutoff_mach(m_co).with_sound_speed(sound_speed).name()));
-        j.push_str(&format!("  \"n\": {n}, \"mach1\": {mach1}, \"gamma\": {GAMMA}, \"m_co\": {m_co},\n"));
-        j.push_str(&format!("  \"cfl\": {cfl}, \"dt\": {dt:.12e}, \"t\": {t_now:.12e},\n"));
+        j.push_str(&format!(
+            "  \"sound_speed_label\": \"{}\",\n",
+            sound_speed.label()
+        ));
+        j.push_str(&format!(
+            "  \"flux\": \"{}\",\n",
+            AusmPlusUp::with_cutoff_mach(m_co)
+                .with_sound_speed(sound_speed)
+                .name()
+        ));
+        j.push_str(&format!(
+            "  \"n\": {n}, \"mach1\": {mach1}, \"gamma\": {GAMMA}, \"m_co\": {m_co},\n"
+        ));
+        j.push_str(&format!(
+            "  \"cfl\": {cfl}, \"dt\": {dt:.12e}, \"t\": {t_now:.12e},\n"
+        ));
         j.push_str(&format!("  \"rh_residual\": {rh_resid:.6e},\n"));
         j.push_str(&format!(
             "  \"pre\":  {{\"rho\": {:.12e}, \"u\": {:.12e}, \"p\": {:.12e}}},\n",
@@ -678,7 +717,9 @@ fn main() {
             j.push_str(&format!(
                 "{}\"{}\": {{\"a\": {:.12e}, \"flux_err\": {:.12e}}}",
                 if i == 0 { "" } else { ", " },
-                k.0, k.1, k.2
+                k.0,
+                k.1,
+                k.2
             ));
         }
         j.push_str("},\n");
@@ -693,10 +734,16 @@ fn main() {
             "  \"expansion_shock_present\": {},\n",
             jump_max > BAND_JUMP_MAX
         ));
-        j.push_str(&format!("  \"steps_done\": {steps_done}, \"steps\": {steps},\n"));
+        j.push_str(&format!(
+            "  \"steps_done\": {steps_done}, \"steps\": {steps},\n"
+        ));
         j.push_str(&format!("  \"stop_reason\": \"{stop_reason}\",\n"));
-        j.push_str(&format!("  \"nonphysical_at\": {},\n",
-            nonphysical_at.map(|s| s.to_string()).unwrap_or_else(|| "null".into())));
+        j.push_str(&format!(
+            "  \"nonphysical_at\": {},\n",
+            nonphysical_at
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "null".into())
+        ));
         j.push_str(&format!("  \"wall_s\": {wall:.3},\n"));
         j.push_str(&format!("  \"host\": \"{}\",\n", host()));
         j.push_str(&format!("  \"target\": \"{}\",\n", std::env::consts::ARCH));
@@ -734,7 +781,11 @@ fn closed_form_a_half(v: InterfaceSoundSpeed, l: [f64; 3], r: [f64; 3]) -> f64 {
 fn host() -> String {
     std::env::var("MAC_RUN_HOST")
         .ok()
-        .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()))
+        .or_else(|| {
+            std::fs::read_to_string("/etc/hostname")
+                .ok()
+                .map(|s| s.trim().to_string())
+        })
         .unwrap_or_else(|| "unknown".into())
 }
 

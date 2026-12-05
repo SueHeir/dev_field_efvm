@@ -511,7 +511,10 @@ mod shear {
                 plan.local_copies.len(),
             )
         };
-        assert!(wraps_all, "the mesh must carry a periodic wrap on all three axes");
+        assert!(
+            wraps_all,
+            "the mesh must carry a periodic wrap on all three axes"
+        );
         assert!(
             !plan_is_serial,
             "a periodic plan is never `is_serial` under FIELD's contract: it has local copies"
@@ -521,13 +524,17 @@ mod shear {
         let mut probes = vec![probe(&app, 0)];
         let band = band_drift(n, steps);
         if rank == 0 {
-            println!("── bench_viscous_periodic_shear: conservation on a triply periodic shear layer ──");
+            println!(
+                "── bench_viscous_periodic_shear: conservation on a triply periodic shear layer ──"
+            );
             println!(
                 "   n = {n}³ cells, {steps} SSP-RK3 steps, fixed dt = {dt:.6e} s, mu = {} Pa·s, \
                  viscous = {viscous}, ranks = {size} (grid {decomp:?})",
                 MU
             );
-            println!("   links/rank = {n_links}, self-owned periodic blocks/rank = {n_local_copies}");
+            println!(
+                "   links/rank = {n_links}, self-owned periodic blocks/rank = {n_local_copies}"
+            );
             println!("   declared band on relative drift = {band:.4e}  (derived, see band_drift)");
         }
 
@@ -579,9 +586,14 @@ mod shear {
             s.push_str(&format!("  \"stop_reason\": \"{stop_reason}\",\n"));
             s.push_str(&format!("  \"dt\": {},\n", j_f64(dt)));
             s.push_str(&format!("  \"mu\": {},\n", j_f64(MU)));
-            s.push_str(&format!("  \"wall_secs\": {},\n", j_f64(t_start.elapsed().as_secs_f64())));
+            s.push_str(&format!(
+                "  \"wall_secs\": {},\n",
+                j_f64(t_start.elapsed().as_secs_f64())
+            ));
             s.push_str(&format!("  \"halo_links_per_rank\": {n_links},\n"));
-            s.push_str(&format!("  \"halo_local_copies_per_rank\": {n_local_copies},\n"));
+            s.push_str(&format!(
+                "  \"halo_local_copies_per_rank\": {n_local_copies},\n"
+            ));
             s.push_str(&format!("  \"band_drift\": {},\n", j_f64(band)));
             s.push_str(&format!(
                 "  \"band_rank_initial\": {},\n",
@@ -591,7 +603,10 @@ mod shear {
                 "  \"band_rank_final\": {},\n",
                 j_f64(band_rank_final(n, steps))
             ));
-            s.push_str(&format!("  \"band_ke_drop_min\": {},\n", j_f64(BAND_KE_DROP_MIN)));
+            s.push_str(&format!(
+                "  \"band_ke_drop_min\": {},\n",
+                j_f64(BAND_KE_DROP_MIN)
+            ));
             s.push_str(&format!(
                 "  \"band_tangential_min_frac\": {},\n",
                 j_f64(BAND_TANGENTIAL_MIN_FRAC)
@@ -631,7 +646,11 @@ mod shear {
                 ));
             }
             s.push_str("  ]\n}\n");
-            let suffix = if viscous { String::new() } else { "_inviscid".to_string() };
+            let suffix = if viscous {
+                String::new()
+            } else {
+                "_inviscid".to_string()
+            };
             let path = out.join(format!("shear_n{n}_s{steps}_r{size}{suffix}.json"));
             std::fs::write(&path, s).expect("write json");
             println!("\n  rows: {ROWS:?}");
@@ -744,7 +763,8 @@ mod shear {
         ));
         // 2. single rank built *with* the wrap: accepted, and note its plan is
         //    NOT `is_serial` — it carries local copies.
-        let m = UniformMesh::from_config_periodic(&cfg, HaloTopology::FaceOnly, HaloPeriodicity::ALL);
+        let m =
+            UniformMesh::from_config_periodic(&cfg, HaloTopology::FaceOnly, HaloPeriodicity::ALL);
         rows.push((
             "single-rank/wrapped".into(),
             validate_periodic_mesh(&m, &per).is_ok(),
@@ -848,7 +868,11 @@ mod shear {
         let mut app = build_app(n, true, dt, true);
         {
             let comm = app.get_resource_ref::<CommResource>().unwrap();
-            assert_eq!(comm.size(), 1, "the seam reproducer is serial: run it with -np 1");
+            assert_eq!(
+                comm.size(),
+                1,
+                "the seam reproducer is serial: run it with -np 1"
+            );
         }
         // A few steps first: the analytic initial condition of §2 is a sum of
         // separable modes in which every tangential entry that reaches the flux
@@ -911,7 +935,11 @@ mod shear {
                     }
                 }
             }
-            let rel = if scale_e > 0.0 { worst_e / scale_e } else { 0.0 };
+            let rel = if scale_e > 0.0 {
+                worst_e / scale_e
+            } else {
+                0.0
+            };
             worst_any = worst_any.max(rel);
             println!(
                 "  axis {axis}: seam faces {:>5}   max |ΔF_energy| = {worst_e:.6e} W/m²                   ({:.3e} relative)   max |Δτ| = {worst_s:.6e} Pa",
@@ -931,7 +959,10 @@ mod shear {
         std::fs::create_dir_all(out).expect("create out dir");
         let mut s = String::from("{\n  \"mode\": \"seam\",\n");
         s.push_str(&format!("  \"n\": {n},\n  \"steps\": {steps},\n"));
-        s.push_str(&format!("  \"worst_rel_d_energy_flux\": {},\n", j_f64(worst_any)));
+        s.push_str(&format!(
+            "  \"worst_rel_d_energy_flux\": {},\n",
+            j_f64(worst_any)
+        ));
         s.push_str(&format!("  \"host\": \"{}\",\n", host_tag()));
         s.push_str("  \"axes\": [\n");
         s.push_str(&rows);
@@ -946,9 +977,8 @@ mod shear {
     }
 
     fn host_tag() -> String {
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-            std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into())
-        })
+        std::env::var("MAC_RUN_HOST")
+            .unwrap_or_else(|_| std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into()))
     }
 
     // ─── CLI ─────────────────────────────────────────────────────────────────
@@ -961,8 +991,7 @@ mod shear {
         let mut probe_every = 20usize;
         let mut max_secs = 1_800.0f64;
         let mut viscous = true;
-        let mut out =
-            std::path::PathBuf::from("examples/bench_viscous_periodic_shear/results");
+        let mut out = std::path::PathBuf::from("examples/bench_viscous_periodic_shear/results");
         let mut i = 1;
         while i < args.len() {
             let take = |i: usize| -> String {

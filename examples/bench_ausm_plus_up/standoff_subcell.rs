@@ -122,7 +122,9 @@ fn parse_args() -> Args {
     let mut i = 0;
     while i < argv.len() {
         let need = |i: usize| -> String {
-            argv.get(i + 1).cloned().unwrap_or_else(|| panic!("{} needs a value", argv[i]))
+            argv.get(i + 1)
+                .cloned()
+                .unwrap_or_else(|| panic!("{} needs a value", argv[i]))
         };
         match argv[i].as_str() {
             "--profile" => a.profile = PathBuf::from(need(i)),
@@ -143,9 +145,18 @@ fn parse_args() -> Args {
         i += 2;
     }
     assert!(!a.profile.as_os_str().is_empty(), "--profile is required");
-    assert!(a.dx.is_finite() && a.dx > 0.0, "--dx is required and must be > 0");
-    assert!(a.radius.is_finite() && a.radius > 0.0, "--radius is required and must be > 0");
-    assert!(a.mach.is_finite() && a.mach > 1.0, "--mach is required and must be > 1");
+    assert!(
+        a.dx.is_finite() && a.dx > 0.0,
+        "--dx is required and must be > 0"
+    );
+    assert!(
+        a.radius.is_finite() && a.radius > 0.0,
+        "--radius is required and must be > 0"
+    );
+    assert!(
+        a.mach.is_finite() && a.mach > 1.0,
+        "--mach is required and must be > 1"
+    );
     assert!(a.p_trigger.is_finite(), "--p-trigger is required");
     a
 }
@@ -174,9 +185,16 @@ fn main() {
         }
         let v: Vec<f64> = line
             .split_whitespace()
-            .map(|s| s.parse::<f64>().unwrap_or_else(|e| panic!("bad number {s:?}: {e}")))
+            .map(|s| {
+                s.parse::<f64>()
+                    .unwrap_or_else(|e| panic!("bad number {s:?}: {e}"))
+            })
             .collect();
-        assert_eq!(v.len(), 3, "profile lines are `x p/p_inf rho/rho_inf`, got {line:?}");
+        assert_eq!(
+            v.len(),
+            3,
+            "profile lines are `x p/p_inf rho/rho_inf`, got {line:?}"
+        );
         xs.push(v[0]);
         p.push(v[1]);
         rho.push(v[2]);
@@ -194,14 +212,20 @@ fn main() {
     let hj = locate_front(
         Row::new(&xs, &p, a.dx),
         &win,
-        &FrontRule::HalfJumpCrossing { trigger: a.p_trigger },
+        &FrontRule::HalfJumpCrossing {
+            trigger: a.p_trigger,
+        },
     );
     let delta_halfjump = hj.map(|h| -h.x - a.radius);
 
     // (2) The sub-cell measurement. Density is normalised by rho_inf, so the
     //     floor is literally 0.1 per cell.
     let g_min = G_MIN_RHO_INF_PER_CELL / a.dx;
-    let gm = locate_front(Row::new(&xs, &rho, a.dx), &win, &FrontRule::GradientMax { g_min });
+    let gm = locate_front(
+        Row::new(&xs, &rho, a.dx),
+        &win,
+        &FrontRule::GradientMax { g_min },
+    );
     let delta_gradmax = gm.map(|h| -h.x - a.radius);
 
     // (3) Captured front width, from the measured peak gradient and the exact
@@ -231,9 +255,18 @@ fn main() {
     let bias_len = noise.map(|n| n.mean_bias_cells * a.dx);
     let err_len = noise.map(|n| n.max_abs_cells * a.dx);
 
-    println!("# standoff_subcell: {} (flux={}, M={}, {} cells/D)", a.case, a.flux, a.mach, a.cells_per_d);
-    println!("# window: x <= {:.6}   g_min = {:.6} rho_inf/length", win.x_max, g_min);
-    println!("# Billig (1967): Delta = {billig:.6}  (Delta/R = {:.6})", billig / a.radius);
+    println!(
+        "# standoff_subcell: {} (flux={}, M={}, {} cells/D)",
+        a.case, a.flux, a.mach, a.cells_per_d
+    );
+    println!(
+        "# window: x <= {:.6}   g_min = {:.6} rho_inf/length",
+        win.x_max, g_min
+    );
+    println!(
+        "# Billig (1967): Delta = {billig:.6}  (Delta/R = {:.6})",
+        billig / a.radius
+    );
     match (hj, delta_halfjump) {
         (Some(h), Some(d)) => println!(
             "# half-jump (driver's rule): Delta = {d:.6}  cell {} at x = {:.6}  rel err {:+.1}%",
@@ -266,7 +299,11 @@ fn main() {
         let agree = (dh - ds).abs() <= 1e-9;
         println!(
             "# CROSSCHECK against the committed driver `standoff` {dh:.6}: {}",
-            if agree { "identical" } else { "MISMATCH — this tool is wrong, not the scheme" }
+            if agree {
+                "identical"
+            } else {
+                "MISMATCH — this tool is wrong, not the scheme"
+            }
         );
         assert!(
             agree,
@@ -275,7 +312,10 @@ fn main() {
         );
     }
 
-    let fj = |v: Option<f64>| v.map(|x| format!("{x:.9e}")).unwrap_or_else(|| "null".into());
+    let fj = |v: Option<f64>| {
+        v.map(|x| format!("{x:.9e}"))
+            .unwrap_or_else(|| "null".into())
+    };
     let mut j = String::new();
     let _ = writeln!(j, "{{");
     let _ = writeln!(j, "  \"case\": \"{}\",", a.case);
@@ -294,13 +334,33 @@ fn main() {
     let _ = writeln!(j, "  \"delta_gradmax\": {},", fj(delta_gradmax));
     let _ = writeln!(j, "  \"rel_err_halfjump\": {},", fj(rel(delta_halfjump)));
     let _ = writeln!(j, "  \"rel_err_gradmax\": {},", fj(rel(delta_gradmax)));
-    let _ = writeln!(j, "  \"subcell_shift_cells\": {},", fj(gm.map(|h| h.subcell_shift)));
+    let _ = writeln!(
+        j,
+        "  \"subcell_shift_cells\": {},",
+        fj(gm.map(|h| h.subcell_shift))
+    );
     let _ = writeln!(j, "  \"g_peak\": {},", fj(gm.map(|h| h.strength)));
-    let _ = writeln!(j, "  \"rh_density_ratio\": {:.9e},", rh_density_ratio(a.mach, a.gamma));
+    let _ = writeln!(
+        j,
+        "  \"rh_density_ratio\": {:.9e},",
+        rh_density_ratio(a.mach, a.gamma)
+    );
     let _ = writeln!(j, "  \"front_width_cells\": {},", fj(width_cells));
-    let _ = writeln!(j, "  \"locator_bias_cells\": {},", fj(noise.map(|n| n.mean_bias_cells)));
-    let _ = writeln!(j, "  \"locator_err_cells\": {},", fj(noise.map(|n| n.max_abs_cells)));
-    let _ = writeln!(j, "  \"locator_rms_cells\": {},", fj(noise.map(|n| n.rms_cells)));
+    let _ = writeln!(
+        j,
+        "  \"locator_bias_cells\": {},",
+        fj(noise.map(|n| n.mean_bias_cells))
+    );
+    let _ = writeln!(
+        j,
+        "  \"locator_err_cells\": {},",
+        fj(noise.map(|n| n.max_abs_cells))
+    );
+    let _ = writeln!(
+        j,
+        "  \"locator_rms_cells\": {},",
+        fj(noise.map(|n| n.rms_cells))
+    );
     let _ = writeln!(j, "  \"locator_bias_length\": {},", fj(bias_len));
     let _ = writeln!(j, "  \"locator_err_length\": {},", fj(err_len));
     let _ = writeln!(j, "  \"driver_standoff\": {}", fj(a.driver_standoff));
