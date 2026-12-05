@@ -737,7 +737,10 @@ part in `10⁶`. It must not be allowed into a fit.
 ```bash
 # On elizabeth-hpc. Dispatches one mac-run job per Mac mini, each running its
 # bucket of cases concurrently on that Mac, then pulls out/json/ back and
-# re-checks every gate. This is how the committed numbers were produced.
+# re-checks every gate. This produced the committed numbers, except that on the
+# day mini-2 was saturated by another fleet job, so its bucket was re-sent with
+# `mac-run --host auto` (which put it on mini-1) rather than waited on. Same
+# cases, same arguments; §7.4 shows the host makes no difference to the bits.
 python3 examples/bench_stokes_first/sweep.py --run
 
 # The second-target cross-check of §7.4: re-runs the gate-1 ladder, BOTH
@@ -747,6 +750,12 @@ python3 examples/bench_stokes_first/sweep.py --run
 # (`qsub -N stokes-x86 -q build -- ...`) rather than in the foreground.
 ./examples/bench_stokes_first/x86_crosscheck.sh
 python3 examples/bench_stokes_first/x86_compare.py
+
+# The host/commit comparison of §7.4, for reference. `out/hostcmp/<host>/` is the
+# superseded ny = 32 ladder re-run on that machine; `x86_64-linux_at-8bce9f5` is
+# the same ladder from a binary built out of a plain `git archive 8bce9f5` export
+# with its own CARGO_TARGET_DIR, which is what reproduces the committed records
+# bit-for-bit. x86_compare.py picks up any subdirectory holding a full ladder.
 
 # Anywhere that can build the workspace: run all 11 cases here, sequentially,
 # with plain cargo. No Mac, no mac-run. This is the form validation/manifest.toml
