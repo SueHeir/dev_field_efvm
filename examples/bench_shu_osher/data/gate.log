@@ -5,6 +5,8 @@
 # contact (left edge of the wave train) at x = 0.732864
 # wave-fit rms residual: gated 5.439e-2, reference 7.308e-2
 # acoustic family (k_a = 6.212346, NOT gated): gated amplitude 0.19316, reference 0.22085
+# half-window entropy amplitude, older half [0.833, 1.549] (29 cells, NOT gated): gated 0.03106, reference 0.64760, ratio 0.0480
+# half-window entropy amplitude, younger half [1.549, 2.265] (29 cells, NOT gated): gated 0.10749, reference 0.64579, ratio 0.1664
 
 gate verdict  value          band                 quantity
 G7   PASS     reached_t_final reached_t_final      gated run reached t = 1.8

@@ -324,6 +324,20 @@ def recheck(cfg: dict) -> int:
               f"({dphi / ex.k2 / dx:.3f} coarse cells of shift)",
         f"{dphi:.5f}", f"<= {g['phase_tol_rad']:.2f} rad", dphi <= g["phase_tol_rad"])
 
+    # REPORTED, NOT GATED: the same fit on each half of the window. The
+    # reference amplitude is near-uniform across it (the wave train is
+    # converged), so this is not a property of the window; the gated amplitude
+    # is not, because an entropy wave decays as it ages and the left edge of
+    # the window is the OLDEST wave in the train. It is reported to close off
+    # the obvious objection to G4 -- that the ratio only looks bad because the
+    # window mixes old and young waves. It does not: see README section 7.
+    f_mid = 0.5 * (f_lo + f_hi)
+    halves = []
+    for h_lo, h_hi in ((f_lo, f_mid), (f_mid, f_hi)):
+        a_c, _, _, n_h, _ = fit_waves(cx, crho, ex.k2, ex.k_a, h_lo, h_hi)
+        a_r, _, _, _, _ = fit_waves(fx, frho, ex.k2, ex.k_a, h_lo, h_hi)
+        halves.append((h_lo, h_hi, n_h, a_c, a_r, a_c / a_r))
+
     # G6 positivity
     for tag, m in (("gated", cmeta), ("reference", fmeta)):
         v = m.get("positivity_violation", "missing")
@@ -342,6 +356,10 @@ def recheck(cfg: dict) -> int:
     print(f"# wave-fit rms residual: gated {rms_c:.3e}, reference {rms_r:.3e}")
     print(f"# acoustic family (NOT gated): gated amplitude {aco_c:.5f}, "
           f"reference {aco_r:.5f}")
+    for tag, (h_lo, h_hi, n_h, a_c, a_r, r_h) in zip(("older", "younger"), halves):
+        print(f"# half-window entropy amplitude, {tag} half "
+              f"[{h_lo:.3f}, {h_hi:.3f}] ({n_h} cells, NOT gated): "
+              f"gated {a_c:.5f}, reference {a_r:.5f}, ratio {r_h:.4f}")
     print()
     print(f"{'gate':<4} {'verdict':<10} {'value':<22} {'band':<20} quantity")
     for r in rows:

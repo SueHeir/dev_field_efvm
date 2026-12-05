@@ -286,7 +286,6 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: true,
         }));
     // gamma = 1.4 with r_gas = 1: replace the default air EOS (r_gas = 287.058),
     // which leaves the dynamics alone but makes temperature nonsense.
@@ -330,7 +329,7 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
             }
         };
         let dt = dt_cfl.min(t_ref - t);
-        app.add_resource(SolverConfig { cfl, fixed_dt: Some(dt), viscous: false, muscl: true });
+        app.add_resource(SolverConfig { cfl, fixed_dt: Some(dt), viscous: false });
         for _ in 0..3 {
             app.run();
         }
@@ -507,13 +506,21 @@ fn fit_waves(x: &[f64], rho: &[f64], ke: f64, ka: f64, lo: f64, hi: f64) -> Wave
         let piv = (col..M).max_by(|&p, &q| m[p][col].abs().total_cmp(&m[q][col].abs())).unwrap();
         m.swap(col, piv);
         assert!(m[col][col].abs() > 1e-300, "singular wave-fit normal equations");
-        for r in 0..M {
+        // The pivot row is copied out (it is `[f64; M + 1]`, so `Copy`) before
+        // the elimination rather than indexed inside it. The elimination reads
+        // one row while writing another, which `m.iter_mut()` cannot express
+        // while `m[col]` is still borrowed; copying the 7 f64s once per pivot
+        // buys both loops in iterator form, which is what clippy's
+        // `needless_range_loop` wants and what `split_at_mut` would otherwise
+        // be needed for.
+        let pivot = m[col];
+        for (r, row) in m.iter_mut().enumerate() {
             if r == col {
                 continue;
             }
-            let f = m[r][col] / m[col][col];
-            for c in col..=M {
-                m[r][c] -= f * m[col][c];
+            let f = row[col] / pivot[col];
+            for (c, &pv) in pivot.iter().enumerate().skip(col) {
+                row[c] -= f * pv;
             }
         }
     }
@@ -768,8 +775,28 @@ fn gate(cfg: &Config, ex: &Exact, ref_dir: &Path) -> i32 {
         "# acoustic family (k_a = {:.6}, NOT gated): gated amplitude {:.5}, reference {:.5}",
         ex.k_a, fc.amp_a, fr.amp_a
     );
+    // REPORTED, NOT GATED: the same two-family fit on each half of the window.
+    // The reference amplitude is near-uniform across it, because its wave train
+    // is converged; the gated one is not, because an entropy wave decays as it
+    // ages and the window's left edge holds the OLDEST wave in the train. This
+    // is printed to close off the obvious objection to G4 -- that the ratio
+    // only looks bad because the window mixes old and young waves. It does
+    // not: neither half comes anywhere near the band (README §7).
+    let f_mid = 0.5 * (f_lo + f_hi);
+    for (tag, h_lo, h_hi) in [("older", f_lo, f_mid), ("younger", f_mid, f_hi)] {
+        let hc = fit_waves(&case.x, &case.rho, ex.k2, ex.k_a, h_lo, h_hi);
+        let hr = fit_waves(&fine.x, &fine.rho, ex.k2, ex.k_a, h_lo, h_hi);
+        println!(
+            "# half-window entropy amplitude, {} half [{:.3}, {:.3}] \
+             ({} cells, NOT gated): gated {:.5}, reference {:.5}, ratio {:.4}",
+            tag, h_lo, h_hi, hc.n, hc.amp_e, hr.amp_e, hc.amp_e / hr.amp_e
+        );
+    }
     println!();
-    println!("{:<4} {:<8} {:<14} {:<20} {}", "gate", "verdict", "value", "band", "quantity");
+    // "quantity" is inlined rather than passed as an argument only to satisfy
+    // clippy::print_literal; the four widths are still the ones the data rows
+    // below use, so the columns cannot drift apart.
+    println!("{:<4} {:<8} {:<14} {:<20} quantity", "gate", "verdict", "value", "band");
     for r in &rows {
         println!("{:<4} {:<8} {:<14} {:<20} {}", r.name, r.verdict, r.value, r.band, r.what);
     }
