@@ -925,6 +925,30 @@ comparator:
   `0 of 10 457` — the self-comparison control that says the tool can find nothing
   when there is nothing, before it is believed about finding nothing here.
 
+And one on a second architecture, which separates "this Mac reproduces itself"
+from "today's `crates/` produces the old numbers". `x86_crosscheck.sh` was re-run
+at this branch's tip on `x86_64-unknown-linux-gnu` (elizabeth-hpc, through the
+build queue, `OUT=out/x86_rerun`) over **all 17 levels** — the gate-1 ladder, both
+temporal ladders including the superseded `ny = 32` one, and the thickness case:
+
+| | `out/x86/` (committed witness) | `out/x86_rerun/` (this tip) |
+|---|---|---|
+| target | `x86_64-unknown-linux-gnu` | same |
+| levels | 17 | 17 |
+| numeric values compared | 12 665 | 12 665 |
+| **differing** | | **0** |
+
+Committed as `out/x86_rerun_compare.txt`; the records themselves are not
+committed, since the script regenerates them from one command. Two consequences.
+First, `crates/` between `824bd57` and this tip is numerically inert for this case
+on **both** targets, not just on a Mac. Second — and this is what pins the
+audit's finding to the right object — the directory the audit used as its leg B,
+`out/x86/`, *still reproduces exactly today*. Its leg B was never a measurement of
+today's build against the gated records; it was a comparison of two committed
+directories, one made at `8bce9f5` and one after the viscous-energy rework, which
+is §7.4's own experiment. The disagreement it found is real and was already
+published. The word "stale" attached to the wrong noun.
+
 #### Gate 2 re-scored by the rule as §4.2 states it
 
 The per-rung noise-floor rule was **not touched** — `screen_rungs` in `sweep.py`
