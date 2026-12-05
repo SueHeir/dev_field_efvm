@@ -462,6 +462,27 @@ The row above was produced by supplying both missing pieces **locally and
 uncommitted**, to prove this fragment resolves; the index regenerates to include
 it the moment either of those two is fixed.
 
+Both failures were confirmed **pre-existing** rather than assumed to be: a
+pristine detached worktree at `origin/main`, with nothing from this branch in it,
+gives `registry.py check` exit 2 and `registry_selftest.sh` exit 1 with the
+identical `bench_prandtl_meyer` message.
+
+Four negative controls on *this* fragment, each one mutation on the otherwise
+resolving tree, all run 2026-12-05 on elizabeth-hpc:
+
+| mutation | required behaviour | observed |
+|---|---|---|
+| none | index written | exit 0 |
+| `muscl_mc` / `interface` fitted order forced to 1.20 (out of band) | row tracks the gate | exit 0, row reads **`FAIL (2 of 6 gated ladders in band)`** — the in-band count fell from 3 to 2 by itself |
+| `ladders_by_key` deleted from `results.json` | fatal, nothing written | exit 2, `no key 'ladders_by_key' on the way to …` |
+| `band_tol` deleted from one gated ladder | fatal (a gated value may not be quoted without its band) | exit 2, `band in out/json/results.json: no key 'band_tol' …` |
+| `center` pointed at a field that does not exist | fatal, **not** silently compared against 0 | exit 2, `center in out/json/results.json: no key 'no_such_field' …` |
+
+The second row is the one that matters: the PASS/FAIL word and the "N of 6"
+count are derived, so a regression in the claim under test turns this table red
+without anyone editing it, and a bad fragment fails loud instead of printing a
+plausible number.
+
 It exits **1** on a band violation. That is intentional and the current state:
 the `first_order` control FAILs (§5). The entry in
 [`validation/manifest.toml`](../../validation/manifest.toml) therefore carries
