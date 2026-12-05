@@ -461,9 +461,15 @@ fn vortexity(app: &App, v: &VortexCfg) -> Vortexity {
                 out.min_p = out.min_p.min(prim.p);
                 rs += u.rho * (prim.p / u.rho.powf(v.gamma)).ln() * cv;
                 vol += cv;
-                // Centred vorticity. The periodic ghost slabs are filled, so
-                // `idx` with i±1 across the boundary reads a real wrapped state
-                // (ng = 2 ⇒ i−1 at i = 0 is the low ghost layer).
+                // Centred vorticity. The periodic ghost slabs are filled, so a
+                // step off the interior reads a real wrapped state (ng = 2, so
+                // i−1 at i = 0 is the low ghost layer). Those ghosts hold the
+                // state as of the LAST RK substage's `Boundary` pass, one
+                // substep stale relative to the cell centres — which is
+                // immaterial here because this diagnostic is sampled at whole
+                // domain crossings, when the vortex core is back at the box
+                // centre and the boundary region is uniform free stream to
+                // ~1e−11.
                 let dx = mesh.spacing(0, i);
                 let dy = mesh.spacing(1, j);
                 let ip = cell_shift(&*mesh, i, j, k, 0, 1);
