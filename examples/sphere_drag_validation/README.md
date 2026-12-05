@@ -35,7 +35,18 @@ and a band invented without that separation would be a number dressed as
 evidence.
 
 Adding the probe does not touch `CfdState`, and the gated numbers are unchanged
-by it (Cd 2.5402, 2.66 %, ptp 2.65 %).
+by it: on the tree this branch forked from, the probe build reproduced Cd
+2.5402 / 2.66 % / ptp 2.65 % exactly, the values recorded above.
+
+**The numbers above have since moved, for an unrelated reason, and are left as
+they are rather than re-baselined.** `cfd_solver` on today's main now assembles
+the shear work and the Fourier conduction flux into one conservative viscous
+energy flux (landed 2026-12-05, after this branch forked). Re-running this case
+on the rebased tree gives **Cd 2.5413 (2.61 %), ptp 2.57 %, density residual
+1.31 orders — PASS, no band touched**; the per-step staircase force moves in
+the fourth digit from the very first step (11.4663 -> 11.4555 at step 0), which
+is that change and not this probe. Whoever next re-runs the `full` validation
+set should update the headline numbers with their own evidence.
 
 ## Where this is weak
 
