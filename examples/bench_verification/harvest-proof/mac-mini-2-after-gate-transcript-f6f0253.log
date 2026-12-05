@@ -1,8 +1,14 @@
-[mac-run] host=mini-2 slot=3/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics
-[mac-run] synced worktree in 0s
+[mac-run] host=mini-2 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics
+[mac-run] synced worktree in 1s
 [1m[92m   Compiling[0m cfd_verify v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/cfd_verify)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/cfd_riemann)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/cfd_steady)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics/crates/test_cfd)
 [1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-verify-sink-and-diagnostics)
-[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.95s
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.53s
 === GATE freestream-uniform ===
 ── Gate 1a: free-stream preservation, uniform FIELD mesh ──
    32x32x8 cubic cells, h = 1/32, oblique U = (103, 71, 37) m/s, 1000 SSP-RK3 steps, CFL 0.4
@@ -108,5 +114,5 @@ wrote proof-out/conservation_negative_control.csv
 EXITCODE conservation-control = 0
 MACHOST=Elizabeths-Mac-Mini-2 ARCH=arm64
 rustc 1.100.1 (20ddd0171 2026-11-25)
-[mac-run] exit=0 host=mini-2 wall=49s
+[mac-run] exit=0 host=mini-2 wall=46s
 mac-run rc=0

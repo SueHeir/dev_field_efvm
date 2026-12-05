@@ -1,7 +1,17 @@
-[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
-[mac-run] host=mini-2 slot=3/4 dir=~/compute/work/before-src-before-src
-[mac-run] synced worktree in 0s
-[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.06s
+[mac-run] host=mini-2 slot=1/4 dir=~/compute/work/before-src-before-src
+[mac-run] synced worktree in 1s
+[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_state)
+[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_eos)
+[1m[92m   Compiling[0m cfd_diag v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_diag)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_riemann)
+[1m[92m   Compiling[0m cfd_ibm v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_ibm)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_steady v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/cfd_steady)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/before-src-before-src/crates/test_cfd)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/before-src-before-src)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.64s
 === GATE freestream-uniform ===
 ── Gate 1a: free-stream preservation, uniform FIELD mesh ──
    32x32x8 cubic cells, h = 1/32, oblique U = (103, 71, 37) m/s, 1000 SSP-RK3 steps, CFL 0.4
