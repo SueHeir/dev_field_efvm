@@ -179,12 +179,16 @@ if [ "$MODE" = "full" ]; then
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
+  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
+  # its own paragraph further down: the carbuncle reason, inherited, because one
+  # of its four arms IS the carbuncle pair run with --flux ausm.
+  #
   # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before

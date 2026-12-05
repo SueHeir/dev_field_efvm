@@ -646,10 +646,8 @@ mod tests {
         // Strongly differing states, both supersonic to the right.
         let l = eos.prim_to_cons(&PrimVar::new(1.0, 2000.0, 30.0, -10.0, 100_000.0, 348.4));
         let r = eos.prim_to_cons(&PrimVar::new(0.2, 1500.0, -5.0, 7.0, 20_000.0, 348.4));
-        for dir in [0usize] {
-            let got = scheme.flux(&l, &r, &eos, dir);
-            assert_cons_close(&got, &physical_flux(&l, &eos, dir), TIGHT, "right-running");
-        }
+        let got = scheme.flux(&l, &r, &eos, 0);
+        assert_cons_close(&got, &physical_flux(&l, &eos, 0), TIGHT, "right-running");
         // Both supersonic to the left: the flux is the *right* state's.
         let l2 = eos.prim_to_cons(&PrimVar::new(1.0, -2000.0, 30.0, -10.0, 100_000.0, 348.4));
         let r2 = eos.prim_to_cons(&PrimVar::new(0.2, -1500.0, -5.0, 7.0, 20_000.0, 348.4));

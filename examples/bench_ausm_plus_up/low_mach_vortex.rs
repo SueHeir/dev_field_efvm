@@ -235,7 +235,6 @@ fn main() {
             cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
     // Replace the default air EOS with the nondimensional gas (R = 1).
     app.add_resource(gas);
