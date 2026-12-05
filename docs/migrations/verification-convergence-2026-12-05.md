@@ -239,18 +239,34 @@ exact expression harvested from two benchmarks — is `-D warnings` under clippy
 test *first*, because `usize::is_multiple_of(0)` is `self == 0` and an empty
 field would otherwise read as restrictable onto zero cells.
 
-### Mac mini
+### aarch64 macOS, `mini-2` (Apple M6) — `Elizabeths-Mac-Mini-2.local`, `arm64-Darwin`
 
-See the "Mac mini" row appended below if present. Both Macs were heavily
-contended by other fleet workers for the whole of this goal's window: `mini-1`
-reported `BAD — cargo -V failed/hung: timeout` throughout, and `mini-2` sat at
-`active=4/4` (its slot limit) with four other agents' jobs. `mac-run` queues
-rather than failing, so the attempt was left running; whatever it reported is
-recorded verbatim.
+    mac-run --host auto -- 'bash .macjob-conv.sh'
 
-**Nothing in this change is architecture-sensitive.** The module is `&[f64]` in,
-`f64` out, with no SIMD, no FMA-dependent reassociation written by hand, and no
-dependence on the solver; and the committed-digit pins it carries were produced
-on `aarch64-macos` in the first place (`bench_shu_osher`'s and
-`bench_low_mach`'s records both record `host: Elizabeths-Mac-Mini-2`). That is
-an argument, not a measurement, and it is stated as such.
+| command | exit code | result |
+|---|---|---|
+| `cargo test --release -p cfd_diag` | `RC_RUST=0` | **28** convergence tests + **29** locator tests, 0 failed |
+| `python3 -I examples/_sweeplib/test_convergence.py` | `RC_PY=0` | 27 tests, OK |
+| `mac-run` itself | `MACRUN_RC=0` | the remote exit code, returned unmodified |
+
+This is the **release** build, and it is a genuine cross-architecture check of
+the one thing that could plausibly move: the four committed-digit pins
+(`bench_shu_osher`'s orders, `bench_blast_waves`' orders, `bench_low_mach`'s
+`q` and `s`, `bench_stokes_first`'s gate 2 and its saturated rung) are asserted
+as formatted *strings*, and they match on `aarch64` at `-O3` as well as on
+`x86_64` at `-O0`. The centred fit therefore does not depend on FMA
+contraction or on the optimiser's reassociation at the precision these gates
+are read to. Which is the right direction for the claim, since
+`bench_shu_osher`'s and `bench_low_mach`'s records were produced on this very
+host (`host: Elizabeths-Mac-Mini-2`).
+
+Scheduling note, for the record: `mini-1` reported `BAD — cargo -V
+failed/hung: timeout` for this goal's entire window and `mini-2` sat at its
+`active=4/4` slot limit behind four other agents' jobs, so this run spent most
+of an hour queued inside `mac-run` before it started. `mini-1`'s state is a
+fleet-infrastructure finding, not a result of this change.
+
+The full re-derivation (`rederive-convergence.py`) is **not** in the Mac run,
+and that is a limitation rather than an oversight: `mac-run` rsyncs the
+worktree *minus* `.git`, and the script reads two benchmarks' records with
+`git show <branch>:<path>`. It ran on Linux only.
