@@ -458,7 +458,6 @@ fn run_case(
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: limiter != Limiter::None,
     };
 
     let mut app = App::new();
