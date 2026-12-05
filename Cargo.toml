@@ -203,6 +203,16 @@ path = "examples/bench_blast_waves/main.rs"
 name = "bench_oblique_shock"
 path = "examples/bench_oblique_shock/main.rs"
 
+# Low-Mach behaviour of the collocated Godunov scheme: one binary, two fully
+# periodic cases selected by the config's `case.kind`. "asymptotic" is the
+# Guillard & Viozat (RR-3160, 1997) pressure-scaling test and is the gate this
+# PR runs; "gresho" is the rotating-vortex ladder, declared here but WITHHELD
+# (see examples/bench_low_mach/README.md). Both share the periodic harness and
+# the same diagnostics, so they live in one file.
+[[bin]]
+name = "bench_low_mach"
+path = "examples/bench_low_mach/main.rs"
+
 [[bin]]
 name = "riemann_suite"
 path = "examples/bench_riemann_suite/main.rs"

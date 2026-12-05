@@ -1,0 +1,12 @@
+=== independent re-evaluation of every declared band (case 1) ===
+A1 pressure exponent q = 2.0169  band [1.8, 2.2] -> PASS
+A1 |q - 2| = 0.0169  band 0.2 (the same band, centred on the correct scaling q = 2) -> PASS
+A2 velocity exponent s = 0.0112  requires s >= -0.2 -> PASS
+A3 worst L2 error      = 1.3688e-02 limit 0.5 -> PASS
+   reported, NOT gated: exponent of the excess over the well-prepared gamma*M^2 pedestal = nan (NaN = the excess changes sign, i.e. no systematic O(M) mode)
+   reported, NOT gated: |C| <= 4.152e-04 for a spurious C*M mode; it would overtake the gamma*M^2 pedestal only below M ~ 2.97e-04
+   runs gated: 5 of 15 usable records; 128811 RK3 steps over the whole sweep
+
+Case 2 (Gresho ladder): WITHHELD, not run here -- separate goal.
+
+OVERALL: PASS

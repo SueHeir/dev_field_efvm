@@ -159,11 +159,54 @@ if [ "$MODE" = "full" ]; then
   #   BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
   #       examples/bench_billig_standoff/sweep.py graph
 
+  # NOT RUN HERE EITHER, but for a DIFFERENT reason, which matters: the
+  # `low_mach_asymptotic_scaling` entry in validation/manifest.toml
+  # (examples/bench_low_mach, the Guillard & Viozat RR-3160 low-Mach
+  # pressure-scaling test on a periodic Taylor-Green vortex). Its result is a
+  # PASS and the binary exits 0, so -- unlike bench_carbuncle above -- nothing
+  # about its verdict keeps it out. It is exempt on COST ALONE. The binary
+  # refuses to gate a subset (a --group/--mach/--n filter prints PARTIAL and
+  # returns with no verdict, so that an incomplete sweep cannot acquire one), so
+  # the self-gating invocation is the whole 15-run declared set: a measured 17.1
+  # core-minutes on aarch64, 808.0 s of that 1023.2 s -- 79.0 % of the sweep --
+  # in the two lowest Mach numbers at N = 128, because explicit stepping costs
+  # ~1/M. (An earlier draft said 1038 s; the records it shipped with give 884 s.
+  # Corrected, and kept as an erratum in the README rather than swapped.)
+  # Every one of those wall-clock figures is contention-dependent: the
+  # core-minute total has read 19.4 / 18.3 / 20.1 / 20.1 / 19.2 / 17.1 across six
+  # reproductions of bit-identical physics, and the two-run share has read
+  # 884 s / 949 s / 979 s / 894.6 s / 808.0 s. The stable cost measure is the
+  # 128811 RK3 steps, and the stable form of the cost claim is "~80 % of the
+  # sweep in 2 of its 15 runs" -- quote it that way. It also writes its records
+  # into the committed examples/bench_low_mach/results/ tree. Run it on demand,
+  # and give it a cap:
+  #   examples/bench_low_mach/sweep.py --max-secs 1800 \
+  #       --no-fallback-local --mac-wait 1500            # 15 shards, both Macs
+  #   examples/bench_low_mach/sweep.py --merge-only      # re-gate + re-plot only
+  # Pass --no-fallback-local. Without it, a shard that cannot get a Mac slot
+  # within --mac-wait runs HERE instead, which both loads a shared box with
+  # release CFD and silently mixes x86_64 records into an aarch64 sweep.
+  # Its per-run records are committed as examples/bench_low_mach/results/*.jsonl
+  # and its README table and plot regenerate from those alone.
+  # A CROSS-ARCHITECTURE check is committed too, and it does not need the Macs:
+  #   examples/bench_low_mach/x86_compare.py
+  # compares the committed aarch64 set against a single x86_64-linux run of the
+  # same declared set (results/x86/asymptotic-all-x86_64-linux.jsonl), re-deriving
+  # every band on EACH target independently. All three gated verdicts PASS on
+  # both, q = 2.0169 vs 2.0163, and the RK3 step counts are integer-identical in
+  # all 14 comparable runs. 1 of the 15 x86_64 runs (UNGATED, N = 128,
+  # M = 0.003) hit the 1800 s cap on a loaded elizabeth-hpc and is WITHHELD, so
+  # the gated row is cross-architecture but the full declared set has no x86_64
+  # verdict. That run is not here either, for the same cost reason as above.
+
   # Every manifest entry run.sh skips by design is flagged there with
   # `run_by_run_sh = false`, so the two files can be checked against each other
-  # without reading these comments. The two argued above are `carbuncle` and
-  # `billig_standoff_m6`; see the manifest's MEMBERSHIP BOUNDARY paragraph for
-  # the full list and each one's reason.
+  # without reading these comments. The three argued above are `carbuncle`,
+  # `billig_standoff_m6` and `low_mach_asymptotic_scaling`; see the manifest's
+  # MEMBERSHIP BOUNDARY paragraph for the full list and each one's reason.
+  # Note the three are exempt for THREE DIFFERENT reasons -- a FAIL by design, a
+  # WITHHELD by design, and cost alone against a PASS -- which is why each one
+  # argues its own case rather than inheriting a neighbour's.
   # NOT RUN HERE either, for the mirror-image reason: the `riemann_suite` entry
   # (examples/bench_riemann_suite, the Toro Ch.4 Riemann tests against the exact
   # solution). Its reproduced result also CONTAINS FAILS -- 15 of 40 cases break
@@ -179,13 +222,16 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
-  # above, plus `stokes_first` (examples/bench_stokes_first),
+  # ELEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite` and
+  # `low_mach_asymptotic_scaling`, all four recorded above, plus
+  # `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
   # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
-  # `amr_interface_order` (examples/bench_amr_interface_order) and
-  # `shu_osher_entropy_wave` (examples/bench_shu_osher), which are not
-  # mentioned anywhere else in this script. Five of the eight skip for the
+  # `amr_interface_order` (examples/bench_amr_interface_order),
+  # `shu_osher_entropy_wave` (examples/bench_shu_osher) and
+  # `ausm_plus_up` (examples/bench_ausm_plus_up) and
+  # `ausm_entropy_fix_sound_speed` (examples/bench_ausm_entropy_fix), which are
+  # not mentioned anywhere else in this script. Six of the eleven skip for the
   # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
   # exits 0 on it. Three exit NON-zero on their recorded FAIL and would wedge
   # this script's `set -e` red forever over a deliverable: `riemann_suite`;
@@ -196,35 +242,43 @@ if [ "$MODE" = "full" ]; then
   # entropy-wave amplitude band, likewise declared before the first run and
   # likewise not widened. The AMR one also
   # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
-  # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
-  # failure: its one gated timing number is host-load sensitive, so running it
-  # inside a suite that saturates the machine would make a real gate flaky; its
-  # equivalence claims are gated host-independently by `cargo test -p
-  # cfd_steady`, which every push runs.
+  # remaining TWO are different and are NOT recorded failures:
+  # `local_time_stepping_equivalence`, whose one gated timing number is
+  # host-load sensitive, so running it inside a suite that saturates the machine
+  # would make a real gate flaky (its equivalence claims are gated
+  # host-independently by `cargo test -p cfd_steady`, which every push runs);
+  # and `low_mach_asymptotic_scaling`, whose result is a PASS and which is
+  # exempt on cost alone, argued at length above.
   #
-  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
-  # its own paragraph further down: the carbuncle reason, inherited, because one
-  # of its four arms IS the carbuncle pair run with --flux ausm.
+  # Two of the six carbuncle-reason entries are named again in their own
+  # paragraphs rather than only in the list above. `ausm_plus_up`
+  # (examples/bench_ausm_plus_up) inherits the carbuncle reason because one of
+  # its four arms IS the carbuncle pair run with --flux ausm.
   #
-  # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All eleven are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
-  # the sixth landed, and "SIX" one commit before the seventh. Run them on
-  # demand; each entry's `command` in the manifest is the exact invocation, and
-  # the first two re-gate from their own committed JSON:
+  # the sixth landed, then "SIX" one merge before the seventh did, and then two
+  # copies of "SEVEN" about two different seventh entries, one on main and one on
+  # a branch, which the merge put side by side. The count above is now the one
+  # `registry.py check` re-derives, so the next stale sentence is a red CI run
+  # rather than a reader's problem. Run them on demand; each entry's `command` in
+  # the manifest is the exact invocation, and the first two re-gate from their
+  # own committed JSON:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
   #   python3 examples/bench_sedov_blast/sweep.py --gate-only
   #   cargo run --release --bin bench_local_time_stepping -- --case all
+  #   examples/bench_low_mach/sweep.py --merge-only
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
   #
-  # The tenth is `ausm_entropy_fix_sound_speed`
+  # The other is `ausm_entropy_fix_sound_speed`
   # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
   # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
   # statement that Eq. (28) preserves an entropy-violating expansion shock, so

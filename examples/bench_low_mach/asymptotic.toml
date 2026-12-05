@@ -1,0 +1,66 @@
+# Case 1: the low-Mach asymptotic pressure-scaling test, fully periodic.
+#
+# Reference: H. Guillard and C. Viozat, "On the Behavior of Upwind Schemes in
+# the Low Mach Number Limit", INRIA Research Report RR-3160 (1997); Computers &
+# Fluids 28(1):63-86 (1999), DOI 10.1016/S0045-7930(98)00017-6.
+#
+#   continuous Euler  p(x,t) = P0(t) + M*^2 p2(x,t)   (from eq. 10, 11, 12)
+#   discrete Godunov  p(x,t) = P0(t) + M*   p1(x,t)   (Proposition 3.1, eq. 24)
+#
+# so the exponent q in dp/p ~ M^q is 2 for a low-Mach-consistent scheme and 1
+# for the textbook collocated-Godunov failure. EVERY BAND BELOW WAS DECLARED
+# AND COMMITTED BEFORE THE SWEEP WAS RUN.
+
+[case]
+kind  = "asymptotic"
+# gamma enters only through p_inf = rho0 u0^2 / (gamma M^2); the incompressible
+# limit itself does not depend on it. 1.4 matches the rest of this repo.
+gamma = 1.4
+
+[run]
+# One fixed physical time for every Mach number -- that is what makes this an
+# asymptotic test rather than five unrelated problems. Domain side L = 2*pi,
+# U0 = 1, so the vortex-core rotation period is T_rot = 2*pi and t_final = 1.0
+# is 1/(2*pi) ~ 0.159 of a core rotation. Explicit stepping means the step
+# count (and therefore the cost) grows as 1/M at fixed t_final; see the README.
+t_final         = 1.0
+cfl             = 0.4
+scheme          = "hllc"
+limiter         = "mc"        # monotonized central: 2nd order on smooth flow
+history_samples = 40
+
+# The gated row: one fixed grid, five Mach numbers. "at fixed grid" is the whole
+# point -- RR-3160 p.12 states the failure for "a fixed mesh (delta = constant)".
+[[group]]
+name        = "gated"
+machs       = [0.3, 0.1, 0.03, 0.01, 0.003]
+resolutions = [64]
+
+# Not gated: the same Mach sweep on a coarser and a finer grid, so the measured
+# exponents can be shown to be a property of the scheme rather than of N = 64.
+[[group]]
+name        = "robustness"
+machs       = [0.3, 0.1, 0.03, 0.01, 0.003]
+resolutions = [32, 128]
+
+[asymptotic]
+gated_group = "gated"
+
+# A1. q = 2 is the continuous scaling; +/- 0.2 is the same tolerance this repo
+# already uses for a fitted order (see isentropic_vortex).
+pressure_exponent_lo = 1.8
+pressure_exponent_hi = 2.2
+# At or below this we report the result as the *confirmed* Godunov O(M) mode of
+# eq. (24) rather than merely an out-of-band fit. Midway between q = 1 (the
+# predicted failure) and q = 2 (the correct scaling).
+pressure_exponent_godunov_max = 1.5
+
+# A2. The incompressible-limit velocity error must stay bounded as M falls.
+# s = 0 is bounded, s = -1 is exactly the 1/M growth RR-3160 p.12 predicts
+# ("the ratio ... will increase as the Mach number goes to zero").
+velocity_exponent_lo = -0.2
+velocity_exponent_inverse_mach_max = -0.5
+
+# A3. Guards the degenerate way A1/A2 could be passed: a scheme that annihilates
+# the vortex outright has small pressure fluctuations and a flat error curve.
+velocity_error_max = 0.5
