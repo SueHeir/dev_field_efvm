@@ -1,0 +1,32 @@
+# Whole-workspace build + test at the tip of auto/cfd-plugin-efvm-verify-sink-and-diagnostics,
+# with and without mpi_backend. Every exit code written to a file with 'echo rc=$?', never a pipe.
+# 2026-12-05. Base: main @ f6f0253.
+
+## mini-2 (Elizabeths-Mac-Mini-2, aarch64-apple-darwin, rustc 1.100.1), default features
+   cargo test --release --locked --workspace
+[mac-run] exit=0 host=mini-2 wall=24s
+   tests passed: 257   ok binaries: 61   FAILED binaries: 0
+
+## elizabeth-hpc (x86_64-unknown-linux-gnu), default features
+   cargo test --release --locked --workspace
+test_default rc=0
+   tests passed: 257   ok binaries: 61   FAILED binaries: 0
+   -> the two architectures agree exactly.
+
+## elizabeth-hpc, --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+   cargo build --release --locked --workspace --all-targets
+build_mpi_alltargets rc=0
+   cargo test --release --locked --workspace ... -- --test-threads=1   (the repo's documented serial control)
+test_mpi rc=0
+   tests passed: 264   ok binaries: 70   FAILED binaries: 0
+
+## elizabeth-hpc, CI's build step and clippy on the two crates this goal touches
+clippy_my_crates rc=0
+build_alltargets rc=0
+
+## The new tests, seen running (not inferred from the total)
+test tests::gate_with_no_gated_rows_is_not_a_pass ... ok
+test tests::require_row_with_no_data_fails_rather_than_passing_vacuously ... ok
+test crates/cfd_verify/src/lib.rs - (line 52) ... ok
+   cfd_solver diagnostics tests run: 14
+   cfd_verify unit tests run (matched by name, all 11): 11

@@ -89,6 +89,7 @@
 //! ```
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use cfd_eos::gasdynamics::{normal_shock_p_ratio, pitot_over_pinf};
 use cfd_eos::{Eos, IdealGas};
 use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
 use cfd_solver::{
@@ -115,6 +116,12 @@ enum Scheme {
     Rusanov,
     Hllc,
     MusclHllc,
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006). Added by the
+    /// `cfd-efvm-ausm-plus-up-flux` goal: Kitamura, Shima, Nakamura & Roe
+    /// (AIAA J 48(4), 2010) place the AUSM family best and HLLE worst for
+    /// hypersonic wall heating, so this is the row that says whether the new
+    /// flux survives the shock-stability gate HLLC fails.
+    Ausm,
 }
 
 impl Scheme {
@@ -123,6 +130,7 @@ impl Scheme {
             "rusanov" => Scheme::Rusanov,
             "hllc" => Scheme::Hllc,
             "muscl_hllc" => Scheme::MusclHllc,
+            "ausm" => Scheme::Ausm,
             _ => return None,
         })
     }
@@ -131,6 +139,7 @@ impl Scheme {
             Scheme::Rusanov => "rusanov",
             Scheme::Hllc => "hllc",
             Scheme::MusclHllc => "muscl_hllc",
+            Scheme::Ausm => "ausm",
         }
     }
 }
@@ -144,19 +153,10 @@ fn arg(name: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-/// Rayleigh pitot formula: total pressure behind a normal shock at `M`,
-/// normalised by the freestream static pressure.
-fn pitot_over_pinf(m: f64, g: f64) -> f64 {
-    let m2 = m * m;
-    let a = ((g + 1.0) * (g + 1.0) * m2) / (4.0 * g * m2 - 2.0 * (g - 1.0));
-    let b = (1.0 - g + 2.0 * g * m2) / (g + 1.0);
-    a.powf(g / (g - 1.0)) * b
-}
-
-/// Static pressure ratio across a normal shock at `M`.
-fn normal_shock_p_ratio(m: f64, g: f64) -> f64 {
-    (2.0 * g * m * m - (g - 1.0)) / (g + 1.0)
-}
+// The Rayleigh pitot formula and the normal-shock static pressure ratio used to
+// be transcribed here. They are now `cfd_eos::gasdynamics`, pinned there against
+// NACA Report 1135's Table II; the expressions are unchanged, so every number
+// this binary prints is unchanged (see `docs/promote-proof/`).
 
 /// Least-squares fit of `x = a + b·y²` to `(y, x)` samples. Returns `(a, b)`.
 fn fit_parabola(pts: &[(f64, f64)]) -> (f64, f64) {
@@ -226,6 +226,7 @@ fn main() {
         ng: 2,
         bounds_lo: [x_lo, -y_half, 0.0],
         bounds_hi: [x_hi, y_half, dx], // cubic cells ⇒ the generic CFL's h is right
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
@@ -313,6 +314,13 @@ fn main() {
         }
         Scheme::MusclHllc => {
             app.add_plugins(MusclPlugin::<UniformMesh>::hllc());
+        }
+        Scheme::Ausm => {
+            // Liou's cut-off Mach number is the free-stream Mach number. This
+            // case runs at M_inf = 10 or 20 and `M_0^2 = min(1, max(Mbar^2,
+            // M_co^2))`, so any M_inf >= 1 gives the same f_a = 1; passing 1.0
+            // is therefore exactly Liou's prescription here, not a shortcut.
+            app.add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up(1.0));
         }
     }
     app.add_plugins(IntegratorPlugin::rk3())

@@ -66,6 +66,7 @@ fn tube(n: usize) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 0.01, 0.01],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }
@@ -126,6 +127,10 @@ fn run_the_old_overshooting_loop(app: &mut App, t_final: f64, n_sub: usize) -> (
 
 #[test]
 fn an_awkward_cfl_lands_on_t_end_where_the_old_loop_overshot() {
+    // MPI_THREAD_SINGLE: every test here builds a real `App` through `build`,
+    // hence FieldDefaultPlugins -> CommPlugin -> MpiCommBackend, and `cfl_system`
+    // then calls MPI_Allreduce. See cfd_test_harness and ci/assert-mpi-gate.py.
+    let _mpi = cfd_test_harness::serialize_mpi();
     let tol = TimeTarget::default_tol(T_END);
 
     // --- new: with the clamp -------------------------------------------------
@@ -201,6 +206,10 @@ fn an_awkward_cfl_lands_on_t_end_where_the_old_loop_overshot() {
 
 #[test]
 fn snapshots_land_on_every_requested_time_in_order() {
+    // MPI_THREAD_SINGLE: every test here builds a real `App` through `build`,
+    // hence FieldDefaultPlugins -> CommPlugin -> MpiCommBackend, and `cfl_system`
+    // then calls MPI_Allreduce. See cfd_test_harness and ci/assert-mpi-gate.py.
+    let _mpi = cfd_test_harness::serialize_mpi();
     // Three requested times, none of them a round fraction of T_END, given
     // deliberately OUT of order and with two values the resource must drop
     // (0.0 is not inside (0, t_end); T_END itself is the final landing, not a
@@ -291,6 +300,10 @@ fn snapshots_land_on_every_requested_time_in_order() {
 
 #[test]
 fn a_fixed_dt_override_still_lands_exactly() {
+    // MPI_THREAD_SINGLE: every test here builds a real `App` through `build`,
+    // hence FieldDefaultPlugins -> CommPlugin -> MpiCommBackend, and `cfl_system`
+    // then calls MPI_Allreduce. See cfd_test_harness and ci/assert-mpi-gate.py.
+    let _mpi = cfd_test_harness::serialize_mpi();
     // A fixed dt chosen so that T_END / dt is nowhere near an integer: 4.1739e-4
     // / 1.7e-6 = 245.52..., so the final step MUST be truncated. `fixed_dt` is
     // applied by the solver's own config path; the clamp has to truncate the

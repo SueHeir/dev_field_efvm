@@ -1,9 +1,20 @@
 //! Numerical flux functions for the compressible Euler equations.
 //!
-//! Defines the [`RiemannFlux`] trait and ships [`Rusanov`] as the default
-//! implementation. Adding a new scheme (HLLC, exact Godunov, AUSM+, …) is a
-//! matter of writing one struct that implements [`RiemannFlux`] and exposing a
-//! plugin that registers it in the [`RiemannFluxResource`].
+//! Defines the [`RiemannFlux`] trait and ships [`Rusanov`] (the default),
+//! [`Hllc`] / [`HllcTextbook`], and [`AusmPlusUp`] (AUSM+-up, Liou 2006).
+//! Adding a new scheme (exact Godunov, SLAU2, …) is a matter of writing one
+//! struct that implements [`RiemannFlux`] and exposing a plugin that registers
+//! it in the `RiemannFluxResource`.
+//!
+//! Two things in here are not numerical fluxes:
+//!
+//! * [`exact`] — the **exact** Riemann solver (Toro 1997/2009 Ch. 4), the
+//!   analytic reference the shock-tube gates score against. It deliberately
+//!   does not use [`RiemannFlux`] or the production EOS; see its module docs.
+//! * [`RotatedFlux`] — a normal-frame wrapper that makes any of the schemes
+//!   above work on a face whose normal is not axis-aligned.
+//!
+//! See `README.md` for who consumes which, and who needs them next.
 
 // The cached fast-path flux (`flux_scheme_cached`) intrinsically takes L/R
 // states, their primitives, both sound speeds, the EOS, and a direction — the
@@ -12,6 +23,17 @@
 
 use cfd_eos::Eos;
 use cfd_state::{ConsVar, PrimVar};
+
+mod ausm;
+pub use ausm::{
+    critical_sound_speed, m4_minus, m4_plus, p5_minus, p5_plus, AusmPlusUp, InterfaceSoundSpeed,
+};
+
+pub mod exact;
+pub use exact::{RiemannProblem, Star, State, Wave, WaveKind};
+
+mod rotated;
+pub use rotated::{frame, rotate_into, rotate_out, Frame, RotatedFlux};
 
 // ─── Physical (Euler) flux ───────────────────────────────────────────────────
 
@@ -88,7 +110,9 @@ pub trait RiemannFlux: Send + Sync {
         }
     }
 
-    fn name(&self) -> &'static str { "<unnamed>" }
+    fn name(&self) -> &'static str {
+        "<unnamed>"
+    }
 }
 
 /// Recover the dominant axis (0=x, 1=y, 2=z) and its sign (`+1`/`-1`) from a
@@ -197,7 +221,9 @@ impl RiemannFlux for Rusanov {
         self.flux_inline(left, right, eos, dir)
     }
 
-    fn name(&self) -> &'static str { "Rusanov" }
+    fn name(&self) -> &'static str {
+        "Rusanov"
+    }
 }
 
 impl FluxScheme for Rusanov {
@@ -293,7 +319,9 @@ impl RiemannFlux for HllcTextbook {
     fn flux(&self, left: &ConsVar, right: &ConsVar, eos: &dyn Eos, dir: usize) -> ConsVar {
         self.flux_inline(left, right, eos, dir)
     }
-    fn name(&self) -> &'static str { "HllcTextbook" }
+    fn name(&self) -> &'static str {
+        "HllcTextbook"
+    }
 }
 
 impl FluxScheme for HllcTextbook {
@@ -458,7 +486,9 @@ impl RiemannFlux for Hllc {
     fn flux(&self, left: &ConsVar, right: &ConsVar, eos: &dyn Eos, dir: usize) -> ConsVar {
         self.flux_inline(left, right, eos, dir)
     }
-    fn name(&self) -> &'static str { "HLLC" }
+    fn name(&self) -> &'static str {
+        "HLLC"
+    }
 }
 
 impl FluxScheme for Hllc {
@@ -497,7 +527,11 @@ impl FluxScheme for Hllc {
         let v_r_sq = vel_r[0] * vel_r[0] + vel_r[1] * vel_r[1] + vel_r[2] * vel_r[2];
         let v_max_sq = v_l_sq.max(v_r_sq);
         let a_max = a_l.max(a_r);
-        let z = if v_max_sq >= a_max * a_max { 1.0 } else { v_max_sq.sqrt() / a_max };
+        let z = if v_max_sq >= a_max * a_max {
+            1.0
+        } else {
+            v_max_sq.sqrt() / a_max
+        };
 
         let half = 0.5;
         let avg = [
@@ -579,9 +613,21 @@ fn star_state(
     let e_star = energy_per_mass + (s_star - un) * (s_star + p / (u.rho * (s - un)));
 
     // Normal momentum becomes ρ_* · S_*; tangential stay as ρ_* · v_K.
-    let rho_u = if dir == 0 { rho_star * s_star } else { rho_star * vel[0] };
-    let rho_v = if dir == 1 { rho_star * s_star } else { rho_star * vel[1] };
-    let rho_w = if dir == 2 { rho_star * s_star } else { rho_star * vel[2] };
+    let rho_u = if dir == 0 {
+        rho_star * s_star
+    } else {
+        rho_star * vel[0]
+    };
+    let rho_v = if dir == 1 {
+        rho_star * s_star
+    } else {
+        rho_star * vel[1]
+    };
+    let rho_w = if dir == 2 {
+        rho_star * s_star
+    } else {
+        rho_star * vel[2]
+    };
 
     ConsVar {
         rho: rho_star,
@@ -678,7 +724,11 @@ mod tests {
         let f_hllc = Hllc.flux(&cons, &cons, &eos, 0);
         let f_phys = physical_flux(&cons, &eos, 0);
 
-        assert!((f_hllc.rho - f_phys.rho).abs() < 1e-10, "rho diff = {}", f_hllc.rho - f_phys.rho);
+        assert!(
+            (f_hllc.rho - f_phys.rho).abs() < 1e-10,
+            "rho diff = {}",
+            f_hllc.rho - f_phys.rho
+        );
         assert!((f_hllc.rho_u - f_phys.rho_u).abs() < 1e-6);
         assert!((f_hllc.rho_v - f_phys.rho_v).abs() < 1e-10);
         assert!((f_hllc.rho_w - f_phys.rho_w).abs() < 1e-10);

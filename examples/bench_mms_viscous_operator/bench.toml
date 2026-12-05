@@ -1,0 +1,172 @@
+# Registry fragment for examples/bench_mms_viscous_operator/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, the reference, the
+# full check list, what is deliberately not gated and the eight weaknesses stay
+# in validation/manifest.toml under the `manifest_id` below.
+#
+# EVERY number in the row is read, at generate time, out of
+# `results/gate.mac.json` -- which the binary itself writes, one file per host,
+# merged by merge_tags.py with the bands asserted equal and every non-vacuity
+# aggregate taking the WORSE of the two hosts. There is not one literal in this
+# fragment, and no `quote`: the band travels in the same file as the number it
+# bounds, so the row cannot show an order without showing what it was gated
+# against, and `[row.verdict] kind = "json"` takes the PASS/FAIL word from the
+# gate's own `pass` field. If the viscous operator ever drifts out of the
+# declared band, this table goes red by itself.
+#
+# The headline orders are the EXTREMES over all 32 gates, not one chosen case:
+# `extremes.fitted_order_min` / `_max` are the worst fitted order in each
+# direction over every (case, variant, quantity), so the pair being in band is
+# the statement that all 32 are. The two cases the goal names are quoted beside
+# them as single-element `agg`s -- a `where` filter that selects exactly one
+# gate -- so they are robust to the case list being reordered, which an index
+# into `gates[]` would not be.
+#
+# The C3 negative control is read out of `results/verdicts.C3-no-shear-work.txt`,
+# the gate log of the corrupted-operator run this benchmark committed. It is
+# `gated = false`: a control has no band, it has a declared direction, and the
+# number that matters is how far out of band it lands.
+
+[bench]
+name = "bench_mms_viscous_operator"
+
+[[row]]
+manifest_id = "mms_viscous_operator_crossvalidation"
+table = "validations"
+label = '''[bench_mms_viscous_operator](bench_mms_viscous_operator/README.md)'''
+col2 = '''closed-form analytic (the continuum Newtonian stress tensor and viscous energy flux, differentiated by hand: `div tau`, `div(tau.u)`, `div(kappa grad T)`; form as in Roy, Nelson, Smith & Ober, *Int. J. Numer. Meth. Fluids* **44**(6):599-620 (2004), Eqs. (9)-(10) = White, *Viscous Fluid Flow* 3rd ed. Eq. (2-29) under Stokes' hypothesis. Differentiated in `field.rs`, which never calls `cfd_solver`)'''
+col3 = '''full (4 cases x 2 variants, N = 8..128, both Macs)'''
+evidence = "json"
+result = '''{verdict} — {gates_pass} of {gates_total} order gates and {nonvac_pass:.0f} of {nonvac_total:.0f} non-vacuity checks, nothing WITHHELD. Over **every** gate the fitted order lies in [{order_lo:.3f}, {order_hi:.3f}] and the order from the two finest levels in [{pair_lo:.3f}, {pair_hi:.3f}] (bands {order_lo.band:g} and {pair_lo.band:g} about formal order 2); worst relative error at N = 128 is {worst_rel:~.2e} of the reference field's own L2. The shear work `div(tau.u)` is gated SEPARATELY from the total viscous energy flux, because at `mu = 0.25`, `T ~ 300 K` conduction is four orders larger: {tg_work:.3f} on the Taylor-Green case (live mixed derivatives, `tau` entirely off-diagonal) and {sut_work:.3f} on the stretched mesh with Sutherland `mu(T)`. The object measured is the shipped operator, not a copy: the reconstructed flux divergence is **bitwise** the `rhs` `cfd_solver::assemble_viscous` writes, at all {bitwise_cells:.0f} owned cells of the ladder ({bitwise_ok}). Non-vacuity: stretched meshes really stretch (worst min(y,z) spacing ratio {stretch:.3f}, need >= {stretch.band:g}), the closed-form algebra matches a 4th-order finite difference of itself to {selfcheck:~.1e} (tol {selfcheck.band:g}), the Taylor-Green plane-wave series equals its product form to {tgid:~.1e} (tol {tgid.band:g}), and no ladder point is round-off limited -- the smallest error/floor ratio anywhere is {floor:~.2e} against the declared {floor.band:g}x margin. Negative control C3 reproduces the historical defect (drop `tau.u` from the energy flux): `work` collapses to {c3_work:.4f} at relative error {c3_rel:.4f} while the **total** energy flux still PASSES at {c3_energy:.4f} — which is why the two are gated apart.'''
+
+[row.verdict]
+kind = "json"
+file = "results/gate.mac.json"
+path = "pass"
+pass = "**PASS**"
+fail = "**FAIL**"
+
+# ── the worst order in each direction over all 32 gates ─────────────────────
+[row.value.order_lo]
+file = "results/gate.mac.json"
+path = "extremes.fitted_order_min"
+band = "bands.fitted_order_tol"
+center = "bands.fitted_order_center"
+
+[row.value.order_hi]
+file = "results/gate.mac.json"
+path = "extremes.fitted_order_max"
+band = "bands.fitted_order_tol"
+center = "bands.fitted_order_center"
+
+[row.value.pair_lo]
+file = "results/gate.mac.json"
+path = "extremes.finest_pair_order_min"
+band = "bands.finest_pair_order_tol"
+center = "bands.finest_pair_order_center"
+
+[row.value.pair_hi]
+file = "results/gate.mac.json"
+path = "extremes.finest_pair_order_max"
+band = "bands.finest_pair_order_tol"
+center = "bands.finest_pair_order_center"
+
+# Reported, not gated: the band is on the ORDER, not on the error itself.
+[row.value.worst_rel]
+file = "results/gate.mac.json"
+path = "extremes.worst_finest_rel"
+gated = false
+
+# ── the two cases the goal names, each selected by an exact filter ──────────
+[row.agg.tg_work]
+file = "results/gate.mac.json"
+list = "gates"
+op = "min"
+field = "fitted_order"
+where = { case = "taylor-green-uniform", variant = "stencil", quantity = "work" }
+
+[row.agg.sut_work]
+file = "results/gate.mac.json"
+list = "gates"
+op = "min"
+field = "fitted_order"
+where = { case = "trig3d-stretched-sutherland", variant = "stencil", quantity = "work" }
+
+# ── the tally, counted over the committed gate list / taken from the gate ───
+[row.agg.gates_total]
+file = "results/gate.mac.json"
+list = "gates"
+op = "total"
+
+[row.agg.gates_pass]
+file = "results/gate.mac.json"
+list = "gates"
+op = "count"
+where = { pass = true }
+
+[row.value.nonvac_total]
+file = "results/gate.mac.json"
+path = "tally.nonvacuity"
+gated = false
+
+[row.value.nonvac_pass]
+file = "results/gate.mac.json"
+path = "tally.nonvacuity_pass"
+gated = false
+
+# ── non-vacuity, each beside the threshold it is judged against ─────────────
+[row.value.stretch]
+file = "results/gate.mac.json"
+path = "nonvacuity.worst_stretch_ratio"
+band = "bands.min_stretch_ratio"
+cmp = "ge"
+
+[row.value.selfcheck]
+file = "results/gate.mac.json"
+path = "nonvacuity.worst_self_check"
+band = "bands.self_check_tol"
+cmp = "le"
+
+[row.value.tgid]
+file = "results/gate.mac.json"
+path = "nonvacuity.taylor_green_identity"
+band = "bands.taylor_green_identity_tol"
+cmp = "le"
+
+[row.value.floor]
+file = "results/gate.mac.json"
+path = "nonvacuity.min_floor_margin"
+band = "bands.roundoff_margin"
+cmp = "ge"
+
+[row.value.bitwise_cells]
+file = "results/gate.mac.json"
+path = "nonvacuity.bitwise_cells"
+gated = false
+
+[row.check.bitwise_ok]
+file = "results/gate.mac.json"
+path = "nonvacuity.bitwise_ok"
+equals = true
+pass_text = "bitwise identical"
+fail_text = "NOT THE SHIPPED OPERATOR"
+
+# ── the negative control, out of its own committed gate log ────────────────
+# `gated = false`: a control is judged by the declared direction it moves in,
+# not against a band of its own. The anchors are the gate's own labels, so a
+# renamed check stops the generator rather than leaving a stale number.
+[row.value.c3_work]
+log = "results/verdicts.C3-no-shear-work.txt"
+re = 'trig3d-uniform/stencil/work +fitted (-?[0-9.]+)'
+gated = false
+
+[row.value.c3_rel]
+log = "results/verdicts.C3-no-shear-work.txt"
+re = 'trig3d-uniform/stencil/work +fitted -?[0-9.]+, finest-pair -?[0-9.]+, monotone \w+, finest L2 [0-9.e+-]+ \(rel ([0-9.]+)e0\)'
+gated = false
+
+[row.value.c3_energy]
+log = "results/verdicts.C3-no-shear-work.txt"
+re = 'trig3d-uniform/stencil/energy +fitted (-?[0-9.]+)'
+gated = false

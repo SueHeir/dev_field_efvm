@@ -16,6 +16,20 @@
 # old generator drifted. They are `quote`s instead: literals that must appear
 # byte for byte in this benchmark's own README, which carries the 71-check
 # ledger. If the README is revised and a literal goes, the generator stops.
+#
+# WHY THIS FRAGMENT CHANGED (2026-12-05, cfd-efvm-validation-md-dedupe). It was
+# written from the row that was COMMITTED in examples/VALIDATION.md at the time
+# -- "**FAIL recorded, by design** -- 70 of 71" -- and that row was already one
+# version behind this benchmark's own README, which had recorded **PASS, 71 of
+# 71** an hour earlier (`6dcf3f7`: gate 2 passes on the re-shaped ny = 16
+# ladder, with the noise floor tested per rung and no band moved). The two then
+# travelled side by side, because a union-merge of the generated index kept both
+# rows instead of either, and the generator -- which would have caught it on the
+# first run, and in fact did, by failing on the vanished `70 of 71` quote -- was
+# unrunnable for an unrelated missing fragment. The row below is re-derived from
+# the committed JSONs and today's README, i.e. from this benchmark's current
+# record, and the verdict is now DERIVED from the gated values rather than
+# written into the template, so the word flips with the evidence.
 
 [bench]
 name = "bench_stokes_first"
@@ -25,9 +39,17 @@ manifest_id = "stokes_first"
 table = "validations"
 label = '''[bench_stokes_first](bench_stokes_first/README.md)'''
 col2 = '''analytical (Stokes' first problem, `u/U = erfc(y/(2*sqrt(nu t)))`; White, *Viscous Fluid Flow*, 2nd ed. 1991, §3-5 Eq. (3-107), p. 137, **and** Schlichting, *Boundary-Layer Theory*, 7th ed. 1979, Chap. V §V.a.4 Eq. (5.22), p. 90)'''
-col3 = '''full (11 cases, both Macs)'''
+col3 = '''full (11 cases on a Mac mini; 17 more re-run on x86_64-linux as a non-gated cross-check)'''
 evidence = "json"
-result = '''**FAIL recorded, by design** — {n_checks_passed} gated checks PASS. Spatial order {space_orders} at the three sample times on the ny = 64..512 ladder (band [{space_lo:.2f}, {space_hi:.2f}], finest L2 {l2_finest:~.1e} of U); momentum-thickness exponent {theta_exp:.6f} over exactly one decade in t with worst |theta/theta_exact - 1| = {theta_worst:~.1e} (band {theta_worst.band:g}). The temporal ladder gives {t_order_1} and {t_order_2} at t = 5e-3 and 1e-2 s but **{t_order_3} at t = 2e-2 s against band [{time_lo:.2f}, {time_hi:.2f}]**, because its two finest rungs differ by {rung_gap} of U — the f64 round-off floor — and the floor test declared in advance checked the largest difference, not each rung. The three resolved triples at that time give {triple_1} / {triple_2} / {triple_3}. The rule is deliberately **not** corrected in the PR that found it; `cfd_solver` was not touched.'''
+result = '''{verdict} — {n_checks_passed} gated checks. Spatial order {space_orders} on the ny = 64..512 ladder (band [{space_lo:.2f}, {space_hi:.2f}], finest L2 {l2_finest:~.1e} of U); temporal order {t_orders} by self-convergence on an ny = {time_ny:g}, {n_time_rungs:g}-level dt ladder (band [{time_lo:.2f}, {time_hi:.2f}], SSP-RK3); momentum-thickness exponent {theta_exp:.6f} over exactly one decade in t with worst |theta/theta_exact - 1| = {theta_worst:~.1e} (band {theta_worst.band:g}). **This supersedes a recorded FAIL** (gate 2 gave {superseded_order} at t = 2e-2 s) and **no band was moved**: the {floor_band:~.0e} f64 noise floor the gate had always declared was being tested on the LARGEST consecutive difference only, so a rung already saturated at round-off entered a 5-point fit. It is now tested per rung — a ladder that stalls ABOVE the floor FAILS rather than being discarded, and at least {min_rungs:g} rungs must survive — and the ladder was shifted upward in dt (ny 32 → {time_ny:g}, k 120..3840 → {k_coarse:g}..{k_fine:g}) so the truncation error stays clear of round-off at the latest sample time. Rule and ladder were committed before the re-run. Cross-check finding: the 11 gated records are BIT-IDENTICAL across both Mac minis and `x86_64-unknown-linux-gnu`, but the superseded records differ from all three by up to {stale_gap} on the round-off floor — because they were **stale**, not because of the target: a binary rebuilt at the predecessor's own commit `8bce9f5` reproduces them bit-for-bit ({stale_cells}) on a different target with a different toolchain, since `crates/cfd_solver` was reworked on main (`eabf27d`/`f8f318e`, the conservative viscous energy flux) after that sweep ran and before its branch merged, and `out/json/` was never regenerated. All 11 cases are re-run against current main here; no guard detects such drift — FOLLOWUP. `cfd_solver` was not touched.'''
+
+# PASS/FAIL is derived from the two gated values below rather than written into
+# the template: this row carried the word "FAIL" as literal text while the
+# benchmark's own README said PASS, and a derived word cannot do that.
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL**"
 
 [row.value.l2_finest]
 file = "out/json/profile_ny512.json"
@@ -47,6 +69,21 @@ band_py = "sweep.py:BAND_THETA_RATIO"
 offset = -1.0                       # the row quotes |theta/theta_exact - 1|
 abs = true
 
+# The re-shaped temporal ladder, read from the gate script and from the files
+# the ladder actually produced -- not retyped.
+[row.count.n_time_rungs]
+glob = "out/json/time_ny16_k*.json"
+
+[row.const.time_ny]
+py = "sweep.py:TIME_NY"
+[row.const.k_coarse]
+py = "sweep.py:TIME_K.0"
+[row.const.k_fine]
+py = "sweep.py:TIME_K.5"
+[row.const.floor_band]
+py = "sweep.py:BAND_TIME_NOISE_FLOOR"
+[row.const.min_rungs]
+py = "sweep.py:BAND_TIME_MIN_RUNGS"
 [row.const.space_lo]
 py = "sweep.py:BAND_SPACE_ORDER.0"
 [row.const.space_hi]
@@ -58,28 +95,19 @@ py = "sweep.py:BAND_TIME_ORDER.1"
 
 [row.quote.n_checks_passed]
 file = "README.md"
-text = "70 of 71"
+text = "71 of 71"
 [row.quote.space_orders]
 file = "README.md"
 text = "2.0026 / 2.0013 / 2.0004"
-[row.quote.t_order_1]
+[row.quote.t_orders]
 file = "README.md"
-text = "3.0107"
-[row.quote.t_order_2]
-file = "README.md"
-text = "3.0424"
-[row.quote.t_order_3]
+text = "3.0176 / 3.0099 / 3.0070"
+[row.quote.superseded_order]
 file = "README.md"
 text = "2.4580"
-[row.quote.rung_gap]
+[row.quote.stale_gap]
 file = "README.md"
-text = "3.9e-13"
-[row.quote.triple_1]
+text = "53 %"
+[row.quote.stale_cells]
 file = "README.md"
-text = "3.005"
-[row.quote.triple_2]
-file = "README.md"
-text = "3.017"
-[row.quote.triple_3]
-file = "README.md"
-text = "3.138"
+text = "0 of 192 profile cells differ"

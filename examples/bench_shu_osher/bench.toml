@@ -17,49 +17,29 @@
 # underneath it ARE derived, so the sentence cannot contradict the committed
 # evidence without the derived numbers contradicting it too.
 
-# ONE CAVEAT, ON THE RECORD. This fragment is correct and `registry.py index`
-# renders this benchmark's row from it -- that was verified by running the
-# generator, which emitted the row now in examples/VALIDATION.md verbatim. But
-# the generator cannot currently be run on a clean tree, for two reasons that
-# are nothing to do with this benchmark and that are NOT fixed here:
+# ONE CAVEAT, ON THE RECORD -- NOW CLOSED BY MAIN, AND LEFT HERE BECAUSE IT WAS
+# TRUE WHEN THIS FRAGMENT WAS WRITTEN. Through 2026-12-05 `registry.py index`
+# could not be run on a clean tree at all: examples/bench_prandtl_meyer/ had no
+# bench.toml, and examples/bench_stokes_first/bench.toml quoted "70 of 71" from a
+# README that said "71 of 71" -- exactly the drift the registry exists to catch,
+# caught. So this benchmark's row was placed by hand twice, byte for byte as the
+# generator emitted it with those two stubbed out locally and then reverted.
 #
-#   * examples/bench_prandtl_meyer/ has no bench.toml at all, so the generator
-#     stops with "a benchmark with no registry fragment";
-#   * examples/bench_stokes_first/bench.toml quotes "70 of 71" from its own
-#     README, which now says "71 of 71" -- exactly the drift the registry
-#     exists to catch, caught.
+# Both are fixed on main (`a6e1b42 Make examples/VALIDATION.md generable again`
+# and `5c641ea cfd-efvm-validation-md-dedupe`, among 177 commits merged here).
+# On the merged tree `python3 tools/registry.py index` runs clean and
+# `tools/registry.py check` reports **registry check OK**, so the hand placement
+# is gone: examples/VALIDATION.md in this merge is the GENERATOR'S output, and
+# its diff against main is exactly ONE line -- this benchmark's row. The row
+# order drift and the duplicated bench_sedov_blast row that the hand-splice
+# surfaced before the merge are also gone, fixed by main's dedupe rather than by
+# anything here.
 #
-# So the row in examples/VALIDATION.md was placed by hand this once, byte for
-# byte as the generator emitted it (checked with the two above stubbed out
-# locally, then reverted). Once either is fixed, `python3 tools/registry.py
-# index` regenerates it from this file and the hand placement goes away. Both
-# are reported as follow-up goals rather than patched from here.
-#
-# RE-CHECKED after merging main @ 9d2bc18: with the same two stubbed out, the
-# generator re-emitted this benchmark's row BYTE-IDENTICALLY to the one already
-# in examples/VALIDATION.md (`git diff` on that file showed no line mentioning
-# bench_shu_osher), and `tools/registry.py check` reported no error against this
-# fragment -- its only complaint was that the index is stale, which is the
-# stubbing itself. Both blockers are still present on main and are still not
-# fixed here. The same re-check also confirmed the `run_by_run_sh = false`
-# bookkeeping this entry adds: the flag count is now EIGHT in both
-# validation/manifest.toml and validation/run.sh, and run.sh names
-# `shu_osher_entropy_wave`, which is what check_skips() requires.
-#
-# RE-CHECKED AGAIN when the Mac ladder regeneration landed (README section 9.3).
-# Both blockers above are STILL present on main and are still not fixed here, so
-# the same local stubbing was repeated -- bench_stokes_first's quote bumped to
-# "71 of 71" and a throwaway bench.toml written for bench_prandtl_meyer -- and
-# this time `python3 tools/registry.py index` exited 0 and emitted the whole
-# index. Only THIS benchmark's row was taken from that output and spliced into
-# examples/VALIDATION.md; `git diff` on that file is one line, and both stubs
-# were reverted before anything was committed. Two things that output shows and
-# that this benchmark is NOT fixing: the committed index's ROW ORDER and line
-# count differ from the generator's (24 lines of order drift, plus a duplicated
-# bench_sedov_blast row), so the index is stale in ways unrelated to this entry.
-# Reported as follow-up goals rather than patched from here, because reordering
-# a shared file is exactly the merge conflict the per-bench registries exist to
-# avoid.
+# The `run_by_run_sh = false` bookkeeping this entry adds still holds after the
+# merge: the flag count is now TEN in both validation/manifest.toml and
+# validation/run.sh, and run.sh names `shu_osher_entropy_wave`, which is what
+# check_skips() requires -- and `registry check OK` is the proof, since that
+# check is what re-counts it.
 
 [bench]
 name = "bench_shu_osher"

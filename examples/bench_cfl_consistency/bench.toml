@@ -47,17 +47,24 @@ band = "order_match_tol"
 manifest_id = "cfl_consistency_dt_agreement"
 table = "verifications"
 label = '''[bench_cfl_consistency](bench_cfl_consistency/README.md)'''
-col2 = '''`cfl_system` and `cfl_generic_system` return the same `dt` on the same uniform mesh, at three cell aspect ratios'''
-col3 = '''full, needs p4est'''
+col2 = '''`cfl_system` and `cfl_generic_system` return the same `dt` on the same uniform mesh, at five cell aspect ratios (1:1:1, 1:2:4, 1:1:16, 1:1.76:0.37, 1:0.011:58)'''
+col3 = '''smoke, no p4est'''
 evidence = "json"
 result = '''{verdict} — worst relative difference {worst:.3e} (band {worst.band:g})'''
 
+# This row reads `results_dt.json`, written by the standalone
+# `bench_cfl_dt_agreement` binary, NOT the `results.json` of the row above. The
+# two gates are two binaries now: this one needs no p4est and runs in under a
+# second, so it is a `smoke` gate that every CI push executes. The full binary
+# re-runs the same shared module and carries its own copy of this block in
+# `results.json`; `sweep.py` cross-checks the two and refuses to plot if they
+# disagree.
 [row.verdict]
 kind = "json"
-file = "results.json"
+file = "results_dt.json"
 path = "gate1_dt_consistency.pass"
 
 [row.value.worst]
-file = "results.json"
+file = "results_dt.json"
 path = "gate1_dt_consistency.worst_rel_diff"
 band = "dt_rel_tol"

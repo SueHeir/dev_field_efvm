@@ -20,6 +20,48 @@ env:
   P4EST_PREFIX: /usr
 
 jobs:
+  # The stack runs at MPI_THREAD_SINGLE (grass_mpi bootstraps with
+  # `mpi::initialize()`, i.e. plain MPI_Init), so only one thread per process may
+  # be inside MPI. libtest runs a binary's `#[test]`s one per core, so a test
+  # binary that builds two MPI-touching things must serialise them -- before the
+  # gate existed, `cfd_solver`'s 7-test lib binary died on 3 of 60 runs on each of
+  # two hosts, inside PMPI_Allreduce, which is what made the "Test workspace
+  # (mpi_backend + p4est AMR tests)" step red intermittently and every cfd goal's
+  # verification unreliable.
+  #
+  # The failure is invisible in a single CI run (it needs tens of repeats to show
+  # up), so the regression this guards against -- adding a second `#[test]` to one
+  # of the single-test p4est binaries, or a new MPI-touching test to an
+  # already-gated one -- cannot be caught by running the tests. It is a static
+  # check on purpose. See crates/cfd_test_harness/src/lib.rs and
+  # ci/mpi-thread-flake-repro.sh.
+  #
+  # It is a JOB of its own, not a step of `test`, and that is the point. It used
+  # to be the fifth step of `test`, behind two `cargo build --workspace
+  # --all-targets` runs and an apt install of OpenMPI and p4est -- so it only ever
+  # ran if all of that succeeded, and it reported under a check named
+  # "build + test + validation", which says nothing about MPI. It then sat red on
+  # `main` for every worker in this repo (22 violations across three files,
+  # 2026-12-05) without anyone reading it as "the MPI gate is broken". The check
+  # is dependency-free Python over the source tree: it needs no toolchain, no MPI
+  # and no p4est, it finishes in under a second, and as its own job it cannot be
+  # masked by an unrelated build failure and names itself in the checks list.
+  #
+  # Keep it a separate job, and keep it out of `needs:` -- nothing should gate it
+  # and it should gate nothing, so it is always reported on its own terms.
+  mpi-gate:
+    name: Assert MPI-thread gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dev_field_efvm
+        uses: actions/checkout@v4
+        with:
+          path: dev_field_efvm
+
+      - name: Assert every multi-test MPI-touching test binary serialises MPI
+        working-directory: dev_field_efvm
+        run: python3 -I ci/assert-mpi-gate.py
+
   test:
     name: build + test + validation
     runs-on: ubuntu-latest
@@ -214,25 +256,6 @@ jobs:
               --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend \
             | python3 -I ci/assert-single-copy.py "mpi_backend graph"
 
-      # The stack runs at MPI_THREAD_SINGLE (grass_mpi bootstraps with
-      # `mpi::initialize()`, i.e. plain MPI_Init), so only one thread per process
-      # may be inside MPI. libtest runs a binary's `#[test]`s one per core, so a
-      # test binary that builds two MPI-touching things must serialise them --
-      # before the gate existed, `cfd_solver`'s 7-test lib binary died on 3 of 60
-      # runs on each of two hosts, inside PMPI_Allreduce, which is what made the
-      # "Test workspace (mpi_backend + p4est AMR tests)" step below intermittently
-      # red and every cfd goal's verification unreliable.
-      #
-      # The failure is invisible in a single CI run (it needs tens of repeats to
-      # show up), so the regression this guards against -- adding a second
-      # `#[test]` to one of the single-test p4est binaries, or a new MPI-touching
-      # test to an already-gated one -- cannot be caught by running the tests. It
-      # is a static check on purpose. See crates/cfd_test_harness/src/lib.rs and
-      # ci/mpi-thread-flake-repro.sh.
-      - name: Assert every multi-test MPI-touching test binary serialises MPI
-        working-directory: dev_field_efvm
-        run: python3 -I ci/assert-mpi-gate.py
-
       # examples/VALIDATION.md is generated from one examples/<case>/bench.toml
       # per example (tools/registry.py). This fails if the committed index is
       # stale, if a benchmark directory has no fragment, if a manifest entry has
@@ -246,11 +269,31 @@ jobs:
 
       # The other half of the same contract, which `check` cannot prove: a
       # fragment claiming evidence the tree does not contain must be a non-zero
-      # exit and NOT a row. Nine negative controls, by mutation; it restores
+      # exit and NOT a row. Eleven negative controls, by mutation; it restores
       # every file it touches and takes about a second.
       - name: Assert the index generator fails loud rather than inventing a row
         working-directory: dev_field_efvm
         run: bash tools/registry_selftest.sh
+
+      # The duplicate the generator's freshness check cannot see, because the
+      # two documents it fires on are not generated. examples/VALIDATION.md on
+      # main carried five bench_sedov_blast rows with four different PASS/FAIL
+      # tallies on 2026-12-05 -- what a union merge makes of a document every
+      # branch appends to. README.md and examples/VERIFICATION.md are merged the
+      # same way with nothing generating them, so this names the defect
+      # directly, in all three.
+      - name: Assert no benchmark is listed twice in a shared document
+        working-directory: dev_field_efvm
+        run: python3 -I ci/assert-no-duplicate-rows.py
+
+      # ... and its own two negative controls, because a checker that has never
+      # been seen to fail is not a check. The second fixture is the important
+      # one: it collects the repetition in README.md that is legitimate (two
+      # `origin/main` rows, the same bench as both a validation and a
+      # verification) and requires silence on all of it.
+      - name: Assert the duplicate-row check fails loud, and only when it should
+        working-directory: dev_field_efvm
+        run: bash ci/assert-no-duplicate-rows-selftest.sh
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm

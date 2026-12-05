@@ -1,0 +1,12 @@
+{
+  "mode": "seam",
+  "n": 16,
+  "steps": 160,
+  "worst_rel_d_energy_flux": 1.17102117358713578e-1,
+  "host": "Elizabeths-Mac-Mini",
+  "axes": [
+    {"axis": 0, "faces": 256, "max_abs_d_energy_flux": 1.77588777490169946e2, "max_rel_d_energy_flux": 7.23537204407231210e-2, "max_abs_d_stress": 7.16720550434334314e0},
+    {"axis": 1, "faces": 256, "max_abs_d_energy_flux": 1.08422649092575284e2, "max_rel_d_energy_flux": 3.51549020970532630e-2, "max_abs_d_stress": 7.38808528254506491e0},
+    {"axis": 2, "faces": 256, "max_abs_d_energy_flux": 3.48702732183538728e2, "max_rel_d_energy_flux": 1.17102117358713578e-1, "max_abs_d_stress": 1.01733961027718784e1}
+  ]
+}

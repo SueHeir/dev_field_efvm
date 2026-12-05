@@ -339,6 +339,7 @@ fn run_case(cfg: &Config, ex: &Exact, arm: Arm, n: usize, max_secs: f64) -> Case
         ng: 2,
         bounds_lo: [lo, 0.0, 0.0],
         bounds_hi: [hi, dx, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
@@ -805,6 +806,15 @@ fn run_advect(cfg: &Config, ex: &Exact, arm: Arm, cells: usize, max_secs: f64) -
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [l, dx, dx],
+        // Uniform in x, as this control's whole point is a constant-dx advection
+        // of a pure sinusoid. FIELD gained per-index x spacing on 2026-12-05
+        // (`cfd-efvm-x-edges-downstream-patch` on main patched the shock case's
+        // mesh at the top of this file; this ageing-control mesh landed on this
+        // branch afterwards and so was not in that patch's reach). `None` keeps
+        // the closed-form `lo + (g + 1/2)*dx` arithmetic BITWISE, which FIELD
+        // documents, so no committed number moves -- and the re-run below proves
+        // it rather than trusting it.
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

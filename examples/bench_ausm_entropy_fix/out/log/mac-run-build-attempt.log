@@ -1,0 +1,3 @@
+[mac-run] all slots busy on mini-2 (max 4 each); waiting...
+mac-run: no free slot on mini-2 within 300s — run locally via qsub instead
+mac-run build attempt rc=75

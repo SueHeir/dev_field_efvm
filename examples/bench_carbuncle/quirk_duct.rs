@@ -44,12 +44,14 @@
 //! FIELD's trait documentation invites ("an unstructured mesh would implement
 //! `FvMesh` alone"), so the case rides the **production** `cfd_solver` flux
 //! assembly, boundary fill, CFL, MUSCL slope pass and SSP-RK3 integrator
-//! unchanged. The only other benchmark-local piece is [`RotatedFlux`], a
-//! normal-frame wrapper around any `RiemannFlux`: the trait's default
-//! `flux_normal` handles axis-aligned normals only, and the perturbed centre-line
-//! tilts the centre face row by `≈2ε/Δx` radians. The trait documentation asks
-//! for exactly this ("A mesh with rotated/unstructured faces must override this
-//! with a true normal-frame solver").
+//! unchanged. The tilted centre-row faces need a true normal-frame flux — the
+//! trait's default `flux_normal` handles axis-aligned normals only, and the
+//! perturbed centre-line tilts that row by `≈2ε/Δx` radians — and that wrapper
+//! is now `cfd_riemann::RotatedFlux`, promoted out of this file because every
+//! non-axis-aligned face in the repo needs it, not just Quirk's duct. The
+//! Rankine-Hugoniot post-shock state is likewise `cfd_eos::gasdynamics`. This
+//! example's only remaining benchmark-local piece is [`PerturbedDuctMesh`],
+//! which is Quirk's geometry and nothing else.
 //!
 //! The perturbed cells are *exact*: a cell whose top edge runs from `10+ε` to
 //! `10−ε` over a unit `Δx` has mean height exactly `1`, so every control volume
@@ -94,13 +96,14 @@
 //! ```
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use cfd_eos::gasdynamics::MovingShock;
 use cfd_eos::{Eos, IdealGas};
-use cfd_riemann::{Hllc, HllcTextbook, RiemannFlux, Rusanov};
+use cfd_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlux, Rusanov};
 use cfd_solver::{
     compute_slopes_system, flux_system, muscl_flux_system, CfdCorePlugin, IdealGasPlugin,
     IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, CartesianMesh, CommPlugin, Face, FieldRegistry, FieldRegistryPlugin, FvMesh,
     HaloPlan, MeshScheduleSet, Vec3,
@@ -475,92 +478,6 @@ impl Plugin for PerturbedDuctMeshPlugin {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Normal-frame (rotated) flux wrapper
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Wraps any [`RiemannFlux`] in a true normal-frame solve, so a face whose
-/// normal is *not* axis-aligned is handled exactly instead of falling into the
-/// trait's axis-aligned default. Momentum is rotated into the `(n̂, t̂₁, t̂₂)`
-/// frame, the inner scheme solves the 1-D problem along `n̂` (its `dir = 0`
-/// path), and the momentum flux is rotated back. Scalar fluxes (mass, energy)
-/// are frame-invariant.
-///
-/// For an exactly axis-aligned normal this reduces to the inner scheme's own
-/// direction-indexed `flux`, bit-for-bit, because the rotation becomes a signed
-/// permutation of the momentum components.
-struct RotatedFlux<F>(F);
-
-/// Right-handed orthonormal frame with `n̂` as its first axis.
-#[inline]
-fn frame(n: [f64; 3]) -> ([f64; 3], [f64; 3], [f64; 3]) {
-    // Pick the world axis least aligned with n̂ to seed t̂₁ (keeps it well
-    // conditioned for every normal).
-    let a = if n[0].abs() <= n[1].abs() && n[0].abs() <= n[2].abs() {
-        [1.0, 0.0, 0.0]
-    } else if n[1].abs() <= n[2].abs() {
-        [0.0, 1.0, 0.0]
-    } else {
-        [0.0, 0.0, 1.0]
-    };
-    // t₁ = n × a, normalised; t₂ = n × t₁.
-    let mut t1 = [
-        n[1] * a[2] - n[2] * a[1],
-        n[2] * a[0] - n[0] * a[2],
-        n[0] * a[1] - n[1] * a[0],
-    ];
-    let m = (t1[0] * t1[0] + t1[1] * t1[1] + t1[2] * t1[2]).sqrt();
-    t1 = [t1[0] / m, t1[1] / m, t1[2] / m];
-    let t2 = [
-        n[1] * t1[2] - n[2] * t1[1],
-        n[2] * t1[0] - n[0] * t1[2],
-        n[0] * t1[1] - n[1] * t1[0],
-    ];
-    (n, t1, t2)
-}
-
-#[inline]
-fn rotate_into(u: &ConsVar, e: &([f64; 3], [f64; 3], [f64; 3])) -> ConsVar {
-    let m = [u.rho_u, u.rho_v, u.rho_w];
-    let dot = |b: &[f64; 3]| m[0] * b[0] + m[1] * b[1] + m[2] * b[2];
-    ConsVar::new(u.rho, dot(&e.0), dot(&e.1), dot(&e.2), u.rho_e)
-}
-
-#[inline]
-fn rotate_out(f: &ConsVar, e: &([f64; 3], [f64; 3], [f64; 3])) -> ConsVar {
-    let (a, b, c) = (f.rho_u, f.rho_v, f.rho_w);
-    ConsVar::new(
-        f.rho,
-        a * e.0[0] + b * e.1[0] + c * e.2[0],
-        a * e.0[1] + b * e.1[1] + c * e.2[1],
-        a * e.0[2] + b * e.1[2] + c * e.2[2],
-        f.rho_e,
-    )
-}
-
-impl<F: RiemannFlux> RiemannFlux for RotatedFlux<F> {
-    fn flux(&self, left: &ConsVar, right: &ConsVar, eos: &dyn Eos, dir: usize) -> ConsVar {
-        self.0.flux(left, right, eos, dir)
-    }
-
-    fn flux_normal(
-        &self,
-        owner: &ConsVar,
-        other: &ConsVar,
-        eos: &dyn Eos,
-        normal: [f64; 3],
-    ) -> ConsVar {
-        let e = frame(normal);
-        let l = rotate_into(owner, &e);
-        let r = rotate_into(other, &e);
-        rotate_out(&self.0.flux(&l, &r, eos, 0), &e)
-    }
-
-    fn name(&self) -> &'static str {
-        self.0.name()
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Diagnostic
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -651,6 +568,8 @@ enum Scheme {
     Hllc,
     HllcTextbook,
     MusclHllc,
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006) — see the cylinder driver.
+    Ausm,
 }
 
 impl Scheme {
@@ -660,6 +579,7 @@ impl Scheme {
             "hllc" => Scheme::Hllc,
             "hllc_textbook" => Scheme::HllcTextbook,
             "muscl_hllc" => Scheme::MusclHllc,
+            "ausm" => Scheme::Ausm,
             _ => return None,
         })
     }
@@ -669,6 +589,7 @@ impl Scheme {
             Scheme::Hllc => "hllc",
             Scheme::HllcTextbook => "hllc_textbook",
             Scheme::MusclHllc => "muscl_hllc",
+            Scheme::Ausm => "ausm",
         }
     }
     fn flux(self) -> Arc<dyn RiemannFlux> {
@@ -676,6 +597,10 @@ impl Scheme {
             Scheme::Rusanov => Arc::new(RotatedFlux(Rusanov)),
             Scheme::Hllc | Scheme::MusclHllc => Arc::new(RotatedFlux(Hllc)),
             Scheme::HllcTextbook => Arc::new(RotatedFlux(HllcTextbook)),
+            // The post-shock inflow is supersonic (M_2 = 1.725), and
+            // `M_0^2 = min(1, max(Mbar^2, M_co^2))` clips at 1, so m_co = 1 is
+            // Liou's "cut-off = free-stream Mach number" for this case.
+            Scheme::Ausm => Arc::new(RotatedFlux(AusmPlusUp::with_cutoff_mach(1.0))),
         }
     }
 }
@@ -714,17 +639,11 @@ fn main() {
 
     // Pre-shock gas at rest, scaled so a1 = 1 (⇒ shock speed W = Ms exactly, and
     // one step of unit CFL moves the shock one cell). γ = 1.4 ⇒ ρ1 = γ, p1 = 1
-    // gives a1 = √(γ p1 / ρ1) = 1.
-    let rho1 = gamma;
-    let p1 = 1.0;
-    let a1 = (gamma * p1 / rho1).sqrt();
-
-    // Rankine–Hugoniot across a shock of Mach number Ms moving into still gas.
-    let ms2 = ms * ms;
-    let rho2 = rho1 * ((gamma + 1.0) * ms2) / ((gamma - 1.0) * ms2 + 2.0);
-    let p2 = p1 * (2.0 * gamma * ms2 - (gamma - 1.0)) / (gamma + 1.0);
-    let u2 = (2.0 / (gamma + 1.0)) * (ms - 1.0 / ms) * a1;
-    let a2 = (gamma * p2 / rho2).sqrt();
+    // gives a1 = √(γ p1 / ρ1) = 1. The jump itself is Rankine–Hugoniot across a
+    // shock of Mach number Ms moving into still gas — `cfd_eos::gasdynamics`,
+    // pinned there against NACA 1135 Table II.
+    let shock = MovingShock::into_still_gas(ms, gamma, gamma, 1.0);
+    let MovingShock { rho1, p1, a1, rho2, p2, u2, a2, .. } = shock;
 
     // Fixed Δt from the analytic post-shock state, using the standard
     // multi-dimensional sum form Δt·Σ_d (|v_d| + a)/Δ_d = CFL. Fixing it (rather

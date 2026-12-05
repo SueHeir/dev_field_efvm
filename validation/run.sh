@@ -54,6 +54,17 @@ cargo run --release -p dev_field_efvm --bin poisson_mms -- \
 cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 
+# Steady planar Couette against the exact linear profile u = U y/H and the exact
+# constant wall shear mu*U/H read out of the solver's OWN viscous operator -- the
+# gate that pins the sign and the coefficient of the x-momentum viscous flux at a
+# wall. Its two four-level ladders are generated on the Mac minis (the relax
+# levels are O(ny^3) explicit viscous substeps), so what runs here is the gating
+# stage over the COMMITTED evidence: `--gate` re-applies every band to
+# examples/bench_viscous_analytic/out/json/*.json and exits non-zero on any
+# non-PASS, with no compute, no matplotlib and no file writes. Regenerate the
+# evidence itself with --build/--run/--plot (see that README Sec. 7). <1 s.
+python3 examples/bench_viscous_analytic/sweep.py --gate
+
 # NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
@@ -66,6 +77,18 @@ cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
 cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform
 cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
 cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control
+
+# The structured and generic CFL paths must return the SAME dt on the same
+# uniform mesh, at five cell aspect ratios (verification
+# cfl_consistency_dt_agreement). Two scheduler passes over a few thousand
+# cells: under a second, serial, no p4est, no time integration. It used to be
+# bundled into the quarter-hour bench_cfl_consistency binary and so was skipped
+# on every box without p4est, which is exactly backwards -- it is the cheapest
+# gate in the set and it pins the defect that made every AMR-versus-uniform
+# comparison in this repo not like-for-like. Exits 1 outside the band and 3 if
+# a per-case wall-clock cap is hit; it never reports an unrun case as a pass.
+cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement -- \
+  examples/bench_cfl_consistency/results_dt.json
 
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
@@ -183,12 +206,16 @@ if [ "$MODE" = "full" ]; then
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
+  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
+  # its own paragraph further down: the carbuncle reason, inherited, because one
+  # of its four arms IS the carbuncle pair run with --flux ausm.
+  #
   # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -200,6 +227,15 @@ if [ "$MODE" = "full" ]; then
   #   cargo run --release --bin bench_local_time_stepping -- --case all
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
+  #
+  # The tenth is `ausm_entropy_fix_sound_speed`
+  # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
+  # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
+  # statement that Eq. (28) preserves an entropy-violating expansion shock, so
+  # reproducing that failure is the verification -- and its Quirk duct arm
+  # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
+  # band. Same contract: every case exits 0 so a FAIL is evidence.
+  #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
@@ -222,6 +258,27 @@ if [ "$MODE" = "full" ]; then
   # the judge is seconds. The bands themselves are byte-for-byte the ones the
   # one-case predecessor fixed before its run; this gate added cases, not slack.
   "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
+  # NOT RUN HERE either, for exactly the same reason: the `ausm_plus_up` entry
+  # (examples/bench_ausm_plus_up, AUSM+-up vs HLLC on the low-Mach vortex, the
+  # carbuncle pair and the Billig standoff). Its declared and reproduced result
+  # also CONTAINS FAILS -- the Quirk duct, and the low-Mach vortex at CFL 0.3 --
+  # and its cases also exit 0 on a FAIL. Run it on demand:
+  #   python3 examples/bench_ausm_plus_up/sweep.py --build
+  #   python3 examples/bench_ausm_plus_up/sweep.py --run
+  #   python3 examples/bench_ausm_plus_up/sweep.py --standoff  # arm (C), no physics
+  #   python3 examples/bench_ausm_plus_up/sweep.py --plot
+  # `--standoff` is the only stage that needs no compute at all: it re-measures
+  # the Billig arm from the cylinder JSONs already in the tree. On this host it
+  # needs `source ~/projects/.build-env` first, because it shells out to
+  # `cargo run` and mpi-sys' bindgen step fails without it.
+  # That benchmark's Sod/Toro arm IS run here: it lives in
+  # crates/cfd_solver/tests/sod_exact_convergence.rs and is covered by the
+  # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
+  # against the same band on the same grids.
+  #
+  # These TWO manifest entries are the only ones run.sh skips by design; both
+  # are flagged there with `run_by_run_sh = false`, so the two files can be
+  # checked against each other without reading this comment.
 
   # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
   # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
@@ -280,18 +337,18 @@ if [ "$MODE" = "full" ]; then
   fi
 
   if [ "$have_p4est" = 1 ]; then
-    # CFL consistency: the structured and generic CFL paths must return the same
-    # dt on the same uniform mesh (verification cfl_consistency_dt_agreement),
-    # and the Shu vortex must keep its observed order on a uniform AND a forest
-    # mesh at matched CFL (validation cfl_consistency_vortex_order). Those are
-    # two manifest entries but ONE binary, invoked once here; both verdicts come
-    # out of this single run and it exits non-zero if either fails. ~8 min.
+    # The Shu vortex must keep its observed order on a uniform AND a forest mesh
+    # at matched CFL (validation cfl_consistency_vortex_order). 9-15 min. This
+    # binary also re-runs the cheap dt-agreement gate executed in the smoke set
+    # above, as a cross-check that the two binaries of that example still agree
+    # (sweep.py compares the two JSON blocks and refuses to plot if they do
+    # not); the verdict of record for cfl_consistency_dt_agreement is the smoke
+    # run's results_dt.json, not this file.
     cargo run --release -p dev_field_efvm --features mpi_backend \
       --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
   else
     echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
-    echo "SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a binary with the gate above, which needs a forest mesh)"
-    SKIPPED+=("cfl_consistency_vortex_order" "cfl_consistency_dt_agreement")
+    SKIPPED+=("cfl_consistency_vortex_order")
   fi
 
   if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
@@ -330,6 +387,25 @@ if [ "$MODE" = "full" ]; then
     echo "SKIPPED verification verification_mpi_rank_invariance ($reason)"
     SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance")
   fi
+fi
+
+# --- appended by cfd-efvm-mms-viscous-operator-crossvalidation ---
+# Cross-validates cfd_solver's viscous operator against the CONTINUUM viscous
+# terms of a manufactured solution: closed-form div(tau), div(tau.u) and
+# div(kappa grad T) against the discrete flux divergence built from
+# viscous_cell_states + viscous_face_flux, on an N = 8..128 ladder, in four
+# cases (two of them on a stretched mesh, one of those with Sutherland mu(T)).
+# 32 order gates + 26 non-vacuity checks; exits non-zero on any failure. This is
+# the gate that bench_mms_order's viscous half cannot be: that one derives its
+# source from a model of the operator written in its own source file, so it
+# passed while the shipped operator discarded the whole shear-work term.
+# ~3 min, serial, no MPI and no p4est -- full rather than smoke only because of
+# the two N = 128 levels per case.
+if [ "$MODE" = "full" ]; then
+  # --out keeps the run out of the committed results/ directory, whose CSVs are
+  # the evidence the README cites; --tag ci names this run's files.
+  cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
+    --out examples/bench_mms_viscous_operator/out --tag ci
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
