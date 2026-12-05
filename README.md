@@ -447,6 +447,17 @@ On 2026-12-05 the committed lock still pinned FIELD at `8732e02`, about a hundre
 commits behind `origin/main`, which is why a downstream check against FIELD
 `main` was not covered by anything in this repo. The pin is now `f2d1f575`.
 
+Because of that bump, documents elsewhere in this repo that say "the pinned FIELD
+commit `8732e027`" — `examples/VERIFICATION.md`,
+`examples/bench_amr_interface_order/README.md`, `validation/manifest.toml` — are
+naming the **previous** pin. They are left as written on purpose: each records
+what its author measured, at the commit they measured it at, and rewriting the
+revision would invent provenance they do not have. The structural claim all three
+rest on was re-checked against the new pin and still holds: `ForestMesh` still
+implements `field_core::CartesianMesh` at `f2d1f575`
+(`crates/field_p4est/src/mesh.rs:414`; it was line 408 at `8732e027`). No gate
+depending on it is invalidated by the bump.
+
 ### Why The Git Source, Not A Committed `[patch]`
 
 Two fixes were available for the cross-repo breakage. This repo takes the first
@@ -473,13 +484,14 @@ pointed at `~/projects/grass`, which has been on a feature branch, not `main`.
 So: the `[patch]` recipe is **documented and git-ignored**, not committed. A
 local GRASS edit costs you writing those nine lines once into
 `.cargo/config.toml`, plus one from-scratch GRASS rebuild when you add or remove
-them; and the assertion command below tells you immediately whether your patched
-graph is still single-copy.
+them; and the assertion command under "Checking a graph yourself" above tells you
+immediately whether your patched graph is still single-copy.
 
 ### What Was Measured
 
 All of this was produced from **fresh clones of `origin/main`**, never from the
-shared in-place checkouts, for the reason in the table above. Revisions:
+shared in-place checkouts, for the reason in "Do Not Trust The Shared In-Place
+Checkouts" above. Revisions:
 
 | repo | revision | note |
 |---|---|---|
@@ -511,12 +523,38 @@ error: could not compile `cfd_ibm` (lib) due to 10 previous errors
 error: could not compile `cfd_solver` (lib) due to 15 previous errors
 ```
 
+This README previously recorded **28** for a configuration reached the other way
+(`[patch]`ing `field_*` to a path-dep-vintage FIELD), with the same per-file
+distribution as B except for the two non-`lib.rs` `cfd_solver` errors. That
+number is not re-measured here and is superseded by A and B, which name their
+configuration and their three revisions.
+
 **`--keep-going` is load-bearing in that count, and that is why error tallies for
 this fault do not reproduce between reports.** `cfd_solver` depends on
 `cfd_boundary`, so a plain `cargo check --workspace` stops after `cfd_boundary`
 fails and `cfd_solver` is never type-checked at all: the same tree reports
 *1 + 10* errors instead of *26*. Count the *graph*, not the errors — run
 `ci/assert-single-copy.py`, which gives one answer regardless of build order.
+
+**The fix, verified from a clean clone pair.** `git clone` of this branch,
+`cargo` fetching FIELD `f2d1f575` and GRASS `becbc61e` from their git sources
+itself — no sibling directories anywhere — on **elizabeth-hpc** (x86-64 Linux,
+cargo 1.96.1), exit codes read directly rather than through a pipe:
+
+```text
+CLONE_RC=0
+source = "git+https://github.com/SueHeir/field.git?branch=main#f2d1f575e803fe0097f77ac886e25b8afbd7c795"
+source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+9 GRASS/FIELD crates in the fresh-clone serial graph (elizabeth-hpc)
+OK: exactly one GRASS and one FIELD in the fresh-clone serial graph (elizabeth-hpc)
+ASSERT_RC=0          # cargo metadata --locked | ci/assert-single-copy.py
+BUILD_RC=0           # cargo build --release --workspace --all-targets --locked
+TEST_RC=0            # cargo test  --release --workspace --locked
+```
+
+50 test binaries, **170 tests passed, 0 failed**, at `6a3c918`. Local
+(non-clone) runs of the same assertion on the bumped lock give 9 crates on the
+serial graph and 10 on the `mpi_backend` graph, one copy each.
 
 
 ## What Is Not Proven Yet
