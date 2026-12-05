@@ -319,6 +319,24 @@ struct Snapshot {
     /// is a second, independent measurement of the diagnostic's own summation
     /// error on exactly the same cell volumes.
     mass_2d_comp: f64,
+    /// DIAGNOSTIC ONLY, and only when `SEDOV_DUMP_SECTORS` is set: the raw
+    /// `[sector][shell]` mass and volume accumulators the ray extraction reads,
+    /// before any division. This is the input side of the cross-architecture
+    /// audit in `CONTOUR-ARCH-SENSITIVITY-2026-12-05.md`: comparing these
+    /// between two targets separates a difference in the *field* from a
+    /// difference in which cell landed in which (sector, shell) bin. Empty in a
+    /// normal run, and never read by the gate.
+    dump_rho: Vec<f64>,
+    dump_vol: Vec<f64>,
+    dump_n_shell: usize,
+    /// Properties of the (sector, shell) binning the ray extraction reads: how
+    /// many cell centroids sit exactly on an angular sector boundary, and the
+    /// closest any centroid comes to a shell boundary in units of one shell.
+    /// Pure mesh geometry, identical at every snapshot, reported so the record
+    /// states its own cross-target reproducibility instead of asserting it.
+    /// See [`sector_of`].
+    sector_exact_ties: usize,
+    shell_tie_margin: f64,
 }
 
 /// Neumaier compensated summation (Neumaier 1974; the Kahan--Babuska variant
@@ -357,6 +375,126 @@ type BadCell = (usize, f64, f64, f64, f64);
 /// One [`scan`] result: `(min rho, min p, first bad cell, optional snapshot)`.
 type ScanResult = (f64, f64, Option<BadCell>, Option<Snapshot>);
 
+/// Tangents of the `N_SECTORS / 8 - 1` sector boundaries interior to one
+/// octant, `tan(pi (j+1) / (4 * N_SUB))`, as f64 literals.
+///
+/// Literals, not `tan()` calls, on purpose: these are the constants
+/// [`sector_of`] compares against, and a constant a libm computes at run time
+/// is exactly the kind of thing that is not the same on two targets. Each one
+/// round-trips through `f64` at the 17 digits printed here, so this table is
+/// bit-identical everywhere. Regenerate with
+/// `python3 -c "import math;[print(repr(math.tan(math.pi*(j+1)/32))) for j in range(7)]"`.
+const SECTOR_TAN: [f64; N_SECTORS / 8 - 1] = [
+    0.09849140335716425,  // tan( 5.625 deg)
+    0.198912367379658,    // tan(11.250 deg)
+    0.3033466836073424,   // tan(16.875 deg)
+    0.41421356237309503,  // tan(22.500 deg)
+    0.5345111359507916,   // tan(28.125 deg)
+    0.6681786379192989,   // tan(33.750 deg)
+    0.8206787908286602,   // tan(39.375 deg)
+];
+
+/// Angular sector of a cell centroid, computed without a transcendental, so
+/// that it is bit-identical on every IEEE-754 target.
+///
+/// # Why this is not `atan2`
+///
+/// The obvious implementation, and the one this benchmark used until
+/// 2026-12-05, is `floor(atan2(y, x) / TAU * N_SECTORS)`. `atan2` is not
+/// required to be correctly rounded and is not bit-identical across libm
+/// implementations, and this mesh puts cells exactly where that matters:
+///
+/// * every cell with `x == y` sits exactly on the 45-degree boundary (200 of
+///   40 000 cells at `n = 200`), and `N_SECTORS` is a multiple of 8, so that
+///   really is a sector boundary;
+/// * and many cells near the *anti*-diagonal have `x` and `-y` differing by one
+///   ulp -- the centroid expression `-HALF + (i + 0.5) h` is not exactly
+///   antisymmetric in `i` -- yet round to `atan2 = 3 pi / 4` exactly, so they
+///   are ties too, and an exact test on the coordinates does not catch them.
+///   Measured over the production mesh, the closest such cell is **0 sectors**
+///   from a boundary at every one of `n = 100, 200, 400, 800`.
+///
+/// Measured consequence, with the field held bit-identical: 7 of the 100
+/// first-quadrant diagonal cells of `hllc_n200` were binned into sector 8 by
+/// glibc/x86_64 and into sector 7 by Apple libm/arm64. One whole cell --
+/// `h^3` of volume, a 20.8% relative change in one `(sector, shell)`
+/// accumulator -- changed sector, which moved the reported `rho = 2` contour
+/// radius by up to 1.04e-04 and the mass-weighted front radius by up to
+/// 5.6e-05 between the two targets. See
+/// `arch_audit/CONTOUR-ARCH-SENSITIVITY-2026-12-05.md`.
+///
+/// # What this does instead
+///
+/// Fold the direction into an octant using only sign tests and a magnitude
+/// comparison, then place it within the octant by comparing
+/// `t = min(|x|,|y|) / max(|x|,|y|)` against the [`SECTOR_TAN`] literals.
+/// Every operation is exact or exactly rounded by IEEE-754 -- one division, a
+/// handful of comparisons, no library call -- so two targets cannot disagree,
+/// and a cell that *does* land exactly on a boundary is resolved by the stated
+/// convention rather than by a rounding: **a direction exactly on a sector
+/// boundary belongs to the sector counter-clockwise of it**, which is what
+/// `floor` does away from a boundary.
+///
+/// This replaces the *binning*; neither locator's functional is touched. The
+/// contour crossing and the first moment of the swept-up shell mass read the
+/// same accumulators, assembled the same way, from the same cells.
+fn sector_of(x: f64, y: f64) -> usize {
+    const _: () = assert!(
+        N_SECTORS % 8 == 0,
+        "the axes and the diagonals must land on sector boundaries"
+    );
+    /// Sectors per octant.
+    const N_SUB: usize = N_SECTORS / 8;
+    if x == 0.0 && y == 0.0 {
+        return 0; // no direction at all; cannot occur on a cell centroid here
+    }
+    let (ax, ay) = (x.abs(), y.abs());
+    // Octant, counter-clockwise from +x, with a direction exactly on an octant
+    // boundary taken into the octant counter-clockwise of it. Odd octants run
+    // *toward* their axis as the angle increases, even octants away from it.
+    let o = if x > 0.0 && y >= 0.0 {
+        if ay < ax { 0 } else { 1 }
+    } else if x <= 0.0 && y > 0.0 {
+        if ax < ay { 2 } else { 3 }
+    } else if x < 0.0 && y <= 0.0 {
+        if ay < ax { 4 } else { 5 }
+    } else {
+        if ax < ay { 6 } else { 7 }
+    };
+    // t = tan of the angle to the nearer axis, in [0, 1]. One exactly-rounded
+    // division; `min`/`max` and `abs` are exact.
+    let t = ax.min(ay) / ax.max(ay);
+    let sub = if o % 2 == 0 {
+        // Angle increases away from the axis: the boundary belongs to the
+        // sector above it, so `>=`.
+        SECTOR_TAN.iter().filter(|&&b| t >= b).count()
+    } else {
+        // Angle increases toward the axis, so counter-clockwise is the
+        // *smaller* t side: strict `>`, counted down.
+        (N_SUB - 1) - SECTOR_TAN.iter().filter(|&&b| t > b).count()
+    };
+    o * N_SUB + sub
+}
+
+/// Number of [`SECTOR_TAN`] boundaries a direction lies exactly on (0 or 1).
+///
+/// A cell on a boundary is a tie. Unlike the `atan2` binning this replaced,
+/// such a tie is now resolved identically on every target -- the comparison is
+/// exact and the convention is stated -- so this is reported with the record as
+/// a property of the mesh, not as a hazard. `n = 100 ... 800` have none at all
+/// except on the eight 45-degree directions, which fall out of the octant test.
+fn sector_exact_tie(x: f64, y: f64) -> bool {
+    if x == 0.0 && y == 0.0 {
+        return false;
+    }
+    let (ax, ay) = (x.abs(), y.abs());
+    if ax == ay {
+        return true; // exactly on a 45-degree boundary
+    }
+    let t = ax.min(ay) / ax.max(ay);
+    SECTOR_TAN.contains(&t)
+}
+
 /// One pass over the owned cells: positivity, conserved totals, radial bins and
 /// the (sector, shell) density field the shock locator needs.
 #[allow(clippy::too_many_arguments)]
@@ -388,6 +526,7 @@ fn scan<M: FvMesh>(
             bin_vol: vec![0.0; N_BINS],
             ray_r: vec![vec![f64::NAN; N_SECTORS]; N_CONTOURS],
             front_r: vec![f64::NAN; N_SECTORS],
+            shell_tie_margin: f64::INFINITY,
             ..Default::default()
         })
     } else {
@@ -434,13 +573,21 @@ fn scan<M: FvMesh>(
                 s.bin_p[b] += p * vol;
                 s.bin_ur[b] += ur * vol;
                 s.bin_vol[b] += vol;
-                let mut th = y.atan2(x);
-                if th < 0.0 {
-                    th += std::f64::consts::TAU;
-                }
-                let k = (((th / std::f64::consts::TAU) * N_SECTORS as f64) as usize)
-                    .min(N_SECTORS - 1);
+                let k = sector_of(x, y);
                 let sh = ((r / h_fine) as usize).min(n_shell - 1);
+                // Reported with the record: how many cells sit exactly on a
+                // sector boundary (a tie, now resolved by a stated convention
+                // rather than by a rounding), and how close the closest cell
+                // comes to a *shell* boundary. Both are pure mesh geometry --
+                // no field enters -- so they are the same at every snapshot.
+                if sector_exact_tie(x, y) {
+                    s.sector_exact_ties += 1;
+                }
+                let qr = r / h_fine;
+                let m_rad = (qr - qr.round()).abs();
+                if m_rad < s.shell_tie_margin {
+                    s.shell_tie_margin = m_rad;
+                }
                 sec_rho[k * n_shell + sh] += u.rho * vol;
                 sec_vol[k * n_shell + sh] += vol;
             }
@@ -507,6 +654,15 @@ fn scan<M: FvMesh>(
                 den += w;
             }
             s.front_r[k] = if den > 0.0 { num / den } else { f64::NAN };
+        }
+        // Diagnostic side-channel (off unless `SEDOV_DUMP_SECTORS` is set):
+        // keep the raw accumulators so a cross-target comparison can tell a
+        // field difference from a binning difference. No effect on any number
+        // the gate reads.
+        if std::env::var_os("SEDOV_DUMP_SECTORS").is_some() {
+            s.dump_rho = sec_rho.clone();
+            s.dump_vol = sec_vol.clone();
+            s.dump_n_shell = n_shell;
         }
     }
     (min_rho, min_p, bad, snap)
@@ -881,6 +1037,50 @@ fn main() {
     };
 
     write_json(&a, &exact, &out, h_fine);
+    write_sector_dump(&a, &out, h_fine);
+}
+
+/// Diagnostic dump of the raw `[sector][shell]` accumulators, written only when
+/// `SEDOV_DUMP_SECTORS` names a path. One line per populated (snapshot, sector,
+/// shell) with 17-digit mass and volume: enough to reconstruct every ray the
+/// record reports, and enough to tell, when two targets disagree on a ray,
+/// whether they disagreed on the *field* or on the *binning*.
+fn write_sector_dump(a: &Args, out: &CaseOut, h_fine: f64) {
+    let Some(path) = std::env::var_os("SEDOV_DUMP_SECTORS") else { return };
+    let mut t = String::new();
+    let _ = writeln!(
+        t,
+        "# label={} arch={} n_sectors={} h_fine={:.17e}",
+        a.label,
+        std::env::consts::ARCH,
+        N_SECTORS,
+        h_fine
+    );
+    let _ = writeln!(t, "# snapshot sector shell mass volume");
+    for (si, s) in out.snaps.iter().enumerate() {
+        if s.dump_n_shell == 0 {
+            continue;
+        }
+        for k in 0..N_SECTORS {
+            for sh in 0..s.dump_n_shell {
+                let v = s.dump_vol[k * s.dump_n_shell + sh];
+                if v <= 0.0 {
+                    continue;
+                }
+                let _ = writeln!(
+                    t,
+                    "{si} {k} {sh} {:.17e} {:.17e}",
+                    s.dump_rho[k * s.dump_n_shell + sh], v
+                );
+            }
+        }
+    }
+    let p = PathBuf::from(path);
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    std::fs::write(&p, t).unwrap_or_else(|e| panic!("cannot write {}: {e}", p.display()));
+    eprintln!("[sector dump] {}", p.display());
 }
 
 // ── metrics + JSON ─────────────────────────────────────────────────────────
@@ -999,6 +1199,25 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         }
     );
     let _ = writeln!(j, "  \"n_fine\": {}, \"h_fine\": {},", a.n, jnum(h_fine));
+    // The (sector, shell) binning the ray extraction reads, declared in the
+    // record because the record, not a comment, is what an audit reads.
+    // `sector_tie_rule` names the convention; `sector_exact_ties` counts the
+    // centroids that land on a boundary and therefore depend on it;
+    // `shell_tie_margin` is the same question for the radial binning. Before
+    // 2026-12-05 there was no convention -- `atan2`'s last bit decided, and
+    // glibc and Apple libm decided 7 cells of `hllc_n200` differently.
+    {
+        let m = out.snaps.first();
+        let _ = writeln!(
+            j,
+            "  \"binning\": {{\"n_sectors\": {}, \"n_bins\": {}, \"sector_tie_rule\": \"{}\", \"sector_exact_ties\": {}, \"shell_tie_margin\": {}}},",
+            N_SECTORS,
+            N_BINS,
+            "libm-free: octant by exact comparison, sub-sector against f64 tangent              literals; a direction exactly on a boundary takes the sector              counter-clockwise of it",
+            m.map(|s| s.sector_exact_ties).unwrap_or(0),
+            jnum(m.map(|s| s.shell_tie_margin).unwrap_or(f64::NAN)),
+        );
+    }
     let _ = writeln!(
         j,
         "  \"n_cells_total\": {}, \"n_cells_fine\": {}, \"n_cells_coarse\": {},",
@@ -1203,5 +1422,177 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
     if out.timed_out {
         println!("  WALL-CLOCK CAP HIT at --max-secs {}: this case is INCOMPLETE", a.max_secs);
         std::process::exit(2);
+    }
+}
+
+// ── tests ───────────────────────────────────────────────────────────────────
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The eight exactly-representable boundary directions must land on the
+    /// sector counter-clockwise of the boundary, with no `atan2` consulted.
+    #[test]
+    fn exact_directions_take_the_counter_clockwise_sector() {
+        const OCT: usize = N_SECTORS / 8;
+        for &v in &[1.0f64, 0.006, 1.194, 1e-300, 1e300] {
+            assert_eq!(sector_of(v, 0.0), 0, "+x at v={v}");
+            assert_eq!(sector_of(v, v), OCT, "+45 at v={v}");
+            assert_eq!(sector_of(0.0, v), 2 * OCT, "+y at v={v}");
+            assert_eq!(sector_of(-v, v), 3 * OCT, "+135 at v={v}");
+            assert_eq!(sector_of(-v, 0.0), 4 * OCT, "-x at v={v}");
+            assert_eq!(sector_of(-v, -v), 5 * OCT, "+225 at v={v}");
+            assert_eq!(sector_of(0.0, -v), 6 * OCT, "-y at v={v}");
+            assert_eq!(sector_of(v, -v), 7 * OCT, "+315 at v={v}");
+        }
+        // Signed zeros must not fall through into the diagonal branches.
+        assert_eq!(sector_of(0.0, 0.0), 0);
+        assert_eq!(sector_of(-0.0, -0.0), 0);
+    }
+
+    /// The exact rule is the continuation of `floor`: approaching a boundary
+    /// from counter-clockwise must give the same sector as sitting on it, and
+    /// from clockwise must give the one below.
+    #[test]
+    fn exact_rule_continues_floor() {
+        const OCT: usize = N_SECTORS / 8;
+        let eps = 1e-9;
+        assert_eq!(sector_of(1.0, 1.0 + eps), OCT);
+        assert_eq!(sector_of(1.0, 1.0 - eps), OCT - 1);
+        assert_eq!(sector_of(eps, 1.0), 2 * OCT - 1);
+        assert_eq!(sector_of(-eps, 1.0), 2 * OCT);
+        assert_eq!(sector_of(1.0, eps), 0);
+        assert_eq!(sector_of(1.0, -eps), N_SECTORS - 1);
+    }
+
+    /// Every sector index must be in range, the whole circle must be covered,
+    /// and -- the property the `atan2` binning could not offer -- the rule must
+    /// agree with the ideal `floor(theta / sector)` everywhere it is not a tie.
+    #[test]
+    fn production_mesh_is_binned_exactly_as_floor_would() {
+        for n in [100usize, 200, 400, 800] {
+            let h = 2.0 * HALF / n as f64;
+            let mut hit = vec![0usize; N_SECTORS];
+            let mut ties = 0usize;
+            let mut ambiguous = 0usize;
+            for i in 0..n {
+                for jj in 0..n {
+                    let x = -HALF + (i as f64 + 0.5) * h;
+                    let y = -HALF + (jj as f64 + 0.5) * h;
+                    let k = sector_of(x, y);
+                    assert!(k < N_SECTORS, "n={n} ({x},{y}) -> {k}");
+                    hit[k] += 1;
+                    if sector_exact_tie(x, y) {
+                        ties += 1;
+                        // Every tie on this mesh must be one of the eight
+                        // 45-degree directions; no centroid may land on an
+                        // interior sub-sector boundary, where the convention
+                        // would be doing more work than it is declared to.
+                        assert_eq!(x.abs(), y.abs(), "n={n} ({x},{y}) ties off-diagonal");
+                        continue;
+                    }
+                    // Away from a boundary the new rule must reproduce the
+                    // bin the old `floor(atan2(...))` gave. This is the check
+                    // that says the fix changed the ties and nothing else.
+                    let mut th = y.atan2(x);
+                    if th < 0.0 {
+                        th += std::f64::consts::TAU;
+                    }
+                    let q = (th / std::f64::consts::TAU) * N_SECTORS as f64;
+                    if (q - q.round()).abs() < 1e-9 {
+                        // `atan2` itself rounded onto a boundary, so its floor
+                        // is a coin flip -- these are the cells the two libms
+                        // disagreed about and the ones this rule exists to
+                        // decide. Counted, not compared.
+                        ambiguous += 1;
+                        continue;
+                    }
+                    let want = (q as usize).min(N_SECTORS - 1);
+                    assert_eq!(k, want, "n={n} ({x},{y}): {k} but floor(atan2) says {want}");
+                }
+            }
+            assert_eq!(hit.iter().sum::<usize>(), n * n);
+            assert!(hit.iter().all(|&c| c > 0), "n={n}: a sector got no cells");
+            // The ties the fix exists for are real and plentiful: the main
+            // diagonal contributes one per row exactly, and the anti-diagonal
+            // contributes the subset whose centroids happen to be exactly
+            // antisymmetric (62 of 200 at n = 200 -- the rest miss by an ulp
+            // and are decided by their coordinates, see the next test).
+            assert!(ties >= n, "n={n}: only {ties} ties, expected at least {n}");
+            // And `atan2` really does round onto a boundary for cells that are
+            // NOT exactly on one -- the hazard an exact coordinate test alone
+            // would have missed.
+            assert!(
+                ambiguous > 0,
+                "n={n}: no cell where atan2 lands on a boundary; the \
+                 cross-target hazard this rule removes is not reproduced"
+            );
+        }
+    }
+
+    /// Mirror symmetry about the 45-degree diagonal: the sector a first-quadrant
+    /// point maps to and the sector its mirror image maps to must be
+    /// reflections of each other about that diagonal. This is the property the
+    /// old binning broke -- sectors 7 and 8 were the only pair in the committed
+    /// record whose ray radii were not bitwise mirror images of each other.
+    #[test]
+    fn mirror_about_the_diagonal_is_a_sector_reflection() {
+        const N_SUB: usize = N_SECTORS / 8;
+        for n in [100usize, 200] {
+            let h = 2.0 * HALF / n as f64;
+            for i in 0..n {
+                for jj in 0..n {
+                    let x = -HALF + (i as f64 + 0.5) * h;
+                    let y = -HALF + (jj as f64 + 0.5) * h;
+                    if x <= 0.0 || y <= 0.0 || x == y {
+                        continue;
+                    }
+                    let k = sector_of(x, y);
+                    let km = sector_of(y, x);
+                    assert_eq!(
+                        k + km,
+                        2 * N_SUB - 1,
+                        "n={n} ({x}, {y}) -> {k} but its mirror -> {km}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The anti-diagonal cells the exact-coordinate test misses: `x` and `-y`
+    /// differ by an ulp, `atan2` rounds both to the 135-degree boundary, and the
+    /// two sides of that boundary must still get different sectors -- decided by
+    /// the coordinates, not by a rounding.
+    #[test]
+    fn near_anti_diagonal_cells_are_decided_by_their_coordinates() {
+        let n = 200usize;
+        let h = 2.0 * HALF / n as f64;
+        let mut checked = 0usize;
+        for i in 0..n {
+            let x = -HALF + (i as f64 + 0.5) * h;
+            let y = -HALF + ((n - 1 - i) as f64 + 0.5) * h;
+            if x >= 0.0 || y <= 0.0 || x == -y {
+                continue; // first-quadrant halves and the exact ties
+            }
+            let k = sector_of(x, y);
+            // |x| vs |y| decides which side of 135 degrees it is on, exactly.
+            // |x| > |y| puts it past 135 degrees, i.e. in the first sector
+            // counter-clockwise of that boundary; |x| < |y| puts it just short.
+            let want =
+                if x.abs() > y.abs() { 3 * (N_SECTORS / 8) } else { 3 * (N_SECTORS / 8) - 1 };
+            assert_eq!(k, want, "({x}, {y}) -> {k}, expected {want}");
+            checked += 1;
+        }
+        assert!(checked > 0, "no near-anti-diagonal cells found to check");
+    }
+
+    /// Neumaier summation is exact on the textbook case the naive sum loses.
+    #[test]
+    fn neumaier_recovers_the_lost_term() {
+        let mut c = Neumaier::default();
+        for t in [1.0, 1e-16, 1e-16, -1.0] {
+            c.add(t);
+        }
+        assert_eq!(c.total(), 2e-16);
     }
 }
