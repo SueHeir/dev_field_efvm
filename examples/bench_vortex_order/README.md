@@ -34,7 +34,7 @@ stream with ρ∞ = p∞ = T∞ = 1 and γ = 1.4 (their eqs. 3.1–3.2):
 ```
 
 with `(x̂, ŷ) = (x − x_v0, y − y_v0)` and `r² = x̂² + ŷ²`. Because entropy is
-uniform the rest of the state follows exactly (their 3.3–3.6):
+uniform the rest of the state follows exactly (their 3.3–3.7):
 
 ```
 T = 1 + δT        ρ = T^(1/(γ−1))        p = ρ^γ
@@ -53,9 +53,9 @@ pointwise at every instant.
 | γ | **1.4** | §3.1: "γ = 1.4" |
 | mean flow (u∞, v∞) | **(1, 0)** | §3.1: "case 1 is a stationary (steady) vortex with (u∞, v∞) = (0,0), and case 2 is a horizontally convecting vortex with (u∞, v∞) = (1, 0)". This benchmark is **case 2** |
 | free-stream Mach | **0.845154** | *derived*: `c∞ = √(γ p∞/ρ∞) = √1.4`, so `M∞ = u∞/c∞ = 1/√1.4`. Yee et al. do not print a Mach number for this case |
-| periodic box | **10 × 10**: `0 ≤ x ≤ 10`, `−5 ≤ y ≤ 5` | §3.1.3 "Boundary Effects" runs "the same test case … on the same smaller computational domain of 0 < x < 10 and −5 < y < 5 … the grid is now 81 × 81", i.e. Δx = Δy = 0.125. Figs. 3.6–3.8 label it "the small computational box (81 × 81)" |
+| periodic box | **10 × 10**: `0 ≤ x ≤ 10`, `−5 ≤ y ≤ 5` | §3.1, verbatim: *"Figure 3.1 shows the initial vortex covering a domain of 0 < x < 10 and −5 < y ≤ 5."* The grid on that box is 81 × 81 (a figure caption reads *"for the small computational box using a 81 x 81 grid"*), i.e. Δx = Δy = 0.125, which §3.1.2 confirms is the spacing used throughout |
 | vortex centre | **(5, 0)** = box centre | §3.1.1 puts the stationary vortex at `(x − x_v0, y − y_v0) = (25, 0)` in the 0–50 box and §3.1.2 the convecting one at `(5, 0)`; in the 10 × 10 box the centre is `(5, 0)` either way |
-| boundaries | **periodic in x and y** — *the one reading in this table that is not clean* | §3.1. The NASA/CR copy is a **scan**, and the OCR of this particular sentence is column-scrambled, so it is quoted as fragments rather than verbatim: `"Periodic … BCs … are used … in both … directions"`, set against `"non-periodic BCs and stable … treatments … suggested by Gustafsson and Olsson (1995) … for a future study"` and, on the preceding page, `"Nonreflecting and stable boundary treatments … are not yet implemented"`. Periodic in both directions with non-periodic treatments deferred is the only reading consistent with all three. Recorded as a provenance weakness (§5, item 8), not presented as a clean quotation |
+| boundaries | **periodic in x and y** | §3.1, now quoted verbatim: *"Periodic boundary conditions (BCs) in both directions are traditionally used for these test cases. Since the code reduces to lower-order central base schemes near the boundary points, and nonreflecting BCs are not used, non-periodic BCs simulations would provide the opportunity to examine the effect of the sizes of computational boxes on preserving the vortex core during time evolution."* Re-extracted 2026-12-05 — see the provenance note below |
 
 **Three deliberate deviations from Yee1999, stated rather than hidden.**
 
@@ -71,6 +71,15 @@ pointwise at every instant.
    of this box. Gate 2 runs **50** crossings (`t = 500`), five times further.
    Gate 2 is therefore gated on self-consistency under refinement, **not**
    against a published number; it is a verification, not a validation.
+4. *Time step.* Yee et al. fix the **time step**, not the CFL: §3.1.2, verbatim,
+   *"The time step, Δt = 0.04, is fixed for all runs, as is the vortex strength,
+   β = 5."* This benchmark fixes the **CFL** instead (0.4 at every level, so
+   `dt ∝ h`), and that is deliberate: a fixed Δt across a 32² → 512² ladder
+   would hold the time-integration error constant while the spatial error fell,
+   so the measured order would be the *time* order at the fine end and the
+   *space* order at the coarse end, and a long-time dissipation rate measured
+   that way would be a property of Δt rather than of the mesh. Gate 2's whole
+   weakness argument depends on this choice; see §5.
 
 ### The exact solution on a periodic box has an error floor
 
@@ -90,6 +99,35 @@ the vortex happens to be. It is also the field a dissipative scheme corrupts
 first, which is exactly the quantity a plume or wake calculation cares about.
 
 ---
+
+### Provenance note: the primary source was re-read for this branch
+
+Every row of the table above was checked on 2026-12-05 against the full text of
+the primary source, not against `benchmarks.csv` and not against another
+benchmark's write-up. The fleet's collected copy
+(`complete/papers/scihub_10.1006_jcph.1998.6177.pdf`) lives on a NAS share that
+was not mounted on this host, so the **NTRS copy of the same report** was used:
+
+```
+NASA/CR-1998-208350 = RIACS Technical Report 98.11
+https://ntrs.nasa.gov/api/citations/19980201047/downloads/19980201047.pdf
+sha256 3309ed1a9d09239c6dff1c0f43014bc1d9fe36ad9ddeab4600f8eb26dd4e970d
+61 pages; text extracted with pypdf
+```
+
+That re-read **resolved** the one provenance weakness this README had carried:
+the periodic-boundary sentence had been reconstructed from a column-scrambled
+OCR and was flagged as such. In the NTRS copy it extracts cleanly, in one piece,
+and says what the reconstruction said it said — so the boundaries row above is
+now a verbatim quotation and the weakness is retired rather than merely
+re-asserted. It also corrected two small citation details (the conservative-state
+equations run to (3.7), not (3.6); the 10 × 10 box is introduced in §3.1 itself
+rather than only in §3.1.3) and surfaced deviation (4) above, which had not been
+stated anywhere: Yee et al. hold Δt fixed, and this benchmark holds the CFL
+fixed, which is exactly the confound gate 2 is built to avoid.
+
+The PDF itself is **not committed** — it is a third-party copyrighted paper. The
+URL and the sha256 are committed instead, so the check is repeatable.
 
 ## 2. What is run
 
@@ -592,13 +630,14 @@ These are the reasons not to over-read the numbers above.
    p4est forest path has its own order test
    (`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`); this benchmark
    does not cover refinement seams, cut cells, or viscous walls.
-9. **The periodicity of Yee et al.'s own vortex runs is read from a scrambled
-   OCR, not quoted cleanly.** See the boundaries row of §1: the sentence is
-   reconstructed from fragments of a scanned NASA/CR, cross-checked against two
-   other fragments. Every *numeric* constant in that table is unambiguous in the
-   OCR; this one sentence is not. Nothing in the three gates depends on it — the
-   periodic square is this benchmark's own choice, declared as deviation (1) —
-   but the claim "Yee et al. used periodic BCs" rests on that reconstruction.
+9. **RETIRED 2026-12-05: the periodicity of Yee et al.'s own vortex runs was
+   read from a scrambled OCR.** It no longer is. The sentence extracts cleanly
+   from the NTRS copy of the same report and is now quoted verbatim in the
+   boundaries row of §1; see the provenance note in §1 for the URL and the
+   sha256 of the file it was read from. The entry is kept rather than deleted so
+   that the weakness list records what was fixed and how, not just what is left.
+   (Nothing in the three gates ever depended on it: the periodic square is this
+   benchmark's own choice, declared as deviation (1).)
 10. **Results are aarch64/macOS.** Every number was produced on the Mac minis
    (`aarch64-apple-darwin`, Apple M6); the host of each run is recorded in
    `results/log/`. Floating-point results can differ in the last bits from
