@@ -289,3 +289,130 @@ and the committed exact solution under `reference/`, recomputes every metric in
 Python with its own implementation (it does not trust the Rust arithmetic),
 applies the bands above, and regenerates `plots/`. Any disagreement with the
 JSON's own numbers is a hard error.
+
+---
+
+## 6. Results — 2026-12-05
+
+**OVERALL: FAIL, with 6 of 13 cases WITHHELD.** 14 PASS, 5 FAIL, 12 WITHHELD of
+31 reported points. **No band was widened.** Full output: `sweep.py` regenerates
+everything below from the committed JSON under `out/`.
+
+### 6.1 What ran, and what did not
+
+The sweep was launched on both Mac minis with `mac-run` as the goal required.
+Both Macs were at `active=4/4` and `5/4` for the whole window (other fleet
+agents), so no slot ever became free and the jobs were killed before finishing.
+The sweep was then run on elizabeth-hpc through `qsub -q sim`, 13 cases
+concurrent on a 32-core box that was itself heavily loaded. Six cases hit their
+`--max-secs 600` cap and are recorded **WITHHELD**, not FAIL and not PASS:
+
+| case | reached | of | steps | reason |
+|---|---|---|---|---|
+| `hllc_n400` | t = 0.3878 | 1.0 | 1499 | wall-clock cap |
+| `hllc_n800` | t = 0.0182 | 1.0 | 373 | wall-clock cap |
+| `muscl_n400` | t = 0.0533 | 1.0 | 398 | wall-clock cap |
+| `ugen_n400` | t = 0.4250 | 1.0 | 1619 | wall-clock cap |
+| `amr_n400` | t = 0.7448 | 1.0 | 2657 | wall-clock cap |
+| `rdepfix_n400` | t = 0.6531 | 1.0 | 1467 | wall-clock cap |
+
+`sweep.py` excludes every incomplete case from every ladder fit: a fitted order
+over a partial time integration is an order for a different problem. So the
+**4-level ladder the goal asked for is NOT measured** — what is measured is a
+**2-level ladder (100, 200)**, and the orders below are from two points.
+
+### 6.2 Measured, gate by gate
+
+| gate | verdict | measured | band |
+|---|---|---|---|
+| **G1** shock-contour radius, `n = 100` | **1 FAIL / 3 PASS** | `\|dR\|` = 0.0450 / 0.0734 / 0.0881 / 0.1000 at t = 0.25/0.50/0.75/1.00; the t = 0.25 point found only **56 of 64** sectors | `<= 6h = 0.144`, 64/64 |
+| **G1** shock-contour radius, `n = 200` | **2 FAIL / 2 PASS** | 0.0500 / 0.0674 / 0.0805 / 0.0907 | `<= 6h = 0.072`, 64/64 |
+| **G1b** convergence of that error | **FAIL** | fitted order **0.140** | `>= 0.5` |
+| **G2** fitted order of `L1(rho)`, `L1(p)` at t = 1 | PASS (2 points only) | **0.577**, **0.721** | `>= 0.5` |
+| **G2b** finest-level normalised `L1` | not reached | `n = 800` WITHHELD | — |
+| **G3** azimuthal asymmetry at t = 1 | PASS | **5.08%** at `n = 100`, **1.77%** at `n = 200`, all 64 sectors | `<= 10.60%` / `<= 5.30%` |
+| **G4** per-step positivity | PASS | clean at `n = 100`, `n = 200`; clean over the shortened runs at 400 and 800 (WITHHELD) | zero violations |
+| **G5** energy conservation | PASS | **4.2e-14** at `n = 100`, **1.4e-13** at `n = 200` | `<= 1e-11` |
+| **G6** AMR accuracy + cell count | WITHHELD | both halves incomplete; cell counts **150320** (126080 fine + 24240 coarse) vs **160000** uniform | — |
+| **G6** AMR positivity | PASS | clean | zero violations |
+| **G6** AMR energy conservation | **FAIL** | **3.24e-02** | `<= 1e-11` |
+
+### 6.3 The three findings worth keeping
+
+**1. `field_amr`'s coarse/fine interface is not conservative here — it loses
+3.2% of the total energy.** This is the sharpest result in the set, and it is
+localised, because the matrix contains the control that localises it:
+
+| case | mesh | coarse/fine faces | worst energy drift |
+|---|---|---|---|
+| `hllc_n200` | `UniformMesh`, structured fast flux | none | **-1.4e-13** |
+| `ugen_n200` | `UniformMesh`, generic `FvMesh` flux | none | **-1.4e-13** |
+| `amr_n400_noref` | `ForestMesh`, `--amr-radius 0` (nothing refined) | none | **-1.4e-13** |
+| `amr_n400` | `ForestMesh`, one level inside `r < 0.85` | yes | **+3.2e-02** |
+
+So it is neither the generic flux path nor the forest mesh per se: a forest with
+no refinement conserves to the same 1e-13 as the uniform mesh. It is the
+coarse/fine interface. `field_amr`'s own module docs claim conservation "by
+construction" via one-face-per-fine-sub-interface emission, and its own test
+`amr_closed_box_conserves_mass_across_refinement` passes — but that test runs 5
+steps on a 1.1x pressure pulse and checks **mass**, not energy, and notes a
+"mild coarse/fine interface instability" under longer evolution. A Mach-320
+blast run for 2657 steps is the harder question, and it answers it differently.
+The drift grows monotonically with time (1.60e-2 at t = 0.25, 2.19e-2 at 0.50,
+2.51e-2 at 0.75 in the `n = 200`-base smoke run; 3.24e-2 here), which is a
+systematic flux imbalance, not round-off. **Reported as a finding against FIELD,
+not fixed here** — the substrate rule puts `field_amr/src` out of bounds for this
+goal.
+
+**2. The shock-contour radius does not converge, and the gate as declared is
+only partly measuring the solver.** `|dR|` at t = 1 is 0.0999 at `n = 100` and
+0.0907 at `n = 200` — a 9% reduction for a 2x refinement, fitted order 0.14, and
+the *relative* error is flat at +13 to +15% across every resolution and every
+time. The declared 6h band passes at `n = 100` only because 6h is large there,
+and fails at `n = 200`; G1b fails outright.
+
+Diagnosis, honestly: the locator takes the **outermost** `rho = 2` crossing, and
+a first-order scheme spreads the Sedov density spike — which is 1.3 cells wide
+at `n = 100` — over 10 or more cells, so the outer edge of the smear sits far
+outside the exact contour. The inner profile is much better: at `n = 100` the
+binned density at r = 0.68 is 1.87 against an exact 2.00. So the +13% is
+dominated by the *outer* edge of the captured shock, and the gate as declared
+conflates "where is the shock" with "how wide is the capture". It is a real
+FAIL against the stated band and it is recorded as one; the remedy is a better
+locator (the `rho = 4` contour, which is far closer to the front, was never
+resolved at these two levels — reported as `n/r`), not a wider band.
+
+**3. The deposition radius matters much less than the mesh.** At `n = 200`,
+`r_dep = 2h`, `4h`, `8h` give `L1(rho)` = 1.597e-1, 1.568e-1, 1.434e-1 and
+`dR/R` = +13.42%, +13.35%, +13.01%. The fixed-physical `r_dep = 0.05` case is
+*bit-identical* to `4h` at `n = 200`, because at h = 0.012 the discs 0.048 and
+0.050 contain the same cell centroids — the comparison only becomes meaningful
+at `n = 400`, which is WITHHELD. So the deposition radius is documented as a
+convergence parameter but its sensitivity is measured over a 4x range at one
+resolution only, and spans 11% in `L1(rho)`: small next to the 13% radius bias.
+
+One incidental cross-check fell out of the matrix: `amr_n400_noref` (an
+unrefined `ForestMesh` with `r_dep = 0.024`) and `rdep2_n200` (a `UniformMesh`
+with the same h and the same `r_dep`) agree to every printed digit on `L1(rho)`,
+`L1(p)`, `min_rho` and the step count, which is independent evidence that the
+generic `FvMesh` path and the structured fast path compute the same solution.
+
+### 6.4 Provenance of these numbers
+
+`qsub -q sim` job 6577 on elizabeth-hpc, x86_64/Linux, release build, 13
+concurrent single-threaded cases on a loaded 32-core box, 2026-12-05. Wall times
+in the matrix are therefore **not** comparable with any Mac timing and are not
+performance data. Every case's `host` and `arch` are recorded in its own JSON.
+`sedov_exact.py --check` reports all three reference files unchanged.
+`sweep.py` confirms its own Python recomputation agrees with all 13 case JSONs
+to 1e-9 relative on `L1`, contour means and asymmetries, and to 2e-12 absolute
+on the energy drift (the limit of the JSON's 12-digit printed precision).
+
+### 6.5 Plots
+
+| file | contents |
+|---|---|
+| `plots/profile.png` | radial-binned `rho` and `p` at t = 1 against the exact solution |
+| `plots/ladder.png` | `L1` and `\|dR\|` against h, with fitted orders and the 6h band |
+| `plots/radius_and_symmetry.png` | contour radius error and azimuthal asymmetry vs time |
+| `plots/deposition_and_amr.png` | the deposition-radius study, and AMR on vs off |

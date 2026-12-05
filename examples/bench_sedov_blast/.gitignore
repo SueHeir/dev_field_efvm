@@ -1,2 +1,3 @@
-out/
+*.log
+_rc*.txt
 __pycache__/
