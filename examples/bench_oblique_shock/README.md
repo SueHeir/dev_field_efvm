@@ -542,11 +542,13 @@ Stated plainly, and none of these is hedged by a passing band.
    *wall-normal stretching is not the explanation*, and the sentence attempt
    five's follow-up proposed — "stretching suppresses the corner limit cycle" —
    is **not supported by this measurement**. What is supported is narrower and
-   stranger: at this one (M₁, θ, n_x) there is a mesh, reproducible to the digit
-   across two independent runs under different labels (`matrix_m5_t20_n64` and
-   `aspect_m5_t20_n64_ny070`, both 1.935e-14), on which this problem converges to
-   machine level, and its neighbours at 1.5× coarser and 1.4× finer in the
-   wall-normal direction do not. **Why remains unexplained and is now recorded as
+   stranger: at this one (M₁, θ, n_x) there is a mesh on which this problem
+   converges to machine level while its neighbours at 1.5× coarser and 1.4×
+   finer in the wall-normal direction do not. It is reproducible, not a one-off:
+   the arm's `n_y = 70` rung is the same mesh the rule chooses for
+   `matrix_m5_t20_n64`, reached once through the declared row count and once
+   through `--ny 70`, and the two committed JSONs agree on **2039 of 2040** leaf
+   values — the single exception being `run.wall_secs`. **Why remains unexplained and is now recorded as
    unexplained**, which is a sharper statement than the one it replaces.
 
    Three further things the arm sharpened, all of which revise attempt five's
