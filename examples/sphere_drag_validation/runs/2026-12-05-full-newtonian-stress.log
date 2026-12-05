@@ -19,4 +19,6 @@
 # Cd reference (correlation): 2.6095
 # Cd relative error: 2.61%   (tolerance 5.0%)
 # Cd peak-to-peak over window: 2.57%   (steady gate 3.0%)
+# density residual (reported, not gated): 1.31 orders of RMS d(rho) reduction over 59 samples, every 50 completed steps
+#   first 1.8254e-3 at step 100  ->  last 8.8677e-5 at step 3000
 VALIDATION: PASS  (Cd = 2.5413 vs 2.6095, 2.61% <= 5.0%; ptp 2.57% <= 3.0%)

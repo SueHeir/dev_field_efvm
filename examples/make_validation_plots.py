@@ -88,7 +88,12 @@ SPHERE_RESULT = (
     "(mini-1, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the "
     "Schiller-Naumann correlation 2.6095, 2.61% error (tolerance 5.0%), and a "
     "Cd peak-to-peak of 2.57% over the averaging window (steady gate 3.0%) — "
-    "PASS**. An independent run on `main` reported exactly these three digits "
+    "PASS**, plus a reported-but-not-gated steady-state density residual of "
+    "1.31 orders of RMS d(rho) reduction over 59 samples (1.8254e-3 at step "
+    "100 -> 8.8677e-5 at step 3000) — the same 1.31 `main`'s index row "
+    "already quoted, so unlike the cylinder's residual this one had not gone "
+    "stale. An independent run on `main` reported exactly these three drag "
+    "digits "
     "(2.5413 / 2.61% / 2.57%) before this one and asked for whoever re-ran the "
     "`full` set next to land them with evidence; this is that evidence, and it "
     "means the value is reproduced rather than single-sourced. The previous "
@@ -105,7 +110,8 @@ SPHERE_INDEX = (
     "(was 2.5402 / 2.66% / 2.65% pre-stress-fix; shift 0.04%, under the ripple; "
     "an independent run on main had already reported 2.5413 / 2.61% / 2.57% "
     "before this one, so these digits are reproduced, not single-sourced); "
-    "density residual 1.31 orders (reported, not gated, and CARRIED FORWARD: that diagnostic landed on main after the viscous re-run recorded here, so it is the earlier run's figure, not this one's)"
+    "density residual 1.31 orders (reported, not gated; re-measured here, "
+    "and unlike the cylinder's it had NOT gone stale)"
 )
 
 # `cargo run --release --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
