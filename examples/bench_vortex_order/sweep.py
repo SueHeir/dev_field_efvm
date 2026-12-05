@@ -313,6 +313,27 @@ def verdict() -> int:
 
 # ── Plots ────────────────────────────────────────────────────────────────────
 
+def signal_norms(cfg: dict) -> dict[str, float]:
+    """L1 and L2 of the exact vortex's own density perturbation over the box.
+
+    This is the **saturation level** of the density error: a scheme that has
+    destroyed the vortex has an L1 error of roughly this size, and cannot reduce
+    it further by refining, because what is left to converge is gone. Computed
+    from the Yee1999 formulas on a 4096^2 quadrature of the same box, not
+    measured and not taken from any table.
+    """
+    import numpy as np
+    v = cfg["vortex"]
+    g, beta, l, rc = v["gamma"], v["beta"], v["domain"], v["core_radius"]
+    n = 4096
+    x = (np.arange(n) + 0.5) * l / n
+    X, Y = np.meshgrid(x - 0.5 * l, x - 0.5 * l, indexing="ij")
+    r2 = ((X / rc) ** 2 + (Y / rc) ** 2)
+    rho = (1.0 - (g - 1.0) * beta ** 2 / (8.0 * g * np.pi ** 2) * np.exp(1.0 - r2)) ** (1.0 / (g - 1.0))
+    return {"rho_l1": float(np.abs(rho - 1.0).mean()),
+            "rho_l2": float(np.sqrt(((rho - 1.0) ** 2).mean()))}
+
+
 def plot() -> int:
     import matplotlib
     matplotlib.use("Agg")
@@ -327,6 +348,9 @@ def plot() -> int:
         for r in read_csv(p):
             levels.setdefault(r["combo"], {})[int(r["n"])] = r
     if levels:
+        sig = signal_norms(cfg)
+        print(f"  exact-vortex signal norms (saturation level): "
+              f"L1 {sig['rho_l1']:.6e}  L2 {sig['rho_l2']:.6e}")
         fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), constrained_layout=True)
         for ax, metric, label in ((axes[0], "rho_l1", r"$L_1(\rho-\rho_{exact})$"),
                                   (axes[1], "s_l1", r"$L_1(s)$,  $s=\ln(p/\rho^\gamma)$")):
@@ -340,6 +364,9 @@ def plot() -> int:
                 ns = sorted(any_lv)
                 ax.loglog(ns, [e0 * (n0 / n) for n in ns], "k--", lw=0.8, label=r"$h^1$")
                 ax.loglog(ns, [e0 * (n0 / n) ** 2 for n in ns], "k:", lw=0.8, label=r"$h^2$")
+            if metric in sig:
+                ax.axhline(sig[metric], color="crimson", ls="-.", lw=1.0,
+                           label="the exact vortex itself\n(error saturation level)")
             ax.set_xlabel("cells per side $N$")
             ax.set_ylabel(label)
             ax.grid(True, which="both", alpha=0.3)
