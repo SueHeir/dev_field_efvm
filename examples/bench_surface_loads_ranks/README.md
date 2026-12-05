@@ -180,6 +180,26 @@ the committed records diff directly:
   allreduce's summation order being the library's business, which §1 of
   `gather.rs` says up front, measured rather than asserted.
 
+### 5.5 Everything else that was run
+
+| check | command | result |
+|---|---|---|
+| workspace tests | `cargo test --release --workspace` | exit 0, **318 passed / 0 failed / 3 ignored** over 67 suites (mini-2, 21 s); 24 of them are `cfd_surface`'s, up from 14 |
+| CI's build step | `cargo build --locked --workspace --all-targets` | exit 0 |
+| clippy, this crate and the new bin | `cargo +1.96.1 clippy --locked -p cfd_surface -p cfd_erosion --all-targets -- -D warnings …` and the same for `--bin bench_surface_loads_ranks` | exit 0 both |
+| registry | `python3 tools/registry.py check` | exit 0, this benchmark's declared absence printed |
+| `ci/assert-mpi-gate.py` | — | OK, 10 MPI-touching test files, every test gated |
+| `ci/assert-no-duplicate-rows.py` | — | OK |
+| `ci/assert-single-copy.py` | over `cargo metadata` | OK, exactly one GRASS and one FIELD |
+
+**The full-workspace clippy gate FAILS, on a pre-existing line this change does
+not touch**: `crates/cfd_boundary/src/lib.rs:685` imports `FvMesh` into a test
+that calls no `FvMesh` method, which `-D warnings` rejects. That line is
+byte-identical on `origin/main`, `git diff origin/main...HEAD -- crates/cfd_boundary`
+is empty, and the lint is local to that one function, so the gate is red
+independently of this work. Recorded as a follow-up rather than fixed here, per
+scope.
+
 Reproduce:
 
 ```sh
