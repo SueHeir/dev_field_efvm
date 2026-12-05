@@ -530,3 +530,23 @@ Everything ran on **mini-2**. mini-1 was `BAD` throughout (`_dyld_start`
 launcher wedge, still unfixed), and mini-2 was saturated at 4/4 slots by other
 agents for ~45 minutes before a slot freed, which is most of this attempt's
 wall-clock. The two-Mac split this track asks for was not available.
+
+### Re-checked on the merged tree
+
+`origin/main` moved **79 commits** under this attempt (the billig-standoff
+second rung, ausm_plus_up, the viscous-drag revalidation and others) and was
+merged here rather than left for the reviewer. One conflict, in
+`examples/VALIDATION.md`, where this branch's deletion of a stale duplicate
+`bench_oblique_shock` row landed at the same place main added
+`bench_ausm_plus_up`: resolved by keeping **both** of main's new rows
+byte-identical and applying only this branch's own deletion, so the index now
+holds exactly one `bench_oblique_shock` row — the regenerated one. No other
+benchmark's text was reordered, reformatted or edited. (`bench_stokes_first`
+appears three times in the index on main; that is another benchmark's entry and
+was deliberately left alone — reported as a follow-up.)
+
+On the merged tree: `cargo check --release --bin bench_oblique_shock --tests`
+**succeeds** (elizabeth-hpc, job 7795, exit code read directly and not through a
+pipe), `size_cases.py`'s twelve mesh asserts and its landed-step assert still
+hold, and `sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all
+four plots **byte-identically** with **exit 0**.
