@@ -50,6 +50,29 @@ LOG_DIR = HERE / "out" / "log"
 PLOT_DIR = HERE / "plots"
 MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
 
+# `--tag <t>` moves this invocation's evidence into `out/json_<t>`, `out/log_<t>`
+# and `plots/<t>`, and makes `--plot` write `out/results_<t>.md` instead of
+# rewriting the README's RESULTS block. That is what makes the cross-architecture
+# re-measurement possible WITHOUT destroying the primary evidence: every number
+# in this bench's README was produced on elizabeth-hpc (x86_64-linux), so an
+# aarch64 re-run of the same matrix has to land beside it to be comparable at
+# all, not on top of it. An untagged run is byte-for-byte the old behaviour.
+TAG = ""
+OUT_JSON_SUB = "out/json"
+OUT_LOG_SUB = "out/log"
+
+
+def set_tag(tag: str) -> None:
+    global TAG, JSON_DIR, LOG_DIR, PLOT_DIR, OUT_JSON_SUB, OUT_LOG_SUB
+    TAG = tag
+    if not tag:
+        return
+    OUT_JSON_SUB = f"out/json_{tag}"
+    OUT_LOG_SUB = f"out/log_{tag}"
+    JSON_DIR = HERE / OUT_JSON_SUB
+    LOG_DIR = HERE / OUT_LOG_SUB
+    PLOT_DIR = HERE / "plots" / tag
+
 CAP_VORTEX = 900
 # The 160^2 vortex cases need a bigger budget than the rest: dt ~ dx and the
 # target time is 0.1 of a turnover ~ 1/M, so steps scale as N/M and work as
@@ -106,6 +129,17 @@ CFLREFINE_CFL = "0.05"
 # it does fit the budget after all. Nothing about the arm's bands or its
 # reading changes; the ladder goes from two rungs to three.
 CFLREFINE2_N = 160
+# ...and at M = 0.01 that 2400 s cap did NOT hold: both fluxes came back
+# INCOMPLETE at `t/t_target` = 0.82 (AUSM+-up) and 0.72 (HLLC), extrapolating to
+# ~2940 s and ~3320 s, because those six cases ran eight-way concurrent on a box
+# already carrying other fleet agents while the 80^2 rows had been measured under
+# a lighter load. So exactly the Mach number that the 0.89-against-1.01 order
+# finding is about had a two-rung ladder and no fitted order. 4800 s is ~1.45x
+# the worse extrapolation, and this arm is now run at most four-way concurrent.
+# This is a BUDGET change, the same kind as CAP_VORTEX_N160: no pass band in
+# this file moved, and arm (D) is reported-only in the first place.
+CAP_CFL160_LOWMACH = 4800
+CFLREFINE2_LOWMACH = "0.01"
 
 # Arm (B). AUSM+-up plus HLLC as the same-build reference. The carbuncle gate's
 # own committed numbers already cover rusanov / muscl_hllc; re-running HLLC here
@@ -181,7 +215,8 @@ def cases() -> list[dict]:
                 arm="cflsweep",
                 bin="bench_ausm_low_mach_vortex",
                 gated=False,
-                cap=CAP_VORTEX_N160,
+                cap=(CAP_CFL160_LOWMACH if m == CFLREFINE2_LOWMACH
+                     else CAP_VORTEX_N160),
                 args=["--scheme", f, "--mach", m, "--n", str(CFLREFINE2_N),
                       "--t-frac", VORTEX_TFRAC, "--cfl", CFLREFINE_CFL],
             ))
@@ -265,14 +300,14 @@ def stage_build(hosts: list[str]) -> int:
 # ────────────────────────────── stage: --run ──────────────────────────────────
 
 def remote_command(c: dict) -> str:
-    jrel = f"{REL}/out/json/{c['id']}.json"
-    lrel = f"{REL}/out/log/{c['id']}.log"
+    jrel = f"{REL}/{OUT_JSON_SUB}/{c['id']}.json"
+    lrel = f"{REL}/{OUT_LOG_SUB}/{c['id']}.log"
     inner = " ".join(
         ["cargo", "run", "--release", "--bin", c["bin"], "--"]
         + c["args"] + ["--json", jrel, "--max-seconds", str(c["cap"])]
     )
     return (
-        f"mkdir -p {REL}/out/json {REL}/out/log && "
+        f"mkdir -p {REL}/{OUT_JSON_SUB} {REL}/{OUT_LOG_SUB} && "
         f'export AUSM_TARGET="$(uname -m)-$(uname -s | tr "[:upper:]" "[:lower:]")" && '
         f"timeout -k 10 {c['cap'] + 120} {inner} > {lrel} 2>&1; "
         f'rc=$?; echo "[case {c["id"]}] rc=$rc host=$MAC_RUN_HOST target=$AUSM_TARGET"; '
@@ -288,7 +323,7 @@ def _stub(c: dict, host: str, rc: int, wall: float) -> dict:
     s = dict(id=c["id"], arm=c["arm"], verdict="NO_RESULT", stop_reason=reason,
              wall_s=round(wall, 1), max_seconds=c["cap"], host=host,
              gated=c["gated"],
-             note=f"no JSON produced; rc={rc}; see out/log/{c['id']}.macrun.log")
+             note=f"no JSON produced; rc={rc}; see {OUT_LOG_SUB}/{c['id']}.macrun.log")
     a = c["args"]
     if c["arm"] in ("vortex", "cflsweep"):
         s.update(scheme=a[a.index("--scheme") + 1], mach=float(a[a.index("--mach") + 1]),
@@ -302,8 +337,8 @@ def _stub(c: dict, host: str, rc: int, wall: float) -> dict:
 
 
 def run_one(c: dict, host: str, local: bool) -> dict:
-    jrel = f"{REL}/out/json/{c['id']}.json"
-    lrel = f"{REL}/out/log/{c['id']}.log"
+    jrel = f"{REL}/{OUT_JSON_SUB}/{c['id']}.json"
+    lrel = f"{REL}/{OUT_LOG_SUB}/{c['id']}.log"
     jpath = REPO / jrel
     if jpath.exists():
         jpath.unlink()
@@ -818,9 +853,12 @@ def stage_standoff() -> int:
     """
     recs = [r for r in load_json() if r.get("arm") == "cylinder"]
     if not recs:
-        print("[stand] no cylinder JSON in out/json -- run --run first")
+        print(f"[stand] no cylinder JSON in {OUT_JSON_SUB} -- run --run first")
         return 2
-    prof_dir = HERE / "out" / "standoff"
+    # Tagged too: a cross-architecture re-measurement exports its OWN stagnation-
+    # line profiles, so it never overwrites the primary run's scratch with another
+    # architecture's data.
+    prof_dir = HERE / "out" / (f"standoff_{TAG}" if TAG else "standoff")
     prof_dir.mkdir(parents=True, exist_ok=True)
     fails = 0
     for r in sorted(recs, key=lambda r: r.get("id", "")):
@@ -861,7 +899,7 @@ def stage_standoff() -> int:
         # timing, but the record still has to say where it came from.
         rec["host"] = os.environ.get("MAC_RUN_HOST") or platform.node()
         rec["arch"] = platform.machine()
-        rec["source_json"] = f"out/json/{cid}.json"
+        rec["source_json"] = f"{OUT_JSON_SUB}/{cid}.json"
         rec["source_host"] = r.get("host")
         out_json.write_text(json.dumps(rec, indent=2) + "\n")
         print(f"[stand] {cid:22} half-jump {rec['delta_halfjump']:.5f} -> "
@@ -881,7 +919,7 @@ def stage_plot() -> int:
     ensure_plot_deps()
     recs = load_json()
     if not recs:
-        print("[plot] no JSON in out/json — run --run first")
+        print(f"[plot] no JSON in {OUT_JSON_SUB} — run --run first")
         return 2
     hosts = sorted({r.get("host") for r in recs if r.get("host")})
     arches = sorted({r.get("arch") or r.get("target") for r in recs
@@ -890,7 +928,7 @@ def stage_plot() -> int:
     dt_ = cfl_table(recs)
     ct = carb_table(recs)
     header = (
-        "Generated by `sweep.py --plot` from `out/json/*.json` — one JSON per case, "
+        f"Generated by `sweep.py --plot` from `{OUT_JSON_SUB}/*.json` — one JSON per case, "
         "written by the case itself the moment it finished. Hosts: "
         + (", ".join(hosts) or "unknown") + " ("
         + (", ".join(a for a in arches if a) or "unknown arch")
@@ -898,6 +936,23 @@ def stage_plot() -> int:
           "sweep.py --plot`.\n"
     )
     body = header + "\n" + vt + "\n" + dt_ + "\n" + ct + "\n"
+    if TAG:
+        # A tagged run is a re-measurement of the same matrix somewhere else; it
+        # gets its own results file and never rewrites the README's block, so
+        # the two architectures' numbers can be diffed rather than one lost.
+        side = HERE / f"out/results_{TAG}.md"
+        side.write_text(
+            f"<!-- generated by `sweep.py --tag {TAG} --plot`; do not edit by hand -->\n"
+            f"# `bench_ausm_plus_up` results, tag `{TAG}`\n\n" + body)
+        print(f"[plot] wrote {side}")
+        write_plots(info)
+        print(f"[plot] wrote {PLOT_DIR}/")
+        print("[plot] gated verdicts:")
+        for k, v in sorted(info["verdicts"].items()):
+            print(f"[plot]   {k}: {v}")
+        if any(v.startswith("NO_RESULT") for v in info["verdicts"].values()):
+            return 1
+        return 0
     readme = HERE / "README.md"
     if readme.exists():
         txt = readme.read_text()
@@ -938,7 +993,12 @@ def main() -> int:
     ap.add_argument("--local", action="store_true",
                     help="run on elizabeth-hpc instead of the Macs (mac-run exit 75)")
     ap.add_argument("--only", default="", help="comma-separated case ids")
+    ap.add_argument("--tag", default="",
+                    help="put this run's evidence in out/json_<tag>, out/log_<tag>, "
+                         "plots/<tag> and out/results_<tag>.md instead of the "
+                         "primary out/json and the README block")
     a = ap.parse_args()
+    set_tag(a.tag)
     hosts = [h for h in a.hosts.split(",") if h]
     only = [s for s in a.only.split(",") if s] or None
     if a.plan:
