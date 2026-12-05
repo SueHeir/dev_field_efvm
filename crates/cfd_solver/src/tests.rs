@@ -378,6 +378,7 @@ fn viscous_operator_matches_laplacian() {
 /// two runs here would coincide and this test would fail.
 #[test]
 fn muscl_is_a_plugin_choice_not_a_config_field() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let eos = IdealGas::air();
     let pulse = move |x: field_core::Vec3| {
         let r2 = (x[0] - 0.5).powi(2) + (x[1] - 0.125).powi(2);
@@ -453,6 +454,11 @@ fn muscl_is_a_plugin_choice_not_a_config_field() {
 /// nobody read for a key nobody read — the same silent 1st-order run.
 #[test]
 fn solver_config_rejects_an_unknown_key() {
+    // Takes the gate even though this test is pure `toml::from_str` and touches
+    // no MPI: `ci/assert-mpi-gate.py` is a per-*binary* check, and this binary
+    // has tests that do. One ungated test here is enough to let libtest run a
+    // gated one concurrently with it, which is the whole failure mode.
+    let _mpi = cfd_test_harness::serialize_mpi();
     // The fields that exist still parse, and defaults still fill the rest.
     let ok: SolverConfig = toml::from_str("cfl = 0.25\nviscous = true\n").expect("valid [solver]");
     assert_eq!(ok.cfl, 0.25);
