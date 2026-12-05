@@ -221,11 +221,17 @@ not a missing fact.
 with `U` and had to be pushed below the error being measured:
 
 1. *Tangential dissipation from the inviscid flux.* Rusanov's `O(½ρaΔy)`
-   tangential dissipation is `~1.1×10²` here, two orders above the physical
-   `μ`; the shipped Poiseuille gate documents the same problem and reports a
-   26 % error with Rusanov. HLLC resolves the contact wave, so the residual
-   tangential dissipation scales as `μ_num/μ ≈ ρUΔy/(2μ) = Re_cell/2`. Each
-   run records its own `re_cell`; at `ny = 256` that is `2×10⁻⁶`.
+   tangential dissipation is `½·1·347.2·Δy`, i.e. `5.4` at `ny = 32` down to
+   `0.34` at `ny = 512` — from 5.4× the physical `μ = 1` down to 0.34× it, so
+   with Rusanov the measured stress would be the stress of a *different*
+   viscosity at every level, and the ladder would be meaningless. The shipped
+   Poiseuille gate documents the same mechanism and reports a 26 % error with
+   Rusanov. HLLC resolves the contact wave, so the residual tangential
+   dissipation scales with the flow speed rather than the sound speed,
+   `μ_num/μ ≈ ρUΔy/(2μ) = Re_cell/2`. Each run records its own `re_cell`; at
+   `ny = 256` that is `2×10⁻⁶`, five orders below anything gated. **This
+   benchmark therefore says nothing about Rusanov**, which is a real scope
+   limit, not a tuning choice.
 2. *Viscous heating.* `ΔT/T ~ U²/(c_p T) ≈ 3×10⁻¹²`, so the constant-property
    incompressible reference holds far below any gated quantity. Each run
    records `dT_max_K`, `drho_rel_max`, `mach_max` and `v_over_U_max`.
@@ -450,6 +456,13 @@ is the obvious promotion candidate out of this work (Sec. 8).
     uniformly spaced in every case (`y_edges = None`). A graded mesh would
     still be exact for a linear profile, so nothing was gained by stretching
     it, but it also means the non-uniform `inv_hs2` path is not exercised.
+
+12. **Only HLLC is exercised.** The gate is run with one inviscid flux. With
+    Rusanov the tangential numerical viscosity would be 5.4× the physical `μ`
+    at the coarsest level and 0.34× it at the finest (Sec. 3.1), so a Rusanov
+    ladder would measure a different effective viscosity at every level — the
+    right design decision for this gate, but it means the benchmark says
+    nothing about the viscous path under any other flux function.
 
 ---
 
