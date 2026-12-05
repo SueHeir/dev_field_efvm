@@ -552,7 +552,6 @@ fn gate_evolved(out: &std::path::Path) -> bool {
         cfl: 0.4,
         fixed_dt: None,
         viscous: true,
-        muscl: false,
     }));
     app.prepare();
 
