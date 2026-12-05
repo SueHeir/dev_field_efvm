@@ -255,12 +255,19 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
    several different numerical solutions, and the `L1` it produces is smaller
    than the worst-direction error. G3 exists precisely because G2 hides this;
    G3 is the only gate here that can see a carbuncle or an odd–even imprint.
-4. **The shock-radius gate measures a contour, not the shock.** `R_num` is where
-   the binned density crosses 2, which in the exact solution sits at
-   `lambda = 0.906`, 9.4% inside the front. The gate therefore tests the
-   similarity scaling and the amplitude of the profile, not the position of the
-   discontinuity. There is no way to do better from cell averages: the exact
-   density rises from 2 to 6 across 1.3 cells at `n = 100`.
+4. **The shock-radius gate as declared is wrong, and this run proved it rather
+   than guessed it.** `R_num` is the *outermost* radius at which the sector-binned
+   density crosses 2, and it is compared against `0.9061 r2(t)`, the exact
+   solution's `rho = 2` radius, 9.4% inside the front. But the outermost crossing
+   converges to the **front**, not to that contour, so `dR/R` converges to
+   `1/0.9061 - 1 = +10.361%` instead of to 0 — first order, confirmed over four
+   levels in 6.3 finding 2, with the `rho = 4` contour independently converging
+   to its own `1/0.9693 - 1 = +3.169%`. G1 therefore measures the solver
+   correctly and subtracts the wrong number from it, which is why it FAILs 13 of
+   its 17 points and why G1b's fitted order must be 0. It is left as declared and
+   as a FAIL — changing a gate's reference after seeing the result is the one
+   thing a pre-declared band forbids — and the corrected gate is a followup.
+   This weakness is the benchmark's, not the solver's.
 5. **Single rank, no MPI.** Every case here is one process. The rank-invariance
    of this problem is not tested (`restart_determinism` and `p4est_multirank`
    cover that ground for other configurations).
@@ -271,8 +278,17 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
    refined base cell becomes **two** `z` layers of four in-plane cells; the
    in-plane and total cell counts are both reported, and only the in-plane one
    reflects what a 2-D forest would cost.
-7. **`gamma = 1.4` ideal gas, inviscid, no real-gas effects.** The long-run
+7. **G5's energy band is absolute, so it is resolution-dependent.** The drift
+   *per step* is 1.3e-16 to 5.0e-16 at every level — machine epsilon, which is
+   the result the gate wants — but the step count grows 3.2x per refinement, so
+   the total grows 4.2e-14 / 1.4e-13 / 1.6e-12 / 5.5e-12 and an `n = 1600` case
+   would reach ~1.8e-11 and fail a fixed 1e-11 band on round-off alone. The band
+   is **not** widened here; redeclaring it per step is a followup.
+8. **`gamma = 1.4` ideal gas, inviscid, no real-gas effects.** The long-run
    targets (plume–surface, re-entry) need none of those assumptions to hold.
+9. **This example computes its own `dt`** rather than calling
+   `cfd_solver::cfl_system` / `cfl_generic_system` (section 2), so whatever it
+   validates, it does not validate either of those.
 
 ---
 
@@ -294,13 +310,14 @@ python3 examples/bench_sedov_blast/sweep.py --print-commands
 $BENCH_PYTHON examples/bench_sedov_blast/sweep.py
 ```
 
-**Sizing the cap.** Steps grow superlinearly with `n` — 332, 1039, 3340, >10020
-at `n = 100, 200, 400, 800` — because `r_dep = 4h` concentrates the deposition as
-the mesh refines, so `p_dep` rises 4x per level and `dt` falls faster than `h`.
-Measured single-core cost on an idle M6 (see 6.4): `n = 400` needs ~160 s,
-`muscl_n400` ~710 s, and `n = 800` ~2650 s at 0.2395 s/step. The `--max-secs 900`
-above is enough through `n = 400` but **not** for `n = 800`, which needs
-`--max-secs 3600`; it is the one case this run left WITHHELD.
+**Sizing the cap.** Steps grow superlinearly with `n` — 332, 1039, 3340, 10875
+at `n = 100, 200, 400, 800`, i.e. **3.2x per refinement, not 2x** — because
+`r_dep = 4h` concentrates the deposition as the mesh refines, so `p_dep` rises 4x
+per level and `dt` falls faster than `h`. Measured single-core cost on an idle M6
+(see 6.4): `n = 400` needs ~160 s, `muscl_n400` ~710 s, and `n = 800`
+**2300.7 s at 0.212 s/step**. The `--max-secs 900` above is enough through
+`n = 400`; `n = 800` needs **`--max-secs 3600`**, and two earlier attempts at
+this sweep lost that case to caps of 600 s and 2400 s (6.1).
 
 `sweep.py` **never runs a simulation**. It reads the committed JSON under `out/`
 and the committed exact solution under `reference/`, recomputes every metric in
@@ -312,48 +329,60 @@ JSON's own numbers is a hard error.
 
 ## 6. Results — 2026-12-05
 
-**OVERALL: FAIL, with 1 of 13 cases WITHHELD.** 18 PASS, 9 FAIL, 3 WITHHELD of
-30 reported points. **No band was widened**; the bands in section 3 are
-byte-identical to the ones committed before any production case ran. Full
+**OVERALL: FAIL. All 13 cases complete, nothing WITHHELD.** 23 PASS, 13 FAIL,
+0 WITHHELD of 36 reported points. **No band was widened**; the bands in section 3
+are byte-identical to the ones committed before any production case ran. Full
 output: `sweep.py` regenerates everything below from the committed JSON under
 `out/`.
 
+The FAILs are 13 of 36 points and they are two things, not thirteen: **G1/G1b**
+(17 of the 36 points, 13 of them failing) is a gate whose *reference value* is
+wrong — the solver finds the shock radius to first order and the gate subtracts
+the contour radius instead of the front radius, which `n = 800` establishes
+quantitatively (6.3, finding 2) — and **`field_amr`'s coarse/fine interface**
+loses 3.6e-2 of total energy where every unrefined mesh in the matrix loses
+1e-13 to 1e-12 (6.3, finding 1). The first is a defect in this benchmark, fixed
+by a followup that declares the corrected gate before running it. The second is
+a defect in FIELD, reported rather than fixed, because `field_amr/src` is out of
+bounds for this goal.
+
 ### 6.1 What ran, and what did not
 
-An earlier attempt at this sweep recorded **six** cases WITHHELD: both Macs were
-saturated by other fleet agents, and the `qsub` fallback ran 13 concurrent cases
-on a loaded 32-core box, which put every `400^2` and `800^2` case past a 600 s
-cap. This run reclaimed five of the six.
+**Every case declared in section 3 reached t = 1.0. Nothing is WITHHELD.** The
+4-level ladder the goal asked for is measured.
 
-What the cap had actually been measuring was contention, not cost. The solver is
-single-threaded, so one `mac-run` slot can host three concurrent cases and give
-each a full core; on an idle M6 core `hllc_n400` ran **3340 steps in 157.5 s**,
-against 1499 steps in 600 s on the contended x86 box — about 4x faster per step.
+That took three attempts, and the history is the point, because all of it was
+wall-clock caps and none of it was the solver:
 
-| case | before | now | steps | wall s | host |
+| attempt | how it ran | outcome |
+|---|---|---|
+| 1 | 600 s cap, `qsub` fallback on a loaded 32-core box — both Macs were saturated by other fleet agents | **6 of 13** cases capped short |
+| 2 | Macs, three concurrent single-threaded cases per `mac-run` slot, 600–2400 s caps | **5 of the 6** reclaimed; `hllc_n800` capped at t = 0.9086 against 2400 s |
+| 3 | `--max-secs 3600`, `hllc_n800` alone on a full M6 core | `hllc_n800` reached **t = 1.0** in **10875 steps / 2300.7 s** |
+
+What the first cap had actually been measuring was contention, not cost. The
+solver is single-threaded, so one `mac-run` slot can host three concurrent cases
+and give each a full core; on an idle M6 core `hllc_n400` ran **3340 steps in
+157.5 s**, against 1499 steps in 600 s on the contended x86 box — about 4x
+faster per step.
+
+The ladder as finally measured:
+
+| case | cells | steps | wall s | s/step | host |
 |---|---|---|---|---|---|
-| `hllc_n400` | t = 0.3878 | **t = 1.0** | 3340 | 157.5 | mini-1 |
-| `ugen_n400` | t = 0.4250 | **t = 1.0** | 3340 | 111.1 | mini-2 |
-| `rdepfix_n400` | t = 0.6531 | **t = 1.0** | 2088 | 101.5 | mini-1 |
-| `amr_n400` | t = 0.7448 | **t = 1.0** | 3406 | 112.1 | mini-2 |
-| `muscl_n400` | t = 0.0533 | **t = 1.0** | 4525 | 711.8 | mini-2 |
-| `hllc_n800` | t = 0.0182 | t = 0.9086 | 10020 | 2400 | mini-1 |
+| `hllc_n100` | 10 000 | 332 | 4.7 | 0.014 | elizabeth-hpc (x86_64) |
+| `hllc_n200` | 40 000 | 1 039 | 120.0 | 0.115 | elizabeth-hpc (x86_64, contended) |
+| `hllc_n400` | 160 000 | 3 340 | 157.5 | 0.047 | mini-1 |
+| `hllc_n800` | 640 000 | 10 875 | 2 300.7 | 0.212 | mini-1 |
 
-**`hllc_n800` is still WITHHELD, and it is the one real gap.** It reached
-t = 0.908614 after 10020 steps against a 2400 s cap — roughly 250 s short. It
-holds valid snapshots at t = 0.25, 0.50 and 0.75 but **none at t = 1.00**, which
-is the time every ladder fit is taken at, so `sweep.py` excludes it from all of
-them: a fitted order over a partial time integration is an order for a different
-problem, and that rule was not relaxed to make this case count.
-
-So **the 4-level ladder the goal asked for is still not measured. What is
-measured is a 3-level ladder (100, 200, 400)**, and G2b — which is defined only
-at `n = 800` — has no number. The step count is the reason the cap was
-mis-sized: steps grow *superlinearly* with `n` (332, 1039, 3340, >10020, i.e.
-3.2x per refinement, not 2x), because `r_dep = 4h` shrinks with the mesh and
-concentrates the deposition, so `p_dep` rises 4x per level and `dt` falls faster
-than `h`. A rerun needs `--max-secs 3600`; at the measured 0.2395 s/step it
-should finish near 2650 s. That is the one FOLLOWUP from this run.
+**Why the cap was mis-sized twice.** Steps grow *superlinearly* with `n` — 332,
+1039, 3340, 10875, i.e. **3.13x, 3.21x, 3.26x** per refinement, not 2x — because
+`r_dep = 4h` shrinks with the mesh and concentrates the deposition, so `p_dep`
+rises 4x per level and `dt` falls faster than `h`. Sizing a cap from the 2x
+scaling a 2-D explicit scheme would normally obey under-provisions it by about
+60% per level. (The 2650 s estimate attempt 2 left behind was itself 13% high:
+it used 0.2395 s/step, measured while sharing a box, against the 0.212 s/step
+this run saw on a free core.)
 
 ### 6.2 Measured, gate by gate
 
@@ -362,24 +391,50 @@ should finish near 2650 s. That is the one FOLLOWUP from this run.
 | **G1** shock-contour radius, `n = 100` | **1 FAIL / 3 PASS** | `\|dR\|` = 0.0450 / 0.0734 / 0.0881 / 0.1000 at t = 0.25/0.50/0.75/1.00; the t = 0.25 point found only **56 of 64** sectors | `<= 6h = 0.144`, 64/64 |
 | **G1** shock-contour radius, `n = 200` | **2 FAIL / 2 PASS** | 0.0500 / 0.0674 / 0.0805 / 0.0907 | `<= 6h = 0.072`, 64/64 |
 | **G1** shock-contour radius, `n = 400` | **4 FAIL** | 0.0454 / 0.0611 / 0.0726 / 0.0823 | `<= 6h = 0.036`, 64/64 |
-| **G1b** convergence of that error | **FAIL** | fitted order **0.140** over 3 levels | `>= 0.5` |
-| **G2** fitted order of `L1(rho)`, `L1(p)` at t = 1 | PASS (3 points) | **0.658**, **0.755** | `>= 0.5` |
-| **G2b** finest-level normalised `L1` | **no number** | `n = 800` WITHHELD | — |
-| **G3** azimuthal asymmetry at t = 1 | PASS | **5.08%** at `n = 100`, **1.77%** at 200, **0.137%** at 400, all 64 sectors | `<= 10.60%` / `<= 5.30%` / `<= 3.00%` |
-| **G4** per-step positivity | PASS | clean at 100, 200, 400; clean over the shortened `n = 800` run (WITHHELD) | zero violations |
-| **G5** energy conservation | PASS | **4.2e-14** / **1.4e-13** / **1.6e-12** at 100 / 200 / 400 | `<= 1e-11` |
+| **G1** shock-contour radius, `n = 800` | **4 FAIL** | 0.0412 / 0.0561 / 0.0674 / 0.0770 | `<= 6h = 0.018`, 64/64 |
+| **G1b** convergence of that error | **FAIL** | fitted order **0.127** over 4 levels | `>= 0.5` |
+| **G2** fitted order of `L1(rho)`, `L1(p)` at t = 1 | PASS (4 points) | **0.710**, **0.788** | `>= 0.5` |
+| **G2b** finest-level normalised `L1` | **PASS** | `L1_rho/rho2` = **0.00896**, `L1_p/P2` = **0.00928** at `n = 800` | `<= 0.010` both |
+| **G3** azimuthal asymmetry at t = 1 | PASS | **5.08%** / **1.77%** / **0.137%** / **0.200%** at `n = 100/200/400/800`, all 64 sectors | `<= 10.60%` / `<= 5.30%` / `<= 3.00%` / `<= 3.00%` |
+| **G4** per-step positivity | PASS | clean at all four levels; `min_rho` 3.6e-2 / 1.4e-2 / 5.2e-3 / 2.0e-3 | zero violations |
+| **G5** energy conservation | PASS | **4.2e-14** / **1.4e-13** / **1.6e-12** / **5.5e-12** at 100/200/400/800 | `<= 1e-11` |
 | **G6** AMR accuracy at matched finest `h` | **PASS, by 0.1%** | `L1(rho)` ratio **1.998**; cells **150320** (126080 fine + 24240 coarse) vs **160000** uniform | `<= 2.0` |
 | **G6** AMR positivity | PASS | clean | zero violations |
 | **G6** AMR energy conservation | **FAIL** | **3.62e-02** | `<= 1e-11` |
 
-Two of these deserve to be read carefully rather than as a verdict.
+**23 PASS, 13 FAIL, 0 WITHHELD of 36 reported points. No band was widened**:
+section 3 is byte-identical to the commit that declared it, which is checkable
+with `git show <declaration>:examples/bench_sedov_blast/README.md`.
 
-**G1 got worse by being measured properly, and that is correct.** The `n = 400`
-level fails at all four gate times where `n = 100` mostly passed. Nothing
-regressed: the band is `6h`, so it halves with each refinement, while the
-*relative* error is flat at +12 to +15% at every level and time. Adding a finer
-level therefore converts passes into failures, which is exactly what a
-non-converging error should do against a converging band.
+Four of these deserve to be read carefully rather than as a verdict.
+
+**G2b passed, and the declaration predicted it almost exactly.** Section 3
+justified the 0.010 band by extrapolating `n = 100`'s 3.9% and 4.8% forward at
+the order-0.65 convergence then in hand, giving "1.0%". Measured at `n = 800`:
+**0.90%** and **0.93%**. That is the one point in this set where a band was
+predicted from a coarse run and the finest run landed inside it — which is the
+only reason a pre-declared band is worth anything.
+
+**G1's failure is now diagnosed exactly, and it is a defect in the gate, not in
+the solver** — see finding 2. Adding `n = 800` is what settled it: `|dR|`
+converges, first-order, to a *non-zero* limit, so G1b's fitted order must go to
+0 and did (0.140 over three levels, **0.127** over four).
+
+**G3 is not monotone in `h`.** 0.137% at `n = 400` rises to 0.200% at `n = 800`.
+It still passes with 15x of margin, and both are far below the `n = 100` value
+of 5.08%, but the sequence is 5.08 / 1.77 / 0.137 / 0.200 and should not be read
+as a clean convergence. The gate asks whether a grid-aligned imprint is present
+at the percent level, and the answer is no at `n >= 400`; it does not support a
+claim about the asymptotic rate of the asymmetry.
+
+**G5 passes, but its band is absolute and the drift is round-off that
+accumulates with step count.** Per step the drift is 1.3e-16, 1.3e-16, 4.8e-16,
+5.0e-16 at `n = 100/200/400/800` — machine epsilon at every level, which is the
+result the gate is for. The *total* grows because the step count grows 3.2x per
+level, so an `n = 1600` case would accumulate roughly 1.8e-11 and fail a fixed
+1e-11 band on round-off alone. The band as declared is therefore resolution-
+dependent in a way section 3 did not notice. It is **not** widened here; it is
+recorded as a followup to redeclare it per step.
 
 **G6 passes by a hair and should not be read as a pass for AMR.** 1.998 against
 a band of 2.0 is 0.1% of margin on a band section 3 itself calls "loose", and
@@ -401,6 +456,7 @@ contains the controls that localise it:
 | `ugen_n200` | `UniformMesh`, generic `FvMesh` flux | none | **-1.4e-13** |
 | `amr_n400_noref` | `ForestMesh`, `--amr-radius 0` (nothing refined) | none | **-1.4e-13** |
 | `hllc_n400` | `UniformMesh` | none | **+1.6e-12** |
+| `hllc_n800` | `UniformMesh` | none | **-5.5e-12** |
 | `amr_n400` | `ForestMesh`, one level inside `r < 0.85` | yes | **+3.6e-02** |
 
 So it is neither the generic flux path nor the forest mesh per se: a forest with
@@ -418,24 +474,56 @@ blast run for 3406 steps is the harder question, and it answers it differently.
 **Reported as a finding against FIELD, not fixed here** — the substrate rule
 puts `field_amr/src` out of bounds for this goal.
 
-**2. The shock-contour radius does not converge, and the gate as declared is
-only partly measuring the solver.** `|dR|` at t = 1 is 0.0999 / 0.0907 / 0.0823
-at `n = 100 / 200 / 400` — a 18% reduction for a 4x refinement, fitted order
-0.140 — and the *relative* error is flat at +12 to +15% across every resolution
-and every time.
+**2. The shock-contour radius does not converge — and `n = 800` shows the cause
+is the gate's reference value, not the solver.** This is the result the fourth
+level bought, and it changes what finding 2 says rather than just adding a point
+to it.
 
-Diagnosis, honestly: the locator takes the **outermost** `rho = 2` crossing, and
-a first-order scheme spreads the Sedov density spike — which is 1.3 cells wide
-at `n = 100` — over 10 or more cells, so the outer edge of the smear sits far
-outside the exact contour. The inner profile is much better: at `n = 100` the
-binned density at r = 0.68 is 1.87 against an exact 2.00. The `rho = 4` contour,
-which sits far closer to the front, *is* resolved from `n = 400` on and is much
-tighter: **+2.58%** against the `rho = 2` contour's +12.11% at the same
-resolution. That is direct evidence the +12% is dominated by the outer edge of
-the captured shock rather than by the front position, and that the gate as
-declared conflates "where is the shock" with "how wide is the capture". It is a
-real FAIL against the stated band and is recorded as one; the remedy is a better
-locator, not a wider band.
+G1 compares the **outermost** `rho = 2` crossing against `lambda_thr * r2(t)`
+with `lambda_thr = 0.9061178`, the exact solution's own `rho = 2` radius. The
+measured relative error at t = 1 is:
+
+| `n` | `h` | `dR/R` (`rho = 2`) | excess over +10.361% | ratio | `dR/R` (`rho = 4`) |
+|---|---|---|---|---|---|
+| 100 | 0.0240 | +14.708% | 4.347 | — | not resolved |
+| 200 | 0.0120 | +13.348% | 2.987 | 1.46 | not resolved |
+| 400 | 0.0060 | +12.110% | 1.749 | 1.71 | +2.581% |
+| 800 | 0.0030 | +11.327% | 0.966 | 1.81 | +3.094% |
+
+`1/lambda_thr - 1 = +10.361%` is the error you get if the locator converges to
+the **shock front** `r2(t)` while being compared against the contour radius
+`0.9061 r2(t)`. The measured sequence approaches that number, and the excess
+over it halves with `h` — ratios 1.46, 1.71, 1.81, heading to 2, i.e. **first
+order**. The same test on the `rho = 4` contour gives `1/0.9692869 - 1 =
++3.169%`, and the two resolved points are +2.581% and +3.094%, approaching it
+from below.
+
+The binned profile says the same thing directly. At `n = 800`, `rho` across the
+front reads 3.737, 4.298, **4.470**, 2.505, 1.038 at r = 0.725 … 0.765: the peak
+sits at **r = 0.745** against an exact `r2 = 0.74999`, within one 0.01-wide bin,
+and the post-shock fall is two bins wide. **The front position is right to O(h).**
+The reason the `rho = 2` crossing is 11% out is that the outermost-crossing rule
+picks the crossing on the *far* side of the peak, which lives at the front, not
+at the contour 9.4% inside it.
+
+So the correct reading is: *the solver finds the Sedov shock radius to first
+order; G1 as declared subtracts the wrong exact value from it.* The earlier
+explanation — "the outer edge of a smeared first-order capture" — was
+directionally right at `n = 100`, where the peak is 2.709 and nothing resembling
+a front exists, but it is wrong at `n = 800`, where the capture is two cells
+wide and the +11.3% is almost entirely the `1/lambda_thr` factor. That earlier
+wording is corrected here rather than left standing.
+
+**It is still recorded as a FAIL.** The band and the gate definition were
+committed before any production case ran, and redefining G1's reference from
+`lambda_thr r2` to `r2` would turn 13 FAILs into PASSes — which is precisely the
+move a pre-declared band exists to forbid. The fix belongs in a followup that
+declares the corrected gate *before* running it: either locate the front (the
+binned-density maximum, or the half-jump crossing on the outer side) and compare
+against `r2(t)`, or keep the contour locator and take the **innermost** crossing
+that bounds the contour, and in either case keep `rho = 4` as the control. A
+corrected G1 should also recover a non-zero G1b order, which this one cannot by
+construction.
 
 **3. The deposition radius matters much less than the mesh, and the fixed-radius
 comparison is now meaningful.** At `n = 200`, `r_dep = 2h`, `4h`, `8h` give
@@ -473,13 +561,17 @@ comparable across rows, and none of them are performance data.**
   single-threaded cases in one slot on an otherwise idle 12-core M6.
 - `ugen_n400`, `amr_n400`, `muscl_n400` — `mac-run --host mini-2`
   (`Elizabeths-Mac-Mini-2`), aarch64-apple-darwin, same day, same arrangement.
-- `hllc_n800` — mini-1, aarch64, same day, single case on a full core. Its JSON
-  records `host: "unknown"` rather than the hostname: `mac-run` tears a remote
-  job down when its local stdin closes, which killed this case twice, so it was
-  finally launched with a detached `nohup` over `ssh` into the same
-  `mac-run`-provisioned workdir and build, outside the environment that sets
-  `MAC_RUN_HOST`. The field is left as the binary wrote it rather than
-  hand-corrected; the host is recorded here instead.
+- `hllc_n800` — mini-1 (`Elizabeths-Mac-Mini`), aarch64, 2026-12-05, a single
+  case alone on a full M6 core with `--max-secs 3600`: 10875 steps, t = 1.0,
+  2300.7 s, `timed_out: false`. `mac-run` tears a remote job down when its local
+  stdin closes, which killed this case twice on the previous attempt, so it was
+  launched with a detached `nohup` over `ssh` into the same
+  `mac-run`-provisioned workdir and build — `mac-run` had done the sync and the
+  `cargo build --release` immediately before, and the remote source tree was
+  checked file-by-file against the local one. That path does not set
+  `MAC_RUN_HOST`, which is why the previous attempt's JSON recorded
+  `host: "unknown"`; here it is exported explicitly from the remote `hostname -s`
+  so the recorded host is the real one rather than a blank.
 - `hllc_n100`, `hllc_n200`, `ugen_n200`, `amr_n400_noref`, `rdep2_n200`,
   `rdep8_n200`, `rdepfix_n200` — unchanged from the earlier run: `qsub -q sim`
   job 6577 on elizabeth-hpc, x86_64/Linux, 13 concurrent cases on a loaded
@@ -494,7 +586,11 @@ the *older* solver, so reusing them had to be justified rather than assumed.
 **byte-identical to the committed one in every field except `wall_seconds` and
 `arch`** — same 332 steps, same `L1`, same contour radii, same energy drift to all
 12 printed digits. That is a two-way check, because the rerun was on aarch64 and
-the committed row on x86_64. The reason is 2's note on `cfl_dt`: this example sets
+the committed row on x86_64. `hllc_n800` is itself a second instance of the same
+check: it was built and run on the rebased tree, and it lands on the same
+`L1(rho)` convergence line as the `n = 100`/`200` rows that were produced on the
+older solver — fitted order 0.710 over all four, against 0.658 over the three
+pre-rebase levels. The reason is 2's note on `cfl_dt`: this example sets
 `fixed_dt` from its own estimate every step, so the solver's CFL change cannot
 reach it. The rerun is not committed (`out/` holds one JSON per gated case only).
 
