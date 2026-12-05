@@ -30,6 +30,9 @@ use cfd_diag::{detect_features, ScaleJumpRule};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_output::bench::{host_name, write_atomic, RunGuard, StopReason};
 use cfd_output::status;
+use cfd_output::{
+    capture_movie_frame, finish_movie, MovieConfig, MovieField, MovieMeta, MovieWriterPlugin,
+};
 use cfd_output::{SnapshotLog, SnapshotPlugin};
 use cfd_riemann::{Hllc, Rusanov};
 use cfd_solver::{
@@ -74,6 +77,14 @@ impl Scheme {
     }
     fn is_first_order(self) -> bool {
         self != Scheme::MusclRk3
+    }
+    /// Human-readable name, for a movie plate.
+    fn label(self) -> &'static str {
+        match self {
+            Scheme::Hllc1 => "HLLC, 1st order",
+            Scheme::MusclRk3 => "MUSCL-minmod HLLC + SSP-RK3",
+            Scheme::Rusanov1 => "Rusanov, 1st order",
+        }
     }
 }
 
@@ -174,7 +185,21 @@ struct CaseResult {
     snapshots: Vec<(f64, Vec<f64>)>,
 }
 
-fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
+/// Optional movie recording: where to put the `.cfdmovie` and how much
+/// **simulation** time between frames.
+///
+/// Physical time, not steps, because this case's `dt` is CFL-limited and the
+/// blast collision drops it by more than an order of magnitude; a per-step
+/// cadence would spend most of the movie on the quiet early phase and flash
+/// through the collision. `t_reference = 0.038` with `--movie-dt 2e-4` is ~190
+/// frames spread evenly over the physics.
+#[derive(Clone, Debug)]
+struct MovieOpts {
+    path: PathBuf,
+    dt: f64,
+}
+
+fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -> CaseResult {
     let gamma = cfg.f("problem.gamma");
     let r_gas = cfg.f("problem.r_gas");
     let gas = IdealGas { gamma, r_gas };
@@ -267,7 +292,39 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
     // the case that opts in — the whole point of the gate is that a violation is
     // reported with the state that caused it rather than clipped away.
     app.add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+    // The movie, if asked for. Read-only with respect to `CfdState`: this
+    // benchmark's own `--movie-gate` mode proves it by running the same case
+    // twice and diffing the committed CSV byte for byte.
+    if let Some(mv) = movie {
+        app.add_plugins(MovieWriterPlugin::<UniformMesh>::new(
+            MovieConfig::new(&mv.path)
+                .every_dt(mv.dt)
+                .with_fields(vec![
+                    MovieField::Density,
+                    MovieField::Pressure,
+                    MovieField::Speed,
+                    MovieField::Schlieren,
+                ])
+                .with_meta(
+                    MovieMeta::new(format!(
+                        "Woodward-Colella blast waves — {}, N = {n}",
+                        scheme.label()
+                    ))
+                    .with("bench", "bench_blast_waves")
+                    .with("reference", "Woodward & Colella, JCP 54 (1984) 115-173")
+                    .with("scheme", scheme.key())
+                    .with("cells", format!("{n}"))
+                    .with("cfl", format!("{cfl}"))
+                    .with("t_reference", format!("{t_ref}")),
+                ),
+        ));
+    }
     app.prepare();
+    // Frame 0 is the three-constant-state initial condition. No `Output` pass
+    // ever sees step 0, so it has to be asked for explicitly.
+    if movie.is_some() {
+        capture_movie_frame::<UniformMesh>(&app);
+    }
 
     // Substeps per completed step now come from the registered integrator, so the
     // driver cannot disagree with it. (`Scheme::substeps` is kept for the gate's
@@ -337,6 +394,13 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
     }
     let wall_s = guard.elapsed_s();
     let stop_reason = guard.stop_reason();
+    // The run lands exactly on `t_reference`, which is not in general a
+    // multiple of the movie cadence, so the final state is captured by hand.
+    // A step already recorded is never recorded twice.
+    if movie.is_some() {
+        capture_movie_frame::<UniformMesh>(&app);
+        finish_movie(&app, "  ");
+    }
 
     let (min_rho, min_p, violation) = {
         let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
@@ -918,6 +982,10 @@ fn main() {
     let mut out_dir: Option<PathBuf> = None;
     let mut do_gate = false;
     let mut do_all = false;
+    // `--movie-dt <dt>` turns the snapshot recorder on for `--case` runs.
+    // `--movie <path>` overrides the default `<out-dir>/<stem>.cfdmovie`.
+    let mut movie_dt: f64 = 0.0;
+    let mut movie_path: Option<PathBuf> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -928,6 +996,18 @@ fn main() {
             "--out-dir" => {
                 i += 1;
                 out_dir = Some(PathBuf::from(args.get(i).expect("--out-dir needs a path")));
+            }
+            "--movie-dt" => {
+                i += 1;
+                movie_dt = args
+                    .get(i)
+                    .expect("--movie-dt needs a simulation-time interval")
+                    .parse()
+                    .expect("--movie-dt must be a float");
+            }
+            "--movie" => {
+                i += 1;
+                movie_path = Some(PathBuf::from(args.get(i).expect("--movie needs a path")));
             }
             "--gate" => do_gate = true,
             // One command that runs the whole matrix and then gates it: what
@@ -962,7 +1042,13 @@ fn main() {
             cfg.f("run.wall_cap_seconds")
         );
         println!("running {}:{n} to t = {} ...", scheme.key(), cfg.f("problem.t_reference"));
-        let r = run_case(&cfg, scheme, n);
+        let movie = (movie_dt > 0.0).then(|| MovieOpts {
+            path: movie_path.clone().unwrap_or_else(|| {
+                dir.join(format!("{}_N{n}.cfdmovie", scheme.key()))
+            }),
+            dt: movie_dt,
+        });
+        let r = run_case(&cfg, scheme, n, movie.as_ref());
         // Write the record the MOMENT the case finishes, before printing anything
         // else, so nothing downstream can lose it.
         write_case(&dir, scheme, n, &r);
@@ -1023,7 +1109,9 @@ fn main() {
             }
             status!("start {}:N{n} (--all) host={}", scheme.key(), host_name());
             println!("running {}:{n} ...", scheme.key());
-            let r = run_case(&cfg, scheme, n);
+            // `--all` is the serial validation path; it never records a movie
+            // (that would put a multi-hundred-MB stream next to every case).
+            let r = run_case(&cfg, scheme, n, None);
             write_case(&dir, scheme, n, &r);
             status!(
                 "done {}:N{n} stop_reason={} steps={} wall={:.3}s",

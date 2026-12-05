@@ -1,0 +1,19 @@
+# Registry fragment for examples/bench_verification/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_verification"
+
+[[row]]
+manifest_id = "verification_freestream_preservation"
+table = "verifications"
+covers = ["verification_conservation", "verification_mpi_rank_invariance"]
+label = '''[bench_verification](bench_verification/README.md)'''
+col2 = '''free-stream preservation (uniform mesh + p4est 2:1 jumps), discrete conservation, MPI rank-count invariance — written up in [VERIFICATION.md](VERIFICATION.md)'''
+col3 = '''smoke (free-stream, conservation); full, needs MPI + p4est (AMR, rank invariance)'''
+evidence = "transcript"
+result = '''PASS — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-14, rank agreement 4.8e-15'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

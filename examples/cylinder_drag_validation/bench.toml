@@ -1,0 +1,18 @@
+# Registry fragment for examples/cylinder_drag_validation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "cylinder_drag_validation"
+
+[[row]]
+manifest_id = "cylinder_drag_re20"
+table = "validations"
+label = '''[cylinder_drag_validation](cylinder_drag_validation/README.md)'''
+col2 = '''published benchmark (Schaefer-Turek DFG 2D-1)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19%; density residual 1.88 orders (reported, not gated)'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

@@ -1,0 +1,25 @@
+{
+  "commit": "824bd5721d87d7490da186b1b997799c233de98a",
+  "short": "824bd57",
+  "dirty": false,
+  "fingerprint": {
+    "crates": "88a29c8238dc1655b769c556ef939141aa7f0561",
+    "Cargo.lock": "69e791073e4fa1f62af6454eaeebf2adb086955b",
+    "Cargo.toml": "3aa723a0b56fc466b80e1c0b22d6417a0818a739",
+    "examples/bench_stokes_first/main.rs": "d9cde679ec6c888dd1ae1274eaef6a588f8b8087",
+    "examples/bench_stokes_first/common.rs": "e56371df3fe8d75dadde936fd9ea26ab26e831de"
+  },
+  "cases": [
+    "profile_ny64",
+    "profile_ny128",
+    "profile_ny256",
+    "profile_ny512",
+    "time_ny16_k00060",
+    "time_ny16_k00120",
+    "time_ny16_k00240",
+    "time_ny16_k00480",
+    "time_ny16_k00960",
+    "time_ny16_k01920",
+    "thickness_ny512"
+  ]
+}

@@ -1,0 +1,12 @@
+# Registry fragment for a gate that is a cargo test with no
+# examples/ directory -- see tools/registry.py.
+
+[[row]]
+manifest_id = "isentropic_vortex_convergence"
+table = "validations"
+label = '''`crates/cfd_solver/tests/isentropic_vortex_convergence.rs`'''
+col2 = '''analytical (Shu vortex)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — fitted order 0.888, finest L1 1.466e-3 (**numbers moved** 2026-12-05 by the exact-time landing; was 0.889 / 1.467e-3, no band touched)'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
