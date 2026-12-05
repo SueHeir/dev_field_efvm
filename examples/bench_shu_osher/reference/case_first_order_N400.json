@@ -1,0 +1,17 @@
+{
+  "scheme": "first_order_hllc_rk3",
+  "arm": "first_order",
+  "n": 400,
+  "cfl": 0.4,
+  "gamma": 1.4,
+  "eps": 0.2,
+  "steps": 839,
+  "t_reference": 1.80000000000000004e0,
+  "t_final": 1.80000000000000004e0,
+  "stop_reason": "reached_t_final",
+  "min_rho": 8.0000003081e-1,
+  "min_p": 1.0000000000e0,
+  "positivity_violation": false,
+  "wall_seconds": 0.811,
+  "host": "elizabeth-hpc"
+}

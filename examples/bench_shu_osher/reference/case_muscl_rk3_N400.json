@@ -1,5 +1,6 @@
 {
   "scheme": "muscl_rk3_hllc_minmod",
+  "arm": "muscl_minmod",
   "n": 400,
   "cfl": 0.4,
   "gamma": 1.4,
@@ -11,6 +12,6 @@
   "min_rho": 8.0000003081e-1,
   "min_p": 1.0000000000e0,
   "positivity_violation": false,
-  "wall_seconds": 0.340,
-  "host": "Elizabeths-Mac-Mini-2.local"
+  "wall_seconds": 0.832,
+  "host": "elizabeth-hpc"
 }

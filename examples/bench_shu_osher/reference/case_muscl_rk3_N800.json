@@ -1,0 +1,17 @@
+{
+  "scheme": "muscl_rk3_hllc_minmod",
+  "arm": "muscl_minmod",
+  "n": 800,
+  "cfl": 0.4,
+  "gamma": 1.4,
+  "eps": 0.2,
+  "steps": 1706,
+  "t_reference": 1.80000000000000004e0,
+  "t_final": 1.80000000000000004e0,
+  "stop_reason": "reached_t_final",
+  "min_rho": 8.0000062021e-1,
+  "min_p": 1.0000000000e0,
+  "positivity_violation": false,
+  "wall_seconds": 4.610,
+  "host": "elizabeth-hpc"
+}

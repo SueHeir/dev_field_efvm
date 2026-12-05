@@ -1,0 +1,17 @@
+{
+  "scheme": "eno3_rk3_roe_characteristic",
+  "independent_of": "cfd_muscl, cfd_flux, cfd_eos, field_core",
+  "n": 3200,
+  "cfl": 0.4,
+  "gamma": 1.4,
+  "eps": 0.2,
+  "steps": 6913,
+  "t_reference": 1.80000000000000004e0,
+  "t_final": 1.80000000000000004e0,
+  "stop_reason": "reached_t_final",
+  "min_rho": 8.0000205791e-1,
+  "min_p": 1.0000000000e0,
+  "positivity_violation": false,
+  "wall_seconds": 8.473,
+  "host": "elizabeth-hpc"
+}
