@@ -552,11 +552,15 @@ fn run_case(p: &Problem, flux: Flux, limiter: SlopeLimiter, n: usize, cfl: f64, 
         Flux::Rusanov => MusclPlugin::<UniformMesh>::rusanov(),
     };
     app.add_plugins(muscl.with_limiter(limiter)).add_plugins(IntegratorPlugin::rk3());
+    // No `muscl` flag here: main deleted that field (it was written at 44 call
+    // sites and read nowhere, so it never selected anything). Second-order
+    // reconstruction is selected by registering `MusclPlugin` above, which is
+    // what this benchmark has always relied on -- dropping the field changes no
+    // number, which the reproduction run in the README records.
     app.add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: true,
     }));
     app.add_resource(gas);
     app.add_resource(EosResource(Arc::new(gas)));
@@ -600,7 +604,7 @@ fn run_case(p: &Problem, flux: Flux, limiter: SlopeLimiter, n: usize, cfl: f64, 
             }
         };
         let dt = dt_cfl.min(p.t_final - t);
-        app.add_resource(SolverConfig { cfl, fixed_dt: Some(dt), viscous: false, muscl: true });
+        app.add_resource(SolverConfig { cfl, fixed_dt: Some(dt), viscous: false });
         for _ in 0..3 {
             app.run();
         }

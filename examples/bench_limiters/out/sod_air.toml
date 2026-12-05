@@ -29,7 +29,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.041
+wall_seconds = 0.036
 
 [case.hllc_minmod_N400]
 flux = "hllc"
@@ -43,7 +43,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.143
+wall_seconds = 0.147
 
 [case.hllc_minmod_N800]
 flux = "hllc"
@@ -57,7 +57,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.593
+wall_seconds = 0.578
 
 [case.hllc_minmod_N1600]
 flux = "hllc"
@@ -71,7 +71,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.706
+wall_seconds = 2.317
 
 [order.hllc_minmod]
 flux = "hllc"
@@ -105,7 +105,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.163
+wall_seconds = 0.166
 
 [case.hllc_van_albada_N800]
 flux = "hllc"
@@ -133,7 +133,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.687
+wall_seconds = 2.642
 
 [order.hllc_van_albada]
 flux = "hllc"
@@ -153,7 +153,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.042
+wall_seconds = 0.044
 
 [case.hllc_van_leer_N400]
 flux = "hllc"
@@ -181,7 +181,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.658
+wall_seconds = 0.650
 
 [case.hllc_van_leer_N1600]
 flux = "hllc"
@@ -195,7 +195,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.697
+wall_seconds = 2.621
 
 [order.hllc_van_leer]
 flux = "hllc"
@@ -215,7 +215,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.042
+wall_seconds = 0.041
 
 [case.hllc_mc_N400]
 flux = "hllc"
@@ -229,7 +229,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.165
+wall_seconds = 0.164
 
 [case.hllc_mc_N800]
 flux = "hllc"
@@ -257,7 +257,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.704
+wall_seconds = 2.638
 
 [order.hllc_mc]
 flux = "hllc"
@@ -277,7 +277,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.041
+wall_seconds = 0.042
 
 [case.hllc_superbee_N400]
 flux = "hllc"
@@ -291,7 +291,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.164
+wall_seconds = 0.165
 
 [case.hllc_superbee_N800]
 flux = "hllc"
@@ -305,7 +305,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.670
+wall_seconds = 0.662
 
 [case.hllc_superbee_N1600]
 flux = "hllc"
@@ -319,7 +319,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.730
+wall_seconds = 2.678
 
 [order.hllc_superbee]
 flux = "hllc"
@@ -367,7 +367,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.522
+wall_seconds = 0.518
 
 [case.rusanov_minmod_N1600]
 flux = "rusanov"
@@ -381,7 +381,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.119
+wall_seconds = 2.079
 
 [order.rusanov_minmod]
 flux = "rusanov"
@@ -401,7 +401,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.033
+wall_seconds = 0.034
 
 [case.rusanov_van_albada_N400]
 flux = "rusanov"
@@ -429,7 +429,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.517
+wall_seconds = 0.516
 
 [case.rusanov_van_albada_N1600]
 flux = "rusanov"
@@ -443,7 +443,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.112
+wall_seconds = 2.070
 
 [order.rusanov_van_albada]
 flux = "rusanov"
@@ -463,7 +463,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.032
+wall_seconds = 0.033
 
 [case.rusanov_van_leer_N400]
 flux = "rusanov"
@@ -477,7 +477,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.131
+wall_seconds = 0.132
 
 [case.rusanov_van_leer_N800]
 flux = "rusanov"
@@ -491,7 +491,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.519
+wall_seconds = 0.518
 
 [case.rusanov_van_leer_N1600]
 flux = "rusanov"
@@ -505,7 +505,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.120
+wall_seconds = 2.077
 
 [order.rusanov_van_leer]
 flux = "rusanov"
@@ -525,7 +525,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.034
+wall_seconds = 0.033
 
 [case.rusanov_mc_N400]
 flux = "rusanov"
@@ -553,7 +553,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.525
+wall_seconds = 0.524
 
 [case.rusanov_mc_N1600]
 flux = "rusanov"
@@ -567,7 +567,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.141
+wall_seconds = 2.090
 
 [order.rusanov_mc]
 flux = "rusanov"
@@ -587,7 +587,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.034
+wall_seconds = 0.033
 
 [case.rusanov_superbee_N400]
 flux = "rusanov"
@@ -615,7 +615,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 0.527
+wall_seconds = 0.513
 
 [case.rusanov_superbee_N1600]
 flux = "rusanov"
@@ -629,7 +629,7 @@ min_rho = 1.2500000000e-1
 min_p = 1.0000000000e4
 nonfinite = false
 end_cell_drift = 0.0000000000e0
-wall_seconds = 2.189
+wall_seconds = 2.054
 
 [order.rusanov_superbee]
 flux = "rusanov"

@@ -163,8 +163,10 @@ if [ "$MODE" = "full" ]; then
   # whole set red on its own deliverable. It is also 320 ladder cases plus 16
   # references and needs both Macs. Its per-problem verdicts are committed as
   # examples/bench_limiters/out/*.toml, its gate output verbatim as
-  # examples/bench_limiters/results/gate.txt, and its README tables and four
-  # figures regenerate from those alone. Run it on demand:
+  # examples/bench_limiters/results/gate.txt, and its README tables and three of
+  # its five figures regenerate from those alone (the two density-profile
+  # figures need the uncommitted per-problem profile CSVs, so they need a
+  # --run). Run it on demand:
   #   python3 examples/bench_limiters/sweep.py --build   # once per Mac
   #   python3 examples/bench_limiters/sweep.py --run     # 320 cases, both Macs
   #   python3 examples/bench_limiters/sweep.py --gate --plot

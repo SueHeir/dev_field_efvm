@@ -278,9 +278,18 @@ def plot() -> int:
     plt.close(fig)
 
     # ── 3. Density profiles at the finest grid, two problems with structure ──
+    # These two figures are the only part of plots/ that does NOT regenerate
+    # from the committed tree: they need out/<key>_profiles.csv, which is ~780
+    # kB per problem and is deliberately not committed (out/.gitignore
+    # re-includes only *.toml). Run `sweep.py --run` first to produce them. The
+    # skip is loud rather than silent, so a `--plot` that quietly emitted three
+    # figures instead of five cannot be mistaken for a full regeneration.
     for key in ("shu_osher", "woodward_colella"):
         f = OUT / f"{key}_profiles.csv"
         if not f.exists():
+            print(f"[plot] SKIPPING profile_{key}.png: {f.relative_to(REPO)} is "
+                  f"not in the tree (not committed -- see README section 9). "
+                  f"Run `sweep.py --run` to regenerate it.", file=sys.stderr)
             continue
         rows = [ln.split(",") for ln in f.read_text().splitlines()[1:] if ln]
         series: dict[str, tuple[list[float], list[float]]] = {}

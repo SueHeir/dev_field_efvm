@@ -575,6 +575,7 @@ prerequisite.
 | **HLLC is never worse than Rusanov** at matched limiter and grid. | 88/88 comparisons inside the declared 10 % tolerance; median ratio 0.58–0.81. Band B4 **PASS**. The 1-D analogue of Druguet's LF-vs-HLLC rows, same sign. |
 | **The limiter matters more than the flux**, as Druguet found. | Rusanov → HLLC at fixed minmod buys 22 % (median). minmod → van Leer at fixed HLLC buys 35 %. |
 | **Results are bit-identical across architectures.** | All 240 cases of the six exact-reference problems agree exactly in L1, step count and positivity verdict between `aarch64-apple-darwin` (mini-2) and `x86_64-unknown-linux-gnu` (elizabeth-hpc). The positivity failures are a property of the scheme, not of a platform. |
+| **Every number reproduces on today's `main`.** | The whole sweep was re-run from scratch after merging `origin/main` @ `10ed87a` (123 commits, including the conservative viscous energy flux and the deletion of `SolverConfig::muscl`): all 8 result files identical to the committed copies except `wall_seconds`, `results/gate.txt` byte-identical at 223 violations, all five figures byte-identical. 2026-12-05, `Elizabeths-Mac-Mini-2`, `aarch64-apple-darwin`, release. |
 
 ### The recommendation
 
