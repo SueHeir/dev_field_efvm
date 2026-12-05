@@ -64,8 +64,10 @@ pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 /// limiter, which a `bool` cannot express, and because exactly one plugin may
 /// register a system in `MeshScheduleSet::Flux` (two would both *accumulate*
 /// into the same RHS and double the flux divergence). A `muscl: bool` field used
-/// to sit here, initialised at 44 call sites across 28 files (and set by a
-/// `muscl =` key in three example `config.toml`s) and **read nowhere** — so a
+/// to sit here, initialised at 45 call sites across 29 files (counted against
+/// main @ 4e1fd11; it was 15 when the goal to delete it was written, and the
+/// count grew at every rebase) and set by a `muscl =` key in three example
+/// `config.toml`s, and **read nowhere** — so a
 /// config-driven run asking for MUSCL silently got 1st order. It is gone rather
 /// than wired, and `deny_unknown_fields` means `muscl = true` in a TOML now
 /// fails loudly instead of being dropped. See
