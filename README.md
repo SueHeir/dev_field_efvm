@@ -313,18 +313,42 @@ note: there are multiple different versions of crate `grass_mpi` in the
       dependency graph
 ```
 
-Measured 2026-12-05: **28** such errors — 15 in `crates/cfd_solver/src/lib.rs`,
-7 in `crates/cfd_ibm/src/lib.rs`, 3 in `crates/cfd_ibm/src/sphere.rs`, 3 in
-`crates/cfd_boundary/src/lib.rs`. The usual way to cause it is to `[patch]`
-`field_*` to a sibling path checkout of FIELD whose *own* GRASS dependencies are
-path deps (FIELD used to be written that way, and a stale local clone still is):
-FIELD then resolves GRASS through a path source while this workspace resolves it
-through the git source, and cargo keeps both. **It reads like a FIELD API break
-and is not one** — no `MeshScheduleSet` variant or `add_update_system` signature
-changed. CI asserts the invariant directly, once per feature set
-("Assert exactly one GRASS and one FIELD (serial graph)" and "(mpi_backend
-graph)", driven by `ci/assert-single-copy.py`), so a future reader does not have
-to re-diagnose it.
+The same break also shows up as the trait bound rather than the trait object,
+depending on which crate rustc reaches first:
+
+```text
+error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied
+  --> crates/cfd_boundary/src/lib.rs:219:53
+   |   the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
+```
+
+Both messages are the same fault: FIELD's `MeshScheduleSet` derives *one* copy's
+`ScheduleSet`, and the `App` you hand it wants the *other* copy's. **It reads
+like a FIELD API break and is not one** — no `MeshScheduleSet` variant and no
+`add_update_system` signature changed.
+
+There are two ways to cause it, and both have been seen on this box:
+
+1. `[patch]` `field_*` to a sibling path checkout of FIELD whose *own* GRASS
+   dependencies are path deps. FIELD then resolves GRASS through a path source
+   while this workspace resolves it through the git source, and cargo keeps both.
+2. Build a **stale checkout of this repo** (pre-`8abc3df`, i.e. before
+   2026-07-12, when `[workspace.dependencies]` still said
+   `grass_app = { path = "../grass/crates/grass_app" }`) next to a *current*
+   FIELD. Then it is this workspace that resolves GRASS by path and FIELD that
+   resolves it by git URL — the mirror image of case 1, with the same wall of
+   errors. See "Do Not Trust The Shared In-Place Checkouts" below.
+
+CI asserts the invariant directly, once per feature set ("Assert exactly one
+GRASS and one FIELD (serial graph)" and "(mpi_backend graph)", driven by
+`ci/assert-single-copy.py`), so a future reader does not have to re-diagnose it.
+The guard reports the fault as two named sources rather than as a type error:
+
+```text
+  DUPLICATE grass_scheduler    2 copy/copies
+              - 0.1.1 git+https://github.com/SueHeir/grass.git?branch=main#becbc61e...
+              - 0.1.1 path+<...>/grass/crates/grass_scheduler/Cargo.toml
+```
 
 If you need to develop against a local FIELD or GRASS, do it with a `[patch]` in
 a git-ignored `.cargo/config.toml`, and patch **both** repos to paths so the
@@ -351,22 +375,51 @@ with the rest. Verified 2026-12-05 — the recipe above gives a single-copy grap
 ### The Two Sibling Layouts
 
 The trap in that recipe is that `../field` and `../grass` mean *whatever those
-checkouts happen to contain*, and FIELD has had **two different layouts** for its
-own GRASS dependency. FIELD `origin/main` (`8732e02`) takes GRASS by **git URL**,
-the same URL this workspace uses, so patching `field_*` to such a checkout keeps
-the graph single-copy. Older FIELD took GRASS by **path dep** (`../grass/crates/...`),
-and a checkout at that vintage resolves GRASS through its own sibling directory
-instead — which is the duplicate-GRASS graph and the E0308 wall above. This is not
-hypothetical: on this box the shared checkout `~/projects/field` was still at
-`0d20256` with path-dep GRASS on 2026-12-05, while `~/projects/field`'s own
-`origin/main` had already moved to the git-URL layout, and `~/projects/grass` was
-sitting on a feature branch rather than `main`. So before trusting a `[patch]`,
-check what the sibling actually is — `git -C ../field rev-parse HEAD` and
-`grep grass ../field/Cargo.toml` — and then let CI's single-copy assertion
-(below) confirm the graph rather than assuming it.
+checkouts happen to contain*, and both FIELD and this repo have had **two
+different layouts** for their GRASS dependency. Both switched from path deps to
+the git URL on **2026-07-12** — FIELD in `68fa455`, this workspace in `8abc3df`,
+the same day. On or after that commit a checkout takes GRASS by git URL and
+patching `field_*` to it keeps the graph single-copy. *Before* it, a checkout
+resolves GRASS through its own sibling directory instead — which is the
+duplicate-GRASS graph and the error wall above.
 
-You can run that same assertion locally against your patched graph, which is the
-point of checking `cargo metadata` instead of the committed lock:
+So the layout question is not "is this checkout recent?" but "is it on or after
+2026-07-12?", and the one-line answer is the manifest itself:
+
+```bash
+grep -E '^grass_app' ../field/Cargo.toml          # git = ... → fine; path = ... → duplicate
+git -C ../field rev-parse --short HEAD
+```
+
+### Do Not Trust The Shared In-Place Checkouts
+
+This is not hypothetical, and it is not only FIELD. Measured on elizabeth-hpc,
+2026-12-05:
+
+| checkout | HEAD | commit date | GRASS layout |
+|---|---|---|---|
+| `~/projects/field` | `0d20256` (branch `main`) | 2026-07-06 | **path dep** |
+| `~/projects/dev_field_efvm` | `da60f9e` (branch `main`) | 2026-07-06 | **path dep** |
+| `~/projects/grass` | `a92f4f3` (branch `docs/readme-coupling-model`) | — | n/a, not on `main` |
+| `origin/main` of FIELD | `f2d1f57` | 2026-12-05 | git URL |
+| `origin/main` of this repo | `bfe0b0c` | 2026-12-05 | git URL |
+
+Both shared working copies are frozen **six days before** the migration — they
+are the last pre-switch vintage of each repo — and `~/projects/grass` is not even
+on `main`. Anyone who "checks the cross-repo build" out of those directories is
+measuring July, and anyone who mixes *one* stale directory with a *fresh* clone
+of the other gets the duplicate-GRASS graph and reads it as a FIELD API break.
+That is exactly how `field-dev-field-efvm-grass-source-mismatch` came to be
+reported against a manifest that had already been correct for five months.
+
+**Work from fresh clones of `origin/main`, and name the revisions you measured.**
+This section's own evidence was produced that way; see "What Was Measured" below.
+
+### Checking a graph yourself
+
+You can run CI's single-copy assertion locally against your own (possibly
+patched) graph, which is the point of checking `cargo metadata` instead of the
+committed lock:
 
 ```bash
 cargo metadata --format-version 1 | python3 -I ci/assert-single-copy.py "my graph"
@@ -388,6 +441,83 @@ cargo update -p field_core -p field_amr -p field_p4est \
 The nightly CI run does exactly that on a throwaway copy of the lock, so drift
 between this repo and FIELD/GRASS `main` is reported within a day instead of
 being discovered the next time someone bumps the pin.
+
+Nightly drift reporting is not the same as *having built against* FIELD `main`.
+On 2026-12-05 the committed lock still pinned FIELD at `8732e02`, about a hundred
+commits behind `origin/main`, which is why a downstream check against FIELD
+`main` was not covered by anything in this repo. The pin is now `f2d1f575`.
+
+### Why The Git Source, Not A Committed `[patch]`
+
+Two fixes were available for the cross-repo breakage. This repo takes the first
+and keeps the second only as a local-development escape hatch, deliberately
+uncommitted:
+
+| | **git source, both ends** (chosen) | **committed `.cargo/config.toml` `[patch]`** (rejected) |
+|---|---|---|
+| fresh clone | `git clone && cargo build` works with no siblings | needs two sibling checkouts that the manifest cannot verify exist |
+| reproducibility | `Cargo.lock` pins exact FIELD and GRASS commits; CI and a developer build the same bytes | the graph depends on whatever `../grass` is checked out at, so two developers can get different physics from the same commit |
+| the invariant | holds by construction — both ends name one URL | holds only if the patch covers **both** repos; patching FIELD alone *is* the bug |
+| cost of a local GRASS edit | edit `../grass`, add the `[patch]` above (git-ignored), `cargo build` — and GRASS rebuilds from source each time the patch is added or removed, because the patched and unpatched graphs have different fingerprints | the same edit, with no `[patch]` step — cheaper by one file |
+| cost of *not* editing GRASS (the common case) | nothing | you still pay the sibling-checkout requirement, forever, for a workflow most work never uses |
+| failure mode when wrong | CI's single-copy assertion goes red with the two named sources | silently builds the wrong GRASS, or a duplicate graph, for anyone whose siblings differ |
+
+The deciding argument is the fourth and fifth rows together: a committed `[patch]`
+makes the *rare* case (editing GRASS locally) one file cheaper and the *common*
+case (building this repo at all) permanently more fragile, and it moves the
+single-copy invariant from "true by construction" to "true if every developer's
+`../field` and `../grass` happen to agree" — which the table in "Do Not Trust The
+Shared In-Place Checkouts" shows they do not. A committed `[patch]` would have
+pointed at `~/projects/grass`, which has been on a feature branch, not `main`.
+
+So: the `[patch]` recipe is **documented and git-ignored**, not committed. A
+local GRASS edit costs you writing those nine lines once into
+`.cargo/config.toml`, plus one from-scratch GRASS rebuild when you add or remove
+them; and the assertion command below tells you immediately whether your patched
+graph is still single-copy.
+
+### What Was Measured
+
+All of this was produced from **fresh clones of `origin/main`**, never from the
+shared in-place checkouts, for the reason in the table above. Revisions:
+
+| repo | revision | note |
+|---|---|---|
+| `dev_field_efvm` | `bfe0b0c` | `origin/main`, 2026-12-05; `da60f9e` (2026-07-06) used for the stale-checkout reproduction |
+| `field` | `f2d1f575` | `origin/main`, 2026-12-05 — **now the pinned revision**; was `8732e027` |
+| `grass` | `becbc61e` | `origin/main`, 2026-07-21 — already the pinned revision, unchanged |
+
+**The break, reproduced twice.** Both configurations give a duplicate GRASS
+(`grass_app`, `grass_derive`, `grass_mpi`, `grass_scheduler` each at 2 copies,
+one `git+...#becbc61e` and one `path+.../grass/crates/...`), and
+`ci/assert-single-copy.py` exits 1 on both:
+
+| configuration | errors | breakdown |
+|---|---|---|
+| **A** — `dev_field_efvm` `da60f9e` (path-dep vintage) with fresh `../field` `f2d1f575` and `../grass` `becbc61e` as siblings. This is the reporter's setup. | **26** (25 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 1 `cfd_boundary/src/lib.rs` |
+| **B** — today's tree with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, same siblings. | **30** (29 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 3 `cfd_boundary/src/lib.rs` |
+
+Configuration A reproduces the reported counts exactly — "15 errors in
+`cfd_solver` and 1 in `cfd_boundary`" — and adds the 10 in `cfd_ibm` the report
+did not mention. Verbatim, `cargo check --workspace --keep-going
+--message-format short`:
+
+```text
+crates/cfd_solver/src/lib.rs:79:55: error[E0308]: mismatched types: expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
+crates/cfd_solver/src/lib.rs:762:49: error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied: the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
+crates/cfd_boundary/src/lib.rs:219:53: error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied: the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
+error: could not compile `cfd_boundary` (lib) due to 1 previous error
+error: could not compile `cfd_ibm` (lib) due to 10 previous errors
+error: could not compile `cfd_solver` (lib) due to 15 previous errors
+```
+
+**`--keep-going` is load-bearing in that count, and that is why error tallies for
+this fault do not reproduce between reports.** `cfd_solver` depends on
+`cfd_boundary`, so a plain `cargo check --workspace` stops after `cfd_boundary`
+fails and `cfd_solver` is never type-checked at all: the same tree reports
+*1 + 10* errors instead of *26*. Count the *graph*, not the errors — run
+`ci/assert-single-copy.py`, which gives one answer regardless of build order.
+
 
 ## What Is Not Proven Yet
 
