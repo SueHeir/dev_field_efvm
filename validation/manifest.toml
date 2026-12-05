@@ -1,29 +1,4 @@
-# dev_field_efvm validation set -- DECLARATIVE manifest: the RULES and the [set]
-# block. The ENTRIES are not here.
-#
-# Since 2026-12-05 every gate is declared in a fragment owned by the directory
-# the gate lives in, and validation/collect.py collects them:
-#
-#     examples/<case>/manifest.toml    gates owned by an example / benchmark
-#     crates/<crate>/manifest.toml     gates owned by a crate's own tests
-#
-# Nothing else may declare a gate, and this file may not hold entries --
-# collect.py fails if it does. The reason is merge throughput, not tidiness:
-# with ~24 agents in one repo, a single appended-to manifest meant the second
-# approved PR of any pair conflicted on a file the two PRs did not actually
-# disagree about (four approved benchmark PRs bounced in ten minutes on
-# 2026-12-05, 05:28-05:38 UTC). Ownership removes the shared write:
-#
-#     python3 validation/collect.py json          # the merged manifest
-#     python3 validation/collect.py plan full     # what run.sh will run
-#     python3 validation/collect.py write-index   # regenerate examples/VALIDATION.md
-#     python3 validation/collect.py check         # what CI asserts
-#
-# ADDING A GATE touches only your own directory: write the [[validation]] /
-# [[verification]] / [[demo]] entry into <your dir>/manifest.toml, then run
-# `python3 validation/collect.py write-index` and commit the regenerated index.
-# validation/run.sh picks the gate up with no edit, because it runs the plan
-# collect.py produces. See CONTRIBUTING.md.
+# dev_field_efvm validation set — DECLARATIVE manifest.
 #
 # This file is DATA, not a script. It is the reviewer-facing source of truth for
 # "what in this repo is a gate, against what reference, to what band". Three
@@ -46,10 +21,10 @@
 # multi-minute refinement sweeps) or needs MPI/p4est, run on schedule / on demand
 # via `validation/run.sh full`.
 #
-# Every band in a fragment is the band already declared in the example's config
-# or source. Nothing in this set was widened, and no band was fitted to the
-# measured value. `measured` records the output of the run committed with the
-# fragment so a later drift is visible.
+# Every band below is the band already declared in the example's config or
+# source. Nothing here was widened, and no band was fitted to the measured
+# value. `measured` records the output of the run committed with this manifest
+# so a later drift is visible.
 #
 # Provenance of the `measured` lines: all 14 gates (12 validations + 2
 # verifications) were re-run on 2026-12-05 and every value below reproduced to
@@ -71,15 +46,53 @@
 # come from that single run, on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
 # P4EST_PREFIX=~/.local/p4est-validation), because the Macs have no p4est.
 #
-# MEMBERSHIP BOUNDARY. The collected set (this file's rules plus every fragment)
-# declares the reviewer-facing gate set, which is what validation/run.sh runs -- with exactly one declared exception, the
-# `carbuncle` entry, which run.sh does NOT run because its reproduced result
-# deliberately contains FAILs and every case exits 0 so that a FAIL is evidence
-# rather than a harness error. That entry carries `run_by_run_sh = false` and the
-# full reasoning, in its own fragment; run.sh records the same absence from the
-# other side, and collect.py refuses the flag unless the entry also states its
-# `expected_result`. No other entry may set it without the same kind of
-# argument. The set is NOT an index of the whole test
+# MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
+# what validation/run.sh runs -- with SIX declared exceptions, each carrying
+# `run_by_run_sh = false` and its own reasoning in its own entry:
+#   `carbuncle`          -- its reproduced result deliberately contains FAILs and
+#                           every case exits 0 so that a FAIL is evidence rather
+#                           than a harness error.
+#   `stokes_first`       -- same, 70 of 71 gated checks PASS and the one failure
+#                           is the deliverable; see its own entry.
+#   `bench_sedov_blast`  -- same, two recorded defects; see its own entry.
+#   `billig_standoff_m6` -- its reproduced result is WITHHELD and the binary
+#                           exits 0 on a WITHHELD, so running it here would
+#                           print "ALL VALIDATIONS PASSED" over a benchmark that
+#                           reported no number. It also needs one Mac mini,
+#                           ~1 h of wall clock and $BENCH_PYTHON.
+#   `riemann_suite`      -- the mirror-image reason: it exits NON-zero on its
+#                           recorded FAIL, which under run.sh's `set -e` contract
+#                           would wedge the whole set red on a FAIL that is
+#                           itself the committed deliverable.
+#   `local_time_stepping_equivalence`
+#                        -- not a FAIL at all: its ONE gated timing number (G3,
+#                           wall-clock speedup) is sensitive to host load, so
+#                           running it inside a suite that saturates the machine
+#                           would turn a real gate into a flaky one. Its
+#                           equivalence and off-by-default claims ARE gated
+#                           host-independently by `cargo test -p cfd_steady`,
+#                           which every push runs.
+# run.sh records the same six absences from the other side. The count is now
+# CHECKED rather than merely asserted here:
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 6
+# `tools/registry.py check` (which CI runs) re-counts the flag, requires the
+# number on the line above to match, requires run.sh's copy of the same line to
+# state the same number, and requires every flagged id to be named somewhere in
+# run.sh. No other entry may set that flag without the same kind of argument,
+# and in particular it may never be used to hide a FAIL that is not already
+# written into the entry's `measured` line.
+#
+# (This paragraph was wrong three times before 2026-12-05, the same way each
+# time: it said "exactly one declared exception, the `carbuncle` entry" while
+# stokes_first and bench_sedov_blast already carried the flag; then two
+# conflicting copies of it existed at once -- one claiming FOUR exceptions and
+# one claiming two -- because two benchmarks landed in parallel and each author
+# edited only their own copy; then the hand-maintained "FIVE" went stale within
+# one commit, when bench_local_time_stepping landed and brought the sixth flag
+# with it. A prose count goes stale every time this set grows, which is why the
+# fourth attempt makes it a gate instead of a sentence.)
+#
+# It is NOT an index of the whole test
 # suite: `cargo test --workspace` also runs ordinary correctness tests, including
 # crates/test_cfd/tests/p4est_{cutcell,euler,muscl,regrid}.rs. Those are real
 # assertions but they are developer tests, not entries here -- p4est_euler,
@@ -95,41 +108,17 @@ name = "dev_field_efvm-validation"
 tier = "dev_field_efvm"
 description = "Skeptic-facing validation gates for the Eulerian FVM/IBM CFD tier. Mirrors the maintained set documented in README.md and examples/VALIDATION.md. `mode`: smoke = fast, run every push/PR; full = heavy wait-for-plateau / MPI / p4est gates, run on schedule or on demand via `run.sh full`."
 
+# ── VALIDATIONS: compared against an independent reference ───────────────────
 
-# ── WHAT A FRAGMENT MUST CARRY ───────────────────────────────────────────────
-# Beyond the descriptive keys above (`reference`, `checks`, `measured`,
-# `weakness`, ...), each entry carries three machine-read keys. collect.py
-# enforces them, so a malformed fragment is an error, never a dropped gate.
-#
-#   order         the entry's slot in the generated index and in run.sh's
-#                 sequence. Ties break by id, so any unused number is fine and
-#                 two benches picking the same number is not a conflict.
-#   requires_caps host capabilities run.sh must find first: "p4est", "mpirun".
-#                 A missing one is reported as SKIPPED BY NAME and withholds the
-#                 "ALL VALIDATIONS PASSED" wording. A gate with
-#                 features = ["mpi_backend"] must require "p4est", because that
-#                 feature pulls field_p4est.
-#   doc_*         the row this entry contributes to examples/VALIDATION.md
-#                 (doc_case, doc_mode, doc_result, plus doc_evidence for a
-#                 validation, doc_pins for a verification, doc_shows and
-#                 doc_not_validation for a demo). The index is GENERATED from
-#                 these; CI fails if the committed file is not what they say.
-#
-# Two entries that are two gates of ONE binary (cfl_consistency_vortex_order and
-# cfl_consistency_dt_agreement) simply carry the same `command`: collect.py
-# groups the plan by command, so the binary is invoked once and both verdicts
-# come out of that single run.
-
-# ── NOTES THAT BELONG TO THE SET, NOT TO ONE FRAGMENT ────────────────────────
-#
 # NOTE: settling_sphere_stokes was a DEM<->CFD coupling gate; it moved with the
 # other couplings to SueHeir/dev_couple_dem_cfd and is validated there.
-#
-# VERIFICATIONS are self-consistency gates, not physical validation. Real gates
-# (non-zero exit on failure), but they compare dev_field_efvm to itself. They
-# are NOT evidence that the CFD physics is right.
-#
-# DEMOS (NOT validations) run the end-to-end FIELD/CFD path and write VTK, but
-# compare against NOTHING and print no verdict. Their main.rs says so on line 1
-# and they must not be cited as validation. (Their per-example READMEs used to
-# claim an exact-Riemann gate; that claim was false and has been removed.)
+
+# ── VERIFICATIONS: self-consistency gates, not physical validation ───────────
+# Real gates (non-zero exit on failure), but they compare dev_field_efvm to
+# itself. They are NOT evidence that the CFD physics is right.
+
+# ── DEMOS (NOT validations) ──────────────────────────────────────────────────
+# These run the end-to-end FIELD/CFD path and write VTK, but compare against
+# NOTHING and print no verdict. Their main.rs says so on line 1 and they must
+# not be cited as validation. (Their per-example READMEs used to claim an
+# exact-Riemann gate; that claim was false and has been removed.)

@@ -1,0 +1,38 @@
+# Registry fragment for examples/cylinder_drag_validation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "cylinder_drag_validation"
+
+[[row]]
+manifest_id = "cylinder_drag_re20"
+table = "validations"
+label = '''[cylinder_drag_validation](cylinder_drag_validation/README.md)'''
+col2 = '''published benchmark (Schaefer-Turek DFG 2D-1)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19%; density residual 1.88 orders (reported, not gated)'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "cylinder_drag_re20"
+order = 100          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "full"
+kind = "cargo-bin"
+example = "cylinder_drag_validation"
+command = "cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml"
+tier_of_evidence = "published-benchmark"
+reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re = 20; ghost-cell IBM marker-integrated drag against the benchmark Cd = 5.5795."
+checks = [
+  "|Cd - 5.5795| / 5.5795 <= 5% (config [validation].tol_rel), on the marker-integrated Cd averaged over the last 10% of 44000 RK substeps (config average_frac)",
+  "Cd peak-to-peak over that averaging window <= 2% (config steady_ptp_tol) -- the anti-transient gate: the binary waits for the plateau, so a transient value passing through the reference does not validate",
+]
+not_gated = "The lift coefficient. It is printed against the DFG cl_ref = 0.0106, but main.rs gates on pass_cd && pass_steady only -- the published 2D-1 lift series is not a converged reference at this resolution, and the config says so. An earlier version of this entry listed a third check, `lift gate`, that does not exist in the code; this key replaces it so the omission stays visible instead of silently vanishing."
+measured = "Cd 5.6312 (marker, averaged over the last 10%) vs 5.5795 -> 0.93% <= 5.0%; Cd peak-to-peak over the window 0.19% <= 2.0%; Cl diagnostic 0.0124 vs ref 0.0106 (not gated) -> PASS. Re-run 2026-12-05 on mini-1 (aarch64-apple-darwin, release, 456 s wall) and it reproduced the previously committed x86_64 value to all four printed digits; the earlier `carried over, not re-run` caveat on this line is therefore retired."
+weakness = "One steady, low-Re, 2-D immersed-boundary drag point with a first-order staircase/ghost-cell geometry error. It does not prove moving-body FSI, high-Re shedding, wall modelling, or general industrial IBM accuracy. Heavy (waits for the plateau) -- full mode only."

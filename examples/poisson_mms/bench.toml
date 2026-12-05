@@ -1,0 +1,38 @@
+# Registry fragment for examples/poisson_mms/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "poisson_mms"
+
+[[row]]
+manifest_id = "poisson_mms"
+table = "validations"
+label = '''[poisson_mms](poisson_mms/README.md)'''
+col2 = '''analytical (manufactured solution)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — order 2.001, finest L2 1.004e-4'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "poisson_mms"
+order = 80          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-bin"
+example = "poisson_mms"
+command = "cargo run --release -p dev_field_efvm --bin poisson_mms -- examples/poisson_mms/config.toml"
+tier_of_evidence = "analytical"
+reference = "Method of manufactured solutions on FIELD's global solve (PCG + geometric multigrid): u(x,y) = sin(pi x/L) sin(pi y/L) with -lap u = 2 (pi/L)^2 u and u = 0 on the square boundary. Closed form, stated in examples/poisson_mms/config.toml."
+checks = [
+  "L2(u - u_exact) decreases monotonically over N = 16, 32, 64",
+  "fitted order in [1.8, 2.2] (expected 2.0 +/- 0.2, config [convergence])",
+  "finest-grid L2 <= 2.0e-4 (config [convergence].finest_l2_max)",
+]
+measured = "fitted order 2.001; finest L2 1.004109e-4 -> PASS"
+weakness = "Scalar Poisson on a square with homogeneous Dirichlet data. It verifies the elliptic solve and its multigrid preconditioner, not the compressible CFD path, and not non-trivial geometry or boundary data."

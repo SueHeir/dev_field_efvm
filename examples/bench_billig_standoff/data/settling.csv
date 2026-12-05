@@ -1,0 +1,5 @@
+host,target,mach,cells_per_radius,steady,stop_reason,flowthroughs_run,flowthroughs_to_plateau,osc_rel_final,osc_amplitude_ratio,resid_rho_final,resid_ratio,osc_efold_flowthroughs,flowthroughs_projected,classification
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,10,True,plateau,10.45,10.45,4.634335e-04,nan,3.859186e-05,nan,nan,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,20,True,plateau,12.57,12.57,1.355576e-03,0.4243,5.011656e-04,0.6183,1.50,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,40,True,plateau,18.18,18.18,1.024524e-03,0.1314,7.649051e-04,0.1946,2.01,nan,PLATEAU
+Elizabeths-Mac-Mini-2,aarch64-macos,6.0,80,False,wall_cap,9.95,nan,5.609252e-04,nan,5.918436e-03,nan,nan,nan,CUT-SHORT

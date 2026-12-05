@@ -1,0 +1,38 @@
+# Registry fragment for examples/sphere_drag_resolved/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sphere_drag_resolved"
+
+[[row]]
+manifest_id = "sphere_drag_resolved"
+table = "validations"
+label = '''[sphere_drag_resolved](sphere_drag_resolved/README.md)'''
+col2 = '''analytical (volume, Archimedes)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — 0.10% / 4.3e-12 / 0.58%'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "sphere_drag_resolved"
+order = 90          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-bin"
+example = "sphere_drag_resolved"
+command = "cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml"
+tier_of_evidence = "analytical"
+reference = "Two closed-form answers for the cut-cell surface-load handoff on a cfd_ibm::Sphere at D/dx = 16: exact sphere volume 4/3 pi R^3, and Archimedes' principle for the hydrostatic net force. A uniform pressure field must integrate to zero net force."
+checks = [
+  "recovered solid volume vs 4/3 pi R^3 within 2% (config tol_volume)",
+  "uniform-pressure null force: |F_uniform| / |F_hydrostatic| <= 2.0e-2 (config tol_uniform_ratio)",
+  "hydrostatic Fz vs Archimedes within 5% (config tol_buoyancy)",
+]
+measured = "volume 0.10%; uniform-residual 4.3e-12; buoyancy 0.58% -> PASS"
+weakness = "No flow solve: this gates the geometry/quadrature and the pressure-to-force handoff on static analytic fields only. The Cd(Re) line it prints is labelled informational and is NOT gated here; the live drag gate is sphere_drag_re20."

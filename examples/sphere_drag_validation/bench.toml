@@ -1,0 +1,37 @@
+# Registry fragment for examples/sphere_drag_validation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sphere_drag_validation"
+
+[[row]]
+manifest_id = "sphere_drag_re20"
+table = "validations"
+label = '''[sphere_drag_validation](sphere_drag_validation/README.md)'''
+col2 = '''empirical correlation (Schiller-Naumann)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65%; density residual 1.31 orders (reported, not gated). **Number moved, NOT re-baselined** 2026-12-05: on today's main, which now assembles the shear work and the Fourier flux into one viscous energy flux, this case measures Cd 2.5413 (2.61%), ptp 2.57% - still PASS, no band touched. The 2.5402 here is the pre-fix value; whoever re-runs the `full` set next should update it with their own evidence.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "sphere_drag_re20"
+order = 110          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "full"
+kind = "cargo-bin"
+example = "sphere_drag_validation"
+command = "cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- examples/sphere_drag_validation/config.toml"
+tier_of_evidence = "empirical-correlation"
+reference = "Schiller & Naumann (1935) standard-drag correlation Cd = 24/Re (1 + 0.15 Re^0.687) = 2.6095 at Re = 20, cross-checked against Clift, Grace & Weber (1978) = 2.735. 3-D ghost-cell IBM, marker-integrated drag on a live Navier-Stokes solve at D/dx = 12."
+checks = [
+  "|Cd - 2.6095| / 2.6095 <= 5% (config [validation].tol_rel)",
+  "Cd peak-to-peak over the last 20% of the run <= 3% (config steady_ptp_tol) — anti-transient gate",
+]
+measured = "Cd 2.5402 (marker, averaged over the last 20%) vs 2.6095 -> 2.66% <= 5.0%; Cd peak-to-peak over the window 2.65% <= 3.0% -> PASS"
+weakness = "One steady, low-Re, first-order staircase/ghost-cell IBM point. Cd converges toward the correlation monotonically FROM BELOW with D/dx (2.154 at 8, 2.316 at 10, 2.540 at 12, 2.600 at 14, recorded in the config header), so the committed D/dx = 12 result is on a converging-but-unconverged grid. The reference is an empirical fit, not an experiment. Heavy: ~9000 explicit steps on a 144x72x72 grid."

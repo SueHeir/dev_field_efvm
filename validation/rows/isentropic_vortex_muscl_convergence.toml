@@ -1,0 +1,32 @@
+# Registry fragment for a gate that is a cargo test with no
+# examples/ directory -- see tools/registry.py.
+
+[[row]]
+manifest_id = "isentropic_vortex_muscl_convergence"
+table = "validations"
+label = '''`crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs`'''
+col2 = '''analytical (Shu vortex, MUSCL)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — fitted order 2.064 (gate >= 1.8), finest L1 4.820e-5'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "isentropic_vortex_muscl_convergence"
+order = 20          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Same exact Shu vortex, through the MUSCL (minmod-limited) reconstruction path. Design order 2."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160",
+  "fitted order >= 1.8 (design 2.0; the minmod limiter clips at the vortex's smooth density extremum, which shaves a little off 2.0 -- a scheme that silently dropped to 1st order sits near 1.0)",
+  "finest-pair order >= 1.8 on its own",
+  "finest-grid L1 < 3.0e-4",
+]
+measured = "L1 8.425960e-4 / 2.122594e-4 / 4.820156e-5 (orders 1.989, 2.139); fitted 2.064 -> PASS"
+weakness = "As above: smooth, inviscid, serial, uniform mesh. The 1.8 floor is a 2nd-order discriminator, not a claim of exactly 2.0."

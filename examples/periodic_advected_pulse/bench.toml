@@ -1,0 +1,38 @@
+# Registry fragment for examples/periodic_advected_pulse/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "periodic_advected_pulse"
+
+[[row]]
+manifest_id = "periodic_advected_pulse"
+table = "validations"
+label = '''[periodic_advected_pulse](periodic_advected_pulse/README.md)'''
+col2 = '''analytical (exact contact wave)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — order 0.791, mass drift 3.035e-14'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "periodic_advected_pulse"
+order = 70          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-bin"
+example = "periodic_advected_pulse"
+command = "cargo run --release -p dev_field_efvm --bin periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml"
+tier_of_evidence = "analytical"
+reference = "A smooth density pulse at constant p and u is an exact Euler entropy/contact wave (LeVeque, Finite Volume Methods for Hyperbolic Problems, Cambridge 2002, DOI 10.1017/CBO9780511791253). The pulse is advected through the periodic x boundary, so the gate also exercises cfd_boundary's periodic wrap."
+checks = [
+  "L1(rho) vs the exact translated pulse decreases monotonically over N = 40, 80, 160",
+  "fitted order in [0.75, 1.25] (design 1.0 +/- 0.25, config [convergence])",
+  "max total-mass drift <= 1.0e-12 (config [conservation].mass_tol)",
+]
+measured = "fitted order 0.791; max mass drift 3.035e-14 -> PASS"
+weakness = "Serial, uniform, structured mesh only: it does not exercise AMR, cross-rank periodic exchange, viscous reconstruction, or corner ghosts. Order 0.791 sits inside but low in the first-order band."

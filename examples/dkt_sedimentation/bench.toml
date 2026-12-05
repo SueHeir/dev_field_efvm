@@ -1,0 +1,39 @@
+# Registry fragment for examples/dkt_sedimentation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "dkt_sedimentation"
+
+[[row]]
+manifest_id = "dkt_sedimentation"
+table = "validations"
+label = '''[dkt_sedimentation](dkt_sedimentation/README.md)'''
+col2 = '''qualitative (DKT phase sequence)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "dkt_sedimentation"
+order = 120          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "full"
+kind = "cargo-bin"
+example = "dkt_sedimentation"
+command = "cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml"
+tier_of_evidence = "qualitative"
+reference = "Two-particle drafting-kissing-tumbling in a viscous fluid: Glowinski et al. (2001) / Feng & Michaelides (2004) simulations, Fortes, Joseph & Lundgren (1987) experiment. Matched groups: rho_p/rho_f = 1.5, Ga = 40. Resolved by the sharp-interface ghost-cell IBM at D/dx = 10, low Mach (M_g ~ 0.11) as an incompressible surrogate."
+checks = [
+  "drafting: surface gap closes >= 40% from the maximum approach gap AND the trailing particle catches up (config draft_close_frac)",
+  "kissing: closest surface approach <= 5 cells = 0.5d (config kiss_gap_cells)",
+  "tumbling: post-kiss lateral separation >= 0.5d AND the trailing particle overtakes (config tumble_lateral_d)",
+  "incompressible-surrogate guard: max Mach <= 0.30 (config max_mach)",
+]
+measured = "drafting closes 51.7% of the max approach gap (>= 40%) with the trailing particle catching up; kissing min gap 0.347d = 3.47 cells (<= 5.0) at t.u_g/d = 10.02; tumbling 5.754d (>= 0.50d) with overtake; max Mach 0.286 (<= 0.30) -> PASS"
+weakness = "QUALITATIVE: the gate checks that the three DKT phases occur in order with the published density ratio and Galileo number. It does NOT compare trajectories, settling velocities, or kiss timing against the cited references, and the four thresholds are repo-chosen scales (documented in the config), not bands quoted from a paper. Without a sub-grid lubrication model the approach naturally halts near 0.35d, so the 0.5d kissing threshold is the near-contact film scale rather than true contact. Very heavy: 62000 steps on a 120x390 grid."

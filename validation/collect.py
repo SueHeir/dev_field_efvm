@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect the per-bench validation manifest fragments into one logical manifest.
+"""Collect the per-bench gate declarations into the plan validation/run.sh runs.
 
 WHY THIS EXISTS. Until 2026-12-05 the validation set lived in one file,
 validation/manifest.toml, and every new benchmark appended to it -- as it also
@@ -7,31 +7,43 @@ appended to validation/run.sh, examples/VALIDATION.md and the root Cargo.toml.
 With ~24 agents working the same repo that made the SECOND approved PR of any
 pair conflict on files neither PR had any real disagreement about (four approved
 PRs were thrown back in ten minutes on 2026-12-05). The fix is ownership: a gate
-is declared in a fragment inside the directory that owns it, and everything
-shared is GENERATED from the fragments instead of being edited alongside them.
+is declared in the registry fragment of the directory that owns it, and
+everything shared is DERIVED from those fragments instead of being edited
+alongside them.
 
-    examples/<case>/manifest.toml   gates owned by an example / benchmark
-    crates/<crate>/manifest.toml    gates owned by a crate's own tests
-    validation/manifest.toml        the [set] block and the rules; NO entries
+    examples/<case>/bench.toml   a gate an example or benchmark owns
+    validation/rows/<id>.toml    a gate that is a cargo test with no examples/
+                                 directory of its own
+    validation/manifest.toml     the [set] block and the RULES; no entries
 
-Subcommands
-    json             the merged manifest, as JSON, on stdout
-    plan MODE        the run plan for validation/run.sh (MODE = smoke | full)
-    excluded MODE    the gates in MODE that declare run_by_run_sh = false, so
-                     run.sh can report their absence instead of hiding it
-    index            the generated examples/VALIDATION.md on stdout
-    write-index      write that file
-    check            validate every fragment, self-test the TOML fallback
-                     parser, and assert the committed index is up to date
+Those are the same files tools/registry.py reads to generate
+examples/VALIDATION.md, so a gate is declared ONCE and both the index and the
+harness follow from that declaration. This script is the harness half:
 
-`check` is what CI runs; it exits non-zero with a diff when the index is stale.
+    plan MODE        the run plan for validation/run.sh (MODE = smoke | full),
+                     one record per distinct command, in run order
+    notrun MODE      the gates in MODE that declare `run_by_run_sh = false`,
+                     with their recorded outcome, so run.sh REPORTS their
+                     absence by name instead of a comment claiming it
+    json             the merged set, as JSON, on stdout
+    check            validate every fragment and self-test the fallback parser
 
-PYTHON SUPPORT. tomllib is 3.11+, and validation/run.sh has to run on the Mac
-minis, which have the macOS system python 3.9. So this file carries a small
-strict parser for the TOML subset the fragments use, and `check` asserts that it
-agrees with tomllib wherever tomllib exists. The parser raises on anything it
-does not recognise: a fragment this script cannot read is an error, never a
-silently dropped gate.
+WHY A SECOND SCRIPT, next to tools/registry.py. The division is by python
+version, not by taste. registry.py generates the index from committed result
+JSON, runs in CI and on demand, and needs 3.11+ for tomllib. This script runs
+INSIDE validation/run.sh, which has to work on the Mac minis -- they ship only
+the macOS system python 3.9 and no homebrew python -- so it carries a small
+strict parser for the TOML subset the gate entries use, and `check` asserts that
+parser agrees with tomllib wherever tomllib exists. The parser raises on
+anything it does not recognise inside an entry: a fragment this script cannot
+read is a hard error, never a silently dropped gate.
+
+The registry fragments also carry registry.py's own `[bench]` and `[[row]]`
+tables, which use TOML this parser deliberately does not implement (dotted
+sub-tables, literal multi-line strings). It SKIPS those tables whole --
+consuming their multi-line values, so a bracket inside one can never be
+mistaken for a table header -- and reads only `[[validation]]`,
+`[[verification]]` and `[[demo]]`.
 """
 
 import glob
@@ -41,23 +53,12 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FRAGMENT_GLOBS = ("examples/*/manifest.toml", "crates/*/manifest.toml")
+FRAGMENT_GLOBS = ("examples/*/bench.toml", "validation/rows/*.toml")
 SET_FILE = "validation/manifest.toml"
-INDEX_FILE = "examples/VALIDATION.md"
-INDEX_TEMPLATE = "validation/VALIDATION.md.in"
 KINDS = ("validation", "verification", "demo")
 
 # Capabilities a gate may require of the host. run.sh probes exactly these.
 CAPABILITIES = ("mpirun", "p4est")
-
-BANNER = (
-    "<!-- GENERATED FILE -- do not edit by hand.\n"
-    "     Rows come from the per-bench fragments (examples/<case>/manifest.toml,\n"
-    "     crates/<crate>/manifest.toml); the prose comes from\n"
-    "     validation/VALIDATION.md.in. Regenerate with:\n"
-    "         python3 validation/collect.py write-index\n"
-    "     CI fails if this file is not what the fragments generate. -->\n"
-)
 
 
 # ---------------------------------------------------------------- TOML subset
@@ -175,46 +176,132 @@ def _strip_comment(line):
     return "".join(out)
 
 
-def mini_parse(text, where="<toml>"):
-    """Parse the TOML subset the fragments use. Strict: unknown syntax raises."""
+_TRIPLE = ('"""', "'''")
+
+
+def _consume_value(raw_value, lines, i, where, key):
+    """Return (text, next_i): swallow a multi-line value whole.
+
+    For a table this parser skips, only the value's EXTENT matters -- what must
+    never happen is a `[` inside a multi-line string being read as a table
+    header, which is how a selective parser silently loses a gate.
+    """
+    for q in _TRIPLE:
+        if raw_value.startswith(q):
+            body = raw_value[len(q):]
+            while True:
+                end = body.find(q)
+                if end >= 0:
+                    return body[:end], i
+                if i >= len(lines):
+                    raise TomlSubsetError(
+                        "unterminated multi-line string for %r at %s" % (key, where))
+                body += "\n" + lines[i]
+                i += 1
+    if raw_value.lstrip().startswith("["):
+        body = raw_value.lstrip()[1:]
+        while _find_close(body) < 0:
+            if i >= len(lines):
+                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
+            body += "\n" + lines[i]
+            i += 1
+        return "[" + body[: _find_close(body)] + "]", i
+    return _strip_comment(raw_value).strip(), i
+
+
+_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
+_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
+_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
+
+
+_TRIPLE = ('"""', "'''")
+
+
+def _consume_value(raw_value, lines, i, where, key):
+    """Return (text, next_i): swallow a multi-line value whole.
+
+    For a table this parser skips, only the value's EXTENT matters -- what must
+    never happen is a `[` inside a multi-line string being read as a table
+    header, which is how a selective parser silently loses a gate.
+    """
+    for q in _TRIPLE:
+        if raw_value.startswith(q):
+            body = raw_value[len(q):]
+            while True:
+                end = body.find(q)
+                if end >= 0:
+                    return body[:end], i
+                if i >= len(lines):
+                    raise TomlSubsetError(
+                        "unterminated multi-line string for %r at %s" % (key, where))
+                body += "\n" + lines[i]
+                i += 1
+    if raw_value.lstrip().startswith("["):
+        body = raw_value.lstrip()[1:]
+        while _find_close(body) < 0:
+            if i >= len(lines):
+                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
+            body += "\n" + lines[i]
+            i += 1
+        return "[" + body[: _find_close(body)] + "]", i
+    return _strip_comment(raw_value).strip(), i
+
+
+_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
+_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
+_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
+
+
+def mini_parse(text, where="<toml>", sections=KINDS):
+    """Parse the `sections` arrays-of-tables out of a TOML file, skip the rest.
+
+    Strict inside a section it reads -- unknown syntax raises rather than being
+    dropped -- and deliberately lenient about tables it does not read, of whose
+    values it only measures the extent.
+    """
     doc, cur = {}, None
-    lines = text.splitlines()
+    lines = text.split("\n")
     i = 0
     while i < len(lines):
         raw = lines[i]
         i += 1
-        line = _strip_comment(raw).strip()
-        if not line:
+        if not raw.strip():
             continue
-        m = re.match(r"^\[\[([A-Za-z_][A-Za-z0-9_]*)\]\]$", line)
+        bare = _strip_comment(raw).strip()
+        if not bare:
+            continue
+        m = _AOT_RE.match(bare)
         if m:
-            cur = {}
-            doc.setdefault(m.group(1), []).append(cur)
+            if m.group(1) in sections:
+                cur = {}
+                doc.setdefault(m.group(1), []).append(cur)
+            else:
+                cur = None
             continue
-        m = re.match(r"^\[([A-Za-z_][A-Za-z0-9_]*)\]$", line)
+        m = _TBL_RE.match(bare)
         if m:
-            cur = doc.setdefault(m.group(1), {})
-            if not isinstance(cur, dict):
-                raise TomlSubsetError("[%s] clashes with an array at %s" % (m.group(1), where))
+            if m.group(1) in sections:
+                cur = doc.setdefault(m.group(1), {})
+            else:
+                cur = None      # a table this script does not read
             continue
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
+        m = _KEY_RE.match(raw.strip())
         if not m:
+            if cur is None:
+                continue        # inside a table this script does not read
             raise TomlSubsetError("cannot parse %r at %s line %d" % (raw, where, i))
-        key, val = m.group(1), m.group(2).strip()
+        key, raw_value = m.group(1), m.group(2)
+        text_value, i = _consume_value(raw_value, lines, i, where, key)
         if cur is None:
-            raise TomlSubsetError("key %r before any table at %s" % (key, where))
-        if val.startswith("["):
-            body = val[1:]
-            while _find_close(body) < 0:
-                if i >= len(lines):
-                    raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
-                body += "\n" + lines[i]
-                i += 1
-            body = body[: _find_close(body)]
-            items = [_strip_comment(x).strip() for x in _split_toplevel(body, where)]
+            continue
+        if raw_value.startswith(_TRIPLE[0]) or raw_value.startswith(_TRIPLE[1]):
+            cur[key] = text_value
+        elif text_value.startswith("["):
+            items = [_strip_comment(x).strip()
+                     for x in _split_toplevel(text_value[1:-1], where)]
             cur[key] = [_parse_scalar(x, "%s/%s" % (where, key)) for x in items if x]
         else:
-            cur[key] = _parse_scalar(val, "%s/%s" % (where, key))
+            cur[key] = _parse_scalar(text_value, "%s/%s" % (where, key))
     return doc
 
 
@@ -228,20 +315,21 @@ def load_toml(path):
     with open(path, "r") as fh:
         text = fh.read()
     if tomllib is not None:
-        return tomllib.loads(text)
-    return mini_parse(text, path)
+        doc = tomllib.loads(text)
+        return dict((k, v) for k, v in doc.items() if k in KINDS or k == "set")
+    return mini_parse(text, path, KINDS + ("set",))
 
 
 # ------------------------------------------------------------------- collect
 REQUIRED = {
-    "validation": ("id", "mode", "kind", "command", "tier_of_evidence", "reference",
-                   "checks", "measured", "weakness", "order",
-                   "doc_case", "doc_evidence", "doc_mode", "doc_result"),
-    "verification": ("id", "mode", "kind", "command", "tier_of_evidence", "reference",
-                     "checks", "measured", "weakness", "order",
-                     "doc_case", "doc_pins", "doc_mode", "doc_result"),
-    "demo": ("id", "command", "role", "not_a_validation", "order",
-             "doc_case", "doc_shows", "doc_not_validation"),
+    "validation": ("id", "order", "mode", "kind", "command", "requires_caps",
+                   "tier_of_evidence", "reference", "checks", "measured",
+                   "weakness"),
+    "verification": ("id", "order", "mode", "kind", "command", "requires_caps",
+                     "tier_of_evidence", "reference", "checks", "measured",
+                     "weakness"),
+    "demo": ("id", "order", "command", "requires_caps", "role",
+             "not_a_validation"),
 }
 
 
@@ -253,14 +341,14 @@ def fragment_paths():
 
 
 def collect():
-    """Return (set_block, entries). entries are dicts with _kind/_fragment added."""
+    """Return (set_block, entries, errors). entries carry _kind/_fragment."""
     errors = []
     set_doc = load_toml(os.path.join(ROOT, SET_FILE))
     for kind in KINDS:
         if set_doc.get(kind):
-            errors.append("%s must hold no [[%s]] entries -- they belong in a "
-                          "per-bench fragment (that is the whole point of the split)"
-                          % (SET_FILE, kind))
+            errors.append("%s must hold no [[%s]] entries -- they belong in the "
+                          "owning directory's registry fragment, which is the "
+                          "whole point of the split" % (SET_FILE, kind))
     entries = []
     paths = fragment_paths()
     if not paths:
@@ -268,18 +356,14 @@ def collect():
     for path in paths:
         rel = os.path.relpath(path, ROOT)
         doc = load_toml(path)
-        owner = os.path.dirname(rel)
-        unknown = [k for k in doc if k not in KINDS]
-        if unknown:
-            errors.append("%s: unknown top-level key(s) %s" % (rel, ", ".join(sorted(unknown))))
         for kind in KINDS:
             for e in doc.get(kind, []):
                 e = dict(e)
                 e["_kind"] = kind
                 e["_fragment"] = rel
-                e["_owner"] = owner
+                e["_owner"] = os.path.dirname(rel)
                 entries.append(e)
-    entries.sort(key=lambda e: (0 if e.get("mode", "demo") == "smoke" else 1,
+    entries.sort(key=lambda e: (0 if e.get("mode", "full") == "smoke" else 1,
                                 e.get("order", 1 << 30), e.get("id", "")))
     errors += validate(entries)
     return set_doc, entries, errors
@@ -287,7 +371,6 @@ def collect():
 
 def validate(entries):
     errors, seen = [], {}
-    ids = set(e.get("id") for e in entries)
     for e in entries:
         eid, kind, frag = e.get("id"), e["_kind"], e["_fragment"]
         if not eid:
@@ -296,56 +379,66 @@ def validate(entries):
         if eid in seen:
             errors.append("duplicate id %r in %s and %s" % (eid, seen[eid], frag))
         seen[eid] = frag
-        # An entry may share another entry's index row -- three gates of one
-        # binary can be one line in the index without any of them going
-        # unrecorded -- but it has to say WHOSE row, and that row has to exist.
-        if e.get("doc_row") is False:
-            covered = e.get("doc_covered_by")
-            if not covered:
-                errors.append("%s: entry %r sets doc_row = false without "
-                              "doc_covered_by naming the entry whose index row "
-                              "covers it" % (frag, eid))
-            elif covered not in ids:
-                errors.append("%s: entry %r says its index row is covered by %r, "
-                              "which is not an entry id" % (frag, eid, covered))
         for key in REQUIRED[kind]:
-            if key.startswith("doc_") and e.get("doc_row") is False:
-                continue
             if key not in e:
                 errors.append("%s: entry %r is missing %r" % (frag, eid, key))
+        if not isinstance(e.get("order"), int):
+            errors.append("%s: entry %r has no integer `order`, so its slot in "
+                          "the run and in the index would depend on the "
+                          "directory listing" % (frag, eid))
         if kind != "demo" and e.get("mode") not in ("smoke", "full"):
             errors.append("%s: entry %r has mode %r (want smoke or full)"
                           % (frag, eid, e.get("mode")))
-        bad = [c for c in e.get("requires_caps", []) if c not in CAPABILITIES]
+        caps = e.get("requires_caps", [])
+        bad = [c for c in caps if c not in CAPABILITIES]
         if bad:
-            errors.append("%s: entry %r requires unknown capability %s (run.sh probes %s)"
+            errors.append("%s: entry %r requires unknown capability %s "
+                          "(run.sh probes %s)"
                           % (frag, eid, ", ".join(bad), ", ".join(CAPABILITIES)))
-        # mpi_backend pulls field_p4est, so such a gate cannot run without p4est.
-        if "mpi_backend" in e.get("features", []) and "p4est" not in e.get("requires_caps", []):
-            errors.append("%s: entry %r enables mpi_backend but does not require the "
-                          "p4est capability; run.sh would try to run it on a box "
-                          "without p4est and fail instead of skipping it" % (frag, eid))
-        if e.get("run_by_run_sh") is False and not e.get("expected_result"):
-            errors.append("%s: entry %r sets run_by_run_sh = false without an "
-                          "expected_result; a gate the harness does not run has to say "
-                          "what its recorded outcome is" % (frag, eid))
+        # The human-facing `requires` prose and the machine-read capability list
+        # are two statements of one fact, so they are checked against each other:
+        # a gate whose prose says p4est but whose caps are empty would be RUN on
+        # a box without p4est, and fail there instead of skipping.
+        prose = " ".join(e.get("requires", [])).lower()
+        for cap in CAPABILITIES:
+            if cap in prose and cap not in caps:
+                errors.append("%s: entry %r says `requires` %s but does not list "
+                              "it in requires_caps, so run.sh would try to run "
+                              "it on a host without it" % (frag, eid, cap))
+        if "mpi_backend" in e.get("features", []) and "p4est" not in caps:
+            errors.append("%s: entry %r enables mpi_backend but does not require "
+                          "the p4est capability; the feature pulls field_p4est"
+                          % (frag, eid))
+        if e.get("run_by_run_sh") is False:
+            if not e.get("expected_result") and kind != "verification":
+                errors.append("%s: entry %r sets run_by_run_sh = false without "
+                              "an expected_result; a gate the harness does not "
+                              "run has to say what its recorded outcome is"
+                              % (frag, eid))
+            if not e.get("run_by_run_sh_reason"):
+                errors.append("%s: entry %r sets run_by_run_sh = false without a "
+                              "run_by_run_sh_reason; the reason has to be data "
+                              "the harness can print, not a comment in a file "
+                              "the entry does not live in" % (frag, eid))
     return errors
 
 
 # ---------------------------------------------------------------------- plan
+def in_mode(e, mode):
+    want = ("smoke",) if mode == "smoke" else ("smoke", "full")
+    return e["_kind"] != "demo" and e.get("mode") in want
+
+
 def plan(entries, mode):
     """Run plan: one record per distinct command, in run order.
 
-    Two manifest entries can be two gates of ONE binary (cfl_consistency_*), and
-    the old hand-written run.sh invoked that binary exactly once. Grouping by
-    command keeps that property automatic rather than remembered.
+    Two entries can be two gates of ONE binary (cfl_consistency_*), and the
+    hand-written run.sh invoked that binary exactly once. Grouping by command
+    keeps that property automatic rather than remembered.
     """
-    want = ("smoke",) if mode == "smoke" else ("smoke", "full")
     groups, order = {}, []
     for e in entries:
-        if e["_kind"] == "demo" or e.get("mode") not in want:
-            continue
-        if e.get("run_by_run_sh") is False:
+        if not in_mode(e, mode) or e.get("run_by_run_sh") is False:
             continue
         cmd = e["command"]
         if cmd not in groups:
@@ -359,138 +452,105 @@ def plan(entries, mode):
     return [(cmd, groups[cmd]) for cmd in order]
 
 
-# --------------------------------------------------------------------- index
-def table(entries, kind, columns):
-    head = "| " + " | ".join(c[0] for c in columns) + " |"
-    rule = "|" + "|".join("---" for _ in columns) + "|"
-    rows = [head, rule]
-    for e in entries:
-        if e["_kind"] != kind or e.get("doc_row") is False:
-            continue
-        # A cell may legitimately contain a '|' -- the Stokes entry quotes
-        # |theta/theta_exact - 1| -- and an unescaped one SPLITS THE CELL when
-        # the table renders, which is how main's committed index had a row whose
-        # last column broke in two. Escape it here so a fragment can write
-        # ordinary prose and still get a correct table.
-        rows.append("| " + " | ".join(str(e[c[1]]).replace("|", "\\|") for c in columns) + " |")
-    return "\n".join(rows)
-
-
-def index(entries):
-    with open(os.path.join(ROOT, INDEX_TEMPLATE), "r") as fh:
-        tpl = fh.read()
-    out = tpl.replace("{{validations}}", table(entries, "validation", (
-        ("case", "doc_case"), ("evidence tier", "doc_evidence"),
-        ("mode", "doc_mode"), ("result", "doc_result"))))
-    out = out.replace("{{verifications}}", table(entries, "verification", (
-        ("case", "doc_case"), ("what it pins", "doc_pins"),
-        ("mode", "doc_mode"), ("result", "doc_result"))))
-    out = out.replace("{{demos}}", table(entries, "demo", (
-        ("case", "doc_case"), ("what it shows", "doc_shows"),
-        ("why it is not a validation", "doc_not_validation"))))
-    left = re.findall(r"\{\{\w+\}\}", out)
-    if left:
-        raise SystemExit("unfilled placeholder(s) in %s: %s" % (INDEX_TEMPLATE, ", ".join(left)))
-    return BANNER + out
+def notrun(entries, mode):
+    """The gates in MODE that run.sh deliberately does not run, and why."""
+    return [e for e in entries
+            if in_mode(e, mode) and e.get("run_by_run_sh") is False]
 
 
 # ---------------------------------------------------------------------- main
 def selftest():
     """Assert the fallback parser agrees with tomllib on every real fragment."""
     if tomllib is None:
-        # python < 3.11 (macOS system python). The cross-check needs tomllib as
-        # the oracle, so it is skipped -- loudly -- rather than failed here; CI
-        # runs on a python that has it.
-        sys.stderr.write("validation/collect.py: NOTE: no tomllib on this python "
-                         "(%s), so the fallback TOML parser could not be "
-                         "cross-checked here; CI does that.\n"
-                         % ".".join(str(n) for n in sys.version_info[:3]))
-        return []
-    bad = []
+        return ["cannot self-test the fallback parser: this python has no "
+                "tomllib to compare it against. That is expected on the Mac "
+                "minis (system python 3.9); CI runs 3.12, where this check is "
+                "the point"]
+    errors = []
     for path in fragment_paths() + [os.path.join(ROOT, SET_FILE)]:
+        rel = os.path.relpath(path, ROOT)
         with open(path, "r") as fh:
             text = fh.read()
-        rel = os.path.relpath(path, ROOT)
+        ref = dict((k, v) for k, v in tomllib.loads(text).items()
+                   if k in KINDS or k == "set")
         try:
-            mine = mini_parse(text, rel)
+            got = mini_parse(text, rel, KINDS + ("set",))
         except TomlSubsetError as exc:
-            bad.append("%s: fallback parser cannot read this fragment: %s" % (rel, exc))
+            errors.append("%s: the python-3.9 fallback parser cannot read this "
+                          "fragment (%s), so validation/run.sh would drop its "
+                          "gates on the Mac minis" % (rel, exc))
             continue
-        if mine != tomllib.loads(text):
-            bad.append("%s: fallback parser disagrees with tomllib" % rel)
-    return bad
+        if got != ref:
+            detail = []
+            for k in sorted(set(list(got) + list(ref))):
+                g, r = got.get(k), ref.get(k)
+                if g == r:
+                    continue
+                if isinstance(g, list) and isinstance(r, list) and len(g) == len(r):
+                    for n, (a, b) in enumerate(zip(g, r)):
+                        for kk in sorted(set(list(a) + list(b))):
+                            if a.get(kk) != b.get(kk):
+                                detail.append("%s[%d].%s: %r != %r"
+                                              % (k, n, kk, a.get(kk), b.get(kk)))
+                else:
+                    detail.append("%s: %r != %r" % (k, g, r))
+            errors.append("%s: the fallback parser disagrees with tomllib: %s"
+                          % (rel, "; ".join(detail)[:800]))
+    return errors
+
+
+USAGE = "usage: collect.py {json|plan MODE|notrun MODE|check}"
 
 
 def main(argv):
-    cmd = argv[1] if len(argv) > 1 else "check"
+    if len(argv) < 2:
+        return die([USAGE])
+    cmd = argv[1]
     set_doc, entries, errors = collect()
-    if cmd == "plan":
-        if errors:
-            die(errors)
-        mode = argv[2] if len(argv) > 2 else "smoke"
-        if mode not in ("smoke", "full"):
-            raise SystemExit("plan: mode must be smoke or full, not %r" % mode)
-        for command, g in plan(entries, mode):
-            # order: ids \t kinds \t caps \t command  (tab-separated, one per line)
-            print("%s\t%s\t%s\t%s" % (",".join(g["ids"]), ",".join(g["kinds"]),
-                                      ",".join(g["caps"]), command))
-        return 0
-    if cmd == "excluded":
-        if errors:
-            die(errors)
-        mode = argv[2] if len(argv) > 2 else "smoke"
-        want = ("smoke",) if mode == "smoke" else ("smoke", "full")
-        for e in entries:
-            if (e["_kind"] != "demo" and e.get("mode") in want
-                    and e.get("run_by_run_sh") is False):
-                print("%s\t%s\t%s" % (e["id"], e["_kind"], e["expected_result"]))
-        return 0
-    if cmd == "json":
-        if errors:
-            die(errors)
-        print(json.dumps({"set": set_doc.get("set", {}), "entries": entries}, indent=2, sort_keys=True))
-        return 0
-    if cmd == "index":
-        if errors:
-            die(errors)
-        sys.stdout.write(index(entries))
-        return 0
-    if cmd == "write-index":
-        if errors:
-            die(errors)
-        with open(os.path.join(ROOT, INDEX_FILE), "w") as fh:
-            fh.write(index(entries))
-        sys.stderr.write("wrote %s from %d fragments\n" % (INDEX_FILE, len(fragment_paths())))
-        return 0
     if cmd == "check":
-        errors = list(errors) + selftest()
-        with open(os.path.join(ROOT, INDEX_FILE), "r") as fh:
-            committed = fh.read()
-        want = index(entries)
-        if committed != want:
-            import difflib
-            diff = "".join(difflib.unified_diff(committed.splitlines(True), want.splitlines(True),
-                                                INDEX_FILE + " (committed)", "(generated)"))
-            errors.append("%s is not what the fragments generate. Run\n"
-                          "    python3 validation/collect.py write-index\n"
-                          "and commit the result. Diff:\n%s" % (INDEX_FILE, diff))
+        errors = errors + selftest()
         if errors:
-            die(errors)
-        counts = {}
-        for e in entries:
-            counts[e["_kind"]] = counts.get(e["_kind"], 0) + 1
-        sys.stderr.write("OK: %d fragments, %s, index up to date\n" % (
-            len(fragment_paths()),
-            ", ".join("%d %ss" % (counts.get(k, 0), k) for k in KINDS)))
+            return die(errors)
+        counts = dict((k, sum(1 for e in entries if e["_kind"] == k))
+                      for k in KINDS)
+        print("OK: %d fragments, %d validations, %d verifications, %d demos"
+              % (len(fragment_paths()), counts["validation"],
+                 counts["verification"], counts["demo"]))
         return 0
-    raise SystemExit(__doc__.strip().splitlines()[0] + "\nusage: collect.py "
-                     "{json|plan MODE|index|write-index|check}")
+    if errors:
+        return die(errors)
+    if cmd == "json":
+        print(json.dumps({"set": set_doc.get("set", {}), "entries": entries},
+                         indent=2, sort_keys=True))
+        return 0
+    if cmd in ("plan", "notrun"):
+        if len(argv) < 3 or argv[2] not in ("smoke", "full"):
+            return die([USAGE])
+        mode = argv[2]
+        if cmd == "plan":
+            # TAB-separated, and run.sh reads it with `cut` rather than `read`,
+            # because a tab is IFS whitespace: `IFS=<tab> read a b c d`
+            # COLLAPSES an empty field, which on 2026-12-05 made every
+            # capability-free gate parse its own command as its capability list
+            # and report SKIPPED while run.sh still exited 0.
+            for command, g in plan(entries, mode):
+                print("%s\t%s\t%s\t%s" % (",".join(g["ids"]),
+                                          ",".join(g["kinds"]),
+                                          ",".join(g["caps"]),
+                                          command))
+        else:
+            for e in notrun(entries, mode):
+                outcome = str(e.get("expected_result", "see the entry"))
+                print("%s\t%s\t%s" % (e["id"], e["_kind"],
+                                      " ".join(outcome.split())))
+        return 0
+    return die(["unknown subcommand %r" % cmd, USAGE])
 
 
 def die(errors):
     for e in errors:
-        sys.stderr.write("validation/collect.py: %s\n" % e)
-    raise SystemExit(1)
+        sys.stderr.write("FATAL: %s\n" % e)
+    return 1
 
 
 if __name__ == "__main__":

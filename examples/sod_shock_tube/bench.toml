@@ -1,0 +1,27 @@
+# Registry fragment for examples/sod_shock_tube/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sod_shock_tube"
+
+[[row]]
+manifest_id = "sod_shock_tube"
+table = "demos"
+label = '''[sod_shock_tube](sod_shock_tube/README.md)'''
+col2 = '''end-to-end FIELD/CFD path and VTK output for the classic Sod problem'''
+col3 = '''no reference comparison, no verdict; the gate is `cargo test -p cfd_solver --test sod_exact_convergence`'''
+evidence = "none"
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[demo]]
+id = "sod_shock_tube"
+order = 280          # slot in the generated index; ties break by id
+requires_caps = []
+example = "sod_shock_tube"
+command = "cargo run --release -p dev_field_efvm --bin sod_shock_tube"
+role = "classic Sod shock tube end-to-end on FIELD; prints a sampled 1-D profile and writes sod_shock_tube.vtk"
+not_a_validation = "No exact Riemann solution is computed and no PASS/FAIL verdict is printed. An exact-Riemann gate for this case is proposed, not present."

@@ -1,0 +1,37 @@
+# Registry fragment for examples/isentropic_vortex/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "isentropic_vortex"
+
+[[row]]
+manifest_id = "isentropic_vortex"
+table = "validations"
+label = '''[isentropic_vortex](isentropic_vortex/README.md)'''
+col2 = '''analytical (Shu vortex, declarative path)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — fitted order 0.911'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "isentropic_vortex"
+order = 50          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "full"
+kind = "cargo-bin"
+example = "isentropic_vortex"
+command = "cargo run --release -p dev_field_efvm --bin isentropic_vortex -- examples/isentropic_vortex/config.toml"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, reached through the DECLARATIVE path: domain, mean flow, vortex strength, flux scheme, integrator, the refinement sequence and the design order all come from examples/isentropic_vortex/config.toml. Same exact solution and same physics as isentropic_vortex_convergence (identical L1 at the three shared resolutions), carried one grid further to N = 320."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160, 320",
+  "fitted order in [0.8, 1.2] (config design_order 1.0 +/- order_tol 0.2)",
+]
+measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 / 7.577411e-4 (orders 0.858, 0.919, 0.953); fitted 0.911 -> PASS"
+weakness = "Smooth, inviscid, serial, uniform mesh, like the vortex gates above. It adds little physics over the smoke test isentropic_vortex_convergence -- the same three L1 values to every printed digit -- so what it earns beyond that test is the N = 320 point (the order is still climbing: 0.858, 0.919, 0.953) and coverage of the TOML config path itself. It has no finest-grid error bound, only the order band, so a scheme that converged at rate 1 toward a wrong answer would still pass. ~2 min, hence full mode."

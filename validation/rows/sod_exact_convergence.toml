@@ -1,0 +1,34 @@
+# Registry fragment for a gate that is a cargo test with no
+# examples/ directory -- see tools/registry.py.
+
+[[row]]
+manifest_id = "sod_exact_convergence"
+table = "validations"
+label = '''`crates/cfd_solver/tests/sod_exact_convergence.rs`'''
+col2 = '''analytical (exact Riemann, Sod 1978 / Toro Ch. 4)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — L1 1.734e-2 / 1.071e-2 / 6.782e-3, each under 0.25/sqrt(N); wrong-gamma control correctly rejected'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "sod_exact_convergence"
+order = 40          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Sod (1978), J. Comput. Phys. 27:1-31, solved exactly: a self-contained Newton solve for the star-region pressure plus self-similar sampling (Toro, Riemann Solvers and Numerical Methods for Fluid Dynamics, 3rd ed., Ch. 4). The reference shares no flux, EOS-evaluation or time-integration path with the solver under test. Lives in crates/cfd_solver/tests/sod_exact_convergence.rs."
+checks = [
+  "every wave stays strictly inside the domain at t = 6e-4 s (rarefaction head x = 0.276, shock x = 0.832), so the transmissive ends never touch the scored interior",
+  "L1(rho) vs the exact profile decreases monotonically over N = 100, 200, 400",
+  "finest-pair L1 order >= 0.5 (contact smearing caps the blended rate near 0.66)",
+  "each grid clears its own resolution bound L1 < 0.25 / sqrt(N)",
+  "NEGATIVE CONTROL: the same solver at gamma = 1.67 must FAIL that bound at N = 200 and 400, and its error must not fall under refinement (model-error floor, not discretization error)",
+  "both runs conserve mass identically to round-off -- i.e. mass conservation cannot tell them apart, which is the point",
+]
+measured = "L1 1.733831e-2 / 1.070826e-2 / 6.782218e-3 (orders 0.695, 0.659); wrong-gamma control 2.525440e-2 > tol 1.767767e-2 at N=200 and 2.433553e-2 > 1.250000e-2 at N=400 -> PASS"
+weakness = "One fixed time on a 1-D tube with a first-order HLLC/Godunov path, so the L1 rate is contact-smearing-limited (~0.66) rather than 1.0. It gates shock/contact PLACEMENT and strength, not resolution of the contact. THIS is the Sod exact-Riemann gate in this repo -- the examples/sod_shock_tube and examples/config_driven binaries are demos and gate nothing."

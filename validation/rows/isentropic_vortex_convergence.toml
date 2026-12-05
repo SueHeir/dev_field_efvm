@@ -1,0 +1,32 @@
+# Registry fragment for a gate that is a cargo test with no
+# examples/ directory -- see tools/registry.py.
+
+[[row]]
+manifest_id = "isentropic_vortex_convergence"
+table = "validations"
+label = '''`crates/cfd_solver/tests/isentropic_vortex_convergence.rs`'''
+col2 = '''analytical (Shu vortex)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — fitted order 0.889, finest L1 1.467e-3'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "isentropic_vortex_convergence"
+order = 10          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1: the smooth isentropic vortex is an exact Euler solution that advects unchanged with the mean flow, so the error is known pointwise. First-order HLLC/Godunov path on a uniform mesh."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160",
+  "fitted order in [0.8, 1.2] (design 1.0 +/- 0.2)",
+  "finest-pair order >= 0.85",
+  "finest-grid L1 < 2.0e-3",
+]
+measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 (orders 0.858, 0.919); fitted 0.889 -> PASS"
+weakness = "Smooth and inviscid: it gates reconstruction and flux wiring in the smooth regime only. Shocks are gated separately by sod_exact_convergence, viscous walls by poiseuille_channel. Serial, uniform mesh."
