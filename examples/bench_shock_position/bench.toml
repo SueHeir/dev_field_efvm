@@ -1,0 +1,156 @@
+# Registry fragment for examples/bench_shock_position/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number below is read out of out/json/summary.json, which sweep.py
+# --plot reduces from the committed out/csv/*.csv and nothing else. The verdict
+# word is DECLARED rather than derived for the same reason bench_carbuncle's
+# is: this benchmark's recorded result is a deliberate FAIL spread over 97
+# gated points in two different problems plus a WITHHELD third part, and
+# re-deriving that one sentence here would mean reimplementing sweep.py's
+# reduction inside the index generator. Every count underneath it IS read from
+# summary.json, so the sentence cannot drift from the evidence without the
+# derived numbers contradicting it.
+
+[bench]
+name = "bench_shock_position"
+
+[[row]]
+manifest_id = "shock_position"
+table = "validations"
+label = '''[bench_shock_position](bench_shock_position/README.md)'''
+col2 = '''analytical + qualitative-structure (Kitamura, Roe & Ismail 2009 SSIII.A eps sweep) + published simulation (Kitamura et al. 2010 SSIII.B, 3% H deviation)'''
+col3 = '''full (318 gated points; part (c) WITHHELD)'''
+evidence = "json"
+result = '''{verdict} — (a) 1-D steady shock: {n_pass_a:.0f}/{n_cells_a:.0f} matrix cells PASS, {n_stable_a:.0f} stable, {n_nonphysical_a:.0f} non-physical; {n_eps_dep:.0f} of the 30 (scheme, M0) rows have stability that depends on eps at fixed M0, which is the paper's central claim reproduced. HLLC at first order PASSes all 50 of its cells; the MonotonizedCentral limiter accounts for 44 of the 54 non-physical cells and is the only limiter to break K-A1. The one Rusanov K-A1 FAIL is shown to be slow convergence, not the paper's oscillatory instability, by a 6x run-length rerun that converges ({res_long_min:.3f} orders vs {res_base_max:.3f} at the paper's budget) while the shock drift GROWS to {drift_long:.0f} cells of 50 — caught by K-A2. (b) total enthalpy: K-B1 {n_kb1_pass:.0f}/{n_kb1:.0f}, K-B2 {n_kb2_pass:.0f}/{n_kb2:.0f} ({n_kb2_unevaluable:.0f} not evaluable because MUSCL goes non-physical on the cylinder, as the merged bench_carbuncle already records). Worst first-order deviation {dev_worst:~.3e} vs band {dev_worst.band:~.2f} — {dev_over_paper:.1f}x the paper's 3%, and always inside the captured shock; restricted to cells downstream of the front it is {dev_down:~.3e}, {dev_down_over_paper:.1f}x the paper's figure. The paper's own footnote on the internal-state rule was checked, not assumed: {n_prim_compared:.0f} cells rerun with its alternative, {n_prim_disagree:.0f} disagreements. The eps-dependent column was reproduced byte-for-byte on mini-2 (aarch64-apple-darwin). (c) WITHHELD: {part_c_status_reason}'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL recorded, by design**"
+reason = """The recorded result is a FAIL across 97 of 318 gated points in two \
+different problems, plus a third part WITHHELD for a missing dependency. Part \
+(b)'s K-B1 fails in all 6 columns because this tier ships only \
+non-H-preserving fluxes, which is what part (b) exists to quantify; part (a)'s \
+FAILs are concentrated in one limiter and one low-Mach column, both diagnosed \
+in the README. sweep.py owns that aggregation; the index quotes it and reads \
+every count from summary.json."""
+
+# ── part (a) ────────────────────────────────────────────────────────────────
+
+[row.value.n_cells_a]
+file = "out/json/summary.json"
+path = "part_a.n_cells"
+gated = false
+
+[row.value.n_pass_a]
+file = "out/json/summary.json"
+path = "part_a.n_pass"
+gated = false
+
+[row.value.n_stable_a]
+file = "out/json/summary.json"
+path = "part_a.n_stable"
+gated = false
+
+[row.value.n_nonphysical_a]
+file = "out/json/summary.json"
+path = "part_a.n_nonphysical"
+gated = false
+
+# The headline positive finding: a (scheme, M0) row whose stability varies with
+# eps IS Kitamura 2009's one-dimensional mode. Counted by sweep.py, not by eye.
+[row.value.n_eps_dep]
+file = "out/json/summary.json"
+path = "part_a.n_eps_dependent_rows"
+gated = false
+
+# The 6x run-length diagnostic that separates slow convergence from instability.
+[row.value.res_long_min]
+file = "out/json/summary.json"
+path = "part_a_longrun.res_orders_min"
+gated = false
+
+[row.value.res_base_max]
+file = "out/json/summary.json"
+path = "part_a_longrun.baseline_res_orders_max"
+gated = false
+
+[row.value.drift_long]
+file = "out/json/summary.json"
+path = "part_a_longrun.drift_abs_max"
+gated = false
+
+# The paper's own footnote on the internal-state rule, checked rather than
+# taken on trust.
+[row.value.n_prim_compared]
+file = "out/json/summary.json"
+path = "part_a_primitive.n_compared"
+gated = false
+
+[row.value.n_prim_disagree]
+file = "out/json/summary.json"
+path = "part_a_primitive.n_state_disagreements"
+gated = false
+
+# ── part (b) ────────────────────────────────────────────────────────────────
+
+# THE one gated value in this row: K-B1's worst first-order H deviation against
+# the 5% band fixed in enthalpy_cylinder.rs's module docs before the first run.
+# It fails, which is the recorded result.
+[row.value.dev_worst]
+file = "out/json/summary.json"
+path = "part_b.dev_all_first_worst"
+band = "part_b.band_h1"
+cmp = "le"
+
+[row.value.dev_down]
+file = "out/json/summary.json"
+path = "part_b.dev_down_first_worst"
+gated = false
+
+[row.value.dev_over_paper]
+file = "out/json/summary.json"
+path = "part_b.dev_all_over_paper"
+gated = false
+
+[row.value.dev_down_over_paper]
+file = "out/json/summary.json"
+path = "part_b.dev_down_over_paper"
+gated = false
+
+[row.value.n_kb1]
+file = "out/json/summary.json"
+path = "part_b.n_K_B1"
+gated = false
+
+[row.value.n_kb1_pass]
+file = "out/json/summary.json"
+path = "part_b.n_K_B1_pass"
+gated = false
+
+[row.value.n_kb2]
+file = "out/json/summary.json"
+path = "part_b.n_K_B2"
+gated = false
+
+[row.value.n_kb2_pass]
+file = "out/json/summary.json"
+path = "part_b.n_K_B2_pass"
+gated = false
+
+[row.value.n_kb2_unevaluable]
+file = "out/json/summary.json"
+path = "part_b.n_K_B2_unevaluable"
+gated = false
+
+# ── part (c) ────────────────────────────────────────────────────────────────
+
+# A WITHHELD part must say WHY in the index, not just be absent, and the reason
+# must come from the run's own output file rather than be retyped here -- so a
+# successor who lands the isothermal wall BC and reruns sweep.py cannot leave a
+# stale excuse in the table.
+[row.quote.part_c_status_reason]
+file = "out/json/summary.json"
+text = "needs an isothermal / fixed-heat-flux viscous wall BC"
