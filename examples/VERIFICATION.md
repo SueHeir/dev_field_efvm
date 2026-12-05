@@ -302,6 +302,26 @@ that: first-order only — `MusclPlugin` is bounded to `CartesianMesh`, which
 is untested; and the forest is static, so no regrid or solution transfer is
 exercised.
 
+**The gate is step-size-independent, and that was tested by accident.** This
+branch was rebased onto a `main` that had meanwhile replaced
+`cfl_generic_system`'s signal-speed estimate — the forest CFL path this gate
+runs on — changing the time step it takes. The re-run moved every `final_time`
+on this gate by a factor of **1.1464187904740288** and left `max_rel_drift`
+**bit-identical** at `1.633901e-16`. The factor is the closed-form ratio of the
+two formulae on a cube,
+
+```text
+    3(|V| + a)  /  [(|u| + a) + (|v| + a) + (|w| + a)]
+        = (391.38 + 3a) / (211 + 3a) = 1.1464187904740069,   a = 340.2940 m/s
+```
+
+matching the measurement to 13 significant figures. So the 15 % larger step is
+fully accounted for by the intended change, and a free stream stays a free
+stream independently of `dt` — which is what an exact invariant should do, and
+is now evidence rather than an assumption. It also means this gate is insensitive
+to the CFL number and would not catch a stability regression; that is
+[`bench_cfl_consistency`](bench_cfl_consistency/)'s job.
+
 ### Discrete conservation in a closed box
 
 **Evidence tier: exact-invariant** for mass and energy; the momentum row is split
@@ -432,6 +452,8 @@ transmissive, not periodic, sides — for the reason given above.
 | re-run on the same rebase, 2026-12-05: free-stream + conservation + control, 57/57, 46 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
 | final confirmation re-run, 2026-12-05: all three, full sweep, 102/102, 2 min 31 s — regenerated CSVs and plots came back **byte-identical** to the committed ones (`git status` clean) | elizabeth-hpc (`build` queue, job 6653) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
 | final confirmation re-run, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
+| re-run after rebase onto `main` tip `9f27474` (lands the `cfl_generic_system` change above), 2026-12-05: all three, full sweep, 102/102, 2 min 25 s | elizabeth-hpc (`build` queue, job 6717) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| re-run on the same rebase, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 70/70, 52 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
 
 The gates that need p4est or `mpirun` are **Linux-only on this fleet** — neither
 Mac mini has p4est installed — so the AMR and rank-invariance results have no
