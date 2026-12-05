@@ -101,7 +101,6 @@ use field_core::{
     UniformMeshConfig, Vec3,
 };
 use grass_app::prelude::*;
-use std::time::Instant;
 
 const R_GAS: f64 = 287.058; // matches IdealGas::air()
 
@@ -131,14 +130,13 @@ impl Scheme {
     }
 }
 
-fn arg(name: &str, default: &str) -> String {
-    let args: Vec<String> = std::env::args().collect();
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1))
-        .cloned()
-        .unwrap_or_else(|| default.to_string())
-}
+// The crash-safety mechanics — argument parsing, the hard per-case wall clock,
+// the WITHHELD-never-PASS verdict, the atomic per-case JSON write, and the
+// host/target stamp — are shared with every other benchmark in this repo.
+// See examples/_sweeplib/case_runner.rs for why each one exists.
+#[path = "../_sweeplib/case_runner.rs"]
+mod case_runner;
+use case_runner::{arg, host, target, write_case_json, Stop, WallCap};
 
 /// Rayleigh pitot formula: total pressure behind a normal shock at `M`,
 /// normalised by the freestream static pressure.
@@ -196,6 +194,14 @@ fn main() {
     // case that hits it stops where it is and records stop_reason = "wall_clock".
     // It is never reported as a PASS on a short run. 0 disables the cap.
     let max_seconds: f64 = arg("--max-seconds", "1800").parse().expect("--max-seconds");
+
+    // STATUS line FIRST, before any compute. See quirk_duct.rs and
+    // examples/_sweeplib/case_runner.rs for why this is the first thing a case
+    // prints.
+    case_runner::status_start(
+        &format!("cylinder:{}", arg("--flux", "hllc")),
+        &format!("mach={mach} cells_per_d={n} steps={steps} cap={max_seconds}s"),
+    );
 
     // ── Geometry and grid ───────────────────────────────────────────────────
     let d = 1.0_f64;
@@ -314,19 +320,16 @@ fn main() {
     let mut resid: Vec<(u64, f64)> = Vec::new();
     let mut nonphysical_at: Option<u64> = None;
     let mut last_step = 0u64;
-    let t0 = Instant::now();
-    let mut stop_reason = "steps_complete";
+    // Cap and stop-reason both come from _sweeplib; see quirk_duct.rs.
+    let cap = WallCap::start(max_seconds);
+    let mut stop = Stop::Complete;
     loop {
         let step = app.get_resource_ref::<SolverState>().unwrap().step;
         if step >= steps {
             break;
         }
-        if max_seconds > 0.0 && t0.elapsed().as_secs_f64() >= max_seconds {
-            stop_reason = "wall_clock";
-            println!(
-                "# HARD WALL CLOCK hit at {:.1} s after {step} of {steps} steps; diagnosing the state as it stands",
-                t0.elapsed().as_secs_f64()
-            );
+        if let Some(s) = cap.trip(step, steps) {
+            stop = s;
             break;
         }
         app.run();
@@ -581,14 +584,10 @@ fn main() {
     // wall clock cut the run short is **not** a PASS — the instability may still
     // be growing. That case is recorded as INCOMPLETE. Neither branch moves a
     // band.
-    let verdict = if grade < 2 {
-        "FAIL"
-    } else if stop_reason == "steps_complete" {
-        "PASS"
-    } else {
-        "INCOMPLETE"
-    };
-    let wall = t0.elapsed().as_secs_f64();
+    let verdict = case_runner::verdict(grade < 2, stop);
+    let stop_reason = stop.key();
+    let timing = case_runner::timing(cap.elapsed(), last_step, (ni * nj) as u64);
+    let wall = timing.wall_seconds;
     println!(
         "CYL_RESULT: {verdict}  flux={}  mach={mach}  cells_per_d={n}  N={nonmono:.5}  P={protrusion:.3}  grade={grade}  asym={asym:.3}  resid_orders={orders:.2}  standoff={}  steps_done={last_step}/{steps}  stop_reason={stop_reason}  wall_s={wall:.1}",
         scheme.label(),
@@ -615,10 +614,10 @@ fn main() {
         j.push_str(&format!("  \"verdict\": \"{verdict}\",\n"));
         j.push_str(&format!("  \"grade\": {grade},\n"));
         j.push_str(&format!("  \"stop_reason\": \"{stop_reason}\",\n"));
-        j.push_str(&format!("  \"wall_seconds\": {wall:.3},\n"));
+        // See quirk_duct.rs: one shared timing block across benchmarks.
+        j.push_str(&timing.json_fields());
         j.push_str(&format!("  \"max_seconds\": {max_seconds},\n"));
         j.push_str(&format!("  \"steps_requested\": {steps},\n"));
-        j.push_str(&format!("  \"steps_done\": {last_step},\n"));
         j.push_str(&format!("  \"nx\": {ni}, \"ny\": {nj}, \"dx\": {dx:.9e},\n"));
         j.push_str(&format!("  \"radius\": {radius},\n"));
         j.push_str(&format!("  \"gamma\": {gamma}, \"cfl\": {cfl},\n"));
@@ -649,11 +648,11 @@ fn main() {
         ));
         j.push_str(&format!(
             "  \"host\": \"{}\",\n",
-            std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into())
+            host()
         ));
         j.push_str(&format!(
             "  \"target\": \"{}\",\n",
-            std::env::var("CARB_TARGET").unwrap_or_else(|_| std::env::consts::ARCH.to_string())
+            target()
         ));
         // Stagnation line: x, p/p_inf, rho/rho_inf
         j.push_str("  \"stagline\": [");
@@ -705,12 +704,19 @@ fn main() {
             }
         }
         j.push_str("]\n}\n");
-        if let Some(dir) = std::path::Path::new(&json_path).parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        std::fs::write(&json_path, j).unwrap_or_else(|e| panic!("cannot write {json_path}: {e}"));
-        println!("# wrote {json_path}");
+        // Temp file + rename(2); see quirk_duct.rs.
+        let written = write_case_json(&json_path, &j);
+        println!("# wrote {}", written.display());
     }
+    case_runner::status_done(
+        &format!("cylinder:{}", arg("--flux", "hllc")),
+        verdict,
+        stop,
+        &format!(
+            "mach={mach} cells_per_d={n} grade={grade} N={nonmono:.5} P={protrusion:.3} \
+             steps_done={last_step}/{steps} wall_s={wall:.1}"
+        ),
+    );
     // A FAIL is a recorded result, not a harness error: exit 0 so the sweep
     // collects every point.
 }

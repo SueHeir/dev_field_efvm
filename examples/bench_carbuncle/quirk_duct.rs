@@ -107,7 +107,6 @@ use field_core::{
 };
 use grass_app::prelude::*;
 use std::sync::Arc;
-use std::time::Instant;
 
 const R_GAS: f64 = 287.058; // matches IdealGas::air()
 
@@ -680,14 +679,13 @@ impl Scheme {
     }
 }
 
-fn arg(name: &str, default: &str) -> String {
-    let args: Vec<String> = std::env::args().collect();
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1))
-        .cloned()
-        .unwrap_or_else(|| default.to_string())
-}
+// The crash-safety mechanics — argument parsing, the hard per-case wall clock,
+// the WITHHELD-never-PASS verdict, the atomic per-case JSON write, and the
+// host/target stamp — are shared with every other benchmark in this repo.
+// See examples/_sweeplib/case_runner.rs for why each one exists.
+#[path = "../_sweeplib/case_runner.rs"]
+mod case_runner;
+use case_runner::{arg, host, target, write_case_json, Stop, WallCap};
 
 fn main() {
     // ── Quirk §2.6 set-up ───────────────────────────────────────────────────
@@ -710,6 +708,16 @@ fn main() {
     let max_seconds: f64 = arg("--max-seconds", "1800").parse().expect("--max-seconds");
     let scheme = Scheme::parse(&arg("--flux", "hllc")).expect(
         "--flux must be one of: rusanov | hllc | hllc_textbook | muscl_hllc",
+    );
+
+    // STATUS line FIRST, before any compute and before the mesh exists. A log
+    // truncated by a kill still names the case that was in flight, so the
+    // fleet's "no STATUS line; timed out or crashed" can only ever mean "died
+    // before it started" — a different and much rarer bug than "died somewhere
+    // in a matrix of 17 cases".
+    case_runner::status_start(
+        &format!("quirk_duct:{}", arg("--flux", "hllc")),
+        &format!("nx={ni} ny={nj} eps={eps:e} steps={steps} cap={max_seconds}s"),
     );
 
     // Pre-shock gas at rest, scaled so a1 = 1 (⇒ shock speed W = Ms exactly, and
@@ -820,8 +828,10 @@ fn main() {
     let mut dmax_at: (u64, f64) = (0, 0.0);
     let mut frozen = false;
     let mut nonphysical_at: Option<u64> = None;
-    let t0 = Instant::now();
-    let mut stop_reason = "steps_complete";
+    // Cap and stop-reason both come from _sweeplib, so this benchmark cannot
+    // drift from the spelling every other benchmark's JSON uses.
+    let cap = WallCap::start(max_seconds);
+    let mut stop = Stop::Complete;
     let mut steps_done = 0u64;
 
     loop {
@@ -829,12 +839,8 @@ fn main() {
         if step >= steps {
             break;
         }
-        if max_seconds > 0.0 && t0.elapsed().as_secs_f64() >= max_seconds {
-            stop_reason = "wall_clock";
-            println!(
-                "# HARD WALL CLOCK hit at {:.1} s after {step} of {steps} steps; stopping here",
-                t0.elapsed().as_secs_f64()
-            );
+        if let Some(s) = cap.trip(step, steps) {
+            stop = s;
             break;
         }
         app.run();
@@ -926,14 +932,10 @@ fn main() {
     // asked the question for long enough. It is recorded as INCOMPLETE, which is
     // neither a pass nor a widened band.
     let breached = dmax > band || nonphysical_at.is_some();
-    let verdict = if breached {
-        "FAIL"
-    } else if stop_reason == "steps_complete" {
-        "PASS"
-    } else {
-        "INCOMPLETE"
-    };
-    let wall = t0.elapsed().as_secs_f64();
+    let verdict = case_runner::verdict(breached, stop);
+    let stop_reason = stop.key();
+    let timing = case_runner::timing(cap.elapsed(), steps_done, (ni * nj) as u64);
+    let wall = timing.wall_seconds;
     println!(
         "QUIRK_RESULT: {verdict}  flux={}  Dmax={dmax:.6e}  band={band:e}  steps_done={steps_done}/{steps}  stop_reason={stop_reason}  wall_s={wall:.1}  nonphysical={}",
         scheme.label(),
@@ -953,10 +955,12 @@ fn main() {
         j.push_str(&format!("  \"flux_key\": \"{}\",\n", arg("--flux", "hllc")));
         j.push_str(&format!("  \"verdict\": \"{verdict}\",\n"));
         j.push_str(&format!("  \"stop_reason\": \"{stop_reason}\",\n"));
-        j.push_str(&format!("  \"wall_seconds\": {wall:.3},\n"));
+        // wall_seconds / steps_done / cells / us_per_step / us_per_cell_step,
+        // emitted identically by every benchmark, so `sweep.py --anchor` can
+        // cost a matrix from any one measured case.
+        j.push_str(&timing.json_fields());
         j.push_str(&format!("  \"max_seconds\": {max_seconds},\n"));
         j.push_str(&format!("  \"steps_requested\": {steps},\n"));
-        j.push_str(&format!("  \"steps_done\": {steps_done},\n"));
         j.push_str(&format!("  \"nx\": {ni}, \"ny\": {nj},\n"));
         j.push_str(&format!("  \"eps\": {eps:e},\n"));
         j.push_str(&format!("  \"ms\": {ms}, \"gamma\": {gamma},\n"));
@@ -974,11 +978,11 @@ fn main() {
         j.push_str(&format!("  \"gate_frozen\": {frozen},\n"));
         j.push_str(&format!(
             "  \"host\": \"{}\",\n",
-            std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into())
+            host()
         ));
         j.push_str(&format!(
             "  \"target\": \"{}\",\n",
-            std::env::var("CARB_TARGET").unwrap_or_else(|_| std::env::consts::ARCH.to_string())
+            target()
         ));
         j.push_str("  \"series\": [\n");
         for (k, s) in samples.iter().enumerate() {
@@ -993,12 +997,20 @@ fn main() {
             ));
         }
         j.push_str("  ]\n}\n");
-        if let Some(dir) = std::path::Path::new(&json_path).parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        std::fs::write(&json_path, j).unwrap_or_else(|e| panic!("cannot write {json_path}: {e}"));
-        println!("# wrote {json_path}");
+        // Temp file + rename(2), so a reader — the --plot stage, or
+        // `mac-run --pull` racing a kill — sees either nothing or the whole
+        // record, never a truncated one.
+        let written = write_case_json(&json_path, &j);
+        println!("# wrote {}", written.display());
     }
+    case_runner::status_done(
+        &format!("quirk_duct:{}", arg("--flux", "hllc")),
+        verdict,
+        stop,
+        &format!(
+            "dmax={dmax:.6e} band={band:e} steps_done={steps_done}/{steps} wall_s={wall:.1}"
+        ),
+    );
     // The sweep driver reads the JSON; a FAIL here is a recorded result, not a
     // harness error, so the process still exits 0.
 }
