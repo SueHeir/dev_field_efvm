@@ -221,6 +221,22 @@ def ladder_metrics(cases):
     return out
 
 
+def lsq_order(dxs, errs):
+    """Least-squares slope of log(err) against log(dx) over every rung given."""
+    lx = [math.log(d) for d in dxs]
+    ly = [math.log(abs(e)) for e in errs]
+    n = len(lx)
+    mx, my = sum(lx) / n, sum(ly) / n
+    den = sum((a - mx) ** 2 for a in lx)
+    return sum((a - mx) * (b - my) for a, b in zip(lx, ly)) / den
+
+
+def pairwise_orders(dxs, errs):
+    """Observed order between each consecutive pair of rungs, coarse -> fine."""
+    return [math.log(abs(errs[i]) / abs(errs[i + 1])) / math.log(dxs[i] / dxs[i + 1])
+            for i in range(len(errs) - 1)]
+
+
 def judge_ladder(v, cases):
     m = ladder_metrics(cases)
     if len(m) < len(LADDER):
@@ -246,6 +262,23 @@ def judge_ladder(v, cases):
 
 
 # ── plots ────────────────────────────────────────────────────────────────────
+
+def _ds_cv(p_meas, rho_meas, gamma):
+    """|ds/cv| = ln[(p/p1)/(rho/rho1)^gamma], or None if the run left a null here."""
+    if p_meas is None or rho_meas is None:
+        return None
+    try:
+        if p_meas <= 0.0 or rho_meas <= 0.0:
+            return None
+        return math.log(p_meas / rho_meas ** gamma)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _finite_hist(h):
+    """Residual history with the null tail of a non-physical run dropped."""
+    return [r for r in h if r[0] is not None and r[3] is not None]
+
 
 def make_plots(cases, ladder):
     import matplotlib
@@ -326,24 +359,33 @@ def make_plots(cases, ladder):
         for name, col, c in series:
             y = [r[col] for r in ladder]
             a1.loglog(dxs, y, "o-", color=c, label=name)
-            p = math.log(y[0] / y[-1]) / math.log(dxs[0] / dxs[-1])
-            a1.loglog(dxs, [y[-1] * (d / dxs[-1]) ** p for d in dxs], "--", color=c, alpha=0.5,
-                      label=f"  fitted order {p:.2f}")
+            pall = lsq_order(dxs, y)
+            pfin = pairwise_orders(dxs, y)[-1]
+            a1.loglog(dxs, [y[-1] * (d / dxs[-1]) ** pall for d in dxs], "--", color=c,
+                      alpha=0.5, label=f"  all 4 rungs: p={pall:.2f}")
+            a1.loglog(dxs[-2:], [y[-1] * (d / dxs[-1]) ** pfin for d in dxs[-2:]], "-",
+                      color=c, lw=3.0, alpha=0.9,
+                      label=f"  two finest: p={pfin:.2f}")
         a1.loglog(dxs, [ladder[-1][3] * (d / dxs[-1]) for d in dxs], "k:", alpha=0.6,
-                  label="first order")
+                  label="first order (reference slope)")
         a1.set_xlabel("$\\Delta x / L_x$")
         a1.set_ylabel("angle error [deg]")
-        a1.set_title("Characteristic angles are grid-converged before being gated\n"
-                     f"({LADDER[0]} -> {LADDER[-1]}, $M_1$=3, " r"$\theta$=20$^\circ$)")
+        a1.set_title("Characteristic angles: FIRST ORDER once asymptotic.\n"
+                     "The sub-first-order 4-rung fit is the "
+                     f"$n_x$={ladder[0][1]} rung, not the method "
+                     r"($M_1$=3, $\theta$=20$^\circ$)")
         a1.legend(fontsize=8)
         a1.grid(which="both", alpha=0.3)
         for name, col, c in (("ray $M$ rms", 5, "tab:green"),
                              ("entropy fan rms $|\\Delta s/c_v|$", 6, "tab:purple")):
             y = [r[col] for r in ladder]
             a2.loglog(dxs, y, "o-", color=c, label=name)
-            p = math.log(y[0] / y[-1]) / math.log(dxs[0] / dxs[-1])
-            a2.loglog(dxs, [y[-1] * (d / dxs[-1]) ** p for d in dxs], "--", color=c, alpha=0.5,
-                      label=f"  fitted order {p:.2f}")
+            pall = lsq_order(dxs, y)
+            pfin = pairwise_orders(dxs, y)[-1]
+            a2.loglog(dxs, [y[-1] * (d / dxs[-1]) ** pall for d in dxs], "--", color=c,
+                      alpha=0.5, label=f"  all 4 rungs: p={pall:.2f}")
+            a2.loglog(dxs[-2:], [y[-1] * (d / dxs[-1]) ** pfin for d in dxs[-2:]], "-",
+                      color=c, lw=3.0, alpha=0.9, label=f"  two finest: p={pfin:.2f}")
         a2.set_xlabel("$\\Delta x / L_x$")
         a2.set_ylabel("relative error")
         a2.set_title("Mach number through the fan, and the spurious entropy")
@@ -358,10 +400,18 @@ def make_plots(cases, ladder):
     for lab in matrix:
         d = cases[lab]
         prof = d["phi_profile"]
-        xi = [r[1] for r in prof]
-        ds = [math.log(r[2] / r[4] ** d["gamma"]) for r in prof]
-        ax.plot(xi, ds, "-o", ms=3, label=f"{lab} ($M_1$={d['mach']:g}, "
-                                          f"{d['theta_deg']:g}" + r"$^\circ$)")
+        # A run that went non-physical writes null for the bins it poisoned
+        # (m5_t20: 3 of 314, all in the near-wall downstream window). Leave a
+        # gap there rather than dropping the curve or inventing a value.
+        xi, ds = [], []
+        for r in prof:
+            xi.append(r[1])
+            ds.append(_ds_cv(r[2], r[4], d["gamma"]))
+        n_gap = sum(1 for v in ds if v is None)
+        tag = f"{lab} ($M_1$={d['mach']:g}, " + f"{d['theta_deg']:g}" + r"$^\circ$)"
+        if n_gap:
+            tag += f" [{n_gap} non-physical bin(s) omitted]"
+        ax.plot(xi, ds, "-o", ms=3, label=tag)
     ax.axvline(0.0, color="0.6", ls="--")
     ax.axvline(1.0, color="0.6", ls="--")
     ax.axhline(0.0, color="k", lw=1)
@@ -427,8 +477,11 @@ def make_plots(cases, ladder):
             tag = "WITHHELD (MC)" if lab in WITHHELD else DIAGNOSTIC_NOTE[lab].split(",")[-1]
             a1.plot([r[1] for r in prof], [r[2] for r in prof], "o-", ms=3,
                     label=f"{lab}: {tag}\n  stop={d['run']['stop_reason']}")
-            a2.semilogy([r[0] for r in d["residual_history"]],
-                        [r[3] for r in d["residual_history"]], "-", lw=1.4, label=lab)
+            hh = _finite_hist(d["residual_history"])
+            a2.semilogy([r[0] for r in hh], [r[3] for r in hh], "-", lw=1.4,
+                        label=f"{lab} ({d['run']['stop_reason']})")
+            if d["run"]["stop_reason"] == "nonphysical" and hh:
+                a2.plot(hh[-1][0], hh[-1][3], "rx", ms=11, mew=2.5)
         for ax in (a1, a2):
             ax.grid(alpha=0.3)
             ax.legend(fontsize=7)
@@ -450,7 +503,7 @@ def make_plots(cases, ladder):
     # 7. residual histories.
     fig, ax = plt.subplots(figsize=(9, 5))
     for lab in sorted(cases):
-        h = cases[lab]["residual_history"]
+        h = _finite_hist(cases[lab]["residual_history"])
         ax.semilogy([r[0] for r in h], [r[3] for r in h], "-", lw=1.2, label=lab)
     ax.axhline(MATRIX["resid"], color="k", ls="--", lw=1.5, label="gate $10^{-3}$")
     ax.axhline(1.0e-4, color="0.5", ls=":", lw=1.5, label="stop target $10^{-4}$")
