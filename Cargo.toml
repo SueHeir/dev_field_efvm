@@ -45,7 +45,14 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 #
 # To develop against a local FIELD or GRASS, override the git source *without*
 # editing this file, with a `[patch]` in `.cargo/config.toml` (git-ignored) that
-# patches BOTH repos to paths, so the single-copy invariant still holds.
+# patches BOTH repos to paths, so the single-copy invariant still holds. Note that
+# `../field` is only safe if that checkout takes GRASS by git URL as FIELD main
+# now does; a path-dep-vintage FIELD checkout reintroduces the duplicate. Check
+# your patched graph with
+#
+#     cargo metadata --format-version 1 | python3 -I ci/assert-single-copy.py
+#
+# which is the same assertion CI runs (once per feature set) on every push.
 #
 # The exact FIELD and GRASS commits are pinned in Cargo.lock, and they move
 # together: `cargo update -p field_core` on its own fails, because FIELD and this

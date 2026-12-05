@@ -141,8 +141,15 @@ Pure constitutive + discretization physics as GRASS plugins, riding FIELD:
   being GRASS-native.
 - **Bundle:** `CfdDefaultPlugins` = FIELD infra + the physics plugins, TOML-selected.
 
-Dependency conventions (copy DIRT exactly): FIELD as git submodule + `[patch]` path deps
-to the local `field/` checkout; `dirt-mpi`/`dirt-dev-gpu`-style variant branches later.
+Dependency conventions: FIELD and GRASS by **git URL** in `workspace.dependencies`,
+with the exact commits pinned in `Cargo.lock`, so a fresh clone builds with no sibling
+checkouts. (This supersedes the original plan of "copy DIRT exactly: FIELD as a git
+submodule + `[patch]` path deps to the local `field/` checkout". There is no submodule
+and no committed `[patch]`: a path dep to a sibling FIELD whose own GRASS deps are path
+deps is precisely what puts two GRASS copies in the graph and produces the E0308
+`ScheduleSet`/`CommBackend` wall. Local overrides go in a git-ignored
+`.cargo/config.toml` instead -- see README "Pinning FIELD And GRASS".)
+`dirt-mpi`/`dirt-dev-gpu`-style variant branches later.
 
 ---
 

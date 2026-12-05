@@ -66,22 +66,40 @@ jobs:
       # distinct `MeshScheduleSet` / `ScheduleSet` / `CommBackend` types that
       # share a name and do not unify, which reads as a FIELD API break and is
       # not one (28 E0308s across cfd_solver, cfd_ibm and cfd_boundary, measured
-      # 2026-12-05). Cargo.lock lists one `[[package]]` per distinct copy, so
-      # counting name entries catches it before the compiler has to.
-      - name: Assert exactly one GRASS and one FIELD in the dependency graph
+      # 2026-12-05).
+      #
+      # Asserted against `cargo metadata` -- the graph cargo actually resolves --
+      # rather than by grepping Cargo.lock, for two reasons the lock cannot cover:
+      #
+      #   * The crate set is *discovered*, not hard-coded. The previous grep named
+      #     nine crates and `grass_multi` was not one of them, so a tenth GRASS
+      #     crate sat in the graph unguarded; and a crate renamed upstream would
+      #     have made the grep fail with a count of zero, a false red that invites
+      #     someone to delete the check rather than fix it.
+      #   * It is checked once per feature set. `field_p4est` only enters the
+      #     graph under `mpi_backend`, so the serial pass cannot see it.
+      #
+      # The script also prints both conflicting sources when it fires, so the
+      # diagnosis is in the CI log instead of needing to be re-derived.
+      # `set -o pipefail` is load-bearing: without it a pipeline reports only the
+      # last command's status, so a failing `cargo metadata` would be judged by
+      # python's exit code. (The script returns 2 on empty/invalid stdin, so it
+      # would still fail -- but on the wrong reason, and that is how a false
+      # "success" gets manufactured.)
+      - name: Assert exactly one GRASS and one FIELD (serial graph)
         working-directory: dev_field_efvm
         run: |
-          fail=0
-          for c in grass_app grass_scheduler grass_derive grass_io grass_mpi \
-                   field_core field_derive field_amr field_p4est; do
-            n=$(grep -c "^name = \"$c\"$" Cargo.lock || true)
-            echo "$c: $n copy/copies in Cargo.lock"
-            if [ "$n" -ne 1 ]; then
-              echo "::error::$c appears $n times in Cargo.lock; expected exactly 1"
-              fail=1
-            fi
-          done
-          exit $fail
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 \
+            | python3 -I ci/assert-single-copy.py "serial graph"
+
+      - name: Assert exactly one GRASS and one FIELD (mpi_backend graph)
+        working-directory: dev_field_efvm
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 \
+              --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend \
+            | python3 -I ci/assert-single-copy.py "mpi_backend graph"
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm

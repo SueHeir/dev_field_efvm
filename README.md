@@ -197,9 +197,10 @@ path deps (FIELD used to be written that way, and a stale local clone still is):
 FIELD then resolves GRASS through a path source while this workspace resolves it
 through the git source, and cargo keeps both. **It reads like a FIELD API break
 and is not one** — no `MeshScheduleSet` variant or `add_update_system` signature
-changed. CI asserts the invariant directly ("Assert exactly one GRASS and one
-FIELD in the dependency graph") so a future reader does not have to re-diagnose
-it.
+changed. CI asserts the invariant directly, once per feature set
+("Assert exactly one GRASS and one FIELD (serial graph)" and "(mpi_backend
+graph)", driven by `ci/assert-single-copy.py`), so a future reader does not have
+to re-diagnose it.
 
 If you need to develop against a local FIELD or GRASS, do it with a `[patch]` in
 a git-ignored `.cargo/config.toml`, and patch **both** repos to paths so the
@@ -217,6 +218,34 @@ grass_scheduler = { path = "../grass/crates/grass_scheduler" }
 grass_derive    = { path = "../grass/crates/grass_derive" }
 grass_mpi       = { path = "../grass/crates/grass_mpi" }
 grass_io        = { path = "../grass/crates/grass_io" }
+```
+
+(`grass_multi` needs no entry even though it is in the graph: it is a workspace
+member of the patched GRASS checkout, so it resolves from the path source along
+with the rest. Verified 2026-12-05 — the recipe above gives a single-copy graph.)
+
+### The Two Sibling Layouts
+
+The trap in that recipe is that `../field` and `../grass` mean *whatever those
+checkouts happen to contain*, and FIELD has had **two different layouts** for its
+own GRASS dependency. FIELD `origin/main` (`8732e02`) takes GRASS by **git URL**,
+the same URL this workspace uses, so patching `field_*` to such a checkout keeps
+the graph single-copy. Older FIELD took GRASS by **path dep** (`../grass/crates/...`),
+and a checkout at that vintage resolves GRASS through its own sibling directory
+instead — which is the duplicate-GRASS graph and the E0308 wall above. This is not
+hypothetical: on this box the shared checkout `~/projects/field` was still at
+`0d20256` with path-dep GRASS on 2026-12-05, while `~/projects/field`'s own
+`origin/main` had already moved to the git-URL layout, and `~/projects/grass` was
+sitting on a feature branch rather than `main`. So before trusting a `[patch]`,
+check what the sibling actually is — `git -C ../field rev-parse HEAD` and
+`grep grass ../field/Cargo.toml` — and then let CI's single-copy assertion
+(below) confirm the graph rather than assuming it.
+
+You can run that same assertion locally against your patched graph, which is the
+point of checking `cargo metadata` instead of the committed lock:
+
+```bash
+cargo metadata --format-version 1 | python3 -I ci/assert-single-copy.py "my graph"
 ```
 
 ### Moving the pins forward
