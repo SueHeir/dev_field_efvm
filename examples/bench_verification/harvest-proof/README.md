@@ -55,7 +55,8 @@ repo.
 |---|---|
 | `BEFORE-AFTER-2026-12-05.txt` | the comparator's output against the authoring base `3d62e40`: 19 CSVs and 15 transcripts, all IDENTICAL, all exit codes identical |
 | `POST-REBASE-d642334.txt` | the same comparison re-run against the rebased merge base `d642334` (which added `crates/cfd_steady`): 19 CSVs, 15 transcripts and both exit-code files, all IDENTICAL |
-| `POST-REBASE-8b1269a.txt` | the same comparison re-run a second time against `main` tip `8b1269a` (which landed `cfd_solver::time_target`, AUSM+-up and the deletion of `SolverConfig::muscl`): 19 CSVs, 14 Linux transcripts and both exit-code files, all IDENTICAL |
+| `POST-REBASE-8b1269a.txt` | the same comparison re-run a second time against `main` tip `8b1269a` (which landed `cfd_solver::time_target`, AUSM+-up and the deletion of `SolverConfig::muscl`): 19 CSVs, 15 transcripts and both exit-code files, all IDENTICAL, comparator exit 0 |
+| `mac-mini-2-{before,after}-gate-transcript-8b1269a.log` | the three default-feature gates on `mini-2` (`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin, rustc 1.100.1) at the `8b1269a` base, both passes pinned to the same host. 111 and 112 raw lines; the 98 lines the comparator keeps are identical line for line including `rustc -V`, and all three exit codes are 0 on both sides. The raw difference is cargo build chatter and `mac-run`'s wall-clock line. **No timing here is a performance number.** |
 | `compare_before_after.py` | the comparator. Diffs the `{:.17e}` CSVs, the stdout transcripts and the exit-code files |
 | `run_default_gates.sh` | builds and runs `freestream-uniform`, `conservation`, `conservation-control` |
 | `run_mpi_gates.sh` | builds with `mpi_backend` and runs `freestream-amr`, `vortex-ranks`, `p4est_multirank`, `restart_determinism` at np = 1, 2, 4 |

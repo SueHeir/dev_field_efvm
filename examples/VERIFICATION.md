@@ -1214,8 +1214,8 @@ these gates unchanged.
 **Re-verified a second time after rebasing onto `main` tip `8b1269a`**, which
 landed `cfd_solver::time_target`, AUSM+-up, the `bench_amr_interface_order` gate
 and the deletion of `SolverConfig::muscl`. Base against branch, re-run from a
-`git clone --local` of `8b1269a`: **19 CSVs, 14 Linux transcripts and both
-exit-code files all IDENTICAL** —
+`git clone --local` of `8b1269a`: **19 CSVs, 15 transcripts and both exit-code
+files all IDENTICAL**, comparator exit 0 —
 [`harvest-proof/POST-REBASE-8b1269a.txt`](bench_verification/harvest-proof/POST-REBASE-8b1269a.txt).
 All **14 gate invocations** (3 default-feature, 11 `mpi_backend` across
 np = 1, 2, 4) and both cargo builds exited 0 on each tree — 16 exit codes per
@@ -1223,6 +1223,26 @@ side, 32 in all, each captured with `cmd; echo "rc=$?"` straight into a file
 rather than through a pipe. So `main` moving `d642334` → `8b1269a` likewise
 left every number in these gates unchanged, and the harvest is still bit-exact
 on top of it.
+
+On the Mac side of that re-run the three default-feature gates were run before
+and after on **`mini-2`** (`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin, rustc
+1.100.1) — both passes pinned to the *same* host, because the transcript carries
+`rustc -V` and two different Macs would read as a difference. Their **98 compared
+gate lines are identical line for line**, `rustc -V` included, with all three
+`EXITCODE … = 0` on both sides —
+[`mac-mini-2-before-gate-transcript-8b1269a.log`](bench_verification/harvest-proof/mac-mini-2-before-gate-transcript-8b1269a.log)
+and [`…-after-…`](bench_verification/harvest-proof/mac-mini-2-after-gate-transcript-8b1269a.log).
+The raw logs are 111 and 112 lines; that difference is cargo's own
+`Compiling`/`Finished` chatter and `mac-run`'s wall-clock line, which the
+comparator drops for the reasons listed in
+[`harvest-proof/README.md`](bench_verification/harvest-proof/README.md). The
+after run rebuilt more crates, and **that is not a performance number**.
+Separately, `cargo test --release --workspace` on **`mini-1`** at this branch's
+tip is **241 passed, 0 failed across 57 test binaries, rc = 0**, which is where
+the new crate's 11 unit tests, its doctest and the 14 `diagnostics` tests are
+seen passing on aarch64 — including
+`require_row_with_no_data_fails_rather_than_passing_vacuously`. No timing is
+reported here and none of these numbers are performance data.
 
 Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
 elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
