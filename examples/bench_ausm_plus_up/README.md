@@ -282,7 +282,11 @@ fallback. Every JSON records its host; the vortex driver's records say
 `unknown` because it read `MAC_RUN_HOST`, which a local run does not set (now
 fixed to fall back to the hostname, so a re-run records `elizabeth-hpc`).
 **No number here is a timing or a throughput**, so the host affects only
-last-bit floating point; nothing below sits near a tolerance edge. The Quirk
+last-bit floating point; nothing below sits near a tolerance edge. That is now
+measured rather than argued for the two arms it was cheap to measure it on: the
+unit tests and the Sod/Toro arm were later re-run on mini-2 (Apple M6,
+`aarch64-apple-darwin`) and reproduce the x86_64-linux numbers in every printed
+digit — see weakness 9. The Quirk
 duct wall times (199 s vs 184 s) are *not* comparable to `bench_carbuncle`'s
 committed Mac times.
 
@@ -572,12 +576,27 @@ Every half-jump column above was checked against the `standoff` field the driver
    Chief of Staff's review flags minmod as the repo's worst accuracy choice
    (Druguet, Candler & Nompelis 2005, Table 2); pairing AUSM⁺-up with a better
    limiter is a separate goal.
-9. **The numbers are from elizabeth-hpc, not the Macs.** Both minis were
-   saturated by other fleet agents (8/8 slots) for the whole window, so the
-   matrix ran on `x86_64-linux` through `qsub`. See the note at the top of §5.
-   Nothing here is a timing, and nothing sits near a tolerance edge, but a
-   re-run on the Macs is the cheap confirmation that no result here is
-   x86-specific.
+9. **The 61-case sweep is from elizabeth-hpc, not the Macs; the unit and
+   Sod/Toro arms are now confirmed on both.** Both minis were saturated by other
+   fleet agents (8/8 slots) for the whole window of the production sweep, so
+   arms (A), (B) and (D) ran on `x86_64-linux` through `qsub` — the documented
+   `mac-run` fallback. See the note at the top of §5.
+
+   On 2026-12-05 a slot did free, and the unit tests and the Sod/Toro arm were
+   re-run on **mini-2 (Apple M6, `aarch64-apple-darwin`, release)** after ~55
+   min queued on `mac-run --host auto`. **Every printed digit is identical to
+   the x86_64-linux run**: all 17 `cfd_riemann` tests pass; the Sod table is
+   `1.733831e-2 / 1.070826e-2 / 6.782218e-3` for HLLC and
+   `2.471329e-2 / 1.574049e-2 / 1.005175e-2` for AUSM⁺-up with ratios
+   `1.4254 / 1.4699 / 1.4821`; the two AUSM⁺-up L1 orders agree to all 16
+   printed digits (`0.6508065905506475`, `0.647033403474619`); and all three
+   negative controls report the same `2.935031e-2`, `2.525440e-2`,
+   `2.649954e-2` and `2.433553e-2`. So those two arms are not x86-specific in
+   any digit anyone reads.
+
+   Arms (A), (B) and (D) — the 61-case sweep — have **not** been re-run on the
+   Macs, and neither has arm (C)'s re-measurement, which by construction reads
+   arm (B)'s x86 output. That remains the open half of this weakness.
 10. **The Billig standoff is still not a scheme comparison, for a new reason.**
    The sub-cell re-measurement (§3.5) removed the locator's quantisation and its
    upstream bias, and in doing so moved the problem rather than solving it: both

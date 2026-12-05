@@ -117,7 +117,12 @@ if [ "$MODE" = "full" ]; then
   # and its cases also exit 0 on a FAIL. Run it on demand:
   #   python3 examples/bench_ausm_plus_up/sweep.py --build
   #   python3 examples/bench_ausm_plus_up/sweep.py --run
+  #   python3 examples/bench_ausm_plus_up/sweep.py --standoff  # arm (C), no physics
   #   python3 examples/bench_ausm_plus_up/sweep.py --plot
+  # `--standoff` is the only stage that needs no compute at all: it re-measures
+  # the Billig arm from the cylinder JSONs already in the tree. On this host it
+  # needs `source ~/projects/.build-env` first, because it shells out to
+  # `cargo run` and mpi-sys' bindgen step fails without it.
   # That benchmark's Sod/Toro arm IS run here: it lives in
   # crates/cfd_solver/tests/sod_exact_convergence.rs and is covered by the
   # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
