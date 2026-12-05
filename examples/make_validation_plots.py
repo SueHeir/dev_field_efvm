@@ -88,8 +88,7 @@ SPHERE_RESULT = (
     "(mini-1, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the "
     "Schiller-Naumann correlation 2.6095, 2.61% error (tolerance 5.0%), and a "
     "Cd peak-to-peak of 2.57% over the averaging window (steady gate 3.0%) — "
-    "PASS**, with a reported-but-not-gated density residual of 1.31 orders. "
-    "An independent run on `main` reported exactly these three digits "
+    "PASS**. An independent run on `main` reported exactly these three digits "
     "(2.5413 / 2.61% / 2.57%) before this one and asked for whoever re-ran the "
     "`full` set next to land them with evidence; this is that evidence, and it "
     "means the value is reproduced rather than single-sourced. The previous "
@@ -106,7 +105,7 @@ SPHERE_INDEX = (
     "(was 2.5402 / 2.66% / 2.65% pre-stress-fix; shift 0.04%, under the ripple; "
     "an independent run on main had already reported 2.5413 / 2.61% / 2.57% "
     "before this one, so these digits are reproduced, not single-sourced); "
-    "density residual 1.31 orders (reported, not gated)"
+    "density residual 1.31 orders (reported, not gated, and CARRIED FORWARD: that diagnostic landed on main after the viscous re-run recorded here, so it is the earlier run's figure, not this one's)"
 )
 
 # `cargo run --release --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
@@ -144,7 +143,7 @@ DKT_INDEX = (
 CYLINDER_INDEX = (
     "PASS — Cd 5.6564 vs 5.5795 (1.38%), ptp 0.16% "
     "(was 5.6312 / 0.93% / 0.19% pre-stress-fix); "
-    "density residual 1.88 orders (reported, not gated)"
+    "density residual 1.88 orders (reported, not gated, and CARRIED FORWARD: that diagnostic landed on main after the viscous re-run recorded here, so it is the earlier run's figure, not this one's)"
 )
 
 # `cargo run --release --bin sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml`
@@ -342,8 +341,7 @@ def main():
         "marker-integrated drag. Re-run 2026-12-05 under the full Newtonian viscous "
         "stress (mini-2, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs "
         "reference 5.5795, 1.38% error, peak-to-peak 0.16% over the averaging "
-        "window, PASS**, with a reported-but-not-gated density residual of 1.88 "
-        "orders. The previous operator `tau_ij = mu du_i/dx_j` gave Cd "
+        "window, PASS**. The previous operator `tau_ij = mu du_i/dx_j` gave Cd "
         "5.6312 / 0.93% / ptp 0.19% against the same benchmark value and the same "
         "bands, so the full stress moved Cd by **+0.0252 (+0.45%)** and the error "
         "away from the benchmark, from 0.93% to 1.38% of a 5% band. That move is "

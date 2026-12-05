@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-Schaefer-Turek DFG 2D-1 flow around a cylinder at Re = 20, ghost-cell IBM, marker-integrated drag. Re-run 2026-12-05 under the full Newtonian viscous stress (mini-2, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs reference 5.5795, 1.38% error, peak-to-peak 0.16% over the averaging window, PASS**, with a reported-but-not-gated density residual of 1.88 orders. The previous operator `tau_ij = mu du_i/dx_j` gave Cd 5.6312 / 0.93% / ptp 0.19% against the same benchmark value and the same bands, so the full stress moved Cd by **+0.0252 (+0.45%)** and the error away from the benchmark, from 0.93% to 1.38% of a 5% band. That move is about 2.8x the plateau ripple (0.16% of 5.65 = 0.009), so unlike the sphere it is resolved by this gate rather than buried in it. The non-gated lift diagnostic moved with it, 0.0124 -> 0.0129 against `cl_ref = 0.0106`.
+Schaefer-Turek DFG 2D-1 flow around a cylinder at Re = 20, ghost-cell IBM, marker-integrated drag. Re-run 2026-12-05 under the full Newtonian viscous stress (mini-2, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs reference 5.5795, 1.38% error, peak-to-peak 0.16% over the averaging window, PASS**. The previous operator `tau_ij = mu du_i/dx_j` gave Cd 5.6312 / 0.93% / ptp 0.19% against the same benchmark value and the same bands, so the full stress moved Cd by **+0.0252 (+0.45%)** and the error away from the benchmark, from 0.93% to 1.38% of a 5% band. That move is about 2.8x the plateau ripple (0.16% of 5.65 = 0.009), so unlike the sphere it is resolved by this gate rather than buried in it. The non-gated lift diagnostic moved with it, 0.0124 -> 0.0129 against `cl_ref = 0.0106`.
 
 ## Pass band
 
