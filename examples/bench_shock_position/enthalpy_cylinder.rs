@@ -241,6 +241,7 @@ fn run_case(
         ng: 2,
         bounds_lo: [x_lo, -y_half, 0.0],
         bounds_hi: [x_hi, y_half, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
