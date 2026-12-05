@@ -740,7 +740,7 @@ fn json_field(src: &str, key: &str) -> Option<String> {
     } else if b[0] == b'"' {
         rest[1..].find('"')? + 2
     } else {
-        rest.find(|c| c == ',' || c == '\n').unwrap_or(rest.len())
+        rest.find([',', '\n']).unwrap_or(rest.len())
     };
     Some(rest[..end].trim().trim_end_matches(',').to_owned())
 }
@@ -1088,13 +1088,22 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                 let dxc = (hi - lo) / *n as f64;
                 let r = restrict(&reference.rho, *n);
                 let (mut e_shock, mut e_wave, mut e_rest) = (0.0, 0.0, 0.0);
-                for i in 0..l.x.len() {
-                    let e = (l.rho[i] - r[i]).abs() * dxc;
-                    if (l.x[i] - a.x_shock_at_t_ref).abs() < hw {
+                // The three slices must be the same length: `restrict` returns
+                // exactly *n values and this case was loaded at *n cells. Assert
+                // it rather than letting `zip` below truncate silently -- a
+                // short `r` would quietly drop cells from the L1 split and the
+                // percentages would still sum to 100, so the bug would not show.
+                assert_eq!(
+                    (l.x.len(), l.rho.len(), r.len()),
+                    (*n, *n, *n),
+                    "{}:{n}: profile/restriction length mismatch",
+                    s.key()
+                );
+                for ((&xi, &rhoi), &ri) in l.x.iter().zip(l.rho.iter()).zip(r.iter()) {
+                    let e = (rhoi - ri).abs() * dxc;
+                    if (xi - a.x_shock_at_t_ref).abs() < hw {
                         e_shock += e;
-                    } else if l.x[i] > a.x_leading_processed_fluid
-                        && l.x[i] < a.x_shock_at_t_ref - hw
-                    {
+                    } else if xi > a.x_leading_processed_fluid && xi < a.x_shock_at_t_ref - hw {
                         e_wave += e;
                     } else {
                         e_rest += e;
