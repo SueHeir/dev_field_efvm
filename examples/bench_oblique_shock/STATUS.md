@@ -719,3 +719,21 @@ against 40.87 s on the same host). So `--ny` reproduces the rule's own mesh
 exactly rather than approximately, the march is deterministic over ~14 000 RK3
 steps, and the 1.935e-14 residual floor is a property of that mesh and not a
 one-off.
+
+### One artefact lost, and deleted rather than left stale
+
+`results/matrix_m2_t10_n64.log` did not come back in the `mac-run --pull` from
+mini-1 (its JSON did, and 16 of 17 logs did). An audit comparing each log's
+header `ny` against its JSON's `ny` caught it — the file on disk was attempt 6's
+log, at `ny = 47`, beside attempt 7's JSON at `ny = 70`. **The stale file is
+deleted, not kept**: a log from a different mesh sitting under this run's label
+would read as this run's trace. Re-running the case for its log alone did not
+fit — both Macs were at 4/4 slots with other fleet workers when this was found,
+and `mac-run` returned "no free slot within 420 s". The gated evidence for that
+case is its JSON, which is complete and was judged like every other.
+
+The same audit confirms something useful on the way: the two coarse arm rungs'
+logs begin with the `--ny` under-resolution **WARNING** `main.rs` prints when a
+forced `n_y` puts the shock fewer than 7 rows off the wall at the near end of
+the fit window (2.7 rows at `--ny 14`, 5.6 at `--ny 29`), so that path is
+exercised and visible rather than merely written.

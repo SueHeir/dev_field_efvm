@@ -810,7 +810,7 @@ not from the report).
 | `STATUS.md` | attempt scope and stage log, written before the first build |
 | `RESULTS.md` | generated; the PASS/FAIL record |
 | `results/*.json` | one per case, written the moment that case's march ended |
-| `results/*.log` | one per case, the march's own stdout including the step trace |
+| `results/*.log` | the march's own stdout including the step trace — **16 of the 17 cases**. `matrix_m2_t10_n64.log` is absent: its log was lost in the rsync pull-back from the Mac (its JSON came through), and rather than leave attempt 6's log sitting beside attempt 7's JSON where it would read as this run's trace, the stale file is deleted. The Macs were at 8/8 slots with other fleet workers when this was found, so re-running the case for its log alone did not fit; the JSON is the evidence and it is complete. |
 | `plots/validation.png` | the gated point in detail (4 panels) |
 | `plots/matrix.png` | the Mach–θ matrix: errors and density fields |
 | `plots/ladder.png` | the four-level ladder at M₁ = 3, θ = 20° |
