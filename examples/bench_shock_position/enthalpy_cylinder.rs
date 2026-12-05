@@ -123,9 +123,9 @@ use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
+use cfd_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
-    BoundarySide, FieldDefaultPlugins, FieldRegistry, StructuredMesh, UniformMesh,
+    BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
 };
 use grass_app::prelude::*;
