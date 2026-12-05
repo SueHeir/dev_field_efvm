@@ -3,7 +3,8 @@
 **One rule: your change lives in `examples/bench_<name>/`.** Nothing about a new
 benchmark requires an edit to a file another benchmark also edits — not the root
 `Cargo.toml`, not `validation/manifest.toml`, not `validation/run.sh`, not
-`examples/VALIDATION.md`, not the root `.gitignore`. If you find yourself
+`examples/VALIDATION.md`, not `examples/VERIFICATION.md`, not the root
+`.gitignore`. If you find yourself
 editing one of those to land a benchmark, stop: either you have hit a case the
 convention does not cover (say so in your PR, and read the "closed set" note in
 the root `Cargo.toml`), or there is a simpler way to do what you want.
@@ -26,15 +27,17 @@ $EDITOR examples/bench_sedov/sweep.py     # regenerates plots/ from committed ou
 
 cargo run --release -p dev_field_efvm --example bench_sedov -- <args>
 python3 validation/collect.py check       # the gate declaration + the run plan
-python3 tools/registry.py index           # regenerate examples/VALIDATION.md
-python3 tools/registry.py check           # what CI asserts about the index
+python3 tools/registry.py index           # regenerate BOTH generated indexes
+python3 tools/registry.py check           # what CI asserts about them
 validation/run.sh full                    # your gate is now in the set
-git add examples/bench_sedov examples/VALIDATION.md
+git add examples/bench_sedov examples/VALIDATION.md examples/VERIFICATION.md
 ```
 
-The only file outside your directory in that `git add` is the **generated**
-index, and it is generated: if two benches land together and it conflicts, you
-do not hand-merge it — take either side and re-run `tools/registry.py index`.
+The only files outside your directory in that `git add` are the two
+**generated** indexes, and they are generated: if two benches land together and
+one conflicts, you do not hand-merge it — take either side and re-run
+`tools/registry.py index`. (`examples/VERIFICATION.md` only moves at all if you
+declared a `[[doc]]` page; see section 3.)
 
 ## 1. The binary: no `Cargo.toml` edit
 
@@ -163,8 +166,8 @@ one is still conflict-free.
 ## 3. The index and the run plan: both generated
 
 ```bash
-python3 tools/registry.py index     # regenerate examples/VALIDATION.md, then commit it
-python3 tools/registry.py check     # CI: the committed index is what the fragments say
+python3 tools/registry.py index     # regenerate both indexes, then commit them
+python3 tools/registry.py check     # CI: the committed indexes are what the fragments say
 python3 validation/collect.py check # CI: every fragment parses and declares what run.sh needs
 python3 validation/collect.py plan full   # exactly what run.sh will run, in order
 VALIDATION_DRY_RUN=1 validation/run.sh full   # the same, through the harness
@@ -174,12 +177,35 @@ VALIDATION_DRY_RUN=1 validation/run.sh full   # the same, through the harness
 verification or a demo, what `mode` means, where the membership boundary is —
 and no entries at all. An entry left there is fatal, not ignored.
 
-`examples/VERIFICATION.md` is prose, not a per-bench index: it is the long-form
-write-up of the software- and numerical-verification evidence. **A new benchmark
-does not append a row to it.** If your work adds harness or
-parallel-correctness evidence that belongs there, it gets its own `##` section;
-your *result* still goes in your own fragment and reaches `VALIDATION.md` from
+`examples/VERIFICATION.md` is **generated too**, and it is an INDEX of long-form
+pages rather than a document you edit. Prose cannot be derived from a result
+file the way a table row can, so it is split by owner instead: each write-up
+lives in the directory that owns the evidence it is about and declares itself
 there.
+
+**A new benchmark does not append to `examples/VERIFICATION.md`.** If your work
+adds verification evidence worth a long-form write-up — an exact invariant, a
+parallel-correctness argument, an order-of-accuracy study, something about the
+harness itself — write it as `VERIFICATION.md` in your own directory and declare
+it in your own `bench.toml`:
+
+```toml
+[[doc]]
+page = "VERIFICATION.md"     # relative to this fragment's directory
+order = 40                   # slot in the index; ties break by path
+title = "What this page establishes, in one line"
+summary = """Two or three sentences: evidence tier, what is gated, and what it does NOT establish."""
+```
+
+Then `python3 tools/registry.py index` and commit the regenerated index.
+`registry.py check`, which CI runs, fails if the index is stale, if a declared
+page is not in the tree, or if two fragments claim the same page. Your gate's
+PASS/FAIL and numbers still go in your `[[row]]` and reach `VALIDATION.md` from
+there; the page is the long form beside them.
+
+A crate, not an example, can own a page the same way: `crates/<name>/bench.toml`
+with a `[bench] name` matching the directory and no gate entry at all is a valid
+fragment (`crates/cfd_test_harness` is the worked example).
 
 ## 4. Ignore rules: `examples/bench_<name>/.gitignore`
 

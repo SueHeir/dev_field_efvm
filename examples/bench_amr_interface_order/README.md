@@ -429,7 +429,7 @@ default**; `--no-fo-extra` turns it off (it is ~5 of the 6 minutes). The binary
 can also be driven directly:
 
 ```sh
-cargo run --release -p dev_field_efvm --bin bench_amr_interface_order \
+cargo run --release -p dev_field_efvm --example bench_amr_interface_order \
     --features mpi_backend -- --max-secs 2100 --fo-extra
 ```
 

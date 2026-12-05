@@ -37,8 +37,10 @@ jobs:
       # The validation set is DECLARED PER BENCH (examples/<case>/bench.toml, or
       # validation/rows/<id>.toml for a gate that is a cargo test with no
       # example directory), and both shared surfaces are DERIVED from those
-      # fragments: examples/VALIDATION.md by tools/registry.py, and the plan
-      # validation/run.sh executes by validation/collect.py. `collect.py check`
+      # fragments: examples/VALIDATION.md and examples/VERIFICATION.md by
+      # tools/registry.py, and the plan validation/run.sh executes by
+      # validation/collect.py. A crate may own a fragment too
+      # (crates/<name>/bench.toml), which both readers glob. `collect.py check`
       # asserts, and exits non-zero on: validation/manifest.toml holding no
       # entries (an entry nothing reads is worse than a merge conflict); every
       # fragment well-formed and carrying the keys run.sh needs, including the
@@ -263,23 +265,28 @@ jobs:
         working-directory: dev_field_efvm
         run: cargo metadata --format-version 1 --no-deps | python3 -I ci/assert-example-tests.py
 
-      # examples/VALIDATION.md is generated from one examples/<case>/bench.toml
-      # per example (tools/registry.py). This fails if the committed index is
-      # stale, if a benchmark directory has no fragment, if a gate entry has
-      # no row, if a `run_by_run_sh = false` entry carries no reason for the
-      # harness to print, if any prose count of those entries disagrees with the
-      # fragments, or if a fragment points at a result file, JSON path or
-      # recorded band that is not in the tree -- i.e. it is the check that stops a
+      # BOTH shared indexes are generated from the per-bench fragments
+      # (tools/registry.py): examples/VALIDATION.md, the table of gates, and
+      # examples/VERIFICATION.md, an index of the long-form write-ups each
+      # owning directory keeps. This fails if either committed index is stale,
+      # if a benchmark directory has no fragment, if a gate entry has no row, if
+      # a `run_by_run_sh = false` entry carries no reason for the harness to
+      # print, if any prose count of those entries disagrees with the fragments,
+      # if a `[[doc]]` page is not in the tree or two fragments claim the same
+      # one, or if a fragment points at a result file, JSON path or recorded
+      # band that is not in the tree -- i.e. it is the check that stops a
       # measured number in that table from drifting away from its evidence
       # again. ubuntu-latest ships python 3.12, so tomllib is in the stdlib.
-      - name: Assert examples/VALIDATION.md is generated and fresh
+      - name: Assert both generated indexes are fresh
         working-directory: dev_field_efvm
         run: python3 -I tools/registry.py check
 
       # The other half of the same contract, which `check` cannot prove: a
       # fragment claiming evidence the tree does not contain must be a non-zero
-      # exit and NOT a row. Nine negative controls, by mutation; it restores
-      # every file it touches and takes about a second.
+      # exit and NOT a row (or, for a `[[doc]]`, not a link). Fourteen negative
+      # controls, by mutation; each must exit non-zero AND leave both indexes
+      # byte-identical. It restores every file it touches and takes about a
+      # second.
       - name: Assert the index generator fails loud rather than inventing a row
         working-directory: dev_field_efvm
         run: bash tools/registry_selftest.sh

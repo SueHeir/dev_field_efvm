@@ -111,23 +111,33 @@ tools/registry.py ...` is the way to run it; the generator is a pure text
 transform over committed files, so the host it runs on cannot change its
 output -- which is the point of the sha256 comparison in the PR.
 
-Verified on BOTH Mac minis (mini-1 Elizabeths-Mac-Mini and mini-2
-Elizabeths-Mac-Mini-2, arm64, python 3.12.16 via uv) on 2026-12-05 against this
-tree, rebased onto main @ d642334: regenerating
-examples/VALIDATION.md there left it byte-identical, sha256
-89e33de04f9b2ce38b865177d552e320f39a61d89b48b7662cecce69129ac093 before and
-after, the same sha256 elizabeth-hpc (python 3.14.4) produces -- which is the
-point: the generator is a pure text transform over committed files, so the host
-cannot change its output. `check` exited 0, `check --require-json` exited 1,
-and `tools/registry_selftest.sh` -- nine negative controls, seven fail-loud
-paths plus both halves of the run.sh/manifest membership boundary -- passed on
-both hosts, every control exiting non-zero and leaving the index untouched at
-that sha256.
+TWO generated indexes since 2026-12-05. `examples/VALIDATION.md` is the table of
+gates above. `examples/VERIFICATION.md` is the second one, and it is a different
+shape for a reason: verification evidence is long-form PROSE and prose cannot be
+derived from a result file, so instead of being summarised it is SPLIT -- each
+write-up lives in the directory that owns the evidence it is about and declares
+itself with a `[[doc]]` block in that directory's fragment, and the index is
+generated from those declarations. See `load_docs` / `render_verify_index`. The
+shared copy had already been damaged by two benchmarks editing it at once: it
+carried two concatenated `# dev_field_efvm ... Verification` titles when the
+split was made. A crate can own a page too (`crates/<name>/bench.toml`), which
+is why `load_fragments` reads `crates/*/bench.toml` as well.
 
-    python3 tools/registry.py index     # regenerate examples/VALIDATION.md
-    python3 tools/registry.py check     # fragments resolve + index is fresh
+An earlier version of this file recorded a Mac verification of its own output
+(both minis, python 3.12 via uv, byte-identical index at a stated sha256). That
+claim was true of the tree it was written against and is NOT restated here: this
+tree merges 60 commits of main, two further benchmarks and the second index, so
+the sha256 it quoted no longer exists. What was re-run for THIS tree is recorded
+in the PR, not here, so that a stale provenance paragraph cannot outlive the
+numbers it describes.
+
+    python3 tools/registry.py index     # regenerate BOTH indexes
+    python3 tools/registry.py check     # fragments resolve + both are fresh
     python3 tools/registry.py check --require-json   # also: no un-derived rows
-    bash tools/registry_selftest.sh     # the fail-loud half, by mutation
+    bash tools/registry_selftest.sh     # the fail-loud half, by mutation:
+                                        # 14 negative controls, every one of
+                                        # which must exit non-zero and leave
+                                        # both indexes byte-identical
 """
 
 from __future__ import annotations
@@ -144,8 +154,14 @@ import tomllib
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "examples")
 ROWS_DIR = os.path.join(REPO, "validation", "rows")
+CRATES = os.path.join(REPO, "crates")
 MANIFEST = os.path.join(REPO, "validation", "manifest.toml")
 INDEX = os.path.join(EXAMPLES, "VALIDATION.md")
+VERIFY_INDEX = os.path.join(EXAMPLES, "VERIFICATION.md")
+
+# Spelled out rather than written as an escape, so a future edit of this file
+# through a shell heredoc cannot turn it into a literal backslash-n.
+LF = chr(10)
 
 GENERATED_BY = "tools/registry.py index"
 
@@ -181,6 +197,18 @@ def load_fragments() -> list[dict]:
             frag = tomllib.load(fh)
         frag["_path"] = path
         frag["_base"] = os.path.join(EXAMPLES, name)
+        frag["_dir"] = name
+        declared = frag.get("bench", {}).get("name")
+        if declared != name:
+            raise Fatal(f"{rel(path)}: [bench] name = {declared!r} but the "
+                        f"directory is {name!r}")
+        frags.append(frag)
+    for path in sorted(glob.glob(os.path.join(CRATES, "*", "bench.toml"))):
+        name = os.path.basename(os.path.dirname(path))
+        with open(path, "rb") as fh:
+            frag = tomllib.load(fh)
+        frag["_path"] = path
+        frag["_base"] = os.path.dirname(path)
         frag["_dir"] = name
         declared = frag.get("bench", {}).get("name")
         if declared != name:
@@ -1038,6 +1066,100 @@ def render_index(rows: list[dict]) -> str:
 
 
 # ---------------------------------------------------------------------------
+# the second generated index: examples/VERIFICATION.md
+# ---------------------------------------------------------------------------
+#
+# VALIDATION.md is a table of gates, so it can be derived from result files.
+# VERIFICATION.md is long-form PROSE, and prose cannot be derived from a JSON.
+# So it is SPLIT rather than summarised: each write-up lives in the directory
+# that owns the evidence it is about, declares itself with a `[[doc]]` block in
+# that directory's registry fragment, and this file becomes a generated index of
+# links. Two benchmarks adding verification evidence at once then touch two
+# different files, which is the point -- the shared copy had already been
+# damaged by exactly that collision and carried TWO concatenated
+# `# dev_field_efvm ... Verification` titles when this split was made.
+
+DOC_REQUIRED = ("page", "order", "title", "summary")
+
+
+def load_docs(frags: list[dict]) -> list[dict]:
+    """Every `[[doc]]`, resolved against the fragment's own directory."""
+    docs = []
+    for frag in frags:
+        for d in frag.get("doc", []):
+            where = rel(frag["_path"])
+            for key in DOC_REQUIRED:
+                if key not in d:
+                    raise Fatal(f"{where}: a [[doc]] block is missing {key!r}")
+            if not isinstance(d["order"], int):
+                raise Fatal(f"{where}: [[doc]] {d['page']!r} has no integer "
+                            f"`order`, so its slot in the index would depend "
+                            f"on the directory listing")
+            abspath = os.path.normpath(os.path.join(frag["_base"], d["page"]))
+            if not os.path.exists(abspath):
+                raise Fatal(f"{where}: [[doc]] points at {d['page']!r}, which "
+                            f"is not in the tree ({rel(abspath)})")
+            docs.append(dict(d, _path=abspath,
+                             _link=os.path.relpath(abspath, EXAMPLES),
+                             _owner=rel(frag["_base"]), _frag=where))
+    if not docs:
+        raise Fatal("no [[doc]] block anywhere, so the generated "
+                    "examples/VERIFICATION.md would be an index of nothing")
+    seen = {}
+    for d in docs:
+        if d["_path"] in seen:
+            raise Fatal(f"{d['_frag']} and {seen[d['_path']]} both declare "
+                        f"{rel(d['_path'])}")
+        seen[d["_path"]] = d["_frag"]
+    docs.sort(key=lambda d: (d["order"], d["_link"]))
+    return docs
+
+
+def render_verify_index(docs: list[dict]) -> str:
+    lines = [
+        "# dev_field_efvm Verification",
+        "",
+        f"<!-- GENERATED FILE. Do not edit by hand: run `python3 {GENERATED_BY}`.",
+        "     This is an INDEX. Each write-up below lives in the directory that",
+        "     owns the evidence it is about and declares itself with a `[[doc]]`",
+        "     block in that directory's own registry fragment (bench.toml), so",
+        "     two benchmarks adding verification evidence at once touch two",
+        "     different files. `tools/registry.py check`, which CI runs, fails",
+        "     if this index is stale or if a declared page is not in the tree.",
+        "     Order is the `order` key each `[[doc]]` carries; ties break by",
+        "     path. -->",
+        "",
+        "Verification evidence: that the discretisation conserves what it says "
+        "it conserves, gives the same answer however the mesh is partitioned, "
+        "converges at its design order, and that the test machinery itself is "
+        "not lying about what it ran. **None of it is evidence that the CFD "
+        "physics is right** — that is [`VALIDATION.md`](VALIDATION.md). Same "
+        "split as DIRT's "
+        "([`dirt/examples/VERIFICATION.md`](https://github.com/SueHeir/dirt)).",
+        "",
+        "Each gate's own PASS/FAIL and numbers are a row in "
+        "[`VALIDATION.md`](VALIDATION.md), read out of its committed result "
+        "files at generate time. What the pages below add is the long form: "
+        "evidence tier, where the band came from, the measured residual, and "
+        "where the test is weak.",
+        "",
+        "A new benchmark does **not** append to this file. It writes its own "
+        "page in its own directory and declares it with a `[[doc]]` block in "
+        "its own `bench.toml`; see [`CONTRIBUTING.md`](../CONTRIBUTING.md).",
+        "",
+    ]
+    for d in docs:
+        lines.append(f"## [{d['title']}]({d['_link']})")
+        lines.append("")
+        lines.append(f"Owned by `{d['_owner']}/` — the directory whose code "
+                     f"and evidence it is about.")
+        lines.append("")
+        lines.append(" ".join(str(d["summary"]).split()))
+        lines.append("")
+    return LF.join(lines)
+
+
+# ---------------------------------------------------------------------------
 # commands
 # ---------------------------------------------------------------------------
 
@@ -1113,7 +1235,7 @@ def check_skips() -> list[str]:
     return errors
 
 
-def build() -> tuple[str, list]:
+def build() -> tuple[str, str, list]:
     man_by_id, man_order = load_manifest()
     frags = load_fragments()
     bench_dirs = [d for d in example_dirs() if d.startswith("bench_")]
@@ -1123,14 +1245,18 @@ def build() -> tuple[str, list]:
                         f"registry fragment, so the index would not know it "
                         f"exists")
     rows, transcripts = collect_rows(frags, man_by_id, man_order)
-    return render_index(rows), transcripts
+    docs = load_docs(frags)
+    return render_index(rows), render_verify_index(docs), transcripts
 
 
 def cmd_index(args) -> int:
-    text, transcripts = build()
+    text, verify_text, transcripts = build()
     with open(INDEX, "w", encoding="utf-8") as fh:
         fh.write(text)
     print(f"wrote {rel(INDEX)}")
+    with open(VERIFY_INDEX, "w", encoding="utf-8") as fh:
+        fh.write(verify_text)
+    print(f"wrote {rel(VERIFY_INDEX)}")
     report_transcripts(transcripts)
     if args.require_json and transcripts:
         print(f"FAILED: {len(transcripts)} rows are not backed by a committed "
@@ -1164,13 +1290,14 @@ def report_transcripts(transcripts) -> None:
 
 
 def cmd_check(args) -> int:
-    text, transcripts = build()
+    text, verify_text, transcripts = build()
     errors = []
-    if not os.path.exists(INDEX):
-        errors.append(f"{rel(INDEX)} does not exist")
-    elif open(INDEX, encoding="utf-8").read() != text:
-        errors.append(f"{rel(INDEX)} is stale: regenerate with "
-                      f"`python3 {GENERATED_BY}`")
+    for path, want in ((INDEX, text), (VERIFY_INDEX, verify_text)):
+        if not os.path.exists(path):
+            errors.append(f"{rel(path)} does not exist")
+        elif open(path, encoding="utf-8").read() != want:
+            errors.append(f"{rel(path)} is stale: regenerate with "
+                          f"`python3 {GENERATED_BY}`")
     errors += check_skips()
     report_transcripts(transcripts)
     if args.require_json and transcripts:

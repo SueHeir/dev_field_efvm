@@ -6,6 +6,7 @@
 //! solution. They are the floor that every accuracy claim in
 //! [`VALIDATION.md`](../VALIDATION.md) stands on; the write-up with evidence
 //! tier, pass band and weakness per entry is
+//! [`VERIFICATION.md`](VERIFICATION.md) beside this file, indexed from
 //! [`examples/VERIFICATION.md`](../VERIFICATION.md).
 //!
 //! Three gates, each a subcommand:

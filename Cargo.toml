@@ -87,7 +87,7 @@ cfd_steady = { path = "crates/cfd_steady" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
-# crates/cfd_test_harness/src/lib.rs and examples/VERIFICATION.md).
+# crates/cfd_test_harness/src/lib.rs and its VERIFICATION.md).
 cfd_test_harness = { path = "crates/cfd_test_harness" }
 
 # NOTE: the cross-substrate couplings that used to live here now live in their own

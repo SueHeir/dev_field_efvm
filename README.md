@@ -98,11 +98,20 @@ throughput fix with a date on it: four approved benchmark PRs were thrown back
 in ten minutes on 2026-12-05 because every bench appended to the same five
 files.
 
-Verification of the test machinery itself — rather than of the physics — is in
-[`examples/VERIFICATION.md`](examples/VERIFICATION.md). That file is prose about
-the harness (MPI thread safety in libtest, gate reproducibility, where each
-number was measured), not a per-bench index, so it is written by hand and a new
-benchmark does not append a row to it.
+Verification — of the discretisation and of the test machinery itself, rather
+than of the physics — is indexed by
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md), which is **also
+generated**. It is an index of long-form pages, and each page lives in the
+directory that owns the evidence it is about: the libtest/MPI thread-safety
+measurements in [`crates/cfd_test_harness/VERIFICATION.md`](crates/cfd_test_harness/VERIFICATION.md),
+the exact-invariant and rank-invariance gates in
+[`examples/bench_verification/VERIFICATION.md`](examples/bench_verification/VERIFICATION.md),
+the AMR-seam order study in
+[`examples/bench_amr_interface_order/VERIFICATION.md`](examples/bench_amr_interface_order/VERIFICATION.md).
+A benchmark that adds verification evidence writes its own page and declares it
+with a `[[doc]]` block in its own `bench.toml`; it does not append to the index.
+Prose cannot be derived from a result file, which is why this one is split by
+owner rather than summarised from JSON the way `VALIDATION.md` is.
 
 Following DIRT's split, an entry is a **validation** only if it compares against
 something this repo did not produce; a check that only compares the code to
@@ -145,8 +154,9 @@ over 1000 steps on the uniform mesh and across p4est 2:1 refinement jumps,
 discrete conservation of mass/momentum/energy in a closed box for HLLC, Rusanov
 and MUSCL, and rank-count invariance of the isentropic vortex at 1/2/4 ranks —
 written up with evidence tier, pass band and weakness per entry in
-[`examples/VERIFICATION.md`](examples/VERIFICATION.md). Its first two gates are
-`smoke` and need neither MPI nor p4est.
+[`examples/bench_verification/VERIFICATION.md`](examples/bench_verification/VERIFICATION.md),
+which [`examples/VERIFICATION.md`](examples/VERIFICATION.md) indexes. Its first
+two gates are `smoke` and need neither MPI nor p4est.
 
 **Demos — not validations.** [`sod_shock_tube`](examples/sod_shock_tube/) and
 [`config_driven`](examples/config_driven/) run the end-to-end path and write

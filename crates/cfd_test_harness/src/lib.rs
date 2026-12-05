@@ -160,7 +160,8 @@ mod tests {
     }
 
     /// The control flag is recognised, and is off unless explicitly set. This is
-    /// what makes the measured before/after rates in `examples/VERIFICATION.md`
+    /// what makes the measured before/after rates in `VERIFICATION.md` beside this
+    /// file
     /// comparable on one binary, so it is worth pinning.
     #[test]
     fn control_flag_is_recognised_and_defaults_to_on() {

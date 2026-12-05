@@ -53,7 +53,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FRAGMENT_GLOBS = ("examples/*/bench.toml", "validation/rows/*.toml")
+FRAGMENT_GLOBS = ("examples/*/bench.toml", "crates/*/bench.toml",
+                  "validation/rows/*.toml")
 SET_FILE = "validation/manifest.toml"
 KINDS = ("validation", "verification", "demo")
 
@@ -174,120 +175,6 @@ def _strip_comment(line):
             in_str = True
         out.append(c)
     return "".join(out)
-
-
-_TRIPLE = ('"""', "'''")
-
-
-def _consume_value(raw_value, lines, i, where, key):
-    """Return (text, next_i): swallow a multi-line value whole.
-
-    For a table this parser skips, only the value's EXTENT matters -- what must
-    never happen is a `[` inside a multi-line string being read as a table
-    header, which is how a selective parser silently loses a gate.
-    """
-    for q in _TRIPLE:
-        if raw_value.startswith(q):
-            body = raw_value[len(q):]
-            while True:
-                end = body.find(q)
-                if end >= 0:
-                    return body[:end], i
-                if i >= len(lines):
-                    raise TomlSubsetError(
-                        "unterminated multi-line string for %r at %s" % (key, where))
-                body += "\n" + lines[i]
-                i += 1
-    if raw_value.lstrip().startswith("["):
-        body = raw_value.lstrip()[1:]
-        while _find_close(body) < 0:
-            if i >= len(lines):
-                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
-            body += "\n" + lines[i]
-            i += 1
-        return "[" + body[: _find_close(body)] + "]", i
-    return _strip_comment(raw_value).strip(), i
-
-
-_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
-_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
-_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
-
-
-_TRIPLE = ('"""', "'''")
-
-
-def _consume_value(raw_value, lines, i, where, key):
-    """Return (text, next_i): swallow a multi-line value whole.
-
-    For a table this parser skips, only the value's EXTENT matters -- what must
-    never happen is a `[` inside a multi-line string being read as a table
-    header, which is how a selective parser silently loses a gate.
-    """
-    for q in _TRIPLE:
-        if raw_value.startswith(q):
-            body = raw_value[len(q):]
-            while True:
-                end = body.find(q)
-                if end >= 0:
-                    return body[:end], i
-                if i >= len(lines):
-                    raise TomlSubsetError(
-                        "unterminated multi-line string for %r at %s" % (key, where))
-                body += "\n" + lines[i]
-                i += 1
-    if raw_value.lstrip().startswith("["):
-        body = raw_value.lstrip()[1:]
-        while _find_close(body) < 0:
-            if i >= len(lines):
-                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
-            body += "\n" + lines[i]
-            i += 1
-        return "[" + body[: _find_close(body)] + "]", i
-    return _strip_comment(raw_value).strip(), i
-
-
-_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
-_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
-_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
-
-
-_TRIPLE = ('"""', "'''")
-
-
-def _consume_value(raw_value, lines, i, where, key):
-    """Return (text, next_i): swallow a multi-line value whole.
-
-    For a table this parser skips, only the value's EXTENT matters -- what must
-    never happen is a `[` inside a multi-line string being read as a table
-    header, which is how a selective parser silently loses a gate.
-    """
-    for q in _TRIPLE:
-        if raw_value.startswith(q):
-            body = raw_value[len(q):]
-            while True:
-                end = body.find(q)
-                if end >= 0:
-                    return body[:end], i
-                if i >= len(lines):
-                    raise TomlSubsetError(
-                        "unterminated multi-line string for %r at %s" % (key, where))
-                body += "\n" + lines[i]
-                i += 1
-    if raw_value.lstrip().startswith("["):
-        body = raw_value.lstrip()[1:]
-        while _find_close(body) < 0:
-            if i >= len(lines):
-                raise TomlSubsetError("unterminated list for %r at %s" % (key, where))
-            body += "\n" + lines[i]
-            i += 1
-        return "[" + body[: _find_close(body)] + "]", i
-    return _strip_comment(raw_value).strip(), i
-
-
-_AOT_RE = re.compile(r"^\[\[([A-Za-z_][A-Za-z0-9_.-]*)\]\]\s*$")
-_TBL_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_.-]*)\]\s*$")
-_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.*)$")
 
 
 _TRIPLE = ('"""', "'''")

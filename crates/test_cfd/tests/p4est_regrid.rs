@@ -11,7 +11,7 @@
 //! permits, so each test takes the process-wide gate in
 //! `cfd_test_harness::serialize_mpi` as its first statement. That is the same
 //! defect, and the same fix, measured for the `cfd_solver` lib tests in
-//! `examples/VERIFICATION.md`.
+//! `crates/cfd_test_harness/VERIFICATION.md`.
 
 use cfd_eos::{Eos, IdealGas};
 use cfd_state::{ConsVar, PrimVar};

@@ -30,6 +30,7 @@ if command -v sha256sum >/dev/null; then sha() { sha256sum "$1" | cut -d' ' -f1;
 else sha() { shasum -a 256 "$1" | cut -d' ' -f1; }; fi
 
 INDEX=examples/VALIDATION.md
+VINDEX=examples/VERIFICATION.md
 BAK=$(mktemp -d)
 trap 'rm -rf "$BAK"' EXIT
 fails=0
@@ -41,6 +42,7 @@ $PY tools/registry.py check >"$BAK/chk.log" 2>&1
 rc=$?; echo "baseline: check exit=$rc (want 0)"
 [ $rc -eq 0 ] || { tail -20 "$BAK/chk.log"; echo "FAIL baseline"; exit 1; }
 S0=$(sha "$INDEX")
+V0=$(sha "$VINDEX")
 
 # `--require-json` must still report the rows that are not derived. If this
 # ever exits 0, every row is JSON-backed and the paragraph in registry.py's
@@ -59,7 +61,8 @@ nc() {
     cp "$BAK/keep" "$f"; fails=$((fails+1)); return
   fi
   $PY tools/registry.py "$cmd" >"$BAK/nc.log" 2>&1; rc=$?
-  [ "$(sha "$INDEX")" = "$S0" ] && same=yes || same=NO
+  if [ "$(sha "$INDEX")" = "$S0" ] && [ "$(sha "$VINDEX")" = "$V0" ]
+    then same=yes; else same=NO; fi
   if [ $rc -ne 0 ] && [ "$same" = yes ]; then
     echo "ok   [$name] exit=$rc, index untouched"
   else
@@ -98,10 +101,20 @@ nc "CONTRIBUTING understates the count"   CONTRIBUTING.md \
 nc "flagged entry loses its reason"       examples/bench_carbuncle/bench.toml \
    's{^run_by_run_sh_reason = """}{unread_run_by_run_sh_reason = """}m' check
 
+# examples/VERIFICATION.md is the SECOND generated index: prose pages, one per
+# owning directory, declared by `[[doc]]`. Its two ways to go wrong are a page
+# that is not in the tree and an index that no longer matches the declarations.
+nc "declared doc page missing"            examples/bench_verification/VERIFICATION.md MOVE
+nc "doc declaration edited, index stale"  examples/bench_verification/bench.toml \
+   's{^title = "Numerical and parallel}{title = "Renamed, numerical and parallel}m' check
+nc "two fragments claim one doc page"     crates/cfd_test_harness/bench.toml \
+   's{^page = "VERIFICATION\.md"$}{page = "../../examples/bench_verification/VERIFICATION.md"}m' check
+
 $PY tools/registry.py check >/dev/null 2>&1
-rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX")"
+rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX"), verification index sha $(sha "$VINDEX")"
 [ $rc -eq 0 ] || fails=$((fails+1))
 [ "$(sha "$INDEX")" = "$S0" ] || { echo "FAIL: the tree was left modified"; fails=$((fails+1)); }
+[ "$(sha "$VINDEX")" = "$V0" ] || { echo "FAIL: the verification index was left modified"; fails=$((fails+1)); }
 
 if [ $fails -ne 0 ]; then echo "SELFTEST FAILED: $fails control(s)"; exit 1; fi
 echo "SELFTEST OK: every control exits non-zero and writes nothing"

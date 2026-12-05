@@ -136,7 +136,7 @@ mod tests {
     //! tests one per core, is what asks for more than that and makes OpenMPI
     //! corrupt its own heap on a minority of runs. The gate below keeps at most
     //! one thread inside MPI; see `crates/cfd_test_harness/src/lib.rs`,
-    //! `examples/VERIFICATION.md` for the measured rates, and
+    //! `crates/cfd_test_harness/VERIFICATION.md` for the measured rates, and
     //! `ci/mpi-thread-flake-repro.sh` for the reproducer.
     //!
     //! The guard is bound first so it is dropped last — after the `App` and its

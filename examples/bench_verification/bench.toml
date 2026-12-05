@@ -86,3 +86,11 @@ checks = [
 ]
 measured = "AMR: all 8 case/rank-count combinations 1.633901e-16, bit-identical to the uniform-mesh result, and unchanged when a rebase onto main altered cfl_generic_system's step by a factor 1.1464187904740288 (the closed-form ratio of the two signal-speed formulae on a cube, matched to 13 significant figures), so the invariant is demonstrably independent of dt; 128 cross-rank coarse/fine faces at np = 2 on the checkerboard mesh (256 summed over its two flux cases, and zero on the slab geometry, which is why the checkerboard exists). Vortex: max per-cell deviation 3.33e-15 (np=2) and 4.76e-15 (np=4); L1 error disagreement 1.05e-14 and 1.27e-14; final-time disagreement 0 (exact) and 1.42e-16; 34.6% / 33.7% of components bit-identical to serial; 256 / 512 halo cells received."
 weakness = "Four ranks on one box: decomposition invariance, not scaling. The slab refinement geometry alone CANNOT verify the cross-rank coarse/fine seam -- p4est's SFC cut at np = 2 does not cross those jump planes (measured: zero cross-rank C/F faces) -- which is why the checkerboard pattern is also run. MUSCL is excluded from both halves and is NOT established to be rank-invariant: MusclPlugin is bounded to CartesianMesh (which ForestMesh does not implement), and FIELD's halo fills axis ghost slabs but not corner ghosts, so a slope AT a rank-boundary ghost cell has no transverse neighbour. Transmissive sides, not periodic, for the reason in verification_conservation. Needs mpirun and p4est; the sweep reports these two gates SKIPPED (never PASS) without them."
+
+# ── the long-form write-up this directory owns, and its line in the generated
+#    examples/VERIFICATION.md index -- see tools/registry.py ────────────────
+[[doc]]
+page = "VERIFICATION.md"
+order = 20
+title = "Numerical and parallel-correctness verification of the finite-volume core"
+summary = """Free-stream preservation on the uniform FIELD mesh and across p4est 2:1 refinement jumps, discrete conservation in a closed box with a negative control, and MPI rank-count invariance of the isentropic vortex -- each with its evidence tier, the round-off model its band came from, the measured residual and an honest statement of what it does not cover."""

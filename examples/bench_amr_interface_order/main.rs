@@ -89,7 +89,7 @@
 //!
 //! ```text
 //! P4EST_PREFIX=~/.local/p4est-validation \
-//!   cargo run --release -p dev_field_efvm --bin bench_amr_interface_order \
+//!   cargo run --release -p dev_field_efvm --example bench_amr_interface_order \
 //!   --features mpi_backend -- --max-secs 2400
 //! ```
 //!
@@ -100,7 +100,7 @@
 fn main() {
     eprintln!("bench_amr_interface_order needs the `mpi_backend` feature (it pulls field_p4est):");
     eprintln!(
-        "  P4EST_PREFIX=<p4est install> cargo run --release -p dev_field_efvm \\\n     --bin bench_amr_interface_order --features mpi_backend"
+        "  P4EST_PREFIX=<p4est install> cargo run --release -p dev_field_efvm \\\n     --example bench_amr_interface_order --features mpi_backend"
     );
     std::process::exit(2);
 }

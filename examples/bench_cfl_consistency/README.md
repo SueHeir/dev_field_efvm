@@ -243,7 +243,8 @@ and not by any change to this benchmark: the affected test binaries now take a
 process-wide MPI gate (`cfd_test_harness::serialize_mpi`), re-measured at 0/120
 aborts on each of two hosts against 5–8% with the gate off. The rates, the
 reproducer and the guarantee the production path relies on are recorded in
-[`examples/VERIFICATION.md`](../VERIFICATION.md).
+[`examples/VERIFICATION.md`](../VERIFICATION.md), the generated index over
+those pages.
 
 ## Honest weakness
 

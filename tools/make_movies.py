@@ -184,7 +184,7 @@ def remote_script(args) -> str:
         'echo "HOST=$MAC_RUN_HOST ARCH=$(uname -m)-$(uname -s)"',
         f"mkdir -p {BLAST_STREAMS} {CARB_STREAMS}",
         "rc=0",
-        "cargo build --release " + " ".join(f"--bin {b}" for b in bins) + " || exit 90",
+        "cargo build --release " + " ".join(f"--example {b}" for b in bins) + " || exit 90",
     ]
     for c in CASES:
         lines += [
