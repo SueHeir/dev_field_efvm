@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -329,6 +331,76 @@ class TestNaNHandling(unittest.TestCase):
     def test_nan_in_a_csv_cell_compares_equal(self):
         d = diff_csv("tag,standoff\na,nan\n", "tag,standoff\na,nan\n")
         self.assertEqual(d.differing, 0)
+
+
+class TestCaseSubset(unittest.TestCase):
+    """`--cases` must narrow the comparison WITHOUT hiding what it dropped.
+
+    The feature exists because one wall-clock-capped case short-circuits a whole
+    benchmark to NOT COMPARABLE and takes four reproducible cases down with it
+    (`bench_billig_standoff`), and because a record directory that mixes two
+    architectures cannot be compared by any single host (`bench_sedov_blast`).
+    It is one `rm` away from being a way to make a stale benchmark look clean,
+    so the tests below pin the disclosure, not just the filtering.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.committed = self.root / "committed"
+        self.leg = self.root / "leg"
+        for d in (self.committed, self.leg):
+            d.mkdir()
+        # `good` agrees on both sides; `capped` stopped somewhere else, which
+        # without a subset voids the whole benchmark.
+        for d, stop, steps in ((self.committed, "plateau", 7925),
+                               (self.leg, "plateau", 7925)):
+            (d / "case_good.json").write_text(json.dumps(
+                {"stop_reason": stop, "steps": steps, "x": 1.25}))
+        (self.committed / "case_capped.json").write_text(json.dumps(
+            {"stop_reason": "plateau", "steps": 23050, "x": 2.5}))
+        (self.leg / "case_capped.json").write_text(json.dumps(
+            {"stop_reason": "wall_cap", "steps": 11010, "x": 2.1}))
+
+    def run_cmp(self, *extra: str):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cmp_audit.main(["--bench", "b", "--committed", str(self.committed),
+                           "--leg-a", str(self.leg), *extra])
+        return rc, buf.getvalue()
+
+    def test_without_a_subset_one_capped_case_voids_the_benchmark(self):
+        rc, out = self.run_cmp()
+        self.assertEqual(rc, 0)
+        self.assertIn("NOT COMPARABLE", out)
+
+    def test_a_subset_recovers_the_verdict_for_the_comparable_cases(self):
+        rc, out = self.run_cmp("--cases", "case_good")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("NOT COMPARABLE", out)
+        self.assertIn("LEG A ONLY", out)
+
+    def test_the_subset_and_the_withheld_files_are_both_printed(self):
+        _, out = self.run_cmp("--cases", "case_good")
+        self.assertIn("SUBSET: comparing 1 of 2", out)
+        self.assertIn("WITHHELD (1 file(s)): case_capped.json", out)
+
+    def test_the_verdict_header_itself_names_the_subset(self):
+        # A verdict gets quoted out of context into a document; the scope has to
+        # travel with the line that carries the verdict.
+        _, out = self.run_cmp("--cases", "case_good")
+        header = [l for l in out.splitlines() if l.startswith("VERDICT")][0]
+        self.assertIn("SUBSET", header)
+        self.assertIn("WITHHELD", header)
+
+    def test_a_subset_matching_nothing_is_an_error_not_a_vacuous_pass(self):
+        rc, _ = self.run_cmp("--cases", "no_such_case")
+        self.assertEqual(rc, 2)
+
+    def test_an_unfiltered_run_names_no_subset(self):
+        _, out = self.run_cmp()
+        self.assertNotIn("SUBSET", out)
 
 
 if __name__ == "__main__":

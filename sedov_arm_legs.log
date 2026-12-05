@@ -1,0 +1,16 @@
+[mac-run] all slots busy on mini-2 (max 4 each); waiting...
+[mac-run] host=mini-2 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_mac/exports/6cfef4c: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_mac/exports: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_mac/repo: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_mac: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_work/exports/9fb1a2c: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_work/exports: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_work/repo: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_work: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_carb2/repo: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_carb2: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_carb/repo: not empty, cannot delete
+rsync(98762): warning: compute/work/dev_field_efvm-fleet-cfd-efvm-record-provenance-gate-and-stale-audit//./audit_carb: not empty, cannot delete
+[mac-run] synced worktree in 2s
+=== cloning https://github.com/SueHeir/dev_field_efvm.git

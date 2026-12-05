@@ -425,7 +425,7 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
             "stop_mismatch": stop}
 
 
-def main() -> int:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", required=True)
@@ -434,7 +434,30 @@ def main() -> int:
     ap.add_argument("--leg-b", type=Path, help="produced at today's tree")
     ap.add_argument("--bitwise", action="store_true", default=True)
     ap.add_argument("--json-out", type=Path)
-    args = ap.parse_args()
+    #: Compare only the record files whose names contain one of these strings.
+    #:
+    #: This is NOT a way to drop an inconvenient case, and the printed subset
+    #: line exists so that nobody can use it as one. It is how a leg reports
+    #: the part of a record set it can legitimately speak for, which some record
+    #: sets force on an auditor:
+    #:
+    #:   * `bench_sedov_blast/out` mixes seven x86_64 cases with six aarch64
+    #:     ones in ONE directory, so no single host may compare all thirteen;
+    #:   * `bench_billig_standoff` has four cases that stop at a residual
+    #:     `plateau` -- reproducible anywhere -- and one that stops at a
+    #:     WALL CLOCK, which is reproducible nowhere but the original machine.
+    #:     Without a subset, that one case short-circuits the whole benchmark to
+    #:     NOT COMPARABLE and the four reproducible ones go unmeasured, which is
+    #:     exactly what happened in this audit's first two passes.
+    #:
+    #: Every verdict printed under a subset names the subset, and the cases left
+    #: out are WITHHELD -- a real verdict about the cases it names, and silence
+    #: about the ones it does not.
+    ap.add_argument("--cases", nargs="+", metavar="SUBSTR",
+                    help="only compare record files whose name contains one of "
+                         "these (the rest are WITHHELD, and the subset is "
+                         "printed with every verdict)")
+    args = ap.parse_args(argv)
 
     if not args.committed.is_dir():
         print(f"error: {args.committed} is not a directory", file=sys.stderr)
@@ -443,6 +466,21 @@ def main() -> int:
     print(f"{args.bench}: {len(committed)} committed record file(s) in {args.committed}")
 
     out = {"bench": args.bench, "committed_files": len(committed)}
+    if args.cases:
+        kept = {n: p for n, p in committed.items()
+                if any(c in n for c in args.cases)}
+        withheld = sorted(set(committed) - set(kept))
+        if not kept:
+            print(f"error: --cases {args.cases} matches none of the "
+                  f"{len(committed)} committed record files", file=sys.stderr)
+            return 2
+        print(f"  SUBSET: comparing {len(kept)} of {len(committed)} committed "
+              f"record file(s), selected by {args.cases}")
+        print(f"  WITHHELD ({len(withheld)} file(s)): "
+              f"{', '.join(withheld) if withheld else 'none'}")
+        committed = kept
+        out["subset"] = sorted(kept)
+        out["withheld"] = withheld
     if args.leg_a:
         out["leg_a"] = report_leg("LEG A (records' own revision)", committed,
                                   args.leg_a, args.bitwise)
@@ -451,7 +489,9 @@ def main() -> int:
                                   args.leg_b, args.bitwise)
 
     a, b = out.get("leg_a", {}), out.get("leg_b", {})
-    print(f"\n{'=' * 78}\nVERDICT for {args.bench}\n{'=' * 78}")
+    scope = (f" — SUBSET of {len(out['subset'])} record file(s), "
+             f"{len(out['withheld'])} WITHHELD" if args.cases else "")
+    print(f"\n{'=' * 78}\nVERDICT for {args.bench}{scope}\n{'=' * 78}")
 
     # A leg that stopped somewhere else did not solve the same problem, and no
     # verdict below is valid for it. This is checked FIRST and short-circuits,
