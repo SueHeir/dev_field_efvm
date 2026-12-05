@@ -1,0 +1,85 @@
+# Registry fragment for examples/bench_stokes_first/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Where the number is a field of a committed result file, it is read from
+# there: the finest relative L2, the momentum-thickness exponent and its worst
+# per-sample ratio all come out of out/json/. The bands come from the BAND_*
+# constants at the top of this benchmark's own sweep.py, which "were fixed
+# before the first run".
+#
+# The fitted orders -- spatial and temporal -- are Richardson fits sweep.py
+# computes ACROSS the committed ladder and does not store in any JSON. Reading
+# them would mean reimplementing that fit here, and retyping them is how the
+# old generator drifted. They are `quote`s instead: literals that must appear
+# byte for byte in this benchmark's own README, which carries the 71-check
+# ledger. If the README is revised and a literal goes, the generator stops.
+
+[bench]
+name = "bench_stokes_first"
+
+[[row]]
+manifest_id = "stokes_first"
+table = "validations"
+label = '''[bench_stokes_first](bench_stokes_first/README.md)'''
+col2 = '''analytical (Stokes' first problem, `u/U = erfc(y/(2*sqrt(nu t)))`; White, *Viscous Fluid Flow*, 2nd ed. 1991, §3-5 Eq. (3-107), p. 137, **and** Schlichting, *Boundary-Layer Theory*, 7th ed. 1979, Chap. V §V.a.4 Eq. (5.22), p. 90)'''
+col3 = '''full (11 cases, both Macs)'''
+evidence = "json"
+result = '''**FAIL recorded, by design** — {n_checks_passed} gated checks PASS. Spatial order {space_orders} at the three sample times on the ny = 64..512 ladder (band [{space_lo:.2f}, {space_hi:.2f}], finest L2 {l2_finest:~.1e} of U); momentum-thickness exponent {theta_exp:.6f} over exactly one decade in t with worst |theta/theta_exact - 1| = {theta_worst:~.1e} (band {theta_worst.band:g}). The temporal ladder gives {t_order_1} and {t_order_2} at t = 5e-3 and 1e-2 s but **{t_order_3} at t = 2e-2 s against band [{time_lo:.2f}, {time_hi:.2f}]**, because its two finest rungs differ by {rung_gap} of U — the f64 round-off floor — and the floor test declared in advance checked the largest difference, not each rung. The three resolved triples at that time give {triple_1} / {triple_2} / {triple_3}. The rule is deliberately **not** corrected in the PR that found it; `cfd_solver` was not touched.'''
+
+[row.value.l2_finest]
+file = "out/json/profile_ny512.json"
+path = "samples[2].l2_rel"          # t = 2e-2 s, the finest grid's worst sample
+band_py = "sweep.py:BAND_SPACE_L2_FINEST"
+
+[row.value.theta_exp]
+file = "out/json/thickness_ny512.json"
+path = "theta_t_exponent"
+band_py = "sweep.py:BAND_THETA_EXPONENT.1"
+gated = false                       # the band is the interval quoted below
+
+[row.value.theta_worst]
+file = "out/json/thickness_ny512.json"
+path = "samples[0].theta_ratio"
+band_py = "sweep.py:BAND_THETA_RATIO"
+offset = -1.0                       # the row quotes |theta/theta_exact - 1|
+abs = true
+
+[row.const.space_lo]
+py = "sweep.py:BAND_SPACE_ORDER.0"
+[row.const.space_hi]
+py = "sweep.py:BAND_SPACE_ORDER.1"
+[row.const.time_lo]
+py = "sweep.py:BAND_TIME_ORDER.0"
+[row.const.time_hi]
+py = "sweep.py:BAND_TIME_ORDER.1"
+
+[row.quote.n_checks_passed]
+file = "README.md"
+text = "70 of 71"
+[row.quote.space_orders]
+file = "README.md"
+text = "2.0026 / 2.0013 / 2.0004"
+[row.quote.t_order_1]
+file = "README.md"
+text = "3.0107"
+[row.quote.t_order_2]
+file = "README.md"
+text = "3.0424"
+[row.quote.t_order_3]
+file = "README.md"
+text = "2.4580"
+[row.quote.rung_gap]
+file = "README.md"
+text = "3.9e-13"
+[row.quote.triple_1]
+file = "README.md"
+text = "3.005"
+[row.quote.triple_2]
+file = "README.md"
+text = "3.017"
+[row.quote.triple_3]
+file = "README.md"
+text = "3.138"

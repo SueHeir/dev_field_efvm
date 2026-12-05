@@ -74,7 +74,6 @@ markers = 2000        # spherical Fibonacci quadrature of the surface traction
 
 [solver]
 cfl = 0.3
-muscl = false
 
 [sponge]
 x_start = 0.5         # downstream absorbing layer over x in [0.5, 0.9]

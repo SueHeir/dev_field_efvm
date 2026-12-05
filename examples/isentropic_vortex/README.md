@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-The smooth Shu vortex is an exact solution of the 2-D compressible Euler equations that simply advects with the mean flow, so the discretization error is known pointwise. Measured L1 density error 5.029e-3 / 2.774e-3 / 1.467e-3 / 7.577e-4 at N = 40 / 80 / 160 / 320, **fitted order 0.911, PASS**. The first-order HLLC/Godunov path is the one under test here.
+The smooth Shu vortex is an exact solution of the 2-D compressible Euler equations that simply advects with the mean flow, so the discretization error is known pointwise. Measured L1 density error 5.024e-3 / 2.766e-3 / 1.466e-3 / 7.574e-4 at N = 40 / 80 / 160 / 320, **fitted order 0.910, PASS**. The first-order HLLC/Godunov path is the one under test here.
 
 ## Pass band
 

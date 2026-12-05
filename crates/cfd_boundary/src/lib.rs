@@ -328,7 +328,7 @@ pub fn periodic_wrap_system<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     bcs: Res<BoundaryRegistry>,
 ) {
-    validate_periodic_mesh(&*mesh, &*bcs)
+    validate_periodic_mesh(&*mesh, &bcs)
         .unwrap_or_else(|message| panic!("unsupported periodic boundary configuration: {message}"));
     if reg.forward_size() == 0 {
         return;
@@ -344,10 +344,10 @@ pub fn periodic_wrap_system<M: StructuredMesh>(
         let lo = BoundarySide::from_index((2 * axis) as u32).expect("valid boundary side");
         let hi = BoundarySide::from_index((2 * axis + 1) as u32).expect("valid boundary side");
         if bcs.is_periodic(lo) {
-            wrap_side(&*mesh, &*reg, axis, false, dims, totals, ng);
+            wrap_side(&*mesh, &reg, axis, false, dims, totals, ng);
         }
         if bcs.is_periodic(hi) {
-            wrap_side(&*mesh, &*reg, axis, true, dims, totals, ng);
+            wrap_side(&*mesh, &reg, axis, true, dims, totals, ng);
         }
     }
 }

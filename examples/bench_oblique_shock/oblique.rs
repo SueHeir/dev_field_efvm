@@ -420,6 +420,11 @@ mod tests {
                         continue;
                     }
                     let m = a[r][col] / a[col][col];
+                    // Not an iterator loop: the body writes row `r` while
+                    // reading row `col` of the same array, so `a[r].iter_mut()`
+                    // and `a[col][c]` cannot coexist without `split_at_mut`
+                    // (clippy's suggestion does not borrow-check here).
+                    #[allow(clippy::needless_range_loop)]
                     for c in col..4 {
                         a[r][c] -= m * a[col][c];
                     }
@@ -485,7 +490,7 @@ mod tests {
         ] {
             let guess = [fr * rho1, fp * p1, un1 / fr];
             if let Some(x) = newton_jump_from(rho1, p1, v1, beta, gamma, guess) {
-                if x[0] > rho1 * (1.0 + 1e-6) && best.map_or(true, |b: [f64; 3]| x[0] > b[0]) {
+                if x[0] > rho1 * (1.0 + 1e-6) && best.is_none_or(|b: [f64; 3]| x[0] > b[0]) {
                     best = Some(x);
                 }
             }

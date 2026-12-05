@@ -227,19 +227,17 @@ fn read_exact(path: &PathBuf) -> ExactBins {
             e.r_contour[ti][k] = f[12 + k].parse().expect("r_contour");
         }
     }
-    for ti in 0..GATE_TIMES.len() {
+    for (ti, t_gate) in GATE_TIMES.iter().enumerate() {
         for b in 0..N_BINS {
             assert!(
                 e.rho[ti][b].is_finite() && e.p[ti][b].is_finite(),
-                "exact table is missing t={} bin={b}",
-                GATE_TIMES[ti]
+                "exact table is missing t={t_gate} bin={b}",
             );
         }
-        assert!(e.r2[ti].is_finite(), "exact table is missing r2 for t={}", GATE_TIMES[ti]);
+        assert!(e.r2[ti].is_finite(), "exact table is missing r2 for t={t_gate}");
         assert!(
             e.r_contour[ti].iter().all(|v| v.is_finite()),
-            "exact table is missing the contour radii for t={}",
-            GATE_TIMES[ti]
+            "exact table is missing the contour radii for t={t_gate}",
         );
     }
     e
@@ -270,6 +268,12 @@ struct Snapshot {
     mass_2d: f64,
 }
 
+/// `(cell index, rho, p, x, y)` of the first non-physical cell a scan met.
+type BadCell = (usize, f64, f64, f64, f64);
+
+/// One [`scan`] result: `(min rho, min p, first bad cell, optional snapshot)`.
+type ScanResult = (f64, f64, Option<BadCell>, Option<Snapshot>);
+
 /// One pass over the owned cells: positivity, conserved totals, radial bins and
 /// the (sector, shell) density field the shock locator needs.
 #[allow(clippy::too_many_arguments)]
@@ -280,10 +284,10 @@ fn scan<M: FvMesh>(
     lz: f64,
     h_fine: f64,
     want_snapshot: bool,
-) -> (f64, f64, Option<(usize, f64, f64, f64, f64)>, Option<Snapshot>) {
+) -> ScanResult {
     let mut min_rho = f64::INFINITY;
     let mut min_p = f64::INFINITY;
-    let mut bad: Option<(usize, f64, f64, f64, f64)> = None;
+    let mut bad: Option<BadCell> = None;
     let mut energy = 0.0f64;
     let mut mass = 0.0f64;
 
@@ -574,7 +578,6 @@ where
             cfl: a.cfl,
             fixed_dt: Some(dt),
             viscous: false,
-            muscl: a.flux == FluxKind::MusclHllcRk3,
         });
         for _ in 0..n_sub {
             app.run();
@@ -682,7 +685,6 @@ fn main() {
                 cfl: a.cfl,
                 fixed_dt: None,
                 viscous: false,
-                muscl: a.flux == FluxKind::MusclHllcRk3,
             };
             match (a.mesh, a.flux) {
                 (MeshKind::Uniform, FluxKind::Hllc1) => {
@@ -711,7 +713,7 @@ fn main() {
             // refinement inside `amr_radius`, which contains the shock for the
             // whole run (r2(t_end) = 0.75 < 0.85). field_amr splits 2x2x2, so a
             // refined base cell becomes two z layers of four in-plane cells.
-            assert!(a.n % 2 == 0, "--n must be even for --mesh amr (base = n/2)");
+            assert!(a.n.is_multiple_of(2), "--n must be even for --mesh amr (base = n/2)");
             let nc = a.n / 2;
             let dc = 2.0 * HALF / nc as f64;
             let lz = dc;
@@ -733,7 +735,7 @@ fn main() {
                 bounds_hi: [HALF, HALF, lz],
                 refine,
             };
-            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false, muscl: false };
+            let cfg = SolverConfig { cfl: a.cfl, fixed_dt: None, viscous: false };
             let mut app = App::new();
             app.add_plugins(CommPlugin)
                 .add_plugins(FieldRegistryPlugin)
@@ -777,7 +779,7 @@ fn l1_of(snap: &Snapshot, exact: &ExactBins, ti: usize) -> L1 {
         acc[4] += dp * w;
         acc[5] += w;
         let rc = exact.r[b];
-        if rc >= L1_LO && rc <= L1_HI {
+        if (L1_LO..=L1_HI).contains(&rc) {
             acc[0] += drho * w;
             acc[1] += dp * w;
             acc[2] += w;

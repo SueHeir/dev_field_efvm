@@ -412,7 +412,7 @@ impl MovieRecorder {
             return false;
         }
         match self.cfg.cadence {
-            MovieCadence::EverySteps(n) => n > 0 && step % n == 0,
+            MovieCadence::EverySteps(n) => n > 0 && step.is_multiple_of(n),
             MovieCadence::EveryDt(_) => time >= self.next_time,
         }
     }
