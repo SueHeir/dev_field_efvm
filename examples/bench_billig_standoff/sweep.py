@@ -1110,7 +1110,7 @@ def cmd_graph(args):
                  + ", ".join(f"{m:g}" for m in MACHS)
                  + " — 2-D cylinder, ghost-cell IBM\nmeasured from the "
                  "stagnation-line density-gradient maximum\n"
-                 f"host {RUN_HOST} ({RUN_TARGET}); the curve is continuous but "
+                 f"host {RUN_HOST} ({RUN_TARGET})\nthe correlation is a curve; "
                  "only the marked Mach numbers were run", fontsize=9)
     ax.grid(alpha=0.25)
     ax.legend(fontsize=7.5, ncol=2)

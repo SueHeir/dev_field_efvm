@@ -1012,6 +1012,16 @@ Three things are visible, and they are what the criterion rests on:
    loose enough to pass `8.7e-3` — would have reported `Δ/R ≈ 0.531`, which is
    **8 % away** from where the solution actually goes. That is the ten-flow-through
    floor earning its place, on a case it was not designed for.
+   The **base pressure makes the same jump at the same instant** — the middle
+   panel of [`plots/settling_diagnostics.png`](plots/settling_diagnostics.png)
+   shows `p_base/p∞` stepping to 1.2267 exactly where the standoff steps, and the
+   whole-field residual spikes there too. So the second transient is a **near-wake
+   event**, not something that happens in the shock layer alone, which is what
+   the base-pressure channel was added to be able to say. (It is also the only
+   case here whose near wake ends up *compressed* relative to the freestream:
+   `p_base/p∞` settles at 1.23 at `M = 8` against 0.43 at `M = 4` and 0.76 at
+   `M = 6`. Nothing gates that; it is a region average, not a surface integral —
+   weakness item 8.)
 2. **After it, both decay at the same rate.** `osc_rel` halves roughly every 20
    flow-throughs (2.21e-2 → 7.28e-3 → 3.68e-3 → 2.17e-3) and `resid_rho` halves
    on the same clock (9.29e-3 → 3.37e-3 → 1.75e-3 → 1.01e-3). An `e`-folding of
