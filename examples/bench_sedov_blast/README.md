@@ -517,7 +517,10 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
    measuring conservation. It passed at all four levels on both sweeps
    (4 PASS per sweep) and it FAILed `amr_n400` (3.6e-2); none of those verdicts
    is withdrawn, and `sweep.py` still prints the superseded band's verdict for
-   every case as `G5*`, RECORDED and outside the PASS/FAIL count.
+   every case G5 and G6 gate — the four ladder rungs and `amr_n400` — as
+   `G5*`/`G6*`, RECORDED and outside the PASS/FAIL count. It is not printed for
+   the eight cases G5 never gated (`ugen_*`, `muscl_n400`, `rdep*`,
+   `amr_n400_noref`), which is unchanged: those are reported, not gated.
 
    **The replacement**, `eps * (0.10 * N_cells + 1.0 * stages * steps(t))`, is
    derived in section 3 and was committed and pushed before any case was rerun.
