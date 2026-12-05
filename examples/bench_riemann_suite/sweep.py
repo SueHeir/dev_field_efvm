@@ -672,7 +672,16 @@ XPLAT_SUMMARY = "reference/xplat_mac_vs_hpc.json"
 # Both files are KEPT: each is a real measurement and the commit that made it
 # cites it. Neither is the current record, because `hosts_new` on each is not
 # the host set this revision's matrix ran on, and load_repro_summary refuses to
-# quote a comparison whose `new` side is somebody else's run. The current one
+# quote a comparison whose `new` side is somebody else's run.
+# `repro_two_mac_vs_hpc.json` was REGENERATED for a second, different purpose
+# and is no longer the earlier revision's record: it now compares the two-Mac
+# run of record against a full 40-case elizabeth-hpc rerun on the tree AFTER
+# the fifth merge of origin/main -- the merge that brought 228 lines of
+# crates/cfd_boundary, crates/cfd_solver/src/positivity.rs and a FIELD pin bump,
+# i.e. the first merge on this branch that could move a number in this suite.
+# It is still not the REPRO_SUMMARY, because its `new` side is not the run that
+# wrote the README; it is cited from the manifest entry as the merge-5
+# measurement. 0 differences over 2324 scored fields. The current one
 # has the mini-2-only run on its `old` side and this revision's two-Mac run on
 # its `new` side -- `repro_mini2_vs_two_mac.json`, which is the file name that
 # describes exactly that pair. It previously held a BYTE-IDENTICAL COPY of
