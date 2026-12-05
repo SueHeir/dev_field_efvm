@@ -167,34 +167,42 @@ force.
 
 ## 4. Results
 
-Run 2026-12-05. The `ode`, `probe`, `erosion` and `handoff` cases ran on
-elizabeth-hpc (`x86_64-unknown-linux-gnu`, release, via `qsub -q build`); the
-`cfd` ladder ran on mini-1/mini-2 (`aarch64-apple-darwin`, release, via
-`mac-run`), host recorded per case in `out/cfd_ny*.csv`.
+Run 2026-12-05, and **re-run end to end on 2026-12-05 against today's
+`origin/main` (`b502219`)** — which is the tree this PR merges into. The `ode`,
+`probe`, `erosion` and `handoff` cases ran on elizabeth-hpc
+(`x86_64-unknown-linux-gnu`, release, via `qsub -q build`); every rung of the
+`cfd` ladder in §4.3 ran on **mini-1** (`aarch64-apple-darwin`, release, via
+`mac-run --host mini-1`), pinned to one host so the wall times compare, with
+the host recorded per case in `out/cfd_ny*.csv`.
 
-**Re-verified after merging `origin/main` on 2026-12-05** (the merge brought in
-AUSM+-up, the `cfd_diag` convergence helper, the per-bench registry, and 99
-other commits). The merged tree builds (`cargo build --release --workspace`),
-`cfd_surface` + `cfd_erosion` pass 23 unit tests, and every gated number in
-§4.0–4.2 reproduced to **all printed digits** — the committed CSVs in `out/`
-came back byte-identical, which is why this section's numbers are unchanged.
-The merge's one build break was in this example and not in either crate:
-`SolverConfig` lost its `muscl: bool`, which main removed because it was read
-nowhere (so a `config.toml` asking for MUSCL silently got first order).
-Dropping it changes nothing here — second-order reconstruction has always come
-from `MusclPlugin::hllc().with_limiter(MonotonizedCentral)` in the setup above,
-which registers `muscl_flux_system` unconditionally.
+**What the second merge changed: nothing, and that is checkable rather than
+asserted.** Today's `main` is 20 commits of other benchmarks' work and touches
+no file under `crates/` and not `Cargo.lock`, so no solver, EOS, Riemann or
+boundary code moved; the only conflict was the usual one, both sides appending
+a `[[bin]]` to the root manifest. On the merged tree the workspace builds, the
+repo's own clippy gate is clean (see below), `cfd_surface` + `cfd_erosion` pass
+23 unit tests, and **every gated number in §4.0–4.2 reproduced to all printed
+digits with the four committed evidence CSVs byte-identical**.
 
-The `cfd` ladder was **not** re-run after the merge — it is hours of wall clock
-(§5.1) and both Mac minis were occupied by other fleet jobs — so §4.3's numbers
-are from the pre-merge tree. That is stated rather than papered over, but the
-merge's `cfd_solver` diff was read line by line and contains nothing numerical:
-the dead `muscl` field removed, two `iter_mut().enumerate()` refactors of the
-gradient loops that are semantically identical to the index loops they replace,
-an `#[allow(clippy::neg_cmp_op_on_partial_ord)]` plus a comment on the
-positivity tripwire, a new `ausm_plus_up` constructor this benchmark does not
-call, and test additions. So §4.3 is expected to be unchanged; it has not been
-re-measured, and only a re-run would establish that.
+**The `cfd` ladder was re-run, and this time it is from the same tree as the
+rest of the README.** The previous revision of this file carried §4.3 as
+pre-merge evidence with the honest note that "only a re-run would establish"
+it. The re-run did not establish it — it **refuted the committed numbers** —
+and §4.3a says exactly what happened and what the evidence now is. The
+committed rows are replaced by the re-run.
+
+**This PR also reddened the repo's clippy gate, and that is fixed here.** CI
+runs `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings`
+with four named allows; `cfd_surface` produced six errors (five
+`needless_range_loop`, one `identity_op`) because the gate had never been run
+on this work. They are fixed by index-to-iterator rewrites, not by allows. The
+only one that is not mechanical is the Gaussian elimination in
+`wall_derivative`, where the inner update reads the pivot row while writing
+another, so it needed `split_at_mut` on both arrays; the operations and their
+order are unchanged, which is what matters in floating point. Proof that it is
+unchanged, rather than a claim: 23 tests pass, the gated `all` case is PASS,
+the four evidence CSVs are byte-identical, and the end-to-end `cfd` rung at
+`n_y = 32` reproduces the pre-rewrite value to all 11 digits (§4.3a).
 
 ### 4.0 `ode` — the ODE solve, PASS
 
@@ -302,46 +310,53 @@ the **drift** metric (relative change in measured peak `τ_w` over the last 10 %
 of the run) rather than by a transient, and a solver walking away from the exact
 answer would show up there.
 
-Run 2026-12-05. Four rungs reached the common end time `t = 8/a`; the fifth
-(`n_y = 128`) hit its wall-clock cap and is **WITHHELD from the fits** — see
-below. Host is recorded in every row because `wall` is a timing number:
-`mini-1`/`mini-2` are M6 Mac minis (`aarch64-apple-darwin`), `elizabeth-hpc` is
-`x86_64-unknown-linux-gnu`. All release builds.
+**Re-run 2026-12-05 on the merged tree, every rung on `mini-1`** (M6 Mac mini,
+`aarch64-apple-darwin`, release, via `mac-run --host mini-1 --no-sync`, five
+rungs launched together). These numbers **supersede** the ladder the previous
+revision of this file carried; §4.3a is the reason, and it is not a small one.
+Four rungs reached the common end time `t = 8/a`:
 
-| `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `p_w` | peak-`τ` drift | `t_final` | `M_max` | wall [s] | host |
+| `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `p_w` | peak-`τ` drift | `t_final` | `M_max` | steps | wall [s] |
 |---|---|---|---|---|---|---|---|---|
-| 32 | 4.3792e-3 | 2.7069e-2 | 1.3802e-5 | 3.625e-6 | 8.00/a | 0.0529 | 117.0 | elizabeth-hpc |
-| 48 | 2.3017e-3 | 1.8586e-2 | 1.0553e-5 | 5.434e-6 | 8.00/a | 0.0531 | 193.2 | mini-2 |
-| 64 | 1.4968e-3 | 1.4124e-2 | 8.7893e-6 | 6.973e-6 | 8.00/a | 0.0533 | 477.3 | mini-1 |
-| 96 | 8.3569e-4 | 9.5073e-3 | 6.9105e-6 | 9.359e-6 | 8.00/a | 0.0534 | 1716.9 | mini-2 |
-| 128 | *(5.7964e-4)* | *(7.1549e-3)* | *(6.1257e-6)* | *NaN* | **3.82/a** | 0.0535 | 2700.0 (capped) | mini-1 |
+| 32 | 6.0740e-3 | 2.6540e-2 | 2.0016e-5 | 2.937e-6 | 8.00/a | 0.0529 | 70 079 | 75.7 |
+| 48 | 3.4248e-3 | 1.8373e-2 | 1.4521e-5 | 4.438e-6 | 8.00/a | 0.0531 | 108 542 | 254.6 |
+| 64 | 2.3084e-3 | 1.4032e-2 | 1.1798e-5 | 5.693e-6 | 8.00/a | 0.0533 | 149 280 | 615.1 |
+| 96 | 1.3557e-3 | 9.5171e-3 | 8.9151e-6 | 7.685e-6 | 8.00/a | 0.0534 | 237 584 | 2119.8 |
+
+Wall times are from five concurrent runs on one 12-core Mac mini, so they are
+upper bounds on an uncontended run of the same case (`n_y = 32` is 75.7 s here
+against 71.6 s alone on the same host); they are reported because the ladder's
+cost drives §5.1, not as a benchmark of the machine.
 
 Observed orders over the four complete rungs (least squares on `log e` vs
-`log n_y`, the same fit the gated cases use):
+`log n_y`, the same fit the gated cases use; `sweep.py --plot` prints them):
 
 | quantity | observed order | formal order of the fit |
 |---|---|---|
-| `τ_w`, 1 sample | **1.507** | 1 |
-| `τ_w`, 2 samples | **0.953** | 2 |
-| `p_w` (extrapolated) | **0.630** | — (no claim) |
+| `τ_w`, 1 sample | **1.365** | 1 |
+| `τ_w`, 2 samples | **0.934** | 2 |
+| `p_w` (extrapolated) | **0.735** | — (no claim) |
 
 **The headline result is negative, and it is the most useful thing here: on this
 solver's field the 2-sample fit is the *worse* estimator, and getting worse.**
-It is 6.2× the 1-sample error at `n_y = 32`, 8.1× at 48, 9.4× at 64 and 11.4× at
-96 — the gap widens monotonically because the 2-sample fit converges at 0.95
-while the 1-sample fit converges at 1.51. That is the exact opposite of §4.1,
+It is 4.4× the 1-sample error at `n_y = 32`, 5.4× at 48, 6.1× at 64 and 7.0× at
+96 — the gap widens monotonically because the 2-sample fit converges at 0.93
+while the 1-sample fit converges at 1.37. That is the exact opposite of §4.1,
 where the same two code paths on the *exact* field gave 2.9 and 1.0. So the
 probe's higher-order option, which is real and measured on an exact field,
 **does not deliver its extra order on this solver's near-wall field**, and a
-caller who pays for the second sample here gets a worse answer.
+caller who pays for the second sample here gets a worse answer. The re-run
+changed every digit of this section and did not change that conclusion: the
+superseded ladder gave 1.507 / 0.953 and ratios 6.2–11.4×, this one 1.365 /
+0.934 and 4.4–7.0×.
 
 Both convergence rates are also *off their formal values in opposite
 directions*, which says the error being measured is not the fit's own:
 
-* the 1-sample fit beats its formal order 1 (1.51), the signature of a partial
+* the 1-sample fit beats its formal order 1 (1.37), the signature of a partial
   cancellation between the fit's one-sided truncation error, which under-reads
   the gradient, and a solver error in the first cell of the opposite sign;
-* the 2-sample fit, which has no such cancellation available, falls to 0.95 —
+* the 2-sample fit, which has no such cancellation available, sits at 0.93 —
   first order, i.e. the order of the *solver's* near-wall velocity error rather
   than of the fit.
 
@@ -351,24 +366,12 @@ because it cannot separate the two: it has one solver. Confirming it needs the
 probe run against a second, independent near-wall solution, and a FOLLOWUP
 proposes exactly that. Until then the honest statement is that §4.1 bounds the
 probe's own error and §4.3 bounds *probe + solver together*, and the difference
-between them — a factor of 10² at `n_y = 96` for the 2-sample path — belongs to
-the solver, the boundary condition, or their interaction.
-
-**Why `n_y = 128` is withheld.** It reached `t = 3.82/a` of its `8/a` target
-when the 2700 s cap fired, so it is not at the same point in the run as the
-other four and its errors are not comparable to them. Worse, its drift metric
-came back `NaN`: the reference snapshot was keyed to 90 % of the *target* time,
-so a run cut short before that never took one — the one rung whose steadiness
-was in doubt was the only rung with no steadiness measurement. That defect is
-fixed in `main.rs` (the reference is now taken at 90 % of the target time **or**
-90 % of the wall cap, whichever comes first), but the committed CSV keeps the
-`NaN` it was actually measured with rather than a number from a re-run that did
-not happen. Its three error values are shown in parentheses because they do
-continue the trend, and are excluded from every fit.
+between them — a factor of ≈ 2×10² at `n_y = 96` for the 2-sample path — belongs
+to the solver, the boundary condition, or their interaction.
 
 **Steadiness of the four that count.** Drift in peak `τ_w` over the last 10 % of
-each run is 3.6e-6 to 9.4e-6 — three orders below the smallest error being
-measured, so these are discrete steady states and the reported errors are
+each run is 2.9e-6 to 7.7e-6 — more than two orders below the smallest error
+being measured, so these are discrete steady states and the reported errors are
 discretisation error, not an unconverged transient. Drift *grows* with `n_y`
 (the acoustic step shrinks, so 8/a is fewer physical relaxation times per unit
 of numerical work), which is why the cap bites at 128.
@@ -376,47 +379,92 @@ of numerical work), which is why the cap bites at 128.
 **Compressibility.** `M_max` is 0.0529–0.0535 across the ladder, against the
 0.04 the case was designed for (§2): the peak is in the free-stream corner, not
 at the wall. The `O(M²)` floor against an incompressible reference is therefore
-≈ 0.28 %, not 0.16 %. That is **above** the 1-sample `τ_w` error at `n_y ≥ 48`
+≈ 0.28 %, not 0.16 %. That is **above** the 1-sample `τ_w` error at `n_y ≥ 64`
 (2.3e-3 = 0.23 %), so at the finer rungs this ladder is measuring against a
 reference that is itself systematically wrong at the same order. A sharper test
 would lower the Mach number and pay the `1/M` step-count cost, or use a
 compressible reference. This is the ladder's floor and it is not far below where
 the ladder sits.
 
-**Cross-platform check (free, and worth recording).** `n_y = 32` was run on both
-architectures — the first attempt on `mini-2` (whose CSV a later `mac-run`
-upload deleted before it was pulled, see `sweep.py`) and the committed re-run on
-`elizabeth-hpc`. Every error agreed to all printed digits: 1-sample 4.3792e-3,
-2-sample 2.7069e-2, `p_w` 1.3802e-5, drift 3.625e-6, and the same 70080 steps.
-Only wall time differed, 57.5 s on `mini-2` against 117.0 s on `elizabeth-hpc`.
-So nothing in this section is an `aarch64`-vs-`x86_64` artefact.
-
 ![cfd ladder](plots/cfd_ladder.png)
 
+### 4.3a Why the previous ladder was replaced, and what reproducibility is now known
+
+The superseded §4.3 was labelled pre-merge evidence with the note that "only a
+re-run would establish" it. The re-run **refuted it**. The committed `n_y = 32`
+row (70 080 steps, 1-sample error 4.3791570209e-3) could not be reproduced from
+any committed tree, while five fresh measurements agree with one another **bit
+for bit** in every physics column:
+
+| tree | host | target | steps | `τ_w` 1-sample error |
+|---|---|---|---|---|
+| merged + the clippy rewrite | elizabeth-hpc | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
+| merged | elizabeth-hpc | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
+| merged | mini-1 | `aarch64-macos` | 70 079 | 6.0740304126e-3 |
+| merged | mini-2 | `aarch64-macos` | 70 079 | 6.0740304126e-3 |
+| **pre-merge** `58f6f5a` | elizabeth-hpc | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
+| *(superseded committed row)* | *elizabeth-hpc* | *`x86_64-linux`* | *70 080* | *4.3791570209e-3* |
+
+The five CSVs are committed under `out/reproducibility/`; they differ only in
+`wall_secs` and `host`.
+
+Three things follow, and they are worth more than the row they replace:
+
+1. **The merge did not move the numbers.** The *pre-merge* tree — `58f6f5a`,
+   `SolverConfig { muscl: true }` and all — gives today's answer, not the
+   committed one. So the predecessor's line-by-line reading of the merge diff
+   was right, and removing that dead field was inert, exactly as claimed.
+2. **The committed row came from a working tree that was never committed.** That
+   is a provenance defect in the evidence rather than a platform effect or a
+   merge effect, and it is the one failure mode a committed CSV is supposed to
+   make impossible. Its cause cannot be recovered — the state is gone — which is
+   itself the argument for re-running a ladder on the tree you are shipping
+   instead of reasoning about whether it would have changed.
+3. **`aarch64-apple-darwin` and `x86_64-unknown-linux-gnu` agree to all 11
+   printed digits over 70 079 steps**, on two different Macs and on
+   elizabeth-hpc. The previous revision claimed agreement "to all printed
+   digits" from a log of a run whose CSV had been destroyed; this is the same
+   claim made properly, and it is stronger than the mac-fleet skill's own
+   warning ("results can differ in the last bits") would lead you to expect for
+   this case. Do not generalise it: it is one case, laminar and steady, with no
+   reductions over varying processor counts.
+
+**`n_y = 128` is still WITHHELD, and for a new reason.** The first attempt was
+killed by a signal at ≈ 40 min of a 90-min budget — not by its own cap — and the
+retry is recorded in §5.1. The committed `out/cfd_ny128.csv` is still the
+original capped row (`t = 3.82/a`, `tau_drift = NaN`), so it is **not** from this
+re-run and is excluded from every fit; `sweep.py` splits on its
+`t_final_over_tau` field rather than on a hard-coded resolution, so it plots
+hollow and fits nowhere. The `NaN` itself is a defect that `main.rs` already
+fixes (the drift reference is now taken at 90 % of the target time **or** 90 % of
+the wall cap, whichever comes first), and that fix has never been exercised by a
+capped run — which is one more reason the rung is worth landing.
 
 ---
 
 ## 5. Where this is weak — read this before citing a number
 
-### 5.1 The `cfd` case is reported, not gated, and the reason is wall clock
+### 5.1 The `cfd` case is reported, not gated, and the reason is not wall clock
 
-Four rungs now reach the common end time and the convergence is clean (§4.3),
-so "too thin to fit" is no longer the reason — the earlier estimate in this
-section (18 min at `n_y = 64`) was a guess and the measurement is 477 s, about
-2.4× cheaper. The real cost is `n_y³`: 57.5 s / 193 s / 477 s / 1717 s at
-`n_y` = 32 / 48 / 64 / 96 on an M6 Mac mini, extrapolating to ≈ 64 min at 128
-(which is why the 2700 s cap fired there) and ≈ 8.5 h at 256.
+Four rungs reach the common end time and the convergence is clean (§4.3), so
+"too thin to fit" is not the reason. The cost is `n_y³`: measured on an M6 Mac
+mini, 75.7 s / 254.6 s / 615.1 s / 2119.8 s at `n_y` = 32 / 48 / 64 / 96 with
+five rungs sharing the machine (71.6 s at `n_y = 32` with it to itself), which
+extrapolates to ≈ 70–90 min at 128 and ≈ 10 h at 256. The `n_y = 128` rung is
+therefore affordable in one goal and 256 is not.
 
 **It stays ungated for a different and better reason: the bands were not
 declared before the run.** Every gated band in this benchmark was fixed from
 the formal order of the method *before* anything executed, which is what makes
-a FAIL meaningful. Picking a band for §4.3 now, having seen 1.507 and 0.953,
+a FAIL meaningful. Picking a band for §4.3 now, having seen 1.365 and 0.934,
 would be fitting the band to the measurement — the one thing a validation set
 must never do. §4.3's numbers are therefore the evidence a *future* band should
-be declared against, not a band.
+be declared against, not a band. §4.3a is also a direct demonstration of why
+that matters: a band chosen from the superseded ladder (1.507 / 0.953) would
+now be a band chosen from numbers nothing reproduces.
 
 There is also something to declare a band *about* now, which there was not
-before: §4.3 found the 2-sample path converging at 0.95 and running 6–11×
+before: §4.3 found the 2-sample path converging at 0.93 and running 4–7×
 worse than the 1-sample path. A gate written today would have to encode that
 as acceptable, freezing in a behaviour that looks like a solver defect. Better
 to diagnose it first (FOLLOWUP) and gate the fixed thing.
@@ -433,8 +481,8 @@ solver produces a correct `τ_w`. That is §4.3's job, and §4.3 is not gated. T
 two sections must be read together; neither alone supports "dev_field_efvm
 measures wall shear correctly". §4.3 now puts a number on the gap: at
 `n_y = 96` the probe's own 2-sample error on the exact field is ≈ 4e-5 (§4.1,
-interpolating the ladder) while probe-plus-solver is 9.5e-3 — two orders of
-magnitude, all of it outside `cfd_surface`.
+interpolating the ladder) while probe-plus-solver is 9.5e-3 — a factor of
+≈ 2×10², all of it outside `cfd_surface`.
 
 ### 5.3 Hiemenz is the kindest possible wall
 
@@ -544,9 +592,12 @@ invents a number"), and two fragments unrelated to this benchmark are broken:
 * `examples/bench_stokes_first/bench.toml` quotes `'70 of 71'`, a string its own
   README no longer contains.
 
-Both reproduce on a clean `git archive origin/main` checkout with main's own
-`tools/registry.py`, so they are **pre-existing on main and not caused by this
-branch**. Fixing another benchmark's fragment is out of scope here; two
+Both reproduce against today's `origin/main` (`b502219`): that tree still has
+no `examples/bench_prandtl_meyer/bench.toml`, and its own
+`bench_stokes_first/README.md` still does not contain the `'70 of 71'` its
+fragment quotes (checked with `git ls-tree` / `git show` on `origin/main`
+itself, 2026-12-05, after this branch merged it). So they are **pre-existing on
+main and not caused by this branch**. Fixing another benchmark's fragment is out of scope here; two
 FOLLOWUPs propose it. This bench's row appears the moment the index can
 generate again, with no further edit to this directory — which is exactly the
 property the per-bench registry was built for.
@@ -564,3 +615,4 @@ property the per-bench registry was built for.
 | `out/cfd_ny*.csv` | §4.3, one file per rung, written the moment that rung finishes. `cfd_ny128.csv` is the capped, WITHHELD rung; its `t_final_over_tau` (3.82, not 8.00) is what marks it, and `sweep.py` splits on that field rather than on a hard-coded resolution |
 | `plots/*.png` | the four committed figures, all regenerated by `sweep.py --plot` from `out/` alone. That script never re-runs the solver, so a figure cannot drift from the evidence it plots |
 | `out/handoff_example.csv` | a committed example of the hand-off format, spec in `docs/SURFACE_LOAD_HANDOFF.md` |
+| `out/reproducibility/ny32_*.csv` | §4.3a: the same `cfd` rung measured on two architectures, three machines, two trees and across the clippy rewrite. Identical in every physics column, which is what makes the superseded row's irreproducibility a statement about that row and not about the case |

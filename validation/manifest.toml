@@ -928,28 +928,39 @@ mass to 4.215e-15. handoff: 32 rows written and read back, wetted area 1.125000e
 (extrapolated to the wall), exactly as cfd_surface's doc comment predicts; erosion order with the \
 threshold inside the domain 2.004 (it was expected to DEGRADE from the kink in mdot(r) and did \
 not -- only the constant worsens by about 4x). The end-to-end CFD rungs are in \
-examples/bench_surface_loads/out/cfd_ny*.csv with their host recorded per file; ny = 32/48/64/96 \
-reached the common end time t = 8/a and ny = 128 is WITHHELD, capped at t = 3.82/a. Their result \
-is NEGATIVE and is the most useful thing in the benchmark: against the SOLVER's field the probe's \
-1-sample tau_w converges at 1.507 (better than its formal 1) while the 2-sample fit converges at \
-0.953 (far below its formal 2) and is 6.2x / 8.1x / 9.4x / 11.4x the 1-sample ERROR at the four \
-rungs -- a gap that WIDENS under refinement, and the exact opposite of the 2.9-vs-1.0 the same two \
-code paths give on the exact field in `probe`. The opposed deviations (one fit above its formal \
-order, one below) indicate the near-wall viscous-momentum discretisation rather than cfd_surface, \
-but this benchmark has only one solver and CANNOT establish that; see the FOLLOWUPs. Free \
-cross-platform check: ny = 32 run on both aarch64-apple-darwin and x86_64-unknown-linux-gnu agreed \
-to every printed digit (1-sample 4.3792e-3, 2-sample 2.7069e-2, p_w 1.3802e-5, same 70080 steps); \
-only wall time differed, 57.5 s vs 117.0 s."""
+examples/bench_surface_loads/out/cfd_ny*.csv with their host recorded per file. They were RE-RUN on \
+2026-12-05 against today's main (b502219), every rung on mini-1, and the re-run REFUTED the rows \
+this entry previously quoted: the committed ny = 32 row (70080 steps, 1-sample 4.3791570209e-3) \
+cannot be reproduced from any committed tree, while five fresh measurements agree BIT FOR BIT in \
+every physics column -- merged tree on mini-1, on mini-2, on elizabeth-hpc, the same after the \
+clippy rewrite of cfd_surface, and the PRE-MERGE tree 58f6f5a on elizabeth-hpc, all 70079 steps and \
+1-sample 6.0740304126e-3 (committed under out/reproducibility/). So the merge was indeed inert, the \
+superseded row came from a working tree that was never committed, and aarch64-apple-darwin agrees \
+with x86_64-unknown-linux-gnu to all 11 printed digits over 70079 steps. The re-run ladder: \
+ny = 32/48/64/96 reached the common end time t = 8/a with 1-sample tau_w error 6.0740e-3 / \
+3.4248e-3 / 2.3084e-3 / 1.3557e-3, 2-sample 2.6540e-2 / 1.8373e-2 / 1.4032e-2 / 9.5171e-3, p_w \
+2.0016e-5 / 1.4521e-5 / 1.1798e-5 / 8.9151e-6, drift 2.9e-6 ... 7.7e-6, wall 75.7 / 254.6 / 615.1 / \
+2119.8 s (five rungs sharing one Mac mini). ny = 128 stays WITHHELD: its first attempt was killed by \
+a signal at about 40 min, and the committed cfd_ny128.csv is still the ORIGINAL capped row \
+(t = 3.82/a, tau_drift NaN), excluded from every fit. The result is NEGATIVE and is the most useful \
+thing in the benchmark: against the SOLVER's field the probe's 1-sample tau_w converges at 1.365 \
+(better than its formal 1) while the 2-sample fit converges at 0.934 (far below its formal 2) and is \
+4.4x / 5.4x / 6.1x / 7.0x the 1-sample ERROR at the four rungs -- a gap that WIDENS under \
+refinement, and the exact opposite of the 2.9-vs-1.0 the same two code paths give on the exact field \
+in `probe`. The opposed deviations (one fit above its formal order, one below) indicate the \
+near-wall viscous-momentum discretisation rather than cfd_surface, but this benchmark has only one \
+solver and CANNOT establish that; see the FOLLOWUPs."""
 weakness = """Eight, in full in examples/bench_surface_loads/README.md Sec. 5; the load-bearing \
 ones. (1) THE END-TO-END CFD CASE IS NOT GATED. The gated `probe` case imposes the exact field on \
 the mesh and asks the probe to recover tau_w, so its error is the PROBE's alone -- which is what \
 makes it a clean order measurement and also what makes it NOT evidence that this repo's viscous \
-solver produces a correct tau_w. The CFD rung costs about 18 min of Mac time at ny = 64 and scales \
-like ny^3 (measured: 57.5 / 193 / 477 / 1717 s at ny = 32/48/64/96 on an M6 Mac mini, so ny = 256 \
-is about 8.5 h). A four-rung ladder DID fit and was run, so the reason it is not gated is no \
-longer cost: it is that the bands were not declared before the run, and choosing one now -- having \
-seen 1.507 and 0.953 -- would be fitting the band to the measurement, which is the one thing a \
-validation set must not do. A band would also have to encode the 2-sample degradation as \
+solver produces a correct tau_w. The CFD rung scales like ny^3 (measured on an M6 Mac mini with \
+five rungs sharing it: 75.7 / 254.6 / 615.1 / 2119.8 s at ny = 32/48/64/96, so ny = 128 is about \
+70-90 min and ny = 256 about 10 h). A four-rung ladder DID fit and was run twice, so the reason it \
+is not gated is not cost: it is that the bands were not declared before the run, and choosing one \
+now -- having seen 1.365 and 0.934 -- would be fitting the band to the measurement, which is the one \
+thing a validation set must not do. The re-run makes that concrete: a band taken from the first \
+ladder's 1.507 / 0.953 would be a band taken from numbers nothing reproduces. A band would also have to encode the 2-sample degradation as \
 acceptable, freezing in what looks like a solver defect. Diagnose first, gate the fixed thing; \
 FOLLOWUPs propose both. Sec. 4.1 and Sec. 4.3 must be read together: neither alone supports "dev_field_efvm measures \
 wall shear correctly". (2) HIEMENZ IS THE KINDEST POSSIBLE WALL -- attached, laminar, steady, \

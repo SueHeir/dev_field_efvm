@@ -156,8 +156,10 @@ A consumer that cares about accuracy can filter on it.
    The probe offers a `k`-sample fit whose formal order is `k`, and on an
    *exact* field it delivers it (`bench_surface_loads` §4.1: observed 1.0 and
    2.9 for `k = 1, 2`). Against the **solver's** field it does not: §4.3
-   measures `k = 2` converging at 0.95 and carrying 6–11× the error of `k = 1`,
-   with the gap widening under refinement. Until that is diagnosed — it points
+   measures `k = 2` converging at 0.93 and carrying 4–7× the error of `k = 1`,
+   with the gap widening under refinement. (Those are the re-measured values;
+   the ladder was run twice and the conclusion survived the re-run unchanged
+   while every digit of it moved — §4.3a.) Until that is diagnosed — it points
    at the near-wall viscous-momentum discretisation, not at the probe, but the
    benchmark cannot prove it — **a coupler should use `ProbeConfig::first_order`
    on solver output** and treat the higher-order configurations as verified for
