@@ -1,125 +1,110 @@
 //! **AUSM⁺-up** — Advection Upstream Splitting Method for all speeds.
 //!
-//! Primary reference for the scheme as a whole:
+//! Primary reference, **read directly from the publisher's PDF**:
 //!
 //! > M.-S. Liou, *A sequel to AUSM, Part II: AUSM⁺-up for all speeds*,
-//! > **J. Comput. Phys. 214**(1):137–170 (2006), `doi:10.1016/j.jcp.2005.09.020`.
+//! > **J. Comput. Phys. 214**(1):137–170 (2006),
+//! > `doi:10.1016/j.jcp.2005.09.020`.
 //!
-//! The DOI was checked on 2026-12-05 against the MaRDI bibliographic record for
-//! this publication, which gives the same volume/issue/page range
-//! (<https://portal.mardi4nfdi.de/wiki/Publication:2490277>).
+//! The DOI, volume, page range and author affiliation (NASA Glenn Research
+//! Center, MS 5-11) were read off the article's own first page and match the
+//! Crossref record for `10.1016/j.jcp.2005.09.020`. The PDF (31 pages,
+//! `md5 6be63b3dfc9051d857e5dd66671ffd52`) and its extracted text are now in
+//! the fleet's literature drop, so every check below is reproducible:
+//!
+//! ```text
+//! cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt
+//! ```
 //!
 //! ## Provenance of every constant in this file — read before changing one
 //!
-//! The JCP paper itself is paywalled and is **not** in the fleet's literature
-//! drop (`cfd_literature/nas_pdfs/`; `grep -il ausm nas_txt/*` finds only the two
-//! Kitamura evaluations, which cite AUSM⁺-up but do not restate it). The
-//! formulation below is therefore assembled from two sources of different
-//! strength, and which is which is recorded per symbol:
+//! **Every coefficient below is Liou 2006's own, by equation number.** The
+//! scheme is stated in closed form in the paper's §3.3, "Algorithm: AUSM⁺-up
+//! for all speeds", Eqs. (69)–(77), with the split polynomials carried forward
+//! from §2, Eqs. (16)–(21) and (24). The table is the term-by-term diff of this
+//! file against that section. It replaces an earlier provenance block that was
+//! assembled from two secondary restatements, because the JCP paper had not
+//! then been obtained.
 //!
-//! **(A) Primary, read directly.** The AUSM⁺ split-Mach and split-pressure
-//! polynomials and the parameter pair (α, β) come from Liou's own NASA report,
-//! read in full from NTRS on 2026-12-05:
-//!
-//! > M.-S. Liou, *A Continuing Search for a Near-Perfect Numerical Flux Scheme,
-//! > Part I: AUSM⁺*, NASA TM-106524 (March 1994), NTRS `19940020698`.
-//!
-//! - Eq. (14a,b): `M±_(4)(M) = ±¼(M±1)² ± β(M²−1)²` for `|M| < 1`, and
-//!   `½(M±|M|)` otherwise. Properties [M1]–[M6] (Proposition 2.1) — consistency
-//!   `M⁺+M⁻ = M`, the sign conditions, monotonicity, the symmetry
-//!   `M⁺(M) = −M⁻(−M)`, exact upwinding for `|M| ≥ 1`, and C¹ continuity — are
-//!   the properties the unit tests at the bottom of this file check directly.
-//! - Eq. (18a,b): `P±_(5)(M) = ¼(M±1)²(2∓M) ± αM(M²−1)²` for `|M| < 1`, and
-//!   `½(1±sign M)` otherwise; properties [P1]–[P6] (Proposition 2.2).
-//! - Lemma 2.4 / Eq. (21): `α = 3/16` and `β = 1/8`, selected by
-//!   `d²M±/dM²(0) = 0` and `d²P±/dM²(∓1) = 0`.
-//!
-//! **(B) Secondary, a restatement of Liou 2006 in a peer-reviewed paper.** The
-//! "up" additions — the pressure-diffusion term `M_p` in the mass flux, the
-//! velocity-diffusion term `p_u` in the pressure flux, the all-speed scaling
-//! factor `f_a`, the Mach-dependent `α = 3/16(−4 + 5f_a²)`, and the constants
-//! `K_p = 0.25`, `K_u = 0.75`, `σ = 1` — are taken from §II.2.5, Eqs. (49)–(68)
-//! of:
-//!
-//! > A. Sharma et al., *Assessment of modern shock capturing schemes for
-//! > all-speed flows in the OpenFOAM framework*, arXiv:2510.24146v1 §II.2.5,
-//! > retrieved 2026-12-05,
-//!
-//! which states them in Liou's own notation and attributes them to Liou 2006
-//! (their ref. [20]), including "This investigation uses the following values of
-//! constants as suggested in Ref. [20], `K_p = 0.25`, `K_u = 0.75` & `σ = 1.0`".
-//! Their Eq. (66) is `α = 3/16(−4 + 5f_a²)`, which at `f_a = 1` reduces to
-//! TM-106524's `α = 3/16` — an internal consistency check between (A) and (B)
-//! that this file relies on and that [`ausm_alpha_reduces_to_ausm_plus`]
-//! asserts numerically.
-//!
-//! **(C) Secondary, independent, and peer-reviewed: an exact term-by-term
-//! check.** Every formula above was re-derived from a *second* restatement that
-//! shares no authorship with (B) and sits in the fleet's own literature drop:
-//!
-//! > R. W. Houim & E. S. Oran, *A multiphase model for compressible
-//! > granular–gaseous flows: formulation and initial tests*, J. Fluid Mech.
-//! > **789**:166–220 (2016), `doi:10.1017/jfm.2015.728`, **Appendix B.4**,
-//! > Eqs. (B 20)–(B 39)
-//! > (`cfd_literature/nas_txt/scihub_10.1017_jfm.2015.728.txt`).
-//!
-//! They give "the AUSM⁺-up flux of Liou (2006)" in Liou's notation with a
-//! granular modification controlled by a parameter `G`, and state that it
-//! "reduces to the unmodified scheme if `F = 0`, `G = 2` and `ϵ = 0`". Taking
-//! that limit:
-//!
-//! | this file | JFM 2016 | agrees |
+//! | this file | Liou 2006 | agrees |
 //! |---|---|---|
-//! | [`m4_plus`], [`m4_minus`] | (B 32)–(B 34), `β = 0.125` | **exactly** — expanding `M±_(2)[1 ∓ 16β M∓_(2)]` gives `¼(M±1)² ± β(M²−1)²` term for term |
-//! | [`p5_plus`], [`p5_minus`] | (B 35) | **exactly**, same expansion |
-//! | `α` in `fa_and_alpha` | (B 36) `ξ = 3/16(−4 + 5f_a²)` | **exactly** |
-//! | `M̄²` | (B 30) `(u_L² + u_R²)/(2c²_½)` | **exactly** |
-//! | `M_p` | (B 29), whose `2/(ρ_L + ρ_R)` is `1/ρ_½` | **exactly** |
-//! | `p_u` | (B 31) | **exactly** |
-//! | `K_P` `= 0.25` | (B 37) `K_p = 0.25 + 0.75(1 − G/2)` at `G = 2` | **exactly** |
-//! | `K_U` `= 0.75` | (B 38) `K_u = 0.75 + 0.25(1 − G/2)` at `G = 2` | **exactly** |
-//! | `SIGMA` `= 1.0` | (B 39) `σ = 0.75 G/2` at `G = 2` gives **0.75** | **no — see below** |
+//! | `a_f = ½(a_L + a_R)` | Eq. (69) text: `a_½` is "defined either by Eq. (30) or a simple average of `a_L` and `a_R`" | yes — the **second of two options the paper permits**; a choice, not a derivation |
+//! | `m_l`, `m_r` `= u/a_f` | Eqs. (16), (69) | **exactly** |
+//! | `mbar_sq = (u_L² + u_R²)/(2a_½²)` | Eq. (70) | **exactly** |
+//! | `m0_sq = min(1, max(M̄², m_co²))` | Eq. (71) `M_0² = min(1, max(M̄², M_∞²))`, with the cut-off of Eqs. (12)–(13), `M_co = κ|M_∞|`, `κ = O(1)` | **exactly**, reading the floor as `M_co` — see "`M_co`" below |
+//! | `f_a = m0(2 − m0)` | Eqs. (72) and (14), form **V.1**, which Liou says "will be used … in all calculations presented in this paper" | **exactly** |
+//! | [`m4_plus`], [`m4_minus`] | Eqs. (18)–(20): `M±_(4) = M±_(2)(1 ∓ 16β M∓_(2))` for `|M| < 1`, `M±_(1)` otherwise | **exactly** — expanding with `M±_(2) = ±¼(M±1)²` gives `±¼(M±1)² ± β(M²−1)²` term for term |
+//! | [`p5_plus`], [`p5_minus`] | Eq. (24): `P±_(5) = M±_(2)[(±2 − M) ∓ 16αM M∓_(2)]` for `|M| < 1`, `M±_(1)/M` otherwise | **exactly** — the same expansion gives `¼(M±1)²(2∓M) ± αM(M²−1)²` |
+//! | `BETA = 1/8` | Eq. (76) `β = 1/8` | **exactly** |
+//! | `alpha = 3/16(−4 + 5f_a²)` | Eq. (76) `α = 3/16(−4 + 5f_a²) ∈ [−3/4, 3/16]` | **exactly**; at `f_a = 1` it is `3/16`, TM-106524's AUSM⁺ value, which [`ausm_alpha_reduces_to_ausm_plus`] asserts |
+//! | `rho_f = ½(ρ_L + ρ_R)` | Eq. (73) `ρ_½ = (ρ_L + ρ_R)/2` | **exactly** |
+//! | `m_p = −(K_p/f_a)max(1 − σM̄², 0)(p_R − p_L)/(ρ_½a_½²)` | Eq. (73), third term | **exactly** |
+//! | `m_f = M⁺_(4)(M_L) + M⁻_(4)(M_R) + M_p` | Eqs. (17), (73) | **exactly** |
+//! | `mdot = a_½ M_½ ρ_upwind` | Eq. (74) | **exactly** |
+//! | `p_u = −K_u P⁺_(5)(M_L)P⁻_(5)(M_R)(ρ_L + ρ_R)(f_a a_½)(u_R − u_L)` | Eq. (75), third term | **exactly** |
+//! | `p_f = P⁺_(5)p_L + P⁻_(5)p_R + p_u` | Eq. (75) | **exactly** |
+//! | `f = ṁ_½ ψ_upwind + p_½ n̂` | Eq. (77) | **exactly** |
+//! | `K_P = 0.25` | §3.3, final sentence: "In all calculations, we set `K_p = 0.25`, `K_u = 0.75` and `σ = 1.0`" | **exactly** |
+//! | `K_U = 0.75` | same sentence | **exactly** |
+//! | `SIGMA = 1.0` | same sentence | **exactly** |
 //!
-//! So the polynomials, both "up" terms and two of the three dissipation
-//! constants are confirmed by a peer-reviewed source read directly, which is the
-//! provenance (B) alone could not give.
+//! The admissible ranges `0 ≤ K_p ≤ 1` and `σ ≤ 1` (Eq. 73) and `0 ≤ K_u ≤ 1`
+//! (Eq. 76) are the paper's own; the three values above are the ones it used
+//! for every result in it, including the Quirk cases of §4.
 //!
-//! ## The one disagreement: `σ`
+//! ### What the primary settled that the secondary sources could not
 //!
-//! `σ = 1` is kept, for three reasons, and the disagreement is recorded rather
-//! than averaged away:
+//! The previous version of this file took the "up" terms from two secondary
+//! restatements — A. Sharma et al., arXiv:2510.24146v1 §II.2.5 Eqs. (49)–(68),
+//! and R. W. Houim & E. S. Oran, *J. Fluid Mech.* **789**:166–220 (2016),
+//! Appendix B.4 Eqs. (B 20)–(B 39), `doi:10.1017/jfm.2015.728` — which agreed
+//! with each other and with this file on every symbol **except `σ`**: Houim &
+//! Oran's `σ = 0.75 G/2` gives `0.75` in the very limit they say reduces to
+//! Liou's scheme. That disagreement was recorded here unresolved, with `σ = 1`
+//! kept on the argument that only `σ = 1` makes `max(1 − σM̄², 0)` vanish at a
+//! sonic interface.
 //!
-//! 1. **`σ = 1` is what makes supersonic upwinding exact.** `M_p` carries
-//!    `max(1 − σ M̄², 0)`, which vanishes identically for `M̄ ≥ 1` only when
-//!    `σ = 1`. At `σ = 0.75` the factor is still `0.25` at a sonic interface, so
-//!    a two-sided-supersonic interface would keep a pressure-diffusion term in
-//!    its mass flux and `supersonic_upwinding_is_exact` — a property Liou
-//!    claims for the scheme — would be false. This is a property of the scheme,
-//!    not a preference.
-//! 2. **Houim & Oran's `σ` is part of their modification, not of Liou's
-//!    scheme.** Their `K_p` and `K_u` ramps are built to return Liou's values at
-//!    `G = 2`; their `σ = 0.75 G/2` is not, so their stated reduction holds for
-//!    the two constants that were tuned to reduce and not for this one. Their
-//!    `G` exists to add dissipation near the granular packing limit, a regime
-//!    with no counterpart here.
-//! 3. **Three sources give `1.0`.** (B) quotes Liou's suggested
-//!    `K_p = 0.25, K_u = 0.75, σ = 1.0`; two further preprints found by search
-//!    (arXiv:2610.31836 and arXiv:2602.15404, both read only through a search
-//!    snippet, not opened) state the same triple as the standard values.
+//! **Liou 2006 §3.3 states `σ = 1.0`.** The disagreement is resolved in favour
+//! of this file: Houim & Oran's `σ` ramp belongs to their granular
+//! modification, and their stated `G = 2` reduction holds for `K_p` and `K_u`
+//! but not for `σ`. No number in this file changed; what changed is that the
+//! constant is primary-sourced instead of argued for.
 //!
-//! ## What is still unverified
+//! Three further things the primary confirms that were previously inferred:
 //!
-//! The citation itself is now confirmed three ways — the dblp record for
-//! `journals/jcphy/Liou06`, and reference [40] of
-//! `nas_txt/scihub_10.1016_j.actaastro.2020.05.042.txt`, both giving
-//! "A sequel to AUSM, Part II: AUSM⁺-up for all speeds, J. Comput. Phys. 214
-//! (2006) 137–170", and the MaRDI record for `10.1016/j.jcp.2005.09.020`.
-//! **Liou 2006 itself is still paywalled and has not been read**: what is
-//! verified is that two independent restatements of it agree with this file
-//! term for term, with the single exception above. The interface sound speed
-//! (`a_½ = ½(a_L + a_R)`) is a choice neither restatement forces — see
-//! `examples/bench_ausm_plus_up/README.md` §Weaknesses. Anyone with JCP access
-//! should still diff this file against Liou 2006 §§4–5.
+//! - `f_a` is Eq. (14)'s **simple** form `M_0(2 − M_0)`, not Eq. (11)'s
+//!   preconditioner-derived form — Liou states Eq. (14) is what he used
+//!   throughout, "because of its simplicity", having found "little differences"
+//!   between the two.
+//! - `α`'s admissible range is `[−3/4, 3/16]` (Eqs. 50, 76), so the
+//!   `f_a`-dependent `α` sweeps that whole range as `f_a: 1 → 0`. The unit test
+//!   `p5_properties_hold` checks [P1]–[P4] across the range rather than at
+//!   `α = 3/16` alone.
+//! - The `f_a` scaling multiplies `a_½` in `p_u` and **nowhere else** besides
+//!   `M_p`'s `1/f_a`: "only in the pressure flux is the numerical speed of
+//!   sound used, which is scaled by the factor `f_a`, but nowhere else" (§3.3,
+//!   after Eq. 77). This file's `a_f` is unscaled in `m_l`, `m_r`, `mbar_sq`
+//!   and `mdot`, which is that statement.
+//!
+//! ### Still a choice, not a derivation
+//!
+//! `a_½ = ½(a_L + a_R)`. Eq. (69) permits either this or Eq. (30)'s
+//! `â_L = a*²/max(a*, u_L)`, `â_R = a*²/max(a*, −u_R)` — the entropy-fix form
+//! Liou's Fig. 6 uses to cure an expansion shock at a sonic point. This file
+//! uses the arithmetic mean. That is inside the paper's own licence, but it is
+//! **not** the variant its sonic-expansion figure was produced with. See
+//! `examples/bench_ausm_plus_up/README.md` §Weaknesses.
+//!
+//! The AUSM⁺ split polynomials and the `(α, β) = (3/16, 1/8)` selection
+//! argument (`d²M±/dM²(0) = 0`, `d²P±/dM²(∓1) = 0`) are also in Liou's own
+//! earlier report, read in full from NTRS:
+//!
+//! > M.-S. Liou, *A Continuing Search for a Near-Perfect Numerical Flux
+//! > Scheme, Part I: AUSM⁺*, NASA TM-106524 (March 1994), NTRS `19940020698`,
+//! > Eqs. (14a,b), (18a,b), (21), Propositions 2.1–2.2, Lemma 2.4.
+//!
+//! Its properties [M1]–[M6] and [P1]–[P6] are what the unit tests at the
+//! bottom of this file assert directly.
 //!
 //! ## The scheme
 //!
@@ -155,17 +140,21 @@
 //!
 //! ## `M_co`, and why it is explicit rather than defaulted to zero
 //!
-//! `M_co` is Liou's **cut-off Mach number**: the floor under `M_0`, which the
-//! secondary source above describes as "set as the Mach number of the free
-//! stream, `M∞`". It cannot be zero: `M_p` carries `1/f_a`, so `f_a → 0` as
-//! `M̄ → 0` makes the mass flux's pressure-diffusion term singular on a
-//! quiescent interface. This implementation therefore makes `m_co` an explicit
+//! `M_co` is Liou's **cut-off Mach number**, Eq. (13): `M_co = κ|M_∞|` with
+//! `κ = O(1)`, the floor under `M_0`. Liou: "The cut-off parameter `M_co` is
+//! nominally specified as `O(M_∞)` and should avoid becoming zero, which could
+//! lead to a floating point error." It cannot be zero: `M_p` carries `1/f_a`,
+//! so `f_a → 0` as `M̄ → 0` makes the mass flux's pressure-diffusion term
+//! singular on a quiescent interface. This implementation therefore makes `m_co` an explicit
 //! field with a hard `0 < m_co ≤ 1` check in the constructor, and
 //! [`AusmPlusUp::default`] is `m_co = 1`, which pins `f_a ≡ 1` and `α ≡ 3/16` —
 //! i.e. the *AUSM⁺* limit, with the up-terms present but unscaled. A case that
 //! wants the low-Mach scaling must ask for it with its own `M∞`
 //! ([`AusmPlusUp::with_cutoff_mach`]), which is exactly the choice Liou leaves
-//! to the user. Nothing here guesses a floor on the user's behalf.
+//! to the user ("For a problem where no obvious representative Mach number can
+//! be identified, such as the shock tube problem, other characteristic
+//! parameters must be introduced"). Nothing here guesses a floor on the user's
+//! behalf.
 
 use cfd_eos::Eos;
 use cfd_state::{ConsVar, PrimVar};
@@ -174,23 +163,23 @@ use crate::{FluxScheme, RiemannFlux};
 
 // ─── Parameters (provenance in the module docs) ──────────────────────────────
 
-/// `β` in the split-Mach polynomial. Liou, NASA TM-106524, Lemma 2.4 / Eq. (21).
+/// `β` in the split-Mach polynomial. Liou 2006 Eq. (76); Liou, NASA
+/// TM-106524, Lemma 2.4 / Eq. (21), which derives it.
 const BETA: f64 = 1.0 / 8.0;
 /// `K_p`, the coefficient of the pressure-diffusion term in the mass flux.
-/// Liou 2006 via arXiv:2510.24146v1 §II.2.5, confirmed by Houim & Oran 2016
-/// Eq. (B 37) at `G = 2`.
+/// Liou 2006 §3.3, final sentence ("we set `K_p = 0.25`, `K_u = 0.75` and
+/// `σ = 1.0`"); admissible range `0 ≤ K_p ≤ 1` is Eq. (73)'s.
 const K_P: f64 = 0.25;
 /// `K_u`, the coefficient of the velocity-diffusion term in the pressure flux.
-/// Liou 2006 via arXiv:2510.24146v1 §II.2.5, confirmed by Houim & Oran 2016
-/// Eq. (B 38) at `G = 2`.
+/// Liou 2006 §3.3, same sentence; admissible range `0 ≤ K_u ≤ 1` is Eq. (76)'s.
 const K_U: f64 = 0.75;
-/// `σ ≤ 1`, the cut-off on the pressure-diffusion term.
+/// `σ ≤ 1`, the cut-off on the pressure-diffusion term. Liou 2006 §3.3, same
+/// sentence; the bound `σ ≤ 1` is Eqs. (21) and (73)'s.
 ///
-/// The one constant the two restatements disagree on: arXiv:2510.24146v1 gives
-/// `1.0`, Houim & Oran 2016 Eq. (B 39) gives `0.75` at `G = 2`. `1.0` is kept
-/// because it is the only value for which `M_p` vanishes identically at a sonic
-/// interface, which is what makes `supersonic_upwinding_is_exact` exact. See the
-/// module docs, "The one disagreement".
+/// This is the one constant the two secondary restatements disagreed on — see
+/// the module docs, "What the primary settled". The primary's `1.0` is also
+/// the only value for which `M_p` vanishes identically at a sonic interface,
+/// which is what makes `supersonic_upwinding_is_exact` exact.
 const SIGMA: f64 = 1.0;
 
 // ─── Split Mach / pressure polynomials ───────────────────────────────────────
@@ -339,10 +328,10 @@ impl AusmPlusUp {
         let u_l = vel_l[dir];
         let u_r = vel_r[dir];
 
-        // Interface sound speed. Liou 2006 permits the arithmetic or the
-        // geometric mean of a_L, a_R (arXiv:2510.24146v1 §II.2.5, text after
-        // Eq. (55)); the arithmetic mean is used here. Recorded as a choice,
-        // not a derivation — see the bench README's weaknesses section.
+        // Interface sound speed. Liou 2006 Eq. (69) permits either Eq. (30)'s
+        // entropy-fix form or "a simple average of a_L and a_R"; the simple
+        // average is used here. Recorded as a choice, not a derivation — see
+        // the module docs and the bench README's weaknesses section.
         let a_f = 0.5 * (a_l + a_r);
         let inv_a_f = 1.0 / a_f;
 

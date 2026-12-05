@@ -51,6 +51,14 @@ PLOT_DIR = HERE / "plots"
 MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
 
 CAP_VORTEX = 900
+# The 160^2 vortex cases need a bigger budget than the rest: dt ~ dx and the
+# target time is 0.1 of a turnover ~ 1/M, so steps scale as N/M and work as
+# N^2/M. At CAP_VORTEX = 900 s the first production sweep left
+# vtx_{rusanov,hllc}_m0.01_n160 INCOMPLETE at t = 42.1 and 40.9 of a target
+# 53.1 -- a harness budget running out, not a result. This is a *budget*
+# change and not a band change: no pass band anywhere in this file moved, and
+# the cases it affects are reported-only.
+CAP_VORTEX_N160 = 2400
 CAP_CARB = 1200
 
 # Arm (A). Three Mach numbers spanning a decade: the 1/M argument in the driver's
@@ -91,6 +99,13 @@ CFLSWEEP_FLUXES = ["ausm", "hllc"]
 # as a follow-up.
 CFLREFINE_N = 80
 CFLREFINE_CFL = "0.05"
+# The third rung of that ladder, added by `cfd-efvm-ausm-land-finished-branch`
+# -- the follow-up this arm's first pass declared and did not run. Its cost was
+# estimated at "~8600 s" from the step count alone; measured against the
+# committed 80^2 rows (173 s at M = 0.01) the N^2/M scaling gives ~1400 s, so
+# it does fit the budget after all. Nothing about the arm's bands or its
+# reading changes; the ladder goes from two rungs to three.
+CFLREFINE2_N = 160
 
 # Arm (B). AUSM+-up plus HLLC as the same-build reference. The carbuncle gate's
 # own committed numbers already cover rusanov / muscl_hllc; re-running HLLC here
@@ -130,7 +145,7 @@ def cases() -> list[dict]:
                     arm="vortex",
                     bin="bench_ausm_low_mach_vortex",
                     gated=(f == "ausm"),
-                    cap=CAP_VORTEX,
+                    cap=(CAP_VORTEX_N160 if n == 160 else CAP_VORTEX),
                     args=["--scheme", f, "--mach", m, "--n", str(n),
                           "--t-frac", VORTEX_TFRAC, "--cfl", VORTEX_CFL],
                 ))
@@ -157,6 +172,17 @@ def cases() -> list[dict]:
                 gated=False,
                 cap=CAP_VORTEX,
                 args=["--scheme", f, "--mach", m, "--n", str(CFLREFINE_N),
+                      "--t-frac", VORTEX_TFRAC, "--cfl", CFLREFINE_CFL],
+            ))
+    for f in CFLSWEEP_FLUXES:
+        for m in VORTEX_MACH:
+            out.append(dict(
+                id=f"cfl160_{f}_m{m}_c{CFLREFINE_CFL}",
+                arm="cflsweep",
+                bin="bench_ausm_low_mach_vortex",
+                gated=False,
+                cap=CAP_VORTEX_N160,
+                args=["--scheme", f, "--mach", m, "--n", str(CFLREFINE2_N),
                       "--t-frac", VORTEX_TFRAC, "--cfl", CFLREFINE_CFL],
             ))
     for f in CARB_FLUXES:
@@ -526,23 +552,42 @@ def cfl_table(recs: list[dict]) -> str:
                        + " | ".join(cells) + " |")
     out.append(f"\nRefinement at CFL {CFLREFINE_CFL}, inside the bound at every Mach "
                "number above — the L2 property (does `e_v` fall under refinement?) "
-               "measured where arm (A)'s CFL-0.3 runs had already diverged. The "
-               "40 -> 80 pair is what fits the budget; see the follow-ups for 160.\n")
-    out.append(f"| flux | M | {CFLSWEEP_N}x{CFLSWEEP_N} | "
-               f"{CFLREFINE_N}x{CFLREFINE_N} | ratio | falls? |")
-    out.append("|---|---|---|---|---|---|")
+               "measured where arm (A)'s CFL-0.3 runs had already diverged. Three "
+               f"rungs: {CFLSWEEP_N} -> {CFLREFINE_N} -> {CFLREFINE2_N}. `order` is "
+               "the least-squares slope of `log e_v` against `log N` over whichever "
+               "rungs produced a number — first order would be 1.0. This table is a "
+               "**diagnostic**: arm (A)'s L2 verdict is still read off arm (A)'s own "
+               "CFL-0.3 runs and still FAILs.\n")
+    rungs = [CFLSWEEP_N, CFLREFINE_N, CFLREFINE2_N]
+    out.append("| flux | M | " + " | ".join(f"{n}x{n}" for n in rungs)
+               + " | ratios | order | falls? |")
+    out.append("|---" * (5 + len(rungs)) + "|")
     for f in CFLSWEEP_FLUXES:
         for m in VORTEX_MACH:
-            a = bykey.get((f, m, CFLREFINE_CFL, CFLSWEEP_N))
-            b = bykey.get((f, m, CFLREFINE_CFL, CFLREFINE_N))
-            av = a and a.get("e_v_normalised")
-            bv = b and b.get("e_v_normalised")
-            if av and bv:
-                out.append(f"| {f} | {m} | `{av:.4e}` | `{bv:.4e}` | "
-                           f"`{bv / av:.3f}` | {'yes' if bv < av else '**no**'} |")
+            vals = []
+            for n in rungs:
+                r = bykey.get((f, m, CFLREFINE_CFL, n))
+                vals.append((r or {}).get("e_v_normalised"))
+            cells = [cell(f, m, CFLREFINE_CFL, n) for n in rungs]
+            ratios = [f"`{vals[i + 1] / vals[i]:.3f}`"
+                      for i in range(len(rungs) - 1)
+                      if vals[i] and vals[i + 1]]
+            have = [(n, v) for n, v in zip(rungs, vals) if v]
+            if len(have) >= 2:
+                xs = [math.log(n) for n, _ in have]
+                ys = [math.log(v) for _, v in have]
+                xm = sum(xs) / len(xs)
+                ym = sum(ys) / len(ys)
+                den = sum((x - xm) ** 2 for x in xs)
+                order = f"`{-sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / den:.3f}`"
+                falls = "yes" if all(vals[i + 1] < vals[i]
+                                     for i in range(len(rungs) - 1)
+                                     if vals[i] and vals[i + 1]) else "**no**"
             else:
-                out.append(f"| {f} | {m} | {cell(f, m, CFLREFINE_CFL, CFLSWEEP_N)} | "
-                           f"{cell(f, m, CFLREFINE_CFL, CFLREFINE_N)} | — | — |")
+                order, falls = "—", "—"
+            out.append(f"| {f} | {m} | " + " | ".join(cells) + " | "
+                       + (" / ".join(ratios) if ratios else "—")
+                       + f" | {order} | {falls} |")
     return "\n".join(out)
 
 
