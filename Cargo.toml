@@ -250,3 +250,18 @@ required-features = ["mpi_backend"]
 [[bin]]
 name = "bench_shu_osher"
 path = "examples/bench_shu_osher/main.rs"
+
+# bench_ausm_plus_up: the AUSM+-up low-Mach vortex arm.
+[[bin]]
+name = "bench_ausm_low_mach_vortex"
+path = "examples/bench_ausm_plus_up/low_mach_vortex.rs"
+
+[[bin]]
+name = "bench_ausm_standoff_subcell"
+path = "examples/bench_ausm_plus_up/standoff_subcell.rs"
+# Steady planar Couette flow against the exact solution: max pointwise velocity
+# error plus the wall shear stress read out of the solver's own viscous flux.
+# Uniform structured mesh, serial, so no `required-features`.
+[[bin]]
+name = "bench_viscous_couette"
+path = "examples/bench_viscous_analytic/couette.rs"
