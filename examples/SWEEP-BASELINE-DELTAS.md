@@ -244,7 +244,7 @@ re-launched run was still queued behind saturated Mac slots when this change was
 committed. Its numbers above therefore rest on the earlier measurement only.
 What *was* re-checked independently here is the reference the case gates
 against: Schiller & Naumann 1935, `Cd = 24/Re (1 + 0.15 Re^0.687)`, gives
-2.6096 at Re = 20, which is the `cd_ref = 2.6095` in its `config.toml`. The
+2.609549 at Re = 20, i.e. the `cd_ref = 2.6095` in its `config.toml`. The
 sweep itself asserts that equality on every run, so a quietly retuned reference
 would fail the gate rather than pass it.
 
