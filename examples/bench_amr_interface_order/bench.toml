@@ -7,14 +7,33 @@
 # is examples/VERIFICATION.md.
 #
 # Every number and every band in the row below is read out of this benchmark's
-# own committed out/json/results.json at generate time, and the PASS/FAIL word is
-# DERIVED from those bands (`verdict kind = "bands"`), not declared. That matters
-# more here than on a passing bench: this row's recorded verdict is FAIL -- the
-# `first_order` CONTROL ladder misses a band declared before the first run and
-# deliberately not widened -- while the CLAIM UNDER TEST (does MUSCL keep its 2nd
-# order across a 2:1 coarse/fine AMR seam?) passes. Deriving the word means
-# nobody can quietly turn that FAIL into a PASS by editing this table, and means
-# the table goes red by itself if the muscl_mc ladders ever regress.
+# own committed out/json/results.json at generate time, and the verdict word is
+# DERIVED from that file too, not declared. That matters more here than on a
+# passing bench: this row's recorded verdict is a FAIL -- the `first_order`
+# CONTROL ladder misses a band declared before the first run and deliberately not
+# widened -- while the CLAIM UNDER TEST (does MUSCL keep its 2nd order across a
+# 2:1 coarse/fine AMR seam?) passes.
+#
+# The verdict was `kind = "bands"` (all six gated orders in band => PASS, else
+# FAIL) until 2026-12-05 and is now `kind = "json"` on
+# `declared_fail_contract.reproduced_exactly`, with the two words spelled out:
+#
+#     true  -> "DECLARED FAIL, reproduced (not passed)"
+#     false -> "DECLARED FAIL, NOT reproduced"
+#
+# Why that is STRONGER and not weaker. Under `kind = "bands"` this row read
+# simply "FAIL", which is accurate and says nothing about whether the recorded
+# result still holds; and the benchmark it summarised was the one gate
+# validation/run.sh never ran, precisely because it exited non-zero on that FAIL.
+# The contract flag is the diff of the reproduced failing set against the
+# committed examples/bench_amr_interface_order/expected_failures.txt, key for
+# key, over ALL SIX gated checks -- so it is false if a muscl_mc ladder regresses
+# (a key appears), false if a first_order ladder silently repairs (a key
+# disappears) and false if any check comes back WITHHELD instead of FAIL. The six
+# band values below are still read and still printed; they are the evidence the
+# contract is computed from. Nobody can turn the recorded FAIL into a PASS by
+# editing this table, and no one can read the row as a PASS either: the word
+# itself says "not passed".
 #
 # The six gated orders are addressed through `ladders_by_key`, not through the
 # `ladders` LIST, because a JSON path into a list is a positional index and would
@@ -31,12 +50,17 @@ manifest_id = "amr_interface_order"
 table = "verifications"
 label = '''[bench_amr_interface_order](bench_amr_interface_order/README.md)'''
 col2 = '''order of accuracy of MUSCL reconstruction across a 2:1 coarse/fine AMR seam on a p4est forest (exact smooth entropy wave; uniform-fine and uniform-coarse mesh controls, and the whole ladder repeated with reconstruction OFF) — written up in [VERIFICATION.md](VERIFICATION.md)'''
-col3 = '''full, needs p4est (elizabeth-hpc only — no p4est on the Macs)'''
+col3 = '''full, **run by `validation/run.sh full`**; needs p4est (elizabeth-hpc, and both Macs since p4est 2.8.7 was installed there)'''
 evidence = "json"
-result = '''{verdict} ({gates.in_band} of {gates.total} gated ladders in band) — **the claim under test PASSES**: `muscl_mc` fits L1 order {mc_if:.3f} across the 2:1 seam against band [{mc_lo:g}, {mc_hi:g}] (design order {mc_design:g}), versus {mc_uf:.3f} and {mc_uc:.3f} on the two uniform-mesh controls, so the seam costs no measurable order. **The FAIL is the `first_order` CONTROL**, which misses [{fo_lo:g}, {fo_hi:g}] in all three configurations ({fo_uf:.3f} uniform_fine / {fo_uc:.3f} uniform_coarse / {fo_if:.3f} interface) — a band mis-specified for the chosen four-rung ladder, recorded and NOT widened.'''
+result = '''{verdict} — {gates.in_band} of {gates.total} gated ladders in band, and the ones out of band are exactly the set declared in [`expected_failures.txt`](bench_amr_interface_order/expected_failures.txt), so the recorded result REPRODUCED. **Exit 0 from this gate means reproduced, never passed**; a declared failure that silently repairs, or a new one that appears, turns this row red by itself. **The claim under test PASSES**: `muscl_mc` fits L1 order {mc_if:.3f} across the 2:1 seam against band [{mc_lo:g}, {mc_hi:g}] (design order {mc_design:g}), versus {mc_uf:.3f} and {mc_uc:.3f} on the two uniform-mesh controls, so the seam costs no measurable order. **The FAIL is the `first_order` CONTROL**, which misses [{fo_lo:g}, {fo_hi:g}] in all three configurations ({fo_uf:.3f} uniform_fine / {fo_uc:.3f} uniform_coarse / {fo_if:.3f} interface) — a band mis-specified for the chosen four-rung ladder, recorded and NOT widened.'''
 
 [row.verdict]
-kind = "bands"
+kind = "json"
+file = "out/json/results.json"
+path = "declared_fail_contract.reproduced_exactly"
+equals = true
+pass = "**DECLARED FAIL, reproduced (not passed)**"
+fail = "**DECLARED FAIL, NOT reproduced**"
 
 # ── the claim under test: MUSCL + monotonized-central, design order 2 ────────
 [row.value.mc_if]

@@ -1,0 +1,72 @@
+# bench_amr_interface_order — THE DECLARED FAILING SET.
+#
+# This file is the committed, reviewer-facing answer to one question: of this
+# benchmark's SIX gated checks, which ones are KNOWN to be outside their declared
+# band right now, and with what verdict word?
+#
+# It exists so that this benchmark can live inside `validation/run.sh` without
+# either of the two dishonest outcomes that kept it out:
+#
+#   * exiting non-zero on its own deliverable, which under run.sh's `set -e`
+#     contract would wedge the whole validation set permanently red; or
+#   * exiting zero unconditionally, which would let a silent REPAIR of the
+#     `first_order` control, or a silent WORSENING of the `muscl_mc` claim under
+#     test, pass unnoticed under an "ALL VALIDATIONS PASSED" banner.
+#
+# THE CONTRACT the binary applies at the end of every run (main.rs,
+# `check_declared_fail_contract`):
+#
+#   1. Collect the verdict of every GATED check into a reproduced set, keeping
+#      only the checks whose verdict is not PASS (so FAIL and WITHHELD).
+#   2. Diff that set against this file KEY FOR KEY.
+#   3. Exit 0 if and only if the two sets are identical — same keys, same verdict
+#      word for every key. Then, and only then, print
+#      "DECLARED FAIL, reproduced (not passed)".
+#   4. Exit non-zero if any key APPEARS (a check that used to be in band is not
+#      any more — a regression), any key DISAPPEARS (a declared failure now
+#      passes — a repair that must be re-declared here, in the README and in the
+#      manifest, never silently absorbed), or any key CHANGES VERDICT (e.g. a
+#      declared FAIL that came back WITHHELD, which is a run that did not finish
+#      rather than a reproduction).
+#
+# So exit 0 here means "the recorded result reproduced", NOT "the benchmark
+# passed". It is deliberately impossible to read it as a PASS: the word the run,
+# the README and the generated VALIDATION.md row all print is
+# "DECLARED FAIL, reproduced (not passed)".
+#
+# WHAT THIS FILE IS NOT. It is not a band and it is not a tolerance. Every band
+# this benchmark gates against is declared in `main.rs` (`BANDS`) and has never
+# been widened; see README §3. This file changes no band, no measured order and
+# no physics — it records which of those pre-declared bands is currently missed.
+# A number that MOVES is the finding, and the contract above is what makes a
+# moved number impossible to miss.
+#
+# HOW TO CHANGE IT, if a key legitimately has to move: re-run the matrix, read
+# the new verdict out of `out/json/results.json`, and update this file, README §5
+# and the `measured` line of the `amr_interface_order` entry in
+# `validation/manifest.toml` in the SAME commit, with the diagnosis. Editing this
+# file alone to turn a red run green is exactly the thing it exists to prevent.
+#
+# Format: one `<key> <verdict>` pair per line; `#` starts a comment. The key is
+# `<scheme>_<config>`, which is the same key `out/json/results.json` uses in its
+# `ladders_by_key` block. An unknown key, or a key naming a check that is not
+# gated, is a hard error rather than a silent no-op.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# The three `first_order` CONTROL ladders. Piecewise-constant Rusanov, design
+# order 1.0, band [0.80, 1.25] declared before the first production run. All
+# three fit well under 0.80 (0.671 / 0.532 / 0.582 at the run recorded in
+# validation/manifest.toml) because Rusanov on a contact wave is too diffusive
+# for this four-rung window to be asymptotic: the non-gating diagnostic
+# extension to n = 1024, 2048 shows the successive-pair orders climbing
+# monotonically 0.382 -> 0.934 without reaching 1. The BAND was mis-specified
+# for the chosen ladder. It was not widened and the ladder was not re-chosen;
+# see README §5.
+#
+# The claim this benchmark exists to test — `muscl_mc` keeping 2nd order across
+# the 2:1 seam — is NOT in this list, in any configuration. It PASSES, and if it
+# ever stops passing a key appears here that this file does not declare and the
+# run goes red.
+first_order_uniform_fine    FAIL
+first_order_uniform_coarse  FAIL
+first_order_interface       FAIL
