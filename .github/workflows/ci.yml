@@ -89,15 +89,47 @@ jobs:
       # goal owns -- and not something a new stable release should force.
       #
       # Also deliberately the serial graph rather than `--all-features`: the
-      # mpi_backend graph pulls in field_p4est, which cannot be built on
-      # elizabeth-hpc (no p4est install there), so a clippy pass over it could not
-      # be verified before committing and would be an unverified red here.
-      # Widening to the mpi_backend graph is a follow-up.
+      # mpi_backend graph pulls in field_p4est, and neither host a fleet worker
+      # can reach has a p4est install -- not elizabeth-hpc, and not the Macs
+      # ("no p4est on the Macs yet", mac-fleet skill) -- so a clippy pass over
+      # that graph cannot be verified before committing and would be an
+      # unverified red here. This runner *does* `apt-get install libp4est-dev`,
+      # so widening the gate is viable; it is a follow-up, not a blind commit.
+      #
+      # FOUR LINTS ARE ALLOWED BY NAME, and all four are provably correctness-
+      # free. The point of a gate is to stop lint debt that can hide a bug, and
+      # a gate that forces agents to reformat transcribed reference data is one
+      # that actively damages validation code:
+      #
+      #   * excessive_precision / approx_constant fire only on a literal that is
+      #     ALREADY the correctly-rounded f64 -- by construction they can never
+      #     change a value. They fire here on published constants transcribed
+      #     verbatim so they can be diffed against the source: the 14 Lanczos
+      #     coefficients from Numerical Recipes 3e §6.1 and the erfc anchor
+      #     table in bench_stokes_first/common.rs, and derived analytic
+      #     constants (`2/√π`) written with their derivation in the doc comment.
+      #     Shortening those is a loss, not a cleanup.
+      #   * neg_cmp_op_on_partial_ord fires on `!(x > 0.0)`, which this codebase
+      #     uses deliberately and in at least three files (cfd_solver's
+      #     positivity tripwire, bench_sedov_blast, bench_blast_waves) to catch
+      #     NaN: every comparison with NaN is false, so `!(rho > 0.0)` is true
+      #     for NaN where `rho <= 0.0` is false. Taking clippy's suggestion
+      #     makes each of those stop detecting the exact state it exists to
+      #     catch, so the lint's advice is a behaviour change here, every time.
+      #   * doc_overindented_list_items is rustdoc cosmetics, and fires on the
+      #     column-aligned `--mode` option lists in benchmark module docs.
+      #
+      # Everything else is fixed rather than allowed. Keep this list short: a new
+      # entry needs an argument of this kind, not a red build you want to clear.
       - name: Clippy workspace (serial comm backend, -D warnings, pinned 1.96.1)
         working-directory: dev_field_efvm
         run: |
           rustup toolchain install 1.96.1 --profile minimal --component clippy
-          cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings
+          cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings \
+            -A clippy::excessive_precision \
+            -A clippy::approx_constant \
+            -A clippy::neg_cmp_op_on_partial_ord \
+            -A clippy::doc_overindented_list_items
 
       # The invariant that makes FIELD's generic machinery usable from here:
       # exactly one GRASS and one FIELD in the graph. Two copies give two
