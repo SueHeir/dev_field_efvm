@@ -176,3 +176,43 @@ post-rebase and post-merge, on both Macs, byte-identical each time, two of them
 by an independent goal — and **not** a fourth run from this worktree. That is a
 weaker claim for those two than for the cylinder and the resolved handoff, and
 it is stated that way deliberately.
+
+## Second merge (`origin/main @ 9d2bc18`): inert by inspection, not by re-run
+
+`main` moved again while this was being verified, bringing in
+`cfd-efvm-muscl-amr-interface-order` (8 commits). These four cases were **not**
+re-run on that merge, and the reason is stronger than a wall-clock excuse: the
+merged commits change **no executable line** in their dependency closure.
+
+Everything those commits touched, outside the new `examples/bench_amr_interface_order/`
+directory, is: `Cargo.toml`, `crates/cfd_solver/src/lib.rs`, `examples/VERIFICATION.md`,
+`tools/registry.py`, `validation/manifest.toml`, `validation/run.sh`. Of those:
+
+* `crates/cfd_solver/src/lib.rs` is the only crate source, and its diff is a
+  **doc comment only** — a `///` block added above `MusclSlopes` recording that
+  the AMR-seam order loss was looked for and not measurable. Filtering the diff
+  to non-`///` added or removed lines yields nothing.
+* `Cargo.toml` gains one `[[bin]]` entry, for the new bench, behind
+  `required-features = ["mpi_backend"]`.
+* **`Cargo.lock` is untouched**, so no dependency or `field`/`grass` pin moved.
+* The remaining four are registry, docs and the run script.
+
+So there is no code path by which the merge could move a drag or settling
+number here. That is an argument from the diff, and it is offered as one --
+unlike the first merge, which was also confirmed by re-running all four cases
+byte-for-byte.
+
+Independently of the physics, the merge was re-checked for consistency: the
+four index rows still equal their `bench.toml` `result` strings verbatim, every
+relative link in this note and the four READMEs resolves, all four configs are
+still byte-identical to `main` outside comments, zero `checks[]` lines differ
+from `main` in `validation/manifest.toml`, and
+`examples/make_validation_plots.py` still leaves all four plots and the DKT
+README unchanged.
+
+One thing the merge demonstrates about the index rather than about the physics:
+`main` added `examples/bench_amr_interface_order/` with a registry fragment, and
+`examples/VALIDATION.md` on the merged tree has **no row for it** -- because the
+generator still cannot run. The index is drifting for other benchmarks too, not
+only for these four, which is the strongest argument for fixing the two
+blockers named above.
