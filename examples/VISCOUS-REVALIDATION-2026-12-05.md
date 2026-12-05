@@ -81,3 +81,65 @@ The committed plots are reproducible: running
 `examples/make_validation_plots.py` on the merged tree regenerates all four
 `plots/validation.png` **byte-identically** and leaves `VALIDATION.md`
 unchanged, including the rows other benchmarks own.
+
+## The published index was still stale, and why it was fixed by hand
+
+The four `bench.toml` fragments above are the registry's source of truth, but
+`examples/VALIDATION.md` -- the file a reader actually opens -- is a
+**generated** artefact, and it was still publishing the pre-fix numbers
+(`Cd 5.6312`, `Cd 2.5402`, `0.10% / 4.3e-12 / 0.58%` with no coverage caveat,
+and the DKT row's older phrasing) after the fragments had been updated. Running
+the generator is the normal way to close that gap, and it does not run on this
+tree:
+
+```
+$ python3 tools/registry.py index
+FATAL: examples/bench_prandtl_meyer/ is a benchmark with no bench.toml registry
+fragment, so the index would not know it exists
+```
+
+and, with that one worked around, a second, equally unrelated stop:
+
+```
+FATAL: examples/bench_stokes_first/bench.toml row 'stokes_first':
+quote 'n_checks_passed': examples/bench_stokes_first/README.md does not contain
+'70 of 71' -- the write-up this row quotes has moved on, so the row is not emitted
+```
+
+Both belong to other benchmarks and neither was touched here. So the four rows
+were applied by hand, and the hand edit was **verified to equal the generator's
+own output** rather than typed: `tools/registry.py` was imported with those two
+unrelated gaps patched around in memory (no file in the tree was modified), the
+index was rendered to a scratch file, and exactly those four lines were copied
+across from it. For `evidence = "transcript"` rows -- which all four are --
+`row_text()` returns the fragment's `result` string verbatim, so the row the
+generator would emit is textually determined by the fragment. Nothing else in
+the index was touched; the stokes_first, prandtl_meyer and sedov_blast
+differences visible in that scratch render are artefacts of the workaround, not
+proposed changes, and were discarded.
+
+**This leaves the index hand-maintained until those two blockers are fixed.**
+That is the honest state: re-running the generator after they are fixed should
+be a no-op on these four rows, and if it is not, the fragments win.
+
+## Plot regeneration, and one finding that is not ours
+
+`examples/make_validation_plots.py` regenerates all four committed
+`plots/validation.png` **byte-identically** (md5 verified before and after,
+`~/.venvs/bench/bin/python3`, 3.11.0, on elizabeth-hpc).
+
+It also **owns and overwrites** `examples/dkt_sedimentation/README.md`, and its
+`DKT_RESULT` template had drifted from the committed README: the template's
+wording differed and its link to this file was `(VISCOUS-REVALIDATION-2026-12-05.md)`,
+which is wrong from inside `examples/dkt_sedimentation/` and resolves to a
+missing file. Running the script therefore regressed a README this goal had
+written. The template has been replaced with the committed paragraph verbatim,
+so regeneration is now idempotent: after the fix the script leaves all four
+plots and the DKT README unchanged.
+
+One file outside this goal's scope does **not** reproduce:
+`examples/isentropic_vortex/plots/validation.png` is rewritten by the same
+script, to a byte pattern that is stable across repeated runs (two consecutive
+regenerations agree). So the committed png there is stale, not the script
+nondeterministic. It was reverted, not fixed -- it belongs to another
+benchmark -- and is carried as a follow-up.
