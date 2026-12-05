@@ -328,3 +328,14 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+# ── Kitamura's two test families, extending the merged carbuncle gate ────────
+# `bench_carbuncle` covers the multidimensional shock instability (Quirk's duct,
+# the 2-D bow shock). These two cover the 1-D mode (shock position inside a
+# cell) and total-enthalpy preservation. See examples/bench_shock_position/README.md.
+[[bin]]
+name = "bench_shock_position_1d"
+path = "examples/bench_shock_position/steady_shock_1d.rs"
+
+[[bin]]
+name = "bench_shock_position_enthalpy"
+path = "examples/bench_shock_position/enthalpy_cylinder.rs"
