@@ -185,3 +185,12 @@ path = "examples/bench_carbuncle/quirk_duct.rs"
 [[bin]]
 name = "bench_carbuncle_cylinder"
 path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
+
+[[bin]]
+name = "bench_cfl_consistency"
+path = "examples/bench_cfl_consistency/main.rs"
+# Gate 2 runs the Shu vortex on a real `field_p4est::ForestMesh`, so the whole
+# binary needs the p4est-backed feature. Following restart_determinism and
+# p4est_multirank above: require the feature and let cargo refuse the build,
+# rather than ship a gate that half-runs and still exits 0.
+required-features = ["mpi_backend"]

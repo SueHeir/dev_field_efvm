@@ -1,0 +1,27 @@
+{
+  "dt_rel_tol": 1.00000000000000003e-13,
+  "design_order": 1, "order_tol": 0.2, "order_match_tol": 0.15,
+  "vortex_cfl": 0.3,
+  "gate1_dt_consistency": {
+    "cases": [
+      {"aspect": "1:1:1", "dt_structured": 5.12955096652625408e-3, "dt_generic": 5.12955096652625408e-3, "rel_diff": 0.00000000000000000e0, "h_vs_spacing_rel": 1.85037170770859530e-16},
+      {"aspect": "1:1.76:0.37", "dt_structured": 3.83089967294243400e-3, "dt_generic": 3.83089967294243314e-3, "rel_diff": 2.26412021206026818e-16, "h_vs_spacing_rel": 2.05149906724214102e-16},
+      {"aspect": "1:0.011:58", "dt_structured": 2.06554243232469472e-4, "dt_generic": 2.06554243232469472e-4, "rel_diff": 0.00000000000000000e0, "h_vs_spacing_rel": 1.52655665885959024e-16}
+    ],
+    "worst_rel_diff": 2.26412021206026818e-16,
+    "pass": true
+  },
+  "gate2_order": {
+    "uniform": {"n": [40, 80, 160, 320], "l1": [8.76293913505798473e-3, 5.22695298492562802e-3, 2.88345243226716119e-3, 1.52617142782330239e-3], "steps": [71, 145, 292, 587], "fitted_order": 8.42266640730489069e-1},
+    "forest": {"base_n": [32, 64, 128, 256], "l1": [6.26059167994049998e-3, 3.58062903997058554e-3, 1.93659623614707722e-3, 1.01140879136693302e-3], "steps": [115, 233, 469, 941], "cells": [2816, 11264, 45056, 180224], "fitted_order": 8.77648822551078789e-1},
+    "order_gap": 3.53821818205897198e-2, "pass": true
+  },
+  "audit_matched_amr_vs_uniform": {
+    "case": "Shu isentropic vortex, p4est gate's base-64 level-1 forest vs uniform 128x128x1, CFL 0.3",
+    "amr_steps_before": 329, "amr_steps_after": 233,
+    "amr_l1_before": 3.58016669514846664e-3, "amr_l1_after": 3.58062903997058554e-3,
+    "uniform_steps": 233, "uniform_l1": 3.50919936642081227e-3,
+    "ratio_before": 1.41201716738197436e0, "ratio_after": 1.00000000000000000e0
+  },
+  "pass": true
+}
