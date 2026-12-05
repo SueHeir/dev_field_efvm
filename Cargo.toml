@@ -199,3 +199,10 @@ required-features = ["mpi_backend"]
 [[bin]]
 name = "bench_stokes_first"
 path = "examples/bench_stokes_first/main.rs"
+# Numerical-verification gates (free-stream preservation, discrete conservation,
+# MPI rank-count invariance). The AMR and multi-rank subcommands need
+# `--features mpi_backend`; the uniform-mesh ones run on the default feature set,
+# which is why this binary carries no `required-features`.
+[[bin]]
+name = "bench_verification"
+path = "examples/bench_verification/main.rs"

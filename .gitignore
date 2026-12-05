@@ -14,3 +14,8 @@ graphify-out/
 # so running the validation set never dirties the tree.
 examples/*/out/
 __pycache__/
+
+# bench_verification regenerates the per-rank isentropic-vortex field dumps
+# (~1.4 MB) on every sweep; only the gate CSVs, the summaries and the merged
+# cross-rank comparison are committed as evidence.
+examples/bench_verification/results/vortex_np*_rank*.csv

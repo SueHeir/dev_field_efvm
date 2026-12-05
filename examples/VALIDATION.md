@@ -2,7 +2,7 @@
 
 Status of every top-level example and gate, decided from what the code actually checks. The declarative source of truth — references, bands, measured values and known weaknesses — is [`validation/manifest.toml`](../validation/manifest.toml); [`validation/run.sh`](../validation/run.sh) runs the set (`smoke` by default, `full` for the heavy, MPI and p4est gates).
 
-Following DIRT's split: a **validation** compares against something this repo did not produce, a **verification** is a real gate but only against the code itself, and a **demo** compares against nothing and gates nothing.
+Following DIRT's split: a **validation** compares against something this repo did not produce, a **verification** is a real gate but only against the code itself, and a **demo** compares against nothing and gates nothing. The numerical/software verification gates — free-stream preservation, discrete conservation, MPI rank-count invariance — are written up at length, with evidence tier, pass band and weakness per entry, in [`VERIFICATION.md`](VERIFICATION.md).
 
 Software/harness verification — evidence that a green CI run means something, rather than evidence about the physics — lives in [`VERIFICATION.md`](VERIFICATION.md).
 
@@ -34,6 +34,7 @@ Software/harness verification — evidence that a green CI run means something, 
 | [restart_determinism](restart_determinism/README.md) | bitwise checkpoint replay; rank-count-invariant digest | full, needs MPI + p4est | PASS at np = 1 and np = 2 |
 | [p4est_multirank](p4est_multirank/README.md) | cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam | full, needs MPI + p4est | PASS — 40 ghost cells, 64 C/F faces |
 | [bench_cfl_consistency](bench_cfl_consistency/README.md) | `cfl_system` and `cfl_generic_system` return the same `dt` on the same uniform mesh, at three cell aspect ratios | full, needs p4est | PASS — worst relative difference 2.264e-16 (band 1e-13) |
+| [bench_verification](bench_verification/README.md) | free-stream preservation (uniform mesh + p4est 2:1 jumps), discrete conservation, MPI rank-count invariance — written up in [VERIFICATION.md](VERIFICATION.md) | smoke (free-stream, conservation); full, needs MPI + p4est (AMR, rank invariance) | PASS — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-14, rank agreement 4.8e-15 |
 
 ## Demos (not validations)
 
