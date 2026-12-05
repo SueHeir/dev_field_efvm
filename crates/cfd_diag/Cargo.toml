@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Shock, contact and front locators: where a wave is, to sub-cell precision, with its own noise floor."
+description = "Benchmark diagnostics: where a wave is, to sub-cell precision, and whether a refinement ladder converged -- each with its own noise floor."
 
 [dependencies]
 # Only the mesh adapters in `mesh.rs` need FIELD; the locators themselves are

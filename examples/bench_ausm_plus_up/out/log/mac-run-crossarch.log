@@ -1,0 +1,68 @@
+[mac-run] all slots busy on mini-2 (max 4 each); waiting...
+[mac-run] host=mini-2 slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch
+[mac-run] synced worktree in 1s
+[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_state)
+[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_eos)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_riemann)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.48s
+[1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_riemann/5510d454b1a684d9/out/cfd_riemann-5510d454b1a684d9)
+
+running 17 tests
+test ausm::tests::flux_normal_conservative_between_two_cells ... ok
+test ausm::tests::ausm_alpha_reduces_to_ausm_plus ... ok
+test ausm::tests::low_mach_cutoff_scales_pressure_diffusion ... ok
+test ausm::tests::mirror_symmetry ... ok
+test ausm::tests::sod_interface_is_finite_and_rightward ... ok
+test ausm::tests::split_mach_properties ... ok
+test tests::flux_normal_conservative_between_two_cells ... ok
+test ausm::tests::supersonic_upwinding_is_exact ... ok
+test ausm::tests::split_pressure_properties ... ok
+test tests::flux_normal_matches_directional_flux ... ok
+test ausm::tests::consistency_uniform_state_is_physical_flux ... ok
+test tests::hllc_direction_consistency ... ok
+test tests::flux_symmetry ... ok
+test tests::hllc_sod_shock_finite ... ok
+test tests::hllc_uniform_state ... ok
+test ausm::tests::cutoff_mach_zero_is_rejected - should panic ... ok
+test tests::rusanov_dissipation ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Doc-tests[0m cfd_riemann
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m   Compiling[0m cfd_test_harness v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_test_harness)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_output)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.21s
+[1m[92m     Running[0m tests/sod_exact_convergence.rs (target/release/build/cfd_solver/9b33ef3303f59c73/out/sod_exact_convergence-9b33ef3303f59c73)
+
+running 3 tests
+exact star state: p* = 30313.0 Pa, u* = 293.29 m/s; rarefaction head x = 0.276, shock x = 0.832
+AUSM+-up negative control @ N=200: correct-γ L1 = 1.587972e-2, wrong-γ L1 = 2.934852e-2, tol = 1.767767e-2
+Sod L1 density error vs exact Riemann (γ = 1.4):
+  N= 100  err=1.729423e-2
+  N= 200  err=1.094240e-2  order=0.660
+  N= 400  err=6.782194e-3  order=0.690
+negative control @ N=200: correct-γ L1 = 1.094240e-2, wrong-γ L1 = 2.551618e-2, tol = 1.767767e-2
+test sod_ausm_plus_up_wrong_gamma_negative_control ... ok
+AUSM+-up negative control @ N=400: correct-γ L1 = 1.005054e-2, wrong-γ L1 = 2.647831e-2, tol = 1.250000e-2
+test sod_ausm_plus_up_matches_exact_riemann_profile ... ok
+Sod L1 density error vs the exact Riemann solution (γ = 1.4), same grids:
+   N  |         HLLC |     AUSM+-up |    AUSM/HLLC | band
+   100 |  1.729423e-2 |  2.467885e-2 |       1.4270 | 2.500000e-2
+   200 |  1.094240e-2 |  1.587972e-2 |       1.4512 | 1.767767e-2
+   400 |  6.782194e-3 |  1.005054e-2 |       1.4819 | 1.250000e-2
+AUSM+-up L1 orders: [0.6360893455224218, 0.659912371530628]
+test sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+negative control @ N=400: correct-γ L1 = 6.782194e-3, wrong-γ L1 = 2.432698e-2, tol = 1.250000e-2
+total mass: air = 5.62500000e-5, γ=1.67 = 5.62500000e-5 (identical to round-off — mass conservation is blind to the wrong physics)
+[mac-run] exit=0 host=mini-2 wall=3s
+EXIT=0

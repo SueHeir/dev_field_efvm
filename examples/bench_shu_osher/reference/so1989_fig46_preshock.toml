@@ -1,0 +1,60 @@
+# What `digitize_fig46.py` measured in the pre-shock region of Shu & Osher's own
+# Figure 46, and why the measurement was needed at all.
+#
+# The primary source states the initial condition twice and the two statements
+# disagree about the perturbation amplitude:
+#
+#   * eq. (5.11), printed p. 22, writes  rho = 1 + eps*sin(5x), and the sentence
+#     under it says "We take eps = 0.1."
+#   * Figure 46, printed p. 54 -- the figure that same sentence points at --
+#     plots a pre-shock wave of amplitude 0.2.
+#
+# This file records the measurement that settles it. Regenerate with:
+#   uv run --quiet --with pymupdf --with numpy python -I digitize_fig46.py
+
+[source]
+authors = "Shu, C.-W. and Osher, S."
+title = "Efficient Implementation of Essentially Non-Oscillatory Shock Capturing Schemes, II"
+report = "ICASE Report No. 88-24; NASA CR-181656; NAS 1.26:181656"
+date = "1988-04"
+published_as = "J. Comput. Phys. 83(1):32-78 (1989)"
+doi = "10.1016/0021-9991(89)90222-2"
+ntrs_id = "19880014833"
+pdf_url = "https://ntrs.nasa.gov/api/citations/19880014833/downloads/19880014833.pdf"
+figure = "Figure 46"
+figure_caption = "ENO-RF-3, (5.8a,b)-(5.11), 200 points, t=1.8, density"
+printed_page = 54
+pdf_page_index = 58
+
+[method]
+# Pixels to (x, rho) via the axis limits printed on the figure itself.
+x_limits = [-5.0, 5.0]
+rho_limits = [0.0, 5.0]
+# Pre-shock fit window: right of the shock (x ~ 2.39), left of the frame.
+fit_x = [2.9, 4.9]
+render_dpi = 400
+n_samples = 401
+measured_on = "2026-12-05"
+
+[fit_k_fixed_at_5]
+mean = 0.9844
+amplitude = 0.1873
+cos_coefficient = 0.0091
+sin_coefficient = 0.1871
+rms_residual = 0.0336
+
+[fit_k_free]
+mean = 0.9830
+amplitude = 0.1874
+wavenumber = 5.140
+rms_residual = 0.0321
+
+[conclusion]
+# The cosine coefficient is ~0 and the sine coefficient carries the whole
+# amplitude, so the figure is rho = 1 + eps*sin(5x). The mean recovers 1 to
+# 1.6% and the wavenumber recovers 5 to 2.8%; the residual bias is the finite
+# thickness of the plotted line plus scan skew.
+epsilon_measured = 0.187
+epsilon_text_claims = 0.1
+epsilon_used = 0.2
+verdict = "the text's eps = 0.1 is excluded by the paper's own figure, by a factor of two"

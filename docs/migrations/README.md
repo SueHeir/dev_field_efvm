@@ -73,3 +73,34 @@ field by field (JSON keys, CSV columns, and stdout with wall-clock lines
 removed). The scratch commits were `3ddd17470abbf9a560f73ef6215708940df3116a` (before) and `f23974d698cf57325e51476b87c7069da585ed30` (after); they are
 local to the verification and are not pushed, because they contain two other
 agents' unlanded branches.
+
+
+# Verified harvests whose switch-over is a separate goal
+
+Not every harvest can ship as a patch. When the shared code lands but the
+benchmarks that would call it are owned by other goals, or are not on `main`
+yet, the evidence that a switch-over will not move a number has to be written
+down separately — otherwise the next author has to re-derive it, or (worse)
+switch a benchmark over and discover a moved digit with nothing to compare
+against.
+
+## `verification-convergence-2026-12-05.md`
+
+Goal `cfd-plugin-efvm-convergence-diag` merged nine hand-written copies of one
+convergence reduction into `crates/cfd_diag/src/convergence.rs` and
+`examples/_sweeplib/convergence.py`, and switched **no** benchmark. The
+verification re-derives **49 committed numbers** across `bench_shu_osher`,
+`bench_blast_waves`, `bench_low_mach` and `bench_stokes_first` — every L1
+error, every fractional error, every fitted order, and the real saturated rung
+`bench_stokes_first` discards — from each benchmark's **committed records**,
+with the shared code, and shows them identical to the committed digits. **0
+moved.**
+
+Re-run it yourself (standard library only, no network, nothing to build):
+
+    python3 -I docs/migrations/rederive-convergence.py
+
+Exit 0 means every number still matches. The captured run is
+`rederive-convergence.out`. Two of the four benchmarks are not on `main`;
+their records are read with `git show <branch>:<path>` and nothing from those
+branches is copied into the tree.
