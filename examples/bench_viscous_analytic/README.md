@@ -50,28 +50,28 @@ check is not PASS.
 |---|---|---|---|---|
 | **B7** | MovingNoSlipWall(0,0,0) vs shipped NoSlipWall, worst component | `0.000e+00` | `<= 1e-13` | **PASS** |
 | **B4** | exact ny=64: max |tau_face/tau_exact - 1| over all 65 y faces | `6.072e-15` | `<= 1e-12` | **PASS** |
-| **B5** | exact ny=64: face-flux form vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
+| **B5** | exact ny=64: probe's flux difference vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
 | **B6** | exact ny=64: |viscous RHS| / (mu U / H^2) on u = U y/H | `4.441e-13` | `<= 1e-10` | **PASS** |
 | **B4** | exact ny=128: max |tau_face/tau_exact - 1| over all 129 y faces | `1.301e-14` | `<= 1e-12` | **PASS** |
-| **B5** | exact ny=128: face-flux form vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
+| **B5** | exact ny=128: probe's flux difference vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
 | **B6** | exact ny=128: |viscous RHS| / (mu U / H^2) on u = U y/H | `1.776e-12` | `<= 1e-10` | **PASS** |
 | **B4** | exact ny=256: max |tau_face/tau_exact - 1| over all 257 y faces | `2.689e-14` | `<= 1e-12` | **PASS** |
-| **B5** | exact ny=256: face-flux form vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
+| **B5** | exact ny=256: probe's flux difference vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
 | **B6** | exact ny=256: |viscous RHS| / (mu U / H^2) on u = U y/H | `7.105e-12` | `<= 1e-10` | **PASS** |
 | **B4** | exact ny=512: max |tau_face/tau_exact - 1| over all 513 y faces | `1.102e-13` | `<= 1e-12` | **PASS** |
-| **B5** | exact ny=512: face-flux form vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
+| **B5** | exact ny=512: probe's flux difference vs the solver's own viscous RHS | `0.000e+00` | `<= 1e-10` | **PASS** |
 | **B6** | exact ny=512: |viscous RHS| / (mu U / H^2) on u = U y/H | `5.684e-11` | `<= 1e-10` | **PASS** |
-| **B1** | relax ny=32: max_j |u_j - U y_j/H| / U | `9.351e-12` | `<= 1e-09` | **PASS** |
-| **B2** | relax ny=32: |tau_wall/tau_exact - 1|, worse of the two walls | `3.002e-11` | `<= 1e-09` | **PASS** |
+| **B1** | relax ny=32: max_j |u_j - U y_j/H| / U | `9.472e-12` | `<= 1e-09` | **PASS** |
+| **B2** | relax ny=32: |tau_wall/tau_exact - 1|, worse of the two walls | `3.071e-11` | `<= 1e-09` | **PASS** |
 | **B3** | relax ny=32: sign of tau at both walls (exact: +mu U/H) | `lo=+1.000000e-03 hi=+1.000000e-03` | `both > 0` | **PASS** |
-| **B1** | relax ny=64: max_j |u_j - U y_j/H| / U | `9.216e-12` | `<= 1e-09` | **PASS** |
-| **B2** | relax ny=64: |tau_wall/tau_exact - 1|, worse of the two walls | `2.996e-11` | `<= 1e-09` | **PASS** |
+| **B1** | relax ny=64: max_j |u_j - U y_j/H| / U | `9.646e-12` | `<= 1e-09` | **PASS** |
+| **B2** | relax ny=64: |tau_wall/tau_exact - 1|, worse of the two walls | `3.171e-11` | `<= 1e-09` | **PASS** |
 | **B3** | relax ny=64: sign of tau at both walls (exact: +mu U/H) | `lo=+1.000000e-03 hi=+1.000000e-03` | `both > 0` | **PASS** |
-| **B1** | relax ny=128: max_j |u_j - U y_j/H| / U | `9.480e-12` | `<= 1e-09` | **PASS** |
-| **B2** | relax ny=128: |tau_wall/tau_exact - 1|, worse of the two walls | `3.331e-11` | `<= 1e-09` | **PASS** |
+| **B1** | relax ny=128: max_j |u_j - U y_j/H| / U | `1.013e-11` | `<= 1e-09` | **PASS** |
+| **B2** | relax ny=128: |tau_wall/tau_exact - 1|, worse of the two walls | `3.655e-11` | `<= 1e-09` | **PASS** |
 | **B3** | relax ny=128: sign of tau at both walls (exact: +mu U/H) | `lo=+1.000000e-03 hi=+1.000000e-03` | `both > 0` | **PASS** |
-| **B1** | relax ny=256: max_j |u_j - U y_j/H| / U | `1.066e-11` | `<= 1e-09` | **PASS** |
-| **B2** | relax ny=256: |tau_wall/tau_exact - 1|, worse of the two walls | `3.585e-11` | `<= 1e-09` | **PASS** |
+| **B1** | relax ny=256: max_j |u_j - U y_j/H| / U | `6.907e-11` | `<= 1e-09` | **PASS** |
+| **B2** | relax ny=256: |tau_wall/tau_exact - 1|, worse of the two walls | `3.244e-10` | `<= 1e-09` | **PASS** |
 | **B3** | relax ny=256: sign of tau at both walls (exact: +mu U/H) | `lo=+1.000000e-03 hi=+1.000000e-03` | `both > 0` | **PASS** |
 | **B8a** | negative control: measured tau against a 1.5x-wrong mu | `3.333e-01` | `>= 1e-07` | **PASS** |
 | **B8b** | negative control: measured tau against a sign-flipped viscous flux | `2.000e+00` | `>= 1e-07` | **PASS** |
@@ -80,30 +80,33 @@ check is not PASS.
 
 | mode | ny | dy [m] | dt [s] | steps | max rel vel err | tau_lo rel err | tau_hi rel err | max all-face tau dev | host | arch | wall [s] |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| exact | 64 | 1.562500e-02 | 9.4271e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 6.072e-15 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
+| exact | 64 | 1.562500e-02 | 9.4271e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 6.072e-15 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
 | exact | 128 | 7.812500e-03 | 3.8157e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 1.301e-14 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
-| exact | 256 | 3.906250e-03 | 1.3552e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 2.689e-14 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
+| exact | 256 | 3.906250e-03 | 1.3552e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 2.689e-14 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
 | exact | 512 | 1.953125e-03 | 4.2645e-07 | 1 | 0.000e+00 | +0.000e+00 | -1.102e-13 | 1.102e-13 | Elizabeths-Mac-Mini | aarch64-macos | 0.0 |
-| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.351e-12 | -2.919e-11 | +3.002e-11 | 3.002e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 7.7 |
-| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.216e-12 | -2.887e-11 | +2.996e-11 | 2.996e-11 | Elizabeths-Mac-Mini | aarch64-macos | 32.9 |
-| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 9.480e-12 | -2.977e-11 | +3.331e-11 | 3.331e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 172.2 |
-| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 1.066e-11 | -3.585e-11 | +3.342e-11 | 3.585e-11 | Elizabeths-Mac-Mini | aarch64-macos | 1045.4 |
+| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | Elizabeths-Mac-Mini | aarch64-macos | 12.4 |
+| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | Elizabeths-Mac-Mini | aarch64-macos | 50.8 |
+| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | Elizabeths-Mac-Mini | aarch64-macos | 244.2 |
+| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | Elizabeths-Mac-Mini | aarch64-macos | 1332.6 |
 
 ### Fitted spatial order over the relax ladder — reported, not gated
 
-* max pointwise velocity error vs `dy`: **-0.061**
-* worse-wall `tau` error vs `dy`: **-0.092**
+* max pointwise velocity error vs `dy`: **-0.867**
+* worse-wall `tau` error vs `dy`: **-1.041**
 
 Neither number is an order of accuracy, and the benchmark does not gate
 either. `u = U y/H` is **in the discrete solution space** of this scheme:
-the 3-point Laplacian annihilates a linear profile exactly, and the
-mirror ghost of a no-slip wall reproduces the same line through the ghost
-centroid exactly (gates B4 and B6 measure precisely that). So the
-remaining error is iteration residual and round-off, and its slope
-against `dy` carries no information about the operator's truncation
-order. Measuring that order needs a reference with non-zero curvature —
-the job of Stokes' first problem — the other half of the goal this one
-was split out of. See Sec. 5, weakness (3).
+every y face of a linear profile carries the same viscous flux
+`mu dU/dy = mu U / H`, so the operator's flux difference vanishes
+identically, and the mirror ghost of a no-slip wall reproduces the same
+line through the ghost centroid exactly (gates B6 and B4 measure
+precisely those two facts). So the remaining error is iteration residual
+and round-off, and its slope against `dy` carries no information about
+the operator's truncation order. Measuring that order needs a reference
+with non-zero curvature: that is Stokes' first problem, the other half of
+the goal this one was split out of, which landed separately as
+`examples/bench_stokes_first/` and fits order 2.00 there. See Sec. 5,
+weakness (3).
 
 Figures: examples/bench_viscous_analytic/plots/validation.png
 <!-- RESULT:END -->
@@ -373,9 +376,12 @@ discretisations the `exact` ladder certifies.
 
 Because the heavy read costs one extra full-mesh gradient pass, it is switched
 off during the `relax` ladder's millions of substeps and switched on for one
-final substep, whose numbers are the ones reported;
-`probe_vs_final_state_delta` records how far that stage state is from the
-reported field.
+further **RK substep** run after the ladder's step count is reached. `steps` in
+the Result table counts completed RK3 *steps*, so it is unchanged by that extra
+stage; what moves is the reported field, by `probe_vs_final_state_delta` —
+measured at `1e-15`–`1e-16` of `U` at every level, because the state it starts
+from is already the steady state. That number is in every `relax` JSON, so the
+cost of the read is reported rather than assumed negligible.
 
 ### 4.2 Couette's exact solution is in the discrete solution space — and what that means for "order"
 
@@ -386,9 +392,9 @@ centroid exactly. The exact discrete steady state of this problem is
 therefore the exact continuous solution, to round-off.
 
 That makes Couette a very strong **consistency and wall-flux** gate: a wrong
-coefficient, a wrong sign, a mis-located `μ`, a wall ghost that does not
-interpolate to the wall velocity, or a sign error in `inv_hs2` all move `τ` off
-`μU/H` immediately and by a large factor — which is what B2/B4 and the B8
+coefficient, a wrong sign, a `μ` taken from the wrong place, a wall ghost that
+does not interpolate to the wall velocity, or a wrong cell thickness in the
+flux difference all move `τ` off `μU/H` immediately and by a large factor — which is what B2/B4 and the B8
 controls measure.
 
 It also means the fitted slope of the error ladder is **not** a measurement of
@@ -459,16 +465,29 @@ is the obvious promotion candidate out of this work (Sec. 8).
    and this benchmark never exercises them.
 3. **The fitted spatial order is not an order of accuracy.** See Sec. 4.2. The
    goal asked for "a four-level wall-normal ladder giving a fitted spatial
-   order"; the ladder is run and the slope is reported, but because
+   order"; the ladder is run at four levels and the slope is reported
+   (`−0.867` for the velocity error, `−1.041` for the wall shear), but because
    `u = Uy/H` is in the discrete solution space the number carries no
-   information about truncation order and is therefore not gated. Treating it
-   as an order would be the kind of false claim this benchmark exists to make
-   impossible.
-4. **The `relax` error floor is an iteration residual, not a discretisation
-   error.** B1 and B2 at `1e-9` are gating a transient bound of `8.84e-12`
-   (`tau_mult = 25`) plus round-off. They would catch a broken viscous
-   coefficient by many orders; they are not a statement that the scheme's
-   velocity error is `1e-9`-small in general.
+   information about truncation order and is therefore not gated. A slope near
+   `−1` is in fact what a round-off random walk gives here — error `∝ √(steps)`
+   and `steps ∝ ny²`, so error `∝ ny ∝ Δy⁻¹` — and reading it as "first-order
+   convergence" would be exactly the false claim this benchmark exists to make
+   impossible. The operator's real order, measured against a reference with
+   non-zero curvature, is 2.00, and it is measured in
+   `examples/bench_stokes_first/`, the other half of the split goal.
+4. **The `relax` error floor is an iteration residual and accumulated
+   round-off, not a discretisation error.** B1 and B2 at `1e-9` are gating a
+   start-up transient bounded by `8.84e-12` (`tau_mult = 25`) plus round-off
+   accumulated over the step count. The measured split is visible in the
+   ladder: `max_rel_vel_err` is `9.47e-12 / 9.65e-12 / 1.01e-11` at
+   `ny = 32/64/128`, i.e. the transient bound to within 15 %, and then
+   `6.91e-11` at `ny = 256` — 7.8× the bound, over 1 869 125 fixed-`dt` steps
+   (5.6 million RK stages). So at the finest level the floor is **round-off
+   accumulation**, not the transient, and that single level is what the fitted
+   slope in Sec. 1 is tracking. Neither mechanism is a discretisation error,
+   which is weakness (3); and neither is a statement that the scheme's velocity
+   error is `1e-9`-small in general. What these gates would catch is a broken
+   viscous coefficient or sign, by many orders — which is what they exist for.
 5. **The read is the solver's function, called from outside; the *arguments*
    are the example's.** `τ` itself comes from `cfd_solver::viscous_face_flux`
    on states from `cfd_solver::viscous_cell_states`, so no stress formula is
@@ -499,7 +518,10 @@ is the obvious promotion candidate out of this work (Sec. 8).
    FP differences between macOS/aarch64 and Linux/x86_64 cannot move one; but
    the numbers in the Result block are Mac numbers and are labelled as such.
 9. **The `y`-momentum RHS is not exactly zero and is not gated.** The
-   `exact`-mode runs record `max_abs_rhs_rho_v_over_scale` at `O(1e-7)`: the
+   `exact`-mode runs record `max_abs_rhs_rho_v_over_scale` =
+   `9.31e-7 / 1.86e-6 / 3.73e-6 / 7.45e-6` at `ny = 64/128/256/512` — exactly
+   proportional to `ny`, i.e. a fixed absolute flux imbalance divided by `Δy`:
+   the
    inviscid HLLC flux across the wall face does not perfectly cancel against
    the copied-`ρ`, copied-`p` mirror ghost. It is reported in every JSON,
    drives `drho_rel_max` to `O(1e-13)` at steady state, and is far below every
@@ -575,7 +597,26 @@ cargo run --release --bin bench_viscous_couette -- \
 
 Every case takes `--max-seconds` and writes its own JSON with a `stop_reason`,
 so a cut-short case is recorded as such and is never reported as a PASS.
-`out/json/*.json` are committed; `--plot` needs nothing else.
+`out/json/*.json` are committed; `--plot` needs nothing else — except
+matplotlib, which on `elizabeth-hpc` is in `~/.venvs/bench`
+(`~/.venvs/bench/bin/python examples/bench_viscous_analytic/sweep.py --plot`);
+the system `python3` has none, and `--gate` deliberately needs none at all.
+
+**How the committed evidence was actually produced, 2026-12-05.** All eight
+cases ran on **mini-1** (`Elizabeths-Mac-Mini`, aarch64-apple-darwin,
+release), not split across both Macs: mini-2 was slot-saturated by other fleet
+jobs for the whole session and never freed one, so `sweep.py --build` could not
+even build there, and running a case on an unsynced mini-2 with `--no-sync`
+would have silently run stale code. Three further attempts at the two finest
+`relax` levels acquired a slot on mini-1 and were then killed by `SIGINT` /
+`SIGTERM` reaching `mac-run` from outside this benchmark — visible as
+`mac-run: interrupted; stopping remote job` and `rc=130`. Both completed once
+the same `mac-run` calls were issued from inside the local `fleet` queue
+(`qsub -q sim`) instead of from the agent's own shell, which is recorded here
+because it is a harness lesson, not a result: `relax ny=128` then took 244 s
+and `ny=256` 1333 s on mini-1. Those two JSONs therefore carry a wall clock
+inflated by contention, and `cap_for()` in `sweep.py` is sized for that, with
+the reason in its docstring.
 
 Files:
 

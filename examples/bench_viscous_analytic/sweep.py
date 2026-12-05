@@ -62,10 +62,19 @@ CONTROL_MARGIN = 100.0    # negative controls must exceed their band by >= this
 
 
 def cap_for(mode: str, ny: int) -> int:
-    """Per-case hard wall clock [s]. relax cost ~ ny^2; 256 measured first."""
+    """Per-case hard wall clock [s]. relax cost ~ ny^2; 256 measured first.
+
+    Generous on purpose. These Macs are shared by the whole fleet, and the
+    measured wall clock per case is dominated by how many other agents' jobs
+    hold mac-run slots, not by the case: the same `relax` ny=256 took 1045 s on
+    one pass and was still running at 1500 s on another. The cap exists to stop
+    a *diverging* run, so it has to sit well above the contended time, or
+    contention silently turns a converged run into a WITHHELD. This is a
+    harness timeout, not a pass band; no gate reads it.
+    """
     if mode == "exact":
         return 120
-    return int(min(1500, 60 * (ny / 32.0) ** 2 + 60))
+    return int(min(2700, 90 * (ny / 32.0) ** 2 + 120))
 
 
 def cases() -> list[dict]:

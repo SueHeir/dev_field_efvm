@@ -24,15 +24,18 @@
 //! produce rests on. Two modes:
 //!
 //! * `--mode exact` seeds the *exact* profile and takes exactly one substep.
-//!   Nothing is time-integrated. The run captures, in the `PostFlux` phase,
-//!   the whole wall-normal column **including the BC-filled ghost cells** and
-//!   the x-momentum RHS, and does it twice — once with `viscous: true`, once
-//!   with `viscous: false` on a bit-identical state. The difference of the two
-//!   RHS fields *is* `cfd_solver::viscous_system`'s contribution, with nothing
-//!   re-implemented. That difference is then checked against the face-flux
-//!   form `[τ⁺_j − τ⁻_j]·inv_hs2` (gate **B5**), which is what makes the wall
-//!   number `τ⁻_0` the solver's own viscous flux rather than a post-hoc finite
-//!   difference on the interior profile.
+//!   Nothing is time-integrated. In the `PostFlux` phase the run captures the
+//!   whole wall-normal column **including the BC-filled ghost cells**, the
+//!   x-momentum RHS, and `τ_xy` at every `y` face of the column — the last
+//!   from `cfd_solver::viscous_face_flux` on states from
+//!   `cfd_solver::viscous_cell_states`, i.e. the solver's own two public
+//!   entry points, which is what makes `τ⁻_0` the solver's viscous flux
+//!   rather than a post-hoc finite difference on the interior profile. The
+//!   whole case is then built a second time with `viscous: false` on a
+//!   bit-identical state; the difference of the two captured RHS fields *is*
+//!   `viscous_system`'s contribution, and gate **B5** requires the probe's own
+//!   flux difference `[τ⁺_j − τ⁻_j]/Δy_j` to reproduce it — which is what
+//!   proves the probe assembled the operator the way `assemble_viscous` does.
 //! * `--mode relax` starts from rest and relaxes to steady state, so the same
 //!   numbers are also produced by the full solver loop.
 //!
