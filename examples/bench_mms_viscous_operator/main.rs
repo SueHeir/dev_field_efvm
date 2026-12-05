@@ -152,6 +152,7 @@ fn build_mesh(stretch: Stretch, n: usize) -> UniformMesh {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [field::L, field::L, field::L],
+        x_edges: None,
         y_edges,
         z_edges,
     })

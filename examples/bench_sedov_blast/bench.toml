@@ -42,7 +42,7 @@ label = '''[bench_sedov_blast](bench_sedov_blast/README.md)'''
 col2 = '''analytical (exact self-similar Sedov, Kamm & Timmes LA-UR-07-2849 Tables 2/4/5)'''
 col3 = '''full (13 cases)'''
 evidence = "json"
-result = '''{verdict} — {ledger_pass} / {ledger_fail} / {ledger_withheld} of {ledger_total} GATED points, with {ledger_recorded} from the superseded locator and excluded from that count; all {n_cases} reach t = {t_final:.1f}, so the 4-level ladder ({n100:g}/{n200:g}/{n400:g}/{n800:g}^2) is measured. **No band was widened and two were tightened.** G1/G1b were re-declared against the **mass-weighted front radius** — the first moment in r of the swept-up shell mass above a {excess_floor:.1f} rho0 floor, compared against the exact solution's own value of the same functional, lambda_front = {lambda_front:.10f} times r2(t), computed from Kamm & Timmes' g(lambda) — and that declaration was committed and pushed **before any case was rerun**, at a band of 3h against the superseded 6h and a minimum fitted order of 0.7 against 0.5. The superseded iso-density gate is not deleted: sweep.py still computes it and prints it as G1*/G1b*, RECORDED, because this benchmark MEASURED that locator to be defective and the measurement is the evidence for the change — the outermost rho=2 crossing converges to the shock *front* and is compared against the contour radius {contour_gap} inside it, so its error converges first-order to 1/{sedov_ratio}−1 = {dr_limit} instead of to 0 (measured {rel100:+.2f} / {rel200:+.2f} / {rel400:+.2f} / {rel800:+.2f}% at t=1), with the rho=4 control converging to its own {dr_limit_rho4} and the 800^2 binned peak sitting at r = {binned_peak} against an exact r2 = {r2_exact:.5f}. PASS: **G1 at all 16 points** — {front100:+.3f} / {front200:+.3f} / {front400:+.3f} / {front800:+.3f}% at t=1, {front_cells} at every level and every gate time against a 3h band, {front_rays800:g} of 64 sectors everywhere — and **G1b fitted order {order_front}** against 0.7. Sharper than the band asked for: the front error is a pure function of h/r2(t), so two *different meshes at different times* with matched h/r2 agree to six figures ({similarity}). `L1` order {order_rho} (rho) / {order_p} (p) over four levels; G2b at 800^2 `L1(rho)/rho2` = {g2b_rho} and `L1(p)/P2` = {g2b_p} against a {g2b_band:.3f} band extrapolated from 100^2 *before* the run, which predicted "1.0%"; azimuthal asymmetry {asym400:.3f}% / {asym800:.3f}% at 400^2 / 800^2 (still measured on the superseded contour, by design); per-step positivity {pos_finest} at every level; energy drift {drift100:~.1e} → {drift800:~.1e} across the ladder, i.e. {per_step_lo}–{per_step_hi} **per step** — machine epsilon — against a {g5_band:~.0e} band that is absolute and so would fail at 1600^2 on round-off alone. The AMR-vs-uniform accuracy half passes **by {amr_margin}** (L1 ratio {l1_ratio} vs band {g6_band:.1f}) at {amr_cells:g} cells against {uni_cells:g} uniform — which is not a pass for AMR: the same run fails conservation, degrades symmetry to {amr_asym}, and, visible for the first time now that the locator has no O(1) bias, puts the front at {amr_front} instead of {uniform_front}. **The one FAIL is neither this benchmark's nor this solver's:** `field_amr`'s coarse/fine interface loses {amr_drift:~.1e} of total energy, growing monotonically, where an unrefined forest and every uniform mesh in the matrix lose {drift_noref:~.1e} to {drift800:~.1e} — reported as a finding against FIELD, not fixed.'''
+result = '''{verdict} — {ledger_pass} / {ledger_fail} / {ledger_withheld} of {ledger_total} GATED points, with {ledger_recorded} — the superseded locator, the superseded absolute energy band, and the compensated-reduction control on BOTH conserved totals — excluded from that count; all {n_cases} reach t = {t_final:.1f}, so the 4-level ladder ({n100:g}/{n200:g}/{n400:g}/{n800:g}^2) is measured. **No band was widened and two were tightened.** G1/G1b were re-declared against the **mass-weighted front radius** — the first moment in r of the swept-up shell mass above a {excess_floor:.1f} rho0 floor, compared against the exact solution's own value of the same functional, lambda_front = {lambda_front:.10f} times r2(t), computed from Kamm & Timmes' g(lambda) — and that declaration was committed and pushed **before any case was rerun**, at a band of 3h against the superseded 6h and a minimum fitted order of 0.7 against 0.5. The superseded iso-density gate is not deleted: sweep.py still computes it and prints it as G1*/G1b*, RECORDED, because this benchmark MEASURED that locator to be defective and the measurement is the evidence for the change — the outermost rho=2 crossing converges to the shock *front* and is compared against the contour radius {contour_gap} inside it, so its error converges first-order to 1/{sedov_ratio}−1 = {dr_limit} instead of to 0 (measured {rel100:+.2f} / {rel200:+.2f} / {rel400:+.2f} / {rel800:+.2f}% at t=1), with the rho=4 control converging to its own {dr_limit_rho4} and the 800^2 binned peak sitting at r = {binned_peak} against an exact r2 = {r2_exact:.5f}. PASS: **G1 at all 16 points** — {front100:+.3f} / {front200:+.3f} / {front400:+.3f} / {front800:+.3f}% at t=1, {front_cells} at every level and every gate time against a 3h band, {front_rays800:g} of 64 sectors everywhere — and **G1b fitted order {order_front}** against 0.7. Sharper than the band asked for: the front error is a pure function of h/r2(t), so two *different meshes at different times* with matched h/r2 agree to six figures ({similarity}). `L1` order {order_rho} (rho) / {order_p} (p) over four levels; G2b at 800^2 `L1(rho)/rho2` = {g2b_rho} and `L1(p)/P2` = {g2b_p} against a {g2b_band:.3f} band extrapolated from 100^2 *before* the run, which predicted "1.0%"; azimuthal asymmetry {asym400:.3f}% / {asym800:.3f}% at 400^2 / 800^2 (still measured on the superseded contour, by design); per-step positivity {pos_finest} at every level; energy drift {drift100:~.1e} → {drift800:~.1e} across the ladder, i.e. {per_step_lo}–{per_step_hi} **per step** — machine epsilon — against the re-derived per-cell, per-step band `eps*(0.10*N_cells + 1.0*stages*steps(t))`, which replaced an absolute {g5_band:~.0e} that a 1600^2 rung would have failed on round-off alone. The AMR-vs-uniform accuracy half passes **by {amr_margin}** (L1 ratio {l1_ratio} vs band {g6_band:.1f}) at {amr_cells:g} cells against {uni_cells:g} uniform — which is not a pass for AMR: the same run fails conservation, degrades symmetry to {amr_asym}, and, visible for the first time now that the locator has no O(1) bias, puts the front at {amr_front} instead of {uniform_front}. **The one FAIL is neither this benchmark's nor this solver's:** `field_amr`'s coarse/fine interface loses {amr_drift:~.1e} of total energy, growing monotonically, where an unrefined forest and every uniform mesh in the matrix lose {drift_noref:~.1e} to {drift800:~.1e} — reported as a finding against FIELD, not fixed. That finding has since been diagnosed upstream as a ghost band that did not mirror refinement, and the fix is measured here: built against the FIELD commit that carries it and against its parent, with nothing else changed, amr_n400's step count moves 3406 to 3340, its energy drift to +1.36e-12 (exactly 0 on the compensated reduction) and its L1(rho) to the uniform control's own value in all 13 digits. That commit is NOT in FIELD main, so those numbers are reported and not published; out/ holds the run this repo's pinned FIELD reproduces. **Both conserved-total reductions now carry a Neumaier compensated control**, and it measures the gate: the naive energy sum's own error at t=0 is already -4.16e-12 at 160,000 cells and +1.43e-11 at 640,000, against drifts of +1.55e-12 and -5.45e-12, while every first-order case conserves both totals to within one ulp on the compensated sum. G5 is deliberately NOT re-declared on that total here.'''
 
 [row.verdict]
 kind = "declared"
@@ -130,26 +130,38 @@ band_py = "sweep.py:BANDS.G3_asym_floor"
 scale = 100.0
 
 # ── energy conservation (G5) ────────────────────────────────────────────────
+# These four carried `band_py = "sweep.py:BANDS.G5_energy_drift"` until the
+# 2026-12-05 fourth sweep, and that key HAS NOT EXISTED since the G5
+# re-declaration renamed it to `G5_absolute_superseded` -- so this row could not
+# be generated at all, which nobody saw because `registry.py index` is FATAL
+# earlier on a different benchmark's missing fragment. Exactly the drift the
+# generator exists to catch, caught.
+#
+# The replacement band is `eps * (K_N * N_cells + K_s * stages * steps(t))`: it
+# depends on the case and on the gate time, so like G1's per-level band it is
+# not a module literal and cannot be a `band_py` here. sweep.py owns that
+# comparison; these are therefore `gated = false`, reported values, for the same
+# reason the front and contour errors above are.
 [row.value.drift100]
 file = "out/hllc_n100.json"
 path = "snapshots[-1].energy_drift"
-band_py = "sweep.py:BANDS.G5_energy_drift"
+gated = false
 abs = true
 [row.value.drift800]
 file = "out/hllc_n800.json"
 path = "snapshots[-1].energy_drift"
-band_py = "sweep.py:BANDS.G5_energy_drift"
+gated = false
 abs = true
 [row.value.drift_noref]
 file = "out/amr_n400_noref.json"
 path = "snapshots[-1].energy_drift"
-band_py = "sweep.py:BANDS.G5_energy_drift"
+gated = false
 abs = true
 # The defect: the refined forest, against the same band the others pass.
 [row.value.amr_drift]
 file = "out/amr_n400.json"
 path = "snapshots[-1].energy_drift"
-band_py = "sweep.py:BANDS.G5_energy_drift"
+gated = false
 abs = true
 
 # ── the AMR-vs-uniform pair (G6) ────────────────────────────────────────────
@@ -197,8 +209,11 @@ fail_text = "**VIOLATED**"
 
 [row.const.g2b_band]
 py = "sweep.py:BANDS.G2b_l1_rho_over_rho2"
+# The SUPERSEDED absolute band, named as such in the row's sentence. The band
+# G5 gates on now is per case and per gate time (see above), so there is no
+# module literal to read for it.
 [row.const.g5_band]
-py = "sweep.py:BANDS.G5_energy_drift"
+py = "sweep.py:BANDS.G5_absolute_superseded"
 [row.const.g6_band]
 py = "sweep.py:BANDS.G6_l1_ratio_max"
 
@@ -262,7 +277,7 @@ file = "README.md"
 text = "0.745"
 [row.quote.ledger_recorded]
 file = "README.md"
-text = "17 further points RECORDED"
+text = "32 further points RECORDED"
 [row.quote.order_front]
 file = "README.md"
 text = "1.071"

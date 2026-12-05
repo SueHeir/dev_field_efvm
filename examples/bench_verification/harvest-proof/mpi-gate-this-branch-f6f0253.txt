@@ -1,0 +1,2 @@
+assert-mpi-gate: OK — 10 multi-test MPI-touching test file(s), every test gated
+rc=0

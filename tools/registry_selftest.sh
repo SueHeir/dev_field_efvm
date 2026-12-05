@@ -10,8 +10,11 @@
 #
 # Each control below breaks one thing, regenerates, and requires exit 2 AND an
 # unchanged examples/VALIDATION.md, then restores the file. The whole script
-# exits non-zero if any control does not behave, so it is usable as a gate; CI
-# does not run it, because it mutates the working tree.
+# exits non-zero if any control does not behave, so it is usable as a gate. CI
+# DOES run it (.github/workflows/ci.yml, "Assert the index generator fails loud
+# rather than inventing a row"): it mutates the working tree, but it restores
+# every file it touches and the final `restored:` line re-checks that, so a CI
+# runner's throwaway checkout is a fine place for it.
 #
 #   bash tools/registry_selftest.sh
 #   mac-run -- 'bash tools/registry_selftest.sh'      # on a Mac mini
@@ -72,7 +75,12 @@ nc() {
 # The bug this whole generator exists to stop: a benchmark lands and the index
 # does not know it. bench_local_time_stepping did exactly this on 2026-12-05.
 nc "bench_* directory with no fragment"   examples/bench_oblique_shock/bench.toml MOVE
-nc "result JSON not in the tree"          examples/bench_oblique_shock/results/onepoint_m3_t20_n64.json MOVE
+# `onepoint_m3_t20_n64.json` until 2026-12-05, which ROTTED: the one-point
+# fragment grew into a ten-case one that reads results/summary.json and the
+# per-case matrix JSONs, and stopped reading the one-point file at all -- so
+# moving it away broke nothing and the control passed for no reason. Point it
+# at a file the fragment actually reads, and it has teeth again.
+nc "result JSON not in the tree"          examples/bench_oblique_shock/results/summary.json MOVE
 nc "band path absent from result JSON"    examples/bench_riemann_suite/bench.toml \
    's{band\.shock_position_cells}{band.shock_position_cells_typo}'
 nc "gated value with no recorded band"    examples/bench_oblique_shock/bench.toml \
@@ -83,12 +91,33 @@ nc "agg filter selects nothing"           examples/bench_riemann_suite/bench.tom
    's{where_not = \{ l1_verdict = "PASS" \}\nop = "min"}{where = \{ l1_verdict = "NOSUCH" \}\nop = "min"}'
 nc "quoted literal left the write-up"     examples/bench_riemann_suite/bench.toml \
    's{pass monotone refinement everywhere}{pass monotone refinement in every case}'
+# The one declared escape from "every benchmark has a row": a fragment may say
+# `indexed = false`, and then it MUST say why. Both halves are controls, because
+# an escape nobody tests is an escape that turns into a hole.
+# Both mutations are anchored at the start of a line (`^...`/m), because the
+# words they rewrite also appear in that fragment's own comments and an
+# unanchored substitution hits the comment and leaves the declaration alone --
+# which is a mutation that matches, and so does not even trip the "this control
+# has rotted" guard above.
+nc "indexed = false with no reason"       examples/bench_viscous_periodic_shear/bench.toml \
+   's{^not_indexed_reason}{some_other_key}m'
+nc "a fragment with no row and no escape" examples/bench_viscous_periodic_shear/bench.toml \
+   's{^indexed = false}{indexed = true}m'
+
 # The membership boundary: run.sh and the manifest must agree on how many
 # entries run.sh skips by design, and that count went stale three times.
+# Both mutations below are written WITHOUT the current value in them. The
+# count control used to say `# -> 6` and the entry count has since reached 9, so
+# the mutation matched nothing and the control silently stopped testing
+# anything; replacing whatever digits are there with 0 cannot rot that way.
 nc "manifest understates the skip count"  validation/manifest.toml \
-   's{validation/manifest\.toml   # -> 6}{validation/manifest.toml   # -> 5}' check
+   's{(validation/manifest\.toml   # -> )\d+}{${1}0}' check
+# This one rotted differently and more quietly: it renamed ONE mention, and
+# run.sh had grown a second one three lines down, so the id was still present
+# and `check` still passed. The id has to stop appearing ANYWHERE in run.sh for
+# the membership check to have something to catch, so rename every mention.
 nc "run.sh stops naming a skipped entry"  validation/run.sh \
-   's{`local_time_stepping_equivalence` \(examples/bench_local_time_stepping\)}{(an entry this comment no longer names)}' check
+   's{local_time_stepping_equivalence}{local_time_stepping_NOT_NAMED_HERE}g' check
 
 $PY tools/registry.py check >/dev/null 2>&1
 rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX")"

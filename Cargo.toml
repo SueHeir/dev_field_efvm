@@ -21,6 +21,7 @@ members = [
     "crates/cfd_ibm",
     "crates/cfd_output",
     "crates/cfd_diag",
+    "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
 ]
@@ -88,6 +89,7 @@ cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 cfd_steady = { path = "crates/cfd_steady" }
+cfd_verify = { path = "crates/cfd_verify" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -191,6 +193,7 @@ cfd_ibm.workspace = true
 cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_steady.workspace = true
+cfd_verify.workspace = true
 toml = "0.8"
 
 [[bin]]
@@ -361,3 +364,15 @@ path = "examples/bench_mms_viscous_operator/main.rs"
 [[bin]]
 name = "bench_viscous_periodic_shear"
 path = "examples/bench_viscous_periodic_shear/main.rs"
+
+# bench_ausm_entropy_fix: AUSM+-up's interface speed of sound (Liou 2006 sec 2.3,
+# Eqs. 28-30) against the arithmetic mean Eq. (69) permits. Arms 1 and 2 are the
+# two 1-D problems of Liou's Figs. 4-6; arm 3 is a replicate of the Quirk duct
+# arm (bench_carbuncle is owned by a concurrent goal and is not touched).
+[[bin]]
+name = "bench_ausm_entropy_fix_shock1d"
+path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
+
+[[bin]]
+name = "bench_ausm_entropy_fix_quirk"
+path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
