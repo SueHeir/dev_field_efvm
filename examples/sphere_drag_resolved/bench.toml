@@ -1,0 +1,18 @@
+# Registry fragment for examples/sphere_drag_resolved/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "sphere_drag_resolved"
+
+[[row]]
+manifest_id = "sphere_drag_resolved"
+table = "validations"
+label = '''[sphere_drag_resolved](sphere_drag_resolved/README.md)'''
+col2 = '''analytical (volume, Archimedes)'''
+col3 = '''smoke'''
+evidence = "transcript"
+result = '''PASS — 0.10% / 4.3e-12 / 0.58%'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
