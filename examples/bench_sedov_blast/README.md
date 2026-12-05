@@ -850,7 +850,9 @@ ratio of **1.000**, its conservation half stops failing, and the symmetry and
 front-position degradations recorded in 6.3 finding 1 disappear. These numbers
 are **reported, not published**: the committed JSONs under `out/` are the
 today's-base run, because they have to be reproducible from this repo's own
-pinned FIELD. `cfd-efvm-sedov-amr-n400-restale` therefore stays **open**, and
+pinned FIELD. The four raw arm JSONs are kept, segregated, in
+`out_field_amr_ghost_fix/` with a README saying what they are; `sweep.py` globs
+`out/*.json` and never reads them. `cfd-efvm-sedov-amr-n400-restale` therefore stays **open**, and
 the re-run plus the G6 re-gate are a followup for whoever lands that FIELD
 commit on `main`.
 
