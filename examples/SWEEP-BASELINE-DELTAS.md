@@ -212,7 +212,7 @@ was compared byte-for-byte with the one committed here.
 | | |
 |---|---|
 | Linux/x86_64 | elizabeth-hpc, `qsub -q build`, `cargo build --release --bins` then each `sweep.py` |
-| macOS/aarch64 | `cylinder_drag_validation` on `Elizabeths-Mac-Mini` (mini-1), `dkt_sedimentation` on `Elizabeths-Mac-Mini-2` (mini-2), via `mac-run`; stdout captured there and re-plotted locally with `--log` |
+| macOS/aarch64 | `cylinder_drag_validation` on `Elizabeths-Mac-Mini` (mini-1); `dkt_sedimentation` and `sphere_drag_validation` on `Elizabeths-Mac-Mini-2` (mini-2), via `mac-run`; stdout captured there and re-plotted locally with `--log` |
 
 | case | re-run on | freshly measured | matches the table above | plot |
 |---|---|---|---|---|
