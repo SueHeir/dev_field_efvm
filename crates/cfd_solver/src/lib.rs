@@ -29,6 +29,12 @@ pub use integrate::{
     EulerIntegrator, Rk3Integrator, RkStage, SubstepResult, TimeIntegrator, TimeIntegratorResource,
 };
 
+pub mod positivity;
+pub use positivity::{
+    positivity_tripwire_system, reported_velocity, scan_positivity, PositivityScan,
+    PositivityTripwire, PositivityTripwirePlugin, Violation,
+};
+
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
 
