@@ -15,8 +15,21 @@ measured values against those references are **printed and recorded but not
 gated here** — the exact θ–β–M relation is
 [`bench_oblique_shock`](../bench_oblique_shock/README.md)'s gate (it landed
 separately, and evaluates Anderson 2006 by equation number at machine
-precision) and the Billig correlation is the standoff bench's gate, so
-duplicating their bands in a third place is how bands drift.
+precision) and the Billig correlation is
+[`bench_billig_standoff`](../bench_billig_standoff/README.md)'s gate (it has
+since landed too), so duplicating their bands in a third place is how bands
+drift.
+
+That the standoff is *reported* and not gated here matters more than it did when
+this bench was written. `bench_billig_standoff` landed on main and returned
+`WITHHELD` at M = 6: its four-rung ladder is non-monotone (`Δ/R` = 0.6369,
+0.5532, 0.6067, 0.5827 at `R/Δx` = 10, 20, 40, 80 against Billig's 0.4395) and
+it diagnoses a **measured carbuncle** on the staircased ghost-cell cylinder from
+80 cells/D upward. The `billig` case here is M = 8 at **20 cells/D** and comes
+out +41.19 % above the correlation — the same size of deviation, in the same
+direction, from the same discretisation. So read this bench's Billig row as what
+it is: the two marches reach the *same* answer to 5.9e-9 of `Δ/R`, and that
+answer is not a validated standoff. Nothing here should be cited as one.
 
 Note for whoever consolidates this: the θ–β–M helpers are now transcribed
 *twice* in the tree — `theta_of_beta` and `beta_weak` exist both in this
