@@ -1,0 +1,35 @@
+assert-mpi-gate: FAIL
+  crates/cfd_output/src/movie.rs:873: test `recording_does_not_move_the_solution` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 6 tests and touches MPI
+  crates/cfd_output/src/movie.rs:913: test `cadence_counts_completed_steps` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 6 tests and touches MPI
+  crates/cfd_output/src/movie.rs:935: test `every_dt_fires_on_physical_time` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 6 tests and touches MPI
+  crates/cfd_output/src/movie.rs:965: test `header_carries_extent_and_provenance` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 6 tests and touches MPI
+  crates/cfd_output/src/movie.rs:994: test `schlieren_is_the_density_gradient_magnitude` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 6 tests and touches MPI
+  crates/cfd_output/src/movie.rs:1024: test `reader_tolerates_truncation_and_rejects_garbage` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 6 tests and touches MPI
+  crates/cfd_output/src/residual.rs:253: test `rms_of_a_known_delta` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_output/src/residual.rs:268: test `orders_is_log10_first_over_last` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_output/src/residual.rs:283: test `growing_residual_reports_negative_orders` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_output/src/residual.rs:295: test `resize_breaks_the_difference_not_the_monitor` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_output/src/residual.rs:305: test `cadence_and_csv` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_output/src/residual.rs:334: test `solid_cells_contribute_a_constant` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_output/src/residual.rs:365: test `plugin_samples_completed_steps_only` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 7 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:281: test `reports_the_first_violation_not_the_last` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:299: test `minima_track_past_the_first_violation` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:312: test `fresh_scan_is_empty_not_zero` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:323: test `pressure_alone_and_exact_zero_both_trip` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:339: test `nan_trips_it_which_x_le_zero_would_not` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:352: test `reported_velocity_at_zero_density_is_nan` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:375: test `scan_over_a_mesh_is_clean_on_a_clean_field` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:432: test `plugin_reports_the_earliest_step_end_to_end` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/src/positivity.rs:465: test `plugin_stays_quiet_on_a_clean_run` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 9 tests and touches MPI
+  crates/cfd_solver/tests/sod_exact_convergence.rs:335: test `sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 3 tests and touches MPI
+  crates/cfd_solver/tests/sod_exact_convergence.rs:502: test `sod_ausm_plus_up_matches_exact_riemann_profile` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 3 tests and touches MPI
+  crates/cfd_solver/tests/sod_exact_convergence.rs:566: test `sod_ausm_plus_up_wrong_gamma_negative_control` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 3 tests and touches MPI
+  crates/cfd_solver/tests/time_target_landing.rs:127: test `an_awkward_cfl_lands_on_t_end_where_the_old_loop_overshot` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 3 tests and touches MPI
+  crates/cfd_solver/tests/time_target_landing.rs:202: test `snapshots_land_on_every_requested_time_in_order` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 3 tests and touches MPI
+  crates/cfd_solver/tests/time_target_landing.rs:292: test `a_fixed_dt_override_still_lands_exactly` does not take `let _mpi = cfd_test_harness::serialize_mpi();` as its first statement, but this binary has 3 tests and touches MPI
+
+libtest runs these concurrently and the stack only has MPI_THREAD_SINGLE, so
+they corrupt OpenMPI's heap on a minority of runs. See
+crates/cfd_test_harness/src/lib.rs, examples/VERIFICATION.md, and
+ci/mpi-thread-flake-repro.sh.
+rc=1

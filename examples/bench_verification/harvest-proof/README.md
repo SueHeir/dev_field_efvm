@@ -16,7 +16,7 @@ A pristine tree is what makes this a comparison rather than a self-check:
 
 ```bash
 git clone --local . /path/to/scratch/before-src
-git -C /path/to/scratch/before-src checkout 3d62e40    # main at the time
+git -C /path/to/scratch/before-src checkout 8b1269a    # main at the time
 
 # default-feature gates on both trees
 examples/bench_verification/harvest-proof/run_default_gates.sh /path/to/scratch/before-src  OUT/before
@@ -29,6 +29,23 @@ examples/bench_verification/harvest-proof/run_mpi_gates.sh "$PWD"               
 python3 -I examples/bench_verification/harvest-proof/compare_before_after.py OUT/before OUT/after
 ```
 
+The three default-feature gates also run on a Mac mini, one tree at a time and
+pinned to the *same* host both times (the transcript carries `rustc -V`, so two
+different Macs would show up as a difference):
+
+```bash
+examples/bench_verification/harvest-proof/run_mac_gates.sh /path/to/scratch/before-src mini-2 \
+    > OUT/before/mac_default.log 2>&1
+examples/bench_verification/harvest-proof/run_mac_gates.sh "$PWD" mini-2 \
+    > OUT/after/mac_default.log 2>&1
+```
+
+Run that one **inside a `qsub -q agent` job**, not from a backgrounded shell:
+`mac-run` waits for a free slot, and a wrapper shell that gets torn down
+under it delivers SIGINT, which kills the remote job and truncates the
+transcript at whatever gate it had reached (`mac-run rc=130`). That happened
+once on 2026-12-05 and is why the recipe says so.
+
 `run_*_gates.sh` capture every exit code with `cmd; echo "rc=$?"` straight into
 a file. Nothing goes through a pipe, because `cargo build | tail` returns
 *tail's* status and that mistake has already produced a false success in this
@@ -38,9 +55,12 @@ repo.
 |---|---|
 | `BEFORE-AFTER-2026-12-05.txt` | the comparator's output against the authoring base `3d62e40`: 19 CSVs and 15 transcripts, all IDENTICAL, all exit codes identical |
 | `POST-REBASE-d642334.txt` | the same comparison re-run against the rebased merge base `d642334` (which added `crates/cfd_steady`): 19 CSVs, 15 transcripts and both exit-code files, all IDENTICAL |
+| `POST-REBASE-8b1269a.txt` | the same comparison re-run a second time against `main` tip `8b1269a` (which landed `cfd_solver::time_target`, AUSM+-up and the deletion of `SolverConfig::muscl`): 19 CSVs, 14 Linux transcripts and both exit-code files, all IDENTICAL |
 | `compare_before_after.py` | the comparator. Diffs the `{:.17e}` CSVs, the stdout transcripts and the exit-code files |
 | `run_default_gates.sh` | builds and runs `freestream-uniform`, `conservation`, `conservation-control` |
 | `run_mpi_gates.sh` | builds with `mpi_backend` and runs `freestream-amr`, `vortex-ranks`, `p4est_multirank`, `restart_determinism` at np = 1, 2, 4 |
+| `run_mac_gates.sh` | the same three default-feature gates on a Mac mini through `mac-run`, exit codes echoed per gate |
+| `mpi-gate-{pristine-main,this-branch}-8b1269a.txt` | `ci/assert-mpi-gate.py` on both trees at `8b1269a`. Byte-identical, both exit 1: the ungated-test defect is pre-existing and this branch neither adds nor removes an offender |
 | `mac-mini-1-{before,after}-gate-transcript.log` | the three default-feature gates run on `mini-1` (`Elizabeths-Mac-Mini`, aarch64-apple-darwin, rustc 1.100.1), before and after, with their exit codes. 106 lines each; the only two lines that differ are the `MACHOST=` provenance banner and `mac-run`'s own wall-clock line (55 s vs 80 s — the after run also built the whole workspace). **Neither is a performance number and nothing here may be cited as one.** |
 | `flake_rate.sh`, `mpi-flake-rate-*.txt` | the **pre-existing** MPI-thread abort rate of `cfd_solver`'s lib test binary, measured on pristine `main` and on this branch |
 | `flake_serial.sh`, `mpi-flake-serial-control-*.txt` | the documented `--test-threads=1` control for the same binary: 0 aborts in 12 runs on both trees |

@@ -1,0 +1,131 @@
+==============================================================================
+1. CSV result rows, full {:.17e} precision
+==============================================================================
+  -- results_default/ --
+  IDENTICAL  results_default/conservation.csv  (61 lines)
+  IDENTICAL  results_default/conservation_negative_control.csv  (2 lines)
+  IDENTICAL  results_default/freestream_uniform.csv  (19 lines)
+  -- results/ --
+  IDENTICAL  results/freestream_amr_np1.csv  (34 lines)
+  IDENTICAL  results/freestream_amr_np2.csv  (34 lines)
+  IDENTICAL  results/freestream_amr_np4.csv  (34 lines)
+  IDENTICAL  results/vortex_np1_rank0.csv  (4097 lines)
+  IDENTICAL  results/vortex_np2_rank0.csv  (2049 lines)
+  IDENTICAL  results/vortex_np2_rank1.csv  (2049 lines)
+  IDENTICAL  results/vortex_np4_rank0.csv  (1025 lines)
+  IDENTICAL  results/vortex_np4_rank1.csv  (1025 lines)
+  IDENTICAL  results/vortex_np4_rank2.csv  (1025 lines)
+  IDENTICAL  results/vortex_np4_rank3.csv  (1025 lines)
+  IDENTICAL  results/vortex_ranks_np1.csv  (7 lines)
+  IDENTICAL  results/vortex_ranks_np2.csv  (7 lines)
+  IDENTICAL  results/vortex_ranks_np4.csv  (7 lines)
+  IDENTICAL  results/vortex_summary_np1.csv  (2 lines)
+  IDENTICAL  results/vortex_summary_np2.csv  (2 lines)
+  IDENTICAL  results/vortex_summary_np4.csv  (2 lines)
+
+==============================================================================
+2. Gate transcripts (stdout), line by line
+==============================================================================
+  IDENTICAL  default_conservation-control.log  (4 lines)
+  IDENTICAL  default_conservation.log  (66 lines)
+  IDENTICAL  default_freestream-uniform.log  (21 lines)
+  IDENTICAL  freestream_amr_np1.log  (37 lines)
+  IDENTICAL  freestream_amr_np2.log  (37 lines)
+  IDENTICAL  freestream_amr_np4.log  (37 lines)
+  *** DIFFERS *** mac_default.log
+      line 10:
+        before:   muscl-hllc-minmod/periodic         steps_completed            1.0000e3  precondition  PASS
+        after : <missing>
+      line 11:
+        before:   muscl-hllc-minmod/periodic         final_time                1.0147e-2  (diagnostic)
+        after : <missing>
+      line 12:
+        before:   muscl-hllc-minmod/periodic         max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+        after : <missing>
+      line 13:
+        before:   muscl-hllc-mc/periodic             steps_completed            1.0000e3  precondition  PASS
+        after : <missing>
+      line 14:
+        before:   muscl-hllc-mc/periodic             final_time                1.0147e-2  (diagnostic)
+        after : <missing>
+      line 15:
+        before:   muscl-hllc-mc/periodic             max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+        after : <missing>
+      line 16:
+        before:   hllc/transmissive                  steps_completed            1.0000e3  precondition  PASS
+        after : <missing>
+      line 17:
+        before:   hllc/transmissive                  final_time                1.0147e-2  (diagnostic)
+        after : <missing>
+      line 18:
+        before:   hllc/transmissive                  max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+        after : <missing>
+      line 19:
+        before:   muscl-hllc-minmod/transmissive     steps_completed            1.0000e3  precondition  PASS
+        after : <missing>
+      line 20:
+        before:   muscl-hllc-minmod/transmissive     final_time                1.0147e-2  (diagnostic)
+        after : <missing>
+      line 21:
+        before:   muscl-hllc-minmod/transmissive     max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+        after : <missing>
+      line 22:
+        before: freestream_uniform: 12/12 checks passed  -> PASS
+        after : <missing>
+      line 23:
+        before: EXITCODE freestream-uniform = 0
+        after : <missing>
+      line 24:
+        before: === GATE conservation ===
+        after : <missing>
+      line 25:
+        before: ── Gate 2: discrete conservation in a closed box ──
+        after : <missing>
+      line 26:
+        before:    32x32x8 cubic cells, h = 1/32, off-centre smooth pressure blob (4x p, 3x rho), 1000 SSP-RK3 steps, CFL 0.4
+        after : <missing>
+      line 27:
+        before:    slip-wall box: mass + energy are gated (zero wall flux); momentum is a
+        after : <missing>
+      line 28:
+        before:    DIAGNOSTIC because the walls exert a real pressure impulse. The periodic
+        after : <missing>
+      line 29:
+        before:    box gates all five components, momentum included.
+        after : <missing>
+      line 30:
+        before:   hllc/slipwall                      min_density_positive       1.1907e0  precondition  PASS
+        after : <missing>
+      line 31:
+        before:   hllc/slipwall                      steps_completed            1.0000e3  precondition  PASS
+        after : <missing>
+      line 32:
+        before:   hllc/slipwall                      initial_rho_spread         1.8509e0  precondition  PASS
+        after : <missing>
+      line 33:
+        before:   hllc/slipwall                      dynamics_nonvacuous       1.0677e-1  precondition  PASS
+        after : <missing>
+      line 34:
+        before:   hllc/slipwall                      final_time                1.1159e-2  (diagnostic)
+        after : <missing>
+      ... (more)
+  IDENTICAL  p4est_multirank_np1.log  (8 lines)
+  IDENTICAL  p4est_multirank_np2.log  (8 lines)
+  IDENTICAL  p4est_multirank_np4.log  (8 lines)
+  IDENTICAL  restart_determinism_np1.log  (6 lines)
+  IDENTICAL  restart_determinism_np2.log  (6 lines)
+  IDENTICAL  vortex_ranks_np1.log  (10 lines)
+  IDENTICAL  vortex_ranks_np2.log  (10 lines)
+  IDENTICAL  vortex_ranks_np4.log  (10 lines)
+
+==============================================================================
+3. Exit codes
+==============================================================================
+  IDENTICAL  exitcodes.txt  (12 lines)
+  IDENTICAL  exitcodes_default.txt  (4 lines)
+  before mac: ['EXITCODE freestream-uniform = 0', 'EXITCODE conservation = 0', 'EXITCODE conservation-control = 0']
+  after mac: []
+
+==============================================================================
+VERDICT: 1 DIFFERENCE(S)
+==============================================================================

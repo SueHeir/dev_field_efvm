@@ -1211,6 +1211,19 @@ exit-code files, **all identical** — see
 As a by-product, `main` moving `3d62e40` → `d642334` also left every number in
 these gates unchanged.
 
+**Re-verified a second time after rebasing onto `main` tip `8b1269a`**, which
+landed `cfd_solver::time_target`, AUSM+-up, the `bench_amr_interface_order` gate
+and the deletion of `SolverConfig::muscl`. Base against branch, re-run from a
+`git clone --local` of `8b1269a`: **19 CSVs, 14 Linux transcripts and both
+exit-code files all IDENTICAL** —
+[`harvest-proof/POST-REBASE-8b1269a.txt`](bench_verification/harvest-proof/POST-REBASE-8b1269a.txt).
+All **14 gate invocations** (3 default-feature, 11 `mpi_backend` across
+np = 1, 2, 4) and both cargo builds exited 0 on each tree — 16 exit codes per
+side, 32 in all, each captured with `cmd; echo "rc=$?"` straight into a file
+rather than through a pipe. So `main` moving `d642334` → `8b1269a` likewise
+left every number in these gates unchanged, and the harvest is still bit-exact
+on top of it.
+
 Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
 elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
 `$HOME/.local/p4est-validation`), because the Mac minis have no p4est. The three
@@ -1251,6 +1264,16 @@ again. It is **already live on `main`** and is not caused by this change:
   `App` with `FieldDefaultPlugins` in two of its tests and takes no
   `serialize_mpi()` guard. That is exactly the regression the anti-rot gate was
   written to catch, and it is currently catching it.
+
+  Re-measured on `main` tip `8b1269a`: the gate still fails on a pristine
+  checkout, the offender list has **grown to 28** (the same 22, plus 3 in
+  `crates/cfd_solver/tests/sod_exact_convergence.rs` and 3 in
+  `crates/cfd_solver/tests/time_target_landing.rs`, both landed by other
+  branches), and `assert-mpi-gate.py`'s whole output is **byte-identical**
+  between that pristine tree and this one — `diff` is empty, both exit 1. This
+  branch therefore adds no offender and removes none. Captured in
+  [`harvest-proof/mpi-gate-pristine-main-8b1269a.txt`](bench_verification/harvest-proof/mpi-gate-pristine-main-8b1269a.txt)
+  and [`…-this-branch-8b1269a.txt`](bench_verification/harvest-proof/mpi-gate-this-branch-8b1269a.txt).
 * Measured abort rate of `cfd_solver`'s lib test binary under
   `--features cfd_solver/mpi_backend` on elizabeth-hpc, debug profile, libtest's
   default thread count:
