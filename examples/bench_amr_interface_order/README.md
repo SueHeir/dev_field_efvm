@@ -961,31 +961,47 @@ cargo +1.96.1 clippy --locked --workspace --all-targets                        -
 cargo +1.96.1 clippy --locked --workspace --all-targets --features mpi_backend -> 0
 ```
 
-**Those two zeroes were measured on the earlier base and no longer reproduce on
-this one — for two reasons that are not this branch's.** Re-run after rebasing
-onto `origin/main` (at `28a4242`; `c9736b6`, the final base, changes no crate
-code — `git diff 28a4242 c9736b6 -- crates/ Cargo.toml Cargo.lock` is empty),
-the workspace gate exits **101**, first on
-`crates/cfd_boundary/src/lib.rs:683` (`unused import: FvMesh`, in a `#[cfg(test)]`
-module) and, with that target excluded, on
-`examples/bench_oblique_shock/*` (two `unnecessary_cast`s, e.g.
-`(theta_deg as f64).to_radians()` where `theta_deg` is already `f64`). Both files
-are **byte-identical to `origin/main`** here (`git diff origin/main HEAD --
-crates/cfd_boundary/src/lib.rs examples/bench_oblique_shock/` is empty), so the
-repo's own clippy gate is red on `main` and this branch neither caused it nor
-fixes it: that is a FOLLOWUP for whoever owns those two. What *is* verified here
-is this benchmark's own target, which is what this branch touched:
+**Those two zeroes were measured on an earlier base and still do not reproduce on
+this one — for two reasons that are not this branch's.** Re-measured on the
+current base (`origin/main` @ `961035e`) on elizabeth-hpc, each invocation run
+separately so the inventory is complete rather than truncated by the first
+failing crate:
 
-```
-cargo +1.96.1 clippy --locked -p dev_field_efvm --features mpi_backend \
-    --bin bench_amr_interface_order -- -D warnings <the four named -A s>  -> 0
-```
+| command (all `+1.96.1 --locked`, CI's four named `-A`s) | exit | errors |
+|---|---|---|
+| `--workspace --all-targets` (the CI gate verbatim) | **101** | 2 × `unnecessary_cast`, both `examples/bench_oblique_shock/main.rs` (1173, 1192): `(theta_deg as f64).to_radians()` where `theta_deg: f64` is declared at line 243 |
+| `-p cfd_boundary --all-targets` | **101** | 1 × `unused import: FvMesh`, `crates/cfd_boundary/src/lib.rs:685`, in a `#[cfg(test)]` module |
+| `-p dev_field_efvm --features mpi_backend --bin bench_amr_interface_order` | **0** | none — this benchmark's own target, which is what this branch touched |
 
-Note for whoever picks that up: the gate's premise is now out of date on one
-point. elizabeth-hpc *does* have a p4est install, at
-`$HOME/.local/p4est-validation`, which is what every run recorded here used. So
-widening the gate to the `mpi_backend` graph is verifiable locally today. It is a
-followup, not done here.
+Both offending files are **byte-identical to `origin/main`** here
+(`git diff --stat origin/main..HEAD -- crates/cfd_boundary/src/lib.rs
+examples/bench_oblique_shock/` is empty), and this branch never touched either.
+So the repo's own pinned clippy gate is **red on `main`**, for two independent
+pre-existing reasons, and this branch neither caused it nor fixes it — that is a
+FOLLOWUP for whoever owns those two files, not a licence for this one to edit
+them. Only the `cfd_boundary` line number moved since it was last recorded here
+(683 → 685), which is why it is re-quoted from a run rather than carried.
+
+The workspace gate needs `P4EST_PREFIX` exported to reach the `mpi_backend`
+graph at all; the third row above was first run without it and failed in
+`field_p4est`'s build script rather than on any lint, which is a missing
+environment variable and not a result. On elizabeth-hpc that prefix is
+`$HOME/.local/p4est-validation`.
+
+Note for whoever picks that up: the gate's premise — "neither host a fleet worker
+can reach has a p4est install, not elizabeth-hpc, and not the Macs" — is now out
+of date on **both** halves. elizabeth-hpc has one at
+`$HOME/.local/p4est-validation`, and since 2026-12-04 so do **both Mac minis**, at
+`~/compute/opt/p4est` (p4est 2.8.7), exported as `P4EST_PREFIX` by
+`~/compute/env.sh` so every `mac-run` job picks it up without asking. Every run
+recorded in this README used one of those two prefixes. So widening the clippy
+gate to the `mpi_backend` graph is verifiable on three hosts today rather than
+zero. It is a followup, not done here.
+
+(The `mac-fleet` skill still says "no p4est on the Macs yet", and
+`validation/run.sh`'s `have_p4est` probe is what actually decides, so a mini now
+*runs* this gate rather than reporting `SKIPPED`. That stale sentence is in the
+skill, outside this repo, and is left for its owner.)
 
 It **used to exit 1** on a band violation, which — because the `first_order`
 control FAILs (§5) — meant it exited 1 every time, and the entry in
@@ -996,3 +1012,23 @@ benchmark whose recorded result *is* a FAIL. **That is no longer the case.** The
 exit status is now the declared-failing-set contract
 ([§5.1](#51-the-declared-failing-set-contract-and-why-this-gate-is-now-in-runsh)),
 the flag is gone, and `validation/run.sh full` runs this gate.
+
+### Repo gates on this branch
+
+Run on elizabeth-hpc (x86_64-unknown-linux-gnu) through the build queue on the
+final base, `origin/main` @ `961035e`, because CI's clippy step pins the
+toolchain elizabeth-hpc runs and `tools/registry.py` needs a python ≥ 3.11 the
+minis do not have:
+
+| CI step | exit | what it reported |
+|---|---|---|
+| `python3 -I tools/registry.py check` | **0** | `registry check OK` — including `check_skips()`, no errors at 9 flagged entries |
+| `bash tools/registry_selftest.sh` | **0** | `SELFTEST OK: every control exits non-zero and writes nothing` |
+| `python3 -I ci/assert-no-duplicate-rows.py` | **0** | no duplicate case rows or headings in `VALIDATION.md`, `VERIFICATION.md`, `README.md` |
+| `cargo build --locked --workspace --all-targets` | **0** | finished (one pre-existing `unused import` warning in `cfd_boundary`) |
+| `cargo test --locked --release --workspace` | **0** | **284 passed, 0 failed** over 61 `test result:` lines |
+| `cargo metadata … \| ci/assert-single-copy.py` | **0** | exactly one GRASS and one FIELD in the `mpi_backend` graph, 10 crates |
+| `cargo +1.96.1 clippy --locked --workspace --all-targets` | **101** | 2 pre-existing `unnecessary_cast` in `bench_oblique_shock`; see [Clippy](#clippy) above — byte-identical to `origin/main`, not this branch's |
+
+The one red step is red on `main` for reasons in two files this branch never
+touched, and is reported rather than worked around.
