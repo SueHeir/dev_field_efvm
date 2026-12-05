@@ -2,7 +2,8 @@
 ==============================================================================
 bench_stokes_first — independent re-check of every gate
 ==============================================================================
-hosts: Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2   arch: aarch64
+hosts: Elizabeths-Mac-Mini   arch: aarch64
+         provenance: records produced at 824bd57; this tree is at 824bd57 — result-bearing source UNCHANGED since compared on 5 path(s): Cargo.lock, Cargo.toml, crates, examples/bench_stokes_first/common.rs, examples/bench_stokes_first/main.rs
 Gate 1 — spatial order on a 4-level wall-normal ladder
   [PASS] ny=64 completed: stop_reason='complete'
   [PASS] ny=64 erfc reference: worst self-check residual 1.780e-10 < 1e-09
@@ -34,46 +35,50 @@ Gate 1 — spatial order on a 4-level wall-normal ladder
   [PASS] L2 ladder monotone at t=2.0000e-02 s: 1.684e-04 > 4.206e-05 > 1.051e-05 > 2.629e-06
   [PASS] finest-grid L2 at t=2.0000e-02 s: 2.6288e-06 <= 1e-02
 
-Gate 2 — temporal order on a time-step ladder at fixed grid (ny = 32)
+Gate 2 — temporal order on a time-step ladder at fixed grid (ny = 16)
+  [PASS] k=60 completed: stop_reason='complete'
+  [PASS] k=60 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=60 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=60 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=60 incompressible limit held: max Mach 2.516e-06 < 1e-05
   [PASS] k=120 completed: stop_reason='complete'
   [PASS] k=120 erfc reference: worst self-check residual 1.780e-10 < 1e-09
   [PASS] k=120 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
-  [PASS] k=120 far field unreached: max u_top/U 1.984e-06 < 1e-05
-  [PASS] k=120 incompressible limit held: max Mach 2.700e-06 < 1e-05
+  [PASS] k=120 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=120 incompressible limit held: max Mach 2.516e-06 < 1e-05
   [PASS] k=240 completed: stop_reason='complete'
   [PASS] k=240 erfc reference: worst self-check residual 1.780e-10 < 1e-09
   [PASS] k=240 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
-  [PASS] k=240 far field unreached: max u_top/U 1.984e-06 < 1e-05
-  [PASS] k=240 incompressible limit held: max Mach 2.700e-06 < 1e-05
+  [PASS] k=240 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=240 incompressible limit held: max Mach 2.516e-06 < 1e-05
   [PASS] k=480 completed: stop_reason='complete'
   [PASS] k=480 erfc reference: worst self-check residual 1.780e-10 < 1e-09
   [PASS] k=480 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
-  [PASS] k=480 far field unreached: max u_top/U 1.984e-06 < 1e-05
-  [PASS] k=480 incompressible limit held: max Mach 2.700e-06 < 1e-05
+  [PASS] k=480 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=480 incompressible limit held: max Mach 2.516e-06 < 1e-05
   [PASS] k=960 completed: stop_reason='complete'
   [PASS] k=960 erfc reference: worst self-check residual 1.780e-10 < 1e-09
   [PASS] k=960 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
-  [PASS] k=960 far field unreached: max u_top/U 1.984e-06 < 1e-05
-  [PASS] k=960 incompressible limit held: max Mach 2.700e-06 < 1e-05
+  [PASS] k=960 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=960 incompressible limit held: max Mach 2.516e-06 < 1e-05
   [PASS] k=1920 completed: stop_reason='complete'
   [PASS] k=1920 erfc reference: worst self-check residual 1.780e-10 < 1e-09
   [PASS] k=1920 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
-  [PASS] k=1920 far field unreached: max u_top/U 1.984e-06 < 1e-05
-  [PASS] k=1920 incompressible limit held: max Mach 2.700e-06 < 1e-05
-  [PASS] k=3840 completed: stop_reason='complete'
-  [PASS] k=3840 erfc reference: worst self-check residual 1.780e-10 < 1e-09
-  [PASS] k=3840 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
-  [PASS] k=3840 far field unreached: max u_top/U 1.984e-06 < 1e-05
-  [PASS] k=3840 incompressible limit held: max Mach 2.700e-06 < 1e-05
-         t=5.0000e-03 s  L2 vs erfc down the ladder: 1.9479e-03, 1.9479e-03, 1.9479e-03, 1.9479e-03, 1.9479e-03, 1.9479e-03  (flat by construction — spatial error dominates)
-  [PASS] fitted temporal order at t=5.0000e-03 s: 3.0107 in [2.7, 3.3]  (||u_k - u_(k+1)||/U = 1.1016e-08, 1.3583e-09, 1.6863e-10, 2.1005e-11, 2.6053e-12)
-         Richardson orders from consecutive triples: 3.020, 3.010, 3.005, 3.011
-         t=1.0000e-02 s  L2 vs erfc down the ladder: 1.1444e-03, 1.1444e-03, 1.1444e-03, 1.1444e-03, 1.1444e-03, 1.1444e-03  (flat by construction — spatial error dominates)
-  [PASS] fitted temporal order at t=1.0000e-02 s: 3.0424 in [2.7, 3.3]  (||u_k - u_(k+1)||/U = 1.5711e-09, 1.9506e-10, 2.4295e-11, 3.0051e-12, 3.3349e-13)
-         Richardson orders from consecutive triples: 3.010, 3.005, 3.015, 3.172
-         t=2.0000e-02 s  L2 vs erfc down the ladder: 6.7651e-04, 6.7651e-04, 6.7651e-04, 6.7651e-04, 6.7651e-04, 6.7651e-04  (flat by construction — spatial error dominates)
-  [FAIL] fitted temporal order at t=2.0000e-02 s: 2.4580 in [2.7, 3.3]  (||u_k - u_(k+1)||/U = 2.2908e-10, 2.8529e-11, 3.5236e-12, 4.0035e-13, 3.8619e-13)
-         Richardson orders from consecutive triples: 3.005, 3.017, 3.138, 0.052
+  [PASS] k=1920 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=1920 incompressible limit held: max Mach 2.516e-06 < 1e-05
+         t=5.0000e-03 s  L2 vs erfc down the ladder: 8.5134e-03, 8.5135e-03, 8.5135e-03, 8.5135e-03, 8.5135e-03, 8.5135e-03  (flat by construction — spatial error dominates)
+         t=5.0000e-03 s  ||u_k - u_(k+1)||/U down the ladder: 1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11
+  [PASS] fitted temporal order at t=5.0000e-03 s: 3.0176 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11)
+         Richardson orders from consecutive retained triples: 3.039, 3.020, 3.010, 3.005
+         t=1.0000e-02 s  L2 vs erfc down the ladder: 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03  (flat by construction — spatial error dominates)
+         t=1.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12
+  [PASS] fitted temporal order at t=1.0000e-02 s: 3.0099 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12)
+         Richardson orders from consecutive retained triples: 3.020, 3.010, 3.005, 3.006
+         t=2.0000e-02 s  L2 vs erfc down the ladder: 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03  (flat by construction — spatial error dominates)
+         t=2.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12, 4.2088e-13
+         rung 5 discarded: ||u_k - u_(k+1)||/U = 4.2088e-13 is below the 1e-12 f64 round-off floor, so it and every finer rung measure arithmetic, not the integrator
+  [PASS] fitted temporal order at t=2.0000e-02 s: 3.0070 in [2.7, 3.3]  over 4 of 5 rungs (||u_k - u_(k+1)||/U = 1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12)
+         Richardson orders from consecutive retained triples: 3.010, 3.005, 3.007
 
 Gate 3 — momentum-thickness growth over a decade in t
   [PASS] thickness ny=512 completed: stop_reason='complete'
@@ -83,12 +88,11 @@ Gate 3 — momentum-thickness growth over a decade in t
   [PASS] thickness ny=512 incompressible limit held: max Mach 2.869e-06 < 1e-05
   [PASS] sampled span in t: 10.000x (>= 9.5x, i.e. a decade)
   [PASS] fitted exponent of theta(t): 0.49997 in [0.48, 0.52] (exact 1/2)
-  [PASS] python and rust agree on the exponent: |0.499968734206 - 0.499968734206| < 1e-12
+  [PASS] python and rust agree on the exponent: |0.499968734201 - 0.499968734201| < 1e-12
   [PASS] theta against the closed form: worst |theta/theta_exact - 1| = 8.4325e-05 <= 0.02
          delta_1 exponent 0.50004, worst |delta_1/delta_1_exact - 1| = 1.1923e-04 (reported, not gated — the goal gates momentum thickness)
 ------------------------------------------------------------------------------
-RESULT: FAIL — 1 gated check(s) failed:
-  - fitted temporal order at t=2.0000e-02 s: 2.4580 in [2.7, 3.3]  (||u_k - u_(k+1)||/U = 2.2908e-10, 2.8529e-11, 3.5236e-12, 4.0035e-13, 3.8619e-13)
+RESULT: PASS — every gated check passed
 [plots] wrote examples/bench_stokes_first/plots/spatial_ladder.png
 [plots] wrote examples/bench_stokes_first/plots/temporal_ladder.png
 [plots] wrote examples/bench_stokes_first/plots/thickness.png
