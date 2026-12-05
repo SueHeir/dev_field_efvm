@@ -359,12 +359,42 @@ def verdict() -> int:
             print(f"      WITHHELD: reached {float(r['t']):.0f} of "
                   f"{cfg['longtime']['crossings']} crossings (wall-clock cap)")
 
+    # Per-crossing decay rates, recomputed at a crossing count the two
+    # resolutions in a pair BOTH reached. A capped run reports its rate over
+    # fewer crossings than a complete one, and comparing lambda(50) with
+    # lambda(7) would not be comparing the same thing.
+    series: dict[tuple[str, int], dict[int, dict]] = {}
+    for p in sorted(RESULTS.glob("longtime_*.csv")):
+        for r in read_csv(p):
+            if r["combo"] == "SUMMARY":
+                continue
+            series.setdefault((r["combo"], int(r["n"])), {})[int(r["crossing"])] = r
+
+    def rate_at(combo: str, n: int, c: int, field: str) -> float | None:
+        import math
+        rows = series.get((combo, n), {})
+        if 0 not in rows or c not in rows:
+            return None
+        v0, vc = float(rows[0][field]), float(rows[c][field])
+        if v0 <= 0.0 or vc <= 0.0:
+            return None
+        return -math.log(vc / v0) / c
+
     ratio_band = cfg["longtime"]["min_decay_rate_ratio"]
     for combo in sorted({c for c, _ in summ}):
         ns = sorted(n for c, n in summ if c == combo)
         for a, b in zip(ns, ns[1:]):
             if b != 2 * a:
                 continue
+            common = min(int(float(summ[(combo, a)]["t"])), int(float(summ[(combo, b)]["t"])))
+            for field, label in (("peak_vorticity", "lambda_w"),
+                                 ("peak_density_deficit", "lambda_deficit")):
+                ra, rb = rate_at(combo, a, common, field), rate_at(combo, b, common, field)
+                if ra is None or rb is None:
+                    continue
+                shown = (f"{ra / rb:.3f}" if rb > 0
+                         else f"inf ({label}({b}) = {rb:.2e} <= 0, no measurable decay)")
+                print(f"  {combo}: at {common} crossings, {label}({a}) / {label}({b}) = {shown}")
             la = float(summ[(combo, a)]["peak_vorticity"])
             lb = float(summ[(combo, b)]["peak_vorticity"])
             # A non-positive lambda at the finer grid means the peak |omega|
@@ -376,8 +406,9 @@ def verdict() -> int:
             ratio = la / lb if lb > 0 else float("inf")
             ok = ratio >= ratio_band
             shown = f"{ratio:.3f}" if lb > 0 else f"inf (lambda_w({b}) = {lb:.2e} <= 0, no measurable decay)"
-            print(f"  {combo}: lambda_w({a}) / lambda_w({b}) = {shown} "
-                  f"(band >= {ratio_band})  {'PASS' if ok else 'FAIL'}")
+            print(f"  {combo}: GATED lambda_w({a}) / lambda_w({b}) = {shown} "
+                  f"(each over its own crossing count; band >= {ratio_band})  "
+                  f"{'PASS' if ok else 'FAIL'}")
             if not ok:
                 fails.append(f"gate2 {combo} decay-rate ratio {a}->{b}")
 

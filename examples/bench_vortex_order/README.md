@@ -293,14 +293,15 @@ Two further observations, recorded rather than gated:
 
 ### Gate 2 — how much vortex survives 50 crossings
 
-**Gate 2: 50-crossing summary**
+**Gate 2: long-time dissipation summary**
 
-| combination | N | crossings run | peak \|omega\| kept | core depth kept | lambda_omega / crossing | entropy production |
-|---|---|---|---|---|---|---|
-| `first-hllc` | 64 | 50 | 1.11% | 5.08% | 8.9999e-02 | 1.0501e-02 |
-| `first-hllc` | 128 | 50 | 0.99% | 4.68% | 9.2249e-02 | 1.0486e-02 |
-| `muscl-mc-hllc` | 64 | 50 | 21.99% | 22.21% | 3.0296e-02 | 8.1628e-03 |
-| `muscl-mc-hllc` | 128 | 50 | 78.23% | 72.60% | 4.9099e-03 | 3.7411e-03 |
+| combination | N | crossings run | peak \|ω\| kept | core depth kept | λ_ω / crossing | λ_deficit / crossing | entropy production |
+|---|---|---|---|---|---|---|---|
+| `first-hllc` | 64 | 50 | 1.11% | 5.08% | 8.9999e-02 | 5.9604e-02 | 1.0501e-02 |
+| `first-hllc` | 128 | 50 | 0.99% | 4.68% | 9.2249e-02 | 6.1229e-02 | 1.0486e-02 |
+| `muscl-mc-hllc` | 64 | 50 | 21.99% | 22.21% | 3.0296e-02 | 3.0089e-02 | 8.1628e-03 |
+| `muscl-mc-hllc` | 128 | 50 | 78.23% | 72.60% | 4.9099e-03 | 6.4041e-03 | 3.7411e-03 |
+| `muscl-mc-hllc` | 256 | 7 (**WITHHELD** past this) | 102.23% | 99.97% | -3.1492e-03 | 3.6627e-05 | 1.5488e-04 |
 
 **This is the quantitative answer to "how much plume or wake can this solver
 carry".** With MUSCL+MC+HLLC at 128² — 12.8 cells per vortex core radius — the
@@ -314,18 +315,24 @@ blue curve in the plot).
 
 That last point is also a recorded **FAIL**: the pre-stated band requires the
 per-crossing decay rate to fall by a factor ≥ 2.5 per mesh doubling, and for
-`first-hllc` the ratio λ_ω(64)/λ_ω(128) is **0.976** — the dissipation is not
-converging at all between those two grids. For `muscl-mc-hllc` the same ratio is
-**6.17**, comfortably inside the band and consistent with a second-order scheme.
-Both numbers are the same saturation story as gate 1, seen through a different
-diagnostic.
+`first-hllc` the ratio λ_ω(64)/λ_ω(128) is **0.976** (λ_deficit: 0.973) — the
+dissipation is not converging *at all* between those two grids. For
+`muscl-mc-hllc` the same ratios are **6.17** and **4.70**, comfortably inside the
+band and consistent with a second-order scheme. The first-order numbers are the
+same saturation story as gate 1, seen through a different diagnostic: a scheme
+that has already destroyed the vortex cannot destroy it less by being refined.
 
 **Entropy production is positive at every resolution and falls with refinement**
 (1.050e-2 for first-order at both 64² and 128²; 8.163e-3 → 3.741e-3 for MUSCL
 from 64² to 128²), which is the discrete second law holding and the dissipation
-converging. No run went non-physical: ρ > 0 and p > 0 at every sampled crossing.
+converging. Note that entropy production is *cumulative*, so the 256² figure
+(1.549e-4) is over 7 crossings and not comparable with the 50-crossing ones; at
+7 crossings 128² stands at 7.161e-4, so 256² is 4.62× lower over the same
+interval.
+No run went non-physical: ρ > 0 and p > 0 at every sampled crossing, at every
+resolution.
 
-**WITHHELD: 50 crossings at 256².** {{W256}}
+**WITHHELD: 50 crossings at 256².** The 256² case reached **7 of 50 crossings** before its 1800 s wall-clock cap. One crossing at 256² costs ~230 s on a Mac mini, so 50 of them is ~3.2 h of single-threaded wall clock — outside this benchmark's budget. What the 7 crossings do say is clean and worth having: at 256² the vortex is **essentially undamaged** — 99.97 % of its core depth remains, and the centred-difference peak |ω| reads 102.23 % of its t = 0 value, i.e. below what that diagnostic can resolve as decay. Compared at the **same 7 crossings** (the comparison `sweep.py --verdict` makes, because comparing a 50-crossing rate with a 7-crossing one would not be comparing the same quantity), λ_deficit falls by a factor of **13.2** from 128² to 256² — well past the ≥ 2.5 band and consistent with better than second-order convergence of the dissipation. The gated λ_ω test passes degenerately (λ_ω(256) ≤ 0 = "no measurable decay"), which is why the better-conditioned λ_deficit ratio is reported next to it. **A follow-up goal is proposed to run 256² to the full 50 crossings**, and the entry is recorded as WITHHELD rather than PASS.
 
 A caveat on the vorticity diagnostic: centred differences on the discrete field
 can read a peak |ω| a few per cent *above* its t = 0 value for the first few

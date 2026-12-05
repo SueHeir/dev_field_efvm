@@ -1,0 +1,79 @@
+── Gate 1: observed order of accuracy ──
+  combo              metric      order  lsq_resid band          pair orders (coarse->fine)         status
+  first-hllc         rho_l1     0.5359     0.1001 0.8..1.25     0.27 0.45 0.63 0.78                FAIL
+  first-hllc         rho_l2     0.5191     0.1100 0.8..1.25     0.23 0.42 0.63 0.79                FAIL
+  first-hllc         s_l1       0.4143     0.0970 0.8..1.25     0.17 0.32 0.50 0.67                FAIL
+  first-hllc         s_l2       0.2309     0.1194 0.8..1.25     -0.05 0.11 0.33 0.56               FAIL
+  first-rusanov      rho_l1     0.3392     0.0899 0.8..1.25     0.13 0.24 0.40 0.59                FAIL
+  first-rusanov      rho_l2     0.3025     0.0969 0.8..1.25     0.09 0.19 0.37 0.58                FAIL
+  first-rusanov      s_l1       0.2312     0.0765 0.8..1.25     0.06 0.15 0.28 0.45                FAIL
+  first-rusanov      s_l2      -0.0682     0.1019 0.8..1.25     -0.28 -0.20 -0.00 0.24             FAIL
+  muscl-mc-hllc      rho_l1     1.9556     0.0600 1.7..2.25     1.90 2.20 1.77 1.92                PASS
+  muscl-mc-hllc      rho_l2     2.0002     0.0336 1.7..2.25     1.99 2.11 1.94 1.92                PASS
+  muscl-mc-hllc      s_l1       2.0781     0.0347 1.7..2.25     1.93 2.13 2.12 2.10                PASS
+  muscl-mc-hllc      s_l2       2.1459     0.0529 1.7..2.25     1.92 2.31 2.15 2.12                PASS
+  muscl-mc-rusanov   rho_l1     1.6674     0.0279 1.7..2.25     1.58 1.69 1.64 1.76                FAIL
+  muscl-mc-rusanov   rho_l2     1.8065     0.0858 1.7..2.25     1.92 1.98 1.74 1.55                PASS
+  muscl-mc-rusanov   s_l1       1.9795     0.0890 1.7..2.25     1.75 1.95 1.98 2.26                PASS
+  muscl-mc-rusanov   s_l2       1.9844     0.1305 1.7..2.25     1.50 2.11 1.99 2.28                PASS
+  muscl-minmod-hllc  rho_l1     1.6672     0.1145 -             1.25 1.68 1.83 1.82                DIAGNOSTIC
+  muscl-minmod-hllc  rho_l2     1.6861     0.0675 -             1.43 1.72 1.75 1.80                DIAGNOSTIC
+  muscl-minmod-hllc  s_l1       1.3969     0.1357 -             1.11 1.27 1.43 1.83                DIAGNOSTIC
+  muscl-minmod-hllc  s_l2       1.3422     0.1598 -             0.87 1.29 1.42 1.77                DIAGNOSTIC
+
+  diagnostic, NOT gated: the same ladder at 0.1 crossings
+  first-hllc         rho_l1     0.9081     0.0264 (0.1 crossing) 0.83 0.90 0.94 0.96                PASS
+  first-hllc         rho_l2     0.9128     0.0249 (0.1 crossing) 0.84 0.90 0.94 0.97                PASS
+  first-hllc         s_l1       0.8538     0.0463 (0.1 crossing) 0.71 0.83 0.91 0.95                PASS
+  first-hllc         s_l2       0.7943     0.0651 (0.1 crossing) 0.59 0.76 0.87 0.93                FAIL
+  first-rusanov      rho_l1     0.8441     0.0466 (0.1 crossing) 0.70 0.82 0.89 0.94                PASS
+  first-rusanov      rho_l2     0.8372     0.0546 (0.1 crossing) 0.66 0.82 0.90 0.95                PASS
+  first-rusanov      s_l1       0.7369     0.0750 (0.1 crossing) 0.52 0.69 0.82 0.90                FAIL
+  first-rusanov      s_l2       0.6298     0.1072 (0.1 crossing) 0.32 0.56 0.75 0.87                FAIL
+  muscl-mc-hllc      rho_l1     2.1344     0.0272 (0.1 crossing) 2.02 2.17 2.17 2.15                PASS
+  muscl-mc-hllc      rho_l2     2.0932     0.0402 (0.1 crossing) 1.98 2.09 2.09 2.22                PASS
+  muscl-mc-hllc      s_l1       2.2001     0.0910 (0.1 crossing) 1.97 2.11 2.30 2.42                PASS
+  muscl-mc-hllc      s_l2       2.0836     0.0639 (0.1 crossing) 2.06 1.93 2.11 2.30                PASS
+
+── Gate 2: long-time dissipation ──
+  combo                  N  crossings  lambda_w/cross  lambda_def/cross   entropy prod  |w| kept
+  first-hllc            64         50      8.9999e-02        5.9604e-02     1.0501e-02    1.11%
+  first-hllc           128         50      9.2249e-02        6.1229e-02     1.0486e-02    0.99%
+  muscl-mc-hllc         64         50      3.0296e-02        3.0089e-02     8.1628e-03   21.99%
+  muscl-mc-hllc        128         50      4.9099e-03        6.4041e-03     3.7411e-03   78.23%
+  muscl-mc-hllc        256          7     -3.1492e-03        3.6627e-05     1.5488e-04  102.23%
+      WITHHELD: reached 7 of 50 crossings (wall-clock cap)
+  first-hllc: at 50 crossings, lambda_w(64) / lambda_w(128) = 0.976
+  first-hllc: at 50 crossings, lambda_deficit(64) / lambda_deficit(128) = 0.973
+  first-hllc: GATED lambda_w(64) / lambda_w(128) = 0.976 (each over its own crossing count; band >= 2.5)  FAIL
+  muscl-mc-hllc: at 50 crossings, lambda_w(64) / lambda_w(128) = 6.170
+  muscl-mc-hllc: at 50 crossings, lambda_deficit(64) / lambda_deficit(128) = 4.698
+  muscl-mc-hllc: GATED lambda_w(64) / lambda_w(128) = 6.170 (each over its own crossing count; band >= 2.5)  PASS
+  muscl-mc-hllc: at 7 crossings, lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -3.15e-03 <= 0, no measurable decay)
+  muscl-mc-hllc: at 7 crossings, lambda_deficit(128) / lambda_deficit(256) = 13.204
+  muscl-mc-hllc: GATED lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -3.15e-03 <= 0, no measurable decay) (each over its own crossing count; band >= 2.5)  PASS
+
+── Gate 3: MPI rank-count invariance ──
+  first-hllc         np=[1, 2, 4, 8]  max rel dev 5.115e-15 (band <= 1e-12)  bitwise=False  PASS
+      np=1  L1=2.45859770837039433e-03  bits=0x3f64240d980c0dba
+      np=2  L1=2.45859770837038175e-03  bits=0x3f64240d980c0d9d
+      np=4  L1=2.45859770837039563e-03  bits=0x3f64240d980c0dbd
+      np=8  L1=2.45859770837038782e-03  bits=0x3f64240d980c0dab
+  muscl-mc-hllc      np=[1, 2, 4, 8]  max rel dev 6.316e+00 (band <= 1e-12)  bitwise=False  FAIL
+      np=1  L1=8.45426275743978628e-05  bits=0x3f16298f483e3ec6
+      np=2  L1=4.10843661915940119e-04  bits=0x3f3aecd017798287
+      np=4  L1=5.29208476667405938e-04  bits=0x3f4157528cce8519
+      np=8  L1=6.18548904866183190e-04  bits=0x3f4444c3a89fce2b
+
+FAIL (11):
+  gate1 first-hllc rho_l1
+  gate1 first-hllc rho_l2
+  gate1 first-hllc s_l1
+  gate1 first-hllc s_l2
+  gate1 first-rusanov rho_l1
+  gate1 first-rusanov rho_l2
+  gate1 first-rusanov s_l1
+  gate1 first-rusanov s_l2
+  gate1 muscl-mc-rusanov rho_l1
+  gate2 first-hllc decay-rate ratio 64->128
+  gate3 muscl-mc-hllc rank-count dependent (rel 6.316e+00)
