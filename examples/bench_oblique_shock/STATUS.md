@@ -737,3 +737,96 @@ logs begin with the `--ny` under-resolution **WARNING** `main.rs` prints when a
 forced `n_y` puts the shock fewer than 7 rows off the wall at the near end of
 the fit window (2.7 rows at `--ny 14`, 5.6 at `--ny 29`), so that path is
 exercised and visible rather than merely written.
+
+---
+
+# Attempt 8 — `cfd-efvm-oblique-shock-wave-scaled-matrix` (continuation), 2026-12-05
+
+**Why there is an attempt 8 at all.** Attempt 7 did the work this goal asked for
+and pushed it to `origin/auto/cfd-efvm-oblique-shock-wave-scaled-matrix`, but it
+never reported, so the goal came back. The branch was therefore **not** restarted
+— it was picked up where it stood, and the open ends were closed:
+
+| | |
+|---|---|
+| the branch had fallen behind | `main` moved from `6c11274` to `f6f0253` while attempt 7 ran, and **three solver crates changed under it** (`cfd_boundary` periodic MPI, `cfd_riemann` AUSM interface sound speeds, `cfd_solver` positivity). Committed results are only evidence if the tree still produces them. |
+| one artefact was missing | `results/matrix_m2_t10_n64.log`, deleted rather than left stale when the pull-back lost it. |
+| one generated sentence over-claimed | RESULTS.md §2 printed "the residual floor gets *worse* with refinement … a factor of 3.4" from the two end levels, which reads as the monotone trend README §6 weakness 3 explicitly withdraws. |
+| two textual traces of the retired rule survived in live code | `d.get("mesh_sizing", "legacy_clamped")` fallbacks in `sweep.py` and `size_cases.py`. |
+
+**No band was changed, no case was dropped, and no conclusion of attempt 7 was
+edited to fit a re-run.** The re-run was launched before its outcome was known,
+with the bands and the write-up already committed, so it could only confirm them
+or contradict them on the record.
+
+## Stage log
+
+- [x] **T1** `git merge origin/main` (→ `f6f0253`) — clean, no conflicts.
+- [x] **T2** `sweep.py` re-run against the **unchanged** committed JSONs on the
+      merged tree first, to separate "the judge still works" from "the solver
+      still agrees": exit 0, GATE PASS, and RESULTS.md + `results/summary.json`
+      regenerated **byte-identically**. Only the five PNGs differed, by
+      matplotlib metadata.
+- [x] **T3** `cargo test --release --bin bench_oblique_shock` on mini-1 via
+      `mac-run` — **17/17**.
+- [x] **T4** all 17 cases re-run: matrix + probe (7) on **mini-1**, ladder (4)
+      and arm (6) on **mini-2**, two `mac-run` jobs at once so both Macs worked,
+      one process and one JSON per case, each under its own `cases.tsv` cap.
+      7/7, 4/4 and 6/6 exit 0; 208 s, 477 s and 276 s of job wall clock;
+      `fixed_step_budget` on 17 of 17.
+- [x] **T5** leaf-by-leaf comparison against the records they replaced:
+      **33 804 of 33 831 values identical**, the 27 exceptions being
+      17 × `run.wall_secs` and 10 × `host`. All 17 field-dump CSVs
+      (834 226 bytes) byte-identical.
+- [x] **T6** `sweep.py` → **GATE PASS, 10/10 gated cases, 8/8 bands each**, no
+      band changed; RESULTS.md, `results/summary.json` and all five plots
+      regenerated from the committed JSONs alone, exit 0.
+- [x] **T7** the `bench.toml` row re-rendered from the re-run JSONs
+      (`registry.py:row_text` on this fragment alone) is **character-identical**
+      to the cell already in `examples/VALIDATION.md`, so no shared-surface edit
+      was needed. `registry.py index` over the whole tree still fails on the
+      same pre-existing blocker attempt 7 recorded — `examples/bench_prandtl_meyer/`
+      has no `bench.toml` — which is another benchmark's gap, not this one's.
+
+## Outcome — attempt 8
+
+1. **Every physics number in this benchmark reproduces on today's `main`, on a
+    second machine.** Not "within tolerance": identical, to the last digit of
+    every JSON leaf and every byte of every field dump. The three changed solver
+    crates do not touch this configuration (inviscid HLLC + MUSCL + TVD-RK3,
+    serial, no AUSM flag), and that is now measured rather than assumed.
+2. **The answers attempt 7 recorded stand, unchanged.** The ladder still cannot
+    measure an order of accuracy in β (3 of 4 levels below their own detector
+    spread; p = 0.68 for |Δβ| against p = 3.13 for the spread). The aspect arm
+    still answers its question **no** — the residual floor is not monotone in
+    `dx/dy` (7.2e-3, 1.0e-2, 9.0e-3, **1.935e-14**, 3.0e-4, 6.3e-3) — and the
+    single machine-level rung now carries that value on **two hosts** under two
+    labels, which makes it harder to dismiss as a fluke without making it any
+    easier to explain.
+3. **Two statements were sharpened and one artefact restored**, all listed in
+    README §7.1: the generated residual-floor sentence now reads the shape off
+    all four levels (not monotone, 4.0× span, worst level n_x = 96, against the
+    3.4× end-to-end figure the registry row quotes); README §6 weakness 3 now
+    distinguishes the two numbers; and `results/matrix_m2_t10_n64.log` is back,
+    regenerated beside a byte-identical JSON.
+
+### Two `mac-run` jobs died on mini-1, and that is why ten cases are mini-2's
+
+The first ladder+arm job and its retry were both killed by a signal mid-march on
+mini-1 — `mac-run` printed `interrupted; stopping remote job` while the solver
+was mid-step trace, with no solver error and no non-zero case exit — during a
+window when both Macs were oversubscribed by other fleet workers (`--status`
+showed `active=5/4` on each). The same groups then ran 4/4 and 6/6 on mini-2
+without incident. **Nothing was salvaged from the interrupted jobs**: each group
+was re-run whole, into its own output directory, so no case in the committed
+table came from a partially-killed run. Two details worth keeping for whoever
+hits this next:
+
+* `mac-run` rsyncs with `--delete`, so two concurrent jobs **from the same
+  worktree to the same Mac** will have the second one's upload overwrite the
+  first one's not-yet-pulled results with the committed copies. The two jobs here
+  were pinned to different hosts and written to separate `OBLIQUE_OUT`
+  directories for exactly that reason.
+* A `mac-run` backgrounded with `nohup &` from a short-lived shell did not
+  survive; the same command run as a tracked background job did. The host
+  pinning, not the backgrounding, is what made the results safe.

@@ -565,8 +565,10 @@ Stated plainly, and none of these is hedged by a passing band.
    * **"the residual floor gets monotonically worse with refinement" no longer
      holds on the fixed mesh.** Attempt five measured 2.63e-4 → 3.56e-3 over
      n_x 64 → 192, a clean 13.5× rise, on square cells. On the one rule the
-     ladder floors are 1.44e-3, 5.75e-3, 3.37e-3, 4.85e-3 — a 3.4× *span*, not a
-     monotone trend, and the finest level is no longer the worst. The underlying
+     ladder floors are 1.44e-3, 5.75e-3, 3.37e-3, 4.85e-3 over n_x 64 → 192 — a
+     **4.0× span** (max/min; 3.4× end to end, which is the number the registry
+     row quotes), not a monotone trend, and the worst level is **n_x = 96**, not
+     the finest. The underlying
      physical point survives (refining does not remove a feature with no length
      scale) but the clean number attached to it does not, and the number is
      withdrawn.
@@ -797,6 +799,56 @@ itself and invents no numbers; it exits non-zero if any band fails on any matrix
 or ladder case (see §5.1 for why the probe is excluded from the exit code but
 not from the report).
 
+### 7.1 Re-verified on the main of 2026-12-05, after the solver moved under it
+
+The branch that retired the clamped rule was cut from `main` at `6c11274`. By
+the time it was ready to land, `main` had moved to `f6f0253` and three solver
+crates had changed under it — `cfd_boundary/src/lib.rs` (periodic MPI unblocked),
+`cfd_riemann/src/ausm.rs` (Liou 2006 Eqs. (28)/(30) interface sound speeds, behind
+a flag) and `cfd_solver` (positivity, two new tests). A committed result is only
+evidence if the tree still produces it, so **every case was re-run on the merged
+tree** rather than the table being carried over:
+
+| | |
+|---|---|
+| unit tests | `cargo test --release --bin bench_oblique_shock` → **17/17**, on mini-1 |
+| cases re-run | **all 17** — the 6 matrix cells and the probe on **mini-1**, the 4 ladder rungs and the 6 arm rungs on **mini-2**, one process and one JSON per case, each under its own `cases.tsv` wall-clock cap |
+| wall clock | 207.5 s of solver time on mini-1 (`Elizabeths-Mac-Mini`, aarch64-apple-darwin) and 752.9 s on mini-2 (`Elizabeths-Mac-Mini-2`), both release |
+| stop reason | `fixed_step_budget` on 17 of 17; no case came within its cap |
+| measured agreement | **33 804 of 33 831 JSON leaf values identical** to the records the re-run replaced. The 27 that differ are 17 × `run.wall_secs` and 10 × `host` — i.e. *every* physics number, every band verdict, every residual history and every β history is unchanged. All 17 field dumps (834 226 bytes of CSV) are **byte-identical**. |
+| gate | `sweep.py` → **GATE PASS, 10/10 gated cases, 8/8 bands each**, no band changed; the regenerated RESULTS.md differs from the one it replaced only in its host line, four wall-clock columns and the §2 residual-floor paragraph (reworded in `sweep.py`, below) |
+| registry row | the `bench.toml` row re-rendered from the re-run JSONs is **character-identical** to the cell already in `examples/VALIDATION.md`, so nothing in the shared index needed re-stating |
+
+Ten of the seventeen cases ran on a **different Mac** from the one that produced
+the records they reproduce, so this is a cross-host check as well as a
+cross-`main` one: the `1.935e-14` residual floor of §6 weakness 3, the one rung
+of the arm that reaches machine level, now has that value on two machines and
+under two labels. It remains unexplained — a second host makes it harder to call
+a fluke, not easier to explain.
+
+Two things were corrected rather than re-stated:
+
+* **`results/matrix_m2_t10_n64.log` is back.** It had been deleted rather than
+  left stale when the pull-back from mini-1 lost it; re-running the case
+  regenerated it, and that case's JSON is byte-identical to the one the log was
+  missing from, so the restored trace belongs to the record it sits beside.
+* **RESULTS.md no longer calls the ladder's residual floor a trend.** The
+  generated sentence read "the residual floor gets *worse* with refinement …
+  a factor of 3.4" from the two end levels alone, which invites exactly the
+  monotone reading §6 weakness 3 withdraws. `sweep.py` now reads the shape off
+  all four levels and prints the sequence, says whether it is monotone, and
+  quotes the span with the worst level named. On this table that prints *not
+  monotone, 4.0× span, worst level n_x = 96*.
+
+The last two textual traces of the retired rule in live code — a
+`d.get("mesh_sizing", "legacy_clamped")` default in `sweep.py` and another in
+`size_cases.py` — are gone too; both were fallbacks for the one historical
+record that predates the field, and both are now written without naming the
+retired rule. The name survives where it is evidence: the unit test
+`the_retired_clamped_rule_starved_the_detector_at_m5`, one doc comment on the
+JSON field that says what an old record's `"legacy_clamped"` meant, and the
+attempt log in STATUS.md.
+
 ## 8. Files
 
 | file | what it is |
@@ -810,7 +862,7 @@ not from the report).
 | `STATUS.md` | attempt scope and stage log, written before the first build |
 | `RESULTS.md` | generated; the PASS/FAIL record |
 | `results/*.json` | one per case, written the moment that case's march ended |
-| `results/*.log` | the march's own stdout including the step trace — **16 of the 17 cases**. `matrix_m2_t10_n64.log` is absent: its log was lost in the rsync pull-back from the Mac (its JSON came through), and rather than leave attempt 6's log sitting beside attempt 7's JSON where it would read as this run's trace, the stale file is deleted. The Macs were at 8/8 slots with other fleet workers when this was found, so re-running the case for its log alone did not fit; the JSON is the evidence and it is complete. |
+| `results/*.log` | the march's own stdout including the step trace — **all 17 cases**. The one that was missing, `matrix_m2_t10_n64.log`, came back with the 2026-12-05 re-verification (§7.1), which re-ran every case; its JSON is byte-for-byte the one it sat beside before, so the restored log is that JSON's own trace and not a different mesh's. |
 | `plots/validation.png` | the gated point in detail (4 panels) |
 | `plots/matrix.png` | the Mach–θ matrix: errors and density fields |
 | `plots/ladder.png` | the four-level ladder at M₁ = 3, θ = 20° |

@@ -224,7 +224,7 @@ def assert_mesh_matches_committed():
             continue
         with open(path) as fh:
             d = json.load(fh)
-        if label in PRE_FIX_RECORDS or d.get("mesh_sizing", "legacy_clamped") != "wave_scaled":
+        if label in PRE_FIX_RECORDS or d.get("mesh_sizing") != "wave_scaled":
             skipped += 1
             continue
         over = d.get("ny_override") or None

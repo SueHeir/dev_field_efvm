@@ -3,7 +3,7 @@ bench_oblique_shock  label=aspect_m5_t20_n64_ny014  M=5  theta=20 deg  nx=64 ny=
   mesh sizing = wave_scaled (ny = 14 forced by --ny; min_shock_rows ignored)   ly = 0.224570  dx = 1.562500e-2  dy = 1.604074e-2  dx/dy = 0.974
   the exact wave climbs 6.5 cell rows across the fit window [0.25, 0.85]*LX (0.168 rows per column), and sits 2.7 rows off the wall at its near end
   exact: beta = 29.8009 deg   p2/p1 = 7.037410  rho2/rho1 = 3.315418  M2 = 3.022152   (theta_max = 41.118 deg at beta = 66.584 deg, theta/theta_max = 0.4864)
-  host = Elizabeths-Mac-Mini   arch = aarch64
+  host = Elizabeths-Mac-Mini-2   arch = aarch64
     step     200  t = 3.9159e-4 s (0.63 flow-throughs)  resid/resid0 = 4.142e-1  [0 s elapsed]
     step     400  t = 7.8327e-4 s (1.25 flow-throughs)  resid/resid0 = 7.231e-2  [0 s elapsed]
     step     600  t = 1.1749e-3 s (1.88 flow-throughs)  resid/resid0 = 7.862e-3  [0 s elapsed]
@@ -16,7 +16,7 @@ bench_oblique_shock  label=aspect_m5_t20_n64_ny014  M=5  theta=20 deg  nx=64 ny=
     step    2000  t = 3.9167e-3 s (6.26 flow-throughs)  resid/resid0 = 1.021e-2  [1 s elapsed]
     step    2200  t = 4.3084e-3 s (6.89 flow-throughs)  resid/resid0 = 9.766e-3  [1 s elapsed]
     step    2400  t = 4.7000e-3 s (7.51 flow-throughs)  resid/resid0 = 9.392e-3  [1 s elapsed]
-    step    2600  t = 5.0917e-3 s (8.14 flow-throughs)  resid/resid0 = 1.017e-2  [2 s elapsed]
+    step    2600  t = 5.0917e-3 s (8.14 flow-throughs)  resid/resid0 = 1.017e-2  [1 s elapsed]
     step    2800  t = 5.4834e-3 s (8.77 flow-throughs)  resid/resid0 = 9.710e-3  [2 s elapsed]
     step    3000  t = 5.8751e-3 s (9.39 flow-throughs)  resid/resid0 = 9.932e-3  [2 s elapsed]
     step    3200  t = 6.2668e-3 s (10.02 flow-throughs)  resid/resid0 = 9.894e-3  [2 s elapsed]
@@ -24,23 +24,23 @@ bench_oblique_shock  label=aspect_m5_t20_n64_ny014  M=5  theta=20 deg  nx=64 ny=
     step    3600  t = 7.0501e-3 s (11.27 flow-throughs)  resid/resid0 = 1.176e-2  [2 s elapsed]
     step    3800  t = 7.4418e-3 s (11.90 flow-throughs)  resid/resid0 = 1.117e-2  [2 s elapsed]
     step    4000  t = 7.8335e-3 s (12.52 flow-throughs)  resid/resid0 = 1.139e-2  [2 s elapsed]
-    step    4200  t = 8.2251e-3 s (13.15 flow-throughs)  resid/resid0 = 1.095e-2  [3 s elapsed]
-    step    4400  t = 8.6168e-3 s (13.78 flow-throughs)  resid/resid0 = 1.068e-2  [3 s elapsed]
+    step    4200  t = 8.2251e-3 s (13.15 flow-throughs)  resid/resid0 = 1.095e-2  [2 s elapsed]
+    step    4400  t = 8.6168e-3 s (13.78 flow-throughs)  resid/resid0 = 1.068e-2  [2 s elapsed]
     step    4600  t = 9.0085e-3 s (14.40 flow-throughs)  resid/resid0 = 1.011e-2  [3 s elapsed]
     step    4800  t = 9.4002e-3 s (15.03 flow-throughs)  resid/resid0 = 9.754e-3  [3 s elapsed]
     step    5000  t = 9.7919e-3 s (15.66 flow-throughs)  resid/resid0 = 1.029e-2  [3 s elapsed]
     step    5200  t = 1.0184e-2 s (16.28 flow-throughs)  resid/resid0 = 1.013e-2  [3 s elapsed]
     step    5400  t = 1.0575e-2 s (16.91 flow-throughs)  resid/resid0 = 9.986e-3  [3 s elapsed]
     step    5600  t = 1.0967e-2 s (17.53 flow-throughs)  resid/resid0 = 9.720e-3  [3 s elapsed]
-    step    5800  t = 1.1359e-2 s (18.16 flow-throughs)  resid/resid0 = 9.360e-3  [4 s elapsed]
-    step    6000  t = 1.1750e-2 s (18.79 flow-throughs)  resid/resid0 = 9.836e-3  [4 s elapsed]
+    step    5800  t = 1.1359e-2 s (18.16 flow-throughs)  resid/resid0 = 9.360e-3  [3 s elapsed]
+    step    6000  t = 1.1750e-2 s (18.79 flow-throughs)  resid/resid0 = 9.836e-3  [3 s elapsed]
     step    6200  t = 1.2142e-2 s (19.41 flow-throughs)  resid/resid0 = 1.122e-2  [4 s elapsed]
     step    6400  t = 1.2534e-2 s (20.04 flow-throughs)  resid/resid0 = 1.136e-2  [4 s elapsed]
-  stopped: fixed_step_budget after 6549 RK3 steps, t = 1.2825e-2 s (20.51 flow-throughs), resid/resid0 = 1.162e-2, 4.0 s wall
+  stopped: fixed_step_budget after 6549 RK3 steps, t = 1.2825e-2 s (20.51 flow-throughs), resid/resid0 = 1.162e-2, 3.8 s wall
   residual floor: min resid/resid0 = 7.176e-3 at step 561 (reported, not a stopping criterion)
   residual tail (last quarter, 66 samples): 9.203e-3 .. 1.180e-2, geomean 1.025e-2, peak-to-peak 0.253 x geomean
   beta drift over the last quarter of the budget: 5.18e-4 deg from 26 samples
-  wrote examples/bench_oblique_shock/out_b/field_aspect_m5_t20_n64_ny014.csv
+  wrote examples/bench_oblique_shock/results_aspect/field_aspect_m5_t20_n64_ny014.csv
   measured: beta = 30.0552 deg  (exact 29.8009, err +0.2543 deg)
             p2/p1 = 7.042592 (+0.074 %)   rho2/rho1 = 3.331512 (+0.485 %)   M2 = 3.031080 (+0.295 %)
             fit R^2 = 0.999236 over 31 columns; post-shock box 46 cells, flow angle -0.000 deg off the wall, p spread 0.145 %
@@ -53,4 +53,4 @@ bench_oblique_shock  label=aspect_m5_t20_n64_ny014  M=5  theta=20 deg  nx=64 ny=
                 p half_win=2 rel_thresh=4    -> beta = 29.8160 deg (37 cols)
                 p half_win=3 rel_thresh=4    -> beta = 29.8631 deg (31 cols)
                 p half_win=4 rel_thresh=4    -> beta = 29.8590 deg (24 cols)
-  wrote examples/bench_oblique_shock/out_b/aspect_m5_t20_n64_ny014.json
+  wrote examples/bench_oblique_shock/results_aspect/aspect_m5_t20_n64_ny014.json

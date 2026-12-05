@@ -634,22 +634,43 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                  f"| {run['beta_drift_deg_last_quarter']:.2e} | {run['stop_reason']} |")
     L.append("")
     if len(lad) >= 2:
-        f0 = found[lad[0]["label"]]["run"]["resid_min_over_resid0"]
-        f1 = found[lad[-1]["label"]]["run"]["resid_min_over_resid0"]
-        if f1 > f0:
-            L.append(
-                f"**The residual floor gets *worse* with refinement**, not better: "
-                f"{f0:.2e} at n_x = {nxs[0]} against {f1:.2e} at n_x = {nxs[-1]}, a factor "
-                f"of {f1 / f0:.1f}. That is the leading-edge corner singularity measured "
-                f"directly (README §6 weakness 3). The corner has no length scale, so "
-                f"refining puts the same unresolved feature in smaller cells and the limit "
-                f"cycle it drives does not shrink with dx the way a discretisation error "
-                f"would. This is also the clearest evidence in the whole table that a "
-                f"residual-target stopping rule would have been the wrong choice: the "
-                f"target that the coarsest level can reach, the finest level cannot.\n")
+        # The shape of this sequence is READ OFF the levels, never assumed. An
+        # earlier revision printed "gets worse with refinement ... a factor of
+        # N" from the two end levels alone, which reads as a monotone trend; on
+        # the one mesh rule the sequence is not monotone and that reading is
+        # withdrawn (README §6 weakness 3). The text below therefore states the
+        # whole sequence and says which shape it actually has.
+        floors = [found[r["label"]]["run"]["resid_min_over_resid0"] for r in lad]
+        f0, f1 = floors[0], floors[-1]
+        lo, hi = min(floors), max(floors)
+        up = all(b > a for a, b in zip(floors, floors[1:]))
+        down = all(b < a for a, b in zip(floors, floors[1:]))
+        seq = ", ".join(f"{f:.2e}" for f in floors)
+        lvls = ", ".join(f"n_x = {n}" for n in nxs)
+        if down:
+            L.append(f"The residual floor **falls monotonically with refinement**: "
+                     f"{seq} over {lvls}, a factor of {f0 / f1:.1f} end to end.\n")
         else:
-            L.append(f"The residual floor falls from {f0:.2e} at n_x = {nxs[0]} to "
-                     f"{f1:.2e} at n_x = {nxs[-1]}.\n")
+            if up:
+                shape = (f"**rises monotonically with refinement**: {seq} over {lvls}, "
+                         f"a factor of {f1 / f0:.1f} end to end")
+            else:
+                worst = nxs[floors.index(hi)]
+                shape = (f"**is not monotone in n_x**: {seq} over {lvls} — a "
+                         f"{hi / lo:.1f}× span whose worst level is n_x = {worst}, "
+                         f"not the finest")
+            L.append(
+                f"**The residual floor does not improve with refinement.** Measured, it "
+                f"{shape}. The leading-edge corner singularity is the measured reason "
+                f"(README §6 weakness 3): the corner carries no length scale, so "
+                f"refining puts the same unresolved feature into smaller cells and what "
+                f"it drives does not shrink with dx the way a discretisation error would. "
+                f"What these levels do **not** support is a rate — the clean "
+                f"\"monotonically worse by 13.5×\" of the superseded square-cell mesh "
+                f"is withdrawn, and only the span is quoted. The stopping-rule "
+                f"consequence survives either shape: a residual target one level reaches "
+                f"another does not, which is why this gate stops on a fixed step "
+                f"budget.\n")
     L.append("Band-by-band:\n")
     band_grid(L, [(r["label"], *judged[r["label"]]) for r in lad])
 
@@ -1099,7 +1120,7 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             label=r["label"], group=r["group"], gated=r["group"] in ("matrix", "ladder"),
             mach=d["mach"], theta_deg=d["theta_deg"],
             theta_over_theta_max=d["theta_over_theta_max"],
-            mesh_sizing=d.get("mesh_sizing", "legacy_clamped"),
+            mesh_sizing=d.get("mesh_sizing", "unrecorded"),
             ny_override=d.get("ny_override") or None,
             resid_tail_geomean=run.get("resid_tail_geomean_over_resid0"),
             resid_tail_peak_to_peak_over_geomean=run.get(
