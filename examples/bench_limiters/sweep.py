@@ -122,9 +122,15 @@ def run(max_secs: float | None) -> int:
         log = OUT / f"run_{key}.log"
         fh = open(log, "wb")
         print(f"[run] launching {key} -> {log}")
+        # Self-building: each job builds before it runs. `cargo` takes a lock on
+        # the shared remote target/, so concurrent jobs on one Mac serialise on
+        # the first build and then all run against it. This makes a job
+        # independent of a separate --build stage, which matters because the
+        # Macs are shared with ~20 other fleet agents and a two-stage sweep can
+        # sit for half an hour between stages waiting for a slot twice.
         procs.append((key, subprocess.Popen(
             [str(MAC_RUN), "--host", "auto", "--pull", rel_out, "--",
-             " ".join(cmd)],
+             "cargo build --release --bin bench_limiters && " + " ".join(cmd)],
             cwd=REPO, stdout=fh, stderr=subprocess.STDOUT), fh))
     rc = 0
     for key, p, fh in procs:

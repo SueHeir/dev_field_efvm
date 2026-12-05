@@ -1,4 +1,18 @@
-# Per-job staging directories that sweep.py --run creates and then merges into
-# out/. Only the merged out/<key>.toml files are evidence worth committing.
+# The committed evidence for this benchmark is:
+#   out/<key>.toml        one self-contained record per problem (the Macs' run)
+#   out_linux/<key>.toml  the same problems re-run on elizabeth-hpc, for the
+#                         cross-architecture check in README section 6.5
+#   results/gate.txt      the verbatim output of `--gate` over out/
+#   plots/*.png           regenerated from out/ by `sweep.py --plot`
+#
+# Everything else under out/ is regenerable by `sweep.py --run` and is large:
+# the N = 12800 reference dumps and the finest-grid profile dumps are 0.4-12 MB
+# of CSV per problem. Keeping them out of git is what stops this benchmark from
+# adding ~15 MB to every clone.
 out/job_*/
 out/*.log
+out/*_reference.csv
+out/*_profiles.csv
+out_linux/*_reference.csv
+out_linux/*_profiles.csv
+out_linux/*.log
