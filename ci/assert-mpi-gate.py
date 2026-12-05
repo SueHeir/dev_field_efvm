@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Anti-rot gate for the MPI-thread-safety fix.
+
+The stack runs at ``MPI_THREAD_SINGLE`` (``grass_mpi`` bootstraps with
+``mpi::initialize()``, i.e. plain ``MPI_Init``), so only one thread per process
+may be inside MPI. libtest runs the ``#[test]`` functions of one binary
+concurrently, so any test *binary* that builds more than one MPI-touching thing
+(a GRASS ``App``, which FIELD's ``CommPlugin`` gives an ``MpiCommBackend``, or a
+``ForestGrid``, which builds a ``p4est`` over the process communicator) must
+serialise them.  Measured, that is not theoretical: before the gate was added,
+``cfd_solver``'s 7-test lib binary died on 3 of 60 runs on each of two hosts,
+inside ``PMPI_Allreduce``.
+
+Rule enforced here, deliberately at file granularity because the ``App`` is
+often built in a helper rather than in the test body:
+
+    a test file that (a) declares two or more ``#[test]`` functions and
+    (b) mentions, in code rather than in a comment, one of the three ways this
+    repo brings a live MPI communicator into existence --- ``CommPlugin``,
+    ``FieldDefaultPlugins`` (which bundles it), or ``ForestGrid::new`` (which
+    builds a p4est over the process communicator) --- must take
+    ``cfd_test_harness::serialize_mpi()`` as the first statement of every one of
+    its tests.
+
+``App::new`` deliberately is *not* a marker: ``cfd_boundary``'s lib tests build
+an ``App`` with only a boundary plugin, never install a comm backend and never
+call ``prepare()``, so they make no MPI call and gating them would cost test
+parallelism for nothing.  If a fourth way to obtain a communicator appears, add
+it to ``MPI_MARKERS`` --- the list is the whole of this check's knowledge.
+
+Single-test binaries are exempt: one test cannot race itself.  Adding a second
+test to one of them is exactly the regression this script exists to catch, since
+it reintroduces the flake with no other visible change.
+
+Run from the repository root; exits 1 and names every offending test on failure.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+MPI_MARKERS = ("CommPlugin", "FieldDefaultPlugins", "ForestGrid::new")
+GATE = "cfd_test_harness::serialize_mpi()"
+
+# A `#[test]` attribute, any further attributes (`#[should_panic]`, `#[ignore]`,
+# ...), the fn signature, and the first non-blank, non-comment line of the body.
+TEST_RE = re.compile(
+    r"^[ \t]*#\[test\][ \t]*\n"
+    r"(?:[ \t]*#\[[^\n]*\][ \t]*\n)*"
+    r"[ \t]*fn[ \t]+(?P<name>\w+)[^\n]*\{[ \t]*\n"
+    r"(?P<body>(?:[ \t]*(?://[^\n]*)?\n)*[ \t]*[^\n]*)",
+    re.MULTILINE,
+)
+
+
+def strip_line_comments(text: str) -> str:
+    """Drop `//`-comments so prose about `CommPlugin` is not read as code.
+
+    Crude but sufficient: a `//` inside a string literal would be stripped too,
+    which can only ever make this check *less* strict, and the markers never
+    appear in a string literal in this repo.
+    """
+    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+
+
+def test_files(root: Path) -> list[Path]:
+    """Every file that is, or is part of, a test target."""
+    found = set()
+    for crate in sorted((root / "crates").iterdir()):
+        found.update(sorted((crate / "tests").rglob("*.rs")) if (crate / "tests").is_dir() else [])
+        src = crate / "src"
+        if src.is_dir():
+            # Lib-test modules: `#[cfg(test)] mod tests;` lives in its own file.
+            found.update(p for p in sorted(src.rglob("*.rs")) if "#[test]" in p.read_text())
+    return sorted(found)
+
+
+def main() -> int:
+    root = Path.cwd()
+    if not (root / "Cargo.toml").is_file() or not (root / "crates").is_dir():
+        print("assert-mpi-gate: run me from the dev_field_efvm repository root", file=sys.stderr)
+        return 2
+
+    problems: list[str] = []
+    checked = 0
+    for path in test_files(root):
+        text = path.read_text()
+        tests = list(TEST_RE.finditer(text))
+        code = strip_line_comments(text)
+        if len(tests) < 2 or not any(m in code for m in MPI_MARKERS):
+            continue
+        checked += 1
+        for m in tests:
+            if GATE not in m.group("body"):
+                line = text[: m.start()].count("\n") + 1
+                problems.append(
+                    f"{path.relative_to(root)}:{line}: test `{m.group('name')}` does not take "
+                    f"`let _mpi = {GATE};` as its first statement, but this binary has "
+                    f"{len(tests)} tests and touches MPI"
+                )
+
+    if problems:
+        print("assert-mpi-gate: FAIL", file=sys.stderr)
+        for p in problems:
+            print("  " + p, file=sys.stderr)
+        print(
+            "\nlibtest runs these concurrently and the stack only has MPI_THREAD_SINGLE, so\n"
+            "they corrupt OpenMPI's heap on a minority of runs. See\n"
+            "crates/cfd_test_harness/src/lib.rs, examples/VERIFICATION.md, and\n"
+            "ci/mpi-thread-flake-repro.sh.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(f"assert-mpi-gate: OK — {checked} multi-test MPI-touching test file(s), every test gated")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

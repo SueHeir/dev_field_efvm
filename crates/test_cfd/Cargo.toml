@@ -23,6 +23,10 @@ grass_scheduler.workspace = true
 grass_mpi.workspace = true
 field_p4est = { workspace = true, optional = true }
 
+[dev-dependencies]
+# Holds the process-wide MPI gate the multi-test p4est binaries take.
+cfd_test_harness.workspace = true
+
 [features]
 # Flip CommPlugin from the serial no-op backend to the real MPI backend (rsmpi),
 # for MPI-specific consumers. Off by default so the normal build/test/clippy path

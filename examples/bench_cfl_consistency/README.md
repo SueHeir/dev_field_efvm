@@ -238,6 +238,13 @@ comm-thread-safety defect in code this benchmark does not own, it makes the CI
 step `Test workspace (mpi_backend + p4est AMR tests)` intermittently red, and it
 is recorded as a FOLLOWUP rather than patched here.
 
+**Fixed 2026-12-05**, in the follow-up goal `cfd-efvm-mpi-comm-test-thread-safety`
+and not by any change to this benchmark: the affected test binaries now take a
+process-wide MPI gate (`cfd_test_harness::serialize_mpi`), re-measured at 0/120
+aborts on each of two hosts against 5–8% with the gate off. The rates, the
+reproducer and the guarantee the production path relies on are recorded in
+[`examples/VERIFICATION.md`](../VERIFICATION.md).
+
 ## Honest weakness
 
 - **Gate 1 is self-consistency, not physics.** It proves the two code paths
