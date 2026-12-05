@@ -432,17 +432,17 @@ deliberately not in order of importance: **read 10 and 11 first.**
    asserted here, and the controlled comparison that would isolate one was not
    run.
 
-12. **One architecture.** All six reproductions are `aarch64-apple-darwin` on
-   the two Mac minis. There is no `x86_64-linux` reproduction of these digits,
-   so nothing here separates a property of the scheme from a property of this
-   target's `libm` (the initial condition is built from `sin`/`cos`, which are
-   not bit-specified across platforms). An `x86_64-linux` re-run of the whole
-   declared set was queued on elizabeth-hpc while this branch was being finished
-   and did not reach the head of the queue in time; it is recorded as a FOLLOWUP
-   rather than as a partial result, and no digit here is claimed to be
-   cross-architecture. (The sibling benchmark `bench_stokes_first` added an
-   `x86_64` cross-check harness on `main` in the meantime, which is the pattern
-   the follow-on should copy rather than reinvent.)
+12. **Two architectures now, but only one of them ran the whole declared set.**
+   All six `aarch64-apple-darwin` reproductions are on the two Mac minis, and an
+   `x86_64-unknown-linux-gnu` cross-check has now been run — see
+   [_Cross-architecture_](#cross-architecture-the-gated-row-reproduces-on-x86_64-linux).
+   **The gated verdicts reproduce and `q` agrees to 3-4 significant figures**, so
+   the claim is no longer hostage to one target's `libm`. What is still weak: the
+   x86_64 side is **one run on one host**, not six; `1` of its `15` runs hit the
+   `--max-secs` cap and is WITHHELD, so the x86_64 side of the *full declared set*
+   has no verdict (the gated row is complete — the truncated run is an ungated
+   robustness point); and two targets is not a survey of compilers or of
+   `-march` settings.
 
 Membership, references and bands for the whole set are declared in
 [`validation/manifest.toml`](../../validation/manifest.toml);
@@ -538,6 +538,88 @@ block and was silently deleted the next time `sweep.py` regenerated it. It is
 placed here, after the end marker, so that hand-written prose about the run cannot
 be lost by re-running the harness — which is also why the marker comment says
 "edit the prose outside this block".
+
+### Cross-architecture: the gated row reproduces on `x86_64-linux`
+
+Every one of the six reproductions above is `aarch64-apple-darwin`, which left a
+real hole: the initial condition is built from `sin`/`cos`, which are **not**
+bit-specified across platforms, and the two builds differ in FMA contraction, so
+nothing separated "a property of the scheme" from "a property of the Macs'
+`libm`". The whole declared set was therefore run once more as a single serial
+process on **elizabeth-hpc** (`x86_64-unknown-linux-gnu`, release, through the
+build queue — never in the foreground), and compared with
+[`x86_compare.py`](x86_compare.py), which re-derives every band on **each target
+independently** so that what is compared is the gate's *decision*, not only its
+digits.
+
+**This is deliberately not a bit-for-bit comparison.** Across targets a
+bit-for-bit comparison would be expected to fail and would say nothing when it
+did. The agreement is quantified instead:
+
+| quantity | `aarch64-apple-darwin` | `x86_64-unknown-linux-gnu` | verdict |
+|---|---|---|---|
+| **A1** `q` | **2.0169** | **2.0163** | both **PASS**, band `[1.8, 2.2]` |
+| **A2** `s` | **+0.0112** | **+0.0114** | both **PASS**, requires `≥ −0.2` |
+| **A3** worst `L2` | **1.3688e-02** | **1.3688e-02** | both **PASS**, limit `0.5` |
+
+Worst relative difference per recorded field, over the 14 runs untruncated on
+both targets:
+
+| field | worst relative difference | where |
+|---|---|---|
+| `dp_rel_initial` | **0** (exact everywhere) | — |
+| `t_reached` | 2.8e-08 | `gated, M=0.003, N=64` |
+| `rho_max` | 9.4e-08 | `robustness, M=0.01, N=32` |
+| `rho_min` | 1.2e-07 | `robustness, M=0.003, N=32` |
+| `ke_ratio` | 9.9e-06 | `gated, M=0.003, N=64` |
+| `umax_ratio` | 7.1e-05 | `gated, M=0.003, N=64` |
+| `vel_l2_err` | 1.2e-03 | `gated, M=0.003, N=64` |
+| `dp_rel` | 3.5e-03 | `gated, M=0.003, N=64` |
+
+and the **RK3 step counts are integer-identical in all 14**, which is the check
+with the least room for luck in it: the CFL path is the same arithmetic on the
+same grid, so a differing step count would mean the two targets had integrated
+different problems.
+
+Three things in that table are worth reading rather than skimming.
+`dp_rel_initial` is **exactly** equal on both targets — it is a pure function of
+the initial condition, so had `sin`/`cos` differed materially between the two
+`libm`s it would have shown up here first and in isolation; it did not.
+Every worst case sits at `M = 0.003`, the lowest Mach number, which is where the
+signal is smallest and 25,491 steps of accumulated round-off has the most room to
+show — i.e. the differences behave like round-off, not like a different scheme.
+And the largest difference anywhere, 3.5e-03 in `dp_rel`, is ~100× smaller than
+the `±0.2` width of the A1 band, which is why the verdicts are not close to
+turning over.
+
+**One run of the fifteen is WITHHELD on x86_64, and it is the honest half of this
+result.** The `robustness, M = 0.003, N = 128` run hit the `--max-secs 1800` cap
+at `t = 0.3019` of `1.0` after 15,390 steps — elizabeth-hpc is a shared box and
+was carrying twenty other fleet jobs — so the binary recorded it
+`"truncated": true` and **refused to report a verdict for the declared set**:
+
+```
+TRUNCATED: asymptotic M=0.003 N=128 hit the 1800 s wall-clock cap at
+           t = 3.018791e-1 of 1.000000e0 (15390 RK3 steps); recorded as
+           WITHHELD, not fitted
+WITHHELD: 1 of 15 run(s) hit the --max-secs cap and are not measurements.
+          The gate needs the whole declared set at full t_final.
+```
+
+That is the truncation discipline described under
+[_The wall-clock cap_](#case-1--the-low-mach-asymptotic-scaling-test) doing its
+job unprompted and against its own author's interest, and it bounds the claim
+precisely: the **gated row (`N = 64`) is complete on both targets**, so A1/A2/A3
+are genuinely cross-architecture; the *ungated* `N = 128` robustness row is not,
+and no x86_64 verdict is claimed for the full declared set. The x86_64 records are
+committed at
+[`results/x86/asymptotic-all-x86_64-linux.jsonl`](results/x86/asymptotic-all-x86_64-linux.jsonl),
+truncation flag and all, so the comparison re-runs from the tree with no Macs and
+no cluster:
+
+```
+examples/bench_low_mach/x86_compare.py
+```
 
 ## Reproduction, and what was corrected after the first run
 

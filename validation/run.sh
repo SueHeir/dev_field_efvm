@@ -165,6 +165,16 @@ if [ "$MODE" = "full" ]; then
   # release CFD and silently mixes x86_64 records into an aarch64 sweep.
   # Its per-run records are committed as examples/bench_low_mach/results/*.jsonl
   # and its README table and plot regenerate from those alone.
+  # A CROSS-ARCHITECTURE check is committed too, and it does not need the Macs:
+  #   examples/bench_low_mach/x86_compare.py
+  # compares the committed aarch64 set against a single x86_64-linux run of the
+  # same declared set (results/x86/asymptotic-all-x86_64-linux.jsonl), re-deriving
+  # every band on EACH target independently. All three gated verdicts PASS on
+  # both, q = 2.0169 vs 2.0163, and the RK3 step counts are integer-identical in
+  # all 14 comparable runs. 1 of the 15 x86_64 runs (UNGATED, N = 128,
+  # M = 0.003) hit the 1800 s cap on a loaded elizabeth-hpc and is WITHHELD, so
+  # the gated row is cross-architecture but the full declared set has no x86_64
+  # verdict. That run is not here either, for the same cost reason as above.
 
   # Every manifest entry run.sh skips by design is flagged there with
   # `run_by_run_sh = false`, so the two files can be checked against each other
