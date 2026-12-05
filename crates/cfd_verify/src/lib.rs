@@ -58,7 +58,10 @@
 //! res.check("case-a", "max_rel_drift", 4.2e-15, 1e-12);
 //! assert!(res.verdict());
 //!
-//! let out = std::env::temp_dir().join("cfd_verify_doctest");
+//! // Scratch directory, scoped by pid: two `cargo test` runs on one box (two
+//! // feature sets, two worktrees) share `temp_dir()`, and a fixed name would
+//! // let one run's cleanup delete the other's evidence mid-assert.
+//! let out = std::env::temp_dir().join(format!("cfd_verify_doctest_{}", std::process::id()));
 //! assert!(res.finish(&out));
 //! assert!(out.join("my_gate.csv").exists());
 //! # std::fs::remove_dir_all(&out).unwrap();

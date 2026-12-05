@@ -1288,6 +1288,16 @@ again. It is **already live on `main`** and is not caused by this change:
   14 tests this branch adds to that binary touch no mesh resource, no `App` and
   no MPI, so they cannot call a collective; on these sample sizes the two rates
   are not distinguishable and the honest reading is "unchanged, and pre-existing".
+* **A second pre-existing failure, found the same way.** CI's clippy step
+  (`cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings`,
+  with CI's four `-A` exceptions) **fails on pristine `main` @ `8b1269a`** on
+  two `unnecessary_cast` errors in `examples/bench_oblique_shock/main.rs`
+  (lines 1172 and 1191, `(theta_deg as f64)` where `theta_deg` is already
+  `f64`). This branch reproduces exactly those two and adds none; the two
+  crates it touches are clippy-clean on their own
+  (`-p cfd_verify -p cfd_solver --all-targets`, rc = 0, no warnings). Recorded
+  in [`harvest-proof/clippy-gate-8b1269a.txt`](bench_verification/harvest-proof/clippy-gate-8b1269a.txt)
+  and left unfixed: that file is outside this goal.
 * The documented serial control is clean on both trees: with
   `--test-threads=1`, 0 aborts in 12 runs each, 39/39 and 25/25 tests passing.
   Concurrency, not the collective, is the trigger — as the section above says.

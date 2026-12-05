@@ -61,6 +61,7 @@ repo.
 | `run_mpi_gates.sh` | builds with `mpi_backend` and runs `freestream-amr`, `vortex-ranks`, `p4est_multirank`, `restart_determinism` at np = 1, 2, 4 |
 | `run_mac_gates.sh` | the same three default-feature gates on a Mac mini through `mac-run`, exit codes echoed per gate |
 | `mpi-gate-{pristine-main,this-branch}-8b1269a.txt` | `ci/assert-mpi-gate.py` on both trees at `8b1269a`. Byte-identical, both exit 1: the ungated-test defect is pre-existing and this branch neither adds nor removes an offender |
+| `clippy-gate-8b1269a.txt` | CI's clippy step on both trees. Both fail on the same two `unnecessary_cast` errors in `examples/bench_oblique_shock/main.rs`, i.e. pre-existing; `-p cfd_verify -p cfd_solver` alone is rc = 0 |
 | `mac-mini-1-{before,after}-gate-transcript.log` | the three default-feature gates run on `mini-1` (`Elizabeths-Mac-Mini`, aarch64-apple-darwin, rustc 1.100.1), before and after, with their exit codes. 106 lines each; the only two lines that differ are the `MACHOST=` provenance banner and `mac-run`'s own wall-clock line (55 s vs 80 s — the after run also built the whole workspace). **Neither is a performance number and nothing here may be cited as one.** |
 | `flake_rate.sh`, `mpi-flake-rate-*.txt` | the **pre-existing** MPI-thread abort rate of `cfd_solver`'s lib test binary, measured on pristine `main` and on this branch |
 | `flake_serial.sh`, `mpi-flake-serial-control-*.txt` | the documented `--test-threads=1` control for the same binary: 0 aborts in 12 runs on both trees |
