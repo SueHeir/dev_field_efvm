@@ -28,6 +28,13 @@ reference = "Analytic plane-Poiseuille velocity profile."
 # other couplings to SueHeir/dev_couple_dem_cfd and is validated there.
 
 [[validation]]
+id = "blasius_flat_plate"
+mode = "full"
+kind = "cargo-example"
+command = "cargo run --release -p dev_field_efvm --bin bench_blasius_plate -- examples/bench_blasius_plate/config.toml"
+reference = "Blasius similarity solution of the incompressible laminar boundary-layer equations, from an independently written ODE-shooting integrator (examples/bench_blasius_plate/blasius_reference.py, cross-checked against f''(0) = 0.33205733621519630 and beta = 1.7207876575205, Boyd 2008). Gates C_f*sqrt(Re_x) vs 0.664115, delta*/theta coefficients, delta_99 vs eta_99 = 4.90999, and the u/u_e profile against f'(eta) at five Re_x stations spanning a decade (1e4..1e5), plus a wrong-viscosity negative control, a far-field-drift gate and a steady-plateau gate. This is the only gate on the DEVELOPING boundary layer (streamwise convection vs wall-normal diffusion, no-slip wall under inflow); plane Poiseuille below cannot test any of that. Heavy (6 flow-throughs on a 290x64 mesh) - full mode only. Mesh ladder + plots: examples/bench_blasius_plate/sweep.py."
+
+[[validation]]
 id = "cylinder_drag_re20"
 mode = "full"
 kind = "cargo-example"

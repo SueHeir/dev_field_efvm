@@ -1,0 +1,4 @@
+# Per-run logs and the TOMLs sweep.py derives from config.toml are regenerated;
+# the committed evidence is results/*.json (the numbers) and plots/ (the figures).
+*.log
+generated/
