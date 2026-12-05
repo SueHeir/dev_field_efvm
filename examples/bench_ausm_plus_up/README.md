@@ -109,18 +109,34 @@ the test's own stderr, transcribed):
 
 | N | HLLC L1 | AUSM⁺-up L1 | AUSM/HLLC | band `0.25/√N` | AUSM⁺-up verdict |
 |---|---|---|---|---|---|
-| 100 | `1.733831e-2` | `2.471329e-2` | 1.4254 | `2.500000e-2` | **PASS** |
-| 200 | `1.070826e-2` | `1.574049e-2` | 1.4699 | `1.767767e-2` | **PASS** |
-| 400 | `6.782218e-3` | `1.005175e-2` | 1.4821 | `1.250000e-2` | **PASS** |
+| 100 | `1.729423e-2` | `2.467885e-2` | 1.4270 | `2.500000e-2` | **PASS** |
+| 200 | `1.094240e-2` | `1.587972e-2` | 1.4512 | `1.767767e-2` | **PASS** |
+| 400 | `6.782194e-3` | `1.005054e-2` | 1.4819 | `1.250000e-2` | **PASS** |
 
-AUSM⁺-up L1 orders `0.651 / 0.647` (floor 0.5). Negative control (γ = 1.67):
-wrong-γ L1 `2.649954e-2` at N = 400 against the `1.250000e-2` band, and it does
+AUSM⁺-up L1 orders `0.636 / 0.660` (floor 0.5). Negative control (γ = 1.67):
+wrong-γ L1 `2.647831e-2` at N = 400 against the `1.250000e-2` band, and it does
 not shrink under refinement — **the control correctly FAILs**, so the gate is
 testing the analytic profile and not the mesh. `cargo test --release
--p cfd_riemann` passes all 17 unit tests. The margin at N = 100 is 1.2 %
-(`2.471e-2` against `2.500e-2`): AUSM⁺-up clears the incumbent's band, but
+-p cfd_riemann` passes all 17 unit tests. The margin at N = 100 is 1.3 %
+(`2.468e-2` against `2.500e-2`): AUSM⁺-up clears the incumbent's band, but
 barely, on the coarsest grid. That is reported, not tuned away — the band was
 not touched.
+
+**These numbers MOVED between the first pass and this one, and the band did
+not.** The earlier table read `1.733831e-2 / 1.070826e-2 / 6.782218e-3` for
+HLLC and `2.471329e-2 / 1.574049e-2 / 1.005175e-2` for AUSM⁺-up, with orders
+`0.651 / 0.647`. The cause is on `main`, not here: the TimeTarget harvest
+landed while this branch was parked, so the gate now stops at `t_final` to
+round-off instead of overshooting it by up to one CFL `dt` — and `dt` shrinks
+with `N`, so every rung of the ladder used to be scored at a *different*
+physical time. The three HLLC grids moved by −0.25 %, +2.19 % and −3.5e-6
+relative, in different directions, which is the signature of a per-grid time
+offset and not of a change in the discretization; `validation/manifest.toml`
+records the same move for the HLLC-only arm, independently of this benchmark.
+Both fluxes moved together, the AUSM/HLLC ratio moved from 1.425–1.482 to
+1.427–1.482, and every verdict in the table is unchanged. The AUSM⁺-up L1
+order fell from `0.651 / 0.647` to `0.636 / 0.660` — still over the 0.5 floor
+at both pairs.
 
 ### 3.3 Arm: the merged carbuncle gate (the existing gate, unchanged bands)
 
@@ -228,10 +244,22 @@ CFL_max  ≈  γ f_a / (2 K_p)  =  2.8 f_a
 ```
 
 — `0.53` at `M = 0.1`, `0.165` at `0.03`, `0.056` at `0.01`. Arm (D) tests that
-on a 40² grid at `CFL ∈ {0.3, 0.1, 0.05, 0.02}` for AUSM⁺-up and HLLC, plus an
-80² row at `CFL = 0.05` so the L2 refinement property is *measurable* at the
-Mach numbers where arm (A) had already diverged. **Arm (D) does not replace arm
-(A)'s verdict**: arm (A) is still reported from its own `CFL = 0.3` runs and it
+on a 40² grid at `CFL ∈ {0.3, 0.1, 0.05, 0.02}` for AUSM⁺-up and HLLC, plus
+80² and 160² rows at `CFL = 0.05` so the L2 refinement property is *measurable*
+at the Mach numbers where arm (A) had already diverged.
+
+The 160² rung was **deferred in the first pass and is measured here.** The
+first pass stopped the ladder at 40 → 80 on an estimate of "~8600 s" taken
+from the step count alone; measured against the arm's own committed 80² rows
+(173 s at `M = 0.01`), the `N²/M` scaling puts a 160² case near 1400 s, so it
+fits, and the ladder is three rungs with a fitted order rather than two rungs
+with a ratio. The two 160² arm-(A) vortex cases that came back INCOMPLETE at a
+900 s cap (`vtx_hllc_m0.01_n160`, `vtx_rusanov_m0.01_n160`) were re-run at a
+2400 s cap for the same reason. **Both are harness budgets, not bands**: no
+pass band in this benchmark moved, and arm (A)'s L2 verdict is still read off
+arm (A)'s own `CFL = 0.3` runs.
+
+**Arm (D) does not replace arm (A)'s verdict**: arm (A) is still reported from its own `CFL = 0.3` runs and it
 still FAILs. See weakness 6 — this bound is a scaling argument, not a von
 Neumann analysis, and nothing in the repo enforces it.
 
@@ -481,53 +509,46 @@ Every half-jump column above was checked against the `standoff` field the driver
 
 ## 6. Weaknesses, stated plainly
 
-1. **Liou 2006 itself is still not read, but the formulation is now confirmed
-   term by term by a second, independent, peer-reviewed restatement.** The JCP
-   paper is paywalled and is not in the fleet's drop. What changed on
-   2026-12-05 is that the implementation was checked against a restatement that
-   shares no authorship with the one it was written from, and that is in the
-   drop:
+1. **Provenance is now the primary, and the one disagreement is settled in the
+   primary's favour.** On the first pass the JCP paper was not in the fleet's
+   drop and this file was assembled from two secondary restatements, with `σ`
+   recorded as an unresolved disagreement between them. The primary was then
+   obtained, extracted and committed to the drop:
 
-   > R. W. Houim & E. S. Oran, *A multiphase model for compressible
-   > granular–gaseous flows: formulation and initial tests*, J. Fluid Mech.
-   > **789**:166–220 (2016), `doi:10.1017/jfm.2015.728`, Appendix B.4,
-   > Eqs. (B 20)–(B 39)
-   > (`cfd_literature/nas_txt/scihub_10.1017_jfm.2015.728.txt`)
+   > M.-S. Liou, *A sequel to AUSM, Part II: AUSM⁺-up for all speeds*,
+   > J. Comput. Phys. **214**(1):137–170 (2006),
+   > `doi:10.1016/j.jcp.2005.09.020`, §3.3 "Algorithm: AUSM⁺-up for all
+   > speeds", Eqs. (69)–(77)
+   > (`cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt`)
 
-   who give "the AUSM⁺-up flux of Liou (2006)" with a granular modification
-   controlled by a parameter `G` and state it "reduces to the unmodified scheme
-   if `F = 0`, `G = 2` and `ϵ = 0`". In that limit the split-Mach polynomials
-   (B 32)–(B 34) with `β = 0.125`, the split-pressure polynomials (B 35), the
-   Mach-dependent `ξ = α = 3/16(−4 + 5f_a²)` (B 36), `M̄²` (B 30), the mass
-   flux's pressure diffusion `M_p` (B 29), the pressure flux's velocity
-   diffusion `p_u` (B 31), `K_p = 0.25` (B 37) and `K_u = 0.75` (B 38) all match
-   [`ausm.rs`](../../crates/cfd_riemann/src/ausm.rs) **exactly** — algebraically
-   identical after expanding their `M±_(2)[1 ∓ 16β M∓_(2)]` form. The citation
-   is independently confirmed three ways: the dblp record
-   `journals/jcphy/Liou06`, reference [40] of
-   `nas_txt/scihub_10.1016_j.actaastro.2020.05.042.txt`, and the MaRDI record
-   for `10.1016/j.jcp.2005.09.020`, all giving *J. Comput. Phys.* **214**
-   (2006) 137–170 as the goal stated.
+   and [`ausm.rs`](../../crates/cfd_riemann/src/ausm.rs)' module header is now a
+   term-by-term diff against that section **by equation number**. **Nothing
+   changed numerically**: every coefficient already in the file was the
+   primary's. So this is a provenance change, not a results change, and none of
+   the numbers in §5 moved because of it.
 
-   **The one disagreement is `σ`**, and it is kept at `1.0` rather than
-   averaged: Houim & Oran's (B 39) is `σ = 0.75 G/2`, which is `0.75` at
-   `G = 2`. Three things decide it. (i) `σ = 1` is the only value for which
-   `max(1 − σ M̄², 0)` vanishes identically at a sonic interface, which is what
-   makes exact supersonic upwinding — a property Liou claims and this bench's
-   `supersonic_upwinding_is_exact` test asserts to `1e-12` — true at all; at
-   `σ = 0.75` the factor is still `0.25` there. (ii) Their `K_p` and `K_u` ramps
-   are built to return Liou's values at `G = 2` and their `σ` ramp is not, so
-   their reduction statement holds for the constants that were constructed to
-   reduce. (iii) Two further preprints (arXiv:2610.31836, arXiv:2602.15404 —
-   read only through a search snippet, **not** opened) quote the same standard
-   triple `(K_p, K_u, σ) = (0.25, 0.75, 1.0)` as the original secondary source
-   did. This is recorded as a discrepancy between sources, not resolved by
-   authority.
+   What the primary settles, and what it settles each against:
 
-   What remains unverified is therefore narrow and specific: not the
-   polynomials or the up-terms, but `σ`, and the interface sound speed
-   (weakness 2). Anyone with JCP access should still diff `ausm.rs` against
-   Liou 2006 §§4–5.
+   | was inferred or disputed | §3.3 of the primary says |
+   |---|---|
+   | `σ = 1.0` vs Houim & Oran's `0.75` | "In all calculations, we set `K_p = 0.25`, `K_u = 0.75` and `σ = 1.0`", verbatim, in §3.3's closing sentence. `0.75` is **their** modification at `G = 2`, not a correction to this file |
+   | which `f_a` | Eq. (72)'s simple `f_a = M_0(2 − M_0)`, not Eq. (11)'s preconditioner form |
+   | `α`'s admissible range | Eq. (76): `α = 3/16(−4 + 5f_a²) ∈ [−3/4, 3/16]` |
+   | where `f_a` scales | "only in the pressure flux is the numerical speed of sound used, which is scaled by the factor `f_a`, but nowhere else" (§3.3, closing paragraph) — i.e. `f_a·a_½` in `p_u`, and `M_p`'s `1/f_a` |
+   | the `1/f_a` exponent | Eq. (47) inserts `M_*^{−m}`; the derivation runs at `m = n = 1` (Appendix A, "For the case of `m = n = 1`"), and `f_a` replaces `M_*`. So `M_p ∝ 1/f_a` is the paper's, which is what arm (D)'s `CFL ≲ 2.8 f_a` bound rests on |
+
+   The split-Mach and split-pressure polynomials and the `[M1]`–`[M6]` /
+   `[P1]`–`[P6]` properties the unit tests assert are from Liou's **own** earlier
+   NASA TM-106524 (March 1994, NTRS 19940020698), Propositions 2.1/2.2 and
+   Lemma 2.4; the primary's Eq. (76) reduces to TM-106524's `α = 3/16` at
+   `f_a = 1`, which `ausm_alpha_reduces_to_ausm_plus` asserts as the numerical
+   cross-check between the two. **Nothing is taken from the coordinator's
+   `benchmarks.csv`.**
+
+   **What is still not checked against the primary**, and it is not small: §§4–5,
+   i.e. none of Liou's own 2-D/3-D results are reproduced here. This gate shows
+   the *formulation* matches the paper. It says nothing about matching the
+   paper's figures.
 
 2. **The interface sound speed is a choice, not a derivation.** `a_½ = ½(a_L +
    a_R)`. The secondary source states Liou permits the arithmetic or the
@@ -576,27 +597,43 @@ Every half-jump column above was checked against the `standoff` field the driver
    Chief of Staff's review flags minmod as the repo's worst accuracy choice
    (Druguet, Candler & Nompelis 2005, Table 2); pairing AUSM⁺-up with a better
    limiter is a separate goal.
-9. **The 61-case sweep is from elizabeth-hpc, not the Macs; the unit and
-   Sod/Toro arms are now confirmed on both.** Both minis were saturated by other
-   fleet agents (8/8 slots) for the whole window of the production sweep, so
-   arms (A), (B) and (D) ran on `x86_64-linux` through `qsub` — the documented
-   `mac-run` fallback. See the note at the top of §5.
+9. **The sweep is from elizabeth-hpc, not the Macs; the unit and Sod/Toro arms
+   are confirmed on both.** `mini-1` has been `BAD` (`cargo -V failed/hung`,
+   the wedged-launcher mode the mac-fleet skill describes) for the whole of both
+   sittings, and `mini-2` was at 4/4 slots held by other fleet agents for the
+   whole window of the production sweep — a `mac-run --wait 300 -- cargo build
+   --release` launched at the start of this sitting exited **75**, logged in
+   `out/log/mac-run-build-attempt.log`. So arms (A), (B) and (D) ran on
+   `x86_64-linux` through `qsub`, the documented `mac-run` fallback.
 
-   On 2026-12-05 a slot did free, and the unit tests and the Sod/Toro arm were
-   re-run on **mini-2 (Apple M6, `aarch64-apple-darwin`, release)** after ~55
-   min queued on `mac-run --host auto`. **Every printed digit is identical to
-   the x86_64-linux run**: all 17 `cfd_riemann` tests pass; the Sod table is
-   `1.733831e-2 / 1.070826e-2 / 6.782218e-3` for HLLC and
-   `2.471329e-2 / 1.574049e-2 / 1.005175e-2` for AUSM⁺-up with ratios
-   `1.4254 / 1.4699 / 1.4821`; the two AUSM⁺-up L1 orders agree to all 16
-   printed digits (`0.6508065905506475`, `0.647033403474619`); and all three
-   negative controls report the same `2.935031e-2`, `2.525440e-2`,
-   `2.649954e-2` and `2.433553e-2`. So those two arms are not x86-specific in
-   any digit anyone reads.
+   There is a second reason that happens to point the same way, and it is the
+   stronger one for arm (D): the ladder's 40² and 80² rungs were measured on
+   elizabeth-hpc, so running its new 160² rung on a different architecture
+   would put a platform step inside one fitted order. Same host is the right
+   choice there regardless of slot availability.
 
-   Arms (A), (B) and (D) — the 61-case sweep — have **not** been re-run on the
-   Macs, and neither has arm (C)'s re-measurement, which by construction reads
-   arm (B)'s x86 output. That remains the open half of this weakness.
+   The cross-architecture check **was** re-run at the current `main`, once a
+   `mini-2` slot freed: `cargo test --release -p cfd_riemann` and the Sod/Toro
+   gate on **mini-2 (Apple M6, `aarch64-apple-darwin`, release)**, logged in
+   `out/log/mac-run-crossarch.log`. **Every printed digit is identical to the
+   x86_64-linux run of the same commit**: 17/17 `cfd_riemann` tests pass; the
+   Sod table is `1.729423e-2 / 1.094240e-2 / 6.782194e-3` for HLLC and
+   `2.467885e-2 / 1.587972e-2 / 1.005054e-2` for AUSM⁺-up with ratios
+   `1.4270 / 1.4512 / 1.4819`; the two AUSM⁺-up L1 orders agree to all 16
+   printed digits (`0.6360893455224218`, `0.659912371530628`); and all four
+   negative controls report the same `2.934852e-2`, `2.551618e-2`,
+   `2.647831e-2` and `2.432698e-2`.
+
+   Note what that check is **not**: the predecessor's version of this weakness
+   quoted a mini-2 run against the *pre-TimeTarget* Sod numbers
+   (`1.733831e-2 …`), which `main` has since moved. That older agreement is
+   superseded, not evidence for the table above; the agreement quoted here is
+   measured at this commit.
+
+   Arms (A), (B) and (D) — the sweep — have **not** been re-run on the Macs,
+   and neither has arm (C)'s re-measurement, which by construction reads arm
+   (B)'s x86 output. That remains the open half of this weakness.
+
 10. **The Billig standoff is still not a scheme comparison, for a new reason.**
    The sub-cell re-measurement (§3.5) removed the locator's quantisation and its
    upstream bias, and in doing so moved the problem rather than solving it: both
