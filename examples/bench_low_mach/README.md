@@ -6,11 +6,12 @@ quantified limit on what that PASS establishes** — see weakness 10 and
 [_That prediction was not borne out_](#that-prediction-was-not-borne-out-and-this-is-what-happened-instead).
 Case 2 declared and **WITHHELD**
 (see [below](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld)).
-The committed records are **run 10**: a complete 15-shard sweep, split across
-**both** Mac minis, on a base that moves the **FIELD pin** — so for the first
-time in this series the base change edits the mesh substrate this case runs on,
-rather than an additive sibling crate — see
-[_The tenth base change_](#the-tenth-base-change-moves-the-field-pin-and-is-the-first-one-that-edits-the-mesh-this-case-runs-on).
+The committed records are **run 11**: a complete 15-shard sweep on a base whose
+`crates/` delta **rewrites 41 lines of `crates/cfd_boundary`** — see
+[_The eleventh base change_](#the-eleventh-base-change-edits-cfd_boundary-and-the-eleventh-sweep-landed-on-one-mini). Run 11 landed
+**all 15 shards on mini-2**, because mini-1 had no free slot; the two-Mac
+fan-out the goal asks for is run 10, on the previous base, which split 9/6 and
+is bit-identical — see [_On hosts_](#on-hosts--this-paragraph-lives-outside-the-generated-block-on-purpose).
 **Evidence tier:** **analytical** — the asymptotic expansion of the Euler
 equations in the reference Mach number, with bands declared before any run
 
@@ -478,13 +479,14 @@ deliberately not in order of importance: **read 10 and 11 first.**
    Everything that delta does to this benchmark is now measured on `aarch64` and
    moved nothing, which is why the cross-architecture claim is still quoted — but
    it is a claim about two targets at two different bases, and saying so is
-   cheaper than implying otherwise. Re-running it is a FOLLOWUP. **Three further
-   bases have landed since**, so the `aarch64` side is now four bases ahead of
+   cheaper than implying otherwise. Re-running it is a FOLLOWUP. **Four further
+   bases have landed since**, so the `aarch64` side is now five bases ahead of
    the `x86_64` side rather than one; the gap is a merge-order artefact and not a
    disagreement, but it is wider than when this paragraph was first written, and
-   the newest of those bases (run 10) is the one that moves the **FIELD pin**, so
-   the `x86_64` set was built against a different `field_core` as well as a
-   different `cfd_solver`.
+   two of those bases move code under this case — run 10 the **FIELD pin**, run
+   11 `crates/cfd_boundary` — so the `x86_64` set was built against a different
+   `field_core` and a different `cfd_boundary` as well as a different
+   `cfd_solver`.
 
 Membership, references and bands for the whole set are declared in
 [`validation/manifest.toml`](../../validation/manifest.toml);
@@ -496,7 +498,7 @@ Membership, references and bands for the whole set are declared in
 
 ## Measured result
 
-Run on: Elizabeths-Mac-Mini (aarch64-macos), Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 20.3 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
+Run on: Elizabeths-Mac-Mini-2 (aarch64-macos). 15 runs, 128,811 RK3 steps total, 25.1 core-minutes. Every number below was produced by `sweep.py`, which re-evaluates each band from the raw JSONL records independently of the Rust binary's own gate.
 
 **Scope: case 1 only.** Case 2 (the Gresho rotating-vortex ladder) is declared in `gresho.toml` and was **not run** — see [_Case 2 ... WITHHELD_](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld).
 
@@ -508,10 +510,10 @@ Gated row: group `gated`, N = 64, t_final = 1, identical at every Mach number.
 
 | M | dp/p at t=0 | dp/p at t_final | L2 velocity error | Ekin(T)/Ekin(0) | RK3 steps | wall s | host |
 |---|---|---|---|---|---|---|---|
-| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 75.8 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
-| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 21.6 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
-| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 6.5 | Elizabeths-Mac-Mini (aarch64-macos) |
-| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 1.9 | Elizabeths-Mac-Mini (aarch64-macos) |
+| 0.003 | 1.2539e-05 | 1.1300e-05 | 1.1665e-02 | 0.998617 | 25,491 | 79.1 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.01 | 1.3933e-04 | 1.4577e-04 | 1.1488e-02 | 0.998647 | 7,666 | 23.1 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.03 | 1.2539e-03 | 1.2771e-03 | 1.0864e-02 | 0.998623 | 2,573 | 7.8 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
+| 0.1 | 1.3933e-02 | 1.4214e-02 | 9.5587e-03 | 0.998576 | 791 | 2.4 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
 | 0.3 | 1.2539e-01 | 1.2595e-01 | 1.3688e-02 | 0.998740 | 283 | 0.7 | Elizabeths-Mac-Mini-2 (aarch64-macos) |
 
 Wall times are **not** comparable across hosts and were measured under contention from other fleet jobs; they are reported for cost, not performance.
@@ -565,7 +567,8 @@ possible shapes**, and the physics is identical in every one of them:
 | 7 | all 15 shards on **mini-2** again — the committed records; mini-1 was still unhealthy, so a two-Mac fan-out was **not available** for this run and is reported as such rather than claimed | bit-identical to run 6 |
 | 8 | 14 of 15 shards on **mini-2**; mini-1 `BAD` for the third run running, and mini-2 saturated by other agents, so one gated shard never ran at all | **incomplete** — the 14 that ran are bit-identical to run 7's same 14 |
 | 9 | **split**: **8 shards on mini-2** (including the single heaviest, `M = 0.003`, `N = 128`, 773.5 s) and **7 on mini-1**, which came back healthy part-way through the sweep after being `BAD` for runs 6, 7 and 8 | bit-identical to run 7 |
-| 10 | **split**, the committed records: **9 shards on mini-2** and **6 on mini-1**, both minis `OK` at dispatch for the first time in this series — and this time mini-1 took the single heaviest shard (`M = 0.003`, `N = 128`, 773.2 s), the reverse of run 9 | bit-identical to run 9 |
+| 10 | **split**: **9 shards on mini-2** and **6 on mini-1**, both minis `OK` at dispatch for the first time in this series — and this time mini-1 took the single heaviest shard (`M = 0.003`, `N = 128`, 773.2 s), the reverse of run 9 | bit-identical to run 9 |
+| 11 | all 15 shards on **mini-2**, the committed records. Both minis were `OK`, but mini-1 was at `active=5/4` with other agents' jobs throughout and `--host auto` never placed a shard there; the one priming build aimed at mini-1 was SIGTERMed (exit 143) while queueing. **This is a single-host run and is reported as one** — the two-Mac fan-out the goal asks for is run 10, one base earlier and bit-identical | bit-identical to run 10 |
 
 Run 6 is the one that closes this: mini-1 had gone **unhealthy** by then
 (`mac-run --status` reported `BAD  cargo -V failed/hung: timeout`), so the whole
@@ -594,7 +597,7 @@ whose shards were split across both hosts since run 5, and that it agrees with
 the single-host runs field for field.
 
 Placement is **not** cross-architecture evidence on its own — every one of the
-nine reproductions is `aarch64-apple-darwin`. That hole is closed separately,
+ten reproductions is `aarch64-apple-darwin`. That hole is closed separately,
 and only for the gated row, by the `x86_64-linux` run in the
 [next section](#cross-architecture-the-gated-row-reproduces-on-x86_64-linux).
 
@@ -606,7 +609,7 @@ be lost by re-running the harness — which is also why the marker comment says
 
 ### Cross-architecture: the gated row reproduces on `x86_64-linux`
 
-Every one of the nine reproductions above is `aarch64-apple-darwin`, which left a
+Every one of the ten reproductions above is `aarch64-apple-darwin`, which left a
 real hole: the initial condition is built from `sin`/`cos`, which are **not**
 bit-specified across platforms, and the two builds differ in FMA contraction, so
 nothing separated "a property of the scheme" from "a property of the Macs'
@@ -1130,27 +1133,103 @@ or its halo width would be expected to move the last digits even where the
 physics is unchanged. That it did not move them *here* is the measurement, and
 the reason it is worth a section rather than a sentence.
 
+### The eleventh base change edits `cfd_boundary`, and the eleventh sweep landed on one mini
+
+`main` moved an **eleventh** time, to `c9736b6`, 30 commits on from base 10.
+Its `crates/` delta is the second-largest of the eleven and the only one whose
+deletions sit in a crate this benchmark links:
+
+```
+git diff --stat 8b1269a c9736b6 -- crates/
+ crates/cfd_boundary/src/lib.rs                   | 228 +++++++++++++++++++----
+ crates/cfd_output/Cargo.toml                     |   6 +
+ crates/cfd_output/src/movie.rs                   |   6 +
+ crates/cfd_output/src/residual.rs                |   7 +
+ crates/cfd_solver/src/positivity.rs              |   9 +
+ crates/cfd_solver/tests/sod_exact_convergence.rs |  15 ++
+ crates/cfd_solver/tests/time_target_landing.rs   |  12 ++
+ 7 files changed, 242 insertions(+), 41 deletions(-)
+```
+
+All 41 deletions are in `crates/cfd_boundary/src/lib.rs` (+187 / −41), which
+unblocks periodic MPI in the boundary crate. **The argument says it cannot
+matter and the argument is unusually strong here**: this case declares *no
+boundary condition at all* — that is the whole point of choosing a fully
+periodic vortex, set out in
+[_Why there is no boundary condition anywhere in this measurement_](#why-there-is-no-boundary-condition-anywhere-in-this-measurement) —
+and every shard runs on one rank, so neither the boundary dispatch nor the MPI
+path it unblocks is entered. It is measured anyway, for the same reason bases
+3-6 were: the argument is about the code, and the record is about the numbers.
+
+```
+examples/bench_low_mach/rerun_compare.py <run-10 records>
+
+compared 240 scalar fields and 15 ke_history series over 15 matched records
+excluded as volatile: wall_s, host
+hosts  old: Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2
+hosts  new: Elizabeths-Mac-Mini-2
+core-minutes  old: 20.3   new: 25.1
+
+VERDICT: every compared field is bit-identical
+```
+
+`plots/asymptotic.png` (MD5 `c148c5f7d59975ea1631241fa9688b2c`) and
+`results/gate.log` (MD5 `6f3093ce6ffd3ce8d0dc7d6ad3d10b3f`) came back
+**byte-identical for the fourth base running**, and the independent re-gate
+printed `q = 2.0169` in `[1.8, 2.2]`, `s = +0.0112`, worst
+`L2 = 1.3688e-02` and `OVERALL: PASS`. 15 of 15 shards, one dispatch, every
+shard on a Mac (`shards: 15 on a Mac, 0 local`), 0 truncated, 128,811 RK3
+steps. `cargo test --release --workspace` on this base, on mini-2:
+**229 passed, 0 failed, 3 ignored**.
+
+**Two things about run 11 that are worse than run 10, and are reported rather
+than smoothed over.** First, **it is a single-host run**: all 15 shards went to
+mini-2 because mini-1 sat at `active=5/4` with other agents' jobs for the whole
+dispatch and `--host auto` never placed a shard there — the priming build aimed
+at mini-1 was SIGTERMed (exit 143) while still queueing for a slot. The
+two-Mac fan-out this goal asks for is **run 10**, one base earlier and
+bit-identical; placement across all three shapes is covered by the series, not
+by this run. Second, **25.1 core-minutes against run 10's 20.3** for identical
+work: the heaviest shard (`M = 0.003`, `N = 128`) took 903.2 s here against
+773.2 s there, under four other agents' jobs on the same mini. That is
+contention, which is exactly why `wall_s` is excluded from the comparison and
+why no performance claim is made anywhere in this benchmark.
+
+**This is where the series stops, by decision.** `main` has not stopped
+moving — it moved 30 commits under this branch while run 10 was being written
+up. Ten reproductions now span a `cfd_solver` edit, a new flux scheme in
+`cfd_riemann`, a FIELD substrate bump that rewrote `field_core`'s uniform mesh
+and halo, and a `cfd_boundary` rewrite, and not one of them moved a digit of
+the physics. A twelfth merge is a merge-order question for whoever lands this
+branch, not a measurement anyone should expect to learn from.
+
 ## Reproduction, and what was corrected after the first run
 
-Reproduced end-to-end **nine times on nine different bases**, and the physics
+Reproduced end-to-end **ten times on ten different bases**, and the physics
 has not moved once. A **ninth** dispatch, on the eighth base, **did not
 complete** — 14 of 15 shards across two dispatches, the missing one in the gated
 row, so no verdict is claimed from it; it has
 [its own section](#the-eighth-base-change-could-not-reach-the-solver-and-the-eighth-sweep-did-not-finish--both-are-recorded)
-and is **not** counted among the nine. (So the run numbers and the reproduction
-count part company at run 8: there have been ten dispatches and nine
+and is **not** counted among the ten. (So the run numbers and the reproduction
+count part company at run 8: there have been eleven dispatches and ten
 reproductions.) Every re-run was forced by the base changing under the
-branch — `main` moved ten times during this work, because other agents were
-landing into the same repo — and none was done for reassurance. Three of the ten
-bases carry executable changes to code this benchmark compiles against:
+branch — `main` moved eleven times during this work, because other agents were
+landing into the same repo — and none was done for reassurance. Four of the
+eleven bases carry executable changes to code this benchmark compiles against:
 base 7, which edits `crates/cfd_solver`; base 9, which adds a **new flux
-scheme** to `crates/cfd_riemann`; and base 10, which moves the **FIELD pin**
-and so edits `field_core`'s own structured mesh and halo exchange. Each has its
-own section —
+scheme** to `crates/cfd_riemann`; base 10, which moves the **FIELD pin**
+and so edits `field_core`'s own structured mesh and halo exchange; and base 11,
+which **rewrites** 41 lines of `crates/cfd_boundary`. Each has its own
+section —
 [run 7](#the-merge-prediction-was-tested-and-it-held--run-7-on-a-base-that-does-touch-the-solver),
 [run 9](#the-ninth-base-change-adds-a-flux-scheme-and-the-ninth-sweep-completed-on-both-minis),
-[run 10](#the-tenth-base-change-moves-the-field-pin-and-is-the-first-one-that-edits-the-mesh-this-case-runs-on)
+[run 10](#the-tenth-base-change-moves-the-field-pin-and-is-the-first-one-that-edits-the-mesh-this-case-runs-on),
+[run 11](#the-eleventh-base-change-edits-cfd_boundary-and-the-eleventh-sweep-landed-on-one-mini)
 — and between them they settle the question bases 3-6 and 8 could only narrow.
+**The series stops here by decision, not because `main` stopped moving.** Ten
+reproductions across a solver edit, a new flux scheme, a FIELD substrate bump
+and a boundary-condition rewrite have not moved a digit; a twelfth merge would
+be a merge-order question for the reviewer, not a new measurement.
 
 | run | base it was measured on | core-minutes | physics |
 |---|---|---|---|
@@ -1160,10 +1239,11 @@ own section —
 | 4 | `origin/main` `3d62e40` (adds `cfd_output::movie`, `bench_billig_standoff`, `bench_sedov_blast`, `bench_oblique_shock`, and makes `field_amr` a non-optional dependency) | 20.1 | bit-identical to run 3 |
 | 5 | `origin/main` `d642334` (adds a whole new crate, `crates/cfd_steady`, plus `bench_riemann_suite` and `bench_local_time_stepping`) | 19.2 | bit-identical to run 4 |
 | 6 | `origin/main` `3e393b6` (adds `bench_stokes_first`'s noise-floor re-gate and its `x86_64` cross-check harness) | 17.1 | bit-identical to run 5 |
-| 7 | `origin/main` `10ed87a` — **the base this branch ships on, and the records committed here**. The only base change that **touches `crates/cfd_solver`**: it deletes `SolverConfig::muscl`, adds `deny_unknown_fields` and an opt-in `time_target` module, and rewrites loops into iterator form | 20.1 | bit-identical to run 6 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`) |
+| 7 | `origin/main` `10ed87a` — stale since run 9; this row carried the "records committed here" marker when run 7 was the tip. The only base change that **touches `crates/cfd_solver`**: it deletes `SolverConfig::muscl`, adds `deny_unknown_fields` and an opt-in `time_target` module, and rewrites loops into iterator form | 20.1 | bit-identical to run 6 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`) |
 | 8 | `origin/main` `9d2bc18` (adds `bench_amr_interface_order`; the entire `crates/` delta is a 13-line doc comment) | 23.4 for 14 of 15 | **INCOMPLETE — not a reproduction.** 14 of 15 shards landed, across two dispatches, and are bit-identical to run 7's same 14 (224 scalar fields + 14 `ke_history` series); `gated, M = 0.01, N = 64` never got a Mac slot in ~55 min of trying, so `sweep.py` refused the fit and no verdict is claimed |
 | 9 | `origin/main` `b502219`. Adds `crates/cfd_riemann/src/ausm.rs` (AUSM⁺-up, Liou 2006) with `FluxPlugin::ausm_plus_up` / `MusclPlugin::ausm_plus_up`, and a convergence module in `cfd_diag`: the only base whose delta adds a **flux scheme** to the crate this benchmark's flux comes from | 20.7 | bit-identical to run 7 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`); 15 of 15 shards, one dispatch, split 8/7 across both minis |
-| 10 | `origin/main` `8b1269a` — **the base this branch ships on, and the records committed here**. Its `dev_field_efvm` delta is 3 files (root `README.md`, `Cargo.toml`, `Cargo.lock`) and no `crates/` change at all, but the lock move carries the **FIELD pin** `8732e02` → `2d9e56c8`, which is **+6,268 / −204 lines across FIELD's own `crates/*/src/`** — including `field_core/src/uniform.rs` (+2,281), the structured mesh this case runs on, and `field_core/src/halo.rs` (+727), its periodic halo exchange. The first base change in this series that is **not** additive and **not** confined to `dev_field_efvm` | 20.3 | bit-identical to run 9 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`); 15 of 15 shards, one dispatch, split 9/6 across both minis |
+| 10 | `origin/main` `8b1269a`. Its `dev_field_efvm` delta is 3 files (root `README.md`, `Cargo.toml`, `Cargo.lock`) and no `crates/` change at all, but the lock move carries the **FIELD pin** `8732e02` → `2d9e56c8`, which is **+6,268 / −204 lines across FIELD's own `crates/*/src/`** — including `field_core/src/uniform.rs` (+2,281), the structured mesh this case runs on, and `field_core/src/halo.rs` (+727), its periodic halo exchange. The first base change in this series that is **not** additive and **not** confined to `dev_field_efvm` | 20.3 | bit-identical to run 9 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`); 15 of 15 shards, one dispatch, split 9/6 across both minis |
+| 11 | `origin/main` `c9736b6` — **the base this branch ships on, and the records committed here**. Its `crates/` delta is **+242 / −41** over 7 files, and unlike bases 3-6, 9 and 10 the deletions are concentrated in one place this benchmark compiles against: `crates/cfd_boundary/src/lib.rs`, **+187 / −41**, which unblocks periodic MPI. This case has no boundary condition at all (see [_Why there is no BC_](#why-there-is-no-boundary-condition-anywhere-in-this-measurement)) and runs on one rank, so it cannot reach the new path — argued, then measured anyway | 25.1 | bit-identical to run 10 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`); 15 of 15 shards, one dispatch, **all on mini-2** |
 
 ### The sixth base change was predicted not to move anything, and then measured anyway
 
