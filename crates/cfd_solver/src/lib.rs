@@ -1148,6 +1148,19 @@ impl<M: FvMesh> FluxPlugin<M> {
     pub fn hllc() -> Self {
         Self { flux: Arc::new(cfd_riemann::Hllc), _marker: PhantomData }
     }
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006) with Liou's cut-off Mach number
+    /// `m_co` — for an external flow, the free-stream Mach number. `m_co = 1`
+    /// is the AUSM+ limit (`f_a = 1`); a smaller value turns on the low-Mach
+    /// rescaling of the pressure/velocity diffusion terms.
+    ///
+    /// # Panics
+    /// If `m_co` is outside `(0, 1]` — see [`cfd_riemann::AusmPlusUp`].
+    pub fn ausm_plus_up(m_co: f64) -> Self {
+        Self {
+            flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
+            _marker: PhantomData,
+        }
+    }
 }
 
 impl<M: FvMesh> Plugin for FluxPlugin<M> {
@@ -1184,6 +1197,15 @@ impl<M: CartesianMesh> MusclPlugin<M> {
     }
     pub fn hllc() -> Self {
         Self { flux: Arc::new(cfd_riemann::Hllc), limiter: SlopeLimiter::default(), _marker: PhantomData }
+    }
+    /// MUSCL reconstruction on top of AUSM+-up (Liou 2006). `m_co` is Liou's
+    /// cut-off Mach number; see [`FluxPlugin::ausm_plus_up`].
+    pub fn ausm_plus_up(m_co: f64) -> Self {
+        Self {
+            flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
+            limiter: SlopeLimiter::default(),
+            _marker: PhantomData,
+        }
     }
     /// Select the slope limiter (default [`SlopeLimiter::Minmod`]). Use
     /// [`SlopeLimiter::MonotonizedCentral`] for full 2nd-order accuracy on smooth
