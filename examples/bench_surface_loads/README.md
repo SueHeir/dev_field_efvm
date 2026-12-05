@@ -172,6 +172,30 @@ elizabeth-hpc (`x86_64-unknown-linux-gnu`, release, via `qsub -q build`); the
 `cfd` ladder ran on mini-1/mini-2 (`aarch64-apple-darwin`, release, via
 `mac-run`), host recorded per case in `out/cfd_ny*.csv`.
 
+**Re-verified after merging `origin/main` on 2026-12-05** (the merge brought in
+AUSM+-up, the `cfd_diag` convergence helper, the per-bench registry, and 99
+other commits). The merged tree builds (`cargo build --release --workspace`),
+`cfd_surface` + `cfd_erosion` pass 23 unit tests, and every gated number in
+§4.0–4.2 reproduced to **all printed digits** — the committed CSVs in `out/`
+came back byte-identical, which is why this section's numbers are unchanged.
+The merge's one build break was in this example and not in either crate:
+`SolverConfig` lost its `muscl: bool`, which main removed because it was read
+nowhere (so a `config.toml` asking for MUSCL silently got first order).
+Dropping it changes nothing here — second-order reconstruction has always come
+from `MusclPlugin::hllc().with_limiter(MonotonizedCentral)` in the setup above,
+which registers `muscl_flux_system` unconditionally.
+
+The `cfd` ladder was **not** re-run after the merge — it is hours of wall clock
+(§5.1) and both Mac minis were occupied by other fleet jobs — so §4.3's numbers
+are from the pre-merge tree. That is stated rather than papered over, but the
+merge's `cfd_solver` diff was read line by line and contains nothing numerical:
+the dead `muscl` field removed, two `iter_mut().enumerate()` refactors of the
+gradient loops that are semantically identical to the index loops they replace,
+an `#[allow(clippy::neg_cmp_op_on_partial_ord)]` plus a comment on the
+positivity tripwire, a new `ausm_plus_up` constructor this benchmark does not
+call, and test additions. So §4.3 is expected to be unchanged; it has not been
+re-measured, and only a re-run would establish that.
+
 ### 4.0 `ode` — the ODE solve, PASS
 
 ```
@@ -486,6 +510,46 @@ The point generalises: the `ode` case exists because a benchmark whose reference
 is computed by the same binary needs its reference checked first.
 
 ---
+
+## 6a. How this bench is registered, and why `examples/VALIDATION.md` has no row yet
+
+`main` replaced the hand-maintained `examples/VALIDATION.md` with a generated
+index: each benchmark owns a `bench.toml` fragment in its own directory, and
+`tools/registry.py index` assembles the table, **reading every number out of
+that benchmark's own committed result file at generate time** rather than
+letting a fragment quote one. `bench_surface_loads/bench.toml` is written that
+way — it names `results.json` and a JSON path per value, beside the band path
+the gate recorded next to it — and `results.json` is committed with this PR so
+the fragment points at evidence the tree actually contains.
+
+The fragment resolves and renders a **PASS** row (verified by driving
+`registry.py`'s own `load_manifest` / `load_fragments` / `row_text` against it):
+
+```
+PASS — probe tau_w observed order 0.999 / 2.948 / 2.839 for the 1/2/3-sample
+wall fit (bands >= 0.90 / 1.80 / 2.60, the formal orders), finest-grid 2-sample
+error 7.226e-8 (band < 5e-7), negative control 1.364e-1 ... erosion Mdot order
+2.001 (n=1) and 2.003 (n=2) (band >= 1.80) ... Roberts balance identical to
+DIGGEM(n=1, C=2/alpha u) to 0.000e0; ode f''(0) = 1.232587656888 vs published
+1.232588, |diff| 3.431e-7 (band 1e-6); handoff 32 stations round-tripped.
+```
+
+`examples/VALIDATION.md` is nevertheless **not regenerated in this PR**, because
+`tools/registry.py` currently refuses to write anything on `origin/main` itself
+— it is all-or-nothing by design ("Nothing was written... The index never
+invents a number"), and two fragments unrelated to this benchmark are broken:
+
+* `examples/bench_prandtl_meyer/` has **no `bench.toml` at all**, which is fatal
+  (`is a benchmark with no bench.toml registry fragment`);
+* `examples/bench_stokes_first/bench.toml` quotes `'70 of 71'`, a string its own
+  README no longer contains.
+
+Both reproduce on a clean `git archive origin/main` checkout with main's own
+`tools/registry.py`, so they are **pre-existing on main and not caused by this
+branch**. Fixing another benchmark's fragment is out of scope here; two
+FOLLOWUPs propose it. This bench's row appears the moment the index can
+generate again, with no further edit to this directory — which is exactly the
+property the per-bench registry was built for.
 
 ## 7. Files
 
