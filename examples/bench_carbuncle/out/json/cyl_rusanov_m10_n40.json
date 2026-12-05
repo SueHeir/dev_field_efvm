@@ -7,7 +7,7 @@
   "verdict": "PASS",
   "grade": 2,
   "stop_reason": "steps_complete",
-  "wall_seconds": 21.847,
+  "wall_seconds": 19.815,
   "max_seconds": 1200,
   "steps_requested": 12000,
   "steps_done": 12000,

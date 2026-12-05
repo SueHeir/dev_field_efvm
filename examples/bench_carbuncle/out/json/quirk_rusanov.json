@@ -4,7 +4,7 @@
   "flux_key": "rusanov",
   "verdict": "PASS",
   "stop_reason": "steps_complete",
-  "wall_seconds": 18.227,
+  "wall_seconds": 20.927,
   "max_seconds": 1200,
   "steps_requested": 2000,
   "steps_done": 2000,

@@ -7,7 +7,7 @@
   "verdict": "FAIL",
   "grade": 0,
   "stop_reason": "steps_complete",
-  "wall_seconds": 23.649,
+  "wall_seconds": 24.163,
   "max_seconds": 1200,
   "steps_requested": 12000,
   "steps_done": 12000,

@@ -4,7 +4,7 @@
   "flux_key": "hllc_textbook",
   "verdict": "FAIL",
   "stop_reason": "steps_complete",
-  "wall_seconds": 19.021,
+  "wall_seconds": 19.205,
   "max_seconds": 1200,
   "steps_requested": 2000,
   "steps_done": 2000,
@@ -20,7 +20,7 @@
   "dmax_front_x": 452.100000,
   "nonphysical_at": null,
   "gate_frozen": false,
-  "host": "Elizabeths-Mac-Mini",
+  "host": "Elizabeths-Mac-Mini-2",
   "target": "arm64-darwin",
   "series": [
     {"step": 25, "x_shock": 10.000000, "front_spread": 0.000000, "dev_p": 1.915342550e-7, "dev_rho": 1.535481270e-7},

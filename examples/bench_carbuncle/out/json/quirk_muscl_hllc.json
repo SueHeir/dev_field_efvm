@@ -4,7 +4,7 @@
   "flux_key": "muscl_hllc",
   "verdict": "FAIL",
   "stop_reason": "steps_complete",
-  "wall_seconds": 29.646,
+  "wall_seconds": 31.281,
   "max_seconds": 1200,
   "steps_requested": 2000,
   "steps_done": 2000,

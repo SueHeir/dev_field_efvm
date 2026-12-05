@@ -4,7 +4,7 @@
   "flux_key": "hllc",
   "verdict": "FAIL",
   "stop_reason": "steps_complete",
-  "wall_seconds": 23.924,
+  "wall_seconds": 24.442,
   "max_seconds": 1200,
   "steps_requested": 2000,
   "steps_done": 2000,
