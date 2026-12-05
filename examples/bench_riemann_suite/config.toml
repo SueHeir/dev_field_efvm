@@ -89,33 +89,94 @@ n_anchor = 100
 # with rho_i^exact the CELL AVERAGE of the exact solution over cell i at the
 # achieved final time.
 #
-# The band is written in units of the exact solution's own density range
-# Dr = max_D rho^exact - min_D rho^exact at t_out, so one constant transfers
-# across tests whose density scales differ by 25x. Dr is a property of the
-# ANALYTIC solution, so using it is not fitting to a numerical result.
+# ── WHY THIS BAND WAS RE-DERIVED (2026-12-05) ──────────────────────────────
 #
-# First order: a Godunov-type scheme's L1 error on a solution containing a
-# linearly degenerate contact is dominated by contact smearing. The smeared
-# region is O(sqrt(N)) cells wide with amplitude at most Dr, so
-#     eps <= k * Dr * N^(-1/2),   k = O(1).
-# k is NOT fitted here. It is inherited from the band already committed in
-# crates/cfd_solver/tests/sod_exact_convergence.rs, which gates Sod's
-# first-order HLLC L1 error at 0.25 * N^(-1/2) absolute. At Sod's Dr = 0.875
-# that is k = 0.286; rounded up to 0.30 and re-expressed in Dr units it is the
-# band below. Transferring an existing committed constant is the whole point.
-first_order_k = 0.30
-first_order_exponent = 0.5
+# The band committed before this one was a single dimensionless constant
+# k = 0.30 in units of each test's own exact density range Dr:
+#
+#     eps <= 0.30 * Dr * N^(-1/2)                      [SUPERSEDED]
+#
+# with k inherited from the 0.25 * N^(-1/2) band already committed in
+# crates/cfd_solver/tests/sod_exact_convergence.rs. That prediction was
+# FALSIFIED by its own first run: 15 of 20 first-order cases exceeded it, and
+# the constant the cases actually needed spanned k = 0.114 (sod, N = 800) to
+# 0.460 (lax, N = 200) -- a factor of 4. Dr is the wrong normalisation, because
+# the L1 error is not one feature of amplitude Dr: it is the SUM over the
+# features of the exact solution of each feature's own amplitude times its own
+# smear width, and those features smear at DIFFERENT RATES. A constant in Dr
+# units cannot hold across tests whose feature mix differs (sod's contact jump
+# is 0.18 of Dr, lax's is 1.00, the symmetric 123 problem's is exactly 0).
+#
+# ── THE REPLACEMENT, PER TEST, FROM THE FEATURES OF THE EXACT SOLUTION ─────
+#
+# A first-order Godunov scheme's L1 density error is bounded by
+#
+#     integral |rho - rho^exact| dx  <=  k1 * A(test, N)
+#
+#     A(test, N) = sum over the features of the exact solution of
+#                  (that feature's amplitude) x (that feature's smear width)
+#
+# with three feature classes, each with its own width law. Every quantity in
+# A is a property of the ANALYTIC solution and of the mesh; nothing in it is
+# measured from a run. The decomposition is cfd_riemann::exact::features and
+# cfd_riemann::exact::SmearModel, which is where the algebra lives.
+#
+#   CONTACT -- linearly degenerate, purely advected, so numerical viscosity
+#     smears it diffusively. First-order upwinding at Courant number
+#     sigma = cfl*|u*|/s_max has nu = 0.5*|u*|*dx*(1-sigma) (the classical
+#     modified-equation result). A step diffused by nu for time t becomes an
+#     erf profile whose L1 deviation from the step is EXACTLY
+#     jump * 2*sqrt(nu*t/pi) -- that 2/sqrt(pi) is the integral
+#     2*int_0^inf (1/2)erfc(z) dz written out, not a fitted constant. So
+#         contact term = |rho*_R - rho*_L| * 2*sqrt(nu t/pi)   ~ N^(-1/2).
+#
+#   SHOCK -- nonlinearly compressive: self-steepening defeats numerical
+#     diffusion and the captured profile stays a FIXED number of cells wide
+#     however fine the mesh. So
+#         shock term = |drho_shock| * smear_shock_cells * dx   ~ N^(-1).
+#
+#   RAREFACTION FAN -- smooth inside, but its HEAD is a kink (a derivative
+#     discontinuity), and the self-similar expansion carries the diffusion of
+#     that kink across the whole fan. Smearing the head over the same diffusion
+#     length l displaces the density there by |drho/dx|_head * l, and that
+#     displacement occupies the fan's own width W_fan:
+#         fan term = |drho/dx|_head * l * W_fan                ~ N^(-1/2).
+#     |drho/dx|_head = 2*rho_K/((gamma+1)*a_K)/t is closed-form (differentiate
+#     Toro's fan sampler at its head); cfd_riemann asserts it against a finite
+#     difference of the sampler so the two cannot drift apart.
+#
+#     THIS TERM WAS IDENTIFIED FROM A DIAGNOSTIC, AND THAT IS ON THE RECORD.
+#     The first version of this re-derivation treated a fan as a smooth profile
+#     with an O(dx) error, which predicts N^(-1) for the 123 problem. The 123
+#     problem's measured L1 order is 0.548, so that model was wrong. Binning
+#     |rho - rho^exact| across the committed 123 run showed why: 76% of the
+#     error sits in the two fans with the single worst cells AT THE FAN HEADS,
+#     and the distorted region's ABSOLUTE width does not shrink with refinement
+#     (70 cells at N = 800 covering the same 0.088 of domain as 9 cells at
+#     N = 100). That is a head-kink distortion carried over a fixed width, i.e.
+#     the law above. The diagnostic chose the FORM of the term from the physics
+#     it revealed; it did not set its constant, which is 1.
+#
+# k1 = 1. The only free number in the whole band is set to unity: every
+# test-to-test and resolution-to-resolution variation is carried by A. This is
+# a BOUND (each term drops O(1) geometry), not a prediction, so ratios below 1
+# are expected and are reported per case.
+first_order_k = 1.0
+# Cells a captured shock occupies at first order. Two: a Godunov shock is
+# smeared across the one or two interior cells the flux cannot resolve. Also
+# the number the plateau gate trims at a shock-bounded star state.
+smear_shock_cells = 2.0
 #
 # MUSCL: a second-order TVD scheme is NOT guaranteed to beat first order on the
 # coarsest grid (minmod clips hard at a 1:8 density jump resolved by a handful
 # of cells), but it must converge faster. So the MUSCL band starts EQUAL to the
 # first-order band at N = n_anchor and then tightens at the second-order-TVD
 # contact rate 2/3:
-#     eps <= k * Dr * N0^(-1/2) * (N/N0)^(-2/3)
+#     eps <= muscl_k * A(test, n_anchor) * (N/n_anchor)^(-2/3)
 # The 2/3 exponent is the classical L1 rate of a second-order TVD scheme at a
-# contact; it is a theoretical rate, not a fit.
-muscl_k = 0.30
-muscl_anchor_exponent = 0.5
+# contact; it is a theoretical rate, not a fit. This is the SAME construction
+# the superseded band used -- only A has replaced k*Dr*N^(-1/2) underneath it.
+muscl_k = 1.0
 muscl_exponent = 0.6666666666666666
 #
 # (2) MONOTONE REFINEMENT. eps must fall at every doubling. A scheme whose error
@@ -143,6 +204,63 @@ require_positivity = true
 # the scored domain, so the transmissive x-ends never touch the scored interior.
 # Asserted per test before the run; a violation is a bad test definition.
 wave_containment_margin = 0.02
+#
+# (6) STAR-STATE / PLATEAU GATE.  NEW 2026-12-05, declared before its first run.
+#
+# WHY. The 123 / double-rarefaction test was gated on L1, monotone refinement
+# and positivity ONLY, and the suite's own negative control showed that its L1
+# band does not reject a gamma = 1.6 reference. Its exact solution contains no
+# shock, so the shock-position gate -- the sharp one -- does not apply to it
+# either. No declared gate on that test could catch an EOS or star-state error:
+# a self-consistent check posing as validation. This gate closes that.
+#
+# WHAT. Between its bounding waves the exact solution is EXACTLY CONSTANT at
+# (rho*_K, p*, u*), on each side of the contact. On each such window, trimmed
+# by the analytic smear width of the waves that bound it plus
+# star_plateau_trim_cells cells of placement allowance, the run's cell-mean
+# rho, p and u must satisfy
+#
+#     |mean(rho) - rho*_K| / |rho*_K|  <=  B
+#     |mean(p)   - p*|     / |p*|      <=  B
+#     |mean(u)   - u*|     / s_max     <=  B
+#
+#     B = star_plateau_k * (widest bounding smear width) / (window full width)
+#
+# which is the same physics as the L1 band read the other way round: what a
+# scheme can get wrong about a plateau is set by how much of the plateau its
+# bounding waves have eaten. B is per test and per resolution and is entirely
+# analytic. u is scaled by the maximum wave speed rather than by u*, because
+# u* is exactly zero on the symmetric 123 problem.
+#
+# When the contact carries no density jump (the symmetric case) the two windows
+# are one, which is what makes the gate usable on the 123 problem at all: its
+# whole plateau is 0.1045 wide, about ten cells at N = 100.
+require_star_plateau = true
+star_plateau_k = 1.0
+star_plateau_trim_cells = 1.0
+# A window narrower than this many cells after trimming is reported UNRESOLVED
+# and scored on nothing -- an average over two cells is not a plateau
+# measurement. That is a property of the ANALYTIC geometry and the mesh, so it
+# is known before any run, and the exact number of such windows is declared
+# below. The gate FAILS if the count does not match, so the unresolved set can
+# never quietly grow to swallow a failing case.
+star_plateau_min_cells = 4
+# Computed from the analytic geometry alone (see README "Which plateau windows
+# exist"): toro2_123 at N = 100 (plateau 10.4 cells, both fan-tail smears eat
+# it) and toro3_strong_shock's right star state at N = 100 and N = 200 (0.047
+# wide, bounded by the contact's own diffusive smear), for each of the two
+# schemes: 3 x 2 = 6.
+star_plateau_unresolved_windows = 6
+# Each test below also DECLARES its exact star state (p*, u*, rho*_L, rho*_R) to
+# the digits the exact solver produced when this band was written. The gate
+# asserts the solver still reproduces every one of them to this relative
+# tolerance before any verdict is read. That is not a check on the physics -- it
+# is a tripwire on the REFERENCE: if a future edit to cfd_riemann::exact moves
+# p* for any test, the suite says so instead of quietly re-scoring everything
+# against a new reference. The published-digit check (star_p_published, from
+# Toro's own table where a secondary source quotes it) is the separate, weaker,
+# primary-source contact and is kept.
+star_state_declared_rtol = 1.0e-9
 
 # ─── The tests ──────────────────────────────────────────────────────────────
 # Each is a 1-D Riemann problem on [domain_lo, domain_hi] with a diaphragm at
@@ -172,6 +290,12 @@ star_published_source = "digits quoted out of Toro Table 4.1/4.3 by hpc-maths/sa
 # end on its own, before the matrix, and every other case is sized from its
 # measured per-step cost.
 timing_anchor = true
+# DECLARED EXACT STAR STATE (see band.star_state_declared_rtol).
+# Rounds to Toro's published p* = 0.30313 and u* = 0.92745 (see star_p_published below).
+star_p_exact = 0.30313017805
+star_u_exact = 0.92745262005
+star_rho_l_exact = 0.42631942818
+star_rho_r_exact = 0.26557371171
 
 [[tests]]
 key = "lax"
@@ -200,6 +324,12 @@ domain_hi = 1.0
 # Toro test number it does not have.
 source = "Lax1954; data as tabulated by Liska & Wendroff 2003 Table 4"
 t_out_attestation = "UNVERIFIED IN THIS RUN. t = 0.16 at x0 = 0.5 is the value this benchmark declares; Liska & Wendroff's PDF (www-troja.fjfi.cvut.cz) refused the connection, so no source was read for it here. Treat the TIME as unconfirmed. The gate is unaffected: the exact solution is evaluated at the achieved time, and the wave-containment check below confirms every wave is inside the scored domain at it."
+# DECLARED EXACT STAR STATE (see band.star_state_declared_rtol).
+# No published star state: Lax's problem is not one of Toro's numbered tests.
+star_p_exact = 2.4660979192
+star_u_exact = 1.5287230266
+star_rho_l_exact = 0.34456847419
+star_rho_r_exact = 1.304084532
 
 [[tests]]
 key = "toro2_123"
@@ -225,6 +355,12 @@ source = "Toro2009 Table 4.1 Test 2; Einfeldt et al. 1991"
 t_out_attestation = "CONTESTED. 0.15 is declared here; Mackey's table (citing Toro 1999 p.225) gives 0.14 and Hermes-3 (citing Walker 2012) gives 0.6 on a length-5 domain. All three are self-consistent problems; only comparability with a published figure is at stake, and this benchmark compares against the analytic solution at its own achieved time."
 star_p_published = 0.00189
 star_published_source = "digit quoted out of Toro Table 4.1/4.3 by hpc-maths/samurai-euler euler/init/double_rarefaction.hpp"
+# DECLARED EXACT STAR STATE (see band.star_state_declared_rtol).
+# p* rounds to Toro's published 0.00189. u* is exactly zero and rho*_L = rho*_R to the last bit, because the data is mirror-symmetric -- which is why the plateau gate measures ONE merged window here. The plateau density 2.185e-2 and p* 1.894e-3 are two orders below the data: this is the near-vacuum state the gate exists to measure.
+star_p_exact = 0.00189387342
+star_u_exact = 0.0
+star_rho_l_exact = 0.0218521182068
+star_rho_r_exact = 0.0218521182068
 
 [[tests]]
 key = "toro3_strong_shock"
@@ -245,6 +381,12 @@ domain_hi = 1.0
 # (gamma+1)/(gamma-1) = 6) and a left rarefaction.
 source = "Toro2009 Table 4.1 Test 3"
 t_out_attestation = "0.012 at x0 = 0.5 is confirmed by Mackey's shock-tube table citing Toro 1999 p.225. Hermes-3 gives 0.04 (no x0, different domain)."
+# DECLARED EXACT STAR STATE (see band.star_state_declared_rtol).
+# No published star state found in any secondary source.
+star_p_exact = 460.89378749
+star_u_exact = 19.597451389
+star_rho_l_exact = 0.57506229848
+star_rho_r_exact = 5.9992407048
 
 [[tests]]
 key = "toro4_two_shock"
@@ -264,3 +406,9 @@ domain_hi = 1.0
 # case in the suite for a conserved-variable limiter.
 source = "Toro2009 Table 4.1 Test 4"
 t_out_attestation = "0.035 at x0 = 0.4 is confirmed by Tiam Kapen & Tchuen 2014 (J. Comput. Methods Phys. 2014:827034), whose figure caption reads 'test 4 with x0 = 0.4 at t = 0.035'. Mackey gives 0.05 at x0 = 0.3; Hermes-3 gives 0.15. Contested, and declared here as the Kapen value."
+# DECLARED EXACT STAR STATE (see band.star_state_declared_rtol).
+# No published star state found in any secondary source.
+star_p_exact = 1691.6469554
+star_u_exact = 8.6897744116
+star_rho_l_exact = 14.282349952
+star_rho_r_exact = 31.042601642

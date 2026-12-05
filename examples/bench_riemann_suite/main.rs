@@ -5,10 +5,12 @@
 //! Riemann solution (Toro, *Riemann Solvers and Numerical Methods for Fluid
 //! Dynamics*, 3rd ed. 2009, Ch. 4), evaluated as a cell average at the time the
 //! run actually reached. It shares no flux, EOS-evaluation, reconstruction or
-//! time-integration path with the solver under test. The exact solver itself is
-//! the one already in `crates/cfd_solver/tests/sod_exact_convergence.rs`,
-//! copied into `exact.rs` with provenance and generalised from Sod's hard-coded
-//! constants to an arbitrary state pair — see that file's header.
+//! time-integration path with the solver under test. The exact solver itself
+//! lives in `crates/cfd_riemann/src/exact.rs` (promoted there from this
+//! example, which is where it was generalised from
+//! `crates/cfd_solver/tests/sod_exact_convergence.rs`); see that module's
+//! header for the provenance and for the analytic feature decomposition the
+//! per-test L1 band and the plateau gate are built from.
 //!
 //! Three modes:
 //!
@@ -52,8 +54,7 @@ use cfd_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
 use toml::Value;
 
-mod exact;
-use exact::{RiemannProblem, State, WaveKind};
+use cfd_riemann::exact::{self, FeatureKind, RiemannProblem, SmearModel, State, WaveKind};
 
 // ─── Scheme ─────────────────────────────────────────────────────────────────
 
@@ -182,6 +183,10 @@ struct TestCase {
     source: String,
     star_p_published: Option<f64>,
     star_u_published: Option<f64>,
+    /// The exact star state DECLARED in the config, to the digits the exact
+    /// solver produced when the bands were written. A tripwire on the
+    /// reference, checked before any verdict is read.
+    star_declared: (f64, f64, f64, f64),
     timing_anchor: bool,
 }
 
@@ -221,6 +226,12 @@ impl TestCase {
             source: s("source"),
             star_p_published: opt_f("star_p_published"),
             star_u_published: opt_f("star_u_published"),
+            star_declared: (
+                f("star_p_exact"),
+                f("star_u_exact"),
+                f("star_rho_l_exact"),
+                f("star_rho_r_exact"),
+            ),
             timing_anchor: v
                 .get("timing_anchor")
                 .and_then(|x| x.as_bool())
@@ -611,6 +622,10 @@ struct Loaded {
     violation: Option<String>,
     x: Vec<f64>,
     rho: Vec<f64>,
+    /// Needed by the star-state/plateau gate, which compares the run's plateau
+    /// pressure and velocity against `p*` and `u*`, not only its density.
+    u: Vec<f64>,
+    p: Vec<f64>,
     host: String,
 }
 
@@ -665,6 +680,8 @@ fn load_case(dir: &Path, test: &str, scheme: &str, n: usize) -> Option<Loaded> {
         host: scalar(&src, "host").unwrap_or_default(),
         x: array(&src, "x")?,
         rho: array(&src, "rho")?,
+        u: array(&src, "u")?,
+        p: array(&src, "p")?,
     })
 }
 
@@ -797,10 +814,17 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
         .map(|s| Scheme::parse(s).expect("unknown scheme"))
         .collect();
     let k1 = cfg.f("band.first_order_k");
-    let e1 = cfg.f("band.first_order_exponent");
     let km = cfg.f("band.muscl_k");
-    let em_anchor = cfg.f("band.muscl_anchor_exponent");
     let em = cfg.f("band.muscl_exponent");
+    let smear = SmearModel {
+        cfl: cfg.f("run.cfl"),
+        shock_cells: cfg.f("band.smear_shock_cells"),
+    };
+    let decl_rtol = cfg.f("band.star_state_declared_rtol");
+    let plat_k = cfg.f("band.star_plateau_k");
+    let plat_trim = cfg.f("band.star_plateau_trim_cells");
+    let plat_min_cells = cfg.i("band.star_plateau_min_cells");
+    let plat_unresolved_declared = cfg.i("band.star_plateau_unresolved_windows");
     let shock_cells = cfg.f("band.shock_position_cells");
     let search_cells = cfg.f("band.shock_search_cells");
     let margin = cfg.f("band.wave_containment_margin");
@@ -877,6 +901,56 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                 ),
             );
         }
+        // Tripwire on the REFERENCE: the config declares the star state to the
+        // digits the exact solver produced when the bands were written, so a
+        // later change in cfd_riemann::exact cannot silently re-score the whole
+        // suite against a different reference.
+        let (dp, du, drl, drr) = t.star_declared;
+        let rel = |a: f64, b: f64| {
+            if b == 0.0 {
+                a.abs()
+            } else {
+                (a - b).abs() / b.abs()
+            }
+        };
+        let worst = rel(star.p, dp)
+            .max(rel(star.u, du))
+            .max(rel(star.rho_l, drl))
+            .max(rel(star.rho_r, drr));
+        g.check(
+            worst <= decl_rtol,
+            format!(
+                "{}: exact solver reproduces the DECLARED star state p* = {dp}, u* = {du}, \
+                 rho*_L = {drl}, rho*_R = {drr} (computed {:.11e}, {:.11e}, {:.11e}, {:.11e}; \
+                 worst relative difference {worst:.2e} <= {decl_rtol:.1e})",
+                t.key, star.p, star.u, star.rho_l, star.rho_r
+            ),
+        );
+        // The feature decomposition the per-test L1 band is made of, printed so
+        // a reader can see which feature each test's band is dominated by.
+        let terms = prob.first_order_l1_terms(&star, t.t_out, n_anchor, &smear);
+        let a_anchor: f64 = terms.iter().map(|(_, c)| c).sum();
+        g.note(format!(
+            "{}: L1 band features at N = {n_anchor}: {} -> A = {a_anchor:.6e} \
+             (s_max = {:.4}, |D| = {:.4})",
+            t.key,
+            terms
+                .iter()
+                .map(|(f, c)| format!(
+                    "{} [{}] {:.4e}",
+                    f.label,
+                    match f.kind {
+                        FeatureKind::Contact => "contact, diffusive",
+                        FeatureKind::Shock => "shock, fixed cells",
+                        FeatureKind::RarefactionFan => "fan, head kink x width",
+                    },
+                    c
+                ))
+                .collect::<Vec<_>>()
+                .join(" + "),
+            prob.max_signal_speed(&star),
+            t.domain_hi - t.domain_lo
+        ));
         stars.insert(t.key.clone(), star);
         dranges.insert(t.key.clone(), rhi - rlo);
     }
@@ -984,12 +1058,26 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                 }
                 let eps =
                     l1_density_error(&prob, &star, &c.x, &c.rho, c.t_final, quad);
+                let span = prob.domain_hi - prob.domain_lo;
+                // A(test, N): the sum over the exact solution's features of
+                // amplitude x smear width. Entirely analytic -- see config.toml
+                // [band] for the derivation and cfd_riemann::exact for the
+                // algebra. `dr` is no longer in the band; it is reported below
+                // only because the superseded band was written in its units.
+                let a_n: f64 = prob
+                    .first_order_l1_terms(&star, t.t_out, n, &smear)
+                    .iter()
+                    .map(|(_, c)| c)
+                    .sum();
+                let a_anchor: f64 = prob
+                    .first_order_l1_terms(&star, t.t_out, n_anchor, &smear)
+                    .iter()
+                    .map(|(_, c)| c)
+                    .sum();
                 let band = if s.is_first_order() {
-                    k1 * dr * (n as f64).powf(-e1)
+                    k1 * a_n / span
                 } else {
-                    km * dr
-                        * (n_anchor as f64).powf(-em_anchor)
-                        * ((n as f64) / (n_anchor as f64)).powf(-em)
+                    km * a_anchor / span * ((n as f64) / (n_anchor as f64)).powf(-em)
                 };
                 eps_of.insert((t.key.clone(), s.key().to_string(), n), eps);
                 table.push(format!(
@@ -1000,22 +1088,25 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
                     eps,
                     band,
                     eps / band,
-                    eps * (n as f64).sqrt() / dr
+                    eps * span / a_n
                 ));
                 g.check(
                     eps <= band,
                     format!(
-                        "{}:{}:N{}: eps = {eps:.6e} <= band {band:.6e} \
-                         (= {} x Dr {dr:.5} x N^-{}) ",
+                        "{}:{}:N{}: eps = {eps:.6e} <= band {band:.6e} = {}; \
+                         k_measured = eps|D|/A(N) = {:.4} (Dr = {dr:.5}, reported only)",
                         t.key,
                         s.key(),
                         n,
-                        if s.is_first_order() { k1 } else { km },
                         if s.is_first_order() {
-                            format!("{e1}")
+                            format!("{k1} x A(N = {n}) = {k1} x {a_n:.6e} / |D| {span}")
                         } else {
-                            format!("{em_anchor} at N0, then {em:.4}")
-                        }
+                            format!(
+                                "{km} x A(N = {n_anchor}) = {km} x {a_anchor:.6e} / |D| {span} \
+                                 x (N/{n_anchor})^-{em:.4}"
+                            )
+                        },
+                        eps * span / a_n
                     ),
                 );
             }
@@ -1063,6 +1154,148 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
             ));
         }
     }
+
+    // ── Star-state / plateau gate ──────────────────────────────────────────
+    //
+    // Between its bounding waves the exact solution is EXACTLY CONSTANT at
+    // (rho*_K, p*, u*). This gate measures the run's own plateau there and
+    // compares it to those three numbers. It exists because the 123 /
+    // double-rarefaction test had no gate that could catch an EOS or
+    // star-state error: its exact solution contains no shock, so the sharp
+    // shock-position gate does not apply to it, and the suite's own negative
+    // control showed its L1 band does not reject a gamma = 1.6 reference.
+    g.head("Star state / plateau: cell-mean (rho, p, u) vs (rho*_K, p*, u*) on the exact constant states");
+    assert!(cfg.b("band.require_star_plateau"));
+    let mut plat_table: Vec<String> = vec![format!(
+        "{:>20} {:>10} {:>6} {:>11} {:>6} {:>9} {:>9} {:>9} {:>9}",
+        "test", "scheme", "N", "window", "cells", "band", "d_rho/rho", "d_p/p", "d_u/s_max"
+    )];
+    let mut plat_unresolved = 0usize;
+    for t in &tests {
+        let prob = t.problem(gamma);
+        let star = stars[&t.key];
+        let s_max = prob.max_signal_speed(&star);
+        let feats = prob.features(&star, t.t_out);
+        for &sch in &schemes {
+            for &n in &ladder {
+                let c = &cases[&(t.key.clone(), sch.key().to_string(), n)];
+                if c.stop_reason != "reached_t_out" {
+                    continue;
+                }
+                let dx = (t.domain_hi - t.domain_lo) / n as f64;
+                for w in prob.star_windows(&star, t.t_out, n, &smear, plat_trim) {
+                    // The widest smear among the waves bounding THIS window,
+                    // as a fraction of the window's untrimmed width, is the
+                    // band: what a scheme can get wrong about a plateau is set
+                    // by how much of it the bounding waves have eaten.
+                    let bounding: Vec<&exact::Feature> = feats
+                        .iter()
+                        .filter(|f| match w.label.as_str() {
+                            "star" => f.label != "contact",
+                            "star_left" => f.label.starts_with("left") || f.label == "contact",
+                            _ => f.label.starts_with("right") || f.label == "contact",
+                        })
+                        .collect();
+                    let widest = bounding
+                        .iter()
+                        .map(|f| smear.length(f, s_max, dx, t.t_out))
+                        .fold(0.0f64, f64::max);
+                    let band = plat_k * widest / w.full_width;
+                    let idx: Vec<usize> = (0..c.x.len())
+                        .filter(|&i| c.x[i] >= w.x_lo && c.x[i] <= w.x_hi)
+                        .collect();
+                    if idx.len() < plat_min_cells {
+                        plat_unresolved += 1;
+                        g.note(format!(
+                            "{}:{}:N{} {}: UNRESOLVED — the exact constant state is {:.5} wide \
+                             and its bounding waves smear {:.5}, leaving {} cell(s) after a \
+                             {plat_trim}-cell allowance; fewer than the declared minimum of \
+                             {plat_min_cells}, so nothing is scored on it. Analytic geometry, \
+                             known before the run; the count is gated below.",
+                            t.key,
+                            sch.key(),
+                            n,
+                            w.label,
+                            w.full_width,
+                            widest,
+                            idx.len()
+                        ));
+                        plat_table.push(format!(
+                            "{:>20} {:>10} {:>6} {:>11} {:>6} {:>9.4} {:>9} {:>9} {:>9}",
+                            t.key,
+                            sch.key(),
+                            n,
+                            w.label,
+                            idx.len(),
+                            band,
+                            "-",
+                            "-",
+                            "-"
+                        ));
+                        continue;
+                    }
+                    let m = idx.len() as f64;
+                    let mean = |v: &[f64]| idx.iter().map(|&i| v[i]).sum::<f64>() / m;
+                    let (rb, pb, ub) = (mean(&c.rho), mean(&c.p), mean(&c.u));
+                    let d_rho = (rb - w.rho).abs() / w.rho.abs();
+                    let d_p = (pb - w.p).abs() / w.p.abs();
+                    let d_u = (ub - w.u).abs() / s_max;
+                    plat_table.push(format!(
+                        "{:>20} {:>10} {:>6} {:>11} {:>6} {:>9.4} {:>9.4} {:>9.4} {:>9.4}",
+                        t.key,
+                        sch.key(),
+                        n,
+                        w.label,
+                        idx.len(),
+                        band,
+                        d_rho,
+                        d_p,
+                        d_u
+                    ));
+                    g.check(
+                        d_rho <= band && d_p <= band && d_u <= band,
+                        format!(
+                            "{}:{}:N{} {} ({} cells on x in [{:.5}, {:.5}]): \
+                             rho {:.6e} vs rho* {:.6e} ({:.3} of band), \
+                             p {:.6e} vs p* {:.6e} ({:.3} of band), \
+                             u {:.6e} vs u* {:.6e} ({:.3} of band); \
+                             band = {plat_k} x smear {:.5} / plateau width {:.5} = {band:.4e}",
+                            t.key,
+                            sch.key(),
+                            n,
+                            w.label,
+                            idx.len(),
+                            w.x_lo,
+                            w.x_hi,
+                            rb,
+                            w.rho,
+                            d_rho / band,
+                            pb,
+                            w.p,
+                            d_p / band,
+                            ub,
+                            w.u,
+                            d_u / band,
+                            widest,
+                            w.full_width
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    for l in &plat_table {
+        g.lines.push(format!("      {l}"));
+    }
+    // The unresolved set is declared in the config and gated here, so it can
+    // never quietly grow to swallow a failing window.
+    g.check(
+        plat_unresolved == plat_unresolved_declared,
+        format!(
+            "{plat_unresolved} plateau window(s) unresolved at the declared minimum of \
+             {plat_min_cells} cells; the config declares {plat_unresolved_declared}"
+        ),
+    );
 
     // ── Shock position ─────────────────────────────────────────────────────
     g.head("Shock position vs the exact position (band: shock_position_cells cells)");
@@ -1234,7 +1467,7 @@ fn anchor(cfg: &Config, dir: &Path, host: &str) -> i32 {
         .collect();
     let anchor_prob = t.problem(gamma);
     let anchor_star = anchor_prob.star();
-    let anchor_lambda = max_wave_speed(&anchor_prob, &anchor_star);
+    let anchor_lambda = anchor_prob.max_signal_speed(&anchor_star);
     let anchor_span = t.domain_hi - t.domain_lo;
 
     println!("--- Projected matrix cost, from that one measurement ---");
@@ -1251,7 +1484,7 @@ fn anchor(cfg: &Config, dir: &Path, host: &str) -> i32 {
     for tc in cfg.tests() {
         let prob = tc.problem(gamma);
         let star = prob.star();
-        let lam = max_wave_speed(&prob, &star);
+        let lam = prob.max_signal_speed(&star);
         let span = tc.domain_hi - tc.domain_lo;
         for &s in &schemes {
             for &nn in &ladder {
@@ -1286,22 +1519,6 @@ fn anchor(cfg: &Config, dir: &Path, host: &str) -> i32 {
     } else {
         1
     }
-}
-
-/// Maximum |u| + a over the exact solution's data and star states — the scale
-/// that sets the CFL step count.
-fn max_wave_speed(prob: &RiemannProblem, star: &exact::Star) -> f64 {
-    let g = prob.gamma;
-    let mut m: f64 = 0.0;
-    for (rho, u, p) in [
-        (prob.left.rho, prob.left.u, prob.left.p),
-        (prob.right.rho, prob.right.u, prob.right.p),
-        (star.rho_l, star.u, star.p),
-        (star.rho_r, star.u, star.p),
-    ] {
-        m = m.max(u.abs() + (g * p / rho).sqrt());
-    }
-    m
 }
 
 // ─── main ───────────────────────────────────────────────────────────────────

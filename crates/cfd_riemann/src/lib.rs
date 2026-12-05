@@ -5,6 +5,13 @@
 //! Adding a new scheme (exact Godunov, SLAU2, …) is a matter of writing one
 //! struct that implements [`RiemannFlux`] and exposing a plugin that registers
 //! it in the `RiemannFluxResource`.
+//!
+//! It also ships the **exact** Riemann solution in [`exact`]. That is a
+//! *reference*, not a flux: nothing in the solver path calls it, and it shares
+//! no flux, EOS-evaluation, reconstruction or time-integration code with the
+//! schemes above. It lives here because an exact Riemann solution is a property
+//! of the Euler equations rather than of any one benchmark, so every example
+//! that needs an analytic answer for a shock tube can take it from one place.
 
 // The cached fast-path flux (`flux_scheme_cached`) intrinsically takes L/R
 // states, their primitives, both sound speeds, the EOS, and a direction — the
@@ -18,6 +25,8 @@ mod ausm;
 pub use ausm::{
     critical_sound_speed, m4_minus, m4_plus, p5_minus, p5_plus, AusmPlusUp, InterfaceSoundSpeed,
 };
+
+pub mod exact;
 
 // ─── Physical (Euler) flux ───────────────────────────────────────────────────
 
