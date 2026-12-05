@@ -108,23 +108,43 @@ mpi_backend = [
     "grass_mpi/mpi_backend",
 ]
 # Real MPI ranks on a *structured* FIELD mesh, with no p4est in the graph.
-# `mpi_backend` above additionally pulls `field_p4est` (forest AMR), which needs
-# a p4est install and therefore cannot build on the Mac minis; a gate that only
-# needs `UniformMesh`'s Cartesian rank decomposition (field_core's
+# `mpi_backend` above additionally pulls `field_p4est` (forest AMR), whose
+# build.rs needs a p4est install, so neither Mac mini can build it; a gate that
+# only needs `UniformMesh`'s Cartesian rank decomposition (field_core's
 # `decompose_mesh`) does not need p4est at all, so it gets its own feature and
-# can be swept on the Macs. Enables exactly the two things that turn
-# `field_core::CommPlugin` from `SingleProcessComm` into `MpiCommBackend`.
-mpi_uniform = ["field_core/mpi_backend", "grass_mpi/mpi_backend"]
-
-# Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
-# build.rs needs a p4est install; neither Mac mini has one, so a rank ladder on
-# a plain `UniformMesh` could not run there at all. This feature turns on the
-# same `grass_mpi`/`field_core` MPI backends and nothing else, which is all a
-# structured periodic box needs. `examples/bench_viscous_periodic_shear` is its
-# only consumer today. Enabling it together with `mpi_backend` is harmless —
-# cargo unions features and the two agree on every shared entry.
+# can be swept on the Macs. Consumers today: `bench_vortex_order` gate 3 and
+# `bench_viscous_periodic_shear`. Enabling it together with `mpi_backend` is
+# harmless — cargo unions features and the two agree on every shared entry.
+#
+# MERGE NOTE (2026-12-05). This feature was invented TWICE, independently, under
+# the same name: once on this branch and once on main, which is why the merge
+# produced a duplicate key and a manifest cargo refused to parse at all
+# ("error: duplicate key --> Cargo.toml:126"). The two lists are reconciled here
+# as their union, minus `dep:grass_mpi`, and the reason for that one subtraction
+# is that the two branches also disagree about `grass_mpi` itself:
+#
+#   * main has `grass_mpi = { workspace = true, optional = true }` and so needs
+#     `dep:grass_mpi` in both MPI features to switch it on;
+#   * this branch has it NON-optional (see the long note by the dependency), on
+#     the measured ground that `field_core` declares `grass_mpi` non-optionally
+#     with default features anyway, so every build of this repo already resolves
+#     `grass_mpi default,mpi_backend` and already links `mpi v0.8.0` — making the
+#     root dep optional buys no smaller graph — while `bench_vortex_order`'s
+#     serial gates 1 and 2 must build with NO features and still name
+#     `grass_mpi::CommResource` (to assert the mesh is NOT decomposed) and
+#     `grass_mpi::finalize_mpi`.
+#
+# A non-optional dependency cannot appear as `dep:` in a feature list, so the
+# two choices are not independently composable: with the dep non-optional,
+# `dep:grass_mpi` is itself an error. Keeping this branch's form makes main's
+# consumer work unchanged (`mpi_uniform` still turns on exactly the same two
+# backends, and `cfd_solver/mpi_backend` forwards to those same two and gates no
+# code of its own — `grep -c 'feature = "mpi_backend"' crates/cfd_solver/src/*.rs`
+# is 0 in every file), whereas keeping main's form would make gates 1 and 2
+# unbuildable without MPI. Which form the repo wants long-term is a decision for
+# a goal that owns the manifest, not for this benchmark; it is reported as a
+# follow-up rather than settled here.
 mpi_uniform = [
-    "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
     "cfd_solver/mpi_backend",
