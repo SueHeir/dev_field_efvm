@@ -8,10 +8,10 @@
   "differences": [],
   "added_or_removed": [],
   "hosts_old": [
-    "Elizabeths-Mac-Mini-2"
+    "elizabeth-hpc"
   ],
   "hosts_new": [
-    "elizabeth-hpc"
+    "Elizabeths-Mac-Mini-2"
   ],
   "verdict_old": "FAIL",
   "verdict_new": "FAIL",
