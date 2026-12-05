@@ -41,7 +41,14 @@ BIN = "bench_surface_loads"
 # reach here. Each case writes its CSV the moment it finishes, so a cap can only
 # cost the case that hit it.
 CFD_NYS = [32, 48, 64, 96, 128]
-CFD_CAPS = {32: 900, 48: 900, 64: 1500, 96: 2100, 128: 2700}
+# 2026-12-05, second pass: the ny = 128 cap was raised from 2700 s to 5400 s
+# because 2700 s cut that rung off at t = 3.82/a of its 8/a target, which made
+# its errors incomparable to the other four and WITHHELD it from every fit. The
+# measured ladder (57.5 / 193 / 477 / 1717 s at 32 / 48 / 64 / 96 on an M6 Mac
+# mini) extrapolates ny = 128 to about 64 min, so 5400 s is that with margin,
+# and ny = 96 was given 2500 s for the same reason. Each case still writes its
+# CSV the moment it finishes, so a cap can only cost the case that hit it.
+CFD_CAPS = {32: 900, 48: 900, 64: 1500, 96: 2500, 128: 5400}
 CFD_MAX_SECS = 1500
 
 
@@ -63,29 +70,49 @@ def run_cheap():
     return r.returncode
 
 
-def run_cfd(use_mac):
+def run_cfd(use_mac, mac_host="auto"):
     OUT.mkdir(exist_ok=True)
+    mac = str(Path.home() / "projects/fleet/bin/mac-run")
+    if use_mac:
+        # Sync and build ONCE, as its own job, then launch every case with
+        # `--no-sync`.
+        #
+        # CAUTION, learned the hard way on 2026-12-05: mac-run's UPLOAD is
+        # `rsync -a --delete`, so a job that uploads while an earlier job's
+        # result is still sitting unpulled on that Mac deletes it. That is what
+        # destroyed this ladder's first ny = 32 CSV (the run had finished; only
+        # its stdout log survived, and the rung had to be re-run). With one
+        # sync up front and `--no-sync` on the cases, no upload ever happens
+        # after a case has produced output -- which also makes it safe to add a
+        # rung to a ladder that is already running, and to pin all the cases to
+        # one host so their wall times are comparable.
+        r = sh([mac, "--host", mac_host, "--", "cargo", "build", "--release",
+                "--bin", BIN])
+        if r.returncode:
+            print(f"mac-run build failed with {r.returncode}; not launching the ladder",
+                  flush=True)
+            return r.returncode
     procs = []
     for ny in CFD_NYS:
         inner = [
             "cargo", "run", "--release", "--bin", BIN, "--",
             "cfd", "--ny", str(ny), "--taus", "8",
-            "--max-secs", str(CFD_CAPS.get(ny, CFD_MAX_SECS)), "--out", str(OUT),
+            "--max-secs", str(CFD_CAPS.get(ny, CFD_MAX_SECS)),
+            # Worktree-RELATIVE, deliberately: with `--mac-run` this same argv
+            # is executed in the remote worktree root on a Mac, where the local
+            # absolute path does not exist. Passing `str(OUT)` here failed every
+            # rung instantly on 2026-12-05 with
+            # `create output dir: Os { code: 45, kind: Unsupported }` --
+            # macOS refusing to mkdir `/home/suehr/...`. Local runs use the same
+            # relative path because `sh()`/`Popen` both run with `cwd=ROOT`.
+            "--out", str(OUT.relative_to(ROOT)),
         ]
         if use_mac:
             # One mac-run job per case, each pulling out/ when it finishes.
-            #
-            # CAUTION, learned the hard way on 2026-12-05: mac-run's UPLOAD is
-            # `rsync -a --delete`, so starting a second job on the SAME Mac
-            # deletes any remote result that has not been pulled back yet. That
-            # is what destroyed this ladder's first ny = 32 CSV (the run had
-            # finished; only its stdout log survived, and the rung had to be
-            # re-run). Launching all the cases together as below is safe,
-            # because every upload happens before any case has produced output.
-            # Adding a case to a ladder that is already running is NOT safe —
-            # wait for the in-flight jobs to pull first.
-            mac = str(Path.home() / "projects/fleet/bin/mac-run")
-            cmd = [mac, "--host", "auto", "--pull",
+            # `--slots` is the number of cases so they all start together
+            # rather than queueing behind one another.
+            cmd = [mac, "--host", mac_host, "--no-sync",
+                   "--slots", str(len(CFD_NYS)), "--pull",
                    "examples/bench_surface_loads/out", "--", " ".join(inner)]
         else:
             cmd = inner
@@ -100,6 +127,28 @@ def run_cfd(use_mac):
         if c:
             rc = c
     return rc
+
+
+def fit_order(ns, errs):
+    """Least squares of `log e` vs `log n`, sign-flipped: the observed order.
+
+    Deliberately the same formula as `observed_order()` in main.rs, so the CFD
+    ladder's orders in the README (Sec. 4.3) are reproducible with
+    `sweep.py --plot` instead of being computed by hand somewhere unrecorded.
+    Only finite positive errors are fitted, which is what drops a capped rung
+    whose drift came back NaN.
+    """
+    import math
+    pts = [(math.log(n), math.log(e)) for n, e in zip(ns, errs)
+           if e == e and e > 0.0]
+    if len(pts) < 2:
+        return float("nan")
+    n = float(len(pts))
+    sx = sum(p[0] for p in pts)
+    sy = sum(p[1] for p in pts)
+    sxx = sum(p[0] * p[0] for p in pts)
+    sxy = sum(p[0] * p[1] for p in pts)
+    return -(n * sxy - sx * sy) / (n * sxx - sx * sx)
 
 
 def read_csv(path):
@@ -233,6 +282,18 @@ def plot():
         fig.tight_layout()
         fig.savefig(PLOTS / "cfd_ladder.png", dpi=130)
         plt.close(fig)
+        # The observed orders the README quotes, printed from the same CSVs the
+        # figure is drawn from, over the rungs that reached the common end time.
+        print(f"cfd ladder, fitted over ny = {ny} (t >= 7.9/a):")
+        for key, lab in [("tau_err_1pt", "tau_w, 1 sample"),
+                         ("tau_err_2pt", "tau_w, 2 samples"),
+                         ("p_err", "p_w (extrapolated)")]:
+            q = fit_order(ny, [float(r[key]) for r in done])
+            print(f"  observed order, {lab:<22} = {q:.3f}")
+        if part:
+            print("  WITHHELD (capped before t = 8/a): "
+                  + ", ".join(f'ny={r["ny"]} at t={float(r["t_final_over_tau"]):.2f}/a'
+                              for r in part))
     else:
         print("no out/cfd_ny*.csv — skipping the CFD ladder plot", file=sys.stderr)
     print("wrote plots to", PLOTS)
@@ -244,6 +305,10 @@ def main():
     ap.add_argument("--run", action="store_true", help="ode + probe + erosion + handoff")
     ap.add_argument("--run-cfd", action="store_true", help="the CFD grid ladder")
     ap.add_argument("--mac-run", action="store_true", help="push CFD cases to a Mac mini")
+    ap.add_argument("--mac-host", default="auto",
+                    help="which Mac the CFD ladder runs on (mini-1 | mini-2 | auto). "
+                         "Pin it to one host so the wall times in the README are "
+                         "comparable to each other.")
     ap.add_argument("--plot", action="store_true")
     a = ap.parse_args()
     if not any([a.build, a.run, a.run_cfd, a.plot]):
@@ -254,7 +319,7 @@ def main():
     if a.run:
         rc |= run_cheap()
     if a.run_cfd:
-        rc |= run_cfd(a.mac_run)
+        rc |= run_cfd(a.mac_run, a.mac_host)
     if a.plot:
         plot()
     sys.exit(rc)
