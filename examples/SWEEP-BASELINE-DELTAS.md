@@ -174,6 +174,15 @@ recomputed from `config.toml` rather than hard-coded.
   **not** regenerable now: `p4est_multirank`'s plotted `fitted order 0.848` and
   error series, and the all-zero placeholder bars for `poisson_mms` and
   `restart_determinism`, are unverified. They should get sweeps of their own.
+* The per-example `README.md` files the deleted generator wrote are left where
+  they are, for the concurrent documentation work to replace. Three of them
+  still restate claims this change showed to be untrue, and nothing rewrites
+  them now: `sod_shock_tube/README.md` ("exact-solution gate: L1 density error
+  decreases under refinement and wrong-gamma control fails" — the binary has no
+  gate, no refinement sweep and no wrong-gamma control),
+  `dkt_sedimentation/README.md` ("drafting reaches the threshold" — it clears it
+  by 11.7 points), and `p4est_multirank/README.md` (`fitted order 0.848`, an
+  unverified number from the generator).
 * `examples/VALIDATION.md` is left exactly as it is. It is a bare machine-written
   link list, which is what the deleted generator produced; rewriting it to the
   DIRT standard is a separate, concurrent piece of work.
@@ -193,3 +202,63 @@ recomputed from `config.toml` rather than hard-coded.
 * Agreement between a sweep's recomputed verdict and the binary's own
   `VALIDATION:` line is itself a gate, so the two can no longer drift apart
   silently — but both still rest on the same simulation output.
+
+## Independent re-verification, 2026-12-05
+
+The numbers above were re-measured from scratch in a second, independent pass:
+every sweep was re-run against freshly built binaries, and each regenerated PNG
+was compared byte-for-byte with the one committed here.
+
+| | |
+|---|---|
+| Linux/x86_64 | elizabeth-hpc, `qsub -q build`, `cargo build --release --bins` then each `sweep.py` |
+| macOS/aarch64 | `cylinder_drag_validation` on `Elizabeths-Mac-Mini` (mini-1), `dkt_sedimentation` on `Elizabeths-Mac-Mini-2` (mini-2), via `mac-run`; stdout captured there and re-plotted locally with `--log` |
+
+| case | re-run on | freshly measured | matches the table above | plot |
+|---|---|---|---|---|
+| `isentropic_vortex` | Linux | L1 5.029291e-3, 2.774181e-3, 1.467073e-3, 7.577411e-4; recomputed fit 0.9111 (binary 0.9110) | yes | bit-identical |
+| `sod_shock_tube` | Linux | p\* = 3.031302e4 Pa, u\* = 293.2863 m/s, t = 1.753260e-4 s, sample-mean \|drho\| 1.009101e-2 | yes | bit-identical |
+| `config_driven` | Linux | 80/80 steps, DIMENSIONS (101, 2, 2), 100 cells, mass drift 1.779e-13 | yes | bit-identical |
+| `sphere_drag_resolved` | Linux | volume 0.097 %, buoyancy 0.576 %, uniform-p residual 4.350e-12 | yes | bit-identical |
+| `cylinder_drag_validation` | mini-1 **and** Linux | Cd 5.6312, rel. error 0.927 %, ptp 0.190 % — identical on both | yes | bit-identical |
+| `dkt_sedimentation` | mini-2 **and** Linux | drafting 51.7 %, kiss 0.347 d = 3.47 cells, tumble 5.754 d, max Mach 0.286 — identical on both | yes | **replaced, see below** |
+| `sphere_drag_validation` | not re-measured in this pass | — | — | unchanged |
+
+All seven sweeps exited 0. No band was touched: no `config.toml` is modified
+anywhere in this change.
+
+**`dkt_sedimentation`'s committed plot did not reproduce byte-for-byte.** Every
+gated quantity did — the four phase metrics above are identical on Linux/x86_64
+and macOS/aarch64, and the two architectures produce *the same PNG as each
+other* — but both differ from the previously committed PNG over 0.5 % of its
+pixels, confined to the settling-gap trace in the left panel (rows 150-496,
+columns 203-736; the gate panel and every caption are unchanged). The committed
+image was therefore stale with respect to the current sweep, and has been
+replaced with the freshly measured one. This is a plot-provenance difference,
+not a measurement drift: no gate value moved.
+
+**`sphere_drag_validation` was not re-measured in this pass.** Its Mac run did
+complete (mini-2, exit 0, 1034 s wall), but the captured stdout was destroyed by
+a concurrent `mac-run` worktree sync before it could be pulled back, and the
+re-launched run was still queued behind saturated Mac slots when this change was
+committed. Its numbers above therefore rest on the earlier measurement only.
+What *was* re-checked independently here is the reference the case gates
+against: Schiller & Naumann 1935, `Cd = 24/Re (1 + 0.15 Re^0.687)`, gives
+2.6096 at Re = 20, which is the `cd_ref = 2.6095` in its `config.toml`. The
+sweep itself asserts that equality on every run, so a quietly retuned reference
+would fail the gate rather than pass it.
+
+### The gates were falsification-tested
+
+Reproducing a PASS does not show a sweep *can* fail, so two were driven red on
+purpose, by doctoring a captured log and replaying it through `--log`:
+
+| test | result |
+|---|---|
+| `isentropic_vortex`, finest-grid L1 7.577411e-4 → 3.900000e-3 | recomputed fit 0.2020 (binary line still says 0.9110); `SWEEP: FAIL (monotone=False order_ok=False fit_agrees=False)`; **exit 1** |
+| `cylinder_drag_validation`, Cd 5.6312 → 9.9999 | recomputed rel. error 79.226 % vs 5.0 % tolerance; `SWEEP: FAIL (cd_ok=False verdicts_agree=False)`; **exit 1** |
+| the same two logs, undoctored | `SWEEP: PASS`; **exit 0** |
+
+Both detections are sweep-side: in each case the binary's own printed verdict
+line still read `PASS`, and the sweep's independent recomputation is what caught
+the drift — which is the property the deleted generator did not have.
