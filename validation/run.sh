@@ -144,15 +144,17 @@ if [ "$MODE" = "full" ]; then
   # about its verdict keeps it out. It is exempt on COST ALONE. The binary
   # refuses to gate a subset (a --group/--mach/--n filter prints PARTIAL and
   # returns with no verdict, so that an incomplete sweep cannot acquire one), so
-  # the self-gating invocation is the whole 15-run declared set: a measured 20.1
-  # core-minutes on aarch64, 979 s of that 1208 s -- 81 % of the sweep -- in the
-  # two lowest Mach numbers at N = 128, because explicit stepping costs ~1/M.
-  # (An earlier draft said 1038 s; the records it shipped with give 884 s.
+  # the self-gating invocation is the whole 15-run declared set: a measured 19.2
+  # core-minutes on aarch64, 894.6 s of that 1150.0 s -- 77.8 % of the sweep --
+  # in the two lowest Mach numbers at N = 128, because explicit stepping costs
+  # ~1/M. (An earlier draft said 1038 s; the records it shipped with give 884 s.
   # Corrected, and kept as an erratum in the README rather than swapped.)
-  # Both wall-clock figures are contention-dependent: the core-minute total has
-  # read 19.4 / 18.3 / 20.1 / 20.1 across four reproductions of bit-identical
-  # physics. The stable cost measure is the 128811 RK3 steps, and the stable
-  # form of the cost claim is "~80 % of the sweep in 2 of its 15 runs". It also writes its records
+  # Every one of those wall-clock figures is contention-dependent: the
+  # core-minute total has read 19.4 / 18.3 / 20.1 / 20.1 / 19.2 across five
+  # reproductions of bit-identical physics, and the two-run share has read
+  # 884 s / 949 s / 979 s / 894.6 s. The stable cost measure is the 128811 RK3
+  # steps, and the stable form of the cost claim is "~80 % of the sweep in 2 of
+  # its 15 runs" -- quote it that way. It also writes its records
   # into the committed examples/bench_low_mach/results/ tree. Run it on demand,
   # and give it a cap:
   #   examples/bench_low_mach/sweep.py --max-secs 1800   # 15 shards, both Macs
