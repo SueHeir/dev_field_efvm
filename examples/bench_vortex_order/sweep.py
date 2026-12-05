@@ -249,9 +249,16 @@ def verdict() -> int:
                 continue
             la = float(summ[(combo, a)]["peak_vorticity"])
             lb = float(summ[(combo, b)]["peak_vorticity"])
+            # A non-positive lambda at the finer grid means the peak |omega|
+            # measured by centred differences did not decay at all over the run
+            # (it can even sit a few per cent ABOVE its t=0 discrete value, a
+            # projection artefact of the diagnostic, not a second-law problem).
+            # That is "decay fell below what this diagnostic can measure", which
+            # satisfies the band; it is printed as such rather than as a number.
             ratio = la / lb if lb > 0 else float("inf")
             ok = ratio >= ratio_band
-            print(f"  {combo}: lambda_w({a}) / lambda_w({b}) = {ratio:.3f} "
+            shown = f"{ratio:.3f}" if lb > 0 else f"inf (lambda_w({b}) = {lb:.2e} <= 0, no measurable decay)"
+            print(f"  {combo}: lambda_w({a}) / lambda_w({b}) = {shown} "
                   f"(band >= {ratio_band})  {'PASS' if ok else 'FAIL'}")
             if not ok:
                 fails.append(f"gate2 {combo} decay-rate ratio {a}->{b}")
