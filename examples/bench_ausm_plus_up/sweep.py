@@ -35,6 +35,7 @@ import argparse
 import json
 import math
 import os
+import platform
 import subprocess
 import sys
 import threading
@@ -610,21 +611,25 @@ def carb_table(recs: list[dict]) -> str:
             "gradient and the exact Rankine-Hugoniot jump. `bias` is the locator's own "
             "systematic error at that width, measured by "
             "`cfd_diag::measure_subcell_noise` on a ramp probe of that width over 16 "
-            "sub-cell phases -- NOT subtracted from the measurement, reported beside "
-            f"it. Band `{100.0 * BAND_STANDOFF_REL:.0f}%` on `Delta/R` is "
+            "sub-cell phases, and `|err|` is that probe's worst case -- NOT subtracted "
+            "from the measurement, reported beside it. `|err|` is the number to read "
+            "before believing a flux-to-flux difference: it jumps by 5x once the "
+            "captured front passes ~4 cells, which is the width at which "
+            "`GradientMax`'s parabolic refinement stops having a single peak to "
+            "refine. Band `{100.0 * BAND_STANDOFF_REL:.0f}%` on `Delta/R` is "
             "`bench_billig_standoff`'s, borrowed for reporting; this arm is **not "
             "gated** (see README section 3.5).\n"
         )
         out.append("| flux | M | cells/D | Billig `Delta` | half-jump `Delta` | rel err | "
                    "grad-max `Delta` | rel err | `front` [cells] | `bias` [cells] | "
-                   f"within {100.0 * BAND_STANDOFF_REL:.0f}%? |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|---|")
+                   f"`|err|` [cells] | within {100.0 * BAND_STANDOFF_REL:.0f}%? |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
         for f in CARB_FLUXES:
             for m in CARB_MACH:
                 for n in CARB_CELLS:
                     r = sub.get(f"cyl_{f}_m{m}_n{n}")
                     if not r:
-                        out.append(f"| {f} | {m} | {n} | — | — | — | — | — | — | — | "
+                        out.append(f"| {f} | {m} | {n} | — | — | — | — | — | — | — | — | "
                                    "**NO_RESULT** |")
                         continue
                     def num(k, fmt="{:.5f}"):
@@ -640,7 +645,8 @@ def carb_table(recs: list[dict]) -> str:
                         f"`{num('delta_halfjump')}` | {pct('rel_err_halfjump')} | "
                         f"`{num('delta_gradmax')}` | {pct('rel_err_gradmax')} | "
                         f"{num('front_width_cells', '{:.2f}')} | "
-                        f"{num('locator_bias_cells', '{:+.3f}')} | {ok} |")
+                        f"{num('locator_bias_cells', '{:+.3f}')} | "
+                        f"{num('locator_err_cells', '{:.3f}')} | {ok} |")
         out.append("\nEvery half-jump column above was checked against the `standoff` "
                    "field the driver committed and is identical to it: the two locators "
                    "are being compared on the same data, not on two different runs.")
@@ -781,6 +787,12 @@ def stage_standoff() -> int:
         rec = json.loads(out_json.read_text())
         rec["id"] = f"standoff_{cid}"
         rec["gated"] = False
+        # Where this arithmetic ran, and on which run's data. Nothing here is a
+        # timing, but the record still has to say where it came from.
+        rec["host"] = os.environ.get("MAC_RUN_HOST") or platform.node()
+        rec["arch"] = platform.machine()
+        rec["source_json"] = f"out/json/{cid}.json"
+        rec["source_host"] = r.get("host")
         out_json.write_text(json.dumps(rec, indent=2) + "\n")
         print(f"[stand] {cid:22} half-jump {rec['delta_halfjump']:.5f} -> "
               f"grad-max {rec['delta_gradmax']:.5f}  "
