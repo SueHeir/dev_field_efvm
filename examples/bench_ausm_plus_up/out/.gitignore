@@ -19,6 +19,18 @@
 # a reviewer's clone cannot reproduce. That happened once, on 2026-12-05, to the
 # eight arm (C) records.
 #
+# TWO LOG FILES ARE COMMITTED, against the convention above, because a claim in
+# the README rests on each of them and neither is reproducible on demand:
+#   mac-run-build-attempt.log  -- the mac-run exit 75 that sends this sweep to
+#                                 the qsub fallback. "Both Macs were unusable"
+#                                 is a statement about other agents' load at one
+#                                 moment, so it cannot be re-measured later.
+#   mac-run-crossarch.log      -- the aarch64-apple-darwin leg of the unit and
+#                                 Sod/Toro arms, which weakness 9 cites digit
+#                                 for digit. The host is shared and frequently
+#                                 unreachable, so a reviewer cannot re-run it.
+# Both were force-added. Every other log here stays uncommitted.
+#
 # out/standoff/*.prof is deliberately NOT committed: each one is a plain-text
 # slice of the `stagline` array in the committed cylinder JSON beside it, and
 # `sweep.py --standoff` rewrites it from there.

@@ -4,6 +4,33 @@
 # examples/VALIDATION.md is generated from it. Membership, reference, bands and
 # weaknesses stay in validation/manifest.toml under the `manifest_id` below.
 #
+# HOW THIS FRAGMENT WAS VERIFIED, AND WHY `examples/VALIDATION.md` WAS NOT
+# REGENERATED IN PLACE. `python3 tools/registry.py index` cannot run on this
+# tree, and the reason is on `main` and predates this branch: two fragments
+# already there do not resolve.
+#
+#   * `examples/bench_prandtl_meyer/` is a `bench_*` directory with NO
+#     bench.toml at all, which the generator treats as fatal ("the index would
+#     not know it exists"). That benchmark landed in parallel with the
+#     per-bench-registry work and never got a fragment.
+#   * `examples/bench_stokes_first/bench.toml` quotes the literal `70 of 71`
+#     from its own README, which now says `71 of 71` -- the quote went stale
+#     when that bench's FAIL was superseded.
+#
+# Both are reproducible on a clean `git archive origin/main` of tools/,
+# validation/ and examples/: `tools/registry.py check` is FATAL there too. So
+# the committed index is, on `main`, nobody's regenerable output. Fixing either
+# belongs to those benchmarks, not to this one (FOLLOWUPs filed).
+#
+# What was done instead, so no number here is hand-typed: this tree was copied
+# to a scratch directory, the two defects above were patched THERE ONLY (a
+# placeholder fragment for prandtl_meyer, `71 of 71` for stokes_first),
+# `tools/registry.py index` was run, `tools/registry.py check` exited 0, and the
+# two rows this branch owns -- this one and `sod_exact_convergence`'s -- were
+# copied into the committed index BYTE-IDENTICALLY, at the position the
+# generator placed them. Once either defect above is fixed, regenerating in
+# place must leave both rows untouched.
+#
 # Every number in `result` is read out of this benchmark's own committed
 # out/json/*.json at generate time, beside the band recorded in the same file.
 # The verdict word is DECLARED, for bench_carbuncle's reason: this benchmark's

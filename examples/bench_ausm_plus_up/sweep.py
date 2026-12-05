@@ -523,12 +523,34 @@ def cfl_table(recs: list[dict]) -> str:
             bykey[(r.get("scheme"), f"{r.get('mach')}", f"{r.get('cfl')}",
                    r.get("n"))] = r
 
+    def usable(r: dict | None) -> bool:
+        """Did this case reach its OWN output time?
+
+        Arm (A) already applies this rule; arm (D) now applies the same one, for
+        the same reason and after it bit. `e_v` is evaluated at whatever physical
+        time the case actually reached, so a case cut off by its wall clock
+        carries a number measured at a DIFFERENT time from its own ladder's other
+        rungs. Entering it in a ratio or a least-squares order silently compares
+        t = 43 against t = 53 and reads the shortfall as accuracy -- which is how
+        the 160^2 rung at M = 0.01 first appeared to lift AUSM+-up's order from
+        0.89 to 1.05 and HLLC's from 1.01 to 1.27. INCOMPLETE is not a number.
+        """
+        return bool(r) and r.get("e_v_normalised") is not None \
+            and r.get("stop_reason") in (None, "t_final_reached")
+
     def cell(f: str, m: str, c: str, n: int) -> str:
         r = bykey.get((f, m, c, n))
         if not r:
             return "—"
         if r.get("stop_reason") == "nonphysical" or r.get("e_v_normalised") is None:
             return f"**DIVERGED** ({r.get('steps', '?')} steps)"
+        if not usable(r):
+            frac = ""
+            tr, tt = r.get("t_final_reached"), r.get("t_final_target")
+            if tr and tt:
+                frac = f", t = {tr / tt:.2f} of target"
+            return (f"**INCOMPLETE** ({r.get('stop_reason')} at "
+                    f"{r.get('wall_s', 0):.0f} s{frac})")
         return f"`{float(r['e_v_normalised']):.4e}`"
 
     def fa(mach: float) -> float:
@@ -555,9 +577,12 @@ def cfl_table(recs: list[dict]) -> str:
                "measured where arm (A)'s CFL-0.3 runs had already diverged. Three "
                f"rungs: {CFLSWEEP_N} -> {CFLREFINE_N} -> {CFLREFINE2_N}. `order` is "
                "the least-squares slope of `log e_v` against `log N` over whichever "
-               "rungs produced a number — first order would be 1.0. This table is a "
-               "**diagnostic**: arm (A)'s L2 verdict is still read off arm (A)'s own "
-               "CFL-0.3 runs and still FAILs.\n")
+               "rungs REACHED THEIR OUTPUT TIME — first order would be 1.0. A rung "
+               "cut off by its wall clock is marked INCOMPLETE and is excluded from "
+               "the ratios and from the fit, because its `e_v` was measured at a "
+               "different physical time from the rungs it would be compared against. "
+               "This table is a **diagnostic**: arm (A)'s L2 verdict is still read "
+               "off arm (A)'s own CFL-0.3 runs and still FAILs.\n")
     rungs = [CFLSWEEP_N, CFLREFINE_N, CFLREFINE2_N]
     out.append("| flux | M | " + " | ".join(f"{n}x{n}" for n in rungs)
                + " | ratios | order | falls? |")
@@ -567,7 +592,7 @@ def cfl_table(recs: list[dict]) -> str:
             vals = []
             for n in rungs:
                 r = bykey.get((f, m, CFLREFINE_CFL, n))
-                vals.append((r or {}).get("e_v_normalised"))
+                vals.append(r.get("e_v_normalised") if usable(r) else None)
             cells = [cell(f, m, CFLREFINE_CFL, n) for n in rungs]
             ratios = [f"`{vals[i + 1] / vals[i]:.3f}`"
                       for i in range(len(rungs) - 1)
