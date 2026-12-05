@@ -810,7 +810,7 @@ fn main() {
         .iter()
         .map(|b| {
             format!(
-                "[{},{},{},{},{},{},{},{},{},{}]",
+                "[{},{},{},{},{},{},{},{},{},{},{}]",
                 json_num(b.phi.to_degrees()),
                 json_num(fan.xi_of_phi(b.phi)),
                 json_num(b.p),
@@ -820,7 +820,8 @@ fn main() {
                 json_num(b.m),
                 json_num(b.m_ex),
                 json_num(b.ang.to_degrees()),
-                json_num(b.ang_ex.to_degrees())
+                json_num(b.ang_ex.to_degrees()),
+                b.n
             )
         })
         .collect();
@@ -930,7 +931,7 @@ fn main() {
     "resid0_all": {sr0a}, "resid0_core": {sr0c}, "wall_secs": {swall}
   }},
   "phi_profile_header": ["phi_deg", "xi", "p_meas", "p_exact", "rho_meas", "rho_exact",
-                         "m_meas", "m_exact", "angle_meas_deg", "angle_exact_deg"],
+                         "m_meas", "m_exact", "angle_meas_deg", "angle_exact_deg", "cells"],
   "phi_profile": [{prof}],
   "residual_history_header": ["step", "time", "resid_all_over_r0", "resid_core_over_r0"],
   "residual_history": [{hist}]
