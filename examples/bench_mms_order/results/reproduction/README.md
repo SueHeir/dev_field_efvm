@@ -348,9 +348,13 @@ bands no narrower than 0.55. `ns-hllc1` re-ran to **PASS**, at 0.984–1.000 wit
 
 `ns-muscl2` (24 of the 132 checks) is **NOT re-run here**: it is the most
 expensive ladder in the set (3894 steps on 65 536 cells, MUSCL + SSP-RK3 with
-the viscous flux), and it was still on its finest level when this agent's time
-budget ran out, on a box carrying a load average of ~20 from other agents. It
-is recorded as outstanding rather than quietly dropped. Its pre-merge
+the viscous flux). Its four coarser levels re-ran and matched the committed
+`steps`, `t_final` and `residual_ratio` exactly (N = 16/32/64/128), but the
+queue job ended while the N = 256 level was still running — the captured log
+stops after N = 128 and no `ns-muscl2.csv` was written, so the ladder is
+incomplete and contributes no comparable check. The box was carrying a load
+average of ~12-20 from other agents throughout. This is recorded as
+outstanding rather than quietly dropped. Its pre-merge
 reproduction is the `main @ 10ed87a` section above, where it came back
 **bit-identical**. To finish it:
 
