@@ -326,6 +326,53 @@ So, concretely:
 This is the one place where this attempt's declared scope is narrower than its
 measurement, and it is written down here rather than discovered in the results.
 
+### 5.2 B1 and B5 are WITHHELD, not scored, where the detector cannot resolve them
+
+**Fixed here before the M₁ = 5 column was re-run**, and it is a change to what the
+gate *claims*, not to any band. B1 is still 0.25°; B5 is still 0.25°.
+
+B1 (|β_meas − β_exact|) and B5 (|θ(β_meas) − θ|) are two readings of **one**
+number, β, taken from **one** instrument: the column density-gradient detector
+of §4. §4 also publishes that instrument's resolution — the spread of β over the
+detector's own declared settings (half-window ∈ {1..5}, threshold ∈ {2,4,8,16},
+ρ and p). When that spread exceeds 0.25°, the detector **cannot see the band**,
+and neither a PASS nor a FAIL on B1 or B5 carries information: a PASS means one
+arbitrary setting happened to land inside a band narrower than the scatter, and
+a FAIL means one happened to land outside it.
+
+So, on any case where `measured.beta_deg_extraction_spread > BAND_BETA_DEG`:
+
+* B1 and B5 are recorded as **WITHHELD**, together — they stand or fall on the
+  same instrument, so withholding one without the other would be incoherent;
+* **no β is quoted** for that case. RESULTS.md prints `⊘ withheld` in its β
+  and Δβ cells, and publishes in their place the **measured spread** and the
+  **wall-normal row count the mesh reached** — the two numbers that say *why*
+  the value is withheld;
+* the case's verdict is **WITHHELD**, not PASS. It is counted separately from
+  the passes in the headline and in `results/summary.json`, and every β figure
+  under `summary.worst_gated` is a max over the **scored** cases only, so a
+  withheld number cannot re-enter a headline by the back door;
+* the other six bands (B2, B3, B4, B6, B7, B8) are scored exactly as before —
+  the post-shock jumps are area averages with no detector sensitivity at all,
+  and withholding them would discard good measurements;
+* a WITHHELD case is **not a FAIL** and does not set `sweep.py`'s exit code,
+  which stays a failure detector. It is also **not a pass**. It is a refusal to
+  claim.
+
+**Why this is not a weakened gate.** The alternative on the table was to widen
+B1 until the detector could resolve it, which would be exactly the automatic
+rejection this project's rules name. The opposite alternative — leave the M₁ = 5
+PASS standing with a footnote — is what attempt 5 did, and the footnote it
+wrote (§6 weakness 4) says in plain words that the verdict means nothing. A
+verdict that its own documentation disowns should not be printed as a verdict.
+Withholding states the same fact in the place a reader actually looks.
+
+**And it applies to every case, not to M₁ = 5.** The rule is a comparison
+between two numbers both already in every JSON since schema `/2`; it is not
+keyed to a Mach number, a label or a mesh rule. On the eleven cases attempt 5
+landed it withholds exactly the two the floor starved and nothing else — the
+next-largest spread in the table is 0.175°, inside the band.
+
 ---
 
 ## 6. Where this test is weak — read this before citing it
@@ -378,22 +425,61 @@ Stated plainly, and none of these is hedged by a passing band.
    detector rather than to the solver. The spread measured by *this* run is
    published in the JSON and drawn in the plot.
 
-   **Eleven cases now say this is not a property of one resolution.** The spread
-   exceeds the quoted |Δβ| on *every one* of the eleven cases, so the spread and
-   not the error is the honest bar on β everywhere in this table. Worse, at
-   M₁ = 5 it exceeds **band B1 itself**, by roughly 4×: 1.012° at θ = 10° and
-   1.064° at θ = 20°, against a 0.25° band. The cause is mechanical and is
-   reported with the number — `main.rs` sizes the domain height from the exact
-   wave slope and clamps it at a 24-row floor, and at M₁ = 5 the wave is shallow
-   enough that both cases hit that floor, leaving the column detector very few
-   cells to find a ridge in. So **the B1 verdict at M₁ = 5 is not a test of β to
-   0.25°**: it records that one particular detector setting landed inside a band
-   wider than the detector's own scatter. B1 was not re-sized in response, and
-   `matrix_m5_t20_n64` — which clears it by 8 % — was not dropped. Fixing the
-   instrument (a mesh rule that scales the row count with the wave rather than
-   clamping, or a detector that does not need many wall-normal cells) is a
-   follow-up, and until it lands the M₁ = 5 column of this matrix should be read
-   as "nothing is obviously wrong", not as a measurement of β.
+   **Eleven cases say this is not a property of one resolution**, and they also
+   say what sets it. The spread exceeds the quoted |Δβ| on *every one* of the
+   eleven, so the spread and not the error is the honest bar on β everywhere in
+   this table. The variable it tracks is **how many wall-normal cell rows the
+   exact wave climbs across the fit window**,
+
+   ```text
+     rows_crossed = tan(β − θ) * (FIT_HI − FIT_LO) * Lx / dy
+   ```
+
+   because the detector works column by column: if the shock climbs a small
+   fraction of a cell per column, the per-column heights `y_s(x)` the
+   least-squares fit sees are nearly a *constant* in index space, the centroid's
+   own quantization dominates the slope, and columns at the wall end of the
+   window are rejected outright (the detector needs `jstar ≥ half_win + 1`, so a
+   ridge 2.6 rows off the wall is invisible to the `half_win = 3..5` settings —
+   which is why `matrix_m5_t10_n64` fitted 31 of the 39 columns in its window
+   while every well-resolved case fitted 38). Measured, over the whole table:
+
+   | rows crossed | 6.3 | 6.8 | 12.0 | 12.3 | 18.5 | 19.4 | 21.6 | 24.6 | 25.3 | 36.9 |
+   |---|---|---|---|---|---|---|---|---|---|---|
+   | detector spread (deg) | 1.012 | 1.064 | 0.141 | 0.175 | 0.028 | 0.108 | 0.054 | 0.020 | 0.140 | 0.002 |
+
+   **The two cases with the fewest rows are the two whose spread exceeds band B1
+   itself**, by roughly 4×: 1.012° at M₁ = 5, θ = 10° and 1.064° at M₁ = 5,
+   θ = 20°, against 0.25°. Those are also exactly the two cases that hit the old
+   mesh rule's 24-row floor, because at M₁ = 5 the wave is shallow and
+   `clamp(1.30·Lx·tan(β−θ), 0.30·Lx, 1.20·Lx)` with `dy = dx` stopped scaling.
+
+   **What was done about it.** Not a band: B1 is still 0.25°. Two things, both
+   declared before the re-run:
+
+   1. **the instrument was fixed.** `main.rs` now defaults to a `wave_scaled`
+      mesh rule that drops the clamp and the `dy = dx` tie and chooses `ny` from
+      a **declared** minimum row crossing (32 rows). Because `ly` is itself
+      proportional to the wave slope, the slope cancels — `rows_crossed =
+      (FIT_HI − FIT_LO)/LY_FACTOR · ny` — so one `ny` delivers the declared row
+      count at every (M₁, θ), which is what "scale the row count with the wave"
+      means operationally. 32 rows is read off the table above, where the
+      observed spread at ≥ 24 rows is 0.02°–0.14°; it is not a guess. `ny` is
+      never taken below the square-cell count, so the rule can only refine the
+      wall-normal direction, and at n_x = 192 the two rules already agree.
+   2. **the verdict is withheld where the instrument still cannot resolve the
+      band**, by the rule in §5.2 — B1 and B5 recorded WITHHELD, the spread and
+      the row count published in place of a β, the case counted as neither a
+      pass nor a fail.
+
+   **Which cases this is live on.** Only the M₁ = 5 column was re-run under the
+   fixed rule. Every other case's committed JSON was produced under the old rule
+   and `cases.tsv` pins `legacy_clamped` on it, so those numbers stay
+   reproducible by the code in the tree rather than being silently replaced;
+   `matrix_m3_t10_n64`, `matrix_m3_t20_n64` and `ladder_m3_t20_n064` sit at
+   12.0–12.3 rows and would gain from the fixed rule too. Re-running the rest of
+   the matrix and the ladder on it is a follow-up, named as one, because it means
+   re-reporting ten cases and not one column.
 5. **The wedge geometry is exact here, but only because of the rotated frame —
    so this says nothing about staircased geometry, at any resolution.** The goal
    named "staircase wedge" as a weakness. It does not apply to this
@@ -452,6 +538,9 @@ examples/bench_oblique_shock/run_matrix.sh matrix           # one group
 examples/bench_oblique_shock/run_matrix.sh ladder detach
 examples/bench_oblique_shock/run_matrix.sh ladder_m3_t20_n192   # one case
 
+# the M1 = 5 column on its own (the two cases on the fixed `wave_scaled` mesh)
+examples/bench_oblique_shock/run_matrix.sh matrix_m5_t10_n64 matrix_m5_t20_n64
+
 # or the single landed point on its own, unchanged from PR #31
 examples/bench_oblique_shock/run_case.sh
 
@@ -469,6 +558,14 @@ done; wait
 mac-run --host mini-2 --no-sync --pull examples/bench_oblique_shock/results -- true
 ```
 
+`run_matrix.sh` passes each case the **mesh-sizing rule from the table**, never
+one of its own: `wave_scaled` (main.rs's default, `ny` from a declared row
+crossing) on the M₁ = 5 column, `legacy_clamped` on every case whose committed
+JSON predates the fix. Calling the binary by hand without `--mesh-sizing` gets
+`wave_scaled`, which is the fixed rule but **not** the mesh the nine
+`legacy_clamped` JSONs were produced on — so reproducing one of those means
+passing the flag, which is exactly what `cases.tsv` does.
+
 Each case is **its own process** and the binary writes `results/<label>.json`
 **the moment its march ends**, before any analysis — so a kill loses at most one
 case, and a case that failed does not stop the ones after it. `sweep.py` reads
@@ -482,10 +579,10 @@ not from the report).
 
 | file | what it is |
 |---|---|
-| `main.rs` | the one-case driver: mesh, BCs, march, β extraction, JSON output. Still exactly one case per process; it holds no case table. |
+| `main.rs` | the one-case driver: mesh, BCs, march, β extraction, JSON output. Still exactly one case per process; it holds no case table. The two mesh-sizing rules and the derivation of the row-crossing count are documented on `MeshSizing`. |
 | `oblique.rs` | the exact relations, with the Anderson2006 equation numbers and the verification tests |
 | `size_cases.py` | derives every case's step budget and wall-clock cap from the landed JSON; writes `cases.tsv`. Asserts the dt model against the landed run. |
-| `cases.tsv` | generated; the declared case table (group, label, M₁, θ, n_x, steps, cap) |
+| `cases.tsv` | generated; the declared case table (group, label, M₁, θ, n_x, steps, cap, **mesh-sizing rule**) |
 | `run_matrix.sh` | runs cases from `cases.tsv`, one process each, selectable by group or label. Chooses nothing itself. |
 | `run_case.sh` | runs the single landed point, unchanged from PR #31 |
 | `sweep.py` | JSONs → bands → `RESULTS.md` + `plots/*.png` |
