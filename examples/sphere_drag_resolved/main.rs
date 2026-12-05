@@ -160,7 +160,7 @@ fn main() {
     let cd_sn = cd_schiller_naumann(flow.reynolds.max(1e-12));
 
     let d = 2.0 * sc.radius;
-    println!("# Resolved DEM-CFD seam — sphere surface-load handoff (cut-cell IBM)");
+    println!("# Cut-cell IBM surface-load integration — resolved sphere net pressure force");
     println!(
         "# D = {d}   D/dx = {:.1}   cells = {ni}x{nj}x{nk}",
         d / mesh.spacing(0, 0)

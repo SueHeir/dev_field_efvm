@@ -1,9 +1,10 @@
 //! DEMO (not a validation): the classic Sod shock tube, run end-to-end on the
 //! FIELD substrate and printed as a 1-D density/velocity/pressure profile.
 //!
-//! This example is intentionally a visual/smoke demo: it writes `sod_shock_tube.vtk`
-//! and prints sampled states, but it does not compare against an exact Riemann
-//! solution or exit with a PASS/FAIL verdict.
+//! This example is intentionally a visual/smoke demo: it writes
+//! `examples/sod_shock_tube/out/sod_shock_tube.vtk` and prints sampled states,
+//! but it does not compare against an exact Riemann solution or exit with a
+//! PASS/FAIL verdict.
 //!
 //! `cargo run -p dev_field_efvm --bin sod_shock_tube`
 
@@ -73,8 +74,13 @@ fn main() {
         println!("{:5.3}  {:7.4}  {:8.2}  {:9.0}", x, p.rho, p.u, p.p);
     }
 
-    match write_vtk("sod_shock_tube.vtk", &*mesh, &state, &eos) {
-        Ok(()) => println!("\nwrote sod_shock_tube.vtk"),
+    // Artifacts go under the case's own `out/` directory (gitignored) rather
+    // than the repo root, so running the demo never dirties the tree. Paths are
+    // relative to the workspace root, which is where `cargo run` starts.
+    const OUT_DIR: &str = "examples/sod_shock_tube/out";
+    const OUT_VTK: &str = "examples/sod_shock_tube/out/sod_shock_tube.vtk";
+    match std::fs::create_dir_all(OUT_DIR).and_then(|()| write_vtk(OUT_VTK, &*mesh, &state, &eos)) {
+        Ok(()) => println!("\nwrote {OUT_VTK}"),
         Err(e) => eprintln!("\nfailed to write VTK: {e}"),
     }
 }

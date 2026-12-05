@@ -1,12 +1,14 @@
-# Resolved DEM-CFD seam — sphere surface-load handoff via the cut-cell IBM.
+# Cut-cell IBM surface-load integration — net pressure force on a resolved sphere.
 #
 #   cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
 #       examples/sphere_drag_resolved/config.toml
 #
 # A cfd_ibm::Sphere is immersed in a FIELD gas state; the cut-cell embedded-
-# boundary integrator turns the pressure field into the net force handed to the
-# DEM particle. Two analytic fields with exact answers validate the handoff:
-# uniform pressure -> zero net force, hydrostatic pressure -> Archimedes buoyancy.
+# boundary integrator turns the pressure field into the net surface load on the
+# body. This is a pure CFD check — dev_field_efvm has no particle dependency, and
+# the DEM<->CFD couplings live in SueHeir/dev_couple_dem_cfd. Two analytic fields
+# with exact answers validate the integration: uniform pressure -> zero net
+# force, hydrostatic pressure -> Archimedes buoyancy.
 # Tolerances reflect the 8^3-quadrature cut-cell metrics at D/dx = 16 (a few
 # percent), NOT tuned to pass.
 
