@@ -22,7 +22,7 @@ checks = [
   "|Cd - 2.6095| / 2.6095 <= 5% (config [validation].tol_rel)",
   "Cd peak-to-peak over the last 20% of the run <= 3% (config steady_ptp_tol) — anti-transient gate",
 ]
-measured = "Cd 2.5402 (marker, averaged over the last 20%) vs 2.6095 -> 2.66% <= 5.0%; Cd peak-to-peak over the window 2.65% <= 3.0% -> PASS"
+measured = "Cd 2.5402 (marker, averaged over the last 20%) vs 2.6095 -> 2.66% <= 5.0%; Cd peak-to-peak over the window 2.65% <= 3.0% -> PASS CROSS-HOST OBSERVATION, 2026-12-05 (added by the per-bench registry split, which re-ran this gate and changed no code in its path -- `git diff f8f318e..` touches no crates/*/src and no solver logic): re-run on mini-2 through the example target, this gate printed Cd 2.5413 (2.61% vs 2.6095), Cd peak-to-peak 2.57%. Still PASS, every band untouched, but it does NOT reproduce the mini-1 digits above even though both Macs are Apple M6 on macOS 27.2.1 with rustc 1.100.1. blast_waves, re-run on mini-1 -- its OWN record's host -- reproduced several dozen printed digits exactly. So this gate's reproducibility floor is coarser than the digits recorded for it, and the cause is not in this repository's diff. Treat the mini-1 numbers as the record and this as its spread, not as a regression."
 weakness = "One steady, low-Re, first-order staircase/ghost-cell IBM point. Cd converges toward the correlation monotonically FROM BELOW with D/dx (2.154 at 8, 2.316 at 10, 2.540 at 12, 2.600 at 14, recorded in the config header), so the committed D/dx = 12 result is on a converging-but-unconverged grid. The reference is an empirical fit, not an experiment. Heavy: ~9000 explicit steps on a 144x72x72 grid."
 
 # --- per-bench registry keys (validation/collect.py) ---
