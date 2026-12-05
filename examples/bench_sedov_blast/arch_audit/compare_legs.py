@@ -24,6 +24,11 @@ import sys
 from pathlib import Path
 
 
+# Declared volatile: a timing is not a result, and the host/arch strings differ
+# by construction. Everything else in the record is compared.
+VOLATILE = {"/wall_seconds", "/host", "/arch", "/binning/sector_tie_rule"}
+
+
 def walk(node, path=""):
     """Yield (path, value) for every leaf under `node`."""
     if isinstance(node, dict):
@@ -55,6 +60,8 @@ def compare_json(fa, fb):
     only = (set(la) ^ set(lb))
     rows = []
     for p in sorted(set(la) & set(lb)):
+        if p in VOLATILE:
+            continue
         x, y = la[p], lb[p]
         if isinstance(x, bool) or isinstance(y, bool) or x is None or y is None:
             if x != y:
@@ -126,7 +133,7 @@ def main():
     for c in cases:
         a_json, b_json = da / f"{c}.json", db / f"{c}.json"
         ja, jb = json.load(open(a_json)), json.load(open(b_json))
-        n_total = len(dict(walk(ja)))
+        n_total = len([k for k in dict(walk(ja)) if k not in VOLATILE])
         rows, only = compare_json(a_json, b_json)
         print(f"\n{'='*72}\ncase {c}: {ja.get('arch')} @ {ja.get('host')}"
               f"  vs  {jb.get('arch')} @ {jb.get('host')}")

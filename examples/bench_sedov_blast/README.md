@@ -177,6 +177,23 @@ Both are built from the same (sector, shell) field: 64 angular sectors over
 `2 pi`; within each sector, cells are volume-averaged into radial shells one
 finest-cell wide. The locators' own resolution floor is therefore `h_fine`.
 
+**The binning uses no `atan2`, on purpose.** 64 is a multiple of 8, so the axes
+and the diagonals are sector boundaries, and *every* cell with `x == y` sits
+exactly on one — 200 of 40 000 at `n = 200`. `atan2` is not required to be
+correctly rounded, glibc and Apple libm disagree on its last bit at
+`atan2(v, v)`, and until 2026-12-05 that last bit decided those cells' sector.
+Measured: seven cells of `hllc_n200` were binned into sector 8 on x86_64 and
+sector 7 on arm64, with the field bit-identical, which moved a reported contour
+ray by `4.0e-05` and a front ray by `4.5e-05`. The sector is now found by
+folding to an octant with sign tests and one magnitude comparison and then
+comparing `min(|x|,|y|)/max(|x|,|y|)` against seven `f64` tangent literals — one
+exactly-rounded division and some comparisons, bit-identical on any IEEE-754
+target — with the declared convention that a direction exactly on a boundary
+takes the sector counter-clockwise of it. Every record states the rule and the
+tie counts it was binned under, under `binning`. Full measurement, including why
+an exact test on the coordinates is *not* sufficient, in
+[`arch_audit/CONTOUR-ARCH-SENSITIVITY-2026-12-05.md`](arch_audit/CONTOUR-ARCH-SENSITIVITY-2026-12-05.md).
+
 **GATED: the mass-weighted front radius.** Per sector,
 
     R_front = sum_s (rho_s - rho0) r_s^2 / sum_s (rho_s - rho0) r_s
