@@ -642,3 +642,52 @@ leg above.
   0.0129.** Those are the second pass's re-measured values to every printed
   digit, on a different host from the one that measured them — so the viscous
   move attributed to `f8f318e` reproduces, and this restructure moves nothing.
+* The three gates whose *invocation* this merge changed were run on `mini-1`
+  (Apple M6, `aarch64-apple-darwin`, release) as their own `mac-run` job, and
+  all three PASS:
+
+  | gate | what the merge changed about it | this run |
+  |---|---|---|
+  | `mms_viscous_operator_crossvalidation` | `--bin` → `--example`; the entry moved out of `validation/manifest.toml` and the `run.sh` block out of the script | **ALL CHECKS PASSED**, 57 checks, 0 not passing. Fitted/finest-pair orders reproduce main's record to every digit: trig3d-uniform 1.977/1.997 (mom), 1.879/1.978 (work), 2.017/2.003 (cond, energy); taylor-green-uniform 2.009/2.000, 1.890/1.964, 1.905/1.976; trig3d-stretched 1.930/1.993, 1.879/1.976, 1.956/1.992; trig3d-stretched-sutherland 1.930/1.992, 1.880/1.975, 1.965/1.995 |
+  | `prandtl_meyer` | runs as `cargo test --release --example bench_prandtl_meyer`, i.e. the `test = true` block is what makes its tests run at all | **16 passed, 0 failed**, then `bench_prandtl_meyer: PASS — every GATED point inside its pre-stated band (1 point withheld)` |
+  | `bench_oblique_shock` | judge-only gate over committed JSON, `--bin` → `--example` in its drivers | `bench_oblique_shock GATE: PASS (matrix + ladder; the near-detachment probe reported, not gated)` |
+
+  `prandtl_meyer` is the load-bearing one of the three: it is the gate that
+  proves a `#[test]`-carrying example is still RUN after the bin→example move,
+  and 16 tests ran.
+
+## What the third pass still does NOT do
+
+* **`dkt_sedimentation` and `blast_waves` are WITHHELD on this tree.** They were
+  queued behind `cylinder_drag_re20` and `sphere_drag_re20` on the second Mac
+  and do not fit this goal's wall clock (`dkt_sedimentation` is a 62000-step
+  run, `blast_waves` 15 cases and ~26 min on an M6). Both reproduced to every
+  recorded digit in the FIRST pass of this restructure, on a tree whose
+  `crates/` content differs from this one only by main's own commits, and
+  nothing in this pass touches either benchmark's declaration beyond the
+  `--bin` → `--example` rename their `measured` lines already carry. They are
+  recorded as not-run rather than claimed, and a FOLLOWUP asks for them.
+* **The eleven pre-convention example directory names are unchanged**
+  (`cylinder_drag_validation`, not `bench_cylinder_drag`), as in both earlier
+  passes.
+* **`bench_ausm_entropy_fix` still needs two `[[example]]` blocks**, and
+  `bench_carbuncle`, `bench_ausm_plus_up` and `bench_cfl_consistency` need two
+  each. Each pair is one benchmark with two entry points and no `main.rs`, and
+  the fix is that benchmark's own: one `main.rs` dispatching the arms on argv,
+  as `bench_verification` does. Doing it from here would edit three other
+  goals' drivers and their `sweep.py` files, which is how a structural PR turns
+  into a merge conflict — the thing this branch exists to prevent.
+* **`bench_viscous_periodic_shear` has no row in `examples/VALIDATION.md` and
+  no entry in the run plan.** It arrived with neither (it is written up in
+  `examples/VERIFICATION.md` and gated by its own `sweep.py`), and it declares
+  that absence with `indexed = false` and a reason that `registry.py check`
+  prints on every run. Giving it a gate entry is a decision about a FAILING
+  benchmark's membership in the suite, which belongs to its owner.
+* **18 index rows are still hand-transcribed** rather than read from a committed
+  result file; `registry.py check` lists them by name and
+  `check --require-json` exits non-zero on them, so the debt is reported rather
+  than hidden.
+* **`ci/assert-mpi-gate.py` is green again on this tree** (main fixed the 22
+  violations the second pass recorded as a pre-existing red gate), and it ran as
+  part of the Linux leg above. That finding is closed, by main, not by this
+  branch.
