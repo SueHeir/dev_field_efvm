@@ -851,6 +851,49 @@ def cmd_graph(args):
         print(f"  {name:<12} {txt}")
     print("  (! = UNSTEADY or carbuncle-flagged; reported, not averaged away)")
 
+    # A markdown version of the same table, for pasting into the README's
+    # Results section so the prose and the data cannot drift apart.
+    md = os.path.join(DATA_DIR, "summary.md")
+    with open(md, "w") as f:
+        f.write("| M | Billig Δ/R | " + " | ".join(f"R/Δx={r}" for r in GRIDS)
+                + " | p (coarse/fine) | Richardson Δ/R | GCI | finest err | "
+                  "Richardson err | verdict |\n")
+        f.write("|" + "---|" * (8 + len(GRIDS)) + "\n")
+        for s in summary:
+            cells = " | ".join(
+                f"{s['deltas'][r]:.4f}" if r in s["deltas"] else "—" for r in GRIDS)
+            f.write(f"| {s['mach']:g} | {s['billig']:.4f} | {cells} | "
+                    f"{s['gs']['p_coarse']:.2f} / {s['order']:.2f} | "
+                    f"{s['richardson']:.4f} | {100 * s['gci']:.1f}% | "
+                    f"{100 * s['rel']:+.2f}% | {100 * s['rel_rich']:+.2f}% | "
+                    f"**{s['verdict']}** |\n")
+        f.write("\nCarbuncle diagnostics on the finest grid "
+                f"(R/Δx = {FINEST}), flag threshold "
+                f"{CARB_ROUGH_TOL} cell:\n\n")
+        f.write("| M | steady | ptp | roughness [cells] | asymmetry [cells] | "
+                "steps | wall [s] | host |\n|---|---|---|---|---|---|---|---|\n")
+        for s in summary:
+            ff = s["flags"].get(FINEST, {})
+            if not ff:
+                continue
+            f.write(f"| {s['mach']:g} | {ff['steady']} | {ff['ptp']:.1e} | "
+                    f"{ff['rough']:.3f} | {ff['asym']:.3f} | {ff['steps']:.0f} | "
+                    f"{ff['wall_s']:.0f} | {ff['host']} |\n")
+        f.write(f"\nScheme cross-check at R/Δx = {XCHECK_GRID} "
+                "(`Δ_meas/Δ_Billig − 1`):\n\n")
+        f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in MACHS) + " |\n")
+        f.write("|" + "---|" * (1 + len(MACHS)) + "\n")
+        for name in SCHEMES:
+            pts = {x["mach"]: x for x in xchecks if x["scheme"] == name}
+            if not pts:
+                continue
+            row = " | ".join(
+                (f"{100 * pts[m]['rel']:+.2f}%"
+                 + (" ⚠" if (pts[m]["carb"] or not pts[m]["steady"]) else ""))
+                if m in pts else "—" for m in MACHS)
+            f.write(f"| `{name}` | {row} |\n")
+    print(f"[graph] wrote {md}")
+
     n_pass = sum(1 for s in summary if s["verdict"] == "PASS")
     n_fail = sum(1 for s in summary if s["verdict"] == "FAIL")
     n_wh = sum(1 for s in summary if s["verdict"] == "WITHHELD")

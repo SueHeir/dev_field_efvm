@@ -82,7 +82,18 @@ steady plateau, and lift. The case lives in
 `examples/cylinder_drag_validation/` with the declarative input
 `examples/cylinder_drag_validation/config.toml`.
 
-Both cases are intentionally narrow. The vortex is a smooth manufactured-style
+**Billig bow-shock standoff and shape (Empirical-correlation tier).** A 2-D
+cylinder bow shock on the ghost-cell IBM, with the standoff measured from the
+stagnation-line density-gradient maximum and compared to Billig's (1967)
+cylinder correlation and shock-shape hyperbola at Mach 3, 4, 6, 8 and 10 over
+four grid resolutions, so the measurement is shown grid-converged before it is
+compared. Carbuncle diagnostics are reported per case and a flagged Mach point
+is WITHHELD rather than passed. The reference is a correlation, not data, and
+the paper itself is paywalled — the benchmark's README records exactly what
+could and could not be read out of the primary source, and why the pass band
+has no primary-source justification. Lives in `examples/bench_billig_standoff/`.
+
+The three cases above are intentionally narrow. The vortex is a smooth manufactured-style
 Euler check, not a turbulence or shock validation. The cylinder is one steady,
 low-Re, 2-D immersed-boundary drag check with a first-order staircase/ghost-cell
 geometry error; it does not prove moving-body FSI, high-Re shedding, wall-modeling,
