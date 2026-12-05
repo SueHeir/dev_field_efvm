@@ -11,7 +11,7 @@
 //! reflection, under-expanded jet Mach disk — have no way to say where a wave
 //! is at all. See `README.md` for the provenance of every rule here.
 //!
-//! # The three things in here
+//! # The four things in here
 //!
 //! * [`detect_features`] — a resolution-independent **1-D** locator. It finds
 //!   *all* the discontinuities on a line (shocks and contacts alike), using a
@@ -27,6 +27,17 @@
 //!   sub-cell refinement, from `bench_billig_standoff`) and
 //!   [`FrontRule::HalfJumpCrossing`] (first crossing of the half-jump level,
 //!   from `bench_carbuncle`).
+//!
+//! * [`restrict`] / [`l1_error`] / [`frac_error`] / [`fitted_order`] /
+//!   [`log_log_slope`] / [`screen_rungs`] — the **convergence reduction** every
+//!   refinement ladder in the repository was writing by hand: exact
+//!   conservative block restriction of a reference onto a coarse level, the two
+//!   error norms in use, the log-log fit, and the per-rung screen that tells
+//!   round-off saturation (discard) apart from a genuine convergence stall
+//!   (FAIL). See [`convergence`]. This is the one part of the crate that is not
+//!   about *where* a wave is; it is here because it is the same kind of thing —
+//!   a measuring instrument with a stated noise floor — and because the
+//!   benchmarks that call the locators are the benchmarks that fit the ladders.
 //!
 //! * [`measure_subcell_noise`] / [`measure_front_noise`] — the locator's own
 //!   **noise floor**, measured rather than assumed. A sub-cell locator is a
@@ -51,6 +62,7 @@
 //!   and nothing here is `Plugin`: these are diagnostics a benchmark calls on a
 //!   converged state, not scheduled systems.
 
+pub mod convergence;
 mod features;
 mod front;
 mod noise;
@@ -58,6 +70,10 @@ mod parabola;
 
 pub mod mesh;
 
+pub use convergence::{
+    fitted_order, frac_error, l1_error, log_log_slope, restrict, restrict_checked, screen_rungs,
+    RestrictError, RungScan, RungScreen, Verdict,
+};
 pub use features::{detect_features, median, Feature, ScaleJumpRule};
 pub use front::{locate_front, scan_front, Front, FrontHit, FrontRule, Row, SearchWindow};
 pub use noise::{
