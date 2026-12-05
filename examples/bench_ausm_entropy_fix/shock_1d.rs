@@ -455,6 +455,7 @@ fn main() {
         ng: 2,
         bounds_lo: [x_lo, 0.0, 0.0],
         bounds_hi: [x_hi, dx, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

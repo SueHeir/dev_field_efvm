@@ -1,0 +1,26 @@
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.02s
+[1m[92m     Running[0m tests/sod_exact_convergence.rs (target/release/build/cfd_solver/9b33ef3303f59c73/out/sod_exact_convergence-9b33ef3303f59c73)
+
+running 3 tests
+test sod_ausm_plus_up_matches_exact_riemann_profile ... Sod L1 density error vs the exact Riemann solution (γ = 1.4), same grids:
+   N  |         HLLC |     AUSM+-up |    AUSM/HLLC | band
+   100 |  1.729423e-2 |  2.467885e-2 |       1.4270 | 2.500000e-2
+   200 |  1.094240e-2 |  1.587972e-2 |       1.4512 | 1.767767e-2
+   400 |  6.782194e-3 |  1.005054e-2 |       1.4819 | 1.250000e-2
+AUSM+-up L1 orders: [0.6360893455224218, 0.659912371530628]
+ok
+test sod_ausm_plus_up_wrong_gamma_negative_control ... AUSM+-up negative control @ N=200: correct-γ L1 = 1.587972e-2, wrong-γ L1 = 2.934852e-2, tol = 1.767767e-2
+AUSM+-up negative control @ N=400: correct-γ L1 = 1.005054e-2, wrong-γ L1 = 2.647831e-2, tol = 1.250000e-2
+ok
+test sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control ... exact star state: p* = 30313.0 Pa, u* = 293.29 m/s; rarefaction head x = 0.276, shock x = 0.832
+Sod L1 density error vs exact Riemann (γ = 1.4):
+  N= 100  err=1.729423e-2
+  N= 200  err=1.094240e-2  order=0.660
+  N= 400  err=6.782194e-3  order=0.690
+negative control @ N=200: correct-γ L1 = 1.094240e-2, wrong-γ L1 = 2.551618e-2, tol = 1.767767e-2
+negative control @ N=400: correct-γ L1 = 6.782194e-3, wrong-γ L1 = 2.432698e-2, tol = 1.250000e-2
+total mass: air = 5.62500000e-5, γ=1.67 = 5.62500000e-5 (identical to round-off — mass conservation is blind to the wrong physics)
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+

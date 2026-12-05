@@ -41,6 +41,11 @@ pub use time_target::{
     time_target_system, TimeTarget, TimeTargetPlugin,
 };
 
+pub mod diagnostics;
+pub use diagnostics::{
+    count_cells_beyond, max_rel_drift, owned_cells, rho_stats, total_mass, totals, RhoStats,
+};
+
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
 

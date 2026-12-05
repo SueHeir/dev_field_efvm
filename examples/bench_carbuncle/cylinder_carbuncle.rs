@@ -89,6 +89,7 @@
 //! ```
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use cfd_eos::gasdynamics::{normal_shock_p_ratio, pitot_over_pinf};
 use cfd_eos::{Eos, IdealGas};
 use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
 use cfd_solver::{
@@ -152,19 +153,10 @@ fn arg(name: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-/// Rayleigh pitot formula: total pressure behind a normal shock at `M`,
-/// normalised by the freestream static pressure.
-fn pitot_over_pinf(m: f64, g: f64) -> f64 {
-    let m2 = m * m;
-    let a = ((g + 1.0) * (g + 1.0) * m2) / (4.0 * g * m2 - 2.0 * (g - 1.0));
-    let b = (1.0 - g + 2.0 * g * m2) / (g + 1.0);
-    a.powf(g / (g - 1.0)) * b
-}
-
-/// Static pressure ratio across a normal shock at `M`.
-fn normal_shock_p_ratio(m: f64, g: f64) -> f64 {
-    (2.0 * g * m * m - (g - 1.0)) / (g + 1.0)
-}
+// The Rayleigh pitot formula and the normal-shock static pressure ratio used to
+// be transcribed here. They are now `cfd_eos::gasdynamics`, pinned there against
+// NACA Report 1135's Table II; the expressions are unchanged, so every number
+// this binary prints is unchanged (see `docs/promote-proof/`).
 
 /// Least-squares fit of `x = a + b·y²` to `(y, x)` samples. Returns `(a, b)`.
 fn fit_parabola(pts: &[(f64, f64)]) -> (f64, f64) {
@@ -234,6 +226,7 @@ fn main() {
         ng: 2,
         bounds_lo: [x_lo, -y_half, 0.0],
         bounds_hi: [x_hi, y_half, dx], // cubic cells ⇒ the generic CFL's h is right
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

@@ -198,6 +198,7 @@ fn main() {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [DOMAIN, DOMAIN, DOMAIN / n as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
