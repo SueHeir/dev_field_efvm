@@ -1,0 +1,8 @@
+# Committed results are force-added (see bench_carbuncle/out/.gitignore for the
+# same convention): the JSON and the logs ARE the record of what was measured,
+# so a reviewer can check the numbers in the README without re-running a sweep.
+# Everything else a run drops here is scratch.
+*
+!.gitignore
+!*.json
+!*.log

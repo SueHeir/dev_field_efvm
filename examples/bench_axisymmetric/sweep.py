@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Regenerate every result and plot in `bench_axisymmetric`, and print the
+PASS/FAIL table.
+
+Nothing here computes physics: the two Rust binaries own the gates and their own
+verdicts, and this script only drives them, collects their JSON, and draws. A
+plot that disagreed with a binary's verdict would be a bug in this script.
+
+    python3 examples/bench_axisymmetric/sweep.py              # full ladder
+    python3 examples/bench_axisymmetric/sweep.py --nr 40 80   # choose the ladder
+    python3 examples/bench_axisymmetric/sweep.py --no-run     # re-plot only
+"""
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+OUT = os.path.join(HERE, "out")
+PLOTS = os.path.join(HERE, "plots")
+CONE = os.path.join(ROOT, "target", "release", "bench_axisym_cone")
+FREE = os.path.join(ROOT, "target", "release", "bench_axisym_freestream")
+
+MACHS = [2, 4, 8]
+THETAS = [10, 20, 30]
+
+
+def sh(cmd, log):
+    with open(log, "w") as f:
+        rc = subprocess.call(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+    return rc
+
+
+def run_cone(m, t, nr, jobs_cap):
+    tag = f"cone_m{m}_t{t}_n{nr}"
+    rc = sh(
+        [CONE, "--mach", str(m), "--theta-deg", str(t), "--nr", str(nr),
+         "--flux", "muscl_hllc", "--max-seconds", str(jobs_cap),
+         "--json", os.path.join(OUT, tag + ".json")],
+        os.path.join(OUT, tag + ".log"),
+    )
+    return tag, rc
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--nr", nargs="+", type=int, default=[40, 80, 160])
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    ap.add_argument("--max-seconds", type=int, default=900)
+    ap.add_argument("--no-run", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(PLOTS, exist_ok=True)
+
+    if not a.no_run:
+        for b in (CONE, FREE):
+            if not os.path.exists(b):
+                sys.exit(f"missing {b}; cargo build --release --bin "
+                         f"bench_axisym_freestream --bin bench_axisym_cone")
+        print("# gate 1: free-stream / quiescent preservation")
+        sh([FREE, "--json", os.path.join(OUT, "freestream.json")],
+           os.path.join(OUT, "freestream.log"))
+        print("# Taylor-Maccoll reference self-check")
+        sh([CONE, "--self-check"], os.path.join(OUT, "tm_self_check.log"))
+        print(f"# gate 2 ladder: nr = {a.nr}, {a.jobs} concurrent cases")
+        work = [(m, t, nr) for nr in a.nr for m in MACHS for t in THETAS]
+        with ThreadPoolExecutor(max_workers=a.jobs) as ex:
+            for tag, rc in ex.map(lambda w: run_cone(*w, a.max_seconds), work):
+                print(f"  {tag}: rc={rc}")
+
+    # ── collect ─────────────────────────────────────────────────────────────
+    with open(os.path.join(OUT, "freestream.json")) as f:
+        fsj = json.load(f)
+    print()
+    print(f"GATE 1 free-stream/quiescent preservation: "
+          f"{'PASS' if fsj['pass'] else 'FAIL'}  "
+          f"(band {fsj['band']:.1e}, {len(fsj['cases'])} cases, "
+          f"worst E = {max(c['e_all'] for c in fsj['cases']):.2e})")
+
+    cases = {}
+    for nr in a.nr:
+        for m in MACHS:
+            for t in THETAS:
+                p = os.path.join(OUT, f"cone_m{m}_t{t}_n{nr}.json")
+                if os.path.exists(p):
+                    with open(p) as f:
+                        cases[(m, t, nr)] = json.load(f)
+
+    print()
+    print("GATE 2 Taylor-Maccoll cone")
+    hdr = (f"{'M':>3} {'th_c':>5} {'nr':>4} {'cells':>8} {'E_p':>9} "
+           f"{'beta_num':>9} {'beta_ref':>9} {'d_beta':>8} {'L1_sm':>10} "
+           f"{'order':>6}  verdict")
+    print(hdr)
+    n_pass = n_fail = n_held = 0
+    for m in MACHS:
+        for t in THETAS:
+            prev = None
+            for nr in sorted(a.nr):
+                c = cases.get((m, t, nr))
+                if c is None:
+                    continue
+                order = ""
+                if prev is not None and prev > 0 and c["l1_smooth"] > 0:
+                    order = f"{math.log2(prev / c['l1_smooth']):6.2f}"
+                prev = c["l1_smooth"]
+                v = c["verdict"]
+                n_pass += v == "PASS"
+                n_fail += v.startswith("FAIL")
+                n_held += v.startswith("WITHHELD")
+                print(f"{m:>3} {t:>5} {nr:>4} {c['n_cells']:>8} "
+                      f"{c['e_p']:>+9.4f} {c['beta_num_deg']:>9.4f} "
+                      f"{c['beta_ref_deg']:>9.4f} "
+                      f"{c['beta_num_deg'] - c['beta_ref_deg']:>+8.4f} "
+                      f"{c['l1_smooth']:>10.3e} {order:>6}  {v}")
+    print(f"# gate 2: {n_pass} PASS, {n_fail} FAIL, {n_held} WITHHELD")
+    print("# gate 3 (r-z vs 3-D jet Mach-disk cross-check): WITHHELD - not run, "
+          "see README")
+
+    # ── plot ────────────────────────────────────────────────────────────────
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("# matplotlib unavailable; plots skipped")
+        return
+
+    # Each (M, theta_c) column is plotted at its OWN finest completed rung, not
+    # at the globally finest one: with the M = 4 and M = 8 nr = 160 cases
+    # WITHHELD on cost, keying every panel off max(nr) would silently drop two
+    # thirds of the matrix from the figure. The rung actually used is annotated.
+    def finest(m, t):
+        for nr in sorted(a.nr, reverse=True):
+            c = cases.get((m, t, nr))
+            if c is not None and not c["verdict"].startswith("WITHHELD"):
+                return nr, c
+        return None, None
+
+    fig, ax = plt.subplots(1, 3, figsize=(15.5, 4.4))
+    for m, mk in zip(MACHS, "os^"):
+        pts = [(t,) + finest(m, t) for t in THETAS]
+        pts = [q for q in pts if q[2] is not None]
+        if not pts:
+            continue
+        ax[0].plot([q[0] for q in pts], [q[2]["beta_ref_deg"] for q in pts],
+                   "k-", lw=1, alpha=.4)
+        ax[0].plot([q[0] for q in pts], [q[2]["beta_num_deg"] for q in pts],
+                   mk, label=f"M={m}")
+        ax[1].plot([q[0] for q in pts], [100 * q[2]["e_p"] for q in pts],
+                   mk + "-", label=f"M={m}")
+        for t, nr, c in pts:
+            ax[1].annotate(f"n{nr}", (t, 100 * c["e_p"]), fontsize=6,
+                           xytext=(2, 3), textcoords="offset points")
+    ax[0].set(xlabel=r"cone half-angle $\theta_c$ [deg]",
+              ylabel=r"shock angle $\beta$ [deg]",
+              title="shock angle vs Taylor-Maccoll\n(lines = reference; finest completed rung)")
+    ax[0].legend()
+    ax[1].axhspan(-2, 2, color="g", alpha=.12)
+    ax[1].set(xlabel=r"cone half-angle $\theta_c$ [deg]",
+              ylabel=r"$E_p$ [%]",
+              title="surface pressure error at matched $\\theta$\n(band $\\pm$2 %)")
+    ax[1].legend()
+
+    # Panel 3: the grid ladder. The M = 2 / theta_c = 10 column -- the one this
+    # run existed to settle -- is drawn heavy, because its |d_beta| is what the
+    # resolution question turns on.
+    ref = None
+    for m, mk in zip(MACHS, "os^"):
+        for t in THETAS:
+            pts = [(cases[(m, t, nr)]["d"], cases[(m, t, nr)]["l1_smooth"])
+                   for nr in sorted(a.nr)
+                   if (m, t, nr) in cases
+                   and not cases[(m, t, nr)]["verdict"].startswith("WITHHELD")]
+            if len(pts) > 1:
+                hi = (m, t) == (2, 10)
+                ax[2].loglog([q[0] for q in pts], [q[1] for q in pts],
+                             mk + "-", alpha=1.0 if hi else .55,
+                             lw=2.4 if hi else 1.2, ms=7 if hi else 4,
+                             label=f"M={m}, {t}deg" + (" (P2 question)" if hi else ""))
+                ref = ref or pts
+    if ref:
+        h0, e0 = ref[0]
+        hs = [q[0] for q in ref]
+        ax[2].loglog(hs, [e0 * (h / h0) for h in hs], "k--", lw=1,
+                     label="1st order")
+    ax[2].set(xlabel="logical cell size $h$",
+              ylabel=r"$L_1(p)/p_\infty$, smooth",
+              title="grid ladder (completed rungs only)")
+    ax[2].legend(fontsize=6, ncol=2)
+    fig.tight_layout()
+    fig.savefig(os.path.join(PLOTS, "cone_taylor_maccoll.png"), dpi=130)
+
+    # A second figure the first one cannot carry: the M = 2 / theta_c = 10
+    # shock-angle convergence, which is the whole question this gate was re-run
+    # to answer. |d_beta| and the locator's own spread on one pair of axes, so a
+    # reader can see that the error is three to four spreads at nr = 40 and that
+    # both fall at the same rate.
+    col = [(nr, cases[(2, 10, nr)]) for nr in sorted(a.nr) if (2, 10, nr) in cases]
+    if len(col) > 1:
+        f2, b = plt.subplots(1, 2, figsize=(10.5, 4.2))
+        hs = [c["d"] for _, c in col]
+        db = [abs(c["beta_num_deg"] - c["beta_ref_deg"]) for _, c in col]
+        sp = [c["beta_spread_deg"] for _, c in col]
+        b[0].loglog(hs, db, "o-", label=r"$|\Delta\beta|$")
+        b[0].loglog(hs, sp, "s--", label="locator column spread")
+        b[0].loglog(hs, [db[0] * (h / hs[0]) for h in hs], "k:", lw=1,
+                    label="1st order")
+        b[0].loglog(hs, [db[0] * (h / hs[0]) ** 2 for h in hs], "k-.", lw=1,
+                    label="2nd order")
+        b[0].axhline(0.5, color="r", lw=1)
+        b[0].annotate("P2 band 0.5 deg", (hs[-1], 0.5), fontsize=7,
+                      xytext=(2, 3), textcoords="offset points", color="r")
+        b[0].set(xlabel="logical cell size $h$", ylabel="deg",
+                 title=r"$M=2$, $\theta_c=10^\circ$: shock angle converges"
+                       "\n(FAIL at nr=40, PASS at 80 and 160)")
+        b[0].legend(fontsize=7)
+        for nr, c in col:
+            b[1].plot([nr], [c["beta_num_deg"]], "o",
+                      color="tab:red" if c["verdict"].startswith("FAIL") else "tab:green")
+            b[1].annotate(f"nr={nr}", (nr, c["beta_num_deg"]), fontsize=7,
+                          xytext=(4, -2), textcoords="offset points")
+        br = col[0][1]["beta_ref_deg"]
+        b[1].axhline(br, color="k", lw=1, label=f"reference {br:.4f} deg")
+        b[1].axhspan(br - 0.5, br + 0.5, color="g", alpha=.12,
+                     label="P2 band $\\pm 0.5^\\circ$")
+        b[1].set(xscale="log", xlabel="radial cells $nr$",
+                 ylabel=r"$\beta$ [deg]", title="green = PASS, red = FAIL")
+        b[1].legend(fontsize=7)
+        f2.tight_layout()
+        f2.savefig(os.path.join(PLOTS, "cone_m2_t10_shock_angle_ladder.png"), dpi=130)
+        print(f"# wrote {os.path.join(PLOTS, 'cone_m2_t10_shock_angle_ladder.png')}")
+    print(f"# wrote {os.path.join(PLOTS, 'cone_taylor_maccoll.png')}")
+
+
+if __name__ == "__main__":
+    main()
