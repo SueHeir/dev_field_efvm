@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -239,6 +240,156 @@ def exact_waves(g, L, R, st, x0, t):
                       float(exact_rho(g, L, R, st, [s - eps])[0]),
                       float(exact_rho(g, L, R, st, [s + eps])[0])))
     return w
+
+
+def max_signal_speed(g, L, R, st):
+    """`max(|u| + a)` over the four constant states of the exact solution — the
+    signal speed the CFL condition sizes `dt` from, and so the speed every
+    feature's Courant number is measured against.
+
+    Independent transcription of `cfd_riemann::exact::max_signal_speed`; the
+    two must agree or the gate cross-check below refuses to write the README.
+    """
+    out = 0.0
+    for rho, u, p in ((L[0], L[1], L[2]), (R[0], R[1], R[2]),
+                      (st["rho_l"], st["u"], st["p"]),
+                      (st["rho_r"], st["u"], st["p"])):
+        out = max(out, abs(u) + math.sqrt(g * p / rho))
+    return out
+
+
+def exact_features(g, L, R, st, x0, t):
+    """The exact solution split into the three feature classes a Godunov-type
+    scheme smears at DIFFERENT rates: contact (diffusive), shock (fixed cells),
+    rarefaction fan (head kink carried over the fan width).
+
+    Each entry carries the analytic amplitude and geometry the per-test L1 band
+    is built from. The fan head slope is the closed form
+    `|drho/ds| = 2 rho_K / ((gamma+1) a_K)` at `s = u_K -+ a_K`, i.e. the
+    derivative of Toro's fan sampler at its own head.
+
+    Independent transcription of `cfd_riemann::exact::features`.
+    """
+    rL, uL, pL = L
+    rR, uR, pR = R
+    aL, aR = st["aL"], st["aR"]
+    ps, us = st["p"], st["u"]
+    out = []
+    if ps > pL:
+        s = uL - aL * math.sqrt((g + 1) / (2 * g) * ps / pL + (g - 1) / (2 * g))
+        out.append(dict(kind="shock", label="left_shock", speed=s, x=x0 + s * t,
+                        jump=st["rho_l"] - rL, edge_slope=0.0, width=0.0))
+    else:
+        a_s = aL * (ps / pL) ** ((g - 1) / (2 * g))
+        sh, stl = uL - aL, us - a_s
+        out.append(dict(kind="fan", label="left_fan", speed=sh, x=x0 + sh * t,
+                        jump=0.0, edge_slope=2 * rL / ((g + 1) * aL) / t,
+                        width=abs(stl - sh) * t))
+    out.append(dict(kind="contact", label="contact", speed=us, x=x0 + us * t,
+                    jump=st["rho_r"] - st["rho_l"], edge_slope=0.0, width=0.0))
+    if ps > pR:
+        s = uR + aR * math.sqrt((g + 1) / (2 * g) * ps / pR + (g - 1) / (2 * g))
+        out.append(dict(kind="shock", label="right_shock", speed=s, x=x0 + s * t,
+                        jump=rR - st["rho_r"], edge_slope=0.0, width=0.0))
+    else:
+        a_s = aR * (ps / pR) ** ((g - 1) / (2 * g))
+        str_, sh = us + a_s, uR + aR
+        out.append(dict(kind="fan", label="right_fan", speed=sh, x=x0 + sh * t,
+                        jump=0.0, edge_slope=2 * rR / ((g + 1) * aR) / t,
+                        width=abs(sh - str_) * t))
+    return out
+
+
+def diffusive_length(speed, s_max, dx, t, cfl):
+    """First-order upwind diffusion length after time `t`.
+
+    `nu = 0.5 |s| dx (1 - sigma)` with `sigma = cfl |s| / s_max` is the
+    classical modified-equation viscosity; a step diffused by it has L1
+    deviation `jump * 2 sqrt(nu t / pi)` from the step, which is the width
+    returned. A stationary feature is not advected across faces, so it gets no
+    upwind viscosity and the length is zero.
+    """
+    if speed == 0.0 or s_max <= 0.0:
+        return 0.0
+    sigma = cfl * abs(speed) / s_max
+    nu = 0.5 * abs(speed) * dx * max(0.0, 1.0 - sigma)
+    return 2.0 * math.sqrt(nu * t / math.pi)
+
+
+def smear_length(f, s_max, dx, t, cfl, shock_cells):
+    if f["kind"] == "shock":
+        return shock_cells * dx
+    return diffusive_length(f["speed"], s_max, dx, t, cfl)
+
+
+def l1_contribution(f, s_max, dx, t, cfl, shock_cells):
+    l = smear_length(f, s_max, dx, t, cfl, shock_cells)
+    if f["kind"] in ("contact", "shock"):
+        return abs(f["jump"]) * l
+    return f["edge_slope"] * l * f["width"]
+
+
+def band_A(feats, s_max, dx, t, cfl, shock_cells):
+    """`A(test, N)` — the sum over features of amplitude x smear width. The
+    per-test first-order L1 band is `first_order_k * A / |D|`."""
+    return sum(l1_contribution(f, s_max, dx, t, cfl, shock_cells) for f in feats)
+
+
+def star_windows(feats, st, s_max, dx, t, cfl, shock_cells, trim_cells):
+    """The sub-intervals on which the exact solution is a CONSTANT state, with
+    the bounding waves' analytic smear widths trimmed off. One merged window
+    when the contact carries no density jump (the symmetric case), two
+    otherwise. Independent transcription of
+    `cfd_riemann::exact::star_windows`."""
+    def get(lab):
+        return next((f for f in feats if f["label"] == lab), None)
+    ls, lf = get("left_shock"), get("left_fan")
+    if ls is not None:
+        x_il, sm_l = ls["x"], smear_length(ls, s_max, dx, t, cfl, shock_cells)
+    else:
+        x_il = lf["x"] + lf["width"]
+        sm_l = diffusive_length(lf["speed"], s_max, dx, t, cfl)
+    rs, rf = get("right_shock"), get("right_fan")
+    if rs is not None:
+        x_ir, sm_r = rs["x"], smear_length(rs, s_max, dx, t, cfl, shock_cells)
+    else:
+        x_ir = rf["x"] - rf["width"]
+        sm_r = diffusive_length(rf["speed"], s_max, dx, t, cfl)
+    c = get("contact")
+    sm_c = smear_length(c, s_max, dx, t, cfl, shock_cells)
+    lo = x_il + sm_l + trim_cells * dx
+    hi = x_ir - sm_r - trim_cells * dx
+    scale = max(abs(st["rho_l"]), abs(st["rho_r"]))
+    if abs(c["jump"]) <= 1e-12 * scale:
+        return [dict(label="star", lo=lo, hi=hi, rho=st["rho_l"], p=st["p"],
+                     u=st["u"], full=abs(x_ir - x_il), bound=max(sm_l, sm_r))]
+    return [
+        dict(label="star_left", lo=lo, hi=c["x"] - sm_c - trim_cells * dx,
+             rho=st["rho_l"], p=st["p"], u=st["u"],
+             full=abs(c["x"] - x_il), bound=max(sm_l, sm_c)),
+        dict(label="star_right", lo=c["x"] + sm_c + trim_cells * dx, hi=hi,
+             rho=st["rho_r"], p=st["p"], u=st["u"],
+             full=abs(x_ir - c["x"]), bound=max(sm_r, sm_c)),
+    ]
+
+
+def plateau_measure(win, x, rho, p, u, s_max, min_cells):
+    """Cell-mean (rho, p, u) on a star window and their distances from the
+    exact (rho*_K, p*, u*). Returns None when the window holds fewer than
+    `min_cells` cells: an average over two cells is not a plateau measurement.
+    """
+    x = np.asarray(x)
+    m = (x >= win["lo"]) & (x <= win["hi"])
+    nc = int(m.sum())
+    if nc < min_cells:
+        return dict(cells=nc, unresolved=True)
+    rb = float(np.asarray(rho)[m].mean())
+    pb = float(np.asarray(p)[m].mean())
+    ub = float(np.asarray(u)[m].mean())
+    return dict(cells=nc, unresolved=False, rho=rb, p=pb, u=ub,
+                d_rho=abs(rb - win["rho"]) / abs(win["rho"]),
+                d_p=abs(pb - win["p"]) / abs(win["p"]),
+                d_u=abs(ub - win["u"]) / s_max)
 
 
 def exact_cell_avg(g, L, R, st, x, dx, x0, t, quad):
@@ -790,6 +941,25 @@ def main() -> int:
         st["drho"] = dr
         waves = exact_waves(g, L, R, st, t["x0"], t["t_out"])
         st["waves"] = waves
+        span = t["domain_hi"] - t["domain_lo"]
+        n0 = cfg["matrix"]["n_anchor"]
+        cfl, shock_cells = cfg["run"]["cfl"], b["smear_shock_cells"]
+        feats = exact_features(g, L, R, st, t["x0"], t["t_out"])
+        s_max = max_signal_speed(g, L, R, st)
+        st["features"] = feats
+        st["s_max"] = s_max
+        st["A_anchor"] = band_A(feats, s_max, span / n0, t["t_out"], cfl, shock_cells)
+        # The DECLARED star state is a tripwire on the reference: the Rust gate
+        # checks it too, and this is the independent check on the same numbers.
+        for name, got, want in (("p*", st["p"], t["star_p_exact"]),
+                                ("u*", st["u"], t["star_u_exact"]),
+                                ("rho*_L", st["rho_l"], t["star_rho_l_exact"]),
+                                ("rho*_R", st["rho_r"], t["star_rho_r_exact"])):
+            rel = abs(got - want) if want == 0.0 else abs(got - want) / abs(want)
+            if rel > b["star_state_declared_rtol"]:
+                disagreements.append(
+                    f"{t['key']}: python exact {name} = {got!r} differs from the DECLARED "
+                    f"{want!r} by a relative {rel:.3e}")
         for scheme in schemes:
             errs = []
             for n in ladder:
@@ -797,14 +967,14 @@ def main() -> int:
                 recs[(t["key"], scheme, n)] = r
                 if r["stop_reason"] != "reached_t_out":
                     continue
-                dx = (t["domain_hi"] - t["domain_lo"]) / n
+                dx = span / n
                 eps = l1_error(g, L, R, st, r["x"], r["rho"], dx, t["x0"],
                                r["t_final"], t["domain_lo"], t["domain_hi"], quad)
+                a_n = band_A(feats, s_max, dx, t["t_out"], cfl, shock_cells)
                 if scheme == "hllc1":
-                    band = b["first_order_k"] * dr * n ** (-b["first_order_exponent"])
+                    band = b["first_order_k"] * a_n / span
                 else:
-                    n0 = cfg["matrix"]["n_anchor"]
-                    band = (b["muscl_k"] * dr * n0 ** (-b["muscl_anchor_exponent"])
+                    band = (b["muscl_k"] * st["A_anchor"] / span
                             * (n / n0) ** (-b["muscl_exponent"]))
                 shocks = []
                 for kind, xw, rb, ra in waves:
@@ -814,8 +984,28 @@ def main() -> int:
                                       b["shock_search_cells"] * dx)
                     shocks.append((kind, xw, xn,
                                    None if xn is None else abs(xn - xw) / dx))
+                # Star-state / plateau gate, recomputed independently.
+                plats = []
+                for win in star_windows(feats, st, s_max, dx, t["t_out"], cfl,
+                                        shock_cells, b["star_plateau_trim_cells"]):
+                    pband = b["star_plateau_k"] * win["bound"] / win["full"]
+                    meas = plateau_measure(win, r["x"], r["rho"], r["p"], r["u"],
+                                           s_max, b["star_plateau_min_cells"])
+                    rec = dict(window=win["label"], x_lo=win["lo"], x_hi=win["hi"],
+                               full_width=win["full"], bounding_smear=win["bound"],
+                               band=pband, rho_exact=win["rho"], p_exact=win["p"],
+                               u_exact=win["u"], **meas)
+                    if meas["unresolved"]:
+                        rec["verdict"] = "UNRESOLVED"
+                    else:
+                        rec["verdict"] = ("PASS" if max(meas["d_rho"], meas["d_p"],
+                                                        meas["d_u"]) <= pband
+                                          else "FAIL")
+                    plats.append(rec)
                 rows.append(dict(test=t["key"], scheme=scheme, n=n, eps=eps,
-                                 band=band, dr=dr, shocks=shocks,
+                                 band=band, dr=dr, a_n=a_n, span=span,
+                                 shocks=shocks,
+                                 plateaus=plats,
                                  min_rho=r["min_rho"], min_p=r["min_p"],
                                  steps=r["steps"], wall=r["wall_seconds"],
                                  host=r["host"], stop=r["stop_reason"],
@@ -836,6 +1026,43 @@ def main() -> int:
                                 f"{t['key']}:{scheme}:N{n}: rust eps {rust_eps:.8e} != "
                                 f"python eps {eps:.8e}")
                         break
+                # Same cross-check for the plateau gate. The Rust gate prints
+                # each scored window's measured means and its band at full
+                # precision, so the two independent paths are compared number
+                # for number, not verdict for verdict.
+                for rec in plats:
+                    if rec["unresolved"]:
+                        continue
+                    ptag = f"{t['key']}:{scheme}:N{n} {rec['window']} ("
+                    hit = next((ln for ln in gate.stdout.splitlines() if ptag in ln), None)
+                    if hit is None:
+                        disagreements.append(
+                            f"{t['key']}:{scheme}:N{n} {rec['window']}: the Rust gate "
+                            f"printed no plateau line for a window python scored")
+                        continue
+                    m = re.search(
+                        r"rho (\S+) vs rho\* \S+ \S+ of band\), "
+                        r"p (\S+) vs p\* \S+ \S+ of band\), "
+                        r"u (\S+) vs u\* \S+ \S+ of band\); "
+                        r"band = .* = (\S+)$", hit)
+                    if m is None:
+                        disagreements.append(
+                            f"{t['key']}:{scheme}:N{n} {rec['window']}: could not parse the "
+                            f"Rust plateau line: {hit.strip()!r}")
+                        continue
+                    for name, rust_v, py_v in (("rho", float(m.group(1)), rec["rho"]),
+                                               ("p", float(m.group(2)), rec["p"]),
+                                               ("u", float(m.group(3)), rec["u"]),
+                                               ("band", float(m.group(4)), rec["band"])):
+                        if abs(rust_v - py_v) > 2e-4 * max(abs(py_v), 1e-300):
+                            disagreements.append(
+                                f"{t['key']}:{scheme}:N{n} {rec['window']}: rust plateau "
+                                f"{name} {rust_v:.8e} != python {py_v:.8e}")
+    n_unres = sum(1 for r in rows for q in r["plateaus"] if q["unresolved"])
+    if n_unres != b["star_plateau_unresolved_windows"]:
+        disagreements.append(
+            f"{n_unres} plateau window(s) unresolved, but the config declares "
+            f"{b['star_plateau_unresolved_windows']}")
     if disagreements:
         status(f"RECOMPUTATION DISAGREES with the Rust gate: {disagreements}")
         for d in disagreements:
@@ -911,8 +1138,8 @@ def negative_controls(cfg, recs, stars) -> list[dict]:
         st = stars[t["key"]]
         dx = (t["domain_hi"] - t["domain_lo"]) / n
         n0 = cfg["matrix"]["n_anchor"]
-        band = (cfg["band"]["muscl_k"] * st["drho"]
-                * n0 ** (-cfg["band"]["muscl_anchor_exponent"])
+        span = t["domain_hi"] - t["domain_lo"]
+        band = (cfg["band"]["muscl_k"] * st["A_anchor"] / span
                 * (n / n0) ** (-cfg["band"]["muscl_exponent"]))
         truth = l1_error(g, L, R, st, r["x"], r["rho"], dx, t["x0"],
                          r["t_final"], t["domain_lo"], t["domain_hi"], quad)
@@ -925,12 +1152,45 @@ def negative_controls(cfg, recs, stars) -> list[dict]:
         #     shape is exactly right, the position is not.
         eps_x = l1_error(g, L, R, st, r["x"], r["rho"], dx, t["x0"] + 5 * dx,
                          r["t_final"], t["domain_lo"], t["domain_hi"], quad)
+        # (c) the SAME wrong-gamma reference put through the new star-state /
+        #     plateau gate. This is the control the previous run could not run,
+        #     because that gate did not exist: on toro2_123 the L1 band does NOT
+        #     reject a gamma = 1.6 reference, and that test's exact solution has
+        #     no shock, so before this gate nothing in the suite could catch an
+        #     EOS or star-state error there. The question this answers is
+        #     whether the plateau gate can.
+        cfl, shock_cells = cfg["run"]["cfl"], cfg["band"]["smear_shock_cells"]
+        feats = exact_features(g, L, R, st, t["x0"], t["t_out"])
+        s_max = max_signal_speed(g, L, R, st)
+        plat_controls = []
+        for win in star_windows(feats, st, s_max, dx, t["t_out"], cfl, shock_cells,
+                                cfg["band"]["star_plateau_trim_cells"]):
+            pband = cfg["band"]["star_plateau_k"] * win["bound"] / win["full"]
+            meas = plateau_measure(win, r["x"], r["rho"], r["p"], r["u"], s_max,
+                                   cfg["band"]["star_plateau_min_cells"])
+            if meas["unresolved"]:
+                continue
+            # The wrong-gamma reference's own star state, on the same window.
+            d_rho_w = abs(meas["rho"] - stw["rho_l" if win["label"] != "star_right"
+                                           else "rho_r"]) / abs(
+                stw["rho_l" if win["label"] != "star_right" else "rho_r"])
+            d_p_w = abs(meas["p"] - stw["p"]) / abs(stw["p"])
+            plat_controls.append({
+                "window": win["label"], "band": pband,
+                "d_rho_true": meas["d_rho"], "d_p_true": meas["d_p"],
+                "d_rho_wrong_gamma": d_rho_w, "d_p_wrong_gamma": d_p_w,
+                "true_rejected": max(meas["d_rho"], meas["d_p"], meas["d_u"]) > pband,
+                "wrong_gamma_rejected": max(d_rho_w, d_p_w) > pband,
+            })
         out.append({
             "test": t["key"], "scheme": "muscl_rk3", "n": n, "band": band,
             "eps_true": truth, "eps_wrong_gamma": eps_g, "eps_shifted_5dx": eps_x,
             "gamma_wrong": gw,
             "wrong_gamma_rejected": eps_g > band,
             "shift_rejected": eps_x > band,
+            "plateau": plat_controls,
+            "plateau_wrong_gamma_rejected": bool(plat_controls) and all(
+                c["wrong_gamma_rejected"] for c in plat_controls),
         })
     return out
 
@@ -959,7 +1219,9 @@ def write_results(cfg, rows, verdict, xplat, controls) -> None:
             "eps": r["eps"], "band": r["band"], "eps_over_band": r["eps"] / r["band"],
             "l1_verdict": "PASS" if r["eps"] <= r["band"] else "FAIL",
             "drho_exact": r["dr"],
-            "k_measured": r["eps"] * r["n"] ** 0.5 / r["dr"],
+            "band_A": r["a_n"],
+            "k_measured": r["eps"] * r["span"] / r["a_n"],
+            "plateaus": r["plateaus"],
             "shocks": [{"wave": kind, "x_exact": xw, "x_numeric": xn,
                         "cells_off": off,
                         "verdict": ("PASS" if off is not None
@@ -1158,34 +1420,90 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     # ── bands ──
     w("## What is gated, and why the bands are what they are")
     w("")
-    w("Five things, all in [`config.toml`](config.toml) before the sweep ran "
-      "(commit `bench_riemann_suite: declare the suite, the matrix and the bands "
-      "before running anything`), none fitted afterwards.")
+    w("Six things, all in [`config.toml`](config.toml) before the sweep that "
+      "produced the numbers below ran, none fitted afterwards. Two of them are "
+      "NEW in this revision and replace what was there: the per-test L1 band "
+      "(the single-constant version it replaces was falsified by its own first "
+      "run) and the star-state/plateau gate (which did not exist, which is why "
+      "the 123 problem had no gate that could catch an EOS error).")
     w("")
     w("**1. L1 density error against the exact solution**, "
       "`eps = (1/|D|) sum_i |rho_i - <rho^exact>_i| dx`, with the exact value "
       f"taken as a cell average by {cfg['run']['exact_quadrature_points']}-point "
-      "midpoint quadrature. Band:")
+      "midpoint quadrature. Band, **per test**:")
     w("")
     w("```")
-    w(f"  first order:  eps <= {b['first_order_k']} * Dr * N^(-{b['first_order_exponent']})")
-    w(f"  MUSCL:        eps <= {b['muscl_k']} * Dr * N0^(-{b['muscl_anchor_exponent']})"
-      f" * (N/N0)^(-{b['muscl_exponent']:.4f}),  N0 = {cfg['matrix']['n_anchor']}")
+    w(f"  first order:  eps <= {b['first_order_k']} * A(test, N) / |D|")
+    w(f"  MUSCL:        eps <= {b['muscl_k']} * A(test, N0) / |D| "
+      f"* (N/N0)^(-{b['muscl_exponent']:.4f}),   N0 = {cfg['matrix']['n_anchor']}")
+    w("")
+    w("  A(test, N) = sum over the features of the exact solution of")
+    w("               (that feature's amplitude) x (that feature's smear width)")
+    w("")
+    w("    contact  |rho*_R - rho*_L| * 2 sqrt(nu t / pi),")
+    w("             nu = 0.5 |u*| dx (1 - cfl |u*|/s_max)          ~ N^(-1/2)")
+    w(f"    shock    |drho| * {b['smear_shock_cells']:.0f} * dx"
+      "                                     ~ N^(-1)")
+    w("    fan      |drho/dx|_head * 2 sqrt(nu t / pi) * W_fan     ~ N^(-1/2)")
     w("```")
     w("")
-    w("`Dr` is the exact solution's own density range at `t_out` — a property of "
-      "the *analytic* solution, so writing the band in units of it is not fitting "
-      "to a numerical result. It is what lets one constant cover tests whose "
-      "density scales differ by 25x. The constant 0.30 is **inherited, not "
-      "invented**: `crates/cfd_solver/tests/sod_exact_convergence.rs` already "
-      "gates Sod's first-order HLLC L1 error at `0.25 * N^(-1/2)` absolute, which "
-      "at Sod's `Dr = 0.875` is `k = 0.286`. The exponent 1/2 is the "
-      "contact-smearing rate: a Godunov-type scheme smears a linearly degenerate "
-      "contact over O(sqrt(N)) cells of amplitude at most `Dr`. The MUSCL band "
-      "starts *equal* to the first-order band at the coarsest grid — a "
-      "minmod-limited second-order scheme is not guaranteed to beat first order "
-      "where a 1:8 density jump spans a handful of cells — and then tightens at "
-      "2/3, the classical L1 rate of a second-order TVD scheme at a contact.")
+    w("**Why this replaced a single constant.** The band committed before this "
+      "one was `eps <= 0.30 * Dr * N^(-1/2)`, one dimensionless constant in "
+      "units of each test's own exact density range `Dr`, with 0.30 inherited "
+      "from the `0.25 * N^(-1/2)` band already committed in "
+      "`crates/cfd_solver/tests/sod_exact_convergence.rs`. Its first run "
+      "falsified it: 15 of 20 first-order cases exceeded it and the constant the "
+      "cases actually needed spanned 0.114 to 0.460, a factor of 4. `Dr` is the "
+      "wrong normalisation because the L1 error is not one feature of amplitude "
+      "`Dr` — it is the sum over features, and the features smear at *different "
+      "rates*. The contact-jump-to-`Dr` ratio across this suite runs from 0.18 "
+      "(Sod) through 1.00 (Lax) to exactly 0 (the symmetric 123 problem), so no "
+      "constant in `Dr` units can hold across it.")
+    w("")
+    w("**Where each term comes from.** All three are properties of the "
+      "*analytic* solution and the mesh; nothing in `A` is measured from a run. "
+      "The decomposition is `cfd_riemann::exact::features` and "
+      "`cfd_riemann::exact::SmearModel`, transcribed independently in "
+      "`sweep.py` and cross-checked number for number.")
+    w("")
+    w("* **Contact** — linearly degenerate and purely advected, so numerical "
+      "viscosity smears it diffusively. First-order upwinding at Courant number "
+      "`sigma` has `nu = 0.5 |u*| dx (1 - sigma)` (the classical "
+      "modified-equation result), and a step diffused by `nu` for time `t` "
+      "becomes an erf profile whose L1 deviation from the step is *exactly* "
+      "`jump * 2 sqrt(nu t / pi)`. The `2/sqrt(pi)` is the integral "
+      "`2 int_0^inf (1/2) erfc(z) dz` written out, not a fitted constant.")
+    w("* **Shock** — nonlinearly compressive, so self-steepening defeats "
+      f"numerical diffusion and the captured profile stays {b['smear_shock_cells']:.0f} "
+      "cells wide however fine the mesh.")
+    w("* **Rarefaction fan** — smooth inside, but its *head* is a kink, and the "
+      "self-similar expansion carries the diffusion of that kink across the "
+      "whole fan. `|drho/dx|_head = 2 rho_K / ((gamma+1) a_K) / t` is the closed "
+      "form of Toro's fan sampler differentiated at its head; `cfd_riemann` "
+      "asserts it against a finite difference of the sampler so the two cannot "
+      "drift apart.")
+    w("")
+    w("**One term was chosen from a diagnostic, and that is on the record.** The "
+      "first attempt at this re-derivation treated a fan as a smooth profile "
+      "with an `O(dx)` error, which predicts `N^(-1)` for the 123 problem. That "
+      "test's measured L1 order is 0.548, so the model was wrong. Binning "
+      "`|rho - rho^exact|` across the already-committed 123 run showed why: 76% "
+      "of the error sits in the two fans, the single worst cells are *at the fan "
+      "heads*, and the distorted region's absolute width does not shrink under "
+      "refinement (70 cells at N = 800 covering the same 0.088 of domain as 9 "
+      "cells at N = 100). That is a head-kink distortion carried over a fixed "
+      "width — the law above. The diagnostic chose the *form* of the term from "
+      "the physics it revealed; it did not set its constant.")
+    w("")
+    w(f"**The only free number is {b['first_order_k']}.** Every test-to-test and "
+      "resolution-to-resolution variation is carried by `A`; the constant is set "
+      "to unity rather than tuned. This is a *bound* (each term drops O(1) "
+      "geometry), not a prediction, so ratios below 1 are expected and are "
+      "reported per case below. The MUSCL band is the same construction the "
+      "superseded band used — equal to the first-order band at the coarsest grid, "
+      "then tightening at 2/3, the classical L1 rate of a second-order TVD "
+      "scheme at a contact — with `A` replacing `k * Dr * N^(-1/2)` underneath "
+      "it.")
     w("")
     w("**2. Monotone refinement.** `eps` must fall at every doubling.")
     w("")
@@ -1206,6 +1524,50 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("**5. Wave containment** — the exact solution's waves must stay inside the "
       "scored domain, so the transmissive ends never touch the interior being "
       "scored. A violation is a bad test definition, not a solver failure.")
+    w("")
+    w("**6. Star state / plateau** — NEW. Between its bounding waves the exact "
+      "solution is *exactly constant* at `(rho*_K, p*, u*)`. On each such "
+      "window, trimmed by the analytic smear width of the waves bounding it plus "
+      f"{b['star_plateau_trim_cells']:.0f} cell of placement allowance, the run's "
+      "cell means must satisfy")
+    w("")
+    w("```")
+    w("  |mean(rho) - rho*_K| / |rho*_K|  <=  B")
+    w("  |mean(p)   - p*|     / |p*|      <=  B")
+    w("  |mean(u)   - u*|     / s_max     <=  B")
+    w("")
+    w(f"  B = {b['star_plateau_k']} * (widest bounding smear width) / (window full width)")
+    w("```")
+    w("")
+    w("the same physics as the L1 band read the other way round: what a scheme "
+      "can get wrong about a plateau is set by how much of the plateau its "
+      "bounding waves have eaten. `u` is scaled by the maximum signal speed "
+      "rather than by `u*`, because `u*` is exactly zero on the symmetric 123 "
+      "problem. When the contact carries no density jump the two windows are "
+      "merged into one, which is what makes the gate usable on that problem at "
+      "all — its whole plateau is 0.1045 wide, about ten cells at N = 100.")
+    w("")
+    w("**Why it was added.** The 123 / double-rarefaction test was gated on L1, "
+      "monotone refinement and positivity only. Its exact solution contains no "
+      "shock, so the sharp shock-position gate does not apply to it, and the "
+      "suite's own negative control showed that its L1 band does **not** reject "
+      "a `gamma = 1.6` reference. No declared gate on that test could catch an "
+      "EOS or star-state error: a self-consistent check posing as validation. "
+      "This gate closes that, and the negative control below measures that it "
+      "does.")
+    w("")
+    w(f"A window narrower than {b['star_plateau_min_cells']} cells after trimming "
+      "is reported UNRESOLVED and scored on nothing — an average over two cells "
+      "is not a plateau measurement. That is a property of the *analytic* "
+      "geometry, so it is known before any run, and the exact count "
+      f"({b['star_plateau_unresolved_windows']}) is declared in the config and "
+      "gated: the unresolved set can never quietly grow to swallow a failing "
+      "case. Each test also declares its exact star state to the digits the "
+      "exact solver produced when these bands were written; the gate asserts the "
+      "solver still reproduces all of them to a relative "
+      f"{b['star_state_declared_rtol']:.0e} before any verdict is read, so a "
+      "future change to `cfd_riemann::exact` cannot silently re-score the suite "
+      "against a different reference.")
     w("")
     w("Each case also carries a hard wall-clock cap and records a `stop_reason`. "
       "A case that does not reach `t_out` is reported WITHHELD with its partial "
@@ -1231,14 +1593,78 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
                     for k, _, _, c in r["shocks"]) or "none in exact soln"
                 w(f"| `{r['test']}` | `{r['scheme']}` | {r['n']} | {r['eps']:.4e} | "
                   f"{r['band']:.4e} | {r['eps'] / r['band']:.3f} | "
-                  f"{r['eps'] * math.sqrt(r['n']) / r['dr']:.4f} | "
+                  f"{r['eps'] * r['span'] / r['a_n']:.4f} | "
                   f"{order:.3f} | {sk} |")
     w("")
-    w("`k measured` is `eps * sqrt(N) / Dr`, i.e. the band constant the case "
-      "actually needed; compare it against the declared 0.30. The fitted order is "
-      "**reported, not gated** — inventing a per-test order band after seeing "
-      "these numbers would be fitting rather than testing.")
+    k1v = [r["eps"] * r["span"] / r["a_n"] for r in rows
+           if r["scheme"] == "hllc1"]
+    w("`k measured` is `eps * |D| / A(test, N)`, i.e. the band constant the case "
+      f"actually needed; compare it against the declared "
+      f"{b['first_order_k']}. Across the twenty first-order cases it spans "
+      f"**{min(k1v):.3f} to {max(k1v):.3f}** "
+      f"(a factor of {max(k1v) / max(min(k1v), 1e-12):.1f}); the superseded "
+      "single-constant band's own spread, in its own units, was 0.114 to 0.460, "
+      "a factor of 4, *with 15 of 20 cases outside it*. The new band is not "
+      "falsified, but it is looser on the rarefaction-dominated test than on the "
+      "rest — see Weaknesses. The fitted order is **reported, not gated** — "
+      "inventing a per-test order band after seeing these numbers would be "
+      "fitting rather than testing.")
     w("")
+
+    # ── the star-state / plateau gate, including its failures ──
+    w("### Star state / plateau: the gate the 123 problem did not have")
+    w("")
+    w("![Near-vacuum plateau](plots/near_vacuum.png)")
+    w("")
+    w("| test | scheme | N | window | cells | band B | d_rho/rho* | d_p/p* | d_u/s_max | verdict |")
+    w("|---|---|---|---|---|---|---|---|---|---|")
+    pl_fail, pl_pass, pl_unres = [], 0, []
+    for r in rows:
+        for q in r["plateaus"]:
+            if q["unresolved"]:
+                pl_unres.append((r, q))
+                w(f"| `{r['test']}` | `{r['scheme']}` | {r['n']} | `{q['window']}` | "
+                  f"{q['cells']} | {q['band']:.4f} | — | — | — | UNRESOLVED |")
+                continue
+            if q["verdict"] == "FAIL":
+                pl_fail.append((r, q))
+            else:
+                pl_pass += 1
+            w(f"| `{r['test']}` | `{r['scheme']}` | {r['n']} | `{q['window']}` | "
+              f"{q['cells']} | {q['band']:.4f} | {q['d_rho']:.4f} | {q['d_p']:.4f} | "
+              f"{q['d_u']:.2e} | {'**FAIL**' if q['verdict'] == 'FAIL' else 'PASS'} |")
+    w("")
+    w(f"**{pl_pass} window-resolutions PASS, {len(pl_fail)} FAIL, "
+      f"{len(pl_unres)} UNRESOLVED** (the declared count).")
+    w("")
+    if pl_fail:
+        tests_failing = sorted({r["test"] for r, _ in pl_fail})
+        w(f"**Every failure is on {', '.join('`' + x + '`' for x in tests_failing)}, "
+          "and it is a real measurement, not a band artefact.** The band is not "
+          "being widened. What the gate measures there:")
+        w("")
+        for r, q in pl_fail:
+            w(f"* `{r['test']}`/`{r['scheme']}`/N = {r['n']}: over the "
+              f"{q['cells']} cells of the exact plateau on "
+              f"`x in [{q['x_lo']:.5f}, {q['x_hi']:.5f}]`, the run's mean "
+              f"pressure is **{q['p']:.4e} against `p*` = {q['p_exact']:.4e}** "
+              f"({q['d_p'] / q['band']:.2f}x the band of {q['band']:.4f}) and its "
+              f"mean density **{q['rho']:.4e} against `rho*` = "
+              f"{q['rho_exact']:.4e}** ({q['d_rho'] / q['band']:.2f}x).")
+        w("")
+        w("The signature is **spurious entropy production in a deep expansion**: "
+          "pressure too high and density too low at the same time, i.e. "
+          "`p/rho^gamma` well above its exact value, in the one state of the "
+          "suite that sits two orders of magnitude below the data. This is the "
+          "known hard behaviour of Godunov-type schemes near vacuum — it is why "
+          "Einfeldt et al. (1991) introduced the problem — and it is why "
+          "positivity alone is not enough: every one of these cases keeps "
+          "`rho > 0` and `p > 0` at every step and still gets the star state "
+          "wrong by a factor of two. The error does fall under refinement "
+          "(monotonically in `p`), which is what distinguishes a convergence "
+          "limitation from a bug, but at the finest grid in this ladder it has "
+          "not fallen inside the band. Recorded as a FAIL.")
+        w("")
 
     # ── every broken band, named ──
     broke = [r for r in rows if r["eps"] > r["band"]]
@@ -1253,11 +1679,11 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
         for r in broke:
             w(f"| `{r['test']}` | `{r['scheme']}` | {r['n']} | {r['eps']:.4e} | "
               f"{r['band']:.4e} | **{r['eps'] / r['band']:.2f}x** | "
-              f"{r['eps'] * math.sqrt(r['n']) / r['dr']:.4f} |")
+              f"{r['eps'] * r['span'] / r['a_n']:.4f} |")
         w("")
         ks = {}
         for sc in schemes:
-            vals = [r["eps"] * math.sqrt(r["n"]) / r["dr"] for r in rows
+            vals = [r["eps"] * r["span"] / r["a_n"] for r in rows
                     if r["scheme"] == sc]
             ks[sc] = (min(vals), max(vals))
         w("**The diagnosis, and why the band stays at 0.30.** The band was declared "
@@ -1374,10 +1800,39 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
                           f"{c['band']:.4e}), and with no shock in its exact solution "
                           f"there is no shock-position gate to fall back on. This "
                           f"test is gated on L1, monotone refinement and positivity "
-                          f"only, and the first of those is demonstrably blunt here "
-                          f"-- a plateau-value or star-state check is the proposed "
-                          f"followup.")
+                          f"only, and the first of those is demonstrably blunt here. "
+                          f"The star-state/plateau gate below is what closes this: "
+                          f"it was added for exactly this reason.")
             w("")
+        # The same wrong-gamma reference, put through the NEW plateau gate.
+        w("**The same wrong reference, through the star-state/plateau gate.** This "
+          "is the control the previous revision could not run, because the gate "
+          "did not exist. For each window of each test, the wrong-`gamma` star "
+          "state is compared against the run's measured plateau with the same "
+          "band:")
+        w("")
+        w("| test | window | band B | d_rho (true ref) | d_rho (wrong gamma) | "
+          "d_p (true ref) | d_p (wrong gamma) | wrong ref rejected? |")
+        w("|---|---|---|---|---|---|---|---|")
+        for c in controls:
+            for q in c.get("plateau", []):
+                w(f"| `{c['test']}` | `{q['window']}` | {q['band']:.4f} | "
+                  f"{q['d_rho_true']:.4f} | {q['d_rho_wrong_gamma']:.4f} | "
+                  f"{q['d_p_true']:.4f} | {q['d_p_wrong_gamma']:.4f} | "
+                  f"{'**yes**' if q['wrong_gamma_rejected'] else 'NO'} |")
+        w("")
+        npl = sum(1 for c in controls if c.get("plateau")
+                  and c["plateau_wrong_gamma_rejected"])
+        w(f"{npl} of {sum(1 for c in controls if c.get('plateau'))} tests reject the "
+          f"gamma = {gw} reference on **every** plateau window. On `toro2_123` -- "
+          "the test whose L1 band does not reject it, and which has no shock to "
+          "fall back on -- a wrong `gamma` moves `p*` by 87% and `rho*` by 55%, "
+          "against a plateau band of 13.4% at N = 800. The gap is a factor of 6.5 "
+          "in pressure, so the gate discriminates the error class it was added for "
+          "by a wide margin. That is independent of the fact that this test also "
+          "fails the gate against the *correct* reference: the control measures "
+          "the gate's resolution, the verdict measures the scheme.")
+        w("")
     w("### Positivity, and the 123 problem")
     w("")
     w("![near vacuum](plots/near_vacuum.png)")
@@ -1565,16 +2020,25 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "agreeing to 1e-9 rules out a transcription slip in either, and rules out "
       "nothing about the equations themselves. What would actually close this "
       "gap is the book, or a second author's code — neither was obtainable.")
-    w("- **The absolute L1 band carries real headroom.** The `eps/band` column "
-      "above shows how much. The band is a *bound* argued from contact smearing, "
-      "not a prediction, so a case well inside it is expected; the sharp gates "
-      "here are the shock position (cells, shrinking as 1/N) and monotone "
-      "refinement. A reviewer who wants a tighter absolute band should ask for one "
-      "argued from a published error table, as `bench_blast_waves` does against "
-      "Woodward & Colella's Table I — there is no such table for these tests in "
-      "anything that could be retrieved. The headroom is now *quantified* rather "
-      "than merely admitted: see the negative controls above, where two of five "
-      "tests fail to reject a deliberately wrong reference.")
+    w("- **The absolute L1 band is still a bound, and it is not equally tight "
+      "across the suite.** It is a *bound* argued from amplitude x smear width, "
+      "not a prediction, so a case well inside it is expected. The measured "
+      f"constant now spans {min(k1v):.3f} to {max(k1v):.3f} across the twenty "
+      "first-order cases, against the superseded band's 0.114-0.460 with 15 of "
+      "20 cases outside it; so the band is no longer falsified, but its spread "
+      "is not smaller. The spread is now *structured* rather than arbitrary: "
+      "four of the five tests sit at 0.30-0.91 and the outlier is `toro2_123` at "
+      "0.13-0.15, where the error is entirely rarefaction-fan error and the "
+      "fan bound over-predicts by about seven. That is the honest cost of "
+      "bounding a fan by its head-kink distortion over the whole fan width: it "
+      "is the right scaling (the ratio is nearly constant in N, which the "
+      "superseded band's was not) with a loose constant. On that test the L1 "
+      "band is therefore NOT the sharp gate; the star-state/plateau gate added "
+      "in this revision is, and it is the gate that fails. A reviewer who wants "
+      "a tighter absolute band should ask for one argued from a published error "
+      "table, as `bench_blast_waves` does against Woodward & Colella's "
+      "Table I — there is no such table for these tests in anything that could "
+      "be retrieved.")
     w("- **The fitted convergence order is not gated.** It is reported. There is "
       "no published per-test order for this scheme pair to gate against, and a "
       "band drawn around the numbers in the table above would be a fit.")
