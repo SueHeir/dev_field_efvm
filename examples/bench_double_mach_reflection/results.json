@@ -1,0 +1,100 @@
+{
+  "verdict": "PASS",
+  "checks": [
+    {
+      "name": "G1 primary triple point (uniform 1/120)",
+      "measured": "(2.729, 0.421)",
+      "band": "x in [2.655, 2.835], y in [0.357, 0.556]",
+      "pass": true
+    },
+    {
+      "name": "G2 secondary triple point (uniform 1/120)",
+      "measured": "(2.253, 0.399)",
+      "band": "x in [2.132, 2.326], y in [0.300, 0.493]",
+      "pass": true
+    },
+    {
+      "name": "G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case",
+      "measured": "1.016e-12",
+      "band": "<= 1e-11",
+      "pass": true
+    }
+  ],
+  "cases": {
+    "uniform_60": {
+      "mode": "uniform",
+      "n_base": 60,
+      "levels": 0,
+      "finest_n": 60,
+      "finest_h": 0.01666666666667,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 988,
+      "wall_s": 12.332,
+      "host": "Elizabeths-Mac-Mini-2",
+      "arch": "aarch64",
+      "n_cells": 14400,
+      "n_cells_equiv_uniform": 14400,
+      "mass_initial": 8.602999999998408,
+      "mass_final": 31.426055811596406,
+      "mass_outflow": -22.823055811597314,
+      "mass_residual": 7.928874e-14,
+      "regrid_mass_residual": 0.0,
+      "n_regrids": 0,
+      "sample_nx": 180,
+      "sample_ny": 60,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.7309337931323054,
+        0.39691412247466584
+      ],
+      "secondary": [
+        2.3031540093936256,
+        0.4027131385213615
+      ]
+    },
+    "uniform_120": {
+      "mode": "uniform",
+      "n_base": 120,
+      "levels": 0,
+      "finest_n": 120,
+      "finest_h": 0.008333333333333,
+      "cfl": 0.3,
+      "limiter": "Minmod",
+      "t_final": 0.2,
+      "time": 0.2,
+      "steps": 2026,
+      "wall_s": 286.181,
+      "host": "Elizabeths-Mac-Mini",
+      "arch": "aarch64",
+      "n_cells": 57600,
+      "n_cells_equiv_uniform": 57600,
+      "mass_initial": 8.604833333337753,
+      "mass_final": 31.416656521931742,
+      "mass_outflow": -22.81182318858525,
+      "mass_residual": 1.015671e-12,
+      "regrid_mass_residual": 0.0,
+      "n_regrids": 0,
+      "sample_nx": 360,
+      "sample_ny": 120,
+      "view_x": 3,
+      "domain_y": 1,
+      "primary": [
+        2.728805705433873,
+        0.42110973729000845
+      ],
+      "secondary": [
+        2.253280348725015,
+        0.398706360845279
+      ]
+    }
+  },
+  "missing": [
+    "uniform_240",
+    "uniform_480",
+    "amr_60x2"
+  ]
+}

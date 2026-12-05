@@ -9,5 +9,6 @@
 - [sod_shock_tube](sod_shock_tube/README.md)
 - [config_driven](config_driven/README.md)
 - [p4est_multirank](p4est_multirank/README.md)
+- [bench_double_mach_reflection](bench_double_mach_reflection/README.md)
 - [poisson_mms](poisson_mms/README.md)
 - [restart_determinism](restart_determinism/README.md)

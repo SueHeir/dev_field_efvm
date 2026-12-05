@@ -125,6 +125,10 @@ name = "config_driven"
 path = "examples/config_driven/main.rs"
 
 [[bin]]
+name = "double_mach_reflection"
+path = "examples/bench_double_mach_reflection/main.rs"
+
+[[bin]]
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
