@@ -621,6 +621,44 @@ no cluster:
 examples/bench_low_mach/x86_compare.py
 ```
 
+### MERGE NOTE for whoever lands this: one line of `main.rs` will not compile on today's `main`
+
+This branch's records are measured on `origin/main` `3e393b6`. While it was being
+finished `main` moved a further **58 commits**, and that delta **does** touch
+`crates/cfd_solver` — so, unlike the six base changes above, it was *not*
+re-measured here and **nothing in this document is claimed to survive it**. What
+was done instead is to read the delta and say exactly what it will do, so the
+merge is not a surprise:
+
+1. **It will fail to compile, at `main.rs:487`.** `SolverConfig` on today's `main`
+   has **deleted its `muscl: bool` field** and gained
+   `#[serde(deny_unknown_fields)]`. This benchmark builds a `SolverConfig { cfl,
+   fixed_dt, viscous, muscl: true }` literal, so that field initialiser is now a
+   hard error. **The fix is to delete the `muscl: true` line, and nothing else.**
+2. **That fix cannot change any number here, and this was checked rather than
+   assumed.** On this branch's base, `SolverConfig::muscl` is *written* at every
+   construction site and **read nowhere** — `grep -rn '\.muscl' crates/` returns
+   only struct-literal initialisers, no reads. That is the defect the upstream
+   goal deleted it for. This benchmark's second-order reconstruction comes from
+   the **flux plugin**, `MusclPlugin::<UniformMesh>::hllc().with_limiter(limiter)`
+   at `main.rs:466`/`481`, which is unaffected. So `muscl: true` was already a
+   no-op and removing it is a no-op.
+3. Neither `asymptotic.toml` nor `gresho.toml` contains a `[solver]` section or a
+   `muscl =` key, so `deny_unknown_fields` has nothing to reject here.
+4. The rest of the `cfd_solver` delta is a new **opt-in** `time_target` module
+   (`TimeTargetPlugin`, which no schedule in this benchmark installs) plus
+   clippy-driven rewrites of existing loops into iterator form, which are the same
+   arithmetic in the same order.
+
+**None of that is a substitute for re-running the sweep, and it is not offered as
+one.** Items 1-4 are a prediction, exactly like the one in
+[_The sixth base change_](#the-sixth-base-change-was-predicted-not-to-move-anything-and-then-measured-anyway)
+— and that prediction was only worth anything because it was then tested. Run
+`sweep.py --max-secs 1800 --no-fallback-local --mac-wait 1500` after the merge and
+compare against the committed records with the same field-by-field script; if the
+240 fields still match, say so in the entry, and if they do not, the entry is
+wrong and should be corrected rather than defended. A FOLLOWUP is filed for it.
+
 ## Reproduction, and what was corrected after the first run
 
 The 15-run sweep has now been measured **six times, on six different bases**,
