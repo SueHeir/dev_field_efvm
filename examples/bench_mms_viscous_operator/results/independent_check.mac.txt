@@ -1,0 +1,56 @@
+Independent NumPy recomputation of the inner-region L2 errors.
+Both sides (the discrete operator and the analytic reference) are
+re-implemented in sweep.py from the documented definitions; the Rust
+numbers are read from results/ladder.mac.csv. Tolerance 1e-9 relative.
+
+case                              n quantity          numpy           rust    rel diff
+trig3d-uniform                    8 mom        5.435334e-01   5.435334e-01   6.258e-11
+trig3d-uniform                    8 work       1.057196e+00   1.057196e+00   4.515e-10
+trig3d-uniform                    8 cond       2.079696e+04   2.079696e+04   2.025e-10
+trig3d-uniform                    8 energy     2.079725e+04   2.079725e+04   1.011e-10
+trig3d-uniform                   16 mom        1.426076e-01   1.426076e-01   1.463e-10
+trig3d-uniform                   16 work       3.270412e-01   3.270412e-01   7.773e-11
+trig3d-uniform                   16 cond       5.038312e+03   5.038312e+03   3.321e-11
+trig3d-uniform                   16 energy     5.038372e+03   5.038372e+03   3.980e-11
+trig3d-uniform                   32 mom        3.617421e-02   3.617421e-02   5.738e-11
+trig3d-uniform                   32 work       8.963668e-02   8.963668e-02   4.036e-11
+trig3d-uniform                   32 cond       1.244123e+03   1.244123e+03   2.087e-10
+trig3d-uniform                   32 energy     1.244137e+03   1.244137e+03   2.483e-11
+taylor-green-uniform              8 mom        3.686848e-01   3.686848e-01   3.419e-11
+taylor-green-uniform              8 work       2.703711e+00   2.703711e+00   1.841e-10
+taylor-green-uniform              8 cond       1.325204e+04   1.325204e+04   2.820e-10
+taylor-green-uniform              8 energy     1.325063e+04   1.325063e+04   2.395e-10
+taylor-green-uniform             16 mom        9.024838e-02   9.024838e-02   2.766e-11
+taylor-green-uniform             16 work       7.608766e-01   7.608766e-01   5.300e-11
+taylor-green-uniform             16 cond       3.821024e+03   3.821024e+03   5.881e-11
+taylor-green-uniform             16 energy     3.820924e+03   3.820924e+03   5.953e-11
+taylor-green-uniform             32 mom        2.245933e-02   2.245933e-02   1.832e-10
+taylor-green-uniform             32 work       2.114461e-01   2.114461e-01   9.349e-11
+taylor-green-uniform             32 cond       1.032518e+03   1.032518e+03   1.832e-11
+taylor-green-uniform             32 energy     1.032513e+03   1.032513e+03   1.094e-10
+trig3d-stretched                  8 mom        9.382126e-01   9.382126e-01   3.395e-11
+trig3d-stretched                  8 work       1.539240e+00   1.539240e+00   2.329e-10
+trig3d-stretched                  8 cond       3.166918e+04   3.166918e+04   5.734e-11
+trig3d-stretched                  8 energy     3.166956e+04   3.166956e+04   8.427e-11
+trig3d-stretched                 16 mom        2.706911e-01   2.706911e-01   1.582e-11
+trig3d-stretched                 16 work       4.958239e-01   4.958239e-01   7.503e-12
+trig3d-stretched                 16 cond       8.600184e+03   8.600184e+03   1.749e-11
+trig3d-stretched                 16 energy     8.600262e+03   8.600262e+03   3.928e-11
+trig3d-stretched                 32 mom        7.094499e-02   7.094499e-02   2.090e-11
+trig3d-stretched                 32 work       1.323358e-01   1.323358e-01   2.766e-10
+trig3d-stretched                 32 cond       2.216790e+03   2.216790e+03   4.672e-11
+trig3d-stretched                 32 energy     2.216803e+03   2.216803e+03   6.753e-11
+trig3d-stretched-sutherland       8 mom        7.056827e-05   7.056827e-05   5.697e-11
+trig3d-stretched-sutherland       8 work       1.161034e-04   1.161034e-04   4.192e-10
+trig3d-stretched-sutherland       8 cond       2.523872e+00   2.523872e+00   3.309e-11
+trig3d-stretched-sutherland       8 energy     2.523906e+00   2.523906e+00   1.119e-10
+trig3d-stretched-sutherland      16 mom        2.033918e-05   2.033918e-05   1.312e-10
+trig3d-stretched-sutherland      16 work       3.721525e-05   3.721525e-05   8.100e-11
+trig3d-stretched-sutherland      16 cond       6.775484e-01   6.775484e-01   1.604e-11
+trig3d-stretched-sutherland      16 energy     6.775550e-01   6.775550e-01   5.035e-12
+trig3d-stretched-sutherland      32 mom        5.331269e-06   5.331269e-06   4.621e-11
+trig3d-stretched-sutherland      32 work       9.947242e-06   9.947242e-06   7.049e-12
+trig3d-stretched-sutherland      32 cond       1.733376e-01   1.733376e-01   1.880e-10
+trig3d-stretched-sutherland      32 energy     1.733388e-01   1.733388e-01   2.234e-10
+
+worst relative disagreement: 4.515e-10
