@@ -30,7 +30,13 @@ it to ``MPI_MARKERS`` --- the list is the whole of this check's knowledge.
 
 Single-test binaries are exempt: one test cannot race itself.  Adding a second
 test to one of them is exactly the regression this script exists to catch, since
-it reintroduces the flake with no other visible change.
+it reintroduces the flake with no other visible change.  That is now an observed
+event and not only a predicted one: ``cfd_solver``'s ``sod_exact_convergence.rs``
+was a one-test binary, hence exempt, until the AUSM+-up goal added two more tests
+to it on 2026-12-05.  All three call a ``simulate`` helper that builds a real
+``App`` with ``FieldDefaultPlugins``, so the file went from exempt to a 3-test
+MPI-touching binary with nothing gated, in a commit about a flux function.  The
+exemption is for the arity, never for the file.
 
 The unit at risk is the test *binary*, not the file, and that is why partial
 compliance is not partial safety.  ``serialize_mpi()`` is a plain mutex, so it
@@ -44,7 +50,15 @@ binary.  So the remedy for a violation is the guard, never an exemption, unless
 the file provably cannot reach MPI.
 
 Nothing is exempt on those grounds today, and the bar for adding something is the
-one ``cfd_boundary`` clears: no live communicator is constructed at all.  Reaching
+one ``cfd_boundary`` clears: no live communicator is constructed at all.  That
+bar was tested against the two files this gate first went red on, and neither
+clears it: ``cfd_output``'s ``residual.rs`` builds ``App::new()`` +
+``FieldDefaultPlugins`` + ``prepare()`` in ``plugin_samples_completed_steps_only``,
+and ``cfd_solver``'s ``positivity.rs`` does the same in both of its two
+end-to-end plugin tests.  Narrowing this rule to exempt either file would
+therefore have exempted its MPI-touching tests along with its pure-unit ones,
+which is the opposite of what a narrowing is for -- so the guard went on every
+test of both files instead.  Reaching
 MPI through a *helper* is not an exemption --- ``cfd_output``'s ``movie.rs`` builds
 its ``App`` in an ``app_with`` helper called from five of its six tests, which is
 precisely the case the file-granularity rule above exists to cover.  Note also

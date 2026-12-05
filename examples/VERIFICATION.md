@@ -161,6 +161,32 @@ restores the original flake in full while every gated test still looks correct.
 Partial compliance is therefore not partial safety, which is why the remedy for a
 violation is the guard and not an exemption.
 
+That remedy was chosen against the alternative the goal offered — narrowing the
+file-granularity rule and recording an exemption — and the code rules the
+alternative out. `residual.rs` builds `App::new()` + `FieldDefaultPlugins` +
+`prepare()` inside `plugin_samples_completed_steps_only`, and `positivity.rs`
+does the same in both of its end-to-end plugin tests. Each file therefore
+*does* construct a live communicator, so a file-level exemption would have
+exempted the MPI-touching tests along with the pure-unit ones. There was no
+narrowing to make; the guard is on every test of both files.
+
+#### The gate rotted a second time the same day, by the other mechanism
+
+While this branch sat on a `main` that then moved 129 commits, the gate went red
+again on `main` — this time through the **single-test exemption**, which until
+now was only a predicted failure mode. `cfd_solver/tests/sod_exact_convergence.rs`
+had one `#[test]`, so it was exempt: one test cannot race itself. The AUSM+-up
+goal added `sod_ausm_plus_up_matches_exact_riemann_profile` and
+`sod_ausm_plus_up_wrong_gamma_negative_control` to it, and all three of its tests
+call the `simulate` helper that builds an `App` with `FieldDefaultPlugins`. The
+file went from legitimately exempt to a 3-test MPI-touching binary with nothing
+gated, in a commit whose subject is a flux function — exactly the "no other
+visible change" the exemption was flagged for. The three tests are now gated.
+
+Both rots happened on 2026-12-05, by two different mechanisms, in goals about
+something else. That is the argument for the separate CI job: a check that only
+rots sideways has to be legible on its own terms or it stays red.
+
 ### Honest weakness
 
 - **A rate is not a proof.** 0/120 bounds the per-run abort probability at about
