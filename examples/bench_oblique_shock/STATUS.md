@@ -439,7 +439,7 @@ this file is read is, by construction, what did not happen.
 - [x] **U1** `wave_scaled` / `legacy_clamped` mesh rules + `dy` threaded through the detector, the fit, the post-shock box and the field dump; `cargo check --release --bin bench_oblique_shock --tests` clean on elizabeth-hpc (job 7664).
 - [x] **U2** `size_cases.py` generalised; asserts 12/12 committed meshes and the landed step count; `cases.tsv` regenerated with the per-case `sizing` column, every non-M₅ row's steps and cap unchanged.
 - [x] **U3** README §5.2 (the withholding rule) and §6 weakness 4 fixed **before** the run; `sweep.py` implements §5.2 and was exercised against the committed JSONs (it withholds exactly `matrix_m5_t10_n64` and `matrix_m5_t20_n64`, and nothing else).
-- [x] **U4** release build + **17 unit tests, 17 passed, 0 failed** on mini-2.
+- [x] **U4** release build + **17 unit tests, 17 passed, 0 failed** on mini-2 — and **17 passed, 0 failed** again on elizabeth-hpc (Linux x86_64, job 7791), so none of the new mesh-rule tolerances is aarch64-specific.
 - [x] **U5** `legacy-clamped` regression: `matrix_m3_t20_n64` re-run into `results_recheck/` and compared leaf-by-leaf with its committed JSON — **1239 of 1239 values identical**.
 - [x] **U6** the two M₁ = 5 cases re-run under `wave_scaled` on mini-2, one JSON each, no cap hit.
 - [x] **U7** `sweep.py` regenerated RESULTS.md, `results/summary.json` and all four plots; exit 0.
