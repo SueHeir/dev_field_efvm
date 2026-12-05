@@ -140,7 +140,9 @@ Both are gated at the same band.
 ## 4. Result: PASS
 
 **32 of 32 order gates PASS, plus 26 non-vacuity checks, nothing WITHHELD, no
-band touched.** Run 2026-12-05 on the Mac minis, release, `aarch64-apple-darwin`:
+band touched.** (26 is the count the two host runs executed between them; the
+Taylor-Green plane-wave identity is checked once per run, so it appears in
+both.) Run 2026-12-05 on the Mac minis, release, `aarch64-apple-darwin`:
 `trig3d-uniform` + `taylor-green-uniform` on **mini-1** (177 s including a cold
 dependency build), `trig3d-stretched` + `trig3d-stretched-sutherland` on
 **mini-2** (8 s, warm). Both hosts ran concurrently. Raw output:
@@ -192,7 +194,7 @@ before the run, for exactly this reason.
 
 Absolute magnitudes are not comparable between quantities (`cond` carries
 `κ ≈ 348 W/m/K` and `∂²T ~ 10⁵`, `mom` carries `μ = 0.25`), so the relative
-error is the readable figure: at N = 128 it is **2.0e-4 to 1.1e-3** of the
+error is the readable figure: at N = 128 it is **1.0e-4 to 1.1e-3** of the
 reference field's own L2 in every case and every quantity.
 
 ![convergence](plots/convergence.png)
@@ -334,8 +336,11 @@ Three things follow, and none of them is hidden:
 ## 8. Reproducing it
 
 ```bash
-# the gate (exits non-zero on any failure); ~N^3 work, the N=128 levels dominate
-cargo run --release --bin bench_mms_viscous_operator
+# the gate (exits non-zero on any failure); ~N^3 work, the N=128 levels dominate.
+# `--out out --tag ci` is how validation/run.sh invokes it, so a re-run never
+# overwrites the committed evidence in results/ (out/ is git-ignored).
+cargo run --release --bin bench_mms_viscous_operator -- \
+    --out examples/bench_mms_viscous_operator/out --tag ci
 
 # one case, a shorter ladder, into a scratch directory
 cargo run --release --bin bench_mms_viscous_operator -- \

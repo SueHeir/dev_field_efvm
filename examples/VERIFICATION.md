@@ -850,7 +850,7 @@ Sutherland `μ(T)`) × two input variants. Formal order 2.
 **Result: PASS** — 32/32 order gates and 26 non-vacuity checks, nothing
 WITHHELD, no band widened. 1.930–2.017 fitted / 1.992–2.003 finest-pair for
 `∇·τ`; 1.879–1.890 / 1.964–1.978 for the shear work; 1.905–2.017 / 1.976–2.003
-for conduction and for the total. Relative error 2.0e-4 to 1.1e-3 at N = 128.
+for conduction and for the total. Relative error 1.0e-4 to 1.1e-3 at N = 128.
 Run 2026-12-05 on mini-1 and mini-2 (`aarch64-apple-darwin`, release),
 concurrently. The reconstructed flux divergence is **bitwise** the `rhs` that
 `cfd_solver::assemble_viscous` writes, at all 2 396 672 owned cells of the

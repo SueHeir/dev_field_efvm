@@ -389,7 +389,10 @@ fi
 # ~3 min, serial, no MPI and no p4est -- full rather than smoke only because of
 # the two N = 128 levels per case.
 if [ "$MODE" = "full" ]; then
-  cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator
+  # --out keeps the run out of the committed results/ directory, whose CSVs are
+  # the evidence the README cites; --tag ci names this run's files.
+  cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
+    --out examples/bench_mms_viscous_operator/out --tag ci
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
