@@ -301,9 +301,12 @@ control-volume centroid."*
 > search over naive PDF text extraction produces false accusations of
 > fabrication.** Page furniture interleaves across breaks, and this paper's
 > extraction also renders ligatures as glyph names (`in/FFnitely`,
-> `di/VTerentiable`, `su/SOciently`), so four of the five quotations audited
-> below fail a literal search while being verbatim correct. The audit table now
-> records the normalized-fragment method that resolves them.
+> `di/VTerentiable`, `su/SOciently`, `veri/FFed`). Of the five quotations
+> re-tested in this pass — the centroid sentence, the realizable sentence,
+> "exercise all terms", "options that are not exercised … are not verified" and
+> the six-step list — **four fail a literal whitespace-normalized search while
+> being verbatim correct**; only the six-step list matches literally. The audit
+> table now records the normalized-fragment method that resolves all of them.
 
 The midpoint rule would stand on the reasoning above with no citation at all;
 the citation is kept because it is real.
