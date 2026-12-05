@@ -1,0 +1,82 @@
+bench_oblique_shock  label=ladder_m3_t20_n096  M=3  theta=20 deg  nx=96 ny=40  (3840 cells)
+  exact: beta = 37.7636 deg   p2/p1 = 3.771257  rho2/rho1 = 2.418066  M2 = 1.994132   (theta_max = 34.073 deg at beta = 65.241 deg, theta/theta_max = 0.5870)
+  host = Elizabeths-Mac-Mini-2   arch = aarch64
+    step     200  t = 3.5775e-4 s (0.34 flow-throughs)  resid/resid0 = 5.073e-1  [0 s elapsed]
+    step     400  t = 7.1550e-4 s (0.69 flow-throughs)  resid/resid0 = 3.119e-1  [1 s elapsed]
+    step     600  t = 1.0733e-3 s (1.03 flow-throughs)  resid/resid0 = 1.448e-1  [2 s elapsed]
+    step     800  t = 1.4310e-3 s (1.37 flow-throughs)  resid/resid0 = 7.456e-2  [3 s elapsed]
+    step    1000  t = 1.7888e-3 s (1.72 flow-throughs)  resid/resid0 = 3.072e-2  [3 s elapsed]
+    step    1200  t = 2.1465e-3 s (2.06 flow-throughs)  resid/resid0 = 9.729e-3  [4 s elapsed]
+    step    1400  t = 2.5043e-3 s (2.40 flow-throughs)  resid/resid0 = 2.721e-3  [5 s elapsed]
+    step    1600  t = 2.8620e-3 s (2.75 flow-throughs)  resid/resid0 = 3.307e-3  [5 s elapsed]
+    step    1800  t = 3.2198e-3 s (3.09 flow-throughs)  resid/resid0 = 3.406e-3  [6 s elapsed]
+    step    2000  t = 3.5775e-3 s (3.43 flow-throughs)  resid/resid0 = 3.188e-3  [7 s elapsed]
+    step    2200  t = 3.9353e-3 s (3.78 flow-throughs)  resid/resid0 = 3.184e-3  [7 s elapsed]
+    step    2400  t = 4.2930e-3 s (4.12 flow-throughs)  resid/resid0 = 3.328e-3  [8 s elapsed]
+    step    2600  t = 4.6508e-3 s (4.46 flow-throughs)  resid/resid0 = 3.422e-3  [9 s elapsed]
+    step    2800  t = 5.0085e-3 s (4.80 flow-throughs)  resid/resid0 = 3.578e-3  [9 s elapsed]
+    step    3000  t = 5.3663e-3 s (5.15 flow-throughs)  resid/resid0 = 3.343e-3  [10 s elapsed]
+    step    3200  t = 5.7240e-3 s (5.49 flow-throughs)  resid/resid0 = 3.170e-3  [11 s elapsed]
+    step    3400  t = 6.0818e-3 s (5.83 flow-throughs)  resid/resid0 = 3.261e-3  [11 s elapsed]
+    step    3600  t = 6.4395e-3 s (6.18 flow-throughs)  resid/resid0 = 3.336e-3  [12 s elapsed]
+    step    3800  t = 6.7973e-3 s (6.52 flow-throughs)  resid/resid0 = 3.479e-3  [13 s elapsed]
+    step    4000  t = 7.1550e-3 s (6.86 flow-throughs)  resid/resid0 = 3.453e-3  [13 s elapsed]
+    step    4200  t = 7.5128e-3 s (7.21 flow-throughs)  resid/resid0 = 3.226e-3  [14 s elapsed]
+    step    4400  t = 7.8705e-3 s (7.55 flow-throughs)  resid/resid0 = 3.199e-3  [15 s elapsed]
+    step    4600  t = 8.2283e-3 s (7.89 flow-throughs)  resid/resid0 = 3.299e-3  [15 s elapsed]
+    step    4800  t = 8.5861e-3 s (8.24 flow-throughs)  resid/resid0 = 3.403e-3  [16 s elapsed]
+    step    5000  t = 8.9438e-3 s (8.58 flow-throughs)  resid/resid0 = 3.592e-3  [17 s elapsed]
+    step    5200  t = 9.3016e-3 s (8.92 flow-throughs)  resid/resid0 = 3.328e-3  [17 s elapsed]
+    step    5400  t = 9.6593e-3 s (9.27 flow-throughs)  resid/resid0 = 3.194e-3  [18 s elapsed]
+    step    5600  t = 1.0017e-2 s (9.61 flow-throughs)  resid/resid0 = 3.244e-3  [19 s elapsed]
+    step    5800  t = 1.0375e-2 s (9.95 flow-throughs)  resid/resid0 = 3.320e-3  [19 s elapsed]
+    step    6000  t = 1.0733e-2 s (10.30 flow-throughs)  resid/resid0 = 3.456e-3  [20 s elapsed]
+    step    6200  t = 1.1090e-2 s (10.64 flow-throughs)  resid/resid0 = 3.462e-3  [21 s elapsed]
+    step    6400  t = 1.1448e-2 s (10.98 flow-throughs)  resid/resid0 = 3.263e-3  [22 s elapsed]
+    step    6600  t = 1.1806e-2 s (11.33 flow-throughs)  resid/resid0 = 3.203e-3  [22 s elapsed]
+    step    6800  t = 1.2164e-2 s (11.67 flow-throughs)  resid/resid0 = 3.284e-3  [23 s elapsed]
+    step    7000  t = 1.2521e-2 s (12.01 flow-throughs)  resid/resid0 = 3.391e-3  [24 s elapsed]
+    step    7200  t = 1.2879e-2 s (12.36 flow-throughs)  resid/resid0 = 3.582e-3  [24 s elapsed]
+    step    7400  t = 1.3237e-2 s (12.70 flow-throughs)  resid/resid0 = 3.321e-3  [25 s elapsed]
+    step    7600  t = 1.3595e-2 s (13.04 flow-throughs)  resid/resid0 = 3.218e-3  [26 s elapsed]
+    step    7800  t = 1.3952e-2 s (13.38 flow-throughs)  resid/resid0 = 3.233e-3  [26 s elapsed]
+    step    8000  t = 1.4310e-2 s (13.73 flow-throughs)  resid/resid0 = 3.315e-3  [27 s elapsed]
+    step    8200  t = 1.4668e-2 s (14.07 flow-throughs)  resid/resid0 = 3.485e-3  [28 s elapsed]
+    step    8400  t = 1.5026e-2 s (14.41 flow-throughs)  resid/resid0 = 3.478e-3  [28 s elapsed]
+    step    8600  t = 1.5383e-2 s (14.76 flow-throughs)  resid/resid0 = 3.292e-3  [29 s elapsed]
+    step    8800  t = 1.5741e-2 s (15.10 flow-throughs)  resid/resid0 = 3.225e-3  [30 s elapsed]
+    step    9000  t = 1.6099e-2 s (15.44 flow-throughs)  resid/resid0 = 3.255e-3  [30 s elapsed]
+    step    9200  t = 1.6457e-2 s (15.79 flow-throughs)  resid/resid0 = 3.377e-3  [31 s elapsed]
+    step    9400  t = 1.6814e-2 s (16.13 flow-throughs)  resid/resid0 = 3.542e-3  [32 s elapsed]
+    step    9600  t = 1.7172e-2 s (16.47 flow-throughs)  resid/resid0 = 3.340e-3  [32 s elapsed]
+    step    9800  t = 1.7530e-2 s (16.82 flow-throughs)  resid/resid0 = 3.249e-3  [33 s elapsed]
+    step   10000  t = 1.7888e-2 s (17.16 flow-throughs)  resid/resid0 = 3.218e-3  [34 s elapsed]
+    step   10200  t = 1.8245e-2 s (17.50 flow-throughs)  resid/resid0 = 3.306e-3  [35 s elapsed]
+    step   10400  t = 1.8603e-2 s (17.85 flow-throughs)  resid/resid0 = 3.457e-3  [35 s elapsed]
+    step   10600  t = 1.8961e-2 s (18.19 flow-throughs)  resid/resid0 = 3.523e-3  [36 s elapsed]
+    step   10800  t = 1.9319e-2 s (18.53 flow-throughs)  resid/resid0 = 3.318e-3  [37 s elapsed]
+    step   11000  t = 1.9676e-2 s (18.88 flow-throughs)  resid/resid0 = 3.245e-3  [37 s elapsed]
+    step   11200  t = 2.0034e-2 s (19.22 flow-throughs)  resid/resid0 = 3.212e-3  [38 s elapsed]
+    step   11400  t = 2.0392e-2 s (19.56 flow-throughs)  resid/resid0 = 3.362e-3  [39 s elapsed]
+    step   11600  t = 2.0750e-2 s (19.91 flow-throughs)  resid/resid0 = 3.487e-3  [39 s elapsed]
+    step   11800  t = 2.1107e-2 s (20.25 flow-throughs)  resid/resid0 = 3.373e-3  [40 s elapsed]
+    step   12000  t = 2.1465e-2 s (20.59 flow-throughs)  resid/resid0 = 3.292e-3  [41 s elapsed]
+  stopped: fixed_step_budget after 12000 RK3 steps, t = 2.1465e-2 s (20.59 flow-throughs), resid/resid0 = 3.292e-3, 40.6 s wall
+  residual floor: min resid/resid0 = 2.562e-3 at step 1376 (reported, not a stopping criterion)
+  beta drift over the last quarter of the budget: 2.97e-4 deg from 48 samples
+  wrote examples/bench_oblique_shock/results/field_ladder_m3_t20_n096.csv
+  measured: beta = 37.7653 deg  (exact 37.7636, err +0.0017 deg)
+            p2/p1 = 3.771552 (+0.008 %)   rho2/rho1 = 2.418483 (+0.017 %)   M2 = 1.994280 (+0.007 %)
+            fit R^2 = 0.999998 over 58 columns; post-shock box 278 cells, flow angle +0.004 deg off the wall, p spread 0.058 %
+            extraction sensitivity: beta over 10 detector settings spans 37.7629..37.7913 deg (spread 0.0283 deg)
+              rho half_win=1 rel_thresh=4    -> beta = 37.7913 deg (58 cols)
+              rho half_win=2 rel_thresh=4    -> beta = 37.7670 deg (58 cols)
+              rho half_win=3 rel_thresh=4    -> beta = 37.7653 deg (58 cols)
+              rho half_win=4 rel_thresh=4    -> beta = 37.7660 deg (58 cols)
+              rho half_win=5 rel_thresh=4    -> beta = 37.7729 deg (58 cols)
+              rho half_win=3 rel_thresh=2    -> beta = 37.7653 deg (58 cols)
+              rho half_win=3 rel_thresh=8    -> beta = 37.7653 deg (58 cols)
+                p half_win=2 rel_thresh=4    -> beta = 37.7629 deg (58 cols)
+                p half_win=3 rel_thresh=4    -> beta = 37.7650 deg (58 cols)
+                p half_win=4 rel_thresh=4    -> beta = 37.7648 deg (58 cols)
+  wrote examples/bench_oblique_shock/results/ladder_m3_t20_n096.json
