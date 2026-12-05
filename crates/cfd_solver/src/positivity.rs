@@ -280,6 +280,7 @@ mod tests {
     /// caused it has been overwritten.
     #[test]
     fn reports_the_first_violation_not_the_last() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut scan = PositivityScan::new();
         assert!(!scan.tripped());
         // A clean step first, so "first" is not just "the first cell offered".
@@ -298,6 +299,7 @@ mod tests {
     /// are reported.
     #[test]
     fn minima_track_past_the_first_violation() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut scan = PositivityScan::new();
         scan.observe(1.0, 2.0, || unreachable!());
         scan.observe(-1.0, 2.0, || v(1, -1.0, 2.0));
@@ -311,6 +313,7 @@ mod tests {
     /// must not read as 0.0, which would look like a vacuum.
     #[test]
     fn fresh_scan_is_empty_not_zero() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let scan = PositivityScan::new();
         assert!(!scan.tripped() && scan.violation().is_none());
         assert_eq!(scan.min_rho(), f64::INFINITY);
@@ -322,6 +325,7 @@ mod tests {
     /// valid at.
     #[test]
     fn pressure_alone_and_exact_zero_both_trip() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut s = PositivityScan::new();
         assert!(s.observe(1.0, -1e-12, || v(1, 1.0, -1e-12)));
         assert_eq!(s.violation().unwrap().step, 1);
@@ -338,6 +342,7 @@ mod tests {
     /// most common failure mode straight through.
     #[test]
     fn nan_trips_it_which_x_le_zero_would_not() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // `std::hint::black_box` so this is a real runtime comparison and not a
         // constant the lint (rightly) complains about.
         let nan = std::hint::black_box(f64::NAN);
@@ -351,6 +356,7 @@ mod tests {
     /// Velocity in the record is `NaN` at `ρ = 0` rather than `±inf`.
     #[test]
     fn reported_velocity_at_zero_density_is_nan() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let u = ConsVar::new(0.0, 3.0, 0.0, 0.0, 1.0);
         assert!(reported_velocity(&u).iter().all(|c| c.is_nan()));
         let u = ConsVar::new(2.0, 4.0, -6.0, 8.0, 1.0);
@@ -374,6 +380,7 @@ mod tests {
     /// and `min ρ` / `min p` are the uniform state.
     #[test]
     fn scan_over_a_mesh_is_clean_on_a_clean_field() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mesh = UniformMesh::from_config(&mesh_cfg());
         let eos = IdealGas::air();
         let u = eos.prim_to_cons(&PrimVar::new(1.25, 10.0, 0.0, 0.0, 1e5, 278.7));
@@ -431,6 +438,7 @@ mod tests {
     /// finishes, step 3's state is long gone; the tripwire still has it.
     #[test]
     fn plugin_reports_the_earliest_step_end_to_end() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 20.0, 0.0, 0.0, 1e5, 348.4));
         let init = move |_x: Vec3| u0;
@@ -464,6 +472,7 @@ mod tests {
     /// does not produce false positives on an ordinary case.
     #[test]
     fn plugin_stays_quiet_on_a_clean_run() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 20.0, 0.0, 0.0, 1e5, 348.4));
         let init = move |_x: Vec3| u0;

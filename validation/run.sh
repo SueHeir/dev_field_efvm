@@ -249,6 +249,15 @@ if [ "$MODE" = "full" ]; then
   #   cargo run --release --bin bench_local_time_stepping -- --case all
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
+  #
+  # The tenth is `ausm_entropy_fix_sound_speed`
+  # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
+  # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
+  # statement that Eq. (28) preserves an entropy-violating expansion shock, so
+  # reproducing that failure is the verification -- and its Quirk duct arm
+  # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
+  # band. Same contract: every case exits 0 so a FAIL is evidence.
+  #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
@@ -400,6 +409,25 @@ if [ "$MODE" = "full" ]; then
     echo "SKIPPED verification verification_mpi_rank_invariance ($reason)"
     SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance")
   fi
+fi
+
+# --- appended by cfd-efvm-mms-viscous-operator-crossvalidation ---
+# Cross-validates cfd_solver's viscous operator against the CONTINUUM viscous
+# terms of a manufactured solution: closed-form div(tau), div(tau.u) and
+# div(kappa grad T) against the discrete flux divergence built from
+# viscous_cell_states + viscous_face_flux, on an N = 8..128 ladder, in four
+# cases (two of them on a stretched mesh, one of those with Sutherland mu(T)).
+# 32 order gates + 26 non-vacuity checks; exits non-zero on any failure. This is
+# the gate that bench_mms_order's viscous half cannot be: that one derives its
+# source from a model of the operator written in its own source file, so it
+# passed while the shipped operator discarded the whole shear-work term.
+# ~3 min, serial, no MPI and no p4est -- full rather than smoke only because of
+# the two N = 128 levels per case.
+if [ "$MODE" = "full" ]; then
+  # --out keeps the run out of the committed results/ directory, whose CSVs are
+  # the evidence the README cites; --tag ci names this run's files.
+  cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
+    --out examples/bench_mms_viscous_operator/out --tag ci
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then

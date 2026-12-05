@@ -1,0 +1,17 @@
+case,variant,quantity,fitted_order,finest_pair_order,monotone,finest_l2,finest_rel,points_used,verdict
+trig3d-uniform,stencil,mom,1.976949,1.997007,true,2.277240243e-3,2.065566049e-4,5,PASS
+trig3d-uniform,stencil,work,1.878638,1.977800,true,5.898714854e-3,7.047573240e-4,5,PASS
+trig3d-uniform,stencil,cond,2.017225,2.003229,true,7.719686260e1,2.007814884e-4,5,PASS
+trig3d-uniform,stencil,energy,2.017227,2.003229,true,7.719766897e1,2.007822992e-4,5,PASS
+trig3d-uniform,analytic-grad,mom,1.975370,1.996745,true,2.226506357e-3,2.019547983e-4,5,PASS
+trig3d-uniform,analytic-grad,work,1.881454,1.977072,true,5.316642882e-3,6.352134495e-4,5,PASS
+trig3d-uniform,analytic-grad,cond,2.017225,2.003229,true,7.719686260e1,2.007814884e-4,5,PASS
+trig3d-uniform,analytic-grad,energy,2.017226,2.003229,true,7.719745932e1,2.007817539e-4,5,PASS
+taylor-green-uniform,stencil,mom,2.008692,2.000478,true,1.401500697e-3,1.004229930e-4,5,PASS
+taylor-green-uniform,stencil,work,1.889815,1.963857,true,1.429053424e-2,1.052952676e-3,5,PASS
+taylor-green-uniform,stencil,cond,1.904739,1.975634,true,6.803434430e1,2.007814884e-4,5,PASS
+taylor-green-uniform,stencil,energy,1.904705,1.975632,true,6.803432556e1,2.007814449e-4,5,PASS
+taylor-green-uniform,analytic-grad,mom,1.985313,1.999159,true,2.335121900e-3,1.673205947e-4,5,PASS
+taylor-green-uniform,analytic-grad,work,1.882932,1.958656,true,1.189987764e-2,8.768047293e-4,5,PASS
+taylor-green-uniform,analytic-grad,cond,1.904739,1.975634,true,6.803434430e1,2.007814884e-4,5,PASS
+taylor-green-uniform,analytic-grad,energy,1.904709,1.975633,true,6.803432780e1,2.007814515e-4,5,PASS

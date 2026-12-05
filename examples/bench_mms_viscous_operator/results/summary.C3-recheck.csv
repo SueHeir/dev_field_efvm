@@ -1,0 +1,33 @@
+case,variant,quantity,fitted_order,finest_pair_order,monotone,finest_l2,finest_rel,points_used,verdict
+trig3d-uniform,stencil,mom,1.954668,1.979018,true,3.617421207e-2,3.303873167e-3,3,PASS
+trig3d-uniform,stencil,work,-0.178287,-0.116141,false,7.965871403e0,1.000000000e0,3,FAIL (fitted -0.178 outside [1.7; 2.3]; finest pair -0.116 outside [1.75; 2.25]; error not monotone)
+trig3d-uniform,stencil,cond,2.031586,2.017811,true,1.244123126e3,3.208635955e-3,3,PASS
+trig3d-uniform,stencil,energy,2.030268,2.015676,true,1.246549106e3,3.214872716e-3,3,PASS
+trig3d-uniform,analytic-grad,mom,1.951622,1.977616,true,3.534813463e-2,3.228425633e-3,3,PASS
+trig3d-uniform,analytic-grad,work,-0.178287,-0.116141,false,7.965871403e0,1.000000000e0,3,FAIL (fitted -0.178 outside [1.7; 2.3]; finest pair -0.116 outside [1.75; 2.25]; error not monotone)
+trig3d-uniform,analytic-grad,cond,2.031586,2.017811,true,1.244123126e3,3.208635955e-3,3,PASS
+trig3d-uniform,analytic-grad,energy,2.030268,2.015676,true,1.246549106e3,3.214872716e-3,3,PASS
+taylor-green-uniform,stencil,mom,2.018501,2.006586,true,2.245932957e-2,1.612547075e-3,3,PASS
+taylor-green-uniform,stencil,work,-0.109365,-0.160003,false,1.241427714e1,1.000000000e0,3,FAIL (fitted -0.109 outside [1.7; 2.3]; finest pair -0.160 outside [1.75; 2.25]; error not monotone)
+taylor-green-uniform,stencil,cond,1.840988,1.887792,true,1.032518474e3,3.208635955e-3,3,PASS
+taylor-green-uniform,stencil,energy,1.840866,1.887599,true,1.032231851e3,3.207748850e-3,3,PASS
+taylor-green-uniform,analytic-grad,mom,1.969806,1.985965,true,3.725076396e-2,2.674550472e-3,3,PASS
+taylor-green-uniform,analytic-grad,work,-0.109365,-0.160003,false,1.241427714e1,1.000000000e0,3,FAIL (fitted -0.109 outside [1.7; 2.3]; finest pair -0.160 outside [1.75; 2.25]; error not monotone)
+taylor-green-uniform,analytic-grad,cond,1.840988,1.887792,true,1.032518474e3,3.208635955e-3,3,PASS
+taylor-green-uniform,analytic-grad,energy,1.840866,1.887599,true,1.032231851e3,3.207748850e-3,3,PASS
+trig3d-stretched,stencil,mom,1.862571,1.931875,true,7.094499186e-2,6.392181268e-3,3,PASS
+trig3d-stretched,stencil,work,-0.086812,-0.062401,false,8.145799560e0,1.000000000e0,3,FAIL (fitted -0.087 outside [1.7; 2.3]; finest pair -0.062 outside [1.75; 2.25]; error not monotone)
+trig3d-stretched,stencil,cond,1.918268,1.955896,true,2.216789768e3,5.725058585e-3,3,PASS
+trig3d-stretched,stencil,energy,1.917809,1.955175,true,2.218329456e3,5.728998255e-3,3,PASS
+trig3d-stretched,analytic-grad,mom,1.852796,1.928062,true,7.339280647e-2,6.612730659e-3,3,PASS
+trig3d-stretched,analytic-grad,work,-0.086812,-0.062401,false,8.145799560e0,1.000000000e0,3,FAIL (fitted -0.087 outside [1.7; 2.3]; finest pair -0.062 outside [1.75; 2.25]; error not monotone)
+trig3d-stretched,analytic-grad,cond,1.918268,1.955896,true,2.216789768e3,5.725058585e-3,3,PASS
+trig3d-stretched,analytic-grad,energy,1.917809,1.955175,true,2.218329456e3,5.728998255e-3,3,PASS
+trig3d-stretched-sutherland,stencil,mom,1.863234,1.931711,true,5.331269474e-6,6.449518718e-3,3,PASS
+trig3d-stretched-sutherland,stencil,work,-0.087841,-0.064944,false,6.167243096e-4,1.000000000e0,3,FAIL (fitted -0.088 outside [1.7; 2.3]; finest pair -0.065 outside [1.75; 2.25]; error not monotone)
+trig3d-stretched-sutherland,stencil,cond,1.931991,1.966739,true,1.733376055e-1,5.831318436e-3,3,PASS
+trig3d-stretched-sutherland,stencil,energy,1.931483,1.965931,true,1.734706776e-1,5.835755725e-3,3,PASS
+trig3d-stretched-sutherland,analytic-grad,mom,1.850582,1.925937,true,5.503677618e-6,6.658089970e-3,3,PASS
+trig3d-stretched-sutherland,analytic-grad,work,-0.087841,-0.064944,false,6.167243096e-4,1.000000000e0,3,FAIL (fitted -0.088 outside [1.7; 2.3]; finest pair -0.065 outside [1.75; 2.25]; error not monotone)
+trig3d-stretched-sutherland,analytic-grad,cond,1.931991,1.966739,true,1.733376055e-1,5.831318436e-3,3,PASS
+trig3d-stretched-sutherland,analytic-grad,energy,1.931483,1.965931,true,1.734706776e-1,5.835755725e-3,3,PASS
