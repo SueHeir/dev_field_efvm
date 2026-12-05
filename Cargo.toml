@@ -117,6 +117,23 @@ field_amr = { workspace = true, optional = true }
 field_p4est = { workspace = true, optional = true }
 grass_app.workspace = true
 grass_scheduler.workspace = true
+# NOT optional, unlike on every other branch before bench_vortex_order, and the
+# reason is that it costs nothing. `bench_vortex_order`'s gates 1 and 2 are
+# serial and must build with no feature flags, but the binary still names
+# `grass_mpi::CommResource` (to assert it is NOT decomposed) and
+# `grass_mpi::finalize_mpi`, so an optional dep would need the whole example
+# behind `required-features` -- which would make the serial gates unbuildable
+# without MPI -- or cfg-gated in three places.
+#
+# Making it unconditional adds NO dependency that was not already there:
+# `field_core` declares `grass_mpi.workspace = true` non-optionally and FIELD's
+# workspace spec does not disable default features, while `grass_mpi` has
+# `default = ["mpi_backend"]`. So `cargo tree -p field_core -f "{p} {f}"`
+# already resolves `grass_mpi default,mpi_backend` and pulls `mpi v0.8.0` and
+# `libffi-sys` into every build of this repo, with or without this line.
+# (What this repo's `mpi_backend` / `mpi_uniform` features still genuinely
+# switch is `field_core`'s OWN `#[cfg(feature = "mpi_backend")]` code, which is
+# what turns `CommPlugin` from `SingleProcessComm` into `MpiCommBackend`.)
 grass_mpi.workspace = true
 grass_io.workspace = true
 serde.workspace = true
