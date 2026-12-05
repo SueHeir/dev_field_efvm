@@ -277,8 +277,25 @@ def build_once_per_host(use_mac: bool) -> list[str]:
 
 
 def run_anchor(hosts: list[str]) -> dict:
-    """Deliverable #1: run exactly one case end to end and report its cost."""
-    odir = "examples/bench_riemann_suite/out"
+    """Deliverable #1: run exactly one case end to end and report its cost.
+
+    The remote run writes into its OWN `out/anchor` subdirectory and only that
+    subdirectory is pulled back, for two reasons that an earlier revision of
+    this function got wrong by pulling the whole of `out/`:
+
+    * `out/STATUS` lives in `out/`. The build step is the one `mac-run` call
+      that syncs the worktree UP, so the Mac holds a copy of STATUS frozen at
+      whatever it said then. Pulling `out/` back down overwrote the local file
+      and silently discarded every line written while the remote jobs ran --
+      including which hosts were dropped and why. Losing lines defeats the one
+      thing the STATUS file exists for, which is saying what a killed run was
+      doing.
+    * With `--no-sync` nothing is uploaded, so a stale `*.json` left in the
+      remote `out/` by an earlier revision would have been pulled down and then
+      counted as present by `needed()`, quietly keeping a case from being rerun.
+      Results must come from this run or not at all.
+    """
+    odir = "examples/bench_riemann_suite/out/anchor"
     status("running the timing anchor (one case, end to end)")
     h = hosts[0]
     if h == "local":
@@ -298,7 +315,11 @@ def run_anchor(hosts: list[str]) -> dict:
     cfg = load_cfg()
     key = next(t["key"] for t in cfg["tests"] if t.get("timing_anchor"))
     n = cfg["matrix"]["n_anchor"]
-    rec = json.loads((OUT / f"{key}_hllc1_N{n}.json").read_text())
+    src = OUT / "anchor" / f"{key}_hllc1_N{n}.json"
+    if not src.exists():
+        raise SystemExit(f"the anchor reported success but wrote no {src}")
+    shutil.copy2(src, OUT / src.name)
+    rec = json.loads((OUT / src.name).read_text())
     status(f"anchor: {rec['steps']} steps, {rec['wall_seconds']:.4f} s, "
            f"{rec['us_per_step']:.2f} us/step, {rec['us_per_cell_step']:.4f} us/cell-step "
            f"on {rec['host']}")
@@ -1302,6 +1323,35 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("- `--anchor` measures one case before the matrix is launched, so a "
       "genuinely slow 1-D case would have been *the finding*, with a number, "
       "rather than a budget spent on a matrix that could not finish.")
+    w("")
+    w("### The STATUS file itself had this bug, and the reproduction run found it")
+    w("")
+    w("Worth recording, because it is the same class of defect as the failure "
+      "this goal exists to explain. The first revision of `run_anchor` pulled "
+      "the **whole** of the remote `out/` back from the Mac. `out/STATUS` lives "
+      "in `out/`, and the build step is the one `mac-run` call that syncs the "
+      "worktree *up*, so the Mac held a copy of `STATUS` frozen at whatever it "
+      "said when the build started. Pulling `out/` down overwrote the local file "
+      "and discarded every line written while the remote jobs ran.")
+    w("")
+    w("The measured cost of that: in the first reproduction run of this suite "
+      "the committed `STATUS` file lost the `mini-2` build attempt entirely — "
+      "both the \"building once on mini-2\" line and the "
+      "`build on mini-2 failed, rc=-15 (that host is dropped)` line that "
+      "explained why the whole matrix then ran on one Mac. Those lines reached "
+      "stdout and *only* stdout. A reader of the artifact would have seen a "
+      "single-host run with no record of why. **No measurement was affected** — "
+      "every per-case JSON is written by the Rust binary and was intact, which "
+      "is why the numbers reproduced bit-for-bit — but the forensic trail, the "
+      "one thing the file exists for, was silently truncated.")
+    w("")
+    w("The fix pulls only `out/anchor`, mirroring what `run_matrix` already did "
+      "with its per-batch `out/<tag>` directories. That also closes a second "
+      "hazard in the same line: under `--no-sync` nothing is uploaded, so a "
+      "stale `*.json` left in the remote `out/` by an earlier revision would "
+      "have been pulled down and then counted as present by `needed()`, quietly "
+      "keeping a case from being rerun. Results now come from this run or not "
+      "at all.")
     w("")
 
     # ── weaknesses ──
