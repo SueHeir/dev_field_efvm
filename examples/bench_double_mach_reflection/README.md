@@ -157,14 +157,22 @@ the literature, because that comparison isolates the effect of adaptation.
 | --- | --- | --- | --- |
 | G1 primary triple point (uniform 1/120) | (2.729, 0.421) | x in [2.655, 2.835], y in [0.357, 0.556] | PASS |
 | G2 secondary triple point (uniform 1/120) | (2.253, 0.399) | x in [2.132, 2.326], y in [0.300, 0.493] | PASS |
+| G3a primary triple point, AMR vs matched uniform | 0.0047 (0.6 cells) | <= 0.0333 (4 cells) | PASS |
+| G3b secondary triple point, AMR vs matched uniform | 0.0219 (2.6 cells) | <= 0.0333 (4 cells) | PASS |
+| G4a wall-jet peak density, AMR vs uniform | 16.260 vs 16.708 (rel 0.027) | rel <= 0.1 | PASS |
+| G4b wall-jet peak location | dx = 0.0000 (0.0 cells) | <= 4 cells | PASS |
+| G4c primary slip line at x = 2.6 | y = 0.333 vs 0.333 (0.0 cells) | <= 4 cells | PASS |
+| G4d primary slip-line sharpness retained | 1.274 / 0.687 = 1.85 | >= 0.6 | PASS |
+| G5b regrid transfer mass residual | 4.801e-14 over 454 regrids | <= 1e-12 | PASS |
 | G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case | 1.016e-12 | <= 1e-11 | PASS |
 
 | case | cells | steps | wall s | host | arch | primary TP | secondary TP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | uniform 1/60 | 14400 | 988 | 12 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
 | uniform 1/120 | 57600 | 2026 | 286 | Elizabeths-Mac-Mini | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
+| AMR base 1/60 + 1 level | 28575 | 4538 | 378 | unknown | x86_64 | (2.726, 0.417) | (2.275, 0.396) |
 
-Cases not present in `out/`: uniform_240, uniform_480, amr_60x2.
+Cases not present in `out/`: uniform_240, uniform_480.
 
 **Overall: PASS**
 <!-- END RESULTS -->
@@ -219,6 +227,29 @@ relative mass change it caused, and the worst over the run is gated.
   standard `[0,4] × [0,1]` setup that no amount of smearing removes. The setup is
   kept as published, so those artefacts are present here too; they sit near the
   secondary slip line and are a known contaminant of any by-eye reading there.
+* **G4d can only catch a *loss* of slip-line sharpness, not certify a gain.**
+  Sharpness is the largest density jump between adjacent samples of the picture
+  grid, which is at the finest spacing. Where the AMR run is at base level, one
+  of its cells spans several picture samples, so the whole cell-to-cell jump
+  lands in a single sample step and the measured "sharpness" can come out
+  *larger* than the uniform run's — which is what happens here (ratio 1.85).
+  Read the gate as "the slip line did not get smeared away", not as "AMR
+  resolved it better".
+* **The refinement tagger follows the shocks, not the jet.** The final level map
+  shows the normalised-jump sensor at τ = 0.08 tracking the incident shock, the
+  reflected shock, the Mach stem and the secondary Mach stem, while the interior
+  of the doubly-shocked region — where the wall jet and the primary slip line
+  live — stays at the base level. The jet peak and slip-line gates still pass,
+  but the adaptive run is resolving that region at 1/60, not 1/120. A sensor
+  tuned for contacts (a vorticity or entropy-gradient term) would be the obvious
+  next step.
+* **The AMR and uniform runs do not take the same time step.** `cfl_system`
+  (structured) sums `(|u_i| + a)/Δx_i` over the three axes while
+  `cfl_generic_system` (forest) uses `3(|V| + a)/V^(1/3)`; at the same CFL number
+  the forest run ends up with a time step about 2.3x smaller here (4538 steps
+  against 2026). Comparisons between the two therefore carry a temporal-accuracy
+  difference as well as a spatial one, and the AMR wall time is not a like-for-
+  like cost comparison.
 * **p4est is a 3-D octree.** A refinement level splits z as well as x and y, so
   a level-L refined region of this nominally 2-D problem carries 2^L redundant z
   layers. Cell counts and wall times for the AMR case are reported as measured

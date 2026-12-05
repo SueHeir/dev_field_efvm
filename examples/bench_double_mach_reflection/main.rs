@@ -353,8 +353,13 @@ fn write_outputs(o: &Options, r: &RunResult) -> std::io::Result<()> {
     write_npy(&o.out.join("rho.npy"), &r.rho, r.sample_nx, r.sample_ny)?;
     write_npy(&o.out.join("rhov.npy"), &r.rhov, r.sample_nx, r.sample_ny)?;
     write_npy(&o.out.join("level.npy"), &r.level, r.sample_nx, r.sample_ny)?;
+    // `MAC_RUN_HOST` is set by the Mac offload wrapper; `HOSTNAME` is often not
+    // exported by a batch shell, so fall back to /etc/hostname before giving up.
     let host = std::env::var("MAC_RUN_HOST")
         .or_else(|_| std::env::var("HOSTNAME"))
+        .or_else(|_| {
+            std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_owned())
+        })
         .unwrap_or_else(|_| "unknown".into());
     let json = format!(
         "{{\n  \"mode\": \"{}\",\n  \"n_base\": {},\n  \"levels\": {},\n  \"finest_n\": {},\n  \
