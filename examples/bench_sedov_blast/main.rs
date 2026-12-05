@@ -292,6 +292,10 @@ struct Violation {
 #[derive(Default, Clone)]
 struct Snapshot {
     time: f64,
+    /// Completed time steps at this snapshot. The conservation band (G5) is
+    /// per step, so it needs the step count at every gate time, not only at
+    /// the end of the run.
+    steps: u64,
     /// Volume-weighted bin means; `count` counts contributing cells.
     bin_rho: Vec<f64>,
     bin_p: Vec<f64>,
@@ -303,6 +307,11 @@ struct Snapshot {
     /// shell above the excess floor at all).
     front_r: Vec<f64>,
     energy_2d: f64,
+    /// The same total energy, accumulated with Neumaier compensated summation
+    /// instead of the naive sequential sum `energy_2d` uses. **Reported, not
+    /// gated** -- it is the control that separates round-off in the diagnostic
+    /// reduction from round-off in the solver update (README section 3, G5).
+    energy_2d_comp: f64,
     mass_2d: f64,
 }
 
@@ -327,6 +336,9 @@ fn scan<M: FvMesh>(
     let mut min_p = f64::INFINITY;
     let mut bad: Option<BadCell> = None;
     let mut energy = 0.0f64;
+    // Neumaier compensated sum of the same terms, in the same order.
+    let mut energy_c = 0.0f64;
+    let mut energy_c_err = 0.0f64;
     let mut mass = 0.0f64;
 
     let n_shell = (R_BIN_MAX / h_fine).ceil() as usize + 1;
@@ -364,7 +376,17 @@ fn scan<M: FvMesh>(
             let cc = mesh.cell_centroid(c);
             bad = Some((c, cc[0], cc[1], u.rho, p));
         }
-        energy += u.rho_e * vol;
+        let e_term = u.rho_e * vol;
+        energy += e_term;
+        {
+            let t = energy_c + e_term;
+            if energy_c.abs() >= e_term.abs() {
+                energy_c_err += (energy_c - t) + e_term;
+            } else {
+                energy_c_err += (e_term - t) + energy_c;
+            }
+            energy_c = t;
+        }
         mass += u.rho * vol;
 
         if let Some(s) = snap.as_mut() {
@@ -397,6 +419,7 @@ fn scan<M: FvMesh>(
 
     if let Some(s) = snap.as_mut() {
         s.energy_2d = energy / lz;
+        s.energy_2d_comp = (energy_c + energy_c_err) / lz;
         s.mass_2d = mass / lz;
         for b in 0..N_BINS {
             if s.bin_vol[b] > 0.0 {
@@ -542,6 +565,7 @@ impl grass_app::Plugin for ForestMeshPlugin {
 struct CaseOut {
     snaps: Vec<Snapshot>,
     e0_2d: f64,
+    e0_2d_comp: f64,
     m0_2d: f64,
     min_rho: f64,
     min_p: f64,
@@ -592,6 +616,7 @@ where
     let (mut min_rho, mut min_p) = (f64::INFINITY, f64::INFINITY);
     let mut violation: Option<Violation> = None;
     let e0: f64;
+    let e0_comp: f64;
     let m0: f64;
 
     // Step-0 scan: the initial conserved totals the conservation gate measures
@@ -605,6 +630,7 @@ where
         min_p = min_p.min(mp);
         let s = snap.expect("snapshot");
         e0 = s.energy_2d;
+        e0_comp = s.energy_2d_comp;
         m0 = s.mass_2d;
         if let Some((_c, x, y, rho, p)) = bad {
             violation = Some(Violation { step: 0, time: 0.0, x, y, rho, p });
@@ -659,6 +685,7 @@ where
             }
             if let Some(mut s) = snap {
                 s.time = time;
+                s.steps = step;
                 snaps.push(s);
             }
         }
@@ -677,6 +704,7 @@ where
     CaseOut {
         snaps,
         e0_2d: e0,
+        e0_2d_comp: e0_comp,
         m0_2d: m0,
         min_rho,
         min_p,
@@ -697,6 +725,15 @@ where
 fn eos_resources(app: &mut App, gas: IdealGas) {
     app.add_resource(gas);
     app.add_resource(EosResource(Arc::new(gas)));
+}
+
+/// Integrator stages per completed time step. One state update per stage, so
+/// this is the per-step multiplier in the G5 round-off band (README section 3).
+fn n_stages(flux: FluxKind) -> u32 {
+    match flux {
+        FluxKind::Hllc1 => 1,
+        FluxKind::MusclHllcRk3 => 3,
+    }
 }
 
 fn walls() -> BoundaryRegistry {
@@ -879,6 +916,20 @@ fn jnum(v: f64) -> String {
     }
 }
 
+/// Full round-trip precision, for the conserved totals only. 13 significant
+/// digits (what [`jnum`] prints) resolve a *relative* energy drift only to
+/// ~1e-13, which is coarser than the drift itself at `n = 100` (4e-14) and
+/// coarser than the G5 band there (3e-13), so `sweep.py` could not
+/// independently verify either. 17 digits round-trip exactly, so the Python
+/// recomputation of the drift is bit-for-bit the same arithmetic.
+fn jnum17(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:.17e}")
+    } else {
+        "null".to_string()
+    }
+}
+
 fn jarr(v: &[f64]) -> String {
     let mut s = String::from("[");
     for (i, x) in v.iter().enumerate() {
@@ -962,7 +1013,13 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
             );
         }
     }
-    let _ = writeln!(j, "  \"energy_2d_initial\": {},", jnum(out.e0_2d));
+    let _ = writeln!(j, "  \"energy_2d_initial\": {},", jnum17(out.e0_2d));
+    let _ = writeln!(
+        j,
+        "  \"energy_2d_initial_comp\": {},",
+        jnum17(out.e0_2d_comp)
+    );
+    let _ = writeln!(j, "  \"rk_stages\": {},", n_stages(a.flux));
     let _ = writeln!(j, "  \"mass_2d_initial\": {},", jnum(out.m0_2d));
     let _ = writeln!(j, "  \"r_bin_centers\": {},", jarr(&exact.r));
     let _ = writeln!(j, "  \"snapshots\": [");
@@ -970,6 +1027,7 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         let ti = GATE_TIMES.iter().position(|g| (g - s.time).abs() < 1e-9);
         let _ = writeln!(j, "    {{");
         let _ = writeln!(j, "      \"time\": {},", jnum(s.time));
+        let _ = writeln!(j, "      \"steps\": {},", s.steps);
         let r2x = ti.map(|i| exact.r2[i]).unwrap_or(f64::NAN);
         let _ = writeln!(j, "      \"r2_exact\": {},", jnum(r2x));
         let _ = writeln!(j, "      \"contours\": [");
@@ -1013,8 +1071,14 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         let _ = writeln!(
             j,
             "      \"energy_2d\": {}, \"energy_drift\": {},",
-            jnum(s.energy_2d),
-            jnum((s.energy_2d - out.e0_2d) / out.e0_2d)
+            jnum17(s.energy_2d),
+            jnum17((s.energy_2d - out.e0_2d) / out.e0_2d)
+        );
+        let _ = writeln!(
+            j,
+            "      \"energy_2d_comp\": {}, \"energy_drift_comp\": {},",
+            jnum17(s.energy_2d_comp),
+            jnum17((s.energy_2d_comp - out.e0_2d_comp) / out.e0_2d_comp)
         );
         let _ = writeln!(
             j,
