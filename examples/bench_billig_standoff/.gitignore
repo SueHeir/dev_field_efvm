@@ -5,3 +5,4 @@ sweep/
 logs/
 macrun_*.log
 __pycache__/
+start.out
