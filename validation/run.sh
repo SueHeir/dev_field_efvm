@@ -3,6 +3,7 @@
 #
 #   ./validation/run.sh          # smoke: fast analytic/manufactured gates (every CI push/PR)
 #   ./validation/run.sh full     # smoke + heavy, MPI and p4est gates (scheduled / on-demand)
+#   VALIDATION_DRY_RUN=1 ./validation/run.sh full    # print the plan, run nothing
 #
 # THIS SCRIPT CONTAINS NO LIST OF GATES. Membership is declared per bench, in
 # the fragment owned by the directory the gate lives in
@@ -99,7 +100,21 @@ missing_cap() {   # $1 = capability name; echoes a reason, or nothing if present
   case "$1" in
     mpirun) [ "$have_mpirun" = 1 ] || echo "no mpirun on PATH" ;;
     p4est)  [ "$have_p4est" = 1 ] || echo "no p4est install (set P4EST_PREFIX to a dir with include/ and lib/)" ;;
-    *)      echo "unknown capability '$1' (validation/collect.py should have rejected it)" ;;
+    *)
+      # NOT a skip. An unrecognised capability means this script and
+      # collect.py disagree about the plan format, and the shape that bug takes
+      # is "every gate is skipped for a nonsense reason and the script still
+      # exits 0" -- which is how a false green gets manufactured. Caught for
+      # real on 2026-12-05 on mini-1: `IFS=<tab> read -r a b c d` COLLAPSES the
+      # empty field of `ids<tab>kinds<tab><tab>command`, because a tab is IFS
+      # whitespace, so every capability-free gate parsed its own command as its
+      # capability list. Field extraction below now uses cut, which does not
+      # collapse empty fields, and this arm is fatal.
+      echo "validation/run.sh: INTERNAL ERROR: unknown capability '"'"'$1'"'"' in the" >&2
+      echo "collected plan. This script and validation/collect.py disagree; refusing" >&2
+      echo "to report a skip (or a pass) over it." >&2
+      exit 70
+      ;;
   esac
 }
 
@@ -107,9 +122,20 @@ SKIPPED=""
 RAN=0
 
 # `while read` over a FILE, not a pipeline, so the loop body keeps the parent
-# shell's `set -e` behaviour and the counters survive it.
-while IFS="$(printf '\t')" read -r ids kinds caps command; do
-  [ -n "${ids:-}" ] || continue
+# shell's `set -e` behaviour and the counters survive it. The line is read WHOLE
+# (IFS=) and split with cut: `read` with IFS set to a tab collapses empty
+# fields, because a tab is IFS whitespace, and a gate with no required
+# capability has an empty capability field.
+while IFS= read -r line; do
+  [ -n "${line:-}" ] || continue
+  ids=$(printf '%s' "$line" | cut -f1)
+  kinds=$(printf '%s' "$line" | cut -f2)
+  caps=$(printf '%s' "$line" | cut -f3)
+  command=$(printf '%s' "$line" | cut -f4-)
+  if [ -z "$ids" ] || [ -z "$command" ]; then
+    echo "validation/run.sh: INTERNAL ERROR: unparseable plan line: $line" >&2
+    exit 70
+  fi
   reason=""
   if [ -n "${caps:-}" ]; then
     for cap in $(echo "$caps" | tr ',' ' '); do
@@ -133,18 +159,41 @@ while IFS="$(printf '\t')" read -r ids kinds caps command; do
     continue
   fi
   echo "--- running: $ids"
-  bash -c "$command" </dev/null
+  echo "    $command"
+  if [ "${VALIDATION_DRY_RUN:-0}" = 1 ]; then
+    DRY=1
+  else
+    bash -c "$command" </dev/null
+  fi
   RAN=$((RAN + 1))
 done < "$PLAN"
 
 # Gates deliberately outside the plan: named, with their recorded outcome, so
 # their absence is on the record in the log and not only in a comment.
-while IFS="$(printf '\t')" read -r id kind expected; do
-  [ -n "${id:-}" ] || continue
+while IFS= read -r line; do
+  [ -n "${line:-}" ] || continue
+  id=$(printf '%s' "$line" | cut -f1)
+  kind=$(printf '%s' "$line" | cut -f2)
+  expected=$(printf '%s' "$line" | cut -f3-)
   echo "NOT RUN BY run.sh, by declaration: $kind $id -- recorded outcome: $expected"
   echo "    (run_by_run_sh = false in its fragment, which carries the argument;"
   echo "     re-run it on demand with the command in that fragment)"
 done < "$EXCLUDED_FILE"
+
+# Nothing ran at all? That is a harness fault, not a pass. The smoke set has no
+# prerequisites, so it can never legitimately be empty, and in `full` mode a box
+# with neither p4est nor mpirun still runs every smoke and heavy gate.
+if [ "$RAN" = 0 ]; then
+  echo "validation/run.sh: NOT ONE of the $PLANNED planned invocations ran -- refusing" >&2
+  echo "to report success. Skipped:$SKIPPED" >&2
+  exit 1
+fi
+
+if [ "${VALIDATION_DRY_RUN:-0}" = 1 ]; then
+  echo "DRY RUN (VALIDATION_DRY_RUN=1): the $RAN invocation(s) above were PRINTED,"
+  echo "not executed. This is NOT a validation result."
+  exit 0
+fi
 
 if [ -n "$SKIPPED" ]; then
   echo "ALL EXECUTED VALIDATIONS PASSED (mode=$MODE, $RAN of $PLANNED invocations); SKIPPED (not run, not passed):$SKIPPED"
