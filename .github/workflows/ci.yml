@@ -62,10 +62,11 @@ jobs:
         run: cargo build --locked --workspace --all-targets
 
       # `-D warnings` over the whole workspace and every target. There was no
-      # clippy gate here until 2026-12-05. Measured on main @ 7666d5a with this
-      # exact command minus `-D warnings` (so nothing aborts and every crate is
-      # reached), on mini-2 under 1.96.1: 31 lint sites, 14 in crates/ and 17 in
-      # examples/, across 8 lints --
+      # clippy gate here until 2026-12-05. Measured with this exact command minus
+      # `-D warnings` (so nothing aborts and every crate is reached), on mini-2
+      # under 1.96.1: 31 lint sites, 14 in crates/ and 17 in examples/, across 8
+      # lints. Measured twice, at main @ 7666d5a and again at main @ 4e1fd11 nine
+      # commits later: same 31, same 8, same files, only line numbers moved --
       #
       #   9  needless_range_loop    cfd_solver x3, cfd_steady, cfd_ibm/sphere,
       #                             quirk_duct, oblique.rs, bench_sedov_blast,
