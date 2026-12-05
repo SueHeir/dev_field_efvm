@@ -212,7 +212,8 @@ mod tests {
     fn boundary_stations_tile_the_patch_with_inward_normals() {
         let m = mesh(8);
         let s = stations_from_boundary(&m, BoundarySide::YLo);
-        assert_eq!(s.len(), 4 * 1);
+        // 4 cells along x, 1 along z on the YLo face of `mesh(8)`.
+        assert_eq!(s.len(), 4);
         // Patch area = Lx * Lz.
         assert!((s.area() - 2.0 * 0.5).abs() < 1e-12, "area {}", s.area());
         for st in &s.stations {

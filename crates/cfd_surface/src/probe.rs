@@ -153,14 +153,14 @@ pub fn wall_derivative(offsets: &[f64], values: &[f64]) -> Option<f64> {
     let s = offsets[0];
     let mut a = [[0.0f64; 8]; 8];
     let mut b = [0.0f64; 8];
-    for i in 0..k {
-        let xi = offsets[i] / s;
+    for (i, (&h, &v)) in offsets.iter().zip(values).enumerate() {
+        let xi = h / s;
         let mut pw = xi;
-        for j in 0..k {
-            a[i][j] = pw;
+        for a_ij in a[i].iter_mut().take(k) {
+            *a_ij = pw;
             pw *= xi;
         }
-        b[i] = values[i];
+        b[i] = v;
     }
     for col in 0..k {
         let mut piv = col;
@@ -176,15 +176,23 @@ pub fn wall_derivative(offsets: &[f64], values: &[f64]) -> Option<f64> {
             a.swap(piv, col);
             b.swap(piv, col);
         }
-        for r in (col + 1)..k {
-            let f = a[r][col] / a[col][col];
+        // Split the pivot row off so the elimination can be written as a
+        // zip over the two rows' tails. Same arithmetic in the same order as
+        // the index form it replaces -- `a[r][c] -= f * a[col][c]` for
+        // `c = col..k` -- which matters because this is floating point.
+        let (head, tail) = a.split_at_mut(col + 1);
+        let pivot = &head[col];
+        let (b_head, b_tail) = b.split_at_mut(col + 1);
+        let b_col = b_head[col];
+        for (row, b_r) in tail.iter_mut().zip(b_tail.iter_mut()).take(k - col - 1) {
+            let f = row[col] / pivot[col];
             if f == 0.0 {
                 continue;
             }
-            for c in col..k {
-                a[r][c] -= f * a[col][c];
+            for (row_c, piv_c) in row[col..k].iter_mut().zip(&pivot[col..k]) {
+                *row_c -= f * piv_c;
             }
-            b[r] -= f * b[col];
+            *b_r -= f * b_col;
         }
     }
     let mut x = [0.0f64; 8];
@@ -401,8 +409,8 @@ impl SurfaceLoads {
     pub fn pressure_force(&self) -> Vec3 {
         let mut f = [0.0; 3];
         for l in &self.loads {
-            for d in 0..3 {
-                f[d] -= l.pressure * l.normal[d] * l.area;
+            for (f_d, n_d) in f.iter_mut().zip(&l.normal) {
+                *f_d -= l.pressure * n_d * l.area;
             }
         }
         f
@@ -411,8 +419,8 @@ impl SurfaceLoads {
     pub fn viscous_force(&self) -> Vec3 {
         let mut f = [0.0; 3];
         for l in &self.loads {
-            for d in 0..3 {
-                f[d] += l.shear[d] * l.area;
+            for (f_d, t_d) in f.iter_mut().zip(&l.shear) {
+                *f_d += t_d * l.area;
             }
         }
         f
@@ -498,21 +506,21 @@ pub fn probe_station<S: FlowSampler>(
 
     // Shear: component-wise wall derivative of the tangential slip.
     let mut shear = [0.0f64; 3];
-    for d in 0..3 {
+    for (d, shear_d) in shear.iter_mut().enumerate() {
         let vals: [f64; MAX] = {
             let mut v = [0.0; MAX];
-            for i in 0..n {
-                v[i] = wt[i][d];
+            for (v_i, wt_i) in v.iter_mut().zip(&wt[..n]) {
+                *v_i = wt_i[d];
             }
             v
         };
-        shear[d] = mu * wall_derivative(&hs[..n], &vals[..n]).unwrap_or(0.0);
+        *shear_d = mu * wall_derivative(&hs[..n], &vals[..n]).unwrap_or(0.0);
     }
     // Re-project onto the tangent plane: the fit is per-component, and a normal
     // residual of order the fit error can creep back in.
     let sn = shear[0] * st.normal[0] + shear[1] * st.normal[1] + shear[2] * st.normal[2];
-    for d in 0..3 {
-        shear[d] -= sn * st.normal[d];
+    for (shear_d, n_d) in shear.iter_mut().zip(&st.normal) {
+        *shear_d -= sn * n_d;
     }
     let shear_magnitude = (shear[0] * shear[0] + shear[1] * shear[1] + shear[2] * shear[2]).sqrt();
 
