@@ -166,3 +166,26 @@ on macOS unchanged.
 Rebase on `origin/main` right before pushing. With the per-bench layout the only
 file you can still collide on is the generated index, and the fix for that is
 `write-index`, not a hand merge.
+
+## Rebasing a branch that was written before this convention (2026-12-05)
+
+If your branch already adds a benchmark the old way — a `[[bin]]` block in the
+root `Cargo.toml`, rows appended to `validation/manifest.toml` and
+`examples/VALIDATION.md` — then after rebasing onto this convention:
+
+1. **Delete your `[[bin]]` block.** Your `examples/<dir>/main.rs` is already
+   discovered as the example target `<dir>`; change your commands from
+   `--bin <name>` to `--example <name>`. (Leaving the block in place *works* —
+   cargo warns that the file is in two build targets and builds both — but if
+   your bin carried `required-features`, the auto-discovered example will not
+   have them, and the feature-less `cargo build --workspace --all-targets` that
+   CI runs will then try to compile your p4est code and fail. Delete the block
+   and guard `main.rs` with `#[cfg(...)]` as above.)
+2. **Move your manifest rows** into `examples/<your dir>/manifest.toml` and add
+   the `order`, `requires_caps` (if any) and `doc_*` keys.
+3. **Do not hand-merge `examples/VALIDATION.md`.** Take either side, then
+   `python3 validation/collect.py write-index`.
+4. `python3 validation/collect.py check` before you push.
+
+Your conflicts should then be confined to the generated index, and that one is
+resolved by regenerating it.
