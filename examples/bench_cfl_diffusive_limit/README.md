@@ -313,13 +313,24 @@ None of these is in scope here; each is a separate goal.
    another benchmark's recorded number is deliberately out of scope for this
    change — it would read as re-baselining the thing under test — so the whole
    set is one goal: re-run, record each move beside its cause, touch no band.
-2. **The viscous CFL is still untested on a forest cell.** G3 proves
+2. **Three benchmarks still carry a private copy of the pre-change formula.**
+   `bench_stokes_first/main.rs:127`, `bench_viscous_analytic/couette.rs:244`
+   and `bench_viscous_periodic_shear/main.rs:281` each compute their own
+   `fixed_dt` from `2 nu sum_i 1/h_i^2`, and the last says in a comment that it
+   is "the same estimate `cfl_system` uses", which stopped being true on
+   2026-12-05. All three run at `CFL = 0.3`, so at the measured headroom
+   (maximum stable configured `cfl` 1.17-1.40 on a comparable case) they are
+   stable — they are running at an effective `cfl` of up to 0.58 against the
+   corrected estimate, not past it. Each file belongs to another benchmark and
+   none is edited here. Pointing them at `cfd_solver::diffusive_lambda` is the
+   goal, and it will move their step counts.
+3. **The viscous CFL is still untested on a forest cell.** G3 proves
    `cfl_generic_system` reduces to `cfl_system` on a box. A hanging-node seam,
    and a cut cell where `h_i = V/S_i` stops being an identity, are untested.
-3. **No bisection on a shock-dominated case.** This closes FOLLOWUP 1 of
+4. **No bisection on a shock-dominated case.** This closes FOLLOWUP 1 of
    `bench_cfl_consistency` only for a smooth viscous case; the strong-shock
    maximum stable CFL is still unmeasured.
-4. **The joint advection–diffusion bound is conservative by 27–40 % here and is
+5. **The joint advection–diffusion bound is conservative by 27–40 % here and is
    not characterised.** A von Neumann analysis of the coupled operator, or a
    measured surface over `(lambda_diff/lambda_inv, Pr)`, would say how much of
    the default `cfl`'s margin is real.
