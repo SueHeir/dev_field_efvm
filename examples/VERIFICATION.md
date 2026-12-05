@@ -1125,6 +1125,11 @@ ghosts hold a *different rank's* data than the rank-local opposite slab. Six uni
 tests in `crates/cfd_boundary/src/lib.rs` plus `--mode predicate` cover the truth
 table. Nothing else in `cfd_boundary` changed.
 
+The FIELD pin moves `8732e027 → 2d9e56c8` for `HaloPeriodicity`; the bump and the
+predicate change were verified together on `mini-1` —
+`cargo build --release --workspace` clean, `cargo test --release --workspace`
+**215 passed / 0 failed across 56 test binaries**.
+
 **This supersedes the "serial-*only* by construction" weakness recorded under
 "Discrete conservation in a closed box" above**, and the matching sentence in
 [`bench_verification/README.md`](bench_verification/README.md): FIELD now has the

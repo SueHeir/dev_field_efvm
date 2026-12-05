@@ -186,6 +186,15 @@ a rank split is a *different rank's* data than the rank-local opposite slab.
 Nothing else in `cfd_boundary` changed. In particular `SubsonicInflow` is owned
 by `cfd-efvm-subsonic-inflow-stagnation-bc` and is untouched here.
 
+The FIELD pin moves `8732e027 → 2d9e56c8` to pick up `HaloPeriodicity`. That
+bump and this predicate change were verified together on `mini-1`:
+`cargo build --release --workspace` clean, `cargo test --release --workspace`
+**215 tests passed, 0 failed, across 56 test binaries** — including the 15 in
+`cfd_boundary` (6 of them the new truth table). `cargo fmt --check` is red
+across this repo for ~hundreds of pre-existing lines including `SubsonicInflow`
+itself, so it is not a usable signal for this change and nothing here was
+reformatted.
+
 `--mode predicate` measures the resulting truth table rather than asserting it in
 prose (gate **G0**), and the same six rows are unit tests in
 `crates/cfd_boundary/src/lib.rs`:
