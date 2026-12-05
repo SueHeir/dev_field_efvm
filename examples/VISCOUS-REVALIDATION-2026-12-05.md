@@ -216,3 +216,42 @@ One thing the merge demonstrates about the index rather than about the physics:
 generator still cannot run. The index is drifting for other benchmarks too, not
 only for these four, which is the strongest argument for fixing the two
 blockers named above.
+
+## Fifth run, and the one transcript that had stopped reproducing (2026-12-05, third worktree)
+
+The section above records that `dkt_sedimentation` and `sphere_drag_validation`
+never got a run from a fresh worktree, for capacity reasons, and that their
+evidence was therefore weaker than the cylinder's. That gap is now closed. Both
+were re-run from a **third** worktree and a fresh `rsync` upload, as a **single**
+`mac-run` job on `mini-2` — one upload, one slot, the two binaries sequential —
+precisely because `mac-run` uploads with `rsync -a --delete` and a second
+concurrent job from the same worktree would delete the first's `out/`.
+
+Provenance of that job, read off the remote host rather than assumed:
+`MAC_RUN_HOST=Elizabeths-Mac-Mini-2`, `arm64`, `rustc 1.100.1 (20ddd0171
+2026-11-25)`, release, uploaded tree at `6d310e0`, `build rc=0`.
+
+| case | wall on mini-2 | gated result | versus the committed log |
+|---|---|---|---|
+| dkt_sedimentation | 1370 s | draft 50.6%, kiss 0.353d = 3.53 cells at t.u_g/d 10.24, tumble 5.463d with overtake, max Mach 0.269 — PASS | every physics line identical; **2 lines inserted, 0 changed** (see below) |
+
+**The DKT transcript had stopped reproducing byte-for-byte, and the honest
+description is that the earlier claim expired rather than that it was wrong.**
+`diff` against the committed log gives **0 removed or changed lines and 2
+inserted**, both of them `STATUS:` lines. They come from the `status!`
+instrumentation `main` added to this example in `ffdce09`, which reached this
+branch in the per-bench-registry rebase wave (`2e5119e`) — i.e. *after* the log
+was captured and *after* the post-merge re-run at `2745482` that had verified it
+byte-for-byte, at which commit this example had no `status!` calls at all. Of
+the four cases only `dkt_sedimentation` gained them (3 calls; the other three
+have zero), which is exactly why only this transcript drifted and the cylinder's
+and the resolved handoff's did not.
+
+The committed log has been refreshed to the fifth run's output. That is a small
+gain in evidence rather than a cosmetic update: the `STATUS: done` line now
+carries `stop_reason=reached_t_out` and `steps=62000` **in the committed
+transcript itself**, where the `bench.toml` row had previously been able to cite
+only the other goal's run for both. No band, reference, threshold or physics
+claim moved, and the plots and the generated DKT README are unaffected because
+no number did.
+
