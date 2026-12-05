@@ -102,8 +102,8 @@ centroid exactly (gates B4 and B6 measure precisely that). So the
 remaining error is iteration residual and round-off, and its slope
 against `dy` carries no information about the operator's truncation
 order. Measuring that order needs a reference with non-zero curvature —
-the job of Stokes' first problem, the other half of the split goal
-(`cfd-efvm-stokes-first-problem-only`). See Sec. 5, weakness (3).
+the job of Stokes' first problem — the other half of the goal this one
+was split out of. See Sec. 5, weakness (3).
 
 Figures: examples/bench_viscous_analytic/plots/validation.png
 <!-- RESULT:END -->
@@ -176,9 +176,10 @@ this benchmark.** What was tried, on 2026-12-05:
   literature cache `~/.openclaw/workspace/coordinator/artifacts/cfd_literature/`
   (207 entries, 134 PDFs; a filesystem search for `*white*` / `*schlicht*`
   returns only Millikan & White 1963, an unrelated vibrational-relaxation paper);
-* two web searches for White §3-2 / Schlichting Ch. 5 equation numbers returned
-  only secondary pages and solution-manual spam; neither could be used to
-  attribute a number to a book nobody here has read.
+* three web searches (White §3-2 Couette; Schlichting Ch. 5 shear stress; a
+  retrievable copy of White 3rd ed.) returned only secondary pages, lecture
+  notes and solution-manual spam; none could be used to attribute an equation
+  number to a book nobody here has read.
 
 A listing of the Schlichting/Gersten contents does show Chapter 5 is *Exact
 Solutions of the Navier–Stokes Equations* with a §5.3.3 *Start-up of Couette

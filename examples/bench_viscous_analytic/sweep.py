@@ -407,8 +407,8 @@ def stage_plot(write: bool = True) -> int:
         "remaining error is iteration residual and round-off, and its slope",
         "against `dy` carries no information about the operator's truncation",
         "order. Measuring that order needs a reference with non-zero curvature —",
-        "the job of Stokes' first problem, the other half of the split goal",
-        "(`cfd-efvm-stokes-first-problem-only`). See Sec. 5, weakness (3).",
+        "the job of Stokes' first problem — the other half of the goal this one",
+        "was split out of. See Sec. 5, weakness (3).",
         "",
         (f"Figures: {', '.join(made)}" if made else
          "Figures: not regenerated in this stage (`--gate` writes nothing; "
