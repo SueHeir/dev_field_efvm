@@ -427,6 +427,59 @@ checks = [
 measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
 weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."
 
+[[verification]]
+id = "verification_freestream_preservation"
+mode = "smoke"
+kind = "cargo-bin"
+example = "bench_verification"
+command = "cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform"
+tier_of_evidence = "exact-invariant"
+reference = "Geometric conservation law, fixed-grid form: Thomas & Lombard, 'Geometric conservation law and its application to flow computations on moving grids', AIAA J. 17(10):1030-1037 (1979). For a spatially constant state every numerical flux is the exact physical flux, so the discrete divergence is F(u0) . sum_f n_f A_f = 0 because a closed cell surface has zero vector area. The reference answer is known a priori to be zero change."
+checks = [
+  "max relative per-component drift of an oblique uniform flow U = (103, 71, 37) m/s over 1000 SSP-RK3 steps on a 32x32x8 cubic-cell mesh <= 1e-12, for HLLC, Rusanov, MUSCL/minmod and MUSCL/monotonized-central, with triply-periodic and with transmissive sides (6 cases)",
+  "non-vacuity: all 1000 steps completed",
+]
+measured = "all 6 cases 1.633901e-16, which is exactly one ulp of rho*v = 1.225*71 = 86.97500000000001 (ulp 1.4210854715202004e-14 -> 1.63390108826697355e-16 relative, matching to all 18 printed digits). The four schemes agreeing bit-for-bit is the expected result: on constant data they all reduce to the same physical flux."
+weakness = "Static Cartesian mesh only -- the easy half of the GCL. The hard half (curvilinear or deforming grids, where the metric identities close only if areas and normals are computed consistently) has no gate anywhere in this repo. And the check says nothing about accuracy: a scheme returning u0 for every input passes it perfectly."
+
+[[verification]]
+id = "verification_conservation"
+mode = "smoke"
+kind = "cargo-bin"
+example = "bench_verification"
+command = "cargo run --release -p dev_field_efvm --bin bench_verification -- conservation && cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-control"
+tier_of_evidence = "exact-invariant"
+reference = "Telescoping conservation form: LeVeque, 'Finite Volume Methods for Hyperbolic Problems', CUP (2002), section 4.1. Interior faces are scattered twice with opposite sign, so sum_c V_c du_c/dt reduces to the boundary flux alone; with slip walls the wall mass and energy fluxes are identically zero."
+checks = [
+  "relative drift of total mass and total energy in a closed slip-wall box over 1000 SSP-RK3 steps <= 1e-11, for HLLC, Rusanov and MUSCL+HLLC/minmod",
+  "the same for mass, ALL THREE momentum components and energy in a triply periodic box (same schemes)",
+  "negative control: an injected 1e-13-per-step mass leak into the identical slip-wall HLLC problem MUST trip the band; the subcommand exits 0 only when it does",
+  "non-vacuity: density stayed positive, the blob was really inside the box at t = 0 (initial rho spread > 0.5), and the field was still non-uniform at the end (spread > 1e-3)",
+]
+measured = "mass 1.91e-13..2.11e-13, energy 4.83e-14..6.37e-14 across all six scheme/box combinations; periodic momentum 7.66e-20..5.58e-17; negative control 9.97e-11, correctly FAIL"
+not_gated = "Total momentum in the SLIP-WALL box. It is not a conserved quantity there -- the walls exert a real pressure impulse dP/dt = -int p n dA -- and it is measured at 6.0e-3 / 7.7e-4 / 6.7e-3 relative (worst component, all of them momentum_x) for HLLC / Rusanov / MUSCL, nine orders of magnitude above round-off and correct. Gating it would either fail a healthy solver or, with a symmetric initial condition, silently degenerate into a test of the discretisation's symmetry. It is recorded as a DIAGNOSTIC row so it cannot be mistaken for a gate; the momentum half of the statement is carried by the periodic box."
+weakness = "Both boxes are serial, so this is not multi-rank conservation evidence (p4est_multirank's global mass check is, at 1e-10 over 40 steps). The periodic box is serial-ONLY by construction: FIELD has no periodic rank-wrap exchange and cfd_boundary::validate_periodic_mesh refuses a decomposed periodic mesh, so the momentum gate can never run under MPI as written. Inviscid only. And conserved-to-round-off is not accurate: a badly dissipative scheme conserves mass perfectly."
+
+[[verification]]
+id = "verification_mpi_rank_invariance"
+mode = "full"
+kind = "mpi-python-sweep"
+example = "bench_verification"
+features = ["mpi_backend"]
+requires = ["mpirun", "p4est via P4EST_PREFIX", "python3 (matplotlib optional, only for the plots)"]
+command = "python3 examples/bench_verification/sweep.py"
+tier_of_evidence = "self-consistency"
+reference = "None external for the invariance claim itself. The vehicle is the Shu isentropic vortex (Shu, ICASE Report 97-65, 1998, section 4.1) on a 64x64x1 uniform FIELD mesh; the AMR half re-runs the Thomas & Lombard free-stream identity across p4est 2:1 refinement jumps."
+checks = [
+  "free-stream drift <= 1e-12 on a p4est forest at np = 1 and np = 2, on two refinement patterns (two planar 2:1 jumps; a level-1 checkerboard) x two fluxes",
+  "non-vacuity: the forest really had coarse/fine faces, and at np > 1 at least one of them straddled the partition",
+  "isentropic vortex at 1, 2 and 4 ranks: max relative per-cell deviation of all five conserved components from the 1-rank trajectory <= 1e-12, merged on a partition-independent global cell label",
+  "relative disagreement of the globally reduced L1 density error <= 1e-12, and of the final time <= 1e-12",
+  "non-vacuity: no cell owned twice, the merged labels cover the whole 64x64 grid, and a multi-rank run really received halo cells",
+]
+measured = "AMR: all 8 case/rank-count combinations 1.633901e-16, bit-identical to the uniform-mesh result, and unchanged when a rebase onto main altered cfl_generic_system's step by a factor 1.1464187904740288 (the closed-form ratio of the two signal-speed formulae on a cube, matched to 13 significant figures), so the invariant is demonstrably independent of dt; 128 cross-rank coarse/fine faces at np = 2 on the checkerboard mesh (256 summed over its two flux cases, and zero on the slab geometry, which is why the checkerboard exists). Vortex: max per-cell deviation 3.33e-15 (np=2) and 4.76e-15 (np=4); L1 error disagreement 1.05e-14 and 1.27e-14; final-time disagreement 0 (exact) and 1.42e-16; 34.6% / 33.7% of components bit-identical to serial; 256 / 512 halo cells received."
+weakness = "Four ranks on one box: decomposition invariance, not scaling. The slab refinement geometry alone CANNOT verify the cross-rank coarse/fine seam -- p4est's SFC cut at np = 2 does not cross those jump planes (measured: zero cross-rank C/F faces) -- which is why the checkerboard pattern is also run. MUSCL is excluded from both halves and is NOT established to be rank-invariant: MusclPlugin is bounded to CartesianMesh (which ForestMesh does not implement), and FIELD's halo fills axis ghost slabs but not corner ghosts, so a slope AT a rank-boundary ghost cell has no transverse neighbour. Transmissive sides, not periodic, for the reason in verification_conservation. Needs mpirun and p4est; the sweep reports these two gates SKIPPED (never PASS) without them."
+
 # ── DEMOS (NOT validations) ──────────────────────────────────────────────────
 # These run the end-to-end FIELD/CFD path and write VTK, but compare against
 # NOTHING and print no verdict. Their main.rs says so on line 1 and they must
