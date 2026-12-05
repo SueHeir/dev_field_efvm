@@ -9,7 +9,12 @@
 > **Eq. (30)**, not the mean. This directory implements Eq. (28) and Eq. (30),
 > puts them behind a config flag with the mean as the default, and gates them on
 > three arms whose bands were fixed in the driver sources and committed to git
-> **before the first production run** (commit `b8c7ff2`).
+> **before the first production run** — the commit
+> *"bench_ausm_entropy_fix: drivers and PASS BANDS, declared before the first
+> run"* (`747caa8` on this branch), which introduces `BAND_ERR_MAX = 1e-10`,
+> `BAND_JUMP_MAX = 0.25` and `BAND_L1_RHO = 0.05` and contains no results.
+> (Cited by subject as well as hash because a rebase renumbers the hash;
+> `git log --format='%h %s' main..HEAD` locates it either way.)
 >
 > The band of `1e-2` on `Dmax` is `bench_carbuncle`'s and was not touched.
 > **If the duct still FAILs, the FAIL is recorded.** It is.
@@ -99,42 +104,63 @@ arithmetic mean of Eq. (69) is a third thing about which §2.3 claims nothing.
 Both of Liou's figures were produced at `CFL = 1.00, N = 100` (printed in the
 figure panels), on `x ∈ [−1, 1]` with a density axis from `0.0` to `1.0`.
 
-### The TM-106524 cross-check, and its limit
+### The TM-106524 cross-check — **completed**
 
-The goal asks for a cross-check against Liou, NASA TM-106524 §2.3's exact
-stationary-shock numerical sound speed. **TM-106524 is not in the 2026-12-05
-NAS drop** (`grep -ril 106524 nas_txt/` returns only Liou 2006's own reference
-list, entry [16]: "M.-S. Liou, A sequel to AUSM: AUSM⁺, *Journal of
-Computational Physics* **129** (1996) 364–382. Also NASA TM 106524, March
-1994"), and this agent has no network access to NTRS. So the cross-check is
-made *inside* the primary that is in hand, and its limit is stated rather than
-papered over:
+The goal asks for the derivation to be cross-checked against Liou, **NASA
+TM-106524** (*A Continuing Search for a Near-Perfect Numerical Flux Scheme,
+Part I: AUSM⁺*, NASA Lewis, March 1994) §2.3's exact stationary-shock numerical
+sound speed. TM-106524 is **not** in the 2026-12-05 NAS drop (`grep -ril 106524
+nas_txt/` matches only Liou 2006's reference [16]), so it was retrieved from
+**NTRS**, NASA's own repository and a primary source for a NASA TM:
 
-1. **Liou 2006 §2.3.1 states the identity for us.** "Similar to the AUSM⁺
-   scheme [16], it is also possible … *Interestingly, the same formula is valid
-   here as well*" — i.e. Eq. (28)–(29) **is** TM-106524's exact stationary-shock
-   numerical sound speed, carried into AUSM⁺-up unchanged. That is Liou's own
-   statement about his own earlier report, which is the strongest cross-check
-   available from the sources present.
-2. **The derivation is re-done from scratch here and checked numerically**, so
-   the claim does not rest on the quotation. With `H_t` continuous across a
-   stationary shock, `a*_L = a*_R = a*`; the Prandtl relation `u_L u_R = a*²`
-   then gives `â_L = a*²/u_L = u_R` (upstream supersonic) and `â_R = a*` (since
-   `u_R < a*`), so `a_½ = u_R`, hence `M_R = 1` exactly. At `M_R = 1`,
-   `M⁻_(4) = 0` and `P⁻_(5) = 0`; `M̄² = (M_L² + 1)/2 ≥ 1` kills `M_p`; and
-   `P⁻_(5) = 0` kills `p_u`. The flux collapses to
-   `(ρ_L u_L, ρ_L u_L² + p_L, ρ_L u_L H_L)` — the Rankine–Hugoniot flux, to
-   round-off. Measured: arm 1 reports `a_½ = 7.500000000000e-01` exactly equal
-   to `u_R = 0.75`, and `err_max = 2.37e-16`.
-3. The `(α, β) = (3/16, 1/8)` selection argument and the [M1]–[M6]/[P1]–[P6]
-   properties, which TM-106524 is already cited for in
-   [`crates/cfd_riemann/src/ausm.rs`](../../crates/cfd_riemann/src/ausm.rs),
-   are untouched by this work and their unit tests are unchanged and green.
+```text
+https://ntrs.nasa.gov/citations/19940020698
+sha256 e287f6b896b01d786e178f5818dadb92e34da5c76d7eed9e19f0e3752dac77a1  (48 pp, 1957838 B)
+```
 
-**Recorded as an unfinished check**, with a FOLLOWUP: when TM-106524 is in the
-drop, §2.3's own statement of the formula should be diffed against the above.
-Nothing in this benchmark depends on that diff — every coefficient used here is
-read from Liou 2006 — but the goal asked for it and it is only partly done.
+Full quotations, the reading of each lossy OCR passage, and the algebra are in
+**[`TM-106524-CROSSCHECK.md`](TM-106524-CROSSCHECK.md)**. The result, in brief:
+
+* **§2.3 "Definition of `a_{j+1/2}`", Lemma 2.6, Eq. (25)**: with `a*` the
+  critical sound speed at the upstream state, `a_{j+1/2} = a*²/u_j` "exactly
+  captures the shock without any intermediate states". The proof's own
+  intermediate result is `a_{1/2} = u_R = u_i`, and it closes on the **Prandtl
+  relation** `u_R u_L = a*²= [2/(γ+1)] a_t²` with `a_t² = (γ−1)h_t` — i.e.
+  `a*² = [2(γ−1)/(γ+1)] h_t`, **Liou 2006 Eq. (29) exactly**.
+* **Eq. (27)** generalises Eq. (25) to all speed regimes as
+  `a_{j+1/2} = min(â_L, â_R)`, `â = a*·min(1, a*/|u|)`, with "`â` is taken to be
+  `a*` when `|u| < a*`". That is **identical to Liou 2006 Eq. (28)**, since
+  `a*·min(1, a*/|u|) = min(a*, a*²/|u|) = a*²/max(a*, |u|)`.
+
+So Liou 2006 §2.3.1's "*the same formula is valid here as well*" is confirmed
+against the report itself rather than taken on his word, and the identity is
+asserted — not just described — by
+`eq28_matches_tm106524_eq25_on_the_stationary_shock` over
+`M₁ ∈ {1.5, 2, 3, 6, 12}`.
+
+**Two things the 1994 report adds**, both corroborating results arms 1 and 2 had
+already measured independently:
+
+1. It **names the arithmetic mean** as one of three alternatives usable "for
+   simplicity, but at the expense of losing the above exact property". Losing
+   exactness is exactly what arm 1 measures for the mean (`err_max`
+   `2.372992e-01` against `2.368476e-16`), and the report says it first. The same
+   remark hedges that "no other adverse effects have been discovered thus far in
+   our tests" — arm 3 is a case where an adverse effect *is* found, which is not
+   a contradiction (the duct is not among its tests) but is a counterexample to
+   the hedge.
+2. It states the **entropy-violation premise in 1994**: "Due to the above exact
+   property, the AUSM⁺, like the Roe splitting, also can not distinguish whether
+   the discontinuity is a shock or an expansion", with the caveat that it needs
+   the initial condition to be *exactly* the expansion-jump condition — which is
+   what arm 2 sets on purpose. TM-106524 has **no Eq. (30)**; the flow-direction
+   sign flip is genuinely new in the 2006 paper.
+
+What the cross-check does **not** settle: TM-106524 predates `M_p`/`p_u`
+entirely, so "the formula survives their addition" rests on Liou 2006 plus arm
+1; and the report is 1-D throughout, so it does not resolve the `H_t` vs `H_n`
+reading below (though its Prandtl-relation proof supports the normal-frame
+choice, the relation being a statement about normal components).
 
 ### Two things Eq. (29) does not say, and the choices made
 
@@ -163,10 +189,13 @@ Both are documented in the flux source and both are *measured*, not asserted.
 | `shock_1d.rs` | arms 1 and 2: `--case stationary` and `--case inverse`, `--sound-speed mean\|eq28\|eq30`. Contains the Rankine–Hugoniot derivation, its run-time assertion, and the independent exact Riemann solver |
 | `quirk_duct_replicate.rs` | arm 3: a **replicate** of `examples/bench_carbuncle/quirk_duct.rs` (owned by a concurrent goal, not edited), differing only by a `--sound-speed` option and an `ausm` default for `--flux` |
 | `sweep.py` | `--plan / --build / --run / --plot`; one process and one JSON per case, two slots × two Macs, local qsub fallback |
-| `out/json/*.json` | one record per case, written by the case itself — the committed evidence |
+| `out/json/*.json` | one record per case, written by the case itself — the committed evidence. These are the **aarch64-macos** (Mac) records |
+| `out/json-linux-x86_64/*.json` | the same 22 cases from the earlier **x86_64-linux** run, kept so the cross-architecture claim is re-checkable from committed files alone |
+| `xarch.py` → `out/xarch.md` | diffs those two trees: every gated metric and every verdict, both architectures side by side. Reads committed JSON only — no solver, no Mac, no network |
 | `out/csv/*.csv` | arms 1 and 2 profiles, numerical **and exact**, per case |
-| `out/log/*` | per-case stdout, `mac-run` driver logs, and the `mac-run` build attempt |
+| `out/log/*` | per-case stdout, the two Mac release-build logs (`build_mini-*.log`, rc=0), and the earlier run's `mac-run` build attempts |
 | `plots/*.png` | regenerated by `sweep.py --plot` from `out/json` + `out/csv` alone |
+| `TM-106524-CROSSCHECK.md` | the completed TM-106524 §2.3 cross-check: provenance, SHA-256, every quotation as-extracted plus its reading, and the Eq. (25)/(27) ↔ Eq. (28)/(29) algebra |
 | `bench.toml` | registry fragment `tools/registry.py` reads to generate this bench's row in [`../VALIDATION.md`](../VALIDATION.md) |
 
 The flux change is in
@@ -258,17 +287,29 @@ binary as the old-vs-new reference.
 <!-- RESULTS:BEGIN -->
 ## 4. Results
 
-Run 2026-12-05 on **elizabeth-hpc** (`x86_64-unknown-linux-gnu`, release,
-through the `qsub` build queue), 22 cases, 4 workers, whole sweep 3 m 51 s.
-Every case `stop_reason = steps_complete` with its full step budget; longest
-case 230 s. Every number below is read out of `out/json/*.json`.
+Run twice, on two architectures, 22 cases each time. Every number below is read
+out of `out/json/*.json`, and **every gated number is bit-identical between the
+two runs** (§4.7).
 
-**The Macs were unusable for this sweep**, so the mac-fleet fallback applies and
-both attempt logs are committed: `mini-1` is `BAD` (`cargo -V failed/hung` — the
-known wedged-launcher mode) and `mini-2` was at 4/4 slots held by other fleet
-agents through two attempts, `--wait 300` and `--wait 1500`, the first of which
-exited **75** (`out/log/mac-run-build-attempt.log`, `out/log/mac-run-build-2.log`).
-No number here is a timing comparison, so the host matters only for the record.
+* **`out/json/` — the Mac sweep, 2026-12-05**, `aarch64-apple-darwin`, release,
+  dispatched by `sweep.py --run` across **mini-1 and mini-2**, two slots per
+  host. Release builds returned rc=0 on both (`out/log/build_mini-1.log`,
+  `out/log/build_mini-2.log`, 8.2 s and 8.9 s). All 22 cases completed with
+  `stop_reason = steps_complete` and their full step budget, 0 nonzero exits;
+  longest case 27.9 s. This is the sweep the mac-fleet rule asks for.
+* **`out/json-linux-x86_64/` — the earlier run**, `x86_64-unknown-linux-gnu` on
+  **elizabeth-hpc** through the `qsub` build queue, 4 workers, whole sweep
+  3 m 51 s, longest case 230 s. It was made when both Macs were genuinely
+  unavailable — `mini-1` `BAD` (`cargo -V failed/hung`, the known
+  wedged-launcher mode) and `mini-2` at 4/4 slots held by other fleet agents
+  through two attempts, `--wait 300` (exited **75**) and `--wait 1500`. Those
+  two attempt logs are still committed (`out/log/mac-run-build-attempt.log`,
+  `out/log/mac-run-build-2.log`) because that fallback is part of this
+  benchmark's history; they are **not** the current state.
+
+The duct is ~8.2× faster on an M6 than on elizabeth-hpc (27.9 s against
+229.5 s). That is two different machines, not a benchmark result, and no
+verdict here is a timing.
 
 ### 4.1 Headline
 
@@ -369,12 +410,12 @@ recorded is that it would not have caught this on its own.
 `800 × 20` unit cells, `Ms = 6`, `ε = ±1e-6`, fixed `dt` at CFL 0.5, 2000 steps.
 Band `1e-2` — `bench_carbuncle`'s, **unchanged**.
 
-| case | binary | `a_½` | `Dmax` | band | steps | wall [s] | verdict |
-|---|---|---|---|---|---|---|---|
-| `quirk_carbuncle_binary_ausm` | `bench_carbuncle_quirk` (**unmodified**) | mean (its default) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 227.5 | **FAIL** |
-| `quirk_mean` | this bench's replicate | mean, Eq. (69) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 220.1 | **FAIL** |
-| `quirk_eq28` | replicate | Eq. (28) | `3.492671756586e-01` | `1e-2` | 2000/2000 | 230.4 | **FAIL** |
-| `quirk_eq30` | replicate | Eq. (30) | `3.492671762992e-01` | `1e-2` | 2000/2000 | 229.5 | **FAIL** |
+| case | binary | `a_½` | `Dmax` | band | steps | wall [s] | host | verdict |
+|---|---|---|---|---|---|---|---|---|
+| `quirk_carbuncle_binary_ausm` | `bench_carbuncle_quirk` (**unmodified**) | mean (its default) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 23.642 | mini-2 | **FAIL** |
+| `quirk_mean` | this bench's replicate | mean, Eq. (69) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 21.223 | mini-1 | **FAIL** |
+| `quirk_eq28` | replicate | Eq. (28) | `3.492671756586e-01` | `1e-2` | 2000/2000 | 24.224 | mini-1 | **FAIL** |
+| `quirk_eq30` | replicate | Eq. (30) | `3.492671762992e-01` | `1e-2` | 2000/2000 | 27.905 | mini-2 | **FAIL** |
 
 Four things this table establishes, in order of how load-bearing they are:
 
@@ -385,8 +426,10 @@ Four things this table establishes, in order of how load-bearing they are:
    moved, and the FAIL is the result.
 2. **The replicate is faithful and the default path did not move.** The
    unmodified `bench_carbuncle_quirk` binary and this bench's replicate give
-   `Dmax = 2.450994013801e-01` — identical in all 13 printed digits — and that
-   number is the `2.450994e-01` already committed in
+   `Dmax = 2.450994013801e-01` — identical in all 13 printed digits, and now
+   identical **across two hosts**, since the control ran on `mini-2` and the
+   replicate on `mini-1` — and that number is the `2.450994e-01` already
+   committed in
    [`bench_ausm_plus_up`](../bench_ausm_plus_up/README.md) §(B). So (a) the copy
    in `quirk_duct_replicate.rs` reproduces the arm it replicates, and (b) adding
    `InterfaceSoundSpeed` to `cfd_riemann` left the arithmetic-mean path exactly
@@ -422,11 +465,10 @@ Four things this table establishes, in order of how load-bearing they are:
 | 2 — Liou's inverse shock | the entropy-violating expansion shock must disappear | **PASS** for Eq. (30) and the mean (3/3 each); **FAIL** for Eq. (28) (3/3) — *and that FAIL is the verification*, it is Liou's Fig. 5 |
 | 3 — Quirk duct replicate | `Dmax <= 1e-2`, band inherited unchanged | **FAIL** for all four cases. Eq. (30) is 1.43× worse than the mean. No band widened |
 
-Arms 1 and 2 were re-run end to end after a clippy fix touched `shock_1d.rs`
-(`n % 2 == 0` → `n.is_multiple_of(2)` in an assertion) and **all 18 records came
-back identical in every printed digit**, which is a same-host reproduction of
-the 1-D arms at the committed source. The four duct records are from the first
-run; nothing in `quirk_duct_replicate.rs` changed after it.
+All 22 cases have now been reproduced **on a second architecture**, bit for
+bit — see §4.7. Earlier, arms 1 and 2 were also re-run end to end after a
+clippy fix touched `shock_1d.rs` (`n % 2 == 0` → `n.is_multiple_of(2)` in an
+assertion) and all 18 records came back identical in every printed digit.
 
 22 gated records, 10 not PASS. 9 of those 10 are *expected* not-PASSes (the
 mean on arm 1, Eq. (28) on arm 2), which is what "MIXED, by design" means; the
@@ -434,7 +476,9 @@ tenth group is the four duct FAILs.
 
 ### 4.6 Unit tests, and the gates that prove nothing moved
 
-`cargo test -p cfd_riemann`: **24 passed, 0 failed** (16 pre-existing, 8 new).
+`cargo test --release -p cfd_riemann`: **25 passed, 0 failed** (17 pre-existing,
+8 new). Counted, not asserted: `ausm.rs` carries 10 `#[test]` on `origin/main`
+and 18 here, `lib.rs` 7 and 7.
 
 `cargo test --release -p cfd_solver --test sod_exact_convergence`: **3 passed,
 0 failed** — including `sod_ausm_plus_up_matches_exact_riemann_profile` and its
@@ -443,29 +487,98 @@ exercise the default (arithmetic-mean) path through `FluxPlugin::ausm_plus_up`,
 so they are the second independent confirmation that adding the flag changed no
 committed result.
 
+`cargo clippy --release --all-targets -- -D warnings` is **clean for both crates
+this branch changes** (`cfd_riemann`, and `cfd_solver --lib`). It is *not* clean
+for the whole workspace, for one pre-existing reason that is not this branch's:
+`crates/cfd_solver/src/positivity.rs:344` trips
+`clippy::neg_cmp_op_on_partial_ord` on `assert!(!(nan <= 0.0))` — a deliberate
+NaN-trap assertion whose `black_box` guard no longer satisfies the lint on
+rustc 1.96. That line is byte-identical on this branch's base commit and
+`positivity.rs` is not in this branch's diff. FOLLOWUP.
+
 `examples/VALIDATION.md` is **not** regenerated by this branch, and the reason is
-recorded rather than worked around: `tools/registry.py` is already fatal on
-`origin/main`, for two causes that are not this branch's —
-`examples/bench_prandtl_meyer/` has no `bench.toml` fragment (which the generator
-declares fatal), and `bench_stokes_first`'s row quotes `"70 of 71"`, which its
-README no longer contains after `cfdb72b` re-measured that ladder to 27/27. This
-bench's own fragment *was* validated, by running `registry.py`'s `build()` with
-exactly those two benches excluded: the row renders from the committed JSON and
-`check_skips()` passes with the `9 → 10` `run_by_run_sh = false` count bump in
-both `validation/manifest.toml` and `validation/run.sh`. Both pre-existing
-failures are FOLLOWUPs.
+recorded rather than worked around: `tools/registry.py check` is already fatal on
+`origin/main`, for two causes that are not this branch's and that this branch
+does not touch —
+
+```console
+$ python3 tools/registry.py check
+FATAL: examples/bench_prandtl_meyer/ is a benchmark with no bench.toml registry
+fragment, so the index would not know it exists
+```
+
+and, behind it, `bench_stokes_first/bench.toml` declaring `text = "70 of 71"`
+while its README no longer contains that string (`grep -c "70 of 71"
+examples/bench_stokes_first/README.md` → `0`, after that ladder was re-measured
+to 27/27). Both were verified pre-existing: `git diff --name-only
+origin/main...HEAD -- examples/bench_prandtl_meyer/` is empty, and neither
+directory appears in this branch's diff.
+
+This bench's **own** fragment was validated directly, which is the part that
+matters here — `registry.py`'s own `row_text()` and `check_skips()`, called on
+this fragment alone:
+
+```text
+fragments matched: 1
+--- RENDERED ROW (gated=True) ---
+**MIXED, by design -- and no band was moved** -- ... 22 gated, 10 not PASS.
+--- check_skips() ---
+problems: NONE
+```
+
+So the row renders from the committed JSON, every substituted value resolves,
+the derived counts come out `22 gated, 10 not PASS` (matching §4.5), and
+`check_skips()` accepts the `9 → 10` `run_by_run_sh = false` count bump in both
+`validation/manifest.toml` and `validation/run.sh`. Both pre-existing failures
+are FOLLOWUPs.
 The pre-existing `split_mach_properties` and `split_pressure_properties`
 ([M1]–[M6]/[P1]–[P6], Liou TM-106524 Propositions 2.1/2.2) are untouched and
 green, as are `mirror_symmetry`, `supersonic_upwinding_is_exact`,
 `consistency_uniform_state_is_physical_flux` and
 `ausm_alpha_reduces_to_ausm_plus`.
 
+### 4.7 The cross-architecture check
+
+Both record trees are committed, so this is re-derivable with no Mac, no solver
+and no network:
+
+```console
+$ python3 examples/bench_ausm_entropy_fix/xarch.py | tail -3
+numeric metrics compared: 58; bit-identical: 58
+verdicts: 22/22 identical
+```
+
+The full table is committed as [`out/xarch.md`](out/xarch.md). Every gated
+metric of all 22 cases — `err_max`, `jump_max`, `l1_rho`, `Dmax` — is **bit-
+identical** between `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`, and
+all 22 verdicts agree. Only `wall_seconds`, `host` and `target` differ.
+
+Two things that follow, and one that does not:
+
+* **No verdict in this benchmark depends on the host or the architecture.** That
+  matters most for the two numbers the conclusions rest on: `Dmax` for the mean
+  (`2.450994013801e-01`) and for Eq. (30) (`3.492671762992e-01`) are bit-equal
+  on both platforms, so the 1.4253 factor that falsifies this goal's hypothesis
+  is not a floating-point artefact of one machine.
+* **Eq. (28)'s `jump_max = 1.000000e+00` is exactly 1 on both architectures**, at
+  all three resolutions. A preserved one-cell discontinuity is the kind of claim
+  that could in principle be a lucky round-off; it is not.
+* What this does **not** show is independence from the *compiler* — both runs are
+  the same rustc version and the same `--release` profile. Bit-identity across
+  two instruction sets is strong evidence the arithmetic is not marginal, but it
+  is not an optimisation-level sweep.
+
 ## 5. Weaknesses, stated plainly
 
-1. **The TM-106524 cross-check is incomplete**, for the reason given in §1: the
-   report is not in the drop and this agent had no network. What stands in for
-   it is Liou 2006's own statement that "the same formula is valid here as well"
-   plus an independent re-derivation that is checked numerically. FOLLOWUP filed.
+1. ~~The TM-106524 cross-check is incomplete.~~ **Done** — the report was
+   retrieved from NTRS and §2.3's Eq. (25)/(27) diffed against Liou 2006
+   Eq. (28)/(29) (§1 and
+   [`TM-106524-CROSSCHECK.md`](TM-106524-CROSSCHECK.md)); the identity is now a
+   unit test. The residual limit is narrower and worth keeping in view: the PDF
+   is an old scan whose extracted text is lossy, so each quotation is given **as
+   extracted** alongside the reading taken from it, and a reader who wants to
+   audit the readings has to open the PDF (URL and SHA-256 are recorded). The
+   PDF itself is deliberately **not** committed to this repo.
 2. **Arm 2's `l1_rho` band would not have caught Eq. (28) on its own**
    (`4.948e-02` against `0.05`). See §4.3. Not tightened after the fact.
 3. **The `H_n` reading of Eq. (29) is an interpretation**, not something the
@@ -488,10 +601,14 @@ green, as are `mirror_symmetry`, `supersonic_upwinding_is_exact`,
    vortex with the arithmetic mean; whether Eq. (30) moves that is not measured,
    and Eq. (30) is **not** made the default, so nothing downstream changes until
    it is.
-8. **x86_64/Linux only.** No cross-architecture check was possible (both Macs
-   unavailable, §4). The verdicts are separated from their bands by between 1.4×
-   and fourteen orders, so last-bit FP differences cannot move one — but the
-   13-digit agreement in §4.4.2 is a same-host agreement.
+8. **Two architectures, one compiler.** This was previously recorded as
+   "x86_64/Linux only, no cross-architecture check possible". That gap is now
+   **closed**: all 22 cases were re-run on both Macs and every gated metric is
+   bit-identical to the Linux run (§4.7), which also makes §4.4.2's 13-digit
+   control agreement a cross-host one. What remains untested is the *compiler*
+   axis — both runs used the same rustc and the same `--release` profile, so
+   nothing here rules out an optimisation-sensitive expression. A
+   `-C opt-level` / `--target-cpu` sweep would close that; it is a FOLLOWUP.
 
 ## 6. Reusable pieces (promotion candidates, not moved in this PR)
 
