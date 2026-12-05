@@ -1,0 +1,4 @@
+host,target,scheme,mach,cells_per_radius,delta_over_r,billig_delta_over_r,rel_err,steady,stop_reason,carbuncle_suspect,rough_cells,quant_rough_cells,rough_over_floor,rough_tol_derived,asym_cells
+Elizabeths-Mac-Mini-2,aarch64-macos,hllc_fo,6.0,40,0.606707,0.439466,3.805569e-01,True,plateau,True,0.5771,0.1356,4.255,0.6781,2.7619
+Elizabeths-Mac-Mini-2,aarch64-macos,rusanov_fo,6.0,40,0.614121,0.439466,3.974264e-01,True,plateau,False,0.0334,0.0469,0.712,0.2344,0.0000
+Elizabeths-Mac-Mini-2,aarch64-macos,hllc_muscl,6.0,40,,0.439466,,false,NONPHYSICAL  (negative or non-finite state),,,,,,

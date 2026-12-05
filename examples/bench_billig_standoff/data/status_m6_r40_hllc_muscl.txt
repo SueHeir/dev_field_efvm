@@ -1,0 +1,29 @@
+# Durable record of a case that produced NO case row.
+#
+# PROVENANCE, stated exactly, because this file is the weakest-provenance
+# artifact in this directory and must not be mistaken for a fresh measurement:
+#
+# The `case_status` line below is the last `CASE-STATUS:` line printed by the
+# m6_r40_hllc_muscl run of the committed sweep -- one mac-run job, six cases,
+# Elizabeths-Mac-Mini-2 (aarch64-macos), 2026-12-05 -- as harvested at the time
+# by `sweep.py graph` from that run's own `logs/m6_r40_hllc_muscl.log`. It is
+# transcribed here from the committed `data/crosschecks.csv` and the committed
+# README table of that same sweep, which are the only surviving copies: `logs/`
+# is .gitignored and the log itself was lost when the worktree was recreated.
+# The string is byte-identical to the one `main.rs` prints on the non-physical
+# exit path (`eprintln!("CASE-STATUS: NONPHYSICAL  (negative or non-finite
+# state)")`, two spaces before the parenthesis), which is a check on the
+# transcription but not independent evidence of the run.
+#
+# It was NOT re-derived from a fresh log. Two attempts to re-run this single
+# case on mini-2 on 2026-12-05 were killed before the case finished (mac-run
+# exit -15 and 130, both while queued behind other fleet jobs or just after the
+# release build), so no new log exists. Re-running it is a listed FOLLOWUP; this
+# file is overwritten automatically the moment a log for this tag is present,
+# because `missing_case_reason` in sweep.py always prefers the log.
+#
+# Writing this file is what stops `sweep.py graph` in a fresh clone from
+# silently downgrading a measured result about MUSCL+HLLC to "not run".
+tag=m6_r40_hllc_muscl
+host=Elizabeths-Mac-Mini-2
+case_status=NONPHYSICAL  (negative or non-finite state)
