@@ -175,6 +175,10 @@ path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
 
 [[bin]]
+name = "bench_limiters"
+path = "examples/bench_limiters/main.rs"
+
+[[bin]]
 name = "bench_carbuncle_quirk"
 path = "examples/bench_carbuncle/quirk_duct.rs"
 
