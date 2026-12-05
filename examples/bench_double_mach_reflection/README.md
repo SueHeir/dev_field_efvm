@@ -179,10 +179,10 @@ the literature, because that comparison isolates the effect of adaptation.
 
 | case | cells | steps | wall s | host | arch | primary TP | secondary TP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| uniform 1/60 | 14400 | 988 | 12 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
-| uniform 1/120 | 57600 | 2026 | 286 | Elizabeths-Mac-Mini | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
-| uniform 1/240 | 230400 | 4160 | 936 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
-| AMR base 1/60 + 1 level | 28575 | 4538 | 378 | unknown | x86_64 | (2.726, 0.417) | (2.275, 0.396) |
+| uniform 1/60 | 14400 | 988 | 13 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
+| uniform 1/120 | 57600 | 2026 | 135 | Elizabeths-Mac-Mini-2 | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
+| uniform 1/240 | 230400 | 4160 | 949 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
+| AMR base 1/60 + 1 level | 28575 | 4538 | 1148 | elizabeth-hpc | x86_64 | (2.726, 0.417) | (2.275, 0.396) |
 
 Cases not present in `out/`: uniform_480.
 
@@ -199,14 +199,18 @@ The residual offset of the primary point in y is consistent with this scheme
 being more diffusive than PPM at the same spacing — WC's own Fig. 9 shows
 Godunov and MUSCL placing that corner lower than PPM on identical grids.
 
-**The 1/480 case has not been folded in yet.** It is the fourth declared
-resolution and takes roughly two hours of single-core wall time on a Mac mini;
-the run was still in flight when this was committed. `sweep.py` reports any
-declared case missing from `out/` explicitly (see the line under the table
-above) rather than silently dropping it. Re-running
-`sweep.py` once `out/uniform_480/` exists regenerates every plot and this block
-with the fourth point included, and tightens G1/G2's resolution allowance from
-±0.054 to ±0.037.
+**The 1/480 case has not been folded in, and is the one declared number this
+benchmark does not have.** It is the fourth declared resolution and takes roughly
+two hours of single-core wall time on a Mac mini, which did not fit the budget of
+the goal that first ran this benchmark, nor of the goal that landed it.
+`sweep.py` reports any declared case missing from `out/` explicitly (see the line
+under the table above) rather than silently dropping it, and
+`--resolutions 480` exists so it can be run as its own job without re-running the
+rest of the ladder. Re-running `sweep.py` once `out/uniform_480/` exists
+regenerates every plot and this block with the fourth point included, and tightens
+G1/G2's resolution allowance from ±0.054 to ±0.037 — so folding it in makes the
+gate strictly harder, and the two gates are being reported here against the looser
+±0.054 band.
 
 ![AMR on versus off](plots/amr_on_off.png)
 
@@ -228,6 +232,40 @@ the flux system uses. `|M(T) − M(0) + outflow| / M(0)` is then a pure round-of
 quantity, and a non-conservative coarse/fine interface would show up in it
 directly. The regrid transfer is checked separately: each adaptation records the
 relative mass change it caused, and the worst over the run is gated.
+
+## The landing run (2026-12-05)
+
+This benchmark was coded and first run on branch
+`auto/cfd-efvm-double-mach-reflection-amr`, whose worker was killed before it
+reported. It was landed by re-running it end to end rather than by trusting the
+committed block, and the re-run is what the numbers above come from.
+
+* **The uniform ladder ran on ONE Mac mini**, `Elizabeths-Mac-Mini-2`
+  (`aarch64-apple-darwin`, release), all three rungs in one `mac-run`
+  invocation. `MAC_RUN_HOST` is recorded per case in `out/<case>/summary.json`
+  and reproduced in the `host` column above. Pinning matters here: the ladder is
+  compared against *itself* to read convergence, so letting `mac-run --host auto`
+  spread it over two machines would mix two sets of last-bit results into one
+  reading. `sweep.py --mac-host` exists for that reason.
+* **The AMR case ran on `elizabeth-hpc`** (`x86_64`, release), because it needs
+  p4est and the Macs do not have it. Its wall time (1148 s against the 378 s
+  first recorded) is not comparable: the box was running other fleet jobs.
+  Never read a Mac time against an elizabeth-hpc time as if they came from one
+  machine.
+* **What reproduced.** All ten gate rows came back character-for-character, and
+  every physics field in `results.json` to full printed precision. The AMR case
+  reproduced **bit-identically**, including `mass_initial`
+  `1.43383333333312463e-1`, `mass_final` `5.23582596301553904e-1`, outflow
+  `-3.80199262968192953e-1`, 4538 steps, 28575 cells and 454 regrids. All three
+  committed plots regenerated **byte-identically** (`md5`
+  `9aece163…` density series, `f136dfad…` triple-point convergence,
+  `fcfd4b89…` AMR on/off).
+* **What moved, and it is not physics.** Only `wall_s` and `host`. The uniform
+  1/120 rung had originally run on `Elizabeths-Mac-Mini` and ran on
+  `Elizabeths-Mac-Mini-2` in the landing run, and gave *identical* triple
+  points — incidental evidence that the two Macs agree bit-for-bit here, not a
+  promise that they always will.
+* **No band was widened**, and nothing in any crate `src/` was touched.
 
 ## Where this test is weak
 
