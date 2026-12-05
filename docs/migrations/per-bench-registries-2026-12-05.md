@@ -421,3 +421,165 @@ merged up to `7925717`, so `git diff origin/main HEAD` will show that
 benchmark's new `data/` files as deletions — they are main-side ADDITIONS this
 branch has not merged yet, not removals. One more `git merge origin/main`, then
 `python3 tools/registry.py index`, is all it needs.
+
+---
+
+# Third pass, same day: merged onto `961035e`, and the three benchmarks that
+# landed the old way while it waited
+
+**Date:** 2026-12-05, later still. **Base:** `origin/main` @ `961035e`, twelve
+merge-commits after the base the second pass was verified on.
+
+Nothing in the two sections above is withdrawn by this one. What follows is
+what the merge had to decide, and what was re-measured afterwards.
+
+## The collision happened three more times while this branch waited
+
+`bench_mms_viscous_operator`, `bench_viscous_periodic_shear` and
+`bench_ausm_entropy_fix` each landed on `main` in the ordinary way: a `[[bin]]`
+block appended to the root `Cargo.toml`, an entry appended to
+`validation/manifest.toml`, a block appended to the hand-written
+`validation/run.sh`, and long-form prose appended to the shared
+`examples/VERIFICATION.md`. That is the sixth, seventh and eighth benchmark to
+do it, and it is the reason this branch keeps having to be merged rather than
+being merged into.
+
+They are rebased onto the convention here, one shared file at a time.
+
+### Root `Cargo.toml`: four `[[bin]]` blocks in, one `[[example]]` block out
+
+| bench | main had | now | why |
+|---|---|---|---|
+| `bench_viscous_periodic_shear` | `[[bin]]` | **nothing** | its entry point IS `main.rs`, so auto-discovery names it; its `mpi_uniform` requirement is enforced by its own `#[cfg(not(feature = ...))] fn main`, which exits 2 |
+| `bench_mms_viscous_operator` | `[[bin]]` | one `[[example]]`, `test = true` | 11 `#[test]`s live in that `main.rs`, and an example defaults to `test = false`. Dropping the block would have deleted those tests from `cargo test --workspace` **silently**; `ci/assert-example-tests.py` is what noticed |
+| `bench_ausm_entropy_fix` | two `[[bin]]` | two `[[example]]` | two entry points in one directory, neither of them `main.rs` — the same shape as `bench_carbuncle`. A FOLLOWUP names the fix (one `main.rs` dispatching both arms on argv), which edits that benchmark's driver and its `sweep.py` and is its owner's call |
+
+The closed set is 16 blocks, from 13. **That growth is now checked rather than
+described:** `ci/assert-example-tests.py` fails if the count stated in
+`Cargo.toml`'s own header does not equal the blocks in the file, so a new block
+cannot arrive with a stale sentence next to it, and a reviewer sees the set grow
+in the diff. Both arms were measured on elizabeth-hpc: with the header saying
+`# -> 15` against 16 real blocks it exits **1** with the count in the message;
+restored, it exits **0** and reports `34 example targets total, of which 16 are
+declared in the root Cargo.toml and the rest auto-discovered`.
+
+### `validation/manifest.toml` and `validation/run.sh`
+
+`main` added two entries (`mms_viscous_operator_crossvalidation`,
+`ausm_entropy_fix_sound_speed`) and changed three this branch had already moved.
+Both halves are carried, in the direction that keeps the entry beside its code:
+
+* the two new entries are moved into the fragment of the directory that owns
+  them, verbatim apart from the two keys the fragment form needs (`order`,
+  `requires_caps`) and the repo-wide `--bin` → `--example` rename;
+* `main`'s edits to `bench_oblique_shock`'s `measured`, `bench_sedov_blast`'s
+  G5 `checks` entry, `measured` and `weakness`, and `riemann_suite`'s
+  `reference` are applied to the moved copies, so no physics owner's correction
+  is lost in the move. They were applied **by exact-text substitution**: the old
+  value had to be present byte for byte in the fragment before the new one
+  replaced it, which is what makes "verbatim move" checkable rather than
+  claimed.
+* `main`'s appended `run.sh` block for `bench_mms_viscous_operator` is that
+  entry's `command`, and the plan collects it. The skip count went 9 → 10
+  (`ausm_entropy_fix_sound_speed` is `run_by_run_sh = false`, by main's own
+  reasoning, which travels with the entry).
+
+### `examples/VERIFICATION.md`: three appended sections, split to three pages
+
+| page | owner | was |
+|---|---|---|
+| `examples/bench_mms_viscous_operator/VERIFICATION.md` | the benchmark that measured it | main's lines 910–989 |
+| `examples/bench_viscous_periodic_shear/VERIFICATION.md` | same | main's 990–1154 |
+| `examples/bench_verification/VERIFICATION-harvest.md` | the directory whose plumbing the refactor moved | main's 1158–1387 |
+
+and `main`'s additions to the *test-harness* section — the second rot of
+`ci/assert-mpi-gate.py` and the merged-tree re-verification, 85 new lines — are
+carried into `crates/cfd_test_harness/VERIFICATION.md`, the page that section
+became in the second pass, by the same exact-text substitution.
+
+`examples/bench_verification/` now owns **two** pages. That is deliberate and
+CONTRIBUTING says so: they are about different things (the finite-volume core's
+verification evidence, and the before/after proof that moving that benchmark's
+result sink into a crate changed no verdict), and two files in one directory are
+still two files — two sections of one shared document are not.
+
+## Two defects in the generator that the merge surfaced
+
+Both were found by running it, and both would have bitten the next benchmark
+rather than this branch.
+
+1. **`registry.py`'s "every benchmark has a row" rule made a `[[doc]]`-only
+   fragment fatal.** `main` added `unindexed()`, which requires a fragment to
+   declare a `[[row]]` or to say `indexed = false` with a reason. The second
+   pass had introduced a legitimate third case: `crates/cfd_test_harness/`
+   owns a verification page and no gate, so it has no row and needs no escape —
+   it is in the OTHER index. `index` aborted with exit 2 on the merged tree.
+   The rule is now "neither a `[[row]]` nor a `[[doc]]`", and the selftest
+   control for the hole was tightened to remove the doc as well, so it still
+   fails for the right reason.
+2. **`collect.py`'s `requires`-prose / `requires_caps` cross-check read a
+   NEGATION as a requirement.** `mms_viscous_operator_crossvalidation` says it
+   needs "nothing beyond the default feature set (no MPI, no p4est)", and a
+   substring test for `p4est` turned that into "says `requires` p4est but does
+   not list it in requires_caps" — a fatal error on a correct entry. The check
+   is negation-aware now (`affirms()`), and the control for it was measured both
+   ways: rewriting that prose to `(needs p4est)` makes `collect.py check` fatal
+   again, and restoring it makes it pass.
+
+## Before/after evidence for the third pass
+
+Nothing under `crates/` differs from `origin/main` in this branch except four
+doc comments repointed at the moved `VERIFICATION.md` pages, so every gate
+number below is expected to be IDENTICAL to main's record. What is actually
+under test is the harness: that the plan-driven `validation/run.sh` runs the
+same gates, finds the example artefacts at their new paths, and reports the same
+verdicts and the same digits.
+
+### 1. The gate set is the same as main's, mechanically
+
+`python3 -I docs/migrations/compare-runsh-plan.py <origin/main's run.sh>`
+against `origin/main` @ `961035e`: **28 commands in main's hand-written script,
+29 in the collected plan, and the only difference is the documented one** — main
+builds the two `mpi_backend` example targets in ONE `cargo build` where the plan
+builds each in its own entry's command. Same targets, same features, same
+`mpirun` lines. (Exit 1, because the comparator reports any difference; the
+difference is the one the second pass recorded and the reason it is not zero.)
+
+### 2. mini-1 (aarch64-apple-darwin, release, via `mac-run`): build, the whole
+### test suite, and the smoke set
+
+One `mac-run --host auto` job, 158 s wall, exit **0**, on `mini-1`
+(Apple M6, `aarch64-apple-darwin`, release):
+
+* `cargo build --release --workspace --all-targets` — exit 0. This is the step
+  the bin→example move could have broken outright, and it builds **34 example
+  targets** (16 declared, 18 auto-discovered).
+* `cargo test --release --workspace` — **290 tests passed, 0 failed** across 39
+  test binaries, which includes the three examples that carry their own
+  `#[test]`s. That is the property `ci/assert-example-tests.py` exists to
+  protect, measured rather than asserted.
+* `validation/run.sh` (smoke) — collected an **11-invocation** plan from the
+  fragments and ended with `ALL VALIDATIONS PASSED (mode=smoke, 11
+  invocations)`. Every gate invoked its binary as
+  `target/release/examples/<name>` and found it.
+
+| gate | main's record | this run on mini-1 | |
+|---|---|---|---|
+| `isentropic_vortex_convergence` | fitted 0.888, L1 2.765523e-3 / 1.466025e-3 | identical | PASS |
+| `isentropic_vortex_muscl_convergence` | fitted 2.062 | identical | PASS |
+| `poiseuille_channel` | relative L2 **7.610e-4**, control 3.661e-1 | **7.613e-4**, control 3.661e-1 | PASS (the pre-existing drift the second pass recorded; not this branch's — see below) |
+| `sod_exact_convergence` | L1 1.094240e-2 / 6.782194e-3, wrong-γ 2.551618e-2 / 2.432698e-2 | identical | PASS |
+| `viscous_couette` | 27 PASS, 0 FAIL, both negative controls 3.333e-01 / 2.000e+00 | identical | PASS |
+| `periodic_advected_pulse` | fitted 0.790, max mass drift 3.002e-14 | identical | PASS |
+| `poisson_mms` | fitted 2.001, finest L2 1.004109e-4 | identical | PASS |
+| `sphere_drag_resolved` | 0.10% / 4.3e-12 / 0.58% | identical | PASS |
+| `cfl_consistency_dt_agreement` | worst relative dt difference 2.264e-16 | identical, 5/5 cases | PASS |
+| `verification_freestream_preservation` | max relative drift 1.6339e-16, 12 checks | 12/12 | PASS |
+| `verification_conservation` | mass 1.9933e-13, energy 6.1124e-14, 45 checks + control | identical, 45/45, control tripped at 9.9725e-11 against its 1.0e-11 band as required | PASS |
+
+Every digit main recorded for these gates reproduced, including
+`poiseuille_channel`'s 0.04 % disagreement with its own record, which therefore
+reproduces on a second architecture and a third host and is not a one-host
+artefact. It remains **deliberately uncorrected here**: refreshing a measured
+physics record is a physics owner's edit, and a structural PR quietly
+overwriting one is what would make a structural PR untrustworthy.

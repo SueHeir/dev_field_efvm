@@ -169,6 +169,22 @@ Three of those controls had ROTTED into passing vacuously and were rewritten in
 the same change; the count above is of controls that are known to fail when
 they should.
 
+SUPERSEDED, 2026-12-05 (third pass): both figures above are of an earlier tree.
+On the tree this docstring is in -- `origin/main` @ 961035e merged, three more
+benchmarks rebased onto the convention -- the committed indexes are
+examples/VALIDATION.md sha256
+0a5fac84ad603c6ec196cb143adfc539ec56698a0180eb12cc7cb11cbc77b3cc and
+examples/VERIFICATION.md sha256
+011c81ebe2d993b50a2a1f6d84424f454746daaaf1e30a312b6f99a1dbc3c796, measured on
+elizabeth-hpc (x86_64-unknown-linux-gnu, python 3.14.4). `check` exits 0,
+`check --require-json` exits 1 (17 transcribed + 7 quoted rows, listed by name),
+and `tools/registry_selftest.sh` now has **SEVENTEEN** controls -- main's two
+`indexed = false` halves merged with this branch's three `[[doc]]` controls and
+three skip-count controls -- every one of which exits non-zero and leaves BOTH
+indexes byte-identical. A second host is NOT claimed for the generator here:
+the Macs ran the build, the test suite and the smoke set instead, which is where
+the wall clock went.
+
 TWO generated indexes since 2026-12-05. `examples/VALIDATION.md` is the table of
 gates above. `examples/VERIFICATION.md` is the second one, and it is a different
 shape for a reason: verification evidence is long-form PROSE and prose cannot be

@@ -77,10 +77,13 @@ and a heavy one, say, or two arms of the same study — auto-discovery cannot na
 the second one: it looks only at `examples/<dir>/main.rs`. Dispatch both from
 one `main.rs` on an argv subcommand (`--example bench_sedov -- arm-a`), which
 needs no manifest edit and is what `bench_verification` does. Declaring the
-second entry point as its own `[[example]]` block *is* the other answer, and six
-of the thirteen blocks in the root `Cargo.toml` are there for exactly this
-reason — but each one is a shared-file edit, which is the thing this convention
-exists to avoid, so reach for the subcommand first.
+second entry point as its own `[[example]]` block *is* the other answer, and
+eight of the sixteen blocks in the root `Cargo.toml` are there for exactly this
+reason (`bench_carbuncle`, `bench_ausm_plus_up`, `bench_ausm_entropy_fix` and
+`bench_cfl_consistency`, two each) — but every one of them is a shared-file
+edit, which is the thing this convention exists to avoid, so reach for the
+subcommand first. Derive that count rather than trusting this sentence:
+`grep -c '^\[\[example\]\]' Cargo.toml`.
 
 **If your bench puts `#[test]`s in its own `main.rs`**, that is the other case
 that still needs a root `Cargo.toml` block, because a cargo *example* defaults
@@ -215,7 +218,18 @@ there; the page is the long form beside them.
 
 A crate, not an example, can own a page the same way: `crates/<name>/bench.toml`
 with a `[bench] name` matching the directory and no gate entry at all is a valid
-fragment (`crates/cfd_test_harness` is the worked example).
+fragment (`crates/cfd_test_harness` is the worked example). A fragment that
+declares a `[[doc]]` and no `[[row]]` is fine for that reason — it is in the
+verification index instead — and does not need the `indexed = false` escape,
+which exists for a benchmark that is in NEITHER index.
+
+One directory may own MORE than one page, each with its own `[[doc]]` block and
+its own `order`, when they are about different things:
+`examples/bench_verification/` owns `VERIFICATION.md` (the finite-volume core's
+verification evidence) and `VERIFICATION-harvest.md` (the before/after proof
+that moving its result sink into a crate changed no verdict). Two pages in one
+directory are still two files in one directory, so two agents editing them do
+not collide; two sections in one shared document do.
 
 ## 4. Ignore rules: `examples/bench_<name>/.gitignore`
 

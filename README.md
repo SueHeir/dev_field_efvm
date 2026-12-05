@@ -108,7 +108,15 @@ measurements in [`crates/cfd_test_harness/VERIFICATION.md`](crates/cfd_test_harn
 the exact-invariant and rank-invariance gates in
 [`examples/bench_verification/VERIFICATION.md`](examples/bench_verification/VERIFICATION.md),
 the AMR-seam order study in
-[`examples/bench_amr_interface_order/VERIFICATION.md`](examples/bench_amr_interface_order/VERIFICATION.md).
+[`examples/bench_amr_interface_order/VERIFICATION.md`](examples/bench_amr_interface_order/VERIFICATION.md),
+the manufactured-solution cross-validation of the viscous operator in
+[`examples/bench_mms_viscous_operator/VERIFICATION.md`](examples/bench_mms_viscous_operator/VERIFICATION.md),
+the multi-rank viscous conservation study (a declared FAIL) in
+[`examples/bench_viscous_periodic_shear/VERIFICATION.md`](examples/bench_viscous_periodic_shear/VERIFICATION.md),
+and the behaviour-preservation proof of the result-sink harvest in
+[`examples/bench_verification/VERIFICATION-harvest.md`](examples/bench_verification/VERIFICATION-harvest.md)
+— two pages in one directory, which is allowed and is the point: two files do
+not collide where two sections of one document do.
 A benchmark that adds verification evidence writes its own page and declares it
 with a `[[doc]]` block in its own `bench.toml`; it does not append to the index.
 Prose cannot be derived from a result file, which is why this one is split by
