@@ -70,6 +70,10 @@ sigma = 1.0e4       # relaxation rate [1/s]; strength ramps quadratically to the
 steps = 44000       # RK substeps: reaches a flat plateau by ~step 20000 at D/dx = 20
 print_every = 4000
 average_frac = 0.1  # average c_D / c_L over the last 10 % (deep in the plateau)
+# Steady-state density-residual samples, in COMPLETED steps (steps above counts
+# RK substeps, so 44000 substeps is ~14667 completed steps ⇒ ~146 samples).
+# Reported, never gated — see the result block.
+resid_every = 100
 
 [validation]
 cd_ref = 5.5795     # Schäfer & Turek 1996, DFG 2D-1 (consensus ~5.57-5.59)
