@@ -434,6 +434,7 @@ fn run_case(
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [NCELL as f64, 1.0, 1.0],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
