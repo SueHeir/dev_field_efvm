@@ -658,15 +658,24 @@ leg above.
 
 ## What the third pass still does NOT do
 
-* **`dkt_sedimentation` and `blast_waves` are WITHHELD on this tree.** They were
-  queued behind `cylinder_drag_re20` and `sphere_drag_re20` on the second Mac
-  and do not fit this goal's wall clock (`dkt_sedimentation` is a 62000-step
+* **`sphere_drag_re20`, `dkt_sedimentation` and `blast_waves` are WITHHELD on
+  this tree.** `sphere_drag_re20` reached substep 4000 of its 9000 (Cd(marker)
+  2.5414 at that point, against a recorded plateau value of 2.5413 — not a
+  verdict, because the gate averages over the last 10 % of a completed run and
+  this run was not completed) when this goal's wall clock ran out; the
+  `mac-run` job was then **stopped** rather than left running, and
+  `mac-run --status` reports `mini-1 active=0/4, mini-2 active=0/4` after it.
+  `dkt_sedimentation` and `blast_waves` were queued behind it on the same Mac
+  and never started. They do not fit this goal's wall clock (`dkt_sedimentation` is a 62000-step
   run, `blast_waves` 15 cases and ~26 min on an M6). Both reproduced to every
   recorded digit in the FIRST pass of this restructure, on a tree whose
   `crates/` content differs from this one only by main's own commits, and
   nothing in this pass touches either benchmark's declaration beyond the
   `--bin` → `--example` rename their `measured` lines already carry. They are
-  recorded as not-run rather than claimed, and a FOLLOWUP asks for them.
+  recorded as not-run rather than claimed, and a FOLLOWUP asks for them. The
+  log is
+  `~/scratch/fleet-tmp/cfd-efvm-per-bench-registries/logs/mac-b.log`; the one
+  gate that leg DID complete, `cylinder_drag_re20`, is in the table above.
 * **The eleven pre-convention example directory names are unchanged**
   (`cylinder_drag_validation`, not `bench_cylinder_drag`), as in both earlier
   passes.
@@ -691,3 +700,19 @@ leg above.
   violations the second pass recorded as a pre-existing red gate), and it ran as
   part of the Linux leg above. That finding is closed, by main, not by this
   branch.
+
+## One more thing the third pass fixed: the proof scripts stopped being runnable
+
+`examples/bench_verification/harvest-proof/run_{default,mac,mpi}_gates.sh` and
+`docs/promote-proof/{run_gates,final_verify_ci}.sh` are recipes, not
+transcripts: they build and run the example binaries to produce the logs
+committed beside them. Every one of them still said `cargo build --release
+--bin <name>` and `./target/release/<name>`, which cannot work after the move —
+so five scripts in the tree would have failed on their first line. They are
+rewritten to `--example` / `target/release/examples/<name>`, each with a note
+saying so and saying that **the logs beside them are left exactly as recorded**,
+because those logs are evidence of a run that really did use `--bin` and
+rewriting them would make them claim a command they did not execute. (That is
+the same rule the second pass applied to
+`examples/bench_local_time_stepping/data/gate.log` and
+`examples/bench_oblique_shock/STATUS.md`, which stay as they are.)

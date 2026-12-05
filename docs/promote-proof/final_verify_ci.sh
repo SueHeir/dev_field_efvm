@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# NOTE (per-bench-registries, 2026-12-05): the example binaries moved from
+# `[[bin]]` to cargo EXAMPLE targets, so `--bin <name>` is `--example <name>`
+# and the artefact is `target/release/examples/<name>`. This script is rewritten
+# so it still RUNS; the logs committed beside it were produced by the `--bin`
+# form on the tree of their date and are left exactly as they were recorded.
 # The two host-sensitive checks, on elizabeth-hpc: CI's exact pinned-toolchain
 # clippy invocation, and the registry/index consistency check (needs python >=
 # 3.11 for tomllib). See final_verify.sh for why they are not on the Macs.
@@ -34,8 +39,8 @@ rc=$?; echo "$rc" > "$OUT/clippy_changed_crates.rc"
 echo "clippy (crates this branch changed) rc=$rc"
 
 cargo +1.96.1 clippy --locked -p dev_field_efvm \
-    --bin bench_carbuncle_quirk --bin bench_carbuncle_cylinder \
-    --bin riemann_suite --bin sod_shock_tube -- -D warnings \
+    --example bench_carbuncle_quirk --example bench_carbuncle_cylinder \
+    --example riemann_suite --example sod_shock_tube -- -D warnings \
     -A clippy::excessive_precision \
     -A clippy::approx_constant \
     -A clippy::neg_cmp_op_on_partial_ord \

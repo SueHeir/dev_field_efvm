@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# NOTE (per-bench-registries, 2026-12-05): the example binaries moved from
+# `[[bin]]` to cargo EXAMPLE targets, so `--bin <name>` is `--example <name>`
+# and the artefact is `target/release/examples/<name>`. This script is rewritten
+# so it still RUNS; the logs committed beside it were produced by the `--bin`
+# form on the tree of their date and are left exactly as they were recorded.
 # Re-runnable proof harness for the cfd_riemann/cfd_eos PROMOTE harvest.
 #
 # Runs EVERY gate the harvest touches and writes one log per gate into
@@ -44,7 +49,7 @@ if [ "$ARM" = a ] || [ "$ARM" = all ]; then
     for t in sod lax toro2_123 toro3_strong_shock toro4_two_shock; do
         for s in hllc1 muscl_rk3; do
             for n in 100 200 400 800; do
-                ./target/release/riemann_suite examples/bench_riemann_suite/config.toml \
+                ./target/release/examples/riemann_suite examples/bench_riemann_suite/config.toml \
                     --case "$t:$s:$n" --out-dir "$OUT/riemann_out" \
                     >> "$OUT/riemann_matrix.log" 2>&1
                 echo "$t:$s:$n rc=$?" >> "$OUT/riemann_matrix.rc"
@@ -52,9 +57,9 @@ if [ "$ARM" = a ] || [ "$ARM" = all ]; then
         done
     done
     run riemann_suite_gate \
-        ./target/release/riemann_suite examples/bench_riemann_suite/config.toml \
+        ./target/release/examples/riemann_suite examples/bench_riemann_suite/config.toml \
             --gate --out-dir "$OUT/riemann_out"
-    run sod_shock_tube_demo ./target/release/sod_shock_tube
+    run sod_shock_tube_demo ./target/release/examples/sod_shock_tube
     # The 40 per-case JSONs are bulk; the gate log and the matrix log are the
     # evidence. Drop them so the committed proof directory stays readable.
     rm -rf "$OUT/riemann_out"
@@ -67,16 +72,16 @@ if [ "$ARM" = b ] || [ "$ARM" = all ]; then
     #     diagnostics, since the duct's centre-row faces are the only
     #     non-axis-aligned faces in the repo.
     for f in rusanov hllc hllc_textbook muscl_hllc; do
-        run "quirk_$f" ./target/release/bench_carbuncle_quirk \
+        run "quirk_$f" ./target/release/examples/bench_carbuncle_quirk \
             --flux "$f" --steps 2000 --json "$OUT/quirk_$f.json"
     done
-    run quirk_hllc_eps0 ./target/release/bench_carbuncle_quirk \
+    run quirk_hllc_eps0 ./target/release/examples/bench_carbuncle_quirk \
         --flux hllc --eps 0 --steps 2000 --json "$OUT/quirk_hllc_eps0.json"
     # (3) gasdynamics (pitot / normal-shock / post-shock state): the cylinder
     #     arm. Two of the twelve gated points, the cheapest resolution, one
     #     stable flux and one that carbuncles.
     for f in rusanov hllc; do
-        run "cyl_${f}_m10_n20" ./target/release/bench_carbuncle_cylinder \
+        run "cyl_${f}_m10_n20" ./target/release/examples/bench_carbuncle_cylinder \
             --flux "$f" --mach 10 --cells-per-d 20 --json "$OUT/cyl_${f}_m10_n20.json"
     done
 fi
