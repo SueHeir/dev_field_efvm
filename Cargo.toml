@@ -250,3 +250,12 @@ required-features = ["mpi_backend"]
 [[bin]]
 name = "bench_shu_osher"
 path = "examples/bench_shu_osher/main.rs"
+
+# bench_ausm_plus_up: the AUSM+-up low-Mach vortex arm.
+[[bin]]
+name = "bench_ausm_low_mach_vortex"
+path = "examples/bench_ausm_plus_up/low_mach_vortex.rs"
+
+[[bin]]
+name = "bench_ausm_standoff_subcell"
+path = "examples/bench_ausm_plus_up/standoff_subcell.rs"

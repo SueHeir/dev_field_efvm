@@ -179,12 +179,16 @@ if [ "$MODE" = "full" ]; then
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
+  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
+  # its own paragraph further down: the carbuncle reason, inherited, because one
+  # of its four arms IS the carbuncle pair run with --flux ausm.
+  #
   # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -218,6 +222,27 @@ if [ "$MODE" = "full" ]; then
   # the judge is seconds. The bands themselves are byte-for-byte the ones the
   # one-case predecessor fixed before its run; this gate added cases, not slack.
   "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
+  # NOT RUN HERE either, for exactly the same reason: the `ausm_plus_up` entry
+  # (examples/bench_ausm_plus_up, AUSM+-up vs HLLC on the low-Mach vortex, the
+  # carbuncle pair and the Billig standoff). Its declared and reproduced result
+  # also CONTAINS FAILS -- the Quirk duct, and the low-Mach vortex at CFL 0.3 --
+  # and its cases also exit 0 on a FAIL. Run it on demand:
+  #   python3 examples/bench_ausm_plus_up/sweep.py --build
+  #   python3 examples/bench_ausm_plus_up/sweep.py --run
+  #   python3 examples/bench_ausm_plus_up/sweep.py --standoff  # arm (C), no physics
+  #   python3 examples/bench_ausm_plus_up/sweep.py --plot
+  # `--standoff` is the only stage that needs no compute at all: it re-measures
+  # the Billig arm from the cylinder JSONs already in the tree. On this host it
+  # needs `source ~/projects/.build-env` first, because it shells out to
+  # `cargo run` and mpi-sys' bindgen step fails without it.
+  # That benchmark's Sod/Toro arm IS run here: it lives in
+  # crates/cfd_solver/tests/sod_exact_convergence.rs and is covered by the
+  # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
+  # against the same band on the same grids.
+  #
+  # These TWO manifest entries are the only ones run.sh skips by design; both
+  # are flagged there with `run_by_run_sh = false`, so the two files can be
+  # checked against each other without reading this comment.
 
   # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
   # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
