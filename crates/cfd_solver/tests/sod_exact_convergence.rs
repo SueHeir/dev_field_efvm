@@ -63,6 +63,24 @@ const T_FINAL: f64 = 6.0e-4;
 
 const AIR_GAMMA: f64 = 1.4;
 
+/// Which numerical flux the run under test uses. The gate below is applied,
+/// unchanged, to each one: the band is a property of the exact solution and the
+/// grid, not of the scheme, so a new flux has to clear the *same* bar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Flux {
+    Hllc,
+    AusmPlusUp,
+}
+
+impl Flux {
+    fn label(self) -> &'static str {
+        match self {
+            Flux::Hllc => "HLLC",
+            Flux::AusmPlusUp => "AUSM+-up",
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Exact Riemann solver for the ideal-gas Euler equations (Toro, Ch. 4).
 // ---------------------------------------------------------------------------
@@ -198,7 +216,7 @@ type CellSample = (f64, f64, f64);
 /// advancing to `T_FINAL`. Returns the achieved final time and the interior
 /// density field. The initial (ρ, u, p) discontinuity is built with the *same*
 /// `gas`, so the run is a physically self-consistent Euler solution for that γ.
-fn simulate(n: usize, gas: IdealGas) -> (f64, Vec<CellSample>) {
+fn simulate(n: usize, gas: IdealGas, flux: Flux) -> (f64, Vec<CellSample>) {
     let t_l = P_L / (RHO_L * gas.r_gas);
     let t_r = P_R / (RHO_R * gas.r_gas);
     let left = gas.prim_to_cons(&PrimVar::new(RHO_L, U_L, 0.0, 0.0, P_L, t_l));
@@ -225,7 +243,17 @@ fn simulate(n: usize, gas: IdealGas) -> (f64, Vec<CellSample>) {
         .add_plugins(CfdStatePlugin::new(ic))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+        .add_plugins(match flux {
+            Flux::Hllc => FluxPlugin::<UniformMesh>::hllc(),
+            // Liou's cut-off Mach number. The Sod tube is a shock-tube
+            // problem with no free stream, so there is no M∞ to read off;
+            // m_co = 1 is used, which pins f_a = 1 and leaves AUSM+-up in its
+            // AUSM+ limit. That is the honest choice here: switching the
+            // low-Mach rescaling on would mean inventing a reference Mach
+            // number, and the quiescent initial state would put M̄ → 0 right
+            // at the diaphragm.
+            Flux::AusmPlusUp => FluxPlugin::<UniformMesh>::ausm_plus_up(1.0),
+        })
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl: 0.4,
@@ -322,7 +350,7 @@ fn sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control() {
     let errs: Vec<f64> = ns
         .iter()
         .map(|&n| {
-            let (t, cells) = simulate(n, air);
+            let (t, cells) = simulate(n, air, Flux::Hllc);
             l1_density_error(&cells, t, AIR_GAMMA)
         })
         .collect();
@@ -396,8 +424,8 @@ fn sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control() {
     // constant, while still spanning a refinement pair for the no-convergence check.
     for &n in &ns[1..] {
         // N = 200, 400
-        let (t_ok, cells_ok) = simulate(n, air);
-        let (t_bad, cells_bad) = simulate(n, wrong_gas);
+        let (t_ok, cells_ok) = simulate(n, air, Flux::Hllc);
+        let (t_bad, cells_bad) = simulate(n, wrong_gas, Flux::Hllc);
         let e_ok = l1_density_error(&cells_ok, t_ok, AIR_GAMMA);
         let e_bad = l1_density_error(&cells_bad, t_bad, AIR_GAMMA);
         correct_mass = cells_ok.iter().map(|&(_, rho, v)| rho * v).sum();
@@ -437,6 +465,119 @@ fn sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control() {
     assert!(
         wrong_errs[1] > 0.8 * wrong_errs[0],
         "wrong-γ error fell under refinement ({:.6e} → {:.6e}) — not a model-error floor",
+        wrong_errs[0],
+        wrong_errs[1],
+    );
+}
+
+/// **The same gate, applied to AUSM+-up (Liou, *JCP* 214:137–170, 2006).**
+///
+/// This is the Sod/Toro arm of the AUSM+-up validation (see
+/// `examples/bench_ausm_plus_up/README.md`). It deliberately re-uses the
+/// *unchanged* band from the HLLC gate above — the resolution bound
+/// `L1 < 0.25/√N`, derived from the contact-smearing argument, and the
+/// first-order-rate floor of 0.5 — because the band is a property of the exact
+/// Riemann solution and the grid, not of the flux. A new scheme has to clear
+/// the bar the incumbent cleared, on the same three grids, against the same
+/// independent exact solver.
+///
+/// Both schemes' errors are printed side by side so the comparison the goal
+/// asks for ("reporting each against HLLC on the same grids") is in the test
+/// output and not only in the README.
+#[test]
+fn sod_ausm_plus_up_matches_exact_riemann_profile() {
+    let air = IdealGas::air();
+    let ns = [100usize, 200, 400];
+    let tol = |n: usize| 0.25 / (n as f64).sqrt();
+
+    let mut table: Vec<(Flux, Vec<f64>)> = Vec::new();
+    for flux in [Flux::Hllc, Flux::AusmPlusUp] {
+        let errs: Vec<f64> = ns
+            .iter()
+            .map(|&n| {
+                let (t, cells) = simulate(n, air, flux);
+                l1_density_error(&cells, t, AIR_GAMMA)
+            })
+            .collect();
+        table.push((flux, errs));
+    }
+
+    eprintln!("Sod L1 density error vs the exact Riemann solution (γ = 1.4), same grids:");
+    eprintln!("   N  | {:>12} | {:>12} | {:>12} | band", "HLLC", "AUSM+-up", "AUSM/HLLC");
+    for (k, &n) in ns.iter().enumerate() {
+        let (h, a) = (table[0].1[k], table[1].1[k]);
+        eprintln!(
+            "  {n:4} | {h:12.6e} | {a:12.6e} | {:12.4} | {:.6e}",
+            a / h,
+            tol(n)
+        );
+    }
+
+    let (_, ausm_errs) = &table[1];
+    let orders: Vec<f64> = (1..ns.len())
+        .map(|k| (ausm_errs[k - 1] / ausm_errs[k]).log2())
+        .collect();
+    eprintln!("AUSM+-up L1 orders: {orders:?}");
+
+    assert!(
+        ausm_errs.iter().all(|e| e.is_finite()),
+        "AUSM+-up produced a non-finite L1 error: {ausm_errs:?}"
+    );
+    assert!(
+        ausm_errs.windows(2).all(|w| w[1] < w[0]),
+        "AUSM+-up L1 error not monotonically decreasing under refinement: {ausm_errs:?}"
+    );
+    let finest_order = *orders.last().unwrap();
+    assert!(
+        finest_order >= 0.5,
+        "AUSM+-up finest-pair L1 order {finest_order:.3} below the 0.5 floor the HLLC gate uses",
+    );
+    for (&n, &e) in ns.iter().zip(ausm_errs) {
+        assert!(
+            e < tol(n),
+            "AUSM+-up at N={n}: L1 density error {e:.6e} exceeds the HLLC gate's \
+             resolution bound {:.6e}",
+            tol(n),
+        );
+    }
+}
+
+/// **Negative control for the AUSM+-up arm.** The same wrong-γ control the HLLC
+/// gate carries: a run with γ = 1.67 instead of air's 1.4 conserves mass to
+/// round-off but puts the shock and contact in the wrong place, and must fail
+/// the gate at every resolution and *not* converge away under refinement. A
+/// gate without this cannot distinguish "the flux is right" from "the tolerance
+/// is loose".
+#[test]
+fn sod_ausm_plus_up_wrong_gamma_negative_control() {
+    let air = IdealGas::air();
+    const WRONG_GAMMA: f64 = 1.67;
+    let wrong_gas = IdealGas { gamma: WRONG_GAMMA, r_gas: air.r_gas };
+    let tol = |n: usize| 0.25 / (n as f64).sqrt();
+
+    let mut wrong_errs = Vec::new();
+    for &n in &[200usize, 400] {
+        let (t_ok, cells_ok) = simulate(n, air, Flux::AusmPlusUp);
+        let (t_bad, cells_bad) = simulate(n, wrong_gas, Flux::AusmPlusUp);
+        let e_ok = l1_density_error(&cells_ok, t_ok, AIR_GAMMA);
+        let e_bad = l1_density_error(&cells_bad, t_bad, AIR_GAMMA);
+        eprintln!(
+            "{} negative control @ N={n}: correct-γ L1 = {e_ok:.6e}, \
+             wrong-γ L1 = {e_bad:.6e}, tol = {:.6e}",
+            Flux::AusmPlusUp.label(),
+            tol(n),
+        );
+        assert!(e_ok < tol(n), "sanity: correct-γ AUSM+-up run must pass at N={n}");
+        assert!(
+            e_bad > tol(n),
+            "AUSM+-up negative control did not fail at N={n}: {e_bad:.6e} within {:.6e}",
+            tol(n),
+        );
+        wrong_errs.push(e_bad);
+    }
+    assert!(
+        wrong_errs[1] > 0.8 * wrong_errs[0],
+        "wrong-γ AUSM+-up error fell under refinement ({:.6e} → {:.6e}) — not a model-error floor",
         wrong_errs[0],
         wrong_errs[1],
     );
