@@ -1,0 +1,17 @@
+# Taylor-Maccoll reference solver self-check (gamma = 1.4)
+# reference: Taylor & Maccoll, Proc. Roy. Soc. A 139(838):278-311 (1933),
+#            doi:10.1098/rspa.1933.0017; procedure per Anderson, Modern
+#            Compressible Flow 3rd ed. sec. 10.4 (shock relations sec. 4.3/4.4)
+M=2    theta_c=10   beta=31.2061deg p_w/p1=  1.29252 M_w=1.8340 Cp=0.10447 | wedge beta=39.3139deg p/p1=  1.70658 | step-conv ok relieving ok
+M=2    theta_c=20   beta=37.7959deg p_w/p1=  1.91153 M_w=1.5677 Cp=0.32555 | wedge beta=53.4229deg p/p1=  2.84286 | step-conv ok relieving ok
+M=2    theta_c=30   beta=48.0791deg p_w/p1=  2.80637 M_w=1.2536 Cp=0.64513 | wedge: shock detaches (n/a) | step-conv ok relieving ok
+M=2    theta_c=1deg: beta=30.0001deg vs Mach angle 30.0000deg (d=+0.0001deg), p_w/p1= 1.00633 (-> 1) | ok
+M=4    theta_c=10   beta=17.7148deg p_w/p1=  1.88925 M_w=3.5306 Cp=0.07940 | wedge beta=22.2341deg p/p1=  2.50604 | step-conv ok relieving ok
+M=4    theta_c=20   beta=26.4851deg p_w/p1=  4.00618 M_w=2.8890 Cp=0.26841 | wedge beta=32.4639deg p/p1=  5.21157 | step-conv ok relieving ok
+M=4    theta_c=30   beta=36.9373deg p_w/p1=  7.19050 M_w=2.2394 Cp=0.55272 | wedge beta=45.2241deg p/p1=  9.23967 | step-conv ok relieving ok
+M=4    theta_c=1deg: beta=14.4784deg vs Mach angle 14.4775deg (d=+0.0008deg), p_w/p1= 1.02006 (-> 1) | ok
+M=8    theta_c=10   beta=12.9855deg p_w/p1=  4.06765 M_w=6.2104 Cp=0.06847 | wedge beta=15.5284deg p/p1=  5.18482 | step-conv ok relieving ok
+M=8    theta_c=20   beta=23.1727deg p_w/p1= 12.25395 M_w=4.3188 Cp=0.25120 | wedge beta=26.6187deg p/p1= 14.82266 | step-conv ok relieving ok
+M=8    theta_c=30   beta=34.1378deg p_w/p1= 24.80126 M_w=2.9940 Cp=0.53128 | wedge beta=39.2415deg p/p1= 29.71273 | step-conv ok relieving ok
+M=8    theta_c=1deg: beta= 7.1874deg vs Mach angle  7.1808deg (d=+0.0066deg), p_w/p1= 1.06290 (-> 1) | ok
+# SELF-CHECK: PASS
