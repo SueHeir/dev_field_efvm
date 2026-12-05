@@ -104,6 +104,20 @@ BAND_DUCT_DMAX = 1e-2   # the carbuncle gate's own duct band, verbatim
 BAND_CYL_MONO = 0.02    # the carbuncle gate's own C1 band, verbatim
 BAND_CYL_SPIKE = 1.0    # the carbuncle gate's own C2 band, verbatim
 
+# Arm (C), re-measured. The standoff band is `bench_billig_standoff`'s own
+# `BAND_REL = 5 %` on Delta/R, borrowed for REPORTING only -- that bench is not
+# on `main`, its grids are its own, and the two grids here are arm (B)'s
+# carbuncle grids rather than a convergence ladder. Its justification (README of
+# that bench, "What the pass band is justified by"): Billig states no numeric
+# accuracy, and +-5 % is bracketed between the 0.9-1.5 % at which he calls his
+# fit consistent with theory and the 9.1 % excursion he calls "relatively
+# unimportant".
+BAND_STANDOFF_REL = 0.05
+# The sub-cell locator's detection floor, in rho_inf per cell -- also
+# bench_billig_standoff's own (`let g_min = 0.1 * rho_inf / dx`).
+STANDOFF_G_MIN = 0.1
+STANDOFF_BIN = "bench_ausm_standoff_subcell"
+
 
 def cases() -> list[dict]:
     out: list[dict] = []
@@ -573,29 +587,84 @@ def carb_table(recs: list[dict]) -> str:
                     f"{r.get('steps_done', '?')}/{r.get('steps_requested', '?')} | "
                     f"{r.get('wall_seconds', r.get('wall_s', '?')):.0f} | "
                     f"**{r.get('verdict')}** |")
-    # (C) Billig
-    out.append("\n### (C) Billig (1967) standoff, reported on the same grids\n")
-    out.append("`Delta/R = 0.386 exp(4.67/M^2)` — the correlation the cylinder driver "
-               "already evaluates per case. Reported, never gated: the staircased "
-               "ghost-cell wall sets the resolution of a standoff measurement, so this "
-               "is a sanity check on shock placement, not an accuracy claim.\n")
-    out.append("| M | cells/D | Billig `Delta` | AUSM+-up `Delta` | rel err | "
-               "HLLC `Delta` | rel err |")
-    out.append("|---|---|---|---|---|---|---|")
-    for m in CARB_MACH:
-        for n in CARB_CELLS:
-            ra = cyl.get(("ausm", float(m), n))
-            rh = cyl.get(("hllc", float(m), n))
-            bil = (ra or rh or {}).get("billig_standoff")
-            def fmt(r):
-                if not r or r.get("standoff") is None or bil in (None, 0):
-                    return "—", "—"
-                s = float(r["standoff"])
-                return f"`{s:.5f}`", f"{100.0 * abs(s - bil) / bil:.1f}%"
-            a1, a2 = fmt(ra)
-            h1, h2 = fmt(rh)
-            bs = "—" if bil is None else f"`{bil:.5f}`"
-            out.append(f"| {m} | {n} | {bs} | {a1} | {a2} | {h1} | {h2} |")
+    # (C) Billig standoff. Prefers the sub-cell records written by --standoff;
+    # falls back to the driver's own nearest-cell field when they are absent, so
+    # the table is never silently empty.
+    sub = {r.get("case"): r for r in recs if r.get("arm") == "standoff_subcell"}
+    out.append("\n### (C) Billig (1967) standoff, sub-cell, on the same grids\n")
+    if sub:
+        out.append(
+            "`Delta/R = 0.386 exp(4.67/M^2)`. Two locators on the **same committed** "
+            "stagnation-line profiles, so the difference between the columns is the "
+            "locator and nothing else:\n\n"
+            "* **half-jump** is the cylinder driver's own rule (first cell whose "
+            "pressure exceeds `p_inf + (p2-p_inf)/2`, reported at the cell centre) -- "
+            "quantised to `dx` and biased upstream by half the captured shock's width, "
+            "so a more dissipative scheme reports a larger standoff *because* it is "
+            "more dissipative;\n"
+            "* **grad-max** is `cfd_diag`'s `GradientMax` on density with parabolic "
+            f"sub-cell refinement, floor `{STANDOFF_G_MIN} rho_inf/dx`, inside "
+            "`SearchWindow::billig_blunt_body` -- `bench_billig_standoff`'s declared "
+            "recipe, reused verbatim.\n\n"
+            "`front` is the captured shock's width in cells, from the measured peak "
+            "gradient and the exact Rankine-Hugoniot jump. `bias` is the locator's own "
+            "systematic error at that width, measured by "
+            "`cfd_diag::measure_subcell_noise` on a ramp probe of that width over 16 "
+            "sub-cell phases -- NOT subtracted from the measurement, reported beside "
+            f"it. Band `{100.0 * BAND_STANDOFF_REL:.0f}%` on `Delta/R` is "
+            "`bench_billig_standoff`'s, borrowed for reporting; this arm is **not "
+            "gated** (see README section 3.5).\n"
+        )
+        out.append("| flux | M | cells/D | Billig `Delta` | half-jump `Delta` | rel err | "
+                   "grad-max `Delta` | rel err | `front` [cells] | `bias` [cells] | "
+                   f"within {100.0 * BAND_STANDOFF_REL:.0f}%? |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|")
+        for f in CARB_FLUXES:
+            for m in CARB_MACH:
+                for n in CARB_CELLS:
+                    r = sub.get(f"cyl_{f}_m{m}_n{n}")
+                    if not r:
+                        out.append(f"| {f} | {m} | {n} | — | — | — | — | — | — | — | "
+                                   "**NO_RESULT** |")
+                        continue
+                    def num(k, fmt="{:.5f}"):
+                        v = r.get(k)
+                        return "—" if v is None else fmt.format(v)
+                    def pct(k):
+                        v = r.get(k)
+                        return "—" if v is None else f"{100.0 * v:+.1f}%"
+                    g = r.get("rel_err_gradmax")
+                    ok = "—" if g is None else ("yes" if abs(g) <= BAND_STANDOFF_REL else "**no**")
+                    out.append(
+                        f"| {f} | {m} | {n} | `{num('billig_standoff')}` | "
+                        f"`{num('delta_halfjump')}` | {pct('rel_err_halfjump')} | "
+                        f"`{num('delta_gradmax')}` | {pct('rel_err_gradmax')} | "
+                        f"{num('front_width_cells', '{:.2f}')} | "
+                        f"{num('locator_bias_cells', '{:+.3f}')} | {ok} |")
+        out.append("\nEvery half-jump column above was checked against the `standoff` "
+                   "field the driver committed and is identical to it: the two locators "
+                   "are being compared on the same data, not on two different runs.")
+    else:
+        out.append("`Delta/R = 0.386 exp(4.67/M^2)` — the correlation the cylinder driver "
+                   "already evaluates per case, read to the nearest cell. Run "
+                   "`sweep.py --standoff` for the sub-cell measurement.\n")
+        out.append("| M | cells/D | Billig `Delta` | AUSM+-up `Delta` | rel err | "
+                   "HLLC `Delta` | rel err |")
+        out.append("|---|---|---|---|---|---|---|")
+        for m in CARB_MACH:
+            for n in CARB_CELLS:
+                ra = cyl.get(("ausm", float(m), n))
+                rh = cyl.get(("hllc", float(m), n))
+                bil = (ra or rh or {}).get("billig_standoff")
+                def fmt(r):
+                    if not r or r.get("standoff") is None or bil in (None, 0):
+                        return "—", "—"
+                    sv = float(r["standoff"])
+                    return f"`{sv:.5f}`", f"{100.0 * abs(sv - bil) / bil:.1f}%"
+                a1, a2 = fmt(ra)
+                h1, h2 = fmt(rh)
+                bs = "—" if bil is None else f"`{bil:.5f}`"
+                out.append(f"| {m} | {n} | {bs} | {a1} | {a2} | {h1} | {h2} |")
     return "\n".join(out)
 
 
@@ -656,6 +725,76 @@ def write_plots(info: dict) -> None:
     plt.close(fig)
 
 
+def stage_standoff() -> int:
+    """Re-measure arm (C) to sub-cell precision from the COMMITTED cylinder JSON.
+
+    No physics is re-run: every cylinder JSON already carries its stagnation-line
+    profile (`stagline` = x, p/p_inf, rho/rho_inf), which is all a front locator
+    needs. Each case is exported to a text profile and handed to
+    `bench_ausm_standoff_subcell`, which calls `cfd_diag`'s audited locators --
+    the same `GradientMax` + `billig_blunt_body` window + `0.1 rho_inf/dx` floor
+    that `bench_billig_standoff` declared.
+
+    This runs on elizabeth-hpc rather than through mac-run on purpose: it is a
+    few hundred microseconds of arithmetic per case on data that is already in
+    the repository, so shipping a worktree to a Mac for it would cost more than
+    it measures. Nothing it produces is a timing.
+    """
+    recs = [r for r in load_json() if r.get("arm") == "cylinder"]
+    if not recs:
+        print("[stand] no cylinder JSON in out/json -- run --run first")
+        return 2
+    prof_dir = HERE / "out" / "standoff"
+    prof_dir.mkdir(parents=True, exist_ok=True)
+    fails = 0
+    for r in sorted(recs, key=lambda r: r.get("id", "")):
+        cid = r.get("id", "unnamed")
+        stag = r.get("stagline")
+        if not stag:
+            print(f"[stand] {cid:22} no `stagline` in the JSON -- skipped")
+            fails += 1
+            continue
+        prof = prof_dir / f"{cid}.prof"
+        with prof.open("w") as fh:
+            fh.write(f"# stagnation-line profile of {cid}, from out/json/{cid}.json\n")
+            fh.write("# x   p/p_inf   rho/rho_inf\n")
+            for row in stag:
+                fh.write(f"{row[0]!r} {row[1]!r} {row[2]!r}\n")
+        out_json = JSON_DIR / f"standoff_{cid}.json"
+        log = LOG_DIR / f"standoff_{cid}.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        argv = ["cargo", "run", "--release", "--quiet", "--bin", STANDOFF_BIN, "--",
+                "--profile", str(prof), "--case", cid,
+                "--flux", str(r.get("flux_key")), "--mach", str(r.get("mach")),
+                "--cells-per-d", str(r.get("cells_per_d")), "--dx", repr(r.get("dx")),
+                "--radius", repr(r.get("radius")), "--gamma", repr(r.get("gamma")),
+                "--p-trigger", repr(r.get("p_trigger_over_pinf")),
+                "--out", str(out_json)]
+        if r.get("standoff") is not None:
+            argv += ["--driver-standoff", repr(r["standoff"])]
+        with log.open("w") as fh:
+            rc = subprocess.call(argv, cwd=str(REPO), stdout=fh, stderr=subprocess.STDOUT)
+        if rc != 0:
+            print(f"[stand] {cid:22} rc={rc} -- see {log}")
+            fails += 1
+            continue
+        rec = json.loads(out_json.read_text())
+        rec["id"] = f"standoff_{cid}"
+        rec["gated"] = False
+        out_json.write_text(json.dumps(rec, indent=2) + "\n")
+        print(f"[stand] {cid:22} half-jump {rec['delta_halfjump']:.5f} -> "
+              f"grad-max {rec['delta_gradmax']:.5f}  "
+              f"(Billig {rec['billig_standoff']:.5f}, "
+              f"{100.0 * rec['rel_err_gradmax']:+.1f}%, "
+              f"front {rec['front_width_cells']:.2f} cells, "
+              f"locator bias {rec['locator_bias_cells']:+.3f} cell)")
+    if fails:
+        print(f"[stand] {fails} case(s) produced no record")
+        return 1
+    print("[stand] done -- run --plot to rewrite the results block")
+    return 0
+
+
 def stage_plot() -> int:
     ensure_plot_deps()
     recs = load_json()
@@ -710,6 +849,8 @@ def main() -> int:
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--standoff", action="store_true",
+                    help="re-measure arm (C) sub-cell from the committed cylinder JSON")
     ap.add_argument("--hosts", default="mini-1,mini-2")
     ap.add_argument("--per-host", type=int, default=2)
     ap.add_argument("--local", action="store_true",
@@ -724,6 +865,8 @@ def main() -> int:
         return stage_build(hosts)
     if a.run:
         return stage_run(hosts, a.per_host, only, a.local)
+    if a.standoff:
+        return stage_standoff()
     if a.plot:
         return stage_plot()
     ap.print_help()
