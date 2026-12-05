@@ -67,6 +67,7 @@ fn pass(ok: bool) -> &'static str {
 mod rd {
     use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
     use cfd_eos::{Eos, IdealGas};
+    use cfd_solver::diagnostics::owned_cells;
     use cfd_solver::{
         CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
         SolverState,
@@ -299,10 +300,12 @@ mod rd {
             return false;
         }
 
-        for c in 0..mesh_a.n_cells_total() {
-            if mesh_a.is_local_cell(c)
-                && (!mesh_b.is_local_cell(c) || !same_cons(state_a.u[c], state_b.u[c]))
-            {
+        // Owned cells of the uninterrupted run must be owned by the resumed run
+        // too, and carry bit-identical state. (Both apps are built from the same
+        // `mesh_config`, so the partitions are the same by construction; the
+        // ownership check is what would catch it if they were not.)
+        for c in owned_cells(&*mesh_a) {
+            if !mesh_b.is_local_cell(c) || !same_cons(state_a.u[c], state_b.u[c]) {
                 return false;
             }
         }
@@ -321,10 +324,7 @@ mod rd {
 
         let mut lo = 0.0f64;
         let mut hi = 0.0f64;
-        for c in 0..mesh.n_cells_total() {
-            if !mesh.is_local_cell(c) {
-                continue;
-            }
+        for c in owned_cells(&*mesh) {
             let x = mesh.cell_centroid(c);
             let ix = ((x[0] - cfg.bounds_lo[0]) / dx).floor() as u64;
             let iy = ((x[1] - cfg.bounds_lo[1]) / dy).floor() as u64;
