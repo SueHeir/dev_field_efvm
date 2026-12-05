@@ -477,7 +477,8 @@ fn main() {
     println!("# steps completed: {last_step}");
     println!("# stagnation row j = {j_stag} at y = {y_stag:.3e} (want 0)");
     println!(
-        "# C1 non-monotonicity N = {nonmono:.5}  (band {band_mono})  worst near x = {nonmono_x:.4}"
+        "# C1 non-monotonicity N = {nonmono:.5}  (band {band_mono})  worst near x = {}",
+        if nonmono_x.is_nan() { "none (profile monotone)".to_string() } else { format!("{nonmono_x:.4}") }
     );
     println!(
         "# C2 nose protrusion  P = {protrusion:.3} cells  (band {band_spike})  at y = {protrusion_y:.4}"

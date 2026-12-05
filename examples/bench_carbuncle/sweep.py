@@ -237,7 +237,35 @@ def read_csv(path: Path) -> dict[str, list[float]]:
     return cols
 
 
+def ensure_plot_deps() -> None:
+    """Re-exec under `uv run --with matplotlib --with numpy` if they are missing.
+
+    elizabeth-hpc's system python has neither, and the benchmark must stay
+    reproducible without a global install.
+    """
+    try:
+        import matplotlib  # noqa: F401
+        import numpy  # noqa: F401
+
+        return
+    except ImportError:
+        pass
+    if os.environ.get("BENCH_CARBUNCLE_UV") == "1":
+        raise SystemExit(
+            "matplotlib/numpy still unavailable under uv; install them or run "
+            "sweep.py --plot where they exist"
+        )
+    env = dict(os.environ, BENCH_CARBUNCLE_UV="1")
+    cmd = [
+        "uv", "run", "--quiet", "--with", "matplotlib", "--with", "numpy",
+        "python", "-I", str(Path(__file__).resolve()), *sys.argv[1:],
+    ]
+    print(f"re-exec for plotting: {' '.join(cmd)}", flush=True)
+    raise SystemExit(subprocess.run(cmd, env=env).returncode)
+
+
 def make_plots(rows: list[dict]) -> None:
+    ensure_plot_deps()
     import matplotlib
 
     matplotlib.use("Agg")

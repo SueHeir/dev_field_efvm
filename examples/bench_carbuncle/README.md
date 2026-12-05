@@ -97,10 +97,17 @@ Boundaries: post-shock supersonic inflow at `x`-lo, zero-gradient outflow at
 `x`-hi, slip walls on the duct walls and on the 2-D span. SSP-RK3 in time at a
 **fixed** `Δt = CFL / Σ_d (|v_d| + a)` evaluated on the analytic post-shock
 state, `CFL = 0.5` — fixed rather than recomputed so that every scheme marches
-on an identical time grid and the comparison isolates the flux function. The
-shock starts at `x = 5` and travels ≈ 0.286 cells/step, so 2000 steps carry it
-≈ 572 cells ≈ **29 channel widths** — comfortably past the ≈ 15 channel widths
-at which Quirk first sees decoupling.
+on an identical time grid and the comparison isolates the flux function. That
+gives `Δt = 0.0375521` (the sum runs over all three axes, including the
+single-cell span, which is conservative). The shock starts at `x = 5` and
+travels `Ms·Δt ≈ 0.2253` cells/step, so 2000 steps carry it ≈ **450 cells ≈ 22.5
+channel widths** — comfortably past the ≈ 15 channel widths at which Quirk first
+sees decoupling, and still ≈ 345 cells clear of the outflow.
+
+**Control run.** The same case with `--eps 0` (a perfectly uniform grid) is run
+as a validity check, not as a gate: it establishes that the measured deviation
+is driven by Quirk's perturbation and not by an asymmetry in the code. Its
+result is recorded in [Results](#results).
 
 ### Why this case carries its own mesh
 
