@@ -149,3 +149,21 @@ the whole `examples/VALIDATION.md` index from a hard-coded row list, and
 `bench_stokes_first` added its row to `VALIDATION.md` only, not to the generator.
 Running the generator on today's main therefore drops that row. Reported as a
 FOLLOWUP rather than edited, per the shared-file rule.
+
+### S9a — and again, twenty minutes later
+
+`origin/main` advanced a second time during S9 (`cfd-efvm-freestream-conservation-mpi-verification`,
+eight commits) and was merged again. That merge was **clean**: the new benchmark
+appends to the `[[verification]]` section of `validation/manifest.toml` and to
+`examples/VERIFICATION.md`, neither of which this gate touches, so there was
+nothing to resolve. The merged manifest still parses with 17 `[[validation]]`
+blocks and `bench_oblique_shock` last; `sweep.py` still exits 0 at 8/8 bands.
+The merge changed no crate code and no dependency — only `Cargo.toml` gained
+another `[[bin]]` — so the mini-1 workspace build and the 12/12 unit tests
+recorded above still cover the tree as it stands.
+
+`main` is merged on roughly a twenty-minute cadence by the other agents in this
+track, so this branch will be behind again by the time it is reviewed. That is
+expected; what matters is that the two registry files it edits were reconciled
+by hand once, and that both reconciliations keep every other benchmark's entry
+byte-identical.
