@@ -168,21 +168,21 @@ the literature, because that comparison isolates the effect of adaptation.
 | --- | --- | --- | --- |
 | G1 primary triple point (uniform 1/240) | (2.727, 0.427) | x in [2.689, 2.801], y in [0.391, 0.522] | PASS |
 | G2 secondary triple point (uniform 1/240) | (2.240, 0.395) | x in [2.166, 2.292], y in [0.334, 0.459] | PASS |
-| G3a primary triple point, AMR vs matched uniform | 0.0047 (0.6 cells) | <= 0.0333 (4 cells) | PASS |
-| G3b secondary triple point, AMR vs matched uniform | 0.0219 (2.6 cells) | <= 0.0333 (4 cells) | PASS |
-| G4a wall-jet peak density, AMR vs uniform | 16.260 vs 16.708 (rel 0.027) | rel <= 0.1 | PASS |
+| G3a primary triple point, AMR vs matched uniform | 0.0048 (0.6 cells) | <= 0.0333 (4 cells) | PASS |
+| G3b secondary triple point, AMR vs matched uniform | 0.0213 (2.6 cells) | <= 0.0333 (4 cells) | PASS |
+| G4a wall-jet peak density, AMR vs uniform | 16.254 vs 16.708 (rel 0.027) | rel <= 0.1 | PASS |
 | G4b wall-jet peak location | dx = 0.0000 (0.0 cells) | <= 4 cells | PASS |
 | G4c primary slip line at x = 2.6 | y = 0.333 vs 0.333 (0.0 cells) | <= 4 cells | PASS |
-| G4d primary slip-line sharpness retained | 1.274 / 0.687 = 1.85 | >= 0.6 | PASS |
-| G5b regrid transfer mass residual | 4.801e-14 over 454 regrids | <= 1e-12 | PASS |
+| G4d primary slip-line sharpness retained | 1.279 / 0.687 = 1.86 | >= 0.6 | PASS |
+| G5b regrid transfer mass residual | 4.801e-14 over 241 regrids | <= 1e-12 | PASS |
 | G5a discrete mass budget |M(T) - M(0) + outflow| / M(0), worst case | 3.714e-12 | <= 1e-11 | PASS |
 
 | case | cells | steps | wall s | host | arch | primary TP | secondary TP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| uniform 1/60 | 14400 | 988 | 13 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
-| uniform 1/120 | 57600 | 2026 | 135 | Elizabeths-Mac-Mini-2 | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
-| uniform 1/240 | 230400 | 4160 | 949 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
-| AMR base 1/60 + 1 level | 28575 | 4538 | 1148 | elizabeth-hpc | x86_64 | (2.726, 0.417) | (2.275, 0.396) |
+| uniform 1/60 | 14400 | 988 | 16 | Elizabeths-Mac-Mini-2 | aarch64 | (2.731, 0.397) | (2.303, 0.403) |
+| uniform 1/120 | 57600 | 2026 | 145 | Elizabeths-Mac-Mini-2 | aarch64 | (2.729, 0.421) | (2.253, 0.399) |
+| uniform 1/240 | 230400 | 4160 | 1127 | Elizabeths-Mac-Mini-2 | aarch64 | (2.727, 0.427) | (2.240, 0.395) |
+| AMR base 1/60 + 1 level | 28554 | 2408 | 321 | elizabeth-hpc | x86_64 | (2.726, 0.417) | (2.274, 0.396) |
 
 Cases not present in `out/`: uniform_480.
 
@@ -237,35 +237,98 @@ relative mass change it caused, and the worst over the run is gated.
 
 This benchmark was coded and first run on branch
 `auto/cfd-efvm-double-mach-reflection-amr`, whose worker was killed before it
-reported. It was landed by re-running it end to end rather than by trusting the
-committed block, and the re-run is what the numbers above come from.
+reported. It was landed by re-running it end to end on the tree **rebased onto
+current `main`**, rather than by trusting the committed block, and the numbers
+above come from that re-run.
 
 * **The uniform ladder ran on ONE Mac mini**, `Elizabeths-Mac-Mini-2`
-  (`aarch64-apple-darwin`, release), all three rungs in one `mac-run`
-  invocation. `MAC_RUN_HOST` is recorded per case in `out/<case>/summary.json`
-  and reproduced in the `host` column above. Pinning matters here: the ladder is
-  compared against *itself* to read convergence, so letting `mac-run --host auto`
-  spread it over two machines would mix two sets of last-bit results into one
-  reading. `sweep.py --mac-host` exists for that reason.
+  (`aarch64-apple-darwin`, release). `MAC_RUN_HOST` is recorded per case in
+  `out/<case>/summary.json` and reproduced in the `host` column above. Pinning
+  matters here: the ladder is compared against *itself* to read convergence, so
+  letting `mac-run --host auto` spread it over two machines would mix two sets of
+  last-bit results into one reading. `sweep.py --mac-host` exists for that reason.
+  (The 1/240 rung took two attempts — the first was interrupted at step 2000 of
+  4160 by a signal to `mac-run`, not by anything in the run — and was re-run to
+  completion on the same host.)
 * **The AMR case ran on `elizabeth-hpc`** (`x86_64`, release), because it needs
-  p4est and the Macs do not have it. Its wall time (1148 s against the 378 s
-  first recorded) is not comparable: the box was running other fleet jobs.
-  Never read a Mac time against an elizabeth-hpc time as if they came from one
-  machine.
-* **What reproduced.** All ten gate rows came back character-for-character, and
-  every physics field in `results.json` to full printed precision. The AMR case
-  reproduced **bit-identically**, including `mass_initial`
-  `1.43383333333312463e-1`, `mass_final` `5.23582596301553904e-1`, outflow
-  `-3.80199262968192953e-1`, 4538 steps, 28575 cells and 454 regrids. All three
-  committed plots regenerated **byte-identically** (`md5`
-  `9aece163…` density series, `f136dfad…` triple-point convergence,
-  `fcfd4b89…` AMR on/off).
-* **What moved, and it is not physics.** Only `wall_s` and `host`. The uniform
-  1/120 rung had originally run on `Elizabeths-Mac-Mini` and ran on
-  `Elizabeths-Mac-Mini-2` in the landing run, and gave *identical* triple
-  points — incidental evidence that the two Macs agree bit-for-bit here, not a
-  promise that they always will.
-* **No band was widened**, and nothing in any crate `src/` was touched.
+  p4est and the Macs do not have it. Never read a Mac wall time against an
+  elizabeth-hpc wall time as if they came from one machine.
+
+### What reproduced, and the one thing that moved
+
+**The uniform ladder reproduces exactly.** All three rungs returned every physics
+field bit-identically — including both triple points to all 17 digits
+`results.json` carries, `mass_initial`, `mass_final`, `mass_outflow`,
+`mass_residual` and the step counts 988 / 2026 / 4160. The only fields that moved
+are `wall_s` (a loaded Mac: 16 / 145 / 1127 s against 13 / 135 / 949 s), which is
+not a physics number.
+
+**The AMR case did NOT reproduce, and the cause is traceable to `main`.** While
+this branch was unmerged, `main` landed `d81ac36` (*bench_cfl_consistency: one
+CFL formula for the structured and forest paths*), which replaced
+`cfl_generic_system`'s `3(|V| + a)/V^(1/3)` estimate with the same
+`inviscid_lambda` over `directional_cell_sizes` that the structured path uses.
+That commit's own message names this class of comparison as what it was fixing:
+"every AMR-versus-uniform comparison this repo has published compared two
+different time steps". So the forest half of this gate now runs at the corrected,
+larger step, and every number downstream of the step count moved:
+
+| AMR case | first run | this re-run | why |
+| --- | --- | --- | --- |
+| steps | 4538 | 2408 | the corrected forest CFL estimate |
+| regrids | 454 | 241 | one regrid every 10 steps, so it follows the step count |
+| cells at `t = 0.2` | 28575 | 28554 | a different regrid history, 0.07 % |
+| `mass_final` | 5.23582596301553904e-1 | 5.23581469722116832e-1 | 8th significant digit |
+| `mass_residual` | 3.383709e-13 | 5.125893e-13 | both ~1e-13, band 1e-11 |
+| `regrid_mass_residual` | 4.800685e-14 | 4.800685e-14 | **bit-identical** |
+| primary triple point | (2.726141652073109, 0.4171914755603688) | (2.7261246895530236, 0.41718345389013967) | moved 1.876e-5 = **0.0023 finest cells** |
+| secondary triple point | (2.274970272039688, 0.3955130568876388) | (2.2743257831169155, 0.39562512693399776) | moved 6.542e-4 = **0.0785 finest cells** |
+
+The worst regrid transfer residual is bit-identical across a run with 213 fewer
+adaptations because the worst one is the *first* — the adaptation applied to the
+initial condition, which is the same in both runs.
+
+**No gate changed verdict and no band was touched.** The four gate rows that
+moved did so in their last printed digit or two: G3a 0.0047 → 0.0048, G3b 0.0219
+→ 0.0213, G4a's AMR jet peak 16.260 → 16.254 (the uniform 16.708 is unchanged),
+G4d 1.85 → 1.86. The move is in the fourth decimal place and the tightest of the
+four, G3b, still clears its band by 1.56x (0.0213 against 0.0333) — it was the
+tightest before the re-run too, at 1.52x, so the corrected time step moved it
+very slightly *further* inside. Overall: PASS, 10/10.
+
+**All three plots changed** and are re-committed: `amr_on_off.png`
+`fcfd4b89…` → `7ca42f18…`, `density_resolution_series.png` `9aece163…` →
+`5148977b…`, `triple_point_convergence.png` `f136dfad…` → `507fb86c…`. Since every
+uniform number is bit-identical, the only thing that can have changed any of the
+three is the AMR case each of them carries.
+
+**This re-run makes the gate stronger, not weaker.** The AMR-versus-uniform
+comparison is the point of G3 and G4, and before `d81ac36` it was being made
+across a 2.24x time-step difference that nobody had accounted for. It is now made
+at a step ratio of 1.19 — see the time-step item under *Where this test is weak*,
+which this re-run required rewriting.
+
+**Nothing in any crate `src/` is touched here.** In particular
+`crates/cfd_boundary` is untouched, so that
+`cfd-plugin-efvm-boundary-face-time-context-and-mass-budget` can rebase onto this
+and make the trait widening in one place. The one source change this re-run
+needed was in the benchmark itself: `main` deleted the dead `SolverConfig::muscl`
+flag, which this example was one of the call sites setting, so the field is
+dropped. Reconstruction is selected by
+`MusclPlugin::<M>::hllc().with_limiter(..)` on both paths and the flag selected
+nothing — which the bit-identical uniform ladder above is the evidence for, not
+merely the argument.
+
+### Where this benchmark is registered
+
+`examples/VALIDATION.md` is generated by `tools/registry.py` from one
+`bench.toml` fragment per benchmark, so this example's row lives in
+`bench.toml` in this directory and nowhere else. Every number in that row is read
+out of the committed `results.json` at generate time, beside the band it was
+gated against; eight of the ten gates have their band compliance **re-derived**
+there rather than read from the gate's own `pass` flag. `validation/manifest.toml`
+remains the source of truth for membership, the two references, where each band
+comes from, and all nine weaknesses.
 
 ## Where this test is weak
 
@@ -299,7 +362,7 @@ committed block, and the re-run is what the numbers above come from.
   grid, which is at the finest spacing. Where the AMR run is at base level, one
   of its cells spans several picture samples, so the whole cell-to-cell jump
   lands in a single sample step and the measured "sharpness" can come out
-  *larger* than the uniform run's — which is what happens here (ratio 1.85).
+  *larger* than the uniform run's — which is what happens here (ratio 1.86).
   Read the gate as "the slip line did not get smeared away", not as "AMR
   resolved it better".
 * **The refinement tagger follows the shocks, not the jet.** The final level map
@@ -310,13 +373,26 @@ committed block, and the re-run is what the numbers above come from.
   but the adaptive run is resolving that region at 1/60, not 1/120. A sensor
   tuned for contacts (a vorticity or entropy-gradient term) would be the obvious
   next step.
-* **The AMR and uniform runs do not take the same time step.** `cfl_system`
-  (structured) sums `(|u_i| + a)/Δx_i` over the three axes while
-  `cfl_generic_system` (forest) uses `3(|V| + a)/V^(1/3)`; at the same CFL number
-  the forest run ends up with a time step about 2.3x smaller here (4538 steps
-  against 2026). Comparisons between the two therefore carry a temporal-accuracy
-  difference as well as a spatial one, and the AMR wall time is not a like-for-
-  like cost comparison.
+* **The AMR and uniform runs still do not take quite the same time step, though
+  the formula difference is gone.** When this benchmark was first run the two
+  paths used two different estimates — `cfl_system` (structured) summed
+  `(|u_i| + a)/Δx_i` over the three axes while `cfl_generic_system` (forest) used
+  `3(|V| + a)/V^(1/3)` — and the forest run came out **2.24x** shorter in step
+  (4538 steps against 2026). `main` has since unified them on one
+  `inviscid_lambda` over `directional_cell_sizes` (`d81ac36`), and on the re-run
+  the gap is down to **1.19x** (2408 steps against 2026). What remains is a mesh
+  difference, not a formula one: the uniform mesh uses a deliberately *thick*
+  unit-depth z slab, because `dz` only enters the CFL sum and a thin slab would
+  shrink `dt` for no physical reason, while the forest's slab is exactly one base
+  cell thick (1/60) and is halved again wherever a cell is refined. The sound
+  speed contributes `(|u| + a)/dz` to the directional sum in both cases even
+  though `w ≡ 0`, so a refined forest cell carries a `1/dz` term ~120x the
+  uniform run's. That bounds the effect at 1.49x on a refined cell (a directional
+  sum of 360 against 241); the measured 1.19x is smaller because `dt` is set by
+  the global maximum over all cells and the largest `|u| + a` in the forest run
+  does not always sit in a refined one. The residual 19 % is therefore
+  *attributed* but not separately measured, and the AMR wall time is still not a
+  like-for-like cost comparison.
 * **p4est is a 3-D octree.** A refinement level splits z as well as x and y, so
   a level-L refined region of this nominally 2-D problem carries 2^L redundant z
   layers. Cell counts and wall times for the AMR case are reported as measured
