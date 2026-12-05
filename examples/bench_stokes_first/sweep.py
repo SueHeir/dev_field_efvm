@@ -225,6 +225,61 @@ def dispatch() -> int:
 
 # ── re-checking ─────────────────────────────────────────────────────────────
 
+def repo_commit() -> dict:
+    """The commit the working tree is on, and whether it is dirty.
+
+    Recorded next to the JSON records, and compared against them on every
+    re-check, because this benchmark has been bitten once already: its
+    predecessor's records were produced at one commit and merged at another
+    after `crates/cfd_solver` had been reworked underneath them, and nothing
+    noticed (README section 7.4). A stamp does not stop the drift, but it makes
+    it visible instead of silent.
+    """
+    def git(*a: str) -> str:
+        try:
+            return subprocess.run(["git", *a], cwd=ROOT, text=True,
+                                  capture_output=True, timeout=30).stdout.strip()
+        except Exception:
+            return ""
+    return {
+        "commit": git("rev-parse", "HEAD"),
+        "short": git("rev-parse", "--short", "HEAD"),
+        "dirty": bool(git("status", "--porcelain", "--", "crates", "Cargo.lock",
+                          "examples/bench_stokes_first")),
+    }
+
+
+def write_provenance() -> None:
+    prov = repo_commit()
+    prov["cases"] = [c["name"] for c in all_cases()]
+    (JSON_DIR / "provenance.json").write_text(json.dumps(prov, indent=2) + "\n")
+
+
+def check_provenance(rep: "Report") -> None:
+    """Warn loudly if the committed records were not made at this commit."""
+    p = JSON_DIR / "provenance.json"
+    now = repo_commit()
+    if not p.exists():
+        rep.note("provenance: out/json/provenance.json is missing — the commit "
+                 "these records were produced at is unknown")
+        return
+    prov = json.loads(p.read_text())
+    if not now["commit"]:
+        rep.note(f"provenance: records produced at {prov.get('short', '?')}"
+                 f"{' (dirty tree)' if prov.get('dirty') else ''}; "
+                 "this tree's commit could not be read")
+        return
+    same = prov.get("commit") == now["commit"]
+    rep.note(
+        f"provenance: records produced at {prov.get('short', '?')}"
+        f"{' (DIRTY TREE)' if prov.get('dirty') else ''}; this tree is at "
+        f"{now['short']}{' (DIRTY TREE)' if now['dirty'] else ''} — "
+        + ("same commit" if same else
+           "DIFFERENT. The records may predate a change to the crates they "
+           "measure; re-run with --run or --run-local before trusting them")
+    )
+
+
 def load(name: str) -> dict | None:
     p = JSON_DIR / f"{name}.json"
     if not p.exists():
@@ -627,16 +682,19 @@ def main() -> int:
         raise SystemExit("pick one of --run (Macs) or --run-local")
     if args.run:
         bad = dispatch()
+        write_provenance()
         if bad:
             print(f"[dispatch] {bad} host job(s) reported failure; "
                   "re-checking whatever landed", flush=True)
     if args.run_local:
         bad = run_local()
+        write_provenance()
         if bad:
             print(f"[local] {bad} case(s) failed; re-checking whatever landed",
                   flush=True)
 
     rep = Report()
+    check_provenance(rep)
     space = gate_space(rep)
     time_ = gate_time(rep)
     thick = gate_thickness(rep)

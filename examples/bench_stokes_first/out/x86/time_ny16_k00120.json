@@ -38,5 +38,5 @@
   ],
   "stop_reason": "complete",
   "max_secs": 900.0,
-  "wall_seconds": 0.125
+  "wall_seconds": 0.112
 }

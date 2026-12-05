@@ -259,6 +259,16 @@ place, the top of `sweep.py`, which re-derives every verdict from the raw number
 the Rust binary writes **no verdict at all**, so a bug in the Rust reduction
 cannot pass a gate by also writing its own pass.
 
+A guard on the *record* rather than on a run, added here and **not** gated:
+`sweep.py --run` / `--run-local` writes `out/json/provenance.json` with the commit
+the records were produced at and whether the tree was dirty, and every re-check
+prints that commit against the tree's own and says `DIFFERENT` when they disagree.
+This exists because §7.4 caught the predecessor's records having been produced at
+one commit and merged at another, after `crates/cfd_solver` had been reworked
+underneath them, with nothing noticing. A stamp cannot stop that; it makes it
+visible. It is deliberately a note and not a gated check, because a re-check run
+from a later commit is a normal thing to do and should not be a failure.
+
 Guards applied to *every* run, all gated: `stop_reason == "complete"` (a run that
 hits its wall-clock cap exits 3 and is INCOMPLETE, never a PASS); the `erfc`
 self-check residuals below `1e-9`; `movingwall_vs_shipped_noslip_rel` below
@@ -436,9 +446,10 @@ Stated plainly, because a validation that hides its weaknesses is a demo.
    bit-for-bit. Nothing in the benchmark noticed: the drift was in the last bits,
    `L2` against `erfc` agreed to 7 significant figures, and every fitted order was
    unchanged. It showed up only because a quantity on the round-off floor moved by
-   53 %. All 11 cases are re-run against current `main` here, but there is still no
-   check that the committed records match the crate as merged, and adding one is a
-   FOLLOWUP.
+   53 %. All 11 cases are re-run against current `main` here and a provenance stamp
+   now records and prints the commit they were made at (§4), but that is a visible
+   warning, not a gate: nothing re-runs them or fails when the stamp and the tree
+   disagree. Adding that is a FOLLOWUP.
 9. **`ny = 16` for gate 2 only.** The temporal ladder runs on a grid whose error
    against `erfc` is `2.8 × 10⁻³`–`8.5 × 10⁻³` of `U`, four times the `ny = 32`
    figure. That is irrelevant to a self-convergence measurement (the spatial error
@@ -726,8 +737,11 @@ sitting on the round-off floor by 53 %, and with it a five-point fit from 2.4580
 2.3412. Both are outside `[2.70, 3.30]`; neither was ever a number worth quoting.
 
 This PR re-ran **all 11** gated cases against current `main`, so `out/json/` is now
-current. Nothing stops it drifting again, and this benchmark has no guard that
-would notice: that is a FOLLOWUP, and §5 weakness 8.
+current, and added the provenance stamp of §4: the commit the records were made at
+is written next to them and printed against the tree's own commit on every
+re-check. That makes the next drift visible rather than silent. It does not
+*prevent* it — a proper fix would re-run or fail CI when the stamp and the tree
+disagree, which is a FOLLOWUP — and §5 weakness 8 says so.
 
 Which also leaves the rule of §4.2 standing on a better argument than the one it
 was written with: a quantity below `10⁻¹²` of `U` in this benchmark can move by
