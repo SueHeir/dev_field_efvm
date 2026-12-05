@@ -222,7 +222,7 @@ was compared byte-for-byte with the one committed here.
 | `sphere_drag_resolved` | Linux | volume 0.097 %, buoyancy 0.576 %, uniform-p residual 4.350e-12 | yes | bit-identical |
 | `cylinder_drag_validation` | mini-1 **and** Linux | Cd 5.6312, rel. error 0.927 %, ptp 0.190 % — identical on both | yes | bit-identical |
 | `dkt_sedimentation` | mini-2 **and** Linux | drafting 51.7 %, kiss 0.347 d = 3.47 cells, tumble 5.754 d, max Mach 0.286 — identical on both | yes | **replaced, see below** |
-| `sphere_drag_validation` | not re-measured in this pass | — | — | unchanged |
+| `sphere_drag_validation` | mini-2 | Cd 2.5402, rel. error 2.656 %, ptp 2.650 %; SN 2.6095 / CGW 2.7352 | yes | bit-identical |
 
 All seven sweeps exited 0. No band was touched: no `config.toml` is modified
 anywhere in this change.
@@ -237,16 +237,17 @@ image was therefore stale with respect to the current sweep, and has been
 replaced with the freshly measured one. This is a plot-provenance difference,
 not a measurement drift: no gate value moved.
 
-**`sphere_drag_validation` was not re-measured in this pass.** Its Mac run did
-complete (mini-2, exit 0, 1034 s wall), but the captured stdout was destroyed by
-a concurrent `mac-run` worktree sync before it could be pulled back, and the
-re-launched run was still queued behind saturated Mac slots when this change was
-committed. Its numbers above therefore rest on the earlier measurement only.
-What *was* re-checked independently here is the reference the case gates
-against: Schiller & Naumann 1935, `Cd = 24/Re (1 + 0.15 Re^0.687)`, gives
-2.609549 at Re = 20, i.e. the `cd_ref = 2.6095` in its `config.toml`. The
-sweep itself asserts that equality on every run, so a quietly retuned reference
-would fail the gate rather than pass it.
+**`sphere_drag_validation` took two attempts.** Its first Mac run completed
+(mini-2, exit 0, 1034 s wall) but the captured stdout was destroyed by a
+concurrent `mac-run` worktree sync before it could be pulled back. The re-run
+(mini-2, exit 0, 995 s wall) reproduces every committed number — Cd 2.5402,
+2.656 % relative error, 2.650 % peak-to-peak — and its regenerated plot is
+bit-identical. The reference was also checked by hand, independently of the
+sweep: Schiller & Naumann 1935, `Cd = 24/Re (1 + 0.15 Re^0.687)`, gives
+2.609549 at Re = 20, i.e. the `cd_ref = 2.6095` in its `config.toml`. The sweep
+asserts that equality on every run, so a quietly retuned reference would fail
+the gate rather than pass it. Note again the margin: the steadiness gate passes
+with 0.35 percentage points to spare, and it is the binding one.
 
 ### The gates were falsification-tested
 
