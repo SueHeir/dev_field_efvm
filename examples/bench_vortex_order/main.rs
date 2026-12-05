@@ -670,6 +670,9 @@ fn gate_order(cfg: &Config, combos: &[Combo], out: &std::path::Path, max_secs: f
 
 // ─── Gate 2: long-time dissipation ───────────────────────────────────────────
 
+const LONGTIME_HEADER: &str =
+    "combo,n,crossing,t,peak_vorticity,peak_density_deficit,mean_rho_s,min_rho,min_p,l1_rho";
+
 fn gate_longtime(
     cfg: &Config,
     cases: &[(Combo, usize)],
@@ -685,6 +688,7 @@ fn gate_longtime(
     let mut rows = Vec::new();
     let mut ok = true;
     for &(combo, n) in cases {
+        let partial_tag = format!("{}-{n}", combo.key());
         let mut app = build_app(cfg, n, combo, cfg.longtime.cfl, true);
         require_serial(&app, "longtime");
         let d0 = vortexity(&app, v);
@@ -722,6 +726,12 @@ fn gate_longtime(
             ));
             reached = c;
             last = d;
+            // Rewrite the CSV after every crossing, not once at the end. A
+            // 256^2 x 50-crossing run is over an hour; losing all of it to a
+            // wall-clock cap or a stray signal (which happened twice while this
+            // benchmark was being built) is not acceptable when the file is
+            // fifty lines long and costs nothing to rewrite.
+            write_csv(out, "longtime", &partial_tag, LONGTIME_HEADER, &rows);
             if !(d.min_rho > 0.0 && d.min_p > 0.0 && d.peak_vorticity.is_finite()) {
                 println!("   {} N={n}: NON-PHYSICAL at crossing {c}", combo.key());
                 blew_up = true;
@@ -778,13 +788,7 @@ fn gate_longtime(
     // 256² is three independent jobs, and two of them must not write one file.
     let mut tags: Vec<String> = cases.iter().map(|(c, n)| format!("{}-{n}", c.key())).collect();
     tags.sort();
-    write_csv(
-        out,
-        "longtime",
-        &tags.join("_"),
-        "combo,n,crossing,t,peak_vorticity,peak_density_deficit,mean_rho_s,min_rho,min_p,l1_rho",
-        &rows,
-    );
+    write_csv(out, "longtime", &tags.join("_"), LONGTIME_HEADER, &rows);
     ok
 }
 
