@@ -748,9 +748,13 @@ fn gate_longtime(
                 break;
             }
         }
-        // Per-crossing decay rate: lambda = -ln(peak(n)/peak(0)) / n.
-        let lam_w = -(last.peak_vorticity / d0.peak_vorticity).ln() / reached as f64;
-        let lam_d = -(last.peak_density_deficit / d0.peak_density_deficit).ln() / reached as f64;
+        // Per-crossing decay rate: lambda = -ln(peak(n)/peak(0)) / n. `reached`
+        // is 0 only if the wall-clock cap fired before the first crossing
+        // completed, in which case there is no rate to report and NaN is the
+        // honest value -- `sweep.py` prints it and the case is WITHHELD anyway.
+        let n_cross = reached as f64;
+        let lam_w = -(last.peak_vorticity / d0.peak_vorticity).ln() / n_cross;
+        let lam_d = -(last.peak_density_deficit / d0.peak_density_deficit).ln() / n_cross;
         let dsdt = last.mean_rho_s - d0.mean_rho_s;
         println!(
             "   {:<18} N={:<4} SUMMARY crossings={reached} \
