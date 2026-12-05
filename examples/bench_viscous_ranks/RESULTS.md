@@ -136,3 +136,24 @@ weak"). The two that matter most:
   same answer however the domain is cut. That the answer is *right* is what the
   eleven `cfd_solver::viscous_tests` unit tests and
   `crates/cfd_solver/tests/poiseuille_channel_validation.rs` are for.
+
+## Re-run after rebasing onto `main` (2026-12-05, 08:22–08:28 UTC)
+
+The branch was rebased from `bd5ee20` onto `4eafe63` (29 commits: the Riemann
+suite, the movie writer, the Billig M=6 rung). The rebase was clean — nothing on
+`main` had touched `crates/cfd_solver` — but a gate is only as current as its
+last run, so the whole chain was re-run on the rebased tree on **elizabeth-hpc**
+(release, `--features dev_field_efvm/mpi_backend,test_cfd/mpi_backend`,
+`P4EST_PREFIX=~/.local/p4est-validation`):
+
+| step | result |
+|---|---|
+| `cargo build --release --workspace --all-targets` | ok |
+| `cargo test --release --workspace` | **132 passed, 0 failed**, 52 test binaries — includes the five p4est AMR tests, so the feature wiring is live |
+| `cfd_solver::viscous_tests` | **11 passed, 0 failed**; negative control printed `max \|Δ RHS\| = 1.0741840728466609e-2` |
+| `sweep.py --no-build` (1/2/4/8 ranks) | **ALL CHECKS PASSED**, exit 0 |
+
+Every gate number came back **byte-for-byte identical** to the figures above:
+`git status` reported no modification to any committed CSV or plot after the
+sweep had rewritten all of them. That is a third independent reproduction of the
+ladder, and it is on the tree that will actually merge.
