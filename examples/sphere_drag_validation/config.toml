@@ -15,7 +15,10 @@
 # downstream [sponge] absorbs it and the [validation] block also gates on a small
 # Cd peak-to-peak (the anti-transient gate).
 #
-# GRID CONVERGENCE of the steady marker-integrated drag toward Schiller-Naumann
+# GRID CONVERGENCE of the steady marker-integrated drag toward Schiller-Naumann.
+# ALL FOUR RUNGS BELOW, AND THE Re = 100 PROBE, ARE PRE-FIX: measured with the
+# old momentum stress tau_ij = mu du_i/dx_j and NOT re-run on 2026-12-05 (see
+# the VISCOUS-STRESS REVALIDATION note below for the current value here).
 # (domain 12D x 6D x 6D, D=0.1, sponge on, averaged over a converged window). The
 # first-order staircase/ghost-cell IBM's marker drag converges MONOTONICALLY from
 # below (coarse grids sample the traction too far off the wall and underpredict):

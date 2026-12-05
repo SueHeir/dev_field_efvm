@@ -17,7 +17,10 @@
 # grid-alignment/staircase asymmetry unless a separate converged lift campaign is
 # run.
 #
-# Grid convergence of the STEADY marker-integrated drag toward the benchmark
+# Grid convergence of the STEADY marker-integrated drag toward the benchmark.
+# ALL THREE RUNGS BELOW ARE PRE-FIX: they were measured with the old momentum
+# stress tau_ij = mu du_i/dx_j and were NOT re-run on 2026-12-05 (see the
+# VISCOUS-STRESS REVALIDATION note below for the current value of this case).
 # (measured with the sponge on, averaged over a converged window; this is a
 # *first-order* ghost-cell IBM, so the drag converges ~linearly and brackets the
 # benchmark between D/dx = 15 and 20):
