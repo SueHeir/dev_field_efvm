@@ -377,6 +377,8 @@ something this goal does. So every second-pass number is a **mini-2** number,
 and wall-clock times are not comparable between the two passes to better than
 the contention each saw on a shared host.
 
+*(Note for anyone running `sweep.py`: its summary line prints `1 WITHHELD`, not 3. It counts the JSON files that exist, and the two never-started cases wrote none. The list below is the authoritative count.)*
+
 **WITHHELD, with the reason.** Of the 27 ladder cases, 24 completed inside their
 cap (23 PASS, 1 FAIL). The 3 that did not are listed individually, with how far
 each got:
