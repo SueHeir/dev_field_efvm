@@ -868,7 +868,10 @@ base: `examples/bench_prandtl_meyer/` carries no `bench.toml` at all (fatal to
 the generator; a fragment for it exists on another worker's unmerged branch), and
 `examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from a
 README that now says `71 of 71`. Both predate this branch and neither is patched
-here. This benchmark's own fragment was verified to resolve by supplying those
+here. **The second of the two was fixed on 2026-12-05** by
+`cfd-efvm-stokes-first-rerun-and-restamp`, which rewrote that fragment's `result`
+template and its six quotes against the PASS write-up its README now carries, so
+`bench_prandtl_meyer` is the only remaining blocker. This benchmark's own fragment was verified to resolve by supplying those
 two pieces **locally and uncommitted**; the row it generates is quoted in
 [the benchmark README §7](bench_amr_interface_order/README.md#7-reproducing).
 

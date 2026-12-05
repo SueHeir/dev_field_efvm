@@ -13,7 +13,9 @@
 set -u
 cd "$(dirname "$0")/../.."
 BIN=./target/release/bench_stokes_first
-OUT=examples/bench_stokes_first/out/x86
+# `OUT=<dir>` sends the records elsewhere, which is how the same 17 levels get
+# re-run at a later revision without overwriting the committed witness.
+OUT=${OUT:-examples/bench_stokes_first/out/x86}
 mkdir -p "$OUT"
 rc=0
 run() { echo "[x86] $*"; "$BIN" "$@" || rc=1; }

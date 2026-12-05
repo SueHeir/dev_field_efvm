@@ -1,0 +1,191 @@
+==============================================================================
+bench_stokes_first — old against new, every digit that moves
+==============================================================================
+old: /home/suehr/projects/worktrees/fleet-cfd-efvm-stokes-first-rerun-and-restamp/examples/bench_stokes_first/out/prev_824bd57
+new: /home/suehr/projects/worktrees/fleet-cfd-efvm-stokes-first-rerun-and-restamp/examples/bench_stokes_first/out/json
+  old produced at 824bd57, crates oid 88a29c8238
+  new produced at a134f84, crates oid 8d5a8e13eb
+
+--- 1. value census, per case record (round-off threshold 1e-12 relative) ---
+record                    values  differ  round-off  material  worst
+profile_ny128.json          1232       0          0         0  -
+profile_ny256.json          2384       0          0         0  -
+profile_ny512.json          4688       0          0         0  -
+profile_ny64.json            656       0          0         0  -
+thickness_ny512.json         153       0          0         0  -
+time_ny16_k00060.json        224       0          0         0  -
+time_ny16_k00120.json        224       0          0         0  -
+time_ny16_k00240.json        224       0          0         0  -
+time_ny16_k00480.json        224       0          0         0  -
+time_ny16_k00960.json        224       0          0         0  -
+time_ny16_k01920.json        224       0          0         0  -
+TOTAL                      10457       0          0         0
+
+--- 2. the 25 largest relative moves ---
+  rel.diff  record                   path                                          old            new
+  (none — every compared value is bit-identical)
+
+--- 3. provenance / non-physics fields that moved ---
+  profile_ny128.json       host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  profile_ny128.json       target               None -> 'aarch64-apple-darwin'
+  profile_ny128.json       wall_seconds         2.183 -> 2.261
+  profile_ny256.json       host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  profile_ny256.json       target               None -> 'aarch64-apple-darwin'
+  profile_ny256.json       wall_seconds         11.141 -> 11.837
+  profile_ny512.json       host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  profile_ny512.json       target               None -> 'aarch64-apple-darwin'
+  profile_ny512.json       wall_seconds         67.411 -> 70.529
+  profile_ny64.json        host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  profile_ny64.json        target               None -> 'aarch64-apple-darwin'
+  profile_ny64.json        wall_seconds         0.485 -> 0.492
+  thickness_ny512.json     host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  thickness_ny512.json     target               None -> 'aarch64-apple-darwin'
+  thickness_ny512.json     wall_seconds         67.393 -> 70.208
+  time_ny16_k00060.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  time_ny16_k00060.json    target               None -> 'aarch64-apple-darwin'
+  time_ny16_k00060.json    wall_seconds         0.043 -> 0.08
+  time_ny16_k00120.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  time_ny16_k00120.json    target               None -> 'aarch64-apple-darwin'
+  time_ny16_k00120.json    wall_seconds         0.055 -> 0.062
+  time_ny16_k00240.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  time_ny16_k00240.json    target               None -> 'aarch64-apple-darwin'
+  time_ny16_k00240.json    wall_seconds         0.069 -> 0.123
+  time_ny16_k00480.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  time_ny16_k00480.json    target               None -> 'aarch64-apple-darwin'
+  time_ny16_k00480.json    wall_seconds         0.132 -> 0.171
+  time_ny16_k00960.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  time_ny16_k00960.json    target               None -> 'aarch64-apple-darwin'
+  time_ny16_k00960.json    wall_seconds         0.238 -> 0.261
+  time_ny16_k01920.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
+  time_ny16_k01920.json    target               None -> 'aarch64-apple-darwin'
+  time_ny16_k01920.json    wall_seconds         0.46 -> 0.526
+
+--- 4. gated verdicts, both record sets scored by today's sweep.py ---
+quantity                                                  old            new
+gate 1 spatial order @ t=5.0e-03                       2.0026         2.0026
+gate 1 spatial order @ t=1.0e-02                       2.0013         2.0013
+gate 1 spatial order @ t=2.0e-02                       2.0004         2.0004
+  L2 rel, ny=64 @ sample 0                         4.7837e-04     4.7837e-04
+  L2 rel, ny=64 @ sample 1                         2.8362e-04     2.8362e-04
+  L2 rel, ny=64 @ sample 2                         1.6840e-04     1.6840e-04
+  L2 rel, ny=128 @ sample 0                        1.1908e-04     1.1908e-04
+  L2 rel, ny=128 @ sample 1                        7.0754e-05     7.0754e-05
+  L2 rel, ny=128 @ sample 2                        4.2056e-05     4.2056e-05
+  L2 rel, ny=256 @ sample 0                        2.9738e-05     2.9738e-05
+  L2 rel, ny=256 @ sample 1                        1.7679e-05     1.7679e-05
+  L2 rel, ny=256 @ sample 2                        1.0511e-05     1.0511e-05
+  L2 rel, ny=512 @ sample 0                        7.4325e-06     7.4325e-06
+  L2 rel, ny=512 @ sample 1                        4.4192e-06     4.4192e-06
+  L2 rel, ny=512 @ sample 2                        2.6288e-06     2.6288e-06
+gate 2 rungs kept @ t=5.0e-03                               5              5
+  d_1 = ||u_k-u_k+1||/U @ t=5.0e-03                1.1678e-07     1.1678e-07
+  d_2 = ||u_k-u_k+1||/U @ t=5.0e-03                1.4206e-08     1.4206e-08
+  d_3 = ||u_k-u_k+1||/U @ t=5.0e-03                1.7517e-09     1.7517e-09
+  d_4 = ||u_k-u_k+1||/U @ t=5.0e-03                2.1749e-10     2.1749e-10
+  d_5 = ||u_k-u_k+1||/U @ t=5.0e-03                2.7096e-11     2.7096e-11
+gate 2 rungs kept @ t=1.0e-02                               5              5
+  d_1 = ||u_k-u_k+1||/U @ t=1.0e-02                1.4116e-08     1.4116e-08
+  d_2 = ||u_k-u_k+1||/U @ t=1.0e-02                1.7397e-09     1.7397e-09
+  d_3 = ||u_k-u_k+1||/U @ t=1.0e-02                2.1593e-10     2.1593e-10
+  d_4 = ||u_k-u_k+1||/U @ t=1.0e-02                2.6894e-11     2.6894e-11
+  d_5 = ||u_k-u_k+1||/U @ t=1.0e-02                3.3474e-12     3.3474e-12
+gate 2 rungs kept @ t=2.0e-02                               4              4
+  d_1 = ||u_k-u_k+1||/U @ t=2.0e-02                1.9209e-09     1.9209e-09
+  d_2 = ||u_k-u_k+1||/U @ t=2.0e-02                2.3848e-10     2.3848e-10
+  d_3 = ||u_k-u_k+1||/U @ t=2.0e-02                2.9706e-11     2.9706e-11
+  d_4 = ||u_k-u_k+1||/U @ t=2.0e-02                3.6962e-12     3.6962e-12
+  d_5 = ||u_k-u_k+1||/U @ t=2.0e-02                4.2088e-13     4.2088e-13
+gate 3 theta(t) exponent                             0.499969       0.499969
+gate 3 worst |theta/theta_exact - 1|               8.4325e-05     8.4325e-05
+
+gated checks passed                                     71/71          71/71
+VERDICT                                                  PASS           PASS
+
+--- 5. the new record set's own verdict table ---
+Gate 1 — spatial order on a 4-level wall-normal ladder
+  [PASS] ny=64 completed: stop_reason='complete'
+  [PASS] ny=64 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] ny=64 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] ny=64 far field unreached: max u_top/U 1.335e-06 < 1e-05
+  [PASS] ny=64 incompressible limit held: max Mach 2.790e-06 < 1e-05
+  [PASS] ny=128 completed: stop_reason='complete'
+  [PASS] ny=128 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] ny=128 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] ny=128 far field unreached: max u_top/U 1.192e-06 < 1e-05
+  [PASS] ny=128 incompressible limit held: max Mach 2.835e-06 < 1e-05
+  [PASS] ny=256 completed: stop_reason='complete'
+  [PASS] ny=256 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] ny=256 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] ny=256 far field unreached: max u_top/U 1.158e-06 < 1e-05
+  [PASS] ny=256 incompressible limit held: max Mach 2.858e-06 < 1e-05
+  [PASS] ny=512 completed: stop_reason='complete'
+  [PASS] ny=512 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] ny=512 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] ny=512 far field unreached: max u_top/U 1.149e-06 < 1e-05
+  [PASS] ny=512 incompressible limit held: max Mach 2.869e-06 < 1e-05
+  [PASS] fitted spatial order at t=5.0000e-03 s: 2.0026 in [1.7, 2.3]  (L2 = 4.7837e-04, 1.1908e-04, 2.9738e-05, 7.4325e-06)
+  [PASS] L2 ladder monotone at t=5.0000e-03 s: 4.784e-04 > 1.191e-04 > 2.974e-05 > 7.433e-06
+  [PASS] finest-grid L2 at t=5.0000e-03 s: 7.4325e-06 <= 1e-02
+  [PASS] fitted spatial order at t=1.0000e-02 s: 2.0013 in [1.7, 2.3]  (L2 = 2.8362e-04, 7.0754e-05, 1.7679e-05, 4.4192e-06)
+  [PASS] L2 ladder monotone at t=1.0000e-02 s: 2.836e-04 > 7.075e-05 > 1.768e-05 > 4.419e-06
+  [PASS] finest-grid L2 at t=1.0000e-02 s: 4.4192e-06 <= 1e-02
+  [PASS] fitted spatial order at t=2.0000e-02 s: 2.0004 in [1.7, 2.3]  (L2 = 1.6840e-04, 4.2056e-05, 1.0511e-05, 2.6288e-06)
+  [PASS] L2 ladder monotone at t=2.0000e-02 s: 1.684e-04 > 4.206e-05 > 1.051e-05 > 2.629e-06
+  [PASS] finest-grid L2 at t=2.0000e-02 s: 2.6288e-06 <= 1e-02
+
+Gate 2 — temporal order on a time-step ladder at fixed grid (ny = 16)
+  [PASS] k=60 completed: stop_reason='complete'
+  [PASS] k=60 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=60 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=60 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=60 incompressible limit held: max Mach 2.516e-06 < 1e-05
+  [PASS] k=120 completed: stop_reason='complete'
+  [PASS] k=120 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=120 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=120 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=120 incompressible limit held: max Mach 2.516e-06 < 1e-05
+  [PASS] k=240 completed: stop_reason='complete'
+  [PASS] k=240 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=240 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=240 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=240 incompressible limit held: max Mach 2.516e-06 < 1e-05
+  [PASS] k=480 completed: stop_reason='complete'
+  [PASS] k=480 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=480 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=480 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=480 incompressible limit held: max Mach 2.516e-06 < 1e-05
+  [PASS] k=960 completed: stop_reason='complete'
+  [PASS] k=960 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=960 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=960 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=960 incompressible limit held: max Mach 2.516e-06 < 1e-05
+  [PASS] k=1920 completed: stop_reason='complete'
+  [PASS] k=1920 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] k=1920 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] k=1920 far field unreached: max u_top/U 5.882e-06 < 1e-05
+  [PASS] k=1920 incompressible limit held: max Mach 2.516e-06 < 1e-05
+         t=5.0000e-03 s  L2 vs erfc down the ladder: 8.5134e-03, 8.5135e-03, 8.5135e-03, 8.5135e-03, 8.5135e-03, 8.5135e-03  (flat by construction — spatial error dominates)
+         t=5.0000e-03 s  ||u_k - u_(k+1)||/U down the ladder: 1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11
+  [PASS] fitted temporal order at t=5.0000e-03 s: 3.0176 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11)
+         Richardson orders from consecutive retained triples: 3.039, 3.020, 3.010, 3.005
+         t=1.0000e-02 s  L2 vs erfc down the ladder: 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03  (flat by construction — spatial error dominates)
+         t=1.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12
+  [PASS] fitted temporal order at t=1.0000e-02 s: 3.0099 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12)
+         Richardson orders from consecutive retained triples: 3.020, 3.010, 3.005, 3.006
+         t=2.0000e-02 s  L2 vs erfc down the ladder: 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03  (flat by construction — spatial error dominates)
+         t=2.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12, 4.2088e-13
+         rung 5 discarded: ||u_k - u_(k+1)||/U = 4.2088e-13 is below the 1e-12 f64 round-off floor, so it and every finer rung measure arithmetic, not the integrator
+  [PASS] fitted temporal order at t=2.0000e-02 s: 3.0070 in [2.7, 3.3]  over 4 of 5 rungs (||u_k - u_(k+1)||/U = 1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12)
+         Richardson orders from consecutive retained triples: 3.010, 3.005, 3.007
+
+Gate 3 — momentum-thickness growth over a decade in t
+  [PASS] thickness ny=512 completed: stop_reason='complete'
+  [PASS] thickness ny=512 erfc reference: worst self-check residual 1.780e-10 < 1e-09
+  [PASS] thickness ny=512 wall BC reduces to shipped NoSlipWall: 0.000e+00 < 1e-13
+  [PASS] thickness ny=512 far field unreached: max u_top/U 1.149e-06 < 1e-05
+  [PASS] thickness ny=512 incompressible limit held: max Mach 2.869e-06 < 1e-05
+  [PASS] sampled span in t: 10.000x (>= 9.5x, i.e. a decade)
+  [PASS] fitted exponent of theta(t): 0.49997 in [0.48, 0.52] (exact 1/2)
+  [PASS] python and rust agree on the exponent: |0.499968734201 - 0.499968734201| < 1e-12
+  [PASS] theta against the closed form: worst |theta/theta_exact - 1| = 8.4325e-05 <= 0.02
+         delta_1 exponent 0.50004, worst |delta_1/delta_1_exact - 1| = 1.1923e-04 (reported, not gated — the goal gates momentum thickness)

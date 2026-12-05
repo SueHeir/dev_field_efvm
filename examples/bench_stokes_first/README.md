@@ -20,14 +20,24 @@ both Macs and on Linux/x86-64, and that the superseded records were not wrong bu
 **stale**, produced against a `cfd_solver` that `main` replaced before their branch
 merged.
 
+**Re-run and re-scored on 2026-12-05 after the repository-wide record audit
+reported this benchmark STALE.** All 11 gated cases were re-run on **one** Mac
+mini at `a134f84`, and **every one of 10 457 compared values is bit-identical** to
+the committed set — same fitted orders, same verdict table, byte-identical plots,
+`PASS 71 of 71` again. The audit's `685 of 2238` was measured on
+`out/superseded_ny32/`, the §7.1 evidence directory that §7.4 already publishes as
+not reproducing, and not on the gated `out/json/`. §7.5 has the old-against-new
+census, the attribution, and why that distinction is the whole finding.
+
 | | |
 |---|---|
 | binary | `cargo run --release --bin bench_stokes_first -- --mode {profile,thickness} ...` |
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
 | evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
-| hosts | both Mac minis via `~/projects/fleet/bin/mac-run`; host recorded in every JSON |
+| hosts | one Mac mini via `~/projects/fleet/bin/mac-run` (`--run --host <mini>`); host, arch **and target triple** recorded in every JSON row |
 | second target | `out/x86/*.json` + `out/x86/compare.txt` — the same 17 levels re-run on `x86_64-unknown-linux-gnu` and compared digit for digit; `out/hostcmp/` — the superseded ladder re-run on each Mac and on a binary built at the predecessor's own commit (§7.4). Not gated |
-| superseded | `out/superseded_ny32/` — the `ny = 32` temporal ladder and verdict table whose gate-2 FAIL this change diagnoses and fixes (§7.1). Kept as the record, not scored |
+| superseded | `out/superseded_ny32/` — the `ny = 32` temporal ladder and verdict table whose gate-2 FAIL this change diagnoses and fixes (§7.1). Kept as the record, not scored, and deliberately **never re-run** (§7.5) |
+| old-against-new | `out/prev_824bd57/` — the gated record set exactly as it stood at `824bd57`, and `compare_rerun.py`, which censuses every numeric leaf of two record sets and scores both with today's `sweep.py` (§7.5). Not gated |
 
 ---
 
@@ -264,7 +274,11 @@ A guard on the *record* rather than on a run, added here and **not** gated:
 re-check prints it. It holds the commit the records were produced at, whether the
 tree was dirty, and — the part that is actually compared — a **fingerprint**: the
 git object ids of `crates/`, `Cargo.lock`, `Cargo.toml`,
-`bench_stokes_first/main.rs` and `common.rs`. The comparison is deliberately *not*
+`bench_stokes_first/main.rs` and `common.rs`. Each record *also* carries its own
+`host`, `arch`, **`target`** (the full target triple, e.g.
+`aarch64-apple-darwin`) and `os`, written by the binary that produced it, because
+an audit that wants to rebuild a record has to rebuild it on the target the
+record declares — and `arch: "aarch64"` alone does not say which one that was. The comparison is deliberately *not*
 on the commit id: merging a documentation change must not look like drift, and a
 change to `crates/` must, even when nothing in this directory was touched. When a
 fingerprinted path has moved the re-check names it and says to re-run.
@@ -455,13 +469,24 @@ Stated plainly, because a validation that hides its weaknesses is a demo.
    53 %. All 11 cases are re-run against current `main` here and a provenance stamp
    now records and prints the commit they were made at (§4), but that is a visible
    warning, not a gate: nothing re-runs them or fails when the stamp and the tree
-   disagree. Adding that is a FOLLOWUP.
+   disagree. Adding that is a FOLLOWUP. **This weakness was exercised on
+   2026-12-05** (§7.5): the stamp said `crates/` had moved, the re-run it asked for
+   was done, and every digit came back identical — so the warning's false-positive
+   rate is not zero, and a *gate* built on it would have failed this benchmark red
+   for a change that moved nothing. A gate has to re-run, not just compare.
 9. **`ny = 16` for gate 2 only.** The temporal ladder runs on a grid whose error
    against `erfc` is `2.8 × 10⁻³`–`8.5 × 10⁻³` of `U`, four times the `ny = 32`
    figure. That is irrelevant to a self-convergence measurement (the spatial error
    is `dt`-independent and cancels in `u_k − u_{k+1}`) but it does mean gate 2's
    grid is *not* a grid anyone would use for accuracy, and the two gates are
    measured on different meshes.
+10. **One Mac for the gated set.** Every committed record comes from a single
+    Apple-silicon host — mini-2 as of §7.5, mini-1 before it. That is deliberate
+    (§7.5: it is what makes the set rebuildable from its own `target` field) but it
+    means the gated numbers have no concurrent second-machine witness. What covers
+    it is a *separate*, ungated run: `out/x86/` on `x86_64-unknown-linux-gnu` and
+    `out/hostcmp/` on the other Mac, compared digit for digit in §7.4 and found
+    bit-identical. If those two ever disagree, the gate would not notice.
 
 ---
 
@@ -505,21 +530,28 @@ diagnosis; §7.2 is the new result; §7.4 is a second-target cross-check.
 `cfd_solver` is untouched, now as then — the defect was always in this
 benchmark's own reduction.
 
-All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini`
-(mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
-`824bd57` — recorded in `out/json/provenance.json` and re-checked on every run
-(§4). Wall clock per case: 0.043 s (`ny = 16`, coarsest `dt`) to 67.4 s
-(`ny = 512`), 150 s of compute in total, so the 900 s / 2400 s caps were never
-approached. **Only one
-Mac was used** for the gated set, which is not the intent: mini-2 was saturated by
-another fleet job when the buckets were dispatched and `mac-run --host auto`
-placed both on mini-1. It is also, as it turns out, immaterial — §7.4 shows that
-every number here is bit-identical on mini-1, mini-2 and `x86_64-unknown-linux-gnu`.
+All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini-2`
+(mini-2), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
+`a134f84` — recorded in `out/json/provenance.json` and re-checked on every run
+(§4). Wall clock per case: 0.062 s (`ny = 16`) to 70.5 s (`ny = 512`), 156 s of
+compute, 79 s of wall clock with the 11 cases running concurrently on the one Mac,
+so the 900 s / 2400 s caps were never approached.
+
+**One Mac for the whole ladder, on purpose this time.** The set these numbers
+replace was also produced on a single Mac, but by accident: mini-2 was saturated
+and `mac-run --host auto` put both buckets on mini-1. `sweep.py` now has
+`--run --host <mini>`, so every row of a record set carries one host, one
+toolchain and one target triple by construction rather than by luck — which is
+what makes the set rebuildable by an auditor who reads the `target` field. The
+previous records came off mini-1 and these off mini-2, and **they are identical to
+the last bit** (§7.5), which is the same conclusion §7.4 reached by a different
+route.
 
 **All 11 cases were re-run, not only gate 2's six.** Gates 1 and 3 did not change
 and did not need to, but their committed records had gone stale against `main`
 (§7.4), so they were regenerated too. Their reported figures are unchanged to
-every digit this README quotes.
+every digit this README quotes — and they are unchanged again after the 2026-12-05
+re-run of §7.5.
 
 ### Gate 1 — spatial order: **PASS**
 
@@ -757,20 +789,220 @@ part in `10⁶`. It must not be allowed into a fit.
 
 ---
 
+### 7.5 The record audit called this STALE. On the gated records, it is not.
+
+On 2026-12-05 a repository-wide record-provenance audit
+(`docs/RECORD-PROVENANCE-AUDIT-2026-12-05.md`, branch
+`auto/cfd-efvm-record-provenance-gate-and-stale-audit`) measured ten
+record-bearing benchmarks by rebuilding and re-running them, and reported exactly
+one as non-reproducing:
+
+> `bench_stokes_first` — leg B differs in **685 of 2238** values, worst relative
+> difference **9.998e-01** … **STALE, O(1)**
+
+That number is real, it is reproduced below, and **it is not about the gated
+record set.** Both claims matter, so they are kept apart.
+
+#### What the audit actually compared
+
+Its own method section says so: for this benchmark it did not run anything. It
+re-derived the verdict from three directories this benchmark had already
+committed for §7.4 — `out/superseded_ny32/` as the committed side,
+`out/hostcmp/x86_64-linux_at-8bce9f5/` as leg A, `out/x86/` as leg B. Those are
+the **superseded `ny = 32` ladder** of §7.1 and its second-target witness. They
+are kept precisely *because* they do not reproduce: they are the evidence of the
+staleness defect §7.4 diagnosed, produced by the predecessor's binary at
+`8bce9f5`. `out/json/`, the set that carries all three gates, was not in the
+comparison.
+
+Reproduced here independently, with this benchmark's own comparator rather than
+the audit's:
+
+```bash
+python3 examples/bench_stokes_first/compare_rerun.py \
+    --old examples/bench_stokes_first/out/superseded_ny32 \
+    --new examples/bench_stokes_first/out/x86
+```
+
+| | audit | `compare_rerun.py` |
+|---|---|---|
+| values differing | 685 | **685** |
+| worst relative difference | `9.998e-01` | **`9.998e-01`** |
+| at | `time_ny32_k01920.json / samples[0] / drho_rel_max` | **the same path** |
+| values compared | 2238 | 2208 numeric + 30 non-physics reported separately |
+
+Two independent tools, two independent implementations of the `1e-12` round-off
+split, the same count and the same worst offender. The audit's measurement of
+those directories is correct.
+
+#### Which digits moved there, and what they are
+
+`compare_rerun.py` groups the 685 by leaf path. This is the "which is the viscous
+rework and which is round-off" question, answered per quantity rather than in
+aggregate:
+
+| leaf path | values differing | above `1e-12` relative | worst relative | worst **absolute** move |
+|---|---:|---:|---:|---|
+| `samples[*].drho_rel_max` | 18 | 18 | **`9.998e-01`** | `2.22e-16 → 1.38e-12` of `ρ₀` |
+| `samples[*].dT_max_K` | 18 | 18 | `9.982e-01` | `7.96e-13 → 4.49e-10` K |
+| `samples[*].l2_rel` | 18 | 18 | `1.656e-10` | 7 significant figures agree |
+| `samples[*].max_rel` | 18 | 18 | `1.467e-10` | — |
+| `profiles[*].u[*]` | 576 of 576 | 362 | `6.197e-12` | 12th significant figure of `u` |
+| `samples[*].theta_m` | 18 | **0** | `5.776e-13` | below the round-off threshold |
+| `samples[*].delta1_m` | 18 | **0** | `4.330e-13` | below the round-off threshold |
+| `profiles[*].u_exact[*]` | 1 | **0** | `2.821e-16` | one ulp of `erfc` |
+
+**None of it is round-off between machines.** The audit's leg A, built from
+`8bce9f5` on a *different architecture* than the records came from, reproduces
+them to `2.82e-16`; §7.4 found all three machines tried agree bit-for-bit. So the
+whole of this move is attributable to `crates/` between `8bce9f5` and the `main`
+the `out/x86/` witness was built from — `+1201 / −95` lines, of which
+`crates/cfd_solver/src/lib.rs` is `+443 / −95`: the `eabf27d` / `f8f318e` rework
+that put the shear work and the Fourier flux into one conservative viscous energy
+flux. That span contains more than one commit and **was not bisected**, so the
+honest attribution is *to the span, dominated by the viscous-energy rework*, not
+to that commit alone.
+
+**And `O(1)` is true of the ratio and misleading about the size.** The two
+quantities carrying it, `drho_rel_max` and `dT_max_K`, are the compressibility
+diagnostics — explicitly reported-not-gated here and in
+`validation/manifest.toml`, and the subject of §5 weakness 1. `drho_rel_max` went
+from `2.2e-16` (one ulp: the old operator gave the gas essentially no
+thermodynamic response at all) to `1.4e-12` of `ρ₀`. A relative difference of
+0.9998 between `2e-16` and `1e-12` is arithmetically correct and physically says
+"both are zero to twelve decimal places". The largest **absolute** change anywhere
+in that record set is `4.5e-10` K of temperature and `6.2e-12` of relative
+velocity — which is exactly §7.4's published conclusion, that the drift is
+confined to the last bits and matters only because gate 2's failing rung sat on
+the round-off floor.
+
+**`out/superseded_ny32/` is not re-run and must not be.** It is an archival record
+of what the predecessor's binary produced, and §7.1's diagnosis and §7.4's
+bit-for-bit rebuild both rest on it staying exactly as committed. Re-running it
+would destroy the evidence and leave the staleness finding unsupported. Its
+`out/x86/` counterpart is also left alone for the same reason.
+
+#### The gated set, re-run on one Mac: every digit identical
+
+The ladder the three gates are scored on — gate 1's `ny = 64…512` wall-normal
+ladder, gate 2's six `ny = 16` `dt` rungs, gate 3's thickness case, **all 11
+cases, every rung** — was re-run on **one** Mac mini at `a134f84`, through
+`mac-run`:
+
+```bash
+python3 examples/bench_stokes_first/sweep.py --run --host auto   # one bucket, one Mac
+python3 examples/bench_stokes_first/compare_rerun.py             # old against new
+```
+
+Result, from `out/compare_rerun.txt`:
+
+| | old record set | new record set |
+|---|---|---|
+| produced at | `824bd57` | `a134f84` |
+| `crates/` git object id | `88a29c8238…` | `8d5a8e13eb…` (**moved**) |
+| host | `Elizabeths-Mac-Mini` (mini-1) | `Elizabeths-Mac-Mini-2` (mini-2) |
+| target | not recorded by that binary | `aarch64-apple-darwin` |
+| numeric values compared | 10 457 | 10 457 |
+| **differing** | | **0** |
+| differing above `1e-12` | | **0** |
+| worst relative difference | | **`0.0`** |
+
+Every digit of every one of the 11 records is identical, across a changed
+`crates/` fingerprint *and* a changed Mac. The only fields that moved are `host`,
+`wall_seconds` and the newly added `target`, which `compare_rerun.py` reports
+separately and never counts as a moved digit.
+
+Three further checks of the same thing, so the claim does not rest on one
+comparator:
+
+* `out/recheck.txt`, regenerated from the new records, differs from the committed
+  one in exactly **two** lines — the host/target header and the provenance stamp.
+  **Every `[PASS]` line is byte-identical.**
+* All three committed plots regenerate **byte-identical** (`md5sum` unchanged on
+  `spatial_ladder.png`, `temporal_ladder.png`, `thickness.png`), which is a
+  property of the figures' input, not of matplotlib.
+* `compare_rerun.py` run against two copies of the *same* directory returns
+  `0 of 10 457` — the self-comparison control that says the tool can find nothing
+  when there is nothing, before it is believed about finding nothing here.
+
+#### Gate 2 re-scored by the rule as §4.2 states it
+
+The per-rung noise-floor rule was **not touched** — `screen_rungs` in `sweep.py`
+is unchanged in this work, and the bands are the same `BAND_*` constants. Scoring
+the new numbers with it:
+
+| `t` [s] | `d_k` old | `d_k` new | rungs kept old → new | fitted order old → new | verdict |
+|---|---|---|---|---|---|
+| 5e-3 | 1.1678e-7 … 2.7096e-11 | *identical* | 5 of 5 → **5 of 5** | 3.0176 → **3.0176** | PASS |
+| 1e-2 | 1.4116e-8 … 3.3474e-12 | *identical* | 5 of 5 → **5 of 5** | 3.0099 → **3.0099** | PASS |
+| 2e-2 | 1.9209e-9 … 4.2088e-13 | *identical* | 4 of 5 → **4 of 5** | 3.0070 → **3.0070** | PASS |
+
+The discarded rung at `T₃` is still `4.2088e-13 < 10⁻¹²`, the shallowest retained
+rung is still `3.6962e-12` (3.7× the floor), and clause 2 — the stall-above-the-
+floor FAIL that stops the rule being a way to pass a bad ladder — is still not
+triggered at any sample time. Gate 1 gives `2.0026 / 2.0013 / 2.0004` and gate 3
+`0.499969` with worst ratio error `8.4325e-05`, all unchanged.
+
+**No band was widened, nothing was re-derived to fit the outcome, and there is no
+new FAIL to record.** The full old-against-new table for every gated quantity,
+and the new set's own verdict table, are committed verbatim as
+`out/compare_rerun.txt`.
+
+#### What this leaves standing, and what it does not
+
+* The audit's **method** is vindicated here, not undermined: it is the only thing
+  in the repository that measures rather than assumes, and its own report says
+  eight of nine benchmarks reproduce and that the source fingerprint over-reports.
+* The audit's **verdict line for this benchmark is wrong as it reads**, because it
+  names the benchmark and not the directory. `bench_stokes_first` is not stale;
+  `out/superseded_ny32/` is, by construction and on the record since §7.4. A
+  record set a benchmark commits as evidence-of-a-defect needs to be distinguished
+  from a record set it commits as a result, and nothing in the audit's input
+  declares which is which. That is a tooling gap, and it is a FOLLOWUP.
+* `crates/` moved between `824bd57` and `a134f84` (`+9315 / −304` across 41 files)
+  and **no digit here moved**. In `crates/cfd_solver/src/lib.rs` the only change
+  touching arithmetic is a clippy index-to-iterator rewrite of two `3×3` gradient
+  loops in `viscous_face_flux` and `viscous_cell_states`, which evaluates the same
+  operands in the same order; everything else in the span is additive (`cfd_steady`,
+  `time_target`, AUSM⁺-up, the movie recorder) and unreachable from this binary's
+  configuration. That is the argument one would make in advance. The bit-identity
+  is the evidence, and §5 weakness 8 is why the argument alone is not enough.
+* §5 weakness 8 still stands in full. The stamp is still a printed note, not a
+  gate, and this re-run is still a thing a person had to decide to do.
+
+---
+
 ## 8. Reproducing
 
 ```bash
-# On elizabeth-hpc. Dispatches one mac-run job per Mac mini, each running its
-# bucket of cases concurrently on that Mac, then pulls out/json/ back and
-# re-checks every gate. This produced the committed numbers, except that on the
-# day mini-2 was saturated by another fleet job, so its bucket was re-sent with
-# `mac-run --host auto` (which put it on mini-1) rather than waited on. Same
-# cases, same arguments; §7.4 shows the host makes no difference to the bits.
+# On elizabeth-hpc. ONE mac-run job, every case in it, running concurrently on a
+# single Mac, then pulls out/json/ back and re-checks every gate. This produced
+# the committed numbers (mini-2, aarch64-apple-darwin, 79 s wall, at a134f84).
+# `--host auto` lets mac-run choose WHICH Mac and still uses only one; name a
+# Mac (`--host mini-1`) to pin it. One host for the whole ladder is the point:
+# every row then declares one host, one toolchain and one target triple.
+python3 examples/bench_stokes_first/sweep.py --run --host auto
+
+# Without --host, --run splits the 11 cases across both Macs. Faster, and §7.4
+# and §7.5 both show the host makes no difference to the bits — but it costs the
+# record set the single-target property an auditor needs to rebuild it.
 python3 examples/bench_stokes_first/sweep.py --run
+
+# Old against new: a census of every numeric leaf of two record sets, split at
+# the 1e-12 round-off threshold, plus BOTH sets scored by today's sweep.py gate
+# functions so a change of verdict can only come from the numbers. Committed
+# output: out/compare_rerun.txt. Defaults to out/prev_824bd57 against out/json.
+python3 examples/bench_stokes_first/compare_rerun.py
+python3 examples/bench_stokes_first/compare_rerun.py \
+    --old examples/bench_stokes_first/out/superseded_ny32 \
+    --new examples/bench_stokes_first/out/x86      # reproduces the audit's 685
 
 # The second-target cross-check of §7.4: re-runs the gate-1 ladder, BOTH
 # temporal ladders (the gated ny = 16 one and the superseded ny = 32 one) and
 # the thickness case on this host, into out/x86/, then prints the comparison.
+# `OUT=<dir>` sends the records elsewhere, which is how the same 17 levels are
+# re-run at a later revision without overwriting the committed witness — which
+# out/x86/ is, and which §7.5 is the reason not to overwrite.
 # Nothing it writes is gated. On elizabeth-hpc put the first line on the queue
 # (`qsub -N stokes-x86 -q build -- ...`) rather than in the foreground.
 ./examples/bench_stokes_first/x86_crosscheck.sh

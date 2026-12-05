@@ -18,3 +18,5 @@
 !recheck.txt
 !prev_824bd57/
 !prev_824bd57/*.json
+!compare_rerun.txt
+!x86_rerun_compare.txt
