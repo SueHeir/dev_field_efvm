@@ -1281,6 +1281,8 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         Self {
             flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
             limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
             _marker: PhantomData,
         }
     }
