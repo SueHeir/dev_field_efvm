@@ -1,0 +1,275 @@
+# Registry fragment for examples/bench_mms_order/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number below is read at generate time out of results/gate.json, which
+# `sweep.py` writes in the same pass that recomputes every observed order from
+# the committed ladder CSVs, rewrites the README's measured table and prints the
+# verdict. The CSVs hold errors; the orders, the asymptotic-range checks and the
+# PASS/FAIL words are derived, so the derived file is where they live. Deleting
+# gate.json and re-running `sweep.py --no-run` rebuilds it identically from the
+# committed ladders, so it is a view of the primary evidence and not a second
+# source of truth.
+#
+# This row's recorded result CONTAINS FAILS -- 1 of 8 gated paths passes -- and
+# that is the benchmark's deliverable, not a regression: see the manifest
+# `measured` and `weakness` lines and the README. The verdict word below is
+# still *derived* (`kind = "json"` off gate.json's own `overall`), so if the
+# PASSing path ever starts failing, or a FAILing one starts passing, this table
+# changes by itself rather than keeping a stale word.
+
+[bench]
+name = "bench_mms_order"
+
+[[row]]
+manifest_id = "mms_order"
+table = "validations"
+label = '''[bench_mms_order](bench_mms_order/README.md)'''
+col2 = '''analytical (manufactured solution of the compressible Euler and Navier-Stokes equations, Roy, Nelson, Smith & Ober 2004)'''
+col3 = '''full (5-level r=2 ladder x 4 uniform periodic paths on mini-1/mini-2; the p4est 2:1-jump repeat at 1/2/4 MPI ranks needs p4est + mpirun, elizabeth-hpc)'''
+evidence = "json"
+result = '''{verdict} by design — {paths_pass} of {paths_total} gated paths pass, {checks_in_band} of {checks_total} individual order checks are inside the band declared before the run, and no band was moved. The PASS is the first-order viscous path `ns-hllc1`: observed order {nshllc_lo:.3f}-{nshllc_hi:.3f} in every variable and norm with asymptotic-range check \|Δp\| ≤ {nshllc_asym:.3f}. `ns-muscl2`'s interior reaches {nsmuscl_lo:.3f}-{nsmuscl_hi:.3f} (\|Δp\| ≤ {nsmuscl_asym:.3f}) — the solver's interior 2nd-order viscous claim, confirmed — but {nsmuscl_full_fail} of its {nsmuscl_full_total} full-domain checks fail at the periodic seam, and {nsmuscl_int_fail} of its {nsmuscl_int_total} interior checks misses the {nsmuscl_int_band_lo:.2f} floor, at {nsmuscl_int_lo:.3f}. `euler-muscl2` reaches {emuscl_l1_lo:.3f}-{emuscl_l1_hi:.3f} in L1 but only {emuscl_linf_lo:.3f}-{emuscl_linf_hi:.3f} in L∞, where {emuscl_linf_fail} of {emuscl_linf_total} checks fail -- on the asymptotic-range test, not the band. `euler-hllc1` fails everywhere ({ehllc_lo:.3f}-{ehllc_hi:.3f}, band floor {ehllc_band_lo:.2f}): its end-of-run residual ratio GROWS under refinement, so the ladder never reaches its asymptotic range — a defect in this harness's time marching, not evidence against the solver. The p4est forest repeat gives L1(ρ) order {forest_np1:.3f} / {forest_np2:.3f} / {forest_np4:.3f} at np = 1 / 2 / 4 against band [{forest_band_lo:.2f}, {forest_band_hi:.2f}], capped at ≈1 by the first-order exact-Dirichlet boundary and not by the 2:1 jump — proven by the committed `--uniform` control, which reaches the same ≈1 with no jump present. Rank invariance of the order holds in L1/L2 but fails in L∞ (worst \|Δp\| {ri_worst:.3f} against {ri_tol:.2f})'''
+
+# ---- the one PASS: ns-hllc1, first-order viscous, interior -----------------
+# Min and max of the finest-pair observed order over all 12 interior checks
+# (4 variables x 3 norms), and the worst asymptotic-range gap among them.
+[row.agg.nshllc_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "p_finest"
+where = { path = "ns-hllc1", region = "interior", ranks = 1 }
+
+[row.agg.nshllc_hi]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "ns-hllc1", region = "interior", ranks = 1 }
+
+[row.agg.nshllc_asym]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "asym"
+where = { path = "ns-hllc1", region = "interior", ranks = 1 }
+
+# ---- ns-muscl2: the interior IS 2nd order; the full domain is not ----------
+[row.agg.nsmuscl_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "p_finest"
+where = { path = "ns-muscl2", region = "interior", ranks = 1 }
+
+[row.agg.nsmuscl_hi]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "ns-muscl2", region = "interior", ranks = 1 }
+
+[row.agg.nsmuscl_asym]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "asym"
+where = { path = "ns-muscl2", region = "interior", ranks = 1 }
+
+# How many of the full-domain viscous checks fail, counted rather than stated.
+[row.agg.nsmuscl_full_fail]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { path = "ns-muscl2", region = "full", ranks = 1, ok = false }
+
+[row.agg.nsmuscl_full_total]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { path = "ns-muscl2", region = "full", ranks = 1 }
+
+# How far the one failing interior viscous check sits below its floor. Derived
+# as (floor - worst interior order) so the near-miss cannot be overstated: a
+# retyped "0.003" would survive the number moving, this will not.
+[row.agg.nsmuscl_int_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "p_finest"
+where = { path = "ns-muscl2", region = "interior", ranks = 1 }
+
+[row.agg.nsmuscl_int_band_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "band_lo"
+where = { path = "ns-muscl2", region = "interior", ranks = 1 }
+
+[row.agg.nsmuscl_int_fail]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { path = "ns-muscl2", region = "interior", ranks = 1, ok = false }
+
+[row.agg.nsmuscl_int_total]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { path = "ns-muscl2", region = "interior", ranks = 1 }
+
+# ---- euler-muscl2: integral norms near 2, pointwise max only ~1 ------------
+# Split BY NORM, because "1.837 in L1/L2 but 1.001 in L-infinity" read off a
+# min and a max over all twelve checks would only be true by coincidence of
+# which check happened to be extremal.
+[row.agg.emuscl_l1_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "p_finest"
+where = { path = "euler-muscl2", region = "full", ranks = 1, norm = "l1" }
+
+[row.agg.emuscl_l1_hi]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "euler-muscl2", region = "full", ranks = 1, norm = "l1" }
+
+[row.agg.emuscl_linf_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "p_finest"
+where = { path = "euler-muscl2", region = "full", ranks = 1, norm = "linf" }
+
+[row.agg.emuscl_linf_hi]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "euler-muscl2", region = "full", ranks = 1, norm = "linf" }
+
+# The L-infinity checks that fail do NOT leave their band ([0.80, 2.30]); they
+# fail the |p_finest - p_prev| <= asym_tol asymptotic-range test. Saying "FAIL
+# in L-infinity" without that distinction would misattribute the cause.
+[row.agg.emuscl_linf_fail]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { path = "euler-muscl2", region = "full", ranks = 1, norm = "linf", ok = false }
+
+[row.agg.emuscl_linf_total]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { path = "euler-muscl2", region = "full", ranks = 1, norm = "linf" }
+
+# ---- euler-hllc1: the ladder that never reaches its asymptotic range -------
+[row.agg.ehllc_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "p_finest"
+where = { path = "euler-hllc1", region = "full", ranks = 1 }
+
+[row.agg.ehllc_hi]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "euler-hllc1", region = "full", ranks = 1 }
+
+# The band this path misses, read from the same records rather than typed.
+[row.agg.ehllc_band_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "band_lo"
+where = { path = "euler-hllc1", region = "full", ranks = 1 }
+
+# ---- the p4est 2:1-jump repeat, at each rank count -------------------------
+# L1 density order, the headline number for the forest ladder, with the band it
+# is gated against taken off the same record.
+[row.agg.forest_np1]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "euler-muscl2-forest", ranks = 1, region = "full", var = "rho", norm = "l1" }
+
+[row.agg.forest_band_lo]
+file = "results/gate.json"
+list = "checks"
+op = "min"
+field = "band_lo"
+where = { path = "euler-muscl2-forest", region = "full", var = "rho", norm = "l1" }
+
+[row.agg.forest_band_hi]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "band_hi"
+where = { path = "euler-muscl2-forest", region = "full", var = "rho", norm = "l1" }
+
+[row.agg.forest_np2]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "euler-muscl2-forest", ranks = 2, region = "full", var = "rho", norm = "l1" }
+
+[row.agg.forest_np4]
+file = "results/gate.json"
+list = "checks"
+op = "max"
+field = "p_finest"
+where = { path = "euler-muscl2-forest", ranks = 4, region = "full", var = "rho", norm = "l1" }
+
+# ---- rank invariance of the observed order ---------------------------------
+[row.agg.ri_worst]
+file = "results/gate.json"
+list = "rank_invariance"
+op = "max"
+field = "delta"
+
+[row.agg.ri_tol]
+file = "results/gate.json"
+list = "rank_invariance"
+op = "max"
+field = "tol"
+
+# ---- the tallies -----------------------------------------------------------
+[row.agg.paths_total]
+file = "results/gate.json"
+list = "paths"
+op = "total"
+
+[row.agg.paths_pass]
+file = "results/gate.json"
+list = "paths"
+op = "count"
+where = { ok = true }
+
+[row.agg.checks_total]
+file = "results/gate.json"
+list = "checks"
+op = "total"
+
+[row.agg.checks_in_band]
+file = "results/gate.json"
+list = "checks"
+op = "count"
+where = { ok = true }
+
+# The gate's own overall word, so this table tracks the gate rather than a
+# memory of it.
+[row.verdict]
+kind = "json"
+file = "results/gate.json"
+path = "overall"
+equals = "PASS"
+pass = "PASS"
+fail = "**FAIL**"

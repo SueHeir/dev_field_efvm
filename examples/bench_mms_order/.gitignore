@@ -1,0 +1,10 @@
+results/*.maclog
+results/rerun/
+results/frerun/
+results/postrebase/
+results/x86rerun/
+results/rerun2/
+results/frerun2/
+results/clean/
+results/repro/
+results/repro_forest/

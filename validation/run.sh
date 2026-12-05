@@ -214,12 +214,12 @@ if [ "$MODE" = "full" ]; then
   # obvious candidate for the entries above that exit 0 on a recorded FAIL
   # or WITHHELD; adopting it there is a followup, not done here.
   #
-  # All nine are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -227,9 +227,11 @@ if [ "$MODE" = "full" ]; then
   # gone DOWN for the first time, and the same check caught both stale sentences
   # that move would otherwise have left behind. Run them on
   # demand; each entry's `command` in the manifest is the exact invocation, and
-  # the first two re-gate from their own committed JSON:
+  # the first three re-gate from their own committed results with no solver in
+  # the loop:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
   #   python3 examples/bench_sedov_blast/sweep.py --gate-only
+  #   python3 examples/bench_mms_order/sweep.py --no-run
   #   cargo run --release --bin bench_local_time_stepping -- --case all
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
   #
@@ -241,6 +243,16 @@ if [ "$MODE" = "full" ]; then
   # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
   # band. Same contract: every case exits 0 so a FAIL is evidence.
   #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
+  #
+  # The tenth is `mms_order` (examples/bench_mms_order), appended 2026-12-05:
+  # the carbuncle reason in its sharpest form. Its declared and reproduced
+  # result is a FAIL on 6 of its 7 gated paths, and unlike carbuncle BOTH its
+  # drivers exit NON-zero on a FAIL on purpose -- that is what keeps the verdict
+  # machine-checkable wherever it is run from -- so adding it here would wedge
+  # this script's `set -e` red forever over the FAILs that are the deliverable.
+  # It also needs p4est plus an MPI launcher for 3 of its 7 paths, which neither
+  # Mac has. Its sweep re-gates all 132 checks from its own committed CSVs with
+  # no solver and no Mac in the loop, and is the third line in the list above.
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
