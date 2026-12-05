@@ -2,16 +2,20 @@
 
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
-**Result:** <!-- STATUS-RESULT -->0 PASS, 0 FAIL, 1 WITHHELD of 1 Mach points — M = 6 WITHHELD<!-- /STATUS-RESULT -->
-**Host:** <!-- STATUS-HOST -->**Elizabeths-Mac-Mini-2** (`aarch64-macos`) — every one of the 5 cases, on one machine<!-- /STATUS-HOST -->
+**Result:** <!-- STATUS-RESULT -->0 PASS, 0 FAIL, 3 WITHHELD of 3 Mach points — M = 4 WITHHELD, M = 6 WITHHELD, M = 8 WITHHELD<!-- /STATUS-RESULT -->
+**Host:** <!-- STATUS-HOST -->**Elizabeths-Mac-Mini-2** (`aarch64-macos`) — every one of the 13 committed case rows, on one machine<!-- /STATUS-HOST -->
 
 <!-- STATUS-HEADLINE -->
 **Headline:** `WITHHELD` at **all three** Mach numbers, and the reason is the
 same measured carbuncle at each — not a missing number and not a Mach number out
-of range. Every ladder is non-monotone (`Δ/R` 0.7475/0.6601/0.7143 at `M = 4`,
-0.6369/0.5532/0.6067/0.5827 at `M = 6`, 0.6307/0.5767/0.5626 at `M = 8`, against
-Billig's 0.5168/0.4395/0.4152), so no observed order and no Richardson limit
-exist and **nothing was compared to the correlation**.
+of range. **No grid study survives**, by two different routes: `M = 4`
+(0.7475/0.6601/0.7143/0.6901) and `M = 6` (0.6369/0.5532/0.6067/0.5827) refine
+**non-monotonically**, so no observed order exists at all (`nan`); `M = 8`
+(0.6307/0.5767/0.5626/0.5392) refines monotonically but its increments **grow**
+with refinement over the finest triplet, giving an observed order of **−0.74**
+against **+1.94** on the coarse triplet — a sequence diverging from any limit,
+not converging to one. Against Billig's 0.5168/0.4395/0.4152, **nothing was
+compared to the correlation** at any Mach number.
 
 What this rung actually bought is a *trend in the contamination*, which is worth
 more than a third `WITHHELD`: the front's `+y`/`−y` asymmetry at a fixed
@@ -943,9 +947,9 @@ exact mirror are located identically):
 
 | `asym` [cells] | `R/Δx = 10` | `R/Δx = 20` | `R/Δx = 40` | `R/Δx = 80` |
 |---|---|---|---|---|
-| `M = 4` | 3.7e-11 | 8.2e-5 | **1.820** | @@ASYM_M4_R80@@ |
+| `M = 4` | 3.7e-11 | 8.2e-5 | **1.820** | **4.454** |
 | `M = 6` | 1.2e-6 | 4.3e-2 | **2.762** | **7.016** |
-| `M = 8` | 1.7e-1 | **0.867** | **2.717** | @@ASYM_M8_R80@@ |
+| `M = 8` | 1.7e-1 | **0.867** | **2.717** | **7.803** |
 
 Read down a column and the metric rises with Mach number by **orders of
 magnitude** at `R/Δx = 10` and `R/Δx = 20` — 3.7e-11 → 1.2e-6 → 1.7e-1 at the
@@ -969,9 +973,9 @@ measured** locator quantisation floor:
 
 | `rough/floor` | `R/Δx = 10` | `R/Δx = 20` | `R/Δx = 40` | `R/Δx = 80` |
 |---|---|---|---|---|
-| `M = 4` | 1.24× | 2.24× | **5.90×** | @@RF_M4_R80@@ |
+| `M = 4` | 1.24× | 2.24× | **5.90×** | **6.67×** |
 | `M = 6` | 1.27× | 3.61× | 4.26× | **32.49×** |
-| `M = 8` | 2.98× | 3.73× | 3.83× | @@RF_M8_R80@@ |
+| `M = 8` | 2.98× | 3.73× | 3.83× | **32.67×** |
 
 At `R/Δx = 40` this ratio goes **down** with Mach number (5.90 → 4.26 → 3.83)
 while the asymmetry at the same rung is flat (1.82, 2.76, 2.72) and both are far
@@ -983,18 +987,30 @@ that is informative about *severity* (the `32×` at `M = 6`, `R/Δx = 80` is not
 marginal call) but is not reliable as the trigger. That is a new, measured
 statement about this benchmark's own detector, and it sharpens weakness item 5:
 the thin margin there is not merely thin, it is *mis-ordered* across Mach number.
-The measured floor itself behaves exactly as a floor should — 0.079–0.134 cells
-across all twelve cases, flat to within a factor of 1.7 while the roughness it
-is divided into spans a factor of 43 — so the problem is in what the roughness
+The measured floor itself behaves exactly as a floor should — 0.079–0.136 cells
+across all twelve primary cases, flat to within a factor of 1.7 while the
+roughness it is divided into spans a factor of 44 (0.097 to 4.247 cells) — so the problem is in what the roughness
 reduction measures, not in the floor.
 
-**3. Every ladder is non-monotone, so every grid study is void.** `Δ/R` goes
-0.7475 → 0.6601 → 0.7143 → @@D_M4_R80@@ at `M = 4`,
-0.6369 → 0.5532 → 0.6067 → 0.5827 at `M = 6`, and
-0.6307 → 0.5767 → 0.5626 → @@D_M8_R80@@ at `M = 8`. Refinement is not converging at any Mach number, so no
-observed order and no Richardson limit exist — they print `nan` — and **nothing
-was compared to the correlation**. The finest-grid deviations in the table are
-not results; they are the deviations of carbuncled fields.
+**3. No grid study survives, and `M = 8` fails in a more interesting way than
+the other two.** `Δ/R` goes 0.7475 → 0.6601 → 0.7143 → 0.6901 at `M = 4` and
+0.6369 → 0.5532 → 0.6067 → 0.5827 at `M = 6`: **non-monotone**, down-up-down, so
+the three-grid ratio is negative, no observed order exists and both triplets
+print `nan`. `M = 8` goes 0.6307 → 0.5767 → 0.5626 → 0.5392, which *is*
+monotone — but the successive differences are `−0.0141` then `−0.0234`, i.e.
+they **grow** by a factor of 1.66 when the grid is halved, where a first-order
+convergent sequence would halve them. The observed order over the fine triplet
+is therefore **`p = −0.74`**, against **`+1.94`** on the coarse triplet: the two
+disagree by 2.7 where the gate allows 0.30, and a negative order means the
+sequence is moving *away* from its own extrapolated limit. The harness still
+prints a Richardson value for it (0.5979, `+43.98 %` off Billig) and a
+*negative* GCI (`−13.6 %`); both are artefacts of extrapolating a divergent
+sequence and **neither is a result**. The gate catches it — order consistency
+and the `[0.3, 3.0]` sanity window both fail — which is exactly what those two
+criteria are for, and this is the first case in this benchmark to exercise them.
+Nothing was compared to the correlation at any Mach number. The finest-grid
+deviations in the table are not results either; they are the deviations of
+carbuncled fields.
 
 **4. The deviations are large, positive and in the same direction at every Mach
 number.** `Δ_meas/Δ_Billig − 1` runs `+27.7 %` to `+44.6 %` at `M = 4`,
@@ -1007,6 +1023,20 @@ the correlation. It is *not* reported as a FAIL, because a FAIL is a claim about
 a measurement and these are measurements of a contaminated field — but it is
 also not a number a reader should be allowed to miss, and nothing about it gets
 better with refinement.
+
+**5. All three finest rungs ran out of wall clock, and none of them can say
+whether more would have helped.** `R/Δx = 80` stopped on its 3600 s cap at 9.3
+(`M = 4`), 9.9 (`M = 6`) and 10.07 (`M = 8`) flow-throughs. All three are
+`UNSTEADY` by the `wall_cap` route and all three are classified **`CUT-SHORT`**,
+including `M = 8` — which *did* cross the ten-flow-through floor, but left only
+**7** samples past it, and the classifier needs 8 to split the post-floor record
+in half and measure whether anything is decaying. With fewer than that it reports
+"unknown" instead of guessing, which is the right answer and worth saying out
+loud: `CUT-SHORT` here means *the record is too short to classify*, not *the case
+stopped before the floor*. It would not have changed any verdict — a front with
+4.5 to 7.8 cells of asymmetry is `WITHHELD` at any wall clock — but the finest
+rung of this benchmark remains a measurement this repo cannot afford in one
+sitting, and that is now true at three Mach numbers rather than one.
 
 And the negative result from the `M = 6` cross-checks, which this rung did not
 re-run and does not supersede: `hllc_muscl` at `R/Δx = 40` went **non-physical**
@@ -1031,7 +1061,7 @@ The case was run **twice**, and both runs are on the record:
 | run | cap | stopped | steps | flow-throughs | `ptp_rel` | `stop_reason` |
 |---|---|---|---|---|---|---|
 | first dispatch | 600 s (inherited from the `M = 6` rung) | on the cap | 56 830 | 94.4 | **1.668e-3** | `wall_cap` |
-| re-run | 1200 s | @@RERUN_ROW@@ |
+| re-run | 1200 s | **reached the plateau** | 58,300 | 96.9 | **1.495e-03** | `plateau` | |
 
 The first run's record is kept as
 [`data/superseded_m8_r20_hllc_fo_cap600.json`](data/superseded_m8_r20_hllc_fo_cap600.json),
@@ -1161,13 +1191,17 @@ carbuncle*, not a value.
 <!-- RESULTS -->
 | M | Billig Δ/R | R/Δx=10 | R/Δx=20 | R/Δx=40 | R/Δx=80 | p (coarse/fine) | Richardson Δ/R | GCI | finest err | Richardson err | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 4 | 0.5168 | 0.7475 | 0.6601 | 0.7143 | 0.6901 | nan / nan | nan | nan% | +33.53% | +nan% | **WITHHELD** |
 | 6 | 0.4395 | 0.6369 | 0.5532 | 0.6067 | 0.5827 | nan / nan | nan | nan% | +32.58% | +nan% | **WITHHELD** |
+| 8 | 0.4152 | 0.6307 | 0.5767 | 0.5626 | 0.5392 | 1.94 / -0.74 | 0.5979 | -13.6% | +29.85% | +43.98% | **WITHHELD** |
 
 Steadiness and carbuncle diagnostics on the finest grid (R/Δx = 80). The roughness threshold is **not** a constant and **not** an estimate: it is 5 x each case's own measured locator quantisation floor, where the floor is the same reduction evaluated on a synthetic front that is smooth by construction and carries that case's own measured standoff, curvature, jump and captured thickness.
 
 | M | steady | stop | flow-throughs | ptp | drift | osc | rough [cells] | floor [cells] | rough/floor | derived tol | asym [cells] | front width [cells] | steps | wall [s] |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 4 | False | `wall_cap` | 9.3 | 4.9e-03 | 5.3e-03 | 2.9e-03 | 0.849 | 0.127 | 6.67x | 0.636 | 4.454 | 1.37 | 25652 | 3600 |
 | 6 | False | `wall_cap` | 9.9 | 1.6e-03 | 2.0e-03 | 5.6e-04 | 4.151 | 0.128 | 32.49x | 0.639 | 7.016 | 1.41 | 25964 | 3600 |
+| 8 | False | `wall_cap` | 10.1 | 3.0e-03 | 3.4e-03 | 2.1e-03 | 4.247 | 0.130 | 32.67x | 0.650 | 7.803 | 1.37 | 25702 | 3600 |
 
 Every row above, and every row of every table in this file, was measured on **Elizabeths-Mac-Mini-2** (`aarch64-macos`) in one `mac-run` job. `sweep.py graph` refuses to emit this file at all if the case rows disagree about the host.
 
@@ -1175,27 +1209,45 @@ Carbuncle diagnostics on **every** rung, which is where the interesting behaviou
 
 | M | R/Δx | cells/D | rough [cells] | floor [cells] | rough/floor | derived tol | asym [cells] | front width [cells] | CARBUNCLE |
 |---|---|---|---|---|---|---|---|---|---|
+| 4 | 10 | 20 | 0.097 | 0.079 | **1.24x** | 0.393 | **0.000** | 1.17 | **CLEAN** |
+| 4 | 20 | 40 | 0.241 | 0.108 | **2.24x** | 0.538 | **0.000** | 1.19 | **CLEAN** |
+| 4 | 40 | 80 | 0.734 | 0.124 | **5.90x** | 0.622 | **1.820** | 1.25 | **SUSPECT** |
+| 4 | 80 | 160 | 0.849 | 0.127 | **6.67x** | 0.636 | **4.454** | 1.37 | **SUSPECT** |
 | 6 | 10 | 20 | 0.107 | 0.085 | **1.27x** | 0.424 | **0.000** | 1.17 | **CLEAN** |
 | 6 | 20 | 40 | 0.465 | 0.129 | **3.61x** | 0.643 | **0.043** | 1.19 | **CLEAN** |
 | 6 | 40 | 80 | 0.577 | 0.136 | **4.26x** | 0.678 | **2.762** | 1.28 | **SUSPECT** |
 | 6 | 80 | 160 | 4.151 | 0.128 | **32.49x** | 0.639 | **7.016** | 1.41 | **SUSPECT** |
+| 8 | 10 | 20 | 0.338 | 0.114 | **2.98x** | 0.568 | **0.173** | 1.16 | **CLEAN** |
+| 8 | 20 | 40 | 0.480 | 0.129 | **3.73x** | 0.643 | **0.867** | 1.20 | **SUSPECT** |
+| 8 | 40 | 80 | 0.513 | 0.134 | **3.83x** | 0.670 | **2.717** | 1.25 | **SUSPECT** |
+| 8 | 80 | 160 | 4.247 | 0.130 | **32.67x** | 0.650 | **7.803** | 1.37 | **SUSPECT** |
 
 Full per-grid steadiness ladder (all four grids, primary scheme):
 
 | M | R/Δx=10 | R/Δx=20 | R/Δx=40 | R/Δx=80 |
 |---|---|---|---|---|
+| 4 | STEADY `plateau` 12 ft, ptp 1.5e-03 | STEADY `plateau` 13 ft, ptp 1.4e-03 | STEADY `plateau` 13 ft, ptp 1.4e-03 | UNSTEADY `wall_cap` 9 ft, ptp 4.9e-03 |
 | 6 | STEADY `plateau` 10 ft, ptp 1.5e-03 | STEADY `plateau` 13 ft, ptp 1.5e-03 | STEADY `plateau` 18 ft, ptp 1.4e-03 | UNSTEADY `wall_cap` 10 ft, ptp 1.6e-03 |
+| 8 | STEADY `plateau` 17 ft, ptp 1.4e-03 | STEADY `plateau` 97 ft, ptp 1.5e-03 | STEADY `plateau` 17 ft, ptp 1.4e-03 | UNSTEADY `wall_cap` 10 ft, ptp 3.0e-03 |
 
 Settling, measured per rung. `plateau ft` is where the peak-to-peak gate was first met past the 10-flow-through floor; the two ratios compare the median over the second half of the post-floor record to the median over the first half, so a value near or above 0.7 means the quantity is **not decaying**. `CUT-SHORT` means the case stopped at or before the floor, so there is no post-floor record and the ratios are undefined -- that is 'unknown', not 'will never settle':
 
 | M | R/Δx | stop | ft run | plateau ft | osc ratio | resid ratio | osc e-fold [ft] | projected ft | classification |
 |---|---|---|---|---|---|---|---|---|---|
+| 4 | 10 | `plateau` | 12.0 | 12.0 | 0.62 | 0.49 | 2 | — | **PLATEAU** |
+| 4 | 20 | `plateau` | 13.0 | 13.0 | 0.39 | 0.52 | 2 | — | **PLATEAU** |
+| 4 | 40 | `plateau` | 13.2 | 13.2 | 0.82 | 0.28 | 8 | — | **PLATEAU** |
+| 4 | 80 | `wall_cap` | 9.3 | — | — | — | — | — | **CUT-SHORT** |
 | 6 | 10 | `plateau` | 10.5 | 10.5 | — | — | — | — | **PLATEAU** |
 | 6 | 20 | `plateau` | 12.6 | 12.6 | 0.42 | 0.62 | 1 | — | **PLATEAU** |
 | 6 | 40 | `plateau` | 18.2 | 18.2 | 0.13 | 0.19 | 2 | — | **PLATEAU** |
 | 6 | 80 | `wall_cap` | 9.9 | — | — | — | — | — | **CUT-SHORT** |
+| 8 | 10 | `plateau` | 16.7 | 16.7 | 0.41 | 0.11 | 4 | — | **PLATEAU** |
+| 8 | 20 | `plateau` | 96.9 | 96.9 | 0.26 | 0.27 | 32 | — | **PLATEAU** |
+| 8 | 40 | `plateau` | 17.3 | 17.3 | 0.19 | 0.25 | 2 | — | **PLATEAU** |
+| 8 | 80 | `wall_cap` | 10.1 | — | — | — | — | — | **CUT-SHORT** |
 
-Scheme cross-check at R/Δx = 40 (`Δ_meas/Δ_Billig − 1`):
+Scheme cross-check at R/Δx = 40 (`Δ_meas/Δ_Billig − 1`). The cross-checks run at **M = 6 only**, not at every Mach number of the ladder: four more R/Δx = 40 processes would compete for memory bandwidth with the R/Δx = 80 rungs that are already the cases at risk of their hard wall cap. The Mach numbers with no column here were not cross-checked, which is different from being cross-checked and failing:
 
 | scheme | M = 6 |
 |---|---|
@@ -1305,8 +1357,8 @@ Stated plainly, worst first.
    unambiguously contaminated. So the roughness channel **fires at `M = 4` and
    not at `M = 6` or `M = 8` on equally contaminated fields**: it is not merely
    close to its threshold, it ranks the cases in the wrong order. The measured
-   floor is not the culprit — it is 0.079–0.134 cells across all twelve cases,
-   flat to a factor of 1.7 while the roughness it divides spans a factor of 43 —
+   floor is not the culprit — it is 0.079–0.136 cells across all twelve primary
+   cases, flat to a factor of 1.7 while the roughness it divides spans 44× —
    so what is weak is the row-to-row second difference as a *detector*, not the
    floor that normalises it. The symmetry metric carried every detection in this
    benchmark. Reporting both is what made this visible; gating on the roughness

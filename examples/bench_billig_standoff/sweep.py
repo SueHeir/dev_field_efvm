@@ -1606,7 +1606,7 @@ def cmd_graph(args):
                       f"{len(summary)} Mach points — {verdicts}")
         txt = _splice(txt, "STATUS-HOST",
                       f"**{RUN_HOST}** (`{RUN_TARGET}`) — every one of the "
-                      f"{len(rows)} cases, on one machine")
+                      f"{len(rows)} committed case rows, on one machine")
         with open(md) as f:
             table = f.read()
         txt = _splice(txt, "RESULTS", "\n" + table + "\n")
