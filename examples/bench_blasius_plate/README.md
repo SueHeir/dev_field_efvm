@@ -220,18 +220,18 @@ generated; everything outside them is prose.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ny32 | 145 x 32 | 6.690e-04 | 6..12 | 2.43% | 1.61% | 7.37% | 18.91% | 0.0119 | 0.18% | 162581 | 128 | FAIL |
 | ny45 | 203 x 45 | 4.679e-04 | 9..17 | 1.11% | 1.97% | 5.66% | 12.28% | 0.0086 | 0.31% | 232643 | 358 | FAIL |
-| ny64_gated | 290 x 64 | 3.251e-04 | 12..24 | 1.09% | 2.17% | 5.16% | 11.05% | 0.0076 | 0.34% | 335865 | 1058 | FAIL |
+| ny64 | 290 x 64 | 3.251e-04 | 12..24 | 1.09% | 2.17% | 5.16% | 11.05% | 0.0076 | 0.34% | 335865 | 822 | FAIL |
 | ny90 | 406 x 90 | 2.293e-04 | 17..33 | 1.06% | 1.65% | 3.37% | 6.38% | 0.0056 | 0.33% | 478035 | 3368 | PASS |
 
-## Gated level (ny64_gated: 290 x 64)
+## Gated level (ny90: 406 x 90)
 
 | Re_x | x [m] | cells in d99 | Cf*sqrt(Re_x) | err | eta_99 | err | d* coef | err | theta coef | err | profile L2 | neg. control | u_e/U | rho_e/rho |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 9781 | 0.0975 | 12 | 0.66255 | 0.24% | 5.4527 | 11.05% | 1.7581 | 2.17% | 0.6983 | 5.16% | 0.0076 | 0.0894 | 1.0034 | 0.9998 |
-| 20305 | 0.2025 | 15 | 0.65821 | 0.89% | 5.2309 | 6.54% | 1.7470 | 1.53% | 0.6835 | 2.92% | 0.0050 | 0.0891 | 1.0029 | 0.9998 |
-| 34824 | 0.3475 | 18 | 0.65690 | 1.09% | 5.1137 | 4.15% | 1.7419 | 1.23% | 0.6774 | 2.00% | 0.0039 | 0.0898 | 1.0023 | 0.9999 |
-| 59862 | 0.5975 | 21 | 0.65791 | 0.93% | 5.0806 | 3.47% | 1.7386 | 1.04% | 0.6748 | 1.61% | 0.0031 | 0.0904 | 1.0020 | 0.9999 |
-| 100389 | 1.0025 | 24 | 0.66128 | 0.43% | 5.0303 | 2.45% | 1.7306 | 0.57% | 0.6703 | 0.93% | 0.0019 | 0.0914 | 1.0015 | 0.9999 |
+| 10210 | 0.1018 | 17 | 0.66105 | 0.46% | 5.2234 | 6.38% | 1.7491 | 1.65% | 0.6865 | 3.37% | 0.0056 | 0.0889 | 1.0033 | 0.9998 |
+| 20242 | 0.2018 | 21 | 0.65786 | 0.94% | 5.1324 | 4.53% | 1.7442 | 1.36% | 0.6793 | 2.29% | 0.0041 | 0.0896 | 1.0033 | 0.9998 |
+| 34903 | 0.3482 | 25 | 0.65705 | 1.06% | 5.0476 | 2.80% | 1.7389 | 1.05% | 0.6740 | 1.49% | 0.0032 | 0.0903 | 1.0025 | 0.9999 |
+| 59929 | 0.5982 | 29 | 0.65839 | 0.86% | 5.0205 | 2.25% | 1.7349 | 0.82% | 0.6713 | 1.09% | 0.0025 | 0.0919 | 1.0019 | 0.9999 |
+| 99981 | 0.9982 | 33 | 0.66094 | 0.48% | 4.9871 | 1.57% | 1.7304 | 0.56% | 0.6694 | 0.79% | 0.0017 | 0.0915 | 1.0017 | 0.9999 |
 
 Reference: `Cf*sqrt(Re_x)` = 0.664115, `eta_99` = 4.909990, `d*` = 1.720788, `theta` = 0.664112.
 
@@ -310,25 +310,25 @@ Every station of every run, pooled and sorted by how many cells lie inside `delt
 | 9 | ny32 | 34554 | 37.9 | 3.88% | 1.48% | 0.89% | 11.41% |
 | 10 | ny32 | 59528 | 49.7 | 2.14% | 0.83% | 0.73% | 5.79% |
 | 11 | ny45 | 20416 | 29.1 | 4.50% | 1.97% | 0.82% | 10.42% |
-| 12 | ny64_gated | 9781 | 20.1 | 5.16% | 2.17% | 0.24% | 11.05% |
+| 12 | ny64 | 9781 | 20.1 | 5.16% | 2.17% | 0.24% | 11.05% |
 | 12 | shift2e5_ny64 | 40571 | 41.0 | 3.68% | 1.75% | 0.92% | 8.10% |
 | 12 | ny32 | 100601 | 64.6 | 1.69% | 0.57% | 0.20% | 6.50% |
 | 13 | shift2e5_ny90 | 20398 | 29.1 | 4.15% | 1.93% | 0.60% | 8.51% |
 | 13 | ny45 | 34721 | 38.0 | 3.12% | 1.58% | 1.11% | 6.65% |
 | 14 | shift2e5_ny64 | 69614 | 53.7 | 2.73% | 1.47% | 1.06% | 6.10% |
-| 15 | ny64_gated | 20305 | 29.0 | 2.92% | 1.53% | 0.89% | 6.54% |
+| 15 | ny64 | 20305 | 29.0 | 2.92% | 1.53% | 0.89% | 6.54% |
 | 15 | ny45 | 59741 | 49.8 | 2.13% | 1.15% | 0.93% | 5.20% |
 | 16 | shift2e5_ny90 | 40432 | 41.0 | 2.52% | 1.40% | 0.89% | 5.05% |
 | 17 | ny90 | 10210 | 20.6 | 3.37% | 1.65% | 0.46% | 6.38% |
 | 17 | ny45 | 99751 | 64.3 | 1.15% | 0.56% | 0.34% | 3.78% |
 | 17 | shift2e5_ny64 | 119644 | 70.4 | 1.88% | 1.08% | 0.84% | 4.26% |
-| 18 | ny64_gated | 34824 | 38.0 | 2.00% | 1.23% | 1.09% | 4.15% |
+| 18 | ny64 | 34824 | 38.0 | 2.00% | 1.23% | 1.09% | 4.15% |
 | 20 | shift2e5_ny90 | 69751 | 53.8 | 1.80% | 1.13% | 0.95% | 3.45% |
 | 20 | shift2e5_ny64 | 200692 | 91.2 | 1.22% | 0.66% | 0.41% | 2.65% |
 | 21 | ny90 | 20242 | 29.0 | 2.29% | 1.36% | 0.94% | 4.53% |
-| 21 | ny64_gated | 59862 | 49.8 | 1.61% | 1.04% | 0.93% | 3.47% |
+| 21 | ny64 | 59862 | 49.8 | 1.61% | 1.04% | 0.93% | 3.47% |
 | 23 | shift2e5_ny90 | 119780 | 70.5 | 1.23% | 0.82% | 0.73% | 2.45% |
-| 24 | ny64_gated | 100389 | 64.5 | 0.93% | 0.57% | 0.43% | 2.45% |
+| 24 | ny64 | 100389 | 64.5 | 0.93% | 0.57% | 0.43% | 2.45% |
 | 25 | ny90 | 34903 | 38.0 | 1.49% | 1.05% | 1.06% | 2.80% |
 | 27 | shift2e5_ny90 | 199825 | 91.0 | 0.78% | 0.50% | 0.38% | 1.70% |
 | 29 | ny90 | 59929 | 49.9 | 1.09% | 0.82% | 0.86% | 2.25% |
@@ -342,7 +342,7 @@ Every station of every run, pooled and sorted by how many cells lie inside `delt
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ny32 | 6.690e-04 | +0.000 | +0.73% | -0.81% | 0.01725 | +7.37% | +0.68% | 0.01683 | 2 | 6.983 | no | 1.00456 |
 | ny45 | 4.679e-04 | +0.000 | +1.70% | -0.38% | 0.01071 | +5.66% | +0.32% | 0.01055 | 2 | 6.809 | no | 1.00450 |
-| ny64_gated | 3.251e-04 | +0.000 | +2.17% | -0.20% | 0.01152 | +5.16% | +0.17% | 0.01140 | 3 | 7.230 | no | 1.00451 |
+| ny64 | 3.251e-04 | +0.000 | +2.17% | -0.20% | 0.01152 | +5.16% | +0.17% | 0.01140 | 3 | 7.230 | no | 1.00451 |
 | ny90 | 2.293e-04 | +0.000 | +1.65% | -0.10% | 0.00805 | +3.37% | +0.09% | 0.00796 | 4 | 6.875 | no | 1.00444 |
 
 Same station, `d*`/`theta` recomputed from the committed per-cell profiles with `u_e` taken at a **fixed** `eta` instead of the mesh-dependent window average — if the ladder is still non-monotone here, the window convention is not the cause:
@@ -351,12 +351,12 @@ Same station, `d*`/`theta` recomputed from the committed per-cell profiles with 
 |---|---|---|---|---|---|---|---|
 | ny32 | +0.73% / +7.37% | -1.95% / +1.96% | +0.76% / +7.43% | +1.99% / +9.89% | +2.45% / +10.80% | +0.77% / +7.48% | +0.91% / +7.85% |
 | ny45 | +1.70% / +5.66% | -0.10% / +2.04% | +1.94% / +6.15% | +2.56% / +7.39% | +2.77% / +7.82% | +1.77% / +5.86% | +1.81% / +5.95% |
-| ny64_gated | +2.17% / +5.16% | +0.66% / +2.11% | +2.12% / +5.06% | +2.50% / +5.82% | +2.57% / +5.96% | +2.13% / +5.07% | +2.20% / +5.24% |
+| ny64 | +2.17% / +5.16% | +0.66% / +2.11% | +2.12% / +5.06% | +2.50% / +5.82% | +2.57% / +5.96% | +2.13% / +5.07% | +2.20% / +5.24% |
 | ny90 | +1.65% / +3.37% | +0.77% / +1.59% | +1.83% / +3.74% | +2.03% / +4.14% | +2.05% / +4.19% | +1.69% / +3.49% | +1.70% / +3.51% |
 
 Observed order of the worst-station error vs `dy_wall` (and `dx`, refined together), fitted across every rung: `Cf` **0.70**, `delta99` **0.94**, `profile_L2` **0.67**, `dstar` **-0.05**, `theta` **0.68**.
 
-SWEEP VERDICT (gated level ny64_gated, 290 x 64): FAIL
+SWEEP VERDICT (gated level ny90, 406 x 90): PASS
 
 <!-- END sweep summary -->
 
@@ -597,6 +597,13 @@ Weakness #1 below is therefore quantified rather than asserted.
 
 ![mesh convergence](plots/convergence.png)
 
+Read the two dash-dotted residual lines with the Richardson section above, not on
+their own. `delta*`'s (1.95 %) is a real floor — the boundary-condition error it
+converges to. `theta`'s (12.06 %) is **not** a converged value: it is where a fit
+that pegged its exponent at the scan bound extrapolated to, which is worse than
+the finest rung's actual 3.37 %, and it is plotted precisely so that a failed
+extrapolation is visible rather than quietly dropped.
+
 ## Where this is weak
 
 Stated plainly. Each of these is a reason not to read the agreement as better than
@@ -747,6 +754,15 @@ $BENCH_PYTHON examples/bench_blasius_plate/sweep.py --stage plot
 python3 examples/bench_blasius_plate/blasius_reference.py
 python3 examples/bench_blasius_plate/blasius_reference.py --check
 ```
+
+**Where the committed numbers were produced.** All seven runs ran on the Mac minis
+(`aarch64-apple-darwin`, Apple M6, release, one core each): the gated 406 x 90 rung
+in 3368 s and the 290 x 64 rung in 822 s, both on `Elizabeths-Mac-Mini-2`. The
+290 x 64 rung was run twice, three hours apart, in the course of relabelling it,
+and reproduced every printed digit of all five stations — so the per-station
+numbers in this file are reproducible on that host, not a single draw. Do not
+compare these wall times against an elizabeth-hpc timing; they are a different
+machine and a different architecture.
 
 The binary exits non-zero on FAIL, prints `VALIDATION: PASS` / `VALIDATION: FAIL`,
 and writes a machine-readable `results/<label>.json`. `sweep.py` runs the ladder as

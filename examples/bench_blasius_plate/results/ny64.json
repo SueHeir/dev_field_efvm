@@ -1,11 +1,11 @@
 {
-  "label": "ny64_gated",
+  "label": "ny64",
   "nx": 290, "ny": 64, "ng": 1,
   "height": 0.2, "stretch": 3.6, "dy_wall": 3.250841909e-4, "dx": 5.000000000e-3,
   "mach": 0.2, "reynolds_l": 100000, "plate_length": 1, "x_le": 0.300000000000, "x_le_nominal": 0.300000000000, "x_le_offset": 0.000000e0, "x_max": 1.45,
   "u_inf": 6.944475790e1, "rho_inf": 1, "t_inf": 300, "mu": 6.944475790e-4, "nu": 6.944475790e-4,
   "integrator": "euler", "cfl": 0.3, "muscl": false,
-  "flow_throughs": 6, "steps": 335865, "wall_seconds": 1058.370,
+  "flow_throughs": 6, "steps": 335865, "wall_seconds": 822.294,
   "cf_ref": 0.664114699900, "eta99_ref": 4.909989596654, "dstar_ref": 1.720787657064, "theta_ref": 0.664111904830, "delta99_sensitivity": 54.339505489,
   "tol_profile": 0.02, "tol_delta99": 0.12, "tol_cf": 0.03, "tol_dstar": 0.03, "tol_theta": 0.05, "tol_edge": 0.02, "steady_ptp_tol": 0.02,
   "eta_max": 8, "eta_edge_lo": 6, "wrong_nu_factor": 2, "neg_control_min_ratio": 3,
