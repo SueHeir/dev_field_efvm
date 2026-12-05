@@ -99,6 +99,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfd_erosion"
+version = "0.1.0"
+dependencies = [
+ "cfd_solver",
+ "cfd_surface",
+ "field_core",
+ "grass_app",
+ "grass_scheduler",
+]
+
+[[package]]
 name = "cfd_ibm"
 version = "0.1.0"
 dependencies = [
@@ -177,6 +188,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfd_surface"
+version = "0.1.0"
+dependencies = [
+ "cfd_eos",
+ "cfd_ibm",
+ "cfd_state",
+ "field_core",
+ "grass_app",
+ "grass_scheduler",
+]
+
+[[package]]
 name = "cfd_test_harness"
 version = "0.1.0"
 
@@ -219,12 +242,14 @@ dependencies = [
  "cfd_boundary",
  "cfd_diag",
  "cfd_eos",
+ "cfd_erosion",
  "cfd_ibm",
  "cfd_output",
  "cfd_riemann",
  "cfd_solver",
  "cfd_state",
  "cfd_steady",
+ "cfd_surface",
  "field_amr",
  "field_core",
  "field_p4est",

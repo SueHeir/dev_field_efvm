@@ -23,6 +23,8 @@ members = [
     "crates/cfd_diag",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
+    "crates/cfd_surface",
+    "crates/cfd_erosion",
 ]
 
 [workspace.package]
@@ -84,6 +86,8 @@ cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 cfd_steady = { path = "crates/cfd_steady" }
+cfd_surface = { path = "crates/cfd_surface" }
+cfd_erosion = { path = "crates/cfd_erosion" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -129,6 +133,8 @@ cfd_ibm.workspace = true
 cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_steady.workspace = true
+cfd_surface.workspace = true
+cfd_erosion.workspace = true
 toml = "0.8"
 
 [[bin]]
