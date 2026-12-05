@@ -352,6 +352,29 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 
 ## Results
 
+**NOT YET MEASURED — no verdict is claimed.** The 30-case sweep has been
+generated and dispatched (`sweep.py start --hosts mini-1,mini-2 --jobs 6`) but
+had not returned when this was written: both Mac minis were at 4/4 `mac-run`
+slots with other fleet jobs, and the two shards are queued behind them. Nothing
+in this repo should cite a Billig standoff number until the table below is
+filled in from a completed run.
+
+What *is* established, and does not depend on the run:
+
+- the reference, its coefficients, its supporting Mach range and its accuracy
+  claim, all read out of the primary paper — see
+  [Provenance](#provenance--read-out-of-the-primary-source);
+- the pass band and what brackets it;
+- the measurement procedure, the steadiness gate, the four-grid Richardson
+  criterion and the three carbuncle diagnostics, all implemented and compiling
+  (`cargo check --release --bin bench_billig_standoff`, clean on
+  x86_64-unknown-linux-gnu).
+
+When the sweep completes, `sweep.py graph` writes `data/summary.csv`,
+`data/summary.md` and the five figures in `plots/`, and the markdown table from
+`data/summary.md` is pasted in below. Any Mach point that is `UNSTEADY` or
+carbuncle-flagged is recorded `WITHHELD` — not averaged into a PASS.
+
 <!-- RESULTS -->
 
 ---

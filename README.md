@@ -92,6 +92,7 @@ prints no verdict is a **demo** and may not be cited as validation.
 | [`cylinder_drag_validation`](examples/cylinder_drag_validation/) | Schaefer-Turek DFG 2D-1, `Cd = 5.5795` at `Re = 20` | full |
 | [`sphere_drag_validation`](examples/sphere_drag_validation/) | Schiller-Naumann `Cd = 2.6095` at `Re = 20` | full |
 | [`dkt_sedimentation`](examples/dkt_sedimentation/) | qualitative drafting-kissing-tumbling phase sequence | full |
+| [`bench_billig_standoff`](examples/bench_billig_standoff/) | Billig (1967) bow-shock standoff `Δ/R = 0.386 exp(4.67/M²)` and shock-shape hyperbola, 2-D cylinder, M = 3–10, four grids | full, Mac-mini sweep — **not yet measured** |
 
 **Verifications — real gates, but only against this code itself.** These exit
 non-zero on failure and are worth running, but they are not evidence of physical

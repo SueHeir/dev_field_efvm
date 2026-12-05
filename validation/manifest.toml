@@ -294,6 +294,23 @@ checks = [
 measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
 weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."
 
+[[validation]]
+id = "billig_bowshock_standoff"
+mode = "full"
+kind = "python-sweep"
+command = "python3 examples/bench_billig_standoff/sweep.py"
+tier_of_evidence = "empirical-correlation"
+reference = "Billig, F. S., 'Shock-Wave Shapes around Spherical- and Cylindrical-Nosed Bodies', J. Spacecraft and Rockets 4(6):822-823 (1967), DOI 10.2514/3.28969 -- read from the primary PDF. Cylinder standoff Delta/R = 0.386 exp(4.67/M^2) is his Eq. (3), which he attributes to Ambrosio & Wortman (ARS J. 32, 281, 1962); the shock-shape hyperbola Eq. (1) and the vertex curvature R_c/R = 1.386 exp(1.8/(M-1)^0.75) Eq. (5) are Billig's own. 2-D cylinder on cfd_ibm::Cylinder with SupersonicInflow at M = 3, 4, 6, 8, 10 and four grids (R/dx = 10, 20, 40, 80)."
+checks = [
+  "standoff measured as the density-gradient maximum on the stagnation line, parabola-refined to sub-cell precision",
+  "four-grid convergence FIRST: two independent 3-grid Richardson extrapolations (10/20/40 and 20/40/80) must agree on observed order (within 0.30) and on the extrapolated limit (within 2%), else the Mach point is WITHHELD and never compared",
+  "the Richardson limit, not the finest-grid value, is gated at +/-5% of the correlation; the finest-grid deviation and the GCI are printed alongside so the first-order bias stays visible",
+  "shock shape vs Eq. (1) at y/R = 0.5, 1.0, 1.5, both signs",
+  "three carbuncle diagnostics per case (window peak-to-peak, +y/-y asymmetry in cells, transverse roughness in cells); a flagged or UNSTEADY Mach point is reported WITHHELD, never averaged into a PASS",
+]
+measured = "NOT YET MEASURED. The 30-case sweep was generated and dispatched to mini-1 and mini-2 on 2026-12-05 but both Macs were at 4/4 mac-run slots with other fleet jobs and the shards had not started when this entry was written. No standoff number from this benchmark may be cited until examples/bench_billig_standoff/data/summary.md exists."
+weakness = "Empirical-correlation tier, the weakest useful one. (1) The reference is a curve fit to other people's measurements, two steps removed from data, and it publishes no uncertainty -- Billig claims only 'close correspondence of data and theory'; the +/-5% band is bracketed by his own numbers (0.9-1.5% agreement with Hayes/Serbin at M->inf; a 9.1% real-gas excursion he calls 'relatively unimportant') but is NOT quoted from him. (2) Perfect gas, so none of the real-gas standoff reduction that dominates actual entry; Billig himself notes real-gas effects 'reduce the standoff distance'. (3) Staircase immersed body: the standoff is a first-order measurement of a quantity spanning ~4-6 cells on the coarsest grid, which is why the Richardson limit is what gets gated. (4) The carbuncle gate (rung 0.5) is OPEN; the diagnostics detect contamination, they do not cure it. (5) At M = 8 and 10 the SHAPE comparison extrapolates past Billig's cylinder figure, which stops at M = 6. (6) Inviscid, 2-D, one body shape, one freestream state. Not wired into run.sh: it is a 30-case Mac-mini sweep whose plots need $BENCH_PYTHON, so running it inline would starve the host."
+
 # ── DEMOS (NOT validations) ──────────────────────────────────────────────────
 # These run the end-to-end FIELD/CFD path and write VTK, but compare against
 # NOTHING and print no verdict. Their main.rs says so on line 1 and they must
