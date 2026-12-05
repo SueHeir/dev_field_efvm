@@ -163,6 +163,39 @@ def run_probe(cfg, use_mac: bool) -> int:
     return subprocess.run(cmd, cwd=ROOT).returncode
 
 
+def load_probe(cfg) -> dict:
+    """Read the TIMING PROBE's own numbers back out of `out/timing_probe.log`.
+
+    The README quotes the probe, so it must quote the probe and not the matrix
+    rung that re-ran the same case later: those are two separate measurements of
+    the same configuration and they differ by run-to-run scatter. If this file
+    cannot be parsed we stop rather than silently substituting the matrix row,
+    because that substitution is exactly the misattribution this function
+    exists to prevent.
+    """
+    log = OUT / "timing_probe.log"
+    if not log.exists():
+        raise SystemExit(f"{log} is missing; run `sweep.py --probe --mac | tee {log}` first")
+    txt = log.read_text(encoding="utf-8", errors="replace")
+    n_ref = cfg["matrix"]["n_reference"]
+
+    def grab(pat, what):
+        mm = re.search(pat, txt)
+        if not mm:
+            raise SystemExit(f"{log}: could not read {what}; re-run the probe")
+        return mm
+
+    head = grab(r"=== TIMING PROBE: ([A-Za-z0-9_]+):(\d+)\b", "the probe's case")
+    wall = grab(r"wall clock\s*:\s*([0-9.eE+-]+)\s*s", "the probe wall clock")
+    steps = grab(r"time steps\s*:\s*(\d+)", "the probe step count")
+    us = grab(r"us / cell-step\s*:\s*([0-9.eE+-]+)", "the probe us/cell-step")
+    proj = grab(rf"\(reference\)\s+N={n_ref}\s+~\s*([0-9.eE+-]+)\s*s",
+                f"the probe's projection for the N={n_ref} reference")
+    return {"scheme": head.group(1), "n": int(head.group(2)),
+            "wall": float(wall.group(1)), "steps": int(steps.group(1)),
+            "us": float(us.group(1)), "proj_ref": float(proj.group(1))}
+
+
 def run_cases(cases, jobs: int, use_mac: bool, max_secs: float) -> None:
     """Run the missing cases, `jobs` batches at a time.
 
@@ -539,6 +572,7 @@ def main() -> int:
     hosts = sorted({r["host"] for row in rows.values() for r in row} |
                    {load_case(m["reference_scheme"], m["n_reference"])["host"]})
     total_wall = sum(r["wall"] for row in rows.values() for r in row) + ref["wall_seconds"]
+    probe = load_probe(cfg)
 
     readme = README_TEMPLATE.format(
         verdict=verdict,
@@ -571,13 +605,14 @@ def main() -> int:
                        else f"{max(finest['ratio_w']) - min(finest['ratio_w']):.3f}"),
         hosts=", ".join(hosts),
         total_wall=f"{total_wall:.0f}",
-        probe_n=rows[gated][0]["n"],
-        probe_wall=f"{rows[gated][0]['wall']:.3f}",
-        probe_steps=rows[gated][0]["steps"],
-        probe_us=f"{1e6 * rows[gated][0]['wall'] / (rows[gated][0]['steps'] * rows[gated][0]['n']):.3f}",
-        proj_ref=f"{rows[gated][0]['wall'] * (m['n_reference'] / rows[gated][0]['n']) ** 2:.0f}",
+        probe_n=probe["n"],
+        probe_wall=f"{probe['wall']:.3f}",
+        probe_steps=probe["steps"],
+        probe_us=f"{probe['us']:.3f}",
+        proj_ref=f"{probe['proj_ref']:.0f}",
         meas_ref=f"{ref['wall_seconds']:.0f}",
-        proj_err=f"{100 * abs(rows[gated][0]['wall'] * (m['n_reference'] / rows[gated][0]['n']) ** 2 - ref['wall_seconds']) / ref['wall_seconds']:.0f}",
+        proj_err=f"{100 * abs(probe['proj_ref'] - ref['wall_seconds']) / ref['wall_seconds']:.0f}",
+        row_us=f"{1e6 * rows[gated][0]['wall'] / (rows[gated][0]['steps'] * rows[gated][0]['n']):.3f}",
         amr_note=cfg["out_of_scope"]["amr_on_vs_off"],
         ref_l1_band=cfg["gate"]["reference_relative_l1_band"],
         ref_amp_band=cfg["gate"]["reference_amplitude_relative_band"],
@@ -656,12 +691,19 @@ ladder was only launched after that projection fitted inside the declared
 per-case wall-clock cap of {cap} s.
 
 The probe's own output is committed verbatim as
-[`out/timing_probe.log`](out/timing_probe.log). On an Apple M6 Mac mini the
-coarse gated case (`{gated}`, `N = {probe_n}`) ran in **{probe_wall} s** over
-{probe_steps} time steps — **{probe_us} us per cell-step**. Projecting the
-reference at `N = {n_ref}` from that alone gave **{proj_ref} s**; it actually
-took **{meas_ref} s**, so the `N^2` sizing rule is good to
-{proj_err}% on this problem and the ladder was launched on it.
+[`out/timing_probe.log`](out/timing_probe.log), and these are its numbers, read
+back out of that file: on an Apple M6 Mac mini the coarse gated case
+(`{gated}`, `N = {probe_n}`) ran in **{probe_wall} s** over {probe_steps} time
+steps — **{probe_us} us per cell-step**. Projecting the reference at
+`N = {n_ref}` from that one measurement alone gave **{proj_ref} s**; the
+reference case, when the ladder was actually run, took **{meas_ref} s**, so the
+`N^2` sizing rule was good to {proj_err}% on this problem and the ladder was
+launched on it.
+
+The matrix later re-ran that same coarse case as its own `N = {probe_n}` rung
+and measured **{row_us} us per cell-step** against the probe's
+**{probe_us} us** — the same case timed twice on the same hardware, which is
+the scale of run-to-run scatter to read every wall clock here with.
 
 **The 1-D case is not slow — it is cheap**, which is the finding the probe
 returned. The whole 14-case matrix is **{total_wall} s** of measured wall clock,

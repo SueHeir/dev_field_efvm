@@ -62,19 +62,26 @@ ladder was only launched after that projection fitted inside the declared
 per-case wall-clock cap of 900 s.
 
 The probe's own output is committed verbatim as
-[`out/timing_probe.log`](out/timing_probe.log). On an Apple M6 Mac mini the
-coarse gated case (`muscl_minmod`, `N = 200`) ran in **0.082 s** over
-416 time steps — **0.984 us per cell-step**. Projecting the
-reference at `N = 6400` from that alone gave **84 s**; it actually
-took **89 s**, so the `N^2` sizing rule is good to
-6% on this problem and the ladder was launched on it.
+[`out/timing_probe.log`](out/timing_probe.log), and these are its numbers, read
+back out of that file: on an Apple M6 Mac mini the coarse gated case
+(`muscl_minmod`, `N = 200`) ran in **0.095 s** over 416 time
+steps — **1.147 us per cell-step**. Projecting the reference at
+`N = 6400` from that one measurement alone gave **98 s**; the
+reference case, when the ladder was actually run, took **85 s**, so the
+`N^2` sizing rule was good to 15% on this problem and the ladder was
+launched on it.
+
+The matrix later re-ran that same coarse case as its own `N = 200` rung
+and measured **0.982 us per cell-step** against the probe's
+**1.147 us** — the same case timed twice on the same hardware, which is
+the scale of run-to-run scatter to read every wall clock here with.
 
 **The 1-D case is not slow — it is cheap**, which is the finding the probe
-returned. The whole 14-case matrix is **93 s** of measured wall clock,
+returned. The whole 14-case matrix is **89 s** of measured wall clock,
 against a declared per-case cap of 900 s that nothing came close to. Measured
 costs for every case are in the table below and in each case's JSON
 (`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`, `host`).
-Hosts: Elizabeths-Mac-Mini-2.local, Elizabeths-Mac-Mini.local.
+Hosts: Elizabeths-Mac-Mini-2.local.
 
 ## What this test can and cannot establish
 
@@ -117,14 +124,14 @@ to each coarse grid by **exact conservative cell averaging** (every grid divides
 | scheme | N | dx | L1 error | pairwise order | steps | wall (s) | ms/step |
 |---|---|---|---|---|---|---|---|
 | `muscl_minmod` | 200 | 0.05000 | 4.6312e-01 |  | 416 | 0.1 | 0.20 |
-| `muscl_minmod` | 400 | 0.02500 | 3.7065e-01 | 0.321 | 833 | 0.3 | 0.39 |
-| `muscl_minmod` | 800 | 0.01250 | 2.4159e-01 | 0.617 | 1675 | 1.3 | 0.79 |
-| `muscl_mc` | 200 | 0.05000 | 4.0274e-01 |  | 416 | 0.1 | 0.20 |
-| `muscl_mc` | 400 | 0.02500 | 3.0812e-01 | 0.386 | 836 | 0.3 | 0.40 |
-| `muscl_mc` | 800 | 0.01250 | 1.2240e-01 | 1.332 | 1684 | 1.3 | 0.79 |
-| `hllc1` | 200 | 0.05000 | 6.1941e-01 |  | 416 | 0.0 | 0.05 |
-| `hllc1` | 400 | 0.02500 | 4.8479e-01 | 0.354 | 832 | 0.1 | 0.09 |
-| `hllc1` | 800 | 0.01250 | 4.0197e-01 | 0.270 | 1666 | 0.3 | 0.18 |
+| `muscl_minmod` | 400 | 0.02500 | 3.7065e-01 | 0.321 | 833 | 0.3 | 0.37 |
+| `muscl_minmod` | 800 | 0.01250 | 2.4159e-01 | 0.617 | 1675 | 1.3 | 0.78 |
+| `muscl_mc` | 200 | 0.05000 | 4.0274e-01 |  | 416 | 0.1 | 0.19 |
+| `muscl_mc` | 400 | 0.02500 | 3.0812e-01 | 0.386 | 836 | 0.3 | 0.39 |
+| `muscl_mc` | 800 | 0.01250 | 1.2240e-01 | 1.332 | 1684 | 1.3 | 0.77 |
+| `hllc1` | 200 | 0.05000 | 6.1941e-01 |  | 416 | 0.0 | 0.04 |
+| `hllc1` | 400 | 0.02500 | 4.8479e-01 | 0.354 | 832 | 0.1 | 0.08 |
+| `hllc1` | 800 | 0.01250 | 4.0197e-01 | 0.270 | 1666 | 0.3 | 0.17 |
 
 Three-level fitted order for the gated scheme `muscl_minmod`: **0.469**, band
 `>= 0.8`.

@@ -20,17 +20,17 @@ analytic, from eq. (5.11) alone (re-derived and asserted against config.toml):
   extraction window        = [0.85, 2.15]  (3.990 post-shock wavelengths)
 
 --- Cost (wall clock as measured, host recorded) ---
-  [ -- ] hllc1 N=200: 0.02 s wall, 416 steps, 0.0001 s/step, 0.258 us/cell-step, host Elizabeths-Mac-Mini.local
-  [ -- ] hllc1 N=400: 0.07 s wall, 832 steps, 0.0001 s/step, 0.218 us/cell-step, host Elizabeths-Mac-Mini.local
-  [ -- ] hllc1 N=800: 0.29 s wall, 1666 steps, 0.0002 s/step, 0.220 us/cell-step, host Elizabeths-Mac-Mini.local
-  [ -- ] muscl_mc N=200: 0.08 s wall, 416 steps, 0.0002 s/step, 0.994 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=400: 0.33 s wall, 836 steps, 0.0004 s/step, 0.994 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=800: 1.33 s wall, 1684 steps, 0.0008 s/step, 0.985 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_mc N=3200: 24.66 s wall, 6741 steps, 0.0037 s/step, 1.143 us/cell-step, host Elizabeths-Mac-Mini.local
-  [ -- ] muscl_mc N=6400: 88.92 s wall, 13486 steps, 0.0066 s/step, 1.030 us/cell-step, host Elizabeths-Mac-Mini-2.local
-  [ -- ] muscl_minmod N=200: 0.08 s wall, 416 steps, 0.0002 s/step, 0.984 us/cell-step, host Elizabeths-Mac-Mini.local
-  [ -- ] muscl_minmod N=400: 0.33 s wall, 833 steps, 0.0004 s/step, 0.986 us/cell-step, host Elizabeths-Mac-Mini.local
-  [ -- ] muscl_minmod N=800: 1.32 s wall, 1675 steps, 0.0008 s/step, 0.984 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] hllc1 N=200: 0.02 s wall, 416 steps, 0.0000 s/step, 0.222 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] hllc1 N=400: 0.07 s wall, 832 steps, 0.0001 s/step, 0.200 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] hllc1 N=800: 0.28 s wall, 1666 steps, 0.0002 s/step, 0.213 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=200: 0.08 s wall, 416 steps, 0.0002 s/step, 0.951 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=400: 0.33 s wall, 836 steps, 0.0004 s/step, 0.987 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=800: 1.30 s wall, 1684 steps, 0.0008 s/step, 0.969 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=3200: 23.21 s wall, 6741 steps, 0.0034 s/step, 1.076 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=6400: 85.15 s wall, 13486 steps, 0.0063 s/step, 0.987 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=200: 0.08 s wall, 416 steps, 0.0002 s/step, 0.982 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=400: 0.31 s wall, 833 steps, 0.0004 s/step, 0.934 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=800: 1.31 s wall, 1675 steps, 0.0008 s/step, 0.974 us/cell-step, host Elizabeths-Mac-Mini-2.local
 
 --- Status and positivity (rho > 0 and p > 0 in every cell after every step) ---
   [PASS] hllc1:200 min rho 9.002676e-1, min p 1.000000e0 over 416 steps
