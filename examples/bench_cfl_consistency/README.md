@@ -5,12 +5,12 @@
 gate 2 = analytical (Shu isentropic vortex, exact Euler solution)
 **Mode:** gate 1 is `smoke` — its own binary, no p4est, under a second, run on
 every CI push. Gate 2 is `full` — needs `--features mpi_backend` and therefore a
-p4est install, and takes about eight minutes.
+p4est install, and takes nine minutes.
 
 | | binary | needs | wall clock | result file |
 |---|---|---|---|---|
 | **gate 1** — the two paths agree on `dt` | `bench_cfl_dt_agreement` | nothing beyond the default features | < 1 s | `results_dt.json` |
-| **gate 2** — observed order unchanged on both meshes | `bench_cfl_consistency` | `mpi_backend` + p4est | ~8 min | `results.json` |
+| **gate 2** — observed order unchanged on both meshes | `bench_cfl_consistency` | `mpi_backend` + p4est | 9 min | `results.json` |
 
 The gate-1 body is `dt_agreement.rs`, included by `#[path]` from **both**
 binaries, so its band and its aspect-ratio ladder have exactly one definition.
@@ -201,7 +201,7 @@ wrong rather than slow.
 no time integration — it is two scheduler passes over at most 2431 interior
 cells (5355 counting the `ng = 2` ghost layers the generic path walks).
 Bundled into the full binary it inherited `required-features = ["mpi_backend"]`
-and the eight-minute order ladder, so `validation/run.sh` printed
+and the nine-minute order ladder, so `validation/run.sh` printed
 
 ```text
 SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a
@@ -343,6 +343,40 @@ aborts on each of two hosts against 5–8% with the gate off. The rates, the
 reproducer and the guarantee the production path relies on are recorded in
 [`examples/VERIFICATION.md`](../VERIFICATION.md).
 
+### Independent re-run of both gates, 2026-12-05
+
+Everything above was re-run from a clean worktree on **elizabeth-hpc**
+(x86_64-unknown-linux-gnu, release, `P4EST_PREFIX=~/.local/p4est-validation`),
+by a pass that had not produced any of the numbers it was checking.
+
+* **Gate 1** (`bench_cfl_dt_agreement`, default features, no p4est): `PASS`,
+  exit 0. Worst relative `dt` difference **2.264e-16** against the 1e-13 band,
+  5 of 5 cases `complete`. Every `dt_structured`, `dt_generic`, `rel_diff` and
+  `h_vs_spacing_rel` digit in `results_dt.json` came back **identical** to the
+  committed copy; the only fields that moved were `wall_secs`, which is the
+  per-case timing the cap is checked against. Build 29 s, gate itself 0.007 s
+  of measured case time.
+* **Gate 2 + the audit** (`bench_cfl_consistency`, `--features mpi_backend`):
+  `PASS`, exit 0, 9 min 03 s. Both L1 ladders, all eight step counts, both
+  fitted orders (0.842 / 0.878) and the gap (0.035) reproduced to every digit
+  recorded above, as did the audit's `329 -> 233` AMR steps against the uniform
+  run's `233` and the ratios `1.4120 -> 1.0000`. Again the only changed fields
+  in `results.json` were `wall_secs`.
+* **`sweep.py`** then regenerated `plots/gates.png` and `plots/step_counts.png`
+  from those two files and both PNGs came back **byte-identical** to the
+  committed images (`git status` reported no change to either), with its own
+  independent recomputation of the fitted orders and of both verdicts agreeing
+  with the binaries', and its 1e-15 cross-check of the two gate-1 blocks
+  passing.
+* **The citation** was re-checked page by page against the preprint — see the
+  table under *The estimate, and why it is a sum* above.
+
+Nothing in this re-run moved a band, a gate verdict or a measured physics
+digit. Two documentation figures were corrected by it: the gate-2 wall time
+(estimated "about 8 minutes", measured 9 min 03 s) and the per-case cell count
+quoted in the cap's justification ("1755", which matched no mesh on the ladder;
+the largest is 2431 interior cells).
+
 ## Honest weakness
 
 - **Gate 1 is self-consistency, not physics.** It proves the two code paths
@@ -396,8 +430,11 @@ cargo run --release -p dev_field_efvm --features mpi_backend \
   --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
 ```
 
-Wall time: about 8 minutes on elizabeth-hpc, dominated by the forest base-N = 256
-ladder point (180224 cells, 941 steps).
+Wall time: **9 min 03 s** on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
+`/usr/bin/time -v`, 99% of one core, 292 MB peak RSS), dominated by the forest
+base-N = 256 ladder point (180224 cells, 941 steps). Earlier revisions of this
+file said "about 8 minutes"; 9:02.69 is the measured figure and it replaces the
+estimate. It is a cost note, not a band.
 
 `sweep.py` regenerates both figures from the committed `results_dt.json` and
 `results.json` and **independently recomputes** the fitted orders and both
