@@ -240,6 +240,32 @@ Whole-suite evidence, all on this branch:
   unused in a test, and `examples/bench_oblique_shock/main.rs:1173,1192` cast
   `f64` to `f64`. Both are reported as findings and neither is touched here.
 
+**Re-verified after rebasing onto `main` @ 16c9302** (the AUSM arm-D / AMR-
+interface base; the earlier evidence above was taken on 961035e). Nothing in
+`crates/` differs between the two bases, so the solver change itself did not
+move — what had to be re-proved is that the numbers still reproduce and that the
+shared-registry merge is consistent. Full log:
+`runs/2026-12-05-rebase-onto-16c9302-reverification.log`.
+
+- `cargo test --release --workspace`: **rc 0, 284 passed, 0 failed**, 28 s,
+  mini-1.
+- `validation/run.sh smoke`: **ALL VALIDATIONS PASSED**, 120 s, mini-2; all four
+  gates PASS with every band figure unchanged to the digits in §3.
+- The bisection re-run on the new base (mini-2, 144 s): diffed field-by-field
+  against the committed `results.json`, **50 leaf fields, 46 bit-identical, and
+  the only 4 that differ are `wall_secs`**. That makes three runs of these four
+  arms (mini-1 153 s, mini-2 159 s, mini-2 144 s) agreeing on every bisected
+  digit.
+- `sweep.py`: rc 0 PASS, and it regenerates **both committed plots
+  byte-identically**.
+- The `examples/VALIDATION.md` rebase conflict — `main` had rewritten the
+  `bench_amr_interface_order` row — was resolved by keeping `main`'s row verbatim
+  and appending this benchmark's after it. That is not a judgement call:
+  `examples/VALIDATION.md` is *generated* from `examples/<case>/bench.toml`, and
+  `tools/registry.py index` regenerates the resolved file **byte-identically**,
+  which is the proof the hand-merge matched the generator. `registry.py check`
+  and `ci/assert-no-duplicate-rows.py`: rc 0.
+
 ## 6. Honest weakness
 
 - **The gate is algebra and wiring, not stability.** G1–G4 prove the three CFL
