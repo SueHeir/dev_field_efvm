@@ -1,0 +1,44 @@
+# Woodward & Colella, J. Comput. Phys. 54 (1984) 115-173, TABLE I (p. 143).
+#
+# Fractional error of each difference scheme on the interacting-blast-wave
+# problem at t = 0.038, on uniform grids, against their converged 3096-zone
+# PPMLR reference (Section VIa; the table caption's "time 0.38" is a typo --
+# Section IVa, p. 129, states "In Fig. 2h the flow is shown at time 0.038. This
+# is the time at which all our test runs in Section VIa are displayed.").
+#
+# Their error definition (p. 142), which this benchmark reuses verbatim:
+#     eps = (1/N) * sum_i | rho_i - rho_i^exact |
+# where N is the number of coarse-grid zones and rho_i^exact is "an appropriate
+# average over values from the special 3096-zone run of PPMLR" -- i.e. the fine
+# reference conservatively averaged onto the coarse grid. Since dx = 1/N this is
+# the volume-weighted L1 density error over the unit domain.
+#
+# Transcribed by eye from a 260 dpi render of the scanned page; the automatic
+# text layer mis-reads Godunov's 400-zone entry as 0.214 (it is 0.274 -- the
+# published convergence rate of 0.27 for that row only follows from 0.274).
+# All runs used Courant number 0.8 except ETBFCT (0.4).
+
+[table1]
+page = 143
+courant = 0.8
+zones = [200, 300, 400, 600, 800, 1200]
+
+# Only the two rows this benchmark compares itself against are transcribed as
+# gate data; the other five are recorded for context in the README.
+[table1.godunov]
+note = "first-order Godunov with an exact Riemann solver -- the published analogue of this repo's first-order HLLC and Rusanov paths"
+error = [0.330, 0.293, 0.274, 0.241, 0.215, 0.182]
+rate  = [0.15, 0.24, 0.27, 0.28, 0.35, 0.40]
+
+[table1.muscl]
+note = "MUSCL as formulated in Colella (1985)/ref [8]: two Riemann solutions per zone update -- the published analogue of this repo's MUSCL + SSP-RK3 path"
+error = [0.162, 0.123, 0.0996, 0.0723, 0.0553, 0.0401]
+rate  = [0.46, 0.65, 0.70, 0.77, 0.85, 0.85]
+
+# Context only, not gated against.
+[table1.other]
+maccormack = [0.261, 0.209, 0.181, 0.143, 0.114, 0.0862]
+bbc        = [0.196, 0.167, 0.145, 0.112, 0.0920, 0.0717]
+etbfct     = [0.227, 0.179, 0.130, 0.103, 0.0787, 0.0606]
+ppmde      = [0.0990, 0.0639, 0.0467, 0.0303, 0.0218, 0.0144]
+ppmlr      = [0.0760, 0.0476, 0.0376, 0.0264, 0.0205, 0.0133]

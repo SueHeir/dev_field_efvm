@@ -1,0 +1,52 @@
+# Woodward & Colella, J. Comput. Phys. 54 (1984) 115-173, Fig. 2h (p. 128):
+# converged PPMLR density profile of the interacting-blast-wave problem at
+# t = 0.038, read off the published figure by reference/digitize_fig2h.py.
+# Regenerate with that script; do not hand-edit.
+
+[digitization]
+rule = "midline of the plotted ink per pixel column; axes calibrated on the plot's own inward tick marks"
+dpi = 900
+rho_line_halfwidth = 0.0506   # printed line thickness -> rho uncertainty
+x_pixel_size = 0.000869
+
+[detection]
+w_phys = 0.008
+j_min = 0.25
+s_min = 0.35
+rule = "local extrema of jump(x) = rho(x+w)-rho(x-w) with |jump| >= j_min AND |jump|/max(rho(x-w),rho(x+w)) >= s_min, merged within 2w, keeping the strongest; position = where rho crosses the midpoint of the median left and right states"
+
+[peak]
+rho = 6.4112
+x = 0.7782
+x_plateau_lo = 0.7703
+x_plateau_hi = 0.7903
+
+[[feature]]
+name = "contact_from_x0.1"
+x = 0.5949
+rho_left = 0.1779
+rho_right = 2.0434
+
+[[feature]]
+name = "shock_from_x0.9"
+x = 0.6476
+rho_left = 2.1639
+rho_right = 5.1452
+
+[[feature]]
+name = "contact_from_collision"
+x = 0.7638
+rho_left = 3.2737
+rho_right = 6.3978
+
+[[feature]]
+name = "contact_from_x0.9"
+x = 0.7938
+rho_left = 6.2966
+rho_right = 0.8593
+
+[[feature]]
+name = "shock_from_x0.1"
+x = 0.8655
+rho_left = 0.9039
+rho_right = 0.3148

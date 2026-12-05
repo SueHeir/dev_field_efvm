@@ -529,6 +529,13 @@ def write_index():
         "| [cylinder_drag_validation](cylinder_drag_validation/README.md) | published benchmark (Schaefer-Turek DFG 2D-1) | full | PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19% |",
         "| [sphere_drag_validation](sphere_drag_validation/README.md) | empirical correlation (Schiller-Naumann) | full | " + SPHERE_INDEX + " |",
         "| [dkt_sedimentation](dkt_sedimentation/README.md) | qualitative (DKT phase sequence) | full | " + DKT_INDEX + " |",
+        # bench_blast_waves owns its own README and plots (examples/bench_blast_waves/sweep.py
+        # generates both, the way periodic_advected_pulse does), so this script only
+        # carries its index row. Keep the row in step with validation/manifest.toml.
+        "| [bench_blast_waves](bench_blast_waves/README.md) | cross-code + published simulation "
+        "(Woodward & Colella 1984, Table I + Fig. 2h) | full | PASS \u2014 L1 0.99x/0.99x/0.98x "
+        "their Godunov (HLLC 1st) and 1.33x/1.43x/1.52x their MUSCL; shocks within 0.0028 of "
+        "the published positions at N=1600; no positivity violation |",
         "",
         "## Verifications (self-consistency, not physical validation)",
         "",
