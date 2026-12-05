@@ -1,0 +1,7 @@
+gate,case,metric,value,band,status
+vortex_ranks,np4,l1_density_error,1.02512163123212510e-2,,DIAGNOSTIC
+vortex_ranks,np4,final_time,3.11859934361288094e0,,DIAGNOSTIC
+vortex_ranks,np4,cells_total,4.09600000000000000e3,,DIAGNOSTIC
+vortex_ranks,np4,halo_recv_cells,5.12000000000000000e2,,DIAGNOSTIC
+vortex_ranks,np4,cells_match_global_grid,4.09600000000000000e3,,PASS
+vortex_ranks,np4,halo_nonvacuous,5.12000000000000000e2,,PASS
