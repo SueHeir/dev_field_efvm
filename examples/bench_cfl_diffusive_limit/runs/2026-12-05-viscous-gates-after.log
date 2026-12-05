@@ -1,0 +1,66 @@
+[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
+[mac-run] host=mini-1 slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
+[mac-run] synced worktree in 0s
+  0.266    1.56198    1.56055
+  0.297    1.67131    1.66992
+  0.328    1.76502    1.76367
+  0.359    1.84312    1.84180
+  0.391    1.90559    1.90430
+  0.422    1.95245    1.95117
+  0.453    1.98368    1.98242
+  0.484    1.99930    1.99805
+  0.516    1.99930    1.99805
+  0.547    1.98368    1.98242
+  0.578    1.95245    1.95117
+  0.609    1.90559    1.90430
+  0.641    1.84312    1.84180
+  0.672    1.76502    1.76367
+  0.703    1.67131    1.66992
+  0.734    1.56198    1.56055
+  0.766    1.43703    1.43555
+  0.797    1.29646    1.29492
+  0.828    1.14026    1.13867
+  0.859    0.96845    0.96680
+  0.891    0.78101    0.77930
+  0.922    0.57795    0.57617
+  0.953    0.35927    0.35742
+  0.984    0.12497    0.12305
+  relative L2 (true  μ=10)     = 7.611e-4  (tol 0.005)
+  relative L2 (wrong μ=15) = 3.661e-1  (negative control)
+test poiseuille_profile_matches_analytic_parabola ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+POISEUILLE_RC=0
+HOST=Elizabeths-Mac-Mini
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.72s
+[1m[92m     Running[0m `target/release/cylinder_drag_validation examples/cylinder_drag_validation/config.toml`
+# Schäfer–Turek 1996 DFG-2D-1 cylinder drag (ghost-cell IBM)
+# Re = 20.000   mu = 0.25000   U_mean = 50.000   U_max = 75.000   M_max = 0.200
+# D = 0.1   H = 0.41   L_z = 0.041   cells = 440x82
+# step        Cd(marker)   Cd(staircase)
+       0        5.7602       15.0306
+    4000        6.0298        5.4086
+    8000        6.1261        5.6891
+   12000        5.8034        5.3340
+   16000        5.6769        5.2056
+   20000        5.6850        5.2159
+   24000        5.6771        5.2066
+   28000        5.6658        5.1958
+   32000        5.6552        5.1847
+   36000        5.6667        5.1969
+   40000        5.6497        5.1791
+   43999        5.6623        5.1925
+#
+# ── result ─────────────────────────────────────────────
+# Cd (marker, averaged over last 10%): 5.6564
+# Cd reference (Schäfer–Turek 1996): 5.5795
+# Cd relative error: 1.38%   (tolerance 5.0%)
+# Cd peak-to-peak over window: 0.28%   (steady gate 2.0%)
+# Cl diagnostic (non-gating): 0.0127   ref 0.0106   |err| 0.0021
+# density residual (reported, not gated): 1.74 orders of RMS d(rho) reduction over 145 samples, every 100 completed steps
+#   first 1.0108e-2 at step 200  ->  last 1.8456e-4 at step 14600
+VALIDATION: PASS  (Cd = 5.6564 vs 5.5795, 1.38% <= 5.0%; ptp 0.28% <= 2.0%; Cl diagnostic 0.0127)
+CYL_RC=0
+[mac-run] exit=0 host=mini-1 wall=607s
