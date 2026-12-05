@@ -322,6 +322,23 @@ every printed digit** from the same config — across two architectures. The onl
 change made to this example is a wall-clock guard that reads a clock and
 increments a counter, and it never fired.
 
+Then the same thing properly, on **one host**: both trees run from the same
+config with `steps = 2000` on `elizabeth-hpc`, stdout compared with the STATUS
+lines and the wall-time line removed —
+
+```
+OLD_RC=1
+NEW_RC=1
+SHORT_TRACE_IDENTICAL (15 lines)
+```
+
+Fifteen lines, byte-identical: the setup header, the trace rows, and all four
+phase-analysis numbers (`max approach gap 0.6000 d`, `DRAFTING 0.0%`,
+`KISSING 0.600 d = 6.00 cells`, `TUMBLING 0.008 d`, `max Mach 0.056`). Both sides
+exit **1**, for the same correct reason — 2000 steps is 3% of the run and has not
+reached kissing, so the phase gate fails on both, identically. A short run that
+*passed* would have meant the gate was not testing anything.
+
 The cause is upstream of this goal. The `measured` row dates from **2026-11-28**
 (`d107d6f`). Two solver changes landed on `main` on **2026-12-05**, after it:
 
@@ -382,6 +399,18 @@ returns `target - t` *as computed in floating point*, and `1.0 - 0.9` is
 `0.09999999999999998`. The *tests* were wrong, not the clamp; they now assert
 that expression and that `t + dt` lands inside the tolerance. The commit that
 first added them had never been run, which is why this leg exists.
+
+The **final tree** — after the two unit-test fixes, the two documented clippy
+allows and the `dkt_sedimentation` change — was built and tested once more, on
+`mini-2`:
+
+```
+cargo build --release --workspace --bins --tests && cargo test --release --workspace -- --nocapture
+...
+42 test binaries, every one `test result: ok`, 0 FAILED anywhere
+[mac-run] exit=0 host=mini-2 wall=25s
+MAC_FINAL_RC=0
+```
 
 The OLD numbers measured on `elizabeth-hpc` for the side-by-side reproduce the
 `measured` rows already committed in `validation/manifest.toml` **to every
