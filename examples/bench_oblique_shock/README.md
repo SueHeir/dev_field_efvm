@@ -8,41 +8,75 @@ experiment, no other code's output, no table lookup, nothing from
 **Status: GATE PASS — 10/10 gated cases, 8/8 bands each** (6-case Mach–θ matrix
 at n_x = 64 + a 4-level grid ladder at M₁ = 3, θ = 20°), plus a near-detachment
 probe at θ/θ_max = 0.98 that also passed 8/8 and is **not part of the gate** by
-the declaration in §5.1 made before it ran. Run 2026-12-05 on mini-2.
+the declaration in §5.1 made before it ran, and a 6-rung cell-aspect-ratio arm
+(§5.3) that is reported and not gated either. Run 2026-12-05; every one of the
+17 cases has now been produced on **both** Macs, and the committed JSONs are the
+first round's — see §7.1 and [RECHECK.md](RECHECK.md).
 
-**The M₁ = 5 column is now a test of β, and was not before.** Attempt 6
-(`cfd-efvm-oblique-shock-m5-row-floor`, 2026-12-05) fixed the mesh rule that made
-it one. The old rule clamped the wall-normal extent and floored `ny` at 24 with
-`dy = dx`, so at M₁ = 5 the exact wave climbed only **6.3** cell rows across the
-β fit window and the detector's own spread was **1.012°/1.064°** — 4× band B1's
+**There is one mesh rule, and the defective one is deleted from the tree.** The
+β error bar here is set by how many wall-normal cell rows the exact wave climbs
+across the fit window. The rule attempt 5 shipped clamped the wall-normal extent
+and floored `ny` at 24 with `dy = dx`, so at M₁ = 5 the wave climbed only
+**6.3** rows and the detector's own spread was **1.012°/1.064°** — 4× band B1's
 0.25°, i.e. the instrument error exceeded the band it was being judged against.
-`main.rs` now sizes the wall-normal extent *and* resolution from the exact wave
-so the shock crosses a **declared 32 rows** at every (M₁, θ). Re-run on mini-2:
+Attempt 6 (`cfd-efvm-oblique-shock-m5-row-floor`) fixed `main.rs` to size the
+wall-normal extent *and* resolution from the exact wave, so the shock crosses a
+**declared 32 rows** at every (M₁, θ) — but then pinned nine of its eleven
+cases, the whole ladder included, to the old rule via
+`--mesh-sizing legacy-clamped`:
 
 | M₁ = 5, n_x = 64 | rows crossed | detector spread | Δβ | fit columns |
 |---|---|---|---|---|
-| θ = 10°, before | 6.3 | 1.0115° | +0.0077° | 31 of 39 |
-| θ = 10°, **after** | **32.3** | **0.0210°** | **−0.0021°** | **38 of 38** |
-| θ = 20°, before | 6.8 | 1.0645° | +0.2295° | 32 of 39 |
-| θ = 20°, **after** | **32.3** | **0.0143°** | **−0.0008°** | **38 of 38** |
+| θ = 10°, clamped | 6.3 | 1.0115° | +0.0077° | 31 of 39 |
+| θ = 10°, **wave-scaled** | **32.3** | **0.0210°** | **−0.0021°** | **38 of 38** |
+| θ = 20°, clamped | 6.8 | 1.0645° | +0.2295° | 32 of 39 |
+| θ = 20°, **wave-scaled** | **32.3** | **0.0143°** | **−0.0008°** | **38 of 38** |
 
-The spread fell 48× and 74×, to 12× and 17× *inside* the band — so **B1 at
-M₁ = 5 now resolves what it claims to**. Band B1 was not touched. Only the
-M₁ = 5 column was re-run; §6 weakness 4 says which cases are still on the old
-rule and why.
+**This attempt retires the clamped rule outright** — no `--mesh-sizing` flag, no
+sizing column in `cases.tsv`, no code path that reproduces it (it survives only
+as the unit test `the_retired_clamped_rule_starved_the_detector_at_m5`) — and
+re-runs **all eleven** matrix, ladder and probe cases on the one rule. Measured:
+every gated case now crosses **32.3 rows** (36.9 at n_x = 192, where the
+square-cell count wins) and the detector spread across the whole gated table is
+**0.0007°–0.0321°**, against 0.002°–1.064° before; the worst case is now 7.8×
+*inside* band B1 where it was 4.3× outside it. **Band B1 was not touched, and no
+band anywhere was changed.**
 
-**Read [RESULTS.md](RESULTS.md) §1.1 before citing that PASS.** Three things the
-table measured that the verdicts still do not say:
+**The ladder still cannot measure an order of accuracy in β. That is this
+attempt's headline, and it is a negative result.** With every rung at ≥ 32
+crossed rows, |Δβ| fits **p = 0.68** while the detector's own spread falls at
+**p = 3.13** — the instrument converges 4.6× faster than the quantity, which is
+the signature of a number tracking a shrinking noise floor. Only 1 of the 4
+rungs has |Δβ| above the spread measured *at that rung*, and only by 1.03×.
+Retiring the clamped rule cut the spread 6× at n_x = 64 but cut |Δβ| 19×, so the
+ratio moved the **wrong** way: fixing the instrument made β better *agreed* and
+no better *resolved*. No order in β is quoted and none is gated. What the ladder
+does measure is the post-shock jumps — **ρ₂/ρ₁ at p = 1.72 and M₂ at p = 2.30**,
+where a captured-shock-dominated error on a formally 2nd-order MUSCL + TVD-RK3
+scheme belongs — reported, **not gated**. p₂/p₁ comes out at **p = −1.08**, its
+error growing over the four levels while staying three orders inside band B2;
+published as measured, with no level dropped to straighten the fit.
 
-* **no case in the table has |Δβ| above its own detector spread** — the M₁ = 5
-  re-run included. The β agreement is as good as the instrument can see and no
-  better claim is supported; the detector spread, not Δβ, is the error bar
-  everywhere here;
-* the apparent order p ≈ 3 on β from the ladder is therefore a slope through
-  unresolved numbers. The usable convergence result is the post-shock jumps,
-  p ≈ 1.3–1.9 — reported, **not gated**;
-* the **residual floor gets 13.5× worse** from n_x = 64 to 192. That is the
-  leading-edge corner singularity, which has no length scale to refine.
+**Read [RESULTS.md](RESULTS.md) §1.1 and §2.1 before citing that PASS.** Two
+further things the table measured that the verdicts still do not say:
+
+* **9 of the 10 gated cases have |Δβ| below their own detector spread.** The β
+  agreement is as good as the instrument can see and no better claim is
+  supported; the detector spread, not Δβ, is the error bar almost everywhere
+  here;
+* the ladder's residual floor is **1.44e-3, 5.75e-3, 3.37e-3, 4.85e-3** at
+  n_x = 64 → 192: a 3.4× end-to-end ratio over a 4.0× max/min span, **not
+  monotone**, and worst at n_x = 96 rather than at the finest level. Attempt 5's
+  clean "the residual floor gets **13.5× worse** with refinement" — measured on
+  the clamped rule's square cells, and still quoted by attempt 6 — is therefore
+  **withdrawn** (§6 weakness 3). The physical point it was attached to survives
+  — the leading-edge corner singularity has no length scale to refine — but the
+  number does not. The 6-rung aspect arm (§5.3) then answers whether wall-normal
+  stretching suppresses that floor with a flat **no**: the floor is not monotone
+  in dx/dy across 0.97–10.0, exactly one rung reached machine level (1.935e-14,
+  at the dx/dy the mesh rule itself picks, reproduced to the digit on two hosts
+  under two labels), and *why that one mesh converges where its neighbours
+  1.5× coarser and 1.4× finer in y do not is recorded as unexplained*.
 
 No band was changed in response to any of this. **Attempt history and scope: see
 [STATUS.md](STATUS.md).**
@@ -51,17 +85,19 @@ No band was changed in response to any of this. **Attempt history and scope: see
 
 ## 1. Scope
 
-This is the **sixth** attempt at this gate, and the third to report. Attempts
-one to three (`cfd-efvm-oblique-shock-wedge`, `-retry`, `-retry2`) all ended with
-no status line; the third had actually *finished* eleven cases and still reported
-nothing. The fourth (`cfd-efvm-oblique-shock-one-point`, PR #31) deliberately
-landed the smallest thing that is still a gate — **one** case, M₁ = 3, θ = 20°,
-n_x = 64, a fixed 8000-step budget, 8/8 bands PASS.
+This is the **seventh** attempt at this gate (counted as STATUS.md counts them),
+and the fourth to report. Attempts one to three
+(`cfd-efvm-oblique-shock-wedge`, `-retry`, `-retry2`) all ended with no status
+line; the third had actually *finished* eleven cases and still reported nothing.
+The fourth (`cfd-efvm-oblique-shock-one-point`, PR #31) deliberately landed the
+smallest thing that is still a gate — **one** case, M₁ = 3, θ = 20°, n_x = 64, a
+fixed 8000-step budget, 8/8 bands PASS.
 
-Attempt five added the matrix, the ladder and the probe, and found a defect in
-its own mesh sizing — the β detector was resolution-starved at M₁ = 5 — which it
-fixed in `main.rs` but applied to only two of its eleven cases, leaving the other
-nine (including the whole ladder) on the superseded rule.
+Attempt five (`-mach-theta-matrix`) added the matrix, the ladder and the probe.
+Attempt six (`-m5-row-floor`) found the defect in their shared instrument — the
+β detector was resolution-starved at M₁ = 5 — and fixed it in `main.rs`, but
+applied the fix to only two of the eleven cases, leaving the other nine
+(including the whole ladder) pinned to the superseded rule.
 
 **This attempt retires that rule.** There is now exactly one mesh rule, no
 `--mesh-sizing` flag, and all eleven matrix/ladder/probe cases are re-run and
@@ -519,7 +555,7 @@ Stated plainly, and none of these is hedged by a passing band.
    corner region, which hides the symptom from β but does not remove the cause.
 
    **This attempt ran the controlled experiment that paragraph needed, and it
-   came back negative.** Attempt five observed one case — `matrix_m5_t20_n64`,
+   came back negative.** Attempt six observed one case — `matrix_m5_t20_n64`,
    the first on the fixed mesh — drive its density residual to **1.935e-14** of
    its first-step value where every square-cell case floored near 1e-4 to 1e-3,
    and attributed the difference, unmeasured, to wall-normal stretching. The
@@ -540,7 +576,7 @@ Stated plainly, and none of these is hedged by a passing band.
    within 1.6× of each other, at 6.3e-3 to 1.0e-2, across a 10× range of aspect
    ratio. So
    *wall-normal stretching is not the explanation*, and the sentence attempt
-   five's follow-up proposed — "stretching suppresses the corner limit cycle" —
+   six's follow-up proposed — "stretching suppresses the corner limit cycle" —
    is **not supported by this measurement**. What is supported is narrower and
    stranger: at this one (M₁, θ, n_x) there is a mesh on which this problem
    converges to machine level while its neighbours at 1.5× coarser and 1.4×
@@ -799,7 +835,7 @@ itself and invents no numbers; it exits non-zero if any band fails on any matrix
 or ladder case (see §5.1 for why the probe is excluded from the exit code but
 not from the report).
 
-### 7.1 Re-verified twice on the main of 2026-12-05, as it moved under the branch
+### 7.1 Re-verified three times on the main of 2026-12-05, as it moved under the branch
 
 The branch that retired the clamped rule was cut from `main` at `6c11274`. By
 the time it was ready to land, `main` had moved to `f6f0253` and three solver
@@ -837,9 +873,23 @@ to record that would bury the fact that nothing moved. What is committed instead
 is the comparison and the tool that performs it, so a reader can redo it rather
 than take RECHECK.md's word.
 
-Ten of the seventeen cases ran on a **different Mac** from the one that produced
-the records they reproduce, so this is a cross-host check as well as a
-cross-`main` one: the `1.935e-14` residual floor of §6 weakness 3, the one rung
+A **third** round then ran the whole table once more on the same `961035e`
+merged tree, as an independent reproduction rather than a response to a moved
+`main`, with the split reversed again: unit tests **17/17** on mini-2, then the
+four M₁ = 2 / M₁ = 3 matrix cells, the four ladder rungs and the probe on
+**mini-2** and the six arm rungs and the M₁ = 5 column on **mini-1**, two
+`mac-run` jobs at once. 9/9 and 8/8 cases exit 0, 474 s and 292 s of solver
+time, `fixed_step_budget` on 17 of 17, and **33 803 of 33 831 leaf values
+identical** to the committed records — 0 real differences, the 28 that moved
+being 17 × `run.wall_secs` and 11 × `host`. `sweep.py` re-run against the
+committed JSONs on that tree regenerates RESULTS.md and `results/summary.json`
+**byte-identically** and exits 0 on GATE PASS. The per-case tables are the last
+two sections of [RECHECK.md](RECHECK.md); across all six re-runs the count is
+**41 case-runs, 79 534 leaf values, 0 real differences**.
+
+Ten of the seventeen cases in the second round ran on a **different Mac** from
+the one that produced the records they reproduce, and eleven did in the third,
+so this is a cross-host check as well as a cross-`main` one: the `1.935e-14` residual floor of §6 weakness 3, the one rung
 of the arm that reaches machine level, now has that value on two machines and
 under two labels. It remains unexplained — a second host makes it harder to call
 a fluke, not easier to explain.

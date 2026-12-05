@@ -18,8 +18,17 @@ and are counted separately rather than ignored: `run.wall_secs` (a property of
 the machine and its load) and `host` (which Mac ran it). **Anything else moving
 is a real change**, and `recheck.py` exits non-zero when it finds one.
 
-Across the four re-runs below — 24 case-runs, 45 703 leaf values — there are
-**zero** real differences. 45 668 values are identical; the 35 that moved are
+A **third** round was then run on that same merged tree, by a later session of
+the same goal, as an independent reproduction rather than a re-check of a moved
+`main`: unit tests 17/17 on mini-2, then all 17 cases again with the split
+reversed once more — the four M₁ = 2 / M₁ = 3 matrix cells, the four ladder
+rungs and the near-detachment probe on **mini-2**, the six arm rungs and the
+M₁ = 5 column on **mini-1**, two `mac-run` jobs at once, one process and one
+JSON per case, each under its own `cases.tsv` cap. 9/9 and 8/8 exit 0;
+`fixed_step_budget` on 17 of 17.
+
+Across the six re-runs below — 41 case-runs, 79 534 leaf values — there are
+**zero** real differences. 79 471 values are identical; the 63 that moved are
 all `run.wall_secs` or `host`. The field dumps are not compared here because
 they need no comparison: all 17 are byte-identical, which `git status` reports
 directly.
@@ -99,6 +108,47 @@ python3 -I examples/bench_oblique_shock/recheck.py --md --subset \
 
 **11894 of 11900** leaf values identical over 6 cases; **0** real differences and 6 in the two machine-dependent keys (host, run.wall_secs).
 
+
+## third round: M₁=2/M₁=3 matrix + ladder + probe, mini-2
+
+```
+python3 -I examples/bench_oblique_shock/recheck.py --md --subset \
+    examples/bench_oblique_shock/results <dir>
+```
+
+| case | leaves | differing | host A → B | wall (s) A → B |
+|---|---|---|---|---|
+| `detach_m3_t33.39_n64` | 1747 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini → Elizabeths-Mac-Mini-2 | 30.5 → 24.9 |
+| `ladder_m3_t20_n064` | 1768 | `run.wall_secs` | same | 35.9 → 26.9 |
+| `ladder_m3_t20_n096` | 2177 | `run.wall_secs` | same | 64.2 → 48.2 |
+| `ladder_m3_t20_n128` | 2587 | `run.wall_secs` | same | 101.6 → 76.6 |
+| `ladder_m3_t20_n192` | 3527 | `run.wall_secs` | same | 274.8 → 193.5 |
+| `matrix_m2_t10_n64` | 1525 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini → Elizabeths-Mac-Mini-2 | 26.5 → 23.8 |
+| `matrix_m2_t20_n64` | 1597 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini → Elizabeths-Mac-Mini-2 | 27.8 → 23.1 |
+| `matrix_m3_t10_n64` | 1534 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini → Elizabeths-Mac-Mini-2 | 26.7 → 24.5 |
+| `matrix_m3_t20_n64` | 1768 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini → Elizabeths-Mac-Mini-2 | 30.8 → 32.0 |
+
+**18216 of 18230** leaf values identical over 9 cases; **0** real differences and 14 in the two machine-dependent keys (host, run.wall_secs).
+
+## third round: cell-aspect-ratio arm + M₁=5 column, mini-1
+
+```
+python3 -I examples/bench_oblique_shock/recheck.py --md --subset \
+    examples/bench_oblique_shock/results <dir>
+```
+
+| case | leaves | differing | host A → B | wall (s) A → B |
+|---|---|---|---|---|
+| `aspect_m5_t20_n64_ny014` | 1037 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini-2 → Elizabeths-Mac-Mini | 3.8 → 3.5 |
+| `aspect_m5_t20_n64_ny029` | 1325 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini-2 → Elizabeths-Mac-Mini | 10.1 → 9.7 |
+| `aspect_m5_t20_n64_ny043` | 1573 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini-2 → Elizabeths-Mac-Mini | 18.1 → 16.5 |
+| `aspect_m5_t20_n64_ny070` | 2044 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini-2 → Elizabeths-Mac-Mini | 38.5 → 33.6 |
+| `aspect_m5_t20_n64_ny101` | 2587 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini-2 → Elizabeths-Mac-Mini | 71.6 → 59.1 |
+| `aspect_m5_t20_n64_ny144` | 3334 | `host`, `run.wall_secs` | Elizabeths-Mac-Mini-2 → Elizabeths-Mac-Mini | 134.4 → 112.9 |
+| `matrix_m5_t10_n64` | 1657 | `run.wall_secs` | same | 29.0 → 25.8 |
+| `matrix_m5_t20_n64` | 2044 | `run.wall_secs` | same | 36.2 → 30.6 |
+
+**15587 of 15601** leaf values identical over 8 cases; **0** real differences and 14 in the two machine-dependent keys (host, run.wall_secs).
 
 ## What this does not check
 

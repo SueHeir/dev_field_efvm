@@ -873,3 +873,67 @@ hits this next:
 matters: `results/*.json` are the records produced on `f6f0253`, and the claim
 that `961035e` reproduces them is carried by RECHECK.md and reproducible with
 `recheck.py`, not by a second copy of the table.
+
+---
+
+# Attempt 9 — `cfd-efvm-oblique-shock-wave-scaled-matrix` (second continuation), 2026-12-05
+
+**Why there is an attempt 9.** Attempt 8 pushed its work and, like attempt 7,
+never reported, so the goal came back a third time. The branch was again picked
+up where it stood rather than restarted. Two things were open, one of them a
+real defect in the document:
+
+| | |
+|---|---|
+| the README's own front matter was attempt 6's | Lines 8–48 still said "**Only the M₁ = 5 column was re-run**; §6 weakness 4 says which cases are still on the old rule" — directly contradicted by the §6 weakness 4 it points at, which says *all of them*. It also still quoted the two numbers attempt 7 **withdrew** on measurement (the ladder's "apparent order p ≈ 3 on β" and "the residual floor gets 13.5× worse from n_x = 64 to 192"), and gave the jump orders as "p ≈ 1.3–1.9" rather than the measured 1.72 / 2.30 / −1.08. The most-read part of the benchmark was the least current part of it. |
+| the goal's headline question was answered everywhere except the front page | "state plainly whether the ladder now measures a real order" was in §1, §6, RESULTS.md §2.1 and STATUS.md, but the header a citer reads first still implied an order of 3. |
+| nothing had re-run the table under this session's own hands | Both earlier rounds are attempt 7/8's. A third, independent round costs 13 minutes of Mac time and converts "a predecessor says it reproduces" into a measurement. |
+
+**No band was changed, no result was edited, and no conclusion moved.** Every
+number written into the README header in this attempt was read out of
+`results/summary.json` as committed; the re-run was launched before any of it
+was touched, and it came back identical.
+
+## Stage log
+
+- [x] **V1** `cargo test --release --bin bench_oblique_shock` on **mini-2** via
+      `mac-run` — **17/17**, 0 failed.
+- [x] **V2** all 17 cases re-run, split reversed from attempt 8: the four
+      M₁ = 2/M₁ = 3 matrix cells, the four ladder rungs and the probe on
+      **mini-2**; the six arm rungs and the M₁ = 5 column on **mini-1**. Two
+      concurrent `mac-run` jobs pinned to different hosts, writing to separate
+      `OBLIQUE_OUT` directories (the `rsync --delete` trap attempt 8 recorded).
+      9/9 and 8/8 exit 0; 474 s and 292 s; `fixed_step_budget` 17 of 17.
+- [x] **V3** `recheck.py --subset` against the committed records:
+      **33 803 of 33 831 leaf values identical, 0 real differences**, exit 0.
+      The 28 that moved are 17 × `run.wall_secs` and 11 × `host`. The arm's
+      unexplained rung came back as `1.935093036e-14` to the last digit, now on
+      a third host-round. Both tables are appended to RECHECK.md, which now
+      covers **41 case-runs and 79 534 leaf values** with 0 real differences.
+- [x] **V4** `sweep.py` re-run against the **unchanged** committed JSONs:
+      exit 0, **GATE PASS 10/10 gated cases, 8/8 bands each**, and RESULTS.md +
+      `results/summary.json` regenerated **byte-identically** (`md5sum -c` on
+      both, plus the five PNGs, all OK — the plots were untouched because this
+      host has no matplotlib, which `sweep.py` says out loud rather than
+      silently skipping).
+- [x] **V5** README header rewritten from the committed summary: the retirement
+      of the clamped rule, the ladder's **negative** result stated as the
+      headline, the two withdrawn numbers marked withdrawn with what replaced
+      them, and the aspect arm's **no**. §1's attempt count corrected from
+      "sixth … third to report" to "seventh … fourth to report", which is how
+      this file has numbered them since attempt 5.
+
+## Outcome — attempt 9
+
+1. **The answers stand, measured a third time.** The ladder still cannot
+   measure an order of accuracy in β (p = 0.68 for |Δβ| against p = 3.13 for the
+   detector spread; 9 of 10 gated cases have |Δβ| below their own spread). The
+   aspect arm still answers **no**. Every physics leaf of all 17 cases is
+   identical across three rounds and both Macs.
+2. **The front page now says what the body says.** The contradiction a citer
+   would have hit first is gone, and the two withdrawn numbers are no longer
+   quoted anywhere as live.
+3. **Nothing new is claimed.** No case was added, no band touched, no committed
+   JSON replaced — the third round's JSONs are not committed, for the same
+   reason the second round's are not: a re-run that moves only `wall_secs` and
+   `host` is a check, not evidence, and RECHECK.md is where checks go.
