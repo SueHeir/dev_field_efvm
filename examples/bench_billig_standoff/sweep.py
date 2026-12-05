@@ -200,7 +200,25 @@ OSC_CONFIRM_SAMPLES = 120
 # steady = false. It is then reported UNSTEADY with its amplitude and the Mach
 # point is WITHHELD. It is NEVER averaged into a value -- that is the whole
 # point of having a hard cap rather than an open-ended run.
-MAX_WALL_S = {10: 300.0, 20: 600.0, 40: 1800.0, 80: 3600.0}
+#
+# R/dx = 20 was raised from 600 s to 1200 s for THIS rung, and the reason is
+# M = 8, not convenience. The caps were sized from the M = 6 ladder's measured
+# cost to plateau (69 s at R/dx = 20), but the number of flow-throughs a case
+# needs is NOT a property of the resolution alone: the 30-case sweep's own
+# histories put M = 8 at an osc_rel e-folding of ~25 flow-throughs reaching the
+# peak-to-peak gate at ~97, where M = 4, 6 and 10 reach it inside 13. A 600 s
+# cap at R/dx = 20 therefore guaranteed a `wall_cap` stop at M = 8 and would have
+# measured the cap rather than the flow -- which is exactly what the predecessor
+# goal's open item (2) was: M = 8 at R/dx = 20 still outside the gate at 35 275
+# steps. 1200 s is ~120 flow-throughs at the measured throughput, i.e. past the
+# projected settling time with margin.
+#
+# This costs the sweep NO extra wall clock: the cases run concurrently, so the
+# sweep's duration is the LARGEST cap (R/dx = 80, 3600 s), not the sum. And it
+# is not a relaxation of any gate -- the steadiness criterion (peak-to-peak
+# <= 1.5e-3 over a trailing 60-sample window, not before 10 flow-throughs) is
+# untouched. A cap is a resource limit; a tolerance is a claim.
+MAX_WALL_S = {10: 300.0, 20: 1200.0, 40: 1800.0, 80: 3600.0}
 # Concurrency. This rung dispatches EIGHT cases -- the M = 4 and M = 8 four-grid
 # ladders -- in ONE mac-run job on one 12-core Mac mini. Peak resident set is
 # dominated by the two R/dx = 80 cases (230 400 cells, ~150 MB each); eight
@@ -947,7 +965,7 @@ def cmd_graph(args):
     xchecks = []
     xcheck_missing = []
     for name in SCHEMES:
-        for m in MACHS:
+        for m in XCHECK_MACHS:
             tag = tag_of(m, XCHECK_GRID, name)
             row = rows.get(tag)
             if row is None:
@@ -1062,8 +1080,7 @@ def cmd_graph(args):
 
     # 1. standoff vs Mach
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
-    m0 = MACHS[0]
-    mm = np.linspace(m0 - 1.5, m0 + 1.5, 300)
+    mm = np.linspace(min(MACHS) - 0.8, max(MACHS) + 0.8, 300)
     bb = np.array([billig_delta_over_r(x) for x in mm])
     ax.plot(mm, bb, "-", color=C_REF, lw=1.8, label="Billig (1967) correlation")
     ax.fill_between(mm, bb * (1 - BAND_REL), bb * (1 + BAND_REL), color=C_BAND,
@@ -1081,12 +1098,12 @@ def cmd_graph(args):
                     if s is summary[0] else None)
     ax.set_xlabel("freestream Mach number $M_\\infty$")
     ax.set_ylabel("standoff $\\Delta/R$")
-    ax.set_title(f"Billig bow-shock standoff, M = {m0:g} — 2-D cylinder, "
-                 "ghost-cell IBM\nmeasured from the stagnation-line "
-                 "density-gradient maximum\n"
-                 f"host {RUN_HOST} ({RUN_TARGET}); the correlation curve is drawn "
-                 "over a window, but only M = "
-                 f"{m0:g} was run", fontsize=9)
+    ax.set_title("Billig bow-shock standoff, M = "
+                 + ", ".join(f"{m:g}" for m in MACHS)
+                 + " — 2-D cylinder, ghost-cell IBM\nmeasured from the "
+                 "stagnation-line density-gradient maximum\n"
+                 f"host {RUN_HOST} ({RUN_TARGET}); the curve is continuous but "
+                 "only the marked Mach numbers were run", fontsize=9)
     ax.grid(alpha=0.25)
     ax.legend(fontsize=7.5, ncol=2)
     fig.tight_layout()
@@ -1522,9 +1539,17 @@ def cmd_graph(args):
                         f"{_f(st['osc_efold_ft'], 0)} | {_f(st['ft_needed'], 0)} | "
                         f"**{st['kind']}** |\n")
         f.write(f"\nScheme cross-check at R/Δx = {XCHECK_GRID} "
-                "(`Δ_meas/Δ_Billig − 1`):\n\n")
-        f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in MACHS) + " |\n")
-        f.write("|" + "---|" * (1 + len(MACHS)) + "\n")
+                "(`Δ_meas/Δ_Billig − 1`). The cross-checks run at **M = "
+                + ", ".join(f"{m:g}" for m in XCHECK_MACHS)
+                + " only**, not at every Mach number of the ladder: four more "
+                "R/Δx = 40 processes would compete for memory bandwidth with "
+                "the R/Δx = 80 rungs that are already the cases at risk of "
+                "their hard wall cap. The Mach numbers with no column here were "
+                "not cross-checked, which is different from being "
+                "cross-checked and failing:\n\n")
+        f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in XCHECK_MACHS)
+                + " |\n")
+        f.write("|" + "---|" * (1 + len(XCHECK_MACHS)) + "\n")
         for name in SCHEMES:
             pts = {x["mach"]: x for x in xchecks if x["scheme"] == name}
             if not pts:
@@ -1535,7 +1560,7 @@ def cmd_graph(args):
                  + (" ⚠" if (pts[m]["carb"] or not pts[m]["steady"]) else ""))
                 if m in pts
                 else (f"**{miss[m]['why']}**" if m in miss else "—")
-                for m in MACHS)
+                for m in XCHECK_MACHS)
             f.write(f"| `{name}` | {row} |\n")
         for mm_ in xcheck_missing:
             if any(x["scheme"] == mm_["scheme"] for x in xchecks):
