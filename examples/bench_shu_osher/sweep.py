@@ -185,8 +185,8 @@ def remote(n: int, cap: float) -> str:
     return "\n".join([
         "set -u",
         f"mkdir -p {shlex.quote(str(rel))}",
-        f"cargo build --release --bin {BIN} || exit 1",
-        f"./target/release/{BIN} examples/bench_shu_osher/config.toml "
+        f"cargo build --release --example {BIN} || exit 1",
+        f"./target/release/examples/{BIN} examples/bench_shu_osher/config.toml "
         f"--case muscl_rk3:{n} --max-secs {cap}",
     ])
 
@@ -236,8 +236,8 @@ def reduce_() -> int:
     if rc != 0:
         rc = subprocess.run([str(MAC_RUN), "--host", "auto",
                              "--pull", str(REF.relative_to(ROOT)), "--",
-                             f"cargo build --release --bin {BIN} && "
-                             f"./target/release/{BIN} examples/bench_shu_osher/config.toml --reduce"],
+                             f"cargo build --release --example {BIN} && "
+                             f"./target/release/examples/{BIN} examples/bench_shu_osher/config.toml --reduce"],
                             cwd=ROOT).returncode
     return rc
 
@@ -445,8 +445,8 @@ def write_gate_log() -> int:
     rc = subprocess.run(
         [str(MAC_RUN), "--host", "auto", "--pull", str(rel), "--",
          f"mkdir -p {shlex.quote(str(DATA.relative_to(ROOT)))} && "
-         f"cargo build --release --bin {BIN} && "
-         f"./target/release/{BIN} examples/bench_shu_osher/config.toml --gate "
+         f"cargo build --release --example {BIN} && "
+         f"./target/release/examples/{BIN} examples/bench_shu_osher/config.toml --gate "
          f"> {shlex.quote(str(rel))}; echo \"gate exit $?\" >&2"],
         cwd=ROOT).returncode
     if rc != 0:

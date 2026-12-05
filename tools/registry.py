@@ -21,7 +21,13 @@ already happened by 2026-12-05:
 
 So the list is gone. Each example owns a `bench.toml` fragment in its *own*
 directory (the five gates that are cargo tests with no directory own a file
-under `validation/rows/`), and the index is assembled from those fragments:
+under `validation/rows/`), and the index is assembled from those fragments.
+Since 2026-12-05 that fragment carries the gate's `[[validation]]` /
+`[[verification]]` / `[[demo]]` ENTRY as well as its `[[row]]`, so a benchmark
+is declared once, in one file, in its own directory:
+`validation/manifest.toml` keeps the rules and no entries, and
+`validation/collect.py` builds `validation/run.sh`'s plan out of the same
+fragments this generator reads. The index properties below are unchanged:
 
   * adding a benchmark touches only that benchmark's directory;
   * every number a `bench_*` row quotes is read out of that benchmark's
@@ -103,8 +109,9 @@ the IBM cases `cylinder_drag_validation`, `sphere_drag_validation`,
 `sphere_drag_resolved`, `dkt_sedimentation`, `isentropic_vortex`,
 `periodic_advected_pulse`, `poisson_mms`, `restart_determinism`,
 `p4est_multirank`, `bench_blast_waves`, `bench_billig_standoff` and
-`bench_verification`. Each names, in `manifest_id`, the `validation/manifest.toml`
-entry whose `measured` line records the host and date of the run it came from,
+`bench_verification`. Each names, in `manifest_id`, the gate
+entry -- in that same fragment -- whose `measured` line records the host and
+date of the run it came from,
 and each must carry a `transcript_note` saying so -- so they are transcribed,
 not invented, but they can still drift. `registry.py check` lists them, and
 `--require-json` exits non-zero on them, so the remaining work is a report
@@ -162,10 +169,49 @@ Three of those controls had ROTTED into passing vacuously and were rewritten in
 the same change; the count above is of controls that are known to fail when
 they should.
 
-    python3 tools/registry.py index     # regenerate examples/VALIDATION.md
-    python3 tools/registry.py check     # fragments resolve + index is fresh
+SUPERSEDED, 2026-12-05 (third pass): both figures above are of an earlier tree.
+On the tree this docstring is in -- `origin/main` @ 961035e merged, three more
+benchmarks rebased onto the convention -- the committed indexes are
+examples/VALIDATION.md sha256
+0a5fac84ad603c6ec196cb143adfc539ec56698a0180eb12cc7cb11cbc77b3cc and
+examples/VERIFICATION.md sha256
+011c81ebe2d993b50a2a1f6d84424f454746daaaf1e30a312b6f99a1dbc3c796, measured on
+elizabeth-hpc (x86_64-unknown-linux-gnu, python 3.14.4). `check` exits 0,
+`check --require-json` exits 1 (17 transcribed + 7 quoted rows, listed by name),
+and `tools/registry_selftest.sh` now has **SEVENTEEN** controls -- main's two
+`indexed = false` halves merged with this branch's three `[[doc]]` controls and
+three skip-count controls -- every one of which exits non-zero and leaves BOTH
+indexes byte-identical. A second host is NOT claimed for the generator here:
+the Macs ran the build, the test suite and the smoke set instead, which is where
+the wall clock went.
+
+TWO generated indexes since 2026-12-05. `examples/VALIDATION.md` is the table of
+gates above. `examples/VERIFICATION.md` is the second one, and it is a different
+shape for a reason: verification evidence is long-form PROSE and prose cannot be
+derived from a result file, so instead of being summarised it is SPLIT -- each
+write-up lives in the directory that owns the evidence it is about and declares
+itself with a `[[doc]]` block in that directory's fragment, and the index is
+generated from those declarations. See `load_docs` / `render_verify_index`. The
+shared copy had already been damaged by two benchmarks editing it at once: it
+carried two concatenated `# dev_field_efvm ... Verification` titles when the
+split was made. A crate can own a page too (`crates/<name>/bench.toml`), which
+is why `load_fragments` reads `crates/*/bench.toml` as well.
+
+An earlier version of this file recorded a Mac verification of its own output
+(both minis, python 3.12 via uv, byte-identical index at a stated sha256). That
+claim was true of the tree it was written against and is NOT restated here: this
+tree merges 60 commits of main, two further benchmarks and the second index, so
+the sha256 it quoted no longer exists. What was re-run for THIS tree is recorded
+in the PR, not here, so that a stale provenance paragraph cannot outlive the
+numbers it describes.
+
+    python3 tools/registry.py index     # regenerate BOTH indexes
+    python3 tools/registry.py check     # fragments resolve + both are fresh
     python3 tools/registry.py check --require-json   # also: no un-derived rows
-    bash tools/registry_selftest.sh     # the fail-loud half, by mutation
+    bash tools/registry_selftest.sh     # the fail-loud half, by mutation:
+                                        # 14 negative controls, every one of
+                                        # which must exit non-zero and leave
+                                        # both indexes byte-identical
 """
 
 from __future__ import annotations
@@ -182,8 +228,14 @@ import tomllib
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "examples")
 ROWS_DIR = os.path.join(REPO, "validation", "rows")
+CRATES = os.path.join(REPO, "crates")
 MANIFEST = os.path.join(REPO, "validation", "manifest.toml")
 INDEX = os.path.join(EXAMPLES, "VALIDATION.md")
+VERIFY_INDEX = os.path.join(EXAMPLES, "VERIFICATION.md")
+
+# Spelled out rather than written as an escape, so a future edit of this file
+# through a shell heredoc cannot turn it into a literal backslash-n.
+LF = chr(10)
 
 GENERATED_BY = "tools/registry.py index"
 
@@ -225,6 +277,18 @@ def load_fragments() -> list[dict]:
             raise Fatal(f"{rel(path)}: [bench] name = {declared!r} but the "
                         f"directory is {name!r}")
         frags.append(frag)
+    for path in sorted(glob.glob(os.path.join(CRATES, "*", "bench.toml"))):
+        name = os.path.basename(os.path.dirname(path))
+        with open(path, "rb") as fh:
+            frag = tomllib.load(fh)
+        frag["_path"] = path
+        frag["_base"] = os.path.dirname(path)
+        frag["_dir"] = name
+        declared = frag.get("bench", {}).get("name")
+        if declared != name:
+            raise Fatal(f"{rel(path)}: [bench] name = {declared!r} but the "
+                        f"directory is {name!r}")
+        frags.append(frag)
     for path in sorted(glob.glob(os.path.join(ROWS_DIR, "*.toml"))):
         with open(path, "rb") as fh:
             frag = tomllib.load(fh)
@@ -239,23 +303,67 @@ def rel(path: str) -> str:
     return os.path.relpath(path, REPO)
 
 
-def load_manifest() -> tuple[dict, list[str]]:
-    """The manifest keyed by id, plus its declaration order.
+MANIFEST_SECTIONS = ("validation", "verification", "demo")
 
-    validation/manifest.toml stays the reviewer-facing source of truth for
-    membership, references, bands and weaknesses. This generator uses it for
-    exactly two things: the order rows appear in (so the order is data, not a
-    hand-kept list), and the set of entries a row must exist for (so a gate
-    cannot be in the manifest and missing from the index).
+
+def load_manifest() -> tuple[dict, list[str]]:
+    """The validation set keyed by id, plus the order its rows appear in.
+
+    The set is the reviewer-facing source of truth for membership, references,
+    bands and weaknesses -- but it is no longer ONE file. Each gate's entry
+    lives in the registry fragment of the directory that owns it, beside the
+    `[[row]]` that renders it:
+
+        examples/<case>/bench.toml      a gate an example owns
+        validation/rows/<id>.toml       a gate that is a cargo test with no
+                                        examples/ directory
+
+    validation/manifest.toml keeps the RULES -- what counts as a validation, a
+    verification or a demo, what `mode` means, where the membership boundary is
+    -- and no entries at all, so adding a benchmark no longer appends to a file
+    every other benchmark also appends to. An entry left behind there is fatal
+    rather than merely ignored, because a silently-unread entry is exactly the
+    failure this split has to not introduce.
+
+    Order is data too: each entry carries an `order` key (its slot in the
+    generated index), and ties break by id, so two benchmarks that pick the
+    same number are a stable ordering rather than a merge conflict.
     """
     with open(MANIFEST, "rb") as fh:
         man = tomllib.load(fh)
-    by_id, order = {}, []
-    for section in ("validation", "verification", "demo"):
-        for entry in man.get(section, []):
-            entry["_section"] = section
-            by_id[entry["id"]] = entry
-            order.append(entry["id"])
+    stale = [e.get("id", "<no id>") for s in MANIFEST_SECTIONS
+             for e in man.get(s, [])]
+    if stale:
+        raise Fatal(
+            f"{rel(MANIFEST)} still declares {len(stale)} gate "
+            f"entr{'y' if len(stale) == 1 else 'ies'} ({', '.join(stale)}); "
+            f"entries belong in the owning directory's registry fragment "
+            f"(examples/<case>/bench.toml or validation/rows/<id>.toml). "
+            f"That file holds the rules and the [set] block only")
+    by_id = {}
+    for frag in load_fragments():
+        for section in MANIFEST_SECTIONS:
+            for entry in frag.get(section, []):
+                eid = entry.get("id")
+                if not eid:
+                    raise Fatal(f"{rel(frag['_path'])}: a [[{section}]] entry "
+                                f"has no `id`")
+                if eid in by_id:
+                    raise Fatal(f"duplicate gate id {eid!r}: "
+                                f"{rel(by_id[eid]['_frag'])} and "
+                                f"{rel(frag['_path'])}")
+                if not isinstance(entry.get("order"), int):
+                    raise Fatal(f"{rel(frag['_path'])}: {eid} has no integer "
+                                f"`order` key, so its slot in the generated "
+                                f"index would depend on directory listing order")
+                entry["_section"] = section
+                entry["_frag"] = frag["_path"]
+                entry["_dir"] = frag["_dir"]
+                by_id[eid] = entry
+    if not by_id:
+        raise Fatal("no gate entries in any registry fragment -- the validation "
+                    "set cannot be empty")
+    order = sorted(by_id, key=lambda i: (by_id[i]["order"], i))
     return by_id, order
 
 
@@ -928,7 +1036,7 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
 
 
 def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
-    """Every row, ordered by validation/manifest.toml's declaration order."""
+    """Every row, ordered by the `order` key its gate entry carries."""
     rows, transcripts = [], []
     seen: dict[str, str] = {}
     for frag in frags:
@@ -938,8 +1046,8 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             if not mid:
                 raise Fatal(f"{where}: every [[row]] needs a `manifest_id`")
             if mid not in man_by_id:
-                raise Fatal(f"{where}: manifest_id {mid!r} is not an entry in "
-                            f"validation/manifest.toml")
+                raise Fatal(f"{where}: manifest_id {mid!r} is not a gate "
+                            f"entry in any registry fragment")
             if mid in seen:
                 raise Fatal(f"{where}: manifest_id {mid!r} is already claimed by "
                             f"{seen[mid]}")
@@ -950,8 +1058,8 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             # for anything genuinely missing.
             for also in row.get("covers", []):
                 if also not in man_by_id:
-                    raise Fatal(f"{where}: covers {also!r}, which is not an "
-                                f"entry in validation/manifest.toml")
+                    raise Fatal(f"{where}: covers {also!r}, which is not a "
+                                f"gate entry in any registry fragment")
                 if also in seen:
                     raise Fatal(f"{where}: covers {also!r}, already claimed by "
                                 f"{seen[also]}")
@@ -979,7 +1087,7 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             })
     missing = [m for m in man_order if m not in seen]
     if missing:
-        raise Fatal("validation/manifest.toml declares gates with no registry "
+        raise Fatal("the fragments declare gates with no registry "
                     "row, so the index would silently drop them: "
                     + ", ".join(missing))
     rows.sort(key=lambda r: r["order"])
@@ -1005,15 +1113,19 @@ def render_index(rows: list[dict]) -> str:
         "     committed result file -- its result JSON or the gate log it",
         "     wrote -- beside the band it is gated against; a fragment that",
         "     points at a missing file, path, pattern or band is a non-zero",
-        "     exit, not a row. Row order is validation/manifest.toml's",
-        "     declaration order. -->",
+        "     exit, not a row. Row order is the `order` key each gate",
+        "     entry carries in that same fragment; ties break by id. -->",
         "",
         "Status of every top-level example and gate, decided from what the code "
-        "actually checks. The declarative source of truth — references, bands, "
-        "measured values and known weaknesses — is "
-        "[`validation/manifest.toml`](../validation/manifest.toml); "
+        "actually checks. The declarative source of truth — reference, band, "
+        "measured value and known weakness — is the gate entry in the SAME "
+        "per-bench fragment this row comes from; "
+        "[`validation/manifest.toml`](../validation/manifest.toml) holds the "
+        "rules those entries are written to and no entries at all. "
         "[`validation/run.sh`](../validation/run.sh) runs the set (`smoke` by "
-        "default, `full` for the heavy, MPI and p4est gates).",
+        "default, `full` for the heavy, MPI and p4est gates) from the plan "
+        "[`validation/collect.py`](../validation/collect.py) derives from the "
+        "same fragments, so a new gate needs no edit there either.",
         "",
         "Following DIRT's split: a **validation** compares against something this "
         "repo did not produce, a **verification** is a real gate but only against "
@@ -1028,7 +1140,9 @@ def render_index(rows: list[dict]) -> str:
         "[`VERIFICATION.md`](VERIFICATION.md).",
         "",
         "Adding a benchmark means adding `examples/<case>/bench.toml` and nothing "
-        "else: no row in this file, no entry in a list in a generator. See "
+        "else: no row in this file, no entry in a shared manifest, no block in "
+        "the root `Cargo.toml`, no gate in `run.sh`. See "
+        "[`CONTRIBUTING.md`](../CONTRIBUTING.md) for the convention and "
         "[`../tools/registry.py`](../tools/registry.py) for the fragment schema "
         "and for which rows are still hand-transcribed rather than read from a "
         "committed result file.",
@@ -1058,6 +1172,100 @@ def render_index(rows: list[dict]) -> str:
 
 
 # ---------------------------------------------------------------------------
+# the second generated index: examples/VERIFICATION.md
+# ---------------------------------------------------------------------------
+#
+# VALIDATION.md is a table of gates, so it can be derived from result files.
+# VERIFICATION.md is long-form PROSE, and prose cannot be derived from a JSON.
+# So it is SPLIT rather than summarised: each write-up lives in the directory
+# that owns the evidence it is about, declares itself with a `[[doc]]` block in
+# that directory's registry fragment, and this file becomes a generated index of
+# links. Two benchmarks adding verification evidence at once then touch two
+# different files, which is the point -- the shared copy had already been
+# damaged by exactly that collision and carried TWO concatenated
+# `# dev_field_efvm ... Verification` titles when this split was made.
+
+DOC_REQUIRED = ("page", "order", "title", "summary")
+
+
+def load_docs(frags: list[dict]) -> list[dict]:
+    """Every `[[doc]]`, resolved against the fragment's own directory."""
+    docs = []
+    for frag in frags:
+        for d in frag.get("doc", []):
+            where = rel(frag["_path"])
+            for key in DOC_REQUIRED:
+                if key not in d:
+                    raise Fatal(f"{where}: a [[doc]] block is missing {key!r}")
+            if not isinstance(d["order"], int):
+                raise Fatal(f"{where}: [[doc]] {d['page']!r} has no integer "
+                            f"`order`, so its slot in the index would depend "
+                            f"on the directory listing")
+            abspath = os.path.normpath(os.path.join(frag["_base"], d["page"]))
+            if not os.path.exists(abspath):
+                raise Fatal(f"{where}: [[doc]] points at {d['page']!r}, which "
+                            f"is not in the tree ({rel(abspath)})")
+            docs.append(dict(d, _path=abspath,
+                             _link=os.path.relpath(abspath, EXAMPLES),
+                             _owner=rel(frag["_base"]), _frag=where))
+    if not docs:
+        raise Fatal("no [[doc]] block anywhere, so the generated "
+                    "examples/VERIFICATION.md would be an index of nothing")
+    seen = {}
+    for d in docs:
+        if d["_path"] in seen:
+            raise Fatal(f"{d['_frag']} and {seen[d['_path']]} both declare "
+                        f"{rel(d['_path'])}")
+        seen[d["_path"]] = d["_frag"]
+    docs.sort(key=lambda d: (d["order"], d["_link"]))
+    return docs
+
+
+def render_verify_index(docs: list[dict]) -> str:
+    lines = [
+        "# dev_field_efvm Verification",
+        "",
+        f"<!-- GENERATED FILE. Do not edit by hand: run `python3 {GENERATED_BY}`.",
+        "     This is an INDEX. Each write-up below lives in the directory that",
+        "     owns the evidence it is about and declares itself with a `[[doc]]`",
+        "     block in that directory's own registry fragment (bench.toml), so",
+        "     two benchmarks adding verification evidence at once touch two",
+        "     different files. `tools/registry.py check`, which CI runs, fails",
+        "     if this index is stale or if a declared page is not in the tree.",
+        "     Order is the `order` key each `[[doc]]` carries; ties break by",
+        "     path. -->",
+        "",
+        "Verification evidence: that the discretisation conserves what it says "
+        "it conserves, gives the same answer however the mesh is partitioned, "
+        "converges at its design order, and that the test machinery itself is "
+        "not lying about what it ran. **None of it is evidence that the CFD "
+        "physics is right** — that is [`VALIDATION.md`](VALIDATION.md). Same "
+        "split as DIRT's "
+        "([`dirt/examples/VERIFICATION.md`](https://github.com/SueHeir/dirt)).",
+        "",
+        "Each gate's own PASS/FAIL and numbers are a row in "
+        "[`VALIDATION.md`](VALIDATION.md), read out of its committed result "
+        "files at generate time. What the pages below add is the long form: "
+        "evidence tier, where the band came from, the measured residual, and "
+        "where the test is weak.",
+        "",
+        "A new benchmark does **not** append to this file. It writes its own "
+        "page in its own directory and declares it with a `[[doc]]` block in "
+        "its own `bench.toml`; see [`CONTRIBUTING.md`](../CONTRIBUTING.md).",
+        "",
+    ]
+    for d in docs:
+        lines.append(f"## [{d['title']}]({d['_link']})")
+        lines.append("")
+        lines.append(f"Owned by `{d['_owner']}/` — the directory whose code "
+                     f"and evidence it is about.")
+        lines.append("")
+        lines.append(" ".join(str(d["summary"]).split()))
+        lines.append("")
+    return LF.join(lines)
+
+
+# ---------------------------------------------------------------------------
 # commands
 # ---------------------------------------------------------------------------
 
@@ -1066,57 +1274,70 @@ def render_index(rows: list[dict]) -> str:
 # ---------------------------------------------------------------------------
 
 RUN_SH = os.path.join(REPO, "validation", "run.sh")
+CONTRIBUTING = os.path.join(REPO, "CONTRIBUTING.md")
 
+# The one-liner any prose count must quote, so a reader can re-derive it and CI
+# can check it. `grep -h` over the fragment set, because the entries no longer
+# live in one file.
+_COUNT_CMD = ("grep -h '^run_by_run_sh = false' "
+              "examples/*/bench.toml validation/rows/*.toml | wc -l")
 _COUNT_LINE = re.compile(
-    r"grep -c '\^run_by_run_sh = false' validation/manifest\.toml\s*#\s*->\s*(\d+)")
+    r"grep -h '\^run_by_run_sh = false' "
+    r"examples/\*/bench\.toml validation/rows/\*\.toml \| wc -l\s*#\s*->\s*(\d+)")
 
 
 def check_skips() -> list[str]:
     """`run_by_run_sh = false` is the one flag that can hide a gate.
 
-    Both validation/manifest.toml and validation/run.sh carry a prose paragraph
-    naming the entries run.sh does not run, and a line stating how many there
-    are. That prose went stale three times in a row -- "the ONLY entry" with
-    three flagged, then two conflicting copies claiming FOUR and two, then
-    "FIVE" one commit before bench_local_time_stepping brought the sixth -- so
-    the fourth attempt is this: the number both files state must equal the
-    number of flagged entries, and every flagged id must be named in run.sh.
-    A reader of either comment is then reading something CI re-derives.
+    The hazard this guards used to be prose going stale: both
+    validation/manifest.toml and validation/run.sh carried a paragraph naming
+    the entries run.sh does not run, and that paragraph was wrong three times
+    in a row -- "the ONLY entry" with three flagged, then two conflicting
+    copies claiming FOUR and two, then "FIVE" one commit before
+    bench_local_time_stepping brought the sixth.
+
+    Half of that hazard is now gone structurally rather than by checking:
+    run.sh no longer contains a list of gates at all, it runs the plan
+    validation/collect.py derives from the fragments, and it NAMES every
+    not-run entry in its log from that plan. It cannot omit one silently and it
+    cannot name a stale one. What is left to check is therefore:
+
+      * every flagged entry carries a machine-read `run_by_run_sh_reason`, so the
+        reason travels with the entry instead of living in a comment in a file
+        the entry no longer sits in -- and so run.sh can print it;
+      * any file that states a COUNT of flagged entries states the right one,
+        and quotes the one-liner that re-derives it.
     """
     errors = []
-    man_text = open(MANIFEST, encoding="utf-8").read()
-    flagged = []
-    current = None
-    for line in man_text.splitlines():
-        m = re.match(r'^id = "([^"]+)"', line)
-        if m:
-            current = m.group(1)
-        elif line.startswith("run_by_run_sh = false"):
-            flagged.append(current)
+    by_id, _ = load_manifest()
+    flagged = [i for i in sorted(by_id)
+               if by_id[i].get("run_by_run_sh") is False]
     actual = len(flagged)
-    if None in flagged:
-        errors.append("validation/manifest.toml has a `run_by_run_sh = false` "
-                      "before any `id =`")
-    for path in (MANIFEST, RUN_SH):
+    for mid in flagged:
+        reason = by_id[mid].get("run_by_run_sh_reason")
+        if not (isinstance(reason, str) and reason.strip()):
+            errors.append(
+                f"{rel(by_id[mid]['_frag'])}: {mid} sets "
+                f"`run_by_run_sh = false` with no `run_by_run_sh_reason` -- the "
+                f"reason a gate is not run must be data the harness can print, "
+                f"not a comment")
+    for path in (MANIFEST, RUN_SH, CONTRIBUTING):
+        if not os.path.exists(path):
+            continue
         text = open(path, encoding="utf-8").read()
         stated = _COUNT_LINE.findall(text)
         if not stated:
-            errors.append(f"{rel(path)}: no `grep -c '^run_by_run_sh = false' "
-                          f"validation/manifest.toml   # -> N` line, so its "
+            if "run_by_run_sh = false" not in text:
+                continue
+            errors.append(f"{rel(path)}: mentions `run_by_run_sh = false` but "
+                          f"carries no `{_COUNT_CMD}   # -> N` line, so its "
                           f"membership paragraph states a count nothing checks")
             continue
-        for s in set(stated):
-            if int(s) != actual:
-                errors.append(f"{rel(path)}: says {s} entries carry "
-                              f"`run_by_run_sh = false`, but "
-                              f"validation/manifest.toml has {actual} "
-                              f"({', '.join(x for x in flagged if x)})")
-    run_text = open(RUN_SH, encoding="utf-8").read()
-    for mid in flagged:
-        if mid and mid not in run_text:
-            errors.append(f"validation/run.sh never names {mid!r}, which the "
-                          f"manifest flags `run_by_run_sh = false` -- run.sh "
-                          f"must record the absence from its own side")
+        for st in set(stated):
+            if int(st) != actual:
+                errors.append(f"{rel(path)}: says {st} entries carry "
+                              f"`run_by_run_sh = false`, but the fragments "
+                              f"have {actual} ({', '.join(flagged)})")
     return errors
 
 
@@ -1139,6 +1360,11 @@ def unindexed(frags: list[dict]) -> list[tuple[str, str]]:
     hole. Both keys are required together: `indexed = false` with no reason is
     fatal, so this cannot be used to quietly park a benchmark. `check` prints
     the list on every run, which is the whole point -- the escape is loud.
+
+    A fragment that declares a `[[doc]]` and no `[[row]]` is NOT such a hole and
+    needs no escape: it appears in the OTHER generated index,
+    `examples/VERIFICATION.md`. `crates/cfd_test_harness/bench.toml` is the
+    case -- a crate that owns a verification write-up and no gate of its own.
     """
     out = []
     for frag in frags:
@@ -1152,11 +1378,12 @@ def unindexed(frags: list[dict]) -> list[tuple[str, str]]:
             # fragment" check above is satisfied, but it declares no row, so the
             # benchmark is absent from the index anyway and nothing says so.
             # That is the same silent drop by a different route.
-            if not frag.get("row"):
-                raise Fatal(f"{rel(frag['_path'])}: declares no [[row]] and "
-                            f"does not say `indexed = false` with a "
-                            f"`not_indexed_reason`, so this benchmark would be "
-                            f"absent from the index with nothing recording why")
+            if not frag.get("row") and not frag.get("doc"):
+                raise Fatal(f"{rel(frag['_path'])}: declares neither a [[row]] "
+                            f"nor a [[doc]] and does not say `indexed = false` "
+                            f"with a `not_indexed_reason`, so this benchmark "
+                            f"would be absent from BOTH generated indexes with "
+                            f"nothing recording why")
             continue
         if frag.get("row"):
             raise Fatal(f"{rel(frag['_path'])}: `indexed = false` but it also "
@@ -1171,7 +1398,7 @@ def unindexed(frags: list[dict]) -> list[tuple[str, str]]:
     return out
 
 
-def build() -> tuple[str, list, list]:
+def build() -> tuple[str, str, list, list]:
     man_by_id, man_order = load_manifest()
     frags = load_fragments()
     bench_dirs = [d for d in example_dirs() if d.startswith("bench_")]
@@ -1182,14 +1409,18 @@ def build() -> tuple[str, list, list]:
                         f"exists")
     absent = unindexed(frags)
     rows, transcripts = collect_rows(frags, man_by_id, man_order)
-    return render_index(rows), transcripts, absent
+    docs = load_docs(frags)
+    return render_index(rows), render_verify_index(docs), transcripts, absent
 
 
 def cmd_index(args) -> int:
-    text, transcripts, absent = build()
+    text, verify_text, transcripts, absent = build()
     with open(INDEX, "w", encoding="utf-8") as fh:
         fh.write(text)
     print(f"wrote {rel(INDEX)}")
+    with open(VERIFY_INDEX, "w", encoding="utf-8") as fh:
+        fh.write(verify_text)
+    print(f"wrote {rel(VERIFY_INDEX)}")
     report_unindexed(absent)
     report_transcripts(transcripts)
     if args.require_json and transcripts:
@@ -1234,13 +1465,14 @@ def report_unindexed(absent) -> None:
 
 
 def cmd_check(args) -> int:
-    text, transcripts, absent = build()
+    text, verify_text, transcripts, absent = build()
     errors = []
-    if not os.path.exists(INDEX):
-        errors.append(f"{rel(INDEX)} does not exist")
-    elif open(INDEX, encoding="utf-8").read() != text:
-        errors.append(f"{rel(INDEX)} is stale: regenerate with "
-                      f"`python3 {GENERATED_BY}`")
+    for path, want in ((INDEX, text), (VERIFY_INDEX, verify_text)):
+        if not os.path.exists(path):
+            errors.append(f"{rel(path)} does not exist")
+        elif open(path, encoding="utf-8").read() != want:
+            errors.append(f"{rel(path)} is stale: regenerate with "
+                          f"`python3 {GENERATED_BY}`")
     errors += check_skips()
     report_unindexed(absent)
     report_transcripts(transcripts)

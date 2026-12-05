@@ -694,9 +694,9 @@ python3 examples/bench_viscous_analytic/sweep.py --plot    # rewrites Sec. 1 and
 Or one case directly:
 
 ```bash
-cargo run --release --bin bench_viscous_couette -- \
+cargo run --release --example bench_viscous_couette -- \
     --mode exact --ny 256 --out /tmp/couette.json --max-seconds 120
-cargo run --release --bin bench_viscous_couette -- \
+cargo run --release --example bench_viscous_couette -- \
     --mode relax --ny 128 --tau-mult 25 --out /tmp/couette.json --max-seconds 1020
 ```
 
@@ -834,7 +834,7 @@ passed, 0 failed, 3 ignored**. That figure is from the run made right after the
 rebase onto `7666d5a` — i.e. on exactly this tree — and was **not** re-measured
 during the third ladder run, because mini-2 had 4/4 slots held by other fleet
 agents and the workspace test was dropped so the last outstanding ladder case
-could have the slot. `cargo build --release --bin bench_viscous_couette` on
+could have the slot. `cargo build --release --example bench_viscous_couette` on
 mini-2 is green (`rc=0`), which is what `--build` does and what the third run
 did re-measure,
 and `validation/run.sh`'s new line — `sweep.py --gate` over the committed JSON,

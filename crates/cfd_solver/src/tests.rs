@@ -27,7 +27,8 @@
 //! [`cfd_test_harness::serialize_mpi`] is taken as the first statement of every
 //! test here, which keeps at most one thread inside MPI and orders each MPI call
 //! after the previous one. Measured rates are in
-//! `examples/VERIFICATION.md`; `ci/mpi-thread-flake-repro.sh` is the reproducer.
+//! `crates/cfd_test_harness/VERIFICATION.md`; `ci/mpi-thread-flake-repro.sh` is
+//! the reproducer.
 //!
 //! The guard must be the first local in the test: locals drop in reverse order,
 //! so a guard bound first is released last — after the `App` and its

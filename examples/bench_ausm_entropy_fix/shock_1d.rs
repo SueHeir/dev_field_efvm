@@ -114,7 +114,7 @@
 //! # Usage
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_ausm_entropy_fix_shock1d -- \
+//! cargo run --release -p dev_field_efvm --example bench_ausm_entropy_fix_shock1d -- \
 //!     --case stationary --sound-speed eq30 --n 100 --steps 2000 \
 //!     --json out/json/stationary_eq30.json --csv out/csv/stationary_eq30.csv
 //! ```

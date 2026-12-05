@@ -331,7 +331,7 @@ Reproduce:
 
 ```sh
 # one case
-cargo run --release --bin bench_prandtl_meyer -- \
+cargo run --release --example bench_prandtl_meyer -- \
     --label m3_t20 --kind matrix --mach 3 --theta-deg 20 --nx 192 \
     --max-secs 1500 --out examples/bench_prandtl_meyer/results
 
@@ -340,7 +340,7 @@ examples/bench_prandtl_meyer/run_cases.sh
 examples/bench_prandtl_meyer/run_cases.sh m3_t20 grid_n96
 
 # pin the exact solution against Anderson's own numbers (16 tests, < 3 s)
-cargo test --bin bench_prandtl_meyer
+cargo test --example bench_prandtl_meyer
 
 # judge against the bands and regenerate every committed plot
 $BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py
@@ -572,7 +572,7 @@ actually been run against the committed evidence rather than asserted about it.
 
 | check | command | result |
 |---|---|---|
-| exact solution pinned to the book | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `mini-2` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
+| exact solution pinned to the book | `cargo test --release -p dev_field_efvm --example bench_prandtl_meyer` on `mini-2` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
 | the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics |
 | RESULTS.md is generated, not written | the same command rewrites it | **byte-identical** to the committed file |
 | every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on elizabeth-hpc | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |

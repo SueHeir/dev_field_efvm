@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "isentropic_vortex"
@@ -15,4 +17,23 @@ col2 = '''analytical (Shu vortex, declarative path)'''
 col3 = '''full'''
 evidence = "transcript"
 result = '''PASS — fitted order 0.910 (**number moved** 2026-12-05 by the exact-time landing; was 0.911, no band touched)'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "isentropic_vortex"
+order = 50          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "full"
+kind = "cargo-bin"
+example = "isentropic_vortex"
+command = "cargo run --release -p dev_field_efvm --example isentropic_vortex -- examples/isentropic_vortex/config.toml"
+tier_of_evidence = "analytical"
+reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1 exact isentropic vortex, reached through the DECLARATIVE path: domain, mean flow, vortex strength, flux scheme, integrator, the refinement sequence and the design order all come from examples/isentropic_vortex/config.toml. Same exact solution and same physics as isentropic_vortex_convergence (identical L1 at the three shared resolutions), carried one grid further to N = 320."
+checks = [
+  "L1(rho) decreases monotonically over N = 40, 80, 160, 320",
+  "fitted order in [0.8, 1.2] (config design_order 1.0 +/- order_tol 0.2)",
+]
+measured = "L1 5.024006e-3 / 2.765523e-3 / 1.466025e-3 / 7.574386e-4 (orders 0.861, 0.916, 0.953); fitted 0.910 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 / 7.577411e-4 (orders 0.858, 0.919, 0.953), fitted 0.911. The claim in `reference` that this binary reproduces isentropic_vortex_convergence's L1 to every printed digit still holds -- both moved together, which is why both were migrated. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
+weakness = "Smooth, inviscid, serial, uniform mesh, like the vortex gates above. It adds little physics over the smoke test isentropic_vortex_convergence -- the same three L1 values to every printed digit -- so what it earns beyond that test is the N = 320 point (the order is still climbing: 0.861, 0.916, 0.953) and coverage of the TOML config path itself. It has no finest-grid error bound, only the order band, so a scheme that converged at rate 1 toward a wrong answer would still pass. ~2 min, hence full mode."

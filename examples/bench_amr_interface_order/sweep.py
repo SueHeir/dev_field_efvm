@@ -92,7 +92,7 @@ def stage_build() -> int:
     env = dict(os.environ)
     env.setdefault("P4EST_PREFIX", str(pathlib.Path.home() / ".local" / "p4est-validation"))
     return sh(
-        ["cargo", "build", "--release", "-p", "dev_field_efvm", "--bin", BIN, "--features", FEATURES],
+        ["cargo", "build", "--release", "-p", "dev_field_efvm", "--example", BIN, "--features", FEATURES],
         env=env,
     )
 

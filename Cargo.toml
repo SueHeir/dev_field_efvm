@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 description = "Top-level CFD validation examples for the FIELD finite-volume tier"
 publish = false
-autoexamples = false
+autoexamples = true
 
 [workspace]
 resolver = "2"
@@ -93,7 +93,7 @@ cfd_verify = { path = "crates/cfd_verify" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
-# crates/cfd_test_harness/src/lib.rs and examples/VERIFICATION.md).
+# crates/cfd_test_harness/src/lib.rs and its VERIFICATION.md).
 cfd_test_harness = { path = "crates/cfd_test_harness" }
 
 # NOTE: the cross-substrate couplings that used to live here now live in their own
@@ -152,140 +152,130 @@ cfd_steady.workspace = true
 cfd_verify.workspace = true
 toml = "0.8"
 
-[[bin]]
-name = "bench_billig_standoff"
-path = "examples/bench_billig_standoff/main.rs"
+# ─────────────────────────────────────────────────────────────────────────────
+# Example binaries: DISCOVERED, not listed.
+#
+# `autoexamples = true` makes cargo find every `examples/<dir>/main.rs` as the
+# example target `<dir>`, so ADDING A BENCHMARK NEEDS NO EDIT HERE. That is the
+# point: on 2026-12-05 four APPROVED benchmark PRs were thrown back in ten
+# minutes because each had appended its own `[[bin]]` block to this file, and
+# the second of any pair conflicted on a list neither PR disagreed about.
+#
+# The invocation is therefore `--example <name>`, not `--bin <name>`, and the
+# built artefact is `target/release/examples/<name>`:
+#
+#     cargo run --release -p dev_field_efvm --example isentropic_vortex -- \
+#         examples/isentropic_vortex/config.toml
+#
+# `cargo build --release --workspace --all-targets` builds them all, as CI does.
+#
+# Below is a CLOSED set of 16 blocks: the ten targets auto-discovery cannot
+# express (2 whose target name differs from their directory, 8 that are a second
+# or differently-named entry point inside a directory), the three that carry
+# their own `#[test]`s, and the three whose gate needs a feature. Derive the
+# count, don't trust this sentence:
+#
+#     grep -c '^\[\[example\]\]' Cargo.toml   # -> 16
+#
+# NEW WORK MUST NOT APPEND TO IT. A new benchmark gets its own directory and a
+# `main.rs`, and a new benchmark that needs `mpi_backend` guards its own
+# `main.rs` and exits NON-ZERO without the feature, which keeps the property
+# the `required-features` blocks exist for (a gate must not exit 0 when it did
+# not run) without touching this file.
+#
+# TWO REASONS REMAIN TO EDIT THIS FILE, and both have a better answer:
+#
+#   * a benchmark that puts `#[test]`s in its own main.rs, because a cargo
+#     example defaults to `test = false`. Better: put the testable logic in a
+#     crate under crates/ and let the example drive it.
+#     ci/assert-example-tests.py makes either choice explicit by failing the
+#     build if an examples/ file carries `#[test]` and its target does not say
+#     `test = true`.
+#   * a benchmark that wants a SECOND runnable target out of one directory
+#     (auto-discovery sees only `main.rs`). Better: dispatch both arms from one
+#     `main.rs` on an argv subcommand, as bench_verification does. Eight of the
+#     blocks below exist only because their bench did not.
 
-[[bin]]
-name = "cylinder_drag_validation"
-path = "examples/cylinder_drag_validation/main.rs"
-
-[[bin]]
-name = "sphere_drag_resolved"
-path = "examples/sphere_drag_resolved/main.rs"
-
-[[bin]]
-name = "sphere_drag_validation"
-path = "examples/sphere_drag_validation/main.rs"
-
-[[bin]]
-name = "dkt_sedimentation"
-path = "examples/dkt_sedimentation/main.rs"
-
-[[bin]]
-name = "isentropic_vortex"
-path = "examples/isentropic_vortex/main.rs"
-
-[[bin]]
-name = "periodic_advected_pulse"
-path = "examples/periodic_advected_pulse/main.rs"
-
-[[bin]]
-name = "poisson_mms"
-path = "examples/poisson_mms/main.rs"
-
-[[bin]]
-name = "restart_determinism"
-path = "examples/restart_determinism/main.rs"
-# Both of this binary's gates (bitwise checkpoint replay, rank-count-invariant
-# digest) live behind `mpi_backend`; without the feature `main` is a stub that
-# prints instructions and exits 0. A validation gate that silently exits 0 when
-# mis-invoked is worse than no gate, so require the feature and let cargo refuse
-# the build instead. Matches p4est_multirank below.
-required-features = ["mpi_backend"]
-
-[[bin]]
-name = "sod_shock_tube"
-path = "examples/sod_shock_tube/main.rs"
-
-[[bin]]
+[[example]]
+# Target name differs from its directory (the gate is `blast_waves`, the
+# directory `bench_blast_waves`), so auto-discovery would name it after the
+# directory and every recorded command would change.
 name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
-[[bin]]
-name = "bench_oblique_shock"
-path = "examples/bench_oblique_shock/main.rs"
-
-[[bin]]
+[[example]]
+# Same: target `riemann_suite` in directory `bench_riemann_suite`.
 name = "riemann_suite"
 path = "examples/bench_riemann_suite/main.rs"
 
-[[bin]]
-name = "config_driven"
-path = "examples/config_driven/main.rs"
+[[example]]
+# TWO targets in ONE directory, neither of them `main.rs`: Quirk's odd-even
+# duct and the hypersonic cylinder are separate cases of one benchmark.
+name = "bench_carbuncle_quirk"
+path = "examples/bench_carbuncle/quirk_duct.rs"
 
-[[bin]]
+[[example]]
+name = "bench_carbuncle_cylinder"
+path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
+
+[[example]]
+# 16 `#[test]`s in main.rs and pm.rs. A cargo EXAMPLE defaults to
+# `test = false`, where a `[[bin]]` defaults to true, so without this line the
+# move from bin to example would have silently dropped them from
+# `cargo test --workspace`. ci/assert-example-tests.py fails the build if any
+# examples/ file carrying `#[test]` belongs to a target without it.
 name = "bench_prandtl_meyer"
 path = "examples/bench_prandtl_meyer/main.rs"
+test = true
 
-[[bin]]
+[[example]]
+# Same: 12 `#[test]`s in main.rs and oblique.rs.
+name = "bench_oblique_shock"
+path = "examples/bench_oblique_shock/main.rs"
+test = true
+
+[[example]]
+# Both of this binary's gates (bitwise checkpoint replay, rank-count-invariant
+# digest) live behind `mpi_backend`; without the feature `main` is a stub that
+# prints instructions and exits 0. A validation gate that silently exits 0 when
+# it did not run is worse than one that does not build, so cargo is told to
+# refuse the build instead.
+name = "restart_determinism"
+path = "examples/restart_determinism/main.rs"
+required-features = ["mpi_backend"]
+
+[[example]]
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
 
-[[bin]]
-name = "bench_sedov_blast"
-path = "examples/bench_sedov_blast/main.rs"
-
-[[bin]]
-name = "bench_carbuncle_quirk"
-path = "examples/bench_carbuncle/quirk_duct.rs"
-
-[[bin]]
-name = "bench_carbuncle_cylinder"
-path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
-
-[[bin]]
+[[example]]
+# Gate 2 runs the Shu vortex on a real `field_p4est::ForestMesh`, so the whole
+# binary needs the p4est-backed feature. Same argument as the two above.
 name = "bench_cfl_consistency"
 path = "examples/bench_cfl_consistency/main.rs"
-# Gate 2 runs the Shu vortex on a real `field_p4est::ForestMesh`, so the whole
-# binary needs the p4est-backed feature. Following restart_determinism and
-# p4est_multirank above: require the feature and let cargo refuse the build,
-# rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
 
-[[bin]]
-name = "bench_stokes_first"
-path = "examples/bench_stokes_first/main.rs"
-
-# Numerical-verification gates (free-stream preservation, discrete conservation,
-# MPI rank-count invariance). The AMR and multi-rank subcommands need
-# `--features mpi_backend`; the uniform-mesh ones run on the default feature set,
-# which is why this binary carries no `required-features`.
-[[bin]]
-name = "bench_verification"
-path = "examples/bench_verification/main.rs"
-
-[[bin]]
-name = "bench_local_time_stepping"
-path = "examples/bench_local_time_stepping/main.rs"
-
-[[bin]]
-name = "bench_amr_interface_order"
-path = "examples/bench_amr_interface_order/main.rs"
-# The whole benchmark is a p4est forest study, so `field_p4est` (and with it
-# `mpi_backend`) is not optional here. Without the feature `main` prints the
-# invocation and exits 2 rather than exiting 0 on a gate that never ran.
-required-features = ["mpi_backend"]
-
-[[bin]]
-name = "bench_shu_osher"
-path = "examples/bench_shu_osher/main.rs"
-
-# bench_ausm_plus_up: the AUSM+-up low-Mach vortex arm.
-[[bin]]
+[[example]]
+# TWO targets in ONE directory, neither of them `main.rs`: the AUSM+-up
+# low-Mach vortex arm and the standoff/sub-cell arm are separate cases of one
+# benchmark, same shape as bench_carbuncle below-- so auto-discovery cannot
+# name either. A bench that wants no manifest edit puts ONE entry point in
+# `main.rs` and dispatches its cases from there; see CONTRIBUTING.md.
 name = "bench_ausm_low_mach_vortex"
 path = "examples/bench_ausm_plus_up/low_mach_vortex.rs"
 
-[[bin]]
+[[example]]
 name = "bench_ausm_standoff_subcell"
 path = "examples/bench_ausm_plus_up/standoff_subcell.rs"
-# Steady planar Couette flow against the exact solution: max pointwise velocity
-# error plus the wall shear stress read out of the solver's own viscous flux.
-# Uniform structured mesh, serial, so no `required-features`.
-[[bin]]
+
+[[example]]
+# Entry point is `couette.rs`, not `main.rs` (the directory also holds
+# `common.rs`), so auto-discovery would find no target at all here.
 name = "bench_viscous_couette"
 path = "examples/bench_viscous_analytic/couette.rs"
+
+[[example]]
 # The ONE cheap gate of examples/bench_cfl_consistency/, split out of the
 # `bench_cfl_consistency` binary declared earlier in this file so it can run
 # where that one cannot. It asserts that
@@ -295,7 +285,8 @@ path = "examples/bench_viscous_analytic/couette.rs"
 # and runs in under a second on every CI push. The gate body is
 # `examples/bench_cfl_consistency/dt_agreement.rs`, shared verbatim with
 # `bench_cfl_consistency`, so the two binaries cannot disagree about it.
-[[bin]]
+# A second entry point in a directory that already has `main.rs`, so
+# auto-discovery cannot name it either.
 name = "bench_cfl_dt_agreement"
 path = "examples/bench_cfl_consistency/dt_gate.rs"
 
@@ -304,27 +295,43 @@ path = "examples/bench_cfl_consistency/dt_gate.rs"
 # `div(kappa grad T)`), on a resolution ladder, on uniform and stretched meshes.
 # No MPI, no p4est, no time integration: pure operator arithmetic, so it runs on
 # the default feature set and on the Macs.
-[[bin]]
+#
+# It arrived on `main` with a `[[bin]]` block, and its entry point IS `main.rs`,
+# so auto-discovery names it. The block survives for the one reason the closed
+# set admits: 11 `#[test]`s live in that `main.rs`, and an example defaults to
+# `test = false`, so dropping the block entirely would have deleted those tests
+# from `cargo test --workspace` silently. `ci/assert-example-tests.py` is what
+# noticed; the better fix is the one the two entries above it describe (move the
+# testable arithmetic into a crate under `crates/`), and that is this
+# benchmark's owner's call, not a structural PR's.
+[[example]]
 name = "bench_mms_viscous_operator"
 path = "examples/bench_mms_viscous_operator/main.rs"
-# Whole-domain conservation of mass, all three momenta and total energy on a
-# triply periodic decaying shear layer, at 1/2/4/8 MPI ranks. Needs real MPI but
-# NOT p4est, so it takes `mpi_uniform` rather than `mpi_backend` and therefore
-# builds and runs on the Mac minis. Without the feature `main` prints the
-# invocation and exits 2 rather than exiting 0 on a gate that never ran —
-# following `bench_amr_interface_order` above.
-[[bin]]
-name = "bench_viscous_periodic_shear"
-path = "examples/bench_viscous_periodic_shear/main.rs"
+test = true
 
 # bench_ausm_entropy_fix: AUSM+-up's interface speed of sound (Liou 2006 sec 2.3,
 # Eqs. 28-30) against the arithmetic mean Eq. (69) permits. Arms 1 and 2 are the
 # two 1-D problems of Liou's Figs. 4-6; arm 3 is a replicate of the Quirk duct
-# arm (bench_carbuncle is owned by a concurrent goal and is not touched).
-[[bin]]
+# arm.
+#
+# TWO entry points in ONE directory, neither of them `main.rs` -- the third and
+# fourth instance of the shape `bench_carbuncle` and `bench_ausm_plus_up` have,
+# and the only reason these two blocks exist. It also arrived on `main` with
+# `[[bin]]` blocks, which is the collision this restructure is about; converting
+# it to one `main.rs` that dispatches both arms on argv (as `bench_verification`
+# does) would retire both blocks, and is a FOLLOWUP for its owner because it
+# edits that benchmark's driver and its sweep.py, not the registry.
+[[example]]
 name = "bench_ausm_entropy_fix_shock1d"
 path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 
-[[bin]]
+[[example]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# `bench_viscous_periodic_shear` needed a third `[[bin]]` block on `main`, and
+# needs NO block here: its entry point is `examples/bench_viscous_periodic_shear/
+# main.rs`, which auto-discovery names, it carries no `#[test]`, and its
+# `mpi_uniform` requirement is enforced by its own `#[cfg(not(feature = ...))]
+# fn main`, which exits 2 rather than 0 when the gate did not run. That is the
+# whole convention working on a benchmark written before it existed.

@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "periodic_advected_pulse"
@@ -15,4 +17,24 @@ col2 = '''analytical (exact contact wave)'''
 col3 = '''smoke'''
 evidence = "transcript"
 result = '''PASS — order 0.790, mass drift 3.002e-14 (**numbers moved** 2026-12-05 by the exact-time landing; were 0.791 / 3.035e-14, no band touched)'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "periodic_advected_pulse"
+order = 70          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-bin"
+example = "periodic_advected_pulse"
+command = "cargo run --release -p dev_field_efvm --example periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml"
+tier_of_evidence = "analytical"
+reference = "A smooth density pulse at constant p and u is an exact Euler entropy/contact wave (LeVeque, Finite Volume Methods for Hyperbolic Problems, Cambridge 2002, DOI 10.1017/CBO9780511791253). The pulse is advected through the periodic x boundary, so the gate also exercises cfd_boundary's periodic wrap."
+checks = [
+  "L1(rho) vs the exact translated pulse decreases monotonically over N = 40, 80, 160",
+  "fitted order in [0.75, 1.25] (design 1.0 +/- 0.25, config [convergence])",
+  "max total-mass drift <= 1.0e-12 (config [conservation].mass_tol)",
+]
+measured = "fitted order 0.790; max mass drift 3.002e-14 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: fitted order 0.791, max mass drift 3.035e-14. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
+weakness = "Serial, uniform, structured mesh only: it does not exercise AMR, cross-rank periodic exchange, viscous reconstruction, or corner ghosts. Order 0.791 sits inside but low in the first-order band."

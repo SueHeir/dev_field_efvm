@@ -29,32 +29,32 @@ run() { # run <logname> <cmd...>
 : > "$OUT/exit-codes.txt"
 
 if [ "$PHASE" = cheap ]; then
-  run build cargo build --release --workspace --bins --tests
+  run build cargo build --release --workspace --all-targets
   for t in sod_exact_convergence isentropic_vortex_convergence \
            isentropic_vortex_muscl_convergence poiseuille_channel_validation; do
     run "test_$t" cargo test --release -p cfd_solver --test "$t" -- --nocapture
   done
   run bin_isentropic_vortex cargo run --release -p dev_field_efvm \
-      --bin isentropic_vortex -- examples/isentropic_vortex/config.toml
+      --example isentropic_vortex -- examples/isentropic_vortex/config.toml
   run bin_periodic_advected_pulse cargo run --release -p dev_field_efvm \
-      --bin periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml
+      --example periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml
 fi
 
 if [ "$PHASE" = blast ]; then
   BW=examples/bench_blast_waves
-  run build cargo build --release -p dev_field_efvm --bin blast_waves
+  run build cargo build --release -p dev_field_efvm --example blast_waves
   rm -rf "$BW/out"
   # The three heavy reference levels first, backgrounded, then the twelve cheap
   # ladder cases; `wait` collects every exit code.
   pids=(); names=()
   for n in 3200 6400 12800; do
-    ( cargo run --release -p dev_field_efvm --bin blast_waves -- \
+    ( cargo run --release -p dev_field_efvm --example blast_waves -- \
         "$BW/config.toml" --case muscl_rk3:$n > "$OUT/case_muscl_rk3_$n.log" 2>&1 ) &
     pids+=($!); names+=("case_muscl_rk3_$n")
   done
   for s in hllc1 muscl_rk3 rusanov1; do
     for n in 200 400 800 1600; do
-      ( cargo run --release -p dev_field_efvm --bin blast_waves -- \
+      ( cargo run --release -p dev_field_efvm --example blast_waves -- \
           "$BW/config.toml" --case $s:$n > "$OUT/case_${s}_$n.log" 2>&1 ) &
       pids+=($!); names+=("case_${s}_$n")
     done
@@ -62,7 +62,7 @@ if [ "$PHASE" = blast ]; then
   for i in "${!pids[@]}"; do
     wait "${pids[$i]}"; echo "RC ${names[$i]} = $?" | tee -a "$OUT/exit-codes.txt"
   done
-  run gate cargo run --release -p dev_field_efvm --bin blast_waves -- \
+  run gate cargo run --release -p dev_field_efvm --example blast_waves -- \
       "$BW/config.toml" --gate
   cp -R "$BW/out" "$OUT/out"
 fi

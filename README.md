@@ -47,7 +47,8 @@ partition directory maps positions to CFD owners; the runnable 3+2 test is
 - Rusanov, HLLC, and MUSCL reconstruction support.
 - Explicit Euler / SSP-RK3 stepping through FIELD schedule phases.
 - Sharp-interface ghost-cell immersed-boundary machinery for analytic bodies.
-- Top-level validation examples under `examples/<case>/`.
+- Top-level validation examples under `examples/<case>/`, each owning its own
+  gate declaration, ignore rules and index row ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 The crate split mirrors the physics responsibilities:
 
@@ -68,13 +69,58 @@ The crate split mirrors the physics responsibilities:
 ## Validated Cases
 
 These are the cases that currently deserve to be called validation, with their
-limits attached. The declarative source of truth is
-[`validation/manifest.toml`](validation/manifest.toml) — reference, pass band,
-last measured value and known weakness for every entry — and
-[`examples/VALIDATION.md`](examples/VALIDATION.md) is the index.
-[`validation/run.sh`](validation/run.sh) runs the set. Verification of the test
-machinery itself — rather than of the physics — is in
-[`examples/VERIFICATION.md`](examples/VERIFICATION.md).
+limits attached. The declarative source of truth is **per bench**: each gate is
+declared in ONE fragment owned by the directory it lives in —
+`examples/<case>/bench.toml` for an example or benchmark,
+`validation/rows/<id>.toml` for a gate that is a cargo test with no example
+directory — carrying the reference, pass band, last measured value and known
+weakness for that entry *and* the row it renders into the index.
+[`validation/manifest.toml`](validation/manifest.toml) holds the rules (the
+entry kinds, the `smoke`/`full` split, the membership boundary) and no entries;
+an entry left there is fatal, not ignored.
+
+Two readers, one declaration:
+[`tools/registry.py`](tools/registry.py) generates
+[`examples/VALIDATION.md`](examples/VALIDATION.md), reading every number a
+`bench_*` row quotes out of that benchmark's own committed result file at
+generate time rather than letting it be typed; and
+[`validation/collect.py`](validation/collect.py) builds the plan that
+[`validation/run.sh`](validation/run.sh) executes. CI asserts both: that the
+committed index is what the fragments say, and that every fragment declares
+what the harness needs.
+
+Adding a benchmark therefore touches only `examples/bench_<name>/` — see
+[CONTRIBUTING.md](CONTRIBUTING.md). Nothing is appended to a shared registry:
+not the root `Cargo.toml` (`autoexamples = true` discovers
+`examples/<dir>/main.rs` as the example target `<dir>`), not `run.sh` (it runs
+the collected plan), not the index (it is generated), not `.gitignore` (the root
+rules are generic; per-bench rules live in the bench's own file). That is a
+throughput fix with a date on it: four approved benchmark PRs were thrown back
+in ten minutes on 2026-12-05 because every bench appended to the same five
+files.
+
+Verification — of the discretisation and of the test machinery itself, rather
+than of the physics — is indexed by
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md), which is **also
+generated**. It is an index of long-form pages, and each page lives in the
+directory that owns the evidence it is about: the libtest/MPI thread-safety
+measurements in [`crates/cfd_test_harness/VERIFICATION.md`](crates/cfd_test_harness/VERIFICATION.md),
+the exact-invariant and rank-invariance gates in
+[`examples/bench_verification/VERIFICATION.md`](examples/bench_verification/VERIFICATION.md),
+the AMR-seam order study in
+[`examples/bench_amr_interface_order/VERIFICATION.md`](examples/bench_amr_interface_order/VERIFICATION.md),
+the manufactured-solution cross-validation of the viscous operator in
+[`examples/bench_mms_viscous_operator/VERIFICATION.md`](examples/bench_mms_viscous_operator/VERIFICATION.md),
+the multi-rank viscous conservation study (a declared FAIL) in
+[`examples/bench_viscous_periodic_shear/VERIFICATION.md`](examples/bench_viscous_periodic_shear/VERIFICATION.md),
+and the behaviour-preservation proof of the result-sink harvest in
+[`examples/bench_verification/VERIFICATION-harvest.md`](examples/bench_verification/VERIFICATION-harvest.md)
+— two pages in one directory, which is allowed and is the point: two files do
+not collide where two sections of one document do.
+A benchmark that adds verification evidence writes its own page and declares it
+with a `[[doc]]` block in its own `bench.toml`; it does not append to the index.
+Prose cannot be derived from a result file, which is why this one is split by
+owner rather than summarised from JSON the way `VALIDATION.md` is.
 
 Following DIRT's split, an entry is a **validation** only if it compares against
 something this repo did not produce; a check that only compares the code to
@@ -117,8 +163,9 @@ over 1000 steps on the uniform mesh and across p4est 2:1 refinement jumps,
 discrete conservation of mass/momentum/energy in a closed box for HLLC, Rusanov
 and MUSCL, and rank-count invariance of the isentropic vortex at 1/2/4 ranks —
 written up with evidence tier, pass band and weakness per entry in
-[`examples/VERIFICATION.md`](examples/VERIFICATION.md). Its first two gates are
-`smoke` and need neither MPI nor p4est.
+[`examples/bench_verification/VERIFICATION.md`](examples/bench_verification/VERIFICATION.md),
+which [`examples/VERIFICATION.md`](examples/VERIFICATION.md) indexes. Its first
+two gates are `smoke` and need neither MPI nor p4est.
 
 **Demos — not validations.** [`sod_shock_tube`](examples/sod_shock_tube/) and
 [`config_driven`](examples/config_driven/) run the end-to-end path and write
@@ -246,7 +293,25 @@ checkouts are needed (see "Pinning FIELD And GRASS" below):
 source ~/projects/.build-env
 validation/run.sh            # smoke: the fast gates, every push/PR
 validation/run.sh full       # adds the heavy, MPI and p4est gates
+
+python3 validation/collect.py plan full   # exactly what that will run, in order
+python3 validation/collect.py check       # every fragment valid, parseable by python 3.9
+python3 tools/registry.py check           # the committed index is what the fragments say
 ```
+
+`run.sh` contains no list of gates: it executes the plan `collect.py` builds
+from the per-bench fragments — and prints every gate deliberately left out of
+the plan, by name, with the reason out of its own entry — so a new gate appears
+in the set with no edit to
+the script. A single example binary runs as
+
+```bash
+cargo run --release -p dev_field_efvm --example <name> -- <args>
+```
+
+(`--example`, not `--bin`: these targets moved from `[[bin]]` to cargo example
+targets on 2026-12-05 so that adding one needs no manifest edit. The built
+artefact is `target/release/examples/<name>`.)
 
 `full` additionally needs an MPI launcher and a p4est install (`P4EST_PREFIX`
 pointing at a directory with `include/` and `lib/`). When either is missing,
@@ -779,6 +844,8 @@ invariant; revision agreement is not.**
 
 ## More Documentation
 
+- [CONTRIBUTING.md](CONTRIBUTING.md) is the one page to read before adding a
+  benchmark: what lives in your own directory, and why nothing else does.
 - [docs/README.md](docs/README.md) indexes reference material.
 - [docs/reference/conserved-variables.md](docs/reference/conserved-variables.md)
   explains the conserved state vector and how it moves through FIELD.

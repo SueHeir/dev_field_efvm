@@ -1,6 +1,6 @@
 # 2D isentropic vortex advection — spatial order-of-accuracy harness.
 #
-#   cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
+#   cargo run --release -p dev_field_efvm --example isentropic_vortex -- \
 #       examples/isentropic_vortex/config.toml
 #
 # The vortex is a smooth exact Euler solution (Shu 1998, ICASE 97-65 §4.1) that

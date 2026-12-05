@@ -318,7 +318,7 @@ The fix pulls only `out/anchor`, mirroring what `run_matrix` already did with it
 
 ```bash
 # 1. measure ONE case before anything else
-cargo run --release -p dev_field_efvm --bin riemann_suite -- \
+cargo run --release -p dev_field_efvm --example riemann_suite -- \
     examples/bench_riemann_suite/config.toml --anchor
 
 # 2. the whole matrix, gate, recompute, replot, regenerate this README
@@ -330,7 +330,7 @@ $BENCH_PYTHON examples/bench_riemann_suite/sweep.py --no-run # gate from out/ as
 $BENCH_PYTHON examples/bench_riemann_suite/sweep.py --mac --xplat  # + cross-platform check
 
 # 3. the gate alone
-cargo run --release -p dev_field_efvm --bin riemann_suite -- examples/bench_riemann_suite/config.toml --gate
+cargo run --release -p dev_field_efvm --example riemann_suite -- examples/bench_riemann_suite/config.toml --gate
 
 # 4. compare this run's scored numbers against an earlier committed run
 #    (exits non-zero on any difference; excludes host and wall clock)

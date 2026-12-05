@@ -24,7 +24,7 @@ BETA_EVERY=250
 if [ -n "${BENCH_BIN:-}" ]; then
   cmd=("$BENCH_BIN")
 else
-  cmd=(cargo run --release --quiet --bin bench_oblique_shock --)
+  cmd=(cargo run --release --quiet --example bench_oblique_shock --)
 fi
 
 echo "=== $LABEL (M=$MACH theta=$THETA nx=$NX, fixed budget $STEPS RK3 steps) ==="

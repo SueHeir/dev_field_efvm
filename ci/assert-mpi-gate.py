@@ -143,7 +143,7 @@ def main() -> int:
         print(
             "\nlibtest runs these concurrently and the stack only has MPI_THREAD_SINGLE, so\n"
             "they corrupt OpenMPI's heap on a minority of runs. See\n"
-            "crates/cfd_test_harness/src/lib.rs, examples/VERIFICATION.md, and\n"
+            "crates/cfd_test_harness/src/lib.rs, its VERIFICATION.md, and\n"
             "ci/mpi-thread-flake-repro.sh.",
             file=sys.stderr,
         )

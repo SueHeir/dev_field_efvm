@@ -332,7 +332,7 @@ def cmd_exec(args):
     print(f"[exec] host={os.environ.get('MAC_RUN_HOST', 'local')} cases={len(tags)} "
           f"jobs={jobs}", flush=True)
     build = subprocess.run(
-        ["cargo", "build", "--release", "--bin", BIN_NAME],
+        ["cargo", "build", "--release", "--example", BIN_NAME],
         cwd=REPO_ROOT,
     )
     if build.returncode != 0:

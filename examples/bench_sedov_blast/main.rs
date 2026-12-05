@@ -20,7 +20,7 @@
 //!
 //! Usage (see README.md for the matrix and the bands):
 //!
-//!   cargo run --release --bin bench_sedov_blast -- \
+//!   cargo run --release --example bench_sedov_blast -- \
 //!       --label hllc_n400 --n 400 --mesh uniform --flux hllc1 --rdep-cells 4 \
 //!       --out examples/bench_sedov_blast/out/hllc_n400.json
 

@@ -1,0 +1,8 @@
+# Rules this benchmark owns. Kept here, not in the root .gitignore, so that
+# adding or changing a benchmark touches only its own directory -- see
+# CONTRIBUTING.md. Paths are relative to this file.
+
+# Scratch output of a re-run used to verify the committed results/ reproduce.
+# Not evidence in itself; the committed sets are results/ (gated) and
+# results_linux/ (cross-platform, reported).
+results_verify/

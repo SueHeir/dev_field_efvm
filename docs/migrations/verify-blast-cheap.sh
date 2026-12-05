@@ -11,13 +11,13 @@ cd "$TREE"
 BW=examples/bench_blast_waves
 echo "LABEL: $LABEL  TREE: $TREE  HOST: $(hostname)  ARCH: $(uname -m)"
 : > "$OUT/exit-codes.txt"
-cargo build --release -p dev_field_efvm --bin blast_waves > "$OUT/build.log" 2>&1
+cargo build --release -p dev_field_efvm --example blast_waves > "$OUT/build.log" 2>&1
 echo "RC build = $?" | tee -a "$OUT/exit-codes.txt"
 rm -rf "$BW/out"
 pids=(); names=()
 for s in hllc1 muscl_rk3 rusanov1; do
   for n in 200 400 800 1600; do
-    ( cargo run --release -p dev_field_efvm --bin blast_waves -- \
+    ( cargo run --release -p dev_field_efvm --example blast_waves -- \
         "$BW/config.toml" --case $s:$n > "$OUT/case_${s}_$n.log" 2>&1 ) &
     pids+=($!); names+=("case_${s}_$n")
   done

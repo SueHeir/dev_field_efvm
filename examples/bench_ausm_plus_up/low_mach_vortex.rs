@@ -57,7 +57,7 @@
 //! sits between them, not to declare a winner.
 //!
 //! ```text
-//! cargo run --release --bin bench_ausm_low_mach_vortex -- \
+//! cargo run --release --example bench_ausm_low_mach_vortex -- \
 //!     --scheme ausm --mach 0.01 --n 80 --json out/json/ausm_m0.01_n80.json
 //! ```
 

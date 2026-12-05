@@ -2,7 +2,9 @@
 #
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
-# weakness stay in validation/manifest.toml under the `manifest_id` below.
+# weakness are the [[validation]]/[[verification]] entry at the bottom of this
+# same file, under the `manifest_id` below -- they moved out of
+# validation/manifest.toml so that adding a benchmark touches only this directory.
 
 [bench]
 name = "p4est_multirank"
@@ -15,4 +17,29 @@ col2 = '''cross-rank ghost exchange, uniform-flow preservation, global mass, clo
 col3 = '''full, needs MPI + p4est'''
 evidence = "transcript"
 result = '''PASS — 40 ghost cells, 64 C/F faces'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[verification]]
+id = "p4est_multirank"
+order = 230          # slot in the generated index; ties break by id
+# Capabilities validation/run.sh must find on the host before it may run this
+# gate. A missing one is reported as SKIPPED BY NAME and is never a pass.
+requires_caps = ["mpirun", "p4est"]
+mode = "full"
+kind = "mpi-cargo-bin"
+example = "p4est_multirank"
+features = ["mpi_backend"]
+requires = ["mpirun", "p4est via P4EST_PREFIX"]
+command = "cargo build --release -p dev_field_efvm --example p4est_multirank --features mpi_backend && mpirun -np 2 target/release/examples/p4est_multirank"
+tier_of_evidence = "self-consistency"
+reference = "None external. Exercises the real cross-rank p4est ghost layer and halo exchange."
+checks = [
+  "non-vacuity: a multi-rank run must exchange > 0 cross-rank ghost cells and must have > 0 cross-rank coarse/fine faces, else it exits non-zero",
+  "a uniform flow stays EXACTLY uniform after many steps across the partition boundary",
+  "a closed slip-wall box conserves total mass globally (summed across ranks) as a pressure pulse sloshes through the distributed mesh",
+  "the cross-rank coarse/fine refinement seam is geometrically closed",
+]
+measured = "np=2: 40 ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform PASS, global mass PASS, seam closed PASS"
+weakness = "Self-consistency only: these are partition/exchange invariants, not an accuracy claim against any external CFD result. 2 ranks on one node. Needs mpirun and a p4est install; `run.sh full` skips it, loudly, where either is missing."

@@ -76,6 +76,26 @@ jobs:
         with:
           path: dev_field_efvm
 
+      # The validation set is DECLARED PER BENCH (examples/<case>/bench.toml, or
+      # validation/rows/<id>.toml for a gate that is a cargo test with no
+      # example directory), and both shared surfaces are DERIVED from those
+      # fragments: examples/VALIDATION.md and examples/VERIFICATION.md by
+      # tools/registry.py, and the plan validation/run.sh executes by
+      # validation/collect.py. A crate may own a fragment too
+      # (crates/<name>/bench.toml), which both readers glob. `collect.py check`
+      # asserts, and exits non-zero on: validation/manifest.toml holding no
+      # entries (an entry nothing reads is worse than a merge conflict); every
+      # fragment well-formed and carrying the keys run.sh needs, including the
+      # machine-read `requires_caps` that decides a SKIP (a fragment this repo
+      # cannot read must be an error, never a silently dropped gate); and the
+      # fallback TOML parser collect.py carries for the Mac minis' python 3.9
+      # agreeing with tomllib on every committed fragment, because run.sh builds
+      # its plan with that parser on macOS. No cargo needed, so it runs first
+      # and fails in seconds.
+      - name: Check per-bench gate declarations + the python-3.9 parser
+        working-directory: dev_field_efvm
+        run: python3 validation/collect.py check
+
       - name: Install OpenMPI + p4est
         run: |
           sudo apt-get update
@@ -256,21 +276,59 @@ jobs:
               --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend \
             | python3 -I ci/assert-single-copy.py "mpi_backend graph"
 
-      # examples/VALIDATION.md is generated from one examples/<case>/bench.toml
-      # per example (tools/registry.py). This fails if the committed index is
-      # stale, if a benchmark directory has no fragment, if a manifest entry has
-      # no row, or if a fragment points at a result file, JSON path or recorded
+      # The stack runs at MPI_THREAD_SINGLE (grass_mpi bootstraps with
+      # `mpi::initialize()`, i.e. plain MPI_Init), so only one thread per process
+      # may be inside MPI. libtest runs a binary's `#[test]`s one per core, so a
+      # test binary that builds two MPI-touching things must serialise them --
+      # before the gate existed, `cfd_solver`'s 7-test lib binary died on 3 of 60
+      # runs on each of two hosts, inside PMPI_Allreduce, which is what made the
+      # "Test workspace (mpi_backend + p4est AMR tests)" step below intermittently
+      # red and every cfd goal's verification unreliable.
+      #
+      # The failure is invisible in a single CI run (it needs tens of repeats to
+      # show up), so the regression this guards against -- adding a second
+      # `#[test]` to one of the single-test p4est binaries, or a new MPI-touching
+      # test to an already-gated one -- cannot be caught by running the tests. It
+      # is a static check on purpose. See crates/cfd_test_harness/src/lib.rs and
+      # ci/mpi-thread-flake-repro.sh.
+      - name: Assert every multi-test MPI-touching test binary serialises MPI
+        working-directory: dev_field_efvm
+        run: python3 -I ci/assert-mpi-gate.py
+
+      # The example binaries are cargo EXAMPLE targets, auto-discovered from
+      # examples/<dir>/main.rs so that adding a benchmark needs no edit to the
+      # root Cargo.toml. An example defaults to `test = false` where a [[bin]]
+      # defaulted to true, so an example carrying its own #[test]s would be
+      # COMPILED by `cargo test` and never RUN -- silently, with a green result.
+      # This reads `cargo metadata` (the targets cargo actually resolved, not a
+      # second hand-kept list) and fails if any examples/ file declaring
+      # `#[test]` belongs to a target without `test = true`.
+      - name: Assert every #[test] under examples/ is in a target cargo runs
+        working-directory: dev_field_efvm
+        run: cargo metadata --format-version 1 --no-deps | python3 -I ci/assert-example-tests.py
+
+      # BOTH shared indexes are generated from the per-bench fragments
+      # (tools/registry.py): examples/VALIDATION.md, the table of gates, and
+      # examples/VERIFICATION.md, an index of the long-form write-ups each
+      # owning directory keeps. This fails if either committed index is stale,
+      # if a benchmark directory has no fragment, if a gate entry has no row, if
+      # a `run_by_run_sh = false` entry carries no reason for the harness to
+      # print, if any prose count of those entries disagrees with the fragments,
+      # if a `[[doc]]` page is not in the tree or two fragments claim the same
+      # one, or if a fragment points at a result file, JSON path or recorded
       # band that is not in the tree -- i.e. it is the check that stops a
       # measured number in that table from drifting away from its evidence
       # again. ubuntu-latest ships python 3.12, so tomllib is in the stdlib.
-      - name: Assert examples/VALIDATION.md is generated and fresh
+      - name: Assert both generated indexes are fresh
         working-directory: dev_field_efvm
         run: python3 -I tools/registry.py check
 
       # The other half of the same contract, which `check` cannot prove: a
       # fragment claiming evidence the tree does not contain must be a non-zero
-      # exit and NOT a row. Eleven negative controls, by mutation; it restores
-      # every file it touches and takes about a second.
+      # exit and NOT a row (or, for a `[[doc]]`, not a link). SEVENTEEN negative
+      # controls, by mutation; each must exit non-zero AND leave both indexes
+      # byte-identical. It restores every file it touches and takes about a
+      # second.
       - name: Assert the index generator fails loud rather than inventing a row
         working-directory: dev_field_efvm
         run: bash tools/registry_selftest.sh

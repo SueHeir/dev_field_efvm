@@ -7,7 +7,7 @@ answer is known a priori to be "nothing changed". That is what makes them sharp:
 there is no modelling error to hide a coding error behind.
 
 The written-up evidence — tier, pass band and weakness per entry — is
-[`examples/VERIFICATION.md`](../VERIFICATION.md). This file is the operating
+[`VERIFICATION.md`](VERIFICATION.md) in this directory. This file is the operating
 manual.
 
 ```bash
@@ -160,7 +160,7 @@ the scripts that regenerate it are in
 `results/*.csv` carry `gate,case,metric,value,band,status` at full `{:.17e}`
 precision; `results/vortex_np*_rank*.csv` are the raw field dumps and
 `results/rank_invariance.csv` is the cross-rank comparison. See
-[`../VERIFICATION.md`](../VERIFICATION.md) for the numbers and their reading.
+[`VERIFICATION.md`](VERIFICATION.md) for the numbers and their reading.
 
 ![Free-stream preservation](plots/freestream_preservation.png)
 

@@ -18,8 +18,8 @@ Smooth, inviscid, serial, uniform mesh. It gates reconstruction and flux wiring 
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
+cargo run --release -p dev_field_efvm --example isentropic_vortex -- \
   examples/isentropic_vortex/config.toml
 ```
 
-Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+This case's reference, band, measured value and known weakness are declared in its own `manifest.toml`, next to this README; the kinds, modes and membership rules for the set are in [`validation/manifest.toml`](../../validation/manifest.toml), and [`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every fragment.

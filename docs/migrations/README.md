@@ -74,6 +74,15 @@ removed). The scratch commits were `3ddd17470abbf9a560f73ef6215708940df3116a` (b
 local to the verification and are not pushed, because they contain two other
 agents' unlanded branches.
 
+## `per-bench-registries-2026-12-05.md`
+
+Not a patch: the record for the restructure that made a new benchmark touch only
+`examples/bench_<name>/` (per-bench manifest fragments, cargo example-target
+auto-discovery, a generated `examples/VALIDATION.md`, per-bench ignore rules).
+It carries the before/after gate evidence that the move changed no PASS/FAIL and
+no number, the two harness bugs the restructure's own runs exposed, and the one
+gate whose value differs between the two Mac minis. Read it with
+[CONTRIBUTING.md](../../CONTRIBUTING.md), which is the forward-looking version.
 
 # Verified harvests whose switch-over is a separate goal
 

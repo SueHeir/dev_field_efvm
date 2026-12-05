@@ -512,16 +512,16 @@ Three things follow, and none of them is hidden:
 # the gate (exits non-zero on any failure); ~N^3 work, the N=128 levels dominate.
 # `--out out --tag ci` is how validation/run.sh invokes it, so a re-run never
 # overwrites the committed evidence in results/ (out/ is git-ignored).
-cargo run --release --bin bench_mms_viscous_operator -- \
+cargo run --release --example bench_mms_viscous_operator -- \
     --out examples/bench_mms_viscous_operator/out --tag ci
 
 # one case, a shorter ladder, into a scratch directory
-cargo run --release --bin bench_mms_viscous_operator -- \
+cargo run --release --example bench_mms_viscous_operator -- \
     trig3d-stretched --max-n 32 --tag quick --out /tmp/x --allow-fail
 
 # the analytic reference against finite differences of itself, and the bitwise
 # identity with assemble_viscous, as ordinary unit tests
-cargo test --release --bin bench_mms_viscous_operator
+cargo test --release --example bench_mms_viscous_operator
 
 # plots + the independent NumPy recomputation of both sides
 #   $BENCH_PYTHON is ~/.venvs/bench/bin/python on elizabeth-hpc
@@ -532,11 +532,11 @@ Split across both Macs, as it was run:
 
 ```bash
 mac-run --host mini-1 --pull examples/bench_mms_viscous_operator/results -- \
-  'cargo build --release --bin bench_mms_viscous_operator && \
-   ./target/release/bench_mms_viscous_operator trig3d-uniform taylor-green-uniform --tag mac1'
+  'cargo build --release --example bench_mms_viscous_operator && \
+   ./target/release/examples/bench_mms_viscous_operator trig3d-uniform taylor-green-uniform --tag mac1'
 mac-run --host mini-2 --pull examples/bench_mms_viscous_operator/results -- \
-  'cargo build --release --bin bench_mms_viscous_operator && \
-   ./target/release/bench_mms_viscous_operator trig3d-stretched trig3d-stretched-sutherland --tag mac2'
+  'cargo build --release --example bench_mms_viscous_operator && \
+   ./target/release/examples/bench_mms_viscous_operator trig3d-stretched trig3d-stretched-sutherland --tag mac2'
 python3 examples/bench_mms_viscous_operator/merge_tags.py mac mac1 mac2
 ```
 

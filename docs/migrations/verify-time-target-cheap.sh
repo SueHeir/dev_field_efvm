@@ -30,7 +30,7 @@ run() { # run <logname> <cmd...>
   echo "RC $name = $rc"
 }
 
-run build cargo build --release --workspace --bins --tests
+run build cargo build --release --workspace --all-targets
 
 for t in sod_exact_convergence isentropic_vortex_convergence \
          isentropic_vortex_muscl_convergence; do
@@ -38,9 +38,9 @@ for t in sod_exact_convergence isentropic_vortex_convergence \
 done
 
 run bin_isentropic_vortex cargo run --release -p dev_field_efvm \
-    --bin isentropic_vortex -- examples/isentropic_vortex/config.toml
+    --example isentropic_vortex -- examples/isentropic_vortex/config.toml
 run bin_periodic_advected_pulse cargo run --release -p dev_field_efvm \
-    --bin periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml
+    --example periodic_advected_pulse -- examples/periodic_advected_pulse/config.toml
 
 # Only the new tree has these; they are the harvest's own unit tests.
 if [ -f crates/cfd_solver/tests/time_target_landing.rs ]; then

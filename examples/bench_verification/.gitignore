@@ -1,0 +1,8 @@
+# Rules this benchmark owns. Kept here, not in the root .gitignore, so that
+# adding or changing a benchmark touches only its own directory -- see
+# CONTRIBUTING.md. Paths are relative to this file.
+
+# sweep.py regenerates the per-rank isentropic-vortex field dumps (~1.4 MB) on
+# every run; only the gate CSVs, the summaries and the merged cross-rank
+# comparison are committed as evidence.
+results/vortex_np*_rank*.csv

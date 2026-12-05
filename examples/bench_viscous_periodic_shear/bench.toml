@@ -30,3 +30,10 @@ both levels. It has NO validation/manifest.toml entry, so there is no manifest \
 id for a row in examples/VALIDATION.md to claim and no row is emitted. \
 Declaring the entry (and its run.sh membership) is a follow-up on this \
 benchmark, not on the index."""
+
+# ── the long-form verification write-up this directory owns ─────────────────
+[[doc]]
+page = "VERIFICATION.md"
+order = 50
+title = "Viscous conservation on a triply periodic decaying shear layer (1/2/4/8 ranks)"
+summary = """Whole-domain conservation of mass, all three momenta and total energy on a triply periodic viscous shear layer at 1, 2, 4 and 8 MPI ranks. Exact-invariant verification whose declared result is a FAIL: 15 of 108 gated checks, all of them the energy row, which is the measured defect, plus one band-derivation failure of this benchmark's own."""

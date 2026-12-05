@@ -59,18 +59,18 @@ def run_gate() -> None:
     for cmd in (
         [
             "cargo", "run", "--release", "-p", "dev_field_efvm",
-            "--bin", "bench_cfl_dt_agreement",
+            "--example", "bench_cfl_dt_agreement",
             "--", str(DT_RESULTS.relative_to(ROOT)),
         ],
         [
             "cargo", "run", "--release", "-p", "dev_field_efvm",
-            "--features", "mpi_backend", "--bin", "bench_cfl_consistency",
+            "--features", "mpi_backend", "--example", "bench_cfl_consistency",
             "--", str(RESULTS.relative_to(ROOT)),
         ],
     ):
         run = subprocess.run(cmd, cwd=ROOT, text=True)
         if run.returncode != 0:
-            raise SystemExit(f"{cmd[cmd.index('--bin') + 1]} exited {run.returncode}")
+            raise SystemExit(f"{cmd[cmd.index('--example') + 1]} exited {run.returncode}")
 
 
 def main() -> int:

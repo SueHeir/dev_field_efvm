@@ -124,7 +124,7 @@ def stage_plan() -> int:
 # ───────────────────────────── stage: --build ─────────────────────────────────
 
 def stage_build(hosts: list[str]) -> int:
-    cmd = "cargo build --release " + " ".join(f"--bin {b}" for b in BINS)
+    cmd = "cargo build --release " + " ".join(f"--example {b}" for b in BINS)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     rcs: dict[str, int] = {}
 
@@ -154,7 +154,7 @@ def stage_build(hosts: list[str]) -> int:
 
 def stage_build_local() -> int:
     """qsub fallback: one local release build (mac-fleet rule, exit 75)."""
-    cmd = "cargo build --release " + " ".join(f"--bin {b}" for b in BINS)
+    cmd = "cargo build --release " + " ".join(f"--example {b}" for b in BINS)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log = LOG_DIR / "build_local.log"
     print(f"[build] local: {cmd}", flush=True)
@@ -179,7 +179,7 @@ def paths(c: dict) -> tuple[str, str, str]:
 
 def inner_cmd(c: dict) -> list[str]:
     jrel, _, crel = paths(c)
-    argv = ["cargo", "run", "--release", "--bin", c["bin"], "--"] + c["args"]
+    argv = ["cargo", "run", "--release", "--example", c["bin"], "--"] + c["args"]
     argv += ["--json", jrel, "--max-seconds", str(c["cap"])]
     if c["csv"]:
         argv += ["--csv", crel]

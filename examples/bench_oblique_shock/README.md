@@ -567,7 +567,7 @@ Stated plainly, and none of these is hedged by a passing band.
 python3 examples/bench_oblique_shock/size_cases.py
 
 # 1. build once per host, then run. All 11 cases take ~6 min serial.
-cargo build --release --bin bench_oblique_shock
+cargo build --release --example bench_oblique_shock
 examples/bench_oblique_shock/run_matrix.sh                  # everything
 examples/bench_oblique_shock/run_matrix.sh matrix           # one group
 examples/bench_oblique_shock/run_matrix.sh ladder detach
@@ -586,7 +586,7 @@ $BENCH_PYTHON examples/bench_oblique_shock/sweep.py   # ~/.venvs/bench/bin/pytho
 On the Macs, build once and then run the groups against that one build:
 
 ```bash
-mac-run --host mini-2 -- cargo build --release --bin bench_oblique_shock
+mac-run --host mini-2 -- cargo build --release --example bench_oblique_shock
 for g in matrix ladder detach; do
   mac-run --host mini-2 --no-sync -- "examples/bench_oblique_shock/run_matrix.sh $g" &
 done; wait

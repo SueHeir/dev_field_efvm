@@ -1,3 +1,14 @@
+# ROOT IGNORE RULES -- GENERIC ONLY.
+#
+# Nothing bench-specific belongs here. Per-benchmark rules go in the benchmark's
+# own file, examples/bench_<name>/.gitignore, so that adding a benchmark touches
+# only its own directory (see CONTRIBUTING.md). The patterns below are written
+# to make that possible, which is why the example-output rule matches the files
+# under out/ rather than the out/ directory itself: git cannot re-include a file
+# whose parent DIRECTORY is excluded, so `examples/*/out/` would silently make a
+# bench's own `!out/json/*.json` dead -- which is what it was doing to
+# examples/bench_carbuncle, whose committed per-case JSON evidence survived only
+# because it had been force-added.
 /target
 **/*.rs.bk
 .DS_Store
@@ -11,19 +22,13 @@ graphify-out/
 
 # Example/demo run artifacts. The example binaries write their VTK (and any
 # other per-case output) into `examples/<case>/out/` rather than the repo root,
-# so running the validation set never dirties the tree.
-examples/*/out/
+# so running the validation set never dirties the tree. A bench that commits
+# some of its own output as evidence re-includes it from its own .gitignore.
+examples/*/out/**
 __pycache__/
 
-# bench_prandtl_meyer: scratch output of a re-run used to verify the committed
-# results/ reproduce. Not evidence in itself; the committed sets are results/
-# (gated) and results_linux/ (cross-platform, reported).
-examples/bench_prandtl_meyer/results_verify/
-
-# bench_verification regenerates the per-rank isentropic-vortex field dumps
-# (~1.4 MB) on every sweep; only the gate CSVs, the summaries and the merged
-# cross-rank comparison are committed as evidence.
-examples/bench_verification/results/vortex_np*_rank*.csv
+# Scratch log directory some verification re-runs write at the repo ROOT. Generic
+# (it is not under examples/ and no single benchmark owns it), so it stays here.
 verify-logs/
 
 # Scratch: the Mac driver script and its logs for a re-run. Not evidence.

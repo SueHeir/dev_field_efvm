@@ -91,7 +91,7 @@ ROOT = Path(__file__).resolve().parent
 # dressed up as a measurement.
 # ---------------------------------------------------------------------------
 
-# `cargo run --release --bin sphere_drag_validation -- examples/sphere_drag_validation/config.toml`
+# `cargo run --release --example sphere_drag_validation -- examples/sphere_drag_validation/config.toml`
 #   2026-12-05, under the full Newtonian stress (mini-1, aarch64-apple-darwin,
 #   2983 s): Cd (marker, averaged over last 20%) 2.5413 vs correlation 2.6095
 #   -> 2.61% (tol 5.0%); Cd peak-to-peak over the window 2.57% (steady gate
@@ -130,7 +130,7 @@ SPHERE_INDEX = (
     "and unlike the cylinder's it had NOT gone stale)"
 )
 
-# `cargo run --release --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
+# `cargo run --release --example dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
 #   Measured 2026-12-05 twice, on both Macs, and the two agree on every
 #   printed digit: mini-2 (aarch64-apple-darwin, release, 1164 s) in the
 #   viscous-revalidation goal, and mini-1 (Apple M6, release, 1245 s, exit 0),
@@ -184,7 +184,7 @@ DKT_INDEX = (
     "(was 51.7 / 3.47 / 5.754 / 0.286 before the 2026-12-05 solver changes)"
 )
 
-# `cargo run --release --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml`
+# `cargo run --release --example cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml`
 #   2026-12-05, under the full Newtonian stress (mini-2, aarch64-apple-darwin,
 #   725 s): Cd 5.6564 vs 5.5795 -> 1.38% (tol 5.0%); ptp 0.16% (steady gate
 #   2.0%); Cl diagnostic 0.0129 (not gated). Was 5.6312 / 0.93% / 0.19% / 0.0124.
@@ -194,7 +194,7 @@ CYLINDER_INDEX = (
     "density residual 1.77 orders (reported, not gated; was 1.88 pre-stress-fix)"
 )
 
-# `cargo run --release --bin sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml`
+# `cargo run --release --example sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml`
 #   Unchanged by the viscous-stress fix: this case runs no flow solve. Re-run
 #   2026-12-05 (mini-1, 0.22 s) and reproduced every digit.
 RESOLVED_INDEX = "PASS — 0.10% / 4.3e-12 / 0.58% (unchanged by the viscous-stress fix: no flow solve)"
@@ -340,7 +340,7 @@ def main():
                  "viscous walls. Runs ~2 min, so it is a `full`-mode gate; the same "
                  "physics is covered in `smoke` by "
                  "`cargo test -p cfd_solver --test isentropic_vortex_convergence`.",
-        command="cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example isentropic_vortex -- \\\n"
                 "  examples/isentropic_vortex/config.toml",
     )
 
@@ -368,7 +368,7 @@ def main():
                  "verifies the elliptic solve and its multigrid preconditioner, not "
                  "the compressible CFD path, and not curved or non-trivial boundary "
                  "data.",
-        command="cargo run --release -p dev_field_efvm --bin poisson_mms -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example poisson_mms -- \\\n"
                 "  examples/poisson_mms/config.toml",
     )
 
@@ -458,7 +458,7 @@ def main():
                  "under the global residual that has nothing to do with "
                  "wake convergence, and this case cannot separate that "
                  "floor from the physics.",
-        command="cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example cylinder_drag_validation -- \\\n"
                 "  examples/cylinder_drag_validation/config.toml",
     )
 
@@ -495,7 +495,7 @@ def main():
                  "never calls `assemble_viscous`, it gives the viscous operator "
                  "**zero coverage**. Its immunity to the 2026-12-05 stress fix is a "
                  "statement about its coverage, not about the fix being safe.",
-        command="cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \\\n"
                 "  examples/sphere_drag_resolved/config.toml",
     )
 
@@ -543,7 +543,7 @@ def main():
                  "carries only the six axis-face slabs), so the operator is no "
                  "longer bitwise rank-count invariant. This gate runs on one rank "
                  "and cannot see that; no multi-rank Cd is established here.",
-        command="cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example sphere_drag_validation -- \\\n"
                 "  examples/sphere_drag_validation/config.toml",
     )
 
@@ -591,7 +591,7 @@ def main():
                  "sample_offset`, not from the solver's `tau . n`, so the new "
                  "stress tensor reaches the particle motion only through the "
                  "fluid field.",
-        command="cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \\\n"
                 "  examples/dkt_sedimentation/config.toml",
     )
 
@@ -630,9 +630,9 @@ def main():
                  "partition/exchange invariants, not an accuracy claim against any "
                  "external CFD result. Needs `--features mpi_backend`, an MPI "
                  "launcher, and a p4est install (`P4EST_PREFIX`).",
-        command="cargo build --release -p dev_field_efvm --bin p4est_multirank "
+        command="cargo build --release -p dev_field_efvm --example p4est_multirank "
                 "--features mpi_backend\n"
-                "mpirun -np 2 target/release/p4est_multirank",
+                "mpirun -np 2 target/release/examples/p4est_multirank",
     )
 
     bar_plot(
@@ -662,10 +662,10 @@ def main():
                  "and about reproducibility, but it says nothing about whether the "
                  "physics is right. Needs `--features mpi_backend`, which pulls "
                  "`field_p4est` and therefore a p4est install.",
-        command="cargo build --release -p dev_field_efvm --bin restart_determinism "
+        command="cargo build --release -p dev_field_efvm --example restart_determinism "
                 "--features mpi_backend\n"
-                "mpirun -np 1 target/release/restart_determinism\n"
-                "mpirun -np 2 target/release/restart_determinism",
+                "mpirun -np 1 target/release/examples/restart_determinism\n"
+                "mpirun -np 2 target/release/examples/restart_determinism",
     )
 
     # ---- DEMOS (no plot, no verdict) --------------------------------------
@@ -689,7 +689,7 @@ def main():
         "An earlier version of this README claimed that gate for this example; it "
         "did not have one.",
         image=False,
-        command="cargo run --release -p dev_field_efvm --bin sod_shock_tube",
+        command="cargo run --release -p dev_field_efvm --example sod_shock_tube",
     )
 
     write_readme(
@@ -705,7 +705,7 @@ def main():
         "There is no such comparison in this binary. The exact-Riemann gate is "
         "`cargo test -p cfd_solver --test sod_exact_convergence`.",
         image=False,
-        command="cargo run --release -p dev_field_efvm --bin config_driven -- \\\n"
+        command="cargo run --release -p dev_field_efvm --example config_driven -- \\\n"
                 "  examples/config_driven/config.toml",
     )
 

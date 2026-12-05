@@ -160,7 +160,7 @@ Run and regenerate with:
 
 ```sh
 # the gate (both modes of all three cases, one process)
-cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
+cargo run --release -p dev_field_efvm --example bench_local_time_stepping -- \
     --case all --out examples/bench_local_time_stepping/data
 
 # plots from the committed CSVs

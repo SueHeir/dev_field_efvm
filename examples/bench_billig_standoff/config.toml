@@ -7,7 +7,7 @@
 # [output]. See README "The second rung: which two Mach numbers, and why these
 # two" for why the ladder stops at three Mach numbers.
 #
-#   cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
+#   cargo run --release -p dev_field_efvm --example bench_billig_standoff -- \
 #       examples/bench_billig_standoff/config.toml
 
 [grid]

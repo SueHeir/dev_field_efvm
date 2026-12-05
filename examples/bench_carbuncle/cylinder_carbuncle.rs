@@ -84,7 +84,7 @@
 //! Run:
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_carbuncle_cylinder -- \
+//! cargo run --release -p dev_field_efvm --example bench_carbuncle_cylinder -- \
 //!     --mach 20 --cells-per-d 40 --flux hllc --out out/cyl_m20_n40_hllc
 //! ```
 

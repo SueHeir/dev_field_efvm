@@ -36,7 +36,7 @@ $BENCH_PYTHON examples/bench_shu_osher/sweep.py --run
 $BENCH_PYTHON examples/bench_shu_osher/sweep.py
 
 # the Rust gate, independently
-cargo run --release --bin bench_shu_osher -- \
+cargo run --release --example bench_shu_osher -- \
     examples/bench_shu_osher/config.toml --gate
 ```
 
@@ -87,7 +87,7 @@ by asking for N = 6400 and allowing it three seconds (verbatim transcript, re-ru
 on this commit against `main` @ `9d2bc18`):
 
 ```
-$ ./target/release/bench_shu_osher config.toml --case muscl_rk3:6400 \
+$ ./target/release/examples/bench_shu_osher config.toml --case muscl_rk3:6400 \
       --out-dir examples/bench_shu_osher/trunc_out --max-secs 3.0
 case N=6400: steps=541 t_final=0.070815 stop=wall_clock_cap wall=3.0s \
     min_rho=8.0000e-1 min_p=1.0000e0 host=Elizabeths-Mac-Mini-2.local
@@ -113,7 +113,7 @@ accident; feeding `--reduce` that directory fails loudly rather than quietly
 reducing a 4%-complete field:
 
 ```
-$ ./target/release/bench_shu_osher config.toml --reduce \
+$ ./target/release/examples/bench_shu_osher config.toml --reduce \
       --out-dir examples/bench_shu_osher/trunc_out --ref-dir /tmp/so_r
 thread 'main' panicked at examples/bench_shu_osher/main.rs:432:29:
 cannot read .../trunc_out/muscl_rk3_N12800.csv: No such file or directory

@@ -1,0 +1,15 @@
+# Per-bench ignore rules -- OWNED BY THIS DIRECTORY.
+#
+# The root .gitignore ignores everything under examples/*/out/ and says nothing
+# about any one bench; what THIS bench commits as evidence is this bench's
+# business, and it is declared here (and, for the out/ subtree itself, in
+# out/.gitignore). Keep bench-specific rules here, never in the root file.
+#
+# Committed: out/json/*.json (one self-contained JSON per case, written the
+# moment that case finished -- the gate's primary evidence, since the declared
+# result deliberately contains FAILs), plots/*.png, and README.md's table, both
+# of which sweep.py --plot regenerates from those JSONs alone.
+# Not committed: raw per-case stdout logs under out/log/.
+!out/json/
+!out/json/*.json
+out/log/

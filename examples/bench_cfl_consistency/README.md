@@ -369,7 +369,8 @@ and not by any change to this benchmark: the affected test binaries now take a
 process-wide MPI gate (`cfd_test_harness::serialize_mpi`), re-measured at 0/120
 aborts on each of two hosts against 5–8% with the gate off. The rates, the
 reproducer and the guarantee the production path relies on are recorded in
-[`examples/VERIFICATION.md`](../VERIFICATION.md).
+[`examples/VERIFICATION.md`](../VERIFICATION.md), the generated index over
+those pages.
 
 ### Independent re-run of both gates, 2026-12-05
 
@@ -460,7 +461,7 @@ argument runs it.
 
 ```sh
 cargo run --release -p dev_field_efvm \
-  --bin bench_cfl_dt_agreement -- examples/bench_cfl_consistency/results_dt.json
+  --example bench_cfl_dt_agreement -- examples/bench_cfl_consistency/results_dt.json
 ```
 
 Exit status **0** PASS, **1** FAIL (ran, outside the band), **3** INCOMPLETE (a
@@ -503,7 +504,7 @@ target — two is two.
 # from inside the worktree, on elizabeth-hpc
 ~/projects/fleet/bin/mac-run \
   --pull examples/bench_cfl_consistency/results_dt_mac.json -- \
-  'cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement \
+  'cargo run --release -p dev_field_efvm --example bench_cfl_dt_agreement \
      -- examples/bench_cfl_consistency/results_dt_mac.json'
 
 python3 -c '
@@ -525,7 +526,7 @@ p4est, and it was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
 ```sh
 export P4EST_PREFIX=$HOME/.local/p4est-validation
 cargo run --release -p dev_field_efvm --features mpi_backend \
-  --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
+  --example bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
 ```
 
 Wall time: **9 min 03 s to 14 min 56 s** on elizabeth-hpc
@@ -550,9 +551,10 @@ $BENCH_PYTHON examples/bench_cfl_consistency/sweep.py            # replot only
 $BENCH_PYTHON examples/bench_cfl_consistency/sweep.py --run      # re-run both gates first
 ```
 
-Membership, references and bands for the whole set are declared in
-[`validation/manifest.toml`](../../validation/manifest.toml);
-[`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+This case's reference, band, measured value and known weakness are declared in its own
+`manifest.toml`, next to this README; the kinds, modes and membership rules for the set
+are in [`validation/manifest.toml`](../../validation/manifest.toml), and
+[`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every fragment.
 
 ## FOLLOWUPs
 

@@ -20,8 +20,8 @@ Said the other way round, which is the way that matters: because this case never
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
+cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 ```
 
-Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+This case's reference, band, measured value and known weakness are declared in its own `manifest.toml`, next to this README; the kinds, modes and membership rules for the set are in [`validation/manifest.toml`](../../validation/manifest.toml), and [`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every fragment.

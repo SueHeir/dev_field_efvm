@@ -33,6 +33,7 @@ if command -v sha256sum >/dev/null; then sha() { sha256sum "$1" | cut -d' ' -f1;
 else sha() { shasum -a 256 "$1" | cut -d' ' -f1; }; fi
 
 INDEX=examples/VALIDATION.md
+VINDEX=examples/VERIFICATION.md
 BAK=$(mktemp -d)
 trap 'rm -rf "$BAK"' EXIT
 fails=0
@@ -44,6 +45,7 @@ $PY tools/registry.py check >"$BAK/chk.log" 2>&1
 rc=$?; echo "baseline: check exit=$rc (want 0)"
 [ $rc -eq 0 ] || { tail -20 "$BAK/chk.log"; echo "FAIL baseline"; exit 1; }
 S0=$(sha "$INDEX")
+V0=$(sha "$VINDEX")
 
 # `--require-json` must still report the rows that are not derived. If this
 # ever exits 0, every row is JSON-backed and the paragraph in registry.py's
@@ -62,7 +64,8 @@ nc() {
     cp "$BAK/keep" "$f"; fails=$((fails+1)); return
   fi
   $PY tools/registry.py "$cmd" >"$BAK/nc.log" 2>&1; rc=$?
-  [ "$(sha "$INDEX")" = "$S0" ] && same=yes || same=NO
+  if [ "$(sha "$INDEX")" = "$S0" ] && [ "$(sha "$VINDEX")" = "$V0" ]
+    then same=yes; else same=NO; fi
   if [ $rc -ne 0 ] && [ "$same" = yes ]; then
     echo "ok   [$name] exit=$rc, index untouched"
   else
@@ -81,6 +84,7 @@ nc "bench_* directory with no fragment"   examples/bench_oblique_shock/bench.tom
 # moving it away broke nothing and the control passed for no reason. Point it
 # at a file the fragment actually reads, and it has teeth again.
 nc "result JSON not in the tree"          examples/bench_oblique_shock/results/summary.json MOVE
+nc "result JSON not in the tree"          examples/bench_riemann_suite/results.json MOVE
 nc "band path absent from result JSON"    examples/bench_riemann_suite/bench.toml \
    's{band\.shock_position_cells}{band.shock_position_cells_typo}'
 nc "gated value with no recorded band"    examples/bench_oblique_shock/bench.toml \
@@ -101,28 +105,45 @@ nc "quoted literal left the write-up"     examples/bench_riemann_suite/bench.tom
 # has rotted" guard above.
 nc "indexed = false with no reason"       examples/bench_viscous_periodic_shear/bench.toml \
    's{^not_indexed_reason}{some_other_key}m'
+# `indexed = true` with no [[row]] and no [[doc]] is the hole; this fragment
+# declares a [[doc]], so the control also needs the doc gone to be a hole at all.
 nc "a fragment with no row and no escape" examples/bench_viscous_periodic_shear/bench.toml \
-   's{^indexed = false}{indexed = true}m'
+   's{^indexed = false}{indexed = true}m; s{^\[\[doc\]\]}{[[notadoc]]}m'
 
-# The membership boundary: run.sh and the manifest must agree on how many
-# entries run.sh skips by design, and that count went stale three times.
-# Both mutations below are written WITHOUT the current value in them. The
-# count control used to say `# -> 6` and the entry count has since reached 9, so
-# the mutation matched nothing and the control silently stopped testing
-# anything; replacing whatever digits are there with 0 cannot rot that way.
+# The membership boundary. run.sh no longer carries a LIST of the gates it
+# skips -- it prints them from the collected plan, so it cannot name a stale one
+# -- but three files still state the COUNT, and that count went stale three
+# times before it was gated. One control per file that states it, plus one for
+# the other half of the boundary: the reason has to travel with the entry, as
+# data run.sh can print, or run.sh has nothing to say about a gate it skipped.
+#
+# Each mutation is written WITHOUT the current count in it (it replaces whatever
+# digits are there with 0), which is main's fix for the way these three rotted:
+# a mutation naming `# -> 6` stopped matching the moment the count reached 9 and
+# the control then passed by doing nothing.
 nc "manifest understates the skip count"  validation/manifest.toml \
-   's{(validation/manifest\.toml   # -> )\d+}{${1}0}' check
-# This one rotted differently and more quietly: it renamed ONE mention, and
-# run.sh had grown a second one three lines down, so the id was still present
-# and `check` still passed. The id has to stop appearing ANYWHERE in run.sh for
-# the membership check to have something to catch, so rename every mention.
-nc "run.sh stops naming a skipped entry"  validation/run.sh \
-   's{local_time_stepping_equivalence}{local_time_stepping_NOT_NAMED_HERE}g' check
+   's{(validation/rows/\*\.toml \| wc -l   # -> )\d+}{${1}0}' check
+nc "run.sh understates the skip count"    validation/run.sh \
+   's{(validation/rows/\*\.toml \| wc -l   # -> )\d+}{${1}0}' check
+nc "CONTRIBUTING understates the count"   CONTRIBUTING.md \
+   's{(validation/rows/\*\.toml \| wc -l   # -> )\d+}{${1}0}' check
+nc "flagged entry loses its reason"       examples/bench_carbuncle/bench.toml \
+   's{^run_by_run_sh_reason = """}{unread_run_by_run_sh_reason = """}m' check
+
+# examples/VERIFICATION.md is the SECOND generated index: prose pages, one per
+# owning directory, declared by `[[doc]]`. Its two ways to go wrong are a page
+# that is not in the tree and an index that no longer matches the declarations.
+nc "declared doc page missing"            examples/bench_verification/VERIFICATION.md MOVE
+nc "doc declaration edited, index stale"  examples/bench_verification/bench.toml \
+   's{^title = "Numerical and parallel}{title = "Renamed, numerical and parallel}m' check
+nc "two fragments claim one doc page"     crates/cfd_test_harness/bench.toml \
+   's{^page = "VERIFICATION\.md"$}{page = "../../examples/bench_verification/VERIFICATION.md"}m' check
 
 $PY tools/registry.py check >/dev/null 2>&1
-rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX")"
+rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX"), verification index sha $(sha "$VINDEX")"
 [ $rc -eq 0 ] || fails=$((fails+1))
 [ "$(sha "$INDEX")" = "$S0" ] || { echo "FAIL: the tree was left modified"; fails=$((fails+1)); }
+[ "$(sha "$VINDEX")" = "$V0" ] || { echo "FAIL: the verification index was left modified"; fails=$((fails+1)); }
 
 if [ $fails -ne 0 ]; then echo "SELFTEST FAILED: $fails control(s)"; exit 1; fi
 echo "SELFTEST OK: every control exits non-zero and writes nothing"

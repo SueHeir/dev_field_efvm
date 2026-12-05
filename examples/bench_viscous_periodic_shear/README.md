@@ -10,7 +10,7 @@ step count, written down in closed form before the first run.
 
 | | |
 |---|---|
-| binary | `mpirun -np <k> target/release/bench_viscous_periodic_shear --mode {shear,leaky,predicate} ...` (needs `--features mpi_uniform`) |
+| binary | `mpirun -np <k> target/release/examples/bench_viscous_periodic_shear --mode {shear,leaky,predicate} ...` (needs `--features mpi_uniform`) |
 | driver | `$BENCH_PYTHON examples/bench_viscous_periodic_shear/sweep.py [--run]` |
 | evidence | `out/json/*.json` (one record per case), `out/gates.csv` (every verdict), `plots/*.png` (committed) |
 | rank ladder | 1, 2, 4, 8 MPI ranks, two mesh levels (`n = 32³`/400 steps and `n = 64³`/800 steps — the same physical time) |
@@ -546,10 +546,10 @@ never have tested.
 
 ```bash
 cargo build --release -p dev_field_efvm \
-    --bin bench_viscous_periodic_shear --features mpi_uniform
-./target/release/bench_viscous_periodic_shear --mode seam  --n 16 --steps 160
-./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160
-./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
+    --example bench_viscous_periodic_shear --features mpi_uniform
+./target/release/examples/bench_viscous_periodic_shear --mode seam  --n 16 --steps 160
+./target/release/examples/bench_viscous_periodic_shear --mode shear --n 16 --steps 160
+./target/release/examples/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
 ```
 
 The second prints `8.87e-08` on the energy row against a band of `5.53e-12`; the
@@ -609,13 +609,13 @@ $BENCH_PYTHON examples/bench_viscous_periodic_shear/sweep.py --run
 
 # Anywhere with MPI, by hand:
 cargo build --release -p dev_field_efvm \
-    --bin bench_viscous_periodic_shear --features mpi_uniform
-./target/release/bench_viscous_periodic_shear --mode predicate
+    --example bench_viscous_periodic_shear --features mpi_uniform
+./target/release/examples/bench_viscous_periodic_shear --mode predicate
 for k in 1 2 4 8; do
-  mpirun -np $k ./target/release/bench_viscous_periodic_shear \
+  mpirun -np $k ./target/release/examples/bench_viscous_periodic_shear \
       --mode shear --n 32 --steps 400 --probe-every 8
 done
-mpirun -np 1 ./target/release/bench_viscous_periodic_shear \
+mpirun -np 1 ./target/release/examples/bench_viscous_periodic_shear \
     --mode leaky --n 32 --steps 400
 
 # Re-derive every verdict and every plot from the committed records, no MPI:

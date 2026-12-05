@@ -50,8 +50,8 @@
 //!
 //! ```text
 //! cargo build --release -p dev_field_efvm \
-//!     --bin bench_viscous_periodic_shear --features mpi_uniform
-//! mpirun -np 4 target/release/bench_viscous_periodic_shear \
+//!     --example bench_viscous_periodic_shear --features mpi_uniform
+//! mpirun -np 4 target/release/examples/bench_viscous_periodic_shear \
 //!     --mode shear --n 32 --steps 400
 //! ```
 
@@ -63,8 +63,8 @@ fn main() {
         "bench_viscous_periodic_shear needs real MPI. It does NOT need p4est, which is why it\n\
          takes `mpi_uniform` and not `mpi_backend`:\n\
        \n  cargo build --release -p dev_field_efvm \\\n\
-         \x20     --bin bench_viscous_periodic_shear --features mpi_uniform\n\
-         \x20 mpirun -np 4 target/release/bench_viscous_periodic_shear --mode shear\n\
+         \x20     --example bench_viscous_periodic_shear --features mpi_uniform\n\
+         \x20 mpirun -np 4 target/release/examples/bench_viscous_periodic_shear --mode shear\n\
        \n\
          Exiting 2 rather than 0: a validation gate that exits 0 without running is worse than\n\
          no gate."

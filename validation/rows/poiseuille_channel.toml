@@ -9,4 +9,22 @@ col2 = '''analytical (plane Poiseuille)'''
 col3 = '''smoke'''
 evidence = "transcript"
 result = '''PASS — relative L2 7.610e-4 (tol 5e-3), wrong-mu control rejected'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this gate's own [[validation]]/[[verification]] entry below, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+
+# ── validation-set membership: the entry this gate had in
+#    validation/manifest.toml, moved here verbatim ─────────────────────────
+[[validation]]
+id = "poiseuille_channel"
+order = 30          # slot in the generated index; ties break by id
+requires_caps = []
+mode = "smoke"
+kind = "cargo-test"
+command = "cargo test -p cfd_solver --test poiseuille_channel_validation -- --nocapture"
+tier_of_evidence = "analytical"
+reference = "Analytic plane-Poiseuille parabola for the pressure-driven channel -- the closed-form check on the viscous operator."
+checks = [
+  "relative L2 of the velocity profile against the analytic parabola < 0.005",
+  "NEGATIVE CONTROL: the same profile scored against a wrong viscosity (mu = 15 instead of 10) must exceed 10x that tolerance, so the metric genuinely resolves mu",
+]
+measured = "relative L2 7.610e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS"
+weakness = "One steady, laminar, fully-developed 1-D profile. It gates the viscous term and the no-slip wall, not turbulence, entrance effects or 3-D wall geometry."

@@ -87,7 +87,7 @@ re-checked from scratch rather than taken on trust:
   **1241 of 1242 values are bit-identical**; the only difference is
   `run.wall_secs` (7.938 s vs 7.911 s). The march is deterministic and the
   committed numbers are the ones the binary produces.
-* **Unit tests: 12 passed, 0 failed** on mini-1 (`cargo test --release --bin
+* **Unit tests: 12 passed, 0 failed** on mini-1 (`cargo test --release --example
   bench_oblique_shock`), including the independent conservation-law solve and
   the two-route M₂ agreement — and 12 passed, 0 failed again on
   elizabeth-hpc (Linux x86_64), so none of the tolerances is aarch64-specific.
@@ -139,7 +139,7 @@ pre-merge one:
   pre-existing unused-dependency warnings in `crates/test_cfd/Cargo.toml` that
   came in with main.
 * **Unit tests: 12 passed, 0 failed** on mini-1 against the merged tree
-  (`cargo test --release --bin bench_oblique_shock`).
+  (`cargo test --release --example bench_oblique_shock`).
 * **`sweep.py` re-run from the committed JSON** regenerated a byte-identical
   `RESULTS.md` and exited 0 with **8/8 bands PASS**.
 

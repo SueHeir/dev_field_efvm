@@ -18,9 +18,9 @@ Self-consistency only, and only up to 2 ranks on one node. Bitwise agreement is 
 ## Run it
 
 ```bash
-cargo build --release -p dev_field_efvm --bin restart_determinism --features mpi_backend
-mpirun -np 1 target/release/restart_determinism
-mpirun -np 2 target/release/restart_determinism
+cargo build --release -p dev_field_efvm --example restart_determinism --features mpi_backend
+mpirun -np 1 target/release/examples/restart_determinism
+mpirun -np 2 target/release/examples/restart_determinism
 ```
 
-Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.
+This case's reference, band, measured value and known weakness are declared in its own `manifest.toml`, next to this README; the kinds, modes and membership rules for the set are in [`validation/manifest.toml`](../../validation/manifest.toml), and [`examples/VALIDATION.md`](../VALIDATION.md) is the index generated from every fragment.

@@ -113,7 +113,7 @@
 //! Run:
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_carbuncle_quirk -- \
+//! cargo run --release -p dev_field_efvm --example bench_carbuncle_quirk -- \
 //!     --flux hllc --steps 2000 --csv out/quirk_hllc.csv
 //! ```
 

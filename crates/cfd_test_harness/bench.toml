@@ -1,0 +1,17 @@
+# Registry fragment for crates/cfd_test_harness/ -- see tools/registry.py.
+#
+# A crate, not an example, and it declares no gate: what it owns is a long-form
+# VERIFICATION.md write-up. It has one so that the write-up lives in the
+# directory whose code it is about, and so that adding verification evidence
+# touches only that directory -- the same reason examples/VALIDATION.md and
+# examples/VERIFICATION.md are both generated rather than edited. See
+# CONTRIBUTING.md.
+
+[bench]
+name = "cfd_test_harness"
+
+[[doc]]
+page = "VERIFICATION.md"
+order = 10
+title = "Test-harness MPI thread safety"
+summary = """Measured abort rate of the real CI command on two hosts, with and without the process-wide gate in `crates/cfd_test_harness` that keeps libtest's threads from calling MPI concurrently: a few to ~15 percent of runs abort without it and 0 of 360 with it. Software/harness verification -- evidence that a green CI run means something, not evidence about the physics."""

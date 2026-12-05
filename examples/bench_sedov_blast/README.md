@@ -597,7 +597,7 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
 python3 examples/bench_sedov_blast/sedov_exact.py
 
 # one case = one process = one JSON written as it finishes
-cargo run --release --bin bench_sedov_blast -- \
+cargo run --release --example bench_sedov_blast -- \
     --label hllc_n400 --n 400 --mesh uniform --flux hllc1 --rdep-cells 4 \
     --max-secs 3600 --out examples/bench_sedov_blast/out/hllc_n400.json
 
@@ -1378,7 +1378,7 @@ the first time.
   `wall_seconds`** (0.74 s → 0.42 s and 11.96 s → 6.13 s, the Mac being less
   loaded by then). Nothing in `9d2bc18` moves this benchmark; the only
   `cfd_solver` change in it is a doc comment.
-- **Build.** `cargo build --release --bin bench_sedov_blast` on mini-2,
+- **Build.** `cargo build --release --example bench_sedov_blast` on mini-2,
   2026-12-05, Rust stable 1.100.1, 7.87 s against the shared `sccache`.
 - **Runs.** All 13 cases, `--max-secs 3600` each, **6 concurrent** on mini-2's
   12 cores, from one driver script.
