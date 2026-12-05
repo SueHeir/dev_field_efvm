@@ -110,3 +110,42 @@ named the wrong Anderson book (*Modern Compressible Flow* / *Fundamentals of
 Aerodynamics*). The gate always used *Hypersonic and High-Temperature Gas
 Dynamics*, 2nd ed., 2006, as README §3, the manifest and `oblique.rs` say; only
 this one line was wrong, and it is now fixed.
+
+## S9 — merged onto the main that moved under us, and re-checked there (2026-12-05)
+
+`origin/main` advanced six commits while this attempt ran (`cfd-efvm-stokes-first-problem`
+and `cfd-efvm-mpi-comm-test-thread-safety`), and `bench_stokes_first` appends to the
+same two shared registry files this gate does. Rather than leave two registry
+conflicts for the merge, `origin/main` was merged into this branch here and both
+conflicts resolved by **keeping both entries**, the one already on main first:
+
+* `examples/VALIDATION.md` — `bench_stokes_first` row, then `bench_oblique_shock` row.
+* `validation/manifest.toml` — the `[[validation]]` header above the conflict belongs
+  to `stokes_first`; `bench_oblique_shock` gets its own new header after it. The
+  merged manifest parses, with 17 `[[validation]]` blocks and both ids present.
+
+No other benchmark's text was reordered, reformatted or edited.
+
+The whole result was then re-verified **on the merged tree**, not on the
+pre-merge one:
+
+* **The one case was re-run end to end on mini-1** (`mac-run`, release, merged
+  tree) into `results_recheck/` and compared field by field with the committed
+  JSON: **1241 of 1242 leaf values are identical**; the only difference is
+  `run.wall_secs` (7.938 s committed vs 9.549 s on the re-run, a busy Mac). The
+  physics output is unchanged by the merge.
+* **`cargo build --release --workspace` succeeds on the merged tree** (mini-1),
+  including main's new `cfd_test_harness` crate; the only warnings are two
+  pre-existing unused-dependency warnings in `crates/test_cfd/Cargo.toml` that
+  came in with main.
+* **Unit tests: 12 passed, 0 failed** on mini-1 against the merged tree
+  (`cargo test --release --bin bench_oblique_shock`).
+* **`sweep.py` re-run from the committed JSON** regenerated a byte-identical
+  `RESULTS.md` and exited 0 with **8/8 bands PASS**.
+
+One inconsistency was found in main and deliberately **not** fixed here, because
+it is another benchmark's entry: `examples/make_validation_plots.py` regenerates
+the whole `examples/VALIDATION.md` index from a hard-coded row list, and
+`bench_stokes_first` added its row to `VALIDATION.md` only, not to the generator.
+Running the generator on today's main therefore drops that row. Reported as a
+FOLLOWUP rather than edited, per the shared-file rule.
