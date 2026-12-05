@@ -708,3 +708,14 @@ them is a band.
    withholds nothing on the gated table (worst spread 0.0321°, 7.8× inside B1)
    and fired on exactly one case in the whole run — the dx/dy ≈ 1 arm rung at
    0.672°, which was chosen to trip it, so the rule is still non-vacuous.
+
+### A determinism check the arm paid for by accident
+
+The arm's `n_y = 70` rung is, by construction, the same mesh the rule chooses for
+`matrix_m5_t20_n64` — one reached through the declared row count, the other
+through `--ny 70`. Comparing the two committed JSONs leaf by leaf: **2039 of
+2040 values identical**, the single exception being `run.wall_secs` (37.27 s
+against 40.87 s on the same host). So `--ny` reproduces the rule's own mesh
+exactly rather than approximately, the march is deterministic over ~14 000 RK3
+steps, and the 1.935e-14 residual floor is a property of that mesh and not a
+one-off.
