@@ -13,7 +13,7 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use cfd_eos::{thermal_conductivity, Eos, EosResource, IdealGas, Viscosity};
+use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_riemann::{FluxScheme, RiemannFlux};
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
 use field_core::{
@@ -691,7 +691,24 @@ pub fn assemble_viscous<M: StructuredMesh>(
     gas: &IdealGas,
     visc: &Viscosity,
 ) {
-    let cells = viscous_cell_states(mesh, &state.u, mask, gas, visc);
+    assemble_viscous_pr(mesh, state, mask, gas, visc, Prandtl::AIR);
+}
+
+/// [`assemble_viscous`] at an explicit Prandtl number.
+///
+/// The only difference is which `Pr` sets `k = cp mu / Pr` in the conduction
+/// flux; everything else, including the exact order of the face-flux
+/// differences, is shared. [`assemble_viscous`] is this function at
+/// [`Prandtl::AIR`].
+pub fn assemble_viscous_pr<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    gas: &IdealGas,
+    visc: &Viscosity,
+    pr: Prandtl,
+) {
+    let cells = viscous_cell_states_pr(mesh, &state.u, mask, gas, visc, pr);
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -776,6 +793,20 @@ pub fn viscous_cell_states<M: StructuredMesh>(
     gas: &IdealGas,
     visc: &Viscosity,
 ) -> Vec<ViscousCellState> {
+    viscous_cell_states_pr(mesh, u, mask, gas, visc, Prandtl::AIR)
+}
+
+/// [`viscous_cell_states`] at an explicit Prandtl number — the `kappa` of every
+/// returned [`ViscousCellState`] is `cp mu / Pr`. [`viscous_cell_states`] is this
+/// function at [`Prandtl::AIR`].
+pub fn viscous_cell_states_pr<M: StructuredMesh>(
+    mesh: &M,
+    u: &[ConsVar],
+    mask: Option<&SolidMask>,
+    gas: &IdealGas,
+    visc: &Viscosity,
+    pr: Prandtl,
+) -> Vec<ViscousCellState> {
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
     let coord = axis_centre_coords(mesh);
@@ -793,7 +824,7 @@ pub fn viscous_cell_states<M: StructuredMesh>(
                 vel: [p.u, p.v, p.w],
                 t: p.t,
                 mu,
-                kappa: thermal_conductivity(mu, gas.gamma, gas.r_gas),
+                kappa: thermal_conductivity_pr(mu, gas.gamma, gas.r_gas, pr),
                 grad: [[0.0; 3]; 3],
                 has_grad: false,
             }
@@ -841,18 +872,22 @@ pub fn viscous_cell_states<M: StructuredMesh>(
 /// module notes above it for the discretisation. Wide directional stencil ⇒
 /// bounded to [`StructuredMesh`]; reaches into ghost layers with `idx_raw`, so
 /// there is no `i==0` special-casing. Transport is the registered [`Viscosity`]
-/// plus ideal-gas conduction at `Pr = 0.72`.
+/// plus ideal-gas conduction at the registered [`Prandtl`] (air's 0.72 when that
+/// resource is absent, which is what this term used unconditionally before
+/// 2026-12-05).
 pub fn viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     gas: Res<IdealGas>,
     visc: Res<Viscosity>,
+    prandtl: Option<Res<Prandtl>>,
 ) {
     let gas = *gas;
     let visc = *visc;
+    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    assemble_viscous(&*mesh, &mut state, mask.as_deref(), &gas, &visc);
+    assemble_viscous_pr(&*mesh, &mut state, mask.as_deref(), &gas, &visc, pr);
 }
 
 /// The **one** inviscid signal-speed estimate used by *both* CFL paths.
@@ -922,6 +957,171 @@ pub fn inviscid_lambda(vel: Vec3, a: f64, h: [f64; 3]) -> f64 {
     (vel[0].abs() + a) / h[0] + (vel[1].abs() + a) / h[1] + (vel[2].abs() + a) / h[2]
 }
 
+/// The **one** diffusive (viscous + Fourier-conduction) rate used by *both* CFL
+/// paths and by `cfd_steady`'s local step.
+///
+/// ```text
+///                               /   1       1       1   \
+///     lambda_diff(cell) = 2 D  |  ----- + ----- + -----  |,
+///                               \  h_x^2   h_y^2   h_z^2 /
+///
+///                     mu        /  4   gamma \
+///     D           =  ----  max |  --- , ----- |
+///                     rho       \  3     Pr  /
+/// ```
+///
+/// added to [`inviscid_lambda`] to make the single `lambda` whose reciprocal is
+/// the step: `dt = cfl / lambda`. So the configured `cfl` is still "the fraction
+/// of the stability limit we take", and `cfl = 1` is still the limit, now for the
+/// viscous system and not only the inviscid one.
+///
+/// # 1. Where the `2 D sum_i 1/h_i^2` comes from
+///
+/// Forward Euler on `q_t = D q_xx` with the central second difference has
+/// amplification factor `1 - 4 (D dt / h^2) sin^2(theta/2)`, so `|G| <= 1` iff
+/// the *diffusion number* `D dt / h^2 <= 1/2`. Summing the per-axis symbols of
+/// the three-axis operator (the axes are independent in the symbol, exactly as in
+/// [`inviscid_lambda`]'s directional-Courant sum) gives
+/// `D dt sum_i 1/h_i^2 <= 1/2`, i.e. `2 D dt sum_i 1/h_i^2 <= 1`. That is the
+/// expression above with `dt = cfl / lambda_diff` and `cfl <= 1`.
+///
+/// Primary source for the bound, by equation number: Zhang, Boyd & Ling,
+/// *Direct numerical simulation of compressible interfacial multiphase flows
+/// using a mass-momentum-energy consistent volume-of-fluid method*,
+/// arXiv:**2311.08510v1** (preprint submitted to *Computers and Fluids*,
+/// 16 Nov 2023). Its **page 21, Eq. (59)** defines the diffusion number
+/// `D_n = nu_n dt / (dx)^2` for an explicitly integrated diffusion flux, and the
+/// sentence immediately after it states the bound:
+///
+/// ```text
+///     "and D_n < 1/2, 1/4, and 1/6 for diffusion equations in 1D, 2D and 3D,
+///      respectively."
+/// ```
+///
+/// Those are exactly `1/(2d)` for `d = 1, 2, 3`, which is what the sum above
+/// returns on an isotropic grid (`h_i = h`): `2 D dt d / h^2 <= 1` is
+/// `D dt / h^2 <= 1/(2d)`. The sum form is the anisotropic generalisation and is
+/// the one the code evaluates, because the meshes here are not isotropic.
+///
+/// The per-axis `h^2/nu` shape of the viscous step limit is stated independently
+/// as **Eq. (11), p. 3** of arXiv:**2204.00393v1** (Chamarthi, Bokor & Frankel,
+/// *On the Importance of High-Frequency Damping in High-Order Conservative
+/// Finite-Difference Schemes for Viscous Fluxes*), as
+/// `dt_viscous = min_{j,i} ( (1/alpha) dx_j^2 / nu , (1/alpha) dy_i^2 / nu )`,
+/// with `alpha` the scheme's damping constant; that note also records that "the
+/// viscous time step restriction is important for stable computations".
+///
+/// # 2. Why `D` is a `max` over two diffusivities, and why `gamma/Pr` is one of them
+///
+/// `D` is the largest diffusivity anywhere in the parabolic operator
+/// [`assemble_viscous`] assembles, because the bound above has to hold for every
+/// mode the operator damps:
+///
+/// * **Momentum, direction-normal (dilatational) component.** With Stokes'
+///   hypothesis the second viscosity is `lambda_v = -2/3 mu`, so
+///   `tau_xx = (lambda_v + 2 mu) u_x + lambda_v (v_y + w_z) = 4/3 mu u_x - 2/3 mu (v_y + w_z)`
+///   and the `x`-momentum equation's `d tau_xx / dx` contributes
+///   `(4/3) nu u_xx`. The diffusivity of the normal velocity component is
+///   therefore `(4/3) nu`, **not** `nu`. Primary source for the `4/3`:
+///   arXiv:2204.00393v1, **Eq. (6), p. 2** gives
+///   `tau_xx = (2/3) mu (2 u_x - v_y)`, whose 1-D reduction is written out as
+///   `tau = (4/3) mu u_x` in that note's **Eq. (13), p. 3**. The tangential
+///   components diffuse at `nu`, which is smaller, so they never set the limit.
+///
+/// * **Energy / temperature.** The conduction flux is `q = -k grad T` with
+///   `k = cp mu / Pr` (arXiv:2204.00393v1, **Eq. (7), p. 2**). The conserved
+///   variable this solver integrates is the **total energy density**
+///   [`cfd_state::ConsVar::rho_e`], and at frozen density and velocity
+///   `rho_e = rho cv T + ke`, so `-div q` drives
+///   `T_t = (k / (rho cv)) T_xx`. With `cv = cp / gamma` that diffusivity is
+///
+///   ```text
+///       k / (rho cv) = gamma k / (rho cp) = gamma nu / Pr.
+///   ```
+///
+///   The factor `gamma` is **not** optional: `k/(rho cp) = nu/Pr` is the
+///   diffusivity of the *entropy mode of the linearised system at constant
+///   pressure*, which is a different (smaller, by `gamma`) number from the
+///   diffusivity of the conserved total-energy equation the scheme actually
+///   marches. At air's `gamma = 1.4`, `Pr = 0.72`, `gamma/Pr = 1.944` against
+///   `nu/Pr = 1.389` and `4/3 = 1.333` — so conduction, not viscosity, sets the
+///   limit for air, and the `nu` this code used before 2026-12-05 was too small
+///   by **1.944x**.
+///
+/// `max(4/3, gamma/Pr)` crosses over at `Pr = 3 gamma / 4 = 1.05` for
+/// `gamma = 1.4`: every gas with `Pr < 1.05`, which is every gas this solver
+/// runs, is conduction-limited, and the limit is then linear in `1/Pr`.
+/// `examples/bench_cfl_diffusive_limit` gates that `1/Pr` scaling and the
+/// conduction-off reduction.
+///
+/// # 3. What this is *not*
+///
+/// * It is not a bound on the coupled advection–diffusion operator. `lambda_inv +
+///   lambda_diff` is the standard conservative combination — each term is the
+///   reciprocal step its own operator admits — and it is what the one-formula
+///   `dt` in this crate has always summed. A sharp joint von Neumann bound for
+///   the full discretisation is tighter in neither term and is not claimed here;
+///   `examples/bench_cfl_diffusive_limit` *measures* the actual maximum stable
+///   `cfl` by bisection instead of asserting one.
+/// * `Rk3Integrator` (Gottlieb–Shu TVD/SSP-RK3, SSP coefficient 1) inherits the
+///   forward-Euler bound at the same `dt`, so the bound above is sufficient for
+///   it; its real-axis stability interval is in fact ~25% longer than Euler's,
+///   which is visible in the bisected `cfl` and is reported, not assumed.
+/// * `mu` here is whatever [`cfd_eos::Viscosity`] returns at the cell's
+///   temperature, i.e. the same `mu` [`assemble_viscous`] uses. There is no
+///   turbulent part.
+#[inline]
+pub fn diffusive_lambda(mu: f64, rho: f64, gamma: f64, pr: Prandtl, h: [f64; 3]) -> f64 {
+    2.0 * max_diffusivity(mu, rho, gamma, pr)
+        * (1.0 / (h[0] * h[0]) + 1.0 / (h[1] * h[1]) + 1.0 / (h[2] * h[2]))
+}
+
+/// The largest diffusivity in the compressible Navier–Stokes parabolic operator,
+/// `D = (mu/rho) max(4/3, gamma/Pr)` — term 2 of [`diffusive_lambda`], split out
+/// so a gate can check the diffusivity choice without the mesh.
+///
+/// `Pr = +inf` switches conduction off and returns the momentum-only value
+/// `(4/3) mu/rho`.
+#[inline]
+pub fn max_diffusivity(mu: f64, rho: f64, gamma: f64, pr: Prandtl) -> f64 {
+    let nu = mu / rho;
+    // Dilatational (normal-component) momentum diffusivity, Stokes' hypothesis.
+    let nu_normal = 4.0 / 3.0 * nu;
+    // Conserved-total-energy diffusivity, k/(rho cv) = gamma nu / Pr.
+    let alpha_energy = gamma * nu / pr.0;
+    if alpha_energy > nu_normal {
+        alpha_energy
+    } else {
+        nu_normal
+    }
+}
+
+/// Resolve `(gamma, Pr)` for [`diffusive_lambda`] from the optionally-present
+/// transport resources.
+///
+/// When `viscous` is false the values are never read, so a missing `IdealGas` is
+/// fine and air's `Pr` is returned as a placeholder. When `viscous` is true the
+/// `IdealGas` resource is **required** — `viscous_system` already takes it as a
+/// non-optional `Res<IdealGas>`, so a viscous app cannot be missing it, and
+/// guessing `gamma` here instead of panicking would silently mis-scale the
+/// conduction limit. A missing `Prandtl` means "the repo default", which is the
+/// 0.72 `cfd_eos::thermal_conductivity` hard-coded before that resource existed.
+fn diffusive_transport_params(
+    viscous: bool,
+    gas: Option<&IdealGas>,
+    prandtl: Option<&Prandtl>,
+) -> (f64, Prandtl) {
+    let pr = prandtl.copied().unwrap_or(Prandtl::AIR);
+    if !viscous {
+        return (IdealGas::air().gamma, pr);
+    }
+    let gas = gas.expect(
+        "SolverConfig::viscous = true needs Res<IdealGas> for the Fourier conduction term of \
+         the diffusive CFL limit (add IdealGasPlugin)",
+    );
+    (gas.gamma, pr)
+}
+
 /// Per-cell **directional sizes** `[h_x, h_y, h_z]` for an arbitrary [`FvMesh`],
 /// built from the cell's own faces:
 ///
@@ -985,11 +1185,19 @@ pub fn directional_cell_sizes<M: FvMesh>(mesh: &M) -> Vec<[f64; 3]> {
 /// `Setup`: CFL timestep for a **general** (possibly unstructured / adaptive)
 /// `FvMesh`.
 ///
-/// Uses the same estimate as [`cfl_system`] — [`inviscid_lambda`] over the cell's
-/// directional sizes from [`directional_cell_sizes`] — so a forest run and a
-/// structured run at the same configured `cfl` take the same step on the same
-/// geometry. (Inviscid only; the viscous term needs structured spacing and stays
-/// on [`cfl_system`].)
+/// Uses the same estimate as [`cfl_system`] — [`inviscid_lambda`] plus, when
+/// `SolverConfig::viscous`, [`diffusive_lambda`] — over the cell's directional
+/// sizes from [`directional_cell_sizes`], so a forest run and a structured run at
+/// the same configured `cfl` take the same step on the same geometry.
+///
+/// Since 2026-12-05 that includes the **diffusive** term. It was inviscid-only
+/// before, on the argument that the viscous limit needed structured spacing; it
+/// does not — `h_i = V / S_i` is a per-axis length on any `FvMesh`, and it is the
+/// same `h_i` the inviscid term already uses. The generic path has no viscous
+/// *operator* yet (no `StructuredMesh`, so no [`viscous_system`]), so with
+/// today's plugins `config.viscous` is false here and the branch is dead; it is
+/// written anyway so that the diffusive limit cannot be the thing that is missing
+/// when a generic viscous operator lands.
 ///
 /// Before 2026-12-05 this used `3 * (|V| + a) / volume^(1/3)`, which on a cube is
 /// larger than the formula above by `3|V| - (|u|+|v|+|w|)` over the cell size and
@@ -1003,6 +1211,9 @@ pub fn cfl_generic_system<M: FvMesh>(
     eos: Res<EosResource>,
     config: Res<SolverConfig>,
     comm: Res<CommResource>,
+    visc: Option<Res<Viscosity>>,
+    gas: Option<Res<IdealGas>>,
+    prandtl: Option<Res<Prandtl>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1014,6 +1225,15 @@ pub fn cfl_generic_system<M: FvMesh>(
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
+    let (gamma, pr) = diffusive_transport_params(config.viscous, gas.as_deref(), prandtl.as_deref());
+    let visc = if config.viscous {
+        Some(*visc.as_deref().expect(
+            "SolverConfig::viscous = true needs Res<Viscosity> for the diffusive CFL limit \
+             (add IdealGasPlugin)",
+        ))
+    } else {
+        None
+    };
     let h = directional_cell_sizes(&*mesh);
     let mut lambda_max = 0.0f64;
     for (c, hc) in h.iter().enumerate() {
@@ -1024,7 +1244,15 @@ pub fn cfl_generic_system<M: FvMesh>(
         if u.rho <= 0.0 {
             continue;
         }
-        lambda_max = lambda_max.max(inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc));
+        let mut lambda = inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc);
+        if let Some(visc) = visc {
+            // Same `diffusive_lambda`, same `h_i` the inviscid term used — so a
+            // forest run and a structured run take the same viscous step on the
+            // same geometry, exactly as they already did for the inviscid one.
+            let mu = visc.mu(eos.cons_to_prim(u).t);
+            lambda += diffusive_lambda(mu, u.rho, gamma, pr, *hc);
+        }
+        lambda_max = lambda_max.max(lambda);
     }
     let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
     sstate.dt = comm.all_reduce_min_f64(dt_local);
@@ -1049,11 +1277,11 @@ pub fn update_system(
 /// `Setup`: CFL-limited global timestep. Computed once per full step (on the
 /// first substage) over owned cells, then min-reduced across ranks.
 ///
-/// Structured-only, because it is the one path that also carries the **viscous**
-/// spectral radius, which needs per-axis spacing. Its inviscid part is
-/// [`inviscid_lambda`] with `h_i = spacing(i, ..)`, the same estimate
-/// [`cfl_generic_system`] evaluates from face geometry — that is why a forest run
-/// and a structured run now take the same step on the same geometry.
+/// Structured, reading per-axis spacing straight off the mesh. Its inviscid part
+/// is [`inviscid_lambda`] and its diffusive part (when `SolverConfig::viscous`)
+/// is [`diffusive_lambda`], both with `h_i = spacing(i, ..)` — the same two
+/// estimates [`cfl_generic_system`] evaluates from face geometry, which is why a
+/// forest run and a structured run take the same step on the same geometry.
 pub fn cfl_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -1061,6 +1289,8 @@ pub fn cfl_system<M: StructuredMesh>(
     config: Res<SolverConfig>,
     comm: Res<CommResource>,
     visc: Res<Viscosity>,
+    gas: Option<Res<IdealGas>>,
+    prandtl: Option<Res<Prandtl>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1073,6 +1303,11 @@ pub fn cfl_system<M: StructuredMesh>(
 
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
+    // Transport parameters for the diffusive term. Resolved as `Option` because
+    // `cfl_system` is also wired into inviscid apps that register only
+    // `EosResource`; a viscous app always has `Res<IdealGas>` because
+    // `viscous_system` demands it.
+    let (gamma, pr) = diffusive_transport_params(config.viscous, gas.as_deref(), prandtl.as_deref());
     let [ni, nj, nk] = mesh.dims();
     let mut lambda_max = 0.0f64;
     for i in 0..ni {
@@ -1089,17 +1324,11 @@ pub fn cfl_system<M: StructuredMesh>(
                 let a = eos.sound_speed(u);
                 let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
                 if config.viscous {
-                    // Viscous spectral radius 2ν(1/dx²+1/dy²+1/dz²), ν = μ/ρ.
-                    //
-                    // The full Newtonian stress diffuses the *normal* velocity
-                    // component at (4/3)ν, not ν, so the true limit is 4/3
-                    // tighter than this estimate. Left as is deliberately: at the
-                    // default CFL = 0.4 the resulting dt is 0.067 h²/ν against a
-                    // limit of 0.125 h²/ν, ~1.9× of margin, and tightening the
-                    // estimate would move dt — and so every committed example
-                    // result — for no stability gain.
-                    let nu = visc.mu(eos.cons_to_prim(u).t) / u.rho;
-                    lambda += 2.0 * nu * (1.0 / (dx * dx) + 1.0 / (dy * dy) + 1.0 / (dz * dz));
+                    // The one diffusive rate: viscous AND Fourier conduction.
+                    // See `diffusive_lambda` for the derivation and its
+                    // primary-source equation numbers.
+                    let mu = visc.mu(eos.cons_to_prim(u).t);
+                    lambda += diffusive_lambda(mu, u.rho, gamma, pr, [dx, dy, dz]);
                 }
                 lambda_max = lambda_max.max(lambda);
             }
@@ -1167,6 +1396,11 @@ impl Plugin for IdealGasPlugin {
         // Reynolds number overrides this with `Viscosity::Constant(μ)` after adding
         // the gas plugin (add_resource replaces by type).
         app.add_resource(Viscosity::default());
+        // Default conduction strength = air's Pr = 0.72, the value
+        // `thermal_conductivity` hard-coded before this resource existed, so
+        // adding it changes no pre-existing case. Override it after the gas
+        // plugin (`add_resource` replaces by type) to run another gas.
+        app.add_resource(Prandtl::default());
     }
     fn provides(&self) -> Vec<&str> {
         vec!["eos"]
@@ -1405,8 +1639,10 @@ impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
 /// `BoundaryPlugin::<M>`.
 ///
 /// This is what lets a forest app assemble through plugins instead of hand-wiring
-/// systems. (It does **not** add the viscous terms or the structured fast path —
-/// those require `StructuredMesh` and stay on [`SolverPlugin`].)
+/// systems. (It does **not** add the viscous *operator* or the structured fast
+/// path — those require `StructuredMesh` and stay on [`SolverPlugin`]. The
+/// generic CFL it adds does carry the diffusive *limit*, so the two paths share
+/// one formula; see [`cfl_generic_system`].)
 pub struct CfdCorePlugin<M: FvMesh> {
     config: SolverConfig,
     init: Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>,
