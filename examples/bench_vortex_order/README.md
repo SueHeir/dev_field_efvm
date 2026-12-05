@@ -203,7 +203,7 @@ These are the reasons not to over-read the numbers above.
    does not cover refinement seams, cut cells, or viscous walls.
 8. **Results are aarch64/macOS.** Every number was produced on the Mac minis
    (`aarch64-apple-darwin`, Apple M6); the host of each run is recorded in
-   `out/log/`. Floating-point results can differ in the last bits from
+   `results/log/`. Floating-point results can differ in the last bits from
    x86_64/Linux, which is well inside every band here except gate 3's bitwise
    question — and gate 3's answer there is "not bitwise" on one platform, so it
    is not bitwise, full stop.

@@ -1,0 +1,6 @@
+[mac-run] host=mini-1 slot=1/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 0s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+── Gate 2: long-time dissipation, 50 crossings ──
+   CFL=0.4 held fixed at every level (so dt ∝ h)
+   muscl-mc-hllc      N=128  crossing 0: |w|_max=2.608064e0 rho_deficit=5.049651e-1 <rho s>=-1.174271e-18

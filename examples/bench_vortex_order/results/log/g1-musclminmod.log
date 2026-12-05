@@ -1,0 +1,9 @@
+[mac-run] host=mini-1 slot=5/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 0s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+── Gate 1: observed order of accuracy, 1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=10
+   muscl-minmod-hllc  N=32   steps=429     t=10.022286  L1(rho)=1.229311e-2 L2(rho)=2.951234e-2 L1(s)=6.401148e-3 L2(s)=1.795101e-2  [0.3s]
+   muscl-minmod-hllc  N=64   steps=879     t=10.007916  L1(rho)=5.158686e-3 L2(rho)=1.092169e-2 L1(s)=2.966767e-3 L2(s)=9.806074e-3  [3.0s]
+   muscl-minmod-hllc  N=128  steps=1766    t=10.000887  L1(rho)=1.609725e-3 L2(rho)=3.320777e-3 L1(s)=1.234145e-3 L2(s)=3.997735e-3  [27.7s]

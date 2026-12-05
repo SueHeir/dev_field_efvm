@@ -1,0 +1,22 @@
+[mac-run] host=mini-2 slot=1/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 0s
+HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
+── Gate 2: long-time dissipation, 50 crossings ──
+   CFL=0.4 held fixed at every level (so dt ∝ h)
+   muscl-mc-hllc      N=64   crossing 0: |w|_max=2.560878e0 rho_deficit=5.012937e-1 <rho s>=-3.131659e-18
+   muscl-mc-hllc      N=64   crossing 10  t=100.008  |w|_max=1.917600e0 (74.88% of t=0)  rho_deficit=3.519376e-1 (70.21%)  <rho s>=4.034439e-3  L1(rho)=1.1451e-2
+   muscl-mc-hllc      N=64   crossing 20  t=200.007  |w|_max=1.300428e0 (50.78% of t=0)  rho_deficit=2.388221e-1 (47.64%)  <rho s>=5.883755e-3  L1(rho)=1.7587e-2
+   muscl-mc-hllc      N=64   crossing 30  t=300.008  |w|_max=9.196875e-1 (35.91% of t=0)  rho_deficit=1.768761e-1 (35.28%)  <rho s>=6.977545e-3  L1(rho)=2.1170e-2
+   muscl-mc-hllc      N=64   crossing 40  t=400.005  |w|_max=7.062439e-1 (27.58% of t=0)  rho_deficit=1.354421e-1 (27.02%)  <rho s>=7.698263e-3  L1(rho)=2.3104e-2
+   muscl-mc-hllc      N=64   crossing 50  t=500.008  |w|_max=5.630253e-1 (21.99% of t=0)  rho_deficit=1.113547e-1 (22.21%)  <rho s>=8.162831e-3  L1(rho)=2.5834e-2
+   muscl-mc-hllc      N=64   SUMMARY crossings=50 lambda_vorticity=3.029562e-2/crossing lambda_deficit=3.008942e-2/crossing entropy_production=8.162831e-3  second_law=ok
+wrote /tmp/vx-g2-small/longtime_muscl-mc-hllc.csv
+
+longtime: PASS
+── Gate 2: long-time dissipation, 50 crossings ──
+   CFL=0.4 held fixed at every level (so dt ∝ h)
+   first-hllc         N=64   crossing 0: |w|_max=2.560878e0 rho_deficit=5.012937e-1 <rho s>=-3.131659e-18
+   first-hllc         N=64   crossing 10  t=100.007  |w|_max=3.857678e-2 (1.51% of t=0)  rho_deficit=2.692322e-2 (5.37%)  <rho s>=1.048274e-2  L1(rho)=2.8438e-2
+   first-hllc         N=64   crossing 20  t=200.003  |w|_max=2.909496e-2 (1.14% of t=0)  rho_deficit=2.582091e-2 (5.15%)  <rho s>=1.050039e-2  L1(rho)=2.8802e-2
+   first-hllc         N=64   crossing 30  t=300.011  |w|_max=2.850124e-2 (1.11% of t=0)  rho_deficit=2.567017e-2 (5.12%)  <rho s>=1.050071e-2  L1(rho)=2.8766e-2
+   first-hllc         N=64   crossing 40  t=400.001  |w|_max=2.845211e-2 (1.11% of t=0)  rho_deficit=2.553642e-2 (5.09%)  <rho s>=1.050075e-2  L1(rho)=2.8723e-2
