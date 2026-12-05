@@ -4,9 +4,9 @@
 Two uses:
 
 * ``--run`` dispatches the two cases to the Mac minis through
-  ``~/projects/fleet/bin/mac-run`` -- the gated N=400 case on one Mac and the
-  N=12800 reference on the other, concurrently -- pulls the raw CSVs back,
-  reduces them into ``reference/`` and runs the Rust gate.
+  ``~/projects/fleet/bin/mac-run``, concurrently and as ``--host auto`` so
+  they spread over whichever Macs are healthy, pulls the raw CSVs back,
+  reduces them into ``reference/`` and re-derives every gate verdict.
 * with no flags it reads the committed ``reference/`` data and re-derives every
   gate verdict and the plot, so the figure and the PASS/FAIL rebuild on any box
   with no Mac and no simulation.
@@ -192,28 +192,47 @@ def remote(n: int, cap: float) -> str:
 
 def dispatch() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = [("mini-1", cfg["run"]["n_gated"], CAP_GATED),
-            ("mini-2", cfg["run"]["n_reference"], CAP_REFERENCE)]
+    # Both cases go out as `--host auto`, not as a hard-coded mini-1/mini-2
+    # pair: the two jobs are independent, so `auto` spreads them over whichever
+    # Macs are healthy and has them share one Mac when the other is down. The
+    # earlier hard-coded version failed outright whenever mini-1 was wedged,
+    # which is a state the fleet is routinely in.
+    jobs = [(cfg["run"]["n_gated"], CAP_GATED),
+            (cfg["run"]["n_reference"], CAP_REFERENCE)]
     procs = []
-    for host, n, cap in jobs:
-        log = OUT / f"mac_{host}_N{n}.log"
-        cmd = [str(MAC_RUN), "--host", host,
+    for n, cap in jobs:
+        log = OUT / f"mac_N{n}.log"
+        cmd = [str(MAC_RUN), "--host", "auto",
                "--pull", str(OUT.relative_to(ROOT)), "--", remote(n, cap)]
-        print(f"[dispatch] {host}: N={n} cap={cap}s", flush=True)
-        procs.append((host, n, log, subprocess.Popen(
+        print(f"[dispatch] auto: N={n} cap={cap}s", flush=True)
+        procs.append((n, log, subprocess.Popen(
             cmd, cwd=ROOT, stdout=log.open("w"), stderr=subprocess.STDOUT)))
     bad = 0
-    for host, n, log, p in procs:
+    for n, log, p in procs:
         rc = p.wait()
-        print(f"[dispatch] {host} N={n} exit={rc} (log {log})", flush=True)
+        print(f"[dispatch] N={n} exit={rc} (log {log})", flush=True)
         if rc != 0:
             bad += 1
     if bad:
         return bad
-    rc = subprocess.run([str(ROOT / "target" / "release" / BIN), str(CFG), "--reduce"],
-                        cwd=ROOT).returncode
+    return reduce_()
+
+
+def reduce_() -> int:
+    """Block-average the fine case into ``reference/``.
+
+    Prefers a local release build; elizabeth-hpc usually has none, because the
+    builds go to the Macs, so fall back to reducing on a Mac. A missing local
+    binary raises ``FileNotFoundError`` rather than returning non-zero, so the
+    fallback has to catch that, not just a bad exit code.
+    """
+    local = ROOT / "target" / "release" / BIN
+    try:
+        rc = subprocess.run([str(local), str(CFG), "--reduce"], cwd=ROOT).returncode
+    except OSError as e:
+        print(f"[reduce] no local release build ({e}); reducing on a Mac", flush=True)
+        rc = 1
     if rc != 0:
-        # The local box may have no release build; reduce on a Mac instead.
         rc = subprocess.run([str(MAC_RUN), "--host", "auto",
                              "--pull", str(REF.relative_to(ROOT)), "--",
                              f"cargo build --release --bin {BIN} && "

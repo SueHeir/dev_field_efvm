@@ -11,6 +11,6 @@
   "min_rho": 8.0000003081e-1,
   "min_p": 1.0000000000e0,
   "positivity_violation": false,
-  "wall_seconds": 0.288,
-  "host": "Elizabeths-Mac-Mini.local"
+  "wall_seconds": 0.352,
+  "host": "Elizabeths-Mac-Mini-2.local"
 }

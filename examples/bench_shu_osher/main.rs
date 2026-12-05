@@ -878,13 +878,23 @@ fn main() {
     }
 
     let r = run_case(&cfg, &ex, n, max_secs);
-    write_case(&out_dir, &format!("muscl_rk3_N{n}"), n, &r, &ex, cfg.f("run.cfl"));
+    let stem = format!("muscl_rk3_N{n}");
+    // A run that did not reach t_reference writes NOTHING. G7 would catch it
+    // anyway — `stop_reason` travels in the JSON and the gate reports
+    // INCOMPLETE — but belt and braces: if the files never exist, a truncated
+    // run cannot be reduced into `reference/` or gated even by accident.
+    if r.stop_reason == "reached_t_final" {
+        write_case(&out_dir, &stem, n, &r, &ex, cfg.f("run.cfl"));
+    }
     println!(
         "case N={n}: steps={} t_final={:.6} stop={} wall={:.1}s min_rho={:.4e} min_p={:.4e} host={}",
         r.steps, r.t_final, r.stop_reason, r.wall_s, r.min_rho, r.min_p, host()
     );
     if r.stop_reason != "reached_t_final" {
-        eprintln!("INCOMPLETE: stop_reason = {} (not a PASS)", r.stop_reason);
+        eprintln!(
+            "INCOMPLETE: stop_reason = {} (not a PASS); wrote no {}.csv and no {}.json",
+            r.stop_reason, stem, stem
+        );
         std::process::exit(3);
     }
 }
