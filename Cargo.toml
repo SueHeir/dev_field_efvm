@@ -117,6 +117,10 @@ cfd_output.workspace = true
 toml = "0.8"
 
 [[bin]]
+name = "bench_billig_standoff"
+path = "examples/bench_billig_standoff/main.rs"
+
+[[bin]]
 name = "cylinder_drag_validation"
 path = "examples/cylinder_drag_validation/main.rs"
 
