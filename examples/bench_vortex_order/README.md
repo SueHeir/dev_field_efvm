@@ -6,7 +6,17 @@
 High Order Shock-Capturing Methods Using Characteristic-Based Filters*,
 **NASA/CR-208350** = RIACS Technical Report 98.11 (May 1998); published as
 *J. Comput. Phys.* **150**(1):199–238 (1999), [doi:10.1006/jcph.1998.6177](https://doi.org/10.1006/jcph.1998.6177).
-§3.1 "Isentropic Vortex Evolution", eqs. (3.1)–(3.6). Fleet lead row: `benchmarks.csv` **V05**.
+§3.1 "Isentropic Vortex Evolution", eqs. (3.1)–(3.7).
+
+**Fleet lead row:** `benchmarks.csv` **V05** — *"Isentropic vortex convergence |
+2-D Euler smooth | Observed order of accuracy (target ~2) | Standard isentropic
+vortex, periodic | Yee1999 | exact solution | T0 | Also run across p4est AMR
+levels and MPI partitions"*. Of that row's two extensions, the **MPI-partition**
+half is gate 3 here; the **p4est AMR** half is deliberately *not* — it is
+[`bench_amr_interface_order`](../bench_amr_interface_order/README.md) and
+`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`, which already own it,
+and which this benchmark must not duplicate. The row is a lead only: every
+constant below comes from the primary source, and §1 says which sentence of it.
 
 ![gate 1: convergence](plots/order_convergence.png)
 ![gate 2: long-time dissipation](plots/longtime_dissipation.png)
