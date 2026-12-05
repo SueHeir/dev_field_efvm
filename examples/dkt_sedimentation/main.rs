@@ -44,7 +44,7 @@ use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
 use cfd_ibm::{
     compute_marker_loadings_per_body, GhostCellIbmPlugin, IbmGhostCells, IbmGhostInfo, IbmMarker,
-    IbmMarkers, MaskConsts,
+    IbmMarkers, MaskConsts, TractionSample,
 };
 use cfd_output::bench::{host_name, RunGuard};
 use cfd_output::status;
@@ -331,9 +331,13 @@ fn contact_forces(discs: &[Disc], p: &FsiParams) -> ([f64; 2], [f64; 2]) {
 }
 
 /// `Output` (gated to a completed RK step): the resolved-FSI hand-back. Integrate
-/// each disc under (fluid marker load + torque) + reduced-gravity buoyant weight
-/// + soft-sphere contact, using the just-completed field. Advances by the full
+/// each disc under (fluid marker load + torque), reduced-gravity buoyant weight
+/// and soft-sphere contact, using the just-completed field. Advances by the full
 /// step `dt` and records the DKT trace.
+///
+/// The nine parameters are the resources the GRASS scheduler injects by type, so
+/// they cannot be grouped into one struct the way a plain helper's would be.
+#[allow(clippy::too_many_arguments)]
 fn fsi_step_system(
     mesh: Res<UniformMesh>,
     reg: Res<FieldRegistry>,
@@ -362,8 +366,15 @@ fn fsi_step_system(
         .iter()
         .map(|d| [d.center[0], d.center[1], 0.0])
         .collect();
-    let loads =
-        compute_marker_loadings_per_body(&*mesh, &state, &mask, eos, &markers, dx, *visc, &centers);
+    let sample = TractionSample {
+        mesh: &*mesh,
+        state: &state,
+        mask: &mask,
+        eos,
+        sample_offset: dx,
+        visc: *visc,
+    };
+    let loads = compute_marker_loadings_per_body(sample, &markers, &centers);
     let (fc0, fc1) = contact_forces(&discs.0, &params);
     let contact = [fc0, fc1];
 

@@ -51,8 +51,24 @@ pub struct RiemannFluxResource(pub Arc<dyn RiemannFlux>);
 pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 
 /// Static solver settings. Deserializable from a `[solver]` config section.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+///
+/// Every field here is read by [`SolverPlugin`] (or [`CfdCorePlugin`]) — that is
+/// the contract, and `deny_unknown_fields` is what keeps it true from the config
+/// side: a `[solver]` key this struct does not have is a hard error, not a
+/// silently ignored request.
+///
+/// **Reconstruction order is not a field here, deliberately.** Spatial order is
+/// selected by *which flux plugin* you add — [`FluxPlugin`] / [`FastFluxPlugin`]
+/// for the 1st-order piecewise-constant sweep, [`MusclPlugin`] for 2nd-order
+/// MUSCL — because that choice also carries the Riemann solver and the slope
+/// limiter, which a `bool` cannot express, and because exactly one plugin may
+/// register a system in `MeshScheduleSet::Flux` (two would both *accumulate*
+/// into the same RHS and double the flux divergence). A `muscl: bool` field used
+/// to sit here, written by 15 call sites and read by none; it is gone rather
+/// than wired, so `muscl = true` in a TOML now fails loudly instead of quietly
+/// running 1st order. See `tests::muscl_is_a_plugin_choice_not_a_config_field`.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct SolverConfig {
     /// CFL number (used when `fixed_dt` is `None`).
     pub cfl: f64,
@@ -61,14 +77,11 @@ pub struct SolverConfig {
     /// Add the viscous (Navier–Stokes) terms. Bounds the solver to a
     /// `StructuredMesh` and tightens the CFL with the viscous spectral radius.
     pub viscous: bool,
-    /// Use 2nd-order MUSCL reconstruction (minmod-limited slopes) instead of the
-    /// 1st-order flux. Bounds the inviscid sweep to a `CartesianMesh`.
-    pub muscl: bool,
 }
 
 impl Default for SolverConfig {
     fn default() -> Self {
-        Self { cfl: 0.4, fixed_dt: None, viscous: false, muscl: false }
+        Self { cfl: 0.4, fixed_dt: None, viscous: false }
     }
 }
 

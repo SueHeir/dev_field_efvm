@@ -199,6 +199,11 @@ struct MovieOpts {
     dt: f64,
 }
 
+// `!(x > 0.0)` below is deliberate and must not be rewritten as `x <= 0.0`:
+// every comparison against NaN is false, so the negated form is what makes a NaN
+// density or pressure count as a positivity violation. clippy's suggested
+// `partial_cmp` rewrite would be equivalent but far less readable in a tripwire.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -> CaseResult {
     let gamma = cfg.f("problem.gamma");
     let r_gas = cfg.f("problem.r_gas");
@@ -273,7 +278,6 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme == Scheme::MusclRk3,
     }))
     // The exact-time landing and the snapshot bookkeeping this file used to
     // open-code are now `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`.
@@ -375,7 +379,6 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
             cfl,
             fixed_dt: Some(dt_cfl),
             viscous: false,
-            muscl: scheme == Scheme::MusclRk3,
         });
         for _ in 0..n_sub {
             app.run();

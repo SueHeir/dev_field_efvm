@@ -114,7 +114,6 @@ fn sod_conserves_mass_and_evolves() {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
     app.prepare();
 
@@ -198,7 +197,6 @@ fn closed_box_conserves_mass_under_slip_walls() {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
     app.prepare();
 
@@ -253,7 +251,6 @@ fn fast_path_matches_generic() {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }));
         if fast {
             app.add_plugins(FastFluxPlugin::new(Rusanov));
@@ -318,7 +315,6 @@ fn viscous_operator_matches_laplacian() {
                 cfl: 0.3,
                 fixed_dt: None,
                 viscous,
-                muscl: false,
             }));
         app.prepare();
         let cell = {
@@ -354,4 +350,123 @@ fn viscous_operator_matches_laplacian() {
         (viscous_contribution - expected).abs() / expected.abs() < 1e-4,
         "viscous operator gave {viscous_contribution}, expected μ·2a = {expected}",
     );
+}
+
+// ─── The MUSCL / SolverConfig contract ───────────────────────────────────────
+//
+// `SolverConfig` once carried a `muscl: bool`, documented as selecting 2nd-order
+// MUSCL reconstruction. It was written by 15 call sites and read by none, so a
+// config-driven run asking for MUSCL got 1st order and no warning. The flag is
+// gone rather than wired, because the real selector — which flux plugin is added
+// — already carries strictly more information (the Riemann solver and the slope
+// limiter), and because only one plugin may own `MeshScheduleSet::Flux`: two
+// systems there would both accumulate into the same RHS. The two tests below pin
+// both halves of that decision.
+
+/// The plugin, and only the plugin, selects reconstruction order. Two apps that
+/// differ in *nothing* but `FluxPlugin` vs `MusclPlugin` — same mesh, IC, EOS,
+/// integrator, boundaries and `SolverConfig` — must evolve differently, and only
+/// the MUSCL one may carry the slope buffer.
+///
+/// A closed box with a pressure pulse makes the difference a dissipation
+/// measurement: minmod-limited slopes smear the peak less than the piecewise-
+/// constant sweep, which is the same direction `test_cfd`'s forest-mesh MUSCL
+/// test asserts. If reconstruction were ever (re-)wired to a config field, the
+/// two runs here would coincide and this test would fail.
+#[test]
+fn muscl_is_a_plugin_choice_not_a_config_field() {
+    let eos = IdealGas::air();
+    let pulse = move |x: field_core::Vec3| {
+        let r2 = (x[0] - 0.5).powi(2) + (x[1] - 0.125).powi(2);
+        let p = if r2 < 0.1 * 0.1 { 2.0e5 } else { 1.0e5 };
+        eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, p, p / 287.058))
+    };
+    // Identical for both runs: the config says nothing about spatial order.
+    let config = SolverConfig { cfl: 0.3, fixed_dt: None, viscous: false };
+    let closed_box = || {
+        cfd_boundary::BoundaryRegistry::default()
+            .with_axis(0, cfd_boundary::SlipWall)
+            .with_axis(1, cfd_boundary::SlipWall)
+            .with_axis(2, cfd_boundary::SlipWall)
+    };
+
+    // (peak pressure after `steps`, whether the slope buffer was registered)
+    let run = |muscl: bool| -> (f64, bool) {
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+            .add_plugins(CfdStatePlugin::new(pulse))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(closed_box()))
+            .add_plugins(IntegratorPlugin::euler());
+        if muscl {
+            app.add_plugins(MusclPlugin::<UniformMesh>::rusanov());
+        } else {
+            app.add_plugins(FluxPlugin::<UniformMesh>::rusanov());
+        }
+        app.add_plugins(SolverPlugin::<UniformMesh>::new(config));
+        app.prepare();
+        for _ in 0..20 {
+            app.run();
+        }
+        let has_slopes = app.get_resource_ref::<MusclSlopes>().is_some();
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let state = reg.get::<CfdState>().unwrap();
+        let peak = (0..mesh.n_cells_total())
+            .filter(|&c| mesh.is_local_cell(c))
+            .map(|c| IdealGas::air().pressure(&state.u[c]))
+            .fold(0.0f64, f64::max);
+        (peak, has_slopes)
+    };
+
+    let (peak_muscl, slopes_muscl) = run(true);
+    let (peak_first, slopes_first) = run(false);
+
+    assert!(slopes_muscl, "MusclPlugin must register the slope buffer");
+    assert!(
+        !slopes_first,
+        "FluxPlugin must not register MusclSlopes — if it does, the two paths are \
+         no longer distinguishable by plugin choice",
+    );
+    assert!(
+        peak_muscl.is_finite() && peak_first.is_finite(),
+        "both runs must stay physical: muscl {peak_muscl}, 1st order {peak_first}",
+    );
+    // The pulse decayed in both runs, and MUSCL kept measurably more of it. The
+    // margin is 0.1%, far above FP noise and far below the ~4% difference these
+    // 20 steps actually produce, so this is a selection test and not an accuracy
+    // band in disguise.
+    assert!(
+        peak_muscl > peak_first * 1.001,
+        "swapping FluxPlugin for MusclPlugin changed nothing — reconstruction order \
+         is not being selected by the plugin: peak {peak_muscl:.1} (MUSCL) vs \
+         {peak_first:.1} (1st order)",
+    );
+}
+
+/// The config side of the same contract: `[solver]` is `deny_unknown_fields`, so
+/// a TOML asking for a knob `SolverConfig` does not have fails loudly instead of
+/// being dropped. Without this, deleting `muscl` would only have traded a field
+/// nobody read for a key nobody read — the same silent 1st-order run.
+#[test]
+fn solver_config_rejects_an_unknown_key() {
+    // The fields that exist still parse, and defaults still fill the rest.
+    let ok: SolverConfig = toml::from_str("cfl = 0.25\nviscous = true\n").expect("valid [solver]");
+    assert_eq!(ok.cfl, 0.25);
+    assert!(ok.viscous);
+    assert!(ok.fixed_dt.is_none());
+    let empty: SolverConfig = toml::from_str("").expect("empty [solver] is all defaults");
+    assert_eq!(empty.cfl, SolverConfig::default().cfl);
+
+    // A config asking for MUSCL is an error, and the error names the key.
+    let err = toml::from_str::<SolverConfig>("cfl = 0.25\nmuscl = true\n")
+        .expect_err("`muscl` is not a SolverConfig field and must not be ignored");
+    let message = err.to_string();
+    assert!(
+        message.contains("muscl"),
+        "the error must name the rejected key so the user knows to add MusclPlugin \
+         instead; got: {message}",
+    );
+    // Not special-cased: any unknown key is rejected the same way.
+    assert!(toml::from_str::<SolverConfig>("cfl = 0.25\nclf = 0.9\n").is_err());
 }

@@ -142,7 +142,6 @@ mod mr {
             cfl: 0.2,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         });
         app.add_resource(bcs);
         register_field_data!(app, CfdState::default());

@@ -93,7 +93,6 @@ fn l1_density_error(n: usize) -> f64 {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         .add_plugins(TimeTargetPlugin::new(T_FINAL));
     app.prepare();

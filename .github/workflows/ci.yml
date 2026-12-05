@@ -61,31 +61,44 @@ jobs:
         working-directory: dev_field_efvm
         run: cargo build --locked --workspace --all-targets
 
-      # The invariant that makes FIELD's generic machinery usable from here:
-      # exactly one GRASS and one FIELD in the graph. Two copies give two
-      # distinct `MeshScheduleSet` / `ScheduleSet` / `CommBackend` types that
-      # share a name and do not unify, which reads as a FIELD API break and is
-      # not one (28 E0308s across cfd_solver, cfd_ibm and cfd_boundary, measured
-      # 2026-12-05).
+      # `-D warnings` over the whole workspace and every target. There was no
+      # clippy gate here until 2026-12-05, and by then `cargo clippy --workspace
+      # --all-targets` failed on main with 14 lint instances: three
+      # explicit_auto_deref and one too_many_arguments in the cfd_* libraries,
+      # one needless_range_loop in cfd_ibm's own unit tests, and nine across four
+      # example bins that only `--all-targets` reaches. All fourteen are fixed;
+      # this step is what keeps them fixed. Two had to be `#[allow]`ed with a
+      # stated reason rather than rewritten -- a NaN-detecting negated comparison
+      # in bench_blast_waves, and a GRASS system whose nine arguments the
+      # scheduler injects by type and so cannot be grouped. Prefer that over
+      # taking clippy's suggestion whenever the suggestion changes behaviour.
       #
-      # Asserted against `cargo metadata` -- the graph cargo actually resolves --
-      # rather than by grepping Cargo.lock, for two reasons the lock cannot cover:
+      # `--workspace --all-targets`, not a hand-listed set of `-p` crates, for the
+      # same reason the build and test steps are not: nine of the fourteen were
+      # in the root package's example bins, which a crate list would have missed.
       #
-      #   * The crate set is *discovered*, not hard-coded. The previous grep named
-      #     nine crates and `grass_multi` was not one of them, so a tenth GRASS
-      #     crate sat in the graph unguarded; and a crate renamed upstream would
-      #     have made the grep fail with a count of zero, a false red that invites
-      #     someone to delete the check rather than fix it.
-      #   * It is checked once per feature set. `field_p4est` only enters the
-      #     graph under `mpi_backend`, so the serial pass cannot see it.
+      # THE TOOLCHAIN IS PINNED, and deliberately not `stable`. clippy's lint set
+      # grows with every release, so a floating `stable` turns an upstream release
+      # into a red CI on an unrelated PR. 1.96.1 is what elizabeth-hpc runs, so
+      # what an agent verifies locally is exactly what this gate enforces.
+      # Measured 2026-12-05 on mini-1 (aarch64-apple-darwin): the same tree is
+      # clean under 1.96.1 and emits five `needless_range_loop` warnings under
+      # 1.100.1 (cfd_solver cfl_system + init_state_system, test_cfd, two in
+      # dkt_sedimentation). Bumping this pin is therefore a deliberate change that
+      # comes with fixing those five -- two of which sit in functions a concurrent
+      # goal owns -- and not something a new stable release should force.
       #
-      # The script also prints both conflicting sources when it fires, so the
-      # diagnosis is in the CI log instead of needing to be re-derived.
-      # `set -o pipefail` is load-bearing: without it a pipeline reports only the
-      # last command's status, so a failing `cargo metadata` would be judged by
-      # python's exit code. (The script returns 2 on empty/invalid stdin, so it
-      # would still fail -- but on the wrong reason, and that is how a false
-      # "success" gets manufactured.)
+      # Also deliberately the serial graph rather than `--all-features`: the
+      # mpi_backend graph pulls in field_p4est, which cannot be built on
+      # elizabeth-hpc (no p4est install there), so a clippy pass over it could not
+      # be verified before committing and would be an unverified red here.
+      # Widening to the mpi_backend graph is a follow-up.
+      - name: Clippy workspace (serial comm backend, -D warnings, pinned 1.96.1)
+        working-directory: dev_field_efvm
+        run: |
+          rustup toolchain install 1.96.1 --profile minimal --component clippy
+          cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings
+
       - name: Assert exactly one GRASS and one FIELD (serial graph)
         working-directory: dev_field_efvm
         run: |
