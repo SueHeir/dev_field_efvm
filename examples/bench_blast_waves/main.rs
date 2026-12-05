@@ -26,6 +26,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use cfd_diag::{detect_features, ScaleJumpRule};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_riemann::{Hllc, Rusanov};
 use cfd_solver::{
@@ -422,87 +423,6 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
     }
 }
 
-// ─── Feature detection (the twin of reference/digitize_fig2h.py::detect) ────
-
-#[derive(Clone, Debug)]
-struct Feature {
-    x: f64,
-    rho_left: f64,
-    rho_right: f64,
-    jump: f64,
-}
-
-fn median(v: &[f64]) -> f64 {
-    let mut s: Vec<f64> = v.to_vec();
-    s.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    if s.is_empty() {
-        f64::NAN
-    } else if s.len() % 2 == 1 {
-        s[s.len() / 2]
-    } else {
-        0.5 * (s[s.len() / 2 - 1] + s[s.len() / 2])
-    }
-}
-
-/// See `[detection].rule` in config.toml. Identical in spirit and in constants to
-/// `reference/digitize_fig2h.py::detect`, which is what makes the published
-/// positions and the measured positions comparable at all.
-fn detect_features(x: &[f64], rho: &[f64], w_phys: f64, j_min: f64, s_min: f64) -> Vec<Feature> {
-    let n = x.len();
-    if n < 8 {
-        return vec![];
-    }
-    let dx = (x[n - 1] - x[0]) / (n - 1) as f64;
-    let w = ((w_phys / dx).round() as usize).max(1);
-    if n <= 2 * w + 2 {
-        return vec![];
-    }
-    let jump = |i: usize| rho[i + w] - rho[i - w];
-    let mut cand: Vec<usize> = Vec::new();
-    for i in w..n - w {
-        let j = jump(i);
-        if j.abs() < j_min {
-            continue;
-        }
-        let scale = rho[i - w].abs().max(rho[i + w].abs());
-        if scale <= 0.0 || j.abs() / scale < s_min {
-            continue;
-        }
-        let (lo, hi) = (i.saturating_sub(w).max(w), (i + w + 1).min(n - w));
-        let local_max = (lo..hi).map(|k| jump(k).abs()).fold(0.0f64, f64::max);
-        if j.abs() >= local_max - 1e-12 {
-            cand.push(i);
-        }
-    }
-    let mut kept: Vec<usize> = Vec::new();
-    for i in cand {
-        match kept.last().copied() {
-            Some(last) if i - last < 2 * w => {
-                if jump(i).abs() > jump(last).abs() {
-                    *kept.last_mut().unwrap() = i;
-                }
-            }
-            _ => kept.push(i),
-        }
-    }
-    kept.into_iter()
-        .map(|i| {
-            let rl = median(&rho[i.saturating_sub(2 * w)..=i - w]);
-            let rr = median(&rho[i + w..(i + 2 * w + 1).min(n)]);
-            let half = 0.5 * (rl + rr);
-            let mut pos = x[i];
-            for k in i.saturating_sub(w)..(i + w).min(n - 1) {
-                let (a, b) = (rho[k], rho[k + 1]);
-                if (a - half) * (b - half) <= 0.0 && a != b {
-                    pos = x[k] + (x[k + 1] - x[k]) * (half - a) / (b - a);
-                    break;
-                }
-            }
-            Feature { x: pos, rho_left: rl, rho_right: rr, jump: jump(i) }
-        })
-        .collect()
-}
-
 // ─── Gate ───────────────────────────────────────────────────────────────────
 
 struct Loaded {
@@ -802,10 +722,10 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
     for s in &schemes {
         for n in &ladder {
             let l = &cases[&(s.key().to_owned(), *n)];
-            let f = detect_features(&l.x, &l.rho, w_phys, j_min, s_min);
+            let f = detect_features(&l.x, &l.rho, &ScaleJumpRule::new(w_phys, j_min, s_min));
             let pos: Vec<String> = f
                 .iter()
-                .map(|q| format!("{:.4}({:.2}->{:.2})", q.x, q.rho_left, q.rho_right))
+                .map(|q| format!("{:.4}({:.2}->{:.2})", q.x, q.left, q.right))
                 .collect();
             println!("  {:<12} N={:<5} {} features: [{}]", s.key(), n, f.len(), pos.join(", "));
             if *n != gate_n {

@@ -60,6 +60,7 @@ The crate split mirrors the physics responsibilities:
 | `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms |
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
 | `cfd_output` | CFD-specific VTK fields |
+| `cfd_diag` | shock/contact/front locators, with their measured sub-cell noise floor ([README](crates/cfd_diag/README.md)) |
 | `test_cfd` | top-level bundle and p4est-oriented tests |
 
 ## Validated Cases
