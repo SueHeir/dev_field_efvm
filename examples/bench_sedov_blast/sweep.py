@@ -601,7 +601,76 @@ def make_plots(cases, exact, r_centers, consts):
     for a in ax:
         a.set_xlabel("r"); a.set_ylabel(r"$\rho$"); a.grid(alpha=0.3); a.legend(fontsize=8)
     fig.tight_layout(); fig.savefig(PLOTS / "deposition_and_amr.png", dpi=130); plt.close(fig)
-    return ["profile.png", "ladder.png", "radius_and_symmetry.png", "deposition_and_amr.png"]
+    # 5. conservation: the G5 re-declaration, and the control that justified it
+    fig, ax = plt.subplots(1, 3, figsize=(15.5, 4.3))
+    pts = []
+    for lab in [l for l, _ in COMMANDS]:
+        c = cases.get(lab)
+        if c is None or c.incomplete or 1.00 not in c.m:
+            continue
+        rows = g5_detail(c)
+        t, steps, drift, band, ratio = rows[-1]
+        comp = c.m[1.00]["energy_drift_comp"]
+        pts.append((lab, c.d["n_cells_total"], steps, drift, band,
+                    abs(comp) if comp is not None else float("nan"),
+                    c.d["mesh"]))
+    uni = [p_ for p_ in pts if p_[6] != "amr" or p_[0] == "amr_n400_noref"]
+    amr = [p_ for p_ in pts if p_[0] == "amr_n400"]
+    nc = [p_[1] for p_ in uni]
+    ax[0].loglog(nc, [p_[3] for p_ in uni], "o", color="#4477aa",
+                 label="|dE/E| at t = 1, naive reduction")
+    cz = [p_ for p_ in uni if p_[5] == 0.0]
+    cnz = [p_ for p_ in uni if p_[5] != 0.0]
+    if cnz:
+        ax[0].loglog([p_[1] for p_ in cnz], [p_[5] for p_ in cnz], "s", ms=5,
+                     color="#117733", label="|dE/E|, compensated reduction (control)")
+    if cz:
+        floor = 2e-14
+        ax[0].loglog([p_[1] for p_ in cz], [floor] * len(cz), "v", ms=7,
+                     color="#117733", mfc="none",
+                     label=f"compensated drift EXACTLY 0 ({len(cz)} cases;\n"
+                           f"plotted at {floor:.0e} -- the total is bit-identical)")
+    order = sorted(set(nc))
+    ax[0].loglog(order, [BANDS["G5_eps"] * BANDS["G5_K_cells"] * n for n in order],
+                 "-", color="#cc6677", label="G5 band, cell channel only")
+    ax[0].loglog([p_[1] for p_ in uni], [p_[4] for p_ in uni], "x", color="#cc6677",
+                 label="G5 band, this case (cells + steps)")
+    ax[0].axhline(BANDS["G5_absolute_superseded"], ls="--", color="#999999",
+                  label="superseded absolute band, 1e-11")
+    if amr:
+        ax[0].loglog([amr[0][1]], [amr[0][3]], "*", ms=13, color="#aa3377",
+                     label="amr_n400 (FAILs, 3.6e-2)")
+    ax[0].set_xlabel("cells"); ax[0].set_ylabel("|E(1) - E(0)| / E(0)")
+    ax[0].set_title("G5: the drift scales with cell count, not with steps")
+    ax[0].grid(alpha=0.3, which="both"); ax[0].legend(fontsize=7)
+    by_n = {}
+    for p_ in uni:
+        by_n.setdefault(p_[1], []).append(p_)
+    for n, grp in sorted(by_n.items()):
+        grp.sort(key=lambda q: q[2])
+        ax[1].plot([q[2] for q in grp], [q[3] for q in grp], "o-",
+                   label=f"{n} cells ({len(grp)} cases)")
+    ax[1].set_yscale("log"); ax[1].set_xlabel("completed time steps to t = 1")
+    ax[1].set_ylabel("|E(1) - E(0)| / E(0)")
+    ax[1].set_title("the control: at fixed mesh, drift does not follow step count")
+    ax[1].grid(alpha=0.3, which="both"); ax[1].legend(fontsize=7)
+    for lab in LADDER:
+        c = cases.get(lab)
+        if c is None or c.incomplete:
+            continue
+        rows = g5_detail(c)
+        ax[2].plot([r[1] for r in rows], [1.0 / r[4] for r in rows], "o-",
+                   color=colors.get(lab, "#888888"), label=lab)
+    ax[2].axhline(1.0, ls="--", color="#cc6677", label="band (margin = 1)")
+    ax[2].set_xscale("log"); ax[2].set_yscale("log")
+    ax[2].set_xlabel("completed time steps at the gate time")
+    ax[2].set_ylabel("margin = band / |dE/E|")
+    ax[2].set_title("margin shrinks with step count within every case")
+    ax[2].grid(alpha=0.3, which="both"); ax[2].legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(PLOTS / "conservation.png", dpi=130); plt.close(fig)
+
+    return ["profile.png", "ladder.png", "radius_and_symmetry.png",
+            "deposition_and_amr.png", "conservation.png"]
 
 
 # ── reporting ──────────────────────────────────────────────────────────────
