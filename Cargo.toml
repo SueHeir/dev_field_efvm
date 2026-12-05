@@ -21,6 +21,7 @@ members = [
     "crates/cfd_ibm",
     "crates/cfd_output",
     "crates/cfd_diag",
+    "crates/cfd_test_harness",
 ]
 
 [workspace.package]
@@ -82,6 +83,10 @@ cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 # (cfd_output also a dep of test_cfd)
+# Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
+# process-wide gate that keeps libtest's threads from calling MPI concurrently (see
+# crates/cfd_test_harness/src/lib.rs and examples/VERIFICATION.md).
+cfd_test_harness = { path = "crates/cfd_test_harness" }
 
 # NOTE: the cross-substrate couplings that used to live here now live in their own
 # dev_couple_* repos, so dev_field_efvm is a pure CFD tier again — no SOIL, DIRT, or
@@ -194,3 +199,7 @@ path = "examples/bench_cfl_consistency/main.rs"
 # p4est_multirank above: require the feature and let cargo refuse the build,
 # rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_stokes_first"
+path = "examples/bench_stokes_first/main.rs"
