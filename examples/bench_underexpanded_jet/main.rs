@@ -178,6 +178,9 @@ struct Output {
     decay_n: usize,
     decay_mean_rel_err: f64,
     decay_rms_rel_err: f64,
+    /// What the positivity-admissible slope guard did, and whether the cell
+    /// averages themselves ever left the admissible set. See `case.rs`.
+    slope_guard: SlopeGuardStats,
     centreline: Vec<Sample>,
     history: Vec<(u64, f64)>,
 }
@@ -325,6 +328,7 @@ fn drive<M: field_core::CartesianMesh>(
         }
     }
     let wall = t_start.elapsed().as_secs_f64();
+    let guard = *app.get_resource_ref::<SlopeGuardStats>().unwrap();
 
     let (step, time) = {
         let ss = app.get_resource_ref::<SolverState>().unwrap();
@@ -397,6 +401,7 @@ fn drive<M: field_core::CartesianMesh>(
         mach_peak: disk.mach_peak,
         mach_post: disk.mach_post,
         decay_n: dn,
+        slope_guard: guard,
         decay_mean_rel_err: dmean,
         decay_rms_rel_err: drms,
         centreline: profile,
@@ -435,6 +440,7 @@ fn main() {
                 ng: 2,
                 bounds_lo: [bx.x_lo, 0.0, 0.0],
                 bounds_hi: [bx.x_hi, bx.r_max, bx.r_max],
+                x_edges: None,
                 y_edges: None,
                 z_edges: None,
             };
@@ -463,6 +469,18 @@ fn main() {
         out.n_cells_local,
         out.n_cells_uniform_equivalent,
         out.cell_count_saving
+    );
+    println!(
+        "  slope guard: {} calls, {} axes limited ({} to 1st order), min theta {:.3}; \
+         min rho {:.4e}, min p {:.4e}, worst bad cells {}, first bad call {}",
+        out.slope_guard.calls,
+        out.slope_guard.axes_limited,
+        out.slope_guard.axes_zeroed,
+        out.slope_guard.min_theta,
+        out.slope_guard.min_rho,
+        out.slope_guard.min_p,
+        out.slope_guard.worst_bad_cells,
+        out.slope_guard.first_bad_call,
     );
     println!(
         "  centreline decay vs Ashkenas-Sherman Eq.(1): n = {}, mean {:+.1}%, rms {:.1}%",
@@ -516,7 +534,21 @@ fn build_and_drive_amr(args: &Args, c: &Case, bx: &Box3, n_uniform: usize) -> Ou
     // of the Mach disk nothing is gated on, so that region stays coarse.
     let xm_pred = c.xm_expected_over_d() * D_STAR;
     let r_env = |x: f64| -> f64 { 0.75 * D_STAR + 0.32 * (x + X_PLENUM).max(0.0) };
-    let band = (4.0 * D_STAR).max(0.10 * xm_pred);
+    // One coarsening level per `band` of distance outside the envelope. The band
+    // has to scale with the standoff (the domain does), but it also needs a floor
+    // that is a few orifice diameters rather than a fraction of one, or the whole
+    // far field would drop to the coarsest level at p0/pa = 15. The first pass of
+    // this benchmark used a 4 D floor, and at p0/pa = 15 and 100 the domain is
+    // only 1.8 D and 3.3 D in radius, so NOTHING was ever outside one band and
+    // the forest refined to the finest level everywhere: both cases reported a
+    // cell-count saving of exactly 1.00x, which made gate 4 vacuous. With a 1.5 D
+    // floor the downstream corner does drop a level at p0/pa = 15 and the outer
+    // radius does at 100, so the saving is a real (if small) number there; at
+    // p0/pa = 15 the domain is only 1.8 D in radius and is essentially all plume,
+    // so a saving near 1x there is the physical answer and not a dead criterion.
+    // 1.5 D is also three cells of the coarsest level (base = 8 h_fine = D/2 at
+    // D*/h = 16), so a coarsening seam is never thinner than one coarse cell.
+    let band = (1.5 * D_STAR).max(0.08 * xm_pred);
     let x_tail = 1.12 * xm_pred;
 
     let criterion = move |cx: f64, cy: f64, cz: f64, h: f64| -> bool {

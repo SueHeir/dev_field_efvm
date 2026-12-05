@@ -19,7 +19,7 @@ use field_core::{
     FieldRegistryPlugin, FvMesh, MeshScheduleSet, Vec3,
 };
 use grass_app::prelude::*;
-use grass_scheduler::Res;
+use grass_scheduler::{Res, ResMut};
 use std::sync::Arc;
 
 // ─── Physical constants of the case ──────────────────────────────────────────
@@ -185,10 +185,11 @@ pub fn build_app<M: CartesianMesh>(mesh: M, case: &Case, cfl: f64, limiter: Slop
     app.add_resource(RiemannFluxResource(Arc::new(Hllc)));
     app.add_resource(TimeIntegratorResource(Arc::new(Rk3Integrator)));
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl, fixed_dt: None, viscous: false, muscl: true });
+    app.add_resource(SolverConfig { cfl, fixed_dt: None, viscous: false });
     app.add_resource(MusclSlopes::default());
     app.add_resource(limiter);
     app.add_resource(Plenum { throat, ambient });
+    app.add_resource(SlopeGuardStats::default());
     app.add_resource(
         BoundaryRegistry::default()
             .with(BoundarySide::XLo, SupersonicOutflow)
@@ -206,6 +207,10 @@ pub fn build_app<M: CartesianMesh>(mesh: M, case: &Case, cfl: f64, limiter: Slop
     app.add_update_system(boundary_system::<M>, MeshScheduleSet::Boundary);
     app.add_update_system(zero_rhs_system::<M>, MeshScheduleSet::PreFlux);
     app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
+    // Registered after the slopes, in the same set: systems with no relative
+    // constraint run in registration order, and the assert inside the guard
+    // fires if that ever stops being true.
+    app.add_update_system(slope_positivity_guard_system::<M>, MeshScheduleSet::PreFlux);
     app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
     app.add_update_system(update_system, MeshScheduleSet::Update);
     app.add_update_system(plenum_system::<M>, MeshScheduleSet::PostUpdate);
@@ -432,5 +437,205 @@ pub fn mach_decay_error(profile: &[Sample], xm_over_d: f64) -> (usize, f64, f64)
         (0, f64::NAN, f64::NAN)
     } else {
         (n, sum / n as f64, (sum2 / n as f64).sqrt())
+    }
+}
+
+// ─── Positivity-admissible slope guard ───────────────────────────────────────
+//
+// WHY THIS EXISTS. `cfd_solver::compute_slopes_system` limits the slope of each
+// *conserved* variable independently with a TVD limiter, and its own doc comment
+// is explicit that it "does not re-check the reconstructed face value, so it is
+// stable rather than provably monotone". Independently limiting `rho`, `rho u`
+// and `rho E` bounds each of them, but it does **not** bound the nonlinear
+// function of them that the flux actually needs:
+//
+//     p = (gamma - 1) (rho E - |m|^2 / (2 rho))
+//
+// In a strongly underexpanded jet the centreline reaches M ~ 10-20, where
+// p / (rho u^2) = 1 / (gamma M^2) is a few parts in a thousand: the pressure is
+// the small difference of two large numbers. A perfectly TVD slope in each
+// conserved component is then easily large enough to make that difference
+// negative at a face, which hands HLLC a state with p < 0 and the run is over.
+// That is exactly what happened on the first pass of this benchmark: p0/pa = 100
+// at D*/h = 12 and every run at p0/pa = 1000 and 5000 ended with a dead
+// centreline (`rho`, `p` non-finite everywhere), while the coarser, lower-Mach
+// runs at the same CFL were fine. Finer mesh and higher pressure ratio both make
+// the slope bigger relative to the pressure, which is the signature of this
+// failure and not of a timestep that is too large.
+//
+// WHAT IT DOES. After the slopes are built, for every local cell and each axis
+// independently, it finds the largest `theta` in [0, 1] such that BOTH half-cell
+// extrapolations `u +- 0.5 theta s_axis` have `rho > 0` and `p > 0`, and scales
+// that axis's slope by it. The admissible set `{rho > 0, rho E - |m|^2/(2 rho) >
+// 0}` is convex and contains the cell average, so the admissible `theta` form an
+// interval `[0, theta*]` and bisection converges to it; `theta = 1` is tested
+// first, so a cell that was already fine costs six inequality checks and no
+// bisection. `theta = 0` is first order on that axis, which is the standard
+// fallback and is what the limiter already does on a rank-boundary axis.
+//
+// WHAT IT IS NOT. It is not a floor, a clip, or a fix-up of the solution. The
+// state array is never touched. This constrains only the *reconstruction*, which
+// is a free choice of the numerical method — the same kind of choice as picking
+// minmod over monotonized-central. Nothing here can hide a solution that goes
+// non-physical: `SlopeGuardStats` also scans the cell averages themselves every
+// call and records `min rho`, `min p` and the first step at which either went
+// non-positive, and those are written to the JSON and reported.
+//
+// SCOPE. Deliberately local to this benchmark rather than pushed into
+// `cfd_solver`, so it cannot change any other benchmark's numbers in the same
+// PR. It is a promotion candidate; see the FOLLOWUP in the PR.
+
+/// Running record of what the slope guard did, and of whether the cell averages
+/// themselves ever left the physically admissible set.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct SlopeGuardStats {
+    /// Times the guard system ran (once per RK substage).
+    pub calls: u64,
+    /// `(cell, axis)` pairs whose slope was scaled by `theta < 1`.
+    pub axes_limited: u64,
+    /// `(cell, axis)` pairs driven all the way to first order (`theta = 0`).
+    pub axes_zeroed: u64,
+    /// Smallest `theta` ever applied.
+    pub min_theta: f64,
+    /// Smallest cell-average density and pressure seen, over all calls.
+    pub min_rho: f64,
+    pub min_p: f64,
+    /// Local cells whose own average was non-physical, worst call.
+    pub worst_bad_cells: u64,
+    /// `calls` at which a non-physical cell average was first seen, or -1.
+    pub first_bad_call: i64,
+}
+
+impl Default for SlopeGuardStats {
+    fn default() -> Self {
+        Self {
+            calls: 0,
+            axes_limited: 0,
+            axes_zeroed: 0,
+            min_theta: 1.0,
+            min_rho: f64::INFINITY,
+            min_p: f64::INFINITY,
+            worst_bad_cells: 0,
+            first_bad_call: -1,
+        }
+    }
+}
+
+/// `rho > 0` and `p > 0` for a conserved state, with `gamma` folded out: the
+/// sign of `rho E - |m|^2 / (2 rho)` is the sign of `p` for any `gamma > 1`.
+#[inline]
+fn cons_admissible(u: &ConsVar) -> bool {
+    if !(u.rho > 0.0) {
+        return false;
+    }
+    let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) / u.rho;
+    u.rho_e - ke > 0.0
+}
+
+#[inline]
+fn scaled(u: ConsVar, s: &ConsVar, f: f64) -> ConsVar {
+    ConsVar::new(
+        u.rho + f * s.rho,
+        u.rho_u + f * s.rho_u,
+        u.rho_v + f * s.rho_v,
+        u.rho_w + f * s.rho_w,
+        u.rho_e + f * s.rho_e,
+    )
+}
+
+/// Largest `theta` in [0, 1] keeping both `u +- 0.5 theta s` admissible.
+/// Bisection, because the admissible set is convex in the conserved variables.
+fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
+    let ok = |t: f64| cons_admissible(&scaled(u, s, 0.5 * t)) && cons_admissible(&scaled(u, s, -0.5 * t));
+    if ok(1.0) {
+        return 1.0;
+    }
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if ok(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// `PreFlux`, registered immediately after `compute_slopes_system`: scale each
+/// axis's slope so the half-cell reconstructions it feeds `muscl_flux_system`
+/// have positive density and positive pressure.
+pub fn slope_positivity_guard_system<M: CartesianMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+    mut slopes: ResMut<MusclSlopes>,
+    mut stats: ResMut<SlopeGuardStats>,
+) {
+    let n = mesh.n_cells_total();
+    // Ordering proof, not decoration: `compute_slopes_system` resizes the slope
+    // buffer to `n_cells_total()`, and `MusclSlopes::default()` is empty. If this
+    // system were ever scheduled before it, the length would be 0 on the first
+    // call and this assert fires instead of the guard silently doing nothing.
+    assert_eq!(
+        slopes.0.len(),
+        n,
+        "slope_positivity_guard_system ran before compute_slopes_system \
+         (slope buffer has {} entries, mesh has {n} cells)",
+        slopes.0.len()
+    );
+    let eos: &dyn Eos = &*eos.0;
+    let state = reg.expect_mut::<CfdState>("CfdState not registered");
+
+    stats.calls += 1;
+    let mut bad = 0u64;
+    for c in 0..n {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        let u = state.u[c];
+        // Scan the cell average itself. This is the honesty check: the guard
+        // constrains reconstruction only, so if the *solution* goes non-physical
+        // it must still be visible, and it is recorded here.
+        if u.rho.is_finite() {
+            stats.min_rho = stats.min_rho.min(u.rho);
+        }
+        let p = eos.pressure(&u);
+        if p.is_finite() {
+            stats.min_p = stats.min_p.min(p);
+        }
+        if !cons_admissible(&u) {
+            bad += 1;
+            continue; // nothing admissible to reconstruct from; leave slopes alone
+        }
+        for axis in 0..3 {
+            let s = slopes.0[c][axis];
+            if s == ConsVar::ZERO {
+                continue;
+            }
+            let theta = admissible_theta(u, &s);
+            if theta < 1.0 {
+                stats.axes_limited += 1;
+                stats.min_theta = stats.min_theta.min(theta);
+                if theta == 0.0 {
+                    stats.axes_zeroed += 1;
+                    slopes.0[c][axis] = ConsVar::ZERO;
+                } else {
+                    slopes.0[c][axis] = ConsVar::new(
+                        s.rho * theta,
+                        s.rho_u * theta,
+                        s.rho_v * theta,
+                        s.rho_w * theta,
+                        s.rho_e * theta,
+                    );
+                }
+            }
+        }
+    }
+    if bad > 0 {
+        stats.worst_bad_cells = stats.worst_bad_cells.max(bad);
+        if stats.first_bad_call < 0 {
+            stats.first_bad_call = stats.calls as i64;
+        }
     }
 }
