@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Compare a re-produced record set against the committed one, field by field.
+
+`tools/audit_record_provenance.sh` rebuilds a benchmark at two revisions and
+leaves what it produced under `WORKDIR/produced/<short-rev>/<bench>/`. This
+script turns those two directories into the number the provenance gate cannot
+give: *by how much* the committed digits moved.
+
+The method is `examples/bench_stokes_first` README section 7.4's, generalised:
+
+    leg A   produced at the revision the committed records came from. If leg A
+            is bit-for-bit identical to the committed records, then the
+            committed digits are reproducible from their own tree on this host,
+            so leg B's differences are the source change and not the machine.
+    leg B   produced at today's tree on the SAME host. Differences here are the
+            staleness, and the largest relative difference is its magnitude.
+
+Leg A is what makes the verdict mean anything. Without it, "today's build
+differs from the committed records" is equally well explained by "those records
+came off a different machine", which for this repository is often true -- every
+`bench_stokes_first` number came off an Apple-silicon Mac.
+
+What counts as a difference
+---------------------------
+Numbers, compared as numbers (so `1.0` and `1` are equal, and a reformatted
+float is not a finding), plus strings and structure. Deliberately ignored:
+`IGNORE_KEYS` -- the host name, the architecture, the rustc version and the
+wall-clock seconds. Those differ between any two runs on any two machines and
+have nothing to do with whether the physics digits moved. Everything else is
+compared, including run configuration such as `max_secs`: if a case's inputs
+differ between legs then the legs are not comparable and that is itself worth
+seeing, not hiding.
+
+`--bitwise` additionally reports whole-file sha256 identity, which is the
+strictest statement and the one section 7.4 quotes ("0 of 192 cells differ").
+
+Usage
+-----
+    tools/compare_audit_records.py --bench bench_sedov_blast \
+        --committed examples/bench_sedov_blast/out \
+        --leg-a audit_work/produced/8953c30/bench_sedov_blast \
+        --leg-b audit_work/produced/<head>/bench_sedov_blast
+
+Exit 0 always for a successful comparison: this is a report, not a gate. Exit 2
+if a directory is missing, so an absent leg is never read as agreement.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import math
+import sys
+from pathlib import Path
+
+#: Fields that differ between any two runs and say nothing about the digits.
+IGNORE_KEYS = frozenset({
+    "host", "hostname", "arch", "rustc", "cargo", "target_triple",
+    "wall_s", "wall_secs", "wall_seconds", "elapsed_s", "elapsed_seconds",
+    "timestamp", "date", "generated", "commit", "short", "hosts_new",
+    "hosts_old", "run_host", "machine", "os", "platform",
+})
+
+#: Below this relative difference, two runs agree to f64 round-off and the
+#: difference is the machine (FMA contraction, libm, core count), not the
+#: solver. Section 7.4's leg A was byte-identical because it ran on the host the
+#: records came from; an audit leg that crosses architectures cannot be, and
+#: calling that "does not reproduce" would discard a usable leg A.
+ROUNDOFF_TOL = 1e-12
+
+
+def classify(differing: int, worst: float) -> str:
+    if differing == 0:
+        return "exact"
+    if worst <= ROUNDOFF_TOL:
+        return "roundoff"
+    return "material"
+
+
+def sha256(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def relerr(a: float, b: float) -> float:
+    """Relative difference of `a` from reference `b`; 0 when both are equal."""
+    if a == b:
+        return 0.0
+    if math.isnan(a) and math.isnan(b):
+        return 0.0
+    d = abs(a - b)
+    scale = max(abs(a), abs(b))
+    return d / scale if scale else 0.0
+
+
+class Diff:
+    """Accumulated per-file comparison."""
+
+    def __init__(self) -> None:
+        self.leaves = 0          # numeric/scalar leaves compared
+        self.differing = 0       # leaves that differ at all
+        self.worst = 0.0         # largest relative difference seen
+        self.worst_at = ""       # where that was
+        self.structural: list[str] = []   # keys present on one side only
+
+    def note(self, path: str, a, b) -> None:
+        self.leaves += 1
+        if isinstance(a, bool) or isinstance(b, bool) or \
+           not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            if a != b:
+                self.differing += 1
+                self.structural.append(f"{path}: {a!r} vs {b!r}")
+            return
+        r = relerr(float(a), float(b))
+        if r != 0.0 or float(a) != float(b):
+            self.differing += 1
+            if r > self.worst:
+                self.worst, self.worst_at = r, path
+
+
+def walk(a, b, d: Diff, path: str = "") -> None:
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if k in IGNORE_KEYS:
+                continue
+            if k not in a or k not in b:
+                d.structural.append(
+                    f"{path}/{k}: {'absent in leg' if k not in a else 'absent in committed'}")
+                d.differing += 1
+                continue
+            walk(a[k], b[k], d, f"{path}/{k}")
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            d.structural.append(f"{path}: length {len(a)} vs {len(b)}")
+            d.differing += 1
+        for i, (x, y) in enumerate(zip(a, b)):
+            walk(x, y, d, f"{path}[{i}]")
+    else:
+        d.note(path or "/", a, b)
+
+
+def compare_csv(pa: Path, pb: Path, d: Diff) -> None:
+    ra = list(csv.reader(pa.read_text().splitlines()))
+    rb = list(csv.reader(pb.read_text().splitlines()))
+    if len(ra) != len(rb):
+        d.structural.append(f"row count {len(ra)} vs {len(rb)}")
+        d.differing += 1
+    for i, (rowa, rowb) in enumerate(zip(ra, rb)):
+        if len(rowa) != len(rowb):
+            d.structural.append(f"row {i}: {len(rowa)} vs {len(rowb)} columns")
+            d.differing += 1
+        for j, (ca, cb) in enumerate(zip(rowa, rowb)):
+            try:
+                walk(float(ca), float(cb), d, f"row{i}col{j}")
+            except ValueError:
+                d.note(f"row{i}col{j}", ca, cb)
+
+
+def compare_file(pa: Path, pb: Path) -> Diff:
+    d = Diff()
+    if pa.suffix == ".json":
+        try:
+            walk(json.loads(pa.read_text()), json.loads(pb.read_text()), d)
+            return d
+        except json.JSONDecodeError:
+            pass
+    if pa.suffix in (".csv", ".tsv"):
+        compare_csv(pa, pb, d)
+        return d
+    # Unknown format: byte comparison only.
+    d.leaves = 1
+    if pa.read_bytes() != pb.read_bytes():
+        d.differing = 1
+        d.structural.append("bytes differ (format not parsed)")
+    return d
+
+
+def index(root: Path) -> dict[str, Path]:
+    """Record files under `root`, keyed by filename (legs use flat layouts)."""
+    out: dict[str, Path] = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and p.suffix in (".json", ".csv", ".tsv", ".dat") \
+                and p.name != "records.provenance.json":
+            out.setdefault(p.name, p)
+    return out
+
+
+def report_leg(label: str, committed: dict[str, Path], leg: Path,
+               bitwise: bool) -> dict:
+    print(f"\n{'=' * 78}\n{label}: {leg}\n{'=' * 78}")
+    if not leg.is_dir():
+        print("  MISSING — this leg did not run; no comparison is possible.")
+        return {"ran": False}
+    have = index(leg)
+    shared = sorted(set(committed) & set(have))
+    if not shared:
+        print(f"  no record filenames in common "
+              f"(committed: {len(committed)}, produced: {len(have)})")
+        return {"ran": True, "files": 0}
+    print(f"{'record':34s} {'leaves':>7s} {'differ':>7s} {'worst rel':>11s}  identical")
+    tot = dif = 0
+    worst = 0.0
+    worst_at = ""
+    identical_files = 0
+    for name in shared:
+        d = compare_file(have[name], committed[name])
+        same_bytes = (sha256(have[name]) == sha256(committed[name])) if bitwise else None
+        identical_files += 1 if same_bytes else 0
+        tot += d.leaves
+        dif += d.differing
+        if d.worst > worst:
+            worst, worst_at = d.worst, f"{name}{d.worst_at}"
+        print(f"{name:34s} {d.leaves:7d} {d.differing:7d} "
+              f"{d.worst:11.3e}  {'yes' if same_bytes else 'no'}")
+        for s in d.structural[:3]:
+            print(f"    ! {s}")
+    print(f"{'-' * 78}\n{'TOTAL':34s} {tot:7d} {dif:7d} {worst:11.3e}  "
+          f"{identical_files}/{len(shared)} files byte-identical")
+    if worst_at:
+        print(f"  worst at: {worst_at}")
+    verdict = classify(dif, worst)
+    print(f"  agreement: {verdict.upper()} "
+          f"(round-off threshold {ROUNDOFF_TOL:.0e})")
+    return {"ran": True, "files": len(shared), "leaves": tot, "differing": dif,
+            "worst": worst, "worst_at": worst_at, "class": verdict,
+            "byte_identical": identical_files}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bench", required=True)
+    ap.add_argument("--committed", required=True, type=Path)
+    ap.add_argument("--leg-a", type=Path, help="produced at the records' own revision")
+    ap.add_argument("--leg-b", type=Path, help="produced at today's tree")
+    ap.add_argument("--bitwise", action="store_true", default=True)
+    ap.add_argument("--json-out", type=Path)
+    args = ap.parse_args()
+
+    if not args.committed.is_dir():
+        print(f"error: {args.committed} is not a directory", file=sys.stderr)
+        return 2
+    committed = index(args.committed)
+    print(f"{args.bench}: {len(committed)} committed record file(s) in {args.committed}")
+
+    out = {"bench": args.bench, "committed_files": len(committed)}
+    if args.leg_a:
+        out["leg_a"] = report_leg("LEG A (records' own revision)", committed,
+                                  args.leg_a, args.bitwise)
+    if args.leg_b:
+        out["leg_b"] = report_leg("LEG B (today's tree)", committed,
+                                  args.leg_b, args.bitwise)
+
+    a, b = out.get("leg_a", {}), out.get("leg_b", {})
+    print(f"\n{'=' * 78}\nVERDICT for {args.bench}\n{'=' * 78}")
+    if a.get("ran") and b.get("ran") and a.get("files") and b.get("files"):
+        ca, cb = a.get("class"), b.get("class")
+        if ca in ("exact", "roundoff") and cb == "material":
+            how = ("byte-identical" if ca == "exact" else
+                   f"equal to round-off (worst {a['worst']:.2e})")
+            print(f"  STALE. Leg A reproduces the committed records — {how}, "
+                  f"{a['byte_identical']}/{a['files']} files byte-identical — so "
+                  f"these digits ARE reproducible from their own tree, and the\n"
+                  f"  machine is not the explanation. Leg B, same host, differs "
+                  f"in {b['differing']} of {b['leaves']} compared values, worst "
+                  f"relative difference {b['worst']:.3e} at {b['worst_at']}.\n"
+                  f"  The committed numbers are NOT what today's tree produces. "
+                  f"Magnitude of the staleness: {b['worst']:.3e} relative.")
+        elif ca == "material":
+            print(f"  INCONCLUSIVE. Leg A does not reproduce the committed "
+                  f"records ({a['differing']} of {a['leaves']} values differ, "
+                  f"worst {a['worst']:.3e} — above the {ROUNDOFF_TOL:.0e} "
+                  f"round-off threshold).\n  Either the records did not come from "
+                  f"this host, or the case list is not the one that produced "
+                  f"them. Leg B's differences cannot be attributed to the source "
+                  f"change, so this benchmark needs a leg A on its own platform.")
+        elif cb in ("exact", "roundoff"):
+            print(f"  REPRODUCES. Both legs agree with the committed records "
+                  f"(leg A {ca}, leg B {cb}, worst {b['worst']:.2e}): the source "
+                  f"drift the fingerprint reports does not move these digits.\n"
+                  f"  The stamp can be re-cut at HEAD with --reproduces verified.")
+    else:
+        print("  INCOMPLETE — at least one leg did not produce comparable records.")
+
+    if args.json_out:
+        args.json_out.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
