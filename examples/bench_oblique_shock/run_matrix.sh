@@ -66,15 +66,17 @@ while IFS=$'\t' read -r group label mach theta nx steps cap ny_override; do
   # (every gated case), an integer means --ny N, which varies dx/dy at fixed
   # (M, theta, nx) and is the cell-aspect-ratio arm. Never chosen here.
   [ -n "${ny_override:-}" ] || { echo "no ny_override column for $label in $TABLE" >&2; exit 2; }
-  nyarg=()
-  [ "$ny_override" = "-" ] || nyarg=(--ny "$ny_override")
+  # Built up as one array rather than with a conditional `"${maybe[@]}"`:
+  # macOS ships bash 3.2, where expanding an EMPTY array under `set -u` is an
+  # unbound-variable error, and every gated case has an empty one.
+  argv=("${cmd[@]}" --label "$label" --mach "$mach" --theta-deg "$theta" --nx "$nx"
+        --steps "$steps" --max-secs "$cap" --beta-every 250 --dump-field)
+  [ "$ny_override" = "-" ] || argv+=(--ny "$ny_override")
+  argv+=(--out "$OUT")
   echo
   echo "--- $label: M=$mach theta=$theta deg nx=$nx steps=$steps cap=${cap}s ny_override=$ny_override ---"
   c0=$SECONDS
-  "${cmd[@]}" --label "$label" --mach "$mach" --theta-deg "$theta" --nx "$nx" \
-      --steps "$steps" --max-secs "$cap" --beta-every 250 --dump-field \
-      "${nyarg[@]}" \
-      --out "$OUT" 2>&1 | tee "$OUT/$label.log"
+  "${argv[@]}" 2>&1 | tee "$OUT/$label.log"
   rc=${PIPESTATUS[0]}
   echo "--- $label exit=$rc  $((SECONDS-c0))s wall ---"
   if [ "$rc" -eq 0 ]; then ok=$((ok+1)); else bad=$((bad+1)); failed+=("$label(rc=$rc)"); fi
