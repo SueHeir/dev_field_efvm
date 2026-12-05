@@ -1,0 +1,125 @@
+# Registry fragment for examples/bench_riemann_suite/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number in this row is aggregated from the committed results.json -- the
+# 40-element `cases` list, its per-case `l1_verdict` / `positivity_verdict` /
+# `stop_reason`, the 40 shock records inside it, and the top-level `band` and
+# `verdict` the gate itself recorded. The tally ("15 of 40", "1.04-1.53x") was
+# hand-transcribed here until 2026-12-05; it is now derived, so a re-run that
+# moves it moves this row, and a re-run that passes turns the row green by
+# itself. Nothing is retyped and no band is restated.
+
+[bench]
+name = "bench_riemann_suite"
+
+[[row]]
+manifest_id = "riemann_suite"
+table = "validations"
+label = '''[bench_riemann_suite](bench_riemann_suite/README.md)'''
+col2 = '''analytical (exact Riemann solution, Toro 2009 Ch. 4 tests + Lax)'''
+col3 = '''full'''
+evidence = "json"
+result = '''{verdict} (band defect, not widened) — {n_l1_fail} of {n_cases} cases break the declared L1 band, all first-order HLLC ({n_l1_fail_other} on any other scheme) and all by {ratio_lo:.2f}-{ratio_hi:.2f}x of it; all {n_muscl_pass} MUSCL cases pass. Every other declared band holds, counted from the same file: positivity {n_positivity_fail} violations, shock position {n_shock_fail} of {n_shocks} shocks outside the {shock_band:g}-cell band (worst {worst_shock:.2f}), {n_time_fail} cases stopped before their output time, and {monotone}. One constant in units of the exact density range does not transfer across the five tests — see the manifest weakness'''
+
+# The gate's own recorded verdict, so a suite that starts passing turns this
+# row green without anyone editing this file.
+[row.verdict]
+kind = "json"
+file = "results.json"
+path = "verdict"
+equals = "PASS"
+fail = "**FAIL**"
+
+# ── the L1 FAIL: how many, on which scheme, and by how much ────────────────
+[row.agg.n_cases]
+file = "results.json"
+list = "cases"
+op = "total"
+
+[row.agg.n_l1_fail]
+file = "results.json"
+list = "cases"
+where_not = { l1_verdict = "PASS" }
+op = "count"
+
+# The claim "all first-order HLLC" as a number: failures on anything else.
+[row.agg.n_l1_fail_other]
+file = "results.json"
+list = "cases"
+where_not = { l1_verdict = "PASS", scheme = "hllc1" }
+op = "count"
+allow_empty = true
+
+[row.agg.ratio_lo]
+file = "results.json"
+list = "cases"
+where_not = { l1_verdict = "PASS" }
+op = "min"
+field = "eps_over_band"
+
+[row.agg.ratio_hi]
+file = "results.json"
+list = "cases"
+where_not = { l1_verdict = "PASS" }
+op = "max"
+field = "eps_over_band"
+
+[row.agg.n_muscl_pass]
+file = "results.json"
+list = "cases"
+where = { scheme = "muscl_rk3", l1_verdict = "PASS" }
+op = "count"
+
+# ── the bands that held, each counted rather than asserted ─────────────────
+[row.agg.n_positivity_fail]
+file = "results.json"
+list = "cases"
+where_not = { positivity_verdict = "PASS" }
+op = "count"
+allow_empty = true
+
+[row.agg.n_time_fail]
+file = "results.json"
+list = "cases"
+where_not = { stop_reason = "reached_t_out" }
+op = "count"
+allow_empty = true
+
+[row.agg.n_shocks]
+file = "results.json"
+list = "cases"
+flatten = "shocks"
+op = "total"
+
+[row.agg.n_shock_fail]
+file = "results.json"
+list = "cases"
+flatten = "shocks"
+where_not = { verdict = "PASS" }
+op = "count"
+allow_empty = true
+
+[row.agg.worst_shock]
+file = "results.json"
+list = "cases"
+flatten = "shocks"
+op = "max"
+field = "cells_off"
+
+# The band the shock positions were gated against, as the gate recorded it.
+[row.value.shock_band]
+file = "results.json"
+path = "band.shock_position_cells"
+gated = false
+
+# Monotone refinement is gated by the suite but its per-case outcome is not a
+# field of results.json -- deriving it here would mean refitting the ladder,
+# i.e. reimplementing the gate. The claim is instead checked to be present,
+# byte for byte, in this benchmark's own write-up, which is why
+# `registry.py check --require-json` still reports this row.
+[row.quote.monotone]
+file = "README.md"
+text = "pass monotone refinement everywhere"

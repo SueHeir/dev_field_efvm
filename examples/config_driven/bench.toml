@@ -1,0 +1,16 @@
+# Registry fragment for examples/config_driven/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "config_driven"
+
+[[row]]
+manifest_id = "config_driven"
+table = "demos"
+label = '''[config_driven](config_driven/README.md)'''
+col2 = '''the same Sod state driven entirely from TOML via `grass_io`'''
+col3 = '''no reference comparison, no verdict'''
+evidence = "none"

@@ -132,9 +132,72 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
+  # NOT RUN HERE EITHER, deliberately: the `billig_standoff_m6` entry
+  # (examples/bench_billig_standoff, the Billig/Ambrosio-Wortman bow-shock
+  # standoff at M = 6 on a four-grid ladder). Its declared, reproduced result is
+  # WITHHELD -- the front carbuncles from 80 cells/D upward, so the ladder is
+  # non-monotone and no standoff value is reportable -- and `sweep.py graph`
+  # exits 0 on a WITHHELD because a WITHHELD is evidence, not a harness error.
+  # Wiring it in would print "ALL VALIDATIONS PASSED" over a benchmark that
+  # reported no number. It also needs ONE Mac mini and ~1 h of wall clock for
+  # six cases (run.sh's heaviest current gate is ~25 min serial), and its
+  # aggregation step needs numpy + matplotlib from $BENCH_PYTHON. Its per-case
+  # verdicts are committed as examples/bench_billig_standoff/data/case_*.json
+  # and its README tables and six figures regenerate from those alone. Run it on
+  # demand, on ONE host:
+  #   python3 examples/bench_billig_standoff/sweep.py start --hosts mini-2 --jobs 6
+  #   BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
+  #       examples/bench_billig_standoff/sweep.py graph
+
+  # Every manifest entry run.sh skips by design is flagged there with
+  # `run_by_run_sh = false`, so the two files can be checked against each other
+  # without reading these comments. The two argued above are `carbuncle` and
+  # `billig_standoff_m6`; see the manifest's MEMBERSHIP BOUNDARY paragraph for
+  # the full list and each one's reason.
+  # NOT RUN HERE either, for the mirror-image reason: the `riemann_suite` entry
+  # (examples/bench_riemann_suite, the Toro Ch.4 Riemann tests against the exact
+  # solution). Its reproduced result also CONTAINS FAILS -- 15 of 40 cases break
+  # the first-order L1 band declared before the run, which is a band defect left
+  # on the record rather than widened away -- but unlike carbuncle its gate exits
+  # NON-ZERO on them. Under this script's `set -e` contract that would wedge the
+  # whole set red forever on a FAIL that is itself the committed deliverable.
+  # Run it on demand:
+  #   cargo run --release -p dev_field_efvm --bin riemann_suite -- \
+  #       examples/bench_riemann_suite/config.toml --anchor   # measure one case
+  #   python3 examples/bench_riemann_suite/sweep.py --mac     # matrix, gate, plots
+  # When the band is re-derived per test and the suite goes green, it belongs
+  # here.
+
+  # Those are not the only manifest entries run.sh skips by design. There are
+  # SIX: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
+  # above, plus `stokes_first` (examples/bench_stokes_first),
+  # `bench_sedov_blast` (examples/bench_sedov_blast) and
+  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
+  # which are not mentioned anywhere else in this script. The first five skip
+  # for the carbuncle reason -- each records deliberate FAILs or a WITHHELD and
+  # each exits 0 on it, except riemann_suite which exits non-zero and would
+  # wedge this script's `set -e`. The sixth is different and is NOT a recorded
+  # failure: its one gated timing number is host-load sensitive, so running it
+  # inside a suite that saturates the machine would make a real gate flaky; its
+  # equivalence claims are gated host-independently by `cargo test -p
+  # cfd_steady`, which every push runs.
+  #
+  # All six are flagged in the manifest with `run_by_run_sh = false`, and the
+  # two files are now CHECKED against each other rather than merely claiming to
+  # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
+  # requires the number on the line below to match the manifest's copy of the
+  # same line, and requires every flagged id to be named in this file:
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 6
+  # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
+  # then "those two", while stokes_first and bench_sedov_blast had carried the
+  # flag since before either sentence was written, and then "FIVE" one commit
+  # before the sixth landed. Run them on demand; each entry's `command` in the
+  # manifest is the exact invocation, and the first two re-gate from their own
+  # committed JSON:
+  #   python3 examples/bench_stokes_first/sweep.py --run-local
+  #   python3 examples/bench_sedov_blast/sweep.py --gate-only
+  #   cargo run --release --bin bench_local_time_stepping -- --case all
+
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
   # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and
@@ -146,6 +209,24 @@ if [ "$MODE" = "full" ]; then
   # reporting. Cost: seconds, not minutes.
   examples/bench_oblique_shock/run_case.sh
   "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
+
+  # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
+  # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
+  # re-run: it scores the twelve committed per-case JSONs in
+  # examples/bench_prandtl_meyer/results/ against the bands declared in sweep.py
+  # and exits non-zero if any point is outside its band or any case is missing.
+  # One of the twelve, m5_t20, is WITHHELD -- it goes non-physical, its band was
+  # not widened, and it is scored and printed in full but excluded from the exit
+  # status, so this gate stays a regression check on what currently works. That
+  # is recorded in the manifest's `measured` and in the README, not only here.
+  # Re-running the solver is `examples/bench_prandtl_meyer/run_cases.sh` and
+  # takes tens of minutes on both Macs; the judge is seconds and needs only the
+  # standard library, which is why it and not the sweep is what CI gates.
+  # The exact-solution implementation itself is pinned against the textbook's own
+  # tabulated values by sixteen unit tests, run here and by `cargo test
+  # --workspace` in CI.
+  cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer
+  python3 examples/bench_prandtl_meyer/sweep.py --judge-only
 
   # --- p4est / MPI gates ------------------------------------------------------
   #

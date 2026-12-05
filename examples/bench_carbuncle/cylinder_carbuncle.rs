@@ -95,7 +95,10 @@ use cfd_solver::{
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_output::{fluid_density, DensityResidualMonitor};
+use cfd_output::{
+    capture_movie_frame, finish_movie, fluid_density, DensityResidualMonitor, MovieConfig,
+    MovieField, MovieMeta, MovieWriterPlugin,
+};
 use cfd_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
@@ -197,6 +200,13 @@ fn main() {
     // case that hits it stops where it is and records stop_reason = "wall_clock".
     // It is never reported as a PASS on a short run. 0 disables the cap.
     let max_seconds: f64 = arg("--max-seconds", "1800").parse().expect("--max-seconds");
+    // ── Movie (optional, read-only) ─────────────────────────────────────────
+    // `--movie <path>` records a `.cfdmovie` snapshot stream for
+    // `tools/render_movie.py`. Off by default, and provably inert when on: the
+    // `--movie-gate` mode of `sweep.py` runs the same case with and without it
+    // and compares this binary's JSON field by field.
+    let movie_path = arg("--movie", "");
+    let movie_every: u64 = arg("--movie-every", "50").parse().expect("--movie-every");
 
     // ── Geometry and grid ───────────────────────────────────────────────────
     let d = 1.0_f64;
@@ -308,7 +318,37 @@ fn main() {
     }
     app.add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(cfg));
+    if !movie_path.is_empty() {
+        app.add_plugins(MovieWriterPlugin::<UniformMesh>::new(
+            MovieConfig::new(&movie_path)
+                .every_steps(movie_every)
+                .with_fields(vec![
+                    MovieField::Density,
+                    MovieField::Pressure,
+                    MovieField::Mach,
+                    MovieField::Schlieren,
+                    MovieField::Solid,
+                ])
+                .with_meta(
+                    MovieMeta::new(format!(
+                        "Mach {mach} cylinder bow shock — {}",
+                        scheme.label()
+                    ))
+                    .with("bench", "bench_carbuncle (cylinder)")
+                    .with("flux", scheme.label())
+                    .with("mach", format!("{mach}"))
+                    .with("cells_per_d", format!("{n}"))
+                    .with("cfl", format!("{cfl}")),
+                ),
+        ));
+    }
     app.prepare();
+    // The initial condition: no `Output` pass ever sees step 0, so the uniform
+    // freestream frame has to be asked for explicitly. Without it the movie
+    // opens on the first post-step state and the shock appears already formed.
+    if !movie_path.is_empty() {
+        capture_movie_frame::<UniformMesh>(&app);
+    }
 
     // ── March, tracking the density residual ────────────────────────────────
     // The monitor is `cfd_output`'s, harvested from the version that used to be
@@ -369,6 +409,14 @@ fn main() {
             nonphysical_at = Some(now);
         }
         resid.sample(now, &fluid_density(&*mesh, &state, Some(&mask)));
+    }
+
+    // The last step is almost never a multiple of `--movie-every` (and a
+    // wall-clocked run stops wherever it stops), so ask for the final state
+    // explicitly. `capture_movie_frame` will not write a step twice.
+    if !movie_path.is_empty() {
+        capture_movie_frame::<UniformMesh>(&app);
+        finish_movie(&app, "# ");
     }
 
     // ── Diagnose the converged bow shock ────────────────────────────────────

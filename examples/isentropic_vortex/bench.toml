@@ -1,0 +1,18 @@
+# Registry fragment for examples/isentropic_vortex/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "isentropic_vortex"
+
+[[row]]
+manifest_id = "isentropic_vortex"
+table = "validations"
+label = '''[isentropic_vortex](isentropic_vortex/README.md)'''
+col2 = '''analytical (Shu vortex, declarative path)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — fitted order 0.911'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

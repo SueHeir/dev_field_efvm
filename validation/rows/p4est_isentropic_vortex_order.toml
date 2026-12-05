@@ -1,0 +1,12 @@
+# Registry fragment for a gate that is a cargo test with no
+# examples/ directory -- see tools/registry.py.
+
+[[row]]
+manifest_id = "p4est_isentropic_vortex_order"
+table = "validations"
+label = '''`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`'''
+col2 = '''analytical (Shu vortex on a p4est forest)'''
+col3 = '''full, needs p4est'''
+evidence = "transcript"
+result = '''PASS — fitted order 0.846, finest L1 1.937e-3 (**numbers moved** 2026-12-05: this gate rides `cfl_generic_system`, whose estimate was corrected, so it now runs at a larger, correct time step; was 0.848 / 1.933e-3. Every check still passes, no band touched — see [bench_cfl_consistency](bench_cfl_consistency/README.md))'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

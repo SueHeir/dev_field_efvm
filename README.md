@@ -59,8 +59,9 @@ The crate split mirrors the physics responsibilities:
 | `cfd_boundary` | boundary-condition traits and registry |
 | `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire |
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
-| `cfd_output` | CFD-specific VTK fields, and the steady-state density-residual probe |
+| `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
 | `cfd_diag` | shock/contact/front locators, with their measured sub-cell noise floor ([README](crates/cfd_diag/README.md)) |
+| `cfd_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
 | `test_cfd` | top-level bundle and p4est-oriented tests |
 
 ## Validated Cases
@@ -136,6 +137,112 @@ run in a compressible solver against an incompressible reference, and it gates
 viscous **momentum** only: `cfd_boundary` has no isothermal-wall BC, so no wall
 heat flux can be prescribed or measured, and its PASS is not clearance for any
 heat-transfer target.
+
+## Movie Gallery
+
+Every other figure in this repo is a static PNG, which is the wrong shape for a
+*moving* shock. These are rendered from `.cfdmovie` snapshot streams written by
+`cfd_output`'s `MovieWriterPlugin` during the benchmark runs themselves — the
+same runs whose numbers the benches gate on, not re-runs made for the picture.
+
+Each plate carries a **fixed** colour scale (taken once, over every frame), the
+simulation time and step, and the host that did the arithmetic. GIFs are
+embedded below; the MP4 beside each one keeps every frame at full resolution.
+
+### Mach 20 cylinder bow shock — HLLC vs Rusanov, numerical schlieren
+
+[![Mach 20 cylinder, numerical schlieren, HLLC vs Rusanov](examples/bench_carbuncle/movies/carbuncle_m20_schlieren_hllc_vs_rusanov.gif)](examples/bench_carbuncle/movies/carbuncle_m20_schlieren_hllc_vs_rusanov.mp4)
+
+[MP4](examples/bench_carbuncle/movies/carbuncle_m20_schlieren_hllc_vs_rusanov.mp4)
+· [pressure version](examples/bench_carbuncle/movies/carbuncle_m20_pressure_hllc_vs_rusanov.mp4)
+([GIF](examples/bench_carbuncle/movies/carbuncle_m20_pressure_hllc_vs_rusanov.gif))
+· bench [`bench_carbuncle`](examples/bench_carbuncle/)
+
+`|∇ρ|` shaded the conventional way, so the shock is dark. Both panels are the
+same case at the same step, 40 cells/D, SSP-RK3 at CFL 0.5, 12 000 steps. HLLC
+(left) breaks the bow shock down into the kinked, forward-protruding nose that
+gives this failure its name; Rusanov (right) holds a smooth, symmetric front
+throughout. That is the benchmark's own verdict made visible — `bench_carbuncle`
+records HLLC at M∞ = 20, 40 cells/D as **FAIL** (Kitamura grade 0, protrusion
+P = 4.02 cells against a band of 1) and Rusanov as **PASS** (grade 2, P = 0.45
+cells). The movie is not new evidence; it is the same run, watched.
+
+### Woodward-Colella two interacting blast waves
+
+[![Woodward-Colella blast waves, MUSCL vs first-order HLLC](examples/bench_blast_waves/movies/blast_waves_density.gif)](examples/bench_blast_waves/movies/blast_waves_density.mp4)
+
+[MP4](examples/bench_blast_waves/movies/blast_waves_density.mp4)
+· bench [`bench_blast_waves`](examples/bench_blast_waves/)
+
+Density on the paper's domain to its reference time `t = 0.038`, N = 400,
+reflecting walls. Left: MUSCL-minmod HLLC with SSP-RK3. Right: first-order
+HLLC. The two blasts run inward, collide a little past mid-domain, and leave the
+contact and shock structure of Woodward & Colella's Fig. 2; the first-order
+panel smears the density peaks the limiter keeps. Frames are taken every
+`2e-4` of **simulation** time rather than every N steps, because the CFL step
+drops by more than an order of magnitude through the collision and a per-step
+cadence would flash through exactly the part worth watching.
+
+### Regenerating these
+
+```bash
+tools/make_movies.py --plan      # the case list and the exact remote script
+tools/make_movies.py --run       # one mac-run job: build, run each case, gate
+tools/make_movies.py --render    # local: .cfdmovie -> MP4 + GIF
+```
+
+`--run` needs a Mac (`~/projects/fleet/bin/mac-run`); `--render` needs only the
+committed `.cfdmovie` streams, which `--run` leaves in the git-ignored
+`examples/<bench>/out/movies/`. **ffmpeg is not installed anywhere in this
+fleet** — the renderer re-execs itself under `uv run --with imageio-ffmpeg`,
+whose wheel ships a static ffmpeg, and falls back to a Pillow-written GIF with a
+printed warning if even that is unavailable. A missing MP4 never fails the
+stage.
+
+### The gate: recording does not change the run
+
+A diagnostic that perturbs the run it measures is worse than none, so this is
+gated twice. Both gates ran on 2026-12-05 on `Elizabeths-Mac-Mini` and again,
+after the last source change, on `Elizabeths-Mac-Mini-2` (both
+aarch64-apple-darwin); the transcript below is the second run:
+
+* `cargo test -p cfd_output` — `recording_does_not_move_the_solution` steps the
+  same app with and without the plugin and compares the final `CfdState` as raw
+  **bit patterns**, then checks that the last recorded frame is exactly the
+  `f32` image of that state. 14 tests, all passing.
+* `tools/movie_gate.py` — runs a real bench case twice, recorded and not, and
+  diffs every output file byte for byte. Measured:
+
+  ```text
+  [gate] ok    hllc1_N400.csv  identical, 24840 bytes
+  [gate] ok    hllc1_N400.toml  differs only on allowlisted lines:
+  [gate]        -wall_seconds = 0.126
+  [gate]        +wall_seconds = 0.129
+  [gate] ok    hllc1_N400_snapshots.csv  identical, 113892 bytes
+  [gate] ok    last frame 'density' == float32(hllc1_N400.csv:rho) exactly, all 400 cells
+  [gate] blast_hllc1_400: PASS
+  [gate] ok    cyl.json  differs only on allowlisted lines:
+  [gate]        -  "wall_seconds": 23.924,
+  [gate]        +  "wall_seconds": 24.091,
+  [gate] carbuncle_m20_n40_hllc: PASS
+  ```
+
+  Only wall-clock timings are allowed to differ, and every skipped line is
+  printed rather than filtered away silently.
+
+The stream format, its size argument, and what it cannot do (no AMR regrid, no
+rank-count change mid-stream) are in
+[docs/reference/movie-format.md](docs/reference/movie-format.md).
+
+### Not in the gallery yet, and why
+
+* **Double Mach reflection** — the obvious schlieren case, and the plugin is
+  ready for it, but `examples/bench_double_mach_reflection/` is not on `main`;
+  it is finished on the branch `auto/cfd-efvm-dmr-land-finished-branch`. Adding
+  a `movies/` directory for a bench that does not exist here would be worse than
+  waiting. Record it once that bench lands.
+* **Underexpanded jet start-up** — no such bench exists in this repo on any
+  branch yet.
 
 ## How To Run The Checks
 
@@ -338,6 +445,8 @@ being discovered the next time someone bumps the pin.
 - [docs/README.md](docs/README.md) indexes reference material.
 - [docs/reference/conserved-variables.md](docs/reference/conserved-variables.md)
   explains the conserved state vector and how it moves through FIELD.
+- [docs/reference/movie-format.md](docs/reference/movie-format.md) specifies the
+  `.cfdmovie` snapshot stream and the gate that keeps recording inert.
 - [PLAN-dev_field_efvm.md](PLAN-dev_field_efvm.md) records the design plan and
   stack placement.
 - [DISCLAIMER.md](DISCLAIMER.md) gives the broader ecosystem disclaimer.

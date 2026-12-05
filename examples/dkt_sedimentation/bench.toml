@@ -1,0 +1,18 @@
+# Registry fragment for examples/dkt_sedimentation/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "dkt_sedimentation"
+
+[[row]]
+manifest_id = "dkt_sedimentation"
+table = "validations"
+label = '''[dkt_sedimentation](dkt_sedimentation/README.md)'''
+col2 = '''qualitative (DKT phase sequence)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
