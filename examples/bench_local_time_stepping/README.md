@@ -87,10 +87,11 @@ this bench compares, whereas the RHS norm is. See the module docs of
 inviscid hypersonic flow there is almost no per-cell `dt` spread to exploit.**
 The two cases the goal named come out at `dt_max/dt_min` = 1.08 (wedge) and 1.43
 (Billig), so they save only 7 % and 12 % of the steps and the wall-clock
-speedups land at ×0.92 and ×1.07 (see the results table below) — a loss and a
-near-null, both below any band worth gating. Across seven runs the wedge has
-measured ×0.86, ×0.91, ×0.92, ×0.94, ×0.97, ×1.00 and ×1.02: 7 % fewer steps is
-simply not enough to pay for the per-step cost of computing the ratios.
+speedups land at ×0.98 and ×1.07 (see the results table below) — a near-null
+twice over, both below any band worth gating. Across eight runs the wedge has
+measured ×0.86, ×0.91, ×0.92, ×0.94, ×0.97, ×0.98, ×1.00 and ×1.02: 7 % fewer
+steps is simply not enough to pay for the per-step cost of computing the
+ratios.
 
 The reason is not a defect, it is arithmetic. The inviscid limit is
 `(|u| + a)/Δx` summed over the axes. Across a strong bow shock the velocity
@@ -152,32 +153,39 @@ cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
 python3 examples/bench_local_time_stepping/sweep.py
 ```
 
-Measured 2026-12-05 on **mini-2** (`Elizabeths-Mac-Mini-2.local`, Apple M6),
+Measured 2026-12-05 on **mini-1** (`Elizabeths-Mac-Mini.local`, Apple M6),
 release build, all four cases in one process, against `dev_field_efvm` **main @
-bd5ee20**; full output in [`data/gate.log`](data/gate.log). The same gate was run
-seven times the same day, across **both Macs and elizabeth-hpc** and against four
-successive mains; every deterministic quantity below (step counts, field
-agreement, observables, `dt_max/dt_min`, digests) came out *identical* on every
-run, and only the wall-clock numbers moved — see "Where this test is weak".
+3d62e40**; full output in [`data/gate.log`](data/gate.log). The same gate has now
+been run **eight** times the same day, across **both Macs and elizabeth-hpc** and
+against five successive mains; every deterministic quantity below (step counts,
+field agreement, observables, `dt_max/dt_min`, digests) came out *identical* on
+every run, and only the wall-clock numbers moved — see "Where this test is weak".
 
-The strongest form of that statement: across those seven runs all nine
+The strongest form of that statement: across those eight runs all nine
 residual-history CSVs in [`data/`](data/) are **byte-identical** — not merely
 agreeing to the printed digits, but the same bytes for all 30 000-odd recorded
 residual values, on aarch64 and x86_64 alike. The equivalence being gated here is
 therefore not a property of one host's floating point or of one tree.
 
+The eighth run checked that mechanically rather than by eye: the Mac's `data/`
+directory was pulled straight back over the committed one, and
+`git status examples/bench_local_time_stepping/data/` then listed **only**
+`summary.csv` as modified — whose diff is the wall-clock column and nothing
+else. Two of the three plots came out byte-identical as well; only
+`cost_to_steadiness.png`, which plots seconds, moved.
+
 | case | G1 field agreement (band 1e-3) | G2 observable (band 0.25 cells) | steps global → local | wall-clock speedup | verdict |
 |---|---|---|---|---|---|
-| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.92** (reported; ×0.86–×1.02 over seven runs) | PASS |
+| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.98** (reported; ×0.86–×1.02 over eight runs) | PASS |
 | `billig` | **9.69e-8** | **5.9e-8 cells** (Δ/R 0.586267 both) | 7 610 → 6 769 (×1.12) | ×1.07 (reported) | PASS |
-| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 141 (×1.79) | **×1.75** (gated) | PASS |
+| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 141 (×1.79) | **×1.73** (gated) | PASS |
 | `timeaccurate` | bitwise identical, digest `0xb876714e95558993` both | — | 300 / 300 | — | PASS |
 
 These numbers are on top of the conservative viscous energy flux that landed in
 `cfd_solver` on 2026-12-05 (shear work + Fourier flux in one face flux). That
 change is also why the `stiff` case's *absolute* wall clock rose — the global-`dt`
-march went from 4.28 s to 7.27 s on the same host (7.73 s here) — while
-the local-vs-global *ratio* barely moved (×1.70 → ×1.75). A more expensive viscous operator makes the
+march went from 4.28 s to 7.27 s on the same host (7.56 s here, on mini-1) —
+while the local-vs-global *ratio* barely moved (×1.70 → ×1.73). A more expensive viscous operator makes the
 per-cell-`dt` saving worth proportionally more, not less, which is the regime the
 plugin exists for.
 
@@ -193,14 +201,14 @@ Three things in that table are worth saying out loud:
   shock angle is identical to 2.1e-13 degrees and Billig's standoff to 5.9e-9
   of `Δ/R`; the field difference is at the level of the residual the two marches
   stopped at. The fixed point really is independent of the path.
-* **On the wedge, local time stepping buys nothing in wall clock** — ×0.92 here,
-  and ×0.86 to ×1.02 over seven runs, i.e. break-even on average — even though it
+* **On the wedge, local time stepping buys nothing in wall clock** — ×0.98 here,
+  and ×0.86 to ×1.02 over eight runs, i.e. break-even on average — even though it
   needs 7 % fewer steps: with `dt_max/dt_min` = 1.08 the per-step cost of computing the
   ratios and scaling the RHS eats the whole saving. That is the honest result on
   a uniform inviscid mesh and the reason G3 is not gated there.
 * **On the stiff mesh the gain is real and is not an artefact of the step count**
-  — ×1.79 in steps and ×1.75 in wall clock, i.e. the per-step overhead of the
-  plugin is about 2 %.
+  — ×1.79 in steps and ×1.73 in wall clock, i.e. the per-step overhead of the
+  plugin is about 3 %.
 
 [`data/summary.md`](data/summary.md) is regenerated from
 [`data/summary.csv`](data/summary.csv); the residual histories are in
@@ -243,13 +251,13 @@ Three things in that table are worth saying out loud:
 * **Wall-clock is measured once per mode, on a shared host — and the noise is
   now quantified.** The Macs run several fleet jobs at a time (both were
   oversubscribed, 6–9 jobs against 4 slots, while this ran). Running the same
-  gate seven times across both Macs and elizabeth-hpc reproduced every
+  gate eight times across both Macs and elizabeth-hpc reproduced every
   deterministic quantity exactly — byte-identically, in the residual CSVs — and
   moved the wedge wall-clock ratio over
-  ×0.86 / ×0.91 / ×0.92 / ×0.94 / ×0.97 / ×1.00 / ×1.02
+  ×0.86 / ×0.91 / ×0.92 / ×0.94 / ×0.97 / ×0.98 / ×1.00 / ×1.02
   — about 19 % of spread on a ratio of two ~4 s marches. The gated `stiff` number
-  was ×1.70, ×1.72, ×1.73, ×1.73, ×1.73 and ×1.75, so it clears its ×1.2 band by
-  much more than that spread, but
+  was ×1.70, ×1.72, ×1.73, ×1.73, ×1.73, ×1.73 and ×1.75, so it clears its ×1.2
+  band by much more than that spread, but
   a wall-clock ratio measured this way should be read with a ~±15 % error bar and
   steps-to-steadiness (×1.79, identical on every run) is the host-independent
   number. The host is printed with every run.

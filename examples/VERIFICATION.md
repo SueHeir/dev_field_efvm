@@ -61,7 +61,9 @@ binary with a *measured* rate, not an inferred one — and the only one that fai
 than only at CFL time: before the guard, `cargo test --release -p cfd_steady
 --features mpi_backend` aborted on the *first* attempt on elizabeth-hpc with
 `free(): invalid size` / `double free or corruption (!prev)` and SIGABRT after 7
-of 14 tests had reported. With the guard it is 14/14 on 5 consecutive runs. A
+of 14 tests had reported. With the guard it is 14/14 on 5 consecutive runs, and
+14/14 again on `mini-1` (`cargo test --release -p cfd_steady --features
+mpi_backend`, Open MPI 5.0.11) after rebasing onto main @ 3d62e40. A
 collective on every step is the worst case for this hazard, which is why it needed
 no 60-run campaign to see it.
 

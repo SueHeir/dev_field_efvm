@@ -5,15 +5,15 @@ and the host are in `data/gate.log`.
 
 | case | mode | steps | wall [s] | reached | observable | rel field diff | r_mean | r_max |
 |---|---|---|---|---|---|---|---|---|
-| wedge | global | 2,025 | 4.40 | true | 32.331893 | 4.243e-10 | 1.00 | 1.00 |
-| wedge | local | 1,895 | 4.77 | true | 32.331893 | 4.243e-10 | 1.03 | 1.08 |
-| billig | global | 7,610 | 4.07 | true | 0.586267 | 9.693e-08 | 1.00 | 1.00 |
-| billig | local | 6,769 | 3.79 | true | 0.586267 | 9.693e-08 | 1.26 | 1.43 |
-| stiff | global | 7,433 | 7.73 | true | 0.000000 | 1.065e-08 | 1.00 | 1.00 |
-| stiff | local | 4,141 | 4.42 | true | 0.000000 | 1.065e-08 | 7.34 | 13.90 |
-| sod | absent_vs_disabled | 300 | 0.14 | true | 0.000000 | 0.000e+00 | 1.00 | 1.00 |
+| wedge | global | 2,025 | 4.76 | true | 32.331893 | 4.243e-10 | 1.00 | 1.00 |
+| wedge | local | 1,895 | 4.88 | true | 32.331893 | 4.243e-10 | 1.03 | 1.08 |
+| billig | global | 7,610 | 4.18 | true | 0.586267 | 9.693e-08 | 1.00 | 1.00 |
+| billig | local | 6,769 | 3.90 | true | 0.586267 | 9.693e-08 | 1.26 | 1.43 |
+| stiff | global | 7,433 | 7.56 | true | 0.000000 | 1.065e-08 | 1.00 | 1.00 |
+| stiff | local | 4,141 | 4.37 | true | 0.000000 | 1.065e-08 | 7.34 | 13.90 |
+| sod | absent_vs_disabled | 300 | 0.15 | true | 0.000000 | 0.000e+00 | 1.00 | 1.00 |
 
-* **wedge**: speedup x0.92 in wall clock, x1.07 in steps to steadiness.
+* **wedge**: speedup x0.98 in wall clock, x1.07 in steps to steadiness.
 * **billig**: speedup x1.07 in wall clock, x1.12 in steps to steadiness.
-* **stiff**: speedup x1.75 in wall clock, x1.79 in steps to steadiness.
+* **stiff**: speedup x1.73 in wall clock, x1.79 in steps to steadiness.
 
