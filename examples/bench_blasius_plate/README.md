@@ -196,10 +196,12 @@ prints the sensitivity factor with every result.
 >
 > **The size of the shift is now measured on five of the seven runs, not
 > extrapolated from one.** Every case except the two 406 x 90 rungs was re-run on
-> the merged tree. Nothing in `origin/main` has changed the solver's numerics
-> since `eabf27d`: the only `crates/` changes between this branch's previous merge
-> base and `origin/main` are `cfd_solver/src/tests.rs`, a new `cfd_test_harness`
-> crate and `test_cfd`'s tests. Hosts: `Elizabeths-Mac-Mini-1` and `-2`,
+> the merged tree. Nothing on `origin/main` has changed the solver's numerics
+> since `eabf27d`, so these re-runs are current: the `crates/` changes since are
+> `cfd_solver/src/tests.rs`, new `cfd_test_harness` and `cfd_output::residual`
+> code, and `cfd_solver::positivity` — and that last one is an opt-in diagnostic
+> *system* a schedule has to register, which this case's `main.rs` does not, so it
+> cannot move a number here. Hosts: `Elizabeths-Mac-Mini-1` and `-2`,
 > `aarch64-apple-darwin`.
 >
 > Worst-station error, committed → re-run:
