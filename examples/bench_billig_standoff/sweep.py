@@ -603,6 +603,11 @@ def classify_settling(tag, steady):
                      more time would finish it, and `ft_needed` estimates how
                      much from the measured e-folding
         LIMIT-CYCLE  not settled and NEITHER decaying: more time cannot help
+        CUT-SHORT    not settled, and the record is too short to say which --
+                     the case stopped at or before the MIN_FLOWTHROUGHS floor,
+                     so there is no post-floor half-to-half ratio to measure.
+                     This is NOT a limit cycle; claiming one here would be an
+                     unearned positive claim about the cause.
         NO-DATA      no transient record
     """
     out = {"kind": "NO-DATA", "ft_total": float("nan"), "ft_settle": float("nan"),
@@ -644,9 +649,20 @@ def classify_settling(tag, steady):
                 out["ft_needed"] = ft[b] + out["osc_efold_ft"] * math.log(
                     o2 / STEADY_PTP_TOL)
     if not steady:
-        no_osc_decay = not (out["osc_ratio"] < NO_DECAY)
-        no_res_decay = not (out["resid_ratio"] < NO_DECAY)
-        out["kind"] = "LIMIT-CYCLE" if (no_osc_decay and no_res_decay) else "DECAYING"
+        # Both ratios non-finite means the post-floor record was too short to
+        # split, so NOTHING was measured about decay. The negated-comparison
+        # idiom used below is the right conservatism for the steadiness GATE (a
+        # NaN must never clear it) but it is the wrong idiom for attributing a
+        # CAUSE: `not (nan < 0.7)` is True, which would silently promote "no
+        # evidence" to "measured not to be decaying". Separate case.
+        if not (math.isfinite(out["osc_ratio"])
+                or math.isfinite(out["resid_ratio"])):
+            out["kind"] = "CUT-SHORT"
+        else:
+            no_osc_decay = not (out["osc_ratio"] < NO_DECAY)
+            no_res_decay = not (out["resid_ratio"] < NO_DECAY)
+            out["kind"] = ("LIMIT-CYCLE" if (no_osc_decay and no_res_decay)
+                           else "DECAYING")
     return out
 
 
@@ -767,6 +783,11 @@ def cmd_graph(args):
                              f"ratio {st['resid_ratio']:.2f} over the post-floor "
                              f"record -- neither decaying, so more time cannot "
                              f"produce a value")
+                elif st["kind"] == "CUT-SHORT":
+                    extra = (f"CUT SHORT at the {MIN_FLOWTHROUGHS:g}-flow-through "
+                             f"floor, so there is NO post-floor record to measure "
+                             f"decay on: whether more time would settle it is "
+                             f"UNKNOWN, not answered either way")
                 elif st["kind"] == "DECAYING":
                     extra = (f"still DECAYING (osc_rel ratio {st['osc_ratio']:.2f}, "
                              f"e-folding {st['osc_efold_ft']:.0f} flow-throughs, "
@@ -774,7 +795,23 @@ def cmd_graph(args):
                 bits.append(
                     f"R/dx={r} stopped '{fl['stop']}' after {fl['ft']:.1f} flow-throughs "
                     f"(ptp {fl['ptp']:.1e}, osc {fl['osc']:.1e}){'; ' + extra if extra else ''}")
-            verdict, why = "WITHHELD", "never reached a steady plateau: " + "; ".join(bits)
+            why = "never reached a steady plateau: " + "; ".join(bits)
+            # Steadiness is checked before the carbuncle because an unconverged
+            # field cannot be diagnosed -- but if the carbuncle flags are
+            # already up, the steadiness failure is NOT the load-bearing reason
+            # and the recorded reason must say so, or a reader will conclude
+            # that more wall clock would have produced a value.
+            carb_rungs = [r for r in GRIDS if flags.get(r, {}).get("carb")]
+            if carb_rungs:
+                why += (f". NOTE this is not the load-bearing reason: the "
+                        f"carbuncle flags are already up at R/dx = {carb_rungs} "
+                        f"(finest: rough {fine_flag.get('rough', float('nan')):.3f} "
+                        f"cells = {fine_flag.get('rough_ratio', float('nan')):.2f}x "
+                        f"the measured locator floor, asym "
+                        f"{fine_flag.get('asym', float('nan')):.3f} cells vs tol "
+                        f"{CARB_ASYM_TOL}), so no amount of extra wall clock "
+                        f"could have produced a reportable value")
+            verdict = "WITHHELD"
         elif not carb_clean:
             verdict, why = ("WITHHELD",
                             f"carbuncle flags on the finest grid: rough="
@@ -815,11 +852,32 @@ def cmd_graph(args):
         })
 
     # ── cross-checks ────────────────────────────────────────────────────────
+    #
+    # A cross-check case that produced NO case row is NOT the same as a
+    # cross-check that was not run, and it must not render as a blank cell. The
+    # most likely reason for a missing row is that the run went non-physical and
+    # exited before writing one, which is a RESULT about that scheme. Those tags
+    # are collected here and reported by name.
     xchecks = []
+    xcheck_missing = []
     for name in SCHEMES:
         for m in MACHS:
-            row = rows.get(tag_of(m, XCHECK_GRID, name))
+            tag = tag_of(m, XCHECK_GRID, name)
+            row = rows.get(tag)
             if row is None:
+                log = os.path.join(SCRIPT_DIR, "logs", f"{tag}.log")
+                why = "no case row and no log; not run"
+                if os.path.exists(log):
+                    why = "no case row written; log present but gives no reason"
+                    try:
+                        with open(log, errors="replace") as lf:
+                            for line in lf:
+                                if line.startswith("CASE-STATUS:"):
+                                    why = line.split(":", 1)[1].strip()
+                    except OSError:
+                        pass
+                xcheck_missing.append({"scheme": name, "mach": m, "tag": tag,
+                                       "why": why})
                 continue
             xchecks.append({
                 "scheme": name, "mach": m,
@@ -887,6 +945,10 @@ def cmd_graph(args):
                         x["steady"], x["stop"], x["carb"], f"{x['rough']:.4f}",
                         f"{x['floor']:.4f}", f"{x['ratio']:.3f}", f"{x['tol']:.4f}",
                         f"{x['asym']:.4f}"])
+        for mm_ in xcheck_missing:
+            w.writerow([RUN_HOST, RUN_TARGET, mm_["scheme"], mm_["mach"],
+                        XCHECK_GRID, "", f"{billig_delta_over_r(mm_['mach']):.6f}",
+                        "", "false", mm_["why"], "", "", "", "", "", ""])
     print(f"[graph] wrote {xs_path}")
 
     # ── settling table: the evidence for the settling criterion ────────────
@@ -1161,6 +1223,9 @@ def cmd_graph(args):
             elif st["kind"] == "DECAYING":
                 notes.append(f"M{s_['mach']:g}: decaying, needs ~"
                              f"{st['ft_needed']:.0f} ft")
+            elif st["kind"] == "CUT-SHORT":
+                notes.append(f"M{s_['mach']:g}: cut short at "
+                             f"{st['ft_total']:.1f} ft -- not classifiable")
         if notes:
             axes[ri][2].text(0.98, 0.98, "\n".join(notes), transform=
                              axes[ri][2].transAxes, ha="right", va="top",
@@ -1273,6 +1338,8 @@ def cmd_graph(args):
             + ("!" if (p_["carb"] or not p_["steady"]) else " ")
             for p_ in pts)
         print(f"  {name:<12} {txt}")
+    for mm_ in xcheck_missing:
+        print(f"  {mm_['scheme']:<12} M{mm_['mach']:g}: NO RESULT -- {mm_['why']}")
     print("  (! = UNSTEADY or carbuncle-flagged; reported, not averaged away)")
 
     # A markdown version of the same table, for pasting into the README's
@@ -1316,6 +1383,29 @@ def cmd_graph(args):
                 f"measured on **{RUN_HOST}** (`{RUN_TARGET}`) in one "
                 f"`mac-run` job. `sweep.py graph` refuses to emit this file at all "
                 f"if the case rows disagree about the host.\n")
+        f.write("\nCarbuncle diagnostics on **every** rung, which is where the "
+                "interesting behaviour is. `rough/floor` is the row-to-row "
+                "roughness divided by THAT CASE's own measured locator "
+                "quantisation floor, so it is a signal-to-noise ratio and is "
+                "comparable across resolutions; the flag fires at "
+                f"{CARB_ROUGH_MARGIN:g}x. `asym` is the front's `+y` against "
+                f"its exact mirror row, flagged above {CARB_ASYM_TOL} cell, and "
+                "it has no quantisation floor to subtract because the two rows "
+                "are located identically:\n\n")
+        f.write("| M | R/Δx | cells/D | rough [cells] | floor [cells] | "
+                "rough/floor | derived tol | asym [cells] | front width [cells] "
+                "| CARBUNCLE |\n" + "|" + "---|" * 10 + "\n")
+        for s_ in summary:
+            for r in GRIDS:
+                fl = s_["flags"].get(r)
+                if not fl:
+                    continue
+                f.write(f"| {s_['mach']:g} | {r} | {2 * r} | "
+                        f"{fl['rough']:.3f} | {fl['floor']:.3f} | "
+                        f"**{fl['rough_ratio']:.2f}x** | {fl['rough_tol']:.3f} | "
+                        f"**{fl['asym']:.3f}** | {fl['w_cells']:.2f} | "
+                        f"**{'SUSPECT' if fl['carb'] else 'CLEAN'}** |\n")
+
         f.write("\nFull per-grid steadiness ladder (all four grids, primary "
                 "scheme):\n\n")
         f.write("| M | " + " | ".join(f"R/Δx={r}" for r in GRIDS) + " |\n"
@@ -1335,7 +1425,10 @@ def cmd_graph(args):
                 f"{MIN_FLOWTHROUGHS:g}-flow-through floor; the two ratios compare "
                 "the median over the second half of the post-floor record to the "
                 "median over the first half, so a value near or above "
-                f"{NO_DECAY} means the quantity is **not decaying**:\n\n")
+                f"{NO_DECAY} means the quantity is **not decaying**. "
+                "`CUT-SHORT` means the case stopped at or before the floor, so "
+                "there is no post-floor record and the ratios are undefined -- "
+                "that is 'unknown', not 'will never settle':\n\n")
         f.write("| M | R/Δx | stop | ft run | plateau ft | osc ratio | "
                 "resid ratio | osc e-fold [ft] | projected ft | classification |\n"
                 + "|" + "---|" * 10 + "\n")
@@ -1360,11 +1453,23 @@ def cmd_graph(args):
             pts = {x["mach"]: x for x in xchecks if x["scheme"] == name}
             if not pts:
                 continue
+            miss = {x["mach"]: x for x in xcheck_missing if x["scheme"] == name}
             row = " | ".join(
                 (f"{100 * pts[m]['rel']:+.2f}%"
                  + (" ⚠" if (pts[m]["carb"] or not pts[m]["steady"]) else ""))
-                if m in pts else "—" for m in MACHS)
+                if m in pts
+                else (f"**{miss[m]['why']}**" if m in miss else "—")
+                for m in MACHS)
             f.write(f"| `{name}` | {row} |\n")
+        for mm_ in xcheck_missing:
+            if any(x["scheme"] == mm_["scheme"] for x in xchecks):
+                continue
+            f.write(f"| `{mm_['scheme']}` | **{mm_['why']}** |\n")
+        if xcheck_missing:
+            f.write("\nA cross-check with no number did **not** go unrun: it "
+                    "produced no case row because the run ended before writing "
+                    "one, and the reason above is that run's own last status "
+                    "line. `data/crosschecks.csv` carries the same rows.\n")
     print(f"[graph] wrote {md}")
 
     # ── keep the README's STATUS block and Results table from drifting ─────

@@ -3,10 +3,23 @@
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
 **Result:** <!-- STATUS-RESULT -->0 PASS, 0 FAIL, 1 WITHHELD of 1 Mach points — M = 6 WITHHELD<!-- /STATUS-RESULT -->
-**Host:** <!-- STATUS-HOST -->**Elizabeths-Mac-Mini-2** (`aarch64-macos`) — every one of the 4 cases, on one machine<!-- /STATUS-HOST -->
+**Host:** <!-- STATUS-HOST -->**Elizabeths-Mac-Mini-2** (`aarch64-macos`) — every one of the 5 cases, on one machine<!-- /STATUS-HOST -->
 
 <!-- STATUS-HEADLINE -->
-**Headline:** filled in by `sweep.py graph`.
+**Headline:** `WITHHELD`, and the reason is a **measured carbuncle**, not a
+missing number. The four-rung ladder is non-monotone (`Δ/R` = 0.6369, 0.5532,
+0.6067, 0.5827 at `R/Δx` = 10, 20, 40, 80 against Billig's 0.4395), and the
+per-case **measured** locator-quantisation floor shows why: the front's
+row-to-row roughness grows from `1.27×` that floor at `R/Δx = 10` to `32.5×` at
+`R/Δx = 80`, and the `+y`/`−y` front asymmetry from `1.2e-6` cells to `7.02`
+cells against a `0.5`-cell tolerance. First-order HLLC on this staircased
+ghost-cell cylinder **carbuncles at M = 6 from 80 cells/D upward**, worsening
+with refinement — which independently reproduces, at a lower Mach number, what
+[`bench_carbuncle`](../bench_carbuncle/README.md) measured at `M ≥ 10`. The
+finest rung additionally hit its 3600 s wall cap at 9.9 of the required 10
+flow-throughs, but that is **not** the load-bearing reason: a carbuncled front
+would have been `WITHHELD` at any wall clock. No standoff value is reported, and
+no band was touched.
 <!-- /STATUS-HEADLINE -->
 
 **Rung 1.1 / top-10 #5 of the fleet CFD validation ladder — the anchor benchmark
@@ -683,31 +696,108 @@ that has not reached the steadiness plateau at its hard wall-clock cap is
 recorded `UNSTEADY` and makes the Mach point `WITHHELD` — it is never averaged
 into a value.
 
+### What the run established
+
+**`M = 6` is `WITHHELD`. No standoff value may be quoted from this benchmark.**
+Three separate things are true, and the order matters:
+
+1. **The front carbuncles, and the measured floor is what makes that
+   statement defensible.** The roughness-to-floor ratio climbs monotonically
+   with refinement — `1.27×` → `3.61×` → `4.26×` → `32.49×` at
+   `R/Δx = 10, 20, 40, 80` — and the front's `+y`/`−y` asymmetry climbs with it,
+   `1.2e-6` → `0.043` → `2.762` → `7.016` cells against a fixed `0.5`-cell
+   tolerance. The two finest rungs are flagged. A `32×`-above-floor roughness is
+   not a marginal call, and against the old *fixed* `0.5`-cell threshold the
+   `R/Δx = 20` and `R/Δx = 40` rungs (0.465 and 0.577 cells) would have
+   straddled the threshold with nothing to say about which side was noise.
+   **Onset is between 40 and 80 cells/D at `M = 6`** on the asymmetry metric,
+   which is the same resolution band in which
+   [`bench_carbuncle`](../bench_carbuncle/README.md) measured the onset at
+   `M = 10` and `M = 20` — an independent benchmark, an independent metric, and
+   a lower Mach number, agreeing.
+2. **The ladder is therefore non-monotone and the grid study is void.**
+   `Δ/R` goes 0.6369 → 0.5532 → 0.6067 → 0.5827. Refinement is not converging,
+   so no observed order and no Richardson limit exist (both print `nan`), and
+   there is nothing to compare to the correlation. The `+32.58 %` finest-grid
+   deviation in the table is **not** a result: it is the deviation of a
+   carbuncled field.
+3. **The finest rung also ran out of wall clock, and that is the least of it.**
+   `R/Δx = 80` stopped on its 3600 s cap at **9.9** of the required 10
+   flow-throughs, so it is `UNSTEADY` by the `wall_cap` route and is classified
+   `CUT-SHORT`: there is no post-floor record, so whether more time would have
+   settled it is **unknown**, and the harness says "unknown" rather than
+   guessing. But it would not have mattered — a front with 7 cells of asymmetry
+   is `WITHHELD` at any wall clock.
+
+And one negative result worth recording:
+`hllc_muscl` at `R/Δx = 40` went **non-physical** (negative or non-finite state)
+and wrote no case row at all. That is the same failure
+[`bench_carbuncle`](../bench_carbuncle/README.md) records for MUSCL + ghost-cell
+IBM on this cylinder at `M ≥ 10`; here it is reproduced at `M = 6`, so the
+MUSCL-with-IBM path's unusability on this set-up is not confined to the
+hypersonic end. `rusanov_fo` at the same rung ran clean and unflagged
+(`+39.74 %`), consistent with `bench_carbuncle`'s finding that the dissipative
+central-type flux does not carbuncle.
+
+### The wall caps, measured against what they cost
+
+The caps are `300 / 600 / 1800 / 3600 s` at `R/Δx = 10 / 20 / 40 / 80`. Measured
+on `Elizabeths-Mac-Mini-2`, six cases concurrently:
+
+| `R/Δx` | cells | steps to plateau | flow-throughs to plateau | wall [s] | cap [s] | cap / cost |
+|---|---|---|---|---|---|---|
+| 10 | 3 600 | 3 275 | 10.5 | 7.1 | 300 | 42× |
+| 20 | 14 400 | 7 925 | 12.6 | 68.9 | 600 | 8.7× |
+| 40 | 57 600 | 23 050 | 18.2 | 732.4 | 1 800 | 2.5× |
+| 80 | 230 400 | *not reached* | *9.9 run* | 3 600 (cap) | 3 600 | **< 1×** |
+
+Cost scales as roughly `(R/Δx)³` — cells go as `(R/Δx)²` and steps per
+flow-through as `(R/Δx)` — **and** the number of flow-throughs needed to plateau
+itself grows with resolution (10.5, 12.6, 18.2). Extrapolating both trends puts
+`R/Δx = 80` at roughly `8 × 732 s × (24/18) ≈ 7 800 s`, i.e. **about 2.2 h for
+that one rung**. The 3600 s cap is therefore deliberately **under**-sized, set so
+the whole benchmark fits one sitting; the consequence is recorded as
+`UNSTEADY` / `CUT-SHORT` / `WITHHELD` rather than smoothed over, which is what a
+hard cap is for. Running the finest rung alone with a ~2.5 h cap is a listed
+follow-up — though on the evidence above it would return a *converged
+carbuncle*, not a value.
+
 <!-- RESULTS -->
 | M | Billig Δ/R | R/Δx=10 | R/Δx=20 | R/Δx=40 | R/Δx=80 | p (coarse/fine) | Richardson Δ/R | GCI | finest err | Richardson err | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 6 | 0.4395 | 0.6369 | 0.5532 | 0.6067 | — | nan / nan | nan | nan% | +nan% | +nan% | **WITHHELD** |
+| 6 | 0.4395 | 0.6369 | 0.5532 | 0.6067 | 0.5827 | nan / nan | nan | nan% | +32.58% | +nan% | **WITHHELD** |
 
 Steadiness and carbuncle diagnostics on the finest grid (R/Δx = 80). The roughness threshold is **not** a constant and **not** an estimate: it is 5 x each case's own measured locator quantisation floor, where the floor is the same reduction evaluated on a synthetic front that is smooth by construction and carries that case's own measured standoff, curvature, jump and captured thickness.
 
 | M | steady | stop | flow-throughs | ptp | drift | osc | rough [cells] | floor [cells] | rough/floor | derived tol | asym [cells] | front width [cells] | steps | wall [s] |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6 | False | `wall_cap` | 9.9 | 1.6e-03 | 2.0e-03 | 5.6e-04 | 4.151 | 0.128 | 32.49x | 0.639 | 7.016 | 1.41 | 25964 | 3600 |
 
 Every row above, and every row of every table in this file, was measured on **Elizabeths-Mac-Mini-2** (`aarch64-macos`) in one `mac-run` job. `sweep.py graph` refuses to emit this file at all if the case rows disagree about the host.
+
+Carbuncle diagnostics on **every** rung, which is where the interesting behaviour is. `rough/floor` is the row-to-row roughness divided by THAT CASE's own measured locator quantisation floor, so it is a signal-to-noise ratio and is comparable across resolutions; the flag fires at 5x. `asym` is the front's `+y` against its exact mirror row, flagged above 0.5 cell, and it has no quantisation floor to subtract because the two rows are located identically:
+
+| M | R/Δx | cells/D | rough [cells] | floor [cells] | rough/floor | derived tol | asym [cells] | front width [cells] | CARBUNCLE |
+|---|---|---|---|---|---|---|---|---|---|
+| 6 | 10 | 20 | 0.107 | 0.085 | **1.27x** | 0.424 | **0.000** | 1.17 | **CLEAN** |
+| 6 | 20 | 40 | 0.465 | 0.129 | **3.61x** | 0.643 | **0.043** | 1.19 | **CLEAN** |
+| 6 | 40 | 80 | 0.577 | 0.136 | **4.26x** | 0.678 | **2.762** | 1.28 | **SUSPECT** |
+| 6 | 80 | 160 | 4.151 | 0.128 | **32.49x** | 0.639 | **7.016** | 1.41 | **SUSPECT** |
 
 Full per-grid steadiness ladder (all four grids, primary scheme):
 
 | M | R/Δx=10 | R/Δx=20 | R/Δx=40 | R/Δx=80 |
 |---|---|---|---|---|
-| 6 | STEADY `plateau` 10 ft, ptp 1.5e-03 | STEADY `plateau` 13 ft, ptp 1.5e-03 | STEADY `plateau` 18 ft, ptp 1.4e-03 | — |
+| 6 | STEADY `plateau` 10 ft, ptp 1.5e-03 | STEADY `plateau` 13 ft, ptp 1.5e-03 | STEADY `plateau` 18 ft, ptp 1.4e-03 | UNSTEADY `wall_cap` 10 ft, ptp 1.6e-03 |
 
-Settling, measured per rung. `plateau ft` is where the peak-to-peak gate was first met past the 10-flow-through floor; the two ratios compare the median over the second half of the post-floor record to the median over the first half, so a value near or above 0.7 means the quantity is **not decaying**:
+Settling, measured per rung. `plateau ft` is where the peak-to-peak gate was first met past the 10-flow-through floor; the two ratios compare the median over the second half of the post-floor record to the median over the first half, so a value near or above 0.7 means the quantity is **not decaying**. `CUT-SHORT` means the case stopped at or before the floor, so there is no post-floor record and the ratios are undefined -- that is 'unknown', not 'will never settle':
 
 | M | R/Δx | stop | ft run | plateau ft | osc ratio | resid ratio | osc e-fold [ft] | projected ft | classification |
 |---|---|---|---|---|---|---|---|---|---|
-| 6 | 10 | `plateau` | — | — | — | — | — | — | **NO-DATA** |
-| 6 | 20 | `plateau` | — | — | — | — | — | — | **NO-DATA** |
-| 6 | 40 | `plateau` | — | — | — | — | — | — | **NO-DATA** |
+| 6 | 10 | `plateau` | 10.5 | 10.5 | — | — | — | — | **PLATEAU** |
+| 6 | 20 | `plateau` | 12.6 | 12.6 | 0.42 | 0.62 | 1 | — | **PLATEAU** |
+| 6 | 40 | `plateau` | 18.2 | 18.2 | 0.13 | 0.19 | 2 | — | **PLATEAU** |
+| 6 | 80 | `wall_cap` | 9.9 | — | — | — | — | — | **CUT-SHORT** |
 
 Scheme cross-check at R/Δx = 40 (`Δ_meas/Δ_Billig − 1`):
 
@@ -715,6 +805,9 @@ Scheme cross-check at R/Δx = 40 (`Δ_meas/Δ_Billig − 1`):
 |---|---|
 | `hllc_fo` | +38.06% ⚠ |
 | `rusanov_fo` | +39.74% |
+| `hllc_muscl` | **NONPHYSICAL  (negative or non-finite state)** |
+
+A cross-check with no number did **not** go unrun: it produced no case row because the run ended before writing one, and the reason above is that run's own last status line. `data/crosschecks.csv` carries the same rows.
 
 <!-- /RESULTS -->
 
