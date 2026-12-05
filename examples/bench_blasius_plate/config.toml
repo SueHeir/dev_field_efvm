@@ -23,10 +23,19 @@ reynolds_l = 100000.0   # Re_L = U_inf L / nu; pins mu = rho U_inf L / Re_L = 6.
 plate_length = 1.0      # L [m]: the x of the largest Re_x station
 
 [grid]
-# Reference (gated) level of the ladder. dy_wall = 3.251e-4 m -> 11 cells inside
-# delta_99 at the first station and 23 at the last.
-nx = 290
-ny = 64
+# Reference (gated) level of the ladder: the FINEST rung, 406 x 90.
+# dy_wall = 2.293e-4 m -> 17 cells inside delta_99 at the first station, 33 at the
+# last.  This is the gated rung and not the cheaper 290 x 64 one for a reason that
+# is measured, not preferred: theta's error at the first station tracks the number
+# of cells inside delta_99 and NOT the distance from the leading edge (at a matched
+# 9 cells, doubling Re_x from 1.04e4 to 1.95e4 moves it from 5.66 % to 5.63 %;
+# at a matched Re_x ~ 1e4, going from 9 to 17 cells moves it from 5.66 % to 3.37 %).
+# 290 x 64 gives 12 cells at the first station and misses tol_theta at 5.16 %; 406 x
+# 90 gives 17 and makes it with margin.  No band was changed to get there -- see
+# README.md, "What the four-rung ladder settles about theta".  Costs ~56 min of one
+# core, which is why this case is full-mode only.
+nx = 406
+ny = 90
 ng = 1                  # 1 ghost layer is enough: first-order flux + 3-point viscous stencil
 height = 0.2            # H [m] = 12.9 * delta_99(L): far field, not a lid
 stretch = 3.6           # y_j = H (e^{a j/ny} - 1)/(e^a - 1); FIXED across the ladder
@@ -70,5 +79,5 @@ neg_control_min_ratio = 3.0
 advisory_stations = []
 
 [output]
-json = "examples/bench_blasius_plate/results/level_ny64.json"
-label = "ny64 (gated)"
+json = "examples/bench_blasius_plate/results/level_ny90.json"
+label = "ny90 (gated)"

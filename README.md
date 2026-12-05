@@ -90,6 +90,7 @@ prints no verdict is a **demo** and may not be cited as validation.
 | [`sphere_drag_resolved`](examples/sphere_drag_resolved/) | exact sphere volume and Archimedes buoyancy through the cut-cell IBM | smoke |
 | [`isentropic_vortex`](examples/isentropic_vortex/) | the same exact Shu vortex through the declarative TOML path | full |
 | `p4est_isentropic_vortex_order` (test_cfd test) | exact Shu vortex on a statically refined p4est forest | full, needs p4est |
+| [`bench_blasius_plate`](examples/bench_blasius_plate/) | Blasius flat-plate similarity solution from an independently written ODE-shooting integrator — the only gate on a *developing* wall layer | full |
 | [`cylinder_drag_validation`](examples/cylinder_drag_validation/) | Schaefer-Turek DFG 2D-1, `Cd = 5.5795` at `Re = 20` | full |
 | [`sphere_drag_validation`](examples/sphere_drag_validation/) | Schiller-Naumann `Cd = 2.6095` at `Re = 20` | full |
 | [`dkt_sedimentation`](examples/dkt_sedimentation/) | qualitative drafting-kissing-tumbling phase sequence | full |
@@ -111,7 +112,13 @@ manufactured-style Euler checks, not turbulence validation; the shock regime is
 gated separately by `sod_exact_convergence`. The cylinder and sphere are single
 steady, low-Re immersed-boundary drag points with a first-order
 staircase/ghost-cell geometry error; they do not prove moving-body FSI, high-Re
-shedding, wall modelling, or general industrial IBM accuracy.
+shedding, wall modelling, or general industrial IBM accuracy. The flat plate is
+the one *developing* viscous gate — streamwise convection against wall-normal
+diffusion, a no-slip wall under an oncoming stream, `Re_x` over a decade in one
+solution — but it is laminar, 2-D, steady, adiabatic and zero-pressure-gradient,
+run in a compressible solver against an incompressible reference, and it gates
+viscous **momentum** only: `cfd_solver::viscous_system` omits the dissipation
+term, so its PASS is not clearance for any heat-transfer target.
 
 ## How To Run The Checks
 

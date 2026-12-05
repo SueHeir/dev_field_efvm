@@ -152,10 +152,14 @@ def cases():
     gated = gated_level()
     out = []
     for nx, ny in LEVELS:
-        label = f"ny{ny}"
-        if (nx, ny) == gated:
-            label += "_gated"
-        out.append((label, {"grid.nx": nx, "grid.ny": ny}, (nx, ny) == gated))
+        # The label names the MESH and nothing else.  It deliberately does not
+        # encode which rung is gated: which rung config.toml points at is a policy
+        # choice that can move (it moved once already, 290x64 -> 406x90), and if the
+        # artifact filename carried it, moving it would orphan a committed result
+        # and force a re-run of a rung whose numbers had not changed.  "Which rung
+        # is gated" is carried as the third element here and as `_gated` on the
+        # loaded dict, read straight from config.toml by gated_level().
+        out.append((f"ny{ny}", {"grid.nx": nx, "grid.ny": ny}, (nx, ny) == gated))
     pnx, pny = LEVELS[PROBE_LEVEL]
     for label, ov in PROBES:
         o = {"grid.nx": pnx, "grid.ny": pny}
@@ -245,8 +249,7 @@ def all_results():
 
 def ladder(results):
     """Ladder levels only (excludes the probes), coarse -> fine."""
-    gated = gated_level()
-    want = {f"ny{ny}" + ("_gated" if (nx, ny) == gated else "") for nx, ny in LEVELS}
+    want = {f"ny{ny}" for _, ny in LEVELS}
     return sorted([r for r in results if r["_label"] in want], key=lambda r: r["ny"])
 
 
@@ -428,7 +431,7 @@ def summary(results):
 
     # ── leading edge, or resolution? ────────────────────────────────────────
     pool = [r for r in results if r["_label"] in
-            {f"ny{ny}" + ("_gated" if (nx, ny) == gated_level() else "")
+            {f"ny{ny}"
              for nx, ny in LEVELS} | set(shift_labels())]
     if len(pool) >= 4:
         lines.append("## Is `theta`'s error the leading edge, or the resolution?")
