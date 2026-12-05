@@ -355,13 +355,29 @@ sensitive to FMA contraction or libm differences at the precision reported.
   goal carries the table cross-check.
   * One thing *was* available and was checked: Anderson, *Hypersonic and
     High-Temperature Gas Dynamics*, 2nd ed. (AIAA, `doi:10.2514/4.861956`) **is**
-    in the drop, and its §14.6 states the same five-step shock-angle iteration
-    used here (assume `β`; oblique-shock the free stream; RK-march in `Δθ` from
-    the shock; check `V_θ = 0` at `θ_c`; iterate) and points to Chapter 10 of
-    *Modern Compressible Flow* for the calorically-perfect Taylor–Maccoll
-    equation. That corroborates the **procedure** against a second primary
-    source. It does not corroborate any **number**: the cone data in that book
-    appear only as figures (Figs. 4.9, 4.10), with no extractable table.
+    in the drop, and its **§14.8 "Equilibrium Conical Flow"** states the same
+    five-step shock-angle iteration used here (assume `β`; oblique-shock the free
+    stream; RK-march in `Δθ` *from the shock*; check `V_θ = 0` at `θ_c`; iterate)
+    and points to Chapter 10 of *Modern Compressible Flow* for the
+    calorically-perfect Taylor–Maccoll equation. It also gives the equations
+    themselves, which `taylor_maccoll.rs` now cites by number: **Eq. (14.59)**
+    `V_θ = dV_r/dθ` and **Eq. (14.64)**, the Taylor–Maccoll equation, identical
+    to the code's `rhs` up to negating numerator and denominator together; plus
+    oblique-shock **Eqs. (2.1)/(2.3)/(2.5)** and the exact θ–β–M relation
+    **Eq. (2.16)**. That corroborates the **procedure and the equations** against
+    a second primary source, and it is the one that can be opened here.
+  * It still corroborates no **number**. The cone results in that book are
+    plotted, not tabulated (**Figs. 14.20–14.22**, `p_c/p₁`, `ρ_c/ρ₁`, `T_c/T₁`
+    against `M₁ sin θ_c`), so no digit can be read off them. What the book *does*
+    supply is the provenance of the missing tables: Sims, NASA SP-3004 (1964) is
+    its reference **[18]**, cited in the Chapter 5 waverider discussion
+    (Fig. 5.61, p. 255) as the tabulation of exactly this flowfield, alongside
+    Kopal (1947) as **[17]**. So the citation chain *to* the tables is verified
+    locally; the numbers in them are not.
+  * **Correction to an earlier version of this README**, which cited "§14.6" and
+    "Figs. 4.9, 4.10". Both were wrong: the section is §14.8 and the cone figures
+    are 14.20–14.22. Corrected here against the local PDF rather than left to
+    stand.
 * **`M = 4`, `θ_c = 10°`, `M = 4`, `θ_c = 20°`, `M = 8`, `θ_c = 10°`, `M = 8`, `θ_c = 20°`, `M = 8`, `θ_c = 30°` are two-rung ladders**, so their
   observed orders are single ratios of unproven asymptoticity. See WITHHELD
   above.
