@@ -19,9 +19,9 @@ sharing no file with it.
 > passes all 18 of its convergence gates; the sixth point — the strongest
 > expansion, M₁ = 5 turned through 20° — goes NON-PHYSICAL and is WITHHELD,
 > not gated.** 343 checks of which 208 are gated, 0 gated failures, 12 of 12
-> cases present. No
-> band was widened to accommodate the failure. See [The one point this
-> benchmark does not gate](#the-one-point-this-benchmark-does-not-gate).
+> cases present, and no band was widened to accommodate the failure. See
+> [The one point this benchmark does not
+> gate](#the-one-point-this-benchmark-does-not-gate).
 
 Two questions were left open when the bands were declared, and the last four
 cases were run to settle them. Both are now settled by measurement:
