@@ -611,9 +611,18 @@ def main() -> int:
     finest_n = cfg["gate"]["amplitude_ratio_at_finest_n"]
     finest = next((r for r in rows[gated] if r["n"] == finest_n), None)
 
-    hosts = sorted({r["host"] for row in rows.values() for r in row} |
-                   {load_case(m["reference_scheme"], m["n_reference"])["host"]})
-    total_wall = sum(r["wall"] for row in rows.values() for r in row) + ref["wall_seconds"]
+    # Cost over EVERY committed case, not over `rows`. `rows` holds the three
+    # gated ladder levels per scheme and nothing else, so summing it plus the
+    # reference covered 10 cases -- while the sentence quoting the total called
+    # it "the whole 14-case matrix", silently leaving out the N = 3200
+    # reference-evidence rung and the three ungated N = 1600 rungs. The count
+    # and the total now come off the same set of files, so they cannot disagree
+    # again.
+    all_cases = [d for d in (load_case(sc, nc) for sc, nc in wanted(cfg))
+                 if d is not None and d.get("status") == "complete"]
+    hosts = sorted({d.get("host", "?") for d in all_cases})
+    total_wall = sum(d["wall_seconds"] for d in all_cases)
+    n_cases = len(all_cases)
     probe = load_probe(cfg)
 
     readme = README_TEMPLATE.format(
@@ -650,6 +659,7 @@ def main() -> int:
                        else f"{max(finest['ratio_w']) - min(finest['ratio_w']):.3f}"),
         hosts=", ".join(hosts),
         total_wall=f"{total_wall:.0f}",
+        n_cases=n_cases,
         probe_n=probe["n"],
         probe_wall=f"{probe['wall']:.3f}",
         probe_steps=probe["steps"],
@@ -751,8 +761,11 @@ and measured **{row_us} us per cell-step** against the probe's
 the scale of run-to-run scatter to read every wall clock here with.
 
 **The 1-D case is not slow — it is cheap**, which is the finding the probe
-returned. The whole 14-case matrix is **{total_wall} s** of measured wall clock,
-against a declared per-case cap of {cap} s that nothing came close to. Measured
+returned. All **{n_cases}** committed cases together are **{total_wall} s** of
+measured wall clock — every case in `out/`, the gated ladder and the
+reference-evidence and ungated rungs alike, summed from the same files the count
+is taken from — against a declared per-case cap of {cap} s that nothing came
+close to. Measured
 costs for every case are in the table below and in each case's JSON
 (`wall_seconds`, `seconds_per_step`, `microseconds_per_cell_step`, `host`).
 Hosts: {hosts}.
