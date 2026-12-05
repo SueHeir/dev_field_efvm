@@ -1511,3 +1511,45 @@ passed bitwise before any of that. `RESULTS.md` records the whole sequence.
   the viscous operator is *right*. That is carried by the eleven
   `cfd_solver::viscous_tests` unit tests and
   `crates/cfd_solver/tests/poiseuille_channel_validation.rs`.
+
+### The same change closes a recorded *serial* conservation FAIL
+
+Appended 2026-12-05 after re-verifying this branch on `main` @ f6f0253, because
+it is a stronger statement than rank-count invariance and it was measured, not
+inferred.
+
+[`bench_viscous_periodic_shear`](bench_viscous_periodic_shear/README.md) landed on
+`main` (commit `28a4242`) with a **recorded FAIL** on its total-energy
+conservation row, and its §7.1 states that `assemble_viscous`'s own rustdoc was
+*wrong* to claim "the conservation property is unaffected": the one-sided
+tangential gradient breaks energy conservation at `O(h)` at any periodic seam, on
+**one rank**. It names the remedy as "a halo-exchanged cell-gradient field, or a
+26-neighbour halo in FIELD". This branch is the first of those.
+
+Measured with that benchmark's own unmodified reproducer
+(`--mode shear --n 16 --steps 160`, 1 rank, triply periodic, `μ = 0.75 Pa·s`),
+built from the same source on both trees, on elizabeth-hpc:
+
+| tree | relative energy drift | band (declared in that benchmark) | verdict |
+|---|---|---|---|
+| pristine `origin/main` @ f6f0253 | `8.868159e-08` | `5.5347e-12` | **FAIL** |
+| this branch | `8.592547e-15` | `5.5347e-12` | **PASS** |
+| either tree, `--inviscid` control | `9.050816e-15` | `5.5347e-12` | PASS |
+
+Seven decades. The viscous row lands on the round-off floor its own inviscid
+control reports, and that control is identical in every printed digit on both
+trees, so the change is inert where `viscous = false`. A serial run was affected
+because a **periodic** ghost arrives through the mesh's halo plan (FIELD's
+self-owned periodic blocks — that run reports
+`self-owned periodic blocks/rank = 6`), not through
+`cfd_boundary::boundary_system`, so `viscous_gradient_system`'s exchange fills it
+on one rank exactly as it fills a subdomain ghost on many.
+
+Two riders, both stated because the numbers stay on the screen. That benchmark's
+`--mode seam` probe still reports the two-sided seam mismatch (worst `1.19e-1`
+relative) and is **right** to: it calls `viscous_cell_states` directly and never
+sees an exchanged store, which is the `grads = None` path. And that benchmark's
+README, registry fragment and manifest entry still record the FAIL — they are
+another goal's files and are not edited from here; re-gating them is a follow-up.
+Full numbers and job ids:
+[`bench_viscous_ranks/RESULTS.md`](bench_viscous_ranks/RESULTS.md).

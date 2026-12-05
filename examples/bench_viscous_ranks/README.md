@@ -140,6 +140,39 @@ about 90 s; `results/.gitignore` says so. Everything quoted in this file and in
 ![Viscous RHS rank invariance](plots/viscous_rhs_rank_invariance.png)
 ![Evolved state rank invariance](plots/evolved_rank_invariance.png)
 
+## A consequence measured outside this benchmark: a serial conservation defect
+
+This benchmark gates *rank-count invariance*. The same change turns out to fix
+something strictly stronger, and it was measured rather than argued, with another
+benchmark's unmodified reproducer:
+`examples/bench_viscous_periodic_shear` landed on `main` with a **recorded FAIL**
+on its total-energy conservation row and named a halo-exchanged cell-gradient
+field as the remedy — which is what this change is.
+
+`--mode shear --n 16 --steps 160`, **one rank**, triply periodic, `μ = 0.75 Pa·s`,
+elizabeth-hpc, same source on both trees:
+
+| tree | relative energy drift | that benchmark's declared band | verdict |
+|---|---|---|---|
+| pristine `origin/main` @ f6f0253 | `8.868159e-08` | `5.5347e-12` | **FAIL** |
+| this branch | `8.592547e-15` | `5.5347e-12` | **PASS** |
+| either tree, `--inviscid` control | `9.050816e-15` | `5.5347e-12` | PASS |
+
+Seven decades, on a single rank, landing on the round-off floor its own inviscid
+control reports — and the inviscid control is identical in every printed digit on
+both trees, so the change is inert where `viscous = false`. The reason a serial
+run was affected at all is that a *periodic* ghost arrives through the mesh's halo
+plan (that run reports `self-owned periodic blocks/rank = 6`), not through
+`cfd_boundary::boundary_system`, so the gradient exchange fills it on one rank
+exactly as it fills a subdomain ghost on many.
+
+Two honest riders. That benchmark's `--mode seam` probe still reports the
+two-sided seam mismatch (worst `1.19e-1` relative) and is right to: it calls
+`viscous_cell_states` directly and never sees an exchanged store, which is the
+`grads = None` path. And that benchmark's README, fragment and manifest entry
+still record the FAIL — they are another goal's files and are not edited from
+here. Full numbers and job ids in [`RESULTS.md`](RESULTS.md).
+
 ## Where this test is weak
 
 Stated plainly, because a gate whose limits are unwritten gets over-read:

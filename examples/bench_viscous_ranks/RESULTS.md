@@ -343,3 +343,126 @@ was the stricter command, run without CI's `-A` flags, and
 `neg_cmp_op_on_partial_ord` is one of the four CI allows on the written-out
 grounds that `!(x > 0.0)` is this codebase's deliberate NaN guard. Recorded
 because the wrong command is an easy mistake to repeat.
+
+---
+
+## Re-earned a third time, on `main` @ f6f0253 (2026-12-05, afternoon)
+
+`main` moved **40 commits** under this branch after the re-run recorded above, so
+the whole chain was re-run rather than argued from the diff. Host elizabeth-hpc
+throughout (`x86_64-unknown-linux-gnu`, release, OpenMPI,
+`P4EST_PREFIX=~/.local/p4est-validation`).
+
+| what was run | job | result |
+|---|---|---|
+| `cargo build --release --bin bench_viscous_ranks --features mpi_backend` | 8200 | ok |
+| `sweep.py --ranks 1,2,4,8` (the whole ladder, 12 MPI runs) | 8204 | **ALL CHECKS PASSED**, exit 0 |
+| `cargo test --workspace` (serial comm backend) | 8206 | ok |
+| `cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | 8210 | ok |
+| `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | 8221, 8228 | **240 passed, 0 failed**, 3 ignored |
+| `cargo test --release -p cfd_solver --lib viscous_tests` | 8228 | **11 passed, 0 failed** |
+
+Every gate number came back **byte-for-byte identical** to the table at the top of
+this file: gate 1 exactly `0.0` against a tolerance of `0.0` at 2, 4 and 8 ranks;
+gate 2 `3.275362e-04`; gate 3 `1.771989e-14` / `1.983057e-14` / `2.002692e-14`.
+`git status` was empty after the sweep had rewritten all 20 CSVs and both PNGs —
+the **seventh** independent reproduction, the fourth on a tree that merges.
+
+The index row is still **derived**: run over this tree the generator emits a row
+byte-identical, all **2 903 bytes**, to the one committed in `examples/VALIDATION.md`.
+
+### What the rebase broke, and it was the signature doing its job
+
+One call site. `main` landed `examples/bench_mms_viscous_operator` while this
+branch was parked, and it calls `assemble_viscous` — which took a sixth argument
+here. That call now passes `None`: the benchmark is single rank, so there are no
+subdomain ghosts to receive a gradient, and `None` is bit-for-bit the
+five-argument call it replaces. Nothing else in the tree calls the function;
+`bench_viscous_periodic_shear`, also new on `main`, goes through
+`viscous_cell_states`.
+
+Three conflicts, all in the append-at-the-end registry files this repo warns
+about (`Cargo.toml` `[[bin]]`, `validation/manifest.toml`,
+`examples/VERIFICATION.md`). Resolved by keeping `main`'s block and appending this
+branch's after it, which is the convention those files ask for.
+
+## The fix closes a recorded conservation FAIL on `main` — measured, both trees
+
+This is worth more than the re-run, and it was not known when the gate was built.
+`examples/bench_viscous_periodic_shear` landed on `main` (commit `28a4242`) with a
+**recorded FAIL**, and its §7.1 names this change as the remedy:
+
+> `cfd-efvm-viscous-tangential-halo` already records the one-sided tangential
+> gradient, and `assemble_viscous`'s own rustdoc says so. But it […] states that
+> *"the normal derivative, the conduction term and **the conservation property**
+> are unaffected"*. **That last clause is wrong, and this benchmark is the
+> measurement.** […] The fix is the same fix (a halo-exchanged cell-gradient
+> field, or a 26-neighbour halo in FIELD) but its priority is different: it is not
+> a parallel-reproducibility nicety, it is a conservation defect.
+
+So it was measured, with that benchmark's own reproducer, unmodified, on both
+trees, on the same host, from the same source — `--mode shear --n 16 --steps 160`,
+**1 rank**, `μ = 0.75 Pa·s`, 160 SSP-RK3 steps, triply periodic:
+
+| tree | relative energy drift | band (that benchmark's, declared there) | verdict |
+|---|---|---|---|
+| pristine `origin/main` @ f6f0253 (job 8239) | `8.868159e-08` | `5.5347e-12` | **FAIL**, by four decades |
+| this branch (job 8238) | `8.592547e-15` | `5.5347e-12` | **PASS**, three decades inside |
+| either tree, `--inviscid` control | `9.050816e-15` | `5.5347e-12` | PASS |
+
+Seven decades, on one rank. The viscous row lands at the **round-off floor its own
+inviscid control reports**, and the inviscid control is identical in every printed
+digit on both trees — so the change is inert where `viscous = false`, which is
+what a fix to the viscous path should be. The other four rows (mass and the three
+momenta) were already at `1e-14` and stay there.
+
+**Why a serial run was ever affected,** which is the part that makes this more
+than a parallel nicety: a periodic ghost arrives through the mesh's **halo plan**
+(FIELD's self-owned periodic blocks — that run reports
+`self-owned periodic blocks/rank = 6`), not through `cfd_boundary::boundary_system`.
+`viscous_gradient_system`'s exchange therefore fills a periodic ghost on one rank
+exactly as it fills a subdomain ghost on many, and the seam face stops being
+two-valued. The defect and the fix were never really about rank count; rank count
+is just where they were first noticed.
+
+**What this does NOT say, stated because the number is still on the screen.** That
+benchmark's `--mode seam` probe still reports the two-sided mismatch —
+`1.801209e2` / `1.111186e2` / `3.555079e2` W/m² per axis, worst `1.19e-1`
+relative — and it is *right* to. That probe calls `viscous_cell_states` directly
+and never sees an exchanged store, which is the `grads = None` path. The fix lives
+in the scheduled path (`viscous_gradient_system`, then `assemble_viscous` with
+`Some`), not in the locally-formed gradients the probe inspects. Anyone reading
+that table should read it as a measurement of the fallback, not of the solver.
+
+That benchmark's README, `bench.toml` and manifest entry still record the FAIL,
+and this branch does **not** edit them: they are another goal's files, in
+directories several workers are touching. Re-gating them is a follow-up.
+
+### The environment `main` changed under this branch
+
+Both of these are `main`'s, both verified against a pristine `origin/main` tree,
+and neither is reachable from this diff.
+
+1. **The registry generator's blocker set moved.** `bench_sedov_blast`'s stale
+   fragment, blocker 2 in the section above, was **fixed on `main`** (`fe9194c`).
+   Two new ones replaced it, so `python3 -I tools/registry.py check` still exits
+   2 on `main` and on this branch alike: `examples/bench_viscous_periodic_shear/`
+   and `examples/bench_prandtl_meyer/` ship with **no `bench.toml` at all**, and
+   `examples/bench_stokes_first/bench.toml` quotes a `'70 of 71'` its own README
+   has moved past. All three reproduce on the pristine tree; all three are other
+   benchmarks' files. This is why this branch's `VALIDATION.md` row is still
+   hand-placed, and why it is re-derived against the generator instead of trusted.
+2. **CI clippy is red on `main` for a new reason.** The gate run verbatim now
+   fails with `error: unused import: FvMesh` at
+   `crates/cfd_boundary/src/lib.rs:683`, from `316066b` — in a file whose blob
+   hash (`0b45dade`) is identical to `origin/main` here and which this branch does
+   not touch. The two `bench_oblique_shock` `unnecessary_cast` errors recorded
+   above are **gone**, fixed on `main`.
+
+This branch's own code is clean under the identical lint set and the same four
+deliberate `-A` flags, re-checked on this tree (job 8236):
+
+| scope | result |
+|---|---|
+| `clippy --locked -p cfd_solver --all-targets` | **rc 0, 0 warnings** |
+| `clippy --locked -p dev_field_efvm --features mpi_backend --bin bench_viscous_ranks --bin bench_mms_viscous_operator` | **rc 0, 0 warnings** |

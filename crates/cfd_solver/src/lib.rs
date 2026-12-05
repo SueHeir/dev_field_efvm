@@ -761,6 +761,30 @@ pub fn viscous_neighbour(
 /// serial semantics and is what the `viscous_tests` unit tests use; under MPI it
 /// reproduces the pre-2026-12-05 one-sided fallback and is *not* rank-count
 /// invariant.
+///
+/// # It also closes a *serial* conservation defect, at a periodic seam
+/// A periodic ghost arrives through the mesh's **halo plan** (FIELD's self-owned
+/// periodic blocks), not through `cfd_boundary::boundary_system`, so `grads`
+/// fills it on one rank exactly as it fills a subdomain ghost on many. That
+/// matters more than reproducibility: `examples/bench_viscous_periodic_shear`
+/// measured the one-sided fallback breaking **total-energy conservation** on a
+/// triply periodic box at `O(h)`, on a single rank — the earlier version of this
+/// rustdoc claimed "the conservation property is unaffected", and that claim was
+/// wrong. Re-measured 2026-12-05 on elizabeth-hpc with that benchmark's own
+/// reproducer (`--mode shear --n 16 --steps 160`, 1 rank, `μ = 0.75 Pa·s`),
+/// unchanged on both trees: relative energy drift
+/// **`8.868159e-08` before this change → `8.592547e-15` after**, against that
+/// benchmark's declared band of `5.5347e-12`, i.e. from a seven-decade FAIL to
+/// the `9.050816e-15` round-off floor its own inviscid control reports. The
+/// inviscid control is bit-identical in every digit on both trees, so the change
+/// is inert where `viscous = false`.
+///
+/// One thing that measurement does *not* say: that benchmark's `--mode seam`
+/// probe still reports the two-sided mismatch (worst `1.19e-1` relative), and
+/// correctly so — it calls [`viscous_cell_states`] directly and never sees an
+/// exchanged store, which is the `grads = None` path above. The fix lives in the
+/// scheduled path ([`viscous_gradient_system`] then this function with `Some`),
+/// not in the locally-formed gradients that probe inspects.
 pub fn assemble_viscous<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,

@@ -28,38 +28,44 @@
 # three separate values.
 
 # ONE CAVEAT, ON THE RECORD -- the same one bench_shu_osher's fragment carries,
-# and for the same two pre-existing reasons, neither of which is fixed here.
+# and for the same pre-existing reasons, none of which is fixed here.
 #
 # This fragment is correct and `registry.py index` renders this benchmark's row
-# from it: that was VERIFIED by running the generator, which emitted the row now
-# in examples/VALIDATION.md verbatim. But the generator cannot be run on a clean
-# tree at this commit, because two things on main stop it before it writes:
+# from it, which is VERIFIED rather than asserted: run on this tree the generator
+# emits a row byte-identical, all 2903 bytes of it, to the one committed in
+# examples/VALIDATION.md. But the generator cannot be run on a clean tree at this
+# commit, because three things ON MAIN stop it before it writes -- all three
+# reproduced against a pristine origin/main checkout on 2026-12-05:
 #
-#   * examples/bench_prandtl_meyer/ still has no bench.toml at all, so build()
-#     exits with "a benchmark with no bench.toml registry fragment";
+#   * examples/bench_prandtl_meyer/ has no bench.toml at all, so build() exits
+#     with "a benchmark with no bench.toml registry fragment";
+#   * examples/bench_viscous_periodic_shear/ (new on main, 28a4242) likewise has
+#     no bench.toml;
 #   * examples/bench_stokes_first/bench.toml still quotes "70 of 71" out of its
-#     own README, which now says "71 of 71" -- the drift the registry exists to
+#     own README, which has moved past it -- the drift the registry exists to
 #     catch, caught, and still open.
 #
-# So the row in examples/VALIDATION.md was placed BY HAND this once, byte for
-# byte as the generator emitted it: both of the above were stubbed out locally
-# (a transcript fragment for prandtl_meyer, the one quote literal for
-# stokes_first), the generator was run, this row was copied out of its output,
-# and both stubs were reverted. Once either blocker is fixed, `python3
-# tools/registry.py index` regenerates this row from this file and the hand
-# placement goes away.
+# (A fourth blocker, bench_sedov_blast's fragment, was recorded here earlier and
+# has since been FIXED on main by fe9194c. The set moves; the method does not.)
 #
-# A THIRD thing the same run surfaced, also pre-existing and also not fixed
-# here, because it is other benchmarks' text: the committed
-# examples/VALIDATION.md has drifted badly from what the fragments generate.
-# Concurrent merges left bench_stokes_first, bench_sedov_blast and
-# bench_oblique_shock with THREE rows each and bench_cfl_consistency with two,
-# and bench_viscous_analytic and bench_amr_interface_order have no row at all
-# though both have fragments. The generator's output (73 lines -> 68) fixes all
-# of it in one pass. Deliberately NOT done from this PR: regenerating would
-# rewrite five other benchmarks' rows in a file three other workers are editing
-# concurrently, which is exactly the merge collision the append-only rule
-# exists to prevent. Reported as a follow-up goal instead.
+# So the row in examples/VALIDATION.md is placed BY HAND, byte for byte as the
+# generator emits it: the blockers are stubbed out in a THROWAWAY `git archive`
+# copy of the tree under $TMPDIR, the generator is run there, and the row is
+# diffed against the committed one -- not copied over it. Nothing in this
+# worktree is stubbed, and the comparison is what makes the hand placement
+# auditable. Once the blockers are fixed, `python3 tools/registry.py index`
+# regenerates this row from this file and the hand placement goes away.
+#
+# A FURTHER thing the same run surfaces, also pre-existing and also not fixed
+# here, because it is other benchmarks' text: the committed examples/VALIDATION.md
+# has drifted from what the fragments generate. Measured on this tree, committed
+# rows vs generated rows: bench_sedov_blast 5 vs 1, bench_cfl_consistency 4 vs 3,
+# bench_stokes_first 3, while bench_viscous_analytic and bench_amr_interface_order
+# have NO row at all though both have fragments. The generator's output (73 lines
+# -> 68) fixes all of it in one pass. Deliberately NOT done from this PR:
+# regenerating would rewrite five other benchmarks' rows in a file several other
+# workers are editing concurrently, which is exactly the merge collision the
+# append-only rule exists to prevent. Reported as a follow-up goal instead.
 
 [bench]
 name = "bench_viscous_ranks"
