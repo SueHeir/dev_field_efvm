@@ -49,3 +49,43 @@ Software/harness verification — evidence that a green CI run means something, 
 |---|---|---|
 | [sod_shock_tube](sod_shock_tube/README.md) | end-to-end FIELD/CFD path and VTK output for the classic Sod problem | no reference comparison, no verdict; the gate is `cargo test -p cfd_solver --test sod_exact_convergence` |
 | [config_driven](config_driven/README.md) | the same Sod state driven entirely from TOML via `grass_io` | no reference comparison, no verdict |
+
+## Appendix: post-merge re-verification of the four viscous cases (2026-12-05)
+
+The four rows `cylinder_drag_validation`, `sphere_drag_validation`,
+`dkt_sedimentation` and `sphere_drag_resolved` were re-measured after commit
+`eabf27d` gave the momentum operator the full Newtonian stress
+`tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij`. Those
+measurements were taken on this branch before it was merged with
+`origin/main @ 3e393b6`, so each one was re-run a final time on the **merged**
+tree (merge commit `c94af8a`) to establish that the merge did not move them.
+All four logs reproduced **byte-for-byte**, on `mini-2`
+(`aarch64-apple-darwin`, release):
+
+| case | merged-tree re-run | wall on mini-2 | outcome |
+|---|---|---|---|
+| cylinder_drag_validation | Cd 5.6564, ptp 0.16%, Cl 0.0129, residual 1.77 orders | 553 s | log byte-identical |
+| dkt_sedimentation | draft 50.6%, kiss 3.53 cells at t.u_g/d 10.24, tumble 5.463d, Mach 0.269 | 917 s | log byte-identical |
+| sphere_drag_resolved | volume 0.10%, uniform residual 4.35e-12, buoyancy 0.58% | < 1 s | log byte-identical |
+| sphere_drag_validation | Cd 2.5413, ptp 2.57%, residual 1.31 orders | 2711 s | log byte-identical |
+
+**Those wall clocks are not the cases' runtimes** and must not be compared
+against the per-case numbers in `validation/manifest.toml`: all four Mac slots
+were occupied by other fleet jobs throughout, so the cylinder finished in 553 s
+here against 725 s and 663 s on quieter runs of the same binary. Only the
+physics digits are claimed reproducible; the wall clocks are not.
+
+Why the merge could not have moved them, independently of the re-runs: between
+the commit each value was measured at and `c94af8a`, the only change anywhere in
+these four binaries' dependency closure is a purely additive
+`cfd_output::movie` module (`pub mod movie;` plus its re-exports in
+`crates/cfd_output/src/lib.rs`). `cfd_solver`, `cfd_ibm`, `cfd_state`,
+`cfd_eos`, `cfd_riemann`, `cfd_boundary`, `cfd_output::residual` and all four
+example `main.rs` files are untouched, and the `field` / `grass` pins in
+`Cargo.lock` are unchanged. The re-runs are the evidence; this is the reason to
+have expected it.
+
+The committed plots are reproducible: running
+`examples/make_validation_plots.py` on the merged tree regenerates all four
+`plots/validation.png` **byte-identically** and leaves `VALIDATION.md`
+unchanged, including the rows other benchmarks own.
