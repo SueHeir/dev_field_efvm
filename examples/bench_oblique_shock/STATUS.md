@@ -617,3 +617,94 @@ column is a test of its own quantity. B1 was not touched.
 launcher wedge, now several days old) and mini-2 was again at 4/4 slots at
 launch, so the two-Mac split this track asks for was unavailable for the third
 attempt running. Everything ran on mini-2 after a queue wait.
+
+---
+
+# Attempt 7 — `cfd-efvm-oblique-shock-wave-scaled-matrix`, 2026-12-05
+
+**Scope, fixed before anything ran.** Attempt 6 found and fixed a mesh-sizing
+defect in its own instrument and then applied the fix to **two of its eleven
+cases**, pinning the other nine (including every ladder rung) to the defective
+rule via `--mesh-sizing legacy-clamped`. That left the ladder measuring an order
+of accuracy on a detector README §6 weakness 2 says in writing it cannot. This
+attempt:
+
+| | |
+|---|---|
+| retire the defect | delete the clamped rule from `main.rs`, `sweep.py`, `cases.tsv` and `run_matrix.sh` — no flag, no sizing column, no reachable code path |
+| re-run and re-report | all four M₁ = 2 / M₁ = 3 matrix cells, all four ladder rungs, the near-detachment probe, and (for continuity) both M₁ = 5 cells |
+| answer the ladder question plainly | state whether the ladder now measures a real order and report it, **or record honestly that it still cannot** |
+| the aspect arm | the controlled sweep `cfd-efvm-oblique-shock-residual-floor-vs-aspect` asks for: fixed (M₁ = 5, θ = 20°, n_x), `dx/dy` across ≥ 4 values, does wall-normal stretching actually suppress the ~1e-4 residual limit cycle |
+| bands | **no band changed.** If a cell leaves its band, record the FAIL with the measured value. |
+
+**Declared before the arm was judged:** README §5.3 — the arm is a diagnostic
+arm, not a gate, for three stated reasons (its coarse rungs are chosen to starve
+the detector; the quantity it measures is the residual, which this benchmark
+never gates; and one of its six rungs is already gated under another label). Its
+two residual reporting thresholds (−0.05 dex/kstep of trend, 0.05 dex of
+scatter) and the 1e-10 machine-level cut are declared there too, and none of
+them is a band.
+
+## Stage log
+
+- [x] **S1** mesh rule reduced to one; `--ny N` added as the only mesh knob;
+      `MeshSizing`, `--mesh-sizing`, `LEGACY_LY_LO/HI` deleted. The defect kept
+      on the record as the unit test
+      `the_retired_clamped_rule_starved_the_detector_at_m5`, which writes the
+      retired arithmetic out inline. `run_case.sh` deleted (its only job was
+      reproducing one pre-fix case bit-for-bit).
+- [x] **S2** residual-tail instrumentation added to `main.rs` (last-quarter min,
+      max, geomean, peak-to-peak) and schema bumped to `/4`. The peak-to-peak
+      then proved unable to distinguish "still falling three decades" from "wide
+      limit cycle", so the decomposition that answers weakness 3 was put in
+      `sweep.py` instead — a least-squares fit of log₁₀(resid) against step over
+      the last quarter, giving a **trend** and a **scatter**. Computed from
+      `residual_history`, so no case had to be re-run for it.
+- [x] **S3** `size_cases.py` re-derived: one rule, the `aspect` group added, and
+      the landed-run self-check fed that run's **own recorded mesh** rather than
+      a rule (the rule that produced it no longer exists here). 17 cases,
+      850 s predicted.
+- [x] **S4** `cargo test --release --bin bench_oblique_shock` — **17/17** on
+      mini-1, including the two new tests that `rows_crossed` depends on `ny`
+      alone and that `--ny` moves the aspect ratio and nothing else.
+- [x] **S5** all 17 cases run on mini-1 via `mac-run`, two concurrent jobs
+      (matrix+probe, ladder+arm), one process and one JSON per case, every case
+      under its own wall-clock cap. 7/7 and 10/10 exit 0; 206 s and 740 s.
+      **mini-2 was at 4/4 slots with other fleet workers for the whole window**,
+      so the two-Mac split was again unavailable — said rather than the table
+      being quietly halved.
+- [x] **S6** `sweep.py` → **GATE PASS, 10/10 gated cases, 8/8 bands each**, no
+      band changed. RESULTS.md, `results/summary.json` and five plots (new:
+      `plots/aspect.png`) regenerated from the committed JSONs alone, exit 0.
+- [x] **S7** registry fragment updated and **validated by generating the row**
+      in a scratch tree with throwaway stubs for the two pre-existing blockers
+      (`bench_prandtl_meyer` has no `bench.toml`; `bench_sedov_blast`'s fragment
+      quotes strings its README no longer contains) — `tools/registry.py index`
+      exits 0 there and the row renders PASS. Only this benchmark's own row was
+      applied to `examples/VALIDATION.md` by hand.
+
+## Outcome, in the order the goal asked
+
+1. **The ladder STILL cannot measure an order of accuracy in β.** This is the
+   headline and it is a negative result. With every level at ≥ 32 rows crossed,
+   3 of 4 levels have |Δβ| below the detector spread measured at that level, and
+   the fourth clears it by 3 %. |Δβ| fits p = 0.68 against a detector spread
+   falling at p = 3.13. Retiring the clamped rule cut the spread 6× at n_x = 64
+   and cut |Δβ| 19×, so the ratio moved the **wrong** way. Of the three
+   post-shock jumps, ρ₂/ρ₁ (p = 1.72) and M₂ (p = 2.30) are solver-dominated and
+   sensible; p₂/p₁ is at p = −1.08, its error growing over the four levels while
+   staying three orders inside band B2 — published as measured, no level dropped.
+2. **The aspect arm answers its question NO.** The residual floor is not
+   monotone in `dx/dy`: 7.2e-3, 1.0e-2, 9.0e-3, **1.9e-14**, 3.0e-4, 6.3e-3 at
+   dx/dy 0.97 → 10.02. One rung reached machine level and it is the mesh rule's
+   own choice, reproduced to the digit under two labels. Wall-normal stretching
+   is not the explanation; *why that one mesh converges to machine level is now
+   recorded as unexplained*, which is sharper than the claim it replaces.
+3. **Two of attempt 6's numbers are withdrawn on measurement**: the clean "the
+   residual floor gets 13.5× worse with refinement" (now a non-monotone 3.4×
+   span) and the blanket "the residual floors on a limit cycle rather than
+   converging" (true of 2 of 11 cases; 5 were still falling, 4 on a flat floor).
+4. **No band was changed and nothing left its band.** The §5.2 withholding rule
+   withholds nothing on the gated table (worst spread 0.0321°, 7.8× inside B1)
+   and fired on exactly one case in the whole run — the dx/dy ≈ 1 arm rung at
+   0.672°, which was chosen to trip it, so the rule is still non-vacuous.
