@@ -4,10 +4,12 @@
      One `examples/<case>/bench.toml` fragment per example (plus
      `validation/rows/*.toml` for the gates that are cargo tests with no
      example directory) is the source. Every number a `bench_*` row
-     quotes is read from that benchmark's committed result JSON at
-     generate time, beside the band it is gated against; a fragment that
-     points at a missing file, path or band is a non-zero exit, not a
-     row. Row order is validation/manifest.toml's declaration order. -->
+     quotes is read, at generate time, out of that benchmark's own
+     committed result file -- its result JSON or the gate log it
+     wrote -- beside the band it is gated against; a fragment that
+     points at a missing file, path, pattern or band is a non-zero
+     exit, not a row. Row order is validation/manifest.toml's
+     declaration order. -->
 
 Status of every top-level example and gate, decided from what the code actually checks. The declarative source of truth — references, bands, measured values and known weaknesses — is [`validation/manifest.toml`](../validation/manifest.toml); [`validation/run.sh`](../validation/run.sh) runs the set (`smoke` by default, `full` for the heavy, MPI and p4est gates).
 

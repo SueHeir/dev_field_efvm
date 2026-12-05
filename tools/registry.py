@@ -104,11 +104,23 @@ tools/registry.py ...` is the way to run it; the generator is a pure text
 transform over committed files, so the host it runs on cannot change its
 output -- which is the point of the sha256 comparison in the PR.
 
-MAC VERIFICATION PENDING for this tree -- see the commit that follows.
+Verified on BOTH Mac minis (mini-1 Elizabeths-Mac-Mini and mini-2
+Elizabeths-Mac-Mini-2, arm64, python 3.12.16 via uv) on 2026-12-05 against this
+tree, rebased onto main @ d642334: regenerating
+examples/VALIDATION.md there left it byte-identical, sha256
+89e33de04f9b2ce38b865177d552e320f39a61d89b48b7662cecce69129ac093 before and
+after, the same sha256 elizabeth-hpc (python 3.14.4) produces -- which is the
+point: the generator is a pure text transform over committed files, so the host
+cannot change its output. `check` exited 0, `check --require-json` exited 1,
+and `tools/registry_selftest.sh` -- nine negative controls, seven fail-loud
+paths plus both halves of the run.sh/manifest membership boundary -- passed on
+both hosts, every control exiting non-zero and leaving the index untouched at
+that sha256.
 
     python3 tools/registry.py index     # regenerate examples/VALIDATION.md
     python3 tools/registry.py check     # fragments resolve + index is fresh
     python3 tools/registry.py check --require-json   # also: no un-derived rows
+    bash tools/registry_selftest.sh     # the fail-loud half, by mutation
 """
 
 from __future__ import annotations
@@ -894,10 +906,12 @@ def render_index(rows: list[dict]) -> str:
         "     One `examples/<case>/bench.toml` fragment per example (plus",
         "     `validation/rows/*.toml` for the gates that are cargo tests with no",
         "     example directory) is the source. Every number a `bench_*` row",
-        "     quotes is read from that benchmark's committed result JSON at",
-        "     generate time, beside the band it is gated against; a fragment that",
-        "     points at a missing file, path or band is a non-zero exit, not a",
-        "     row. Row order is validation/manifest.toml's declaration order. -->",
+        "     quotes is read, at generate time, out of that benchmark's own",
+        "     committed result file -- its result JSON or the gate log it",
+        "     wrote -- beside the band it is gated against; a fragment that",
+        "     points at a missing file, path, pattern or band is a non-zero",
+        "     exit, not a row. Row order is validation/manifest.toml's",
+        "     declaration order. -->",
         "",
         "Status of every top-level example and gate, decided from what the code "
         "actually checks. The declarative source of truth — references, bands, "

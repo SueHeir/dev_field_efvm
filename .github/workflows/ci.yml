@@ -131,6 +131,14 @@ jobs:
         working-directory: dev_field_efvm
         run: python3 -I tools/registry.py check
 
+      # The other half of the same contract, which `check` cannot prove: a
+      # fragment claiming evidence the tree does not contain must be a non-zero
+      # exit and NOT a row. Nine negative controls, by mutation; it restores
+      # every file it touches and takes about a second.
+      - name: Assert the index generator fails loud rather than inventing a row
+        working-directory: dev_field_efvm
+        run: bash tools/registry_selftest.sh
+
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
         run: cargo test --workspace
