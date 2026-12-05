@@ -786,6 +786,48 @@ removed the last use of `FvMesh` from that test. It is **not fixed here** —
 `cfd_boundary` is not this benchmark's code — and is reported as a follow-up
 instead.
 
+### 9.5 The wall-clock cap, exercised rather than asserted
+
+Every run takes a `--max-secs` cap, and the contract around it is that a
+truncated run is reported **INCOMPLETE, never PASS**. That contract had only
+ever been read, never fired, because nothing in the ladder comes close to its
+cap. It is now a **negative control**, run on mini-1:
+
+```
+$ bench_shu_osher ... --case muscl_minmod:1600 --max-secs 0.5      # needs ~6 s
+case muscl_minmod N=1600: steps=374 t_final=0.199194 stop=wall_clock_cap ...
+INCOMPLETE: stop_reason = wall_clock_cap (not a PASS); wrote no
+  muscl_rk3_N1600.csv and no muscl_rk3_N1600.json
+exit=3                                   # files written: []
+
+$ shu_osher_eno3 ... --case 6400 --max-secs 0.5                    # needs ~15 s
+eno3 N=6400: steps=586 t_final=0.076717 stop=wall_clock_cap ...
+INCOMPLETE: ... wrote no eno3_N6400.csv and no eno3_N6400.json
+exit=3                                   # files written: []
+```
+
+Both binaries honour it the same way: non-zero exit, and **nothing on disk**, so
+a truncated run cannot be reduced into `reference/` or gated even by accident.
+
+Then the gate itself was run against a `reference/` directory with the N = 1600
+rung deleted, to see what it does with a rung that is missing because it was
+capped:
+
+```
+G7   INCOMPLETE  no output file  reached_t_final   rung N = 1600 reached t = 1.8
+G2…G6 INCOMPLETE  -   -   rung N = 1600: not judged, the run is INCOMPLETE
+G8   INCOMPLETE  -   -   not judged: 3 of 4 rungs produced a retention
+G9   INCOMPLETE  -   -   not judged: 3 of 4 rungs produced a retention
+OVERALL: FAIL (13 of 36 checks not PASS; 8 INCOMPLETE)      exit 1
+```
+
+The part that matters is the last two lines. A missing rung does not quietly
+shrink the ladder to the three that *did* run: **G8 and G9, the ladder-level
+gates, refuse to judge at all**, so the measured loss exponent and the
+monotonicity claim cannot be reported off a partial ladder. That is the failure
+mode a resolution ladder with a time budget is most exposed to, and it is now
+checked rather than hoped for.
+
 ## 10. Separating the two loss mechanisms
 
 §8 item 8 of the previous landing recorded, as an *inference* from two
