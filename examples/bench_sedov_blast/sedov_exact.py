@@ -126,6 +126,37 @@ R_MAX = 1.2
 # rho = 4 is reported where the scheme resolves it at all.
 RHO_CONTOURS = [2.0, 4.0]
 
+# ── the gated shock locator: the mass-weighted front radius ─────────────────
+# The iso-density contour above is retained as a REPORTED diagnostic only.  It
+# is not a front locator: the outermost crossing of a fixed contour sits at the
+# outer edge of the numerical capture, which lies just ahead of r2, while the
+# exact contour of the same value sits 9.4% INSIDE r2, so the difference cannot
+# converge to zero.  bench_sedov_blast measured that defect against itself (see
+# README section 6.3 finding 2) and it is kept on the record.
+#
+# The gated estimator instead takes the first moment of the swept-up mass in the
+# post-shock shell, which is what the shock actually is in a conservative scheme:
+#
+#     R_front = int (rho - rho0) r . r dr / int (rho - rho0) r dr
+#
+# over the shell, i.e. over the radii where the density exceeds the ambient by
+# at least RHO_EXCESS_FLOOR - rho0.  Dimensionlessly this is a pure number
+# lambda_front * r2(t), computed here from the paper's own g(lambda).
+#
+# Why it is robust to capture width: the scheme is conservative, so the TOTAL
+# excess mass in the shell is pinned by the initial condition no matter how the
+# flux function smears the front.  A first-order capture redistributes that mass
+# over an O(h) neighbourhood of r2, which displaces the first moment by O(h) --
+# whereas picking a level-set crossing out of a smeared profile carries an O(1)
+# offset set by where that level sits in the exact profile.
+#
+# The floor exists to exclude the weak numerical precursor that a finite ambient
+# pressure leaves all the way out to the domain edge.  It is deliberately far
+# below the shell's bulk excess: raising it from rho0 to 1.1 rho0 excludes 0.18%
+# of the exact shell mass and moves lambda_front by 2.2e-4 (0.02%), so the gate
+# is not sensitive to its value.
+RHO_EXCESS_FLOOR = 1.1
+
 
 # ── dependency-free Gauss-Legendre quadrature ───────────────────────────────
 def _leggauss(n: int):
@@ -421,6 +452,19 @@ def self_check(sol: Sedov) -> list[str]:
     chk("g(1)", g1, 1.0, 1e-12)
     chk("h(1)", h1, 1.0, 1e-12)
 
+    log.append("CHECK 7 - swept mass: all the mass missing from the cavity must be in the")
+    log.append("  post-shock shell.  int_0^lam_c (rho0 - rho) lam dlam == int_lam_c^1 (rho - rho0) lam dlam,")
+    log.append("  with lam_c the lambda at which the exact density returns to rho0.  This is an")
+    log.append("  identity the paper never prints, so it is an independent check on g(lambda),")
+    log.append("  and it is the identity the gated front locator rests on.")
+    lam_f, lam_front, shell, cavity = front_mw_lambdas(sol)
+    chk("shell excess vs cavity deficit", shell, cavity, 1e-10)
+    log.append(f"  lambda(rho = rho0) = {lambda_at_rho(sol, RHO0):.9f}, "
+               f"lambda(rho = {RHO_EXCESS_FLOOR} rho0) = {lam_f:.9f}")
+    log.append(f"  mass-weighted front radius lambda_front = {lam_front:.9f}")
+    if not (lam_f < lam_front < 1.0):
+        fails.append(f"lambda_front {lam_front!r} is not inside ({lam_f!r}, 1)")
+
     for line in log:
         print(line)
     if fails:
@@ -462,10 +506,47 @@ def contour_lambdas(sol: Sedov) -> list[float]:
     return out
 
 
+def lambda_at_rho(sol: Sedov, rho: float) -> float:
+    """lambda at which the exact density equals `rho`, by bisection on g."""
+    rho2 = sol.gpogm * RHO0
+    target = rho / rho2
+    lo, hi = 1e-8, 1.0
+    for _ in range(300):
+        mid = 0.5 * (lo + hi)
+        if sol.at_lambda(mid)[1] < target:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def front_mw_lambdas(sol: Sedov) -> tuple[float, float, float, float]:
+    """(lambda_floor, lambda_front, shell_excess_integral, cavity_deficit_integral).
+
+    lambda_front is the mass-weighted front radius of the exact solution in units
+    of r2: the first moment of the density excess over the shell.  The two
+    integrals are returned because their equality is an independent check on the
+    exact profile -- all the mass swept out of the cavity has to be in the shell.
+    """
+    rho2 = sol.gpogm * RHO0
+    lam_f = lambda_at_rho(sol, RHO_EXCESS_FLOOR)
+    lam_c = lambda_at_rho(sol, RHO0)
+
+    def excess(lam: float) -> float:
+        return rho2 * sol.at_lambda(lam)[1] - RHO0
+
+    num = _integrate(lambda l: excess(l) * l * l, lam_f, 1.0, panels=400)
+    den = _integrate(lambda l: excess(l) * l, lam_f, 1.0, panels=400)
+    shell = _integrate(lambda l: excess(l) * l, lam_c, 1.0, panels=400)
+    cavity = _integrate(lambda l: -excess(l) * l, 1e-9, lam_c, panels=400)
+    return lam_f, num / den, shell, cavity
+
+
 def bin_rows(sol: Sedov):
     """Exact rho, u, p at the 120 radial-bin centres, at each gate time."""
     dr = R_MAX / N_BINS
     lam_thr = contour_lambdas(sol)
+    lam_front = front_mw_lambdas(sol)[1]
     rows = []
     for t in GATE_TIMES:
         ps = sol.post_shock(t)
@@ -476,14 +557,14 @@ def bin_rows(sol: Sedov):
                 # Ahead of the shock: the undisturbed state.  The exact solution
                 # assumes a cold ambient (P0 -> 0, eq. 69-73).
                 rows.append((t, r2, b, r, r / r2, float("nan"), 0.0, 0.0, 0.0,
-                             RHO0, 0.0, 0.0, lam_thr, r2))
+                             RHO0, 0.0, 0.0, lam_thr, lam_front, r2))
                 continue
             lam = r / r2
             s = sol.s_of_lambda(lam)
             _l, _d, f, g, h = sol._funcs(s)
             rows.append(
                 (t, r2, b, r, lam, (1.0 + s) / sol.c_val, f, g, h,
-                 ps["rho2"] * g, ps["u2"] * f, ps["p2"] * h, lam_thr, r2)
+                 ps["rho2"] * g, ps["u2"] * f, ps["p2"] * h, lam_thr, lam_front, r2)
             )
     return rows
 
@@ -505,16 +586,19 @@ def write_reference(sol: Sedov) -> None:
                     f" Eblast={EBLAST}, rho0={RHO0}, gamma={GAMMA}, j=2, omega=0"])
         w.writerow(["# rows with lambda >= 1 are ahead of the shock: rho=rho0, u=0, p=0 (eqs. 69-73)"])
         w.writerow(["# r_contour_<rho> is the exact radius of the rho = <rho> iso-density"
-                    " contour at this time: lambda_thr * r2"])
+                    " contour at this time: lambda_thr * r2 (REPORTED only, see README)"])
+        w.writerow(["# r_front_mw is the exact mass-weighted front radius at this time:"
+                    f" lambda_front * r2, excess floor {RHO_EXCESS_FLOOR} rho0 (the GATED locator)"])
         w.writerow(["t", "r2", "bin", "r", "lambda", "V", "f", "g", "h", "rho", "u", "p"]
-                   + [f"r_contour_{thr:g}" for thr in RHO_CONTOURS])
+                   + [f"r_contour_{thr:g}" for thr in RHO_CONTOURS] + ["r_front_mw"])
         for row in bin_rows(sol):
-            t, r2, b, r, lam, v, f, g, h, rho, u, p, lam_thr, r2b = row
+            t, r2, b, r, lam, v, f, g, h, rho, u, p, lam_thr, lam_front, r2b = row
             w.writerow([f"{t:.4f}", f"{r2:.16e}", b, f"{r:.6f}", f"{lam:.12e}",
                         "nan" if v != v else f"{v:.16e}",
                         f"{f:.12e}", f"{g:.12e}", f"{h:.12e}",
                         f"{rho:.12e}", f"{u:.12e}", f"{p:.12e}"]
-                       + [f"{lt * r2b:.12e}" for lt in lam_thr])
+                       + [f"{lt * r2b:.12e}" for lt in lam_thr]
+                       + [f"{lam_front * r2b:.12e}"])
 
     consts = {
         "source": "Kamm & Timmes, LA-UR-07-2849 (2007), Los Alamos National Laboratory",
@@ -531,6 +615,10 @@ def write_reference(sol: Sedov) -> None:
         "n_bins": N_BINS, "r_max": R_MAX, "gate_times": GATE_TIMES,
         "rho_contours": RHO_CONTOURS,
         "lambda_of_contour": contour_lambdas(sol),
+        "rho_excess_floor": RHO_EXCESS_FLOOR,
+        "lambda_of_excess_floor": front_mw_lambdas(sol)[0],
+        "lambda_front_mw": front_mw_lambdas(sol)[1],
+        "lambda_of_ambient_crossing": lambda_at_rho(sol, RHO0),
         "per_time": {f"{t:.2f}": sol.post_shock(t) for t in GATE_TIMES},
     }
     (REF / "sedov_constants.json").write_text(json.dumps(consts, indent=2, sort_keys=True) + "\n")
