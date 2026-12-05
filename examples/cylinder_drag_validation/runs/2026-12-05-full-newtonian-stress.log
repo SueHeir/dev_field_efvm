@@ -1,0 +1,24 @@
+# Schäfer–Turek 1996 DFG-2D-1 cylinder drag (ghost-cell IBM)
+# Re = 20.000   mu = 0.25000   U_mean = 50.000   U_max = 75.000   M_max = 0.200
+# D = 0.1   H = 0.41   L_z = 0.041   cells = 440x82
+# step        Cd(marker)   Cd(staircase)
+       0        5.9923       15.6663
+    4000        4.3569        3.7559
+    8000        5.7060        5.2217
+   12000        5.9546        5.5050
+   16000        5.6864        5.2149
+   20000        5.6349        5.1620
+   24000        5.6601        5.1898
+   28000        5.6792        5.2101
+   32000        5.6528        5.1824
+   36000        5.6548        5.1843
+   40000        5.6611        5.1912
+   43999        5.6542        5.1840
+#
+# ── result ─────────────────────────────────────────────
+# Cd (marker, averaged over last 10%): 5.6564
+# Cd reference (Schäfer–Turek 1996): 5.5795
+# Cd relative error: 1.38%   (tolerance 5.0%)
+# Cd peak-to-peak over window: 0.16%   (steady gate 2.0%)
+# Cl diagnostic (non-gating): 0.0129   ref 0.0106   |err| 0.0023
+VALIDATION: PASS  (Cd = 5.6564 vs 5.5795, 1.38% <= 5.0%; ptp 0.16% <= 2.0%; Cl diagnostic 0.0129)
