@@ -468,6 +468,99 @@ mod tests {
         assert_eq!(reported_velocity(&u), [2.0, -3.0, 4.0]);
     }
 
+    // ── the slope clip primitives ────────────────────────────────────────────
+
+    /// The common case costs exactly one predicate call and returns the full
+    /// slope. A clip that re-derived `θ` every cell would be a tax on every run.
+    #[test]
+    fn full_slope_is_returned_after_one_probe() {
+        let mut calls = 0;
+        let t = backtracking_slope_scale(
+            |_| {
+                calls += 1;
+                true
+            },
+            24,
+        );
+        assert_eq!(t, 1.0);
+        assert_eq!(calls, 1, "the happy path must probe once");
+    }
+
+    /// Backtracking lands on the largest tested power of two that is acceptable,
+    /// and only ever returns a `θ` it tested.
+    #[test]
+    fn backtracking_returns_a_tested_theta() {
+        // Acceptable iff theta <= 0.3: the answer must be 0.25, not 0.3.
+        let t = backtracking_slope_scale(|th| th <= 0.3, 24);
+        assert_eq!(t, 0.25);
+        let t = backtracking_slope_scale(|th| th <= 0.6, 24);
+        assert_eq!(t, 0.5);
+        // Nothing is acceptable: fall back to first order, not to a guess.
+        let t = backtracking_slope_scale(|_| false, 8);
+        assert_eq!(t, 0.0);
+    }
+
+    /// A non-monotone predicate — which a conserved-variable `p(θ)` really can
+    /// be through a general EOS — still gets a *sound* answer: every returned
+    /// `θ` satisfies the predicate. Bisection would not guarantee that.
+    #[test]
+    fn a_non_monotone_predicate_still_gets_a_sound_answer() {
+        // Acceptable on [0, 0.2] and on the single point 1/2, unacceptable at 1.
+        let ok = |th: f64| th <= 0.2 || (th - 0.5).abs() < 1e-15;
+        let t = backtracking_slope_scale(ok, 24);
+        assert!(ok(t), "returned theta = {t} does not satisfy the predicate");
+        assert_eq!(t, 0.5, "and it should find the largest tested one");
+    }
+
+    /// `max_halvings` is honoured, so the clip cannot spin.
+    #[test]
+    fn max_halvings_bounds_the_work() {
+        let mut calls = 0;
+        let t = backtracking_slope_scale(
+            |_| {
+                calls += 1;
+                false
+            },
+            5,
+        );
+        assert_eq!(t, 0.0);
+        assert_eq!(calls, 6, "one probe at theta = 1 plus five halvings");
+    }
+
+    /// The face predicate rejects `NaN`, which is the point of writing it as
+    /// `>=` against a positive floor rather than `> 0.0` on a difference.
+    #[test]
+    fn face_predicate_rejects_nan_and_honours_the_floors() {
+        let eos = IdealGas::air();
+        let good = eos.prim_to_cons(&PrimVar::new(1.0, 10.0, 0.0, 0.0, 1.0e5, 0.0));
+        assert!(face_state_is_positive(&good, &eos, 0.1, 1.0e4));
+        // Density under its floor, pressure fine.
+        assert!(!face_state_is_positive(&good, &eos, 2.0, 1.0e4));
+        // Pressure under its floor, density fine.
+        assert!(!face_state_is_positive(&good, &eos, 0.1, 2.0e5));
+        let mut nanny = good;
+        nanny.rho_e = f64::NAN;
+        assert!(!face_state_is_positive(&nanny, &eos, 0.1, 1.0e4), "NaN pressure must be rejected");
+        let mut nanrho = good;
+        nanrho.rho = f64::NAN;
+        assert!(!face_state_is_positive(&nanrho, &eos, 0.1, 1.0e4), "NaN density must be rejected");
+    }
+
+    /// The default clip is **off**, and `on()` keeps the documented floors. The
+    /// default is what every committed number in this repo was produced with.
+    #[test]
+    fn the_clip_is_off_by_default() {
+        let d = PositivityClip::default();
+        assert!(!d.enabled);
+        assert_eq!(d.rho_frac, 0.1);
+        assert_eq!(d.p_frac, 0.1);
+        let on = PositivityClip::on();
+        assert!(on.enabled);
+        assert_eq!((on.rho_frac, on.p_frac), (0.1, 0.1));
+        let f = PositivityClip::with_floors(0.02, 0.05);
+        assert!(f.enabled && f.rho_frac == 0.02 && f.p_frac == 0.05);
+    }
+
     fn mesh_cfg() -> UniformMeshConfig {
         UniformMeshConfig {
             nx: 8,

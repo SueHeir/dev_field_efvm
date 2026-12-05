@@ -1235,6 +1235,11 @@ pub struct MusclPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     limiter: SlopeLimiter,
     recon: ReconstructionConfig,
+    /// Register the generalised pass even for a default (legacy) config. Set
+    /// only by `reconstruct`'s own tests, whose whole subject is that the two
+    /// paths agree bitwise; a production caller has no reason to ask for the
+    /// generalisation of a scheme it can have verbatim.
+    force_general: bool,
     _marker: PhantomData<fn() -> M>,
 }
 
@@ -1244,6 +1249,7 @@ impl<M: CartesianMesh> MusclPlugin<M> {
             flux: Arc::new(cfd_riemann::Rusanov),
             limiter: SlopeLimiter::default(),
             recon: ReconstructionConfig::default(),
+            force_general: false,
             _marker: PhantomData,
         }
     }
@@ -1252,6 +1258,7 @@ impl<M: CartesianMesh> MusclPlugin<M> {
             flux: Arc::new(cfd_riemann::Hllc),
             limiter: SlopeLimiter::default(),
             recon: ReconstructionConfig::default(),
+            force_general: false,
             _marker: PhantomData,
         }
     }
@@ -1274,6 +1281,12 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         self.recon = recon;
         self
     }
+    /// Test hook: take the generalised path even for a legacy config.
+    #[cfg(test)]
+    pub(crate) fn force_generalised_path(mut self) -> Self {
+        self.force_general = true;
+        self
+    }
 }
 
 impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
@@ -1286,7 +1299,7 @@ impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
         // how every committed script and result in this repo leaves it — this is
         // the identity function.
         let recon = self.recon.with_env_override();
-        if recon.is_legacy() {
+        if recon.is_legacy() && !self.force_general {
             // Byte-for-byte the historical path: same systems, same resource, so
             // the default is not a reimplementation of the old scheme but the old
             // scheme. `reconstruct::conserved_mode_reproduces_the_legacy_rhs_bitwise`

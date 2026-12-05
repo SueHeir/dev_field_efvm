@@ -813,3 +813,632 @@ impl<M: CartesianMesh> Plugin for ReconPlugin<M> {
         vec!["cfd_state", "eos", "mesh"]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
+    };
+    use cfd_eos::IdealGas;
+    use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
+
+    const G: f64 = 1.4;
+
+    // ── The recorded failing state ───────────────────────────────────────────
+    //
+    // Measured, not constructed. `bench_expansion_positivity` reproduces the
+    // defect `bench_prandtl_meyer` withheld — M₁ = 5 turned through 20°,
+    // p₁/p₂ = 23.94, HLLC + MUSCL(monotonized-central) + TVD-RK3 at CFL 0.4 —
+    // and scans the *reconstructed face states* every completed step, which
+    // catches the event 63 steps before the end-of-step cell scan does:
+    //
+    //     step 399, cell 28907, axis 0, minus side
+    //     reconstructed face state: rho = 1.469257e-1, p = -6.193278e0
+    //     (the cell scan first sees a NaN cell at step 462)
+    //
+    // The numbers below are that step's stencil — the cell and its six
+    // axis-neighbour means — printed by the benchmark as a Rust literal at full
+    // f64 precision, on Elizabeths-Mac-Mini-2 / aarch64-apple-darwin, n_x = 96.
+    // They are committed in `examples/bench_expansion_positivity/results/
+    // m5_t20__conserved.json` as well, under `face_violation.stencil`.
+    //
+    // Note what the face state *is*: rho = 0.147 > 0, and every conserved
+    // component of it positive, but p < 0. That is precisely the
+    // negative-internal-energy cancellation the module docs predict — the
+    // conserved limiter constrains rho, m and rho_e, and nothing constrains
+    // rho_e - |m|^2/2rho.
+    fn recorded_failing_stencil() -> Stencil {
+        Stencil {
+            u: ConsVar::new(
+                1.54505475193198905e-1,
+                2.78269666890876749e2,
+                2.14649985209470939e0,
+                0.0,
+                2.58378440995520185e5,
+            ),
+            minus: [
+                Some(ConsVar::new(
+                    1.32722756043462675e-1,
+                    2.41727349338301906e2,
+                    2.26170321543419472e0,
+                    0.0,
+                    2.29047207130149560e5,
+                )),
+                Some(ConsVar::new(
+                    1.25364348394651104e-1,
+                    2.25192526990646826e2,
+                    1.66087214282046891e0,
+                    0.0,
+                    2.11199081783068570e5,
+                )),
+                Some(ConsVar::new(
+                    1.56518633662078688e-1,
+                    2.80038189385495457e2,
+                    2.14420997557989157e0,
+                    0.0,
+                    2.59403285723661713e5,
+                )),
+            ],
+            plus: [
+                Some(ConsVar::new(
+                    1.63041661426478135e-1,
+                    2.81400317780539467e2,
+                    2.08959127638477593e0,
+                    0.0,
+                    2.59137904406031244e5,
+                )),
+                Some(ConsVar::new(
+                    1.67500980766191132e-1,
+                    2.99769939645556178e2,
+                    4.93605899604986043e0,
+                    0.0,
+                    2.79195201790875697e5,
+                )),
+                Some(ConsVar::new(
+                    1.56518633662078688e-1,
+                    2.80038189385495457e2,
+                    2.14420997557989157e0,
+                    0.0,
+                    2.59403285723661713e5,
+                )),
+            ],
+        }
+    }
+
+    fn cfg(vars: ReconstructVars, clip: bool) -> ReconstructionConfig {
+        ReconstructionConfig {
+            vars,
+            clip: if clip { PositivityClip::on() } else { PositivityClip::default() },
+        }
+    }
+
+    /// The cell itself is perfectly physical. Without this the test below proves
+    /// nothing: a bad face state out of a bad cell is not a reconstruction defect.
+    #[test]
+    fn the_recorded_failing_cell_is_itself_physical() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        let w = eos.cons_to_prim(&st.u);
+        assert!(w.rho > 0.0 && w.p > 0.0, "cell is already broken: {w:?}");
+        // ... and so is every neighbour mean the reconstruction reads.
+        for (k, o) in st.minus.iter().chain(st.plus.iter()).enumerate() {
+            if let Some(u) = o {
+                let w = eos.cons_to_prim(u);
+                assert!(w.rho > 0.0 && w.p > 0.0, "neighbour {k} is broken: {w:?}");
+            }
+        }
+        // *Why* the cancellation has no room here, as a number: the cell sits at
+        // M = 10.73 — already past the exact downstream M₂ = 8.33, i.e. it has
+        // overshot — and only 3.0 % of its total energy is thermal. A face
+        // extrapolation that moves `ρe` and `|m|²/2ρ` by a few percent each, in
+        // opposite directions, therefore moves `p` by order 100 %.
+        let a = (G * w.p / w.rho).sqrt();
+        let m = (w.u * w.u + w.v * w.v + w.w * w.w).sqrt() / a;
+        assert!(m > 10.0 && m < 11.5, "recorded cell Mach {m}");
+        let ke = 0.5 * w.rho * (w.u * w.u + w.v * w.v + w.w * w.w);
+        let thermal_fraction = (st.u.rho_e - ke) / st.u.rho_e;
+        assert!(
+            thermal_fraction > 0.02 && thermal_fraction < 0.05,
+            "thermal energy fraction {thermal_fraction}"
+        );
+    }
+
+    /// **The defect, as arithmetic.** Today's default reconstruction, on the
+    /// measured stencil, hands the Riemann solver a face state with `p < 0`.
+    ///
+    /// This is a regression test on the *diagnosis*: if a future change to the
+    /// conserved path makes this stencil survive, the failure this module exists
+    /// to fix has moved and the rest of these tests are measuring the wrong thing.
+    #[test]
+    fn the_default_reconstruction_fails_on_the_recorded_stencil() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        let faces = face_states_from_stencil(
+            cfg(ReconstructVars::Conserved, false),
+            SlopeLimiter::MonotonizedCentral,
+            &eos,
+            &st,
+        );
+        // Axis 0, minus side: the face the benchmark recorded.
+        let uf = faces[0][0];
+        let p = eos.pressure(&uf);
+        assert!(uf.rho > 0.0, "density is NOT the thing that fails: rho = {}", uf.rho);
+        assert!(p < 0.0, "expected a negative face pressure, got p = {p}");
+        // ... and to the digits the benchmark printed.
+        assert!((uf.rho - 1.469257e-1).abs() < 1e-6, "rho_face = {}", uf.rho);
+        assert!((p - (-6.193278e0)).abs() < 1e-3, "p_face = {p}");
+    }
+
+    /// Minmod on the same stencil stays physical — the sibling benchmark's
+    /// controlled two-way test, reproduced here as arithmetic on one stencil
+    /// instead of a 9612-step march.
+    #[test]
+    fn minmod_survives_the_recorded_stencil_which_is_why_it_is_the_limiter() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        let faces = face_states_from_stencil(
+            cfg(ReconstructVars::Conserved, false),
+            SlopeLimiter::Minmod,
+            &eos,
+            &st,
+        );
+        for axis in 0..3 {
+            for k in 0..2 {
+                let uf = faces[axis][k];
+                assert!(
+                    uf.rho > 0.0 && eos.pressure(&uf) > 0.0,
+                    "minmod face {axis}/{k}: rho = {}, p = {}",
+                    uf.rho,
+                    eos.pressure(&uf)
+                );
+            }
+        }
+    }
+
+    /// **The fix, as arithmetic.** Every option other than today's default keeps
+    /// *all six* reconstructed face states strictly positive on the measured
+    /// failing stencil, at the same monotonized-central limiter that fails.
+    #[test]
+    fn every_option_keeps_the_recorded_stencil_positive() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        let options = [
+            (ReconstructVars::Primitive, false),
+            (ReconstructVars::Characteristic, false),
+            (ReconstructVars::Conserved, true),
+            (ReconstructVars::Primitive, true),
+            (ReconstructVars::Characteristic, true),
+        ];
+        for (vars, clip) in options {
+            let c = cfg(vars, clip);
+            let faces =
+                face_states_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
+            for axis in 0..3 {
+                for k in 0..2 {
+                    let uf = faces[axis][k];
+                    let p = eos.pressure(&uf);
+                    assert!(
+                        uf.rho > 0.0 && p > 0.0,
+                        "{}: face {axis}/{k} is non-physical, rho = {}, p = {p}",
+                        c.label(),
+                        uf.rho
+                    );
+                }
+            }
+        }
+    }
+
+    /// With the clip on, the guarantee is quantitative, not merely "positive":
+    /// every face state keeps at least `rho_frac`/`p_frac` of the cell's own
+    /// `ρ` and `p`. That is the property that makes it a guarantee rather than a
+    /// heuristic, and it holds at floors from 1 % to 50 %.
+    #[test]
+    fn the_clip_holds_its_stated_floors_on_the_recorded_stencil() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        let rho_c = st.u.rho;
+        let p_c = eos.pressure(&st.u);
+        for frac in [0.01, 0.1, 0.25, 0.5] {
+            for vars in
+                [ReconstructVars::Conserved, ReconstructVars::Primitive, ReconstructVars::Characteristic]
+            {
+                let c = ReconstructionConfig { vars, clip: PositivityClip::with_floors(frac, frac) };
+                let faces =
+                    face_states_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
+                for axis in 0..3 {
+                    for k in 0..2 {
+                        let uf = faces[axis][k];
+                        let p = eos.pressure(&uf);
+                        assert!(
+                            uf.rho >= frac * rho_c && p >= frac * p_c,
+                            "{} at frac {frac}: face {axis}/{k} rho {}/{rho_c} p {p}/{p_c}",
+                            c.label(),
+                            uf.rho
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The clip did have to bind here — otherwise the test above would pass for a
+    /// clip that does nothing.
+    #[test]
+    fn the_clip_actually_binds_on_the_recorded_stencil() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        let (_, theta) = slopes_from_stencil(
+            cfg(ReconstructVars::Conserved, true),
+            SlopeLimiter::MonotonizedCentral,
+            &eos,
+            &st,
+        );
+        assert!(theta < 1.0, "the clip did not bind: theta = {theta}");
+        assert!(theta > 0.0, "the clip collapsed to first order: theta = {theta}");
+    }
+
+    // ── Inertness on a smooth field ──────────────────────────────────────────
+
+    /// A smooth field sampled at three consecutive cells, as a stencil. `kind`
+    /// picks whether the field is linear in the conserved or in the primitive
+    /// variables, because "exactly reproduced" is basis-dependent: a field linear
+    /// in `(ρ, u, p)` is *quadratic* in `ρu`, and vice versa.
+    fn smooth_stencil(linear_in_prim: bool, dx: f64) -> (Stencil, [PrimVar; 3]) {
+        let eos = IdealGas::air();
+        let at = |x: f64| -> (ConsVar, PrimVar) {
+            if linear_in_prim {
+                let w = PrimVar::new(
+                    1.2 + 0.4 * x,
+                    300.0 + 50.0 * x,
+                    -20.0 + 7.0 * x,
+                    0.0,
+                    1.0e5 + 2.0e4 * x,
+                    0.0,
+                );
+                (eos.prim_to_cons(&w), w)
+            } else {
+                let u = ConsVar::new(
+                    1.2 + 0.4 * x,
+                    360.0 + 90.0 * x,
+                    -24.0 + 5.0 * x,
+                    0.0,
+                    3.1e5 + 6.0e4 * x,
+                );
+                (u, eos.cons_to_prim(&u))
+            }
+        };
+        let (um, wm) = at(-dx);
+        let (u0, w0) = at(0.0);
+        let (up, wp) = at(dx);
+        (
+            Stencil { u: u0, minus: [Some(um), None, None], plus: [Some(up), None, None] },
+            [wm, w0, wp],
+        )
+    }
+
+    /// **The limiter is unchanged on a smooth field**, in the strongest form
+    /// available: on a field *exactly linear* in its own reconstruction
+    /// variables, every option reproduces the exact face value, so the limiter
+    /// has not clipped and the clip has not bound. A scheme that quietly lost
+    /// 2nd order to buy robustness would fail this.
+    #[test]
+    fn a_linear_field_is_reconstructed_exactly_by_every_option() {
+        let eos = IdealGas::air();
+        let dx = 1.0e-3;
+        for (vars, linear_in_prim) in [
+            (ReconstructVars::Conserved, false),
+            (ReconstructVars::Primitive, true),
+            (ReconstructVars::Characteristic, true),
+        ] {
+            let (st, _) = smooth_stencil(linear_in_prim, dx);
+            // The exact state half a cell to each side of the centre.
+            let exact_side = |sgn: f64| -> ConsVar {
+                let (s, _) = smooth_stencil(linear_in_prim, dx);
+                let _ = s;
+                if linear_in_prim {
+                    eos.prim_to_cons(&PrimVar::new(
+                        1.2 + 0.4 * (0.5 * sgn * dx),
+                        300.0 + 50.0 * (0.5 * sgn * dx),
+                        -20.0 + 7.0 * (0.5 * sgn * dx),
+                        0.0,
+                        1.0e5 + 2.0e4 * (0.5 * sgn * dx),
+                        0.0,
+                    ))
+                } else {
+                    ConsVar::new(
+                        1.2 + 0.4 * (0.5 * sgn * dx),
+                        360.0 + 90.0 * (0.5 * sgn * dx),
+                        -24.0 + 5.0 * (0.5 * sgn * dx),
+                        0.0,
+                        3.1e5 + 6.0e4 * (0.5 * sgn * dx),
+                    )
+                }
+            };
+            for clip in [false, true] {
+                let c = cfg(vars, clip);
+                let (_, theta) =
+                    slopes_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
+                assert_eq!(theta, 1.0, "{}: the clip bound on a SMOOTH field", c.label());
+                let faces =
+                    face_states_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
+                for (k, sgn) in [(0usize, -1.0f64), (1usize, 1.0)] {
+                    let want = exact_side(sgn);
+                    let got = faces[0][k];
+                    for (a, b, name) in [
+                        (got.rho, want.rho, "rho"),
+                        (got.rho_u, want.rho_u, "rho_u"),
+                        (got.rho_v, want.rho_v, "rho_v"),
+                        (got.rho_e, want.rho_e, "rho_e"),
+                    ] {
+                        assert!(
+                            (a - b).abs() <= 1e-12 * b.abs().max(1e-30),
+                            "{}: face {k} {name} = {a}, exact {b}",
+                            c.label()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Second form of the same claim, on a field that is *not* linear: away from
+    /// extrema the monotonized-central limiter returns the full central
+    /// difference in every basis, i.e. it does not clip, and the clip does not
+    /// bind. (`Characteristic` is included because its projection/limit/project
+    /// round trip is exact when no amplitude is clipped — which is itself the
+    /// check.)
+    #[test]
+    fn the_limiter_does_not_clip_a_smooth_non_extremal_field() {
+        let eos = IdealGas::air();
+        let k = 2.0 * std::f64::consts::PI;
+        let dx = 1.0e-4;
+        // x = 0.1: well away from the extrema of all three sinusoids.
+        let at = |x: f64| -> ConsVar {
+            eos.prim_to_cons(&PrimVar::new(
+                1.2 * (1.0 + 0.2 * (k * x).sin()),
+                320.0 + 30.0 * (k * x + 0.7).sin(),
+                -15.0 + 6.0 * (k * x + 1.9).sin(),
+                0.0,
+                1.0e5 * (1.0 + 0.15 * (k * x + 1.3).sin()),
+                0.0,
+            ))
+        };
+        let x0 = 0.1;
+        let st = Stencil {
+            u: at(x0),
+            minus: [Some(at(x0 - dx)), None, None],
+            plus: [Some(at(x0 + dx)), None, None],
+        };
+        for vars in [
+            ReconstructVars::Conserved,
+            ReconstructVars::Primitive,
+            ReconstructVars::Characteristic,
+        ] {
+            for clip in [false, true] {
+                let c = cfg(vars, clip);
+                let (slope, theta) =
+                    slopes_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
+                assert_eq!(theta, 1.0, "{}: the clip bound on a smooth field", c.label());
+                // The unclipped central difference, in this option's own basis.
+                let pack = |u: &ConsVar| -> [f64; 6] {
+                    match vars {
+                        ReconstructVars::Conserved => pack_cons(u),
+                        _ => pack_prim(&eos.cons_to_prim(u)),
+                    }
+                };
+                let (a, b) = (pack(&st.plus[0].unwrap()), pack(&st.minus[0].unwrap()));
+                for j in 0..6 {
+                    let central = 0.5 * (a[j] - b[j]);
+                    let got = slope[0].0[j];
+                    assert!(
+                        (got - central).abs() <= 1e-9 * central.abs().max(1e-12),
+                        "{}: component {j} limited to {got}, central difference is {central}",
+                        c.label()
+                    );
+                }
+            }
+        }
+    }
+
+    /// The clip is **inert when off**: disabling it gives `θ = 1` and face states
+    /// bit-identical to no clip at all, including on the failing stencil.
+    #[test]
+    fn the_clip_is_bitwise_inert_when_disabled() {
+        let eos = IdealGas::air();
+        let st = recorded_failing_stencil();
+        for vars in [
+            ReconstructVars::Conserved,
+            ReconstructVars::Primitive,
+            ReconstructVars::Characteristic,
+        ] {
+            let off = ReconstructionConfig { vars, clip: PositivityClip::default() };
+            let mut disabled = PositivityClip::on();
+            disabled.enabled = false;
+            let also_off = ReconstructionConfig { vars, clip: disabled };
+            let a = face_states_from_stencil(off, SlopeLimiter::MonotonizedCentral, &eos, &st);
+            let b = face_states_from_stencil(also_off, SlopeLimiter::MonotonizedCentral, &eos, &st);
+            for axis in 0..3 {
+                for k in 0..2 {
+                    assert_eq!(a[axis][k].rho.to_bits(), b[axis][k].rho.to_bits());
+                    assert_eq!(a[axis][k].rho_e.to_bits(), b[axis][k].rho_e.to_bits());
+                }
+            }
+        }
+    }
+
+    /// The default is the historical scheme, and `MusclPlugin` dispatches on
+    /// exactly that fact.
+    #[test]
+    fn the_default_is_the_legacy_scheme() {
+        assert!(ReconstructionConfig::default().is_legacy());
+        assert_eq!(ReconstructionConfig::default().vars, ReconstructVars::Conserved);
+        assert!(!ReconstructionConfig::default().clip.enabled);
+        assert!(!cfg(ReconstructVars::Primitive, false).is_legacy());
+        assert!(!cfg(ReconstructVars::Conserved, true).is_legacy());
+    }
+
+    // ── The generalised path *is* the old path, in conserved mode ─────────────
+
+    fn shock_mesh_cfg() -> UniformMeshConfig {
+        UniformMeshConfig {
+            nx: 24,
+            ny: 6,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [1.0, 0.25, 1.0 / 24.0],
+            y_edges: None,
+            z_edges: None,
+        }
+    }
+
+    /// A Sod-like initial condition with a transverse variation, so that both
+    /// axes carry real slopes and the limiter actually clips somewhere.
+    fn sod_init() -> impl Fn(field_core::Vec3) -> ConsVar + Send + Sync + Copy {
+        move |x: field_core::Vec3| {
+            let eos = IdealGas::air();
+            let s = 1.0 + 0.3 * (6.0 * x[1]).sin();
+            if x[0] < 0.5 {
+                eos.prim_to_cons(&PrimVar::new(1.0 * s, 20.0, 5.0 * x[1], 0.0, 1.0e5 * s, 0.0))
+            } else {
+                eos.prim_to_cons(&PrimVar::new(0.125 * s, 0.0, 0.0, 0.0, 1.0e4 * s, 0.0))
+            }
+        }
+    }
+
+    fn march(recon: Option<ReconstructionConfig>, steps: usize) -> Vec<ConsVar> {
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: shock_mesh_cfg() })
+            .add_plugins(CfdStatePlugin::new(sod_init()))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::default());
+        match recon {
+            // The legacy pair, as `MusclPlugin` registers it by default.
+            None => {
+                app.add_plugins(
+                    MusclPlugin::<UniformMesh>::hllc()
+                        .with_limiter(SlopeLimiter::MonotonizedCentral),
+                );
+            }
+            // The generalised pair, forced even when the config is the default —
+            // which is the whole point of this test.
+            Some(cfg) => {
+                app.add_plugins(
+                    MusclPlugin::<UniformMesh>::hllc()
+                        .with_limiter(SlopeLimiter::MonotonizedCentral)
+                        .with_reconstruction(cfg)
+                        .force_generalised_path(),
+                );
+            }
+        }
+        app.add_plugins(IntegratorPlugin::rk3()).add_plugins(SolverPlugin::<UniformMesh>::new(
+            SolverConfig { cfl: 0.4, fixed_dt: None, viscous: false, muscl: true },
+        ));
+        app.prepare();
+        for _ in 0..(3 * steps) {
+            app.run();
+        }
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let s = reg.get::<CfdState>().unwrap();
+        s.u.clone()
+    }
+
+    /// **The generalised path, set to conserved variables with the clip off, is
+    /// the legacy path — bitwise, after 20 full RK3 steps of a case the limiter
+    /// clips in.**
+    ///
+    /// This is what licenses the claim that nothing in the repo moves. The
+    /// default `MusclPlugin` registers the legacy systems verbatim, so the
+    /// committed numbers are safe by construction; this test says the
+    /// generalisation did not change the scheme either, so the two halves of the
+    /// dispatch are the same scheme and `Conserved` is a real baseline to compare
+    /// the other options against rather than a second implementation of one.
+    #[test]
+    fn conserved_mode_reproduces_the_legacy_rhs_bitwise() {
+        let legacy = march(None, 20);
+        let generalised = march(Some(ReconstructionConfig::default()), 20);
+        assert_eq!(legacy.len(), generalised.len());
+        let mut compared = 0usize;
+        for (i, (a, b)) in legacy.iter().zip(generalised.iter()).enumerate() {
+            for (x, y, name) in [
+                (a.rho, b.rho, "rho"),
+                (a.rho_u, b.rho_u, "rho_u"),
+                (a.rho_v, b.rho_v, "rho_v"),
+                (a.rho_w, b.rho_w, "rho_w"),
+                (a.rho_e, b.rho_e, "rho_e"),
+            ] {
+                assert_eq!(
+                    x.to_bits(),
+                    y.to_bits(),
+                    "cell {i} {name}: legacy {x:e} vs generalised {y:e}"
+                );
+            }
+            compared += 1;
+        }
+        // Non-vacuity: the march really did something, and the field really is
+        // non-uniform (otherwise bitwise equality is trivial).
+        assert!(compared > 100, "only {compared} cells compared");
+        let rho: Vec<f64> = legacy.iter().map(|u| u.rho).collect();
+        let (lo, hi) = rho.iter().fold((f64::MAX, f64::MIN), |(l, h), &r| (l.min(r), h.max(r)));
+        assert!(hi > 2.0 * lo && lo > 0.0, "field is not a real shock: rho in [{lo}, {hi}]");
+    }
+
+    /// The non-default options also *run* through the scheduler, on the same
+    /// case, and stay physical. Cheap end-to-end smoke test: the unit tests above
+    /// exercise the arithmetic, this one exercises the plugin wiring.
+    #[test]
+    fn every_option_marches_a_shock_tube_without_going_non_physical() {
+        let eos = IdealGas::air();
+        for vars in [
+            ReconstructVars::Conserved,
+            ReconstructVars::Primitive,
+            ReconstructVars::Characteristic,
+        ] {
+            for clip in [false, true] {
+                let c = cfg(vars, clip);
+                let u = march(Some(c), 20);
+                for (i, s) in u.iter().enumerate() {
+                    if s.rho == 0.0 {
+                        continue; // unused padding in the raw array
+                    }
+                    assert!(
+                        s.rho > 0.0 && eos.pressure(s) > 0.0,
+                        "{}: cell {i} non-physical, rho = {}, p = {}",
+                        c.label(),
+                        s.rho,
+                        eos.pressure(s)
+                    );
+                }
+            }
+        }
+    }
+
+    /// `with_env_override` is the identity when the variables are unset, which is
+    /// the only state any committed script or CI run leaves them in.
+    #[test]
+    fn env_override_is_the_identity_when_unset() {
+        // Not `std::env::remove_var` — tests share a process and that would race
+        // another test. Asserted as a precondition instead: the fleet never sets
+        // these during `cargo test`.
+        if std::env::var_os("CFD_RECONSTRUCTION").is_none()
+            && std::env::var_os("CFD_POSITIVITY_CLIP").is_none()
+        {
+            assert_eq!(ReconstructionConfig::default().with_env_override(), ReconstructionConfig::default());
+            let c = cfg(ReconstructVars::Characteristic, true);
+            assert_eq!(c.with_env_override(), c);
+        }
+    }
+
+    #[test]
+    fn option_names_round_trip() {
+        for v in [
+            ReconstructVars::Conserved,
+            ReconstructVars::Primitive,
+            ReconstructVars::Characteristic,
+        ] {
+            assert_eq!(ReconstructVars::parse(v.name()), Some(v));
+        }
+        assert_eq!(ReconstructVars::parse("nonsense"), None);
+    }
+}

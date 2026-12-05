@@ -250,3 +250,7 @@ required-features = ["mpi_backend"]
 [[bin]]
 name = "bench_shu_osher"
 path = "examples/bench_shu_osher/main.rs"
+
+[[bin]]
+name = "bench_expansion_positivity"
+path = "examples/bench_expansion_positivity/main.rs"
