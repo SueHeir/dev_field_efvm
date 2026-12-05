@@ -84,6 +84,18 @@ if [ "$MODE" = "full" ]; then
   cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
     examples/dkt_sedimentation/config.toml
 
+  # Woodward-Colella two interacting blast waves at t = 0.038: wave positions and
+  # peak density against the paper's own Fig. 2h, and a four-level L1 ladder
+  # against a self-generated N = 12800 reference, cross-checked against the
+  # published Godunov and MUSCL errors of its Table I. Three schemes (first-order
+  # HLLC, MUSCL+SSP-RK3, first-order Rusanov) so limiter and flux sensitivity are
+  # both visible, plus a positivity tripwire that FAILS rather than clipping.
+  # The heaviest gate in the set: ~25 min serial, dominated by the reference run.
+  # `--all` runs the matrix then gates it; examples/bench_blast_waves/sweep.py
+  # does the same work in parallel across the Mac minis and also replots.
+  cargo run --release -p dev_field_efvm --bin blast_waves -- \
+    examples/bench_blast_waves/config.toml --all
+
   # --- p4est / MPI gates ------------------------------------------------------
   #
   # The remaining gates need the `mpi_backend` feature, which pulls field_p4est

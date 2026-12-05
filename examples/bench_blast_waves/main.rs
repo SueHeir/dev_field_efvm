@@ -774,6 +774,8 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
     let expected = cfg.strs("detection.expected_features");
     let signs = cfg.strs("detection.expected_signs");
     let gated = cfg.strs("detection.gated_features");
+    let first_order_gated = cfg.strs("detection.first_order_gated_features");
+    let full_structure = cfg.s("detection.full_structure_scheme");
     let gate_n = cfg.i("detection.gate_at");
     let tol = cfg.f("band.positions.tolerance");
     let pub_names: Vec<String> = pubfeat
@@ -809,28 +811,60 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
             if *n != gate_n {
                 continue;
             }
-            let count_ok = f.len() == expected.len();
-            g.check(
-                count_ok,
-                format!("{} N={n}: detected {} discontinuities (expected {})", s.key(), f.len(), expected.len()),
-            );
-            if !count_ok {
-                continue;
-            }
-            let sign_ok = f
-                .iter()
-                .zip(&signs)
-                .all(|(q, sg)| if sg == "+" { q.jump > 0.0 } else { q.jump < 0.0 });
-            g.check(sign_ok, format!("{} N={n}: jump signs match the published ordering", s.key()));
-            for (i, nme) in expected.iter().enumerate() {
-                if !gated.contains(nme) {
+            if s.key() == full_structure {
+                // The second-order scheme must reproduce the whole published
+                // structure: all five discontinuities, in order, right signs.
+                let count_ok = f.len() == expected.len();
+                g.check(
+                    count_ok,
+                    format!("{} N={n}: detected {} discontinuities (expected {})", s.key(), f.len(), expected.len()),
+                );
+                if !count_ok {
                     continue;
                 }
-                let err = (f[i].x - pub_x[i]).abs();
-                g.check(
-                    err <= tol,
-                    format!("{} N={n}: {nme} at x = {:.4} vs published {:.4} (|dx| = {err:.4} <= {tol})", s.key(), f[i].x, pub_x[i]),
-                );
+                let sign_ok = f
+                    .iter()
+                    .zip(&signs)
+                    .all(|(q, sg)| if sg == "+" { q.jump > 0.0 } else { q.jump < 0.0 });
+                g.check(sign_ok, format!("{} N={n}: jump signs match the published ordering", s.key()));
+                for (i, nme) in expected.iter().enumerate() {
+                    if !gated.contains(nme) {
+                        continue;
+                    }
+                    let err = (f[i].x - pub_x[i]).abs();
+                    g.check(
+                        err <= tol,
+                        format!("{} N={n}: {nme} at x = {:.4} vs published {:.4} (|dx| = {err:.4} <= {tol})", s.key(), f[i].x, pub_x[i]),
+                    );
+                }
+            } else {
+                // First order: gate only the features the paper says survive at
+                // first order — the shocks. Match each one to the nearest
+                // detected feature of the same jump sign.
+                for nme in &first_order_gated {
+                    let i = expected.iter().position(|e| e == nme).expect("unknown gated feature");
+                    let want_pos = signs[i] == "+";
+                    let best = f
+                        .iter()
+                        .filter(|q| (q.jump > 0.0) == want_pos)
+                        .min_by(|a, b| {
+                            (a.x - pub_x[i]).abs().partial_cmp(&(b.x - pub_x[i]).abs()).unwrap()
+                        });
+                    match best {
+                        None => g.check(false, format!("{} N={n}: no {nme}-signed discontinuity found at all", s.key())),
+                        Some(q) => {
+                            let err = (q.x - pub_x[i]).abs();
+                            g.check(
+                                err <= tol,
+                                format!("{} N={n}: {nme} at x = {:.4} vs published {:.4} (|dx| = {err:.4} <= {tol})", s.key(), q.x, pub_x[i]),
+                            );
+                        }
+                    }
+                }
+                g.note(format!(
+                    "{} N={n}: contacts reported, not gated (W&C p. 144: a first-order scheme smears them)",
+                    s.key()
+                ));
             }
         }
     }
@@ -860,19 +894,27 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
                 format!("{} N={n}: rho_max {pk:.4} <= {:.4} (no more than {:.0}% over the converged peak)", s.key(), pub_peak * (1.0 + overshoot), 100.0 * overshoot),
             );
         }
-        if cfg.b("band.peak_density.require_monotone_in_n") {
-            let mono = peaks.windows(2).all(|w| w[1].0 > w[0].0);
+        if cfg.b("band.peak_density.require_finest_at_least_coarsest") {
+            let ok = peaks[peaks.len() - 1].0 >= peaks[0].0;
             g.check(
-                mono,
-                format!("{}: rho_max increases monotonically with N ({:?})", s.key(), peaks.iter().map(|q| format!("{:.3}", q.0)).collect::<Vec<_>>()),
+                ok,
+                format!("{}: finest-grid rho_max {:.3} >= coarsest-grid {:.3} (sequence {:?})", s.key(), peaks[peaks.len() - 1].0, peaks[0].0, peaks.iter().map(|q| format!("{:.3}", q.0)).collect::<Vec<_>>()),
             );
         }
         let (pk, pkx) = peaks[peaks.len() - 1];
         let (xlo, xhi) = (cfg.f("band.peak_density.x_min"), cfg.f("band.peak_density.x_max"));
-        g.check(
-            (xlo..=xhi).contains(&pkx),
-            format!("{} N={}: peak location x = {pkx:.4} in [{xlo}, {xhi}]", s.key(), ladder[ladder.len() - 1]),
-        );
+        if s.key() == cfg.s("band.peak_density.x_band_scheme") {
+            g.check(
+                (xlo..=xhi).contains(&pkx),
+                format!("{} N={}: peak location x = {pkx:.4} in [{xlo}, {xhi}]", s.key(), ladder[ladder.len() - 1]),
+            );
+        } else {
+            g.note(format!(
+                "{} N={}: peak at x = {pkx:.4} (published spike [{xlo}, {xhi}]); location not gated at first order",
+                s.key(),
+                ladder[ladder.len() - 1]
+            ));
+        }
         if *s == Scheme::MusclRk3 {
             let (lo, hi) = (
                 cfg.f("band.peak_density.muscl_rk3_finest_min"),
@@ -914,6 +956,7 @@ fn main() {
     let mut case: Option<String> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut do_gate = false;
+    let mut do_all = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -926,6 +969,11 @@ fn main() {
                 out_dir = Some(PathBuf::from(args.get(i).expect("--out-dir needs a path")));
             }
             "--gate" => do_gate = true,
+            // One command that runs the whole matrix and then gates it: what
+            // validation/run.sh invokes. Serial and slow (tens of minutes,
+            // dominated by the N = 12800 reference); sweep.py is the parallel
+            // path and does the same work in a few minutes across both Macs.
+            "--all" => do_all = true,
             other => config_path = Some(PathBuf::from(other)),
         }
         i += 1;
@@ -954,6 +1002,38 @@ fn main() {
         println!("  wrote {}/{}_N{}.csv", dir.display(), scheme.key(), n);
         // A case that went non-physical exits non-zero so a sweep cannot miss it.
         std::process::exit(if r.violation.is_some() { 1 } else { 0 });
+    }
+
+    if do_all {
+        let mut cases: Vec<(Scheme, usize)> = vec![];
+        for s in cfg.strs("matrix.schemes") {
+            let scheme = Scheme::parse(&s).expect("unknown scheme in matrix.schemes");
+            for n in cfg.ints("matrix.ladder") {
+                cases.push((scheme, n));
+            }
+        }
+        let rs = Scheme::parse(&cfg.s("matrix.reference_scheme")).expect("unknown reference scheme");
+        for n in cfg.ints("matrix.reference_ladder").into_iter().chain([cfg.i("matrix.n_reference")]) {
+            if !cases.contains(&(rs, n)) {
+                cases.push((rs, n));
+            }
+        }
+        // Longest first so a failure in the expensive reference surfaces early.
+        cases.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        for (scheme, n) in cases {
+            if dir.join(format!("{}_N{n}.csv", scheme.key())).exists() {
+                println!("reusing {}:{n}", scheme.key());
+                continue;
+            }
+            println!("running {}:{n} ...", scheme.key());
+            let r = run_case(&cfg, scheme, n);
+            println!(
+                "  {} steps, min rho = {:.4e}, min p = {:.4e}, {:.1} s",
+                r.steps, r.min_rho, r.min_p, r.wall_s
+            );
+            write_case(&dir, scheme, n, &r);
+        }
+        std::process::exit(gate(&cfg, &cfg_dir, &dir));
     }
 
     if do_gate {

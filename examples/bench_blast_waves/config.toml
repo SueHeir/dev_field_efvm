@@ -105,6 +105,23 @@ expected_signs = ["+", "+", "+", "-", "-"]
 # "the positions of the two shocks and the contact" (the goal) = the two shocks
 # plus the contact created by their collision.
 gated_features = ["shock_from_x0.9", "contact_from_collision", "shock_from_x0.1"]
+# AMENDED before the declared matrix ran; see the commit "bench_blast_waves:
+# correct two bands that were specified against the wrong thing". The original
+# version of this file required ALL THREE schemes to resolve all five
+# discontinuities. That contradicts the source it is validating against: W&C
+# p. 144 say of their own first-order run that "Godunov's scheme gives
+# unacceptable smearing of the three contact discontinuities while the shocks
+# are only two zones wide", and p. 146 that "the hardest of these to represent
+# are the contact discontinuities on the left and in the middle." Requiring a
+# first-order scheme to resolve the contacts is therefore requiring something
+# the published evidence says will not happen, which makes it a bad band rather
+# than a strict one. So:
+#   - the second-order scheme must find all five, in order, with the right signs,
+#     and all three gated positions must be in band;
+#   - the first-order schemes must find the TWO SHOCKS in band (the features the
+#     paper says survive at first order); their contacts are reported, not gated.
+full_structure_scheme = "muscl_rk3"
+first_order_gated_features = ["shock_from_x0.9", "shock_from_x0.1"]
 # The position gate is applied only at the finest ladder level: at 200 cells a
 # first-order scheme smears the left contact across ~6% of the domain and the
 # five-feature count is not expected to survive. Coarser levels are REPORTED.
@@ -126,15 +143,27 @@ applies_to = ["hllc1", "muscl_rk3", "rusanov1"]
 # where diffusion can only lose peak.
 #
 # All schemes, all levels: the captured peak must never OVERSHOOT the converged
-# value by more than 8% (a monotone scheme must not manufacture density), and it
-# must increase monotonically with refinement.
+# value by more than 8% — a monotone scheme must not manufacture density.
 max_overshoot_fraction = 0.08
-require_monotone_in_n = true
+# AMENDED before the declared matrix ran; see the commit "bench_blast_waves:
+# correct two bands that were specified against the wrong thing". The original
+# band demanded that the captured peak rise MONOTONICALLY with N. There is no
+# source for that and no reason to expect it: the spike is about 0.02 wide, so
+# what a grid captures depends on where its cell centres happen to fall inside
+# it, and a non-monotone sequence is an artefact of sampling, not of the scheme.
+# What refinement does have to deliver is that the finest grid is not worse than
+# the coarsest.
+require_finest_at_least_coarsest = true
 # Second-order scheme at the finest level only: an absolute capture band.
 muscl_rk3_finest_min = 5.45     # 0.85 x 6.411
 muscl_rk3_finest_max = 6.92     # 1.08 x 6.411
-# All schemes at the finest level: the peak must sit on the published spike,
-# [0.770, 0.790] widened by the position tolerance.
+# Peak LOCATION is gated for the second-order scheme at the finest level only,
+# for the same reason as the feature count above: at first order the spike is
+# smeared until the post-shock maximum can be the larger of the two, so a
+# first-order argmax is not measuring the spike at all. Reported for all.
+# The band is the published spike [0.770, 0.790] widened by the position
+# tolerance.
+x_band_scheme = "muscl_rk3"
 x_min = 0.756
 x_max = 0.804
 # First-order schemes get no absolute peak band: at these resolutions a
