@@ -822,7 +822,7 @@ fn main() {
     };
     println!(
         "  residual tail (last quarter, {tail_n} samples): {tail_min:.3e} .. {tail_max:.3e}, \
-         geomean {tail_geo:.3e}, peak-to-peak {tail_amp:.3f} x geomean"
+         geomean {tail_geo:.3e}, peak-to-peak {tail_amp:.3} x geomean"
     );
 
     // ── β drift over the last quarter of the budget ──────────────────────────
