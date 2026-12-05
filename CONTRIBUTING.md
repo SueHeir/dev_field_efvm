@@ -72,7 +72,17 @@ matters is the one the older `required-features` blocks were added for: a gate
 invoked without its feature must not be able to exit 0 and be mistaken for a
 pass. Exiting 2 satisfies that; exiting 0 with a friendly message does not.
 
-**If your bench puts `#[test]`s in its own `main.rs`**, that is the one case
+**If your bench wants TWO runnable targets from one directory** — a cheap gate
+and a heavy one, say, or two arms of the same study — auto-discovery cannot name
+the second one: it looks only at `examples/<dir>/main.rs`. Dispatch both from
+one `main.rs` on an argv subcommand (`--example bench_sedov -- arm-a`), which
+needs no manifest edit and is what `bench_verification` does. Declaring the
+second entry point as its own `[[example]]` block *is* the other answer, and six
+of the thirteen blocks in the root `Cargo.toml` are there for exactly this
+reason — but each one is a shared-file edit, which is the thing this convention
+exists to avoid, so reach for the subcommand first.
+
+**If your bench puts `#[test]`s in its own `main.rs`**, that is the other case
 that still needs a root `Cargo.toml` block, because a cargo *example* defaults
 to `test = false` where a `[[bin]]` defaulted to `true` — so `cargo test` would
 compile your tests and never run them. Either

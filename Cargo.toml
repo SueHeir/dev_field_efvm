@@ -162,12 +162,18 @@ toml = "0.8"
 # the `required-features` blocks exist for (a gate must not exit 0 when it did
 # not run) without touching this file.
 #
-# THE ONE REMAINING REASON TO EDIT THIS FILE is a benchmark that puts `#[test]`s
-# in its own main.rs, because a cargo example defaults to `test = false`. The
-# better answer is to put testable logic in a crate under crates/ and let the
-# example drive it; ci/assert-example-tests.py makes either choice explicit by
-# failing the build if an examples/ file carries `#[test]` and its target does
-# not say `test = true`.
+# TWO REASONS REMAIN TO EDIT THIS FILE, and both have a better answer:
+#
+#   * a benchmark that puts `#[test]`s in its own main.rs, because a cargo
+#     example defaults to `test = false`. Better: put the testable logic in a
+#     crate under crates/ and let the example drive it.
+#     ci/assert-example-tests.py makes either choice explicit by failing the
+#     build if an examples/ file carries `#[test]` and its target does not say
+#     `test = true`.
+#   * a benchmark that wants a SECOND runnable target out of one directory
+#     (auto-discovery sees only `main.rs`). Better: dispatch both arms from one
+#     `main.rs` on an argv subcommand, as bench_verification does. Six of the
+#     blocks below exist only because their bench did not.
 
 [[example]]
 # Target name differs from its directory (the gate is `blast_waves`, the
