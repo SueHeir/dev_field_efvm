@@ -253,6 +253,58 @@ prints the sensitivity factor with every result.
 >   deletions, and the 36 deletions are all in those three test files and the two
 >   comments.
 >
+> **Merging `origin/main` a third time, at `bfe0b0c` (2026-12-05, 46 commits),
+> is the first merge that reached *into* this benchmark rather than only under
+> it — and it is the first that forced a code change here.**
+> `cfd-efvm-muscl-config-flag-and-clippy-retry` **deleted `SolverConfig::muscl`**
+> (dead at all 45 call sites that set it: nothing ever read it, so a `config.toml`
+> asking for MUSCL silently got 1st order) and put `deny_unknown_fields` on the
+> struct. This bench was one of those call sites, so it stopped compiling. The
+> field is **dropped from the literal, not replaced**, because it was dead here
+> too: spatial order in this case is the plugin choice — `FastFluxPlugin`, the
+> first-order structured HLLC sweep — and never the config bool. This bench's own
+> `[solver] muscl` key is still parsed into its own `Numerics` struct solely so
+> the pre-existing assertion can keep refusing `muscl = true` *loudly*;
+> `deny_unknown_fields` does not reach `config.toml` here, because `config.toml`
+> is never deserialized into `SolverConfig`.
+>
+> Everything else those 46 commits change under `crates/`, audited line by line
+> for whether it can move this case's numbers:
+>
+> - **`cfd_boundary/src/lib.rs`**: three `&*reg` → `&reg` deref cleanups in
+>   `periodic_wrap_system`. Identical code after auto-deref, and this case has no
+>   periodic boundary. (The one `cfd_boundary` *defect* that matters here — the
+>   `SubsonicInflow` total-pressure injection that sets `delta*`'s error floor — is
+>   owned by `cfd-efvm-subsonic-inflow-stagnation-bc` and is untouched by this
+>   change, deliberately.)
+> - **`cfd_solver/src/lib.rs`**, besides the `muscl` deletion: `Debug` on
+>   `SolverConfig`, doc comments, and two clippy index→iterator rewrites — in
+>   **`viscous_face_flux`** and **`viscous_cell_states`**, i.e. in the viscous path
+>   this whole case lives on. Both turn `for i in 0..3` into
+>   `iter_mut().enumerate()` over the same arrays in the same order with the same
+>   expressions, so the arithmetic and its association order are unchanged and the
+>   expectation is bit-identical output. Because these are *the* two functions this
+>   gate measures, they were re-measured rather than only read — see the table
+>   below.
+> - **`cfd_solver/src/positivity.rs`**: one `#[allow(clippy::neg_cmp_op_on_partial_ord)]`
+>   and a comment explaining that `!(rho > 0.0)` is deliberate NaN-catching. The
+>   system is opt-in and this case does not register it.
+> - **`cfd_ibm`, `cfd_steady`, `cfd_output::{movie,residual}`, `test_cfd`**: crates
+>   this binary does not link, or systems it does not register.
+> - Everything else is `tests.rs` / `tests/*.rs` gate files this binary does not
+>   compile.
+>
+> One weakness statement went stale under this merge and is corrected with it: the
+> `weakness` field in `validation/manifest.toml` said the viscous energy equation
+> "omits `(mu+lambda) grad(div u)` and the dissipation term `tau:grad u`". Since
+> `eabf27d` that is false — `viscous_face_flux` carries the full Newtonian stress
+> `tau_{i,n} = mu(du_i/dx_n + du_n/dx_i) - (2/3) mu (div u) delta_{i,n}` and the
+> face energy flux `sum_i tau_{i,n} u_i - q_n`. What still blocks any heat-transfer
+> claim is the **BC set**, not the operator: `cfd_boundary` has no isothermal-wall
+> BC, so no `T_wall` can be prescribed and no wall heat flux measured. The
+> pre-`eabf27d` `+0.6 K` adiabatic-wall measurement is kept, labelled as describing
+> the **old** operator, and is explicitly **not** re-measured here.
+>
 > So this case's committed numbers and the `post_eabf27d/` re-runs both still
 > describe the solver this branch ships, and **the exact-time landing is the one
 > change on `main` since `eabf27d` that had to be audited and was**. Verified on
