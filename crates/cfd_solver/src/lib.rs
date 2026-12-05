@@ -675,10 +675,33 @@ pub fn viscous_neighbour(
 /// the tests in `viscous_tests` measure. At a **subdomain** boundary under MPI it
 /// is not: the same face would use a two-sided average in a serial run, so the
 /// tangential stress there differs by `O(h)` between rank layouts. The *normal*
-/// derivative, the conduction term and the conservation property are unaffected,
-/// and the pre-2026-12 operator had no tangential terms at all, so this is a new
-/// consequence of assembling the real stress tensor. Closing it needs either a
-/// 26-neighbour halo in FIELD or a halo-exchanged gradient field.
+/// derivative and the conduction term are unaffected, and the pre-2026-12
+/// operator had no tangential terms at all, so this is a new consequence of
+/// assembling the real stress tensor. Closing it needs either a 26-neighbour halo
+/// in FIELD or a halo-exchanged gradient field.
+///
+/// # Known limitation: total energy is not conserved at a seam
+/// This paragraph used to end "…the *normal* derivative, the conduction term and
+/// the conservation property are unaffected". **The conservation property is
+/// affected**, and the earlier sentence was wrong. `examples/bench_viscous_periodic_shear`
+/// measured it: in a triply periodic box with no boundary at all, total energy
+/// leaks at `1.2e-07` relative (`32³`, 400 steps, band `2.45e-11` — 3200× over),
+/// and the leak is `O(h)` rather than round-off. It is already there on **one
+/// rank**; more ranks only add more seams of the same kind, and the same box with
+/// `SolverConfig::viscous` off lands at `2.7e-14`, inside the band.
+///
+/// The mechanism is this function's own loop. Both copies of a seam face are
+/// built from the canonical `(low, high)` pair, so each *cell* sees a consistent
+/// flux — but the two cells that share the face between the last interior cell
+/// and a ghost are assembled in different sweeps, and the ghost side carries
+/// `has_grad == false`, so the tangential column each sweep takes one-sided
+/// comes from a different cell. The two fluxes charged to one physical face
+/// therefore differ at `O(h)`, and the telescoping sum no longer cancels.
+///
+/// So this is a conservation defect in the viscous operator, not merely a
+/// parallel-reproducibility nicety. The fix is the same fix (a halo-exchanged
+/// cell-gradient field, or `HaloTopology::Full26` in FIELD), tracked as
+/// `cfd-efvm-viscous-tangential-gradient-halo`.
 pub fn assemble_viscous<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,

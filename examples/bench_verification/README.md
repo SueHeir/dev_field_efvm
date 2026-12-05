@@ -88,6 +88,59 @@ leak into the same problem and requires the band to be tripped; it reaches
 `9.97e-11`, a decade above the band. Its own CSV row is a deliberate `FAIL` and
 is excluded from the pass tally.
 
+#### Gate 2's periodic arm on a rank ladder
+
+The periodic box used to be serial-only, and this README used to say it could
+never be otherwise. It can: its mesh is now built with
+`field_core::HaloPeriodicity::ALL`, so FIELD's halo plan owns every ghost band on
+every axis — a **cross-rank link** where the process grid splits the axis, a
+self-owned local copy where it does not — and `validate_periodic_mesh` accepts
+that at any rank count. The arm runs at **1, 2, 4 and 8 ranks**, and all five
+totals are reduced over the whole domain (`all_reduce_sum_f64`, five scalars per
+probe) before any band is applied.
+
+The build is `--features mpi_uniform` or `--features mpi_backend`; the first is
+the same MPI backends without p4est, which a structured periodic box does not
+need:
+
+```bash
+cargo build --release --bin bench_verification --features mpi_uniform
+for k in 1 2 4 8; do mpirun -np $k target/release/bench_verification conservation; done
+```
+
+Three preconditions make a multi-rank PASS non-vacuous, all of them gated:
+`halo_wraps_all_axes` (the wrap this arm depends on was really requested),
+`cells_match_global_grid` (the reduced owned-cell count is 8192, so no cell is
+lost or double-counted by the partition), and `halo_nonvacuous` (at `np > 1` the
+ranks really exchanged ghost cells). The slip-wall arm keeps its
+`require_serial` guard and is skipped at `np > 1`: nothing in FIELD stops it
+running decomposed, but what its wall-impulse momentum *diagnostic* means per
+rank has not been derived, and claiming it here would be unmeasured.
+
+**Band, stated before the ladder was run.** `BAND_CONSERVATION = 1e-11`,
+**unchanged** — the same constant `main.rs` has declared since the gate was
+written, from the round-off model `sqrt(N_s·N_f)·ε ≈ 2.8e-12` with a decade of
+headroom. It is deliberately not re-derived for the ladder: decomposing a mesh
+changes neither `N_f` nor `N_s`, and the whole-domain reduction adds `np - 1`
+additions to a sum that already has 8192 terms. Nothing below widens it.
+
+**Prediction, stated before the ladder was run.** The goal that commissioned
+this ladder expected the momentum rows to hold and the **energy** row to FAIL,
+showing the `O(h)` seam leak that
+[`bench_viscous_periodic_shear`](../bench_viscous_periodic_shear/README.md)
+measured at `1.2e-07` relative (3200× its band, on one rank). That prediction is
+recorded here because it was made before the run — but it is expected **not** to
+hold, for a reason that can be stated without running anything: this gate is
+**inviscid**. `uniform_app` builds `SolverConfig { viscous: false }`, so
+`cfd_solver::assemble_viscous` — where the one-sided ghost-side tangential
+gradient lives, and with it the whole seam mechanism — never executes. The shear
+benchmark's own load-bearing control says the same thing from the other side:
+its "G7" is the identical periodic box with `viscous` turned off, and its energy
+row lands at `2.74e-14`, six orders of magnitude *inside* its band. So the
+expected result is all five rows PASS at every rank count. If the energy row
+fails anyway, the cause is something nobody has identified and the FAIL stands
+as a FAIL.
+
 ### Gate 3 — MPI rank-count invariance
 
 The Shu isentropic vortex (ICASE Report 97-65, 1998, §4.1) on a 64×64×1 uniform
@@ -102,10 +155,21 @@ dumps, checks the label sets are identical and no cell is owned twice, and
 compares every conserved component against the 1-rank trajectory, plus the
 globally reduced L1 density error and the final time.
 
-Sides are transmissive, not periodic: FIELD carries no periodic rank-wrap
-exchange, and `cfd_boundary::validate_periodic_mesh` refuses a decomposed
-periodic mesh rather than silently wrapping rank-local data. The vortex stays
-≳4 core radii from every wall, so zero-gradient faces inject nothing measurable.
+Sides are transmissive, not periodic — and the reason is the *problem*, not the
+substrate. This paragraph used to say that FIELD carries no periodic rank-wrap
+exchange and that `cfd_boundary::validate_periodic_mesh` refuses a decomposed
+periodic mesh. Both were true when it was written and **both are false now**:
+FIELD grew `HaloPeriodicity`, `UniformMesh::try_from_config_decomposed_periodic`
+builds a decomposed periodic mesh, and the predicate is per-axis and accepts a
+periodic axis at any rank count when the halo plan wraps it. Gate 2's periodic
+arm runs on exactly that, at 1/2/4/8 ranks — see
+[Gate 2's rank ladder](#gate-2s-periodic-arm-on-a-rank-ladder) below.
+
+The real reason is that the Shu vortex is **not periodic** on `[0,10]²`: wrapping
+the sides would feed the vortex's own decaying tail back into the domain and
+change the exact solution the L1 density error is measured against. The vortex
+stays ≳4 core radii from every wall, so zero-gradient faces inject nothing
+measurable.
 
 ## Pass bands
 
@@ -158,8 +222,18 @@ precision; `results/vortex_np*_rank*.csv` are the raw field dumps and
 * **Gate 1 says nothing about accuracy.** A scheme that returned `u₀` for every
   input would pass it perfectly. The accuracy evidence is the isentropic-vortex
   order-of-accuracy gates in `crates/cfd_solver/tests/`.
-* **Gate 2's periodic box is serial-only**, so the momentum half of the
-  conservation statement has no multi-rank coverage.
+* **Gate 2's slip-wall box is serial-only**, so the mass/energy half of the
+  conservation statement has no multi-rank coverage. The periodic box does (1/2/4/8
+  ranks, above), which is where the momentum half lives — but see the next bullet:
+  a periodic box is the easiest conservation test there is, every face being an
+  interior face scattered twice from the same data.
+* **The rank ladder is inviscid, and therefore cannot see the one conservation
+  defect this repo has actually measured.** `cfd_solver::assemble_viscous` leaks
+  total energy at `O(h)` at every periodic or subdomain seam
+  ([`bench_viscous_periodic_shear`](../bench_viscous_periodic_shear/README.md),
+  `1.2e-07` relative at `32³`, 3200× over its band, on one rank). Gate 2 runs
+  `viscous: false`, so a PASS here says nothing at all about that, and must not
+  be read as covering it. Tracked as `cfd-efvm-viscous-tangential-gradient-halo`.
 * **MUSCL is only gated on the uniform mesh.** `MusclPlugin` is bounded to
   `CartesianMesh`, which `field_p4est::ForestMesh` does not implement, so the AMR
   gate runs first-order only. MUSCL is also not covered by gate 3: FIELD's halo

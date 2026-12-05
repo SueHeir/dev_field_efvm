@@ -14,7 +14,7 @@
 //! |---|---|---|
 //! | `freestream-uniform` | a uniform flow oblique to the grid stays uniform for 1000 steps on the uniform FIELD mesh | — |
 //! | `freestream-amr`     | the same, on a **p4est** forest carrying two 2:1 refinement jumps | `--features mpi_backend` + a p4est install |
-//! | `conservation`       | mass / momentum / energy in a closed box drift at round-off for 1000 steps, HLLC + Rusanov + MUSCL | — |
+//! | `conservation`       | mass / momentum / energy in a closed box drift at round-off for 1000 steps, HLLC + Rusanov + MUSCL | — (the periodic arm also runs under `mpirun`, with `--features mpi_uniform` or `mpi_backend`) |
 //! | `vortex-ranks`       | the isentropic-vortex density error is independent of the MPI rank count | `--features mpi_backend`, launched under `mpirun` |
 //!
 //! Every gate writes a CSV of `gate,case,metric,value,band,status` rows into
@@ -28,6 +28,11 @@
 //! P4EST_PREFIX=... cargo build --release -p dev_field_efvm --bin bench_verification --features mpi_backend
 //! mpirun -np 1 target/release/bench_verification freestream-amr
 //! mpirun -np 4 target/release/bench_verification vortex-ranks
+//!
+//! # the periodic conservation arm on a rank ladder; `mpi_uniform` is the same
+//! # MPI backends without p4est, which a structured periodic box does not need
+//! cargo build --release -p dev_field_efvm --bin bench_verification --features mpi_uniform
+//! for k in 1 2 4 8; do mpirun -np $k target/release/bench_verification conservation; done
 //! ```
 //!
 //! ## Why these three
@@ -73,7 +78,8 @@ use cfd_solver::{
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
-    FieldDefaultPlugins, FieldRegistry, FvMesh, UniformMesh, UniformMeshConfig, Vec3,
+    CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, HaloPeriodicity, UniformMesh,
+    UniformMeshConfig, UniformMeshPlugin, Vec3,
 };
 use grass_app::prelude::*;
 
@@ -116,6 +122,12 @@ struct Results {
     rows: Vec<String>,
     failed: usize,
     checks: usize,
+    /// Whether this process prints the table and writes the CSV. Under MPI every
+    /// rank runs the identical check logic on identically reduced values — so
+    /// every rank reaches the same verdict — but only rank 0 reports, or `np`
+    /// copies of the table would interleave and `np` writers would race on one
+    /// path.
+    report: bool,
 }
 
 impl Results {
@@ -125,7 +137,13 @@ impl Results {
             rows: Vec::new(),
             failed: 0,
             checks: 0,
+            report: true,
         }
+    }
+
+    /// Same bookkeeping, no printing and no file: for the non-zero MPI ranks.
+    fn quiet(gate: &'static str) -> Self {
+        Self { report: false, ..Self::new(gate) }
     }
 
     /// A gated row: `value <= band` is the PASS condition.
@@ -135,14 +153,16 @@ impl Results {
         if !pass {
             self.failed += 1;
         }
-        println!(
-            "  {:<34} {:<22} {:>12.4e}  <= {:>8.1e}   {}",
-            case,
-            metric,
-            value,
-            band,
-            if pass { "PASS" } else { "FAIL" },
-        );
+        if self.report {
+            println!(
+                "  {:<34} {:<22} {:>12.4e}  <= {:>8.1e}   {}",
+                case,
+                metric,
+                value,
+                band,
+                if pass { "PASS" } else { "FAIL" },
+            );
+        }
         self.rows.push(format!(
             "{},{},{},{:.17e},{:.17e},{}",
             self.gate,
@@ -160,10 +180,12 @@ impl Results {
     /// impulse, refinement-face counts, …) so they cannot silently become a
     /// gate nobody derived a band for.
     fn note(&mut self, case: &str, metric: &str, value: f64) {
-        println!(
-            "  {:<34} {:<22} {:>12.4e}  (diagnostic)",
-            case, metric, value
-        );
+        if self.report {
+            println!(
+                "  {:<34} {:<22} {:>12.4e}  (diagnostic)",
+                case, metric, value
+            );
+        }
         self.rows.push(format!(
             "{},{},{},{:.17e},,DIAGNOSTIC",
             self.gate, case, metric, value
@@ -177,13 +199,15 @@ impl Results {
         if !ok {
             self.failed += 1;
         }
-        println!(
-            "  {:<34} {:<22} {:>12.4e}  precondition  {}",
-            case,
-            metric,
-            detail,
-            if ok { "PASS" } else { "FAIL" }
-        );
+        if self.report {
+            println!(
+                "  {:<34} {:<22} {:>12.4e}  precondition  {}",
+                case,
+                metric,
+                detail,
+                if ok { "PASS" } else { "FAIL" }
+            );
+        }
         self.rows.push(format!(
             "{},{},{},{:.17e},,{}",
             self.gate,
@@ -195,8 +219,19 @@ impl Results {
     }
 
     fn finish(self, out: &std::path::Path) -> bool {
+        let stem = self.gate;
+        self.finish_named(out, stem)
+    }
+
+    /// `finish` with the CSV file stem chosen by the caller, so a gate that runs
+    /// at several rank counts can keep one file per count instead of having the
+    /// last run clobber the others.
+    fn finish_named(self, out: &std::path::Path, stem: &str) -> bool {
+        if !self.report {
+            return self.failed == 0;
+        }
         std::fs::create_dir_all(out).expect("create results dir");
-        let path = out.join(format!("{}.csv", self.gate));
+        let path = out.join(format!("{}.csv", stem));
         let mut text = String::from("gate,case,metric,value,band,status\n");
         for r in &self.rows {
             text.push_str(r);
@@ -213,6 +248,78 @@ impl Results {
         println!("wrote {}", path.display());
         self.failed == 0
     }
+}
+
+// ─── MPI world and whole-domain reductions ───────────────────────────────────
+//
+// `grass_mpi` is an *optional* dependency of this crate, pulled in by either
+// `mpi_backend` (which also pulls p4est) or `mpi_uniform` (the same MPI backends
+// without p4est — all a structured periodic box needs). In the plain serial build
+// the crate is not in the dependency graph at all and cannot be named, so each
+// helper below has a feature-free twin that is the identity. That twin is correct
+// rather than merely convenient: with no MPI feature there is exactly one process,
+// `UniformMeshPlugin` never decomposes the mesh, and a sum over owned cells on
+// this rank *is* the sum over the whole domain.
+
+/// `Some((rank, size))` in a build that has an MPI backend, `None` in the plain
+/// serial build. `None` and `Some((0, 1))` are deliberately distinguishable: the
+/// first names its result CSV `conservation.csv` (what `sweep.py` has always
+/// read), the second `conservation_np1.csv`, so a rank ladder keeps one file per
+/// rank count.
+#[cfg(not(any(feature = "mpi_backend", feature = "mpi_uniform")))]
+fn mpi_world() -> Option<(usize, usize)> {
+    None
+}
+
+#[cfg(any(feature = "mpi_backend", feature = "mpi_uniform"))]
+fn mpi_world() -> Option<(usize, usize)> {
+    Some((
+        grass_mpi::world_rank() as usize,
+        grass_mpi::world_size() as usize,
+    ))
+}
+
+#[cfg(not(any(feature = "mpi_backend", feature = "mpi_uniform")))]
+fn global_sum(_app: &App, local: f64) -> f64 {
+    local
+}
+
+#[cfg(any(feature = "mpi_backend", feature = "mpi_uniform"))]
+fn global_sum(app: &App, local: f64) -> f64 {
+    let comm = app
+        .get_resource_ref::<grass_mpi::CommResource>()
+        .expect("CommResource");
+    comm.0.all_reduce_sum_f64(local)
+}
+
+#[cfg(not(any(feature = "mpi_backend", feature = "mpi_uniform")))]
+fn global_min(_app: &App, local: f64) -> f64 {
+    local
+}
+
+#[cfg(any(feature = "mpi_backend", feature = "mpi_uniform"))]
+fn global_min(app: &App, local: f64) -> f64 {
+    let comm = app
+        .get_resource_ref::<grass_mpi::CommResource>()
+        .expect("CommResource");
+    comm.0.all_reduce_min_f64(local)
+}
+
+/// `max` through `-min(-x)`: the backend exposes sum and min only.
+fn global_max(app: &App, local: f64) -> f64 {
+    -global_min(app, -local)
+}
+
+/// Whole-domain `(mass, px, py, pz, energy)` from each rank's owned-cell sums.
+///
+/// Five separate reductions rather than one of five: the backend's contract is
+/// scalar, and the cost is five messages once per probe, not per step.
+fn global_totals5(app: &App, local: [f64; 5]) -> [f64; 5] {
+    let mut g = [0.0f64; 5];
+    for k in 0..5 {
+        g[k] = global_sum(app, local[k]);
+    }
+    g
 }
 
 // ─── Shared problem setup ────────────────────────────────────────────────────
@@ -267,16 +374,35 @@ impl Scheme {
 /// boundary registry and initial condition. `periodic` selects
 /// `StructuredBoundaryPlugin` (which fills periodic ghost slabs) over the plain
 /// `BoundaryPlugin`.
+///
+/// `halo` is which axes FIELD's **halo plan** wraps, and it is a different
+/// question from which sides the boundary registry calls [`Periodic`]:
+///
+/// * `HaloPeriodicity::NONE` — the plan wraps nothing. A periodic axis is then
+///   served by `periodic_wrap_system`'s rank-local copy of the opposite owned
+///   slab, which is the global periodic neighbour only on an undecomposed mesh.
+///   `cfd_boundary::validate_periodic_mesh` enforces exactly that.
+/// * `HaloPeriodicity::ALL` — the plan owns every ghost band on every axis: a
+///   cross-rank link where the process grid splits the axis, a self-owned local
+///   copy where it does not. Accepted at any rank count, and the one the
+///   periodic conservation arm uses so it can run decomposed.
+///
+/// The bundle is spelled out rather than taken from `FieldDefaultPlugins`
+/// because that group has no way to pass a halo periodicity through; the three
+/// plugins and their order are otherwise identical to it.
 fn uniform_app(
     mesh: UniformMeshConfig,
     bcs: BoundaryRegistry,
     periodic: bool,
+    halo: HaloPeriodicity,
     scheme: Scheme,
     cfl: f64,
     ic: impl Fn(Vec3) -> ConsVar + Send + Sync + 'static,
 ) -> App {
     let mut app = App::new();
-    app.add_plugins(FieldDefaultPlugins { mesh })
+    app.add_plugins(CommPlugin)
+        .add_plugins(FieldRegistryPlugin)
+        .add_plugins(UniformMeshPlugin::new(mesh).with_halo_periodicity(halo))
         .add_plugins(CfdStatePlugin::new(ic))
         .add_plugins(IdealGasPlugin);
     if periodic {
@@ -322,19 +448,31 @@ fn advance(app: &mut App, steps: usize) {
     }
 }
 
-/// Assert the mesh was not decomposed. The serial gates use periodic structured
-/// boundaries (which FIELD cannot rank-wrap) or whole-domain sums taken without
-/// a reduction, so silently running a different problem would be worse than
-/// refusing. Probed through FIELD's halo plan rather than the comm backend so
-/// this compiles identically with and without `mpi_backend`.
+/// Assert the mesh was not decomposed, for the gates whose *measurement* is
+/// rank-local.
+///
+/// This used to carry the reason "FIELD has no periodic rank-wrap exchange".
+/// That was true when the gate was written and is false now: FIELD grew
+/// [`HaloPeriodicity`], `UniformMesh::try_from_config_decomposed_periodic`
+/// builds a decomposed periodic mesh, and `cfd_boundary::validate_periodic_mesh`
+/// accepts a periodic axis at any rank count when the halo plan wraps it. The
+/// periodic conservation arm now runs decomposed on the strength of that — see
+/// [`gate_conservation`].
+///
+/// What is left is the honest reason, and it is about the *diagnostic*, not the
+/// mesh: these gates reduce `max_rel_drift` nowhere, so on `np > 1` each rank
+/// would report the worst drift over its own cells only and the gate would be
+/// a weaker test wearing the same band. Probed through FIELD's halo plan rather
+/// than the comm backend so this compiles identically in every feature build.
 fn require_serial(app: &App, gate: &str) {
     let mesh = app
         .get_resource_ref::<UniformMesh>()
         .expect("UniformMesh resource");
     assert!(
         mesh.halo_plan().is_serial(),
-        "gate `{gate}` is serial-only (FIELD has no periodic rank-wrap exchange, and \
-         these totals are not reduced across ranks); the mesh came back decomposed"
+        "gate `{gate}` is serial-only (its drift/impulse diagnostics are taken over \
+         owned cells with no cross-rank reduction, so a decomposed run would gate \
+         less than the band claims); the mesh came back decomposed"
     );
 }
 
@@ -404,7 +542,11 @@ fn gate_freestream_uniform(out: &std::path::Path) -> bool {
             BoundaryRegistry::default()
         };
         let mesh = cubic_mesh(32, 32, 8, 1.0 / 32.0);
-        let mut app = uniform_app(mesh, bcs, periodic, scheme, 0.4, move |_x| u0);
+        // `HaloPeriodicity::NONE`: this gate is serial-only for its own reason
+        // (see `require_serial`), so the rank-local wrap is exact and this is
+        // bit-for-bit the mesh the gate has always run on.
+        let mut app =
+            uniform_app(mesh, bcs, periodic, HaloPeriodicity::NONE, scheme, 0.4, move |_x| u0);
         if periodic {
             require_serial(&app, "freestream-uniform");
         }
@@ -479,10 +621,14 @@ fn blob_ic(eos: IdealGas, extent: [f64; 3]) -> impl Fn(Vec3) -> ConsVar + Send +
     }
 }
 
-/// `(min, max, mean)` density over owned cells — the non-vacuity probe. A gate
-/// run on a state that never leaves its initial uniform value conserves
-/// perfectly and proves nothing.
-fn rho_stats<M: FvMesh>(mesh: &M, state: &CfdState) -> (f64, f64, f64) {
+/// `(min, max, sum, count)` of density over this rank's owned cells.
+///
+/// Four reducible moments rather than `(min, max, mean)`: a mean cannot be
+/// reduced across ranks without its count, and under MPI the spread has to be a
+/// *whole-domain* spread. A rank whose subdomain happens to hold none of the blob
+/// sees a spread of ~0 and would fail the `initial_rho_spread` precondition on a
+/// perfectly healthy run.
+fn rho_moments<M: FvMesh>(mesh: &M, state: &CfdState) -> (f64, f64, f64, f64) {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     let mut sum = 0.0;
@@ -496,29 +642,83 @@ fn rho_stats<M: FvMesh>(mesh: &M, state: &CfdState) -> (f64, f64, f64) {
         sum += state.u[c].rho;
         n += 1.0;
     }
-    (lo, hi, sum / n)
+    (lo, hi, sum, n)
+}
+
+/// Reduce [`rho_moments`] to whole-domain `(min, max, spread)` where
+/// `spread = (max - min) / mean`.
+fn global_rho_spread(app: &App, local: (f64, f64, f64, f64)) -> (f64, f64, f64) {
+    let lo = global_min(app, local.0);
+    let hi = global_max(app, local.1);
+    let sum = global_sum(app, local.2);
+    let n = global_sum(app, local.3);
+    (lo, hi, (hi - lo) / (sum / n))
+}
+
+/// This rank's halo receive-cell count — the non-vacuity probe for "the run
+/// really exchanged something". Zero on one rank by construction.
+fn halo_recv_cells<M: FvMesh>(mesh: &M) -> f64 {
+    mesh.halo_plan()
+        .links
+        .iter()
+        .map(|l| l.recv_cells.len())
+        .sum::<usize>() as f64
 }
 
 fn gate_conservation(out: &std::path::Path) -> bool {
-    let mut res = Results::new("conservation");
-    println!("── Gate 2: discrete conservation in a closed box ──");
-    println!(
-        "   32x32x8 cubic cells, h = 1/32, off-centre smooth pressure blob (4x p, 3x rho), \
-         {STEPS} SSP-RK3 steps, CFL 0.4"
-    );
-    println!(
-        "   slip-wall box: mass + energy are gated (zero wall flux); momentum is a\n\
-         \x20  DIAGNOSTIC because the walls exert a real pressure impulse. The periodic\n\
-         \x20  box gates all five components, momentum included."
-    );
+    // `None` in the plain serial build (no comm library in the graph at all),
+    // `Some((rank, size))` under either MPI feature.
+    let world = mpi_world();
+    let (rank, size) = world.unwrap_or((0, 1));
+    let mut res = if rank == 0 {
+        Results::new("conservation")
+    } else {
+        Results::quiet("conservation")
+    };
+    if rank == 0 {
+        println!("── Gate 2: discrete conservation in a closed box ──");
+        println!(
+            "   32x32x8 cubic cells, h = 1/32, off-centre smooth pressure blob (4x p, 3x rho), \
+             {STEPS} SSP-RK3 steps, CFL 0.4"
+        );
+        println!(
+            "   slip-wall box: mass + energy are gated (zero wall flux); momentum is a\n\
+             \x20  DIAGNOSTIC because the walls exert a real pressure impulse. The periodic\n\
+             \x20  box gates all five components, momentum included."
+        );
+        println!("   running on {size} rank(s)");
+    }
 
     let eos = IdealGas::air();
     let h = 1.0 / 32.0;
     let extent = [32.0 * h, 32.0 * h, 8.0 * h];
+    let n_global_cells = 32.0 * 32.0 * 8.0;
     let names = ["mass", "momentum_x", "momentum_y", "momentum_z", "energy"];
 
+    // Which boxes this process layout runs.
+    //
+    // The **periodic** box is the arm this gate can now run decomposed: its mesh
+    // is built with `HaloPeriodicity::ALL`, so FIELD's halo plan owns every ghost
+    // band on every axis — a cross-rank link where the process grid splits the
+    // axis, a self-owned local copy where it does not — and
+    // `cfd_boundary::validate_periodic_mesh` accepts that at any rank count. All
+    // five totals are reduced over the whole domain before any band is applied.
+    //
+    // The **slip-wall** box keeps its `require_serial` guard and is skipped on
+    // more than one rank. Nothing in FIELD stops it running decomposed; what is
+    // missing is a derivation of what its wall-impulse momentum *diagnostic*
+    // means per rank, and of how the six physical slab BCs interact with a
+    // partition that cuts them. That is a separate question from the one this
+    // gate's periodic arm answers, and widening it here would be a claim nobody
+    // has measured.
+    let box_kinds: &[&str] = if size == 1 {
+        &["slipwall", "periodic"]
+    } else {
+        &["periodic"]
+    };
+
     for &scheme in &[Scheme::Hllc, Scheme::Rusanov, Scheme::MusclMinmod] {
-        for &box_kind in &["slipwall", "periodic"] {
+        for &box_kind in box_kinds {
             let periodic = box_kind == "periodic";
             let bcs = if periodic {
                 BoundaryRegistry::default()
@@ -531,17 +731,39 @@ fn gate_conservation(out: &std::path::Path) -> bool {
                     .with_axis(1, SlipWall)
                     .with_axis(2, SlipWall)
             };
+            let halo = if periodic {
+                HaloPeriodicity::ALL
+            } else {
+                HaloPeriodicity::NONE
+            };
             let mesh = cubic_mesh(32, 32, 8, h);
-            let mut app = uniform_app(mesh, bcs, periodic, scheme, 0.4, blob_ic(eos, extent));
-            require_serial(&app, "conservation");
+            let mut app =
+                uniform_app(mesh, bcs, periodic, halo, scheme, 0.4, blob_ic(eos, extent));
+            if !periodic {
+                require_serial(&app, "conservation");
+            }
 
-            let (q0, spread0) = {
+            // Mesh-side facts, read once after `prepare()` has decomposed.
+            let (wraps_all, local_cells, local_halo) = {
+                let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+                let wrapped = mesh.halo_plan().periodicity();
+                (
+                    (0..3).all(|a| wrapped.axis(a)),
+                    mesh.n_local_cells() as f64,
+                    halo_recv_cells(&*mesh),
+                )
+            };
+            let g_cells = global_sum(&app, local_cells);
+            let g_halo = global_sum(&app, local_halo);
+
+            let (local_q0, local_rho0) = {
                 let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
                 let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
                 let state = reg.get::<CfdState>().unwrap();
-                let (lo, hi, mean) = rho_stats(&*mesh, &state);
-                (totals(&*mesh, &state), (hi - lo) / mean)
+                (totals(&*mesh, &state), rho_moments(&*mesh, &state))
             };
+            let q0 = global_totals5(&app, local_q0);
+            let (_, _, spread0) = global_rho_spread(&app, local_rho0);
             // Momentum starts at exactly zero (the blob is at rest), so it needs a
             // dimensional scale of its own: M0 * a0, the box mass times the
             // reference sound speed. Mass and energy normalise by themselves.
@@ -550,13 +772,14 @@ fn gate_conservation(out: &std::path::Path) -> bool {
 
             advance(&mut app, STEPS);
 
-            let (q1, min_rho, spread1) = {
+            let (local_q1, local_rho1) = {
                 let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
                 let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
                 let state = reg.get::<CfdState>().unwrap();
-                let (lo, hi, mean) = rho_stats(&*mesh, &state);
-                (totals(&*mesh, &state), lo, (hi - lo) / mean)
+                (totals(&*mesh, &state), rho_moments(&*mesh, &state))
             };
+            let q1 = global_totals5(&app, local_q1);
+            let (min_rho, _, spread1) = global_rho_spread(&app, local_rho1);
 
             let case = format!("{}/{}", scheme.name(), box_kind);
             // A run that went non-physical conserves perfectly and means nothing.
@@ -574,6 +797,32 @@ fn gate_conservation(out: &std::path::Path) -> bool {
             res.require(&case, "initial_rho_spread", spread0 > 0.5, spread0);
             res.require(&case, "dynamics_nonvacuous", spread1 > 1e-3, spread1);
             res.note(&case, "final_time", final_t);
+            res.note(&case, "ranks", size as f64);
+            res.note(&case, "halo_recv_cells", g_halo);
+            if periodic {
+                // The decomposition preconditions. Without these three a
+                // multi-rank "PASS" could mean the mesh silently came back
+                // undecomposed, or that the wrap this arm depends on was not
+                // actually requested, or that the ranks never exchanged a cell.
+                res.require(
+                    &case,
+                    "halo_wraps_all_axes",
+                    wraps_all,
+                    if wraps_all { 1.0 } else { 0.0 },
+                );
+                res.require(
+                    &case,
+                    "cells_match_global_grid",
+                    (g_cells - n_global_cells).abs() < 0.5,
+                    g_cells,
+                );
+                res.require(
+                    &case,
+                    "halo_nonvacuous",
+                    size == 1 || g_halo > 0.0,
+                    g_halo,
+                );
+            }
 
             for k in 0..5 {
                 let drift = (q1[k] - q0[k]).abs() / scale[k];
@@ -587,7 +836,13 @@ fn gate_conservation(out: &std::path::Path) -> bool {
         }
     }
 
-    res.finish(out)
+    // One CSV per rank count under MPI so a later run cannot clobber an earlier
+    // one; the plain serial build keeps writing `conservation.csv`, which is the
+    // name `sweep.py` has always read.
+    match world {
+        Some((_, size)) => res.finish_named(out, &format!("conservation_np{size}")),
+        None => res.finish(out),
+    }
 }
 
 // ─── Gate 2 negative control ─────────────────────────────────────────────────
@@ -608,7 +863,15 @@ fn gate_conservation_negative_control(out: &std::path::Path, leak: f64) -> bool 
         .with_axis(1, SlipWall)
         .with_axis(2, SlipWall);
     let mesh = cubic_mesh(32, 32, 8, h);
-    let mut app = uniform_app(mesh, bcs, false, Scheme::Hllc, 0.4, blob_ic(eos, extent));
+    let mut app = uniform_app(
+        mesh,
+        bcs,
+        false,
+        HaloPeriodicity::NONE,
+        Scheme::Hllc,
+        0.4,
+        blob_ic(eos, extent),
+    );
     require_serial(&app, "conservation-negative-control");
 
     let q0 = {
@@ -1005,13 +1268,26 @@ mod mpi_gates {
         };
         // Transmissive everywhere: the vortex perturbation is Gaussian-compact
         // and stays >= 4 core radii from every wall, so the boundary state is the
-        // mean flow to ~1e-8 and zero-gradient faces inject nothing. Periodic is
-        // *not* usable here — FIELD has no periodic rank-wrap exchange, so it
-        // would change the problem at size > 1.
+        // mean flow to ~1e-8 and zero-gradient faces inject nothing.
+        //
+        // This comment used to add "periodic is not usable here — FIELD has no
+        // periodic rank-wrap exchange". That reason is gone: FIELD wraps on
+        // request now (`HaloPeriodicity`), and the periodic conservation arm runs
+        // decomposed on it. Periodic sides are still the wrong *problem* for this
+        // gate — the Shu vortex is not periodic on [0,10]^2, so wrapping it would
+        // re-enter the vortex's own tail and change the exact solution the L1
+        // error is measured against — which is a physics reason, not a substrate
+        // limitation.
         let bcs = BoundaryRegistry::default().with_axis(2, SlipWall);
-        let mut app = uniform_app(mesh, bcs, false, Scheme::Hllc, 0.4, |x| {
-            vortex_state(0.0, x)
-        });
+        let mut app = uniform_app(
+            mesh,
+            bcs,
+            false,
+            HaloPeriodicity::NONE,
+            Scheme::Hllc,
+            0.4,
+            |x| vortex_state(0.0, x),
+        );
 
         let decomp_cells = {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
@@ -1133,7 +1409,8 @@ fn usage() -> ! {
          gates:\n\
          \x20 freestream-uniform   uniform flow oblique to a uniform FIELD mesh, {STEPS} steps\n\
          \x20 freestream-amr       the same on a p4est forest with two 2:1 jumps (mpi_backend)\n\
-         \x20 conservation         closed-box mass/momentum/energy, HLLC + Rusanov + MUSCL\n\
+         \x20 conservation         closed-box mass/momentum/energy, HLLC + Rusanov + MUSCL;\n\
+         \x20                      the periodic arm also runs under `mpirun -np k` (mpi_uniform)\n\
          \x20 conservation-control negative control: an injected mass leak must FAIL the band\n\
          \x20 vortex-ranks         isentropic-vortex error vs rank count (mpi_backend, mpirun)"
     );
@@ -1168,7 +1445,7 @@ fn main() {
         _ => usage(),
     };
 
-    #[cfg(feature = "mpi_backend")]
+    #[cfg(any(feature = "mpi_backend", feature = "mpi_uniform"))]
     grass_mpi::finalize_mpi();
 
     if !ok {

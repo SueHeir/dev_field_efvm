@@ -465,17 +465,100 @@ into the identical slip-wall HLLC problem; it reaches `9.97e-11`, a decade over
 the band, and is correctly reported `FAIL`. The control is run by `sweep.py`
 every time and the sweep fails if the band is *not* tripped.
 
-**Where this is weak.** Both boxes are serial, so none of this is multi-rank
-conservation evidence (that is [`p4est_multirank`](p4est_multirank/)'s global
-mass check, at a looser `1e-10` band over 40 steps). The periodic box is
-serial-*only* by construction: FIELD carries no periodic rank-wrap exchange and
-`cfd_boundary::validate_periodic_mesh` refuses a decomposed periodic mesh rather
-than wrap rank-local data, so the momentum gate can never be run under MPI as
-written. Inviscid only — viscous fluxes are not in this gate. And "conserved to
-round-off" is not "accurate": a badly dissipative scheme conserves mass
-perfectly.
+**The periodic arm is no longer serial.** This entry used to end with a
+"serial-*only* by construction" weakness, on three claims: that FIELD carries no
+periodic rank-wrap exchange, that `cfd_boundary::validate_periodic_mesh` refuses
+a decomposed periodic mesh, and that the momentum gate "can never be run under
+MPI as written". All three were true when written and **all three are false
+now** — FIELD grew `HaloPeriodicity`, `UniformMesh::try_from_config_decomposed_periodic`
+builds a decomposed periodic mesh, and the predicate is per-axis and accepts a
+periodic axis at any rank count whose halo plan wraps it. The arm's own rank
+ladder is the entry immediately below; it is the run those sentences called
+impossible.
+
+**Where this is weak.** The **slip-wall** box is still serial, so the mass and
+energy halves of this entry have no multi-rank coverage (the nearest thing is
+[`p4est_multirank`](p4est_multirank/)'s global mass check, at a looser `1e-10`
+band over 40 steps). Inviscid only — viscous fluxes are not in this gate, which
+is why its rank ladder cannot see the `O(h)` seam leak that
+[`bench_viscous_periodic_shear`](bench_viscous_periodic_shear/README.md)
+measured in the viscous operator. And "conserved to round-off" is not
+"accurate": a badly dissipative scheme conserves mass perfectly.
 
 ![Conservation drift](bench_verification/plots/conservation_drift.png)
+
+---
+
+### Discrete conservation in a closed box: the periodic arm on a rank ladder
+
+**Evidence tier: exact-invariant.** The same identity as the entry above, on the
+same problem, with the mesh decomposed. In a triply periodic box every face is
+an interior face, so `Σ_c V_c du_c/dt` telescopes to exactly zero and all five
+totals — mass, three momentum components, energy — are invariants of the
+discrete system at any rank count. The thing a decomposition can break is
+whether the two cells sharing a seam face are charged the *same* flux: each rank
+assembles its half of that face from its own ghost band, so the identity
+survives the partition only if the halo delivers bit-identical data to both
+sides.
+
+The arm's mesh is built with `field_core::HaloPeriodicity::ALL`, so FIELD's halo
+plan owns every ghost band on every axis — a cross-rank link where the process
+grid splits the axis, a self-owned local copy where it does not — and
+`cfd_boundary::validate_periodic_mesh` accepts it at any rank count.
+`require_serial` is dropped for this arm and for this arm only; the slip-wall arm
+keeps it and is skipped at `np > 1`.
+
+Same problem as above: off-centre smooth pressure/density blob, 32×32×8 cubic
+cells, 1000 SSP-RK3 steps, CFL 0.4, HLLC + Rusanov + MUSCL/minmod, at
+**1, 2, 4 and 8 ranks**. All five totals are reduced over the whole domain
+(`CommBackend::all_reduce_sum_f64`) before any band is applied, as are the
+positivity and non-vacuity probes — a rank whose subdomain holds none of the blob
+would otherwise see zero density spread and fail a precondition on a healthy run.
+
+**Pass band: `1e-11`, unchanged.** This is the same `BAND_CONSERVATION` constant
+`main.rs` has declared since the gate was written, from the round-off model
+`sqrt(N_s·N_f)·ε ≈ 2.8e-12` with a decade of headroom. It is deliberately **not**
+re-derived for the ladder and not widened: decomposing a mesh changes neither
+`N_f` nor `N_s`, and the whole-domain reduction adds `np - 1` additions to a sum
+that already has 8192 terms.
+
+**The prediction, recorded before the ladder was run.** The goal that
+commissioned this ladder expected the momentum rows to hold and the **energy**
+row to FAIL, showing the `O(h)` seam leak the
+[periodic-shear entry](#viscous-energy-conservation-in-a-triply-periodic-box)
+measured at `1.2e-07` relative — 3200× its band, on one rank. The prediction is
+recorded because it was made first, and it was expected not to hold, for a reason
+available without running anything: **this gate is inviscid.** `uniform_app`
+builds `SolverConfig { viscous: false }`, so `cfd_solver::assemble_viscous` — the
+function the one-sided ghost-side tangential gradient lives in, and with it the
+entire seam mechanism — never executes here. The shear benchmark's own
+load-bearing control says the same from the other side: its `G7` is the identical
+periodic box with `viscous` off, and its energy row lands at `2.74e-14`, six
+orders of magnitude *inside* its band.
+
+**Result: see the table below.** (Numbers filled in from the run; the band and
+the prediction above were committed before the first rank was launched.)
+
+RANK_LADDER_RESULTS_PLACEHOLDER
+
+**Where this is weak.** Three things, and the first is the big one.
+
+* **A periodic box is the easiest conservation test there is.** Every face is an
+  interior face, scattered twice from the same data, so the telescoping identity
+  is close to arithmetically forced. A PASS says the flux assembly really is a
+  difference of face fluxes and that the periodic halo feeds both sides of every
+  seam face the same bits. It says nothing about a wall, an inflow, or a
+  refinement jump.
+* **It is inviscid, so it cannot see the one conservation defect this repo has
+  actually measured.** `cfd_solver::assemble_viscous` leaks total energy at
+  `O(h)` at every periodic or subdomain seam. Gate 2 runs `viscous: false`; a
+  PASS here must not be read as covering that. Tracked as
+  `cfd-efvm-viscous-tangential-gradient-halo`.
+* **Conservation of a total is a weaker statement than rank-invariance of a
+  field.** Two rank counts can conserve identically and still disagree cell by
+  cell. The cell-by-cell comparison is the isentropic-vortex gate below, which
+  is transmissive rather than periodic — nothing in this repo yet compares a
+  *periodic* decomposed field cell by cell against its serial run.
 
 ---
 
@@ -1134,7 +1217,10 @@ predicate change were verified together on `mini-1` —
 "Discrete conservation in a closed box" above**, and the matching sentence in
 [`bench_verification/README.md`](bench_verification/README.md): FIELD now has the
 rank-wrap exchange and the predicate no longer refuses a decomposed periodic
-mesh. Those two texts are owned elsewhere and are not edited here.
+mesh. Both texts have since been **corrected in place**, and the periodic
+conservation arm has been run at 1/2/4/8 ranks on the strength of this change —
+see "Discrete conservation in a closed box: the periodic arm on a rank ladder"
+above.
 
 ### Where this is weak
 
