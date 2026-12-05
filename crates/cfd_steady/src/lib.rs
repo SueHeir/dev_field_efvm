@@ -207,6 +207,12 @@ fn lambda_cell<M: StructuredMesh>(
     j: usize,
     k: usize,
 ) -> Option<f64> {
+    // `!(x > 0.0)`, not `x <= 0.0`: the negated form is false for NaN, so a NaN
+    // density is rejected here. `x <= 0.0` is *true*-less for NaN and would let
+    // it through to become a NaN `lambda`, a NaN `dt_c` and a silently poisoned
+    // ratio. clippy's `neg_cmp_op_on_partial_ord` suggests rewriting this; do
+    // not take the suggestion. Same idiom, same reason, for `dt_ref` below and
+    // throughout `cfd_solver`.
     if !(u.rho > 0.0) || !u.rho.is_finite() || !u.rho_e.is_finite() {
         return None;
     }
