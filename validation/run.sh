@@ -13,6 +13,14 @@
 #
 # Every gate below exits non-zero when its number leaves its declared band, so
 # `set -e` is what makes this script a gate and not a report.
+#
+# ONE gate (`riemann_suite`) has a DECLARED, argued FAIL in its committed result
+# and so exits non-zero every time. It is not excluded for that; it is run under
+# an expected-failure contract -- its failing set must match a committed file key
+# for key, and any difference wedges the set red -- and it is named on the
+# summary line as "DECLARED FAIL, reproduced (not passed)". A KNOWN_FAIL is
+# never a pass, and the "ALL VALIDATIONS PASSED" wording is withheld whenever
+# the list is non-empty.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-smoke}"
