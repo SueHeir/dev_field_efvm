@@ -177,6 +177,11 @@ by an independent goal — and **not** a fourth run from this worktree. That is 
 weaker claim for those two than for the cylinder and the resolved handoff, and
 it is stated that way deliberately.
 
+**Superseded on the same day:** both cases have since been run from a third
+worktree and both reproduced. See the fifth-run section at the end of this
+file; the paragraph above is kept because it records what the evidence was
+before that run, not because it is still the state.
+
 ## Second merge (`origin/main @ 9d2bc18`): inert by inspection, not by re-run
 
 `main` moved again while this was being verified, bringing in
@@ -234,6 +239,7 @@ Provenance of that job, read off the remote host rather than assumed:
 | case | wall on mini-2 | gated result | versus the committed log |
 |---|---|---|---|
 | dkt_sedimentation | 1370 s | draft 50.6%, kiss 0.353d = 3.53 cells at t.u_g/d 10.24, tumble 5.463d with overtake, max Mach 0.269 — PASS | every physics line identical; **2 lines inserted, 0 changed** (see below) |
+| sphere_drag_validation | 2902 s | Cd 2.5413 vs 2.6095 = 2.61% (band 5.0%), ptp 2.57% (steady gate 3.0%), density residual 1.31 orders — PASS | **byte-identical** (`diff` clean) |
 
 **The DKT transcript had stopped reproducing byte-for-byte, and the honest
 description is that the earlier claim expired rather than that it was wrong.**
@@ -255,3 +261,41 @@ only the other goal's run for both. No band, reference, threshold or physics
 claim moved, and the plots and the generated DKT README are unaffected because
 no number did.
 
+`sphere_drag_validation` reproduced the committed transcript **byte-for-byte**,
+every step of the Cd trace included, so the comparison is the whole run and not
+an eyeball of the verdict line. Both binaries exited 0 and both wrote **nothing
+to stderr**. With this run every one of the four cases has been reproduced from
+a worktree other than the one that first measured it, which is what the earlier
+caveat was waiting on:
+
+| case | independent reproductions of the committed transcript | from a fresh worktree |
+|---|---|---|
+| cylinder_drag_validation | pre-rebase, post-rebase, post-merge, fourth run | yes (fourth run, 888 s) |
+| sphere_drag_validation | pre-rebase, post-rebase, post-merge, fifth run | yes (fifth run, 2902 s) |
+| dkt_sedimentation | pre-rebase, post-rebase (independent goal, mini-1), post-merge, fifth run | yes (fifth run, 1370 s) |
+| sphere_drag_resolved | pre-rebase, post-merge, fourth run | yes (fourth run, 0.20 s) |
+
+**`sphere_drag_resolved` is not WITHHELD, and the reason is worth stating
+because this goal's brief expected the opposite.** The brief anticipated that it
+might not finish inside the wall-clock cap and should then be recorded WITHHELD
+with its `stop_reason`. It is in fact the **cheapest** of the four, not the most
+expensive: it runs in about 0.2 s because it performs **no flow solve at all** --
+`main.rs` contains no time-stepping loop, only a static analytic pressure field
+integrated over a cut-cell sphere. So there is no capped run to withhold. The
+honest finding there is the opposite of a timing problem and is recorded in its
+manifest entry and README: because it never calls `assemble_viscous`, it gives
+the viscous operator **zero coverage**, and its immunity to the stress fix is a
+statement about its coverage rather than evidence that the fix is safe.
+
+Nothing in this run changed a band, a reference or a threshold. All four
+`config.toml` files remain byte-identical to `main` outside comments, which is
+checkable independently of any of the prose above:
+
+```
+$ for c in cylinder_drag_validation sphere_drag_validation dkt_sedimentation \
+           sphere_drag_resolved; do ... done
+cylinder_drag_validation: code-identical to main (comments only)
+sphere_drag_validation:   code-identical to main (comments only)
+dkt_sedimentation:        code-identical to main (comments only)
+sphere_drag_resolved:     code-identical to main (comments only)
+```
