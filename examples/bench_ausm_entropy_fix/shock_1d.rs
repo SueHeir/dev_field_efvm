@@ -351,7 +351,10 @@ fn main() {
         case == "stationary" || case == "inverse",
         "--case must be `stationary` or `inverse`, got {case}"
     );
-    assert!(n % 2 == 0, "--n must be even so the jump lands on a cell face");
+    assert!(
+        n.is_multiple_of(2),
+        "--n must be even so the jump lands on a cell face"
+    );
 
     let gas = IdealGas {
         gamma: GAMMA,
