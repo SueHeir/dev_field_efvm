@@ -662,6 +662,18 @@ about 24 by t = 0.030.
 
 {positivity}.
 
+The tripwire is `cfd_solver::positivity` — `PositivityTripwirePlugin`, scanning
+every interior cell in the `Output` phase of every **completed** step (not of
+every RK substage: the Shu–Osher stages are convex combinations that are allowed
+to be individually ugly, and scanning them would report violations the scheme
+never committed to). It was harvested out of this file, unchanged: the same
+`!(x > 0.0)` predicate — chosen over `x <= 0.0` because `NaN <= 0.0` is false
+and `NaN` is the common failure — the same first-violation-wins rule, the same
+`min rho` / `min p` tracking that continues past the trip, and the same verbatim
+record (step, t, cell, x, rho, p, u) written into each case's `.toml`. The scan
+asserts nothing; this benchmark decides that a violation is a FAIL, and the
+per-case numbers below are unchanged by the move.
+
 ### 6 — the record itself
 
 {stop_reasons}, and every case landed on its requested output times to
@@ -760,10 +772,10 @@ cargo run --release -p dev_field_efvm --bin blast_waves -- \\
 
 Wall times, for the record: {wall}. The N = {n_ref} reference run alone is
 {ref_wall:.0f} s; the twelve ladder cases together are {ladder_wall:.0f} s. The
-numbers committed with this README were produced on the Mac minis
-(aarch64-apple-darwin, release): the reference on mini-2, the 3200/6400
-reference-ladder pair and the whole ladder on mini-1, all through
-`~/projects/fleet/bin/mac-run`.
+numbers committed with this README were produced on mini-2
+(Apple M6, aarch64-apple-darwin, release) through
+`~/projects/fleet/bin/mac-run`, all fifteen cases on the one host in a single
+job, which is why the wall times above are directly comparable to each other.
 
 `sweep.py` reloads every case CSV and recomputes the errors, orders, positions
 and peaks in its own Python implementation of the detection rule; it refuses to
