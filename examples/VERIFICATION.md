@@ -425,6 +425,8 @@ transmissive, not periodic, sides — for the reason given above.
 | conservation + negative control | `Elizabeths-Mac-Mini-2` via `mac-run`, 30 s | arm64 Darwin, rustc stable |
 | re-run after rebase onto `main`, 2026-12-05: all three, full sweep, 102/102, 3 min 13 s | elizabeth-hpc (`sim` queue) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
 | re-run after rebase onto `main`, 2026-12-05: free-stream + conservation + control, 70/70, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
+| independent re-run from a clean worktree (no `target/`), 2026-12-05: all three, full sweep, 102/102, 2 min 11 s | elizabeth-hpc (`build` queue, job 6516) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| independent re-run, 2026-12-05: free-stream + conservation + control, 70/70, 103 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
 
 The gates that need p4est or `mpirun` are **Linux-only on this fleet** — neither
 Mac mini has p4est installed — so the AMR and rank-invariance results have no
