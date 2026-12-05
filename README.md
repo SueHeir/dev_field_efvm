@@ -287,6 +287,13 @@ being discovered the next time someone bumps the pin.
   converging-but-unconverged grids. `dkt_sedimentation` does move its bodies,
   but its gates are qualitative phase checks, not a quantitative FSI
   comparison — this is not a complete FSI solver.
+- `cfd_boundary` has **no isothermal-wall boundary condition**: `NoSlipWall` keeps
+  density and total energy, i.e. it is adiabatic. There is no way to prescribe a
+  wall temperature and therefore no way to measure a wall heat flux, so no
+  heat-transfer case (Fay-Riddell stagnation-point heat flux included) can be
+  validated yet. The viscous energy equation also omits the dissipation term
+  `tau:grad u`. See the FOLLOWUP section of
+  `examples/bench_blasius_plate/README.md`.
 - DEM-CFD and SPH-CFD seams live in dedicated `dev_couple_*` repositories.
 - Most examples are written to expose the mechanism plainly. Expect to read and
   change Rust, not only edit input files.

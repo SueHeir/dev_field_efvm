@@ -166,6 +166,10 @@ name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
 [[bin]]
+name = "bench_blasius_plate"
+path = "examples/bench_blasius_plate/main.rs"
+
+[[bin]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
 
