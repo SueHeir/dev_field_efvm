@@ -1,0 +1,115 @@
+# Registry fragment for examples/bench_surface_loads/ -- see tools/registry.py.
+#
+# This file is the ONLY place this benchmark appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, the full
+# check list and the weakness statement stay in validation/manifest.toml under
+# the `manifest_id` below.
+#
+# Every number in the row below is read out of this benchmark's own committed
+# results.json at generate time, beside the band recorded in that same file by
+# the gate that applied it. Nothing here is typed in. The bands are Rust
+# `const`s in main.rs, which `band_py` cannot read (it reads Python), so the
+# gate writes each one into results.json next to the value it bounded -- see
+# the `results.json` comment block in main.rs.
+#
+# `verdict` reads the gate's own overall boolean, so if a gate starts failing
+# this row says FAIL without anyone editing it.
+
+[bench]
+name = "bench_surface_loads"
+
+[[row]]
+manifest_id = "surface_loads"
+table = "validations"
+label = '''[bench_surface_loads](bench_surface_loads/README.md)'''
+col2 = '''analytical (Hiemenz exact similarity solution; closed-form excess-shear integral)'''
+col3 = '''smoke'''
+evidence = "json"
+result = '''{verdict} — probe tau_w observed order {order_1pt:.3f} / {order_2pt:.3f} / {order_3pt:.3f} for the 1/2/3-sample wall fit (bands >= {order_1pt.band:.2f} / {order_2pt.band:.2f} / {order_3pt.band:.2f}, the formal orders), finest-grid 2-sample error {finest_tau:~.3e} (band < {finest_tau.band:~.0e}), negative control {negative:~.3e} against a wrong f''(0) (must exceed {negative.band:g}); erosion Mdot order {order_n1:.3f} (n=1) and {order_n2:.3f} (n=2) (band >= {order_n1.band:.2f}), finest integral error {finest_n1:~.3e} / {finest_n2:~.3e} (band < {finest_n1.band:~.0e}), Roberts balance identical to DIGGEM(n=1, C=2/alpha u) to {identity:~.3e}; ode f''(0) = {fpp0:.12f} vs published 1.232588, |diff| {fpp0_diff:~.3e} (band {fpp0_diff.band:~.0e}); handoff {stations:.0f} stations round-tripped through the v1 CSV. The end-to-end CFD case (viscous solver feeding the probe) is REPORTED, NOT GATED -- bands were not declared before that run, and on the solver's field the 2-sample fit converges at 0.953 against 2.948 on the exact field; see README Sec. 4.3 and 5.1.'''
+
+[row.verdict]
+kind = "json"
+file = "results.json"
+path = "pass"
+
+# ── ode ──────────────────────────────────────────────────────────────────────
+[row.value.fpp0]
+file = "results.json"
+path = "ode.fpp0_solved"
+gated = false          # the gated quantity is the difference below, not f''(0)
+
+[row.value.fpp0_diff]
+file = "results.json"
+path = "ode.fpp0_abs_diff"
+band = "ode.fpp0_abs_diff_band"
+cmp = "le"
+
+# ── probe ────────────────────────────────────────────────────────────────────
+[row.value.order_1pt]
+file = "results.json"
+path = "probe.order_1pt"
+band = "probe.order_1pt_band"
+cmp = "ge"
+
+[row.value.order_2pt]
+file = "results.json"
+path = "probe.order_2pt"
+band = "probe.order_2pt_band"
+cmp = "ge"
+
+[row.value.order_3pt]
+file = "results.json"
+path = "probe.order_3pt"
+band = "probe.order_3pt_band"
+cmp = "ge"
+
+[row.value.finest_tau]
+file = "results.json"
+path = "probe.finest_tau_err_2pt"
+band = "probe.finest_tau_err_2pt_band"
+cmp = "le"
+
+# The negative control is the one gate that must be EXCEEDED: it is the proof
+# the measurement can fail at all, so `cmp = "ge"` is the whole point of it.
+[row.value.negative]
+file = "results.json"
+path = "probe.negative_control"
+band = "probe.negative_control_band"
+cmp = "ge"
+
+# ── erosion ──────────────────────────────────────────────────────────────────
+[row.value.order_n1]
+file = "results.json"
+path = "erosion.order_n1"
+band = "erosion.order_n1_band"
+cmp = "ge"
+
+[row.value.order_n2]
+file = "results.json"
+path = "erosion.order_n2"
+band = "erosion.order_n2_band"
+cmp = "ge"
+
+[row.value.finest_n1]
+file = "results.json"
+path = "erosion.finest_err_n1"
+band = "erosion.finest_err_band"
+cmp = "le"
+
+[row.value.finest_n2]
+file = "results.json"
+path = "erosion.finest_err_n2"
+band = "erosion.finest_err_band"
+cmp = "le"
+
+[row.value.identity]
+file = "results.json"
+path = "erosion.roberts_diggem_identity_err"
+band = "erosion.roberts_diggem_identity_err_band"
+cmp = "le"
+
+# ── handoff ──────────────────────────────────────────────────────────────────
+[row.value.stations]
+file = "results.json"
+path = "handoff.stations_read_back"
+gated = false

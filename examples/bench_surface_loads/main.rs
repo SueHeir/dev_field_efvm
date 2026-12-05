@@ -625,6 +625,12 @@ fn main() {
     let c = case();
     let h = hiemenz::solve(ODE_ETA_MAX, ODE_DETA);
     let mut pass = true;
+    // Per-case JSON objects for results.json; see `json_f64` below for why the
+    // gate has to record its own numbers and bands.
+    let mut j_ode: Option<String> = None;
+    let mut j_probe: Option<String> = None;
+    let mut j_erosion: Option<String> = None;
+    let mut j_handoff: Option<String> = None;
 
     println!("bench_surface_loads — CFD→DIRT surface-load bridge");
     println!("  case: a = {:.2} 1/s, rho = {:.3} kg/m^3, mu = {:.6e} Pa.s", c.a, c.rho, c.mu);
@@ -662,6 +668,16 @@ fn main() {
         };
         println!("  displacement beta = {:.6} from f -> eta - beta at eta_max  (reported, no band)", h.beta);
         println!("  free-stream asymptote switch: {switch}");
+        j_ode = Some(format!(
+            "{{\n      \"fpp0_solved\": {},\n      \"fpp0_published\": {},\n      \"fpp0_abs_diff\": {},\n      \"fpp0_abs_diff_band\": {},\n      \"fp_at_eta_max_minus_1\": {},\n      \"displacement_beta\": {},\n      \"pass\": {}\n    }}",
+            json_f64(h.fpp0),
+            json_f64(FPP0_PUBLISHED),
+            json_f64(err),
+            json_f64(FPP0_TOL),
+            json_f64(h.fp[h.fp.len() - 1] - 1.0),
+            json_f64(h.beta),
+            ok
+        ));
     }
 
     // ── probe ────────────────────────────────────────────────────────────────
@@ -721,9 +737,11 @@ fn main() {
         }
 
         let ns: Vec<usize> = rows.iter().map(|r| r.ny).collect();
+        let mut tau_orders = [0.0f64; 3];
         for k in 0..3 {
             let errs: Vec<f64> = rows.iter().map(|r| r.tau_err[k]).collect();
             let p = observed_order(&ns, &errs);
+            tau_orders[k] = p;
             let ok = p >= PROBE_ORDER_MIN[k];
             pass &= ok;
             println!("  observed order, {}-sample tau fit = {p:.3}  (band >= {:.2})  {}", k + 1, PROBE_ORDER_MIN[k], verdict(ok));
@@ -744,6 +762,36 @@ fn main() {
             fine.tau_err_wrong_fpp0,
             verdict(ok)
         );
+
+        let probe_pass = tau_orders
+            .iter()
+            .zip(PROBE_ORDER_MIN.iter())
+            .all(|(p, m)| p >= m)
+            && fine.tau_err[1] < PROBE_TAU_TOL
+            && fine.tau_err_wrong_fpp0 > PROBE_NEGATIVE_MIN;
+        j_probe = Some(format!(
+            "{{\n      \"ny\": {},\n      \"tau_err_1pt\": {},\n      \"tau_err_2pt\": {},\n      \"tau_err_3pt\": {},\n      \"p_err_nearest\": {},\n      \"p_err_extrap\": {},\n      \"order_1pt\": {},\n      \"order_1pt_band\": {},\n      \"order_2pt\": {},\n      \"order_2pt_band\": {},\n      \"order_3pt\": {},\n      \"order_3pt_band\": {},\n      \"order_p_nearest\": {},\n      \"order_p_extrap\": {},\n      \"finest_ny\": {},\n      \"finest_tau_err_2pt\": {},\n      \"finest_tau_err_2pt_band\": {},\n      \"negative_control\": {},\n      \"negative_control_band\": {},\n      \"pass\": {}\n    }}",
+            json_list_usize(&ns),
+            json_list_f64(&rows.iter().map(|r| r.tau_err[0]).collect::<Vec<_>>()),
+            json_list_f64(&rows.iter().map(|r| r.tau_err[1]).collect::<Vec<_>>()),
+            json_list_f64(&rows.iter().map(|r| r.tau_err[2]).collect::<Vec<_>>()),
+            json_list_f64(&pn),
+            json_list_f64(&pe),
+            json_f64(tau_orders[0]),
+            json_f64(PROBE_ORDER_MIN[0]),
+            json_f64(tau_orders[1]),
+            json_f64(PROBE_ORDER_MIN[1]),
+            json_f64(tau_orders[2]),
+            json_f64(PROBE_ORDER_MIN[2]),
+            json_f64(observed_order(&ns, &pn)),
+            json_f64(observed_order(&ns, &pe)),
+            fine.ny,
+            json_f64(fine.tau_err[1]),
+            json_f64(PROBE_TAU_TOL),
+            json_f64(fine.tau_err_wrong_fpp0),
+            json_f64(PROBE_NEGATIVE_MIN),
+            probe_pass
+        ));
     }
 
     // ── cfd ──────────────────────────────────────────────────────────────────
@@ -802,12 +850,17 @@ fn main() {
         std::fs::write(format!("{outdir}/erosion_ladder.csv"), f).expect("write erosion csv");
 
         let nn: Vec<usize> = rows.iter().map(|r| r.n_rings).collect();
-        for (label, errs, gate) in [
+        let mut ero_orders = [0.0f64; 3];
+        for (idx, (label, errs, gate)) in [
             ("n=1", rows.iter().map(|r| r.err_n1).collect::<Vec<_>>(), true),
             ("n=2", rows.iter().map(|r| r.err_n2).collect::<Vec<_>>(), true),
             ("n=1, threshold inside the domain", rows.iter().map(|r| r.err_n1_kink).collect::<Vec<_>>(), false),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let p = observed_order(&nn, &errs);
+            ero_orders[idx] = p;
             if gate {
                 let ok = p >= EROSION_ORDER_MIN;
                 pass &= ok;
@@ -834,6 +887,36 @@ fn main() {
         let ok = mass < 1.0e-12;
         pass &= ok;
         println!("  crater volume x rho_bulk == accumulated mass: rel diff {mass:.3e}  {}", verdict(ok));
+
+        let erosion_pass = ero_orders[0] >= EROSION_ORDER_MIN
+            && ero_orders[1] >= EROSION_ORDER_MIN
+            && fine.err_n1 < EROSION_TOL
+            && fine.err_n2 < EROSION_TOL
+            && identity < EROSION_IDENTITY_TOL
+            && mass < 1.0e-12;
+        j_erosion = Some(format!(
+            "{{\n      \"n_rings\": {},\n      \"err_n1\": {},\n      \"err_n2\": {},\n      \"err_n1_kink\": {},\n      \"exact_mass_rate_n1\": {},\n      \"exact_mass_rate_n2\": {},\n      \"order_n1\": {},\n      \"order_n1_band\": {},\n      \"order_n2\": {},\n      \"order_n2_band\": {},\n      \"order_n1_kink\": {},\n      \"finest_n_rings\": {},\n      \"finest_err_n1\": {},\n      \"finest_err_n2\": {},\n      \"finest_err_band\": {},\n      \"roberts_diggem_identity_err\": {},\n      \"roberts_diggem_identity_err_band\": {},\n      \"crater_mass_volume_err\": {},\n      \"crater_mass_volume_err_band\": {},\n      \"pass\": {}\n    }}",
+            json_list_usize(&nn),
+            json_list_f64(&rows.iter().map(|r| r.err_n1).collect::<Vec<_>>()),
+            json_list_f64(&rows.iter().map(|r| r.err_n2).collect::<Vec<_>>()),
+            json_list_f64(&rows.iter().map(|r| r.err_n1_kink).collect::<Vec<_>>()),
+            json_f64(exact_mass_rate(1.0)),
+            json_f64(exact_mass_rate(2.0)),
+            json_f64(ero_orders[0]),
+            json_f64(EROSION_ORDER_MIN),
+            json_f64(ero_orders[1]),
+            json_f64(EROSION_ORDER_MIN),
+            json_f64(ero_orders[2]),
+            fine.n_rings,
+            json_f64(fine.err_n1),
+            json_f64(fine.err_n2),
+            json_f64(EROSION_TOL),
+            json_f64(identity),
+            json_f64(EROSION_IDENTITY_TOL),
+            json_f64(mass),
+            json_f64(1.0e-12),
+            erosion_pass
+        ));
     }
 
     // ── hand-off demo ────────────────────────────────────────────────────────
@@ -864,6 +947,36 @@ fn main() {
         let back = cfd_surface::read_surface_loads_csv(&path).expect("read handoff");
         assert_eq!(back.loads.len(), loads.loads.len(), "hand-off did not round-trip");
         println!("  round-tripped {} rows back through the reader", back.loads.len());
+        // The round-trip is an `assert_eq!` above, so reaching this line already
+        // means it held; recording both counts keeps the index's claim checkable
+        // rather than asserted.
+        j_handoff = Some(format!(
+            "{{\n      \"stations_written\": {},\n      \"stations_read_back\": {},\n      \"wetted_area_m2\": {},\n      \"peak_shear_pa\": {},\n      \"heat_load_w\": {},\n      \"spec_version\": 1,\n      \"pass\": {}\n    }}",
+            loads.loads.len(),
+            back.loads.len(),
+            json_f64(loads.area()),
+            json_f64(loads.peak_shear()),
+            json_f64(loads.heat_load()),
+            back.loads.len() == loads.loads.len()
+        ));
+    }
+
+    // Only the `all` set writes results.json: a partial run would otherwise
+    // overwrite the committed evidence with a file missing whole cases, and
+    // `tools/registry.py` treats an absent JSON path as fatal — so a stray
+    // `-- probe` would break the index rather than just under-reporting.
+    if mode == "all" {
+        let json = format!(
+            "{{\n  \"case\": \"Hiemenz plane stagnation-point flow (exact similarity solution) +              excess-shear erosion on an analytic Gaussian shear profile\",\n  \"ode\": {},\n               \"probe\": {},\n  \"erosion\": {},\n  \"handoff\": {},\n  \"pass\": {}\n}}\n",
+            j_ode.as_deref().unwrap_or("null"),
+            j_probe.as_deref().unwrap_or("null"),
+            j_erosion.as_deref().unwrap_or("null"),
+            j_handoff.as_deref().unwrap_or("null"),
+            pass
+        );
+        let rpath = "examples/bench_surface_loads/results.json";
+        std::fs::write(rpath, json).expect("write results.json");
+        println!("\nwrote {rpath}");
     }
 
     println!("\n{}", if pass { "RESULT: PASS" } else { "RESULT: FAIL" });
@@ -878,4 +991,38 @@ fn verdict(ok: bool) -> &'static str {
     } else {
         "FAIL"
     }
+}
+
+// ─── results.json ────────────────────────────────────────────────────────────
+//
+// `examples/VALIDATION.md` is generated by `tools/registry.py` from
+// `bench.toml`, and that generator reads every number a row quotes out of this
+// file at generate time — never out of a literal in the fragment. So the gate
+// has to *write down* what it measured, next to the band it measured it
+// against, or its row cannot exist. Adding a number to the README that is not
+// in here is how the old hard-coded index drifted.
+//
+// Two rules this emitter follows:
+//
+//   * every gated value is written beside its own band, as a sibling scalar
+//     (`order_2pt` / `order_2pt_band`). `band` in a fragment is a JSON *path*,
+//     so a band that lives only as a Rust `const` is a band the index cannot
+//     see; and `band_py` reads Python, which these bands are not.
+//   * a non-finite value serialises as `null`, not as `NaN`. `NaN` is not JSON,
+//     and a reader that accepted it would turn the one rung whose steadiness
+//     was in doubt (§4.3) into a silent zero.
+fn json_f64(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:.17e}")
+    } else {
+        "null".into()
+    }
+}
+
+fn json_list_f64(xs: &[f64]) -> String {
+    format!("[{}]", xs.iter().map(|&v| json_f64(v)).collect::<Vec<_>>().join(", "))
+}
+
+fn json_list_usize(xs: &[usize]) -> String {
+    format!("[{}]", xs.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", "))
 }

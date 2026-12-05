@@ -107,9 +107,9 @@ Three rules make this safe to depend on:
    them and the reader resolves indices from it. Adding a column, or reordering
    them, cannot break a conforming reader — there is a test for exactly that
    (`reader_resolves_columns_by_name_not_position`).
-3. **`#` lines are comments**, except that `n_missed=<n>` inside one is data
+2. **`#` lines are comments**, except that `n_missed=<n>` inside one is data
    (§4). A reader must skip any other `#` line it does not recognise.
-4. **An absent `q_w` is an empty field**, not a zero.
+3. **An absent `q_w` is an empty field**, not a zero.
 
 Breaking changes bump `HANDOFF_VERSION` and the `v<N>` in the first line.
 Additive changes (a new column) do not.
