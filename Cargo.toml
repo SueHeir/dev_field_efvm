@@ -277,3 +277,12 @@ path = "examples/bench_viscous_analytic/couette.rs"
 [[bin]]
 name = "bench_cfl_dt_agreement"
 path = "examples/bench_cfl_consistency/dt_gate.rs"
+
+# Cross-validates `cfd_solver`'s viscous operator against the CONTINUUM viscous
+# terms of a manufactured solution (closed-form `div tau`, `div(tau.u)` and
+# `div(kappa grad T)`), on a resolution ladder, on uniform and stretched meshes.
+# No MPI, no p4est, no time integration: pure operator arithmetic, so it runs on
+# the default feature set and on the Macs.
+[[bin]]
+name = "bench_mms_viscous_operator"
+path = "examples/bench_mms_viscous_operator/main.rs"
