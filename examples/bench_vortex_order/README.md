@@ -723,20 +723,41 @@ reading a number:
 
 ### What the re-runs found
 
-**A → B moved no digit of any gate.** Every case was re-run on B and compared
-field by field against A:
+**A → B moved no digit of any gate.** All fifteen cases were re-run on B and
+every committed CSV compared field by field against A, by
+[`results/log/merge_reverification.log`](results/log/merge_reverification.log):
 
-* `ranks_np1/2/4/8.csv` — **byte-identical**, so gate 3's answer, including the
-  MUSCL rank-dependence and the exact IEEE-754 patterns, is unchanged across
-  142 commits.
-* the four completed long-time histories (`first-hllc` and `muscl-mc-hllc` at
-  64² and 128², 50 crossings each) — **byte-identical**.
-* the 0.1-crossing diagnostic ladder — same numbers to all 17 significant
-  figures; the only textual difference is the `band` field, which the binary
-  now writes as `0.8..1.25` instead of `[0.8,1.25]` (the comma inside a CSV
-  field was a bug this branch fixed, and the committed CSVs predate the fix).
-* regenerating the three committed figures from the re-run CSVs leaves all
-  three PNGs **byte-identical**.
+> **26 files; 19 byte-identical, 7 same-numbers, 0 with a moved number or a
+> different shape.**
+
+The seven "same-numbers" files are the `order_fit_*.csv`, where every numeric
+field matches to all 17 significant figures and the only difference is the
+`band` field: the committed CSVs were written by a binary that emitted
+`[0.8,1.25]`, whose comma shifted every CSV column after it, and this branch
+fixed that to `0.8..1.25`. In detail:
+
+* **Gate 1, all five ladders × five levels** (`order_levels_*.csv`) —
+  byte-identical, so every one of the 20 fitted orders and 20 fit residuals is
+  unchanged. The 512² rung, which costs ~31 min on its own, reproduces to the
+  last printed digit: `muscl-mc-hllc` at N=512 gives `L1(rho)=3.195786e-5` on
+  both trees.
+* **Gate 2, all four completed long-time histories** (`first-hllc` and
+  `muscl-mc-hllc` at 64² and 128², 50 crossings each — 204 rows of per-crossing
+  diagnostics) — byte-identical.
+* **Gate 3, all four rank counts** — byte-identical, so the MUSCL
+  rank-dependence, the 5.115e-15 first-order deviation and the exact IEEE-754
+  bit patterns of all eight L1 values are unchanged.
+* **The 0.1-crossing diagnostic ladders** — byte-identical in `order_levels_*`,
+  same-numbers in `order_fit_*`.
+* **The three committed figures** regenerate from the re-run CSVs
+  **byte-identically** — `git status` reports no change to any of the three
+  PNGs after `sweep.py --plot`.
+
+One caveat, so the table is not over-read: at the moment snapshot B was taken
+the two 256² long-time runs were still in flight, so B's `longtime_*-256.csv`
+were still A's copies and their "byte-identical" rows mean *same file*, not
+*re-measured*. Those two runs are the one part of the matrix that was not
+re-measured twice; see the provenance note at the end of this section.
 
 **B → C is argued from the code and then measured.** The `cfd_boundary` rewrite
 changes two things, and neither can reach this benchmark: the wrap routine's
