@@ -29,7 +29,7 @@ run() { # run <logname> <cmd...>
 : > "$OUT/exit-codes.txt"
 
 if [ "$PHASE" = cheap ]; then
-  run build cargo build --release --workspace --bins --tests
+  run build cargo build --release --workspace --all-targets
   for t in sod_exact_convergence isentropic_vortex_convergence \
            isentropic_vortex_muscl_convergence poiseuille_channel_validation; do
     run "test_$t" cargo test --release -p cfd_solver --test "$t" -- --nocapture

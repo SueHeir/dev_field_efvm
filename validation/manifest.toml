@@ -57,10 +57,12 @@
 #
 # That count of 14 is as-written-then: entries added later on 2026-12-05 each
 # carry their own run provenance in their own `measured` line rather than in this
-# paragraph. The two `cfl_consistency_*` entries are one such addition, and they
-# are two gates inside ONE binary -- run.sh invokes it once and both verdicts
-# come from that single run, on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
-# P4EST_PREFIX=~/.local/p4est-validation), because the Macs have no p4est.
+# paragraph. The two `cfl_consistency_*` entries are one such addition. They were
+# two gates inside ONE binary until 2026-12-05; they are now two binaries, one
+# per gate, because only the vortex-order half needs a forest. The order half
+# runs on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
+# P4EST_PREFIX=~/.local/p4est-validation) because the Macs have no p4est; the
+# dt-agreement half needs no p4est, is a `smoke` gate, and runs anywhere.
 #
 # MEMBERSHIP BOUNDARY. The gate set is what validation/run.sh runs, with declared
 # exceptions that each carry `run_by_run_sh = false`, a `run_by_run_sh_reason`

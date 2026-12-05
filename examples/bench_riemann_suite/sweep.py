@@ -296,7 +296,7 @@ def build_once_per_host(use_mac: bool) -> list[str]:
     """
     if not use_mac:
         status("building locally (cargo build --release)")
-        r = sh(["cargo", "build", "--release", "--bin", BIN])
+        r = sh(["cargo", "build", "--release", "--example", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local build failed, rc={r.returncode}")
         return ["local"]
@@ -315,7 +315,7 @@ def build_once_per_host(use_mac: bool) -> list[str]:
     if not ok:
         status("NEITHER Mac was usable; building locally instead and recording the host "
                "as such. This is the documented fallback, not a silent substitution.")
-        r = sh(["cargo", "build", "--release", "--bin", BIN])
+        r = sh(["cargo", "build", "--release", "--example", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local fallback build failed, rc={r.returncode}")
         return ["local"]
@@ -560,7 +560,7 @@ def run_matrix(cases, hosts: list[str], per_host: int) -> None:
     if left:
         status(f"{len(left)} case(s) not produced on the Macs; running them locally "
                f"and recording the host: {left}")
-        r = sh(["cargo", "build", "--release", "--bin", BIN])
+        r = sh(["cargo", "build", "--release", "--example", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local fallback build failed, rc={r.returncode}")
         for t, s_, n in left:

@@ -148,8 +148,14 @@ toml = "0.8"
 #
 # `cargo build --release --workspace --all-targets` builds them all, as CI does.
 #
-# Below is a CLOSED set: the four targets auto-discovery cannot express, the two
-# that carry their own `#[test]`s, and the three whose gate needs a feature.
+# Below is a CLOSED set of 13 blocks: the eight targets auto-discovery cannot
+# express (2 whose target name differs from their directory, 6 that are a second
+# or differently-named entry point inside a directory), the two that carry their
+# own `#[test]`s, and the three whose gate needs a feature. Derive the count,
+# don't trust this sentence:
+#
+#     grep -c '^\[\[example\]\]' Cargo.toml   # -> 13
+#
 # NEW WORK MUST NOT APPEND TO IT. A new benchmark gets its own directory and a
 # `main.rs`, and a new benchmark that needs `mpi_backend` guards its own
 # `main.rs` and exits NON-ZERO without the feature, which keeps the property
@@ -222,6 +228,7 @@ required-features = ["mpi_backend"]
 name = "bench_cfl_consistency"
 path = "examples/bench_cfl_consistency/main.rs"
 required-features = ["mpi_backend"]
+
 [[example]]
 # TWO targets in ONE directory, neither of them `main.rs`: the AUSM+-up
 # low-Mach vortex arm and the standoff/sub-cell arm are separate cases of one
@@ -240,3 +247,18 @@ path = "examples/bench_ausm_plus_up/standoff_subcell.rs"
 # `common.rs`), so auto-discovery would find no target at all here.
 name = "bench_viscous_couette"
 path = "examples/bench_viscous_analytic/couette.rs"
+
+[[example]]
+# The ONE cheap gate of examples/bench_cfl_consistency/, split out of the
+# `bench_cfl_consistency` binary declared earlier in this file so it can run
+# where that one cannot. It asserts that
+# `cfl_system` and `cfl_generic_system` return the same `dt` on the same
+# UniformMesh at five cell aspect ratios — a claim that needs no forest, no
+# p4est, no MPI and no time integration, so it carries NO `required-features`
+# and runs in under a second on every CI push. The gate body is
+# `examples/bench_cfl_consistency/dt_agreement.rs`, shared verbatim with
+# `bench_cfl_consistency`, so the two binaries cannot disagree about it.
+# A second entry point in a directory that already has `main.rs`, so
+# auto-discovery cannot name it either.
+name = "bench_cfl_dt_agreement"
+path = "examples/bench_cfl_consistency/dt_gate.rs"

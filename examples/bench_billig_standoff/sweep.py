@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 """
-Billig bow-shock standoff benchmark driver, M = 6 only — dev_field_efvm.
+Billig bow-shock standoff benchmark driver, M = 4, 6, 8 — dev_field_efvm.
 
 Rung 1.1 / top-10 #5 of the fleet CFD validation ladder: the anchor benchmark for
 the re-entry north star. A 2-D cylinder bow shock is run on the existing
 `cfd_ibm::Cylinder` immersed body with `cfd_boundary::SupersonicInflow`, the
 shock standoff distance is measured from the density-gradient maximum along the
 stagnation line, and the measurement is gated against the Billig (1967)
-correlation at **Mach 6 only** -- after it has been shown grid-converged over
-four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2) measured on ONE
-host.
+correlation at **M = 4, 6 and 8** -- each after it has been shown grid-converged
+over four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2) measured on
+ONE host.
 
-SCOPE, deliberately cut. An earlier 30-case form of this sweep (M = 3, 4, 6, 8,
-10 x 4 grids x schemes, plus a shock-shape comparison against Billig's
-hyperbola) did not finish inside its budget and produced no verdict at all. This
-driver runs the single-Mach decomposition instead: M = 6, its four-grid ladder,
-and the two scheme cross-checks. The other four Mach numbers and the shock-shape
-comparison are the NEXT rung and are argued for in README.md
-("What was cut, and why it is the next rung"). Nothing about the pass band, the
-correlation, its coefficients, its validity range or its stated accuracy claim
-changed with the cut.
+SCOPE, grown by exactly two rungs. An earlier 30-case form of this sweep
+(M = 3, 4, 6, 8, 10 x 4 grids x schemes, plus a shock-shape comparison against
+Billig's hyperbola) did not finish inside its budget and produced no verdict at
+all; the form that replaced it ran M = 6 alone and closed. This driver adds the
+SECOND rung: M = 4 and M = 8, each with the same four-grid ladder, nothing else.
+M = 3, M = 10 and the shock-shape comparison remain the NEXT rung and are argued
+for in README.md ("What is still cut, and why it is the next rung"). Nothing
+about the pass band, the correlation, its coefficients, its validity range or
+its stated accuracy claim changed when the scope grew -- growing scope is not
+permission to widen a band any more than cutting it was.
 
 Reference
 ---------
@@ -86,16 +87,39 @@ MAC_RUN = os.path.expanduser("~/projects/fleet/bin/mac-run")
 
 # ── Sweep definition ─────────────────────────────────────────────────────────
 
-# ONE Mach number, on purpose. See SCOPE in the module docstring and the README
-# section "What was cut, and why it is the next rung". M = 6 is the rung chosen
-# because it is the HIGHEST Mach number at which Billig actually plots a
-# cylinder shock (his Fig. 2 covers M = 1.8, 2.7, 4 and 6), so it is inside the
-# envelope of his own figures rather than an extrapolation of them, and it is
-# squarely in the hypersonic regime the re-entry north star needs.
-MACHS = [6.0]
+# THREE Mach numbers: the M = 6 rung that closed, plus the two this rung adds.
+# See SCOPE in the module docstring and the README section "The second rung:
+# which two Mach numbers, and why these two".
+#
+#   M = 4  is a direct condition of Billig's OWN cylinder figure (Fig. 2 is
+#          drawn at M = 1.8, 2.7, 4 and 6), so like M = 6 it is inside the
+#          envelope of a figure he actually plots -- not an extrapolation.
+#   M = 6  the rung that already closed (its four cases and two scheme
+#          cross-checks are committed in data/ and are NOT re-run here).
+#   M = 8  is above the highest cylinder condition Billig plots, but inside the
+#          supporting data of the STANDOFF fit this benchmark gates against
+#          (which reaches M = 12.3, his Makofski point), so the Delta/R
+#          comparison is legitimate there. It is also where Billig puts the
+#          onset of real-gas effects on the shape -- "greater than about 8 and
+#          then not too significantly" -- which is recorded as a weakness, not
+#          as a reason to move the band.
+#
+# M = 3 and M = 10 are deliberately still out: see the README. Taking exactly
+# two more rather than all four is what keeps the finest grids affordable, and
+# the fine grids are what this ladder's cost is made of.
+MACHS = [4.0, 6.0, 8.0]
 GRIDS = [10, 20, 40, 80]            # cells per body radius; refinement ratio 2
 FINEST = GRIDS[-1]
 XCHECK_GRID = 40                    # grid the scheme cross-checks run on
+# The scheme cross-checks stay at M = 6 ONLY, and that is a cost decision
+# stated rather than hidden. Two extra cases per Mach number would be four more
+# processes competing for memory bandwidth with the two R/dx = 80 rungs that are
+# ALREADY the cases at risk of their wall cap (the M = 6 run's finest rung hit
+# its cap). The scheme question -- does the verdict depend on the flux? -- is
+# answered once, at M = 6, and bench_carbuncle answers it independently at
+# M = 10 and M = 20. Extending the cross-checks to M = 4 and M = 8 is a listed
+# follow-up.
+XCHECK_MACHS = [6.0]
 
 # (name, flux, muscl, limiter)
 SCHEMES = {
@@ -176,14 +200,32 @@ OSC_CONFIRM_SAMPLES = 120
 # steady = false. It is then reported UNSTEADY with its amplitude and the Mach
 # point is WITHHELD. It is NEVER averaged into a value -- that is the whole
 # point of having a hard cap rather than an open-ended run.
-MAX_WALL_S = {10: 300.0, 20: 600.0, 40: 1800.0, 80: 3600.0}
-# Concurrency. The single-Mach decomposition is SIX cases -- four grid rungs
-# plus two scheme cross-checks at R/dx = 40 -- so they all fit in ONE mac-run
-# job, six-way, on one 12-core Mac mini. Peak resident set is dominated by the
-# single R/dx = 80 case (230 400 cells, ~150 MB); six processes together stay
-# under ~400 MB, so there is no reason to split the sweep into phases the way
-# the 30-case form had to.
-SWEEP_JOBS = 6
+#
+# R/dx = 20 was raised from 600 s to 1200 s for THIS rung, and the reason is
+# M = 8, not convenience. The caps were sized from the M = 6 ladder's measured
+# cost to plateau (69 s at R/dx = 20), but the number of flow-throughs a case
+# needs is NOT a property of the resolution alone: the 30-case sweep's own
+# histories put M = 8 at an osc_rel e-folding of ~25 flow-throughs reaching the
+# peak-to-peak gate at ~97, where M = 4, 6 and 10 reach it inside 13. A 600 s
+# cap at R/dx = 20 therefore guaranteed a `wall_cap` stop at M = 8 and would have
+# measured the cap rather than the flow -- which is exactly what the predecessor
+# goal's open item (2) was: M = 8 at R/dx = 20 still outside the gate at 35 275
+# steps. 1200 s is ~120 flow-throughs at the measured throughput, i.e. past the
+# projected settling time with margin.
+#
+# This costs the sweep NO extra wall clock: the cases run concurrently, so the
+# sweep's duration is the LARGEST cap (R/dx = 80, 3600 s), not the sum. And it
+# is not a relaxation of any gate -- the steadiness criterion (peak-to-peak
+# <= 1.5e-3 over a trailing 60-sample window, not before 10 flow-throughs) is
+# untouched. A cap is a resource limit; a tolerance is a claim.
+MAX_WALL_S = {10: 300.0, 20: 1200.0, 40: 1800.0, 80: 3600.0}
+# Concurrency. This rung dispatches EIGHT cases -- the M = 4 and M = 8 four-grid
+# ladders -- in ONE mac-run job on one 12-core Mac mini. Peak resident set is
+# dominated by the two R/dx = 80 cases (230 400 cells, ~150 MB each); eight
+# processes together stay well under a gigabyte, so there is still no reason to
+# split into the two sequential phases the 30-case form needed. The committed
+# M = 6 cases are not re-run, so `start` is given an explicit --tags list.
+SWEEP_JOBS = 8
 
 
 def tag_of(mach, r, scheme):
@@ -199,7 +241,7 @@ def all_cases():
     for name in SCHEMES:
         if name == PRIMARY:
             continue
-        for m in MACHS:
+        for m in XCHECK_MACHS:
             cases.append({"mach": m, "r": XCHECK_GRID, "scheme": name})
     for c in cases:
         c["tag"] = tag_of(c["mach"], c["r"], c["scheme"])
@@ -290,7 +332,7 @@ def cmd_exec(args):
     print(f"[exec] host={os.environ.get('MAC_RUN_HOST', 'local')} cases={len(tags)} "
           f"jobs={jobs}", flush=True)
     build = subprocess.run(
-        ["cargo", "build", "--release", "--bin", BIN_NAME],
+        ["cargo", "build", "--release", "--example", BIN_NAME],
         cwd=REPO_ROOT,
     )
     if build.returncode != 0:
@@ -468,10 +510,18 @@ def cmd_start(args):
 
     # ONE HOST, ONE JOB. The 30-case form of this sweep had to split into two
     # sequential `mac-run` phases so that five R/dx = 80 cases and fifteen
-    # R/dx = 40 cases did not starve each other of memory bandwidth. The
-    # single-Mach decomposition is six cases totalling well under half a
-    # gigabyte, so it runs as a SINGLE job: one rsync, one slot, one pull, and
+    # R/dx = 40 cases did not starve each other of memory bandwidth. This rung's
+    # eight cases carry TWO R/dx = 80 cases and total ~0.6 M cells, well under a
+    # gigabyte, so they run as a SINGLE job: one rsync, one slot, one pull, and
     # no window in which phase 2's `rsync --delete` could wipe phase 1's output.
+    #
+    # That last clause is load-bearing, and the way to violate it is to dispatch
+    # a SECOND mac-run job from the same worktree while the first is running:
+    # mac-run uploads with `rsync -a --delete` into one per-worktree remote
+    # directory, so the second job's upload deletes the first job's logs and the
+    # data/ files it has already written but that do not exist locally yet. Use
+    # `--no-sync` for any such re-run. (`--pull` is `rsync -a` with no --delete,
+    # so pulling is safe either way.)
     shard = sorted(tags, key=order_key)
     jobs = args.jobs or SWEEP_JOBS
     remote = (f"python3 {REL_DIR}/sweep.py exec --jobs {jobs} "
@@ -923,7 +973,7 @@ def cmd_graph(args):
     xchecks = []
     xcheck_missing = []
     for name in SCHEMES:
-        for m in MACHS:
+        for m in XCHECK_MACHS:
             tag = tag_of(m, XCHECK_GRID, name)
             row = rows.get(tag)
             if row is None:
@@ -1038,8 +1088,7 @@ def cmd_graph(args):
 
     # 1. standoff vs Mach
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
-    m0 = MACHS[0]
-    mm = np.linspace(m0 - 1.5, m0 + 1.5, 300)
+    mm = np.linspace(min(MACHS) - 0.8, max(MACHS) + 0.8, 300)
     bb = np.array([billig_delta_over_r(x) for x in mm])
     ax.plot(mm, bb, "-", color=C_REF, lw=1.8, label="Billig (1967) correlation")
     ax.fill_between(mm, bb * (1 - BAND_REL), bb * (1 + BAND_REL), color=C_BAND,
@@ -1057,12 +1106,12 @@ def cmd_graph(args):
                     if s is summary[0] else None)
     ax.set_xlabel("freestream Mach number $M_\\infty$")
     ax.set_ylabel("standoff $\\Delta/R$")
-    ax.set_title(f"Billig bow-shock standoff, M = {m0:g} — 2-D cylinder, "
-                 "ghost-cell IBM\nmeasured from the stagnation-line "
-                 "density-gradient maximum\n"
-                 f"host {RUN_HOST} ({RUN_TARGET}); the correlation curve is drawn "
-                 "over a window, but only M = "
-                 f"{m0:g} was run", fontsize=9)
+    ax.set_title("Billig bow-shock standoff, M = "
+                 + ", ".join(f"{m:g}" for m in MACHS)
+                 + " — 2-D cylinder, ghost-cell IBM\nmeasured from the "
+                 "stagnation-line density-gradient maximum\n"
+                 f"host {RUN_HOST} ({RUN_TARGET})\nthe correlation is a curve; "
+                 "only the marked Mach numbers were run", fontsize=9)
     ax.grid(alpha=0.25)
     ax.legend(fontsize=7.5, ncol=2)
     fig.tight_layout()
@@ -1498,9 +1547,17 @@ def cmd_graph(args):
                         f"{_f(st['osc_efold_ft'], 0)} | {_f(st['ft_needed'], 0)} | "
                         f"**{st['kind']}** |\n")
         f.write(f"\nScheme cross-check at R/Δx = {XCHECK_GRID} "
-                "(`Δ_meas/Δ_Billig − 1`):\n\n")
-        f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in MACHS) + " |\n")
-        f.write("|" + "---|" * (1 + len(MACHS)) + "\n")
+                "(`Δ_meas/Δ_Billig − 1`). The cross-checks run at **M = "
+                + ", ".join(f"{m:g}" for m in XCHECK_MACHS)
+                + " only**, not at every Mach number of the ladder: four more "
+                "R/Δx = 40 processes would compete for memory bandwidth with "
+                "the R/Δx = 80 rungs that are already the cases at risk of "
+                "their hard wall cap. The Mach numbers with no column here were "
+                "not cross-checked, which is different from being "
+                "cross-checked and failing:\n\n")
+        f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in XCHECK_MACHS)
+                + " |\n")
+        f.write("|" + "---|" * (1 + len(XCHECK_MACHS)) + "\n")
         for name in SCHEMES:
             pts = {x["mach"]: x for x in xchecks if x["scheme"] == name}
             if not pts:
@@ -1511,7 +1568,7 @@ def cmd_graph(args):
                  + (" ⚠" if (pts[m]["carb"] or not pts[m]["steady"]) else ""))
                 if m in pts
                 else (f"**{miss[m]['why']}**" if m in miss else "—")
-                for m in MACHS)
+                for m in XCHECK_MACHS)
             f.write(f"| `{name}` | {row} |\n")
         for mm_ in xcheck_missing:
             if any(x["scheme"] == mm_["scheme"] for x in xchecks):
@@ -1549,7 +1606,7 @@ def cmd_graph(args):
                       f"{len(summary)} Mach points — {verdicts}")
         txt = _splice(txt, "STATUS-HOST",
                       f"**{RUN_HOST}** (`{RUN_TARGET}`) — every one of the "
-                      f"{len(rows)} cases, on one machine")
+                      f"{len(rows)} committed case rows, on one machine")
         with open(md) as f:
             table = f.read()
         txt = _splice(txt, "RESULTS", "\n" + table + "\n")

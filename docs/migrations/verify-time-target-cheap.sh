@@ -30,7 +30,7 @@ run() { # run <logname> <cmd...>
   echo "RC $name = $rc"
 }
 
-run build cargo build --release --workspace --bins --tests
+run build cargo build --release --workspace --all-targets
 
 for t in sod_exact_convergence isentropic_vortex_convergence \
          isentropic_vortex_muscl_convergence; do

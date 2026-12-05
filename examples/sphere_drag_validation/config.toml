@@ -15,7 +15,10 @@
 # downstream [sponge] absorbs it and the [validation] block also gates on a small
 # Cd peak-to-peak (the anti-transient gate).
 #
-# GRID CONVERGENCE of the steady marker-integrated drag toward Schiller-Naumann
+# GRID CONVERGENCE of the steady marker-integrated drag toward Schiller-Naumann.
+# ALL FOUR RUNGS BELOW, AND THE Re = 100 PROBE, ARE PRE-FIX: measured with the
+# old momentum stress tau_ij = mu du_i/dx_j and NOT re-run on 2026-12-05 (see
+# the VISCOUS-STRESS REVALIDATION note below for the current value here).
 # (domain 12D x 6D x 6D, D=0.1, sponge on, averaged over a converged window). The
 # first-order staircase/ghost-cell IBM's marker drag converges MONOTONICALLY from
 # below (coarse grids sample the traction too far off the wall and underpredict):
@@ -34,6 +37,19 @@
 # same D/dx = 12 grid gives Cd ~ 0.91 vs SN 1.09, i.e. -16 %: the thinner Re=100
 # boundary layer, delta ~ D/sqrt(Re), needs D/dx to grow ~sqrt(Re) — the expected
 # first-order-IBM resolution requirement, not a solver defect.)
+#
+# 2026-12-05 -- VISCOUS-STRESS REVALIDATION. Commit eabf27d gave the momentum
+# operator the full Newtonian stress under Stokes' hypothesis,
+#   tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij,
+# in place of tau_ij = mu du_i/dx_j, and was scoped to unit tests. This case was
+# therefore re-run from scratch (mini-1, 2983 s): Cd 2.5413 (2.61%), ptp 2.57% --
+# PASS, against the same cd_ref and the same bands below. The old operator gave
+# 2.5402 (2.66%) / 2.65%, so Cd moved by 0.04% -- one sixtieth of the gate's own
+# window ripple, i.e. below what this case can resolve.
+#
+# The four-point D/dx ladder above was NOT re-run: it is pre-fix evidence, as is
+# the Re = 100 probe. The 5% tolerance is unchanged, but what justifies it is now
+# a ladder measured with a different stress tensor.
 
 [grid]
 nx = 144

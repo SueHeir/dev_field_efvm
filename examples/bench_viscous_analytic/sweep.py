@@ -126,7 +126,7 @@ def stage_build(hosts: list[str]) -> int:
     case's JSON before it could be pulled. Re-run `--build` after any edit.
     """
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    cmd = f"cargo build --release --bin {BIN}"
+    cmd = f"cargo build --release --example {BIN}"
     rcs: dict[str, int] = {}
 
     def one(host: str) -> None:
@@ -159,7 +159,7 @@ def remote_command(c: dict) -> str:
     jrel = f"examples/bench_viscous_analytic/out/json/{c['id']}.json"
     lrel = f"examples/bench_viscous_analytic/out/log/{c['id']}.log"
     inner = " ".join(
-        ["cargo", "run", "--release", "--bin", BIN, "--"]
+        ["cargo", "run", "--release", "--example", BIN, "--"]
         + c["args"]
         + ["--out", jrel, "--max-seconds", str(c["cap"])]
     )

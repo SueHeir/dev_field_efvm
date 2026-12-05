@@ -14,6 +14,17 @@
 #
 #   cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \
 #       examples/dkt_sedimentation/config.toml
+#
+# 2026-12-05 -- VISCOUS-STRESS REVALIDATION. Commit eabf27d gave the momentum
+# operator the full Newtonian stress under Stokes' hypothesis,
+#   tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij,
+# in place of tau_ij = mu du_i/dx_j, and was scoped to unit tests. This case was
+# therefore re-run from scratch (mini-2, 1164 s): drafting 50.6%, kiss 3.53 cells
+# at t.u_g/d = 10.24, tumble 5.463d with overtake, max Mach 0.269 -- PASS, against
+# the same four thresholds below, none of which was touched. The old operator gave
+# 51.7% / 3.47 cells at 10.02 / 5.754d / 0.286. Largest relative move of the four
+# re-run viscous examples, and still an order of magnitude inside every gate.
+
 [grid]
 nx = 120
 ny = 390
