@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""`bench_vortex_order` sweep driver — fan the matrix across both Macs, then
+apply the pre-stated bands and regenerate the committed plots.
+
+Four stages, each a separate invocation so nothing can lose a finished case:
+
+    sweep.py --plan     # print the case matrix and exit; no compute
+    sweep.py --build    # cargo build --release, once per Mac host
+    sweep.py --run      # launch every case concurrently, split across the Macs
+    sweep.py --verdict  # apply the bands in config.toml to results/*.csv
+    sweep.py --plot     # regenerate plots/ from results/*.csv (no compute)
+
+Why it is shaped this way
+-------------------------
+1. **One job per case, and each job's CSVs come back through stdout.**
+   `mac-run`'s *upload* rsync uses `--delete`, so a job that starts on a host
+   while another job is still running there would wipe anything the running job
+   had written into the synced worktree. Every case therefore writes to a
+   host-local `/tmp/vx-<tag>/` and `cat`s its CSVs at the end; this driver
+   splits them back out of the log. `--pull` is deliberately not used.
+2. **The cross-case comparisons live here, not in the binary.** A single
+   `bench_vortex_order` process sees exactly one rank count and (for gate 2) one
+   resolution, because that is what makes the sweep parallel. The three
+   comparisons that need more than one case — the decay-rate ratio between
+   resolutions, and the L1 agreement between rank counts — are therefore made
+   in `--verdict`, against the bands declared in `config.toml`.
+3. **Plots read only committed CSVs.** `--plot` touches no compute and no Mac,
+   so the figures regenerate from a fresh clone.
+
+Gate 3 exit status is NOT the pass signal. `mpirun` reports
+"exited without calling finalize" at every rank count, including np=1, and
+returns nonzero even when every rank succeeded (see README §"Where this is
+weak"). `--verdict` reads the CSVs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+RESULTS = HERE / "results"
+PLOTS = HERE / "plots"
+LOGS = HERE / "out" / "log"
+MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
+BIN = "./target/release/bench_vortex_order"
+CFG = "examples/bench_vortex_order/config.toml"
+FEATURES = "--features mpi_uniform"
+
+# ── The case matrix ──────────────────────────────────────────────────────────
+# (tag, gate args, wall-clock cap in seconds). Longest first: mac-run hands out
+# slots in request order, so the 256^2 long-time run must ask first.
+CASES: list[tuple[str, str, int]] = [
+    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 3000),
+    ("g1-musclmchllc", f"order {CFG} --combo muscl-mc-hllc", 2700),
+    ("g1-musclmcrus", f"order {CFG} --combo muscl-mc-rusanov", 2700),
+    ("g1-musclminmod", f"order {CFG} --combo muscl-minmod-hllc", 2700),
+    ("g1-firsthllc", f"order {CFG} --combo first-hllc", 2700),
+    ("g1-firstrus", f"order {CFG} --combo first-rusanov", 2700),
+    ("g2-muscl128", f"longtime {CFG} --case muscl-mc-hllc@128", 2700),
+    ("g2-first128", f"longtime {CFG} --case first-hllc@128", 2400),
+    ("g2-muscl64", f"longtime {CFG} --case muscl-mc-hllc@64", 1200),
+    ("g2-first64", f"longtime {CFG} --case first-hllc@64", 1200),
+]
+RANK_COUNTS = [1, 2, 4, 8]
+
+
+def plan() -> None:
+    print("bench_vortex_order case matrix")
+    print(f"  {'tag':<18} {'cap(s)':>7}  args")
+    for tag, args, cap in CASES:
+        print(f"  {tag:<18} {cap:>7}  {args}")
+    print(f"  {'g3':<18} {'300':>7}  ranks {CFG} at np = {RANK_COUNTS}")
+    print(f"\n{len(CASES) + 1} jobs. MAC_RUN_SLOTS=6 is set by --run so both Macs "
+          "work at once;\nthe runs are single-threaded, so slots are not cores.")
+
+
+def mac(cmd: str, log: Path, host: str = "auto") -> int:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("w") as fh:
+        return subprocess.call(
+            [str(MAC_RUN), "--host", host, "--", cmd],
+            cwd=REPO, stdout=fh, stderr=subprocess.STDOUT,
+        )
+
+
+def build() -> int:
+    """One release build per Mac: each has its own persistent remote target/."""
+    rcs = {}
+    threads = []
+    for host in ("mini-1", "mini-2"):
+        def go(h=host):
+            rcs[h] = mac(f"cargo build --release --bin bench_vortex_order {FEATURES}",
+                         LOGS / f"build-{h}.log", host=h)
+        t = threading.Thread(target=go)
+        t.start()
+        threads.append(t)
+    for t in threads:
+        t.join()
+    for h, rc in sorted(rcs.items()):
+        print(f"build {h}: rc={rc}  (log {LOGS / f'build-{h}.log'})")
+    return 0 if all(rc == 0 for rc in rcs.values()) else 1
+
+
+def split_csvs(log: Path) -> list[str]:
+    """Pull `===CSVFILE <name>` blocks out of a job log into results/."""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    written = []
+    name, buf = None, []
+    for line in log.read_text(errors="replace").splitlines():
+        if line.startswith("===CSVFILE "):
+            if name:
+                (RESULTS / name).write_text("\n".join(buf) + "\n")
+                written.append(name)
+            name, buf = line.split(None, 1)[1].strip(), []
+        elif line.startswith("===RC "):
+            if name:
+                (RESULTS / name).write_text("\n".join(buf) + "\n")
+                written.append(name)
+            name, buf = None, []
+        elif name is not None:
+            buf.append(line)
+    return written
+
+
+def run() -> int:
+    env = dict(os.environ, MAC_RUN_SLOTS="6")
+    rcs: dict[str, int] = {}
+    threads = []
+
+    def job(tag: str, cmd: str):
+        log = LOGS / f"{tag}.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("w") as fh:
+            rcs[tag] = subprocess.call(
+                [str(MAC_RUN), "--host", "auto", "--", cmd],
+                cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT,
+            )
+        got = split_csvs(log)
+        print(f"  {tag}: rc={rcs[tag]} csv={got}")
+
+    for tag, args, cap in CASES:
+        cmd = (f'echo HOST=$MAC_RUN_HOST ARCH=$(uname -m)-$(uname -s); '
+               f'O=/tmp/vx-{tag}; rm -rf $O; {BIN} {args} --max-secs {cap} --out $O; rc=$?; '
+               f'for f in $O/*.csv; do echo "===CSVFILE $(basename $f)"; cat $f; done; '
+               f'echo "===RC $rc"; exit $rc')
+        t = threading.Thread(target=job, args=(tag, cmd))
+        t.start()
+        threads.append(t)
+
+    nps = " ".join(str(n) for n in RANK_COUNTS)
+    g3 = (f'echo HOST=$MAC_RUN_HOST ARCH=$(uname -m)-$(uname -s); '
+          f'O=/tmp/vx-g3; rm -rf $O; st=0; '
+          f'for np in {nps}; do echo "--- np=$np"; mpirun -np $np {BIN} ranks {CFG} --out $O || st=1; done; '
+          f'for f in $O/*.csv; do echo "===CSVFILE $(basename $f)"; cat $f; done; echo "===RC $st"')
+    t = threading.Thread(target=job, args=("g3", g3))
+    t.start()
+    threads.append(t)
+
+    for t in threads:
+        t.join()
+    print("\nall jobs finished; now run --verdict")
+    return 0
+
+
+# ── Verdict: apply the pre-stated bands ──────────────────────────────────────
+
+def read_toml(path: Path) -> dict:
+    try:
+        import tomllib
+        return tomllib.loads(path.read_text())
+    except ModuleNotFoundError:  # py<3.11
+        import toml  # type: ignore
+        return toml.loads(path.read_text())
+
+
+def read_csv(path: Path) -> list[dict]:
+    import csv
+    with path.open() as fh:
+        return list(csv.DictReader(fh))
+
+
+def verdict() -> int:
+    cfg = read_toml(HERE / "config.toml")
+    fails: list[str] = []
+
+    print("── Gate 1: observed order of accuracy ──")
+    print(f"  {'combo':<18} {'metric':<8} {'order':>8} {'lsq_resid':>10} "
+          f"{'band':<13} {'pair orders (coarse->fine)':<34} status")
+    levels: dict[str, dict[int, dict]] = {}
+    for p in sorted(RESULTS.glob("order_levels_*.csv")):
+        for r in read_csv(p):
+            levels.setdefault(r["combo"], {})[int(r["n"])] = r
+    for p in sorted(RESULTS.glob("order_fit_*.csv")):
+        for r in read_csv(p):
+            combo, metric = r["combo"], r["metric"]
+            lv = levels.get(combo, {})
+            ns = sorted(lv)
+            pair = ""
+            if len(ns) > 1:
+                import math
+                pair = " ".join(
+                    f"{math.log2(float(lv[a][metric]) / float(lv[b][metric])):.2f}"
+                    for a, b in zip(ns, ns[1:])
+                )
+            status = r["status"]
+            print(f"  {combo:<18} {metric:<8} {float(r['order']):>8.4f} "
+                  f"{float(r['lsq_resid']):>10.4f} {r['band'] or '-':<13} {pair:<34} {status}")
+            if status == "FAIL":
+                fails.append(f"gate1 {combo} {metric}")
+
+    print("\n── Gate 2: long-time dissipation ──")
+    print(f"  {'combo':<18} {'N':>5} {'crossings':>10} {'lambda_w/cross':>15} "
+          f"{'lambda_def/cross':>17} {'entropy prod':>14} {'|w| kept':>9}")
+    summ: dict[tuple[str, int], dict] = {}
+    for p in sorted(RESULTS.glob("longtime_*.csv")):
+        for r in read_csv(p):
+            if r["combo"] == "SUMMARY":
+                # SUMMARY rows reuse the generic header: n=combo key, crossing=N,
+                # t=crossings reached, peak_vorticity=lambda_w,
+                # peak_density_deficit=lambda_deficit, mean_rho_s=entropy prod,
+                # min_rho / min_p = fractions of t=0 kept, l1_rho=blew_up flag.
+                key = (r["n"], int(float(r["crossing"])))
+                summ[key] = r
+    for (combo, n), r in sorted(summ.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        print(f"  {combo:<18} {n:>5} {float(r['t']):>10.0f} "
+              f"{float(r['peak_vorticity']):>15.4e} "
+              f"{float(r['peak_density_deficit']):>17.4e} "
+              f"{float(r['mean_rho_s']):>14.4e} {float(r['min_rho']):>8.2%}")
+        if float(r["mean_rho_s"]) < 0.0:
+            fails.append(f"gate2 {combo}@{n} negative entropy production")
+        if float(r["l1_rho"]) != 0.0:
+            fails.append(f"gate2 {combo}@{n} went non-physical")
+        if int(float(r["t"])) < cfg["longtime"]["crossings"]:
+            print(f"      WITHHELD: reached {float(r['t']):.0f} of "
+                  f"{cfg['longtime']['crossings']} crossings (wall-clock cap)")
+
+    ratio_band = cfg["longtime"]["min_decay_rate_ratio"]
+    for combo in sorted({c for c, _ in summ}):
+        ns = sorted(n for c, n in summ if c == combo)
+        for a, b in zip(ns, ns[1:]):
+            if b != 2 * a:
+                continue
+            la = float(summ[(combo, a)]["peak_vorticity"])
+            lb = float(summ[(combo, b)]["peak_vorticity"])
+            ratio = la / lb if lb > 0 else float("inf")
+            ok = ratio >= ratio_band
+            print(f"  {combo}: lambda_w({a}) / lambda_w({b}) = {ratio:.3f} "
+                  f"(band >= {ratio_band})  {'PASS' if ok else 'FAIL'}")
+            if not ok:
+                fails.append(f"gate2 {combo} decay-rate ratio {a}->{b}")
+
+    print("\n── Gate 3: MPI rank-count invariance ──")
+    per: dict[str, dict[int, tuple[float, str]]] = {}
+    for p in sorted(RESULTS.glob("ranks_np*.csv")):
+        for r in read_csv(p):
+            per.setdefault(r["combo"], {})[int(r["np"])] = (float(r["l1_rho"]), r["l1_bits"])
+    tol = cfg["ranks"]["rel_tol"]
+    for combo, by_np in sorted(per.items()):
+        vals = [v for _, (v, _) in sorted(by_np.items())]
+        bits = {b for _, (_, b) in sorted(by_np.items())}
+        ref = vals[0]
+        rel = max(abs(v - ref) / abs(ref) for v in vals)
+        bitwise = len(bits) == 1
+        ok = rel <= tol
+        print(f"  {combo:<18} np={sorted(by_np)}  max rel dev {rel:.3e} "
+              f"(band <= {tol:.0e})  bitwise={bitwise}  {'PASS' if ok else 'FAIL'}")
+        for np_, (v, b) in sorted(by_np.items()):
+            print(f"      np={np_:<2} L1={v:.17e}  bits={b}")
+        if not ok:
+            fails.append(f"gate3 {combo} rank-count dependent (rel {rel:.3e})")
+
+    print("\n" + ("ALL GATES PASS" if not fails else
+                  "FAIL (" + str(len(fails)) + "):\n  " + "\n  ".join(fails)))
+    return 0 if not fails else 1
+
+
+# ── Plots ────────────────────────────────────────────────────────────────────
+
+def plot() -> int:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    PLOTS.mkdir(parents=True, exist_ok=True)
+    cfg = read_toml(HERE / "config.toml")
+
+    # (1) Convergence: L1(rho) and L1(s) vs N, with h and h^2 guides.
+    levels: dict[str, dict[int, dict]] = {}
+    for p in sorted(RESULTS.glob("order_levels_*.csv")):
+        for r in read_csv(p):
+            levels.setdefault(r["combo"], {})[int(r["n"])] = r
+    if levels:
+        fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), constrained_layout=True)
+        for ax, metric, label in ((axes[0], "rho_l1", r"$L_1(\rho-\rho_{exact})$"),
+                                  (axes[1], "s_l1", r"$L_1(s)$,  $s=\ln(p/\rho^\gamma)$")):
+            for combo, lv in sorted(levels.items()):
+                ns = sorted(lv)
+                ax.loglog(ns, [float(lv[n][metric]) for n in ns], "o-", label=combo)
+            if levels:
+                any_lv = next(iter(levels.values()))
+                n0 = min(any_lv)
+                e0 = float(any_lv[n0][metric])
+                ns = sorted(any_lv)
+                ax.loglog(ns, [e0 * (n0 / n) for n in ns], "k--", lw=0.8, label=r"$h^1$")
+                ax.loglog(ns, [e0 * (n0 / n) ** 2 for n in ns], "k:", lw=0.8, label=r"$h^2$")
+            ax.set_xlabel("cells per side $N$")
+            ax.set_ylabel(label)
+            ax.grid(True, which="both", alpha=0.3)
+        axes[0].set_title("Gate 1: density error, one domain crossing")
+        axes[1].set_title("Gate 1: entropy error (exact value is 0)")
+        axes[1].legend(fontsize=7, ncol=2)
+        fig.savefig(PLOTS / "order_convergence.png", dpi=130)
+        plt.close(fig)
+        print(f"wrote {PLOTS / 'order_convergence.png'}")
+
+    # (2) Long-time decay: peak vorticity and density deficit vs crossing.
+    series: dict[tuple[str, int], list[dict]] = {}
+    for p in sorted(RESULTS.glob("longtime_*.csv")):
+        for r in read_csv(p):
+            if r["combo"] == "SUMMARY":
+                continue
+            series.setdefault((r["combo"], int(r["n"])), []).append(r)
+    if series:
+        fig, axes = plt.subplots(1, 3, figsize=(15, 4.4), constrained_layout=True)
+        for (combo, n), rows in sorted(series.items()):
+            rows.sort(key=lambda r: int(r["crossing"]))
+            xs = [int(r["crossing"]) for r in rows]
+            w0 = float(rows[0]["peak_vorticity"])
+            d0 = float(rows[0]["peak_density_deficit"])
+            lab = f"{combo} N={n}"
+            axes[0].plot(xs, [float(r["peak_vorticity"]) / w0 for r in rows], label=lab)
+            axes[1].plot(xs, [float(r["peak_density_deficit"]) / d0 for r in rows], label=lab)
+            axes[2].plot(xs, [float(r["mean_rho_s"]) for r in rows], label=lab)
+        axes[0].set_ylabel(r"peak $|\omega|$ / its value at $t=0$")
+        axes[1].set_ylabel(r"peak density deficit / its value at $t=0$")
+        axes[2].set_ylabel(r"$\langle \rho s \rangle$  (0 for the exact solution)")
+        for ax in axes:
+            ax.set_xlabel("domain crossings")
+            ax.grid(True, alpha=0.3)
+            ax.legend(fontsize=7)
+        axes[0].set_title("Gate 2: vortex strength retained")
+        axes[1].set_title("Gate 2: core depth retained")
+        axes[2].set_title("Gate 2: entropy production")
+        fig.savefig(PLOTS / "longtime_dissipation.png", dpi=130)
+        plt.close(fig)
+        print(f"wrote {PLOTS / 'longtime_dissipation.png'}")
+
+    # (3) Rank invariance.
+    per: dict[str, dict[int, float]] = {}
+    for p in sorted(RESULTS.glob("ranks_np*.csv")):
+        for r in read_csv(p):
+            per.setdefault(r["combo"], {})[int(r["np"])] = float(r["l1_rho"])
+    if per:
+        fig, ax = plt.subplots(figsize=(6.4, 4.4), constrained_layout=True)
+        for combo, by_np in sorted(per.items()):
+            nps = sorted(by_np)
+            ref = by_np[nps[0]]
+            ax.semilogy(nps, [max(abs(by_np[n] - ref) / abs(ref), 1e-18) for n in nps],
+                        "o-", label=combo)
+        ax.axhline(cfg["ranks"]["rel_tol"], color="k", ls="--", lw=0.9,
+                   label=f"band {cfg['ranks']['rel_tol']:.0e}")
+        ax.set_xlabel("MPI ranks")
+        ax.set_ylabel(r"$|L_1(np) - L_1(1)| / L_1(1)$")
+        ax.set_title(f"Gate 3: rank-count invariance at {cfg['ranks']['level']}$^2$")
+        ax.grid(True, which="both", alpha=0.3)
+        ax.legend(fontsize=8)
+        fig.savefig(PLOTS / "rank_invariance.png", dpi=130)
+        plt.close(fig)
+        print(f"wrote {PLOTS / 'rank_invariance.png'}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--plan", action="store_true")
+    ap.add_argument("--build", action="store_true")
+    ap.add_argument("--run", action="store_true")
+    ap.add_argument("--verdict", action="store_true")
+    ap.add_argument("--plot", action="store_true")
+    a = ap.parse_args()
+    if a.plan:
+        plan(); return 0
+    if a.build:
+        return build()
+    if a.run:
+        return run()
+    rc = 0
+    if a.verdict:
+        rc |= verdict()
+    if a.plot:
+        rc |= plot()
+    if not (a.verdict or a.plot):
+        ap.print_help(); return 64
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,3 @@
+combo,np,l1_rho,l1_bits,n_local_rank0,decomposed
+first-hllc,4,2.45859770837039563e-3,0x3f64240d980c0dbd,4096,true
+muscl-mc-hllc,4,5.29208476667405938e-4,0x3f4157528cce8519,4096,true

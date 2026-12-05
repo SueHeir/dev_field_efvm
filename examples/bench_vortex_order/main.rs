@@ -272,6 +272,14 @@ impl Combo {
     }
 }
 
+/// Filename suffix for a set of combinations.
+fn combo_suffix(combos: &[Combo]) -> String {
+    let mut keys: Vec<&str> = combos.iter().map(|c| c.key()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    if keys.len() == 1 { keys[0].to_string() } else { "all".to_string() }
+}
+
 /// Build the periodic vortex app at `n × n` cells with the given combination.
 fn build_app(cfg: &Config, n: usize, combo: Combo, cfl: f64, periodic: bool) -> App {
     let v = cfg.vortex.clone();
@@ -640,17 +648,18 @@ fn gate_order(cfg: &Config, combos: &[Combo], out: &std::path::Path, max_secs: f
         }
     }
 
+    let suffix = combo_suffix(combos);
     write_csv(
         out,
         "order_levels",
-        combos,
+        &suffix,
         "combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2",
         &level_rows,
     );
     write_csv(
         out,
         "order_fit",
-        combos,
+        &suffix,
         "combo,metric,order,lsq_resid,monotone,band,status",
         &fit_rows,
     );
@@ -759,25 +768,24 @@ fn gate_longtime(
             if blew_up { 1.0 } else { 0.0 }
         ));
     }
-    let tag: Vec<Combo> = cases.iter().map(|c| c.0).collect();
+    // The resolution is part of the name: the same combination at 64², 128² and
+    // 256² is three independent jobs, and two of them must not write one file.
+    let mut tags: Vec<String> = cases.iter().map(|(c, n)| format!("{}-{n}", c.key())).collect();
+    tags.sort();
     write_csv(
         out,
         "longtime",
-        &tag,
+        &tags.join("_"),
         "combo,n,crossing,t,peak_vorticity,peak_density_deficit,mean_rho_s,min_rho,min_p,l1_rho",
         &rows,
     );
     ok
 }
 
-/// One CSV per invocation, named after the gate and the combinations it ran, so
+/// One CSV per invocation, named after the gate and the exact cases it ran, so
 /// concurrent fan-out jobs never clobber each other's output.
-fn write_csv(out: &std::path::Path, gate: &str, combos: &[Combo], header: &str, rows: &[String]) {
+fn write_csv(out: &std::path::Path, gate: &str, suffix: &str, header: &str, rows: &[String]) {
     std::fs::create_dir_all(out).expect("create results dir");
-    let mut keys: Vec<&str> = combos.iter().map(|c| c.key()).collect();
-    keys.sort_unstable();
-    keys.dedup();
-    let suffix = if keys.len() == 1 { keys[0].to_string() } else { "all".to_string() };
     let path = out.join(format!("{gate}_{suffix}.csv"));
     let mut text = String::from(header);
     text.push('\n');
@@ -830,18 +838,7 @@ fn ranks_case(cfg: &Config, combo: Combo) -> (f64, usize, bool) {
     (g_abs / g_vol, n_local, serial)
 }
 
-fn gate_ranks(cfg: &Config, out: &std::path::Path) -> bool {
-    // The comm backend is read off a throwaway app so this works identically
-    // with and without a real MPI backend compiled in.
-    let probe = build_app(cfg, 8, Combo::FirstHllc, cfg.ranks.cfl, false);
-    let (rank, size) = {
-        let comm = probe
-            .get_resource_ref::<CommResource>()
-            .expect("CommResource");
-        (comm.rank(), comm.size())
-    };
-    drop(probe);
-
+fn gate_ranks(cfg: &Config, out: &std::path::Path, rank: i32, size: i32) -> bool {
     if rank == 0 {
         println!("── Gate 3: MPI rank-count invariance at {}² ──", cfg.ranks.level);
         println!(
@@ -983,6 +980,11 @@ fn main() {
     cfg.order.levels.sort_unstable();
     cfg.longtime.levels.sort_unstable();
 
+    // `ranks` is the only gate that runs on more than one process; the others
+    // assert serial. Taking the identity once here keeps the MPI communicator
+    // out of every other code path.
+    let (rank, size) = if gate == "ranks" { comm_identity() } else { (0, 1) };
+
     let pass = match gate.as_str() {
         "order" => {
             let combos: Vec<Combo> = match combo_sel {
@@ -1003,12 +1005,29 @@ fn main() {
             };
             gate_longtime(&cfg, &cases, &out, max_secs)
         }
-        "ranks" => gate_ranks(&cfg, &out),
+        "ranks" => gate_ranks(&cfg, &out, rank, size),
         _ => usage(),
     };
 
-    println!("\n{gate}: {}", if pass { "PASS" } else { "FAIL / INCOMPLETE" });
+    // Under `mpirun` every rank reaches here; only rank 0 narrates, and MPI must
+    // be finalized explicitly or OpenMPI's prterun reports "exited without
+    // calling finalize" and turns a passing gate into a nonzero exit.
+    if rank == 0 {
+        println!("\n{gate}: {}", if pass { "PASS" } else { "FAIL / INCOMPLETE" });
+    }
+    grass_mpi::finalize_mpi();
     if !pass {
         std::process::exit(1);
     }
+}
+
+/// `(rank, size)` of this process. Read off a throwaway app carrying only
+/// FIELD's `CommPlugin`, so it is 0/1 in a serial build and the real MPI
+/// identity under `--features mpi_uniform` with no `#[cfg]` in this file.
+fn comm_identity() -> (i32, i32) {
+    let mut app = App::new();
+    app.add_plugins(field_core::CommPlugin);
+    app.prepare();
+    let comm = app.get_resource_ref::<CommResource>().expect("CommResource");
+    (comm.rank(), comm.size())
 }
