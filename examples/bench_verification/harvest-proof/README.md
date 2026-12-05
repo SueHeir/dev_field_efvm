@@ -36,7 +36,8 @@ repo.
 
 | file | what it is |
 |---|---|
-| `BEFORE-AFTER-2026-12-05.txt` | the comparator's output: 19 CSVs and 15 transcripts, all IDENTICAL, all exit codes identical |
+| `BEFORE-AFTER-2026-12-05.txt` | the comparator's output against the authoring base `3d62e40`: 19 CSVs and 15 transcripts, all IDENTICAL, all exit codes identical |
+| `POST-REBASE-d642334.txt` | the same comparison re-run against the rebased merge base `d642334` (which added `crates/cfd_steady`): 19 CSVs, 15 transcripts and both exit-code files, all IDENTICAL |
 | `compare_before_after.py` | the comparator. Diffs the `{:.17e}` CSVs, the stdout transcripts and the exit-code files |
 | `run_default_gates.sh` | builds and runs `freestream-uniform`, `conservation`, `conservation-control` |
 | `run_mpi_gates.sh` | builds with `mpi_backend` and runs `freestream-amr`, `vortex-ranks`, `p4est_multirank`, `restart_determinism` at np = 1, 2, 4 |

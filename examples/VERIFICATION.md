@@ -1203,6 +1203,14 @@ The only lines excluded from the transcript diff are cargo build chatter, the
 OpenMPI's `mca_btl_tcp_proc` interface-pairing warning, whose job id and rank
 interleave vary per run and which is present identically on both sides.
 
+**Re-verified after rebasing onto `main` tip `d642334`** (which added
+`crates/cfd_steady` and local time stepping). The whole comparison was re-run,
+base against branch, on the new merge base: 19 CSVs, 15 transcripts and both
+exit-code files, **all identical** — see
+[`harvest-proof/POST-REBASE-d642334.txt`](bench_verification/harvest-proof/POST-REBASE-d642334.txt).
+As a by-product, `main` moving `3d62e40` → `d642334` also left every number in
+these gates unchanged.
+
 Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
 elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
 `$HOME/.local/p4est-validation`), because the Mac minis have no p4est. The three
@@ -1236,7 +1244,8 @@ flake described under [Test-harness MPI thread safety](#test-harness-mpi-thread-
 again. It is **already live on `main`** and is not caused by this change:
 
 * [`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails on a pristine
-  `3d62e40` checkout with a byte-identical offender list — 22 ungated tests in
+  `3d62e40` checkout, and on the current `main` tip `d642334`, with an offender
+  list byte-identical to this branch's — 22 ungated tests in
   `crates/cfd_output/src/movie.rs` (6), `crates/cfd_output/src/residual.rs` (7)
   and `crates/cfd_solver/src/positivity.rs` (9). `positivity.rs` builds a real
   `App` with `FieldDefaultPlugins` in two of its tests and takes no
@@ -1260,7 +1269,14 @@ again. It is **already live on `main`** and is not caused by this change:
   `--test-threads=1`, 0 aborts in 12 runs each, 39/39 and 25/25 tests passing.
   Concurrency, not the collective, is the trigger — as the section above says.
 * A full `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend`
-  on elizabeth-hpc exits 0 when the flake does not bite.
+  on elizabeth-hpc exits 0 when the flake does not bite — 170 tests passed on
+  the rebased branch, alongside `cargo build --locked --workspace --all-targets`
+  (serial) and the same build with `mpi_backend`, both exit 0, and
+  `ci/assert-single-copy.py` clean. On `mini-2` (aarch64-apple-darwin) the
+  release workspace build and test suite exit 0 with 163 tests passed.
+
+A fleet goal (`cfd-efvm-mpi-thread-gate-green`) is already running against this
+same defect, so the followup below is a cross-reference rather than a new ask.
 
 Fixing `positivity.rs`, `movie.rs` and `residual.rs` is a separate change to
 code this goal did not touch and is recorded as a followup rather than done here.
