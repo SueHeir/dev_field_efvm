@@ -1,8 +1,9 @@
-# `cfd_diag` — where is the wave?
+# `cfd_diag` — where is the wave, and did it converge?
 
-Shock, contact and front **locators** for the CFD tier, with a measured error
-bar. CFD-specific, so this crate lives in `dev_field_efvm`; nothing in it is
-generic mesh-substrate machinery and none of it belongs in FIELD.
+Benchmark **diagnostics** for the CFD tier, each with a measured error bar or a
+stated noise floor. CFD-specific, so this crate lives in `dev_field_efvm`;
+nothing in it is generic mesh-substrate machinery and none of it belongs in
+FIELD.
 
 ```text
 1-D:  detect_features(xs, f, &ScaleJumpRule)      -> Vec<Feature>
@@ -10,6 +11,11 @@ generic mesh-substrate machinery and none of it belongs in FIELD.
       scan_front(rows, &FrontRule)                 -> Front { y, x }
 shape: fit_even_parabola / nose_protrusion
 noise: measure_subcell_noise / measure_front_noise -> the locator's own error bar
+
+ladder: restrict(fine, n_coarse)                   -> exact conservative block average
+        l1_error / frac_error                      -> one number per level
+        fitted_order(ns, errs) / log_log_slope      -> the observed exponent
+        screen_rungs(diffs, &RungScreen)            -> Fit | Stall | TooFewRungs
 ```
 
 ## Why it exists
@@ -25,6 +31,51 @@ four copies this crate replaces, and what each contributed:
 | `examples/bench_billig_standoff/main.rs` | `locate_gradient_max` (row-wise density-gradient maximum, parabolic sub-cell refinement), `search_x_max` (body-shadow + shoulder exclusion), `scan_shock_front`, `stagnation_standoff`, `nearest_row`, the `rough_cells`/`asym_cells` reductions | [`FrontRule::GradientMax`], [`SearchWindow::billig_blunt_body`], [`mesh::scan_structured_front`], [`mesh::blunt_body_standoff`], [`Front::nearest_row`], [`Front::roughness_cells`], [`Front::asymmetry_cells`] |
 | `examples/bench_carbuncle/cylinder_carbuncle.rs` | `front_of` (first half-jump crossing, with a solid-mask stop), `fit_parabola`, the off-nose-fit / on-nose-evaluate protrusion metric | [`FrontRule::HalfJumpCrossing`], [`fit_even_parabola`], [`nose_protrusion`] |
 | `examples/sod_shock_tube/main.rs` | nothing — it had no locator, and now it has one | uses [`detect_features`] and [`locate_front`] |
+
+## The convergence reduction, and why it is in this crate
+
+The second block above is the other half of the crate, added 2026-12-05 by goal
+`cfd-plugin-efvm-convergence-diag`. It has nothing to do with *where* a wave
+is, and it is here for two reasons: it is the same kind of object — a measuring
+instrument shipped with its own noise floor — and the benchmarks that call the
+locators are the benchmarks that fit the ladders. If that turns out to be the
+wrong call, splitting `convergence` into its own crate is a rename and a
+`Cargo.toml` entry, because it depends on nothing (`&[f64]` in, `f64` out).
+
+Five PROMOTE lines from four benchmarks named the same code under different
+names. The copies this module replaces:
+
+| source | what was harvested | now |
+|---|---|---|
+| `examples/bench_shu_osher/main.rs` (unlanded) + its `sweep.py` | `restrict`, `l1_error`, `fitted_order` | [`restrict`], [`l1_error`], [`fitted_order`] |
+| `examples/bench_blast_waves/main.rs` + its `sweep.py` | `block_average` (the same six lines as `restrict`), `frac_error`, `fitted_order` (a **verbatim** duplicate of `bench_shu_osher`'s) | [`restrict`], [`frac_error`], [`fitted_order`] |
+| `examples/bench_low_mach/main.rs` (unlanded) | `log_log_slope`, with its planted-exponent unit test | [`log_log_slope`] |
+| `examples/bench_stokes_first/sweep.py` | `screen_rungs` and `BAND_TIME_NOISE_FLOOR` / `BAND_TIME_RATIO_MIN` / `BAND_TIME_MIN_RUNGS` | [`screen_rungs`], [`NOISE_FLOOR`], [`RATIO_MIN`], [`MIN_RUNGS`] |
+| `examples/bench_cfl_consistency/sweep.py`, `examples/bench_riemann_suite/sweep.py` | two more `fitted_order` copies | [`fitted_order`] |
+
+Nine copies of one reduction, and that is exactly how the last row came to
+exist in only one of them. [`screen_rungs`] distinguishes **round-off
+saturation** — discard the rung and every finer one, because the step count
+only grows from there so a ladder cannot climb back off the floor — from a
+**genuine convergence stall above the floor**, which is a real defect and must
+FAIL the gate rather than be discarded. Its absence was the documented cause of
+`bench_stokes_first`'s gate-2 FAIL, and every other refinement ladder in this
+repository is exposed to the same defect today with no way to say so.
+
+There is a deliberate **Python mirror**, `examples/_sweeplib/convergence.py`,
+for the `sweep.py` drivers. The two are independent implementations of one
+written-down rule, because that independence *is* the cross-check
+`bench_shu_osher` ("independent Python recomputation agrees with the Rust
+gate") and `bench_stokes_first` rely on. What holds them to the same rule is
+that each ships the same three tests: a planted exponent, a saturated ladder
+that must be discarded, and a stalled ladder above the floor that must FAIL.
+
+**No benchmark is switched over yet**, and the evidence that a switch-over will
+be a no-op in the numbers is
+[`docs/migrations/verification-convergence-2026-12-05.md`](../../docs/migrations/verification-convergence-2026-12-05.md):
+49 committed numbers from all four benchmarks, re-derived from their committed
+records with the shared code, 0 moved. Re-run it with
+`python3 -I docs/migrations/rederive-convergence.py`.
 
 ## The two 2-D rules, reconciled but not merged
 
@@ -222,6 +273,21 @@ writing a fifth copy:
   graded or AMR mesh, and it will give a confidently wrong answer rather than an
   error if you pass it one. The future consumers above are all uniform-mesh
   cases; `bench_double_mach_reflection`'s AMR variant is not.
+* **`RATIO_MIN = 4.0` is `bench_stokes_first`'s number, not a constant of
+  nature.** It is `2²` — a factor-2 refinement at local order 2 — chosen because
+  2 is strictly outside that benchmark's `[2.70, 3.30]` band, so a rung can
+  survive the screen and still fail the gate. A ladder with a different
+  refinement factor, or a band reaching below order 2, **must re-derive its
+  own**; inheriting 4.0 into a `[1.70, 2.30]` band would discard rungs that are
+  passing. There is a test for that failure mode, but nothing can stop a caller
+  taking the default without thinking, so treat an inherited default with no
+  comment as a defect in review.
+* **The convergence reduction is proved against committed records, not against
+  a re-run.** It reproduces the digits in the repository given the inputs in the
+  repository. Whether the solver still *produces* those inputs is a different
+  question, and the one `examples/_sweeplib/provenance.py` exists for.
+  `bench_blast_waves` is the weakest case: it gitignores `out/`, so its `ε`
+  values could not be re-derived at all — only the orders fitted through them.
 * **No MPI.** These are rank-local diagnostics on a rank-local row. A front that
   crosses a rank boundary is seen by neither rank in full. Every benchmark that
   uses them today runs the diagnostic single-rank on a gathered state.
@@ -241,3 +307,12 @@ writing a fifth copy:
 [`nose_protrusion`]: crate::nose_protrusion
 [`mesh::scan_structured_front`]: crate::mesh::scan_structured_front
 [`mesh::blunt_body_standoff`]: crate::mesh::blunt_body_standoff
+[`restrict`]: crate::convergence::restrict
+[`l1_error`]: crate::convergence::l1_error
+[`frac_error`]: crate::convergence::frac_error
+[`fitted_order`]: crate::convergence::fitted_order
+[`log_log_slope`]: crate::convergence::log_log_slope
+[`screen_rungs`]: crate::convergence::screen_rungs
+[`NOISE_FLOOR`]: crate::convergence::NOISE_FLOOR
+[`RATIO_MIN`]: crate::convergence::RATIO_MIN
+[`MIN_RUNGS`]: crate::convergence::MIN_RUNGS

@@ -115,6 +115,12 @@ enum Scheme {
     Rusanov,
     Hllc,
     MusclHllc,
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006). Added by the
+    /// `cfd-efvm-ausm-plus-up-flux` goal: Kitamura, Shima, Nakamura & Roe
+    /// (AIAA J 48(4), 2010) place the AUSM family best and HLLE worst for
+    /// hypersonic wall heating, so this is the row that says whether the new
+    /// flux survives the shock-stability gate HLLC fails.
+    Ausm,
 }
 
 impl Scheme {
@@ -123,6 +129,7 @@ impl Scheme {
             "rusanov" => Scheme::Rusanov,
             "hllc" => Scheme::Hllc,
             "muscl_hllc" => Scheme::MusclHllc,
+            "ausm" => Scheme::Ausm,
             _ => return None,
         })
     }
@@ -131,6 +138,7 @@ impl Scheme {
             Scheme::Rusanov => "rusanov",
             Scheme::Hllc => "hllc",
             Scheme::MusclHllc => "muscl_hllc",
+            Scheme::Ausm => "ausm",
         }
     }
 }
@@ -313,6 +321,13 @@ fn main() {
         }
         Scheme::MusclHllc => {
             app.add_plugins(MusclPlugin::<UniformMesh>::hllc());
+        }
+        Scheme::Ausm => {
+            // Liou's cut-off Mach number is the free-stream Mach number. This
+            // case runs at M_inf = 10 or 20 and `M_0^2 = min(1, max(Mbar^2,
+            // M_co^2))`, so any M_inf >= 1 gives the same f_a = 1; passing 1.0
+            // is therefore exactly Liou's prescription here, not a shortcut.
+            app.add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up(1.0));
         }
     }
     app.add_plugins(IntegratorPlugin::rk3())

@@ -39,7 +39,7 @@
 # copies claiming FOUR and two, then "FIVE" one commit before the sixth
 # landed), which is why it is derived now. How many there are:
 #
-#     grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 8
+#     grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 9
 #
 # `tools/registry.py check`, which CI runs, re-derives that number and fails if
 # the line above disagrees with it, and fails if any flagged entry has no

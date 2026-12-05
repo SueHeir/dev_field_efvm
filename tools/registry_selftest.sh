@@ -93,11 +93,11 @@ nc "quoted literal left the write-up"     examples/bench_riemann_suite/bench.tom
 # the other half of the boundary: the reason has to travel with the entry, as
 # data run.sh can print, or run.sh has nothing to say about a gate it skipped.
 nc "manifest understates the skip count"  validation/manifest.toml \
-   's{validation/rows/\*\.toml \| wc -l   # -> 8}{validation/rows/*.toml | wc -l   # -> 7}' check
+   's{validation/rows/\*\.toml \| wc -l   # -> 9}{validation/rows/*.toml | wc -l   # -> 8}' check
 nc "run.sh understates the skip count"    validation/run.sh \
-   's{validation/rows/\*\.toml \| wc -l   # -> 8}{validation/rows/*.toml | wc -l   # -> 9}' check
+   's{validation/rows/\*\.toml \| wc -l   # -> 9}{validation/rows/*.toml | wc -l   # -> 11}' check
 nc "CONTRIBUTING understates the count"   CONTRIBUTING.md \
-   's{validation/rows/\*\.toml \| wc -l   # -> 8}{validation/rows/*.toml | wc -l   # -> 6}' check
+   's{validation/rows/\*\.toml \| wc -l   # -> 9}{validation/rows/*.toml | wc -l   # -> 6}' check
 nc "flagged entry loses its reason"       examples/bench_carbuncle/bench.toml \
    's{^run_by_run_sh_reason = """}{unread_run_by_run_sh_reason = """}m' check
 

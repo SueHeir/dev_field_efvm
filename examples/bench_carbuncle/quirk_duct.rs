@@ -95,7 +95,7 @@
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
 use cfd_eos::{Eos, IdealGas};
-use cfd_riemann::{Hllc, HllcTextbook, RiemannFlux, Rusanov};
+use cfd_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, Rusanov};
 use cfd_solver::{
     compute_slopes_system, flux_system, muscl_flux_system, CfdCorePlugin, IdealGasPlugin,
     IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig, SolverState,
@@ -651,6 +651,8 @@ enum Scheme {
     Hllc,
     HllcTextbook,
     MusclHllc,
+    /// AUSM+-up (Liou, *JCP* 214:137-170, 2006) — see the cylinder driver.
+    Ausm,
 }
 
 impl Scheme {
@@ -660,6 +662,7 @@ impl Scheme {
             "hllc" => Scheme::Hllc,
             "hllc_textbook" => Scheme::HllcTextbook,
             "muscl_hllc" => Scheme::MusclHllc,
+            "ausm" => Scheme::Ausm,
             _ => return None,
         })
     }
@@ -669,6 +672,7 @@ impl Scheme {
             Scheme::Hllc => "hllc",
             Scheme::HllcTextbook => "hllc_textbook",
             Scheme::MusclHllc => "muscl_hllc",
+            Scheme::Ausm => "ausm",
         }
     }
     fn flux(self) -> Arc<dyn RiemannFlux> {
@@ -676,6 +680,10 @@ impl Scheme {
             Scheme::Rusanov => Arc::new(RotatedFlux(Rusanov)),
             Scheme::Hllc | Scheme::MusclHllc => Arc::new(RotatedFlux(Hllc)),
             Scheme::HllcTextbook => Arc::new(RotatedFlux(HllcTextbook)),
+            // The post-shock inflow is supersonic (M_2 = 1.725), and
+            // `M_0^2 = min(1, max(Mbar^2, M_co^2))` clips at 1, so m_co = 1 is
+            // Liou's "cut-off = free-stream Mach number" for this case.
+            Scheme::Ausm => Arc::new(RotatedFlux(AusmPlusUp::with_cutoff_mach(1.0))),
         }
     }
 }

@@ -222,3 +222,21 @@ required-features = ["mpi_backend"]
 name = "bench_cfl_consistency"
 path = "examples/bench_cfl_consistency/main.rs"
 required-features = ["mpi_backend"]
+[[example]]
+# TWO targets in ONE directory, neither of them `main.rs`: the AUSM+-up
+# low-Mach vortex arm and the standoff/sub-cell arm are separate cases of one
+# benchmark, same shape as bench_carbuncle below-- so auto-discovery cannot
+# name either. A bench that wants no manifest edit puts ONE entry point in
+# `main.rs` and dispatches its cases from there; see CONTRIBUTING.md.
+name = "bench_ausm_low_mach_vortex"
+path = "examples/bench_ausm_plus_up/low_mach_vortex.rs"
+
+[[example]]
+name = "bench_ausm_standoff_subcell"
+path = "examples/bench_ausm_plus_up/standoff_subcell.rs"
+
+[[example]]
+# Entry point is `couette.rs`, not `main.rs` (the directory also holds
+# `common.rs`), so auto-discovery would find no target at all here.
+name = "bench_viscous_couette"
+path = "examples/bench_viscous_analytic/couette.rs"
