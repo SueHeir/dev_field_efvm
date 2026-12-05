@@ -33,3 +33,10 @@ mode = "full"
 kind = "cargo-example"
 command = "cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml"
 reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re=20; ghost-cell IBM marker-integrated drag vs Cd = 5.5795, plus steady-plateau and lift gates. Heavy (waits for the drag plateau) — full mode only."
+
+[[validation]]
+id = "billig_bowshock_standoff"
+mode = "full"
+kind = "python-sweep"
+command = "python3 examples/bench_billig_standoff/sweep.py"
+reference = "Billig (1967) cylinder bow-shock standoff correlation Delta/R = 0.386 exp(4.67/M^2) and its shock-shape hyperbola, at M = 3, 4, 6, 8, 10 and four grid resolutions (R/dx = 10..80). Gates the Richardson-extrapolated standoff against the correlation at +/-5% once four-grid convergence is demonstrated; reports WITHHELD for any Mach point that is unsteady or carbuncle-flagged. Evidence tier: Empirical-correlation; the primary paper is paywalled, so the pass band has NO primary-source justification (see the benchmark README's Provenance section). Not wired into run.sh: it is a 30-case sweep dispatched to the Mac minis via mac-run and its plots need $BENCH_PYTHON, so running it inline would starve the host."

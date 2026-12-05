@@ -2,6 +2,7 @@
 
 - [isentropic_vortex](isentropic_vortex/README.md)
 - [periodic_advected_pulse](periodic_advected_pulse/README.md)
+- [bench_billig_standoff](bench_billig_standoff/README.md) — Billig (1967) bow-shock standoff & shape, 2-D cylinder, M = 3–10, four grids (Empirical-correlation tier)
 - [cylinder_drag_validation](cylinder_drag_validation/README.md)
 - [sphere_drag_validation](sphere_drag_validation/README.md)
 - [sphere_drag_resolved](sphere_drag_resolved/README.md)
