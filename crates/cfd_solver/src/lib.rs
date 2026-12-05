@@ -77,13 +77,27 @@ pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 /// higher-order path ever needs this hook, the fix is a higher-order volume
 /// quadrature here, not a change at the call site.
 ///
-/// An earlier revision of this comment attributed the midpoint choice to Roy,
-/// Nelson, Smith & Ober, *Int. J. Numer. Meth. Fluids* **44**(6):599–620 (2004)
-/// §4.1 and quoted a sentence about "the control-volume centroid" from it. That
-/// sentence is **not in that paper** — checked against the full text — and the
-/// attribution has been withdrawn. The midpoint rule is this crate's own choice,
-/// defended on its own terms above. (Roy's codes are node-centred finite volume,
-/// so the question does not arise there in the same form.)
+/// The same choice is made, in the same words, by Roy, Nelson, Smith & Ober,
+/// *Int. J. Numer. Meth. Fluids* **44**(6):599–620 (2004) §4.1: "For a given
+/// control volume, the source terms were simply evaluated using the values at
+/// the control-volume centroid."
+///
+/// That citation has a history worth keeping, because it was withdrawn once in
+/// error. An audit searched a `pypdf` text extraction of the paper for the
+/// sentence as one contiguous string, did not find it, and concluded it was
+/// fabricated — so a correct citation was deleted from this comment and from
+/// `examples/bench_mms_order/README.md`. It is a false negative: the sentence
+/// straddles a page break in the original, so the extracted text interleaves a
+/// copyright line, a running head and a figure caption between "the source
+/// terms were" and "simply evaluated using the values at the control-volume
+/// centroid". Re-checked by searching whitespace- and punctuation-normalized
+/// fragments, both halves are present, adjacent, and inside §4.1. Roy is also
+/// doing a control-volume evaluation, not a node-centred one — the withdrawal
+/// note claimed otherwise, and his own sentence opens "For a given control
+/// volume".
+///
+/// The midpoint rule would stand on the reasoning above without the citation;
+/// the citation is restored because it is real.
 pub struct VolumetricSource(pub Arc<dyn Fn(Vec3, f64) -> ConsVar + Send + Sync>);
 
 impl VolumetricSource {

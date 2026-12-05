@@ -277,15 +277,36 @@ the cell average, accurate to O(h²). So it caps anything wired through this hoo
 at 2nd order — exactly the formal order under test, and a fact the band section
 accounts for.
 
-> **Withdrawn citation.** An earlier revision of this paragraph, and of the
-> `VolumetricSource` doc comment in `cfd_solver`, attributed this choice to Roy
-> §4.1 and quoted *"the source terms were simply evaluated using the values at
-> the control-volume centroid"*. **That sentence is not in Roy's paper.** It was
-> caught by fetching the full text and searching it (see "Citation audit"
-> below); the paper says nothing about how its source terms are integrated over
-> a control volume, and its codes are node-centred, so the question does not
-> arise there in this form. The midpoint rule is this benchmark's own choice and
-> is defended on its own terms, not on Roy's authority.
+Roy makes the same choice in the same words (§4.1): *"For a given control
+volume, the source terms were simply evaluated using the values at the
+control-volume centroid."*
+
+> **A withdrawn citation, itself withdrawn.** An earlier revision of this
+> paragraph quoted exactly that sentence. The citation audit below then reported
+> it **not in the paper** and deleted it from here and from the
+> `VolumetricSource` doc comment in `cfd_solver`, as a fabrication.
+>
+> **The audit was wrong, and the citation is restored.** It searched a `pypdf`
+> extraction for the sentence as one contiguous string. The sentence straddles a
+> page break in the original, so the extracted text runs
+> `... the source terms were` **`[copyright line] [p. 610 running head] [Figure 5
+> caption]`** `simply evaluated using the values at the control-volume
+> centroid.` No contiguous match exists, and the sentence is nonetheless Roy's,
+> verbatim, inside §4.1 — which was also the section number originally cited.
+> The withdrawal note further claimed Roy's codes are node-centred so the
+> question "does not arise there in this form"; his sentence opens *"For a given
+> control volume"*, so it does.
+>
+> The lesson is about the audit method, not this sentence: **a whole-sentence
+> search over naive PDF text extraction produces false accusations of
+> fabrication.** Page furniture interleaves across breaks, and this paper's
+> extraction also renders ligatures as glyph names (`in/FFnitely`,
+> `di/VTerentiable`, `su/SOciently`), so four of the five quotations audited
+> below fail a literal search while being verbatim correct. The audit table now
+> records the normalized-fragment method that resolves them.
+
+The midpoint rule would stand on the reasoning above with no citation at all;
+the citation is kept because it is real.
 
 ### How the solution is advanced
 
@@ -912,14 +933,38 @@ copyrighted, Wiley 2004); what is recorded here is the result of searching it.
 | μ = 10 balances convection and diffusion, "the possibility of a 'false positive' on the order of accuracy test is minimized" | **CONFIRMED verbatim** (§4.2) |
 | residual driven down ~13 orders of magnitude | **CONFIRMED** — "the steady-state residuals were reduced by at least 13 orders of magnitude from their initial levels" (the Premo code, double precision; the Wind code got 6, in single precision) |
 | conclusions exclude variable transport properties and non-uniform meshes | **CONFIRMED** — the conclusions name "variable transport properties μ and k", and §4 states "since only uniform Cartesian meshes are examined, the codes cannot be said to be verified for arbitrary meshes" |
-| *"the source terms were simply evaluated using the values at the control-volume centroid"*, §4.1 | **NOT IN THE PAPER — WITHDRAWN.** No such sentence; the paper says nothing about the quadrature used for its source terms, and the words "quadrature", "cell-average" and "centroid" (in that sense) do not appear. It had been quoted in this README *and* in the `VolumetricSource` doc comment in `cfd_solver`, i.e. in shipped crate documentation. Both are corrected. |
+| *"the source terms were simply evaluated using the values at the control-volume centroid"*, §4.1 | **CONFIRMED verbatim (§4.1) — this row previously read "NOT IN THE PAPER — WITHDRAWN", and that was a FALSE NEGATIVE.** The sentence straddles a page break, so the `pypdf` extraction interleaves a copyright line, the p. 610 running head and the Figure 5 caption between "the source terms were" and "simply evaluated using the values at the control-volume centroid". A contiguous-string search therefore misses it. Both halves are present, adjacent and within §4.1. Roy's sentence also opens *"For a given control volume"*, so the claim in the old withdrawal note that his codes are node-centred and the question "does not arise" is wrong too. Citation restored here and in `cfd_solver`. |
 | "the manufactured solution *need not be physical*", attributed to Roy | **NOT HIS WORDING — WITHDRAWN.** His §3.2 says the form "is somewhat arbitrary, it should be chosen to be smooth, infinitely differentiable and realizable". The gloss is a fair description of MMS in general but is no longer presented as a quotation or as his guidance. |
 
-Two of roughly twenty citations were wrong, and the one that mattered most was
-in a crate doc comment rather than in a benchmark write-up — which is the
-argument for doing this at all. The remaining eighteen are now checkable: the
-`curl` command above reproduces the source, and every verdict in the table is a
-string search away.
+**How to search this PDF, because the first audit got it wrong.** A literal
+search of the `pypdf` output is unreliable and produced one false accusation of
+fabrication (the row above). Two extraction artefacts cause it:
+
+1. **Page furniture interleaves.** Any sentence crossing a page break has a
+   copyright line, a running head and sometimes a figure caption spliced into
+   the middle of it.
+2. **Ligatures become glyph names.** `infinitely` extracts as `in/FFnitely`,
+   `differentiable` as `di/VTerentiable`, `sufficiently` as `su/SOciently`,
+   `verified` as `veri/FFed`. Every quotation containing *ff*, *fi* or *ffi*
+   fails a literal search while being verbatim correct.
+
+So search normalized fragments, not whole sentences:
+
+```bash
+python3 -I -c '
+import re,sys
+t=open(sys.argv[1]).read()
+norm=lambda s: re.sub(r"[^a-z0-9]","",s.lower())
+print("FOUND" if norm(sys.argv[2]) in norm(t) else "MISS")' roy.txt "exercise all terms"
+```
+
+**Audit status after the re-check: one of roughly twenty citations is wrong, not
+two.** The survivor is the *"need not be physical"* gloss, which is genuinely
+not Roy's wording and stays withdrawn — his §3.2 asks for a *realizable*
+solution, which is close to the opposite. The centroid citation was correct all
+along and is restored. Every other verdict in the table was re-confirmed by
+normalized-fragment search against a freshly fetched copy of the PDF
+(`curl` command above; 22 pages, 46 942 extracted characters).
 
 ## Weaknesses — what this does **not** verify
 
