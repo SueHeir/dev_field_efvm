@@ -333,19 +333,24 @@ curve, which has no such freedom, rises monotonically from zero throughout.
 
 ### Gate 3 — first-order is rank-invariant to a reduction-order tolerance; **MUSCL is not**
 
-**Gate 3: L1 density error at 128^2 vs rank count**
+**Gate 3: L1 density error at 128² vs rank count**
 
-| combination | np=1 | np=2 | np=4 | np=8 | max rel dev | bitwise | verdict |
-|---|---|---|---|---|---|---|---|
-| `first-hllc` | 2.4585977084e-03 | 2.4585977084e-03 | 2.4585977084e-03 | 2.4585977084e-03 | 5.115e-15 | False | **PASS** |
-| `muscl-mc-hllc` | 8.4542627574e-05 | 4.1084366192e-04 | 5.2920847667e-04 | 6.1854890487e-04 | 6.316e+00 | False | **FAIL** |
+| combination | np | L1(rho), 17 digits | IEEE-754 bits | rel. dev. from np=1 |
+|---|---|---|---|---|
+| `first-hllc` | 1 | 2.45859770837039433e-03 | `0x3f64240d980c0dba` | 0.000e+00 |
+| `first-hllc` | 2 | 2.45859770837038175e-03 | `0x3f64240d980c0d9d` | 5.115e-15 |
+| `first-hllc` | 4 | 2.45859770837039563e-03 | `0x3f64240d980c0dbd` | 5.292e-16 |
+| `first-hllc` | 8 | 2.45859770837038782e-03 | `0x3f64240d980c0dab` | 2.646e-15 |
+| `muscl-mc-hllc` | 1 | 8.45426275743978628e-05 | `0x3f16298f483e3ec6` | 0.000e+00 |
+| `muscl-mc-hllc` | 2 | 4.10843661915940119e-04 | `0x3f3aecd017798287` | 3.860e+00 |
+| `muscl-mc-hllc` | 4 | 5.29208476667405938e-04 | `0x3f4157528cce8519` | 5.260e+00 |
+| `muscl-mc-hllc` | 8 | 6.18548904866183190e-04 | `0x3f4444c3a89fce2b` | 6.316e+00 |
 
-`first-hllc` IEEE-754 bit patterns: np=1 `0x3f64240d980c0dba`, np=2 `0x3f64240d980c0d9d`, np=4 `0x3f64240d980c0dbd`, np=8 `0x3f64240d980c0dab`  
-`muscl-mc-hllc` IEEE-754 bit patterns: np=1 `0x3f16298f483e3ec6`, np=2 `0x3f3aecd017798287`, np=4 `0x3f4157528cce8519`, np=8 `0x3f4444c3a89fce2b`
+Band: max relative deviation ≤ 1e-12. `first-hllc` **PASS** (5.115e-15, not bitwise — the four bit patterns differ). `muscl-mc-hllc` **FAIL** (6.316, i.e. 7.3× the serial error at 8 ranks).
 
 **First-order HLLC: PASS, and explicitly *not* bitwise.** The four rank counts
 agree to a maximum relative deviation of **5.115e-15** — about 23 ULP at this
-magnitude, three orders inside the declared 1e-12 band — but the four IEEE-754
+magnitude, and more than two orders inside the declared 1e-12 band — but the four IEEE-754
 bit patterns differ, in the last two or three mantissa bits. The cause is the
 reduction and nothing else: the global L1 is a sum of per-rank partial sums,
 floating-point addition is not associative, and the partition sets the summation

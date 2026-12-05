@@ -57,7 +57,7 @@ FEATURES = "--features mpi_uniform"
 # (tag, gate args, wall-clock cap in seconds). Longest first: mac-run hands out
 # slots in request order, so the 256^2 long-time run must ask first.
 CASES: list[tuple[str, str, int]] = [
-    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 4800),
+    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 3300),
     ("g1-musclmchllc", f"order {CFG} --combo muscl-mc-hllc", 2700),
     ("g1-musclmcrus", f"order {CFG} --combo muscl-mc-rusanov", 2700),
     ("g1-musclminmod", f"order {CFG} --combo muscl-minmod-hllc", 2700),
