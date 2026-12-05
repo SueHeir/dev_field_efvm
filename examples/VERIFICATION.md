@@ -1385,3 +1385,129 @@ on this branch alike, so there is nothing left here to fix or to follow up:
 `positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
 records is a defect that was real while it was being measured, together with
 the measurement, rather than a standing complaint.
+
+---
+
+## Rank-count invariance of the viscous operator
+
+Added 2026-12-05 by `cfd-efvm-viscous-tangential-gradient-halo`. Appended at the
+end of this file rather than inserted beside
+[MPI rank-count invariance of the isentropic vortex](#mpi-rank-count-invariance-of-the-isentropic-vortex),
+which is its natural sibling, so this addition cannot collide with a concurrent
+edit. Benchmark: [`bench_viscous_ranks/`](bench_viscous_ranks/); numbers in full
+in [`bench_viscous_ranks/RESULTS.md`](bench_viscous_ranks/RESULTS.md); registry
+row in [`VALIDATION.md`](VALIDATION.md).
+
+### The defect this gate exists for
+
+The vortex gate above is **inviscid**. It says nothing about `assemble_viscous`,
+and the viscous operator had a decomposition-dependence of its own, recorded by
+the viscous-energy worker against its own change rather than found later:
+
+`viscous_face_flux` takes the **normal** column of the face velocity gradient
+from the two-point difference across the face, and the **tangential** columns
+from the mean of the two adjacent cells' *centred* gradients. A ghost cell had
+no centred gradient — forming one locally needs its tangential neighbours, which
+are corner/edge ghosts that FIELD's axis-face-only halo cannot deliver — so a
+face with a ghost on either side fell back to a **one-sided** tangential
+gradient. At a *physical* boundary that is decomposition-independent and stays.
+At a *subdomain* boundary it is not: the same face takes a two-sided average in
+a serial run. The tangential stress therefore differed by `O(h)` between rank
+layouts, at every subdomain boundary.
+
+### The fix, and why it needed no FIELD change
+
+The gradient **tensor** is exchanged instead of being re-formed locally.
+`ViscousGradients` is a 10-f64/cell `FieldData` store that
+`viscous_gradient_system` fills for owned fluid cells and moves over the six
+axis-face slabs FIELD already has, in `PreFlux` — after the BC ghosts are
+filled, before the sweep reads them. A ghost across a subdomain boundary then
+carries exactly the centred gradient its owner computed, and the face takes the
+same two-sided average a serial run takes. **No 26-neighbour halo and no change
+to `field_core`.**
+
+### Case, and why this case
+
+3-D Taylor–Green in a slip-wall box, `32³` cells on `[0,1]³`, `Re = 100`,
+constant `μ = 1e-3`:
+
+    u = ( U sin kx cos ky cos kz, −U cos kx sin ky cos kz, W sin kx sin ky sin kz ),  k = π
+
+Two properties are load-bearing, and both are *measured* by the runs rather than
+assumed:
+
+* **The tangential gradient must vary across the face.** A field varying along
+  one axis only (a plain shear layer) gives the two cells either side of a seam
+  **bit-equal** tangential gradients, so averaging one with the other changes
+  nothing and a bitwise gate would pass with the defect fully intact. The runs
+  report `max_tangential_grad_jump`, the largest disagreement between the two
+  sides of a seam face about a tangential component, and fail a precondition if
+  it is zero. Measured: **`3.070652e-02`**.
+* **Dyadic cell centres.** `32³` on `[0,1]³` means every cell centre is exactly
+  representable, which is what makes a *bitwise* claim about a decomposed run
+  meaningful rather than lucky.
+
+### Bands, declared before the first run
+
+All three are literals at the top of `examples/bench_viscous_ranks/main.rs`,
+committed before the ladder ran:
+
+| gate | quantity | band | direction |
+|---|---|---|---|
+| 1 | max \|Δ(owned-cell viscous RHS)\| vs 1 rank | `0.0` | `≤`, i.e. **bitwise** |
+| 2 | the same with `--no-grad-halo` | `1e-6` | `>` — it must **disagree** |
+| 3 | evolved state after 200 viscous SSP-RK3 steps | `1e-11` relative | `≤` |
+
+Gate 3 is banded and not bitwise for a reason that is not the gradient: the
+inviscid `flux_system` reassociates a cell's face contributions when the layout
+changes, so a 200-step trajectory cannot be bit-equal across layouts even with
+an exact viscous operator.
+
+### Result — PASS, on elizabeth-hpc, at 1 / 2 / 4 / 8 ranks
+
+| ranks | grid | ghosts (= gradient tensors) received | gate 1 max \|Δ\| | bit-identical components | gate 2 `--no-grad-halo` | gate 3 max rel. |
+|---|---|---|---|---|---|---|
+| 1 | `[1,1,1]` | 0 | reference | — | reference | reference |
+| 2 | `[2,1,1]` | 4 096 | **`0.000000e+00`** | 100 % (163 840/163 840) | `3.275362e-04` | `1.771989e-14` |
+| 4 | `[2,2,1]` | 8 192 | **`0.000000e+00`** | 100 % | `3.275362e-04` | `1.983057e-14` |
+| 8 | `[2,2,2]` | 12 288 | **`0.000000e+00`** | 100 % | `3.275362e-04` | `2.002692e-14` |
+
+At 8 ranks all three axes carry a seam, so all three face orientations are
+exercised. **Gate 2 is what makes gate 1 mean something:** suppressing *only*
+the gradient exchange, on otherwise identical inputs, moves the same comparison
+nine orders of magnitude — an `O(h)` truncation amount, not round-off. The
+exchange removes that error *exactly* rather than merely reducing it.
+
+### One correction, made after seeing a FAIL
+
+Gate 3's first metric normalised each cell's deviation by that cell's **local**
+reference value. The Taylor–Green field crosses zero on whole planes, so a
+`3.7e-16` absolute difference at a cell where `rho_u = -4.66e-8` read as a
+`4e-9` "relative" deviation and blew the band — the same trap
+`bench_verification`'s `max_rel_drift` already documents. **The `1e-11` band was
+not changed.** The ill-posed normalisation was, to the field-scale convention
+the band was derived for, and the local-normalised figure is still reported as
+an **ungated diagnostic** (`1.9e-9` / `3.8e-9` / `2.7e-9`) beside the raw
+absolute deviation (`≤ 3.6e-15`). Gate 1, the gate the benchmark exists for,
+passed bitwise before any of that. `RESULTS.md` records the whole sequence.
+
+### Where this one is weak
+
+* **Uniform spacing only.** A mesh **graded along a decomposed axis** is
+  untested and is the case most likely to still fail — not through the gradient
+  halo but because `field_core::UniformMesh` extrapolates ghost cell-centre
+  coordinates from the **local** first-cell width (`interior_edges[0] - d_left`),
+  which reproduces the true neighbour centre exactly on a uniform dyadic grid
+  and would not on a graded one, while `assemble_viscous` reads those coordinates
+  for `h_lo`, `h_hi` and the gradient span. Pre-existing and substrate-level;
+  reported as a follow-up, not patched from here.
+* **No immersed boundary.** The `SolidMask` path at a seam is uncovered.
+* **First-order inviscid flux only.** MUSCL is excluded deliberately: its
+  limiter has its own known rank-boundary weakness (see
+  [MPI rank-count invariance of the isentropic vortex](#mpi-rank-count-invariance-of-the-isentropic-vortex)),
+  and mixing the two would make a failure unattributable.
+* **Eight ranks on one node.** This is decomposition invariance, not scaling.
+* **Layout-independent is not correct.** These gates say nothing about whether
+  the viscous operator is *right*. That is carried by the eleven
+  `cfd_solver::viscous_tests` unit tests and
+  `crates/cfd_solver/tests/poiseuille_channel_validation.rs`.
