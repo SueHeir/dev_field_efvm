@@ -75,6 +75,26 @@ pinned by `crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs` and
 requires a fitted order of at least 1.8. The runnable TOML example is
 `examples/isentropic_vortex/config.toml`.
 
+**Blasius flat-plate boundary layer (developing wall layer).** Low-Mach laminar
+flow over a flat plate with constant `mu`, compared against the Blasius similarity
+solution at five `Re_x` stations spanning a decade (`1e4` to `1e5`), on a
+four-level mesh-refinement ladder. The reference is an **independently written
+ODE-shooting integrator** (`examples/bench_blasius_plate/blasius_reference.py`,
+cross-checked against the published `f''(0) = 0.33205733621519630` and
+`beta = 1.7207876575205`), not a refined-grid self-comparison. The case gates the
+`u/u_e` similarity profile, `C_f sqrt(Re_x)` against `2 f''(0) = 0.664115`, the
+`delta*` and `theta` coefficients, `delta_99` against `eta_99 = 4.90999`, far-field
+drift, and a steady plateau, with a wrong-viscosity negative control. **It
+currently records FAIL**, on one of seven gates at one of five stations (momentum
+thickness 5.16 % against a 5.0 % band at the lowest `Re_x`, next to the singular
+leading edge); skin friction is within 1.09 % and the profile within 0.8 % across
+the decade. The FAIL is recorded rather than tuned away - see that case's README
+for the convergence evidence and the three ways to settle it. This is the
+**only** gate on the *developing* boundary layer: the plane-Poiseuille gate below
+is fully developed and `x`-invariant, so it never tests streamwise
+convection-diffusion balance or the no-slip wall under inflow. The case lives in
+`examples/bench_blasius_plate/` with its README, `config.toml` and `sweep.py`.
+
 **Immersed-boundary cylinder drag.** The ghost-cell IBM runs the Schaefer-Turek
 DFG 2D-1 flow-around-a-cylinder benchmark at `Re = 20`, using the marker-integrated
 drag coefficient against `Cd = 5.5795`. The case gates on drag accuracy, a flat
@@ -82,11 +102,16 @@ steady plateau, and lift. The case lives in
 `examples/cylinder_drag_validation/` with the declarative input
 `examples/cylinder_drag_validation/config.toml`.
 
-Both cases are intentionally narrow. The vortex is a smooth manufactured-style
-Euler check, not a turbulence or shock validation. The cylinder is one steady,
-low-Re, 2-D immersed-boundary drag check with a first-order staircase/ghost-cell
-geometry error; it does not prove moving-body FSI, high-Re shedding, wall-modeling,
-or general industrial IBM accuracy.
+All of these cases are intentionally narrow. The vortex is a smooth
+manufactured-style Euler check, not a turbulence or shock validation. The cylinder
+is one steady, low-Re, 2-D immersed-boundary drag check with a first-order
+staircase/ghost-cell geometry error; it does not prove moving-body FSI, high-Re
+shedding, wall-modeling, or general industrial IBM accuracy. The flat plate is
+laminar, 2-D, steady, adiabatic and zero-pressure-gradient, run in a compressible
+solver against an incompressible reference; it gates the viscous *momentum* path
+and explicitly **not** the viscous energy budget (`cfd_solver::viscous_system`
+omits the dissipation term), so it is not clearance for any heat-transfer target.
+Each case's README states its own limits.
 
 ## How To Run The Checks
 
@@ -96,12 +121,15 @@ From this repo, with the sibling `grass`, `field`, and `soil` checkouts present:
 source ~/projects/.build-env
 cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture
 cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture
+cargo run --release -p dev_field_efvm --bin bench_blasius_plate -- \
+  examples/bench_blasius_plate/config.toml
 cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
   examples/cylinder_drag_validation/config.toml
 ```
 
-The cylinder case is intentionally heavier than a unit test because it waits for
-the drag to plateau; a transient pass-through value is not accepted as validation.
+The cylinder and flat-plate cases are intentionally heavier than a unit test
+because they wait for a plateau; a transient pass-through value is not accepted as
+validation. Both are `full`-mode gates in `validation/run.sh`.
 
 ### What CI gates
 
@@ -145,6 +173,13 @@ pass needs nothing beyond OpenMPI and covers the whole workspace on macOS too.
   story above is the uniform FIELD path.
 - The current validated IBM drag story is a stationary analytic cylinder at one
   steady Reynolds number, not a complete FSI solver.
+- `cfd_boundary` has **no isothermal-wall boundary condition**: `NoSlipWall` keeps
+  density and total energy, i.e. it is adiabatic. There is no way to prescribe a
+  wall temperature and therefore no way to measure a wall heat flux, so no
+  heat-transfer case (Fay-Riddell stagnation-point heat flux included) can be
+  validated yet. The viscous energy equation also omits the dissipation term
+  `tau:grad u`. See the FOLLOWUP section of
+  `examples/bench_blasius_plate/README.md`.
 - DEM-CFD and SPH-CFD seams live in dedicated `dev_couple_*` repositories.
 - Most examples are written to expose the mechanism plainly. Expect to read and
   change Rust, not only edit input files.
