@@ -74,11 +74,19 @@ COMMANDS = [
 ]
 
 
+# One cap for every case. `hllc_n800` needs it (10875 steps), and two earlier
+# attempts at this sweep lost cases to caps of 600 s and 2400 s; a cap that is
+# generous for the short cases costs nothing, because a case that finishes early
+# simply exits. `timed_out` in each JSON records whether the cap was reached.
+MAX_SECS = 3600
+
+
 def print_commands() -> None:
     for label, flags in COMMANDS:
         print(
             f"cargo run --release --bin bench_sedov_blast -- --label {label} "
-            f"{flags} --max-secs 900 --out examples/bench_sedov_blast/out/{label}.json"
+            f"{flags} --max-secs {MAX_SECS} "
+            f"--out examples/bench_sedov_blast/out/{label}.json"
         )
 
 

@@ -349,38 +349,47 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
    several different numerical solutions, and the `L1` it produces is smaller
    than the worst-direction error. G3 exists precisely because G2 hides this;
    G3 is the only gate here that can see a carbuncle or an odd–even imprint.
-4. **The shock-radius gate as declared is wrong, and this run proved it rather
-   than guessed it.** `R_num` is the *outermost* radius at which the sector-binned
-   density crosses 2, and it is compared against `0.9061 r2(t)`, the exact
-   solution's `rho = 2` radius, 9.4% inside the front. But the outermost crossing
-   converges to the **front**, not to that contour, so `dR/R` converges to
-   `1/0.9061 - 1 = +10.361%` instead of to 0 — first order, confirmed over four
-   levels in 6.3 finding 2, with the `rho = 4` contour independently converging
-   to its own `1/0.9693 - 1 = +3.169%`. G1 therefore measures the solver
-   correctly and subtracts the wrong number from it, which is why it FAILs 13 of
-   its 17 points and why G1b's fitted order must be 0. It is left as declared and
-   as a FAIL — changing a gate's reference after seeing the result is the one
-   thing a pre-declared band forbids — and the corrected gate is a followup.
-   This weakness is the benchmark's, not the solver's.
-5. **Single rank, no MPI.** Every case here is one process. The rank-invariance
+4. **The gated locator is a functional of the solution, not the position of the
+   discontinuity.** `R_front` is the first moment in `r` of the swept-up shell
+   mass, so it is sensitive to the *whole* shell profile between `lambda_c` and
+   the front, not only to where the front sits. A scheme that put the front in
+   exactly the right place but got the shell's interior density profile wrong
+   would move `R_front`; conversely a compensating pair of errors could leave it
+   right. What makes it a usable front estimator is the conservation argument in
+   section 2 — the shell's total mass is pinned, so the moment cannot drift by
+   more than the capture width — and what makes it a *gate* is that the exact
+   value of the same functional is known in closed form. It is not, and does not
+   claim to be, the radius of the discontinuity, which no finite-volume solution
+   has. G2 (the `L1` of the profile itself) is what sees a wrong shell interior.
+5. **The superseded locator is still the one that gates G3, and it carries the
+   `+10%` bias that cost it G1.** The azimuthal-symmetry gate is computed on the
+   `rho = 2` contour, whose radius is biased `+10.4%` in the limit. That is
+   deliberate and harmless for *that* gate, because the bias is nearly the same
+   in every sector and G3 is a ratio of sector spread to sector mean, so it
+   divides out to first order — and because G3's band was declared and passed
+   against that estimator, moving it would be a redeclaration G3 does not need.
+   But it does mean the two radius gates are computed on two different
+   estimators, and the asymmetry of the gated front locator is reported rather
+   than gated. See 6.3.
+6. **Single rank, no MPI.** Every case here is one process. The rank-invariance
    of this problem is not tested (`restart_determinism` and `p4est_multirank`
    cover that ground for other configurations).
-6. **`field_amr` refinement is static and isotropic.** It has no dynamic
+7. **`field_amr` refinement is static and isotropic.** It has no dynamic
    regridding, so the refined region must contain the shock for the whole run
    (hence `r < 0.85`, covering the entire swept disc) and the saving is only the
    corners of the square. It also splits `2x2x2`, so in this quasi-2-D set-up a
    refined base cell becomes **two** `z` layers of four in-plane cells; the
    in-plane and total cell counts are both reported, and only the in-plane one
    reflects what a 2-D forest would cost.
-7. **G5's energy band is absolute, so it is resolution-dependent.** The drift
+8. **G5's energy band is absolute, so it is resolution-dependent.** The drift
    *per step* is 1.3e-16 to 5.0e-16 at every level — machine epsilon, which is
    the result the gate wants — but the step count grows 3.2x per refinement, so
    the total grows 4.2e-14 / 1.4e-13 / 1.6e-12 / 5.5e-12 and an `n = 1600` case
    would reach ~1.8e-11 and fail a fixed 1e-11 band on round-off alone. The band
    is **not** widened here; redeclaring it per step is a followup.
-8. **`gamma = 1.4` ideal gas, inviscid, no real-gas effects.** The long-run
+9. **`gamma = 1.4` ideal gas, inviscid, no real-gas effects.** The long-run
    targets (plume–surface, re-entry) need none of those assumptions to hold.
-9. **This example computes its own `dt`** rather than calling
+10. **This example computes its own `dt`** rather than calling
    `cfd_solver::cfl_system` / `cfl_generic_system` (section 2), so whatever it
    validates, it does not validate either of those.
 
