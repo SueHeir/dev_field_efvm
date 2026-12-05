@@ -271,7 +271,10 @@ struct DiagCfg {
     /// locator over a synthetic front that has this case's own measured
     /// thickness and geometry and is smooth by construction
     /// ([`derive_quantisation_floor`]). The tolerance is
-    /// `margin * quant_rough_cells + geom_rough_cells`.
+    /// `margin * quant_rough_cells` and nothing else: the measured floor is the
+    /// same reduction run over the smooth synthetic front, so it ALREADY
+    /// contains the reference curve's own curvature term `geom_rough_cells`,
+    /// and adding that term again would widen the tolerance for nothing.
     carbuncle_rough_margin: f64,
     carbuncle_asym_tol: f64,
 }
@@ -590,7 +593,13 @@ fn eval_even_quartic(c: &[f64; 3], y: f64) -> f64 {
 ///    curvature term, `geom_rough_cells`. What it actually returns is
 ///    `quant_rough_cells`, and the difference is the locator's quantisation.
 ///
-/// The flag threshold is then `margin · quant_rough_cells + geom_rough_cells`.
+/// The flag threshold is then `margin · quant_rough_cells`, with **no**
+/// geometry term added: `quant_rough_cells` is the full reduction evaluated on
+/// the smooth synthetic front, so the quartic's own curvature contribution is
+/// already inside it. `geom_rough_cells` is reported separately as the evidence
+/// that this geometric part of the floor is the small part — it is the whole of
+/// what the superseded *estimate* accounted for, and it is 4-6x smaller than
+/// the measured floor.
 struct QuantFloor {
     /// rows that contributed to the floor
     n_rows: usize,
