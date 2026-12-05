@@ -1,0 +1,604 @@
+#!/usr/bin/env python3
+"""`bench_ausm_plus_up` sweep driver — AUSM+-up against HLLC on the same grids.
+
+Four explicit stages, same shape as `examples/bench_carbuncle/sweep.py` (and for
+the same reason: that benchmark's predecessor died of wall clock with one
+in-process matrix and reported nothing, so every case here is its own process
+with its own JSON pulled the moment it finishes).
+
+    sweep.py --plan      # print the case matrix and exit; no compute
+    sweep.py --build     # cargo build --release, once per Mac host
+    sweep.py --run       # launch every case concurrently, split across the Macs
+    sweep.py --plot      # regenerate plots/, the README table, and the verdicts
+
+The matrix has three arms, all of them running AUSM+-up and HLLC through the
+*same* driver, on the *same* grids, in the *same* build:
+
+  (A) low-Mach vortex  : the new stationary-vortex driver, 3 fluxes x 3 Mach
+                         x 3 grids. Gated on L1/L2/L3 (see the README).
+  (B) carbuncle        : `bench_carbuncle`'s own two drivers with `--flux ausm`
+                         and `--flux hllc`, i.e. the merged carbuncle gate's
+                         Quirk duct + hypersonic cylinder, bands untouched.
+  (C) Billig standoff  : not a separate run. The cylinder driver already
+                         reports the shock standoff against Billig (1967) for
+                         every case, so arm (B)'s cylinder JSONs carry it and
+                         `--plot` tabulates it.
+
+Arm (B) writes its JSON into *this* bench's `out/json/`, never into
+`examples/bench_carbuncle/out/json/`: that directory is the carbuncle gate's own
+committed evidence and this benchmark does not touch it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+REL = "examples/bench_ausm_plus_up"
+JSON_DIR = HERE / "out" / "json"
+LOG_DIR = HERE / "out" / "log"
+PLOT_DIR = HERE / "plots"
+MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
+
+CAP_VORTEX = 900
+CAP_CARB = 1200
+
+# Arm (A). Three Mach numbers spanning a decade: the 1/M argument in the driver's
+# module docs predicts a ~10x growth in the normalised velocity error across
+# 0.1 -> 0.01 for an acoustically-scaled flux, which is what fixes band L1.
+VORTEX_FLUXES = ["rusanov", "hllc", "ausm"]
+VORTEX_MACH = ["0.1", "0.03", "0.01"]
+VORTEX_N = [40, 80, 160]
+VORTEX_TFRAC = "0.1"
+
+# Arm (B). AUSM+-up plus HLLC as the same-build reference. The carbuncle gate's
+# own committed numbers already cover rusanov / muscl_hllc; re-running HLLC here
+# is what makes "on the same grids" literal rather than a cross-run comparison.
+CARB_FLUXES = ["ausm", "hllc"]
+CARB_MACH = [10, 20]
+CARB_CELLS = [20, 40]
+
+# Pass bands. FIXED BEFORE THE FIRST RUN. See README section 4.
+BAND_L1_RATIO = 2.0     # e_v(M=0.01)/e_v(M=0.1), AUSM+-up, per grid
+BAND_DUCT_DMAX = 1e-2   # the carbuncle gate's own duct band, verbatim
+BAND_CYL_MONO = 0.02    # the carbuncle gate's own C1 band, verbatim
+BAND_CYL_SPIKE = 1.0    # the carbuncle gate's own C2 band, verbatim
+
+
+def cases() -> list[dict]:
+    out: list[dict] = []
+    for f in VORTEX_FLUXES:
+        for m in VORTEX_MACH:
+            for n in VORTEX_N:
+                out.append(dict(
+                    id=f"vtx_{f}_m{m}_n{n}",
+                    arm="vortex",
+                    bin="bench_ausm_low_mach_vortex",
+                    gated=(f == "ausm"),
+                    cap=CAP_VORTEX,
+                    args=["--scheme", f, "--mach", m, "--n", str(n),
+                          "--t-frac", VORTEX_TFRAC],
+                ))
+    for f in CARB_FLUXES:
+        out.append(dict(
+            id=f"duct_{f}",
+            arm="quirk_duct",
+            bin="bench_carbuncle_quirk",
+            gated=True,
+            cap=CAP_CARB,
+            args=["--flux", f, "--nx", "800", "--ny", "20",
+                  "--eps", "1e-6", "--steps", "2000"],
+        ))
+        for m in CARB_MACH:
+            for n in CARB_CELLS:
+                out.append(dict(
+                    id=f"cyl_{f}_m{m}_n{n}",
+                    arm="cylinder",
+                    bin="bench_carbuncle_cylinder",
+                    gated=True,
+                    cap=CAP_CARB,
+                    args=["--flux", f, "--mach", str(m), "--cells-per-d", str(n)],
+                ))
+    return out
+
+
+# ───────────────────────────── stage: --plan ──────────────────────────────────
+
+def stage_plan() -> int:
+    cs = cases()
+    gated = [c for c in cs if c["gated"]]
+    print(f"{len(cs)} cases ({len(gated)} gated, {len(cs) - len(gated)} reported-only)")
+    print(f"{'id':26} {'arm':12} {'bin':30} {'gated':6} {'cap':5} args")
+    for c in cs:
+        print(f"{c['id']:26} {c['arm']:12} {c['bin']:30} "
+              f"{str(c['gated']):6} {c['cap']:<5} {' '.join(c['args'])}")
+    return 0
+
+
+# ───────────────────────────── stage: --build ─────────────────────────────────
+
+BUILD_CMD = ("cargo build --release --bin bench_ausm_low_mach_vortex "
+             "--bin bench_carbuncle_quirk --bin bench_carbuncle_cylinder")
+
+
+def stage_build(hosts: list[str]) -> int:
+    """One release build per host, concurrently.
+
+    Also the single upload point: `--run` uses `mac-run --no-sync`, because
+    mac-run uploads with `rsync -a --delete` and a concurrent upload would
+    delete a still-running case's JSON before it could be pulled. Re-run
+    `--build` after any source edit even if nothing needs recompiling.
+    """
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    rcs: dict[str, int] = {}
+
+    def one(host: str) -> None:
+        argv = [str(MAC_RUN), "--host", host, "--", BUILD_CMD]
+        print(f"[build] {host}: {BUILD_CMD}", flush=True)
+        log = LOG_DIR / f"build_{host}.log"
+        with log.open("w") as fh:
+            rcs[host] = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
+        print(f"[build] {host}: rc={rcs[host]}  (log: {log})", flush=True)
+        if rcs[host] != 0:
+            for line in log.read_text(errors="replace").splitlines()[-30:]:
+                print(f"    {line}")
+
+    ts = [threading.Thread(target=one, args=(h,)) for h in hosts]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    bad = [h for h, rc in rcs.items() if rc != 0]
+    if bad:
+        print(f"[build] FAILED on: {', '.join(bad)}")
+        return 1
+    print("[build] all hosts OK")
+    return 0
+
+
+# ────────────────────────────── stage: --run ──────────────────────────────────
+
+def remote_command(c: dict) -> str:
+    jrel = f"{REL}/out/json/{c['id']}.json"
+    lrel = f"{REL}/out/log/{c['id']}.log"
+    inner = " ".join(
+        ["cargo", "run", "--release", "--bin", c["bin"], "--"]
+        + c["args"] + ["--json", jrel, "--max-seconds", str(c["cap"])]
+    )
+    return (
+        f"mkdir -p {REL}/out/json {REL}/out/log && "
+        f'export AUSM_TARGET="$(uname -m)-$(uname -s | tr "[:upper:]" "[:lower:]")" && '
+        f"timeout -k 10 {c['cap'] + 120} {inner} > {lrel} 2>&1; "
+        f'rc=$?; echo "[case {c["id"]}] rc=$rc host=$MAC_RUN_HOST target=$AUSM_TARGET"; '
+        f"tail -30 {lrel}; exit $rc"
+    )
+
+
+def _stub(c: dict, host: str, rc: int, wall: float) -> dict:
+    reason = ("killed_by_harness_timeout" if rc in (124, 137)
+              else "mac_unavailable" if rc == 75
+              else "ssh_failed" if rc == 255
+              else f"no_json_rc_{rc}")
+    s = dict(id=c["id"], arm=c["arm"], verdict="NO_RESULT", stop_reason=reason,
+             wall_s=round(wall, 1), max_seconds=c["cap"], host=host,
+             gated=c["gated"],
+             note=f"no JSON produced; rc={rc}; see out/log/{c['id']}.macrun.log")
+    a = c["args"]
+    if c["arm"] == "vortex":
+        s.update(scheme=a[a.index("--scheme") + 1], mach=float(a[a.index("--mach") + 1]),
+                 n=int(a[a.index("--n") + 1]))
+    else:
+        s["flux_key"] = a[a.index("--flux") + 1]
+        if c["arm"] == "cylinder":
+            s.update(mach=float(a[a.index("--mach") + 1]),
+                     cells_per_d=int(a[a.index("--cells-per-d") + 1]))
+    return s
+
+
+def run_one(c: dict, host: str, local: bool) -> dict:
+    jrel = f"{REL}/out/json/{c['id']}.json"
+    lrel = f"{REL}/out/log/{c['id']}.log"
+    jpath = REPO / jrel
+    if jpath.exists():
+        jpath.unlink()
+    t0 = time.time()
+    print(f"[run ] {c['id']:26} -> {host}", flush=True)
+    driver_log = LOG_DIR / f"{c['id']}.macrun.log"
+    if local:
+        argv = ["bash", "-lc", f"cd {REPO} && " + remote_command(c)]
+    else:
+        argv = [str(MAC_RUN), "--host", host, "--no-sync",
+                "--pull", jrel, "--pull", lrel, "--", remote_command(c)]
+    with driver_log.open("w") as fh:
+        rc = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
+    wall = time.time() - t0
+
+    if jpath.exists():
+        try:
+            rec = json.loads(jpath.read_text())
+            # Stamp the case id and arm so --plot never has to guess.
+            rec.setdefault("id", c["id"])
+            rec["arm"] = c["arm"]
+            rec["gated"] = c["gated"]
+            jpath.write_text(json.dumps(rec, indent=2) + "\n")
+            print(f"[run ] {c['id']:26} ok  rc={rc}  host={rec.get('host')}  "
+                  f"stop_reason={rec.get('stop_reason')}", flush=True)
+            return dict(id=c["id"], rc=rc, ok=True)
+        except json.JSONDecodeError as e:
+            print(f"[run ] {c['id']:26} JSON UNPARSEABLE: {e}", flush=True)
+    jpath.parent.mkdir(parents=True, exist_ok=True)
+    jpath.write_text(json.dumps(_stub(c, host, rc, wall), indent=2) + "\n")
+    print(f"[run ] {c['id']:26} NO_RESULT  rc={rc}", flush=True)
+    return dict(id=c["id"], rc=rc, ok=False)
+
+
+def stage_run(hosts: list[str], per_host: int, only: list[str] | None,
+              local: bool) -> int:
+    JSON_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    cs = [c for c in cases() if not only or c["id"] in only]
+    if not cs:
+        print("no cases selected")
+        return 2
+    results: list[dict] = []
+    lock = threading.Lock()
+    if local:
+        sem = threading.Semaphore(per_host)
+
+        def go_local(c: dict) -> None:
+            with sem:
+                r = run_one(c, "local", True)
+            with lock:
+                results.append(r)
+
+        ts = [threading.Thread(target=go_local, args=(c,)) for c in cs]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+    else:
+        buckets: dict[str, list[dict]] = {h: [] for h in hosts}
+        for i, c in enumerate(sorted(cs, key=lambda c: -c["cap"])):
+            buckets[hosts[i % len(hosts)]].append(c)
+
+        def worker(host: str, queue: list[dict]) -> None:
+            sem = threading.Semaphore(per_host)
+            ts = []
+
+            def go(c: dict) -> None:
+                with sem:
+                    r = run_one(c, host, False)
+                with lock:
+                    results.append(r)
+
+            for c in queue:
+                t = threading.Thread(target=go, args=(c,))
+                t.start()
+                ts.append(t)
+            for t in ts:
+                t.join()
+
+        for h, q in buckets.items():
+            print(f"[run ] {h}: {len(q)} cases, {per_host} at a time")
+        hts = [threading.Thread(target=worker, args=(h, buckets[h])) for h in hosts]
+        for t in hts:
+            t.start()
+        for t in hts:
+            t.join()
+
+    bad = [r["id"] for r in results if not r["ok"]]
+    print(f"[run ] {len(results)} cases, {len(bad)} without a JSON result")
+    for b in bad:
+        print(f"[run ]   NO_RESULT: {b}")
+    return 1 if bad else 0
+
+
+# ───────────────────────────── stage: --plot ──────────────────────────────────
+
+def ensure_plot_deps() -> None:
+    try:
+        import matplotlib  # noqa: F401
+        import numpy  # noqa: F401
+        return
+    except ImportError:
+        pass
+    if os.environ.get("BENCH_AUSM_UV"):
+        sys.exit("matplotlib/numpy unavailable even under uv; install them and rerun --plot")
+    os.environ["BENCH_AUSM_UV"] = "1"
+    os.execvp("uv", ["uv", "run", "--quiet", "--with", "matplotlib", "--with", "numpy",
+                     "python3", str(Path(__file__).resolve()), *sys.argv[1:]])
+
+
+def load_json() -> list[dict]:
+    recs = []
+    for p in sorted(JSON_DIR.glob("*.json")):
+        try:
+            recs.append(json.loads(p.read_text()))
+        except json.JSONDecodeError as e:
+            print(f"[plot] skipping unparseable {p.name}: {e}")
+    return recs
+
+
+def vortex_table(recs: list[dict]) -> tuple[str, dict]:
+    """Arm (A) table + the L1/L2 verdicts, computed from the JSON only."""
+    v = {r["id"]: r for r in recs if r.get("arm") == "vortex"}
+    lines = []
+    lines.append("### (A) Stationary low-Mach vortex — "
+                 f"normalised L1 velocity error `e_v`, {VORTEX_TFRAC} of one turnover\n")
+    lines.append("`e_v = L1|v − v_exact| / v_max`. The exact solution is *stationary*, "
+                 "so every value here is numerical error. `ratio` is "
+                 "`e_v(M=0.01)/e_v(M=0.1)` on that grid — band `<= 2.0` for AUSM+-up "
+                 f"(an acoustically-scaled flux is predicted to give ~10).\n")
+    hdr = "| flux | grid | " + " | ".join(f"M={m}" for m in VORTEX_MACH) + " | ratio 0.01/0.1 | band | verdict |"
+    lines.append(hdr)
+    lines.append("|---" * (3 + len(VORTEX_MACH) + 2) + "|")
+    verdicts: dict[str, str] = {}
+    series: dict[tuple[str, int], list[float]] = {}
+    for f in VORTEX_FLUXES:
+        for n in VORTEX_N:
+            row = []
+            vals: list[float | None] = []
+            for m in VORTEX_MACH:
+                r = v.get(f"vtx_{f}_m{m}_n{n}")
+                e = r.get("e_v_normalised") if r else None
+                incomplete = (not r) or r.get("verdict") == "NO_RESULT" or \
+                    r.get("stop_reason") not in (None, "t_final_reached")
+                vals.append(None if (e is None or incomplete) else float(e))
+                row.append("—" if vals[-1] is None else f"`{vals[-1]:.4e}`")
+            series[(f, n)] = vals
+            lo, hi = vals[VORTEX_MACH.index("0.1")], vals[VORTEX_MACH.index("0.01")]
+            if lo and hi and lo > 0:
+                ratio = hi / lo
+                rs = f"`{ratio:.3f}`"
+            else:
+                ratio, rs = None, "—"
+            if f == "ausm":
+                if ratio is None:
+                    verdict = "NO_RESULT"
+                elif ratio <= BAND_L1_RATIO:
+                    verdict = "**PASS**"
+                else:
+                    verdict = "**FAIL**"
+                verdicts[f"L1_n{n}"] = verdict.strip("*")
+            else:
+                verdict = "*reported*"
+            lines.append(f"| {f} | {n}x{n} | " + " | ".join(row) +
+                         f" | {rs} | `{BAND_L1_RATIO}` | {verdict} |")
+    # L2: monotone decrease under refinement, per flux per Mach.
+    l2 = {}
+    for f in VORTEX_FLUXES:
+        for k, m in enumerate(VORTEX_MACH):
+            col = [series[(f, n)][k] for n in VORTEX_N]
+            if any(c is None for c in col):
+                l2[(f, m)] = "NO_RESULT"
+            else:
+                l2[(f, m)] = "PASS" if all(col[i + 1] < col[i] for i in range(len(col) - 1)) else "FAIL"
+    lines.append("")
+    lines.append("L2 (e_v falls monotonically under refinement, 40 -> 80 -> 160):\n")
+    lines.append("| flux | " + " | ".join(f"M={m}" for m in VORTEX_MACH) + " |")
+    lines.append("|---" * (1 + len(VORTEX_MACH)) + "|")
+    for f in VORTEX_FLUXES:
+        lines.append(f"| {f} | " + " | ".join(l2[(f, m)] for m in VORTEX_MACH) + " |")
+    for f in VORTEX_FLUXES:
+        for m in VORTEX_MACH:
+            if f == "ausm":
+                verdicts[f"L2_m{m}"] = l2[(f, m)]
+    # L3: positivity, all gated cases.
+    bad3 = [r["id"] for r in recs if r.get("arm") == "vortex" and r.get("gated")
+            and r.get("l3_positivity") is not True]
+    verdicts["L3"] = "PASS" if not bad3 else "FAIL (" + ", ".join(bad3) + ")"
+    lines.append("")
+    lines.append(f"L3 (density and pressure positive throughout, gated AUSM+-up cases): "
+                 f"**{verdicts['L3']}**")
+    return "\n".join(lines), dict(verdicts=verdicts, series=series, l2=l2)
+
+
+def carb_table(recs: list[dict]) -> str:
+    duct = {r.get("flux_key"): r for r in recs if r.get("arm") == "quirk_duct"}
+    cyl = {(r.get("flux_key"), r.get("mach"), r.get("cells_per_d")): r
+           for r in recs if r.get("arm") == "cylinder"}
+    out = []
+    out.append("\n### (B) Merged carbuncle gate, AUSM+-up vs HLLC in the same build\n")
+    out.append("Quirk odd–even duct, 20 x 800 unit cells, Ms = 6, centre-line ±1e-6, "
+               "2000 steps. Band and diagnostic are `bench_carbuncle`'s own, unchanged.\n")
+    out.append("| flux | `Dmax` | band | steps | stop_reason | wall [s] | verdict |")
+    out.append("|---|---|---|---|---|---|---|")
+    for f in CARB_FLUXES:
+        r = duct.get(f)
+        if not r:
+            out.append(f"| {f} | — | `{BAND_DUCT_DMAX}` | — | no JSON | — | **NO_RESULT** |")
+            continue
+        d = r.get("dmax")
+        out.append(f"| {f} | `{d:.6e}` | `{BAND_DUCT_DMAX}` | "
+                   f"{r.get('steps_done', '?')}/{r.get('steps', '?')} | "
+                   f"{r.get('stop_reason')} | {r.get('wall_seconds', r.get('wall_s', '?'))} | "
+                   f"**{r.get('verdict')}** |")
+    out.append("\nHypersonic cylinder bow shock. `N` = stagnation-line non-monotonicity "
+               f"(band `{BAND_CYL_MONO}`); `P` = nose protrusion in cells (band "
+               f"`{BAND_CYL_SPIKE}`); grade = Kitamura 2/1/0.\n")
+    out.append("| flux | M | cells/D | `N` | `P` | grade | resid [orders] | "
+               "`p_wall/p_t2 − 1` | steps | wall [s] | verdict |")
+    out.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    for f in CARB_FLUXES:
+        for m in CARB_MACH:
+            for n in CARB_CELLS:
+                r = cyl.get((f, float(m), n))
+                if not r:
+                    out.append(f"| {f} | {m} | {n} | — | — | — | — | — | — | — | **NO_RESULT** |")
+                    continue
+                pw = r.get("p_wall_over_pitot")
+                pws = "—" if pw is None else f"{100.0 * (pw - 1.0):+.1f}%"
+                out.append(
+                    f"| {f} | {m} | {n} | `{r.get('nonmono', float('nan')):.5f}` | "
+                    f"`{r.get('protrusion', float('nan')):.3f}` | {r.get('grade')} | "
+                    f"{r.get('resid_orders', float('nan')):.2f} | {pws} | "
+                    f"{r.get('steps_done', '?')}/{r.get('steps', '?')} | "
+                    f"{r.get('wall_seconds', r.get('wall_s', '?'))} | "
+                    f"**{r.get('verdict')}** |")
+    # (C) Billig
+    out.append("\n### (C) Billig (1967) standoff, reported on the same grids\n")
+    out.append("`Delta/R = 0.386 exp(4.67/M^2)` — the correlation the cylinder driver "
+               "already evaluates per case. Reported, never gated: the staircased "
+               "ghost-cell wall sets the resolution of a standoff measurement, so this "
+               "is a sanity check on shock placement, not an accuracy claim.\n")
+    out.append("| M | cells/D | Billig `Delta` | AUSM+-up `Delta` | rel err | "
+               "HLLC `Delta` | rel err |")
+    out.append("|---|---|---|---|---|---|---|")
+    for m in CARB_MACH:
+        for n in CARB_CELLS:
+            ra = cyl.get(("ausm", float(m), n))
+            rh = cyl.get(("hllc", float(m), n))
+            bil = (ra or rh or {}).get("billig_standoff")
+            def fmt(r):
+                if not r or r.get("standoff") is None or bil in (None, 0):
+                    return "—", "—"
+                s = float(r["standoff"])
+                return f"`{s:.5f}`", f"{100.0 * abs(s - bil) / bil:.1f}%"
+            a1, a2 = fmt(ra)
+            h1, h2 = fmt(rh)
+            bs = "—" if bil is None else f"`{bil:.5f}`"
+            out.append(f"| {m} | {n} | {bs} | {a1} | {a2} | {h1} | {h2} |")
+    return "\n".join(out)
+
+
+def write_plots(info: dict) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    PLOT_DIR.mkdir(parents=True, exist_ok=True)
+    series = info["series"]
+    machs = [float(m) for m in VORTEX_MACH]
+
+    # Fig 1: e_v vs Mach, one line per (flux, grid). The gated property is the
+    # *slope*: flat = low-Mach consistent, 1/M = acoustically scaled.
+    fig, axes = plt.subplots(1, len(VORTEX_N), figsize=(4.2 * len(VORTEX_N), 3.6),
+                             sharey=True)
+    for ax, n in zip(axes, VORTEX_N):
+        for f in VORTEX_FLUXES:
+            ys = series[(f, n)]
+            xs = [m for m, y in zip(machs, ys) if y is not None]
+            yy = [y for y in ys if y is not None]
+            if xs:
+                ax.loglog(xs, yy, "o-", label=f)
+        if series[("ausm", n)][0] is not None:
+            ref0 = series[("ausm", n)][0]
+            ax.loglog(machs, [ref0 * machs[0] / m for m in machs], "k--", lw=0.9,
+                      label="1/M reference")
+        ax.set_title(f"{n}x{n}")
+        ax.set_xlabel("peak vortex Mach number")
+        ax.grid(True, which="both", alpha=0.3)
+    axes[0].set_ylabel(r"$e_v = L_1|v-v_{exact}|/v_{max}$")
+    axes[-1].legend(fontsize=8)
+    fig.suptitle("Stationary low-Mach vortex: normalised velocity error vs Mach "
+                 f"({VORTEX_TFRAC} turnover)")
+    fig.tight_layout()
+    fig.savefig(PLOT_DIR / "low_mach_vortex_error_vs_mach.png", dpi=140)
+    plt.close(fig)
+
+    # Fig 2: refinement at the lowest Mach number.
+    fig, ax = plt.subplots(figsize=(5.0, 3.8))
+    k = VORTEX_MACH.index("0.01")
+    for f in VORTEX_FLUXES:
+        ys = [series[(f, n)][k] for n in VORTEX_N]
+        xs = [n for n, y in zip(VORTEX_N, ys) if y is not None]
+        yy = [y for y in ys if y is not None]
+        if xs:
+            ax.loglog(xs, yy, "o-", label=f)
+    if series[("ausm", VORTEX_N[0])][k] is not None:
+        y0 = series[("ausm", VORTEX_N[0])][k]
+        ax.loglog(VORTEX_N, [y0 * VORTEX_N[0] / n for n in VORTEX_N], "k--", lw=0.9,
+                  label="1st order")
+    ax.set_xlabel("cells per side")
+    ax.set_ylabel(r"$e_v$")
+    ax.set_title("Refinement at M = 0.01")
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(PLOT_DIR / "low_mach_vortex_refinement.png", dpi=140)
+    plt.close(fig)
+
+
+def stage_plot() -> int:
+    ensure_plot_deps()
+    recs = load_json()
+    if not recs:
+        print("[plot] no JSON in out/json — run --run first")
+        return 2
+    hosts = sorted({r.get("host") for r in recs if r.get("host")})
+    arches = sorted({r.get("arch") or r.get("target") for r in recs
+                     if r.get("arch") or r.get("target")})
+    vt, info = vortex_table(recs)
+    ct = carb_table(recs)
+    header = (
+        "Generated by `sweep.py --plot` from `out/json/*.json` — one JSON per case, "
+        "written by the case itself the moment it finished. Hosts: "
+        + (", ".join(hosts) or "unknown") + " ("
+        + (", ".join(a for a in arches if a) or "unknown arch")
+        + ", release build). Regenerate with `sweep.py --build && sweep.py --run && "
+          "sweep.py --plot`.\n"
+    )
+    body = header + "\n" + vt + "\n" + ct + "\n"
+    readme = HERE / "README.md"
+    if readme.exists():
+        txt = readme.read_text()
+        b, e = "<!-- RESULTS:BEGIN -->", "<!-- RESULTS:END -->"
+        if b in txt and e in txt:
+            pre, rest = txt.split(b, 1)
+            _, post = rest.split(e, 1)
+            readme.write_text(pre + b + "\n" + body + e + post)
+            print(f"[plot] rewrote the results block in {readme}")
+        else:
+            print(f"[plot] {readme} has no RESULTS markers; results not injected")
+    write_plots(info)
+    print("[plot] wrote plots/")
+    print("[plot] gated verdicts:")
+    for k, v in sorted(info["verdicts"].items()):
+        print(f"[plot]   {k}: {v}")
+    failed = [k for k, v in info["verdicts"].items() if not v.startswith("PASS")]
+    # Like the carbuncle gate, a FAIL is evidence and exits 0; only a missing
+    # result is a harness problem.
+    if any(v.startswith("NO_RESULT") for v in info["verdicts"].values()):
+        return 1
+    if failed:
+        print(f"[plot] {len(failed)} gated property(ies) not PASS — recorded, exit 0")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--plan", action="store_true")
+    ap.add_argument("--build", action="store_true")
+    ap.add_argument("--run", action="store_true")
+    ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--hosts", default="mini-1,mini-2")
+    ap.add_argument("--per-host", type=int, default=2)
+    ap.add_argument("--local", action="store_true",
+                    help="run on elizabeth-hpc instead of the Macs (mac-run exit 75)")
+    ap.add_argument("--only", default="", help="comma-separated case ids")
+    a = ap.parse_args()
+    hosts = [h for h in a.hosts.split(",") if h]
+    only = [s for s in a.only.split(",") if s] or None
+    if a.plan:
+        return stage_plan()
+    if a.build:
+        return stage_build(hosts)
+    if a.run:
+        return stage_run(hosts, a.per_host, only, a.local)
+    if a.plot:
+        return stage_plot()
+    ap.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

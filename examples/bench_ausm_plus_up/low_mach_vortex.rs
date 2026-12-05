@@ -155,7 +155,7 @@ fn main() {
     // wall clock while still being a *convective*-time comparison.
     let t_frac: f64 = arg("--t-frac", "0.1").parse().expect("--t-frac");
     let cfl: f64 = arg("--cfl", "0.3").parse().expect("--cfl");
-    let max_secs: f64 = arg("--max-secs", "900").parse().expect("--max-secs");
+    let max_secs: f64 = arg("--max-seconds", "900").parse().expect("--max-seconds");
     let json_path = arg("--json", "");
 
     let a_inf = GAMMA.sqrt();
