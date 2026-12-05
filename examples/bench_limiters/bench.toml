@@ -1,0 +1,162 @@
+# Registry fragment for examples/bench_limiters/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, bands,
+# the measured ledger, the WITHHELD and the weakness stay in
+# validation/manifest.toml under the `manifest_id` below.
+#
+# This benchmark's per-case evidence is TOML (out/<key>.toml, one file per
+# problem, 40 ladder cases each), which this generator cannot read -- it reads
+# JSON and gate logs. It commits the second of those: results/gate.txt, the
+# verbatim output of `sweep.py --gate`, which prints every L1, every observed
+# order, the aggregate ranking and the full violation list. Every number this
+# row quotes is read out of that file at generate time (`log` + `re`), anchored
+# on the gate's own labels, so a gate that drifts or stops printing a quantity
+# is a non-zero exit rather than a stale row. The two claims that would need
+# the gate reimplemented inside the index generator -- the 188-of-223 split by
+# band and the 88/88 B4 tally -- are `quote`s against this benchmark's own
+# README, where the full ledgers live, and are reported as such by
+# `registry.py check`.
+#
+# The verdict word is DECLARED, for the same reason bench_carbuncle's is: the
+# recorded result is a deliberate FAIL spread over 223 violations in seven of
+# eight problems, and re-deriving that one word here would mean reimplementing
+# sweep.py's gate. The counts and the ranking underneath it ARE derived, so the
+# sentence cannot drift from the committed evidence without them contradicting it.
+
+[bench]
+name = "bench_limiters"
+
+[[row]]
+manifest_id = "bench_limiters"
+table = "validations"
+label = '''[bench_limiters](bench_limiters/README.md)'''
+col2 = '''analytical (exact Riemann: Sod 1978; Toro 3rd ed. Table 4.1 tests 1-5) + self-converged (Shu & Osher 1989 ex. 8; Woodward & Colella 1984 sec. IVa), motivated by Druguet, Candler & Nompelis, *AIAA J.* **43**(3) (2005) Table 2'''
+col3 = '''full (320 cases + 16 references, both Macs)'''
+evidence = "json"
+result = '''{verdict} — {n_viol:.0f} band violations, of which **{n_b1} B1 (pressure positivity)** and are the finding: under conserved-variable MUSCL only **minmod completes all {n_probs_minmod:.0f} problems** (van Albada {n_probs_van_albada:.0f}, van Leer {n_probs_van_leer:.0f}, MC {n_probs_mc:.0f}, superbee {n_probs_superbee:.0f}). Geometric-mean L1 at the finest grid, over the problems each completes: hllc+mc {geo_mc:~.4e} (best), hllc+van_albada {geo_van_albada:~.4e}, **hllc+minmod {geo_minmod:~.4e}**, hllc+van_leer {geo_van_leer:~.4e}, rusanov+superbee {geo_rusanov_superbee:~.4e} (worst) — the default is 5th of 10, and superbee is LESS accurate than minmod on average despite being the least dissipative. **B4 PASS** {b4} (HLLC never worse than Rusanov); **B6 PASS** (exact solver p* = {pstar:.6f} Pa, u* = {ustar:.6f} m/s against declared {pstar_declared:.3f} / {ustar_declared:.5f}). `shu_osher` **WITHHELD**: B5 proved its own N = 12800 reference's self-error ({b5_ref:~.4e}) as large as the error measured ({b5_meas:~.4e}). Default **deliberately unchanged**; recommendation (van Leer, blocked on a positivity-preserving reconstruction; van Albada as interim) in [VERIFICATION.md](VERIFICATION.md).'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL recorded, by design**"
+reason = """The recorded result is a FAIL across 223 band violations in seven \
+of the eight problems, and the FAIL is the deliverable: 188 of those violations \
+are pressure positivity under conserved-variable MUSCL reconstruction, which is \
+what this benchmark measured and what blocks the limiter change it recommends. \
+sweep.py --gate owns that aggregation; the index quotes its total and derives \
+the ranking and the per-limiter survival counts beside it."""
+
+# ── The gate's own totals ────────────────────────────────────────────────────
+
+[row.value.n_viol]
+log = "results/gate.txt"
+re = '''GATE: FAIL -- (\d+) band violation'''
+gated = false
+
+# ── Survival: `n_probs` in the aggregate-ranking block is the number of the
+# eight problems that (flux, limiter) pair completed with B1 intact. Anchored on
+# the `1.00x`-style ratio column, which only the ranking rows carry, so the
+# per-problem L1 tables above cannot match.
+
+[row.value.n_probs_minmod]
+log = "results/gate.txt"
+re = '''hllc +minmod +[0-9.eE+-]+ +[0-9.]+x +(\d+)'''
+gated = false
+
+[row.value.n_probs_van_albada]
+log = "results/gate.txt"
+re = '''hllc +van_albada +[0-9.eE+-]+ +[0-9.]+x +(\d+)'''
+gated = false
+
+[row.value.n_probs_van_leer]
+log = "results/gate.txt"
+re = '''hllc +van_leer +[0-9.eE+-]+ +[0-9.]+x +(\d+)'''
+gated = false
+
+[row.value.n_probs_mc]
+log = "results/gate.txt"
+re = '''hllc +mc +[0-9.eE+-]+ +[0-9.]+x +(\d+)'''
+gated = false
+
+[row.value.n_probs_superbee]
+log = "results/gate.txt"
+re = '''hllc +superbee +[0-9.eE+-]+ +[0-9.]+x +(\d+)'''
+gated = false
+
+# ── The ranking itself, out of the same block ────────────────────────────────
+
+[row.value.geo_minmod]
+log = "results/gate.txt"
+re = '''hllc +minmod +([0-9.eE+-]+) +[0-9.]+x +\d+'''
+gated = false
+
+[row.value.geo_van_albada]
+log = "results/gate.txt"
+re = '''hllc +van_albada +([0-9.eE+-]+) +[0-9.]+x +\d+'''
+gated = false
+
+[row.value.geo_van_leer]
+log = "results/gate.txt"
+re = '''hllc +van_leer +([0-9.eE+-]+) +[0-9.]+x +\d+'''
+gated = false
+
+[row.value.geo_mc]
+log = "results/gate.txt"
+re = '''hllc +mc +([0-9.eE+-]+) +[0-9.]+x +\d+'''
+gated = false
+
+[row.value.geo_rusanov_superbee]
+log = "results/gate.txt"
+re = '''rusanov +superbee +([0-9.eE+-]+) +[0-9.]+x +\d+'''
+gated = false
+
+# ── B6, the exact-solver cross-check: measured star state and the declared
+# values it is checked against, both off the one line the gate prints them on.
+
+[row.value.pstar]
+log = "results/gate.txt"
+re = '''p\* = ([0-9.]+) Pa'''
+gated = false
+
+[row.value.pstar_declared]
+log = "results/gate.txt"
+re = '''p\* = [0-9.]+ Pa \(declared ([0-9.]+)\)'''
+gated = false
+
+[row.value.ustar]
+log = "results/gate.txt"
+re = '''u\* = ([0-9.]+) m/s'''
+gated = false
+
+[row.value.ustar_declared]
+log = "results/gate.txt"
+re = '''u\* = [0-9.]+ m/s \(declared ([0-9.]+)\)'''
+gated = false
+
+# ── B5 on shu_osher: the reference's own self-error against the smallest case
+# error it is being used to measure. This is why that problem is WITHHELD.
+
+[row.value.b5_ref]
+log = "results/gate.txt"
+re = '''B5 shu_osher: reference self-error ([0-9.eE+-]+) is not below'''
+gated = false
+
+[row.value.b5_meas]
+log = "results/gate.txt"
+re = '''B5 shu_osher: reference self-error [0-9.eE+-]+ is not below 0.25 x the smallest case L1 ([0-9.eE+-]+)'''
+gated = false
+
+# ── The two ledgers the generator cannot recompute ───────────────────────────
+# `gate.txt` lists all 223 violations with their band tags, and all 88 B4
+# comparisons pass silently (a passing band prints nothing), so neither split
+# is a single number in the log. Both are tabulated in this benchmark's own
+# README; quoting them is checkable (the literal must still be there) and is
+# counted as not-JSON-backed by `registry.py check --require-json`.
+
+[row.quote.n_b1]
+file = "README.md"
+text = "188 of them are band"
+
+[row.quote.b4]
+file = "README.md"
+text = "88/88"
