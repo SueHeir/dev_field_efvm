@@ -973,6 +973,12 @@ with `t`, so the margin falls monotonically across the four gate times:
 | `hllc_n400` | 1037 / 1857 / 2617 / 3340 | **7.9x / 4.7x / 3.4x / 2.77x** |
 | `hllc_n800` | 3339 / 6021 / 8507 / 10875 | **7.6x / 4.8x / 3.7x / 3.05x** |
 
+Divided through by the step count, the four gated drifts are
+**1.3e-16 / 1.3e-16 / 4.6e-16 / 5.0e-16 per step** at `n = 100/200/400/800` —
+one to two machine epsilons per step at every level, which is the sanity check
+the per-step framing is good for and *not* the law the band is built on (the
+drift does not scale with steps; see section 3's fixed-`N_cells` controls).
+
 The gated verdict is the **worst** of the four, and for every case that is
 `t = 1.00`. The gate is therefore tightest exactly where the superseded absolute
 band was loosest, and the `n = 1600` rung the old band would fail on round-off
