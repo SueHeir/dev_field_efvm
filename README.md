@@ -370,7 +370,16 @@ grass_io        = { path = "../grass/crates/grass_io" }
 
 (`grass_multi` needs no entry even though it is in the graph: it is a workspace
 member of the patched GRASS checkout, so it resolves from the path source along
-with the rest. Verified 2026-12-05 — the recipe above gives a single-copy graph.)
+with the rest.)
+
+Those nine lines are **verified at the current pin**, not just asserted: a fresh
+clone of this branch with sibling clones of FIELD `5c1dc207` and GRASS
+`becbc61e`, that exact `.cargo/config.toml`, and `ci/assert-single-copy.py` on
+both feature sets gives `ASSERT_PATCHED_RC=0` (9 crates, serial) and
+`ASSERT_PATCHED_MPI_RC=0` (10 crates, `mpi_backend`), with all ten `grass_*` /
+`field_*` packages reporting a local path source and none a git one. The escape
+hatch works; it is simply not the thing this repo commits, for the reasons
+tabulated below.
 
 ### The Two Sibling Layouts
 
@@ -401,8 +410,8 @@ This is not hypothetical, and it is not only FIELD. Measured on elizabeth-hpc,
 | `~/projects/field` | `0d20256` (branch `main`) | 2026-07-06 | **path dep** |
 | `~/projects/dev_field_efvm` | `da60f9e` (branch `main`) | 2026-07-06 | **path dep** |
 | `~/projects/grass` | `a92f4f3` (branch `docs/readme-coupling-model`) | — | n/a, not on `main` |
-| `origin/main` of FIELD | `f2d1f57` | 2026-12-05 | git URL |
-| `origin/main` of this repo | `bfe0b0c` | 2026-12-05 | git URL |
+| `origin/main` of FIELD | `5c1dc20` | 2026-12-05 | git URL |
+| `origin/main` of this repo | `7925717` | 2026-12-05 | git URL |
 
 Both shared working copies are frozen **six days before** the migration — they
 are the last pre-switch vintage of each repo — and `~/projects/grass` is not even
@@ -445,7 +454,14 @@ being discovered the next time someone bumps the pin.
 Nightly drift reporting is not the same as *having built against* FIELD `main`.
 On 2026-12-05 the committed lock still pinned FIELD at `8732e02`, about a hundred
 commits behind `origin/main`, which is why a downstream check against FIELD
-`main` was not covered by anything in this repo. The pin is now `f2d1f575`.
+`main` was not covered by anything in this repo. The pin is now `5c1dc207`.
+
+It took two bumps on the same day to get there, and that is the normal state of
+affairs rather than an accident: FIELD `origin/main` moved from `f2d1f575` to
+`5c1dc207` (eleven commits) while this branch was being verified, so a pin that
+was `origin/main` in the morning was eleven commits behind by the afternoon.
+**"Builds against FIELD `main`" is a claim with a timestamp on it**, which is why
+every table below names the revision it measured instead of saying "`main`".
 
 Because of that bump, documents elsewhere in this repo that say "the pinned FIELD
 commit `8732e027`" — `examples/VERIFICATION.md`,
@@ -454,9 +470,20 @@ naming the **previous** pin. They are left as written on purpose: each records
 what its author measured, at the commit they measured it at, and rewriting the
 revision would invent provenance they do not have. The structural claim all three
 rest on was re-checked against the new pin and still holds: `ForestMesh` still
-implements `field_core::CartesianMesh` at `f2d1f575`
+implements `field_core::CartesianMesh` at `5c1dc207`
 (`crates/field_p4est/src/mesh.rs:414`; it was line 408 at `8732e027`). No gate
 depending on it is invalidated by the bump.
+
+One of the eleven FIELD commits in `f2d1f575..5c1dc207` is a **behaviour** fix,
+not a docs change: `cbac0a1` ("a face centroid is the face centre, and each face
+is emitted once") changes `field_amr` face geometry. The gates in this repo that
+read forest face geometry are the five `test_cfd` p4est targets
+(`p4est_cutcell`, `p4est_euler`, `p4est_isentropic_vortex_order`, `p4est_muscl`,
+`p4est_regrid`), and they are green on the new pin — see "What Was Measured".
+What is *not* covered is `examples/bench_amr_interface_order`, an on-demand
+benchmark whose committed JSON was produced at `8732e027`; nothing in this change
+re-ran it, and its numbers should be treated as measured at the old pin until it
+is.
 
 ### Why The Git Source, Not A Committed `[patch]`
 
@@ -495,8 +522,8 @@ Checkouts" above. Revisions:
 
 | repo | revision | note |
 |---|---|---|
-| `dev_field_efvm` | `bfe0b0c` | `origin/main`, 2026-12-05; `da60f9e` (2026-07-06) used for the stale-checkout reproduction |
-| `field` | `f2d1f575` | `origin/main`, 2026-12-05 — **now the pinned revision**; was `8732e027` |
+| `dev_field_efvm` | `3af0a309` | this branch on top of `origin/main` `7925717`, 2026-12-05; `da60f9e` (2026-07-06) used for the stale-checkout reproduction |
+| `field` | `5c1dc207` | `origin/main`, 2026-12-05 — **now the pinned revision**; was `f2d1f575` earlier the same day, and `8732e027` before that |
 | `grass` | `becbc61e` | `origin/main`, 2026-07-21 — already the pinned revision, unchanged |
 
 **The break, reproduced twice.** Both configurations give a duplicate GRASS
@@ -506,8 +533,12 @@ one `git+...#becbc61e` and one `path+.../grass/crates/...`), and
 
 | configuration | errors | breakdown |
 |---|---|---|
-| **A** — `dev_field_efvm` `da60f9e` (path-dep vintage) with fresh `../field` `f2d1f575` and `../grass` `becbc61e` as siblings. This is the reporter's setup. | **26** (25 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 1 `cfd_boundary/src/lib.rs` |
-| **B** — today's tree with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, same siblings. | **30** (29 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 3 `cfd_boundary/src/lib.rs` |
+| **A** — `dev_field_efvm` `da60f9e` (path-dep vintage) with fresh `../field` `5c1dc207` and `../grass` `becbc61e` as siblings. This is the reporter's setup. | **26** (25 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 1 `cfd_boundary/src/lib.rs` |
+| **B** — today's tree (`3af0a309`) with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, `../grass` `becbc61e`. | **30** (29 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 3 `cfd_boundary/src/lib.rs` |
+
+Both rows were re-measured on 2026-12-05 against FIELD `5c1dc207`, each in its
+own empty `CARGO_TARGET_DIR`; `ASSERT_A_RC=1`, `CHECK_A_RC=101`,
+`ASSERT_B_RC=1`, `CHECK_B_RC=101`.
 
 Configuration A reproduces the reported counts exactly — "15 errors in
 `cfd_solver` and 1 in `cfd_boundary`" — and adds the 10 in `cfd_ibm` the report
@@ -531,42 +562,63 @@ configuration and their three revisions.
 
 **`--keep-going` is load-bearing in that count, and that is why error tallies for
 this fault do not reproduce between reports.** `cfd_solver` depends on
-`cfd_boundary`, so a plain `cargo check --workspace` stops after `cfd_boundary`
-fails and `cfd_solver` is never type-checked at all: the same tree reports
-*1 + 10* errors instead of *26*. Count the *graph*, not the errors — run
-`ci/assert-single-copy.py`, which gives one answer regardless of build order.
+`cfd_boundary` (`crates/cfd_solver/Cargo.toml:23`), so a plain
+`cargo check --workspace` stops after `cfd_boundary` fails and `cfd_solver` is
+never type-checked at all. Measured directly, on a second clone of configuration
+A with its own empty `CARGO_TARGET_DIR`: `CHECK_PLAIN_RC=101` and **11** errors —
+1 `cfd_boundary/src/lib.rs` + 10 `cfd_ibm` — with no `cfd_solver` line at all,
+against **26** for the same tree with `--keep-going`.
 
-**The fix, verified from a clean clone pair.** `git clone` of this repo, with
-`cargo` fetching FIELD `f2d1f575` and GRASS `becbc61e` from their git sources
-itself — no sibling directories anywhere, no `[patch]` — then the single-copy
-assertion, a release build of the whole workspace with all targets, and the
-whole test suite. Every exit code below was read from `$?` directly, never
-through a pipe:
+**The tally depends on the target directory as well as on the flag.** Re-running
+the *plain* check inside configuration A's already-populated target directory
+printed all 26 again (`cfd_boundary` 1, `cfd_solver` 15, `cfd_ibm` 10), which is
+why the 11 above was measured in a fresh one. The mechanism was not diagnosed
+here; the practical consequence is the point. **Count the *graph*, not the
+errors** — run `ci/assert-single-copy.py`, which gives one answer regardless of
+build order, flags or target-directory state.
+
+**The fix, verified from a clean clone pair.** `git clone` of this repo into an
+otherwise empty directory, with `cargo` fetching FIELD `5c1dc207` and GRASS
+`becbc61e` from their git sources itself — no sibling directories anywhere, no
+`[patch]` — then the single-copy assertion, a release build of the whole
+workspace with all targets, and the whole test suite. Every exit code below was
+read from `$?` directly, never through a pipe:
 
 | | mini-2 (`aarch64-apple-darwin`, cargo 1.100.1) | elizabeth-hpc (`x86_64` Linux, cargo 1.96.1) |
 |---|---|---|
 | clone | `CLONE_RC=0` | `CLONE_RC=0` |
 | single-copy, serial graph | `ASSERT_RC=0` (9 crates) | `ASSERT_RC=0` (9 crates) |
-| `cargo build --release --workspace --all-targets --locked` | `BUILD_RC=0` | `BUILD_RC=0` |
-| `cargo test --release --workspace --locked` | `TEST_RC=0` — 50 binaries, **170 passed, 0 failed** | `TEST_RC=0` — 50 binaries, **170 passed, 0 failed** |
+| `cargo build --release --workspace --all-targets --locked` | `BUILD_RC=0` (78 units compiled) | `BUILD_RC=0` (78 units compiled) |
+| `cargo test --release --workspace --locked` | `TEST_RC=0` — 54 binaries, **210 passed, 0 failed** | `TEST_RC=0` — 54 binaries, **210 passed, 0 failed** |
 | single-copy, `mpi_backend` graph | `ASSERT_MPI_RC=0` (10 crates) | n/a |
-| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0`, `TEST_MPI_RC=0` — 59 binaries, **177 passed, 0 failed** | **not run**: elizabeth-hpc has no p4est, so `field_p4est`'s build script cannot run there |
-| the five p4est AMR tests named explicitly | `TEST_P4EST_RC=0` | n/a |
+| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0` (14 further units), `TEST_MPI_RC=0` — 63 binaries, **217 passed, 0 failed** | **not run**: elizabeth-hpc has no p4est, so `field_p4est`'s build script cannot run there |
+| the five p4est test targets named explicitly (`p4est_cutcell`, `p4est_euler`, `p4est_isentropic_vortex_order`, `p4est_muscl`, `p4est_regrid`) | `TEST_P4EST_RC=0` — 7 tests, 0 failed | n/a |
 
-Both hosts cloned `1d03c798`. The `mpi_backend` arm used mini-2's
+Both hosts cloned `3af0a309`, which is the commit that moves the pin. The commits
+after it in this branch change only this README and one comment in `Cargo.toml`;
+the two single-copy assertions were re-run on the final tree and still exit 0
+(9 and 10 crates), and a `mac-run` leg on mini-2 re-ran clone, both assertions,
+both release builds and both test suites at the branch tip — same counts, all
+exit codes 0. The `mpi_backend` arm used mini-2's
 `P4EST_PREFIX=~/compute/opt/p4est` (p4est 2.8.7, installed on both minis
 2026-12-04); that arm is **Mac-only** here, which is also why the serial arm is
 the one with two hosts. The lock's git sources, read out of the fresh clone
 rather than asserted:
 
 ```text
-source = "git+https://github.com/SueHeir/field.git?branch=main#f2d1f575e803fe0097f77ac886e25b8afbd7c795"
+source = "git+https://github.com/SueHeir/field.git?branch=main#5c1dc207fba2abc099180bdeb7ba7cd484fabbe5"
 source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
 ```
 
-Test counts from a Mac and from Linux agree here, so nothing in this change is
-sensitive to the last bits of floating point; the 59-vs-50 binary count is the
-nine p4est/MPI test targets the feature set adds, not a difference between hosts.
+Test counts from a Mac and from Linux agree exactly — same 54 binaries, same 210
+passed — so nothing here is sensitive to the last bits of floating point; the
+63-vs-54 binary count is the nine p4est/MPI test targets the feature set adds,
+not a difference between hosts. The whole mini-2 leg took 89 s of wall clock
+(`mac-run exit=0 host=mini-2 wall=89s`); that is **not** a from-scratch compile
+time. The clone got its own empty `target/` (398 MB when done, 78 units
+compiled), but `RUSTC_WRAPPER=sccache` with mini-2's shared 40 GB cache served
+most of the codegen. Speed here is evidence about the cache, not about the
+build.
 
 **One thing the invariant does *not* require: that the two repos pin the same
 GRASS revision.** FIELD's own `Cargo.lock` pins GRASS `b804e720` (2026-07-12);
