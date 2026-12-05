@@ -10,7 +10,7 @@
     "examples/bench_prandtl_meyer/main.rs": "57107f09b20363fa4506a5fdd2c76bc441859ec6",
     "examples/bench_prandtl_meyer/pm.rs": "51d20b27c8997a38966c3ec01e52e4a3c314ddb1"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED on mini-2 (arm64, the architecture every record in results/ declares): leg A at 9fb1a2c and leg B at this branch's tree both reproduce the committed records exactly -- 0 of 16069 compared values differ across m3_t20, grid_n48, grid_n96, shakedown_n64 and field_m3_t20.csv, the CSV byte-identical. Leg B ran at 6cfef4c, whose fingerprint over these five source paths is identical to 727c393's. grid_n384 and the five 192-cell matrix/diagnostic cases were not re-run and are WITHHELD.",
   "produced_at": {
     "commit": "9fb1a2cca5a1e15e2d52560899f7faaa638e11a2",
     "dirty": false,
@@ -50,7 +50,7 @@
     "examples/bench_prandtl_meyer/results_linux/m5_t20_minmod.json": "d9ff4358719d0e0789f782ea6f9e87b71456531d",
     "examples/bench_prandtl_meyer/results_linux/shakedown_n64.json": "c4e153650ab2a07670002bf5df0361fe7fe3d68b"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "9fb1a2c",
   "source_paths": [
     "crates",

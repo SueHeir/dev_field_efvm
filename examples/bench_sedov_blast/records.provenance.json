@@ -9,7 +9,7 @@
     "crates": "88a29c8238dc1655b769c556ef939141aa7f0561",
     "examples/bench_sedov_blast/main.rs": "58d8b9fe95808c6f8e050f6b572df780dc1fcfce"
   },
-  "note": "Level 2 MEASURED on elizabeth-hpc (x86_64, the architecture out/hllc_n200.json itself declares): leg A at 8953c30 reproduces the committed hllc_n200 record exactly, 0 of 2202 compared values differ. The first pass of this audit ran that leg on mini-2 (arm64) and read the resulting 2-value, 4.03e-05 disagreement as non-determinism; three repeat runs per host show the solver is run-to-run deterministic on both, so that difference is architecture, not noise. Only hllc_n200 of the 13 cases was re-run.",
+  "note": "Level 2 MEASURED on elizabeth-hpc (x86_64, the architecture out/hllc_n200.json itself declares): leg A at 8953c30 and leg B at this branch's tree 727c393 both reproduce the committed records exactly over the six cases at N<=200 (hllc_n100, hllc_n200, ugen_n200, rdep2_n200, rdep8_n200, rdepfix_n200) -- 0 of 13212 compared values differ. The seven N>=400 cases are WITHHELD. The first pass ran leg A on mini-2 (arm64) and read the resulting 2-value, 4.03e-05 disagreement as non-determinism; three repeat runs per host show the solver is run-to-run deterministic on both, so that difference is an architecture sensitivity in a contour-ray diagnostic.",
   "produced_at": {
     "commit": "8953c30c35103efc5779a52ca89a433ddb932199",
     "dirty": false,

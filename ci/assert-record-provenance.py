@@ -134,25 +134,28 @@ GRACE: dict[str, tuple[str, str]] = {
         "cfd-efvm-oblique-shock-restamp-verified"),
     "bench_prandtl_meyer": (
         "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
-        "9fb1a2c, and already differed at the merge that landed the records. "
-        "Leg A is exact on the records' own architecture (0 of 16069 values), "
-        "so a leg B difference would be attributable to the source change -- "
-        "but leg B did not fit this goal's budget and no magnitude is claimed",
-        "cfd-efvm-prandtl-meyer-legb-and-restamp"),
+        "9fb1a2c, and already differed at the merge that landed the records -- "
+        "but it is MEASURED and clear: on mini-2, the arm64 host every record "
+        "in results/ declares, leg A at 9fb1a2c and leg B at this branch's "
+        "tree both reproduce the committed records exactly, 0 of 16069 "
+        "compared values. grid_n384 and the five 192-cell cases were not "
+        "re-run. It needs a re-STAMP at a settled main, not a re-run",
+        "cfd-efvm-prandtl-meyer-restamp-verified"),
     "bench_riemann_suite": (
         "crates/, Cargo.toml and Cargo.lock moved since 6f36de1",
         "cfd-efvm-riemann-suite-rerun-and-restamp"),
     "bench_sedov_blast": (
-        "crates/, Cargo.toml and Cargo.lock moved since 8953c30. Leg A is "
-        "MEASURED exact on x86_64, the architecture out/hllc_n200.json itself "
-        "declares (0 of 2202 values at 8953c30 on elizabeth-hpc), so these "
-        "records are reproducible from their own tree. The first pass of this "
-        "audit ran leg A on mini-2 (arm64) instead and read the resulting 2 "
-        "values / 4.03e-05 as non-determinism; three repeat runs per host show "
-        "the solver is run-to-run deterministic on both, so that is an "
-        "architecture sensitivity in a contour-ray diagnostic, not noise. Leg "
-        "B is unmeasured, so no magnitude is claimed for the drift itself",
-        "cfd-efvm-sedov-blast-contour-arch-sensitivity"),
+        "crates/, Cargo.toml and Cargo.lock moved since 8953c30 -- but it is "
+        "MEASURED and clear on x86_64, the architecture out/hllc_n200.json "
+        "itself declares: leg A at 8953c30 and leg B at this branch's tree "
+        "both reproduce the committed records exactly over the six cases at "
+        "N<=200, 0 of 13212 compared values. The seven N>=400 cases are not "
+        "re-run. The first pass ran leg A on mini-2 (arm64) instead and read "
+        "the resulting 2 values / 4.03e-05 as non-determinism; three repeat "
+        "runs per host show the solver is run-to-run deterministic on both, so "
+        "that is an architecture sensitivity in a contour-ray diagnostic, not "
+        "noise, and it has its own goal",
+        "cfd-efvm-sedov-blast-restamp-verified"),
     "bench_verification": (
         "crates/, Cargo.toml and Cargo.lock moved since 9f4fce4; this one "
         "carries the VERIFICATION.md conservation and rank-invariance records",
