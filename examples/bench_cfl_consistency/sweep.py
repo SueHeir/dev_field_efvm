@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """Regenerate the bench_cfl_consistency plots, and independently re-check its gates.
 
-By default this reads the committed ``results.json`` (so the figures can be
-rebuilt on a box with no p4est). Pass ``--run`` to execute the gate binary first,
-which needs ``--features mpi_backend`` and therefore a p4est install:
+Two files, one per gate, because the two gates are two binaries:
+
+* ``results_dt.json`` -- gate 1, written by ``bench_cfl_dt_agreement``, which
+  needs no p4est and runs in under a second.
+* ``results.json``    -- gate 2 and the matched AMR-vs-uniform audit, written by
+  ``bench_cfl_consistency``, which needs ``mpi_backend`` and a p4est install.
+  Its own ``gate1_dt_consistency`` block is a cross-check of the same shared
+  module; this script asserts the two agree bit for bit on every case.
+
+By default both are read from the committed copies (so the figures can be
+rebuilt on a box with no p4est). Pass ``--run`` to execute the gate binaries
+first, which needs a p4est install for the second one:
 
     P4EST_PREFIX=$HOME/.local/p4est-validation \
       python3 examples/bench_cfl_consistency/sweep.py --run
@@ -32,6 +41,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_cfl_consistency"
 RESULTS = CASE / "results.json"
+DT_RESULTS = CASE / "results_dt.json"
 PLOTS = CASE / "plots"
 
 
@@ -46,37 +56,73 @@ def fitted_order(ns: list[int], errs: list[float]) -> float:
 
 
 def run_gate() -> None:
-    cmd = [
-        "cargo", "run", "--release", "-p", "dev_field_efvm",
-        "--features", "mpi_backend", "--bin", "bench_cfl_consistency",
-        "--", str(RESULTS.relative_to(ROOT)),
-    ]
-    run = subprocess.run(cmd, cwd=ROOT, text=True)
-    if run.returncode != 0:
-        raise SystemExit(f"gate binary exited {run.returncode}")
+    for cmd in (
+        [
+            "cargo", "run", "--release", "-p", "dev_field_efvm",
+            "--bin", "bench_cfl_dt_agreement",
+            "--", str(DT_RESULTS.relative_to(ROOT)),
+        ],
+        [
+            "cargo", "run", "--release", "-p", "dev_field_efvm",
+            "--features", "mpi_backend", "--bin", "bench_cfl_consistency",
+            "--", str(RESULTS.relative_to(ROOT)),
+        ],
+    ):
+        run = subprocess.run(cmd, cwd=ROOT, text=True)
+        if run.returncode != 0:
+            raise SystemExit(f"{cmd[cmd.index('--bin') + 1]} exited {run.returncode}")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", action="store_true", help="run the gate binary first (needs p4est)")
+    ap.add_argument("--run", action="store_true", help="run both gate binaries first")
     ap.add_argument("--results", type=Path, default=RESULTS)
+    ap.add_argument("--dt-results", type=Path, default=DT_RESULTS)
     args = ap.parse_args()
 
     if args.run:
         run_gate()
-    if not args.results.exists():
-        raise SystemExit(f"no results at {args.results}; re-run with --run")
+    for f in (args.results, args.dt_results):
+        if not f.exists():
+            raise SystemExit(f"no results at {f}; re-run with --run")
     r = json.loads(args.results.read_text())
+    rdt = json.loads(args.dt_results.read_text())
 
-    dt_tol = float(r["dt_rel_tol"])
+    dt_tol = float(rdt["dt_rel_tol"])
     design = float(r["design_order"])
     otol = float(r["order_tol"])
     mtol = float(r["order_match_tol"])
 
-    g1 = r["gate1_dt_consistency"]
+    g1 = rdt["gate1_dt_consistency"]
     cases = g1["cases"]
-    worst = max(float(c["rel_diff"]) for c in cases)
-    gate1 = worst <= dt_tol
+    # A case that hit its wall-clock cap, or never ran, is INCOMPLETE and can
+    # never be scored as a pass.
+    incomplete = [c["aspect"] for c in cases if c["stop_reason"] != "complete"]
+    worst = max(float(c["rel_diff"]) for c in cases) if not incomplete else float("nan")
+    gate1 = (not incomplete) and bool(g1["complete"]) and worst <= dt_tol
+
+    # The full binary re-runs the same shared gate module, so its own gate-1
+    # block must agree with the standalone binary's case for case. The cases
+    # themselves must match exactly (same ladder, same order); the numbers are
+    # compared at XCHECK_REL = 1e-15, a few ulp. That is loose enough that
+    # regenerating one file on a different target does not trip it, and far
+    # tighter than anything a genuine divergence of the two formulas could hide
+    # in -- the defect this benchmark exists for was a factor of 1.4.
+    XCHECK_REL = 1e-15
+    xcheck = r.get("gate1_dt_consistency", {}).get("cases", [])
+    if [c["aspect"] for c in xcheck] != [c["aspect"] for c in cases]:
+        raise SystemExit(
+            f"cross-check: results.json gate-1 ladder {[c['aspect'] for c in xcheck]} "
+            f"!= results_dt.json ladder {[c['aspect'] for c in cases]}"
+        )
+    for a, b in zip(cases, xcheck):
+        for k in ("dt_structured", "dt_generic", "h_vs_spacing_rel"):
+            va, vb = float(a[k]), float(b[k])
+            if abs(va - vb) > XCHECK_REL * max(abs(va), abs(vb), 1e-300):
+                raise SystemExit(
+                    f"cross-check: gate-1 case {a['aspect']} field {k} differs between "
+                    f"results_dt.json ({va!r}) and results.json ({vb!r})"
+                )
 
     g2 = r["gate2_order"]
     uni_n, uni_l1 = list(g2["uniform"]["n"]), [float(v) for v in g2["uniform"]["l1"]]
@@ -106,22 +152,38 @@ def main() -> int:
     # ── Figure 1: the two gates ─────────────────────────────────────────────
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.2), dpi=150)
 
+    # Two series, because the gated one is mostly invisible on purpose: three of
+    # the five ratios give an EXACTLY zero dt difference. Plotting the gated
+    # quantity alone would be a near-empty panel that looks like a broken test
+    # rather than a passing one. The second series is the reported h = V/S_i
+    # vs spacing() diagnostic, which is 1-2 ulp on EVERY rung -- that is the
+    # evidence the comparison is not vacuous, i.e. that V/S_i really does round
+    # and the dt it feeds just happens to round back to the same double.
     names = [c["aspect"] for c in cases]
-    rels = [max(float(c["rel_diff"]), 1e-18) for c in cases]
-    ax1.bar(names, rels, color="#4477aa", width=0.55, label="|dt_struct - dt_generic| / dt_struct")
+    floor = 1e-18
+    rels = [max(float(c["rel_diff"]), floor) for c in cases]
+    herrs = [max(float(c["h_vs_spacing_rel"]), floor) for c in cases]
+    xs = range(len(names))
+    ax1.bar([x - 0.19 for x in xs], rels, color="#4477aa", width=0.34,
+            label="GATED: |dt_struct - dt_generic| / dt_struct")
+    ax1.bar([x + 0.19 for x in xs], herrs, color="#bbbbbb", width=0.34, edgecolor="#777777",
+            label="reported: worst |h_i / spacing(i) - 1| over cells")
     ax1.axhline(dt_tol, color="#cc3311", linestyle="--", label=f"band {dt_tol:.0e}")
+    ax1.set_xticks(list(xs))
+    ax1.set_xticklabels(names, fontsize=7.5)
     ax1.set_yscale("log")
-    ax1.set_ylim(1e-18, max(dt_tol * 1e3, 1e-10))
+    ax1.set_ylim(floor, max(dt_tol * 1e3, 1e-10))
     ax1.set_title("Gate 1 — structured vs generic dt,\nsame mesh and same state")
     ax1.set_xlabel("cell aspect ratio dx : dy : dz")
     ax1.set_ylabel("relative difference")
     ax1.grid(True, which="both", axis="y", alpha=0.25)
-    ax1.legend(loc="upper right", fontsize=7.5)
+    ax1.legend(loc="center right", fontsize=7)
     ax1.text(
-        0.02, 0.06,
+        0.02, 0.93,
         f"worst {worst:.2e} <= {dt_tol:.0e}: {'PASS' if gate1 else 'FAIL'}\n"
-        "(a missing bar is an exact zero difference)",
-        transform=ax1.transAxes, fontsize=7.5,
+        "a missing blue bar is an exact zero difference; the grey bar\n"
+        "being non-zero there is what makes that rung non-vacuous",
+        transform=ax1.transAxes, fontsize=7, va="top",
         bbox={"facecolor": "white", "alpha": 0.85, "edgecolor": "none"},
     )
 
@@ -173,7 +235,9 @@ def main() -> int:
     plt.close(fig)
 
     print(
-        f"GATE 1 dt consistency: {'PASS' if gate1 else 'FAIL'} (worst {worst:.3e} <= {dt_tol:.0e})\n"
+        f"GATE 1 dt consistency: {'PASS' if gate1 else 'FAIL'} "
+        f"(worst {worst:.3e} <= {dt_tol:.0e}, {len(cases)} aspect ratios, "
+        f"{len(cases) - len(incomplete)} complete)\n"
         f"GATE 2 order: {'PASS' if gate2 else 'FAIL'} "
         f"(uniform {uni_order:.3f}, forest {for_order:.3f}, gap {gap:.3f} <= {mtol:.2f})\n"
         f"audit: AMR steps {a['amr_steps_before']} -> {a['amr_steps_after']}, "

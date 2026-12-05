@@ -1,10 +1,11 @@
 # Billig bow-shock standoff benchmark — reference single case.
 #
 # This file documents every knob and runs ONE (Mach, grid) point. The sweep
-# (M = 6 x 4 grids, plus two scheme cross-checks at R/dx = 40 -- six cases) is
-# generated from this template by `sweep.py`, which overrides [grid]
-# cells_per_radius, [scheme] and [output]. See README "What was cut, and why it
-# is the next rung" for why there is only one Mach number.
+# (M = 4, 6, 8 x 4 grids, plus two scheme cross-checks at R/dx = 40 at M = 6
+# only -- fourteen cases) is generated from this template by `sweep.py`, which
+# overrides [flow] mach, [grid] cells_per_radius, [run] max_wall_s, [scheme] and
+# [output]. See README "The second rung: which two Mach numbers, and why these
+# two" for why the ladder stops at three Mach numbers.
 #
 #   cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 #       examples/bench_billig_standoff/config.toml
@@ -29,7 +30,7 @@ ng = 2
 radius = 1.0            # m
 
 [flow]
-# This benchmark runs ONE Mach number: 6.
+# The sweep runs M = 4, 6 and 8; this template's own value is the middle rung.
 mach = 6.0
 # Freestream thermodynamic state. Any perfect-gas state works — the correlation
 # is a function of Mach number alone — so these are a plausible high-altitude
@@ -75,9 +76,12 @@ osc_confirm_samples = 120
 # stop_reason = "wall_cap" and steady = false. One unsettled fine-grid case
 # would otherwise consume a whole sweep's budget, which is exactly what happened
 # to the first attempt at this benchmark. The cap is sized to the resolution,
-# not fixed: sweep.py's MAX_WALL_S uses 300 / 600 / 1800 / 3600 s for
-# R/dx = 10 / 20 / 40 / 80. The first three are 2-40x the measured cost of a
-# settling run at that resolution on one Mac mini; the R/dx = 80 cap is NOT --
+# not fixed: sweep.py's MAX_WALL_S uses 300 / 1200 / 1800 / 3600 s for
+# R/dx = 10 / 20 / 40 / 80. The R/dx = 20 cap was 600 s for the M = 6 rung and
+# was raised for M = 8, which needs ~95 flow-throughs to plateau where M = 6
+# needs 13 -- the flow-throughs a case needs are not a property of the
+# resolution alone. The first three are 2-40x the measured cost of a settling
+# run at that resolution on one Mac mini; the R/dx = 80 cap is NOT --
 # it is about half what the measured cost scaling says that rung needs, and it
 # is set there because the whole benchmark had to fit one sitting. A case that
 # reaches its cap is recorded UNSTEADY and makes the Mach point WITHHELD; it is
