@@ -297,6 +297,37 @@ above can be read rather than taken on trust. Neither is part of the gate: the
 gate is the single `cargo run` in `validation/run.sh` plus `sweep.py --gate`, and
 that script only exists to run the superseded exit rule beside the current one.
 
+**And once more, on a base that does change solver code.** The branch was
+rebased onto `origin/main` @ `f6f0253`, which lands
+`cfd-efvm-ausm-entropy-sound-speed`: +782 lines in
+`crates/cfd_riemann/src/ausm.rs`, a reworked `crates/cfd_riemann/src/lib.rs`, and
+a new `FluxPlugin::ausm_plus_up_with` in `crates/cfd_solver/src/lib.rs`. On
+inspection none of it can reach this benchmark — it instantiates Rusanov and
+`MusclPlugin` and names no AUSM path, the `cfd_solver` addition is a purely
+additive constructor, and the new interface sound speed is opt-in with
+`ArithmeticMean` still the default. That argument is correct, and it was
+**measured anyway**, because a number that moves is the finding. One `mac-run`
+job on **mini-2** (`Elizabeths-Mac-Mini-2`, Darwin arm64, `rustc 1.100.1`,
+release, single rank, same `P4EST_PREFIX`), same tree, same arguments, 455 s for
+both builds and both runs:
+
+| | exit rule | wall clock | **exit code** | what it printed |
+|---|---|---|---|---|
+| **before**, on `f6f0253` | `exit 1 if any gated ladder left its band` | 224 s | **1** | `6 gated ladder(s); overall: FAIL` |
+| **after**, on `f6f0253` | the declared-failing-set contract | 227 s | **0** | `declared-failing-set contract HELD: DECLARED FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared` |
+| **after**, re-judged | `sweep.py --gate` on the JSON that run just wrote | <1 s | **0** | the same phrase, with the six keys and verdicts listed |
+
+`EXITCODES before=1 after=0 gate=0`, read off the committed log
+[`runs/2026-12-05-mini-2-before-after-rebased.log`](runs/2026-12-05-mini-2-before-after-rebased.log).
+Field for field over the flattened JSONs, **995 compared fields**: before vs
+after **zero** differences, and committed x86_64 vs this run exactly **one** — the
+*same* single ULP in `cases[41].l1_mid` already recorded for mini-1, in the same
+non-gating diagnostic field of the same non-gating `--fo-extra` case. All six
+gated fitted orders are unchanged against bands that were not touched:
+**0.671 / 0.532 / 0.582** FAIL against [0.80, 1.25] and
+**1.867 / 1.904 / 1.942** PASS against [1.80, 2.30]. So the AUSM landing moved
+nothing here.
+
 And the physics did not move across the architecture either, to within one bit
 of one non-gated diagnostic. Flattened field for field, **995 compared fields**
 (excluding per-case wall clocks, the host string and the `declared_fail_contract`
