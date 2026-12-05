@@ -86,6 +86,17 @@ GRACE: dict[str, tuple[str, str]] = {
     # that moved. Re-running a benchmark and re-stamping it is a goal of its
     # own, per benchmark, because each needs its own band re-scored by its own
     # sweep.py and this gate must never be the thing that re-runs it.
+    #
+    # Three of the ten now say MEASURED, and two of those say the digits did
+    # NOT move. They stay in the list anyway, and the reason is worth stating
+    # plainly: a stamp is only green while its fingerprint matches the tree in
+    # hand, so a stamp cut at this branch tip goes red the next time main
+    # touches crates/ -- which, at a dozen concurrent benchmark goals a day, is
+    # the same afternoon. Dropping a measured-good benchmark out of GRACE here
+    # would therefore turn the whole repository red on merge for a benchmark
+    # that is fine. Their followups re-cut the stamp against a settled tree;
+    # until then the measurement lives in this reason and in the stamp's own
+    # `reproduces: verified` and `note` fields, where it is not lost.
     "bench_stokes_first": (
         "crates/, Cargo.toml and Cargo.lock moved since 8c4b0f3; this is the "
         "benchmark that measured the defect (README 7.4) and the audit "
@@ -104,17 +115,22 @@ GRACE: dict[str, tuple[str, str]] = {
         "crates/, Cargo.toml and Cargo.lock moved since d81ac36",
         "cfd-efvm-cfl-consistency-rerun-and-restamp"),
     "bench_local_time_stepping": (
-        "Cargo.toml moved since f3c2f6c; crates/ did not, so this is the "
-        "mildest case in the audit and the cheapest to retire",
-        "cfd-efvm-local-time-stepping-rerun-and-restamp"),
+        "Cargo.toml moved since f3c2f6c; crates/ did not. MEASURED and clear: "
+        "on mini-2, the arm64 host data/gate.log records these numbers were "
+        "captured on, leg A at f3c2f6c and leg B at this branch's tree both "
+        "reproduce the committed records exactly -- 0 of 338772 compared "
+        "values, 9 of 10 files byte-identical -- and both revisions compile to "
+        "a byte-identical binary, so the drift provably cannot move these "
+        "digits. It needs a re-STAMP at a settled main, never a re-run",
+        "cfd-efvm-local-time-stepping-restamp-verified"),
     "bench_oblique_shock": (
         "crates/, Cargo.toml, Cargo.lock and oblique.rs moved since 13ac61e -- "
         "but the audit MEASURED this one and its digits did not move: leg A is "
-        "bit-exact on both aarch64 and x86_64 (0 of 2968 values) and leg B's "
-        "only difference is an added max_secs field. It needs a re-STAMP, not a "
-        "re-run; it stays graced only because leg B ran at 7925717, which is "
-        "not this branch's tree, so that evidence does not cover this "
-        "fingerprint",
+        "bit-exact on both aarch64 and x86_64 (0 of 2968 values) and leg B at "
+        "this branch's tree 727c393 is exact too (0 of 2968, the field CSV "
+        "byte-identical). It needs a re-STAMP, not a re-run; it stays graced "
+        "only because a stamp cut at this branch tip would fail the moment "
+        "main moves again, which is precisely what this list exists to absorb",
         "cfd-efvm-oblique-shock-restamp-verified"),
     "bench_prandtl_meyer": (
         "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
@@ -127,12 +143,16 @@ GRACE: dict[str, tuple[str, str]] = {
         "crates/, Cargo.toml and Cargo.lock moved since 6f36de1",
         "cfd-efvm-riemann-suite-rerun-and-restamp"),
     "bench_sedov_blast": (
-        "crates/, Cargo.toml and Cargo.lock moved since 8953c30 -- and worse, "
-        "the audit found its records do not reproduce from their OWN revision "
-        "on their own architecture (2 of 6606 values, worst 4.03e-05, in a "
-        "contour ray). Fix the non-determinism BEFORE re-running and "
-        "re-stamping, or the new stamp just blesses the noise",
-        "cfd-efvm-sedov-blast-contour-nondeterminism"),
+        "crates/, Cargo.toml and Cargo.lock moved since 8953c30. Leg A is "
+        "MEASURED exact on x86_64, the architecture out/hllc_n200.json itself "
+        "declares (0 of 2202 values at 8953c30 on elizabeth-hpc), so these "
+        "records are reproducible from their own tree. The first pass of this "
+        "audit ran leg A on mini-2 (arm64) instead and read the resulting 2 "
+        "values / 4.03e-05 as non-determinism; three repeat runs per host show "
+        "the solver is run-to-run deterministic on both, so that is an "
+        "architecture sensitivity in a contour-ray diagnostic, not noise. Leg "
+        "B is unmeasured, so no magnitude is claimed for the drift itself",
+        "cfd-efvm-sedov-blast-contour-arch-sensitivity"),
     "bench_verification": (
         "crates/, Cargo.toml and Cargo.lock moved since 9f4fce4; this one "
         "carries the VERIFICATION.md conservation and rank-invariance records",

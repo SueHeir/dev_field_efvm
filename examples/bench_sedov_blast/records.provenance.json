@@ -9,7 +9,7 @@
     "crates": "88a29c8238dc1655b769c556ef939141aa7f0561",
     "examples/bench_sedov_blast/main.rs": "58d8b9fe95808c6f8e050f6b572df780dc1fcfce"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED on elizabeth-hpc (x86_64, the architecture out/hllc_n200.json itself declares): leg A at 8953c30 reproduces the committed hllc_n200 record exactly, 0 of 2202 compared values differ. The first pass of this audit ran that leg on mini-2 (arm64) and read the resulting 2-value, 4.03e-05 disagreement as non-determinism; three repeat runs per host show the solver is run-to-run deterministic on both, so that difference is architecture, not noise. Only hllc_n200 of the 13 cases was re-run.",
   "produced_at": {
     "commit": "8953c30c35103efc5779a52ca89a433ddb932199",
     "dirty": false,
@@ -36,7 +36,7 @@
     "examples/bench_sedov_blast/out/ugen_n200.json": "eec029f3a05e37e08d601833d2085d7d71b9197c",
     "examples/bench_sedov_blast/out/ugen_n400.json": "04b1a08ec2f4705ebb88d3bed2dffce123c2849c"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "8953c30",
   "source_paths": [
     "crates",

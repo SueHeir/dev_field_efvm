@@ -9,7 +9,7 @@
     "crates": "9ec5e0c8501229c70c7d1bfc371a000dabaa2662",
     "examples/bench_local_time_stepping/main.rs": "3906b8148e674e0ae59bb0e915474b444dd21591"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED on mini-2 (arm64, the architecture data/gate.log records these numbers were captured on): leg A at f3c2f6c and leg B at this branch's tree 727c393 both reproduce the committed records exactly -- 0 of 338772 compared values differ, 9 of 10 files byte-identical, same host, and both revisions compile to the byte-identical binary ff96bd68 on x86_64 / 76d501ac on arm64. The Cargo.toml drift this stamp's fingerprint reports provably cannot move these digits. Still in the gate's GRACE list only because the fingerprint is cut at f3c2f6c; re-cutting it at a settled main is the followup.",
   "produced_at": {
     "commit": "f3c2f6cf521cecd3d2fa515dd7e295abc7a92677",
     "dirty": false,
@@ -33,7 +33,7 @@
     "examples/bench_local_time_stepping/data/wedge_n60_global_residual.csv": "8148bbb06b3fb2a90a685e49de5dd28adc742485",
     "examples/bench_local_time_stepping/data/wedge_n60_local_residual.csv": "d9f96fe017f1af6372bb72bcce3533167ce32870"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "f3c2f6c",
   "source_paths": [
     "crates",

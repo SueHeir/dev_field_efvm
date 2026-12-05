@@ -121,11 +121,17 @@ LTS_FLAGS="--case all --max-secs 600 --rel-tol 1e-8 --n-wedge 60 --n-billig 20"
 
 rc=0
 for REV in "$@"; do
-  SHORT=$(git -C "$REPO" rev-parse --short "$REV") || { rc=2; continue; }
+  # `git rev-parse` does not DWIM `origin/<name>` the way `git checkout` does,
+  # so a bare branch name that exists only as a remote-tracking ref in the
+  # clone fails to resolve. Try it as given, then under `origin/`; a caller
+  # should not have to know which of the two their revision is.
+  SHORT=$(git -C "$REPO" rev-parse --short "$REV" 2>/dev/null) \
+    || SHORT=$(git -C "$REPO" rev-parse --short "origin/$REV" 2>/dev/null) \
+    || { echo "$BENCH: cannot resolve revision $REV" >&2; rc=2; continue; }
   EX=$WORK/exports/$SHORT
   if [ ! -d "$EX" ]; then
     mkdir -p "$EX"
-    git -C "$REPO" archive "$REV" | tar -x -C "$EX" || { rc=2; continue; }
+    git -C "$REPO" archive "$SHORT" | tar -x -C "$EX" || { rc=2; continue; }
   fi
   LOG=$WORK/logs/${BENCH}_${SHORT}.log
   OUT=$WORK/produced/$SHORT/$BENCH
