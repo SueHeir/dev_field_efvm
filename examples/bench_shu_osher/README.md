@@ -26,6 +26,27 @@ wants widening; §7 says what it means and §8 says what to do about it.
 
 ---
 
+## This benchmark has two arms
+
+| arm | what it gates | files |
+|---|---|---|
+| **single resolution** (this README) | ONE grid, N = 400, against a fine self-reference plus three closed-form checks (exact Rankine-Hugoniot, exact pre-shock stationarity, shock position). Nine checks, one FAIL. **No order of convergence is measured.** | `main.rs`, `config.toml`, `sweep.py`, `reference/`, `data/` |
+| **refinement ladder** — [`README-ladder.md`](README-ladder.md) | a three-level coarse ladder: the `L1` density error **with its observed order**, and the post-shock entropy-wave amplitude across resolutions and across two limiters, scored against a self-generated reference that carries its own two-level convergence evidence. Sized from a timing measurement taken before the matrix was launched. | `ladder.rs`, `ladder.toml`, `sweep_ladder.py`, `ladder_out/` |
+
+The ladder arm is the rung this README's row calls for when it says "ONE
+RESOLUTION — no order of convergence is measured" and "until the
+refinement-ladder goal lands". Both arms solve the **same** problem: both take
+`eps = 0.2` from the same committed measurement of the paper's own Figure 46
+(`reference/digitize_fig46.py`), not from the text's `eps = 0.1` and not from
+`benchmarks.csv`. Neither arm shares a binary, a config or an output directory
+with the other, so neither can perturb the other's committed evidence.
+
+An **AMR-on-versus-off leg at matched finest spacing** is out of scope for both
+arms and is named as the follow-on rung in
+[`README-ladder.md`](README-ladder.md).
+
+---
+
 ## 1. Running it
 
 ```

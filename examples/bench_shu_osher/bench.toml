@@ -150,3 +150,229 @@ equals = false
 file = "reference/fine_N12800.json"
 path = "positivity_violation"
 equals = false
+
+# ════════════════════════════════════════════════════════════════════════════
+# SECOND ROW: the refinement-ladder arm (examples/bench_shu_osher/ladder.rs).
+#
+# This benchmark has two arms in one directory, and they get one row each. The
+# row above gates ONE resolution and says so; this one is the rung that row
+# points at when it says "ONE RESOLUTION -- no order of convergence is
+# measured". They share the directory, the primary source and the initial
+# condition, and share nothing else: separate binary, separate config, separate
+# output directory, so neither arm's evidence can perturb the other's.
+#
+# WHERE EVERY NUMBER IN THIS ROW COMES FROM. All three gates of this arm are
+# comparisons ACROSS cases -- a two-level reference-convergence check, a
+# three-level fitted order, and an amplitude ratio against a reference run --
+# so none of them is a field of any single case JSON. They are printed, each
+# beside the band it was gated against, in the arm's own committed
+# `ladder_out/gate.log`, which this row reads with `log` + `re`. That log is a
+# result file in the same sense the case JSONs are: the gate wrote it, the repo
+# stores it, and re-running `sweep_ladder.py --no-run` overwrites it. Per-case
+# facts -- host, wall clock, step counts, the positivity tripwire -- ARE fields
+# of the case JSONs and are read from there.
+#
+# The PASS/FAIL word is `kind = "log"` against the gate's own final RESULT line,
+# NOT `kind = "declared"`. This arm's recorded result is a FAIL and it would
+# have been easy to declare that word; deriving it means that if the ladder is
+# ever extended far enough to clear G2 and G3 this row turns green by itself,
+# and -- more to the point -- if a future change breaks a gate that passes today
+# it turns red by itself.
+#
+# HOW THIS ROW WAS VERIFIED, and the caveat it inherits. `python3
+# tools/registry.py check` validated this fragment against the committed
+# evidence -- every `log` + `re`, every `file` + `path`, both `[row.check]`
+# status assertions, the positivity check and the `[row.count]` glob resolved,
+# and the only error it reported was that the index was stale. But the generator
+# STILL cannot be run on a clean tree, for the same two reasons the first row's
+# header records, neither of which is anything to do with this benchmark and
+# neither of which is fixed here:
+#
+#   * examples/bench_prandtl_meyer/ has no bench.toml at all, so the generator
+#     stops with "a benchmark with no registry fragment" (and then, once
+#     stubbed, with "manifest declares gates with no registry row");
+#   * examples/bench_stokes_first/bench.toml still quotes "70 of 71" while its
+#     own README says "71 of 71" -- exactly the drift the registry exists to
+#     catch, still caught, still not fixed.
+#
+# So this row was emitted by the generator with those two stubbed locally, taken
+# byte for byte from its output, and placed in examples/VALIDATION.md by hand,
+# immediately after the single-resolution arm's row; the stubs were then
+# reverted and are NOT part of this change. Running the generator on the stubbed
+# tree also showed it wants to DELETE stale duplicate rows that are currently
+# committed for bench_sedov_blast, bench_stokes_first, bench_oblique_shock and
+# bench_cfl_consistency -- three copies of some of them. That is a real finding
+# and is reported as a follow-up goal rather than swept into this benchmark's
+# PR, which is why only one line was added to the index here.
+#
+# ONE TRAP WORTH RECORDING for whoever writes the next fragment: registry.py
+# interpolates `result` ONLY. `label`, `col2` and `col3` are emitted verbatim,
+# so a `{placeholder}` in those columns reaches VALIDATION.md as literal braces.
+# The first draft of this row had `{n_ref:g}` in col2 and `{n_cases}` in col3
+# and rendered them unsubstituted; both now carry literal structural values and
+# every measured number lives in `result`.
+
+[[row]]
+manifest_id = "shu_osher_refinement_ladder"
+table = "validations"
+label = '''[bench_shu_osher, ladder arm](bench_shu_osher/README-ladder.md)'''
+evidence = "json"
+# NOTE: only `result` is interpolated by registry.py -- `label`, `col2` and
+# `col3` are emitted verbatim (see row_text()/render()), so a placeholder here
+# would reach examples/VALIDATION.md as literal braces. These two columns
+# therefore carry no measured number: the reference level and the case count
+# below are structural declarations of ladder.toml's [matrix], and every
+# measured quantity, INCLUDING the derived case count `n_cases`, is interpolated
+# into `result`, where it is read out of a committed file at generate time.
+col2 = '''**cross-code with a SELF-GENERATED reference** (Shu & Osher 1989 eq. (5.11) printed p. 22 for the problem, gamma = 1.4 printed p. 20, t = 1.8 from the Fig. 46-52 legends printed p. 31; the reference is this code's own `muscl_mc` at N = 6400)'''
+col3 = '''full (14 cases, both Mac minis)'''
+result = '''{verdict} — {n_cases} committed cases. **G1 PASSES**, so the self-generated reference is converged by its own evidence declared beforehand: `muscl_mc` at N = 3200 vs {n_ref:g}, restricted by exact conservative cell averaging, agree to a relative `L1` in rho of {g1_l1:~.3e} against a {g1_l1.band:~.0e} band and an entropy-wave amplitude change of {g1_amp:~.3e} against {g1_amp.band:~.0e}. **G2 FAILS**: three-level fitted order {g2_order:.3f} for the gated `muscl_minmod`, band `>= {g2_order.band}` (`L1` {l1_200:~.4e} / {l1_400:~.4e} / {l1_800:~.4e}; the monotone-decrease half PASSES). **G3 FAILS**: `muscl_minmod` keeps `A/A_ref` = {g3_ratio:.4f} of the entropy wave at N = 800, declared floor {g3_ratio.band}; the monotone-recovery half of G3 PASSES, worst observed decrease {mono_worst:.4f} against a tolerance of {mono_tol}. **No band was widened.** Positivity is clean in every cell after every step at every level, down to min rho {min_rho_ref:.7f} at the reference. The limiter question the goal asks is answered, at the one rung where both schemes resolve the wave well: at N = 800 minmod keeps {lim_mm:.3f} and the identical-but-for-the-limiter `muscl_mc` keeps {lim_mc:.3f}, so **the compressive limiter damps the high-frequency wave**, costing {lim_cost:.1f}% of the reference amplitude relative to MC; `hllc1`, with no reconstruction, never clears the {min_pairs:g}-pair minimum on any gated level. Reference amplitude A_ref = {a_ref:~.4e} from {pairs_ref:g} peak-to-trough pairs, with a {win_spread:.2f}% spread across the three declared windows — **the amplitude metric is window-sensitive, and that spread is its own uncertainty**, which is why three windows are reported and why the window was written into `ladder.toml` before any case ran. Cost, measured not projected: the gated N = 200 case runs in {wall_200:.2f} s and the N = {n_ref:g} reference in {wall_ref:.0f} s on an Apple-silicon Mac mini (each case runs on one mini; the matrix was split across both, and the host is a field of every case JSON), so **the 1-D case is cheap, which is what the timing probe was run first to find out** — `ladder_out/timing_probe.log` is committed and the ladder was sized from it. **Weakness:** a reference from the SAME code tests convergence and numerical dissipation, NOT correctness of the scheme — a consistent but wrong flux would converge to its own wrong answer and pass G1 cleanly; correctness rests on `sod_shock_tube` (exact Riemann) and `bench_blast_waves` (a published figure), not on this row. NO AMR LEG — an AMR-on-versus-off comparison at matched finest spacing is explicitly out of scope and is named in README-ladder.md as the follow-on rung.'''
+
+# ── the row's verdict, derived from the gate's own final line ───────────────
+[row.verdict]
+kind = "log"
+log = "ladder_out/gate.log"
+re = '''RESULT: (PASS|FAIL)'''
+equals = "PASS"
+fail = "**FAIL recorded, no band widened**"
+
+# ── G1: is the self-generated reference converged? ─────────────────────────
+# Both numbers and both bands come off the same two lines of the gate log, on
+# which they were printed side by side. The `<=` in each pattern is the gate's
+# own comparison operator, so a line that stops reporting the band stops
+# matching.
+[row.value.g1_l1]
+log = "ladder_out/gate.log"
+re = '''relative L1 in rho = ([0-9.eE+-]+) <= [0-9.eE+-]+'''
+band_re = '''relative L1 in rho = [0-9.eE+-]+ <= ([0-9.eE+-]+)'''
+
+[row.value.g1_amp]
+log = "ladder_out/gate.log"
+re = '''relative change ([0-9.eE+-]+) <= [0-9.eE+-]+'''
+band_re = '''relative change [0-9.eE+-]+ <= ([0-9.eE+-]+)'''
+
+# ── G2: the three-level fitted order, and the ladder it is fitted to ───────
+[row.value.g2_order]
+log = "ladder_out/gate.log"
+re = '''three-level fitted order p = ([0-9.]+) >= [0-9.]+'''
+band_re = '''three-level fitted order p = [0-9.]+ >= ([0-9.]+)'''
+
+# The three L1 errors the fit is over. Ungated individually -- G2 gates their
+# fitted order and their monotone decrease, not any one of them -- so each
+# carries `gated = false` and no band, which is the honest declaration.
+[row.value.l1_200]
+log = "ladder_out/gate.log"
+section = "G2: L1 density error"
+re = '''muscl_minmod:   N=200 L1=([0-9.eE+-]+)'''
+gated = false
+[row.value.l1_400]
+log = "ladder_out/gate.log"
+section = "G2: L1 density error"
+re = '''muscl_minmod:   N=200 L1=[0-9.eE+-]+  N=400 L1=([0-9.eE+-]+)'''
+gated = false
+[row.value.l1_800]
+log = "ladder_out/gate.log"
+section = "G2: L1 density error"
+re = '''muscl_minmod:   N=200 L1=[0-9.eE+-]+  N=400 L1=[0-9.eE+-]+ \(p=[0-9.]+\)  N=800 L1=([0-9.eE+-]+)'''
+gated = false
+
+# ── G3: the amplitude floor, the monotone half, the limiter, the window ────
+[row.value.g3_ratio]
+log = "ladder_out/gate.log"
+re = '''at N=800, A/Aref = ([0-9.]+) >= [0-9.]+'''
+band_re = '''at N=800, A/Aref = [0-9.]+ >= ([0-9.]+)'''
+
+# The monotone-recovery half of G3. At e = 0.1 this had to be WITHHELD -- only
+# one gated level resolved the wave at all, so there was no sequence to be
+# monotone in. At the declared e = 0.2 the N = 400 rung resolves it, so the
+# check is actually evaluated, and it passes. Read off the gate's own line
+# rather than retyped, tolerance included.
+[row.value.mono_worst]
+log = "ladder_out/gate.log"
+re = '''never decreases under refinement by more than [0-9.]+ \(worst observed decrease ([0-9.]+)\)'''
+gated = false
+[row.value.mono_tol]
+log = "ladder_out/gate.log"
+re = '''never decreases under refinement by more than ([0-9.]+)'''
+gated = false
+
+# The limiter answer, off the gate's own LIMITER line. Ungated: the goal asks
+# this benchmark to REPORT whether the limiter damps the wave, and it is
+# reported as a measured number rather than gated against a band nobody has
+# grounds to set.
+[row.value.lim_mm]
+log = "ladder_out/gate.log"
+re = '''LIMITER: at N=800, minmod keeps A/Aref = ([0-9.]+)'''
+gated = false
+[row.value.lim_mc]
+log = "ladder_out/gate.log"
+re = '''minmod keeps A/Aref = [0-9.]+ and monotonized-central keeps ([0-9.]+)'''
+gated = false
+[row.value.lim_cost]
+log = "ladder_out/gate.log"
+re = '''DAMPS the high-frequency wave by ([0-9.]+)% of the reference amplitude'''
+gated = false
+
+[row.value.a_ref]
+log = "ladder_out/gate.log"
+re = '''reference muscl_mc N=6400: A = ([0-9.eE+-]+) from'''
+gated = false
+[row.value.pairs_ref]
+log = "ladder_out/gate.log"
+re = '''A = [0-9.eE+-]+ from (\d+) peak-to-trough pairs'''
+gated = false
+[row.value.win_spread]
+log = "ladder_out/gate.log"
+re = '''-> spread ([0-9.]+)% of the nominal'''
+gated = false
+# The declared minimum number of alternating pairs below which an amplitude is
+# a detector artefact and is reported ABSENT, read off the gate's own ABSENT
+# annotation rather than retyped from ladder.toml.
+[row.value.min_pairs]
+log = "ladder_out/gate.log"
+re = '''A=ABSENT\(\d+ pairs < (\d+)\)'''
+gated = false
+
+# ── per-case facts, out of the case JSONs ──────────────────────────────────
+[row.value.n_ref]
+file = "ladder_out/muscl_mc_N6400.json"
+path = "n"
+gated = false
+[row.value.wall_ref]
+file = "ladder_out/muscl_mc_N6400.json"
+path = "wall_seconds"
+gated = false
+[row.value.wall_200]
+file = "ladder_out/muscl_minmod_N200.json"
+path = "wall_seconds"
+gated = false
+[row.value.min_rho_ref]
+file = "ladder_out/muscl_mc_N6400.json"
+path = "min_rho"
+gated = false
+
+# The positivity tripwire at the reference, the longest run in the matrix: a
+# real declared gate that is not a number.
+[row.check.positivity]
+file = "ladder_out/muscl_mc_N6400.json"
+path = "positivity_violation"
+equals = false
+pass_text = "clean"
+fail_text = "VIOLATED"
+
+# Both the reference and the gated finest rung must have REACHED t = 1.8. A run
+# stopped by --max-secs writes status = "timeout" and must never be quoted as
+# though it were a converged solution.
+[row.check.status_ref]
+file = "ladder_out/muscl_mc_N6400.json"
+path = "status"
+equals = "complete"
+[row.check.status_gated_finest]
+file = "ladder_out/muscl_minmod_N800.json"
+path = "status"
+equals = "complete"
+
+# How many cases the matrix actually committed. A glob, so deleting a case
+# changes the number in the row instead of leaving it stale.
+[row.count.n_cases]
+glob = "ladder_out/*_N*.json"

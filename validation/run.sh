@@ -196,9 +196,9 @@ if [ "$MODE" = "full" ]; then
   # flaky; its equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
-  # its own paragraph further down: the carbuncle reason, inherited, because one
-  # of its four arms IS the carbuncle pair run with --flux ausm.
+  # The tenth is `ausm_plus_up` (examples/bench_ausm_plus_up), named
+  # again in its own paragraph further down: the carbuncle reason, inherited,
+  # because one of its four arms IS the carbuncle pair run with --flux ausm.
   #
   # There was a NINTH until 2026-12-05. `amr_interface_order`
   # (examples/bench_amr_interface_order) carried the flag for the riemann_suite
@@ -214,12 +214,12 @@ if [ "$MODE" = "full" ]; then
   # obvious candidate for the entries above that exit 0 on a recorded FAIL
   # or WITHHELD; adopting it there is a followup, not done here.
   #
-  # All nine are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -241,6 +241,20 @@ if [ "$MODE" = "full" ]; then
   # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
   # band. Same contract: every case exits 0 so a FAIL is evidence.
   #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
+  #
+  # The TENTH is `shu_osher_refinement_ladder`, the refinement-ladder arm of
+  # examples/bench_shu_osher, appended 2026-12-05 beside the single-resolution
+  # arm already named above. Same reason as that arm and as `riemann_suite`: its
+  # declared result is a FAIL and the gate exits NON-zero on it, so `set -e`
+  # would wedge this script red forever over a deliverable. It misses its
+  # three-level fitted-order band (a shock in the L1 norm caps a limited
+  # 2nd-order scheme at 1st order) and its retained-amplitude band, both declared
+  # before the first run and neither widened, while the gate's OWN precondition
+  # G1 -- that the self-generated reference is converged -- PASSES. The N = 6400
+  # reference costs ~73 s of Mac wall clock and the whole matrix ~108 s; the gate
+  # re-derives every number from committed data with no solver and no Mac:
+  #   $BENCH_PYTHON examples/bench_shu_osher/sweep_ladder.py --no-run  # --mac to re-measure
+  #   $BENCH_PYTHON examples/bench_shu_osher/sweep_ladder.py --no-run   # ladder arm; --mac to re-measure
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd

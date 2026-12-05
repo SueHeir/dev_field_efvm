@@ -1,0 +1,20 @@
+# The ladder arm's committed evidence: one self-contained JSON per case, written
+# by the case itself THE MOMENT it finished, carrying the full x / rho / u / p
+# profile plus steps, wall clock, per-step cost, host and the positivity record.
+# README-ladder.md, the four plots and every number in the gate regenerate from
+# those alone (`sweep_ladder.py --no-run`), so the arm is re-checkable without
+# re-running anything. `timing_probe.log` is this goal's first deliverable -- the
+# measurement the ladder was sized from -- and `gate.log` is the gate's own
+# verbatim output for the committed matrix, which bench.toml reads its numbers
+# out of.
+#
+# WHY NOT `out/`. The single-resolution arm's .gitignore in this directory has
+# `/out/`, and the repo root's has `examples/*/out/`; an excluded DIRECTORY is
+# never descended into, so a negation inside `out/.gitignore` is unreachable and
+# the predecessor of this arm had to `git add -f` its evidence. `ladder_out/` is
+# matched by neither rule, so this arm's evidence is tracked by the ordinary
+# rules and the two arms cannot shadow each other's output.
+#
+# Not committed: the per-batch staging directories mac-run pulls back into
+# ladder_out/batchK/, which sweep_ladder.py merges up and which are not the record.
+batch*/

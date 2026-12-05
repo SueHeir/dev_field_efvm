@@ -1,0 +1,92 @@
+=== Shu & Osher (1989) Mach-3 shock / sine density wave, t = 1.8 ===
+source: J. Comput. Phys. 83 (1989) 32-78, DOI 10.1016/0021-9991(89)90222-2,
+        Sec. 5 EXAMPLE 8 eq. (5.11), printed p. 22; gamma = 1.4 from the sentence
+        closing eq. (5.8a,b,c), printed p. 20; t = 1.8 from the Fig. 46-52 legends, printed p. 31.
+evidence tier: CROSS-CODE WITH A SELF-GENERATED REFERENCE.
+  A reference produced by this same code tests CONVERGENCE and NUMERICAL
+  DISSIPATION. It does NOT test correctness of the scheme: a consistent but
+  wrong flux would converge to its own wrong answer and pass cleanly here.
+  Correctness is established by sod_shock_tube (exact Riemann) and
+  bench_blast_waves (Woodward & Colella's published figure), not by this test.
+  The amplitude metric is also genuinely window-sensitive; its spread over
+  three declared windows is reported below as its own uncertainty.
+
+analytic, from eq. (5.11) alone (re-derived and asserted against ladder.toml):
+  a_preshock               = 1.1832159566
+  shock speed S = 3 a_1    = 3.5496478699
+  x_shock(t=1.8)           = 2.3893661657
+  leading processed fluid   = 0.7328642000
+  lambda_preshock          = 1.2566370614
+  lambda_postshock         = 0.3257947202
+  extraction window        = [0.85, 2.15]  (3.990 post-shock wavelengths)
+
+--- Cost (wall clock as measured, host recorded) ---
+  [ -- ] hllc1 N=200: 0.01 s wall, 419 steps, 0.0000 s/step, 0.173 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] hllc1 N=400: 0.06 s wall, 839 steps, 0.0001 s/step, 0.176 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] hllc1 N=800: 0.23 s wall, 1687 steps, 0.0001 s/step, 0.171 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=200: 0.07 s wall, 420 steps, 0.0002 s/step, 0.818 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=400: 0.28 s wall, 851 steps, 0.0003 s/step, 0.826 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=800: 1.13 s wall, 1724 steps, 0.0007 s/step, 0.817 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_mc N=3200: 21.20 s wall, 6920 steps, 0.0031 s/step, 0.957 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_mc N=6400: 73.17 s wall, 13850 steps, 0.0053 s/step, 0.825 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=200: 0.07 s wall, 420 steps, 0.0002 s/step, 0.826 us/cell-step, host Elizabeths-Mac-Mini.local
+  [ -- ] muscl_minmod N=400: 0.27 s wall, 844 steps, 0.0003 s/step, 0.808 us/cell-step, host Elizabeths-Mac-Mini-2.local
+  [ -- ] muscl_minmod N=800: 1.11 s wall, 1706 steps, 0.0007 s/step, 0.817 us/cell-step, host Elizabeths-Mac-Mini-2.local
+
+--- Status and positivity (rho > 0 and p > 0 in every cell after every step) ---
+  [PASS] hllc1:200 min rho 8.005352e-1, min p 1.000000e0 over 419 steps
+  [PASS] hllc1:400 min rho 8.001302e-1, min p 1.000000e0 over 839 steps
+  [PASS] hllc1:800 min rho 8.000332e-1, min p 1.000000e0 over 1687 steps
+  [PASS] muscl_mc:200 min rho 8.005352e-1, min p 1.000000e0 over 420 steps
+  [PASS] muscl_mc:400 min rho 8.001302e-1, min p 1.000000e0 over 851 steps
+  [PASS] muscl_mc:800 min rho 8.000332e-1, min p 1.000000e0 over 1724 steps
+  [PASS] muscl_mc:3200 min rho 8.000021e-1, min p 1.000000e0 over 6920 steps
+  [PASS] muscl_mc:6400 min rho 8.000005e-1, min p 1.000000e0 over 13850 steps
+  [PASS] muscl_minmod:200 min rho 8.005352e-1, min p 1.000000e0 over 420 steps
+  [PASS] muscl_minmod:400 min rho 8.001302e-1, min p 1.000000e0 over 844 steps
+  [PASS] muscl_minmod:800 min rho 8.000332e-1, min p 1.000000e0 over 1706 steps
+
+--- G1: is the self-generated reference converged? ---
+  [PASS] muscl_mc N=3200 vs N=6400 (restricted): relative L1 in rho = 9.3363e-4 <= 2.0000e-2
+  [PASS] muscl_mc entropy-wave amplitude: A(N=3200) = 1.337394e0, A(N=6400) = 1.359278e0, relative change 1.6100e-2 <= 5.0000e-2
+
+--- G2: L1 density error vs the converged reference, and observed order ---
+  (gated scheme = muscl_minmod; the others are diagnostics for the limiter question)
+  [ -- ] muscl_minmod:   N=200 L1=8.390250e-1  N=400 L1=6.985901e-1 (p=0.264)  N=800 L1=4.493660e-1 (p=0.637)
+  [ -- ] muscl_mc:   N=200 L1=7.589762e-1  N=400 L1=5.453253e-1 (p=0.477)  N=800 L1=2.081737e-1 (p=1.389)
+  [ -- ] hllc1:   N=200 L1=1.049562e0  N=400 L1=8.832763e-1 (p=0.249)  N=800 L1=7.465454e-1 (p=0.243)
+  [FAIL] muscl_minmod: three-level fitted order p = 0.450 >= 0.8 (a shock caps L1 convergence of a limited 2nd-order scheme at 1st order)
+  [PASS] muscl_minmod: L1 error decreases at every refinement
+--- UNGATED diagnostic: where does the L1 error actually live? ---
+  shock band = |x - 2.3894| < 0.15; entropy wave = 0.7329 < x < 2.2394; elsewhere = the rest
+  [ -- ] muscl_minmod:200 L1 split: shock band 9.1360e-2 (11%), entropy wave 5.8633e-1 (70%), elsewhere 1.6133e-1 (19%)
+  [ -- ] muscl_minmod:400 L1 split: shock band 6.0322e-2 (9%), entropy wave 5.5310e-1 (79%), elsewhere 8.5166e-2 (12%)
+  [ -- ] muscl_minmod:800 L1 split: shock band 2.8423e-2 (6%), entropy wave 3.7652e-1 (84%), elsewhere 4.4424e-2 (10%)
+  [ -- ] muscl_mc:200 L1 split: shock band 7.2079e-2 (9%), entropy wave 5.7334e-1 (76%), elsewhere 1.1356e-1 (15%)
+  [ -- ] muscl_mc:400 L1 split: shock band 4.5673e-2 (8%), entropy wave 4.4412e-1 (81%), elsewhere 5.5533e-2 (10%)
+  [ -- ] muscl_mc:800 L1 split: shock band 1.8893e-2 (9%), entropy wave 1.5920e-1 (76%), elsewhere 3.0083e-2 (14%)
+  [ -- ] hllc1:200 L1 split: shock band 1.3881e-1 (13%), entropy wave 5.9964e-1 (57%), elsewhere 3.1112e-1 (30%)
+  [ -- ] hllc1:400 L1 split: shock band 7.8340e-2 (9%), entropy wave 6.0920e-1 (69%), elsewhere 1.9573e-1 (22%)
+  [ -- ] hllc1:800 L1 split: shock band 4.6043e-2 (6%), entropy wave 5.7614e-1 (77%), elsewhere 1.2436e-1 (17%)
+  ungated extra rungs (NOT part of the three-level fit gate G2 scores):
+  [ -- ] muscl_minmod:   N=1600 L1=1.968412e-1 A=9.7538e-1 A/Aref=0.718 (6 pairs)
+  [ -- ] muscl_mc:   N=1600 L1=8.579460e-2 A=1.3081e0 A/Aref=0.962 (6 pairs)
+  [ -- ] hllc1:   N=1600 L1=6.111001e-1 A=3.6181e-1 A/Aref=0.266 (4 pairs)
+
+--- G3: post-shock entropy-wave amplitude in the declared window ---
+  [ -- ] reference muscl_mc N=6400: A = 1.359278e0 from 7 peak-to-trough pairs; RMS cross-check 1.402280e0
+  [ -- ] reference A over the three declared windows: 1.359278e0, 1.339363e0, 1.334836e0 -> spread 1.80% of the nominal (this metric's OWN uncertainty)
+  [ -- ] muscl_minmod:   N=200 A=ABSENT(1 pairs < 4)  N=400 A=2.3915e-1 A/Aref=0.176 (4 pairs, RMS 4.3852e-1)  N=800 A=5.1029e-1 A/Aref=0.375 (6 pairs, RMS 7.1503e-1)
+  [ -- ] muscl_mc:   N=200 A=ABSENT(2 pairs < 4)  N=400 A=4.2531e-1 A/Aref=0.313 (6 pairs, RMS 6.4932e-1)  N=800 A=1.1312e0 A/Aref=0.832 (6 pairs, RMS 1.2622e0)
+  [ -- ] hllc1:   N=200 A=ABSENT(1 pairs < 4)  N=400 A=ABSENT(2 pairs < 4)  N=800 A=ABSENT(2 pairs < 4)
+  [ -- ] LIMITER: at N=800, minmod keeps A/Aref = 0.375 and monotonized-central keeps 0.832; the compressive limiter DAMPS the high-frequency wave by 45.7% of the reference amplitude relative to MC
+  [PASS] muscl_minmod: A/Aref never decreases under refinement by more than 0.02 (worst observed decrease 0.0000)
+  [FAIL] muscl_minmod: at N=800, A/Aref = 0.3754 >= 0.6 (the declared floor; see ladder.toml for why that number)
+  [ -- ] muscl_minmod: the same ratio on the three declared windows: 0.3754, 0.3810, 0.3231 -> window sensitivity 0.0579 absolute
+
+--- Out of scope, named as the follow-on rung ---
+  [ -- ] An AMR-on-versus-off leg at matched finest spacing is NOT part of this benchmark and no AMR claim is made here. THE FOLLOW-ON RUNG IS THIS: re-run the gated muscl_minmod ladder on a field_amr forest refined so the FINEST spacing matches a uniform rung exactly, and compare the L1 error, the retained entropy-wave amplitude and the cost against that uniform rung -- the question being whether AMR buys the same amplitude for less work, and whether the 2:1 seams cost amplitude the uniform mesh keeps. It needs a converged reference finer than the matched spacing, which this arm already commits at N = 6400, so it is a separate goal rather than a separate benchmark.
+
+RESULT: FAIL (2 failure(s), 0 withheld)
+  - muscl_minmod: three-level fitted order p = 0.450 >= 0.8 (a shock caps L1 convergence of a limited 2nd-order scheme at 1st order)
+  - muscl_minmod: at N=800, A/Aref = 0.3754 >= 0.6 (the declared floor; see ladder.toml for why that number)

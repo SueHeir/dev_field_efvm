@@ -328,3 +328,12 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# The refinement-ladder arm of the same benchmark: three coarse rungs scored
+# against a self-generated fine reference, plus the reference's own two-level
+# convergence evidence. Separate binary, separate config, same directory and
+# the same eq. (5.11) initial condition as the single-resolution gate above,
+# so the two arms are one benchmark rather than two problems.
+[[bin]]
+name = "bench_shu_osher_ladder"
+path = "examples/bench_shu_osher/ladder.rs"
