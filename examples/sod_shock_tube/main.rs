@@ -6,8 +6,17 @@
 //! but it does not compare against an exact Riemann solution or exit with a
 //! PASS/FAIL verdict.
 //!
+//! It does, since the `cfd_diag` harvest, say **where the waves are**, with the
+//! same 1-D locator `bench_blast_waves` gates on. That is the cheapest possible
+//! smoke test of the locator against a profile a reader can check by eye: the
+//! rarefaction is smooth and must NOT be reported as a discontinuity, while the
+//! contact and the shock must be, in that order, both moving right. The locator
+//! is run here, not gated — see `bench_blast_waves` for the gated use.
+//!
 //! `cargo run -p dev_field_efvm --bin sod_shock_tube`
 
+use cfd_diag::{detect_features, locate_front, measure_subcell_noise, FrontRule, ProbeProfile,
+    ProbeShape, Row, ScaleJumpRule, SearchWindow};
 use cfd_solver::SolverState;
 use cfd_state::CfdState;
 use test_cfd::prelude::*;
@@ -73,6 +82,70 @@ fn main() {
         let x = mesh.cell_centroid(c)[0];
         println!("{:5.3}  {:7.4}  {:8.2}  {:9.0}", x, p.rho, p.u, p.p);
     }
+
+    // ── Where are the waves? (cfd_diag, the same locator bench_blast_waves
+    //    gates on) ──────────────────────────────────────────────────────────
+    //
+    // Thresholds are declared here, in the units of this problem, and are not
+    // fitted to the answer: w_phys = 4 cells of the N = 100 grid; j_min = 0.04
+    // kg/m^3 is a third of the smallest jump Sod produces at this resolution;
+    // s_min = 0.12 keeps the smooth rarefaction fan out of the list, since its
+    // density falls by only a few per cent per 4-cell window.
+    const W_PHYS: f64 = 0.04;
+    const J_MIN: f64 = 0.04;
+    const S_MIN: f64 = 0.12;
+    let xs: Vec<f64> = (0..ni).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect();
+    let rho: Vec<f64> = (0..ni).map(|i| state.u[mesh.idx(i, 0, 0)].rho).collect();
+    let dx = (xs[ni - 1] - xs[0]) / (ni - 1) as f64;
+
+    println!(
+        "\n1-D features (cfd_diag::detect_features, w_phys = {W_PHYS}, \
+         j_min = {J_MIN}, s_min = {S_MIN}):"
+    );
+    let feats = detect_features(&xs, &rho, &ScaleJumpRule::new(W_PHYS, J_MIN, S_MIN));
+    if feats.is_empty() {
+        println!("   none — the profile is still smooth at this step count");
+    }
+    for f in &feats {
+        let kind = if f.jump > 0.0 { "jump up  " } else { "jump down" };
+        println!(
+            "   x = {:6.4}  {kind}  rho {:6.4} -> {:6.4}  (Delta rho = {:+7.4})",
+            f.x, f.left, f.right, f.jump
+        );
+    }
+
+    // The 2-D row-wise front locator on the same row, for the strongest density
+    // gradient. The floor is a quarter of the largest central-difference
+    // gradient actually present, so a smooth profile would report nothing.
+    let g_peak = (1..ni - 1)
+        .map(|i| (rho[i + 1] - rho[i - 1]).abs() / (2.0 * dx))
+        .fold(0.0f64, f64::max);
+    let rule = FrontRule::GradientMax { g_min: 0.25 * g_peak };
+    match locate_front(Row::new(&xs, &rho, dx), &SearchWindow::unbounded(), &rule) {
+        Some(h) => println!(
+            "\nstrongest density front (cfd_diag::locate_front, GradientMax): \
+             x = {:.5} (cell centre {:.5}, sub-cell shift {:+.3} cell, \
+             |drho/dx| = {:.3})",
+            h.x, h.x_cell, h.subcell_shift, h.strength
+        ),
+        None => println!("\nno density front above the floor"),
+    }
+    // What that position is worth. The quantisation is a property of the rule
+    // and the front width, not of this run, so it is measured rather than
+    // guessed: a Sod shock at N = 100 is captured in about two cells.
+    let q = measure_subcell_noise(
+        &rule,
+        &ProbeProfile::unit(ProbeShape::Tanh { width_cells: 2.0 }),
+        128,
+        64,
+    );
+    println!(
+        "   locator quantisation on a 2-cell front: {:.4} cells worst case \
+         ({:.4} cells = {:.2e} m at this dx)",
+        q.max_abs_cells,
+        q.rms_cells,
+        q.max_abs_cells * dx
+    );
 
     // Artifacts go under the case's own `out/` directory (gitignored) rather
     // than the repo root, so running the demo never dirties the tree. Paths are

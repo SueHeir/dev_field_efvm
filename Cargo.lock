@@ -84,6 +84,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfd_diag"
+version = "0.1.0"
+dependencies = [
+ "cfd_state",
+ "field_core",
+]
+
+[[package]]
 name = "cfd_eos"
 version = "0.1.0"
 dependencies = [
@@ -184,6 +192,7 @@ name = "dev_field_efvm"
 version = "0.1.0"
 dependencies = [
  "cfd_boundary",
+ "cfd_diag",
  "cfd_eos",
  "cfd_ibm",
  "cfd_output",
