@@ -302,8 +302,16 @@ def resolve_values(row: dict, base: str, where: str) -> dict:
         val = dig(doc, spec["path"], f"{w} in {spec['file']}")
         if isinstance(val, bool) or not isinstance(val, (int, float)):
             raise Fatal(f"{w}: {spec['path']} is {val!r}, not a number")
+        # `offset` then `abs` then `scale`: enough to turn a stored ratio into
+        # the deviation the row quotes (theta/theta_exact -> |ratio - 1|) or a
+        # stored fraction into a percentage, without the fragment carrying a
+        # second, hand-computed copy of the number.
         scale = spec.get("scale", 1.0)
-        out[key] = val * scale
+        val = val + spec.get("offset", 0.0)
+        if spec.get("abs", False):
+            val = abs(val)
+        val = val * scale
+        out[key] = val
         gated = spec.get("gated", True)
         band = None
         if "band" in spec:
@@ -336,6 +344,25 @@ def in_band(val: float, band: float, cmp: str) -> bool:
     if cmp == "ge":
         return val >= band
     raise Fatal(f"unknown cmp {cmp!r} (abs_le | le | ge)")
+
+
+def resolve_consts(row: dict, base: str, where: str) -> dict:
+    """Every `[row.const.<key>]`: a band or design value from the gate script.
+
+    Same AST read as `band_py`, for the cases where the recorded band is what
+    the row quotes directly (`band [2.70, 3.30]`) rather than the bound on a
+    number quoted beside it.
+    """
+    out = {}
+    for key, spec in (row.get("const") or {}).items():
+        w = f"{where}: const {key!r}"
+        if "py" not in spec:
+            raise Fatal(f"{w}: needs `py`")
+        val = resolve_py(base, spec["py"], w)
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise Fatal(f"{w}: {spec['py']} is {val!r}, not a number")
+        out[key] = val * spec.get("scale", 1.0)
+    return out
 
 
 def resolve_counts(row: dict, base: str, where: str) -> dict:
@@ -378,6 +405,44 @@ def resolve_counts(row: dict, base: str, where: str) -> dict:
                    for k, v in where_ne.items()):
                 n += 1
         out[key] = n
+    return out
+
+
+_TEXT_CACHE: dict[str, str] = {}
+
+
+def resolve_quotes(row: dict, base: str, where: str) -> dict:
+    """Every `[row.quote.<key>]`: a literal this benchmark's own write-up contains.
+
+    Some numbers in a row are neither a field of a result file nor derivable
+    without reimplementing the benchmark's gate -- a PASS/FAIL tally over 36
+    points, a Richardson fit across a committed ladder. Retyping those into the
+    fragment would be the drift this whole generator exists to stop. A quote is
+    the next best thing that is still checkable: the literal must appear, byte
+    for byte, in a committed file of this benchmark's own (its README, where
+    the full ledger lives). If the write-up is revised and the literal goes
+    away, the generator stops instead of quietly keeping the old number.
+
+    It is weaker evidence than a JSON read and is deliberately labelled as
+    such: `registry.py check --require-json` counts a row with quotes as not
+    JSON-backed.
+    """
+    out = {}
+    for key, spec in (row.get("quote") or {}).items():
+        w = f"{where}: quote {key!r}"
+        for req in ("file", "text"):
+            if req not in spec:
+                raise Fatal(f"{w}: needs `{req}`")
+        path = os.path.join(base, spec["file"])
+        if path not in _TEXT_CACHE:
+            if not os.path.exists(path):
+                raise Fatal(f"{w}: no committed file {rel(path)} to quote from")
+            _TEXT_CACHE[path] = open(path, encoding="utf-8").read()
+        if spec["text"] not in _TEXT_CACHE[path]:
+            raise Fatal(f"{w}: {rel(path)} does not contain {spec['text']!r} -- "
+                        f"the write-up this row quotes has moved on, so the row "
+                        f"is not emitted")
+        out[key] = spec["text"]
     return out
 
 
@@ -437,14 +502,18 @@ def render(template: str, values: dict, where: str) -> str:
             return format(val, fmt)
         return str(val)
     text = _TOKEN.sub(sub, template)
-    if "|" in text:
-        raise Fatal(f"{where}: rendered result contains `|`, which would break "
-                    f"the markdown table")
-    return text
+    # A bare `|` ends the cell in GitHub-flavoured markdown. The hand-written
+    # bench_stokes_first row carried `|theta/theta_exact - 1|` unescaped, which
+    # silently truncated that cell when GitHub rendered it; escaping here is the
+    # fix, and is why that row's diff shows backslashes.
+    return re.sub(r"(?<!\\)\|", r"\\|", text)
 
 
 def trim_exp(val: float, fmt: str, where: str) -> str:
-    """`{x:~e2}` -> `4.86e-1`, not `4.86e-01`.
+    """`{x:~.2e}` -> `4.86e-1`, not `4.86e-01`.
+
+    A `~` prefix means "this python format, then drop the exponent's zero
+    padding".
 
     The committed table writes exponents without the zero padding python's
     `e` format insists on, and this generator has to reproduce the committed
@@ -466,18 +535,26 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
         values = resolve_values(row, frag["_base"], where)
         checks, check_gates = resolve_checks(row, frag["_base"], where)
         values.update(checks)
-        values.update(resolve_counts(row, frag["_base"], where))
+        counts = resolve_counts(row, frag["_base"], where)
+        counts.update(resolve_consts(row, frag["_base"], where))
+        counts.update(resolve_quotes(row, frag["_base"], where))
+        clash = set(counts) & set(values)
+        if clash:
+            raise Fatal(f"{where}: {sorted(clash)} is declared as both a value "
+                        f"and a count")
+        values.update(counts)
         gates = [(k[:-len(".in_band")], values[k])
                  for k in list(values) if k.endswith(".in_band")]
         gates += check_gates
-        values["n_gated"] = len(gates)
-        values["n_in_band"] = sum(1 for _, ok in gates if ok)
+        # Namespaced so they cannot collide with a fragment's own keys.
+        values["gates.total"] = len(gates)
+        values["gates.in_band"] = sum(1 for _, ok in gates if ok)
         verdict = resolve_verdict(row, frag["_base"], values, where)
         if verdict:
             values["verdict"] = verdict
         if "result" not in row:
             raise Fatal(f"{where}: evidence = \"json\" needs a `result` template")
-        return render(row["result"], values, where), True
+        return render(row["result"], values, where), not row.get("quote")
     if evidence == "transcript":
         if not row.get("result"):
             raise Fatal(f"{where}: evidence = \"transcript\" needs `result`")
@@ -534,6 +611,11 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             text, backed = row_text(frag, row, man_by_id)
             if not backed and row.get("evidence") == "transcript":
                 transcripts.append((mid, where, row.get("transcript_note")))
+            elif not backed and row.get("evidence") == "json":
+                transcripts.append((mid, where, f"JSON-sourced, except "
+                                    f"{sorted(row['quote'])} which are literals "
+                                    f"checked to be present in this benchmark's "
+                                    f"own write-up -- see resolve_quotes()"))
             rows.append({
                 "mid": mid, "table": table, "order": man_order.index(mid),
                 "label": row["label"], "col2": row["col2"], "col3": row["col3"],

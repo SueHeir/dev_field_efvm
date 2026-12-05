@@ -3,6 +3,14 @@
 # This file is the ONLY place this example appears in a shared surface:
 # examples/VALIDATION.md is generated from it. Membership, reference, band and
 # weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number below is read out of the 17 committed out/json/*.json, beside
+# the band recorded in the same file. The verdict word is DECLARED rather than
+# derived: this benchmark's recorded result is a deliberate FAIL spread over 15
+# gated points in two different problems, and re-deriving that one word here
+# would mean reimplementing sweep.py's gate inside the index generator. The
+# counts underneath it ARE derived, so the sentence cannot drift from the
+# committed evidence without the derived counts contradicting it.
 
 [bench]
 name = "bench_carbuncle"
@@ -13,6 +21,63 @@ table = "validations"
 label = '''[bench_carbuncle](bench_carbuncle/README.md)'''
 col2 = '''analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk §2.4 carbuncle; Kitamura 2/1/0 grade)'''
 col3 = '''full (17 cases, both Macs)'''
-evidence = "transcript"
-result = '''**FAIL recorded, by design** — Rusanov PASSes all 5 of its gated points (1 duct + 4 cylinder); HLLC FAILs the duct (Dmax 4.86e-1 vs band 1e-2) and carbuncles at 40 cells/D at M=10 and M=20 (P = 3.24 / 4.02 cells vs band 1.0); MUSCL-HLLC FAILs the duct and goes non-physical on all 4 cylinder points. 15 gated, 8 not PASS.'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+evidence = "json"
+result = '''{verdict} — Rusanov PASSes all {n_rusanov_pass} of its gated points ({n_rusanov_duct} duct + {n_rusanov_cyl} cylinder); HLLC FAILs the duct (Dmax {dmax_hllc:~.2e} vs band {dmax_hllc.band:~.0e}) and carbuncles at 40 cells/D at M=10 and M=20 (P = {p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells vs band {p_hllc_m10.band:.1f}); MUSCL-HLLC FAILs the duct and goes non-physical on all {n_muscl_cyl} cylinder points. {n_gated} gated, {n_not_pass} not PASS.'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL recorded, by design**"
+reason = """The recorded result is a FAIL across 15 gated points in two \
+problems (Quirk's duct and the hypersonic cylinder), and every case exits 0 so \
+that the FAIL is evidence rather than a harness error. sweep.py owns that \
+aggregation; the index quotes it and derives the counts."""
+
+[row.value.dmax_hllc]
+file = "out/json/quirk_hllc.json"
+path = "dmax"
+band = "band_dmax"
+cmp = "le"
+
+[row.value.p_hllc_m10]
+file = "out/json/cyl_hllc_m10_n40.json"
+path = "P"
+band = "band_spike"
+cmp = "le"
+
+[row.value.p_hllc_m20]
+file = "out/json/cyl_hllc_m20_n40.json"
+path = "P"
+band = "band_spike"
+cmp = "le"
+
+# The two duct diagnostics are committed but not gated: `quirk_hllc_eps0` is
+# the eps = 0 control that shows the asymmetry is seeded by the perturbation,
+# and `quirk_hllc_textbook` is the textbook-HLLC variant run for comparison.
+# That is knowledge in sweep.py, not a flag in the JSON, so it is declared here
+# by name -- and every excluded file must exist or the generator stops.
+[row.count.n_gated]
+glob = "out/json/*.json"
+exclude = ["out/json/quirk_hllc_eps0.json", "out/json/quirk_hllc_textbook.json"]
+exclude_reason = "committed diagnostics, not gated points: the eps = 0 control and the textbook-HLLC comparison"
+
+[row.count.n_not_pass]
+glob = "out/json/*.json"
+exclude = ["out/json/quirk_hllc_eps0.json", "out/json/quirk_hllc_textbook.json"]
+exclude_reason = "same two diagnostics"
+where_not = { verdict = "PASS" }
+
+[row.count.n_rusanov_pass]
+glob = "out/json/*.json"
+where = { flux_key = "rusanov", verdict = "PASS" }
+
+[row.count.n_rusanov_duct]
+glob = "out/json/*.json"
+where = { flux_key = "rusanov", case = "quirk_duct" }
+
+[row.count.n_rusanov_cyl]
+glob = "out/json/*.json"
+where = { flux_key = "rusanov", case = "cylinder" }
+
+[row.count.n_muscl_cyl]
+glob = "out/json/*.json"
+where = { flux_key = "muscl_hllc", case = "cylinder" }
