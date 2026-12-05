@@ -160,7 +160,6 @@ fn run_channel() -> Vec<(f64, f64)> {
             cfl: 0.3,
             fixed_dt: None,
             viscous: true,
-            muscl: false,
         }));
     // Pin a constant viscosity (overrides the default Sutherland μ(T)) and register
     // the streamwise body force in PostFlux.

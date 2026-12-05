@@ -155,9 +155,42 @@ if [ "$MODE" = "full" ]; then
   # When the band is re-derived per test and the suite goes green, it belongs
   # here.
 
-  # Those two are the ONLY manifest entries run.sh skips by design; both are
-  # flagged there with `run_by_run_sh = false`, so the two files can be checked
-  # against each other without reading these comments.
+  # Those are not the only manifest entries run.sh skips by design. There are
+  # SEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
+  # above, plus `stokes_first` (examples/bench_stokes_first),
+  # `bench_sedov_blast` (examples/bench_sedov_blast),
+  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping) and
+  # `amr_interface_order` (examples/bench_amr_interface_order), which are not
+  # mentioned anywhere else in this script. Five of the seven skip for the
+  # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
+  # exits 0 on it. Two exit NON-zero on their recorded FAIL and would wedge this
+  # script's `set -e` red forever over a deliverable: `riemann_suite`, and
+  # `amr_interface_order`, whose `first_order` CONTROL ladder misses a band that
+  # was declared before the first run and deliberately not widened (its claim
+  # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES). That one also
+  # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
+  # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
+  # failure: its one gated timing number is host-load sensitive, so running it
+  # inside a suite that saturates the machine would make a real gate flaky; its
+  # equivalence claims are gated host-independently by `cargo test -p
+  # cfd_steady`, which every push runs.
+  #
+  # All seven are flagged in the manifest with `run_by_run_sh = false`, and the
+  # two files are now CHECKED against each other rather than merely claiming to
+  # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
+  # requires the number on the line below to match the manifest's copy of the
+  # same line, and requires every flagged id to be named in this file:
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 7
+  # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
+  # then "those two", while stokes_first and bench_sedov_blast had carried the
+  # flag since before either sentence was written, then "FIVE" one commit before
+  # the sixth landed, and "SIX" one commit before the seventh. Run them on
+  # demand; each entry's `command` in the manifest is the exact invocation, and
+  # the first two re-gate from their own committed JSON:
+  #   python3 examples/bench_stokes_first/sweep.py --run-local
+  #   python3 examples/bench_sedov_blast/sweep.py --gate-only
+  #   cargo run --release --bin bench_local_time_stepping -- --case all
+  #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
 
   # NOT RUN HERE either: the `bench_shu_osher` entry (examples/bench_shu_osher,
   # the Shu & Osher 1989 Mach-3 shock / sine-density-wave interaction). Same
@@ -185,12 +218,40 @@ if [ "$MODE" = "full" ]; then
   # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and
   # (2.6)/(2.8). See examples/bench_oblique_shock/README.md Sec. 3.
   #
-  # ONE case: M=3, theta=20 deg, nx=64, a FIXED 8000-step budget. No matrix, no
-  # grid ladder, no residual target, no wall-clock cap -- deliberately the
-  # smallest form of this gate, after three larger attempts died without
-  # reporting. Cost: seconds, not minutes.
-  examples/bench_oblique_shock/run_case.sh
+  # TEN gated cases against eight bands each: a Mach-theta matrix, M in {2,3,5}
+  # x theta in {10,20} deg at nx=64, plus a four-level grid ladder, nx in
+  # {64,96,128,192}, on the M=3 theta=20 deg point only. An eleventh case, a
+  # near-detachment probe at theta/theta_max = 0.98, is scored and printed in
+  # full but excluded from the exit status by a declaration made before it ran
+  # (README Sec. 5.1) -- its bands are evaluated, not relaxed.
+  #
+  # Like the Prandtl-Meyer gate below, this is a JUDGE, not a re-run: it scores
+  # the eleven committed per-case JSONs in examples/bench_oblique_shock/results/
+  # against the bands declared in sweep.py, regenerates RESULTS.md, summary.json
+  # and the four plots, and exits non-zero if any gated case is outside any band
+  # or missing. Re-running the solver is
+  # `examples/bench_oblique_shock/run_matrix.sh` and takes ~10 min on one Mac;
+  # the judge is seconds. The bands themselves are byte-for-byte the ones the
+  # one-case predecessor fixed before its run; this gate added cases, not slack.
   "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
+
+  # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
+  # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
+  # re-run: it scores the twelve committed per-case JSONs in
+  # examples/bench_prandtl_meyer/results/ against the bands declared in sweep.py
+  # and exits non-zero if any point is outside its band or any case is missing.
+  # One of the twelve, m5_t20, is WITHHELD -- it goes non-physical, its band was
+  # not widened, and it is scored and printed in full but excluded from the exit
+  # status, so this gate stays a regression check on what currently works. That
+  # is recorded in the manifest's `measured` and in the README, not only here.
+  # Re-running the solver is `examples/bench_prandtl_meyer/run_cases.sh` and
+  # takes tens of minutes on both Macs; the judge is seconds and needs only the
+  # standard library, which is why it and not the sweep is what CI gates.
+  # The exact-solution implementation itself is pinned against the textbook's own
+  # tabulated values by sixteen unit tests, run here and by `cargo test
+  # --workspace` in CI.
+  cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer
+  python3 examples/bench_prandtl_meyer/sweep.py --judge-only
 
   # --- p4est / MPI gates ------------------------------------------------------
   #

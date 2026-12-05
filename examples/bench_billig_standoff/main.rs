@@ -524,6 +524,11 @@ fn solve3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
         b.swap(c, piv);
         for r in c + 1..3 {
             let f = a[r][c] / a[c][c];
+            // Not an iterator loop: the body writes row `r` while reading row
+            // `c` of the same array, so `a[r].iter_mut()` and `a[c][k]` cannot
+            // coexist without `split_at_mut` (clippy's suggestion does not
+            // borrow-check here).
+            #[allow(clippy::needless_range_loop)]
             for k in c..3 {
                 a[r][k] -= f * a[c][k];
             }
@@ -831,7 +836,6 @@ fn main() {
         cfl: scheme.cfl,
         fixed_dt: None,
         viscous: false, // perfect-gas Euler: this rung is inviscid by construction
-        muscl: scheme.muscl,
     };
 
     let cyl = Cylinder { center_xy: [0.0, 0.0], radius };

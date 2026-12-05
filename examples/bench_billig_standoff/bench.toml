@@ -1,0 +1,18 @@
+# Registry fragment for examples/bench_billig_standoff/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_billig_standoff"
+
+[[row]]
+manifest_id = "billig_standoff_m6"
+table = "validations"
+label = '''[bench_billig_standoff](bench_billig_standoff/README.md)'''
+col2 = '''empirical correlation (Billig 1967 Eq. (3), read from the primary PDF; the standoff fit is Ambrosio & Wortman's, reprinted by Billig)'''
+col3 = '''full (6 cases, ONE Mac mini)'''
+evidence = "transcript"
+result = '''**WITHHELD, no value reportable** — the M = 6 ladder is non-monotone (Δ/R 0.6369/0.5532/0.6067/0.5827 vs Billig 0.4395) because the front carbuncles: roughness over each case's OWN measured locator floor goes 1.27x/3.61x/4.26x/32.49x and front asymmetry 1.2e-6/0.043/2.762/7.016 cells (tol 0.5) at R/Δx = 10/20/40/80, onset between 40 and 80 cells/D. R/Δx = 80 also hit its 3600 s cap at 9.9 of 10 flow-throughs; that is not the load-bearing reason. MUSCL-HLLC went non-physical; Rusanov ran clean.'''
+transcript_note = '''No committed result JSON: this gate writes its evidence under a path this fragment does not yet read, and the row is transcribed from the `measured` line of this entry in validation/manifest.toml, which names the host and date.'''

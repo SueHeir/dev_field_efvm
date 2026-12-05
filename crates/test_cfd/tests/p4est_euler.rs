@@ -52,7 +52,7 @@ fn inviscid_euler_runs_on_p4est_forest_and_preserves_uniform() {
     app.add_resource(RiemannFluxResource(Arc::new(Rusanov)));
     app.add_resource(TimeIntegratorResource(Arc::new(EulerIntegrator)));
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false, muscl: false });
+    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false });
     app.add_resource(BoundaryRegistry::default()); // outflow
     register_field_data!(app, CfdState::default());
 

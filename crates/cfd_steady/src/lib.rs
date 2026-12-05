@@ -197,6 +197,11 @@ impl LocalTimeStep {
 /// [`local_time_step_system`] relies on. The viscous term is added here in the
 /// same form `cfl_system` uses; it has no `cfl_generic_system` counterpart
 /// because that path is inviscid-only.
+// Eight arguments, deliberately. The doc above is explicit that this helper
+// exists to re-use `cfl_system`'s exact term list so `dt_global ==
+// min_cells dt_c` stays bit-exact; bundling them into a struct would hide
+// the very correspondence that makes the identity checkable.
+#[allow(clippy::too_many_arguments)]
 fn lambda_cell<M: StructuredMesh>(
     mesh: &M,
     u: &cfd_state::ConsVar,
@@ -242,6 +247,10 @@ fn lambda_cell<M: StructuredMesh>(
 /// Runs **after** [`residual_system`] (`PostFlux`) by construction, so the
 /// recorded residual history is the physical `R(U)`, directly comparable between
 /// a global-`dt` and a local-`dt` run of the same case.
+// Eight arguments, none of which can be grouped: every one is a resource the
+// GRASS scheduler injects *by type*, so a struct wrapper would simply not be
+// injectable. Same situation as `cfd_ibm`'s `fsi_step_system`.
+#[allow(clippy::too_many_arguments)]
 pub fn local_time_step_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -589,7 +598,7 @@ pub fn residual_system<M: FvMesh>(
         return;
     }
     let every = cfg.every.max(1);
-    if sstate.step % every != 0 {
+    if !sstate.step.is_multiple_of(every) {
         return;
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
@@ -617,8 +626,8 @@ pub fn residual_system<M: FvMesh>(
     }
     // Reduce: sums over ranks, and a max via min of the negation (the comm
     // backend exposes sum and min only).
-    for m in 0..5 {
-        sq[m] = comm.all_reduce_sum_f64(sq[m]);
+    for s in sq.iter_mut() {
+        *s = comm.all_reduce_sum_f64(*s);
     }
     l1 = comm.all_reduce_sum_f64(l1);
     let n_global = comm.all_reduce_sum_f64(n as f64);

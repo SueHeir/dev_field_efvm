@@ -147,7 +147,7 @@ impl PerturbedDuctMesh {
     /// centre-line perturbation amplitude `eps`. `nj` must be even so the duct
     /// has a genuine centre-line node row.
     pub fn new(ni: usize, nj: usize, ng: usize, dx: f64, dy: f64, dz: f64, eps: f64) -> Self {
-        assert!(nj % 2 == 0, "duct needs an even transverse cell count");
+        assert!(nj.is_multiple_of(2), "duct needs an even transverse cell count");
         assert!(ng >= 1, "need at least one ghost layer");
         let (nk, nit, njt, nkt) = (1, ni + 2 * ng, nj + 2 * ng, 1 + 2 * ng);
         let mut m = Self {
@@ -600,14 +600,14 @@ fn measure(
     let [ni, nj, _] = mesh.dims();
     let p_half = 0.5 * (p1 + p2);
     let mut front = vec![0usize; nj];
-    for j in 0..nj {
+    for (j, front_j) in front.iter_mut().enumerate() {
         let mut last = 0usize;
         for i in 0..ni {
             if eos.pressure(&state.u[mesh.idx(i, j, 0)]) >= p_half {
                 last = i;
             }
         }
-        front[j] = last;
+        *front_j = last;
     }
     let fmin = *front.iter().min().unwrap();
     let fmax = *front.iter().max().unwrap();
@@ -769,7 +769,6 @@ fn main() {
         cfl,
         fixed_dt: Some(dt),
         viscous: false,
-        muscl: scheme == Scheme::MusclHllc,
     };
 
     let bcs = BoundaryRegistry::default()
@@ -843,7 +842,7 @@ fn main() {
             continue; // mid-RK substep
         }
         steps_done = now;
-        if now % diag_every != 0 && now != steps {
+        if !now.is_multiple_of(diag_every) && now != steps {
             continue;
         }
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -857,7 +856,7 @@ fn main() {
         {
             nonphysical_at = Some(now);
         }
-        let s = measure(&*mesh, &state, &eos, now, p1, p2, rho1, rho2, 10);
+        let s = measure(&mesh, &state, &eos, now, p1, p2, rho1, rho2, 10);
         // Freeze the gate once the front nears the outflow: beyond that the
         // measured "shock" is a boundary artefact, not Quirk's shock.
         if !frozen && s.x_shock >= ni as f64 - exit_margin {
