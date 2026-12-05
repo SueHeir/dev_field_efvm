@@ -90,6 +90,23 @@ cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-c
 cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement -- \
   examples/bench_cfl_consistency/results_dt.json
 
+# The diffusive (viscous + Fourier-conduction) time-step limit: linear in 1/Pr
+# across Pr = 0.72/0.2/0.05, exactly 4/3 x the pre-2026-12-05 momentum-only form
+# with conduction switched off, and the SAME number on cfl_system and
+# cfl_generic_system (verification cfl_diffusive_limit_gate). Four scheduler
+# passes over a 13x11x7 mesh plus arithmetic: 2 ms, serial, no p4est, no MPI, no
+# time integration. It is here rather than inside the full benchmark for the
+# same reason bench_cfl_dt_agreement above is: the claim is cheap and the defect
+# it pins -- an estimate that was optimistic by gamma/Pr, i.e. wrong in the
+# UNSAFE direction -- is exactly the kind a `full` gate nobody runs would keep
+# hiding. Exits 1 outside a band and 3 if the 30 s cap is hit; never PASS on an
+# unrun gate. The measured half of that benchmark (the max-stable-CFL bisection,
+# manifest id cfl_diffusive_limit_bisection) is a [[demo]]: it has no external
+# reference and so no band, and demos are deliberately not run here. Run it on
+# demand with the command in its manifest entry.
+cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_gate -- \
+  examples/bench_cfl_diffusive_limit/results_gate.json
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
