@@ -18,7 +18,7 @@ decomposition. Exactly **one** gated case, one coarse grid, one fixed step budge
 | grid | n_x = 64 (one coarse resolution, unrefined) |
 | step budget | **fixed, 8000 RK3 steps** — no residual-target search, no bisection |
 | gated quantities | β from the density gradient; p₂/p₁, ρ₂/ρ₁, M₂ behind the shock |
-| reference | exact θ–β–M + normal-shock relations, Anderson, *Modern Compressible Flow*, 3rd ed. (2003) / *Fundamentals of Aerodynamics* 2006-era printings, by equation number |
+| reference | exact θ–β–M + post-shock relations from Anderson, *Hypersonic and High-Temperature Gas Dynamics*, **2nd ed.**, AIAA, **2006** (DOI 10.2514/4.861956), §2.2, by equation number — Eqs. (2.16), (2.1), (2.3), (2.6)/(2.8); see README §3 |
 | evidence tier | Analytical |
 
 Explicitly **out of scope** for this attempt, and deliberately deleted from the
@@ -76,3 +76,37 @@ Two things worth carrying forward:
 See [RESULTS.md](RESULTS.md) for the full table and [README.md](README.md) §6
 for what this does **not** show — above all that one unrefined grid supports no
 grid-convergence claim whatsoever.
+
+## S8 — independent re-check of the landed result (2026-12-05)
+
+The run above landed before its attempt reported. Everything in it was then
+re-checked from scratch rather than taken on trust:
+
+* **The case was re-run end to end on mini-1** (`mac-run`, release) into a
+  scratch directory and compared field-by-field with the committed JSON:
+  **1241 of 1242 values are bit-identical**; the only difference is
+  `run.wall_secs` (7.938 s vs 7.911 s). The march is deterministic and the
+  committed numbers are the ones the binary produces.
+* **Unit tests: 12 passed, 0 failed** on mini-1 (`cargo test --release --bin
+  bench_oblique_shock`), including the independent conservation-law solve and
+  the two-route M₂ agreement — and 12 passed, 0 failed again on
+  elizabeth-hpc (Linux x86_64), so none of the tolerances is aarch64-specific.
+* **The six exact values were recomputed independently** (a separate
+  implementation of Eq. (2.16) plus the normal-shock relations, outside this
+  repo) and agree with `exact` in the JSON to all ten published digits:
+  β 37.7636341484°, M_{n,1} 1.8372162474, p₂/p₁ 3.7712574631,
+  ρ₂/ρ₁ 2.4180659314, T₂/T₁ 1.5596173016, M₂ 1.9941316656, θ_max 34.073440°.
+* **The Eq. (2.8) cot-versus-cos reading was checked against the local text**
+  of `scidb_10.2514_4.861956.pdf`: the extracted layer does render Eq. (2.8)
+  with `cos b`, and the very next line, Eq. (2.9), which is Eq. (2.8)'s own
+  large-M₁ reduction, renders `cot b`. Eqs. (2.1), (2.3), (2.6) and (2.16) and
+  the unnumbered T₂/T₁ line in the (2.5) group all read as README §3 states.
+* **`sweep.py` was re-run from the committed JSON**: it regenerated an
+  identical `RESULTS.md` and a byte-identical `plots/validation.png`, and
+  exited 0 with 8/8 bands.
+
+One correction was made in the process: the reference row of the table above
+named the wrong Anderson book (*Modern Compressible Flow* / *Fundamentals of
+Aerodynamics*). The gate always used *Hypersonic and High-Temperature Gas
+Dynamics*, 2nd ed., 2006, as README §3, the manifest and `oblique.rs` say; only
+this one line was wrong, and it is now fixed.

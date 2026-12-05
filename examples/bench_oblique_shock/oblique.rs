@@ -282,8 +282,11 @@ mod tests {
         }
     }
 
-    /// Anderson, *Modern Compressible Flow* 3rd ed., Example 4.4 / the standard
-    /// θ–β–M chart: M₁ = 2, θ = 10° gives β ≈ 39.3°.
+    /// Coarse regression guard against the classical θ–β–M chart value
+    /// β ≈ 39.3° at M₁ = 2, θ = 10° (reproduced to 39.314° by evaluating
+    /// Eq. (2.16) independently). It is a chart value, NOT a source read for
+    /// this gate: the gate's provenance is Anderson2006 §2.2 by equation
+    /// number, and this test only catches a grossly wrong root find.
     #[test]
     fn textbook_m2_theta10() {
         let b = beta_weak(2.0, 10f64.to_radians(), G).unwrap();
