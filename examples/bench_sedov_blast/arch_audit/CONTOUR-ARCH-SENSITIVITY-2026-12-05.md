@@ -204,6 +204,19 @@ The `4.03e-05` in the followup is the *relative* difference of
 `snapshots[3]/contours[0]/rays[7]` in `hllc_n200`, reproduced here to three
 figures, so this is the same discrepancy the audit saw and not a different one.
 
+## What the fix costs the committed record set
+
+`out/` was binned with `atan2` and is left exactly as the fourth production
+sweep wrote it; re-running and re-stamping it is the existing followup
+`cfd-efvm-sedov-blast-restamp-verified`. The cost of the fix to it is measured
+rather than asserted: twelve of the thirteen cases are re-run under
+[`post_fix_records/`](post_fix_records/README.md), which tabulates every gated
+quantity's move. The headline is that `steps`, `bin_rho`, `bin_p`, `l1_rho`,
+`l1_p` and `energy_drift` are bit-identical in all but one case, the largest
+move in any gated quantity anywhere is `1.45e-05` against a band of `0.072`,
+and G3's gated asymmetry does not move at all in nine of twelve cases. No gate
+verdict changes.
+
 ## Where this is weak
 
 * The post-fix arm64 leg ran on **`mini-1`**, not `mini-2`, because `mini-2` was
