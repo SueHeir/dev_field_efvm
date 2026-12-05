@@ -430,6 +430,8 @@ transmissive, not periodic, sides — for the reason given above.
 | independent re-run, 2026-12-05: free-stream + conservation + control, 70/70, 103 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
 | re-run on the rebase onto `main` tip `315831b` (adds `crates/cfd_diag`), 2026-12-05: all three, full sweep, 102/102 | elizabeth-hpc (`build` queue, job 6585) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
 | re-run on the same rebase, 2026-12-05: free-stream + conservation + control, 57/57, 46 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
+| final confirmation re-run, 2026-12-05: all three, full sweep, 102/102, 2 min 31 s — regenerated CSVs and plots came back **byte-identical** to the committed ones (`git status` clean) | elizabeth-hpc (`build` queue, job 6653) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| final confirmation re-run, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
 
 The gates that need p4est or `mpirun` are **Linux-only on this fleet** — neither
 Mac mini has p4est installed — so the AMR and rank-invariance results have no
