@@ -193,8 +193,9 @@ stage.
 ### The gate: recording does not change the run
 
 A diagnostic that perturbs the run it measures is worse than none, so this is
-gated twice, and both gates ran on `Elizabeths-Mac-Mini` (aarch64-apple-darwin)
-on 2026-12-05:
+gated twice. Both gates ran on 2026-12-05 on `Elizabeths-Mac-Mini` and again,
+after the last source change, on `Elizabeths-Mac-Mini-2` (both
+aarch64-apple-darwin); the transcript below is the second run:
 
 * `cargo test -p cfd_output` — `recording_does_not_move_the_solution` steps the
   same app with and without the plugin and compares the final `CfdState` as raw
@@ -206,14 +207,14 @@ on 2026-12-05:
   ```text
   [gate] ok    hllc1_N400.csv  identical, 24840 bytes
   [gate] ok    hllc1_N400.toml  differs only on allowlisted lines:
-  [gate]        -wall_seconds = 0.129
-  [gate]        +wall_seconds = 0.128
+  [gate]        -wall_seconds = 0.126
+  [gate]        +wall_seconds = 0.129
   [gate] ok    hllc1_N400_snapshots.csv  identical, 113892 bytes
   [gate] ok    last frame 'density' == float32(hllc1_N400.csv:rho) exactly, all 400 cells
   [gate] blast_hllc1_400: PASS
   [gate] ok    cyl.json  differs only on allowlisted lines:
-  [gate]        -  "wall_seconds": 24.784,
-  [gate]        +  "wall_seconds": 24.717,
+  [gate]        -  "wall_seconds": 23.924,
+  [gate]        +  "wall_seconds": 24.091,
   [gate] carbuncle_m20_n40_hllc: PASS
   ```
 

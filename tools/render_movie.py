@@ -347,7 +347,11 @@ def render(args) -> int:
     import matplotlib.pyplot as plt
 
     fig, axes = build_figure(args, movies, labels, field, is_1d)
-    cmap = plt.get_cmap(args.cmap or CMAPS.get(field, "viridis"))
+    # `.copy()`: `get_cmap` hands back the *registered* colormap, and mutating a
+    # registered one is deprecated in matplotlib >= 3.9. Immersed-body cells are
+    # NaN in the stream, so "bad" is the body colour.
+    cmap = plt.get_cmap(args.cmap or CMAPS.get(field, "viridis")).copy()
+    cmap.set_bad(color="#3a3a3a")
     host = movies[0].meta.get("host", "unknown-host")
     arch = movies[0].meta.get("arch", "")
     title = args.title or movies[0].meta.get("title", movies[0].path.stem)
@@ -377,7 +381,6 @@ def render(args) -> int:
                 interpolation="nearest",
                 aspect="equal",
             )
-            cmap.set_bad(color="#3a3a3a")  # immersed-body cells
             ax.set_xlabel("x")
             ax.set_ylabel("y")
             artists.append(im)
