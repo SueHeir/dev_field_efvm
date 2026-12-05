@@ -170,3 +170,11 @@ path = "examples/config_driven/main.rs"
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_carbuncle_quirk"
+path = "examples/bench_carbuncle/quirk_duct.rs"
+
+[[bin]]
+name = "bench_carbuncle_cylinder"
+path = "examples/bench_carbuncle/cylinder_carbuncle.rs"

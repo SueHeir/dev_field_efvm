@@ -536,6 +536,12 @@ def write_index():
         "(Woodward & Colella 1984, Table I + Fig. 2h) | full | PASS \u2014 L1 0.99x/0.99x/0.98x "
         "their Godunov (HLLC 1st) and 1.33x/1.43x/1.52x their MUSCL; shocks within 0.0028 of "
         "the published positions at N=1600; no positivity violation |",
+        # bench_carbuncle likewise owns its own README and plots
+        # (examples/bench_carbuncle/sweep.py --plot generates both from the committed
+        # out/json/*.json), so this script carries only its index row. Keep the row in
+        # step with validation/manifest.toml. This row records a deliberate FAIL: see
+        # the manifest entry for why a known-FAIL benchmark is not in validation/run.sh.
+        "| [bench_carbuncle](bench_carbuncle/README.md) | analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk \u00a72.4 carbuncle; Kitamura 2/1/0 grade) | full (17 cases, both Macs) | **FAIL recorded, by design** \u2014 Rusanov PASSes all 5 of its gated points (1 duct + 4 cylinder); HLLC FAILs the duct (Dmax 4.86e-1 vs band 1e-2) and carbuncles at 40 cells/D at M=10 and M=20 (P = 3.24 / 4.02 cells vs band 1.0); MUSCL-HLLC FAILs the duct and goes non-physical on all 4 cylinder points. 15 gated, 8 not PASS. |",
         "",
         "## Verifications (self-consistency, not physical validation)",
         "",

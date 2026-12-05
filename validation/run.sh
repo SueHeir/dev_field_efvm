@@ -96,6 +96,24 @@ if [ "$MODE" = "full" ]; then
   cargo run --release -p dev_field_efvm --bin blast_waves -- \
     examples/bench_blast_waves/config.toml --all
 
+  # NOT RUN HERE, deliberately: the `carbuncle` entry in validation/manifest.toml
+  # (examples/bench_carbuncle, Quirk's odd-even duct + the hypersonic cylinder
+  # carbuncle). Its declared and reproduced result CONTAINS FAILS -- it exists to
+  # establish that this repo's Hllc grows a carbuncle at 40 cells/D -- and every
+  # one of its cases exits 0 on a FAIL so that the FAIL is recorded evidence
+  # rather than a harness error. Both properties are incompatible with this
+  # script, whose `set -e` contract is "non-zero exit = a number left its band":
+  # adding it would either print "ALL VALIDATIONS PASSED" over a known carbuncle
+  # or wedge the set red forever on the FAIL that is the deliverable. Its
+  # per-case verdicts are committed as examples/bench_carbuncle/out/json/*.json
+  # and its README table and plots regenerate from those alone. Run it on demand:
+  #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
+  #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
+  #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
+  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
+  # with `run_by_run_sh = false`, so the two files can be checked against
+  # each other without reading this comment.
+
   # --- p4est / MPI gates ------------------------------------------------------
   #
   # The remaining gates need the `mpi_backend` feature, which pulls field_p4est
