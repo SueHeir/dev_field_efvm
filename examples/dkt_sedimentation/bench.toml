@@ -14,5 +14,5 @@ label = '''[dkt_sedimentation](dkt_sedimentation/README.md)'''
 col2 = '''qualitative (DKT phase sequence)'''
 col3 = '''full'''
 evidence = "transcript"
-result = '''PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286'''
+result = '''PASS — draft 50.6%, kiss 3.53 cells, tumble 5.463d, Mach 0.269 (**numbers moved** 2026-12-05, re-run on mini-1, 62000/62000 steps; were 51.7 / 3.47 / 5.754 / 0.286 recorded 2026-11-28. NOT the exact-time landing, which left this case alone; see validation/manifest.toml for the attribution to main's viscous-energy-flux and CFL changes. Every band still holds, none touched)'''
 transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

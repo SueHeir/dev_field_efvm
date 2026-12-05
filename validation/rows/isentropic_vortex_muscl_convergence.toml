@@ -8,5 +8,5 @@ label = '''`crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs`'''
 col2 = '''analytical (Shu vortex, MUSCL)'''
 col3 = '''smoke'''
 evidence = "transcript"
-result = '''PASS — fitted order 2.064 (gate >= 1.8), finest L1 4.820e-5'''
+result = '''PASS — fitted order 2.062 (gate >= 1.8), finest L1 4.808e-5 (**numbers moved** 2026-12-05 by the exact-time landing; was 2.064 / 4.820e-5, no band touched)'''
 transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

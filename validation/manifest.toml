@@ -123,7 +123,7 @@ checks = [
   "finest-pair order >= 0.85",
   "finest-grid L1 < 2.0e-3",
 ]
-measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 (orders 0.858, 0.919); fitted 0.889 -> PASS"
+measured = "L1 5.024006e-3 / 2.765523e-3 / 1.466025e-3 (orders 0.861, 0.916); fitted 0.888 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 (orders 0.858, 0.919), fitted 0.889. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
 weakness = "Smooth and inviscid: it gates reconstruction and flux wiring in the smooth regime only. Shocks are gated separately by sod_exact_convergence, viscous walls by poiseuille_channel. Serial, uniform mesh."
 
 [[validation]]
@@ -139,7 +139,7 @@ checks = [
   "finest-pair order >= 1.8 on its own",
   "finest-grid L1 < 3.0e-4",
 ]
-measured = "L1 8.425960e-4 / 2.122594e-4 / 4.820156e-5 (orders 1.989, 2.139); fitted 2.064 -> PASS"
+measured = "L1 8.385735e-4 / 2.120622e-4 / 4.808164e-5 (orders 1.983, 2.141); fitted 2.062 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: L1 8.425960e-4 / 2.122594e-4 / 4.820156e-5 (orders 1.989, 2.139), fitted 2.064. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
 weakness = "As above: smooth, inviscid, serial, uniform mesh. The 1.8 floor is a 2nd-order discriminator, not a claim of exactly 2.0."
 
 [[validation]]
@@ -171,7 +171,7 @@ checks = [
   "NEGATIVE CONTROL: the same solver at gamma = 1.67 must FAIL that bound at N = 200 and 400, and its error must not fall under refinement (model-error floor, not discretization error)",
   "both runs conserve mass identically to round-off -- i.e. mass conservation cannot tell them apart, which is the point",
 ]
-measured = "L1 1.733831e-2 / 1.070826e-2 / 6.782218e-3 (orders 0.695, 0.659); wrong-gamma control 2.525440e-2 > tol 1.767767e-2 at N=200 and 2.433553e-2 > 1.250000e-2 at N=400 -> PASS"
+measured = "L1 1.729423e-2 / 1.094240e-2 / 6.782194e-3 (orders 0.660, 0.690); wrong-gamma control 2.551618e-2 > tol 1.767767e-2 at N=200 and 2.432698e-2 > 1.250000e-2 at N=400 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: L1 1.733831e-2 / 1.070826e-2 / 6.782218e-3 (orders 0.695, 0.659), wrong-gamma control 2.525440e-2 and 2.433553e-2. The three grids moved by -0.25%, +2.19% and -3.5e-6 relative, in different directions -- the signature of a per-grid time offset rather than a change in the discretization. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
 weakness = "One fixed time on a 1-D tube with a first-order HLLC/Godunov path, so the L1 rate is contact-smearing-limited (~0.66) rather than 1.0. It gates shock/contact PLACEMENT and strength, not resolution of the contact. THIS is the Sod exact-Riemann gate in this repo -- the examples/sod_shock_tube and examples/config_driven binaries are demos and gate nothing."
 
 [[validation]]
@@ -186,8 +186,8 @@ checks = [
   "L1(rho) decreases monotonically over N = 40, 80, 160, 320",
   "fitted order in [0.8, 1.2] (config design_order 1.0 +/- order_tol 0.2)",
 ]
-measured = "L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 / 7.577411e-4 (orders 0.858, 0.919, 0.953); fitted 0.911 -> PASS"
-weakness = "Smooth, inviscid, serial, uniform mesh, like the vortex gates above. It adds little physics over the smoke test isentropic_vortex_convergence -- the same three L1 values to every printed digit -- so what it earns beyond that test is the N = 320 point (the order is still climbing: 0.858, 0.919, 0.953) and coverage of the TOML config path itself. It has no finest-grid error bound, only the order band, so a scheme that converged at rate 1 toward a wrong answer would still pass. ~2 min, hence full mode."
+measured = "L1 5.024006e-3 / 2.765523e-3 / 1.466025e-3 / 7.574386e-4 (orders 0.861, 0.916, 0.953); fitted 0.910 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: L1 5.029291e-3 / 2.774181e-3 / 1.467073e-3 / 7.577411e-4 (orders 0.858, 0.919, 0.953), fitted 0.911. The claim in `reference` that this binary reproduces isentropic_vortex_convergence's L1 to every printed digit still holds -- both moved together, which is why both were migrated. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
+weakness = "Smooth, inviscid, serial, uniform mesh, like the vortex gates above. It adds little physics over the smoke test isentropic_vortex_convergence -- the same three L1 values to every printed digit -- so what it earns beyond that test is the N = 320 point (the order is still climbing: 0.861, 0.916, 0.953) and coverage of the TOML config path itself. It has no finest-grid error bound, only the order band, so a scheme that converged at rate 1 toward a wrong answer would still pass. ~2 min, hence full mode."
 
 [[validation]]
 id = "p4est_isentropic_vortex_order"
@@ -223,7 +223,7 @@ checks = [
   "fitted order in [0.75, 1.25] (design 1.0 +/- 0.25, config [convergence])",
   "max total-mass drift <= 1.0e-12 (config [conservation].mass_tol)",
 ]
-measured = "fitted order 0.791; max mass drift 3.035e-14 -> PASS"
+measured = "fitted order 0.790; max mass drift 3.002e-14 -> PASS CHANGED 2026-12-05 by the TimeTarget harvest: this gate used to stop at the first t >= t_final, overshooting by up to one CFL dt, and dt shrinks with the mesh, so every rung of the ladder was scored at a DIFFERENT physical time. It now lands on t_final to round-off (crates/cfd_solver/src/time_target.rs), which genuinely moves the error norms. Previously: fitted order 0.791, max mass drift 3.035e-14. Every check still passes and NO band was touched. Old and new run side by side on elizabeth-hpc (x86_64-unknown-linux-gnu, release) in docs/migrations/verification-time-target-2026-12-05.md."
 weakness = "Serial, uniform, structured mesh only: it does not exercise AMR, cross-rank periodic exchange, viscous reconstruction, or corner ghosts. Order 0.791 sits inside but low in the first-order band."
 
 [[validation]]
@@ -303,7 +303,7 @@ checks = [
   "tumbling: post-kiss lateral separation >= 0.5d AND the trailing particle overtakes (config tumble_lateral_d)",
   "incompressible-surrogate guard: max Mach <= 0.30 (config max_mach)",
 ]
-measured = "drafting closes 51.7% of the max approach gap (>= 40%) with the trailing particle catching up; kissing min gap 0.347d = 3.47 cells (<= 5.0) at t.u_g/d = 10.02; tumbling 5.754d (>= 0.50d) with overtake; max Mach 0.286 (<= 0.30) -> PASS"
+measured = "drafting closes 50.6% of the max approach gap (>= 40%) with the trailing particle catching up; kissing min gap 0.353d = 3.53 cells (<= 5.0) at t.u_g/d = 10.24; tumbling 5.463d (>= 0.50d) with overtake; max Mach 0.269 (<= 0.30) -> PASS. Re-run 2026-12-05 on mini-1 (Apple M6, aarch64-apple-darwin, release, 1245 s, exit 0), 62000/62000 steps, stop_reason = reached_t_out. CHANGED from 51.7% / 3.47 cells / 5.754d / 0.286 (recorded 2026-11-28, d107d6f) and NOT by the TimeTarget harvest, which left this case alone: it is step-count bounded with no requested output time, so it has no TimeTarget, and the only change made here is a wall-clock guard that never fired. origin/main and this branch print an identical trace through step 4000 from the same config. The cause is two solver changes that landed on main on 2026-12-05, after that row was written: eabf27d (shear work + Fourier flux folded into one conservative viscous energy flux; this case is viscous) and d81ac36 (the CFL unification, which changes dt). Separating the two needs a re-run on main alone and is a follow-up. Every band still holds and NO band was touched."
 weakness = "QUALITATIVE: the gate checks that the three DKT phases occur in order with the published density ratio and Galileo number. It does NOT compare trajectories, settling velocities, or kiss timing against the cited references, and the four thresholds are repo-chosen scales (documented in the config), not bands quoted from a paper. Without a sub-grid lubrication model the approach naturally halts near 0.35d, so the 0.5d kissing threshold is the near-contact film scale rather than true contact. Very heavy: 62000 steps on a 120x390 grid."
 
 [[validation]]
