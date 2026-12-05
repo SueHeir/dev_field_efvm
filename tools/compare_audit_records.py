@@ -71,9 +71,20 @@ IGNORE_KEYS = frozenset({
 ROUNDOFF_TOL = 1e-12
 
 
-def classify(differing: int, worst: float) -> str:
+def classify(differing: int, worst: float, structural: int = 0) -> str:
+    """Name the kind of disagreement, which is not the same as its size.
+
+    `structural` counts keys present on one side only and length mismatches.
+    Those are *schema* changes -- a new diagnostic field added to a record --
+    and calling them "round-off" would be wrong in a way that matters: the
+    digits are identical, the record just carries a field it did not before.
+    Lumping that in with a numeric difference is how a reviewer ends up
+    re-running a benchmark that never needed it.
+    """
     if differing == 0:
         return "exact"
+    if differing == structural:
+        return "schema"
     if worst <= ROUNDOFF_TOL:
         return "roundoff"
     return "material"
@@ -199,7 +210,7 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
               f"(committed: {len(committed)}, produced: {len(have)})")
         return {"ran": True, "files": 0}
     print(f"{'record':34s} {'leaves':>7s} {'differ':>7s} {'worst rel':>11s}  identical")
-    tot = dif = 0
+    tot = dif = nstruct = 0
     worst = 0.0
     worst_at = ""
     identical_files = 0
@@ -209,6 +220,7 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
         identical_files += 1 if same_bytes else 0
         tot += d.leaves
         dif += d.differing
+        nstruct += len(d.structural)
         if d.worst > worst:
             worst, worst_at = d.worst, f"{name}{d.worst_at}"
         print(f"{name:34s} {d.leaves:7d} {d.differing:7d} "
@@ -219,11 +231,13 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
           f"{identical_files}/{len(shared)} files byte-identical")
     if worst_at:
         print(f"  worst at: {worst_at}")
-    verdict = classify(dif, worst)
+    verdict = classify(dif, worst, nstruct)
     print(f"  agreement: {verdict.upper()} "
-          f"(round-off threshold {ROUNDOFF_TOL:.0e})")
+          f"(round-off threshold {ROUNDOFF_TOL:.0e}"
+          f"{f'; {nstruct} schema-only difference(s)' if nstruct else ''})")
     return {"ran": True, "files": len(shared), "leaves": tot, "differing": dif,
             "worst": worst, "worst_at": worst_at, "class": verdict,
+            "structural": nstruct,
             "byte_identical": identical_files}
 
 
@@ -256,7 +270,7 @@ def main() -> int:
     print(f"\n{'=' * 78}\nVERDICT for {args.bench}\n{'=' * 78}")
     if a.get("ran") and b.get("ran") and a.get("files") and b.get("files"):
         ca, cb = a.get("class"), b.get("class")
-        if ca in ("exact", "roundoff") and cb == "material":
+        if ca in ("exact", "roundoff", "schema") and cb == "material":
             how = ("byte-identical" if ca == "exact" else
                    f"equal to round-off (worst {a['worst']:.2e})")
             print(f"  STALE. Leg A reproduces the committed records — {how}, "
@@ -275,11 +289,44 @@ def main() -> int:
                   f"this host, or the case list is not the one that produced "
                   f"them. Leg B's differences cannot be attributed to the source "
                   f"change, so this benchmark needs a leg A on its own platform.")
-        elif cb in ("exact", "roundoff"):
+        elif cb in ("exact", "roundoff", "schema"):
+            extra = ""
+            if cb == "schema":
+                extra = (f"\n  Leg B's only differences are {b['structural']} "
+                         f"schema change(s) -- a field present on one side and "
+                         f"not the other, with every compared value identical. "
+                         f"The record format grew; the physics did not move.")
             print(f"  REPRODUCES. Both legs agree with the committed records "
-                  f"(leg A {ca}, leg B {cb}, worst {b['worst']:.2e}): the source "
-                  f"drift the fingerprint reports does not move these digits.\n"
-                  f"  The stamp can be re-cut at HEAD with --reproduces verified.")
+                  f"(leg A {ca}, leg B {cb}, worst numeric difference "
+                  f"{b['worst']:.2e}): the source drift the fingerprint reports "
+                  f"does NOT move these digits.{extra}\n"
+                  f"  This benchmark does not need re-running. Re-cut its stamp "
+                  f"at HEAD with --reproduces verified and drop it from GRACE.")
+    elif a.get("ran") and a.get("files") and not b.get("ran"):
+        # Leg A alone is a real, quotable result: it says whether the committed
+        # records are reproducible from the tree that made them at all. That is
+        # a precondition for blaming any later difference on a source change,
+        # and when it FAILS it is a worse finding than staleness -- the records
+        # are not reproducible from their own revision, so something in the
+        # benchmark is not deterministic.
+        ca = a.get("class")
+        if ca in ("exact", "roundoff", "schema"):
+            print(f"  LEG A ONLY — committed records ARE reproducible from "
+                  f"their own revision ({ca}, {a['differing']} of {a['leaves']} "
+                  f"values differ, worst {a['worst']:.2e}).\n"
+                  f"  This establishes the precondition and nothing more: with "
+                  f"no leg B at today's tree on this host, whether the digits "
+                  f"have since MOVED is not measured here. WITHHELD, not passed.")
+        else:
+            print(f"  LEG A FAILS — the committed records are NOT reproducible "
+                  f"from the revision that produced them: {a['differing']} of "
+                  f"{a['leaves']} values differ, worst {a['worst']:.3e} at "
+                  f"{a['worst_at']}.\n  This is a stronger finding than "
+                  f"staleness. Re-running the same cases on the same "
+                  f"architecture from the same source did not return the "
+                  f"committed digits, so something in this benchmark is not "
+                  f"deterministic, and the record set cannot be used to detect "
+                  f"drift until that is explained.")
     else:
         print("  INCOMPLETE — at least one leg did not produce comparable records.")
 
