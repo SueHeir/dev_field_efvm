@@ -182,6 +182,31 @@ struct Output {
     history: Vec<(u64, f64)>,
 }
 
+/// Which machine produced this record.
+///
+/// `HOSTNAME` is a bash *shell* variable, not an exported environment variable,
+/// so it is absent under `bash script.sh` and every record written by the sweep
+/// scripts said "unknown". `/etc/hostname` is the reliable fallback on Linux;
+/// `mac-run` exports `MAC_RUN_HOST` when the run is on a Mac mini.
+fn host_name() -> String {
+    if let Ok(h) = std::env::var("MAC_RUN_HOST") {
+        if !h.trim().is_empty() {
+            return h.trim().to_string();
+        }
+    }
+    if let Ok(h) = std::env::var("HOSTNAME") {
+        if !h.trim().is_empty() {
+            return h.trim().to_string();
+        }
+    }
+    if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
+        if !h.trim().is_empty() {
+            return h.trim().to_string();
+        }
+    }
+    "unknown".into()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn drive<M: field_core::CartesianMesh>(
     app: &mut App,
@@ -361,9 +386,7 @@ fn drive<M: field_core::CartesianMesh>(
         disk_near_outflow,
         domain_x_hi_over_deff: x_hi_over_deff,
         wall_seconds: wall,
-        host: std::env::var("MAC_RUN_HOST")
-            .or_else(|_| std::env::var("HOSTNAME"))
-            .unwrap_or_else(|_| "unknown".into()),
+        host: host_name(),
         arch: format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS),
         xm_over_deff: disk.x_over_d_steepest,
         xm_over_dstar: disk.x_over_d_steepest * d_eff / D_STAR,

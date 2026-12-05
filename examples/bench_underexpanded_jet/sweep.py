@@ -49,36 +49,46 @@ C_ASHKENAS = 0.67
 EXPONENT_ASHKENAS = 0.5
 AS_RANGE = (15.0, 17_000.0)
 
-# Crist, Sherman & Glass (1966), AIAA J. 4(1):68-71, DOI 10.2514/3.3386, Eq. (3)
-#     p0/p_inf = 2.4 (x_M/D_j)^2   <=>   x_M/D_j = (1/sqrt(2.4)) (p0/p_inf)^(1/2)
-# The constant 2.4 could not be read off the Crist scan itself -- the equation
-# layer of that PDF is not machine-readable and no OCR tool is available on
-# this box -- so it is taken from Franquet et al. (2015), Prog. Aerospace Sci.
-# 77, Eqs. (5)/(7), which print it as "sqrt(eta0/2.4) = 0.645497 sqrt(eta0)"
-# and attribute it to Crist1966 (their reference [74]). The *exponent* and the
-# *validity range* below ARE verbatim from the Crist paper's own text.
+# Crist, Sherman & Glass (1966), AIAA J. 4(1):68-71, DOI 10.2514/3.3386, Eq. (3),
+# read off the publisher scan at journal page 70, left column:
+#     P0/P_inf ~= 2.4 (X_m/D_j)^2   <=>   x_M/D_j = (1/sqrt(2.4)) (p0/p_inf)^(1/2)
+# The scan's own text layer drops displayed equations, so the page was rendered
+# to an image at 400 dpi and read; the neighbouring Eq. (4) carries the same
+# constant again as "4.8 gamma" = 2 x 2.4. Franquet et al. (2015), Prog.
+# Aerospace Sci. 77, Eqs. (5)/(7) print the identical relation and attribute it
+# to Crist1966 -- that is a cross-check, not the source. The exponent and the
+# validity range are verbatim from the Crist paper's own text.
 C_CRIST = 1.0 / math.sqrt(2.4)          # 0.6454972...
 EXPONENT_CRIST = 0.5                     # Crist abstract: "vary as the square root"
 CRIST_RANGE = (None, 300_000.0)          # Crist Conclusion 2: "to 300,000"
 
 # ── the declared band ───────────────────────────────────────────────────────
-# Neither primary source prints a numerical scatter band. Crist says only "The
-# over-all accuracy is roughly given by the size of the 'points' presented in
-# Fig. 3"; Ashkenas & Sherman say only "The scatter which is evident arises in
-# determinations of the 'location' of rather thick shocks, in which an attempt
-# was made to identify the center of a broad impact pressure 'dip'".
+# Neither primary source prints a "+/- x %" or draws an error bar. But Crist
+# et al. (page 69) make their accuracy statement measurable:
+#     "The over-all accuracy is roughly given by the size of the 'points'
+#      presented in Fig. 3."
+# Fig. 3 is log-log, P0/P_inf against X_m/D_j, so the marker diameter divided
+# by the length of one decade of the X_m/D_j axis IS the stated accuracy in
+# x_M/D_j. reference/measure_crist_fig3_scatter.py measures that on the scan:
+# one decade = 344.2 px at 400 dpi, median marker width = 28.0 px = 0.0813
+# decades, i.e. +/- 9.8 % about the marker centre (quartiles +/- 8.1 % and
+# +/- 11.9 %). See reference/crist1966_fig3_scatter.txt for the raw output.
 #
-# So the band is built from what the two papers *do* state numerically: their
-# two constants, which disagree by
-#     0.67 / 0.645497 - 1 = 3.8 %.
-# The band is the closed interval spanned by the two primary constants, widened
-# by +/-10 % to cover the admitted-but-unquantified experimental scatter in
-# locating a thick shock. In terms of C = x_M / (D sqrt(p0/pa)):
+# So the +/-10 % widening below is Crist's own accuracy, measured, not a choice.
+# Ashkenas & Sherman quantify nothing: they say only "The scatter which is
+# evident arises in determinations of the 'location' of rather thick shocks".
+# The band is the closed interval spanned by the two primary constants -- which
+# themselves disagree by only 0.67 / 0.645497 - 1 = 3.8 %, comfortably inside
+# Crist's +/-10 % -- widened by that +/-10 %. In terms of
+# C = x_M / (D sqrt(p0/pa)):
 BAND_C = (C_CRIST * 0.90, C_ASHKENAS * 1.10)    # (0.5809, 0.7370)
-# A tighter, resolution-converged gate applied only to the finest grid at each
-# pressure ratio: the measured C must lie inside the two primary constants
-# widened by +/-15 %, AND the ladder must be converging (see GATE 2).
-BAND_C_FINEST = (C_CRIST * 0.85, C_ASHKENAS * 1.15)
+# NOTE (removed on purpose). An earlier pass also declared a separate
+# "finest-grid" band of the two constants widened by +/-15 %, i.e.
+# (0.5487, 0.7705). That interval strictly CONTAINS BAND_C above, so the extra
+# check could never fail a run that BAND_C had already passed: it was dead
+# weight, not a second gate. It is deleted rather than quietly retuned, because
+# tightening it after seeing the ladder would be fitting the band to the
+# answer. Removing it changes no verdict. "Has the ladder settled?" is gate 2.
 
 # GATE 2: self-convergence. Going from the coarsest to the finest grid at a
 # given pressure ratio, |C_fine - C_coarse| / C_fine must not grow, and the
@@ -255,9 +265,7 @@ def gate_table(rows):
                               detail="no usable uniform run"))
         else:
             bad = [r for r in ok if not (BAND_C[0] <= r["c"] <= BAND_C[1])]
-            fine = ok[-1]
-            fine_ok = BAND_C_FINEST[0] <= fine["c"] <= BAND_C_FINEST[1]
-            v = "PASS" if (not bad and fine_ok) else "FAIL"
+            v = "PASS" if not bad else "FAIL"
             gates.append(dict(
                 pr=pr, gate="standoff", verdict=v,
                 detail=(f"C = " + ", ".join(f"{r['c']:.4f}@n{r['n']}" for r in ok)
