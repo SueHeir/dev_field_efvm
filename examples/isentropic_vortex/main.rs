@@ -36,8 +36,8 @@ use cfd_boundary::{BoundaryRegistry, SlipWall, SupersonicOutflow};
 use cfd_eos::{Eos, IdealGas};
 use cfd_output::write_vtk;
 use cfd_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
-    SolverState,
+    advance_to_time_target, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
@@ -155,9 +155,11 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
         "hllc" => FluxPlugin::<UniformMesh>::hllc(),
         s => panic!("unknown flux scheme {s:?} (use \"hllc\" or \"rusanov\")"),
     };
-    let (integrator, n_sub) = match cfg.run.integrator.as_str() {
-        "euler" => (IntegratorPlugin::euler(), 1),
-        "rk3" => (IntegratorPlugin::rk3(), 3),
+    // No `n_sub` here any more: `advance_to_time_target` reads the substep count
+    // off the registered integrator, so the driver cannot fall out of step with it.
+    let integrator = match cfg.run.integrator.as_str() {
+        "euler" => IntegratorPlugin::euler(),
+        "rk3" => IntegratorPlugin::rk3(),
         s => panic!("unknown integrator {s:?} (use \"rk3\" or \"euler\")"),
     };
 
@@ -173,17 +175,28 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
             fixed_dt: None,
             viscous: false,
             muscl: false,
-        }));
+        }))
+        // Land on t_final EXACTLY. The loop this replaces tested the clock before
+        // a step and then took a whole step, so it stopped somewhere in
+        // [t_final, t_final + dt) — and dt shrinks with N, so each rung of the
+        // refinement ladder stopped at a different physical time. The L1 error was
+        // then measured against the exact solution at that rung's own time, which
+        // is self-consistent per rung but makes the ladder a comparison across
+        // times as well as across meshes.
+        .add_plugins(TimeTargetPlugin::new(cfg.run.t_final));
     app.prepare();
 
-    loop {
+    let steps = advance_to_time_target(&mut app);
+    {
         let t = app.get_resource_ref::<SolverState>().unwrap().time;
-        if t >= cfg.run.t_final {
-            break;
-        }
-        for _ in 0..n_sub {
-            app.run();
-        }
+        let tol = TimeTarget::default_tol(cfg.run.t_final);
+        assert!(
+            (t - cfg.run.t_final).abs() <= tol,
+            "N={n}: landed at t = {t:.17e}, not t_final = {:.17e} (off by {:.3e}, \
+             tolerance {tol:.3e}) after {steps} steps",
+            cfg.run.t_final,
+            t - cfg.run.t_final,
+        );
     }
 
     let err = {

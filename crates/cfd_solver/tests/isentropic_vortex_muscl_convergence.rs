@@ -25,8 +25,8 @@
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
 use cfd_eos::{Eos, IdealGas};
 use cfd_solver::{
-    CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter, SolverConfig,
-    SolverPlugin, SolverState,
+    advance_to_time_target, CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
+    SlopeLimiter, SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
@@ -103,17 +103,26 @@ fn l1_density_error(n: usize) -> f64 {
             fixed_dt: None,
             viscous: false,
             muscl: true,
-        }));
+        }))
+        .add_plugins(TimeTargetPlugin::new(T_FINAL));
     app.prepare();
 
-    loop {
+
+    // Land on T_FINAL exactly. The `while t < T_FINAL { step }` loop this replaces
+    // stopped at the first `t >= T_FINAL`, overshooting by up to one CFL `dt`;
+    // because `dt` shrinks with `n`, every rung of the ladder below stopped at a
+    // different physical time, which is a resolution-dependent contribution to the
+    // measured order. `advance_to_time_target` removes it by construction.
+    let steps = advance_to_time_target(&mut app);
+    {
         let t = app.get_resource_ref::<SolverState>().unwrap().time;
-        if t >= T_FINAL {
-            break;
-        }
-        for _ in 0..3 {
-            app.run(); // one TVD-RK3 step = three substeps
-        }
+        let tol = TimeTarget::default_tol(T_FINAL);
+        assert!(
+            (t - T_FINAL).abs() <= tol,
+            "N={n}: landed at t = {t:.17e}, not T_FINAL = {T_FINAL:.17e} \
+             (off by {:.3e}, tolerance {tol:.3e}) after {steps} steps",
+            t - T_FINAL,
+        );
     }
 
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();

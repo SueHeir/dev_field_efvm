@@ -24,3 +24,4 @@ examples/bench_prandtl_meyer/results_verify/
 # (~1.4 MB) on every sweep; only the gate CSVs, the summaries and the merged
 # cross-rank comparison are committed as evidence.
 examples/bench_verification/results/vortex_np*_rank*.csv
+verify-logs/

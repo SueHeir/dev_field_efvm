@@ -14,5 +14,5 @@ label = '''[periodic_advected_pulse](periodic_advected_pulse/README.md)'''
 col2 = '''analytical (exact contact wave)'''
 col3 = '''smoke'''
 evidence = "transcript"
-result = '''PASS — order 0.791, mass drift 3.035e-14'''
+result = '''PASS — order 0.790, mass drift 3.002e-14 (**numbers moved** 2026-12-05 by the exact-time landing; were 0.791 / 3.035e-14, no band touched)'''
 transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
