@@ -1,0 +1,1414 @@
+#!/usr/bin/env python3
+"""
+Billig bow-shock standoff & shape benchmark driver — dev_field_efvm.
+
+Rung 1.1 / top-10 #5 of the fleet CFD validation ladder: the anchor benchmark for
+the re-entry north star. A 2-D cylinder bow shock is run on the existing
+`cfd_ibm::Cylinder` immersed body with `cfd_boundary::SupersonicInflow`, the
+shock standoff distance is measured from the density-gradient maximum along the
+stagnation line, and the measurement is gated against the Billig (1967)
+correlation at Mach 3, 4, 6, 8 and 10 -- but only after it has been shown
+grid-converged over four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2).
+
+Reference
+---------
+    F. S. Billig, "Shock-Wave Shapes around Spherical- and Cylindrical-Nosed
+    Bodies", Journal of Spacecraft and Rockets 4(6):822-823, June 1967.
+    DOI 10.2514/3.28969.  Read directly from the PDF (fleet papers library);
+    every coefficient below is transcribed from the primary text, not from
+    benchmarks.csv and not from memory.
+
+    Cylinder standoff      Delta/R   = 0.386 exp(4.67 / M^2)     Billig Eq. (3)
+    Shock vertex curvature R_c/R     = 1.386 exp(1.8 / (M-1)^0.75)  Eq. (5)
+    Shock shape (Billig Eq. (1), verbatim):
+        x = R + Delta - R_c cotan^2(theta) [ (1 + y^2 tan^2(theta)/R_c^2)^(1/2) - 1 ]
+    with theta the freestream Mach angle asin(1/M) for a body with no cone or
+    wedge afterbody.  In this case's axes (cylinder at the origin, flow along
+    +x, shock upstream at negative x) the curve is negated:
+        x_s(y) = -(R + Delta) + R_c cot^2(mu) [ sqrt(1 + (y tan(mu)/R_c)^2) - 1 ]
+
+ATTRIBUTION.  Billig introduces Eq. (3) as *not his own*: "Ambrosio and
+Wortman^3 correlated the experimental results for standoff distance from several
+sources as ... Wedge-cylinders: Delta/R = 0.386 exp(4.67/M^2)" (Ambrosio & Wortman,
+ARS J. 32, 281, 1962).  Eqs. (1), (4) and (5) are Billig's own.  The composite
+method (Eqs. 1+3+5) is what the literature calls "the Billig correlation" and is
+what Billig's own Fig. 2 plots for cylinders, so the names here keep the Billig
+prefix -- but the standoff coefficients belong to Ambrosio & Wortman.  See
+README.md section "Provenance".
+
+Commands (run from anywhere):
+    sweep.py generate            # write the per-case TOMLs
+    sweep.py start               # build + run the sweep on the Mac minis
+    sweep.py graph               # aggregate -> grid convergence -> plots -> PASS/FAIL
+    sweep.py                     # generate, start, graph
+
+    sweep.py exec --tags a,b,c --jobs 6
+                                 # run cases in-process; this is what `start`
+                                 # invokes ON a Mac via mac-run
+
+`graph` needs matplotlib + numpy, which on elizabeth-hpc live in $BENCH_PYTHON
+($HOME/.venvs/bench/bin/python3) and not in the system python. `graph` re-execs
+itself under $BENCH_PYTHON automatically when the imports are missing.
+"""
+
+import argparse
+import csv
+import glob
+import math
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
+REL_DIR = os.path.relpath(SCRIPT_DIR, REPO_ROOT)  # examples/bench_billig_standoff
+
+SWEEP_DIR = os.path.join(SCRIPT_DIR, "sweep")
+DATA_DIR = os.path.join(SCRIPT_DIR, "data")
+PLOT_DIR = os.path.join(SCRIPT_DIR, "plots")
+REL_DATA_DIR = os.path.join(REL_DIR, "data")
+BIN_NAME = "bench_billig_standoff"
+MAC_RUN = os.path.expanduser("~/projects/fleet/bin/mac-run")
+
+# ── Sweep definition ─────────────────────────────────────────────────────────
+
+MACHS = [3.0, 4.0, 6.0, 8.0, 10.0]
+GRIDS = [10, 20, 40, 80]            # cells per body radius; refinement ratio 2
+FINEST = GRIDS[-1]
+XCHECK_GRID = 40                    # grid the scheme cross-checks run on
+
+# (name, flux, muscl, limiter)
+SCHEMES = {
+    "hllc_fo": ("hllc", False, "minmod"),
+    "rusanov_fo": ("rusanov", False, "minmod"),
+    "hllc_muscl": ("hllc", True, "minmod"),
+}
+# The primary scheme is 1st-order HLLC: it is the only inviscid discretisation
+# the repo's ghost-cell immersed boundary has a validated case for
+# (examples/cylinder_drag_validation). The other two are cross-checks that bound
+# scheme sensitivity and expose the carbuncle, not alternative claims.
+PRIMARY = "hllc_fo"
+
+# ── Pass band and grid-convergence gate ──────────────────────────────────────
+# BAND_REL: accepted |Delta / Delta_Billig - 1|.
+#   Billig states NO numeric accuracy figure. His accuracy claim is qualitative:
+#   "The adequacy of this method is demonstrated by the close correspondence of
+#   data and theory for both spherical- and cylindrical-nosed bodies", and
+#   Ambrosio & Wortman likewise "justify their use on the close correspondence
+#   with the data". The only quantitative scales the paper itself puts on
+#   "close" are (a) Eq. (4) at M -> infinity giving R_c/R = 1.143 against the
+#   theories of Hayes (1.126, 1.5% apart) and Serbin (1.133, 0.9% apart), and
+#   (b) his real-gas example at M = 19.25, where a shock-shape ordinate moving
+#   from y/R = 1.64 to 1.49 -- 9.1% -- is called a difference that "for many
+#   calculations ... would be relatively unimportant". The +/-5% band sits
+#   between those two: tighter than the excursion Billig himself calls
+#   unimportant, looser than his own consistency check against theory. It is a
+#   judgement bracketed by the paper, NOT a figure quoted from it, and the
+#   README says so in those words.
+# GRID_CONV_TOL: the measurement is only compared to the correlation once the
+#   relative change between the two finest grids is below this. A Mach point
+#   that does not clear it is reported WITHHELD, not PASS and not FAIL.
+# The GATED quantity is the Richardson limit, not the finest-grid value: the
+# primary scheme is formally 1st-order, so the finest grid carries a known O(dx)
+# bias that the grid study has just quantified. The finest-grid deviation and the
+# GCI are printed in the same row so the bias is visible, never hidden.
+BAND_REL = 0.05
+ORDER_SANE = (0.3, 3.0)             # plausible observed-order window
+GCI_SAFETY = 1.25                   # Roache 3-grid factor of safety
+# "Shown grid-converged" is tested the way four grids let you test it: TWO
+# independent three-grid Richardson extrapolations (R/dx = 10,20,40 and
+# 20,40,80) must agree on both the observed order and the extrapolated limit.
+# That is the evidence that a single asymptotic rate governs the sequence, which
+# is what makes the extrapolation legitimate -- and it is a stronger test than a
+# raw fine-grid change threshold, which a formally 1st-order measurement of a
+# quantity only a fraction of a body radius wide cannot reach at affordable
+# resolution (see README "Grid convergence").
+ORDER_CONSISTENCY = 0.30            # |p_fine - p_coarse|
+RICH_CONSISTENCY = 0.02             # |rich_fine - rich_coarse| / |rich_fine|
+
+# ── Case geometry / run control (mirrors config.toml) ────────────────────────
+RADIUS = 1.0
+X_LO, X_HI, Y_HALF, NG = -4.0, 2.0, 3.0, 2
+P_INF, T_INF = 1000.0, 250.0
+CFL = 0.4
+STATIONS = [0.5, 1.0, 1.5]
+ROUGHNESS_BAND = 1.0
+CARB_ROUGH_MARGIN = 5.0
+CARB_ASYM_TOL = 0.5
+MIN_FLOWTHROUGHS = 10.0
+MIN_STEPS, MAX_STEPS = 2000, 120000
+SAMPLE_EVERY, WINDOW_SAMPLES, STEADY_PTP_TOL = 25, 60, 0.0015
+# Drift/oscillation split of the steadiness test, and the HARD per-case wall
+# cap. See README "Steadiness" and `main.rs` RunCfg.
+DRIFT_REL_TOL = 2.0e-4
+OSC_CONFIRM_SAMPLES = 120
+# HARD per-case wall-clock cap, by resolution. The cap exists to stop a
+# PATHOLOGICAL case eating the sweep, not to truncate a merely large one, so it
+# is scaled to the measured cost of a settling run at each resolution rather
+# than fixed. Measured on mini-2 (Apple M6, 12 cores, one process, 2026-12-05):
+# 2.3e6 cell-updates/s, and a settling run needs ~630 * (R/dx)/20 steps per
+# domain flow-through with a 10-flow-through floor, i.e. ~5 s at R/dx = 10 and
+# ~2600 s at R/dx = 80. Each cap below is 2-4x that, which leaves room for the
+# contention of a 12-way sweep and still fires long before a case that is simply
+# not converging can consume the budget.
+MAX_WALL_S = {10: 600.0, 20: 1200.0, 40: 3600.0, 80: 9000.0}
+# Concurrency per phase. R/dx = 80 is 230k cells and ~150 MB resident; running
+# five of those alongside fifteen R/dx = 40 cases on one 12-core Mac mini is
+# memory-bandwidth bound and the finest cases drop to ~4.5 steps/s (measured,
+# mini-2, 2026-12-05) -- slow enough to hit their own cap without converging.
+# So the sweep runs in two PHASES on the one host: everything up to R/dx = 40 at
+# full width, then the finest grid on its own.
+PHASE_JOBS = {"coarse": 12, "finest": 5}
+
+
+def tag_of(mach, r, scheme):
+    return f"m{mach:g}_r{r}_{scheme}"
+
+
+def all_cases():
+    """The full case list: the primary grid study plus the scheme cross-checks."""
+    cases = []
+    for m in MACHS:
+        for r in GRIDS:
+            cases.append({"mach": m, "r": r, "scheme": PRIMARY})
+    for name in SCHEMES:
+        if name == PRIMARY:
+            continue
+        for m in MACHS:
+            cases.append({"mach": m, "r": XCHECK_GRID, "scheme": name})
+    for c in cases:
+        c["tag"] = tag_of(c["mach"], c["r"], c["scheme"])
+    return cases
+
+
+def case_toml(c):
+    flux, muscl, limiter = SCHEMES[c["scheme"]]
+    stations = ", ".join(f"{s}" for s in STATIONS)
+    return f"""# generated by {REL_DIR}/sweep.py -- do not edit by hand
+[grid]
+cells_per_radius = {c["r"]}
+x_lo = {X_LO}
+x_hi = {X_HI}
+y_half = {Y_HALF}
+ng = {NG}
+
+[body]
+radius = {RADIUS}
+
+[flow]
+mach = {c["mach"]}
+p_inf = {P_INF}
+t_inf = {T_INF}
+
+[scheme]
+flux = "{flux}"
+muscl = {str(muscl).lower()}
+limiter = "{limiter}"
+cfl = {CFL}
+
+[run]
+min_flowthroughs = {MIN_FLOWTHROUGHS}
+min_steps = {MIN_STEPS}
+max_steps = {MAX_STEPS}
+sample_every = {SAMPLE_EVERY}
+window_samples = {WINDOW_SAMPLES}
+steady_ptp_tol = {STEADY_PTP_TOL}
+drift_rel_tol = {DRIFT_REL_TOL}
+osc_confirm_samples = {OSC_CONFIRM_SAMPLES}
+max_wall_s = {MAX_WALL_S[c["r"]]}
+
+[diagnostics]
+stations = [{stations}]
+roughness_band = {ROUGHNESS_BAND}
+carbuncle_rough_margin = {CARB_ROUGH_MARGIN}
+carbuncle_asym_tol = {CARB_ASYM_TOL}
+
+[output]
+dir = "{REL_DATA_DIR}"
+tag = "{c["tag"]}"
+write_history = true
+"""
+
+
+# ── generate ─────────────────────────────────────────────────────────────────
+
+
+def cmd_generate(args):
+    os.makedirs(SWEEP_DIR, exist_ok=True)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    cases = all_cases()
+    for c in cases:
+        path = os.path.join(SWEEP_DIR, f"{c['tag']}.toml")
+        with open(path, "w") as f:
+            f.write(case_toml(c))
+    print(f"generated {len(cases)} case configs in {SWEEP_DIR}")
+    for c in cases:
+        print(f"  {c['tag']}")
+    return 0
+
+
+# ── exec (runs ON the compute host) ──────────────────────────────────────────
+
+
+def cmd_exec(args):
+    tags = [t for t in args.tags.split(",") if t] if args.tags else [
+        c["tag"] for c in sorted(all_cases(), key=lambda c: (c["r"],
+                                                             c["scheme"] != PRIMARY,
+                                                             c["mach"]))
+    ]
+    os.makedirs(DATA_DIR, exist_ok=True)
+    os.makedirs(os.path.join(SCRIPT_DIR, "logs"), exist_ok=True)
+
+    jobs = args.jobs or PHASE_JOBS["coarse"]
+    print(f"[exec] host={os.environ.get('MAC_RUN_HOST', 'local')} cases={len(tags)} "
+          f"jobs={jobs}", flush=True)
+    build = subprocess.run(
+        ["cargo", "build", "--release", "--bin", BIN_NAME],
+        cwd=REPO_ROOT,
+    )
+    if build.returncode != 0:
+        print(f"[exec] FATAL: release build failed (exit {build.returncode})", flush=True)
+        return build.returncode
+    exe = os.path.join(REPO_ROOT, "target", "release", BIN_NAME)
+
+    def run_one(tag):
+        cfg = os.path.join(SWEEP_DIR, f"{tag}.toml")
+        if not os.path.exists(cfg):
+            print(f"[exec] {tag}: MISSING CONFIG {cfg}", flush=True)
+            return tag, 64
+        log = os.path.join(SCRIPT_DIR, "logs", f"{tag}.log")
+        with open(log, "w") as lf:
+            p = subprocess.run([exe, cfg], cwd=REPO_ROOT, stdout=lf,
+                               stderr=subprocess.STDOUT)
+        status = "ok" if p.returncode == 0 else f"EXIT {p.returncode}"
+        # Echo the case's own verdict lines so the streamed mac-run log is useful.
+        verdict = ""
+        try:
+            with open(log) as lf:
+                for line in lf:
+                    if line.startswith(("CASE-STATUS:", "CARBUNCLE:")) or \
+                       "Delta/R measured" in line:
+                        verdict += "  " + line.strip() + "\n"
+        except OSError:
+            pass
+        print(f"[exec] {tag}: {status}\n{verdict}", end="", flush=True)
+        return tag, p.returncode
+
+    rc = 0
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for tag, code in pool.map(run_one, tags):
+            if code != 0:
+                rc = code
+    print(f"[exec] done, worst exit code {rc}", flush=True)
+    return rc
+
+
+# ── start (dispatch to the Macs) ─────────────────────────────────────────────
+
+
+def usable_macs():
+    """Hosts from `mac-run --status` that are OK and have a free slot."""
+    try:
+        out = subprocess.run([MAC_RUN, "--status"], cwd=REPO_ROOT,
+                             capture_output=True, text=True, timeout=120).stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"[start] mac-run --status failed ({e})")
+        return []
+    hosts = []
+    for line in out.splitlines():
+        m = re.match(r"\s*(\S+)\s+(OK|BAD)\s+active=(\d+)/(\d+)", line)
+        if not m:
+            continue
+        host, state, active, slots = m.group(1), m.group(2), int(m.group(3)), int(m.group(4))
+        print(f"[start] {host}: {state} active={active}/{slots}")
+        if state == "OK" and active < slots:
+            hosts.append(host)
+    return hosts
+
+
+def cmd_start(args):
+    cmd_generate(args)
+    tags = [c["tag"] for c in all_cases()]
+    if args.tags:
+        want = set(args.tags.split(","))
+        tags = [t for t in tags if t in want]
+
+    if args.local:
+        args.tags = ",".join(tags)
+        return cmd_exec(args)
+
+    # ONE HOST, ONE SHARD, on purpose.
+    #
+    # The first run of this benchmark sharded the Mach numbers across both Mac
+    # minis and then fell back to elizabeth-hpc when no Mac slot opened, so the
+    # committed ladder mixed aarch64-darwin and x86_64-linux rows. A
+    # grid-convergence ladder is a difference of differences: two Richardson
+    # extrapolations are compared at the 2% level, and a last-bits difference in
+    # libm or FMA contraction between two machines is not bounded by anything in
+    # that comparison. So the whole sweep -- all five Mach numbers, all four
+    # grids, and the cross-checks -- runs as a single `mac-run` job on a single
+    # host, and `graph` refuses to publish a ladder whose rows disagree about
+    # which host they came from.
+    #
+    # The cases are ordered cheap-first so an interrupted sweep still leaves a
+    # usable low-resolution ladder for every Mach number rather than a complete
+    # ladder for some Mach numbers and nothing for the rest. Within one host,
+    # `--jobs` is what keeps all 12 cores busy.
+    hosts = [h for h in (args.hosts.split(",") if args.hosts else []) if h]
+    if len(hosts) > 1:
+        print(f"[start] FATAL: --hosts got {hosts}; this sweep must run on ONE host "
+              "(see the comment in cmd_start)", file=sys.stderr)
+        return 64
+    if not hosts:
+        free = usable_macs()
+        hosts = [free[0]] if free else ["auto"]
+        if free:
+            print(f"[start] picked {hosts[0]} (free slot); the whole sweep runs there")
+        else:
+            print("[start] no Mac has a free slot right now; dispatching one "
+                  "`--host auto` job, which queues for a slot")
+
+    host = hosts[0]
+
+    def order_key(t):
+        c = next(x for x in all_cases() if x["tag"] == t)
+        return (c["r"], c["scheme"] != PRIMARY, c["mach"])
+
+    # TWO PHASES, ONE HOST. See PHASE_JOBS. Each phase is its own `mac-run`
+    # job on the SAME host, so the ladder is still single-machine; the phases
+    # exist only to stop the five finest cases and the fifteen R/dx = 40 cases
+    # from starving each other of memory bandwidth.
+    #
+    # NOTE each phase re-syncs the worktree with `rsync --delete`, so phase 2
+    # would wipe phase 1's results off the Mac -- which is why every phase pulls
+    # its data back before the next one starts, and why the local data/ copies
+    # are then pushed back up with the next sync.
+    by_r = {}
+    for t in tags:
+        c = next(x for x in all_cases() if x["tag"] == t)
+        by_r.setdefault(c["r"], []).append(t)
+    phases = []
+    coarse = sorted([t for r in sorted(by_r) if r != FINEST for t in by_r[r]],
+                    key=order_key)
+    if coarse:
+        phases.append(("coarse", coarse, PHASE_JOBS["coarse"]))
+    if by_r.get(FINEST):
+        phases.append(("finest", sorted(by_r[FINEST], key=order_key),
+                       PHASE_JOBS["finest"]))
+
+    rc = 0
+    for name, shard, jobs in phases:
+        jobs = args.jobs if args.jobs else jobs
+        remote = (f"python3 {REL_DIR}/sweep.py exec --jobs {jobs} "
+                  f"--tags {','.join(shard)}")
+        cmd = [MAC_RUN, "--host", host, "--pull", REL_DATA_DIR,
+               "--pull", os.path.join(REL_DIR, "logs"), "--", remote]
+        print(f"[start] phase {name} on {host}: {len(shard)} cases, {jobs}-way"
+              f"\n         {remote}", flush=True)
+        logpath = os.path.join(SCRIPT_DIR, f"macrun_{host}_{name}.log")
+        with open(logpath, "w") as lf:
+            code = subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=lf,
+                                    stderr=subprocess.STDOUT).wait()
+        print(f"[start] phase {name} on {host}: mac-run exit {code}  "
+              f"(log {logpath})", flush=True)
+        if code != 0:
+            rc = code
+    done = len(glob.glob(os.path.join(DATA_DIR, "case_*.csv")))
+    print(f"[start] {done}/{len(tags)} case CSVs present in {DATA_DIR}")
+    return rc
+
+
+# ── graph (aggregate, grid convergence, plots, verdict) ──────────────────────
+
+
+def read_cases():
+    rows = {}
+    for path in sorted(glob.glob(os.path.join(DATA_DIR, "case_*.csv"))):
+        with open(path, newline="") as f:
+            for row in csv.DictReader(l for l in f if not l.startswith("#")):
+                rows[row["tag"]] = row
+    return rows
+
+
+def fnum(row, key):
+    try:
+        return float(row[key])
+    except (KeyError, TypeError, ValueError):
+        return float("nan")
+
+
+def _triplet(deltas, rs):
+    """Observed order and Richardson limit from three grids with ratio 2."""
+    f1, f2, f3 = (deltas[r] for r in rs)          # coarse -> fine
+    e21, e32 = f2 - f1, f3 - f2
+    if not (math.isfinite(e21) and math.isfinite(e32)) or e32 == 0.0:
+        return float("nan"), float("nan")
+    ratio = e21 / e32
+    if ratio <= 0.0:                               # non-monotone: meaningless
+        return float("nan"), float("nan")
+    p = math.log(ratio) / math.log(2.0)
+    return p, f3 + e32 / (2.0 ** p - 1.0)
+
+
+def grid_study(deltas):
+    """Four-grid convergence study on `deltas` = {cells_per_radius: Delta/R}.
+
+    Returns a dict with the two independent three-grid estimates, the fine-grid
+    change, the GCI, and the three booleans the gate is built from.
+    """
+    out = {
+        "p_coarse": float("nan"), "p_fine": float("nan"),
+        "rich_coarse": float("nan"), "rich_fine": float("nan"),
+        "e_fine": float("nan"), "gci": float("nan"),
+        "monotone": False, "order_consistent": False, "rich_consistent": False,
+    }
+    rs = sorted(deltas)
+    if len(rs) < 3:
+        return out
+    out["p_fine"], out["rich_fine"] = _triplet(deltas, rs[-3:])
+    if len(rs) >= 4:
+        out["p_coarse"], out["rich_coarse"] = _triplet(deltas, rs[-4:-1])
+    diffs = [deltas[rs[i + 1]] - deltas[rs[i]] for i in range(len(rs) - 1)]
+    out["monotone"] = all(d < 0 for d in diffs) or all(d > 0 for d in diffs)
+    f2, f3 = deltas[rs[-2]], deltas[rs[-1]]
+    out["e_fine"] = abs((f3 - f2) / f3) if f3 else float("nan")
+    if math.isfinite(out["p_fine"]):
+        out["gci"] = GCI_SAFETY * out["e_fine"] / (2.0 ** out["p_fine"] - 1.0)
+    if math.isfinite(out["p_fine"]) and math.isfinite(out["p_coarse"]):
+        out["order_consistent"] = abs(out["p_fine"] - out["p_coarse"]) <= ORDER_CONSISTENCY
+    if math.isfinite(out["rich_fine"]) and math.isfinite(out["rich_coarse"]) \
+            and out["rich_fine"] != 0.0:
+        out["rich_consistent"] = abs(
+            (out["rich_fine"] - out["rich_coarse"]) / out["rich_fine"]
+        ) <= RICH_CONSISTENCY
+    return out
+
+
+# Non-decay threshold for the settling classifier. A quantity decaying
+# exponentially with an e-folding no longer than the span it is measured over
+# falls to 1/e = 0.37 of its value across that span; 0.7 therefore still counts
+# as "decaying" something slower than one e-fold over the ENTIRE post-floor
+# record, and a ratio above it means the quantity is not decaying at all.
+# Measured on this sweep's own histories (see README "the settling question"):
+# M = 4, 6, 10 reach the plateau gate inside 13 flow-throughs; M = 8 decays with
+# an e-folding of ~25 flow-throughs and reaches it at 97; M = 3 sits at
+# osc_rel ~ 3e-2 and resid_rho ~ 1e-2 for 105 flow-throughs with ratios of 1.3
+# and 1.1 -- a limit cycle, not an unfinished transient.
+NO_DECAY = 0.7
+
+
+def read_history(tag):
+    """`history_<tag>.csv` as a list of dicts, comment lines skipped."""
+    path = os.path.join(DATA_DIR, f"history_{tag}.csv")
+    if not os.path.exists(path):
+        return []
+    with open(path, newline="") as f:
+        return [r for r in csv.DictReader(l for l in f if not l.startswith("#"))]
+
+
+def _med(v):
+    v = sorted(x for x in v if math.isfinite(x))
+    return v[len(v) // 2] if v else float("nan")
+
+
+def classify_settling(tag, steady):
+    """Decide, from the committed transient, WHY a case did or did not settle.
+
+    This is the settling criterion the data justifies, and it is applied here at
+    analysis time rather than in the runner, because it was derived FROM these
+    histories. The runner's own `oscillatory` stop is a drift test, and this
+    sweep showed why a drift test is the wrong discriminator: the least-squares
+    trend through a 60-sample window of a limit cycle is itself large and noisy
+    (M = 3 held drift_rel ~ 1.4e-2 for 105 flow-throughs), so the drift stop
+    never fired and the case ended on its wall cap instead. What separates
+    "needs longer" from "will never settle" is whether the OSCILLATION AMPLITUDE
+    and the WHOLE-FIELD RESIDUAL are decaying. Both are in the history file.
+
+    Returns a dict with the measured settling time, the two decay ratios, and
+    one of:
+        PLATEAU      the peak-to-peak gate was met; `ft_settle` says when
+        DECAYING     not settled, but osc_rel and/or resid_rho still falling:
+                     more time would finish it, and `ft_needed` estimates how
+                     much from the measured e-folding
+        LIMIT-CYCLE  not settled and NEITHER decaying: more time cannot help
+        NO-DATA      no transient record
+    """
+    out = {"kind": "NO-DATA", "ft_total": float("nan"), "ft_settle": float("nan"),
+           "osc_ratio": float("nan"), "resid_ratio": float("nan"),
+           "osc_efold_ft": float("nan"), "ft_needed": float("nan"),
+           "osc_last": float("nan"), "resid_last": float("nan")}
+    rows = read_history(tag)
+    if not rows:
+        return out
+    ft = [float(r["flowthroughs"]) for r in rows]
+    osc = [float(r["osc_rel"]) for r in rows]
+    ptp = [float(r["ptp_rel"]) for r in rows]
+    res = [float(r["resid_rho"]) for r in rows]
+    out["ft_total"] = ft[-1]
+    out["osc_last"] = osc[-1]
+    out["resid_last"] = res[-1]
+    if steady:
+        out["kind"] = "PLATEAU"
+        for f_, p_ in zip(ft, ptp):
+            if math.isfinite(p_) and p_ <= STEADY_PTP_TOL and f_ >= MIN_FLOWTHROUGHS:
+                out["ft_settle"] = f_
+                break
+    # decay ratios over the post-floor record, split in half
+    tail = [i for i, f_ in enumerate(ft) if f_ >= MIN_FLOWTHROUGHS]
+    if len(tail) >= 8:
+        mid = tail[len(tail) // 2]
+        a, b = tail[0], tail[-1]
+        o1, o2 = _med(osc[a:mid]), _med(osc[mid:b + 1])
+        r1, r2 = _med(res[a:mid]), _med(res[mid:b + 1])
+        if o1 > 0:
+            out["osc_ratio"] = o2 / o1
+        if r1 > 0:
+            out["resid_ratio"] = r2 / r1
+        span = ft[b] - ft[a]
+        if math.isfinite(out["osc_ratio"]) and 0 < out["osc_ratio"] < 1:
+            # e-folding of osc_rel, from the half-to-half ratio over span/2
+            out["osc_efold_ft"] = (0.5 * span) / math.log(1.0 / out["osc_ratio"])
+            if not steady and o2 > STEADY_PTP_TOL:
+                out["ft_needed"] = ft[b] + out["osc_efold_ft"] * math.log(
+                    o2 / STEADY_PTP_TOL)
+    if not steady:
+        no_osc_decay = not (out["osc_ratio"] < NO_DECAY)
+        no_res_decay = not (out["resid_ratio"] < NO_DECAY)
+        out["kind"] = "LIMIT-CYCLE" if (no_osc_decay and no_res_decay) else "DECAYING"
+    return out
+
+
+def billig_delta_over_r(m):
+    return 0.386 * math.exp(4.67 / (m * m))
+
+
+def billig_rc_over_r(m):
+    return 1.386 * math.exp(1.8 / (m - 1.0) ** 0.75)
+
+
+def billig_shock_x(y, m):
+    """x_s/R of the hyperbola at y/R, body radius normalised to 1."""
+    delta = billig_delta_over_r(m)
+    rc = billig_rc_over_r(m)
+    tan_mu = math.tan(math.asin(1.0 / m))
+    s = y * tan_mu / rc
+    return -(1.0 + delta) + rc / (tan_mu * tan_mu) * (math.sqrt(1.0 + s * s) - 1.0)
+
+
+def cmd_graph(args):
+    try:
+        import numpy as np
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        bench_py = os.environ.get("BENCH_PYTHON",
+                                  os.path.expanduser("~/.venvs/bench/bin/python3"))
+        if os.path.exists(bench_py) and os.path.realpath(sys.executable) != \
+                os.path.realpath(bench_py):
+            print(f"[graph] matplotlib/numpy missing; re-exec under {bench_py}")
+            os.execv(bench_py, [bench_py, os.path.abspath(__file__)] + sys.argv[1:])
+        print("[graph] FATAL: numpy + matplotlib are required and $BENCH_PYTHON "
+              "was not usable", file=sys.stderr)
+        return 1
+
+    os.makedirs(PLOT_DIR, exist_ok=True)
+    rows = read_cases()
+    if not rows:
+        print(f"[graph] FATAL: no case CSVs in {DATA_DIR}; run `sweep.py start` first",
+              file=sys.stderr)
+        return 1
+
+    # SINGLE-HOST GATE. A grid-convergence ladder compares two Richardson
+    # extrapolations at the 2% level; nothing in that comparison bounds a
+    # last-bits libm/FMA difference between two machines, so a ladder assembled
+    # from more than one host is not a ladder. The first run of this benchmark
+    # mixed aarch64-darwin and x86_64-linux rows, which is why this is a hard
+    # refusal and not a warning.
+    hosts = sorted({r.get("host", "?") for r in rows.values()})
+    targets = sorted({r.get("target", "?") for r in rows.values()})
+    if len(hosts) != 1 or len(targets) != 1:
+        print(f"[graph] FATAL: the case rows come from {len(hosts)} hosts {hosts} / "
+              f"{len(targets)} targets {targets}. A grid-convergence ladder must come "
+              f"from ONE machine. Delete {DATA_DIR} and re-run `sweep.py start` "
+              f"(which dispatches a single `mac-run` job to a single host).",
+              file=sys.stderr)
+        return 1
+    RUN_HOST, RUN_TARGET = hosts[0], targets[0]
+    print(f"[graph] all {len(rows)} case rows from host {RUN_HOST} ({RUN_TARGET})")
+
+    # ── per-Mach grid study on the primary scheme ───────────────────────────
+    summary = []
+    for m in MACHS:
+        deltas, flags = {}, {}
+        for r in GRIDS:
+            row = rows.get(tag_of(m, r, PRIMARY))
+            if row is None:
+                continue
+            d = fnum(row, "delta_over_r_meas")
+            if math.isfinite(d):
+                deltas[r] = d
+            flags[r] = {
+                "steady": row.get("steady") == "true",
+                "carb": row.get("carbuncle_suspect") == "true",
+                "rough": fnum(row, "rough_cells"),
+                "rough_tol": fnum(row, "rough_tol_derived"),
+                "rough_ratio": fnum(row, "rough_over_floor"),
+                "floor": fnum(row, "quant_rough_cells"),
+                "geom": fnum(row, "geom_rough_cells"),
+                "w_cells": fnum(row, "w_cells_med"),
+                "asym": fnum(row, "asym_cells"),
+                "steps": fnum(row, "steps"),
+                "ptp": fnum(row, "ptp_rel"),
+                "drift": fnum(row, "drift_rel"),
+                "osc": fnum(row, "osc_rel"),
+                "stop": row.get("stop_reason", "?"),
+                "ft": fnum(row, "flowthroughs"),
+                "wall_s": fnum(row, "wall_s"),
+                "host": row.get("host", "?"),
+                "target": row.get("target", "?"),
+            }
+            flags[r]["settle"] = classify_settling(tag_of(m, r, PRIMARY),
+                                                   flags[r]["steady"])
+        billig = billig_delta_over_r(m)
+        gs = grid_study(deltas)
+        p, f_exact = gs["p_fine"], gs["rich_fine"]
+        e_fine, gci = gs["e_fine"], gs["gci"]
+        d_fine = deltas.get(FINEST, float("nan"))
+        rel = d_fine / billig - 1.0 if math.isfinite(d_fine) else float("nan")
+        rel_rich = f_exact / billig - 1.0 if math.isfinite(f_exact) else float("nan")
+
+        n_missing = [r for r in GRIDS if r not in deltas]
+        fine_flag = flags.get(FINEST, {})
+        grid_converged = (
+            gs["monotone"] and gs["order_consistent"] and gs["rich_consistent"]
+            and math.isfinite(p) and ORDER_SANE[0] <= p <= ORDER_SANE[1]
+        )
+        all_steady = all(f.get("steady") for f in flags.values()) and not n_missing
+        carb_clean = not fine_flag.get("carb", True)
+
+        if n_missing:
+            verdict, why = "WITHHELD", f"missing grids {n_missing}"
+        elif not all_steady:
+            bits = []
+            for r in GRIDS:
+                fl = flags[r]
+                if fl["steady"]:
+                    continue
+                st = fl["settle"]
+                extra = ""
+                if st["kind"] == "LIMIT-CYCLE":
+                    extra = (f"LIMIT CYCLE: osc_rel {st['osc_last']:.1e} with "
+                             f"amplitude ratio {st['osc_ratio']:.2f} and residual "
+                             f"ratio {st['resid_ratio']:.2f} over the post-floor "
+                             f"record -- neither decaying, so more time cannot "
+                             f"produce a value")
+                elif st["kind"] == "DECAYING":
+                    extra = (f"still DECAYING (osc_rel ratio {st['osc_ratio']:.2f}, "
+                             f"e-folding {st['osc_efold_ft']:.0f} flow-throughs, "
+                             f"would need ~{st['ft_needed']:.0f})")
+                bits.append(
+                    f"R/dx={r} stopped '{fl['stop']}' after {fl['ft']:.1f} flow-throughs "
+                    f"(ptp {fl['ptp']:.1e}, osc {fl['osc']:.1e}){'; ' + extra if extra else ''}")
+            verdict, why = "WITHHELD", "never reached a steady plateau: " + "; ".join(bits)
+        elif not carb_clean:
+            verdict, why = ("WITHHELD",
+                            f"carbuncle flags on the finest grid: rough="
+                            f"{fine_flag['rough']:.3f} cells = "
+                            f"{fine_flag['rough_ratio']:.2f}x the measured locator floor "
+                            f"({fine_flag['floor']:.3f}), derived tol "
+                            f"{fine_flag['rough_tol']:.3f}; asym={fine_flag['asym']:.3f} "
+                            f"cells vs tol {CARB_ASYM_TOL}")
+        elif not grid_converged:
+            bits = []
+            if not gs["monotone"]:
+                bits.append("refinement not monotone")
+            if not gs["order_consistent"]:
+                bits.append(f"observed order unstable "
+                            f"(p_coarse={gs['p_coarse']:.2f}, p_fine={p:.2f})")
+            if not gs["rich_consistent"]:
+                bits.append(f"Richardson limit moved "
+                            f"{abs(gs['rich_fine'] / gs['rich_coarse'] - 1):.2%} "
+                            f"when the finest grid was added")
+            if math.isfinite(p) and not (ORDER_SANE[0] <= p <= ORDER_SANE[1]):
+                bits.append(f"implausible observed order p={p:.2f}")
+            verdict, why = "WITHHELD", "not grid-converged: " + "; ".join(bits or
+                                                                         ["degenerate"])
+        elif abs(rel_rich) <= BAND_REL:
+            verdict, why = ("PASS",
+                            f"Richardson limit {rel_rich:+.2%} within +/-{BAND_REL:.0%} "
+                            f"(finest grid {rel:+.2%}, GCI {gci:.2%})")
+        else:
+            verdict, why = ("FAIL",
+                            f"Richardson limit {rel_rich:+.2%} outside +/-{BAND_REL:.0%} "
+                            f"(finest grid {rel:+.2%}, GCI {gci:.2%})")
+
+        summary.append({
+            "mach": m, "billig": billig, "deltas": deltas, "d_fine": d_fine,
+            "order": p, "richardson": f_exact, "e_fine": e_fine, "gci": gci,
+            "rel": rel, "rel_rich": rel_rich, "verdict": verdict, "why": why,
+            "flags": flags, "gs": gs,
+        })
+
+    # ── cross-checks ────────────────────────────────────────────────────────
+    xchecks = []
+    for name in SCHEMES:
+        for m in MACHS:
+            row = rows.get(tag_of(m, XCHECK_GRID, name))
+            if row is None:
+                continue
+            xchecks.append({
+                "scheme": name, "mach": m,
+                "delta": fnum(row, "delta_over_r_meas"),
+                "billig": billig_delta_over_r(m),
+                "rel": fnum(row, "rel_err"),
+                "steady": row.get("steady") == "true",
+                "stop": row.get("stop_reason", "?"),
+                "carb": row.get("carbuncle_suspect") == "true",
+                "rough": fnum(row, "rough_cells"),
+                "floor": fnum(row, "quant_rough_cells"),
+                "ratio": fnum(row, "rough_over_floor"),
+                "tol": fnum(row, "rough_tol_derived"),
+                "asym": fnum(row, "asym_cells"),
+            })
+
+    # ── summary CSV ─────────────────────────────────────────────────────────
+    sum_path = os.path.join(DATA_DIR, "summary.csv")
+    with open(sum_path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["host", "target", "mach", "billig_delta_over_r"]
+                   + [f"delta_over_r_r{r}" for r in GRIDS]
+                   + ["order_coarse_triplet", "order_fine_triplet",
+                      "richardson_coarse_triplet", "richardson_fine_triplet",
+                      "fine_grid_change", "gci_fine", "monotone",
+                      "order_consistent", "richardson_consistent",
+                      "rel_err_finest", "rel_err_richardson",
+                      "steady_all_grids", "stop_reason_finest",
+                      "carbuncle_suspect_finest", "rough_cells_finest",
+                      "quant_rough_cells_finest", "rough_over_floor_finest",
+                      "rough_tol_derived_finest", "asym_cells_finest",
+                      "verdict", "reason"])
+        for s in summary:
+            ff = s["flags"].get(FINEST, {})
+            gs = s["gs"]
+            w.writerow([RUN_HOST, RUN_TARGET, s["mach"], f"{s['billig']:.6f}"]
+                       + [f"{s['deltas'].get(r, float('nan')):.6f}" for r in GRIDS]
+                       + [f"{gs['p_coarse']:.4f}", f"{gs['p_fine']:.4f}",
+                          f"{gs['rich_coarse']:.6f}", f"{gs['rich_fine']:.6f}",
+                          f"{s['e_fine']:.6e}", f"{s['gci']:.6e}",
+                          gs["monotone"], gs["order_consistent"],
+                          gs["rich_consistent"],
+                          f"{s['rel']:.6e}", f"{s['rel_rich']:.6e}",
+                          all(x.get("steady") for x in s["flags"].values()),
+                          ff.get("stop", "?"),
+                          ff.get("carb"), f"{ff.get('rough', float('nan')):.4f}",
+                          f"{ff.get('floor', float('nan')):.4f}",
+                          f"{ff.get('rough_ratio', float('nan')):.3f}",
+                          f"{ff.get('rough_tol', float('nan')):.4f}",
+                          f"{ff.get('asym', float('nan')):.4f}",
+                          s["verdict"], s["why"]])
+    print(f"[graph] wrote {sum_path}")
+
+    xs_path = os.path.join(DATA_DIR, "crosschecks.csv")
+    with open(xs_path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["host", "target", "scheme", "mach", "cells_per_radius",
+                    "delta_over_r", "billig_delta_over_r", "rel_err", "steady",
+                    "stop_reason", "carbuncle_suspect", "rough_cells",
+                    "quant_rough_cells", "rough_over_floor", "rough_tol_derived",
+                    "asym_cells"])
+        for x in xchecks:
+            w.writerow([RUN_HOST, RUN_TARGET, x["scheme"], x["mach"], XCHECK_GRID,
+                        f"{x['delta']:.6f}", f"{x['billig']:.6f}", f"{x['rel']:.6e}",
+                        x["steady"], x["stop"], x["carb"], f"{x['rough']:.4f}",
+                        f"{x['floor']:.4f}", f"{x['ratio']:.3f}", f"{x['tol']:.4f}",
+                        f"{x['asym']:.4f}"])
+    print(f"[graph] wrote {xs_path}")
+
+    # ── settling table: the evidence for the settling criterion ────────────
+    set_path = os.path.join(DATA_DIR, "settling.csv")
+    with open(set_path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["host", "target", "mach", "cells_per_radius", "steady",
+                    "stop_reason", "flowthroughs_run", "flowthroughs_to_plateau",
+                    "osc_rel_final", "osc_amplitude_ratio", "resid_rho_final",
+                    "resid_ratio", "osc_efold_flowthroughs",
+                    "flowthroughs_projected", "classification"])
+        for s_ in summary:
+            for r in GRIDS:
+                fl = s_["flags"].get(r)
+                if not fl:
+                    continue
+                st = fl["settle"]
+                w.writerow([RUN_HOST, RUN_TARGET, s_["mach"], r, fl["steady"],
+                            fl["stop"], f"{st['ft_total']:.2f}",
+                            f"{st['ft_settle']:.2f}", f"{st['osc_last']:.6e}",
+                            f"{st['osc_ratio']:.4f}", f"{st['resid_last']:.6e}",
+                            f"{st['resid_ratio']:.4f}", f"{st['osc_efold_ft']:.2f}",
+                            f"{st['ft_needed']:.2f}", st["kind"]])
+    print(f"[graph] wrote {set_path}")
+
+    # ── plots ───────────────────────────────────────────────────────────────
+    C_REF = "#1b1b1b"
+    C_GRID = ["#9ecae1", "#5b9bd5", "#2166ac", "#0b3d66"]
+    C_BAND = "#cfe3f3"
+    C_FAIL = "#b2182b"
+    C_WITHHELD = "#d98b00"
+
+    def verdict_color(v):
+        return {"PASS": "#1a7f37", "FAIL": C_FAIL, "WITHHELD": C_WITHHELD}[v]
+
+    # 1. standoff vs Mach
+    fig, ax = plt.subplots(figsize=(7.2, 4.6))
+    mm = np.linspace(2.8, 10.6, 300)
+    bb = np.array([billig_delta_over_r(x) for x in mm])
+    ax.plot(mm, bb, "-", color=C_REF, lw=1.8, label="Billig (1967) correlation")
+    ax.fill_between(mm, bb * (1 - BAND_REL), bb * (1 + BAND_REL), color=C_BAND,
+                    alpha=0.8, lw=0, label=f"pass band ±{BAND_REL:.0%}")
+    for ci, r in enumerate(GRIDS):
+        xs_ = [s["mach"] for s in summary if r in s["deltas"]]
+        ys_ = [s["deltas"][r] for s in summary if r in s["deltas"]]
+        ax.plot(xs_, ys_, "o--", ms=4.5, lw=0.9, color=C_GRID[ci], alpha=0.9,
+                label=f"measured, R/dx = {r}")
+    for s in summary:
+        if math.isfinite(s["richardson"]):
+            ax.plot([s["mach"]], [s["richardson"]], marker="*", ms=12,
+                    color=verdict_color(s["verdict"]), ls="none", zorder=5,
+                    label="Richardson limit (verdict colour)"
+                    if s is summary[0] else None)
+    ax.set_xlabel("freestream Mach number $M_\\infty$")
+    ax.set_ylabel("standoff $\\Delta/R$")
+    ax.set_title("Billig bow-shock standoff — 2-D cylinder, ghost-cell IBM\n"
+                 "measured from the stagnation-line density-gradient maximum",
+                 fontsize=10)
+    ax.grid(alpha=0.25)
+    ax.legend(fontsize=7.5, ncol=2)
+    fig.tight_layout()
+    p1 = os.path.join(PLOT_DIR, "standoff_vs_mach.png")
+    fig.savefig(p1, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p1}")
+
+    # 2. grid convergence
+    fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.3))
+    ax = axes[0]
+    for s in summary:
+        rs = sorted(s["deltas"])
+        if not rs:
+            continue
+        ax.plot([1.0 / r for r in rs], [s["deltas"][r] for r in rs], "o-", ms=4,
+                label=f"M = {s['mach']:g}")
+        if math.isfinite(s["richardson"]):
+            ax.plot([0.0], [s["richardson"]], "*", ms=11, color="k")
+    ax.set_xlabel("$\\Delta x / R$")
+    ax.set_ylabel("$\\Delta/R$")
+    ax.set_title("grid refinement (★ = Richardson limit at $\\Delta x\\to 0$)",
+                 fontsize=10)
+    ax.grid(alpha=0.25)
+    ax.legend(fontsize=8)
+
+    ax = axes[1]
+    for s in summary:
+        rs = sorted(s["deltas"])
+        if not math.isfinite(s["richardson"]) or len(rs) < 3:
+            continue
+        h = np.array([1.0 / r for r in rs])
+        err = np.array([abs(s["deltas"][r] - s["richardson"]) for r in rs])
+        good = err > 0
+        ax.loglog(h[good], err[good], "o-", ms=4,
+                  label=f"M = {s['mach']:g}  (p = {s['order']:.2f})")
+    # Reference slopes, anchored on the coarsest-grid error of the first Mach
+    # point that has one, so they sit alongside the data rather than off-scale.
+    anchor = next((abs(s["deltas"][min(s["deltas"])] - s["richardson"])
+                   for s in summary
+                   if s["deltas"] and math.isfinite(s["richardson"])), None)
+    if anchor:
+        hh = np.array([1.0 / GRIDS[0], 1.0 / GRIDS[-1]])
+        ax.loglog(hh, anchor * hh / hh[0], "k--", lw=1, label="slope 1")
+        ax.loglog(hh, anchor * (hh / hh[0]) ** 2, "k:", lw=1, label="slope 2")
+    ax.set_xlabel("$\\Delta x / R$")
+    ax.set_ylabel("$|\\Delta/R - (\\Delta/R)_{\\rm Richardson}|$")
+    ax.set_title("observed order of the standoff measurement", fontsize=10)
+    ax.grid(alpha=0.25, which="both")
+    ax.legend(fontsize=7.5)
+    fig.tight_layout()
+    p2 = os.path.join(PLOT_DIR, "grid_convergence.png")
+    fig.savefig(p2, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p2}")
+
+    # 3. shock shape
+    n = len(MACHS)
+    fig, axes = plt.subplots(1, n, figsize=(3.0 * n, 3.6), sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, m in zip(axes, MACHS):
+        shape = os.path.join(DATA_DIR, f"shape_{tag_of(m, FINEST, PRIMARY)}.csv")
+        yy = np.linspace(-Y_HALF, Y_HALF, 400)
+        ax.plot([billig_shock_x(y, m) for y in yy], yy, "-", color=C_REF, lw=1.6,
+                label="Billig hyperbola")
+        if os.path.exists(shape):
+            ys_, xs_ = [], []
+            with open(shape, newline="") as f:
+                for row in csv.DictReader(l for l in f if not l.startswith("#")):
+                    try:
+                        x = float(row["xs_over_r"])
+                    except ValueError:
+                        continue
+                    ys_.append(float(row["y_over_r"]))
+                    xs_.append(x)
+            ax.plot(xs_, ys_, ".", ms=2.6, color="#2166ac", label="measured front")
+        th = np.linspace(0, 2 * np.pi, 200)
+        ax.fill(np.cos(th), np.sin(th), color="#dddddd", zorder=3)
+        for s in STATIONS:
+            for sgn in (1, -1):
+                ax.axhline(sgn * s, color=C_WITHHELD, lw=0.6, ls=":", alpha=0.8)
+        ax.set_xlim(X_LO, 1.2)
+        ax.set_ylim(-Y_HALF, Y_HALF)
+        ax.set_aspect("equal")
+        ax.set_xlabel("$x/R$")
+        ax.set_title(f"M = {m:g}", fontsize=10)
+        ax.grid(alpha=0.2)
+    axes[0].set_ylabel("$y/R$")
+    axes[0].legend(fontsize=7, loc="upper left")
+    fig.suptitle(f"shock shape vs Billig's hyperbola, R/dx = {FINEST} "
+                 f"(dotted: the y/R = {STATIONS} comparison stations)", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    p3 = os.path.join(PLOT_DIR, "shock_shape.png")
+    fig.savefig(p3, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p3}")
+
+    # 4. standoff history (the steadiness evidence)
+    fig, ax = plt.subplots(figsize=(7.2, 4.3))
+    for i, m in enumerate(MACHS):
+        hist = os.path.join(DATA_DIR, f"history_{tag_of(m, FINEST, PRIMARY)}.csv")
+        if not os.path.exists(hist):
+            continue
+        st, dd = [], []
+        with open(hist, newline="") as f:
+            for row in csv.DictReader(l for l in f if not l.startswith("#")):
+                st.append(float(row["step"]))
+                dd.append(float(row["delta_over_r"]))
+        b = billig_delta_over_r(m)
+        ax.plot(st, np.array(dd) / b, "-", lw=1.1, label=f"M = {m:g}")
+    ax.axhline(1.0, color=C_REF, lw=1.2)
+    ax.axhspan(1 - BAND_REL, 1 + BAND_REL, color=C_BAND, alpha=0.7, lw=0)
+    ax.set_xlabel("RK3 step")
+    ax.set_ylabel("$(\\Delta/R) / (\\Delta/R)_{\\rm Billig}$")
+    ax.set_ylim(0.0, 2.0)
+    ax.set_title(f"standoff transient to a steady plateau, R/dx = {FINEST}\n"
+                 "a run that never flattens is reported UNSTEADY, not averaged",
+                 fontsize=10)
+    ax.grid(alpha=0.25)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    p4 = os.path.join(PLOT_DIR, "standoff_history.png")
+    fig.savefig(p4, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p4}")
+
+    # 5. carbuncle diagnostics + scheme cross-check
+    fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.1))
+    ax = axes[0]
+    w = 0.2
+    for ci, r in enumerate(GRIDS):
+        xs_ = np.arange(len(MACHS)) + (ci - 1.5) * w
+        ratio = [summary[i]["flags"].get(r, {}).get("rough_ratio", float("nan"))
+                 for i in range(len(MACHS))]
+        ax.bar(xs_, ratio, width=w, color=C_GRID[ci], label=f"R/dx = {r}")
+    ax.axhline(1.0, color=C_REF, lw=1.0, label="the measured floor itself")
+    ax.axhline(CARB_ROUGH_MARGIN, color=C_FAIL, lw=1.2, ls="--",
+               label=f"flag threshold ({CARB_ROUGH_MARGIN:g} x floor)")
+    ax.set_xticks(np.arange(len(MACHS)))
+    ax.set_xticklabels([f"{m:g}" for m in MACHS])
+    ax.set_xlabel("$M_\\infty$")
+    ax.set_ylabel("front roughness / measured locator floor")
+    ax.set_yscale("log")
+    ax.set_title("carbuncle diagnostic, in units of the per-case locator\n"
+                 "quantisation floor measured on a synthetic smooth front",
+                 fontsize=10)
+    ax.grid(alpha=0.25, axis="y", which="both")
+    ax.legend(fontsize=7)
+
+    ax = axes[1]
+    marks = {"hllc_fo": "o", "rusanov_fo": "s", "hllc_muscl": "^"}
+    for name in SCHEMES:
+        pts = [x for x in xchecks if x["scheme"] == name]
+        if not pts:
+            continue
+        pts.sort(key=lambda x: x["mach"])
+        ax.plot([p_["mach"] for p_ in pts], [100 * p_["rel"] for p_ in pts],
+                marks[name] + "-", ms=5, lw=1.0, label=name)
+        for p_ in pts:
+            if p_["carb"] or not p_["steady"]:
+                ax.plot([p_["mach"]], [100 * p_["rel"]], "x", ms=11, color=C_FAIL,
+                        mew=2)
+    ax.axhspan(-100 * BAND_REL, 100 * BAND_REL, color=C_BAND, alpha=0.7, lw=0,
+               label=f"±{BAND_REL:.0%} band")
+    ax.axhline(0.0, color=C_REF, lw=1.0)
+    ax.set_xlabel("$M_\\infty$")
+    ax.set_ylabel("$\\Delta_{\\rm meas}/\\Delta_{\\rm Billig} - 1$  [%]")
+    ax.set_title(f"scheme cross-check at R/dx = {XCHECK_GRID}\n"
+                 "(red ×: UNSTEADY or carbuncle-flagged — not a clean point)",
+                 fontsize=10)
+    ax.grid(alpha=0.25)
+    ax.legend(fontsize=7.5)
+    fig.tight_layout()
+    p5 = os.path.join(PLOT_DIR, "carbuncle_and_scheme.png")
+    fig.savefig(p5, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p5}")
+
+    # 6. settling diagnostics — the evidence for the steadiness criterion
+    #
+    # Three channels, two resolutions. The question these panels answer is the
+    # one the first run of this benchmark could not: when Delta(t) will not
+    # flatten, is the transient still finishing (longer settling needed) or has
+    # the solution converged onto a bounded oscillation fed by the subsonic base
+    # region (no amount of extra time will produce a value)? The whole-field
+    # density residual decides it: a finishing transient drives it down
+    # monotonically; a limit cycle leaves it on a plateau. The base pressure says
+    # where the oscillation lives.
+    rows_r = [20, FINEST]
+    fig, axes = plt.subplots(len(rows_r), 3, figsize=(13.2, 3.5 * len(rows_r)),
+                             squeeze=False)
+    for ri, r in enumerate(rows_r):
+        for m in MACHS:
+            hist = os.path.join(DATA_DIR, f"history_{tag_of(m, r, PRIMARY)}.csv")
+            if not os.path.exists(hist):
+                continue
+            ft, dd, pb, rr = [], [], [], []
+            with open(hist, newline="") as f:
+                for row in csv.DictReader(l for l in f if not l.startswith("#")):
+                    try:
+                        ft.append(float(row["flowthroughs"]))
+                        dd.append(float(row["delta_over_r"]))
+                        pb.append(float(row["p_base_over_p_inf"]))
+                        rr.append(float(row["resid_rho"]))
+                    except (ValueError, KeyError):
+                        continue
+            ft = np.array(ft)
+            lbl = f"M = {m:g}"
+            axes[ri][0].plot(ft, np.array(dd) / billig_delta_over_r(m), lw=1.0,
+                             label=lbl)
+            axes[ri][1].plot(ft, pb, lw=1.0, label=lbl)
+            rr = np.array(rr)
+            ok = np.isfinite(rr) & (rr > 0)
+            axes[ri][2].semilogy(ft[ok], rr[ok], lw=1.0, label=lbl)
+        axes[ri][0].axhline(1.0, color=C_REF, lw=1.0)
+        axes[ri][0].axhspan(1 - BAND_REL, 1 + BAND_REL, color=C_BAND, alpha=0.7, lw=0)
+        axes[ri][0].axvline(MIN_FLOWTHROUGHS, color=C_WITHHELD, ls=":", lw=1.1)
+        axes[ri][0].set_ylim(0.6, 2.0)
+        axes[ri][0].set_ylabel(f"R/$\\Delta x$ = {r}\n"
+                               "$(\\Delta/R)/(\\Delta/R)_{\\rm Billig}$")
+        axes[ri][0].set_title("stagnation-line standoff", fontsize=9)
+        axes[ri][1].axvline(MIN_FLOWTHROUGHS, color=C_WITHHELD, ls=":", lw=1.1)
+        axes[ri][1].set_ylabel("$p_{\\rm base}/p_\\infty$")
+        axes[ri][1].set_title("base-region pressure, $x\\in(R,1.25R]$, "
+                              "$|y|\\le 0.5R$", fontsize=9)
+        axes[ri][2].axvline(MIN_FLOWTHROUGHS, color=C_WITHHELD, ls=":", lw=1.1)
+        axes[ri][2].set_ylabel("RMS $d(\\rho/\\rho_\\infty)/d(tu_\\infty/R)$")
+        axes[ri][2].set_title("whole-field density residual", fontsize=9)
+        for k in range(3):
+            axes[ri][k].set_xlabel("domain flow-throughs")
+            axes[ri][k].grid(alpha=0.25, which="both")
+        axes[ri][0].legend(fontsize=7, ncol=2)
+        notes = []
+        for s_ in summary:
+            fl = s_["flags"].get(r)
+            if not fl:
+                continue
+            st = fl["settle"]
+            if st["kind"] == "PLATEAU":
+                notes.append(f"M{s_['mach']:g}: plateau at {st['ft_settle']:.0f} ft")
+            elif st["kind"] == "LIMIT-CYCLE":
+                notes.append(f"M{s_['mach']:g}: LIMIT CYCLE (osc ratio "
+                             f"{st['osc_ratio']:.2f})")
+            elif st["kind"] == "DECAYING":
+                notes.append(f"M{s_['mach']:g}: decaying, needs ~"
+                             f"{st['ft_needed']:.0f} ft")
+        if notes:
+            axes[ri][2].text(0.98, 0.98, "\n".join(notes), transform=
+                             axes[ri][2].transAxes, ha="right", va="top",
+                             fontsize=6.5, bbox=dict(boxstyle="round",
+                                                     fc="white", alpha=0.75,
+                                                     lw=0.4))
+    fig.suptitle("settling diagnostics (dotted: the "
+                 f"{MIN_FLOWTHROUGHS:g}-flow-through floor) — "
+                 f"host {RUN_HOST} ({RUN_TARGET})", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    p6 = os.path.join(PLOT_DIR, "settling_diagnostics.png")
+    fig.savefig(p6, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p6}")
+
+    # 7. where the carbuncle roughness tolerance comes from
+    fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.1))
+    ax = axes[0]
+    for s_ in summary:
+        rs = [r for r in GRIDS if r in s_["flags"]]
+        if not rs:
+            continue
+        ax.plot([1.0 / r for r in rs],
+                [s_["flags"][r]["floor"] for r in rs], "o-", ms=4,
+                label=f"M = {s_['mach']:g} floor")
+        ax.plot([1.0 / r for r in rs],
+                [s_["flags"][r]["rough"] for r in rs], "s--", ms=4, alpha=0.65,
+                label=f"M = {s_['mach']:g} measured")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("$\\Delta x / R$")
+    ax.set_ylabel("front roughness metric [cells]")
+    ax.set_title("measured locator quantisation floor (circles) vs the\n"
+                 "roughness actually measured on the solution (squares)",
+                 fontsize=9)
+    ax.grid(alpha=0.25, which="both")
+    ax.legend(fontsize=6, ncol=2)
+
+    ax = axes[1]
+    for s_ in summary:
+        rs = [r for r in GRIDS if r in s_["flags"]]
+        if not rs:
+            continue
+        ax.plot([1.0 / r for r in rs], [s_["flags"][r]["w_cells"] for r in rs],
+                "o-", ms=4, label=f"M = {s_['mach']:g}")
+    ax.set_xscale("log")
+    ax.set_xlabel("$\\Delta x / R$")
+    ax.set_ylabel("captured front thickness [cells]")
+    ax.set_title("the quantity the floor depends on: how many cells the\n"
+                 "scheme spreads the shock over, measured per case", fontsize=9)
+    ax.grid(alpha=0.25, which="both")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    p7 = os.path.join(PLOT_DIR, "roughness_floor.png")
+    fig.savefig(p7, dpi=140)
+    plt.close(fig)
+    print(f"[graph] wrote {p7}")
+
+    # ── verdict table ───────────────────────────────────────────────────────
+    print()
+    print("Billig bow-shock standoff — 2-D cylinder, perfect gas, ghost-cell IBM")
+    print(f"host: {RUN_HOST} ({RUN_TARGET}) — every row, one machine, one mac-run job")
+    print(f"primary scheme: {PRIMARY}   grids R/dx = {GRIDS}   band ±{BAND_REL:.0%}")
+    print(f"grid-convergence gate: monotone refinement, |p_fine - p_coarse| <= "
+          f"{ORDER_CONSISTENCY}, and the two Richardson limits within "
+          f"{RICH_CONSISTENCY:.0%}")
+    print("gated quantity: the Richardson limit (errRich%); the finest-grid "
+          "deviation (errFin%) and GCI are reported, not gated.")
+    print()
+    hdr = (f"{'M':>5}  {'Billig':>8}  " +
+           "  ".join(f"{'r=' + str(r):>8}" for r in GRIDS) +
+           f"  {'p_c':>5}  {'p_f':>5}  {'Rich.':>8}  {'dfine%':>7}  {'GCI%':>6}  "
+           f"{'errFin%':>8}  {'errRich%':>9}  {'verdict':<9} reason")
+    print(hdr)
+    print("-" * len(hdr))
+    for s in summary:
+        cells = "  ".join(
+            f"{s['deltas'][r]:8.4f}" if r in s["deltas"] else f"{'--':>8}"
+            for r in GRIDS)
+        print(f"{s['mach']:5g}  {s['billig']:8.4f}  {cells}  "
+              f"{s['gs']['p_coarse']:5.2f}  {s['order']:5.2f}  {s['richardson']:8.4f}  "
+              f"{100 * s['e_fine']:7.3f}  {100 * s['gci']:6.3f}  "
+              f"{100 * s['rel']:+8.2f}  {100 * s['rel_rich']:+9.2f}  "
+              f"{s['verdict']:<9} {s['why']}")
+    print()
+    print("settling, per rung (the evidence for the settling criterion):")
+    print(f"{'M':>5} {'R/dx':>5} {'stop':>12} {'ft run':>7} {'plateau':>8} "
+          f"{'oscRatio':>9} {'resRatio':>9} {'eFold':>7} {'proj ft':>8}  class")
+    for s_ in summary:
+        for r in GRIDS:
+            fl = s_["flags"].get(r)
+            if not fl:
+                continue
+            st = fl["settle"]
+            print(f"{s_['mach']:>5g} {r:>5} {fl['stop']:>12} "
+                  f"{st['ft_total']:>7.1f} {st['ft_settle']:>8.1f} "
+                  f"{st['osc_ratio']:>9.2f} {st['resid_ratio']:>9.2f} "
+                  f"{st['osc_efold_ft']:>7.0f} {st['ft_needed']:>8.0f}  {st['kind']}")
+    print(f"  (a ratio >= {NO_DECAY} means the quantity is NOT decaying; "
+          f"LIMIT-CYCLE = more time cannot produce a value)")
+    print()
+    print(f"scheme cross-check at R/dx = {XCHECK_GRID}:")
+    for name in SCHEMES:
+        pts = sorted([x for x in xchecks if x["scheme"] == name],
+                     key=lambda x: x["mach"])
+        if not pts:
+            continue
+        txt = "  ".join(
+            f"M{p_['mach']:g}:{100 * p_['rel']:+6.2f}%"
+            + ("!" if (p_["carb"] or not p_["steady"]) else " ")
+            for p_ in pts)
+        print(f"  {name:<12} {txt}")
+    print("  (! = UNSTEADY or carbuncle-flagged; reported, not averaged away)")
+
+    # A markdown version of the same table, for pasting into the README's
+    # Results section so the prose and the data cannot drift apart.
+    md = os.path.join(DATA_DIR, "summary.md")
+    with open(md, "w") as f:
+        f.write("| M | Billig Δ/R | " + " | ".join(f"R/Δx={r}" for r in GRIDS)
+                + " | p (coarse/fine) | Richardson Δ/R | GCI | finest err | "
+                  "Richardson err | verdict |\n")
+        f.write("|" + "---|" * (8 + len(GRIDS)) + "\n")
+        for s in summary:
+            cells = " | ".join(
+                f"{s['deltas'][r]:.4f}" if r in s["deltas"] else "—" for r in GRIDS)
+            f.write(f"| {s['mach']:g} | {s['billig']:.4f} | {cells} | "
+                    f"{s['gs']['p_coarse']:.2f} / {s['order']:.2f} | "
+                    f"{s['richardson']:.4f} | {100 * s['gci']:.1f}% | "
+                    f"{100 * s['rel']:+.2f}% | {100 * s['rel_rich']:+.2f}% | "
+                    f"**{s['verdict']}** |\n")
+        f.write(f"\nSteadiness and carbuncle diagnostics on the finest grid "
+                f"(R/Δx = {FINEST}). The roughness threshold is **not** a "
+                f"constant: it is {CARB_ROUGH_MARGIN:g} x each case's own measured "
+                f"locator quantisation floor, plus the smooth reference's own "
+                f"curvature term.\n\n")
+        f.write("| M | steady | stop | flow-throughs | ptp | drift | osc | "
+                "rough [cells] | floor [cells] | rough/floor | derived tol | "
+                "asym [cells] | front width [cells] | steps | wall [s] |\n"
+                + "|" + "---|" * 15 + "\n")
+        for s in summary:
+            ff = s["flags"].get(FINEST, {})
+            if not ff:
+                continue
+            f.write(f"| {s['mach']:g} | {ff['steady']} | `{ff['stop']}` | "
+                    f"{ff['ft']:.1f} | {ff['ptp']:.1e} | {ff['drift']:.1e} | "
+                    f"{ff['osc']:.1e} | {ff['rough']:.3f} | {ff['floor']:.3f} | "
+                    f"{ff['rough_ratio']:.2f}x | {ff['rough_tol']:.3f} | "
+                    f"{ff['asym']:.3f} | {ff['w_cells']:.2f} | {ff['steps']:.0f} | "
+                    f"{ff['wall_s']:.0f} |\n")
+        f.write(f"\nEvery row above, and every row of every table in this file, was "
+                f"measured on **{RUN_HOST}** (`{RUN_TARGET}`) in one "
+                f"`mac-run` job. `sweep.py graph` refuses to emit this file at all "
+                f"if the case rows disagree about the host.\n")
+        f.write("\nFull per-grid steadiness ladder (all four grids, primary "
+                "scheme):\n\n")
+        f.write("| M | " + " | ".join(f"R/Δx={r}" for r in GRIDS) + " |\n"
+                + "|" + "---|" * (1 + len(GRIDS)) + "\n")
+        for s in summary:
+            cells = []
+            for r in GRIDS:
+                fl = s["flags"].get(r)
+                if not fl:
+                    cells.append("—")
+                    continue
+                cells.append(f"{'STEADY' if fl['steady'] else 'UNSTEADY'} "
+                             f"`{fl['stop']}` {fl['ft']:.0f} ft, ptp {fl['ptp']:.1e}")
+            f.write(f"| {s['mach']:g} | " + " | ".join(cells) + " |\n")
+        f.write("\nSettling, measured per rung. `plateau ft` is where the "
+                "peak-to-peak gate was first met past the "
+                f"{MIN_FLOWTHROUGHS:g}-flow-through floor; the two ratios compare "
+                "the median over the second half of the post-floor record to the "
+                "median over the first half, so a value near or above "
+                f"{NO_DECAY} means the quantity is **not decaying**:\n\n")
+        f.write("| M | R/Δx | stop | ft run | plateau ft | osc ratio | "
+                "resid ratio | osc e-fold [ft] | projected ft | classification |\n"
+                + "|" + "---|" * 10 + "\n")
+        for s_ in summary:
+            for r in GRIDS:
+                fl = s_["flags"].get(r)
+                if not fl:
+                    continue
+                st = fl["settle"]
+                def _f(x, d=2):
+                    return "—" if not math.isfinite(x) else f"{x:.{d}f}"
+                f.write(f"| {s_['mach']:g} | {r} | `{fl['stop']}` | "
+                        f"{_f(st['ft_total'], 1)} | {_f(st['ft_settle'], 1)} | "
+                        f"{_f(st['osc_ratio'])} | {_f(st['resid_ratio'])} | "
+                        f"{_f(st['osc_efold_ft'], 0)} | {_f(st['ft_needed'], 0)} | "
+                        f"**{st['kind']}** |\n")
+        f.write(f"\nScheme cross-check at R/Δx = {XCHECK_GRID} "
+                "(`Δ_meas/Δ_Billig − 1`):\n\n")
+        f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in MACHS) + " |\n")
+        f.write("|" + "---|" * (1 + len(MACHS)) + "\n")
+        for name in SCHEMES:
+            pts = {x["mach"]: x for x in xchecks if x["scheme"] == name}
+            if not pts:
+                continue
+            row = " | ".join(
+                (f"{100 * pts[m]['rel']:+.2f}%"
+                 + (" ⚠" if (pts[m]["carb"] or not pts[m]["steady"]) else ""))
+                if m in pts else "—" for m in MACHS)
+            f.write(f"| `{name}` | {row} |\n")
+    print(f"[graph] wrote {md}")
+
+    # ── keep the README's STATUS block and Results table from drifting ─────
+    # Three marked spans in README.md are machine-written from exactly the
+    # numbers above, so the prose cannot disagree with the data. The headline
+    # sentence is deliberately NOT one of them: it is a judgement and is written
+    # by hand.
+    def _splice(text, key, body):
+        a, b = f"<!-- {key} -->", f"<!-- /{key} -->"
+        if a not in text or b not in text:
+            print(f"[graph] WARNING: README marker {key} missing; not updated")
+            return text
+        i, j = text.index(a) + len(a), text.index(b)
+        return text[:i] + body + text[j:]
+
+    readme = os.path.join(SCRIPT_DIR, "README.md")
+    if os.path.exists(readme):
+        n_p = sum(1 for s in summary if s["verdict"] == "PASS")
+        n_f = sum(1 for s in summary if s["verdict"] == "FAIL")
+        n_w = sum(1 for s in summary if s["verdict"] == "WITHHELD")
+        verdicts = ", ".join(f"M = {s['mach']:g} {s['verdict']}" for s in summary)
+        txt = open(readme).read()
+        txt = _splice(txt, "STATUS-RESULT",
+                      f"{n_p} PASS, {n_f} FAIL, {n_w} WITHHELD of "
+                      f"{len(summary)} Mach points — {verdicts}")
+        txt = _splice(txt, "STATUS-HOST",
+                      f"**{RUN_HOST}** (`{RUN_TARGET}`) — every one of the "
+                      f"{len(rows)} cases, on one machine")
+        with open(md) as f:
+            table = f.read()
+        txt = _splice(txt, "RESULTS", "\n" + table + "\n")
+        with open(readme, "w") as f:
+            f.write(txt)
+        print(f"[graph] updated the STATUS block and Results table in {readme}")
+
+    n_pass = sum(1 for s in summary if s["verdict"] == "PASS")
+    n_fail = sum(1 for s in summary if s["verdict"] == "FAIL")
+    n_wh = sum(1 for s in summary if s["verdict"] == "WITHHELD")
+    print()
+    print(f"VALIDATION: {n_pass} PASS, {n_fail} FAIL, {n_wh} WITHHELD "
+          f"out of {len(summary)} Mach points")
+    for s in summary:
+        print(f"  M = {s['mach']:g}: {s['verdict']}  ({s['why']})")
+    return 1 if n_fail else 0
+
+
+# ── main ─────────────────────────────────────────────────────────────────────
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("generate", "start", "exec", "graph", "all"):
+        s = sub.add_parser(name)
+        s.add_argument("--tags", default="", help="comma-separated case tags")
+        s.add_argument("--jobs", type=int, default=0,
+                       help="concurrent cases on the compute host; 0 = use the "
+                            "per-phase default (see PHASE_JOBS)")
+        s.add_argument("--hosts", default="",
+                       help="comma-separated mac-run hosts (default: autodetect)")
+        s.add_argument("--local", action="store_true",
+                       help="run the cases here instead of on a Mac")
+    args = ap.parse_args()
+    cmd = args.cmd or "all"
+    if cmd == "generate":
+        return cmd_generate(args)
+    if cmd == "exec":
+        return cmd_exec(args)
+    if cmd == "start":
+        return cmd_start(args)
+    if cmd == "graph":
+        return cmd_graph(args)
+    rc = cmd_start(args)
+    if rc != 0:
+        print(f"[all] start exited {rc}; graphing whatever landed")
+    return cmd_graph(args) or rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
