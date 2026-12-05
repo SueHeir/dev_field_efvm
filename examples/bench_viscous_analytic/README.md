@@ -666,6 +666,13 @@ both were genuinely re-run (foreground `mac-run --host mini-2 --no-sync`, each
 `exit=0` with its JSON pulled). The gate refusing to pass on missing evidence
 is the behaviour being recorded here.
 
+The rebased tree was also checked not to have broken anything else it shares a
+workspace with: `cargo test --release --workspace` on mini-2 gives **137
+passed, 0 failed, 3 ignored** (`cargo build --release --bin
+bench_viscous_couette` is green on both Macs, which is what `--build` does),
+and `validation/run.sh`'s new line — `sweep.py --gate` over the committed JSON,
+no compute — exits 0 with `[gate] verdict: PASS (fail=0 withheld=0)`.
+
 Wall clocks therefore say more about fleet contention than about the cases:
 `relax ny = 256` took 1568 s of solver time inside a 1934 s `mac-run`, and
 `ny = 128` 226 s. `cap_for()` in `sweep.py` is sized for that contention, with
