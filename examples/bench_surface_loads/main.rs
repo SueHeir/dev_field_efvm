@@ -142,6 +142,7 @@ fn exact_field_mesh(nx: usize, ny: usize, h: &Hiemenz) -> (UniformMesh, CfdState
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [l, l, l / nx as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     });
@@ -315,6 +316,7 @@ fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [l, l, l / ny as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

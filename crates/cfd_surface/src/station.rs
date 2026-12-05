@@ -99,17 +99,59 @@ impl WallStations {
     }
 }
 
-/// One station per boundary face on `side`, on the **interior** faces of this
-/// rank's subdomain.
+/// Does this rank's subdomain carry any face on `side` that is a *physical*
+/// domain boundary?
+///
+/// Asked of the mesh rather than of the communicator, because the mesh is the
+/// thing that knows: [`FvMesh::for_each_face`] tags a face with
+/// `patch == Some(side)` exactly when it is a physical boundary face, and
+/// deliberately does **not** tag a subdomain face that has an MPI neighbour.
+/// One pass over the faces, at wall-construction time only.
+fn owns_boundary<M: FvMesh>(mesh: &M, side: BoundarySide) -> bool {
+    let want = side as u32;
+    let mut found = false;
+    mesh.for_each_face(&mut |f| {
+        if f.patch == Some(want) {
+            found = true;
+        }
+    });
+    found
+}
+
+/// One station per **physical-boundary** face on `side` within this rank's
+/// subdomain — and none at all if this rank's subdomain does not reach that
+/// side of the domain.
 ///
 /// The station sits on the boundary face centre, with the normal pointing into
 /// the domain (`+y` for `YLo`, `−y` for `YHi`, …) because that is where the fluid
 /// is. Area is the face area from the mesh spacings, so `Σ area` is the exact
 /// patch area on a stretched mesh too.
+///
+/// # Rank ownership
+///
+/// `mesh.dims()` is the **local** subdomain extent, so a plane-indexed loop over
+/// it returns a full station plane on every rank — including ranks whose
+/// `fixed = 0` plane is an interior *seam* and not the wall at all. That is not
+/// a partial integral, it is fabricated wall, and it was this builder's defect:
+/// on four ranks cut across the wall normal, three of them invented a wall in
+/// the middle of the fluid.
+///
+/// The ownership question is decided the way FIELD itself defines it:
+/// [`FvMesh::for_each_face`] marks a face `patch == Some(side)` only on a
+/// physical domain boundary, and documents that "a subdomain face that has an
+/// MPI neighbor is *not* a boundary face". So this builder asks the mesh whether
+/// it has any face on `side` at all, and returns an empty set when it has none.
+/// Over the whole communicator the result is then a partition of the wall: every
+/// surface element on exactly one rank, which is the precondition
+/// [`crate::gather_surface_totals`] needs. On one rank the station list — its
+/// order included — is bitwise what it always was.
 pub fn stations_from_boundary<M: StructuredMesh + FvMesh>(
     mesh: &M,
     side: BoundarySide,
 ) -> WallStations {
+    if !owns_boundary(mesh, side) {
+        return WallStations::new(Vec::new());
+    }
     let [ni, nj, nk] = mesh.dims();
     let axis = side.axis();
     let hi = side.is_high();
@@ -203,6 +245,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0; 3],
             bounds_hi: [2.0, 1.0, 0.5],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         })
