@@ -291,3 +291,89 @@ fn the_declared_defaults_are_bench_stokes_firsts() {
     let d = RungScreen::default();
     assert_eq!((d.noise_floor, d.ratio_min, d.min_rungs), (1.0e-12, 4.0, 3));
 }
+
+// ─── the committed digits of every affected benchmark ───────────────────────
+//
+// The full re-derivation -- every L1, every epsilon, every exponent, straight
+// out of the committed records -- is
+// `docs/migrations/rederive-convergence.py`, which runs the Python mirror
+// because it has to read JSON. These pins are the Rust side of the same claim:
+// the shared fit, fed the committed error ladders, prints the committed orders.
+// If one of them moves, that is a finding, not a tolerance to loosen.
+
+#[test]
+fn reproduces_bench_shu_oshers_committed_orders() {
+    // `out/gate.log`, G2, muscl_minmod L1 at N = 200, 400, 800.
+    let ns = [200usize, 400, 800];
+    let errs = [4.631186e-1, 3.706505e-1, 2.415918e-1];
+    assert_eq!(format!("{:.3}", fitted_order(&ns, &errs)), "0.469");
+    // The pairwise orders the same log prints beside each level.
+    assert_eq!(format!("{:.3}", fitted_order(&ns[..2], &errs[..2])), "0.321");
+    assert_eq!(format!("{:.3}", fitted_order(&ns[1..], &errs[1..])), "0.617");
+    // muscl_mc and hllc1, the ungated diagnostics on the same ladder.
+    assert_eq!(
+        format!("{:.3}", fitted_order(&ns[..2], &[4.027390e-1, 3.081171e-1])),
+        "0.386"
+    );
+    assert_eq!(
+        format!("{:.3}", fitted_order(&ns[1..], &[3.081171e-1, 1.224028e-1])),
+        "1.332"
+    );
+    assert_eq!(format!("{:.3}", fitted_order(&ns[..2], &[6.194115e-1, 4.847878e-1])), "0.354");
+    assert_eq!(format!("{:.3}", fitted_order(&ns[1..], &[4.847878e-1, 4.019701e-1])), "0.270");
+}
+
+#[test]
+fn reproduces_bench_blast_waves_committed_orders() {
+    // README results table, the W&C fractional error eps at N = 200..1600, and
+    // "Fitted orders over the ladder: hllc1 0.365; muscl_rk3 0.735;
+    // rusanov1 0.274."
+    let ns = [200usize, 400, 800, 1600];
+    for (errs, want) in [
+        ([3.2731e-1, 2.7112e-1, 2.0957e-1, 1.5329e-1], "0.365"),
+        ([2.1509e-1, 1.4229e-1, 8.4018e-2, 4.6926e-2], "0.735"),
+        ([3.8261e-1, 3.3922e-1, 2.7827e-1, 2.1724e-1], "0.274"),
+    ] {
+        assert_eq!(format!("{:.3}", fitted_order(&ns, &errs)), want, "{errs:?}");
+    }
+}
+
+#[test]
+fn reproduces_bench_low_machs_committed_exponents() {
+    // README "Gate results": A1 q = 2.0169 and A2 s = 0.0112, fitted through
+    // the five gated Mach numbers' dp_rel and vel_l2_err records.
+    let machs = [0.3, 0.1, 0.03, 0.01, 0.003];
+    let dps = [1.259454253e-1, 1.421360593e-2, 1.277141233e-3, 1.457684041e-4, 1.129969299e-5];
+    let errs = [1.368809436e-2, 9.558654108e-3, 1.086375069e-2, 1.148837852e-2, 1.166488350e-2];
+    assert_eq!(format!("{:.4}", log_log_slope(&machs, &dps)), "2.0169");
+    assert_eq!(format!("{:.4}", log_log_slope(&machs, &errs)), "0.0112");
+}
+
+#[test]
+fn reproduces_bench_stokes_firsts_committed_gate_2() {
+    // `out/recheck.txt`, gate 2. Three sample times; the third has a real
+    // saturated rung at 4.2088e-13, below the 1e-12 floor, which the committed
+    // run discarded -- "over 4 of 5 rungs".
+    let dts = [
+        8.333333333333333e-5,
+        4.1666666666666665e-5,
+        2.0833333333333333e-5,
+        1.0416666666666666e-5,
+        5.208333333333333e-6,
+    ];
+    let screen = RungScreen::default();
+    let cases: [(&[f64], usize, &str); 3] = [
+        (&[1.1678e-7, 1.4206e-8, 1.7517e-9, 2.1749e-10, 2.7096e-11], 5, "3.0176"),
+        (&[1.4116e-8, 1.7397e-9, 2.1593e-10, 2.6894e-11, 3.3474e-12], 5, "3.0099"),
+        (&[1.9209e-9, 2.3848e-10, 2.9706e-11, 3.6962e-12, 4.2088e-13], 4, "3.0070"),
+    ];
+    for (diffs, n_keep, want) in cases {
+        let scan = screen_rungs(diffs, &screen);
+        assert_eq!(scan.verdict, Verdict::Fit { n_kept: n_keep, n_total: 5 }, "{diffs:?}");
+        // The committed digits are a 4-decimal order, and the committed dt
+        // ladder is only known to the digits printed in the record, so this is
+        // a 4-decimal comparison and nothing stronger.
+        let p = log_log_slope(&dts[..n_keep], &diffs[..n_keep]);
+        assert_eq!(format!("{p:.4}"), want, "{diffs:?}");
+    }
+}
