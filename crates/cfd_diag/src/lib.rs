@@ -1,15 +1,24 @@
-//! Where is the wave?
+//! Where is the wave, and did it converge?
 //!
-//! `cfd_diag` is the CFD tier's shock/contact **locator** crate: given a field
-//! sampled on cell centres it reports the position of a discontinuity, to
-//! sub-cell precision, together with an honest account of its own noise.
+//! `cfd_diag` is the CFD tier's **benchmark diagnostics** crate. Two kinds of
+//! thing live here, and both are measuring instruments shipped with their own
+//! noise floor — which is what they have in common and why they share a crate:
 //!
-//! It exists because four benchmarks had each written the same thing by hand,
-//! with four different answers to the same questions (what counts as a front?
-//! where exactly is it? when is there no front at all?), and because the
-//! benchmarks that come next — oblique shock, Prandtl–Meyer, double Mach
-//! reflection, under-expanded jet Mach disk — have no way to say where a wave
-//! is at all. See `README.md` for the provenance of every rule here.
+//! * **Locators.** Given a field sampled on cell centres, report the position
+//!   of a discontinuity to sub-cell precision, with an honest account of the
+//!   locator's own noise. These exist because four benchmarks had each written
+//!   the same thing by hand, with four different answers to the same questions
+//!   (what counts as a front? where exactly is it? when is there no front at
+//!   all?), and because the benchmarks that come next — oblique shock,
+//!   Prandtl–Meyer, double Mach reflection, under-expanded jet Mach disk — have
+//!   no way to say where a wave is at all.
+//! * **The convergence reduction** ([`convergence`]). Given a refinement
+//!   ladder, restrict the reference onto each level, reduce to one error per
+//!   level, fit the order — and screen the ladder for the difference between
+//!   round-off saturation and a real loss of convergence. This existed nine
+//!   times over, and its per-rung screen existed exactly once.
+//!
+//! See `README.md` for the provenance of every rule here.
 //!
 //! # The four things in here
 //!

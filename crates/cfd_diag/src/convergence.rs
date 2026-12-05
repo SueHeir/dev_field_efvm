@@ -95,10 +95,9 @@ pub fn restrict(fine: &[f64], n_coarse: usize) -> Vec<f64> {
 
 /// [`restrict`], but reporting the precondition failure instead of panicking.
 pub fn restrict_checked(fine: &[f64], n_coarse: usize) -> Result<Vec<f64>, RestrictError> {
-    if n_coarse == 0 {
-        return Err(RestrictError { n_fine: fine.len(), n_coarse });
-    }
-    if fine.len() % n_coarse != 0 {
+    // `n_coarse == 0` first: `usize::is_multiple_of(0)` is `self == 0`, so an
+    // empty field would otherwise be "restricted" onto zero cells.
+    if n_coarse == 0 || !fine.len().is_multiple_of(n_coarse) {
         return Err(RestrictError { n_fine: fine.len(), n_coarse });
     }
     let k = fine.len() / n_coarse;
