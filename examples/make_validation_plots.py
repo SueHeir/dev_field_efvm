@@ -70,21 +70,40 @@ SPHERE_RESULT = (
 SPHERE_INDEX = "PASS - Cd 2.5402 vs 2.6095 (2.66%), ptp 2.65%"
 
 # `cargo run --release --bin dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
-#   DRAFTING 51.7% (gate >= 40%); KISSING min gap 3.47 cells (gate <= 5.0);
-#   TUMBLING 5.754 d (gate >= 0.50); max Mach 0.286 (gate <= 0.30).
-DKT_VALUES = [51.7, 3.47, 5.754]
+#   Re-run 2026-12-05 on mini-1 (Apple M6, aarch64-apple-darwin, release,
+#   1245 s, exit 0), 62000/62000 steps, stop_reason = reached_t_out:
+#   DRAFTING 50.6% (gate >= 40%); KISSING min gap 3.53 cells (gate <= 5.0);
+#   TUMBLING 5.463 d (gate >= 0.50); max Mach 0.269 (gate <= 0.30).
+#   The values here previously read 51.7 / 3.47 / 5.754 / 0.286, recorded
+#   2026-11-28 (d107d6f). They did NOT move because of the TimeTarget /
+#   case-record harvest: this case is step-count bounded, has no TimeTarget, and
+#   the only change made to it was a wall-clock guard that never fired. Proof:
+#   origin/main and this branch, run from the same config, print an IDENTICAL
+#   trace through step 4000 (and an identical setup header) even across hosts.
+#   The cause is upstream of this goal -- two solver changes landed on main on
+#   2026-12-05, AFTER that row was written: eabf27d (the shear work and the
+#   Fourier flux folded into one conservative viscous energy flux; this case is
+#   viscous) and d81ac36 (the CFL unification, which changes dt). Separating the
+#   two needs a dedicated re-run on main alone and is a follow-up. Every band
+#   still holds and no band was touched.
+DKT_VALUES = [50.6, 3.53, 5.463]
 DKT_RESULT = (
     "Two circular particles settling in a viscous fluid, resolved by the "
     "sharp-interface ghost-cell IBM at D/dx = 10, with the published "
     "dimensionless groups (density ratio 1.5, Galileo number 40). Measured: "
-    "**drafting closes 51.7% of the maximum approach gap (gate >= 40%) with the "
-    "trailing particle catching up; kissing reaches a minimum gap of 0.347d = "
-    "3.47 cells (gate <= 5.0) at t.u_g/d = 10.02; tumbling reaches 5.754d of "
+    "**drafting closes 50.6% of the maximum approach gap (gate >= 40%) with the "
+    "trailing particle catching up; kissing reaches a minimum gap of 0.353d = "
+    "3.53 cells (gate <= 5.0) at t.u_g/d = 10.24; tumbling reaches 5.463d of "
     "post-kiss lateral separation (gate >= 0.50d) with the trailing particle "
-    "overtaking; maximum Mach 0.286 (gate <= 0.30) — PASS**."
+    "overtaking; maximum Mach 0.269 (gate <= 0.30) — PASS**. These four numbers "
+    "moved from 51.7 / 3.47 / 5.754 / 0.286, recorded 2026-11-28, because of two "
+    "solver changes that landed on `main` on 2026-12-05 (the conservative "
+    "viscous energy flux and the CFL unification) and not because of anything in "
+    "this example; see the note above `DKT_VALUES` in "
+    "`examples/make_validation_plots.py`."
 )
 DKT_INDEX = (
-    "PASS — draft 51.7%, kiss 3.47 cells, tumble 5.754d, Mach 0.286"
+    "PASS — draft 50.6%, kiss 3.53 cells, tumble 5.463d, Mach 0.269"
 )
 
 STATUS_LABEL = {

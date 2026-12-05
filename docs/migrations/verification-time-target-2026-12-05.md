@@ -229,6 +229,38 @@ Stdout gains the two STATUS lines and nothing else:
 +  1489 steps, t_final = 3.79999999999999991e-2, min rho = ..., 0.8 s
 ```
 
+### The whole matrix, and the gate, on one Mac
+
+The full 15-case matrix plus `--gate` was then run on `mini-2` (Apple M6,
+aarch64-apple-darwin, release) in a single `mac-run` job, 965 s wall:
+
+```
+RC build = 0
+RC case_muscl_rk3_3200 = 0   RC case_hllc1_200 = 0     RC case_rusanov1_200 = 0
+RC case_muscl_rk3_6400 = 0   RC case_hllc1_400 = 0     RC case_rusanov1_400 = 0
+RC case_muscl_rk3_12800 = 0  RC case_hllc1_800 = 0     RC case_rusanov1_800 = 0
+RC case_muscl_rk3_200 = 0    RC case_hllc1_1600 = 0    RC case_rusanov1_1600 = 0
+RC case_muscl_rk3_400 = 0
+RC case_muscl_rk3_800 = 0
+RC case_muscl_rk3_1600 = 0
+RC gate = 0
+[mac-run] exit=0 host=mini-2 wall=965s
+```
+
+`RESULT: PASS — every declared band held.` And the gate's **full 138-line
+output is byte-identical** to the block committed on `origin/main`, once the 15
+new `stop_reason` check lines are removed:
+
+```
+$ diff -u gate_old.txt gate_new_without_stop_reason_lines.txt
+$ echo $?
+0          # 138 lines each, no differences
+```
+
+That covers every positivity line, every landed-on-`t` line, the
+reference-convergence ratio `d2/d1 = 0.3735`, all twelve `eps` values, all twelve
+W&C Table I ratios, and every position and peak check — to every printed digit.
+
 ## 7. `dkt_sedimentation` — a finding, not a migration
 
 The goal asks for `dkt_sedimentation` to be switched to `TimeTarget`. **It
@@ -254,6 +286,73 @@ crashed". It now takes `bench::RunGuard` (cap checked before every step, default
 exits **2** with a `WITHHELD` record if it spends the cap, rather than letting
 the phase gate turn "ran out of wall clock" into a physics FAIL. With the cap
 not hit, the run is step-for-step what it was.
+
+### The `dkt_sedimentation` run, and four numbers that moved for a reason that is not this goal
+
+The migrated case was run to completion on `mini-1` (Apple M6,
+aarch64-apple-darwin, release): **exit 0, 1245 s wall, 62000/62000 steps,
+`stop_reason = reached_t_out`**, STATUS lines before and after, and
+`VALIDATION: PASS` on all four phase gates.
+
+```
+STATUS: start dkt_sedimentation steps=62000 grid=120x390 d/dx=10.0 Ga=40.00 cap=5400s host=Elizabeths-Mac-Mini
+...
+# DRAFTING: gap closed by      50.6% of the max approach gap  (gate >= 40%);  trailing-caught-up: true
+# KISSING:  min gap            0.353 d = 3.53 cells at t = 0.00051s  (t.u_g/d = 10.24)  (gate <= 5.0 cells)
+# TUMBLING: max post-kiss |dx| 5.463 d   (gate >= 0.50 d);  overtake: true
+# max Mach over run:           0.269   (gate <= 0.30)
+STATUS: done dkt_sedimentation stop_reason=reached_t_out steps=62000 wall=1243.3s draft=0.506 kiss_cells=3.529 tumble_d=5.463 mach=0.269
+VALIDATION: PASS  (draft 51%>=40%; kiss 3.53<=5.0 cells; tumble 5.46d>=0.50d & overtake; M 0.269<=0.30)
+```
+
+Those four numbers are **not** what `validation/manifest.toml` recorded
+(51.7% / 3.47 cells / 5.754 d / 0.286). That difference is not caused by
+anything in this goal, and the evidence for that is a measurement, not an
+argument:
+
+```
+OLD (origin/main, elizabeth-hpc, x86_64)     NEW (this branch, mini-1, aarch64)
+    2000  0.00003  0.05981  0.06301  0.6013      2000  0.00003  0.05981  0.06301  0.6013
+    4000  0.00007  0.05932  0.06254  0.6102      4000  0.00007  0.05932  0.06254  0.6102
+   setup header: IDENTICAL (d/dx, cells, u_g, Ga, g, mu, M_g, k_n, contact_range)
+```
+
+`origin/main`'s `dkt_sedimentation` and this branch's print the **same trace to
+every printed digit** from the same config — across two architectures. The only
+change made to this example is a wall-clock guard that reads a clock and
+increments a counter, and it never fired.
+
+The cause is upstream of this goal. The `measured` row dates from **2026-11-28**
+(`d107d6f`). Two solver changes landed on `main` on **2026-12-05**, after it:
+
+* `eabf27d` — the shear work and the Fourier flux folded into one conservative
+  viscous energy flux. `dkt_sedimentation` sets `solver_cfg.viscous = true`.
+* `d81ac36` — the CFL unification, which changes `dt`. The manifest's
+  `p4est_isentropic_vortex_order` row already carries a note about exactly this.
+
+Separating the two would need `dkt_sedimentation` re-run at each of those commits
+and is beyond this goal's scope; it is written up as a follow-up. The new values
+are recorded with that attribution, every band still holds, and **no band was
+touched**. The old `origin/main` full run was started on `elizabeth-hpc` to close
+this properly and was killed: at 4000 steps in 16 minutes on a box carrying 50+
+other agents' jobs, the 62000-step run would have taken about four hours. That is
+stated rather than hidden.
+
+### A documentation hazard found on the way, and not fixed here
+
+`examples/make_validation_plots.py` *generates* `examples/VALIDATION.md` and
+several example READMEs, but several agents have hand-edited the generated files
+instead of the generator. Running the generator therefore **deletes** their
+paragraphs — it silently dropped the residual-probe sections from
+`cylinder_drag_validation/README.md` and `sphere_drag_validation/README.md`, and
+nine hand-added rows from `VALIDATION.md` (`bench_sedov_blast`,
+`bench_stokes_first`, `bench_cfl_consistency`, `bench_verification`, and the
+`sphere_drag_validation` moved-number note). Those deletions were reverted and
+`VALIDATION.md` was edited by hand instead, so this change loses nobody's work.
+The same hazard was found and fixed inside `bench_blast_waves/sweep.py`, where
+the positivity-harvest paragraph is now in the template. The general problem is a
+follow-up: either the generator owns those files or it does not, and right now it
+half-owns them, which is the worst of both.
 
 ## Cross-host
 
