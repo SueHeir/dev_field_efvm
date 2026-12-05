@@ -38,14 +38,15 @@ Run:  uv run --quiet --with pymupdf --with numpy python -I digitize_fig46.py
 
 Measured 2026-12-05 (values recorded in so1989_fig46_preshock.toml):
 
-    k fixed at 5 :  mean 0.9876   amplitude 0.1874   (A 0.0049, B 0.1874)
-    k free       :  mean 0.9865   amplitude 0.1873   k 5.110
+    k fixed at 5 :  mean 0.9844   amplitude 0.1873   (A 0.0091, B 0.1871)  rms 0.0336
+    k free       :  mean 0.9830   amplitude 0.1874   k 5.140               rms 0.0321
 
-The fitted mean is 1.00 to within 1.3%, the fitted wavenumber is 5 to within
-2.2%, the cosine coefficient is ~0 and the sine coefficient carries the whole
+The fitted mean is 1.00 to within 1.6%, the fitted wavenumber is 5 to within
+2.8%, the cosine coefficient is ~0 and the sine coefficient carries the whole
 amplitude -- i.e. the figure is rho = 1 + eps*sin(5x) with eps = 0.19 +/- 0.01,
-where the residual bias is the finite thickness of the plotted line. eps = 0.1
-is excluded by a factor of two. This benchmark therefore uses eps = 0.2.
+where the residual bias is the finite thickness of the plotted line and the
+~2% scan skew. eps = 0.1 is excluded by a factor of two. This benchmark
+therefore uses eps = 0.2.
 """
 
 from __future__ import annotations
@@ -95,25 +96,34 @@ def render(pdf: pathlib.Path) -> np.ndarray:
 
 
 def plot_box(ink: np.ndarray) -> tuple[int, int, int, int]:
-    """Top, bottom, left, right of the plot frame, from its own axis lines."""
-    rows = ink.sum(axis=1)
-    cols = ink.sum(axis=0)
-    cand_rows = sorted(np.argsort(rows)[-40:])
-    cand_cols = sorted(np.argsort(cols)[-40:])
+    """Top, bottom, left, right of Figure 46's frame, found from its own axis
+    lines rather than from hardcoded pixel offsets.
 
-    def cluster(idx: list[int]) -> list[int]:
-        out, run = [], [idx[0]]
-        for i in idx[1:]:
-            if i - run[-1] <= 3:
-                run.append(i)
-            else:
-                out.append(int(np.mean(run)))
-                run = [i]
-        out.append(int(np.mean(run)))
-        return out
+    The scanned frame lines are broken -- a true frame row carries ink across
+    only about half the box width -- so they are found by thresholding against
+    the box width and then clustering adjacent rows. The rendered slice also
+    catches the bottom frame of Figure 45 above, so of the row clusters we take
+    the LAST TWO: Figure 46 is the lower figure on the page.
+    """
+    h = ink.shape[0]
+    cols = np.nonzero(ink.sum(axis=0) > 0.35 * h)[0]
+    left, right = int(cols.min()), int(cols.max())
+    rows = np.nonzero(ink.sum(axis=1) > 0.40 * (right - left))[0]
 
-    rr, cc = cluster(cand_rows), cluster(cand_cols)
-    return rr[0], rr[-1], cc[0], cc[-1]
+    clusters, run = [], [int(rows[0])]
+    for i in rows[1:]:
+        if int(i) - run[-1] <= 4:
+            run.append(int(i))
+        else:
+            clusters.append(int(round(float(np.mean(run)))))
+            run = [int(i)]
+    clusters.append(int(round(float(np.mean(run)))))
+    if len(clusters) < 2:
+        raise SystemExit(f"found {len(clusters)} frame row(s); expected at least 2")
+    top, bottom = clusters[-2], clusters[-1]
+    if not 1.2 < (right - left) / (bottom - top) < 1.7:
+        raise SystemExit(f"frame aspect {(right-left)/(bottom-top):.2f} is not Figure 46's")
+    return top, bottom, left, right
 
 
 def main() -> int:
