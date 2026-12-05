@@ -656,25 +656,31 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
 
 XPLAT = "xplat_summary.json"
 # Committed cross-platform record: the x86_64-linux run of record against this
-# revision's aarch64-darwin one, produced by compare_results.py. RE-POINTED
-# 2026-12-05 (third time), when the matrix moved back onto mini-2 after the
-# merge with main: the pair is now `old` = elizabeth-hpc, `new` = mini-2, i.e.
-# the same two platforms with the sides swapped, so the file name still says
-# what it holds and `load_xplat_summary` can certify it CURRENT.
+# revision's aarch64-darwin one, produced by compare_results.py. REGENERATED
+# 2026-12-05 (fourth time), when the fourth merge of main put the matrix back
+# on BOTH Macs: the pair is now `old` = elizabeth-hpc, `new` = {mini-1, mini-2},
+# i.e. still the same two platforms, so the file name says what it holds and
+# `load_xplat_summary` can certify it CURRENT. The file is REWRITTEN rather than
+# added beside the old one, because it is the SAME claim (x86_64 vs aarch64)
+# re-measured on the current run of record, not a different pair of runs.
 XPLAT_SUMMARY = "reference/xplat_mac_vs_hpc.json"
 # Committed run-to-run reproduction: this revision's matrix against the
 # PREVIOUS revision's, produced by compare_results.py. See load_repro_summary.
-# RE-POINTED twice, both times because the run of record moved host:
-#   `reference/repro_mini2_vs_two_mac.json`  -- mini-2 vs the two-Mac run
-#   `reference/repro_two_mac_vs_hpc.json`    -- the two-Mac run vs elizabeth-hpc
+# RE-POINTED three times now, every time because the run of record moved host:
+#   `reference/repro_two_mac_vs_hpc.json`  -- the two-Mac run vs elizabeth-hpc
+#   `reference/repro_two_mac_vs_mini2.json`-- the two-Mac run vs the mini-2 run
 # Both files are KEPT: each is a real measurement and the commit that made it
 # cites it. Neither is the current record, because `hosts_new` on each is not
-# the host this revision's matrix ran on, and load_repro_summary refuses to
+# the host set this revision's matrix ran on, and load_repro_summary refuses to
 # quote a comparison whose `new` side is somebody else's run. The current one
-# has the same two-Mac run on its `old` side and this revision's mini-2 run on
-# its `new` side.
-REPRO_SUMMARY = "reference/repro_two_mac_vs_mini2.json"
-SUPERSEDED_REPRO = ["reference/repro_mini2_vs_two_mac.json",
+# has the mini-2-only run on its `old` side and this revision's two-Mac run on
+# its `new` side -- `repro_mini2_vs_two_mac.json`, which is the file name that
+# describes exactly that pair. It previously held a BYTE-IDENTICAL COPY of
+# repro_two_mac_vs_mini2.json, i.e. the opposite pair to the one its name
+# claims; that duplicate is now replaced by the comparison the name promises,
+# so the two files are no longer two names for one measurement.
+REPRO_SUMMARY = "reference/repro_mini2_vs_two_mac.json"
+SUPERSEDED_REPRO = ["reference/repro_two_mac_vs_mini2.json",
                     "reference/repro_two_mac_vs_hpc.json"]
 # How many significant digits a case JSON records per field (`{:.12e}` in
 # main.rs). A cross-platform comparison cannot resolve anything finer than this,
@@ -2384,7 +2390,39 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
           f"{total_wall:.1f} s of CPU, so the ssh and rsync overhead dominates "
           "the physics by a wide margin. The split is kept because it exercises "
           "the `--no-sync` multi-host path that an expensive benchmark will "
-          "need, but no one should read it as a necessary optimisation here.")
+          "need, but no one should read it as a necessary optimisation here. "
+          "Which cases landed on which host is in the cost table above and in "
+          "every case record, so the split is visible rather than asserted.")
+        # The run-to-run reproduction record is cited on BOTH branches of this
+        # test, not only on the one-host one. An earlier revision wrote it only
+        # inside the `else`, so the moment the two-Mac split actually worked the
+        # README silently stopped citing the evidence that moving host moved no
+        # number -- exactly when that evidence is most relevant.
+        rep = load_repro_summary(rows)
+        if rep is None:
+            w(f"  Whether the numbers from the previous revision's run are "
+              f"reproduced here is NOT established: `{REPRO_SUMMARY}` is not "
+              f"committed. Regenerate it with `compare_results.py`.")
+        elif rep.get("stale"):
+            w(f"  `{REPRO_SUMMARY}` is STALE and is therefore not cited as "
+              f"evidence here: it compares a run on "
+              f"{', '.join(rep.get('hosts_new') or ['?'])}, not this one. "
+              f"Regenerate it with `compare_results.py`.")
+        else:
+            w(f"  That moving host moved no number is measured, not assumed: "
+              f"[`{REPRO_SUMMARY}`]({REPRO_SUMMARY}), written by "
+              f"`compare_results.py`, compares this matrix "
+              f"({', '.join(rep['hosts_new'])}) against the previous "
+              f"revision's ({', '.join(rep['hosts_old'])}) over "
+              f"**{rep['scored_fields_compared']} scored fields** of "
+              f"{rep['cases_compared']} cases — every L1 error, band and band "
+              f"ratio, every shock offset, every plateau mean, plateau band "
+              f"and plateau verdict, and every ladder verdict — and finds "
+              f"**{rep['scored_field_differences']} differences** and "
+              f"{rep['fields_only_on_one_side']} fields on one side only, "
+              f"verdict {rep['verdict_old']} on both. `host` and "
+              f"`wall_seconds` are excluded by design; those are the two "
+              f"things a host change is SUPPOSED to move.")
     else:
         dropped = [a for a in (acq or []) if a["outcome"] != "used"]
         why = "; ".join(

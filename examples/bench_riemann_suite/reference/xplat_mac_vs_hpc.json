@@ -11,6 +11,7 @@
     "elizabeth-hpc"
   ],
   "hosts_new": [
+    "Elizabeths-Mac-Mini",
     "Elizabeths-Mac-Mini-2"
   ],
   "verdict_old": "FAIL",

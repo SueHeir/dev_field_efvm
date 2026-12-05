@@ -4,7 +4,7 @@
 **Evidence tier:** Analytical (exact Riemann solution)  
 **Result:** FAIL — the **star-state/plateau** gate fails on 6 of 72 windows, all of them on `toro2_123`. Every other declared band held: the re-derived per-test L1 band on all 40 cases, the other 60 plateau windows, positivity, shock position, monotone refinement, wave containment and achieved time. The failing numbers are a measured accuracy limitation of both schemes in a near-vacuum star state, recorded rather than widened away — see [the plateau gate](#star-state--plateau-the-gate-the-123-problem-did-not-have).
 
-**Headline:** the first deliverable here is a *timing measurement*, not a matrix. One 1-D case — Sod, first-order HLLC, the coarsest grid — costs **0.006 s** (108 steps, 52.9 us/step, 0.529 us/cell-step on `Elizabeths-Mac-Mini-2`). The whole declared matrix of 40 cases then costs **12.1 s** of CPU. A 1-D Riemann suite is not slow, so the two previous failures of this goal ("no STATUS line; timed out or crashed") were not the physics being expensive — see [Why this goal failed twice](#why-this-goal-failed-twice).
+**Headline:** the first deliverable here is a *timing measurement*, not a matrix. One 1-D case — Sod, first-order HLLC, the coarsest grid — costs **0.006 s** (108 steps, 53.1 us/step, 0.531 us/cell-step on `Elizabeths-Mac-Mini`). The whole declared matrix of 40 cases then costs **8.1 s** of CPU. A 1-D Riemann suite is not slow, so the two previous failures of this goal ("no STATUS line; timed out or crashed") were not the physics being expensive — see [Why this goal failed twice](#why-this-goal-failed-twice).
 
 ![density profiles](plots/profiles.png)
 
@@ -15,15 +15,15 @@ Density at the declared output time for every test, coarsest grid (points) and f
 `riemann_suite --anchor` runs exactly one case end to end before the matrix is launched, and prints this:
 
 ```
-host                : Elizabeths-Mac-Mini-2 (aarch64/macos)
+host                : Elizabeths-Mac-Mini (aarch64/macos)
 steps               : 108
 wall clock          : 0.0057 s
-per step            : 52.88 us
-per cell-step       : 0.5288 us
+per step            : 53.11 us
+per cell-step       : 0.5311 us
 stop_reason         : reached_t_out
 ```
 
-Everything else is sized from that number. The per-case hard wall-clock cap is 300 s, which is 52530x the anchor and about two orders of magnitude above the most expensive case in the matrix, so it fires only on a real hang and never trims a legitimate run.
+Everything else is sized from that number. The per-case hard wall-clock cap is 300 s, which is 52301x the anchor and about two orders of magnitude above the most expensive case in the matrix, so it fires only on a real hang and never trims a legitimate run.
 
 **Only the ORDER of these numbers should be read, not their digits.** This same anchor case — same binary, same `N` — was measured three times ON elizabeth-hpc while an earlier revision of this file was being produced and came out at **0.0101 s, 0.0062 s and 0.0056 s** (93.6, 57.2 and 52.2 us/step). That near-2x spread is machine load: elizabeth-hpc was carrying ~24 other fleet agents. Those three numbers are quoted as a measurement of the SPREAD, not of this host; the line above this paragraph is the anchor actually measured by the run that wrote this file, and names its own host. The conclusion the goal needed is robust to it by three orders of magnitude — a 1-D case costs milliseconds and the matrix costs tens of seconds, against a 3 h budget — but no single digit here is a reproducible benchmark of the solver, and the wall-clock column below should be read the same way. The step counts, and every physics number in this file, are exactly reproducible; those are the numbers to diff between runs.
 
@@ -31,48 +31,48 @@ Measured cost of the full matrix, per case:
 
 | test | scheme | N | steps | wall (s) | us/step | us/cell-step | host |
 |---|---|---|---|---|---|---|---|
-| `sod` | `hllc1` | 100 | 108 | 0.006 | 52.9 | 0.5288 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `hllc1` | 200 | 217 | 0.008 | 37.6 | 0.1881 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `hllc1` | 400 | 436 | 0.063 | 144.5 | 0.3613 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `hllc1` | 800 | 875 | 0.164 | 187.7 | 0.2346 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `muscl_rk3` | 100 | 108 | 0.015 | 138.2 | 1.3816 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `muscl_rk3` | 200 | 217 | 0.053 | 245.4 | 1.2272 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `muscl_rk3` | 400 | 437 | 0.193 | 441.2 | 1.1030 | `Elizabeths-Mac-Mini-2` |
-| `sod` | `muscl_rk3` | 800 | 875 | 1.099 | 1256.3 | 1.5704 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `hllc1` | 100 | 188 | 0.010 | 53.4 | 0.5336 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `hllc1` | 200 | 377 | 0.021 | 55.0 | 0.2751 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `hllc1` | 400 | 753 | 0.072 | 96.2 | 0.2405 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `hllc1` | 800 | 1505 | 0.236 | 157.0 | 0.1962 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `muscl_rk3` | 100 | 189 | 0.023 | 119.4 | 1.1944 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `muscl_rk3` | 200 | 377 | 0.086 | 227.9 | 1.1397 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `muscl_rk3` | 400 | 753 | 0.359 | 476.5 | 1.1913 | `Elizabeths-Mac-Mini-2` |
-| `lax` | `muscl_rk3` | 800 | 1505 | 2.147 | 1426.8 | 1.7834 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `hllc1` | 100 | 104 | 0.005 | 50.7 | 0.5072 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `hllc1` | 200 | 207 | 0.007 | 36.0 | 0.1798 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `hllc1` | 400 | 413 | 0.038 | 92.3 | 0.2307 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `hllc1` | 800 | 825 | 0.260 | 315.3 | 0.3942 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `muscl_rk3` | 100 | 104 | 0.025 | 239.5 | 2.3945 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `muscl_rk3` | 200 | 207 | 0.052 | 253.4 | 1.2671 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `muscl_rk3` | 400 | 413 | 0.181 | 438.4 | 1.0961 | `Elizabeths-Mac-Mini-2` |
-| `toro2_123` | `muscl_rk3` | 800 | 825 | 0.553 | 670.1 | 0.8376 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `hllc1` | 100 | 159 | 0.004 | 27.1 | 0.2713 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `hllc1` | 200 | 320 | 0.015 | 48.0 | 0.2398 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `hllc1` | 400 | 641 | 0.144 | 224.3 | 0.5607 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `hllc1` | 800 | 1282 | 0.408 | 318.6 | 0.3982 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `muscl_rk3` | 100 | 160 | 0.022 | 137.7 | 1.3765 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `muscl_rk3` | 200 | 321 | 0.073 | 228.5 | 1.1424 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `muscl_rk3` | 400 | 642 | 0.277 | 431.6 | 1.0790 | `Elizabeths-Mac-Mini-2` |
-| `toro3_strong_shock` | `muscl_rk3` | 800 | 1284 | 1.766 | 1375.7 | 1.7196 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `hllc1` | 100 | 263 | 0.009 | 33.0 | 0.3305 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `hllc1` | 200 | 525 | 0.054 | 103.8 | 0.5188 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `hllc1` | 400 | 1049 | 0.112 | 107.0 | 0.2674 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `hllc1` | 800 | 2098 | 0.380 | 181.3 | 0.2266 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `muscl_rk3` | 100 | 263 | 0.029 | 108.7 | 1.0871 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `muscl_rk3` | 200 | 525 | 0.107 | 203.4 | 1.0170 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `muscl_rk3` | 400 | 1049 | 0.679 | 647.4 | 1.6186 | `Elizabeths-Mac-Mini-2` |
-| `toro4_two_shock` | `muscl_rk3` | 800 | 2098 | 2.312 | 1102.0 | 1.3775 | `Elizabeths-Mac-Mini-2` |
+| `sod` | `hllc1` | 100 | 108 | 0.006 | 53.1 | 0.5311 | `Elizabeths-Mac-Mini` |
+| `sod` | `hllc1` | 200 | 217 | 0.014 | 64.8 | 0.3242 | `Elizabeths-Mac-Mini` |
+| `sod` | `hllc1` | 400 | 436 | 0.038 | 86.1 | 0.2153 | `Elizabeths-Mac-Mini` |
+| `sod` | `hllc1` | 800 | 875 | 0.129 | 147.6 | 0.1846 | `Elizabeths-Mac-Mini` |
+| `sod` | `muscl_rk3` | 100 | 108 | 0.012 | 108.1 | 1.0806 | `Elizabeths-Mac-Mini` |
+| `sod` | `muscl_rk3` | 200 | 217 | 0.044 | 204.2 | 1.0210 | `Elizabeths-Mac-Mini-2` |
+| `sod` | `muscl_rk3` | 400 | 437 | 0.211 | 481.9 | 1.2048 | `Elizabeths-Mac-Mini-2` |
+| `sod` | `muscl_rk3` | 800 | 875 | 0.680 | 777.3 | 0.9717 | `Elizabeths-Mac-Mini-2` |
+| `lax` | `hllc1` | 100 | 188 | 0.003 | 18.1 | 0.1806 | `Elizabeths-Mac-Mini-2` |
+| `lax` | `hllc1` | 200 | 377 | 0.017 | 44.2 | 0.2212 | `Elizabeths-Mac-Mini` |
+| `lax` | `hllc1` | 400 | 753 | 0.060 | 79.4 | 0.1984 | `Elizabeths-Mac-Mini` |
+| `lax` | `hllc1` | 800 | 1505 | 0.219 | 145.3 | 0.1816 | `Elizabeths-Mac-Mini` |
+| `lax` | `muscl_rk3` | 100 | 189 | 0.019 | 99.5 | 0.9950 | `Elizabeths-Mac-Mini` |
+| `lax` | `muscl_rk3` | 200 | 377 | 0.080 | 213.1 | 1.0656 | `Elizabeths-Mac-Mini-2` |
+| `lax` | `muscl_rk3` | 400 | 753 | 0.316 | 419.4 | 1.0485 | `Elizabeths-Mac-Mini-2` |
+| `lax` | `muscl_rk3` | 800 | 1505 | 1.089 | 723.7 | 0.9046 | `Elizabeths-Mac-Mini-2` |
+| `toro2_123` | `hllc1` | 100 | 104 | 0.003 | 25.0 | 0.2496 | `Elizabeths-Mac-Mini-2` |
+| `toro2_123` | `hllc1` | 200 | 207 | 0.010 | 48.7 | 0.2435 | `Elizabeths-Mac-Mini` |
+| `toro2_123` | `hllc1` | 400 | 413 | 0.034 | 82.7 | 0.2067 | `Elizabeths-Mac-Mini` |
+| `toro2_123` | `hllc1` | 800 | 825 | 0.114 | 138.7 | 0.1733 | `Elizabeths-Mac-Mini` |
+| `toro2_123` | `muscl_rk3` | 100 | 104 | 0.011 | 101.7 | 1.0171 | `Elizabeths-Mac-Mini` |
+| `toro2_123` | `muscl_rk3` | 200 | 207 | 0.041 | 197.1 | 0.9857 | `Elizabeths-Mac-Mini-2` |
+| `toro2_123` | `muscl_rk3` | 400 | 413 | 0.149 | 360.2 | 0.9005 | `Elizabeths-Mac-Mini-2` |
+| `toro2_123` | `muscl_rk3` | 800 | 825 | 0.529 | 641.6 | 0.8020 | `Elizabeths-Mac-Mini-2` |
+| `toro3_strong_shock` | `hllc1` | 100 | 159 | 0.004 | 26.9 | 0.2687 | `Elizabeths-Mac-Mini-2` |
+| `toro3_strong_shock` | `hllc1` | 200 | 320 | 0.017 | 53.6 | 0.2680 | `Elizabeths-Mac-Mini` |
+| `toro3_strong_shock` | `hllc1` | 400 | 641 | 0.048 | 75.6 | 0.1890 | `Elizabeths-Mac-Mini` |
+| `toro3_strong_shock` | `hllc1` | 800 | 1282 | 0.187 | 146.0 | 0.1826 | `Elizabeths-Mac-Mini` |
+| `toro3_strong_shock` | `muscl_rk3` | 100 | 160 | 0.016 | 102.0 | 1.0199 | `Elizabeths-Mac-Mini` |
+| `toro3_strong_shock` | `muscl_rk3` | 200 | 321 | 0.065 | 201.1 | 1.0057 | `Elizabeths-Mac-Mini-2` |
+| `toro3_strong_shock` | `muscl_rk3` | 400 | 642 | 0.266 | 413.9 | 1.0348 | `Elizabeths-Mac-Mini-2` |
+| `toro3_strong_shock` | `muscl_rk3` | 800 | 1284 | 1.082 | 842.7 | 1.0533 | `Elizabeths-Mac-Mini-2` |
+| `toro4_two_shock` | `hllc1` | 100 | 263 | 0.005 | 17.8 | 0.1781 | `Elizabeths-Mac-Mini-2` |
+| `toro4_two_shock` | `hllc1` | 200 | 525 | 0.021 | 39.7 | 0.1985 | `Elizabeths-Mac-Mini` |
+| `toro4_two_shock` | `hllc1` | 400 | 1049 | 0.084 | 79.9 | 0.1998 | `Elizabeths-Mac-Mini` |
+| `toro4_two_shock` | `hllc1` | 800 | 2098 | 0.291 | 138.9 | 0.1736 | `Elizabeths-Mac-Mini` |
+| `toro4_two_shock` | `muscl_rk3` | 100 | 263 | 0.025 | 93.3 | 0.9326 | `Elizabeths-Mac-Mini` |
+| `toro4_two_shock` | `muscl_rk3` | 200 | 525 | 0.101 | 192.4 | 0.9620 | `Elizabeths-Mac-Mini-2` |
+| `toro4_two_shock` | `muscl_rk3` | 400 | 1049 | 0.513 | 489.0 | 1.2226 | `Elizabeths-Mac-Mini-2` |
+| `toro4_two_shock` | `muscl_rk3` | 800 | 2098 | 1.540 | 734.2 | 0.9177 | `Elizabeths-Mac-Mini-2` |
 
-Total: **12.1 s** of CPU across 40 independent cases, on `Elizabeths-Mac-Mini-2`.
+Total: **8.1 s** of CPU across 40 independent cases, on `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2`.
 
 ## The problems, as declared
 
@@ -390,7 +390,7 @@ For scale, the exact star state of the 123 problem is `rho* = 2.185212e-02`, `p*
 
 This section is dated history, kept because the mechanism it measured is still live. It is about the two attempts that produced no artifact at all; the run that wrote *this* file is a later one, made after a rebase onto main, and its own host acquisition is recorded as data in `results.json` (`host_acquisition`) rather than told as a story here.
 
-Both previous attempts were recorded as *"no STATUS line; timed out or crashed"* on a matrix the measurements above show costs seconds. The evidence is that the physics was never the problem: 40 cases, 12.1 s of CPU in total, the single most expensive case 2.31 s. Whatever consumed those runs, it was not the solver.
+Both previous attempts were recorded as *"no STATUS line; timed out or crashed"* on a matrix the measurements above show costs seconds. The evidence is that the physics was never the problem: 40 cases, 8.1 s of CPU in total, the single most expensive case 1.54 s. Whatever consumed those runs, it was not the solver.
 
 This harness is built so that failure mode cannot recur silently:
 
@@ -415,7 +415,7 @@ Two things in that table are worth separating. The `rc=75` row is `mac-run` beha
 
 The mechanism follows. `mac-run`'s *default* `--wait` is **2 hours**. A sweep that issues one build call per host plus one call per batch — seven or more — each able to block for two hours on a saturated fleet, can consume a 3 h goal budget without ever running a single case, and dies with no output. That is *"no STATUS line; timed out or crashed"*, on a matrix that costs seconds, with the physics entirely innocent.
 
-This is offered as a **sufficient mechanism, not a proven cause**: the two failed attempts left no artifact, which is precisely why their cause cannot be established and why the first deliverable here was a measurement. Three things in this harness are what convert that hang into a report: every `mac-run` call is capped at `MAC_WAIT` (900 s as run, `--mac-wait` to change) rather than left at the two-hour default; a host that fails to build is **dropped** rather than retried forever; and `out/STATUS` is written before any work. The `STATUS` file from the run above is the evidence — it records the dropped hosts and the `rc=75` anchor, then the local run that succeeded, because a degraded path that *reports* is worth more than a fast path that hangs.
+This is offered as a **sufficient mechanism, not a proven cause**: the two failed attempts left no artifact, which is precisely why their cause cannot be established and why the first deliverable here was a measurement. Three things in this harness are what convert that hang into a report: every `mac-run` call is capped at `MAC_WAIT` (600 s as run, `--mac-wait` to change) rather than left at the two-hour default; a host that fails to build is **dropped** rather than retried forever; and `out/STATUS` is written before any work. The `STATUS` file from the run above is the evidence — it records the dropped hosts and the `rc=75` anchor, then the local run that succeeded, because a degraded path that *reports* is worth more than a fast path that hangs.
 
 ### The STATUS file itself had this bug, and the reproduction run found it
 
@@ -435,10 +435,10 @@ The fix pulls only `out/anchor`, mirroring what `run_matrix` already did with it
 - **A second measured limitation sits INSIDE the passing set, and a hand-written summary of this benchmark hid it.** The plateau band tightens as `N^-1/2` (it is a smear width over a fixed window width), and on `toro3_strong_shock`/`hllc1`/`star_left` the measured plateau density error does not keep up — observed order **0.08** over a 8x refinement (3.38% / 3.44% / 3.33% / 2.86% at N = 100 / 200 / 400 / 800) — so its margin climbs 0.300 / 0.431 / 0.591 / 0.718 and a rung at N = 1600 projects to 1.02 of band on a flat error. First-order HLLC's plateau density behind a strong shock is close to non-convergent at these resolutions; MUSCL+SSP-RK3 on the same window goes the other way, so this is a property of the first-order path and not of the window or the band. Nothing is widened for it: the ladder stops at N = 800, where the window passes at 0.718, and the projection is stated as a projection. The reason it is called out at all is that the previous revision's `measured` line in validation/manifest.toml claimed the worst passing window was elsewhere and 1.6x more comfortable than it is; that sentence is now generated from results.json (`plateau_margin_facts`), as is this one.
 - **The fitted convergence order is not gated.** It is reported. There is no published per-test order for this scheme pair to gate against, and a band drawn around the numbers in the table above would be a fit.
 - **One dimension, serial, uniform structured mesh, inviscid.** Nothing here exercises AMR, MPI, the p4est forest, the viscous terms, or more than one cell transverse. A 1-D Riemann suite is a necessary gate, not a sufficient one.
-- **This matrix was measured on ONE host, not split across the two Macs.** Every case above ran on `Elizabeths-Mac-Mini-2`. The goal asked for the two-Mac `--no-sync` split, and the harness does implement it (`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — it was exercised on this benchmark by the earlier run on `Elizabeths-Mac-Mini` and `Elizabeths-Mac-Mini-2`, which is the `old` side of the reproduction record cited below. Why the other host was dropped is not asserted here as prose: it is the `host_acquisition` record this run committed to `results.json` — `mini-1`: `mac-run` rc 75, health probe `mini-1   BAD   active=-/4 cargo -V failed/hung: timeout`. (A wedged launcher and a saturated fleet produce the SAME symptom — one usable host — and are different facts; `mac-run --status` is captured per host so a reader can tell which it was.) Since the whole matrix is 12.1 s of CPU on one core, nothing about the result depends on the split; what is lost is only the demonstration of the multi-host path.
-  That the one-host run reproduces the two-host one is measured, not assumed: [`reference/repro_two_mac_vs_mini2.json`](reference/repro_two_mac_vs_mini2.json), written by `compare_results.py`, compares this matrix (Elizabeths-Mac-Mini-2) against the previous revision's (Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2) over **2264 scored fields** of 40 cases — every L1 error, band and band ratio, every shock offset, and now every plateau mean, plateau band and plateau verdict — and finds **0 differences**, verdict FAIL on both. The 298 fields it reports on one side only are the ones this revision ADDED (each window's `test`/`scheme`/`n`/`ratio`, and the `ladders` list); they are counted apart from differences on purpose, because a new field is not a drifted number.
-- **Cross-platform, measured.** Every case in this matrix was also rerun on elizabeth-hpc (x86_64/linux) and compared against Elizabeths-Mac-Mini-2 (aarch64/macos): 40 of 40 cases took an identical number of steps, and the largest relative density difference over all cells of all cases was **0.000e+00**. This is not a *bitwise* claim and must not be read as one: the case JSONs record 13 significant digits, so agreement finer than that is invisible to this check. It is also a property of these cases, not a promise — a future last-digit difference between the platforms would be a platform difference, not automatically a regression. Regenerated by `sweep.py --xplat`, from `out/xplat_summary.json`.
-  The durable form of the same claim, which survives after `out/` is gone, is [`reference/xplat_mac_vs_hpc.json`](reference/xplat_mac_vs_hpc.json), written by `compare_results.py` from the two committed `results.json` summaries (elizabeth-hpc vs Elizabeths-Mac-Mini-2): 2324 **scored** fields across 40 cases, **0 differences**, verdict FAIL on both. It covers every number the gates read, but only the functionals of the profiles — the cell-by-cell comparison is the live one above.
+- **Splitting this matrix across two Macs is overkill and the measurements prove it.** The goal asked for it; the whole matrix is 8.1 s of CPU, so the ssh and rsync overhead dominates the physics by a wide margin. The split is kept because it exercises the `--no-sync` multi-host path that an expensive benchmark will need, but no one should read it as a necessary optimisation here. Which cases landed on which host is in the cost table above and in every case record, so the split is visible rather than asserted.
+  That moving host moved no number is measured, not assumed: [`reference/repro_mini2_vs_two_mac.json`](reference/repro_mini2_vs_two_mac.json), written by `compare_results.py`, compares this matrix (Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2) against the previous revision's (Elizabeths-Mac-Mini-2) over **2324 scored fields** of 40 cases — every L1 error, band and band ratio, every shock offset, every plateau mean, plateau band and plateau verdict, and every ladder verdict — and finds **0 differences** and 0 fields on one side only, verdict FAIL on both. `host` and `wall_seconds` are excluded by design; those are the two things a host change is SUPPOSED to move.
+- **Cross-platform, measured.** Every case in this matrix was also rerun on elizabeth-hpc (x86_64/linux) and compared against Elizabeths-Mac-Mini (aarch64/macos), Elizabeths-Mac-Mini-2 (aarch64/macos): 40 of 40 cases took an identical number of steps, and the largest relative density difference over all cells of all cases was **0.000e+00**. This is not a *bitwise* claim and must not be read as one: the case JSONs record 13 significant digits, so agreement finer than that is invisible to this check. It is also a property of these cases, not a promise — a future last-digit difference between the platforms would be a platform difference, not automatically a regression. Regenerated by `sweep.py --xplat`, from `out/xplat_summary.json`.
+  The durable form of the same claim, which survives after `out/` is gone, is [`reference/xplat_mac_vs_hpc.json`](reference/xplat_mac_vs_hpc.json), written by `compare_results.py` from the two committed `results.json` summaries (elizabeth-hpc vs Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2): 2324 **scored** fields across 40 cases, **0 differences**, verdict FAIL on both. It covers every number the gates read, but only the functionals of the profiles — the cell-by-cell comparison is the live one above.
 - The implementation and this harness were produced with AI assistance. The analytic reference, the published-star-state check and the independent Python recomputation are the available checks, not a claim of broad solver verification.
 
 ## Reproducing
@@ -890,47 +890,47 @@ reference: exact Riemann solution (Toro 2009, Ch. 4), cell-averaged with
   [PASS] toro4_two_shock:muscl_rk3:N800 RightShock at x = 0.82938 vs exact 0.82878 (|dx| = 0.00060 = 0.48 cells <= 3)
 
 --- Cost (recorded, not gated) ---
-  [ -- ] 40 cases, 12.07 s of CPU in total, on host(s) {"Elizabeths-Mac-Mini-2"}
-  [ -- ] lax:hllc1:N100: 188 steps, 0.010 s, 53.4 us/step, 0.5336 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:hllc1:N200: 377 steps, 0.021 s, 55.0 us/step, 0.2751 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:hllc1:N400: 753 steps, 0.072 s, 96.2 us/step, 0.2405 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:hllc1:N800: 1505 steps, 0.236 s, 157.0 us/step, 0.1962 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:muscl_rk3:N100: 189 steps, 0.023 s, 119.4 us/step, 1.1944 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:muscl_rk3:N200: 377 steps, 0.086 s, 227.9 us/step, 1.1397 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:muscl_rk3:N400: 753 steps, 0.359 s, 476.5 us/step, 1.1913 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] lax:muscl_rk3:N800: 1505 steps, 2.147 s, 1426.8 us/step, 1.7834 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:hllc1:N100: 108 steps, 0.006 s, 52.9 us/step, 0.5288 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:hllc1:N200: 217 steps, 0.008 s, 37.6 us/step, 0.1881 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:hllc1:N400: 436 steps, 0.063 s, 144.5 us/step, 0.3613 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:hllc1:N800: 875 steps, 0.164 s, 187.7 us/step, 0.2346 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:muscl_rk3:N100: 108 steps, 0.015 s, 138.2 us/step, 1.3816 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:muscl_rk3:N200: 217 steps, 0.053 s, 245.4 us/step, 1.2272 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:muscl_rk3:N400: 437 steps, 0.193 s, 441.2 us/step, 1.1030 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] sod:muscl_rk3:N800: 875 steps, 1.099 s, 1256.3 us/step, 1.5704 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:hllc1:N100: 104 steps, 0.005 s, 50.7 us/step, 0.5072 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:hllc1:N200: 207 steps, 0.007 s, 36.0 us/step, 0.1798 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:hllc1:N400: 413 steps, 0.038 s, 92.3 us/step, 0.2307 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:hllc1:N800: 825 steps, 0.260 s, 315.3 us/step, 0.3942 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:muscl_rk3:N100: 104 steps, 0.025 s, 239.5 us/step, 2.3945 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:muscl_rk3:N200: 207 steps, 0.052 s, 253.4 us/step, 1.2671 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:muscl_rk3:N400: 413 steps, 0.181 s, 438.4 us/step, 1.0961 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro2_123:muscl_rk3:N800: 825 steps, 0.553 s, 670.1 us/step, 0.8376 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:hllc1:N100: 159 steps, 0.004 s, 27.1 us/step, 0.2713 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:hllc1:N200: 320 steps, 0.015 s, 48.0 us/step, 0.2398 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:hllc1:N400: 641 steps, 0.144 s, 224.3 us/step, 0.5607 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:hllc1:N800: 1282 steps, 0.408 s, 318.6 us/step, 0.3982 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:muscl_rk3:N100: 160 steps, 0.022 s, 137.7 us/step, 1.3765 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:muscl_rk3:N200: 321 steps, 0.073 s, 228.5 us/step, 1.1424 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:muscl_rk3:N400: 642 steps, 0.277 s, 431.6 us/step, 1.0790 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro3_strong_shock:muscl_rk3:N800: 1284 steps, 1.766 s, 1375.7 us/step, 1.7196 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:hllc1:N100: 263 steps, 0.009 s, 33.0 us/step, 0.3305 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:hllc1:N200: 525 steps, 0.054 s, 103.8 us/step, 0.5188 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:hllc1:N400: 1049 steps, 0.112 s, 107.0 us/step, 0.2674 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:hllc1:N800: 2098 steps, 0.380 s, 181.3 us/step, 0.2266 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:muscl_rk3:N100: 263 steps, 0.029 s, 108.7 us/step, 1.0871 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:muscl_rk3:N200: 525 steps, 0.107 s, 203.4 us/step, 1.0170 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:muscl_rk3:N400: 1049 steps, 0.679 s, 647.4 us/step, 1.6186 us/cell-step [Elizabeths-Mac-Mini-2]
-  [ -- ] toro4_two_shock:muscl_rk3:N800: 2098 steps, 2.312 s, 1102.0 us/step, 1.3775 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] 40 cases, 8.09 s of CPU in total, on host(s) {"Elizabeths-Mac-Mini", "Elizabeths-Mac-Mini-2"}
+  [ -- ] lax:hllc1:N100: 188 steps, 0.003 s, 18.1 us/step, 0.1806 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] lax:hllc1:N200: 377 steps, 0.017 s, 44.2 us/step, 0.2212 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] lax:hllc1:N400: 753 steps, 0.060 s, 79.4 us/step, 0.1984 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] lax:hllc1:N800: 1505 steps, 0.219 s, 145.3 us/step, 0.1816 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] lax:muscl_rk3:N100: 189 steps, 0.019 s, 99.5 us/step, 0.9950 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] lax:muscl_rk3:N200: 377 steps, 0.080 s, 213.1 us/step, 1.0656 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] lax:muscl_rk3:N400: 753 steps, 0.316 s, 419.4 us/step, 1.0485 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] lax:muscl_rk3:N800: 1505 steps, 1.089 s, 723.7 us/step, 0.9046 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] sod:hllc1:N100: 108 steps, 0.006 s, 53.1 us/step, 0.5311 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] sod:hllc1:N200: 217 steps, 0.014 s, 64.8 us/step, 0.3242 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] sod:hllc1:N400: 436 steps, 0.038 s, 86.1 us/step, 0.2153 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] sod:hllc1:N800: 875 steps, 0.129 s, 147.6 us/step, 0.1846 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] sod:muscl_rk3:N100: 108 steps, 0.012 s, 108.1 us/step, 1.0806 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] sod:muscl_rk3:N200: 217 steps, 0.044 s, 204.2 us/step, 1.0210 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] sod:muscl_rk3:N400: 437 steps, 0.211 s, 481.9 us/step, 1.2048 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] sod:muscl_rk3:N800: 875 steps, 0.680 s, 777.3 us/step, 0.9717 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro2_123:hllc1:N100: 104 steps, 0.003 s, 25.0 us/step, 0.2496 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro2_123:hllc1:N200: 207 steps, 0.010 s, 48.7 us/step, 0.2435 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro2_123:hllc1:N400: 413 steps, 0.034 s, 82.7 us/step, 0.2067 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro2_123:hllc1:N800: 825 steps, 0.114 s, 138.7 us/step, 0.1733 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro2_123:muscl_rk3:N100: 104 steps, 0.011 s, 101.7 us/step, 1.0171 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro2_123:muscl_rk3:N200: 207 steps, 0.041 s, 197.1 us/step, 0.9857 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro2_123:muscl_rk3:N400: 413 steps, 0.149 s, 360.2 us/step, 0.9005 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro2_123:muscl_rk3:N800: 825 steps, 0.529 s, 641.6 us/step, 0.8020 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro3_strong_shock:hllc1:N100: 159 steps, 0.004 s, 26.9 us/step, 0.2687 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro3_strong_shock:hllc1:N200: 320 steps, 0.017 s, 53.6 us/step, 0.2680 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro3_strong_shock:hllc1:N400: 641 steps, 0.048 s, 75.6 us/step, 0.1890 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro3_strong_shock:hllc1:N800: 1282 steps, 0.187 s, 146.0 us/step, 0.1826 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro3_strong_shock:muscl_rk3:N100: 160 steps, 0.016 s, 102.0 us/step, 1.0199 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro3_strong_shock:muscl_rk3:N200: 321 steps, 0.065 s, 201.1 us/step, 1.0057 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro3_strong_shock:muscl_rk3:N400: 642 steps, 0.266 s, 413.9 us/step, 1.0348 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro3_strong_shock:muscl_rk3:N800: 1284 steps, 1.082 s, 842.7 us/step, 1.0533 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro4_two_shock:hllc1:N100: 263 steps, 0.005 s, 17.8 us/step, 0.1781 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro4_two_shock:hllc1:N200: 525 steps, 0.021 s, 39.7 us/step, 0.1985 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro4_two_shock:hllc1:N400: 1049 steps, 0.084 s, 79.9 us/step, 0.1998 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro4_two_shock:hllc1:N800: 2098 steps, 0.291 s, 138.9 us/step, 0.1736 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro4_two_shock:muscl_rk3:N100: 263 steps, 0.025 s, 93.3 us/step, 0.9326 us/cell-step [Elizabeths-Mac-Mini]
+  [ -- ] toro4_two_shock:muscl_rk3:N200: 525 steps, 0.101 s, 192.4 us/step, 0.9620 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro4_two_shock:muscl_rk3:N400: 1049 steps, 0.513 s, 489.0 us/step, 1.2226 us/cell-step [Elizabeths-Mac-Mini-2]
+  [ -- ] toro4_two_shock:muscl_rk3:N800: 2098 steps, 1.540 s, 734.2 us/step, 0.9177 us/cell-step [Elizabeths-Mac-Mini-2]
 
 RESULT: FAIL — 6 declared band(s) broken:
   - toro2_123:hllc1:N200 star (8 cells on x in [0.48081, 0.51919]): rho 1.812623e-2 vs rho* 2.185212e-2 (0.635 of band), p 5.479079e-3 vs p* 1.893873e-3 (7.050 of band), u -1.244664e-16 vs u* 0.000000e0 (0.000 of band); band = 1 x smear 0.02806 / plateau width 0.10450 = 2.6851e-1
