@@ -30,7 +30,19 @@
     ],
     "n_anchor": 100
   },
-  "cross_platform": null,
+  "cross_platform": {
+    "cases_compared": 40,
+    "steps_identical": 40,
+    "max_rel_drho": 0.0,
+    "worst_case": "sod:hllc1:N100",
+    "json_sig_digits": 13,
+    "hosts_matrix": [
+      "Elizabeths-Mac-Mini-2 (aarch64/macos)"
+    ],
+    "hosts_local": [
+      "elizabeth-hpc (x86_64/linux)"
+    ]
+  },
   "negative_controls": [
     {
       "test": "sod",
