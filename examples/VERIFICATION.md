@@ -1237,12 +1237,29 @@ The raw logs are 111 and 112 lines; that difference is cargo's own
 comparator drops for the reasons listed in
 [`harvest-proof/README.md`](bench_verification/harvest-proof/README.md). The
 after run rebuilt more crates, and **that is not a performance number**.
-Separately, `cargo test --release --workspace` on **`mini-1`** at this branch's
-tip is **241 passed, 0 failed across 57 test binaries, rc = 0**, which is where
-the new crate's 11 unit tests, its doctest and the 14 `diagnostics` tests are
-seen passing on aarch64 — including
-`require_row_with_no_data_fails_rather_than_passing_vacuously`. No timing is
-reported here and none of these numbers are performance data.
+No timing is reported here and none of these numbers are performance data.
+
+### The whole workspace, with and without `mpi_backend`, at the branch tip
+
+Measured at this branch's tip, each exit code captured into a file rather than
+read off a pipe:
+
+| what | where | result |
+|---|---|---|
+| `cargo test --release --locked --workspace` | `mini-2`, aarch64-apple-darwin | **241 passed, 0 failed, 57 binaries, rc = 0** |
+| `cargo test --release --locked --workspace` | elizabeth-hpc, x86_64-linux | **241 passed, 0 failed, 57 binaries, rc = 0** |
+| `cargo build --release --locked --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | elizabeth-hpc | **rc = 0** |
+| the same `--features …mpi_backend` test suite, `-- --test-threads=1` | elizabeth-hpc | **248 passed, 0 failed, 66 binaries, rc = 0** |
+| `cargo build --locked --workspace --all-targets` (CI's build step) | elizabeth-hpc | **rc = 0** |
+| `cargo +1.96.1 clippy --locked -p cfd_verify -p cfd_solver --all-targets -- -D warnings` + CI's four `-A`s | elizabeth-hpc | **rc = 0, no warnings** |
+
+The two architectures agree on the count exactly, which is the point of running
+both: 241 / 57 / 0 on an Apple M6 and on x86_64. That total includes the new
+crate's **11 unit tests and its doctest** and the **14 `diagnostics` tests** —
+among them `require_row_with_no_data_fails_rather_than_passing_vacuously`, the
+one this harvest exists for. `--test-threads=1` on the `mpi_backend` row is the
+documented serial control for the pre-existing flake below, not a workaround
+introduced here.
 
 Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
 elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
