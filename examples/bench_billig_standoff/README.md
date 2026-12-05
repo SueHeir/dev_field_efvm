@@ -1,4 +1,4 @@
-# bench_billig_standoff — Billig bow-shock standoff and shape, 2-D cylinder
+# bench_billig_standoff — Billig bow-shock standoff at M = 6, 2-D cylinder
 
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
@@ -10,22 +10,63 @@
 <!-- /STATUS-HEADLINE -->
 
 **Rung 1.1 / top-10 #5 of the fleet CFD validation ladder — the anchor benchmark
-for the re-entry north star.**
+for the re-entry north star. This is its first rung: one Mach number.**
 
-A 2-D circular cylinder sits in a perfect-gas supersonic freestream. The bow
-shock's **standoff distance** `Δ` is measured from the **density-gradient maximum
-along the stagnation line** and gated against the Billig (1967) correlation at
-**Mach 3, 4, 6, 8 and 10**, at **four grid resolutions** (`R/Δx = 10, 20, 40, 80`,
-refinement ratio 2) so the measurement is shown **grid-converged before it is
-compared to anything**. The **shock shape** is additionally reported against
-Billig's hyperbola at **three body-radius stations** (`y/R = 0.5, 1.0, 1.5`, both
-signs).
+A 2-D circular cylinder sits in a perfect-gas supersonic freestream at
+**`M∞ = 6`**. The bow shock's **standoff distance** `Δ` is measured from the
+**density-gradient maximum along the stagnation line** and gated against the
+Billig (1967) correlation at **four grid resolutions**
+(`R/Δx = 10, 20, 40, 80`, refinement ratio 2) so the measurement is shown
+**grid-converged before it is compared to anything**. Two scheme cross-checks
+(Rusanov 1st-order; HLLC + MUSCL/minmod) are run at `R/Δx = 40`. Six cases
+total, **all on one Mac mini, in one `mac-run` job**, with `MAC_RUN_HOST` in
+every CSV row and every per-case JSON.
+
+There is **no shock-shape comparison** here: `Δ/R` is the only thing gated. See
+[What was cut, and why it is the next rung](#what-was-cut-and-why-it-is-the-next-rung).
 
 Evidence tier: **Empirical-correlation** — the weakest of the useful tiers. The
 reference is a curve fit to one author's shock photographs, not a dataset and not
 a theory. Section [Where this is weak](#where-this-is-weak) says so in detail,
-and the per-Mach verdict can be `WITHHELD` rather than `PASS`/`FAIL` when the
-measurement itself is not trustworthy.
+and the verdict can be `WITHHELD` rather than `PASS`/`FAIL` when the measurement
+itself is not trustworthy.
+
+---
+
+## What was cut, and why it is the next rung
+
+The form of this benchmark that preceded this one declared a 30-case matrix —
+`M = 3, 4, 6, 8, 10` × `R/Δx = 10, 20, 40, 80`, plus three schemes, plus a
+shock-shape comparison against Billig's hyperbola at three stations — and
+**did not finish it**. It produced no verdict for any Mach number; its committed
+`Results` section reads *"NO VERDICT. All five Mach points are `WITHHELD`
+because the sweep is incomplete"*, and its rows came off `elizabeth-hpc` rather
+than a Mac because no Mac slot opened in time. A ladder that never closes is
+worth less than one rung that does, so the scope here is deliberately one rung.
+
+**What is in scope:** `M = 6`, its four-resolution grid ladder, the two scheme
+cross-checks at `R/Δx = 40`, the steadiness gate, the carbuncle diagnostics and
+the locator's measured quantisation floor. Six cases, one host.
+
+**What was dropped, and why each is the obvious next rung:**
+
+| dropped | why it was dropped | why it is next |
+|---|---|---|
+| `M = 3` and `M = 4` | Four more Mach numbers quadruple the cost of the thing that actually failed — the fine-grid rungs — without changing the method. | They are the two Mach numbers Billig's **own cylinder figure** (Fig. 2: M = 1.8, 2.7, 4 and 6) covers *besides* M = 6, so they are the only other points inside the envelope of his own plots. `M = 4` in particular is a direct Fig. 2 condition. |
+| `M = 8` and `M = 10` | Same cost argument, and they are the two points where the comparison would have been weakest (see next row). | They are inside the **standoff** fit's supporting data (which reach M = 12.3), so the `Δ/R` gate is legitimate there; they are what turns one rung into a Mach *trend*, which is the shape of Billig's Fig. 2 claim. |
+| the **shock-shape hyperbola comparison** (Billig Eq. (1) + Eq. (5), at `y/R = 0.5, 1.0, 1.5`) | It is a **second, independent claim** resting on two more equations and a different accuracy argument than the standoff band, and it was never going to be defensible in the same PR as a standoff ladder that had not closed. It also needs its own pass band, which Billig gives no number for either. | It is the half of Billig's note that is **actually his own work** (Eqs. 1, 4, 5 — Eq. (3) is Ambrosio & Wortman's, see [Provenance](#provenance--read-out-of-the-primary-source)), so it is the more interesting claim, and `M = 6` is the top of his cylinder figure, so the data to compare against exists. It needs: Eq. (5) implemented, a band justified from Billig's own 1.64 → 1.49 ordinate example, and the transverse-boundary weakness (item 8 below) closed first, because the shape at `|y| > 2R` is not converged. |
+
+What did **not** change with the cut: the correlation's form, its coefficients,
+its validity envelope and Billig's stated accuracy claim are all exactly as the
+primary paper gives them, read from the PDF and not from `benchmarks.csv`, and
+the ±5 % band is untouched. Cutting scope is not permission to widen a band.
+
+Billig's Eq. (1) and Eq. (5) are **deleted from the code**, not merely left
+unreported: `billig_rc_over_r` and `billig_shock_x` are gone from `main.rs` and
+`sweep.py`, and the `x_billig` / `err_cells` columns are gone from the CSVs. The
+measured front `x_s(y)` is still written out per row — the carbuncle diagnostics
+and the measured quantisation floor are computed from it — it is just compared
+to nothing.
 
 ---
 
@@ -157,11 +198,14 @@ the fits rest on, and that is the range:
 - His **cylinder** shock-shape figure (Fig. 2) is drawn at **M = 1.8, 2.7, 4 and
   6** only.
 
-So: the supporting envelope is roughly **M ≈ 1.4–12.3**, and this sweep's
-M = 3, 4, 6, 8, 10 sits inside it. But **M = 8 and M = 10 are above the highest
-cylinder shock-shape comparison Billig actually plots** (M = 6); at those two
-Mach numbers the shape comparison is an extrapolation of his figure even though
-the standoff is not. That is stated again in the per-Mach results.
+So: the supporting envelope is roughly **M ≈ 1.4–12.3**, and this benchmark's
+single Mach number, **M = 6, sits inside it twice over** — inside the standoff
+fit's supporting data (which reach M = 12.3) *and* at the top of the one figure
+in which Billig plots cylinder shocks at all (Fig. 2: M = 1.8, 2.7, 4, 6). That
+is why M = 6 was the rung kept when the scope was cut: it is the highest Mach
+number at which this comparison is not an extrapolation of anything the author
+drew. `M = 8` and `M = 10` would be inside the standoff envelope but above the
+highest cylinder condition he plots.
 
 One more thing the paper says that bears directly on this sweep: the correlations
 "were based on tests made at relatively low temperature", so "it would be
@@ -234,12 +278,23 @@ locator return "no shock" rather than noise when the front is outside the window
 the weakest case here (M = 3) has a normal-shock density ratio of 2.68 and clears
 the floor by more than an order of magnitude.
 
-### Shock shape — three body-radius stations
+### Shock front — measured, and compared to nothing
 
-The same locator is applied row by row across the whole domain, giving `x_s(y)`.
-The three stations `y/R = 0.5, 1.0, 1.5` are reported at **both** signs, against
-Billig's hyperbola evaluated at the actual row centre (not the nominal station),
-with the residual expressed in cells so it is comparable across grids.
+The same locator is applied row by row across the whole domain, giving `x_s(y)`,
+written to `data/shape_<tag>.csv` as `y/R, x_s/R, w_cells`. The front is needed
+for three things and used for exactly those three:
+
+1. the **asymmetry** metric `asym_cells` — each `+y` station's front position
+   against its **exact mirror row**, which is a comparison of the solution with
+   itself and therefore has no quantisation floor to subtract;
+2. the **roughness** metric `rough_cells`, the row-to-row second difference;
+3. the **measured quantisation floor** that sets the roughness threshold.
+
+It is **not** compared to Billig's hyperbola. There is no `x_billig` column, no
+shape residual, no shape pass band and no shape figure — see
+[What was cut](#what-was-cut-and-why-it-is-the-next-rung). The `±y` stations at
+`y/R = 0.5, 1.0, 1.5` survive only as the places the asymmetry metric is
+evaluated.
 
 ### Steadiness — a standoff off a moving shock is not a measurement
 
@@ -384,19 +439,43 @@ cross-check is a listed follow-up.
 
 ---
 
-## Carbuncle — the open gate this benchmark sits on top of
+## Carbuncle — the gate below this one, and what it measured
 
 Rung **0.5** of the ladder is the carbuncle gate (Quirk's odd–even duct, the
-M = 20 cylinder). **It is not closed in this repo.** HLLC is known to fail
-Quirk's test and to grow a carbuncle on a hypersonic blunt-body shock (Quirk
-1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009). A benchmark that
-quietly time-averaged a carbuncling shock would report a number with no meaning,
-so three diagnostics are computed for **every** case:
+hypersonic cylinder). It is **now measured in this repo**, by
+[`examples/bench_carbuncle`](../bench_carbuncle/README.md), and the result it
+recorded is a **FAIL for the primary scheme used here**:
+
+| scheme | cylinder case | cells/D | `P` [cells] | band | verdict |
+|---|---|---|---|---|---|
+| HLLC 1st-order | M = 10 | 20 | 0.688 | 1.0 | PASS |
+| HLLC 1st-order | M = 10 | **40** | **3.235** | 1.0 | **FAIL** |
+| HLLC 1st-order | M = 20 | 20 | −0.387 | 1.0 | PASS |
+| HLLC 1st-order | M = 20 | **40** | **4.018** | 1.0 | **FAIL** |
+| Rusanov 1st-order | all four | 20, 40 | −0.19 … +0.45 | 1.0 | PASS |
+
+(from `examples/bench_carbuncle/out/json/cyl_*.json`; HLLC also fails the duct
+at `Dmax = 4.86e-1` against a `1e-2` band. This is the textbook behaviour —
+Quirk 1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009 — and it
+gets **worse with refinement**, not better.)
+
+That has two consequences this benchmark must live with, and states rather than
+hides:
+
+1. **The scheme whose standoff is gated here is known to carbuncle**, at
+   `M ≥ 10` from 40 cells/D upward. This ladder's rungs are 20, 40, 80 and
+   160 cells/D at `M = 6` — i.e. three of the four are at or above the
+   resolution where the failure was measured, at a lower Mach number where it is
+   milder but not excluded.
+2. **A benchmark that quietly time-averaged a carbuncling shock would report a
+   number with no meaning.** So three diagnostics are computed for **every**
+   case here, independently of rung 0.5, and any flag on the finest grid makes
+   the Mach point `WITHHELD`:
 
 | diagnostic | definition | why |
 |---|---|---|
 | `ptp_rel` | peak-to-peak of `Δ(t)` over the trailing window, relative to its mean | an unsteady carbuncle never plateaus |
-| `asym_cells` | `max |x_s(+y) − x_s(−y)| / Δx` over the stagnation rows and the three stations | a carbuncle breaks the `y → −y` symmetry |
+| `asym_cells` | `max |x_s(+y) − x_s(−y)| / Δx` over the stagnation rows and the three `±y` symmetry stations | a carbuncle breaks the `y → −y` symmetry |
 | `rough_cells` | `max |x_s(j−1) − 2x_s(j) + x_s(j+1)| / Δx` over rows within 1 R of the stagnation line | a carbuncle buckles the front by `O(Δx)` row to row |
 
 `asym_cells` keeps its fixed `0.5` cell threshold, and that is sound: the
@@ -416,9 +495,11 @@ interpolated* position, so its noise floor is set by how precisely the
 three-point parabola can place a discretely sampled front inside a cell. That
 depends on how many cells the scheme spreads the shock over and on how fast the
 front's sub-cell phase walks from row to row — both of which change with Mach
-number and resolution. One hard-wired number cannot be right for all 30 cases,
-and `0.5` turned out to be about **6×** the real floor at `R/Δx = 10`, where the
-geometric estimate had put it at 17×.
+number and resolution. One hard-wired number cannot be right for every case, and
+the measured numbers say so: at `R/Δx = 10` the fixed `0.5` cell was **5.9×** the
+real floor, and at `R/Δx = 20` it was **3.9×**, where the geometric estimate had
+claimed 17× at both. The estimate was not merely imprecise; it left out the
+dominant term.
 
 So every case now **measures its own floor**, end to end, with no model of the
 estimator at all:
@@ -440,35 +521,84 @@ estimator at all:
    the identical search window and the identical detection floor, and evaluate
    the **identical** `rough_cells` reduction on the result.
 
-A perfect locator would return `x_fit` exactly, and step 4 would return the
-quartic's own curvature term — reported separately as `geom_rough_cells`, and it
-does come out at the ~0.03 cells the old estimate predicted. What the locator
-actually returns is `quant_rough_cells`, and the gap between the two is the
-sub-cell quantisation. The threshold is then
+A perfect locator would return `x_fit` exactly, and step 4 would then return the
+quartic's own curvature term and nothing else. That term is computed separately
+and reported as `geom_rough_cells`; it does come out near the **~0.03 cells** the
+old estimate predicted (measured: 0.036 at `R/Δx = 10`, 0.023 at `R/Δx = 20`).
+What step 4 *actually* returns is `quant_rough_cells`, and the gap between the
+two is the locator's sub-cell quantisation — which is **4–5× larger than the
+geometry**, and is exactly what the old estimate omitted.
+
+The threshold is then
 
 ```
-rough_tol_derived = carbuncle_rough_margin · quant_rough_cells + geom_rough_cells
+rough_tol_derived = carbuncle_rough_margin · quant_rough_cells
 ```
 
-with `carbuncle_rough_margin = 5`, and the discriminating number reported in
-every table is **`rough_over_floor = rough_cells / quant_rough_cells`** — a
-signal-to-noise ratio rather than a bare cell count. Five times the measured
-floor is far above the locator's own noise and far below the `O(1)`-cell
-row-to-row buckling a carbuncle produces, so a real carbuncle and a merely
-marginal grid are now separable; against a single fixed `0.5` cell they were not.
-Both terms, the ratio and the derived threshold are in `data/case_*.csv`,
-`data/case_*.json` and `data/summary.md`, and
+with `carbuncle_rough_margin = 5`.
+
+**Why the geometric term is not added on top.** An earlier form of this wrote
+`margin · quant_rough_cells + geom_rough_cells`. That double-counts:
+`quant_rough_cells` is the *same* second-difference reduction evaluated on a
+front whose true position is `x_fit`, so it already contains the quartic's own
+curvature. Adding `geom_rough_cells` again widened the threshold by ~4 % for
+nothing. It is now the measured floor times the margin and no more;
+`geom_rough_cells` stays in the CSV as the evidence that the geometric part of
+the floor is the small part.
+
+The discriminating number reported in every table is
+**`rough_over_floor = rough_cells / quant_rough_cells`** — a signal-to-noise
+ratio against a floor measured on *this* case, rather than a bare cell count
+against a constant. Both terms, the ratio and the derived threshold are in
+`data/case_*.csv`, `data/case_*.json` and `data/summary.md`, and
 [`plots/roughness_floor.png`](plots/roughness_floor.png) plots the floor against
 resolution next to the roughness actually measured.
 
-A Mach point flagged on the finest grid is reported **WITHHELD**, never `PASS`.
+A case flagged on the finest grid makes the Mach point **WITHHELD**, never
+`PASS`.
+
+#### `m6_r20_hllc_fo` re-reported against the derived tolerance
+
+This is the case the previous worker left open, measured on
+`Elizabeths-Mac-Mini-2` (`aarch64-macos`), 7 925 steps, 12.57 flow-throughs,
+`stop_reason = plateau`:
+
+| quantity | value | meaning |
+|---|---|---|
+| `rough_cells` | **0.4647** cells | the row-to-row second difference actually measured on the solution |
+| `quant_rough_cells` | **0.1287** cells | the locator's quantisation floor, **measured** on a synthetic smooth front carrying this case's own standoff, curvature, jump and 1.19-cell captured thickness |
+| `geom_rough_cells` | 0.0233 cells | the smooth reference curve's own curvature term — the whole of the *old* estimate, and 5.5× smaller than the real floor |
+| `rough_over_floor` | **3.61×** | the signal-to-noise ratio: the roughness is real structure, not quantisation |
+| `rough_tol_derived` | **0.6434** cells | `5 × 0.1287` |
+| verdict | **CLEAN** | 0.4647 < 0.6434 |
+| `asym_cells` | 0.0428 cells | well inside the fixed 0.5-cell symmetry tolerance |
+
+What changed by deriving the tolerance instead of estimating it, stated
+precisely:
+
+- **Against the old fixed `0.5` cell this case was marginal and uninformative.**
+  0.4647 vs 0.5 is a 7 % margin, and nothing in that comparison said whether
+  0.4647 was signal or estimator noise. The old justification claimed `0.5` was
+  "an order of magnitude above" a `≈0.03`-cell floor; the measured floor here is
+  `0.1287`, so `0.5` was **3.9×** the floor, not 17×.
+- **Against the derived tolerance the case is CLEAN with a reason.** The
+  roughness is `3.61×` the measured floor — i.e. genuinely resolved structure in
+  the front, not interpolation noise — and the flag sits at `5×`, so it does not
+  fire.
+- **The verdict did not change** (CLEAN before, CLEAN now). What changed is that
+  the verdict is now *earned*: the number it is compared against was measured
+  on this case rather than guessed once for all cases.
+- **And the margin is honestly thin.** `3.61×` against a `5×` flag is a factor
+  of 1.4. A weak carbuncle at `R/Δx = 20` — one producing only 2–3× the locator
+  floor — would **not** be separated by this detector. That is recorded in
+  [Where this is weak](#where-this-is-weak), item 5.
 
 ---
 
 ## Running
 
 ```bash
-python3 examples/bench_billig_standoff/sweep.py generate   # 30 per-case TOMLs
+python3 examples/bench_billig_standoff/sweep.py generate   # 6 per-case TOMLs
 python3 examples/bench_billig_standoff/sweep.py start      # build + run, ONE Mac mini
 python3 examples/bench_billig_standoff/sweep.py graph      # aggregate -> plots -> PASS/FAIL
 python3 examples/bench_billig_standoff/sweep.py            # all three, in order
@@ -476,30 +606,38 @@ python3 examples/bench_billig_standoff/sweep.py            # all three, in order
 
 ### One host, on purpose
 
-`start` sends **all 30 cases to a single Mac mini** and `graph` **refuses to emit
-a verdict** if the case rows disagree about which host they came from. That is
-not fastidiousness. A grid-convergence ladder is a difference of differences: the
-gate compares two independent Richardson extrapolations at the **2 %** level, and
-nothing in that comparison bounds a last-bits libm or FMA-contraction difference
-between two machines. The first run of this benchmark sharded Mach numbers across
-`mini-1`/`mini-2` and then fell back to `elizabeth-hpc` when no Mac slot opened,
-so its committed ladder mixed `aarch64-darwin` and `x86_64-linux` rows. Every CSV
-and every JSON now carries `host` and `target` columns, and
+`start` sends **all six cases to a single Mac mini, in a single `mac-run` job**,
+and `graph` **refuses to emit a verdict** if the case rows disagree about which
+host they came from. That is not fastidiousness. A grid-convergence ladder is a
+difference of differences: the gate compares two independent Richardson
+extrapolations at the **2 %** level, and nothing in that comparison bounds a
+last-bits libm or FMA-contraction difference between two machines. The first run
+of this benchmark sharded Mach numbers across `mini-1`/`mini-2` and then fell
+back to `elizabeth-hpc` when no Mac slot opened, so its committed ladder mixed
+`aarch64-darwin` and `x86_64-linux` rows. Every CSV row and every per-case JSON
+now carries `host` (from `MAC_RUN_HOST`) and `target`, and
 [`data/summary.csv`](data/summary.csv) carries them too, so the claim is checkable
 from the data rather than from this paragraph.
 
 `--hosts` takes exactly one host; passing two is a usage error.
 
-### Two phases, still one host
+### One job, not two phases
 
-Within that one host the sweep runs as **two sequential `mac-run` jobs**:
-`R/Δx = 10, 20, 40` (25 cases) 12-way, then `R/Δx = 80` (5 cases) 5-way. The
-finest grid is 230 400 cells and ~150 MB resident per case; running five of those
-alongside fifteen `R/Δx = 40` cases on one 12-core Mac mini is
-memory-bandwidth-bound and the finest cases drop to **~4.5 steps/s** (measured on
-`mini-2`, 2026-12-05), slow enough to hit their own wall cap without converging.
-Run alone they roughly double that. Phases are not hosts: both run on the one
-machine `graph` requires.
+The 30-case form had to split into two sequential `mac-run` phases, because five
+`R/Δx = 80` cases (230 400 cells, ~150 MB resident each) alongside fifteen
+`R/Δx = 40` cases on one 12-core Mac mini is memory-bandwidth-bound: the finest
+cases dropped to **~4.5 steps/s** (measured on `mini-2`, 2026-12-05), slow enough
+to hit their own wall cap without converging. The single-Mach decomposition has
+**one** `R/Δx = 80` case and five smaller ones, well under half a gigabyte in
+total, so it runs as one job six-way — one rsync, one slot, one pull, and no
+window in which a second phase's `rsync --delete` could wipe the first phase's
+output.
+
+Per-case durability does not depend on the pull: `exec` echoes each case's whole
+JSON record into the **streamed** `mac-run` log the moment that case finishes
+(`[json] <tag> {...}`), so a sweep killed mid-flight still leaves a complete
+record of every case that had already completed, even though `--pull` only copies
+`data/` back at job end.
 
 `graph` needs numpy + matplotlib, which on elizabeth-hpc live in `$BENCH_PYTHON`
 (`~/.venvs/bench/bin/python3`) rather than the system python; it re-execs itself
@@ -520,78 +658,30 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 | `logs/<tag>.log` | per-case solver output | no |
 | `data/case_<tag>.csv` | one reduced row per case | **yes** |
 | `data/case_<tag>.json` | the same scalars as one self-describing JSON per case, so an interrupted sweep still leaves a durable record for every case that finished | **yes** |
-| `data/shape_<tag>.csv` | `x_s(y)` front and captured thickness for every row | **yes** |
+| `data/shape_<tag>.csv` | `y/R, x_s/R, w_cells` — the measured front and captured thickness for every row. No reference column: the front is compared to nothing. | **yes** |
 | `data/history_<tag>.csv` | `Δ/R(t)`, off-axis front positions, base pressure, whole-field residual, and the ptp/drift/osc triple | **yes** |
-| `data/summary.csv` | per-Mach grid study + verdict, host-stamped | **yes** |
+| `data/summary.csv` | the grid study + verdict, host-stamped | **yes** |
 | `data/summary.md` | the same as markdown, pasted into [Results](#results) | **yes** |
 | `data/crosschecks.csv` | scheme cross-checks at `R/Δx = 40` | **yes** |
-| `plots/*.png` | the seven committed figures | **yes** |
+| `data/settling.csv` | per-rung settling classification | **yes** |
+| `plots/*.png` | the six committed figures (there is no shape figure) | **yes** |
 
 ---
 
 ## Results
 
-**NO VERDICT. All five Mach points are `WITHHELD` because the sweep is
-incomplete.** This section records a snapshot of a run that was still going when
-it was written; it is committed so the harness's own output is on the record, not
-because it is evidence about the solver.
+**Host for every number below: `Elizabeths-Mac-Mini-2`
+(`aarch64-macos`, release, one `mac-run` job, six-way).** Not `elizabeth-hpc`,
+and not two machines. The `host` and `target` columns of
+[`data/summary.csv`](data/summary.csv) and of every `data/case_*.json` say so,
+and `sweep.py graph` refuses to write this section at all if they disagree.
 
-What happened, exactly. The 30-case sweep was dispatched to the Mac minis first,
-as the track requires (`sweep.py start --hosts mini-1,mini-2 --jobs 6`). Both
-minis sat at **4/4 `mac-run` slots** with other fleet jobs for 20 minutes without
-a slot opening, so the shards were cancelled and the sweep was re-dispatched to
-the local queue instead:
-
-```
-qsub -N billig_sweep_local -q build -- cargo build --release --bin bench_billig_standoff \
-    && python3 examples/bench_billig_standoff/sweep.py exec --jobs 12 --tags <all 30>
-```
-
-**Host for every number below: `elizabeth-hpc`, `x86_64-unknown-linux-gnu`,
-release, 12-way.** Not a Mac. The `host` column in `data/case_*.csv` reads
-`local` because `MAC_RUN_HOST` is unset off a Mac. Re-running the whole sweep on
-one Mac mini is a tracked follow-up — a grid-convergence ladder must come from
-one machine, and these rows are from a different one than the goal specifies.
-
-Snapshot at the moment of writing — 8 of 30 cases returned, the `R/Δx = 40` cases
-at roughly 4 700 steps and the `R/Δx = 80` cases at roughly 1 000:
-
-```
-    M    Billig      r=10      r=20      r=40      r=80   verdict   reason
-    3    0.6485    0.9343        --        --        --   WITHHELD  missing grids [20, 40, 80]
-    4    0.5168    0.7475    0.6601        --        --   WITHHELD  missing grids [40, 80]
-    6    0.4395    0.6369    0.5532        --        --   WITHHELD  missing grids [40, 80]
-    8    0.4152    0.6307        --        --        --   WITHHELD  missing grids [20, 40, 80]
-   10    0.4045    0.6251    0.5011        --        --   WITHHELD  missing grids [40, 80]
-
-VALIDATION: 0 PASS, 0 FAIL, 5 WITHHELD out of 5 Mach points
-```
-
-Two things this snapshot *does* establish, and one it does not.
-
-- **The gate refuses to report a number it has not earned.** Every Mach point
-  with an incomplete ladder is `WITHHELD`, not quietly compared on whatever grids
-  happened to finish. That is the behaviour the design claims, exercised.
-- **The coarse-grid standoff is strongly over-predicted and falling with
-  refinement**, which is the expected signature of a first-order scheme on a
-  staircase immersed body: at M = 6, `Δ/R` goes 0.6369 → 0.5532 against the
-  correlation's 0.4395 (+44.9 % → +25.9 %). A first-order sequence halving its
-  error per refinement would land near the correlation in the Richardson limit —
-  **but that is a projection from two points, not a result**, and it is exactly
-  what the four-grid gate exists to accept or reject. Do not quote it.
-- It establishes **nothing** about whether this solver matches Billig. No row
-  here may be cited as agreement or disagreement.
-
-To finish: let `qsub` job `billig_sweep_local` drain (it writes `data/case_*.csv`
-into this directory), then re-run
-
-```bash
-BENCH_PYTHON=~/.venvs/bench/bin/python3 ~/.venvs/bench/bin/python3 \
-    examples/bench_billig_standoff/sweep.py graph
-```
-
-which overwrites `data/summary.csv`, `data/summary.md` and the five figures in
-`plots/`, and paste the regenerated `data/summary.md` table in here.
+The gated quantity is the **Richardson limit** of the four-grid ladder, not the
+finest-grid value; the finest-grid deviation and the GCI are reported in the same
+row so the first-order discretisation bias is visible rather than hidden. A rung
+that has not reached the steadiness plateau at its hard wall-clock cap is
+recorded `UNSTEADY` and makes the Mach point `WITHHELD` — it is never averaged
+into a value.
 
 <!-- RESULTS -->
 regenerated by `sweep.py graph`
@@ -602,6 +692,15 @@ regenerated by `sweep.py graph`
 ## Where this is weak
 
 Stated plainly, worst first.
+
+0. **This is one Mach number, so it is a point, not a trend.** Billig's claim is
+   a *curve* over Mach number; a single `M = 6` rung cannot test the Mach
+   dependence of the correlation at all, only its value at one condition. A
+   solver with a compensating error in the exponent would pass here. Two of the
+   four dropped Mach numbers (`M = 3`, `M = 4`) are cheap — the cost of the
+   30-case form was in the fine grids, not the Mach count — so the first thing
+   this benchmark needs is more Mach numbers, not a better `M = 6`. See
+   [What was cut](#what-was-cut-and-why-it-is-the-next-rung).
 
 1. **The reference is a correlation, not data — and not even a first-hand one.**
    Eq. (3) is Ambrosio & Wortman's (1962) least-squares fit to standoff
@@ -631,9 +730,10 @@ Stated plainly, worst first.
    standoff distance and vertex radius of curvature" — so the comparison here is
    self-consistent, but **neither side is re-entry physics**. Billig also puts a
    scale on it: real-gas effects "will affect the shock-wave shape only at Mach
-   numbers greater than about 8 and then not too significantly", which is why a
-   perfect-gas M = 10 CFD run can legitimately be compared to this fit and a
-   M = 10 *flight* standoff cannot.
+   numbers greater than about 8 and then not too significantly" — which puts
+   this benchmark's M = 6 safely below where he expects them to matter at all,
+   so the perfect-gas comparison is clean here, and a perfect-gas *flight*
+   standoff at M = 6 still would not be.
    `Δ/R` from this benchmark must not be used as a re-entry standoff prediction.
    That is rung 3.2 (Lobb, Nonaka, Hornung/Wen) and needs a reacting EOS this
    repo does not have.
@@ -645,16 +745,28 @@ Stated plainly, worst first.
    cells. This is exactly why the four-grid study and the Richardson limit are
    not optional decoration here — the finest-grid value alone would be
    discretisation-dominated.
-5. **The carbuncle gate upstream of this rung is open.** The diagnostics above
-   detect and report contamination; they do not cure it. Any `WITHHELD` Mach
-   point is a statement that this repo cannot yet measure a clean hypersonic bow
-   shock at that condition, and the fix belongs in rung 0.5, not here.
+5. **The gate below this rung records a FAIL for the scheme used here.**
+   `examples/bench_carbuncle` measures HLLC 1st-order carbuncling on a
+   hypersonic cylinder from 40 cells/D upward at `M ≥ 10` (`P` = 3.24 and 4.02
+   cells against a 1.0-cell band), and getting *worse* with refinement — see
+   [Carbuncle](#carbuncle--the-gate-below-this-one-and-what-it-measured). Three
+   of this ladder's four rungs are at or above that resolution, at a lower Mach
+   number where the failure is milder but not excluded. The diagnostics here
+   detect and report contamination; they do not cure it. A `WITHHELD` verdict is
+   a statement that this repo cannot yet measure a clean hypersonic bow shock at
+   that condition, and the fix belongs in rung 0.5, not here.
    The roughness threshold is now derived from a measured floor rather than
    estimated (see
    [The roughness threshold is measured, not estimated](#the-roughness-threshold-is-measured-not-estimated)),
    which makes a real carbuncle separable from a marginal grid — but it is still
-   a *detector*, and a detector with a 5× margin will not see a carbuncle that
-   is only 2–3× the locator floor.
+   a *detector*, and the measured margin is thin. At `R/Δx = 20` the solution's
+   own roughness is already **3.61×** the measured locator floor against a flag
+   set at `5×`: a factor of **1.4**. A weak carbuncle at that resolution,
+   producing only 2–3× the floor, would **not** be separated from the structure
+   that is already there. Raising the margin would blind the detector further;
+   lowering it would flag clean cases. The honest statement is that this detector
+   resolves a strong carbuncle and not a weak one, and closing rung 0.5 is the
+   fix, not tuning this number.
 6. **The measured floor rests on one modelling step.** Steps 1–4 of the
    derivation use the real locator, the real search window and the real
    per-row `ρ_pre`, `ρ_post` and thickness — but the synthetic front's *shape*
@@ -690,22 +802,28 @@ Stated plainly, worst first.
    cylinder base, where the near wake is subsonic; nothing in this benchmark
    measures the wake, and the forebody is supersonic so it cannot be fed from
    there, but the base region in the committed fields is not a result.
-10. **At M = 8 and M = 10 the shock-*shape* comparison leaves the figure Billig
-    drew.** His cylinder shape plot (Fig. 2) covers M = 1.8, 2.7, 4 and 6 only.
-    The standoff fit's supporting data reach M = 12.3, so the Δ/R gate is inside
-    the envelope at every sweep Mach number, but the station-by-station shape
-    residuals at M = 8 and 10 are compared against an extrapolation of Eqs. (1)
-    and (5) beyond where the author plotted them. Those two rows are labelled in
-    the shape table and must not be cited as "matches Billig's measured shape".
+10. **Half of Billig's note is untested here — the half that is actually his.**
+    Eq. (3), the standoff fit this benchmark gates against, is Ambrosio &
+    Wortman's, reprinted by Billig. Billig's *own* contributions are the shape
+    hyperbola Eq. (1) and the vertex-curvature fits Eqs. (4)–(5), and **none of
+    them is exercised**: the shape comparison was cut (see
+    [What was cut](#what-was-cut-and-why-it-is-the-next-rung)) and Eq. (5) is not
+    even implemented. So "agrees with Billig" would be the wrong sentence for a
+    `PASS` here in two separate ways — wrong author, and wrong half of the
+    paper. The right sentence is "agrees with the Ambrosio–Wortman standoff fit
+    as reprinted by Billig".
 11. **Two dimensions only, and one body shape.** This is a cylinder (planar) case.
     The sphere (axisymmetric) half of Billig's note is not exercised at all, and
     this repo has no axisymmetric solver path.
 12. **Inviscid, so nothing here tests wall heat flux or skin friction** — the
     quantities that actually matter for a heat shield. That is rung 2 (Fay–Riddell,
     Wieting) and is untouched by this benchmark.
-13. **One freestream state.** `p∞`/`T∞` are fixed; only the Mach number varies.
-    The correlation is a function of Mach number alone, so this is consistent, but
-    it means nothing here tests Reynolds- or temperature-dependent behaviour.
+13. **One freestream state, and now one Mach number too.** `p∞ = 1000 Pa`,
+    `T∞ = 250 K` and `M∞ = 6` are all fixed, so nothing here varies *anything*
+    about the flow condition. The correlation is a function of Mach number alone,
+    so a single state is consistent with it, but it means nothing here tests
+    Reynolds- or temperature-dependent behaviour, and (see item 0) nothing tests
+    the Mach dependence either.
 
 ## License
 
