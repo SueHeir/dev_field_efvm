@@ -157,6 +157,23 @@ Every band below was committed in `config.toml` in
 `bench_vortex_order: pre-register the three bands, with the Yee1999 constants`,
 **before** any result existed. Nothing here was widened afterwards.
 
+That is **checkable, not asserted**, and the check is one command. Commit
+`8078063` is the one that added `config.toml`, before any case had been run;
+every band, the CFL, the ladder and both tolerances are byte-identical to it
+today:
+
+```bash
+diff <(git show 8078063:examples/bench_vortex_order/config.toml \
+         | grep -E "band|cfl|rel_tol|crossings|levels|ratio|residual") \
+     <(grep -E "band|cfl|rel_tol|crossings|levels|ratio|residual" \
+         examples/bench_vortex_order/config.toml)
+# -> no output, exit 0, re-run 2026-12-05
+```
+
+So "no band was widened" is not a promise about intent; it is a diff that is
+empty, across every commit on this branch including two merges of `main` and
+three re-runs of the whole matrix.
+
 **Gate 1.**
 - 1st-order (piecewise-constant Godunov) fitted order ∈ **[0.80, 1.25]**, for
   each of L1(ρ), L2(ρ), L1(s), L2(s).
@@ -692,7 +709,72 @@ Membership, references and bands for the whole set are declared in
 [`examples/VALIDATION.md`](../VALIDATION.md) and
 [`examples/VERIFICATION.md`](../VERIFICATION.md) are the indexes.
 
-## 7. How this benchmark reaches the generated index
+## 7. Re-verification across two merges of `main`, and what is red on `main`
+
+This branch was parked while `main` advanced, and the gates were re-run rather
+than re-asserted. Three trees are involved, and the distinction matters when
+reading a number:
+
+| tree | what it is | how far `main` had moved |
+|---|---|---|
+| **A** | the tree the committed numbers were first measured on | — |
+| **B** | A + merge of `origin/main` @ `8b1269a` | **142 commits** |
+| **C** | B + merge of `origin/main` @ `28a4242` | **23 more**, including `crates/cfd_boundary/src/lib.rs` +228/−41 ("Unblock periodic MPI in cfd_boundary"), which is the Periodic boundary gates 1 and 2 run on |
+
+### What the re-runs found
+
+**A → B moved no digit of any gate.** Every case was re-run on B and compared
+field by field against A:
+
+* `ranks_np1/2/4/8.csv` — **byte-identical**, so gate 3's answer, including the
+  MUSCL rank-dependence and the exact IEEE-754 patterns, is unchanged across
+  142 commits.
+* the four completed long-time histories (`first-hllc` and `muscl-mc-hllc` at
+  64² and 128², 50 crossings each) — **byte-identical**.
+* the 0.1-crossing diagnostic ladder — same numbers to all 17 significant
+  figures; the only textual difference is the `band` field, which the binary
+  now writes as `0.8..1.25` instead of `[0.8,1.25]` (the comma inside a CSV
+  field was a bug this branch fixed, and the committed CSVs predate the fix).
+* regenerating the three committed figures from the re-run CSVs leaves all
+  three PNGs **byte-identical**.
+
+**B → C is argued from the code and then measured.** The `cfd_boundary` rewrite
+changes two things, and neither can reach this benchmark: the wrap routine's
+guard became `dims[axis] == 0 || wrapped_by_halo.axis(axis)`, which on an
+undecomposed mesh still takes the `dims[axis] == 0` branch it always took; and
+the validation that used to reject *any* periodic BC on a non-serial mesh now
+returns `Ok` early for a serial one and otherwise rejects only axes the halo
+plan does not wrap. Gates 1 and 2 are serial, and gate 3 uses transmissive
+sides, so neither path changes. That is an argument about someone else's 228-line
+diff, so it is also measured; see the table in §4.
+
+### The CI gates, re-run on C
+
+Raw queue output for all five jobs is committed at
+[`results/log/post_merge3_ci_gates.log`](results/log/post_merge3_ci_gates.log).
+
+| gate | result on C | whose |
+|---|---|---|
+| `cargo build --locked --workspace --all-targets`, plus both MPI binaries | **pass** (job 8142) | — |
+| `cargo test --release --workspace` (mini-2, `aarch64-apple-darwin`) | **pass**, 215 passed / 0 failed / 3 ignored over 56 test binaries | — |
+| `cargo +1.96.1 clippy --locked --bin bench_vortex_order --features mpi_uniform -- -D warnings …` | **pass** (job 8149) — this benchmark's own code is clean under the repo's pinned gate | — |
+| `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …` (CI's exact command) | **FAILS** (job 8141) | **`main`'s.** `error: unused import: FvMesh` at `crates/cfd_boundary/src/lib.rs:683`, in a plain `#[cfg(test)] mod tests` of a crate with no features, so `--all-targets` always reaches it. That file is byte-identical here to `origin/main`. Excluding only that crate (job 8148) then fails on `examples/bench_oblique_shock/main.rs:1191` `unnecessary_cast`, ×2 — also byte-identical to `origin/main` |
+| `python3 -I tools/registry.py check` (CI's exact command) | **FAILS** | **`main`'s**, four independent ways — see §8 |
+
+So two CI gates are red on `origin/main` today, by five findings in four other
+benchmarks, none of them this branch's and none of them fixable here without
+asserting results this branch did not run. They are reported as follow-ups.
+
+One thing that *was* this branch's, and is fixed: the second merge produced a
+**duplicate `mpi_uniform` key** in the root `Cargo.toml`, because this branch
+and `main` each invented a feature of that name while the branch was parked.
+`cargo` refused to parse the manifest at all — every command exited 101 in under
+a second — so nothing could have built. The two lists are reconciled as their
+union minus `dep:grass_mpi`; the manifest carries the whole argument next to the
+feature, including why the two branches' choices about `grass_mpi`'s optionality
+are not independently composable.
+
+## 8. How this benchmark reaches the generated index
 
 `examples/VALIDATION.md` is no longer hand-written. It is generated by
 [`tools/registry.py`](../../tools/registry.py) from a `bench.toml` fragment in
