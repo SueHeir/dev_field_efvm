@@ -4,7 +4,7 @@ bench_stokes_first — old against new, every digit that moves
 old: /home/suehr/projects/worktrees/fleet-cfd-efvm-stokes-first-rerun-and-restamp/examples/bench_stokes_first/out/prev_824bd57
 new: /home/suehr/projects/worktrees/fleet-cfd-efvm-stokes-first-rerun-and-restamp/examples/bench_stokes_first/out/json
   old produced at 824bd57, crates oid 88a29c8238
-  new produced at a134f84, crates oid 8d5a8e13eb
+  new produced at 14d8927, crates oid 4a05c60de6
 
 --- 1. value census, per case record (round-off threshold 1e-12 relative) ---
 record                    values  differ  round-off  material  worst
@@ -28,37 +28,37 @@ TOTAL                      10457       0          0         0
 --- 3. provenance / non-physics fields that moved ---
   profile_ny128.json       host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   profile_ny128.json       target               None -> 'aarch64-apple-darwin'
-  profile_ny128.json       wall_seconds         2.183 -> 2.261
+  profile_ny128.json       wall_seconds         2.183 -> 2.568
   profile_ny256.json       host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   profile_ny256.json       target               None -> 'aarch64-apple-darwin'
-  profile_ny256.json       wall_seconds         11.141 -> 11.837
+  profile_ny256.json       wall_seconds         11.141 -> 13.807
   profile_ny512.json       host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   profile_ny512.json       target               None -> 'aarch64-apple-darwin'
-  profile_ny512.json       wall_seconds         67.411 -> 70.529
+  profile_ny512.json       wall_seconds         67.411 -> 83.884
   profile_ny64.json        host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   profile_ny64.json        target               None -> 'aarch64-apple-darwin'
-  profile_ny64.json        wall_seconds         0.485 -> 0.492
+  profile_ny64.json        wall_seconds         0.485 -> 0.634
   thickness_ny512.json     host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   thickness_ny512.json     target               None -> 'aarch64-apple-darwin'
-  thickness_ny512.json     wall_seconds         67.393 -> 70.208
+  thickness_ny512.json     wall_seconds         67.393 -> 84.298
   time_ny16_k00060.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   time_ny16_k00060.json    target               None -> 'aarch64-apple-darwin'
-  time_ny16_k00060.json    wall_seconds         0.043 -> 0.08
+  time_ny16_k00060.json    wall_seconds         0.043 -> 0.033
   time_ny16_k00120.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   time_ny16_k00120.json    target               None -> 'aarch64-apple-darwin'
-  time_ny16_k00120.json    wall_seconds         0.055 -> 0.062
+  time_ny16_k00120.json    wall_seconds         0.055 -> 0.11
   time_ny16_k00240.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   time_ny16_k00240.json    target               None -> 'aarch64-apple-darwin'
-  time_ny16_k00240.json    wall_seconds         0.069 -> 0.123
+  time_ny16_k00240.json    wall_seconds         0.069 -> 0.094
   time_ny16_k00480.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   time_ny16_k00480.json    target               None -> 'aarch64-apple-darwin'
-  time_ny16_k00480.json    wall_seconds         0.132 -> 0.171
+  time_ny16_k00480.json    wall_seconds         0.132 -> 0.176
   time_ny16_k00960.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   time_ny16_k00960.json    target               None -> 'aarch64-apple-darwin'
-  time_ny16_k00960.json    wall_seconds         0.238 -> 0.261
+  time_ny16_k00960.json    wall_seconds         0.238 -> 0.323
   time_ny16_k01920.json    host                 'Elizabeths-Mac-Mini' -> 'Elizabeths-Mac-Mini-2'
   time_ny16_k01920.json    target               None -> 'aarch64-apple-darwin'
-  time_ny16_k01920.json    wall_seconds         0.46 -> 0.526
+  time_ny16_k01920.json    wall_seconds         0.46 -> 0.565
 
 --- 4. gated verdicts, both record sets scored by today's sweep.py ---
 quantity                                                  old            new

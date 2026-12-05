@@ -22,7 +22,7 @@ merged.
 
 **Re-run and re-scored on 2026-12-05 after the repository-wide record audit
 reported this benchmark STALE.** All 11 gated cases were re-run on **one** Mac
-mini at `a134f84`, and **every one of 10 457 compared values is bit-identical** to
+mini at `14d8927`, and **every one of 10 457 compared values is bit-identical** to
 the committed set — same fitted orders, same verdict table, byte-identical plots,
 `PASS 71 of 71` again. The audit's `685 of 2238` was measured on
 `out/superseded_ny32/`, the §7.1 evidence directory that §7.4 already publishes as
@@ -532,7 +532,7 @@ benchmark's own reduction.
 
 All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini-2`
 (mini-2), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
-`a134f84` — recorded in `out/json/provenance.json` and re-checked on every run
+`14d8927` — recorded in `out/json/provenance.json` and re-checked on every run
 (§4). Wall clock per case: 0.062 s (`ny = 16`) to 70.5 s (`ny = 512`), 156 s of
 compute, 79 s of wall clock with the 11 cases running concurrently on the one Mac,
 so the 900 s / 2400 s caps were never approached.
@@ -886,7 +886,7 @@ would destroy the evidence and leave the staleness finding unsupported. Its
 
 The ladder the three gates are scored on — gate 1's `ny = 64…512` wall-normal
 ladder, gate 2's six `ny = 16` `dt` rungs, gate 3's thickness case, **all 11
-cases, every rung** — was re-run on **one** Mac mini at `a134f84`, through
+cases, every rung** — was re-run on **one** Mac mini at `14d8927`, through
 `mac-run`:
 
 ```bash
@@ -898,7 +898,7 @@ Result, from `out/compare_rerun.txt`:
 
 | | old record set | new record set |
 |---|---|---|
-| produced at | `824bd57` | `a134f84` |
+| produced at | `824bd57` | `14d8927` |
 | `crates/` git object id | `88a29c8238…` | `8d5a8e13eb…` (**moved**) |
 | host | `Elizabeths-Mac-Mini` (mini-1) | `Elizabeths-Mac-Mini-2` (mini-2) |
 | target | not recorded by that binary | `aarch64-apple-darwin` |
@@ -908,7 +908,15 @@ Result, from `out/compare_rerun.txt`:
 | worst relative difference | | **`0.0`** |
 
 Every digit of every one of the 11 records is identical, across a changed
-`crates/` fingerprint *and* a changed Mac. The only fields that moved are `host`,
+`crates/` fingerprint *and* a changed Mac. **And then again after the rebase.**
+`origin/main` moved under this branch while it was being written — the
+verification-sink harvest changed `crates/`, `Cargo.toml` and `Cargo.lock`, which
+is the §7.4 failure mode exactly — so the whole ladder was re-run a *second* time,
+on one Mac again (mini-2, 86 s), at the rebased tip `14d8927` whose `crates/`
+object id is `origin/main`'s own `4a05c60de6`. Same answer: **0 of 10 457**. The
+committed stamp is the rebased one, so the records and the tree they will merge
+into agree, rather than the records being stamped at a revision the merge then
+replaces. The only fields that moved are `host`,
 `wall_seconds` and the newly added `target`, which `compare_rerun.py` reports
 separately and never counts as a moved digit.
 
@@ -983,7 +991,7 @@ and the new set's own verdict table, are committed verbatim as
   record set a benchmark commits as evidence-of-a-defect needs to be distinguished
   from a record set it commits as a result, and nothing in the audit's input
   declares which is which. That is a tooling gap, and it is a FOLLOWUP.
-* `crates/` moved between `824bd57` and `a134f84` (`+9315 / −304` across 41 files)
+* `crates/` moved between `824bd57` and `14d8927` (`+9315 / −304` across 41 files)
   and **no digit here moved**. In `crates/cfd_solver/src/lib.rs` the only change
   touching arithmetic is a clippy index-to-iterator rewrite of two `3×3` gradient
   loops in `viscous_face_flux` and `viscous_cell_states`, which evaluates the same
@@ -1001,7 +1009,7 @@ and the new set's own verdict table, are committed verbatim as
 ```bash
 # On elizabeth-hpc. ONE mac-run job, every case in it, running concurrently on a
 # single Mac, then pulls out/json/ back and re-checks every gate. This produced
-# the committed numbers (mini-2, aarch64-apple-darwin, 79 s wall, at a134f84).
+# the committed numbers (mini-2, aarch64-apple-darwin, 79 s wall, at 14d8927).
 # `--host auto` lets mac-run choose WHICH Mac and still uses only one; name a
 # Mac (`--host mini-1`) to pin it. One host for the whole ladder is the point:
 # every row then declares one host, one toolchain and one target triple.

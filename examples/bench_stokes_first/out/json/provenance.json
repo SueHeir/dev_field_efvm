@@ -1,11 +1,11 @@
 {
-  "commit": "a134f840d72fa3d2e3dccec4447ccb14daca6aac",
-  "short": "a134f84",
+  "commit": "14d8927e066ee654739978a85517ddd9488c44ed",
+  "short": "14d8927",
   "dirty": false,
   "fingerprint": {
-    "crates": "8d5a8e13eb7ef50863b2895fa26e7d1a399f6b12",
-    "Cargo.lock": "16afdc00ee5cea0b9867c6f29610890eccbe74e0",
-    "Cargo.toml": "dc499377bd37958a8641ee05492ca2440ea3402c",
+    "crates": "4a05c60de6d6ca9a2d72f8348326f116f54e71f2",
+    "Cargo.lock": "6f77325da91fc13df44d676ec52e240958d37f6c",
+    "Cargo.toml": "9cd3a22ccb2b12c3b964d7dec76f4734b2811df3",
     "examples/bench_stokes_first/main.rs": "cb25bd9e91ff26c005c7b8af598f1b67bc7d488b",
     "examples/bench_stokes_first/common.rs": "36dedf4aafdbe114e1ffddcfafc296cccde7dffd"
   },

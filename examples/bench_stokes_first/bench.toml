@@ -121,7 +121,7 @@ file = "README.md"
 text = "aarch64-apple-darwin"
 [row.quote.rerun_commit]
 file = "README.md"
-text = "a134f84"
+text = "14d8927"
 [row.quote.rerun_diff]
 file = "README.md"
 text = "0 of 10 457"
