@@ -295,3 +295,70 @@ To finish it:
 Note that `cmp` only means anything **on `arm64`** for these three: see the
 cross-architecture section above, and weakness 11 in the README.
 
+
+## Re-verified after the MERGE with main @ b135a0e (2026-12-05)
+
+`main` moved **65 commits** while this branch was parked, and this time the
+integration was a *merge*, not a rebase. The three shared registry files
+(`examples/VALIDATION.md`, `validation/manifest.toml`, `validation/run.sh`) all
+conflicted; nothing under `examples/bench_mms_order/` did, and
+`crates/cfd_solver/src/lib.rs` auto-merged.
+
+**Why the numbers were not expected to move, at source level.** Everything
+`main` added to `crates/` in those 65 commits is *additive*: a new
+`cfd_riemann::AusmPlusUp` module behind two new `FluxPlugin`/`MusclPlugin`
+constructors, a new `cfd_diag::convergence` module, and tests. Nothing this
+benchmark's paths traverse — HLLC, MUSCL reconstruction, the viscous face flux,
+the conservative update, the source hook — was touched. Verified by reading
+`git diff <merge-base> origin/main -- crates/`, not assumed.
+
+**Measured anyway, on elizabeth-hpc `x86_64`, at the merge commit.**
+
+| check | result |
+|---|---|
+| `cargo build --release` of both drivers (one with `mpi_backend` + p4est) | **RC=0** |
+| `cargo test --release -p cfd_solver` + the bench's own tests | **49 passed, 0 failed, 1 ignored** |
+| `volumetric_source_adds_exactly_dt_times_s_in_one_step` | ok |
+| `volumetric_source_accumulates_exactly_every_step` | ok |
+| the 5 MMS source-derivation tests (FD check of every analytic derivative, Euler source vs flux divergence, NS source vs divergence-minus-viscous, realizability, convection/diffusion balance) | **5 passed, 0 failed** |
+| `clippy` at the pinned CI toolchain 1.96.1, `-D warnings`, for `cfd_solver` and `bench_mms_order` | **clean** |
+| `sweep.py --no-run` re-gate from the committed CSVs | every verdict reproduces; README and `results/gate.json` rewrite **byte-identically** |
+| `euler-muscl2-forest` np=1 / np=2 / np=4 vs committed | **BIT-IDENTICAL** (`cmp`), np=4 exits 1 as declared |
+| `euler-hllc1` vs committed | worst relative difference **3.603e-14**, 0 non-numeric mismatches |
+
+The forest ladders are bitwise because they were produced on `x86_64` in the
+first place; the uniform ladders were produced on `arm64` (the Mac minis), so
+for those the right comparison is observed order and verdict, not `cmp` — see
+weakness 11 in the README.
+
+**Recomputed orders and verdicts, committed vs this x86_64 re-run:**
+
+| | |
+|---|---|
+| checks compared | **108 of the 132** gated checks |
+| worst \|Δ observed order\| | **2.372e-10** (`euler-muscl2`, interior, `rho_v`, L∞) |
+| **verdict mismatches** | **0** |
+
+That 2.372e-10 independently reproduces the figure weakness 11 already quotes
+("every gated observed order moves by at most 2.4e-10"), measured here against
+bands no narrower than 0.55. `ns-hllc1` re-ran to **PASS**, at 0.984–1.000 with
+\|Δp\| ≤ 0.015 — the same numbers the headline quotes.
+
+### What this re-run does NOT cover
+
+`ns-muscl2` (24 of the 132 checks) is **NOT re-run here**: it is the most
+expensive ladder in the set (3894 steps on 65 536 cells, MUSCL + SSP-RK3 with
+the viscous flux), and it was still on its finest level when this agent's time
+budget ran out, on a box carrying a load average of ~20 from other agents. It
+is recorded as outstanding rather than quietly dropped. Its pre-merge
+reproduction is the `main @ 10ed87a` section above, where it came back
+**bit-identical**. To finish it:
+
+    cargo run --release -p dev_field_efvm --bin bench_mms_order -- \
+        --path ns-muscl2 --out-dir examples/bench_mms_order/results/repro
+
+then compare observed orders, not bytes (it was produced on `arm64`).
+
+The `repro/` CSVs themselves are not committed: they are reproducible by the
+command above, and the claim this section makes is the *comparison*, which is
+stated here in full.
