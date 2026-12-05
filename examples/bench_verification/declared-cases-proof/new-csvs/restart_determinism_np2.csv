@@ -1,0 +1,11 @@
+gate,case,metric,value,band,status
+restart_determinism,restart/checkpoint,owned_cells_compared,1.28000000000000000e2,,DIAGNOSTIC
+restart_determinism,restart/checkpoint,comparison_nonvacuous,1.28000000000000000e2,,PASS
+restart_determinism,restart/checkpoint,ranks_with_solver_state_mismatch,0.00000000000000000e0,,PASS
+restart_determinism,restart/checkpoint,cells_not_bitwise_identical,0.00000000000000000e0,,PASS
+restart_determinism,ranks/fixed-problem,ranks,2.00000000000000000e0,,DIAGNOSTIC
+restart_determinism,ranks/fixed-problem,digest_lo,2.13980012860000000e10,,DIAGNOSTIC
+restart_determinism,ranks/fixed-problem,digest_hi,2.10999358070000000e10,,DIAGNOSTIC
+restart_determinism,ranks/fixed-problem,digest_nonvacuous,2.13980012860000000e10,,PASS
+restart_determinism,ranks/fixed-problem,digest_matches_reference,0.00000000000000000e0,,PASS
+restart_determinism,(declared-cases),declared_cases_present,2.00000000000000000e0,,PASS

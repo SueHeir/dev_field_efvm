@@ -113,7 +113,15 @@ fn main() {
             digest.0 - rd::FIXED_DIGEST_REF.0,
         );
 
-        res.finish(&out)
+        let ok = res.finish(&out);
+        // One CSV per rank count, so a later run cannot clobber an earlier
+        // one's evidence. Same convention as `bench_verification`'s MPI gates:
+        // `Results::finish` writes `<gate>.csv` and the caller renames it.
+        let _ = std::fs::rename(
+            out.join("restart_determinism.csv"),
+            out.join(format!("restart_determinism_np{size}.csv")),
+        );
+        ok
     } else {
         restart.ok() && rank_ok && digest.0 > 0.0 && digest.1 > 0.0
     };

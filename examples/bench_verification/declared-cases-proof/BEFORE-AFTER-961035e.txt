@@ -1,0 +1,97 @@
+
+==============================================================================
+1. Gates that already reported through cfd_verify: CSV identical apart
+   from the single coverage row, at full {:.17e} precision
+==============================================================================
+  IDENTICAL  results_default/conservation.csv  (61 lines)  + 1 coverage row
+               added: conservation,(declared-cases),declared_cases_present,6.00000000000000000e0,,PASS
+  IDENTICAL  results_default/conservation_negative_control.csv  (2 lines)  + 1 coverage row
+               added: conservation_negative_control,(declared-cases),declared_cases_present,1.00000000000000000e0,,PASS
+  IDENTICAL  results_default/freestream_uniform.csv  (19 lines)  + 1 coverage row
+               added: freestream_uniform,(declared-cases),declared_cases_present,6.00000000000000000e0,,PASS
+  IDENTICAL  results/freestream_amr_np1.csv  (34 lines)  + 1 coverage row
+               added: freestream_amr,(declared-cases),declared_cases_present,5.00000000000000000e0,,PASS
+  IDENTICAL  results/freestream_amr_np2.csv  (34 lines)  + 1 coverage row
+               added: freestream_amr,(declared-cases),declared_cases_present,5.00000000000000000e0,,PASS
+  IDENTICAL  results/freestream_amr_np4.csv  (34 lines)  + 1 coverage row
+               added: freestream_amr,(declared-cases),declared_cases_present,5.00000000000000000e0,,PASS
+  IDENTICAL  results/vortex_np1_rank0.csv  (4097 lines)  (no coverage row)
+  IDENTICAL  results/vortex_np2_rank0.csv  (2049 lines)  (no coverage row)
+  IDENTICAL  results/vortex_np2_rank1.csv  (2049 lines)  (no coverage row)
+  IDENTICAL  results/vortex_np4_rank0.csv  (1025 lines)  (no coverage row)
+  IDENTICAL  results/vortex_np4_rank1.csv  (1025 lines)  (no coverage row)
+  IDENTICAL  results/vortex_np4_rank2.csv  (1025 lines)  (no coverage row)
+  IDENTICAL  results/vortex_np4_rank3.csv  (1025 lines)  (no coverage row)
+  IDENTICAL  results/vortex_ranks_np1.csv  (7 lines)  + 1 coverage row
+               added: vortex_ranks,(declared-cases),declared_cases_present,1.00000000000000000e0,,PASS
+  IDENTICAL  results/vortex_ranks_np2.csv  (7 lines)  + 1 coverage row
+               added: vortex_ranks,(declared-cases),declared_cases_present,1.00000000000000000e0,,PASS
+  IDENTICAL  results/vortex_ranks_np4.csv  (7 lines)  + 1 coverage row
+               added: vortex_ranks,(declared-cases),declared_cases_present,1.00000000000000000e0,,PASS
+  IDENTICAL  results/vortex_summary_np1.csv  (2 lines)  (no coverage row)
+  IDENTICAL  results/vortex_summary_np2.csv  (2 lines)  (no coverage row)
+  IDENTICAL  results/vortex_summary_np4.csv  (2 lines)  (no coverage row)
+  -> 19 CSVs compared
+
+==============================================================================
+2. Gates converted from hand-printed booleans: same numbers, same verdict.
+   `before` is parsed out of the transcript (there was no CSV); `after` is
+   read from the CSV, which carries the full {:.17e} value.
+==============================================================================
+
+  -- p4est_multirank --
+     np  quantity                           before (transcript)    after (CSV)                verdict 
+      1  ghost_cells_exchanged              0                      0.00000000000000000e0      SAME    
+      1  cells_off_uniform                  PASS                   0.00000000000000000e0      SAME    
+      1  mass_rel_drift                     PASS                   8.88178419700125232e-16    SAME    
+      1  cross_rank_cf_faces                0                      0.00000000000000000e0      SAME    
+      1  closure_residual                   PASS                   0.00000000000000000e0      SAME    
+      2  ghost_cells_exchanged              40                     4.00000000000000000e1      SAME    
+      2  cells_off_uniform                  PASS                   0.00000000000000000e0      SAME    
+      2  mass_rel_drift                     PASS                   0.00000000000000000e0      SAME    
+      2  cross_rank_cf_faces                64                     6.40000000000000000e1      SAME    
+      2  closure_residual                   PASS                   0.00000000000000000e0      SAME    
+      4  ghost_cells_exchanged              88                     8.80000000000000000e1      SAME    
+      4  cells_off_uniform                  PASS                   0.00000000000000000e0      SAME    
+      4  mass_rel_drift                     PASS                   2.22044604925031308e-16    SAME    
+      4  cross_rank_cf_faces                128                    1.28000000000000000e2      SAME    
+      4  closure_residual                   PASS                   0.00000000000000000e0      SAME    
+
+  -- restart_determinism --
+     np  quantity                           before (transcript)    after (CSV)                verdict 
+      1  cells_not_bitwise_identical        PASS                   0.00000000000000000e0      SAME    
+      1  digest_lo                          21398001286            2.13980012860000000e10     SAME    
+      1  digest_hi                          21099935807            2.10999358070000000e10     SAME    
+      1  digest_matches_reference           PASS                   0.00000000000000000e0      SAME    
+      2  cells_not_bitwise_identical        PASS                   0.00000000000000000e0      SAME    
+      2  digest_lo                          21398001286            2.13980012860000000e10     SAME    
+      2  digest_hi                          21099935807            2.10999358070000000e10     SAME    
+      2  digest_matches_reference           PASS                   0.00000000000000000e0      SAME    
+
+==============================================================================
+3. Process exit codes — the only verdict a caller ever consumed
+==============================================================================
+  IDENTICAL  exitcodes_default.txt
+               build_default rc=0
+               freestream-uniform rc=0
+               conservation rc=0
+               conservation-control rc=0
+  IDENTICAL  exitcodes.txt
+               build_mpi rc=0
+               freestream_amr_np1 rc=0
+               freestream_amr_np2 rc=0
+               freestream_amr_np4 rc=0
+               vortex_ranks_np1 rc=0
+               vortex_ranks_np2 rc=0
+               vortex_ranks_np4 rc=0
+               p4est_multirank_np1 rc=0
+               p4est_multirank_np2 rc=0
+               p4est_multirank_np4 rc=0
+               restart_determinism_np1 rc=0
+               restart_determinism_np2 rc=0
+
+==============================================================================
+RESULT: every measurement and every exit code identical; the only addition is
+        one coverage row per declaring gate, listed above
+==============================================================================
+comparator rc=0

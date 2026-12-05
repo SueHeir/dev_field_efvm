@@ -1,0 +1,11 @@
+gate,case,metric,value,band,status
+p4est_multirank,uniform/partitioned,ghost_cells_exchanged,8.80000000000000000e1,,DIAGNOSTIC
+p4est_multirank,uniform/partitioned,ghost_exchange_nonvacuous,8.80000000000000000e1,,PASS
+p4est_multirank,uniform/partitioned,cells_off_uniform,0.00000000000000000e0,,PASS
+p4est_multirank,mass/slipwall-box,initial_mass,1.25000000000000000e-1,,DIAGNOSTIC
+p4est_multirank,mass/slipwall-box,mass_rel_drift,2.22044604925031308e-16,1.00000000000000004e-10,PASS
+p4est_multirank,seam/checkerboard,cross_rank_cf_faces,1.28000000000000000e2,,DIAGNOSTIC
+p4est_multirank,seam/checkerboard,cross_rank_cf_nonvacuous,1.28000000000000000e2,,PASS
+p4est_multirank,seam/checkerboard,closure_residual,0.00000000000000000e0,1.00000000000000006e-9,PASS
+p4est_multirank,seam/checkerboard,cells_off_uniform,0.00000000000000000e0,,PASS
+p4est_multirank,(declared-cases),declared_cases_present,3.00000000000000000e0,,PASS

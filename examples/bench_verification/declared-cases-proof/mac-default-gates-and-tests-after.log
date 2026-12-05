@@ -1,0 +1,137 @@
+[mac-run] host=mini-2 slot=3/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases
+[mac-run] synced worktree in 0s
+MACHOST=Elizabeths-Mac-Mini-2 ARCH=arm64
+rustc 1.100.1 (20ddd0171 2026-11-25)
+EXITCODE workspace_test = 0
+61
+test tests::a_renamed_case_trips_both_halves ... ok
+test tests::declaring_a_case_twice_declares_it_once ... ok
+test tests::a_complete_declared_matrix_passes ... ok
+test tests::a_declared_case_with_only_note_rows_is_still_missing ... ok
+test tests::an_undeclared_case_is_reported_rather_than_silently_accepted ... ok
+test tests::a_matrix_missing_one_declared_case_fails_at_finish_and_names_it ... ok
+test tests::a_declared_gate_that_ran_no_cases_names_all_of_them ... ok
+test tests::the_coverage_case_name_cannot_be_declared - should panic ... ok
+test tests::a_gate_that_declares_nothing_keeps_todays_behaviour_exactly ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.47s
+EXITCODE build = 0
+=== GATE freestream-uniform ===
+── Gate 1a: free-stream preservation, uniform FIELD mesh ──
+   32x32x8 cubic cells, h = 1/32, oblique U = (103, 71, 37) m/s, 1000 SSP-RK3 steps, CFL 0.4
+  hllc/periodic                      steps_completed            1.0000e3  precondition  PASS
+  hllc/periodic                      final_time                1.0147e-2  (diagnostic)
+  hllc/periodic                      max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/periodic                   steps_completed            1.0000e3  precondition  PASS
+  rusanov/periodic                   final_time                1.0147e-2  (diagnostic)
+  rusanov/periodic                   max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  muscl-hllc-minmod/periodic         steps_completed            1.0000e3  precondition  PASS
+  muscl-hllc-minmod/periodic         final_time                1.0147e-2  (diagnostic)
+  muscl-hllc-minmod/periodic         max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  muscl-hllc-mc/periodic             steps_completed            1.0000e3  precondition  PASS
+  muscl-hllc-mc/periodic             final_time                1.0147e-2  (diagnostic)
+  muscl-hllc-mc/periodic             max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  hllc/transmissive                  steps_completed            1.0000e3  precondition  PASS
+  hllc/transmissive                  final_time                1.0147e-2  (diagnostic)
+  hllc/transmissive                  max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  muscl-hllc-minmod/transmissive     steps_completed            1.0000e3  precondition  PASS
+  muscl-hllc-minmod/transmissive     final_time                1.0147e-2  (diagnostic)
+  muscl-hllc-minmod/transmissive     max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  (declared-cases)                   declared_cases_present     6.0000e0  precondition  PASS
+
+freestream_uniform: 13/13 checks passed  -> PASS
+wrote mac-proof-out/freestream_uniform.csv
+EXITCODE freestream-uniform = 0
+=== GATE conservation ===
+── Gate 2: discrete conservation in a closed box ──
+   32x32x8 cubic cells, h = 1/32, off-centre smooth pressure blob (4x p, 3x rho), 1000 SSP-RK3 steps, CFL 0.4
+   slip-wall box: mass + energy are gated (zero wall flux); momentum is a
+   DIAGNOSTIC because the walls exert a real pressure impulse. The periodic
+   box gates all five components, momentum included.
+  hllc/slipwall                      min_density_positive       1.1907e0  precondition  PASS
+  hllc/slipwall                      steps_completed            1.0000e3  precondition  PASS
+  hllc/slipwall                      initial_rho_spread         1.8509e0  precondition  PASS
+  hllc/slipwall                      dynamics_nonvacuous       1.0677e-1  precondition  PASS
+  hllc/slipwall                      final_time                1.1159e-2  (diagnostic)
+  hllc/slipwall                      mass                     1.9933e-13  <=  1.0e-11   PASS
+  hllc/slipwall                      momentum_x                6.0222e-3  (diagnostic)
+  hllc/slipwall                      momentum_y                2.7837e-3  (diagnostic)
+  hllc/slipwall                      momentum_z               1.6011e-18  (diagnostic)
+  hllc/slipwall                      energy                   6.1124e-14  <=  1.0e-11   PASS
+  hllc/periodic                      min_density_positive       1.1954e0  precondition  PASS
+  hllc/periodic                      steps_completed            1.0000e3  precondition  PASS
+  hllc/periodic                      initial_rho_spread         1.8509e0  precondition  PASS
+  hllc/periodic                      dynamics_nonvacuous       9.0434e-2  precondition  PASS
+  hllc/periodic                      final_time                1.1281e-2  (diagnostic)
+  hllc/periodic                      mass                     1.9950e-13  <=  1.0e-11   PASS
+  hllc/periodic                      momentum_x               9.4225e-19  <=  1.0e-11   PASS
+  hllc/periodic                      momentum_y               7.2236e-19  <=  1.0e-11   PASS
+  hllc/periodic                      momentum_z               7.5028e-22  <=  1.0e-11   PASS
+  hllc/periodic                      energy                   6.3688e-14  <=  1.0e-11   PASS
+  rusanov/slipwall                   min_density_positive       1.2265e0  precondition  PASS
+  rusanov/slipwall                   steps_completed            1.0000e3  precondition  PASS
+  rusanov/slipwall                   initial_rho_spread         1.8509e0  precondition  PASS
+  rusanov/slipwall                   dynamics_nonvacuous       5.3726e-2  precondition  PASS
+  rusanov/slipwall                   final_time                1.1618e-2  (diagnostic)
+  rusanov/slipwall                   mass                     1.9129e-13  <=  1.0e-11   PASS
+  rusanov/slipwall                   momentum_x                7.7473e-4  (diagnostic)
+  rusanov/slipwall                   momentum_y                3.0597e-4  (diagnostic)
+  rusanov/slipwall                   momentum_z               1.2030e-18  (diagnostic)
+  rusanov/slipwall                   energy                   4.8301e-14  <=  1.0e-11   PASS
+  rusanov/periodic                   min_density_positive       1.2566e0  precondition  PASS
+  rusanov/periodic                   steps_completed            1.0000e3  precondition  PASS
+  rusanov/periodic                   initial_rho_spread         1.8509e0  precondition  PASS
+  rusanov/periodic                   dynamics_nonvacuous       2.1763e-2  precondition  PASS
+  rusanov/periodic                   final_time                1.1689e-2  (diagnostic)
+  rusanov/periodic                   mass                     2.1103e-13  <=  1.0e-11   PASS
+  rusanov/periodic                   momentum_x               1.8760e-18  <=  1.0e-11   PASS
+  rusanov/periodic                   momentum_y               1.5226e-18  <=  1.0e-11   PASS
+  rusanov/periodic                   momentum_z               1.6357e-18  <=  1.0e-11   PASS
+  rusanov/periodic                   energy                   6.3047e-14  <=  1.0e-11   PASS
+  muscl-hllc-minmod/slipwall         min_density_positive       1.1362e0  precondition  PASS
+  muscl-hllc-minmod/slipwall         steps_completed            1.0000e3  precondition  PASS
+  muscl-hllc-minmod/slipwall         initial_rho_spread         1.8509e0  precondition  PASS
+  muscl-hllc-minmod/slipwall         dynamics_nonvacuous       2.1769e-1  precondition  PASS
+  muscl-hllc-minmod/slipwall         final_time                1.0794e-2  (diagnostic)
+  muscl-hllc-minmod/slipwall         mass                     1.9356e-13  <=  1.0e-11   PASS
+  muscl-hllc-minmod/slipwall         momentum_x                6.6784e-3  (diagnostic)
+  muscl-hllc-minmod/slipwall         momentum_y                2.9266e-3  (diagnostic)
+  muscl-hllc-minmod/slipwall         momentum_z               2.7872e-18  (diagnostic)
+  muscl-hllc-minmod/slipwall         energy                   5.0865e-14  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         min_density_positive       1.1441e0  precondition  PASS
+  muscl-hllc-minmod/periodic         steps_completed            1.0000e3  precondition  PASS
+  muscl-hllc-minmod/periodic         initial_rho_spread         1.8509e0  precondition  PASS
+  muscl-hllc-minmod/periodic         dynamics_nonvacuous       2.7565e-1  precondition  PASS
+  muscl-hllc-minmod/periodic         final_time                1.0954e-2  (diagnostic)
+  muscl-hllc-minmod/periodic         mass                     1.9950e-13  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         momentum_x               4.3551e-17  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         momentum_y               4.8228e-19  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         momentum_z               1.4046e-18  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         energy                   5.8132e-14  <=  1.0e-11   PASS
+  (declared-cases)                   declared_cases_present     6.0000e0  precondition  PASS
+
+conservation: 46/46 checks passed  -> PASS
+wrote mac-proof-out/conservation.csv
+EXITCODE conservation = 0
+=== GATE conservation-control ===
+── Gate 2 negative control: a 1e-13/step mass leak must FAIL ──
+  hllc/slipwall+leak                 mass                     9.9725e-11  <=  1.0e-11   FAIL
+  negative control: band tripped as required -> control PASS
+  (declared-cases)                   declared_cases_present     1.0000e0  precondition  PASS
+
+conservation_negative_control: 1/2 checks passed  -> FAIL
+wrote mac-proof-out/conservation_negative_control.csv
+EXITCODE conservation-control = 0
+=== mpi_backend build attempt (Macs have no p4est) ===
+EXITCODE mpi_build = 0
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases/crates/cfd_steady)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases/crates/test_cfd)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.76s
+[mac-run] exit=0 host=mini-2 wall=72s
+mac-run rc=0

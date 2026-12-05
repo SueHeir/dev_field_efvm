@@ -131,7 +131,15 @@ fn main() {
             seam.drift,
         );
 
-        res.finish(&out)
+        let ok = res.finish(&out);
+        // One CSV per rank count, so a later run cannot clobber an earlier
+        // one's evidence. Same convention as `bench_verification`'s MPI gates:
+        // `Results::finish` writes `<gate>.csv` and the caller renames it.
+        let _ = std::fs::rename(
+            out.join("p4est_multirank.csv"),
+            out.join(format!("p4est_multirank_np{size}.csv")),
+        );
+        ok
     } else {
         uni.ok(size) && mass.ok() && seam.ok(size)
     };

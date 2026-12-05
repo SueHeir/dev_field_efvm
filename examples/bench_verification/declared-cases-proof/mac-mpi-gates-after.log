@@ -1,0 +1,273 @@
+[mac-run] host=mini-2 slot=2/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases
+[mac-run] synced worktree in 0s
+MACHOST=Elizabeths-Mac-Mini-2 ARCH=arm64
+rustc 1.100.1 (20ddd0171 2026-11-25)
+EXITCODE mpi_build = 0
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-verify-expect-declared-cases)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.76s
+=== GATE freestream_amr_np1 ===
+── Gate 1b: free-stream preservation, p4est AMR with refinement jumps ──
+   8x8x2 base trees over [0,1]^2 x [0,0.25]; levels 2|1|0 in x, two 2:1 jump
+   planes; oblique U = (103, 71, 37) m/s; 1000 SSP-RK3 steps, CFL 0.2
+  hllc/slab-2jump                    cells_total                4.3840e3  (diagnostic)
+  hllc/slab-2jump                    level_min_cells            3.2000e1  (diagnostic)
+  hllc/slab-2jump                    level_above_min_cells      4.3520e3  (diagnostic)
+  hllc/slab-2jump                    final_time                5.0735e-3  (diagnostic)
+  hllc/slab-2jump                    cross_rank_cf_faces        0.0000e0  (diagnostic)
+  hllc/slab-2jump                    coarse_fine_faces          3.2000e2  precondition  PASS
+  hllc/slab-2jump                    steps_completed            1.0000e3  precondition  PASS
+  hllc/slab-2jump                    max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/slab-2jump                 cells_total                4.3840e3  (diagnostic)
+  rusanov/slab-2jump                 level_min_cells            3.2000e1  (diagnostic)
+  rusanov/slab-2jump                 level_above_min_cells      4.3520e3  (diagnostic)
+  rusanov/slab-2jump                 final_time                5.0735e-3  (diagnostic)
+  rusanov/slab-2jump                 cross_rank_cf_faces        0.0000e0  (diagnostic)
+  rusanov/slab-2jump                 coarse_fine_faces          3.2000e2  precondition  PASS
+  rusanov/slab-2jump                 steps_completed            1.0000e3  precondition  PASS
+  rusanov/slab-2jump                 max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  hllc/checkerboard                  cells_total                5.7600e2  (diagnostic)
+  hllc/checkerboard                  level_min_cells            6.4000e1  (diagnostic)
+  hllc/checkerboard                  level_above_min_cells      5.1200e2  (diagnostic)
+  hllc/checkerboard                  final_time                1.0147e-2  (diagnostic)
+  hllc/checkerboard                  cross_rank_cf_faces        0.0000e0  (diagnostic)
+  hllc/checkerboard                  coarse_fine_faces          8.9600e2  precondition  PASS
+  hllc/checkerboard                  steps_completed            1.0000e3  precondition  PASS
+  hllc/checkerboard                  max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/checkerboard               cells_total                5.7600e2  (diagnostic)
+  rusanov/checkerboard               level_min_cells            6.4000e1  (diagnostic)
+  rusanov/checkerboard               level_above_min_cells      5.1200e2  (diagnostic)
+  rusanov/checkerboard               final_time                1.0147e-2  (diagnostic)
+  rusanov/checkerboard               cross_rank_cf_faces        0.0000e0  (diagnostic)
+  rusanov/checkerboard               coarse_fine_faces          8.9600e2  precondition  PASS
+  rusanov/checkerboard               steps_completed            1.0000e3  precondition  PASS
+  rusanov/checkerboard               max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  all-cases                          cross_rank_cf_faces_total     0.0000e0  precondition  PASS
+  (declared-cases)                   declared_cases_present     5.0000e0  precondition  PASS
+
+freestream_amr: 14/14 checks passed  -> PASS
+wrote mac-mpi-out/freestream_amr.csv
+EXITCODE freestream_amr_np1 = 0
+=== GATE freestream_amr_np2 ===
+── Gate 1b: free-stream preservation, p4est AMR with refinement jumps ──
+   8x8x2 base trees over [0,1]^2 x [0,0.25]; levels 2|1|0 in x, two 2:1 jump
+   planes; oblique U = (103, 71, 37) m/s; 1000 SSP-RK3 steps, CFL 0.2
+  hllc/slab-2jump                    cells_total                4.3840e3  (diagnostic)
+  hllc/slab-2jump                    level_min_cells            3.2000e1  (diagnostic)
+  hllc/slab-2jump                    level_above_min_cells      4.3520e3  (diagnostic)
+  hllc/slab-2jump                    final_time                5.0735e-3  (diagnostic)
+  hllc/slab-2jump                    cross_rank_cf_faces        0.0000e0  (diagnostic)
+  hllc/slab-2jump                    coarse_fine_faces          3.2000e2  precondition  PASS
+  hllc/slab-2jump                    steps_completed            1.0000e3  precondition  PASS
+  hllc/slab-2jump                    max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/slab-2jump                 cells_total                4.3840e3  (diagnostic)
+  rusanov/slab-2jump                 level_min_cells            3.2000e1  (diagnostic)
+  rusanov/slab-2jump                 level_above_min_cells      4.3520e3  (diagnostic)
+  rusanov/slab-2jump                 final_time                5.0735e-3  (diagnostic)
+  rusanov/slab-2jump                 cross_rank_cf_faces        0.0000e0  (diagnostic)
+  rusanov/slab-2jump                 coarse_fine_faces          3.2000e2  precondition  PASS
+  rusanov/slab-2jump                 steps_completed            1.0000e3  precondition  PASS
+  rusanov/slab-2jump                 max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  hllc/checkerboard                  cells_total                5.7600e2  (diagnostic)
+  hllc/checkerboard                  level_min_cells            6.4000e1  (diagnostic)
+  hllc/checkerboard                  level_above_min_cells      5.1200e2  (diagnostic)
+  hllc/checkerboard                  final_time                1.0147e-2  (diagnostic)
+  hllc/checkerboard                  cross_rank_cf_faces        1.2800e2  (diagnostic)
+  hllc/checkerboard                  coarse_fine_faces          8.3200e2  precondition  PASS
+  hllc/checkerboard                  steps_completed            1.0000e3  precondition  PASS
+  hllc/checkerboard                  max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/checkerboard               cells_total                5.7600e2  (diagnostic)
+  rusanov/checkerboard               level_min_cells            6.4000e1  (diagnostic)
+  rusanov/checkerboard               level_above_min_cells      5.1200e2  (diagnostic)
+  rusanov/checkerboard               final_time                1.0147e-2  (diagnostic)
+  rusanov/checkerboard               cross_rank_cf_faces        1.2800e2  (diagnostic)
+  rusanov/checkerboard               coarse_fine_faces          8.3200e2  precondition  PASS
+  rusanov/checkerboard               steps_completed            1.0000e3  precondition  PASS
+  rusanov/checkerboard               max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  all-cases                          cross_rank_cf_faces_total     2.5600e2  precondition  PASS
+  (declared-cases)                   declared_cases_present     5.0000e0  precondition  PASS
+
+freestream_amr: 14/14 checks passed  -> PASS
+wrote mac-mpi-out/freestream_amr.csv
+EXITCODE freestream_amr_np2 = 0
+=== GATE freestream_amr_np4 ===
+── Gate 1b: free-stream preservation, p4est AMR with refinement jumps ──
+   8x8x2 base trees over [0,1]^2 x [0,0.25]; levels 2|1|0 in x, two 2:1 jump
+   planes; oblique U = (103, 71, 37) m/s; 1000 SSP-RK3 steps, CFL 0.2
+  hllc/slab-2jump                    cells_total                4.3840e3  (diagnostic)
+  hllc/slab-2jump                    level_min_cells            2.2240e3  (diagnostic)
+  hllc/slab-2jump                    level_above_min_cells      2.1600e3  (diagnostic)
+  hllc/slab-2jump                    final_time                5.0735e-3  (diagnostic)
+  hllc/slab-2jump                    cross_rank_cf_faces        2.5600e2  (diagnostic)
+  hllc/slab-2jump                    coarse_fine_faces          1.9200e2  precondition  PASS
+  hllc/slab-2jump                    steps_completed            1.0000e3  precondition  PASS
+  hllc/slab-2jump                    max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/slab-2jump                 cells_total                4.3840e3  (diagnostic)
+  rusanov/slab-2jump                 level_min_cells            2.2240e3  (diagnostic)
+  rusanov/slab-2jump                 level_above_min_cells      2.1600e3  (diagnostic)
+  rusanov/slab-2jump                 final_time                5.0735e-3  (diagnostic)
+  rusanov/slab-2jump                 cross_rank_cf_faces        2.5600e2  (diagnostic)
+  rusanov/slab-2jump                 coarse_fine_faces          1.9200e2  precondition  PASS
+  rusanov/slab-2jump                 steps_completed            1.0000e3  precondition  PASS
+  rusanov/slab-2jump                 max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  hllc/checkerboard                  cells_total                5.7600e2  (diagnostic)
+  hllc/checkerboard                  level_min_cells            6.4000e1  (diagnostic)
+  hllc/checkerboard                  level_above_min_cells      5.1200e2  (diagnostic)
+  hllc/checkerboard                  final_time                1.0147e-2  (diagnostic)
+  hllc/checkerboard                  cross_rank_cf_faces        2.5600e2  (diagnostic)
+  hllc/checkerboard                  coarse_fine_faces          7.6800e2  precondition  PASS
+  hllc/checkerboard                  steps_completed            1.0000e3  precondition  PASS
+  hllc/checkerboard                  max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  rusanov/checkerboard               cells_total                5.7600e2  (diagnostic)
+  rusanov/checkerboard               level_min_cells            6.4000e1  (diagnostic)
+  rusanov/checkerboard               level_above_min_cells      5.1200e2  (diagnostic)
+  rusanov/checkerboard               final_time                1.0147e-2  (diagnostic)
+  rusanov/checkerboard               cross_rank_cf_faces        2.5600e2  (diagnostic)
+  rusanov/checkerboard               coarse_fine_faces          7.6800e2  precondition  PASS
+  rusanov/checkerboard               steps_completed            1.0000e3  precondition  PASS
+  rusanov/checkerboard               max_rel_drift            1.6339e-16  <=  1.0e-12   PASS
+  all-cases                          cross_rank_cf_faces_total     1.0240e3  precondition  PASS
+  (declared-cases)                   declared_cases_present     5.0000e0  precondition  PASS
+
+freestream_amr: 14/14 checks passed  -> PASS
+wrote mac-mpi-out/freestream_amr.csv
+EXITCODE freestream_amr_np4 = 0
+=== GATE vortex_ranks_np1 ===
+── Gate 3: MPI rank-count invariance, isentropic vortex ──
+   64x64x1 uniform FIELD mesh over [0,10]^2, HLLC + SSP-RK3, CFL 0.4,
+   300 steps, transmissive sides; running on 1 rank(s)
+  np1                                l1_density_error          1.0251e-2  (diagnostic)
+  np1                                final_time                 3.1186e0  (diagnostic)
+  np1                                cells_total                4.0960e3  (diagnostic)
+  np1                                halo_recv_cells            0.0000e0  (diagnostic)
+  np1                                cells_match_global_grid     4.0960e3  precondition  PASS
+  np1                                halo_nonvacuous            0.0000e0  precondition  PASS
+wrote mac-mpi-out/vortex_summary_np1.csv
+  (declared-cases)                   declared_cases_present     1.0000e0  precondition  PASS
+
+vortex_ranks: 3/3 checks passed  -> PASS
+wrote mac-mpi-out/vortex_ranks.csv
+EXITCODE vortex_ranks_np1 = 0
+=== GATE vortex_ranks_np2 ===
+── Gate 3: MPI rank-count invariance, isentropic vortex ──
+   64x64x1 uniform FIELD mesh over [0,10]^2, HLLC + SSP-RK3, CFL 0.4,
+   300 steps, transmissive sides; running on 2 rank(s)
+  np2                                l1_density_error          1.0251e-2  (diagnostic)
+  np2                                final_time                 3.1186e0  (diagnostic)
+  np2                                cells_total                4.0960e3  (diagnostic)
+  np2                                halo_recv_cells            2.5600e2  (diagnostic)
+  np2                                cells_match_global_grid     4.0960e3  precondition  PASS
+  np2                                halo_nonvacuous            2.5600e2  precondition  PASS
+wrote mac-mpi-out/vortex_summary_np2.csv
+  (declared-cases)                   declared_cases_present     1.0000e0  precondition  PASS
+
+vortex_ranks: 3/3 checks passed  -> PASS
+wrote mac-mpi-out/vortex_ranks.csv
+EXITCODE vortex_ranks_np2 = 0
+=== GATE vortex_ranks_np4 ===
+── Gate 3: MPI rank-count invariance, isentropic vortex ──
+   64x64x1 uniform FIELD mesh over [0,10]^2, HLLC + SSP-RK3, CFL 0.4,
+   300 steps, transmissive sides; running on 4 rank(s)
+  np4                                l1_density_error          1.0251e-2  (diagnostic)
+  np4                                final_time                 3.1186e0  (diagnostic)
+  np4                                cells_total                4.0960e3  (diagnostic)
+  np4                                halo_recv_cells            5.1200e2  (diagnostic)
+  np4                                cells_match_global_grid     4.0960e3  precondition  PASS
+  np4                                halo_nonvacuous            5.1200e2  precondition  PASS
+wrote mac-mpi-out/vortex_summary_np4.csv
+  (declared-cases)                   declared_cases_present     1.0000e0  precondition  PASS
+
+vortex_ranks: 3/3 checks passed  -> PASS
+wrote mac-mpi-out/vortex_ranks.csv
+EXITCODE vortex_ranks_np4 = 0
+=== GATE p4est_multirank_np1 ===
+─────────────────────────────────────────────
+p4est multi-rank verification on 1 rank(s)
+─────────────────────────────────────────────
+  uniform/partitioned                ghost_cells_exchanged      0.0000e0  (diagnostic)
+  uniform/partitioned                ghost_exchange_nonvacuous     0.0000e0  precondition  PASS
+  uniform/partitioned                cells_off_uniform          0.0000e0  precondition  PASS
+  mass/slipwall-box                  initial_mass              1.2500e-1  (diagnostic)
+  mass/slipwall-box                  mass_rel_drift           8.8818e-16  <=  1.0e-10   PASS
+  seam/checkerboard                  cross_rank_cf_faces        0.0000e0  (diagnostic)
+  seam/checkerboard                  cross_rank_cf_nonvacuous     0.0000e0  precondition  PASS
+  seam/checkerboard                  closure_residual           0.0000e0  <=   1.0e-9   PASS
+  seam/checkerboard                  cells_off_uniform          0.0000e0  precondition  PASS
+  (declared-cases)                   declared_cases_present     3.0000e0  precondition  PASS
+
+p4est_multirank: 7/7 checks passed  -> PASS
+wrote mac-mpi-out/p4est_multirank.csv
+EXITCODE p4est_multirank_np1 = 0
+=== GATE p4est_multirank_np2 ===
+─────────────────────────────────────────────
+p4est multi-rank verification on 2 rank(s)
+─────────────────────────────────────────────
+  uniform/partitioned                ghost_cells_exchanged      4.0000e1  (diagnostic)
+  uniform/partitioned                ghost_exchange_nonvacuous     4.0000e1  precondition  PASS
+  uniform/partitioned                cells_off_uniform          0.0000e0  precondition  PASS
+  mass/slipwall-box                  initial_mass              1.2500e-1  (diagnostic)
+  mass/slipwall-box                  mass_rel_drift             0.0000e0  <=  1.0e-10   PASS
+  seam/checkerboard                  cross_rank_cf_faces        6.4000e1  (diagnostic)
+  seam/checkerboard                  cross_rank_cf_nonvacuous     6.4000e1  precondition  PASS
+  seam/checkerboard                  closure_residual           0.0000e0  <=   1.0e-9   PASS
+  seam/checkerboard                  cells_off_uniform          0.0000e0  precondition  PASS
+  (declared-cases)                   declared_cases_present     3.0000e0  precondition  PASS
+
+p4est_multirank: 7/7 checks passed  -> PASS
+wrote mac-mpi-out/p4est_multirank.csv
+EXITCODE p4est_multirank_np2 = 0
+=== GATE p4est_multirank_np4 ===
+─────────────────────────────────────────────
+p4est multi-rank verification on 4 rank(s)
+─────────────────────────────────────────────
+  uniform/partitioned                ghost_cells_exchanged      8.8000e1  (diagnostic)
+  uniform/partitioned                ghost_exchange_nonvacuous     8.8000e1  precondition  PASS
+  uniform/partitioned                cells_off_uniform          0.0000e0  precondition  PASS
+  mass/slipwall-box                  initial_mass              1.2500e-1  (diagnostic)
+  mass/slipwall-box                  mass_rel_drift           2.2204e-16  <=  1.0e-10   PASS
+  seam/checkerboard                  cross_rank_cf_faces        1.2800e2  (diagnostic)
+  seam/checkerboard                  cross_rank_cf_nonvacuous     1.2800e2  precondition  PASS
+  seam/checkerboard                  closure_residual           0.0000e0  <=   1.0e-9   PASS
+  seam/checkerboard                  cells_off_uniform          0.0000e0  precondition  PASS
+  (declared-cases)                   declared_cases_present     3.0000e0  precondition  PASS
+
+p4est_multirank: 7/7 checks passed  -> PASS
+wrote mac-mpi-out/p4est_multirank.csv
+EXITCODE p4est_multirank_np4 = 0
+=== GATE restart_determinism_np1 ===
+------------------------------------------------
+CFD restart/determinism verification on 1 rank(s)
+------------------------------------------------
+  restart/checkpoint                 owned_cells_compared       1.2800e2  (diagnostic)
+  restart/checkpoint                 comparison_nonvacuous      1.2800e2  precondition  PASS
+  restart/checkpoint                 ranks_with_solver_state_mismatch     0.0000e0  precondition  PASS
+  restart/checkpoint                 cells_not_bitwise_identical     0.0000e0  precondition  PASS
+  ranks/fixed-problem                ranks                      1.0000e0  (diagnostic)
+  ranks/fixed-problem                digest_lo                 2.1398e10  (diagnostic)
+  ranks/fixed-problem                digest_hi                 2.1100e10  (diagnostic)
+  ranks/fixed-problem                digest_nonvacuous         2.1398e10  precondition  PASS
+  ranks/fixed-problem                digest_matches_reference     0.0000e0  precondition  PASS
+  (declared-cases)                   declared_cases_present     2.0000e0  precondition  PASS
+
+restart_determinism: 6/6 checks passed  -> PASS
+wrote mac-mpi-out/restart_determinism.csv
+EXITCODE restart_determinism_np1 = 0
+=== GATE restart_determinism_np2 ===
+------------------------------------------------
+CFD restart/determinism verification on 2 rank(s)
+------------------------------------------------
+  restart/checkpoint                 owned_cells_compared       1.2800e2  (diagnostic)
+  restart/checkpoint                 comparison_nonvacuous      1.2800e2  precondition  PASS
+  restart/checkpoint                 ranks_with_solver_state_mismatch     0.0000e0  precondition  PASS
+  restart/checkpoint                 cells_not_bitwise_identical     0.0000e0  precondition  PASS
+  ranks/fixed-problem                ranks                      2.0000e0  (diagnostic)
+  ranks/fixed-problem                digest_lo                 2.1398e10  (diagnostic)
+  ranks/fixed-problem                digest_hi                 2.1100e10  (diagnostic)
+  ranks/fixed-problem                digest_nonvacuous         2.1398e10  precondition  PASS
+  ranks/fixed-problem                digest_matches_reference     0.0000e0  precondition  PASS
+  (declared-cases)                   declared_cases_present     2.0000e0  precondition  PASS
+
+restart_determinism: 6/6 checks passed  -> PASS
+wrote mac-mpi-out/restart_determinism.csv
+EXITCODE restart_determinism_np2 = 0
+[mac-run] exit=0 host=mini-2 wall=8s
+mac-run rc=0
