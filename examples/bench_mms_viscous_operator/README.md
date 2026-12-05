@@ -198,8 +198,8 @@ on mini-1 with a forced rebuild (10 s), `trig3d-stretched` +
 
 `ladder.mac1.csv`, `ladder.mac2.csv`, `ladder.mac.csv`, the three `summary.*.csv`
 and the three `verdicts.*.txt` came back **byte-identical** to the committed
-ones — the git diff for this commit shows no change to any of them, which is the
-proof. `main` touched `cfd_solver/src/lib.rs` only to add the AUSM+-up
+ones — neither of the two commits that carry this re-verification modifies any
+of those nine files, and that absence from the diff is the proof. `main` touched `cfd_solver/src/lib.rs` only to add the AUSM+-up
 constructors, so the viscous operator is the same code; the re-run is what makes
 that checkable rather than asserted. `sweep.py --tag mac`'s independent NumPy
 recomputation also reproduces to the digit (worst disagreement **4.515e-10**
