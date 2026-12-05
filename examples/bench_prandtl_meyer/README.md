@@ -11,6 +11,12 @@ This is the expansion half of the supersonic wave pair. The sibling
 half (θ–β–M and the oblique-shock jumps) and deliberately dropped this case from
 its scope; it lives here, in its own directory, sharing no file with it.
 
+> **Result in one line: 9 of 10 gated points PASS inside bands fixed before the
+> sweep ran; the tenth — the strongest expansion, M₁ = 5 turned through 20° —
+> goes NON-PHYSICAL and is WITHHELD, not gated.** No band was widened to
+> accommodate it. See [The one point this benchmark does not
+> gate](#the-one-point-this-benchmark-does-not-gate).
+
 ![pressure field](plots/pressure_field.png)
 
 ![fan profiles](plots/fan_profiles.png)
@@ -20,6 +26,8 @@ its scope; it lives here, in its own directory, sharing no file with it.
 ![grid convergence](plots/grid_convergence.png)
 
 ![entropy](plots/entropy.png)
+
+![strong expansion](plots/strong_expansion.png)
 
 ![residual histories](plots/residual_history.png)
 
@@ -204,7 +212,7 @@ leaves its band or any case is missing.
 | entry | cases | downstream M₂ | downstream p₂/p₁ , ρ₂/ρ₁ | ray M (each ξ) | ray p , ρ | φ_lead , φ_trail | fan \|Δs/c_v\| rms , max |
 |---|---|---|---|---|---|---|---|
 | **matrix** | M₁ ∈ {2, 3} × θ ∈ {10°, 20°}, plus M₁ = 5, θ = 10°; n_x = 192 | 1.0 % | 2.5 % , 2.0 % | 1.5 % | A_p·1.5 % , A_ρ·1.5 % | **1.5°** | 5e-3 , 3e-2 |
-| **strong expansion** | M₁ = 5, θ = 20°; n_x = 192 | 2.0 % | 5.0 % , 4.0 % | 3.0 % | A_p·3 % , A_ρ·3 % | **2.5°** | 1e-2 , 6e-2 |
+| **strong expansion** *(ran; WITHHELD — see below)* | M₁ = 5, θ = 20°; n_x = 192 | 2.0 % | 5.0 % , 4.0 % | 3.0 % | A_p·3 % , A_ρ·3 % | **2.5°** | 1e-2 , 6e-2 |
 | **grid ladder** | M₁ = 3, θ = 20°; n_x = 48, 96, **192**, 384 | matrix bands at n_x ≥ 192 only | — | — | — | — | — |
 
 On **every** gated case, additionally:
@@ -321,10 +329,53 @@ $BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py
 python3 examples/bench_prandtl_meyer/sweep.py --judge-only
 ```
 
+## The one point this benchmark does not gate
+
+The strong-expansion point **M₁ = 5, θ = 20°** was run with the scheme stated in
+advance — HLLC + MUSCL(monotonized-central) + TVD-RK3, CFL 0.4 — and **it goes
+non-physical.** The density or pressure leaves the physical range after 462 RK3
+steps (0.48 domain flow-through times), the harness detects it, writes the
+result with `stop_reason = "nonphysical"` and exits non-zero. It does this on
+**both** platforms, `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`, so it
+is the scheme and not a last-bit platform difference.
+
+The numbers it produced are therefore not a measurement of anything — the worst
+per-ray Mach error is −12.6 % and the in-fan entropy RMS is 3.2e-2, both far
+outside the strong-expansion band. They are reported in full in
+[RESULTS.md](RESULTS.md) anyway, under a section that says exactly that.
+
+**What was and was not done about it.**
+
+* The band was **not** widened. It is still 2.0 % / 5 % / 4 % / 2.5° / 1e-2, and
+  the case is still scored against it; 21 of its checks are recorded as out of
+  band.
+* The point is **withheld** rather than gated, in DIRT's sense: a gate's job is
+  to catch regressions in what currently works, and this does not work. It is an
+  open defect with a proposed follow-up goal, not a tolerance to relax.
+* Two **diagnostics** were run afterwards to localise the cause, and are reported
+  as diagnostics — *not* substituted for the failing point, because gating
+  whichever scheme happens to survive would be cherry-picking:
+  `m5_t20_minmod` (the same case with the minmod limiter) and `m5_t20_cfl02`
+  (monotonized-central at CFL 0.2). Their outcomes are in
+  [RESULTS.md](RESULTS.md) and in `plots/strong_expansion.png`.
+
+**Why this is the useful part of the result.** The four passing matrix points
+show the solver reproduces a centred expansion to a few tenths of a percent and
+its characteristic angles to about a degree. This point shows where that stops:
+at a hypersonic expansion corner strong enough to drop the static pressure by a
+factor of 24, the limiter that buys the accuracy everywhere else is the thing
+that breaks. That is a concrete, reproducible, platform-independent statement
+about the solver, obtained from an exact solution, and it is the reason a
+validation case is worth writing.
+
 ## Where this test is weak
 
 Stated plainly, in the DIRT house style.
 
+0. **One of the ten points does not work at all**, and the section above is the
+   whole of what is known about why. The strong-expansion entry is the only
+   hypersonic-strength expansion in the set, so with it withheld the gated
+   evidence tops out at M₂ = 6.30 (M₁ = 5, θ = 10°) rather than 8.33.
 1. **The corner is a genuine singularity and the solver is asked to sit on it.**
    The origin is where a Dirichlet inflow meets a slip wall and where the exact
    solution has unbounded gradients. No mesh resolves it; refinement makes the

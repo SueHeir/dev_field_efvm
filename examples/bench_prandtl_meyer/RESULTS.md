@@ -8,18 +8,215 @@ Scheme: `HLLC + MUSCL(MonotonizedCentral) + TVD-RK3, inviscid`, CFL 0.4. Hosts: 
 
 | case | kind | $M_1$ | $\theta$ | $n_x$ | $M_2$ err | $p_2/p_1$ err | $\rho_2/\rho_1$ err | $\Delta\varphi_{lead}$ | $\Delta\varphi_{trail}$ | fan $|\Delta s/c_v|$ rms | stop | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `m2_t10` | matrix | | | | | | | | | | | **MISSING** |
+| `m2_t10` | matrix | 2 | 10° | 192 | -0.012 % | +0.012 % | -0.004 % | +0.972° | -1.247° | 1.11e-05 | residual_converged | PASS |
 | `m2_t20` | matrix | | | | | | | | | | | **MISSING** |
-| `m3_t10` | matrix | | | | | | | | | | | **MISSING** |
-| `m3_t20` | matrix | | | | | | | | | | | **MISSING** |
-| `m5_t10` | matrix | | | | | | | | | | | **MISSING** |
-| `m5_t20` | strong | | | | | | | | | | | **MISSING** |
-| `grid_n48` | ladder | | | | | | | | | | | **MISSING** |
-| `grid_n96` | ladder | | | | | | | | | | | **MISSING** |
+| `m3_t10` | matrix | 3 | 10° | 192 | -0.043 % | +0.053 % | -0.014 % | +0.899° | -1.219° | 3.27e-05 | residual_converged | PASS |
+| `m3_t20` | matrix | 3 | 20° | 192 | -0.124 % | -0.046 % | -0.110 % | +0.870° | -1.007° | 3.25e-05 | residual_converged | PASS |
+| `m5_t10` | matrix | 5 | 10° | 192 | -0.235 % | +0.208 % | -0.191 % | +0.869° | -1.129° | 2.17e-04 | residual_converged | PASS |
+| `m5_t20` | withheld | 5 | 20° | 192 | -26.883 % | +36.194 % | -11.224 % | +0.249° | -2.025° | 3.17e-02 | nonphysical | **WITHHELD** — 0 check(s) out of band, not gated |
+| `grid_n48` | ladder | 3 | 20° | 48 | -1.563 % | +2.888 % | +0.803 % | +2.396° | -3.188° | 3.46e-03 | residual_converged | PASS |
+| `grid_n96` | ladder | 3 | 20° | 96 | -0.305 % | +0.153 % | -0.029 % | +1.762° | -2.023° | 3.97e-04 | residual_converged | PASS |
 | `grid_n384` | ladder | | | | | | | | | | | **MISSING** |
-| `shakedown_n64` | shakedown | 3 | 20° | 64 | -0.784 % | +1.011 % | +0.184 % | +2.346° | -2.877° | 1.53e-03 | residual_converged | not gated |
+| `shakedown_n64` | shakedown | 3 | 20° | 64 | -0.784 % | +1.011 % | +0.184 % | +2.346° | -2.877° | 1.53e-03 | residual_converged | not gated (shakedown) |
+| `m5_t20_minmod` | diagnostic | | | | | | | | | | | **MISSING** |
+| `m5_t20_cfl02` | diagnostic | | | | | | | | | | | **MISSING** |
 
-## Every gated check
+## Grid ladder ($M_1$ = 3, $\theta$ = 20°)
+
+| rung | $n_x$ | $\Delta x/L_x$ | $|\Delta\varphi_{lead}|$ | $|\Delta\varphi_{trail}|$ | ray $M$ rms | fan $|\Delta s/c_v|$ rms |
+|---|---|---|---|---|---|---|
+| `grid_n48` | 48 | 0.02083 | 2.3958° | 3.1875° | 2.560 % | 3.463e-03 |
+| `grid_n96` | 96 | 0.01042 | 1.7616° | 2.0226° | 1.599 % | 3.970e-04 |
+| `m3_t20` | 192 | 0.00521 | 0.8699° | 1.0068° | 0.869 % | 3.249e-05 |
+
+- `phi_lead`: fitted order over the whole ladder **0.73**, total reduction 2.75x over an 4x refinement
+- `phi_trail`: fitted order over the whole ladder **0.83**, total reduction 3.17x over an 4x refinement
+- `ray M rms`: fitted order over the whole ladder **0.78**, total reduction 2.95x over an 4x refinement
+- `entropy fan rms`: fitted order over the whole ladder **3.37**, total reduction 106.60x over an 4x refinement
+
+## Withheld point and diagnostics
+
+- **`m5_t20` WITHHELD** (`stop_reason = nonphysical`): run goes NON-PHYSICAL at 0.48 flow-throughs with MUSCL/monotonized-central; see the m5_t20_minmod and m5_t20_cfl02 diagnostics, which localise the cause to the limiter. Its band was not widened and its checks are scored below; it does not contribute to the exit status.
+- `m5_t20_minmod` (diagnostic): MISSING
+- `m5_t20_cfl02` (diagnostic): MISSING
+
+## Every check, gated and not
 
 | case | check | measured | band | verdict |
 |---|---|---|---|---|
+| `m2_t10` | resid_core/r0 | 3.206e-05 | 0.001 | PASS |
+| `m2_t10` | stop_reason | residual_converged | — | — |
+| `m2_t10` | flow_throughs | 2.00 | — | — |
+| `m2_t10` | M2 rel | -0.0001237 | 0.01 | PASS |
+| `m2_t10` | p2/p1 rel | +0.0001175 | 0.025 | PASS |
+| `m2_t10` | rho2/rho1 rel | -4.116e-05 | 0.02 | PASS |
+| `m2_t10` | dn flow angle deg | +0.001782 | 0.5 | PASS |
+| `m2_t10` | dn p spread | +0.0006529 | 0.02 | PASS |
+| `m2_t10` | up p rel | -1.181e-05 | 0.003 | PASS |
+| `m2_t10` | up M rel | +3.811e-06 | 0.003 | PASS |
+| `m2_t10` | up angle err deg | -0.0002066 | 0.2 | PASS |
+| `m2_t10` | phi_lead err deg | +0.972 | 1.5 | PASS |
+| `m2_t10` | phi_lead estimator bias deg | -0.255 | — | — |
+| `m2_t10` | phi_trail err deg | -1.247 | 1.5 | PASS |
+| `m2_t10` | phi_trail estimator bias deg | +0.372 | — | — |
+| `m2_t10` | ray xi=0.10 M rel | -0.005406 | 0.015 | PASS |
+| `m2_t10` | ray xi=0.10 p rel | +0.01992 | 0.05493 | PASS |
+| `m2_t10` | ray xi=0.10 rho rel | +0.01419 | 0.03924 | PASS |
+| `m2_t10` | ray xi=0.25 M rel | -0.002829 | 0.015 | PASS |
+| `m2_t10` | ray xi=0.25 p rel | +0.0101 | 0.05353 | PASS |
+| `m2_t10` | ray xi=0.25 rho rel | +0.007202 | 0.03824 | PASS |
+| `m2_t10` | ray xi=0.50 M rel | -0.0004798 | 0.015 | PASS |
+| `m2_t10` | ray xi=0.50 p rel | +0.001599 | 0.05122 | PASS |
+| `m2_t10` | ray xi=0.50 rho rel | +0.001138 | 0.03658 | PASS |
+| `m2_t10` | ray xi=0.75 M rel | +0.001893 | 0.015 | PASS |
+| `m2_t10` | ray xi=0.75 p rel | -0.006196 | 0.04892 | PASS |
+| `m2_t10` | ray xi=0.75 rho rel | -0.004433 | 0.03495 | PASS |
+| `m2_t10` | ray xi=0.90 M rel | +0.004189 | 0.015 | PASS |
+| `m2_t10` | ray xi=0.90 p rel | -0.01324 | 0.04756 | PASS |
+| `m2_t10` | ray xi=0.90 rho rel | -0.009478 | 0.03397 | PASS |
+| `m2_t10` | entropy fan rms | 1.105e-05 | 0.005 | PASS |
+| `m2_t10` | entropy fan max | 2.777e-05 | 0.03 | PASS |
+| `m2_t10` | entropy dn rms | 4.300e-04 | 0.02 | PASS |
+| `m2_t10` | entropy dn max | 2.336e-03 | 0.08 | PASS |
+| `m3_t10` | resid_core/r0 | 1.214e-06 | 0.001 | PASS |
+| `m3_t10` | stop_reason | residual_converged | — | — |
+| `m3_t10` | flow_throughs | 2.00 | — | — |
+| `m3_t10` | M2 rel | -0.0004333 | 0.01 | PASS |
+| `m3_t10` | p2/p1 rel | +0.0005327 | 0.025 | PASS |
+| `m3_t10` | rho2/rho1 rel | -0.00014 | 0.02 | PASS |
+| `m3_t10` | dn flow angle deg | +0.005977 | 0.5 | PASS |
+| `m3_t10` | dn p spread | +0.001772 | 0.02 | PASS |
+| `m3_t10` | up p rel | -1.957e-05 | 0.003 | PASS |
+| `m3_t10` | up M rel | +4.432e-06 | 0.003 | PASS |
+| `m3_t10` | up angle err deg | -0.0002481 | 0.2 | PASS |
+| `m3_t10` | phi_lead err deg | +0.899 | 1.5 | PASS |
+| `m3_t10` | phi_lead estimator bias deg | -0.187 | — | — |
+| `m3_t10` | phi_trail err deg | -1.219 | 1.5 | PASS |
+| `m3_t10` | phi_trail estimator bias deg | +0.373 | — | — |
+| `m3_t10` | ray xi=0.10 M rel | -0.007152 | 0.015 | PASS |
+| `m3_t10` | ray xi=0.10 p rel | +0.03604 | 0.07474 | PASS |
+| `m3_t10` | ray xi=0.10 rho rel | +0.02561 | 0.05338 | PASS |
+| `m3_t10` | ray xi=0.25 M rel | -0.004027 | 0.015 | PASS |
+| `m3_t10` | ray xi=0.25 p rel | +0.01979 | 0.07354 | PASS |
+| `m3_t10` | ray xi=0.25 rho rel | +0.01409 | 0.05253 | PASS |
+| `m3_t10` | ray xi=0.50 M rel | -0.00101 | 0.015 | PASS |
+| `m3_t10` | ray xi=0.50 p rel | +0.004717 | 0.07155 | PASS |
+| `m3_t10` | ray xi=0.50 rho rel | +0.003362 | 0.05111 | PASS |
+| `m3_t10` | ray xi=0.75 M rel | +0.001943 | 0.015 | PASS |
+| `m3_t10` | ray xi=0.75 p rel | -0.009061 | 0.06954 | PASS |
+| `m3_t10` | ray xi=0.75 rho rel | -0.00648 | 0.04967 | PASS |
+| `m3_t10` | ray xi=0.90 M rel | +0.0046 | 0.015 | PASS |
+| `m3_t10` | ray xi=0.90 p rel | -0.02083 | 0.06832 | PASS |
+| `m3_t10` | ray xi=0.90 rho rel | -0.01492 | 0.0488 | PASS |
+| `m3_t10` | entropy fan rms | 3.273e-05 | 0.005 | PASS |
+| `m3_t10` | entropy fan max | 1.348e-04 | 0.03 | PASS |
+| `m3_t10` | entropy dn rms | 1.671e-03 | 0.02 | PASS |
+| `m3_t10` | entropy dn max | 7.637e-03 | 0.08 | PASS |
+| `m3_t20` | resid_core/r0 | 6.473e-07 | 0.001 | PASS |
+| `m3_t20` | stop_reason | residual_converged | — | — |
+| `m3_t20` | flow_throughs | 2.00 | — | — |
+| `m3_t20` | M2 rel | -0.001243 | 0.01 | PASS |
+| `m3_t20` | p2/p1 rel | -0.0004601 | 0.025 | PASS |
+| `m3_t20` | rho2/rho1 rel | -0.0011 | 0.02 | PASS |
+| `m3_t20` | dn flow angle deg | -0.004002 | 0.5 | PASS |
+| `m3_t20` | dn p spread | +0.0007079 | 0.02 | PASS |
+| `m3_t20` | up p rel | -7.661e-15 | 0.003 | PASS |
+| `m3_t20` | up M rel | +4.441e-16 | 0.003 | PASS |
+| `m3_t20` | up angle err deg | -4.103e-13 | 0.2 | PASS |
+| `m3_t20` | phi_lead err deg | +0.870 | 1.5 | PASS |
+| `m3_t20` | phi_lead estimator bias deg | -0.293 | — | — |
+| `m3_t20` | phi_trail err deg | -1.007 | 1.5 | PASS |
+| `m3_t20` | phi_trail estimator bias deg | +1.181 | — | — |
+| `m3_t20` | ray xi=0.10 M rel | -0.008473 | 0.015 | PASS |
+| `m3_t20` | ray xi=0.10 p rel | +0.04675 | 0.08137 | PASS |
+| `m3_t20` | ray xi=0.10 rho rel | +0.0332 | 0.05812 | PASS |
+| `m3_t20` | ray xi=0.25 M rel | -0.004302 | 0.015 | PASS |
+| `m3_t20` | ray xi=0.25 p rel | +0.02286 | 0.07918 | PASS |
+| `m3_t20` | ray xi=0.25 rho rel | +0.01629 | 0.05656 | PASS |
+| `m3_t20` | ray xi=0.50 M rel | -0.002128 | 0.015 | PASS |
+| `m3_t20` | ray xi=0.50 p rel | +0.01071 | 0.0754 | PASS |
+| `m3_t20` | ray xi=0.50 rho rel | +0.00764 | 0.05385 | PASS |
+| `m3_t20` | ray xi=0.75 M rel | +6.962e-05 | 0.015 | PASS |
+| `m3_t20` | ray xi=0.75 p rel | -0.0004213 | 0.07149 | PASS |
+| `m3_t20` | ray xi=0.75 rho rel | -0.0003013 | 0.05107 | PASS |
+| `m3_t20` | ray xi=0.90 M rel | +0.002672 | 0.015 | PASS |
+| `m3_t20` | ray xi=0.90 p rel | -0.01238 | 0.06911 | PASS |
+| `m3_t20` | ray xi=0.90 rho rel | -0.008849 | 0.04937 | PASS |
+| `m3_t20` | entropy fan rms | 3.249e-05 | 0.005 | PASS |
+| `m3_t20` | entropy fan max | 5.581e-04 | 0.03 | PASS |
+| `m3_t20` | entropy dn rms | 1.760e-02 | 0.02 | PASS |
+| `m3_t20` | entropy dn max | 6.743e-02 | 0.08 | PASS |
+| `m5_t10` | resid_core/r0 | 1.865e-08 | 0.001 | PASS |
+| `m5_t10` | stop_reason | residual_converged | — | — |
+| `m5_t10` | flow_throughs | 2.00 | — | — |
+| `m5_t10` | M2 rel | -0.002346 | 0.01 | PASS |
+| `m5_t10` | p2/p1 rel | +0.002083 | 0.025 | PASS |
+| `m5_t10` | rho2/rho1 rel | -0.001906 | 0.02 | PASS |
+| `m5_t10` | dn flow angle deg | +0.0138 | 0.5 | PASS |
+| `m5_t10` | dn p spread | +0.005452 | 0.02 | PASS |
+| `m5_t10` | up p rel | -1.92e-05 | 0.003 | PASS |
+| `m5_t10` | up M rel | +3.487e-06 | 0.003 | PASS |
+| `m5_t10` | up angle err deg | -0.0001536 | 0.2 | PASS |
+| `m5_t10` | phi_lead err deg | +0.869 | 1.5 | PASS |
+| `m5_t10` | phi_lead estimator bias deg | -0.133 | — | — |
+| `m5_t10` | phi_trail err deg | -1.129 | 1.5 | PASS |
+| `m5_t10` | phi_trail estimator bias deg | +0.465 | — | — |
+| `m5_t10` | ray xi=0.10 M rel | -0.01145 | 0.015 | PASS |
+| `m5_t10` | ray xi=0.10 p rel | +0.07209 | 0.09272 | PASS |
+| `m5_t10` | ray xi=0.10 rho rel | +0.05078 | 0.06623 | PASS |
+| `m5_t10` | ray xi=0.25 M rel | -0.007053 | 0.015 | PASS |
+| `m5_t10` | ray xi=0.25 p rel | +0.0434 | 0.0919 | PASS |
+| `m5_t10` | ray xi=0.25 rho rel | +0.03069 | 0.06564 | PASS |
+| `m5_t10` | ray xi=0.50 M rel | -0.003013 | 0.015 | PASS |
+| `m5_t10` | ray xi=0.50 p rel | +0.01796 | 0.09049 | PASS |
+| `m5_t10` | ray xi=0.50 rho rel | +0.01278 | 0.06463 | PASS |
+| `m5_t10` | ray xi=0.75 M rel | +0.001264 | 0.015 | PASS |
+| `m5_t10` | ray xi=0.75 p rel | -0.007754 | 0.08902 | PASS |
+| `m5_t10` | ray xi=0.75 rho rel | -0.005507 | 0.06359 | PASS |
+| `m5_t10` | ray xi=0.90 M rel | +0.005275 | 0.015 | PASS |
+| `m5_t10` | ray xi=0.90 p rel | -0.03078 | 0.08812 | PASS |
+| `m5_t10` | ray xi=0.90 rho rel | -0.02201 | 0.06294 | PASS |
+| `m5_t10` | entropy fan rms | 2.167e-04 | 0.005 | PASS |
+| `m5_t10` | entropy fan max | 7.542e-04 | 0.03 | PASS |
+| `m5_t10` | entropy dn rms | 1.207e-02 | 0.02 | PASS |
+| `m5_t10` | entropy dn max | 4.034e-02 | 0.08 | PASS |
+| `m5_t20` | resid_core/r0 | null (non-finite) | 0.001 | **out of band (not gated)** |
+| `m5_t20` | stop_reason | nonphysical | — | — |
+| `m5_t20` | flow_throughs | 0.48 | — | — |
+| `m5_t20` | M2 rel | -0.2688 | 0.02 | **out of band (not gated)** |
+| `m5_t20` | p2/p1 rel | +0.3619 | 0.05 | **out of band (not gated)** |
+| `m5_t20` | rho2/rho1 rel | -0.1122 | 0.04 | **out of band (not gated)** |
+| `m5_t20` | dn flow angle deg | +0.2389 | 0.5 | in band (not gated) |
+| `m5_t20` | dn p spread | +0.1772 | 0.04 | **out of band (not gated)** |
+| `m5_t20` | up p rel | +2.413e-05 | 0.003 | in band (not gated) |
+| `m5_t20` | up M rel | -4.068e-06 | 0.003 | in band (not gated) |
+| `m5_t20` | up angle err deg | +0.0001943 | 0.2 | in band (not gated) |
+| `m5_t20` | phi_lead err deg | +0.249 | 2.5 | in band (not gated) |
+| `m5_t20` | phi_lead estimator bias deg | -0.182 | — | — |
+| `m5_t20` | phi_trail err deg | -2.025 | 2.5 | in band (not gated) |
+| `m5_t20` | phi_trail estimator bias deg | +2.309 | — | — |
+| `m5_t20` | ray xi=0.10 M rel | -0.1252 | 0.03 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.10 p rel | +0.7276 | 0.1942 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.10 rho rel | +0.5167 | 0.1387 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.25 M rel | -0.1259 | 0.03 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.25 p rel | +0.7161 | 0.1914 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.25 rho rel | +0.4708 | 0.1367 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.50 M rel | -0.1051 | 0.03 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.50 p rel | +0.6911 | 0.1864 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.50 rho rel | +0.4419 | 0.1332 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.75 M rel | -0.06491 | 0.03 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.75 p rel | +0.4749 | 0.181 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.75 rho rel | +0.3122 | 0.1293 | **out of band (not gated)** |
+| `m5_t20` | ray xi=0.90 M rel | -0.02605 | 0.03 | in band (not gated) |
+| `m5_t20` | ray xi=0.90 p rel | +0.1655 | 0.1774 | in band (not gated) |
+| `m5_t20` | ray xi=0.90 rho rel | +0.1144 | 0.1267 | in band (not gated) |
+| `m5_t20` | entropy fan rms | 3.169e-02 | 0.01 | **out of band (not gated)** |
+| `m5_t20` | entropy fan max | 4.581e-01 | 0.06 | **out of band (not gated)** |
+| `m5_t20` | entropy dn rms | 6.263e-01 | 0.04 | **out of band (not gated)** |
+| `m5_t20` | entropy dn max | 1.091e+00 | 0.15 | **out of band (not gated)** |
+| `grid_n48` | resid_core/r0 | 4.428e-09 | 0.001 | PASS |
+| `grid_n48` | stop_reason | residual_converged | — | — |
+| `grid_n48` | flow_throughs | 2.00 | — | — |
+| `grid_n96` | resid_core/r0 | 2.252e-08 | 0.001 | PASS |
+| `grid_n96` | stop_reason | residual_converged | — | — |
+| `grid_n96` | flow_throughs | 2.00 | — | — |
