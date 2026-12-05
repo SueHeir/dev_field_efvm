@@ -82,7 +82,7 @@ cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-c
 # uniform mesh, at five cell aspect ratios (verification
 # cfl_consistency_dt_agreement). Two scheduler passes over a few thousand
 # cells: under a second, serial, no p4est, no time integration. It used to be
-# bundled into the nine-minute bench_cfl_consistency binary and so was skipped
+# bundled into the quarter-hour bench_cfl_consistency binary and so was skipped
 # on every box without p4est, which is exactly backwards -- it is the cheapest
 # gate in the set and it pins the defect that made every AMR-versus-uniform
 # comparison in this repo not like-for-like. Exits 1 outside the band and 3 if
@@ -325,7 +325,7 @@ if [ "$MODE" = "full" ]; then
 
   if [ "$have_p4est" = 1 ]; then
     # The Shu vortex must keep its observed order on a uniform AND a forest mesh
-    # at matched CFL (validation cfl_consistency_vortex_order). 9 min. This
+    # at matched CFL (validation cfl_consistency_vortex_order). 9-15 min. This
     # binary also re-runs the cheap dt-agreement gate executed in the smoke set
     # above, as a cross-check that the two binaries of that example still agree
     # (sweep.py compares the two JSON blocks and refuses to plot if they do

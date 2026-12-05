@@ -5,12 +5,13 @@
 gate 2 = analytical (Shu isentropic vortex, exact Euler solution)
 **Mode:** gate 1 is `smoke` — its own binary, no p4est, under a second, run on
 every CI push. Gate 2 is `full` — needs `--features mpi_backend` and therefore a
-p4est install, and takes nine minutes.
+p4est install, and takes nine to fifteen minutes depending on what else the
+box is running.
 
 | | binary | needs | wall clock | result file |
 |---|---|---|---|---|
 | **gate 1** — the two paths agree on `dt` | `bench_cfl_dt_agreement` | nothing beyond the default features | < 1 s | `results_dt.json` |
-| **gate 2** — observed order unchanged on both meshes | `bench_cfl_consistency` | `mpi_backend` + p4est | 9 min | `results.json` |
+| **gate 2** — observed order unchanged on both meshes | `bench_cfl_consistency` | `mpi_backend` + p4est | 9–15 min | `results.json` |
 
 The gate-1 body is `dt_agreement.rs`, included by `#[path]` from **both**
 binaries, so its band and its aspect-ratio ladder have exactly one definition.
@@ -201,7 +202,7 @@ wrong rather than slow.
 no time integration — it is two scheduler passes over at most 2431 interior
 cells (5355 counting the `ng = 2` ghost layers the generic path walks).
 Bundled into the full binary it inherited `required-features = ["mpi_backend"]`
-and the nine-minute order ladder, so `validation/run.sh` printed
+and the quarter-hour order ladder, so `validation/run.sh` printed
 
 ```text
 SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a
@@ -372,13 +373,23 @@ by a pass that had not produced any of the numbers it was checking.
   passing.
 * **The citation** was re-checked page by page against the preprint — see the
   table under *The estimate, and why it is a sum* above.
+* **Re-run again after rebasing onto today's `main`** (55 commits had landed on
+  `main` since this branch forked, one of which deleted `SolverConfig::muscl`
+  out from under the new gate's file). Both gates `PASS` again on the rebased
+  tree, every physics digit identical for a third time, both PNGs again
+  byte-identical, and only `wall_secs` moved. This run took 14 min 56 s against
+  the earlier 9 min 03 s because the build queue was saturated; the step counts
+  are bit-identical, so the spread is machine load, and the wall-time figures
+  above were widened to the measured range rather than left at the lucky one.
 * **The whole `smoke` set** (`validation/run.sh smoke`, which is what CI runs on
-  every push) was then run end to end on elizabeth-hpc: `ALL VALIDATIONS PASSED
-  (mode=smoke)`, exit 0, **5 min 54 s**. That is the check that gate 1 is
-  genuinely wired into the every-push set and not merely runnable by hand — the
-  run reached `bench_cfl_dt_agreement`, printed `PASS`, and the only file the
-  whole smoke set left modified in the worktree was `results_dt.json`, whose
-  only changed fields were `wall_secs`.
+  every push) was then run end to end on elizabeth-hpc, twice: `ALL VALIDATIONS
+  PASSED (mode=smoke)`, exit 0, in **5 min 54 s** before the rebase and **8 min
+  10 s** after it onto a `main` carrying two more smoke benchmarks. That is the
+  check that gate 1 is genuinely wired into the every-push set and not merely
+  runnable by hand — both runs reached `bench_cfl_dt_agreement` and printed
+  `PASS`, nothing else in the set regressed from having a gate inserted into
+  it, and the only file the whole smoke set left modified in the worktree was
+  `results_dt.json`, whose only changed fields were `wall_secs`.
 
 Nothing in this re-run moved a band, a gate verdict or a measured physics
 digit. Two documentation figures were corrected by it: the gate-2 wall time
@@ -492,11 +503,16 @@ cargo run --release -p dev_field_efvm --features mpi_backend \
   --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
 ```
 
-Wall time: **9 min 03 s** on elizabeth-hpc (x86_64-unknown-linux-gnu, release,
-`/usr/bin/time -v`, 99% of one core, 292 MB peak RSS), dominated by the forest
-base-N = 256 ladder point (180224 cells, 941 steps). Earlier revisions of this
-file said "about 8 minutes"; 9:02.69 is the measured figure and it replaces the
-estimate. It is a cost note, not a band.
+Wall time: **9 min 03 s to 14 min 56 s** on elizabeth-hpc
+(x86_64-unknown-linux-gnu, release, `/usr/bin/time`, 292 MB peak RSS),
+dominated by the forest base-N = 256 ladder point (180224 cells, 941 steps).
+Both ends of that range were measured on 2026-12-05 on the same box from the
+same tree: 9:02.69 with the box mostly idle (99% of one core), 14:56.25 with
+all four build-queue slots busy. The run is single-threaded, so the spread is
+contention for memory bandwidth and cores, not variance in the work done — the
+step counts are identical. Earlier revisions of this file said "about 8
+minutes", which is below even the quiet figure. It is a cost note, not a
+band, and anything in this range is normal.
 
 `sweep.py` regenerates both figures from the committed `results_dt.json` and
 `results.json` and **independently recomputes** the fitted orders and both

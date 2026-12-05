@@ -12,7 +12,7 @@
 //! **Why this binary exists.** The claim it checks needs no forest, no p4est, no
 //! MPI and no time integration at all — it is two scheduler passes over a few
 //! thousand cells. Bundled into the full binary it inherited
-//! `required-features = ["mpi_backend"]` and a nine-minute order ladder, so a
+//! `required-features = ["mpi_backend"]` and a quarter-hour order ladder, so a
 //! box without p4est skipped the one check that costs nothing, and CI's
 //! every-push `smoke` set never ran it. Split out, it runs on the default
 //! feature set in well under a second and is a `smoke` gate.
