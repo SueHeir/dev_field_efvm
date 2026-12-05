@@ -54,6 +54,13 @@ cfl = 0.4
 # different solutions. See main.rs: the CFL dt is computed per step from the 1-D
 # condition dt = cfl * dx / max_i(|u_i| + c_i) and injected as SolverConfig.fixed_dt.
 land_exactly_on_t_reference = true
+# Hard per-case wall-clock cap, checked before every step. A case that spends it
+# stops with stop_reason = "wall_clock_cap" in its .toml and is reported WITHHELD
+# rather than vanishing with no record -- the failure mode twelve fleet CFD goals
+# died of. Sized well above every observed case: the N = 12800 reference is the
+# longest at ~1190 s on an Apple M6, so 5400 s is ~4.5x headroom and still inside
+# the fleet's 3 h kill. It is a tripwire, not a schedule.
+wall_cap_seconds = 5400.0
 
 # ── The matrix ───────────────────────────────────────────────────────────────
 [matrix]

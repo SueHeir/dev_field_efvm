@@ -28,11 +28,14 @@ use std::sync::Arc;
 
 use cfd_diag::{detect_features, ScaleJumpRule};
 use cfd_eos::{Eos, EosResource, IdealGas};
+use cfd_output::bench::{host_name, write_atomic, RunGuard, StopReason};
+use cfd_output::status;
+use cfd_output::{SnapshotLog, SnapshotPlugin};
 use cfd_riemann::{Hllc, Rusanov};
 use cfd_solver::{
-    CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
-    PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin,
-    SolverState, Violation,
+    substeps_per_step, time_target_reached, CfdStatePlugin, FastFluxPlugin, IdealGasPlugin,
+    IntegratorPlugin, MusclPlugin, PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter,
+    SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin, Violation,
 };
 use cfd_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
@@ -161,6 +164,12 @@ struct CaseResult {
     min_p: f64,
     violation: Option<Violation>,
     wall_s: f64,
+    /// Why the time loop stopped. Recorded so a case that ran out of wall clock
+    /// is *visibly* short instead of being scored as if it had finished.
+    stop_reason: StopReason,
+    /// Worst |t_actual - t_requested| over the snapshots, as measured rather than
+    /// assumed.
+    snapshot_landing_err: f64,
     /// Density snapshots at the paper's other published output times.
     snapshots: Vec<(f64, Vec<f64>)>,
 }
@@ -240,7 +249,15 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
         fixed_dt: None,
         viscous: false,
         muscl: scheme == Scheme::MusclRk3,
-    }));
+    }))
+    // The exact-time landing and the snapshot bookkeeping this file used to
+    // open-code are now `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`.
+    // The arithmetic is unchanged: the loop below still computes the 1-D CFL dt
+    // and injects it as `fixed_dt`, and the clamp still takes
+    // `min(dt, next_target - t)` — only now one copy of that rule serves every
+    // transient case in the repository instead of one copy per case.
+    .add_plugins(TimeTargetPlugin::new(t_ref).with_snapshots(cfg.floats("problem.t_snapshots")))
+    .add_plugins(SnapshotPlugin::<UniformMesh>::density());
     // gamma = 1.4 with r_gas = 1: replace the default air EOS (r_gas = 287.058),
     // which would leave the same dynamics but a nonsensical temperature.
     app.add_resource(gas);
@@ -252,24 +269,31 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
     app.add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
     app.prepare();
 
-    let n_sub = scheme.substeps();
-    let mut snapshots: Vec<(f64, Vec<f64>)> = Vec::new();
-    let mut want: Vec<f64> = cfg
-        .floats("problem.t_snapshots")
-        .into_iter()
-        .filter(|t| *t > 0.0 && *t < t_ref - 1e-12)
-        .collect();
-    want.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let mut next_snapshot = 0usize;
+    // Substeps per completed step now come from the registered integrator, so the
+    // driver cannot disagree with it. (`Scheme::substeps` is kept for the gate's
+    // reporting.)
+    let n_sub = substeps_per_step(&app);
+    assert_eq!(n_sub, scheme.substeps(), "integrator substeps disagree with the scheme");
 
-    let t_start = std::time::Instant::now();
+    // Hard wall-clock cap, checked BEFORE every step, carrying the StopReason the
+    // case will record. A case that spends its budget now ends with a record that
+    // says so, instead of being killed with no record at all.
+    let mut guard = RunGuard::new(cfg.f("run.wall_cap_seconds"));
+
     loop {
         let t = app.get_resource_ref::<SolverState>().unwrap().time;
-        if t >= t_ref - 1e-15 {
+        if time_target_reached(&app) {
             break;
         }
-        // 1-D CFL from the current state, then clamped so the step lands exactly
-        // on the next target time (a snapshot, or t_reference).
+        if !guard.should_continue() {
+            break;
+        }
+        // 1-D CFL from the current state. Deliberately NOT the solver's own
+        // `cfl_system`: this tube is one cell thick and the structured CFL sums
+        // (|u|+a)/dx over all three axes, which with dy = dz = dx and a quiescent
+        // transverse state would cut dt by ~3x and move every number here. The
+        // *clamp* onto the next target time is TimeTarget's job now; this block
+        // only produces the unclamped CFL dt.
         let dt_cfl = {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -290,43 +314,54 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
                 t_ref - t
             }
         };
-        let target = want.get(next_snapshot).copied().unwrap_or(t_ref).min(t_ref);
-        let dt = dt_cfl.min(target - t);
         app.add_resource(SolverConfig {
             cfl,
-            fixed_dt: Some(dt),
+            fixed_dt: Some(dt_cfl),
             viscous: false,
             muscl: scheme == Scheme::MusclRk3,
         });
         for _ in 0..n_sub {
             app.run();
         }
+        guard.completed_step();
 
-        // The positivity scan itself already ran, inside the schedule's `Output`
-        // phase, on exactly the state this loop iteration produced. All that is
-        // left here is the paper's intermediate density snapshots.
-        {
-            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
-            let ss = app.get_resource_ref::<SolverState>().unwrap();
-            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
-            let state = reg.get::<CfdState>().unwrap();
-            let [ni, _, _] = mesh.dims();
-            if next_snapshot < want.len() && ss.time >= want[next_snapshot] - 1e-15 {
-                let rho: Vec<f64> = (0..ni).map(|i| state.u[mesh.idx(i, 0, 0)].rho).collect();
-                snapshots.push((want[next_snapshot], rho));
-                next_snapshot += 1;
-            }
-        }
+        // Both halves of what this loop used to do by hand are plugins now: the
+        // positivity scan ran inside the schedule's `Output` phase on exactly the
+        // state this iteration produced, and `SnapshotPlugin` captured the
+        // paper's intermediate density profiles as the clamped steps landed on
+        // the requested times.
         if app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped() {
+            guard.stop_with(StopReason::Positivity);
             break; // Keep the first bad state; do not evolve past it.
         }
     }
-    let wall_s = t_start.elapsed().as_secs_f64();
+    let wall_s = guard.elapsed_s();
+    let stop_reason = guard.stop_reason();
 
     let (min_rho, min_p, violation) = {
         let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
         (tw.0.min_rho(), tw.0.min_p(), tw.0.violation().copied())
     };
+
+    // Snapshots were taken by `SnapshotPlugin` as the clamped steps landed on the
+    // requested times. Read the landing error out rather than trusting it.
+    let (snapshots, snapshot_landing_err) = {
+        let log = app.get_resource_ref::<SnapshotLog>().expect("SnapshotLog");
+        (
+            log.taken
+                .iter()
+                .map(|snap| (snap.t_requested, snap.values.clone()))
+                .collect::<Vec<_>>(),
+            log.worst_landing_error(),
+        )
+    };
+    if stop_reason == StopReason::ReachedTOut {
+        let tol = TimeTarget::default_tol(t_ref);
+        assert!(
+            snapshot_landing_err <= tol,
+            "a snapshot missed its requested time by {snapshot_landing_err:.3e} > {tol:.3e}"
+        );
+    }
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.get::<CfdState>().unwrap();
@@ -352,18 +387,24 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize) -> CaseResult {
         min_p,
         violation,
         wall_s,
+        stop_reason,
+        snapshot_landing_err,
         snapshots,
     }
 }
 
+/// Write the case record. Every file goes out through
+/// [`cfd_output::bench::write_atomic`] (temp name, then rename), so the gate —
+/// or a concurrent `sweep.py` — can never read a half-written case, even if this
+/// process is killed mid-write. The old code wrote the CSV in place, which on a
+/// kill left a truncated file the gate would happily parse as a short grid.
 fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
-    std::fs::create_dir_all(dir).expect("cannot create output directory");
     let stem = format!("{}_N{}", scheme.key(), n);
     let mut csv = String::from("x,rho,u,p\n");
     for i in 0..r.x.len() {
         let _ = writeln!(csv, "{:.10e},{:.10e},{:.10e},{:.10e}", r.x[i], r.rho[i], r.u[i], r.p[i]);
     }
-    std::fs::write(dir.join(format!("{stem}.csv")), csv).expect("cannot write case csv");
+    write_atomic(dir, &format!("{stem}.csv"), &csv).expect("cannot write case csv");
 
     let mut meta = String::new();
     let _ = writeln!(meta, "scheme = \"{}\"", scheme.key());
@@ -373,6 +414,8 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
     let _ = writeln!(meta, "min_rho = {:.10e}", r.min_rho);
     let _ = writeln!(meta, "min_p = {:.10e}", r.min_p);
     let _ = writeln!(meta, "wall_seconds = {:.3}", r.wall_s);
+    let _ = writeln!(meta, "stop_reason = \"{}\"", r.stop_reason.key());
+    let _ = writeln!(meta, "snapshot_landing_err = {:.3e}", r.snapshot_landing_err);
     match &r.violation {
         None => {
             let _ = writeln!(meta, "positivity_violation = false");
@@ -389,7 +432,7 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
             let _ = writeln!(meta, "u = {:.10e}", v.vel[0]);
         }
     }
-    std::fs::write(dir.join(format!("{stem}.toml")), meta).expect("cannot write case meta");
+    write_atomic(dir, &format!("{stem}.toml"), &meta).expect("cannot write case meta");
 
     if !r.snapshots.is_empty() {
         let mut snap = String::from("t,x,rho\n");
@@ -398,7 +441,7 @@ fn write_case(dir: &Path, scheme: Scheme, n: usize, r: &CaseResult) {
                 let _ = writeln!(snap, "{:.6},{:.10e},{:.10e}", t, r.x[i], v);
             }
         }
-        std::fs::write(dir.join(format!("{stem}_snapshots.csv")), snap)
+        write_atomic(dir, &format!("{stem}_snapshots.csv"), &snap)
             .expect("cannot write snapshots");
     }
 }
@@ -550,6 +593,24 @@ fn gate(cfg: &Config, cfg_dir: &Path, dir: &Path) -> i32 {
         g.check(
             (t - t_ref).abs() < 1e-12,
             format!("{s} N={n}: landed on t = {t:.17e} (target {t_ref})"),
+        );
+    }
+    // ...and must have reached it *on its own terms*. A case that spent its
+    // wall-clock cap is WITHHELD, not scored: without this check a short case
+    // would be silently averaged into the ladder, which is precisely the failure
+    // the recorded `stop_reason` exists to make impossible.
+    for ((s, n), l) in &cases {
+        let key = l.meta.get("stop_reason").and_then(|v| v.as_str());
+        let reason = key.and_then(StopReason::from_key);
+        g.check(
+            reason == Some(StopReason::ReachedTOut),
+            match key {
+                None => format!(
+                    "{s} N={n}: case record has no stop_reason — it predates the \
+                     wall-clock cap; delete it and re-run the case"
+                ),
+                Some(k) => format!("{s} N={n}: stop_reason = {k} (must be reached_t_out)"),
+            },
         );
     }
     print!("{}", g.report);
@@ -889,16 +950,51 @@ fn main() {
         let (s, n) = spec.split_once(':').expect("--case expects <scheme>:<N>");
         let scheme = Scheme::parse(s).unwrap_or_else(|| panic!("unknown scheme `{s}`"));
         let n: usize = n.parse().expect("--case N must be an integer");
+        // STATUS line FIRST, before the run: a log truncated by a kill still says
+        // which case was in flight, and which host it was on. Twelve fleet CFD
+        // goals have died reported only as "no STATUS line; timed out or crashed"
+        // — this convention is what makes that report impossible for this binary.
+        let host = host_name();
+        status!(
+            "start {}:N{n} t_ref={} cap={:.0}s host={host}",
+            scheme.key(),
+            cfg.f("problem.t_reference"),
+            cfg.f("run.wall_cap_seconds")
+        );
         println!("running {}:{n} to t = {} ...", scheme.key(), cfg.f("problem.t_reference"));
         let r = run_case(&cfg, scheme, n);
+        // Write the record the MOMENT the case finishes, before printing anything
+        // else, so nothing downstream can lose it.
+        write_case(&dir, scheme, n, &r);
+        status!(
+            "done {}:N{n} stop_reason={} steps={} t_final={:.6e} wall={:.3}s \
+             min_rho={:.4e} min_p={:.4e}",
+            scheme.key(),
+            r.stop_reason.key(),
+            r.steps,
+            r.t_final,
+            r.wall_s,
+            r.min_rho,
+            r.min_p
+        );
         println!(
             "  {} steps, t_final = {:.17e}, min rho = {:.4e}, min p = {:.4e}, {:.1} s",
             r.steps, r.t_final, r.min_rho, r.min_p, r.wall_s
         );
         if let Some(v) = &r.violation {
+            status!("POSITIVITY VIOLATION scheme={} N={n} {v:?}", scheme.key());
             println!("  POSITIVITY VIOLATION: {v:?}");
         }
-        write_case(&dir, scheme, n, &r);
+        if r.stop_reason == StopReason::WallClockCap {
+            eprintln!(
+                "  WITHHELD: hit the {:.0} s wall-clock cap after {} steps at t = {:.6e} \
+                 (target {:.6e}); the record says so rather than the case vanishing",
+                cfg.f("run.wall_cap_seconds"),
+                r.steps,
+                r.t_final,
+                cfg.f("problem.t_reference")
+            );
+        }
         println!("  wrote {}/{}_N{}.csv", dir.display(), scheme.key(), n);
         // A case that went non-physical exits non-zero so a sweep cannot miss it.
         std::process::exit(if r.violation.is_some() { 1 } else { 0 });
@@ -925,13 +1021,21 @@ fn main() {
                 println!("reusing {}:{n}", scheme.key());
                 continue;
             }
+            status!("start {}:N{n} (--all) host={}", scheme.key(), host_name());
             println!("running {}:{n} ...", scheme.key());
             let r = run_case(&cfg, scheme, n);
+            write_case(&dir, scheme, n, &r);
+            status!(
+                "done {}:N{n} stop_reason={} steps={} wall={:.3}s",
+                scheme.key(),
+                r.stop_reason.key(),
+                r.steps,
+                r.wall_s
+            );
             println!(
                 "  {} steps, min rho = {:.4e}, min p = {:.4e}, {:.1} s",
                 r.steps, r.min_rho, r.min_p, r.wall_s
             );
-            write_case(&dir, scheme, n, &r);
         }
         std::process::exit(gate(&cfg, &cfg_dir, &dir));
     }

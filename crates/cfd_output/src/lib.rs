@@ -9,6 +9,10 @@ pub use residual::{
     ResidualProbePlugin, ResidualSample,
 };
 
+pub mod bench;
+mod snapshot;
+pub use snapshot::{Snapshot, SnapshotLog, SnapshotPlugin, SnapshotSink};
+
 use cfd_eos::{Eos, EosResource};
 use cfd_state::CfdState;
 use field_core::{FieldRegistry, StructuredMesh, UniformMesh};

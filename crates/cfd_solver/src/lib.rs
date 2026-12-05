@@ -35,6 +35,12 @@ pub use positivity::{
     PositivityTripwire, PositivityTripwirePlugin, Violation,
 };
 
+mod time_target;
+pub use time_target::{
+    advance_to_time_target, advance_to_time_target_with, substeps_per_step, time_target_reached,
+    time_target_system, TimeTarget, TimeTargetPlugin,
+};
+
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
 
