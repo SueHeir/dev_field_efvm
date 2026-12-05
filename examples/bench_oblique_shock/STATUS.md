@@ -308,3 +308,42 @@ two, never committed), and the generated row was then applied to
 `examples/VALIDATION.md` by hand — the only edit to that file, which also drops
 a stale duplicate of this benchmark's own row. Both generator blockers are
 reported as follow-ups.
+
+### The gate was proven able to go red
+
+A gate that has never been seen to fail is a gate on nothing, so all four
+declared failure modes were forced on a scratch copy of this directory (never
+committed) and `sweep.py` behaved exactly as §5 and §5.1 say it should:
+
+| forced fault | printed | exit |
+|---|---|---|
+| a **gated** case's `error.beta_deg` pushed to 0.9° (band 0.25°) | that case FAIL 7/8, failed=B1 | **1** |
+| the **probe's** `error.beta_deg` pushed to 0.9° | probe FAIL 7/8, failed=B1, **GATE still PASS** | **0** |
+| a gated case's JSON deleted | GATE FAIL, the case listed as NOT RUN / WITHHELD | **1** |
+| a gated case's `stop_reason` set to `wall_clock_cap` | that case FAIL 7/8, failed=**B8** | **1** |
+
+The second row is the §5.1 declaration working in both directions: the probe's
+verdict is printed and recorded whatever it is, and it moves no exit code. The
+fourth is the `--max-secs` backstop working as designed — a capped run fails
+B8 rather than passing as if it had run its budget.
+
+### Re-verified on the merged tree, after `main` changed the solver API
+
+`origin/main` moved eight commits under this branch while it ran, including
+`SolverConfig::muscl`'s deletion — a change to an API this benchmark's driver
+uses. So the merge was not taken on trust:
+
+* `cargo build --release --bin bench_oblique_shock` and
+  `cargo test --release --bin bench_oblique_shock` on the **merged** tree:
+  build 0, **12 passed, 0 failed**, on mini-2.
+* **All eleven cases were re-run end to end on the merged tree** into
+  `results_recheck/` and compared leaf-by-leaf with the committed JSONs:
+  **17 540 of 17 540 values are identical**, with only `run.wall_secs`,
+  `host`, `arch` and `max_secs` excluded from the comparison. The merge moved
+  no physics, and the march is deterministic across repeats.
+* `sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all four
+  plots **byte-identically** from the committed JSONs, exit 0.
+
+`results_recheck/` was deleted afterwards, locally and on the Mac: it is
+evidence that the committed numbers reproduce, not a second set of results to
+commit.

@@ -197,11 +197,21 @@ if [ "$MODE" = "full" ]; then
   # ed. Eq. 2.16), plus p2/p1, rho2/rho1 and M2 against Eqs. (2.1), (2.3) and
   # (2.6)/(2.8). See examples/bench_oblique_shock/README.md Sec. 3.
   #
-  # ONE case: M=3, theta=20 deg, nx=64, a FIXED 8000-step budget. No matrix, no
-  # grid ladder, no residual target, no wall-clock cap -- deliberately the
-  # smallest form of this gate, after three larger attempts died without
-  # reporting. Cost: seconds, not minutes.
-  examples/bench_oblique_shock/run_case.sh
+  # TEN gated cases against eight bands each: a Mach-theta matrix, M in {2,3,5}
+  # x theta in {10,20} deg at nx=64, plus a four-level grid ladder, nx in
+  # {64,96,128,192}, on the M=3 theta=20 deg point only. An eleventh case, a
+  # near-detachment probe at theta/theta_max = 0.98, is scored and printed in
+  # full but excluded from the exit status by a declaration made before it ran
+  # (README Sec. 5.1) -- its bands are evaluated, not relaxed.
+  #
+  # Like the Prandtl-Meyer gate below, this is a JUDGE, not a re-run: it scores
+  # the eleven committed per-case JSONs in examples/bench_oblique_shock/results/
+  # against the bands declared in sweep.py, regenerates RESULTS.md, summary.json
+  # and the four plots, and exits non-zero if any gated case is outside any band
+  # or missing. Re-running the solver is
+  # `examples/bench_oblique_shock/run_matrix.sh` and takes ~10 min on one Mac;
+  # the judge is seconds. The bands themselves are byte-for-byte the ones the
+  # one-case predecessor fixed before its run; this gate added cases, not slack.
   "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
 
   # Centred Prandtl-Meyer expansion fan, judged against the exact centred-

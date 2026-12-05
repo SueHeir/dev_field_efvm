@@ -29,7 +29,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 BENCH=examples/bench_oblique_shock
-OUT=$BENCH/results
+# Where the per-case JSONs land. Overridable ONLY so that a re-verification run
+# can write beside the committed results instead of over them -- the committed
+# numbers are evidence and a re-check must not be able to quietly replace them.
+OUT=${OBLIQUE_OUT:-$BENCH/results}
 TABLE=$BENCH/cases.tsv
 mkdir -p "$OUT"
 
