@@ -1,0 +1,9 @@
+gate,case,metric,value,band,status
+viscous_rhs,np4,cells_total,3.27680000000000000e4,,DIAGNOSTIC
+viscous_rhs,np4,halo_recv_cells,8.19200000000000000e3,,DIAGNOSTIC
+viscous_rhs,np4,ghost_gradients_received,0.00000000000000000e0,,DIAGNOSTIC
+viscous_rhs,np4,max_tangential_grad_jump,0.00000000000000000e0,,DIAGNOSTIC
+viscous_rhs,np4,cells_match_global_grid,3.27680000000000000e4,,PASS
+viscous_rhs,np4,halo_nonvacuous,8.19200000000000000e3,,PASS
+viscous_rhs,np4,grad_halo_nonvacuous,0.00000000000000000e0,,PASS
+viscous_rhs,np4,tangential_gradients_differ,0.00000000000000000e0,,PASS

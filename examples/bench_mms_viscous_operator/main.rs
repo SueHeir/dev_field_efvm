@@ -262,7 +262,10 @@ fn measure(case: &Case, variant: &str, n: usize) -> Level {
     // The reference `rhs`, for the bitwise identity check.
     let reference_rhs: Option<Vec<ConsVar>> = if variant == "stencil" {
         let mut st = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; ncells], u0: Vec::new() };
-        assemble_viscous(&mesh, &mut st, None, &GAS, &case.visc);
+        // `None` for the halo-exchanged gradient store: this benchmark is single
+        // rank, so there are no subdomain ghosts to receive a gradient, and
+        // `None` is bit-for-bit the pre-2026-12-05 call it replaces.
+        assemble_viscous(&mesh, &mut st, None, &GAS, &case.visc, None);
         Some(st.rhs)
     } else {
         None

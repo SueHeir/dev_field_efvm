@@ -1,0 +1,170 @@
+# Registry fragment for examples/bench_viscous_ranks/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, bands,
+# the ungated diagnostic and the weakness statement stay in
+# validation/manifest.toml under the `manifest_id` below.
+#
+# Every number this row quotes is read, at generate time, out of the two
+# comparison CSVs sweep.py writes -- results/viscous_rhs_vs_ranks.csv and
+# results/evolved_vs_ranks.csv -- and every gated one is read beside the band
+# recorded in the `band` column of the SAME row of the SAME file, which the
+# Rust gate took from the tolerance declared at the top of main.rs. Nothing
+# here is transcribed and no band is retyped, so the row cannot drift from the
+# gate without the generator exiting non-zero.
+#
+# The verdict is `kind = "bands"`: it is derived from the gated values this row
+# already quotes, so if any of them leaves its band the table turns red by
+# itself rather than by someone remembering to edit a word.
+#
+# One property worth naming, because it is doing real work. Gate 1's regex is
+# NOT anchored to a rank count: it matches the np2, np4 AND np8 rows of
+# `max_abs_rhs_deviation`, and log_capture() is fatal if those three resolve to
+# more than one distinct string. So the single number `{g1}` below is only
+# emittable while all three rank counts agree bit-for-bit -- the moment one of
+# them diverges, this fragment stops rendering instead of quoting whichever
+# line came first. The evolved gate cannot use that trick (its three numbers
+# legitimately differ in the last digits), so its three ranks are gated as
+# three separate values.
+
+# ONE CAVEAT, ON THE RECORD -- the same one bench_shu_osher's fragment carries,
+# and for the same pre-existing reasons, none of which is fixed here.
+#
+# This fragment is correct and `registry.py index` renders this benchmark's row
+# from it, which is VERIFIED rather than asserted: run on this tree the generator
+# emits a row byte-identical, all 2903 bytes of it, to the one committed in
+# examples/VALIDATION.md. But the generator cannot be run on a clean tree at this
+# commit, because three things ON MAIN stop it before it writes -- all three
+# reproduced against a pristine origin/main checkout on 2026-12-05:
+#
+#   * examples/bench_prandtl_meyer/ has no bench.toml at all, so build() exits
+#     with "a benchmark with no bench.toml registry fragment";
+#   * examples/bench_viscous_periodic_shear/ (new on main, 28a4242) likewise has
+#     no bench.toml;
+#   * examples/bench_stokes_first/bench.toml still quotes "70 of 71" out of its
+#     own README, which has moved past it -- the drift the registry exists to
+#     catch, caught, and still open.
+#
+# (A fourth blocker, bench_sedov_blast's fragment, was recorded here earlier and
+# has since been FIXED on main by fe9194c. The set moves; the method does not.)
+#
+# So the row in examples/VALIDATION.md is placed BY HAND, byte for byte as the
+# generator emits it: the blockers are stubbed out in a THROWAWAY `git archive`
+# copy of the tree under $TMPDIR, the generator is run there, and the row is
+# diffed against the committed one -- not copied over it. Nothing in this
+# worktree is stubbed, and the comparison is what makes the hand placement
+# auditable. Once the blockers are fixed, `python3 tools/registry.py index`
+# regenerates this row from this file and the hand placement goes away.
+#
+# A FURTHER thing the same run surfaces, also pre-existing and also not fixed
+# here, because it is other benchmarks' text: the committed examples/VALIDATION.md
+# has drifted from what the fragments generate. Measured on this tree, committed
+# rows vs generated rows: bench_sedov_blast 5 vs 1, bench_cfl_consistency 4 vs 3,
+# bench_stokes_first 3, while bench_viscous_analytic and bench_amr_interface_order
+# have NO row at all though both have fragments. The generator's output (73 lines
+# -> 68) fixes all of it in one pass. Deliberately NOT done from this PR:
+# regenerating would rewrite five other benchmarks' rows in a file several other
+# workers are editing concurrently, which is exactly the merge collision the
+# append-only rule exists to prevent. Reported as a follow-up goal instead.
+
+[bench]
+name = "bench_viscous_ranks"
+
+[[row]]
+manifest_id = "verification_viscous_rank_invariance"
+table = "verifications"
+label = '''[bench_viscous_ranks](bench_viscous_ranks/README.md)'''
+col2 = '''the VISCOUS operator's rank-count invariance — that the tangential face gradient, which `assemble_viscous` averages from the two adjacent cells' centred gradients, no longer depends on which side of a subdomain seam a cell lands on. Carries its own negative control; written up in [bench_viscous_ranks/RESULTS.md](bench_viscous_ranks/RESULTS.md)'''
+col3 = '''full, needs MPI + p4est (1/2/4/8 ranks, elizabeth-hpc)'''
+evidence = "json"
+result = '''{verdict} — **Gate 1, the bitwise one: max \|Δ(owned-cell viscous RHS)\| = {g1:.1f} against a tolerance of {g1.band:.1f}, i.e. exactly zero**, at 2, 4 AND 8 ranks against the 1-rank reference, with {frac:.0f}% of conserved components the same f64 as the serial run over all {cells:.0f} cells. One viscous assembly from a closed-form 3-D Taylor–Green field; merged on a partition-independent global cell label; at 8 ranks all three axes carry a seam and {ghosts8:.0f} ghost cells each received a gradient tensor. **Gate 2, the negative control that makes the zero mean something: the same comparison with only the gradient exchange suppressed (`--no-grad-halo`) moves by {nohalo:~.3e}, which must exceed {nohalo.band:~.0e}** — nine orders above gate 1 on identical inputs, and an O(h) truncation amount rather than round-off. The two sides of a seam face really do disagree about the tangential gradient (max jump {jump:~.3e}), which is the precondition that stops the bitwise gate being vacuous: a field varying along one axis only would pass it with the defect fully intact. **Gate 3: 200 viscous SSP-RK3 steps agree with the 1-rank trajectory to {g3a:~.2e} / {g3b:~.2e} / {g3:~.2e} relative at 2/4/8 ranks against a band of {g3.band:~.0e}** (absolute {g3abs:~.2e}), with the reduced kinetic energy at {ke:~.2e} and the final time at {t:~.2e}; banded rather than bitwise because `flux_system` reassociates a cell's face contributions when the layout changes. **Weakness:** uniform spacing only — a mesh GRADED along a decomposed axis is untested and is the case most likely to still fail, through `field_core::UniformMesh`'s local-width ghost-coordinate extrapolation rather than through the gradient halo. No immersed boundary, so the `SolidMask` path at a seam is uncovered; first-order inviscid flux only, because MUSCL's limiter has its own known rank-boundary weakness and mixing the two would make a failure unattributable; eight ranks on one node, so this is decomposition invariance and not scaling. And layout-independent is not correct: these gates say nothing about whether the viscous operator is RIGHT, which is what the eleven `cfd_solver::viscous_tests` unit tests and `crates/cfd_solver/tests/poiseuille_channel_validation.rs` carry. The local-value-normalised deviation ({g3loc:~.1e}) is reported as a DIAGNOSTIC and is deliberately NOT gated — see the `not_gated` line of this entry in validation/manifest.toml, and RESULTS.md, which records in full the correction made after seeing a FAIL.'''
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL**"
+
+# ── Gate 1: the bitwise viscous-RHS invariance, and its two witnesses ────────
+# Deliberately not anchored to a rank count: see the header note.
+
+[row.value.g1]
+log = "results/viscous_rhs_vs_ranks.csv"
+re = ''',max_abs_rhs_deviation,([0-9.eE+-]+),'''
+band_re = ''',max_abs_rhs_deviation,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "le"
+
+[row.value.frac]
+log = "results/viscous_rhs_vs_ranks.csv"
+re = ''',bitexact_component_frac,([0-9.eE+-]+),'''
+scale = 100.0
+gated = false
+
+[row.value.cells]
+log = "results/viscous_rhs_vs_ranks.csv"
+re = '''np1,cells_owned,([0-9.eE+-]+),'''
+gated = false
+
+[row.value.ghosts8]
+log = "results/viscous_rhs_vs_ranks.csv"
+re = '''np8,ghost_gradients_received,([0-9.eE+-]+),'''
+gated = false
+
+# ── Gate 2: the negative control. `ge`, because this one must FAIL to agree ──
+
+[row.value.nohalo]
+log = "results/viscous_rhs_vs_ranks.csv"
+re = ''',max_abs_rhs_deviation_nohalo,([0-9.eE+-]+),'''
+band_re = ''',max_abs_rhs_deviation_nohalo,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "ge"
+
+# The non-vacuity precondition: the tangential gradient must actually vary
+# across a seam face. np2 is named because the np8 value differs in its last
+# digit, which is itself the point -- it is a real measured spread.
+[row.value.jump]
+log = "results/viscous_rhs_vs_ranks.csv"
+re = '''np2,max_tangential_grad_jump,([0-9.eE+-]+),'''
+gated = false
+
+# ── Gate 3: the evolved state, gated once per rank count ─────────────────────
+
+[row.value.g3a]
+log = "results/evolved_vs_ranks.csv"
+re = '''np2,max_rel_state_deviation,([0-9.eE+-]+),'''
+band_re = '''np2,max_rel_state_deviation,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "le"
+
+[row.value.g3b]
+log = "results/evolved_vs_ranks.csv"
+re = '''np4,max_rel_state_deviation,([0-9.eE+-]+),'''
+band_re = '''np4,max_rel_state_deviation,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "le"
+
+[row.value.g3]
+log = "results/evolved_vs_ranks.csv"
+re = '''np8,max_rel_state_deviation,([0-9.eE+-]+),'''
+band_re = '''np8,max_rel_state_deviation,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "le"
+
+[row.value.ke]
+log = "results/evolved_vs_ranks.csv"
+re = '''np8,rel_kinetic_energy_disagreement,([0-9.eE+-]+),'''
+band_re = '''np8,rel_kinetic_energy_disagreement,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "le"
+
+[row.value.t]
+log = "results/evolved_vs_ranks.csv"
+re = '''np8,rel_final_time_disagreement,([0-9.eE+-]+),'''
+band_re = '''np8,rel_final_time_disagreement,[0-9.eE+-]+,([0-9.eE+-]+),'''
+cmp = "le"
+
+# The ungated diagnostic, quoted so the reader can see the number the first
+# version of this sweep wrongly gated, rather than only read that it exists.
+[row.value.g3abs]
+log = "results/evolved_vs_ranks.csv"
+re = '''np8,max_abs_state_deviation,([0-9.eE+-]+),'''
+gated = false
+
+[row.value.g3loc]
+log = "results/evolved_vs_ranks.csv"
+re = '''np8,max_local_rel_state_deviation,([0-9.eE+-]+),'''
+gated = false

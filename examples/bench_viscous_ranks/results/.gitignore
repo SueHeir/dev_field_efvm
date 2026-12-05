@@ -1,0 +1,8 @@
+# Raw per-rank field dumps: 45 files, ~47 MB, one line per owned cell at %.17e.
+# They are the *input* to the cross-rank comparison, not its result, and
+# `sweep.py` regenerates them from scratch in about 90 s. Committed instead are
+# the comparison CSVs (`*_vs_ranks.csv`), the per-run summaries
+# (`*_summary_np*.csv`), the per-run gate CSVs and `sweep.log`, which together
+# carry every number quoted in README.md and RESULTS.md.
+vrhs_*_rank*.csv
+evolved_np*_rank*.csv

@@ -1,0 +1,262 @@
++ mpirun --oversubscribe -np 1 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results
+── Gate 1: viscous-RHS rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 1 rank(s); tolerance 0.0e0 (bitwise)
+  np1                cells_total                     3.276800e4  (diagnostic)
+  np1                halo_recv_cells                 0.000000e0  (diagnostic)
+  np1                ghost_gradients_received        0.000000e0  (diagnostic)
+  np1                max_tangential_grad_jump        0.000000e0  (diagnostic)
+  np1                cells_match_global_grid         3.276800e4  precondition  PASS
+  np1                halo_nonvacuous                 0.000000e0  precondition  PASS
+  np1                grad_halo_nonvacuous            0.000000e0  precondition  PASS
+  np1                tangential_gradients_differ     0.000000e0  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_withhalo_summary_np1.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_withhalo_np1.csv
++ mpirun --oversubscribe -np 1 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results --no-grad-halo
+── Gate 2 (negative control): viscous-RHS rank-count invariance, gradient halo SUPPRESSED ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 1 rank(s); tolerance must exceed 1.0e-6
+  np1                cells_total                     3.276800e4  (diagnostic)
+  np1                halo_recv_cells                 0.000000e0  (diagnostic)
+  np1                ghost_gradients_received        0.000000e0  (diagnostic)
+  np1                max_tangential_grad_jump        0.000000e0  (diagnostic)
+  np1                cells_match_global_grid         3.276800e4  precondition  PASS
+  np1                halo_nonvacuous                 0.000000e0  precondition  PASS
+  np1                grad_halo_nonvacuous            0.000000e0  precondition  PASS
+  np1                tangential_gradients_differ     0.000000e0  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_nohalo_summary_np1.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_nohalo_np1.csv
++ mpirun --oversubscribe -np 1 <repo>/target/release/bench_viscous_ranks evolved --out <repo>/examples/bench_viscous_ranks/results
+── Gate 3: evolved-state rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   HLLC + viscous + SSP-RK3, CFL 0.4, 200 steps, slip walls;
+   running on 1 rank(s); band 1.0e-11 relative
+  np1                cells_total                     3.276800e4  (diagnostic)
+  np1                halo_recv_cells                 0.000000e0  (diagnostic)
+  np1                kinetic_energy                 1.211269e-3  (diagnostic)
+  np1                final_time                     6.501702e-1  (diagnostic)
+  np1                cells_match_global_grid         3.276800e4  precondition  PASS
+  np1                halo_nonvacuous                 0.000000e0  precondition  PASS
+  np1                steps_completed                 2.000000e2  precondition  PASS
+  np1                kinetic_energy_decayed         9.396515e-1  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_summary_np1.csv
+
+evolved: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_np1.csv
++ mpirun --oversubscribe -np 2 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results
+── Gate 1: viscous-RHS rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 2 rank(s); tolerance 0.0e0 (bitwise)
+  np2                cells_total                     3.276800e4  (diagnostic)
+  np2                halo_recv_cells                 4.096000e3  (diagnostic)
+  np2                ghost_gradients_received        4.096000e3  (diagnostic)
+  np2                max_tangential_grad_jump       3.070652e-2  (diagnostic)
+  np2                cells_match_global_grid         3.276800e4  precondition  PASS
+  np2                halo_nonvacuous                 4.096000e3  precondition  PASS
+  np2                grad_halo_nonvacuous            4.096000e3  precondition  PASS
+  np2                tangential_gradients_differ    3.070652e-2  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_withhalo_summary_np2.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_withhalo_np2.csv
++ mpirun --oversubscribe -np 2 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results --no-grad-halo
+── Gate 2 (negative control): viscous-RHS rank-count invariance, gradient halo SUPPRESSED ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 2 rank(s); tolerance must exceed 1.0e-6
+  np2                cells_total                     3.276800e4  (diagnostic)
+  np2                halo_recv_cells                 4.096000e3  (diagnostic)
+  np2                ghost_gradients_received        0.000000e0  (diagnostic)
+  np2                max_tangential_grad_jump        0.000000e0  (diagnostic)
+  np2                cells_match_global_grid         3.276800e4  precondition  PASS
+  np2                halo_nonvacuous                 4.096000e3  precondition  PASS
+  np2                grad_halo_nonvacuous            0.000000e0  precondition  PASS
+  np2                tangential_gradients_differ     0.000000e0  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_nohalo_summary_np2.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_nohalo_np2.csv
++ mpirun --oversubscribe -np 2 <repo>/target/release/bench_viscous_ranks evolved --out <repo>/examples/bench_viscous_ranks/results
+── Gate 3: evolved-state rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   HLLC + viscous + SSP-RK3, CFL 0.4, 200 steps, slip walls;
+   running on 2 rank(s); band 1.0e-11 relative
+  np2                cells_total                     3.276800e4  (diagnostic)
+  np2                halo_recv_cells                 4.096000e3  (diagnostic)
+  np2                kinetic_energy                 1.211269e-3  (diagnostic)
+  np2                final_time                     6.501702e-1  (diagnostic)
+  np2                cells_match_global_grid         3.276800e4  precondition  PASS
+  np2                halo_nonvacuous                 4.096000e3  precondition  PASS
+  np2                steps_completed                 2.000000e2  precondition  PASS
+  np2                kinetic_energy_decayed         9.396515e-1  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_summary_np2.csv
+
+evolved: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_np2.csv
++ mpirun --oversubscribe -np 4 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results
+── Gate 1: viscous-RHS rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 4 rank(s); tolerance 0.0e0 (bitwise)
+  np4                cells_total                     3.276800e4  (diagnostic)
+  np4                halo_recv_cells                 8.192000e3  (diagnostic)
+  np4                ghost_gradients_received        8.192000e3  (diagnostic)
+  np4                max_tangential_grad_jump       3.070652e-2  (diagnostic)
+  np4                cells_match_global_grid         3.276800e4  precondition  PASS
+  np4                halo_nonvacuous                 8.192000e3  precondition  PASS
+  np4                grad_halo_nonvacuous            8.192000e3  precondition  PASS
+  np4                tangential_gradients_differ    3.070652e-2  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_withhalo_summary_np4.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_withhalo_np4.csv
++ mpirun --oversubscribe -np 4 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results --no-grad-halo
+── Gate 2 (negative control): viscous-RHS rank-count invariance, gradient halo SUPPRESSED ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 4 rank(s); tolerance must exceed 1.0e-6
+  np4                cells_total                     3.276800e4  (diagnostic)
+  np4                halo_recv_cells                 8.192000e3  (diagnostic)
+  np4                ghost_gradients_received        0.000000e0  (diagnostic)
+  np4                max_tangential_grad_jump        0.000000e0  (diagnostic)
+  np4                cells_match_global_grid         3.276800e4  precondition  PASS
+  np4                halo_nonvacuous                 8.192000e3  precondition  PASS
+  np4                grad_halo_nonvacuous            0.000000e0  precondition  PASS
+  np4                tangential_gradients_differ     0.000000e0  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_nohalo_summary_np4.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_nohalo_np4.csv
++ mpirun --oversubscribe -np 4 <repo>/target/release/bench_viscous_ranks evolved --out <repo>/examples/bench_viscous_ranks/results
+── Gate 3: evolved-state rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   HLLC + viscous + SSP-RK3, CFL 0.4, 200 steps, slip walls;
+   running on 4 rank(s); band 1.0e-11 relative
+  np4                cells_total                     3.276800e4  (diagnostic)
+  np4                halo_recv_cells                 8.192000e3  (diagnostic)
+  np4                kinetic_energy                 1.211269e-3  (diagnostic)
+  np4                final_time                     6.501702e-1  (diagnostic)
+  np4                cells_match_global_grid         3.276800e4  precondition  PASS
+  np4                halo_nonvacuous                 8.192000e3  precondition  PASS
+  np4                steps_completed                 2.000000e2  precondition  PASS
+  np4                kinetic_energy_decayed         9.396515e-1  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_summary_np4.csv
+
+evolved: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_np4.csv
++ mpirun --oversubscribe -np 8 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results
+── Gate 1: viscous-RHS rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 8 rank(s); tolerance 0.0e0 (bitwise)
+  np8                cells_total                     3.276800e4  (diagnostic)
+  np8                halo_recv_cells                 1.228800e4  (diagnostic)
+  np8                ghost_gradients_received        1.228800e4  (diagnostic)
+  np8                max_tangential_grad_jump       3.070652e-2  (diagnostic)
+  np8                cells_match_global_grid         3.276800e4  precondition  PASS
+  np8                halo_nonvacuous                 1.228800e4  precondition  PASS
+  np8                grad_halo_nonvacuous            1.228800e4  precondition  PASS
+  np8                tangential_gradients_differ    3.070652e-2  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_withhalo_summary_np8.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_withhalo_np8.csv
++ mpirun --oversubscribe -np 8 <repo>/target/release/bench_viscous_ranks viscous-rhs --out <repo>/examples/bench_viscous_ranks/results --no-grad-halo
+── Gate 2 (negative control): viscous-RHS rank-count invariance, gradient halo SUPPRESSED ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   constant μ = 1e-3; one viscous assembly from the closed form;
+   running on 8 rank(s); tolerance must exceed 1.0e-6
+  np8                cells_total                     3.276800e4  (diagnostic)
+  np8                halo_recv_cells                 1.228800e4  (diagnostic)
+  np8                ghost_gradients_received        0.000000e0  (diagnostic)
+  np8                max_tangential_grad_jump        0.000000e0  (diagnostic)
+  np8                cells_match_global_grid         3.276800e4  precondition  PASS
+  np8                halo_nonvacuous                 1.228800e4  precondition  PASS
+  np8                grad_halo_nonvacuous            0.000000e0  precondition  PASS
+  np8                tangential_gradients_differ     0.000000e0  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/vrhs_nohalo_summary_np8.csv
+
+viscous_rhs: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_nohalo_np8.csv
++ mpirun --oversubscribe -np 8 <repo>/target/release/bench_viscous_ranks evolved --out <repo>/examples/bench_viscous_ranks/results
+── Gate 3: evolved-state rank-count invariance ──
+   32³ uniform FIELD mesh over [0,1]³, 3-D Taylor–Green at Re = 100,
+   HLLC + viscous + SSP-RK3, CFL 0.4, 200 steps, slip walls;
+   running on 8 rank(s); band 1.0e-11 relative
+  np8                cells_total                     3.276800e4  (diagnostic)
+  np8                halo_recv_cells                 1.228800e4  (diagnostic)
+  np8                kinetic_energy                 1.211269e-3  (diagnostic)
+  np8                final_time                     6.501702e-1  (diagnostic)
+  np8                cells_match_global_grid         3.276800e4  precondition  PASS
+  np8                halo_nonvacuous                 1.228800e4  precondition  PASS
+  np8                steps_completed                 2.000000e2  precondition  PASS
+  np8                kinetic_energy_decayed         9.396515e-1  precondition  PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_summary_np8.csv
+
+evolved: 4/4 checks passed  -> PASS
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_np8.csv
+  np1        cells_owned                     3.276800e+04   PASS
+── Gate 1: viscous RHS, gradient halo ON (1 rank as reference) ──
+  np2        cell_labels_identical           3.276800e+04   PASS
+  np2        max_abs_rhs_deviation           0.000000e+00  <=   0.0e+00   PASS
+  np2        bitexact_component_frac         1.000000e+00   PASS
+  np2        ghost_gradients_received        4.096000e+03   PASS
+  np2        max_tangential_grad_jump        3.070652e-02   PASS
+  np4        cell_labels_identical           3.276800e+04   PASS
+  np4        max_abs_rhs_deviation           0.000000e+00  <=   0.0e+00   PASS
+  np4        bitexact_component_frac         1.000000e+00   PASS
+  np4        ghost_gradients_received        8.192000e+03   PASS
+  np4        max_tangential_grad_jump        3.070652e-02   PASS
+  np8        cell_labels_identical           3.276800e+04   PASS
+  np8        max_abs_rhs_deviation           0.000000e+00  <=   0.0e+00   PASS
+  np8        bitexact_component_frac         1.000000e+00   PASS
+  np8        ghost_gradients_received        1.228800e+04   PASS
+  np8        max_tangential_grad_jump        3.070652e-02   PASS
+── Gate 2 (negative control): gradient halo OFF, must disagree ──
+  np2        max_abs_rhs_deviation_nohalo    3.275362e-04  >   1.0e-06   PASS
+  np4        max_abs_rhs_deviation_nohalo    3.275362e-04  >   1.0e-06   PASS
+  np8        max_abs_rhs_deviation_nohalo    3.275362e-04  >   1.0e-06   PASS
+wrote <repo>/examples/bench_viscous_ranks/results/viscous_rhs_vs_ranks.csv
+── Gate 3: evolved state after 200 viscous steps ──
+             normalising scale  rho    1.008824e+00
+             normalising scale  rho_u  9.730689e-02
+             normalising scale  rho_v  9.730689e-02
+             normalising scale  rho_w  1.767040e-02
+             normalising scale  rho_e  2.539938e+00
+  np1        cells_owned                     3.276800e+04   PASS
+  np2        cell_labels_identical           3.276800e+04   PASS
+  np2        max_rel_state_deviation         1.771989e-14  <=   1.0e-11   PASS
+  np2        max_abs_state_deviation         3.552714e-15   PASS
+  np2        max_local_rel_state_deviation   1.947429e-09   PASS
+             local-rel worst at rho_u at (3, 5, 16) (reference value -4.655e-08)
+  np2        rel_kinetic_energy_disagreement  1.324742e-14  <=   1.0e-11   PASS
+  np2        rel_final_time_disagreement     1.707588e-16  <=   1.0e-11   PASS
+             worst at rho_w at (30, 1, 30)
+  np4        cell_labels_identical           3.276800e+04   PASS
+  np4        max_rel_state_deviation         1.983057e-14  <=   1.0e-11   PASS
+  np4        max_abs_state_deviation         2.664535e-15   PASS
+  np4        max_local_rel_state_deviation   3.782252e-09   PASS
+             local-rel worst at rho_u at (3, 5, 16) (reference value -4.655e-08)
+  np4        rel_kinetic_energy_disagreement  8.592919e-15  <=   1.0e-11   PASS
+  np4        rel_final_time_disagreement     1.707588e-16  <=   1.0e-11   PASS
+             worst at rho_w at (31, 1, 18)
+  np8        cell_labels_identical           3.276800e+04   PASS
+  np8        max_rel_state_deviation         2.002692e-14  <=   1.0e-11   PASS
+  np8        max_abs_state_deviation         2.886580e-15   PASS
+  np8        max_local_rel_state_deviation   2.718055e-09   PASS
+             local-rel worst at rho_v at (5, 28, 16) (reference value 4.655e-08)
+  np8        rel_kinetic_energy_disagreement  1.109919e-14  <=   1.0e-11   PASS
+  np8        rel_final_time_disagreement     1.707588e-16  <=   1.0e-11   PASS
+             worst at rho_w at (2, 13, 17)
+wrote <repo>/examples/bench_viscous_ranks/results/evolved_vs_ranks.csv
+wrote <repo>/examples/bench_viscous_ranks/plots/viscous_rhs_rank_invariance.png
+wrote <repo>/examples/bench_viscous_ranks/plots/evolved_rank_invariance.png
+
+ALL CHECKS PASSED

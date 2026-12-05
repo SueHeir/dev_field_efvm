@@ -367,6 +367,24 @@ if [ "$MODE" = "full" ]; then
     # 1/2/4 ranks compared cell by cell. Also regenerates the committed plots
     # when matplotlib is available. Both are VERIFICATION, not validation.
     "${BENCH_PYTHON:-python3}" examples/bench_verification/sweep.py
+
+    # bench_viscous_ranks (examples/bench_viscous_ranks/README.md): the VISCOUS
+    # operator's rank-count invariance, which the inviscid gate above does not
+    # cover. One viscous assembly from a closed-form Taylor-Green field must be
+    # BITWISE identical at 1/2/4/8 ranks (tolerance exactly 0.0), a negative
+    # control with the gradient halo suppressed must FAIL, and a 200-step
+    # viscous run must agree to 1e-11. VERIFICATION, not validation.
+    #
+    # NOT `--no-build`: the `cargo build` above this block builds only
+    # restart_determinism and p4est_multirank, so on a clean checkout
+    # `target/release/bench_viscous_ranks` does not exist yet and `--no-build`
+    # would mpirun a missing path -- a red `run.sh full` that looks like a gate
+    # failure. sweep.py builds exactly that one bin with --features mpi_backend
+    # and is a no-op when it is already current, so letting it build is both
+    # correct and cheap. (Adding the bin to the shared `cargo build` line above
+    # would work too; it is deliberately left alone, being a line several
+    # benchmarks share.)
+    "${BENCH_PYTHON:-python3}" examples/bench_viscous_ranks/sweep.py
   else
     reason=""
     if [ "$have_mpirun" != 1 ]; then
@@ -381,7 +399,9 @@ if [ "$MODE" = "full" ]; then
     echo "SKIPPED verification restart_determinism ($reason)"
     echo "SKIPPED verification p4est_multirank ($reason)"
     echo "SKIPPED verification verification_mpi_rank_invariance ($reason)"
-    SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance")
+    echo "SKIPPED verification verification_viscous_rank_invariance ($reason)"
+    SKIPPED+=("restart_determinism" "p4est_multirank" "verification_mpi_rank_invariance" \
+              "verification_viscous_rank_invariance")
   fi
 fi
 

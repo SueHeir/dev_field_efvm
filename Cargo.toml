@@ -328,3 +328,12 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+[[bin]]
+name = "bench_viscous_ranks"
+path = "examples/bench_viscous_ranks/main.rs"
+# Every gate here is a *rank-count* statement, so the binary is useless without
+# real MPI ranks. Following restart_determinism and p4est_multirank above:
+# require the feature and let cargo refuse the build, rather than ship a gate
+# that reports "invariant" from a single process and exits 0.
+required-features = ["mpi_backend"]
