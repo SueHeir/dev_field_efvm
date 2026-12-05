@@ -96,7 +96,7 @@ const LX: f64 = 1.0;
 /// the wave leaves through the **outflow** face at ~1/1.30 = 77 % of the box
 /// height and the whole top boundary stays upstream of it (where a prescribed
 /// freestream Dirichlet condition is exact rather than merely tolerable).
-/// Common to both mesh-sizing rules.
+/// This is the one mesh rule's wall-normal extent; see [`size_mesh`].
 const LY_FACTOR: f64 = 1.30;
 /// The name of the one mesh-sizing rule this benchmark has. Recorded in every
 /// JSON as `mesh_sizing` so that a reader of a committed result can tell it

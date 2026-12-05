@@ -925,9 +925,9 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                  f"magnitude, not as an exponent). **Drop the single deepest rung "
                  f"(dx/dy = {aspects[_deep]:.2f}, floor {floors[_deep]:.2e}) and the slope "
                  f"over the remaining {len(_f2)} becomes "
-                 f"{'—' if slope_wo is None else f'{slope_wo:+.2f}'}** — i.e. the whole "
-                 f"of the apparent trend is that one point, which is the first thing this "
-                 f"arm measured and the reason the verdict below reads as it does.\n")
+                 f"{'—' if slope_wo is None else f'{slope_wo:+.2f}'}** — i.e. most of "
+                 f"the apparent trend is that one point, which is the first thing this arm "
+                 f"measured and the reason the verdict below reads as it does.\n")
         if mach_level and not_mach and min(mach_level) > max(not_mach):
             L.append(
                 f"**Measured answer: yes — wall-normal stretching is what suppresses it, and "
