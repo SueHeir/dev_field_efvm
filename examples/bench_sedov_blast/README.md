@@ -597,7 +597,9 @@ JSON's own numbers is a hard error.
 
 ## 6. Results — 2026-12-05, third production sweep
 
-**OVERALL: FAIL. All 13 cases complete, nothing WITHHELD.** 35 PASS, 1 FAIL,
+**OVERALL: FAIL. All 13 cases of the declared matrix complete, nothing WITHHELD
+from it; the `n = 1600` rung the re-derivation motivates is WITHHELD for wall
+clock and is a followup (see below).** 35 PASS, 1 FAIL,
 0 WITHHELD of 36 gated points, plus 27 further points RECORDED (17 from the
 superseded contour locator, 10 from the superseded absolute energy band and the
 compensated-reduction control) and excluded from the count.
@@ -783,6 +785,20 @@ under round-off five times larger.
 *`amr_n400` fails either way.* Its 3.6e-2 drift is **identical** on the
 compensated reduction, which is the cleanest possible statement that it is a
 flux imbalance and not a summation artefact (6.3, finding 1).
+
+**The `n = 1600` rung is WITHHELD, and that is the one thing this goal asked for
+that is not here.** The whole reason G5's band was re-derived is that the
+superseded `1e-11` would fail a long enough rung on round-off alone, and
+`n = 1600` is that rung. It was **not run**: `hllc_n800` is 10875 steps and
+1881 s on this host, steps grow 3.2x per refinement and cells 4x, so `n = 1600`
+is **~34800 steps and ~6.7 h** of single-core wall time — past this goal's whole
+time budget, let alone what was left after the 13-case matrix. What the
+re-declaration predicts for it, from section 3, is on the record and untested:
+band `6.46e-11` against a drift of `~2.2e-11` at the `n = 800` coefficient, a
+~3x margin, where the superseded `1e-11` band FAILs. **That prediction is a
+prediction, not a result**, and if the per-cell coefficient keeps rising at the
+rate the `n = 200 -> 400` step shows, `n = 1600` fails this band too. Running it
+is a followup.
 
 **G6 passes by a hair and should not be read as a pass for AMR.** 1.998 against
 a band of 2.0 is 0.1% of margin on a band section 3 itself calls "loose", and
@@ -1012,6 +1028,12 @@ this goal's was left running on either Mac.
 **mini-1 was again unusable**, with the same wedged-launcher fault recorded
 below: `mac-run --status` reports `BAD cargo -V failed/hung: timeout`. It has
 now failed this way on 2026-12-04 and 2026-12-05.
+
+**The tree these numbers came from still builds and tests clean.** On the same
+host, on the tree carrying this re-declaration, `cargo build --release
+--workspace` exits 0 and `cargo test --release --workspace` reports **170
+passed, 0 failed, 3 ignored over 50 test-result lines** — the same tally the
+second sweep recorded, so the instrumentation added here breaks nothing.
 
 ---
 
