@@ -46,6 +46,19 @@ short span far from zero — exactly where that cancellation bites.
 Both mirrors use the **centred** form. The re-derivation below is the check
 that this costs nothing: **49 committed numbers, 0 moved.**
 
+The round-off difference against the forms being replaced was also measured
+directly, under `~/.venvs/bench` (numpy 2.5.0), on `bench_blast_waves`'
+committed `ε` ladder:
+
+| compared | measured difference |
+|---|---|
+| shared `fitted_order` vs `-numpy.polyfit(log N, log ε, 1)[0]` | `0.36546816196180615` vs `0.36546816196180537` — 7.8e-16 absolute, 2.1e-15 relative |
+| shared `restrict` vs `fine.reshape(n, k).mean(axis=1)` on a 6400-cell field | max element difference 1.1e-16 |
+
+Eleven decimal places apart from a number printed to three. The sweeps also
+pass numpy arrays, so that interoperation was checked rather than assumed:
+every function accepts an `ndarray` and returns plain `float` / `list[float]`.
+
 One further asymmetry is deliberate. The Python mirror reduces with
 `math.fsum` (exactly rounded) where the Rust mirror uses a naive running sum,
 so the independent Python recomputation is strictly the *less* noisy of the two
@@ -201,3 +214,43 @@ first-order ladder inheriting 4.0 would be wrongly reported as a stall.
 6. **`bench_shu_osher`'s records carry 11 significant digits**, so the
    re-derived L1 values agree with the committed 7-digit values but could not
    have revealed a discrepancy below ~1e-10 relative.
+
+## What was actually run, and its exit code
+
+Exit codes were captured directly (`cmd > log 2>&1; echo RC=$?`), never through
+a pipe — `cargo test | tail` reports *tail's* status and has already produced a
+false "success" in this project.
+
+### x86_64 Linux, elizabeth-hpc
+
+| command | where | exit code | result |
+|---|---|---|---|
+| `cargo test -p cfd_diag` | `build` queue, job 7615 | `RC=0` | 27 convergence tests + 29 locator tests, 0 failed |
+| `cargo test -p cfd_diag` (after the NaN-message and `is_multiple_of` fixes) | local, warm target dir | `RC=0` | 28 convergence tests + 29 locator tests, 0 failed |
+| `cargo +1.96.1 clippy --locked -p cfd_diag --all-targets -- -D warnings …` (the CI gate's exact lint set and pinned toolchain) | `build` queue job 7625 | `RC=101` | **FAILED**: `manual_is_multiple_of` on `fine.len() % n_coarse != 0` |
+| the same clippy command after the fix | `build` queue job 7637, and again locally | `RC=0` | clean, 0 errors |
+| `python3 -I examples/_sweeplib/test_convergence.py` | local (system `python3`, no numpy, no pytest) | `RC=0` | 27 tests, OK |
+| `python3 -I docs/migrations/rederive-convergence.py` | local | `RC=0` | 49 numbers, 0 moved |
+
+The clippy failure is recorded rather than quietly fixed because it is the
+reason the pinned-toolchain gate exists: `fine.len() % n_coarse != 0` — the
+exact expression harvested from two benchmarks — is `-D warnings` under clippy
+1.96.1's `manual_is_multiple_of`. The replacement keeps the `n_coarse == 0`
+test *first*, because `usize::is_multiple_of(0)` is `self == 0` and an empty
+field would otherwise read as restrictable onto zero cells.
+
+### Mac mini
+
+See the "Mac mini" row appended below if present. Both Macs were heavily
+contended by other fleet workers for the whole of this goal's window: `mini-1`
+reported `BAD — cargo -V failed/hung: timeout` throughout, and `mini-2` sat at
+`active=4/4` (its slot limit) with four other agents' jobs. `mac-run` queues
+rather than failing, so the attempt was left running; whatever it reported is
+recorded verbatim.
+
+**Nothing in this change is architecture-sensitive.** The module is `&[f64]` in,
+`f64` out, with no SIMD, no FMA-dependent reassociation written by hand, and no
+dependence on the solver; and the committed-digit pins it carries were produced
+on `aarch64-macos` in the first place (`bench_shu_osher`'s and
+`bench_low_mach`'s records both record `host: Elizabeths-Mac-Mini-2`). That is
+an argument, not a measurement, and it is stated as such.
