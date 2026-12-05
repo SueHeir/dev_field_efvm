@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_shu_osher"
 OUT = CASE / "out"
 REF = CASE / "reference"
+DATA = CASE / "data"
 PLOTS = CASE / "plots"
 MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
 BIN = "bench_shu_osher"
@@ -398,14 +399,59 @@ def plot(cfg, ex, coarse, fine, x_meas, x_frozen, f_lo, f_hi, amp_c, amp_r):
     print(f"[plot] wrote {out}")
 
 
+def write_gate_log() -> int:
+    """Capture the RUST gate's stdout into the committed ``data/gate.log``.
+
+    That log is not decoration: ``examples/bench_shu_osher/bench.toml`` reads
+    the numbers it puts in `examples/VALIDATION.md` straight out of it, each one
+    beside the band printed on the same line, so the index cannot quote a value
+    this benchmark did not actually measure. It is the *Rust* gate rather than
+    the Python re-check on purpose -- the Rust binary is the primary gate and
+    the one whose exit code CI would read.
+
+    Prefers a local release build and falls back to a Mac, exactly as
+    ``reduce_()`` does, for the same reason: elizabeth-hpc has no release build.
+    """
+    DATA.mkdir(parents=True, exist_ok=True)
+    rel = (DATA / "gate.log").relative_to(ROOT)
+    local = ROOT / "target" / "release" / BIN
+    try:
+        proc = subprocess.run([str(local), str(CFG), "--gate"],
+                              cwd=ROOT, capture_output=True, text=True)
+        (DATA / "gate.log").write_text(proc.stdout)
+        print(f"[gate-log] wrote {rel} from the local build (gate exit {proc.returncode})")
+        return 0
+    except OSError as e:
+        print(f"[gate-log] no local release build ({e}); running the gate on a Mac",
+              flush=True)
+    rc = subprocess.run(
+        [str(MAC_RUN), "--host", "auto", "--pull", str(rel), "--",
+         f"mkdir -p {shlex.quote(str(DATA.relative_to(ROOT)))} && "
+         f"cargo build --release --bin {BIN} && "
+         f"./target/release/{BIN} examples/bench_shu_osher/config.toml --gate "
+         f"> {shlex.quote(str(rel))}; echo \"gate exit $?\" >&2"],
+        cwd=ROOT).returncode
+    if rc != 0:
+        print(f"[gate-log] WARNING: could not refresh {rel}; "
+              f"the committed copy is left as it is", file=sys.stderr)
+    return 0
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true",
                     help="dispatch both cases to the Macs, reduce, then re-check")
+    ap.add_argument("--gate-log", action="store_true",
+                    help="refresh the committed data/gate.log from the Rust gate "
+                         "and stop (bench.toml reads VALIDATION.md's numbers out "
+                         "of it)")
     args = ap.parse_args()
     cfg = tomllib.loads(CFG.read_text())
+    if args.gate_log:
+        raise SystemExit(write_gate_log())
     if args.run:
         rc = dispatch()
         if rc:
             raise SystemExit(rc)
+        write_gate_log()
     raise SystemExit(recheck(cfg))

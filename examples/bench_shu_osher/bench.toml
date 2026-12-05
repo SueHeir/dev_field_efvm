@@ -1,0 +1,141 @@
+# Registry fragment for examples/bench_shu_osher/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# Every number the row quotes is read, at generate time, out of this
+# benchmark's own committed `data/gate.log` -- the verbatim stdout of
+# `bench_shu_osher --gate`, refreshed by `sweep.py --gate-log` -- and each
+# gated one is read beside the band printed on the SAME line of that log, which
+# the gate itself took from config.toml. Nothing here is transcribed, so the
+# row cannot drift from the gate without the generator noticing.
+#
+# The verdict word is DECLARED rather than derived, for the same reason
+# bench_carbuncle declares its: re-deriving "which of nine checks failed" here
+# would mean reimplementing the gate inside the index generator. The numbers
+# underneath it ARE derived, so the sentence cannot contradict the committed
+# evidence without the derived numbers contradicting it too.
+
+# ONE CAVEAT, ON THE RECORD. This fragment is correct and `registry.py index`
+# renders this benchmark's row from it -- that was verified by running the
+# generator, which emitted the row now in examples/VALIDATION.md verbatim. But
+# the generator cannot currently be run on a clean tree, for two reasons that
+# are nothing to do with this benchmark and that are NOT fixed here:
+#
+#   * examples/bench_prandtl_meyer/ has no bench.toml at all, so the generator
+#     stops with "a benchmark with no registry fragment";
+#   * examples/bench_stokes_first/bench.toml quotes "70 of 71" from its own
+#     README, which now says "71 of 71" -- exactly the drift the registry
+#     exists to catch, caught.
+#
+# So the row in examples/VALIDATION.md was placed by hand this once, byte for
+# byte as the generator emitted it (checked with the two above stubbed out
+# locally, then reverted). Once either is fixed, `python3 tools/registry.py
+# index` regenerates it from this file and the hand placement goes away. Both
+# are reported as follow-up goals rather than patched from here.
+
+[bench]
+name = "bench_shu_osher"
+
+[[row]]
+manifest_id = "shu_osher_entropy_wave"
+table = "validations"
+label = '''[bench_shu_osher](bench_shu_osher/README.md)'''
+col2 = '''**convergence-style** (fine-grid self-reference, N=12800 block-averaged x32) for the wave gates + analytical (exact Rankine-Hugoniot; exact pre-shock stationarity) for the rest; problem from Shu & Osher, ICASE 88-24 / NASA CR-181656 (= JCP 83(1):32-78, 1989), eq. (5.11) printed p. 22, Fig. 46-52 captions printed p. 31, domain from the Fig. 46 axis printed p. 54'''
+col3 = '''full (TWO cases, ONE gated resolution, mini-2)'''
+evidence = "json"
+result = '''{verdict} — 8 of 9 checks PASS, no band widened. The exact-RH checks all pass: the paper's (5.11) left state reproduces the M=3 jump relations to {g1:~.3e} (band {g1.band:~.0e}); the pre-shock field is frozen to {g2:~.2e} against a ROUND-OFF band {g2.band:~.0e} over 74 cells; the shock sits at x=2.40281 against the exact-RH frozen-Mach trajectory 2.41508 and the planar 2.38937, |Δx|={g3:.5f} in band {g3.band:.5f}, between the two models as it should be; positivity clean in both runs and both reached t=1.8 exactly (G6/G7, checked against the committed JSON sidecars). **G4 FAILS: the N=400 entropy-wave amplitude is {amp_gated:.5f} against the reference {amp_ref:.5f}, a ratio of {g4:.4f} against the pre-declared band [{g4_lo:.2f}, {g4_hi:.2f}]** — the wave is flattened, not displaced, since G5 puts its phase within {g5:.5f} rad (band {g5.band:.2f}), 0.11 of one cell. That is MUSCL+minmod at ~13 cells per post-shock wavelength behaving as the source itself describes ("ENO-RF-3 with 200 points has roughly the same resolution as the second order MUSCL type TVD scheme with 800 points", printed p. 22): the band was set too optimistically and is deliberately NOT widened. **Weakness:** G4/G5 compare against a reference this same binary and scheme generated, so they are a self-convergence check, not an independent one, until the refinement-ladder goal lands; the reference is itself a 2nd-order solution and so a weaker "exact" than the paper's 3rd-order ENO at 1600 points, which makes {g4:.4f} an UPPER bound on retention. ONE RESOLUTION — no order of convergence is measured. The source also contradicts itself on the perturbation amplitude (text says eps=0.1, its own Fig. 46 shows 0.2); `reference/digitize_fig46.py` measures the figure and eps=0.2 is used on that evidence.'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL recorded, by design**"
+reason = """One of nine checks fails -- G4, the entropy-wave amplitude -- against \
+a band committed before the first case was ever run. The band is not widened \
+and the gated resolution is not moved to one that passes, so the FAIL is the \
+recorded result. Which of the nine failed is sweep.py's and the Rust gate's \
+aggregation; the index quotes the verdict and derives every number under it."""
+
+# ── the four gated scalars, each beside the band printed on its own line ─────
+
+[row.value.g1]
+log = "data/gate.log"
+re = '''G1 +\w+ +([0-9.eE+-]+) '''
+band_re = '''G1 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
+cmp = "le"
+
+[row.value.g2]
+log = "data/gate.log"
+re = '''G2 +\w+ +([0-9.eE+-]+),'''
+band_re = '''G2 +\w+ +[0-9.eE+-]+, [0-9.eE+-]+, [0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
+cmp = "le"
+
+[row.value.g3]
+log = "data/gate.log"
+re = '''G3 +\w+ +([0-9.eE+-]+) '''
+band_re = '''G3 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+)'''
+cmp = "le"
+
+[row.value.g5]
+log = "data/gate.log"
+re = '''G5 +\w+ +([0-9.eE+-]+) '''
+band_re = '''G5 +\w+ +[0-9.eE+-]+ +<= ([0-9.eE+-]+) rad'''
+cmp = "le"
+
+# G4's band is two-sided, which `cmp` cannot express, so the ratio and both
+# band ends are read separately and the FAIL is carried by the declared
+# verdict above. The ratio is still read out of the gate log, not typed here.
+[row.value.g4]
+log = "data/gate.log"
+re = '''G4 +\w+ +([0-9.eE+-]+) +\['''
+gated = false
+
+[row.value.g4_lo]
+log = "data/gate.log"
+re = '''G4 +\w+ +[0-9.eE+-]+ +\[([0-9.]+), [0-9.]+\]'''
+gated = false
+
+[row.value.g4_hi]
+log = "data/gate.log"
+re = '''G4 +\w+ +[0-9.eE+-]+ +\[[0-9.]+, ([0-9.]+)\]'''
+gated = false
+
+# The two amplitudes the ratio is formed from, so the reader can see that the
+# gated run retains 0.069 of a reference 0.634 rather than only the quotient.
+[row.value.amp_gated]
+log = "data/gate.log"
+re = '''entropy-wave amplitude on .*: ([0-9.eE+-]+) vs ref'''
+gated = false
+
+[row.value.amp_ref]
+log = "data/gate.log"
+re = '''entropy-wave amplitude on .*: [0-9.eE+-]+ vs ref ([0-9.eE+-]+)'''
+gated = false
+
+# ── G6/G7, from the committed result JSONs rather than the log ──────────────
+# These are fields the runs wrote themselves, so they are checked against the
+# sidecars directly; the gate log would only be repeating them. They are
+# deliberately NOT interpolated into `result` -- a bare "clean/clean" reads as
+# noise -- but they are still enforced: registry.py evaluates every [row.check]
+# whether or not the row's text mentions it, and a mismatch is fatal. So a
+# truncated or non-positive run cannot reach the index even silently.
+
+[row.check.stop_gated]
+file = "reference/case_muscl_rk3_N400.json"
+path = "stop_reason"
+equals = "reached_t_final"
+
+[row.check.stop_ref]
+file = "reference/fine_N12800.json"
+path = "stop_reason"
+equals = "reached_t_final"
+
+[row.check.pos_gated]
+file = "reference/case_muscl_rk3_N400.json"
+path = "positivity_violation"
+equals = false
+
+[row.check.pos_ref]
+file = "reference/fine_N12800.json"
+path = "positivity_violation"
+equals = false
