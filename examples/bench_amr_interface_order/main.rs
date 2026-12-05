@@ -63,11 +63,24 @@
 //!   2nd-order fit but it would put a floor under it, and the initial condition
 //!   is seeded from the same cell averages so the two are consistent.
 //! * **The timestep is `fixed_dt`, equal across the whole run** and chosen as
-//!   `t_final / ceil(t_final / dt_cfl)` with `dt_cfl` the analytic CFL limit this
-//!   problem's `cfl_generic_system` would pick (`cfl·h_min/(3(|u0|+c_max))`,
-//!   `c_max = sqrt(γ p0/ρ0)`). So every ladder rung lands on *exactly* `t_final`
-//!   with no final-step overshoot, and `dt ∝ h` as a convergence study requires.
-//!   RK3 makes the remaining time error `O(h³)`, well below the `O(h²)` floor.
+//!   `t_final / ceil(t_final / dt_ref)` with
+//!   `dt_ref = cfl·h_min / (3(|u0| + c_max))` and `c_max = sqrt(γ p0/ρ0)`. So
+//!   every ladder rung lands on *exactly* `t_final` with no final-step overshoot,
+//!   and `dt ∝ h` as a convergence study requires. RK3 makes the remaining time
+//!   error `O(h³)`, well below the `O(h²)` floor.
+//!
+//!   `dt_ref` is deliberately **not** read back from `cfl_generic_system` — the
+//!   whole point of a fixed `dt` is that the convergence ladder does not inherit
+//!   a state-dependent timestep. It is a *bound* on that system's choice, not a
+//!   copy of it: for the cubic cells and uniform `u = (u0,0,0)` here,
+//!   `cfl_generic_system`'s `inviscid_lambda` evaluates to `(|u0| + 3 c)/h`,
+//!   whereas `dt_ref` is sized against `3(|u0| + c)/h`. At these constants that
+//!   is 6.550/h against 4.550/h, so `dt_ref` is ≈1.44× **smaller** than the CFL
+//!   limit the production system would allow — conservative, which costs run time
+//!   and nothing else. (It was exactly equal before `main` unified the structured
+//!   and forest CFL formulas in `bench_cfl_consistency`; this benchmark was
+//!   rebased over that change and its measured L1 values are unaffected, because
+//!   `fixed_dt` short-circuits `cfl_generic_system` before any of it runs.)
 //! * **Rusanov everywhere**, matching the repo's existing generic forest path and
 //!   `p4est_isentropic_vortex_order`. No flux-function variable is introduced.
 //!
@@ -467,9 +480,13 @@ mod bench {
         let mut n_cf = 0usize;
         mesh.for_each_coarse_fine_face(&mut |_| n_cf += 1);
 
-        // A fixed, h-proportional timestep that lands exactly on T_FINAL. The
-        // analytic CFL limit this problem's cfl_generic_system would choose:
-        // lambda = 3(|u| + c)/h with c = sqrt(gamma p / rho) <= sqrt(gamma p0 / rho0).
+        // A fixed, h-proportional timestep that lands exactly on T_FINAL. Sized
+        // against lambda = 3(|u| + c)/h with c = sqrt(gamma p / rho) <=
+        // sqrt(gamma p0 / rho0) -- a conservative BOUND on what
+        // `cfl_generic_system` would choose (its `inviscid_lambda` gives
+        // (|u0| + 3c)/h for these cubic cells and this uniform velocity, i.e. a
+        // 1.44x larger dt), deliberately not read back from it: a convergence
+        // ladder must not inherit a state-dependent timestep. See the module doc.
         let c_max = (GAMMA * P0 / RHO0).sqrt();
         let dt_cfl = CFL * h_min / (3.0 * (U0.abs() + c_max));
         // Even, so t = T_FINAL/2 lands exactly on a completed step and the
