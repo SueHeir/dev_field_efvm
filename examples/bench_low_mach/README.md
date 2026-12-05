@@ -5,7 +5,11 @@
 quantified limit on what that PASS establishes** — see weakness 10 and
 [_That prediction was not borne out_](#that-prediction-was-not-borne-out-and-this-is-what-happened-instead).
 Case 2 declared and **WITHHELD**
-(see [below](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld))
+(see [below](#case-2--the-gresho-rotating-vortex-at-low-mach-withheld)).
+The committed records are **run 9**: a complete 15-shard sweep, split across
+**both** Mac minis, on a base that adds a new flux scheme to the crate this
+benchmark's flux comes from — see
+[_The ninth base change_](#the-ninth-base-change-adds-a-flux-scheme-and-the-ninth-sweep-completed-on-both-minis).
 **Evidence tier:** **analytical** — the asymptotic expansion of the Euler
 equations in the reference Mach number, with bands declared before any run
 
@@ -59,7 +63,14 @@ examples/bench_low_mach/results/*.jsonl    # one record per run, as it finished
 examples/bench_low_mach/results/gate.log   # every gated number beside its band
 examples/bench_low_mach/rerun_compare.py   # two record sets, field by field
 examples/bench_low_mach/x86_compare.py     # aarch64 vs x86_64, per-target gates
+examples/bench_low_mach/row_check.py       # the VALIDATION.md row vs bench.toml
 ```
+
+`row_check.py` exists because the whole-tree index generator cannot run on this
+base — three *other* benchmarks' fragments are broken on pristine `origin/main`,
+listed [below](#the-ninth-base-change-adds-a-flux-scheme-and-the-ninth-sweep-completed-on-both-minis)
+— so this row is maintained by hand and the hand-maintained text is checked
+against what the fragment renders, rather than being asserted to match.
 
 `results/gate.log` is written by `sweep.py` on every gate, carries no wall clock,
 host or path, and is what `examples/bench_low_mach/bench.toml` reads so that the
@@ -450,12 +461,12 @@ deliberately not in order of importance: **read 10 and 11 first.**
    run.
 
 12. **Two architectures now, but only one of them ran the whole declared set.**
-   All seven `aarch64-apple-darwin` reproductions are on the two Mac minis, and an
+   All eight `aarch64-apple-darwin` reproductions are on the two Mac minis, and an
    `x86_64-unknown-linux-gnu` cross-check has now been run — see
    [_Cross-architecture_](#cross-architecture-the-gated-row-reproduces-on-x86_64-linux).
    **The gated verdicts reproduce and `q` agrees to 3-4 significant figures**, so
    the claim is no longer hostage to one target's `libm`. What is still weak: the
-   x86_64 side is **one run on one host**, not seven; `1` of its `15` runs hit the
+   x86_64 side is **one run on one host**, not eight; `1` of its `15` runs hit the
    `--max-secs` cap and is WITHHELD, so the x86_64 side of the *full declared set*
    has no verdict (the gated row is complete — the truncated run is an ungated
    robustness point); and two targets is not a survey of compilers or of
@@ -466,7 +477,10 @@ deliberately not in order of importance: **read 10 and 11 first.**
    Everything that delta does to this benchmark is now measured on `aarch64` and
    moved nothing, which is why the cross-architecture claim is still quoted — but
    it is a claim about two targets at two different bases, and saying so is
-   cheaper than implying otherwise. Re-running it is a FOLLOWUP.
+   cheaper than implying otherwise. Re-running it is a FOLLOWUP. **Two further
+   bases have landed since**, so the `aarch64` side is now three bases ahead of
+   the `x86_64` side rather than one; the gap is a merge-order artefact and not a
+   disagreement, but it is wider than when this paragraph was first written.
 
 Membership, references and bands for the whole set are declared in
 [`validation/manifest.toml`](../../validation/manifest.toml);
@@ -535,7 +549,7 @@ A fit over a shorter Mach range is not the same measurement as the gated one, so
 ### On hosts — this paragraph lives outside the generated block on purpose
 
 `sweep.py` fans the 15 shards across both minis via `mac-run --host auto`; which
-mini a shard lands on is whatever was free at dispatch. Over the seven
+mini a shard lands on is whatever was free at dispatch. Over the eight
 reproductions that placement has, without being arranged, covered **all three
 possible shapes**, and the physics is identical in every one of them:
 
@@ -546,6 +560,7 @@ possible shapes**, and the physics is identical in every one of them:
 | 6 | all 15 shards on **mini-2** | bit-identical to run 5 |
 | 7 | all 15 shards on **mini-2** again — the committed records; mini-1 was still unhealthy, so a two-Mac fan-out was **not available** for this run and is reported as such rather than claimed | bit-identical to run 6 |
 | 8 | 14 of 15 shards on **mini-2**; mini-1 `BAD` for the third run running, and mini-2 saturated by other agents, so one gated shard never ran at all | **incomplete** — the 14 that ran are bit-identical to run 7's same 14 |
+| 9 | **split**, the committed records: **8 shards on mini-2** (including the single heaviest, `M = 0.003`, `N = 128`, 773.5 s) and **7 on mini-1**, which came back healthy part-way through the sweep after being `BAD` for runs 6, 7 and 8 | bit-identical to run 7 |
 
 Run 6 is the one that closes this: mini-1 had gone **unhealthy** by then
 (`mac-run --status` reported `BAD  cargo -V failed/hung: timeout`), so the whole
@@ -562,8 +577,19 @@ login, not something an agent can clear, so run 7 is a single-Mac sweep: the
 because the goal called for both minis and only one was available; what is lost
 is wall-clock, not coverage, since run 5 already measured the split placement.
 
+**mini-1 came back during run 9, and the two-Mac fan-out the goal asked for
+finally happened.** `mac-run --status` reported mini-1 `BAD` when run 9 was
+dispatched, so the first shards all went to mini-2; part-way through the sweep
+mini-1 started answering `cargo -V` again and `--host auto` began placing shards
+there, giving 8 on mini-2 and 7 on mini-1 within one dispatch. Nobody did
+anything to mini-1 — no reboot, no login, no power-setting change — so what
+cleared the wedged launcher is unknown and is **not** claimed to be understood.
+What matters for this benchmark is only that run 9 is the first *complete* sweep
+whose shards were split across both hosts since run 5, and that it agrees with
+the single-host runs field for field.
+
 Placement is **not** cross-architecture evidence on its own — every one of the
-seven reproductions is `aarch64-apple-darwin`. That hole is closed separately,
+eight reproductions is `aarch64-apple-darwin`. That hole is closed separately,
 and only for the gated row, by the `x86_64-linux` run in the
 [next section](#cross-architecture-the-gated-row-reproduces-on-x86_64-linux).
 
@@ -575,7 +601,7 @@ be lost by re-running the harness — which is also why the marker comment says
 
 ### Cross-architecture: the gated row reproduces on `x86_64-linux`
 
-Every one of the seven reproductions above is `aarch64-apple-darwin`, which left a
+Every one of the eight reproductions above is `aarch64-apple-darwin`, which left a
 real hole: the initial condition is built from `sin`/`cos`, which are **not**
 bit-specified across platforms, and the two builds differ in FMA contraction, so
 nothing separated "a property of the scheme" from "a property of the Macs'
@@ -860,21 +886,140 @@ done here.
 shards across two dispatches, not by a completed sweep. The diff is unusually strong evidence — a doc
 comment cannot change a number — but it is not the same kind of evidence, and the
 next person who touches this benchmark should re-run the full 15 when both minis
-are healthy. That is written as a FOLLOWUP rather than left implicit.
+are healthy.
+
+**That FOLLOWUP is now closed, and not by this section.** `main` moved a ninth
+time, the full 15 were re-run on it, and both minis took shards — so base 8's
+missing shard is no longer the newest state of this benchmark. Base 8 and its
+incomplete sweep are kept above because the record of a sweep that did not finish
+is worth more than its deletion, and because `results/run8-incomplete/` is still
+the evidence for the only claim base 8 supports. The current measurement is
+[run 9](#the-ninth-base-change-adds-a-flux-scheme-and-the-ninth-sweep-completed-on-both-minis).
+
+### The ninth base change adds a flux scheme, and the ninth sweep completed on both minis
+
+`main` moved a **ninth** time, and this one is different in kind from bases 3-6
+and from base 8: its `crates/` delta contains **new executable code in
+`crates/cfd_riemann`**, the crate this benchmark's numerical flux comes from.
+
+```
+git diff --stat 9d2bc18 origin/main -- crates/
+ crates/cfd_diag/Cargo.toml                       |   2 +-
+ crates/cfd_diag/README.md                        |  83 ++-
+ crates/cfd_diag/src/convergence.rs               | 425 ++++++++++++
+ crates/cfd_diag/src/lib.rs                       |  47 +-
+ crates/cfd_diag/tests/convergence.rs             | 390 +++++++++++
+ crates/cfd_riemann/src/ausm.rs                   | 788 +++++++++++++++++++++++
+ crates/cfd_riemann/src/lib.rs                    |  12 +-
+ crates/cfd_solver/src/lib.rs                     |  22 +
+ crates/cfd_solver/tests/sod_exact_convergence.rs | 151 ++++-
+ 9 files changed, 1895 insertions(+), 25 deletions(-)
+```
+
+What landed is **AUSM⁺-up** (Liou, *JCP* **214**:137–170, 2006) as
+`cfd_riemann::AusmPlusUp`, reached through two new constructors,
+`FluxPlugin::ausm_plus_up(m_co)` and `MusclPlugin::ausm_plus_up(m_co)`, plus a
+convergence-fitting module in `cfd_diag`.
+
+**The argument from the diff, stated so it can be checked and then not relied
+on.** Every line of it is *additive*: `cfd_riemann/src/lib.rs` gains `mod ausm;`
+and a re-export, `cfd_solver/src/lib.rs` gains two constructor functions, and no
+existing flux, reconstruction, time-step or boundary path is edited. This
+benchmark runs `MusclPlugin::hllc()` with monotonized-central slopes
+(`scheme=hllc+MUSCL(mc)` in every record), so on the diff it cannot reach the new
+code. That is the same shape of argument bases 3-6 rested on — and this benchmark
+measures it anyway, which is the only reason the agreement is reportable.
+
+**Run 9: 15 of 15 shards, one dispatch, nothing truncated.** Dispatched with the
+invocation runs 6-8 used (`--jobs 2 --mac-wait 1500 --no-fallback-local
+--max-secs 1800`); every shard exited 0 and every shard ran on a Mac
+(`shards: 15 on a Mac, 0 local`). 128,811 RK3 steps, 20.7 core-minutes,
+0 truncated. Placement split 8/7 across mini-2 and mini-1 — see
+[_On hosts_](#on-hosts--this-paragraph-lives-outside-the-generated-block-on-purpose).
+
+Against run 7's committed records, by the committed comparison script:
+
+```
+examples/bench_low_mach/rerun_compare.py <run-7 records>
+
+compared 240 scalar fields and 15 ke_history series over 15 matched records
+excluded as volatile: wall_s, host
+hosts  old: Elizabeths-Mac-Mini-2
+hosts  new: Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2
+core-minutes  old: 20.1   new: 20.7
+
+VERDICT: every compared field is bit-identical
+```
+
+`plots/asymptotic.png` (MD5 `c148c5f7d59975ea1631241fa9688b2c`) and
+`results/gate.log` (MD5 `6f3093ce6ffd3ce8d0dc7d6ad3d10b3f`) came back
+**byte-identical**, and the independent re-gate printed `q = 2.0169` in
+`[1.8, 2.2]`, `s = +0.0112`, worst `L2 = 1.3688e-02` and `OVERALL: PASS`. The
+only fields that moved anywhere in the tree are `wall_s` and `host`.
+
+**What this base does NOT establish, and what it opens.** AUSM⁺-up is exactly the
+class of scheme this benchmark's pre-run prediction said would be needed — a
+low-Mach-corrected flux — and it is now in the tree with
+[its own benchmark](../bench_ausm_plus_up/README.md), whose arm (A) gates a
+*different* low-Mach property (the ratio of stationary-vortex velocity error
+between `M = 0.01` and `M = 0.1`). **Nothing here was run with it.** This
+benchmark's binary has no flux selector and every record says
+`scheme=hllc+MUSCL(mc)`; re-running A1/A2/A3 under `--flux ausm` would be a new
+measurement of a different scheme and is a FOLLOWUP, not a result of run 9.
+
+**Three things in the shared registry are broken on this base and are not this
+benchmark's doing.** `tools/registry.py index` — the generator that produces this
+benchmark's row in [`examples/VALIDATION.md`](../VALIDATION.md) from
+[`bench.toml`](bench.toml) — still refuses to run, now for three independent
+reasons, all three verified in a clean worktree of pristine `origin/main` with
+none of this branch's files in it:
+
+```
+FATAL: examples/bench_prandtl_meyer/ is a benchmark with no bench.toml registry fragment,
+       so the index would not know it exists
+FATAL: examples/bench_sedov_blast/bench.toml row 'bench_sedov_blast': value 'drift100':
+       'sweep.py:BANDS.G5_energy_drift' does not resolve in sweep.py
+FATAL: examples/bench_stokes_first/bench.toml row 'stokes_first': quote 'n_checks_passed':
+       examples/bench_stokes_first/README.md does not contain '70 of 71'
+```
+
+(The second and third only surface once the first is set aside, which is how they
+were found.) The consequence here is the same as at base 8 and is handled the same
+way: this row is maintained **by hand as the literal text `bench.toml` would
+emit**, so a later successful `index` reproduces it rather than rewriting it. That
+agreement is no longer asserted — [`row_check.py`](row_check.py) calls
+`registry.py`'s own `row_text()` on this one fragment and compares the rendered
+cell with the committed line character for character:
+
+```
+examples/bench_low_mach/row_check.py
+OK: the committed examples/VALIDATION.md row is byte-identical to what bench.toml renders (3334 chars)
+```
+
+That is the check the three broken fragments above stop the whole-tree generator
+from making, narrowed to the one row this benchmark owns. It is explicitly **not**
+a replacement for `registry.py check`, which also catches a manifest entry with no
+row and a row with no manifest entry, and which this script cannot see. Fixing those three fragments belongs to the benchmarks that
+own them and is emitted as FOLLOWUPs.
 
 ## Reproduction, and what was corrected after the first run
 
-Reproduced end-to-end **seven times on seven different bases**, and the physics
-has not moved once. An **eighth** sweep was dispatched on an eighth base and
-**did not complete** — 14 of 15 shards across two dispatches, the missing one in
-the gated row, so no verdict is claimed from it; it has
+Reproduced end-to-end **eight times on eight different bases**, and the physics
+has not moved once. A **ninth** dispatch, on the eighth base, **did not
+complete** — 14 of 15 shards across two dispatches, the missing one in the gated
+row, so no verdict is claimed from it; it has
 [its own section](#the-eighth-base-change-could-not-reach-the-solver-and-the-eighth-sweep-did-not-finish--both-are-recorded)
-and is not counted in the seven. Every re-run was forced by the base changing under the
-branch — `main` moved seven times during this work, because other agents were
-landing into the same repo — and none was done for reassurance. The seventh is
-the only one whose base **touches `crates/cfd_solver`**, and it is the one that
-settles the question the other six could only narrow; it has
-[its own section](#the-merge-prediction-was-tested-and-it-held--run-7-on-a-base-that-does-touch-the-solver).
+and is **not** counted among the eight. (So the run numbers and the reproduction
+count part company at run 8: there have been nine dispatches and eight
+reproductions.) Every re-run was forced by the base changing under the
+branch — `main` moved nine times during this work, because other agents were
+landing into the same repo — and none was done for reassurance. Two of the nine
+bases carry executable changes to the crates this benchmark compiles against:
+base 7, which edits `crates/cfd_solver`, and base 9, which adds a **new flux
+scheme** to `crates/cfd_riemann`. Each has its own section —
+[run 7](#the-merge-prediction-was-tested-and-it-held--run-7-on-a-base-that-does-touch-the-solver),
+[run 9](#the-ninth-base-change-adds-a-flux-scheme-and-the-ninth-sweep-completed-on-both-minis)
+— and between them they settle the question bases 3-6 and 8 could only narrow.
 
 | run | base it was measured on | core-minutes | physics |
 |---|---|---|---|
@@ -885,7 +1030,8 @@ settles the question the other six could only narrow; it has
 | 5 | `origin/main` `d642334` (adds a whole new crate, `crates/cfd_steady`, plus `bench_riemann_suite` and `bench_local_time_stepping`) | 19.2 | bit-identical to run 4 |
 | 6 | `origin/main` `3e393b6` (adds `bench_stokes_first`'s noise-floor re-gate and its `x86_64` cross-check harness) | 17.1 | bit-identical to run 5 |
 | 7 | `origin/main` `10ed87a` — **the base this branch ships on, and the records committed here**. The only base change that **touches `crates/cfd_solver`**: it deletes `SolverConfig::muscl`, adds `deny_unknown_fields` and an opt-in `time_target` module, and rewrites loops into iterator form | 20.1 | bit-identical to run 6 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`) |
-| 8 | `origin/main` `9d2bc18` — **the base this branch now ships on** (adds `bench_amr_interface_order`; the entire `crates/` delta is a 13-line doc comment) | 23.4 for 14 of 15 | **INCOMPLETE — not a reproduction.** 14 of 15 shards landed, across two dispatches, and are bit-identical to run 7's same 14 (224 scalar fields + 14 `ke_history` series); `gated, M = 0.01, N = 64` never got a Mac slot in ~55 min of trying, so `sweep.py` refused the fit and no verdict is claimed |
+| 8 | `origin/main` `9d2bc18` (adds `bench_amr_interface_order`; the entire `crates/` delta is a 13-line doc comment) | 23.4 for 14 of 15 | **INCOMPLETE — not a reproduction.** 14 of 15 shards landed, across two dispatches, and are bit-identical to run 7's same 14 (224 scalar fields + 14 `ke_history` series); `gated, M = 0.01, N = 64` never got a Mac slot in ~55 min of trying, so `sweep.py` refused the fit and no verdict is claimed |
+| 9 | `origin/main` `b502219` — **the base this branch ships on, and the records committed here**. Adds `crates/cfd_riemann/src/ausm.rs` (AUSM⁺-up, Liou 2006) with `FluxPlugin::ausm_plus_up` / `MusclPlugin::ausm_plus_up`, and a convergence module in `cfd_diag`: the only base whose delta adds a **flux scheme** to the crate this benchmark's flux comes from | 20.7 | bit-identical to run 7 (240 scalar fields + 15 `ke_history` series, by `rerun_compare.py`); 15 of 15 shards, one dispatch, split 8/7 across both minis |
 
 ### The sixth base change was predicted not to move anything, and then measured anyway
 
@@ -961,18 +1107,24 @@ now.
 re-derives `q = 2.0169`, `s = +0.0112` and worst `L2 = 1.3688e-2` from the
 committed records alone, without the Macs and without the binary's own gate. The
 benchmark is inviscid on a uniform structured mesh, so none of the landed changes
-has a path into it; that is now measured **seven** times rather than argued, and
-the seventh base is the first one where "no path into it" was not already obvious
-from `git diff --stat -- crates/`.
+has a path into it; that is now measured **eight** times rather than argued, and
+bases 7 and 9 are the two where "no path into it" was not already obvious from
+`git diff --stat -- crates/` — base 7 edits `crates/cfd_solver`, base 9 adds a
+whole new flux scheme to `crates/cfd_riemann`.
 
 **Core-minutes are not a stable quantity here and should not be read as one.**
-19.4 / 18.3 / 20.1 / 20.1 / 19.2 / 17.1 / 20.1 across the seven runs is contention
-on the Macs, nothing else — runs 3-5 were each dispatched while most or all of the
-eight Mac slots were held by other fleet jobs, run 6 had a quieter mini-2 to
-itself, which is the whole of why it is the fastest, and run 7 had all four of its
-concurrent shards on that same single mini because mini-1 was down. The spread is
-17.1-20.1 core-minutes, ±8 %, over seven runs of **arithmetically identical**
-work; quoting any one of them as "the cost" would be quoting the queue. The step
+19.4 / 18.3 / 20.1 / 20.1 / 19.2 / 17.1 / 20.1 / 20.7 across the eight
+reproductions is contention on the Macs, nothing else — runs 3-5 were each
+dispatched while most or all of the eight Mac slots were held by other fleet jobs,
+run 6 had a quieter mini-2 to itself, which is the whole of why it is the fastest,
+run 7 had all four of its concurrent shards on that same single mini because
+mini-1 was down, and run 9 — the dearest of the eight — ran two shards at a time
+against two other agents' jobs. The range is **17.1-20.7 core-minutes over eight
+runs of arithmetically identical work**, i.e. the dearest run costs 21 % more than
+the cheapest; quoting any one of them as "the cost" would be quoting the queue.
+(An earlier draft of this paragraph summarised the same spread as "±8 %", which
+was a summary statistic of seven numbers and is not reproducible from eight, so
+the range and the ratio are quoted instead.) The step
 count is the stable cost measure: **128,811 RK3 steps**, identical in every run. (Run 8's
 14 completed shards read 23.4 core-minutes against 19.7 for the same 14 in run 7
 — the widest gap yet, measured while mini-2 was carrying four other agents' jobs
@@ -992,11 +1144,12 @@ directly measured figure from the committed run — **985.8 s of 1204.2 s, i.e.
 the number was there to make, and which the `1/M` step-count scaling predicts.
 The erroneous figure is recorded here rather than quietly replaced. (Being a wall
 clock, it moves with contention like the core-minute total: 884 s / 949 s / 979 s
-/ 894.6 s / 808.0 s / 985.8 s over runs 2-7, i.e. 77.8-81.9 % of the sweep every
-time. The fraction, **~80 %**, is the stable part of the claim, and that is the
-form it should be quoted in. The committed run 7 reads **985.8 s of 1204.2 s =
-81.9 %**, in the two runs `M = 0.003, N = 128` at 771.4 s / 50981 steps and
-`M = 0.01, N = 128` at 214.5 s / 15331 steps.)
+/ 894.6 s / 808.0 s / 985.8 s / 1005.1 s over runs 2-7 and 9, i.e. 77.8-81.9 % of
+the sweep every time. The fraction, **~80 %**, is the stable part of the claim, and
+that is the form it should be quoted in. The committed run 9 reads **1005.1 s of
+1244.0 s = 80.8 %**, in the two runs `M = 0.003, N = 128` at 773.5 s / 50981 steps
+and `M = 0.01, N = 128` at 231.6 s / 15331 steps — the same two runs, the same
+step counts, 2.3 points lower than run 7's share of a slightly dearer sweep.)
 
 ### A claim that was wrong, and is corrected on the record
 
