@@ -245,7 +245,13 @@ for REV in "$@"; do
           fi
           echo "--- $label"
           # shellcheck disable=SC2086
-          "$B" --label "$label" $flags --max-secs 900 --out "$OUT/$label.json" || bad=1
+          # `SEDOV_CAP` is the per-case wall cap. It is a KNOB, not a
+          # tolerance: this benchmark does not record `max_secs`, so the cap
+          # cannot change a single compared digit -- it only decides whether a
+          # case finishes. `hllc_n800` needs 10 875 steps on a 640 000-cell
+          # grid and does not fit the 900 s default.
+          "$B" --label "$label" $flags --max-secs "${SEDOV_CAP:-900}" \
+              --out "$OUT/$label.json" || bad=1
         done <<< "$SEDOV_CASES"
         [ "$bad" -eq 0 ]
         ;;
