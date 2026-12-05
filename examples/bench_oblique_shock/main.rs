@@ -1169,7 +1169,7 @@ mod tests {
             (5.0, 20.0, 64, 24), // the floor
             (3.0, 20.0, 192, 80),
         ] {
-            let theta = (theta_deg as f64).to_radians();
+            let theta = theta_deg.to_radians();
             let ex = oblique::oblique_exact(mach, theta, GAMMA).expect("attached");
             let slope = (ex.beta - theta).tan();
             let m = size_mesh(MeshSizing::LegacyClamped, slope, nx, 32.0);
@@ -1188,7 +1188,7 @@ mod tests {
         let declared = 32.0;
         for mach in [2.0, 3.0, 5.0, 8.0] {
             for theta_deg in [5.0, 10.0, 20.0, 30.0] {
-                let theta: f64 = (theta_deg as f64).to_radians();
+                let theta: f64 = theta_deg.to_radians();
                 let Some(ex) = oblique::oblique_exact(mach, theta, GAMMA) else { continue };
                 let slope = (ex.beta - theta).tan();
                 for nx in [64usize, 96, 128, 192] {

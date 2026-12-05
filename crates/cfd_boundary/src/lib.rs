@@ -680,7 +680,7 @@ mod tests {
     /// periodic neighbour, so accepting it would evolve a different problem.
     #[test]
     fn a_periodic_axis_the_halo_plan_does_not_wrap_is_rejected_on_a_decomposed_mesh() {
-        use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+        use field_core::{HaloPeriodicity, UniformMesh};
 
         // Split on x and wrap x; ask for periodic *y*, which nothing wraps.
         let mesh = UniformMesh::try_from_config_decomposed_periodic(
