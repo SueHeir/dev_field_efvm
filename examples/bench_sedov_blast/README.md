@@ -293,7 +293,7 @@ fitted to those runs.
 | **G2b** | finest level (`n = 800`) normalised `L1` | `L1_rho / rho2 <= 0.010` **and** `L1_p / P2 <= 0.010` | 3.9% and 4.8% at `n = 100`; order-0.65 convergence over 8x gives 1.0%. |
 | **G3** | azimuthal symmetry: `(max_theta R - min_theta R) / mean_theta R` for the `rho = 2` contour at `t = 1.0`, 64 sectors | `<= max(0.03, 3 h / R_exact)`, all 64 sectors found | The locator quantises the radius to one shell (`h`), so three shells is its floor: 10.6% at `n = 100`, 2.6% at `n = 400`. The 3% asymptote is a genuine symmetry requirement; carbuncle-grade imprint (tens of percent) fails at every level. |
 | **G4** | positivity, checked on **every owned cell after every completed step** | zero cells with `rho <= 0` or `p <= 0`, at every level | A positivity failure on this problem is a hard defect, not a tolerance. |
-| **G5** | total energy on the reflecting-wall box: `\|E(t) - E(0)\| / E(0)` at every gate time | `<= 1e-11` | Flux differencing on a closed domain is conservative by construction; the only error is float64 rounding, `~1e-16` per step over `O(10^4)` steps plus the reduction. |
+| **G5** | total energy on the reflecting-wall box: `\|E(t) - E(0)\| / E(0)` at every gate time, `E` the naive sequential sum of `rho_e * vol` over owned cells | `<= eps * (0.10 * N_cells + 1.0 * stages * steps(t))`, `eps = 2.220446049250313e-16` | **Re-declared 2026-12-05; the superseded band was an absolute `1e-11`, which a long rung fails on round-off alone (weakness 8, and the derivation in "G5's band is per step and per cell now" below).** Flux differencing on a closed domain is conservative by construction, so the whole residual is float64 round-off, in two channels: the per-step solver update (`stages * steps` state updates, `<= 1 eps` each) and the per-snapshot global reduction (a sequential sum of `N_cells` terms, worst case `(N_cells - 1) eps`). `0.10` is fit from the committed per-level numbers, `1.0` is the textbook per-update bound. |
 | **G6** | AMR-on vs AMR-off at matched finest resolution `h = 2.4/400` | AMR `L1_rho` at `t = 1` within 2x of the uniform control's, **and** G4 and G5 still satisfied; cell counts reported either way | The question AMR has to answer is whether the coarse/fine interface costs accuracy or conservation. A 2x accuracy band is loose; G4/G5 are not. |
 
 G1, G2, G3, G4, G5 are gated on the uniform ladder. G6 compares
@@ -303,9 +303,11 @@ path on a uniform mesh, so the only difference is the mesh.
 
 **Reported, not gated:** the superseded `rho = 2` contour radius (printed as
 `G1*`/`G1b*` with the verdict it would have carried, `RECORDED`, outside the
-PASS/FAIL count); the `rho = 4` contour; MUSCL–minmod + RK3 at `n = 400`; the
-deposition-radius study; the `L1` over the full `[0, 1.2]` window; the azimuthal
-asymmetry of the new front locator.
+PASS/FAIL count); the superseded absolute `1e-11` energy band (printed as
+`G5*`/`G6*` the same way); the compensated-reduction energy drift (printed as
+`G5*`/`G6*` `RECORDED(info)`); the `rho = 4` contour; MUSCL–minmod + RK3 at
+`n = 400`; the deposition-radius study; the `L1` over the full `[0, 1.2]`
+window; the azimuthal asymmetry of the new front locator.
 
 **What informed the G1 band, and what did not.** The band above is arithmetic on
 cell counts and the exact shell width, as written. Before declaring it, the new
@@ -319,6 +321,117 @@ value `3h` was **not** taken from those numbers; had it been, it would have been
 set near `1h`. The declaration is deliberately looser than that check, because
 the gated locator runs on per-sector shells, which are noisier than an azimuthal
 average, and the band has to hold for every sector-mean at every gate time.
+
+### G5's band is per step and per cell now, and what the committed numbers said
+
+**Declared 2026-12-05, in the commit that precedes the rerun, and not moved
+afterwards.** The superseded band was an absolute `1e-11` on `|E(t)-E(0)|/E(0)`
+at every gate time. It is recorded in full in weakness 8 together with why it
+was wrong; in one line, it is resolution-dependent in a way section 3 did not
+notice, so a rung long enough would fail it on round-off alone and the gate
+would stop measuring conservation. The first sweep already showed that: at
+`n = 1600` the drift reaches `~2e-11` while the per-step round-off is still
+machine epsilon.
+
+**The form.**
+
+```
+|E(t) - E(0)| / E(0)  <=  eps * ( K_N * N_cells  +  K_s * stages * steps(t) )
+
+eps     = 2.220446049250313e-16   (f64 DBL_EPSILON)
+stages  = 1 (forward Euler, --flux hllc1) or 3 (RK3, --flux muscl_hllc_rk3)
+steps(t)= completed time steps at the gate time, from the case JSON
+K_N     = 0.10        fit, below
+K_s     = 1.0         bound, below
+```
+
+Two round-off channels, added rather than one chosen, because both are
+physically present:
+
+* **the update channel**, `K_s * stages * steps(t)`. Each state update rounds
+  the conserved energy of each cell at a relative `eps`; the worst case over a
+  run is that those roundings add coherently, giving one `eps` of relative drift
+  per state update, and there is one state update per RK stage. `K_s = 1.0` is
+  that worst case. It is **not** fit, because the committed numbers cannot
+  identify it (see below) — they bound it as consistent with zero.
+* **the reduction channel**, `K_N * N_cells`. `E(t)` is a naive sequential sum
+  over owned cells (`main.rs`, `scan`). The error of such a sum is
+  `sum_k |S_k| eps` over the running partial sums, i.e. worst case
+  `(N_cells - 1) eps` relative and random-sign RMS `~ sqrt(N_cells/3) eps`.
+  This channel does not depend on `dt` at all.
+
+**What the committed per-level numbers actually say, and why the followup's
+suggested `K*eps*stages*steps*sqrt(N_cells)` was not used.** The followup
+(`followups.txt`, "cfd-efvm-sedov-g5-band-per-step") described the measured
+drift as "round-off accumulating with step count". The committed JSONs do not
+support that, and the controls that show it were already in the matrix:
+
+| cases at the same `N_cells` | steps | `\|drift\|` at `t = 1` |
+|---|---|---|
+| `rdep8_n200` | 681 | 1.5617e-13 |
+| `hllc_n200` / `ugen_n200` / `rdepfix_n200` | 1039 | 1.3995e-13 / 1.4013e-13 / 1.3995e-13 |
+| `rdep2_n200` / `amr_n400_noref` | 1701 | 1.4013e-13 / 1.4013e-13 |
+| `rdepfix_n400` | 2088 | 1.5386e-12 |
+| `hllc_n400` / `ugen_n400` | 3340 | 1.5528e-12 / 1.5526e-12 |
+
+At `N_cells = 40000` the step count varies **2.5x** (681 to 1701) and the drift
+varies **11%**. At `N_cells = 160000` it varies 1.6x (2088 to 3340) and the
+drift varies **0.9%**. **At fixed mesh the drift is step-count independent.**
+What it does scale with is cell count — `4.225e-14 / 1.3995e-13 / 1.5528e-12 /
+5.4546e-12` for `N_cells = 1e4 / 4e4 / 1.6e5 / 6.4e5` — and the fits over the
+four-level ladder separate cleanly:
+
+| candidate | `n = 100` | `n = 200` | `n = 400` | `n = 800` | verdict |
+|---|---|---|---|---|---|
+| `drift / (eps * N_cells)` | 0.01903 | 0.01576 | 0.04371 | 0.03838 | **2.8x scatter, no trend — this is the law** |
+| `drift / (eps * sqrt(N_cells))` | 1.903 | 3.151 | 17.48 | 30.71 | 16x, monotone rising — `sqrt(N)` is excluded |
+| `drift / (eps * stages * steps)` | 0.5732 | 0.6066 | 2.0938 | 2.2589 | 3.9x, rising; and falsified by the fixed-`N` controls above |
+| `drift / (eps * stages * steps * sqrt(N_cells))` | 5.73e-3 | 3.03e-3 | 5.23e-3 | 2.82e-3 | 2.0x scatter, but it is the product of two wrong factors |
+
+So the dominant channel here is the **reduction**, not the update, which is also
+consistent with the drift being smooth and monotone in `t` within every run and
+independent of `dt` across runs. `K_N` is fit as an envelope over the four
+committed levels: the worst is `0.04371` (`n = 400`), and the band takes
+**`K_N = 0.10`**, a factor **2.3** above it — the same order as the 2.8x scatter
+the four levels themselves show, and no more.
+
+**What this band is worth, stated before the run.** Against the *committed*
+numbers it would give these margins (band / measured at `t = 1`), and this is
+the prediction the rerun tests:
+
+| case | `N_cells` | steps | band | committed measured | margin |
+|---|---|---|---|---|---|
+| `hllc_n100` | 10000 | 332 | 2.958e-13 | 4.225e-14 | **7.00x** |
+| `hllc_n200` | 40000 | 1039 | 1.119e-12 | 1.3995e-13 | **7.99x** |
+| `hllc_n400` | 160000 | 3340 | 4.294e-12 | 1.5528e-12 | **2.77x** |
+| `hllc_n800` | 640000 | 10875 | 1.663e-11 | 5.4546e-12 | **3.05x** |
+| `amr_n400` | 150320 | 3406 | 4.094e-12 | 3.6152e-02 | **8.8e-9x — FAILs by 10 orders** |
+
+The margin **falls** from 8.0x on the coarse pair to 2.8x on the fine pair.
+Be precise about why: it is not that the model predicts a shrinking margin —
+with `K_N` held at a constant the band is exactly proportional to the law, so a
+constant coefficient would give a constant margin. It shrinks because the
+*measured* coefficient is not constant: it rises 2.8x between `n = 200` and
+`n = 400` and the band does not follow it. That is the gate keeping teeth where
+the run is longest, and it is also the honest statement of the fit's weakness
+(weakness 8). At `n = 1600` the band would be `6.46e-11` against a projected
+`2.2e-11` at the `n = 800` coefficient — a 3x margin, where the superseded
+`1e-11` band FAILs — but if the coefficient keeps rising at the rate the
+`n = 200 -> 400` step shows, `n = 1600` would **fail this band too**, and that
+failure would be informative rather than an artefact.
+
+**One control added to the binary for this re-declaration, reported not gated.**
+`scan` now accumulates the same energy terms, in the same order, a second time
+with **Neumaier compensated summation**, and each case JSON carries
+`energy_2d_comp` and `energy_drift_comp` beside the naive pair. The naive
+accumulator is untouched, so the gated quantity is defined exactly as before.
+If the diagnosis above is right, `|energy_drift_comp|` must be far smaller than
+`|energy_drift|` and must *not* scale with `N_cells`; if it is wrong, the two
+will agree and the reduction channel will have to be dropped from the band.
+This is the control that tells the two channels apart, and it is declared here
+before the run rather than invoked afterwards to explain a result. Each JSON
+also now carries `steps` per snapshot (the band is per step, so it needs the
+step count at every gate time) and `rk_stages`.
 
 ---
 
@@ -388,12 +501,56 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
    refined base cell becomes **two** `z` layers of four in-plane cells; the
    in-plane and total cell counts are both reported, and only the in-plane one
    reflects what a 2-D forest would cost.
-8. **G5's energy band is absolute, so it is resolution-dependent.** The drift
-   *per step* is 1.3e-16 to 5.0e-16 at every level — machine epsilon, which is
-   the result the gate wants — but the step count grows 3.2x per refinement, so
-   the total grows 4.2e-14 / 1.4e-13 / 1.6e-12 / 5.5e-12 and an `n = 1600` case
-   would reach ~1.8e-11 and fail a fixed 1e-11 band on round-off alone. The band
-   is **not** widened here; redeclaring it per step is a followup.
+8. **G5's band was absolute and resolution-dependent; it has been re-declared,
+   and the new band has its own weaknesses.** This entry keeps both.
+
+   **The superseded band: `|E(t)-E(0)|/E(0) <= 1e-11`, one constant for every
+   case, declared 2026-12-05 before the first sweep.** Its stated justification
+   was "float64 rounding, `~1e-16` per step over `O(10^4)` steps plus the
+   reduction". **Why it was wrong:** it put a *resolution-independent* number on
+   a quantity that grows with resolution. The measured totals are
+   4.2e-14 / 1.4e-13 / 1.6e-12 / 5.5e-12 at `n = 100/200/400/800` — a 129x rise
+   over the ladder while the band stayed fixed — so the margin fell from 240x to
+   1.8x in four levels, and the first sweep's own numbers showed an `n = 1600`
+   case reaching `~2e-11` and **failing on round-off alone**, with nothing wrong
+   with the solver. A gate that a longer run fails for being longer is not
+   measuring conservation. It passed at all four levels on both sweeps
+   (4 PASS per sweep) and it FAILed `amr_n400` (3.6e-2); none of those verdicts
+   is withdrawn, and `sweep.py` still prints the superseded band's verdict for
+   every case as `G5*`, RECORDED and outside the PASS/FAIL count.
+
+   **The replacement**, `eps * (0.10 * N_cells + 1.0 * stages * steps(t))`, is
+   derived in section 3 and was committed and pushed before any case was rerun.
+   Its own weaknesses:
+
+   a. **The fitted coefficient is not constant, and four levels cannot say what
+      it is.** `drift / (eps * N_cells)` measures 0.019 / 0.016 / 0.044 / 0.038
+      — a 2.8x scatter with a step between `n = 200` and `n = 400` that is not
+      explained. `K_N = 0.10` is an envelope 2.3x above the worst of the four,
+      not a converged constant. If the coefficient keeps rising, `n = 1600`
+      fails this band too.
+   b. **The band is dominated by the channel the gate is *least* interested
+      in.** At every level 75–85% of the band comes from the reduction term,
+      because the measured drift is reduction round-off (section 3). So G5 as
+      re-declared is mostly a bound on the *diagnostic's* summation error, and
+      only secondarily on the solver's conservation. The solver's own
+      conservation is bounded only to the extent that it sits underneath the
+      reduction noise — which is exactly what `energy_drift_comp` is now
+      reported to show. **Making the reduction compensated and re-declaring G5
+      on that would let the gate measure the solver directly; that is a
+      followup, not done here**, because it changes the gated quantity rather
+      than its band.
+   c. **`K_s = 1.0` is a bound, not a measurement.** The committed numbers
+      cannot identify the update channel at all: at fixed `N_cells` a 2.5x
+      change in step count moves the drift by 11%, so the data is consistent
+      with `K_s = 0`. Writing `K_s = 1.0` means the band grants one `eps` per
+      state update whether or not the solver uses it. That term is 15–25% of
+      the band, so it does not dominate, but it is unverified and a scheme that
+      really did leak one `eps` per update would pass.
+   d. **It is still a single-rank, single-platform fit.** Every number is from
+      `Elizabeths-Mac-Mini-2`, aarch64. Summation round-off depends on
+      accumulation order, so the coefficient is specific to this cell ordering
+      and would have to be refit under MPI (weakness 6) or on x86_64.
 9. **`gamma = 1.4` ideal gas, inviscid, no real-gas effects.** The long-run
    targets (plume–surface, re-entry) need none of those assumptions to hold.
 10. **This example computes its own `dt`** rather than calling

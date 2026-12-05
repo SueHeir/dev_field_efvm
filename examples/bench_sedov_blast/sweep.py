@@ -53,9 +53,25 @@ BANDS = {
     "G2b_l1_p_over_p2": 0.010,         # finest level
     "G3_asym_floor": 0.03,             # max(0.03, 3 h / R_exact)
     "G3_asym_cells": 3.0,
-    "G5_energy_drift": 1e-11,
+    # G5 is per step and per cell since the 2026-12-05 re-declaration
+    # (README section 3, "G5's band is per step and per cell now"):
+    #   |dE|/E0 <= eps * (K_N * N_cells + K_s * stages * steps(t))
+    # K_N is fit as an envelope over the four committed ladder levels (worst
+    # 0.04371 at n = 400, so 0.10 is 2.3x above it); K_s = 1.0 is the textbook
+    # one-eps-per-state-update bound, not a fit. The superseded absolute band is
+    # still evaluated and printed as G5*, RECORDED, outside the PASS/FAIL count.
+    "G5_eps": 2.220446049250313e-16,
+    "G5_K_cells": 0.10,
+    "G5_K_steps": 1.0,
+    "G5_absolute_superseded": 1e-11,
     "G6_l1_ratio_max": 2.0,
 }
+
+
+def g5_band(n_cells: int, stages: int, steps: int) -> float:
+    """The G5 round-off band for one case at one gate time."""
+    return BANDS["G5_eps"] * (BANDS["G5_K_cells"] * n_cells
+                              + BANDS["G5_K_steps"] * stages * steps)
 
 COMMANDS = [
     ("hllc_n100", "--n 100 --mesh uniform --flux hllc1 --rdep-cells 4"),
@@ -220,15 +236,20 @@ class Case:
             self._check(f"t{t}:l1_rho", l1_rho, s.get("l1_rho"), 1e-9)
             self._check(f"t{t}:l1_p", l1_p, s.get("l1_p"), 1e-9)
             self._check(f"t{t}:l1_rho_full", l1_rho_f, s.get("l1_rho_full"), 1e-9)
-            # The JSON prints energies to 12 significant digits, so a drift of
-            # order 1e-14 cannot be recovered from them: this recomputation
-            # resolves the drift only to ~1e-12 absolute. That is still an
-            # independent verification of the G5 band (1e-11), just a coarser
-            # one, so the check is absolute at 2e-12 and G5 takes the larger of
-            # the two values. The full-precision drift comes from the Rust
-            # accumulation, which never rounds through a decimal string.
+            # The conserved totals are printed to 17 significant digits (and
+            # only those -- `jnum17` in main.rs), so they round-trip exactly and
+            # this recomputation is bit-for-bit the same arithmetic as the Rust
+            # one. The check is therefore RELATIVE at 1e-11, not absolute at
+            # 2e-12 as it was while the totals were printed to 13 digits. That
+            # matters now: the G5 band at n = 100 is 3e-13, finer than the old
+            # cross-check's own resolution.
             drift = (s["energy_2d"] - e0) / e0
-            self._check_abs(f"t{t}:energy_drift", drift, s.get("energy_drift"), 2e-12)
+            self._check(f"t{t}:energy_drift", drift, s.get("energy_drift"), 1e-11)
+            if s.get("energy_2d_comp") is not None:
+                e0c = self.d["energy_2d_initial_comp"]
+                self._check(f"t{t}:energy_drift_comp",
+                            (s["energy_2d_comp"] - e0c) / e0c,
+                            s.get("energy_drift_comp"), 1e-11)
             cons = []
             for c in s["contours"]:
                 st = ray_stats(c["rays"])
@@ -261,9 +282,61 @@ class Case:
                          "l1_rho": l1_rho, "l1_p": l1_p, "l1_rho_full": l1_rho_f,
                          "l1_p_full": l1_p_f, "energy_drift": drift,
                          "energy_drift_json": s.get("energy_drift"),
+                         "energy_drift_comp": s.get("energy_drift_comp"),
+                         "steps": s.get("steps"),
                          "mass_drift": (s["mass_2d"] - self.d["mass_2d_initial"])
                                        / self.d["mass_2d_initial"],
                          "contours": cons, "r2_exact": s["r2_exact"]}
+
+
+def g5_detail(c):
+    """Per-gate-time G5 rows for one case: (t, steps, drift, band, ratio)."""
+    stages = c.d.get("rk_stages")
+    n_cells = c.d["n_cells_total"]
+    if stages is None:
+        raise SystemExit(
+            f"{c.label}: JSON has no `rk_stages`. The G5 band is per step and "
+            f"per stage (README section 3); a JSON written before the "
+            f"2026-12-05 re-declaration cannot be gated against it. Rerun the "
+            f"case with the current binary.")
+    rows = []
+    for t in sorted(c.m):
+        steps = c.m[t]["steps"]
+        if steps is None:
+            raise SystemExit(
+                f"{c.label}: snapshot t={t} has no `steps`. The G5 band needs "
+                f"the step count at every gate time. Rerun the case.")
+        drift = max(abs(c.m[t]["energy_drift"]),
+                    abs(c.m[t]["energy_drift_json"] or 0.0))
+        band = g5_band(n_cells, stages, steps)
+        rows.append((t, steps, drift, band, drift / band))
+    return rows
+
+
+def g5_report(results, add, record, gname, c):
+    """Gate one case against the per-step G5 band, and RECORD the verdict the
+    superseded absolute band would have given, so the re-declaration stays
+    auditable from the output alone."""
+    rows = g5_detail(c)
+    worst = max(rows, key=lambda r: r[4])
+    t, steps, drift, band, ratio = worst
+    add(gname, f"{c.label} energy drift (worst of 4 gate times, at t={t:.2f})",
+        f"{drift:.3e} = {ratio:.3g} x band (margin {1.0 / ratio:.2f}x)",
+        f"<= eps*({BANDS['G5_K_cells']}*{c.d['n_cells_total']}"
+        f" + {BANDS['G5_K_steps']}*{c.d['rk_stages']}*{steps}) = {band:.3e}",
+        ratio <= 1.0)
+    worst_abs = max(r[2] for r in rows)
+    record(f"{gname}*", f"{c.label} energy drift vs the SUPERSEDED absolute band",
+           f"{worst_abs:.3e}",
+           f"<= {BANDS['G5_absolute_superseded']:.0e}",
+           worst_abs <= BANDS["G5_absolute_superseded"])
+    comp = [c.m[t]["energy_drift_comp"] for t in sorted(c.m)]
+    if all(x is not None for x in comp):
+        worst_comp = max(abs(x) for x in comp)
+        results.append((f"{gname}*", f"{c.label} energy drift, COMPENSATED reduction"
+                                     f" (control, see section 3)",
+                        f"{worst_comp:.3e}",
+                        f"reported; naive is {worst_abs:.3e}", "RECORDED(info)"))
 
 
 def gate(cases, consts):
@@ -378,13 +451,11 @@ def gate(cases, consts):
             "clean" if v is None else f"VIOLATION at step {v['step']}, t={v['time']:.4f}",
             "zero violations", v is None)
 
-    # G5
+    # G5 -- per-step, per-cell round-off band (2026-12-05 re-declaration).
+    # One verdict per case: the worst RATIO of |drift| to its own band over the
+    # gate times, since the band itself grows with steps(t).
     for c in ladder:
-        worst = max((max(abs(c.m[t]["energy_drift"]),
-                         abs(c.m[t]["energy_drift_json"] or 0.0)) for t in c.m),
-                    default=float("nan"))
-        add("G5", f"{c.label} energy drift (worst gate time)", f"{worst:.3e}",
-            f"<= {BANDS['G5_energy_drift']:.0e}", worst <= BANDS["G5_energy_drift"])
+        g5_report(results, add, record, "G5", c)
 
     # G6
     if "amr_n400" in cases and "ugen_n400" in cases:
@@ -406,11 +477,7 @@ def gate(cases, consts):
         add("G6", "amr positivity",
             "clean" if a.d["positivity_violation"] is None else "VIOLATION",
             "zero violations", a.d["positivity_violation"] is None)
-        worst = max((max(abs(a.m[t]["energy_drift"]),
-                         abs(a.m[t]["energy_drift_json"] or 0.0)) for t in a.m),
-                    default=float("nan"))
-        add("G6", "amr energy drift (worst gate time)", f"{worst:.3e}",
-            f"<= {BANDS['G5_energy_drift']:.0e}", worst <= BANDS["G5_energy_drift"])
+        g5_report(results, add, record, "G6", a)
     else:
         add("G6", "amr_n400 + ugen_n400 present", "MISSING", "required", False)
     return results
@@ -600,8 +667,8 @@ def main() -> int:
             print("  " + b)
         return 1
     print(f"cross-check: python recomputation agrees with all {len(cases)} case JSONs "
-          f"to 1e-9 relative on L1, contour means and asymmetries, and to 2e-12 "
-          f"absolute on the energy drift (the limit of the JSON's printed precision)\n")
+          f"to 1e-9 relative on L1, contour means and asymmetries, and to 1e-11 "
+          f"relative on the energy drift (the conserved totals round-trip exactly)\n")
 
     results = gate(cases, consts)
     w = min(max(len(r[1]) for r in results), 78)
