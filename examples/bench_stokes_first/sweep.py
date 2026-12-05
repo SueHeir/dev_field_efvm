@@ -225,27 +225,51 @@ def dispatch() -> int:
 
 # ── re-checking ─────────────────────────────────────────────────────────────
 
-def repo_commit() -> dict:
-    """The commit the working tree is on, and whether it is dirty.
+# Everything whose content can change a recorded number. Deliberately NOT the
+# commit id: a doc-only commit must not look like drift, and a crate change on a
+# branch that never touched this directory must.
+SOURCE_PATHS = [
+    "crates",
+    "Cargo.lock",
+    "Cargo.toml",
+    "examples/bench_stokes_first/main.rs",
+    "examples/bench_stokes_first/common.rs",
+]
 
-    Recorded next to the JSON records, and compared against them on every
+
+def repo_commit() -> dict:
+    """What produced a set of records: the commit, and a fingerprint of the
+    source that can actually change their digits.
+
+    Recorded next to the JSON records and compared against them on every
     re-check, because this benchmark has been bitten once already: its
     predecessor's records were produced at one commit and merged at another
     after `crates/cfd_solver` had been reworked underneath them, and nothing
     noticed (README section 7.4). A stamp does not stop the drift, but it makes
     it visible instead of silent.
+
+    The *comparison* is on `fingerprint`, the git object ids of `SOURCE_PATHS`,
+    not on `commit`. Re-checking, or merging a documentation change, must not
+    look like drift; a change to `crates/` must, even when this directory was
+    untouched. `dirty` records whether any of those paths had uncommitted
+    changes, in which case the fingerprint understates what was really run.
     """
     def git(*a: str) -> str:
         try:
             return subprocess.run(["git", *a], cwd=ROOT, text=True,
-                                  capture_output=True, timeout=30).stdout.strip()
+                                  capture_output=True, timeout=60).stdout.strip()
         except Exception:
             return ""
+    fp = {}
+    for path in SOURCE_PATHS:
+        oid = git("rev-parse", f"HEAD:{path}")
+        if oid:
+            fp[path] = oid
     return {
         "commit": git("rev-parse", "HEAD"),
         "short": git("rev-parse", "--short", "HEAD"),
-        "dirty": bool(git("status", "--porcelain", "--", "crates", "Cargo.lock",
-                          "examples/bench_stokes_first")),
+        "dirty": bool(git("status", "--porcelain", "--", *SOURCE_PATHS)),
+        "fingerprint": fp,
     }
 
 
@@ -269,14 +293,16 @@ def check_provenance(rep: "Report") -> None:
                  f"{' (dirty tree)' if prov.get('dirty') else ''}; "
                  "this tree's commit could not be read")
         return
-    same = prov.get("commit") == now["commit"]
+    was, is_ = prov.get("fingerprint") or {}, now["fingerprint"]
+    moved = sorted(k for k in set(was) | set(is_) if was.get(k) != is_.get(k))
     rep.note(
         f"provenance: records produced at {prov.get('short', '?')}"
         f"{' (DIRTY TREE)' if prov.get('dirty') else ''}; this tree is at "
         f"{now['short']}{' (DIRTY TREE)' if now['dirty'] else ''} — "
-        + ("same commit" if same else
-           "DIFFERENT. The records may predate a change to the crates they "
-           "measure; re-run with --run or --run-local before trusting them")
+        + ("result-bearing source UNCHANGED since" if not moved else
+           f"source that can change these digits has MOVED since: {', '.join(moved)}."
+           " Re-run with --run or --run-local before trusting them;")
+        + f" compared on {len(is_)} path(s): {', '.join(sorted(is_))}"
     )
 
 

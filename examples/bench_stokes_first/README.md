@@ -260,14 +260,20 @@ the Rust binary writes **no verdict at all**, so a bug in the Rust reduction
 cannot pass a gate by also writing its own pass.
 
 A guard on the *record* rather than on a run, added here and **not** gated:
-`sweep.py --run` / `--run-local` writes `out/json/provenance.json` with the commit
-the records were produced at and whether the tree was dirty, and every re-check
-prints that commit against the tree's own and says `DIFFERENT` when they disagree.
+`sweep.py --run` / `--run-local` writes `out/json/provenance.json`, and every
+re-check prints it. It holds the commit the records were produced at, whether the
+tree was dirty, and — the part that is actually compared — a **fingerprint**: the
+git object ids of `crates/`, `Cargo.lock`, `Cargo.toml`,
+`bench_stokes_first/main.rs` and `common.rs`. The comparison is deliberately *not*
+on the commit id: merging a documentation change must not look like drift, and a
+change to `crates/` must, even when nothing in this directory was touched. When a
+fingerprinted path has moved the re-check names it and says to re-run.
+
 This exists because §7.4 caught the predecessor's records having been produced at
 one commit and merged at another, after `crates/cfd_solver` had been reworked
 underneath them, with nothing noticing. A stamp cannot stop that; it makes it
-visible. It is deliberately a note and not a gated check, because a re-check run
-from a later commit is a normal thing to do and should not be a failure.
+visible. It is a note and not a gated check on purpose: re-checking an old record
+from a newer tree is a normal thing to do and must not be a failure.
 
 Guards applied to *every* run, all gated: `stop_reason == "complete"` (a run that
 hits its wall-clock cap exits 3 and is INCOMPLETE, never a PASS); the `erfc`
@@ -500,9 +506,11 @@ diagnosis; §7.2 is the new result; §7.4 is a second-target cross-check.
 benchmark's own reduction.
 
 All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini`
-(mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05. Wall
-clock per case: 0.047 s (`ny = 16`, coarsest `dt`) to 76.4 s (`ny = 512`), 161 s
-of compute in total, so the 900 s / 2400 s caps were never approached. **Only one
+(mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
+`1446a26` — recorded in `out/json/provenance.json` and re-checked on every run
+(§4). Wall clock per case: 0.051 s (`ny = 16`, coarsest `dt`) to 70.2 s
+(`ny = 512`), 156 s of compute in total, so the 900 s / 2400 s caps were never
+approached. **Only one
 Mac was used** for the gated set, which is not the intent: mini-2 was saturated by
 another fleet job when the buckets were dispatched and `mac-run --host auto`
 placed both on mini-1. It is also, as it turns out, immaterial — §7.4 shows that
@@ -639,7 +647,7 @@ on a dotted segment, below a dash-dotted line at `10⁻¹²`, so the figure show
 was excluded and why rather than quietly omitting it.
 
 Guards on the six `ny = 16` levels: `stop_reason == "complete"` everywhere, wall
-clock 0.047 s to 0.431 s against a 900 s cap; worst `erfc` self-check residual
+clock 0.051 s to 0.483 s against a 900 s cap; worst `erfc` self-check residual
 `1.780e-10` (band `1e-9`); `MovingNoSlipWall` vs the shipped
 `cfd_boundary::NoSlipWall` exactly `0.0` on every conserved component;
 `max u_top/U = 5.8822e-6` against the `10⁻⁵` band — the tightest guard in the
@@ -737,9 +745,8 @@ sitting on the round-off floor by 53 %, and with it a five-point fit from 2.4580
 2.3412. Both are outside `[2.70, 3.30]`; neither was ever a number worth quoting.
 
 This PR re-ran **all 11** gated cases against current `main`, so `out/json/` is now
-current, and added the provenance stamp of §4: the commit the records were made at
-is written next to them and printed against the tree's own commit on every
-re-check. That makes the next drift visible rather than silent. It does not
+current, and added the provenance stamp of §4: a fingerprint of the source that can
+change these digits is written next to the records and compared on every re-check. That makes the next drift visible rather than silent. It does not
 *prevent* it — a proper fix would re-run or fail CI when the stamp and the tree
 disagree, which is a FOLLOWUP — and §5 weakness 8 says so.
 
