@@ -1269,6 +1269,16 @@ contention. They are *higher* than attempt 5's for the same reason attempt 5's
 were lower than attempt 4's — a different number of concurrent jobs, not a
 different speed.
 
+**The repo's own gates, on this branch.** Both Macs were oversubscribed (6/4
+and 7/4 claimed slots) when the test gate was due, so it ran on elizabeth-hpc
+through `qsub` — the documented fallback — on `x86_64` under the toolchain CI
+pins, Rust 1.96.1. `cargo build --locked --release --workspace --all-targets` is
+clean; `cargo test --locked --release --workspace` reports **210 passed, 0
+failed, 3 ignored over 55 test-result lines**; and CI's clippy gate verbatim
+(`cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings` with
+its four named `-A`s) exits 0. The `Neumaier` type this change adds is the only
+new code in the workspace.
+
 **The pre-fix/post-fix AMR arms (6.0, finding 1) are a separate provenance.**
 They ran on `Elizabeths-Mac-Mini` (mini-1, same hardware), from two builds of
 *this same worktree* against a read-only clone of FIELD checked out at
