@@ -239,8 +239,18 @@ class Diff:
                 self.differing += 1
                 self.structural.append(f"{path}: {a!r} vs {b!r}")
             return
-        r = relerr(float(a), float(b))
-        if r != 0.0 or float(a) != float(b):
+        x, y = float(a), float(b)
+        # NaN != NaN in IEEE 754, so the `x != y` test below reports two
+        # identical NaNs as a difference. For a benchmark whose committed
+        # record legitimately CONTAINS NaN -- bench_carbuncle's MUSCL cylinder
+        # cases diverge, which is the finding that benchmark exists to record
+        # -- that produced 9486 phantom differences out of 86370 values at a
+        # worst relative difference of exactly 0.0, which reads to any reviewer
+        # as a defect. Two NaNs in the same slot are the same record.
+        if math.isnan(x) and math.isnan(y):
+            return
+        r = relerr(x, y)
+        if r != 0.0 or x != y:
             self.differing += 1
             if r > self.worst:
                 self.worst, self.worst_at = r, path
@@ -359,8 +369,15 @@ def report_leg(label: str, committed: dict[str, Path], leg: Path,
               f"committed records, in {len(plat)} record(s):")
         for m in plat[:4]:
             print(f"    ~ {m}")
-        print("    (a cross-architecture leg cannot be bit-exact; see the "
-              "architecture rule in the audit document)")
+        if any(m.split(": ", 1)[1].split(" =")[0] in ("arch", "target",
+                                                        "target_triple")
+               for m in plat):
+            print("    (a cross-ARCHITECTURE leg cannot be bit-exact; see the "
+                  "architecture rule in the audit document)")
+        else:
+            print("    (same architecture, different machine: this leg can "
+                  "still be bit-exact, and an agreement here is evidence the "
+                  "record set is host-to-host reproducible)")
     if stop:
         print(f"  NOT COMPARABLE: this leg STOPPED SOMEWHERE ELSE than the "
               f"committed records, in {len(stop)} record(s):")

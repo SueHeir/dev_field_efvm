@@ -295,5 +295,41 @@ class TestComparability(unittest.TestCase):
         self.assertEqual(len(stop), 1)
 
 
+class TestNaNHandling(unittest.TestCase):
+    """A record that legitimately contains NaN must still compare equal to
+    itself. bench_carbuncle's MUSCL cylinder cases diverge and record NaN;
+    IEEE 754 says NaN != NaN, so without this the comparator reported 9486 of
+    86370 values differing at a worst relative difference of 0.0."""
+
+    def test_nan_equals_nan_in_a_scalar(self):
+        d = diff_json({"standoff": float("nan")}, {"standoff": float("nan")})
+        self.assertEqual(d.differing, 0)
+        self.assertEqual(d.leaves, 1)
+
+    def test_nan_equals_nan_in_a_nested_list(self):
+        nan = float("nan")
+        d = diff_json({"stagline": [[0.1, nan, nan], [0.2, nan, nan]]},
+                      {"stagline": [[0.1, nan, nan], [0.2, nan, nan]]})
+        self.assertEqual(d.differing, 0)
+
+    def test_nan_against_a_number_is_still_a_difference(self):
+        """The fix must not swallow a real change: a field that was NaN and is
+        now finite (or the reverse) is exactly the kind of drift this audit
+        exists to catch."""
+        d = diff_json({"standoff": float("nan")}, {"standoff": 0.2875})
+        self.assertEqual(d.differing, 1)
+        d2 = diff_json({"standoff": 0.2875}, {"standoff": float("nan")})
+        self.assertEqual(d2.differing, 1)
+
+    def test_infinities_compare_equal_and_opposite_signs_do_not(self):
+        inf = float("inf")
+        self.assertEqual(diff_json({"N": inf}, {"N": inf}).differing, 0)
+        self.assertEqual(diff_json({"N": inf}, {"N": -inf}).differing, 1)
+
+    def test_nan_in_a_csv_cell_compares_equal(self):
+        d = diff_csv("tag,standoff\na,nan\n", "tag,standoff\na,nan\n")
+        self.assertEqual(d.differing, 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

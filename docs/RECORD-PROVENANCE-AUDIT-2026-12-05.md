@@ -8,16 +8,24 @@ becomes its own named FOLLOWUP, because repairing one means re-running its sweep
 and re-scoring its band against its own reference: a job per benchmark, not a
 line in an audit.
 
-**This document has two passes, and the second corrected the first.** The first
-pass measured one benchmark at Level 2 and reported three further verdicts, one
-of which — `bench_sedov_blast`'s "records do not reproduce from their own tree"
-— was a method error and is withdrawn below. The second pass took Level 2 from
-one measured benchmark to five, added a leg B at this branch's own tree for
-four of them, and found that **four of the five benchmarks whose Level 1 row it
-checked reproduce their committed records exactly**. Where the two passes
-disagree, the second pass's numbers are the ones with a stated host, a stated
-case list and a repeat-run control, and the first pass's claim is marked
-withdrawn rather than quietly deleted.
+**This document has three passes, and each corrected the one before.** The
+first pass measured one benchmark at Level 2 and reported three further
+verdicts, one of which — `bench_sedov_blast`'s "records do not reproduce from
+their own tree" — was a method error and is withdrawn below. The second pass
+took Level 2 from one measured benchmark to five and added a leg B at this
+branch's own tree for four of them. The third pass took it to **nine of ten**,
+seven of those over the benchmark's whole committed record set, and found the
+tenth — `bench_billig_standoff` — to be the one record set this method cannot
+settle as the records stand, for a reason worth more than the verdict would
+have been. Where the passes disagree, the later numbers are the ones with a
+stated host, a stated case list and a repeat-run control, and the earlier claim
+is marked withdrawn rather than quietly deleted.
+
+**The result, in one line: of the nine benchmarks measured, eight reproduce
+their committed records exactly and one — `bench_stokes_first`, the benchmark
+that found the defect — is stale by O(1).** Level 1 flagged all ten. That ratio
+is the most important number in this report, and it is an argument for
+measuring rather than for trusting the fingerprint.
 
 ## The defect being audited
 
@@ -51,7 +59,7 @@ records, which is the case that matters. Run with
 `tools/stamp_provenance.py history`. This says **whether** the numbers are still
 known to reproduce. It cannot say whether they actually changed.
 
-**Level 2 — two-leg rebuild and bit-for-bit comparison (expensive, partial).**
+**Level 2 — two-leg rebuild and bit-for-bit comparison (expensive; nine of ten benchmarks, seven of them over the whole record set).**
 §7.4's method, generalised by `tools/audit_record_provenance.sh` and
 `tools/compare_audit_records.py`:
 
@@ -68,6 +76,15 @@ platform as a variable; it is the *difference between the legs* that is the
 finding, not either leg's absolute agreement.
 
 Round-off is separated from a real change at a relative threshold of `1e-12`.
+
+**Before any number is reported, the two sides must be comparable.** The
+comparator reads what the records themselves declare — the `arch`/`target`/
+`host` they were produced on, and the `stop_reason`/`steps` they stopped at —
+and refuses a verdict when the stop point differs. A benchmark whose cases are
+capped by wall clock runs for the same *seconds* on two machines, not the same
+*steps*, so its legs did not solve the same problem and no digit downstream
+means anything. This check exists because its absence produced a false defect:
+see `bench_billig_standoff` below.
 
 **Run leg A on the architecture the record itself declares.** An earlier version
 of this document said a cross-architecture leg A "cannot be byte-identical" and
@@ -86,70 +103,142 @@ of the second pass's corrections come from this one rule being broken: see
 `bench_sedov_blast` below, where ignoring it produced a reported defect that
 does not exist.
 
+### Reproducing a leg
+
+Both legs of any benchmark in the table, on either host, are one command each.
+On elizabeth-hpc (through the build queue, never in the foreground):
+
+```bash
+source ~/projects/.build-env
+export P4EST_PREFIX=$HOME/.local/p4est-validation     # cfl_consistency, verification
+tools/audit_record_provenance.sh "$TMPDIR/audit" <git-url-or-path> \
+    bench_riemann_suite 6f36de1 HEAD
+tools/compare_audit_records.py --bench bench_riemann_suite \
+    --committed examples/bench_riemann_suite \
+    --leg-a "$TMPDIR/audit/produced/6f36de1/bench_riemann_suite" \
+    --leg-b "$TMPDIR/audit/produced/<head-short>/bench_riemann_suite"
+```
+
+On a Mac, through `mac-run`, with the workdir **absolute** (a relative one puts
+the output inside the export, where `--pull` cannot see it — that cost one
+complete `bench_carbuncle` leg):
+
+```bash
+cat > run_leg.sh <<'EOS'
+W="$PWD/audit_leg"
+tools/audit_record_provenance.sh "$W" https://github.com/SueHeir/dev_field_efvm.git \
+    bench_carbuncle c621aaa auto/<branch>
+EOS
+mac-run --host mini-2 --pull audit_leg/produced/ --pull audit_leg/logs/ \
+    -- 'bash run_leg.sh'
+```
+
+The revision argument may be a sha or a branch name; the script resolves a bare
+name under `origin/` as well, because a fresh clone has the branch only as a
+remote-tracking ref. **Pass a revision that is pushed** — the Mac clones from
+the remote, so an unpushed commit fails to resolve, which is how
+`bench_carbuncle`'s first leg B was lost.
+
 ### Hosts
 
 Level 2 ran on **both** available hosts, and which host ran which leg is not a
 detail — it is the difference between two of the verdicts below being right and
 being wrong.
 
-- **`mini-2` (Elizabeths-Mac-Mini-2, arm64 Darwin, M6)** — the leg A/leg B pair
+- **`mini-2` (Elizabeths-Mac-Mini-2, arm64 Darwin, M6)** — the leg A/leg B pairs
   for `bench_local_time_stepping` (whose `data/gate.log` records it was captured
-  through `mac-run`), and leg A for `bench_prandtl_meyer` and
-  `bench_oblique_shock`.
+  through `mac-run`), `bench_prandtl_meyer` and `bench_carbuncle`, and leg A for
+  `bench_oblique_shock`. Every record set whose own fields declare an arm64
+  target was measured here.
 - **elizabeth-hpc (x86_64 Linux)** — the leg A/leg B pairs for
-  `bench_oblique_shock` and `bench_sedov_blast` (whose committed records declare
-  `arch: x86_64`), the `bench_stokes_first` re-derivation, and the
-  cross-architecture `bench_local_time_stepping` pair quoted above as evidence
-  that crossing architectures is not a round-off question.
+  `bench_oblique_shock`, `bench_sedov_blast` (whose committed records declare
+  `arch: x86_64`), `bench_riemann_suite` (all 40 cases declare
+  `host: elizabeth-hpc`), `bench_cfl_consistency` and `bench_verification` (both
+  need p4est and MPI, which only this host has, so this is also the only place
+  their records could have come from); the `bench_stokes_first` re-derivation;
+  the cross-architecture `bench_local_time_stepping` pair quoted above as
+  evidence that crossing architectures is not a round-off question; and the
+  cross-architecture `bench_billig_standoff` leg A that produced the withdrawn
+  "not deterministic" verdict.
 
-`mini-1` was unusable for both windows (`BAD — cargo -V failed/hung: timeout`:
-ssh connects, every user binary hangs at dyld start) and `mini-2` sat at
-`active=4/4` from concurrent fleet goals, so Mac time arrived in single slots.
+`mini-1` was unusable for the first two windows (`BAD — cargo -V failed/hung:
+timeout`: ssh connects, every user binary hangs at dyld start), and `mini-2` sat
+at `active=3/4`–`4/4` from concurrent fleet goals throughout, so Mac time
+arrived in single slots — one `mac-run` invocation waited for a free slot before
+it could start. That is why the arm64 legs are the shorter list.
 
 **The claim "every committed record in this repository came off an Apple-silicon
 Mac" was in the first pass of this document and is false.** It is true of
 `bench_prandtl_meyer` and `bench_local_time_stepping`; it is not true of
-`bench_sedov_blast`, whose own record says `arch: x86_64`, and it is what caused
-the one wrong verdict here. Each benchmark's record set states its own
-architecture, and that field, not an assumption about the fleet, is what selects
-the leg A host.
+`bench_sedov_blast`, whose own record says `arch: x86_64`, nor of
+`bench_riemann_suite`, `bench_cfl_consistency` or `bench_verification`, and it is
+what caused the one wrong verdict here. Each benchmark's record set states its
+own architecture — or, for three of them, does not, which is its own followup
+below — and that field, not an assumption about the fleet, is what selects the
+leg A host.
 
 Each verdict below states which host produced it. No verdict mixes hosts for its
 leg A/leg B pair, which is the one rule the method cannot bend.
 
 ## Level 2 result — by how much
 
-Every leg B below ran at **`727c393`**, this branch's tree — the tree the
-stamps fingerprint — except `bench_stokes_first`'s, which is re-derived from
-directories that benchmark already committed. A leg B at some other revision
-measures a real thing but does not speak to the stamp in hand, which is what
-limited the first pass.
+Every leg B below ran at **a commit on this branch** — `727c393`, `2ff92ab`,
+`2939c4f` or `4e415d2`, depending on when the leg ran — except
+`bench_stokes_first`'s, which is re-derived from directories that benchmark
+already committed. A leg B at some other revision measures a real thing but does
+not speak to the stamp in hand, which is what limited the first pass.
 
-| benchmark | leg A (records' own revision) | leg B (this branch's tree) | verdict |
-|---|---|---|---|
-| `bench_stokes_first` | exact to `2.82e-16`, x86_64 | **685/2238 differ, worst `9.998e-01`** | **STALE, O(1)** |
-| `bench_local_time_stepping` | exact, 0/338 772, arm64 | exact, 0/338 772, arm64 | **REPRODUCES** |
-| `bench_oblique_shock` | exact, 0/2968, arm64 **and** x86_64 | exact, 0/2968, x86_64 | **REPRODUCES** |
-| `bench_sedov_blast` | exact, 0/13 212, x86_64 | exact, 0/13 212, x86_64 | **REPRODUCES** (6 of 13 cases) |
-| `bench_prandtl_meyer` | exact, 0/16 069, arm64 | not run | leg A only — WITHHELD |
-| 5 others | not run | not run | Level 1 only — WITHHELD |
+Those four commits have **identical git object ids for every fingerprinted
+source path** (`crates`, `Cargo.toml`, `Cargo.lock` and each benchmark's own
+`*.rs`): the commits between them touch only `tools/`, `ci/`, `docs/` and the
+stamp sidecars, none of which can change a recorded digit and none of which is
+in any fingerprint. So each leg B speaks to this branch's stamp exactly as if
+every one of them had run at the tip. That equality is the whole reason this
+gate fingerprints paths instead of commit ids, and it is checkable:
 
-Six of ten benchmarks now have a Level 2 verdict and **four of the six have a
-same-host leg A/leg B pair**, which the first pass had for none. One is stale.
-Three reproduce. One has leg A only. Five are untested.
+```bash
+for r in 727c393 2ff92ab 2939c4f 4e415d2; do
+  echo -n "$r "; git rev-parse "$r:crates" "$r:Cargo.toml" "$r:Cargo.lock" | tr '\n' ' '; echo
+done
+```
+
+| benchmark | leg A (records' own revision) | leg B (this branch's tree) | case list | verdict |
+|---|---|---|---|---|
+| `bench_stokes_first` | exact to `2.82e-16`, x86_64 | **685/2238 differ, worst `9.998e-01`** | 11 of 11 | **STALE, O(1)** |
+| `bench_verification` | exact, 0/1146, x86_64, 12/12 files byte-identical | exact, 0/1146, x86_64, 12/12 byte-identical | **complete** | **REPRODUCES** |
+| `bench_cfl_consistency` | exact, 0/64, x86_64, byte-identical | exact, 0/64, x86_64, byte-identical | **complete** | **REPRODUCES** |
+| `bench_riemann_suite` | exact, 0/869, x86_64 | exact, 0/869, x86_64 | **complete**, 40 cases | **REPRODUCES** |
+| `bench_carbuncle` | exact, 0/86 370, arm64 | exact, 0/86 370, arm64 | **complete**, 17 cases | **REPRODUCES** |
+| `bench_local_time_stepping` | exact, 0/338 772, arm64 | exact, 0/338 772, arm64 | **complete** | **REPRODUCES** |
+| `bench_oblique_shock` | exact, 0/2968, arm64 **and** x86_64 | exact, 0/2968, x86_64 | **complete**, 1 case | **REPRODUCES** |
+| `bench_sedov_blast` | exact, 0/13 212, x86_64 | exact, 0/13 212, x86_64 | 6 of 13 cases | **REPRODUCES** (partial) |
+| `bench_prandtl_meyer` | exact, 0/16 069, arm64 | exact, 0/16 069, arm64 | 4 of 9 records | **REPRODUCES** (partial) |
+| `bench_billig_standoff` | 2487/15 494 differ — **but that leg stopped elsewhere** | not run | — | **NOT COMPARABLE** |
+
+Nine of ten benchmarks now have a Level 2 verdict, **all nine with a same-host
+leg A/leg B pair** — the first pass had none — and **seven of the nine cover the
+benchmark's whole committed record set with no rung withheld**. One is stale.
+Eight reproduce. The tenth cannot be settled by this method, and the section on
+it below is a finding rather than an omission.
 
 The headline the first pass wrote — "all ten have drifted, four landed stale" —
 is correct at Level 1 and must not be read as a statement about digits. Of the
 four benchmarks whose *fingerprint* already differed at the merge that landed
 their records (`bench_billig_standoff`, `bench_oblique_shock`,
-`bench_prandtl_meyer`, `bench_stokes_first`), two are now measured and they
-split: `bench_stokes_first` is stale by O(1), `bench_oblique_shock` reproduces
-bit-for-bit. On the evidence in hand, "landed stale" at Level 1 predicts a moved
-digit in **one of the two cases where it has been checked**, so it is a trigger
-to measure, never a verdict — and `bench_local_time_stepping` and
-`bench_sedov_blast`, flagged by Level 1 for post-merge drift rather than at the
-merge, both reproduce as well. Three of the four benchmarks measured for drift
-were fine.
+`bench_prandtl_meyer`, `bench_stokes_first`), three are now measured and they
+split two to one: `bench_oblique_shock` and `bench_prandtl_meyer` reproduce
+bit-for-bit, `bench_stokes_first` is stale by O(1), and
+`bench_billig_standoff` cannot be measured at all. So "landed stale" at Level 1
+predicts a moved digit in **one of the three cases where it has been checked**.
+It is a trigger to measure, never a verdict.
+
+**The over-report is now quantified, and it is large.** Level 1 reports drift
+for 10 of 10 record-bearing benchmarks. Level 2 finds a moved digit in 1 of the
+9 it can measure. The fingerprint is doing its job — it is a tripwire on the
+*source*, and the source really did move in all ten cases — but anyone reading a
+red provenance gate as "these numbers are wrong" would be wrong eight times out
+of nine. A red gate is a work order to measure; this document is what measuring
+looks like.
 
 ### `bench_stokes_first` — STALE, by O(1)
 
@@ -314,38 +403,161 @@ makes `contours[*]/rays[*]` unusable as a cross-platform comparison quantity and
 is worth fixing on its own merits. It is not an invalid record set, and it does
 not block re-running or re-stamping. Its FOLLOWUP is renamed accordingly.
 
-### The remaining five — WITHHELD
+### `bench_verification` — REPRODUCES. Twelve files, byte-identical, at three rank counts.
 
-`bench_billig_standoff`, `bench_carbuncle`, `bench_cfl_consistency`,
-`bench_riemann_suite` and `bench_verification` were not rebuilt. Their Level 1
-verdict stands; **no magnitude is claimed for any of them**, and given that four
-of the five benchmarks measured for drift turned out fine, they must not be read
-as stale.
+The strongest single result here, because it is the record set the
+`examples/VERIFICATION.md` deliverable rests on, it is complete, and it is
+byte-identical rather than merely numerically equal.
 
-Each has a concrete reason it was not cheap, and the reasons differ enough to be
-worth recording for whoever picks them up:
+| leg | host | ranks | files | compared values | differing | byte-identical |
+|---|---|---|---:|---:|---:|---:|
+| A at `9f4fce4` | x86_64 elizabeth-hpc | np1, np2, np4 | 12 | 1146 | **0** | **12/12** |
+| B at `4e415d2` (this branch) | x86_64 elizabeth-hpc | np1, np2, np4 | 12 | 1146 | **0** | **12/12** |
 
-- **`bench_cfl_consistency`** needs `--features mpi_backend`, and therefore a
-  p4est install. It cannot run on the Macs at all (fleet policy: no p4est
-  there), so both of its legs must be elizabeth-hpc.
-- **`bench_riemann_suite`** commits a single `results.json` that is **not
-  written by the benchmark binary** — `sweep.py` derives it from 40 per-case
-  JSONs under `out/`, and `out/` is not committed. A Level 2 leg therefore needs
-  the whole 5×2×4 matrix *plus* the Python recompute stage (numpy/matplotlib),
-  not just a binary and a case list. That is a structural observation about
-  auditability, not a criticism of the benchmark: a committed record derived by
-  a script from uncommitted intermediates costs strictly more to verify than one
-  the binary writes directly. `tools/audit_record_provenance.sh` now carries its
-  matrix driver, so the remaining work is the recompute stage.
-- **`bench_verification`** carries MPI rank-invariance records at `np1`, `np2`
-  and `np4`; reproducing them means reproducing a rank decomposition, which is
-  Linux-only here and is the one record set where "same host" also has to mean
-  "same rank count".
-- **`bench_billig_standoff`** and **`bench_carbuncle`** are the two expensive
-  2-D sets (a Mach-6 blunt body to `r80`, a Mach-20 cylinder). They are a
-  compute budget, not a tooling problem.
+Both legs ran the benchmark's own `sweep.py` inside a throwaway export, which is
+the only thing that can perform the cross-rank-count comparison, and both
+returned every one of the twelve committed CSVs byte-for-byte: the free-stream
+preservation gate, the discrete-conservation gate and its negative control, the
+p4est AMR free-stream gate at np1 and np2, and the vortex rank-invariance
+records at np1, np2 and np4.
 
-### Two flaws in the audit script, found by running it — both now fixed
+This is the one record set where "same host" also has to mean "same rank
+counts", and it does. Both legs are on elizabeth-hpc because it is the only
+host here with p4est and `mpirun`; that is also the only place the committed
+records could have come from, so the architecture rule is satisfied by
+construction rather than by luck.
+
+### `bench_cfl_consistency` — REPRODUCES, byte-identically, complete
+
+| leg | host | compared values | differing | byte-identical |
+|---|---|---:|---:|---:|
+| A at `d81ac36` | x86_64 elizabeth-hpc | 64 | **0** | **yes** |
+| B at `2ff92ab` (this branch) | x86_64 elizabeth-hpc | 64 | **0** | **yes** |
+
+The whole committed record set is one `results.json` written by one invocation
+of a binary that needs `--features mpi_backend`, and therefore p4est, and
+therefore elizabeth-hpc. Both legs reproduce it byte-for-byte: gate 1's three
+anisotropic `dt` comparisons (worst `2.26e-16` against a `1e-13` band) and gate
+2's two four-rung order ladders, uniform and forest.
+
+It was WITHHELD in the second pass for want of a case list in the audit script,
+not for want of compute — it costs seconds. That is worth noting as a lesson
+about audits: "expensive" and "not yet wired up" look identical in a WITHHELD
+row, and the second is much cheaper to fix.
+
+### `bench_riemann_suite` — REPRODUCES, the whole 40-case matrix
+
+| leg | host | cases | compared values | differing | worst |
+|---|---|---:|---:|---:|---:|
+| A at `6f36de1` | x86_64 elizabeth-hpc | 40 | 869 | **0** | `0.0` |
+| B at `2ff92ab` (this branch) | x86_64 elizabeth-hpc | 40 | 869 | **0** | `0.0` |
+
+Every one of the 869 scored values in the committed `results.json` — five
+Riemann tests × two schemes × four rungs, each with its L1 error, band,
+measured `k`, shock positions, cell offsets, positivity floors and step counts,
+plus the five negative controls and the band definitions — is identical in both
+legs. All 40 committed cases declare `host: elizabeth-hpc`, so both legs are on
+the records' own host and architecture.
+
+Three things make this leg trustworthy rather than merely green, and all three
+are structural:
+
+1. **The binary does not write `results.json`.** `sweep.py` assembles it from 40
+   per-case JSONs under `out/`, and `out/` is not committed, exactly as the
+   second pass observed. So the leg has to run `sweep.py`, not the binary.
+2. **An earlier version of this leg would have manufactured a false PASS.** It
+   ran the binary and then copied `examples/bench_riemann_suite/results.json`
+   out of the export — which is the *tracked* file, that is, the committed
+   record itself. The comparison would have reported a perfect match having
+   measured nothing. The leg now deletes that file first, so it can only exist
+   if the leg wrote it, and fails hard if it does not.
+3. **The three files have three different md5s** (`8959755a…` leg A,
+   `5dbb9b35…` leg B, `e7256d88…` committed), differing in the per-case
+   `wall_seconds` and nothing else. That is the positive evidence that two
+   genuine runs happened.
+
+`sweep.py` exits non-zero in both legs, because this benchmark's committed
+verdict is **FAIL** — 15 of 40 cases outside the declared L1 band. The audit
+reproduces that verdict exactly, which is the point: a FAIL is a record like any
+other, and an audit that only verified passing benchmarks would be worthless.
+
+### `bench_carbuncle` — REPRODUCES, all 17 cases, and host-to-host as well
+
+| leg | host | cases | compared values | differing | worst |
+|---|---|---:|---:|---:|---:|
+| A at `c621aaa` | arm64 `mini-2` | 17 | 86 370 | **0** | `0.0` |
+| B at `2939c4f` (this branch) | arm64 `mini-2` | 17 | 86 370 | **0** | `0.0` |
+
+The complete committed set: three gated Quirk-duct fluxes plus two non-gating
+duct diagnostics, and the full 3-flux × 2-Mach × 2-resolution cylinder ladder.
+Both legs ran on `mini-2`, the architecture every committed JSON declares as
+`target: arm64-darwin`. Total solver cost is ~300 s per leg, which is why this
+was the cheapest of the five the second pass left — again a wiring problem, not
+a compute one.
+
+**A second result falls out of it.** Eight of the seventeen committed cases were
+captured on the *other* Mac (`host: Elizabeths-Mac-Mini`), and `mini-2`
+reproduced those eight bit-exactly too. So this record set is reproducible
+host-to-host across the two minis, not merely architecture-to-architecture —
+which is worth recording because `bench_stokes_first` found the opposite for its
+noise floor, and one example of each is better than a general rule from one.
+
+### `bench_billig_standoff` — NOT COMPARABLE, and that is the finding
+
+This is the one record set Level 2 cannot settle, and the reason generalises
+beyond this benchmark.
+
+A leg A at `faef02b` — the revision that produced the records — was run on
+elizabeth-hpc and compared against the committed set. The raw comparison looks
+damning: **2487 of 15 494 values differ, worst relative difference `1.000e+00`**.
+An earlier version of `tools/compare_audit_records.py` reported exactly that,
+under the verdict *"LEG A FAILS … something in this benchmark is not
+deterministic, and the record set cannot be used to detect drift until that is
+explained."*
+
+**That verdict is false, and it is withdrawn before it was ever published.** The
+records say why, in their own fields:
+
+| case | committed `stop_reason` | committed `steps` | leg `stop_reason` | leg `steps` |
+|---|---|---:|---|---:|
+| `m6_r20_hllc_fo` | `plateau` | 7925 | `wall_cap` | 7707 |
+| `m6_r40_hllc_fo` | `plateau` | — | `wall_cap` | — |
+| `m6_r40_rusanov_fo` | `plateau` | — | `wall_cap` | — |
+
+This benchmark's cases stop on a **wall-clock cap**. A wall-clock cap does not
+run the same number of steps on two machines; it runs for the same number of
+*seconds*. The committed records reached a residual plateau on an Apple-silicon
+Mac; the leg ran out of wall clock on x86_64 Linux after fewer steps. The two
+legs never solved the same problem, so every digit downstream is **incomparable
+— not stale, not wrong, incomparable**, and the 1.000e+00 is the difference
+between a converged answer and a truncated one.
+
+Two things changed as a result, and both are in the tool rather than in prose:
+
+- `tools/compare_audit_records.py` now reads `stop_reason`, `steps` and
+  `steady` from both sides *before* reporting any number, and short-circuits the
+  verdict to **NOT COMPARABLE** when they differ. It can no longer describe a
+  time cap as non-determinism.
+- It also reads and prints the `arch`/`target`/`host` a record declares — fields
+  it had always (correctly) excluded from the digit comparison, which meant the
+  architecture rule stated above could not be checked by the tool that the rule
+  governs. A leg that crossed architectures is now reported as **CROSSED
+  PLATFORMS … WITHHELD** rather than as a failure.
+
+**What it would take to get a verdict for this benchmark.** Either run both legs
+on `mini-2` — the host its records declare, where the cases should again reach
+`plateau` — or change the benchmark to stop on a step count or a residual
+threshold rather than a wall clock, which would make its records auditable from
+any host. The second is the better fix and is the followup; the first is a
+budget this report did not have, since each `r80` case is a Mach-6 blunt body
+run to a plateau.
+
+**And a general rule, which is the reusable part of this finding:** a committed
+record produced under a wall-clock cap is not reproducible by anyone who does
+not have the original machine. That is a property of the record format, not of
+the physics, and it is worth knowing when a new benchmark chooses how to stop.
+
+### Six flaws in the audit's own tooling, every one found by running it
 
 **One shared `CARGO_TARGET_DIR`.** On `mini-2`, leg B at `7925717` failed to
 compile: `error[E0432]: unresolved import cfd_solver::TimeTarget` in
@@ -370,6 +582,48 @@ a numeric first row as a header so that no data row can nominate the columns to
 skip. `tools/test_compare_audit_records.py` pins both directions: `secs` is
 dropped; `max_secs`, `steps` and every observable are not.
 
+**A verdict that called a wall-clock cap non-determinism.** Described in full
+under `bench_billig_standoff` above. The comparator now reads `stop_reason`,
+`steps` and `steady` from both sides and short-circuits to **NOT COMPARABLE**
+when they differ, and reports a cross-architecture leg as **CROSSED PLATFORMS …
+WITHHELD** rather than as a failure. Five unit tests pin it, including the one
+that matters most: a differing `arch` is a platform note and never a moved
+digit, so the precheck reads those fields without un-ignoring them.
+
+**NaN ≠ NaN, so a divergent record disagreed with itself.** IEEE 754 says a NaN
+is not equal to any NaN, and the comparator's "did these two numbers differ"
+test was `x != y`. `bench_carbuncle`'s four MUSCL cylinder cases diverge — that
+is the finding that benchmark exists to record — so their JSONs carry
+`standoff: nan` and whole NaN stagnation-line arrays. Comparing the committed
+record against a bit-exact re-run of it therefore reported **9486 of 86 370
+values differing at a worst relative difference of exactly `0.0`**: a
+self-contradiction that any reviewer would read as a defect. Two NaNs in the
+same slot are now the same record; a NaN against a finite number, in either
+direction, still counts — that transition is exactly the drift this audit
+exists to catch, and it has its own test.
+
+**Two legs that silently produced nothing.** The `bench_riemann_suite` leg
+originally finished by copying the export's *tracked* `results.json` — the
+committed record itself — into the comparison directory, which would have
+reported a perfect match having run nothing. The `bench_verification` leg tested
+`[ -d results ]` after a `sweep.py` that creates `results/` *before* it runs
+anything, so a leg that produced no record at all exited 0 and compared 0 files,
+which the verdict reads as agreement. Both now delete the tracked records first
+and fail hard unless the leg itself wrote something: the riemann leg checks for
+the file, the verification leg checks the directory is **non-empty**.
+
+**A relative workdir put a whole Mac leg inside the export.** The audit script
+`cd`s into each export before running cases, so a relative `WORKDIR` makes the
+output directory resolve inside the export, where `mac-run --pull` cannot see
+it. One complete 17-case `bench_carbuncle` leg A ran successfully on `mini-2`
+and was thrown away. Pass an absolute workdir; the script's usage note now says
+so.
+
+The pattern across all six is worth stating, because it is the reason this
+document reports measurements rather than assertions: **every one of these was
+found by running the tool on real records, and three of the six would have
+published a false defect.** None would have been found by reading the code.
+
 ## What landed, and what it does and does not prove
 
 `ci/assert-record-provenance.py` now fails when a record-bearing benchmark has
@@ -379,11 +633,13 @@ because all ten had already drifted before the gate existed: a gate that turns a
 dozen concurrent goals red for a defect none of them caused is a gate somebody
 deletes.
 
-**Four of the ten are measured-good and still graced, and that is deliberate.**
-`bench_local_time_stepping`, `bench_oblique_shock`, `bench_prandtl_meyer` and
-`bench_sedov_blast` reproduce their committed records against this branch's own
-tree, and their stamps now say `reproduces: verified` with the hosts, case
-lists and value counts in the `note`. Dropping them out of `GRACE` would mean
+**Eight of the ten are measured-good and still graced, and that is
+deliberate.** `bench_carbuncle`, `bench_cfl_consistency`,
+`bench_local_time_stepping`, `bench_oblique_shock`, `bench_prandtl_meyer`,
+`bench_riemann_suite`, `bench_sedov_blast` and `bench_verification` reproduce
+their committed records against this branch's own tree, and their stamps now
+say `reproduces: verified` with the hosts, case lists and value counts in the
+`note`. Dropping them out of `GRACE` would mean
 re-cutting their fingerprints at this branch tip — and a fingerprint cut at a
 branch tip goes red the next time `main` touches `crates/`, which at a dozen
 concurrent benchmark goals a day is the same afternoon. Merging that would turn
@@ -410,41 +666,60 @@ mutation that all three still bite.
 1. **The gate cannot see physics.** It proves the tree still is the tree the
    numbers came from, never that the numbers are right. Only a re-run against
    the benchmark's own reference does that, and nothing here re-scored a band.
+   Eight benchmarks are now shown to *reproduce* their recorded numbers; not
+   one of them is thereby shown to be *correct*.
 2. **`crates/` is fingerprinted whole.** A change to an unrelated crate reads as
    drift for every benchmark. This over-reports by design — per-crate
    granularity would invite an argument about which crate a benchmark "really"
    uses, and that argument is how a check gets weakened. The cost is now
-   measured rather than asserted: of the five benchmarks whose Level 1 row was
-   checked at Level 2, **four were fine**.
-3. **Five magnitudes are unmeasured.** Level 1 is complete; Level 2 resolves
-   five benchmarks of ten, and two of those five cover part of their case list
-   (`bench_sedov_blast` 6 of 13 cases, `bench_prandtl_meyer` 4 of 9 record
-   cases). The five untested benchmarks must not be read as stale.
-4. **Every stamp's fingerprint is still cut at the records' own revision, not
-   at this tree.** Four now carry `reproduces: verified`, which is exactly as
+   measured rather than asserted, and it is large: Level 1 flags **10 of 10**,
+   Level 2 finds a moved digit in **1 of the 9** it can measure.
+3. **One magnitude is unmeasured, and it is unmeasurable as the record stands.**
+   Level 1 is complete; Level 2 resolves nine benchmarks of ten.
+   `bench_billig_standoff` is the tenth, and it is not a budget problem but a
+   record-format one: its cases stop on a wall clock, so nobody without the
+   original machine can reproduce them. It must not be read as stale.
+4. **Two of the nine cover only part of their case list.**
+   `bench_sedov_blast` is measured over 6 of 13 cases (the seven `N ≥ 400`
+   rungs did not fit the budget) and `bench_prandtl_meyer` over 4 of 9 record
+   cases (`grid_n384` carries a 3600 s cap, and the five 192-cell
+   matrix/diagnostic cases are omitted). The other seven are complete. A
+   partial verdict is a real verdict about the cases it names and says nothing
+   about the ones it does not.
+5. **Every stamp's fingerprint is still cut at the records' own revision, not
+   at this tree.** Eight now carry `reproduces: verified`, which is exactly as
    strong as its `note`: it means *these digits were reproduced from this
    fingerprint, on a named host, for a named case list*. It does not mean the
    benchmark is validated, and it does not retire the grace entry.
-5. **No benchmark has both a same-architecture pair and a complete case list.**
-   The second pass fixed the first half of the first pass's weakness here —
-   there are now four same-host leg A/leg B pairs, two of them on arm64 — but
-   the audit case lists are shortened for the expensive rungs by design, and a
-   complete re-run is a re-run, which this report is not.
-6. **Three of the audit's own verdicts have now been wrong at some point.** The
-   first pass's `bench_sedov_blast` non-determinism finding, its claim that all
+6. **Three of the audit's own verdicts have been wrong at some point, and a
+   fourth was caught inside the tool before it reached this page.** The first
+   pass's `bench_sedov_blast` non-determinism finding, its claim that all
    records came off Apple silicon, and its claim that a cross-architecture leg A
-   differs only at round-off were each confidently stated and each false. All
-   three came from one root cause: reasoning about where a number came from
-   instead of reading the `arch` and `host` fields the record carries. Any
-   future pass should start by reading those fields for every record set,
-   and should treat any single-leg measurement with suspicion.
-7. **Two benchmarks' records are harder to audit than the others, structurally.**
-   `bench_riemann_suite`'s committed `results.json` is derived by `sweep.py`
-   from uncommitted per-case JSONs, and `bench_cfl_consistency` needs a p4est
-   build that the Macs cannot provide. Neither is a defect, but a record the
-   binary writes directly is strictly cheaper to verify than one a script
-   assembles, and that is worth knowing when a new benchmark chooses its
-   record format.
+   differs only at round-off were each confidently stated and each false; the
+   `bench_billig_standoff` "not deterministic" verdict was generated by the
+   comparator and withdrawn in the same pass. All four came from one root
+   cause: reasoning about where a number came from instead of reading the
+   `arch`, `host` and `stop_reason` fields the record carries. The comparator
+   now reads all three itself, which is the only durable fix. Any future pass
+   should still treat a single-leg measurement with suspicion.
+7. **Three benchmarks' records are harder to audit than the others, and the
+   reasons are all in the record format.** `bench_riemann_suite`'s committed
+   `results.json` is assembled by `sweep.py` from uncommitted per-case JSONs;
+   `bench_cfl_consistency` and `bench_verification` need a p4est/MPI build the
+   Macs cannot provide, which pins their legs to one host; and
+   `bench_billig_standoff` stops on a wall clock, which pins its legs to one
+   *machine* and is the only one of the three that actually blocked a verdict.
+   None is a defect in the physics. But a record that a binary writes directly,
+   on a host anyone can reach, stopping at a deterministic condition, is
+   strictly cheaper to verify than one that fails any of those three — and that
+   is worth knowing when a new benchmark chooses its record format.
+8. **The audit's own legs are not independent of the audit's own tooling.** Six
+   tooling defects were found by running it, three of which would have
+   published a false defect, and the tool is now pinned by 40 unit tests. There
+   is no reason to think the seventh does not exist. The specific protection
+   worth having is the one `bench_stokes_first` provides: the tool is validated
+   against a benchmark whose answer was already known from §7.4, and it returns
+   that answer without being told it.
 
 ## Followups, one per benchmark
 
@@ -459,30 +734,48 @@ re-stamp wastes a sweep and risks re-scoring a band that was fine.
   values, worst `9.998e-01`. The one genuinely stale record set in the audit.
 
 **Needs only a re-stamp at a settled tree, because the digits are measured not
-to have moved:**
+to have moved. Eight of the ten, and handing any of these a re-run goal would
+waste a sweep and risk re-scoring a band that was fine:**
 
+- `cfd-efvm-carbuncle-restamp-verified` — exact both legs on arm64 `mini-2`,
+  0 of 86 370 over all 17 cases; eight of those cases came off the other Mac
+  and reproduced bit-exactly, so the set is host-to-host reproducible.
+- `cfd-efvm-cfl-consistency-restamp-verified` — `results.json` byte-identical
+  at both legs on elizabeth-hpc, 0 of 64, complete record set.
 - `cfd-efvm-local-time-stepping-restamp-verified` — exact both legs on arm64,
   0 of 338 772; both revisions compile to a byte-identical binary.
 - `cfd-efvm-oblique-shock-restamp-verified` — exact both legs, 0 of 2968, leg A
   on both architectures.
 - `cfd-efvm-prandtl-meyer-restamp-verified` — exact both legs on arm64, 0 of
   16 069 over four of nine case records.
+- `cfd-efvm-riemann-suite-restamp-verified` — exact both legs on
+  elizabeth-hpc, 0 of 869 over the whole 40-case matrix.
 - `cfd-efvm-sedov-blast-restamp-verified` — exact both legs on x86_64 over the
-  cheap end of its case list; see the architecture note below.
+  cheap end of its case list; see the architecture note above.
+- `cfd-efvm-verification-restamp-verified` — all twelve committed CSVs
+  byte-identical at both legs on elizabeth-hpc, 0 of 1146, at np1/np2/np4.
 
-**Unmeasured, so neither is known yet. Measure before deciding:**
+**Still unmeasured, and it cannot be measured until the record format changes:**
 
-- `cfd-efvm-billig-standoff-rerun-and-restamp`
-- `cfd-efvm-carbuncle-rerun-and-restamp`
-- `cfd-efvm-cfl-consistency-rerun-and-restamp` (needs p4est; Linux only)
-- `cfd-efvm-riemann-suite-rerun-and-restamp` (needs the matrix *and* the
-  `sweep.py` recompute stage, because the committed record is derived)
-- `cfd-efvm-verification-rerun-and-restamp` (MPI; "same host" must also mean
-  "same rank count")
+- `cfd-efvm-billig-standoff-rerun-and-restamp` — its cases stop on a wall-clock
+  cap, so a leg on any other machine runs a different number of steps
+  (`wall_cap` at 7707 steps against the committed `plateau` at 7925) and the
+  comparison is void. The goal should **stop the cases on a step count or a
+  residual threshold instead of a wall clock**, then re-run and re-stamp. A
+  re-run on `mini-2` alone would settle this one record set without fixing the
+  property that made it unauditable.
 
-**A defect in its own right, found by this audit and not a staleness at all:**
+**Defects in their own right, found by this audit and not staleness at all:**
 
 - `cfd-efvm-sedov-blast-contour-arch-sensitivity` — a contour-ray diagnostic
   disagrees by `4.03e-05` between arm64 and x86_64 while the fields it is
   extracted from agree to `~1e-16`. Fix the amplification, or stop treating
   `contours[*]/rays[*]` as a cross-platform comparable.
+- `cfd-efvm-records-declare-host-and-arch` — `bench_cfl_consistency`,
+  `bench_verification` and `bench_riemann_suite`'s per-case rows carry a `host`
+  but no `arch`/`target`, and `bench_verification`'s CSVs carry neither. The
+  architecture rule above is the single most load-bearing rule in this method,
+  and for those record sets it has to be inferred from "p4est is Linux-only
+  here" rather than read. Every committed record should declare the
+  architecture and host it was produced on, as `bench_carbuncle`,
+  `bench_billig_standoff` and `bench_sedov_blast` already do.

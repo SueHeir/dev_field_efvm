@@ -10,7 +10,7 @@
     "examples/bench_stokes_first/common.rs": "e56371df3fe8d75dadde936fd9ea26ab26e831de",
     "examples/bench_stokes_first/main.rs": "d9cde679ec6c888dd1ae1274eaef6a588f8b8087"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED and the records do NOT reproduce from this tree: re-derived on x86_64 Linux from the three directories this benchmark already committed for README 7.4, leg A at 8bce9f5 agrees with the committed records to 2.82e-16 (1 of 2238 values, the f64 round-off floor) while leg B at today's tree differs in 685 of 2238 values, worst relative difference 9.998e-01 at time_ny32_k01920.json/samples[0]/drho_rel_max. Same host and same cases in both legs, so the machine is not the explanation and the magnitude is O(1). This is the one stale record set the audit found, and it is the defect that motivated the whole gate. It needs a RE-RUN, not a re-stamp.",
   "produced_at": {
     "commit": "8c4b0f3bd3eb425c809043da29f7612378d55187",
     "dirty": false,
@@ -84,7 +84,7 @@
     "examples/bench_stokes_first/out/x86/time_ny32_k01920.json": "288af4cee6884035bcdae1c63b44c46811651011",
     "examples/bench_stokes_first/out/x86/time_ny32_k03840.json": "918373ada467a55165867172404967644e5a5d67"
   },
-  "reproduces": "unverified",
+  "reproduces": "stale",
   "short": "8c4b0f3",
   "source_paths": [
     "crates",

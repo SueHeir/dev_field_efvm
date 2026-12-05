@@ -87,7 +87,7 @@ GRACE: dict[str, tuple[str, str]] = {
     # own, per benchmark, because each needs its own band re-scored by its own
     # sweep.py and this gate must never be the thing that re-runs it.
     #
-    # Eight of the ten now say MEASURED, and seven of those say the digits did
+    # Nine of the ten now say MEASURED, and eight of those say the digits did
     # NOT move. They stay in the list anyway, and the reason is worth stating
     # plainly: a stamp is only green while its fingerprint matches the tree in
     # hand, so a stamp cut at this branch tip goes red the next time main
@@ -105,12 +105,23 @@ GRACE: dict[str, tuple[str, str]] = {
         "cfd-efvm-stokes-first-rerun-and-restamp"),
     "bench_billig_standoff": (
         "crates/, Cargo.toml, Cargo.lock and its own main.rs moved since "
-        "faef02b, and already differed at the merge that landed the records",
+        "faef02b, and already differed at the merge that landed the records. "
+        "The only benchmark here that Level 2 CANNOT settle as the records "
+        "stand: its cases stop on a WALL-CLOCK cap, so a leg on any host but "
+        "the one the records came from runs a different number of steps "
+        "(7707 vs the committed 7925, stop_reason wall_cap vs plateau) and the "
+        "digits are incomparable by construction -- not stale, incomparable",
         "cfd-efvm-billig-standoff-rerun-and-restamp"),
     "bench_carbuncle": (
-        "crates/, Cargo.toml, Cargo.lock and cylinder_carbuncle.rs moved since "
-        "c621aaa",
-        "cfd-efvm-carbuncle-rerun-and-restamp"),
+        "crates/, Cargo.toml, Cargo.lock and cylinder_carbuncle.rs moved "
+        "since c621aaa -- but it is MEASURED and clear on mini-2 (arm64, the "
+        "target every committed JSON declares): leg A at c621aaa and leg B at "
+        "this branch's tree both reproduce the committed records exactly, 0 of "
+        "86370 compared values, over all seventeen cases. Eight of those cases "
+        "were captured on the other Mac and reproduced bit-exactly on this "
+        "one, so the set is host-to-host reproducible. It needs a re-STAMP at "
+        "a settled main, never a re-run",
+        "cfd-efvm-carbuncle-restamp-verified"),
     "bench_cfl_consistency": (
         "crates/, Cargo.toml and Cargo.lock moved since d81ac36 -- but it is "
         "MEASURED and clear on elizabeth-hpc, the only host that can run this "

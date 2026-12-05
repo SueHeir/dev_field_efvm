@@ -10,7 +10,7 @@
     "examples/bench_carbuncle/cylinder_carbuncle.rs": "1011aee8315baf77464c25d5d860741f60a9da58",
     "examples/bench_carbuncle/quirk_duct.rs": "7cbbb7335be5a2a283ea960ef790abab6abc4cfd"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED, complete 17-case set: on mini-2 (arm64 Darwin, the architecture every committed JSON declares as target arm64-darwin), leg A at c621aaa and leg B at this branch's tree 2939c4f both reproduce the committed records exactly -- 0 of 86370 compared values differ in either leg. Eight of the seventeen committed cases were captured on the OTHER Mac (host Elizabeths-Mac-Mini) and mini-2 reproduced them bit-exactly anyway, so this record set is host-to-host reproducible across the two minis. It needs a re-STAMP at a settled main, never a re-run.",
   "produced_at": {
     "commit": "c621aaa4518ee8ad4478041d0b04bfc1024e9174",
     "dirty": false,
@@ -42,7 +42,7 @@
     "examples/bench_carbuncle/out/json/quirk_muscl_hllc.json": "22c5c07e02168c3e8118492748cfd80a9dddbf7c",
     "examples/bench_carbuncle/out/json/quirk_rusanov.json": "9b60cc6ac993e7fa350346cbcf4835a00c99d2c8"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "c621aaa",
   "source_paths": [
     "crates",

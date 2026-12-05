@@ -9,7 +9,7 @@
     "crates": "d2918f332b6010b93624f4c4872f042acb3879d3",
     "examples/bench_billig_standoff/main.rs": "ba1b7119b6d6b2904f76234fa6b672f173d33f80"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 ATTEMPTED and NOT COMPARABLE -- the only record set in this repository that this method cannot settle as the records stand. A leg A at faef02b on elizabeth-hpc (x86_64) differs from the committed records in 2487 of 15494 values, worst 1.000e+00, but that number means nothing: the cases stop on a WALL-CLOCK cap, so the leg ran 7707 steps and stopped 'wall_cap' where the committed record ran 7925 and stopped 'plateau'. The two legs never solved the same problem. The records also declare target arm64-macos, so the leg crossed architectures as well. Its followup should make the cases stop on a step count or a residual threshold rather than a wall clock, which is what makes a record auditable from any host, and then re-run and re-stamp. NOT a staleness claim: nothing is known about whether these digits moved.",
   "produced_at": {
     "commit": "faef02bdc962ffee810d6090578db420a30e2d91",
     "dirty": false,
