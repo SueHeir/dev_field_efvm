@@ -113,9 +113,9 @@ FINEST = GRIDS[-1]
 XCHECK_GRID = 40                    # grid the scheme cross-checks run on
 # The scheme cross-checks stay at M = 6 ONLY, and that is a cost decision
 # stated rather than hidden. Two extra cases per Mach number would be four more
-# processes competing for memory bandwidth with the two R/dx = 80 rungs that are
-# ALREADY the cases at risk of their wall cap (the M = 6 run's finest rung hit
-# its cap). The scheme question -- does the verdict depend on the flux? -- is
+# processes competing for memory bandwidth with the three R/dx = 80 rungs, which
+# are the sweep's long pole and the cases that exhaust their declared step cap.
+# The scheme question -- does the verdict depend on the flux? -- is
 # answered once, at M = 6, and bench_carbuncle answers it independently at
 # M = 10 and M = 20. Extending the cross-checks to M = 4 and M = 8 is a listed
 # follow-up.
@@ -182,50 +182,99 @@ ROUGHNESS_BAND = 1.0
 CARB_ROUGH_MARGIN = 5.0
 CARB_ASYM_TOL = 0.5
 MIN_FLOWTHROUGHS = 10.0
-MIN_STEPS, MAX_STEPS = 2000, 120000
+MIN_STEPS = 2000
 SAMPLE_EVERY, WINDOW_SAMPLES, STEADY_PTP_TOL = 25, 60, 0.0015
 # Drift/oscillation split of the steadiness test, and the HARD per-case wall
 # cap. See README "Steadiness" and `main.rs` RunCfg.
 DRIFT_REL_TOL = 2.0e-4
 OSC_CONFIRM_SAMPLES = 120
-# HARD per-case wall-clock cap, by resolution. The cap exists to stop a
-# PATHOLOGICAL case eating the sweep, not to truncate a merely large one, so it
-# is scaled to the measured cost of a settling run at each resolution rather
-# than fixed. Measured on mini-2 (Apple M6, 12 cores, one process, 2026-12-05):
-# 2.3e6 cell-updates/s, and a settling run needs ~630 * (R/dx)/20 steps per
-# domain flow-through with a 10-flow-through floor, i.e. ~5 s at R/dx = 10 and
-# ~1800 s at R/dx = 80 for the M = 6 ladder. Each cap below is 2-4x that.
+# THE DECLARED DETERMINISTIC BUDGET, by resolution, in completed RK3 steps.
 #
-# A case that reaches its cap stops with stop_reason = "wall_cap" and
-# steady = false. It is then reported UNSTEADY with its amplitude and the Mach
-# point is WITHHELD. It is NEVER averaged into a value -- that is the whole
-# point of having a hard cap rather than an open-ended run.
+# WHY A STEP COUNT AND NOT A WALL CLOCK. Earlier versions of this sweep stopped
+# a case on a hard per-case wall-clock cap (300 / 1200 / 1800 / 3600 s), and all
+# three R/dx = 80 rungs of the landed ladder stopped that way. A wall clock is a
+# property of the MACHINE: the step at which a `wall_cap` case stops, the
+# physical time it reached and therefore every number it reports depend on how
+# fast that host happened to be and on what else was running on it. Such a
+# record cannot be reproduced on another machine and cannot be compared with one
+# -- the repo's record audit had to skip this benchmark for exactly that reason.
+# A step count is a property of the CASE: the same step is the same physical
+# time and, in IEEE double arithmetic on the same build, the same field on every
+# machine. So the budget exit is now `step_cap`, and the only other exits
+# (`plateau`, `oscillatory`) were already deterministic.
 #
-# R/dx = 20 was raised from 600 s to 1200 s for THIS rung, and the reason is
-# M = 8, not convenience. The caps were sized from the M = 6 ladder's measured
-# cost to plateau (69 s at R/dx = 20), but the number of flow-throughs a case
-# needs is NOT a property of the resolution alone: the 30-case sweep's own
-# histories put M = 8 at an osc_rel e-folding of ~25 flow-throughs reaching the
-# peak-to-peak gate at ~97, where M = 4, 6 and 10 reach it inside 13. A 600 s
-# cap at R/dx = 20 therefore guaranteed a `wall_cap` stop at M = 8 and would have
-# measured the cap rather than the flow -- which is exactly what the predecessor
-# goal's open item (2) was: M = 8 at R/dx = 20 still outside the gate at 35 275
-# steps. 1200 s is ~120 flow-throughs at the measured throughput, i.e. past the
-# projected settling time with margin.
+# THE STEADINESS GATE IS UNCHANGED, and that is deliberate. A case is STEADY
+# only when the peak-to-peak of the trailing 60-sample window of Delta(t) falls
+# below 1.5e-3 past the 10-flow-through floor -- same window, same tolerance,
+# same floor. A budget is a resource limit; a tolerance is a claim. Replacing
+# one budget with another touches no claim.
 #
-# This costs the sweep NO extra wall clock: the cases run concurrently, so the
-# sweep's duration is the LARGEST cap (R/dx = 80, 3600 s), not the sum. And it
-# is not a relaxation of any gate -- the steadiness criterion (peak-to-peak
-# <= 1.5e-3 over a trailing 60-sample window, not before 10 flow-throughs) is
-# untouched. A cap is a resource limit; a tolerance is a claim.
-MAX_WALL_S = {10: 300.0, 20: 1200.0, 40: 1800.0, 80: 3600.0}
-# Concurrency. This rung dispatches EIGHT cases -- the M = 4 and M = 8 four-grid
-# ladders -- in ONE mac-run job on one 12-core Mac mini. Peak resident set is
-# dominated by the two R/dx = 80 cases (230 400 cells, ~150 MB each); eight
-# processes together stay well under a gigabyte, so there is still no reason to
-# split into the two sequential phases the 30-case form needed. The committed
-# M = 6 cases are not re-run, so `start` is given an explicit --tags list.
-SWEEP_JOBS = 8
+# HOW EACH CAP WAS DERIVED, from the landed M = 4/6/8 histories in data/
+# (one Mac mini, mini-2, Apple M6, aarch64-macos). Steps per domain
+# flow-through is linear in R/dx and essentially independent of Mach number:
+#
+#   R/dx            10        20        40        80
+#   steps/ft     303-334   602-672  1238-1361  2553-2770   (measured, all 3 M)
+#   steps to      3275-     7925-    17950-     never reached: the wall cap
+#     plateau      5050     58300     23050     fired at 25652-25964 steps
+#
+#   R/dx = 10: 40 000 steps ~ 120 flow-throughs, 7.9x the largest observed
+#       settling run (M = 8, 5050 steps). Costs <= ~115 s.
+#   R/dx = 20: 90 000 steps ~ 134 flow-throughs, 1.54x the largest observed
+#       settling run -- which is M = 8's 58 300 steps / 96.9 flow-throughs, the
+#       outlier this ladder found and the reason the cap is not sized on the
+#       M = 6 rung's 7925. Costs <= ~820 s.
+#   R/dx = 40: 40 000 steps ~ 29 flow-throughs, 1.74x the largest observed
+#       settling run (M = 6, 23 050 steps). Costs <= ~1640 s.
+#   R/dx = 80: 30 000 steps ~ 10.8-11.8 flow-throughs. NO plateau was ever
+#       observed at this rung, so there is no settling run to scale from; the
+#       cap is instead set so that EVERY R/dx = 80 case CLEARS THE
+#       10-FLOW-THROUGH STEADINESS FLOOR and the gate is actually evaluated.
+#       The slowest in flow-throughs per step is M = 4 at 2770 steps/ft, which
+#       needs 27 704 steps to reach the floor; 30 000 leaves it ~92 samples of
+#       gate evaluation past the floor. Under the old 3600 s wall cap M = 4 and
+#       M = 6 stopped at 9.26 and 9.95 flow-throughs -- BELOW the floor, so the
+#       steadiness gate never ran at all and the case could only be recorded
+#       CUT-SHORT. Costs ~4200 s, and it is the sweep's long pole.
+#
+# WHAT THIS CAP IS NOT. It is not enough to settle the finest rung. Extrapolating
+# the measured trend in flow-throughs-to-plateau (10.5 -> 12.6 -> 18.2 at
+# R/dx = 10 -> 20 -> 40) puts R/dx = 80 at ~24 flow-throughs, i.e. ~66 000 steps
+# and ~2.6 h for that one case, which does not fit one sitting alongside the rest
+# of the ladder. That is recorded as a weakness and a follow-up, exactly as the
+# wall cap was -- the difference is that 30 000 steps is a number anyone can
+# re-run to on any machine and get the same field, where "3600 s on mini-2" is
+# not. On the evidence of the carbuncle diagnostics a longer run would return a
+# converged carbuncle, not a value.
+STEP_CAP = {10: 40_000, 20: 90_000, 40: 40_000, 80: 30_000}
+# WATCHDOG, seconds, by resolution -- NOT a stop criterion and NOT a gate. A
+# case still running after this long is ABORTED (exit 3) and writes NO record,
+# so a host too slow for the declared step budget leaves a MISSING case, which
+# the grid gate reports as WITHHELD, instead of a truncated row that looks like
+# a measurement and reproduces nowhere. Each value is ~1.7-8x the measured cost
+# of that rung's step cap on mini-2, so in a healthy run none of them fires.
+# This is machine protection: the failure mode it exists for is a pathological
+# case eating the host, which is what happened to the first attempt at this
+# benchmark.
+ABORT_WALL_S = {10: 900.0, 20: 2400.0, 40: 4800.0, 80: 7200.0}
+# Concurrency. This rung dispatches ALL FOURTEEN cases -- the M = 4, 6 and 8
+# four-grid ladders plus the two M = 6 scheme cross-checks -- in ONE mac-run job
+# on one 12-core Mac mini, and nothing is carried over from a previous sitting:
+# the point of the deterministic step cap is that the whole ladder is re-measured
+# on one host under one declared budget, so every committed row says which
+# machine produced it and what budget it ran under.
+#
+# Fourteen concurrent processes on twelve cores is a deliberate mild
+# oversubscription. Under the old wall caps it would have been a mistake, because
+# contention lengthened the wall clock and the wall clock DECIDED WHERE A CASE
+# STOPPED. With a step cap, contention changes only how long the sweep takes,
+# never what it measures -- which is the second reason to prefer a step budget.
+# Peak resident set is dominated by the three R/dx = 80 cases (230 400 cells,
+# ~150 MB each); all fourteen together are ~1.0 M cells and stay well under a
+# gigabyte, so there is still no reason to split into the two sequential phases
+# the 30-case form needed. The nine cheap cases drain inside ~15 min and the
+# three finest rungs then have the machine to themselves.
+SWEEP_JOBS = 14
 
 
 def tag_of(mach, r, scheme):
@@ -276,13 +325,13 @@ cfl = {CFL}
 [run]
 min_flowthroughs = {MIN_FLOWTHROUGHS}
 min_steps = {MIN_STEPS}
-max_steps = {MAX_STEPS}
 sample_every = {SAMPLE_EVERY}
 window_samples = {WINDOW_SAMPLES}
 steady_ptp_tol = {STEADY_PTP_TOL}
 drift_rel_tol = {DRIFT_REL_TOL}
 osc_confirm_samples = {OSC_CONFIRM_SAMPLES}
-max_wall_s = {MAX_WALL_S[c["r"]]}
+step_cap = {STEP_CAP[c["r"]]}
+abort_wall_s = {ABORT_WALL_S[c["r"]]}
 
 [diagnostics]
 # +/-y symmetry stations for the carbuncle asymmetry metric; NOT shape-comparison
@@ -511,7 +560,7 @@ def cmd_start(args):
     # ONE HOST, ONE JOB. The 30-case form of this sweep had to split into two
     # sequential `mac-run` phases so that five R/dx = 80 cases and fifteen
     # R/dx = 40 cases did not starve each other of memory bandwidth. This rung's
-    # eight cases carry TWO R/dx = 80 cases and total ~0.6 M cells, well under a
+    # fourteen cases carry THREE R/dx = 80 cases and total ~1.0 M cells, under a
     # gigabyte, so they run as a SINGLE job: one rsync, one slot, one pull, and
     # no window in which phase 2's `rsync --delete` could wipe phase 1's output.
     #
@@ -642,7 +691,7 @@ def classify_settling(tag, steady):
     sweep showed why a drift test is the wrong discriminator: the least-squares
     trend through a 60-sample window of a limit cycle is itself large and noisy
     (M = 3 held drift_rel ~ 1.4e-2 for 105 flow-throughs), so the drift stop
-    never fired and the case ended on its wall cap instead. What separates
+    never fired and the case ended on its budget cap instead. What separates
     "needs longer" from "will never settle" is whether the OSCILLATION AMPLITUDE
     and the WHOLE-FIELD RESIDUAL are decaying. Both are in the history file.
 
@@ -818,16 +867,25 @@ def cmd_graph(args):
     # mixed aarch64-darwin and x86_64-linux rows, which is why this is a hard
     # refusal and not a warning.
     hosts = sorted({r.get("host", "?") for r in rows.values()})
+    arches = sorted({r.get("arch", "?") for r in rows.values()})
     targets = sorted({r.get("target", "?") for r in rows.values()})
-    if len(hosts) != 1 or len(targets) != 1:
+    if len(hosts) != 1 or len(targets) != 1 or len(arches) != 1:
         print(f"[graph] FATAL: the case rows come from {len(hosts)} hosts {hosts} / "
+              f"{len(arches)} arches {arches} / "
               f"{len(targets)} targets {targets}. A grid-convergence ladder must come "
               f"from ONE machine. Delete {DATA_DIR} and re-run `sweep.py start` "
               f"(which dispatches a single `mac-run` job to a single host).",
               file=sys.stderr)
         return 1
-    RUN_HOST, RUN_TARGET = hosts[0], targets[0]
-    print(f"[graph] all {len(rows)} case rows from host {RUN_HOST} ({RUN_TARGET})")
+    RUN_HOST, RUN_ARCH, RUN_TARGET = hosts[0], arches[0], targets[0]
+    # Every derived CSV below repeats host, arch and target on EVERY row, not
+    # just in a banner: a row lifted out of one of these files into another
+    # table has to carry its own provenance, which is the thing the repo's
+    # record audit could not establish for this benchmark before.
+    print(f"[graph] all {len(rows)} case rows from host {RUN_HOST} "
+          f"({RUN_ARCH}, {RUN_TARGET})")
+    caps = sorted({r.get("step_cap", "?") for r in rows.values()})
+    print(f"[graph] declared step caps present in the case rows: {caps}")
 
     # ── per-Mach grid study on the primary scheme ───────────────────────────
     summary = []
@@ -857,7 +915,9 @@ def cmd_graph(args):
                 "stop": row.get("stop_reason", "?"),
                 "ft": fnum(row, "flowthroughs"),
                 "wall_s": fnum(row, "wall_s"),
+                "step_cap": row.get("step_cap", "?"),
                 "host": row.get("host", "?"),
+                "arch": row.get("arch", "?"),
                 "target": row.get("target", "?"),
             }
             flags[r]["settle"] = classify_settling(tag_of(m, r, PRIMARY),
@@ -1000,7 +1060,7 @@ def cmd_graph(args):
     sum_path = os.path.join(DATA_DIR, "summary.csv")
     with open(sum_path, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["host", "target", "mach", "billig_delta_over_r"]
+        w.writerow(["host", "arch", "target", "mach", "billig_delta_over_r"]
                    + [f"delta_over_r_r{r}" for r in GRIDS]
                    + ["order_coarse_triplet", "order_fine_triplet",
                       "richardson_coarse_triplet", "richardson_fine_triplet",
@@ -1008,6 +1068,7 @@ def cmd_graph(args):
                       "order_consistent", "richardson_consistent",
                       "rel_err_finest", "rel_err_richardson",
                       "steady_all_grids", "stop_reason_finest",
+                      "step_cap_finest",
                       "carbuncle_suspect_finest", "rough_cells_finest",
                       "quant_rough_cells_finest", "rough_over_floor_finest",
                       "rough_tol_derived_finest", "asym_cells_finest",
@@ -1015,7 +1076,7 @@ def cmd_graph(args):
         for s in summary:
             ff = s["flags"].get(FINEST, {})
             gs = s["gs"]
-            w.writerow([RUN_HOST, RUN_TARGET, s["mach"], f"{s['billig']:.6f}"]
+            w.writerow([RUN_HOST, RUN_ARCH, RUN_TARGET, s["mach"], f"{s['billig']:.6f}"]
                        + [f"{s['deltas'].get(r, float('nan')):.6f}" for r in GRIDS]
                        + [f"{gs['p_coarse']:.4f}", f"{gs['p_fine']:.4f}",
                           f"{gs['rich_coarse']:.6f}", f"{gs['rich_fine']:.6f}",
@@ -1025,6 +1086,7 @@ def cmd_graph(args):
                           f"{s['rel']:.6e}", f"{s['rel_rich']:.6e}",
                           all(x.get("steady") for x in s["flags"].values()),
                           ff.get("stop", "?"),
+                          ff.get("step_cap", "?"),
                           ff.get("carb"), f"{ff.get('rough', float('nan')):.4f}",
                           f"{ff.get('floor', float('nan')):.4f}",
                           f"{ff.get('rough_ratio', float('nan')):.3f}",
@@ -1036,19 +1098,19 @@ def cmd_graph(args):
     xs_path = os.path.join(DATA_DIR, "crosschecks.csv")
     with open(xs_path, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["host", "target", "scheme", "mach", "cells_per_radius",
+        w.writerow(["host", "arch", "target", "scheme", "mach", "cells_per_radius",
                     "delta_over_r", "billig_delta_over_r", "rel_err", "steady",
                     "stop_reason", "carbuncle_suspect", "rough_cells",
                     "quant_rough_cells", "rough_over_floor", "rough_tol_derived",
                     "asym_cells"])
         for x in xchecks:
-            w.writerow([RUN_HOST, RUN_TARGET, x["scheme"], x["mach"], XCHECK_GRID,
+            w.writerow([RUN_HOST, RUN_ARCH, RUN_TARGET, x["scheme"], x["mach"], XCHECK_GRID,
                         f"{x['delta']:.6f}", f"{x['billig']:.6f}", f"{x['rel']:.6e}",
                         x["steady"], x["stop"], x["carb"], f"{x['rough']:.4f}",
                         f"{x['floor']:.4f}", f"{x['ratio']:.3f}", f"{x['tol']:.4f}",
                         f"{x['asym']:.4f}"])
         for mm_ in xcheck_missing:
-            w.writerow([RUN_HOST, RUN_TARGET, mm_["scheme"], mm_["mach"],
+            w.writerow([RUN_HOST, RUN_ARCH, RUN_TARGET, mm_["scheme"], mm_["mach"],
                         XCHECK_GRID, "", f"{billig_delta_over_r(mm_['mach']):.6f}",
                         "", "false", mm_["why"], "", "", "", "", "", ""])
     print(f"[graph] wrote {xs_path}")
@@ -1057,8 +1119,9 @@ def cmd_graph(args):
     set_path = os.path.join(DATA_DIR, "settling.csv")
     with open(set_path, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["host", "target", "mach", "cells_per_radius", "steady",
-                    "stop_reason", "flowthroughs_run", "flowthroughs_to_plateau",
+        w.writerow(["host", "arch", "target", "mach", "cells_per_radius", "steady",
+                    "stop_reason", "step_cap", "flowthroughs_run",
+                    "flowthroughs_to_plateau",
                     "osc_rel_final", "osc_amplitude_ratio", "resid_rho_final",
                     "resid_ratio", "osc_efold_flowthroughs",
                     "flowthroughs_projected", "classification"])
@@ -1068,8 +1131,9 @@ def cmd_graph(args):
                 if not fl:
                     continue
                 st = fl["settle"]
-                w.writerow([RUN_HOST, RUN_TARGET, s_["mach"], r, fl["steady"],
-                            fl["stop"], f"{st['ft_total']:.2f}",
+                w.writerow([RUN_HOST, RUN_ARCH, RUN_TARGET, s_["mach"], r,
+                            fl["steady"],
+                            fl["stop"], fl["step_cap"], f"{st['ft_total']:.2f}",
                             f"{st['ft_settle']:.2f}", f"{st['osc_last']:.6e}",
                             f"{st['osc_ratio']:.4f}", f"{st['resid_last']:.6e}",
                             f"{st['resid_ratio']:.4f}", f"{st['osc_efold_ft']:.2f}",
@@ -1468,8 +1532,9 @@ def cmd_graph(args):
                 f"standoff, curvature, jump and captured thickness.\n\n")
         f.write("| M | steady | stop | flow-throughs | ptp | drift | osc | "
                 "rough [cells] | floor [cells] | rough/floor | derived tol | "
-                "asym [cells] | front width [cells] | steps | wall [s] |\n"
-                + "|" + "---|" * 15 + "\n")
+                "asym [cells] | front width [cells] | steps | step cap | "
+                "wall [s] (cost only) |\n"
+                + "|" + "---|" * 16 + "\n")
         for s in summary:
             ff = s["flags"].get(FINEST, {})
             if not ff:
@@ -1479,11 +1544,19 @@ def cmd_graph(args):
                     f"{ff['osc']:.1e} | {ff['rough']:.3f} | {ff['floor']:.3f} | "
                     f"{ff['rough_ratio']:.2f}x | {ff['rough_tol']:.3f} | "
                     f"{ff['asym']:.3f} | {ff['w_cells']:.2f} | {ff['steps']:.0f} | "
-                    f"{ff['wall_s']:.0f} |\n")
+                    f"{ff['step_cap']} | {ff['wall_s']:.0f} |\n")
         f.write(f"\nEvery row above, and every row of every table in this file, was "
-                f"measured on **{RUN_HOST}** (`{RUN_TARGET}`) in one "
+                f"measured on **{RUN_HOST}** (`{RUN_ARCH}`, `{RUN_TARGET}`) in one "
                 f"`mac-run` job. `sweep.py graph` refuses to emit this file at all "
-                f"if the case rows disagree about the host.\n")
+                f"if the case rows disagree about the host, the arch or the "
+                f"target. The `wall [s]` column is a COST, not a criterion: no "
+                f"case in this benchmark stops on a wall clock any more. Each "
+                f"case stops on its declared `step cap`, on `plateau`, or on "
+                f"`oscillatory`, all three of which land on the same step on "
+                f"any machine — which is what makes these rows re-runnable "
+                f"somewhere other than {RUN_HOST}. Host, arch and target are "
+                f"repeated on every row of every CSV in `data/`, including the "
+                f"per-sample history and per-row shape files.\n")
         f.write("\nCarbuncle diagnostics on **every** rung, which is where the "
                 "interesting behaviour is. `rough/floor` is the row-to-row "
                 "roughness divided by THAT CASE's own measured locator "
@@ -1551,8 +1624,9 @@ def cmd_graph(args):
                 + ", ".join(f"{m:g}" for m in XCHECK_MACHS)
                 + " only**, not at every Mach number of the ladder: four more "
                 "R/Δx = 40 processes would compete for memory bandwidth with "
-                "the R/Δx = 80 rungs that are already the cases at risk of "
-                "their hard wall cap. The Mach numbers with no column here were "
+                "the R/Δx = 80 rungs, which are the sweep's long pole and the "
+                "cases that exhaust their declared step cap. The Mach numbers "
+                "with no column here were "
                 "not cross-checked, which is different from being "
                 "cross-checked and failing:\n\n")
         f.write("| scheme | " + " | ".join(f"M = {m:g}" for m in XCHECK_MACHS)

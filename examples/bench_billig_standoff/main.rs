@@ -48,9 +48,13 @@
 //! is sampled every `[run] sample_every` completed RK3 steps and the run stops
 //! when the peak-to-peak of the trailing window falls below
 //! `[run] steady_ptp_tol` (relative to the window mean), with a floor of
-//! `min_steps` and a cap of `max_steps`. A case that hits `max_steps` without
-//! settling is reported `UNSTEADY` and is **not** silently averaged — for an
-//! HLLC blunt body that is the expected signature of the carbuncle instability.
+//! `min_steps` and a **declared deterministic budget** of `step_cap` steps. A
+//! case that hits `step_cap` without settling is reported `UNSTEADY` and is
+//! **not** silently averaged — for an HLLC blunt body that is the expected
+//! signature of the carbuncle instability. The budget is a step count and not a
+//! wall clock on purpose: it stops the case on the same step, at the same
+//! physical time, on every machine, so a committed record can be reproduced and
+//! compared off the host that wrote it.
 //!
 //! ## Carbuncle diagnostics
 //!
@@ -221,16 +225,28 @@ struct RunCfg {
     /// `(x_hi − x_lo) R / u∞`. Grid-independent, unlike a step floor.
     min_flowthroughs: f64,
     min_steps: u64,
-    max_steps: u64,
+    /// **The declared budget exit, and the only budget exit.** A case that
+    /// reaches this step count stops with `stop_reason = "step_cap"` and
+    /// `steady = false`; it is never reported as a value. A step count is a
+    /// property of the case and the discretisation alone, so this exit — unlike
+    /// the wall-clock cap it replaces — lands on the *same* step, the same
+    /// physical time and the same field on every machine that runs the case.
+    /// See README §"The step caps: a budget that reproduces".
+    step_cap: u64,
     sample_every: u64,
     window_samples: usize,
     steady_ptp_tol: f64,
-    /// **Hard per-case wall-clock cap**, seconds. A case that reaches it stops
-    /// and is reported with `stop_reason = "wall_cap"` and `steady = false`; it
-    /// is never reported as a value. Without a cap one unsettled fine-grid case
-    /// eats a whole sweep, which is what happened to the first attempt at this
-    /// benchmark.
-    max_wall_s: f64,
+    /// **Watchdog, not a stop criterion**, seconds; `0` disables it. If a case
+    /// is still running after this long it is **aborted** with exit code 3 and
+    /// writes **no record at all** — not a truncated one. That is the whole
+    /// difference from the `wall_cap` stop this replaces: a host too slow to
+    /// finish the declared step budget produces a *missing* case, which the
+    /// grid gate reports as `WITHHELD`, instead of a host-dependent row that
+    /// looks like a measurement and cannot be reproduced anywhere else. It is
+    /// sized at several times the measured cost of the step cap, so in a normal
+    /// run it never fires; it exists only so a pathological case cannot eat the
+    /// machine.
+    abort_wall_s: f64,
     /// **Drift gate**: `|linear trend across the window| / |window mean|`.
     /// Splitting the window's variation into a trend part and a residual
     /// (oscillation) part is what distinguishes "still settling" from "settled
@@ -247,11 +263,11 @@ impl Default for RunCfg {
         Self {
             min_flowthroughs: 10.0,
             min_steps: 2_000,
-            max_steps: 120_000,
+            step_cap: 40_000,
             sample_every: 25,
             window_samples: 60,
             steady_ptp_tol: 0.0015,
-            max_wall_s: 5_400.0,
+            abort_wall_s: 0.0,
             drift_rel_tol: 2.0e-4,
             osc_confirm_samples: 120,
         }
@@ -902,11 +918,12 @@ fn main() {
             .map(|s| s.trim().to_string())
             .unwrap_or_else(|| "unknown".into())
     });
+    let arch = std::env::consts::ARCH;
     let target = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
 
     println!("# Billig (1967) bow-shock standoff — 2-D cylinder, ghost-cell IBM");
     println!("# host           = {host}");
-    println!("# arch           = {}   target = {target}", std::env::consts::ARCH);
+    println!("# arch           = {arch}   target = {target}");
     println!("# tag            = {}", out.tag);
     println!("# scheme         = {scheme_name}   CFL = {}", scheme.cfl);
     println!(
@@ -926,8 +943,9 @@ fn main() {
     );
     println!(
         "# stop also on: drift_rel <= {:.1e} held for {} samples with ptp still failing \
-         (-> OSCILLATORY), step cap {}, wall cap {:.0} s",
-        run.drift_rel_tol, run.osc_confirm_samples, run.max_steps, run.max_wall_s
+         (-> OSCILLATORY), declared step cap {} (watchdog {:.0} s, 0 = off, aborts \
+         without a record)",
+        run.drift_rel_tol, run.osc_confirm_samples, run.step_cap, run.abort_wall_s
     );
     println!("# step        time[s]      Delta/R      ptp_rel     drift_rel       osc_rel    p_b/p_inf     resid");
 
@@ -968,9 +986,9 @@ fn main() {
     let mut window_step: Vec<f64> = Vec::new();
     let mut last_step = 0u64;
     let mut steady = false;
-    // Initial value is the step-cap exit: every other way out of the loop
-    // overwrites it.
-    let mut stop_reason = "max_steps";
+    // Initial value is the declared step-budget exit: every other way out of the
+    // loop overwrites it.
+    let mut stop_reason = "step_cap";
     let mut ptp_rel = f64::INFINITY;
     let mut drift_rel = f64::INFINITY;
     let mut osc_rel = f64::INFINITY;
@@ -989,15 +1007,22 @@ fn main() {
             continue; // mid-RK substage
         }
         last_step = step;
-        // The wall cap is checked every step, not every sample: a case whose
+        // The watchdog is checked every step, not every sample: a case whose
         // shock has not entered the search window never reaches the sampling
-        // branch, and must still be able to hit the cap.
-        if t_start.elapsed().as_secs_f64() >= run.max_wall_s {
-            stop_reason = "wall_cap";
-            break;
+        // branch, and must still be interruptible. Reaching it is NOT a stop
+        // reason — the case dies without writing a record, so nothing
+        // host-dependent can enter the published ladder. See `RunCfg`.
+        if run.abort_wall_s > 0.0 && t_start.elapsed().as_secs_f64() >= run.abort_wall_s {
+            eprintln!(
+                "CASE-STATUS: ABORTED  (watchdog {:.0} s reached at step {step} of the \
+                 declared {} -- NO record written; this host cannot afford the declared \
+                 step budget for this case)",
+                run.abort_wall_s, run.step_cap
+            );
+            std::process::exit(3);
         }
         if step % run.sample_every != 0 {
-            if step >= run.max_steps {
+            if step >= run.step_cap {
                     break;
             }
             continue;
@@ -1042,7 +1067,7 @@ fn main() {
         prev_rho = Some((time, rho_now));
 
         let Some(delta_r) = delta_r else {
-            if step >= run.max_steps {
+            if step >= run.step_cap {
                     break;
             }
             continue; // shock not yet formed / not in the window
@@ -1111,8 +1136,8 @@ fn main() {
         } else {
             osc_streak = 0;
         }
-        if step >= run.max_steps {
-            break; // stop_reason stays "max_steps"
+        if step >= run.step_cap {
+            break; // stop_reason stays "step_cap"
         }
     }
     let wall_s = t_start.elapsed().as_secs_f64();
@@ -1225,8 +1250,11 @@ fn main() {
     println!("#");
     println!("# ── case result ────────────────────────────────────────");
     println!("# host / target      : {host} / {target}");
-    println!("# steps run          : {last_step}  (max {})", run.max_steps);
-    println!("# wall time          : {wall_s:.1} s  (cap {:.0} s)", run.max_wall_s);
+    println!("# steps run          : {last_step}  (declared step cap {})", run.step_cap);
+    println!(
+        "# wall time          : {wall_s:.1} s  (cost only; watchdog {:.0} s, 0 = off)",
+        run.abort_wall_s
+    );
     println!("# stop reason        : {stop_reason}");
     println!(
         "# steady             : {steady}   (ptp_rel {ptp_rel:.3e} vs tol {:.3e}; \
@@ -1296,18 +1324,18 @@ fn main() {
     let mut hdr = String::from(
         "tag,host,arch,target,scheme,flux,muscl,limiter,cfl,mach,p_inf,t_inf,rho_inf,u_inf,\
          radius,cells_per_radius,dx,nx,ny,x_lo,x_hi,y_half,steps,sim_time,flowthroughs,wall_s,\
-         max_wall_s,steady,stop_reason,ptp_rel,drift_rel,osc_rel,p_base_over_p_inf,resid_rho,\
+         step_cap,abort_wall_s,steady,stop_reason,ptp_rel,drift_rel,osc_rel,p_base_over_p_inf,resid_rho,\
          delta_over_r_meas,delta_over_r_billig,rel_err,rough_cells,rough_tol_derived,\
          rough_over_floor,quant_rough_cells,quant_pk_cells,geom_rough_cells,fit_resid_pk_cells,\
          w_cells_med,front_slope_at_band,quant_rows,asym_cells,asym_tol,carbuncle_suspect",
     );
     let mut row = format!(
         "{},{},{},{},{},{},{},{},{},{},{},{},{:.9e},{:.9e},{},{},{:.9e},{},{},{},{},{},{},{:.9e},\
-         {:.4},{:.3},{:.1},{},{},{:.6e},{:.6e},{:.6e},{:.9e},{:.6e},{:.9e},{:.9e},{:.9e},\
+         {:.4},{:.3},{},{:.1},{},{},{:.6e},{:.6e},{:.6e},{:.9e},{:.6e},{:.9e},{:.9e},{:.9e},\
          {:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{},{:.6e},{:.6e},{}",
         out.tag,
         host,
-        std::env::consts::ARCH,
+        arch,
         target,
         scheme_name,
         scheme.flux,
@@ -1331,7 +1359,8 @@ fn main() {
         sim_time,
         flowthroughs,
         wall_s,
-        run.max_wall_s,
+        run.step_cap,
+        run.abort_wall_s,
         steady,
         stop_reason,
         ptp_rel,
@@ -1398,15 +1427,30 @@ fn main() {
     let shape_path = dir.join(format!("shape_{}.csv", out.tag));
     let mut f = std::fs::File::create(&shape_path)
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", shape_path.display()));
-    writeln!(f, "# host={host} target={target} tag={} stop_reason={stop_reason}", out.tag).unwrap();
-    writeln!(f, "y_over_r,xs_over_r,w_cells").unwrap();
+    writeln!(
+        f,
+        "# host={host} arch={arch} target={target} tag={} stop_reason={stop_reason} \
+         step_cap={}",
+        out.tag, run.step_cap
+    )
+    .unwrap();
+    // host, arch and target are repeated on EVERY row, not only in the comment
+    // header: a row of this file pasted, filtered or concatenated into another
+    // table must still say which machine produced it. The audit that had to skip
+    // this benchmark could not establish that from a header a CSV reader drops.
+    writeln!(f, "host,arch,target,tag,y_over_r,xs_over_r,w_cells").unwrap();
     for (j, &y) in ys.iter().enumerate() {
+        let who = format!("{host},{arch},{target},{}", out.tag);
         match front[j] {
-            Some(x) => {
-                writeln!(f, "{:.9e},{:.9e},{:.6e}", y / radius, x / radius, fits[j].w_cells)
-                    .unwrap()
-            }
-            None => writeln!(f, "{:.9e},nan,nan", y / radius).unwrap(),
+            Some(x) => writeln!(
+                f,
+                "{who},{:.9e},{:.9e},{:.6e}",
+                y / radius,
+                x / radius,
+                fits[j].w_cells
+            )
+            .unwrap(),
+            None => writeln!(f, "{who},{:.9e},nan,nan", y / radius).unwrap(),
         }
     }
     println!("# wrote {}", shape_path.display());
@@ -1415,18 +1459,26 @@ fn main() {
         let hist_path = dir.join(format!("history_{}.csv", out.tag));
         let mut f = std::fs::File::create(&hist_path)
             .unwrap_or_else(|e| panic!("cannot write {}: {e}", hist_path.display()));
-        writeln!(f, "# host={host} target={target} tag={} stop_reason={stop_reason}", out.tag)
-            .unwrap();
         writeln!(
             f,
-            "step,sim_time,flowthroughs,delta_over_r,xs_p1_over_r,xs_m1_over_r,\
-             p_base_over_p_inf,resid_rho,ptp_rel,drift_rel,osc_rel"
+            "# host={host} arch={arch} target={target} tag={} stop_reason={stop_reason} \
+             step_cap={}",
+            out.tag, run.step_cap
+        )
+        .unwrap();
+        // Same rule as shape_<tag>.csv: the provenance is on every row.
+        writeln!(
+            f,
+            "host,arch,target,tag,step,sim_time,flowthroughs,delta_over_r,xs_p1_over_r,\
+             xs_m1_over_r,p_base_over_p_inf,resid_rho,ptp_rel,drift_rel,osc_rel"
         )
         .unwrap();
         for h in &history {
             writeln!(
                 f,
-                "{},{:.9e},{:.6e},{:.9e},{:.9e},{:.9e},{:.9e},{:.6e},{:.6e},{:.6e},{:.6e}",
+                "{host},{arch},{target},{},{},{:.9e},{:.6e},{:.9e},{:.9e},{:.9e},{:.9e},\
+                 {:.6e},{:.6e},{:.6e},{:.6e}",
+                out.tag,
                 h.step,
                 h.time,
                 h.time / t_ft,

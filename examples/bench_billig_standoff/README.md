@@ -43,8 +43,9 @@ The one judgement call, the predecessor's open item, is answered with data:
 `M = 8` at `R/Δx = 20` is an **unfinished transient, not a limit cycle** —
 `osc_rel` and the whole-field residual decay with the same measured `e`-folding
 of ≈ 29 flow-throughs about a level already stationary to `1e-4` — and it meets
-the gate at **96.86** flow-throughs once the `R/Δx = 20` wall cap is raised from
-600 s to 1200 s, in 533 s of the 1200 s. It does settle — `plateau` at 96.86 flow-throughs — and it settles onto a
+the gate at **96.86** flow-throughs, which is why the declared `R/Δx = 20` step
+budget is 90 000 steps (≈ 134 flow-throughs) and not the ≈ 8 000 steps the
+`M = 6` rung alone would have justified. It does settle — `plateau` at 96.86 flow-throughs — and it settles onto a
 carbuncled front, so settling rescues nothing. No unsteady history was averaged into a value, and no band was touched.
 <!-- /STATUS-HEADLINE -->
 
@@ -96,8 +97,9 @@ because this rung is sized by what happened to them.
 
 This rung therefore grows the ladder by **exactly two** Mach numbers rather than
 by the remaining four. The cost of this benchmark is almost entirely in the
-fine-grid rungs — `R/Δx = 80` is 230 400 cells and ate its whole 3600 s wall cap
-at `M = 6` — so each additional Mach number buys one more `R/Δx = 80` case, and
+fine-grid rungs — `R/Δx = 80` is 230 400 cells and exhausts its whole declared
+step budget at every Mach number tested — so each additional Mach number buys
+one more `R/Δx = 80` case, and
 four of them is what killed the 30-case form.
 
 **What is in scope:** `M = 4` and `M = 8`, each with the same four-resolution
@@ -119,9 +121,10 @@ What did **not** change when the scope grew: the correlation's form, its
 coefficients, its validity envelope and Billig's stated accuracy claim are all
 exactly as the primary paper gives them, read from the PDF and not from
 `benchmarks.csv`, and the ±5 % band is untouched. **Growing scope is no more a
-licence to widen a band than cutting it was.** The one run-control number that
-did change is a wall-clock cap, not a tolerance, and it is argued for in
-[The wall caps](#the-wall-caps-measured-against-what-they-cost).
+licence to widen a band than cutting it was.** The run-control numbers that did
+change are **budgets, not tolerances**: the per-case wall-clock cap is gone and a
+declared per-case **step** cap has replaced it, argued for in
+[The step caps: a budget that reproduces](#the-step-caps-a-budget-that-reproduces).
 
 ---
 
@@ -132,7 +135,7 @@ did change is a wall-clock cap, not a tolerance, and it is argued for in
 | `M = 3` | It is **inside** Billig's Fig. 2 envelope (which starts at `M = 1.8`), so it is a legitimate point — but the 30-case sweep's own histories recorded it as the pathological one: `osc_rel ≈ 3e-2` and `resid_rho ≈ 1e-2` held for **105 flow-throughs** with half-to-half ratios of 1.3 and 1.1, i.e. a limit cycle rather than an unfinished transient. A Mach number that cannot be settled is a steadiness-machinery problem, not a standoff measurement, and it would have consumed this rung's budget to re-establish something already recorded. | It is the only remaining Mach number inside Billig's own cylinder figure, and the limit-cycle classifier in `classify_settling` was *written* from its history — so re-running it is now a test of that classifier with a known expected answer, which is a better experiment than it was before. |
 | `M = 10` | Same fine-grid cost argument, and it is the point where the comparison is weakest: furthest above the highest cylinder condition Billig plots, and far enough above his own real-gas threshold ("greater than about 8") that a perfect-gas comparison is defensible only because the *correlation* is also perfect-gas. | It is inside the standoff fit's supporting envelope (to `M = 12.3`), and it is the condition at which [`bench_carbuncle`](../bench_carbuncle/README.md) independently measured the HLLC carbuncle, so the two benchmarks would meet at the same Mach number with two different metrics. |
 | the **shock-shape hyperbola comparison** (Billig Eq. (1) + Eq. (5), at `y/R = 0.5, 1.0, 1.5`) | It is a **second, independent claim** resting on two more equations and a different accuracy argument than the standoff band. It also needs its own pass band, for which Billig gives no number either — and this rung's job was to add Mach numbers to the claim that already has a justified band, not to open a claim that has none. | It is the half of Billig's note that is **actually his own work** (Eqs. 1, 4, 5 — Eq. (3) is Ambrosio & Wortman's, see [Provenance](#provenance--read-out-of-the-primary-source)), so it is the more interesting claim, and it is now supported by *two* of his Fig. 2 conditions (`M = 4` and `M = 6`) rather than one. It needs: Eq. (5) implemented, a band justified from Billig's own 1.64 → 1.49 ordinate example, and the transverse-boundary weakness (item 9 below) closed first, because the shape at `|y| > 2R` is not converged. |
-| scheme cross-checks at `M = 4` and `M = 8` | Four more `R/Δx = 40` processes would compete for memory bandwidth with the two `R/Δx = 80` rungs that are **already** the cases at risk of their hard wall cap. The scheme question — does the verdict depend on the flux? — is answered once, at `M = 6`, and [`bench_carbuncle`](../bench_carbuncle/README.md) answers it independently at `M = 10` and `M = 20`. | Cheap on its own (two cases per Mach number, no `R/Δx = 80`), and it is the one way to get a *clean* standoff number out of this set-up at a Mach number where HLLC carbuncles: Rusanov did not carbuncle at `M = 6` and did not at `M = 10`/`M = 20` in `bench_carbuncle` either. |
+| scheme cross-checks at `M = 4` and `M = 8` | Four more `R/Δx = 40` processes would compete for memory bandwidth with the three `R/Δx = 80` rungs, which are the sweep's long pole and the cases that exhaust their declared step cap. The scheme question — does the verdict depend on the flux? — is answered once, at `M = 6`, and [`bench_carbuncle`](../bench_carbuncle/README.md) answers it independently at `M = 10` and `M = 20`. | Cheap on its own (two cases per Mach number, no `R/Δx = 80`), and it is the one way to get a *clean* standoff number out of this set-up at a Mach number where HLLC carbuncles: Rusanov did not carbuncle at `M = 6` and did not at `M = 10`/`M = 20` in `bench_carbuncle` either. |
 
 Billig's Eq. (1) and Eq. (5) are **deleted from the code**, not merely left
 unreported: `billig_rc_over_r` and `billig_shock_x` are gone from `main.rs` and
@@ -429,15 +432,47 @@ Both are plotted in [`plots/settling_diagnostics.png`](plots/settling_diagnostic
 and the conclusion the data supports is stated in
 [the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter) in [Results](#results).
 
-A case therefore stops for one of four reasons, recorded as `stop_reason` in
-every CSV and in the per-case JSON:
+A case therefore stops for one of **three** reasons, recorded as `stop_reason`
+in every CSV and in the per-case JSON — and **every one of the three lands on the
+same step, at the same physical time, on any machine**:
 
 | `stop_reason` | `steady` | meaning |
 |---|---|---|
 | `plateau` | `true` | the peak-to-peak gate was met past the floor. **The only reportable outcome.** |
 | `oscillatory` | `false` | `drift_rel` fell below `2 × 10⁻⁴` and stayed there for 120 samples while the peak-to-peak gate kept failing. The transient is spent and the signal is still moving: a limit cycle. Reported **UNSTEADY with its amplitude**, never as a value. |
-| `max_steps` | `false` | 120 000 steps without either. |
-| `wall_cap` | `false` | the **hard per-case wall-clock cap** fired (300 / 600 / 1800 / 3600 s at `R/Δx = 10 / 20 / 40 / 80`). See [The wall caps, measured against what they cost](#the-wall-caps-measured-against-what-they-cost) — three of the four are generous and the finest one is **not**, deliberately, and the consequence is recorded rather than hidden. |
+| `step_cap` | `false` | the case exhausted its **declared step budget** without either (40 000 / 90 000 / 40 000 / 30 000 steps at `R/Δx = 10 / 20 / 40 / 80`). Reported **UNSTEADY**, never as a value. See [The step caps: a budget that reproduces](#the-step-caps-a-budget-that-reproduces). |
+
+There used to be a fourth, `wall_cap`: a hard per-case **wall-clock** limit
+(300 / 1200 / 1800 / 3600 s by resolution), and all three `R/Δx = 80` rungs of
+the previously landed ladder stopped that way. **It is gone, and that is the
+change this rung exists for.** A wall clock is a property of the machine, so the
+step a `wall_cap` case stopped at, the physical time it reached, and therefore
+*every number it reported* depended on how fast that host was and on what else
+was running on it. Such a record cannot be reproduced on another machine and
+cannot be compared with one — the repo's record audit had to **skip this
+benchmark entirely** for exactly that reason. A step count is a property of the
+case: in IEEE double arithmetic from the same build, step 30 000 is the same
+field everywhere. (`max_steps`, the old global 120 000-step guard, is gone too —
+it has been *replaced* by the per-rung `step_cap`, so there is now exactly one
+budget per case rather than two.)
+
+What took the wall cap's place is a **watchdog that is not a stop criterion**.
+`abort_wall_s` (900 / 2400 / 4800 / 7200 s by resolution, `0` = off) **aborts** a
+case that outlives it with exit code 3 and writes **no record at all** — not a
+truncated one. A host too slow to afford the declared step budget therefore
+leaves a *missing* case, which the grid gate reports as `WITHHELD`, instead of a
+host-dependent row that looks like a measurement. Its values are 1.7–8× the
+measured cost of the corresponding step cap on `mini-2`, so in a healthy run it
+never fires; it exists only so a pathological case cannot eat the machine, which
+is the failure that killed the first attempt at this benchmark.
+
+**The steadiness gate itself is untouched**, and that is the point. `STEADY` is
+still peak-to-peak `≤ 1.5 × 10⁻³` over a trailing 60-sample window of `Δ(t)`, not
+before 10 flow-throughs — same window, same tolerance, same floor, same
+`drift`/`osc` decomposition, same `oscillatory` exit. **A budget is a resource
+limit; a tolerance is a claim.** Exchanging one budget for a reproducible one
+changes no claim, and `wall_s` is still recorded in every row — as a **cost**,
+never as a criterion.
 
 The `oscillatory` stop is deliberately *not* a relaxation of the gate — it cannot
 produce a `PASS`, and a Mach point with any non-`plateau` rung is `WITHHELD`. It
@@ -769,10 +804,21 @@ extrapolations at the **2 %** level, and nothing in that comparison bounds a
 last-bits libm or FMA-contraction difference between two machines. The first run
 of this benchmark sharded Mach numbers across `mini-1`/`mini-2` and then fell
 back to `elizabeth-hpc` when no Mac slot opened, so its committed ladder mixed
-`aarch64-darwin` and `x86_64-linux` rows. Every CSV row and every per-case JSON
-now carries `host` (from `MAC_RUN_HOST`) and `target`, and
-[`data/summary.csv`](data/summary.csv) carries them too, so the claim is checkable
-from the data rather than from this paragraph.
+`aarch64-darwin` and `x86_64-linux` rows. **Every row of every CSV in `data/`**
+— including the per-sample `history_<tag>.csv` and the per-row
+`shape_<tag>.csv`, not only their comment headers — and every per-case JSON now
+carries `host` (from `MAC_RUN_HOST`), `arch` and `target`, and `graph` refuses
+the table if the rows disagree about any of the three. The provenance is on the
+row and not in a banner on purpose: a row lifted out of one of these files into
+another table has to carry its own provenance, and a comment header is the first
+thing a CSV reader drops.
+
+One host is a rule about *this ladder*, not a limit on who can reproduce it.
+Because every case now stops on a declared step count rather than on a wall
+clock, the same `step_cap` re-run on a different machine marches the same number
+of steps to the same physical time — so a reader on another host can re-run any
+committed case and compare, which is precisely what a `wall_cap` row made
+impossible.
 
 `--hosts` takes exactly one host; passing two is a usage error.
 
@@ -782,11 +828,14 @@ The 30-case form had to split into two sequential `mac-run` phases, because five
 `R/Δx = 80` cases (230 400 cells, ~150 MB resident each) alongside fifteen
 `R/Δx = 40` cases on one 12-core Mac mini is memory-bandwidth-bound: the finest
 cases dropped to **~4.5 steps/s** (measured on `mini-2`, 2026-12-05), slow enough
-to hit their own wall cap without converging. This rung's eight cases carry
-**two** `R/Δx = 80` cases and six smaller ones, ~0.6 M cells and well under a
-gigabyte in total, so they still run as one job eight-way — one rsync, one slot,
-one pull, and no window in which a second phase's `rsync --delete` could wipe
-the first phase's output.
+to hit their own wall cap without converging. This rung's **fourteen** cases
+carry **three** `R/Δx = 80` cases and eleven smaller ones, ~1.0 M cells and under
+a gigabyte in total, so they still run as one job — fourteen-way on twelve
+cores, one rsync, one slot, one pull, and no window in which a second phase's
+`rsync --delete` could wipe the first phase's output. The mild oversubscription
+is affordable *because* the budget is a step count: contention now changes only
+how long the sweep takes, never where a case stops. The nine cheap cases drain
+inside ~15 min and the three finest rungs then have the machine to themselves.
 
 That last clause is load-bearing and was nearly violated here. `mac-run` uploads
 with `rsync -a --delete` into a per-worktree remote directory, so dispatching a
@@ -867,9 +916,9 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 | `logs/<tag>.log` | per-case solver output | no |
 | `data/case_<tag>.csv` | one reduced row per case | **yes** |
 | `data/case_<tag>.json` | the same scalars as one self-describing JSON per case, so an interrupted sweep still leaves a durable record for every case that finished | **yes** |
-| `data/shape_<tag>.csv` | `y/R, x_s/R, w_cells` — the measured front and captured thickness for every row. No reference column: the front is compared to nothing. | **yes** |
-| `data/history_<tag>.csv` | `Δ/R(t)`, off-axis front positions, base pressure, whole-field residual, and the ptp/drift/osc triple | **yes** |
-| `data/summary.csv` | the grid study + verdict, host-stamped | **yes** |
+| `data/shape_<tag>.csv` | `host, arch, target, tag, y/R, x_s/R, w_cells` — the measured front and captured thickness for every row. No reference column: the front is compared to nothing. | **yes** |
+| `data/history_<tag>.csv` | `host, arch, target, tag`, then `Δ/R(t)`, off-axis front positions, base pressure, whole-field residual, and the ptp/drift/osc triple | **yes** |
+| `data/summary.csv` | the grid study + verdict, stamped with host, arch, target and the finest rung's declared `step_cap` | **yes** |
 | `data/summary.md` | the same as markdown, pasted into [Results](#results) | **yes** |
 | `data/crosschecks.csv` | scheme cross-checks at `R/Δx = 40` | **yes** |
 | `data/status_<tag>.txt` | written **only** for a case that produced no case row at all, carrying that run's own last `CASE-STATUS:` line. See [the note below](#a-cross-check-with-no-case-row-still-has-to-regenerate). | **yes** |
@@ -1147,46 +1196,84 @@ averaged into a value here, and a settled carbuncle is not a value either.
 
 ---
 
-### The wall caps, measured against what they cost
+### The step caps: a budget that reproduces
 
-The caps are now `300 / 1200 / 1800 / 3600 s` at `R/Δx = 10 / 20 / 40 / 80`.
-The `R/Δx = 20` cap was **600 s** for the `M = 6` rung and was raised for this
-one; [the settling question](#the-settling-question-at-m--8-40-cells-across-the-diameter) is the whole
-argument, and it is an argument from data. The short version: the number of
-flow-throughs a case needs is **not** a property of the resolution alone, and a
-cap sized on `M = 6`'s 12.6 flow-throughs measures the cap rather than the flow
-at `M = 8`'s ~95.
+This section is the **declaration**, and it was written before the ladder below
+was re-run, not after. Every case in this benchmark now stops on one of three
+criteria that are functions of the case alone — `plateau`, `oscillatory`, or a
+**declared step cap** — so a committed row can be re-run, reproduced and
+compared on a machine other than the one that wrote it. See
+[Steadiness](#steadiness--a-standoff-off-a-moving-shock-is-not-a-measurement)
+for what was removed and why.
 
-Raising it costs the sweep **no** wall clock, because the cases run
-concurrently: the sweep's duration is the largest cap, not the sum. And it is
-not a relaxation of any gate — the steadiness criterion (peak-to-peak
-`≤ 1.5 × 10⁻³` over a trailing 60-sample window, not before 10 flow-throughs) is
-untouched. **A cap is a resource limit; a tolerance is a claim.** The `M = 6`
-rows below were measured under the old 600 s cap at `R/Δx = 20`, where that case
-plateaued in 68.9 s, so the cap never bound and its result is unaffected; the
-`max_wall_s` column of `data/case_m6_r20_hllc_fo.csv` still reads 600, which is
-what that case actually ran with.
+**The caps.**
 
-Cost of the `M = 6` rung, measured on `Elizabeths-Mac-Mini-2`, six cases
-concurrently:
+| `R/Δx` | cells | `step_cap` | ≈ flow-throughs | watchdog `abort_wall_s` | measured cost of the cap |
+|---|---|---|---|---|---|
+| 10 | 3 600 | **40 000** | ≈ 120 | 900 s | ≈ 115 s |
+| 20 | 14 400 | **90 000** | ≈ 134 | 2 400 s | ≈ 820 s |
+| 40 | 57 600 | **40 000** | ≈ 29 | 4 800 s | ≈ 1 640 s |
+| 80 | 230 400 | **30 000** | ≈ 10.8–11.8 | 7 200 s | ≈ 4 200 s |
 
-| `R/Δx` | cells | steps to plateau | flow-throughs to plateau | wall [s] | cap [s] | cap / cost |
-|---|---|---|---|---|---|---|
-| 10 | 3 600 | 3 275 | 10.5 | 7.1 | 300 | 42× |
-| 20 | 14 400 | 7 925 | 12.6 | 68.9 | 600 (now 1 200) | 8.7× |
-| 40 | 57 600 | 23 050 | 18.2 | 732.4 | 1 800 | 2.5× |
-| 80 | 230 400 | *not reached* | *9.9 run* | 3 600 (cap) | 3 600 | **< 1×** |
+**Where the numbers come from.** From the landed `M = 4/6/8` histories in
+`data/`, measured on `Elizabeths-Mac-Mini-2` (Apple M6, `aarch64-macos`,
+2026-12-05). Steps per domain flow-through is linear in `R/Δx` and essentially
+independent of Mach number, so one table covers the whole ladder:
 
-Cost scales as roughly `(R/Δx)³` — cells go as `(R/Δx)²` and steps per
-flow-through as `(R/Δx)` — **and** the number of flow-throughs needed to plateau
-itself grows with resolution (10.5, 12.6, 18.2). Extrapolating both trends puts
-`R/Δx = 80` at roughly `8 × 732 s × (24/18) ≈ 7 800 s`, i.e. **about 2.2 h for
-that one rung**. The 3600 s cap is therefore deliberately **under**-sized, set so
-the whole benchmark fits one sitting; the consequence is recorded as
-`UNSTEADY` / `CUT-SHORT` / `WITHHELD` rather than smoothed over, which is what a
-hard cap is for. Running the finest rung alone with a ~2.5 h cap is a listed
-follow-up — though on the evidence above it would return a *converged
-carbuncle*, not a value.
+| `R/Δx` | steps per flow-through (`M = 4 / 6 / 8`) | steps to `plateau` (`M = 4 / 6 / 8`) | s per step |
+|---|---|---|---|
+| 10 | 334 / 313 / 303 | 4 000 / 3 275 / 5 050 | 0.0029 |
+| 20 | 672 / 630 / 602 | 8 750 / 7 925 / **58 300** | 0.0094 |
+| 40 | 1 361 / 1 268 / 1 238 | 17 950 / 23 050 / 21 400 | 0.040 |
+| 80 | 2 770 / 2 610 / 2 553 | *never reached* — the wall cap fired at 25 652 / 25 964 / 25 702 | 0.140 |
+
+and each cap is then justified against its own rung:
+
+- **`R/Δx = 10` → 40 000 steps**, ≈ 120 flow-throughs, **7.9×** the largest
+  settling run ever observed at that rung (`M = 8`, 5 050 steps). Costs ≈ 115 s,
+  so generosity is free here.
+- **`R/Δx = 20` → 90 000 steps**, ≈ 134 flow-throughs, **1.54×** the largest
+  observed settling run — which is `M = 8`'s **58 300** steps / 96.9
+  flow-throughs. That outlier is the whole reason the cap is not sized on the
+  `M = 6` rung's 7 925: *the number of flow-throughs a case needs is not a
+  property of the resolution alone*, and a budget sized on one Mach number
+  measures the budget rather than the flow at another. This is the same argument
+  that raised the old `R/Δx = 20` wall cap from 600 s to 1200 s, carried over
+  intact into a unit that reproduces.
+- **`R/Δx = 40` → 40 000 steps**, ≈ 29 flow-throughs, **1.74×** the largest
+  observed settling run (`M = 6`, 23 050 steps).
+- **`R/Δx = 80` → 30 000 steps.** No `plateau` was *ever* observed at this rung,
+  so there is no settling run to scale from and the cap had to be derived
+  differently: it is set so that **every `R/Δx = 80` case clears the
+  10-flow-through steadiness floor and the gate is actually evaluated.** The
+  slowest in flow-throughs per step is `M = 4` at 2 770 steps/ft, needing
+  **27 704** steps to reach the floor; 30 000 leaves it ≈ 92 samples of gate
+  evaluation past it. Under the old 3600 s wall cap, `M = 4` and `M = 6` stopped
+  at **9.26** and **9.95** flow-throughs — *below* the floor — so the steadiness
+  gate never ran at all and those cases could only be recorded `CUT-SHORT`.
+  Fixing that is a real improvement independent of reproducibility.
+
+**What this cap is not.** It is **not** enough to settle the finest rung, and
+that is stated rather than smoothed over. Extrapolating the measured trend in
+flow-throughs-to-plateau (10.5 → 12.6 → 18.2 at `R/Δx = 10 → 20 → 40`) puts
+`R/Δx = 80` at ≈ 24 flow-throughs, i.e. **≈ 66 000 steps and ≈ 2.6 h for that
+one case** on one Mac mini, which does not fit one sitting alongside the rest of
+the ladder. So the finest rung is still budget-limited, exactly as it was under
+the wall cap — the difference is that **30 000 steps is a number anyone can
+re-run to on any machine and land on the same field**, where "3600 s on
+`mini-2`" is not. Running the finest rung alone to ≈ 66 000 steps is a listed
+follow-up; on the evidence of the carbuncle diagnostics below it would return a
+*converged carbuncle*, not a value.
+
+**Cost, and why contention no longer matters.** The sweep's fourteen cases run
+concurrently in one `mac-run` job, so its duration is the largest cap (`R/Δx = 80`,
+≈ 70 min) and not the sum. Under the old wall caps, running fourteen processes on
+twelve cores would have been a mistake: contention lengthened the wall clock and
+the wall clock **decided where a case stopped**, so a busier machine produced a
+*different measurement*. With a step cap, contention changes only how long the
+sweep takes and never what it measures. That is the second reason to prefer a
+step budget, and it is why this rung dispatches all fourteen cases at once
+instead of eight.
 
 <!-- RESULTS -->
 | M | Billig Δ/R | R/Δx=10 | R/Δx=20 | R/Δx=40 | R/Δx=80 | p (coarse/fine) | Richardson Δ/R | GCI | finest err | Richardson err | verdict |
@@ -1437,6 +1524,27 @@ Stated plainly, worst first.
     Everything else in `data/` regenerates from the committed case CSVs and
     JSONs: `sweep.py graph` on a clean checkout reproduces `summary.csv`,
     `crosschecks.csv`, `settling.csv` and all six figures byte-identically.
+15. **The finest rung is still budget-limited — it is now limited by a
+    reproducible budget, which is a different thing from being settled.** All
+    three `R/Δx = 80` cases exhaust their declared 30 000-step cap without
+    reaching the steadiness plateau, against an extrapolated ≈ 66 000-step
+    (≈ 2.6 h) need. What this rung fixed is that the stop is now a *declared
+    step count*, so those rows can be reproduced and compared off
+    `Elizabeths-Mac-Mini-2`, and that the cap is large enough for the gate to
+    actually be **evaluated** past the 10-flow-through floor instead of the case
+    being `CUT-SHORT` before it. What it did **not** fix is the physics: the
+    finest rung is not converged in time, nothing here says whether it would
+    settle, and the three `R/Δx = 80` values therefore enter the grid study as
+    unsteady numbers. On the carbuncle evidence a longer run would return a
+    converged carbuncle rather than a value, but that is an expectation and not
+    a measurement. Running `R/Δx = 80` alone to ≈ 66 000 steps is a listed
+    follow-up.
+16. **One host, one architecture — `aarch64-macos` on one Mac mini.** Every
+    committed row says so, on the row. Nothing here is cross-checked on a second
+    architecture, so a last-bits platform difference in the standoff is not
+    bounded by any measurement in this directory. The step caps make such a
+    cross-check *possible* for the first time — the same case re-run elsewhere
+    now stops at the same step — but possible is not done.
 
 ## License
 

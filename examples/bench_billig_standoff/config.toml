@@ -3,7 +3,7 @@
 # This file documents every knob and runs ONE (Mach, grid) point. The sweep
 # (M = 4, 6, 8 x 4 grids, plus two scheme cross-checks at R/dx = 40 at M = 6
 # only -- fourteen cases) is generated from this template by `sweep.py`, which
-# overrides [flow] mach, [grid] cells_per_radius, [run] max_wall_s, [scheme] and
+# overrides [flow] mach, [grid] cells_per_radius, [run] step_cap, [scheme] and
 # [output]. See README "The second rung: which two Mach numbers, and why these
 # two" for why the ladder stops at three Mach numbers.
 #
@@ -57,7 +57,6 @@ cfl = 0.4
 # Grid-independent, unlike a bare step floor (dt scales with dx).
 min_flowthroughs = 10.0
 min_steps = 2000
-max_steps = 120000
 sample_every = 25
 window_samples = 60
 steady_ptp_tol = 0.0015
@@ -72,22 +71,27 @@ steady_ptp_tol = 0.0015
 # and is never reported as a value. See README "Steadiness".
 drift_rel_tol = 2.0e-4
 osc_confirm_samples = 120
-# HARD per-case wall-clock cap, seconds. A case that reaches it stops with
-# stop_reason = "wall_cap" and steady = false. One unsettled fine-grid case
-# would otherwise consume a whole sweep's budget, which is exactly what happened
-# to the first attempt at this benchmark. The cap is sized to the resolution,
-# not fixed: sweep.py's MAX_WALL_S uses 300 / 1200 / 1800 / 3600 s for
-# R/dx = 10 / 20 / 40 / 80. The R/dx = 20 cap was 600 s for the M = 6 rung and
-# was raised for M = 8, which needs ~95 flow-throughs to plateau where M = 6
-# needs 13 -- the flow-throughs a case needs are not a property of the
-# resolution alone. The first three are 2-40x the measured cost of a settling
-# run at that resolution on one Mac mini; the R/dx = 80 cap is NOT --
-# it is about half what the measured cost scaling says that rung needs, and it
-# is set there because the whole benchmark had to fit one sitting. A case that
-# reaches its cap is recorded UNSTEADY and makes the Mach point WITHHELD; it is
-# never averaged into a value. See README "The wall caps, measured against what
-# they cost". The value below matches this template's R/dx = 20.
-max_wall_s = 1200.0
+# DECLARED DETERMINISTIC BUDGET, in completed RK3 steps. A case that reaches it
+# stops with stop_reason = "step_cap" and steady = false; it is reported UNSTEADY
+# and makes its Mach point WITHHELD, and is never averaged into a value.
+#
+# This replaces the per-case WALL-CLOCK cap earlier versions used. A wall clock
+# is a property of the machine, so a case that stopped on one could not be
+# reproduced or compared anywhere but the host that wrote it, and the repo's
+# record audit had to skip this benchmark entirely. A step count is a property of
+# the case: the same step is the same physical time and the same field on every
+# machine. The caps are sweep.py's STEP_CAP -- 40 000 / 90 000 / 40 000 / 30 000
+# at R/dx = 10 / 20 / 40 / 80 -- derived from the landed M = 4/6/8 histories and
+# justified rung by rung in README "The step caps: a budget that reproduces".
+# The value below matches this template's R/dx = 20.
+step_cap = 90000
+# WATCHDOG, seconds; 0 disables it. NOT a stop criterion: a case still running
+# after this long is ABORTED (exit 3) and writes NO record, so a host too slow
+# for the declared step budget yields a MISSING case -- which the grid gate
+# reports as WITHHELD -- rather than a truncated row that looks like a
+# measurement. Sized at several times the measured cost of the step cap, so in a
+# normal run it never fires.
+abort_wall_s = 5400.0
 
 [diagnostics]
 # The +/-y SYMMETRY stations, in body radii, that feed the carbuncle asymmetry
