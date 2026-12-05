@@ -53,6 +53,9 @@ Commands (run from anywhere):
     sweep.py exec --tags a,b,c --jobs 6
                                  # run cases in-process; this is what `start`
                                  # invokes ON a Mac via mac-run
+    sweep.py harvest             # rebuild data/case_*.{json,csv} from the
+                                 # `[json]` lines in macrun_*.log, for a sweep
+                                 # that was killed before `mac-run --pull` ran
 
 `graph` needs matplotlib + numpy, which on elizabeth-hpc live in $BENCH_PYTHON
 ($HOME/.venvs/bench/bin/python3) and not in the system python. `graph` re-execs
@@ -61,6 +64,7 @@ itself under $BENCH_PYTHON automatically when the imports are missing.
 
 import argparse
 import csv
+import json
 import glob
 import math
 import os
@@ -335,6 +339,59 @@ def cmd_exec(args):
                 rc = code
     print(f"[exec] done, worst exit code {rc}", flush=True)
     return rc
+
+
+# ── harvest (rebuild data/ from a streamed mac-run log) ─────────────────────
+
+
+def cmd_harvest(args):
+    """Rebuild `data/case_<tag>.{json,csv}` from the `[json]` lines in a log.
+
+    `mac-run --pull` only copies `data/` back when the whole job ends, so a
+    sweep that is killed mid-flight leaves nothing locally even for the cases
+    that had already finished. `exec` therefore echoes each case's entire JSON
+    record into the streamed log the moment that case completes, and this
+    rebuilds the per-case artefacts from those lines.
+
+    What it CANNOT recover is `shape_<tag>.csv` and `history_<tag>.csv` -- those
+    are per-row and per-sample, far too large to echo. So a harvested sweep can
+    produce the verdict table and the scalar diagnostics, but not the settling
+    classification or the figures that read the histories. It is a recovery
+    path, not an equivalent one, and `graph` will say which histories are
+    missing.
+    """
+    logs = [t for t in args.tags.split(",") if t] or sorted(
+        glob.glob(os.path.join(SCRIPT_DIR, "macrun_*.log")))
+    if not logs:
+        print("[harvest] no logs given and no macrun_*.log found", file=sys.stderr)
+        return 1
+    os.makedirs(DATA_DIR, exist_ok=True)
+    n = 0
+    for path in logs:
+        with open(path, errors="replace") as f:
+            for line in f:
+                if not line.startswith("[json] "):
+                    continue
+                parts = line.split(" ", 2)
+                if len(parts) < 3 or parts[2].startswith("MISSING"):
+                    continue
+                tag, blob = parts[1], parts[2].strip()
+                try:
+                    rec = json.loads(blob)
+                except ValueError as e:
+                    print(f"[harvest] {tag}: unparseable ({e})")
+                    continue
+                with open(os.path.join(DATA_DIR, f"case_{tag}.json"), "w") as jf:
+                    json.dump(rec, jf, indent=2)
+                with open(os.path.join(DATA_DIR, f"case_{tag}.csv"), "w",
+                          newline="") as cf:
+                    w = csv.writer(cf)
+                    w.writerow(list(rec))
+                    w.writerow([rec[k] for k in rec])
+                n += 1
+                print(f"[harvest] {tag} <- {os.path.basename(path)}")
+    print(f"[harvest] rebuilt {n} case records in {DATA_DIR}")
+    return 0 if n else 1
 
 
 # ── start (dispatch to the Macs) ─────────────────────────────────────────────
@@ -1080,8 +1137,9 @@ def cmd_graph(args):
         axes[ri][0].set_title("stagnation-line standoff", fontsize=9)
         axes[ri][1].axvline(MIN_FLOWTHROUGHS, color=C_WITHHELD, ls=":", lw=1.1)
         axes[ri][1].set_ylabel("$p_{\\rm base}/p_\\infty$")
+        # matplotlib mathtext knows \\leq, not \\le.
         axes[ri][1].set_title("base-region pressure, $x\\in(R,1.25R]$, "
-                              "$|y|\\le 0.5R$", fontsize=9)
+                              "$|y|\\leq 0.5R$", fontsize=9)
         axes[ri][2].axvline(MIN_FLOWTHROUGHS, color=C_WITHHELD, ls=":", lw=1.1)
         axes[ri][2].set_ylabel("RMS $d(\\rho/\\rho_\\infty)/d(tu_\\infty/R)$")
         axes[ri][2].set_title("whole-field density residual", fontsize=9)
@@ -1360,7 +1418,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
-    for name in ("generate", "start", "exec", "graph", "all"):
+    for name in ("generate", "start", "exec", "graph", "harvest", "all"):
         s = sub.add_parser(name)
         s.add_argument("--tags", default="", help="comma-separated case tags")
         s.add_argument("--jobs", type=int, default=0,
@@ -1380,6 +1438,8 @@ def main():
         return cmd_start(args)
     if cmd == "graph":
         return cmd_graph(args)
+    if cmd == "harvest":
+        return cmd_harvest(args)
     rc = cmd_start(args)
     if rc != 0:
         print(f"[all] start exited {rc}; graphing whatever landed")

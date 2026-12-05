@@ -1,9 +1,10 @@
 # Billig bow-shock standoff benchmark — reference single case.
 #
 # This file documents every knob and runs ONE (Mach, grid) point. The sweep
-# (5 Mach numbers x 4 grids, plus the scheme cross-checks) is generated from this
-# template by `sweep.py`, which overrides [flow] mach, [grid] cells_per_radius,
-# [scheme] and [output].
+# (M = 6 x 4 grids, plus two scheme cross-checks at R/dx = 40 -- six cases) is
+# generated from this template by `sweep.py`, which overrides [grid]
+# cells_per_radius, [scheme] and [output]. See README "What was cut, and why it
+# is the next rung" for why there is only one Mach number.
 #
 #   cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 #       examples/bench_billig_standoff/config.toml
@@ -28,7 +29,7 @@ ng = 2
 radius = 1.0            # m
 
 [flow]
-# Sweep Mach numbers: 3, 4, 6, 8, 10.
+# This benchmark runs ONE Mach number: 6.
 mach = 6.0
 # Freestream thermodynamic state. Any perfect-gas state works — the correlation
 # is a function of Mach number alone — so these are a plausible high-altitude
@@ -74,14 +75,20 @@ osc_confirm_samples = 120
 # stop_reason = "wall_cap" and steady = false. One unsettled fine-grid case
 # would otherwise consume a whole sweep's budget, which is exactly what happened
 # to the first attempt at this benchmark. The cap is sized to the resolution,
-# not fixed: sweep.py's MAX_WALL_S uses 600 / 1200 / 3600 / 9000 s for
-# R/dx = 10 / 20 / 40 / 80, each 2-4x the measured cost of a settling run at
-# that resolution, so the cap only ever fires on a pathological case. The value
-# below matches this template's R/dx = 20.
+# not fixed: sweep.py's MAX_WALL_S uses 300 / 600 / 1800 / 3600 s for
+# R/dx = 10 / 20 / 40 / 80. The first three are 2-40x the measured cost of a
+# settling run at that resolution on one Mac mini; the R/dx = 80 cap is NOT --
+# it is about half what the measured cost scaling says that rung needs, and it
+# is set there because the whole benchmark had to fit one sitting. A case that
+# reaches its cap is recorded UNSTEADY and makes the Mach point WITHHELD; it is
+# never averaged into a value. See README "The wall caps, measured against what
+# they cost". The value below matches this template's R/dx = 20.
 max_wall_s = 1200.0
 
 [diagnostics]
-# Shock-shape comparison stations, in body radii (both +y and -y are reported).
+# The +/-y SYMMETRY stations, in body radii, that feed the carbuncle asymmetry
+# metric. They are not shape-comparison stations: this benchmark gates the
+# standoff only and has no shock-shape comparison.
 stations = [0.5, 1.0, 1.5]
 # Rows within this many radii of the stagnation line enter the roughness metric.
 roughness_band = 1.0
