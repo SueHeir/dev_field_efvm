@@ -1,5 +1,13 @@
-[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.03s
-[1m[92m     Running[0m `target/release/bench_local_time_stepping --case all --out examples/bench_local_time_stepping/data --max-secs 300`
+# Captured 2026-12-05 by:
+#   mac-run --host auto -- cargo run --release --bin bench_local_time_stepping -- \
+#       --case all --out examples/bench_local_time_stepping/data --max-secs 300
+# Re-verified on dev_field_efvm main @ 43b1469 (branch rebased onto it), release build.
+# host = Elizabeths-Mac-Mini-2.local (Apple M6, 12 cores); the host was SHARED with
+# other fleet jobs at the time -- `uptime` reported load averages 8.44 6.27 6.20 -- so
+# every wall-clock number below is an upper bound measured under contention. The
+# deterministic quantities (step counts, field agreement, observables, dt_max/dt_min,
+# digests) are unaffected by that and came out identical to the previous run on this
+# host and to a run on elizabeth-hpc (Linux/x86_64); see README "Where this test is weak".
 # bench_local_time_stepping — does per-cell CFL stepping reach the same answer, faster?
 # plugin under test: cfd_steady::LocalTimeSteppingPlugin (+ ResidualMonitorPlugin, SteadyStopPlugin)
 # steadiness criterion (both modes, identical): max_m ||R_m||_2 / ||R_m^0||_2 <= 1.0e-8
@@ -18,31 +26,31 @@
 # ── case: oblique shock on a wedge ──────────────────────────────
 # M_inf = 3  theta = 15 deg  gamma = 1.4  inviscid  flux = HLLC 1st order
 # exact (theta-beta-M, Anderson eq. 4.17): beta = 32.24040 deg   p2/p_inf = 2.82156
-#   global   steps =    2025  wall =     4.43 s  stop = steady      rel_resid = 8.652e-9  r_mean = 1.00  r_max = 1.00  capped = 0  dt_max/dt_min = NaN
-#   local    steps =    1895  wall =     4.73 s  stop = steady      rel_resid = 8.679e-9  r_mean = 1.03  r_max = 1.08  capped = 0  dt_max/dt_min = 1.08
+#   global   steps =    2025  wall =     4.78 s  stop = steady      rel_resid = 8.652e-9  r_mean = 1.00  r_max = 1.00  capped = 0  dt_max/dt_min = NaN
+#   local    steps =    1895  wall =     4.79 s  stop = steady      rel_resid = 8.679e-9  r_mean = 1.03  r_max = 1.08  capped = 0  dt_max/dt_min = 1.08
 # field agreement: max |d rho|/rho_inf = 4.243e-10   max over all 5 vars = 4.243e-10   (band 1.0e-3)
 # beta: global 32.33189 deg (90 rows)   local 32.33189 deg (90 rows)   diff = 2.13e-13 deg = 2.588e-13 cells of front position (band 0.25 cells)
 # beta error vs exact: global +0.0915 deg   local +0.0915 deg   (reported, not gated here — the discretisation error is the subject of the oblique-shock bench)
 # p2/p_inf: exact 2.8216   global 2.8214   local 2.8214
-# speedup to steadiness: steps x1.07   wall-clock x0.94   REPORTED, NOT GATED (see README: dt_max/dt_min above is ~1 on a uniform inviscid mesh, so there is no spread here to exploit; G3 is gated on the `stiff` case)
+# speedup to steadiness: steps x1.07   wall-clock x1.00   REPORTED, NOT GATED (see README: dt_max/dt_min above is ~1 on a uniform inviscid mesh, so there is no spread here to exploit; G3 is gated on the `stiff` case)
 # PASS wedge
 
 # ── case: Billig bow-shock standoff on a cylinder ───────────────
 # M_inf = 8  gamma = 1.4  inviscid  flux = HLLC 1st order  cells/D = 20
 # Billig 1967 correlation (cylinder): Delta/R = 0.386 exp(4.67/M^2) = 0.41522
-#   global   steps =    7610  wall =     4.05 s  stop = steady      rel_resid = 9.843e-9  r_mean = 1.00  r_max = 1.00  capped = 0  dt_max/dt_min = NaN
-#   local    steps =    6769  wall =     3.78 s  stop = steady      rel_resid = 9.788e-9  r_mean = 1.26  r_max = 1.43  capped = 0  dt_max/dt_min = 1.43
+#   global   steps =    7610  wall =     4.11 s  stop = steady      rel_resid = 9.843e-9  r_mean = 1.00  r_max = 1.00  capped = 0  dt_max/dt_min = NaN
+#   local    steps =    6769  wall =     3.81 s  stop = steady      rel_resid = 9.788e-9  r_mean = 1.26  r_max = 1.43  capped = 0  dt_max/dt_min = 1.43
 # field agreement: max |d rho|/rho_inf = 9.693e-8   max over all 5 vars = 9.693e-8   (band 1.0e-3)
 # standoff Delta/R: global 0.586267   local 0.586267   diff = 5.893e-9 = 5.893e-8 cells (band 0.25 cells)
 # vs Billig correlation: global +41.19 %   local +41.19 %   (reported, not gated here — the correlation comparison is the subject of the Billig bench)
-# speedup to steadiness: steps x1.12   wall-clock x1.07   REPORTED, NOT GATED (see README: dt_max/dt_min above is ~1 on a uniform inviscid mesh, so there is no spread here to exploit; G3 is gated on the `stiff` case)
+# speedup to steadiness: steps x1.12   wall-clock x1.08   REPORTED, NOT GATED (see README: dt_max/dt_min above is ~1 on a uniform inviscid mesh, so there is no spread here to exploit; G3 is gated on the `stiff` case)
 # PASS billig
 
 # ── case: stiff wall-clustered mesh, viscous ─────────────────────
 # M_inf = 3  grid = 48 x 24 x 1, geometric y growth 1.25 (dy_max/dy_min = 169)  viscous (Sutherland)  HLLC 1st order
 # exact steady solution: the undisturbed freestream (v = w = 0 satisfies the slip walls and kills the viscous stresses)
-#   global   steps =    7433  wall =     7.27 s  stop = steady      rel_resid = 9.790e-9  r_mean = 1.00  r_max = 1.00  capped = 0  dt_max/dt_min = NaN
-#   local    steps =    4141  wall =     4.21 s  stop = steady      rel_resid = 9.680e-9  r_mean = 7.34  r_max = 13.90  capped = 0  dt_max/dt_min = 13.90
+#   global   steps =    7433  wall =     7.29 s  stop = steady      rel_resid = 9.790e-9  r_mean = 1.00  r_max = 1.00  capped = 0  dt_max/dt_min = NaN
+#   local    steps =    4141  wall =     4.22 s  stop = steady      rel_resid = 9.680e-9  r_mean = 7.34  r_max = 13.90  capped = 0  dt_max/dt_min = 13.90
 # field agreement: max |d rho|/rho_inf = 1.065e-8   max over all 5 vars = 1.065e-8   (band 1.0e-3)
 # distance from the exact steady solution: global 1.276e-9   local 1.193e-8   (band 1.0e-6)
 # speedup to steadiness: steps x1.79   wall-clock x1.73   (band x1.2 wall-clock)   per-cell dt spread dt_max/dt_min = 14, capped at r_max = 13.9 on 0 cells
