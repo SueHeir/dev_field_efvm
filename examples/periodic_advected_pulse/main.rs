@@ -115,7 +115,6 @@ fn run_case(cfg: &Config, n: usize) -> (f64, f64, App) {
             cfl: cfg.run.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         // Land on t_final EXACTLY — see the note in examples/isentropic_vortex:
         // the old loop overshot by up to one dt, and dt shrinks with N, so the

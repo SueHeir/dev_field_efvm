@@ -147,7 +147,6 @@ fn build_steady_case_full(
             cfl: 0.4,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::new(monitor));
     if let Some(cfg) = lts {

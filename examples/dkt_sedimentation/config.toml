@@ -40,7 +40,6 @@ range_cells = 3.0
 stiffness_scale = 150.0
 [solver]
 cfl = 0.3
-muscl = false
 [run]
 steps = 62000
 print_every = 2000

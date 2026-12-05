@@ -1,8 +1,8 @@
 //! **2nd-order order-of-accuracy gate for the MUSCL scheme.**
 //!
 //! Companion to `isentropic_vortex_convergence.rs`, which pins the *1st-order*
-//! (piecewise-constant Godunov/HLLC) design order on the same uniform grid with
-//! `muscl:false`. This test runs the identical smooth Shu isentropic vortex — Shu,
+//! (piecewise-constant Godunov/HLLC) design order on the same uniform grid via
+//! `FluxPlugin`. This test runs the identical smooth Shu isentropic vortex — Shu,
 //! ICASE Report 97-65 (1998), §4.1; an exact translating solution of the 2D
 //! compressible Euler equations — but with 2nd-order **MUSCL** reconstruction
 //! (minmod-limited slopes, via `MusclPlugin`), and asserts the fitted L1
@@ -92,7 +92,7 @@ fn l1_density_error(n: usize) -> f64 {
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
         // The only difference from the 1st-order gate: MUSCL reconstruction in
-        // place of the piecewise-constant flux, and muscl:true below. The MC
+        // place of the piecewise-constant flux. The MC
         // limiter is what makes the reconstruction *formally* 2nd order on this
         // smooth flow — minmod (the default) clips the vortex's density extremum
         // and stalls at ≈1.6 in L1, below this gate's 1.8 bound.
@@ -102,7 +102,6 @@ fn l1_density_error(n: usize) -> f64 {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: true,
         }))
         .add_plugins(TimeTargetPlugin::new(T_FINAL));
     app.prepare();

@@ -73,7 +73,7 @@ fn run_box(muscl: bool, steps: usize) -> (f64, f64) {
     app.add_resource(RiemannFluxResource(Arc::new(Rusanov)));
     app.add_resource(TimeIntegratorResource(Arc::new(EulerIntegrator)));
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false, muscl });
+    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false });
     app.add_resource(MusclSlopes::default());
     app.add_resource(SlopeLimiter::default()); // minmod — the historical MUSCL limiter
     // Closed box: slip walls on all six sides ⇒ no boundary mass flux.
@@ -164,7 +164,7 @@ fn muscl_preserves_uniform_flow_on_the_forest() {
     app.add_resource(RiemannFluxResource(Arc::new(Rusanov)));
     app.add_resource(TimeIntegratorResource(Arc::new(EulerIntegrator)));
     app.add_resource(SolverState::default());
-    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false, muscl: true });
+    app.add_resource(SolverConfig { cfl: 0.2, fixed_dt: None, viscous: false });
     app.add_resource(MusclSlopes::default());
     app.add_resource(SlopeLimiter::default()); // minmod — the historical MUSCL limiter
     app.add_resource(BoundaryRegistry::default()); // outflow

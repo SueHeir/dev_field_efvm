@@ -176,7 +176,7 @@ mod tests {
         app.add_plugins(cfd_boundary::BoundaryPlugin::<ForestMesh>::new(bcs));
         app.add_plugins(FluxPlugin::<ForestMesh>::rusanov());
         app.add_plugins(CfdCorePlugin::<ForestMesh>::new(
-            SolverConfig { cfl: 0.15, fixed_dt: None, viscous: false, muscl: false },
+            SolverConfig { cfl: 0.15, fixed_dt: None, viscous: false },
             // IC is overwritten by each test after `prepare`; a trivial init is fine.
             |_x| ConsVar::ZERO,
         ));
@@ -319,7 +319,7 @@ mod tests {
                     .hllc()
                     .rk3()
                     .boundary(bcs)
-                    .config(SolverConfig { cfl: 0.3, fixed_dt: None, viscous: false, muscl: false }),
+                    .config(SolverConfig { cfl: 0.3, fixed_dt: None, viscous: false }),
             );
         app.prepare();
 
@@ -404,7 +404,6 @@ mod tests {
                 cfl: 0.3,
                 fixed_dt: None,
                 viscous: false,
-                muscl: false,
             }))
             .add_plugins(GhostCellIbmPlugin)
             .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
@@ -487,7 +486,6 @@ mod tests {
                 cfl: 0.3,
                 fixed_dt: None,
                 viscous: true, // mask-aware viscous + IBM
-                muscl: false,
             }))
             .add_plugins(GhostCellIbmPlugin)
             .add_plugins(CylinderIbmPlugin::new(cyl, freestream));

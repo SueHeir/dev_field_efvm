@@ -275,6 +275,12 @@ fn lsq(xs: &[f64], ys: &[f64]) -> (f64, f64, f64) {
 const FIT_LO: f64 = 0.25;
 const FIT_HI: f64 = 0.85;
 
+/// The result of a least-squares shock-line fit: `(intercept, slope, r2, the
+/// fitted xs, the fitted ys)`. Named only so the return type below is not a
+/// five-tuple spelled out at the signature; `r2` is the coefficient of
+/// determination `lsq` returns, not a residual norm.
+type ShockLineFit = (f64, f64, f64, Vec<f64>, Vec<f64>);
+
 /// Fit a straight line to the per-column shock height over the fit window.
 /// `cols[i][j]` is the field being tracked. Returns
 /// `(intercept, slope, r2, xs, ys)`, or `None` if fewer than 8 columns yielded
@@ -285,11 +291,11 @@ fn fit_shock_line(
     dx: f64,
     half_win: usize,
     rel_thresh: f64,
-) -> Option<(f64, f64, f64, Vec<f64>, Vec<f64>)> {
+) -> Option<ShockLineFit> {
     let (mut xs, mut ys) = (Vec::new(), Vec::new());
     for (i, c) in cols.iter().enumerate() {
         let x = (i as f64 + 0.5) * dx;
-        if x < FIT_LO * LX || x > FIT_HI * LX {
+        if !(FIT_LO * LX..=FIT_HI * LX).contains(&x) {
             continue;
         }
         if let Some(y) = shock_height_in_column_cfg(&|j| c[j], nj, dx, half_win, rel_thresh) {
@@ -416,7 +422,6 @@ fn main() {
             cfl: case.cfl,
             fixed_dt: None,
             viscous: false,
-            muscl: true,
         }));
     app.prepare();
 
@@ -633,7 +638,7 @@ fn main() {
         const BOX_FRAC: f64 = 0.55;
         for i in 0..ni {
             let x = (i as f64 + 0.5) * dx;
-            if x < BOX_LO * LX || x > BOX_HI * LX {
+            if !(BOX_LO * LX..=BOX_HI * LX).contains(&x) {
                 continue;
             }
             let y_shock = a_fit + b_fit * x;

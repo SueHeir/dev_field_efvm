@@ -13,8 +13,8 @@
 //! test sweeps three grids, fits the observed order, and asserts it matches the
 //! 1st-order design order within tolerance.
 //!
-//! This case deliberately runs `muscl:false` to pin the **1st-order** design
-//! order. The 2nd-order MUSCL companion — same vortex, `MusclPlugin` — lives in
+//! This case deliberately adds `FluxPlugin` (piecewise-constant) to pin the
+//! **1st-order** design order. The 2nd-order MUSCL companion — same vortex, `MusclPlugin` — lives in
 //! `isentropic_vortex_muscl_convergence.rs` and asserts a fitted order ≥ 1.8.
 //! (`UniformMesh` now implements `field_core::CartesianMesh`, so MUSCL runs on the
 //! uniform grid too, not only `ForestMesh`.)
@@ -93,7 +93,6 @@ fn l1_density_error(n: usize) -> f64 {
             cfl: 0.3,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
         }))
         .add_plugins(TimeTargetPlugin::new(T_FINAL));
     app.prepare();

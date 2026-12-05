@@ -269,7 +269,6 @@ fn main() {
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: scheme == Scheme::MusclHllc,
     };
 
     let cyl = Cylinder { center_xy: [0.0, 0.0], radius };
