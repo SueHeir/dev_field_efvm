@@ -394,6 +394,57 @@ perfectly.
 
 ---
 
+### AUSM⁺-up flux-function identities
+
+**Evidence tier:** self-consistency of the flux function against three
+identities that are exact in exact arithmetic. No external reference and no
+physical comparison — this says the flux is the function Liou 2006 §3.3 writes
+down, not that the function is right about the world. The physical half lives
+in [`bench_ausm_plus_up`](bench_ausm_plus_up/README.md) and in
+`VALIDATION.md`'s `ausm_plus_up` row.
+
+**Why it belongs here.** `cfd_riemann::AusmPlusUp` landed as a third flux
+plugin, and the carbuncle arm of its benchmark leans on exactly these
+properties: Quirk's §2.4 reading of the carbuncle is that the seed is a
+*broken* mirror symmetry at the captured front, and the hypersonic bow-shock
+case leans on one-sided upwinding being exact rather than nearly exact. A
+benchmark cannot separate "the flux is mirror-symmetric and the carbuncle is
+still there" from "the implementation quietly is not symmetric". This gate can.
+
+| identity | what is asserted | band | why the band is round-off and not a tolerance |
+|---|---|---|---|
+| consistency | `F(U, U) = F(U)`, the physical flux | `1e-12` relative | `M_p` and `p_u` both vanish with the jump, `M⁺ + M⁻ = M` ([M1]) and `P⁺ + P⁻ = 1` ([P1]), so the collapse onto the physical flux is algebraic, not asymptotic |
+| supersonic upwinding | with both states supersonic, the flux is **exactly** the upwind state's physical flux | `1e-12` relative | `M̄² ≥ 1` kills `M_p` at `σ = 1`, and `P⁺_(5)(M_L)P⁻_(5)(M_R) = 0` kills `p_u`. The two states differ by 5× in both `ρ` and `p`, so any leak from the downwind side is visible far above the band |
+| mirror symmetry | `F(mirror U_R, mirror U_L)` is the reflected flux | `1e-12` relative | the discrete consequence of Liou's [M4]/[P4] |
+| `[M1]`–`[M6]`, `[P1]`–`[P6]` | the split-Mach and split-pressure propositions themselves, swept over `M ∈ [−3, 3]` and `f_a ∈ [0, 1]`, monotonicity included | exact inequalities | these are the hypotheses Liou's monotonicity and positivity proofs rest on; if they do not hold of this code, the proofs do not apply to it |
+| `α(f_a = 1) = 3/16` | the primary's Eq. (76) reduces to TM-106524's AUSM⁺ constant | `1e-12` relative | the numerical cross-check between the two sources the implementation is read from |
+| `m_co ∈ (0, 1]` | `m_co = 0` is **rejected**, not floored | `should_panic` | `M_p` carries `1/f_a`, and `f_a → 0` as `M̄ → 0`, so `m_co = 0` is a division by zero on a quiescent interface |
+
+**Result: PASS, on two architectures, at the same commit.**
+`cargo test --release -p cfd_riemann` — 17 tests, 0 failures, on both:
+
+| host | arch, toolchain | tests |
+|---|---|---|
+| elizabeth-hpc | `x86_64-unknown-linux-gnu`, rustc 1.96.1 | 17 passed, 0 failed |
+| `mini-2` | `aarch64-apple-darwin`, rustc stable | 17 passed, 0 failed |
+
+The log of the macOS leg is committed at
+`bench_ausm_plus_up/out/log/mac-run-crossarch.log`, and it carries the Sod/Toro
+gate's output in the same run — every printed digit of which matches the
+x86_64-linux run of the same commit (see that benchmark's README, weakness 9).
+
+**Honest weakness.** These are identities, so they are *cheap* to satisfy: a
+flux could pass all six and still be a bad flux. Two of them in particular
+constrain less than they look like they do. Consistency is a statement about a
+uniform state, which no interesting interface is. And the whole gate is
+evaluated at `m_co = 1` and `m_co = M_max` only — `m_co` is a free parameter,
+and the properties are asserted at two of its values rather than swept over it.
+The worst-case measured residual quoted in `bench_ausm_plus_up/README.md` §4
+(`1.1e-13`, i.e. the band sits ~10× above it) is that benchmark's measurement,
+not re-measured here; this section reports the assertion and its verdict.
+
+---
+
 ## Parallel correctness
 
 ### MPI rank-count invariance of the isentropic vortex

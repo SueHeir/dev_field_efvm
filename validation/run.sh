@@ -54,6 +54,17 @@ cargo run --release -p dev_field_efvm --bin poisson_mms -- \
 cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 
+# Steady planar Couette against the exact linear profile u = U y/H and the exact
+# constant wall shear mu*U/H read out of the solver's OWN viscous operator -- the
+# gate that pins the sign and the coefficient of the x-momentum viscous flux at a
+# wall. Its two four-level ladders are generated on the Mac minis (the relax
+# levels are O(ny^3) explicit viscous substeps), so what runs here is the gating
+# stage over the COMMITTED evidence: `--gate` re-applies every band to
+# examples/bench_viscous_analytic/out/json/*.json and exits non-zero on any
+# non-PASS, with no compute, no matplotlib and no file writes. Regenerate the
+# evidence itself with --build/--run/--plot (see that README Sec. 7). <1 s.
+python3 examples/bench_viscous_analytic/sweep.py --gate
+
 # NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
@@ -156,20 +167,26 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT, and this is the full list: `carbuncle`, `billig_standoff_m6` and
+  # TEN, and this is the full list: `carbuncle`, `billig_standoff_m6` and
   # `riemann_suite`, each recorded above, plus `stokes_first`
   # (examples/bench_stokes_first), `bench_sedov_blast`
   # (examples/bench_sedov_blast), `local_time_stepping_equivalence`
   # (examples/bench_local_time_stepping), `amr_interface_order`
-  # (examples/bench_amr_interface_order) and `mms_order`
-  # (examples/bench_mms_order) -- the last five of which are not mentioned
+  # (examples/bench_amr_interface_order), `mms_order`
+  # (examples/bench_mms_order), `shu_osher_entropy_wave`
+  # (examples/bench_shu_osher) and `ausm_plus_up`
+  # (examples/bench_ausm_plus_up) -- the last of which is named again in its
+  # own paragraph further down, while the five before it are not mentioned
   # anywhere else in this script.
   #
-  # Seven of the eight skip for the carbuncle reason: each records deliberate
+  # Nine of the ten skip for the carbuncle reason: each records deliberate
   # FAILs or a WITHHELD, which is the committed deliverable rather than a
-  # regression. Four of those seven exit 0 on it, so they would be safe under
-  # `set -e`; three exit NON-zero on their recorded FAIL and would wedge this
-  # script red forever over a deliverable:
+  # regression. Five of those nine exit 0 on it, so they would be safe under
+  # `set -e` -- `carbuncle`, `billig_standoff_m6`, `stokes_first`,
+  # `bench_sedov_blast` and `ausm_plus_up`, the last because one of its four
+  # arms IS the carbuncle pair run with --flux ausm. The other four exit
+  # NON-zero on their recorded FAIL and would wedge this script red forever
+  # over a deliverable:
   #   `riemann_suite`;
   #   `amr_interface_order`, whose `first_order` CONTROL ladder misses a band
   #     that was declared before the first run and deliberately not widened
@@ -177,36 +194,41 @@ if [ "$MODE" = "full" ]; then
   #   `mms_order`, the same reason in its sharpest form -- 6 of its 7 gated
   #     paths are declared and reproduced FAILs, and BOTH its drivers exit
   #     non-zero on a FAIL on purpose, so the verdict stays machine-checkable
-  #     where it is run from.
-  # Two of the eight additionally need p4est, which neither Mac has, so they
+  #     where it is run from;
+  #   `shu_osher_entropy_wave`, whose single gated resolution misses its
+  #     entropy-wave amplitude band, likewise declared before the first run and
+  #     likewise not widened.
+  # Two of the ten additionally need p4est, which neither Mac has, so they
   # run on elizabeth-hpc only: `amr_interface_order`, and 3 of `mms_order`'s 7
   # paths (which also need an MPI launcher).
   #
-  # The eighth, `local_time_stepping_equivalence`, is different and is NOT a
+  # The tenth, `local_time_stepping_equivalence`, is different and is NOT a
   # recorded failure: its one gated timing number is host-load sensitive, so
   # running it inside a suite that saturates the machine would make a real gate
   # flaky; its equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
   # the sixth landed, and "SIX" one commit before the seventh. It is now written
   # as an explicit list rather than a count plus a prose remainder, because the
   # prose remainder is what kept going stale. Run them on demand; each entry's
-  # `command` in the manifest is the exact invocation, and three of them re-gate
-  # from their own committed results with no solver in the loop:
+  # `command` in the manifest is the exact invocation, and five of the six
+  # re-gate from their own committed results with no solver in the loop (only
+  # the `local_time_stepping_equivalence` line actually marches a solution):
   #   python3 examples/bench_stokes_first/sweep.py --run-local
   #   python3 examples/bench_sedov_blast/sweep.py --gate-only
   #   python3 examples/bench_mms_order/sweep.py --no-run
   #   cargo run --release --bin bench_local_time_stepping -- --case all
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
+  #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
@@ -229,6 +251,27 @@ if [ "$MODE" = "full" ]; then
   # the judge is seconds. The bands themselves are byte-for-byte the ones the
   # one-case predecessor fixed before its run; this gate added cases, not slack.
   "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
+  # NOT RUN HERE either, for exactly the same reason: the `ausm_plus_up` entry
+  # (examples/bench_ausm_plus_up, AUSM+-up vs HLLC on the low-Mach vortex, the
+  # carbuncle pair and the Billig standoff). Its declared and reproduced result
+  # also CONTAINS FAILS -- the Quirk duct, and the low-Mach vortex at CFL 0.3 --
+  # and its cases also exit 0 on a FAIL. Run it on demand:
+  #   python3 examples/bench_ausm_plus_up/sweep.py --build
+  #   python3 examples/bench_ausm_plus_up/sweep.py --run
+  #   python3 examples/bench_ausm_plus_up/sweep.py --standoff  # arm (C), no physics
+  #   python3 examples/bench_ausm_plus_up/sweep.py --plot
+  # `--standoff` is the only stage that needs no compute at all: it re-measures
+  # the Billig arm from the cylinder JSONs already in the tree. On this host it
+  # needs `source ~/projects/.build-env` first, because it shells out to
+  # `cargo run` and mpi-sys' bindgen step fails without it.
+  # That benchmark's Sod/Toro arm IS run here: it lives in
+  # crates/cfd_solver/tests/sod_exact_convergence.rs and is covered by the
+  # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
+  # against the same band on the same grids.
+  #
+  # These TWO manifest entries are the only ones run.sh skips by design; both
+  # are flagged there with `run_by_run_sh = false`, so the two files can be
+  # checked against each other without reading this comment.
 
   # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
   # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
