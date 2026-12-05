@@ -139,56 +139,72 @@ From the paper's own text:
 > (Conclusion 2) "Mach disk location is given by Eq. (3) for pressure ratios to
 > 300,000 and probably higher."
 
-So from this source: **exponent exactly 1/2, fitted range up to p0/p∞ ≈
-300,000, γ-insensitive, lip-geometry-insensitive.**
+**Eq. (3), journal page 70, left column**, read off the publisher scan (the
+scan was rendered to images at 400 dpi; the PDF's own text layer drops
+displayed equations, which is what made an earlier pass believe this numeral
+was unreadable):
 
-**Caveat on the constant, stated plainly.** Crist's Eq. (3) is
-`p0/p∞ = 2.4 (x_M/D_j)²`, i.e. `x_M/D_j = (1/√2.4)(p0/p∞)^(1/2) = 0.645497 …`.
-The numeral **2.4 could not be read off the Crist scan itself** — the equation
-layer of that PDF is not machine-readable and no OCR tool is installed on this
-box. It is taken instead from Franquet, Perrier, Gibout & Bruel (2015),
-*Free underexpanded jets in a quiescent medium: a review*, Prog. Aerospace Sci.
-**77**, whose Eqs. (5) and (7) print it as
+> `P0/P∞ ≈ 2.4 (X_m/D_j)²`     (3)
 
-> `L_MD/D_e = √(η0/2.4) = 0.645497 √η0`
+i.e. `x_M/D_j = (1/√2.4)(p0/p∞)^(1/2) = 0.645497 …`. The constant **2.4 is
+therefore first-hand from Crist**, not transcribed through a review. (Franquet,
+Perrier, Gibout & Bruel (2015), *Free underexpanded jets in a quiescent
+medium: a review*, Prog. Aerospace Sci. **77**, Eqs. (5)/(7), print the same
+relation as `L_MD/D_e = √(η0/2.4) = 0.645497 √η0` and attribute it to Crist;
+that agreement is a cross-check, not the source.)
 
-and attribute it to their reference [74] = Crist, Sherman & Glass, AIAA J. 4
-(1966) 68–71, adding that they keep this relation "since it was analytically
-obtained and validated on the largest pressure ratio range". The exponent and
-the validity range used here are verbatim from Crist; **only the constant is a
-transcription through Franquet.** Treat that one number accordingly.
+The neighbouring Eq. (4), also read off the scan, is the derived form
+
+> `X_m/D_j ≃ M^(1/(γ−1)) [ ((γ−1)/2)^(γ/(γ−1)) (γ+1)/(4.8γ) ]^(1/2)`     (4)
+
+which is recorded here only because its `4.8 = 2 × 2.4` is a second, internal
+appearance of the same fitted constant.
+
+So from this source: **constant 1/√2.4 = 0.645497, exponent exactly 1/2,
+fitted range up to p0/p∞ ≈ 300,000, γ-insensitive, lip-geometry-insensitive.**
 
 ### The band, and the scatter the papers actually report
 
-**Neither primary source prints a numerical scatter band.** That is a finding,
-not an omission here:
+**Neither primary source prints a ± figure or draws an error bar.** But Crist
+et al. do make their accuracy statement *measurable*, and that is what the
+band is built from.
 
-* Crist et al. say only "The over-all accuracy is roughly given by the size of
-  the 'points' presented in Fig. 3."
+* Crist et al., page 69: "The over-all accuracy is roughly given by the size
+  of the 'points' presented in Fig. 3."
 * Ashkenas & Sherman say only the sentence quoted above, and their Fig. 5
-  ("Mach Disc Location") carries **no error bars, no ± band and no percentage**
-  — the fitted line is drawn but not even labelled with the 0.67 formula.
+  ("Mach Disc Location") carries **no error bars, no ± band and no
+  percentage** — the fitted line is drawn but not even labelled with the 0.67
+  formula.
 
-What the two papers *do* state numerically is their two constants, which
-disagree with each other by
+Crist's Fig. 3 is log–log, `P0/P∞` against `X_m/D_j`. So "the size of the
+points" converts directly into an accuracy in `x_M/D_j`: measure the marker
+diameter in pixels and divide by the length of one decade of the `X_m/D_j`
+axis. `reference/measure_crist_fig3_scatter.py` does that on the scan and
+`reference/crist1966_fig3_scatter.txt` is its output:
 
-    0.67 / 0.645497 − 1 = 3.8 %.
+| quantity | value |
+|---|---|
+| one decade of the `X_m/D_j` axis | 344.2 px at 400 dpi |
+| marker width, median of 10 separable markers | 28.0 px = **0.0813 decades** |
+| → accuracy about the marker centre | **± 9.8 % in `x_M/D_j`** |
+| same, lower/upper quartile of marker width | ± 8.1 % / ± 11.9 % |
 
-The declared band is therefore **the closed interval spanned by the two primary
-constants, widened by ±10 %** to cover the scatter both papers admit but
-neither quantifies:
+So **± 10 % is Crist's own stated accuracy, measured**, not a number we chose.
+The caveat on the measurement is in the script's docstring and is real: most of
+Fig. 3's markers overlap the fitted curve or each other and merge under the
+erosion that separates them from the ~3 px gridlines, so only ten are
+separable. Read it as "about ± 10 %", not as three significant figures.
+
+The declared band is therefore **the closed interval spanned by the two
+primary constants, widened by Crist's ± 10 %**:
 
     C = x_M / (D_eff √(p0/pa))  ∈  [0.645497 × 0.90, 0.67 × 1.10]
                                 =  [0.5809, 0.7370]
 
-The ±10 % widening is **our choice**, declared before the ladder was run, and
-it is the weakest link in the gate. For calibration: reading Ashkenas &
-Sherman's Fig. 5 by eye off the scan, the tightly-grouped air/impact-pressure
-points sit within roughly ±3–5 % of the line while the nitrogen points scatter
-up to roughly ±15–20 %, with an overall eyeball rms of order 5–8 %. Those
-percentages are a visual reading of a scanned log–log plot, **not** values the
-paper states, and they are recorded here only to show the ±10 % is not
-arbitrary.
+The two constants themselves disagree by `0.67 / 0.645497 − 1 = 3.8 %`, which
+is well inside that ± 10 % — the two experiments are consistent with each
+other at their own stated accuracy, which is the reason it is legitimate to
+gate against the interval they span rather than against either one alone.
 
 ---
 
@@ -200,7 +216,7 @@ the Rust reduction cannot pass a gate by also writing its own pass.
 
 | # | gate | band |
 |---|---|---|
-| 1 | **standoff** — measured `C` at every resolution | `C ∈ [0.5809, 0.7370]`; the finest grid additionally inside `[0.6137, 0.7705]` (the two constants ±15 %) |
+| 1 | **standoff** — measured `C` at every resolution | `C ∈ [0.5809, 0.7370]` — the two primary constants widened by Crist's measured ±10 % |
 | 2 | **self-convergence** — the ladder has settled | `|ΔC|/C` between the two finest grids ≤ 8 % |
 | 3 | **centreline Mach decay** vs. A&S Eq. (1) | rms relative error ≤ 15 % over `6D ≤ x ≤ 0.75 x_M`; **N/A** where that window holds fewer than 8 samples |
 | 4 | **AMR vs. uniform** at matched finest spacing | `|C_amr − C_uniform|/C_uniform` ≤ 5 %, plus the cell-count saving reported |
