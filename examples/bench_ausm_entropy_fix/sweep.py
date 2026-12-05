@@ -213,6 +213,21 @@ def stub(c: dict, rc: int, wall: float, host: str) -> None:
     print(f"[run ] {c['id']:32} NO_RESULT  stop_reason={reason}  rc={rc}", flush=True)
 
 
+def wall_of(rec: dict):
+    """Wall-clock seconds out of a case record.
+
+    The two drivers spell this key differently -- `shock_1d.rs` and `stub()`
+    write `wall_s`, `quirk_duct_replicate.rs` writes `wall_seconds` -- so
+    reading only one of them printed `wall=Nones` for the four duct cases.
+    Cosmetic (no gated number reads it), but a progress line that says `None`
+    about a case that did record its wall time is worth not shipping.
+    """
+    for k in ("wall_s", "wall_seconds"):
+        if rec.get(k) is not None:
+            return rec[k]
+    return None
+
+
 def report(c: dict, rc: int) -> bool:
     jrel, _, _ = paths(c)
     p = REPO / jrel
@@ -225,7 +240,7 @@ def report(c: dict, rc: int) -> bool:
         return False
     key = ("err_max" if c["arm"] == 1 else "jump_max" if c["arm"] == 2 else "dmax")
     print(f"[run ] {c['id']:32} {rec.get('verdict')}  {key}={rec.get(key)}  "
-          f"stop={rec.get('stop_reason')}  wall={rec.get('wall_s')}s  "
+          f"stop={rec.get('stop_reason')}  wall={wall_of(rec)}s  "
           f"host={rec.get('host')}  rc={rc}", flush=True)
     return True
 

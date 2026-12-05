@@ -21,8 +21,8 @@
   "steps_done": 2000, "steps": 2000,
   "stop_reason": "steps_complete",
   "nonphysical_at": null,
-  "wall_s": 0.814,
-  "host": "elizabeth-hpc",
-  "target": "x86_64",
+  "wall_s": 0.245,
+  "host": "Elizabeths-Mac-Mini",
+  "target": "aarch64",
   "verdict": "PASS"
 }
