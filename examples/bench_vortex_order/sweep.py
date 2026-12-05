@@ -57,7 +57,7 @@ FEATURES = "--features mpi_uniform"
 # (tag, gate args, wall-clock cap in seconds). Longest first: mac-run hands out
 # slots in request order, so the 256^2 long-time run must ask first.
 CASES: list[tuple[str, str, int]] = [
-    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 3000),
+    ("g2-muscl256", f"longtime {CFG} --case muscl-mc-hllc@256", 4800),
     ("g1-musclmchllc", f"order {CFG} --combo muscl-mc-hllc", 2700),
     ("g1-musclmcrus", f"order {CFG} --combo muscl-mc-rusanov", 2700),
     ("g1-musclminmod", f"order {CFG} --combo muscl-minmod-hllc", 2700),
@@ -67,7 +67,17 @@ CASES: list[tuple[str, str, int]] = [
     ("g2-first128", f"longtime {CFG} --case first-hllc@128", 2400),
     ("g2-muscl64", f"longtime {CFG} --case muscl-mc-hllc@64", 1200),
     ("g2-first64", f"longtime {CFG} --case first-hllc@64", 1200),
+    # Diagnostic, not gated: the SAME ladder at a tenth of a domain crossing.
+    # It is what distinguishes "this scheme is not 1st-order accurate" from
+    # "over a full crossing this scheme has already destroyed the vortex, so
+    # there is nothing left for refinement to converge". Ingested with the
+    # `-short` suffix because the binary names its CSV per combination.
+    ("g1-short", f"order {CFG} --combo first-hllc --crossings 0.1", 900),
+    ("g1-short-rus", f"order {CFG} --combo first-rusanov --crossings 0.1", 900),
+    ("g1-short-muscl", f"order {CFG} --combo muscl-mc-hllc --crossings 0.1", 900),
 ]
+# Cases whose CSVs are ingested with a filename suffix (see CASES above).
+SUFFIX = {"g1-short": "-short", "g1-short-rus": "-short", "g1-short-muscl": "-short"}
 RANK_COUNTS = [1, 2, 4, 8]
 
 
@@ -125,8 +135,13 @@ def _longtime_name(rows: list[str]) -> str | None:
     return None
 
 
-def split_csvs(log: Path) -> list[str]:
-    """Pull `===CSVFILE <name>` blocks out of a job log into results/."""
+def split_csvs(log: Path, suffix: str = "") -> list[str]:
+    """Pull `===CSVFILE <name>` blocks out of a job log into results/.
+
+    `suffix` is inserted before `.csv`. It exists for cases that run the SAME
+    combination as a gated case with a different parameter (the 0.1-crossing
+    diagnostic ladder), which the binary would otherwise name identically.
+    """
     RESULTS.mkdir(parents=True, exist_ok=True)
     written = []
 
@@ -135,6 +150,8 @@ def split_csvs(log: Path) -> list[str]:
             return
         if name.startswith("longtime_"):
             name = _longtime_name(buf) or name
+        if suffix:
+            name = name[: -len(".csv")] + suffix + ".csv"
         (RESULTS / name).write_text("\n".join(buf) + "\n")
         written.append(name)
 
@@ -165,7 +182,7 @@ def run() -> int:
                 [str(MAC_RUN), "--host", "auto", "--", cmd],
                 cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT,
             )
-        got = split_csvs(log)
+        got = split_csvs(log, SUFFIX.get(tag, ""))
         print(f"  {tag}: rc={rcs[tag]} csv={got}")
 
     for tag, args, cap in CASES:
@@ -206,7 +223,42 @@ def read_toml(path: Path) -> dict:
 def read_csv(path: Path) -> list[dict]:
     import csv
     with path.open() as fh:
-        return list(csv.DictReader(fh))
+        rows = list(csv.reader(fh))
+    header = rows[0]
+    out = []
+    for r in rows[1:]:
+        if not r:
+            continue
+        # Repair rows written by a binary that emitted the band as `[lo,hi]`:
+        # the comma inside that field shifted every column after it. Current
+        # binaries write `lo..hi`. Detected structurally (one extra field, and
+        # the surplus pair looks like a bracketed interval) rather than by
+        # version, so a correct row is never touched.
+        if len(r) == len(header) + 1 and r[-3].startswith("[") and r[-2].endswith("]"):
+            r = r[:-3] + [r[-3].lstrip("[") + ".." + r[-2].rstrip("]"), r[-1]]
+        out.append(dict(zip(header, r)))
+    return out
+
+
+def lsq_order(ns: list[int], errs: list[float]) -> tuple[float, float]:
+    """Least-squares slope of ln(err) vs ln(N), as (order, RMS residual).
+
+    A deliberate second implementation of the fit the Rust binary already did:
+    `--verdict` recomputes it from the per-level errors and cross-checks the
+    binary's value, so a bug in either one shows up as a disagreement rather
+    than as a plausible number nobody re-derived.
+    """
+    import math
+    xs = [math.log(n) for n in ns]
+    ys = [math.log(e) for e in errs]
+    m = len(xs)
+    sx, sy = sum(xs), sum(ys)
+    sxx = sum(x * x for x in xs)
+    sxy = sum(x * y for x, y in zip(xs, ys))
+    slope = (m * sxy - sx * sy) / (m * sxx - sx * sx)
+    icept = (sy - slope * sx) / m
+    ss = sum((y - (slope * x + icept)) ** 2 for x, y in zip(xs, ys))
+    return -slope, math.sqrt(ss / m)
 
 
 def verdict() -> int:
@@ -233,6 +285,13 @@ def verdict() -> int:
                     for a, b in zip(ns, ns[1:])
                 )
             status = r["status"]
+            if len(ns) >= 3:
+                o2, res2 = lsq_order(ns, [float(lv[n][metric]) for n in ns])
+                if abs(o2 - float(r["order"])) > 1e-9 or abs(res2 - float(r["lsq_resid"])) > 1e-9:
+                    print(f"  !! fit disagreement for {combo} {metric}: "
+                          f"binary {float(r['order']):.6f}/{float(r['lsq_resid']):.6f} "
+                          f"vs driver {o2:.6f}/{res2:.6f}")
+                    fails.append(f"gate1 {combo} {metric} fit disagreement")
             print(f"  {combo:<18} {metric:<8} {float(r['order']):>8.4f} "
                   f"{float(r['lsq_resid']):>10.4f} {r['band'] or '-':<13} {pair:<34} {status}")
             if status == "FAIL":

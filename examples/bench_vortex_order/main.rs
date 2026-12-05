@@ -633,9 +633,11 @@ fn gate_order(cfg: &Config, combos: &[Combo], out: &std::path::Path, max_secs: f
                     if ok { "PASS".into() } else { "FAIL".into() }
                 }
             };
+            // `lo..hi`, not `[lo,hi]`: this string is a CSV field, and a comma
+            // inside it silently shifts every column after it.
             let band = combo
                 .band(&cfg.order)
-                .map(|[lo, hi]| format!("[{lo},{hi}]"))
+                .map(|[lo, hi]| format!("{lo}..{hi}"))
                 .unwrap_or_default();
             println!(
                 "   {:<18} {:<7} order={:7.4}  lsq_resid={:.4}  monotone={}  band={:<11} {}",
