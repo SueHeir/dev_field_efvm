@@ -42,9 +42,13 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 # `MeshScheduleSet` from one copy will not unify with the other. It shows up as a
 # wall of E0308 "expected trait `grass_mpi::CommBackend`, found trait
 # `CommBackend`" carrying a "there are multiple different versions of crate
-# `grass_mpi`" note — 28 of them across cfd_solver, cfd_boundary and cfd_ibm,
-# measured 2026-12-05. That is a dependency-resolution fault, not a FIELD API
-# break; see README "Pinning FIELD And GRASS".
+# `grass_mpi`" note — 11 to 30 of them across cfd_solver, cfd_boundary and
+# cfd_ibm, measured 2026-12-05. Do not try to match that count: it depends on
+# which end of the pair resolves GRASS by path, and the rest is a race between
+# the failing crates, so identical fresh trees gave 26, 26, 26 and 11. Count the
+# *graph* instead, with `ci/assert-single-copy.py`. That is a
+# dependency-resolution fault, not a FIELD API break; see README "Pinning FIELD
+# And GRASS", whose first box is the whole recipe.
 #
 # To develop against a local FIELD or GRASS, override the git source *without*
 # editing this file, with a `[patch]` in `.cargo/config.toml` (git-ignored) that
