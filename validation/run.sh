@@ -113,6 +113,24 @@ if [ "$MODE" = "full" ]; then
   # This is the ONLY manifest entry run.sh skips by design; it is flagged there
   # with `run_by_run_sh = false`, so the two files can be checked against
   # each other without reading this comment.
+  # Attached oblique shock on a wedge: the shock angle beta measured from the
+  # density gradient against the exact theta-beta-M relation, plus p2/p1,
+  # rho2/rho1 and M2 against the exact oblique-shock jumps. Four-level grid
+  # ladder on the single gated point (M=3, theta=20 deg), a Mach-theta matrix at
+  # one resolution, and one near-detachment point on its own band.
+  #
+  # `diag_n64` is the convergence diagnostic and must run first: it is the
+  # evidence that these runs do NOT reach the stated residual drop (they floor on
+  # a limit cycle driven by the leading-edge corner singularity) and it is what
+  # sizes every other case's flow-through cap. See the README.
+  #
+  # Cost: dominated by grid_n384, ~44 min on a Mac mini and longer here. The
+  # Macs run the 11 gated cases in five concurrent mac-run jobs; this serial
+  # path is the reproducible fallback.
+  examples/bench_oblique_shock/run_cases.sh \
+    diag_n64 grid_n64 grid_n128 grid_n256 grid_n384 \
+    m2_t10 m2_t20 m3_t10 m3_t20 m5_t10 m5_t20 neardetach_m2_t22
+  "${BENCH_PYTHON:-python3}" examples/bench_oblique_shock/sweep.py
 
   # --- p4est / MPI gates ------------------------------------------------------
   #
