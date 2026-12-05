@@ -749,8 +749,9 @@ def main() -> int:
     for g, subj, meas, band, verdict in results:
         print(f"{verdict:<{vw}s} {g:5s} {subj:<{w}s}  {meas}   (band {band})")
     print(f"\n{npass} PASS, {nfail} FAIL, {nheld} WITHHELD, of "
-          f"{len(results) - nrec} gated points; {nrec} further points RECORDED from the "
-          f"superseded contour locator and excluded from the count")
+          f"{len(results) - nrec} gated points; {nrec} further points RECORDED "
+          f"(superseded contour locator, superseded absolute energy band, and the "
+          f"compensated-reduction control) and excluded from the count")
     overall = "PASS" if nfail == 0 and nheld == 0 else ("FAIL" if nfail else "INCOMPLETE")
     print(f"OVERALL: {overall}")
 
