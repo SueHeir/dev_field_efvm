@@ -2,6 +2,16 @@
 //! solution (a pressure pulse) warrants it, then mass-conservingly transfer the
 //! field onto the regridded mesh. This is the core AMR loop p4est exists for.
 //! Integration test (own process) for `MPI_Init`.
+//!
+//! Both `#[test]`s in this binary create p4est/MPI state (`ForestGrid::new` builds
+//! a `p4est` over the process communicator; the `App` adds an `MpiCommBackend` and
+//! all-reduces the CFL `dt`), and libtest runs them concurrently. The production
+//! path only ever calls MPI from one thread per process, which is all
+//! `MPI_THREAD_SINGLE` — the level `grass_mpi`'s `mpi::initialize()` obtains —
+//! permits, so each test takes the process-wide gate in
+//! `cfd_test_harness::serialize_mpi` as its first statement. That is the same
+//! defect, and the same fix, measured for the `cfd_solver` lib tests in
+//! `examples/VERIFICATION.md`.
 
 use cfd_eos::{Eos, IdealGas};
 use cfd_state::{ConsVar, PrimVar};
@@ -24,6 +34,7 @@ fn mean_cons(vals: &[ConsVar]) -> ConsVar {
 
 #[test]
 fn regrid_follows_the_solution_and_transfers_conservatively() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     // 8×8×1 base forest over [0,1]² × thin z; per-tree extent 0.125 in x/y.
     let layout = ForestLayout {
         trees_x: 8,
@@ -123,6 +134,7 @@ fn regrid_follows_the_solution_and_transfers_conservatively() {
 
 #[test]
 fn conservative_coarsen_transfer_preserves_mass_and_momentum() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     // Start with a forest refined to level 1 on the left half, so we have fine
     // cells carrying a spatially-varying field to coarsen and average back.
     let layout = ForestLayout {
