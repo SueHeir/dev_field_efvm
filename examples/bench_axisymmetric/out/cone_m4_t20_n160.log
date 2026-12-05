@@ -1,5 +1,3 @@
-[mac-run] host=mini-1 slot=3/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
-[mac-run] synced worktree in 1s
 # Gate 2: Taylor-Maccoll cone in r-z
 # evidence tier: VALIDATION (Taylor-Maccoll ODE, integrated independently)
 # reference: Taylor & Maccoll 1933, doi:10.1098/rspa.1933.0017; Anderson, Modern
@@ -9,14 +7,12 @@
 # reference: beta = 26.4851 deg  p_w/p_inf = 4.006184  M_w = 2.8890  Cp_w = 0.268409
 # grid: 794 x 160 = 127040 cells   logical d = 0.001259   H_outer = 0.201430  shear = 0.363970
 # PASS BAND: |E_p| <= 0.02, |beta_num - beta_ref| <= 0.5 deg
-# HARD WALL CLOCK at 1500.0s, t = 0.84016 of 1.50000 (12543 steps)
 
-# t_final = 0.840158 of 1.500000   steps = 12543   wall = 1500.0s  (wall_clock)
-# density-residual reduction: 2.18 orders over 61 samples
-p_surf_num/p_inf   = 3.997729     (reference at the wall: 4.006184)
+# t_final = 1.500000 of 1.500000   steps = 22394   wall = 2790.6s  (time_reached)
+# density-residual reduction: 2.14 orders over 110 samples
+p_surf_num/p_inf   = 3.997746     (reference at the wall: 4.006184)
 E_p (matched theta) = -0.00210    band +-0.02      PASS
-beta_num = 26.4912 deg (spread 0.0046 deg)   beta_ref = 26.4851 deg   d = +0.0061 deg   band +-0.5   PASS
-L1(p)/p_inf: all = 5.454725e-2  smooth(excl. 3 cells at shock) = 4.624809e-2
-# VERDICT: WITHHELD(wall_clock)
-# wrote /tmp/rr2_cone_m4_t20_n160.json
-# host=Elizabeths-Mac-Mini rc=0
+beta_num = 26.4913 deg (spread 0.0046 deg)   beta_ref = 26.4851 deg   d = +0.0062 deg   band +-0.5   PASS
+L1(p)/p_inf: all = 5.430225e-2  smooth(excl. 3 cells at shock) = 4.601867e-2
+# VERDICT: PASS
+# wrote examples/bench_axisymmetric/out/cone_m4_t20_n160.json
