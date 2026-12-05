@@ -238,3 +238,11 @@ path = "examples/bench_verification/main.rs"
 [[bin]]
 name = "bench_local_time_stepping"
 path = "examples/bench_local_time_stepping/main.rs"
+
+[[bin]]
+name = "bench_amr_interface_order"
+path = "examples/bench_amr_interface_order/main.rs"
+# The whole benchmark is a p4est forest study, so `field_p4est` (and with it
+# `mpi_backend`) is not optional here. Without the feature `main` prints the
+# invocation and exits 2 rather than exiting 0 on a gate that never ran.
+required-features = ["mpi_backend"]
