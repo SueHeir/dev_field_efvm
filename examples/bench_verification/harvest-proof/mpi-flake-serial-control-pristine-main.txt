@@ -1,0 +1,5 @@
+PRISTINE binary: /home/suehr/scratch/fleet-tmp/cfd-plugin-efvm-verify-sink-and-diagnostics/before-src/target/debug/deps/cfd_solver-d217ac695f0cd774
+PRISTINE SERIAL RESULT runs=12 deaths=0 codes=[]
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+

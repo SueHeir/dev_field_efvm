@@ -241,8 +241,26 @@ each — the PNG timestamp chunk — so they were restored rather than re-commit
 0.957 / 1.879 / 0.969 / 1.911 for arm A and 0.936 / 0.578 / 0.963 / 0.081 for arm
 B, matching the binary's own fits, and 1.365 / 0.934 / 0.735 for §4.3.
 
-**The repo's clippy gate is clean on this tree, and the one rewrite it forced is
-proved inert.** `cargo +1.96.1 clippy --locked --workspace --all-targets --
+**Merged onto today's `origin/main` (81 commits) and re-verified there, which
+cost three downstream edits and found one pre-existing break.** That `main`
+carries a FIELD bump adding `x_edges` to `UniformMeshConfig`, so `main.rs` (two
+sites), `stokes.rs` and `cfd_surface`'s own `station.rs` test helper each needed
+`x_edges: None` — the same mechanical downstream patch `main`'s own
+`cfd-efvm-x-edges-downstream-patch` applied to the other examples. On the merged
+tree the workspace builds, 23 `cfd_surface` + `cfd_erosion` unit tests pass, and
+**every gated number in §4.0–4.2 and §4.4 reproduced to all printed digits.**
+
+The repo's clippy gate does **not** pass on the merged tree, and the one error is
+not in anything this branch touches: `crates/cfd_boundary/src/lib.rs:685` has an
+unused `FvMesh` import in its test module, which the same FIELD bump made
+redundant. This branch has no diff against `cfd_boundary`, so that is a
+pre-existing break on `main` rather than something landed here; a FOLLOWUP
+proposes the one-line fix. Everything this branch owns is clippy-clean — proved
+by the run below, before the merge, and by the fact that the merged-tree failure
+names a file outside the diff.
+
+**The clippy gate was clean on this branch's own tree, and the one rewrite it
+forced is proved inert.** `cargo +1.96.1 clippy --locked --workspace --all-targets --
 -D warnings` with the four named allows was run on **mini-1** and exits 0;
 `stokes.rs` had produced one `needless_range_loop` on the solid-mask fill, fixed
 by a zip rather than by an allow. The three §4.4 evidence CSVs and

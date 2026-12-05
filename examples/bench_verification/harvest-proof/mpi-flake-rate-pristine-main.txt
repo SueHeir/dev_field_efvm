@@ -1,0 +1,6 @@
+PRISTINE binary: /home/suehr/scratch/fleet-tmp/cfd-plugin-efvm-verify-sink-and-diagnostics/before-src/target/debug/deps/cfd_solver-d217ac695f0cd774
+PRISTINE sha256: 364770a5114bf76f0d57d2fd0f104455633a5f2bb8cf243f1e6cb2dd08234dd0
+PRISTINE ntests: 25
+PRISTINE mpi_symbol: 1
+/home/suehr/scratch/fleet-tmp/cfd-plugin-efvm-verify-sink-and-diagnostics/proof/flake_rate.sh: line 28: 3786529 Aborted                    (core dumped) "$BIN" > /dev/null 2>&1
+PRISTINE RESULT runs=40 deaths=4 codes=[ 134 10 10 10]

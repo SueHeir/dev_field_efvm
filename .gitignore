@@ -25,3 +25,7 @@ examples/bench_prandtl_meyer/results_verify/
 # cross-rank comparison are committed as evidence.
 examples/bench_verification/results/vortex_np*_rank*.csv
 verify-logs/
+
+# Scratch: the Mac driver script and its logs for a re-run. Not evidence.
+/.scratch/
+/.scratch_build.log

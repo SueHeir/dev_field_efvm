@@ -1,0 +1,211 @@
+
+── G0: the fixed predicate's truth table ───────────────────────────
+  G0   predicate          rows_failing                 0.0000e+00 <=  0.000e+00  PASS
+       undecomposed/no-wrap                     accepted=True   expected=True   PASS
+       single-rank/wrapped                      accepted=True   expected=True   PASS
+       decomposed/wrapped-on-periodic-axis      accepted=True   expected=True   PASS
+       decomposed/periodic-axis-unwrapped       accepted=False  expected=False  PASS
+       decomposed/no-wrap                       accepted=False  expected=False  PASS
+       decomposed/no-periodic-bc                accepted=True   expected=True   PASS
+
+── n = 32^3, 400 steps ────────────────────────────────────────
+  G1   n32/r1             drift_mass                   6.2100e-13 <=  2.452e-11  PASS
+  G1   n32/r1             drift_p_x                    3.2584e-14 <=  2.452e-11  PASS
+  G1   n32/r1             drift_p_y                    2.1488e-14 <=  2.452e-11  PASS
+  G1   n32/r1             drift_p_z                    3.5009e-14 <=  2.452e-11  PASS
+  G1   n32/r1             drift_energy                 7.9091e-08 <=  2.452e-11  FAIL
+  G1   n32/r2             drift_mass                   4.8397e-14 <=  2.452e-11  PASS
+  G1   n32/r2             drift_p_x                    2.3713e-14 <=  2.452e-11  PASS
+  G1   n32/r2             drift_p_y                    2.9265e-14 <=  2.452e-11  PASS
+  G1   n32/r2             drift_p_z                    4.8681e-14 <=  2.452e-11  PASS
+  G1   n32/r2             drift_energy                 1.0455e-07 <=  2.452e-11  FAIL
+  G1   n32/r4             drift_mass                   1.7564e-13 <=  2.452e-11  PASS
+  G1   n32/r4             drift_p_x                    1.5866e-14 <=  2.452e-11  PASS
+  G1   n32/r4             drift_p_y                    5.1017e-14 <=  2.452e-11  PASS
+  G1   n32/r4             drift_p_z                    1.5122e-14 <=  2.452e-11  PASS
+  G1   n32/r4             drift_energy                 1.0981e-07 <=  2.452e-11  FAIL
+  G1   n32/r8             drift_mass                   3.3896e-14 <=  2.452e-11  PASS
+  G1   n32/r8             drift_p_x                    2.5249e-14 <=  2.452e-11  PASS
+  G1   n32/r8             drift_p_y                    2.6893e-14 <=  2.452e-11  PASS
+  G1   n32/r8             drift_p_z                    3.0245e-14 <=  2.452e-11  PASS
+  G1   n32/r8             drift_energy                 1.2041e-07 <=  2.452e-11  FAIL
+  G2   n32/r1             ke_drop_rel                  1.1451e-01 >=  1.000e-02  PASS
+  G2   n32/r1             tangential_grad_frac         9.3161e-01 >=  2.500e-01  PASS
+  G2   n32/r1             neg_min_rho                 -1.2222e+00 <=  0.000e+00  PASS
+  G2   n32/r1             roundoff_over_ke_drop        2.1412e-10 <=  1.000e-03  PASS
+  G2   n32/r2             ke_drop_rel                  1.1452e-01 >=  1.000e-02  PASS
+  G2   n32/r2             tangential_grad_frac         9.3145e-01 >=  2.500e-01  PASS
+  G2   n32/r2             neg_min_rho                 -1.2222e+00 <=  0.000e+00  PASS
+  G2   n32/r2             roundoff_over_ke_drop        2.1410e-10 <=  1.000e-03  PASS
+  G2   n32/r4             ke_drop_rel                  1.1452e-01 >=  1.000e-02  PASS
+  G2   n32/r4             tangential_grad_frac         9.3155e-01 >=  2.500e-01  PASS
+  G2   n32/r4             neg_min_rho                 -1.2222e+00 <=  0.000e+00  PASS
+  G2   n32/r4             roundoff_over_ke_drop        2.1410e-10 <=  1.000e-03  PASS
+  G2   n32/r8             ke_drop_rel                  1.1452e-01 >=  1.000e-02  PASS
+  G2   n32/r8             tangential_grad_frac         9.3155e-01 >=  2.500e-01  PASS
+  G2   n32/r8             neg_min_rho                 -1.2222e+00 <=  0.000e+00  PASS
+  G2   n32/r8             roundoff_over_ke_drop        2.1409e-10 <=  1.000e-03  PASS
+  G3   n32/r1-r2          initial_mass                 5.7043e-13 <=  8.039e-13  PASS
+  G4   n32/r1-r2          final_mass                   2.9002e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r2          initial_p_x                  7.1651e-15 <=  8.039e-13  PASS
+  G4   n32/r1-r2          final_p_x                    3.4120e-16 <=  4.984e-11  PASS
+  G3   n32/r1-r2          initial_p_y                  1.3446e-14 <=  8.039e-13  PASS
+  G4   n32/r1-r2          final_p_y                    4.8776e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r2          initial_p_z                  1.4915e-14 <=  8.039e-13  PASS
+  G4   n32/r1-r2          final_p_z                    3.1073e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r2          initial_energy               1.3748e-15 <=  8.039e-13  PASS
+  G4   n32/r1-r2          final_energy                 2.5458e-08 <=  4.984e-11  FAIL
+  G4   n32/r2             wall_secs                    4.5533e+00    (diagnostic)
+  G3   n32/r1-r4          initial_mass                 7.7181e-13 <=  8.039e-13  PASS
+  G4   n32/r1-r4          final_mass                   5.4378e-16 <=  4.984e-11  PASS
+  G3   n32/r1-r4          initial_p_x                  1.8254e-14 <=  8.039e-13  PASS
+  G4   n32/r1-r4          final_p_x                    5.2886e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r4          initial_p_y                  4.0734e-14 <=  8.039e-13  PASS
+  G4   n32/r1-r4          final_p_y                    4.3503e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r4          initial_p_z                  2.0301e-14 <=  8.039e-13  PASS
+  G4   n32/r1-r4          final_p_z                    2.0716e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r4          initial_energy               3.2079e-15 <=  8.039e-13  PASS
+  G4   n32/r1-r4          final_energy                 3.0714e-08 <=  4.984e-11  FAIL
+  G4   n32/r4             wall_secs                    3.2056e+00    (diagnostic)
+  G3   n32/r1-r8          initial_mass                 6.2934e-13 <=  8.039e-13  PASS
+  G4   n32/r1-r8          final_mass                   1.8126e-16 <=  4.984e-11  PASS
+  G3   n32/r1-r8          initial_p_x                  1.8766e-15 <=  8.039e-13  PASS
+  G4   n32/r1-r8          final_p_x                    4.0944e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r8          initial_p_y                  1.0810e-14 <=  8.039e-13  PASS
+  G4   n32/r1-r8          final_p_y                    1.4501e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r8          initial_p_z                  1.4501e-15 <=  8.039e-13  PASS
+  G4   n32/r1-r8          final_p_z                    1.0358e-15 <=  4.984e-11  PASS
+  G3   n32/r1-r8          initial_energy               3.6662e-15 <=  8.039e-13  PASS
+  G4   n32/r1-r8          final_energy                 4.1315e-08 <=  4.984e-11  FAIL
+  G4   n32/r8             wall_secs                    2.2886e+00    (diagnostic)
+  G5   n32/r1             ic_vs_numpy_mass             6.1756e-13 <=  8.039e-13  PASS
+  G5   n32/r1             ic_vs_numpy_p_x              2.9002e-15 <=  8.039e-13  PASS
+  G5   n32/r1             ic_vs_numpy_p_y              1.0019e-14 <=  8.039e-13  PASS
+  G5   n32/r1             ic_vs_numpy_p_z              6.0075e-15 <=  8.039e-13  PASS
+  G5   n32/r1             ic_vs_numpy_energy           2.9787e-15 <=  8.039e-13  PASS
+  G7   n32/inviscid       drift_mass                   6.1882e-13 <=  2.452e-11  PASS
+  G7   n32/inviscid       drift_p_x                    3.1561e-14 <=  2.452e-11  PASS
+  G7   n32/inviscid       drift_p_y                    2.5179e-14 <=  2.452e-11  PASS
+  G7   n32/inviscid       drift_p_z                    3.6252e-14 <=  2.452e-11  PASS
+  G7   n32/inviscid       drift_energy                 2.7382e-14 <=  2.452e-11  PASS
+  G3   n32                deterministic_sum_bound      1.4551e-11    (diagnostic)
+
+── n = 64^3, 800 steps ────────────────────────────────────────
+  G1   n64/r1             drift_mass                   7.6619e-13 <=  9.760e-11  PASS
+  G1   n64/r1             drift_p_x                    1.6633e-13 <=  9.760e-11  PASS
+  G1   n64/r1             drift_p_y                    4.8855e-13 <=  9.760e-11  PASS
+  G1   n64/r1             drift_p_z                    8.1205e-14 <=  9.760e-11  PASS
+  G1   n64/r1             drift_energy                 3.4345e-08 <=  9.760e-11  FAIL
+  G1   n64/r2             drift_mass                   2.5224e-12 <=  9.760e-11  PASS
+  G1   n64/r2             drift_p_x                    3.6337e-14 <=  9.760e-11  PASS
+  G1   n64/r2             drift_p_y                    7.3032e-14 <=  9.760e-11  PASS
+  G1   n64/r2             drift_p_z                    4.9717e-14 <=  9.760e-11  PASS
+  G1   n64/r2             drift_energy                 4.5396e-08 <=  9.760e-11  FAIL
+  G1   n64/r4             drift_mass                   2.3419e-13 <=  9.760e-11  PASS
+  G1   n64/r4             drift_p_x                    9.3659e-14 <=  9.760e-11  PASS
+  G1   n64/r4             drift_p_y                    8.9642e-14 <=  9.760e-11  PASS
+  G1   n64/r4             drift_p_z                    9.4256e-14 <=  9.760e-11  PASS
+  G1   n64/r4             drift_energy                 4.8028e-08 <=  9.760e-11  FAIL
+  G1   n64/r8             drift_mass                   6.1611e-13 <=  9.760e-11  PASS
+  G1   n64/r8             drift_p_x                    5.3568e-14 <=  9.760e-11  PASS
+  G1   n64/r8             drift_p_y                    3.1638e-14 <=  9.760e-11  PASS
+  G1   n64/r8             drift_p_z                    2.9830e-14 <=  9.760e-11  PASS
+  G1   n64/r8             drift_energy                 5.2107e-08 <=  9.760e-11  FAIL
+  G2   n64/r1             ke_drop_rel                  1.0418e-01 >=  1.000e-02  PASS
+  G2   n64/r1             tangential_grad_frac         9.4386e-01 >=  2.500e-01  PASS
+  G2   n64/r1             neg_min_rho                 -1.2219e+00 <=  0.000e+00  PASS
+  G2   n64/r1             roundoff_over_ke_drop        9.3687e-10 <=  1.000e-03  PASS
+  G2   n64/r2             ke_drop_rel                  1.0418e-01 >=  1.000e-02  PASS
+  G2   n64/r2             tangential_grad_frac         9.4381e-01 >=  2.500e-01  PASS
+  G2   n64/r2             neg_min_rho                 -1.2219e+00 <=  0.000e+00  PASS
+  G2   n64/r2             roundoff_over_ke_drop        9.3684e-10 <=  1.000e-03  PASS
+  G2   n64/r4             ke_drop_rel                  1.0418e-01 >=  1.000e-02  PASS
+  G2   n64/r4             tangential_grad_frac         9.4377e-01 >=  2.500e-01  PASS
+  G2   n64/r4             neg_min_rho                 -1.2219e+00 <=  0.000e+00  PASS
+  G2   n64/r4             roundoff_over_ke_drop        9.3683e-10 <=  1.000e-03  PASS
+  G2   n64/r8             ke_drop_rel                  1.0419e-01 >=  1.000e-02  PASS
+  G2   n64/r8             tangential_grad_frac         9.4376e-01 >=  2.500e-01  PASS
+  G2   n64/r8             neg_min_rho                 -1.2219e+00 <=  0.000e+00  PASS
+  G2   n64/r8             roundoff_over_ke_drop        9.3682e-10 <=  1.000e-03  PASS
+  G3   n64/r1-r2          initial_mass                 3.2228e-12 <=  2.274e-12  FAIL
+  G4   n64/r1-r2          final_mass                   2.2839e-14 <=  1.975e-10  PASS
+  G3   n64/r1-r2          initial_p_x                  1.3563e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r2          final_p_x                    2.9002e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r2          initial_p_y                  4.8657e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r2          final_p_y                    2.2015e-14 <=  1.975e-10  PASS
+  G3   n64/r1-r2          initial_p_z                  1.8023e-14 <=  2.274e-12  PASS
+  G4   n64/r1-r2          final_p_z                    3.9360e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r2          initial_energy               6.3470e-14 <=  2.274e-12  PASS
+  G4   n64/r1-r2          final_energy                 1.1052e-08 <=  1.975e-10  FAIL
+  G4   n64/r2             wall_secs                    9.3943e+01    (diagnostic)
+  G3   n64/r1-r4          initial_mass                 9.4111e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r4          final_mass                   8.3380e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r4          initial_p_x                  1.8646e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r4          final_p_x                    9.0417e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r4          initial_p_y                  3.7584e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r4          final_p_y                    2.5179e-14 <=  1.975e-10  PASS
+  G3   n64/r1-r4          initial_p_z                  2.9002e-14 <=  2.274e-12  PASS
+  G4   n64/r1-r4          final_p_z                    2.0716e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r4          initial_energy               7.2636e-14 <=  2.274e-12  PASS
+  G4   n64/r1-r4          final_energy                 1.3683e-08 <=  1.975e-10  FAIL
+  G4   n64/r4             wall_secs                    5.6666e+01    (diagnostic)
+  G3   n64/r1-r8          initial_mass                 1.3540e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r8          final_mass                   1.3776e-14 <=  1.975e-10  PASS
+  G3   n64/r1-r8          initial_p_x                  1.5746e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r8          final_p_x                    7.6769e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r8          initial_p_y                  4.4913e-13 <=  2.274e-12  PASS
+  G4   n64/r1-r8          final_p_y                    2.3333e-14 <=  1.975e-10  PASS
+  G3   n64/r1-r8          initial_p_z                  3.4595e-14 <=  2.274e-12  PASS
+  G4   n64/r1-r8          final_p_z                    4.5574e-15 <=  1.975e-10  PASS
+  G3   n64/r1-r8          initial_energy               7.4469e-14 <=  2.274e-12  PASS
+  G4   n64/r1-r8          final_energy                 1.7762e-08 <=  1.975e-10  FAIL
+  G4   n64/r8             wall_secs                    4.0052e+01    (diagnostic)
+  G5   n64/r1             ic_vs_numpy_mass             7.5296e-13 <=  2.274e-12  PASS
+  G5   n64/r1             ic_vs_numpy_p_x              1.5183e-13 <=  2.274e-12  PASS
+  G5   n64/r1             ic_vs_numpy_p_y              4.1749e-13 <=  2.274e-12  PASS
+  G5   n64/r1             ic_vs_numpy_p_z              6.1525e-14 <=  2.274e-12  PASS
+  G5   n64/r1             ic_vs_numpy_energy           7.2177e-14 <=  2.274e-12  PASS
+  G7   n64/inviscid       drift_mass                   7.6782e-13 <=  9.760e-11  PASS
+  G7   n64/inviscid       drift_p_x                    1.7520e-13 <=  9.760e-11  PASS
+  G7   n64/inviscid       drift_p_y                    4.8789e-13 <=  9.760e-11  PASS
+  G7   n64/inviscid       drift_p_z                    8.1619e-14 <=  9.760e-11  PASS
+  G7   n64/inviscid       drift_energy                 8.4207e-14 <=  9.760e-11  PASS
+  G3   n64                deterministic_sum_bound      1.1641e-10    (diagnostic)
+
+── G8: energy drift against integration time (diagnostic + inviscid gate) ──
+  G8   n16/s10/visc       drift_energy                 2.0167e-11    (diagnostic)
+  G8   n16/s10/visc       ke_drop_rel                  6.7878e-03    (diagnostic)
+  G8   n16/s10/inv        drift_energy                 3.2079e-15 <=  1.490e-12  PASS
+  G8   n16/s40/visc       drift_energy                 1.3079e-09    (diagnostic)
+  G8   n16/s40/visc       ke_drop_rel                  2.7017e-02    (diagnostic)
+  G8   n16/s40/inv        drift_energy                 4.5827e-15 <=  2.838e-12  PASS
+  G8   n16/s160/visc      drift_energy                 8.8682e-08    (diagnostic)
+  G8   n16/s160/visc      ke_drop_rel                  1.0012e-01    (diagnostic)
+  G8   n16/s160/inv       drift_energy                 1.0769e-14 <=  5.535e-12  PASS
+  G8   n16/s640/visc      drift_energy                 6.5956e-07    (diagnostic)
+  G8   n16/s640/visc      ke_drop_rel                  3.0837e-01    (diagnostic)
+  G8   n16/s640/inv       drift_energy                 4.0557e-14 <=  1.093e-11  PASS
+
+── G9: the seam-face reproducer (diagnostic) ──────────────────────
+  G9   seam/axis0         rel_d_energy_flux            7.2354e-02    (diagnostic)
+  G9   seam/axis0         abs_d_stress_Pa              7.1672e+00    (diagnostic)
+  G9   seam/axis1         rel_d_energy_flux            3.5155e-02    (diagnostic)
+  G9   seam/axis1         abs_d_stress_Pa              7.3881e+00    (diagnostic)
+  G9   seam/axis2         rel_d_energy_flux            1.1710e-01    (diagnostic)
+  G9   seam/axis2         abs_d_stress_Pa              1.0173e+01    (diagnostic)
+
+── G6: negative control (axis z zero-gradient, not periodic) ───────
+  G6   leaky_n32          drift_mass                   1.9227e-06    (diagnostic)
+  G6   leaky_n32          drift_p_x                    1.9647e-05    (diagnostic)
+  G6   leaky_n32          drift_p_y                    9.8348e-06    (diagnostic)
+  G6   leaky_n32          drift_p_z                    3.7572e-04    (diagnostic)
+  G6   leaky_n32          drift_energy                 9.7139e-06    (diagnostic)
+  G6   leaky_n32          worst_row_over_band          1.5324e+07 >=  1.000e+03  PASS
+[plots] wrote /home/suehr/projects/worktrees/fleet-cfd-efvm-viscous-periodic-shear-unblock/examples/bench_viscous_periodic_shear/plots/drift_vs_step_n32.png
+[plots] wrote /home/suehr/projects/worktrees/fleet-cfd-efvm-viscous-periodic-shear-unblock/examples/bench_viscous_periodic_shear/plots/drift_vs_step_n64.png
+[plots] wrote /home/suehr/projects/worktrees/fleet-cfd-efvm-viscous-periodic-shear-unblock/examples/bench_viscous_periodic_shear/plots/drift_vs_ranks.png
+[plots] wrote /home/suehr/projects/worktrees/fleet-cfd-efvm-viscous-periodic-shear-unblock/examples/bench_viscous_periodic_shear/plots/ke_decay.png
+[plots] wrote /home/suehr/projects/worktrees/fleet-cfd-efvm-viscous-periodic-shear-unblock/examples/bench_viscous_periodic_shear/plots/energy_drift_vs_steps.png
+
+bench_viscous_periodic_shear: FAIL  (15 failing check(s), 0 withheld)
+wrote /home/suehr/projects/worktrees/fleet-cfd-efvm-viscous-periodic-shear-unblock/examples/bench_viscous_periodic_shear/out/gates.csv

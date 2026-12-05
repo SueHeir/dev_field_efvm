@@ -4,9 +4,16 @@
 //! is the dev_field_efvm analog of DIRT's material/constitutive layer (`MaterialTable`):
 //! the physics of "given state, what are pressure / temperature / sound speed /
 //! transport coefficients", swappable behind the [`Eos`] trait.
+//!
+//! [`gasdynamics`] sits in the same layer: the exact closed-form normal-shock,
+//! Rankine-Hugoniot and Rayleigh-pitot relations, which are algebra in
+//! `(M, gamma)` and are what the hypersonic benchmarks build their analytic
+//! reference states and normalisations from.
 
 use cfd_state::{ConsVar, PrimVar};
 use std::sync::Arc;
+
+pub mod gasdynamics;
 
 /// The active equation of state as a GRASS resource (`Res<EosResource>`). Lives
 /// here, with the EOS, so both the solver and the boundary conditions can read it

@@ -132,6 +132,7 @@ dependencies = [
  "cfd_eos",
  "cfd_solver",
  "cfd_state",
+ "cfd_test_harness",
  "field_core",
  "grass_app",
  "grass_scheduler",
@@ -204,6 +205,10 @@ name = "cfd_test_harness"
 version = "0.1.0"
 
 [[package]]
+name = "cfd_verify"
+version = "0.1.0"
+
+[[package]]
 name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -250,6 +255,7 @@ dependencies = [
  "cfd_state",
  "cfd_steady",
  "cfd_surface",
+ "cfd_verify",
  "field_amr",
  "field_core",
  "field_p4est",
@@ -283,7 +289,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 [[package]]
 name = "field_amr"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
 dependencies = [
  "field_core",
 ]
@@ -291,7 +297,7 @@ dependencies = [
 [[package]]
 name = "field_core"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
 dependencies = [
  "field_derive",
  "grass_app",
@@ -304,7 +310,7 @@ dependencies = [
 [[package]]
 name = "field_derive"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -314,7 +320,7 @@ dependencies = [
 [[package]]
 name = "field_p4est"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#8732e02700c28f08726afb97837d4bda30514e2a"
+source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
 dependencies = [
  "cc",
  "field_core",

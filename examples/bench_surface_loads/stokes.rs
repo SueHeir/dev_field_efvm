@@ -442,6 +442,7 @@ fn mesh_with_field(s: &StokesSphere, n: usize) -> (UniformMesh, CfdState, SolidM
         ng: 2,
         bounds_lo: [-0.5 * l, -0.5 * l, -0.5 * l],
         bounds_hi: [0.5 * l, 0.5 * l, 0.5 * l],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     });
