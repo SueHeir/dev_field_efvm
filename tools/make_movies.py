@@ -152,7 +152,12 @@ RENDERS: list[dict] = [
         field="schlieren",
         labels="HLLC,Rusanov",
         title="Mach 20 cylinder bow shock, 40 cells/D — numerical schlieren",
-        flags=["--fps", "20", "--max-frames", "200", "--gif-stride", "3", "--gif-width", "720"],
+        flags=[
+            "--fps", "20", "--max-frames", "200",
+            # The GIF is the README-embeddable copy and has to stay under the
+            # 5 MB commit budget; the MP4 beside it keeps every frame.
+            "--gif-stride", "4", "--gif-width", "560", "--gif-colors", "64",
+        ],
     ),
     dict(
         out="examples/bench_carbuncle/movies/carbuncle_m20_pressure_hllc_vs_rusanov",
@@ -163,7 +168,10 @@ RENDERS: list[dict] = [
         field="pressure",
         labels="HLLC,Rusanov",
         title="Mach 20 cylinder bow shock, 40 cells/D — pressure",
-        flags=["--fps", "20", "--max-frames", "200", "--gif-stride", "3", "--gif-width", "720"],
+        flags=[
+            "--fps", "20", "--max-frames", "200",
+            "--gif-stride", "4", "--gif-width", "560", "--gif-colors", "64",
+        ],
     ),
 ]
 

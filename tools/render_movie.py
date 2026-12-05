@@ -212,7 +212,10 @@ CMAPS = {
     "temperature": "inferno",
     "mach": "turbo",
     "speed": "viridis",
-    "schlieren": "gray_r",
+    # Not `gray_r`: the stored shading S = exp(-k|grad rho|/max) is *low* where
+    # the gradient is strong, so plain `gray` puts the shock dark on a light
+    # field — the way a real schlieren photograph reads.
+    "schlieren": "gray",
 }
 
 
@@ -265,8 +268,9 @@ def build_figure(args, movies, labels, field, is_1d):
 
     n = len(movies)
     if is_1d:
+        height = 4.2
         fig, axes = plt.subplots(
-            1, n, figsize=(6.4 * n, 4.0), dpi=args.dpi, squeeze=False, layout="constrained"
+            1, n, figsize=(6.4 * n, height), dpi=args.dpi, squeeze=False, layout="constrained"
         )
     else:
         # Aspect from the first movie's extent, so the picture is to scale.
@@ -274,14 +278,22 @@ def build_figure(args, movies, labels, field, is_1d):
         w = mv.bounds_hi[0] - mv.bounds_lo[0]
         h = mv.bounds_hi[1] - mv.bounds_lo[1]
         ar = max(h / w, 1e-3)
+        height = 5.6 * ar + 1.1
         fig, axes = plt.subplots(
             1,
             n,
-            figsize=(5.6 * n, 5.6 * ar + 1.5),
+            figsize=(5.6 * n, height),
             dpi=args.dpi,
             squeeze=False,
             layout="constrained",
         )
+    # Constrained layout accounts for neither the bare `fig.text` provenance
+    # line nor the two-line `suptitle`, so reserve a strip for each. Its `rect`
+    # is (left, bottom, WIDTH, HEIGHT) — not (…, right, top); getting that wrong
+    # pushes the axes straight through the title.
+    foot = 0.30 / height
+    head = 0.50 / height
+    fig.get_layout_engine().set(rect=(0.0, foot, 1.0, 1.0 - foot - head))
     return fig, [axes[0][i] for i in range(n)]
 
 
@@ -377,7 +389,7 @@ def render(args) -> int:
     plate = fig.suptitle("", fontsize=13)
     foot = fig.text(
         0.01,
-        0.005,
+        0.012,
         "",
         fontsize=7.5,
         color="#444444",

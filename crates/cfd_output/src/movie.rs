@@ -197,10 +197,9 @@ fn sample<M: StructuredMesh>(
     state: &CfdState,
     eos: &dyn Eos,
     solid: Option<&SolidMask>,
-    i: usize,
-    j: usize,
-    k: usize,
+    ijk: [usize; 3],
 ) -> f64 {
+    let [i, j, k] = ijk;
     let c = mesh.idx(i, j, k);
     let u: &ConsVar = &state.u[c];
     let blocked = solid.map(|m| m.solid[c]).unwrap_or(false);
@@ -485,7 +484,7 @@ impl MovieRecorder {
             for k in 0..nk {
                 for j in 0..nj {
                     for i in 0..ni {
-                        let v = sample(f, mesh, state, eos, solid, i, j, k) as f32;
+                        let v = sample(f, mesh, state, eos, solid, [i, j, k]) as f32;
                         buf.extend_from_slice(&v.to_le_bytes());
                     }
                 }
@@ -937,16 +936,18 @@ mod tests {
     fn every_dt_fires_on_physical_time() {
         let dir = std::env::temp_dir().join(format!("cfdmovie-dt-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let dt = 1e-3;
+        // The CFL step on this mesh is ~4.6e-5, so 2e-4 is several steps per
+        // frame: enough frames to be a cadence, far fewer than one per step.
+        let dt = 2e-4;
         let mut app = app_with(&dir, Some(MovieConfig::new("dt.cfdmovie").every_dt(dt)));
         for _ in 0..90 {
-            app.run();
+            app.run(); // 30 completed steps
         }
         app.run_cleanup();
         let m = MovieFile::read(dir.join("dt.cfdmovie")).unwrap();
         let times: Vec<f64> = m.frames.iter().map(|f| f.1).collect();
-        assert!(times.len() >= 3, "times {times:?}");
-        assert!(times.len() < 30, "every_dt recorded every step: {times:?}");
+        assert!(times.len() >= 4, "times {times:?}");
+        assert!(times.len() < 20, "every_dt recorded (nearly) every step: {times:?}");
         // Each frame lands in a later dt-interval than the one before it: the
         // cadence is "one frame per dt of physical time", not "one per step
         // until it has caught up".
@@ -970,7 +971,9 @@ mod tests {
             .with_fields(vec![MovieField::Density, MovieField::Solid])
             .with_meta(MovieMeta::new("a title").with("flux", "hllc"));
         let mut app = app_with(&dir, Some(cfg));
-        app.run();
+        for _ in 0..3 {
+            app.run(); // SSP-RK3: three substages make one completed step
+        }
         app.run_cleanup();
         let m = MovieFile::read(dir.join("hdr.cfdmovie")).unwrap();
         assert_eq!(m.field_names, vec!["density", "solid"]);
@@ -1036,7 +1039,8 @@ mod tests {
         assert_eq!(cut.frames.len(), 1, "a partial frame is dropped, not decoded");
         assert!(MovieFile::parse(b"not a movie at all").is_err());
         let mut bad = whole.clone();
-        let hdr = whole.len() - 2 * (4 + 8 + 8 + 4 * 8 * 6 * 1 * 4);
+        let frame_bytes = 4 + 8 + 8 + 4 * (8 * 6) * 4; // sentinel+step+time + 4 fields
+        let hdr = whole.len() - 2 * frame_bytes;
         bad[hdr] ^= 0xFF; // corrupt the first frame's sentinel
         assert!(MovieFile::parse(&bad).is_err(), "a bad sentinel is an error");
         let _ = std::fs::remove_dir_all(&dir);
