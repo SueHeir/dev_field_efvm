@@ -308,6 +308,41 @@ pub fn jarr(v: &[f64]) -> String {
     format!("[{}]", body.join(", "))
 }
 
+/// The target triple this binary was compiled for, assembled from the `cfg`
+/// the compiler itself set.
+///
+/// Cargo exposes `TARGET` only to build scripts, and this example has none, so
+/// the triple is composed rather than read. Every component comes from a
+/// compile-time `cfg` of the *target*, not from anything the process observes
+/// at run time, so it cannot disagree with the binary that prints it.
+///
+/// Why a record needs this and not only `arch`: a record audit has to rebuild
+/// on the architecture the record declares (round-off differs across targets by
+/// far more than a sane threshold absorbs), and `arch` = `"aarch64"` alone does
+/// not distinguish `aarch64-apple-darwin` from `aarch64-unknown-linux-gnu`.
+pub fn target_triple() -> String {
+    let arch = std::env::consts::ARCH;
+    let vendor = if cfg!(target_vendor = "apple") {
+        "apple"
+    } else if cfg!(target_vendor = "pc") {
+        "pc"
+    } else {
+        "unknown"
+    };
+    // rustc spells the macOS target OS `darwin`, not `macos`.
+    let os = if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS };
+    let env = if cfg!(target_env = "gnu") {
+        "-gnu"
+    } else if cfg!(target_env = "musl") {
+        "-musl"
+    } else if cfg!(target_env = "msvc") {
+        "-msvc"
+    } else {
+        ""
+    };
+    format!("{arch}-{vendor}-{os}{env}")
+}
+
 /// Host / target / timestamp provenance block, so no number in this benchmark
 /// is reportable without the machine it came from. `MAC_RUN_HOST` is set by
 /// `~/projects/fleet/bin/mac-run` on the Mac minis.
@@ -317,9 +352,10 @@ pub fn provenance() -> String {
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "unknown".into());
     format!(
-        "\"host\": {:?}, \"arch\": {:?}, \"os\": {:?}, \"profile\": {:?}",
+        "\"host\": {:?}, \"arch\": {:?}, \"target\": {:?}, \"os\": {:?}, \"profile\": {:?}",
         host,
         std::env::consts::ARCH,
+        target_triple(),
         std::env::consts::OS,
         if cfg!(debug_assertions) { "debug" } else { "release" }
     )

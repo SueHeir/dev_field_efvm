@@ -195,8 +195,16 @@ def run_local() -> int:
     return bad
 
 
-def dispatch() -> int:
-    hosts = ["mini-1", "mini-2"]
+def dispatch(hosts: list[str] | None = None) -> int:
+    """Dispatch the case set to `hosts`, one `mac-run` job each.
+
+    `hosts = ["mini-1"]` puts **every** case on one Mac, which is what a record
+    set wants: one host, one toolchain, one target triple for all 11 rows, so a
+    later audit has a single architecture to rebuild on and no cross-host
+    round-off to explain away. Splitting across both Macs is faster and is what
+    `--run` does by default; `--run --host mini-1` is the single-host form.
+    """
+    hosts = hosts or ["mini-1", "mini-2"]
     buckets = split_cases(all_cases(), len(hosts))
     procs = []
     JSON_DIR.mkdir(parents=True, exist_ok=True)
@@ -699,6 +707,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true",
                     help="dispatch every case to the Mac minis, then re-check")
+    ap.add_argument("--host", action="append", metavar="MINI",
+                    help="with --run: send every case to this one Mac (repeat "
+                         "to use several). One host for the whole ladder means "
+                         "one target triple across every committed row.")
     ap.add_argument("--run-local", action="store_true",
                     help="run every case here with cargo, sequentially, then re-check")
     ap.add_argument("--no-plots", action="store_true")
@@ -706,8 +718,10 @@ def main() -> int:
 
     if args.run and args.run_local:
         raise SystemExit("pick one of --run (Macs) or --run-local")
+    if args.host and not args.run:
+        raise SystemExit("--host only applies to --run")
     if args.run:
-        bad = dispatch()
+        bad = dispatch(args.host)
         write_provenance()
         if bad:
             print(f"[dispatch] {bad} host job(s) reported failure; "
@@ -737,8 +751,13 @@ def main() -> int:
                     [*space.get("runs", {}).values(),
                      *time_.get("runs", {}).values(),
                      *( [thick["run"]] if thick else [] )]})
+    targets = sorted({d.get("target", "unrecorded") for d in
+                      [*space.get("runs", {}).values(),
+                       *time_.get("runs", {}).values(),
+                       *( [thick["run"]] if thick else [] )]})
     if hosts:
-        print(f"hosts: {', '.join(hosts)}   arch: {', '.join(archs)}")
+        print(f"hosts: {', '.join(hosts)}   arch: {', '.join(archs)}   "
+              f"target: {', '.join(targets)}")
     for line in rep.lines:
         print(line)
     print("-" * 78)
