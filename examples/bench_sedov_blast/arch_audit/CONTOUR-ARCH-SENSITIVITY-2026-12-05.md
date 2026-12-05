@@ -204,6 +204,37 @@ The `4.03e-05` in the followup is the *relative* difference of
 `snapshots[3]/contours[0]/rays[7]` in `hllc_n200`, reproduced here to three
 figures, so this is the same discrepancy the audit saw and not a different one.
 
+### Re-proved on the two named hosts, at the rebased base
+
+The table above was taken at base `f6f0253`, and its post-fix arm64 leg ran on
+`mini-1` because `mini-2` was busy. Both legs were therefore re-run, after this
+branch was rebased onto `main` at `961035e`, on **`elizabeth-hpc` (x86_64,
+glibc)** and **`mini-2` (arm64, Apple libm)** — the two hosts the goal names —
+with before and after differing in the binning rule *alone*: the "before" leg
+is this same tree with
+[`legacy_atan2_binning.patch`](legacy_atan2_binning.patch) applied, which
+restores `floor(atan2(y, x) / TAU * 64)` and touches nothing else.
+
+| case | differing, before | worst contour, before | worst front, before | differing, after | worst, after |
+|---|---:|---|---|---:|---:|
+| `hllc_n100`  | 0 | `0` | `0` | **0** | **`0`** |
+| `hllc_n200`  | 9 | `3.081e-05` (rel `4.032e-05`) | `4.471e-05` (rel `6.222e-05`) | **0** | **`0`** |
+| `ugen_n200`  | 9 | `3.081e-05` (rel `4.032e-05`) | `4.471e-05` (rel `6.222e-05`) | **0** | **`0`** |
+| `rdep2_n200` | 9 | `7.959e-05` (rel `1.038e-04`) | `5.645e-05` (rel `7.830e-05`) | **0** | **`0`** |
+
+Identical to the `f6f0253` measurement in every figure, which is itself worth
+recording: twenty commits of `main` landed in between and moved none of it. The
+raw `(sector, shell)` accumulators tell the same story — **112** of them differ
+before the fix in each `n = 200` case, worst `2.076e-01` relative on
+`snap3/sector7/shell64/mass`, and **zero** after. Records, comparator logs and
+the host/job attribution are under
+[`revalidation_2026-12-05/`](revalidation_2026-12-05/README.md).
+
+The binning unit tests pass on both targets at this base — six of six, on
+`elizabeth-hpc` (`qsub` job `8492`) and on `mini-2` — and
+`cargo test --release --workspace` is green at this base on `mini-1`: 290
+passed, 0 failed.
+
 ## What the fix costs the committed record set
 
 `out/` was binned with `atan2` and is left exactly as the fourth production
@@ -214,18 +245,22 @@ rather than asserted: all thirteen cases are re-run under
 quantity's move. The headline is that `steps`, `bin_rho`, `bin_p`, `l1_rho`,
 `l1_p` and `energy_drift` are bit-identical in all but one case, the largest
 move in any gated quantity anywhere is `1.45e-05` against a band of `0.072`,
-and G3's gated asymmetry does not move at all in nine of the thirteen cases. No
+and G3's gated asymmetry does not move at all in eight of the thirteen cases. No
 gate verdict changes. A post-fix gate *ledger* is not claimed: `sweep.py` reads
 `out/`, and moving these files into it is the restamp goal's work.
 
 ## Where this is weak
 
-* The post-fix arm64 leg ran on **`mini-1`**, not `mini-2`, because `mini-2` was
-  occupied with the `hllc_n800` production case and concurrent `mac-run` jobs on
-  one host share a remote directory. Both minis are Apple M6/arm64 and the
-  solver was already measured bit-identical across *architectures*, so this
-  weakens the comparison less than it would if any value still differed — but
-  the literal "same two hosts, before and after" holds for the x86_64 leg only.
+* The `f6f0253` post-fix arm64 leg in `arm64_after/` ran on **`mini-1`**, not
+  `mini-2`, because `mini-2` was occupied with the `hllc_n800` production case
+  and concurrent `mac-run` jobs on one host share a remote directory. That is
+  why the before/after pair was re-run on `mini-2` at the rebased base (section
+  above); the two measurements agree in every figure, so this is now a note on
+  the older leg rather than a gap in the proof.
+* The x86_64 records carry `"host": "unknown"` — the binary reads `MAC_RUN_HOST`
+  on the Macs but no hostname on Linux. The x86_64 legs' attribution to
+  `elizabeth-hpc` rests on the `qsub` job ids recorded alongside them, not on
+  the record itself.
 * The two architectures tested are x86_64/glibc and arm64/Apple libm. The claim
   that the new binning is target-independent rests on IEEE-754 semantics for
   division and comparison, not on a measurement across more targets; what is

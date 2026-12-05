@@ -1,0 +1,143 @@
+leg A: examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/before_x86_64
+leg B: examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/before_arm64
+cases: hllc_n100, hllc_n200, rdep2_n200, ugen_n200
+
+========================================================================
+case hllc_n100: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### hllc_n100: committed record fields
+compared values: 2521
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### hllc_n100: raw (sector, shell) accumulators
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+========================================================================
+case hllc_n200: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### hllc_n200: committed record fields
+compared values: 2521
+differing values: 9
+family                      differ    worst abs    worst rel  worst path
+contour (root-find)              2    3.081e-05    4.032e-05  /snapshots[3]/contours[0]/rays[7]
+front_mw (first moment)          7    4.471e-05    6.222e-05  /snapshots[3]/front_mw/rays[7]
+
+worst 12 individual differences:
+  4.470826e-05 rel 6.222e-05  /snapshots[3]/front_mw/rays[7]   0.7185443970389 vs 0.7184996887796
+  4.456979e-05 rel 6.203e-05  /snapshots[3]/front_mw/rays[8]   0.7185015713546 vs 0.7185461411493
+  3.081432e-05 rel 4.032e-05  /snapshots[3]/contours[0]/rays[7]   0.7642313692203 vs 0.7642005548985
+  3.081432e-05 rel 4.032e-05  /snapshots[3]/contours[0]/rays[8]   0.7642005548985 vs 0.7642313692203
+  2.598960e-06 rel 1.286e-04  /snapshots[3]/front_mw/asymmetry   0.02021152574386 vs 0.02021412470383
+  1.882575e-06 rel 2.620e-06  /snapshots[3]/front_mw/r_min   0.7185015713546 vs 0.7184996887796
+  3.016085e-09 rel 3.069e-07  /snapshots[3]/front_mw/rel_error   0.009828238016891 vs 0.009828235000806
+  2.163510e-09 rel 3.069e-07  /snapshots[3]/front_mw/abs_error   0.007050029483374 vs 0.007050027319864
+  2.163500e-09 rel 2.987e-09  /snapshots[3]/front_mw/r_mean   0.7243738744348 vs 0.7243738722713
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### hllc_n200: raw (sector, shell) accumulators
+differing values: 112
+family                      differ    worst abs    worst rel  worst path
+field / scalar                 112    2.308e-06    2.076e-01  snap3/sector7/shell64/mass
+
+worst 12 individual differences:
+  2.307938e-06 rel 2.076e-01  snap3/sector7/shell64/mass   1.1115538258269429e-05 vs 8.807599896156194e-06
+  2.307938e-06 rel 2.076e-01  snap3/sector8/shell64/mass   8.807599896156224e-06 vs 1.111553825826946e-05
+  1.733983e-06 rel 1.090e-01  snap3/sector7/shell65/mass   1.590876746977469e-05 vs 1.4174784260576308e-05
+  1.733983e-06 rel 1.090e-01  snap3/sector8/shell65/mass   1.4174784260576372e-05 vs 1.5908767469774754e-05
+  1.728000e-06 rel 1.111e-01  snap0/sector7/shell65/mass   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.111e-01  snap0/sector7/shell65/volume   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector7/shell70/mass   1.7280000000000018e-05 vs 1.5551999999999983e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector7/shell70/volume   1.7280000000000018e-05 vs 1.5551999999999983e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector8/shell70/mass   1.5551999999999983e-05 vs 1.7280000000000018e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector8/shell70/volume   1.5551999999999983e-05 vs 1.7280000000000018e-05
+  1.728000e-06 rel 1.111e-01  snap1/sector7/shell65/mass   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.111e-01  snap1/sector7/shell65/volume   1.5551999999999983e-05 vs 1.3823999999999948e-05
+
+========================================================================
+case rdep2_n200: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### rdep2_n200: committed record fields
+compared values: 2521
+differing values: 9
+family                      differ    worst abs    worst rel  worst path
+contour (root-find)              2    7.959e-05    1.038e-04  /snapshots[3]/contours[0]/rays[7]
+front_mw (first moment)          7    5.645e-05    7.830e-05  /snapshots[3]/front_mw/rays[7]
+
+worst 12 individual differences:
+  7.958856e-05 rel 1.038e-04  /snapshots[3]/contours[0]/rays[7]   0.7666975267428 vs 0.7666179381827
+  7.958856e-05 rel 1.038e-04  /snapshots[3]/contours[0]/rays[8]   0.7666179381827 vs 0.7666975267428
+  5.644648e-05 rel 7.830e-05  /snapshots[3]/front_mw/rays[7]   0.7208601380983 vs 0.7208036916206
+  5.632945e-05 rel 7.814e-05  /snapshots[3]/front_mw/rays[8]   0.7207852756811 vs 0.720841605136
+  2.540671e-05 rel 1.904e-03  /snapshots[3]/front_mw/asymmetry   0.01334347021464 vs 0.01331806350636
+  1.841594e-05 rel 2.555e-05  /snapshots[3]/front_mw/r_min   0.7207852756811 vs 0.7208036916206
+  2.549030e-09 rel 2.431e-07  /snapshots[3]/front_mw/rel_error   0.0104844566431 vs 0.01048445409407
+  1.828500e-09 rel 2.523e-09  /snapshots[3]/front_mw/r_mean   0.7248445957029 vs 0.7248445938744
+  1.828482e-09 rel 2.431e-07  /snapshots[3]/front_mw/abs_error   0.007520750751458 vs 0.007520748922976
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### rdep2_n200: raw (sector, shell) accumulators
+differing values: 112
+family                      differ    worst abs    worst rel  worst path
+field / scalar                 112    2.584e-06    2.090e-01  snap3/sector7/shell64/mass
+
+worst 12 individual differences:
+  2.584475e-06 rel 2.090e-01  snap3/sector7/shell64/mass   1.2365652772078615e-05 vs 9.78117749728497e-06
+  2.584475e-06 rel 2.090e-01  snap3/sector8/shell64/mass   9.781177497285014e-06 vs 1.2365652772078659e-05
+  1.743916e-06 rel 1.073e-01  snap3/sector7/shell65/mass   1.6259937729597194e-05 vs 1.4516021590192278e-05
+  1.743916e-06 rel 1.073e-01  snap3/sector8/shell65/mass   1.4516021590192348e-05 vs 1.625993772959726e-05
+  1.728000e-06 rel 1.111e-01  snap0/sector7/shell65/mass   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.111e-01  snap0/sector7/shell65/volume   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector7/shell70/mass   1.7280000000000018e-05 vs 1.5551999999999983e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector7/shell70/volume   1.7280000000000018e-05 vs 1.5551999999999983e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector8/shell70/mass   1.5551999999999983e-05 vs 1.7280000000000018e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector8/shell70/volume   1.5551999999999983e-05 vs 1.7280000000000018e-05
+  1.728000e-06 rel 1.111e-01  snap1/sector7/shell65/mass   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.111e-01  snap1/sector7/shell65/volume   1.5551999999999983e-05 vs 1.3823999999999948e-05
+
+========================================================================
+case ugen_n200: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### ugen_n200: committed record fields
+compared values: 2521
+differing values: 9
+family                      differ    worst abs    worst rel  worst path
+contour (root-find)              2    3.081e-05    4.032e-05  /snapshots[3]/contours[0]/rays[7]
+front_mw (first moment)          7    4.471e-05    6.222e-05  /snapshots[3]/front_mw/rays[7]
+
+worst 12 individual differences:
+  4.470826e-05 rel 6.222e-05  /snapshots[3]/front_mw/rays[7]   0.7185443970389 vs 0.7184996887796
+  4.456979e-05 rel 6.203e-05  /snapshots[3]/front_mw/rays[8]   0.7185015713546 vs 0.7185461411493
+  3.081432e-05 rel 4.032e-05  /snapshots[3]/contours[0]/rays[7]   0.7642313692203 vs 0.7642005548985
+  3.081432e-05 rel 4.032e-05  /snapshots[3]/contours[0]/rays[8]   0.7642005548985 vs 0.7642313692203
+  2.598960e-06 rel 1.286e-04  /snapshots[3]/front_mw/asymmetry   0.02021152574386 vs 0.02021412470383
+  1.882575e-06 rel 2.620e-06  /snapshots[3]/front_mw/r_min   0.7185015713546 vs 0.7184996887796
+  3.016085e-09 rel 3.069e-07  /snapshots[3]/front_mw/rel_error   0.009828238016892 vs 0.009828235000807
+  2.163510e-09 rel 3.069e-07  /snapshots[3]/front_mw/abs_error   0.007050029483374 vs 0.007050027319864
+  2.163500e-09 rel 2.987e-09  /snapshots[3]/front_mw/r_mean   0.7243738744348 vs 0.7243738722713
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### ugen_n200: raw (sector, shell) accumulators
+differing values: 112
+family                      differ    worst abs    worst rel  worst path
+field / scalar                 112    2.308e-06    2.076e-01  snap3/sector7/shell64/mass
+
+worst 12 individual differences:
+  2.307938e-06 rel 2.076e-01  snap3/sector7/shell64/mass   1.1115538258269483e-05 vs 8.807599896156234e-06
+  2.307938e-06 rel 2.076e-01  snap3/sector8/shell64/mass   8.807599896156277e-06 vs 1.1115538258269524e-05
+  1.733983e-06 rel 1.090e-01  snap3/sector7/shell65/mass   1.59087674697747e-05 vs 1.4174784260576318e-05
+  1.733983e-06 rel 1.090e-01  snap3/sector8/shell65/mass   1.4174784260576386e-05 vs 1.5908767469774768e-05
+  1.728000e-06 rel 1.111e-01  snap0/sector7/shell65/mass   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.111e-01  snap0/sector7/shell65/volume   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector7/shell70/mass   1.7280000000000018e-05 vs 1.5551999999999983e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector7/shell70/volume   1.7280000000000018e-05 vs 1.5551999999999983e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector8/shell70/mass   1.5551999999999983e-05 vs 1.7280000000000018e-05
+  1.728000e-06 rel 1.000e-01  snap0/sector8/shell70/volume   1.5551999999999983e-05 vs 1.7280000000000018e-05
+  1.728000e-06 rel 1.111e-01  snap1/sector7/shell65/mass   1.5551999999999983e-05 vs 1.3823999999999948e-05
+  1.728000e-06 rel 1.111e-01  snap1/sector7/shell65/volume   1.5551999999999983e-05 vs 1.3823999999999948e-05

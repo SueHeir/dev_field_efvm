@@ -13,6 +13,8 @@ the thing that differed between them.
 | `diag_probe.py` | prints, per diagonal cell of the `n = 200` mesh, the ulp offset of `atan2(v, v)` from the nearest double to `pi/4` and the sector it implies. Run it on two hosts to see the disagreement directly. |
 | `x86_64/`, `arm64/` | **before** the fix, at base `f6f0253`: four cases on `elizabeth-hpc` (x86_64, glibc) and on `mini-2` (arm64, Apple libm). |
 | `x86_64_after/`, `arm64_after/` | the same four cases with the libm-free binning. |
+| `legacy_atan2_binning.patch` | restores the pre-2026-12-05 `floor(atan2(y, x) / TAU * 64)` binning, and nothing else, so a "before" leg can be taken at the same base commit as the "after" leg. Apply, run a leg, `git checkout examples/bench_sedov_blast/main.rs`. Deliberately not on the branch: it reintroduces the defect. |
+| `revalidation_2026-12-05/` | the before/after pair re-run **after the rebase onto `main` 961035e**, on `elizabeth-hpc` and `mini-2`, with the patch above supplying the "before" side. This is the pair that satisfies "same two hosts, before and after" literally. |
 | `post_fix_records/` | twelve of the thirteen production cases re-run with the fix, on `mini-1`, so the cost of the fix to every committed number is measured. **Not** committed over `out/`; see its own README. |
 
 `*.sectors` files are the raw `[sector][shell]` mass and volume accumulators at

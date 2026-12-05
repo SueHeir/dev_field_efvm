@@ -25,8 +25,8 @@ What is claimed, and tabulated below, is the move in each gated quantity.
 
 ## What the fix costs the gates: nothing
 
-`steps` is identical in all twelve cases, and so are `bin_rho`, `bin_p`,
-`l1_rho`, `l1_p` and `energy_drift` in all but one (see the AMR note). The fix
+`steps` is identical in all thirteen cases, and so are `bin_rho`, `bin_p`,
+`l1_rho`, `l1_p` and `energy_drift` in twelve of the thirteen (see the AMR note). The fix
 moves only the sector-binned quantities, and it moves them far below every band.
 
 | case | G1 band `3h` | worst move in G1's `front_mw.abs_error` | as a fraction of the band | worst move in G3's `contours[0].asymmetry` | `steps`, `energy_drift`, `bin_rho`, `bin_p`, `l1_rho`, `l1_p` all identical |
@@ -47,8 +47,8 @@ moves only the sector-binned quantities, and it moves them far below every band.
 
 G1's band is `3h` on `front_mw.abs_error`; G3's band at `n = 200` is about 4% on
 `contours[0].asymmetry`. The largest move in a gated quantity anywhere in the
-matrix is `1.45e-05`, two parts in ten thousand of its band, and in nine of the
-twelve cases the G3 quantity does not move at all. **No gate verdict changes,
+matrix is `1.45e-05`, two parts in ten thousand of its band, and in eight of
+the thirteen cases the G3 quantity does not move at all. **No gate verdict changes,
 and no band was touched.**
 
 One cosmetic defect in these records, left alone on purpose: the
