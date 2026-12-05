@@ -288,8 +288,12 @@ that profile:
 The two rows are *also* located independently and their difference is reported
 (see carbuncle diagnostics). A detection floor of `0.1 ρ∞` per cell makes the
 locator return "no shock" rather than noise when the front is outside the window;
-the weakest case here (M = 3) has a normal-shock density ratio of 2.68 and clears
-the floor by more than an order of magnitude.
+the only case here, `M = 6`, has a normal-shock density ratio
+`ρ₂/ρ₁ = (γ+1)M²/((γ−1)M²+2) = 5.268` at `γ = 1.4`, i.e. a jump of `4.268 ρ∞`
+spread over the measured median captured thickness of 1.19–1.41 cells, so the
+peak per-cell rise is `3.0–3.6 ρ∞` — **30–36×** the floor. The floor exists only
+to return "no shock" rather than noise when the front is outside the window, and
+it is not close to binding here.
 
 ### Shock front — measured, and compared to nothing
 
@@ -711,8 +715,44 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 | `data/summary.csv` | the grid study + verdict, host-stamped | **yes** |
 | `data/summary.md` | the same as markdown, pasted into [Results](#results) | **yes** |
 | `data/crosschecks.csv` | scheme cross-checks at `R/Δx = 40` | **yes** |
+| `data/status_<tag>.txt` | written **only** for a case that produced no case row at all, carrying that run's own last `CASE-STATUS:` line. See [the note below](#a-cross-check-with-no-case-row-still-has-to-regenerate). | **yes** |
 | `data/settling.csv` | per-rung settling classification | **yes** |
 | `plots/*.png` | the six committed figures (there is no shape figure) | **yes** |
+
+### A cross-check with no case row still has to regenerate
+
+`data/status_<tag>.txt` exists because of a hole found by running `sweep.py
+graph` on a clean checkout of this branch. The `hllc_muscl` cross-check never
+wrote a case row — it went non-physical and exited first — so its only record
+was the `CASE-STATUS:` line in `logs/m6_r40_hllc_muscl.log`, and `logs/` is
+`.gitignored` on purpose: the streamed solver logs are raw run output, not this
+benchmark's evidence. With the log gone, that row silently changed meaning, from
+
+> `NONPHYSICAL  (negative or non-finite state)`
+
+— a measured result about that scheme — to `no case row and no log; not run`,
+which is a weaker and different claim, and the kind of downgrade a reader cannot
+catch. For that one case the gitignored log was load-bearing.
+
+`missing_case_reason` in `sweep.py` now persists the reason into the **tracked**
+`data/status_<tag>.txt` the first time it reads it off a log, and reads it back
+from there when the log is absent. The log always wins when both exist, so a
+re-run overwrites a stale status file rather than being masked by it, and a case
+that was genuinely never run reports a third, distinct string: `no case row, no
+log and no committed status; not run`.
+
+**The committed `data/status_m6_r40_hllc_muscl.txt` is a transcription, not a
+fresh measurement, and its own header says so at length.** It carries the
+`CASE-STATUS:` line of the committed sweep's own `hllc_muscl` run as harvested
+at the time, recovered from `data/crosschecks.csv` and the README table of that
+sweep — the only surviving copies. Two attempts to re-run that single case on
+`mini-2` on 2026-12-05 were killed before it finished (`mac-run` exit `-15` and
+`130`, both while queued behind other fleet jobs), so there is no new log to
+derive it from; re-running it is a listed follow-up. It is the only artifact in
+`data/` that is a transcription rather than a measurement, and therefore the
+weakest-provenance number in the directory. The string is byte-identical to the
+one `main.rs` prints on its non-physical exit path, which checks the
+transcription but is not independent evidence of the run.
 
 ---
 
@@ -983,6 +1023,22 @@ Stated plainly, worst first.
     so a single state is consistent with it, but it means nothing here tests
     Reynolds- or temperature-dependent behaviour, and (see item 0) nothing tests
     the Mach dependence either.
+
+14. **One number in `data/` is a transcription, not a measurement.** The
+    `hllc_muscl` cross-check's outcome,
+    `NONPHYSICAL  (negative or non-finite state)`, now lives in
+    `data/status_m6_r40_hllc_muscl.txt`, carried over from the committed sweep's
+    own harvest because that run's log was `.gitignored` and is gone, and two
+    attempts to re-run the single case were killed while queued. It is
+    consistent with what [`bench_carbuncle`](../bench_carbuncle/README.md)
+    measures independently for MUSCL + ghost-cell IBM at `M ≥ 10`, and with the
+    `hllc_muscl` row of the committed `data/crosschecks.csv` and the README
+    table written by the original sweep — but it is not a number this branch
+    re-measured, and it should be read as the weakest claim here. See
+    [the note on `status_<tag>.txt`](#a-cross-check-with-no-case-row-still-has-to-regenerate).
+    Everything else in `data/` regenerates from the committed case CSVs and
+    JSONs: `sweep.py graph` on a clean checkout reproduces `summary.csv`,
+    `crosschecks.csv`, `settling.csv` and all six figures byte-identically.
 
 ## License
 
