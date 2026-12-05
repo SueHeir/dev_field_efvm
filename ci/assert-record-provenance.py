@@ -87,7 +87,7 @@ GRACE: dict[str, tuple[str, str]] = {
     # own, per benchmark, because each needs its own band re-scored by its own
     # sweep.py and this gate must never be the thing that re-runs it.
     #
-    # Seven of the ten now say MEASURED, and six of those say the digits did
+    # Eight of the ten now say MEASURED, and seven of those say the digits did
     # NOT move. They stay in the list anyway, and the reason is worth stating
     # plainly: a stamp is only green while its fingerprint matches the tree in
     # hand, so a stamp cut at this branch tip goes red the next time main
@@ -169,8 +169,14 @@ GRACE: dict[str, tuple[str, str]] = {
         "cfd-efvm-sedov-blast-restamp-verified"),
     "bench_verification": (
         "crates/, Cargo.toml and Cargo.lock moved since 9f4fce4; this one "
-        "carries the VERIFICATION.md conservation and rank-invariance records",
-        "cfd-efvm-verification-rerun-and-restamp"),
+        "carries the VERIFICATION.md conservation and rank-invariance records "
+        "-- and it is MEASURED and clear on elizabeth-hpc, the only host here "
+        "with the p4est and mpirun its gates 1b and 3 need: leg A at 9f4fce4 "
+        "and leg B at this branch's tree each reproduce all twelve committed "
+        "record files BYTE-IDENTICALLY, 0 of 1146 compared values, at the same "
+        "rank counts (np1/np2/np4). Complete record set. It needs a re-STAMP "
+        "at a settled main, never a re-run",
+        "cfd-efvm-verification-restamp-verified"),
 }
 
 

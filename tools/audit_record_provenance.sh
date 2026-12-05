@@ -286,11 +286,15 @@ for REV in "$@"; do
         # results are deleted first, so a file can only be here if this leg
         # wrote it. Its exit code is not this script's business (a gate may
         # legitimately report FAIL, and the committed set contains one).
+        mkdir -p target/release && ln -sf "$B" target/release/$BIN
         rm -rf examples/bench_verification/results
         P4EST_PREFIX=${P4EST_PREFIX:-$HOME/.local/p4est-validation} \
           "${BENCH_PYTHON:-python3}" examples/bench_verification/sweep.py
         echo "sweep.py exit=$?"
-        [ -d examples/bench_verification/results ] \
+        # Non-EMPTY, not merely present: sweep.py creates results/ before it
+        # runs anything, so `-d` alone would let a leg that produced no record
+        # at all read as a successful (and vacuously matching) comparison.
+        [ -n "$(ls -A examples/bench_verification/results 2>/dev/null)" ] \
           || { echo "sweep.py wrote no results/ -- leg produced nothing"; exit 4; }
         cp -a examples/bench_verification/results/. "$OUT"/ || exit 5
         ;;

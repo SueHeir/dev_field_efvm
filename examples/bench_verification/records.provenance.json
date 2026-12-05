@@ -9,7 +9,7 @@
     "crates": "ef2e459ec40f2af1804167e106d1e00c97a2b0bb",
     "examples/bench_verification/main.rs": "1009c293063830aae7a73d18d666d75c542535db"
   },
-  "note": "Stamped retroactively by cfd-efvm-record-provenance-gate-and-stale-audit at the revision history says produced the current record content; not re-run.",
+  "note": "Level 2 MEASURED, complete record set: on elizabeth-hpc (x86_64 Linux) -- the only host here with p4est and mpirun, which gates 1b and 3 need -- leg A at 9f4fce4 and leg B at this branch's tree 4e415d2 each reproduce ALL TWELVE committed record files BYTE-IDENTICALLY, 0 of 1146 compared values differing, including the np1/np2/np4 rank-invariance and vortex-rank records. Same host AND same rank counts, which is the one record set where 'same host' has to mean both. It needs a re-STAMP at a settled main, never a re-run.",
   "produced_at": {
     "commit": "9f4fce43cab1223447d0557711f352c6838d2f70",
     "dirty": false,
@@ -35,7 +35,7 @@
     "examples/bench_verification/results/vortex_summary_np2.csv": "104259ab54e151543fe16517cd7a096dd07bcd2d",
     "examples/bench_verification/results/vortex_summary_np4.csv": "a635e338c804fd911c6f8fdda64226ab738f6e9f"
   },
-  "reproduces": "unverified",
+  "reproduces": "verified",
   "short": "9f4fce4",
   "source_paths": [
     "crates",
