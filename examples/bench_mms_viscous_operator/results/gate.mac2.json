@@ -1,0 +1,72 @@
+{
+  "bench": "bench_mms_viscous_operator",
+  "tag": "mac2",
+  "host": "Elizabeths-Mac-Mini-2",
+  "ladder": [8, 16, 32, 64, 128],
+  "cases": ["trig3d-stretched", "trig3d-stretched-sutherland"],
+  "bands": {
+    "fitted_order_min": 1.700000000000e0,
+    "fitted_order_max": 2.300000000000e0,
+    "fitted_order_center": 2.000000000000e0,
+    "fitted_order_tol": 3.000000000000e-1,
+    "finest_pair_order_min": 1.750000000000e0,
+    "finest_pair_order_max": 2.250000000000e0,
+    "finest_pair_order_center": 2.000000000000e0,
+    "finest_pair_order_tol": 2.500000000000e-1,
+    "monotone_required": true,
+    "self_check_tol": 1.000000000000e-7,
+    "taylor_green_identity_tol": 1.000000000000e-12,
+    "mixed_deriv_min_fraction": 1.000000000000e-1,
+    "min_stretch_ratio": 2.000000000000e0,
+    "roundoff_margin": 1.000000000000e2,
+    "min_fit_points": 3
+  },
+  "tally": {
+    "checks": 31,
+    "pass": 31,
+    "fail": 0,
+    "withheld": 0,
+    "order_gates": 16,
+    "order_gates_pass": 16,
+    "nonvacuity": 15,
+    "nonvacuity_pass": 15
+  },
+  "nonvacuity": {
+    "taylor_green_identity": 4.440892098501e-16,
+    "worst_self_check": 7.514452924300e-12,
+    "worst_mixed_ratio": 3.779316577645e-1,
+    "worst_stretch_ratio": 3.738841199894e0,
+    "bitwise_cells": 4793344,
+    "bitwise_ok": true,
+    "min_floor_margin": 1.802318383524e6,
+    "div_u_min_live": 4.385807420951e0,
+    "div_u_max_solenoidal": null
+  },
+  "extremes": {
+    "fitted_order_min": 1.872433164595e0,
+    "fitted_order_max": 1.964903031248e0,
+    "finest_pair_order_min": 1.975391685213e0,
+    "finest_pair_order_max": 1.995111853977e0,
+    "worst_finest_rel": 1.034827614288e-3,
+    "all_monotone": true
+  },
+  "gates": [
+    {"case": "trig3d-stretched", "variant": "stencil", "quantity": "mom", "fitted_order": 1.930244673149e0, "finest_pair_order": 1.992521775691e0, "monotone": true, "finest_l2": 4.524293316455e-3, "finest_rel": 4.089834500423e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "stencil", "quantity": "work", "fitted_order": 1.879075055826e0, "finest_pair_order": 1.975566170322e0, "monotone": true, "finest_l2": 8.700653620489e-3, "finest_rel": 1.034827614288e-3, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "stencil", "quantity": "cond", "fitted_order": 1.956053178893e0, "finest_pair_order": 1.992278630432e0, "monotone": true, "finest_l2": 1.410088200247e2, "finest_rel": 3.667793601818e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "stencil", "quantity": "energy", "fitted_order": 1.956056443364e0, "finest_pair_order": 1.992279791780e0, "monotone": true, "finest_l2": 1.410092958971e2, "finest_rel": 3.667782268736e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "analytic-grad", "quantity": "mom", "fitted_order": 1.925468155838e0, "finest_pair_order": 1.991982095302e0, "monotone": true, "finest_l2": 4.686229798249e-3, "finest_rel": 4.236220546551e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "analytic-grad", "quantity": "work", "fitted_order": 1.873282601801e0, "finest_pair_order": 1.976811903203e0, "monotone": true, "finest_l2": 7.915816885752e-3, "finest_rel": 9.414816702660e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "analytic-grad", "quantity": "cond", "fitted_order": 1.956053178893e0, "finest_pair_order": 1.992278630432e0, "monotone": true, "finest_l2": 1.410088200248e2, "finest_rel": 3.667793601820e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched", "variant": "analytic-grad", "quantity": "energy", "fitted_order": 1.956055243861e0, "finest_pair_order": 1.992279312881e0, "monotone": true, "finest_l2": 1.410093160591e2, "finest_rel": 3.667782793170e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "stencil", "quantity": "mom", "fitted_order": 1.930306872099e0, "finest_pair_order": 1.992260316562e0, "monotone": true, "finest_l2": 3.401521316479e-7, "finest_rel": 4.124433727371e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "stencil", "quantity": "work", "fitted_order": 1.879625000209e0, "finest_pair_order": 1.975391685213e0, "monotone": true, "finest_l2": 6.543968108126e-7, "finest_rel": 1.026467250156e-3, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "stencil", "quantity": "cond", "fitted_order": 1.964900029201e0, "finest_pair_order": 1.995110878304e0, "monotone": true, "finest_l2": 1.096098224774e-2, "finest_rel": 3.719335961089e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "stencil", "quantity": "energy", "fitted_order": 1.964903031248e0, "finest_pair_order": 1.995111853977e0, "monotone": true, "finest_l2": 1.096103557942e-2, "finest_rel": 3.719328508099e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "analytic-grad", "quantity": "mom", "fitted_order": 1.923862804222e0, "finest_pair_order": 1.991358708442e0, "monotone": true, "finest_l2": 3.518798239195e-7, "finest_rel": 4.266635069210e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "analytic-grad", "quantity": "work", "fitted_order": 1.872433164595e0, "finest_pair_order": 1.976370716133e0, "monotone": true, "finest_l2": 5.970038685824e-7, "finest_rel": 9.364423988483e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "analytic-grad", "quantity": "cond", "fitted_order": 1.964900029201e0, "finest_pair_order": 1.995110878304e0, "monotone": true, "finest_l2": 1.096098224774e-2, "finest_rel": 3.719335961090e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-stretched-sutherland", "variant": "analytic-grad", "quantity": "energy", "fitted_order": 1.964901890479e0, "finest_pair_order": 1.995111403826e0, "monotone": true, "finest_l2": 1.096103658315e-2, "finest_rel": 3.719328848687e-4, "points_used": 5, "pass": true, "withheld": false}
+  ],
+  "pass": true
+}

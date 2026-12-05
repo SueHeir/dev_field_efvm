@@ -92,6 +92,149 @@ const RHO_INF: f64 = 1.225;
 /// Streamwise extent. Everything else is derived from it.
 const LX: f64 = 1.0;
 
+/// Wall-normal extent as a multiple of the exact shock rise over `LX`, so that
+/// the wave leaves through the **outflow** face at ~1/1.30 = 77 % of the box
+/// height and the whole top boundary stays upstream of it (where a prescribed
+/// freestream Dirichlet condition is exact rather than merely tolerable).
+/// Common to both mesh-sizing rules.
+const LY_FACTOR: f64 = 1.30;
+/// The legacy rule's clamp on `ly`, and its row floor. Kept only so
+/// [`MeshSizing::LegacyClamped`] reproduces the cases already on record
+/// bit-for-bit; it is the defect this attempt fixes. See [`MeshSizing`].
+const LEGACY_LY_LO: f64 = 0.30;
+const LEGACY_LY_HI: f64 = 1.20;
+const LEGACY_NY_FLOOR: usize = 24;
+
+/// How the wall-normal extent and resolution are chosen.
+///
+/// # The defect, stated as a number
+///
+/// The β detector works **column by column**: in each column of the fit window
+/// it finds the wall-normal density-gradient peak and refines it to a
+/// gradient-weighted centroid over ±`half_win` cells. A least-squares line
+/// through those per-column heights `y_s(x)` gives dy/dx and hence β. So the
+/// quantity that decides whether that fit is conditioned is **how many cell
+/// rows the shock climbs across the fit window**,
+///
+/// ```text
+///   rows_crossed = slope_exact * (FIT_HI - FIT_LO) * LX / dy
+/// ```
+///
+/// and the per-column advance `rise_per_column = slope_exact * dx / dy`. If the
+/// shock climbs a small fraction of a cell per column, `y_s(x)` is very nearly
+/// a *constant* in index space, the centroid's own quantization dominates the
+/// slope, and columns near the wall end of the window are rejected outright
+/// (the detector needs `jstar >= half_win + 1`, so a shock sitting 2.6 rows up
+/// is invisible to the `half_win = 3..5` settings).
+///
+/// [`MeshSizing::LegacyClamped`] ties `dy` to `dx` and floors `ny` at 24, which
+/// makes `rows_crossed` fall with the wave angle and bottom out. Measured on
+/// the eleven cases already on record (`results/*.json`, attempt 5):
+///
+/// | case | rows crossed | β extraction spread |
+/// |---|---|---|
+/// | `ladder_m3_t20_n192` | 36.9 | 0.002° |
+/// | `ladder_m3_t20_n128` | 24.6 | 0.020° |
+/// | `matrix_m2_t20_n64`  | 25.3 | 0.140° |
+/// | `matrix_m2_t10_n64`  | 21.6 | 0.054° |
+/// | `matrix_m3_t20_n64`  | 12.3 | 0.175° |
+/// | `matrix_m5_t10_n64`  | **6.3** | **1.012°** |
+/// | `matrix_m5_t20_n64`  | **6.8** | **1.064°** |
+///
+/// The two M₁ = 5 cases are the two that hit the 24-row floor, and they are the
+/// two whose detector spread exceeds band B1 (0.25°) — by 4×. A B1 verdict
+/// there is a verdict on the instrument, not on the solver.
+///
+/// # The fix
+///
+/// [`MeshSizing::WaveScaled`] drops the clamp and the tie `dy = dx`, and picks
+/// `ny` from the **declared** minimum `rows_crossed`. Because `ly` is itself
+/// proportional to the wave slope, the slope cancels:
+///
+/// ```text
+///   ly = LY_FACTOR * LX * slope_exact,   dy = ly / ny
+///   rows_crossed      = (FIT_HI - FIT_LO) / LY_FACTOR * ny      (no slope, no M, no theta)
+///   rise_per_column   = ny / (LY_FACTOR * nx)
+/// ```
+///
+/// so `ny = ceil(min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO))` delivers the
+/// declared row count at **every** (M₁, θ) — which is what "scale the row count
+/// with the wave instead of clamping" means here. `ny` is additionally never
+/// taken below the square-cell count `round(ly/dx)`, so `dy <= dx` always and
+/// the rule can only ever refine the wall-normal direction, never coarsen it;
+/// at the fine rungs of the ladder (n_x = 192) the square-cell count already
+/// wins and the two rules agree.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MeshSizing {
+    /// `ly = clamp(1.30*LX*slope, 0.30*LX, 1.20*LX)`, `ny = max(round(ly/dx), 24)`,
+    /// `dy = dx` exactly. **The defective rule.** Retained, and reachable only
+    /// by passing `--mesh-sizing legacy-clamped`, so that every case already on
+    /// record stays reproducible to the bit by the code in the tree.
+    LegacyClamped,
+    /// `ly = 1.30*LX*slope` (no clamp), `ny` from the declared minimum row
+    /// crossing, `dy = ly/ny <= dx`. **The default.**
+    WaveScaled,
+}
+
+impl MeshSizing {
+    fn parse(s: &str) -> Self {
+        match s {
+            "wave-scaled" | "wave_scaled" => MeshSizing::WaveScaled,
+            "legacy-clamped" | "legacy_clamped" => MeshSizing::LegacyClamped,
+            other => panic!(
+                "unknown --mesh-sizing {other}: expected wave-scaled or legacy-clamped"
+            ),
+        }
+    }
+    fn tag(self) -> &'static str {
+        match self {
+            MeshSizing::WaveScaled => "wave_scaled",
+            MeshSizing::LegacyClamped => "legacy_clamped",
+        }
+    }
+}
+
+/// The chosen mesh: `(ny, ly, dy)`. `dy` is **not** `dx` in general.
+struct MeshSize {
+    ny: usize,
+    ly: f64,
+    dy: f64,
+}
+
+/// Apply a [`MeshSizing`] rule. Pure arithmetic on the exact wave slope, so it
+/// is unit-testable without running anything — see the tests at the bottom.
+fn size_mesh(sizing: MeshSizing, slope_exact: f64, nx: usize, min_shock_rows: f64) -> MeshSize {
+    let dx = LX / nx as f64;
+    match sizing {
+        MeshSizing::LegacyClamped => {
+            let ly_target = (LY_FACTOR * LX * slope_exact).clamp(LEGACY_LY_LO * LX, LEGACY_LY_HI * LX);
+            let ny = ((ly_target / dx).round() as usize).max(LEGACY_NY_FLOOR);
+            // `ly` snapped to a whole number of dx is what makes dy == dx exactly.
+            MeshSize { ny, ly: ny as f64 * dx, dy: dx }
+        }
+        MeshSizing::WaveScaled => {
+            let ly = LY_FACTOR * LX * slope_exact;
+            let ny_rows = (min_shock_rows * LY_FACTOR / (FIT_HI - FIT_LO)).ceil() as usize;
+            // `ceil`, not `round`: `ly` is no longer snapped to a whole number of
+            // `dx`, so rounding down leaves `dy` a fraction of a per cent *larger*
+            // than `dx` and the rule would coarsen the wall-normal direction
+            // instead of only ever refining it. (Found by
+            // `wave_scaled_delivers_the_declared_row_count` at M = 2, theta = 5
+            // deg, n_x = 96, where `ly/dx` lands just above an integer.) The 1e-9
+            // slack keeps an `ly/dx` that is an integer up to round-off — the
+            // n_x = 192 ladder rung is one — from being pushed to the next row.
+            let ny_square = (ly / dx - 1e-9).ceil() as usize;
+            let ny = ny_rows.max(ny_square).max(LEGACY_NY_FLOOR);
+            MeshSize { ny, ly, dy: ly / ny as f64 }
+        }
+    }
+}
+
+/// Rows of cells the exact shock climbs across the fit window.
+fn rows_crossed(slope_exact: f64, dy: f64) -> f64 {
+    slope_exact * (FIT_HI - FIT_LO) * LX / dy
+}
+
 // ─── case description ────────────────────────────────────────────────────────
 
 struct Case {
@@ -137,6 +280,14 @@ struct Case {
     /// gated quantity had stopped moving when the fixed budget ran out, which a
     /// residual norm over the whole field only indirectly implies.
     beta_every: u64,
+    /// Which mesh-sizing rule chooses `ly`, `ny` and `dy`. Default
+    /// [`MeshSizing::WaveScaled`]; `legacy-clamped` exists only to reproduce
+    /// the cases already on record. Recorded in the JSON as `mesh_sizing`.
+    mesh_sizing: MeshSizing,
+    /// The **declared** minimum number of wall-normal cell rows the exact shock
+    /// must climb across the fit window, under [`MeshSizing::WaveScaled`].
+    /// Ignored by the legacy rule.
+    min_shock_rows: f64,
     out_dir: String,
     dump_field: bool,
 }
@@ -152,6 +303,8 @@ impl Case {
             steps: 8000,
             max_secs: 0.0,
             beta_every: 250,
+            mesh_sizing: MeshSizing::WaveScaled,
+            min_shock_rows: 32.0,
             out_dir: "examples/bench_oblique_shock/results".into(),
             dump_field: false,
         };
@@ -197,6 +350,14 @@ impl Case {
                 }
                 "--beta-every" => {
                     c.beta_every = num(i) as u64;
+                    i += 2;
+                }
+                "--mesh-sizing" => {
+                    c.mesh_sizing = MeshSizing::parse(&next(i));
+                    i += 2;
+                }
+                "--min-shock-rows" => {
+                    c.min_shock_rows = num(i);
                     i += 2;
                 }
                 "--out" => {
@@ -309,10 +470,16 @@ type ShockLineFit = (f64, f64, f64, Vec<f64>, Vec<f64>);
 /// `cols[i][j]` is the field being tracked. Returns
 /// `(intercept, slope, r2, xs, ys)`, or `None` if fewer than 8 columns yielded
 /// a usable ridge.
+///
+/// `dx` and `dy` are **separate**: the cells are square only under
+/// [`MeshSizing::LegacyClamped`]. Passing `dx` for both — which is what this
+/// function used to do — silently turns the fitted slope into `slope * dy/dx`
+/// the moment the mesh is anisotropic.
 fn fit_shock_line(
     cols: &[Vec<f64>],
     nj: usize,
     dx: f64,
+    dy: f64,
     half_win: usize,
     rel_thresh: f64,
 ) -> Option<ShockLineFit> {
@@ -322,7 +489,7 @@ fn fit_shock_line(
         if !(FIT_LO * LX..=FIT_HI * LX).contains(&x) {
             continue;
         }
-        if let Some(y) = shock_height_in_column_cfg(&|j| c[j], nj, dx, half_win, rel_thresh) {
+        if let Some(y) = shock_height_in_column_cfg(&|j| c[j], nj, dy, half_win, rel_thresh) {
             xs.push(x);
             ys.push(y);
         }
@@ -374,10 +541,24 @@ fn main() {
     // prescribed-freestream Dirichlet condition is exact rather than merely
     // tolerable.
     let slope_exact = (exact.beta - theta).tan();
-    let ly_target = (1.30 * LX * slope_exact).clamp(0.30 * LX, 1.20 * LX);
     let dx = LX / case.nx as f64;
-    let ny = ((ly_target / dx).round() as usize).max(24);
-    let ly = ny as f64 * dx;
+    let MeshSize { ny, ly, dy } =
+        size_mesh(case.mesh_sizing, slope_exact, case.nx, case.min_shock_rows);
+    let n_rows_crossed = rows_crossed(slope_exact, dy);
+    let rise_per_column = slope_exact * dx / dy;
+    // The detector needs the ridge at least `half_win + 1` rows off the wall at
+    // the near end of the fit window, for every half-window it sweeps (up to 5).
+    // Under WaveScaled this is implied by the row count; assert it rather than
+    // trust it, because a silent failure here shows up only as a quiet drop in
+    // `shock_fit_columns`.
+    let rows_at_fit_lo = slope_exact * FIT_LO * LX / dy;
+    if case.mesh_sizing == MeshSizing::WaveScaled {
+        assert!(
+            rows_at_fit_lo >= 7.0,
+            "wave-scaled mesh puts the shock only {rows_at_fit_lo:.1} rows off the wall at \
+             x = {FIT_LO}*LX; the detector needs >= 7 for its widest half-window"
+        );
+    }
 
     let mesh_cfg = UniformMeshConfig {
         nx: case.nx,
@@ -386,6 +567,7 @@ fn main() {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [LX, ly, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
@@ -412,6 +594,18 @@ fn main() {
         case.nx,
         ny,
         case.nx * ny
+    );
+    println!(
+        "  mesh sizing = {} (min_shock_rows = {})   ly = {ly:.6}  dx = {dx:.6e}  \
+         dy = {dy:.6e}  dx/dy = {:.3}",
+        case.mesh_sizing.tag(),
+        case.min_shock_rows,
+        dx / dy
+    );
+    println!(
+        "  the exact wave climbs {n_rows_crossed:.1} cell rows across the fit window \
+         [{FIT_LO}, {FIT_HI}]*LX ({rise_per_column:.3} rows per column), and sits \
+         {rows_at_fit_lo:.1} rows off the wall at its near end"
     );
     println!(
         "  exact: beta = {:.4} deg   p2/p1 = {:.6}  rho2/rho1 = {:.6}  M2 = {:.6}   \
@@ -535,7 +729,9 @@ fn main() {
             let cols: Vec<Vec<f64>> = (0..ni)
                 .map(|i| (0..nj).map(|j| st.u[mesh.idx(i, j, 0)].rho).collect())
                 .collect();
-            if let Some((_, b, _, _, _)) = fit_shock_line(&cols, nj, dx, HALF_WIN, REL_THRESH) {
+            if let Some((_, b, _, _, _)) =
+                fit_shock_line(&cols, nj, dx, dy, HALF_WIN, REL_THRESH)
+            {
                 beta_history.push((step, time, (theta + b.atan()).to_degrees()));
             }
         }
@@ -635,7 +831,7 @@ fn main() {
         let pcol: Vec<Vec<f64>> = (0..ni)
             .map(|i| (0..nj).map(|j| eos.cons_to_prim(&s.u[mesh.idx(i, j, 0)]).p).collect())
             .collect();
-        let fitted = fit_shock_line(&col, nj, dx, HALF_WIN, REL_THRESH)
+        let fitted = fit_shock_line(&col, nj, dx, dy, HALF_WIN, REL_THRESH)
             .expect("too few usable columns for the shock fit — the wave is not in the fit window");
         (a_fit, b_fit, r2, fit_x, fit_y) = fitted;
 
@@ -646,7 +842,7 @@ fn main() {
         // headline β rather than left for a reader to wonder about.
         {
             let mut measure = |name: &'static str, cols: &Vec<Vec<f64>>, hw: usize, th: f64| {
-                if let Some((_, b, _, xs, _)) = fit_shock_line(cols, nj, dx, hw, th) {
+                if let Some((_, b, _, xs, _)) = fit_shock_line(cols, nj, dx, dy, hw, th) {
                     sens.push((name, hw, th, (theta + b.atan()).to_degrees(), xs.len()));
                 }
             };
@@ -673,7 +869,7 @@ fn main() {
                 continue;
             }
             let y_shock = a_fit + b_fit * x;
-            let j_hi = ((BOX_FRAC * y_shock / dx).floor() as isize - 1).max(0) as usize;
+            let j_hi = ((BOX_FRAC * y_shock / dy).floor() as isize - 1).max(0) as usize;
             for j in 1..=j_hi.min(nj - 1) {
                 let p = eos.cons_to_prim(&s.u[mesh.idx(i, j, 0)]);
                 let vmag = (p.u * p.u + p.v * p.v).sqrt();
@@ -694,7 +890,9 @@ fn main() {
                 rho_field.push((0..ni).step_by(sx).map(|i| col[i][j]).collect());
             }
             let mut csv = String::new();
-            csv.push_str(&format!("# nx={ni} ny={nj} stride_x={sx} stride_y={sy} dx={dx:.12e}\n"));
+            csv.push_str(&format!(
+                "# nx={ni} ny={nj} stride_x={sx} stride_y={sy} dx={dx:.12e} dy={dy:.12e}\n"
+            ));
             for row in &rho_field {
                 let cells: Vec<String> = row.iter().map(|v| format!("{v:.6}")).collect();
                 csv.push_str(&cells.join(","));
@@ -762,7 +960,7 @@ fn main() {
     let json = format!(
         r#"{{
   "label": "{label}",
-  "schema": "bench_oblique_shock/2",
+  "schema": "bench_oblique_shock/3",
   "host": "{host}",
   "arch": "{arch}",
   "scheme": "HLLC + MUSCL(minmod) + TVD-RK3, inviscid",
@@ -774,8 +972,15 @@ fn main() {
   "ny": {ny},
   "n_cells": {ncells},
   "dx": {dx},
+  "dy": {dy},
   "lx": {lx},
   "ly": {ly},
+  "mesh_sizing": "{meshsizing}",
+  "min_shock_rows_declared": {minrows},
+  "shock_rows_crossed": {nrows},
+  "shock_rise_per_column": {risecol},
+  "shock_rows_at_fit_lo": {rowslo},
+  "cell_aspect_dx_over_dy": {aspect},
   "cfl": {cfl},
   "steps_budget": {budget},
   "max_secs": {maxsecs},
@@ -841,8 +1046,18 @@ fn main() {
         ny = ny,
         ncells = case.nx * ny,
         dx = json_num(dx),
+        dy = json_num(dy),
         lx = json_num(LX),
         ly = json_num(ly),
+        meshsizing = case.mesh_sizing.tag(),
+        minrows = json_num(match case.mesh_sizing {
+            MeshSizing::WaveScaled => case.min_shock_rows,
+            MeshSizing::LegacyClamped => f64::NAN,
+        }),
+        nrows = json_num(n_rows_crossed),
+        risecol = json_num(rise_per_column),
+        rowslo = json_num(rows_at_fit_lo),
+        aspect = json_num(dx / dy),
         cfl = json_num(case.cfl),
         budget = case.steps,
         ebeta = json_num(exact.beta.to_degrees()),
@@ -938,6 +1153,126 @@ mod tests {
                 .expect("peak found");
             assert!((y - y0).abs() < 0.35 * dy, "y0 = {y0}, got {y} (dy = {dy})");
         }
+    }
+
+    /// The legacy rule is reproduced exactly as the cases already on record ran
+    /// it: `dy == dx` to the bit, `ny` clamped at 24, `ly` a whole number of
+    /// `dx`. These five `(M, theta) -> ny` pairs are read off the committed
+    /// JSONs in `results/`, not recomputed.
+    #[test]
+    fn legacy_rule_reproduces_the_committed_meshes() {
+        for (mach, theta_deg, nx, ny_expect) in [
+            (2.0, 10.0, 64, 47usize),
+            (2.0, 20.0, 64, 55),
+            (3.0, 10.0, 64, 26),
+            (3.0, 20.0, 64, 27),
+            (5.0, 10.0, 64, 24), // the floor
+            (5.0, 20.0, 64, 24), // the floor
+            (3.0, 20.0, 192, 80),
+        ] {
+            let theta = (theta_deg as f64).to_radians();
+            let ex = oblique::oblique_exact(mach, theta, GAMMA).expect("attached");
+            let slope = (ex.beta - theta).tan();
+            let m = size_mesh(MeshSizing::LegacyClamped, slope, nx, 32.0);
+            assert_eq!(m.ny, ny_expect, "M={mach} theta={theta_deg} nx={nx}");
+            let dx = LX / nx as f64;
+            assert_eq!(m.dy, dx, "legacy cells must be square to the bit");
+            assert_eq!(m.ly, ny_expect as f64 * dx);
+        }
+    }
+
+    /// The whole point of the fix: under `WaveScaled` the row count the shock
+    /// climbs across the fit window is the **declared** one at every (M, theta)
+    /// and every n_x, because the wave slope cancels out of it.
+    #[test]
+    fn wave_scaled_delivers_the_declared_row_count() {
+        let declared = 32.0;
+        for mach in [2.0, 3.0, 5.0, 8.0] {
+            for theta_deg in [5.0, 10.0, 20.0, 30.0] {
+                let theta: f64 = (theta_deg as f64).to_radians();
+                let Some(ex) = oblique::oblique_exact(mach, theta, GAMMA) else { continue };
+                let slope = (ex.beta - theta).tan();
+                for nx in [64usize, 96, 128, 192] {
+                    let m = size_mesh(MeshSizing::WaveScaled, slope, nx, declared);
+                    let rows = rows_crossed(slope, m.dy);
+                    assert!(
+                        rows >= declared,
+                        "M={mach} theta={theta_deg} nx={nx}: {rows:.2} rows < {declared}"
+                    );
+                    // and never coarser in y than square cells would be
+                    assert!(
+                        m.dy <= LX / nx as f64 * (1.0 + 1e-9),
+                        "M={mach} theta={theta_deg} nx={nx}: dy {} > dx {}",
+                        m.dy,
+                        LX / nx as f64
+                    );
+                    // and the ridge is far enough off the wall for half_win = 5
+                    assert!(slope * FIT_LO * LX / m.dy >= 7.0);
+                }
+            }
+        }
+    }
+
+    /// The legacy rule does **not** deliver it — this is the defect, asserted so
+    /// that the two rules cannot be confused for each other. At M = 5 the wave
+    /// is shallow enough that the 24-row floor leaves the detector ~6 rows.
+    #[test]
+    fn legacy_rule_starves_the_detector_at_m5() {
+        for theta_deg in [10.0f64, 20.0] {
+            let theta = theta_deg.to_radians();
+            let ex = oblique::oblique_exact(5.0, theta, GAMMA).expect("attached");
+            let slope = (ex.beta - theta).tan();
+            let legacy = size_mesh(MeshSizing::LegacyClamped, slope, 64, 32.0);
+            let rows = rows_crossed(slope, legacy.dy);
+            assert!(rows < 7.0, "theta={theta_deg}: legacy gave {rows:.2} rows");
+            let fixed = size_mesh(MeshSizing::WaveScaled, slope, 64, 32.0);
+            assert!(rows_crossed(slope, fixed.dy) >= 32.0);
+        }
+    }
+
+    /// Where the legacy rule was *not* starved, the fix changes little: at
+    /// n_x = 192 the square-cell count already exceeds the declared row count,
+    /// so `ny` is identical and `dy` differs only by the `ly` snapping.
+    #[test]
+    fn the_two_rules_agree_on_the_fine_ladder_rung() {
+        let theta: f64 = 20f64.to_radians();
+        let ex = oblique::oblique_exact(3.0, theta, GAMMA).expect("attached");
+        let slope = (ex.beta - theta).tan();
+        let a = size_mesh(MeshSizing::LegacyClamped, slope, 192, 32.0);
+        let b = size_mesh(MeshSizing::WaveScaled, slope, 192, 32.0);
+        assert_eq!(a.ny, b.ny);
+        assert!((a.dy / b.dy - 1.0).abs() < 2e-3, "dy {} vs {}", a.dy, b.dy);
+    }
+
+    /// An anisotropic mesh must not corrupt the fitted slope. A synthetic ridge
+    /// at a known angle is recovered from a `dy != dx` grid only if
+    /// `fit_shock_line` is given both spacings; feeding it `dx` twice (the old
+    /// signature) would return `slope * dy/dx`.
+    #[test]
+    fn fit_recovers_the_slope_on_an_anisotropic_mesh() {
+        let (nx, ny) = (64usize, 70usize);
+        let dx = LX / nx as f64;
+        let slope = 0.165119_f64; // M = 5, theta = 10 deg, in the wedge frame
+        let ly = LY_FACTOR * LX * slope;
+        let dy = ly / ny as f64;
+        assert!(dy < 0.3 * dx, "this test is only meaningful on a stretched mesh");
+        let cols: Vec<Vec<f64>> = (0..nx)
+            .map(|i| {
+                let x = (i as f64 + 0.5) * dx;
+                let y0 = slope * x;
+                (0..ny)
+                    .map(|j| {
+                        let y = (j as f64 + 0.5) * dy;
+                        1.0 + 1.5 * 0.5 * (1.0 + ((y0 - y) / (1.5 * dy)).tanh())
+                    })
+                    .collect()
+            })
+            .collect();
+        let (_, b, r2, xs, _) =
+            fit_shock_line(&cols, ny, dx, dy, HALF_WIN, REL_THRESH).expect("ridge found");
+        assert!(xs.len() >= 35, "only {} columns usable", xs.len());
+        assert!(r2 > 0.999, "r2 = {r2}");
+        assert!((b - slope).abs() < 0.01 * slope, "slope {b} vs {slope}");
     }
 
     /// A column with no jump at all is rejected rather than reported as a shock.

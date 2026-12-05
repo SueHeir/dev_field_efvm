@@ -92,6 +92,7 @@ mod mr {
     use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall};
     use cfd_eos::{Eos, EosResource, IdealGas};
     use cfd_riemann::Rusanov;
+    use cfd_solver::diagnostics::{count_cells_beyond, total_mass};
     use cfd_solver::{
         cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system,
         EulerIntegrator, RiemannFluxResource, SolverConfig, SolverState, TimeIntegratorResource,
@@ -111,6 +112,25 @@ mod mr {
     fn resize_forest(mesh: Res<ForestMesh>, reg: Res<FieldRegistry>) {
         reg.resize_all(mesh.n_cells_total());
     }
+
+    /// The uniform state both uniform-flow checks below advect. Oblique to the
+    /// grid on purpose, so a wrong face normal cannot cancel.
+    fn uniform_state() -> cfd_state::ConsVar {
+        IdealGas::air().prim_to_cons(&PrimVar::new(1.0, 18.0, -7.0, 0.0, 100_000.0, 348.4))
+    }
+
+    /// Per-component **absolute** tolerance for "this cell is still carrying
+    /// [`uniform_state`]", shared by both uniform-flow checks below. Absolute
+    /// rather than relative because the reference state is fixed and known:
+    /// rho = 1 kg/m^3, rho_u = 18 kg/m^2/s, rho_e ~ 2.5e5 J/m^3, so these are
+    /// ~1e-9, ~6e-8 and ~4e-9 relative — far above round-off, far below any
+    /// real flux error at a mis-exchanged face.
+    ///
+    /// The two transverse momenta are [`f64::INFINITY`], i.e. deliberately not
+    /// part of this check — which is exactly what the two inline copies of this
+    /// loop did before, and tightening them here would silently change what
+    /// these gates assert. See `cfd_solver::diagnostics::count_cells_beyond`.
+    const UNIFORM_TOL: [f64; 5] = [1e-9, 1e-6, f64::INFINITY, f64::INFINITY, 1e-3];
 
     fn base_layout() -> ForestLayout {
         ForestLayout {
@@ -176,8 +196,7 @@ mod mr {
         });
         let mesh = ForestMesh::new(grid);
 
-        let eos = IdealGas::air();
-        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 18.0, -7.0, 0.0, 100_000.0, 348.4));
+        let u0 = uniform_state();
 
         let mut app = build_app(mesh, BoundaryRegistry::default()); // outflow
                                                                     // Count the halo cells this rank receives (proves cross-rank coupling).
@@ -200,25 +219,13 @@ mod mr {
             app.run();
         }
 
-        // Local max drift over owned cells.
+        // Owned cells that no longer carry the uniform state, counted locally
+        // and summed globally below.
         let local_violations = {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
             let s = reg.get::<CfdState>().unwrap();
-            let mut bad = 0.0f64;
-            for c in 0..mesh.n_cells_total() {
-                if !mesh.is_local_cell(c) {
-                    continue;
-                }
-                let u = s.u[c];
-                if (u.rho - u0.rho).abs() > 1e-9
-                    || (u.rho_u - u0.rho_u).abs() > 1e-6
-                    || (u.rho_e - u0.rho_e).abs() > 1e-3
-                {
-                    bad += 1.0;
-                }
-            }
-            bad
+            count_cells_beyond(&*mesh, &s, &u0, UNIFORM_TOL)
         };
         // Zero iff every cell on every rank held uniform.
         let preserved = all_reduce_sum(&app, local_violations) == 0.0;
@@ -245,8 +252,7 @@ mod mr {
         });
         let mesh = ForestMesh::new(grid);
 
-        let eos = IdealGas::air();
-        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 18.0, -7.0, 0.0, 100_000.0, 348.4));
+        let u0 = uniform_state();
         let mut app = build_app(mesh, BoundaryRegistry::default());
 
         // (1) Static geometric closure: worst per-cell |Σ area_normal|, normalized
@@ -292,17 +298,7 @@ mod mr {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
             let s = reg.get::<CfdState>().unwrap();
-            let mut bad = 0.0f64;
-            for c in 0..mesh.n_cells_total() {
-                if mesh.is_local_cell(c)
-                    && ((s.u[c].rho - u0.rho).abs() > 1e-9
-                        || (s.u[c].rho_u - u0.rho_u).abs() > 1e-6
-                        || (s.u[c].rho_e - u0.rho_e).abs() > 1e-3)
-                {
-                    bad += 1.0;
-                }
-            }
-            bad
+            count_cells_beyond(&*mesh, &s, &u0, UNIFORM_TOL)
         };
 
         let global_worst = {
@@ -347,10 +343,7 @@ mod mr {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
             let s = reg.get::<CfdState>().unwrap();
-            (0..mesh.n_cells_total())
-                .filter(|&c| mesh.is_local_cell(c))
-                .map(|c| s.u[c].rho * mesh.cell_volume(c))
-                .sum()
+            total_mass(&*mesh, &s)
         };
 
         {

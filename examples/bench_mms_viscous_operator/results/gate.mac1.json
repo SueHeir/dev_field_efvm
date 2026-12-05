@@ -1,0 +1,72 @@
+{
+  "bench": "bench_mms_viscous_operator",
+  "tag": "mac1",
+  "host": "Elizabeths-Mac-Mini",
+  "ladder": [8, 16, 32, 64, 128],
+  "cases": ["trig3d-uniform", "taylor-green-uniform"],
+  "bands": {
+    "fitted_order_min": 1.700000000000e0,
+    "fitted_order_max": 2.300000000000e0,
+    "fitted_order_center": 2.000000000000e0,
+    "fitted_order_tol": 3.000000000000e-1,
+    "finest_pair_order_min": 1.750000000000e0,
+    "finest_pair_order_max": 2.250000000000e0,
+    "finest_pair_order_center": 2.000000000000e0,
+    "finest_pair_order_tol": 2.500000000000e-1,
+    "monotone_required": true,
+    "self_check_tol": 1.000000000000e-7,
+    "taylor_green_identity_tol": 1.000000000000e-12,
+    "mixed_deriv_min_fraction": 1.000000000000e-1,
+    "min_stretch_ratio": 2.000000000000e0,
+    "roundoff_margin": 1.000000000000e2,
+    "min_fit_points": 3
+  },
+  "tally": {
+    "checks": 27,
+    "pass": 27,
+    "fail": 0,
+    "withheld": 0,
+    "order_gates": 16,
+    "order_gates_pass": 16,
+    "nonvacuity": 11,
+    "nonvacuity_pass": 11
+  },
+  "nonvacuity": {
+    "taylor_green_identity": 4.440892098501e-16,
+    "worst_self_check": 2.072145444331e-11,
+    "worst_mixed_ratio": 3.765458748433e-1,
+    "worst_stretch_ratio": null,
+    "bitwise_cells": 4793344,
+    "bitwise_ok": true,
+    "min_floor_margin": 1.030954467505e7,
+    "div_u_min_live": 4.385741826003e0,
+    "div_u_max_solenoidal": 0.000000000000e0
+  },
+  "extremes": {
+    "fitted_order_min": 1.878638246221e0,
+    "fitted_order_max": 2.017226701651e0,
+    "finest_pair_order_min": 1.958655552980e0,
+    "finest_pair_order_max": 2.003229424431e0,
+    "worst_finest_rel": 1.052952676395e-3,
+    "all_monotone": true
+  },
+  "gates": [
+    {"case": "trig3d-uniform", "variant": "stencil", "quantity": "mom", "fitted_order": 1.976949049669e0, "finest_pair_order": 1.997007369434e0, "monotone": true, "finest_l2": 2.277240243022e-3, "finest_rel": 2.065566048891e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "stencil", "quantity": "work", "fitted_order": 1.878638246221e0, "finest_pair_order": 1.977799684247e0, "monotone": true, "finest_l2": 5.898714853757e-3, "finest_rel": 7.047573239824e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "stencil", "quantity": "cond", "fitted_order": 2.017225451791e0, "finest_pair_order": 2.003229154195e0, "monotone": true, "finest_l2": 7.719686260418e1, "finest_rel": 2.007814884027e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "stencil", "quantity": "energy", "fitted_order": 2.017226701651e0, "finest_pair_order": 2.003229424431e0, "monotone": true, "finest_l2": 7.719766897438e1, "finest_rel": 2.007822991589e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "analytic-grad", "quantity": "mom", "fitted_order": 1.975370169483e0, "finest_pair_order": 1.996745308745e0, "monotone": true, "finest_l2": 2.226506357167e-3, "finest_rel": 2.019547982738e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "analytic-grad", "quantity": "work", "fitted_order": 1.881453972386e0, "finest_pair_order": 1.977071798519e0, "monotone": true, "finest_l2": 5.316642881580e-3, "finest_rel": 6.352134494865e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "analytic-grad", "quantity": "cond", "fitted_order": 2.017225451791e0, "finest_pair_order": 2.003229154195e0, "monotone": true, "finest_l2": 7.719686260416e1, "finest_rel": 2.007814884027e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "trig3d-uniform", "variant": "analytic-grad", "quantity": "energy", "fitted_order": 2.017225894830e0, "finest_pair_order": 2.003229137891e0, "monotone": true, "finest_l2": 7.719745931711e1, "finest_rel": 2.007817538644e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "stencil", "quantity": "mom", "fitted_order": 2.008692129875e0, "finest_pair_order": 2.000478373359e0, "monotone": true, "finest_l2": 1.401500697436e-3, "finest_rel": 1.004229930087e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "stencil", "quantity": "work", "fitted_order": 1.889814793541e0, "finest_pair_order": 1.963856984334e0, "monotone": true, "finest_l2": 1.429053423874e-2, "finest_rel": 1.052952676395e-3, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "stencil", "quantity": "cond", "fitted_order": 1.904739049575e0, "finest_pair_order": 1.975633794203e0, "monotone": true, "finest_l2": 6.803434430056e1, "finest_rel": 2.007814883997e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "stencil", "quantity": "energy", "fitted_order": 1.904704735891e0, "finest_pair_order": 1.975632404541e0, "monotone": true, "finest_l2": 6.803432556146e1, "finest_rel": 2.007814448847e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "analytic-grad", "quantity": "mom", "fitted_order": 1.985313085583e0, "finest_pair_order": 1.999159435071e0, "monotone": true, "finest_l2": 2.335121899993e-3, "finest_rel": 1.673205947499e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "analytic-grad", "quantity": "work", "fitted_order": 1.882931773750e0, "finest_pair_order": 1.958655552980e0, "monotone": true, "finest_l2": 1.189987763571e-2, "finest_rel": 8.768047293384e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "analytic-grad", "quantity": "cond", "fitted_order": 1.904739049568e0, "finest_pair_order": 1.975633794176e0, "monotone": true, "finest_l2": 6.803434430200e1, "finest_rel": 2.007814884040e-4, "points_used": 5, "pass": true, "withheld": false},
+    {"case": "taylor-green-uniform", "variant": "analytic-grad", "quantity": "energy", "fitted_order": 1.904709340623e0, "finest_pair_order": 1.975632589786e0, "monotone": true, "finest_l2": 6.803432780157e1, "finest_rel": 2.007814514957e-4, "points_used": 5, "pass": true, "withheld": false}
+  ],
+  "pass": true
+}

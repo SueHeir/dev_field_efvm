@@ -65,6 +65,7 @@ fn mesh(n: usize) -> UniformMesh {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [n as f64, n as f64, n as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     })

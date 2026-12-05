@@ -799,6 +799,7 @@ fn main() {
         ng: grid.ng,
         bounds_lo: [grid.x_lo * radius, -grid.y_half * radius, -0.5 * dx],
         bounds_hi: [grid.x_hi * radius, grid.y_half * radius, 0.5 * dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

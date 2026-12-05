@@ -136,13 +136,98 @@ are enabled, not skipped" assertion. No validation number moved.
 The abort is invisible in a single CI run: at a few percent per run it needs tens
 of repeats to show up. A regression therefore cannot be caught by running the
 tests, so it is caught statically instead.
-[`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py), wired into CI as
-`Assert every multi-test MPI-touching test binary serialises MPI`, fails if any
-test file that declares two or more `#[test]`s and mentions `CommPlugin`,
-`FieldDefaultPlugins` or `ForestGrid::new` in code has a test that does not take
-the gate first. Adding a second `#[test]` to one of the three single-test p4est
-binaries — which is safe today only because one test cannot race itself — is
-exactly the change this catches.
+[`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails if any test file that
+declares two or more `#[test]`s and mentions `CommPlugin`, `FieldDefaultPlugins`
+or `ForestGrid::new` in code has a test that does not take the gate first. Adding
+a second `#[test]` to one of the three single-test p4est binaries — which is safe
+today only because one test cannot race itself — is exactly the change this
+catches.
+
+It runs as its own CI job, `Assert MPI-thread gate`, with a bare checkout and no
+cargo, no OpenMPI and no p4est. It used to be the fifth *step* of the single
+`build + test + validation` job, behind two `cargo build --workspace
+--all-targets` runs, and that is how it managed to rot: on 2026-12-05 it stood
+red on `main` with **22 violations** — `cfd_solver`'s `positivity.rs` (9 tests,
+2 building a live `App`) and `cfd_output`'s `residual.rs` (7 tests, 1 `App`) and
+`movie.rs` (6 tests, 5 building an `App` through an `app_with` helper) — under a
+check name that says nothing about MPI, so every cfd worker saw a red CI and none
+read it as the gate. As its own job it reports on its own terms in under a second
+and cannot be masked by an unrelated build failure.
+
+`cfd_solver`'s case is the one worth remembering: `tests.rs` was fully gated and
+`positivity.rs`, in the **same lib binary**, was not gated at all. The gate is a
+plain mutex, so it excludes only its participants — one abstainer in a binary
+restores the original flake in full while every gated test still looks correct.
+Partial compliance is therefore not partial safety, which is why the remedy for a
+violation is the guard and not an exemption.
+
+That remedy was chosen against the alternative the goal offered — narrowing the
+file-granularity rule and recording an exemption — and the code rules the
+alternative out. `residual.rs` builds `App::new()` + `FieldDefaultPlugins` +
+`prepare()` inside `plugin_samples_completed_steps_only`, and `positivity.rs`
+does the same in both of its end-to-end plugin tests. Each file therefore
+*does* construct a live communicator, so a file-level exemption would have
+exempted the MPI-touching tests along with the pure-unit ones. There was no
+narrowing to make; the guard is on every test of both files.
+
+#### The gate rotted a second time the same day, by the other mechanism
+
+While this branch sat on a `main` that then moved 129 commits, the gate went red
+again on `main` — this time through the **single-test exemption**, which until
+now was only a predicted failure mode. `cfd_solver/tests/sod_exact_convergence.rs`
+had one `#[test]`, so it was exempt: one test cannot race itself. The AUSM+-up
+goal added `sod_ausm_plus_up_matches_exact_riemann_profile` and
+`sod_ausm_plus_up_wrong_gamma_negative_control` to it, and all three of its tests
+call the `simulate` helper that builds an `App` with `FieldDefaultPlugins`. The
+file went from legitimately exempt to a 3-test MPI-touching binary with nothing
+gated, in a commit whose subject is a flux function — exactly the "no other
+visible change" the exemption was flagged for. The three tests are now gated.
+
+Both rots happened on 2026-12-05, by two different mechanisms, in goals about
+something else. That is the argument for the separate CI job: a check that only
+rots sideways has to be legible on its own terms or it stays red.
+
+#### Re-verified on the merged tree, 2026-12-05
+
+The gate and the test suite were re-run after merging today's `origin/main`
+(129 commits) into the fix branch. Both configurations are covered because the
+Macs have no p4est, so the `mpi_backend` + p4est arm — the one the gate actually
+protects — has to run on Linux.
+
+| where | command | result |
+|---|---|---|
+| `mini-2` (`Elizabeths-Mac-Mini-2`, arm64-apple-darwin, rustc 1.100.1) | `python3 -I ci/assert-mpi-gate.py` | `OK — 10 multi-test MPI-touching test file(s), every test gated`, exit 0 |
+| `mini-2` | `cargo test --workspace` (serial comm backend) | exit 0; 55 test binaries, **215 passed, 0 failed**; 101 s wall against a warm remote `target/` |
+| elizabeth-hpc (x86_64-linux, rustc 1.96.1, `P4EST_PREFIX=$HOME/.local/p4est-validation`) | `python3 -I ci/assert-mpi-gate.py` | exit 0 |
+| elizabeth-hpc | `cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0 |
+| elizabeth-hpc | `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0; 64 test binaries, **222 passed, 0 failed**; all five p4est AMR tests ran and passed, none skipped |
+
+The Mac timing is a warm-cache incremental figure on a Mac that was already
+running three other fleet jobs; it is recorded for provenance, not as a
+performance claim.
+
+This is a single pass of each suite, not a repeat-run flake measurement. The
+0/240-run evidence that the guard actually suppresses the abort is the earlier
+table above, taken on the gated tree; this pass only shows that the three newly
+gated tests still pass and that nothing else moved.
+
+Two *other* CI steps are red on `main` today for reasons outside this change,
+and the claim above is deliberately about the test suite and the gate, not about
+the whole job. On elizabeth-hpc (rustc 1.96.1):
+
+- `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …`
+  exits 101 on two `unnecessary_cast` errors in
+  `examples/bench_oblique_shock/main.rs:1172` and `:1191`
+  (`(theta_deg as f64).to_radians()` where `theta_deg` is already `f64`).
+- `python3 -I tools/registry.py check` exits 2: `examples/bench_prandtl_meyer/`
+  is a benchmark with no `bench.toml` fragment, so the generated index would not
+  know it exists. `tools/registry_selftest.sh` then exits 1 for the same reason.
+
+Both reproduce on an untouched `origin/main` checkout (registry check: exit 2;
+selftest: exit 1) and neither file appears in this change —
+`git diff origin/main...HEAD -- examples/bench_oblique_shock tools/` is empty.
+They are recorded here rather than fixed, because fixing another goal's
+benchmark from this one is how a one-line gate fix turns into a merge conflict.
 
 ### Honest weakness
 
@@ -819,3 +904,484 @@ The load-bearing ones:
 * **Rusanov only, one exact solution, one amplitude and width.** No HLLC, no
   sensitivity study, and no case where the limiter engages hard — a
   *discontinuity* crossing a seam is a different, untested question.
+
+---
+
+## Viscous operator cross-validation (numerical verification, indexed here by request)
+
+**Where the evidence lives:** [`bench_mms_viscous_operator`](bench_mms_viscous_operator/README.md),
+with its declarative entry in [`validation/manifest.toml`](../validation/manifest.toml)
+(`mms_viscous_operator_crossvalidation`) and its registry fragment
+[`bench_mms_viscous_operator/bench.toml`](bench_mms_viscous_operator/bench.toml),
+from which [`VALIDATION.md`](VALIDATION.md) is generated. By this repo's own
+split that is where it belongs — it compares the code against a closed-form
+reference it did not produce, so it is a *validation* entry, not
+software/harness verification. It is recorded here as well because it is the
+gate that answers two of this file's own "what is not verified here" bullets,
+and because the goal that created it asked for a row here.
+
+**Caveat on the index, stated rather than hidden:** `VALIDATION.md` does not yet
+carry the generated row, because `tools/registry.py` cannot run on this tree at
+all — three fragments that are not this benchmark's are broken on `main`
+(`examples/bench_prandtl_meyer/` has no `bench.toml`, and
+`bench_sedov_blast/bench.toml` points at a band and quotes a literal that its
+own `sweep.py` and README no longer contain), and the generator is
+all-or-nothing by design. The fragment here was proved to resolve by driving
+`registry.py`'s own readers over it alone; the rendered row is quoted in the
+benchmark's README §4.1.
+
+**Evidence tier:** closed-form analytic reference. The continuum Newtonian
+stress tensor `τ_ij = μ(∂_ju_i + ∂_iu_j) − ⅔μδ_ij∇·u` and the viscous energy
+flux `G = τ·u − q`, `q = −κ∇T`, differentiated by hand in the benchmark's
+`field.rs` — which never calls `cfd_solver`. Not an experiment.
+
+**Pass band (declared before the first run,
+`git log --diff-filter=A -- examples/bench_mms_viscous_operator/bands.toml`):**
+fitted order of the volume-weighted L2 error ∈ [1.70, 2.30], order from the two
+finest levels ∈ [1.75, 2.25], error strictly monotone, on a ladder
+N = 8/16/32/64/128, for `∇·τ`, `∇·(τ·u)`, `∇·(κ∇T)` and the total viscous
+energy term, in four cases (uniform, Taylor–Green, stretched-mesh, stretched +
+Sutherland `μ(T)`) × two input variants. Formal order 2.
+
+**Result: PASS** — 32/32 order gates and 26 non-vacuity checks, nothing
+WITHHELD, no band widened. 1.930–2.017 fitted / 1.992–2.003 finest-pair for
+`∇·τ`; 1.879–1.890 / 1.964–1.978 for the shear work; 1.905–2.017 / 1.976–2.003
+for conduction and for the total. Over **every** one of the 32 gates the fitted
+order lies in [1.872, 2.017] and the finest-pair order in [1.959, 2.003], and
+all 32 L2 ladders are strictly monotone. Relative error 1.0e-4 to 1.1e-3 at
+N = 128. Run 2026-12-05 on mini-1 and mini-2 (`aarch64-apple-darwin`, release),
+concurrently. The reconstructed flux divergence is **bitwise** the `rhs` that
+`cfd_solver::assemble_viscous` writes, at all 2 396 672 owned cells of the
+ladder, in each case — which is what makes it evidence about the shipped
+operator rather than about a copy of it.
+
+**Re-verified on `main` @ 6c11274**, 129 commits after the run above: every
+committed `ladder.*`, `summary.*` and `verdicts.*` file reproduces
+**byte-identically** on both Macs, and `sweep.py`'s independent NumPy
+recomputation still agrees to 4.515e-10 against its 1e-9 tolerance. The C3
+negative control was re-applied on the same tree and still takes the gate out
+in exactly the same way (8 of 57 checks fail, all `work`, relative error
+1.0000, `energy` still PASS at 2.0303), with the corrupted file restored and
+its md5 verified equal to the committed one afterwards.
+
+**Why it exists.** `bench_mms_order`'s viscous half is self-consistent by
+construction: its analytic source is derived from a model of the viscous
+operator written in its own `mms.rs`, and its consistency test
+finite-differences that same model. It passed while `cfd_solver` carried only
+`u·(∇·τ) + κ∇²T` and discarded `τ:∇u` — every watt of viscous heating. This
+gate compares the operator against the continuum instead, and its C3 negative
+control reproduces exactly that defect: with the stress work dropped from the
+energy flux, the separately-gated `∇·(τ·u)` fails at a relative error of 1.000
+while the **total** viscous energy flux still passes at order 2.030, because
+conduction is four orders larger. That is why the two are gated separately.
+
+**Honest weakness.** It is code verification, not validation: it says the
+operator discretises those three terms at second order, not that the continuum
+model is the right physics (Stokes' hypothesis, constant `Pr`, perfect gas, no
+bulk viscosity, no thermal non-equilibrium). Single rank. No IBM mask. y/z
+stretching only. And one thing it found rather than gated: in the single owned
+cell layer next to a ghost the momentum RHS **does not converge at all** —
+L∞ converges to a non-zero constant, 3.543 → 4.929 across N = 8..128 on Taylor–Green — attributed exactly to
+`ViscousCellState::has_grad = false` on ghost cells, since the variant that
+differs only in giving ghosts an exact gradient is second order over the same
+full interior. The conduction term is unaffected. That layer is excluded from
+the gated norm by declaration, with the reason, and measured and reported
+separately rather than hidden.
+## Viscous conservation on a triply periodic decaying shear layer (1/2/4/8 ranks)
+
+**Benchmark:** [`bench_viscous_periodic_shear`](bench_viscous_periodic_shear/) ·
+**Evidence tier: exact-invariant** · **Result: FAIL** (15 of 108 gated checks;
+all 15 are the energy row, plus one band-derivation FAIL of this benchmark's own)
+· **Hosts:** both Mac minis via `mac-run`, `aarch64-apple-darwin`, host recorded
+in every JSON · **Date:** 2026-12-05
+
+### What it gates
+
+A cube with **no boundary at all** — triply periodic, built on FIELD's new
+`HaloPeriodicity` rank-wrap halo — carrying a sinusoidal shear layer plus two
+cross modes on a uniform drift, with `μ = 0.75 Pa·s` (`Re ≈ 56`), HLLC, SSP-RK3
+and a fixed `dt`. In such a domain total mass, **all three** momentum components
+and total energy are exact invariants of the discrete system. Run at 1, 2, 4 and
+8 MPI ranks on two mesh levels (`32³`/400 steps and `64³`/800 steps — the same
+physical time), gating per-rank-count drift, rank-count invariance of the totals,
+four non-vacuity floors, an independent numpy recomputation of the initial
+totals, a leaky-boundary negative control and an **inviscid control**.
+
+Why it had to exist: `bench_verification`'s conservation gate and every walled
+viscous box give the energy row a free pass (an adiabatic wall has zero mass and
+heat flux by construction, so total energy comes out invariant whether or not the
+viscous energy flux `Σ_i τ_{i,d} ū_i − q_d` telescopes) and make momentum
+un-gateable (a wall exerts a real impulse). Only a boundary-free box makes all
+five rows live at once.
+
+### Pass bands — derived, declared before the first run, not moved
+
+With `ε = 2.22e-16`, headroom `10`, `N_c = n³` cells and `N_f = 3n³` faces (on a
+triply periodic mesh every face is interior), `N_sub = 3·steps`:
+
+```text
+  band_drift(n, steps)        = 10 ε ( sqrt(N_sub N_f) + sqrt(N_c) )
+  band_rank_initial(n)        = 10 ε · 2 sqrt(N_c)
+  band_rank_final(n, steps)   = 2 band_drift + band_rank_initial
+```
+
+= `2.452e-11` at `32³`/400 and `9.760e-11` at `64³`/800. The same closed form is
+written in `main.rs` and in `sweep.py`, and `sweep.py` asserts the two agree to
+`1e-15` before gating. The Rust binary writes raw numbers and the bands and **no
+verdict**; every PASS/FAIL is computed in `sweep.py`.
+
+### Result
+
+**Mass and all three momenta PASS at every rank count on both levels**, at
+`3.4e-14` to `2.5e-12`. **Energy FAILs at every rank count on both levels:**
+
+| level | 1 rank | 2 ranks | 4 ranks | 8 ranks | band |
+|---|---|---|---|---|---|
+| `32³`, 400 steps | 7.91e-08 | 1.05e-07 | 1.10e-07 | 1.20e-07 | 2.452e-11 |
+| `64³`, 800 steps | 3.43e-08 | 4.54e-08 | 4.80e-08 | 5.21e-08 | 9.760e-11 |
+
+Worst case 4900× over the band. It is **already 3200× over on one rank** — the
+rank count only adds more of the same kind of face — and it **halves when `h`
+halves** at fixed physical time, which is a discretisation signature, not a
+round-off one.
+
+Controls, all PASS: the `validate_periodic_mesh` truth table (6/6); the initial
+totals against an independent numpy recomputation (worst row 7.5e-13 vs
+2.27e-12); the leaky-boundary negative control (worst row 3.76e-4, **1.5e7×** the
+band, so the gate has teeth); the four non-vacuity floors (KE drops 10–11 %,
+tangential derivatives still at 93–94 % of their analytic initial value, `ρ > 0`,
+round-off floor nine orders below the energy converted); and — load-bearing —
+the **inviscid control**: the identical box, IC, halo, reduction and step count
+with `SolverConfig::viscous = false` lands its energy row at `2.74e-14` (`32³`)
+and `8.42e-14` (`64³`), six orders *inside* the band the viscous run misses.
+
+### The defect, and a minimal reproducer
+
+`assemble_viscous` builds both faces of every cell from the canonical
+`(low, high)` pair, so an interior face is bit-identical from both of its owners
+and telescopes exactly. A **seam** face is evaluated twice — as
+`(last interior, high ghost)` and as `(low ghost, first interior)` — and a ghost
+has `has_grad == false`, so `viscous_face_flux` takes its `(true,false)` branch
+on one copy and its `(false,true)` branch on the other, pulling the tangential
+gradient from the *last* interior cell in one and the *first* in the other.
+Those cells are `(n−1)h` apart, so the two fluxes assigned to one physical face
+differ at `O(h)`.
+
+`--mode seam` measures that with no time integration in the measurement
+(`n = 16³`, mini-1): the seam-face viscous energy flux differs between its two
+copies by up to **11.7 %** (`3.49e2 W/m²` on z), with `|Δτ|` up to `10.2 Pa`.
+
+Momentum survives because the only tangential entries reaching
+`stress[i] = μ(g[i][n] + g[n][i])` are `∂u_n/∂x_j`, whose seam mismatch sums to
+zero over the seam plane by periodicity in `x_j`. The energy flux is
+`Σ_i τ_{i,n} ū_i`, a product of the mismatched stress with the local velocity,
+which does not. Hence exactly one of the five rows fails — the one no walled box
+could have tested.
+
+Reproducer (serial, no MPI launcher, seconds):
+
+```bash
+cargo build --release -p dev_field_efvm \
+    --bin bench_viscous_periodic_shear --features mpi_uniform
+./target/release/bench_viscous_periodic_shear --mode seam  --n 16 --steps 160
+./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160
+./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
+```
+
+`8.87e-08` on the energy row with the viscous term on, `1.08e-14` with it off,
+band `5.53e-12`.
+
+**This corrects a recorded claim.** `assemble_viscous`'s rustdoc and the followup
+`cfd-efvm-viscous-tangential-halo` both describe the one-sided tangential
+gradient, and both say *"the normal derivative, the conduction term and the
+conservation property are unaffected"*. The conservation property **is**
+affected, on the energy row, at `O(h)`, on one rank, at any seam. The fix is the
+same (a halo-exchanged cell-gradient field, or a 26-neighbour halo in FIELD) but
+it is a conservation defect, not a parallel-reproducibility nicety.
+
+### The second FAIL is this benchmark's own band
+
+`G3 initial_mass` at `64³`, 1 vs 2 ranks: `3.223e-12` against `2.274e-12`.
+`band_rank_initial`'s `sqrt(N_c)` is a random-walk model, right for the
+mixed-sign momentum and energy rows (which land at `3e-14`–`5e-13`) and **wrong**
+for the mass row, which is `N_c` copies of exactly `ρ₀h³` so every rounding
+biases the same way. The correct deterministic bound is `2(N_c−1)ε = 1.164e-10`
+(Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed., SIAM 2002,
+Thm 4.1), and the measurement is 36× inside it. `sweep.py` prints that bound as
+a diagnostic beside the gate. The band is **not** moved; the FAIL stands and
+`cfd-efvm-periodic-shear-mass-band-rederive` is proposed to re-derive it.
+
+### The `cfd_boundary` predicate this needed
+
+`cfd_boundary::validate_periodic_mesh` previously refused *any* decomposed
+periodic mesh (`any_periodic && !halo_plan().is_serial()`), which pinned every
+periodic benchmark in the repo to one rank — including the periodic momentum arm
+of the conservation gate above. It is now per axis and reads against FIELD's
+`HaloPeriodicity` contract: a periodic axis is accepted on any rank count if the
+halo plan wraps it, accepted on an undecomposed mesh if it does not, and refused
+otherwise with the axis named. `periodic_wrap_system` now skips any axis the plan
+wraps — mandatory, since the `Halo` phase runs first and under a rank split those
+ghosts hold a *different rank's* data than the rank-local opposite slab. Six unit
+tests in `crates/cfd_boundary/src/lib.rs` plus `--mode predicate` cover the truth
+table. Nothing else in `cfd_boundary` changed.
+
+The FIELD pin moves `8732e027 → 2d9e56c8` for `HaloPeriodicity`; the bump and the
+predicate change were verified together on `mini-1` —
+`cargo build --release --workspace` clean, `cargo test --release --workspace`
+**215 passed / 0 failed across 56 test binaries**.
+
+**This supersedes the "serial-*only* by construction" weakness recorded under
+"Discrete conservation in a closed box" above**, and the matching sentence in
+[`bench_verification/README.md`](bench_verification/README.md): FIELD now has the
+rank-wrap exchange and the predicate no longer refuses a decomposed periodic
+mesh. Those two texts are owned elsewhere and are not edited here.
+
+### Where this is weak
+
+Nine weaknesses in
+[the benchmark README §6](bench_viscous_periodic_shear/README.md#6-weaknesses--where-this-test-is-weak).
+The load-bearing one, stated before any number was measured: **a periodic box is
+the easiest conservation test there is.** Every face is interior, every flux is
+scattered twice from the same data, and the telescoping identity is close to
+arithmetically forced. A PASS here would say only that the viscous flux is a
+difference of face fluxes and that the periodic halo feeds both sides of a face
+the same data. It says **nothing about a wall** — not `NoSlipWall`'s momentum
+reflection, not the adiabatic energy condition, not the shear stress a wall
+reports. Also: `μ` is 4×10⁴ times air's; conserved is not accurate; one mesh
+family, face-only halo, no AMR, no graded mesh; the `O(h)` scaling is two points;
+and rank-invariance of a *total* is implied by conservation and is therefore not
+independent evidence that the solver is rank-invariant (it is not — see the
+defect above).
+
+---
+
+## Behaviour preservation of the 2026-12-05 sink + diagnostics harvest
+
+`examples/bench_verification/main.rs` carried its own result sink and its own
+copies of three mesh reductions. Both were harvested — the sink into
+[`crates/cfd_verify`](../crates/cfd_verify/README.md), the reductions into
+`cfd_solver::diagnostics` — and `bench_verification`, `p4est_multirank` and
+`restart_determinism` switched over with the inline copies deleted. This section
+is the evidence that nothing moved.
+
+**What moved, and what did not.** No band, no physics, no initial condition and
+no entry in `validation/manifest.toml` changed. All four reductions visit cells
+in ascending index order and accumulate in a plain `f64`, exactly as the inline
+copies did, so the result is bit-identical rather than merely within tolerance.
+
+| harvested | from | to |
+|---|---|---|
+| `struct Results` (`check` / `note` / `require` / `finish`, the CSV) | `examples/bench_verification/main.rs` | `cfd_verify::Results`, 11 unit tests |
+| `max_rel_drift`, `totals`, `rho_stats` | same file | `cfd_solver::diagnostics`, 14 unit tests |
+| `owned_cells` (the halo-skipping loop) | all three binaries | `cfd_solver::diagnostics::owned_cells` |
+| `count_cells_beyond` (absolute-tolerance cell count, written twice) | `examples/p4est_multirank/main.rs` | `cfd_solver::diagnostics::count_cells_beyond` |
+
+### The side-by-side
+
+Each gate was run on a **pristine checkout of `main` at `3d62e40`** and on the
+changed tree, on the same host, and both the stdout transcript and the
+`{:.17e}` CSV were diffed. Exit codes were captured directly into a file
+(`cmd; echo "rc=$?"`), never through a pipe.
+
+| gate | ranks | before | after | exit (before → after) |
+|---|---|---|---|---|
+| `freestream-uniform` | 1 | `12/12 checks passed -> PASS`, `max_rel_drift` 1.6339e-16 on all six cases | identical | 0 → 0 |
+| `conservation` | 1 | `45/45 checks passed -> PASS`, e.g. muscl-minmod/periodic mass 1.9915e-13, energy 5.8132e-14 | identical | 0 → 0 |
+| `conservation-control` | 1 | `band tripped as required -> control PASS` (sink reports `0/1 -> FAIL`, inverted on purpose), mass 9.9725e-11 | identical | 0 → 0 |
+| `freestream-amr` | 1, 2, 4 | `13/13 checks passed -> PASS` at each; `cross_rank_cf_faces_total` 0 / 256 / 1024 | identical | 0 → 0 |
+| `vortex-ranks` | 1, 2, 4 | `2/2 checks passed -> PASS`; `l1_density_error` 1.02512163123212735e-2 at every rank count | identical | 0 → 0 |
+| `p4est_multirank` | 1, 2, 4 | all three checks PASS; ghosts exchanged 0 / 40 / 88, cross-rank C/F faces 0 / 64 / 128 | identical | 0 → 0 |
+| `restart_determinism` | 1, 2 | bitwise replay PASS, digest `(21398001286, 21099935807)`, rank-count invariant PASS | identical | 0 → 0 |
+
+Artefacts diffed, all **byte-identical**: 3 default-feature result CSVs
+(`conservation.csv` 61 rows, `freestream_uniform.csv` 19,
+`conservation_negative_control.csv` 2); 16 `mpi_backend` CSVs including the raw
+per-rank vortex field dumps (`vortex_np1_rank0.csv` 4097 rows, and the np=2 and
+np=4 splits) and the three `vortex_summary_np*.csv`; and 15 stdout transcripts.
+The only lines excluded from the transcript diff are cargo build chatter, the
+`wrote <path>` line (the `--out` directory differs by construction) and
+OpenMPI's `mca_btl_tcp_proc` interface-pairing warning, whose job id and rank
+interleave vary per run and which is present identically on both sides.
+
+**Re-verified after rebasing onto `main` tip `d642334`** (which added
+`crates/cfd_steady` and local time stepping). The whole comparison was re-run,
+base against branch, on the new merge base: 19 CSVs, 15 transcripts and both
+exit-code files, **all identical** — see
+[`harvest-proof/POST-REBASE-d642334.txt`](bench_verification/harvest-proof/POST-REBASE-d642334.txt).
+As a by-product, `main` moving `3d62e40` → `d642334` also left every number in
+these gates unchanged.
+
+**Re-verified twice more, each time `main` moved under the branch.** `main` is
+busy — it moved twice while this branch was being finished — and a
+behaviour-preservation claim measured two bases ago is not a claim about what
+will merge, so the whole comparison was re-run from scratch each time, from a
+fresh `git clone --local` of pristine `main` as the before tree:
+
+| base | what `main` had just landed | result |
+|---|---|---|
+| `8b1269a` | `cfd_solver::time_target`, AUSM+-up, `bench_amr_interface_order`, deletion of `SolverConfig::muscl` | 19 CSVs, 15 transcripts, both exit-code files **ALL IDENTICAL**, comparator exit 0 |
+| `f6f0253` | Liou Eq. (28)/(30) interface sound speeds, the Sedov compensated reduction, periodic MPI unblocked in `cfd_boundary`, **and the MPI-thread gate turned green** | 19 CSVs, 15 transcripts, both exit-code files **ALL IDENTICAL**, comparator exit 0 — [`harvest-proof/POST-REBASE-f6f0253.txt`](bench_verification/harvest-proof/POST-REBASE-f6f0253.txt) |
+
+At each base, all **14 gate invocations** (3 default-feature, 11 `mpi_backend`
+across np = 1, 2, 4) and both cargo builds exited 0 on each tree — 16 exit codes
+per side, 32 in all, each captured with `cmd; echo "rc=$?"` straight into a file
+rather than through a pipe. So the harvest is bit-exact on `3d62e40`,
+`d642334`, `8b1269a` and `f6f0253`, and as a by-product each of those `main`
+moves also left every number in these gates unchanged.
+
+Only the newest base's artefacts are kept (`POST-REBASE-f6f0253.txt` and the
+`…-f6f0253` evidence files); the `8b1269a` ones were deleted rather than carried,
+because keeping four generations of an identical "ALL IDENTICAL" invites reading
+a stale one as current. `POST-REBASE-d642334.txt` and the original
+`BEFORE-AFTER-2026-12-05.txt` are kept because they are the only record of the
+two earlier bases.
+
+On the Mac side of the `f6f0253` re-run the three default-feature gates were run
+before and after on **`mini-2`** (`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin,
+rustc 1.100.1) — both passes pinned to the *same* host, because the transcript
+carries `rustc -V` and two different Macs would read as a difference. Their
+**98 compared gate lines are identical line for line**, `rustc -V` included,
+with all three `EXITCODE … = 0` on both sides —
+[`mac-mini-2-before-gate-transcript-f6f0253.log`](bench_verification/harvest-proof/mac-mini-2-before-gate-transcript-f6f0253.log)
+and [`…-after-…`](bench_verification/harvest-proof/mac-mini-2-after-gate-transcript-f6f0253.log).
+The raw logs differ only in cargo's own `Compiling`/`Finished` chatter and
+`mac-run`'s wall-clock line, which the comparator drops for the reasons listed
+in [`harvest-proof/README.md`](bench_verification/harvest-proof/README.md). The
+after run rebuilt more crates, and **that is not a performance number**.
+No timing is reported here and none of these numbers are performance data.
+
+### The whole workspace, with and without `mpi_backend`, at the branch tip
+
+Measured at this branch's tip, each exit code captured into a file rather than
+read off a pipe:
+
+| what | where | result |
+|---|---|---|
+| `cargo test --release --locked --workspace` | `mini-2`, aarch64-apple-darwin | **257 passed, 0 failed, 61 binaries, rc = 0** |
+| `cargo test --release --locked --workspace` | elizabeth-hpc, x86_64-linux | **257 passed, 0 failed, 61 binaries, rc = 0** |
+| `cargo build --release --locked --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | elizabeth-hpc | **rc = 0** |
+| the same `--features …mpi_backend` test suite, `-- --test-threads=1` | elizabeth-hpc | **264 passed, 0 failed, 70 binaries, rc = 0** |
+| `cargo build --locked --workspace --all-targets` (CI's build step) | elizabeth-hpc | **rc = 0** |
+| `cargo +1.96.1 clippy --locked -p cfd_verify -p cfd_solver --all-targets -- -D warnings` + CI's four `-A`s | elizabeth-hpc | **rc = 0, no warnings** |
+
+The two architectures agree on the count exactly, which is the point of running
+both: **257 / 61 / 0** on an Apple M6 and on x86_64. (At the previous base
+`8b1269a` the same matrix read 241 / 57 / 0 and 248 / 66 / 0; the growth is
+`main`'s own new tests arriving, not this branch's.) That total includes the new
+crate's **11 unit tests and its doctest** and the **14 `diagnostics` tests** —
+among them `require_row_with_no_data_fails_rather_than_passing_vacuously`, the
+one this harvest exists for. `--test-threads=1` on the `mpi_backend` row is the
+repo's already-documented serial control for the MPI-thread flake, not a
+workaround invented to get a green line here.
+
+Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
+elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
+`$HOME/.local/p4est-validation`), because the Mac minis have no p4est. The three
+default-feature gates were *also* run before and after on `mini-1`
+(`Elizabeths-Mac-Mini`, aarch64-apple-darwin) and their 98-line transcripts are
+identical there too, with all three exit codes 0 on both sides. No timing is
+reported here and none of these numbers are performance data.
+
+### One behaviour that did change, deliberately
+
+`cfd_verify::Results::verdict` is `checks > 0 && failed == 0`. The inline sink
+returned `failed == 0`, so a gate that emitted only `note` rows — or whose
+`check`/`require` calls were all skipped by an early `return`, a `cfg`, or a loop
+over an empty case list — printed `0/0 checks passed -> PASS` and exited 0.
+"Nothing failed" is not the claim "something passed". Every gate in the repo
+today has at least one gated row, so no current verdict moves; the change closes
+the hole before something walks into it, and
+`gate_with_no_gated_rows_is_not_a_pass` pins it.
+
+The companion test is the one this harvest exists for:
+`require_row_with_no_data_fails_rather_than_passing_vacuously` builds the exact
+shape of `freestream_amr`'s `coarse_fine_faces` precondition on a mesh that
+turned out to carry no refinement jump — the measurement comes back `0.0`, the
+drift `check` beside it passes perfectly on a mesh with nothing to get wrong,
+and the gate verdict is `false`.
+
+### A pre-existing defect this work measured
+
+The harvest did not touch MPI, but running the `mpi_backend` suite surfaced the
+flake described under [Test-harness MPI thread safety](#test-harness-mpi-thread-safety)
+again. It is **already live on `main`** and is not caused by this change:
+
+* [`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails on a pristine
+  `3d62e40` checkout, and on the current `main` tip `d642334`, with an offender
+  list byte-identical to this branch's — 22 ungated tests in
+  `crates/cfd_output/src/movie.rs` (6), `crates/cfd_output/src/residual.rs` (7)
+  and `crates/cfd_solver/src/positivity.rs` (9). `positivity.rs` builds a real
+  `App` with `FieldDefaultPlugins` in two of its tests and takes no
+  `serialize_mpi()` guard. That is exactly the regression the anti-rot gate was
+  written to catch, and it is currently catching it.
+
+  Re-measured on `main` tip `8b1269a`: still failing on a pristine checkout, and
+  the offender list had **grown to 28** (the same 22, plus 3 in
+  `crates/cfd_solver/tests/sod_exact_convergence.rs` and 3 in
+  `crates/cfd_solver/tests/time_target_landing.rs`, landed by other branches);
+  `assert-mpi-gate.py`'s whole output was byte-identical between that pristine
+  tree and this one, both exit 1.
+
+  **This has since been fixed on `main`, and the paragraphs above are kept as
+  history rather than as a current claim.** Re-measured again on `main` tip
+  `f6f0253`, which contains `cfd-efvm-mpi-thread-gate-green`:
+  `assert-mpi-gate.py` now reports `OK — 10 multi-test MPI-touching test
+  file(s), every test gated`, **rc = 0, zero offenders**, on a pristine clone
+  *and* on this branch, with byte-identical output. So the defect this work
+  measured was real when measured and is no longer live; this branch neither
+  introduced it nor fixed it, and does not regress the now-green gate.
+  Captured in
+  [`harvest-proof/mpi-gate-pristine-main-f6f0253.txt`](bench_verification/harvest-proof/mpi-gate-pristine-main-f6f0253.txt)
+  and [`…-this-branch-f6f0253.txt`](bench_verification/harvest-proof/mpi-gate-this-branch-f6f0253.txt).
+* Measured abort rate of `cfd_solver`'s lib test binary under
+  `--features cfd_solver/mpi_backend` on elizabeth-hpc, debug profile, libtest's
+  default thread count:
+
+  | tree | tests in binary | runs | aborts | exit codes |
+  |---|---|---|---|---|
+  | pristine `main` `3d62e40` | 25 | 40 | **4** (10.0%) | 134, 10, 10, 10 |
+  | this branch | 39 | 40 | **1** (2.5%) | 134 |
+
+  Same two signatures the section above documents: 134 is `free(): invalid size`
+  from the allocator, 10 is OpenMPI's fatal handler carrying `MPI_ERR_OP`. The
+  14 tests this branch adds to that binary touch no mesh resource, no `App` and
+  no MPI, so they cannot call a collective; on these sample sizes the two rates
+  are not distinguishable and the honest reading is "unchanged, and pre-existing".
+* **A second pre-existing failure, found the same way — and it is a moving
+  target.** CI's clippy step
+  (`cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings`,
+  with CI's four `-A` exceptions) was red on pristine `main` at **both** bases
+  checked, but on *different* lints, which is the real finding:
+
+  | base | pristine `main` | this branch |
+  |---|---|---|
+  | `8b1269a` | 2 × `unnecessary_cast` in `examples/bench_oblique_shock/main.rs:1172,1191` (`(theta_deg as f64)` where `theta_deg` is already `f64`), rc = 101 | the same two, rc = 101 |
+  | `f6f0253` | 1 × `unused import: FvMesh` in `crates/cfd_boundary/src/lib.rs:683`, rc = 101 | the same one, rc = 101 |
+
+  At each base the branch's error list is **identical** to pristine `main`'s, so
+  this change adds no lint error and removes none, and the two crates it touches
+  are clippy-clean on their own (`-p cfd_verify -p cfd_solver --all-targets`,
+  rc = 0, no warnings) — as is CI's plain
+  `cargo build --locked --workspace --all-targets` (rc = 0). Recorded in
+  [`harvest-proof/clippy-gate-f6f0253.txt`](bench_verification/harvest-proof/clippy-gate-f6f0253.txt)
+  and left unfixed: both files are outside this goal. That the offending lint
+  changed completely between two same-day bases says the clippy step is being
+  broken and repaired faster than any one branch can verify against it, which
+  is worth a standing gate rather than per-branch archaeology — followup
+  emitted.
+* The documented serial control is clean on both trees: with
+  `--test-threads=1`, 0 aborts in 12 runs each, 39/39 and 25/25 tests passing.
+  Concurrency, not the collective, is the trigger — as the section above says.
+* The current numbers for that suite are in
+  [the branch-tip matrix above](#the-whole-workspace-with-and-without-mpi_backend-at-the-branch-tip)
+  (264 / 70 / 0 under `mpi_backend`, 257 / 61 / 0 without). The older counts
+  this section used to quote — 170 and 163 — were measured at the `d642334`
+  base and are superseded; they are not comparable to the numbers above, because
+  `main` has since added test binaries of its own.
+
+The fleet goal `cfd-efvm-mpi-thread-gate-green` **has since landed on `main`**
+and `ci/assert-mpi-gate.py` is green at base `f6f0253` on a pristine clone and
+on this branch alike, so there is nothing left here to fix or to follow up:
+`positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
+records is a defect that was real while it was being measured, together with
+the measurement, rather than a standing complaint.

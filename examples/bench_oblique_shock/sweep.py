@@ -22,6 +22,17 @@ The near-detachment case is a declared probe, not a gate: its bands are
 evaluated and published exactly like every other case's, but it does not enter
 this script's exit code. That decision, and the reason for it, is README §5.1,
 written before it ran.
+
+**Withholding B1/B5 when the instrument cannot resolve them** (README §5.2,
+declared before the M₁ = 5 re-run): B1 and B5 are both statements about β to
+0.25°, read off the same gradient detector. If that detector's own spread over
+its declared settings exceeds 0.25°, neither a PASS nor a FAIL on them carries
+information, so this script records them as **WITHHELD** -- publishing the
+measured spread and the wall-normal row count the mesh reached in place of a β
+verdict -- and reports the case as WITHHELD rather than counting it as a pass.
+The band is NOT widened: 0.25° stays 0.25°, and the other six bands are scored
+exactly as before. A WITHHELD case is not a FAIL and does not set the exit
+code; it is an explicit refusal to claim a number the instrument cannot see.
 """
 from __future__ import annotations
 
@@ -51,6 +62,26 @@ BAND_FIT_R2 = 0.999      # B6  shock-line fit quality
 BAND_P_SPREAD = 0.05     # B7  post-shock p relative spread
 BAND_STOP_REASON = "fixed_step_budget"   # B8
 
+# main.rs's beta fit window, mirrored so that `rows_crossed` can be derived for
+# the schema/2 JSONs that predate main.rs publishing it. Must match main.rs.
+FIT_LO, FIT_HI = 0.25, 0.85
+
+
+def rows_crossed(d: dict) -> float:
+    """Wall-normal cell rows the EXACT wave climbs across the beta fit window.
+
+    The quantity that sets the column detector's resolution (README §6
+    weakness 4). Published directly by main.rs since schema `/3`; for the
+    schema `/2` JSONs it is derived here from fields those JSONs already carry
+    -- the exact beta, theta, Lx and dx -- and nothing else. Those cases all ran
+    under `legacy_clamped`, where dy == dx exactly, which is why dx suffices.
+    """
+    if d.get("shock_rows_crossed") is not None:
+        return d["shock_rows_crossed"]
+    slope = math.tan(math.radians(d["exact"]["beta_deg"] - d["theta_deg"]))
+    dy = d.get("dy") or d["dx"]
+    return slope * (FIT_HI - FIT_LO) * d["lx"] / dy
+
 
 def theta_of_beta_deg(mach: float, beta_deg: float, gamma: float = GAMMA) -> float:
     """Anderson2006 2nd ed. Eq. (2.16), evaluated forwards.
@@ -76,11 +107,11 @@ def load_table() -> list[dict]:
             if line.startswith("#"):
                 continue
             f = line.rstrip("\n").split("\t")
-            if len(f) != 7 or f[0] == "group":
+            if len(f) != 8 or f[0] == "group":
                 continue
             rows.append(dict(group=f[0], label=f[1], mach=float(f[2]),
                              theta_deg=float(f[3]), nx=int(f[4]), steps=int(f[5]),
-                             cap_secs=int(f[6])))
+                             cap_secs=int(f[6]), sizing=f[7]))
     return rows
 
 
@@ -92,8 +123,33 @@ def load_json(label: str) -> dict | None:
         return json.load(fh)
 
 
-def judge(d: dict) -> tuple[list[dict], bool]:
-    """The eight bands of README §5, unchanged, applied to one case."""
+PASS, FAIL, WITHHELD = "PASS", "FAIL", "WITHHELD"
+
+
+def n_pass(checks: list[dict]) -> int:
+    """How many bands actually passed. A withheld band is not a pass."""
+    return sum(1 for c in checks if c["ok"] is True)
+
+
+def n_scored(checks: list[dict]) -> int:
+    return sum(1 for c in checks if c["ok"] is not None)
+
+
+def beta_resolvable(d: dict) -> bool:
+    """Can the β detector resolve band B1 at all on this case?
+
+    README §5.2. The detector's spread over its own declared settings is the
+    instrument's resolution; a band narrower than that cannot be tested with it.
+    """
+    return d["measured"]["beta_deg_extraction_spread"] <= BAND_BETA_DEG
+
+
+def judge(d: dict) -> tuple[list[dict], str]:
+    """The eight bands of README §5, unchanged, applied to one case.
+
+    Returns `(checks, verdict)` with verdict in {PASS, FAIL, WITHHELD}.
+    A check's `ok` is `True`, `False`, or `None` for WITHHELD (README §5.2).
+    """
     ex, me, er, run = d["exact"], d["measured"], d["error"], d["run"]
     theta_from_meas = theta_of_beta_deg(d["mach"], me["beta_deg"])
     checks = [
@@ -122,7 +178,19 @@ def judge(d: dict) -> tuple[list[dict], bool]:
              band=f"= {BAND_STOP_REASON}", ok=run["stop_reason"] == BAND_STOP_REASON,
              fmt="{}"),
     ]
-    return checks, all(c["ok"] for c in checks)
+    # README §5.2: B1 and B5 are the same claim about β read off the same
+    # detector, so they stand or fall together on whether that detector can
+    # resolve the band. Withhold both, or neither.
+    if not beta_resolvable(d):
+        for c in checks:
+            if c["id"] in ("B1", "B5"):
+                c["ok"] = None
+                c["withheld"] = True
+    if any(c["ok"] is False for c in checks):
+        return checks, FAIL
+    if any(c["ok"] is None for c in checks):
+        return checks, WITHHELD
+    return checks, PASS
 
 
 def steadiness(d: dict) -> tuple[bool, str]:
@@ -194,13 +262,17 @@ def credibility(d: dict) -> list[str]:
     me, er, run = d["measured"], d["error"], d["run"]
     spread = me["beta_deg_extraction_spread"]
     dbeta = abs(er["beta_deg"])
+    rows = rows_crossed(d)
+    sizing = d.get("mesh_sizing", "legacy_clamped")
     if spread > BAND_BETA_DEG:
         notes.append(
-            f"**band B1 is inside the detector's own noise here**: the β extraction "
-            f"spans {spread:.3f}° over its settings, which is "
-            f"{spread / BAND_BETA_DEG:.1f}× the {BAND_BETA_DEG}° band. A PASS on B1 at "
-            f"this case does not establish that β is right to 0.25°; it establishes "
-            f"that one particular detector setting landed inside the band.")
+            f"**B1 and B5 are WITHHELD here, not scored** (README §5.2): the β "
+            f"extraction spans {spread:.3f}° over its own settings, which is "
+            f"{spread / BAND_BETA_DEG:.1f}× the {BAND_BETA_DEG}° band, so the detector "
+            f"cannot resolve the band and neither a PASS nor a FAIL on it would carry "
+            f"information. What is recorded instead of a β verdict is the spread and the "
+            f"mesh: {rows:.1f} wall-normal rows crossed, "
+            f"ny = {d['ny']}, sizing = `{sizing}`. **No β is quoted for this case.**")
     elif dbeta < spread:
         notes.append(
             f"|Δβ| = {dbeta:.4f}° is below this case's own detector spread "
@@ -271,13 +343,22 @@ def credibility(d: dict) -> list[str]:
                 f"first came inside band B1 at all. The same 20.5918 flow-throughs that "
                 f"leave the gated point settled four orders below its detector spread buy "
                 f"much less margin here.")
-    if d["ny"] <= 24:
+    if sizing == "legacy_clamped" and rows < 12.5:
         notes.append(
-            f"the mesh is **{d['ny']} rows tall, at the floor of the mesh rule** "
-            f"(`ny = max(round(ly_target/dx), 24)` in main.rs): at this (M₁, θ) the "
-            f"exact wave is shallow enough that the domain height was clamped, so the "
-            f"shock occupies only part of a 24-row mesh and the β detector has very few "
-            f"cells to work with. That is the direct cause of the large spread above.")
+            f"the mesh was sized by the **superseded `legacy_clamped` rule** "
+            f"(`ly = clamp(1.30·Lx·slope, 0.30·Lx, 1.20·Lx)`, `ny = max(round(ly/dx), 24)`, "
+            f"`dy = dx`), and at this (M₁, θ) it left the exact wave climbing only "
+            f"**{rows:.1f} wall-normal cell rows** across the β fit window — the "
+            f"starved-detector condition of README §6 weakness 4. main.rs now defaults to "
+            f"`wave_scaled`, which would give this case more rows; this JSON predates that "
+            f"and `cases.tsv` pins the old rule on it so the committed numbers stay "
+            f"reproducible. Re-running it under the fixed rule is a follow-up, not a "
+            f"silent replacement.")
+    elif sizing == "legacy_clamped" and d["ny"] <= 24:
+        notes.append(
+            f"the mesh is **{d['ny']} rows tall, at the floor of the superseded "
+            f"`legacy_clamped` rule**, so the domain height was clamped rather than scaled "
+            f"to the wave.")
     return notes
 
 
@@ -291,27 +372,45 @@ def esc(t: str) -> str:
     return t.replace("|", "\\|")
 
 
-def band_grid(L: list[str], entries: list[tuple[str, list[dict]]]) -> None:
+def band_cell(c: dict) -> str:
+    return "✅" if c["ok"] is True else ("❌" if c["ok"] is False else "⊘")
+
+
+def verdict_cell(checks: list[dict], verdict: str) -> str:
+    """`PASS 8/8`, `FAIL 7/8`, or `WITHHELD 6/6 scored, 2 withheld`."""
+    if verdict == WITHHELD:
+        return (f"**WITHHELD** {n_pass(checks)}/{n_scored(checks)} scored, "
+                f"{len(checks) - n_scored(checks)} withheld")
+    return f"**{verdict}** {n_pass(checks)}/{len(checks)}"
+
+
+def band_grid(L: list[str], entries: list[tuple[str, list[dict], str]]) -> None:
     ids = [c["id"] for c in entries[0][1]]
     L.append("| case | " + " | ".join(ids) + " | verdict |")
     L.append("|---" * (len(ids) + 2) + "|")
-    for label, checks in entries:
-        cells = ["✅" if c["ok"] else "❌" for c in checks]
-        npass = sum(c["ok"] for c in checks)
-        L.append(f"| `{label}` | " + " | ".join(cells) +
-                 f" | **{'PASS' if npass == len(checks) else 'FAIL'}** {npass}/{len(checks)} |")
+    for label, checks, verdict in entries:
+        L.append(f"| `{label}` | " + " | ".join(band_cell(c) for c in checks) +
+                 f" | {verdict_cell(checks, verdict)} |")
     L.append("")
+    L.append("`✅` passed · `❌` failed · `⊘` **WITHHELD** — the band was evaluated but the "
+             "instrument cannot resolve it, so no verdict is claimed (README §5.2).\n")
 
 
-def case_row(d: dict, checks: list[dict]) -> str:
+def case_row(d: dict, checks: list[dict], verdict: str) -> str:
+    """One matrix row. A case whose β verdict is withheld does not quote a β."""
     me, ex, er, run = d["measured"], d["exact"], d["error"], d["run"]
-    npass = sum(c["ok"] for c in checks)
+    withheld_beta = any(c["id"] == "B1" and c["ok"] is None for c in checks)
+    if withheld_beta:
+        bmeas, berr = "⊘ withheld", "⊘ withheld"
+    else:
+        bmeas, berr = f"{me['beta_deg']:.4f}", f"{er['beta_deg']:+.4f}"
     return (f"| {d['mach']:g} | {d['theta_deg']:g}° | {d['theta_over_theta_max']:.3f} "
-            f"| {ex['beta_deg']:.4f} | {me['beta_deg']:.4f} | {er['beta_deg']:+.4f} "
+            f"| {d['ny']} | {rows_crossed(d):.1f} "
+            f"| {ex['beta_deg']:.4f} | {bmeas} | {berr} "
             f"| {me['beta_deg_extraction_spread']:.3f} "
             f"| {er['p2_over_p1_rel']:+.3%} | {er['rho2_over_rho1_rel']:+.3%} "
             f"| {er['m2_rel']:+.3%} | {me['shock_fit_r2']:.6f} "
-            f"| {run['stop_reason']} | {'**PASS**' if npass == 8 else '**FAIL**'} {npass}/8 |")
+            f"| {run['stop_reason']} | {verdict_cell(checks, verdict)} |")
 
 
 def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[bool, list[str]]:
@@ -323,43 +422,44 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
              if r["group"] in ("matrix", "ladder") and r["label"] in found]
     gate_missing = [r["label"] for r in table
                     if r["group"] in ("matrix", "ladder") and r["label"] not in found]
-    gate_ok = all(judged[lab][1] for lab in gated) and not gate_missing
+    # The exit code stays a FAIL detector: a WITHHELD case is not a failure, it is
+    # a refusal to claim. It is counted and named separately, immediately below.
+    gate_ok = all(judged[lab][1] != FAIL for lab in gated) and not gate_missing
+    withheld = [lab for lab in gated if judged[lab][1] == WITHHELD]
 
     hosts = sorted({run_host(d) for d in found.values()})
     L = []
     L.append("# bench_oblique_shock — results\n")
-    npass_gate = sum(judged[lab][1] for lab in gated)
+    npass_gate = sum(1 for lab in gated if judged[lab][1] == PASS)
     L.append(f"**GATE: {'PASS' if gate_ok else 'FAIL'}** — {npass_gate}/{len(gated)} gated "
              f"cases met all 8 bands ({len(groups['matrix'])}-case Mach–θ matrix + "
              f"{len(groups['ladder'])}-level grid ladder).")
+    if withheld:
+        L.append(f"\n**{len(withheld)} of those {len(gated)} gated cases are WITHHELD, not "
+                 f"passed**: {', '.join('`' + w + '`' for w in withheld)}. On each of them "
+                 f"the β detector's own spread exceeds band B1, so B1 and B5 are recorded as "
+                 f"WITHHELD and **no β is quoted** — see [README §5.2](README.md), declared "
+                 f"before these cases ran. The gate's claim is therefore about "
+                 f"{len(gated) - len(withheld)} cases, not {len(gated)}. A WITHHELD case is "
+                 f"not a FAIL and does not set the exit code; it is also not a pass.")
     det = [r["label"] for r in groups["detach"] if r["label"] in found]
     if det:
-        dchecks, dok = judged[det[0]]
-        nd = sum(c["ok"] for c in dchecks)
-        L.append(f"**NEAR-DETACHMENT PROBE: {'PASS' if dok else 'FAIL'}** "
-                 f"({nd}/8 bands) — reported as its own entry below, and by the declaration "
+        dchecks, dver = judged[det[0]]
+        L.append(f"**NEAR-DETACHMENT PROBE: {dver}** "
+                 f"({n_pass(dchecks)}/{n_scored(dchecks)} scored bands) — reported as its "
+                 f"own entry below, and by the declaration "
                  f"in [README §5.1](README.md) made before it ran, **not part of the gate**. "
                  f"It is not excluded from this report, only from the exit code.")
     else:
         L.append("**NEAR-DETACHMENT PROBE: NOT RUN** — WITHHELD, see below.")
-    noisy = [r["label"] for r in table if r["label"] in found
-             and r["group"] in ("matrix", "ladder")
-             and found[r["label"]]["measured"]["beta_deg_extraction_spread"] > BAND_BETA_DEG]
     tight = [r["label"] for r in table if r["label"] in found
              and r["group"] in ("matrix", "ladder")
+             and judged[r["label"]][1] != WITHHELD
              and abs(found[r["label"]]["error"]["beta_deg"]) > 0.8 * BAND_BETA_DEG]
-    if noisy or tight:
-        bits = []
-        if noisy:
-            bits.append(f"on {len(noisy)} gated case(s) "
-                        f"({', '.join('`' + n + '`' for n in noisy)}) the β detector's own "
-                        f"spread is **larger than band B1 itself**, so the B1 PASS there "
-                        f"does not establish β to 0.25°")
-        if tight:
-            bits.append(f"{len(tight)} gated case(s) "
-                        f"({', '.join('`' + n + '`' for n in tight)}) cleared B1 by less "
-                        f"than 20 % of the band")
-        L.append(f"\n**But read §1.1 before citing that PASS:** " + "; ".join(bits) +
+    if tight:
+        L.append(f"\n**But read §1.1 before citing that PASS:** {len(tight)} gated case(s) "
+                 f"({', '.join('`' + n + '`' for n in tight)}) cleared B1 by less "
+                 f"than 20 % of the band"
                  ". No band was changed in response; the caveats are published instead.")
     if gate_missing:
         L.append(f"\n**WITHHELD: {len(gate_missing)} gated case(s) have no JSON** — "
@@ -377,9 +477,9 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
              "table below chose its own budget.\n")
 
     # ── the matrix ───────────────────────────────────────────────────────────
-    hdr = ("| M₁ | θ | θ/θ_max | β exact | β meas | Δβ | detector spread | Δp₂/p₁ | "
-           "Δρ₂/ρ₁ | ΔM₂ | fit R² | stop | verdict |")
-    rule = "|---" * 13 + "|"
+    hdr = ("| M₁ | θ | θ/θ_max | n_y | rows crossed | β exact | β meas | Δβ | "
+           "detector spread | Δp₂/p₁ | Δρ₂/ρ₁ | ΔM₂ | fit R² | stop | verdict |")
+    rule = "|---" * 15 + "|"
     L.append(f"## 1. The Mach–θ matrix — {len(groups['matrix'])} cases at n_x = 64\n")
     L.append("M₁ ∈ {2, 3, 5} × θ ∈ {10, 20}°, one resolution, all eight bands.\n")
     L.append(hdr)
@@ -387,13 +487,21 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
     for r in groups["matrix"]:
         d = found.get(r["label"])
         if d is None:
-            L.append(f"| {r['mach']:g} | {r['theta_deg']:g}° | — | — | — | — | — | — | — | — "
-                     f"| — | NOT RUN | **WITHHELD** |")
+            L.append(f"| {r['mach']:g} | {r['theta_deg']:g}° | — | — | — | — | — | — | — "
+                     f"| — | — | — | — | NOT RUN | **WITHHELD** |")
             continue
-        L.append(case_row(d, judged[r["label"]][0]))
+        L.append(case_row(d, *judged[r["label"]]))
     L.append("")
+    L.append("`rows crossed` is how many wall-normal cell rows the **exact** wave climbs "
+             "across the β fit window — the quantity that decides whether the column "
+             "detector has anything to fit. It is the instrument's resolution, written down "
+             "beside the number it limits (README §5.2, §6 weakness 4).\n")
+    L.append(f"Mesh-sizing rule per case: "
+             + ", ".join(f"`{r['label']}` → `{found[r['label']].get('mesh_sizing', 'legacy_clamped')}`"
+                         for r in groups["matrix"] if r["label"] in found)
+             + ".\n")
     L.append("Band-by-band, same eight bands, same numbers:\n")
-    band_grid(L, [(r["label"], judged[r["label"]][0]) for r in groups["matrix"]
+    band_grid(L, [(r["label"], *judged[r["label"]]) for r in groups["matrix"]
                   if r["label"] in found])
 
     # ── what the PASSes are and are not worth ───────────────────────────────
@@ -462,7 +570,7 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
             L.append(f"The residual floor falls from {f0:.2e} at n_x = {nxs[0]} to "
                      f"{f1:.2e} at n_x = {nxs[-1]}.\n")
     L.append("Band-by-band:\n")
-    band_grid(L, [(r["label"], judged[r["label"]][0]) for r in lad])
+    band_grid(L, [(r["label"], *judged[r["label"]]) for r in lad])
 
     if len(lad) >= 2:
         L.append("### 2.1 Observed order of accuracy — reported, NOT gated\n")
@@ -519,7 +627,7 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                  "This is an absence, not a result.\n")
     else:
         d = found[det[0]]
-        dchecks, dok = judged[det[0]]
+        dchecks, dver = judged[det[0]]
         me, ex, er, run = d["measured"], d["exact"], d["error"], d["run"]
         sok, smsg = steadiness(d)
         L.append(f"One point, declared in advance: M₁ = {d['mach']:g}, "
@@ -527,8 +635,8 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
                  f"(θ_max = {d['theta_max_deg']:.3f}°), n_x = {d['nx']} "
                  f"({d['n_cells']} cells), fixed {d['steps_budget']} RK3 steps, "
                  f"cap {d.get('max_secs', 0):.0f} s.\n")
-        L.append(f"**Verdict: {'PASS' if dok else 'FAIL'}, "
-                 f"{sum(c['ok'] for c in dchecks)}/8 bands.** Published here with the same "
+        L.append(f"**Verdict: {dver}, "
+                 f"{n_pass(dchecks)}/{n_scored(dchecks)} scored bands.** Published here with the same "
                  f"bands and the same arithmetic as every gated case; excluded only from the "
                  f"exit code, by README §5.1.\n")
         L.append("| quantity | measured | exact (Anderson2006) | error |\n|---|---|---|---|")
@@ -543,8 +651,10 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
         L.append("")
         L.append("| # | check | value | band | verdict |\n|---|---|---|---|---|")
         for c in dchecks:
+            v = ("**PASS**" if c["ok"] is True
+                 else "**FAIL**" if c["ok"] is False else "**WITHHELD**")
             L.append(f"| {c['id']} | {esc(c['what'])} | {c['fmt'].format(c['value'])} "
-                     f"| {c['band']} | {'**PASS**' if c['ok'] else '**FAIL**'} |")
+                     f"| {c['band']} | {v} |")
         L.append("")
         L.append("**Did the fixed budget steady the shock here?** " + smsg + "\n")
         L.append(f"The residual history ({len(d.get('residual_history') or [])} samples) and "
@@ -572,28 +682,35 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
     L.append("## 4. Did the fixed budget steady the shock, case by case?\n")
     L.append("Reported, never gated (README §5). `drift` is the full range of β over the "
              "last quarter of the run; `spread` is that case's own detector spread.\n")
-    L.append("| case | β drift last ¼ (deg) | detector spread (deg) | resid floor | at step | steadied? |")
-    L.append("|---" * 6 + "|")
+    L.append("| case | sizing | n_y | rows crossed | β drift last ¼ (deg) "
+             "| detector spread (deg) | resid floor | at step | steadied? |")
+    L.append("|---" * 9 + "|")
     for r in table:
         d = found.get(r["label"])
         if d is None:
-            L.append(f"| `{r['label']}` | — | — | — | — | NOT RUN |")
+            L.append(f"| `{r['label']}` | — | — | — | — | — | — | — | NOT RUN |")
             continue
         run = d["run"]
         sok, _ = steadiness(d)
-        L.append(f"| `{r['label']}` | {run['beta_drift_deg_last_quarter']:.2e} "
+        L.append(f"| `{r['label']}` | `{d.get('mesh_sizing', 'legacy_clamped')}` "
+                 f"| {d['ny']} | {rows_crossed(d):.1f} "
+                 f"| {run['beta_drift_deg_last_quarter']:.2e} "
                  f"| {d['measured']['beta_deg_extraction_spread']:.3f} "
                  f"| {run['resid_min_over_resid0']:.2e} | {run['resid_min_step']} "
                  f"| {'yes' if sok else '**NO**'} |")
     L.append("")
+    L.append("The `detector spread` column is monotone in `rows crossed`, which is the whole "
+             "content of README §6 weakness 4: the β instrument's resolution is set by how "
+             "many wall-normal cell rows the wave climbs across the fit window, and nothing "
+             "else in this table correlates with it as cleanly.\n")
 
     # ── the landed point, for continuity ────────────────────────────────────
     if landed is not None:
-        lchecks, lok = judge(landed)
+        lchecks, lver = judge(landed)
         same = found.get("ladder_m3_t20_n064") or found.get("matrix_m3_t20_n64")
         L.append("## 5. Continuity with the landed one-point gate (PR #31)\n")
         L.append(f"`{LANDED_LABEL}` is still on disk and still judged, unchanged: "
-                 f"**{'PASS' if lok else 'FAIL'}, {sum(c['ok'] for c in lchecks)}/8 bands**, "
+                 f"**{lver}, {n_pass(lchecks)}/{n_scored(lchecks)} bands**, "
                  f"Δβ = {landed['error']['beta_deg']:+.4f}°.\n")
         if same is not None:
             db = abs(same["measured"]["beta_deg"] - landed["measured"]["beta_deg"])
@@ -619,7 +736,14 @@ def write_results(found: dict, table: list[dict], landed: dict | None) -> tuple[
              "bar on β; the `detector spread` column is that bar, per case, and where it "
              "exceeds |Δβ| the agreement is only as good as the instrument.\n"
              "* Inviscid, calorically perfect, 2-D, sharp leading edge. No real-gas effects, "
-             "no viscous interaction, no boundary layer.\n")
+             "no viscous interaction, no boundary layer.\n"
+             "* **The table is not sized by one mesh rule.** `main.rs` now defaults to "
+             "`wave_scaled` (wall-normal extent and resolution set from the exact wave so the "
+             "shock crosses a declared minimum row count), but every case whose JSON predates "
+             "that still runs under the superseded `legacy_clamped` rule, pinned in "
+             "`cases.tsv` so its committed numbers reproduce. The `sizing` column in §4 says "
+             "which is which. Comparing a `wave_scaled` case against a `legacy_clamped` one "
+             "compares two meshes as well as two flow conditions.\n")
     L.append("The full list, with the reasoning, is [README.md](README.md) §6. Read it "
              "before citing any number above.\n")
 
@@ -646,12 +770,16 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
         d = found.get(r["label"])
         if d is None:
             continue
-        checks, ok = judge(d)
+        checks, verdict = judge(d)
+        ok = verdict == PASS
         me, er, run = d["measured"], d["error"], d["run"]
         rows.append(dict(
             label=r["label"], group=r["group"], gated=r["group"] in ("matrix", "ladder"),
             mach=d["mach"], theta_deg=d["theta_deg"],
             theta_over_theta_max=d["theta_over_theta_max"],
+            mesh_sizing=d.get("mesh_sizing", "legacy_clamped"),
+            shock_rows_crossed=rows_crossed(d),
+            cell_aspect_dx_over_dy=d.get("cell_aspect_dx_over_dy"),
             nx=d["nx"], ny=d["ny"], n_cells=d["n_cells"], steps=run["steps"],
             wall_secs=run["wall_secs"], stop_reason=run["stop_reason"],
             beta_err_deg=er["beta_deg"], abs_beta_err_deg=abs(er["beta_deg"]),
@@ -664,12 +792,19 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             resid_floor=run["resid_min_over_resid0"],
             resid_floor_step=run["resid_min_step"],
             beta_drift_deg=run["beta_drift_deg_last_quarter"],
-            bands_passed=sum(c["ok"] for c in checks), bands_total=len(checks),
+            bands_passed=n_pass(checks), bands_total=len(checks),
+            bands_scored=n_scored(checks),
+            verdict=verdict,
+            beta_withheld=verdict == WITHHELD,
             all_bands_pass=ok,
             beta_err_above_detector=abs(er["beta_deg"]) > me["beta_deg_extraction_spread"],
             n_credibility_notes=len(credibility(d)),
         ))
     g = [r for r in rows if r["gated"]]
+    # β figures are quoted only over gated cases whose β verdict was SCORED.
+    # Quoting a "worst Δβ" that includes a case whose detector cannot resolve the
+    # band would smuggle the withheld number back into the headline.
+    gb = [r for r in g if not r["beta_withheld"]]
     lad = sorted((r for r in rows if r["group"] == "ladder"), key=lambda r: r["nx"])
     probe = next((r for r in rows if r["group"] == "detach"), None)
     out = dict(
@@ -684,27 +819,38 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
             verdict="PASS" if gate_ok else "FAIL",
             cases=len(g),
             cases_all_bands_pass=sum(r["all_bands_pass"] for r in g),
+            cases_withheld=sum(1 for r in g if r["verdict"] == WITHHELD),
+            cases_withheld_labels=[r["label"] for r in g if r["verdict"] == WITHHELD],
+            cases_beta_scored=len(gb),
             bands_per_case=8,
             matrix_cases=sum(1 for r in g if r["group"] == "matrix"),
             ladder_levels=sum(1 for r in g if r["group"] == "ladder"),
+            beta_scope_note=("Every β figure under `worst_gated` is a max over the "
+                             f"{len(gb)} of {len(g)} gated cases whose B1/B5 were SCORED. "
+                             "Cases whose detector spread exceeds the band are WITHHELD "
+                             "(README 5.2) and contribute no β to any headline."),
         ),
         worst_gated=dict(
-            abs_beta_err_deg=max(r["abs_beta_err_deg"] for r in g),
+            abs_beta_err_deg=max((r["abs_beta_err_deg"] for r in gb), default=None),
             abs_p_err_rel=max(r["abs_p_err_rel"] for r in g),
             abs_rho_err_rel=max(r["abs_rho_err_rel"] for r in g),
             abs_m2_err_rel=max(r["abs_m2_err_rel"] for r in g),
             beta_spread_deg=max(r["beta_spread_deg"] for r in g),
             min_fit_r2=min(r["fit_r2"] for r in g),
             max_p_spread=max(r["p_spread"] for r in g),
-            label_worst_beta=max(g, key=lambda r: r["abs_beta_err_deg"])["label"],
-            mach_worst_beta=max(g, key=lambda r: r["abs_beta_err_deg"])["mach"],
-            theta_worst_beta=max(g, key=lambda r: r["abs_beta_err_deg"])["theta_deg"],
-            beta_spread_at_worst_beta=max(
-                g, key=lambda r: r["abs_beta_err_deg"])["beta_spread_deg"],
+            min_shock_rows_crossed=min(r["shock_rows_crossed"] for r in g),
+            label_worst_beta=(max(gb, key=lambda r: r["abs_beta_err_deg"])["label"]
+                              if gb else None),
+            mach_worst_beta=(max(gb, key=lambda r: r["abs_beta_err_deg"])["mach"]
+                             if gb else None),
+            theta_worst_beta=(max(gb, key=lambda r: r["abs_beta_err_deg"])["theta_deg"]
+                              if gb else None),
+            beta_spread_at_worst_beta=(max(
+                gb, key=lambda r: r["abs_beta_err_deg"])["beta_spread_deg"] if gb else None),
             n_cases_spread_exceeds_b1_band=sum(
                 1 for r in g if r["beta_spread_deg"] > BAND_BETA_DEG),
             n_cases_beta_err_above_detector=sum(
-                1 for r in g if r["beta_err_above_detector"]),
+                1 for r in gb if r["beta_err_above_detector"]),
         ),
         ladder=dict(
             levels=[r["nx"] for r in lad],
@@ -728,6 +874,8 @@ def write_summary(found: dict, table: list[dict], gate_ok: bool) -> None:
                 [r["nx"] for r in lad], [r["beta_spread_deg"] for r in lad]),
             levels_with_beta_err_above_detector=sum(
                 1 for r in lad if r["beta_err_above_detector"]),
+            levels_beta_withheld=sum(1 for r in lad if r["beta_withheld"]),
+            sizing=[r["mesh_sizing"] for r in lad],
         ),
         probe=probe,
         cases=rows,
@@ -888,12 +1036,16 @@ def plot_matrix(found: dict, table: list[dict]) -> None:
         d = found[r["label"]]
         ax = fig.add_subplot(gs[thetas.index(r["theta_deg"]), machs.index(r["mach"])])
         density_panel(ax, d, np, fontsize=9)
-        ok = judge(d)[1]
+        verdict = judge(d)[1]
+        rows_c = rows_crossed(d)
+        dbeta = ("Δβ withheld" if verdict == WITHHELD
+                 else f"Δβ = {d['error']['beta_deg']:+.4f}°")
         ax.set_title(f"M₁ = {d['mach']:g}, θ = {d['theta_deg']:g}°  "
                      f"(θ/θ_max = {d['theta_over_theta_max']:.2f})  "
-                     f"{'PASS' if ok else 'FAIL'}\n"
-                     f"Δβ = {d['error']['beta_deg']:+.4f}°, "
-                     f"detector spread {d['measured']['beta_deg_extraction_spread']:.3f}°",
+                     f"{verdict}\n"
+                     f"{dbeta}, detector spread "
+                     f"{d['measured']['beta_deg_extraction_spread']:.3f}°"
+                     + f", {rows_c:.1f} rows",
                      fontsize=9.5)
 
     # (g) Δβ vs θ/θ_max, with the band and each case's own detector spread
@@ -1100,15 +1252,28 @@ def main() -> int:
         if d is None:
             print(f"  {r['label']:26s}  NOT RUN")
             continue
-        checks, ok = judge(d)
-        n = sum(c["ok"] for c in checks)
-        bad = ",".join(c["id"] for c in checks if not c["ok"]) or "-"
+        checks, verdict = judge(d)
+        bad = ",".join(c["id"] for c in checks if c["ok"] is False) or "-"
+        wh = ",".join(c["id"] for c in checks if c["ok"] is None)
         tag = "PROBE" if r["group"] == "detach" else "gated"
-        print(f"  {r['label']:26s} {tag:6s} {'PASS' if ok else 'FAIL'} {n}/8  "
-              f"Δβ={d['error']['beta_deg']:+.4f}°  failed={bad}")
+        beta = ("withheld" if verdict == WITHHELD
+                else f"{d['error']['beta_deg']:+.4f}°")
+        rows_c = rows_crossed(d)
+        print(f"  {r['label']:26s} {tag:6s} {verdict:8s} "
+              f"{n_pass(checks)}/{n_scored(checks)}  Δβ={beta:>9s}  "
+              f"spread={d['measured']['beta_deg_extraction_spread']:.3f}°  "
+              f"rows={rows_c:.1f}  "
+              f"sizing={d.get('mesh_sizing', 'legacy_clamped')}  "
+              f"failed={bad}" + (f"  withheld={wh}" if wh else ""))
+    n_wh = sum(1 for r in table
+               if r["label"] in found and r["group"] in ("matrix", "ladder")
+               and judge(found[r["label"]])[1] == WITHHELD)
     print(f"\nbench_oblique_shock GATE: {'PASS' if gate_ok else 'FAIL'} "
           f"(matrix + ladder; the near-detachment probe is reported but not gated, "
           f"README §5.1)")
+    if n_wh:
+        print(f"  {n_wh} gated case(s) WITHHELD on B1/B5 — the β detector cannot resolve "
+              f"the band there (README §5.2). Not a FAIL, and not a pass.")
     if missing:
         print(f"missing JSON for: {', '.join(missing)}", file=sys.stderr)
     return 0 if gate_ok else 1

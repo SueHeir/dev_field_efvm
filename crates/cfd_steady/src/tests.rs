@@ -79,6 +79,7 @@ fn steady_mesh_cfg(nx: usize, ny: usize, growth: f64) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 0.25, 0.02],
+        x_edges: None,
         y_edges: Some(stretched_y_edges(ny, 0.25, growth)),
         z_edges: None,
     }

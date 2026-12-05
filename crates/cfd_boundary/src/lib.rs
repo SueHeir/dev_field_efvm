@@ -8,12 +8,25 @@
 //! shrinks to **owner-only**: `ghost(interior, side, eos) -> ConsVar`. Adding a BC
 //! is still just one struct impl — no central enum, no framework edit.
 //!
-//! Periodic faces are handled as a FIELD-style forward halo wrap: registered
-//! forward fields are packed from the opposite owned slab and unpacked into the
-//! ghost slab before the owner-only physical BC fill runs.  This implementation
-//! deliberately rejects a decomposed mesh: its local opposite slab is not the
-//! global periodic neighbour.  A rank-wrap halo plan is required before periodic
-//! operation on more than one rank can be supported safely.
+//! Periodic faces are served one of two ways, and which one is in force is a
+//! property of the *mesh*, not of this crate:
+//!
+//! 1. **FIELD's halo wraps the axis.** The mesh was built with a
+//!    [`field_core::HaloPeriodicity`] covering that axis, so its
+//!    [`field_core::HaloPlan`] already owns the ghost band — across a rank link
+//!    when the process grid splits the axis, as a self-owned local copy when it
+//!    does not. The `Halo` phase has filled those ghosts correctly by the time
+//!    the `Boundary` phase runs, and this crate must leave them alone.
+//! 2. **Nothing wraps the axis, and the mesh is undecomposed.** Then the
+//!    opposite *owned* slab really is the global periodic neighbour, and
+//!    [`periodic_wrap_system`] copies it into the ghost slab through FIELD's
+//!    forward pack/unpack path before the owner-only physical BC fill runs.
+//!
+//! What is rejected — by [`validate_periodic_mesh`], at setup — is the third
+//! combination: a periodic BC on an axis that FIELD's halo plan does **not**
+//! wrap, on a mesh that has halo links. There a rank-local slab copy would
+//! masquerade as a global periodic boundary, so the run would silently evolve a
+//! different problem. Build the mesh with the wrap instead.
 
 use cfd_eos::{Eos, EosResource};
 use cfd_state::{CfdState, ConsVar, PrimVar};
@@ -278,11 +291,12 @@ impl<M: field_core::FvMesh> Plugin for BoundaryPlugin<M> {
 /// serial mesh.
 ///
 /// It first fills periodic ghost slabs by wrapping all forward-registered FIELD
-/// data, then applies the owner-only BC fill on non-periodic physical sides.
-/// On a decomposed mesh it fails before the flux/update phase rather than
-/// silently wrapping rank-local data.  FIELD's ordinary halo plan joins only
-/// adjacent subdomains; it does not yet carry the far-rank periodic links this
-/// operation needs.
+/// data on any periodic axis FIELD's halo plan does *not* wrap, then applies the
+/// owner-only BC fill on non-periodic physical sides. An axis the halo plan does
+/// wrap is left exactly as the `Halo` phase left it. A periodic axis that is
+/// neither wrapped by the plan nor safe to wrap rank-locally (because the mesh
+/// has halo links) fails at setup rather than silently wrapping rank-local
+/// data — see [`validate_periodic_mesh`].
 pub struct StructuredBoundaryPlugin<M: field_core::StructuredMesh = field_core::UniformMesh> {
     registry: BoundaryRegistry,
     _marker: std::marker::PhantomData<fn() -> M>,
@@ -323,6 +337,13 @@ impl<M: field_core::StructuredMesh> Plugin for StructuredBoundaryPlugin<M> {
 /// semantics. Only side slabs are filled; face-based FVM fluxes and Cartesian
 /// reconstruction read these axis ghosts, while corners stay outside the current
 /// FIELD face-halo contract.
+///
+/// An axis that FIELD's own halo plan wraps
+/// ([`field_core::HaloPlan::periodicity`]) is **skipped**: the `Halo` phase ran
+/// before this one and has already written those ghosts from their true owner,
+/// which under a rank split is a different rank's data than the rank-local
+/// opposite slab. Overwriting it here is precisely the silent corruption
+/// [`validate_periodic_mesh`] exists to prevent.
 pub fn periodic_wrap_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -334,11 +355,12 @@ pub fn periodic_wrap_system<M: StructuredMesh>(
         return;
     }
 
+    let wrapped_by_halo = mesh.halo_plan().periodicity();
     let dims = mesh.dims();
     let totals = mesh.total_dims();
     let ng = mesh.n_ghost();
     for axis in 0..3 {
-        if dims[axis] == 0 {
+        if dims[axis] == 0 || wrapped_by_halo.axis(axis) {
             continue;
         }
         let lo = BoundarySide::from_index((2 * axis) as u32).expect("valid boundary side");
@@ -355,19 +377,55 @@ pub fn periodic_wrap_system<M: StructuredMesh>(
 /// Validate that a periodic registry can be applied to `mesh` without making a
 /// rank-local wrap masquerade as a global periodic boundary.
 ///
-/// A serial [`field_core::UniformMesh`] has no halo links, so its opposite owned
-/// slab is the true opposite domain slab.  A decomposed mesh has at least one
-/// FIELD halo link; the corresponding periodic data may live on a non-adjacent
-/// rank, which this boundary crate does not exchange.  Rejecting it is preferable
-/// to evolving a different, silently non-periodic problem.
+/// Per periodic axis, exactly one of two things must supply the ghost band:
+///
+/// * **FIELD's halo plan**, when [`field_core::HaloPlan::periodicity`] covers
+///   that axis. The plan then owns the band outright — a cross-rank link where
+///   the process grid splits the axis, a self-owned
+///   [`field_core::HaloLocalCopy`] where it does not — and
+///   [`periodic_wrap_system`] leaves the axis alone. This is accepted on any
+///   number of ranks.
+/// * **[`periodic_wrap_system`]'s rank-local slab copy**, when the plan does not
+///   wrap the axis. That copy reads this rank's own opposite *owned* slab, which
+///   is the true global periodic neighbour only when the mesh has no halo links
+///   at all, so it is accepted only on an undecomposed mesh.
+///
+/// The rejected case is a periodic BC on an unwrapped axis of a mesh that *does*
+/// have halo links: the periodic partner may live on a non-adjacent rank that
+/// this crate does not exchange with, and copying the local slab instead would
+/// evolve a different, silently non-periodic problem. The error names the axis
+/// and how to build the mesh so the wrap exists.
+///
+/// Note that a *periodic* single-rank mesh is deliberately **not**
+/// [`field_core::HaloPlan::is_serial`] under FIELD's contract — it has local
+/// copies that must run — so it reaches this function by the first route, not
+/// the second.
 pub fn validate_periodic_mesh<M: FvMesh>(mesh: &M, bcs: &BoundaryRegistry) -> Result<(), String> {
-    let any_periodic = (0..6)
-        .any(|side| bcs.is_periodic(BoundarySide::from_index(side).expect("valid boundary side")));
-    if any_periodic && !mesh.halo_plan().is_serial() {
-        return Err(
-            "periodic structured boundaries are serial-only: FIELD has ordinary adjacent-rank halo links, but no periodic rank-wrap exchange; use one rank or provide a mesh with periodic halo links"
-                .to_owned(),
-        );
+    let plan = mesh.halo_plan();
+    if plan.is_serial() {
+        // No halo links and no self-owned periodic blocks: every ghost band is
+        // this rank's to fill, and the opposite owned slab is the global
+        // periodic neighbour. The rank-local wrap is exact.
+        return Ok(());
+    }
+    let wrapped = plan.periodicity();
+    let unwrapped: Vec<usize> = (0..3)
+        .filter(|&axis| {
+            let lo = BoundarySide::from_index((2 * axis) as u32).expect("valid boundary side");
+            let hi = BoundarySide::from_index((2 * axis + 1) as u32).expect("valid boundary side");
+            (bcs.is_periodic(lo) || bcs.is_periodic(hi)) && !wrapped.axis(axis)
+        })
+        .collect();
+    if !unwrapped.is_empty() {
+        return Err(format!(
+            "periodic boundary on axis {unwrapped:?} is not carried by this mesh's halo plan \
+             (the plan wraps {:?}), and the mesh has halo links, so the opposite owned slab is \
+             not the global periodic neighbour. Build the mesh with the wrap — \
+             UniformMeshPlugin::new(cfg).with_halo_periodicity(HaloPeriodicity::on([..])) or \
+             UniformMesh::try_from_config_decomposed_periodic(.., HaloPeriodicity::on([..])) \
+             — or run undecomposed on one rank.",
+            wrapped.axes
+        ));
     }
     Ok(())
 }
@@ -529,6 +587,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
             bounds_hi: [1.0, 1.0, 1.0],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         });
@@ -558,32 +617,121 @@ mod tests {
         assert_eq!(state.u[mesh.idx_raw(7, j, k)].rho, 11.0);
     }
 
-    #[test]
-    fn periodic_wrap_rejects_a_decomposed_mesh_before_any_wrap() {
-        use field_core::{FvMesh, UniformMesh, UniformMeshConfig};
+    fn cfg_8x8x8() -> field_core::UniformMeshConfig {
+        field_core::UniformMeshConfig {
+            nx: 8,
+            ny: 8,
+            nz: 8,
+            ng: 2,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [1.0, 1.0, 1.0],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        }
+    }
 
-        let mesh = UniformMesh::from_config_decomposed(
-            &UniformMeshConfig {
-                nx: 8,
-                ny: 1,
-                nz: 1,
-                ng: 2,
-                bounds_lo: [0.0, 0.0, 0.0],
-                bounds_hi: [1.0, 1.0, 1.0],
-                y_edges: None,
-                z_edges: None,
-            },
+    /// The case that used to be rejected and now is not. A mesh built with
+    /// FIELD's periodic wrap on the axis the BC marks periodic is accepted on a
+    /// rank split, because the halo plan — not this crate — owns that ghost band.
+    #[test]
+    fn a_decomposed_mesh_whose_halo_wraps_the_periodic_axis_is_accepted() {
+        use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+
+        let mesh = UniformMesh::try_from_config_decomposed_periodic(
+            &cfg_8x8x8(),
             [2, 1, 1],
             [0, 0, 0],
-        );
+            field_core::HaloTopology::FaceOnly,
+            HaloPeriodicity::only(0),
+        )
+        .expect("8 cells over 2 ranks with ng = 2 is a legal partition");
         assert!(
             !mesh.halo_plan().is_serial(),
             "test fixture must model a rank partition"
         );
+        assert!(mesh.halo_plan().periodicity().axis(0));
+        validate_periodic_mesh(&mesh, &BoundaryRegistry::default().with_axis(0, Periodic))
+            .expect("a wrapped axis on a decomposed mesh is exactly what FIELD now supports");
+    }
+
+    /// A *serial* mesh built with the wrap is also accepted. FIELD reports it as
+    /// non-serial (it has self-owned local copies), so the predicate must not
+    /// reach for `is_serial` alone.
+    #[test]
+    fn a_single_rank_mesh_built_with_the_wrap_is_accepted_though_its_plan_is_not_serial() {
+        use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+
+        let mesh = UniformMesh::from_config_periodic(
+            &cfg_8x8x8(),
+            field_core::HaloTopology::FaceOnly,
+            HaloPeriodicity::ALL,
+        );
+        assert!(
+            !mesh.halo_plan().is_serial(),
+            "a periodic single-rank plan carries local copies, so it is not serial"
+        );
+        for axis in 0..3 {
+            validate_periodic_mesh(&mesh, &BoundaryRegistry::default().with_axis(axis, Periodic))
+                .expect("every axis is wrapped");
+        }
+    }
+
+    /// The still-rejected case: halo links exist, but not on the axis the BC
+    /// marks periodic. Here the rank-local opposite slab is not the global
+    /// periodic neighbour, so accepting it would evolve a different problem.
+    #[test]
+    fn a_periodic_axis_the_halo_plan_does_not_wrap_is_rejected_on_a_decomposed_mesh() {
+        use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+
+        // Split on x and wrap x; ask for periodic *y*, which nothing wraps.
+        let mesh = UniformMesh::try_from_config_decomposed_periodic(
+            &cfg_8x8x8(),
+            [2, 1, 1],
+            [0, 0, 0],
+            field_core::HaloTopology::FaceOnly,
+            HaloPeriodicity::only(0),
+        )
+        .expect("legal partition");
+        let err = validate_periodic_mesh(&mesh, &BoundaryRegistry::default().with_axis(1, Periodic))
+            .unwrap_err();
+        assert!(err.contains("axis [1]"), "error must name the axis: {err}");
+        assert!(err.contains("halo_periodicity"), "error must say how to fix it: {err}");
+    }
+
+    /// The historical configuration, unchanged: no wrap anywhere, a rank split,
+    /// a periodic BC. Still refused, and still before any wrap runs.
+    #[test]
+    fn periodic_wrap_still_rejects_an_unwrapped_decomposed_mesh() {
+        use field_core::{FvMesh, UniformMesh};
+
+        let mesh = UniformMesh::from_config_decomposed(&cfg_8x8x8(), [2, 1, 1], [0, 0, 0]);
+        assert!(!mesh.halo_plan().is_serial());
+        assert!(!mesh.halo_plan().periodicity().any());
         let err =
             validate_periodic_mesh(&mesh, &BoundaryRegistry::default().with_axis(0, Periodic))
                 .unwrap_err();
-        assert!(err.contains("serial-only"));
-        assert!(err.contains("rank-wrap"));
+        assert!(err.contains("axis [0]"), "{err}");
+    }
+
+    /// And the other historical configuration, also unchanged: an undecomposed
+    /// mesh with no wrap is accepted, because `periodic_wrap_system`'s
+    /// rank-local slab copy is exact there.
+    #[test]
+    fn an_undecomposed_unwrapped_mesh_is_still_accepted() {
+        use field_core::{FvMesh, UniformMesh};
+
+        let mesh = UniformMesh::from_config(&cfg_8x8x8());
+        assert!(mesh.halo_plan().is_serial());
+        validate_periodic_mesh(&mesh, &BoundaryRegistry::default().with_axis(0, Periodic))
+            .expect("the serial rank-local wrap is the global wrap");
+    }
+
+    /// A mesh with no periodic BC at all is never refused, however decomposed.
+    #[test]
+    fn no_periodic_bc_means_no_constraint() {
+        use field_core::UniformMesh;
+        let mesh = UniformMesh::from_config_decomposed(&cfg_8x8x8(), [2, 2, 2], [1, 0, 1]);
+        validate_periodic_mesh(&mesh, &BoundaryRegistry::default()).expect("no periodic side");
     }
 }

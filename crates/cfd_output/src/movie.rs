@@ -824,6 +824,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0; 3],
             bounds_hi: [1.0, 1.0, 1.0 / nx as f64],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         }
@@ -872,6 +873,7 @@ mod tests {
     /// state is bit-for-bit identical with and without the plugin.
     #[test]
     fn recording_does_not_move_the_solution() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let dir = std::env::temp_dir().join(format!("cfdmovie-gate-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -912,6 +914,7 @@ mod tests {
     /// without duplicating a step the schedule already took.
     #[test]
     fn cadence_counts_completed_steps() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let dir = std::env::temp_dir().join(format!("cfdmovie-cad-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut app = app_with(&dir, Some(MovieConfig::new("cad.cfdmovie").every_steps(2)));
@@ -934,6 +937,7 @@ mod tests {
     /// then fire on every step trying to catch up after an overshoot.
     #[test]
     fn every_dt_fires_on_physical_time() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let dir = std::env::temp_dir().join(format!("cfdmovie-dt-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // The CFL step on this mesh is ~4.6e-5, so 2e-4 is several steps per
@@ -964,6 +968,7 @@ mod tests {
     /// scale, plus the host that did the arithmetic.
     #[test]
     fn header_carries_extent_and_provenance() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let dir = std::env::temp_dir().join(format!("cfdmovie-hdr-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let cfg = MovieConfig::new("hdr.cfdmovie")
@@ -993,6 +998,7 @@ mod tests {
     /// that contributes nothing.
     #[test]
     fn schlieren_is_the_density_gradient_magnitude() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mesh = UniformMesh::from_config(&mesh_cfg(16, 12));
         let eos = IdealGas::air();
         let mut state = CfdState::default();
@@ -1023,6 +1029,7 @@ mod tests {
     /// A truncated trailing frame is dropped, and garbage is refused.
     #[test]
     fn reader_tolerates_truncation_and_rejects_garbage() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let dir = std::env::temp_dir().join(format!("cfdmovie-trunc-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("t.cfdmovie");

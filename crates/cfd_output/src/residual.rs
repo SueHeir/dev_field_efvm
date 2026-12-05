@@ -252,6 +252,7 @@ mod tests {
     /// difference against.
     #[test]
     fn rms_of_a_known_delta() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut m = DensityResidualMonitor::new(10);
         assert_eq!(m.sample(10, &[1.0, 1.0, 1.0, 1.0]), None);
         assert!(m.is_empty());
@@ -267,6 +268,7 @@ mod tests {
     /// when there is at most one.
     #[test]
     fn orders_is_log10_first_over_last() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut m = DensityResidualMonitor::new(1);
         assert!(m.orders().is_nan(), "no samples is not a reduction");
         m.sample(1, &[0.0]);
@@ -282,6 +284,7 @@ mod tests {
     /// A residual that grows reports negative orders rather than hiding it.
     #[test]
     fn growing_residual_reports_negative_orders() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut m = DensityResidualMonitor::new(1);
         m.sample(1, &[0.0]);
         m.sample(2, &[1e-6]);
@@ -294,6 +297,7 @@ mod tests {
     /// and the next sample works off the new baseline.
     #[test]
     fn resize_breaks_the_difference_not_the_monitor() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut m = DensityResidualMonitor::new(1);
         m.sample(1, &[1.0, 1.0]);
         assert!(m.sample(2, &[1.0, 1.0]).is_some());
@@ -304,6 +308,7 @@ mod tests {
 
     #[test]
     fn cadence_and_csv() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let m = DensityResidualMonitor::new(50);
         assert!(m.due(0) && m.due(50) && m.due(100));
         assert!(!m.due(49) && !m.due(51));
@@ -324,6 +329,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0; 3],
             bounds_hi: [1.0, 1.0, 1.0],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         }
@@ -333,6 +339,7 @@ mod tests {
     /// a constant, so a moving body's interior state cannot enter the norm.
     #[test]
     fn solid_cells_contribute_a_constant() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mesh = UniformMesh::from_config(&mesh_cfg());
         let eos = IdealGas::air();
         let mut state = CfdState::default();
@@ -364,6 +371,7 @@ mod tests {
     /// step, so an RK3 run gets one sample per step and not one per substage.
     #[test]
     fn plugin_samples_completed_steps_only() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use cfd_solver::{
             CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig,
             SolverPlugin,
