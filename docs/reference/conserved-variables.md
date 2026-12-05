@@ -172,9 +172,9 @@ Because `ConsVar` implements the `field_core::Component` trait with `WIDTH = 5`,
 a `Vec<ConsVar>` serialises to a flat buffer of 5 `f64`/cell and **halo-exchanges
 across MPI ranks with no hand-written packing** — the mesh substrate moves the
 state generically. The trait, and a worked `ConsVar` `Component` example, live in
-the sibling **FIELD** substrate repo at
-[`field_core/src/component.rs:12`](../../../field/crates/field_core/src/component.rs)
-(path-dependency `../field/crates/field_core` in this repo's `Cargo.toml`); the
+the **FIELD** substrate repo at
+[`field_core/src/component.rs:12`](https://github.com/SueHeir/field/blob/main/crates/field_core/src/component.rs)
+(a git dependency on `SueHeir/field`, pinned in this repo's `Cargo.lock`); the
 concrete `impl Component for ConsVar` is at
 [`crates/cfd_state/src/lib.rs:54`](../../crates/cfd_state/src/lib.rs).
 

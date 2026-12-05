@@ -90,7 +90,8 @@ or general industrial IBM accuracy.
 
 ## How To Run The Checks
 
-From this repo, with the sibling `grass`, `field`, and `soil` checkouts present:
+From a fresh clone of this repo — FIELD and GRASS come from git, so no sibling
+checkouts are needed (see "Pinning FIELD And GRASS" below):
 
 ```bash
 source ~/projects/.build-env
@@ -133,6 +134,75 @@ cargo test --workspace \
 
 The MPI/p4est pass needs a p4est install, so it is Linux-only here; the serial
 pass needs nothing beyond OpenMPI and covers the whole workspace on macOS too.
+
+## Pinning FIELD And GRASS
+
+`Cargo.toml` takes `field_*` and `grass_*` from their **git** repositories, and
+`Cargo.lock` pins the exact commits. A fresh clone therefore builds with no
+sibling checkouts, and the build is reproducible.
+
+**The one invariant: exactly one copy of GRASS, and one of FIELD, in the graph.**
+FIELD depends on GRASS by the same git URL this workspace uses, so cargo unifies
+them into a single `grass_scheduler` / `grass_mpi` / `grass_derive`. Break that
+and the derived `ScheduleSet` enums and the `CommBackend` trait come from two
+different crates that happen to share a name, and nothing type-checks:
+
+```text
+error[E0308]: mismatched types
+  --> crates/cfd_solver/src/lib.rs:79:55
+   |   halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
+   |                                                      ^^^^^^^^
+   |   expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
+note: there are multiple different versions of crate `grass_mpi` in the
+      dependency graph
+```
+
+Measured 2026-12-05: **28** such errors — 15 in `crates/cfd_solver/src/lib.rs`,
+7 in `crates/cfd_ibm/src/lib.rs`, 3 in `crates/cfd_ibm/src/sphere.rs`, 3 in
+`crates/cfd_boundary/src/lib.rs`. The usual way to cause it is to `[patch]`
+`field_*` to a sibling path checkout of FIELD whose *own* GRASS dependencies are
+path deps (FIELD used to be written that way, and a stale local clone still is):
+FIELD then resolves GRASS through a path source while this workspace resolves it
+through the git source, and cargo keeps both. **It reads like a FIELD API break
+and is not one** — no `MeshScheduleSet` variant or `add_update_system` signature
+changed. CI asserts the invariant directly ("Assert exactly one GRASS and one
+FIELD in the dependency graph") so a future reader does not have to re-diagnose
+it.
+
+If you need to develop against a local FIELD or GRASS, do it with a `[patch]` in
+a git-ignored `.cargo/config.toml`, and patch **both** repos to paths so the
+invariant still holds:
+
+```toml
+[patch."https://github.com/SueHeir/field.git"]
+field_core  = { path = "../field/crates/field_core" }
+field_amr   = { path = "../field/crates/field_amr" }
+field_p4est = { path = "../field/crates/field_p4est" }
+
+[patch."https://github.com/SueHeir/grass.git"]
+grass_app       = { path = "../grass/crates/grass_app" }
+grass_scheduler = { path = "../grass/crates/grass_scheduler" }
+grass_derive    = { path = "../grass/crates/grass_derive" }
+grass_mpi       = { path = "../grass/crates/grass_mpi" }
+grass_io        = { path = "../grass/crates/grass_io" }
+```
+
+### Moving the pins forward
+
+The two pins move **together**. `cargo update -p field_core` on its own fails —
+FIELD and this workspace share the GRASS git source, so a lone FIELD bump cannot
+re-resolve GRASS and cargo reports `failed to select a version for the
+requirement grass_io = "*" (locked to 0.1.0)`. Bump everything in one go and
+commit the resolved lock:
+
+```bash
+cargo update -p field_core -p field_amr -p field_p4est \
+             -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
+```
+
+The nightly CI run does exactly that on a throwaway copy of the lock, so drift
+between this repo and FIELD/GRASS `main` is reported within a day instead of
+being discovered the next time someone bumps the pin.
 
 ## What Is Not Proven Yet
 
