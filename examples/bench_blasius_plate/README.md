@@ -225,12 +225,43 @@ prints the sensitivity factor with every result.
 > - `cfd_solver/src/tests.rs`, `cfd_test_harness` and `cfd_output::residual` are
 >   test and diagnostic code this binary does not call.
 >
-> Merging `origin/main` again at `bd5ee20` (2026-12-05, 22 commits: the Sedov and
-> oblique-shock benches) changes **no file under `crates/` at all** —
-> `git diff --stat eabf27d HEAD -- crates/` and
-> `git diff --stat eabf27d origin/main -- crates/` are identical — so the solver
-> this branch ships is today's `main` solver. Hosts: `Elizabeths-Mac-Mini-1` and
-> `-2`, `aarch64-apple-darwin`.
+> Merging `origin/main` at `bd5ee20` (2026-12-05, 22 commits: the Sedov and
+> oblique-shock benches) changed **no file under `crates/` at all** —
+> `git diff --stat eabf27d bd5ee20 -- crates/` and
+> `git diff --stat eabf27d eabf27d -- crates/` agree on that.
+>
+> **Merging `origin/main` again at `4e1fd11` (2026-12-05, 9 commits) *does* change
+> `crates/`, and it is inert here — by inspection of every changed line, not by
+> assumption.** That merge is the **exact-time landing** (`TimeTargetPlugin` +
+> `advance_to_time_target`) and the benchmark case-record harvest, and it is the
+> reason four other rows in `examples/VALIDATION.md` carry a "**numbers moved**
+> 2026-12-05" note. It moves nothing here, for one structural reason:
+>
+> - **`TimeTargetPlugin` is opt-in, and this case does not opt in.** It is a
+>   plugin a schedule has to register, plus a `TimeTarget` resource a caller has
+>   to insert; its one system clamps `dt` in `MeshScheduleSet::PreUpdate` only
+>   when that resource exists. `main.rs` here registers neither, and marches with
+>   its own `loop { if t >= t_final { break } app.run() }` driver — the very
+>   pattern the landing replaces elsewhere. So no `dt` this case takes is touched.
+> - **The only pre-existing files the merge edits are two `lib.rs` module
+>   declarations** (`crates/cfd_solver/src/lib.rs` +6 lines, `crates/cfd_output/src/lib.rs`
+>   +4 lines, both pure `mod`/`pub use`), one `Cargo.toml` `description`/comment,
+>   and three `crates/cfd_solver/tests/*.rs` gate files this binary does not
+>   compile. Everything else is new files: `cfd_solver/src/time_target.rs`,
+>   `cfd_output/src/{bench,snapshot}.rs`, `tests/time_target_landing.rs`.
+>   `git diff b864b51 HEAD -- crates/` is 10 files, 1420 insertions, 36
+>   deletions, and the 36 deletions are all in those three test files and the two
+>   comments.
+>
+> So this case's committed numbers and the `post_eabf27d/` re-runs both still
+> describe the solver this branch ships, and **the exact-time landing is the one
+> change on `main` since `eabf27d` that had to be audited and was**. Verified on
+> the merged tree by re-running `sweep.py --stage plot --update-readme`: all five
+> committed plots regenerate **bit-identically** (md5 unchanged on all five) and
+> the generated block below is reproduced byte-for-byte, `SWEEP VERDICT (gated
+> level ny90, 406 x 90): PASS`.
+>
+> Hosts: `Elizabeths-Mac-Mini-1` and `-2`, `aarch64-apple-darwin`.
 >
 > Worst-station error, committed → re-run:
 >
@@ -982,6 +1013,28 @@ Files:
 ## FOLLOWUP
 
 Recorded here, deliberately **not** fixed in this change:
+
+- **`tools/registry.py index` cannot be run on this tree, and the row in
+  `examples/VALIDATION.md` is therefore the generator's own output, spliced in by
+  hand.** Two *other* benchmarks make the index fatal, both pre-existing on
+  `origin/main` and neither this bench's to fix: `examples/bench_prandtl_meyer/`
+  has no `bench.toml` at all (while `validation/manifest.toml` declares
+  `prandtl_meyer`), and `examples/bench_stokes_first/bench.toml` quotes
+  `"70 of 71"` where its own README now says `71 of 71`. Both are fatal **by
+  design** — the index never invents a number. What was done instead: the tree
+  was copied to a scratch directory, those two fragments were patched *there*
+  only, `registry.py index` was run, and the single line it emitted for
+  `bench_blasius_plate` was inserted into `examples/VALIDATION.md` at exactly the
+  position the generator puts it (after `sphere_drag_resolved`), byte-for-byte.
+  So every number in that row is still read out of
+  `results/post_eabf27d/ny90.json` and `results/ny90.json` beside its own `tol_*`
+  band — nothing is typed — and the next successful `registry.py index`
+  reproduces the line unchanged. The *other* rows in that file were not touched.
+  Note also that the committed `examples/VALIDATION.md` on `main` already carries
+  four rows the generator does not emit (a second `bench_stokes_first`,
+  `bench_oblique_shock`, and two `bench_sedov_blast` rows), i.e. the generated
+  file has been hand-appended to before; that is a separate pre-existing
+  divergence and is **not** repaired here.
 
 - **Regenerate the whole ladder on `eabf27d`'s viscous energy flux, in one pass.**
   Six of the seven runs now have a measured offset (`results/post_eabf27d/`,
