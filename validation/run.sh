@@ -20,6 +20,18 @@ MODE="${1:-smoke}"
 echo "=== dev_field_efvm validation set (mode=$MODE) ==="
 
 SKIPPED=()
+# Gates whose DECLARED, committed result contains a FAIL, and which this script
+# runs anyway by requiring that the failing set be exactly the declared one. A
+# KNOWN_FAIL is NOT a pass: it is named on the summary line, and the "ALL
+# VALIDATIONS PASSED" wording is withheld whenever the list is non-empty.
+KNOWN_FAIL=()
+# Scratch for the riemann_suite expected-failure diff. Never /tmp: on
+# elizabeth-hpc /tmp is tmpfs (RAM).
+riemann_tmp="$(mktemp -d "${TMPDIR:-.}/riemann-gate.XXXXXX")"
+trap 'rm -rf "$riemann_tmp"' EXIT
+riemann_log="$riemann_tmp/gate.log"
+riemann_got="$riemann_tmp/fails-got.txt"
+riemann_want="$riemann_tmp/fails-declared.txt"
 
 # --- Smoke gates: fast, analytic/manufactured references. Always run. ---
 
@@ -141,46 +153,85 @@ if [ "$MODE" = "full" ]; then
   # without reading these comments. The two argued above are `carbuncle` and
   # `billig_standoff_m6`; see the manifest's MEMBERSHIP BOUNDARY paragraph for
   # the full list and each one's reason.
-  # NOT RUN HERE either, for the mirror-image reason: the `riemann_suite` entry
-  # (examples/bench_riemann_suite, the Toro Ch.4 Riemann tests against the exact
-  # solution). Its reproduced result also CONTAINS FAILS -- 15 of 40 cases break
-  # the first-order L1 band declared before the run, which is a band defect left
-  # on the record rather than widened away -- but unlike carbuncle its gate exits
-  # NON-ZERO on them. Under this script's `set -e` contract that would wedge the
-  # whole set red forever on a FAIL that is itself the committed deliverable.
-  # Run it on demand:
-  #   cargo run --release -p dev_field_efvm --bin riemann_suite -- \
-  #       examples/bench_riemann_suite/config.toml --anchor   # measure one case
-  #   python3 examples/bench_riemann_suite/sweep.py --mac     # matrix, gate, plots
-  # When the band is re-derived per test and the suite goes green, it belongs
-  # here.
+  # The Toro Ch.4 Riemann suite against the exact solution (five tests x two
+  # schemes x four resolutions = 40 cases, ~30 s of CPU in total; gates the
+  # per-test L1 band, monotone refinement, shock position, positivity, wave
+  # containment and the star-state/plateau values). RUN HERE as of 2026-12-05:
+  # its `run_by_run_sh = false` is gone from the manifest, because the
+  # first-order L1 band that used to break is now per test and is met by all 40
+  # cases.
+  #
+  # It still exits NON-ZERO, because the star-state/plateau gate added in the
+  # same change FAILS on the 123 / double-rarefaction problem: both schemes get
+  # that test's near-vacuum star state wrong by up to a factor of 7 in pressure.
+  # That is a measured accuracy limitation, recorded in the README, in
+  # validation/manifest.toml and in results.json, and it is NOT being widened
+  # away. So this script does not swallow the non-zero exit -- it requires it to
+  # be EXACTLY the failing set declared in
+  # examples/bench_riemann_suite/reference/known_fails.txt, key for key. A new
+  # failure, a vanished failure or a changed key all fail this block and wedge
+  # the set red, which is what a regression gate on a known defect should do.
+  # Going green requires a commit that edits that file and says why.
+  set +e
+  cargo run --release -p dev_field_efvm --bin riemann_suite -- \
+    examples/bench_riemann_suite/config.toml --all > "$riemann_log" 2>&1
+  riemann_rc=$?
+  set -e
+  awk '/^  \[FAIL\]/{print $2, $3}' "$riemann_log" | sed 's/:$//' | sort \
+    > "$riemann_got"
+  grep -v '^#' examples/bench_riemann_suite/reference/known_fails.txt \
+    | sed '/^[[:space:]]*$/d' | sort > "$riemann_want"
+  if [ "$riemann_rc" = 0 ]; then
+    echo "FAILED validation riemann_suite: the gate exited 0, but" \
+         "reference/known_fails.txt declares $(wc -l < "$riemann_want") failing" \
+         "window(s). If the solver really improved, update that file in a commit" \
+         "that says so. Log: $riemann_log"
+    exit 1
+  fi
+  if ! diff -u "$riemann_want" "$riemann_got"; then
+    echo "FAILED validation riemann_suite: the failing set is not the declared" \
+         "one (left = declared in reference/known_fails.txt, right = this run)." \
+         "Log: $riemann_log"
+    exit 1
+  fi
+  echo "riemann_suite: reproduced its declared FAIL set" \
+       "($(wc -l < "$riemann_got") plateau window(s) on toro2_123); every other" \
+       "declared band held. See examples/bench_riemann_suite/README.md."
+  KNOWN_FAIL+=("riemann_suite")
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # SEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
-  # above, plus `stokes_first` (examples/bench_stokes_first),
-  # `bench_sedov_blast` (examples/bench_sedov_blast),
-  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping) and
-  # `amr_interface_order` (examples/bench_amr_interface_order), which are not
-  # mentioned anywhere else in this script. Five of the seven skip for the
-  # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
-  # exits 0 on it. Two exit NON-zero on their recorded FAIL and would wedge this
-  # script's `set -e` red forever over a deliverable: `riemann_suite`, and
-  # `amr_interface_order`, whose `first_order` CONTROL ladder misses a band that
-  # was declared before the first run and deliberately not widened (its claim
-  # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES). That one also
-  # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
-  # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
+  # SIX: `carbuncle` and `billig_standoff_m6`, recorded above, plus
+  # `stokes_first` (examples/bench_stokes_first), `bench_sedov_blast`
+  # (examples/bench_sedov_blast), `local_time_stepping_equivalence`
+  # (examples/bench_local_time_stepping) and `amr_interface_order`
+  # (examples/bench_amr_interface_order), which are not mentioned anywhere else
+  # in this script. Four of the six skip for the carbuncle reason -- each
+  # records deliberate FAILs or a WITHHELD and each exits 0 on it. One,
+  # `amr_interface_order`, exits NON-zero on its recorded FAIL and would wedge
+  # this script's `set -e` red forever over a deliverable: its `first_order`
+  # CONTROL ladder misses a band that was declared before the first run and
+  # deliberately not widened (its claim under test, MUSCL's 2nd order across a
+  # 2:1 AMR seam, PASSES). That one also needs p4est, which neither Mac has, so
+  # it runs on elizabeth-hpc only. The last,
+  # `local_time_stepping_equivalence`, is different again and is NOT a recorded
   # failure: its one gated timing number is host-load sensitive, so running it
   # inside a suite that saturates the machine would make a real gate flaky; its
   # equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # All seven are flagged in the manifest with `run_by_run_sh = false`, and the
+  # `riemann_suite` was the SEVENTH until 2026-12-05 and is no longer skipped.
+  # It is the other gate that exits non-zero on a declared FAIL, and it is run
+  # above under the expected-failure contract instead: the failing set must
+  # equal reference/known_fails.txt key for key. That is the pattern to prefer
+  # over `run_by_run_sh = false` wherever a gate can state its failing set that
+  # precisely -- `amr_interface_order` is the obvious next candidate.
+  #
+  # All six are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 7
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 6
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -313,8 +364,15 @@ if [ "$MODE" = "full" ]; then
   fi
 fi
 
-if [ "${#SKIPPED[@]}" -gt 0 ]; then
-  echo "ALL EXECUTED VALIDATIONS PASSED (mode=$MODE); SKIPPED (not run, not passed): ${SKIPPED[*]}"
+if [ "${#SKIPPED[@]}" -gt 0 ] || [ "${#KNOWN_FAIL[@]}" -gt 0 ]; then
+  line="ALL EXECUTED VALIDATIONS REPRODUCED THEIR DECLARED RESULT (mode=$MODE)"
+  if [ "${#SKIPPED[@]}" -gt 0 ]; then
+    line="$line; SKIPPED (not run, not passed): ${SKIPPED[*]}"
+  fi
+  if [ "${#KNOWN_FAIL[@]}" -gt 0 ]; then
+    line="$line; DECLARED FAIL, reproduced (not passed): ${KNOWN_FAIL[*]}"
+  fi
+  echo "$line"
 else
   echo "ALL VALIDATIONS PASSED (mode=$MODE)"
 fi

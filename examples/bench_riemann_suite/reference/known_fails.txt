@@ -1,0 +1,23 @@
+# The DECLARED, reproduced failing set of this gate, one "<test>:<scheme>:N<N>
+# <window>" key per line, sorted. validation/run.sh runs the gate and diffs the
+# keys it reports against this file: an EXTRA failure, a MISSING failure, or a
+# changed key all exit non-zero. Running green is therefore not possible without
+# editing this file, which is the point -- the FAIL stays on the record and can
+# only be removed by a commit that says so.
+#
+# What these six are: the star-state/plateau gate on the 123 /
+# double-rarefaction problem, whose near-vacuum star state (p* = 1.894e-3,
+# rho* = 2.185e-2, two orders below the data) is got wrong by both schemes by up
+# to a factor of 7 in pressure at the finest grid in this ladder. It is a
+# measured accuracy limitation of a Godunov-type scheme in a deep expansion, not
+# a band artefact and not a harness error: see examples/bench_riemann_suite/
+# README.md "Star state / plateau" for every number and the convergence trend,
+# and the `riemann_suite` entry in validation/manifest.toml for the same figures
+# in the reviewer-facing form. N = 100 is absent because the plateau is only
+# 10.4 cells wide there, so the window is UNRESOLVED and nothing is scored on it.
+toro2_123:hllc1:N200 star
+toro2_123:hllc1:N400 star
+toro2_123:hllc1:N800 star
+toro2_123:muscl_rk3:N200 star
+toro2_123:muscl_rk3:N400 star
+toro2_123:muscl_rk3:N800 star

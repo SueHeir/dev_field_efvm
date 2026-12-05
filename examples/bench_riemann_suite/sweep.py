@@ -1050,11 +1050,18 @@ def main() -> int:
                             f"{t['key']}:{scheme}:N{n} {rec['window']}: could not parse the "
                             f"Rust plateau line: {hit.strip()!r}")
                         continue
-                    for name, rust_v, py_v in (("rho", float(m.group(1)), rec["rho"]),
-                                               ("p", float(m.group(2)), rec["p"]),
-                                               ("u", float(m.group(3)), rec["u"]),
-                                               ("band", float(m.group(4)), rec["band"])):
-                        if abs(rust_v - py_v) > 2e-4 * max(abs(py_v), 1e-300):
+                    # Each quantity is compared on its OWN scale. `u` is
+                    # compared against s_max rather than against itself,
+                    # because u* is exactly zero on the symmetric problem and
+                    # the measured mean there is pure round-off (~1e-16): a
+                    # relative comparison of two round-off values is noise, and
+                    # the gate's own band for u is in units of s_max anyway.
+                    for name, rust_v, py_v, scale in (
+                            ("rho", float(m.group(1)), rec["rho"], abs(rec["rho"])),
+                            ("p", float(m.group(2)), rec["p"], abs(rec["p"])),
+                            ("u", float(m.group(3)), rec["u"], s_max),
+                            ("band", float(m.group(4)), rec["band"], abs(rec["band"]))):
+                        if abs(rust_v - py_v) > 2e-4 * max(scale, 1e-300):
                             disagreements.append(
                                 f"{t['key']}:{scheme}:N{n} {rec['window']}: rust plateau "
                                 f"{name} {rust_v:.8e} != python {py_v:.8e}")
@@ -1271,7 +1278,23 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
           "The band is **not** being widened; see "
           "[the diagnosis](#the-declared-l1-band-fails-and-it-is-not-being-widened).")
     else:
-        w(f"**Result:** {verdict} — every declared band held")
+        nplf = sum(1 for r in rows for q in r["plateaus"] if q["verdict"] == "FAIL")
+        nplw = sum(1 for r in rows for q in r["plateaus"])
+        if nplf:
+            bad = sorted({r["test"] for r in rows for q in r["plateaus"]
+                          if q["verdict"] == "FAIL"})
+            w(f"**Result:** {verdict} — the **star-state/plateau** gate fails on "
+              f"{nplf} of {nplw} windows, all of them on "
+              f"{', '.join('`' + x + '`' for x in bad)}. Every other declared band "
+              f"held: the re-derived per-test L1 band on all {len(rows)} cases, the "
+              f"other {nplw - nplf - sum(1 for r in rows for q in r['plateaus'] if q['verdict'] == 'UNRESOLVED')} "
+              "plateau windows, positivity, shock position, monotone refinement, "
+              "wave containment and achieved time. The failing numbers are a "
+              "measured accuracy limitation of both schemes in a near-vacuum star "
+              "state, recorded rather than widened away — see "
+              "[the plateau gate](#star-state--plateau-the-gate-the-123-problem-did-not-have).")
+        else:
+            w(f"**Result:** {verdict} — every declared band held")
     w("")
     if anchor_json:
         w("**Headline:** the first deliverable here is a *timing measurement*, not a "
@@ -1769,7 +1792,22 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
               f"and that is a measured finding about this gate rather than about the "
               f"solver.** Where a control stays inside the band, the L1 band on that "
               f"test cannot see an error of that kind, so its PASSes carry "
-              f"correspondingly less weight. Case by case:")
+              f"correspondingly less weight.")
+            w("")
+            w("**This got worse, not better, and it is the price of the "
+              "re-derivation.** The superseded single-constant band rejected the "
+              "5-cell-shifted reference on four of these five tests. The per-test "
+              "band is a *bound* with its constant set to 1 rather than a constant "
+              "transferred from the easiest member of the suite, so it is looser, "
+              "and it now rejects that shift on none of them. What still catches a "
+              "5-cell misplacement is the **3-cell shock-position gate**, on the "
+              "four tests that have a shock. On `toro2_123`, which has none, "
+              "nothing declared here would catch a pure translation of the "
+              "reference — the star-state/plateau gate added below compares "
+              "*values* on a constant state and is translation-blind by "
+              "construction. A fan-head position check, in cells against its "
+              "analytic position, is the obvious followup and is not in this "
+              "change. Case by case:")
             w("")
             for c in controls:
                 has_shock = any("Shock" in k for k, *_ in stars[c["test"]]["waves"])
