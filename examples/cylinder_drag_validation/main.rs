@@ -56,6 +56,7 @@ use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, RkStage, SolverConfig,
     SolverPlugin, SolverState,
 };
+use cfd_output::{ResidualProbe, ResidualProbePlugin};
 use cfd_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
@@ -92,6 +93,14 @@ struct RunCfg {
     steps: usize,
     print_every: usize,
     average_frac: f64,
+    /// Sample the steady-state density residual every this many **completed**
+    /// steps (not RK substeps, which is what `steps` counts). Reported only.
+    #[serde(default = "default_resid_every")]
+    resid_every: u64,
+}
+
+fn default_resid_every() -> u64 {
+    100
 }
 
 /// `[validation]`: the cited benchmark values and the accepted drag tolerance.
@@ -312,7 +321,10 @@ fn main() {
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(solver_cfg))
         .add_plugins(GhostCellIbmPlugin)
-        .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
+        .add_plugins(CylinderIbmPlugin::new(cyl, freestream))
+        // Convergence evidence: this case's steady state carried none. Read-only
+        // with respect to the solution, so it cannot move Cd.
+        .add_plugins(ResidualProbePlugin::<UniformMesh>::every(run.resid_every));
     app.prepare();
 
     let re_actual = flow.rho * flow.u_mean * d / mu;
@@ -399,6 +411,29 @@ fn main() {
         "# Cl diagnostic (non-gating): {cl:.4}   ref {:.4}   |err| {:.4}",
         valid.cl_ref, cl_err
     );
+    // Convergence evidence for the steady state this case averages over. The Cd
+    // peak-to-peak gate above says the *force* stopped moving; this says the
+    // *field* did, which is a different and stronger claim — a drag coefficient
+    // can sit flat while a wake is still filling in. Reported, not gated: the
+    // staircased immersed body holds the global residual at a geometric floor,
+    // so there is no defensible band to put on it from this case alone, and
+    // inventing one would be exactly the re-baselining this repo refuses.
+    {
+        let probe = app.get_resource_ref::<ResidualProbe>().unwrap();
+        let h = probe.0.history();
+        println!(
+            "# density residual (reported, not gated): {:.2} orders of RMS d(rho) reduction over {} samples, every {} completed steps",
+            probe.0.orders(),
+            h.len(),
+            probe.0.every(),
+        );
+        if let (Some(first), Some(last)) = (h.first(), h.last()) {
+            println!(
+                "#   first {:.4e} at step {}  ->  last {:.4e} at step {}",
+                first.l2, first.step, last.l2, last.step
+            );
+        }
+    }
     let pass_cd = rel <= valid.tol_rel;
     let pass_steady = cd_ptp_rel <= valid.steady_ptp_tol;
     if pass_cd && pass_steady {

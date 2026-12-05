@@ -29,6 +29,7 @@ members = [
     "crates/cfd_ibm",
     "crates/cfd_output",
     "crates/cfd_diag",
+    "crates/cfd_test_harness",
 ]
 
 [workspace.package]
@@ -90,6 +91,10 @@ cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 # (cfd_output also a dep of test_cfd)
+# Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
+# process-wide gate that keeps libtest's threads from calling MPI concurrently (see
+# crates/cfd_test_harness/src/lib.rs and examples/VERIFICATION.md).
+cfd_test_harness = { path = "crates/cfd_test_harness" }
 
 # NOTE: the cross-substrate couplings that used to live here now live in their own
 # dev_couple_* repos, so dev_field_efvm is a pure CFD tier again — no SOIL, DIRT, or
@@ -100,7 +105,6 @@ cfd_diag = { path = "crates/cfd_diag" }
 
 [features]
 mpi_backend = [
-    "dep:field_amr",
     "dep:field_p4est",
     "dep:grass_mpi",
     "field_core/mpi_backend",
@@ -109,7 +113,12 @@ mpi_backend = [
 
 [dependencies]
 field_core.workspace = true
-field_amr = { workspace = true, optional = true }
+# Non-optional: `bench_sedov_blast` compares AMR-on against AMR-off, and
+# `field_amr::ForestMesh` is pure-Rust (its only dependency is field_core) with
+# no p4est and no MPI, so it costs the default build nothing and builds on the
+# Macs. `field_p4est` stays optional behind `mpi_backend`, which is the one that
+# actually needs p4est.
+field_amr.workspace = true
 field_p4est = { workspace = true, optional = true }
 grass_app.workspace = true
 grass_scheduler.workspace = true
@@ -146,6 +155,15 @@ toml = "0.8"
 #
 # The blocks below are the three things auto-discovery cannot express. They are
 # a CLOSED set: do not append to it.
+#
+# Four benchmarks that landed on main while this branch was in flight --
+# bench_sedov_blast, bench_oblique_shock, bench_stokes_first and
+# bench_verification -- needed no entry here at all: each is
+# examples/bench_<name>/main.rs, so cargo finds it. Their [[bin]] blocks were
+# dropped in the merge, not lost; that is the convention working on its first
+# real test. (bench_verification deliberately carries no `required-features`:
+# its AMR and multi-rank subcommands need `--features mpi_backend` but its
+# uniform-mesh ones do not; that reasoning now lives in its own fragment.)
 #
 #   (1) a target whose name is not its directory's name;
 #   (2) a target whose source is not <dir>/main.rs;

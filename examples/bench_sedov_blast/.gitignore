@@ -1,0 +1,11 @@
+# The repo root ignores examples/*/out/ because example binaries write VTK there.
+# This benchmark's `out/` is different: it is the committed evidence. sweep.py
+# plots and gates from these JSON files and never runs a simulation, so they have
+# to be in the tree for the plots to be reproducible. Re-include the directory
+# (a negation inside an excluded directory is ignored, so the directory itself
+# must be un-excluded first), then drop the per-case logs and the runner's
+# bookkeeping, which carry no evidence.
+!out/
+out/*.log
+out/_rc*.txt
+__pycache__/

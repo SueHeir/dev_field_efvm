@@ -58,9 +58,9 @@ The crate split mirrors the physics responsibilities:
 | `cfd_eos` | equation of state and transport helpers |
 | `cfd_riemann` | inviscid numerical fluxes |
 | `cfd_boundary` | boundary-condition traits and registry |
-| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms |
+| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire |
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
-| `cfd_output` | CFD-specific VTK fields |
+| `cfd_output` | CFD-specific VTK fields, and the steady-state density-residual probe |
 | `cfd_diag` | shock/contact/front locators, with their measured sub-cell noise floor ([README](crates/cfd_diag/README.md)) |
 | `test_cfd` | top-level bundle and p4est-oriented tests |
 
@@ -87,6 +87,12 @@ rules are generic; per-bench rules live in the bench's own file). That is a
 throughput fix with a date on it: four approved benchmark PRs were thrown back
 in ten minutes on 2026-12-05 because every bench appended to the same five
 files.
+
+Verification of the test machinery itself — rather than of the physics — is in
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md). That file is prose about
+the harness (MPI thread safety in libtest, gate reproducibility, where each
+number was measured), not a per-bench index, so it is written by hand and a new
+benchmark does not append a row to it.
 
 Following DIRT's split, an entry is a **validation** only if it compares against
 something this repo did not produce; a check that only compares the code to
@@ -122,6 +128,15 @@ A third, [`bench_cfl_consistency`](examples/bench_cfl_consistency/), pins the tw
 CFL code paths to the same `dt` on the same mesh (it needs p4est, but not an MPI
 launcher) — it is the same binary as the validation of the same name above, so
 `run.sh` invokes it once and reads both verdicts from that one run.
+
+[`bench_verification`](examples/bench_verification/) adds the three
+exact-invariant gates the rest of the suite rests on — free-stream preservation
+over 1000 steps on the uniform mesh and across p4est 2:1 refinement jumps,
+discrete conservation of mass/momentum/energy in a closed box for HLLC, Rusanov
+and MUSCL, and rank-count invariance of the isentropic vortex at 1/2/4 ranks —
+written up with evidence tier, pass band and weakness per entry in
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md). Its first two gates are
+`smoke` and need neither MPI nor p4est.
 
 **Demos — not validations.** [`sod_shock_tube`](examples/sod_shock_tube/) and
 [`config_driven`](examples/config_driven/) run the end-to-end path and write

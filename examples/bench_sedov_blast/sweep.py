@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""Gate and plot the Sedov benchmark, from committed JSON only.
+
+    $BENCH_PYTHON examples/bench_sedov_blast/sweep.py            # gate + replot
+    python3       examples/bench_sedov_blast/sweep.py --gate-only # no matplotlib needed
+    python3       examples/bench_sedov_blast/sweep.py --print-commands
+
+This script NEVER runs a simulation. It reads `out/*.json` (one file per case,
+written by the Rust binary as each case finished) and the committed exact
+solution under `reference/`, and it does **not** trust the Rust arithmetic: it
+reimplements every metric -- the area-weighted L1, the contour statistics, the
+energy drift, the fitted orders -- from the raw binned profiles and raw per-sector
+radii in the JSON, and reports a hard error if its own number and the JSON's
+disagree by more than round-off.
+
+The bands live in `BANDS` below and are the ones committed in README.md section 3
+before any production case ran.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import sys
+from pathlib import Path
+
+CASE = Path(__file__).resolve().parent
+OUT = CASE / "out"
+REF = CASE / "reference"
+PLOTS = CASE / "plots"
+
+N_BINS = 120
+R_BIN_MAX = 1.2
+GATE_TIMES = [0.25, 0.50, 0.75, 1.00]
+L1_LO, L1_HI = 0.10, 1.00
+LADDER = ["hllc_n100", "hllc_n200", "hllc_n400", "hllc_n800"]
+
+# ── the bands, verbatim from README.md section 3 ────────────────────────────
+BANDS = {
+    "G1_shock_radius_cells": 6.0,      # |R_num - R_exact| <= 6 h at every gate time
+    "G1b_order_min": 0.5,              # fitted order of |dR| at t=1 vs h
+    "G2_order_min": 0.5,               # fitted order of L1(rho) and L1(p)
+    "G2b_l1_rho_over_rho2": 0.010,     # finest level
+    "G2b_l1_p_over_p2": 0.010,         # finest level
+    "G3_asym_floor": 0.03,             # max(0.03, 3 h / R_exact)
+    "G3_asym_cells": 3.0,
+    "G5_energy_drift": 1e-11,
+    "G6_l1_ratio_max": 2.0,
+}
+
+COMMANDS = [
+    ("hllc_n100", "--n 100 --mesh uniform --flux hllc1 --rdep-cells 4"),
+    ("hllc_n200", "--n 200 --mesh uniform --flux hllc1 --rdep-cells 4"),
+    ("hllc_n400", "--n 400 --mesh uniform --flux hllc1 --rdep-cells 4"),
+    ("hllc_n800", "--n 800 --mesh uniform --flux hllc1 --rdep-cells 4"),
+    ("muscl_n400", "--n 400 --mesh uniform --flux muscl_hllc_rk3 --rdep-cells 4 --cfl 0.30"),
+    ("ugen_n200", "--n 200 --mesh uniform-generic --flux hllc1 --rdep-cells 4"),
+    ("ugen_n400", "--n 400 --mesh uniform-generic --flux hllc1 --rdep-cells 4"),
+    ("amr_n400", "--n 400 --mesh amr --flux hllc1 --rdep-cells 4 --amr-radius 0.85"),
+    ("amr_n400_noref", "--n 400 --mesh amr --flux hllc1 --rdep-cells 4 --amr-radius 0.0"),
+    ("rdep2_n200", "--n 200 --mesh uniform --flux hllc1 --rdep-cells 2"),
+    ("rdep8_n200", "--n 200 --mesh uniform --flux hllc1 --rdep-cells 8"),
+    ("rdepfix_n200", "--n 200 --mesh uniform --flux hllc1 --rdep-abs 0.05"),
+    ("rdepfix_n400", "--n 400 --mesh uniform --flux hllc1 --rdep-abs 0.05"),
+]
+
+
+def print_commands() -> None:
+    for label, flags in COMMANDS:
+        print(
+            f"cargo run --release --example bench_sedov_blast -- --label {label} "
+            f"{flags} --max-secs 900 --out examples/bench_sedov_blast/out/{label}.json"
+        )
+
+
+# ── the committed exact solution ───────────────────────────────────────────
+def load_exact():
+    rows = {}
+    r_centers = [None] * N_BINS
+    contours = None
+    with (REF / "sedov_cylindrical_gamma1.4_bins.csv").open() as fh:
+        for rec in csv.reader(fh):
+            if not rec or rec[0].startswith("#") or rec[0] == "t":
+                if rec and rec[0] == "t":
+                    contours = [float(c.split("_")[-1]) for c in rec[12:]]
+                continue
+            t = float(rec[0])
+            b = int(rec[2])
+            r_centers[b] = float(rec[3])
+            rows.setdefault(t, {})[b] = {
+                "r2": float(rec[1]),
+                "rho": float(rec[9]),
+                "u": float(rec[10]),
+                "p": float(rec[11]),
+                "r_contour": [float(x) for x in rec[12:]],
+            }
+    consts = json.loads((REF / "sedov_constants.json").read_text())
+    assert contours == consts["rho_contours"], "contour columns disagree with the constants file"
+    return rows, r_centers, consts
+
+
+def load_profile():
+    lam, g, h = [], [], []
+    with (REF / "sedov_cylindrical_gamma1.4_profile.csv").open() as fh:
+        for rec in csv.reader(fh):
+            if not rec or rec[0].startswith("#") or rec[0] == "lambda":
+                continue
+            lam.append(float(rec[0]))
+            g.append(float(rec[3]))
+            h.append(float(rec[4]))
+    return lam, g, h
+
+
+# ── independent recomputation of every metric ──────────────────────────────
+def recompute_l1(bin_vals, exact_by_bin, key, lo, hi, r_centers):
+    dr = R_BIN_MAX / N_BINS
+    num = den = 0.0
+    for b in range(N_BINS):
+        v = bin_vals[b]
+        if v is None:
+            continue
+        rc = r_centers[b]
+        if not (lo <= rc <= hi):
+            continue
+        r_lo, r_hi = b * dr, (b + 1) * dr
+        w = r_hi * r_hi - r_lo * r_lo
+        num += abs(v - exact_by_bin[b][key]) * w
+        den += w
+    return num / den if den > 0 else float("nan")
+
+
+def ray_stats(rays):
+    good = [r for r in rays if r is not None and math.isfinite(r)]
+    if not good:
+        return {"mean": float("nan"), "min": float("nan"), "max": float("nan"),
+                "asym": float("nan"), "n": 0}
+    mean = sum(good) / len(good)
+    return {"mean": mean, "min": min(good), "max": max(good),
+            "asym": (max(good) - min(good)) / mean, "n": len(good)}
+
+
+def fit_order(hs, errs):
+    """Least-squares slope of log(err) vs log(h)."""
+    pts = [(math.log(h), math.log(e)) for h, e in zip(hs, errs)
+           if e is not None and math.isfinite(e) and e > 0]
+    if len(pts) < 2:
+        return float("nan")
+    n = len(pts)
+    sx = sum(p[0] for p in pts)
+    sy = sum(p[1] for p in pts)
+    sxx = sum(p[0] * p[0] for p in pts)
+    sxy = sum(p[0] * p[1] for p in pts)
+    return (n * sxy - sx * sy) / (n * sxx - sx * sx)
+
+
+class Case:
+    def __init__(self, path, exact, r_centers):
+        self.d = json.loads(path.read_text())
+        self.label = self.d["label"]
+        self.h = self.d["h_fine"]
+        self.exact = exact
+        self.r_centers = r_centers
+        self.snaps = {}
+        for s in self.d["snapshots"]:
+            t = round(s["time"], 6)
+            key = next((g for g in GATE_TIMES if abs(g - t) < 1e-6), None)
+            if key is not None:
+                self.snaps[key] = s
+        self.incomplete = bool(self.d.get("timed_out"))
+        self.mismatch = []
+        self._recompute()
+
+    def _check(self, name, mine, theirs, tol):
+        if theirs is None or mine is None:
+            return
+        if not (math.isfinite(mine) and math.isfinite(theirs)):
+            if math.isfinite(mine) != math.isfinite(theirs):
+                self.mismatch.append(f"{self.label}:{name} finiteness {mine} vs {theirs}")
+            return
+        scale = max(abs(mine), abs(theirs), 1e-300)
+        if abs(mine - theirs) / scale > tol:
+            self.mismatch.append(f"{self.label}:{name} python {mine!r} vs json {theirs!r}")
+
+    def _check_abs(self, name, mine, theirs, tol):
+        if theirs is None or mine is None:
+            return
+        if abs(mine - theirs) > tol:
+            self.mismatch.append(f"{self.label}:{name} python {mine!r} vs json {theirs!r}")
+
+    def _recompute(self):
+        self.m = {}
+        e0 = self.d["energy_2d_initial"]
+        for t, s in self.snaps.items():
+            ex = self.exact[t]
+            l1_rho = recompute_l1(s["bin_rho"], ex, "rho", L1_LO, L1_HI, self.r_centers)
+            l1_p = recompute_l1(s["bin_p"], ex, "p", L1_LO, L1_HI, self.r_centers)
+            l1_rho_f = recompute_l1(s["bin_rho"], ex, "rho", -1.0, 1e9, self.r_centers)
+            l1_p_f = recompute_l1(s["bin_p"], ex, "p", -1.0, 1e9, self.r_centers)
+            self._check(f"t{t}:l1_rho", l1_rho, s.get("l1_rho"), 1e-9)
+            self._check(f"t{t}:l1_p", l1_p, s.get("l1_p"), 1e-9)
+            self._check(f"t{t}:l1_rho_full", l1_rho_f, s.get("l1_rho_full"), 1e-9)
+            # The JSON prints energies to 12 significant digits, so a drift of
+            # order 1e-14 cannot be recovered from them: this recomputation
+            # resolves the drift only to ~1e-12 absolute. That is still an
+            # independent verification of the G5 band (1e-11), just a coarser
+            # one, so the check is absolute at 2e-12 and G5 takes the larger of
+            # the two values. The full-precision drift comes from the Rust
+            # accumulation, which never rounds through a decimal string.
+            drift = (s["energy_2d"] - e0) / e0
+            self._check_abs(f"t{t}:energy_drift", drift, s.get("energy_drift"), 2e-12)
+            cons = []
+            for c in s["contours"]:
+                st = ray_stats(c["rays"])
+                self._check(f"t{t}:rho{c['rho']}:mean", st["mean"], c["r_mean"], 1e-9)
+                self._check(f"t{t}:rho{c['rho']}:asym", st["asym"], c["asymmetry"], 1e-9)
+                if st["n"] != c["rays_found"]:
+                    self.mismatch.append(
+                        f"{self.label}:t{t}:rho{c['rho']} rays_found {st['n']} vs {c['rays_found']}")
+                r_ex = c["r_exact"]
+                cons.append({
+                    "rho": c["rho"], "r_exact": r_ex, **st,
+                    "abs_err": abs(st["mean"] - r_ex) if math.isfinite(st["mean"]) else float("nan"),
+                    "rel_err": (st["mean"] - r_ex) / r_ex if math.isfinite(st["mean"]) else float("nan"),
+                })
+            self.m[t] = {"l1_rho": l1_rho, "l1_p": l1_p, "l1_rho_full": l1_rho_f,
+                         "l1_p_full": l1_p_f, "energy_drift": drift,
+                         "energy_drift_json": s.get("energy_drift"),
+                         "mass_drift": (s["mass_2d"] - self.d["mass_2d_initial"])
+                                       / self.d["mass_2d_initial"],
+                         "contours": cons, "r2_exact": s["r2_exact"]}
+
+
+def gate(cases, consts):
+    rho2 = 6.0
+    p2 = consts["per_time"]["1.00"]["p2"]
+    results = []          # (gate, subject, measured, band, verdict)
+
+    def add(g, subj, measured, band, ok):
+        results.append((g, subj, measured, band, "PASS" if ok else "FAIL"))
+
+    # A case cut short by its wall-clock cap is INCOMPLETE, never PASS: it is
+    # reported as WITHHELD and excluded from every ladder fit, because a fitted
+    # order over a partial time integration is a number for a different problem.
+    inc = [c for c in cases.values() if c.incomplete]
+    for c in sorted(inc, key=lambda c: c.label):
+        results.append(("--", f"{c.label} WITHHELD: wall-clock cap at t={c.d['t_final']:.4f}"
+                              f" of 1.0 after {c.d['steps']} steps / {c.d['wall_seconds']:.0f} s",
+                        "INCOMPLETE", "needs a rerun", "WITHHELD"))
+    ladder = [cases[l] for l in LADDER if l in cases and not cases[l].incomplete]
+    for l in LADDER:
+        if l not in cases:
+            add("G0", f"{l} present", "MISSING", "required", False)
+        elif cases[l].incomplete:
+            results.append(("G0", f"{l} complete", f"t_final={cases[l].d['t_final']:.4f}",
+                            "t_final = 1.0", "WITHHELD"))
+
+    # G1 / G1b
+    for c in ladder:
+        for t in GATE_TIMES:
+            if t not in c.m:
+                add("G1", f"{c.label} t={t}", "no snapshot", "required", False)
+                continue
+            con = c.m[t]["contours"][0]
+            band = BANDS["G1_shock_radius_cells"] * c.h
+            ok = math.isfinite(con["abs_err"]) and con["abs_err"] <= band and con["n"] == 64
+            add("G1", f"{c.label} t={t:.2f}",
+                f"|dR|={con['abs_err']:.5f} ({con['rel_err']*100:+.2f}%), {con['n']}/64 rays",
+                f"<= {band:.5f} (6h), 64/64", ok)
+    if len(ladder) >= 2:
+        hs = [c.h for c in ladder]
+        errs = [c.m[1.00]["contours"][0]["abs_err"] for c in ladder if 1.00 in c.m]
+        q = fit_order(hs, errs)
+        add("G1b", "fitted order of |dR| at t=1 vs h", f"{q:.3f}",
+            f">= {BANDS['G1b_order_min']}", math.isfinite(q) and q >= BANDS["G1b_order_min"])
+
+    # G2 / G2b
+    if len(ladder) >= 2:
+        hs = [c.h for c in ladder]
+        for key, name in (("l1_rho", "L1(rho)"), ("l1_p", "L1(p)")):
+            errs = [c.m[1.00][key] for c in ladder if 1.00 in c.m]
+            q = fit_order(hs, errs)
+            add("G2", f"fitted order of {name} at t=1", f"{q:.3f}",
+                f">= {BANDS['G2_order_min']}", math.isfinite(q) and q >= BANDS["G2_order_min"])
+        fin = ladder[-1]
+        if fin.label == "hllc_n800" and 1.00 in fin.m:
+            v = fin.m[1.00]["l1_rho"] / rho2
+            add("G2b", "L1(rho)/rho2 at n=800", f"{v:.5f}",
+                f"<= {BANDS['G2b_l1_rho_over_rho2']}", v <= BANDS["G2b_l1_rho_over_rho2"])
+            v = fin.m[1.00]["l1_p"] / p2
+            add("G2b", "L1(p)/P2 at n=800", f"{v:.5f}",
+                f"<= {BANDS['G2b_l1_p_over_p2']}", v <= BANDS["G2b_l1_p_over_p2"])
+
+    # G3
+    for c in ladder:
+        if 1.00 not in c.m:
+            continue
+        con = c.m[1.00]["contours"][0]
+        band = max(BANDS["G3_asym_floor"], BANDS["G3_asym_cells"] * c.h / con["r_exact"])
+        ok = math.isfinite(con["asym"]) and con["asym"] <= band and con["n"] == 64
+        add("G3", f"{c.label} azimuthal asymmetry at t=1",
+            f"{con['asym']*100:.3f}% ({con['n']}/64 rays)", f"<= {band*100:.3f}%, 64/64", ok)
+
+    # G4
+    for c in [cases[l] for l in LADDER if l in cases]:
+        v = c.d["positivity_violation"]
+        if c.incomplete:
+            results.append(("G4", f"{c.label} positivity over t <= {c.d['t_final']:.4f} only",
+                            "clean" if v is None else "VIOLATION", "zero violations",
+                            "WITHHELD"))
+            continue
+        add("G4", f"{c.label} positivity",
+            "clean" if v is None else f"VIOLATION at step {v['step']}, t={v['time']:.4f}",
+            "zero violations", v is None)
+
+    # G5
+    for c in ladder:
+        worst = max((max(abs(c.m[t]["energy_drift"]),
+                         abs(c.m[t]["energy_drift_json"] or 0.0)) for t in c.m),
+                    default=float("nan"))
+        add("G5", f"{c.label} energy drift (worst gate time)", f"{worst:.3e}",
+            f"<= {BANDS['G5_energy_drift']:.0e}", worst <= BANDS["G5_energy_drift"])
+
+    # G6
+    if "amr_n400" in cases and "ugen_n400" in cases:
+        a, u = cases["amr_n400"], cases["ugen_n400"]
+        if a.incomplete or u.incomplete:
+            results.append(("G6", "amr/uniform L1(rho) at matched h=2.4/400",
+                            f"amr t_final={a.d['t_final']:.4f}, uniform t_final={u.d['t_final']:.4f}",
+                            "both need t_final = 1.0", "WITHHELD"))
+            results.append(("G6", "cell counts at matched finest h = 2.4/400",
+                            f"amr {a.d['n_cells_total']} total "
+                            f"({a.d['n_cells_fine']} fine + {a.d['n_cells_coarse']} coarse) "
+                            f"vs uniform {u.d['n_cells_total']}", "reported", "WITHHELD"))
+        elif 1.00 in a.m and 1.00 in u.m:
+            ratio = a.m[1.00]["l1_rho"] / u.m[1.00]["l1_rho"]
+            add("G6", "amr/uniform L1(rho) ratio at matched h=2.4/400", f"{ratio:.3f}",
+                f"<= {BANDS['G6_l1_ratio_max']}", ratio <= BANDS["G6_l1_ratio_max"])
+        if True:
+            pass
+        add("G6", "amr positivity",
+            "clean" if a.d["positivity_violation"] is None else "VIOLATION",
+            "zero violations", a.d["positivity_violation"] is None)
+        worst = max((max(abs(a.m[t]["energy_drift"]),
+                         abs(a.m[t]["energy_drift_json"] or 0.0)) for t in a.m),
+                    default=float("nan"))
+        add("G6", "amr energy drift (worst gate time)", f"{worst:.3e}",
+            f"<= {BANDS['G5_energy_drift']:.0e}", worst <= BANDS["G5_energy_drift"])
+    else:
+        add("G6", "amr_n400 + ugen_n400 present", "MISSING", "required", False)
+    return results
+
+
+# ── plots ──────────────────────────────────────────────────────────────────
+def make_plots(cases, exact, r_centers, consts):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    PLOTS.mkdir(exist_ok=True)
+    lam_p, g_p, h_p = load_profile()
+    colors = {"hllc_n100": "#cc6677", "hllc_n200": "#ddaa33",
+              "hllc_n400": "#4477aa", "hllc_n800": "#117733"}
+
+    # 1. density + pressure profile at t=1 against the exact solution
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
+    ps = consts["per_time"]["1.00"]
+    r2, rho2, p2 = ps["r2"], ps["rho2"], ps["p2"]
+    rr = [l * r2 for l in lam_p] + [r2, 1.2]
+    ax[0].plot(rr, [rho2 * x for x in g_p] + [1.0, 1.0], "k-", lw=1.4, label="exact")
+    ax[1].plot(rr, [p2 * x for x in h_p] + [0.0, 0.0], "k-", lw=1.4, label="exact")
+    for lab in LADDER:
+        if lab not in cases:
+            continue
+        c = cases[lab]
+        if 1.00 not in c.snaps:
+            continue
+        s = c.snaps[1.00]
+        ax[0].plot(r_centers, s["bin_rho"], ".-", ms=2.5, lw=0.8,
+                   color=colors.get(lab), label=f"n={c.d['n_fine']}")
+        ax[1].plot(r_centers, s["bin_p"], ".-", ms=2.5, lw=0.8,
+                   color=colors.get(lab), label=f"n={c.d['n_fine']}")
+    for a, t, yl in ((ax[0], "radial-binned density, t = 1", r"$\rho$"),
+                     (ax[1], "radial-binned pressure, t = 1", r"$p$")):
+        a.set_xlabel("r"); a.set_ylabel(yl); a.set_title(t)
+        a.set_xlim(0, 1.0); a.grid(alpha=0.3); a.legend(fontsize=8)
+    fig.suptitle("Sedov cylindrical, gamma=1.4, Eblast=0.311357 (Kamm & Timmes LA-UR-07-2849)",
+                 fontsize=9)
+    fig.tight_layout(); fig.savefig(PLOTS / "profile.png", dpi=130); plt.close(fig)
+
+    # 2. convergence ladder
+    lad = [cases[l] for l in LADDER if l in cases and 1.00 in cases[l].m]
+    if len(lad) >= 2:
+        fig, ax = plt.subplots(1, 2, figsize=(10, 4))
+        hs = [c.h for c in lad]
+        for key, name, mk in (("l1_rho", "L1(rho)", "o"), ("l1_p", "L1(p)", "s")):
+            e = [c.m[1.00][key] for c in lad]
+            ax[0].loglog(hs, e, mk + "-", label=f"{name}, order {fit_order(hs, e):.2f}")
+        ax[0].loglog(hs, [hs[0] and e0 for e0 in [lad[0].m[1.00]["l1_rho"] * (h / hs[0])
+                                                  for h in hs]], "k--", lw=0.8, label="order 1")
+        ax[0].set_xlabel("h"); ax[0].set_ylabel("area-weighted L1, 0.1 <= r <= 1")
+        ax[0].set_title("profile error ladder, t = 1"); ax[0].grid(alpha=0.3, which="both")
+        ax[0].legend(fontsize=8)
+        e = [c.m[1.00]["contours"][0]["abs_err"] for c in lad]
+        ax[1].loglog(hs, e, "o-", label=f"|dR| (rho=2 contour), order {fit_order(hs, e):.2f}")
+        ax[1].loglog(hs, [BANDS["G1_shock_radius_cells"] * h for h in hs], "r--", lw=1.0,
+                     label="band 6h")
+        ax[1].set_xlabel("h"); ax[1].set_ylabel("|R_num - R_exact|")
+        ax[1].set_title("shock-contour radius error, t = 1")
+        ax[1].grid(alpha=0.3, which="both"); ax[1].legend(fontsize=8)
+        fig.tight_layout(); fig.savefig(PLOTS / "ladder.png", dpi=130); plt.close(fig)
+
+    # 3. shock radius vs time + azimuthal spread
+    fig, ax = plt.subplots(1, 2, figsize=(10.5, 4))
+    ts = [t for t in GATE_TIMES]
+    for lab in LADDER:
+        if lab not in cases:
+            continue
+        c = cases[lab]
+        got = [t for t in ts if t in c.m]
+        ax[0].plot(got, [c.m[t]["contours"][0]["rel_err"] * 100 for t in got], "o-",
+                   color=colors.get(lab), label=f"n={c.d['n_fine']}")
+        ax[1].plot(got, [c.m[t]["contours"][0]["asym"] * 100 for t in got], "o-",
+                   color=colors.get(lab), label=f"n={c.d['n_fine']}")
+    if "amr_n400" in cases:
+        c = cases["amr_n400"]
+        got = [t for t in ts if t in c.m]
+        ax[0].plot(got, [c.m[t]["contours"][0]["rel_err"] * 100 for t in got], "^--",
+                   color="#aa4499", label="amr (fine h = 2.4/400)")
+        ax[1].plot(got, [c.m[t]["contours"][0]["asym"] * 100 for t in got], "^--",
+                   color="#aa4499", label="amr (fine h = 2.4/400)")
+    ax[0].axhline(0, color="k", lw=0.8)
+    ax[0].set_xlabel("t"); ax[0].set_ylabel("(R_num - R_exact)/R_exact  [%]")
+    ax[0].set_title("rho = 2 contour radius vs the exact self-similar radius")
+    ax[1].set_xlabel("t"); ax[1].set_ylabel("(max - min)/mean over 64 sectors  [%]")
+    ax[1].set_title("azimuthal asymmetry of the contour")
+    for a in ax:
+        a.grid(alpha=0.3); a.legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(PLOTS / "radius_and_symmetry.png", dpi=130); plt.close(fig)
+
+    # 4. deposition-radius study + AMR comparison
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
+    ps = consts["per_time"]["1.00"]
+    ax[0].plot(rr, [ps["rho2"] * x for x in g_p] + [1.0, 1.0], "k-", lw=1.4, label="exact")
+    for lab, st in (("rdep2_n200", "r_dep = 2h"), ("hllc_n200", "r_dep = 4h"),
+                    ("rdep8_n200", "r_dep = 8h"), ("rdepfix_n200", "r_dep = 0.05 (fixed)")):
+        if lab in cases and 1.00 in cases[lab].snaps:
+            ax[0].plot(r_centers, cases[lab].snaps[1.00]["bin_rho"], "-", lw=0.9, label=st)
+    ax[0].set_title("deposition radius at n = 200, t = 1"); ax[0].set_xlim(0, 1.0)
+    ax[1].plot(rr, [ps["rho2"] * x for x in g_p] + [1.0, 1.0], "k-", lw=1.4, label="exact")
+    for lab, st in (("ugen_n400", "uniform (AMR off)"), ("amr_n400", "forest (AMR on)")):
+        if lab in cases and 1.00 in cases[lab].snaps:
+            n = cases[lab].d["n_cells_total"]
+            ax[1].plot(r_centers, cases[lab].snaps[1.00]["bin_rho"], "-", lw=0.9,
+                       label=f"{st}, {n} cells")
+    ax[1].set_title("AMR on vs off at matched finest h = 2.4/400, t = 1"); ax[1].set_xlim(0, 1.0)
+    for a in ax:
+        a.set_xlabel("r"); a.set_ylabel(r"$\rho$"); a.grid(alpha=0.3); a.legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(PLOTS / "deposition_and_amr.png", dpi=130); plt.close(fig)
+    return ["profile.png", "ladder.png", "radius_and_symmetry.png", "deposition_and_amr.png"]
+
+
+# ── reporting ──────────────────────────────────────────────────────────────
+def summary_table(cases):
+    rows = []
+    for lab in [l for l, _ in COMMANDS]:
+        if lab not in cases:
+            continue
+        c = cases[lab]
+        m = None if c.incomplete else c.m.get(1.00)
+        if m is None:
+            rows.append((lab, c.d["n_fine"], c.d["mesh"], c.d["flux"], c.d["n_cells_total"],
+                         c.d["steps"], "-", "-", "-", "-", "-", c.d["wall_seconds"]))
+            continue
+        con = m["contours"][0]
+        c4 = m["contours"][1]
+        rows.append((
+            lab, c.d["n_fine"], c.d["mesh"], c.d["flux"], c.d["n_cells_total"], c.d["steps"],
+            f"{con['rel_err']*100:+.2f}%", f"{con['asym']*100:.2f}%",
+            f"{m['l1_rho']:.4e}", f"{m['l1_p']:.4e}",
+            f"{m['energy_drift_json']:+.2e}",
+            f"{c.d['wall_seconds']:.1f}",
+            f"{c4['rel_err']*100:+.2f}%" if math.isfinite(c4["rel_err"]) else "n/r",
+            c.d["min_rho"], c.d["min_p"], c.d["rdep"], c.d["host"], c.d["arch"],
+        ))
+    hdr = ("| case | n_fine | mesh | flux | cells | steps | dR/R (rho=2) | asym | L1(rho) | "
+           "L1(p) | dE/E | wall s | dR/R (rho=4) | min rho | min p | r_dep | host | arch |")
+    sep = "|" + "---|" * 18
+    lines = [hdr, sep]
+    for r in rows:
+        if len(r) == 12:
+            r = list(r) + ["-"] * 6
+        lines.append("| " + " | ".join(
+            f"{x:.4g}" if isinstance(x, float) else str(x) for x in r) + " |")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--gate-only", action="store_true", help="skip the plots (no matplotlib)")
+    ap.add_argument("--print-commands", action="store_true")
+    args = ap.parse_args()
+    if args.print_commands:
+        print_commands()
+        return 0
+
+    exact, r_centers, consts = load_exact()
+    cases = {}
+    for p in sorted(OUT.glob("*.json")):
+        c = Case(p, exact, r_centers)
+        cases[c.label] = c
+    if not cases:
+        print(f"no case JSON under {OUT}; nothing to gate", file=sys.stderr)
+        return 1
+
+    bad = [m for c in cases.values() for m in c.mismatch]
+    if bad:
+        print("PYTHON/RUST METRIC DISAGREEMENT — refusing to report:")
+        for b in bad[:40]:
+            print("  " + b)
+        return 1
+    print(f"cross-check: python recomputation agrees with all {len(cases)} case JSONs "
+          f"to 1e-9 relative on L1, contour means and asymmetries, and to 2e-12 "
+          f"absolute on the energy drift (the limit of the JSON's printed precision)\n")
+
+    results = gate(cases, consts)
+    w = min(max(len(r[1]) for r in results), 78)
+    npass = sum(1 for r in results if r[4] == "PASS")
+    nfail = sum(1 for r in results if r[4] == "FAIL")
+    nheld = sum(1 for r in results if r[4] == "WITHHELD")
+    for g, subj, meas, band, verdict in results:
+        print(f"{verdict:8s} {g:4s} {subj:<{w}s}  {meas}   (band {band})")
+    print(f"\n{npass} PASS, {nfail} FAIL, {nheld} WITHHELD, of {len(results)} reported points")
+    overall = "PASS" if nfail == 0 and nheld == 0 else ("FAIL" if nfail else "INCOMPLETE")
+    print(f"OVERALL: {overall}")
+
+    print("\n### measured matrix (t = 1 unless noted)\n")
+    print(summary_table(cases))
+
+    if not args.gate_only:
+        try:
+            made = make_plots(cases, exact, r_centers, consts)
+            print(f"\nwrote plots: {', '.join(made)}")
+        except ImportError as e:
+            print(f"\nplots skipped ({e}); run under $BENCH_PYTHON for matplotlib")
+    return 0 if overall == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -166,6 +166,18 @@ about 24 by t = 0.030.
 
 no cell in any case lost positive density or pressure at any step.
 
+The tripwire is `cfd_solver::positivity` — `PositivityTripwirePlugin`, scanning
+every interior cell in the `Output` phase of every **completed** step (not of
+every RK substage: the Shu–Osher stages are convex combinations that are allowed
+to be individually ugly, and scanning them would report violations the scheme
+never committed to). It was harvested out of this file, unchanged: the same
+`!(x > 0.0)` predicate — chosen over `x <= 0.0` because `NaN <= 0.0` is false
+and `NaN` is the common failure — the same first-violation-wins rule, the same
+`min rho` / `min p` tracking that continues past the trip, and the same verbatim
+record (step, t, cell, x, rho, p, u) written into each case's `.toml`. The scan
+asserts nothing; this benchmark decides that a violation is a FAIL, and the
+per-case numbers below are unchanged by the move.
+
 ## Weaknesses, stated plainly
 
 - **The wave positions are read off a printed figure.** The paper publishes this

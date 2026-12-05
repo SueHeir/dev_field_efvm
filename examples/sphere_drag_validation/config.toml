@@ -68,6 +68,10 @@ sigma = 2.0e4
 steps = 9000          # reaches a flat plateau by ~step 6000 at D/dx = 12
 print_every = 1000
 average_frac = 0.2    # average / test steadiness over the last 20 %
+# Steady-state density-residual samples, in COMPLETED steps (steps above counts
+# RK substeps, so 9000 substeps is 3000 completed steps ⇒ 60 samples).
+# Reported, never gated — see the result block.
+resid_every = 50
 
 [validation]
 cd_ref = 2.6095       # Schiller & Naumann 1935 at Re = 20 (independent correlation)

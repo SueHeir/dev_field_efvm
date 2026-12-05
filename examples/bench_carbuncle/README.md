@@ -438,6 +438,23 @@ is the part of Kitamura's definition that is actually about shock structure.
 This decision was made before running, and it is a real divergence from the
 source — recorded here rather than buried.
 
+The monitor itself is no longer local to this benchmark: it is
+`cfd_output::DensityResidualMonitor`, harvested from the inline version that
+used to live in `cylinder_carbuncle.rs`. Same RMS norm over fluid cells, same
+"solid cells contribute a constant `0.0`" rule (an immersed staircase's
+interior state must not enter a norm that measures the fluid going quiet), same
+`log10(first/last)` reduction, same `NaN` below two samples. `cylinder_drag_
+validation` and `sphere_drag_validation` now report the same quantity, on the
+same terms — reported, not gated. The numbers in the table below are unchanged
+by the move, which is checked case by case against the committed JSON.
+
+Note what the move deliberately did **not** take: this benchmark's
+non-physical watch (`rho`/`rho_e` finiteness, at the residual cadence, feeding
+the Kitamura grade) is **not** `cfd_solver`'s per-step positivity tripwire
+(`rho > 0 && p > 0`, every step). They are different predicates at different
+cadences, and substituting one for the other would move the grade this
+benchmark exists to report.
+
 ---
 
 ## 4. Results

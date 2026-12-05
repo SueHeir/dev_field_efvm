@@ -287,6 +287,7 @@ def collect():
 
 def validate(entries):
     errors, seen = [], {}
+    ids = set(e.get("id") for e in entries)
     for e in entries:
         eid, kind, frag = e.get("id"), e["_kind"], e["_fragment"]
         if not eid:
@@ -295,7 +296,21 @@ def validate(entries):
         if eid in seen:
             errors.append("duplicate id %r in %s and %s" % (eid, seen[eid], frag))
         seen[eid] = frag
+        # An entry may share another entry's index row -- three gates of one
+        # binary can be one line in the index without any of them going
+        # unrecorded -- but it has to say WHOSE row, and that row has to exist.
+        if e.get("doc_row") is False:
+            covered = e.get("doc_covered_by")
+            if not covered:
+                errors.append("%s: entry %r sets doc_row = false without "
+                              "doc_covered_by naming the entry whose index row "
+                              "covers it" % (frag, eid))
+            elif covered not in ids:
+                errors.append("%s: entry %r says its index row is covered by %r, "
+                              "which is not an entry id" % (frag, eid, covered))
         for key in REQUIRED[kind]:
+            if key.startswith("doc_") and e.get("doc_row") is False:
+                continue
             if key not in e:
                 errors.append("%s: entry %r is missing %r" % (frag, eid, key))
         if kind != "demo" and e.get("mode") not in ("smoke", "full"):
@@ -314,11 +329,6 @@ def validate(entries):
             errors.append("%s: entry %r sets run_by_run_sh = false without an "
                           "expected_result; a gate the harness does not run has to say "
                           "what its recorded outcome is" % (frag, eid))
-        for key in ("doc_case", "doc_evidence", "doc_pins", "doc_mode", "doc_result",
-                    "doc_shows", "doc_not_validation"):
-            if "|" in str(e.get(key, "")):
-                errors.append("%s: entry %r has a '|' in %s, which would break the "
-                              "generated markdown table" % (frag, eid, key))
     return errors
 
 
@@ -355,9 +365,14 @@ def table(entries, kind, columns):
     rule = "|" + "|".join("---" for _ in columns) + "|"
     rows = [head, rule]
     for e in entries:
-        if e["_kind"] != kind:
+        if e["_kind"] != kind or e.get("doc_row") is False:
             continue
-        rows.append("| " + " | ".join(str(e[c[1]]) for c in columns) + " |")
+        # A cell may legitimately contain a '|' -- the Stokes entry quotes
+        # |theta/theta_exact - 1| -- and an unescaped one SPLITS THE CELL when
+        # the table renders, which is how main's committed index had a row whose
+        # last column broke in two. Escape it here so a fragment can write
+        # ordinary prose and still get a correct table.
+        rows.append("| " + " | ".join(str(e[c[1]]).replace("|", "\\|") for c in columns) + " |")
     return "\n".join(rows)
 
 

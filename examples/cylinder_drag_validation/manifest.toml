@@ -34,4 +34,4 @@ order = 100
 doc_case = "[cylinder_drag_validation](cylinder_drag_validation/README.md)"
 doc_evidence = "published benchmark (Schaefer-Turek DFG 2D-1)"
 doc_mode = "full"
-doc_result = "PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19%"
+doc_result = "PASS — Cd 5.6312 vs 5.5795 (0.93%), ptp 0.19%; density residual 1.88 orders (reported, not gated)"
