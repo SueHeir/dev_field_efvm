@@ -47,7 +47,7 @@
 # P4EST_PREFIX=~/.local/p4est-validation), because the Macs have no p4est.
 #
 # MEMBERSHIP BOUNDARY. This file declares the reviewer-facing gate set, which is
-# what validation/run.sh runs -- with FIVE declared exceptions, each carrying
+# what validation/run.sh runs -- with SIX declared exceptions, each carrying
 # `run_by_run_sh = false` and its own reasoning in its own entry:
 #   `carbuncle`          -- its reproduced result deliberately contains FAILs and
 #                           every case exits 0 so that a FAIL is evidence rather
@@ -64,21 +64,33 @@
 #                           recorded FAIL, which under run.sh's `set -e` contract
 #                           would wedge the whole set red on a FAIL that is
 #                           itself the committed deliverable.
-# run.sh records the same five absences from the other side. The check that the
-# two files agree is
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 5
-# and it must match the count run.sh's own comment states. No other entry may
-# set that flag without the same kind of argument, and in particular it may
-# never be used to hide a FAIL that is not already written into the entry's
-# `measured` line.
+#   `local_time_stepping_equivalence`
+#                        -- not a FAIL at all: its ONE gated timing number (G3,
+#                           wall-clock speedup) is sensitive to host load, so
+#                           running it inside a suite that saturates the machine
+#                           would turn a real gate into a flaky one. Its
+#                           equivalence and off-by-default claims ARE gated
+#                           host-independently by `cargo test -p cfd_steady`,
+#                           which every push runs.
+# run.sh records the same six absences from the other side. The count is now
+# CHECKED rather than merely asserted here:
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 6
+# `tools/registry.py check` (which CI runs) re-counts the flag, requires the
+# number on the line above to match, requires run.sh's copy of the same line to
+# state the same number, and requires every flagged id to be named somewhere in
+# run.sh. No other entry may set that flag without the same kind of argument,
+# and in particular it may never be used to hide a FAIL that is not already
+# written into the entry's `measured` line.
 #
-# (This paragraph was wrong twice before 2026-12-05, in the same way each time:
-# it said "exactly one declared exception, the `carbuncle` entry" while
-# stokes_first and bench_sedov_blast already carried the flag, and then two
+# (This paragraph was wrong three times before 2026-12-05, the same way each
+# time: it said "exactly one declared exception, the `carbuncle` entry" while
+# stokes_first and bench_sedov_blast already carried the flag; then two
 # conflicting copies of it existed at once -- one claiming FOUR exceptions and
 # one claiming two -- because two benchmarks landed in parallel and each author
-# edited only their own copy. Hence the grep above: a prose count that nothing
-# checks goes stale every time this set grows.)
+# edited only their own copy; then the hand-maintained "FIVE" went stale within
+# one commit, when bench_local_time_stepping landed and brought the sixth flag
+# with it. A prose count goes stale every time this set grows, which is why the
+# fourth attempt makes it a gate instead of a sentence.)
 #
 # It is NOT an index of the whole test
 # suite: `cargo test --workspace` also runs ordinary correctness tests, including

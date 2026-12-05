@@ -274,6 +274,87 @@ def resolve_py(base: str, spec: str, where: str):
     return cur
 
 
+_TEXT_CACHE: dict[str, str] = {}
+
+
+def read_text(base: str, name: str, where: str) -> str:
+    path = os.path.join(base, name)
+    if path not in _TEXT_CACHE:
+        if not os.path.exists(path):
+            raise Fatal(f"{where}: no committed result file {rel(path)} -- a row "
+                        f"may not quote a number this repo has not committed")
+        _TEXT_CACHE[path] = open(path, encoding="utf-8").read()
+    return _TEXT_CACHE[path]
+
+
+# A gate log written by the benchmark itself is a committed result file in the
+# same sense its results.json is: the gate printed it, the repo stores it, and
+# re-running the gate overwrites it. Several benchmarks (bench_local_time_stepping
+# is the first) record their numbers and their bands ONLY there, side by side on
+# the same line -- "field agreement: ... = 4.243e-10 ... (band 1.0e-3)". Reading
+# both out of that line is reading the evidence; retyping either into the
+# fragment is the drift this generator exists to stop. The regex is anchored on
+# the gate's own labels, so a gate that stops printing the quantity, or renames
+# it, is a non-zero exit rather than a stale number.
+_SECTION_MARK = "\n# \u2500\u2500 "
+
+
+def log_slice(text: str, section: str, spec_where: str) -> str:
+    """The one `# -- case: ...` block of a multi-case gate log.
+
+    One gate log holds every case, and "field agreement:" appears once per case,
+    so a fragment MUST say which block it means or the read is ambiguous. An
+    ambiguous read is a Fatal below, not a silent first match.
+    """
+    i = text.find(section)
+    if i < 0:
+        raise Fatal(f"{spec_where}: the log has no section containing "
+                    f"{section!r} -- the block this row reads is gone")
+    if text.find(section, i + len(section)) >= 0:
+        raise Fatal(f"{spec_where}: {section!r} marks more than one block, so "
+                    f"which one this row reads is ambiguous")
+    j = text.find(_SECTION_MARK, i + len(section))
+    return text[i:] if j < 0 else text[i:j]
+
+
+def log_capture(base: str, spec: dict, key: str, where: str) -> str:
+    """Group 1 of `re` inside `log`, which must resolve to exactly one value.
+
+    Every match must agree. A regex that matches two different numbers is a
+    fragment that does not say which it means, and renders whichever comes
+    first -- the same class of bug as a hard-coded literal, so it is fatal.
+    """
+    for req in ("log", key):
+        if req not in spec:
+            raise Fatal(f"{where}: a log read needs both `log` and `{key}`")
+    text = read_text(base, spec["log"], where)
+    if "section" in spec:
+        text = log_slice(text, spec["section"], where)
+    try:
+        hits = re.findall(spec[key], text)
+    except re.error as exc:
+        raise Fatal(f"{where}: `{key}` is not a regex: {exc}")
+    if not hits:
+        raise Fatal(f"{where}: {spec[key]!r} matches nothing in "
+                    f"{spec['log']} -- the recorded number is absent, so the "
+                    f"row is not emitted")
+    got = {h if isinstance(h, str) else h[0] for h in hits}
+    if len(got) != 1:
+        raise Fatal(f"{where}: {spec[key]!r} matches {len(got)} different "
+                    f"values {sorted(got)} in {spec['log']} -- anchor it with a "
+                    f"`section` or a tighter pattern")
+    return got.pop()
+
+
+def log_number(base: str, spec: dict, key: str, where: str) -> float:
+    text = log_capture(base, spec, key, where)
+    try:
+        return float(text)
+    except ValueError:
+        raise Fatal(f"{where}: {spec[key]!r} captured {text!r}, which is not a "
+                    f"number")
+
+
 def resolve_checks(row: dict, base: str, where: str) -> tuple[dict, list]:
     """Every `[row.check.<key>]`: a non-numeric gate, by exact equality.
 
@@ -284,10 +365,18 @@ def resolve_checks(row: dict, base: str, where: str) -> tuple[dict, list]:
     out, gates = {}, []
     for key, spec in (row.get("check") or {}).items():
         w = f"{where}: check {key!r}"
-        if "file" not in spec or "path" not in spec or "equals" not in spec:
-            raise Fatal(f"{w}: needs `file`, `path` and `equals`")
-        doc = read_json(base, spec["file"], w)
-        got = dig(doc, spec["path"], f"{w} in {spec['file']}")
+        if "equals" not in spec:
+            raise Fatal(f"{w}: needs `equals`")
+        if "log" in spec:
+            # Same contract against a gate log: group 1 of `re`, which must
+            # resolve to one value, compared to `equals` as text.
+            got = log_capture(base, spec, "re", w)
+        elif "file" in spec and "path" in spec:
+            doc = read_json(base, spec["file"], w)
+            got = dig(doc, spec["path"], f"{w} in {spec['file']}")
+        else:
+            raise Fatal(f"{w}: needs either `file` + `path` (JSON) or "
+                        f"`log` + `re` (gate log)")
         want = spec["equals"]
         if want == "@null":
             ok = got is None
@@ -299,7 +388,7 @@ def resolve_checks(row: dict, base: str, where: str) -> tuple[dict, list]:
     return out, gates
 
 
-def resolve_values(row: dict, base: str, where: str) -> dict:
+def resolve_values(row: dict, base: str, where: str) -> tuple[dict, list]:
     """Every `[row.value.<key>]` -> a number, and `<key>.band` -> its band.
 
     A value declared `gated = true` (the default) MUST produce a band. That is
@@ -310,12 +399,18 @@ def resolve_values(row: dict, base: str, where: str) -> dict:
     gates: list[tuple[str, bool]] = []
     for key, spec in (row.get("value") or {}).items():
         w = f"{where}: value {key!r}"
-        if "file" not in spec or "path" not in spec:
-            raise Fatal(f"{w}: needs both `file` and `path`")
-        doc = read_json(base, spec["file"], w)
-        val = dig(doc, spec["path"], f"{w} in {spec['file']}")
+        if "log" in spec:
+            val = log_number(base, spec, "re", w)
+            src_name = spec["log"]
+        elif "file" in spec and "path" in spec:
+            doc = read_json(base, spec["file"], w)
+            val = dig(doc, spec["path"], f"{w} in {spec['file']}")
+            src_name = spec["file"]
+        else:
+            raise Fatal(f"{w}: needs either `file` + `path` (a committed result "
+                        f"JSON) or `log` + `re` (a committed gate log)")
         if isinstance(val, bool) or not isinstance(val, (int, float)):
-            raise Fatal(f"{w}: {spec['path']} is {val!r}, not a number")
+            raise Fatal(f"{w}: {src_name} gives {val!r}, not a number")
         # `offset` then `abs` then `scale`: enough to turn a stored ratio into
         # the deviation the row quotes (theta/theta_exact -> |ratio - 1|) or a
         # stored fraction into a percentage, without the fragment carrying a
@@ -329,7 +424,16 @@ def resolve_values(row: dict, base: str, where: str) -> dict:
         gated = spec.get("gated", True)
         band = None
         if "band" in spec:
-            band = dig(doc, spec["band"], f"{w}: band in {spec['file']}")
+            if "file" not in spec:
+                raise Fatal(f"{w}: `band` is a path into `file`, which this "
+                            f"value does not have -- use `band_re` for a log")
+            band = dig(read_json(base, spec["file"], w), spec["band"],
+                       f"{w}: band in {spec['file']}")
+        elif "band_re" in spec:
+            # The band read out of the same gate log, normally out of the same
+            # line as the value: "... = 4.243e-10 ... (band 1.0e-3)".
+            band = log_number(base, dict(spec, re=spec["band_re"]),
+                              "re", f"{w}: band")
         elif "band_py" in spec:
             band = resolve_py(base, spec["band_py"], w)
         if gated and band is None:
@@ -338,7 +442,14 @@ def resolve_values(row: dict, base: str, where: str) -> dict:
         if band is not None:
             if isinstance(band, bool) or not isinstance(band, (int, float)):
                 raise Fatal(f"{w}: band resolves to {band!r}, not a number")
-            out[f"{key}.band"] = band * scale
+            # `scale` turned a stored fraction into the percentage the row
+            # quotes, so it has to be applied to the band BEFORE the comparison
+            # as well as before rendering -- comparing a scaled value against an
+            # unscaled band recorded bench_oblique_shock as a FAIL (rho2/rho1
+            # 0.038 % read against 0.02 rather than 2 %) when all seven of its
+            # JSON-recorded bands pass.
+            band = band * scale
+            out[f"{key}.band"] = band
             # `center` is for a band stated as a deviation from a design value
             # ("order 1.0 +/- 0.2"); without it the comparison would be against
             # zero and would read as a failure for every passing order.
@@ -347,7 +458,7 @@ def resolve_values(row: dict, base: str, where: str) -> dict:
             out[f"{key}.in_band"] = ok
             if gated:
                 gates.append((key, ok))
-    return out
+    return out, gates
 
 
 def in_band(val: float, band: float, cmp: str) -> bool:
@@ -408,11 +519,17 @@ def resolve_counts(row: dict, base: str, where: str) -> dict:
                 if os.path.relpath(p, base) not in excluded]
         if not keep:
             raise Fatal(f"{w}: `exclude` removed every matching file")
+        where_eq = spec.get("where") or {}
+        where_ne = spec.get("where_not") or {}
+        if not where_eq and not where_ne:
+            # An unfiltered count is "how many of these result files did the
+            # gate commit", which does not need the files parsed -- and must
+            # not, because some gates record their per-case output as CSV.
+            out[key] = len(keep)
+            continue
         n = 0
         for path in keep:
             doc = read_json(base, os.path.relpath(path, base), w)
-            where_eq = spec.get("where") or {}
-            where_ne = spec.get("where_not") or {}
             if all(dig(doc, k, f"{w} in {rel(path)}") == v
                    for k, v in where_eq.items()) and \
                all(dig(doc, k, f"{w} in {rel(path)}") != v
@@ -420,9 +537,6 @@ def resolve_counts(row: dict, base: str, where: str) -> dict:
                 n += 1
         out[key] = n
     return out
-
-
-_TEXT_CACHE: dict[str, str] = {}
 
 
 def resolve_quotes(row: dict, base: str, where: str) -> dict:
@@ -460,7 +574,7 @@ def resolve_quotes(row: dict, base: str, where: str) -> dict:
     return out
 
 
-def resolve_verdict(row: dict, base: str, values: dict, where: str) -> str:
+def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
     """The row's PASS/FAIL word, derived wherever it can be derived.
 
     `kind = "json"` reads the gate's own boolean out of the result file, so a
@@ -478,22 +592,34 @@ def resolve_verdict(row: dict, base: str, values: dict, where: str) -> str:
     if kind == "json":
         doc = read_json(base, spec["file"], where)
         val = dig(doc, spec["path"], f"{where}: verdict")
+        if "equals" in spec:
+            # A gate that records its verdict as a word rather than a boolean.
+            return spec.get("pass", "PASS") if val == spec["equals"] \
+                else spec.get("fail", "FAIL")
         if not isinstance(val, bool):
             raise Fatal(f"{where}: verdict path {spec['path']!r} is {val!r}, "
-                        f"not a boolean")
+                        f"not a boolean (add `equals` to compare a word)")
         return spec.get("pass", "PASS") if val else spec.get("fail", "FAIL")
+    if kind == "log":
+        # The gate's own overall verdict line, read out of its committed log,
+        # so a run that starts failing turns this table red by itself.
+        got = log_capture(base, spec, "re", f"{where}: verdict")
+        if "equals" not in spec:
+            raise Fatal(f"{where}: verdict kind = \"log\" needs `equals`")
+        return spec.get("pass", "PASS") if got == spec["equals"] \
+            else spec.get("fail", "FAIL")
     if kind == "bands":
-        gated = [k for k in values if k.endswith(".in_band")]
-        if not gated:
+        if not gates:
             raise Fatal(f"{where}: verdict kind = \"bands\" but no gated value")
-        ok = all(values[k] for k in gated)
+        ok = all(flag for _, flag in gates)
         return spec.get("pass", "PASS") if ok else spec.get("fail", "FAIL")
     if kind == "declared":
         if not spec.get("text") or not spec.get("reason"):
             raise Fatal(f"{where}: verdict kind = \"declared\" needs both `text` "
                         f"and `reason`")
         return spec["text"]
-    raise Fatal(f"{where}: verdict kind = {kind!r} (json | bands | declared)")
+    raise Fatal(f"{where}: verdict kind = {kind!r} "
+                f"(json | log | bands | declared)")
 
 
 # ---------------------------------------------------------------------------
@@ -546,7 +672,7 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
     where = f"{rel(frag['_path'])} row {row.get('manifest_id', '?')!r}"
     evidence = row.get("evidence")
     if evidence == "json":
-        values = resolve_values(row, frag["_base"], where)
+        values, gates = resolve_values(row, frag["_base"], where)
         checks, check_gates = resolve_checks(row, frag["_base"], where)
         values.update(checks)
         counts = resolve_counts(row, frag["_base"], where)
@@ -557,13 +683,16 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
             raise Fatal(f"{where}: {sorted(clash)} is declared as both a value "
                         f"and a count")
         values.update(counts)
-        gates = [(k[:-len(".in_band")], values[k])
-                 for k in list(values) if k.endswith(".in_band")]
+        # `gates` comes from resolve_values, which appends only values declared
+        # `gated` (the default). Scanning for `.in_band` keys instead counted a
+        # value explicitly marked `gated = false` that carries a band for
+        # display -- bench_sedov_blast's per-level contour errors, whose band
+        # gates their fitted ORDER and not each value.
         gates += check_gates
         # Namespaced so they cannot collide with a fragment's own keys.
         values["gates.total"] = len(gates)
         values["gates.in_band"] = sum(1 for _, ok in gates if ok)
-        verdict = resolve_verdict(row, frag["_base"], values, where)
+        verdict = resolve_verdict(row, frag["_base"], gates, where)
         if verdict:
             values["verdict"] = verdict
         if "result" not in row:
@@ -626,10 +755,11 @@ def collect_rows(frags: list[dict], man_by_id: dict, man_order: list[str]):
             if not backed and row.get("evidence") == "transcript":
                 transcripts.append((mid, where, row.get("transcript_note")))
             elif not backed and row.get("evidence") == "json":
-                transcripts.append((mid, where, f"JSON-sourced, except "
-                                    f"{sorted(row['quote'])} which are literals "
-                                    f"checked to be present in this benchmark's "
-                                    f"own write-up -- see resolve_quotes()"))
+                transcripts.append((mid, where, f"Derived from this "
+                                    f"benchmark's own committed result files, "
+                                    f"except {sorted(row['quote'])}, which are "
+                                    f"literals checked to be present in its "
+                                    f"write-up -- see resolve_quotes()"))
             rows.append({
                 "mid": mid, "table": table, "order": man_order.index(mid),
                 "label": row["label"], "col2": row["col2"], "col3": row["col3"],
@@ -717,6 +847,65 @@ def render_index(rows: list[dict]) -> str:
 # commands
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# the run.sh / manifest membership boundary
+# ---------------------------------------------------------------------------
+
+RUN_SH = os.path.join(REPO, "validation", "run.sh")
+
+_COUNT_LINE = re.compile(
+    r"grep -c '\^run_by_run_sh = false' validation/manifest\.toml\s*#\s*->\s*(\d+)")
+
+
+def check_skips() -> list[str]:
+    """`run_by_run_sh = false` is the one flag that can hide a gate.
+
+    Both validation/manifest.toml and validation/run.sh carry a prose paragraph
+    naming the entries run.sh does not run, and a line stating how many there
+    are. That prose went stale three times in a row -- "the ONLY entry" with
+    three flagged, then two conflicting copies claiming FOUR and two, then
+    "FIVE" one commit before bench_local_time_stepping brought the sixth -- so
+    the fourth attempt is this: the number both files state must equal the
+    number of flagged entries, and every flagged id must be named in run.sh.
+    A reader of either comment is then reading something CI re-derives.
+    """
+    errors = []
+    man_text = open(MANIFEST, encoding="utf-8").read()
+    flagged = []
+    current = None
+    for line in man_text.splitlines():
+        m = re.match(r'^id = "([^"]+)"', line)
+        if m:
+            current = m.group(1)
+        elif line.startswith("run_by_run_sh = false"):
+            flagged.append(current)
+    actual = len(flagged)
+    if None in flagged:
+        errors.append("validation/manifest.toml has a `run_by_run_sh = false` "
+                      "before any `id =`")
+    for path in (MANIFEST, RUN_SH):
+        text = open(path, encoding="utf-8").read()
+        stated = _COUNT_LINE.findall(text)
+        if not stated:
+            errors.append(f"{rel(path)}: no `grep -c '^run_by_run_sh = false' "
+                          f"validation/manifest.toml   # -> N` line, so its "
+                          f"membership paragraph states a count nothing checks")
+            continue
+        for s in set(stated):
+            if int(s) != actual:
+                errors.append(f"{rel(path)}: says {s} entries carry "
+                              f"`run_by_run_sh = false`, but "
+                              f"validation/manifest.toml has {actual} "
+                              f"({', '.join(x for x in flagged if x)})")
+    run_text = open(RUN_SH, encoding="utf-8").read()
+    for mid in flagged:
+        if mid and mid not in run_text:
+            errors.append(f"validation/run.sh never names {mid!r}, which the "
+                          f"manifest flags `run_by_run_sh = false` -- run.sh "
+                          f"must record the absence from its own side")
+    return errors
+
+
 def build() -> tuple[str, list]:
     man_by_id, man_order = load_manifest()
     frags = load_fragments()
@@ -760,6 +949,7 @@ def cmd_check(args) -> int:
     elif open(INDEX, encoding="utf-8").read() != text:
         errors.append(f"{rel(INDEX)} is stale: regenerate with "
                       f"`python3 {GENERATED_BY}`")
+    errors += check_skips()
     report_transcripts(transcripts)
     if args.require_json and transcripts:
         errors.append(f"{len(transcripts)} rows are not backed by a committed "
