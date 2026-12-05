@@ -14,3 +14,8 @@ graphify-out/
 # so running the validation set never dirties the tree.
 examples/*/out/
 __pycache__/
+
+# bench_prandtl_meyer: scratch output of a re-run used to verify the committed
+# results/ reproduce. Not evidence in itself; the committed sets are results/
+# (gated) and results_linux/ (cross-platform, reported).
+examples/bench_prandtl_meyer/results_verify/
