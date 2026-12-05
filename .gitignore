@@ -13,3 +13,9 @@ graphify-out/
 # other per-case output) into `examples/<case>/out/` rather than the repo root,
 # so running the validation set never dirties the tree.
 examples/*/out/
+
+# bench_riemann_suite: worker logs and bulky per-cell profile dumps are not
+# tracked; the small summary CSVs and the plots are.
+/.worklogs/
+examples/bench_riemann_suite/data/profiles/
+examples/bench_riemann_suite/data/restricted/

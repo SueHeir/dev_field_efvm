@@ -33,3 +33,17 @@ mode = "full"
 kind = "cargo-example"
 command = "cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml"
 reference = "Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re=20; ghost-cell IBM marker-integrated drag vs Cd = 5.5795, plus steady-plateau and lift gates. Heavy (waits for the drag plateau) — full mode only."
+
+[[validation]]
+id = "riemann_suite_exact"
+mode = "smoke"
+kind = "cargo-example"
+command = "cargo run --release --bin bench_riemann_suite -- --schemes=hllc1,muscl_minmod"
+reference = "Exact Riemann solutions (Toro 2009 Ch. 4) for Sod, Lax and Toro tests 2 (123/near-vacuum), 3 (strong shock, p ratio 1e5) and 4 (two-shock collision). Gates L1 density error against a resolution-justified band C/sqrt(N) on N=100..800, a 0.50 rate floor, MUSCL-vs-first-order separation, a wrong-gamma negative control, and a positivity/NaN screen on every step. 1-D, ~30 s."
+
+[[validation]]
+id = "riemann_suite_exact_full"
+mode = "full"
+kind = "cargo-example"
+command = "cargo run --release --bin bench_riemann_suite"
+reference = "As riemann_suite_exact but over all three spatial paths including MUSCL + monotonized-central. CURRENTLY FAILS, truthfully and reproducibly: muscl_mc goes non-physical within 2-3 steps on Toro tests 2 and 3 at every resolution, every timestep down to CFL/64, and with either HLLC or Rusanov. That FAIL is the recorded finding, not a flaky gate - see examples/bench_riemann_suite/README.md. Not wired into run.sh for that reason; run it by hand to re-confirm the finding."
