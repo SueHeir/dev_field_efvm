@@ -24,28 +24,15 @@ jobs:
     name: build + test + validation
     runs-on: ubuntu-latest
     steps:
+      # FIELD and GRASS are git dependencies pinned in Cargo.lock; cargo fetches
+      # them. Do not re-add sibling `actions/checkout` steps for them — nothing
+      # reads them, and a sibling FIELD checkout is precisely what duplicates
+      # GRASS in the graph and produces the E0308 wall documented in README
+      # "Pinning FIELD And GRASS".
       - name: Checkout dev_field_efvm
         uses: actions/checkout@v4
         with:
           path: dev_field_efvm
-
-      - name: Checkout field sibling
-        uses: actions/checkout@v4
-        with:
-          repository: SueHeir/field
-          path: field
-
-      - name: Checkout grass sibling
-        uses: actions/checkout@v4
-        with:
-          repository: SueHeir/grass
-          path: grass
-
-      - name: Checkout soil sibling
-        uses: actions/checkout@v4
-        with:
-          repository: SueHeir/soil
-          path: soil
 
       - name: Install OpenMPI + p4est
         run: |
@@ -66,9 +53,35 @@ jobs:
       # same hole that let `cfd_ibm_fiber` rot unnoticed in dev_couple_dem_cfd,
       # and AMR correctness is load-bearing for the PSI / re-entry road, so the
       # gate is the whole workspace and a hand-maintained list cannot drift.
+      #
+      # The committed Cargo.lock is the reproducibility contract: `--locked`
+      # fails rather than silently re-resolving, so a lock that was not committed
+      # alongside a manifest change is a CI failure, not a surprise later.
       - name: Build workspace (serial comm backend)
         working-directory: dev_field_efvm
-        run: cargo build --workspace --all-targets
+        run: cargo build --locked --workspace --all-targets
+
+      # The invariant that makes FIELD's generic machinery usable from here:
+      # exactly one GRASS and one FIELD in the graph. Two copies give two
+      # distinct `MeshScheduleSet` / `ScheduleSet` / `CommBackend` types that
+      # share a name and do not unify, which reads as a FIELD API break and is
+      # not one (28 E0308s across cfd_solver, cfd_ibm and cfd_boundary, measured
+      # 2026-12-05). Cargo.lock lists one `[[package]]` per distinct copy, so
+      # counting name entries catches it before the compiler has to.
+      - name: Assert exactly one GRASS and one FIELD in the dependency graph
+        working-directory: dev_field_efvm
+        run: |
+          fail=0
+          for c in grass_app grass_scheduler grass_derive grass_io grass_mpi \
+                   field_core field_derive field_amr field_p4est; do
+            n=$(grep -c "^name = \"$c\"$" Cargo.lock || true)
+            echo "$c: $n copy/copies in Cargo.lock"
+            if [ "$n" -ne 1 ]; then
+              echo "::error::$c appears $n times in Cargo.lock; expected exactly 1"
+              fail=1
+            fi
+          done
+          exit $fail
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
@@ -112,3 +125,32 @@ jobs:
           else
             validation/run.sh smoke
           fi
+
+      # Anti-rot gate. The steps above build against the *pinned* FIELD and GRASS,
+      # which is right for reproducibility but says nothing about their `main`.
+      # This step bumps both pins on a throwaway copy of the lock and rebuilds,
+      # so a consumer-side break against FIELD main surfaces in a nightly instead
+      # of ambushing whoever next bumps the pin. Nightly/dispatch only: it needs
+      # the network and must not make an unrelated PR red.
+      #
+      # Both pins move in one `cargo update`: FIELD and this workspace share the
+      # GRASS git source, so `-p field_core` alone cannot re-resolve GRASS and
+      # cargo refuses. The lock is restored afterwards so nothing downstream in
+      # this job sees the bumped graph.
+      - name: Nightly — build against FIELD and GRASS main (drift check)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: dev_field_efvm
+        run: |
+          cp Cargo.lock /tmp/Cargo.lock.pinned
+          cargo update -p field_core -p field_amr -p field_p4est \
+                       -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
+          rc=0
+          cargo build --workspace --all-targets \
+            --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend || rc=$?
+          cargo test --workspace \
+            --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend || rc=$?
+          cp /tmp/Cargo.lock.pinned Cargo.lock
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::dev_field_efvm no longer builds/tests against FIELD or GRASS main — bump the pins and re-align"
+          fi
+          exit $rc
