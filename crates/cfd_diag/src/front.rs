@@ -86,6 +86,16 @@ pub enum FrontRule {
     /// First sample, scanning from the low-`x` end of the window, with
     /// `f ≥ trigger`.
     ///
+    /// **Direction.** The scan runs from the window's **low-`x`** end, so this
+    /// finds the first crossing of a front whose high-`f` side is at high `x` —
+    /// a bow shock standing ahead of a body in a flow along `+x`, which is the
+    /// case it was harvested from. A shock running the *other* way (the
+    /// post-shock state at low `x`, as in a Quirk duct) needs the mirror of
+    /// this rule: the **last** sample above `trigger`. That variant is not here
+    /// yet; see `docs/migrations/README.md`. Passing this rule such a front will
+    /// return the first cell of the post-shock region, which is not the front
+    /// and is not an error either — check which way your shock is going.
+    ///
     /// `trigger` is the half-jump level: `f_lo + ½ (f_hi − f_lo)` for the two
     /// states the front separates (in `bench_carbuncle`,
     /// `p∞ + ½ (p₂ − p∞)` with `p₂` the Rankine–Hugoniot static pressure behind
@@ -212,11 +222,11 @@ fn locate_gradient_max(row: Row<'_>, win: &SearchWindow, g_min: f64) -> Option<F
     let finite = |i: usize| f[i].is_finite() && !row.blocked(i);
     let grad = |i: usize| (f[i + 1] - f[i - 1]).abs() / (2.0 * dx);
     let mut best: Option<(usize, f64)> = None;
-    for i in 1..n - 1 {
-        if xs[i] > win.x_max {
+    for (i, &x) in xs.iter().enumerate().take(n - 1).skip(1) {
+        if x > win.x_max {
             break;
         }
-        if xs[i] < win.x_min {
+        if x < win.x_min {
             continue;
         }
         if !(finite(i - 1) && finite(i) && finite(i + 1)) {
@@ -229,7 +239,10 @@ fn locate_gradient_max(row: Row<'_>, win: &SearchWindow, g_min: f64) -> Option<F
     }
     let (i, g) = best?;
     // Written as a negated comparison deliberately: a NaN peak must fail the
-    // floor and return "no shock", which `g < g_min` would not do.
+    // floor and return "no shock", which `g < g_min` would not do. clippy's
+    // neg_cmp_op_on_partial_ord is exactly wrong here — the incomparable case is
+    // the one this is for.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !(g >= g_min) {
         return None;
     }

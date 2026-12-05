@@ -86,14 +86,25 @@ fn main() {
     // ── Where are the waves? (cfd_diag, the same locator bench_blast_waves
     //    gates on) ──────────────────────────────────────────────────────────
     //
-    // Thresholds are declared here, in the units of this problem, and are not
-    // fitted to the answer: w_phys = 4 cells of the N = 100 grid; j_min = 0.04
-    // kg/m^3 is a third of the smallest jump Sod produces at this resolution;
-    // s_min = 0.12 keeps the smooth rarefaction fan out of the list, since its
-    // density falls by only a few per cent per 4-cell window.
-    const W_PHYS: f64 = 0.04;
+    // The thresholds are declared in this problem's own units and were chosen
+    // from the profile this demo produces, not fitted to a wanted answer: run it
+    // with `--dump-profile` to print the 100-cell density profile and check.
+    // `w_phys = 0.03` is three cells of the N = 100 grid; `j_min = 0.04 kg/m^3`
+    // and `s_min = 0.20` sit on a wide plateau — every `j_min` in [0.02, 0.08]
+    // and every `s_min` in [0.08, 0.40] gives the same two features at the same
+    // positions, which is what makes them a choice rather than a fit.
+    //
+    // Two features, not three. At 60 RK3 steps the rarefaction fan has not yet
+    // separated from the contact, so the first feature is that combined
+    // structure (its median left state, 0.91, is still inside the fan) and the
+    // second is the shock. Both are jumps DOWN in density, because scanning in
+    // +x crosses each wave from its high-density side. A third feature appears
+    // at `w_phys = 0.02` and below, which is the detector resolving the contact
+    // out of the fan — reported here rather than gated, since this file is a
+    // demo and there is no published position to compare against.
+    const W_PHYS: f64 = 0.03;
     const J_MIN: f64 = 0.04;
-    const S_MIN: f64 = 0.12;
+    const S_MIN: f64 = 0.20;
     let xs: Vec<f64> = (0..ni).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect();
     let rho: Vec<f64> = (0..ni).map(|i| state.u[mesh.idx(i, 0, 0)].rho).collect();
     let dx = (xs[ni - 1] - xs[0]) / (ni - 1) as f64;
@@ -105,6 +116,14 @@ fn main() {
     let feats = detect_features(&xs, &rho, &ScaleJumpRule::new(W_PHYS, J_MIN, S_MIN));
     if feats.is_empty() {
         println!("   none — the profile is still smooth at this step count");
+    }
+    // `--dump-profile` prints the raw profile so the thresholds above can be
+    // re-derived from data rather than trusted.
+    if std::env::args().any(|a| a == "--dump-profile") {
+        println!("x,rho");
+        for i in 0..ni {
+            println!("{:.6},{:.9}", xs[i], rho[i]);
+        }
     }
     for f in &feats {
         let kind = if f.jump > 0.0 { "jump up  " } else { "jump down" };
@@ -133,8 +152,13 @@ fn main() {
     // What that position is worth. The quantisation is a property of the rule
     // and the front width, not of this run, so it is measured rather than
     // guessed: a Sod shock at N = 100 is captured in about two cells.
+    // NOTE the g_min of 0: `measure_subcell_noise` probes with a unit jump on a
+    // unit grid, so a floor in this problem's physical units (rho ~ 1, dx ~ 0.01)
+    // would reject every probe phase and the statistics would come back NaN. The
+    // floor is irrelevant to the quantisation anyway — it decides whether a front
+    // is reported, not where.
     let q = measure_subcell_noise(
-        &rule,
+        &FrontRule::GradientMax { g_min: 0.0 },
         &ProbeProfile::unit(ProbeShape::Tanh { width_cells: 2.0 }),
         128,
         64,
