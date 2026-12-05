@@ -1192,14 +1192,14 @@ fn gate(cfg: &Config, dir: &Path) -> i32 {
     {
         let row = &ratios[gated.key()];
         let mc = &ratios["muscl_mc"];
-        let comparable = row
-            .iter()
-            .filter(|r| r.2 >= min_pairs && r.1.is_finite())
-            .filter(|r| {
-                mc.iter()
+        // rfind, not find: the FINEST comparable rung is the one to quote.
+        let comparable = row.iter().rfind(|r| {
+            r.2 >= min_pairs
+                && r.1.is_finite()
+                && mc
+                    .iter()
                     .any(|m| m.0 == r.0 && m.2 >= min_pairs && m.1.is_finite())
-            })
-            .next_back();
+        });
         if let Some(last) = comparable {
             let mc_same = mc.iter().find(|r| r.0 == last.0);
             if let Some(mc_same) = mc_same {
