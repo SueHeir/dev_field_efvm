@@ -94,6 +94,26 @@ n_eno_converge = [1600, 3200]
 # so the gate can read them; the binary is the source of truth.
 n_eno_order_test = [40, 80, 160, 320]
 
+# ─ THE CAPTURE-WIDTH ARM ────────────────────────────────────────────────────
+# README §8 item 8 records as an INFERENCE that the amplitude loss is mostly
+# post-shock ageing rather than damage done while the wave is inside the
+# captured shock. Varying the mesh cannot separate those two, because refining
+# changes the capture width and the post-shock points-per-wavelength together.
+# This arm varies the capture width at FIXED post-shock points-per-wavelength
+# and fixed wave age, by changing only the reconstruction at one rung:
+#
+#   muscl_minmod  HLLC + minmod-limited MUSCL  -- the scheme under test
+#   muscl_mc      HLLC + monotonized-central   -- a less diffusive limiter,
+#                                                 so a narrower captured front
+#   first_order   HLLC, no reconstruction      -- a much wider captured front
+#
+# All three run at capture_arm_n cells to t_reference, so the post-shock
+# wavelength in cells and the wave's age are identical across the arm and the
+# only thing that changes is how many cells the shock is smeared over, which is
+# MEASURED from each run (10%-90% pressure rise, in cells) rather than assumed.
+capture_arms = ["muscl_minmod", "muscl_mc", "first_order"]
+capture_arm_n = 400
+
 # ─ THE SHOCK-FREE ADVECTION CONTROL ─────────────────────────────────────────
 # The "capture width = 0" arm of the loss-mechanism separation (README §10):
 # the SAME scheme under test, advecting the already-processed post-shock
@@ -237,6 +257,42 @@ eno_order_min = 2.5
 #   initialises from; at N = 6400 the two differ by 5e-7, far above round-off,
 #   so using the wrong one would turn a round-off gate into an accuracy gate.
 eno_preshock_tol = 1.0e-10
+
+# ─ G13: IS THE SEPARATION DETERMINATE? ──────────────────────────────────────
+# For each capture-width arm two retentions are measured independently:
+#   R_tot  the arm's post-shock entropy amplitude over the gate window divided
+#          by the independent reference's, i.e. everything the wave lost;
+#   R_age  the shock-free advection control's amplitude at t_reference divided
+#          by its own fitted amplitude at t = 0, at the SAME points per
+#          wavelength and the SAME elapsed time, with no shock anywhere in the
+#          problem -- i.e. ageing alone.
+# Write L_tot = -ln R_tot and L_age = -ln R_age. The ageing fraction is
+#   f_age = L_age / L_tot,
+# and the residue L_tr = L_tot - L_age is what the shock transit cost.
+#
+# What is gated is that the measurement DECIDES, not which way it decides.
+# f_age must land in [0, age_fraction_max]: below 0 is impossible, and above
+# age_fraction_max would mean the control destroys more of the wave than the
+# full shock problem does, which would make the control an invalid stand-in
+# rather than a measurement of ageing. 1.2 allows the 20% that the control's
+# idealisations (exactly uniform post-shock mean, no acoustic family, a
+# periodic domain instead of a wave train with a left edge) can plausibly
+# account for. Whether f_age comes out near 1 (README §8 item 8's inference was
+# right) or near 0 (it was wrong) is the RESULT, and either is a PASS.
+age_fraction_max = 1.2
+# The arm only separates anything if the three reconstructions really do
+# capture the shock over measurably different numbers of cells. Declared as the
+# required ratio between the widest and the narrowest measured 10%-90% rise.
+capture_width_span_min = 1.5
+
+# ─ G14: does a wider captured shock cost the wave more? ─────────────────────
+# The physical prediction the separation makes: at fixed points per wavelength
+# and fixed age, the transit log-loss L_tr must INCREASE with the measured
+# capture width. Gated as strict ordering across the three arms -- a sign test
+# with 3 points, which a random ordering passes with probability 1/6, so this
+# is weak evidence on its own and README §8 says so. It is declared here
+# because it is falsifiable and because the opposite ordering would mean the
+# decomposition above is measuring something other than shock transit.
 
 # ─ G6: positivity. The tripwire must not fire in any ladder rung or in the
 #   independent reference.
