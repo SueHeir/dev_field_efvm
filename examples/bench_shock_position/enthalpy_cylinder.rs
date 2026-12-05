@@ -268,7 +268,6 @@ fn run_case(
         cfl,
         fixed_dt: None,
         viscous: false,
-        muscl: recon.slope().is_some(),
     };
 
     let cyl = Cylinder { center_xy: [0.0, 0.0], radius };
