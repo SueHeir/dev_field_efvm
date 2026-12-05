@@ -286,12 +286,44 @@ def py_consts(base: str, script: str, where: str) -> dict:
                 continue
             for tgt in node.targets:
                 if isinstance(tgt, ast.Name):
-                    try:
-                        consts[tgt.id] = ast.literal_eval(node.value)
-                    except ValueError:
-                        pass
+                    val = _literal(node.value)
+                    if val is not _NOT_LITERAL:
+                        consts[tgt.id] = val
         _PY_CACHE[path] = consts
     return _PY_CACHE[path]
+
+
+_NOT_LITERAL = object()
+
+
+def _literal(node):
+    """A module-level literal, or `_NOT_LITERAL` if the node is not one.
+
+    `ast.literal_eval` covers every literal form but one that gate scripts in
+    this repo actually use: a band table written as `dict(m2_rel=0.010, ...)`
+    rather than as `{"m2_rel": 0.010, ...}`. The two are the same declaration to
+    a reader, and bench_prandtl_meyer's `MATRIX`/`COARSE` bands are written the
+    first way, so without this a fragment could not cite them and would have to
+    retype them -- which is the drift this module exists to stop. Only
+    `dict(key=<literal>, ...)` is accepted: no positional argument (so
+    `dict(MATRIX)` stays unreadable rather than silently resolving to an empty
+    table), no `**` unpacking, and every value must itself be a literal.
+    """
+    try:
+        return ast.literal_eval(node)
+    except ValueError:
+        pass
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "dict" and not node.args
+            and all(kw.arg for kw in node.keywords)):
+        out = {}
+        for kw in node.keywords:
+            val = _literal(kw.value)
+            if val is _NOT_LITERAL:
+                return _NOT_LITERAL
+            out[kw.arg] = val
+        return out
+    return _NOT_LITERAL
 
 
 def resolve_py(base: str, spec: str, where: str):
@@ -1043,7 +1075,58 @@ def check_skips() -> list[str]:
     return errors
 
 
-def build() -> tuple[str, list]:
+def unindexed(frags: list[dict]) -> list[tuple[str, str]]:
+    """Benchmarks that DECLARE they have no row here, each with its reason.
+
+    A `bench_*` directory with no row in this index is normally the silent drop
+    this generator exists to prevent, so it is fatal. There is one real case it
+    would otherwise make unrepresentable: a benchmark that is gated and written
+    up in `examples/VERIFICATION.md` but has no `validation/manifest.toml`
+    entry yet, and so has no manifest id for a row to claim. For those a
+    fragment may say
+
+        [bench]
+        name = "bench_x"
+        indexed = false
+        not_indexed_reason = "..."
+
+    and the absence becomes a DECLARED, reasoned, printed fact instead of a
+    hole. Both keys are required together: `indexed = false` with no reason is
+    fatal, so this cannot be used to quietly park a benchmark. `check` prints
+    the list on every run, which is the whole point -- the escape is loud.
+    """
+    out = []
+    for frag in frags:
+        bench = frag.get("bench", {})
+        if bench.get("indexed", True):
+            if "not_indexed_reason" in bench:
+                raise Fatal(f"{rel(frag['_path'])}: has a "
+                            f"`not_indexed_reason` but is still indexed -- "
+                            f"drop one or the other")
+            # The hole this closes: a fragment EXISTS, so the "bench_* with no
+            # fragment" check above is satisfied, but it declares no row, so the
+            # benchmark is absent from the index anyway and nothing says so.
+            # That is the same silent drop by a different route.
+            if not frag.get("row"):
+                raise Fatal(f"{rel(frag['_path'])}: declares no [[row]] and "
+                            f"does not say `indexed = false` with a "
+                            f"`not_indexed_reason`, so this benchmark would be "
+                            f"absent from the index with nothing recording why")
+            continue
+        if frag.get("row"):
+            raise Fatal(f"{rel(frag['_path'])}: `indexed = false` but it also "
+                        f"declares {len(frag['row'])} [[row]], which would be "
+                        f"emitted -- the two contradict each other")
+        reason = bench.get("not_indexed_reason")
+        if not reason:
+            raise Fatal(f"{rel(frag['_path'])}: `indexed = false` needs a "
+                        f"`not_indexed_reason`; an undeclared absence from the "
+                        f"index is the silent drop this generator prevents")
+        out.append((bench.get("name") or rel(frag["_path"]), reason))
+    return out
+
+
+def build() -> tuple[str, list, list]:
     man_by_id, man_order = load_manifest()
     frags = load_fragments()
     bench_dirs = [d for d in example_dirs() if d.startswith("bench_")]
@@ -1052,15 +1135,17 @@ def build() -> tuple[str, list]:
             raise Fatal(f"examples/{d}/ is a benchmark with no bench.toml "
                         f"registry fragment, so the index would not know it "
                         f"exists")
+    absent = unindexed(frags)
     rows, transcripts = collect_rows(frags, man_by_id, man_order)
-    return render_index(rows), transcripts
+    return render_index(rows), transcripts, absent
 
 
 def cmd_index(args) -> int:
-    text, transcripts = build()
+    text, transcripts, absent = build()
     with open(INDEX, "w", encoding="utf-8") as fh:
         fh.write(text)
     print(f"wrote {rel(INDEX)}")
+    report_unindexed(absent)
     report_transcripts(transcripts)
     if args.require_json and transcripts:
         print(f"FAILED: {len(transcripts)} rows are not backed by a committed "
@@ -1093,8 +1178,18 @@ def report_transcripts(transcripts) -> None:
             print(f"  * {mid:38s} {where}\n      {note}")
 
 
+def report_unindexed(absent) -> None:
+    """The declared absences, printed on every run so they stay visible."""
+    if not absent:
+        return
+    print(f"\n{len(absent)} benchmark(s) DECLARE they have no row in "
+          f"{rel(INDEX)}:")
+    for name, reason in absent:
+        print(f"  * {name}\n      {reason}")
+
+
 def cmd_check(args) -> int:
-    text, transcripts = build()
+    text, transcripts, absent = build()
     errors = []
     if not os.path.exists(INDEX):
         errors.append(f"{rel(INDEX)} does not exist")
@@ -1102,6 +1197,7 @@ def cmd_check(args) -> int:
         errors.append(f"{rel(INDEX)} is stale: regenerate with "
                       f"`python3 {GENERATED_BY}`")
     errors += check_skips()
+    report_unindexed(absent)
     report_transcripts(transcripts)
     if args.require_json and transcripts:
         errors.append(f"{len(transcripts)} rows are not backed by a committed "
