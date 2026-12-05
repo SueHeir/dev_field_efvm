@@ -835,3 +835,41 @@ hits this next:
 * A `mac-run` backgrounded with `nohup &` from a short-lived shell did not
   survive; the same command run as a tracked background job did. The host
   pinning, not the backgrounding, is what made the results safe.
+
+## T8–T10 — `main` moved again, so the table was re-run again
+
+- [x] **T8** `main` advanced from `f6f0253` to `961035e` while the attempt-8
+      write-up was being committed: new `cfd_eos/gasdynamics.rs`,
+      `cfd_riemann/{exact,rotated}.rs`, `cfd_solver/diagnostics.rs`, a new
+      `cfd_verify` crate, plus edits to `cfd_boundary`, `cfd_riemann/lib.rs`,
+      `cfd_solver` and `Cargo.toml`. Merged; the one conflict was
+      `examples/VALIDATION.md`, which `main` had **deduplicated** (32 rows → 29)
+      under another goal. Resolved by taking `main`'s deduplicated table whole
+      and transplanting this benchmark's own row into it — the row `main` carried
+      was the pre-attempt-7 text (1846 chars) and this branch's is the current
+      one (3834 chars). `ci/assert-no-duplicate-rows.py`, which arrived in the
+      same merge, passes on the result.
+- [x] **T9** rather than let "re-verified on today's main" go stale by one
+      commit, **the whole table was re-run a second time** on the merged tree,
+      with the hosts deliberately swapped so that every one of the 17 cases has
+      now been produced on **both** Macs: matrix + probe on mini-1 *and* mini-2,
+      the ladder on mini-1 (it was mini-2's the first round), the arm on mini-2.
+      17/17 unit tests again on mini-1. 7/7, 7/7, 4/4 and 6/6 cases exit 0.
+      **24 case-runs, 45 703 leaf values, 0 real differences** — the 35 that
+      moved are all `run.wall_secs` or `host`.
+- [x] **T10** that comparison is committed as a *tool plus its output*, not as a
+      claim: `recheck.py` (leaf-by-leaf JSON comparison, standard library only,
+      non-zero exit on any leaf outside the two machine-dependent keys) and the
+      generated `RECHECK.md`. The second round's JSONs are **not** committed —
+      they differ from the committed set only in `wall_secs` and `host`, so
+      replacing 34 files would have hidden the finding rather than recorded it.
+
+- [x] **T10a** `cargo test --release --workspace` re-run on the second merge,
+      mini-2 — **exit 0**, 61 test binaries ok (two more than on the first
+      merge, which is the new crates arriving), 0 failures, status captured
+      without a pipe.
+
+**The committed evidence is therefore first-round.** Said plainly because it
+matters: `results/*.json` are the records produced on `f6f0253`, and the claim
+that `961035e` reproduces them is carried by RECHECK.md and reproducible with
+`recheck.py`, not by a second copy of the table.
