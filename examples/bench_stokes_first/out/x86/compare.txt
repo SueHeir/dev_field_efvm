@@ -1,0 +1,87 @@
+==============================================================================
+bench_stokes_first — x86_64-unknown-linux-gnu against aarch64-apple-darwin
+==============================================================================
+
+GATE 1, relative L2 of u against U erfc(eta) [T1, T2, T3]
+  ny=  64  x86_64  4.783656e-04, 2.836222e-04, 1.684025e-04
+           aarch64  4.783656e-04, 2.836222e-04, 1.684025e-04
+           worst relative difference 0.00e+00
+  ny= 128  x86_64  1.190785e-04, 7.075424e-05, 4.205592e-05
+           aarch64  1.190785e-04, 7.075424e-05, 4.205592e-05
+           worst relative difference 0.00e+00
+  ny= 256  x86_64  2.973795e-05, 1.767916e-05, 1.051149e-05
+           aarch64  2.973795e-05, 1.767916e-05, 1.051149e-05
+           worst relative difference 0.00e+00
+  ny= 512  x86_64  7.432511e-06, 4.419197e-06, 2.628819e-06
+           aarch64  7.432511e-06, 4.419197e-06, 2.628819e-06
+           worst relative difference 8.81e-14
+  fitted spatial order, x86_64  : 2.0026, 2.0013, 2.0004
+  fitted spatial order, aarch64 : 2.0026, 2.0013, 2.0004
+
+GATE 2, the ladder this PR gates (ny = 16)
+  d_k = ||u_k - u_(k+1)||_2 / U, coarsest dt first
+  t = 5.0000e-03 s
+    x86_64   1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11
+    aarch64  1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11
+    rel diff  0.0e+00,  0.0e+00,  0.0e+00,  0.0e+00,  0.0e+00
+    x86_64   per-rung rule keeps 5/5 -> 3.0176   (all 5 rungs, the superseded rule -> 3.0176)
+    aarch64  per-rung rule keeps 5/5 -> 3.0176   (all 5 rungs, the superseded rule -> 3.0176)
+  t = 1.0000e-02 s
+    x86_64   1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12
+    aarch64  1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12
+    rel diff  0.0e+00,  0.0e+00,  0.0e+00,  0.0e+00,  0.0e+00
+    x86_64   per-rung rule keeps 5/5 -> 3.0099   (all 5 rungs, the superseded rule -> 3.0099)
+    aarch64  per-rung rule keeps 5/5 -> 3.0099   (all 5 rungs, the superseded rule -> 3.0099)
+  t = 2.0000e-02 s
+    x86_64   1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12, 4.2088e-13
+    aarch64  1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12, 4.2088e-13
+    rel diff  0.0e+00,  0.0e+00,  0.0e+00,  0.0e+00,  0.0e+00
+    x86_64   per-rung rule keeps 4/5 -> 3.0070   (all 5 rungs, the superseded rule -> 3.0324)
+    aarch64  per-rung rule keeps 4/5 -> 3.0070   (all 5 rungs, the superseded rule -> 3.0324)
+
+GATE 2, the SUPERSEDED ladder (ny = 32) that produced the FAIL
+  d_k = ||u_k - u_(k+1)||_2 / U, coarsest dt first
+  t = 5.0000e-03 s
+    x86_64   1.1016e-08, 1.3583e-09, 1.6863e-10, 2.1009e-11, 2.6095e-12
+    aarch64  1.1016e-08, 1.3583e-09, 1.6863e-10, 2.1005e-11, 2.6053e-12
+    rel diff  1.7e-11,  5.6e-07,  2.0e-06,  2.0e-04,  1.6e-03
+    x86_64   per-rung rule keeps 5/5 -> 3.0102   (all 5 rungs, the superseded rule -> 3.0102)
+    aarch64  per-rung rule keeps 5/5 -> 3.0107   (all 5 rungs, the superseded rule -> 3.0107)
+  t = 1.0000e-02 s
+    x86_64   1.5711e-09, 1.9506e-10, 2.4297e-11, 3.0382e-12, 3.1961e-13
+    aarch64  1.5711e-09, 1.9506e-10, 2.4295e-11, 3.0051e-12, 3.3349e-13
+    rel diff  3.4e-07,  7.7e-06,  1.1e-04,  1.1e-02,  4.2e-02
+    x86_64   per-rung rule keeps 4/5 -> 3.0048   (all 5 rungs, the superseded rule -> 3.0531)
+    aarch64  per-rung rule keeps 4/5 -> 3.0096   (all 5 rungs, the superseded rule -> 3.0424)
+  t = 2.0000e-02 s
+    x86_64   2.2908e-10, 2.8538e-11, 3.5380e-12, 3.8529e-13, 5.9020e-13
+    aarch64  2.2908e-10, 2.8529e-11, 3.5236e-12, 4.0035e-13, 3.8619e-13
+    rel diff  6.3e-06,  3.0e-04,  4.1e-03,  3.8e-02,  5.3e-01
+    x86_64   per-rung rule keeps 3/5 -> 3.0084   (all 5 rungs, the superseded rule -> 2.3412)
+    aarch64  per-rung rule keeps 3/5 -> 3.0113   (all 5 rungs, the superseded rule -> 2.4580)
+
+GATE 3, momentum and displacement thickness (ny = 512)
+  x86_64   theta exponent 0.499969, worst |theta/theta_exact - 1| 8.4325e-05; delta_1 exponent 0.500044
+  aarch64  theta exponent 0.499969, worst |theta/theta_exact - 1| 8.4325e-05; delta_1 exponent 0.500044
+
+HOST-TO-HOST: the same superseded ny = 32 ladder re-run per machine
+  (committed = the predecessor's records, made on Elizabeths-Mac-Mini-2)
+  t = 5.0000e-03 s
+    Elizabeths-Mac-Mini    1.101606e-08, 1.358304e-09, 1.686338e-10, 2.100915e-11, 2.609475e-12   all-5 3.0102   per-rung(5) 3.0102
+    committed(mini-2)      1.101606e-08, 1.358303e-09, 1.686335e-10, 2.100498e-11, 2.605285e-12   all-5 3.0107   per-rung(5) 3.0107
+    x86_64-linux           1.101606e-08, 1.358304e-09, 1.686338e-10, 2.100915e-11, 2.609475e-12   all-5 3.0102   per-rung(5) 3.0102
+  t = 1.0000e-02 s
+    Elizabeths-Mac-Mini    1.571076e-09, 1.950607e-10, 2.429739e-11, 3.038243e-12, 3.196142e-13   all-5 3.0531   per-rung(4) 3.0048
+    committed(mini-2)      1.571075e-09, 1.950592e-10, 2.429478e-11, 3.005077e-12, 3.334873e-13   all-5 3.0424   per-rung(4) 3.0096
+    x86_64-linux           1.571076e-09, 1.950607e-10, 2.429739e-11, 3.038243e-12, 3.196142e-13   all-5 3.0531   per-rung(4) 3.0048
+  t = 2.0000e-02 s
+    Elizabeths-Mac-Mini    2.290839e-10, 2.853785e-11, 3.538008e-12, 3.852851e-13, 5.901954e-13   all-5 2.3412   per-rung(3) 3.0084
+    committed(mini-2)      2.290825e-10, 2.852929e-11, 3.523606e-12, 4.003542e-13, 3.861944e-13   all-5 2.4580   per-rung(3) 3.0113
+    x86_64-linux           2.290839e-10, 2.853785e-11, 3.538008e-12, 3.852851e-13, 5.901954e-13   all-5 2.3412   per-rung(3) 3.0084
+  Elizabeths-Mac-Mini: rustc | 1.100.1 | (20ddd0171 | 2026-11-25) | 12 | Apple | M6
+
+NON-GATED round-off diagnostics (max over every run of each set)
+  x86_64  ny=16 ladder: max u_top/U 5.8822e-06, max Mach 2.5163e-06, max |dT| 4.775e-10 K, max |drho|/rho0 1.374e-12
+  aarch64 ny=16 ladder: max u_top/U 5.8822e-06, max Mach 2.5163e-06, max |dT| 4.775e-10 K, max |drho|/rho0 1.374e-12
+  x86_64  ny=32 ladder: max u_top/U 1.9840e-06, max Mach 2.6999e-06, max |dT| 4.784e-10 K, max |drho|/rho0 1.466e-12
+  aarch64 ny=32 ladder: max u_top/U 1.9840e-06, max Mach 2.6999e-06, max |dT| 6.793e-11 K, max |drho|/rho0 1.987e-14
