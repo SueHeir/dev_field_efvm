@@ -310,8 +310,9 @@ exercised.
 Methods for Hyperbolic Problems*, CUP 2002, §4.1). With slip walls the wall mass
 and energy fluxes are identically zero.
 
-An off-centre smooth pressure/density blob (4× ambient `p`, 3× ambient `ρ`, at
-rest) relaxes for **1000 SSP-RK3 steps** in a 32×32×8 box, under HLLC, Rusanov
+An off-centre smooth pressure/density blob (peak 5× ambient `p`, 3× ambient
+`ρ`, at rest — the taper carries `p = p₀(1 + 4s)` and `ρ = ρ₀(1 + 2s)` with
+`s ∈ [0,1]`) relaxes for **1000 SSP-RK3 steps** in a 32×32×8 box, under HLLC, Rusanov
 and MUSCL+HLLC/minmod, in a slip-wall box and in a triply periodic one.
 
 **Pass band:** relative drift of each conserved total `≤ 1e-11` (mass and energy
@@ -427,6 +428,8 @@ transmissive, not periodic, sides — for the reason given above.
 | re-run after rebase onto `main`, 2026-12-05: free-stream + conservation + control, 70/70, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
 | independent re-run from a clean worktree (no `target/`), 2026-12-05: all three, full sweep, 102/102, 2 min 11 s | elizabeth-hpc (`build` queue, job 6516) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
 | independent re-run, 2026-12-05: free-stream + conservation + control, 70/70, 103 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
+| re-run on the rebase onto `main` tip `315831b` (adds `crates/cfd_diag`), 2026-12-05: all three, full sweep, 102/102 | elizabeth-hpc (`build` queue, job 6585) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| re-run on the same rebase, 2026-12-05: free-stream + conservation + control, 57/57, 46 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
 
 The gates that need p4est or `mpirun` are **Linux-only on this fleet** — neither
 Mac mini has p4est installed — so the AMR and rank-invariance results have no

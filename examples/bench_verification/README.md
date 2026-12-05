@@ -76,7 +76,8 @@ MUSCL+HLLC/minmod.
 
 The initial condition is an **off-centre** smooth (cosine-tapered) blob at rest,
 centred at `(0.37, 0.44, 0.5)` of the domain extent with radius `0.18 Lx`,
-carrying 4× ambient pressure and 3× ambient density. Off-centre on purpose: a
+carrying a peak 5× ambient pressure and 3× ambient density (`p = p₀(1 + 4s)`,
+`ρ = ρ₀(1 + 2s)`, `s ∈ [0,1]`). Off-centre on purpose: a
 centred blob would make the net wall impulse vanish by symmetry and the momentum
 row would be measuring the symmetry of the discretisation rather than
 conservation. Smooth rather than a top-hat so MUSCL's limiter works on real
