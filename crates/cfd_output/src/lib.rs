@@ -3,7 +3,12 @@
 //! `cfd_output`. Writes density, pressure, temperature, velocity, and Mach over
 //! the interior cells.
 
+pub mod movie;
 pub mod residual;
+pub use movie::{
+    capture_movie_frame, grad_rho_mag, MovieCadence, MovieConfig, MovieField, MovieFile, MovieMeta,
+    MovieRecorder, MovieWriterPlugin,
+};
 pub use residual::{
     fluid_density, residual_probe_system, DensityResidualMonitor, ResidualProbe,
     ResidualProbePlugin, ResidualSample,
