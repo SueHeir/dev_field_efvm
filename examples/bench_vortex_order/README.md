@@ -13,8 +13,9 @@ High Order Shock-Capturing Methods Using Characteristic-Based Filters*,
 ![gate 3: rank invariance](plots/rank_invariance.png)
 
 `examples/isentropic_vortex` already advected this vortex. It ran **one** scheme
-(HLLC, 1st order), four grids, and one tenth of a domain crossing, and reported
-one number: the L1 density error. That is enough to catch a miswired flux and
+(HLLC, 1st order), four grids, and `t = 1` — which on its own set-up (mean flow
+(0.5, 0.5), so |u| = 0.707) is about **one fourteenth** of a domain crossing —
+and reported one number: the L1 density error. That is enough to catch a miswired flux and
 nothing else. This benchmark turns the same exact solution into the repo's
 formal smooth-flow evidence: five grids, four gated flux/reconstruction
 combinations plus one diagnostic, **two** norms of **two** fields, 50 domain
@@ -240,9 +241,8 @@ order climbs steadily with refinement (0.27 → 0.45 → 0.63 → 0.78 for
 looks like: the asymptotic range begins somewhere past 512², not inside the
 ladder.
 
-The same ladder at **a tenth of a crossing** — the regime
-`examples/isentropic_vortex` measures, and which reproduces its published fitted
-order of 0.911 — recovers first order, with pair orders climbing to 0.96:
+The same ladder at **a tenth of a crossing** (`t = 1`) recovers first order,
+with pair orders climbing to 0.96:
 
 **Gate 1: the same ladder at 0.1 crossings (diagnostic, not gated)**
 
@@ -251,6 +251,20 @@ order of 0.911 — recovers first order, with pair orders climbing to 0.96:
 | `first-hllc` | 0.9081 | 0.0264 |
 | `first-rusanov` | 0.8441 | 0.0466 |
 | `muscl-mc-hllc` | 2.1344 | 0.0272 |
+
+That 0.908 is also, to two digits, the 0.911 that
+[`examples/isentropic_vortex`](../isentropic_vortex/README.md) records for the
+same scheme — not a reproduction of it (that case uses mean flow (0.5, 0.5),
+transmissive sides and grids 40–320), but independent agreement from a different
+set-up that the first-order path *is* first-order over a short advection.
+
+Stated in full rather than cherry-picked: at `t = 1` the first-order rows pass
+the density norms (0.908 / 0.913 for HLLC, 0.844 / 0.837 for Rusanov) but still
+miss on the entropy norms (HLLC `s_l2` 0.794; Rusanov `s_l1` 0.737, `s_l2`
+0.630). The entropy error is the slowest of the four to enter its asymptotic
+range in every first-order run on this problem, at both times. MUSCL+MC+HLLC
+passes all four at `t = 1` as well (2.134 / 2.093 / 2.200 / 2.084). Full rows
+are in `results/order_fit_*-short.csv` and are printed by `sweep.py --verdict`.
 
 So the statement this gate earns is sharper than "the first-order path is
 first-order accurate":
@@ -330,7 +344,7 @@ curve, which has no such freedom, rises monotonically from zero throughout.
 `muscl-mc-hllc` IEEE-754 bit patterns: np=1 `0x3f16298f483e3ec6`, np=2 `0x3f3aecd017798287`, np=4 `0x3f4157528cce8519`, np=8 `0x3f4444c3a89fce2b`
 
 **First-order HLLC: PASS, and explicitly *not* bitwise.** The four rank counts
-agree to a maximum relative deviation of **5.115e-15** — about 20 ULP at this
+agree to a maximum relative deviation of **5.115e-15** — about 23 ULP at this
 magnitude, three orders inside the declared 1e-12 band — but the four IEEE-754
 bit patterns differ, in the last two or three mantissa bits. The cause is the
 reduction and nothing else: the global L1 is a sum of per-rank partial sums,
