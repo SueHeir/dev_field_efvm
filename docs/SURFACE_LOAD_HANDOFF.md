@@ -84,7 +84,11 @@ loads — not wrong, but a step stale.
 
 `SurfaceLoads` also offers the surface integrals a coupler usually wants
 without re-deriving them: `area()`, `peak_shear()`, `mean_shear()`,
-`pressure_force()`, `viscous_force()`, `heat_load()`.
+`pressure_force()`, `viscous_force()`, `heat_load()`, `moment(origin)` — and
+`totals(origin)`, which is all of them in one pass as a `SurfaceTotals`.
+
+**Every one of those is rank-local.** On more than one rank, call
+`gather_surface_totals(&loads, origin, &*comm)` instead; see §5.3.
 
 ---
 
@@ -165,9 +169,50 @@ A consumer that cares about accuracy can filter on it.
    on solver output** and treat the higher-order configurations as verified for
    the fit, not for the pipeline. This paragraph is the one place a consumer
    would otherwise reasonably assume the opposite.
-3. **Single-rank only, today.** The probe is correct per rank, but there is no
-   cross-rank gather and no test of one. A multi-rank consumer must assemble the
-   station list itself, and no part of this document has been verified under MPI.
+3. **Multi-rank: gathered, and gated — but you have to call the gather.**
+   This item used to read "single-rank only, today". It no longer does.
+   `cfd_surface` now has a cross-rank gather, and
+   `examples/bench_surface_loads_ranks` gates it at 1, 2 and 4 ranks on a wall
+   that crosses a subdomain seam.
+
+   What changed, and what a consumer must know:
+
+   * `SurfaceLoads` and **every method on it** (`area()`, `pressure_force()`,
+     `viscous_force()`, `heat_load()`, `peak_shear()`, `mean_shear()`,
+     `moment(origin)`) is **rank-local**, and still is. Reading
+     `loads.viscous_force()` from a decomposed run gives that rank's share of
+     the drag — which is what the defect was, because nothing said so.
+   * The global integrals come from `gather_surface_totals(&loads, origin,
+     comm)`, which returns the same `SurfaceTotals` (area, pressure force,
+     viscous force, moment about `origin`, heat load, counts, peak and
+     area-weighted mean shear) on every rank. `SurfaceTotals::n_ranks` records
+     how many ranks were reduced over, so a written record says on its face
+     whether it was gathered.
+   * The global **station set** comes from `gather_surface_loads(&loads, comm)`,
+     which returns `Some(..)` on rank 0 and `None` elsewhere — the asymmetry is
+     the API telling you which rank may write the CSV of §3. The result is in a
+     canonical order that does not depend on the rank count.
+   * `stations_from_boundary` is now rank-aware: a rank whose subdomain does not
+     reach that side of the domain gets **no** stations. It previously indexed
+     the local subdomain extent and so manufactured a full station plane on an
+     interior seam, which is worse than a partial integral — it was fabricated
+     wall in the middle of the fluid. If you built your own station list by
+     indexing a mesh, check it for the same mistake.
+   * For an **immersed** wall the marker list is replicated on every rank, so
+     gathering it unfiltered multiplies the body's force by the rank count. Pass
+     it through `stations_owned_by_rank(&mesh, &stations)` first; a
+     boundary-wall list from `stations_from_boundary` is already exactly-once
+     and does not need it.
+   * **Determinism, precisely.** `gather_surface_loads` + `sort_canonical` +
+     re-integration is bitwise rank-invariant whenever the per-station loads
+     are, and the benchmark's `exact` arm measures exactly that: 0 ulp at 2 and
+     4 ranks against the serial run. `gather_surface_totals` goes through
+     `MPI_Allreduce` and so agrees to round-off, not bitwise. Against a
+     **solver** field neither can be bitwise, because the viscous operator's
+     one-sided tangential gradient at a subdomain edge is itself not bitwise
+     rank-invariant (`examples/bench_viscous_periodic_shear`); the benchmark's
+     `cfd` arm records that deviation as a diagnostic rather than pretending to
+     a band for it.
 4. **No ejecta, no particle-size distribution.** The hand-off is the *surface
    load*. `cfd_erosion` turns it into a mass flux and a recession rate; neither
    crate models what the liberated grains then do — that is the DEM side's job,

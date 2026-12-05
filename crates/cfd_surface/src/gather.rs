@@ -65,7 +65,7 @@
 //!   gradient at a subdomain edge; see `examples/bench_viscous_periodic_shear`),
 //!   so neither path can be bitwise there and the gate says so.
 
-use field_core::{FvMesh, StructuredMesh, Vec3};
+use field_core::{StructuredMesh, Vec3};
 use grass_mpi::CommBackend;
 
 use crate::{SurfaceLoad, SurfaceLoads, WallStation, WallStations};

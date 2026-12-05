@@ -62,6 +62,14 @@
 //! in `examples/bench_surface_loads` is what makes that quantitative rather than
 //! a matter of opinion.
 
+// Re-exported so a consumer can name `CommBackend` / `CommResource` /
+// `SingleProcessComm` for [`gather_surface_totals`] without declaring its own
+// `grass_mpi` dependency. `examples/bench_surface_loads_ranks` needs exactly
+// that: the top-level package takes `grass_mpi` as an *optional* dependency
+// behind the MPI features, so a non-MPI build of that benchmark could not name
+// the trait its own gather signature requires.
+pub use grass_mpi;
+
 mod gather;
 mod plugin;
 mod probe;

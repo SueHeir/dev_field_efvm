@@ -341,3 +341,12 @@ path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
 [[bin]]
 name = "bench_surface_loads"
 path = "examples/bench_surface_loads/main.rs"
+
+# bench_surface_loads_ranks: the cross-rank gather for cfd_surface's SurfaceLoads,
+# gated at 1/2/4 ranks on a wall that crosses a subdomain seam. Needs no p4est,
+# so it runs on the Macs under `--features mpi_uniform`; it also builds and runs
+# with no MPI feature at all, which is the 1-rank serial reference leg.
+# `examples/bench_surface_loads` is owned by concurrent goals and is untouched.
+[[bin]]
+name = "bench_surface_loads_ranks"
+path = "examples/bench_surface_loads_ranks/main.rs"
