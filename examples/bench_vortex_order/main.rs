@@ -5,7 +5,7 @@
 //! | gate | what it measures | how it is run |
 //! |---|---|---|
 //! | `order`    | observed order of accuracy on a 5-level ladder (32² … 512²), L1 and L2 of **density** and **entropy** after one domain crossing, for first-order × MUSCL and HLLC × Rusanov | serial, periodic |
-//! | `longtime` | 50 domain crossings at 64², 128², 256²: peak-vorticity decay, peak-density-deficit decay, entropy production, all per crossing | serial, periodic, **CFL held fixed across resolutions** |
+//! | `longtime` | 50 domain crossings at 64² and 128² (and as many as the wall-clock cap allows at 256²): peak-vorticity decay, peak-density-deficit decay, entropy production, all per crossing | serial, periodic, **CFL held fixed across resolutions** |
 //! | `ranks`    | the same 128² problem on 1, 2, 4 and 8 MPI ranks must give the same L1 density error | `mpirun`, transmissive sides (FIELD has no periodic rank-wrap) |
 //!
 //! ```text
