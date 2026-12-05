@@ -553,8 +553,11 @@ Stated plainly, in the DIRT house style.
    recorded per case in the JSON. A cross-platform comparison *was* run — the
    whole set a second time on `x86_64-unknown-linux-gnu`, committed under
    [`results_linux/`](results_linux/README.md) — and on the eleven cases that
-   completed on both, every gated scalar agrees to the eleven digits the JSON
-   carries bar a single 1e-15, with every `stop_reason` identical. What that
+   completed on both, 1756 of the 1758 gated scalars agree to every one of the
+   eleven digits the JSON carries and the remaining two differ in the
+   eleventh digit alone (by 1e-15 and 1e-14), with every `stop_reason`
+   identical. The ungated per-bin `phi_profile` averages agree less tightly,
+   to 7.9e-5; see [`results_linux/`](results_linux/README.md). What that
    does *not* cover: the n_x = 384 rung, which hit its wall-clock cap on Linux
    and is marked INCOMPLETE there; and any third toolchain, compiler version or
    optimisation level. Two platforms agreeing at round-off is evidence that the

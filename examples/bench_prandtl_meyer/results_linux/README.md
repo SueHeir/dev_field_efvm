@@ -14,9 +14,22 @@ What it shows, comparing the eleven cases that completed on both platforms:
   the non-physical failure of `m5_t20` and `m5_t20_cfl02`, and the survival of
   `m5_t20_minmod`, are properties of the scheme and not of one platform's
   floating point.
-* Every gated scalar agrees to the eleven digits the JSON carries, with one
-  exception of 1e-15 (`m2_t20`, `p2_rel`) — i.e. agreement at round-off, six to
-  thirteen orders inside every band.
+* Of the 1758 gated scalars compared, 1756 agree to every one of the eleven
+  digits the JSON carries. The two that do not differ in the eleventh digit
+  only: `m2_t20` `p2_rel` by 1e-15, and `m5_t10` `upstream/angle_err_deg` by
+  1e-14 — i.e. agreement at round-off, six to thirteen orders inside every
+  band.
+* The raw `phi_profile` arrays, which the plots are drawn from and which are
+  **not** gated, agree less tightly: worst relative difference 7.9e-5
+  (`m2_t20`, `angle_meas_deg`). The disagreement is confined to the four
+  *measured* columns (`p_meas`, `rho_meas`, `m_meas`, `angle_meas_deg`) in 4 of
+  that case's 314 bins; the `cells` column is bit-identical in every bin of
+  every case, so the two platforms bin the same cells and differ only in the
+  averaged value — ordinary floating-point non-associativity between aarch64
+  and x86_64, amplified where a bin holds few cells. It is reported rather than
+  gated because a per-bin average is not a benchmark quantity: every scalar the
+  suite judges is taken from the blocks above, and those are the ones that
+  agree to round-off.
 
 This directory also earns its keep as a **negative test of the judge itself**.
 Point `sweep.py` at it and the suite correctly FAILs, on exactly one check:
