@@ -272,7 +272,12 @@ if [ "$MODE" = "full" ]; then
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 8
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
+  # The prose above says "eight" and the checked number says NINE: main went
+  # 8 -> 10 while this branch went 8 -> 7 by removing riemann_suite's flag, so
+  # the merged figure is 9. Which is exactly the failure mode the paragraph
+  # below is about, happening again -- and exactly why the NUMBER, not the word,
+  # is what `tools/registry.py check` re-counts.
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -289,6 +294,15 @@ if [ "$MODE" = "full" ]; then
   #   cargo run --release --bin bench_local_time_stepping -- --case all
   #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
+  #
+  # The tenth is `ausm_entropy_fix_sound_speed`
+  # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
+  # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
+  # statement that Eq. (28) preserves an entropy-violating expansion shock, so
+  # reproducing that failure is the verification -- and its Quirk duct arm
+  # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
+  # band. Same contract: every case exits 0 so a FAIL is evidence.
+  #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
