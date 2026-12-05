@@ -10,15 +10,18 @@
 //!    along the stagnation line** (`y = 0`), minus the body radius. The peak is
 //!    refined to sub-cell precision by a parabolic fit through the three
 //!    `|∂ρ/∂x|` samples bracketing the discrete maximum.
-//! 2. **Shock shape** `x_s(y)` — the same gradient-maximum locator applied row by
-//!    row, reported against Billig's hyperbola at three body-radius stations.
+//! 2. **Shock front** `x_s(y)` — the same gradient-maximum locator applied row by
+//!    row. The front feeds the carbuncle diagnostics (symmetry and transverse
+//!    roughness) and the locator's own measured quantisation floor. It is
+//!    **not** compared against Billig's shape hyperbola: that comparison is
+//!    deliberately out of scope here and is the next rung (see the README).
 //!
 //! This binary runs **one** `(Mach, grid)` case and writes machine-readable CSV.
-//! The grid-convergence study, the Billig comparison, the per-Mach PASS/FAIL
-//! verdict and the plots are assembled by `sweep.py`, which fans the cases out
-//! over the Mac minis. A single case therefore has no Billig verdict of its own:
-//! the goal is that the measured standoff is shown **grid-converged before** it
-//! is compared to a correlation, and that judgement needs all four grids.
+//! The grid-convergence study, the Billig standoff comparison, the PASS/FAIL
+//! verdict and the plots are assembled by `sweep.py`. A single case therefore has
+//! no Billig verdict of its own: the goal is that the measured standoff is shown
+//! **grid-converged before** it is compared to a correlation, and that judgement
+//! needs all four grids.
 //!
 //! ## What is measured, precisely
 //!
@@ -59,11 +62,12 @@
 //!
 //! - `ptp_rel` — peak-to-peak of `Δ(t)` over the trailing window.
 //! - `asym_cells` — `|x_s(+y) − x_s(−y)| / Δx`, maximised over the stagnation
-//!   rows and the three stations. A carbuncle breaks the `y → −y` symmetry.
+//!   rows and the three symmetry stations. A carbuncle breaks `y → −y` symmetry.
 //! - `rough_cells` — `max |x_s(j−1) − 2 x_s(j) + x_s(j+1)| / Δx` over the rows
-//!   within `[diagnostics] roughness_band` radii of the stagnation line. A smooth
-//!   hyperbola gives `≈ Δx / R_c ≪ 1`; a carbuncle buckles the front from one row
-//!   to the next by `O(Δx)`.
+//!   within `[diagnostics] roughness_band` radii of the stagnation line. Its
+//!   threshold is **measured** per case (see [`derive_quantisation_floor`]), not
+//!   estimated; a carbuncle buckles the front row to row by `O(Δx)`, i.e. far
+//!   above that floor.
 //!
 //! Run:
 //!
@@ -139,43 +143,9 @@ fn billig_delta_over_r(mach: f64) -> f64 {
     0.386 * (4.67 / (mach * mach)).exp()
 }
 
-/// Shock vertex radius of curvature for a cylindrical nose:
-/// `R_c/R = 1.386 exp[1.8/(M∞−1)^0.75]`.
-///
-/// Billig (1967) Eq. (5), "Cylinder-wedge" — Billig's own fit. Transcribed from
-/// the primary PDF and cross-checked against the same expression printed as an
-/// annotation on his Fig. 3.
-fn billig_rc_over_r(mach: f64) -> f64 {
-    1.386 * (1.8 / (mach - 1.0).powf(0.75)).exp()
-}
-
-/// Billig's shock-shape hyperbola, in this case's axes.
-///
-/// Billig (1967) Eq. (1), verbatim from the primary PDF:
-///
-/// ```text
-///     x = R + Δ − R_c cotan²θ [ (1 + y² tan²θ / R_c²)^(1/2) − 1 ]
-/// ```
-///
-/// with, in Billig's words, "the detached shock wave is a hyperbola that is
-/// asymptotic to the freestream Mach angle or, in the case of a cone or wedge
-/// afterbody, the attached shock angle θ". This case has no afterbody, so
-/// `θ = μ = asin(1/M∞)`.
-///
-/// Billig writes `x` as a positive distance measured upstream from the body
-/// origin. This case's axes put the cylinder at the origin with the flow along
-/// `+x`, so the shock vertex sits at `x = −(R + Δ)` and the whole curve is
-/// negated:
-///
-/// `x_s(y) = −(R + Δ) + R_c cot²μ [ √(1 + (y tanμ / R_c)²) − 1 ]`
-fn billig_shock_x(y: f64, radius: f64, mach: f64) -> f64 {
-    let delta = radius * billig_delta_over_r(mach);
-    let rc = radius * billig_rc_over_r(mach);
-    let tan_mu = (1.0f64 / mach).asin().tan();
-    let cot2_mu = 1.0 / (tan_mu * tan_mu);
-    let s = y * tan_mu / rc;
-    -(radius + delta) + rc * cot2_mu * ((1.0 + s * s).sqrt() - 1.0)
-}
+// Billig's own Eq. (5) vertex-curvature fit and Eq. (1) shape hyperbola are
+// deliberately NOT implemented here. This benchmark gates the standoff only; the
+// shock-shape comparison is the next rung and is argued for in the README.
 
 // ─── Case configuration ──────────────────────────────────────────────────────
 
@@ -288,7 +258,9 @@ impl Default for RunCfg {
     }
 }
 
-/// `[diagnostics]`: shock-shape stations (in body radii) and the carbuncle flags.
+/// `[diagnostics]`: the `±y` symmetry stations (in body radii) that feed the
+/// asymmetry metric, and the carbuncle flags. There is no shock-shape comparison
+/// here, so these stations are compared only against their own mirrors.
 #[derive(Deserialize)]
 struct DiagCfg {
     stations: Vec<f64>,
@@ -1176,22 +1148,28 @@ fn main() {
     // `derive_quantisation_floor`.
     let qf =
         derive_quantisation_floor(&fits, &xs, radius, dx, diag.roughness_band, g_min);
-    let rough_tol = if qf.rough_cells.is_finite() && qf.geom_rough_cells.is_finite() {
-        diag.carbuncle_rough_margin * qf.rough_cells + qf.geom_rough_cells
+    // `qf.rough_cells` is the SAME reduction evaluated on a front that is smooth
+    // by construction, so it already contains the quartic's own curvature term
+    // (`qf.geom_rough_cells`, ~0.03 cells). Adding that term again would widen
+    // the tolerance for nothing, so the threshold is the measured floor times
+    // the margin and no more; `geom_rough_cells` is reported alongside as the
+    // evidence that the geometric part of the floor is negligible.
+    let rough_tol = if qf.rough_cells.is_finite() {
+        diag.carbuncle_rough_margin * qf.rough_cells
     } else {
         f64::NAN
     };
     let rough_over_floor = rough_cells / qf.rough_cells;
 
-    // Shock-shape stations: the nearest row above and below each ±y station.
+    // Symmetry stations: the nearest row above and its exact mirror below, at
+    // each ±y station. These exist for the `asym_cells` carbuncle metric; the
+    // front positions are reported as raw measurements, against nothing.
     struct Station {
         y_req: f64,
         y_plus: f64,
         y_minus: f64,
         x_plus: Option<f64>,
         x_minus: Option<f64>,
-        x_billig_plus: f64,
-        x_billig_minus: f64,
     }
     let mut stations = Vec::new();
     let mut asym_cells = stag_asym_cells;
@@ -1209,8 +1187,6 @@ fn main() {
             y_minus: ys[jm],
             x_plus: front[jp],
             x_minus: front[jm],
-            x_billig_plus: billig_shock_x(ys[jp], radius, flow.mach),
-            x_billig_minus: billig_shock_x(ys[jm], radius, flow.mach),
         };
         if let (Some(a), Some(b)) = (st.x_plus, st.x_minus) {
             let d = (a - b).abs() / dx;
@@ -1265,34 +1241,22 @@ fn main() {
     );
     println!(
         "# carbuncle rough    : {rough_cells:.4} cells  = {rough_over_floor:.2}x floor \
-         (derived tol {rough_tol:.4} = {:.1}x floor + geometry)",
-        diag.carbuncle_rough_margin
+         (derived tol {rough_tol:.4} = {:.1}x the MEASURED floor {:.4})",
+        diag.carbuncle_rough_margin, qf.rough_cells
     );
     println!("# carbuncle asym     : {asym_cells:.3} cells (tol {:.3})", diag.carbuncle_asym_tol);
-    println!("# shock shape vs Billig hyperbola:");
-    println!("#   y/R(req)   y/R(row)   x_s/R(meas)  x_s/R(Billig)  err[cells]");
+    println!("# front position at the symmetry stations (raw; compared to nothing):");
+    println!("#   y/R(req)   y/R(row)   x_s/R(meas)");
     for st in &stations {
-        for (y, x, xb) in [
-            (st.y_plus, st.x_plus, st.x_billig_plus),
-            (st.y_minus, st.x_minus, st.x_billig_minus),
-        ] {
+        for (y, x) in [(st.y_plus, st.x_plus), (st.y_minus, st.x_minus)] {
+            let yreq = if y >= 0.0 { st.y_req } else { -st.y_req };
             match x {
-                Some(x) => println!(
-                    "#   {:>+8.3}   {:>+8.4}   {:>11.5}   {:>12.5}   {:>+9.3}",
-                    if y >= 0.0 { st.y_req } else { -st.y_req },
-                    y / radius,
-                    x / radius,
-                    xb / radius,
-                    (x - xb) / dx
-                ),
-                None => println!(
-                    "#   {:>+8.3}   {:>+8.4}   {:>11}   {:>12.5}   {:>9}",
-                    if y >= 0.0 { st.y_req } else { -st.y_req },
-                    y / radius,
-                    "none",
-                    xb / radius,
-                    "-"
-                ),
+                Some(x) => {
+                    println!("#   {:>+8.3}   {:>+8.4}   {:>11.5}", yreq, y / radius, x / radius)
+                }
+                None => {
+                    println!("#   {:>+8.3}   {:>+8.4}   {:>11}", yreq, y / radius, "none")
+                }
             }
         }
     }
@@ -1375,21 +1339,12 @@ fn main() {
         carbuncle_suspect,
     );
     for st in &stations {
-        for (sgn, y, x, xb) in [
-            ("p", st.y_plus, st.x_plus, st.x_billig_plus),
-            ("m", st.y_minus, st.x_minus, st.x_billig_minus),
-        ] {
+        for (sgn, y, x) in [("p", st.y_plus, st.x_plus), ("m", st.y_minus, st.x_minus)] {
             let label = format!("{:.2}{}", st.y_req, sgn);
-            hdr.push_str(&format!(",y_{label},xs_{label},xb_{label},err_cells_{label}"));
+            hdr.push_str(&format!(",y_{label},xs_{label}"));
             match x {
-                Some(x) => row.push_str(&format!(
-                    ",{:.9e},{:.9e},{:.9e},{:.6e}",
-                    y / radius,
-                    x / radius,
-                    xb / radius,
-                    (x - xb) / dx
-                )),
-                None => row.push_str(&format!(",{:.9e},nan,{:.9e},nan", y / radius, xb / radius)),
+                Some(x) => row.push_str(&format!(",{:.9e},{:.9e}", y / radius, x / radius)),
+                None => row.push_str(&format!(",{:.9e},nan", y / radius)),
             }
         }
     }
@@ -1426,20 +1381,14 @@ fn main() {
     let mut f = std::fs::File::create(&shape_path)
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", shape_path.display()));
     writeln!(f, "# host={host} target={target} tag={} stop_reason={stop_reason}", out.tag).unwrap();
-    writeln!(f, "y_over_r,xs_over_r,xb_over_r,w_cells").unwrap();
+    writeln!(f, "y_over_r,xs_over_r,w_cells").unwrap();
     for (j, &y) in ys.iter().enumerate() {
-        let xb = billig_shock_x(y, radius, flow.mach) / radius;
         match front[j] {
-            Some(x) => writeln!(
-                f,
-                "{:.9e},{:.9e},{:.9e},{:.6e}",
-                y / radius,
-                x / radius,
-                xb,
-                fits[j].w_cells
-            )
-            .unwrap(),
-            None => writeln!(f, "{:.9e},nan,{:.9e},nan", y / radius, xb).unwrap(),
+            Some(x) => {
+                writeln!(f, "{:.9e},{:.9e},{:.6e}", y / radius, x / radius, fits[j].w_cells)
+                    .unwrap()
+            }
+            None => writeln!(f, "{:.9e},nan,nan", y / radius).unwrap(),
         }
     }
     println!("# wrote {}", shape_path.display());

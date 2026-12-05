@@ -1,14 +1,25 @@
 #!/usr/bin/env python3
 """
-Billig bow-shock standoff & shape benchmark driver — dev_field_efvm.
+Billig bow-shock standoff benchmark driver, M = 6 only — dev_field_efvm.
 
 Rung 1.1 / top-10 #5 of the fleet CFD validation ladder: the anchor benchmark for
 the re-entry north star. A 2-D cylinder bow shock is run on the existing
 `cfd_ibm::Cylinder` immersed body with `cfd_boundary::SupersonicInflow`, the
 shock standoff distance is measured from the density-gradient maximum along the
 stagnation line, and the measurement is gated against the Billig (1967)
-correlation at Mach 3, 4, 6, 8 and 10 -- but only after it has been shown
-grid-converged over four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2).
+correlation at **Mach 6 only** -- after it has been shown grid-converged over
+four resolutions (R/dx = 10, 20, 40, 80, refinement ratio 2) measured on ONE
+host.
+
+SCOPE, deliberately cut. An earlier 30-case form of this sweep (M = 3, 4, 6, 8,
+10 x 4 grids x schemes, plus a shock-shape comparison against Billig's
+hyperbola) did not finish inside its budget and produced no verdict at all. This
+driver runs the single-Mach decomposition instead: M = 6, its four-grid ladder,
+and the two scheme cross-checks. The other four Mach numbers and the shock-shape
+comparison are the NEXT rung and are argued for in README.md
+("What was cut, and why it is the next rung"). Nothing about the pass band, the
+correlation, its coefficients, its validity range or its stated accuracy claim
+changed with the cut.
 
 Reference
 ---------
@@ -19,26 +30,23 @@ Reference
     benchmarks.csv and not from memory.
 
     Cylinder standoff      Delta/R   = 0.386 exp(4.67 / M^2)     Billig Eq. (3)
-    Shock vertex curvature R_c/R     = 1.386 exp(1.8 / (M-1)^0.75)  Eq. (5)
-    Shock shape (Billig Eq. (1), verbatim):
-        x = R + Delta - R_c cotan^2(theta) [ (1 + y^2 tan^2(theta)/R_c^2)^(1/2) - 1 ]
-    with theta the freestream Mach angle asin(1/M) for a body with no cone or
-    wedge afterbody.  In this case's axes (cylinder at the origin, flow along
-    +x, shock upstream at negative x) the curve is negated:
-        x_s(y) = -(R + Delta) + R_c cot^2(mu) [ sqrt(1 + (y tan(mu)/R_c)^2) - 1 ]
+
+That is the ONLY equation this driver uses, because the standoff is the only
+thing it gates.  Billig's vertex-curvature fit Eq. (5) and shape hyperbola
+Eq. (1) are quoted in README.md for provenance but are deliberately NOT
+implemented here -- see SCOPE above.
 
 ATTRIBUTION.  Billig introduces Eq. (3) as *not his own*: "Ambrosio and
 Wortman^3 correlated the experimental results for standoff distance from several
 sources as ... Wedge-cylinders: Delta/R = 0.386 exp(4.67/M^2)" (Ambrosio & Wortman,
 ARS J. 32, 281, 1962).  Eqs. (1), (4) and (5) are Billig's own.  The composite
-method (Eqs. 1+3+5) is what the literature calls "the Billig correlation" and is
-what Billig's own Fig. 2 plots for cylinders, so the names here keep the Billig
-prefix -- but the standoff coefficients belong to Ambrosio & Wortman.  See
-README.md section "Provenance".
+method (Eqs. 1+3+5) is what the literature calls "the Billig correlation", so
+the name here keeps the Billig prefix -- but the standoff coefficients belong to
+Ambrosio & Wortman.  See README.md section "Provenance".
 
 Commands (run from anywhere):
     sweep.py generate            # write the per-case TOMLs
-    sweep.py start               # build + run the sweep on the Mac minis
+    sweep.py start               # build + run the sweep on ONE Mac mini
     sweep.py graph               # aggregate -> grid convergence -> plots -> PASS/FAIL
     sweep.py                     # generate, start, graph
 
@@ -74,7 +82,13 @@ MAC_RUN = os.path.expanduser("~/projects/fleet/bin/mac-run")
 
 # ── Sweep definition ─────────────────────────────────────────────────────────
 
-MACHS = [3.0, 4.0, 6.0, 8.0, 10.0]
+# ONE Mach number, on purpose. See SCOPE in the module docstring and the README
+# section "What was cut, and why it is the next rung". M = 6 is the rung chosen
+# because it is the HIGHEST Mach number at which Billig actually plots a
+# cylinder shock (his Fig. 2 covers M = 1.8, 2.7, 4 and 6), so it is inside the
+# envelope of his own figures rather than an extrapolation of them, and it is
+# squarely in the hypersonic regime the re-entry north star needs.
+MACHS = [6.0]
 GRIDS = [10, 20, 40, 80]            # cells per body radius; refinement ratio 2
 FINEST = GRIDS[-1]
 XCHECK_GRID = 40                    # grid the scheme cross-checks run on
@@ -133,6 +147,8 @@ RADIUS = 1.0
 X_LO, X_HI, Y_HALF, NG = -4.0, 2.0, 3.0, 2
 P_INF, T_INF = 1000.0, 250.0
 CFL = 0.4
+# The +/-y stations that feed the SYMMETRY (carbuncle) metric. They are not
+# comparison stations: there is no shock-shape comparison in this benchmark.
 STATIONS = [0.5, 1.0, 1.5]
 ROUGHNESS_BAND = 1.0
 CARB_ROUGH_MARGIN = 5.0
@@ -150,17 +166,20 @@ OSC_CONFIRM_SAMPLES = 120
 # than fixed. Measured on mini-2 (Apple M6, 12 cores, one process, 2026-12-05):
 # 2.3e6 cell-updates/s, and a settling run needs ~630 * (R/dx)/20 steps per
 # domain flow-through with a 10-flow-through floor, i.e. ~5 s at R/dx = 10 and
-# ~2600 s at R/dx = 80. Each cap below is 2-4x that, which leaves room for the
-# contention of a 12-way sweep and still fires long before a case that is simply
-# not converging can consume the budget.
-MAX_WALL_S = {10: 600.0, 20: 1200.0, 40: 3600.0, 80: 9000.0}
-# Concurrency per phase. R/dx = 80 is 230k cells and ~150 MB resident; running
-# five of those alongside fifteen R/dx = 40 cases on one 12-core Mac mini is
-# memory-bandwidth bound and the finest cases drop to ~4.5 steps/s (measured,
-# mini-2, 2026-12-05) -- slow enough to hit their own cap without converging.
-# So the sweep runs in two PHASES on the one host: everything up to R/dx = 40 at
-# full width, then the finest grid on its own.
-PHASE_JOBS = {"coarse": 12, "finest": 5}
+# ~1800 s at R/dx = 80 for the M = 6 ladder. Each cap below is 2-4x that.
+#
+# A case that reaches its cap stops with stop_reason = "wall_cap" and
+# steady = false. It is then reported UNSTEADY with its amplitude and the Mach
+# point is WITHHELD. It is NEVER averaged into a value -- that is the whole
+# point of having a hard cap rather than an open-ended run.
+MAX_WALL_S = {10: 300.0, 20: 600.0, 40: 1800.0, 80: 3600.0}
+# Concurrency. The single-Mach decomposition is SIX cases -- four grid rungs
+# plus two scheme cross-checks at R/dx = 40 -- so they all fit in ONE mac-run
+# job, six-way, on one 12-core Mac mini. Peak resident set is dominated by the
+# single R/dx = 80 case (230 400 cells, ~150 MB); six processes together stay
+# under ~400 MB, so there is no reason to split the sweep into phases the way
+# the 30-case form had to.
+SWEEP_JOBS = 6
 
 
 def tag_of(mach, r, scheme):
@@ -220,6 +239,8 @@ osc_confirm_samples = {OSC_CONFIRM_SAMPLES}
 max_wall_s = {MAX_WALL_S[c["r"]]}
 
 [diagnostics]
+# +/-y symmetry stations for the carbuncle asymmetry metric; NOT shape-comparison
+# stations -- this benchmark has no shock-shape comparison.
 stations = [{stations}]
 roughness_band = {ROUGHNESS_BAND}
 carbuncle_rough_margin = {CARB_ROUGH_MARGIN}
@@ -261,7 +282,7 @@ def cmd_exec(args):
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(os.path.join(SCRIPT_DIR, "logs"), exist_ok=True)
 
-    jobs = args.jobs or PHASE_JOBS["coarse"]
+    jobs = args.jobs or SWEEP_JOBS
     print(f"[exec] host={os.environ.get('MAC_RUN_HOST', 'local')} cases={len(tags)} "
           f"jobs={jobs}", flush=True)
     build = subprocess.run(
@@ -283,6 +304,17 @@ def cmd_exec(args):
             p = subprocess.run([exe, cfg], cwd=REPO_ROOT, stdout=lf,
                                stderr=subprocess.STDOUT)
         status = "ok" if p.returncode == 0 else f"EXIT {p.returncode}"
+        # Echo this case's whole JSON record into the STREAMED log the moment it
+        # finishes. `mac-run --pull` only copies data/ back when the job ends, so
+        # without this a sweep killed mid-flight would lose the record of every
+        # case that had already completed. With it, the streamed log is itself a
+        # durable per-case artefact.
+        jpath = os.path.join(DATA_DIR, f"case_{tag}.json")
+        try:
+            with open(jpath) as jf:
+                print(f"[json] {tag} " + " ".join(jf.read().split()), flush=True)
+        except OSError:
+            print(f"[json] {tag} MISSING {jpath}", flush=True)
         # Echo the case's own verdict lines so the streamed mac-run log is useful.
         verdict = ""
         try:
@@ -347,15 +379,16 @@ def cmd_start(args):
     # grid-convergence ladder is a difference of differences: two Richardson
     # extrapolations are compared at the 2% level, and a last-bits difference in
     # libm or FMA contraction between two machines is not bounded by anything in
-    # that comparison. So the whole sweep -- all five Mach numbers, all four
-    # grids, and the cross-checks -- runs as a single `mac-run` job on a single
-    # host, and `graph` refuses to publish a ladder whose rows disagree about
-    # which host they came from.
+    # that comparison. So the whole sweep -- the M = 6 four-grid ladder and both
+    # scheme cross-checks -- runs as a single `mac-run` job on a single host,
+    # and `graph` refuses to publish a ladder whose rows disagree about which
+    # host they came from. Every CSV row and every per-case JSON carries the
+    # host (from MAC_RUN_HOST) and the target triple, so the claim is checkable
+    # from the data rather than from this comment.
     #
-    # The cases are ordered cheap-first so an interrupted sweep still leaves a
-    # usable low-resolution ladder for every Mach number rather than a complete
-    # ladder for some Mach numbers and nothing for the rest. Within one host,
-    # `--jobs` is what keeps all 12 cores busy.
+    # The cases are ordered cheap-first so an interrupted sweep still leaves the
+    # coarse rungs rather than nothing. Within one host, `--jobs` is what keeps
+    # the cores busy.
     hosts = [h for h in (args.hosts.split(",") if args.hosts else []) if h]
     if len(hosts) > 1:
         print(f"[start] FATAL: --hosts got {hosts}; this sweep must run on ONE host "
@@ -376,45 +409,25 @@ def cmd_start(args):
         c = next(x for x in all_cases() if x["tag"] == t)
         return (c["r"], c["scheme"] != PRIMARY, c["mach"])
 
-    # TWO PHASES, ONE HOST. See PHASE_JOBS. Each phase is its own `mac-run`
-    # job on the SAME host, so the ladder is still single-machine; the phases
-    # exist only to stop the five finest cases and the fifteen R/dx = 40 cases
-    # from starving each other of memory bandwidth.
-    #
-    # NOTE each phase re-syncs the worktree with `rsync --delete`, so phase 2
-    # would wipe phase 1's results off the Mac -- which is why every phase pulls
-    # its data back before the next one starts, and why the local data/ copies
-    # are then pushed back up with the next sync.
-    by_r = {}
-    for t in tags:
-        c = next(x for x in all_cases() if x["tag"] == t)
-        by_r.setdefault(c["r"], []).append(t)
-    phases = []
-    coarse = sorted([t for r in sorted(by_r) if r != FINEST for t in by_r[r]],
-                    key=order_key)
-    if coarse:
-        phases.append(("coarse", coarse, PHASE_JOBS["coarse"]))
-    if by_r.get(FINEST):
-        phases.append(("finest", sorted(by_r[FINEST], key=order_key),
-                       PHASE_JOBS["finest"]))
-
-    rc = 0
-    for name, shard, jobs in phases:
-        jobs = args.jobs if args.jobs else jobs
-        remote = (f"python3 {REL_DIR}/sweep.py exec --jobs {jobs} "
-                  f"--tags {','.join(shard)}")
-        cmd = [MAC_RUN, "--host", host, "--pull", REL_DATA_DIR,
-               "--pull", os.path.join(REL_DIR, "logs"), "--", remote]
-        print(f"[start] phase {name} on {host}: {len(shard)} cases, {jobs}-way"
-              f"\n         {remote}", flush=True)
-        logpath = os.path.join(SCRIPT_DIR, f"macrun_{host}_{name}.log")
-        with open(logpath, "w") as lf:
-            code = subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=lf,
-                                    stderr=subprocess.STDOUT).wait()
-        print(f"[start] phase {name} on {host}: mac-run exit {code}  "
-              f"(log {logpath})", flush=True)
-        if code != 0:
-            rc = code
+    # ONE HOST, ONE JOB. The 30-case form of this sweep had to split into two
+    # sequential `mac-run` phases so that five R/dx = 80 cases and fifteen
+    # R/dx = 40 cases did not starve each other of memory bandwidth. The
+    # single-Mach decomposition is six cases totalling well under half a
+    # gigabyte, so it runs as a SINGLE job: one rsync, one slot, one pull, and
+    # no window in which phase 2's `rsync --delete` could wipe phase 1's output.
+    shard = sorted(tags, key=order_key)
+    jobs = args.jobs or SWEEP_JOBS
+    remote = (f"python3 {REL_DIR}/sweep.py exec --jobs {jobs} "
+              f"--tags {','.join(shard)}")
+    cmd = [MAC_RUN, "--host", host, "--pull", REL_DATA_DIR,
+           "--pull", os.path.join(REL_DIR, "logs"), "--", remote]
+    print(f"[start] {len(shard)} cases on {host}, {jobs}-way, one job"
+          f"\n         {remote}", flush=True)
+    logpath = os.path.join(SCRIPT_DIR, f"macrun_{host}.log")
+    with open(logpath, "w") as lf:
+        rc = subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=lf,
+                              stderr=subprocess.STDOUT).wait()
+    print(f"[start] mac-run exit {rc}  (log {logpath})", flush=True)
     done = len(glob.glob(os.path.join(DATA_DIR, "case_*.csv")))
     print(f"[start] {done}/{len(tags)} case CSVs present in {DATA_DIR}")
     return rc
@@ -584,17 +597,9 @@ def billig_delta_over_r(m):
     return 0.386 * math.exp(4.67 / (m * m))
 
 
-def billig_rc_over_r(m):
-    return 1.386 * math.exp(1.8 / (m - 1.0) ** 0.75)
-
-
-def billig_shock_x(y, m):
-    """x_s/R of the hyperbola at y/R, body radius normalised to 1."""
-    delta = billig_delta_over_r(m)
-    rc = billig_rc_over_r(m)
-    tan_mu = math.tan(math.asin(1.0 / m))
-    s = y * tan_mu / rc
-    return -(1.0 + delta) + rc / (tan_mu * tan_mu) * (math.sqrt(1.0 + s * s) - 1.0)
+# Billig's Eq. (5) vertex curvature and Eq. (1) shape hyperbola are deliberately
+# NOT implemented: this benchmark gates the standoff only, and the shock-shape
+# comparison is the next rung. See the module docstring under SCOPE.
 
 
 def cmd_graph(args):
@@ -862,7 +867,8 @@ def cmd_graph(args):
 
     # 1. standoff vs Mach
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
-    mm = np.linspace(2.8, 10.6, 300)
+    m0 = MACHS[0]
+    mm = np.linspace(m0 - 1.5, m0 + 1.5, 300)
     bb = np.array([billig_delta_over_r(x) for x in mm])
     ax.plot(mm, bb, "-", color=C_REF, lw=1.8, label="Billig (1967) correlation")
     ax.fill_between(mm, bb * (1 - BAND_REL), bb * (1 + BAND_REL), color=C_BAND,
@@ -880,9 +886,12 @@ def cmd_graph(args):
                     if s is summary[0] else None)
     ax.set_xlabel("freestream Mach number $M_\\infty$")
     ax.set_ylabel("standoff $\\Delta/R$")
-    ax.set_title("Billig bow-shock standoff — 2-D cylinder, ghost-cell IBM\n"
-                 "measured from the stagnation-line density-gradient maximum",
-                 fontsize=10)
+    ax.set_title(f"Billig bow-shock standoff, M = {m0:g} — 2-D cylinder, "
+                 "ghost-cell IBM\nmeasured from the stagnation-line "
+                 "density-gradient maximum\n"
+                 f"host {RUN_HOST} ({RUN_TARGET}); the correlation curve is drawn "
+                 "over a window, but only M = "
+                 f"{m0:g} was run", fontsize=9)
     ax.grid(alpha=0.25)
     ax.legend(fontsize=7.5, ncol=2)
     fig.tight_layout()
@@ -939,46 +948,11 @@ def cmd_graph(args):
     plt.close(fig)
     print(f"[graph] wrote {p2}")
 
-    # 3. shock shape
-    n = len(MACHS)
-    fig, axes = plt.subplots(1, n, figsize=(3.0 * n, 3.6), sharey=True)
-    axes = np.atleast_1d(axes)
-    for ax, m in zip(axes, MACHS):
-        shape = os.path.join(DATA_DIR, f"shape_{tag_of(m, FINEST, PRIMARY)}.csv")
-        yy = np.linspace(-Y_HALF, Y_HALF, 400)
-        ax.plot([billig_shock_x(y, m) for y in yy], yy, "-", color=C_REF, lw=1.6,
-                label="Billig hyperbola")
-        if os.path.exists(shape):
-            ys_, xs_ = [], []
-            with open(shape, newline="") as f:
-                for row in csv.DictReader(l for l in f if not l.startswith("#")):
-                    try:
-                        x = float(row["xs_over_r"])
-                    except ValueError:
-                        continue
-                    ys_.append(float(row["y_over_r"]))
-                    xs_.append(x)
-            ax.plot(xs_, ys_, ".", ms=2.6, color="#2166ac", label="measured front")
-        th = np.linspace(0, 2 * np.pi, 200)
-        ax.fill(np.cos(th), np.sin(th), color="#dddddd", zorder=3)
-        for s in STATIONS:
-            for sgn in (1, -1):
-                ax.axhline(sgn * s, color=C_WITHHELD, lw=0.6, ls=":", alpha=0.8)
-        ax.set_xlim(X_LO, 1.2)
-        ax.set_ylim(-Y_HALF, Y_HALF)
-        ax.set_aspect("equal")
-        ax.set_xlabel("$x/R$")
-        ax.set_title(f"M = {m:g}", fontsize=10)
-        ax.grid(alpha=0.2)
-    axes[0].set_ylabel("$y/R$")
-    axes[0].legend(fontsize=7, loc="upper left")
-    fig.suptitle(f"shock shape vs Billig's hyperbola, R/dx = {FINEST} "
-                 f"(dotted: the y/R = {STATIONS} comparison stations)", fontsize=10)
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
-    p3 = os.path.join(PLOT_DIR, "shock_shape.png")
-    fig.savefig(p3, dpi=140)
-    plt.close(fig)
-    print(f"[graph] wrote {p3}")
+    # (There is no shock-shape plot. Billig's hyperbola comparison is the next
+    # rung, not this one -- see the README. The measured front IS written out,
+    # per row, to data/shape_<tag>.csv, because the carbuncle diagnostics and
+    # the locator's measured quantisation floor are computed from it; it is just
+    # not compared to anything here.)
 
     # 4. standoff history (the steadiness evidence)
     fig, ax = plt.subplots(figsize=(7.2, 4.3))
@@ -1261,9 +1235,11 @@ def cmd_graph(args):
                     f"**{s['verdict']}** |\n")
         f.write(f"\nSteadiness and carbuncle diagnostics on the finest grid "
                 f"(R/Δx = {FINEST}). The roughness threshold is **not** a "
-                f"constant: it is {CARB_ROUGH_MARGIN:g} x each case's own measured "
-                f"locator quantisation floor, plus the smooth reference's own "
-                f"curvature term.\n\n")
+                f"constant and **not** an estimate: it is {CARB_ROUGH_MARGIN:g} x "
+                f"each case's own measured locator quantisation floor, where the "
+                f"floor is the same reduction evaluated on a synthetic front that "
+                f"is smooth by construction and carries that case's own measured "
+                f"standoff, curvature, jump and captured thickness.\n\n")
         f.write("| M | steady | stop | flow-throughs | ptp | drift | osc | "
                 "rough [cells] | floor [cells] | rough/floor | derived tol | "
                 "asym [cells] | front width [cells] | steps | wall [s] |\n"
@@ -1388,8 +1364,8 @@ def main():
         s = sub.add_parser(name)
         s.add_argument("--tags", default="", help="comma-separated case tags")
         s.add_argument("--jobs", type=int, default=0,
-                       help="concurrent cases on the compute host; 0 = use the "
-                            "per-phase default (see PHASE_JOBS)")
+                       help="concurrent cases on the compute host; 0 = use "
+                            "SWEEP_JOBS")
         s.add_argument("--hosts", default="",
                        help="comma-separated mac-run hosts (default: autodetect)")
         s.add_argument("--local", action="store_true",
