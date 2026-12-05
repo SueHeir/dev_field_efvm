@@ -275,8 +275,15 @@ mod tests {
         close(f.mu1.to_degrees(), 11.536959033, 1e-10, "mu1_deg");
         close(f.mu2.to_degrees(), 6.8979398301, 1e-10, "mu2_deg");
         close(f.width().to_degrees(), 24.639019203, 1e-10, "fan_width_deg");
-        // ... and the expansion strength this benchmark sweeps on.
-        close(f.pressure_ratio(), 1.0 / 0.041773460463, 1e-12, "p1/p2");
+        // ... and the expansion strength this benchmark sweeps on, against the
+        // value that file carries DIRECTLY rather than against the reciprocal of
+        // its `p2_over_p1`. Both are committed; the reciprocal is the wrong one
+        // to use, because `p2_over_p1` is stored rounded to 11 significant
+        // figures and 1/x amplifies that rounding by 1/x = 23.9 -- to 1.0e-11
+        // relative, which is a rounding artefact of the sibling's JSON and not a
+        // disagreement between the two transcriptions. Pinned at the same 1e-10
+        // as every other field here.
+        close(f.pressure_ratio(), 23.938644032, 1e-10, "p1/p2");
     }
 
     /// `state_on_ray` is continuous with the two uniform states it joins, and
@@ -296,7 +303,18 @@ mod tests {
             let s = state_on_ray(&f, phi);
             assert!(s.p_over_p1 > prev, "p not increasing with phi at {phi}");
             prev = s.p_over_p1;
-            assert!(s.m >= f.m2 - 1e-9 && s.m <= f.m1 + 1e-9);
+            // This is an EXPANSION, so M grows through the fan: `m2` (8.33 at
+            // the ladder's failure point) is the LARGER bound and `m1` (5) the
+            // smaller. `phi_trail` is the downstream, low-pressure,
+            // high-Mach edge -- which is why `p_over_p1` increases with `phi`
+            // just above -- so M decreases with `phi` from `m2` down to `m1`.
+            assert!(
+                s.m >= f.m1 - 1e-9 && s.m <= f.m2 + 1e-9,
+                "M = {} outside [{}, {}] at phi = {phi}",
+                s.m,
+                f.m1,
+                f.m2
+            );
             assert!(s.flow_angle >= -1e-9 && s.flow_angle <= f.theta + 1e-9);
         }
     }

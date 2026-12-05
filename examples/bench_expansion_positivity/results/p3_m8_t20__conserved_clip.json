@@ -1,0 +1,45 @@
+{
+  "schema": "bench_expansion_positivity/1",
+  "label": "p3_m8_t20",
+  "option": "conserved_clip",
+  "recon_vars": "conserved",
+  "clip_enabled": true,
+  "clip_rho_frac": 1.0000000000e-1,
+  "clip_p_frac": 1.0000000000e-1,
+  "limiter": "MonotonizedCentral",
+  "host": "unknown",
+  "arch": "x86_64",
+  "mach": 8.0000000000e0,
+  "theta_deg": 2.0000000000e1,
+  "nx": 96,
+  "ny": 62,
+  "cfl": 4.0000000000e-1,
+  "max_ft": 3.0000000000e0,
+  "max_secs": 2.4000000000e2,
+  "exact": {
+    "m2": 1.9223224714e1,
+    "p2_over_p1": 2.6838551221e-3,
+    "rho2_over_rho1": 1.4567979933e-2,
+    "pressure_ratio": 3.7259835367e2,
+    "density_ratio": 6.8643696972e1,
+    "fan_width_deg": 2.4198860004e1
+  },
+  "run": {
+    "stop_reason": "max_flow_through",
+    "completed": true,
+    "steps": 1301,
+    "sim_time": 1.1731453052e-3,
+    "flow_throughs": 3.0011098350e0,
+    "min_rho": 1.1237133684e-2,
+    "min_p": 4.3007633995e2,
+    "clipped_cells_last_substep": 3,
+    "min_theta_last_substep": 5.0000000000e-1,
+    "wall_secs": 8.0470712444e1
+  },
+  "cell_violation": null,
+  "face_violation": null,
+  "l1": {
+    "cells": 2858, "p": 1.3477926743e-2, "rho": 1.2705176054e-2, "mach": 1.0644312426e-1, "ds_cv_max": 1.7623303512e0
+  },
+  "l1_null_reason": null
+}

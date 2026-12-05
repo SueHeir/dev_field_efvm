@@ -1333,7 +1333,7 @@ mod tests {
             }
         }
         app.add_plugins(IntegratorPlugin::rk3()).add_plugins(SolverPlugin::<UniformMesh>::new(
-            SolverConfig { cfl: 0.4, fixed_dt: None, viscous: false, muscl: true },
+            SolverConfig { cfl: 0.4, fixed_dt: None, viscous: false },
         ));
         app.prepare();
         for _ in 0..(3 * steps) {

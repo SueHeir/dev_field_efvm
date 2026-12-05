@@ -25,3 +25,6 @@ examples/bench_prandtl_meyer/results_verify/
 # cross-rank comparison are committed as evidence.
 examples/bench_verification/results/vortex_np*_rank*.csv
 verify-logs/
+
+# Worker scratch: test logs captured by the queue, not a committed artefact.
+.logs/

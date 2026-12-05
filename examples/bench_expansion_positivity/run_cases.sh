@@ -53,7 +53,13 @@ mkdir -p "$OUT" "$OUT/logs"
 
 echo "bench_expansion_positivity: nx=$NX max_ft=$MAX_FT max_secs=$MAX_SECS, $JOBS at a time"
 started=0
-echo "$POINTS" | while read -r label mach theta; do
+# NOT `echo "$POINTS" | while read`: a pipeline puts the loop in a SUBSHELL, so
+# the background runs are that subshell's children and the `wait` below -- which
+# runs in the parent -- returns without waiting for them. The first run of this
+# matrix lost 2 of 42 cells exactly that way (the enclosing job exited and took
+# the two still-running children with it). A here-string keeps the loop in this
+# shell, so `wait` waits for every run and `started` is visible afterwards.
+while read -r label mach theta; do
   [ -n "${label:-}" ] || continue
   if [ $# -gt 0 ]; then
     want=0
@@ -71,6 +77,6 @@ echo "$POINTS" | while read -r label mach theta; do
     ) &
     started=$((started + 1))
   done
-done
+done <<< "$POINTS"
 wait
 echo "done: $(ls -1 "$OUT"/*.json 2>/dev/null | wc -l | tr -d ' ') result files in $OUT"
