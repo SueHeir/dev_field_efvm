@@ -196,13 +196,32 @@ prints the sensitivity factor with every result.
 >
 > **The size of the shift is now measured on five of the seven runs, not
 > extrapolated from one.** Every case except the two 406 x 90 rungs was re-run on
-> the merged tree. Nothing on `origin/main` has changed the solver's numerics
-> since `eabf27d`, so these re-runs are current: the `crates/` changes since are
-> `cfd_solver/src/tests.rs`, new `cfd_test_harness` and `cfd_output::residual`
-> code, and `cfd_solver::positivity` — and that last one is an opt-in diagnostic
-> *system* a schedule has to register, which this case's `main.rs` does not, so it
-> cannot move a number here. Hosts: `Elizabeths-Mac-Mini-1` and `-2`,
-> `aarch64-apple-darwin`.
+> the merged tree. Nothing on `origin/main` has changed the solver's numerics *for
+> this case* since `eabf27d`, so these re-runs are current. That is an audit of
+> every `crates/` change in `eabf27d..origin/main`, not an assumption, and an
+> earlier draft of this paragraph listed the audit incompletely — it omitted the
+> one change that is a genuine numerics change elsewhere in the tree:
+>
+> - **`d81ac36` ("one CFL formula for the structured and forest paths")** rewrites
+>   the CFL estimate. It changes `cfl_generic_system`, the **forest** path, from
+>   `3 (|u| + a) / h` to the directional sum — a real `dt` change, and the reason
+>   the p4est vortex gate's numbers moved in `examples/VALIDATION.md`. This case
+>   runs `SolverPlugin::<UniformMesh>`, i.e. the **structured** `cfl_system`, where
+>   the same commit only *refactored* `(|u_x| + a)/dx + (|u_y| + a)/dy +
+>   (|u_z| + a)/dz` into a call to `inviscid_lambda` with the identical expression
+>   and the identical association order. So it is bit-for-bit inert here, by
+>   inspection of the diff, and it was already in the tree for all five re-runs.
+> - `cfd_solver::positivity` is an opt-in diagnostic *system* a schedule has to
+>   register, and this case's `main.rs` does not register it.
+> - `cfd_solver/src/tests.rs`, `cfd_test_harness` and `cfd_output::residual` are
+>   test and diagnostic code this binary does not call.
+>
+> Merging `origin/main` again at `bd5ee20` (2026-12-05, 22 commits: the Sedov and
+> oblique-shock benches) changes **no file under `crates/` at all** —
+> `git diff --stat eabf27d HEAD -- crates/` and
+> `git diff --stat eabf27d origin/main -- crates/` are identical — so the solver
+> this branch ships is today's `main` solver. Hosts: `Elizabeths-Mac-Mini-1` and
+> `-2`, `aarch64-apple-darwin`.
 >
 > Worst-station error, committed → re-run:
 >
