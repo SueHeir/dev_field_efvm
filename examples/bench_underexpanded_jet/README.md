@@ -112,6 +112,18 @@ disk. Measured effect on `p0/pa = 1000` at `D*/h = 4`: before, NaN everywhere;
 after, `min p = 5.95 Pa`, zero non-physical cells at any substage, and a disk at
 `x_M/D_eff = 19.41`.
 
+Five unit tests in `case.rs` pin the guard rather than describe it, and the
+load-bearing one is `a_componentwise_bounded_slope_can_still_go_negative`: at
+M = 10 it takes a slope that perturbs `rho u` by 10 % and `rho E` not at all — a
+perfectly bounded slope in each conserved component separately — and asserts
+that the unguarded face state has `p < 0` and the guarded one does not. A second,
+`theta_is_maximal_to_the_bisection_tolerance`, asserts that `theta` is the
+*largest* admissible scaling (1.05 theta leaves the set) on three different slope
+directions, which is what makes this a limiter rather than a blanket drop to
+first order. Run them with
+
+    cargo test --release --bin underexpanded_jet
+
 The guard is local to this benchmark on purpose, so that landing it cannot move
 any other benchmark's numbers in the same change. That its absence is fatal above
 `p0/pa ~ 300` is a finding about `cfd_solver`'s MUSCL reconstruction, not a
@@ -439,3 +451,7 @@ python3 examples/bench_underexpanded_jet/sweep.py
 
 `sweep.py` exits non-zero if any gate is FAIL. It reads only
 `out/json/*.json`; nothing in the verdict path needs a solver, a Mac or p4est.
+The verdict table needs nothing but the standard library — if `matplotlib` is
+missing it prints the table, says `[plots skipped]` and still returns the right
+exit code. On elizabeth-hpc the interpreter that has `matplotlib` and `numpy` is
+`~/.venvs/bench/bin/python`, which is what regenerated the committed plots.

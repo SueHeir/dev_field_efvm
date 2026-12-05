@@ -639,3 +639,91 @@ pub fn slope_positivity_guard_system<M: CartesianMesh>(
         }
     }
 }
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+    use cfd_eos::{Eos, IdealGas};
+
+    /// A hypersonic conserved state, built from primitives so `p` is exact.
+    fn hypersonic(mach: f64) -> ConsVar {
+        let eos = IdealGas::air();
+        let (p, t): (f64, f64) = (1.0e3, 60.0);
+        let rho = p / (287.058 * t);
+        let a = (1.4 * 287.058 * t).sqrt();
+        eos.prim_to_cons(&PrimVar::new(rho, mach * a, 0.0, 0.0, p, t))
+    }
+
+    #[test]
+    fn admissible_rejects_nan_and_zero_density() {
+        assert!(!cons_admissible(&ConsVar::new(f64::NAN, 0.0, 0.0, 0.0, 1.0)));
+        assert!(!cons_admissible(&ConsVar::new(0.0, 0.0, 0.0, 0.0, 1.0)));
+        assert!(!cons_admissible(&ConsVar::new(-1.0, 0.0, 0.0, 0.0, 1.0)));
+        // rho > 0 but all of the energy is kinetic: p = 0, not admissible.
+        let u = ConsVar::new(1.0, 2.0, 0.0, 0.0, 2.0);
+        assert!(!cons_admissible(&u));
+        assert!(cons_admissible(&hypersonic(10.0)));
+    }
+
+    #[test]
+    fn a_harmless_slope_is_left_alone() {
+        let u = hypersonic(10.0);
+        // 1 % of the state in every component: nowhere near the admissible edge.
+        let s = ConsVar::new(0.01 * u.rho, 0.01 * u.rho_u, 0.0, 0.0, 0.01 * u.rho_e);
+        assert_eq!(admissible_theta(u, &s), 1.0);
+    }
+
+    /// The failure this guard exists for, reproduced in four lines: at M = 10 the
+    /// pressure is 0.7 % of the total energy, so a slope that perturbs `rho_u` by
+    /// 5 % and `rho_e` not at all -- a perfectly bounded slope in each component
+    /// separately -- makes the reconstructed pressure negative.
+    #[test]
+    fn a_componentwise_bounded_slope_can_still_go_negative() {
+        let eos = IdealGas::air();
+        let u = hypersonic(10.0);
+        let s = ConsVar::new(0.0, 0.10 * u.rho_u, 0.0, 0.0, 0.0);
+        let face = scaled(u, &s, 0.5);
+        assert!(face.rho > 0.0, "density is untouched");
+        assert!(
+            eos.pressure(&face) < 0.0,
+            "expected the unguarded face state to have p < 0, got {}",
+            eos.pressure(&face)
+        );
+
+        let theta = admissible_theta(u, &s);
+        assert!(theta > 0.0 && theta < 1.0, "theta should be interior, got {theta}");
+        // What the guard hands the flux is admissible, on both sides of the cell.
+        for f in [0.5 * theta, -0.5 * theta] {
+            let g = scaled(u, &s, f);
+            assert!(cons_admissible(&g), "guarded face state inadmissible at f = {f}");
+            assert!(eos.pressure(&g) > 0.0);
+        }
+    }
+
+    /// `theta` is the LARGEST admissible scaling, not merely an admissible one:
+    /// nudging it up by 1 % leaves the admissible set. This is what makes the
+    /// guard a limiter rather than a blanket drop to first order.
+    #[test]
+    fn theta_is_maximal_to_the_bisection_tolerance() {
+        let u = hypersonic(12.0);
+        for s in [
+            ConsVar::new(0.0, 0.2 * u.rho_u, 0.0, 0.0, 0.0),
+            ConsVar::new(0.5 * u.rho, 0.0, 0.0, 0.0, 0.0),
+            ConsVar::new(-0.3 * u.rho, 0.4 * u.rho_u, 0.0, 0.0, -0.1 * u.rho_e),
+        ] {
+            let theta = admissible_theta(u, &s);
+            assert!(theta < 1.0, "slope was meant to bite, got theta = {theta}");
+            let over = (theta * 1.05).min(1.0);
+            let bad = !cons_admissible(&scaled(u, &s, 0.5 * over))
+                || !cons_admissible(&scaled(u, &s, -0.5 * over));
+            assert!(bad, "theta = {theta} was not maximal: {over} is still admissible");
+        }
+    }
+
+    /// A zero slope is admissible at theta = 1 trivially, which is the cheap path
+    /// the system relies on for the overwhelming majority of cells.
+    #[test]
+    fn zero_slope_is_free() {
+        assert_eq!(admissible_theta(hypersonic(8.0), &ConsVar::ZERO), 1.0);
+    }
+}
