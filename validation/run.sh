@@ -152,6 +152,21 @@ if [ "$MODE" = "full" ]; then
     SKIPPED+=("p4est_isentropic_vortex_order")
   fi
 
+  if [ "$have_p4est" = 1 ]; then
+    # CFL consistency: the structured and generic CFL paths must return the same
+    # dt on the same uniform mesh (verification cfl_consistency_dt_agreement),
+    # and the Shu vortex must keep its observed order on a uniform AND a forest
+    # mesh at matched CFL (validation cfl_consistency_vortex_order). Those are
+    # two manifest entries but ONE binary, invoked once here; both verdicts come
+    # out of this single run and it exits non-zero if either fails. ~8 min.
+    cargo run --release -p dev_field_efvm --features mpi_backend \
+      --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
+  else
+    echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
+    echo "SKIPPED verification cfl_consistency_dt_agreement (no p4est install; it shares a binary with the gate above, which needs a forest mesh)"
+    SKIPPED+=("cfl_consistency_vortex_order" "cfl_consistency_dt_agreement")
+  fi
+
   if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
     cargo build --release -p dev_field_efvm \
       --bin restart_determinism --bin p4est_multirank --features mpi_backend
