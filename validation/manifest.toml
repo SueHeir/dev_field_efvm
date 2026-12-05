@@ -940,9 +940,14 @@ with x86_64-unknown-linux-gnu to all 11 printed digits over 70079 steps. The re-
 ny = 32/48/64/96 reached the common end time t = 8/a with 1-sample tau_w error 6.0740e-3 / \
 3.4248e-3 / 2.3084e-3 / 1.3557e-3, 2-sample 2.6540e-2 / 1.8373e-2 / 1.4032e-2 / 9.5171e-3, p_w \
 2.0016e-5 / 1.4521e-5 / 1.1798e-5 / 8.9151e-6, drift 2.9e-6 ... 7.7e-6, wall 75.7 / 254.6 / 615.1 / \
-2119.8 s (five rungs sharing one Mac mini). ny = 128 stays WITHHELD: its first attempt was killed by \
-a signal at about 40 min, and the committed cfd_ny128.csv is still the ORIGINAL capped row \
-(t = 3.82/a, tau_drift NaN), excluded from every fit. The result is NEGATIVE and is the most useful \
+2119.8 s (five rungs sharing one Mac mini). ny = 128 stays WITHHELD, attempted twice: the first attempt was \
+killed by a signal at about 40 min and the second hit its 4000 s cap at t = 4.15/a of 8/a, with \
+1-sample 9.5570e-4, 2-sample 7.2053e-3, p_w 7.5511e-6 and drift 6.098e-5 -- 8x the drift of the \
+ny = 96 rung, so it is a partially relaxed transient and is excluded from every fit. It is kept as \
+evidence for two reasons: the same resolution cut off at t = 3.82/a gave 1-sample 5.7964e-4 against \
+9.5570e-4 at t = 4.15/a, a 65 % spread that is the quantitative case for excluding capped rungs; and \
+it is the first capped run to exercise the drift-reference fix, which returned 6.098e-5 where the \
+old keying returned NaN. The result is NEGATIVE and is the most useful \
 thing in the benchmark: against the SOLVER's field the probe's 1-sample tau_w converges at 1.365 \
 (better than its formal 1) while the 2-sample fit converges at 0.934 (far below its formal 2) and is \
 4.4x / 5.4x / 6.1x / 7.0x the 1-sample ERROR at the four rungs -- a gap that WIDENS under \

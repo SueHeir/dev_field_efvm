@@ -429,16 +429,38 @@ Three things follow, and they are worth more than the row they replace:
    this case. Do not generalise it: it is one case, laminar and steady, with no
    reductions over varying processor counts.
 
-**`n_y = 128` is still WITHHELD, and for a new reason.** The first attempt was
-killed by a signal at ≈ 40 min of a 90-min budget — not by its own cap — and the
-retry is recorded in §5.1. The committed `out/cfd_ny128.csv` is still the
-original capped row (`t = 3.82/a`, `tau_drift = NaN`), so it is **not** from this
-re-run and is excluded from every fit; `sweep.py` splits on its
-`t_final_over_tau` field rather than on a hard-coded resolution, so it plots
-hollow and fits nowhere. The `NaN` itself is a defect that `main.rs` already
-fixes (the drift reference is now taken at 90 % of the target time **or** 90 % of
-the wall cap, whichever comes first), and that fix has never been exercised by a
-capped run — which is one more reason the rung is worth landing.
+**`n_y = 128` is still WITHHELD, and the re-run says why more sharply than the
+old row did.** It was attempted twice on this tree. The first attempt was killed
+by a signal at ≈ 40 min, not by its own cap — the agent harness reaped a
+background process group that the job had been launched from, so the second
+attempt was launched with `setsid` to put it in its own session. The second ran
+4000 s on `mini-1` and hit that cap at `t = 4.15/a` of its `8/a` target:
+
+| `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `p_w` | peak-`τ` drift | `t_final` | steps | wall [s] |
+|---|---|---|---|---|---|---|---|
+| 128 | *(9.5570e-4)* | *(7.2053e-3)* | *(7.5511e-6)* | **6.098e-5** | **4.15/a** | 173 903 | 4000 (capped) |
+
+It is **excluded from every fit**, and the drift column is now the reason rather
+than a formality: 6.1e-5 is 8× the drift of the `n_y = 96` rung (7.7e-6) and is
+*not* small against the errors being measured, so this rung is a partially
+relaxed transient and not a discrete steady state. The superseded capped row,
+cut off at `t = 3.82/a`, gave `τ_w` 1-sample 5.7964e-4 where this one at
+`t = 4.15/a` gives 9.5570e-4 — the same resolution, two different times, a 65 %
+spread. That is the quantitative form of "a capped rung's error is not
+comparable to a completed rung's", and it is why `sweep.py` splits on
+`t_final_over_tau` rather than on a hard-coded resolution: the rung plots hollow
+and fits nowhere.
+
+One thing the capped run did establish: **the drift-reference fix works.** The
+old row carried `tau_drift = NaN` because the reference snapshot was keyed to
+90 % of the *target* time, so a run cut short never took one — the one rung
+whose steadiness was in doubt was the only rung with no steadiness measurement.
+`main.rs` now takes it at 90 % of the target time **or** 90 % of the wall cap,
+whichever comes first, and this is the first capped run to exercise that path:
+it returned 6.098e-5 instead of `NaN`.
+
+Landing the rung needs ≈ 90–120 min of uncontended Mac time (both minis were
+carrying 4–6 other fleet jobs throughout this goal); a FOLLOWUP proposes it.
 
 ---
 
