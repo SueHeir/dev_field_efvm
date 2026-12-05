@@ -101,21 +101,27 @@ def main() -> int:
     worst = max(float(c["rel_diff"]) for c in cases) if not incomplete else float("nan")
     gate1 = (not incomplete) and bool(g1["complete"]) and worst <= dt_tol
 
-    # The full binary re-runs the same shared gate module. Its block must agree
-    # with the standalone binary's, case for case, bit for bit -- otherwise the
-    # two binaries have drifted apart and neither number means anything.
+    # The full binary re-runs the same shared gate module, so its own gate-1
+    # block must agree with the standalone binary's case for case. The cases
+    # themselves must match exactly (same ladder, same order); the numbers are
+    # compared at XCHECK_REL = 1e-15, a few ulp. That is loose enough that
+    # regenerating one file on a different target does not trip it, and far
+    # tighter than anything a genuine divergence of the two formulas could hide
+    # in -- the defect this benchmark exists for was a factor of 1.4.
+    XCHECK_REL = 1e-15
     xcheck = r.get("gate1_dt_consistency", {}).get("cases", [])
-    if len(xcheck) != len(cases):
+    if [c["aspect"] for c in xcheck] != [c["aspect"] for c in cases]:
         raise SystemExit(
-            f"cross-check: results.json has {len(xcheck)} gate-1 cases, "
-            f"results_dt.json has {len(cases)}"
+            f"cross-check: results.json gate-1 ladder {[c['aspect'] for c in xcheck]} "
+            f"!= results_dt.json ladder {[c['aspect'] for c in cases]}"
         )
     for a, b in zip(cases, xcheck):
-        for k in ("aspect", "dt_structured", "dt_generic", "rel_diff", "h_vs_spacing_rel"):
-            if a[k] != b[k]:
+        for k in ("dt_structured", "dt_generic", "h_vs_spacing_rel"):
+            va, vb = float(a[k]), float(b[k])
+            if abs(va - vb) > XCHECK_REL * max(abs(va), abs(vb), 1e-300):
                 raise SystemExit(
                     f"cross-check: gate-1 case {a['aspect']} field {k} differs between "
-                    f"results_dt.json ({a[k]}) and results.json ({b[k]})"
+                    f"results_dt.json ({va!r}) and results.json ({vb!r})"
                 )
 
     g2 = r["gate2_order"]

@@ -43,7 +43,7 @@
 //! finishes, with `"complete": false` until the last one lands, so a kill leaves
 //! every case that did finish on disk.
 
-use cfd_eos::{Eos, EosResource, IdealGas};
+use cfd_eos::{Eos, IdealGas};
 use cfd_solver::{
     cfl_generic_system, cfl_system, directional_cell_sizes, CfdStatePlugin, IdealGasPlugin,
     SolverConfig, SolverState,
@@ -192,7 +192,8 @@ fn uniform_dt(case: &AspectCase, generic: bool) -> f64 {
     }
     app.prepare();
     app.run();
-    app.get_resource_ref::<SolverState>().unwrap().dt
+    let dt = app.get_resource_ref::<SolverState>().unwrap().dt;
+    dt
 }
 
 /// Diagnostic (reported, not gated): the worst relative error of the
@@ -337,7 +338,7 @@ fn write_atomic(out_path: &Path, body: &str) {
 pub fn run(out_path: Option<&Path>) -> Gate {
     println!(
         "  band declared in dt_agreement.rs: relative |dt_struct - dt_generic| <= {DT_REL_TOL:.1e}; \
-         per-case wall-clock cap {CASE_SECS_CAP:.0f} s"
+         per-case wall-clock cap {CASE_SECS_CAP:.0} s"
     );
     println!(
         "  aspect(dx:dy:dz)   (dx, dy, dz)                              dt_structured      \
