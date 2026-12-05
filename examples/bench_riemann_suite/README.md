@@ -4,7 +4,7 @@
 **Evidence tier:** Analytical (exact Riemann solution)  
 **Result:** FAIL — 15 of 40 cases break the L1 band declared before the run, all of them on the first-order HLLC path. Every other declared band held: positivity, shock position, monotone refinement, wave containment, achieved time, and the whole MUSCL path. The band is **not** being widened; see [the diagnosis](#the-declared-l1-band-fails-and-it-is-not-being-widened).
 
-**Headline:** the first deliverable here is a *timing measurement*, not a matrix. One 1-D case — Sod, first-order HLLC, the coarsest grid — costs **0.010 s** (108 steps, 93.6 us/step, 0.936 us/cell-step on `elizabeth-hpc`). The whole declared matrix of 40 cases then costs **24.4 s** of CPU. A 1-D Riemann suite is not slow, so the two previous failures of this goal ("no STATUS line; timed out or crashed") were not the physics being expensive — see [Why this goal failed twice](#why-this-goal-failed-twice).
+**Headline:** the first deliverable here is a *timing measurement*, not a matrix. One 1-D case — Sod, first-order HLLC, the coarsest grid — costs **0.006 s** (108 steps, 52.2 us/step, 0.522 us/cell-step on `elizabeth-hpc`). The whole declared matrix of 40 cases then costs **29.1 s** of CPU. A 1-D Riemann suite is not slow, so the two previous failures of this goal ("no STATUS line; timed out or crashed") were not the physics being expensive — see [Why this goal failed twice](#why-this-goal-failed-twice).
 
 ![density profiles](plots/profiles.png)
 
@@ -17,60 +17,62 @@ Density at the declared output time for every test, coarsest grid (points) and f
 ```
 host                : elizabeth-hpc (x86_64/linux)
 steps               : 108
-wall clock          : 0.0101 s
-per step            : 93.63 us
-per cell-step       : 0.9363 us
+wall clock          : 0.0056 s
+per step            : 52.17 us
+per cell-step       : 0.5217 us
 stop_reason         : reached_t_out
 ```
 
-Everything else is sized from that number. The per-case hard wall-clock cap is 300 s, which is 29665x the anchor and about two orders of magnitude above the most expensive case in the matrix, so it fires only on a real hang and never trims a legitimate run.
+Everything else is sized from that number. The per-case hard wall-clock cap is 300 s, which is 53239x the anchor and about two orders of magnitude above the most expensive case in the matrix, so it fires only on a real hang and never trims a legitimate run.
+
+**Only the ORDER of these numbers should be read, not their digits.** This same anchor case — same binary, same host, same `N` — was measured three times while this file was being produced and came out at **0.0101 s, 0.0062 s and 0.0056 s** (93.6, 57.2 and 52.2 us/step). That near-2x spread is machine load: elizabeth-hpc was carrying ~24 other fleet agents. The conclusion the goal needed is robust to it by three orders of magnitude — a 1-D case costs milliseconds and the matrix costs tens of seconds, against a 3 h budget — but no single digit here is a reproducible benchmark of the solver, and the wall-clock column below should be read the same way. The step counts, and every physics number in this file, are exactly reproducible; those are the numbers to diff between runs.
 
 Measured cost of the full matrix, per case:
 
 | test | scheme | N | steps | wall (s) | us/step | us/cell-step | host |
 |---|---|---|---|---|---|---|---|
-| `sod` | `hllc1` | 100 | 108 | 0.010 | 93.6 | 0.9364 | `elizabeth-hpc` |
-| `sod` | `hllc1` | 200 | 217 | 0.039 | 180.6 | 0.9029 | `elizabeth-hpc` |
-| `sod` | `hllc1` | 400 | 436 | 0.132 | 302.3 | 0.7559 | `elizabeth-hpc` |
-| `sod` | `hllc1` | 800 | 875 | 0.472 | 539.7 | 0.6747 | `elizabeth-hpc` |
-| `sod` | `muscl_rk3` | 100 | 108 | 0.033 | 307.7 | 3.0769 | `elizabeth-hpc` |
-| `sod` | `muscl_rk3` | 200 | 217 | 0.143 | 661.2 | 3.3062 | `elizabeth-hpc` |
-| `sod` | `muscl_rk3` | 400 | 437 | 0.547 | 1252.5 | 3.1314 | `elizabeth-hpc` |
-| `sod` | `muscl_rk3` | 800 | 875 | 1.496 | 1709.8 | 2.1373 | `elizabeth-hpc` |
-| `lax` | `hllc1` | 100 | 188 | 0.018 | 93.2 | 0.9323 | `elizabeth-hpc` |
-| `lax` | `hllc1` | 200 | 377 | 0.043 | 114.0 | 0.5702 | `elizabeth-hpc` |
-| `lax` | `hllc1` | 400 | 753 | 0.207 | 275.2 | 0.6880 | `elizabeth-hpc` |
-| `lax` | `hllc1` | 800 | 1505 | 0.544 | 361.4 | 0.4517 | `elizabeth-hpc` |
-| `lax` | `muscl_rk3` | 100 | 189 | 0.069 | 367.1 | 3.6713 | `elizabeth-hpc` |
-| `lax` | `muscl_rk3` | 200 | 377 | 0.230 | 610.1 | 3.0504 | `elizabeth-hpc` |
-| `lax` | `muscl_rk3` | 400 | 753 | 0.957 | 1270.6 | 3.1765 | `elizabeth-hpc` |
-| `lax` | `muscl_rk3` | 800 | 1505 | 4.190 | 2783.9 | 3.4798 | `elizabeth-hpc` |
-| `toro2_123` | `hllc1` | 100 | 104 | 0.006 | 56.5 | 0.5647 | `elizabeth-hpc` |
-| `toro2_123` | `hllc1` | 200 | 207 | 0.036 | 172.7 | 0.8637 | `elizabeth-hpc` |
-| `toro2_123` | `hllc1` | 400 | 413 | 0.122 | 294.5 | 0.7362 | `elizabeth-hpc` |
-| `toro2_123` | `hllc1` | 800 | 825 | 0.463 | 561.8 | 0.7022 | `elizabeth-hpc` |
-| `toro2_123` | `muscl_rk3` | 100 | 104 | 0.043 | 417.1 | 4.1708 | `elizabeth-hpc` |
-| `toro2_123` | `muscl_rk3` | 200 | 207 | 0.130 | 628.0 | 3.1402 | `elizabeth-hpc` |
-| `toro2_123` | `muscl_rk3` | 400 | 413 | 0.513 | 1243.2 | 3.1081 | `elizabeth-hpc` |
-| `toro2_123` | `muscl_rk3` | 800 | 825 | 1.367 | 1657.0 | 2.0713 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `hllc1` | 100 | 159 | 0.009 | 58.0 | 0.5800 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `hllc1` | 200 | 320 | 0.050 | 155.0 | 0.7751 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `hllc1` | 400 | 641 | 0.227 | 354.7 | 0.8867 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `hllc1` | 800 | 1282 | 0.743 | 579.4 | 0.7243 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `muscl_rk3` | 100 | 160 | 0.037 | 230.4 | 2.3042 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `muscl_rk3` | 200 | 321 | 0.184 | 572.2 | 2.8611 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `muscl_rk3` | 400 | 642 | 0.814 | 1267.2 | 3.1680 | `elizabeth-hpc` |
-| `toro3_strong_shock` | `muscl_rk3` | 800 | 1284 | 2.099 | 1634.9 | 2.0437 | `elizabeth-hpc` |
-| `toro4_two_shock` | `hllc1` | 100 | 263 | 0.014 | 53.2 | 0.5319 | `elizabeth-hpc` |
-| `toro4_two_shock` | `hllc1` | 200 | 525 | 0.067 | 127.3 | 0.6363 | `elizabeth-hpc` |
-| `toro4_two_shock` | `hllc1` | 400 | 1049 | 0.312 | 297.3 | 0.7433 | `elizabeth-hpc` |
-| `toro4_two_shock` | `hllc1` | 800 | 2098 | 1.168 | 556.8 | 0.6960 | `elizabeth-hpc` |
-| `toro4_two_shock` | `muscl_rk3` | 100 | 263 | 0.063 | 238.6 | 2.3856 | `elizabeth-hpc` |
-| `toro4_two_shock` | `muscl_rk3` | 200 | 525 | 0.337 | 642.3 | 3.2117 | `elizabeth-hpc` |
-| `toro4_two_shock` | `muscl_rk3` | 400 | 1049 | 1.375 | 1311.2 | 3.2779 | `elizabeth-hpc` |
-| `toro4_two_shock` | `muscl_rk3` | 800 | 2098 | 5.041 | 2402.7 | 3.0034 | `elizabeth-hpc` |
+| `sod` | `hllc1` | 100 | 108 | 0.006 | 52.2 | 0.5218 | `elizabeth-hpc` |
+| `sod` | `hllc1` | 200 | 217 | 0.027 | 124.2 | 0.6212 | `elizabeth-hpc` |
+| `sod` | `hllc1` | 400 | 436 | 0.156 | 357.5 | 0.8938 | `elizabeth-hpc` |
+| `sod` | `hllc1` | 800 | 875 | 0.981 | 1121.3 | 1.4016 | `elizabeth-hpc` |
+| `sod` | `muscl_rk3` | 100 | 108 | 0.045 | 412.6 | 4.1262 | `elizabeth-hpc` |
+| `sod` | `muscl_rk3` | 200 | 217 | 0.137 | 632.5 | 3.1624 | `elizabeth-hpc` |
+| `sod` | `muscl_rk3` | 400 | 437 | 0.632 | 1446.8 | 3.6169 | `elizabeth-hpc` |
+| `sod` | `muscl_rk3` | 800 | 875 | 2.603 | 2974.8 | 3.7185 | `elizabeth-hpc` |
+| `lax` | `hllc1` | 100 | 188 | 0.008 | 45.2 | 0.4517 | `elizabeth-hpc` |
+| `lax` | `hllc1` | 200 | 377 | 0.031 | 81.1 | 0.4053 | `elizabeth-hpc` |
+| `lax` | `hllc1` | 400 | 753 | 0.187 | 248.5 | 0.6214 | `elizabeth-hpc` |
+| `lax` | `hllc1` | 800 | 1505 | 0.896 | 595.2 | 0.7440 | `elizabeth-hpc` |
+| `lax` | `muscl_rk3` | 100 | 189 | 0.063 | 331.0 | 3.3101 | `elizabeth-hpc` |
+| `lax` | `muscl_rk3` | 200 | 377 | 0.306 | 811.3 | 4.0565 | `elizabeth-hpc` |
+| `lax` | `muscl_rk3` | 400 | 753 | 1.070 | 1420.9 | 3.5523 | `elizabeth-hpc` |
+| `lax` | `muscl_rk3` | 800 | 1505 | 4.141 | 2751.3 | 3.4391 | `elizabeth-hpc` |
+| `toro2_123` | `hllc1` | 100 | 104 | 0.006 | 55.7 | 0.5574 | `elizabeth-hpc` |
+| `toro2_123` | `hllc1` | 200 | 207 | 0.055 | 267.0 | 1.3348 | `elizabeth-hpc` |
+| `toro2_123` | `hllc1` | 400 | 413 | 0.116 | 281.7 | 0.7042 | `elizabeth-hpc` |
+| `toro2_123` | `hllc1` | 800 | 825 | 0.571 | 692.4 | 0.8655 | `elizabeth-hpc` |
+| `toro2_123` | `muscl_rk3` | 100 | 104 | 0.020 | 195.4 | 1.9538 | `elizabeth-hpc` |
+| `toro2_123` | `muscl_rk3` | 200 | 207 | 0.082 | 394.8 | 1.9740 | `elizabeth-hpc` |
+| `toro2_123` | `muscl_rk3` | 400 | 413 | 0.551 | 1333.7 | 3.3343 | `elizabeth-hpc` |
+| `toro2_123` | `muscl_rk3` | 800 | 825 | 1.472 | 1784.6 | 2.2308 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `hllc1` | 100 | 159 | 0.017 | 109.5 | 1.0946 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `hllc1` | 200 | 320 | 0.050 | 155.5 | 0.7777 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `hllc1` | 400 | 641 | 0.180 | 280.5 | 0.7013 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `hllc1` | 800 | 1282 | 0.805 | 627.8 | 0.7848 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `muscl_rk3` | 100 | 160 | 0.077 | 481.1 | 4.8109 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `muscl_rk3` | 200 | 321 | 0.247 | 768.6 | 3.8429 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `muscl_rk3` | 400 | 642 | 0.888 | 1382.9 | 3.4573 | `elizabeth-hpc` |
+| `toro3_strong_shock` | `muscl_rk3` | 800 | 1284 | 4.665 | 3633.4 | 4.5417 | `elizabeth-hpc` |
+| `toro4_two_shock` | `hllc1` | 100 | 263 | 0.012 | 44.7 | 0.4465 | `elizabeth-hpc` |
+| `toro4_two_shock` | `hllc1` | 200 | 525 | 0.043 | 81.7 | 0.4084 | `elizabeth-hpc` |
+| `toro4_two_shock` | `hllc1` | 400 | 1049 | 0.355 | 338.6 | 0.8466 | `elizabeth-hpc` |
+| `toro4_two_shock` | `hllc1` | 800 | 2098 | 1.361 | 648.9 | 0.8112 | `elizabeth-hpc` |
+| `toro4_two_shock` | `muscl_rk3` | 100 | 263 | 0.086 | 328.3 | 3.2828 | `elizabeth-hpc` |
+| `toro4_two_shock` | `muscl_rk3` | 200 | 525 | 0.383 | 729.2 | 3.6462 | `elizabeth-hpc` |
+| `toro4_two_shock` | `muscl_rk3` | 400 | 1049 | 1.338 | 1275.5 | 3.1888 | `elizabeth-hpc` |
+| `toro4_two_shock` | `muscl_rk3` | 800 | 2098 | 4.439 | 2115.7 | 2.6447 | `elizabeth-hpc` |
 
-Total: **24.4 s** of CPU across 40 independent cases, on `elizabeth-hpc`.
+Total: **29.1 s** of CPU across 40 independent cases, on `elizabeth-hpc`.
 
 ## The problems, as declared
 
@@ -264,7 +266,7 @@ For scale, the exact star state of the 123 problem is `rho* = 2.185212e-02`, `p*
 
 ## Why this goal failed twice
 
-Both previous attempts were recorded as *"no STATUS line; timed out or crashed"* on a matrix the measurements above show costs seconds. The evidence is that the physics was never the problem: 40 cases, 24.4 s of CPU in total, the single most expensive case 5.04 s. Whatever consumed those runs, it was not the solver.
+Both previous attempts were recorded as *"no STATUS line; timed out or crashed"* on a matrix the measurements above show costs seconds. The evidence is that the physics was never the problem: 40 cases, 29.1 s of CPU in total, the single most expensive case 4.67 s. Whatever consumed those runs, it was not the solver.
 
 This harness is built so that failure mode cannot recur silently:
 
@@ -308,7 +310,7 @@ The fix pulls only `out/anchor`, mirroring what `run_matrix` already did with it
 - **The absolute L1 band carries real headroom.** The `eps/band` column above shows how much. The band is a *bound* argued from contact smearing, not a prediction, so a case well inside it is expected; the sharp gates here are the shock position (cells, shrinking as 1/N) and monotone refinement. A reviewer who wants a tighter absolute band should ask for one argued from a published error table, as `bench_blast_waves` does against Woodward & Colella's Table I — there is no such table for these tests in anything that could be retrieved. The headroom is now *quantified* rather than merely admitted: see the negative controls above, where two of five tests fail to reject a deliberately wrong reference.
 - **The fitted convergence order is not gated.** It is reported. There is no published per-test order for this scheme pair to gate against, and a band drawn around the numbers in the table above would be a fit.
 - **One dimension, serial, uniform structured mesh, inviscid.** Nothing here exercises AMR, MPI, the p4est forest, the viscous terms, or more than one cell transverse. A 1-D Riemann suite is a necessary gate, not a sufficient one.
-- **This matrix was measured on ONE host, not split across the two Macs.** Every case above ran on `elizabeth-hpc`. The goal asked for the two-Mac `--no-sync` split, and the harness does implement it (`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — it was exercised on this benchmark by the earlier reproduction recorded in `reference/xplat_mac_vs_hpc.json`, which ran 21 cases on `Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. It could not be re-run for *this* file: both minis were saturated by the rest of the fleet and every `mac-run` call either timed out or was killed (the table under *Why this goal failed twice* has the measured numbers). Since the whole matrix is 24.4 s of CPU on one core, nothing about the result depends on the split; what is lost is only the demonstration of the multi-host path, and the scored numbers from the two-host run are reproduced here field for field.
+- **This matrix was measured on ONE host, not split across the two Macs.** Every case above ran on `elizabeth-hpc`. The goal asked for the two-Mac `--no-sync` split, and the harness does implement it (`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — it was exercised on this benchmark by the earlier reproduction recorded in `reference/xplat_mac_vs_hpc.json`, which ran 21 cases on `Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. It could not be re-run for *this* file: both minis were saturated by the rest of the fleet and every `mac-run` call either timed out or was killed (the table under *Why this goal failed twice* has the measured numbers). Since the whole matrix is 29.1 s of CPU on one core, nothing about the result depends on the split; what is lost is only the demonstration of the multi-host path, and the scored numbers from the two-host run are reproduced here field for field.
 - **Cross-platform, measured — but against a *previous* run, not within this one.** `sweep.py --xplat` (which compares whole density profiles in one invocation) could not run here, because the Macs were saturated and this matrix was measured on one host. The durable comparison was done instead, on the committed summaries: `reference/xplat_mac_vs_hpc.json`, regenerated by `compare_results.py OLD.json NEW.json`, compares the Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2 matrix (aarch64/macos) against the elizabeth-hpc matrix on every **scored** field: 680 fields across 40 cases, **0 differences**, verdict FAIL on both. That covers each case's L1 error, band, band ratio, measured constant, every shock offset, the positivity minima, the step count and the stop reason — which is everything the gates read. Two things it does **not** cover, and `--xplat` does: the density profiles cell by cell (only the functionals of them are compared here), and any difference finer than the precision `results.json` was written with. It is therefore **not** a bitwise claim, and it is a property of these cases rather than a promise about the platforms.
 - The implementation and this harness were produced with AI assistance. The analytic reference, the published-star-state check and the independent Python recomputation are the available checks, not a claim of broad solver verification.
 
@@ -603,47 +605,47 @@ reference: exact Riemann solution (Toro 2009, Ch. 4), cell-averaged with
   [PASS] toro4_two_shock:muscl_rk3:N800 RightShock at x = 0.82938 vs exact 0.82878 (|dx| = 0.00060 = 0.48 cells <= 3)
 
 --- Cost (recorded, not gated) ---
-  [ -- ] 40 cases, 24.35 s of CPU in total, on host(s) {"elizabeth-hpc"}
-  [ -- ] lax:hllc1:N100: 188 steps, 0.018 s, 93.2 us/step, 0.9323 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:hllc1:N200: 377 steps, 0.043 s, 114.0 us/step, 0.5702 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:hllc1:N400: 753 steps, 0.207 s, 275.2 us/step, 0.6880 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:hllc1:N800: 1505 steps, 0.544 s, 361.4 us/step, 0.4517 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:muscl_rk3:N100: 189 steps, 0.069 s, 367.1 us/step, 3.6713 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:muscl_rk3:N200: 377 steps, 0.230 s, 610.1 us/step, 3.0504 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:muscl_rk3:N400: 753 steps, 0.957 s, 1270.6 us/step, 3.1765 us/cell-step [elizabeth-hpc]
-  [ -- ] lax:muscl_rk3:N800: 1505 steps, 4.190 s, 2783.9 us/step, 3.4798 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:hllc1:N100: 108 steps, 0.010 s, 93.6 us/step, 0.9364 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:hllc1:N200: 217 steps, 0.039 s, 180.6 us/step, 0.9029 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:hllc1:N400: 436 steps, 0.132 s, 302.3 us/step, 0.7559 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:hllc1:N800: 875 steps, 0.472 s, 539.7 us/step, 0.6747 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:muscl_rk3:N100: 108 steps, 0.033 s, 307.7 us/step, 3.0769 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:muscl_rk3:N200: 217 steps, 0.143 s, 661.2 us/step, 3.3062 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:muscl_rk3:N400: 437 steps, 0.547 s, 1252.5 us/step, 3.1314 us/cell-step [elizabeth-hpc]
-  [ -- ] sod:muscl_rk3:N800: 875 steps, 1.496 s, 1709.8 us/step, 2.1373 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:hllc1:N100: 104 steps, 0.006 s, 56.5 us/step, 0.5647 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:hllc1:N200: 207 steps, 0.036 s, 172.7 us/step, 0.8637 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:hllc1:N400: 413 steps, 0.122 s, 294.5 us/step, 0.7362 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:hllc1:N800: 825 steps, 0.463 s, 561.8 us/step, 0.7022 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:muscl_rk3:N100: 104 steps, 0.043 s, 417.1 us/step, 4.1708 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:muscl_rk3:N200: 207 steps, 0.130 s, 628.0 us/step, 3.1402 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:muscl_rk3:N400: 413 steps, 0.513 s, 1243.2 us/step, 3.1081 us/cell-step [elizabeth-hpc]
-  [ -- ] toro2_123:muscl_rk3:N800: 825 steps, 1.367 s, 1657.0 us/step, 2.0713 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:hllc1:N100: 159 steps, 0.009 s, 58.0 us/step, 0.5800 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:hllc1:N200: 320 steps, 0.050 s, 155.0 us/step, 0.7751 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:hllc1:N400: 641 steps, 0.227 s, 354.7 us/step, 0.8867 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:hllc1:N800: 1282 steps, 0.743 s, 579.4 us/step, 0.7243 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:muscl_rk3:N100: 160 steps, 0.037 s, 230.4 us/step, 2.3042 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:muscl_rk3:N200: 321 steps, 0.184 s, 572.2 us/step, 2.8611 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:muscl_rk3:N400: 642 steps, 0.814 s, 1267.2 us/step, 3.1680 us/cell-step [elizabeth-hpc]
-  [ -- ] toro3_strong_shock:muscl_rk3:N800: 1284 steps, 2.099 s, 1634.9 us/step, 2.0437 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:hllc1:N100: 263 steps, 0.014 s, 53.2 us/step, 0.5319 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:hllc1:N200: 525 steps, 0.067 s, 127.3 us/step, 0.6363 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:hllc1:N400: 1049 steps, 0.312 s, 297.3 us/step, 0.7433 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:hllc1:N800: 2098 steps, 1.168 s, 556.8 us/step, 0.6960 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:muscl_rk3:N100: 263 steps, 0.063 s, 238.6 us/step, 2.3856 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:muscl_rk3:N200: 525 steps, 0.337 s, 642.3 us/step, 3.2117 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:muscl_rk3:N400: 1049 steps, 1.375 s, 1311.2 us/step, 3.2779 us/cell-step [elizabeth-hpc]
-  [ -- ] toro4_two_shock:muscl_rk3:N800: 2098 steps, 5.041 s, 2402.7 us/step, 3.0034 us/cell-step [elizabeth-hpc]
+  [ -- ] 40 cases, 29.11 s of CPU in total, on host(s) {"elizabeth-hpc"}
+  [ -- ] lax:hllc1:N100: 188 steps, 0.008 s, 45.2 us/step, 0.4517 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:hllc1:N200: 377 steps, 0.031 s, 81.1 us/step, 0.4053 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:hllc1:N400: 753 steps, 0.187 s, 248.5 us/step, 0.6214 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:hllc1:N800: 1505 steps, 0.896 s, 595.2 us/step, 0.7440 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:muscl_rk3:N100: 189 steps, 0.063 s, 331.0 us/step, 3.3101 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:muscl_rk3:N200: 377 steps, 0.306 s, 811.3 us/step, 4.0565 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:muscl_rk3:N400: 753 steps, 1.070 s, 1420.9 us/step, 3.5523 us/cell-step [elizabeth-hpc]
+  [ -- ] lax:muscl_rk3:N800: 1505 steps, 4.141 s, 2751.3 us/step, 3.4391 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:hllc1:N100: 108 steps, 0.006 s, 52.2 us/step, 0.5218 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:hllc1:N200: 217 steps, 0.027 s, 124.2 us/step, 0.6212 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:hllc1:N400: 436 steps, 0.156 s, 357.5 us/step, 0.8938 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:hllc1:N800: 875 steps, 0.981 s, 1121.3 us/step, 1.4016 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:muscl_rk3:N100: 108 steps, 0.045 s, 412.6 us/step, 4.1262 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:muscl_rk3:N200: 217 steps, 0.137 s, 632.5 us/step, 3.1624 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:muscl_rk3:N400: 437 steps, 0.632 s, 1446.8 us/step, 3.6169 us/cell-step [elizabeth-hpc]
+  [ -- ] sod:muscl_rk3:N800: 875 steps, 2.603 s, 2974.8 us/step, 3.7185 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:hllc1:N100: 104 steps, 0.006 s, 55.7 us/step, 0.5574 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:hllc1:N200: 207 steps, 0.055 s, 267.0 us/step, 1.3348 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:hllc1:N400: 413 steps, 0.116 s, 281.7 us/step, 0.7042 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:hllc1:N800: 825 steps, 0.571 s, 692.4 us/step, 0.8655 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:muscl_rk3:N100: 104 steps, 0.020 s, 195.4 us/step, 1.9538 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:muscl_rk3:N200: 207 steps, 0.082 s, 394.8 us/step, 1.9740 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:muscl_rk3:N400: 413 steps, 0.551 s, 1333.7 us/step, 3.3343 us/cell-step [elizabeth-hpc]
+  [ -- ] toro2_123:muscl_rk3:N800: 825 steps, 1.472 s, 1784.6 us/step, 2.2308 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:hllc1:N100: 159 steps, 0.017 s, 109.5 us/step, 1.0946 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:hllc1:N200: 320 steps, 0.050 s, 155.5 us/step, 0.7777 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:hllc1:N400: 641 steps, 0.180 s, 280.5 us/step, 0.7013 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:hllc1:N800: 1282 steps, 0.805 s, 627.8 us/step, 0.7848 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:muscl_rk3:N100: 160 steps, 0.077 s, 481.1 us/step, 4.8109 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:muscl_rk3:N200: 321 steps, 0.247 s, 768.6 us/step, 3.8429 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:muscl_rk3:N400: 642 steps, 0.888 s, 1382.9 us/step, 3.4573 us/cell-step [elizabeth-hpc]
+  [ -- ] toro3_strong_shock:muscl_rk3:N800: 1284 steps, 4.665 s, 3633.4 us/step, 4.5417 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:hllc1:N100: 263 steps, 0.012 s, 44.7 us/step, 0.4465 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:hllc1:N200: 525 steps, 0.043 s, 81.7 us/step, 0.4084 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:hllc1:N400: 1049 steps, 0.355 s, 338.6 us/step, 0.8466 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:hllc1:N800: 2098 steps, 1.361 s, 648.9 us/step, 0.8112 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:muscl_rk3:N100: 263 steps, 0.086 s, 328.3 us/step, 3.2828 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:muscl_rk3:N200: 525 steps, 0.383 s, 729.2 us/step, 3.6462 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:muscl_rk3:N400: 1049 steps, 1.338 s, 1275.5 us/step, 3.1888 us/cell-step [elizabeth-hpc]
+  [ -- ] toro4_two_shock:muscl_rk3:N800: 2098 steps, 4.439 s, 2115.7 us/step, 2.6447 us/cell-step [elizabeth-hpc]
 
 RESULT: FAIL — 15 declared band(s) broken:
   - lax:hllc1:N100: eps = 4.241835e-2 <= band 2.878548e-2 (= 0.3 x Dr 0.95952 x N^-0.5) 

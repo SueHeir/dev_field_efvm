@@ -113,7 +113,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 108,
-      "wall_seconds": 0.010113,
+      "wall_seconds": 0.005635,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -141,7 +141,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 217,
-      "wall_seconds": 0.039184,
+      "wall_seconds": 0.026961,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -169,7 +169,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 436,
-      "wall_seconds": 0.131822,
+      "wall_seconds": 0.155875,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -197,7 +197,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 875,
-      "wall_seconds": 0.472258,
+      "wall_seconds": 0.98111,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -225,7 +225,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 108,
-      "wall_seconds": 0.03323,
+      "wall_seconds": 0.044563,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -253,7 +253,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 217,
-      "wall_seconds": 0.143488,
+      "wall_seconds": 0.137249,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -281,7 +281,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 437,
-      "wall_seconds": 0.547362,
+      "wall_seconds": 0.632235,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -309,7 +309,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 875,
-      "wall_seconds": 1.496086,
+      "wall_seconds": 2.602971,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -337,7 +337,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 188,
-      "wall_seconds": 0.017528,
+      "wall_seconds": 0.008492,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -365,7 +365,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 377,
-      "wall_seconds": 0.042992,
+      "wall_seconds": 0.03056,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -393,7 +393,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 753,
-      "wall_seconds": 0.20722,
+      "wall_seconds": 0.187151,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -421,7 +421,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1505,
-      "wall_seconds": 0.54384,
+      "wall_seconds": 0.895724,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -449,7 +449,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 189,
-      "wall_seconds": 0.069387,
+      "wall_seconds": 0.062561,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -477,7 +477,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 377,
-      "wall_seconds": 0.229999,
+      "wall_seconds": 0.305861,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -505,7 +505,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 753,
-      "wall_seconds": 0.956758,
+      "wall_seconds": 1.069958,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -533,7 +533,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1505,
-      "wall_seconds": 4.189697,
+      "wall_seconds": 4.140713,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -553,7 +553,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 104,
-      "wall_seconds": 0.005873,
+      "wall_seconds": 0.005797,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -573,7 +573,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 207,
-      "wall_seconds": 0.035756,
+      "wall_seconds": 0.055261,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -593,7 +593,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 413,
-      "wall_seconds": 0.121626,
+      "wall_seconds": 0.116335,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -613,7 +613,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 825,
-      "wall_seconds": 0.463455,
+      "wall_seconds": 0.571246,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -633,7 +633,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 104,
-      "wall_seconds": 0.043376,
+      "wall_seconds": 0.020319,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -653,7 +653,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 207,
-      "wall_seconds": 0.130006,
+      "wall_seconds": 0.081724,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -673,7 +673,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 413,
-      "wall_seconds": 0.513454,
+      "wall_seconds": 0.550822,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -693,7 +693,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 825,
-      "wall_seconds": 1.367045,
+      "wall_seconds": 1.472328,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -721,7 +721,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 159,
-      "wall_seconds": 0.009222,
+      "wall_seconds": 0.017404,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -749,7 +749,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 320,
-      "wall_seconds": 0.049607,
+      "wall_seconds": 0.049774,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -777,7 +777,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 641,
-      "wall_seconds": 0.22734,
+      "wall_seconds": 0.179819,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -805,7 +805,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1282,
-      "wall_seconds": 0.742834,
+      "wall_seconds": 0.804873,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -833,7 +833,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 160,
-      "wall_seconds": 0.036867,
+      "wall_seconds": 0.076974,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -861,7 +861,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 321,
-      "wall_seconds": 0.183681,
+      "wall_seconds": 0.246715,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -889,7 +889,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 642,
-      "wall_seconds": 0.813548,
+      "wall_seconds": 0.887847,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -917,7 +917,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1284,
-      "wall_seconds": 2.099247,
+      "wall_seconds": 4.665279,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -952,7 +952,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 263,
-      "wall_seconds": 0.013989,
+      "wall_seconds": 0.011744,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -987,7 +987,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 525,
-      "wall_seconds": 0.066808,
+      "wall_seconds": 0.042877,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -1022,7 +1022,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1049,
-      "wall_seconds": 0.31188,
+      "wall_seconds": 0.355217,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -1057,7 +1057,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 2098,
-      "wall_seconds": 1.168083,
+      "wall_seconds": 1.361437,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -1092,7 +1092,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 263,
-      "wall_seconds": 0.062742,
+      "wall_seconds": 0.086337,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -1127,7 +1127,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 525,
-      "wall_seconds": 0.337232,
+      "wall_seconds": 0.382846,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -1162,7 +1162,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1049,
-      "wall_seconds": 1.375402,
+      "wall_seconds": 1.338014,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     },
@@ -1197,7 +1197,7 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 2098,
-      "wall_seconds": 5.040968,
+      "wall_seconds": 4.438841,
       "stop_reason": "reached_t_out",
       "host": "elizabeth-hpc"
     }

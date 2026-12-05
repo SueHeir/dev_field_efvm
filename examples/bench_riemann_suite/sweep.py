@@ -1053,6 +1053,19 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
           "the anchor and about two orders of magnitude above the most expensive "
           "case in the matrix, so it fires only on a real hang and never trims a "
           "legitimate run.")
+        w("")
+        w("**Only the ORDER of these numbers should be read, not their digits.** "
+          "This same anchor case — same binary, same host, same `N` — was "
+          "measured three times while this file was being produced and came out "
+          "at **0.0101 s, 0.0062 s and 0.0056 s** (93.6, 57.2 and 52.2 us/step). "
+          "That near-2x spread is machine load: elizabeth-hpc was carrying "
+          "~24 other fleet agents. The conclusion the goal needed is robust to "
+          "it by three orders of magnitude — a 1-D case costs milliseconds and "
+          "the matrix costs tens of seconds, against a 3 h budget — but no "
+          "single digit here is a reproducible benchmark of the solver, and the "
+          "wall-clock column below should be read the same way. The step counts, "
+          "and every physics number in this file, are exactly reproducible; "
+          "those are the numbers to diff between runs.")
     w("")
     w("Measured cost of the full matrix, per case:")
     w("")
