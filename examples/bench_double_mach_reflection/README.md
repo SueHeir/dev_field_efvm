@@ -66,6 +66,17 @@ own `Boundary`-phase system, generic over `FvMesh`, which reads the face centroi
 and the solver clock — so the uniform grid and the p4est forest get byte-identical
 boundary treatment. See the FOLLOWUP note at the end.
 
+**That hand-rolled system is deliberately temporary, and this benchmark does not
+own its replacement.** Goal `cfd-plugin-efvm-boundary-face-time-context-and-mass-budget`
+owns widening the `cfd_boundary::BoundaryCondition` trait to carry the face
+centroid and the solver clock, and will rebase onto this branch once it lands and
+replace `dmr.rs::dmr_boundary_system` with the widened trait. Nothing in
+`crates/cfd_boundary` or any other crate `src/` is touched here, precisely so that
+rebase stays clean: the trait widening is made in one place, by the goal that owns
+it, rather than half-made here. Until then `dmr_boundary_system` is the gate's
+boundary treatment and must be read as benchmark-local code, not as a proposed
+API.
+
 ## The detection rule
 
 Both triple points are located from the committed **density** field, sampled onto
@@ -290,5 +301,9 @@ relative mass change it caused, and the worst over the run is gated.
   boundary system. The owner-only `BoundaryCondition` trait cannot express it; a
   richer trait taking the face centroid and the clock would let this live in
   `cfd_boundary` instead of in every example that needs a moving boundary state.
+  **Already owned, not open:** goal
+  `cfd-plugin-efvm-boundary-face-time-context-and-mass-budget` is doing exactly
+  this widening and will rebase onto this branch and delete the hand-rolled
+  system. Do not promote it from here.
 * `dmr.rs::MassBudget` — the RK3-weighted boundary mass budget, which turns
   "is the scheme conservative" into a round-off check on an open domain.

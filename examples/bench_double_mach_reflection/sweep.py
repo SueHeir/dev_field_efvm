@@ -5,6 +5,11 @@ regenerate the committed plots and the README verdict block.
     python3 examples/bench_double_mach_reflection/sweep.py --run   # run + analyse
     python3 examples/bench_double_mach_reflection/sweep.py         # analyse out/
 
+    # the landing run: the three affordable rungs pinned to one Mac mini
+    python3 .../sweep.py --run --only uniform --mac-host mini-2 \
+        --resolutions 60,120,240
+    python3 .../sweep.py --run --only amr     # p4est, so elizabeth-hpc
+
 Every number in the verdict comes from the density arrays the Rust binary wrote
 (`out/<case>/rho.npy`); the acceptance bands come from `config.toml` and are
 never recomputed from the results.
@@ -51,10 +56,21 @@ def load_config() -> dict:
 # ── running ──────────────────────────────────────────────────────────────────
 
 
-def run_uniform(n: int) -> None:
+def run_uniform(n: int, mac_host: str | None = None) -> None:
+    """Run one uniform case on a Mac mini, falling back to the local queue.
+
+    `mac_host` pins every case to one named Mac (`mini-1` / `mini-2`). The
+    resolution series is compared against itself, so letting `mac-run --host
+    auto` spread the ladder across two machines mixes two sets of last-bit
+    floating-point results into one convergence reading. Pin the host when the
+    ladder itself is the measurement; leave it unset to use whichever Mac is
+    free. The host that actually ran each case is recorded in its
+    `summary.json` from `MAC_RUN_HOST` either way.
+    """
     out = f"out/uniform_{n}"
     cmd = [
         str(Path.home() / "projects/fleet/bin/mac-run"),
+        *(("--host", mac_host) if mac_host else ()),
         "--pull",
         out,
         "--",
@@ -371,6 +387,22 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true", help="execute the cases first")
     ap.add_argument("--only", default=None, help="uniform | amr")
+    ap.add_argument(
+        "--resolutions",
+        default=None,
+        metavar="60,120,240",
+        help="run only these uniform rungs (default: all of [resolutions].uniform). "
+             "Filters the RUN loop only -- the analysis always reads the full "
+             "declared ladder from config.toml, so a rung left out still shows up "
+             "in the verdict as a case not present in out/ instead of silently "
+             "disappearing. Use it to run the expensive 1/480 rung as its own job.",
+    )
+    ap.add_argument(
+        "--mac-host",
+        default=None,
+        metavar="mini-1|mini-2",
+        help="pin every uniform case to one named Mac mini (see run_uniform)",
+    )
     args = ap.parse_args()
     cfg = load_config()
     res, det, ref, gates = cfg["resolutions"], cfg["detect"], cfg["reference"], cfg["gates"]
@@ -378,8 +410,19 @@ def main() -> int:
 
     if args.run:
         if args.only in (None, "uniform"):
-            for n in res["uniform"]:
-                run_uniform(n)
+            todo = res["uniform"]
+            if args.resolutions:
+                want = [int(t) for t in args.resolutions.split(",") if t.strip()]
+                unknown = [n for n in want if n not in res["uniform"]]
+                if unknown:
+                    raise SystemExit(
+                        f"--resolutions {unknown} not in the declared ladder "
+                        f"{res['uniform']}; add it to config.toml first so the "
+                        f"band and the declared case list stay the source of truth"
+                    )
+                todo = want
+            for n in todo:
+                run_uniform(n, args.mac_host)
         if args.only in (None, "amr"):
             run_amr(res["amr_base"], res["amr_levels"])
 
