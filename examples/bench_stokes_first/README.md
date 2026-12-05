@@ -551,8 +551,12 @@ that looks only at the top of a ladder cannot see the bottom of it. That is the
 defect this change repairs, in the benchmark's own measurement; no crate was
 touched then and none is touched now.
 
-**Minimal reproducer of the floor itself** (two runs plus six lines of Python;
-~3 s total; `ny = 32`, i.e. the superseded grid):
+**Minimal reproducer of the floor itself** (three runs plus six lines of Python;
+~3 s total; `ny = 32`, i.e. the superseded grid). On current `main` it prints
+`3.85285e-13` and `5.90195e-13`, not the committed `4.0035e-13` and `3.8619e-13`
+— those came from the binary at `8bce9f5` (§7.4). Different numbers, same floor;
+and on current `main` the finer pair is the *larger* of the two, which is as
+plainly non-convergent as a ladder gets:
 
 ```bash
 cargo build --release --bin bench_stokes_first
@@ -565,8 +569,8 @@ import json, math, os
 T = os.environ["TMPDIR"]
 def u(k): return json.load(open(f"{T}/stokes_k{k}.json"))["profiles"][2]["u"]  # [2] = T3
 def d(a, b): return math.sqrt(sum((x-y)**2 for x, y in zip(u(a), u(b))))/len(u(a))**0.5/1e-3
-print("d(960,1920) =", d(960, 1920))     # 4.0035e-13 (aarch64), 3.8529e-13 (x86_64)
-print("d(1920,3840) =", d(1920, 3840))   # 3.8619e-13 (aarch64), 5.9020e-13 (x86_64)
+print("d(960,1920) =", d(960, 1920))     # 3.85285e-13 on current main
+print("d(1920,3840) =", d(1920, 3840))   # 5.90195e-13 on current main, i.e. LARGER
 print("ratio =", d(960,1920)/d(1920,3840), "(third order would give 8)")'
 ```
 
