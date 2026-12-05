@@ -562,3 +562,25 @@ Stated plainly, in the DIRT house style.
    and is marked INCOMPLETE there; and any third toolchain, compiler version or
    optimisation level. Two platforms agreeing at round-off is evidence that the
    arithmetic is not platform-sensitive here, not a portability proof.
+
+## Reproduction record
+
+Re-checked on **2026-12-05**, on this branch after merging `origin/main` at
+`d642334` (merge commit `e6278d8`), by a worker that did not produce the
+results. Nothing below changed a number; it is here so a reader knows what has
+actually been run against the committed evidence rather than asserted about it.
+
+| check | command | result |
+|---|---|---|
+| exact solution pinned to the book | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `mini-2` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
+| the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics |
+| RESULTS.md is generated, not written | the same command rewrites it | **byte-identical** to the committed file |
+| every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on elizabeth-hpc | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |
+| the judge can still fail | `sweep.py --results examples/bench_prandtl_meyer/results_linux` | exit **1**, exactly one gated failure: `grid_n384 stop_reason is residual_converged` — the documented negative test, and `RESULTS.md` was not overwritten by it |
+| the cross-platform claim, counted independently | every scalar outside `phi_profile` / `residual_history` / `run` compared Mac vs Linux over the eleven cases that completed on both | **1954 of 1956 exact to all 11 digits**; the two that differ are the same two `results_linux/README.md` names — `m2_t20 downstream/p2_rel` and `m5_t10 upstream/angle_err_deg` — at 7.9e-11 relative |
+| no band moved after the data arrived | `git diff a44efcf HEAD -- sweep.py` on the band block | every number in `MATRIX`, `STRONG`, `COARSE`, `LADDER_MONOTONE_TOL` (1.10), `LADDER_TOTAL_REDUCTION` (3.0 over 8×) and `LADDER_MIN_ORDER` (0.8) is **unchanged** from `a44efcf`, the commit that declared them before any case JSON existed |
+
+The last row is the one worth checking by hand if you check only one: `a44efcf`
+predates every file in `results/`, and the 8× total-reduction gate it declares
+is the reason the n_x = 384 rung had to be run at all rather than the ladder
+being reported as a 4× one.
