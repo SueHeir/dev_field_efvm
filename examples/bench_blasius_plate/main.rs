@@ -48,8 +48,17 @@
 //! 2. **δ₉₉** — `δ₉₉ √(Re_x) / x` against `η₉₉ = 4.90999`;
 //! 3. **skin friction** — `C_f √(Re_x)` against `2 f''(0) = 0.664115`.
 //!
-//! `δ*` and `θ` are integrated and reported as non-gating diagnostics (reference
-//! coefficients `1.720788` and `0.664115`).
+//! 4. **integral thicknesses** — `δ*` and `θ` coefficients against `1.720788`
+//!    and `0.664115`. Both are **gated**. `θ`'s coefficient is `2 f''(0)` by the
+//!    von Kármán momentum integral, so it is an independent check on the same
+//!    constant the skin friction is compared against, reached by a completely
+//!    different route through the solution.
+//!
+//! Each is also reported with an error budget — the quadrature share, the part of
+//! the integral that comes from outside the layer, how many cells entered the
+//! edge average and where their `η` centroid landed, and the far-field over-speed
+//! `max(u)/U∞` — because a bare percentage cannot say *what* it is made of. See
+//! the README's `δ*` diagnosis for what that budget settled.
 //!
 //! A **negative control** repeats the profile comparison against a Blasius profile
 //! built with a deliberately wrong viscosity (`ν × wrong_nu_factor`); it must fail
@@ -391,9 +400,33 @@ struct Station {
     u_edge_ratio: f64,
     /// `ρ_e/ρ∞` — the compressible thermodynamic perturbation, reported.
     rho_edge_ratio: f64,
-    /// `η` at which the edge state was actually sampled (window centre, or the
-    /// fallback cell). Reported so a too-coarse far field is visible.
+    /// Cell-thickness-weighted `η` centroid of the cells that actually entered the
+    /// edge average (or the `η` of the fallback cell). Reported so a too-coarse far
+    /// field — and a sample height that moves with the mesh — is visible rather
+    /// than inferred. This used to report the window *midpoint*, which is not where
+    /// the sample lands on a graded mesh.
     eta_edge_sample: f64,
+    /// How many cell centres fell inside `η ∈ [eta_edge_lo, eta_max]`.
+    n_edge_cells: usize,
+    /// True when no cell centre fell in the window and the nearest-cell fallback
+    /// was used. One of the two suspects for `δ*`'s non-monotone ladder; recorded
+    /// so it can be ruled in or out from the committed JSON.
+    edge_fallback: bool,
+    /// `δ*`/`θ` integrated with a piecewise-**linear** reconstruction through the
+    /// wall value `u = 0` and the cell centres, instead of the midpoint rule on
+    /// cells. Midpoint and trapezoid bracket the quadrature error from opposite
+    /// sides, so `*_scaled − *_pwl` measures how much of the reported error is
+    /// quadrature rather than solution.
+    dstar_pwl_scaled: f64,
+    theta_pwl_scaled: f64,
+    /// The `η ∈ [η₉₉, η_max]` segment of each integral, scaled the same way. The
+    /// Blasius values are 0.004889 and 0.004864, so this isolates how much of the
+    /// integral comes from outside the layer — i.e. from the `η_max` cut region.
+    dstar_outer_scaled: f64,
+    theta_outer_scaled: f64,
+    /// `max(u)/U∞` over `η ∈ [5, 12]`: the far-field over-speed, independent of the
+    /// edge-window convention.
+    u_far_ratio: f64,
     /// Cells with `y ≤ δ₉₉`: the resolution actually delivered at this station.
     cells_in_delta: usize,
 }
@@ -418,6 +451,7 @@ fn measure(
     mu: f64,
     eta_edge_lo: f64,
     eta_max: f64,
+    eta99_ref: f64,
 ) -> Station {
     let [_, nj, nk] = mesh.dims();
     let km = nk / 2;
@@ -440,27 +474,37 @@ fn measure(
         let e = y * scale;
         e >= eta_edge_lo && e <= eta_max
     };
-    let edge_avg = |scale: f64| -> (f64, f64, usize) {
-        let (mut wsum, mut usum, mut rsum, mut n) = (0.0, 0.0, 0.0, 0usize);
+    // Returns (u_e, rho_e, n_cells, dy-weighted eta centroid of those cells).
+    // The centroid is reported, not assumed: on a graded mesh the cells inside the
+    // window grow outward, so the sample lands ABOVE the window midpoint, and by a
+    // mesh-dependent amount. Reporting the midpoint (as this did) hid that.
+    let edge_avg = |scale: f64| -> (f64, f64, usize, f64) {
+        let (mut wsum, mut usum, mut rsum, mut esum, mut n) = (0.0, 0.0, 0.0, 0.0, 0usize);
         for &(y, dy, u, rho) in &col {
             if in_window(y, scale) {
                 wsum += dy;
                 usum += u * dy;
                 rsum += rho * dy;
+                esum += y * scale * dy;
                 n += 1;
             }
         }
-        if n == 0 { (f64::NAN, f64::NAN, 0) } else { (usum / wsum, rsum / wsum, n) }
+        if n == 0 {
+            (f64::NAN, f64::NAN, 0, f64::NAN)
+        } else {
+            (usum / wsum, rsum / wsum, n, esum / wsum)
+        }
     };
     // If the stretched mesh puts no cell centre inside the window (it is only
     // ~0.4 δ₉₉ wide, and the cells out there are coarse), fall back to the single
     // cell closest to the window's midpoint. Either way the sample sits outside
     // the layer: the assert below pins that.
     let eta_mid = 0.5 * (eta_edge_lo + eta_max);
-    let edge_state = |scale: f64| -> (f64, f64, usize, f64) {
-        let (u, r, n) = edge_avg(scale);
+    // (u_e, rho_e, n_cells, eta centroid, fallback?)
+    let edge_state = |scale: f64| -> (f64, f64, usize, f64, bool) {
+        let (u, r, n, cen) = edge_avg(scale);
         if n >= 1 {
-            return (u, r, n, eta_mid);
+            return (u, r, n, cen, false);
         }
         let mid_y = eta_mid / scale;
         let mut best = (f64::INFINITY, f64::NAN, f64::NAN, 0.0);
@@ -470,9 +514,9 @@ fn measure(
                 best = (d, u, rho, y * scale);
             }
         }
-        (best.1, best.2, 1, best.3)
+        (best.1, best.2, 0, best.3, true)
     };
-    let (u_e1, rho_e1, _, _) = edge_state(eta_scale_inf);
+    let (u_e1, rho_e1, _, _, _) = edge_state(eta_scale_inf);
     assert!(
         u_e1.is_finite() && u_e1 > 0.0 && rho_e1 > 0.0,
         "station x = {x:.4} m: no edge sample found",
@@ -480,8 +524,8 @@ fn measure(
 
     // ── pass 2: rebuild from the edge state ──────────────────────────────────
     let eta_scale_1 = (rho_e1 * u_e1 / (mu * x)).sqrt();
-    let (u_e, rho_e, n_edge, eta_sample) = edge_state(eta_scale_1);
-    assert!(n_edge >= 1 && u_e.is_finite() && rho_e > 0.0, "edge state not resolved");
+    let (u_e, rho_e, n_edge, eta_sample, edge_fallback) = edge_state(eta_scale_1);
+    assert!(u_e.is_finite() && rho_e > 0.0, "edge state not resolved");
     assert!(
         eta_sample > 5.2 && eta_sample <= eta_max + 1e-9,
         "station x = {x:.4} m: the edge sample landed at eta = {eta_sample:.3}, which is \
@@ -526,8 +570,13 @@ fn measure(
     // δ* and θ hostage to a per-mille error in the far-field velocity (over 13 δ
     // of height, a 0.1 % offset is a 1.3 % of δ error in δ*).
     let y_cut = eta_max / eta_scale;
+    let y_99_ref = eta99_ref / eta_scale;
     let mut dstar = 0.0;
     let mut theta = 0.0;
+    // Same integrals restricted to y in [y(eta_99), y_cut]: the part of each
+    // integral that comes from OUTSIDE the layer, i.e. from the cut region.
+    let mut dstar_outer = 0.0;
+    let mut theta_outer = 0.0;
     for (w, &(y, dy, _, _)) in col.iter().enumerate() {
         let r = prof[w].1;
         let lo = y - 0.5 * dy;
@@ -538,7 +587,52 @@ fn measure(
         let dyc = hi.min(y_cut) - lo;
         dstar += (1.0 - r) * dyc;
         theta += r * (1.0 - r) * dyc;
+        let dyo = (hi.min(y_cut) - lo.max(y_99_ref)).max(0.0);
+        dstar_outer += (1.0 - r) * dyo;
+        theta_outer += r * (1.0 - r) * dyo;
     }
+
+    // Second quadrature of the SAME discrete profile: piecewise-linear through the
+    // wall value u = 0 and the cell centres, integrated exactly, clipped at y_cut.
+    // Midpoint-on-cells and this trapezoid straddle the true integral of the
+    // reconstructed profile from opposite sides (their leading errors are
+    // -h^2 g''/24 and +h^2 g''/12), so the difference is a direct measurement of
+    // how much of the reported error is quadrature rather than solution.
+    let (mut dstar_pwl, mut theta_pwl) = (0.0, 0.0);
+    {
+        let g = |r: f64| (1.0 - r, r * (1.0 - r));
+        let mut y_prev = 0.0;
+        let mut r_prev = 0.0; // exact no-slip at the wall face
+        for &(y, r, _) in &prof {
+            let (ya, yb) = (y_prev, y.min(y_cut));
+            if yb > ya {
+                // linear in y, so the integrand is evaluated at the sub-interval ends
+                let t = (yb - y_prev) / (y - y_prev);
+                let r_b = r_prev + t * (r - r_prev);
+                let (da, ta) = g(r_prev);
+                let (db, tb) = g(r_b);
+                dstar_pwl += 0.5 * (da + db) * (yb - ya);
+                theta_pwl += 0.5 * (ta + tb) * (yb - ya);
+            }
+            if y >= y_cut {
+                break;
+            }
+            y_prev = y;
+            r_prev = r;
+        }
+    }
+
+    // Far-field over-speed, independent of the edge-window convention: the largest
+    // u/U_inf anywhere in eta in [5, 12]. If this does not converge to 1 with the
+    // mesh, the residual is an inflow/far-field modelling error, not discretization.
+    let u_far_ratio = col
+        .iter()
+        .filter(|&&(y, _, _, _)| {
+            let e = y * eta_scale;
+            (5.0..=12.0).contains(&e)
+        })
+        .map(|&(_, _, u, _)| u / u_inf)
+        .fold(f64::NAN, f64::max);
 
     let cells_in_delta = prof.iter().filter(|p| p.0 <= delta99).count();
     let _ = gas;
@@ -557,6 +651,13 @@ fn measure(
         u_edge_ratio: u_e / u_inf,
         rho_edge_ratio: rho_e / rho_inf,
         eta_edge_sample: eta_sample,
+        n_edge_cells: n_edge,
+        edge_fallback,
+        dstar_pwl_scaled: dstar_pwl * re_x.sqrt() / x,
+        theta_pwl_scaled: theta_pwl * re_x.sqrt() / x,
+        dstar_outer_scaled: dstar_outer * re_x.sqrt() / x,
+        theta_outer_scaled: theta_outer * re_x.sqrt() / x,
+        u_far_ratio,
         cells_in_delta,
         prof,
     }
@@ -741,7 +842,24 @@ fn main() {
     let mu = flow.rho * u_inf * l_plate / flow.reynolds_l;
     let nu = mu / flow.rho;
     let x_max = grid.x_max_over_l * l_plate;
-    let x_le = grid.x_le_over_l * l_plate;
+    // The staircase plate's leading edge is the cell FACE below the first cell
+    // whose centre lies at or past the requested x_le (that is where
+    // `leading_edge_slip_system` stops reflecting only v and lets NoSlipWall
+    // stand). A nominal x_le that is not a face therefore puts the real origin up
+    // to dx/2 away from the x used in every sqrt(Re_x) scaling — a relative error
+    // dx/(2x) in x, hence dx/(4x) in every thickness coefficient and -dx/(4x) in
+    // C_f sqrt(Re_x). At the first station (x ~ 0.1 L) that is +-1.8 % on the
+    // 204x45 rung, where dx = 1.45L/204 does not divide 0.3 L, and 0 on the 145x32
+    // and 290x64 rungs, where it does. MEASURED: that is what made delta*'s
+    // observed order come out negative (see the README's delta* diagnosis).
+    //
+    // So snap x_le onto the nearest x-face. The plate start then differs between
+    // rungs by less than dx/2, but it is EXACT on every rung, which is what the
+    // Blasius scaling needs.
+    let dx = x_max / grid.nx as f64;
+    let x_le_nominal = grid.x_le_over_l * l_plate;
+    let x_le = (x_le_nominal / dx).round().max(1.0) * dx;
+    let x_le_offset = x_le - x_le_nominal;
 
     let delta99_l = bl.eta99 * l_plate / flow.reynolds_l.sqrt();
 
@@ -757,7 +875,6 @@ fn main() {
         y_edges: Some(y_edges),
         z_edges: None,
     };
-    let dx = x_max / grid.nx as f64;
 
     // ── App assembly ─────────────────────────────────────────────────────────
     // Uniform freestream initial condition: no Blasius profile is seeded, so the
@@ -859,7 +976,10 @@ fn main() {
         grid.nx, grid.ny, grid.ng, grid.height, grid.stretch
     );
     println!(
-        "# leading edge at x = {x_le} m (symmetry plane upstream); Blasius x measured from there"
+        "# leading edge at x = {x_le:.6} m (cell face; requested {x_le_nominal:.6}, snapped by \
+         {x_le_offset:+.3e} m = {:+.2} % of dx). Symmetry plane upstream; Blasius x measured \
+         from the face.",
+        100.0 * x_le_offset / dx,
     );
     println!(
         "# dy_wall = {dy_wall:.4e} m   H/delta99(L) = {:.2}   delta99(L) = {delta99_l:.4e} m",
@@ -887,7 +1007,7 @@ fn main() {
             .iter()
             .zip(&valid.re_x)
             .map(|(&i, &rex)| measure(&mesh, &state, &gas, i, x_le, rex, u_inf, flow.rho, mu,
-                                      valid.eta_edge_lo, valid.eta_max))
+                                      valid.eta_edge_lo, valid.eta_max, bl.eta99))
             .collect()
     };
 
@@ -1021,6 +1141,32 @@ fn main() {
     }
     println!("# (A = advisory station: reported, not gated — see the README on the");
     println!("#  leading-edge singularity and the O(Re_x^-1/2) second-order correction.)");
+    println!("#");
+    println!("# integral-thickness DIAGNOSTICS (not gated) — what the reported error is made of.");
+    println!("#   quad = the midpoint rule's OWN quadrature error, as a % of the reference,");
+    println!("#          estimated as (midpoint - trapezoid)/3 on the SAME discrete profile:");
+    println!("#          midpoint is I - h^2 g''/24, trapezoid is I + h^2 g''/12, so their");
+    println!("#          difference is 3x the midpoint error. This is the share of the");
+    println!("#          reported error that is quadrature rather than solution.");
+    println!("#   outer = the eta in [{:.3}, {}] part of each integral (Blasius: d* 0.004889,", bl.eta99, valid.eta_max);
+    println!("#          theta 0.004864): how much comes from outside the layer, i.e. the cut region.");
+    println!("#   n_win / eta_cen = cells in the edge window and their dy-weighted eta centroid;");
+    println!("#          fb = the nearest-cell fallback fired. u_far = max(u)/U_inf over eta in [5,12].");
+    println!("#   Re_x   d*quad%  d*outer   th quad%  th outer   n_win  eta_cen  fb    u_far/U");
+    for st in &stations {
+        println!(
+            "{:>8.0} {:>8.2} {:>9.5} {:>10.2} {:>9.5} {:>7} {:>8.3} {:>5} {:>10.5}",
+            st.re_x,
+            100.0 * (st.dstar_scaled - st.dstar_pwl_scaled) / (3.0 * bl.dstar_coef),
+            st.dstar_outer_scaled,
+            100.0 * (st.theta_scaled - st.theta_pwl_scaled) / (3.0 * bl.theta_coef),
+            st.theta_outer_scaled,
+            st.n_edge_cells,
+            st.eta_edge_sample,
+            if st.edge_fallback { "yes" } else { "no" },
+            st.u_far_ratio,
+        );
+    }
 
     // ── Machine-readable output for sweep.py ─────────────────────────────────
     let json_path = std::path::Path::new(&out.json);
@@ -1032,7 +1178,7 @@ fn main() {
     j.push_str(&format!("  \"label\": \"{}\",\n", esc(&out.label)));
     j.push_str(&format!("  \"nx\": {}, \"ny\": {}, \"ng\": {},\n", grid.nx, grid.ny, grid.ng));
     j.push_str(&format!("  \"height\": {}, \"stretch\": {}, \"dy_wall\": {dy_wall:.9e}, \"dx\": {dx:.9e},\n", grid.height, grid.stretch));
-    j.push_str(&format!("  \"mach\": {}, \"reynolds_l\": {}, \"plate_length\": {l_plate}, \"x_le\": {x_le}, \"x_max\": {x_max},\n", flow.mach, flow.reynolds_l));
+    j.push_str(&format!("  \"mach\": {}, \"reynolds_l\": {}, \"plate_length\": {l_plate}, \"x_le\": {x_le:.12}, \"x_le_nominal\": {x_le_nominal:.12}, \"x_le_offset\": {x_le_offset:.6e}, \"x_max\": {x_max},\n", flow.mach, flow.reynolds_l));
     j.push_str(&format!("  \"u_inf\": {u_inf:.9e}, \"rho_inf\": {}, \"t_inf\": {}, \"mu\": {mu:.9e}, \"nu\": {nu:.9e},\n", flow.rho, flow.t));
     j.push_str(&format!("  \"integrator\": \"{}\", \"cfl\": {}, \"muscl\": {},\n", esc(&num.integrator), num.cfl, num.muscl));
     j.push_str(&format!("  \"flow_throughs\": {}, \"steps\": {steps}, \"wall_seconds\": {secs:.3},\n", run.flow_throughs));
@@ -1055,6 +1201,8 @@ fn main() {
         j.push_str(&format!("      \"dstar_scaled\": {:.9}, \"dstar_rel_err\": {:.9}, \"theta_scaled\": {:.9}, \"theta_rel_err\": {:.9},\n", st.dstar_scaled, v.e_dstar, st.theta_scaled, v.e_theta));
         j.push_str(&format!("      \"profile_l2\": {:.9}, \"profile_l2_wrong_nu\": {:.9},\n", v.l2, v.l2_wrong));
         j.push_str(&format!("      \"cf_ptp\": {:.9}, \"u_edge_ratio\": {:.9}, \"rho_edge_ratio\": {:.9}, \"eta_edge_sample\": {:.6}, \"cells_in_delta\": {},\n", v.ptp, st.u_edge_ratio, st.rho_edge_ratio, st.eta_edge_sample, st.cells_in_delta));
+        j.push_str(&format!("      \"n_edge_cells\": {}, \"edge_fallback\": {}, \"u_far_ratio\": {:.9},\n", st.n_edge_cells, st.edge_fallback, st.u_far_ratio));
+        j.push_str(&format!("      \"dstar_pwl_scaled\": {:.9}, \"theta_pwl_scaled\": {:.9}, \"dstar_outer_scaled\": {:.9}, \"theta_outer_scaled\": {:.9},\n", st.dstar_pwl_scaled, st.theta_pwl_scaled, st.dstar_outer_scaled, st.theta_outer_scaled));
         j.push_str(&format!("      \"advisory\": {}, \"pass\": {},\n", v.advisory, v.pass));
         j.push_str(&format!("      \"eta\": [{}],\n", st.prof.iter().filter(|p| p.2 <= 10.0).map(|p| format!("{:.6}", p.2)).collect::<Vec<_>>().join(", ")));
         j.push_str(&format!("      \"u_over_ue\": [{}]\n", st.prof.iter().filter(|p| p.2 <= 10.0).map(|p| format!("{:.8}", p.1)).collect::<Vec<_>>().join(", ")));

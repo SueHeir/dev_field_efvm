@@ -35,10 +35,22 @@ RESULTS = os.path.join(HERE, "results")
 PLOTS = os.path.join(HERE, "plots")
 BIN = os.path.join(REPO, "target", "release", "bench_blasius_plate")
 
-# (nx, ny), coarse -> fine.  nx/ny held at ~4.53 so dx/dy_wall is
-# level-independent; `height` and `stretch` come from config.toml unchanged, so the
-# whole ladder is one stretching function sampled more finely.
-LEVELS = [(145, 32), (204, 45), (290, 64)]
+# (nx, ny), coarse -> fine.  nx/ny held at ~4.5 so dx/dy_wall is level-independent;
+# `height` and `stretch` come from config.toml unchanged, so the whole ladder is one
+# stretching function sampled more finely.
+#
+# Every nx is a multiple of 29, and that is load-bearing, not cosmetic: the plate's
+# leading edge is the cell FACE where `leading_edge_slip_system` stops reflecting v,
+# and the Blasius scaling measures x from there.  x_le = 0.3 L lands exactly on a
+# face iff x_le/dx = 0.3 nx / 1.45 = 6 nx / 29 is an integer.  With nx = 204 it does
+# not: the real origin sits 0.207 cells (1.47 mm) upstream of the nominal 0.3 L,
+# which at the first station (x ~ 0.1 m) is a +1.45 % error in x and so a +0.72 %
+# bias in every sqrt(Re_x)-scaled thickness and a -0.72 % bias in Cf sqrt(Re_x) —
+# large enough, and mesh-dependent enough, to have been the whole of delta*'s
+# "negative observed order".  nx in {145, 203, 290, 406} puts the origin exactly on
+# a face, identically, on every rung.  (main.rs snaps x_le to a face regardless and
+# reports the offset, so an off-grid nx is visible rather than silent.)
+LEVELS = [(145, 32), (203, 45), (290, 64), (406, 90)]
 
 # Extra diagnostic runs: (label, {toml overrides}).
 # Probes run on LEVELS[PROBE_LEVEL] rather than on the gated rung: the point is to
@@ -50,6 +62,19 @@ PROBES = [
     # reference, so whatever it moves is the compressibility systematic.
     ("mach010", {"flow.mach": 0.1}),
 ]
+
+# Station-range variants: the SAME gate, same bands, reported at a different band
+# of Re_x.  Doubling Re_L and doubling every station keeps the decade and keeps the
+# stations at the same x/L, but doubles sqrt(Re_x) at the first station, so the
+# first station sits 28.8 delta_99 from the leading edge instead of 20.4 and the
+# O(Re_x^-1/2) error in the *reference* at that station falls from ~1.0 % to ~0.7 %.
+# This is the "move the first station out of the leading-edge region" experiment,
+# not a band change: tol_theta stays at 0.05.
+SHIFT_LEVELS = [2, 3]
+SHIFT = ("shift2e5", {
+    "flow.reynolds_l": 200000.0,
+    "validation.re_x": [20000.0, 40000.0, 70000.0, 120000.0, 200000.0],
+})
 
 PALETTE = ["#4477aa", "#ee6677", "#228833", "#ccbb44", "#66ccee", "#aa3377"]
 REF_COLOR = "#000000"
@@ -136,7 +161,16 @@ def cases():
         o = {"grid.nx": pnx, "grid.ny": pny}
         o.update(ov)
         out.append((label, o, False))
+    for li in SHIFT_LEVELS:
+        nx, ny = LEVELS[li]
+        o = {"grid.nx": nx, "grid.ny": ny}
+        o.update(SHIFT[1])
+        out.append((f"{SHIFT[0]}_ny{ny}", o, False))
     return out
+
+
+def shift_labels():
+    return [f"{SHIFT[0]}_ny{LEVELS[li][1]}" for li in SHIFT_LEVELS]
 
 
 def run_stage(jobs, keep_configs):
@@ -299,7 +333,305 @@ def summary(results):
                 )
             )
         lines.append("")
+
+    # ── Richardson extrapolation of the two integral thicknesses ────────────
+    lad = ladder(results)
+    if len(lad) >= 3:
+        lines.append("## Richardson extrapolation across the ladder (%s)"
+                     % ", ".join("%dx%d" % (r["nx"], r["ny"]) for r in lad))
+        lines.append("")
+        lines.append("Fit `q(h) = q_0 + C h^p` in `h = dy_wall` over every rung, per station "
+                     "(`p` scanned, `q_0`/`C` least-squares). `q_0` is the mesh-converged "
+                     "value: the error left at `q_0` is **not** discretization error.")
+        lines.append("")
+        for key, ref_key, name, tol_key in (
+            ("theta_scaled", "theta_ref", "theta", "tol_theta"),
+            ("dstar_scaled", "dstar_ref", "d*", "tol_dstar"),
+            ("cf_scaled", "cf_ref", "Cf*sqrt(Re_x)", "tol_cf"),
+        ):
+            rows = richardson(results, key, ref_key)
+            if not rows or any(x is None for x in rows):
+                continue
+            tol = lad[-1][tol_key]
+            lines.append(f"### {name}  (reference {rows[0]['ref']:.6f}, band {100*tol:.0f} %)")
+            lines.append("")
+            lines.append("| Re_x | " + " | ".join(
+                "%dx%d" % (r["nx"], r["ny"]) for r in lad)
+                + " | extrapolated q_0 | fitted p | fit rms | err(finest) | err(q_0) |")
+            lines.append("|---" * (len(lad) + 6) + "|")
+            for row in rows:
+                lines.append("| {rex:.0f} | {vals} | {f0:.5f} | {p:.2f} | {rms:.2e} | "
+                             "{ef:.2f}% | {e0:.2f}% |".format(
+                    rex=row["re_x"],
+                    vals=" | ".join(f"{v:.5f}" for v in row["values"]),
+                    f0=row["f0"], p=row["order"], rms=row["rms"],
+                    ef=100 * row["err_finest"], e0=100 * row["err_extrap"]))
+            lines.append("")
+
+    # ── the station-range variant ───────────────────────────────────────────
+    shifts = [r for r in results if r["_label"] in shift_labels()]
+    if shifts:
+        lines.append("## Station range moved out of the leading-edge region")
+        lines.append("")
+        lines.append("Same gate, same bands, `Re_L` and every station doubled: `Re_x` "
+                     "2e4..2e5 instead of 1e4..1e5. Still exactly a decade, still the same "
+                     "`x/L`, but the first station sits `sqrt(Re_x)/eta_99` = 28.8 `delta_99` "
+                     "from the leading edge instead of 20.4, and the reference's own "
+                     "`O(Re_x^-1/2)` error there falls from about 1.0 % to 0.7 %.")
+        lines.append("")
+        lines.append("| run | nx x ny | Re_L | Re_x range | cells in d99 (lo..hi) | "
+                     "max |Cf err| | max |d* err| | max |theta err| | theta err @ lowest station | "
+                     "max |d99 err| | max profile L2 | max |u_e/U-1| | verdict |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for r in shifts:
+            st = r["stations"]
+            lines.append(
+                "| {l} | {nx} x {ny} | {rel:.0f} | {r0:.0f}..{r1:.0f} | {clo}..{chi} | "
+                "{ecf:.2f}% | {eds:.2f}% | {eth:.2f}% | {eth0:.2f}% | {ed:.2f}% | {l2:.4f} | "
+                "{ee:.2f}% | {v} |".format(
+                    l=r["_label"], nx=r["nx"], ny=r["ny"], rel=r["reynolds_l"],
+                    r0=st[0]["re_x"], r1=st[-1]["re_x"],
+                    clo=st[0]["cells_in_delta"], chi=st[-1]["cells_in_delta"],
+                    ecf=100 * max(s["cf_rel_err"] for s in st),
+                    eds=100 * max(s["dstar_rel_err"] for s in st),
+                    eth=100 * max(s["theta_rel_err"] for s in st),
+                    eth0=100 * st[0]["theta_rel_err"],
+                    ed=100 * max(s["eta99_rel_err"] for s in st),
+                    l2=max(s["profile_l2"] for s in st),
+                    ee=100 * max(abs(s["u_edge_ratio"] - 1.0) for s in st),
+                    v="PASS" if r["pass"] else "FAIL"))
+        lines.append("")
+
+    # ── what delta*'s and theta's error is made of ──────────────────────────
+    if lad:
+        lines.append("## Integral-thickness error budget (lowest-Re_x station)")
+        lines.append("")
+        lines.append("`quad` = the midpoint rule's own quadrature error as % of the "
+                     "reference, estimated as (midpoint - trapezoid)/3 on the *same* "
+                     "discrete profile (midpoint is `I - h^2 g''/24`, trapezoid is "
+                     "`I + h^2 g''/12`, so their difference is 3x the midpoint error): "
+                     "the share of the reported error that is quadrature, not solution. "
+                     "`outer` = the `eta` in [`eta_99`, `eta_max`] part of the integral "
+                     "(Blasius: `d*` 0.004889, `theta` 0.004864) — the cut region. "
+                     "`n_win`/`eta_cen` = cells in the edge-average window and their "
+                     "`dy`-weighted `eta` centroid; `fb` = nearest-cell fallback fired. "
+                     "`u_far` = max `u/U_inf` over `eta` in [5, 12], which does not depend on "
+                     "the window convention at all. `x_le off` = how far the snapped "
+                     "leading-edge face sits from the requested `x_le`, in cells.")
+        lines.append("")
+        lines.append("| level | dy_wall | x_le off [dx] | d* err | d* quad | d* outer | "
+                     "theta err | theta quad | theta outer | n_win | eta_cen | fb | u_far/U |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for r in lad:
+            st = r["stations"][0]
+            dx = r["dx"]
+            lines.append(
+                "| {l} | {h:.3e} | {off:+.3f} | {eds:+.2f}% | {q:+.2f}% | {o:.5f} | "
+                "{eth:+.2f}% | {qt:+.2f}% | {ot:.5f} | {n} | {cen:.3f} | {fb} | {uf:.5f} |".format(
+                    l=r["_label"], h=r["dy_wall"],
+                    off=r.get("x_le_offset", 0.0) / dx,
+                    eds=100 * (st["dstar_scaled"] / r["dstar_ref"] - 1.0),
+                    q=100 * (st["dstar_scaled"] - st.get("dstar_pwl_scaled", st["dstar_scaled"])) / (3 * r["dstar_ref"]),
+                    o=st.get("dstar_outer_scaled", float("nan")),
+                    eth=100 * (st["theta_scaled"] / r["theta_ref"] - 1.0),
+                    qt=100 * (st["theta_scaled"] - st.get("theta_pwl_scaled", st["theta_scaled"])) / (3 * r["theta_ref"]),
+                    ot=st.get("theta_outer_scaled", float("nan")),
+                    n=st.get("n_edge_cells", "?"), cen=st.get("eta_edge_sample", float("nan")),
+                    fb="yes" if st.get("edge_fallback") else "no",
+                    uf=st.get("u_far_ratio", float("nan"))))
+        lines.append("")
+        lines.append("Same station, `d*`/`theta` recomputed from the committed per-cell "
+                     "profiles with `u_e` taken at a **fixed** `eta` instead of the "
+                     "mesh-dependent window average — if the ladder is still non-monotone "
+                     "here, the window convention is not the cause:")
+        lines.append("")
+        hdrs = [("window, cut 8 (as gated)", "cur", None),
+                ("u_e at eta = 6", 6.0, None),
+                ("u_e at eta = 7", 7.0, None),
+                ("u_e at eta = 8", 8.0, None),
+                ("u_e = max, eta 5..12", None, None),
+                ("window, cut at eta = 6", "window", 6.0),
+                ("window, cut at eta = 7", "window", 7.0)]
+        lines.append("| level | " + " | ".join("d* / theta err: " + h[0] for h in hdrs) + " |")
+        lines.append("|---" * (len(hdrs) + 1) + "|")
+        for r in lad:
+            st = r["stations"][0]
+            cells = []
+            for _, mode, cut in hdrs:
+                if mode == "cur":
+                    cells.append("%+.2f%% / %+.2f%%" % (
+                        100 * (st["dstar_scaled"] / r["dstar_ref"] - 1.0),
+                        100 * (st["theta_scaled"] / r["theta_ref"] - 1.0)))
+                    continue
+                got = renormalised_thicknesses(r, st, mode, cut)
+                if got is None:
+                    cells.append("-")
+                    continue
+                ds, th, _ue = got
+                # A shorter cut truncates the reference integral too: compare like
+                # with like by integrating f'(eta) over the same window.
+                dsr, thr = _reference_window(r, 8.0 if cut is None else cut)
+                cells.append("%+.2f%% / %+.2f%%" % (
+                    100 * (ds / dsr - 1.0), 100 * (th / thr - 1.0)))
+            lines.append("| %s | %s |" % (r["_label"], " | ".join(cells)))
+        lines.append("")
     return "\n".join(lines)
+
+
+def _fit_power(h, f):
+    """Least-squares fit f(h) = f0 + C h^p over >= 3 rungs; returns (f0, C, p, rms).
+
+    This is Richardson extrapolation done over the whole ladder instead of a
+    three-point formula: the ladder's refinement ratio is not exactly constant
+    (ny 32 -> 45 -> 64 -> 90 gives 1.406, 1.422, 1.406), so a three-point formula
+    would silently assume one.  `p` is scanned; `f0` and `C` are linear given `p`.
+    """
+    import math
+    best = None
+    steps = 2000
+    for k in range(steps + 1):
+        pw = 0.2 + (4.0 - 0.2) * k / steps
+        x = [hi ** pw for hi in h]
+        n = len(x)
+        sx = sum(x); sy = sum(f); sxx = sum(xi * xi for xi in x)
+        sxy = sum(xi * fi for xi, fi in zip(x, f))
+        den = n * sxx - sx * sx
+        if abs(den) < 1e-300:
+            continue
+        c = (n * sxy - sx * sy) / den
+        f0 = (sy - c * sx) / n
+        rms = math.sqrt(sum((f0 + c * xi - fi) ** 2 for xi, fi in zip(x, f)) / n)
+        if best is None or rms < best[3]:
+            best = (f0, c, pw, rms)
+    return best
+
+
+def richardson(results, key, ref_key):
+    """Per-station Richardson extrapolation of `key` across the whole ladder.
+
+    Returns a list of dicts, one per station index, with the extrapolated value,
+    the fitted order, the fit residual, and the extrapolated error against the
+    reference.  The point of this is to split the raw error into
+    "discretization, which refinement removes" and "whatever is left", which for
+    this case is the O(Re_x^-1/2) reference error plus the solver's far-field
+    over-speed.  A raw 5.16 % cannot tell those apart; this can.
+    """
+    lad = ladder(results)
+    if len(lad) < 3:
+        return []
+    h = [r["dy_wall"] for r in lad]
+    ref = lad[-1][ref_key]
+    nst = min(len(r["stations"]) for r in lad)
+    out = []
+    for k in range(nst):
+        f = [r["stations"][k][key] for r in lad]
+        fit = _fit_power(h, f)
+        if fit is None:
+            out.append(None)
+            continue
+        f0, c, pw, rms = fit
+        out.append(dict(
+            re_x=lad[-1]["stations"][k]["re_x"],
+            levels=[r["_label"] for r in lad],
+            values=f,
+            f0=f0, order=pw, rms=rms, ref=ref,
+            err_finest=abs(f[-1] - ref) / ref,
+            err_extrap=abs(f0 - ref) / ref,
+        ))
+    return out
+
+
+def _interp(xs, ys, x):
+    if x <= xs[0]:
+        return ys[0]
+    if x >= xs[-1]:
+        return ys[-1]
+    lo, hi = 0, len(xs) - 1
+    while hi - lo > 1:
+        m = (lo + hi) // 2
+        if xs[m] <= x:
+            lo = m
+        else:
+            hi = m
+    t = (x - xs[lo]) / (xs[hi] - xs[lo])
+    return ys[lo] + t * (ys[hi] - ys[lo])
+
+
+def renormalised_thicknesses(r, st, eta_fixed, eta_cut=None):
+    """Recompute (d*, theta) coefficients for one station with `u_e` redefined as
+    the profile value at a FIXED eta, interpolated — i.e. a sample height that does
+    not move with the mesh.
+
+    This is the test that rules the edge-window convention in or out as the cause of
+    delta*'s non-monotone ladder.  It needs no new solver run: the committed JSON
+    carries eta and u/u_e per cell, and the wall-normal mesh is reproduced exactly
+    from (ny, height, stretch).
+    """
+    import math
+    ny, H, a = r["ny"], r["height"], r["stretch"]
+    d = math.exp(a) - 1.0
+    ye = [H * (math.exp(a * j / ny) - 1.0) / d for j in range(ny + 1)]
+    yc = [0.5 * (ye[j] + ye[j + 1]) for j in range(ny)]
+    dy = [ye[j + 1] - ye[j] for j in range(ny)]
+    eta, rr = st["eta"], st["u_over_ue"]
+    n = len(eta)
+    if n < 3:
+        return None
+    sc = eta[0] / yc[0]                      # eta per metre, as the solver built it
+    uU = [v * st["u_edge_ratio"] for v in rr]  # u / U_inf
+    if eta_fixed == "window":
+        ue = st["u_edge_ratio"]
+    elif eta_fixed is None:
+        ue = max(v for e, v in zip(eta, uU) if 5.0 <= e <= 12.0)
+    else:
+        ue = _interp(eta, uU, eta_fixed)
+    y_cut = (r["eta_max"] if eta_cut is None else eta_cut) / sc
+    ds = th = 0.0
+    for j in range(n):
+        lo, hi = yc[j] - 0.5 * dy[j], yc[j] + 0.5 * dy[j]
+        if lo >= y_cut:
+            break
+        w = min(hi, y_cut) - lo
+        g = uU[j] / ue
+        ds += (1.0 - g) * w
+        th += g * (1.0 - g) * w
+    return ds * sc, th * sc, ue
+
+
+_REF_CACHE = {}
+
+
+def _reference_window(r, eta_cut):
+    """Blasius `d*` and `theta` integrated over `eta` in [0, eta_cut].
+
+    Needed because the cut-sensitivity test below shortens the window, and the
+    reference integral has to be shortened with it or the comparison is rigged.
+    `eta_cut = 8` reproduces the committed `dstar_ref`/`theta_ref` to 5 decimals.
+    """
+    key = round(eta_cut, 6)
+    if key in _REF_CACHE:
+        return _REF_CACHE[key]
+    eta, fp = [], []
+    with open(os.path.join(HERE, "blasius_reference.csv")) as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.replace(",", " ").split()
+            try:
+                vals = [float(x) for x in parts[:3]]
+            except ValueError:
+                continue
+            eta.append(vals[0])
+            fp.append(vals[2])
+    n = 20000
+    h = eta_cut / n
+    ds = th = 0.0
+    for k in range(n):
+        v = _interp(eta, fp, (k + 0.5) * h)
+        ds += (1.0 - v) * h
+        th += v * (1.0 - v) * h
+    _REF_CACHE[key] = (ds, th)
+    return ds, th
 
 
 def observed_orders(results):
@@ -491,6 +823,33 @@ def plot_stage(results):
     print(f"[plot] wrote 5 figures to {PLOTS}")
 
 
+# ── README splice ────────────────────────────────────────────────────────────
+
+BEGIN = "<!-- BEGIN sweep summary (generated by sweep.py --update-readme) -->"
+END = "<!-- END sweep summary -->"
+
+
+def update_readme(body):
+    """Replace the block between the two markers in README.md with `body`.
+
+    The README's result tables are therefore not transcribed by hand: they are
+    exactly what the binary printed, and `sweep.py --update-readme` re-derives them
+    from `results/*.json`.  Everything outside the markers is prose and is left
+    alone.
+    """
+    path = os.path.join(HERE, "README.md")
+    with open(path) as fh:
+        src = fh.read()
+    if BEGIN not in src or END not in src:
+        raise SystemExit(
+            f"sweep.py: README.md is missing the {BEGIN!r} / {END!r} markers")
+    head, rest = src.split(BEGIN, 1)
+    _, tail = rest.split(END, 1)
+    with open(path, "w") as fh:
+        fh.write(head + BEGIN + "\n\n" + body.rstrip() + "\n\n" + END + tail)
+    print(f"[readme] spliced {len(body.splitlines())} lines into {path}")
+
+
 # ── main ─────────────────────────────────────────────────────────────────────
 
 def main():
@@ -500,6 +859,9 @@ def main():
                     help="run only these case labels (see LEVELS/PROBES)")
     ap.add_argument("--keep-configs", action="store_true",
                     help="leave the generated TOMLs in generated/ for inspection")
+    ap.add_argument("--update-readme", action="store_true",
+                    help="splice the printed summary tables into README.md between "
+                         "its sweep-summary markers")
     args = ap.parse_args()
 
     rc = 0
@@ -515,20 +877,28 @@ def main():
     if args.stage in ("plot", "all"):
         plot_stage(results)
 
-    print()
-    print(summary(results))
+    body = summary(results)
     orders = observed_orders(results)
     if orders:
-        print("Observed order vs dy_wall: " +
-              ", ".join(f"{k} {v:.2f}" for k, v in orders.items()))
+        body += ("\nObserved order of the worst-station error vs `dy_wall` "
+                 "(and `dx`, refined together), fitted across every rung: "
+                 + ", ".join(f"`{k}` **{v:.2f}**" for k, v in orders.items()) + ".\n")
+    print()
+    print(body)
     print()
 
     gated = [r for r in results if r["_gated"]]
+    verdict = None
     if gated:
         verdict = "PASS" if gated[0]["pass"] else "FAIL"
-        print(f"SWEEP VERDICT (gated level {gated[0]['_label']}): {verdict}")
+        line = (f"SWEEP VERDICT (gated level {gated[0]['_label']}, "
+                f"{gated[0]['nx']} x {gated[0]['ny']}): {verdict}")
+        print(line)
+        body += "\n" + line + "\n"
         if verdict == "FAIL":
             rc = 1
+    if args.update_readme:
+        update_readme(body)
     return rc
 
 
