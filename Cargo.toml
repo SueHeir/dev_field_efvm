@@ -250,3 +250,11 @@ required-features = ["mpi_backend"]
 [[bin]]
 name = "bench_shu_osher"
 path = "examples/bench_shu_osher/main.rs"
+
+# The independent third-order ENO reference for bench_shu_osher. A separate
+# binary, deliberately: it links none of the crates under test, which is what
+# makes it an independent reference rather than a second opinion from the same
+# code. See examples/bench_shu_osher/eno3_reference.rs.
+[[bin]]
+name = "shu_osher_eno3"
+path = "examples/bench_shu_osher/eno3_reference.rs"
