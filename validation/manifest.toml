@@ -153,7 +153,7 @@ checks = [
   "finest-grid L1 < 4.0e-3",
 ]
 measured = "L1 6.264213e-3 / 3.580167e-3 / 1.933310e-3 (orders 0.807, 0.889); fitted 0.848; finest 1.933310e-3 < 4.0e-3 -> PASS"
-weakness = "Static refinement only -- no dynamic regrid during the run, and a single rank. Needs a p4est install, which CI does not provision (FIELD's own CI excludes field_p4est for the same reason), so `run.sh full` skips it, loudly, where p4est is missing."
+weakness = "Static refinement only -- no dynamic regrid during the run, and a single rank. Needs a p4est install; CI provisions one (libp4est-dev, P4EST_PREFIX=/usr) and runs `run.sh full` nightly, so this gate is covered there, while on a box without p4est `run.sh full` skips it, loudly, rather than passing it."
 
 # NOTE: settling_sphere_stokes was a DEM<->CFD coupling gate; it moved with the
 # other couplings to SueHeir/dev_couple_dem_cfd and is validated there.

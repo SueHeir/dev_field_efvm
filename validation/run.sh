@@ -88,10 +88,12 @@ if [ "$MODE" = "full" ]; then
   #
   # The remaining gates need the `mpi_backend` feature, which pulls field_p4est
   # and therefore a p4est install (P4EST_PREFIX, or field_p4est's sibling
-  # toy-cfd fallback); the two multi-rank ones also need an MPI launcher. CI does
-  # not provision p4est yet (FIELD's own CI excludes field_p4est for the same
-  # reason), so when a prerequisite is absent the affected gates are reported as
-  # SKIPPED by name rather than silently dropped. A SKIP IS NOT A PASS: the
+  # toy-cfd fallback); the two multi-rank ones also need an MPI launcher. CI
+  # installs both and sets P4EST_PREFIX=/usr, and runs this script in `full` mode
+  # on its nightly schedule, so these gates do execute there. On a developer box
+  # without p4est a prerequisite is absent, and then the affected gates are
+  # reported as SKIPPED by name rather than silently dropped. A SKIP IS NOT A
+  # PASS: the
   # summary line at the end names every one of them, and the "ALL VALIDATIONS
   # PASSED" wording is withheld whenever anything was skipped.
   #

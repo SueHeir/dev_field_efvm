@@ -126,8 +126,10 @@ validation/run.sh full       # adds the heavy, MPI and p4est gates
 pointing at a directory with `include/` and `lib/`). When either is missing,
 `run.sh` prints `SKIPPED <gate> (<reason>)` for each affected gate and withholds
 the "ALL VALIDATIONS PASSED" wording — a skip is never reported as a pass. CI
-does not provision p4est yet, the same reason FIELD's own CI excludes
-`field_p4est`.
+does provision both (`libopenmpi-dev openmpi-bin libp4est-dev`,
+`P4EST_PREFIX=/usr`) and runs `run.sh smoke` on every push and PR and
+`run.sh full` on the nightly schedule, so the p4est and MPI gates are covered
+there; the skip path is for developer boxes without p4est.
 
 The cylinder, sphere and DKT cases are intentionally heavier than a unit test
 because they wait for a plateau or a full settling transient; a transient
@@ -176,9 +178,10 @@ pass needs nothing beyond OpenMPI and covers the whole workspace on macOS too.
   validation set — cite that, not the examples.
 - The p4est/AMR path now has two gates of its own — an exact-vortex order check
   (`p4est_isentropic_vortex_order`) and a cross-rank ghost-exchange verification
-  (`p4est_multirank`) — but both are `full`-mode, need a p4est install CI does
-  not provision, and the refinement is static. There is no gated dynamic-regrid
-  result, and the default validation story is still the uniform FIELD path.
+  (`p4est_multirank`) — but both are `full`-mode, so they run nightly rather
+  than on every push, they need a p4est install, and the refinement is static.
+  There is no gated dynamic-regrid result, and the default validation story is
+  still the uniform FIELD path.
 - The validated IBM drag story is two stationary analytic bodies at one steady
   Reynolds number each (2-D cylinder, 3-D sphere, both `Re = 20`), on
   converging-but-unconverged grids. `dkt_sedimentation` does move its bodies,
