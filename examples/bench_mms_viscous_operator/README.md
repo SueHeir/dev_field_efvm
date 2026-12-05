@@ -338,6 +338,14 @@ Three things follow, and none of them is hidden:
   hypothesis `λ = −⅔μ`, `Pr = 0.72` constant, a calorically perfect gas, no bulk
   viscosity, no thermal non-equilibrium. For re-entry those assumptions are the
   interesting ones and nothing here tests them.
+* **The reference is the POINTWISE continuum term at the cell centre**, while a
+  conservative flux difference `(F₊ − F₋)/Δx` converges to the **cell average**
+  of that term. The two differ by `(Δx²/24)∂²` — itself `O(h²)`, i.e. the same
+  order as the operator's own truncation error. So the quantity measured here is
+  the sum of two second-order quantities and the gate cannot separate them; it
+  is sound as a second-order claim (and it is the convention Roy 2004 uses for a
+  finite-volume code), but a *fourth*-order claim about any of these terms would
+  need the exact cell average of the reference, not its centre value.
 * **No x-stretching.** `UniformMesh` stretches y and z only, so the x-axis
   metric is exercised only at uniform spacing. A metric error specific to the
   `dx` path would survive this benchmark.
