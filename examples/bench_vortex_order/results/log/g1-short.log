@@ -1,0 +1,92 @@
+[mac-run] host=mini-1 slot=2/7 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 1s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+── Gate 1: observed order of accuracy, 0.1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=1
+   first-hllc         N=32   steps=44      t=1.021969  L1(rho)=7.365870e-3 L2(rho)=1.732786e-2 L1(s)=4.017037e-3 L2(s)=1.160794e-2  [0.1s]
+   first-hllc         N=64   steps=88      t=1.009934  L1(rho)=4.151179e-3 L2(rho)=9.708991e-3 L1(s)=2.454560e-3 L2(s)=7.690191e-3  [0.3s]
+   first-hllc         N=128  steps=176     t=1.002672  L1(rho)=2.230562e-3 L2(rho)=5.194090e-3 L1(s)=1.377545e-3 L2(s)=4.527468e-3  [2.4s]
+   first-hllc         N=256  steps=353     t=1.001461  L1(rho)=1.165912e-3 L2(rho)=2.708946e-3 L1(s)=7.354382e-4 L2(s)=2.481645e-3  [15.1s]
+   first-hllc         N=512  steps=707     t=1.000646  L1(rho)=5.972921e-4 L2(rho)=1.386957e-3 L1(s)=3.806037e-4 L2(s)=1.302592e-3  [114.3s]
+   first-hllc         rho_l1  order= 0.9081  lsq_resid=0.0264  monotone=true  band=[0.8,1.25]  PASS
+   first-hllc         rho_l2  order= 0.9128  lsq_resid=0.0249  monotone=true  band=[0.8,1.25]  PASS
+   first-hllc         s_l1    order= 0.8538  lsq_resid=0.0463  monotone=true  band=[0.8,1.25]  PASS
+   first-hllc         s_l2    order= 0.7943  lsq_resid=0.0651  monotone=true  band=[0.8,1.25]  FAIL
+wrote /tmp/vx-short2/order_levels_first-hllc.csv
+wrote /tmp/vx-short2/order_fit_first-hllc.csv
+
+order: FAIL / INCOMPLETE
+── Gate 1: observed order of accuracy, 0.1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=1
+   first-rusanov      N=32   steps=43      t=1.019132  L1(rho)=1.070286e-2 L2(rho)=3.051135e-2 L1(s)=7.033415e-3 L2(s)=1.708250e-2  [0.0s]
+   first-rusanov      N=64   steps=87      t=1.010555  L1(rho)=6.584466e-3 L2(rho)=1.925025e-2 L1(s)=4.917580e-3 L2(s)=1.371700e-2  [0.1s]
+   first-rusanov      N=128  steps=175     t=1.003670  L1(rho)=3.721388e-3 L2(rho)=1.092536e-2 L1(s)=3.044121e-3 L2(s)=9.287794e-3  [1.3s]
+   first-rusanov      N=256  steps=352     t=1.002198  L1(rho)=2.001674e-3 L2(rho)=5.858697e-3 L1(s)=1.725653e-3 L2(s)=5.529732e-3  [9.9s]
+   first-rusanov      N=512  steps=706     t=1.001086  L1(rho)=1.041329e-3 L2(rho)=3.038535e-3 L1(s)=9.233309e-4 L2(s)=3.032705e-3  [80.1s]
+   first-rusanov      rho_l1  order= 0.8441  lsq_resid=0.0466  monotone=true  band=[0.8,1.25]  PASS
+   first-rusanov      rho_l2  order= 0.8372  lsq_resid=0.0546  monotone=true  band=[0.8,1.25]  PASS
+   first-rusanov      s_l1    order= 0.7369  lsq_resid=0.0750  monotone=true  band=[0.8,1.25]  FAIL
+   first-rusanov      s_l2    order= 0.6298  lsq_resid=0.1072  monotone=true  band=[0.8,1.25]  FAIL
+wrote /tmp/vx-short2/order_levels_first-rusanov.csv
+wrote /tmp/vx-short2/order_fit_first-rusanov.csv
+
+order: FAIL / INCOMPLETE
+── Gate 1: observed order of accuracy, 0.1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=1
+   muscl-mc-hllc      N=32   steps=45      t=1.017279  L1(rho)=1.474325e-3 L2(rho)=3.860422e-3 L1(s)=1.225535e-3 L2(s)=5.367735e-3  [0.1s]
+   muscl-mc-hllc      N=64   steps=89      t=1.005714  L1(rho)=3.633670e-4 L2(rho)=9.790890e-4 L1(s)=3.128929e-4 L2(s)=1.288380e-3  [0.3s]
+   muscl-mc-hllc      N=128  steps=178     t=1.005521  L1(rho)=8.085166e-5 L2(rho)=2.298621e-4 L1(s)=7.268163e-5 L2(s)=3.382259e-4  [2.4s]
+   muscl-mc-hllc      N=256  steps=355     t=1.002516  L1(rho)=1.802201e-5 L2(rho)=5.399105e-5 L1(s)=1.474514e-5 L2(s)=7.827610e-5  [21.5s]
+   muscl-mc-hllc      N=512  steps=709     t=1.001090  L1(rho)=4.057065e-6 L2(rho)=1.162070e-5 L1(s)=2.755244e-6 L2(s)=1.591604e-5  [183.6s]
+   muscl-mc-hllc      rho_l1  order= 2.1344  lsq_resid=0.0272  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-hllc      rho_l2  order= 2.0932  lsq_resid=0.0402  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-hllc      s_l1    order= 2.2001  lsq_resid=0.0910  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-hllc      s_l2    order= 2.0836  lsq_resid=0.0639  monotone=true  band=[1.7,2.25]  PASS
+wrote /tmp/vx-short2/order_levels_muscl-mc-hllc.csv
+wrote /tmp/vx-short2/order_fit_muscl-mc-hllc.csv
+
+order: PASS
+===CSVFILE order_fit_first-hllc.csv
+combo,metric,order,lsq_resid,monotone,band,status
+first-hllc,rho_l1,9.08075748897037127e-1,2.64002586398243873e-2,true,[0.8,1.25],PASS
+first-hllc,rho_l2,9.12778523986596979e-1,2.49205927330536647e-2,true,[0.8,1.25],PASS
+first-hllc,s_l1,8.53832916079012239e-1,4.63184032357773154e-2,true,[0.8,1.25],PASS
+first-hllc,s_l2,7.94303169590945934e-1,6.50673773325501220e-2,true,[0.8,1.25],FAIL
+===CSVFILE order_fit_first-rusanov.csv
+combo,metric,order,lsq_resid,monotone,band,status
+first-rusanov,rho_l1,8.44085803630951093e-1,4.65841909814042610e-2,true,[0.8,1.25],PASS
+first-rusanov,rho_l2,8.37202255605269952e-1,5.46150616542824749e-2,true,[0.8,1.25],PASS
+first-rusanov,s_l1,7.36941741409014139e-1,7.50151315084587461e-2,true,[0.8,1.25],FAIL
+first-rusanov,s_l2,6.29836723102285445e-1,1.07245211049109029e-1,true,[0.8,1.25],FAIL
+===CSVFILE order_fit_muscl-mc-hllc.csv
+combo,metric,order,lsq_resid,monotone,band,status
+muscl-mc-hllc,rho_l1,2.13444013061514015e0,2.71592391334420612e-2,true,[1.7,2.25],PASS
+muscl-mc-hllc,rho_l2,2.09324827022207760e0,4.01875456452565338e-2,true,[1.7,2.25],PASS
+muscl-mc-hllc,s_l1,2.20013886763921729e0,9.09542443854391008e-2,true,[1.7,2.25],PASS
+muscl-mc-hllc,s_l2,2.08362194687886326e0,6.38960348124516520e-2,true,[1.7,2.25],PASS
+===CSVFILE order_levels_first-hllc.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+first-hllc,32,44,1.02196923882814605e0,7.36587038787541414e-3,1.73278562964722382e-2,4.01703733776376682e-3,1.16079351057159271e-2
+first-hllc,64,88,1.00993400861430471e0,4.15117875911666552e-3,9.70899106633377890e-3,2.45456001368755776e-3,7.69019121796564627e-3
+first-hllc,128,176,1.00267207762827937e0,2.23056157472874272e-3,5.19409018049452487e-3,1.37754493692998701e-3,4.52746800307508163e-3
+first-hllc,256,353,1.00146108062119232e0,1.16591152326035057e-3,2.70894593027450449e-3,7.35438168562589601e-4,2.48164525173959032e-3
+first-hllc,512,707,1.00064568150433164e0,5.97292139335183067e-4,1.38695747132614009e-3,3.80603710614954766e-4,1.30259165792923114e-3
+===CSVFILE order_levels_first-rusanov.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+first-rusanov,32,43,1.01913191487565302e0,1.07028626715977605e-2,3.05113545495331769e-2,7.03341457672685810e-3,1.70824962860122477e-2
+first-rusanov,64,87,1.01055479815540772e0,6.58446606735704331e-3,1.92502496290306788e-2,4.91758001825027408e-3,1.37170004048798276e-2
+first-rusanov,128,175,1.00366958633507530e0,3.72138831433719034e-3,1.09253609871990884e-2,3.04412140490995051e-3,9.28779380065816382e-3
+first-rusanov,256,352,1.00219825272346030e0,2.00167354155802264e-3,5.85869719330930037e-3,1.72565270333271958e-3,5.52973214295753718e-3
+first-rusanov,512,706,1.00108589627672973e0,1.04132880431494169e-3,3.03853461672707074e-3,9.23330944443314446e-4,3.03270476170578113e-3
+===CSVFILE order_levels_muscl-mc-hllc.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+muscl-mc-hllc,32,45,1.01727928216442098e0,1.47432548978868472e-3,3.86042184195447115e-3,1.22553466162774122e-3,5.36773456733289408e-3
+muscl-mc-hllc,64,89,1.00571401092508994e0,3.63367000193643948e-4,9.79088970360867316e-4,3.12892942140441236e-4,1.28838044473452221e-3
+muscl-mc-hllc,128,178,1.00552128028846899e0,8.08516576173084160e-5,2.29862061443932654e-4,7.26816261230122469e-5,3.38225910254456820e-4
+muscl-mc-hllc,256,355,1.00251643098910170e0,1.80220148357280995e-5,5.39910485658656560e-5,1.47451434709813758e-5,7.82761037452159574e-5
+muscl-mc-hllc,512,709,1.00109019591298987e0,4.05706464887720359e-6,1.16207022504553157e-5,2.75524366240056960e-6,1.59160379469004790e-5
+===RC 0
+[mac-run] exit=0 host=mini-1 wall=432s

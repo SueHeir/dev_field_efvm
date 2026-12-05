@@ -151,7 +151,218 @@ is bitwise or only to a reduction-order tolerance.
 
 ## 4. Results
 
-<!-- RESULTS -->
+All numbers below were produced on the Mac minis (`aarch64-apple-darwin`, Apple
+M6, release build) through `mac-run`; the host of every job is the first line of
+its log under [`results/log/`](results/log/). The per-level and per-crossing data
+are the CSVs in [`results/`](results/): `sweep.py --verdict` reapplies every band
+to them with no compute (and recomputes the least-squares fit independently of
+the binary, failing on a disagreement), and `sweep.py --plot` regenerates the
+three figures from them alone.
+
+**Headline: 2 of the 4 gated combinations in gate 1 FAIL, the first-order
+contrast in gate 2 FAILs, and MUSCL FAILs gate 3 outright. No band was widened.**
+
+### Gate 1 — MUSCL+HLLC passes everything; both first-order rows fail, and that failure is the result
+
+**Gate 1: L1 density error per level**
+
+| combination | N=32 | N=64 | N=128 | N=256 | N=512 | steps at 512 |
+|---|---|---|---|---|---|---|
+| `first-hllc` | 2.1869e-02 | 1.8088e-02 | 1.3273e-02 | 8.5493e-03 | 4.9652e-03 | 6993 |
+| `first-rusanov` | 2.6903e-02 | 2.4550e-02 | 2.0729e-02 | 1.5674e-02 | 1.0392e-02 | 6886 |
+| `muscl-mc-hllc` | 7.0854e-03 | 1.8945e-03 | 4.1258e-04 | 1.2083e-04 | 3.1958e-05 | 7083 |
+| `muscl-mc-rusanov` | 1.1097e-02 | 3.7078e-03 | 1.1475e-03 | 3.6837e-04 | 1.0889e-04 | 7082 |
+| `muscl-minmod-hllc` | 1.2293e-02 | 5.1587e-03 | 1.6097e-03 | 4.5246e-04 | 1.2846e-04 | 7081 |
+
+**Gate 1: fitted orders (all four metrics)**
+
+| combination | metric | fitted order | lsq residual | monotone | band | verdict |
+|---|---|---|---|---|---|---|
+| `first-hllc` | `rho_l1` | 0.5359 | 0.1001 | true | 0.8..1.25 | **FAIL** |
+| `first-hllc` | `rho_l2` | 0.5191 | 0.1100 | true | 0.8..1.25 | **FAIL** |
+| `first-hllc` | `s_l1` | 0.4143 | 0.0970 | true | 0.8..1.25 | **FAIL** |
+| `first-hllc` | `s_l2` | 0.2309 | 0.1194 | false | 0.8..1.25 | **FAIL** |
+| `first-rusanov` | `rho_l1` | 0.3392 | 0.0899 | true | 0.8..1.25 | **FAIL** |
+| `first-rusanov` | `rho_l2` | 0.3025 | 0.0969 | true | 0.8..1.25 | **FAIL** |
+| `first-rusanov` | `s_l1` | 0.2312 | 0.0765 | true | 0.8..1.25 | **FAIL** |
+| `first-rusanov` | `s_l2` | -0.0682 | 0.1019 | false | 0.8..1.25 | **FAIL** |
+| `muscl-mc-hllc` | `rho_l1` | 1.9556 | 0.0600 | true | 1.7..2.25 | **PASS** |
+| `muscl-mc-hllc` | `rho_l2` | 2.0002 | 0.0336 | true | 1.7..2.25 | **PASS** |
+| `muscl-mc-hllc` | `s_l1` | 2.0781 | 0.0347 | true | 1.7..2.25 | **PASS** |
+| `muscl-mc-hllc` | `s_l2` | 2.1459 | 0.0529 | true | 1.7..2.25 | **PASS** |
+| `muscl-mc-rusanov` | `rho_l1` | 1.6674 | 0.0279 | true | 1.7..2.25 | **FAIL** |
+| `muscl-mc-rusanov` | `rho_l2` | 1.8065 | 0.0858 | true | 1.7..2.25 | **PASS** |
+| `muscl-mc-rusanov` | `s_l1` | 1.9795 | 0.0890 | true | 1.7..2.25 | **PASS** |
+| `muscl-mc-rusanov` | `s_l2` | 1.9844 | 0.1305 | true | 1.7..2.25 | **PASS** |
+| `muscl-minmod-hllc` | `rho_l1` | 1.6672 | 0.1145 | true | — (diagnostic) | **DIAGNOSTIC** |
+| `muscl-minmod-hllc` | `rho_l2` | 1.6861 | 0.0675 | true | — (diagnostic) | **DIAGNOSTIC** |
+| `muscl-minmod-hllc` | `s_l1` | 1.3969 | 0.1357 | true | — (diagnostic) | **DIAGNOSTIC** |
+| `muscl-minmod-hllc` | `s_l2` | 1.3422 | 0.1598 | true | — (diagnostic) | **DIAGNOSTIC** |
+
+**Gate 1: successive-pair orders, L1(rho)**
+
+| combination | 32->64 | 64->128 | 128->256 | 256->512 |
+|---|---|---|---|---|
+| `first-hllc` | 0.27 | 0.45 | 0.63 | 0.78 |
+| `first-rusanov` | 0.13 | 0.24 | 0.40 | 0.59 |
+| `muscl-mc-hllc` | 1.90 | 2.20 | 1.77 | 1.92 |
+| `muscl-mc-rusanov` | 1.58 | 1.69 | 1.64 | 1.76 |
+| `muscl-minmod-hllc` | 1.25 | 1.68 | 1.83 | 1.82 |
+
+**MUSCL + monotonized-central + HLLC: PASS on all four metrics.** Fitted orders
+1.956 (L1 ρ), 2.000 (L2 ρ), 2.078 (L1 s), 2.146 (L2 s), with fit residuals
+0.033–0.091 and successive-pair orders that never leave 1.77–2.31. This is the
+combination the repo should be using on smooth flow, and it is genuinely
+second-order over the whole 16× refinement range.
+
+**MUSCL + monotonized-central + Rusanov: FAIL on one metric of four**, L1(ρ) at
+**1.667** against a lower band edge of 1.70 — a miss of 0.033. Its L2(ρ) (1.807)
+and both entropy orders (1.980, 1.984) pass, and its pair orders sit at
+1.58–1.76 rather than climbing to 2. The reading is that Rusanov's larger
+dissipation is still a visible part of the L1 error at these resolutions, so the
+fitted L1 slope is pulled below the formal order. The band stays where it was
+pre-stated; this is recorded as a FAIL, not as "near enough".
+
+**First-order Godunov: FAIL on all four metrics, for both fluxes** — 0.536 /
+0.519 / 0.414 / 0.231 for HLLC and 0.339 / 0.303 / 0.231 / −0.068 for Rusanov,
+with the entropy L2 norm not even monotone in either case. **This is not a
+wiring bug, and the benchmark says why.**
+
+The L1 norm of the exact vortex's *own* density perturbation over this box is
+**1.7583e-2** (L2 6.7950e-2), computed from the Yee1999 formulas on a 4096²
+quadrature. That is the level at which a density error stops being a
+discretization error and starts meaning "the vortex is gone". After one domain
+crossing the first-order rows sit *on* it: `first-rusanov` is at 1.53× that norm
+at 32² and still at 0.59× at 512²; `first-hllc` at 1.24× and 0.28×. The red
+dash-dot line on the convergence plot is that level. Meanwhile the successive-pair
+order climbs steadily with refinement (0.27 → 0.45 → 0.63 → 0.78 for
+`first-hllc`), which is what a scheme leaving a dissipation-dominated regime
+looks like: the asymptotic range begins somewhere past 512², not inside the
+ladder.
+
+The same ladder at **a tenth of a crossing** — the regime
+`examples/isentropic_vortex` measures, and which reproduces its published fitted
+order of 0.911 — recovers first order, with pair orders climbing to 0.96:
+
+**Gate 1: the same ladder at 0.1 crossings (diagnostic, not gated)**
+
+| combination | order L1(rho) | lsq residual |
+|---|---|---|
+| `first-hllc` | 0.9081 | 0.0264 |
+| `first-rusanov` | 0.8441 | 0.0466 |
+| `muscl-mc-hllc` | 2.1344 | 0.0272 |
+
+So the statement this gate earns is sharper than "the first-order path is
+first-order accurate":
+
+> The first-order path is first-order accurate over a short advection, and is
+> **not** first-order accurate over a full domain crossing on any grid between
+> 32² and 512², because by then its own dissipation has removed most of what
+> refinement was supposed to converge.
+
+For a plume or a bow-shock wake that has to be *carried* any distance, the
+first-order flux is not an option at these resolutions, and refining it is not a
+cheap fix: 16× more cells per side bought `first-rusanov` a factor of 2.6 in L1.
+
+Two further observations, recorded rather than gated:
+
+- **Entropy fails harder than density** in every first-order row, and `s_l2` is
+  not monotone. Entropy is produced at the vortex core and then advected and
+  smeared; it is the first diagnostic to go, and it is the one a
+  shock-layer/wake calculation most needs to trust.
+- **MUSCL + minmod** (diagnostic, never gated) lands at 1.667 / 1.686 / 1.397 /
+  1.342 — below 2, exactly as `cfd_solver`'s own documentation predicts, because
+  minmod zeros the slope at every smooth extremum. A claim that "the MUSCL path
+  is second order" is therefore true only of the monotonized-central limiter,
+  which is why this benchmark gates `MonotonizedCentral` by name and the repo's
+  default (`Minmod`) is not second order on smooth flow.
+
+### Gate 2 — how much vortex survives 50 crossings
+
+**Gate 2: 50-crossing summary**
+
+| combination | N | crossings run | peak \|omega\| kept | core depth kept | lambda_omega / crossing | entropy production |
+|---|---|---|---|---|---|---|
+| `first-hllc` | 64 | 50 | 1.11% | 5.08% | 8.9999e-02 | 1.0501e-02 |
+| `first-hllc` | 128 | 50 | 0.99% | 4.68% | 9.2249e-02 | 1.0486e-02 |
+| `muscl-mc-hllc` | 64 | 50 | 21.99% | 22.21% | 3.0296e-02 | 8.1628e-03 |
+| `muscl-mc-hllc` | 128 | 50 | 78.23% | 72.60% | 4.9099e-03 | 3.7411e-03 |
+
+**This is the quantitative answer to "how much plume or wake can this solver
+carry".** With MUSCL+MC+HLLC at 128² — 12.8 cells per vortex core radius — the
+vortex still has **78% of its peak vorticity and 73% of its core depth after 50
+domain crossings** (500 time units, 5× longer than Yee et al.'s longest run).
+Halve the resolution to 64² and that collapses to 22% and 22%. The first-order
+flux is in a different regime entirely: **1% of its peak vorticity and 5% of its
+core depth survive, and at 128² it is no better than at 64²** — the vortex is
+destroyed within about five crossings either way (visible as the near-vertical
+blue curve in the plot).
+
+That last point is also a recorded **FAIL**: the pre-stated band requires the
+per-crossing decay rate to fall by a factor ≥ 2.5 per mesh doubling, and for
+`first-hllc` the ratio λ_ω(64)/λ_ω(128) is **0.976** — the dissipation is not
+converging at all between those two grids. For `muscl-mc-hllc` the same ratio is
+**6.17**, comfortably inside the band and consistent with a second-order scheme.
+Both numbers are the same saturation story as gate 1, seen through a different
+diagnostic.
+
+**Entropy production is positive at every resolution and falls with refinement**
+(1.050e-2 for first-order at both 64² and 128²; 8.163e-3 → 3.741e-3 for MUSCL
+from 64² to 128²), which is the discrete second law holding and the dissipation
+converging. No run went non-physical: ρ > 0 and p > 0 at every sampled crossing.
+
+A caveat on the vorticity diagnostic: centred differences on the discrete field
+can read a peak |ω| a few per cent *above* its t = 0 value for the first few
+crossings before decaying (visible at 128² in the plot). That is a property of
+the diagnostic and of the initial projection, not a physical spin-up; the entropy
+curve, which has no such freedom, rises monotonically from zero throughout.
+
+### Gate 3 — first-order is rank-invariant to a reduction-order tolerance; **MUSCL is not**
+
+**Gate 3: L1 density error at 128^2 vs rank count**
+
+| combination | np=1 | np=2 | np=4 | np=8 | max rel dev | bitwise | verdict |
+|---|---|---|---|---|---|---|---|
+| `first-hllc` | 2.4585977084e-03 | 2.4585977084e-03 | 2.4585977084e-03 | 2.4585977084e-03 | 5.115e-15 | False | **PASS** |
+| `muscl-mc-hllc` | 8.4542627574e-05 | 4.1084366192e-04 | 5.2920847667e-04 | 6.1854890487e-04 | 6.316e+00 | False | **FAIL** |
+
+`first-hllc` IEEE-754 bit patterns: np=1 `0x3f64240d980c0dba`, np=2 `0x3f64240d980c0d9d`, np=4 `0x3f64240d980c0dbd`, np=8 `0x3f64240d980c0dab`  
+`muscl-mc-hllc` IEEE-754 bit patterns: np=1 `0x3f16298f483e3ec6`, np=2 `0x3f3aecd017798287`, np=4 `0x3f4157528cce8519`, np=8 `0x3f4444c3a89fce2b`
+
+**First-order HLLC: PASS, and explicitly *not* bitwise.** The four rank counts
+agree to a maximum relative deviation of **5.115e-15** — about 20 ULP at this
+magnitude, three orders inside the declared 1e-12 band — but the four IEEE-754
+bit patterns differ, in the last two or three mantissa bits. The cause is the
+reduction and nothing else: the global L1 is a sum of per-rank partial sums,
+floating-point addition is not associative, and the partition sets the summation
+order. The timestep cannot contribute (it comes from an `all_reduce_min_f64`,
+and min is exact and order-independent), and the per-cell updates see
+bit-identical halo data. **So, plainly: rank-count invariant to a
+reduction-order tolerance, not bitwise.** A bitwise claim would need a
+deterministic (fixed-order or compensated) reduction, which `grass_mpi` does not
+offer.
+
+**MUSCL + monotonized-central: FAIL, by a factor of 7.3, and this is a property
+of the shipped scheme rather than of this benchmark.**
+`cfd_solver::muscl_flux_system` reconstructs a face's far side only when
+`mesh.is_local_cell(f.other)` holds, and `compute_slopes_system` zeroes the
+slopes of every non-local cell. A face on a rank-partition seam therefore gets a
+MUSCL-reconstructed left state and a *cell-average* right state: it is
+first-order there, and one-sidedly so. More ranks means more seam, and the error
+grows monotonically with rank count — 8.454e-5 serial, then 4.108e-4, 5.292e-4,
+6.185e-4 at np = 2, 4, 8. (The growth is sub-linear in the number of seams,
+because only the seams the vortex actually crosses contribute.)
+
+`cfd_solver` documents this degradation qualitatively, on `MusclSlopes`. What
+this gate adds is its **size** on a problem whose answer is known: at 128² on 8
+ranks the MUSCL path's density error is **7.3× its own serial value**, which has
+given back about a quarter of the distance to the first-order error. A
+production MUSCL run on many ranks is therefore not getting the second-order
+accuracy gate 1 measured — and no existing gate in this repo would have noticed.
+
+The fix is out of scope here and is not attempted: it needs slopes for the first
+halo layer, which means either exchanging slopes or computing them on the
+two-deep halo that `ng = 2` already allocates. A follow-up goal is proposed.
 
 ---
 

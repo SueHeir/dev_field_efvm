@@ -261,6 +261,23 @@ def lsq_order(ns: list[int], errs: list[float]) -> tuple[float, float]:
     return -slope, math.sqrt(ss / m)
 
 
+# Filename marker for the ungated 0.1-crossing diagnostic ladder. Those files
+# hold the SAME combinations as the gated ones, so every reader of the gated
+# data must exclude them or it will silently judge one ladder with the other's
+# fit.
+SHORT_TAG = "-short"
+
+
+def load_levels(short: bool = False) -> dict[str, dict[int, dict]]:
+    out: dict[str, dict[int, dict]] = {}
+    for p in sorted(RESULTS.glob("order_levels_*.csv")):
+        if (SHORT_TAG in p.name) != short:
+            continue
+        for r in read_csv(p):
+            out.setdefault(r["combo"], {})[int(r["n"])] = r
+    return out
+
+
 def verdict() -> int:
     cfg = read_toml(HERE / "config.toml")
     fails: list[str] = []
@@ -268,11 +285,10 @@ def verdict() -> int:
     print("── Gate 1: observed order of accuracy ──")
     print(f"  {'combo':<18} {'metric':<8} {'order':>8} {'lsq_resid':>10} "
           f"{'band':<13} {'pair orders (coarse->fine)':<34} status")
-    levels: dict[str, dict[int, dict]] = {}
-    for p in sorted(RESULTS.glob("order_levels_*.csv")):
-        for r in read_csv(p):
-            levels.setdefault(r["combo"], {})[int(r["n"])] = r
+    levels = load_levels()
     for p in sorted(RESULTS.glob("order_fit_*.csv")):
+        if SHORT_TAG in p.name:
+            continue
         for r in read_csv(p):
             combo, metric = r["combo"], r["metric"]
             lv = levels.get(combo, {})
@@ -296,6 +312,26 @@ def verdict() -> int:
                   f"{float(r['lsq_resid']):>10.4f} {r['band'] or '-':<13} {pair:<34} {status}")
             if status == "FAIL":
                 fails.append(f"gate1 {combo} {metric}")
+
+    short = load_levels(short=True)
+    if short:
+        print("\n  diagnostic, NOT gated: the same ladder at 0.1 crossings")
+        for p in sorted(RESULTS.glob("order_fit_*.csv")):
+            if SHORT_TAG not in p.name:
+                continue
+            for r in read_csv(p):
+                lv = short.get(r["combo"], {})
+                ns = sorted(lv)
+                pair = ""
+                if len(ns) > 1:
+                    import math
+                    pair = " ".join(
+                        f"{math.log2(float(lv[a][r['metric']]) / float(lv[b][r['metric']])):.2f}"
+                        for a, b in zip(ns, ns[1:])
+                    )
+                print(f"  {r['combo']:<18} {r['metric']:<8} {float(r['order']):>8.4f} "
+                      f"{float(r['lsq_resid']):>10.4f} {'(0.1 crossing)':<13} {pair:<34} "
+                      f"{r['status']}")
 
     print("\n── Gate 2: long-time dissipation ──")
     print(f"  {'combo':<18} {'N':>5} {'crossings':>10} {'lambda_w/cross':>15} "
@@ -402,10 +438,7 @@ def plot() -> int:
     cfg = read_toml(HERE / "config.toml")
 
     # (1) Convergence: L1(rho) and L1(s) vs N, with h and h^2 guides.
-    levels: dict[str, dict[int, dict]] = {}
-    for p in sorted(RESULTS.glob("order_levels_*.csv")):
-        for r in read_csv(p):
-            levels.setdefault(r["combo"], {})[int(r["n"])] = r
+    levels = load_levels()
     if levels:
         sig = signal_norms(cfg)
         print(f"  exact-vortex signal norms (saturation level): "
@@ -429,9 +462,16 @@ def plot() -> int:
             ax.set_xlabel("cells per side $N$")
             ax.set_ylabel(label)
             ax.grid(True, which="both", alpha=0.3)
+            # Label the rungs themselves; the default log decades put
+            # "3 x 10^1 4 x 10^1" on top of each other on a 32..512 range.
+            all_ns = sorted({n for lv in levels.values() for n in lv})
+            ax.set_xticks(all_ns)
+            ax.set_xticklabels([str(n) for n in all_ns])
+            ax.minorticks_off()
         axes[0].set_title("Gate 1: density error, one domain crossing")
         axes[1].set_title("Gate 1: entropy error (exact value is 0)")
-        axes[1].legend(fontsize=7, ncol=2)
+        axes[0].legend(fontsize=7, ncol=2, loc="lower left")
+        axes[1].legend(fontsize=7, ncol=2, loc="lower left")
         fig.savefig(PLOTS / "order_convergence.png", dpi=130)
         plt.close(fig)
         print(f"wrote {PLOTS / 'order_convergence.png'}")

@@ -8,3 +8,27 @@ HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
    muscl-mc-rusanov   N=64   steps=878     t=10.002838  L1(rho)=3.707826e-3 L2(rho)=7.374432e-3 L1(s)=1.829364e-3 L2(s)=6.156721e-3  [1.8s]
    muscl-mc-rusanov   N=128  steps=1768    t=10.003804  L1(rho)=1.147534e-3 L2(rho)=1.873752e-3 L1(s)=4.726580e-4 L2(s)=1.430129e-3  [20.3s]
    muscl-mc-rusanov   N=256  steps=3541    t=10.002354  L1(rho)=3.683726e-4 L2(rho)=5.619487e-4 L1(s)=1.201676e-4 L2(s)=3.591273e-4  [201.1s]
+   muscl-mc-rusanov   N=512  steps=7082    t=10.000257  L1(rho)=1.088892e-4 L2(rho)=1.924935e-4 L1(s)=2.509182e-5 L2(s)=7.418271e-5  [1583.3s]
+   muscl-mc-rusanov   rho_l1  order= 1.6674  lsq_resid=0.0279  monotone=true  band=[1.7,2.25]  FAIL
+   muscl-mc-rusanov   rho_l2  order= 1.8065  lsq_resid=0.0858  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-rusanov   s_l1    order= 1.9795  lsq_resid=0.0890  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-rusanov   s_l2    order= 1.9844  lsq_resid=0.1305  monotone=true  band=[1.7,2.25]  PASS
+wrote /tmp/vx-g1-musclmcrus/order_levels_muscl-mc-rusanov.csv
+wrote /tmp/vx-g1-musclmcrus/order_fit_muscl-mc-rusanov.csv
+
+order: FAIL / INCOMPLETE
+===CSVFILE order_fit_muscl-mc-rusanov.csv
+combo,metric,order,lsq_resid,monotone,band,status
+muscl-mc-rusanov,rho_l1,1.66736110860617592e0,2.78589395720134116e-2,true,[1.7,2.25],FAIL
+muscl-mc-rusanov,rho_l2,1.80649266393835495e0,8.58149686850259164e-2,true,[1.7,2.25],PASS
+muscl-mc-rusanov,s_l1,1.97950446245204925e0,8.90122022038603855e-2,true,[1.7,2.25],PASS
+muscl-mc-rusanov,s_l2,1.98439139829354461e0,1.30549212221909683e-1,true,[1.7,2.25],PASS
+===CSVFILE order_levels_muscl-mc-rusanov.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+muscl-mc-rusanov,32,430,1.00025554446109322e1,1.10967856071177567e-2,2.78254718879180456e-2,6.13376244538493473e-3,1.73803611680146686e-2
+muscl-mc-rusanov,64,878,1.00028378612463111e1,3.70782633709667827e-3,7.37443243701159552e-3,1.82936426627751587e-3,6.15672106330296572e-3
+muscl-mc-rusanov,128,1768,1.00038037291800173e1,1.14753409233411536e-3,1.87375204191301756e-3,4.72658029728127390e-4,1.43012905148722684e-3
+muscl-mc-rusanov,256,3541,1.00023541386925725e1,3.68372623876505960e-4,5.61948724180223215e-4,1.20167617204240004e-4,3.59127253193897481e-4
+muscl-mc-rusanov,512,7082,1.00002567441779764e1,1.08889167552438606e-4,1.92493513690667113e-4,2.50918235236877983e-5,7.41827081521734456e-5
+===RC 1
+[mac-run] exit=1 host=mini-1 wall=1807s

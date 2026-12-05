@@ -1,0 +1,5 @@
+combo,metric,order,lsq_resid,monotone,band,status
+muscl-minmod-hllc,rho_l1,1.66718782745665783e0,1.14481345677299923e-1,true,,DIAGNOSTIC
+muscl-minmod-hllc,rho_l2,1.68612639371653472e0,6.75202907426226823e-2,true,,DIAGNOSTIC
+muscl-minmod-hllc,s_l1,1.39685686842068391e0,1.35672636456782153e-1,true,,DIAGNOSTIC
+muscl-minmod-hllc,s_l2,1.34215233872927220e0,1.59848268028773832e-1,true,,DIAGNOSTIC

@@ -8,3 +8,27 @@ HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
    first-hllc         N=64   steps=831     t=10.009426  L1(rho)=1.808836e-2 L2(rho)=4.500328e-2 L1(s)=8.330633e-3 L2(s)=1.800382e-2  [2.0s]
    first-hllc         N=128  steps=1701    t=10.002836  L1(rho)=1.327258e-2 L2(rho)=3.366937e-2 L1(s)=6.671362e-3 L2(s)=1.669476e-2  [18.9s]
    first-hllc         N=256  steps=3460    t=10.000894  L1(rho)=8.549273e-3 L2(rho)=2.177158e-2 L1(s)=4.725766e-3 L2(s)=1.332354e-2  [145.2s]
+   first-hllc         N=512  steps=6993    t=10.000428  L1(rho)=4.965188e-3 L2(rho)=1.258121e-2 L1(s)=2.969035e-3 L2(s)=9.056578e-3  [1124.0s]
+   first-hllc         rho_l1  order= 0.5359  lsq_resid=0.1001  monotone=true  band=[0.8,1.25]  FAIL
+   first-hllc         rho_l2  order= 0.5191  lsq_resid=0.1100  monotone=true  band=[0.8,1.25]  FAIL
+   first-hllc         s_l1    order= 0.4143  lsq_resid=0.0970  monotone=true  band=[0.8,1.25]  FAIL
+   first-hllc         s_l2    order= 0.2309  lsq_resid=0.1194  monotone=false  band=[0.8,1.25]  FAIL
+wrote /tmp/vx-g1-firsthllc/order_levels_first-hllc.csv
+wrote /tmp/vx-g1-firsthllc/order_fit_first-hllc.csv
+
+order: FAIL / INCOMPLETE
+===CSVFILE order_fit_first-hllc.csv
+combo,metric,order,lsq_resid,monotone,band,status
+first-hllc,rho_l1,5.35912756270242818e-1,1.00142727966585368e-1,true,[0.8,1.25],FAIL
+first-hllc,rho_l2,5.19092994896083626e-1,1.09988854822350018e-1,true,[0.8,1.25],FAIL
+first-hllc,s_l1,4.14251997872540079e-1,9.70005717715560767e-2,true,[0.8,1.25],FAIL
+first-hllc,s_l2,2.30885118249320453e-1,1.19364672936459942e-1,false,[0.8,1.25],FAIL
+===CSVFILE order_levels_first-hllc.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+first-hllc,32,404,1.00046461860053046e1,2.18690426192680275e-2,5.28880933381698781e-2,9.39774882989378828e-3,1.73423669044300635e-2
+first-hllc,64,831,1.00094258331579855e1,1.80883579436452377e-2,4.50032814752863858e-2,8.33063284041605026e-3,1.80038178942450583e-2
+first-hllc,128,1701,1.00028359740572164e1,1.32725767686554409e-2,3.36693712528024283e-2,6.67136244049844427e-3,1.66947564225669760e-2
+first-hllc,256,3460,1.00008936233053056e1,8.54927301249639761e-3,2.17715764226726373e-2,4.72576587346323820e-3,1.33235409077600443e-2
+first-hllc,512,6993,1.00004277152096464e1,4.96518776095872423e-3,1.25812054236911636e-2,2.96903518389048885e-3,9.05657765525968994e-3
+===RC 1
+[mac-run] exit=1 host=mini-1 wall=1291s

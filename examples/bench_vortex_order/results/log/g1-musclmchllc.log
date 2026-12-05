@@ -7,3 +7,28 @@ HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
    muscl-mc-hllc      N=32   steps=436     t=10.019223  L1(rho)=7.085370e-3 L2(rho)=1.532583e-2 L1(s)=4.053542e-3 L2(s)=1.391290e-2  [0.3s]
    muscl-mc-hllc      N=64   steps=882     t=10.006803  L1(rho)=1.894507e-3 L2(rho)=3.847457e-3 L1(s)=1.063334e-3 L2(s)=3.681351e-3  [3.0s]
    muscl-mc-hllc      N=128  steps=1769    t=10.002588  L1(rho)=4.125836e-4 L2(rho)=8.896320e-4 L1(s)=2.433485e-4 L2(s)=7.399805e-4  [28.0s]
+   muscl-mc-hllc      N=256  steps=3541    t=10.001905  L1(rho)=1.208306e-4 L2(rho)=2.311008e-4 L1(s)=5.615145e-5 L2(s)=1.668079e-4  [244.8s]
+   muscl-mc-hllc      N=512  steps=7083    t=10.001400  L1(rho)=3.195786e-5 L2(rho)=6.103432e-5 L1(s)=1.314065e-5 L2(s)=3.849192e-5  [1875.0s]
+   muscl-mc-hllc      rho_l1  order= 1.9556  lsq_resid=0.0600  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-hllc      rho_l2  order= 2.0002  lsq_resid=0.0336  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-hllc      s_l1    order= 2.0781  lsq_resid=0.0347  monotone=true  band=[1.7,2.25]  PASS
+   muscl-mc-hllc      s_l2    order= 2.1459  lsq_resid=0.0529  monotone=true  band=[1.7,2.25]  PASS
+wrote /tmp/vx-g1-musclmchllc/order_levels_muscl-mc-hllc.csv
+wrote /tmp/vx-g1-musclmchllc/order_fit_muscl-mc-hllc.csv
+
+order: PASS
+===CSVFILE order_fit_muscl-mc-hllc.csv
+combo,metric,order,lsq_resid,monotone,band,status
+muscl-mc-hllc,rho_l1,1.95558211634702928e0,6.00109261813078776e-2,true,[1.7,2.25],PASS
+muscl-mc-hllc,rho_l2,2.00015674677924693e0,3.35785031436140538e-2,true,[1.7,2.25],PASS
+muscl-mc-hllc,s_l1,2.07811337465880763e0,3.46500873526198669e-2,true,[1.7,2.25],PASS
+muscl-mc-hllc,s_l2,2.14592794446441593e0,5.29252217902989042e-2,true,[1.7,2.25],PASS
+===CSVFILE order_levels_muscl-mc-hllc.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+muscl-mc-hllc,32,436,1.00192233566373208e1,7.08537025250364876e-3,1.53258252540710866e-2,4.05354248674940493e-3,1.39129016934127145e-2
+muscl-mc-hllc,64,882,1.00068029321051100e1,1.89450651816143716e-3,3.84745659083687332e-3,1.06333430347164081e-3,3.68135144428781251e-3
+muscl-mc-hllc,128,1769,1.00025882069860099e1,4.12583623267867333e-4,8.89632034329747713e-4,2.43348481210311021e-4,7.39980528508031609e-4
+muscl-mc-hllc,256,3541,1.00019049770095201e1,1.20830630008447829e-4,2.31100846755940274e-4,5.61514546933789685e-5,1.66807935032825490e-4
+muscl-mc-hllc,512,7083,1.00014002509850695e1,3.19578608611235013e-5,6.10343159135463861e-5,1.31406496030269344e-5,3.84919226357060095e-5
+===RC 0
+[mac-run] exit=0 host=mini-1 wall=2151s
