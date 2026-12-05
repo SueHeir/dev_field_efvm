@@ -894,12 +894,13 @@ fn main() {
         // Exactly z-invariant.
         .with_axis(2, SlipWall);
 
-    let solver_cfg = SolverConfig {
-        cfl: num.cfl,
-        fixed_dt: None,
-        viscous: true,
-        muscl: num.muscl,
-    };
+    // No `muscl` field: `SolverConfig::muscl` was deleted on `main`
+    // (cfd-efvm-muscl-config-flag-and-clippy-retry) because nothing ever read it,
+    // and `SolverConfig` now carries `deny_unknown_fields`. Spatial order here is
+    // the plugin choice — `FastFluxPlugin` below — and the `[solver] muscl` key in
+    // this bench's own `config.toml` is still parsed into `num.muscl` purely so the
+    // assertion above can refuse `muscl = true` loudly instead of ignoring it.
+    let solver_cfg = SolverConfig { cfl: num.cfl, fixed_dt: None, viscous: true };
     let integrator = match num.integrator.as_str() {
         "euler" => IntegratorPlugin::euler(),
         "rk3" => IntegratorPlugin::rk3(),
