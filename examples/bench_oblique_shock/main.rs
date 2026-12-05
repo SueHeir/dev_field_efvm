@@ -48,21 +48,27 @@
 //! * **p₂/p₁, ρ₂/ρ₁, M₂** — area-averaged over a sampling box that lies between
 //!   the wall and the (fitted) shock, clear of the leading edge and the outflow.
 //!
-//! ## Run strategy
+//! ## Run strategy: one case, one grid, one fixed step budget
 //!
-//! One process = one case. Steady state is detected from the **density residual
-//! dropping by a stated factor** below its first-step value, with a hard
-//! per-case wall-clock cap and a flow-through-time cap as backstops; the stop
-//! reason is recorded in the result. Each case writes its own JSON file the
-//! moment it finishes, so a sweep that is cut short still leaves every completed
-//! case on disk.
+//! This binary runs **exactly one** case and writes **one** JSON result, the
+//! moment the march ends and before any plotting or analysis. There is no case
+//! table, no matrix, no grid ladder and no search of any kind.
+//!
+//! The run stops on a **fixed RK3 step count** (`--steps`) and on nothing else.
+//! The density residual is computed every step, printed, tracked for its
+//! minimum, and published in full in the JSON — but it never enters the stop
+//! decision. See the `steps` field on [`Case`] for why.
+//!
+//! If the budget does not steady the shock, the residual history, the measured
+//! β drift over the last quarter of the run, and "not converged in N steps" are
+//! the result. That is a publishable finding, not a failed run.
 //!
 //! ```text
 //! cargo run --release --bin bench_oblique_shock -- \
-//!     --label grid_n256 --mach 3 --theta-deg 20 --nx 256 \
+//!     --label onepoint_m3_t20_n64 --mach 3 --theta-deg 20 --nx 64 --steps 8000 \
 //!     --out examples/bench_oblique_shock/results
 //! ```
-
+//!
 mod oblique;
 
 use std::time::Instant;
@@ -84,28 +90,33 @@ const LX: f64 = 1.0;
 
 struct Case {
     label: String,
-    kind: String,
     mach: f64,
     theta_deg: f64,
     nx: usize,
     cfl: f64,
-    /// Stop when the density residual has fallen to this fraction of its
-    /// first-full-step value.
-    resid_drop: f64,
-    /// Hard per-case wall-clock cap, seconds. A *safety net* only: it is
-    /// host-load dependent, so it must never be the cap that normally fires.
-    max_secs: f64,
-    /// Hard deterministic cap in domain flow-through times (Lx / u₁).
-    max_ft: f64,
-    /// Hard deterministic cap in RK3 steps. Whichever of this and `max_ft`
-    /// fires first is the cap; both are reproducible on any host.
-    max_steps: u64,
-    min_steps: u64,
+    /// **The one and only stopping rule: a fixed number of RK3 steps.**
+    ///
+    /// This is a deliberate narrowing against the three previous attempts at
+    /// this gate, all of which stopped on a residual target (and, at the finer
+    /// levels, on a wall-clock backstop). Both are rejected here:
+    ///
+    /// * a residual target turns "how long does this run" into a search whose
+    ///   answer depends on whether the residual ever gets there — and on this
+    ///   problem, measured by the third attempt, it mostly does not;
+    /// * a wall-clock cap is host-load dependent, so the result is not
+    ///   reproducible.
+    ///
+    /// A fixed step count is reproducible on any host and costs the same every
+    /// time. The residual is still measured and published every step — it is a
+    /// *reported diagnostic*, never an input to the stop decision. If the budget
+    /// is not enough to steady the shock, that is the finding, not a reason to
+    /// extend the budget.
+    steps: u64,
     /// Re-measure β from the live field every this many RK3 steps (0 = off).
-    /// Diagnostic only — it never influences the stop decision. This is how the
-    /// caps for every other case were *sized*: by watching when the measured
-    /// angle stops moving, rather than by assuming the residual criterion
-    /// would fire.
+    /// Diagnostic only — it never influences the stop decision. This is the
+    /// instrument for the goal's "measured β drift": it answers whether the
+    /// gated quantity had stopped moving when the fixed budget ran out, which a
+    /// residual norm over the whole field only indirectly implies.
     beta_every: u64,
     out_dir: String,
     dump_field: bool,
@@ -114,18 +125,13 @@ struct Case {
 impl Case {
     fn from_args() -> Self {
         let mut c = Case {
-            label: "case".into(),
-            kind: "unspecified".into(),
+            label: "onepoint_m3_t20_n64".into(),
             mach: 3.0,
             theta_deg: 20.0,
-            nx: 128,
+            nx: 64,
             cfl: 0.4,
-            resid_drop: 1.0e-4,
-            max_secs: 1500.0,
-            max_ft: 12.0,
-            max_steps: 200_000,
-            min_steps: 200,
-            beta_every: 0,
+            steps: 8000,
+            beta_every: 250,
             out_dir: "examples/bench_oblique_shock/results".into(),
             dump_field: false,
         };
@@ -145,10 +151,6 @@ impl Case {
                     c.label = next(i);
                     i += 2;
                 }
-                "--kind" => {
-                    c.kind = next(i);
-                    i += 2;
-                }
                 "--mach" => {
                     c.mach = num(i);
                     i += 2;
@@ -165,24 +167,8 @@ impl Case {
                     c.cfl = num(i);
                     i += 2;
                 }
-                "--resid-drop" => {
-                    c.resid_drop = num(i);
-                    i += 2;
-                }
-                "--max-secs" => {
-                    c.max_secs = num(i);
-                    i += 2;
-                }
-                "--max-ft" => {
-                    c.max_ft = num(i);
-                    i += 2;
-                }
-                "--max-steps" => {
-                    c.max_steps = num(i) as u64;
-                    i += 2;
-                }
-                "--min-steps" => {
-                    c.min_steps = num(i) as u64;
+                "--steps" => {
+                    c.steps = num(i) as u64;
                     i += 2;
                 }
                 "--beta-every" => {
@@ -389,9 +375,8 @@ fn main() {
         .with_axis(2, SlipWall);
 
     println!(
-        "bench_oblique_shock  label={}  kind={}  M={}  theta={} deg  nx={} ny={}  ({} cells)",
+        "bench_oblique_shock  label={}  M={}  theta={} deg  nx={} ny={}  ({} cells)",
         case.label,
-        case.kind,
         case.mach,
         case.theta_deg,
         case.nx,
@@ -535,27 +520,16 @@ fn main() {
             );
         }
 
+        // A non-physical state is a bug, not a result: stop and fail loudly.
         if nonphysical {
             stop_reason = "nonphysical";
             break;
         }
-        if step >= case.min_steps && rel <= case.resid_drop {
-            stop_reason = "residual_converged";
-            break;
-        }
-        if step >= case.max_steps {
-            stop_reason = "max_steps_cap";
-            break;
-        }
-        if time >= case.max_ft * t_ft {
-            stop_reason = "max_flow_through";
-            break;
-        }
-        // Checked last, and deliberately: a wall-clock stop is not reproducible,
-        // so if it ever fires the case must be re-run with a bigger budget
-        // rather than reported. `sweep.py` treats it as a FAIL.
-        if t_start.elapsed().as_secs_f64() >= case.max_secs {
-            stop_reason = "wall_clock_cap";
+        // THE ONLY STOPPING RULE. No residual target, no flow-through cap, no
+        // wall-clock backstop. `rel` above is recorded, printed and published,
+        // and deliberately does not appear in this condition.
+        if step >= case.steps {
+            stop_reason = "fixed_step_budget";
             break;
         }
     }
@@ -573,10 +547,33 @@ fn main() {
         resid / resid0
     );
     println!(
-        "  residual floor: min resid/resid0 = {resid_min:.3e} at step {resid_min_step}; \
-         target {:.1e} {}",
-        case.resid_drop,
-        if stop_reason == "residual_converged" { "REACHED" } else { "NOT reached" }
+        "  residual floor: min resid/resid0 = {resid_min:.3e} at step {resid_min_step} \
+         (reported, not a stopping criterion)"
+    );
+
+    // ── β drift over the last quarter of the budget ──────────────────────────
+    //
+    // The headline answer to "did the fixed budget steady the shock". β is
+    // re-measured from the live field every `--beta-every` steps; the full range
+    // of those samples over the final quarter of the run is how much the
+    // measured quantity was still moving when the budget ran out. The residual
+    // is a proxy for steadiness of the whole field; this is the steadiness of
+    // the number actually being gated, which is the one that matters.
+    let beta_drift_last_quarter = {
+        let cut = (final_step as f64 * 0.75) as u64;
+        let tail: Vec<f64> =
+            beta_history.iter().filter(|(st, _, _)| *st >= cut).map(|(_, _, b)| *b).collect();
+        if tail.len() < 2 {
+            f64::NAN
+        } else {
+            tail.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
+                - tail.iter().cloned().fold(f64::INFINITY, f64::min)
+        }
+    };
+    println!(
+        "  beta drift over the last quarter of the budget: {:.2e} deg from {} samples",
+        beta_drift_last_quarter,
+        beta_history.len()
     );
 
     // ── measure beta from the density gradient ───────────────────────────────
@@ -729,8 +726,7 @@ fn main() {
     let json = format!(
         r#"{{
   "label": "{label}",
-  "kind": "{kind}",
-  "schema": "bench_oblique_shock/1",
+  "schema": "bench_oblique_shock/2",
   "host": "{host}",
   "arch": "{arch}",
   "scheme": "HLLC + MUSCL(minmod) + TVD-RK3, inviscid",
@@ -745,15 +741,15 @@ fn main() {
   "lx": {lx},
   "ly": {ly},
   "cfl": {cfl},
-  "resid_drop_target": {rd},
-  "max_secs": {maxs},
+  "steps_budget": {budget},
   "exact": {{
     "beta_deg": {ebeta},
     "mn1": {emn1},
     "p2_over_p1": {ep},
     "rho2_over_rho1": {erho},
     "t2_over_t1": {et},
-    "m2": {em2}
+    "m2": {em2},
+    "m2_rotation_route": {em2r}
   }},
   "measured": {{
     "beta_deg": {mbeta},
@@ -781,15 +777,15 @@ fn main() {
   "run": {{
     "stop_reason": "{stop}",
     "steps": {steps},
+    "steps_budget": {budget},
     "sim_time": {stime},
     "flow_throughs": {sft},
     "resid_over_resid0": {srel},
     "resid_min_over_resid0": {srmin},
     "resid_min_step": {srminstep},
-    "resid_drop_reached": {sreached},
     "resid0": {sr0},
-    "max_steps_cap": {smaxsteps},
-    "max_ft_cap": {smaxft},
+    "beta_drift_deg_last_quarter": {bdrift},
+    "beta_samples": {bnsamp},
     "wall_secs": {swall}
   }},
   "shock_points": [{pts}],
@@ -798,7 +794,6 @@ fn main() {
 }}
 "#,
         label = case.label,
-        kind = case.kind,
         host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
         arch = std::env::consts::ARCH,
         mach = json_num(case.mach),
@@ -812,14 +807,14 @@ fn main() {
         lx = json_num(LX),
         ly = json_num(ly),
         cfl = json_num(case.cfl),
-        rd = json_num(case.resid_drop),
-        maxs = json_num(case.max_secs),
+        budget = case.steps,
         ebeta = json_num(exact.beta.to_degrees()),
         emn1 = json_num(exact.mn1),
         ep = json_num(exact.p2_over_p1),
         erho = json_num(exact.rho2_over_rho1),
         et = json_num(exact.t2_over_t1),
         em2 = json_num(exact.m2),
+        em2r = json_num(exact.m2_rotation_route),
         mbeta = json_num(beta_meas),
         mp = json_num(p_ratio),
         mrho = json_num(rho_ratio),
@@ -854,10 +849,9 @@ fn main() {
         srel = json_num(resid / resid0),
         srmin = json_num(resid_min),
         srminstep = resid_min_step,
-        sreached = if stop_reason == "residual_converged" { "true" } else { "false" },
         sr0 = json_num(resid0),
-        smaxsteps = case.max_steps,
-        smaxft = json_num(case.max_ft),
+        bdrift = json_num(beta_drift_last_quarter),
+        bnsamp = beta_history.len(),
         swall = json_num(wall_secs),
         pts = shock_pts.join(","),
         bhist = beta_history

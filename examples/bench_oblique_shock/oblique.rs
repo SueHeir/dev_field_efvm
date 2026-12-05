@@ -1,41 +1,70 @@
 //! Exact oblique-shock relations for a calorically-perfect ideal gas.
 //!
-//! # Provenance of these relations — read this before trusting the citation
+//! # Provenance: every relation here is Anderson2006, by equation number
 //!
-//! The goal for this benchmark asked for every relation to be taken from
-//! Anderson, *Hypersonic and High-Temperature Gas Dynamics*, 2nd ed., AIAA,
-//! 2006 (DOI 10.2514/4.861956 — `Anderson2006` in the fleet bibliography)
-//! **by equation number**. That could not be done, and the honest thing is to
-//! say so here rather than print a plausible-looking equation number:
+//! Source: J. D. Anderson, Jr., *Hypersonic and High-Temperature Gas Dynamics*,
+//! **2nd ed.**, AIAA Education Series, **2006**, DOI `10.2514/4.861956`
+//! (`Anderson2006` in the fleet bibliography; local copy
+//! `cfd_literature/nas_pdfs/scidb_10.2514_4.861956.pdf`, text layer in
+//! `nas_txt/`). All equation numbers below are from **§2.2, "Hypersonic Shock
+//! Relations"**, pp. 36–41 of that edition, read from that copy.
 //!
-//! * `https://arc.aiaa.org/doi/book/10.2514/4.861956` answers **HTTP 403**; the
-//!   book is paywalled and no copy exists on this machine.
-//! * The obvious open-access fallback, NACA Report 1135 (*Equations, Tables, and
-//!   Charts for Compressible Flow*, Ames Research Staff, 1953, NTRS
-//!   19930091059), downloads as a **scanned image PDF with no text layer**, and
-//!   there is no OCR on this box, so its printed equation numbers could not be
-//!   read either.
+//! | quantity | Anderson2006, 2nd ed. | form used here |
+//! |---|---|---|
+//! | θ–β–M | **Eq. (2.16)** | `tan θ = 2 cot β (M₁² sin²β − 1) / (M₁²(γ + cos 2β) + 2)` |
+//! | p₂/p₁ | **Eq. (2.1)** | `1 + 2γ/(γ+1) (M₁² sin²β − 1)` |
+//! | ρ₂/ρ₁ | **Eq. (2.3)** | `(γ+1)M₁² sin²β / ((γ−1)M₁² sin²β + 2)` |
+//! | T₂/T₁ | unnumbered line in the **Eq. (2.5)** group | `(p₂/p₁)/(ρ₂/ρ₁)`, from `p = ρRT` |
+//! | u₂/V₁ | **Eq. (2.6)** | `1 − 2(M₁² sin²β − 1)/((γ+1)M₁²)` |
+//! | v₂/V₁ | **Eq. (2.8)** | `2(M₁² sin²β − 1) cot β / ((γ+1)M₁²)` |
 //!
-//! So the citation below names the relations and where they are standard, but
-//! **no equation number is asserted from memory**. In place of a quoted equation
-//! number, the implementation is held to something stronger and fully local:
+//! Nothing was taken from `benchmarks.csv`, from a chart, or from memory.
+//!
+//! ## Two things the reader should know about that reading
+//!
+//! **1. M₂ is not given an equation number in Anderson2006 §2.2.** The section
+//! stops at the velocity components. So `m2` here is *composed* from equations
+//! that are numbered: with u₂, v₂ from Eqs. (2.6) and (2.8) and T₂/T₁ from the
+//! Eq. (2.5) group,
+//!
+//! ```text
+//!   M₂ = V₂/a₂ = M₁ √((u₂/V₁)² + (v₂/V₁)²) / √(T₂/T₁)
+//! ```
+//!
+//! because V₁ = M₁√(γRT₁) and a₂/a₁ = √(T₂/T₁). That is implemented as
+//! [`m2_from_velocity_components`]. The classical route — normal-shock M_{n,2}
+//! rotated out through (β − θ) — is also implemented, and
+//! `tests::the_two_m2_routes_agree` requires the two to agree to 1e-12 over a
+//! grid of (M, θ). They are two different compositions of the same physics, so
+//! that agreement catches a transcription slip in either.
+//!
+//! **2. Eq. (2.8) is `cot β`, and the extracted text layer says `cos β`.** The
+//! PDF's text layer renders it as `cos b`; that is an extraction artifact, and
+//! the book itself is `cot β`. Two independent checks fix this, so no judgement
+//! call is being hidden:
+//!
+//! * Anderson's own Eq. (2.9) approximates Eq. (2.8) in the large-M₁ limit as
+//!   `2(M₁² sin²β) cot β / ((γ+1)M₁²) = 2 sin β cos β/(γ+1)`. That identity only
+//!   holds if the factor in Eq. (2.8) is `cot β`; with `cos β` it is false.
+//! * By definition of the deflection angle, v₂/u₂ must equal `tan θ` exactly.
+//!   With `cot β` it does, to 1e-16; with `cos β` it gives 0.2229 against
+//!   `tan 20° = 0.3640`. `tests::eq_2_8_uses_cot_not_cos` asserts both halves.
+//!
+//! ## And one check that does not depend on the book at all
+//!
 //! `tests::matches_an_independent_numerical_jump_solution` re-solves the same
 //! oblique shock from the **raw conservation laws** — mass, shock-normal
 //! momentum, tangential-velocity invariance and energy, by damped Newton on a
 //! numerical Jacobian — using none of the closed-form algebra in this file, and
-//! requires agreement to 1e-10. A transcription error in any closed form fails
-//! that test. See the README's "Provenance" section.
-//!
-//! The relations themselves are the standard oblique-shock relations for a
-//! calorically-perfect ideal gas, given in every compressible-flow text
-//! including Anderson2006 and Anderson, *Modern Compressible Flow*, 3rd ed.
-//! (2003), §4.3.
+//! requires agreement to 1e-10. A correctly *copied* equation from the wrong
+//! place still fails that test, which a quoted equation number cannot catch.
 //!
 //! Nothing in here is fitted or tuned: every number the benchmark compares
 //! against is produced by these closed forms, which is what makes the evidence
 //! tier **Analytical**.
 
-/// θ(β) for a given upstream Mach number — the θ–β–M relation:
+/// θ(β) for a given upstream Mach number — the θ–β–M relation,
+/// **Anderson2006 2nd ed. Eq. (2.16)**:
 ///
 /// ```text
 /// tan θ = 2 cot β (M₁² sin²β − 1) / (M₁² (γ + cos 2β) + 2)
@@ -94,6 +123,50 @@ pub fn beta_weak(m1: f64, theta: f64, gamma: f64) -> Option<f64> {
     Some(0.5 * (lo + hi))
 }
 
+/// u₂/V₁, the post-shock velocity component **parallel to the upstream flow** —
+/// **Anderson2006 2nd ed. Eq. (2.6)**:
+///
+/// ```text
+///   u₂/V₁ = 1 − 2(M₁² sin²β − 1) / ((γ + 1) M₁²)
+/// ```
+pub fn u2_over_v1(m1: f64, beta: f64, gamma: f64) -> f64 {
+    let m1_sq = m1 * m1;
+    1.0 - 2.0 * (m1_sq * beta.sin().powi(2) - 1.0) / ((gamma + 1.0) * m1_sq)
+}
+
+/// v₂/V₁, the post-shock velocity component **perpendicular to the upstream
+/// flow** — **Anderson2006 2nd ed. Eq. (2.8)**:
+///
+/// ```text
+///   v₂/V₁ = 2(M₁² sin²β − 1) cot β / ((γ + 1) M₁²)
+/// ```
+///
+/// Note `cot β`, not `cos β`; see the "Eq. (2.8) is `cot β`" note in the module
+/// header for the two checks that settle it.
+pub fn v2_over_v1(m1: f64, beta: f64, gamma: f64) -> f64 {
+    let m1_sq = m1 * m1;
+    2.0 * (m1_sq * beta.sin().powi(2) - 1.0) / beta.tan() / ((gamma + 1.0) * m1_sq)
+}
+
+/// M₂ composed from the numbered equations only: Eqs. (2.6) and (2.8) for the
+/// velocity vector and the Eq. (2.5) group for T₂/T₁.
+///
+/// ```text
+///   M₂ = M₁ √((u₂/V₁)² + (v₂/V₁)²) / √(T₂/T₁)
+/// ```
+///
+/// Anderson2006 §2.2 numbers no M₂ relation, so this is how M₂ is made
+/// traceable to that section by equation number rather than to memory.
+pub fn m2_from_velocity_components(m1: f64, beta: f64, gamma: f64) -> f64 {
+    let mn1_sq = (m1 * beta.sin()).powi(2);
+    let p2_over_p1 = 1.0 + 2.0 * gamma / (gamma + 1.0) * (mn1_sq - 1.0); // Eq. (2.1)
+    let rho2_over_rho1 = ((gamma + 1.0) * mn1_sq) / ((gamma - 1.0) * mn1_sq + 2.0); // Eq. (2.3)
+    let t2_over_t1 = p2_over_p1 / rho2_over_rho1; // Eq. (2.5) group
+    let u2 = u2_over_v1(m1, beta, gamma);
+    let v2 = v2_over_v1(m1, beta, gamma);
+    m1 * (u2 * u2 + v2 * v2).sqrt() / t2_over_t1.sqrt()
+}
+
 /// Exact post-shock state across an attached oblique shock.
 #[derive(Clone, Copy, Debug)]
 pub struct ObliqueExact {
@@ -104,8 +177,13 @@ pub struct ObliqueExact {
     pub p2_over_p1: f64,
     pub rho2_over_rho1: f64,
     pub t2_over_t1: f64,
-    /// Downstream Mach number (total, not normal).
+    /// Downstream Mach number (total, not normal), from Anderson2006 Eqs. (2.6),
+    /// (2.8) and the Eq. (2.5) group. **This is the gated value.**
     pub m2: f64,
+    /// The same M₂ by the classical normal-shock-plus-rotation route, retained
+    /// as an independent composition of the same physics. Must agree with
+    /// [`ObliqueExact::m2`] to 1e-12 — see `tests::the_two_m2_routes_agree`.
+    pub m2_rotation_route: f64,
 }
 
 /// Normal-shock jumps applied to the shock-normal Mach number, then rotated back
@@ -114,12 +192,27 @@ pub fn oblique_exact(m1: f64, theta: f64, gamma: f64) -> Option<ObliqueExact> {
     let beta = beta_weak(m1, theta, gamma)?;
     let mn1 = m1 * beta.sin();
     let mn1_sq = mn1 * mn1;
-    let rho2_over_rho1 = ((gamma + 1.0) * mn1_sq) / ((gamma - 1.0) * mn1_sq + 2.0);
-    let p2_over_p1 = 1.0 + 2.0 * gamma / (gamma + 1.0) * (mn1_sq - 1.0);
-    let t2_over_t1 = p2_over_p1 / rho2_over_rho1;
+    let rho2_over_rho1 = ((gamma + 1.0) * mn1_sq) / ((gamma - 1.0) * mn1_sq + 2.0); // Eq. (2.3)
+    let p2_over_p1 = 1.0 + 2.0 * gamma / (gamma + 1.0) * (mn1_sq - 1.0); // Eq. (2.1)
+    let t2_over_t1 = p2_over_p1 / rho2_over_rho1; // Eq. (2.5) group, from p = ρRT
+    // M2 from the numbered equations only -- Eqs. (2.6) and (2.8) for the
+    // velocity vector, Eq. (2.5) group for T2/T1. This is the value the
+    // benchmark gates against, so the citation is load-bearing: a wrong
+    // Eq. (2.8) would move the gated number, not just a comment.
+    let m2 = m2_from_velocity_components(m1, beta, gamma);
+    // The classical route, kept as the cross-check value.
+    // `tests::the_two_m2_routes_agree` requires these to agree to 1e-12.
     let mn2 = ((1.0 + 0.5 * (gamma - 1.0) * mn1_sq) / (gamma * mn1_sq - 0.5 * (gamma - 1.0))).sqrt();
-    let m2 = mn2 / (beta - theta).sin();
-    Some(ObliqueExact { beta, mn1, p2_over_p1, rho2_over_rho1, t2_over_t1, m2 })
+    let m2_rotation_route = mn2 / (beta - theta).sin();
+    Some(ObliqueExact {
+        beta,
+        mn1,
+        p2_over_p1,
+        rho2_over_rho1,
+        t2_over_t1,
+        m2,
+        m2_rotation_route,
+    })
 }
 
 #[cfg(test)]
@@ -128,6 +221,65 @@ mod tests {
     const G: f64 = 1.4;
     fn deg(r: f64) -> f64 {
         r.to_degrees()
+    }
+
+    /// **Anderson2006 Eq. (2.8) carries `cot β`, not the `cos β` the PDF's text
+    /// layer extracts.** Two independent arguments, both asserted here.
+    ///
+    /// (a) By the definition of the deflection angle, v₂/u₂ = tan θ exactly.
+    /// (b) Anderson's own Eq. (2.9) reduces Eq. (2.8) at large M₁ to
+    ///     `2 sin β cos β/(γ+1)`, which follows from `cot β` and not from `cos β`.
+    #[test]
+    fn eq_2_8_uses_cot_not_cos() {
+        for (m1, th_deg) in [(2.0f64, 10.0f64), (3.0, 20.0), (5.0, 15.0), (8.0, 25.0)] {
+            let theta = th_deg.to_radians();
+            let beta = beta_weak(m1, theta, G).unwrap();
+            let u2 = u2_over_v1(m1, beta, G);
+            let v2_cot = v2_over_v1(m1, beta, G);
+            // (a) the cot form reproduces the deflection exactly ...
+            assert!(
+                (v2_cot / u2 - theta.tan()).abs() < 1e-13,
+                "M={m1} th={th_deg}: v2/u2 = {} vs tan th = {}",
+                v2_cot / u2,
+                theta.tan()
+            );
+            // ... and the cos form, read literally off the text layer, does not.
+            let m1_sq = m1 * m1;
+            let v2_cos =
+                2.0 * (m1_sq * beta.sin().powi(2) - 1.0) * beta.cos() / ((G + 1.0) * m1_sq);
+            assert!(
+                (v2_cos / u2 - theta.tan()).abs() > 1e-3,
+                "the cos form must NOT reproduce tan theta, or this test proves nothing"
+            );
+        }
+        // (b) Eq. (2.8) -> Eq. (2.9) in the large-M1 limit.
+        let (m1, beta) = (400.0, 35f64.to_radians());
+        let exact = v2_over_v1(m1, beta, G);
+        let eq_2_10 = (2.0 * beta).sin() / (G + 1.0); // Eq. (2.10)
+        assert!(
+            (exact - eq_2_10).abs() < 2e-5,
+            "Eq.(2.8) at M1={m1} gives {exact}, Eq.(2.10) gives {eq_2_10}"
+        );
+    }
+
+    /// M₂ composed from the numbered Eqs. (2.6)/(2.8)/(2.5)-group must equal M₂
+    /// from the classical normal-shock-plus-rotation route. Two different
+    /// compositions of the same physics: agreement catches a transcription slip
+    /// in either, disagreement localizes it.
+    #[test]
+    fn the_two_m2_routes_agree() {
+        for m1 in [1.8f64, 2.0, 3.0, 5.0, 8.0] {
+            for th_deg in [1.0f64, 5.0, 10.0, 15.0, 20.0] {
+                let theta = th_deg.to_radians();
+                let Some(e) = oblique_exact(m1, theta, G) else { continue };
+                assert!(
+                    (e.m2 - e.m2_rotation_route).abs() < 1e-12,
+                    "M={m1} th={th_deg}: Eq.(2.6)/(2.8) route {} vs rotation route {}",
+                    e.m2,
+                    e.m2_rotation_route
+                );
+            }
+        }
     }
 
     /// Anderson, *Modern Compressible Flow* 3rd ed., Example 4.4 / the standard
