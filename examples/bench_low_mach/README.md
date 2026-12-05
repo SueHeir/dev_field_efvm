@@ -967,6 +967,32 @@ benchmark's binary has no flux selector and every record says
 `scheme=hllc+MUSCL(mc)`; re-running A1/A2/A3 under `--flux ausm` would be a new
 measurement of a different scheme and is a FOLLOWUP, not a result of run 9.
 
+**The same base change made this benchmark a duplicate, and that is recorded
+rather than fixed here.** Base 9 also added `crates/cfd_diag/src/convergence.rs`
+and `examples/_sweeplib/convergence.py`, and both ship a `log_log_slope(xs, ys)`
+— a least-squares slope in log-log — whose doc comment names "a physical
+parameter such as a Mach number" as a use. That is exactly what A1 and A2 are.
+This benchmark has carried its own copy in both languages since before that
+landed: `main.rs:582` and `sweep.py:303`, each the raw normal-equation form
+`(m·Σxy − Σx·Σy)/(m·Σxx − (Σx)²)`, against the substrate's mean-centred form plus
+assertions on length, positivity and distinct abscissae.
+
+**Swapping them in is safe and was measured, not assumed, but is deliberately not
+done in this change.** On the five committed gated records the two forms give
+
+| quantity | raw normal-equation form (used here) | mean-centred form (`cfd_diag`) | difference |
+|---|---|---|---|
+| A1 `q` | `2.0169349826272347` | `2.0169349826272325` | `2.2e-15` |
+| A2 `s` | `0.011157440709853216` | `0.011157440709853498` | `2.8e-16` |
+
+i.e. they agree far below the 4 decimals `results/gate.log` prints, so the
+substitution cannot move a gated verdict on this data. It is still a FOLLOWUP and
+not this change: replacing the fit would rewrite the one function every gated
+number in this benchmark passes through, and the right moment for that is a
+commit whose whole job is the swap and whose evidence is a re-run, not a commit
+that is already re-measuring a new base. The duplication is named here so that
+the next person finds it from this README instead of from `atlas similar`.
+
 **Three things in the shared registry are broken on this base and are not this
 benchmark's doing.** `tools/registry.py index` — the generator that produces this
 benchmark's row in [`examples/VALIDATION.md`](../VALIDATION.md) from
