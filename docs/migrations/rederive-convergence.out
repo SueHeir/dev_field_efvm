@@ -1,0 +1,96 @@
+Re-deriving committed convergence numbers with the shared reduction
+(crates/cfd_diag/src/convergence.rs <-> examples/_sweeplib/convergence.py)
+
+====================================================================================================
+bench_shu_osher -- L1 density error vs a restricted self-generated reference
+  records: origin/auto/cfd-efvm-shu-osher-minimal:examples/bench_shu_osher/out/*.json (full rho arrays, 11 sig. digits)
+  shared code exercised: cv.restrict, cv.l1_error, cv.fitted_order
+====================================================================================================
+  OK    G1 relative L1, muscl_mc N=3200 vs N=6400            committed      4.6169e-4   re-derived      4.6169e-4
+  OK    G2 muscl_minmod N=200 L1                             committed    4.631186e-1   re-derived    4.631186e-1
+  OK    G2 muscl_minmod N=400 L1                             committed    3.706505e-1   re-derived    3.706505e-1
+  OK    G2 muscl_minmod N=800 L1                             committed    2.415918e-1   re-derived    2.415918e-1
+  OK    G2 muscl_minmod pairwise order N=200->400            committed          0.321   re-derived          0.321
+  OK    G2 muscl_minmod pairwise order N=400->800            committed          0.617   re-derived          0.617
+  OK    G2 muscl_minmod three-level fitted order             committed          0.469   re-derived          0.469
+  OK    ungated muscl_minmod N=1600 L1                       committed    1.036373e-1   re-derived    1.036373e-1
+  OK    G2 muscl_mc N=200 L1                                 committed    4.027390e-1   re-derived    4.027390e-1
+  OK    G2 muscl_mc N=400 L1                                 committed    3.081171e-1   re-derived    3.081171e-1
+  OK    G2 muscl_mc N=800 L1                                 committed    1.224028e-1   re-derived    1.224028e-1
+  OK    G2 muscl_mc pairwise order N=200->400                committed          0.386   re-derived          0.386
+  OK    G2 muscl_mc pairwise order N=400->800                committed          1.332   re-derived          1.332
+  OK    ungated muscl_mc N=1600 L1                           committed    4.677837e-2   re-derived    4.677837e-2
+  OK    G2 hllc1 N=200 L1                                    committed    6.194115e-1   re-derived    6.194115e-1
+  OK    G2 hllc1 N=400 L1                                    committed    4.847878e-1   re-derived    4.847878e-1
+  OK    G2 hllc1 N=800 L1                                    committed    4.019701e-1   re-derived    4.019701e-1
+  OK    G2 hllc1 pairwise order N=200->400                   committed          0.354   re-derived          0.354
+  OK    G2 hllc1 pairwise order N=400->800                   committed          0.270   re-derived          0.270
+  OK    ungated hllc1 N=1600 L1                              committed    3.184802e-1   re-derived    3.184802e-1
+         restrict() is load-bearing here: 6400 -> 200/400/800/1600/3200 are all exact,
+         so the comparison carries no interpolation error. The gate log's own
+         divisibility precondition is the same one cv.restrict() enforces.
+
+====================================================================================================
+bench_blast_waves -- fitted order over the W&C fractional-error ladder
+  records: examples/bench_blast_waves/README.md (committed eps table; out/ is gitignored)
+  shared code exercised: cv.fitted_order
+====================================================================================================
+  OK    fitted order, hllc1                                  committed          0.365   re-derived          0.365
+  OK    fitted order, muscl_rk3                              committed          0.735   re-derived          0.735
+  OK    fitted order, rusanov1                               committed          0.274   re-derived          0.274
+         INCOMPLETE, and deliberately so. This benchmark gitignores out/, so the
+         eps values themselves cannot be re-derived from committed records -- only
+         the orders fitted through them. cv.restrict() and cv.frac_error() are
+         therefore proved here only by transcription review plus their own unit
+         tests; the switch-over FOLLOWUP has to re-run the ladder to close that.
+
+====================================================================================================
+bench_low_mach -- asymptotic exponents q and s in M
+  records: origin/auto/cfd-efvm-low-mach-asymptotic-only:examples/bench_low_mach/results/asymptotic-*.jsonl
+  shared code exercised: cv.log_log_slope
+====================================================================================================
+  OK    A1 pressure exponent q (gated, N=64)                 committed         2.0169   re-derived         2.0169
+  OK    A2 velocity exponent s (gated, N=64)                 committed         0.0112   re-derived         0.0112
+  OK    A3 worst relative L2 velocity error                  committed      1.3688e-2   re-derived      1.3688e-2
+  OK    q at N=32 (robustness group)                         committed           1.97   re-derived           1.97
+  OK    q at N=128 (robustness group)                        committed           2.00   re-derived           2.00
+         log_log_slope() with a PHYSICAL abscissa, not a mesh one: the sign
+         convention matters here, which is why fitted_order() is a separate name.
+
+====================================================================================================
+bench_stokes_first -- gate 2, temporal order with the per-rung screen
+  records: examples/bench_stokes_first/out/json/time_ny16_k*.json (on this branch)
+  shared code exercised: cv.screen_rungs, cv.fit_slope (= cv.log_log_slope)
+====================================================================================================
+  -- sample time t = 5.0000e-03 s
+  OK    ||u_k - u_(k+1)||/U, rung 1                          committed     1.1678e-07   re-derived     1.1678e-07
+  OK    ||u_k - u_(k+1)||/U, rung 2                          committed     1.4206e-08   re-derived     1.4206e-08
+  OK    ||u_k - u_(k+1)||/U, rung 3                          committed     1.7517e-09   re-derived     1.7517e-09
+  OK    ||u_k - u_(k+1)||/U, rung 4                          committed     2.1749e-10   re-derived     2.1749e-10
+  OK    ||u_k - u_(k+1)||/U, rung 5                          committed     2.7096e-11   re-derived     2.7096e-11
+  OK    screen verdict / retained rungs                      committed         fit, 5   re-derived         fit, 5
+  OK    fitted temporal order                                committed         3.0176   re-derived         3.0176
+  -- sample time t = 1.0000e-02 s
+  OK    ||u_k - u_(k+1)||/U, rung 1                          committed     1.4116e-08   re-derived     1.4116e-08
+  OK    ||u_k - u_(k+1)||/U, rung 2                          committed     1.7397e-09   re-derived     1.7397e-09
+  OK    ||u_k - u_(k+1)||/U, rung 3                          committed     2.1593e-10   re-derived     2.1593e-10
+  OK    ||u_k - u_(k+1)||/U, rung 4                          committed     2.6894e-11   re-derived     2.6894e-11
+  OK    ||u_k - u_(k+1)||/U, rung 5                          committed     3.3474e-12   re-derived     3.3474e-12
+  OK    screen verdict / retained rungs                      committed         fit, 5   re-derived         fit, 5
+  OK    fitted temporal order                                committed         3.0099   re-derived         3.0099
+  -- sample time t = 2.0000e-02 s
+  OK    ||u_k - u_(k+1)||/U, rung 1                          committed     1.9209e-09   re-derived     1.9209e-09
+  OK    ||u_k - u_(k+1)||/U, rung 2                          committed     2.3848e-10   re-derived     2.3848e-10
+  OK    ||u_k - u_(k+1)||/U, rung 3                          committed     2.9706e-11   re-derived     2.9706e-11
+  OK    ||u_k - u_(k+1)||/U, rung 4                          committed     3.6962e-12   re-derived     3.6962e-12
+  OK    ||u_k - u_(k+1)||/U, rung 5                          committed     4.2088e-13   re-derived     4.2088e-13
+  OK    screen verdict / retained rungs                      committed         fit, 4   re-derived         fit, 4
+         discard note reproduced: rung 5 discarded: difference 4.2088e-13 is below the 1e-12 round-off floor, so it and every finer rung measure arithmetic, not the scheme
+  OK    fitted temporal order                                committed         3.0070   re-derived         3.0070
+         This is the only one of the four that exercises screen_rungs on real data,
+         and it reproduces the real saturated rung: at t = 2e-2 s the fifth
+         consecutive difference is 4.2088e-13, below the 1e-12 floor, so it and
+         every finer rung are discarded and the order is fitted over 4 of 5.
+
+====================================================================================================
+RESULT: every re-derived number is identical to the committed digits

@@ -73,6 +73,31 @@ const N_SECTORS: usize = 64;
 /// any production run; see README "The shock locator".
 const RHO_CONTOURS: [f64; 2] = [2.0, 4.0];
 const N_CONTOURS: usize = 2;
+/// GATED shock locator: the mass-weighted front radius. Per sector,
+///
+///     R_front = sum (rho_s - rho0) r_s^2 / sum (rho_s - rho0) r_s
+///
+/// over the shells whose volume-averaged density exceeds `RHO_EXCESS_FLOOR`,
+/// compared against the exact solution's own value of the same functional,
+/// `lambda_front * r2(t)` with `lambda_front = 0.9564396028` (computed by
+/// `sedov_exact.py` from Kamm & Timmes' g(lambda); see its CHECK 7).
+///
+/// This replaces the iso-density contour as the gated locator. The contour is a
+/// level set, not a front: the outermost crossing of `rho = 2` in a numerical
+/// solution sits at the outer edge of the capture, just ahead of `r2`, while the
+/// exact `rho = 2` contour sits at `0.9061 r2`, so their difference converges to
+/// `1/0.9061 - 1 = +10.4%` rather than to zero. That is a defect in the gate,
+/// measured by this benchmark against itself; the contour stays in the JSON as a
+/// reported diagnostic so the measurement remains reproducible.
+///
+/// The first moment of the swept-up mass does converge, because the scheme is
+/// conservative: the total excess mass in the shell is pinned whatever the flux
+/// function does to the front's shape, and a capture O(h) wide can displace that
+/// mass' first moment by at most O(h). The floor excludes the weak precursor the
+/// finite ambient pressure leaves out to the domain edge; raising it from `rho0`
+/// to `1.1 rho0` moves the exact `lambda_front` by 2.2e-4, so the gate does not
+/// depend on it. Declared, with its band, before any production case was rerun.
+const RHO_EXCESS_FLOOR: f64 = 1.1;
 /// Gate times. r2 = 0.75*sqrt(t) for this case.
 const GATE_TIMES: [f64; 4] = [0.25, 0.50, 0.75, 1.00];
 /// L1 window for the gated profile error: inside is the origin singularity and
@@ -193,6 +218,8 @@ struct ExactBins {
     r2: Vec<f64>,
     /// `[gate_time_index][contour]` -> exact radius of that iso-density contour.
     r_contour: Vec<[f64; N_CONTOURS]>,
+    /// `[gate_time_index]` -> exact mass-weighted front radius, `lambda_front * r2`.
+    r_front_mw: Vec<f64>,
 }
 
 fn read_exact(path: &PathBuf) -> ExactBins {
@@ -205,13 +232,14 @@ fn read_exact(path: &PathBuf) -> ExactBins {
         r: vec![f64::NAN; N_BINS],
         r2: vec![f64::NAN; GATE_TIMES.len()],
         r_contour: vec![[f64::NAN; N_CONTOURS]; GATE_TIMES.len()],
+        r_front_mw: vec![f64::NAN; GATE_TIMES.len()],
     };
     for line in text.lines() {
         if line.starts_with('#') || line.starts_with("\"#") || line.starts_with('t') {
             continue;
         }
         let f: Vec<&str> = line.split(',').collect();
-        if f.len() < 12 + N_CONTOURS {
+        if f.len() < 13 + N_CONTOURS {
             continue;
         }
         let t: f64 = f[0].parse().expect("t");
@@ -226,6 +254,7 @@ fn read_exact(path: &PathBuf) -> ExactBins {
         for k in 0..N_CONTOURS {
             e.r_contour[ti][k] = f[12 + k].parse().expect("r_contour");
         }
+        e.r_front_mw[ti] = f[12 + N_CONTOURS].parse().expect("r_front_mw");
     }
     for (ti, t_gate) in GATE_TIMES.iter().enumerate() {
         for b in 0..N_BINS {
@@ -238,6 +267,12 @@ fn read_exact(path: &PathBuf) -> ExactBins {
         assert!(
             e.r_contour[ti].iter().all(|v| v.is_finite()),
             "exact table is missing the contour radii for t={t_gate}",
+        );
+        assert!(
+            e.r_front_mw[ti].is_finite(),
+            "exact table is missing the mass-weighted front radius for t={} -- \
+             regenerate reference/ with `python3 sedov_exact.py`",
+            GATE_TIMES[ti]
         );
     }
     e
@@ -257,6 +292,10 @@ struct Violation {
 #[derive(Default, Clone)]
 struct Snapshot {
     time: f64,
+    /// Completed time steps at this snapshot. The conservation band (G5) is
+    /// per step, so it needs the step count at every gate time, not only at
+    /// the end of the run.
+    steps: u64,
     /// Volume-weighted bin means; `count` counts contributing cells.
     bin_rho: Vec<f64>,
     bin_p: Vec<f64>,
@@ -264,7 +303,15 @@ struct Snapshot {
     bin_vol: Vec<f64>,
     /// `[contour][sector]` shock radius (NaN where there is no crossing).
     ray_r: Vec<Vec<f64>>,
+    /// `[sector]` mass-weighted front radius (NaN where the sector holds no
+    /// shell above the excess floor at all).
+    front_r: Vec<f64>,
     energy_2d: f64,
+    /// The same total energy, accumulated with Neumaier compensated summation
+    /// instead of the naive sequential sum `energy_2d` uses. **Reported, not
+    /// gated** -- it is the control that separates round-off in the diagnostic
+    /// reduction from round-off in the solver update (README section 3, G5).
+    energy_2d_comp: f64,
     mass_2d: f64,
 }
 
@@ -289,6 +336,9 @@ fn scan<M: FvMesh>(
     let mut min_p = f64::INFINITY;
     let mut bad: Option<BadCell> = None;
     let mut energy = 0.0f64;
+    // Neumaier compensated sum of the same terms, in the same order.
+    let mut energy_c = 0.0f64;
+    let mut energy_c_err = 0.0f64;
     let mut mass = 0.0f64;
 
     let n_shell = (R_BIN_MAX / h_fine).ceil() as usize + 1;
@@ -301,6 +351,7 @@ fn scan<M: FvMesh>(
             bin_ur: vec![0.0; N_BINS],
             bin_vol: vec![0.0; N_BINS],
             ray_r: vec![vec![f64::NAN; N_SECTORS]; N_CONTOURS],
+            front_r: vec![f64::NAN; N_SECTORS],
             ..Default::default()
         })
     } else {
@@ -325,7 +376,17 @@ fn scan<M: FvMesh>(
             let cc = mesh.cell_centroid(c);
             bad = Some((c, cc[0], cc[1], u.rho, p));
         }
-        energy += u.rho_e * vol;
+        let e_term = u.rho_e * vol;
+        energy += e_term;
+        {
+            let t = energy_c + e_term;
+            if energy_c.abs() >= e_term.abs() {
+                energy_c_err += (energy_c - t) + e_term;
+            } else {
+                energy_c_err += (e_term - t) + energy_c;
+            }
+            energy_c = t;
+        }
         mass += u.rho * vol;
 
         if let Some(s) = snap.as_mut() {
@@ -358,6 +419,7 @@ fn scan<M: FvMesh>(
 
     if let Some(s) = snap.as_mut() {
         s.energy_2d = energy / lz;
+        s.energy_2d_comp = (energy_c + energy_c_err) / lz;
         s.mass_2d = mass / lz;
         for b in 0..N_BINS {
             if s.bin_vol[b] > 0.0 {
@@ -396,6 +458,24 @@ fn scan<M: FvMesh>(
                 }
                 s.ray_r[ci][k] = found;
             }
+
+            // The GATED locator: first moment in r of the density excess over
+            // the shells above the floor. `w = (rho - rho0) * r` is the 2-D area
+            // weight for this sector (dA = dtheta * r dr), so the quotient is the
+            // mass-weighted mean radius of the swept-up shell. No data-dependent
+            // window: every shell above the floor contributes, and the exact
+            // counterpart integrates the same functional over the same floor.
+            let mut num = 0.0f64;
+            let mut den = 0.0f64;
+            for &(r_s, rho_s) in &row {
+                if rho_s < RHO_EXCESS_FLOOR {
+                    continue;
+                }
+                let w = (rho_s - RHO0) * r_s;
+                num += w * r_s;
+                den += w;
+            }
+            s.front_r[k] = if den > 0.0 { num / den } else { f64::NAN };
         }
     }
     (min_rho, min_p, bad, snap)
@@ -485,6 +565,7 @@ impl grass_app::Plugin for ForestMeshPlugin {
 struct CaseOut {
     snaps: Vec<Snapshot>,
     e0_2d: f64,
+    e0_2d_comp: f64,
     m0_2d: f64,
     min_rho: f64,
     min_p: f64,
@@ -535,6 +616,7 @@ where
     let (mut min_rho, mut min_p) = (f64::INFINITY, f64::INFINITY);
     let mut violation: Option<Violation> = None;
     let e0: f64;
+    let e0_comp: f64;
     let m0: f64;
 
     // Step-0 scan: the initial conserved totals the conservation gate measures
@@ -548,6 +630,7 @@ where
         min_p = min_p.min(mp);
         let s = snap.expect("snapshot");
         e0 = s.energy_2d;
+        e0_comp = s.energy_2d_comp;
         m0 = s.mass_2d;
         if let Some((_c, x, y, rho, p)) = bad {
             violation = Some(Violation { step: 0, time: 0.0, x, y, rho, p });
@@ -602,6 +685,7 @@ where
             }
             if let Some(mut s) = snap {
                 s.time = time;
+                s.steps = step;
                 snaps.push(s);
             }
         }
@@ -620,6 +704,7 @@ where
     CaseOut {
         snaps,
         e0_2d: e0,
+        e0_2d_comp: e0_comp,
         m0_2d: m0,
         min_rho,
         min_p,
@@ -640,6 +725,15 @@ where
 fn eos_resources(app: &mut App, gas: IdealGas) {
     app.add_resource(gas);
     app.add_resource(EosResource(Arc::new(gas)));
+}
+
+/// Integrator stages per completed time step. One state update per stage, so
+/// this is the per-step multiplier in the G5 round-off band (README section 3).
+fn n_stages(flux: FluxKind) -> u32 {
+    match flux {
+        FluxKind::Hllc1 => 1,
+        FluxKind::MusclHllcRk3 => 3,
+    }
 }
 
 fn walls() -> BoundaryRegistry {
@@ -822,6 +916,20 @@ fn jnum(v: f64) -> String {
     }
 }
 
+/// Full round-trip precision, for the conserved totals only. 13 significant
+/// digits (what [`jnum`] prints) resolve a *relative* energy drift only to
+/// ~1e-13, which is coarser than the drift itself at `n = 100` (4e-14) and
+/// coarser than the G5 band there (3e-13), so `sweep.py` could not
+/// independently verify either. 17 digits round-trip exactly, so the Python
+/// recomputation of the drift is bit-for-bit the same arithmetic.
+fn jnum17(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:.17e}")
+    } else {
+        "null".to_string()
+    }
+}
+
 fn jarr(v: &[f64]) -> String {
     let mut s = String::from("[");
     for (i, x) in v.iter().enumerate() {
@@ -905,7 +1013,13 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
             );
         }
     }
-    let _ = writeln!(j, "  \"energy_2d_initial\": {},", jnum(out.e0_2d));
+    let _ = writeln!(j, "  \"energy_2d_initial\": {},", jnum17(out.e0_2d));
+    let _ = writeln!(
+        j,
+        "  \"energy_2d_initial_comp\": {},",
+        jnum17(out.e0_2d_comp)
+    );
+    let _ = writeln!(j, "  \"rk_stages\": {},", n_stages(a.flux));
     let _ = writeln!(j, "  \"mass_2d_initial\": {},", jnum(out.m0_2d));
     let _ = writeln!(j, "  \"r_bin_centers\": {},", jarr(&exact.r));
     let _ = writeln!(j, "  \"snapshots\": [");
@@ -913,6 +1027,7 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         let ti = GATE_TIMES.iter().position(|g| (g - s.time).abs() < 1e-9);
         let _ = writeln!(j, "    {{");
         let _ = writeln!(j, "      \"time\": {},", jnum(s.time));
+        let _ = writeln!(j, "      \"steps\": {},", s.steps);
         let r2x = ti.map(|i| exact.r2[i]).unwrap_or(f64::NAN);
         let _ = writeln!(j, "      \"r2_exact\": {},", jnum(r2x));
         let _ = writeln!(j, "      \"contours\": [");
@@ -935,11 +1050,35 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
             );
         }
         let _ = writeln!(j, "      ],");
+        {
+            let st = ray_stats(&s.front_r);
+            let rx = ti.map(|i| exact.r_front_mw[i]).unwrap_or(f64::NAN);
+            let _ = writeln!(
+                j,
+                "      \"front_mw\": {{\"excess_floor\": {}, \"r_exact\": {}, \"r_mean\": {}, \"r_min\": {}, \"r_max\": {}, \"rays_found\": {}, \"asymmetry\": {}, \"abs_error\": {}, \"rel_error\": {}, \"rays\": {}}},",
+                jnum(RHO_EXCESS_FLOOR),
+                jnum(rx),
+                jnum(st.mean),
+                jnum(st.min),
+                jnum(st.max),
+                st.n,
+                jnum(st.asym),
+                jnum(if rx.is_finite() && st.mean.is_finite() { st.mean - rx } else { f64::NAN }),
+                jnum(if rx.is_finite() && st.mean.is_finite() { (st.mean - rx) / rx } else { f64::NAN }),
+                jarr(&s.front_r)
+            );
+        }
         let _ = writeln!(
             j,
             "      \"energy_2d\": {}, \"energy_drift\": {},",
-            jnum(s.energy_2d),
-            jnum((s.energy_2d - out.e0_2d) / out.e0_2d)
+            jnum17(s.energy_2d),
+            jnum17((s.energy_2d - out.e0_2d) / out.e0_2d)
+        );
+        let _ = writeln!(
+            j,
+            "      \"energy_2d_comp\": {}, \"energy_drift_comp\": {},",
+            jnum17(s.energy_2d_comp),
+            jnum17((s.energy_2d_comp - out.e0_2d_comp) / out.e0_2d_comp)
         );
         let _ = writeln!(
             j,
@@ -990,9 +1129,22 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
             let l1 = l1_of(s, exact, i);
             let st = ray_stats(&s.ray_r[0]);
             let rx = exact.r_contour[i][0];
+            let fs = ray_stats(&s.front_r);
+            let fx = exact.r_front_mw[i];
             println!(
-                "  t={:.2}  R(rho=2) {:.6} vs {:.6} ({:+.3}%, {}/{} rays)  asym {:.3}%  L1rho {:.4e}  L1p {:.4e}  dE {:+.3e}",
+                "  t={:.2}  GATED R_front {:.6} vs {:.6} ({:+.4} = {:+.2} h, {:+.3}%, {}/{} rays, asym {:.3}%)",
                 s.time,
+                fs.mean,
+                fx,
+                fs.mean - fx,
+                (fs.mean - fx) / h_fine,
+                100.0 * (fs.mean - fx) / fx,
+                fs.n,
+                N_SECTORS,
+                100.0 * fs.asym
+            );
+            println!(
+                "          reported R(rho=2) {:.6} vs {:.6} ({:+.3}%, {}/{} rays)  asym {:.3}%  L1rho {:.4e}  L1p {:.4e}  dE {:+.3e}",
                 st.mean,
                 rx,
                 100.0 * (st.mean - rx) / rx,
