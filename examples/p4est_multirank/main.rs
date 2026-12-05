@@ -1,4 +1,7 @@
-//! **Multi-rank** validation of the cross-rank p4est ghost layer + halo exchange.
+//! **Multi-rank** VERIFICATION of the cross-rank p4est ghost layer + halo
+//! exchange. These are self-consistency invariants with no external reference,
+//! so this is a verification gate, not a physical validation — see
+//! `validation/manifest.toml`. It is still a real gate: it exits non-zero.
 //!
 //! p4est partitions the forest across MPI ranks; cells along a partition boundary
 //! become each other's ghosts. This binary exercises the real exchange and checks:
@@ -10,8 +13,8 @@
 //!
 //! Build + run (needs an MPI launcher; the normal `cargo test` path never touches
 //! this — it compiles to a stub without the feature):
-//!   cargo build -p dev_field_efvm --bin p4est_multirank --features mpi_backend
-//!   mpirun -np 2 target/debug/p4est_multirank
+//!   cargo build --release -p dev_field_efvm --bin p4est_multirank --features mpi_backend
+//!   mpirun -np 2 target/release/p4est_multirank
 //!
 //! Exits non-zero if either check fails, so `mpirun` propagates the failure.
 #![allow(clippy::needless_range_loop)] // explicit axis/cell indexing reads clearest here
@@ -19,8 +22,10 @@
 #[cfg(not(feature = "mpi_backend"))]
 fn main() {
     eprintln!("p4est_multirank requires the `mpi_backend` feature and an MPI launcher:");
-    eprintln!("  cargo build -p dev_field_efvm --bin p4est_multirank --features mpi_backend");
-    eprintln!("  mpirun -np 2 target/debug/p4est_multirank");
+    eprintln!(
+        "  cargo build --release -p dev_field_efvm --bin p4est_multirank --features mpi_backend"
+    );
+    eprintln!("  mpirun -np 2 target/release/p4est_multirank");
 }
 
 #[cfg(feature = "mpi_backend")]

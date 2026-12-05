@@ -2,18 +2,24 @@
 # dev_field_efvm validation harness.
 #
 #   ./validation/run.sh          # smoke: fast analytic/manufactured gates (every CI push/PR)
-#   ./validation/run.sh full     # smoke + heavy wait-for-plateau gates (scheduled / on-demand)
+#   ./validation/run.sh full     # smoke + heavy, MPI and p4est gates (scheduled / on-demand)
 #
-# The gates below are the maintained validation set documented in README.md
-# ("cases that currently deserve to be called validation"). The cylinder-drag
-# IBM gate is intentionally heavier — it waits for the drag to plateau (multi-
-# minute) — so it is a `full`-mode gate run on a schedule rather than on every
-# push, while still receiving automated coverage.
+# Membership is declared in validation/manifest.toml, which is the reviewer-facing
+# source of truth for "what is a gate, against what reference, to what band". This
+# script runs exactly the [[validation]] and [[verification]] entries there, in the
+# same modes. The [[demo]] entries (sod_shock_tube, config_driven) are deliberately
+# NOT run here: they compare against nothing and print no verdict, so a green
+# validation run must not depend on them.
+#
+# Every gate below exits non-zero when its number leaves its declared band, so
+# `set -e` is what makes this script a gate and not a report.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-smoke}"
 
 echo "=== dev_field_efvm validation set (mode=$MODE) ==="
+
+SKIPPED=()
 
 # --- Smoke gates: fast, analytic/manufactured references. Always run. ---
 
@@ -26,17 +32,127 @@ cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocaptu
 # Analytic plane-Poiseuille velocity profile.
 cargo test -p cfd_solver --test poiseuille_channel_validation -- --nocapture
 
+# THE Sod exact-Riemann gate: L1 density vs a self-contained exact Riemann
+# solution at t = 6e-4 s, each grid under 0.25/sqrt(N), plus a wrong-gamma
+# negative control that must fail the same bound without converging away.
+# (The examples/sod_shock_tube and examples/config_driven binaries are DEMOS and
+# gate nothing — this cargo test is where the Sod claim is actually earned.)
+cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture
+
+# Exact Euler contact/entropy wave through the periodic x boundary: first-order
+# band 1.0 +/- 0.25 on L1(rho) plus a 1e-12 total-mass-drift gate. ~1 s.
+cargo run --release -p dev_field_efvm --bin periodic_advected_pulse -- \
+  examples/periodic_advected_pulse/config.toml
+
+# FIELD global solve (PCG + geometric multigrid) against the manufactured
+# solution u = sin(pi x/L) sin(pi y/L): order 2.0 +/- 0.2, finest L2 <= 2e-4. ~1 s.
+cargo run --release -p dev_field_efvm --bin poisson_mms -- \
+  examples/poisson_mms/config.toml
+
+# Cut-cell surface-load handoff on an analytic sphere against exact volume,
+# a uniform-pressure null force, and Archimedes buoyancy. ~1 s.
+cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
+  examples/sphere_drag_resolved/config.toml
+
 # NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
 
 if [ "$MODE" = "full" ]; then
-  # --- Full gates: heavy, wait-for-plateau. Scheduled / on-demand only. ---
+  # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
+
+  # Declarative isentropic-vortex sweep N = 40..320 to t = 1 against the exact
+  # translated Shu vortex, order 1.0 +/- 0.2. Same physics as the smoke cargo
+  # test above but through the TOML path, and ~2 min, so it is a full gate.
+  cargo run --release -p dev_field_efvm --bin isentropic_vortex -- \
+    examples/isentropic_vortex/config.toml
 
   # Schaefer-Turek DFG 2D-1 flow-around-a-cylinder, Re=20, ghost-cell IBM.
   # Gates the marker-integrated drag coefficient against Cd = 5.5795, a flat
   # steady plateau, and lift. Heavier than a unit test by design.
-  cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml
+  cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
+    examples/cylinder_drag_validation/config.toml
+
+  # 3-D analogue: resolved sphere drag at Re=20 against the Schiller-Naumann
+  # correlation Cd = 2.6095 (5% band) plus a 3% peak-to-peak steadiness gate.
+  cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \
+    examples/sphere_drag_validation/config.toml
+
+  # Drafting-kissing-tumbling phase gates for the resolved two-particle IBM.
+  # Qualitative (the thresholds are repo-chosen scales, see the manifest), and
+  # the longest case in the set: 62000 steps on a 120x390 grid.
+  cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
+    examples/dkt_sedimentation/config.toml
+
+  # --- p4est / MPI gates ------------------------------------------------------
+  #
+  # The remaining gates need the `mpi_backend` feature, which pulls field_p4est
+  # and therefore a p4est install (P4EST_PREFIX, or field_p4est's sibling
+  # toy-cfd fallback); the two multi-rank ones also need an MPI launcher. CI
+  # installs both and sets P4EST_PREFIX=/usr, and runs this script in `full` mode
+  # on its nightly schedule, so these gates do execute there. On a developer box
+  # without p4est a prerequisite is absent, and then the affected gates are
+  # reported as SKIPPED by name rather than silently dropped. A SKIP IS NOT A
+  # PASS: the
+  # summary line at the end names every one of them, and the "ALL VALIDATIONS
+  # PASSED" wording is withheld whenever anything was skipped.
+  #
+  # p4est_multirank and restart_determinism are VERIFICATION gates: they are real
+  # gates (non-zero exit), but they compare the code to itself, so they are not
+  # evidence of physical fidelity. p4est_isentropic_vortex_order is a validation
+  # (exact Shu vortex).
+  have_mpirun=0
+  if command -v mpirun >/dev/null 2>&1; then
+    have_mpirun=1
+  fi
+  have_p4est=0
+  if [ -n "${P4EST_PREFIX:-}" ] && [ -d "${P4EST_PREFIX}/include" ]; then
+    have_p4est=1
+  elif [ -d "../toy-cfd/third_party/p4est-install/include" ]; then
+    have_p4est=1
+  fi
+
+  if [ "$have_p4est" = 1 ]; then
+    # Shu vortex order on a statically refined p4est forest: band 1.0 +/- 0.2,
+    # finest-pair >= 0.85, finest L1 < 4e-3. Needs p4est, not an MPI launcher.
+    cargo test -p test_cfd --features mpi_backend \
+      --test p4est_isentropic_vortex_order -- --nocapture
+  else
+    echo "SKIPPED validation p4est_isentropic_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
+    SKIPPED+=("p4est_isentropic_vortex_order")
+  fi
+
+  if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
+    cargo build --release -p dev_field_efvm \
+      --bin restart_determinism --bin p4est_multirank --features mpi_backend
+
+    # Bitwise checkpoint replay + rank-count-invariant digest, at both rank
+    # counts the same binary gates.
+    mpirun -np 1 target/release/restart_determinism
+    mpirun -np 2 target/release/restart_determinism
+
+    # Cross-rank p4est ghost layer: non-vacuous exchange, exactly-preserved
+    # uniform flow, global mass conservation, closed coarse/fine seam.
+    mpirun -np 2 target/release/p4est_multirank
+  else
+    reason=""
+    if [ "$have_mpirun" != 1 ]; then
+      reason="no mpirun on PATH"
+    fi
+    if [ "$have_p4est" != 1 ]; then
+      if [ -n "$reason" ]; then
+        reason="$reason; "
+      fi
+      reason="${reason}no p4est install (set P4EST_PREFIX to a dir with include/ and lib/)"
+    fi
+    echo "SKIPPED verification restart_determinism ($reason)"
+    echo "SKIPPED verification p4est_multirank ($reason)"
+    SKIPPED+=("restart_determinism" "p4est_multirank")
+  fi
 fi
 
-echo "ALL VALIDATIONS PASSED (mode=$MODE)"
+if [ "${#SKIPPED[@]}" -gt 0 ]; then
+  echo "ALL EXECUTED VALIDATIONS PASSED (mode=$MODE); SKIPPED (not run, not passed): ${SKIPPED[*]}"
+else
+  echo "ALL VALIDATIONS PASSED (mode=$MODE)"
+fi
