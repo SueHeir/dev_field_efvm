@@ -400,3 +400,22 @@ records for that host, which needs a local login), `mini-2` **OK but
 got a slot and was cancelled before finishing rather than left running. So the
 aarch64 leg of this verification is WITHHELD too, and the Linux leg above is
 what there is.
+
+**6. The smoke set is GREEN on the final pushed tree.** qsub job **7712**,
+log `hpc-final.log`: `validation/run.sh` (smoke) collected a **10-invocation**
+plan from the fragments and ended with
+`ALL VALIDATIONS PASSED (mode=smoke, 10 invocations)`, exit **0**. That includes
+`viscous_couette`, the gate rebased onto the convention in this pass — it ran
+through the plan-driven harness and reported `[gate] verdict: PASS (fail=0
+withheld=0)` on all 14 of its band checks plus both negative controls — and
+`verification_conservation`'s mass-leak control, which must and does trip its
+band (`9.9725e-11` against `1.0e-11`). The run also exercised the thing most at
+risk from the bin→example move: every gate invoked its binary as
+`target/release/examples/<name>` and found it.
+
+Note for whoever lands this: `origin/main` moved again while this was being
+verified (`b135a0e`, `bench_billig_standoff`'s R/dx = 80 rungs). This branch is
+merged up to `7925717`, so `git diff origin/main HEAD` will show that
+benchmark's new `data/` files as deletions — they are main-side ADDITIONS this
+branch has not merged yet, not removals. One more `git merge origin/main`, then
+`python3 tools/registry.py index`, is all it needs.
