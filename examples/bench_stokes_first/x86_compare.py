@@ -109,6 +109,38 @@ def main() -> int:
               f"{max(abs(s['theta_ratio'] - 1.0) for s in d['samples']):.4e}; "
               f"delta_1 exponent {d['delta1_t_exponent']:.6f}")
 
+    hc = CASE / "out" / "hostcmp"
+    if hc.exists():
+        print("\nHOST-TO-HOST: the same superseded ny = 32 ladder re-run per machine")
+        print("  (committed = the predecessor's records, made on Elizabeths-Mac-Mini-2)")
+        ks = [120, 240, 480, 960, 1920, 3840]
+        sets = {}
+        for d in sorted(hc.iterdir()):
+            if d.is_dir() and (d / f"time_ny32_k{ks[0]:05d}.json").exists():
+                sets[d.name] = d
+        sets["committed(mini-2)"] = OLD
+        sets["x86_64-linux"] = X86
+        got = {}
+        for name, d in sets.items():
+            try:
+                dts, ts, dd = ladder(d, ks, "time_ny32_k")
+            except FileNotFoundError:
+                continue
+            got[name] = (dts, ts, dd)
+        for j in range(3):
+            t = next(iter(got.values()))[1][j]
+            print(f"  t = {t:.4e} s")
+            for name, (dts, ts, dd) in got.items():
+                nk, _, _ = sw.screen_rungs(dd[j])
+                fitk = sw.fit_slope(dts[:nk], dd[j][:nk]) if nk >= 3 else float("nan")
+                print(f"    {name:22s} " + ", ".join(f"{v:.6e}" for v in dd[j])
+                      + f"   all-5 {sw.fit_slope(dts[:-1], dd[j]):.4f}"
+                      + f"   per-rung({nk}) {fitk:.4f}")
+        for d in sorted(hc.iterdir()):
+            r = d / "rustc.txt"
+            if r.is_file():
+                print(f"  {d.name}: " + " | ".join(r.read_text().split()))
+
     print("\nNON-GATED round-off diagnostics (max over every run of each set)")
     for name, paths in (
         ("x86_64  ny=16 ladder", sorted(X86.glob("time_ny16_k*.json"))),

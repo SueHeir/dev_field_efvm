@@ -6,13 +6,16 @@ unsteady one-dimensional momentum equation. Three gates, all momentum-only:
 a wall-normal grid ladder, a time-step ladder, and momentum-thickness growth
 over a decade in time.
 
-**Status: FAIL recorded, by design.** 70 of 71 gated checks pass. Gate 1
-(spatial order 2.0026 / 2.0013 / 2.0004) and gate 3 (momentum-thickness exponent
-0.499969, worst ratio error 8.4e-5) PASS. Gate 2 PASSes at two of three sample
-times (3.0107, 3.0424) and FAILs at the third with a fitted order of 2.4580
-against a band of [2.70, 3.30], because the two finest rungs of that ladder sit
-on the f64 round-off floor and the declared floor test did not catch it. Full
-numbers, diagnosis and a minimal reproducer in §7.
+**Status: PASS, 71 of 71 gated checks.** Spatial order 2.0026 / 2.0013 / 2.0004,
+temporal order 3.0176 / 3.0099 / 3.0070, momentum-thickness exponent 0.499969
+with worst ratio error 8.4e-5. This supersedes a **FAIL** in which gate 2 gave
+2.4580 at the last sample time. **No band was moved** — the earlier gate declared
+a `10⁻¹²` f64 noise floor but tested only the *largest* consecutive difference, so
+a rung already saturated at round-off entered a five-point fit. That floor is now
+tested per rung, the ladder was shifted upward in `dt` so its truncation error
+stays clear of round-off, and both changes were committed before the re-run. §7.1
+has the superseded record and the diagnosis, §7.2 the new result, §7.4 a
+second-target cross-check.
 
 | | |
 |---|---|
@@ -422,13 +425,16 @@ Stated plainly, because a validation that hides its weaknesses is a demo.
    and it is one-sided in the conservative direction. But a reader who wants the
    raw ladder should read the full `d_k` list in §7.2, which is printed whether a
    rung is retained or not.
-8. **The numbers on the round-off floor are not portable, and that is measured,
-   not assumed** (§7.4). On `x86_64-unknown-linux-gnu` every `d_k` above `10⁻¹²`
-   reproduces the `aarch64-apple-darwin` value to 3–5 significant figures, but the
-   two rungs *below* it differ by up to 53 %, and the superseded 5-rung fit at
-   `T₃` gives `2.3412` on Linux against `2.4580` on the Macs. So the *old* gate's
-   FAIL was reproducible but its failing digit was not. Everything this gate now
-   reports is from above the floor; nothing in gates 1 or 3 is affected.
+8. **The numbers on the round-off floor are not reproducible across machines, and
+   that is measured, not assumed** (§7.4). The 11 gated records are bit-identical
+   between `Elizabeths-Mac-Mini` and `x86_64-unknown-linux-gnu`. But the
+   *predecessor's* records, made on `Elizabeths-Mac-Mini-2`, differ from both — by
+   6e-6 relative at `2.3e-10` of `U`, rising to **53 %** at `3.9e-13` — so its
+   failing 5-rung fit is `2.4580` where the same ladder on the other two machines
+   gives `2.3412`. Why mini-2 differs is an open question this goal could not get
+   a window on that host to answer. Everything gate 2 now reports is above
+   `10⁻¹²`; gates 1 and 3 never went near it; but the benchmark has no guard that
+   would *detect* a host behaving that way, and adding one is a FOLLOWUP.
 9. **`ny = 16` for gate 2 only.** The temporal ladder runs on a grid whose error
    against `erfc` is `2.8 × 10⁻³`–`8.5 × 10⁻³` of `U`, four times the `ny = 32`
    figure. That is irrelevant to a self-convergence measurement (the spatial error
@@ -462,17 +468,29 @@ FOLLOWUP.
 
 ## 7. Result
 
-**RESULT: FAIL — 70 of 71 gated checks pass; gate 2 fails at the last sample time
-only, at `2.4580` against the band `[2.70, 3.30]`.** Recorded as a FAIL, with the
-number, because the band was declared in advance and is not being moved now. The
-cause is identified below and it is a defect in *this benchmark's measurement*,
-not a defect found in `cfd_solver`. No crate was touched.
+**RESULT: PASS — 71 of 71 gated checks pass.** Gate 1 (spatial order 2.0026 /
+2.0013 / 2.0004), gate 2 (temporal order 3.0176 / 3.0099 / 3.0070) and gate 3
+(momentum-thickness exponent 0.499969, worst ratio error 8.4e-5) all pass at
+every sample time.
 
-All 11 runs completed (`stop_reason == "complete"`), on
-`Elizabeths-Mac-Mini` (mini-1) and `Elizabeths-Mac-Mini-2` (mini-2),
-`aarch64-apple-darwin`, release, via `mac-run`. Wall clock per case: 0.1 s
-(`ny = 32`, coarsest `dt`) to 61.4 s (`ny = 512`); the whole set is under two
-minutes of compute on each Mac, so the wall-clock caps were never approached.
+The previous record for this benchmark was **FAIL** — gate 2 gave `2.4580` at
+`t = 2 × 10⁻² s` against `[2.70, 3.30]`. **No band moved.** What changed is the
+measurement: the `10⁻¹²` f64 floor that gate 2 had always declared is now applied
+to every rung of the self-convergence ladder instead of only to the largest one
+(§4.2), and the ladder itself was shifted upward in `dt` so that its truncation
+error stays clear of round-off at the latest sample time. Both changes were
+committed *before* the ladder was re-run. §7.1 is the superseded record and the
+diagnosis; §7.2 is the new result; §7.4 is a second-target cross-check.
+`cfd_solver` is untouched, now as then — the defect was always in this
+benchmark's own reduction.
+
+All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini`
+(mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05. Wall
+clock per case: 0.047 s (`ny = 16`, coarsest `dt`) to 76.4 s (`ny = 512`), 161 s
+of compute in total, so the 900 s / 2400 s caps were never approached. **Only one
+Mac was used**, which is not the intent: mini-2 was saturated by another fleet
+job for the whole window and `mac-run --host auto` placed both buckets on mini-1.
+That matters more than it looks — see §7.4.
 
 ### Gate 1 — spatial order: **PASS**
 
@@ -560,7 +578,50 @@ WITHHELD. That is why the ladder was also re-shaped (`ny = 32 → 16`, `k` shift
 down by a factor of 2), and the gated result below is from the re-shaped ladder,
 not from this re-scoring.
 
-### Gate 3 — momentum-thickness growth: **PASS**
+### 7.2 Gate 2 on the re-shaped `ny = 16` ladder: **PASS at all three sample times**
+
+`ny = 16`; `dt` from `8.3333e-5 s` (effective CFL 0.6230) down to `2.6042e-6 s`
+(CFL 0.0195). The error against `erfc` is again flat to 5–6 significant figures
+down the whole ladder (`8.5135e-3`, `4.7539e-3`, `2.7548e-3` at the three times),
+confirming for this grid too that the closed form cannot measure this gate.
+
+| `t` [s] | `d_k = ‖u_k − u_{k+1}‖₂ / U` for the 5 consecutive pairs | rungs kept | fitted order | Richardson, retained triples | verdict |
+|---|---|---|---|---|---|
+| 5e-3 | 1.1678e-7, 1.4206e-8, 1.7517e-9, 2.1749e-10, 2.7096e-11 | 5 of 5 | **3.0176** | 3.039, 3.020, 3.010, 3.005 | **PASS** |
+| 1e-2 | 1.4116e-8, 1.7397e-9, 2.1593e-10, 2.6894e-11, 3.3474e-12 | 5 of 5 | **3.0099** | 3.020, 3.010, 3.005, 3.006 | **PASS** |
+| 2e-2 | 1.9209e-9, 2.3848e-10, 2.9706e-11, 3.6962e-12, *4.2088e-13* | 4 of 5 | **3.0070** | 3.010, 3.005, 3.007 | **PASS** |
+
+Band `[2.70, 3.30]`, expected 3 (SSP-RK3). The italicised rung at `T₃` is the one
+the §4.2 screen discards: `4.2088e-13 < 10⁻¹²`. Every retained rung is above the
+floor, and the shallowest retained margin is `3.6962e-12`, **3.7×** the floor, at
+the finest retained rung of the worst sample time. Richardson orders on the
+retained triples run from 3.005 to 3.039, so the fits are not averaging anything
+ragged: the ladder is third order wherever it is above round-off.
+
+**The headroom, not just the rule, is what fixed this.** At `T₃` the coarsest
+`d_k` is `1.9209e-9` against the superseded ladder's `2.2908e-10` — a factor of
+**8.4**, which is the predicted 8× from doubling `dt` at third order plus a little
+from the coarser grid. The dynamic range between the coarsest rung and the floor
+has gone from 229 to 1921, and 4 rungs survive at `T₃` rather than 3. Note that on
+*this* ladder even the superseded 5-rung rule would have given `3.0324` at `T₃`
+and passed — because a ladder with headroom does not need protecting from its own
+bottom. That is the point of re-shaping it, and §7.1 is the demonstration that the
+rule is still needed, since the moment a gate is run at a later time, a finer
+grid or a wider span it will meet its floor again.
+
+Plot: `plots/temporal_ladder.png`. The discarded rung is drawn as an open marker
+on a dotted segment, below a dash-dotted line at `10⁻¹²`, so the figure shows what
+was excluded and why rather than quietly omitting it.
+
+Guards on the six `ny = 16` levels: `stop_reason == "complete"` everywhere, wall
+clock 0.047 s to 0.431 s against a 900 s cap; worst `erfc` self-check residual
+`1.780e-10` (band `1e-9`); `MovingNoSlipWall` vs the shipped
+`cfd_boundary::NoSlipWall` exactly `0.0` on every conserved component;
+`max u_top/U = 5.8822e-6` against the `10⁻⁵` band — the tightest guard in the
+benchmark, at 1.7× margin, and the price of the coarser grid; `max Mach
+2.5163e-6`.
+
+### 7.3 Gate 3 — momentum-thickness growth: **PASS**
 
 Nine samples over `t ∈ [2.0000e-3, 2.0000e-2] s`, span exactly `10.000×`,
 `ny = 512`, one fixed `dt = 4.2644e-7 s`.
@@ -580,67 +641,80 @@ See `plots/thickness.png`.
 
 ### Compressibility, for the record (not gated beyond the Mach guard)
 
-Across every run: `max Mach ≤ 2.869e-6`, `max |ΔT| ≤ 1.443e-10 K`,
-`max |Δρ|/ρ₀ ≤ 5.52e-14`. The far-field slip boundary is reached only in the
-sense that `u_top/U` rises to `1.149e-6`–`1.984e-6` at `T₃`, against the exact
-`erfc(L/(2√(νT₃))) = 5.6e-7` — same order, and three to four decades below the
-errors being measured. The acoustic transient from the impulsive start is thus
+Across every run: `max Mach ≤ 2.8688e-6`, `max |ΔT| ≤ 4.775e-10 K`,
+`max |Δρ|/ρ₀ ≤ 1.478e-12`. The far-field slip boundary is reached only in the
+sense that `u_top/U` rises to `1.149e-6` (`ny = 512`) – `5.882e-6` (`ny = 16`) at
+`T₃`, against the exact `erfc(L/(2√(νT₃))) = 5.6e-7` — same order, and three to
+four decades below the errors being measured. The acoustic transient from the impulsive start is thus
 measurable but immaterial here, which is the evidence behind §5 weakness 1 and
 not a substitute for the Mach sweep that weakness asks for.
 
 ---
 
-### 7.4 Second target: `x86_64-unknown-linux-gnu`
+### 7.4 Second target: `x86_64-unknown-linux-gnu` — and a surprise about the Macs
 
 Every committed number of this benchmark's predecessor came from
-`aarch64-apple-darwin`, and the number that made it FAIL (`3.8619e-13` of `U`)
-sat on the f64 round-off floor — exactly the kind of value that differs on a
-target with different FMA contraction and a different libm. So all 17 ladder
-levels were re-run on elizabeth-hpc (`x86_64-unknown-linux-gnu`, release,
-`rustc` from the same workspace, via `x86_crosscheck.sh`) and compared digit for
-digit. Records in `out/x86/`, table in `out/x86/compare.txt`, regenerated by
-`x86_compare.py`. **None of it is gated** — `sweep.py` scores `out/json/` only.
+`aarch64-apple-darwin`, and the number that made it FAIL (`3.8619e-13` of `U`) sat
+on the f64 round-off floor — exactly the kind of value a target with different FMA
+contraction or a different libm reproduces differently. So all 17 ladder levels
+(gate 1, *both* temporal ladders, thickness) were re-run on elizabeth-hpc,
+`x86_64-unknown-linux-gnu`, release, by `x86_crosscheck.sh`, and compared digit
+for digit by `x86_compare.py`. Records in `out/x86/`, table in
+`out/x86/compare.txt`. **None of it is gated** — `sweep.py` scores `out/json/`
+only.
 
-**Above the floor, everything reproduces.**
+**The gated result reproduces exactly.** Every one of the 11 gated records from
+`Elizabeths-Mac-Mini` is **bit-identical** to its `x86_64` counterpart: all 512
+cells of the `ny = 512` profile, all 16 of every `ny = 16` profile, the `θ` and
+`δ₁` samples to the last bit, hence identical fitted orders 2.0026 / 2.0013 /
+2.0004, 3.0176 / 3.0099 / 3.0070 and 0.499969, and identical non-gated
+diagnostics down to `max |Δρ|/ρ₀ = 1.374e-12`. That is a stronger result than
+expected and it is the right one to expect: `rustc` does not contract `f64`
+multiply-add by default, so IEEE-754 arithmetic is reproducible across these two
+targets, and the solver's reductions are evidently order-stable (re-running the
+Linux ladder under `RAYON_NUM_THREADS=2`, matching what `mac-run` sets, changes
+nothing).
 
-| quantity | `aarch64-apple-darwin` | `x86_64-unknown-linux-gnu` |
-|---|---|---|
-| gate 1, rel. `L2` at `ny = 64…512`, `T₁` | 4.783656e-4, 1.190785e-4, 2.973795e-5, 7.432511e-6 | **identical to 7 s.f.** |
-| gate 1, fitted spatial order, `T₁/T₂/T₃` | 2.0026 / 2.0013 / 2.0004 | **2.0026 / 2.0013 / 2.0004** |
-| gate 1, worst disagreement over all 12 `L2` values | — | 4e-7 relative (one ulp-level digit, `ny = 512` at `T₃`: 2.628820e-6 vs 2.628819e-6) |
-| gate 3, `θ` exponent / worst `\|θ/θ_exact − 1\|` | 0.499969 / 8.4325e-5 | **0.499969 / 8.4325e-5** |
-| gate 3, `δ₁` exponent (not gated) | 0.500044 | **0.500044** |
+**The predecessor's committed digits do not, and the cause is not the
+architecture.** On the superseded `ny = 32` ladder the committed records disagree
+with `x86_64` from the second rung onward:
 
-**On the floor, it does not — and that is the finding.** On the superseded
-`ny = 32` ladder at `T₃`:
-
-| rung | 1 | 2 | 3 | 4 | 5 |
+| rung, `T₃` | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| aarch64 `d_k` | 2.2908e-10 | 2.8529e-11 | 3.5236e-12 | 4.0035e-13 | 3.8619e-13 |
-| x86_64 `d_k` | 2.2908e-10 | 2.8538e-11 | 3.5380e-12 | 3.8529e-13 | **5.9020e-13** |
-| relative difference | 7e-7 | 3e-4 | 4e-3 | 3.8 % | **53 %** |
+| committed (`Elizabeths-Mac-Mini-2`) | 2.290825e-10 | 2.852929e-11 | 3.523606e-12 | 4.003542e-13 | 3.861944e-13 |
+| `x86_64-unknown-linux-gnu` | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 |
+| `Elizabeths-Mac-Mini`, re-run here | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 |
+| relative difference | 6e-6 | 3e-4 | 4e-3 | 3.8 % | **53 %** |
 
-The three rungs above `10⁻¹²` agree to 7, 4 and 3 significant figures; the two
-below it disagree by 3.8 % and **53 %**, and on `x86_64` the finest pair's
-Richardson order is `−0.615` — the difference *grows* as `dt` falls, which is not
-a thing a convergent scheme does and is unambiguous evidence of arithmetic noise.
-So the superseded gate's **FAIL reproduced but its failing digit did not**: the
-5-rung fit at `T₃` gives **2.3412** on `x86_64` against **2.4580** on the Macs,
-both outside `[2.70, 3.30]`, neither a number worth quoting. The corrected
-per-rung rule discards those rungs on both targets and returns **3.0113**
-(aarch64) and **3.0084** (x86_64).
+Row 2 and row 3 are **bit-identical to each other**. So the divergence is not
+`aarch64` against `x86_64` at all — it is **`Elizabeths-Mac-Mini-2` against both
+`Elizabeths-Mac-Mini` and `x86_64-unknown-linux-gnu`**, on the same source at the
+same commit, run the same way (`RAYON_NUM_THREADS=2`, release). The re-run on
+mini-1 is in `out/hostcmp/`, produced by the same six commands as the committed
+set; mini-1 reports `rustc 1.100.1 (20ddd0171 2026-11-25)`, 12 cores, Apple M6.
+**What differs on mini-2 is not established here** — a different toolchain
+revision on that host is the obvious candidate and the one to check first, but
+this goal did not get a window on mini-2 to test it (that Mac was saturated by
+another fleet job for the entire run; see the FOLLOWUP). It is recorded as an open
+question, not diagnosed.
 
-Two non-gated diagnostics also sit on the floor and differ by an order of
-magnitude between targets, recorded here so nobody mistakes them for physics:
-`max |ΔT|` is `6.79e-11 K` on aarch64 against `4.78e-10 K` on x86_64, and
-`max |Δρ|/ρ₀` is `1.99e-14` against `1.47e-12`. Both are round-off-level
-excursions from a quiescent state at `M ≈ 3e-6`; neither is gated, and §5
-weakness 1 already says why they exist.
+**What this costs, and what it does not.** The disagreement grows monotonically as
+the quantity shrinks: 6e-6 relative at `2.3e-10`, 4e-3 at `3.5e-12`, 3.8 % at
+`4e-13`, and **53 %** at the bottom, where `x86_64` and mini-1 even give a
+Richardson order of `−0.615` for the finest pair — the difference *grows* as `dt`
+falls, which no convergent scheme does, and which is unambiguous evidence of
+arithmetic noise. So the superseded gate's **FAIL reproduced but its failing digit
+did not**: the 5-rung fit at `T₃` is **2.3412** on mini-1 and on `x86_64` against
+the committed **2.4580**, both outside `[2.70, 3.30]`, neither a number worth
+quoting. Re-scored with the §4.2 rule the same three sets give **3.0113**
+(committed), **3.0084** (mini-1), **3.0084** (`x86_64`).
 
-**Conclusion.** The divergence between the two targets is confined entirely to
-quantities below `10⁻¹²` of `U`. Nothing in gate 1 or gate 3 is affected, and
-after the §4.2 rule nothing gate 2 reports comes from there either. The practical
-consequence is recorded as §5 weakness 8.
+Which is the argument for the rule, stated in the strongest available form: a
+number below `10⁻¹²` of `U` in this benchmark is not reproducible even between two
+nominally identical machines, so it must not be allowed to enter a fit. Everything
+gate 2 now reports sits above that line, and gates 1 and 3 never went near it.
+
+Recorded as §5 weakness 8.
 
 ---
 
