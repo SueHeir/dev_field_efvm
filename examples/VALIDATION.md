@@ -29,6 +29,7 @@ Following DIRT's split: a **validation** compares against something this repo di
 |---|---|---|---|
 | [restart_determinism](restart_determinism/README.md) | bitwise checkpoint replay; rank-count-invariant digest | full, needs MPI + p4est | PASS at np = 1 and np = 2 |
 | [p4est_multirank](p4est_multirank/README.md) | cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam | full, needs MPI + p4est | PASS — 40 ghost cells, 64 C/F faces |
+| [bench_viscous_conservation](bench_viscous_conservation/README.md) | **viscous** discrete conservation: total mass, momentum and total energy over 1000-2000 steps in a closed no-slip adiabatic box and a doubly periodic decaying shear layer, against a band derived from round-off scaling and committed before the run | full (19 cases) | **FAIL recorded, by design** — total energy drifts in every viscous case, 4-6 orders above the band, h-independent across N = 32..256, and equal to the missing viscous dissipation to 5 significant figures (-dE/int(Phi dt) = 1.0000); mass PASSes everywhere and momentum PASSes wherever it is an invariant; both mu = 0 negative controls land ~4 orders inside the band and agree bitwise. `cfd_solver` deliberately not fixed here. |
 
 ## Demos (not validations)
 

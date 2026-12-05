@@ -110,9 +110,19 @@ if [ "$MODE" = "full" ]; then
   #   python3 examples/bench_carbuncle/sweep.py --build   # once per Mac
   #   python3 examples/bench_carbuncle/sweep.py --run     # 17 cases, both Macs
   #   python3 examples/bench_carbuncle/sweep.py --plot    # plots + README table
-  # This is the ONLY manifest entry run.sh skips by design; it is flagged there
-  # with `run_by_run_sh = false`, so the two files can be checked against
-  # each other without reading this comment.
+  # ALSO NOT RUN HERE, for exactly the same reason: the `viscous_conservation`
+  # entry (examples/bench_viscous_conservation -- viscous discrete conservation
+  # in a closed no-slip adiabatic box and a doubly periodic shear layer). Its
+  # reproduced result is a FAIL on total energy, 4-6 orders above a band derived
+  # from round-off scaling and committed before the run, and its cases exit 0 so
+  # the FAIL is evidence. Run it on demand:
+  #   python3 examples/bench_viscous_conservation/sweep.py --build  # once per Mac
+  #   python3 examples/bench_viscous_conservation/sweep.py --run    # 19 cases
+  #   python3 examples/bench_viscous_conservation/sweep.py --plot   # plots + tables
+  #
+  # These are the ONLY TWO manifest entries run.sh skips by design; both are
+  # flagged there with `run_by_run_sh = false`, so the two files can be checked
+  # against each other without reading this comment.
 
   # --- p4est / MPI gates ------------------------------------------------------
   #

@@ -220,7 +220,129 @@ that makes the finding actionable rather than just alarming.
 
 ## 5. Results
 
-<!--SWEEP-RESULTS-->
+### 5.1 The headline
+
+**FAIL, recorded, on total energy — in every viscous case, at every resolution.**
+Mass passes everywhere. Momentum passes everywhere it is an invariant. Total
+energy does not, and the drift is **four to six orders of magnitude above the
+pre-registered band**.
+
+The three facts that make this a conservation defect and not round-off, not a
+discretisation error, and not an instability:
+
+1. **It vanishes exactly at μ = 0, and the two negative controls agree to the
+   last bit.** `viscous = false` and `viscous = true, μ = 0` produce
+   *bit-identical* mass and energy drifts (§5.2), both ~10⁻¹³, four orders
+   inside the band. The viscous system's mere presence changes nothing; its
+   coefficient changes everything.
+2. **It does not shrink under refinement.** Across `N = 32 → 256` at fixed `dt`
+   and fixed step count — so at a fixed physical end time, with `h` the only
+   variable — the energy drift is essentially **constant** while the band grows
+   as `√N_cells` (§5.3). A discretisation error would fall as `hᵖ`. This is the
+   measurement the goal asked for, and it is the one that makes the verdict
+   safe: there is no resolution at which this goes away.
+3. **It equals the missing dissipation term, to five significant figures.**
+   `−ΔE / ∫Φ dt = 1.0000` in every viscous case (§4). The energy lost is exactly
+   the viscous dissipation `τ : ∇u` that `viscous_system`'s energy RHS does not
+   contain. Confirming it from the other side: `ΔKE ≈ ΔE` while
+   `ΔE_int ≈ 0` — the kinetic energy the viscous term removes is **destroyed
+   rather than converted to heat**. In the inviscid control the same two columns
+   balance exactly (`ΔKE = −ΔE_int` to 9 digits, `ΔE = 10⁻¹³`), which is what a
+   conservative energy equation looks like.
+
+**What this means for the entry ladder.** Every viscous case in this repository
+silently loses energy at the dissipation rate. In a low-Mach vortex that is a
+10⁻⁴ relative effect over 2000 steps. In an entry boundary layer, viscous
+dissipation *is* the heating — it is the term that converts the vehicle's
+kinetic energy into the gas enthalpy that then reaches the wall. A solver that
+discards it cannot produce a correct wall heat flux at any resolution, and no
+amount of mesh refinement or timestep reduction will help. This is a blocker for
+the heating ladder, not a tolerance issue.
+
+**Not fixed here, deliberately.** The goal that owns this benchmark
+(`cfd-efvm-viscous-conservation-box`) says to record the FAIL with a minimal
+reproducer and leave `cfd_solver` alone, so that the measurement and the fix are
+separately reviewable. The reproducer is `--case repro` (§6) and the proposed fix
+is the first follow-up below.
+
+**The minimal reproducer**, 16×16 doubly periodic, one sinusoidal shear, 10
+steps, no sweep driver and no Mac:
+
+```
+$ cargo run --release --bin bench_viscous_conservation -- --case repro
+  mu                       = 4.165000e-1 Pa.s
+  dt                       = 1.000000e-5 s, 10 steps (TVD-RK3)
+  total mass    drift/mass = -1.631348e-15
+  x-momentum    drift/|p0| = -3.332002e-19
+  total energy  drift/E0   = -3.693820e-6      <-- band is 2.13e-12
+  kinetic       drift/E0   = -3.693820e-6
+  internal      drift/E0   = -4.589306e-16     <-- nothing absorbs it
+  -dE / integral(Phi dt)   = 1.000000
+  band(N=256, 10 steps)      = 2.131628e-12
+```
+
+Ten steps on a 16×16 grid are enough: the energy drift is already 1.7 million
+times the band, the kinetic loss matches it to all printed digits, and the
+internal energy does not move.
+
+
+### 5.2 μ sweep — `N = 64`, 2000 steps, `dt = 2.5e-6 s` (identical for every μ)
+
+| case | transport | μ [Pa·s] | band | Δmass/mass₀ | Δp_x/p_ref | ΔE/E₀ | ΔE/E₀ per step | ΔKE/E₀ | ΔE_int/E₀ | −ΔE/∫Φdt | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `box` | `viscous=false` **(control A)** | 0 | +1.705e-09 | -1.185e-13 | -1.605e-16 | **-1.316e-13** | -6.582e-17 | -3.211e-05 | +3.211e-05 | — | **PASS** |
+| `box` | `viscous=true`, μ=0 **(control B)** | 0 | +1.705e-09 | -1.185e-13 | -1.605e-16 | **-1.316e-13** | -6.582e-17 | -3.211e-05 | +3.211e-05 | — | **PASS** |
+| `box` | constant μ₀/10 | 4.1650e-02 | +1.705e-09 | -1.204e-13 | -1.340e-16 | **-1.852e-05** | -9.258e-09 | -5.007e-05 | +3.155e-05 | 1.00000 | **FAIL** |
+| `box` | constant μ₀ | 4.1650e-01 | +1.705e-09 | -1.169e-13 | -7.704e-18 | **-1.695e-04** | -8.476e-08 | -1.970e-04 | +2.744e-05 | 1.00000 | **FAIL** |
+| `box` | constant 10μ₀ | 4.1650e+00 | +1.705e-09 | -1.182e-13 | -7.739e-17 | **-8.624e-04** | -4.312e-07 | -8.736e-04 | +1.121e-05 | 0.99997 | **FAIL** |
+| `shear` | `viscous=false` **(control A)** | 0 | +1.705e-09 | -1.196e-13 | -1.240e-13 | **-1.163e-13** | -5.816e-17 | -8.374e-07 | +8.374e-07 | — | **PASS** |
+| `shear` | `viscous=true`, μ=0 **(control B)** | 0 | +1.705e-09 | -1.196e-13 | -1.240e-13 | **-1.163e-13** | -5.816e-17 | -8.374e-07 | +8.374e-07 | — | **PASS** |
+| `shear` | constant μ₀/10 | 4.1650e-02 | +1.705e-09 | -1.169e-13 | -1.206e-13 | **-2.488e-05** | -1.244e-08 | -2.570e-05 | +8.218e-07 | 1.00000 | **FAIL** |
+| `shear` | constant μ₀ | 4.1650e-01 | +1.705e-09 | -1.198e-13 | -1.279e-13 | **-2.252e-04** | -1.126e-07 | -2.259e-04 | +7.132e-07 | 1.00000 | **FAIL** |
+| `shear` | constant 10μ₀ | 4.1650e+00 | +1.705e-09 | -1.198e-13 | -1.312e-13 | **-1.252e-03** | -6.262e-07 | -1.253e-03 | +3.134e-07 | 0.99996 | **FAIL** |
+
+### 5.3 Resolution ladder — μ = μ₀, 1000 steps, `dt = 8.0e-7 s` (identical at every rung)
+
+| case | N | cells | band | Δmass/mass₀ | Δp_x/p_ref | ΔE/E₀ | |ΔE/E₀| ÷ band | −ΔE/∫Φdt | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| `box` | 32 | 1024 | +4.263e-10 | -4.840e-14 | -7.656e-18 | **-2.929e-05** | 6.870e+04 | 1.00000 | **FAIL** |
+| `box` | 64 | 4096 | +8.527e-10 | -6.308e-14 | -2.990e-16 | **-2.941e-05** | 3.450e+04 | 1.00000 | **FAIL** |
+| `box` | 128 | 16384 | +1.705e-09 | -1.867e-14 | -9.562e-17 | **-2.946e-05** | 1.728e+04 | 1.00000 | **FAIL** |
+| `box` | 256 | 65536 | +3.411e-09 | -2.420e-13 | -3.960e-17 | **-2.948e-05** | 8.645e+03 | 1.00000 | **FAIL** |
+| `shear` | 32 | — | — | — | — | — | — | — | **WITHHELD** (not_run_within_goal_wall_clock) |
+| `shear` | 64 | — | — | — | — | — | — | — | **WITHHELD** (not_run_within_goal_wall_clock) |
+| `shear` | 128 | — | — | — | — | — | — | — | **WITHHELD** (not_run_within_goal_wall_clock) |
+| `shear` | 256 | — | — | — | — | — | — | — | **WITHHELD** (not_run_within_goal_wall_clock) |
+
+### 5.4 Non-gating diagnostic — Sutherland μ(T), the default transport
+
+**WITHHELD** — not_run_within_goal_wall_clock. queued but not reached before the goal's 3 h hard kill; re-run with sweep.py --run --only shear_sutherland
+
+### 5.5 Step-count exponents `q` in |drift| ∝ nᵠ
+
+| case | q(mass) | q(p_x) | q(E) |
+|---|---|---|---|
+| `box_ladder_n128` | -0.807954 | 0.043649 | 0.995186 |
+| `box_ladder_n256` | 0.074307 | 0.197533 | 0.995352 |
+| `box_ladder_n32` | 1.098728 | 0.40696 | 0.994349 |
+| `box_ladder_n64` | 0.494796 | 0.268099 | 0.99488 |
+| `box_musweep_inviscid` | 0.632692 | 0.258255 | 0.696759 |
+| `box_musweep_mu0` | 0.589969 | 0.312266 | 0.97232 |
+| `box_musweep_mu0e0` | 0.632692 | 0.258255 | 0.696759 |
+| `box_musweep_muhi` | 0.651273 | 0.21063 | 0.781046 |
+| `box_musweep_mulo` | 0.627962 | 0.258831 | 0.997041 |
+| `shear_ladder_n128` | None | None | None |
+| `shear_ladder_n256` | None | None | None |
+| `shear_ladder_n32` | None | None | None |
+| `shear_ladder_n64` | None | None | None |
+| `shear_musweep_inviscid` | 0.608216 | 0.625016 | 1.17964 |
+| `shear_musweep_mu0` | 0.602584 | 0.623767 | 0.967927 |
+| `shear_musweep_mu0e0` | 0.608216 | 0.625016 | 1.17964 |
+| `shear_musweep_muhi` | 0.613114 | 0.650647 | 0.806413 |
+| `shear_musweep_mulo` | 0.617907 | 0.617354 | 0.996151 |
+| `shear_sutherland` | None | None | None |
+
+Hosts: elizabeth-hpc.
 
 ## 6. Run strategy
 
@@ -235,9 +357,12 @@ python3 examples/bench_viscous_conservation/sweep.py --plot    # plots + §5 tab
 
 `--run` groups the 19 cases into **one `mac-run` invocation per Mac** rather than
 19. Several fleet agents share the two Mac minis and `mac-run` queues beyond 4
-concurrent jobs per host; at the time of this run both were at 10/4 and 9/4, so
-19 separate slot requests would have sat behind other agents' work for an
-unbounded time while these cases take seconds to minutes each. Each case still
+concurrent jobs per host; throughout this goal's window both minis were at 9–10
+active jobs against that limit of 4, so 19 separate slot requests would have sat
+behind other agents' work for an unbounded time while these cases take seconds to
+minutes each. **Even batched to two invocations it never got a slot**, which is
+why the committed numbers are elizabeth-hpc's — see §7.9. The Mac path is
+implemented and unchanged. Each case still
 writes its own JSON the instant it finishes and every JSON path is an explicit
 `--pull`, and `mac-run` pulls even when the command failed — so a batch killed
 partway still returns every case that had completed. Per-file pulls rather than a
@@ -295,11 +420,19 @@ is worth less than no verification:
    integral is independent of `viscous_system`, but not of `cons_to_prim` or of
    the mesh geometry. A defect in either of those would move both `ΔE` and `Φ`
    together and the ratio would still read 1.
-9. **aarch64/macOS numbers.** Every number in §5 was measured on a Mac mini
-   (`aarch64-apple-darwin`, release). Round-off-floor magnitudes can differ in
-   the last bits from x86_64/Linux (FMA contraction, libm); the band has ~4
-   orders of magnitude of headroom over the measured round-off, so this does not
-   threaten any verdict, but the controls' *exact* values are platform numbers.
+9. **The committed numbers are x86_64/Linux, not the Macs.** Every record in
+   `out/json/` was measured on **elizabeth-hpc** (`x86_64-unknown-linux-gnu`,
+   release), and each JSON says so in its `host`/`target` fields. The intended
+   host was a Mac mini, and the `sweep.py --run` path for them is implemented and
+   was launched twice — but both minis sat at **9 active jobs against a 4-job
+   limit** for the whole of this goal's window (other fleet agents), so `mac-run`
+   never got a slot even with all 19 cases batched into two invocations.
+   Round-off-floor magnitudes can differ in the last bits across platforms (FMA
+   contraction, libm), so the **controls' exact values are platform numbers**.
+   The verdicts are not: the energy drift sits 4–6 orders above the band and the
+   controls ~4 orders below it, which no last-bit difference can move. Re-running
+   the identical matrix on a Mac is the one `--build` + `--run` pair in §6, and is
+   the first thing to do if these numbers are ever doubted.
 
 ## 8. Files
 

@@ -51,12 +51,19 @@ dt choices and why they are stable
 ----------------------------------
 rho0 = 1.225, p0 = 101325 => a0 = 340.3 m/s; U_ref = 34 m/s (M = 0.1).
 mu0 = rho0 U L / 100 = 4.165e-1 Pa.s => nu0 = 0.34 m^2/s.
-  (a) N = 64,  h = 1.5625e-2: acoustic CFL = dt (a+U)/h = 0.2394;
-      worst viscous (10 mu0, nu = 3.4): h^2/(4 nu) = 1.794e-5 > dt = 1.0e-5.
-  (b) N = 256, h = 3.906e-3:  acoustic CFL = 0.0766;
-      viscous (mu0): h^2/(4 nu) = 1.121e-5 > dt = 8.0e-7.
-Both bounds hold with margin at every rung, so no case is near its stability
-limit and the drift cannot be a stability artefact.
+The two limits ADD -- that is what `cfd_solver::cfl_system` itself does:
+  lambda = (|u| + a)(1/dx + 1/dy) + 2 nu (1/dx^2 + 1/dy^2),  need dt lambda <~ 0.3.
+The first attempt used dt = 1.0e-5 for the mu sweep, which is inside each limit
+taken SEPARATELY but gives dt lambda = 1.04 at 10 mu0 -- and the shear case duly
+went non-physical and was recorded INCOMPLETE (never PASS) by the verdict logic.
+dt was then reduced; no band was touched. The values now used:
+  (a) mu sweep, N = 64,  h = 1.5625e-2, worst mu = 10 mu0 (nu = 3.4):
+      lambda = 1.0362e5, dt = 2.5e-6  =>  dt lambda = 0.259.
+      At mu0 (nu = 0.34): lambda = 5.3481e4  =>  dt lambda = 0.134.
+  (b) ladder, N = 256, h = 3.906e-3, mu0: lambda = 2.8077e5, dt = 8.0e-7
+      =>  dt lambda = 0.225. Coarser rungs are looser still (N = 32: 0.020).
+Every case is well inside the combined limit, so no drift can be a stability
+artefact.
 """
 
 from __future__ import annotations
@@ -84,7 +91,7 @@ MU0 = 1.225 * 34.0 * 1.0 / 100.0
 
 MU_SWEEP_N = 64
 MU_SWEEP_STEPS = 2000
-MU_SWEEP_DT = 1.0e-5
+MU_SWEEP_DT = 2.5e-6
 
 LADDER_NS = [32, 64, 128, 256]
 LADDER_STEPS = 1000
