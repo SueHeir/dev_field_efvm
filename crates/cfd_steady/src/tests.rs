@@ -351,22 +351,31 @@ fn residual_monitor_every_thins_the_history() {
 fn hist_from(l2_rho: &[f64]) -> ResidualHistory {
     let mut h = ResidualHistory::default();
     for (i, v) in l2_rho.iter().enumerate() {
-        h.records.push(ResidualRecord {
-            step: i as u64,
-            time: 0.0,
-            l2: [*v, 0.0, 0.0, 0.0, 0.0],
-            l1_mass: *v,
-            linf_mass: *v,
-            n_cells: 1,
-        });
+        h.push(
+            ResidualRecord {
+                step: i as u64,
+                time: 0.0,
+                l2: [*v, 0.0, 0.0, 0.0, 0.0],
+                l1_mass: *v,
+                linf_mass: *v,
+                n_cells: 1,
+                rel_ref: f64::NAN,
+                rel_peak: f64::NAN,
+            },
+            0,
+        );
     }
-    h.reference = Some([l2_rho[0], 0.0, 0.0, 0.0, 0.0]);
     h
+}
+
+/// Reference-normalised criterion, for the tests that exercise the raw ratio.
+fn ref_crit(c: SteadyCriterion) -> SteadyCriterion {
+    SteadyCriterion { normalise_on_peak: false, ..c }
 }
 
 #[test]
 fn criterion_needs_patience_and_is_sticky() {
-    let crit = SteadyCriterion { rel_tol: 1e-3, patience: 3, ..Default::default() };
+    let crit = ref_crit(SteadyCriterion { rel_tol: 1e-3, patience: 3, ..Default::default() });
     // One dip below tolerance is not convergence.
     let mut s = SteadyState::default();
     evaluate_steady(&crit, &hist_from(&[1.0, 1e-4, 1.0, 1.0]), &mut s);
@@ -389,26 +398,45 @@ fn criterion_needs_patience_and_is_sticky() {
 fn criterion_takes_the_worst_equation_not_the_first() {
     // Continuity is converged; energy is not. The verdict must be "not steady".
     let mut h = ResidualHistory::default();
-    h.reference = Some([1.0, 1.0, 1.0, 1.0, 1.0]);
-    for i in 0..5 {
-        h.records.push(ResidualRecord {
-            step: i,
+    // Record 0 sets the reference at unity in every equation; records 1..5 have
+    // a converged continuity equation and a drifting energy equation.
+    h.push(
+        ResidualRecord {
+            step: 0,
             time: 0.0,
-            l2: [1e-12, 1e-12, 1e-12, 1e-12, 0.5],
-            l1_mass: 1e-12,
-            linf_mass: 1e-12,
+            l2: [1.0; 5],
+            l1_mass: 1.0,
+            linf_mass: 1.0,
             n_cells: 1,
-        });
+            rel_ref: f64::NAN,
+            rel_peak: f64::NAN,
+        },
+        0,
+    );
+    for i in 1..6 {
+        h.push(
+            ResidualRecord {
+                step: i,
+                time: 0.0,
+                l2: [1e-12, 1e-12, 1e-12, 1e-12, 0.5],
+                l1_mass: 1e-12,
+                linf_mass: 1e-12,
+                n_cells: 1,
+                rel_ref: f64::NAN,
+                rel_peak: f64::NAN,
+            },
+            0,
+        );
     }
     let mut s = SteadyState::default();
-    evaluate_steady(&SteadyCriterion::default(), &h, &mut s);
+    evaluate_steady(&ref_crit(SteadyCriterion::default()), &h, &mut s);
     assert!(!s.reached, "a converged continuity equation masked a drifting energy equation");
     assert!((s.rel - 0.5).abs() < 1e-15);
 }
 
 #[test]
 fn criterion_flags_divergence() {
-    let crit = SteadyCriterion { divergence_factor: 100.0, ..Default::default() };
+    let crit = ref_crit(SteadyCriterion { divergence_factor: 100.0, ..Default::default() });
     let mut s = SteadyState::default();
     evaluate_steady(&crit, &hist_from(&[1.0, 10.0, 1e3]), &mut s);
     assert!(s.diverged);
@@ -417,13 +445,13 @@ fn criterion_flags_divergence() {
 
 #[test]
 fn criterion_honours_min_steps_and_abs_tol() {
-    let crit = SteadyCriterion {
+    let crit = ref_crit(SteadyCriterion {
         rel_tol: 1e-30, // unreachable, so only abs_tol can fire
         abs_tol_mass: 1e-3,
         patience: 1,
         min_steps: 3,
         ..Default::default()
-    };
+    });
     let mut s = SteadyState::default();
     evaluate_steady(&crit, &hist_from(&[1.0, 1e-9, 1e-9, 1e-9, 1e-9]), &mut s);
     assert_eq!(s.at_step, Some(3), "min_steps must hold the verdict back to step 3");
@@ -433,10 +461,51 @@ fn criterion_honours_min_steps_and_abs_tol() {
 fn rel_to_peak_normalises_on_the_startup_spike() {
     // A history that spikes 100x above its first value before decaying: the
     // reference-normalised measure reads 1e-2 at the end, the peak-normalised
-    // one reads 1e-4. Both are reported; the peak one is the honest rate.
+    // one reads 1e-4. Both are stored; the peak one is what the criterion uses.
     let h = hist_from(&[1.0, 100.0, 1.0, 1e-2]);
     assert!((h.rel_at(3) - 1e-2).abs() < 1e-15);
     assert!((h.rel_to_peak(3) - 1e-4).abs() < 1e-18);
+    // The peak is causal: at record 0 nothing bigger has been seen yet.
+    assert!((h.rel_to_peak(0) - 1.0).abs() < 1e-15);
+    assert!((h.rel_to_peak(1) - 1.0).abs() < 1e-15);
+}
+
+/// An equation that starts at exactly zero must not be allowed to drive the
+/// convergence measure to 1e15. This is the defect the wedge case exposed: a
+/// uniform initial condition has an identically zero transverse-momentum
+/// residual, and normalising on it made the criterion meaningless.
+#[test]
+fn an_equation_that_never_carried_residual_is_excluded() {
+    let mut h = ResidualHistory::default();
+    for (i, v) in [1.0f64, 1e-3, 1e-6].iter().enumerate() {
+        h.push(
+            ResidualRecord {
+                step: i as u64,
+                time: 0.0,
+                // rho_v starts at exactly 0 and then becomes small but nonzero.
+                l2: [*v, *v, if i == 0 { 0.0 } else { 1e-14 }, 0.0, *v],
+                l1_mass: *v,
+                linf_mass: *v,
+                n_cells: 1,
+                rel_ref: f64::NAN,
+                rel_peak: f64::NAN,
+            },
+            0,
+        );
+    }
+    assert!(
+        (h.rel_at(2) - 1e-6).abs() < 1e-12,
+        "rel_ref should be 1e-6, got {} — a zero-reference equation leaked in",
+        h.rel_at(2)
+    );
+    let mut s = SteadyState::default();
+    evaluate_steady(
+        &SteadyCriterion { rel_tol: 1e-5, patience: 1, ..Default::default() },
+        &h,
+        &mut s,
+    );
+    assert!(s.reached, "converged history was not recognised: rel = {}", s.rel);
+    assert!(!s.diverged, "a 1e-14/0 ratio was treated as divergence");
 }
 
 // ─── The gate that matters: same answer, fewer steps ─────────────────────────

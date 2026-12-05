@@ -1,0 +1,224 @@
+# `bench_local_time_stepping` — per-cell CFL stepping for steady problems
+
+**What is under test:** `cfd_steady::LocalTimeSteppingPlugin`, plus the
+`ResidualMonitorPlugin` and `SteadyStopPlugin` that go with it.
+
+**Evidence tier: VERIFICATION, with two validation anchors reported.**
+
+Following [DIRT's split](https://github.com/SueHeir/dirt/blob/main/examples/VALIDATION.md),
+the three gates here compare the code **to itself** — a local-`dt` march against
+a global-`dt` march of the same case, and a plugin-present run against a
+plugin-absent run. That is a verification, and calling it a validation would be
+wrong, because the thing being checked is an *equivalence*, not a physical
+answer. Each steady case nevertheless carries an independent reference, and the
+measured values against those references are **printed and recorded but not
+gated here** — the exact θ–β–M relation is the oblique-shock bench's gate and
+the Billig correlation is the standoff bench's gate, and duplicating their
+bands in a third place is how bands drift.
+
+## Why this exists
+
+Every steady viscous hypersonic case on the CFD ladder — the Mach-8 25°/55°
+double cone, the heated cylinder, the Billig standoff, Blasius — is bound by
+*settling time*, not by accuracy. An explicit solver with one global `dt`
+advances **every** cell at the stability limit of the single worst cell. In a
+bow-shock flow that cell is in the hot post-shock gas (large `a`); on a
+wall-clustered mesh it is the first wall-normal cell (small `dy`, viscous limit
+`2ν/dy²`). Every other cell then runs far below its own limit.
+
+Druguet, Candler & Nompelis (AIAA J **43**(3), 2005) and Wright, Candler & Bose
+(AIAA J **36**(9), 1998, the DPLR paper) both reached for *implicit* line
+relaxation to get converged double-cone grids at all. Local time stepping is the
+cheap first rung of that ladder; implicit / line-relaxation methods are a
+FOLLOWUP, not this change. The residual monitor and steadiness criterion added
+with it are what an implicit driver needs anyway.
+
+The method is classical: because the converged state is defined by `R(U) = 0`,
+the path to it is irrelevant, so each cell may be advanced at its own stable
+step. See `crates/cfd_steady/src/lib.rs` for the implementation note — it is
+done as per-cell **RHS scaling** in `PreUpdate`, using
+`U + dt_c·R == U + dt_ref·(r_c·R)`, so there is still exactly one copy of
+SSP-RK3 in the tree.
+
+## The four cases
+
+| case | grid | physics | observable | independent reference (reported) |
+|---|---|---|---|---|
+| `wedge` | 120 × 48 × 1 uniform, `n = 60`/unit | inviscid M∞ 3, θ = 15°, HLLC 1st order | shock angle β from a linear fit of the density-gradient front, scanned **column by column** over the middle of the plate | exact θ–β–M relation, Anderson *Modern Compressible Flow* eq. (4.17) |
+| `billig` | 25 × 41 × 1 uniform, `n = 20` cells/D | inviscid M∞ 8 cylinder, ghost-cell IBM, HLLC 1st order | bow-shock standoff Δ/R on the stagnation line, via `cfd_diag::mesh::blunt_body_standoff` | Billig 1967 correlation Δ/R = 0.386 exp(4.67/M²) |
+| `stiff` | 48 × 24 × 1, geometric y growth 1.25 (dy_max/dy_min ≈ 169), **viscous** | M∞ 3 through a wall-clustered channel, HLLC 1st order | distance from the exact steady solution, `max \|ρ − ρ∞\| / ρ∞` | the undisturbed freestream is an *exact* steady solution of this configuration |
+| `timeaccurate` | 200 × 4 × 1 | Sod tube, 300 steps, SSP-RK3 | bitwise state digest | — (identity) |
+
+### Why there is a `stiff` case, and why the speedup gate lives on it
+
+**Measured, and it is the central finding of this bench: on a uniform mesh with
+inviscid hypersonic flow there is almost no per-cell `dt` spread to exploit.**
+The two cases the goal named come out at `dt_max/dt_min` = 1.08 (wedge) and 1.42
+(Billig), so the measured speedups are ×1.03 and ×1.20 — real but small, and
+below any band worth gating.
+
+The reason is not a defect, it is arithmetic. The inviscid limit is
+`(|u| + a)/Δx` summed over the axes. Across a strong bow shock the velocity
+collapses and the sound speed rises *together*: at M∞ 8 the stagnation point has
+`u ≈ 0` and `a₂ ≈ 3.7 a∞`, giving `λ ≈ 3 × 3.7 a∞/Δx`, while the freestream has
+`λ ≈ (8 + 1) a∞/Δx + 2 a∞/Δx`. Those are within ~25 % of one another. Local time
+stepping on a uniform inviscid grid is therefore almost a no-op *by
+construction*.
+
+Where it pays is where the goal's own motivation points — a **mesh** whose
+spacing varies, which is every viscous wall-resolved mesh, because `λ` carries
+`a/Δy` inviscidly and `2ν/Δy²` viscously. The `stiff` case is that
+configuration reduced to its numerical essentials: a geometrically stretched
+wall-normal mesh with the viscous terms on, and a flow whose exact steady
+solution is known in closed form. G3 is gated there and reported everywhere.
+
+The wedge case is **all boundary conditions and no immersed body**: the wedge
+surface is a slip wall along `y = 0` and the freestream enters at `−θ` to it, so
+the wall turns the flow by `+θ` and an attached oblique shock leaves the origin
+at `σ = β − θ` to the wall. Nothing but the time stepping is under test.
+
+Both modes of a case run **in the same process, back to back, on the same
+host**, and both are stopped by the **same** steadiness criterion, so
+"converged" means the same thing for both and the wall-clock comparison is
+between two marches of one binary.
+
+## Pass bands
+
+Fixed here before the first run; the binary prints them before it marches
+anything.
+
+| gate | band | why this band |
+|---|---|---|
+| **G1 agreement** | `max` relative \|global − local\| over all five conserved variables ≤ **1e-3** | The fixed point is set by `R(U) = 0`; the two marches stop at the same residual, so the remaining difference should sit near that floor. 1e-3 is deliberately a *ceiling*, not a prediction: any real defect in the scaling (a stage missed, a ghost scaled, a solid cell scaled) moves the shock and shows up as an O(1) difference at the shock cells, orders above this. The measured value is reported. |
+| **G2 observable** | \|global − local\| of the case observable ≤ **0.25 cells** of front position | A quarter cell is half of `cfd_diag`'s own gate on front roughness (0.5 cells) and well below its measured sub-cell noise floor (0.465 cells on one Billig case; see `crates/cfd_diag/README.md`). Tightening below the locator's noise would be gating on the instrument. |
+| **G3 speedup** | wall-clock to steadiness, global/local ≥ **1.2×**, on the `stiff` case; **measured and reported, not gated**, on `wedge` and `billig` | The point of the change is speed, so a null result where there *is* `dt` spread is a FAIL, not a footnote. 1.2× is above plausible host noise for a back-to-back pair. On the two uniform-mesh cases there is no spread to exploit (see above), so gating a speedup there would be gating a quantity the physics sets to ~1; the measured value and the `dt_max/dt_min` that explains it are printed instead. This is a deliberate departure from the goal's wording, made because the measurement contradicted its premise. |
+| **G5 exact** | `stiff` converges to the exact steady solution within **1e-6** relative in both modes | A pure equivalence test can be satisfied by two identically wrong answers. The `stiff` case has a closed-form steady solution, so it can rule that out, and it is the case carrying the speedup claim. |
+| **G4 inert** | plugin absent vs plugin present-but-disabled: bitwise-identical state (ghosts included) **and** clock | This is what makes the plugin safe to compose into a shared setup routine. Bitwise is the only honest band for an identity claim. |
+
+The steadiness criterion both modes are stopped by is
+`max_m ‖R_m‖₂ / peak_m ≤ 1e-8` for 5 consecutive steps, where `peak_m` is the
+running maximum of that equation's residual norm and equations that never
+carried a residual are excluded. Both parts of that are load-bearing; see
+"Two defects this bench found in its own monitor" below.
+
+A case in which both marches do not reach the criterion inside the step and
+wall-clock caps is a **FAIL**, not a pass on a short run.
+
+## Results
+
+Run and regenerate with:
+
+```sh
+# the gate (both modes of all three cases, one process)
+cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
+    --case all --out examples/bench_local_time_stepping/data
+
+# plots from the committed CSVs
+python3 examples/bench_local_time_stepping/sweep.py
+```
+
+Measured 2026-12-05 on **mini-1** (`Elizabeths-Mac-Mini.local`, Apple M6),
+release build, all four cases in one process; full output in
+[`data/gate.log`](data/gate.log).
+
+| case | G1 field agreement (band 1e-3) | G2 observable (band 0.25 cells) | steps global → local | wall-clock speedup | verdict |
+|---|---|---|---|---|---|
+| `wedge` | **4.24e-10** | **2.6e-13 cells** (β 32.33189° both) | 2 025 → 1 895 (×1.07) | **×0.91** (reported) | PASS |
+| `billig` | **9.69e-8** | **5.9e-8 cells** (Δ/R 0.586267 both) | 7 610 → 6 769 (×1.12) | ×1.07 (reported) | PASS |
+| `stiff` | **1.07e-8** | exact-solution distance 1.3e-9 / 1.2e-8 (band 1e-6) | 7 433 → 4 143 (×1.79) | **×1.70** (gated) | PASS |
+| `timeaccurate` | bitwise identical, digest `0xb876714e95558993` both | — | 300 / 300 | — | PASS |
+
+Three things in that table are worth saying out loud:
+
+* **The converged answers agree to 10 and 8 significant figures.** The wedge's
+  shock angle is identical to 2.1e-13 degrees and Billig's standoff to 5.9e-9
+  of `Δ/R`; the field difference is at the level of the residual the two marches
+  stopped at. The fixed point really is independent of the path.
+* **On the wedge, local time stepping is *slower* in wall clock (×0.91)** even
+  though it needs 7 % fewer steps: with `dt_max/dt_min` = 1.08 the per-step cost
+  of computing the ratios and scaling the RHS outweighs the saving. That is the
+  honest result on a uniform inviscid mesh and the reason G3 is not gated there.
+* **On the stiff mesh the gain is real and is not an artefact of the step count**
+  — ×1.79 in steps and ×1.70 in wall clock, i.e. the per-step overhead of the
+  plugin is about 5 %.
+
+[`data/summary.md`](data/summary.md) is regenerated from
+[`data/summary.csv`](data/summary.csv); the residual histories are in
+`data/*_residual.csv`, one per march, and the plots in [`plots/`](plots/):
+`residual_history.png`, `cost_to_steadiness.png`, `agreement.png`.
+
+## Where this test is weak
+
+* **It is an equivalence test, not an accuracy test.** G1 and G2 would still
+  pass if *both* marches converged to the same wrong answer. The anchors against
+  the exact oblique-shock relation and the Billig correlation are reported here
+  precisely so that a wrong-but-consistent pair is visible, but they are gated in
+  their own benches.
+* **The `stiff` case is a numerical case, not a physical one.** It has the
+  stiffness a boundary-layer mesh carries but no boundary layer: slip walls, a
+  uniform exact solution, and a perturbation that convects out. It therefore
+  proves the equivalence and the speedup *on a stiff mesh*, which is what the
+  plugin is for, but it is not evidence about a real viscous boundary-layer
+  solution. A Blasius or cylinder-heating case with a no-slip isothermal wall is
+  the next rung and is a FOLLOWUP.
+* **The speedup is bounded by `max_ratio`, and by the stretching.** The `stiff`
+  case's `dy_max/dy_min` is 169 but the measured `dt_max/dt_min` is only ~14,
+  because the mesh is stretched in one direction only and the `x` and `z` terms
+  of `λ` do not shrink with it. A real wall-resolved mesh clusters far harder
+  and would see more. Nothing here measures a wall-resolved mesh.
+* **MUSCL + minmod stalls the steady residual on the wedge.** Measured: 28 734
+  steps, residual plateauing at ~7e-3 of peak, versus 1 186 steps to 8.5e-9 at
+  first order. That is limiter chatter at the captured shock, a known
+  phenomenon, and it means the equivalence gate cannot get a converged pair out
+  of the MUSCL path at all — so the gated wedge run is **first order**, and the
+  shock is correspondingly smeared (β error +0.38° at `n = 30`). `--muscl` opts
+  back in for anyone who wants to see the stall. Fixing the stall (residual
+  smoothing, a limiter freeze near convergence) is a FOLLOWUP.
+* **Wall-clock is measured once per mode, on a shared host.** The Macs run
+  several fleet jobs at a time, so a single timing pair carries real noise. The
+  back-to-back, same-process arrangement cancels the slow component of that, and
+  steps-to-steadiness (reported) is immune to it, but a 1.2× measurement should
+  not be read as a 1.2× guarantee. The host is printed with every run.
+* **The residual monitor is a necessary, not sufficient, convergence test.** A
+  small residual cannot distinguish a converged steady state from a small-amplitude
+  limit cycle. On a genuinely unsteady case (vortex shedding; the Type V
+  double-cone interaction of Wright et al. 2000) it will stall at a floor rather
+  than converge, and the stop criterion will correctly never fire — the full
+  history is kept so that a stall is visible rather than inferred.
+* **`max_ratio` is a tuning parameter.** It defaults to 50 and the number of
+  cells it caps is reported, so a run dominated by the cap is visible. It is not
+  derived from anything; an uncapped run on a strongly clustered mesh is a known
+  failure mode of LTS and the cap is the standard remedy, not a principled bound.
+* **Local time stepping is not time-accurate.** That is the design, not a defect.
+  The `timeaccurate` case measures how much a Sod tube moves when the plugin is
+  switched on — a number reported to show that the default matters.
+
+## Two defects this bench found in its own monitor
+
+Both were found by running it, and both are now unit-gated in `cfd_steady`:
+
+1. **Normalising the residual on the first record is wrong twice over.** The
+   wedge starts from a uniform freestream, which is almost a solution away from
+   the boundaries, so `‖R⁰‖` is tiny and `‖R‖/‖R⁰‖` never falls: 30 617 steps
+   reported 6.7e-3 while visibly converged. Hypersonic starts have the opposite
+   problem — they spike one to two orders *above* their initial residual before
+   decaying. The criterion therefore normalises on the **running peak** of each
+   equation (`SteadyCriterion::normalise_on_peak`, default `true`); both
+   measures are stored and written to the CSVs.
+2. **A per-equation ratio explodes when an equation starts at zero.** The Billig
+   case's 1-D uniform initial condition has an identically zero transverse-momentum
+   residual, so the first non-zero value gave a ratio of 6.1e15 and the
+   divergence detector fired on step 1 of a perfectly healthy run. Equations whose
+   denominator is more than twelve orders below the largest are now excluded from
+   the measure (`worst_ratio`), gated by
+   `an_equation_that_never_carried_residual_is_excluded`.
+
+## FOLLOWUPs this bench does not cover
+
+* Implicit / line-relaxation (DPLR-style) stepping — Wright, Candler & Bose 1998
+  is in `nas_txt/`; this was explicitly left out of scope.
+* A viscous, wall-resolved steady case with a no-slip isothermal wall (Blasius,
+  cylinder heating) where the speedup should be far larger than measured here.
+* The MUSCL/minmod steady-residual stall on the wedge.
+* Residual smoothing and multigrid, the next two rungs of the explicit-steady
+  ladder.

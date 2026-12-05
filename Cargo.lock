@@ -160,6 +160,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfd_steady"
+version = "0.1.0"
+dependencies = [
+ "cfd_boundary",
+ "cfd_eos",
+ "cfd_riemann",
+ "cfd_solver",
+ "cfd_state",
+ "field_core",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
 name = "cfd_test_harness"
 version = "0.1.0"
 
@@ -207,6 +223,7 @@ dependencies = [
  "cfd_riemann",
  "cfd_solver",
  "cfd_state",
+ "cfd_steady",
  "field_amr",
  "field_core",
  "field_p4est",

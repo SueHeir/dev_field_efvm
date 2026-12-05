@@ -394,6 +394,38 @@ pub struct ResidualRecord {
     pub linf_mass: f64,
     /// Owned fluid cells the norms were taken over (globally summed).
     pub n_cells: u64,
+    /// `max_m L2_m / L2_m^ref` over the participating equations — the drop
+    /// relative to the reference record.
+    pub rel_ref: f64,
+    /// `max_m L2_m / peak_m` with `peak` the running maximum **up to and
+    /// including this record**. This is the measure the stop criterion uses by
+    /// default; see [`SteadyCriterion::normalise_on_peak`].
+    pub rel_peak: f64,
+}
+
+/// Combine per-equation norms into one scale-free number: the worst ratio over
+/// the equations that carry any residual at all.
+///
+/// The floor is the whole point. Normalising each equation on its own reference
+/// breaks when an equation starts at (or near) zero — a 1-D uniform initial
+/// condition has an identically zero transverse-momentum residual, so the first
+/// non-zero value divided by that reference is ~1e15 and every criterion built
+/// on it is nonsense. Equations whose denominator is more than twelve orders
+/// below the largest are therefore excluded: they never carried a residual, so
+/// they have nothing to say about convergence.
+fn worst_ratio(num: &[f64; 5], den: &[f64; 5]) -> f64 {
+    let den_max = den.iter().cloned().fold(0.0f64, f64::max);
+    if !(den_max > 0.0) {
+        return f64::NAN;
+    }
+    let floor = 1e-12 * den_max;
+    let mut worst = 0.0f64;
+    for m in 0..5 {
+        if den[m] > floor {
+            worst = worst.max(num[m] / den[m]);
+        }
+    }
+    worst
 }
 
 /// The recorded residual history.
@@ -421,21 +453,33 @@ pub struct ResidualHistory {
     pub records: Vec<ResidualRecord>,
     /// Reference norms the relative measure divides by.
     pub reference: Option<[f64; 5]>,
+    /// Running per-equation maximum over every record so far.
+    pub peak: [f64; 5],
 }
 
 impl ResidualHistory {
-    /// `max_m L2_m / L2_m^ref` for the record at `idx`, or `f64::NAN` when there
-    /// is no reference yet.
-    pub fn rel_at(&self, idx: usize) -> f64 {
-        let Some(reference) = self.reference else { return f64::NAN };
-        let Some(rec) = self.records.get(idx) else { return f64::NAN };
-        let mut worst = 0.0f64;
+    /// Push one record, filling in its two relative measures from the reference
+    /// and the running peak. The only way records are added, so the stored
+    /// measures cannot drift from the norms they came from.
+    pub fn push(&mut self, mut rec: ResidualRecord, reference_record: usize) {
         for m in 0..5 {
-            if reference[m] > 0.0 {
-                worst = worst.max(rec.l2[m] / reference[m]);
-            }
+            self.peak[m] = self.peak[m].max(rec.l2[m]);
         }
-        worst
+        if self.records.len() == reference_record {
+            self.reference = Some(rec.l2);
+        }
+        rec.rel_ref = match self.reference {
+            Some(r) => worst_ratio(&rec.l2, &r),
+            None => f64::NAN,
+        };
+        rec.rel_peak = worst_ratio(&rec.l2, &self.peak);
+        self.records.push(rec);
+    }
+
+    /// `max_m L2_m / L2_m^ref` for the record at `idx`, or `f64::NAN` when there
+    /// is no such record.
+    pub fn rel_at(&self, idx: usize) -> f64 {
+        self.records.get(idx).map(|r| r.rel_ref).unwrap_or(f64::NAN)
     }
 
     /// `rel_at` of the latest record.
@@ -447,25 +491,20 @@ impl ResidualHistory {
         }
     }
 
-    /// The same measure, but normalised on the *peak* of each equation's history
-    /// rather than on the reference record. Hypersonic starts spike by one to
-    /// two orders of magnitude before decaying, so the peak-normalised curve is
-    /// the one to read a convergence *rate* off.
+    /// The same measure, normalised on the running *peak* of each equation
+    /// instead of on the reference record. Two reasons this is the default for
+    /// the stop criterion:
+    ///
+    /// * a hypersonic start spikes one to two orders above its initial residual
+    ///   before decaying, so the reference-normalised curve understates the
+    ///   drop; and
+    /// * an initial condition that is already a near-solution away from the
+    ///   boundaries (a uniform freestream on a wedge, say) has a *tiny* initial
+    ///   residual, and normalising on it makes any sane tolerance unreachable.
+    ///   Measured: the wedge case ran 30 617 steps and reported `rel_ref`
+    ///   6.7e-3 while being visibly converged.
     pub fn rel_to_peak(&self, idx: usize) -> f64 {
-        let mut peak = [0.0f64; 5];
-        for rec in &self.records {
-            for m in 0..5 {
-                peak[m] = peak[m].max(rec.l2[m]);
-            }
-        }
-        let Some(rec) = self.records.get(idx) else { return f64::NAN };
-        let mut worst = 0.0f64;
-        for m in 0..5 {
-            if peak[m] > 0.0 {
-                worst = worst.max(rec.l2[m] / peak[m]);
-            }
-        }
-        worst
+        self.records.get(idx).map(|r| r.rel_peak).unwrap_or(f64::NAN)
     }
 
     /// `step,time,l2_rho,l2_rhou,l2_rhov,l2_rhow,l2_rhoe,l1_mass,linf_mass,rel,rel_peak`
@@ -473,7 +512,7 @@ impl ResidualHistory {
         let mut s = String::from(
             "step,time,l2_rho,l2_rhou,l2_rhov,l2_rhow,l2_rhoe,l1_mass,linf_mass,rel,rel_peak\n",
         );
-        for (idx, r) in self.records.iter().enumerate() {
+        for r in self.records.iter() {
             s.push_str(&format!(
                 "{},{:.17e},{:.17e},{:.17e},{:.17e},{:.17e},{:.17e},{:.17e},{:.17e},{:.17e},{:.17e}\n",
                 r.step,
@@ -485,8 +524,8 @@ impl ResidualHistory {
                 r.l2[4],
                 r.l1_mass,
                 r.linf_mass,
-                self.rel_at(idx),
-                self.rel_to_peak(idx),
+                r.rel_ref,
+                r.rel_peak,
             ));
         }
         s
@@ -549,17 +588,18 @@ pub fn residual_system<M: FvMesh>(
     for m in 0..5 {
         l2[m] = (sq[m] * inv_n).sqrt();
     }
-    hist.records.push(ResidualRecord {
+    let rec = ResidualRecord {
         step: sstate.step,
         time: sstate.time,
         l2,
         l1_mass: l1 * inv_n,
         linf_mass: linf_global,
         n_cells: n_global as u64,
-    });
-    if hist.records.len() == cfg.reference_record + 1 {
-        hist.reference = Some(l2);
-    }
+        rel_ref: f64::NAN,
+        rel_peak: f64::NAN,
+    };
+    let reference_record = cfg.reference_record;
+    hist.push(rec, reference_record);
 }
 
 /// Records the residual history into [`ResidualHistory`]. Read-only with
@@ -613,6 +653,11 @@ pub struct SteadyCriterion {
     pub min_steps: u64,
     /// Flag divergence when the relative measure exceeds this. `0` disables.
     pub divergence_factor: f64,
+    /// Normalise on the running peak of each equation's residual rather than on
+    /// the reference record. **Default `true`**, and it matters: see
+    /// [`ResidualHistory::rel_to_peak`] for the two ways reference
+    /// normalisation misleads.
+    pub normalise_on_peak: bool,
 }
 
 impl Default for SteadyCriterion {
@@ -623,6 +668,7 @@ impl Default for SteadyCriterion {
             patience: 3,
             min_steps: 0,
             divergence_factor: 1e4,
+            normalise_on_peak: true,
         }
     }
 }
@@ -665,7 +711,7 @@ pub fn evaluate_steady(
         let idx = steady.seen;
         steady.seen += 1;
         let rec = hist.records[idx];
-        let rel = hist.rel_at(idx);
+        let rel = if crit.normalise_on_peak { rec.rel_peak } else { rec.rel_ref };
         steady.rel = rel;
         if crit.divergence_factor > 0.0 && rel.is_finite() && rel > crit.divergence_factor {
             steady.diverged = true;
