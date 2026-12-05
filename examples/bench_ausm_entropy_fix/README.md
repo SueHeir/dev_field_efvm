@@ -11,7 +11,7 @@
 > three arms whose bands were fixed in the driver sources and committed to git
 > **before the first production run** — the commit
 > *"bench_ausm_entropy_fix: drivers and PASS BANDS, declared before the first
-> run"* (`747caa8` on this branch), which introduces `BAND_ERR_MAX = 1e-10`,
+> run"* (`04e3e00` on this branch), which introduces `BAND_ERR_MAX = 1e-10`,
 > `BAND_JUMP_MAX = 0.25` and `BAND_L1_RHO = 0.05` and contains no results.
 > (Cited by subject as well as hash because a rebase renumbers the hash;
 > `git log --format='%h %s' main..HEAD` locates it either way.)
