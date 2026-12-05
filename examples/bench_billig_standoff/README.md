@@ -804,6 +804,50 @@ record of every case that had already completed, even though `--pull` only copie
 (`~/.venvs/bench/bin/python3`) rather than the system python; it re-execs itself
 there automatically.
 
+#### How this rung's rows were actually produced
+
+Three `mac-run` dispatches, not one, and the reason is on the record because the
+committed CSVs are the evidence and a reader should know how each row got there.
+**Every case still ran on `Elizabeths-Mac-Mini-2`, from the same synced tree and
+the same release binary**, which is the property the single-host gate is about;
+what varied is the launcher.
+
+| rows | how |
+|---|---|
+| the six `R/Δx = 10/20/40` cases | `sweep.py start --hosts mini-2 --jobs 8`, the documented path |
+| `m8_r20` re-run, `m4_r20` repeat | a second `mac-run` job with `--no-sync`, after the `R/Δx = 20` cap was raised |
+| the two `R/Δx = 80` cases | `sweep.py exec` launched **directly on the Mac** under `nohup`, with `MAC_RUN_HOST` exported by hand |
+
+Two `mac-run` dispatches were killed mid-flight by **SIGINT from the local
+side** (`mac-run` exit 130, 22 and 14 minutes in), taking the in-flight
+`R/Δx = 80` cases with them — the same failure mode this benchmark's README
+already recorded for two attempted re-runs on 2026-12-05, and `setsid` on the
+local process did not prevent the second one. Two consequences were handled
+rather than absorbed:
+
+- **`mac-run` skips its `--pull` on an interrupt.** The six completed cases'
+  `data/` was therefore still only on the Mac; it was pulled back with
+  `rsync -a` (no `--delete`) and committed before anything was relaunched. The
+  `[json]` echo in the streamed log is the other half of that safety net and is
+  why it exists.
+- **The `R/Δx = 80` rungs were moved off the local launcher entirely**, so that
+  only a failure *on the Mac* could stop them. `MAC_RUN_HOST` was exported
+  explicitly, because `main.rs` falls back to `hostname` — which on macOS does
+  not return the same string — and a row that disagreed about its host would
+  have made `graph` refuse the whole table.
+
+The `m4_r20` repeat is worth a paragraph of its own: it was re-run only so that
+every `R/Δx = 20` row carries the same `max_wall_s`, and it came back
+**bit-identical**. Of the **62** fields in the case record, exactly **two**
+differ between the two runs — `wall_s` (103.95 s → 91.83 s) and `max_wall_s`
+(600 → 1200, the thing that was deliberately changed). Every physical and
+diagnostic field is unchanged to the last printed digit: `Δ/R` 0.660135264,
+8 750 steps, 13.0 flow-throughs, `rough_cells`, `quant_rough_cells`,
+`asym_cells`, `w_cells_med`, the lot. Two separate `mac-run` jobs, same host,
+same binary, hours apart. That is a determinism check this benchmark had not
+previously made, and it is the one piece of evidence that the single-host rule
+is buying what it claims to buy.
+
 A single case runs standalone against the documented template:
 
 ```bash
