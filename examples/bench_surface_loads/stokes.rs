@@ -457,16 +457,20 @@ fn mesh_with_field(s: &StokesSphere, n: usize) -> (UniformMesh, CfdState, SolidM
         s.p_inf,
         s.t_inf,
     );
-    for cell in 0..mesh.n_cells_total() {
+    // Zipped rather than indexed by a range: the repo's clippy gate runs with
+    // `-D warnings`, and `needless_range_loop` fires on `solid[cell]`. Both
+    // vectors are exactly `n_cells_total` long (one from `vec![]`, one from
+    // `resize`), so the zip covers every cell, and the arithmetic per cell is
+    // unchanged.
+    for (cell, (solid_c, u_c)) in solid.iter_mut().zip(state.u.iter_mut()).enumerate() {
         let c = mesh.cell_centroid(cell);
         let r = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
         if r <= s.radius {
-            solid[cell] = true;
-            state.u[cell] = eos.prim_to_cons(&far);
+            *solid_c = true;
+            *u_c = eos.prim_to_cons(&far);
         } else {
             let q = s.prim(c);
-            state.u[cell] =
-                eos.prim_to_cons(&PrimVar::new(q[0], q[1], q[2], q[3], q[4], q[5]));
+            *u_c = eos.prim_to_cons(&PrimVar::new(q[0], q[1], q[2], q[3], q[4], q[5]));
         }
     }
     (mesh, state, SolidMask { solid })

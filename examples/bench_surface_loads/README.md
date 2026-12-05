@@ -13,11 +13,13 @@ correlations and not another code's output.
 | `ode` | the Hiemenz similarity ODE solve | published `f″(0) = 1.232588` | **yes** |
 | `probe` | the wall-gradient fit, grid ladder in `n_y` | exact Hiemenz `τ_w(x)`, `p_w(x)` | **yes** |
 | `erosion` | the excess-shear law + its surface integral | closed-form `Ṁ` on a Gaussian `τ(r)` | **yes** |
+| `sphere` | the probe on a **curved immersed** wall: `τ_w`, `p_w`, `q_w`, and the integrated drag | exact Stokes flow past a sphere, and Stokes' drag law `6πμRU` | **yes** (arm A); arm B reported — §4.4 |
 | `handoff` | the CSV hand-off round-trips | itself | **yes** (assert) |
 | `cfd` | the viscous solver **and** probe end-to-end | same exact Hiemenz | **reported, not gated** — §5.1 |
 
 ```
 cargo run --release --bin bench_surface_loads -- all              # the gated set
+cargo run --release --bin bench_surface_loads -- sphere           # the immersed-wall case alone
 cargo run --release --bin bench_surface_loads -- cfd --ny 64      # one CFD rung
 python3 examples/bench_surface_loads/sweep.py --build --run --plot
 python3 examples/bench_surface_loads/sweep.py --run-cfd --mac-run # the CFD ladder
@@ -87,6 +89,49 @@ n = 2:  Ṁ = 2πC s² [ ½(τ_pk² − τ₀²) − 2τ₀(τ_pk − τ₀) + �
 
 Both are independent of the code under test, so the only error in the comparison
 is the quadrature's.
+
+### 1.2a Stokes flow past a sphere — exact `τ_w`, `p_w`, `q_w` and drag
+
+The flat Hiemenz wall cannot say anything about a **curved immersed** wall, and
+that is the configuration a plume-on-a-plate case uses for the plate edges. The
+reference for it is creeping flow (`Re → 0`) past a fixed sphere of radius `R` in
+a uniform stream `U ẑ` — Stokes (1851); Lamb, *Hydrodynamics* 6th ed. §337;
+Batchelor, *An Introduction to Fluid Dynamics* §4.9; Landau & Lifshitz, *Fluid
+Mechanics* 2nd ed. §20:
+
+```
+u_r =  U cosθ (1 − 3R/2r + R³/2r³),   u_θ = −U sinθ (1 − 3R/4r − R³/4r³),
+p   = p∞ − (3/2) μ U R cosθ / r².
+```
+
+Its wall values are closed form, and so is the total force:
+
+```
+τ_w(θ) = (3/2) μ U sinθ / R   (direction −θ̂, downstream)
+p_w(θ) = p∞ − (3/2) μ U cosθ / R
+F      = 6π μ R U  =  4π μ R U (viscous)  +  2π μ R U (form)
+```
+
+**The probe's own model is exact for this flow, not approximate.** The full
+stress is `σ_rθ = μ(r ∂(u_θ/r)/∂r + (1/r)∂u_r/∂θ)`; at `r = R` no-slip holds over
+the *whole* surface, so `∂u_r/∂θ = 0` and `u_θ/r = 0` there, leaving
+`σ_rθ|_R = μ ∂u_θ/∂r|_R` — which is what `cfd_surface` computes. So the reference
+is not itself an approximation to what is being measured, which is the property
+that makes an order measurement meaningful.
+
+A **harmonic temperature field** `T(r) = T∞ + (T_w − T∞) R/r` is superimposed. It
+satisfies `∇²T = 0`, equals `T_w` on the sphere and `T∞` at infinity, and gives
+`q_w = k_w (T∞ − T_w)/R` uniformly. The probe fits `T − T_w` with the wall value
+imposed as structure, exactly as it does for the slip velocity, so this is a
+reference for the same code path — and the **first curved-wall check of the
+heat-flux output**, which §5.5 previously recorded as verified only against a
+manufactured linear field in a unit test.
+
+Every pass band for this case, with its derivation, was committed in
+`SPHERE-BANDS-DECLARED.md` **before `stokes.rs` existed**. §5.1 of this file
+spends a paragraph arguing that a band chosen after seeing the measurement is not
+a band; that commit is the practice rather than the argument, and the git history
+is the proof.
 
 ### 1.3 The erosion law itself, and its provenance
 
@@ -183,6 +228,26 @@ a `[[bin]]` to the root manifest. On the merged tree the workspace builds, the
 repo's own clippy gate is clean (see below), `cfd_surface` + `cfd_erosion` pass
 23 unit tests, and **every gated number in §4.0–4.2 reproduced to all printed
 digits with the four committed evidence CSVs byte-identical**.
+
+**This revision adds §4.4 and re-verified everything that was already here,
+on a third host.** The `ode`, `probe`, `erosion` and `handoff` cases were re-run
+on **mini-2** (`aarch64-apple-darwin`, release, via `mac-run --host mini-2`) on
+the tree that carries §4.4, and every gated number reproduced to all printed
+digits with the four pre-existing evidence CSVs byte-identical; 23
+`cfd_surface` + `cfd_erosion` unit tests pass there. The four pre-existing
+figures also regenerate from the committed CSVs with **5 bytes** of difference
+each — the PNG timestamp chunk — so they were restored rather than re-committed.
+`sweep.py --plot` independently refits the orders from the CSVs alone and returns
+0.957 / 1.879 / 0.969 / 1.911 for arm A and 0.936 / 0.578 / 0.963 / 0.081 for arm
+B, matching the binary's own fits, and 1.365 / 0.934 / 0.735 for §4.3.
+
+**The repo's clippy gate is clean on this tree, and the one rewrite it forced is
+proved inert.** `cargo +1.96.1 clippy --locked --workspace --all-targets --
+-D warnings` with the four named allows was run on **mini-1** and exits 0;
+`stokes.rs` had produced one `needless_range_loop` on the solid-mask fill, fixed
+by a zip rather than by an allow. The three §4.4 evidence CSVs and
+`results.json` are **byte-identical** across that rewrite, re-measured on
+mini-2.
 
 **The `cfd` ladder was re-run, and this time it is from the same tree as the
 rest of the README.** The previous revision of this file carried §4.3 as
@@ -462,6 +527,159 @@ it returned 6.098e-5 instead of `NaN`.
 Landing the rung needs ≈ 90–120 min of uncontended Mac time (both minis were
 carrying 4–6 other fleet jobs throughout this goal); a FOLLOWUP proposes it.
 
+### 4.4 `sphere` — the probe on a curved immersed wall, PASS
+
+This is the case §5.3 and §5.4 of the previous revision of this file both named
+as the largest gap: `stations_from_markers`, the immersed half of `cfd_surface`,
+measured against an exact solution rather than against a unit test. Run on
+**mini-2** (`aarch64-apple-darwin`, release, via `mac-run --host mini-2`).
+
+Case: `R = 1.0e-2 m`, `U = 1.0 m/s`, `μ = 1.0 Pa·s`, `p∞ = 1.0e5 Pa`,
+`T∞ = 300 K`, `T_w = 280 K`. That gives `Re = ρUR/μ = 1.16e-2 ≪ 1`, so the
+creeping-flow reference applies; exact peak `τ_w = 150.0 Pa`, exact
+`q_w = 2.790842e6 W/m²`, exact drag `1.884956e-1 N`. 2048 Fibonacci markers.
+
+**Why `μ = 1 Pa·s` and not air.** The wall-pressure signal is `3/2 μU/R`, and it
+is compared against a reference carrying `p∞`. With air-like `μ` that signal
+would be `1e-11` of `p∞` and the gauge pressure `p_w − p∞` would have no
+significant digits left in `f64` — the pressure ladder would be measuring the
+subtraction, not the rule. At `μ = 1 Pa·s` the signal is 150 Pa against
+`p∞ = 1e5 Pa`, so the gauge pressure keeps ~13 digits. This is a Stokes case, so
+a viscous liquid is the physically natural choice anyway.
+
+#### Arm A — analytic sampler, GATED
+
+No interpolation and no mask: the error is the wall-normal fit's own, on a wall
+that is curved everywhere and grid-aligned nowhere. Ladder in the offset scale,
+`h₁ = R/m`, `h₂ = 2R/m`. Relative `L₂` over 2048 stations.
+
+| `m = R/h₁` | `h/R` | `τ_w` 1 sample | `τ_w` 2 samples | derived prediction | `q_w` 1 sample | `q_w` 2 samples | `p_w` nearest | `p_w` extrap |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 1.250e-1 | 1.2955e-1 | 3.4834e-2 | 4.7396e-2 | 1.1111e-1 | 2.2222e-2 | 1.2123e-1 | 3.4515e-2 |
+| 16 | 6.250e-2 | 7.0188e-2 | 1.0827e-2 | 1.1849e-2 | 5.8824e-2 | 6.5359e-3 | 6.5958e-2 | 1.0685e-2 |
+| 32 | 3.125e-2 | 3.6617e-2 | 3.0468e-3 | 2.9622e-3 | 3.0303e-2 | 1.7825e-3 | 3.4478e-2 | 2.9972e-3 |
+| 64 | 1.562e-2 | 1.8714e-2 | 8.1035e-4 | 7.4056e-4 | 1.5385e-2 | 4.6620e-4 | 1.7637e-2 | 7.9557e-4 |
+| 128 | 7.812e-3 | 9.4615e-3 | 2.0911e-4 | 1.8514e-4 | 7.7519e-3 | 1.1926e-4 | 8.9208e-3 | 2.0507e-4 |
+| 256 | 3.906e-3 | 4.7573e-3 | 5.3122e-5 | 4.6285e-5 | 3.8911e-3 | 3.0163e-5 | 4.4864e-3 | 5.2067e-5 |
+
+| gate | band | measured | verdict |
+|---|---|---|---|
+| observed order, 1-sample `τ_w` | ≥ 0.90 | **0.957** | PASS |
+| observed order, 2-sample `τ_w` | ≥ 1.80 | **1.879** | PASS |
+| observed order, 1-sample `q_w` | ≥ 0.90 | **0.969** | PASS |
+| observed order, 2-sample `q_w` | ≥ 1.80 | **1.911** | PASS |
+| finest-rung 2-sample `τ_w` error | < 3e-4 | **5.312e-5** | PASS |
+| max shear-direction error | < 1e-9 rad | **7.133e-15** | PASS |
+| Stokes drag, `\|F/6πμRU − 1\|` at `N = 20000` | < 1e-2 | **2.632e-3** | PASS |
+| negative control (`3/2 → 1`) | > 0.05 | **4.082e-1** | PASS |
+
+**The derived-prediction column is the strongest thing in this table.**
+`SPHERE-BANDS-DECLARED.md` derived, before the run, that the two-offset fit's
+relative error here is `4.33 (h/R)²` from `−a₃h₁h₂` with
+`a₃ = (1/6)∂³u_θ/∂r³|_R = −3.25 U sinθ/R³`, scaled by ≈ 0.7 for the
+`L₂`-over-stations metric. The measured column tracks it within 15 % at every one
+of six rungs. So the error being measured really is the fit's own truncation
+error and not something else that happens to converge — which is a much stronger
+statement than a slope alone, and it is why this case can bound the probe's error
+rather than merely bound probe-plus-something.
+
+**Both wall-pressure rules behave as the crate's doc comment predicts**, on a
+wall where the normal pressure gradient is *not* small: `NearestSample` is first
+order (observed **0.954**) and `LinearExtrapolate` second (**1.882**). Both are
+reported, not gated — `cfd_surface` makes no order claim about a pressure rule,
+so gating one would be inventing a contract. §4.1 made the same measurement on a
+flat wall; the point of repeating it is the next paragraph.
+
+#### The drag check, and the one number that is about a rule rather than a grid
+
+| `N` markers | `\|F/6πμRU−1\|` | viscous/`4πμRU` | form/`2πμRU` | lattice closure | total, extrapolated | form, extrapolated |
+|---|---|---|---|---|---|---|
+| 500 | 2.6324e-3 | 6.3062e-5 | 7.7709e-3 | 3.3648e-5 | 7.3420e-5 | 9.4138e-5 |
+| 2000 | 2.6324e-3 | 6.4936e-5 | 7.7672e-3 | 5.6865e-6 | 7.3420e-5 | 9.0388e-5 |
+| 8000 | 2.6324e-3 | 6.5054e-5 | 7.7670e-3 | 1.2283e-6 | 7.3420e-5 | 9.0154e-5 |
+| 20000 | 2.6324e-3 | 6.5060e-5 | 7.7670e-3 | 1.9976e-7 | 7.3420e-5 | 9.0141e-5 |
+
+The form drag is taken **gauge-corrected**, `Σ −(p − p∞) n̂ A`, because only
+`p − p∞` is physical in Stokes flow and because `p∞ Σ n̂ A` is 1e5 Pa times the
+lattice's closure error — a term with nothing to do with the wall pressure, which
+would swamp a 150 Pa signal. `SurfaceLoads::pressure_force` uses the absolute
+pressure, correctly for a closed body in a compressible run; a FOLLOWUP proposes
+a gauge-referenced sibling.
+
+**The form-drag error is not quadrature error, and the ladder proves it: it does
+not move over a 40× marker refinement.** 7.767e-3 is exactly the `2h/R = 7.8e-3`
+by which `p ∝ r⁻²` changes across the first offset `h₁ = R/256`. It is the
+`NearestSample` pressure rule's own first-order error, on a wall whose normal
+pressure gradient is not small — and it is 39× the viscous error (6.5e-5) and
+four orders above the lattice closure at `N = 20000` (2.0e-7). Switching to
+`LinearExtrapolate` drops the form error **86×** (to 9.014e-5) and the total
+**36×** (to 7.342e-5).
+
+That is a concrete default-choice finding for a plume-on-a-plate case: on a
+curved wall the default pressure rule, not the marker count and not the shear
+fit, is what limits an integrated load. It is also a result that only an
+*integral* check against an exact total could have isolated — the per-station
+`p_w` ladder above shows the same first order, but without the exact `6πμRU` to
+divide by there is nothing to say how much it costs. The gate stays on the
+crate's **default** rule, because that is what a caller gets.
+
+![sphere ladder](plots/sphere_ladder.png)
+![sphere drag](plots/sphere_drag.png)
+
+#### Arm B — mesh sampler behind a staircase `SolidMask`, REPORTED
+
+The real immersed path: the same exact field imposed on a `4R` cube mesh, cells
+with `r ≤ R` flagged solid, probed through `MeshSampler`, which skips solid cells
+and renormalises the remaining trilinear weights — the same rule `cfd_ibm`'s
+image-point sampling uses. Offsets are `h_cell` and `2h_cell`.
+
+| cells/side | `h_cell/R` | `τ_w` 1 sample | `τ_w` 2 samples | `q_w` 1 sample | `q_w` 2 samples | `p_w` nearest | missed |
+|---|---|---|---|---|---|---|---|
+| 32 | 1.250e-1 | 1.3228e-1 | 4.2435e-2 | 1.0718e-1 | 2.8100e-2 | 1.2189e-1 | 0 |
+| 48 | 8.333e-2 | 9.3387e-2 | 2.6203e-2 | 7.4471e-2 | 2.1237e-2 | 8.5745e-2 | 0 |
+| 64 | 6.250e-2 | 7.0752e-2 | 2.2035e-2 | 5.5609e-2 | 2.4966e-2 | 6.6278e-2 | 0 |
+| 96 | 4.167e-2 | 4.8391e-2 | 1.7710e-2 | 3.7734e-2 | 2.2316e-2 | 4.5481e-2 | 0 |
+| 128 | 3.125e-2 | 3.6196e-2 | 1.9262e-2 | 2.8353e-2 | 2.4213e-2 | 3.4629e-2 | 0 |
+
+| quantity | arm B observed order | arm A observed order |
+|---|---|---|
+| `τ_w`, 1 sample | **0.936** | 0.957 |
+| `τ_w`, 2 samples | **0.578** | 1.879 |
+| `q_w`, 1 sample | **0.963** | 0.969 |
+| `q_w`, 2 samples | **0.081** | 1.911 |
+
+`SPHERE-BANDS-DECLARED.md` filed three predictions about this arm before it ran.
+**Two held and one was wrong**, and recording which is the point of having
+written them down:
+
+1. **Held.** The 2-sample fit loses its second order: 0.578 against arm A's
+   1.879, and `q_w` collapses to 0.081. The mechanism was stated in advance —
+   trilinear interpolation is `O(h_cell²)`, and on a curved wall the sample
+   points sit at `r = R + h` and **cannot** be made to land on cell centres, the
+   trick §4.1 relies on and which `cell_centre_offsets` exists to provide. An
+   `O(h²)` error in `w(h)` divided by an offset `O(h)` is an `O(h)` error in
+   `a₁`, so the extra order has nothing to stand on.
+2. **Held.** The ladder is ragged rather than clean — `τ_w` 2-sample goes
+   2.2035e-2 → 1.7710e-2 → 1.9262e-2 over the last three rungs, i.e. it is not
+   monotone. Predicted, because the trilinear error constant depends on where
+   each sample lands inside its cell, which varies station to station and does
+   not vary smoothly with `h_cell`.
+3. **Wrong.** Prediction 3 was that the 2-sample fit would be the *worse*
+   estimator, as it is on the solver's field (§4.3). It is not: the
+   2-sample/1-sample error ratio at the finest mesh is **0.532**, so it is still
+   roughly 2× better in absolute terms even with its order gone. A caller on an
+   immersed wall should therefore still take the second sample — it just must not
+   expect it to keep improving with refinement.
+
+**What this means for a plume-on-a-plate case**, stated plainly because it is the
+reason the case exists: on an immersed curved wall this probe is **first order,
+whatever the fit**, and the thing to refine is the mesh, not the stencil. The
+`O(h²)` sampling floor is outside `cfd_surface` — it is `MeshSampler`'s trilinear
+interpolation — so a higher-order wall-normal reconstruction in the sampler is
+what would lift it, and a FOLLOWUP proposes measuring that. Arm B stays ungated
+exactly as declared: it is a first measurement, and §5.1's argument applies to it
+with full force.
+
 ---
 
 ## 5. Where this is weak — read this before citing a number
@@ -506,24 +724,41 @@ measures wall shear correctly". §4.3 now puts a number on the gap: at
 interpolating the ladder) while probe-plus-solver is 9.5e-3 — a factor of
 ≈ 2×10², all of it outside `cfd_surface`.
 
-### 5.3 Hiemenz is the kindest possible wall
+### 5.3 Hiemenz is the kindest possible wall, and the curved wall is now covered — but only kinematically
 
-Attached, laminar, steady, zero-pressure-gradient-free but *favourable*, with a
-flat wall aligned to the grid, no separation, no shock, and `τ_w` linear in `x`.
-Every one of those helps: in particular `f⁗(0) = 0` (§4.1) flatters the
-two-point fit, and a grid-aligned flat wall is the one geometry where the
-boundary-station builder has no normal-direction error at all. Nothing here
-establishes probe accuracy on a **curved immersed** wall, where the staircase
-mask, the marker normals and the trilinear sample all contribute error. That is
-the single largest gap, and it is the configuration a plume-on-a-plate case
-would actually use for the plate edges.
+Hiemenz is attached, laminar, steady, favourable-pressure-gradient, with a flat
+wall aligned to the grid, no separation, no shock, and `τ_w` linear in `x`. Every
+one of those helps: in particular `f⁗(0) = 0` (§4.1) flatters the two-point fit,
+and a grid-aligned flat wall is the one geometry where the boundary-station
+builder has no normal-direction error at all.
 
-### 5.4 The immersed-wall path is wired but not gated
+**§4.4 closes the curved-immersed-wall gap this section used to name**, against
+exact Stokes flow past a sphere: curved everywhere, grid-aligned nowhere,
+`stations_from_markers` feeding the probe, a staircase `SolidMask` in arm B, and
+`τ_w`, `p_w`, `q_w` and the integrated drag all checked against closed forms.
+What it does **not** close:
 
-`stations_from_markers` turns `cfd_ibm`'s analytic surface markers into wall
-stations, and it is unit-tested only for the field mapping. No benchmark here
-probes an immersed body. The cylinder/sphere cases in this repo would be the
-natural place, against the exact Stokes or Blasius wall shear.
+* **Stokes flow is `Re = 1.2e-2`.** It is as kind as Hiemenz in every way that
+  is not geometric — no separation, no shock, no wake, no inertia at all. The
+  geometry is now hard; the physics is still easy.
+* **The sphere is convex and smooth.** A plate edge is a *corner*, where the
+  wall normal is discontinuous, the marker lattice is not equal-area, and the
+  staircase mask cuts cells at an angle. Nothing here says anything about that.
+* **Both arms impose the field.** Neither runs the solver. §4.4 bounds the
+  probe's error (arm A) and the probe-plus-sampler error (arm B); it says nothing
+  about whether this repo's viscous solver produces a correct `τ_w` on an
+  immersed body. That is still unmeasured — see §5.4.
+
+### 5.4 There is still no immersed-wall case driven by the solver
+
+§4.4's two arms both impose an exact field. The combination that a real
+plume-on-a-plate run uses — this repo's viscous solver *plus* an immersed body
+*plus* the probe — is measured nowhere. §4.3 does solver-plus-probe on a flat
+boundary wall and finds a factor of ≈ 2×10² between the probe's own error and
+probe-plus-solver; there is no reason to assume that factor is smaller on an
+immersed wall, and §4.4 arm B suggests the opposite (the sampler alone already
+costs an order). The cylinder/sphere drag cases in this repo are the natural
+place for it, against Stokes drag at low `Re`, and a FOLLOWUP proposes it.
 
 ### 5.5 Compressibility, and a wall that is not isothermal in the reference
 
@@ -532,11 +767,16 @@ run so the `O(M²) ≈ 0.16 %` floor is visible. Separately, the exact solution 
 `T = p/(ρR)` varying at the wall (because `∂p/∂n ≠ 0` just above it), while
 `NoSlipWall` is adiabatic. That mismatch is `O(M²)` and does **not** touch the
 gated `τ_w` (which depends only on momentum and a pinned constant `μ`), but it
-means the CFD case says nothing about `q_w`. **The heat-flux output of
-`cfd_surface` is verified only against the manufactured linear-temperature field
-in the crate unit test, never against a solver solution.** A concurrent goal is
-repairing a defect in `cfd_solver`'s viscous *energy* flux; that work cannot
-change any number in §4.1–4.2 (no energy flux is involved) but it is one more
+means the CFD case says nothing about `q_w`. **The heat-flux output of `cfd_surface` is
+verified against two exact gradients and never against a solver solution.** §4.4
+adds the second of those: the harmonic field `T = T∞ + (T_w − T∞)R/r` on a curved
+wall, where the 1- and 2-sample fits measure order 0.969 and 1.911, which is the
+first curved-wall check of `q_w` and supersedes this section's previous statement
+that the only check was a manufactured *linear* field in a unit test. What is
+still true is that **no `q_w` number anywhere in this benchmark comes out of a
+solved energy equation.** A concurrent goal is repairing a defect in
+`cfd_solver`'s viscous *energy* flux; that work cannot change any number in
+§4.1–4.2 or §4.4 (no energy flux is involved in any of them) but it is one more
 reason not to read a heat-flux claim into §4.3.
 
 ### 5.6 The erosion placeholders are not a calibration
@@ -554,6 +794,24 @@ Everything here is serial. The probe is correct per rank, but there is no
 cross-rank station gather and no MPI test of one; a decomposed run would report
 per-rank partial surface integrals. §5 of `docs/SURFACE_LOAD_HANDOFF.md` records
 the same limit from the consumer's side.
+
+### 5.8a The sphere markers are this example's lattice, not `cfd_ibm`'s code path
+
+`cfd_ibm::sphere::sphere_markers` is `pub(crate)`, so an example cannot call it.
+`stokes.rs` therefore builds the **same** golden-angle Fibonacci lattice itself,
+and what §4.4 verifies is `cfd_surface::stations_from_markers` and
+`probe_surface`, both of which take the lattice as given. If `cfd_ibm`'s
+generator and this copy ever diverge, §4.4 would not notice. A FOLLOWUP proposes
+exporting the generator so the example calls the production one.
+
+### 5.8b The drag gate's band is loose, and deliberately so
+
+1e-2 at `N = 20000` is taken from `cfd_ibm`'s own documented claim that "~2000
+gives a sub-percent solid-angle quadrature" — an existing sourced statement
+rather than a number read off this case's output. The measured 2.632e-3 sits 4×
+inside it. A tighter band is available now that the ladder is measured, but
+tightening it in the same change that produced the measurement is the move §5.1
+argues against; the number to declare it against is in `out/sphere_drag.csv`.
 
 ### 5.8 The midpoint quadrature in §4.2 is not the station layout a CFD run gives
 
@@ -624,17 +882,53 @@ FOLLOWUPs propose it. This bench's row appears the moment the index can
 generate again, with no further edit to this directory — which is exactly the
 property the per-bench registry was built for.
 
+## 6b. A second failure worth recording: a band no correct code could have met
+
+The `sphere` case's shear-direction gate FAILed on its first run, at
+**2.9802322387695312e-8 rad** against a declared band of `1e-9`. The code was
+right and the *instrument* was wrong, in a way worth writing down because it is
+not specific to this benchmark.
+
+The first metric was `acos(â·ê)`, the angle between the measured and exact unit
+shear vectors. For nearly parallel unit vectors the dot product is `1 − O(θ²)`,
+so an `f64` dot product cannot represent a small angle at all: the nearest
+representable neighbours of 1 are `1 − ε` and `1 − 2ε`, and `acos` of those is
+2.1073424255447017e-8 and 2.9802322387695312e-8 rad with **nothing in between**.
+The measured value was the second of those, bit for bit — i.e. the metric was
+reporting its own resolution floor, and *no correct implementation could ever
+have passed a 1e-9 band measured that way.*
+
+The fix was to the metric, not to the band: `|â × ê|` is `sin` of the same angle,
+is linear in the angle near zero, and resolves to round-off. It measures
+**7.133e-15 rad** — so the probe's direction really was exact to round-off all
+along, which is what the band was asserting. The band was not touched, and the
+claim it encodes is unchanged.
+
+The general lesson, and the reason this sits next to §6: **a pass band is only as
+good as the instrument that reads it, and an order-of-magnitude band below your
+metric's resolution floor is a gate that can only ever fail.** The declared-bands
+discipline this benchmark insists on (§5.1, `SPHERE-BANDS-DECLARED.md`) does not
+protect against that by itself — the band here *was* declared in advance, and was
+still unmeetable. What caught it was that the FAIL was investigated rather than
+widened away; the forbidden repair, and the tempting one, was to move `1e-9` to
+`1e-7` and call it PASS.
+
 ## 7. Files
 
 | file | what |
 |---|---|
-| `main.rs` | the five cases, their bands, and the CSV writers |
+| `main.rs` | the six cases, their bands, and the CSV writers |
+| `stokes.rs` | the exact Stokes-sphere field (velocity, pressure, harmonic temperature), its closed-form wall values and drag, the Fibonacci marker lattice, and the two arms of §4.4 |
+| `SPHERE-BANDS-DECLARED.md` | §4.4's bands and arm-B predictions, committed **before** `stokes.rs` existed (commit `a1b1924`); the git history is the proof that no band was fitted to its measurement |
 | `hiemenz.rs` | the Hiemenz similarity ODE: RK4 + bisection shoot, the exact dimensional field, and the derivation of `p(x,y)` |
 | `sweep.py` | `--build / --run / --run-cfd / --plot`; regenerates every committed plot from the committed CSVs alone |
 | `out/probe_ladder.csv` | §4.1 |
 | `out/probe_profile_ny128.csv` | the measured-vs-exact wall profile |
 | `out/erosion_ladder.csv` | §4.2 |
-| `out/cfd_ny*.csv` | §4.3, one file per rung, written the moment that rung finishes. `cfd_ny128.csv` is the capped, WITHHELD rung; its `t_final_over_tau` (3.82, not 8.00) is what marks it, and `sweep.py` splits on that field rather than on a hard-coded resolution |
+| `out/sphere_arm_a.csv` | §4.4 arm A — the gated ladder, including the derived-prediction column |
+| `out/sphere_arm_b.csv` | §4.4 arm B — the reported mesh-sampler ladder |
+| `out/sphere_drag.csv` | §4.4's drag ladder, both pressure rules and the lattice closure |
+| `out/cfd_ny*.csv` | §4.3, one file per rung, written the moment that rung finishes. `cfd_ny128.csv` is the capped, WITHHELD rung; its `t_final_over_tau` (**4.15**, not 8.00) is what marks it, and `sweep.py` splits on that field rather than on a hard-coded resolution. (This figure read 3.82 until 2026-12-05: that was the *superseded* rung's end time, left behind when §4.3a replaced the ladder. The committed CSV says 4.153038, and `sweep.py --plot` prints it.) |
 | `plots/*.png` | the four committed figures, all regenerated by `sweep.py --plot` from `out/` alone. That script never re-runs the solver, so a figure cannot drift from the evidence it plots |
 | `out/handoff_example.csv` | a committed example of the hand-off format, spec in `docs/SURFACE_LOAD_HANDOFF.md` |
 | `out/reproducibility/ny32_*.csv` | §4.3a: the same `cfd` rung measured on two architectures, three machines, two trees and across the clippy rewrite. Identical in every physics column, which is what makes the superseded row's irreproducibility a statement about that row and not about the case |

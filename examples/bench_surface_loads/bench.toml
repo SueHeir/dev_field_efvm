@@ -22,10 +22,10 @@ name = "bench_surface_loads"
 manifest_id = "surface_loads"
 table = "validations"
 label = '''[bench_surface_loads](bench_surface_loads/README.md)'''
-col2 = '''analytical (Hiemenz exact similarity solution; closed-form excess-shear integral)'''
+col2 = '''analytical (Hiemenz and Stokes-sphere exact solutions; Stokes' drag law; closed-form excess-shear integral)'''
 col3 = '''smoke'''
 evidence = "json"
-result = '''{verdict} — probe tau_w observed order {order_1pt:.3f} / {order_2pt:.3f} / {order_3pt:.3f} for the 1/2/3-sample wall fit (bands >= {order_1pt.band:.2f} / {order_2pt.band:.2f} / {order_3pt.band:.2f}, the formal orders), finest-grid 2-sample error {finest_tau:~.3e} (band < {finest_tau.band:~.0e}), negative control {negative:~.3e} against a wrong f''(0) (must exceed {negative.band:g}); erosion Mdot order {order_n1:.3f} (n=1) and {order_n2:.3f} (n=2) (band >= {order_n1.band:.2f}), finest integral error {finest_n1:~.3e} / {finest_n2:~.3e} (band < {finest_n1.band:~.0e}), Roberts balance identical to DIGGEM(n=1, C=2/alpha u) to {identity:~.3e}; ode f''(0) = {fpp0:.12f} vs published 1.232588, |diff| {fpp0_diff:~.3e} (band {fpp0_diff.band:~.0e}); handoff {stations:.0f} stations round-tripped through the v1 CSV. The end-to-end CFD case (viscous solver feeding the probe) is REPORTED, NOT GATED -- bands were not declared before that run, and on the solver's field the 2-sample fit converges at 0.934 against 2.948 on the exact field (re-measured on today's main; the ladder it replaced is Sec. 4.3a); see README Sec. 4.3, 4.3a and 5.1.'''
+result = '''{verdict} — probe tau_w observed order {order_1pt:.3f} / {order_2pt:.3f} / {order_3pt:.3f} for the 1/2/3-sample wall fit (bands >= {order_1pt.band:.2f} / {order_2pt.band:.2f} / {order_3pt.band:.2f}, the formal orders), finest-grid 2-sample error {finest_tau:~.3e} (band < {finest_tau.band:~.0e}), negative control {negative:~.3e} against a wrong f''(0) (must exceed {negative.band:g}); erosion Mdot order {order_n1:.3f} (n=1) and {order_n2:.3f} (n=2) (band >= {order_n1.band:.2f}), finest integral error {finest_n1:~.3e} / {finest_n2:~.3e} (band < {finest_n1.band:~.0e}), Roberts balance identical to DIGGEM(n=1, C=2/alpha u) to {identity:~.3e}; ode f''(0) = {fpp0:.12f} vs published 1.232588, |diff| {fpp0_diff:~.3e} (band {fpp0_diff.band:~.0e}); sphere (curved IMMERSED wall, exact Stokes flow) tau_w observed order {s_order_tau_1pt:.3f} / {s_order_tau_2pt:.3f} and q_w {s_order_q_1pt:.3f} / {s_order_q_2pt:.3f} for the 1/2-sample fit (bands >= {s_order_tau_1pt.band:.2f} / {s_order_tau_2pt.band:.2f}), finest 2-sample error {s_finest_tau:~.3e} (band < {s_finest_tau.band:~.0e}), shear direction {s_dir:~.3e} rad (band < {s_dir.band:~.0e}), negative control {s_negative:~.3e} (must exceed {s_negative.band:g}), and Stokes' drag law 6.pi.mu.R.U recovered from the hand-off records to {s_drag:~.3e} relative (band < {s_drag.band:~.0e}); handoff {stations:.0f} stations round-tripped through the v1 CSV. The sphere case's mesh-sampler arm -- the real immersed path, through a staircase SolidMask -- is REPORTED, NOT GATED, and it is where the 2-sample fit's second order does not survive (0.578 against 1.879 on the analytic sampler), as predicted in SPHERE-BANDS-DECLARED.md before the run; see README Sec. 4.4. The end-to-end CFD case (viscous solver feeding the probe) is REPORTED, NOT GATED -- bands were not declared before that run, and on the solver's field the 2-sample fit converges at 0.934 against 2.948 on the exact field (re-measured on today's main; the ladder it replaced is Sec. 4.3a); see README Sec. 4.3, 4.3a and 5.1.'''
 
 [row.verdict]
 kind = "json"
@@ -113,3 +113,59 @@ cmp = "le"
 file = "results.json"
 path = "handoff.stations_read_back"
 gated = false
+
+# ── sphere: the curved immersed wall ────────────────────────────────────────
+#
+# Arm A only. Arm B (MeshSampler behind a staircase SolidMask) is deliberately
+# absent from this row: it carries no band, so there is nothing for the index to
+# compare, and a number in the index with no band beside it is the thing the
+# per-bench registry exists to prevent. Its orders are in results.json under
+# `sphere.arm_b_*` with `arm_b_gated: false`, and in README Sec. 4.4.
+[row.value.s_order_tau_1pt]
+file = "results.json"
+path = "sphere.order_tau_1pt"
+band = "sphere.order_tau_1pt_band"
+cmp = "ge"
+
+[row.value.s_order_tau_2pt]
+file = "results.json"
+path = "sphere.order_tau_2pt"
+band = "sphere.order_tau_2pt_band"
+cmp = "ge"
+
+[row.value.s_order_q_1pt]
+file = "results.json"
+path = "sphere.order_q_1pt"
+band = "sphere.order_q_1pt_band"
+cmp = "ge"
+
+[row.value.s_order_q_2pt]
+file = "results.json"
+path = "sphere.order_q_2pt"
+band = "sphere.order_q_2pt_band"
+cmp = "ge"
+
+[row.value.s_finest_tau]
+file = "results.json"
+path = "sphere.finest_tau_err_2pt"
+band = "sphere.finest_tau_err_2pt_band"
+cmp = "le"
+
+[row.value.s_dir]
+file = "results.json"
+path = "sphere.shear_direction_err_rad"
+band = "sphere.shear_direction_err_rad_band"
+cmp = "le"
+
+# Like `negative` above: this one must be EXCEEDED.
+[row.value.s_negative]
+file = "results.json"
+path = "sphere.negative_control"
+band = "sphere.negative_control_band"
+cmp = "ge"
+
+[row.value.s_drag]
+file = "results.json"
+path = "sphere.drag_finest_total_rel"
+band = "sphere.drag_rel_band"
+cmp = "le"
