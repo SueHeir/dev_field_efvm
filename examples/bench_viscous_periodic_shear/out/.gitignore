@@ -1,0 +1,16 @@
+# The repo root .gitignore excludes examples/*/out/ wholesale, so this file names
+# the evidence back in. Same convention as examples/bench_stokes_first/out/.
+#
+# Committed: out/json/*.json — one self-contained record per case, written by the
+# case itself the moment it finished, carrying its own declared bands and its
+# host; out/gates.csv — every PASS/FAIL/WITHHELD/DIAGNOSTIC row sweep.py derived
+# from those records; out/recheck.txt — the verbatim verdict table.
+#
+# NOT committed: the raw mac-run transport logs (mac_*.log), which are rsync and
+# cargo chatter with no number in them.
+*
+!.gitignore
+!json/
+!json/*.json
+!gates.csv
+!recheck.txt
