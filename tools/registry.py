@@ -59,6 +59,12 @@ follow-up goal, because closing it means re-running those gates and committing
 their output as JSON, which is a sweep, not an index change.
 
 Stdlib only, on purpose: this runs in CI, which installs no python packages.
+Needs python >= 3.11 for `tomllib`, same as FIELD's `tools/registry.py`. CI
+(ubuntu-latest) has 3.12. The Mac minis ship only the system 3.9.6 and no
+homebrew python, so there `uv run --no-project --python 3.12 python
+tools/registry.py ...` is the way to run it; the generator is a pure text
+transform over committed files, so the host it runs on cannot change its
+output -- which is the point of the sha256 comparison in the PR.
 
     python3 tools/registry.py index     # regenerate examples/VALIDATION.md
     python3 tools/registry.py check     # fragments resolve + index is fresh

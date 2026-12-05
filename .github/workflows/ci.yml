@@ -120,6 +120,17 @@ jobs:
         working-directory: dev_field_efvm
         run: python3 -I ci/assert-mpi-gate.py
 
+      # examples/VALIDATION.md is generated from one examples/<case>/bench.toml
+      # per example (tools/registry.py). This fails if the committed index is
+      # stale, if a benchmark directory has no fragment, if a manifest entry has
+      # no row, or if a fragment points at a result file, JSON path or recorded
+      # band that is not in the tree -- i.e. it is the check that stops a
+      # measured number in that table from drifting away from its evidence
+      # again. ubuntu-latest ships python 3.12, so tomllib is in the stdlib.
+      - name: Assert examples/VALIDATION.md is generated and fresh
+        working-directory: dev_field_efvm
+        run: python3 -I tools/registry.py check
+
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
         run: cargo test --workspace
