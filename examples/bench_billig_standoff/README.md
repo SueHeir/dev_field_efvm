@@ -791,6 +791,7 @@ cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
 | `data/crosschecks.csv` | scheme cross-checks at `R/Δx = 40` | **yes** |
 | `data/status_<tag>.txt` | written **only** for a case that produced no case row at all, carrying that run's own last `CASE-STATUS:` line. See [the note below](#a-cross-check-with-no-case-row-still-has-to-regenerate). | **yes** |
 | `data/settling.csv` | per-rung settling classification | **yes** |
+| `data/superseded_m8_r20_hllc_fo_cap600.json` | the `M = 8`, `R/Δx = 20` case **as it ran under the old 600 s cap**, kept as the evidence for raising that cap. Superseded by `case_m8_r20_hllc_fo.json`; nothing reads it or gates on it, and its own first field says all of that. See [the settling question](#the-settling-question-m--8-at-rdx--20). | **yes** |
 | `plots/*.png` | the six committed figures (there is no shape figure) | **yes** |
 
 ### A cross-check with no case row still has to regenerate
@@ -887,6 +888,93 @@ MUSCL-with-IBM path's unusability on this set-up is not confined to the
 hypersonic end. `rusanov_fo` at the same rung ran clean and unflagged
 (`+39.74 %`), consistent with `bench_carbuncle`'s finding that the dissipative
 central-type flux does not carbuncle.
+
+### The settling question: `M = 8` at `R/Δx = 20`
+
+This is the one judgement call this rung had to make, and it is the open item the
+failed 30-case sweep left behind: **`M = 8` at `R/Δx = 20` was still outside the
+steadiness gate at 35 275 steps**, far past the ten-flow-through floor. The
+choice was between stating a settling criterion the data justifies and recording
+the point as `UNSTEADY`. The data turned out to support a criterion, so here it
+is, with the measurement that justifies it.
+
+The case was run **twice**, and both runs are on the record:
+
+| run | cap | stopped | steps | flow-throughs | `ptp_rel` | `stop_reason` |
+|---|---|---|---|---|---|---|
+| first dispatch | 600 s (inherited from the `M = 6` rung) | on the cap | 56 830 | 94.4 | **1.668e-3** | `wall_cap` |
+| re-run | 1200 s | see the tables above | — | — | — | — |
+
+The first run's record is kept as
+[`data/superseded_m8_r20_hllc_fo_cap600.json`](data/superseded_m8_r20_hllc_fo_cap600.json),
+because it is the evidence for the cap decision and the alternative is a
+paragraph with no data behind it. `1.668e-3` against a `1.5e-3` gate is **11 %
+over**, at 94.4 flow-throughs: the cap stopped a case that was a few
+flow-throughs from the gate, which means the first run measured *the cap* and not
+the flow.
+
+**What the transient actually does** (medians over bands of its own history,
+`data/history_m8_r20_hllc_fo.csv`, 2 273 samples):
+
+| flow-throughs | median `Δ/R` | median `ptp_rel` | median `osc_rel` | median `resid_rho` | median `p_base/p∞` |
+|---|---|---|---|---|---|
+| 0–10 | 0.5273 | 9.35e-2 | 5.21e-2 | — | 1.0147 |
+| 10–20 | 0.5307 | 8.71e-3 | 7.15e-3 | 2.99e-3 | 1.2137 |
+| **20–40** | **0.5759** | **2.15e-2** | **2.21e-2** | **9.29e-3** | 1.2267 |
+| 40–60 | 0.57639 | 6.83e-3 | 7.28e-3 | 3.37e-3 | 1.2269 |
+| 60–80 | 0.57635 | 3.43e-3 | 3.68e-3 | 1.75e-3 | 1.2267 |
+| 80–95 | 0.57635 | 2.11e-3 | 2.26e-3 | 1.06e-3 | 1.2267 |
+
+Three things are visible, and they are what the criterion rests on:
+
+1. **There is a second transient**, between 20 and 40 flow-throughs. The case had
+   already quietened to `ptp ≈ 8.7e-3` by 20 flow-throughs with `Δ/R ≈ 0.531`,
+   and then the standoff *moved*, to 0.576, with the peak-to-peak rising back to
+   `2.1e-2`. Anything that stopped at the 10-flow-through floor — or at any gate
+   loose enough to pass `8.7e-3` — would have reported `Δ/R ≈ 0.531`, which is
+   **8 % away** from where the solution actually goes. That is the ten-flow-through
+   floor earning its place, on a case it was not designed for.
+2. **After it, both decay at the same rate.** `osc_rel` halves roughly every 20
+   flow-throughs (2.21e-2 → 7.28e-3 → 3.68e-3 → 2.26e-3) and `resid_rho` halves
+   on the same clock (9.29e-3 → 3.37e-3 → 1.75e-3 → 1.06e-3). An `e`-folding of
+   **≈ 29 flow-throughs**, measured on two independent channels that agree.
+   That is the discriminator: a limit cycle leaves the residual on a *plateau*,
+   and this one does not plateau. **`M = 8` at `R/Δx = 20` is an unfinished
+   transient, not a limit cycle.**
+3. **The level it is settling onto is already stationary.** The median `Δ/R` is
+   0.57639 / 0.57635 / 0.57635 over the last three bands — stationary to `1e-4`
+   from 40 flow-throughs on — and `p_base/p∞` is flat at 1.2267 across the same
+   span. So the thing still moving is the *amplitude* about a fixed level, not
+   the level.
+
+Extrapolating the measured `e`-folding from `1.668e-3` to the `1.5e-3` gate gives
+`29 · ln(1.668/1.5) ≈ 3` more flow-throughs, i.e. the gate is met at **≈ 97**.
+The 30-case sweep's own histories put the same number at 97, from a different
+machine and a different sweep, which is as close to an independent check as this
+benchmark has.
+
+**The criterion, stated:** at this condition the peak-to-peak gate is met at
+≈ 97 flow-throughs, ~7.5× the 12.6 `M = 6` needs at the same resolution, and the
+honest cap at `R/Δx = 20` is therefore **1200 s and not 600 s**.
+
+**Two things this does *not* license.** First, it is **not** a general statement
+about `M = 8`: the neighbouring rungs at the *same* Mach number plateau in 16.7
+(`R/Δx = 10`) and 17.3 (`R/Δx = 40`) flow-throughs. The long settling is a
+property of this one `(M, grid)` pair, not a monotone function of either
+variable, which is the signature of a grid-scale numerical mode rather than a
+physical one — and `R/Δx = 20` at `M = 8` is also the coarsest rung in this whole
+benchmark to break the front's `y → −y` symmetry (`asym = 0.867` cells against a
+0.5-cell tolerance). The most likely reading is that the slow mode *is* the
+carbuncle growing into saturation, but this benchmark measures the correlation
+between them and does not establish the causation, so that is a hypothesis and is
+labelled one.
+
+Second, and more importantly: **settling does not rescue the case.** It settles
+onto a front that is carbuncle-flagged, so `M = 8` is `WITHHELD` on the
+carbuncle whatever the steadiness verdict says. An unsteady history was never
+averaged into a value here, and a settled carbuncle is not a value either.
+
+---
 
 ### The wall caps, measured against what they cost
 

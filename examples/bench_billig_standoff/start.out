@@ -15,3 +15,5 @@ generated 14 case configs in /home/suehr/projects/worktrees/fleet-cfd-efvm-billi
   m6_r40_hllc_muscl
 [start] 8 cases on mini-2, 8-way, one job
          python3 examples/bench_billig_standoff/sweep.py exec --jobs 8 --tags m4_r10_hllc_fo,m8_r10_hllc_fo,m4_r20_hllc_fo,m8_r20_hllc_fo,m4_r40_hllc_fo,m8_r40_hllc_fo,m4_r80_hllc_fo,m8_r80_hllc_fo
+[start] mac-run exit 130  (log /home/suehr/projects/worktrees/fleet-cfd-efvm-billig-m4-m8-ladder/examples/bench_billig_standoff/macrun_mini-2.log)
+[start] 5/8 case CSVs present in /home/suehr/projects/worktrees/fleet-cfd-efvm-billig-m4-m8-ladder/examples/bench_billig_standoff/data
