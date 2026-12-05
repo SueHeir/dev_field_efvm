@@ -1,0 +1,17 @@
+{
+  "cases_compared": 40,
+  "scored_fields_compared": 680,
+  "scored_field_differences": 0,
+  "identical": true,
+  "differences": [],
+  "hosts_old": [
+    "Elizabeths-Mac-Mini",
+    "Elizabeths-Mac-Mini-2"
+  ],
+  "hosts_new": [
+    "elizabeth-hpc"
+  ],
+  "verdict_old": "FAIL",
+  "verdict_new": "FAIL",
+  "note": "Compares committed results.json summaries only, not the per-case profiles in out/. `host` and `wall_seconds` are excluded by design. Equality here is equality of the JSON-serialised values, which carry the precision results.json was written with -- it is NOT a bitwise claim about the underlying f64 state."
+}

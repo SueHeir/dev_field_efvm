@@ -32,8 +32,8 @@
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
-    SolverState,
+    advance_to_time_target, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
 use cfd_state::CfdState;
 use cfd_state::PrimVar;
@@ -198,6 +198,16 @@ type CellSample = (f64, f64, f64);
 /// advancing to `T_FINAL`. Returns the achieved final time and the interior
 /// density field. The initial (ρ, u, p) discontinuity is built with the *same*
 /// `gas`, so the run is a physically self-consistent Euler solution for that γ.
+///
+/// The final time is reached **exactly**, via `TimeTargetPlugin`. This used to be
+/// a `while t < T_FINAL { step }` loop, which stops at the first `t >= T_FINAL`
+/// and therefore overshoots by up to one CFL `dt` — and `dt` shrinks with `n`, so
+/// every grid in the ladder below stopped at a *different* physical time. The L1
+/// norm was evaluated at each grid's own achieved time, so the comparison was
+/// self-consistent but the ladder was not: a resolution-dependent time offset is
+/// a systematic contribution to the measured order. The clamp removes it by
+/// construction, which is why the error numbers in this file's `measured` row
+/// moved when it landed.
 fn simulate(n: usize, gas: IdealGas) -> (f64, Vec<CellSample>) {
     let t_l = P_L / (RHO_L * gas.r_gas);
     let t_r = P_R / (RHO_R * gas.r_gas);
@@ -231,8 +241,8 @@ fn simulate(n: usize, gas: IdealGas) -> (f64, Vec<CellSample>) {
             cfl: 0.4,
             fixed_dt: None,
             viscous: false,
-            muscl: false,
-        }));
+        }))
+        .add_plugins(TimeTargetPlugin::new(T_FINAL));
     // Override the default air EOS with the requested gas. `add_resource` replaces
     // by type, so this is a no-op for γ = 1.4 and injects the wrong γ for the
     // negative control — the flux/CFL path reads this `EosResource` every step.
@@ -240,14 +250,19 @@ fn simulate(n: usize, gas: IdealGas) -> (f64, Vec<CellSample>) {
     app.add_resource(EosResource(Arc::new(gas)));
     app.prepare();
 
-    loop {
+    let steps = advance_to_time_target(&mut app);
+
+    // The landing is the point of the plugin, so check it here rather than trust
+    // it: this is the assertion that makes the ladder below a comparison at ONE
+    // physical time.
+    {
         let t = app.get_resource_ref::<SolverState>().unwrap().time;
-        if t >= T_FINAL {
-            break;
-        }
-        for _ in 0..3 {
-            app.run(); // one RK3 step (three substeps)
-        }
+        let tol = TimeTarget::default_tol(T_FINAL);
+        assert!(
+            (t - T_FINAL).abs() <= tol,
+            "N={n}: landed at t = {t:.17e}, not T_FINAL = {T_FINAL:.17e}              (off by {:.3e}, tolerance {tol:.3e}) after {steps} steps",
+            t - T_FINAL,
+        );
     }
 
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();

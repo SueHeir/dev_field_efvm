@@ -46,8 +46,20 @@ SPACE_NY = [64, 128, 256, 512]
 # Temporal ladder: one grid, 6 time steps spanning a factor of 32.
 # `steps-t1` is the number of steps to T1 = 5e-3 s, so dt = T1/k and the three
 # sample times T1, 2*T1, 4*T1 all land on whole steps at every level.
-TIME_NY = 32
-TIME_K = [120, 240, 480, 960, 1920, 3840]
+#
+# The grid was COARSENED from ny = 32 to ny = 16 and the ladder shifted upward
+# (k = 120..3840 -> 60..1920) on 2026-12-05, before the re-run, because at
+# ny = 32 the two finest rungs of this ladder sat on the f64 round-off floor at
+# the latest sample time (README section 7.1). `dt_cfl` here is acoustic-
+# dominated -- lambda = 1406.4 + 347.1*ny + 2*ny^2 1/s -- so halving ny almost
+# halves lambda and doubles the stable dt at a fixed effective CFL. Doubling
+# every dt multiplies a third-order truncation error by 8 at every rung while
+# halving the number of steps the finest rung takes, which lowers the round-off
+# floor it accumulates. The coarsest rung stays at an effective CFL of 0.62,
+# i.e. the same place in the stability region the ny = 32 ladder's coarsest
+# rung occupied (0.607).
+TIME_NY = 16
+TIME_K = [60, 120, 240, 480, 960, 1920]
 # Thickness gate: one fine grid, 9 log-spaced samples over exactly one decade.
 TH_NY = 512
 
@@ -59,7 +71,13 @@ CAP_LARGE = 2400.0
 BAND_SPACE_ORDER = (1.70, 2.30)   # 2nd-order central viscous Laplacian
 BAND_SPACE_L2_FINEST = 1.0e-2     # relative L2 at ny = 512, each sample time
 BAND_TIME_ORDER = (2.70, 3.30)    # SSP-RK3, measured by self-convergence
-BAND_TIME_NOISE_FLOOR = 1.0e-12   # coarsest consecutive difference must exceed this
+# Per-rung noise-floor rule for the self-convergence ladder. See README 4.2.
+# The number 1.0e-12 is unchanged from the rule it replaces; what changed is
+# that it is now applied to EVERY consecutive difference instead of only to the
+# largest one, which is what let a saturated rung into the fit.
+BAND_TIME_NOISE_FLOOR = 1.0e-12   # EVERY retained consecutive difference must exceed this
+BAND_TIME_RATIO_MIN = 4.0         # ... and must decay by at least this much per rung
+BAND_TIME_MIN_RUNGS = 3           # ... and at least this many rungs must survive
 BAND_THETA_EXPONENT = (0.48, 0.52)  # theta ~ sqrt(nu t)  =>  exponent 1/2
 BAND_THETA_RATIO = 0.02           # |theta/theta_exact - 1| at every sample
 BAND_U_TOP = 1.0e-5               # far-field boundary must stay unreached
@@ -207,6 +225,87 @@ def dispatch() -> int:
 
 # ── re-checking ─────────────────────────────────────────────────────────────
 
+# Everything whose content can change a recorded number. Deliberately NOT the
+# commit id: a doc-only commit must not look like drift, and a crate change on a
+# branch that never touched this directory must.
+SOURCE_PATHS = [
+    "crates",
+    "Cargo.lock",
+    "Cargo.toml",
+    "examples/bench_stokes_first/main.rs",
+    "examples/bench_stokes_first/common.rs",
+]
+
+
+def repo_commit() -> dict:
+    """What produced a set of records: the commit, and a fingerprint of the
+    source that can actually change their digits.
+
+    Recorded next to the JSON records and compared against them on every
+    re-check, because this benchmark has been bitten once already: its
+    predecessor's records were produced at one commit and merged at another
+    after `crates/cfd_solver` had been reworked underneath them, and nothing
+    noticed (README section 7.4). A stamp does not stop the drift, but it makes
+    it visible instead of silent.
+
+    The *comparison* is on `fingerprint`, the git object ids of `SOURCE_PATHS`,
+    not on `commit`. Re-checking, or merging a documentation change, must not
+    look like drift; a change to `crates/` must, even when this directory was
+    untouched. `dirty` records whether any of those paths had uncommitted
+    changes, in which case the fingerprint understates what was really run.
+    """
+    def git(*a: str) -> str:
+        try:
+            return subprocess.run(["git", *a], cwd=ROOT, text=True,
+                                  capture_output=True, timeout=60).stdout.strip()
+        except Exception:
+            return ""
+    fp = {}
+    for path in SOURCE_PATHS:
+        oid = git("rev-parse", f"HEAD:{path}")
+        if oid:
+            fp[path] = oid
+    return {
+        "commit": git("rev-parse", "HEAD"),
+        "short": git("rev-parse", "--short", "HEAD"),
+        "dirty": bool(git("status", "--porcelain", "--", *SOURCE_PATHS)),
+        "fingerprint": fp,
+    }
+
+
+def write_provenance() -> None:
+    prov = repo_commit()
+    prov["cases"] = [c["name"] for c in all_cases()]
+    (JSON_DIR / "provenance.json").write_text(json.dumps(prov, indent=2) + "\n")
+
+
+def check_provenance(rep: "Report") -> None:
+    """Warn loudly if the committed records were not made at this commit."""
+    p = JSON_DIR / "provenance.json"
+    now = repo_commit()
+    if not p.exists():
+        rep.note("provenance: out/json/provenance.json is missing — the commit "
+                 "these records were produced at is unknown")
+        return
+    prov = json.loads(p.read_text())
+    if not now["commit"]:
+        rep.note(f"provenance: records produced at {prov.get('short', '?')}"
+                 f"{' (dirty tree)' if prov.get('dirty') else ''}; "
+                 "this tree's commit could not be read")
+        return
+    was, is_ = prov.get("fingerprint") or {}, now["fingerprint"]
+    moved = sorted(k for k in set(was) | set(is_) if was.get(k) != is_.get(k))
+    rep.note(
+        f"provenance: records produced at {prov.get('short', '?')}"
+        f"{' (DIRTY TREE)' if prov.get('dirty') else ''}; this tree is at "
+        f"{now['short']}{' (DIRTY TREE)' if now['dirty'] else ''} — "
+        + ("result-bearing source UNCHANGED since" if not moved else
+           f"source that can change these digits has MOVED since: {', '.join(moved)}."
+           " Re-run with --run or --run-local before trusting them;")
+        + f" compared on {len(is_)} path(s): {', '.join(sorted(is_))}"
+    )
+
+
 def load(name: str) -> dict | None:
     p = JSON_DIR / f"{name}.json"
     if not p.exists():
@@ -298,6 +397,62 @@ def gate_space(rep: Report) -> dict:
     return out
 
 
+def screen_rungs(diffs: list[float]) -> tuple[int, list[str], str | None]:
+    """Apply the per-rung noise-floor rule to one self-convergence ladder.
+
+    `diffs[i]` is ``||u_i - u_(i+1)||_2 / U`` for the ladder levels ordered
+    coarsest-`dt`-first, so a converging ladder has `diffs` decreasing by about
+    `2**p` per rung. Two things can end a self-convergence ladder, and they must
+    not be confused:
+
+    * **round-off saturation.** Once consecutive levels differ by only a few ulp
+      of the profile, the difference stops shrinking. That rung measures f64
+      arithmetic, not the time integrator, and including it in the fit drags the
+      slope down. It is identified by the difference falling below
+      `BAND_TIME_NOISE_FLOOR`, and it is *discarded* -- together with every
+      finer rung, because the step count only grows from there, so a ladder
+      cannot climb back off the floor.
+    * **a genuine loss of convergence.** A rung that stops decaying while still
+      well ABOVE the floor is a real failure of the scheme, and must be reported
+      as one. It is identified by a decay ratio ``d_(k-1)/d_k`` below
+      `BAND_TIME_RATIO_MIN` at a difference above the floor, and it is *not*
+      discarded: the caller fails the gate.
+
+    `BAND_TIME_RATIO_MIN = 4` is a factor-2 refinement decaying at local order
+    2 -- strictly *outside* the pass band `BAND_TIME_ORDER`, whose lower edge is
+    2.70. So a rung can survive this screen and still fail the gate; the screen
+    cannot manufacture a pass. It also subsumes the weaker "within a few percent
+    of the next one" test (two differences within a few percent have a ratio of
+    about 1, far below 4).
+
+    Returns ``(n_kept, notes, stall)``: the retained rungs are ``diffs[:n_kept]``,
+    `notes` records every discarded rung, and `stall` is a message (otherwise
+    `None`) when the ladder stalled above the floor.
+    """
+    notes: list[str] = []
+    for i, d in enumerate(diffs):
+        if d < BAND_TIME_NOISE_FLOOR:
+            notes.append(
+                f"rung {i + 1} discarded: ||u_k - u_(k+1)||/U = {d:.4e} is below "
+                f"the {BAND_TIME_NOISE_FLOOR:.0e} f64 round-off floor, so it and "
+                f"every finer rung measure arithmetic, not the integrator"
+            )
+            return i, notes, None
+        if i == 0:
+            continue
+        r = diffs[i - 1] / d
+        if r < BAND_TIME_RATIO_MIN:
+            return i, notes, (
+                f"the ladder stopped converging ABOVE the floor: rung {i + 1} is "
+                f"{d:.4e} against rung {i}'s {diffs[i - 1]:.4e}, a decay ratio of "
+                f"{r:.3f} < {BAND_TIME_RATIO_MIN} (local order "
+                f"{math.log2(r):.3f}) while both are above the "
+                f"{BAND_TIME_NOISE_FLOOR:.0e} floor. That is a convergence "
+                f"failure, not round-off, and is not discarded"
+            )
+    return len(diffs), notes, None
+
+
 def gate_time(rep: Report) -> dict:
     rep.lines.append("")
     rep.lines.append("Gate 2 — temporal order on a time-step ladder at fixed grid "
@@ -335,24 +490,39 @@ def gate_time(rep: Report) -> dict:
         if min(diffs) <= 0.0:
             rep.withhold(f"gate 2 at t={t:.4e} s", "a consecutive difference is zero")
             continue
-        if max(diffs) < BAND_TIME_NOISE_FLOOR:
+        rep.note(f"t={t:.4e} s  ||u_k - u_(k+1)||/U down the ladder: " +
+                 ", ".join(f"{e:.4e}" for e in diffs))
+        # Per-rung noise-floor rule (README 4.2). Declared and committed before
+        # this ladder was re-run; it replaces a rule that tested only the
+        # LARGEST difference and therefore admitted a saturated rung.
+        n_keep, notes, stall = screen_rungs(diffs)
+        for n in notes:
+            rep.note(n)
+        if stall is not None:
+            rep.check(False, f"self-convergence ladder at t={t:.4e} s", stall)
+            continue
+        if n_keep < BAND_TIME_MIN_RUNGS:
             rep.withhold(
                 f"gate 2 at t={t:.4e} s",
-                f"largest consecutive difference {max(diffs):.3e} is below the "
-                f"{BAND_TIME_NOISE_FLOOR:.0e} f64 noise floor — no temporal order "
-                "is measurable at this grid",
+                f"only {n_keep} of {len(diffs)} consecutive differences survive the "
+                f"per-rung floor test (need {BAND_TIME_MIN_RUNGS}); the ladder is in "
+                f"the f64 noise floor at this sample time and no temporal order is "
+                f"measurable — widen the dt span upward or coarsen the grid",
             )
             continue
-        p = fit_slope(dts[:-1], diffs)
+        diffs_f, dts_f = diffs[:n_keep], dts[:n_keep]
+        p = fit_slope(dts_f, diffs_f)
         lo, hi = BAND_TIME_ORDER
         rep.check(lo <= p <= hi, f"fitted temporal order at t={t:.4e} s",
-                  f"{p:.4f} in [{lo}, {hi}]  (||u_k - u_(k+1)||/U = " +
-                  ", ".join(f"{e:.4e}" for e in diffs) + ")")
-        rich = [math.log2(diffs[i] / diffs[i + 1]) for i in range(len(diffs) - 1)]
-        rep.note("Richardson orders from consecutive triples: " +
+                  f"{p:.4f} in [{lo}, {hi}]  over {n_keep} of {len(diffs)} rungs "
+                  "(||u_k - u_(k+1)||/U = " +
+                  ", ".join(f"{e:.4e}" for e in diffs_f) + ")")
+        rich = [math.log2(diffs_f[i] / diffs_f[i + 1]) for i in range(len(diffs_f) - 1)]
+        rep.note("Richardson orders from consecutive retained triples: " +
                  ", ".join(f"{r:.3f}" for r in rich))
         out["dt"].append(dts[:-1])
         out["diff"].append(diffs)
+        out.setdefault("n_keep", []).append(n_keep)
         out["vs_exact"].append(exact_err)
         out["richardson"].append(rich)
         out.setdefault("times", []).append(t)
@@ -446,13 +616,23 @@ def make_plots(space: dict, time: dict, thick: dict) -> list[Path]:
 
     if time and time.get("dt"):
         fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
+        keeps = time.get("n_keep", [len(d) for d in time["diff"]])
         for k, t in enumerate(time["times"]):
-            ax[0].loglog(time["dt"][k], time["diff"][k], "o-",
-                         label=f"t = {t:.3g} s")
+            nk = keeps[k]
+            col = f"C{k}"
+            ax[0].loglog(time["dt"][k][:nk], time["diff"][k][:nk], "o-",
+                         color=col, label=f"t = {t:.3g} s  ({nk} rungs fitted)")
+            if nk < len(time["diff"][k]):
+                # Rungs discarded by the per-rung floor rule: plotted open so
+                # the figure shows what was excluded and why.
+                ax[0].loglog(time["dt"][k][nk - 1:], time["diff"][k][nk - 1:],
+                             "o:", color=col, mfc="none", lw=1)
         d0 = time["diff"][0][0]
         x0 = time["dt"][0][0]
         ax[0].loglog(time["dt"][0], [d0 * (x / x0) ** 3 for x in time["dt"][0]],
                      "k--", lw=1, label="3rd order")
+        ax[0].axhline(BAND_TIME_NOISE_FLOOR, color="k", lw=1, ls="-.",
+                      label=f"f64 floor {BAND_TIME_NOISE_FLOOR:.0e} (per rung)")
         ax[0].set_xlabel(r"$\Delta t$ [s]")
         ax[0].set_ylabel(r"$\|u_k - u_{k+1}\|_2 / U$")
         ax[0].set_title(f"Gate 2: temporal self-convergence, $n_y$ = {TIME_NY}")
@@ -528,16 +708,19 @@ def main() -> int:
         raise SystemExit("pick one of --run (Macs) or --run-local")
     if args.run:
         bad = dispatch()
+        write_provenance()
         if bad:
             print(f"[dispatch] {bad} host job(s) reported failure; "
                   "re-checking whatever landed", flush=True)
     if args.run_local:
         bad = run_local()
+        write_provenance()
         if bad:
             print(f"[local] {bad} case(s) failed; re-checking whatever landed",
                   flush=True)
 
     rep = Report()
+    check_provenance(rep)
     space = gate_space(rep)
     time_ = gate_time(rep)
     thick = gate_thickness(rep)

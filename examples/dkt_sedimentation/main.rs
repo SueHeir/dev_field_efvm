@@ -44,8 +44,10 @@ use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
 use cfd_ibm::{
     compute_marker_loadings_per_body, GhostCellIbmPlugin, IbmGhostCells, IbmGhostInfo, IbmMarker,
-    IbmMarkers, MaskConsts,
+    IbmMarkers, MaskConsts, TractionSample,
 };
+use cfd_output::bench::{host_name, RunGuard};
+use cfd_output::status;
 use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, RkStage, SolverConfig,
     SolverPlugin, SolverState,
@@ -329,9 +331,13 @@ fn contact_forces(discs: &[Disc], p: &FsiParams) -> ([f64; 2], [f64; 2]) {
 }
 
 /// `Output` (gated to a completed RK step): the resolved-FSI hand-back. Integrate
-/// each disc under (fluid marker load + torque) + reduced-gravity buoyant weight
-/// + soft-sphere contact, using the just-completed field. Advances by the full
+/// each disc under (fluid marker load + torque), reduced-gravity buoyant weight
+/// and soft-sphere contact, using the just-completed field. Advances by the full
 /// step `dt` and records the DKT trace.
+///
+/// The nine parameters are the resources the GRASS scheduler injects by type, so
+/// they cannot be grouped into one struct the way a plain helper's would be.
+#[allow(clippy::too_many_arguments)]
 fn fsi_step_system(
     mesh: Res<UniformMesh>,
     reg: Res<FieldRegistry>,
@@ -360,8 +366,15 @@ fn fsi_step_system(
         .iter()
         .map(|d| [d.center[0], d.center[1], 0.0])
         .collect();
-    let loads =
-        compute_marker_loadings_per_body(&*mesh, &state, &mask, eos, &markers, dx, *visc, &centers);
+    let sample = TractionSample {
+        mesh: &*mesh,
+        state: &state,
+        mask: &mask,
+        eos,
+        sample_offset: dx,
+        visc: *visc,
+    };
+    let loads = compute_marker_loadings_per_body(sample, &markers, &centers);
     let (fc0, fc1) = contact_forces(&discs.0, &params);
     let contact = [fc0, fc1];
 
@@ -437,6 +450,17 @@ struct ContactCfg {
 struct RunCfg {
     steps: usize,
     print_every: usize,
+    /// Hard wall-clock cap in seconds, checked BEFORE every step. A case that
+    /// spends it reports `WITHHELD` with the step it reached, instead of being
+    /// killed with no record at all — which is how twelve fleet CFD goals died.
+    /// Sized generously: it is a backstop, not a budget, and a run that hits it
+    /// is a finding.
+    #[serde(default = "default_wall_cap")]
+    wall_cap_seconds: f64,
+}
+
+fn default_wall_cap() -> f64 {
+    5400.0
 }
 
 #[derive(Deserialize, Default)]
@@ -578,9 +602,37 @@ fn main() {
     );
     println!("# step        time        y_lead      y_trail     gap/d       x_lead     x_trail");
 
+    // STATUS line BEFORE the run: a log truncated by a kill still says which case
+    // was in flight and on which host.
+    let host = host_name();
+    status!(
+        "start dkt_sedimentation steps={} grid={}x{} d/dx={:.1} Ga={ga:.2} cap={:.0}s host={host}",
+        run.steps,
+        nx_cells,
+        ny_cells,
+        d / dx,
+        run.wall_cap_seconds
+    );
+
+    // DKT is bounded by a STEP COUNT, not by a target time: its gate measures when
+    // the three phases happen, at whatever times they happen, so there is no
+    // requested output time for `TimeTarget` to clamp onto and nothing here
+    // overshoots. (See the README of this example.) What it *does* need, and had
+    // no form of, is the other half of the harvest: a hard wall-clock cap whose
+    // expiry is recorded rather than inferred from a missing log.
+    // No `with_max_steps`: the `for` loop below is already the step bound, so the
+    // guard's only job here is the wall clock, and `stop_reason` stays
+    // `reached_t_out` exactly when all `run.steps` steps were taken.
+    let mut guard = RunGuard::new(run.wall_cap_seconds);
     let mut mach_max = 0.0f64;
+    let mut steps_run = 0usize;
     for step in 0..run.steps {
+        if !guard.should_continue() {
+            break;
+        }
         app.run();
+        guard.completed_step();
+        steps_run = step + 1;
         // Mach guard from the current field.
         if step % 200 == 0 {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -611,6 +663,27 @@ fn main() {
                 );
             }
         }
+    }
+    let stop_reason = guard.stop_reason();
+    let wall_s = guard.elapsed_s();
+
+    // A case that spent its cap is WITHHELD, not scored: the DKT gate asserts the
+    // three phases occurred, and a short run may simply not have got to them yet.
+    // Scoring it would turn "ran out of wall clock" into a physics FAIL.
+    if stop_reason.is_budget_stop() && steps_run < run.steps {
+        status!(
+            "WITHHELD dkt_sedimentation stop_reason={} steps={steps_run}/{} \
+             wall={wall_s:.1}s host={host}",
+            stop_reason.key(),
+            run.steps
+        );
+        eprintln!(
+            "# WITHHELD: hit the {:.0} s wall-clock cap after {steps_run}/{} steps \
+             ({wall_s:.1} s); the DKT phase gate needs the whole run, so it is not \
+             scored. Raise [run].wall_cap_seconds or run on a faster host.",
+            run.wall_cap_seconds, run.steps
+        );
+        std::process::exit(2);
     }
 
     // Physicality guard.
@@ -708,6 +781,15 @@ fn main() {
     let pass_mach = mach_max <= valid.max_mach;
 
     println!("#");
+    status!(
+        "done dkt_sedimentation stop_reason={} steps={steps_run} wall={wall_s:.1}s \
+         draft={:.3} kiss_cells={:.3} tumble_d={:.3} mach={:.3} host={host}",
+        stop_reason.key(),
+        draft_closed,
+        kiss_gap / dx,
+        tumble_diam,
+        mach_max
+    );
     if pass_draft && pass_kiss && pass_tumble && pass_mach {
         println!(
             "VALIDATION: PASS  (draft {:.0}%≥{:.0}%; kiss {:.2}≤{:.1} cells; tumble {:.2}d≥{:.2}d & overtake; M {:.3}≤{:.2})",

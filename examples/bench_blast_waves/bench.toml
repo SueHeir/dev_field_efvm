@@ -1,0 +1,18 @@
+# Registry fragment for examples/bench_blast_waves/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "bench_blast_waves"
+
+[[row]]
+manifest_id = "blast_waves"
+table = "validations"
+label = '''[bench_blast_waves](bench_blast_waves/README.md)'''
+col2 = '''cross-code + published simulation (Woodward & Colella 1984, Table I + Fig. 2h)'''
+col3 = '''full'''
+evidence = "transcript"
+result = '''PASS — L1 0.99x/0.99x/0.98x their Godunov (HLLC 1st) and 1.33x/1.43x/1.52x their MUSCL; shocks within 0.0028 of the published positions at N=1600; no positivity violation'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

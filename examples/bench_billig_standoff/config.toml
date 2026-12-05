@@ -1,0 +1,116 @@
+# Billig bow-shock standoff benchmark — reference single case.
+#
+# This file documents every knob and runs ONE (Mach, grid) point. The sweep
+# (M = 6 x 4 grids, plus two scheme cross-checks at R/dx = 40 -- six cases) is
+# generated from this template by `sweep.py`, which overrides [grid]
+# cells_per_radius, [scheme] and [output]. See README "What was cut, and why it
+# is the next rung" for why there is only one Mach number.
+#
+#   cargo run --release -p dev_field_efvm --bin bench_billig_standoff -- \
+#       examples/bench_billig_standoff/config.toml
+
+[grid]
+# Cells per body radius. The sweep uses 10, 20, 40, 80 (refinement ratio 2).
+cells_per_radius = 20
+# Domain in body radii; the cylinder is centred on the origin, flow along +x.
+# x_lo must clear the detached shock (max Delta/R ~ 0.65 at M = 3) with room for
+# the inflow to stay undisturbed; x_hi only has to hold the near wake, which is
+# supersonic and cannot feed back upstream.
+x_lo = -4.0
+x_hi = 2.0
+# Half-height. (x_hi - x_lo) * cells_per_radius and 2 * y_half * cells_per_radius
+# must both be integers, and the second must be EVEN so two cell rows straddle
+# the stagnation line.
+y_half = 3.0
+# Ghost layers: 2 is required by the MUSCL stencil.
+ng = 2
+
+[body]
+radius = 1.0            # m
+
+[flow]
+# This benchmark runs ONE Mach number: 6.
+mach = 6.0
+# Freestream thermodynamic state. Any perfect-gas state works — the correlation
+# is a function of Mach number alone — so these are a plausible high-altitude
+# condition rather than a fitted one.
+p_inf = 1000.0          # Pa
+t_inf = 250.0           # K
+
+[scheme]
+# "hllc" | "rusanov".
+flux = "hllc"
+# false = 1st-order Godunov. This is the only inviscid path the repo's immersed
+# boundary is validated on (examples/cylinder_drag_validation), so it is the
+# primary sweep's scheme; muscl = true is run as a cross-check only.
+muscl = false
+# "minmod" | "mc"  (ignored unless muscl = true)
+limiter = "minmod"
+cfl = 0.4
+
+[run]
+# Steady-state detector. Delta(t) is sampled every `sample_every` completed RK3
+# steps; the run stops when the peak-to-peak of the trailing `window_samples`
+# window, relative to its mean, drops below `steady_ptp_tol`.
+# Physical settling floor, in domain flow-through times (x_hi-x_lo)R/u_inf.
+# Grid-independent, unlike a bare step floor (dt scales with dx).
+min_flowthroughs = 10.0
+min_steps = 2000
+max_steps = 120000
+sample_every = 25
+window_samples = 60
+steady_ptp_tol = 0.0015
+# The window's variation is ALSO split into a trend part and a residual part, so
+# "still settling" can be told apart from "settled onto a limit cycle":
+#   drift_rel = |linear trend across the window| / |window mean|
+#   osc_rel   = peak-to-peak of the residual about that trend / |window mean|
+# When drift_rel falls below drift_rel_tol and STAYS there for
+# osc_confirm_samples samples while the peak-to-peak gate is still failing, the
+# case has converged onto an oscillation: it stops with stop_reason =
+# "oscillatory" and steady = false. It is reported UNSTEADY with its amplitude
+# and is never reported as a value. See README "Steadiness".
+drift_rel_tol = 2.0e-4
+osc_confirm_samples = 120
+# HARD per-case wall-clock cap, seconds. A case that reaches it stops with
+# stop_reason = "wall_cap" and steady = false. One unsettled fine-grid case
+# would otherwise consume a whole sweep's budget, which is exactly what happened
+# to the first attempt at this benchmark. The cap is sized to the resolution,
+# not fixed: sweep.py's MAX_WALL_S uses 300 / 600 / 1800 / 3600 s for
+# R/dx = 10 / 20 / 40 / 80. The first three are 2-40x the measured cost of a
+# settling run at that resolution on one Mac mini; the R/dx = 80 cap is NOT --
+# it is about half what the measured cost scaling says that rung needs, and it
+# is set there because the whole benchmark had to fit one sitting. A case that
+# reaches its cap is recorded UNSTEADY and makes the Mach point WITHHELD; it is
+# never averaged into a value. See README "The wall caps, measured against what
+# they cost". The value below matches this template's R/dx = 20.
+max_wall_s = 1200.0
+
+[diagnostics]
+# The +/-y SYMMETRY stations, in body radii, that feed the carbuncle asymmetry
+# metric. They are not shape-comparison stations: this benchmark gates the
+# standoff only and has no shock-shape comparison.
+stations = [0.5, 1.0, 1.5]
+# Rows within this many radii of the stagnation line enter the roughness metric.
+roughness_band = 1.0
+# Carbuncle roughness flag. The threshold is NOT a constant: the roughness
+# metric is a second difference of a sub-cell-interpolated front position, so its
+# noise floor is set by the quantisation of the parabolic locator, which depends
+# on the captured front thickness in cells and on the front's slope -- both of
+# which vary with Mach number and resolution. Each case therefore MEASURES its
+# own floor, by running the identical locator over a synthetic front that is
+# smooth by construction and carries that case's own measured thickness,
+# jump and geometry, and the threshold is
+#     carbuncle_rough_margin * quant_rough_cells + geom_rough_cells
+# with both terms reported in the CSV. 5x the measured floor is far above the
+# locator's own noise and far below the O(1)-cell row-to-row buckling a real
+# carbuncle produces.
+carbuncle_rough_margin = 5.0
+# Asymmetry flag, in cells. Unchanged: a carbuncle breaks y -> -y symmetry, and
+# the locator's quantisation is IDENTICAL on mirrored rows, so this metric has no
+# quantisation floor to derive.
+carbuncle_asym_tol = 0.5
+
+[output]
+dir = "examples/bench_billig_standoff/results"
+tag = "m6.0_r20_hllc_fo"
+write_history = true

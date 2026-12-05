@@ -1,0 +1,18 @@
+# Registry fragment for examples/p4est_multirank/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+
+[bench]
+name = "p4est_multirank"
+
+[[row]]
+manifest_id = "p4est_multirank"
+table = "verifications"
+label = '''[p4est_multirank](p4est_multirank/README.md)'''
+col2 = '''cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam'''
+col3 = '''full, needs MPI + p4est'''
+evidence = "transcript"
+result = '''PASS — 40 ghost cells, 64 C/F faces'''
+transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
