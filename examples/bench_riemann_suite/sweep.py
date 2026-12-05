@@ -1555,7 +1555,9 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "labelled for what it is rather than given a number it does not have.")
     w("- **The exact solver is shared ancestry, not an independent code.** It is "
       "the solver already in `crates/cfd_solver/tests/sod_exact_convergence.rs`, "
-      "copied and generalised (see `exact.rs`'s header). It shares no flux, EOS, "
+      "copied and generalised, and since 2026-12-05 promoted to "
+      "`cfd_riemann::exact` so there is only one copy (see that module's "
+      "header). It shares no flux, EOS, "
       "reconstruction or time-integration path with the solver under test, which "
       "is the independence that matters, but it is not a second author's "
       "implementation. The Python recomputation in `sweep.py` is a separate "

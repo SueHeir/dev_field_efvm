@@ -330,6 +330,28 @@ REQUIRED = {
 }
 
 
+
+# A `requires` line that NAMES a capability in order to say it is NOT needed --
+# "nothing beyond the default feature set (no MPI, no p4est)" -- is the opposite
+# of a mismatch, and a plain substring test reads it as one. (It did: the entry
+# `mms_viscous_operator_crossvalidation` carries exactly that sentence.) So a
+# mention counts only when nothing immediately before it negates it. Deliberately
+# narrow: it looks at the words directly preceding the mention, not at grammar.
+NEGATIONS = ("no", "not", "non", "none", "neither", "nor", "without", "never",
+             "needs no", "requires no", "free of")
+
+
+def affirms(prose: str, cap: str) -> bool:
+    """True if `prose` mentions `cap` as something it NEEDS."""
+    for m in re.finditer(re.escape(cap), prose):
+        before = re.findall(r"[a-z]+", prose[max(0, m.start() - 24):m.start()])
+        if before and before[-1] in NEGATIONS:
+            continue
+        if len(before) >= 2 and " ".join(before[-2:]) in NEGATIONS:
+            continue
+        return True
+    return False
+
 def fragment_paths():
     paths = []
     for pat in FRAGMENT_GLOBS:
@@ -398,7 +420,7 @@ def validate(entries):
         # a box without p4est, and fail there instead of skipping.
         prose = " ".join(e.get("requires", [])).lower()
         for cap in CAPABILITIES:
-            if cap in prose and cap not in caps:
+            if affirms(prose, cap) and cap not in caps:
                 errors.append("%s: entry %r says `requires` %s but does not list "
                               "it in requires_caps, so run.sh would try to run "
                               "it on a host without it" % (frag, eid, cap))

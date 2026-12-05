@@ -30,3 +30,7 @@ __pycache__/
 # Scratch log directory some verification re-runs write at the repo ROOT. Generic
 # (it is not under examples/ and no single benchmark owns it), so it stays here.
 verify-logs/
+
+# Scratch: the Mac driver script and its logs for a re-run. Not evidence.
+/.scratch/
+/.scratch_build.log

@@ -1,0 +1,11 @@
+{
+  "mode": "leaky",
+  "n": 32,
+  "steps_requested": 400,
+  "steps_completed": 400,
+  "stop_reason": "completed",
+  "band_drift": 2.45185638348058322e-11,
+  "rows": ["mass","p_x","p_y","p_z","energy"],
+  "rel_drift": [1.92266611556979339e-6,1.96469539223154415e-5,9.83483021089183374e-6,3.75722779886415693e-4,9.71391212603594767e-6],
+  "host": "Elizabeths-Mac-Mini"
+}

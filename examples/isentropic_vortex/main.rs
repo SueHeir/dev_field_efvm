@@ -137,6 +137,7 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [l, l, l / n as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

@@ -23,3 +23,9 @@ cfd_solver.workspace = true
 [dev-dependencies]
 # The plugin test assembles a real App, which needs boundary conditions.
 cfd_boundary.workspace = true
+# Holds the process-wide MPI gate the lib tests take. Six of this crate's lib
+# tests (`movie.rs` x5 via the `app_with` helper, `residual.rs` x1) build a real
+# `App` with `FieldDefaultPlugins`, so under `mpi_backend` each gets its own
+# `MpiCommBackend` over MPI_COMM_WORLD and libtest runs them concurrently.
+# Dev-only: nothing in `src/` outside `#[cfg(test)]` may depend on it.
+cfd_test_harness.workspace = true

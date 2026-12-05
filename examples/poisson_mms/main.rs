@@ -138,6 +138,7 @@ fn base_config(n: usize, domain: f64) -> UniformMeshConfig {
         ng: 1,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [domain, domain, domain / n as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }

@@ -294,6 +294,8 @@ both `tools/registry.py` and `validation/collect.py`.
   in each of the three files that quotes the one-liner, and the
   `run_by_run_sh_reason` that has to travel with the entry. The script now has
   **14 controls**, four of them new, and every one exits non-zero and leaves
+  both generated indexes byte-identical. (The third pass below merges main's own
+  two new controls and takes the count to 17.)
   both generated indexes byte-identical.
 * **`validation/collect.py` carried four copies of its TOML-subset helpers**
   (`_TRIPLE`, `_consume_value`, `_AOT_RE`, `_TBL_RE`, `_KEY_RE`), 116 lines of

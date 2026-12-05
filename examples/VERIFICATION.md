@@ -33,3 +33,21 @@ Free-stream preservation on the uniform FIELD mesh and across p4est 2:1 refineme
 Owned by `examples/bench_amr_interface_order/` — the directory whose code and evidence it is about.
 
 Code order-of-accuracy verification of MUSCL reconstruction over a coarse/fine p4est seam against an exact smooth entropy wave, with the uniform-mesh and first-order controls that make the seam the only variable. The declared result is a PASS on the three muscl_mc ladders and a recorded FAIL on the first_order control.
+
+## [Viscous operator cross-validation against a manufactured solution](bench_mms_viscous_operator/VERIFICATION.md)
+
+Owned by `examples/bench_mms_viscous_operator/` — the directory whose code and evidence it is about.
+
+Closed-form `div(tau)`, `div(tau.u)` and `div(kappa grad T)` of a manufactured solution against the discrete flux divergence `cfd_solver` actually assembles, on an N = 8..128 ladder in four cases including a stretched mesh and Sutherland `mu(T)`, with the bitwise non-vacuity check that the compared object IS the shipped operator's rhs, and the one interior layer that is excluded from the gated norm by declaration.
+
+## [Viscous conservation on a triply periodic decaying shear layer (1/2/4/8 ranks)](bench_viscous_periodic_shear/VERIFICATION.md)
+
+Owned by `examples/bench_viscous_periodic_shear/` — the directory whose code and evidence it is about.
+
+Whole-domain conservation of mass, all three momenta and total energy on a triply periodic viscous shear layer at 1, 2, 4 and 8 MPI ranks. Exact-invariant verification whose declared result is a FAIL: 15 of 108 gated checks, all of them the energy row, which is the measured defect, plus one band-derivation failure of this benchmark's own.
+
+## [Behaviour preservation of the 2026-12-05 sink + diagnostics harvest](bench_verification/VERIFICATION-harvest.md)
+
+Owned by `examples/bench_verification/` — the directory whose code and evidence it is about.
+
+Before/after evidence that moving this benchmark's result sink into `crates/cfd_verify` and its three mesh reductions into their own crate changed no gate's verdict and no printed number, on both architectures and with and without `mpi_backend`, including the one behaviour that did change deliberately and a pre-existing defect the comparison surfaced.

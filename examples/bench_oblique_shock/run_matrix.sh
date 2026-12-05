@@ -58,14 +58,20 @@ echo "=== table: $TABLE   selection: ${want[*]:-ALL} ==="
 
 ok=0; bad=0; failed=()
 t0=$SECONDS
-while IFS=$'\t' read -r group label mach theta nx steps cap; do
+while IFS=$'\t' read -r group label mach theta nx steps cap sizing; do
   case "$group" in '#'*|group|'') continue;; esac
   selected "$group" "$label" || continue
+  # The mesh-sizing rule is per case and comes from the table, never from this
+  # script: `wave_scaled` is main.rs's default (fixed rule), `legacy_clamped` is
+  # pinned on the cases whose committed JSONs were produced under the old rule so
+  # that re-running them reproduces those numbers instead of replacing them.
+  [ -n "${sizing:-}" ] || { echo "no sizing column for $label in $TABLE" >&2; exit 2; }
   echo
-  echo "--- $label: M=$mach theta=$theta deg nx=$nx steps=$steps cap=${cap}s ---"
+  echo "--- $label: M=$mach theta=$theta deg nx=$nx steps=$steps cap=${cap}s sizing=$sizing ---"
   c0=$SECONDS
   "${cmd[@]}" --label "$label" --mach "$mach" --theta-deg "$theta" --nx "$nx" \
       --steps "$steps" --max-secs "$cap" --beta-every 250 --dump-field \
+      --mesh-sizing "${sizing//_/-}" \
       --out "$OUT" 2>&1 | tee "$OUT/$label.log"
   rc=${PIPESTATUS[0]}
   echo "--- $label exit=$rc  $((SECONDS-c0))s wall ---"

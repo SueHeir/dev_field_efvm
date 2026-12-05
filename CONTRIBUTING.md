@@ -147,7 +147,7 @@ Notes that save a review round:
   How many there are is a derived number, not a sentence:
 
   ```bash
-  grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 9
+  grep -h '^run_by_run_sh = false' examples/*/bench.toml validation/rows/*.toml | wc -l   # -> 10
   ```
 
   `tools/registry.py check` re-derives it and fails if this line, or the same

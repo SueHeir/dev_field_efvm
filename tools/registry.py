@@ -77,6 +77,29 @@ An empty selection, an absent path, a regex that matches nothing, a regex that
 matches two different values, a missing file, or a gated value with no recorded
 band is **fatal**: exit 2, nothing written.
 
+Every benchmark has a row, or says why not
+------------------------------------------
+Three rules, which exist because each of them was broken in turn:
+
+  * a `bench_*` directory with no `bench.toml` is fatal -- that is the silent
+    drop this module was written for;
+  * a fragment with no `[[row]]` is fatal too, because the first rule is
+    satisfied by a file that says nothing;
+  * the one escape is `[bench] indexed = false` with a `not_indexed_reason`,
+    for a benchmark that is gated and written up in `examples/VERIFICATION.md`
+    and has no `validation/manifest.toml` entry, so there is no manifest id for
+    a row to claim. `check` PRINTS every such declaration on every run, and the
+    two halves are required together: a reason on an indexed fragment is fatal,
+    and so is `indexed = false` without one. The escape has to be loud or it is
+    just the hole with paperwork.
+
+What this module does NOT check, on purpose: whether the COMMITTED index has a
+row twice. That cannot happen while the index is generated and `check` compares
+it byte for byte -- but it did happen, five times over for one benchmark, while
+`index` was unrunnable for a missing fragment. `ci/assert-no-duplicate-rows.py`
+checks that directly, and in `README.md` and `examples/VERIFICATION.md` too,
+which are not generated at all.
+
 What is NOT fixed here, on the record
 -------------------------------------
 Seventeen rows still carry their result text verbatim, `evidence =
@@ -95,13 +118,16 @@ not invented, but they can still drift. `registry.py check` lists them, and
 rather than a secret. Closing it means re-running those gates and committing
 their output, which is a sweep, not an index change.
 
-A second, smaller group (`bench_sedov_blast`, `bench_stokes_first`,
-`bench_riemann_suite`, `bench_local_time_stepping`) derives its numbers and
+A second, smaller group of seven (`bench_sedov_blast`, `bench_stokes_first`,
+`bench_oblique_shock`, `bench_prandtl_meyer`, `bench_riemann_suite`,
+`bench_local_time_stepping`, `bench_viscous_analytic`) derives its numbers and
 quotes one or more literals from its own write-up for the claims that would
 need the gate reimplemented -- a Richardson fit, a PASS/FAIL ledger over 36
 points, "pass monotone refinement everywhere". `check` reports those
 separately, because a derived row with one quoted sentence is not the same risk
-as a row that is typed end to end.
+as a row that is typed end to end. (This paragraph named four when there were
+already six; `check` prints the real list on every run, so take that over any
+count written here.)
 
 Stdlib only, on purpose: this runs in CI, which installs no python packages.
 Needs python >= 3.11 for `tomllib`, same as FIELD's `tools/registry.py`. CI
@@ -110,6 +136,38 @@ homebrew python, so there `uv run --no-project --python 3.12 python
 tools/registry.py ...` is the way to run it; the generator is a pure text
 transform over committed files, so the host it runs on cannot change its
 output -- which is the point of the sha256 comparison in the PR.
+
+RE-VERIFIED 2026-12-05 on the dedupe branch (`cfd-efvm-validation-md-dedupe`),
+which is the first tree on which `index` runs at all. The earlier record here
+quoted sha256 89e33de0... on main @ d642334; that sha is superseded, because
+the index on main was never the index the fragments generate -- it had five
+bench_sedov_blast rows in it.
+
+elizabeth-hpc (x86_64-unknown-linux-gnu, python 3.14.4) and mini-2
+(Elizabeths-Mac-Mini-2, arm64, python 3.12 via uv) both regenerate
+examples/VALIDATION.md to the same sha256, byte-identical to the committed file
+and to each other -- which is the point: the generator is a pure text transform
+over committed files, so the host cannot change its output. That sha was
+59d50f1a81c6866441ea71c6d569508b825e0cd89712a579fb18d03c7d9cedd9 when both
+hosts were measured; the final rebase onto main picked up
+`bench_ausm_entropy_fix`, which had landed with a fragment and a manifest entry
+and NO row in the committed index -- the silent drop again, in the three days
+the generator was unrunnable -- so the committed index is now
+92fa571db5e08ff469ee901b73f241d0d6bb2cc30a16351e9c16065bcbdabfe3, regenerated
+and re-checked on elizabeth-hpc only. mini-1 stayed saturated by the rest of
+the fleet (active=5/4, then 4/4, for the whole window) and is NOT claimed.
+On both hosts, `check` exited 0, `check --require-json` exited 1, and
+`tools/registry_selftest.sh` passed all ELEVEN controls (nine fail-loud paths,
+now including both halves of the `indexed = false` escape, plus both halves of
+the run.sh/manifest membership boundary), every control exiting non-zero and
+leaving the index untouched. `ci/assert-no-duplicate-rows.py` and its own two
+fixtures passed on both as well, and run against main's pre-fix
+examples/VALIDATION.md it reports exactly the seven duplicate rows that were
+there.
+
+Three of those controls had ROTTED into passing vacuously and were rewritten in
+the same change; the count above is of controls that are known to fail when
+they should.
 
 TWO generated indexes since 2026-12-05. `examples/VALIDATION.md` is the table of
 gates above. `examples/VERIFICATION.md` is the second one, and it is a different
@@ -365,12 +423,44 @@ def py_consts(base: str, script: str, where: str) -> dict:
                 continue
             for tgt in node.targets:
                 if isinstance(tgt, ast.Name):
-                    try:
-                        consts[tgt.id] = ast.literal_eval(node.value)
-                    except ValueError:
-                        pass
+                    val = _literal(node.value)
+                    if val is not _NOT_LITERAL:
+                        consts[tgt.id] = val
         _PY_CACHE[path] = consts
     return _PY_CACHE[path]
+
+
+_NOT_LITERAL = object()
+
+
+def _literal(node):
+    """A module-level literal, or `_NOT_LITERAL` if the node is not one.
+
+    `ast.literal_eval` covers every literal form but one that gate scripts in
+    this repo actually use: a band table written as `dict(m2_rel=0.010, ...)`
+    rather than as `{"m2_rel": 0.010, ...}`. The two are the same declaration to
+    a reader, and bench_prandtl_meyer's `MATRIX`/`COARSE` bands are written the
+    first way, so without this a fragment could not cite them and would have to
+    retype them -- which is the drift this module exists to stop. Only
+    `dict(key=<literal>, ...)` is accepted: no positional argument (so
+    `dict(MATRIX)` stays unreadable rather than silently resolving to an empty
+    table), no `**` unpacking, and every value must itself be a literal.
+    """
+    try:
+        return ast.literal_eval(node)
+    except ValueError:
+        pass
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "dict" and not node.args
+            and all(kw.arg for kw in node.keywords)):
+        out = {}
+        for kw in node.keywords:
+            val = _literal(kw.value)
+            if val is _NOT_LITERAL:
+                return _NOT_LITERAL
+            out[kw.arg] = val
+        return out
+    return _NOT_LITERAL
 
 
 def resolve_py(base: str, spec: str, where: str):
@@ -1235,7 +1325,64 @@ def check_skips() -> list[str]:
     return errors
 
 
-def build() -> tuple[str, str, list]:
+def unindexed(frags: list[dict]) -> list[tuple[str, str]]:
+    """Benchmarks that DECLARE they have no row here, each with its reason.
+
+    A `bench_*` directory with no row in this index is normally the silent drop
+    this generator exists to prevent, so it is fatal. There is one real case it
+    would otherwise make unrepresentable: a benchmark that is gated and written
+    up in `examples/VERIFICATION.md` but has no `validation/manifest.toml`
+    entry yet, and so has no manifest id for a row to claim. For those a
+    fragment may say
+
+        [bench]
+        name = "bench_x"
+        indexed = false
+        not_indexed_reason = "..."
+
+    and the absence becomes a DECLARED, reasoned, printed fact instead of a
+    hole. Both keys are required together: `indexed = false` with no reason is
+    fatal, so this cannot be used to quietly park a benchmark. `check` prints
+    the list on every run, which is the whole point -- the escape is loud.
+
+    A fragment that declares a `[[doc]]` and no `[[row]]` is NOT such a hole and
+    needs no escape: it appears in the OTHER generated index,
+    `examples/VERIFICATION.md`. `crates/cfd_test_harness/bench.toml` is the
+    case -- a crate that owns a verification write-up and no gate of its own.
+    """
+    out = []
+    for frag in frags:
+        bench = frag.get("bench", {})
+        if bench.get("indexed", True):
+            if "not_indexed_reason" in bench:
+                raise Fatal(f"{rel(frag['_path'])}: has a "
+                            f"`not_indexed_reason` but is still indexed -- "
+                            f"drop one or the other")
+            # The hole this closes: a fragment EXISTS, so the "bench_* with no
+            # fragment" check above is satisfied, but it declares no row, so the
+            # benchmark is absent from the index anyway and nothing says so.
+            # That is the same silent drop by a different route.
+            if not frag.get("row") and not frag.get("doc"):
+                raise Fatal(f"{rel(frag['_path'])}: declares neither a [[row]] "
+                            f"nor a [[doc]] and does not say `indexed = false` "
+                            f"with a `not_indexed_reason`, so this benchmark "
+                            f"would be absent from BOTH generated indexes with "
+                            f"nothing recording why")
+            continue
+        if frag.get("row"):
+            raise Fatal(f"{rel(frag['_path'])}: `indexed = false` but it also "
+                        f"declares {len(frag['row'])} [[row]], which would be "
+                        f"emitted -- the two contradict each other")
+        reason = bench.get("not_indexed_reason")
+        if not reason:
+            raise Fatal(f"{rel(frag['_path'])}: `indexed = false` needs a "
+                        f"`not_indexed_reason`; an undeclared absence from the "
+                        f"index is the silent drop this generator prevents")
+        out.append((bench.get("name") or rel(frag["_path"]), reason))
+    return out
+
+
+def build() -> tuple[str, str, list, list]:
     man_by_id, man_order = load_manifest()
     frags = load_fragments()
     bench_dirs = [d for d in example_dirs() if d.startswith("bench_")]
@@ -1244,19 +1391,21 @@ def build() -> tuple[str, str, list]:
             raise Fatal(f"examples/{d}/ is a benchmark with no bench.toml "
                         f"registry fragment, so the index would not know it "
                         f"exists")
+    absent = unindexed(frags)
     rows, transcripts = collect_rows(frags, man_by_id, man_order)
     docs = load_docs(frags)
-    return render_index(rows), render_verify_index(docs), transcripts
+    return render_index(rows), render_verify_index(docs), transcripts, absent
 
 
 def cmd_index(args) -> int:
-    text, verify_text, transcripts = build()
+    text, verify_text, transcripts, absent = build()
     with open(INDEX, "w", encoding="utf-8") as fh:
         fh.write(text)
     print(f"wrote {rel(INDEX)}")
     with open(VERIFY_INDEX, "w", encoding="utf-8") as fh:
         fh.write(verify_text)
     print(f"wrote {rel(VERIFY_INDEX)}")
+    report_unindexed(absent)
     report_transcripts(transcripts)
     if args.require_json and transcripts:
         print(f"FAILED: {len(transcripts)} rows are not backed by a committed "
@@ -1289,8 +1438,18 @@ def report_transcripts(transcripts) -> None:
             print(f"  * {mid:38s} {where}\n      {note}")
 
 
+def report_unindexed(absent) -> None:
+    """The declared absences, printed on every run so they stay visible."""
+    if not absent:
+        return
+    print(f"\n{len(absent)} benchmark(s) DECLARE they have no row in "
+          f"{rel(INDEX)}:")
+    for name, reason in absent:
+        print(f"  * {name}\n      {reason}")
+
+
 def cmd_check(args) -> int:
-    text, verify_text, transcripts = build()
+    text, verify_text, transcripts, absent = build()
     errors = []
     for path, want in ((INDEX, text), (VERIFY_INDEX, verify_text)):
         if not os.path.exists(path):
@@ -1299,6 +1458,7 @@ def cmd_check(args) -> int:
             errors.append(f"{rel(path)} is stale: regenerate with "
                           f"`python3 {GENERATED_BY}`")
     errors += check_skips()
+    report_unindexed(absent)
     report_transcripts(transcripts)
     if args.require_json and transcripts:
         errors.append(f"{len(transcripts)} rows are not backed by a committed "

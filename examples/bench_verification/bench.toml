@@ -94,3 +94,14 @@ page = "VERIFICATION.md"
 order = 20
 title = "Numerical and parallel-correctness verification of the finite-volume core"
 summary = """Free-stream preservation on the uniform FIELD mesh and across p4est 2:1 refinement jumps, discrete conservation in a closed box with a negative control, and MPI rank-count invariance of the isentropic vortex -- each with its evidence tier, the round-off model its band came from, the measured residual and an honest statement of what it does not cover."""
+
+# ── a SECOND page this directory owns ───────────────────────────────────────
+# Same owner, different subject: the page above is the finite-volume core's
+# verification evidence, this one is the before/after proof that a refactor of
+# this benchmark's own plumbing changed no behaviour. One [[doc]] per page, so
+# the index can order them and `check` can prove both are in the tree.
+[[doc]]
+page = "VERIFICATION-harvest.md"
+order = 60
+title = "Behaviour preservation of the 2026-12-05 sink + diagnostics harvest"
+summary = """Before/after evidence that moving this benchmark's result sink into `crates/cfd_verify` and its three mesh reductions into their own crate changed no gate's verdict and no printed number, on both architectures and with and without `mpi_backend`, including the one behaviour that did change deliberately and a pre-existing defect the comparison surfaced."""

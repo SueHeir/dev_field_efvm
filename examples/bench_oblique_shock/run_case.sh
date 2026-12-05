@@ -28,8 +28,15 @@ else
 fi
 
 echo "=== $LABEL (M=$MACH theta=$THETA nx=$NX, fixed budget $STEPS RK3 steps) ==="
+# --mesh-sizing legacy-clamped: this is the case PR #31 landed, and its
+# committed JSON was produced under the old (clamped, dy = dx) mesh rule. Pinning
+# it here keeps `run_case.sh` a reproduction of that result rather than a
+# different run under the same label. The M = 3, theta = 20 deg point was never
+# on the 24-row floor, so the fixed rule changes nothing physical here -- but it
+# does change the mesh, and a reproduction must not do that.
 "${cmd[@]}" --label "$LABEL" --mach "$MACH" --theta-deg "$THETA" --nx "$NX" \
-    --steps "$STEPS" --beta-every "$BETA_EVERY" --dump-field --out "$OUT"
+    --steps "$STEPS" --beta-every "$BETA_EVERY" --dump-field \
+    --mesh-sizing legacy-clamped --out "$OUT"
 rc=$?
 echo "--- $LABEL exit=$rc ---"
 exit "$rc"
