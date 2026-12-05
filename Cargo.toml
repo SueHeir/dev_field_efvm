@@ -246,3 +246,7 @@ path = "examples/bench_amr_interface_order/main.rs"
 # `mpi_backend`) is not optional here. Without the feature `main` prints the
 # invocation and exits 2 rather than exiting 0 on a gate that never ran.
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "double_mach_reflection"
+path = "examples/bench_double_mach_reflection/main.rs"
