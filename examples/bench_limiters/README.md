@@ -361,7 +361,26 @@ number to compare). `shu_osher` is excluded from all accuracy scoring — see
 Geometric mean of that ratio, taken over only the problems each limiter
 actually survives (so the count differs per row, and the rows are **not**
 directly comparable with each other — the point of each is its comparison with
-minmod on matched problems):
+minmod on matched problems).
+
+Three conventions, written down because each has a defensible alternative that
+gives a different number:
+
+- **The baseline is `HLLC + minmod` — the repo default — in every row**, the
+  Rusanov rows included. That is what makes a Rusanov row comparable with an
+  HLLC row. It is also why `rusanov + superbee` on `toro4` reads **5.020** and
+  not 3.919: the latter is the ratio to `rusanov + minmod`, a different
+  question.
+- **The ratio is taken at each problem's finest rung only** (N = 1600, as the
+  §6.2 table header states), because the question is asymptotic. Averaging over
+  the whole ladder instead gives 0.702 rather than 0.653 for `hllc + van_leer`.
+- **`worst single problem` is the LARGEST ratio**, i.e. where the limiter does
+  worst against the default — not the largest improvement.
+
+Every number in both tables, and the completion counts in §6.1, regenerate from
+the committed `out/*.toml` with no compute and no binary:
+
+    python3 examples/bench_limiters/sweep.py --ratios
 
 | scheme | problems scored | geomean L1 vs HLLC+minmod | worst single problem |
 |---|---|---|---|

@@ -2,7 +2,7 @@
 """`bench_limiters` sweep driver — build once per Mac, run the eight problems in
 parallel, gate, then regenerate the committed plots.
 
-Five explicit stages. Each is a separate invocation on purpose: a finished
+Six explicit stages. Each is a separate invocation on purpose: a finished
 problem is a file on disk, so nothing here can lose work to a wall-clock kill.
 
     sweep.py --plan     # print the matrix and exit; no compute
@@ -10,6 +10,7 @@ problem is a file on disk, so nothing here can lose work to a wall-clock kill.
     sweep.py --run      # launch all eight problems concurrently across both Macs
     sweep.py --gate     # apply every band in config.toml; exit non-zero on a FAIL
     sweep.py --plot     # regenerate plots/ from out/
+    sweep.py --ratios   # reprint README section 6's ranking table from out/
 
 Why it is shaped this way
 -------------------------
@@ -172,6 +173,105 @@ def gate() -> int:
          f"cargo build --release --bin bench_limiters && {BIN} {rel_cfg} "
          f"--gate --out-dir {rel_out}"],
         cwd=REPO).returncode
+
+
+
+# Problems whose accuracy numbers the gate WITHHELD, and which therefore cannot
+# appear in an accuracy ranking. `shu_osher` failed band B5: its N = 12800
+# reference's own self-error (1.2706e-1) is the same size as the error being
+# measured (1.2903e-1), so a pointwise L1 against it is not a convergence metric
+# at these resolutions. `woodward_colella` PASSED B5 (ratio 0.199) and is scored.
+WITHHELD_FOR_ACCURACY = {"shu_osher"}
+
+
+def _case_ok(c) -> bool:
+    """Band B1, per case: finite, strictly positive, and actually finished."""
+    return (bool(c["reached_t_final"]) and not bool(c["nonfinite"])
+            and float(c["min_rho"]) > 0.0 and float(c["min_p"]) > 0.0)
+
+
+def ratios() -> int:
+    """Regenerate the accuracy-ranking table in README.md section 6 from out/.
+
+    The ranking in the write-up was originally computed by hand, which left its
+    convention implicit and cost a later reader an afternoon re-deriving a
+    different number. The convention is now CODE:
+
+      * The baseline is **HLLC + minmod**, the repo default, for every row --
+        not the same-flux minmod. That is what makes the Rusanov rows comparable
+        with the HLLC rows, and it is why `rusanov+superbee` on `toro4` reads
+        5.020 (against `hllc+minmod`) and not 3.919 (against `rusanov+minmod`).
+      * The ratio for a problem is taken at that problem's **FINEST** resolution
+        only, because the question is asymptotic: which limiter is better as the
+        mesh is refined. Averaging over the ladder instead gives 0.702 rather
+        than 0.653 for `hllc+van_leer` -- a different, also-defensible number,
+        which is exactly why the choice has to be written down.
+      * A (flux, limiter) pair is scored on a problem only if ALL of its cases
+        on that problem pass band B1, and only if the problem is not withheld.
+      * `geomean` is the geometric mean over the problems scored; `worst` is the
+        LARGEST single ratio, i.e. the problem where the limiter does worst
+        relative to the default.
+
+    Prints the table and exits 0. Pure file-reading: no compute, no binary.
+    """
+    import math
+
+    files = sorted(OUT.glob("*.toml"))
+    if not files:
+        print("[ratios] out/ holds no problem files; run --run first", file=sys.stderr)
+        return 1
+    probs = {f.stem: tomllib_load(f) for f in files}
+
+    def geo(v):
+        return math.exp(sum(math.log(x) for x in v) / len(v))
+
+    print("Accuracy ranking, L1 density error relative to HLLC + minmod.")
+    print("Ratio at each problem's finest resolution; geomean over problems scored.")
+    print(f"Withheld from the ranking: {', '.join(sorted(WITHHELD_FOR_ACCURACY))}\n")
+    print(f"| {'scheme':22s} | problems scored | geomean L1 vs HLLC+minmod | worst single problem |")
+    print(f"|{'-'*24}|---|---|---|")
+    rc = 0
+    for flux in FLUXES:
+        for lim in LIMITERS:
+            vals = {}
+            for pk, d in probs.items():
+                if pk in WITHHELD_FOR_ACCURACY:
+                    continue
+                cases = d["case"]
+                mine = [k for k, c in cases.items()
+                        if c["limiter"] == lim and c["flux"] == flux]
+                if not mine or not all(_case_ok(cases[k]) for k in mine):
+                    continue
+                n = max(d["resolutions"])
+                base = cases.get(f"hllc_minmod_N{n}")
+                this = cases.get(f"{flux}_{lim}_N{n}")
+                if base is None or this is None or not _case_ok(base):
+                    continue
+                if float(base["l1_rho"]) <= 0.0:
+                    continue
+                vals[pk] = float(this["l1_rho"]) / float(base["l1_rho"])
+            if not vals:
+                print(f"| {flux + ' + ' + lim:22s} | 0 | — (completes nothing scorable) | — |")
+                continue
+            wp, wv = max(vals.items(), key=lambda kv: kv[1])
+            worst = "—" if (flux, lim) == ("hllc", "minmod") else f"`{wp}` {wv:.3f}"
+            print(f"| {flux + ' + ' + lim:22s} | {len(vals)} | "
+                  f"{geo(list(vals.values())):.3f} | {worst} |")
+    print("\nCompletion, per limiter at its BEST flux (band B1 over all four rungs):")
+    for lim in LIMITERS:
+        best, bestflux = -1, None
+        for flux in FLUXES:
+            n = sum(1 for pk, d in probs.items()
+                    if all(_case_ok(c) for c in d["case"].values()
+                           if c["limiter"] == lim and c["flux"] == flux))
+            if n > best:
+                best, bestflux = n, flux
+        missing = sorted(pk for pk, d in probs.items()
+                         if not all(_case_ok(c) for c in d["case"].values()
+                                    if c["limiter"] == lim and c["flux"] == bestflux))
+        print(f"  {lim:11s} {best}/{len(probs)} with {bestflux}"
+              + (f"; fails {', '.join(missing)}" if missing else ""))
+    return rc
 
 
 def ensure_mpl() -> None:
@@ -364,6 +464,8 @@ def main() -> int:
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--gate", action="store_true")
     ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--ratios", action="store_true",
+                    help="reprint README section 6's accuracy ranking from out/")
     ap.add_argument("--max-secs", type=float, default=None,
                     help="override run.max_secs_per_case for this launch")
     a = ap.parse_args()
@@ -378,6 +480,8 @@ def main() -> int:
         return gate()
     if a.plot:
         return plot()
+    if a.ratios:
+        return ratios()
     ap.print_help()
     return 64
 
