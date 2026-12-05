@@ -222,3 +222,27 @@ The ungated binary is reported as a follow-up; widening the existing
 `serialize_mpi` guard to it is not done from here, because it is harness code
 three other workers are touching and it has nothing to do with the viscous
 operator.
+
+### And once more on the tree that actually merges, `main` @ `e56f97c`
+
+`main` moved another ~20 commits while the above was being written (the CFL
+split, the viscous drag re-measurement). Those touched
+`crates/cfd_solver/src` **not at all** — checked, not assumed:
+`git log b135a0e..e56f97c -- crates/cfd_solver/src` is empty, and the four files
+this gate depends on (`cfd_solver/src/lib.rs`, `viscous_tests.rs`,
+`bench_viscous_ranks/main.rs`, `sweep.py`) are byte-identical before and after
+the rebase. The only conflict was one `[[bin]]` block in the root `Cargo.toml`,
+resolved append-only.
+
+Re-run anyway, because "the sources are identical" is still an argument about the
+diff (elizabeth-hpc, queue job **7829**, 14:27–14:31 UTC):
+
+| step | result |
+|---|---|
+| `cargo build --release --workspace --all-targets --features …mpi_backend…` | ok |
+| `sweep.py --no-build` (1/2/4/8 ranks) | **ALL CHECKS PASSED** — gate 1 `0.000000e+00 <= 0.0e+00` at np2/np4/np8, gate 2 `3.275362e-04 > 1.0e-06`, gate 3 `1.771989e-14` / `1.983057e-14` / `2.002692e-14` `<= 1.0e-11` |
+| `cargo test --release -p cfd_solver --lib viscous` | **12 passed, 0 failed** |
+| `cargo test --release --workspace --features …mpi_backend… -- --test-threads=1` | **219 passed, 0 failed** |
+| `git status` after the sweep rewrote all 20 CSVs and both PNGs | **empty** |
+
+Fifth independent reproduction, and the one on the tree this branch merges from.
