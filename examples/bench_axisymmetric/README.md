@@ -361,10 +361,13 @@ sensitive to FMA contraction or libm differences at the precision reported.
     and points to Chapter 10 of *Modern Compressible Flow* for the
     calorically-perfect Taylor–Maccoll equation. It also gives the equations
     themselves, which `taylor_maccoll.rs` now cites by number: **Eq. (14.59)**
-    `V_θ = dV_r/dθ` and **Eq. (14.64)**, the Taylor–Maccoll equation, identical
-    to the code's `rhs` up to negating numerator and denominator together; plus
-    oblique-shock **Eqs. (2.1)/(2.3)/(2.5)** and the exact θ–β–M relation
-    **Eq. (2.16)**. That corroborates the **procedure and the equations** against
+    `V_θ = dV_r/dθ` and **Eq. (14.64)**, which the book states for an
+    equilibrium gas and itself calls "the high-temperature analog of the classic
+    Taylor–Maccoll equation for the conical flow of a calorically perfect gas",
+    pointing to Chapter 10 of *Modern Compressible Flow* for that special case —
+    the one integrated here. (14.64) is identical to the code's `rhs` up to
+    negating numerator and denominator together; plus oblique-shock
+    **Eqs. (2.1)/(2.3)/(2.5)** and the exact θ–β–M relation **Eq. (2.16)**. That corroborates the **procedure and the equations** against
     a second primary source, and it is the one that can be opened here.
   * It still corroborates no **number**. The cone results in that book are
     plotted, not tabulated (**Figs. 14.20–14.22**, `p_c/p₁`, `ρ_c/ρ₁`, `T_c/T₁`
@@ -374,6 +377,15 @@ sensitive to FMA contraction or libm differences at the precision reported.
     (Fig. 5.61, p. 255) as the tabulation of exactly this flowfield, alongside
     Kopal (1947) as **[17]**. So the citation chain *to* the tables is verified
     locally; the numbers in them are not.
+  * A third local source was checked for a usable number and has none either:
+    Wright et al., *Numerical and Experimental Investigation of Double-Cone
+    Shock Interactions*, AIAA J. 38(12):2268–2276 (2000), `doi:10.2514/2.918`,
+    computes its inviscid first-cone surface pressure "by numerical integration
+    of the Taylor–Maccoll equation" and uses it as its own theoretical
+    reference — but shows it only as a curve in its Figs. 3, 6 and 13, for
+    nitrogen at the LENS conditions of its Table 1, so not as digits and not at
+    `γ = 1.4`. That corroborates that this ODE is the standard reference
+    solution for exactly this measurement, and again supplies no number.
   * **Correction to an earlier version of this README**, which cited "§14.6" and
     "Figs. 4.9, 4.10". Both were wrong: the section is §14.8 and the cone figures
     are 14.20–14.22. Corrected here against the local PDF rather than left to
@@ -403,7 +415,7 @@ and is not here: it needs a *position-dependent* inflow patch (a nozzle exit
 occupying part of one boundary), which `cfd_boundary::BoundaryCondition` cannot
 express — its contract is `ghost(interior, side, eos)`, with no face position —
 so it needs either a new positional-BC seam or an example-local `Boundary`-phase
-system. That is a a design decision about a shared trait, not something to decide
+system. That is a design decision about a shared trait, not something to decide
 under a time cap, and the 3-D half of the comparison is the expensive half.
 Recorded as a follow-up goal rather than rushed. Nothing in this directory claims
 or implies that cross-check has been made.

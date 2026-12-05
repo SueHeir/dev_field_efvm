@@ -1,0 +1,16 @@
+[mac-run] host=mini-2 slot=1/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
+[mac-run] synced worktree in 0s
+[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_state)
+[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_eos)
+[1m[92m   Compiling[0m cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_diag)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_riemann)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_ibm)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_solver)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/test_cfd)
+[1m[92m   Compiling[0m cfd_axisym v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete/crates/cfd_axisym)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.98s
+[mac-run] exit=0 host=mini-2 wall=1s
+BUILD_RC=0
