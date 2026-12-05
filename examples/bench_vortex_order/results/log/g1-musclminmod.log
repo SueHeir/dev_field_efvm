@@ -1,14 +1,15 @@
-[mac-run] host=mini-1 slot=5/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] host=mini-2 slot=6/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
 [mac-run] synced worktree in 0s
-HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
+CAP=2700
 ── Gate 1: observed order of accuracy, 1 crossings ──
    Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
    periodic in x,y,z; CFL=0.4 at every level; t_end=10
    muscl-minmod-hllc  N=32   steps=429     t=10.022286  L1(rho)=1.229311e-2 L2(rho)=2.951234e-2 L1(s)=6.401148e-3 L2(s)=1.795101e-2  [0.3s]
-   muscl-minmod-hllc  N=64   steps=879     t=10.007916  L1(rho)=5.158686e-3 L2(rho)=1.092169e-2 L1(s)=2.966767e-3 L2(s)=9.806074e-3  [3.0s]
-   muscl-minmod-hllc  N=128  steps=1766    t=10.000887  L1(rho)=1.609725e-3 L2(rho)=3.320777e-3 L1(s)=1.234145e-3 L2(s)=3.997735e-3  [27.7s]
-   muscl-minmod-hllc  N=256  steps=3539    t=10.002570  L1(rho)=4.524618e-4 L2(rho)=9.879036e-4 L1(s)=4.579165e-4 L2(s)=1.493573e-3  [245.2s]
-   muscl-minmod-hllc  N=512  steps=7081    t=10.000108  L1(rho)=1.284614e-4 L2(rho)=2.843925e-4 L1(s)=1.286848e-4 L2(s)=4.391195e-4  [1897.6s]
+   muscl-minmod-hllc  N=64   steps=879     t=10.007916  L1(rho)=5.158686e-3 L2(rho)=1.092169e-2 L1(s)=2.966767e-3 L2(s)=9.806074e-3  [2.9s]
+   muscl-minmod-hllc  N=128  steps=1766    t=10.000887  L1(rho)=1.609725e-3 L2(rho)=3.320777e-3 L1(s)=1.234145e-3 L2(s)=3.997735e-3  [27.6s]
+   muscl-minmod-hllc  N=256  steps=3539    t=10.002570  L1(rho)=4.524618e-4 L2(rho)=9.879036e-4 L1(s)=4.579165e-4 L2(s)=1.493573e-3  [244.7s]
+   muscl-minmod-hllc  N=512  steps=7081    t=10.000108  L1(rho)=1.284614e-4 L2(rho)=2.843925e-4 L1(s)=1.286848e-4 L2(s)=4.391195e-4  [1851.3s]
    muscl-minmod-hllc  rho_l1  order= 1.6672  lsq_resid=0.1145  monotone=true  band=            DIAGNOSTIC
    muscl-minmod-hllc  rho_l2  order= 1.6861  lsq_resid=0.0675  monotone=true  band=            DIAGNOSTIC
    muscl-minmod-hllc  s_l1    order= 1.3969  lsq_resid=0.1357  monotone=true  band=            DIAGNOSTIC
@@ -31,4 +32,4 @@ muscl-minmod-hllc,128,1766,1.00008873277782939e1,1.60972494693456709e-3,3.320777
 muscl-minmod-hllc,256,3539,1.00025695308595122e1,4.52461835675281013e-4,9.87903613697513425e-4,4.57916549418614009e-4,1.49357341693225325e-3
 muscl-minmod-hllc,512,7081,1.00001078518876820e1,1.28461387978553678e-4,2.84392468167950219e-4,1.28684817064285347e-4,4.39119503913578204e-4
 ===RC 0
-[mac-run] exit=0 host=mini-1 wall=2174s
+[mac-run] exit=0 host=mini-2 wall=2127s

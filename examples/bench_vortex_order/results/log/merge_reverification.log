@@ -1,0 +1,94 @@
+# bench_vortex_order: the same gates re-run across two merges of main
+#
+# Written by cmp/diff_results.py, which compares two snapshots of
+# examples/bench_vortex_order/results/*.csv field by field: IDENTICAL means
+# byte for byte, SAME NUMBERS means every numeric field matches to all 17
+# significant figures and only a non-numeric field differs (the band text,
+# which this branch changed from '[lo,hi]' -- whose comma shifted every CSV
+# column after it -- to 'lo..hi').
+#
+#   A = the tree the committed numbers were first measured on
+#   B = A + merge of origin/main @ 8b1269a                     (142 commits)
+#   C = B + merge of origin/main @ 28a4242                     (23 commits,
+#       including crates/cfd_boundary/src/lib.rs +228/-41, the Periodic
+#       boundary gates 1 and 2 run on)
+#
+# Written 2026-12-05T17:23:19Z. HEAD 6fc677b.
+# Every case ran on a Mac mini (aarch64-apple-darwin, release) via mac-run;
+# the host of each is the first line of its own log in this directory.
+
+================ A -> B : 142 commits of main ================
+# CAVEAT, stated so the table is not over-read: at the moment snapshot B
+# was taken the two 256^2 long-time runs were still in flight on tree B,
+# so B's longtime_*-256.csv were still A's committed copies. Those two
+# rows say IDENTICAL because they are the SAME FILE, not because they were
+# re-measured. Every OTHER row is a genuine re-measurement on B. The 256^2
+# runs that did land on B are in the final tree and in the B -> C table
+# below, where they appear as a row-count change (more crossings reached
+# under a longer wall-clock cap).
+  longtime_first-hllc-128.csv           IDENTICAL (byte for byte)
+  longtime_first-hllc-256.csv           IDENTICAL (byte for byte)
+  longtime_first-hllc-64.csv            IDENTICAL (byte for byte)
+  longtime_muscl-mc-hllc-128.csv        IDENTICAL (byte for byte)
+  longtime_muscl-mc-hllc-256.csv        IDENTICAL (byte for byte)
+  longtime_muscl-mc-hllc-64.csv         IDENTICAL (byte for byte)
+  order_fit_first-hllc-short.csv        SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[0.8' -> '0.8..1.25'
+  order_fit_first-hllc.csv              SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[0.8' -> '0.8..1.25'
+  order_fit_first-rusanov-short.csv     SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[0.8' -> '0.8..1.25'
+  order_fit_first-rusanov.csv           SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[0.8' -> '0.8..1.25'
+  order_fit_muscl-mc-hllc-short.csv     SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[1.7' -> '1.7..2.25'
+  order_fit_muscl-mc-hllc.csv           SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[1.7' -> '1.7..2.25'
+  order_fit_muscl-mc-rusanov.csv        SAME NUMBERS, 8 non-numeric field(s) differ, e.g. row 1 col 5: '[1.7' -> '1.7..2.25'
+  order_fit_muscl-minmod-hllc.csv       IDENTICAL (byte for byte)
+  order_levels_first-hllc-short.csv     IDENTICAL (byte for byte)
+  order_levels_first-hllc.csv           IDENTICAL (byte for byte)
+  order_levels_first-rusanov-short.csv  IDENTICAL (byte for byte)
+  order_levels_first-rusanov.csv        IDENTICAL (byte for byte)
+  order_levels_muscl-mc-hllc-short.csv  IDENTICAL (byte for byte)
+  order_levels_muscl-mc-hllc.csv        IDENTICAL (byte for byte)
+  order_levels_muscl-mc-rusanov.csv     IDENTICAL (byte for byte)
+  order_levels_muscl-minmod-hllc.csv    IDENTICAL (byte for byte)
+  ranks_np1.csv                         IDENTICAL (byte for byte)
+  ranks_np2.csv                         IDENTICAL (byte for byte)
+  ranks_np4.csv                         IDENTICAL (byte for byte)
+  ranks_np8.csv                         IDENTICAL (byte for byte)
+
+26 files; 19 byte-identical, 7 same-numbers, 0 with a moved number or a different shape
+exit=0
+
+================ B -> C : 23 more, incl. the cfd_boundary Periodic rewrite ================
+# NOTE: g1-musclmcrus and g1-musclminmod were deliberately NOT re-run on C
+# (see cmp/run_C.sh: each spends ~31 min on its 512^2 rung and the two 256^2
+# long-time jobs were within minutes of their wall-clock cap), so their four
+# files are expected to be IDENTICAL here because they are the SAME FILES,
+# not because they were re-measured. The same is true of the two 256^2
+# long-time histories, which ran on B for ~1.8 h each.
+  longtime_first-hllc-128.csv           IDENTICAL (byte for byte)
+  longtime_first-hllc-256.csv           ROW COUNT 50 -> 53
+  longtime_first-hllc-64.csv            IDENTICAL (byte for byte)
+  longtime_muscl-mc-hllc-128.csv        IDENTICAL (byte for byte)
+  longtime_muscl-mc-hllc-256.csv        ROW COUNT 29 -> 31
+  longtime_muscl-mc-hllc-64.csv         IDENTICAL (byte for byte)
+  order_fit_first-hllc-short.csv        IDENTICAL (byte for byte)
+  order_fit_first-hllc.csv              IDENTICAL (byte for byte)
+  order_fit_first-rusanov-short.csv     IDENTICAL (byte for byte)
+  order_fit_first-rusanov.csv           IDENTICAL (byte for byte)
+  order_fit_muscl-mc-hllc-short.csv     IDENTICAL (byte for byte)
+  order_fit_muscl-mc-hllc.csv           IDENTICAL (byte for byte)
+  order_fit_muscl-mc-rusanov.csv        IDENTICAL (byte for byte)
+  order_fit_muscl-minmod-hllc.csv       IDENTICAL (byte for byte)
+  order_levels_first-hllc-short.csv     IDENTICAL (byte for byte)
+  order_levels_first-hllc.csv           IDENTICAL (byte for byte)
+  order_levels_first-rusanov-short.csv  IDENTICAL (byte for byte)
+  order_levels_first-rusanov.csv        IDENTICAL (byte for byte)
+  order_levels_muscl-mc-hllc-short.csv  IDENTICAL (byte for byte)
+  order_levels_muscl-mc-hllc.csv        IDENTICAL (byte for byte)
+  order_levels_muscl-mc-rusanov.csv     IDENTICAL (byte for byte)
+  order_levels_muscl-minmod-hllc.csv    IDENTICAL (byte for byte)
+  ranks_np1.csv                         IDENTICAL (byte for byte)
+  ranks_np2.csv                         IDENTICAL (byte for byte)
+  ranks_np4.csv                         IDENTICAL (byte for byte)
+  ranks_np8.csv                         IDENTICAL (byte for byte)
+
+26 files; 24 byte-identical, 0 same-numbers, 2 with a moved number or a different shape
+exit=1

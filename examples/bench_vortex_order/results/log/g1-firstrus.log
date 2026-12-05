@@ -1,28 +1,30 @@
-[mac-run] host=mini-2 slot=5/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] all slots busy on mini-1 mini-2 (max 6 each); waiting...
+[mac-run] host=mini-2 slot=4/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
 [mac-run] synced worktree in 0s
 HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
+CAP=2700
 ── Gate 1: observed order of accuracy, 1 crossings ──
    Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
    periodic in x,y,z; CFL=0.4 at every level; t_end=10
    first-rusanov      N=32   steps=386     t=10.020988  L1(rho)=2.690310e-2 L2(rho)=6.157997e-2 L1(s)=1.063988e-2 L2(s)=1.270548e-2  [0.2s]
-   first-rusanov      N=64   steps=794     t=10.006414  L1(rho)=2.454965e-2 L2(rho)=5.772622e-2 L1(s)=1.019027e-2 L2(s)=1.538766e-2  [1.7s]
-   first-rusanov      N=128  steps=1640    t=10.005666  L1(rho)=2.072902e-2 L2(rho)=5.061995e-2 L1(s)=9.207630e-3 L2(s)=1.762458e-2  [17.7s]
-   first-rusanov      N=256  steps=3374    t=10.002988  L1(rho)=1.567403e-2 L2(rho)=3.925907e-2 L1(s)=7.580746e-3 L2(s)=1.768107e-2  [113.1s]
-   first-rusanov      N=512  steps=6886    t=10.000061  L1(rho)=1.039244e-2 L2(rho)=2.617635e-2 L1(s)=5.535756e-3 L2(s)=1.501416e-2  [862.7s]
-   first-rusanov      rho_l1  order= 0.3392  lsq_resid=0.0899  monotone=true  band=[0.8,1.25]  FAIL
-   first-rusanov      rho_l2  order= 0.3025  lsq_resid=0.0969  monotone=true  band=[0.8,1.25]  FAIL
-   first-rusanov      s_l1    order= 0.2312  lsq_resid=0.0765  monotone=true  band=[0.8,1.25]  FAIL
-   first-rusanov      s_l2    order=-0.0682  lsq_resid=0.1019  monotone=false  band=[0.8,1.25]  FAIL
+   first-rusanov      N=64   steps=794     t=10.006414  L1(rho)=2.454965e-2 L2(rho)=5.772622e-2 L1(s)=1.019027e-2 L2(s)=1.538766e-2  [1.4s]
+   first-rusanov      N=128  steps=1640    t=10.005666  L1(rho)=2.072902e-2 L2(rho)=5.061995e-2 L1(s)=9.207630e-3 L2(s)=1.762458e-2  [14.0s]
+   first-rusanov      N=256  steps=3374    t=10.002988  L1(rho)=1.567403e-2 L2(rho)=3.925907e-2 L1(s)=7.580746e-3 L2(s)=1.768107e-2  [112.9s]
+   first-rusanov      N=512  steps=6886    t=10.000061  L1(rho)=1.039244e-2 L2(rho)=2.617635e-2 L1(s)=5.535756e-3 L2(s)=1.501416e-2  [834.8s]
+   first-rusanov      rho_l1  order= 0.3392  lsq_resid=0.0899  monotone=true  band=0.8..1.25   FAIL
+   first-rusanov      rho_l2  order= 0.3025  lsq_resid=0.0969  monotone=true  band=0.8..1.25   FAIL
+   first-rusanov      s_l1    order= 0.2312  lsq_resid=0.0765  monotone=true  band=0.8..1.25   FAIL
+   first-rusanov      s_l2    order=-0.0682  lsq_resid=0.1019  monotone=false  band=0.8..1.25   FAIL
 wrote /tmp/vx-g1-firstrus/order_levels_first-rusanov.csv
 wrote /tmp/vx-g1-firstrus/order_fit_first-rusanov.csv
 
 order: FAIL / INCOMPLETE
 ===CSVFILE order_fit_first-rusanov.csv
 combo,metric,order,lsq_resid,monotone,band,status
-first-rusanov,rho_l1,3.39180199793785664e-1,8.98630064674928175e-2,true,[0.8,1.25],FAIL
-first-rusanov,rho_l2,3.02459519596056547e-1,9.68702681570559332e-2,true,[0.8,1.25],FAIL
-first-rusanov,s_l1,2.31203838878827173e-1,7.64504449648734513e-2,true,[0.8,1.25],FAIL
-first-rusanov,s_l2,-6.82178407830161537e-2,1.01948676133428215e-1,false,[0.8,1.25],FAIL
+first-rusanov,rho_l1,3.39180199793785664e-1,8.98630064674928175e-2,true,0.8..1.25,FAIL
+first-rusanov,rho_l2,3.02459519596056547e-1,9.68702681570559332e-2,true,0.8..1.25,FAIL
+first-rusanov,s_l1,2.31203838878827173e-1,7.64504449648734513e-2,true,0.8..1.25,FAIL
+first-rusanov,s_l2,-6.82178407830161537e-2,1.01948676133428215e-1,false,0.8..1.25,FAIL
 ===CSVFILE order_levels_first-rusanov.csv
 combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
 first-rusanov,32,386,1.00209877793539484e1,2.69030991814519539e-2,6.15799655303459134e-2,1.06398767280092080e-2,1.27054772437860085e-2
@@ -31,4 +33,4 @@ first-rusanov,128,1640,1.00056661232683499e1,2.07290198124804800e-2,5.0619954287
 first-rusanov,256,3374,1.00029881762632886e1,1.56740320644241891e-2,3.92590740954638154e-2,7.58074645356089909e-3,1.76810719418629796e-2
 first-rusanov,512,6886,1.00000612405265557e1,1.03924392243285053e-2,2.61763463097410519e-2,5.53575647973970474e-3,1.50141584004957213e-2
 ===RC 1
-[mac-run] exit=1 host=mini-2 wall=996s
+[mac-run] exit=1 host=mini-2 wall=963s

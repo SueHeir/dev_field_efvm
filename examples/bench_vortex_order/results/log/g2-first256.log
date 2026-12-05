@@ -1,77 +1,69 @@
-[mac-run] host=mini-2 slot=4/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] host=mini-1 slot=5/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
 [mac-run] synced worktree in 0s
-HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
-CAP=5400
-[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_state)
-[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_eos)
-[1m[92m   Compiling[0m cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_diag)
-[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_riemann)
-[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_output)
-[1m[92m   Compiling[0m cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_ibm)
-[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_boundary)
-[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/cfd_solver)
-[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks/crates/test_cfd)
-[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks)
-[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.58s
+HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+CAP=6600
 ── Gate 2: long-time dissipation, 50 crossings ──
    CFL=0.4 held fixed at every level (so dt ∝ h)
    first-hllc         N=256  crossing 0: |w|_max=2.620021e0 rho_deficit=5.058856e-1 <rho s>=-1.535581e-18
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
    first-hllc         N=256  crossing 10  t=100.001  |w|_max=2.286532e-1 (8.73% of t=0)  rho_deficit=5.887305e-2 (11.64%)  <rho s>=9.727362e-3  L1(rho)=2.4663e-2
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
    first-hllc         N=256  crossing 20  t=200.001  |w|_max=7.778751e-2 (2.97% of t=0)  rho_deficit=3.419988e-2 (6.76%)  <rho s>=1.032789e-2  L1(rho)=2.7510e-2
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
    first-hllc         N=256  crossing 30  t=300.002  |w|_max=4.411603e-2 (1.68% of t=0)  rho_deficit=2.744307e-2 (5.42%)  <rho s>=1.044866e-2  L1(rho)=2.8475e-2
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
    first-hllc         N=256  crossing 40  t=400.002  |w|_max=3.267978e-2 (1.25% of t=0)  rho_deficit=2.510531e-2 (4.96%)  <rho s>=1.047867e-2  L1(rho)=2.8846e-2
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
-   first-hllc N=256: WITHHELD past crossing 47 — wall-clock cap 5400s
-   first-hllc         N=256  SUMMARY crossings=47 lambda_vorticity=9.584829e-2/crossing lambda_deficit=6.486118e-2/crossing entropy_production=1.048571e-2  second_law=ok
-wrote /tmp/vx-g2f256b/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
+   first-hllc         N=256  crossing 50  t=500.003  |w|_max=2.789659e-2 (1.06% of t=0)  rho_deficit=2.405651e-2 (4.76%)  <rho s>=1.048734e-2  L1(rho)=2.9000e-2
+   first-hllc         N=256  SUMMARY crossings=50 lambda_vorticity=9.084866e-2/crossing lambda_deficit=6.091810e-2/crossing entropy_production=1.048734e-2  second_law=ok
+wrote /tmp/vx-g2-first256/longtime_first-hllc-256.csv
 
-longtime: FAIL / INCOMPLETE
+longtime: PASS
 ===CSVFILE longtime_first-hllc-256.csv
 combo,n,crossing,t,peak_vorticity,peak_density_deficit,mean_rho_s,min_rho,min_p,l1_rho
 first-hllc,256,0,0.00000000000000000e0,2.62002108647281418e0,5.05885592481726931e-1,-1.53558092943252030e-18,4.94114407518273124e-1,3.72699254704684513e-1,0.00000000000000000e0
@@ -122,7 +114,9 @@ first-hllc,256,44,4.40000324498436100e2,3.02908934041590874e-2,2.475331215416565
 first-hllc,256,45,4.50002106520992470e2,2.98129121663228969e-2,2.44969277769881977e-2,1.04842530621131833e-2,9.75503072223011802e-1,9.85444661198795036e-1,2.89382487405958205e-2
 first-hllc,256,46,4.60001626236106176e2,2.93761588820370019e-2,2.40979345351568508e-2,1.04850224619877797e-2,9.75902065464843149e-1,9.85471905283766603e-1,2.90011880003015095e-2
 first-hllc,256,47,4.70002233931945227e2,2.89644179238430291e-2,2.39947499510466677e-2,1.04857062688870403e-2,9.76005250048953332e-1,9.85503998068450682e-1,2.90119696170069476e-2
-SUMMARY,first-hllc,256,4.70000000000000000e1,9.58482880104975371e-2,6.48611805857302465e-2,1.04857062688870420e-2,1.10550323710700300e-2,4.74311787242950242e-2,0.00000000000000000e0
-===RC 1
-[mac-run] exit=1 host=mini-2 wall=5436s
-EXIT_B=1
+first-hllc,256,48,4.80000473323957294e2,2.85754791373386309e-2,2.41856934089785813e-2,1.04863140042109511e-2,9.75814306591021419e-1,9.85508542715824887e-1,2.89776362212149884e-2
+first-hllc,256,49,4.90003044853236418e2,2.82195844710731100e-2,2.42229295408316059e-2,1.04868546361719817e-2,9.75777070459168394e-1,9.85400747497355067e-1,2.89666939936067264e-2
+first-hllc,256,50,5.00003098939741164e2,2.78965917268565802e-2,2.40565081062423802e-2,1.04873353941406216e-2,9.75943491893757620e-1,9.85492808213652594e-1,2.89997993320829026e-2
+SUMMARY,first-hllc,256,5.00000000000000000e1,9.08486624791480651e-2,6.09180994927090227e-2,1.04873353941406233e-2,1.06474684004975624e-2,4.75532580167546959e-2,0.00000000000000000e0
+===RC 0
+[mac-run] exit=0 host=mini-1 wall=5952s

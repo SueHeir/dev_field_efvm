@@ -1,13 +1,64 @@
-[mac-run] host=mini-1 slot=1/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] host=mini-1 slot=6/8 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
 [mac-run] synced worktree in 0s
 HOST=Elizabeths-Mac-Mini ARCH=arm64-Darwin
+CAP=4200
 ── Gate 2: long-time dissipation, 50 crossings ──
    CFL=0.4 held fixed at every level (so dt ∝ h)
    muscl-mc-hllc      N=128  crossing 0: |w|_max=2.608064e0 rho_deficit=5.049651e-1 <rho s>=-1.174271e-18
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
    muscl-mc-hllc      N=128  crossing 10  t=100.004  |w|_max=2.795788e0 (107.20% of t=0)  rho_deficit=4.974510e-1 (98.51%)  <rho s>=9.986005e-4  L1(rho)=4.1530e-3
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
    muscl-mc-hllc      N=128  crossing 20  t=200.002  |w|_max=2.687882e0 (103.06% of t=0)  rho_deficit=4.710555e-1 (93.28%)  <rho s>=1.845479e-3  L1(rho)=8.9307e-3
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
    muscl-mc-hllc      N=128  crossing 30  t=300.003  |w|_max=2.449501e0 (93.92% of t=0)  rho_deficit=4.342987e-1 (86.01%)  <rho s>=2.569713e-3  L1(rho)=1.3103e-2
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
    muscl-mc-hllc      N=128  crossing 40  t=400.004  |w|_max=2.248734e0 (86.22% of t=0)  rho_deficit=4.003661e-1 (79.29%)  <rho s>=3.198120e-3  L1(rho)=1.7388e-2
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
+wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
    muscl-mc-hllc      N=128  crossing 50  t=500.001  |w|_max=2.040332e0 (78.23% of t=0)  rho_deficit=3.666040e-1 (72.60%)  <rho s>=3.741110e-3  L1(rho)=2.1167e-2
    muscl-mc-hllc      N=128  SUMMARY crossings=50 lambda_vorticity=4.909914e-3/crossing lambda_deficit=6.404142e-3/crossing entropy_production=3.741110e-3  second_law=ok
 wrote /tmp/vx-g2-muscl128/longtime_muscl-mc-hllc-128.csv
@@ -68,4 +119,4 @@ muscl-mc-hllc,128,49,4.90005716531303051e2,2.08311007600449827e0,3.7387790422642
 muscl-mc-hllc,128,50,5.00000850616866899e2,2.04033157240599206e0,3.66603952499535035e-1,3.74110987948066912e-3,6.33396047500464965e-1,6.04810578197860327e-1,2.11669969906303143e-2
 SUMMARY,muscl-mc-hllc,128,5.00000000000000000e1,4.90991353657816917e-3,6.40414245997918043e-3,3.74110987948067042e-3,7.82316665875993911e-1,7.25998650482239549e-1,0.00000000000000000e0
 ===RC 0
-[mac-run] exit=0 host=mini-1 wall=1382s
+[mac-run] exit=0 host=mini-1 wall=1296s

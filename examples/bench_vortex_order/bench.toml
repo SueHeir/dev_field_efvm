@@ -344,7 +344,10 @@ manifest_id = "vortex_longtime_dissipation"
 table = "verifications"
 label = '''[bench_vortex_order](bench_vortex_order/README.md) gate 2'''
 col2 = '''how much of a vortex the solver still carries over 50 domain crossings — peak-vorticity decay, peak-density-deficit decay and entropy production per crossing at 64^2 / 128^2 / 256^2, with the **CFL held fixed across resolutions** so numerical dissipation is not confounded with time-integration error'''
-col3 = '''full (6 cases, both Macs; both 256^2 cases PARTIAL — see the result)'''
+# The crossing counts in `col3` would be a second, hand-kept copy of two numbers
+# the result cell already derives, so it says only which cases ran; the result
+# cell says how far each got, read out of the gate's own summary table.
+col3 = '''full (6 cases, both Macs; the 256^2 MUSCL case is PARTIAL — see the result)'''
 evidence = "json"
 result = '''{verdict} — MUSCL+MC+HLLC **PASSes both mesh doublings** (64->128 ratio {mh_ratio_64_128:.2f} on the per-crossing peak-vorticity decay rate, against a pre-stated band >= {ratio_band:.1f}; at 128->256 its decay has fallen below what this diagnostic resolves, which the gate reports as such rather than as a number, and which satisfies the band), and at 128^2 the vortex still keeps **{mh_128_kept:.0f} % of its peak |omega|** after 50 crossings against {fh_128_kept:.1f} % for 1st order. 1st-order HLLC **FAILs both** (ratios {fh_ratio_64_128:.3f} and {fh_ratio_128_256:.3f}, both far below the band): its decay rate is {fh_64_lw:~.3e} / {fh_128_lw:~.3e} per crossing at 64^2 / 128^2, i.e. **it does not converge under refinement at all**, and its cumulative entropy production ({fh_64_s:~.3e} / {fh_128_s:~.3e}) says the same. Second law held and positivity held in every case. **Crossings reached at 256^2: {fh_256_cross:.0f}** (1st order) **and {mh_256_cross:.0f}** (MUSCL) of the {target_cross:.0f} every coarser case completed — a 50-crossing run at 256^2 costs hours single-threaded, so a shortfall is recorded as WITHHELD and the cross-resolution ratios are taken at a crossing count BOTH resolutions reached, never averaged away. {gates.in_band} of {gates.total} gated checks PASS'''
 

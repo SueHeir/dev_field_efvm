@@ -1,19 +1,70 @@
-[mac-run] host=mini-2 slot=6/6 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] host=mini-2 slot=5/8 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
 [mac-run] synced worktree in 0s
 HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
+CAP=4200
 ── Gate 2: long-time dissipation, 50 crossings ──
    CFL=0.4 held fixed at every level (so dt ∝ h)
    first-hllc         N=128  crossing 0: |w|_max=2.608064e0 rho_deficit=5.049651e-1 <rho s>=-1.174271e-18
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
    first-hllc         N=128  crossing 10  t=100.005  |w|_max=7.828734e-2 (3.00% of t=0)  rho_deficit=3.385139e-2 (6.70%)  <rho s>=1.033242e-2  L1(rho)=2.7551e-2
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
    first-hllc         N=128  crossing 20  t=200.006  |w|_max=3.472856e-2 (1.33% of t=0)  rho_deficit=2.516110e-2 (4.98%)  <rho s>=1.047400e-2  L1(rho)=2.8811e-2
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
    first-hllc         N=128  crossing 30  t=300.000  |w|_max=2.781683e-2 (1.07% of t=0)  rho_deficit=2.378856e-2 (4.71%)  <rho s>=1.048459e-2  L1(rho)=2.9052e-2
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
    first-hllc         N=128  crossing 40  t=400.002  |w|_max=2.628204e-2 (1.01% of t=0)  rho_deficit=2.373436e-2 (4.70%)  <rho s>=1.048564e-2  L1(rho)=2.9065e-2
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
    first-hllc         N=128  crossing 50  t=500.005  |w|_max=2.589128e-2 (0.99% of t=0)  rho_deficit=2.364219e-2 (4.68%)  <rho s>=1.048579e-2  L1(rho)=2.9058e-2
    first-hllc         N=128  SUMMARY crossings=50 lambda_vorticity=9.224914e-2/crossing lambda_deficit=6.122913e-2/crossing entropy_production=1.048579e-2  second_law=ok
-wrote /tmp/vx-g2-first128/longtime_first-hllc.csv
+wrote /tmp/vx-g2-first128/longtime_first-hllc-128.csv
 
 longtime: PASS
-===CSVFILE longtime_first-hllc.csv
+===CSVFILE longtime_first-hllc-128.csv
 combo,n,crossing,t,peak_vorticity,peak_density_deficit,mean_rho_s,min_rho,min_p,l1_rho
 first-hllc,128,0,0.00000000000000000e0,2.60806353923362266e0,5.04965060549383837e-1,-1.17427103265118464e-18,4.95034939450616218e-1,3.73671687569751942e-1,0.00000000000000000e0
 first-hllc,128,1,1.00028359740572164e1,1.34717103425556450e0,2.37043911387526451e-1,6.03534861645990076e-3,7.62956088612473549e-1,7.57751675597858387e-1,1.32725767686554409e-2
@@ -68,4 +119,4 @@ first-hllc,128,49,4.90006556429668137e2,2.59129280688437831e-2,2.364196699361309
 first-hllc,128,50,5.00004529839899931e2,2.58912776470632336e-2,2.36421859011669566e-2,1.04857909202871261e-2,9.76357814098833043e-1,9.85670446157138058e-1,2.90578500376087977e-2
 SUMMARY,first-hllc,128,5.00000000000000000e1,9.22491428870177710e-2,6.12291317075865302e-2,1.04857909202871278e-2,9.92739527146311966e-3,4.68194490039471403e-2,0.00000000000000000e0
 ===RC 0
-[mac-run] exit=0 host=mini-2 wall=810s
+[mac-run] exit=0 host=mini-2 wall=947s

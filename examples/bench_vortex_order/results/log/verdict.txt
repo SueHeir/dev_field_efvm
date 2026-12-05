@@ -39,24 +39,23 @@
   combo                  N  crossings  lambda_w/cross  lambda_def/cross   entropy prod  |w| kept
   first-hllc            64         50      8.9999e-02        5.9604e-02     1.0501e-02    1.11%
   first-hllc           128         50      9.2249e-02        6.1229e-02     1.0486e-02    0.99%
-  first-hllc           256         47      9.5848e-02        6.4861e-02     1.0486e-02    1.11%
-      WITHHELD: reached 47 of 50 crossings (wall-clock cap)
+  first-hllc           256         50      9.0849e-02        6.0918e-02     1.0487e-02    1.06%
   muscl-mc-hllc         64         50      3.0296e-02        3.0089e-02     8.1628e-03   21.99%
   muscl-mc-hllc        128         50      4.9099e-03        6.4041e-03     3.7411e-03   78.23%
-  muscl-mc-hllc        256         26     -1.7360e-03        5.6812e-04     5.5704e-04  104.62%
-      WITHHELD: reached 26 of 50 crossings (wall-clock cap)
+  muscl-mc-hllc        256         28     -1.6839e-03        5.7438e-04     5.9743e-04  104.83%
+      WITHHELD: reached 28 of 50 crossings (wall-clock cap)
   first-hllc: at 50 crossings, lambda_w(64) / lambda_w(128) = 0.976
   first-hllc: at 50 crossings, lambda_deficit(64) / lambda_deficit(128) = 0.973
   first-hllc: GATED lambda_w(64) / lambda_w(128) = 0.976 (each over its own crossing count; band >= 2.5)  FAIL
-  first-hllc: at 47 crossings, lambda_w(128) / lambda_w(256) = 1.023
-  first-hllc: at 47 crossings, lambda_deficit(128) / lambda_deficit(256) = 1.005
-  first-hllc: GATED lambda_w(128) / lambda_w(256) = 0.962 (each over its own crossing count; band >= 2.5)  FAIL
+  first-hllc: at 50 crossings, lambda_w(128) / lambda_w(256) = 1.015
+  first-hllc: at 50 crossings, lambda_deficit(128) / lambda_deficit(256) = 1.005
+  first-hllc: GATED lambda_w(128) / lambda_w(256) = 1.015 (each over its own crossing count; band >= 2.5)  FAIL
   muscl-mc-hllc: at 50 crossings, lambda_w(64) / lambda_w(128) = 6.170
   muscl-mc-hllc: at 50 crossings, lambda_deficit(64) / lambda_deficit(128) = 4.698
   muscl-mc-hllc: GATED lambda_w(64) / lambda_w(128) = 6.170 (each over its own crossing count; band >= 2.5)  PASS
-  muscl-mc-hllc: at 26 crossings, lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -1.74e-03 <= 0, no measurable decay)
-  muscl-mc-hllc: at 26 crossings, lambda_deficit(128) / lambda_deficit(256) = 8.223
-  muscl-mc-hllc: GATED lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -1.74e-03 <= 0, no measurable decay) (each over its own crossing count; band >= 2.5)  PASS
+  muscl-mc-hllc: at 28 crossings, lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -1.68e-03 <= 0, no measurable decay)
+  muscl-mc-hllc: at 28 crossings, lambda_deficit(128) / lambda_deficit(256) = 7.911
+  muscl-mc-hllc: GATED lambda_w(128) / lambda_w(256) = inf (lambda_w(256) = -1.68e-03 <= 0, no measurable decay) (each over its own crossing count; band >= 2.5)  PASS
 
 # ── Gate 3: MPI rank-count invariance ──
   first-hllc         np=[1, 2, 4, 8]  max rel dev 5.115e-15 (band <= 1e-12)  bitwise=False  PASS

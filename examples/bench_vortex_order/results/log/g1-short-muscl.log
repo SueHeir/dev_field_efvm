@@ -1,0 +1,35 @@
+[mac-run] host=mini-2 slot=7/8 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-vortex-order-longtime-ranks
+[mac-run] synced worktree in 0s
+HOST=Elizabeths-Mac-Mini-2 ARCH=arm64-Darwin
+CAP=4200
+── Gate 1: observed order of accuracy, 0.1 crossings ──
+   Yee1999 vortex: beta=5, r_c=1, L=10, mean=(1,0), M_inf=0.84515, gamma=1.4
+   periodic in x,y,z; CFL=0.4 at every level; t_end=1
+   muscl-mc-hllc      N=32   steps=45      t=1.017279  L1(rho)=1.474325e-3 L2(rho)=3.860422e-3 L1(s)=1.225535e-3 L2(s)=5.367735e-3  [0.1s]
+   muscl-mc-hllc      N=64   steps=89      t=1.005714  L1(rho)=3.633670e-4 L2(rho)=9.790890e-4 L1(s)=3.128929e-4 L2(s)=1.288380e-3  [0.3s]
+   muscl-mc-hllc      N=128  steps=178     t=1.005521  L1(rho)=8.085166e-5 L2(rho)=2.298621e-4 L1(s)=7.268163e-5 L2(s)=3.382259e-4  [3.8s]
+   muscl-mc-hllc      N=256  steps=355     t=1.002516  L1(rho)=1.802201e-5 L2(rho)=5.399105e-5 L1(s)=1.474514e-5 L2(s)=7.827610e-5  [34.2s]
+   muscl-mc-hllc      N=512  steps=709     t=1.001090  L1(rho)=4.057065e-6 L2(rho)=1.162070e-5 L1(s)=2.755244e-6 L2(s)=1.591604e-5  [198.8s]
+   muscl-mc-hllc      rho_l1  order= 2.1344  lsq_resid=0.0272  monotone=true  band=1.7..2.25   PASS
+   muscl-mc-hllc      rho_l2  order= 2.0932  lsq_resid=0.0402  monotone=true  band=1.7..2.25   PASS
+   muscl-mc-hllc      s_l1    order= 2.2001  lsq_resid=0.0910  monotone=true  band=1.7..2.25   PASS
+   muscl-mc-hllc      s_l2    order= 2.0836  lsq_resid=0.0639  monotone=true  band=1.7..2.25   PASS
+wrote /tmp/vx-g1-short-muscl/order_levels_muscl-mc-hllc.csv
+wrote /tmp/vx-g1-short-muscl/order_fit_muscl-mc-hllc.csv
+
+order: PASS
+===CSVFILE order_fit_muscl-mc-hllc.csv
+combo,metric,order,lsq_resid,monotone,band,status
+muscl-mc-hllc,rho_l1,2.13444013061514015e0,2.71592391334420612e-2,true,1.7..2.25,PASS
+muscl-mc-hllc,rho_l2,2.09324827022207760e0,4.01875456452565338e-2,true,1.7..2.25,PASS
+muscl-mc-hllc,s_l1,2.20013886763921729e0,9.09542443854391008e-2,true,1.7..2.25,PASS
+muscl-mc-hllc,s_l2,2.08362194687886326e0,6.38960348124516520e-2,true,1.7..2.25,PASS
+===CSVFILE order_levels_muscl-mc-hllc.csv
+combo,n,steps,t,rho_l1,rho_l2,s_l1,s_l2
+muscl-mc-hllc,32,45,1.01727928216442098e0,1.47432548978868472e-3,3.86042184195447115e-3,1.22553466162774122e-3,5.36773456733289408e-3
+muscl-mc-hllc,64,89,1.00571401092508994e0,3.63367000193643948e-4,9.79088970360867316e-4,3.12892942140441236e-4,1.28838044473452221e-3
+muscl-mc-hllc,128,178,1.00552128028846899e0,8.08516576173084160e-5,2.29862061443932654e-4,7.26816261230122469e-5,3.38225910254456820e-4
+muscl-mc-hllc,256,355,1.00251643098910170e0,1.80220148357280995e-5,5.39910485658656560e-5,1.47451434709813758e-5,7.82761037452159574e-5
+muscl-mc-hllc,512,709,1.00109019591298987e0,4.05706464887720359e-6,1.16207022504553157e-5,2.75524366240056960e-6,1.59160379469004790e-5
+===RC 0
+[mac-run] exit=0 host=mini-2 wall=238s
