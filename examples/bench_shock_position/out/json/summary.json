@@ -1,0 +1,1070 @@
+{
+  "part_a": {
+    "columns": {
+      "hllc_mc": {
+        "drift_abs_max": 8.0,
+        "drift_abs_max_stable": 1.0,
+        "map": {
+          "1.5": [
+            "U",
+            "U",
+            "S",
+            "S",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
+          ],
+          "10.0": [
+            "U",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "NP",
+            "NP",
+            "NP",
+            "NP"
+          ],
+          "20.0": [
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP"
+          ],
+          "3.0": [
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S",
+            "U",
+            "U",
+            "U",
+            "U"
+          ],
+          "6.0": [
+            "U",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "U",
+            "U",
+            "U",
+            "U"
+          ]
+        },
+        "n_cells": 50,
+        "n_nonphysical": 14,
+        "n_pass": 28,
+        "n_stable": 12,
+        "pert_growth_max": 2.659083,
+        "res_orders_min": -0.3358,
+        "secs_total": 280.43,
+        "unstable_eps_by_mach": {
+          "1.5": [
+            0.0,
+            0.1,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "10.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "20.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "3.0": [
+            0.0,
+            0.1,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "6.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ]
+        }
+      },
+      "hllc_minmod": {
+        "drift_abs_max": 1.0,
+        "drift_abs_max_stable": 1.0,
+        "map": {
+          "1.5": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "10.0": [
+            "U",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "20.0": [
+            "S",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "3.0": [
+            "S",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "6.0": [
+            "U",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ]
+        },
+        "n_cells": 50,
+        "n_nonphysical": 0,
+        "n_pass": 50,
+        "n_stable": 41,
+        "pert_growth_max": 0.6987125,
+        "res_orders_min": 0.429,
+        "secs_total": 553.51,
+        "unstable_eps_by_mach": {
+          "1.5": [],
+          "10.0": [
+            0.0,
+            0.1,
+            0.2
+          ],
+          "20.0": [
+            0.1,
+            0.2
+          ],
+          "3.0": [
+            0.1
+          ],
+          "6.0": [
+            0.0,
+            0.1,
+            0.2
+          ]
+        }
+      },
+      "hllc_none": {
+        "drift_abs_max": 0.0,
+        "drift_abs_max_stable": 0.0,
+        "map": {
+          "1.5": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "10.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "20.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "3.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "6.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ]
+        },
+        "n_cells": 50,
+        "n_nonphysical": 0,
+        "n_pass": 50,
+        "n_stable": 50,
+        "pert_growth_max": 8.518469e-05,
+        "res_orders_min": 6.3023,
+        "secs_total": 400.43,
+        "unstable_eps_by_mach": {
+          "1.5": [],
+          "10.0": [],
+          "20.0": [],
+          "3.0": [],
+          "6.0": []
+        }
+      },
+      "rusanov_mc": {
+        "drift_abs_max": 17.0,
+        "drift_abs_max_stable": NaN,
+        "map": {
+          "1.5": [
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
+          ],
+          "10.0": [
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP"
+          ],
+          "20.0": [
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP"
+          ],
+          "3.0": [
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
+          ],
+          "6.0": [
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP"
+          ]
+        },
+        "n_cells": 50,
+        "n_nonphysical": 30,
+        "n_pass": 10,
+        "n_stable": 0,
+        "pert_growth_max": 5.483655,
+        "res_orders_min": -0.4071,
+        "secs_total": 72.12,
+        "unstable_eps_by_mach": {
+          "1.5": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "10.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "20.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "3.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "6.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ]
+        }
+      },
+      "rusanov_minmod": {
+        "drift_abs_max": 18.0,
+        "drift_abs_max_stable": 0.0,
+        "map": {
+          "1.5": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "10.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "20.0": [
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP",
+            "NP"
+          ],
+          "3.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "6.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S"
+          ]
+        },
+        "n_cells": 50,
+        "n_nonphysical": 10,
+        "n_pass": 40,
+        "n_stable": 34,
+        "pert_growth_max": 0.1687981,
+        "res_orders_min": 0.604,
+        "secs_total": 264.37,
+        "unstable_eps_by_mach": {
+          "1.5": [],
+          "10.0": [
+            0.4,
+            0.5
+          ],
+          "20.0": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "3.0": [
+            0.4,
+            0.5
+          ],
+          "6.0": [
+            0.4,
+            0.5
+          ]
+        }
+      },
+      "rusanov_none": {
+        "drift_abs_max": 5.0,
+        "drift_abs_max_stable": 0.0,
+        "map": {
+          "1.5": [
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
+          ],
+          "10.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "20.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "3.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ],
+          "6.0": [
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S",
+            "S"
+          ]
+        },
+        "n_cells": 50,
+        "n_nonphysical": 0,
+        "n_pass": 40,
+        "n_stable": 40,
+        "pert_growth_max": 4.401251,
+        "res_orders_min": 2.7582,
+        "secs_total": 301.09,
+        "unstable_eps_by_mach": {
+          "1.5": [
+            0.0,
+            0.1,
+            0.2,
+            0.3,
+            0.4,
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9
+          ],
+          "10.0": [],
+          "20.0": [],
+          "3.0": [],
+          "6.0": []
+        }
+      }
+    },
+    "eps_dependent_rows": [
+      {
+        "column": "hllc_minmod",
+        "mach": 3.0,
+        "states": [
+          "S",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "hllc_minmod",
+        "mach": 6.0,
+        "states": [
+          "U",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "hllc_minmod",
+        "mach": 10.0,
+        "states": [
+          "U",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "hllc_minmod",
+        "mach": 20.0,
+        "states": [
+          "S",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "hllc_mc",
+        "mach": 1.5,
+        "states": [
+          "U",
+          "U",
+          "S",
+          "S",
+          "U",
+          "U",
+          "U",
+          "U",
+          "U",
+          "U"
+        ]
+      },
+      {
+        "column": "hllc_mc",
+        "mach": 3.0,
+        "states": [
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S",
+          "U",
+          "U",
+          "U",
+          "U"
+        ]
+      },
+      {
+        "column": "hllc_mc",
+        "mach": 6.0,
+        "states": [
+          "U",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "U",
+          "U",
+          "U",
+          "U"
+        ]
+      },
+      {
+        "column": "hllc_mc",
+        "mach": 10.0,
+        "states": [
+          "U",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "NP",
+          "NP",
+          "NP",
+          "NP"
+        ]
+      },
+      {
+        "column": "rusanov_minmod",
+        "mach": 3.0,
+        "states": [
+          "S",
+          "S",
+          "S",
+          "S",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "rusanov_minmod",
+        "mach": 6.0,
+        "states": [
+          "S",
+          "S",
+          "S",
+          "S",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "rusanov_minmod",
+        "mach": 10.0,
+        "states": [
+          "S",
+          "S",
+          "S",
+          "S",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      }
+    ],
+    "n_cells": 300,
+    "n_eps_dependent_rows": 11,
+    "n_fail": 82,
+    "n_nonphysical": 54,
+    "n_pass": 218,
+    "n_stable": 177,
+    "res_orders_stable_threshold": 3.0
+  },
+  "part_a_longrun": {
+    "baseline_res_orders_max": 2.8195,
+    "cfl_time": 120000.0,
+    "drift_abs_max": 10.0,
+    "n_cells": 10,
+    "n_stable": 10,
+    "res_orders_max": 3.5031,
+    "res_orders_min": 3.4463,
+    "verdict": "slow convergence, not instability"
+  },
+  "part_a_primitive": {
+    "footnote_upheld": true,
+    "n_cells": 100,
+    "n_compared": 100,
+    "n_state_disagreements": 0
+  },
+  "part_b": {
+    "band_h1": 0.05,
+    "columns": {
+      "hllc_m10": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1954079,
+          "dev_down": 0.04361176,
+          "dev_shock": 0.1954079,
+          "i_front": 18,
+          "res_orders": 7.3332,
+          "secs": 63.65
+        },
+        "flux": "hllc",
+        "mach": 10,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.32,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.33,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          }
+        }
+      },
+      "hllc_m20": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.2261293,
+          "dev_down": 0.04965952,
+          "dev_shock": 0.2261293,
+          "i_front": 18,
+          "res_orders": 9.3518,
+          "secs": 83.05
+        },
+        "flux": "hllc",
+        "mach": 20,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.9,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.95,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          }
+        }
+      },
+      "hllc_m6": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1565956,
+          "dev_down": 0.03699168,
+          "dev_shock": 0.1565956,
+          "i_front": 17,
+          "res_orders": 6.3763,
+          "secs": 72.43
+        },
+        "flux": "hllc",
+        "mach": 6,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.91,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.08301638,
+            "dev_down": 0.02068805,
+            "dev_shock": 0.08301638,
+            "ratio": 0.5301322642526355,
+            "secs": 133.02,
+            "stop_reason": "steps_complete"
+          }
+        }
+      },
+      "rusanov_m10": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1219987,
+          "dev_down": 0.05296611,
+          "dev_shock": 0.1132534,
+          "i_front": 18,
+          "res_orders": 9.2472,
+          "secs": 64.3
+        },
+        "flux": "rusanov",
+        "mach": 10,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.24,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.07809126,
+            "dev_down": 0.01893379,
+            "dev_shock": 0.07809126,
+            "ratio": 0.6400991158102504,
+            "secs": 111.85,
+            "stop_reason": "steps_complete"
+          }
+        }
+      },
+      "rusanov_m20": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1268323,
+          "dev_down": 0.05417997,
+          "dev_shock": 0.1268323,
+          "i_front": 18,
+          "res_orders": 9.5702,
+          "secs": 61.29
+        },
+        "flux": "rusanov",
+        "mach": 20,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.27,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.34,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          }
+        }
+      },
+      "rusanov_m6": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1139438,
+          "dev_down": 0.05034695,
+          "dev_shock": 0.1139438,
+          "i_front": 16,
+          "res_orders": 8.4082,
+          "secs": 56.12
+        },
+        "flux": "rusanov",
+        "mach": 6,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.64,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.07300397,
+            "dev_down": 0.01726807,
+            "dev_shock": 0.07300397,
+            "ratio": 0.6407015563813038,
+            "secs": 107.41,
+            "stop_reason": "steps_complete"
+          }
+        }
+      }
+    },
+    "dev_all_first_worst": 0.2261293,
+    "dev_all_over_paper": 7.5376433333333335,
+    "dev_down_first_worst": 0.05417997,
+    "dev_down_over_paper": 1.8059990000000001,
+    "n_K_B1": 6,
+    "n_K_B1_pass": 0,
+    "n_K_B2": 12,
+    "n_K_B2_pass": 3,
+    "n_K_B2_unevaluable": 9,
+    "n_runs": 18,
+    "paper_deviation": 0.03
+  },
+  "part_c": {
+    "reason": "needs an isothermal / fixed-heat-flux viscous wall BC, which this tier does not have: cfd_boundary ships NoSlipWall with no wall temperature, and the dependency goal cfd-efvm-isothermal-wall-heatflux has not merged (no origin/auto branch for it on 2026-12-05).",
+    "status": "WITHHELD"
+  },
+  "totals": {
+    "n_gated": 318,
+    "n_not_pass": 97,
+    "n_pass": 221
+  }
+}
