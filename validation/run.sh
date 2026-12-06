@@ -196,11 +196,7 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-<<<<<<< HEAD
   # SEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
-=======
-  # TEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
->>>>>>> 42434c5 (bench_shock_position: write up the result, and register it the declarative way)
   # above, plus `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
   # `local_time_stepping_equivalence` (examples/bench_local_time_stepping) and
@@ -210,23 +206,11 @@ if [ "$MODE" = "full" ]; then
   # exits 0 on it. Two exit NON-zero on their recorded FAIL and would wedge
   # this script's `set -e` red forever over a deliverable: `riemann_suite`, and
   # `shu_osher_entropy_wave`, whose single gated resolution misses its
-<<<<<<< HEAD
   # entropy-wave amplitude band, declared before the first run and not widened.
   # The last, `local_time_stepping_equivalence`, is different and is NOT a
   # recorded failure: its one gated timing number is host-load sensitive, so
   # running it inside a suite that saturates the machine would make a real gate
   # flaky; its equivalence claims are gated host-independently by `cargo test -p
-=======
-  # entropy-wave amplitude band, likewise declared before the first run and
-  # likewise not widened; and `shock_position`, whose part (b) K-B1 band was
-  # declared before the first run and fails in all six columns because this
-  # tier has no H-preserving flux. The AMR one also
-  # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
-  # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
-  # failure: its one gated timing number is host-load sensitive, so running it
-  # inside a suite that saturates the machine would make a real gate flaky; its
-  # equivalence claims are gated host-independently by `cargo test -p
->>>>>>> 42434c5 (bench_shock_position: write up the result, and register it the declarative way)
   # cfd_steady`, which every push runs.
   #
   # The ninth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
@@ -251,12 +235,12 @@ if [ "$MODE" = "full" ]; then
   # obvious candidate for the entries above that exit 0 on a recorded FAIL
   # or WITHHELD; adopting it there is a followup, not done here.
   #
-  # All nine are flagged in the manifest with `run_by_run_sh = false`, and the
+  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 9
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
