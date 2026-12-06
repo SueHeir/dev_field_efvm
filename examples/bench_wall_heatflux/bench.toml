@@ -1,0 +1,6 @@
+# Registry fragment for examples/bench_wall_heatflux/ -- see tools/registry.py.
+
+[bench]
+name = "bench_wall_heatflux"
+indexed = false
+not_indexed_reason = "New benchmark added on auto/cfd-efvm-isothermal-wall-heatflux; kept out of shared validation/manifest.toml and examples/VALIDATION.md to avoid merge conflicts until Case 3 flat_plate_L4 is resolved from WITHHELD to PASS."

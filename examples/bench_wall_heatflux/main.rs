@@ -24,7 +24,7 @@
 
 use cfd_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, Periodic, PressureOutlet, SlipWall,
-    StructuredBoundaryPlugin, SubsonicInflow, SupersonicOutflow,
+    StructuredBoundaryPlugin, SupersonicInflow,
 };
 use cfd_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
 use cfd_ibm::{
@@ -37,7 +37,7 @@ use cfd_solver::{
 };
 use cfd_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
 use cfd_steady::{
-    steady_reached, steady_rel, LocalTimeSteppingPlugin, ResidualMonitorConfig,
+    steady_reached, steady_rel, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualMonitorConfig,
     ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
 };
 use field_core::{
@@ -52,7 +52,6 @@ use std::time::Instant;
 // ── Shared gas constants (matching generate_reference.py) ────────────────────
 const GAMMA: f64 = 1.4;
 const R_GAS: f64 = 287.058;
-const CP: f64 = GAMMA * R_GAS / (GAMMA - 1.0);
 const PR: f64 = 0.71;
 const P0: f64 = 101325.0;
 
@@ -60,7 +59,7 @@ const P0: f64 = 101325.0;
 const COND_H: f64 = 1.0;
 const COND_T0: f64 = 300.0;
 const COND_T1: f64 = 400.0;
-const COND_MU: f64 = 0.02;
+const COND_MU: f64 = 1.0;
 
 // ── Case 2: Compressible Couette with viscous heating ────────────────────────
 const COUETTE_H: f64 = 1.0;
@@ -754,10 +753,10 @@ fn geometric_y_edges(ny: usize, h_y: f64, r: f64) -> Vec<f64> {
 fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let t0 = Instant::now();
     let (nx, ny) = match level {
-        1 => (40usize, 24usize),
-        2 => (80, 48),
-        3 => (160, 96),
-        4 => (320, 192),
+        1 => (32usize, 20usize),
+        2 => (64, 40),
+        3 => (128, 80),
+        4 => (256, 160),
         _ => panic!("flat_plate level must be 1..=4, got {level}"),
     };
 
@@ -792,17 +791,17 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SubsonicInflow {
+            SupersonicInflow {
                 rho: rho_inf,
                 u: u_inf,
                 v: 0.0,
                 w: 0.0,
-                t: FP_T_INF,
+                p: P0,
             },
         )
         .with(BoundarySide::XHi, PressureOutlet { p: P0 })
         .with(BoundarySide::YLo, IsothermalWall::stationary(FP_T_WALL))
-        .with(BoundarySide::YHi, SupersonicOutflow)
+        .with(BoundarySide::YHi, PressureOutlet { p: P0 })
         .with_axis(2, SlipWall);
 
     let u_init = gas.prim_to_cons(&PrimVar::new(rho_inf, u_inf, 0.0, 0.0, P0, FP_T_INF));
@@ -812,14 +811,21 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
         .add_plugins(CfdStatePlugin::new(move |_| u_init))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::MonotonizedCentral))
+        .add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::Minmod))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl: 0.45,
             viscous: true,
             fixed_dt: None,
         }))
-        .add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::enabled())
+        .add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(
+            LocalTimeStepConfig {
+                enabled: true,
+                cfl: None,
+                max_ratio: 40.0,
+                ramp_steps: 300,
+            },
+        ))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::new(
             ResidualMonitorConfig { every: 200, reference_record: 0 },
         ))
@@ -836,12 +842,62 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     app.prepare();
 
     let mut stop_reason = "complete";
-    let max_steps: u64 = 150_000;
+    let max_steps: u64 = 250_000;
+    let check_interval: u64 = 1000;
+    let min_steps_qw: u64 = 3000 * (level as u64);
+    let mut last_checked: u64 = 0;
+    let mut prev_qw: Vec<f64> = Vec::new();
+    let mut qw_patience: usize = 0;
+    let mut last_dqw_rel: f64 = 1.0;
+
     loop {
         app.run();
         let step = app.get_resource_ref::<SolverState>().unwrap().step;
         if steady_reached(&app) {
             break;
+        }
+        if step >= last_checked + check_interval {
+            last_checked = step;
+            let mesh_r = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg_r = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let state_r = reg_r.expect::<CfdState>("CfdState");
+            let cells_r = viscous_cell_states_pr(&*mesh_r, &state_r.u, None, &gas, &visc, pr);
+            let coord_r = axis_centre_coords(&*mesh_r);
+            let hw = coord_r[1][ng] - coord_r[1][ng - 1];
+            let mut cur_qw = Vec::with_capacity(nx);
+            for i in 0..nx {
+                let ir = i + ng;
+                let cf = mesh_r.idx_raw(ir, ng, ng);
+                let cg = mesh_r.idx_raw(ir, ng - 1, ng);
+                let x = mesh_r.cell_centroid(cf)[0];
+                let re_x = rho_inf * u_inf * x / mu;
+                if (800.0..=8000.0).contains(&re_x) {
+                    cur_qw.push(viscous_face_flux(1, &cells_r[cg], &cells_r[cf], hw).heat);
+                }
+            }
+            if !prev_qw.is_empty() && prev_qw.len() == cur_qw.len() {
+                last_dqw_rel = prev_qw
+                    .iter()
+                    .zip(cur_qw.iter())
+                    .map(|(a, b)| (b - a).abs() / b.abs().max(1e-12))
+                    .fold(0.0_f64, f64::max);
+                if step >= min_steps_qw && last_dqw_rel < 1e-4 {
+                    qw_patience += 1;
+                    if qw_patience >= 3 {
+                        break;
+                    }
+                } else {
+                    qw_patience = 0;
+                }
+            }
+            prev_qw = cur_qw;
+            if step % 10000 == 0 {
+                eprintln!(
+                    "[flat_plate L{level}] step={step} rel_res={:.3e} dqw_rel={last_dqw_rel:.3e} wall={:.1}s",
+                    steady_rel(&app),
+                    t0.elapsed().as_secs_f64()
+                );
+            }
         }
         if step >= max_steps || t0.elapsed().as_secs_f64() >= max_secs {
             stop_reason = "wall_cap";

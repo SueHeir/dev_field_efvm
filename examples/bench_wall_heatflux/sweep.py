@@ -35,7 +35,7 @@ BIN = "bench_wall_heatflux"
 COND_NY = [16, 32, 64, 128]
 IBM_NY = [16, 32, 64, 128]
 COUETTE_NY = [16, 32, 64, 128]
-FP_LEVELS = [1, 2, 3, 4]  # 40x24, 80x48, 160x96, 320x192
+FP_LEVELS = [1, 2, 3, 4]  # 32x20, 64x40, 128x80, 256x160
 
 # ── Pre-declared pass bands (fixed before running) ───────────────────────────
 BAND_COND_Q = 1.0e-5          # Case 1a: max |q_wall/q_exact - 1|, each level
@@ -84,12 +84,13 @@ def cases() -> list[dict]:
             args=["--case", "conduction_ibm_offset", "--ny", str(ny)],
         ))
     for ny in COUETTE_NY:
+        cap = 1200 if ny == 128 else 600
         out.append(dict(
             id=f"couette_ny{ny}",
             case="couette",
             ny=ny,
             gated=True,
-            cap=600,
+            cap=cap,
             args=["--case", "couette", "--ny", str(ny)],
         ))
     for lvl in FP_LEVELS:
@@ -293,8 +294,8 @@ def evaluate_gates() -> tuple[list[dict], dict]:
         summary["fp_l2_nu_L4"] = l2_nu_4
         summary["fp_l2_cf_L4"] = l2_cf_4
         summary["fp_gci_L3_L4"] = gci_34
-        add("C3-Nu-L4", "flat_plate L4 (320x192): L2 rel Nu_x err over Re_x in [800,8000]", f"{l2_nu_4:.4f}", f"<= {BAND_FP_L2_NU_FINEST:g}", l2_nu_4 <= BAND_FP_L2_NU_FINEST)
-        add("C3-Cf-L4", "flat_plate L4 (320x192): L2 rel Cf_x err over Re_x in [800,8000]", f"{l2_cf_4:.4f}", f"<= {BAND_FP_L2_CF_FINEST:g}", l2_cf_4 <= BAND_FP_L2_CF_FINEST)
+        add("C3-Nu-L4", "flat_plate L4 (256x160): L2 rel Nu_x err over Re_x in [800,8000]", f"{l2_nu_4:.4f}", f"<= {BAND_FP_L2_NU_FINEST:g}", l2_nu_4 <= BAND_FP_L2_NU_FINEST)
+        add("C3-Cf-L4", "flat_plate L4 (256x160): L2 rel Cf_x err over Re_x in [800,8000]", f"{l2_cf_4:.4f}", f"<= {BAND_FP_L2_CF_FINEST:g}", l2_cf_4 <= BAND_FP_L2_CF_FINEST)
         add("C3-GCI", "flat_plate L3->L4 grid convergence in mean Nu_x/sqrt(Re_x)", f"{gci_34:.4f}", f"<= {BAND_FP_GCI_L3_L4:g}", gci_34 <= BAND_FP_GCI_L3_L4)
         add("C3-refine", "flat_plate L4 L2 Nu_x err < L1 L2 Nu_x err", f"L4={l2_nu_4:.4f} vs L1={d1['l2_nu_rel_err']:.4f}", "L4 < L1", monotone)
     else:

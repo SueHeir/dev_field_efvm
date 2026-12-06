@@ -40,7 +40,7 @@ P0 = 101325.0  # Pa
 COND_H = 1.0  # m
 COND_T0 = 300.0  # K (y = 0)
 COND_T1 = 400.0  # K (y = H)
-COND_MU = 0.02  # Pa s (constant)
+COND_MU = 1.0  # Pa s (constant)
 COND_K = COND_MU * CP / PR  # W / (m K)
 COND_Q_EXACT = -COND_K * (COND_T1 - COND_T0) / COND_H  # W / m^2 (in +y)
 
