@@ -328,3 +328,23 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# bench_cfl_diffusive_limit: the ONE cheap gate of
+# examples/bench_cfl_diffusive_limit/, split out of the
+# `bench_cfl_diffusive_limit` binary below for the same reason
+# `bench_cfl_dt_agreement` was split out of `bench_cfl_consistency` -- the claim
+# needs no MPI, no p4est and no time integration, so it carries NO
+# `required-features` and runs in well under a second on every CI push. The gate
+# body is `examples/bench_cfl_diffusive_limit/diffusive_gate.rs`, shared verbatim
+# with the full binary, so the two cannot disagree about it.
+[[bin]]
+name = "bench_cfl_diffusive_gate"
+path = "examples/bench_cfl_diffusive_limit/gate.rs"
+
+# The full benchmark: the gate above plus the max-stable-CFL bisection that
+# measures what the corrected diffusive limit costs, at Pr = 0.72 and Pr = 0.05,
+# before and after. Minutes of wall clock, so it is a `full` entry, not a smoke
+# one.
+[[bin]]
+name = "bench_cfl_diffusive_limit"
+path = "examples/bench_cfl_diffusive_limit/main.rs"

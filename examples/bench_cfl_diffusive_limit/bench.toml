@@ -1,0 +1,109 @@
+# Registry fragment for examples/bench_cfl_diffusive_limit/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id`s below.
+#
+# Neither row carries a literal number. Both read every value, at generate time,
+# out of the committed result JSON the binary itself wrote, beside the band
+# recorded in that same file, and the gate row takes its PASS/FAIL word from the
+# gate's own `pass` field -- so if the diffusive limit ever drifts out of a
+# declared band, this table goes red without anyone editing it.
+#
+# TWO ROWS, TWO TABLES, ON PURPOSE. The cheap gate is a `verification`: it
+# compares three of this repo's own code paths against one closed form derived
+# from cited primary sources, which is self-consistency, not physical fidelity.
+# The max-stable-CFL bisection is a `demo`: it is a MEASUREMENT with no external
+# reference and therefore no band, and a band fitted to it afterwards would be
+# the thing this benchmark exists not to do. Its numbers still appear here,
+# because the headline of the whole change is one of them -- where the
+# pre-2026-12-05 formula put the DEFAULT cfl relative to the measured limit.
+
+[bench]
+name = "bench_cfl_diffusive_limit"
+
+# ── the cheap gate (smoke, every CI push) ──────────────────────────────────
+[[row]]
+manifest_id = "cfl_diffusive_limit_gate"
+table = "verifications"
+label = '''[bench_cfl_diffusive_limit](bench_cfl_diffusive_limit/README.md)'''
+col2 = '''the diffusive (viscous + Fourier-conduction) time-step limit: linear in `1/Pr` across Pr = 0.72/0.2/0.05, exactly `4/3` x the pre-2026-12-05 `2 nu sum_i h_i^-2` with conduction off, identical on `cfl_system` and `cfl_generic_system`, and strictly *smaller* `dt` than before'''
+col3 = '''smoke, no MPI, no p4est, 2 ms'''
+evidence = "json"
+result = '''{verdict} — `lambda_diff * Pr` constant to {g1:~.3e} (band {g1.band:g}); conduction off gives exactly {g2factor:.15f} = 4/3, rel {g2:~.1e} (band {g2.band:g}); structured, generic and hand-assembled `dt` agree to {g3:~.3e} (band {g3.band:g}); the legacy->corrected factor is {g4m:.12f} against `max(4/3, gamma/Pr)` = {g4e:.12f}, rel {g4:~.3e} (band {g4.band:g}), moving `dt` at Pr = 0.72 from {dtold:~.4e} s to {dtnew:~.4e} s — i.e. the pre-change estimate was optimistic, which is the unsafe direction'''
+
+[row.verdict]
+kind = "json"
+file = "results_gate.json"
+path = "verdict"
+equals = "PASS"
+pass = "**PASS**"
+fail = "**FAIL**"
+
+[row.value.g1]
+file = "results_gate.json"
+path = "g1_pr_scaling_spread"
+band = "g1_band"
+
+[row.value.g2]
+file = "results_gate.json"
+path = "g2_conduction_off_rel"
+band = "g2_band"
+
+# Reported beside the gated error above: the factor itself, which is what
+# "reduces to today's value when conduction is switched off" means.
+[row.value.g2factor]
+file = "results_gate.json"
+path = "g2_conduction_off_factor"
+gated = false
+
+[row.value.g3]
+file = "results_gate.json"
+path = "g3_both_paths_worst"
+band = "g3_band"
+
+[row.value.g4]
+file = "results_gate.json"
+path = "g4_factor_rel"
+band = "g4_band"
+
+[row.value.g4m]
+file = "results_gate.json"
+path = "g4_factor_measured"
+gated = false
+
+[row.value.g4e]
+file = "results_gate.json"
+path = "g4_factor_expected"
+gated = false
+
+# The direction, as two numbers rather than as an adjective. G4 also asserts
+# dtnew < dtold in the binary, where it is a direction and not a tolerance.
+[row.value.dtold]
+file = "results_gate.json"
+path = "dt_legacy_pr072"
+gated = false
+
+[row.value.dtnew]
+file = "results_gate.json"
+path = "dt_new_pr072"
+gated = false
+
+# ── the bisection (full, measured, no band) ────────────────────────────────
+#
+# `evidence = "none"` and no number in the row, deliberately. The index's demo
+# table has no result column at all, and `col2`/`col3` are NOT templated by the
+# generator -- a `{...}` written there would be emitted as the literal braces,
+# which is worse than saying nothing. So the bisected numbers live where they
+# can be checked instead of transcribed: `results.json` (committed, written by
+# the binary), `plots/bisection.png` (regenerated from it by `sweep.py`), the
+# `role` line of this id in `validation/manifest.toml`, and Section 4 of the
+# README. Nothing about them is gated against a band, which is the point of the
+# row being here rather than in the verifications table.
+[[row]]
+manifest_id = "cfl_diffusive_limit_bisection"
+table = "demos"
+label = '''[bench_cfl_diffusive_limit](bench_cfl_diffusive_limit/README.md) — bisection half'''
+col2 = '''what correcting the diffusive limit costs, measured rather than asserted: 56 solver runs bisecting the maximum stable configured `cfl` of an existing viscous case (`bench_stokes_first`'s, reused unchanged at `ny = 512` so the diffusive term binds), with the pre-2026-12-05 diffusive term and with the corrected one, at `Pr = 0.72` and `Pr = 0.05`. Numbers, brackets and host in [results.json](bench_cfl_diffusive_limit/results.json) and README §4'''
+col3 = '''no external reference exists in this repo for the maximum stable CFL of this discretisation, so there is no band and nothing is gated against one; a band fitted to the measurement afterwards would be the re-baselining this benchmark exists to avoid. The gated half is the `cfl_diffusive_limit_gate` row above, which runs on every push'''
+evidence = "none"
