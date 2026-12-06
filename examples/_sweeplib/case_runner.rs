@@ -70,6 +70,9 @@
 
 use std::time::Instant;
 
+#[path = "../../crates/cfd_output/src/wallclock.rs"]
+mod wallclock;
+
 // ─── Argument parsing ───────────────────────────────────────────────────────
 
 /// `--name value` from the process argv, or `default`.
@@ -174,7 +177,15 @@ impl WallCap {
 
     /// True once the cap has been reached. Always false when there is no cap.
     pub fn expired(&self) -> bool {
-        self.limit > 0.0 && self.elapsed() >= self.limit
+        Self::cap_reached(self.elapsed(), self.limit)
+    }
+
+    fn cap_reached(elapsed_s: f64, limit_s: f64) -> bool {
+        // `wallclock::cap_exceeded` uses strict `>` (`elapsed_s > cap_s`), whereas
+        // `WallCap::expired` treats `elapsed >= limit` as expired for a positive
+        // finite limit. Preserve the equality-at-cap boundary explicitly.
+        wallclock::cap_exceeded(elapsed_s, limit_s)
+            || (limit_s > 0.0 && limit_s.is_finite() && elapsed_s == limit_s)
     }
 
     /// Poll from the time loop. Returns `Some(Stop::WallClock)` and prints the
@@ -439,4 +450,23 @@ pub fn write_case_json(path: &str, body: &str) -> std::path::PathBuf {
         );
     }
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WallCap;
+
+    #[test]
+    fn cap_reached_preserves_equality_at_cap_and_disabled_limits() {
+        assert!(!WallCap::cap_reached(9.999, 10.0));
+        assert!(WallCap::cap_reached(10.0, 10.0));
+        assert!(WallCap::cap_reached(10.001, 10.0));
+
+        assert!(!WallCap::cap_reached(0.0, 0.0));
+        assert!(!WallCap::cap_reached(10.0, 0.0));
+        assert!(!WallCap::cap_reached(10.0, -1.0));
+        assert!(!WallCap::cap_reached(10.0, f64::INFINITY));
+        assert!(!WallCap::cap_reached(10.0, f64::NEG_INFINITY));
+        assert!(!WallCap::cap_reached(10.0, f64::NAN));
+    }
 }
