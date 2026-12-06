@@ -360,3 +360,12 @@ path = "examples/bench_shock_position/steady_shock_1d.rs"
 [[bin]]
 name = "bench_shock_position_enthalpy"
 path = "examples/bench_shock_position/enthalpy_cylinder.rs"
+
+# bench_wall_heatflux: isothermal wall BC (cfd_boundary::IsothermalWall) and
+# isothermal ghost-cell IBM (cfd_ibm::IsothermalGhostCellIbmPlugin) gated
+# against three analytic references: steady channel conduction, compressible
+# Couette flow with viscous heating (White 3rd ed. Eq. 3-11), and laminar
+# flat-plate Blasius-Pohlhausen heat transfer at Pr = 0.71 over a decade of Re_x.
+[[bin]]
+name = "bench_wall_heatflux"
+path = "examples/bench_wall_heatflux/main.rs"
