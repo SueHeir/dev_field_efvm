@@ -891,7 +891,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
                 }
             }
             prev_qw = cur_qw;
-            if step % 10000 == 0 {
+            if step.is_multiple_of(10000) {
                 eprintln!(
                     "[flat_plate L{level}] step={step} rel_res={:.3e} dqw_rel={last_dqw_rel:.3e} wall={:.1}s",
                     steady_rel(&app),
