@@ -145,7 +145,7 @@ pub fn wall_derivative(offsets: &[f64], values: &[f64]) -> Option<f64> {
     if k == 0 || values.len() != k || k > 8 {
         return None;
     }
-    if offsets.iter().any(|h| !(h.abs() > 0.0) || !h.is_finite()) {
+    if offsets.iter().any(|h| !h.is_finite() || h.abs() <= 0.0) {
         return None;
     }
     // Scale by the first offset so the Vandermonde stays well conditioned for
@@ -223,10 +223,28 @@ pub struct WallGradient {
 impl WallGradient {
     /// First-order: `τ_w = μ w(h)/h`. This is what `cfd_ibm`'s marker traction
     /// does today.
+    ///
+    /// **Solver consistency on a `cfd_boundary::NoSlipWall` boundary:** when
+    /// `h = dy / 2` (the first interior cell centre), `w(h) / h = 2 u_0 / dy`
+    /// is algebraically identical to `cfd_solver`'s viscous wall-face gradient
+    /// under linear ghost reflection (`u_{-1} = -u_0`). On a flow with nonzero
+    /// wall curvature `u''(0) = (1/μ) ∂p/∂x`, linear reflection introduces a
+    /// uniform `O(dy²)` velocity shift `δu = -(1/8) u''(0) dy²` across the
+    /// near-wall cells so that the conservative wall flux `2 μ u_0 / dy` stays
+    /// `O(dy²)` accurate; this 1-point fit cancels that shift identically,
+    /// whereas [`two_point`](Self::two_point) does not.
     pub fn one_point(h: f64) -> Self {
         WallGradient { offsets: vec![h] }
     }
     /// Second-order: fit `w = a n + b n²` through two samples.
+    ///
+    /// Achieves formal second order on an exact or unshifted field (and
+    /// third order when `∂³w/∂n³|_0 = 0`, as in Hiemenz). On a field solved
+    /// with 2-point linear ghost reflection (`cfd_boundary::NoSlipWall`), the
+    /// solver's uniform `δu = -(1/8) u''(0) dy²` shift is amplified by
+    /// `(9 - 1) / (3 dy)` into a first-order error `-(1/3) μ u''(0) dy`; use
+    /// [`one_point`](Self::one_point) at `dy / 2` to match the solver's own
+    /// conservative wall flux on such fields.
     pub fn two_point(h1: f64, h2: f64) -> Self {
         WallGradient { offsets: vec![h1, h2] }
     }
@@ -704,5 +722,34 @@ mod tests {
         assert!((out.pressure_force()[1] + 2e5 * 3.0).abs() < 1e-6);
         assert!(out.viscous_force()[0] > 0.0);
         assert!((out.area() - 3.0).abs() < 1e-14);
+    }
+
+    /// Pin the exact algebraic mechanism measured in `bench_surface_loads -- cfd`:
+    /// a conservative cell-centred FVM with linear no-slip reflection (`u_{-1} = -u_0`)
+    /// on a quadratic profile `u(y) = a y + ½ c y²` has discrete steady state
+    /// `u_j = u_exact(y_j) - (1/8) c dy²`. The 1-sample fit at `dy/2` cancels the
+    /// shift identically and recovers `a`; the 2-sample fit at `(dy/2, 3 dy/2)`
+    /// amplifies the uniform shift into a first-order error `-(1/3) c dy`.
+    #[test]
+    fn linear_reflection_shift_cancels_in_one_point_and_is_first_order_in_two_point() {
+        let a = 12.5;
+        let c = -40.0;
+        let dy = 0.02;
+        let shift = -0.125 * c * dy * dy;
+        let u_exact = |y: f64| a * y + 0.5 * c * y * y;
+        let h1 = 0.5 * dy;
+        let h2 = 1.5 * dy;
+        let u0 = u_exact(h1) + shift;
+        let u1 = u_exact(h2) + shift;
+
+        let d1 = wall_derivative(&[h1], &[u0]).unwrap();
+        let d2 = wall_derivative(&[h1, h2], &[u0, u1]).unwrap();
+        assert!((d1 - a).abs() < 1e-12, "1-point should cancel shift: got {d1}, expected {a}");
+        let expected_d2_err = -(1.0 / 3.0) * c * dy;
+        assert!(
+            ((d2 - a) - expected_d2_err).abs() < 1e-12,
+            "2-point error should be -(1/3) c dy = {expected_d2_err}, got {}",
+            d2 - a
+        );
     }
 }

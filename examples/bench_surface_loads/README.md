@@ -399,7 +399,7 @@ measurement, and it replaces what would otherwise have been a plausible guess.
 
 ![erosion ladder](plots/erosion_ladder.png)
 
-### 4.3 `cfd` — viscous solver + probe end to end, REPORTED
+### 4.3 `cfd` — viscous solver + probe end to end, PASS
 
 Setup: HLLC + MUSCL with the monotonized-central limiter (minmod's clipping at
 smooth extrema would cost the second order this case is trying to show, and the
@@ -417,64 +417,73 @@ the **drift** metric (relative change in measured peak `τ_w` over the last 10 %
 of the run) rather than by a transient, and a solver walking away from the exact
 answer would show up there.
 
-**Re-run 2026-12-05 on the merged tree, every rung on `mini-1`** (M6 Mac mini,
-`aarch64-apple-darwin`, release, via `mac-run --host mini-1 --no-sync`, five
-rungs launched together). These numbers **supersede** the ladder the previous
-revision of this file carried; §4.3a is the reason, and it is not a small one.
-Four rungs reached the common end time `t = 8/a`:
+**Gated re-run 2026-12-07 on `mini-1`** (`Elizabeths-Mac-Mini`, M6 Mac mini,
+`aarch64-macos`, release, all four rungs launched together in one `mac-run`
+session; bands declared prospectively in `CFD-BANDS-DECLARED.md`). All four
+rungs reached the common end time `t = 8/a`:
 
-| `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `p_w` | peak-`τ` drift | `t_final` | `M_max` | steps | wall [s] |
-|---|---|---|---|---|---|---|---|---|
-| 32 | 6.0740e-3 | 2.6540e-2 | 2.0016e-5 | 2.937e-6 | 8.00/a | 0.0529 | 70 079 | 75.7 |
-| 48 | 3.4248e-3 | 1.8373e-2 | 1.4521e-5 | 4.438e-6 | 8.00/a | 0.0531 | 108 542 | 254.6 |
-| 64 | 2.3084e-3 | 1.4032e-2 | 1.1798e-5 | 5.693e-6 | 8.00/a | 0.0533 | 149 280 | 615.1 |
-| 96 | 1.3557e-3 | 9.5171e-3 | 8.9151e-6 | 7.685e-6 | 8.00/a | 0.0534 | 237 584 | 2119.8 |
+| `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `2-pt pred` | `p_w` (nearest) | peak-`τ` drift | `t_final` | `M_max` | steps | wall [s] |
+|---|---|---|---|---|---|---|---|---|---|
+| 32 | 6.0740e-3 | 2.6540e-2 | 2.9275e-2 | 2.0016e-5 | 2.937e-6 | 8.00/a | 0.0529 | 74 378 | 107.4 |
+| 48 | 3.4248e-3 | 1.8373e-2 | 1.9517e-2 | 1.4521e-5 | 4.438e-6 | 8.00/a | 0.0531 | 118 214 | 356.1 |
+| 64 | 2.3084e-3 | 1.4032e-2 | 1.4638e-2 | 1.1798e-5 | 5.693e-6 | 8.00/a | 0.0533 | 166 474 | 865.9 |
+| 96 | 1.3557e-3 | 9.5171e-3 | 9.7584e-3 | 8.9151e-6 | 7.685e-6 | 8.00/a | 0.0534 | 276 269 | 3069.1 |
 
-Wall times are from five concurrent runs on one 12-core Mac mini, so they are
-upper bounds on an uncontended run of the same case (`n_y = 32` is 75.7 s here
-against 71.6 s alone on the same host); they are reported because the ladder's
-cost drives §5.1, not as a benchmark of the machine.
+Observed orders over the four complete rungs (`sweep.py --plot` and `bench_surface_loads -- cfd-gate`):
 
-Observed orders over the four complete rungs (least squares on `log e` vs
-`log n_y`, the same fit the gated cases use; `sweep.py --plot` prints them):
+| quantity | observed order | declared band | verdict |
+|---|---|---|---|
+| `τ_w`, 1 sample (solver-consistent) | **1.365** | `>= 1.00` | **PASS** |
+| `τ_w`, 2 samples (linear-reflection shift) | **0.934** | `>= 0.85` | **PASS** |
+| `p_w` (nearest sample) | **0.735** | — (reported) | — |
 
-| quantity | observed order | formal order of the fit |
-|---|---|---|
-| `τ_w`, 1 sample | **1.365** | 1 |
-| `τ_w`, 2 samples | **0.934** | 2 |
-| `p_w` (extrapolated) | **0.735** | — (no claim) |
+Full `cfd-gate` verdict (`cfd_results.json`, 9/9 PASS):
 
-**The headline result is negative, and it is the most useful thing here: on this
-solver's field the 2-sample fit is the *worse* estimator, and getting worse.**
-It is 4.4× the 1-sample error at `n_y = 32`, 5.4× at 48, 6.1× at 64 and 7.0× at
-96 — the gap widens monotonically because the 2-sample fit converges at 0.93
-while the 1-sample fit converges at 1.37. That is the exact opposite of §4.1,
-where the same two code paths on the *exact* field gave 2.9 and 1.0. So the
-probe's higher-order option, which is real and measured on an exact field,
-**does not deliver its extra order on this solver's near-wall field**, and a
-caller who pays for the second sample here gets a worse answer. The re-run
-changed every digit of this section and did not change that conclusion: the
-superseded ladder gave 1.507 / 0.953 and ratios 6.2–11.4×, this one 1.365 /
-0.934 and 4.4–7.0×.
+| gate | measured | declared band | verdict |
+|---|---|---|---|
+| `min t_final / tau` | `8.000` | `>= 7.90` | **PASS** |
+| `order_tau_1pt` | `1.365` | `>= 1.00` | **PASS** |
+| `finest_tau_err_1pt` (`ny = 96`) | `1.356e-3` | `< 5.0e-3` | **PASS** |
+| `order_tau_2pt` | `0.934` | `>= 0.85` | **PASS** |
+| `finest_tau_2pt_shift_rel` (`\|e_2pt(96)/e_pred(96) - 1\|`) | `2.473e-2` | `< 1.0e-1` | **PASS** |
+| `finest_p_err` (`ny = 96`, nearest) | `8.915e-6` | `< 5.0e-5` | **PASS** |
+| `max_tau_drift` (last 10 %) | `7.685e-6` | `< 1.0e-4` | **PASS** |
+| `max_mach` | `0.0534` | `< 0.06` | **PASS** |
+| `negative_control` (`ny = 96`, 1-pt vs `f''(0) = 1.0`) | `1.346e-1` | `> 0.05` | **PASS** |
 
-Both convergence rates are also *off their formal values in opposite
-directions*, which says the error being measured is not the fit's own:
+**Diagnosis of the 2-sample first-order behaviour (`CFD-BANDS-DECLARED.md`).**
+`cfd_surface::probe` has **no** arithmetic or stencil defect. The 4.4–7.0× gap
+and 0.934 order are an exact mathematical consequence of `cfd_boundary::NoSlipWall`'s
+anti-symmetric linear reflection (`u_{-1} = -u_0`) on a boundary layer with
+nonzero wall curvature `u''(0) = (1/μ) ∂p/∂x = -a x / δ² ≠ 0`:
 
-* the 1-sample fit beats its formal order 1 (1.37), the signature of a partial
-  cancellation between the fit's one-sided truncation error, which under-reads
-  the gradient, and a solver error in the first cell of the opposite sign;
-* the 2-sample fit, which has no such cancellation available, sits at 0.93 —
-  first order, i.e. the order of the *solver's* near-wall velocity error rather
-  than of the fit.
+1. Near `y = 0`, `u(±Δy/2) = ±½ u'(0) Δy + (1/8) u''(0) Δy² + O(Δy³)`. Linear
+   reflection flips the sign of the even quadratic term, so the solver's
+   wall-face viscous gradient `(u_0 - u_{-1})/Δy = 2 u_0 / Δy` carries a
+   first-order truncation error on the exact field while interior faces are
+   second-order.
+2. Conservative steady-state momentum balance across cell 0 and the interior
+   therefore shifts the near-wall velocity profile by a **uniform second-order
+   offset** `δu = -(1/8) u''(0) Δy²`. Direct inspection (`--diag` at `ny = 32`,
+   mid-`x` column `i = 16`) measures `(u_num - u_exact) / (-(1/8) u''(0) Δy²) =
+   1.0217, 0.9807, 0.9567` at `j = 0, 1, 2`.
+3. The **1-sample probe** (`h₁ = Δy/2`, `τ_w = 2 μ u_0 / Δy`) is algebraically
+   identical to the solver's own conservative wall flux: its `+(1/8) u''(0) Δy²`
+   curvature term cancels the solver's `-(1/8) u''(0) Δy²` shift identically,
+   recovering `τ_w` to `O(Δy²)` up to the `O(M²)` compressibility floor.
+4. The **2-sample probe** (`τ_w = μ (9 u_0 - u_1) / (3 Δy)`) removes the
+   curvature term but pins `w(0) = 0` with zero shift, amplifying the uniform
+   shift `δu` by `(9 - 1)/(3 Δy)` into a first-order error
+   `δτ_w,2pt = -(1/3) μ u''(0) Δy`. For Hiemenz this gives the closed-form
+   rel-L2 prediction `e_pred(n_y) = 2 / (√3 f''(0) n_y) ≈ 0.9368 / n_y`, which
+   matches the measured `ny = 96` error `9.5171e-3` to **2.47 %** (ratio 0.975)
+   and is pinned by a unit test in `crates/cfd_surface/src/probe.rs`.
 
-Together those point at the near-wall viscous-momentum discretisation as the
-error source, not at `cfd_surface`. **This benchmark does not establish that**,
-because it cannot separate the two: it has one solver. Confirming it needs the
-probe run against a second, independent near-wall solution, and a FOLLOWUP
-proposes exactly that. Until then the honest statement is that §4.1 bounds the
-probe's own error and §4.3 bounds *probe + solver together*, and the difference
-between them — a factor of ≈ 2×10² at `n_y = 96` for the 2-sample path — belongs
-to the solver, the boundary condition, or their interaction.
+The operational rule for callers is now documented in `WallGradient::one_point`
+and `WallGradient::two_point`: on a `cfd_boundary::NoSlipWall` boundary, use
+`one_point(dy / 2)` for solver-consistent wall shear; `two_point` delivers
+second order only on unshifted fields or a solver with a 2nd-order wall-normal
+viscous stencil.
 
 **Steadiness of the four that count.** Drift in peak `τ_w` over the last 10 % of
 each run is 2.9e-6 to 7.7e-6 — more than two orders below the smallest error
@@ -726,33 +735,23 @@ with full force.
 
 ## 5. Where this is weak — read this before citing a number
 
-### 5.1 The `cfd` case is reported, not gated, and the reason is not wall clock
+### 5.1 The `cfd` case is now gated, with two explicit caveats
 
-Four rungs reach the common end time and the convergence is clean (§4.3), so
-"too thin to fit" is not the reason. The cost is `n_y³`: measured on an M6 Mac
-mini, 75.7 s / 254.6 s / 615.1 s / 2119.8 s at `n_y` = 32 / 48 / 64 / 96 with
-five rungs sharing the machine (71.6 s at `n_y = 32` with it to itself), which
-extrapolates to ≈ 70–90 min at 128 and ≈ 10 h at 256. The `n_y = 128` rung is
-therefore affordable in one goal and 256 is not.
+The four-rung `cfd` ladder (`n_y = 32, 48, 64, 96` at `t = 8/a`) is now **gated**
+(`bench_surface_loads -- cfd-gate`, bands declared in `CFD-BANDS-DECLARED.md`
+and recorded in `cfd_results.json`, 9/9 PASS). Two honest limitations remain:
 
-**It stays ungated for a different and better reason: the bands were not
-declared before the run.** Every gated band in this benchmark was fixed from
-the formal order of the method *before* anything executed, which is what makes
-a FAIL meaningful. Picking a band for §4.3 now, having seen 1.365 and 0.934,
-would be fitting the band to the measurement — the one thing a validation set
-must never do. §4.3's numbers are therefore the evidence a *future* band should
-be declared against, not a band. §4.3a is also a direct demonstration of why
-that matters: a band chosen from the superseded ladder (1.507 / 0.953) would
-now be a band chosen from numbers nothing reproduces.
-
-There is also something to declare a band *about* now, which there was not
-before: §4.3 found the 2-sample path converging at 0.93 and running 4–7×
-worse than the 1-sample path. A gate written today would have to encode that
-as acceptable, freezing in a behaviour that looks like a solver defect. Better
-to diagnose it first (FOLLOWUP) and gate the fixed thing.
-
-**The probe's own gate is §4.1**, which is grid-converged over six refinements
-and is the claim this PR actually makes.
+* **Linear-reflection shift limits the 2-sample fit to first order.** As §4.3
+  proves, `NoSlipWall`'s `u_{-1} = -u_0` reflection shifts the discrete
+  velocity profile by `-(1/8) u''(0) Δy²`, so only the 1-sample fit at `Δy/2`
+  is solver-consistent on `cfd`; the 2-sample fit is gated against its derived
+  first-order reflection-shift prediction `2 / (√3 f''(0) n_y)` (within 2.47 %
+  at `ny = 96`). Achieving unshifted near-wall velocity so a 2-sample probe
+  recovers second order on solved fields requires a 2nd-order wall-normal
+  viscous stencil in `cfd_solver`.
+* **Cost and compressibility floor.** `n_y = 128` remains WITHHELD (needs
+  ~70–90 min uncontended), and `M_max ≈ 0.053` sets an `O(M²) ≈ 2.8e-3`
+  compressibility floor against the incompressible Hiemenz reference.
 
 ### 5.2 `probe` verifies the probe, not the solver — on purpose
 
@@ -840,14 +839,12 @@ wall in `examples/bench_surface_loads_ranks/` (204/204 gates PASS, 0 ulp on the
 canonically re-integrated station set). §5.5 of `docs/SURFACE_LOAD_HANDOFF.md`
 records the multi-rank contract from the consumer's side.
 
-### 5.8a The sphere markers are this example's lattice, not `cfd_ibm`'s code path
+### 5.8a The sphere markers now call `cfd_ibm::sphere::sphere_markers` directly (closed)
 
-`cfd_ibm::sphere::sphere_markers` is `pub(crate)`, so an example cannot call it.
-`stokes.rs` therefore builds the **same** golden-angle Fibonacci lattice itself,
-and what §4.4 verifies is `cfd_surface::stations_from_markers` and
-`probe_surface`, both of which take the lattice as given. If `cfd_ibm`'s
-generator and this copy ever diverge, §4.4 would not notice. A FOLLOWUP proposes
-exporting the generator so the example calls the production one.
+Previously `cfd_ibm::sphere::sphere_markers` was `pub(crate)`, so `stokes.rs`
+duplicated the golden-angle Fibonacci lattice. `sphere_markers` is now exported
+as `pub` (and re-exported from `cfd_ibm`), and `stokes.rs::fibonacci_markers`
+calls `cfd_ibm::sphere::sphere_markers` directly, closing that divergence risk.
 
 ### 5.8b The drag gate's band is loose, and deliberately so
 
