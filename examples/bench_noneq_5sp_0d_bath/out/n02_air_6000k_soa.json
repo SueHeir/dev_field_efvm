@@ -1,11 +1,11 @@
 {
   "case_id": "n02_air_6000k_soa",
   "family": "n02_soa_crosscheck",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "Elizabeths-Mac-Mini-2",
   "arch": "aarch64-macos",
-  "wall_s": 2.541517,
+  "wall_s": 1.962509,
   "n_cells": 16,
-  "total_steps": 294951,
+  "total_steps": 286849,
   "max_t_rel_diff": 0.0000000000000000e0,
   "max_tv_rel_diff": 0.0000000000000000e0,
   "max_rho_rel_diff": 0.0000000000000000e0
