@@ -3,7 +3,7 @@
 "host": "Elizabeths-Mac-Mini",
 "arch": "aarch64-macos",
 "n_ranks": 1,
-"wall_s": 14.944354,
+"wall_s": 32.223667,
 "vel_m_s": 3160.000000,
 "rho_r_kg_m2": 1.70000000e-3,
 "radius_m": 0.00700000,
@@ -50,6 +50,6 @@
 "bdry_elem_n_balance": 1.27878850e-4,
 "bdry_elem_o_balance": 1.27878850e-4,
 "bdry_energy_balance": 6.82024985e-5,
-"global_rho_l2": 7.671874528168908e-1,
+"global_rho_l2": 7.671874528168907e-1,
 "fallback_count": 0
 }
