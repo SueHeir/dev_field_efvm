@@ -213,8 +213,8 @@ fn compute_sphere_markers<M: StructuredMesh>(
 
 /// Append `n` equal-area surface markers for one sphere via the golden-angle
 /// spherical Fibonacci lattice (radial normal, analytic area `4πR²/N`, moving-wall
-/// velocity). Factored out so it is unit-testable independent of the ECS.
-pub(crate) fn sphere_markers(b: &SphereBody, body_id: u32, n: usize, out: &mut Vec<IbmMarker>) {
+/// velocity).
+pub fn sphere_markers(b: &SphereBody, body_id: u32, n: usize, out: &mut Vec<IbmMarker>) {
     let golden = std::f64::consts::PI * (3.0 - 5.0f64.sqrt());
     let area = 4.0 * std::f64::consts::PI * b.radius * b.radius / n as f64;
     for m in 0..n {

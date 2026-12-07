@@ -34,7 +34,7 @@ mod cutcell;
 pub use cutcell::{Body, CutCellMetrics, Sphere};
 
 pub mod sphere;
-pub use sphere::{SphereBodies, SphereBody, SphereIbmPlugin, SphereMarkerCfg};
+pub use sphere::{sphere_markers, SphereBodies, SphereBody, SphereIbmPlugin, SphereMarkerCfg};
 
 pub mod coupling;
 pub use coupling::{

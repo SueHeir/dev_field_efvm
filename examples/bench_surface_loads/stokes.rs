@@ -12,7 +12,8 @@
 //! had never been measured here.
 
 use cfd_eos::{Eos, IdealGas, Viscosity};
-use cfd_ibm::{IbmMarker, IbmMarkers};
+use cfd_ibm::sphere::{sphere_markers, SphereBody};
+use cfd_ibm::IbmMarkers;
 use cfd_state::{CfdState, PrimVar, SolidMask};
 use cfd_surface::{
     probe_surface, stations_from_markers, MeshSampler, PressureRule, ProbeConfig, SurfaceLoads,
@@ -183,30 +184,12 @@ impl StokesSphere {
     }
 }
 
-/// `n` equal-area markers on the sphere via the golden-angle spherical Fibonacci
-/// lattice — the **same** layout `cfd_ibm::sphere::sphere_markers` builds
-/// (that function is `pub(crate)`, so it cannot be called from an example; a
-/// FOLLOWUP proposes exporting it). What is under test here is
-/// `cfd_surface::stations_from_markers` and `probe_surface`, both of which take
-/// the lattice as given.
+/// `n` equal-area markers on the sphere via `cfd_ibm`'s production golden-angle
+/// spherical Fibonacci lattice generator (`cfd_ibm::sphere::sphere_markers`).
 pub fn fibonacci_markers(radius: f64, n: usize) -> IbmMarkers {
-    let golden = std::f64::consts::PI * (3.0 - 5.0f64.sqrt());
-    let area = 4.0 * std::f64::consts::PI * radius * radius / n as f64;
-    let mut out = Vec::with_capacity(n);
-    for m in 0..n {
-        let zr = 1.0 - 2.0 * (m as f64 + 0.5) / n as f64;
-        let rr = (1.0 - zr * zr).max(0.0).sqrt();
-        let phi = golden * m as f64;
-        let dir = [rr * phi.cos(), rr * phi.sin(), zr];
-        out.push(IbmMarker {
-            body_id: 0,
-            position: [radius * dir[0], radius * dir[1], radius * dir[2]],
-            normal: dir,
-            area,
-            wall_velocity: [0.0; 3],
-        });
-    }
-    IbmMarkers { markers: out }
+    let mut markers = Vec::with_capacity(n);
+    sphere_markers(&SphereBody::fixed([0.0; 3], radius), 0, n, &mut markers);
+    IbmMarkers { markers }
 }
 
 fn stations(radius: f64, n: usize, t_wall: Option<f64>) -> WallStations {

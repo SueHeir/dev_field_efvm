@@ -293,10 +293,13 @@ struct CfdRow {
     /// Peak Mach number in the final field (the compressibility the
     /// incompressible reference is being asked to tolerate).
     mach_max: f64,
+    /// 1-sample `τ_w` error against a **wrong** Hiemenz constant (`f''(0) = 1.0`)
+    /// — the negative control.
+    tau_err1_wrong_fpp0: f64,
 }
 
 /// Run the viscous Hiemenz case at `ny × ny` to `n_tau / a` seconds and probe it.
-fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
+fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64, diag: bool) -> CfdRow {
     let c = case();
     let l = domain();
     let eos = IdealGas::air();
@@ -413,6 +416,7 @@ fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
     let stations = stations_from_boundary(&*mesh, BoundarySide::YLo);
     let xs: Vec<f64> = stations.stations.iter().map(|s| s.position[0]).collect();
     let tau_exact: Vec<f64> = xs.iter().map(|&x| c.tau_wall(x, &hh)).collect();
+    let tau_wrong: Vec<f64> = xs.iter().map(|&x| c.tau_wall(x, &hh) / hh.fpp0 * 1.0).collect();
     let p_exact: Vec<f64> = xs.iter().map(|&x| c.p_wall(x)).collect();
 
     let o1 = cell_centre_offsets(&*mesh, 1, false, 1);
@@ -424,6 +428,45 @@ fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
     let t1: Vec<f64> = l1.loads.iter().map(|l| l.shear[0]).collect();
     let t2: Vec<f64> = l2.loads.iter().map(|l| l.shear[0]).collect();
     let pw: Vec<f64> = l2.loads.iter().map(|l| l.pressure).collect();
+
+    if diag {
+        let im = ny / 2;
+        let dy = l / ny as f64;
+        let x_mid = mesh.cell_centroid(mesh.idx(im, 0, 0))[0];
+        // Exact Hiemenz: u(x,y) = a x f'(y/delta), f'''(0) = -1 => u''(0) = -a x / delta^2.
+        let upp0 = -c.a * x_mid / (c.delta() * c.delta());
+        let shift_pred = -0.125 * upp0 * dy * dy;
+        let tau_ex_mid = c.tau_wall(x_mid, &hh);
+        let tau_2pt_err_pred = -(1.0 / 3.0) * c.mu * upp0 * dy;
+        println!("  [diag] mid-x column i={im}, x={x_mid:.4e} m, dy={dy:.4e} m");
+        println!("  [diag] u''(0) = {upp0:.4e} 1/(m.s), predicted shift -1/8 u''(0) dy^2 = {shift_pred:.6e} m/s");
+        println!("  [diag]   j      y/dy        u_num          u_exact        u_num-u_ex     ratio_to_shift");
+        for j in 0..5.min(ny) {
+            let cell = mesh.idx(im, j, 0);
+            let pt = mesh.cell_centroid(cell);
+            let u_num = state.u[cell].rho_u / state.u[cell].rho;
+            let u_ex = c.prim(pt[0], pt[1], &hh)[1];
+            let du = u_num - u_ex;
+            println!(
+                "  [diag]  {:>2}  {:>8.2}  {:>14.6e}  {:>14.6e}  {:>+14.6e}  {:>10.4}",
+                j,
+                pt[1] / dy,
+                u_num,
+                u_ex,
+                du,
+                du / shift_pred
+            );
+        }
+        println!(
+            "  [diag] tau_w(x_mid): exact={tau_ex_mid:.6e}, 1pt={:.6e} (err={:+.4e}), 2pt={:.6e} (err={:+.4e}, pred={:+.4e}, ratio={:.4})",
+            t1[im],
+            t1[im] - tau_ex_mid,
+            t2[im],
+            t2[im] - tau_ex_mid,
+            tau_2pt_err_pred,
+            (t2[im] - tau_ex_mid) / tau_2pt_err_pred
+        );
+    }
 
     // Peak Mach in the interior.
     let [nix, njx, nkx] = mesh.dims();
@@ -449,6 +492,7 @@ fn run_cfd_case(h: &Hiemenz, ny: usize, n_tau: f64, max_secs: f64) -> CfdRow {
         tau_drift,
         wall_secs: t0.elapsed().as_secs_f64(),
         mach_max,
+        tau_err1_wrong_fpp0: rel_l2(&t1, &tau_wrong),
     }
 }
 
@@ -616,6 +660,75 @@ const EROSION_ORDER_MIN: f64 = 1.80;
 const EROSION_TOL: f64 = 1.0e-5;
 /// `erosion`: the Roberts↔DIGGEM identity is algebraic, so this is round-off.
 const EROSION_IDENTITY_TOL: f64 = 1.0e-12;
+
+// ── Declared CFD ladder bands (see CFD-BANDS-DECLARED.md) ───────────────────
+const CFD_GATED_NYS: [usize; 4] = [32, 48, 64, 96];
+const CFD_MIN_T_FINAL: f64 = 7.9;
+const CFD_ORDER_1PT_MIN: f64 = 1.00;
+const CFD_FINEST_TAU_1PT_TOL: f64 = 5.0e-3;
+const CFD_ORDER_2PT_MIN: f64 = 0.85;
+const CFD_2PT_SHIFT_REL_TOL: f64 = 0.10;
+const CFD_FINEST_P_TOL: f64 = 5.0e-5;
+const CFD_DRIFT_MAX: f64 = 1.0e-4;
+const CFD_MACH_MAX: f64 = 0.06;
+const CFD_NEGATIVE_MIN: f64 = 0.05;
+
+/// Parsed row from `out/cfd_ny<N>.csv`, used by `cfd-gate`.
+struct ParsedCfdCsv {
+    ny: usize,
+    steps: u64,
+    t_final: f64,
+    tau_err1: f64,
+    tau_err2: f64,
+    p_err: f64,
+    tau_drift: f64,
+    wall_secs: f64,
+    mach_max: f64,
+    tau_err1_wrong_fpp0: f64,
+    host: String,
+    target: String,
+}
+
+fn parse_cfd_csv(path: &str) -> Result<ParsedCfdCsv, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("read {path}: {e}"))?;
+    let mut lines = text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#'));
+    let header: Vec<&str> = lines
+        .next()
+        .ok_or_else(|| format!("{path}: empty file"))?
+        .split(',')
+        .collect();
+    let row: Vec<&str> = lines
+        .next()
+        .ok_or_else(|| format!("{path}: missing data row"))?
+        .split(',')
+        .collect();
+    let get = |name: &str| -> Result<&str, String> {
+        let idx = header
+            .iter()
+            .position(|&h| h == name)
+            .ok_or_else(|| format!("{path}: missing column {name}"))?;
+        row.get(idx)
+            .copied()
+            .ok_or_else(|| format!("{path}: missing value for {name}"))
+    };
+    let parse_f = |name: &str| -> Result<f64, String> {
+        get(name)?.parse::<f64>().map_err(|e| format!("{path}: bad {name}: {e}"))
+    };
+    Ok(ParsedCfdCsv {
+        ny: get("ny")?.parse::<usize>().map_err(|e| format!("{path}: bad ny: {e}"))?,
+        steps: get("steps")?.parse::<u64>().map_err(|e| format!("{path}: bad steps: {e}"))?,
+        t_final: parse_f("t_final_over_tau")?,
+        tau_err1: parse_f("tau_err_1pt")?,
+        tau_err2: parse_f("tau_err_2pt")?,
+        p_err: parse_f("p_err")?,
+        tau_drift: parse_f("tau_drift")?,
+        wall_secs: parse_f("wall_secs")?,
+        mach_max: parse_f("mach_max")?,
+        tau_err1_wrong_fpp0: parse_f("tau_err_1pt_wrong_fpp0")?,
+        host: get("host")?.to_string(),
+        target: get("target")?.to_string(),
+    })
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -811,15 +924,17 @@ fn main() {
         let ny = flag("--ny").map(|v| v as usize).unwrap_or(64);
         let n_tau = flag("--taus").unwrap_or(8.0);
         let max_secs = flag("--max-secs").unwrap_or(900.0);
+        let diag = args.iter().any(|a| a == "--diag");
         println!("\n[cfd] viscous Hiemenz, ny = {ny}, to t = {n_tau}/a, cap {max_secs:.0}s");
-        let r = run_cfd_case(&h, ny, n_tau, max_secs);
+        let r = run_cfd_case(&h, ny, n_tau, max_secs, diag);
         println!(
             "  steps = {}, t_final = {:.2}/a, wall = {:.1}s, Mach_max = {:.4}",
             r.steps, r.t_final, r.wall_secs, r.mach_max
         );
         println!("  tau_w rel-L2: 1-sample = {:.4e}, 2-sample = {:.4e}", r.tau_err1, r.tau_err2);
-        println!("  p_w   rel-L2: {:.4e}", r.p_err);
+        println!("  p_w   rel-L2: {:.4e} (nearest-sample)", r.p_err);
         println!("  peak-tau drift over the last 10% of the run = {:.3e}", r.tau_drift);
+        println!("  NEGATIVE CONTROL (1-sample vs f''(0)=1.0) = {:.3e}", r.tau_err1_wrong_fpp0);
         // `wall_secs` is a timing number, and a timing number without its host is
         // not a number: these runs go to the Mac minis (aarch64-apple-darwin) while
         // the gated cases run on elizabeth-hpc (x86_64-unknown-linux-gnu), and the
@@ -830,17 +945,117 @@ fn main() {
         let os = std::env::consts::OS;
         println!("  host = {host}, target = {arch}-{os}");
         let line = format!(
-            "{},{},{:.6},{:.10e},{:.10e},{:.10e},{:.10e},{:.3},{:.6},{},{}-{}\n",
+            "{},{},{:.6},{:.10e},{:.10e},{:.10e},{:.10e},{:.3},{:.6},{:.10e},{},{}-{}\n",
             r.ny, r.steps, r.t_final, r.tau_err1, r.tau_err2, r.p_err, r.tau_drift, r.wall_secs,
-            r.mach_max, host, arch, os
+            r.mach_max, r.tau_err1_wrong_fpp0, host, arch, os
         );
         let path = format!("{outdir}/cfd_ny{}.csv", r.ny);
         std::fs::write(
             &path,
-            format!("ny,steps,t_final_over_tau,tau_err_1pt,tau_err_2pt,p_err,tau_drift,wall_secs,mach_max,host,target\n{line}"),
+            format!("ny,steps,t_final_over_tau,tau_err_1pt,tau_err_2pt,p_err,tau_drift,wall_secs,mach_max,tau_err_1pt_wrong_fpp0,host,target\n{line}"),
         )
         .expect("write cfd csv");
         println!("  wrote {path}");
+    }
+
+    // ── cfd-gate ─────────────────────────────────────────────────────────────
+    if matches!(mode, "cfd-gate") {
+        println!("\n[cfd-gate] evaluating committed CFD ladder against CFD-BANDS-DECLARED.md");
+        let mut rows = Vec::with_capacity(CFD_GATED_NYS.len());
+        for &ny in &CFD_GATED_NYS {
+            let path = format!("{outdir}/cfd_ny{ny}.csv");
+            let r = parse_cfd_csv(&path).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(r.ny, ny, "{path}: expected ny={ny}, got {}", r.ny);
+            rows.push(r);
+        }
+        println!(
+            "  {:>4}  {:>11}  {:>11}  {:>11}  {:>10}  {:>8}  {:>7}  {:>8}  {:>10}",
+            "ny", "tau 1-pt", "tau 2-pt", "p nearest", "drift", "t_final", "M_max", "steps", "host"
+        );
+        for r in &rows {
+            println!(
+                "  {:>4}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>10.3e}  {:>7.2}/a  {:>7.4}  {:>8}  {}",
+                r.ny, r.tau_err1, r.tau_err2, r.p_err, r.tau_drift, r.t_final, r.mach_max, r.steps, r.host
+            );
+        }
+        let ns: Vec<usize> = rows.iter().map(|r| r.ny).collect();
+        let e1: Vec<f64> = rows.iter().map(|r| r.tau_err1).collect();
+        let e2: Vec<f64> = rows.iter().map(|r| r.tau_err2).collect();
+        let ep: Vec<f64> = rows.iter().map(|r| r.p_err).collect();
+        let order_1pt = observed_order(&ns, &e1);
+        let order_2pt = observed_order(&ns, &e2);
+        let order_p = observed_order(&ns, &ep);
+        let fine = rows.last().expect("cfd ladder non-empty");
+        let e2_pred_fine = 2.0 / (3.0f64.sqrt() * h.fpp0 * fine.ny as f64);
+        let shift_rel = (fine.tau_err2 / e2_pred_fine - 1.0).abs();
+        let max_drift = rows.iter().map(|r| r.tau_drift).fold(0.0f64, f64::max);
+        let max_mach = rows.iter().map(|r| r.mach_max).fold(0.0f64, f64::max);
+        let min_t_final = rows.iter().map(|r| r.t_final).fold(f64::INFINITY, f64::min);
+        let neg = fine.tau_err1_wrong_fpp0;
+
+        let ok_t = min_t_final >= CFD_MIN_T_FINAL;
+        let ok_o1 = order_1pt >= CFD_ORDER_1PT_MIN;
+        let ok_f1 = fine.tau_err1 < CFD_FINEST_TAU_1PT_TOL;
+        let ok_o2 = order_2pt >= CFD_ORDER_2PT_MIN;
+        let ok_sh = shift_rel < CFD_2PT_SHIFT_REL_TOL;
+        let ok_p = fine.p_err < CFD_FINEST_P_TOL;
+        let ok_dr = max_drift < CFD_DRIFT_MAX;
+        let ok_m = max_mach < CFD_MACH_MAX;
+        let ok_neg = neg > CFD_NEGATIVE_MIN;
+        let cfd_pass = ok_t && ok_o1 && ok_f1 && ok_o2 && ok_sh && ok_p && ok_dr && ok_m && ok_neg;
+        pass &= cfd_pass;
+
+        println!("  min t_final/tau                       = {min_t_final:.3}    (band >= {CFD_MIN_T_FINAL:.2})  {}", verdict(ok_t));
+        println!("  observed order, 1-sample tau_w        = {order_1pt:.3}    (band >= {CFD_ORDER_1PT_MIN:.2})  {}", verdict(ok_o1));
+        println!("  finest (ny={}) 1-sample tau_w err     = {:.3e}  (band < {CFD_FINEST_TAU_1PT_TOL:.1e})  {}", fine.ny, fine.tau_err1, verdict(ok_f1));
+        println!("  observed order, 2-sample tau_w        = {order_2pt:.3}    (band >= {CFD_ORDER_2PT_MIN:.2})  {}", verdict(ok_o2));
+        println!("  2-sample vs reflection-shift formula  = {shift_rel:.3e}  (pred {e2_pred_fine:.3e}, band < {CFD_2PT_SHIFT_REL_TOL:.1e})  {}", verdict(ok_sh));
+        println!("  finest (ny={}) nearest p_w err        = {:.3e}  (band < {CFD_FINEST_P_TOL:.1e})  {}", fine.ny, fine.p_err, verdict(ok_p));
+        println!("  max peak-tau drift (last 10%)         = {max_drift:.3e}  (band < {CFD_DRIFT_MAX:.1e})  {}", verdict(ok_dr));
+        println!("  max interior Mach                     = {max_mach:.4}   (band < {CFD_MACH_MAX:.2})  {}", verdict(ok_m));
+        println!("  NEGATIVE CONTROL (1-pt vs f''(0)=1.0) = {neg:.3e}  (band > {CFD_NEGATIVE_MIN:.2})  {}", verdict(ok_neg));
+        println!("  observed order, p_w nearest           = {order_p:.3}    (reported, no band)");
+
+        let json = format!(
+            "{{\n  \"case\": \"Hiemenz plane stagnation-point flow, viscous solver (HLLC + MUSCL-MC + RK3 + NoSlipWall) + cfd_surface probe\",\n  \"ny\": {},\n  \"steps\": [{}],\n  \"t_final_over_tau\": {},\n  \"tau_err_1pt\": {},\n  \"tau_err_2pt\": {},\n  \"p_err_nearest\": {},\n  \"tau_drift\": {},\n  \"wall_secs\": {},\n  \"mach_max\": {},\n  \"hosts\": [{}],\n  \"targets\": [{}],\n  \"min_t_final_over_tau\": {},\n  \"min_t_final_over_tau_band\": {},\n  \"order_tau_1pt\": {},\n  \"order_tau_1pt_band\": {},\n  \"finest_ny\": {},\n  \"finest_tau_err_1pt\": {},\n  \"finest_tau_err_1pt_band\": {},\n  \"order_tau_2pt\": {},\n  \"order_tau_2pt_band\": {},\n  \"finest_tau_err_2pt\": {},\n  \"finest_tau_err_2pt_predicted\": {},\n  \"finest_tau_2pt_shift_rel\": {},\n  \"finest_tau_2pt_shift_rel_band\": {},\n  \"finest_p_err\": {},\n  \"finest_p_err_band\": {},\n  \"order_p_nearest\": {},\n  \"max_tau_drift\": {},\n  \"max_tau_drift_band\": {},\n  \"max_mach\": {},\n  \"max_mach_band\": {},\n  \"negative_control\": {},\n  \"negative_control_band\": {},\n  \"pass\": {}\n}}\n",
+            json_list_usize(&ns),
+            rows.iter().map(|r| r.steps.to_string()).collect::<Vec<_>>().join(", "),
+            json_list_f64(&rows.iter().map(|r| r.t_final).collect::<Vec<_>>()),
+            json_list_f64(&e1),
+            json_list_f64(&e2),
+            json_list_f64(&ep),
+            json_list_f64(&rows.iter().map(|r| r.tau_drift).collect::<Vec<_>>()),
+            json_list_f64(&rows.iter().map(|r| r.wall_secs).collect::<Vec<_>>()),
+            json_list_f64(&rows.iter().map(|r| r.mach_max).collect::<Vec<_>>()),
+            rows.iter().map(|r| format!("\"{}\"", r.host)).collect::<Vec<_>>().join(", "),
+            rows.iter().map(|r| format!("\"{}\"", r.target)).collect::<Vec<_>>().join(", "),
+            json_f64(min_t_final),
+            json_f64(CFD_MIN_T_FINAL),
+            json_f64(order_1pt),
+            json_f64(CFD_ORDER_1PT_MIN),
+            fine.ny,
+            json_f64(fine.tau_err1),
+            json_f64(CFD_FINEST_TAU_1PT_TOL),
+            json_f64(order_2pt),
+            json_f64(CFD_ORDER_2PT_MIN),
+            json_f64(fine.tau_err2),
+            json_f64(e2_pred_fine),
+            json_f64(shift_rel),
+            json_f64(CFD_2PT_SHIFT_REL_TOL),
+            json_f64(fine.p_err),
+            json_f64(CFD_FINEST_P_TOL),
+            json_f64(order_p),
+            json_f64(max_drift),
+            json_f64(CFD_DRIFT_MAX),
+            json_f64(max_mach),
+            json_f64(CFD_MACH_MAX),
+            json_f64(neg),
+            json_f64(CFD_NEGATIVE_MIN),
+            cfd_pass
+        );
+        let rpath = "examples/bench_surface_loads/cfd_results.json";
+        std::fs::write(rpath, json).expect("write cfd_results.json");
+        println!("\nwrote {rpath}");
     }
 
     // ── erosion ──────────────────────────────────────────────────────────────

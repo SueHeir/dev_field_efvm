@@ -40,7 +40,7 @@ BIN = "bench_surface_loads"
 # so 128 is the last rung that fits a single goal's budget and 256 is out of
 # reach here. Each case writes its CSV the moment it finishes, so a cap can only
 # cost the case that hit it.
-CFD_NYS = [32, 48, 64, 96, 128]
+CFD_NYS = [32, 48, 64, 96]
 # 2026-12-05, second pass: the ny = 128 cap was raised from 2700 s to 5400 s
 # because 2700 s cut that rung off at t = 3.82/a of its 8/a target, which made
 # its errors incomparable to the other four and WITHHELD it from every fit. The
@@ -334,9 +334,9 @@ def plot():
         part = [r for r in cfd if float(r["t_final_over_tau"]) < 7.9]
         ny = [int(r["ny"]) for r in done]
         fig, ax = plt.subplots(figsize=(6.6, 4.4))
-        for key, lab, mk, col in [("tau_err_1pt", "1 sample", "o", "C0"),
-                                  ("tau_err_2pt", "2 samples", "s", "C1"),
-                                  ("p_err", "$p_w$ (extrapolated)", "^", "C2")]:
+        for key, lab, mk, col in [("tau_err_1pt", "1 sample (solver-consistent)", "o", "C0"),
+                                  ("tau_err_2pt", "2 samples (linear-reflection shift)", "s", "C1"),
+                                  ("p_err", "$p_w$ (nearest)", "^", "C2")]:
             ax.loglog(ny, [float(r[key]) for r in done], mk + "-", color=col, label=lab)
             if part:
                 ax.loglog([int(r["ny"]) for r in part],
@@ -365,7 +365,7 @@ def plot():
         print(f"cfd ladder, fitted over ny = {ny} (t >= 7.9/a):")
         for key, lab in [("tau_err_1pt", "tau_w, 1 sample"),
                          ("tau_err_2pt", "tau_w, 2 samples"),
-                         ("p_err", "p_w (extrapolated)")]:
+                         ("p_err", "p_w (nearest)")]:
             q = fit_order(ny, [float(r[key]) for r in done])
             print(f"  observed order, {lab:<22} = {q:.3f}")
         if part:
