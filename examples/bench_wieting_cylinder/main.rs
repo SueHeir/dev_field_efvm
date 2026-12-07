@@ -63,6 +63,11 @@ const Y_HALF_R: f64 = 2.5;
 
 struct Args {
     cells_per_radius: usize,
+    stretched_re_cell: Option<f64>,
+    stretch_ratio: f64,
+    dx_max_r: f64,
+    dy_min_r: f64,
+    dy_max_r: f64,
     scheme: String,
     wall: String,
     cfl: f64,
@@ -78,6 +83,11 @@ struct Args {
 
 fn parse_args() -> Args {
     let mut cells_per_radius = 20usize;
+    let mut stretched_re_cell: Option<f64> = None;
+    let mut stretch_ratio = 1.10f64;
+    let mut dx_max_r = 40.0f64;
+    let mut dy_min_r = 80.0f64;
+    let mut dy_max_r = 20.0f64;
     let mut scheme = "ausm_fo".to_string();
     let mut wall = "isothermal".to_string();
     let mut cfl = 0.4f64;
@@ -97,6 +107,26 @@ fn parse_args() -> Args {
             "--cells-per-radius" => {
                 i += 1;
                 cells_per_radius = argv[i].parse().expect("bad --cells-per-radius");
+            }
+            "--stretched-re-cell" => {
+                i += 1;
+                stretched_re_cell = Some(argv[i].parse().expect("bad --stretched-re-cell"));
+            }
+            "--stretch-ratio" => {
+                i += 1;
+                stretch_ratio = argv[i].parse().expect("bad --stretch-ratio");
+            }
+            "--dx-max-r" => {
+                i += 1;
+                dx_max_r = argv[i].parse().expect("bad --dx-max-r");
+            }
+            "--dy-min-r" => {
+                i += 1;
+                dy_min_r = argv[i].parse().expect("bad --dy-min-r");
+            }
+            "--dy-max-r" => {
+                i += 1;
+                dy_max_r = argv[i].parse().expect("bad --dy-max-r");
             }
             "--scheme" => {
                 i += 1;
@@ -149,6 +179,11 @@ fn parse_args() -> Args {
 
     Args {
         cells_per_radius,
+        stretched_re_cell,
+        stretch_ratio,
+        dx_max_r,
+        dy_min_r,
+        dy_max_r,
         scheme,
         wall,
         cfl,
@@ -163,13 +198,112 @@ fn parse_args() -> Args {
     }
 }
 
+/// Build strictly monotonic edges from `start` toward `end` with first cell
+/// width `d_min`, growing geometrically by `ratio` up to `d_max`, and filling
+/// the remainder with uniform cells of width `~d_max` so `end` is hit exactly.
+fn build_half_edges(start: f64, end: f64, d_min: f64, d_max: f64, ratio: f64) -> Vec<f64> {
+    assert!(d_min > 0.0 && d_max >= d_min && ratio > 1.0);
+    let span = (end - start).abs();
+    let sign = (end - start).signum();
+    let mut widths = Vec::new();
+    let mut acc = 0.0f64;
+    let mut w = d_min;
+    while w < d_max && acc + w < 0.85 * span {
+        widths.push(w);
+        acc += w;
+        w = (w * ratio).min(d_max);
+    }
+    let rem = (span - acc).max(0.0);
+    let n_tail = ((rem / d_max).round() as usize).max(1);
+    let w_tail = rem / n_tail as f64;
+    for _ in 0..n_tail {
+        widths.push(w_tail);
+    }
+    let mut edges = Vec::with_capacity(widths.len() + 1);
+    let mut pos = start;
+    edges.push(pos);
+    for wi in widths {
+        pos += sign * wi;
+        edges.push(pos);
+    }
+    *edges.last_mut().unwrap() = end;
+    edges
+}
+
+/// Build wall-clustered `x_edges` over `[x_lo, x_hi]` with an exact face at
+/// `x_focus = -R` and minimum cell width `d_min` on both sides of `x_focus`.
+fn build_stretched_x_edges(
+    x_lo: f64,
+    x_hi: f64,
+    x_focus: f64,
+    d_min: f64,
+    d_max: f64,
+    ratio: f64,
+) -> Vec<f64> {
+    let mut left = build_half_edges(x_focus, x_lo, d_min, d_max, ratio);
+    left.reverse();
+    let right = build_half_edges(x_focus, x_hi, d_min, d_max, ratio);
+    left.extend_from_slice(&right[1..]);
+    left[0] = x_lo;
+    *left.last_mut().unwrap() = x_hi;
+    left
+}
+
+/// Build symmetric `y_edges` over `[-y_half, +y_half]` with an exact face at
+/// `y = 0` and minimum cell width `d_min` near the stagnation streamline.
+fn build_stretched_y_edges(y_half: f64, d_min: f64, d_max: f64, ratio: f64) -> Vec<f64> {
+    let pos = build_half_edges(0.0, y_half, d_min, d_max, ratio);
+    let mut edges: Vec<f64> = pos.iter().skip(1).rev().map(|&y| -y).collect();
+    edges.extend_from_slice(&pos);
+    edges[0] = -y_half;
+    *edges.last_mut().unwrap() = y_half;
+    edges
+}
+
+/// Local directional cell width along `normal` at `surface_pt`, reducing to
+/// exact `dx` at every angle on a uniform grid.
+fn local_normal_spacing(mesh: &UniformMesh, surface_pt: Vec3, normal: Vec3) -> f64 {
+    let ng = mesh.n_ghost();
+    let [ni, nj, _] = mesh.dims();
+    let (dx_loc, dy_loc) = if let Some((lo, _)) = mesh.locate(surface_pt) {
+        let i_int = lo[0].saturating_sub(ng).min(ni.saturating_sub(1));
+        let j_int = lo[1].saturating_sub(ng).min(nj.saturating_sub(1));
+        (mesh.spacing(0, i_int), mesh.spacing(1, j_int))
+    } else {
+        (mesh.spacing(0, 0), mesh.spacing(1, 0))
+    };
+    ((normal[0] * dx_loc).powi(2) + (normal[1] * dy_loc).powi(2)).sqrt()
+}
+
+/// Sample surface pressure [Pa], heat flux into solid [W/m^2], and fluid sample
+/// temperature [K] at circumferential angle `theta_deg` (0 = stagnation point
+/// `(-R, 0)`, +theta = upper `+y` side, -theta = lower `-y` side, matching
+/// Wieting 1987 Fig. 10 & Appendix E) using `cfd_ibm::surface_sampler`.
+///
+/// `offset_cells` is the wall-normal probe offset in units of the local
+/// directional cell spacing `h_local(theta)` (1.5 on both uniform and stretched
+/// grids, matching `1.5 * dx` verbatim on uniform meshes).
+fn sample_surface_at_angle(
+    base_ctx: &SurfaceSamplerContext<'_, UniformMesh>,
+    cyl: &Cylinder,
+    theta_deg: f64,
+    offset_cells: f64,
+) -> Option<(f64, f64, f64)> {
+    let th = theta_deg.to_radians();
+    let nx = -th.cos();
+    let ny = th.sin();
+    let surf_pt = [cyl.center_xy[0] + cyl.radius * nx, cyl.center_xy[1] + cyl.radius * ny, 0.0];
+    let h_loc = local_normal_spacing(base_ctx.mesh, surf_pt, [nx, ny, 0.0]);
+    let local_ctx = SurfaceSamplerContext { sample_offset: offset_cells * h_loc, ..*base_ctx };
+    sample_cylinder_surface_at_angle(&local_ctx, cyl, 0.0, th, T_WALL)
+        .map(|s| (s.pressure, s.heat_flux, s.temperature))
+}
 /// Measure bow-shock standoff distance `Delta / R` along the two cell rows
 /// straddling the stagnation line `y = 0` via peak density gradient `|drho/dx|`.
 fn measure_standoff_over_r(
     mesh: &UniformMesh,
     state: &CfdState,
     mask: &SolidMask,
-    dx: f64,
 ) -> f64 {
     let [ni, nj, _nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -187,7 +321,8 @@ fn measure_standoff_over_r(
             continue;
         }
         let x = mesh.cell_centroid(c_lo)[0];
-        if x >= -CYL_RADIUS - 0.5 * dx {
+        let dx_i = mesh.spacing(0, i);
+        if x >= -CYL_RADIUS - 0.5 * dx_i {
             continue;
         }
         let c_lo_p = mesh.idx_raw(ir + 1, j_lo + ng, kr);
@@ -197,9 +332,11 @@ fn measure_standoff_over_r(
         if mask.solid[c_lo_p] || mask.solid[c_hi_p] {
             continue;
         }
+        let x_p = mesh.cell_centroid(c_lo_p)[0];
+        let x_m = mesh.cell_centroid(c_lo_m)[0];
         let rho_p = 0.5 * (state.u[c_lo_p].rho + state.u[c_hi_p].rho);
         let rho_m = 0.5 * (state.u[c_lo_m].rho + state.u[c_hi_m].rho);
-        let grad = (rho_p - rho_m).abs() / (2.0 * dx);
+        let grad = (rho_p - rho_m).abs() / (x_p - x_m);
         if grad > best_grad {
             best_grad = grad;
             best_x = x;
@@ -252,30 +389,77 @@ fn ghost_clamp_fraction(
 
 fn main() {
     let args = parse_args();
-    let r_cells = args.cells_per_radius;
-    let dx = CYL_RADIUS / r_cells as f64;
-    let nx = ((X_HI_R - X_LO_R) * r_cells as f64).round() as usize;
-    let ny = (2.0 * Y_HALF_R * r_cells as f64).round() as usize;
-    assert!(ny.is_multiple_of(2), "ny must be even, got {ny}");
-
-    let mesh_cfg = UniformMeshConfig {
-        nx,
-        ny,
-        nz: 1,
-        ng: 2,
-        bounds_lo: [X_LO_R * CYL_RADIUS, -Y_HALF_R * CYL_RADIUS, -0.5 * dx],
-        bounds_hi: [X_HI_R * CYL_RADIUS, Y_HALF_R * CYL_RADIUS, 0.5 * dx],
-        x_edges: None,
-        y_edges: None,
-        z_edges: None,
-    };
-
     let gas = IdealGas::air();
     let visc = Viscosity::Sutherland;
     let pr = Prandtl::AIR;
     let rho_inf = P_INF / (gas.r_gas * T_INF);
     let a_inf = (gas.gamma * gas.r_gas * T_INF).sqrt();
     let u_inf = MACH_INF * a_inf;
+    let mu_inf = visc.mu(T_INF);
+    let mu_w = visc.mu(T_WALL);
+    let re_inf = rho_inf * u_inf / mu_inf;
+    let delta_stag = CYL_RADIUS / (re_inf * CYL_RADIUS).sqrt();
+
+    let (mesh_cfg, mesh_type, r_cells_eff, dx_stag, dx_max, dy_min, dy_max) =
+        if let Some(target_re_cell) = args.stretched_re_cell {
+            let d_min_x = target_re_cell * mu_w / (rho_inf * u_inf);
+            let d_max_x = CYL_RADIUS / args.dx_max_r;
+            let d_min_y = CYL_RADIUS / args.dy_min_r;
+            let d_max_y = CYL_RADIUS / args.dy_max_r;
+            let x_edges = build_stretched_x_edges(
+                X_LO_R * CYL_RADIUS,
+                X_HI_R * CYL_RADIUS,
+                -CYL_RADIUS,
+                d_min_x,
+                d_max_x,
+                args.stretch_ratio,
+            );
+            let y_edges = build_stretched_y_edges(
+                Y_HALF_R * CYL_RADIUS,
+                d_min_y,
+                d_max_y,
+                1.05,
+            );
+            let nx = x_edges.len() - 1;
+            let ny = y_edges.len() - 1;
+            assert!(ny.is_multiple_of(2), "ny must be even, got {ny}");
+            let dz = d_max_x;
+            let cfg = UniformMeshConfig {
+                nx,
+                ny,
+                nz: 1,
+                ng: 2,
+                bounds_lo: [X_LO_R * CYL_RADIUS, -Y_HALF_R * CYL_RADIUS, -0.5 * dz],
+                bounds_hi: [X_HI_R * CYL_RADIUS, Y_HALF_R * CYL_RADIUS, 0.5 * dz],
+                x_edges: Some(x_edges),
+                y_edges: Some(y_edges),
+                z_edges: None,
+            };
+            let r_eff = (CYL_RADIUS / d_min_x).round() as usize;
+            (cfg, "stretched", r_eff, d_min_x, d_max_x, d_min_y, d_max_y)
+        } else {
+            let r_cells = args.cells_per_radius;
+            let dx = CYL_RADIUS / r_cells as f64;
+            let nx = ((X_HI_R - X_LO_R) * r_cells as f64).round() as usize;
+            let ny = (2.0 * Y_HALF_R * r_cells as f64).round() as usize;
+            assert!(ny.is_multiple_of(2), "ny must be even, got {ny}");
+            let cfg = UniformMeshConfig {
+                nx,
+                ny,
+                nz: 1,
+                ng: 2,
+                bounds_lo: [X_LO_R * CYL_RADIUS, -Y_HALF_R * CYL_RADIUS, -0.5 * dx],
+                bounds_hi: [X_HI_R * CYL_RADIUS, Y_HALF_R * CYL_RADIUS, 0.5 * dx],
+                x_edges: None,
+                y_edges: None,
+                z_edges: None,
+            };
+            (cfg, "uniform", r_cells, dx, dx, dx, dx)
+        };
+    let nx = mesh_cfg.nx;
+    let ny = mesh_cfg.ny;
+    let dx = dx_stag;
+
     let freestream = gas.prim_to_cons(&PrimVar::new(rho_inf, u_inf, 0.0, 0.0, P_INF, T_INF));
     let init = move |_x: Vec3| freestream;
 
@@ -342,20 +526,15 @@ fn main() {
     let arch = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
     let t_ft = (X_HI_R - X_LO_R) * CYL_RADIUS / u_inf;
     let sample_offset = 1.5 * dx;
-
-    let mu_inf = visc.mu(T_INF);
-    let mu_w = visc.mu(T_WALL);
-    let re_inf = rho_inf * u_inf / mu_inf;
-    let re_cell = rho_inf * u_inf * dx / mu_w;
-    let delta_stag = CYL_RADIUS / (re_inf * CYL_RADIUS).sqrt();
+    let re_cell = rho_inf * u_inf * dx_stag / mu_w;
 
     println!(
-        "# bench_wieting_cylinder tag={} scheme={} R/dx={} ({}x{}) host={} arch={}",
-        args.tag, args.scheme, r_cells, nx, ny, host, arch
+        "# bench_wieting_cylinder tag={} mesh={} scheme={} R/dx_stag={} ({}x{}) host={} arch={}",
+        args.tag, mesh_type, args.scheme, r_cells_eff, nx, ny, host, arch
     );
     println!(
-        "# M_inf={:.3} P_inf={:.2} Pa T_inf={:.2} K T_w={:.2} K Re_cell={:.1} dx/delta_stag={:.2}",
-        MACH_INF, P_INF, T_INF, T_WALL, re_cell, dx / delta_stag
+        "# M_inf={:.3} P_inf={:.2} Pa T_inf={:.2} K T_w={:.2} K Re_cell={:.2} dx_stag/delta_stag={:.3} AR_stag={:.1}",
+        MACH_INF, P_INF, T_INF, T_WALL, re_cell, dx_stag / delta_stag, dy_min / dx_stag
     );
 
     let t0 = Instant::now();
@@ -396,10 +575,8 @@ fn main() {
                 sample_offset,
             };
             let (p0, q0, t_s0) =
-                sample_cylinder_surface_at_angle(&sampler_ctx, &cyl, 0.0, 0.0, T_WALL)
-                    .map_or((f64::NAN, f64::NAN, f64::NAN), |s| {
-                        (s.pressure, s.heat_flux, s.temperature)
-                    });
+                sample_surface_at_angle(&sampler_ctx, &cyl, 0.0, 1.5)
+                    .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
             p0_hist.push(p0);
             q0_hist.push(q0);
 
@@ -464,27 +641,21 @@ fn main() {
     for deg_i in -100..=100 {
         let th = deg_i as f64;
         let (p, q, ts) =
-            sample_cylinder_surface_at_angle(&sampler_ctx, &cyl, 0.0, th.to_radians(), T_WALL)
-                .map_or((f64::NAN, f64::NAN, f64::NAN), |s| {
-                    (s.pressure, s.heat_flux, s.temperature)
-                });
+            sample_surface_at_angle(&sampler_ctx, &cyl, th, 1.5)
+                .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
         profile.push((th, p, q, ts));
     }
 
     let (p0, q0, t_s0) =
-        sample_cylinder_surface_at_angle(&sampler_ctx, &cyl, 0.0, 0.0, T_WALL)
-            .map_or((f64::NAN, f64::NAN, f64::NAN), |s| {
-                (s.pressure, s.heat_flux, s.temperature)
-            });
-    // Also probe offset sensitivity at theta = 0 (1.0*dx and 2.0*dx)
-    let ctx_1dx = SurfaceSamplerContext { sample_offset: 1.0 * dx, ..sampler_ctx };
-    let (p0_1dx, q0_1dx) =
-        sample_cylinder_surface_at_angle(&ctx_1dx, &cyl, 0.0, 0.0, T_WALL)
-            .map_or((f64::NAN, f64::NAN), |s| (s.pressure, s.heat_flux));
-    let ctx_2dx = SurfaceSamplerContext { sample_offset: 2.0 * dx, ..sampler_ctx };
-    let (p0_2dx, q0_2dx) =
-        sample_cylinder_surface_at_angle(&ctx_2dx, &cyl, 0.0, 0.0, T_WALL)
-            .map_or((f64::NAN, f64::NAN), |s| (s.pressure, s.heat_flux));
+        sample_surface_at_angle(&sampler_ctx, &cyl, 0.0, 1.5)
+            .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+    // Also probe offset sensitivity at theta = 0 (1.0*dx_stag and 2.0*dx_stag)
+    let (p0_1dx, q0_1dx, _) =
+        sample_surface_at_angle(&sampler_ctx, &cyl, 0.0, 1.0)
+            .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+    let (p0_2dx, q0_2dx, _) =
+        sample_surface_at_angle(&sampler_ctx, &cyl, 0.0, 2.0)
+            .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
 
     // +y/-y symmetry diagnostics over [0, 90] deg
     let mut sym_p_max = 0.0f64;
@@ -523,7 +694,7 @@ fn main() {
         T_WALL,
     );
 
-    let standoff_over_r = measure_standoff_over_r(&mesh, &state, &mask, dx);
+    let standoff_over_r = measure_standoff_over_r(&mesh, &state, &mask);
     let (n_clamped, n_ghosts) = ghost_clamp_fraction(&state, &ghosts, &gas);
     let clamped_frac = if n_ghosts > 0 { n_clamped as f64 / n_ghosts as f64 } else { 0.0 };
 
@@ -576,12 +747,17 @@ fn main() {
     let json = format!(
         "{{\n\
          \x20 \"tag\": {:?},\n\
+         \x20 \"mesh_type\": {:?},\n\
          \x20 \"scheme\": {:?},\n\
          \x20 \"wall\": {:?},\n\
          \x20 \"cells_per_radius\": {},\n\
          \x20 \"nx\": {},\n\
          \x20 \"ny\": {},\n\
          \x20 \"dx_m\": {},\n\
+         \x20 \"dx_max_m\": {},\n\
+         \x20 \"dy_min_m\": {},\n\
+         \x20 \"dy_max_m\": {},\n\
+         \x20 \"aspect_ratio_stag\": {},\n\
          \x20 \"cfl\": {},\n\
          \x20 \"host\": {:?},\n\
          \x20 \"arch\": {:?},\n\
@@ -613,12 +789,17 @@ fn main() {
          \x20 \"ghost_clamped_frac\": {}\n\
          }}\n",
         args.tag,
+        mesh_type,
         args.scheme,
         args.wall,
-        r_cells,
+        r_cells_eff,
         nx,
         ny,
-        json_num(dx),
+        json_num(dx_stag),
+        json_num(dx_max),
+        json_num(dy_min),
+        json_num(dy_max),
+        json_num(dy_min / dx_stag),
         json_num(args.cfl),
         host,
         arch,

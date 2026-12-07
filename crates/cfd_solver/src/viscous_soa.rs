@@ -16,7 +16,7 @@ use cfd_eos::{Eos, IdealGas, TransportModel};
 use cfd_state::{CfdState, ConsVar, SolidMask, SolidWallThermal};
 use field_core::StructuredMesh;
 
-use crate::{viscous_face_flux, viscous_neighbour_thermal_at, ViscousCellState};
+use crate::{viscous_face_flux, viscous_neighbour_thermal_at_stretched, ViscousCellState};
 
 /// Reusable Structure-of-Arrays (SoA) scratch buffer for [`assemble_viscous_soa`].
 ///
@@ -355,10 +355,28 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
                     let raw_hi = scratch.cell_state(c_hi);
                     let lo_solid = is_solid(c_lo);
                     let hi_solid = is_solid(c_hi);
-                    let mut s_lo =
-                        viscous_neighbour_thermal_at(&sc, &raw_lo, lo_solid, c_lo, solid_thermal);
-                    let mut s_hi =
-                        viscous_neighbour_thermal_at(&sc, &raw_hi, hi_solid, c_hi, solid_thermal);
+                    let r = raw[axis];
+                    let h_lo = scratch.coord[axis][r] - scratch.coord[axis][r - 1];
+                    let h_hi = scratch.coord[axis][r + 1] - scratch.coord[axis][r];
+                    let w_axis = mesh.spacing(axis, interior[axis]);
+                    let mut s_lo = viscous_neighbour_thermal_at_stretched(
+                        &sc,
+                        &raw_lo,
+                        lo_solid,
+                        c_lo,
+                        solid_thermal,
+                        h_lo,
+                        w_axis,
+                    );
+                    let mut s_hi = viscous_neighbour_thermal_at_stretched(
+                        &sc,
+                        &raw_hi,
+                        hi_solid,
+                        c_hi,
+                        solid_thermal,
+                        h_hi,
+                        w_axis,
+                    );
                     if lo_solid {
                         if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
                             s_lo.mu = mu_w;
@@ -372,13 +390,10 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
                         }
                     }
 
-                    let r = raw[axis];
-                    let h_lo = scratch.coord[axis][r] - scratch.coord[axis][r - 1];
-                    let h_hi = scratch.coord[axis][r + 1] - scratch.coord[axis][r];
                     let f_lo = viscous_face_flux(axis, &s_lo, &sc, h_lo);
                     let f_hi = viscous_face_flux(axis, &sc, &s_hi, h_hi);
 
-                    let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
+                    let inv_w = 1.0 / w_axis;
                     d.rho_u += (f_hi.stress[0] - f_lo.stress[0]) * inv_w;
                     d.rho_v += (f_hi.stress[1] - f_lo.stress[1]) * inv_w;
                     d.rho_w += (f_hi.stress[2] - f_lo.stress[2]) * inv_w;
