@@ -1,9 +1,9 @@
 {
 "case": "frozen_3490",
-"host": "Elizabeths-Mac-Mini",
+"host": "Elizabeths-Mac-Mini-2",
 "arch": "aarch64-macos",
 "n_ranks": 1,
-"wall_s": 31.348417,
+"wall_s": 20.873326,
 "vel_m_s": 3490.000000,
 "rho_r_kg_m2": 4.00000000e-4,
 "radius_m": 0.00700000,
@@ -50,6 +50,6 @@
 "bdry_elem_n_balance": 1.27723924e-4,
 "bdry_elem_o_balance": 1.27723924e-4,
 "bdry_energy_balance": 6.95343909e-5,
-"global_rho_l2": 1.811231614203118e-1,
+"global_rho_l2": 1.811231614203119e-1,
 "fallback_count": 0
 }

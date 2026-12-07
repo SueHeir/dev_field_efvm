@@ -1,9 +1,9 @@
 {
 "case": "grid_32",
-"host": "Elizabeths-Mac-Mini-2",
+"host": "Elizabeths-Mac-Mini",
 "arch": "aarch64-macos",
 "n_ranks": 1,
-"wall_s": 51.445532,
+"wall_s": 28.187429,
 "vel_m_s": 3490.000000,
 "rho_r_kg_m2": 4.00000000e-4,
 "radius_m": 0.00700000,
@@ -42,14 +42,14 @@
 "min_tv": 293.000000,
 "min_p": 4825.200746,
 "any_nonfinite": false,
-"max_src_mass_drift": 6.49614292e-13,
-"max_src_elem_n_drift": 8.47058312e-13,
-"max_src_elem_o_drift": 1.03099882e-12,
-"max_src_energy_drift": 9.18021215e-12,
+"max_src_mass_drift": 6.56374978e-13,
+"max_src_elem_n_drift": 8.55545776e-13,
+"max_src_elem_o_drift": 4.68943946e-13,
+"max_src_energy_drift": 7.85149723e-12,
 "bdry_mass_balance": 1.11336003e-4,
 "bdry_elem_n_balance": 1.10927669e-4,
 "bdry_elem_o_balance": 1.12680795e-4,
 "bdry_energy_balance": 6.65720523e-5,
-"global_rho_l2": 2.005934458543507e-1,
-"fallback_count": 14
+"global_rho_l2": 2.005934458543509e-1,
+"fallback_count": 13
 }

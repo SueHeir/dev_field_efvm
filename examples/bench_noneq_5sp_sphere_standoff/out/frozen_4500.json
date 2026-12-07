@@ -3,7 +3,7 @@
 "host": "Elizabeths-Mac-Mini-2",
 "arch": "aarch64-macos",
 "n_ranks": 1,
-"wall_s": 29.141066,
+"wall_s": 20.049861,
 "vel_m_s": 4500.000000,
 "rho_r_kg_m2": 1.00000000e-4,
 "radius_m": 0.00635000,

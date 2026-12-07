@@ -1,9 +1,9 @@
 {
 "case": "frozen_3160",
-"host": "Elizabeths-Mac-Mini",
+"host": "Elizabeths-Mac-Mini-2",
 "arch": "aarch64-macos",
 "n_ranks": 1,
-"wall_s": 32.223667,
+"wall_s": 20.430466,
 "vel_m_s": 3160.000000,
 "rho_r_kg_m2": 1.70000000e-3,
 "radius_m": 0.00700000,
