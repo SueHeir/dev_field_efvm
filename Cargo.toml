@@ -26,6 +26,7 @@ members = [
     "crates/cfd_steady",
     "crates/cfd_surface",
     "crates/cfd_erosion",
+    "crates/cfd_turbulence",
 ]
 
 [workspace.package]
@@ -93,6 +94,7 @@ cfd_diag = { path = "crates/cfd_diag" }
 cfd_steady = { path = "crates/cfd_steady" }
 cfd_surface = { path = "crates/cfd_surface" }
 cfd_erosion = { path = "crates/cfd_erosion" }
+cfd_turbulence = { path = "crates/cfd_turbulence" }
 cfd_verify = { path = "crates/cfd_verify" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
@@ -159,6 +161,7 @@ cfd_diag.workspace = true
 cfd_steady.workspace = true
 cfd_surface.workspace = true
 cfd_erosion.workspace = true
+cfd_turbulence.workspace = true
 cfd_verify.workspace = true
 toml = "0.8"
 

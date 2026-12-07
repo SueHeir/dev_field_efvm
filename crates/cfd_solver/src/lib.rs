@@ -18,7 +18,10 @@ use cfd_eos::{
     TransportModel, Viscosity,
 };
 use cfd_riemann::{FluxScheme, RiemannFlux};
-use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
+use cfd_state::{
+    CfdState, ConsVar, EddyViscosity, PrimVar, SolidMask, SolidWallThermal,
+    TurbulentNormalStress, TurbulentPrandtl,
+};
 use field_core::{
     halo_exchange_forward_all, CartesianMesh, FieldRegistry, FvMesh, MeshScheduleSet,
     StructuredMesh, Vec3,
@@ -954,6 +957,172 @@ pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
     cells
 }
 
+/// [`assemble_viscous_pr_thermal`] augmented with per-cell eddy viscosity
+/// (`mu_eff = mu + mu_t`, `kappa_eff = cp * (mu/Pr + mu_t/Pr_t)`) and optional
+/// isotropic turbulent normal stress `-2/3 rho k delta_ij`.
+///
+/// Only invoked by [`viscous_system`] when [`EddyViscosity`] is registered in
+/// [`FieldRegistry`]; laminar runs never enter this function and remain
+/// bit-for-bit unchanged.
+#[allow(clippy::too_many_arguments)]
+pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    eddy: &EddyViscosity,
+    eos: &E,
+    model: TransportModel,
+    pr_t: TurbulentPrandtl,
+    solid_thermal: SolidWallThermal,
+    normal_stress: bool,
+) {
+    let cells = viscous_cell_states_pr_turb(mesh, &state.u, mask, eddy, eos, model, pr_t);
+    let coord = axis_centre_coords(mesh);
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+
+    for k in 0..nk {
+        for j in 0..nj {
+            for i in 0..ni {
+                let interior = [i, j, k];
+                let raw = [i + ng, j + ng, k + ng];
+                let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+                if is_solid(c) {
+                    continue;
+                }
+                let sc = cells[c];
+                let mut d = ConsVar::ZERO;
+                let rho_k_c = if normal_stress { state.u[c].rho * eddy.k[c] } else { 0.0 };
+
+                for axis in 0..3 {
+                    let mut lo_raw = raw;
+                    let mut hi_raw = raw;
+                    lo_raw[axis] -= 1;
+                    hi_raw[axis] += 1;
+                    let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
+                    let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
+                    let s_lo = viscous_neighbour_thermal(
+                        &sc,
+                        &cells[c_lo],
+                        is_solid(c_lo),
+                        solid_thermal,
+                    );
+                    let s_hi = viscous_neighbour_thermal(
+                        &sc,
+                        &cells[c_hi],
+                        is_solid(c_hi),
+                        solid_thermal,
+                    );
+
+                    let r = raw[axis];
+                    let h_lo = coord[axis][r] - coord[axis][r - 1];
+                    let h_hi = coord[axis][r + 1] - coord[axis][r];
+                    let mut f_lo = viscous_face_flux(axis, &s_lo, &sc, h_lo);
+                    let mut f_hi = viscous_face_flux(axis, &sc, &s_hi, h_hi);
+
+                    if normal_stress {
+                        let rho_k_lo = if is_solid(c_lo) {
+                            0.0
+                        } else {
+                            state.u[c_lo].rho * eddy.k[c_lo]
+                        };
+                        let rho_k_hi = if is_solid(c_hi) {
+                            0.0
+                        } else {
+                            state.u[c_hi].rho * eddy.k[c_hi]
+                        };
+                        let tnn_lo = -(2.0 / 3.0) * 0.5 * (rho_k_lo + rho_k_c);
+                        let tnn_hi = -(2.0 / 3.0) * 0.5 * (rho_k_c + rho_k_hi);
+                        f_lo.stress[axis] += tnn_lo;
+                        f_hi.stress[axis] += tnn_hi;
+                        f_lo.energy += tnn_lo * 0.5 * (s_lo.vel[axis] + sc.vel[axis]);
+                        f_hi.energy += tnn_hi * 0.5 * (sc.vel[axis] + s_hi.vel[axis]);
+                    }
+
+                    let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
+                    d.rho_u += (f_hi.stress[0] - f_lo.stress[0]) * inv_w;
+                    d.rho_v += (f_hi.stress[1] - f_lo.stress[1]) * inv_w;
+                    d.rho_w += (f_hi.stress[2] - f_lo.stress[2]) * inv_w;
+                    d.rho_e += (f_hi.energy - f_lo.energy) * inv_w;
+                }
+
+                state.rhs[c] += d;
+            }
+        }
+    }
+}
+
+/// [`viscous_cell_states_pr`] with effective turbulent transport
+/// `mu_eff = mu + mu_t` and `kappa_eff = cp * (mu/Pr + mu_t/Pr_t)`.
+#[allow(clippy::too_many_arguments)]
+pub fn viscous_cell_states_pr_turb<M: StructuredMesh, E: Eos + ?Sized>(
+    mesh: &M,
+    u: &[ConsVar],
+    mask: Option<&SolidMask>,
+    eddy: &EddyViscosity,
+    eos: &E,
+    model: TransportModel,
+    pr_t: TurbulentPrandtl,
+) -> Vec<ViscousCellState> {
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let coord = axis_centre_coords(mesh);
+    let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+    let pr_t_wrap = Prandtl(pr_t.0);
+
+    let mut cells: Vec<ViscousCellState> = u
+        .iter()
+        .enumerate()
+        .map(|(c, u)| {
+            let p = eos.cons_to_prim(u);
+            let cp = eos.cp(p.t);
+            let (mu_lam, kappa_lam) = model.eval(p.t, cp);
+            let mu_t = eddy.mu_t[c];
+            let mu = mu_lam + mu_t;
+            let kappa = kappa_lam + thermal_conductivity_cp(mu_t, cp, pr_t_wrap);
+            ViscousCellState {
+                vel: [p.u, p.v, p.w],
+                t: p.t,
+                mu,
+                kappa,
+                grad: [[0.0; 3]; 3],
+                has_grad: false,
+            }
+        })
+        .collect();
+
+    for k in 0..nk {
+        for j in 0..nj {
+            for i in 0..ni {
+                let raw = [i + ng, j + ng, k + ng];
+                let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+                if is_solid(c) {
+                    continue;
+                }
+                let mut grad = [[0.0f64; 3]; 3];
+                for axis in 0..3 {
+                    let mut lo_raw = raw;
+                    let mut hi_raw = raw;
+                    lo_raw[axis] -= 1;
+                    hi_raw[axis] += 1;
+                    let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
+                    let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
+                    let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
+                    for (m, grad_m) in grad.iter_mut().enumerate() {
+                        let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
+                        let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
+                        grad_m[axis] = (v_hi - v_lo) / span;
+                    }
+                }
+                cells[c].grad = grad;
+                cells[c].has_grad = true;
+            }
+        }
+    }
+    cells
+}
+
 /// `Flux` (after the inviscid sweep): add the viscous Navier–Stokes terms to the
 /// RHS — the stress divergence `∇·τ`, the shear work `∇·(τ·u)` and the Fourier
 /// conduction `−∇·q`, all as one conservative face-flux difference.
@@ -963,6 +1132,9 @@ pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
 /// [`SolverPlugin`] when `SolverConfig::viscous` is `true`). Transport is taken
 /// from `Res<TransportModel>` when registered, otherwise constructed from the
 /// registered [`Viscosity`] plus [`Prandtl`] (air's 0.72 when absent).
+/// When [`EddyViscosity`] is registered by a RANS plugin, effective turbulent
+/// viscosity and conductivity are included; otherwise the laminar path runs
+/// unchanged bit-for-bit.
 #[allow(clippy::too_many_arguments)]
 pub fn viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -974,6 +1146,8 @@ pub fn viscous_system<M: StructuredMesh>(
     transport: Option<Res<TransportModel>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
     scratch: Option<ResMut<ViscousScratch>>,
+    pr_t: Option<Res<TurbulentPrandtl>>,
+    normal_stress: Option<Res<TurbulentNormalStress>>,
 ) {
     let model = match transport.as_deref() {
         Some(t) => *t,
@@ -984,7 +1158,38 @@ pub fn viscous_system<M: StructuredMesh>(
     };
     let st = solid_thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
+    let eddy = reg.get::<EddyViscosity>(); // None when no RANS model is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    if let Some(eddy) = eddy.as_deref() {
+        let prt = pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR);
+        let ns = normal_stress.as_deref().is_some_and(|n| n.0);
+        if let Some(gas) = gas.as_deref() {
+            assemble_viscous_pr_thermal_turb(
+                &*mesh,
+                &mut state,
+                mask.as_deref(),
+                eddy,
+                gas,
+                model,
+                prt,
+                st,
+                ns,
+            );
+        } else {
+            assemble_viscous_pr_thermal_turb(
+                &*mesh,
+                &mut state,
+                mask.as_deref(),
+                eddy,
+                &*eos.0,
+                model,
+                prt,
+                st,
+                ns,
+            );
+        }
+        return;
+    }
     let mut local_scratch;
     let sc: &mut ViscousScratch = match scratch {
         Some(mut s) => {
@@ -1202,6 +1407,26 @@ pub fn diffusive_lambda(mu: f64, rho: f64, gamma: f64, pr: Prandtl, h: [f64; 3])
         * (1.0 / (h[0] * h[0]) + 1.0 / (h[1] * h[1]) + 1.0 / (h[2] * h[2]))
 }
 
+/// Turbulent counterpart of [`diffusive_lambda`], including eddy viscosity
+/// `mu_t` and turbulent Prandtl number `pr_t`.
+#[inline]
+pub fn diffusive_lambda_turbulent(
+    mu: f64,
+    mu_t: f64,
+    rho: f64,
+    gamma: f64,
+    pr: Prandtl,
+    pr_t: TurbulentPrandtl,
+    h: [f64; 3],
+) -> f64 {
+    let mu_t_pos = mu_t.max(0.0);
+    let nu_eff = (mu + mu_t_pos) / rho;
+    let nu_normal = (4.0 / 3.0) * nu_eff;
+    let alpha_energy = gamma * (mu / pr.0 + mu_t_pos / pr_t.0) / rho;
+    let d_max = nu_normal.max(alpha_energy);
+    2.0 * d_max * (1.0 / (h[0] * h[0]) + 1.0 / (h[1] * h[1]) + 1.0 / (h[2] * h[2]))
+}
+
 /// The largest diffusivity in the compressible Navier–Stokes parabolic operator,
 /// `D = (mu/rho) max(4/3, gamma/Pr)` — term 2 of [`diffusive_lambda`], split out
 /// so a gate can check the diffusivity choice without the mesh.
@@ -1320,6 +1545,7 @@ pub fn cfl_generic_system<M: FvMesh>(
     visc: Option<Res<Viscosity>>,
     prandtl: Option<Res<Prandtl>>,
     transport: Option<Res<TransportModel>>,
+    pr_t: Option<Res<TurbulentPrandtl>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1330,6 +1556,8 @@ pub fn cfl_generic_system<M: FvMesh>(
         return;
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
+    let eddy = reg.get::<EddyViscosity>();
+    let prt = pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR);
     let eos: &dyn Eos = &*eos.0;
     let pr_fallback = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
     let model = if config.viscous {
@@ -1363,7 +1591,19 @@ pub fn cfl_generic_system<M: FvMesh>(
             // same geometry, exactly as they already did for the inviscid one.
             let t = eos.cons_to_prim(u).t;
             let mu = model.mu(t);
-            lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, *hc);
+            if let Some(ev) = eddy.as_deref() {
+                lambda += diffusive_lambda_turbulent(
+                    mu,
+                    ev.mu_t[c],
+                    u.rho,
+                    eos.gamma(t),
+                    model.prandtl,
+                    prt,
+                    *hc,
+                );
+            } else {
+                lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, *hc);
+            }
         }
         lambda_max = lambda_max.max(lambda);
     }
@@ -1410,6 +1650,7 @@ pub fn cfl_system<M: StructuredMesh>(
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
     transport: Option<Res<TransportModel>>,
+    pr_t: Option<Res<TurbulentPrandtl>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1421,6 +1662,8 @@ pub fn cfl_system<M: StructuredMesh>(
     }
 
     let state = reg.expect::<CfdState>("CfdState not registered");
+    let eddy = reg.get::<EddyViscosity>();
+    let prt = pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR);
     let eos: &dyn Eos = &*eos.0;
     let pr_fallback = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
     let model = match transport.as_deref() {
@@ -1435,7 +1678,8 @@ pub fn cfl_system<M: StructuredMesh>(
             let dy = mesh.spacing(1, j);
             for k in 0..nk {
                 let dz = mesh.spacing(2, k);
-                let u = &state.u[mesh.idx(i, j, k)];
+                let c = mesh.idx(i, j, k);
+                let u = &state.u[c];
                 if u.rho <= 0.0 {
                     continue;
                 }
@@ -1448,7 +1692,25 @@ pub fn cfl_system<M: StructuredMesh>(
                     // primary-source equation numbers.
                     let t = eos.cons_to_prim(u).t;
                     let mu = model.mu(t);
-                    lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, [dx, dy, dz]);
+                    if let Some(ev) = eddy.as_deref() {
+                        lambda += diffusive_lambda_turbulent(
+                            mu,
+                            ev.mu_t[c],
+                            u.rho,
+                            eos.gamma(t),
+                            model.prandtl,
+                            prt,
+                            [dx, dy, dz],
+                        );
+                    } else {
+                        lambda += diffusive_lambda(
+                            mu,
+                            u.rho,
+                            eos.gamma(t),
+                            model.prandtl,
+                            [dx, dy, dz],
+                        );
+                    }
                 }
                 lambda_max = lambda_max.max(lambda);
             }
