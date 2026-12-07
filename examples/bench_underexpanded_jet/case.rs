@@ -525,7 +525,7 @@ impl Default for SlopeGuardStats {
 /// sign of `rho E - |m|^2 / (2 rho)` is the sign of `p` for any `gamma > 1`.
 #[inline]
 fn cons_admissible(u: &ConsVar) -> bool {
-    if !(u.rho > 0.0) {
+    if u.rho.is_nan() || u.rho <= 0.0 {
         return false;
     }
     let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) / u.rho;

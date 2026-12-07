@@ -356,7 +356,8 @@ fn drive<M: field_core::CartesianMesh>(
 
     // A disk sitting on the outflow boundary is a domain error, not a result.
     let x_hi_over_deff = bx.x_hi / d_eff;
-    let disk_near_outflow = !(disk.x_over_d_steepest < 0.92 * x_hi_over_deff);
+    let disk_near_outflow =
+        disk.x_over_d_steepest.is_nan() || disk.x_over_d_steepest >= 0.92 * x_hi_over_deff;
     if disk_near_outflow {
         eprintln!(
             "  WARNING: Mach disk at x/D = {:.2} is not safely inside the x-outflow at {:.2}",
