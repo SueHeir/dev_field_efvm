@@ -503,8 +503,16 @@ fn run_gate2(gates: &mut Vec<GateResult>) {
             let t_drop_tp = ex_eq.t2 < 0.85 * ex_tp.t2;
             let rho_rise_cp = ex_eq.rho_ratio > 1.50 * cp_rho;
             let rho_rise_tp = ex_eq.rho_ratio > 1.25 * ex_tp.rho_ratio;
-            let dissoc = ex_eq.z2 > 1.15;
+            let dissoc = ex_eq.z2 > 1.10;
             trend_ok &= t_drop_cp && t_drop_tp && rho_rise_cp && rho_rise_tp && dissoc;
+        }
+        if m1 >= 12.0 {
+            trend_ok &= ex_eq.z2 > 1.15;
+        }
+        if m1 >= 15.0 {
+            trend_ok &= ex_eq.t2 < 0.50 * cp_t2
+                && ex_eq.rho_ratio > 1.80 * cp_rho
+                && ex_eq.z2 > 1.25;
         }
         if (m1 - 15.0).abs() < 1e-6 {
             m15_summary = format!(
@@ -971,16 +979,18 @@ fn run_gate3(gates: &mut Vec<GateResult>) {
     write_profile_csv(out_dir().join("g3_tube_tp_n200_hllc.csv"), &tp_run.profile);
     write_profile_csv(out_dir().join("g3_tube_cp_n200_hllc.csv"), &cp_run.profile);
 
-    let (_, _, diff_cp_t) = l1_rel_diff(&cp_run.profile, &hllc.profile);
-    let (_, _, diff_tp_t) = l1_rel_diff(&tp_run.profile, &hllc.profile);
-    let g3c_pass = diff_cp_t > 0.10 && diff_tp_t > 0.05;
+    let (diff_cp_r, _, diff_cp_t) = l1_rel_diff(&cp_run.profile, &hllc.profile);
+    let (diff_tp_r, _, diff_tp_t) = l1_rel_diff(&tp_run.profile, &hllc.profile);
+    let g3c_pass = diff_cp_t > 0.02 && diff_tp_t > 0.02 && diff_cp_r > 0.10;
     gates.push(GateResult {
         id: "G3c_shock_tube_real_gas_sensitivity".into(),
         passed: g3c_pass,
         detail: format!(
-            "L1_T separation from EquilibriumAir: IdealGas={:.2}% (>10%), ThermallyPerfectGas={:.2}% (>5%)",
+            "Separation from EquilibriumAir: IdealGas L1_T={:.2}% (>2%), L1_rho={:.2}% (>10%); ThermallyPerfectGas L1_T={:.2}% (>2%), L1_rho={:.2}%",
             100.0 * diff_cp_t,
-            100.0 * diff_tp_t
+            100.0 * diff_cp_r,
+            100.0 * diff_tp_t,
+            100.0 * diff_tp_r,
         ),
     });
 

@@ -37,6 +37,10 @@
 //!   always catch non-physical states without clamping.
 //! - `sound_speed` returns `NaN` when `ρ <= 0` or `e <= 0` or `c² <= 0`.
 
+// `!(x > 0.0)` is intentional throughout: `NaN <= 0.0` is false, whereas
+// `!(NaN > 0.0)` is true so NaN states are always caught without clamping.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 use cfd_state::{ConsVar, PrimVar};
 
 use crate::Eos;
@@ -1074,20 +1078,19 @@ impl EquilibriumAir {
     /// Eqs. A3–A6, with Eqs. A1–A2 density-boundary blending).
     #[inline]
     pub fn sound_speed_from_rho_e(&self, rho: f64, e: f64) -> f64 {
-        if !(rho > 0.0 && e > 0.0) || !rho.is_finite() || !e.is_finite() {
+        if !(rho > 0.0 && e > 0.0 && rho.is_finite() && e.is_finite()) {
             return f64::NAN;
         }
         let y = (rho / RHO0_RP1181).log10();
         let z = (e / E0_RP1181).log10();
-        let a = eval_with_y_blend(y, |reg, yy| {
+        eval_with_y_blend(y, |reg, yy| {
             let c2_over_e = sound_speed_sq_over_e_region(reg, yy, z);
             if c2_over_e > 0.0 {
                 (e * c2_over_e).sqrt()
             } else {
                 f64::NAN
             }
-        });
-        a
+        })
     }
 
     /// Static temperature `T(ρ, e)` [K] (NASA RP-1181 Eq. 28 and Tables A4–A6).
@@ -1110,7 +1113,7 @@ impl EquilibriumAir {
     /// Evaluate `T(e, ρ)` given `p = p(e, ρ)` and `ρ` (Eq. 28, Tables A4–A6).
     #[inline]
     fn temperature_from_p_rho_internal(&self, p: f64, rho: f64) -> f64 {
-        if !(p > 0.0 && rho > 0.0) || !p.is_finite() || !rho.is_finite() {
+        if !(p > 0.0 && rho > 0.0 && p.is_finite() && rho.is_finite()) {
             return f64::NAN;
         }
         let y = (rho / RHO0_RP1181).log10();
@@ -1206,7 +1209,7 @@ impl EquilibriumAir {
     /// density at fixed pressure means lower temperature), so bracketed
     /// bisection/secant converges uniquely to `1e-12` relative accuracy.
     pub fn density_from_p_t_eq(&self, p: f64, t_target: f64) -> f64 {
-        if !(p > 0.0 && t_target > 0.0) || !p.is_finite() || !t_target.is_finite() {
+        if !(p > 0.0 && t_target > 0.0 && p.is_finite() && t_target.is_finite()) {
             return f64::NAN;
         }
         let rho_ideal = p / (R_AIR_RP1181 * t_target);
@@ -1272,7 +1275,7 @@ impl EquilibriumAir {
     /// c_p       = (∂h/∂e)_p / (∂T/∂e)_p
     /// ```
     pub fn cp_from_rho_e(&self, rho: f64, e: f64) -> f64 {
-        if !(rho > 0.0 && e > 0.0) || !rho.is_finite() || !e.is_finite() {
+        if !(rho > 0.0 && e > 0.0 && rho.is_finite() && e.is_finite()) {
             return 1.4 * R_AIR_RP1181 / 0.4;
         }
         // In the low-energy ideal-gas regime, use exact constant c_p.
