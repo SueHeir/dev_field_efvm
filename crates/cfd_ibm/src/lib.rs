@@ -17,6 +17,8 @@
 //! Surface-marker drag integration (toy-cfd's `compute_*_wall_loadings`) is the
 //! remaining diagnostic layer.
 
+use std::borrow::Borrow;
+
 use cfd_eos::{
     thermal_conductivity_cp, Eos, EosResource, Prandtl, TransportModel, Viscosity,
 };
@@ -76,12 +78,15 @@ pub use thermal_blowing::{
 };
 
 /// Policy for computing the solid ghost-cell temperature `T_g` from the wall
-/// temperature `T_w` and image-point fluid temperature `T_i`.
+/// temperature `T_w` and image-point fluid temperature `T_i` for
+/// [`SolidWallThermal::RadiativeEquilibrium`].
 ///
 /// Installed as an optional GRASS resource. When absent, `apply_ibm_ghost_bc`
-/// defaults to [`GhostTemperatureMirror::Linear`] with `min_ratio = 0.1`,
-/// preserving existing isothermal, field-valued, and radiative-equilibrium IBM
-/// behavior bit-for-bit.
+/// defaults to [`GhostTemperatureMirror::Linear`] with `min_ratio = 0.1`.
+/// Note that [`SolidWallThermal::Isothermal`] and [`SolidWallThermal::Field`]
+/// decouple inviscid ghost reflection (`rho_g = rho_i`, `T_g = T_i`, `p_g = p_i`)
+/// from viscous isothermal face conduction (`T_face = T_w` in `cfd_solver`),
+/// so they do not mirror `T_g` into the inviscid ghost state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GhostTemperatureMirror {
     /// Second-order linear reflection `T_g = max(2 * T_w - T_i, min_ratio * T_w)`.
@@ -349,20 +354,30 @@ fn compute_cylinder_ghosts<M: StructuredMesh>(
     }
 }
 
-/// `PreFlux`: the per-substep ghost mirror. For each solid ghost cell, sample the
-/// fluid at the image point and write the mirrored state (`u_g = 2 u_wall − u_i`).
+/// `PreFlux`: the per-substep inviscid ghost mirror. For each solid ghost cell,
+/// sample the fluid at the image point and write the mirrored state
+/// (`u_g = 2 u_wall − u_i`, `rho_g = rho_i`, `p_g = p_i`, `T_g = T_i`).
 ///
 /// Thermal treatment is governed by the optional [`SolidWallThermal`] resource:
 /// - `Adiabatic` (or absent): `T_g = T_i`, `rho_g = rho_i`, `p_g = p_i`.
-/// - `Isothermal(t_wall)`: `T_g = max(2 t_wall − T_i, 0.1 t_wall)`,
-///   `p_g = p_i`, `rho_g = rho_i * (T_i / T_g)` so the ideal-gas EOS recovers
-///   `T_g` and the wall-midpoint temperature equals `t_wall`.
+/// - `Isothermal(t_wall)`: also keeps the inviscid ghost state density- and
+///   temperature-symmetric (`rho_g = rho_i`, `T_g = T_i`, `p_g = p_i`).
+///   Decoupling the inviscid ghost mirror from viscous wall conduction
+///   guarantees zero inviscid mass flux across solid↔fluid faces in every
+///   Riemann solver and prevents cold hypersonic walls (`T_i > 2 T_w`) from
+///   clamping `T_g` and injecting artificial high-density ghost states into
+///   the inviscid flux. Isothermal wall heat conduction (`T_face = T_w`) is
+///   enforced directly in `cfd_solver::viscous_neighbour_thermal` /
+///   `assemble_viscous_pr_thermal` (and `axisym_viscous`).
 /// - `RadiativeEquilibrium { emissivity, t_ambient }`: solves
 ///   `(k / dn_wall) (T_i - T_w) = emissivity * sigma * (T_w^4 - t_ambient^4)`
 ///   via damped Newton (`dn_wall = 0.5 * ||image_point - cell_center||`) and
 ///   reflects `T_g = max(2 T_w - T_i, 0.1 T_w)` at zero normal pressure gradient.
-/// - `Field(t_field)`: same reflection as `Isothermal`, using the per-cell wall
-///   temperature `t_wall = t_field[cell_idx]` for each active solid ghost cell.
+/// - `Field(t_field)`: same decoupled inviscid reflection as `Isothermal`
+///   (`rho_g = rho_i`, `T_g = T_i`, `p_g = p_i`) after validating that each
+///   active solid ghost cell's `t_wall = t_field[cell_idx]` is positive and
+///   finite; viscous conduction enforces `T_face = t_field[cell_idx]` in
+///   `cfd_solver`.
 #[allow(clippy::too_many_arguments)]
 fn apply_ibm_ghost_bc<M: StructuredMesh>(
     mesh: Res<M>,
@@ -402,9 +417,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
                     t_wall > 0.0 && t_wall.is_finite(),
                     "solid ghost cell {idx} wall temperature must be positive and finite, got {t_wall}"
                 );
-                let t_g = mirror_policy.ghost_temperature(t_wall, image.t);
-                let rho_g = eos.isothermal_wall_ghost_density(image.rho, image.p, image.t, t_g);
-                (rho_g, t_g)
+                (image.rho, image.t)
             }
             SolidWallThermal::RadiativeEquilibrium { emissivity, t_ambient } => {
                 let emissivity = *emissivity;
@@ -817,8 +830,19 @@ fn marker_force_system<M: StructuredMesh>(
 ///
 /// Returns `(total_heat_into_solid, total_staircase_area)` where positive
 /// `total_heat_into_solid` (W) means heat flows *from* the fluid *into* the
-/// solid (`q_into_solid = k * (T_fluid - T_solid_ghost) / dn` summed over faces,
-/// matching the solver's conservative conductive face flux).
+/// solid, matching `cfd_solver::assemble_viscous_pr_thermal`:
+/// - [`SolidWallThermal::Adiabatic`]: zero conductive flux across solid↔fluid faces.
+/// - [`SolidWallThermal::Isothermal`]: face temperature `T_face = t_wall`
+///   (`t_solid_visc = 2 t_wall - T_fluid`), face conductivity
+///   `k_face = 0.5 * (k(t_wall) + k(T_fluid))`, and
+///   `q_into_solid = k_face * (T_fluid - t_solid_visc) / dn = k_face * (T_fluid - t_wall) / (0.5 * dn)`.
+/// - [`SolidWallThermal::Isothermal`] / [`SolidWallThermal::Field`]: uses the
+///   prescribed wall temperature `t_wall = solid_thermal.wall_temperature(c)`
+///   with `T_s = 2 * t_wall - T_fluid` and `k_face = 0.5 * (k(t_wall) + k(T_fluid))`,
+///   matching `cfd_solver::assemble_viscous_pr_thermal` bit-for-bit.
+/// - [`SolidWallThermal::RadiativeEquilibrium`]: uses the solid ghost cell
+///   temperature written by `apply_ibm_ghost_bc`, with
+///   `k_face = 0.5 * (k(T_solid_ghost) + k(T_fluid))`.
 pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &CfdState,
@@ -826,11 +850,24 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     visc: Viscosity,
     pr: Prandtl,
+    solid_thermal: impl Borrow<SolidWallThermal>,
 ) -> (f64, f64) {
+    let solid_thermal = solid_thermal.borrow();
     let mut q_total = 0.0;
     let mut area_total = 0.0;
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
+    let k_wall_iso = match solid_thermal {
+        SolidWallThermal::Isothermal(t_wall) => Some((
+            *t_wall,
+            thermal_conductivity_cp(visc.mu(*t_wall), eos.cp(*t_wall), pr),
+        )),
+        SolidWallThermal::Adiabatic
+        | SolidWallThermal::MovingAdiabatic
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => None,
+    };
+    let use_ghost_state = matches!(solid_thermal, SolidWallThermal::RadiativeEquilibrium { .. });
     for k in 0..nk {
         let kr = k + ng;
         for j in 0..nj {
@@ -844,8 +881,17 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
                 let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
                 let face_area = [dy * dz, dx * dz, dx * dy];
                 let dn = [dx, dy, dz];
-                let prim_s = eos.cons_to_prim(&state.u[c]);
-                let k_s = thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
+                let prescribed_wall = k_wall_iso.or_else(|| {
+                    if let SolidWallThermal::Field(_) = solid_thermal {
+                        let t_wall = solid_thermal.wall_temperature(c).unwrap();
+                        Some((
+                            t_wall,
+                            thermal_conductivity_cp(visc.mu(t_wall), eos.cp(t_wall), pr),
+                        ))
+                    } else {
+                        None
+                    }
+                });
                 let nbrs = [
                     (mesh.idx_raw(ir + 1, jr, kr), 0usize),
                     (mesh.idx_raw(ir - 1, jr, kr), 0),
@@ -858,11 +904,24 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
                     if mask.solid[nbr] {
                         continue;
                     }
-                    let prim_f = eos.cons_to_prim(&state.u[nbr]);
-                    let k_f = thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
-                    let k_face = 0.5 * (k_s + k_f);
-                    // Heat flux from fluid into solid across face of spacing dn[dim].
-                    q_total += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                    if let Some((t_wall, k_w)) = prescribed_wall {
+                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
+                        let k_f =
+                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
+                        let k_face = 0.5 * (k_w + k_f);
+                        let t_s = 2.0 * t_wall - prim_f.t;
+                        // Heat flux from fluid into solid across face of spacing dn[dim].
+                        q_total += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
+                    } else if use_ghost_state {
+                        let prim_s = eos.cons_to_prim(&state.u[c]);
+                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
+                        let k_s =
+                            thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
+                        let k_f =
+                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
+                        let k_face = 0.5 * (k_s + k_f);
+                        q_total += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                    }
                     area_total += face_area[dim];
                 }
             }
@@ -886,10 +945,23 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     visc: Viscosity,
     pr: Prandtl,
+    solid_thermal: impl Borrow<SolidWallThermal>,
 ) -> Vec<(usize, f64, f64)> {
+    let solid_thermal = solid_thermal.borrow();
     let mut out = Vec::new();
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
+    let k_wall_iso = match solid_thermal {
+        SolidWallThermal::Isothermal(t_wall) => Some((
+            *t_wall,
+            thermal_conductivity_cp(visc.mu(*t_wall), eos.cp(*t_wall), pr),
+        )),
+        SolidWallThermal::Adiabatic
+        | SolidWallThermal::MovingAdiabatic
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => None,
+    };
+    let use_ghost_state = matches!(solid_thermal, SolidWallThermal::RadiativeEquilibrium { .. });
     for k in 0..nk {
         let kr = k + ng;
         for j in 0..nj {
@@ -903,8 +975,17 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
                 let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
                 let face_area = [dy * dz, dx * dz, dx * dy];
                 let dn = [dx, dy, dz];
-                let prim_s = eos.cons_to_prim(&state.u[c]);
-                let k_s = thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
+                let prescribed_wall = k_wall_iso.or_else(|| {
+                    if let SolidWallThermal::Field(_) = solid_thermal {
+                        let t_wall = solid_thermal.wall_temperature(c).unwrap();
+                        Some((
+                            t_wall,
+                            thermal_conductivity_cp(visc.mu(t_wall), eos.cp(t_wall), pr),
+                        ))
+                    } else {
+                        None
+                    }
+                });
                 let nbrs = [
                     (mesh.idx_raw(ir + 1, jr, kr), 0usize),
                     (mesh.idx_raw(ir - 1, jr, kr), 0),
@@ -919,10 +1000,23 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
                     if mask.solid[nbr] {
                         continue;
                     }
-                    let prim_f = eos.cons_to_prim(&state.u[nbr]);
-                    let k_f = thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
-                    let k_face = 0.5 * (k_s + k_f);
-                    q_cell += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                    if let Some((t_wall, k_w)) = prescribed_wall {
+                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
+                        let k_f =
+                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
+                        let k_face = 0.5 * (k_w + k_f);
+                        let t_s = 2.0 * t_wall - prim_f.t;
+                        q_cell += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
+                    } else if use_ghost_state {
+                        let prim_s = eos.cons_to_prim(&state.u[c]);
+                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
+                        let k_s =
+                            thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
+                        let k_f =
+                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
+                        let k_face = 0.5 * (k_s + k_f);
+                        q_cell += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                    }
                     area_cell += face_area[dim];
                 }
                 if area_cell > 0.0 {
@@ -1106,9 +1200,11 @@ impl Plugin for GhostCellIbmPlugin {
 }
 
 /// Isothermal variant of [`GhostCellIbmPlugin`]: installs the same ghost-cell
-/// IBM systems and sets [`SolidWallThermal::Isothermal`] at `t_wall` (K) so
-/// both `cfd_ibm`'s image-point mirror and `cfd_solver`'s viscous operator
-/// enforce a fixed wall temperature on immersed solid surfaces.
+/// IBM systems (keeping the inviscid ghost reflection density- and
+/// temperature-symmetric, `rho_g = rho_i, T_g = T_i`, for zero inviscid wall
+/// mass flux) and sets [`SolidWallThermal::Isothermal`] at `t_wall` (K) so
+/// `cfd_solver`'s viscous operator enforces `T_face = t_wall` on immersed solid
+/// faces without clamping cold hypersonic ghost states.
 #[derive(Debug, Clone, Copy)]
 pub struct IsothermalGhostCellIbmPlugin {
     /// Prescribed immersed-wall temperature (K) (strictly positive).
@@ -1362,20 +1458,193 @@ mod tests {
         let mask = world_reg.expect::<SolidMask>("mask");
         let state = world_reg.expect::<CfdState>("state");
 
-        // Verify ghost cell temperature = 2 * t_wall - T_image
+        // Verify inviscid ghost cell is density- and temperature-symmetric with
+        // the image point (decoupled from viscous isothermal conduction).
         let c_solid = world_mesh.idx(0, 1, 0);
         let c_fluid = world_mesh.idx(0, 2, 0);
-        let t_solid = gas.cons_to_prim(&state.u[c_solid]).t;
-        let t_fluid = gas.cons_to_prim(&state.u[c_fluid]).t;
-        assert!((0.5 * (t_solid + t_fluid) - t_wall).abs() < 1e-10);
+        let p_solid = gas.cons_to_prim(&state.u[c_solid]);
+        let p_fluid = gas.cons_to_prim(&state.u[c_fluid]);
+        assert!((p_solid.t - p_fluid.t).abs() < 1e-10);
+        assert!((p_solid.rho - p_fluid.rho).abs() < 1e-12);
+        assert!((p_solid.p - p_fluid.p).abs() < 1e-10);
 
-        // Verify staircase wall heat flux matches k * dT/dy * Area
+        // Verify staircase wall heat flux matches k * dT/dy * Area under Isothermal(t_wall)
+        // and is identically zero under Adiabatic.
         let k_exact = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
-        let (q_tot, area_tot) = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+        let (q_tot, area_tot) = compute_wall_heat_flux(
+            &*world_mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::Isothermal(t_wall),
+        );
         let expected_area = 0.5 * 0.25; // Lx * Lz
         let expected_q = k_exact * dtdy * expected_area;
         assert!((area_tot - expected_area).abs() < 1e-12);
         assert!((q_tot - expected_q).abs() / expected_q.abs() < 1e-10);
+
+        let (q_adi, area_adi) = compute_wall_heat_flux(
+            &*world_mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::Adiabatic,
+        );
+        assert!((area_adi - expected_area).abs() < 1e-12);
+        assert_eq!(q_adi, 0.0);
+    }
+
+    /// Regression test for the cold-wall hypersonic ghost-density defect
+    /// (`T_stag / T_w > 2`, Wieting Mach 6.47: `T_i = 2263.4 K`, `T_w = 294.44 K`).
+    ///
+    /// `apply_ibm_ghost_bc` under `IsothermalGhostCellIbmPlugin` must keep the
+    /// solid ghost cell density- and temperature-symmetric (`rho_g = rho_i`,
+    /// `T_g = T_i`, `p_g = p_i`, `u_g = -u_i`) with zero clamping, so the
+    /// inviscid Riemann flux across the fluid↔solid face has exact zero mass
+    /// flux (impermeable wall) across Rusanov, HLLC, and AUSM+-up.
+    #[test]
+    fn cold_wall_hypersonic_ibm_preserves_inviscid_impermeability() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+        use cfd_solver::{CfdStatePlugin, FluxPlugin, IdealGasPlugin};
+        use field_core::BoundarySide;
+
+        let gas = IdealGas::air();
+        let t_wall = 294.44_f64;
+        let t_stag = 2263.4_f64; // T_stag / T_w = 7.69 > 2
+        let p_stag = 35_231.8_f64;
+        let rho_stag = p_stag / (gas.r_gas * t_stag);
+        let v_approach = -120.0_f64; // fluid approaching the solid wall at y = 0.5
+        let y_wall = 0.5_f64;
+
+        type FluxBuilder = fn() -> FluxPlugin<UniformMesh>;
+        let flux_builders: [(&str, FluxBuilder); 3] = [
+            ("rusanov", FluxPlugin::<UniformMesh>::rusanov),
+            ("hllc", FluxPlugin::<UniformMesh>::hllc),
+            ("ausm_plus_up", || FluxPlugin::<UniformMesh>::ausm_plus_up(1.0)),
+        ];
+
+        for (scheme_name, make_flux) in flux_builders {
+            let cfg = UniformMeshConfig {
+                nx: 2,
+                ny: 4,
+                nz: 1,
+                ng: 1,
+                bounds_lo: [0.0, 0.0, 0.0],
+                bounds_hi: [0.5, 1.0, 0.25],
+                x_edges: None,
+                y_edges: None,
+                z_edges: None,
+            };
+
+            let u_fluid =
+                gas.prim_to_cons(&PrimVar::new(rho_stag, 0.0, v_approach, 0.0, p_stag, t_stag));
+            let bcs = BoundaryRegistry::default()
+                .with_axis(0, SlipWall)
+                .with_axis(2, SlipWall)
+                .with(BoundarySide::YLo, SlipWall)
+                .with(BoundarySide::YHi, SlipWall);
+
+            let mut app = App::new();
+            app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+                .add_plugins(CfdStatePlugin::new(move |_| u_fluid))
+                .add_plugins(IdealGasPlugin)
+                .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+                .add_plugins(IsothermalGhostCellIbmPlugin::new(t_wall))
+                .add_plugins(make_flux());
+            app.add_resource(Viscosity::Sutherland);
+            app.add_resource(Prandtl::AIR);
+            app.prepare();
+
+            let mut ghosts = IbmGhostCells::default();
+            {
+                let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+                let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+                let mut mask = reg.expect_mut::<SolidMask>("mask");
+                let mut state = reg.expect_mut::<CfdState>("state");
+                let [ni, nj, nk] = mesh.dims();
+                let ng = mesh.n_ghost();
+                for k in 0..nk + 2 * ng {
+                    for j in 0..nj + 2 * ng {
+                        for i in 0..ni + 2 * ng {
+                            let c = mesh.idx_raw(i, j, k);
+                            let cc = mesh.cell_centroid(c);
+                            mask.solid[c] = cc[1] < y_wall;
+                            // Uniform approaching fluid state on fluid side, stagnant on solid side.
+                            state.u[c] = if mask.solid[c] {
+                                gas.prim_to_cons(&PrimVar::new(
+                                    rho_stag, 0.0, 0.0, 0.0, p_stag, t_stag,
+                                ))
+                            } else {
+                                u_fluid
+                            };
+                        }
+                    }
+                }
+                for i in 0..ni {
+                    let c = mesh.idx(i, 1, 0);
+                    let cc = mesh.cell_centroid(c);
+                    let dist = y_wall - cc[1];
+                    ghosts.cells.push((
+                        c,
+                        IbmGhostInfo {
+                            cell_center: cc,
+                            image_point: [cc[0], cc[1] + 2.0 * dist, cc[2]],
+                            normal: [0.0, 1.0, 0.0],
+                            body_id: 0,
+                            wall_velocity: [0.0; 3],
+                        },
+                    ));
+                }
+            }
+            app.add_resource(ghosts);
+            app.run();
+
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let state = reg.expect::<CfdState>("state");
+
+            // 1. Ghost cell must NOT clamp T_g or inflate rho_g.
+            let c_solid = mesh.idx(0, 1, 0);
+            let c_fluid = mesh.idx(0, 2, 0);
+            let p_g = gas.cons_to_prim(&state.u[c_solid]);
+            let p_f = gas.cons_to_prim(&state.u[c_fluid]);
+            assert!(
+                (p_g.rho / p_f.rho - 1.0).abs() < 1e-12,
+                "{scheme_name}: cold-wall ghost density ratio must be 1.0, got {}",
+                p_g.rho / p_f.rho
+            );
+            assert!(
+                (p_g.t - p_f.t).abs() < 1e-10,
+                "{scheme_name}: cold-wall ghost T must equal T_image ({}), got {}",
+                p_f.t,
+                p_g.t
+            );
+            assert!(
+                (p_g.v + p_f.v).abs() < 1e-10,
+                "{scheme_name}: ghost normal velocity must mirror (-{}), got {}",
+                p_f.v,
+                p_g.v
+            );
+
+            // 2. Inviscid mass flux across the wall face (j=1 <-> j=2) must be
+            //    identically zero: on a uniform fluid column with fluid cell j=2
+            //    and j=3 at identical state, the top face (j=2 <-> j=3) carries
+            //    flux `rho_stag * v_approach` and the wall face must carry `0`,
+            //    so `rhs[c_fluid].rho == -(rho_stag * v_approach - 0) / dy`.
+            let dy = mesh.spacing(1, 2);
+            let expected_rhs_rho = -(rho_stag * v_approach) / dy;
+            let wall_mass_flux =
+                (state.rhs[c_fluid].rho - expected_rhs_rho) * dy;
+            assert!(
+                wall_mass_flux.abs() < 1e-10 * (rho_stag * v_approach.abs()).max(1.0),
+                "{scheme_name}: nonzero inviscid wall mass flux = {wall_mass_flux:.3e} kg/(m^2 s)"
+            );
+        }
     }
 
     #[test]
@@ -1465,7 +1734,18 @@ mod tests {
         let tw_expected = solve_radiative_equilibrium_temperature(t_img, k_exact, dn_wall, eps, 0.0);
         assert!((t_wall - tw_expected).abs() / tw_expected < 1e-12);
 
-        let (q_tot, area_tot) = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+        let (q_tot, area_tot) = compute_wall_heat_flux(
+            &*world_mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::RadiativeEquilibrium {
+                emissivity: eps,
+                t_ambient: 0.0,
+            },
+        );
         let expected_area = 0.5 * 0.25;
         let expected_q = eps * STEFAN_BOLTZMANN * t_wall.powi(4) * expected_area;
         assert!((area_tot - expected_area).abs() < 1e-12);
@@ -1549,7 +1829,18 @@ mod tests {
         let world_reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let mask = world_reg.expect::<SolidMask>("mask");
         let state = world_reg.expect::<CfdState>("state");
-        let (q_tot, _) = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+        let (q_tot, _) = compute_wall_heat_flux(
+            &*world_mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::RadiativeEquilibrium {
+                emissivity: 0.0,
+                t_ambient: 0.0,
+            },
+        );
         assert!(q_tot.abs() < 1e-10, "expected zero heat flux, got {q_tot}");
     }
 
@@ -1636,9 +1927,10 @@ mod tests {
 
             let world_mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let world_reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let thermal = app.get_resource_ref::<SolidWallThermal>().unwrap();
             let mask = world_reg.expect::<SolidMask>("mask");
             let state = world_reg.expect::<CfdState>("state");
-            let q = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+            let q = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr, &*thermal);
             (state.u.clone(), q)
         };
 
@@ -1751,10 +2043,12 @@ mod tests {
 
         let world_mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let world_reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let thermal = app.get_resource_ref::<SolidWallThermal>().unwrap();
         let mask = world_reg.expect::<SolidMask>("mask");
         let state = world_reg.expect::<CfdState>("state");
 
-        // 1. Verify midpoint wall temperature T_w(x_i) at every x column.
+        // 1. Verify decoupled inviscid ghost reflection (T_g == T_i, rho_g == rho_i)
+        //    and exact prescribed T_w(x_i) in the viscous face state at every x column.
         let [ni, _, _] = world_mesh.dims();
         let dx = lx / (ni as f64);
         let mut expected_q_total = 0.0;
@@ -1762,19 +2056,31 @@ mod tests {
             let c_solid = world_mesh.idx(i, 1, 0);
             let c_fluid = world_mesh.idx(i, 2, 0);
             let x = world_mesh.cell_centroid(c_solid)[0];
-            let t_solid = gas.cons_to_prim(&state.u[c_solid]).t;
-            let t_fluid = gas.cons_to_prim(&state.u[c_fluid]).t;
+            let prim_solid = gas.cons_to_prim(&state.u[c_solid]);
+            let prim_fluid = gas.cons_to_prim(&state.u[c_fluid]);
+            assert!(
+                (prim_solid.t - prim_fluid.t).abs() < 1e-10
+                    && (prim_solid.rho - prim_fluid.rho).abs() < 1e-10,
+                "i={i}: decoupled inviscid ghost must keep T_g=T_i and rho_g=rho_i"
+            );
             let tw_expected = tw_fn(x);
             assert!(
-                (0.5 * (t_solid + t_fluid) - tw_expected).abs() < 1e-10,
-                "i={i}: midpoint T={} != expected T_w(x)={tw_expected}",
-                0.5 * (t_solid + t_fluid)
+                (thermal.wall_temperature(c_solid).unwrap() - tw_expected).abs() < 1e-12,
+                "i={i}: field wall_temperature != expected T_w(x)={tw_expected}"
             );
             expected_q_total += k_exact * grad_fn(x) * dx * lz;
         }
 
         // 2. Verify local per-cell staircase heat flux q_w(x_i) at every x column.
-        let per_cell = compute_wall_heat_flux_per_cell(&*world_mesh, &state, &mask, &gas, visc, pr);
+        let per_cell = compute_wall_heat_flux_per_cell(
+            &*world_mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            &*thermal,
+        );
         assert_eq!(per_cell.len(), ni);
         for &(c, q_cell, area_cell) in &per_cell {
             let x = world_mesh.cell_centroid(c)[0];
@@ -1787,7 +2093,8 @@ mod tests {
         }
 
         // 3. Verify integrated wall heat flux matches exact spatial integral.
-        let (q_tot, area_tot) = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+        let (q_tot, area_tot) =
+            compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr, &*thermal);
         assert!((area_tot - lx * lz).abs() < 1e-12);
         assert!((q_tot - expected_q_total).abs() / expected_q_total.abs() < 1e-10);
 
@@ -1956,15 +2263,30 @@ mod tests {
             |_report, app| {
                 let world_mesh = app.get_resource_ref::<UniformMesh>().unwrap();
                 let world_reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+                let thermal = app.get_resource_ref::<SolidWallThermal>().unwrap();
                 let mask = world_reg.expect::<SolidMask>("mask");
                 let state = world_reg.expect::<CfdState>("state");
 
-                let per_cell =
-                    compute_wall_heat_flux_per_cell(&*world_mesh, &state, &mask, &gas, visc, pr);
+                let per_cell = compute_wall_heat_flux_per_cell(
+                    &*world_mesh,
+                    &state,
+                    &mask,
+                    &gas,
+                    visc,
+                    pr,
+                    &*thermal,
+                );
                 assert_eq!(per_cell.len(), wall_cells.len());
 
-                let (q_tot, _) =
-                    compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+                let (q_tot, _) = compute_wall_heat_flux(
+                    &*world_mesh,
+                    &state,
+                    &mask,
+                    &gas,
+                    visc,
+                    pr,
+                    &*thermal,
+                );
                 q_total_history.push(q_tot);
                 tw_left_history.push(tw_field[wall_cells[0]]);
                 tw_right_history.push(tw_field[*wall_cells.last().unwrap()]);

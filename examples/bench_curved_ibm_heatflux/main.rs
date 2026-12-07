@@ -781,7 +781,15 @@ fn main() {
         let stair_rip = if sr_n > 0 { (sr_sq / sr_n as f64).sqrt() } else { f64::NAN };
 
         // Full-body stock cfd_ibm integrals
-        let (q_tot_s, area_tot_s) = compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr);
+        let (q_tot_s, area_tot_s) = compute_wall_heat_flux(
+            &*mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            cfd_ibm::SolidWallThermal::Isothermal(spec.t_wall),
+        );
         let sample_cfg = TractionSample {
             mesh: &*mesh,
             state: &state,

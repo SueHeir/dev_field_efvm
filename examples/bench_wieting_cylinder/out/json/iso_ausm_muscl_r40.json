@@ -7,13 +7,13 @@
   "ny": 200,
   "dx_m": 9.52500000e-4,
   "cfl": 3.00000000e-1,
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "Elizabeths-Mac-Mini",
   "arch": "aarch64-macos",
   "stop_reason": "non_finite",
   "steps": 200,
-  "sim_time_s": 1.79277420e-5,
-  "flowthroughs": 4.12367543e-1,
-  "wall_secs": 4.86524471e0,
+  "sim_time_s": 1.33719673e-5,
+  "flowthroughs": 3.07577234e-1,
+  "wall_secs": 4.98751117e0,
   "re_cell": 9.73720582e2,
   "dx_over_delta_stag": 5.34654025e0,
   "p0_pa": null,
@@ -32,7 +32,7 @@
   "area_wall_m2": 6.51409988e-3,
   "q_total_marker_w": 0.00000000e0,
   "area_marker_m2": 0.00000000e0,
-  "ghost_clamped_count": 8,
+  "ghost_clamped_count": 0,
   "ghost_total_count": 3458,
-  "ghost_clamped_frac": 2.31347600e-3
+  "ghost_clamped_frac": 0.00000000e0
 }

@@ -423,7 +423,8 @@ def cmd_plot() -> None:
     r37_q = [(r["theta_deg"], r["q_q0_cw"]) for r in r37_rows if r["q_q0_cw"] is not None]
     r38_q = [(r["theta_deg"], r["q_q0_cw"]) for r in r38_rows if r["q_q0_cw"] is not None]
 
-    # Plot 1: Surface Pressure Distribution (Arm B grid convergence + scheme cross-check + Arm A Rusanov collapse)
+    # Plot 1: Surface Pressure Distribution (Arm A grid convergence + scheme cross-check vs Arm B)
+    iso_ladder = ["iso_ausm_fo_r10", "iso_ausm_fo_r20", "iso_ausm_fo_r40", "iso_ausm_fo_r80"]
     adi_ladder = ["adi_ausm_fo_r10", "adi_ausm_fo_r20", "adi_ausm_fo_r40", "adi_ausm_fo_r80"]
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8), sharey=True)
     ax = axes[0]
@@ -432,35 +433,38 @@ def cmd_plot() -> None:
     ax.scatter([x for x, _ in r38_p_clean], [y for _, y in r38_p_clean], s=18, c="tab:gray", marker="^", alpha=0.6, label="TM-100484 Run 38 (repeat)", zorder=3)
     ax.plot(th_grid, np.cos(np.radians(th_grid)) ** 2, "k:", lw=1.1, label=r"Newtonian $\cos^2\theta$")
     colors = ["#6baed6", "#3182bd", "#08519c", "#d95f0e"]
-    for tag, col in zip(adi_ladder, colors):
-        if tag in profiles and profiles[tag]:
+    for tag, col in zip(iso_ladder, colors):
+        if tag in profiles and profiles[tag] and records[tag]["p0_pa"] is not None:
             ys = [profiles[tag][d]["p_over_p0_sim"] for d in th_grid]
             rc = records[tag]["cells_per_radius"]
-            ax.plot(th_grid, ys, color=col, lw=1.8 if rc == 80 else 1.2, label=f"Arm B AUSM+-up 1st (R/dx={rc})")
+            ax.plot(th_grid, ys, color=col, lw=1.8 if rc == 80 else 1.2, label=f"Arm A Isothermal AUSM+-up 1st (R/dx={rc})")
+    if "adi_ausm_fo_r80" in profiles and profiles["adi_ausm_fo_r80"] and records["adi_ausm_fo_r80"]["p0_pa"] is not None:
+        ys = [profiles["adi_ausm_fo_r80"][d]["p_over_p0_sim"] for d in th_grid]
+        ax.plot(th_grid, ys, color="#2ca02c", ls="--", lw=1.3, label="Arm B Adiabatic AUSM+-up 1st (R/dx=80)")
     ax.set_xlabel(r"Circumferential angle $\theta$ [deg]")
     ax.set_ylabel(r"Normalized surface pressure $p / p_0$")
-    ax.set_title("Arm B (adiabatic control): Grid convergence")
+    ax.set_title("Arm A (cold isothermal wall): Grid convergence")
     ax.set_xlim(-105, 95)
     ax.set_ylim(-0.02, 1.15)
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7.5, loc="lower center")
+    ax.legend(fontsize=7.2, loc="lower center")
 
     ax = axes[1]
     ax.scatter([x for x, _ in r37_p_clean], [y for _, y in r37_p_clean], s=28, c="black", marker="o", label="TM-100484 Run 37", zorder=5)
     ax.plot(th_grid, np.cos(np.radians(th_grid)) ** 2, "k:", lw=1.1, label=r"Newtonian $\cos^2\theta$")
     scheme_styles = [
-        ("adi_ausm_fo_r40", "Arm B AUSM+-up 1st (R/dx=40)", "#08519c", "-"),
-        ("adi_ausm_muscl_r40", "Arm B AUSM+-up MUSCL (R/dx=40)", "#2ca02c", "-."),
-        ("adi_rusanov_fo_r40", "Arm B Rusanov 1st (R/dx=40)", "#9467bd", "--"),
-        ("adi_hllc_fo_r40", "Arm B HLLC 1st (R/dx=40)", "#d62728", "-"),
-        ("iso_rusanov_fo_r40", "Arm A Isothermal Rusanov (R/dx=40, mass-leak)", "#e377c2", ":"),
+        ("iso_ausm_fo_r40", "Arm A AUSM+-up 1st (R/dx=40)", "#08519c", "-"),
+        ("iso_ausm_muscl_r40", "Arm A AUSM+-up MUSCL (R/dx=40)", "#2ca02c", "-."),
+        ("iso_rusanov_fo_r40", "Arm A Rusanov 1st (R/dx=40)", "#9467bd", "--"),
+        ("iso_hllc_fo_r40", "Arm A HLLC 1st (R/dx=40)", "#d62728", "-"),
+        ("adi_ausm_fo_r40", "Arm B Adiabatic AUSM+-up 1st (R/dx=40)", "#ff7f0e", ":"),
     ]
     for tag, lbl, col, ls in scheme_styles:
         if tag in profiles and profiles[tag] and records[tag]["p0_pa"] is not None:
             ys = [profiles[tag][d]["p_over_p0_sim"] for d in th_grid]
             ax.plot(th_grid, ys, color=col, ls=ls, lw=1.6, label=lbl)
     ax.set_xlabel(r"Circumferential angle $\theta$ [deg]")
-    ax.set_title("Scheme cross-check at R/dx = 40 (Arm B vs Arm A)")
+    ax.set_title("Scheme cross-check at R/dx = 40 (Arm A vs Arm B)")
     ax.set_xlim(-105, 95)
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=7.5, loc="lower center")
@@ -469,23 +473,19 @@ def cmd_plot() -> None:
     fig.savefig(PLOTS_DIR / "surface_pressure.png", dpi=160)
     plt.close(fig)
 
-    # Plot 2: Cold-Wall Heat Flux Diagnostic (Arm A failure vs TM-100484 & 2-D Fay-Riddell)
+    # Plot 2: Cold-Wall Heat Flux (Arm A grid ladder vs TM-100484 & 2-D Fay-Riddell)
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8))
     ax = axes[0]
     ax.scatter([x for x, _ in r37_q], [y for _, y in r37_q], s=28, c="black", marker="o", label="TM-100484 Run 37 Q/Q0[cw]", zorder=5)
     ax.scatter([x for x, _ in r38_q], [y for _, y in r38_q], s=18, c="tab:gray", marker="^", alpha=0.6, label="TM-100484 Run 38 Q/Q0[cw]", zorder=4)
+    for tag, col in zip(iso_ladder, colors):
+        if tag in profiles and profiles[tag] and records[tag]["q0_wm2"] is not None:
+            ys = [profiles[tag][d]["q_over_q0_sim"] for d in th_grid]
+            rc = records[tag]["cells_per_radius"]
+            ax.plot(th_grid, ys, color=col, lw=1.8 if rc == 80 else 1.2, label=f"Arm A AUSM+-up 1st (R/dx={rc})")
     if "iso_rusanov_fo_r40" in profiles and profiles["iso_rusanov_fo_r40"] and records["iso_rusanov_fo_r40"]["q0_wm2"]:
         ys = [profiles["iso_rusanov_fo_r40"][d]["q_over_q0_sim"] for d in th_grid]
-        ax.plot(th_grid, ys, color="#e377c2", lw=1.8, label="Arm A Isothermal Rusanov (R/dx=40, only surviving)")
-    ax.text(
-        0.5, 0.28,
-        "Arm A (stock IsothermalGhostCellIbmPlugin):\n"
-        "AUSM+-up (1st & MUSCL): NON-FINITE (<100 steps)\n"
-        "HLLC: pressure blowup / NON-FINITE\n"
-        "Rusanov: 77x ghost-density cold-mass leak",
-        transform=ax.transAxes, ha="center", va="center", fontsize=8.5,
-        bbox=dict(boxstyle="round,pad=0.4", facecolor="#fff3cd", edgecolor="#d95f0e"),
-    )
+        ax.plot(th_grid, ys, color="#9467bd", ls="--", lw=1.4, label="Arm A Rusanov 1st (R/dx=40)")
     ax.set_xlabel(r"Circumferential angle $\theta$ [deg]")
     ax.set_ylabel(r"Normalized cold-wall heat flux $q / q_0$")
     ax.set_title("Normalized cold-wall heat flux vs TM-100484")
@@ -497,32 +497,48 @@ def cmd_plot() -> None:
     ax = axes[1]
     ax.scatter([x for x, _ in r37_q], [y * q0_tm / 1e3 for _, y in r37_q], s=28, c="black", marker="o", label=f"TM-100484 Run 37 (Q0={q0_tm/1e3:.0f} kW/m²)", zorder=5)
     ax.axhline(q0_fr / 1e3, color="tab:green", ls="--", lw=1.4, label=f"2-D Fay-Riddell (air, {q0_fr/1e3:.0f} kW/m²)")
+    for tag, col in zip(iso_ladder, colors):
+        if tag in profiles and profiles[tag] and records[tag]["q0_wm2"] is not None:
+            ys = [profiles[tag][d]["q_wm2"] / 1e3 for d in th_grid]
+            rc = records[tag]["cells_per_radius"]
+            q0_kw = records[tag]["q0_wm2"] / 1e3
+            ax.plot(th_grid, ys, color=col, lw=1.8 if rc == 80 else 1.2, label=f"Arm A AUSM+-up R/dx={rc} (q0={q0_kw:.1f} kW/m²)")
     if "iso_rusanov_fo_r40" in profiles and profiles["iso_rusanov_fo_r40"] and records["iso_rusanov_fo_r40"]["q0_wm2"]:
         ys = [profiles["iso_rusanov_fo_r40"][d]["q_wm2"] / 1e3 for d in th_grid]
-        ax.plot(th_grid, ys, color="#e377c2", lw=1.8, label=f"Arm A Isothermal Rusanov R/dx=40 (q0={records['iso_rusanov_fo_r40']['q0_wm2']/1e3:.1f} kW/m²)")
+        ax.plot(th_grid, ys, color="#9467bd", ls="--", lw=1.4, label=f"Arm A Rusanov R/dx=40 (q0={records['iso_rusanov_fo_r40']['q0_wm2']/1e3:.1f} kW/m²)")
     ax.set_xlabel(r"Circumferential angle $\theta$ [deg]")
     ax.set_ylabel(r"Cold-wall heat flux $q_w$ [kW/m²]")
     ax.set_title("Dimensional cold-wall heat flux [kW/m²]")
     ax.set_xlim(-105, 95)
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7.5, loc="upper right")
+    ax.legend(fontsize=7.2, loc="upper right")
     fig.suptitle(r"Wieting (1987, NASA TM-100484) Mach 6.47 Cylinder — Cold-Wall Heat Flux ($T_w = 530^\circ$R = 294.4 K)", fontsize=11)
     fig.tight_layout()
     fig.savefig(PLOTS_DIR / "surface_heatflux.png", dpi=160)
     plt.close(fig)
 
-    # Plot 3: Grid Convergence & Scheme Comparison (Arm B)
+    # Plot 3: Grid Convergence & Scheme Comparison (Arm A & Arm B)
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.2))
-    r_vals = [records[t]["cells_per_radius"] for t in adi_ladder if t in records]
-    p0_vals = [records[t]["p0_pa"] / 1e3 for t in adi_ladder if t in records]
-    dr_vals = [records[t]["standoff_over_r"] for t in adi_ladder if t in records]
-    sym_vals = [max(records[t]["sym_p_max"], 1e-16) for t in adi_ladder if t in records]
+    iso_ok = [t for t in iso_ladder if t in records and records[t]["p0_pa"] is not None]
+    r_iso = [records[t]["cells_per_radius"] for t in iso_ok]
+    p0_iso = [records[t]["p0_pa"] / 1e3 for t in iso_ok]
+    dr_iso = [records[t]["standoff_over_r"] for t in iso_ok]
+    sym_iso = [max(records[t]["sym_p_max"], 1e-16) for t in iso_ok]
+
+    adi_ok = [t for t in adi_ladder if t in records and records[t]["p0_pa"] is not None]
+    r_adi = [records[t]["cells_per_radius"] for t in adi_ok]
+    p0_adi = [records[t]["p0_pa"] / 1e3 for t in adi_ok]
+    dr_adi = [records[t]["standoff_over_r"] for t in adi_ok]
+    sym_adi = [max(records[t]["sym_p_max"], 1e-16) for t in adi_ok]
 
     ax = axes[0]
-    ax.plot(r_vals, p0_vals, "o-", color="#08519c", lw=2, label="Arm B AUSM+-up 1st")
+    if r_iso:
+        ax.plot(r_iso, p0_iso, "o-", color="#d95f0e", lw=2, label="Arm A Isothermal AUSM+-up")
+    if r_adi:
+        ax.plot(r_adi, p0_adi, "s--", color="#08519c", lw=1.5, alpha=0.8, label="Arm B Adiabatic AUSM+-up")
     ax.axhline(p_t2_rp / 1e3, color="tab:green", ls="--", label=f"Rayleigh-Pitot ({p_t2_rp/1e3:.2f} kPa)")
     ax.axhline(p0_tm / 1e3, color="black", ls=":", label=f"TM-100484 P0 ({p0_tm/1e3:.2f} kPa)")
-    for tag, lbl, mk, col in [("adi_ausm_muscl_r40", "MUSCL", "s", "#2ca02c"), ("adi_rusanov_fo_r40", "Rusanov", "^", "#9467bd"), ("adi_hllc_fo_r40", "HLLC", "x", "#d62728")]:
+    for tag, lbl, mk, col in [("iso_rusanov_fo_r40", "Arm A Rusanov", "^", "#9467bd"), ("iso_hllc_fo_r40", "Arm A HLLC", "x", "#d62728")]:
         if tag in records and records[tag]["p0_pa"]:
             ax.scatter([40], [records[tag]["p0_pa"] / 1e3], marker=mk, s=60, color=col, label=lbl, zorder=5)
     ax.set_xscale("log", base=2)
@@ -530,14 +546,17 @@ def cmd_plot() -> None:
     ax.set_xticklabels(["10", "20", "40", "80"])
     ax.set_xlabel(r"Resolution $R / \Delta x$")
     ax.set_ylabel(r"Stagnation pressure $p_0$ [kPa]")
-    ax.set_title("Stagnation pressure convergence (Arm B)")
+    ax.set_title("Stagnation pressure convergence")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7.5)
+    ax.legend(fontsize=7.2)
 
     ax = axes[1]
-    ax.plot(r_vals, dr_vals, "o-", color="#08519c", lw=2, label="Arm B AUSM+-up 1st")
+    if r_iso:
+        ax.plot(r_iso, dr_iso, "o-", color="#d95f0e", lw=2, label="Arm A Isothermal AUSM+-up")
+    if r_adi:
+        ax.plot(r_adi, dr_adi, "s--", color="#08519c", lw=1.5, alpha=0.8, label="Arm B Adiabatic AUSM+-up")
     ax.axhline(billig_dr, color="black", ls=":", label=f"Billig (1967) ({billig_dr:.3f})")
-    for tag, lbl, mk, col in [("adi_ausm_muscl_r40", "MUSCL", "s", "#2ca02c"), ("adi_rusanov_fo_r40", "Rusanov", "^", "#9467bd"), ("adi_hllc_fo_r40", "HLLC", "x", "#d62728")]:
+    for tag, lbl, mk, col in [("iso_rusanov_fo_r40", "Arm A Rusanov", "^", "#9467bd"), ("iso_hllc_fo_r40", "Arm A HLLC", "x", "#d62728")]:
         if tag in records and records[tag]["standoff_over_r"]:
             ax.scatter([40], [records[tag]["standoff_over_r"]], marker=mk, s=60, color=col, label=lbl, zorder=5)
     ax.set_xscale("log", base=2)
@@ -545,14 +564,17 @@ def cmd_plot() -> None:
     ax.set_xticklabels(["10", "20", "40", "80"])
     ax.set_xlabel(r"Resolution $R / \Delta x$")
     ax.set_ylabel(r"Bow-shock standoff $\Delta / R$")
-    ax.set_title("Bow-shock standoff convergence (Arm B)")
+    ax.set_title("Bow-shock standoff convergence")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7.5)
+    ax.legend(fontsize=7.2)
 
     ax = axes[2]
-    ax.semilogy(r_vals, sym_vals, "o-", color="#d95f0e", lw=2, label="Arm B AUSM+-up 1st")
+    if r_iso:
+        ax.semilogy(r_iso, sym_iso, "o-", color="#d95f0e", lw=2, label="Arm A Isothermal AUSM+-up")
+    if r_adi:
+        ax.semilogy(r_adi, sym_adi, "s--", color="#08519c", lw=1.5, alpha=0.8, label="Arm B Adiabatic AUSM+-up")
     ax.axhline(BANDS["G1_sym_p_max"], color="red", ls="--", label=f"Carbuncle band ({BANDS['G1_sym_p_max']})")
-    for tag, lbl, mk, col in [("adi_ausm_muscl_r40", "MUSCL", "s", "#2ca02c"), ("adi_rusanov_fo_r40", "Rusanov", "^", "#9467bd"), ("adi_hllc_fo_r40", "HLLC", "x", "#d62728")]:
+    for tag, lbl, mk, col in [("iso_rusanov_fo_r40", "Arm A Rusanov", "^", "#9467bd"), ("iso_hllc_fo_r40", "Arm A HLLC", "x", "#d62728")]:
         if tag in records and records[tag]["stop_reason"] != "non_finite" and records[tag]["sym_p_max"] is not None:
             ax.scatter([40], [max(records[tag]["sym_p_max"], 1e-16)], marker=mk, s=60, color=col, label=lbl, zorder=5)
     ax.set_xscale("log", base=2)
@@ -560,9 +582,9 @@ def cmd_plot() -> None:
     ax.set_xticklabels(["10", "20", "40", "80"])
     ax.set_xlabel(r"Resolution $R / \Delta x$")
     ax.set_ylabel(r"Max $+y/-y$ pressure asymmetry / $p_0$")
-    ax.set_title("Symmetry / carbuncle check (Arm B)")
+    ax.set_title("Symmetry / carbuncle check")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7.5)
+    ax.legend(fontsize=7.2)
 
     fig.suptitle("Wieting (1987) Mach 6.47 Cylinder — Grid Convergence & Flux Cross-Check", fontsize=11)
     fig.tight_layout()

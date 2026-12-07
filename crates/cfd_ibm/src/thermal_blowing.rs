@@ -1617,10 +1617,7 @@ mod tests {
             300.0,
         );
 
-        for (use_first_order, expected_tg0, expected_tg1) in [
-            (false, 2.0 * 600.0 - t_fluid, 2.0 * 800.0 - t_fluid),
-            (true, 600.0, 800.0),
-        ] {
+        for use_first_order in [false, true] {
             let mut plugin = FieldValuedBlowingIbmPlugin::with_field(field.clone());
             if use_first_order {
                 plugin = plugin.with_first_order_mirror(200.0);
@@ -1695,11 +1692,24 @@ mod tests {
             assert_eq!(thermal.wall_temperature(g0), Some(600.0));
             assert_eq!(thermal.wall_temperature(g1), Some(800.0));
 
-            // Verify mirrored ghost temperatures
-            let tg0 = gas.cons_to_prim(&state.u[g0]).t;
-            let tg1 = gas.cons_to_prim(&state.u[g1]).t;
-            assert!((tg0 - expected_tg0).abs() < 1e-10, "tg0={tg0} vs {expected_tg0}");
-            assert!((tg1 - expected_tg1).abs() < 1e-10, "tg1={tg1} vs {expected_tg1}");
+            // Verify inviscid ghost state is decoupled (T_g = T_fluid, rho_g = rho_fluid)
+            // while SolidWallThermal::Field carries the per-patch wall temperatures for
+            // viscous conduction.
+            let pg0 = gas.cons_to_prim(&state.u[g0]);
+            let pg1 = gas.cons_to_prim(&state.u[g1]);
+            let expected_rho = p0 / (gas.r_gas * t_fluid);
+            assert!((pg0.t - t_fluid).abs() < 1e-10, "tg0={} vs {t_fluid}", pg0.t);
+            assert!((pg1.t - t_fluid).abs() < 1e-10, "tg1={} vs {t_fluid}", pg1.t);
+            assert!(
+                (pg0.rho - expected_rho).abs() < 1e-12,
+                "rhog0={} vs {expected_rho}",
+                pg0.rho
+            );
+            assert!(
+                (pg1.rho - expected_rho).abs() < 1e-12,
+                "rhog1={} vs {expected_rho}",
+                pg1.rho
+            );
 
             // Verify solid cells have zero RHS
             assert_eq!(state.rhs[g0], ConsVar::ZERO);

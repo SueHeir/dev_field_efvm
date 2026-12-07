@@ -456,13 +456,13 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
             [ir, ng + j_first_fluid - 1, kr],
             [ir, ng + j_first_fluid, kr],
             &mask,
-            solid_thermal,
+            &solid_thermal,
         )
         .heat;
 
     // Also compute area-averaged staircase heat flux via cfd_ibm::compute_wall_heat_flux
     let (q_into_solid_tot, area_tot) =
-        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr);
+        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, &solid_thermal);
     // q_into_solid is positive when heat flows from fluid into solid (-y), so q_y = -q_into_solid / area
     let q_ibm_diag = -(q_into_solid_tot / area_tot);
 

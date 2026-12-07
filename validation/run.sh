@@ -259,12 +259,16 @@ if [ "$MODE" = "full" ]; then
   # obvious candidate for the entries above that exit 0 on a recorded FAIL
   # or WITHHELD; adopting it there is a followup, not done here.
   #
-  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
+  #   wieting_cylinder_m647 — 14-case hypersonic Mach 6.47 cylinder sweep with
+  #     honest Arm A heat-flux FAILs (Blocker 2: UniformMesh IBM resolution);
+  #     re-gate from committed JSONs with `examples/bench_wieting_cylinder/sweep.py --plot`.
+  #
+  # All twelve are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 12
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before

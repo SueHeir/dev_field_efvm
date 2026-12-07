@@ -693,8 +693,16 @@ pub fn viscous_neighbour(
 ///
 /// - [`SolidWallThermal::Adiabatic`]: identical to [`viscous_neighbour`]
 ///   (`vel = 0`, `t = asker.t`, zero conductive flux).
-/// - [`SolidWallThermal::Isothermal`], [`SolidWallThermal::RadiativeEquilibrium`],
-///   and [`SolidWallThermal::Field`]: read the mirrored ghost state
+/// - [`SolidWallThermal::Isothermal`]: keeps `neighbour.vel` (the
+///   mirrored no-slip wall velocity written by `cfd_ibm`) and synthesizes the
+///   viscous ghost temperature `t = 2 * t_wall - asker.t` so the face midpoint
+///   satisfies `T_face = t_wall` identically (`(asker.t - t) / h = (asker.t - t_wall) / (h/2)`),
+///   even for cold hypersonic walls (`asker.t > 2 * t_wall`) where `state.u[solid]`
+///   holds the density-symmetric inviscid reflection (`rho_g = rho_i, T_g = T_i`).
+/// - [`SolidWallThermal::Field`]: use [`viscous_neighbour_thermal_at`] when the
+///   solid neighbour cell index is known; calling this cell-index-free helper
+///   with `Field` reads `neighbour.t` as-is.
+/// - [`SolidWallThermal::RadiativeEquilibrium`]: reads the mirrored ghost state
 ///   (`neighbour.vel`, `neighbour.t`, `neighbour.mu`, `neighbour.kappa`) that
 ///   `cfd_ibm` wrote into the solid ghost cell, with `has_grad = false`.
 #[inline]
@@ -724,9 +732,76 @@ pub fn viscous_neighbour_thermal(
             grad: [[0.0; 3]; 3],
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_)
-        | SolidWallThermal::RadiativeEquilibrium { .. }
-        | SolidWallThermal::Field(_) => ViscousCellState {
+        SolidWallThermal::Isothermal(t_wall) => ViscousCellState {
+            vel: neighbour.vel,
+            t: 2.0 * *t_wall - asker.t,
+            mu: neighbour.mu,
+            kappa: neighbour.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
+        SolidWallThermal::RadiativeEquilibrium { .. } | SolidWallThermal::Field(_) => {
+            ViscousCellState {
+                vel: neighbour.vel,
+                t: neighbour.t,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                grad: [[0.0; 3]; 3],
+                has_grad: false,
+            }
+        }
+    }
+}
+
+/// Like [`viscous_neighbour_thermal`], also resolving [`SolidWallThermal::Field`]
+/// at the solid neighbour's mesh cell index `neighbour_cell_idx`.
+///
+/// For both [`SolidWallThermal::Isothermal`] and [`SolidWallThermal::Field`],
+/// synthesizes `t = 2 * t_wall - asker.t` from
+/// [`SolidWallThermal::wall_temperature`] so `T_face = t_wall` identically
+/// without mutating the density-symmetric inviscid ghost state in
+/// `state.u[solid]`.
+#[inline]
+pub fn viscous_neighbour_thermal_at(
+    asker: &ViscousCellState,
+    neighbour: &ViscousCellState,
+    neighbour_is_solid: bool,
+    neighbour_cell_idx: usize,
+    solid_thermal: impl Borrow<SolidWallThermal>,
+) -> ViscousCellState {
+    if !neighbour_is_solid {
+        return *neighbour;
+    }
+    let solid_thermal = solid_thermal.borrow();
+    match solid_thermal {
+        SolidWallThermal::Adiabatic => ViscousCellState {
+            vel: [0.0; 3],
+            t: asker.t,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
+        SolidWallThermal::MovingAdiabatic => ViscousCellState {
+            vel: neighbour.vel,
+            t: asker.t,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
+        SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_) => {
+            let t_wall = solid_thermal.wall_temperature(neighbour_cell_idx).unwrap();
+            ViscousCellState {
+                vel: neighbour.vel,
+                t: 2.0 * t_wall - asker.t,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                grad: [[0.0; 3]; 3],
+                has_grad: false,
+            }
+        }
+        SolidWallThermal::RadiativeEquilibrium { .. } => ViscousCellState {
             vel: neighbour.vel,
             t: neighbour.t,
             mu: neighbour.mu,
@@ -822,6 +897,29 @@ pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
     let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+    let uniform_wall_transport = match solid_thermal {
+        SolidWallThermal::Isothermal(t_wall) => {
+            let mu_w = visc.mu(*t_wall);
+            let kappa_w = thermal_conductivity_cp(mu_w, eos.cp(*t_wall), pr);
+            Some((mu_w, kappa_w))
+        }
+        SolidWallThermal::Adiabatic
+        | SolidWallThermal::MovingAdiabatic
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => None,
+    };
+    let eval_wall_transport = |c_solid: usize| -> Option<(f64, f64)> {
+        if let Some(pair) = uniform_wall_transport {
+            return Some(pair);
+        }
+        if let SolidWallThermal::Field(_) = solid_thermal {
+            let t_wall = solid_thermal.wall_temperature(c_solid).unwrap();
+            let mu_w = visc.mu(t_wall);
+            let kappa_w = thermal_conductivity_cp(mu_w, eos.cp(t_wall), pr);
+            return Some((mu_w, kappa_w));
+        }
+        None
+    };
 
     // The flux difference. Both faces of a cell along an axis are built from the
     // canonical (low-side, high-side) pair, so the shared face carries
@@ -845,18 +943,34 @@ pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
                     hi_raw[axis] += 1;
                     let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
-                    let s_lo = viscous_neighbour_thermal(
+                    let lo_solid = is_solid(c_lo);
+                    let hi_solid = is_solid(c_hi);
+                    let mut s_lo = viscous_neighbour_thermal_at(
                         &sc,
                         &cells[c_lo],
-                        is_solid(c_lo),
+                        lo_solid,
+                        c_lo,
                         solid_thermal,
                     );
-                    let s_hi = viscous_neighbour_thermal(
+                    let mut s_hi = viscous_neighbour_thermal_at(
                         &sc,
                         &cells[c_hi],
-                        is_solid(c_hi),
+                        hi_solid,
+                        c_hi,
                         solid_thermal,
                     );
+                    if lo_solid {
+                        if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
+                            s_lo.mu = mu_w;
+                            s_lo.kappa = kappa_w;
+                        }
+                    }
+                    if hi_solid {
+                        if let Some((mu_w, kappa_w)) = eval_wall_transport(c_hi) {
+                            s_hi.mu = mu_w;
+                            s_hi.kappa = kappa_w;
+                        }
+                    }
 
                     let r = raw[axis];
                     let h_lo = coord[axis][r] - coord[axis][r - 1];
@@ -1008,6 +1122,23 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
     let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+    let uniform_wall_transport = match solid_thermal {
+        SolidWallThermal::Isothermal(t_wall) => Some(model.eval(*t_wall, eos.cp(*t_wall))),
+        SolidWallThermal::Adiabatic
+        | SolidWallThermal::MovingAdiabatic
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => None,
+    };
+    let eval_wall_transport = |c_solid: usize| -> Option<(f64, f64)> {
+        if let Some(pair) = uniform_wall_transport {
+            return Some(pair);
+        }
+        if let SolidWallThermal::Field(_) = solid_thermal {
+            let t_wall = solid_thermal.wall_temperature(c_solid).unwrap();
+            return Some(model.eval(t_wall, eos.cp(t_wall)));
+        }
+        None
+    };
 
     for k in 0..nk {
         for j in 0..nj {
@@ -1029,18 +1160,34 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
                     hi_raw[axis] += 1;
                     let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
-                    let s_lo = viscous_neighbour_thermal(
+                    let lo_solid = is_solid(c_lo);
+                    let hi_solid = is_solid(c_hi);
+                    let mut s_lo = viscous_neighbour_thermal_at(
                         &sc,
                         &cells[c_lo],
-                        is_solid(c_lo),
+                        lo_solid,
+                        c_lo,
                         solid_thermal,
                     );
-                    let s_hi = viscous_neighbour_thermal(
+                    let mut s_hi = viscous_neighbour_thermal_at(
                         &sc,
                         &cells[c_hi],
-                        is_solid(c_hi),
+                        hi_solid,
+                        c_hi,
                         solid_thermal,
                     );
+                    if lo_solid {
+                        if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
+                            s_lo.mu = mu_w;
+                            s_lo.kappa = kappa_w;
+                        }
+                    }
+                    if hi_solid {
+                        if let Some((mu_w, kappa_w)) = eval_wall_transport(c_hi) {
+                            s_hi.mu = mu_w;
+                            s_hi.kappa = kappa_w;
+                        }
+                    }
 
                     let r = raw[axis];
                     let h_lo = coord[axis][r] - coord[axis][r - 1];

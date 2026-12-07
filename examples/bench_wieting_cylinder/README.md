@@ -2,25 +2,25 @@
 
 **Status:** VALIDATION — gated against primary experimental tables (NASA TM-100484) and analytical hypersonic limits
 **Evidence tier:** Experimental (NASA LaRC 8-ft HTT, Run 37 & Run 38 tables) + Analytical cross-checks (Rayleigh–Pitot, 2-D Fay–Riddell Eq. C1, Billig 1967)
-**Hosts:** `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
+**Hosts:** Arm A re-run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos`; Arm B baseline from `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
 
 ---
 
 ## Headline Verdict
 
-- **Arm A (Primary — Cold Isothermal Wall, stock `cfd_ibm::IsothermalGhostCellIbmPlugin` at $T_w = 530^\circ\text{R} = 294.44\text{ K}$):** **0 PASS, 6 FAIL of 6 pre-declared gates.**
-  `dev_field_efvm` **cannot currently compute hypersonic cold-wall heating** on an immersed cylinder. Every `AusmPlusUp` run (`R/dx = 10, 20, 40, 80`, plus `MUSCL-minmod` at `R/dx = 40`) goes `non_finite` within 100–200 steps (`ft = 0.3–1.1`). `Hllc` hits its 600 s wall cap with a collapsed bow shock ($\Delta/R = 0.0375$), severe carbuncle (`sym_p_max = 0.344`), and $q_0 = 5.88\text{ kW/m}^2$ ($114\times$ too low). `Rusanov` survives to steady state only by leaking cold dense gas out of the solid ghost cells into the shock layer (`1,954 / 3,458 = 56.5%` of ghost cells clamped), collapsing the bow shock to $\Delta/R = 0.0375$ and collapsing stagnation heat flux to $q_0 = 1.45\text{ kW/m}^2$ ($462\times$ below TM-100484's $Q_0 = 670.0\text{ kW/m}^2$).
+- **Arm A (Primary — Cold Isothermal Wall, fixed `cfd_ibm::IsothermalGhostCellIbmPlugin` at $T_w = 530^\circ\text{R} = 294.44\text{ K}$):** **3 PASS, 3 FAIL of 6 pre-declared gates** (improved from **0 PASS, 6 FAIL** before the cold-wall ghost-density fix; **no pass bands relaxed**).
+  Decoupling inviscid ghost reflection (`rho_g = rho_i, T_g = T_i`, zero inviscid wall mass flux) from viscous isothermal face conduction (`T_face = T_w`) in `cfd_ibm` + `cfd_solver` **completely eliminates Blocker 1**: clamped ghost count drops to **`0` across all 7 Arm A cases** (`0/218` to `0/13,836`). `AusmPlusUp` (`R/dx = 10, 20, 40`) and `Rusanov` (`R/dx = 40`) now converge cleanly to `stop=steady` with uncollapsed bow shocks ($\Delta/R = 0.5875$ at `R/dx = 40`, vs `0.0375` pre-fix) and carbuncle-free symmetry (`sym_p_max = 4.72e-3` for AUSM+-up, `1.21e-15` for Rusanov). `iso_ausm_fo_r80` runs 13,600 steps (`ft = 14.2`, `0/13,836` clamped ghosts, `sym_p_max = 3.98e-3`, $\Delta/R = 0.5312$ matching Arm B identically) on `Elizabeths-Mac-Mini` before hitting its 2,400 s wall cap (`ptp_p = 5.67e-3` vs `5.0e-3` steady threshold): it **passes `G2`** (clean pressure profile `RMS = 0.0589 <= 0.08`), **`G3`** (stagnation pressure `p0 = 34.21 kPa`, `-2.91%` vs RP and `-9.79%` vs TM), and **`G4`** (`|p80 - p40|/p80 = 1.97% <= 3%`), while `G1` fails only on `stop=wall_cap`. The heat-flux gates `G5` (`q/q0 RMS = 0.1717 > 0.12`, improving monotonically `0.2645 -> 0.2602 -> 0.2332 -> 0.1717` with grid refinement) and `G6` (`q0 = 157.32 kW/m²`, `-67.7%` vs 2-D Fay–Riddell, `-76.5%` vs TM-100484, `|q80 - q40|/q80 = 47.4% > 10%`) **fail honestly**, directly confirming **Blocker 2** (uniform-grid thermal boundary-layer under-resolution: $\Delta x / \delta_{\text{stag}} = 2.67$, $\text{Re}_{\text{cell}} = 487 \gg 3$ at `R/dx = 80`).
 - **Arm B (Diagnostic Control — Adiabatic Viscous Wall, stock `cfd_ibm::GhostCellIbmPlugin`, Sutherland $\mu(T)$, $\text{Pr} = 0.72$):** **4 PASS, 0 FAIL of 4 surface-pressure and numerical-hygiene gates.**
-  Replacing ONLY `IsothermalGhostCellIbmPlugin` with `GhostCellIbmPlugin` makes `AusmPlusUp` rock-solid across all four grids (`R/dx = 10, 20, 40, 80`), converging cleanly to steady state (`adi_ausm_fo_r80`: `sym_p_max = 4.11e-4`, carbuncle-free; `p0 = 34.48 kPa`, `-2.12%` vs Rayleigh–Pitot and `-9.06%` vs TM-100484 $P_0$; clean-tap pressure profile `RMS = 0.0559 <= 0.08`; fine-grid increment `|p80 - p40|/p80 = 2.55% <= 3%`; stagnation temperature `T_s0 = 2265.7 K` vs exact `2263.4 K`, `+0.10%`). This causally isolates the Arm A failure to `IsothermalGhostCellIbmPlugin`.
+  Unchanged baseline from `aarch64-macos` (`adi_ausm_fo_r80`: `sym_p_max = 4.11e-4`, `p0 = 34.48 kPa`, `-2.12%` vs Rayleigh–Pitot and `-9.06%` vs TM-100484 $P_0$; clean-tap pressure profile `RMS = 0.0559 <= 0.08`; fine-grid increment `|p80 - p40|/p80 = 2.55% <= 3%`; stagnation temperature `T_s0 = 2265.7 K` vs exact `2263.4 K`, `+0.10%`).
 
 ---
 
-## Two Quantified Blockers for Felt–Flow Hypersonic Heating Coupling
+## Status of the Two Quantified Blockers for Felt–Flow Hypersonic Heating Coupling
 
-1. **Blocker 1 (Immediate defect in `cfd_ibm::IsothermalGhostCellIbmPlugin` at cold hypersonic walls, $T_{\text{stag}} / T_w > 2$):**
-   `apply_ibm_ghost_bc` (`crates/cfd_ibm/src/lib.rs`) sets `T_g = max(2*T_w - T_i, 0.1*T_w)` and `rho_g = rho_i * (T_i / T_g)` in `state.u[solid]`. At Mach 6.47 ($T_{\text{stag}} = 2263.4\text{ K}$, $T_w = 294.44\text{ K}$), `2*T_w - T_i = -1675 K`, so `T_g` clamps to `29.44 K` and **`rho_g = 77 * rho_i`** (with $9\times$ slower ghost sound speed). Because `cfd_solver::flux_system` evaluates the **inviscid Riemann flux** across solid–fluid faces using `state.u[solid]`, this 77:1 density jump destroys wall impermeability ($\dot{m}_{\text{wall}} \ne 0$) in every Riemann solver (`AusmPlusUp` NaN, `Hllc` blowup/carbuncle, `Rusanov` cold-mass flooding). **Fix:** decouple the inviscid wall reflection (`rho_g = rho_i, T_g = T_i`, zero wall mass flux) from the viscous isothermal face flux (`T_face = T_w`) in `cfd_ibm` + `cfd_solver`.
-2. **Blocker 2 (Fundamental resolution limit of `UniformMesh` IBM for high-Re hypersonic heating):**
-   At TM-100484 Run 37 ($\text{Re}_D = 1.0 \times 10^5$), the laminar stagnation thermal boundary-layer thickness is $\delta_{\text{stag}} \sim R / \sqrt{\text{Re}_R} \approx 0.178\text{ mm}$ ($R / \delta_{\text{stag}} \approx 214$). On a uniform Cartesian grid, even `R/dx = 80` (`184 x 400` forebody cells, 25 min on M6) has $\Delta x / \delta_{\text{stag}} = 2.67$ and $\text{Re}_{\text{cell}} = \rho_\infty u_\infty \Delta x / \mu(T_w) = 487 \gg 3$ (Klopfer & Yee / Kitamura 2010 criterion). Reaching $\text{Re}_{\text{cell}} \lesssim 3$ on a uniform grid would require $R/\Delta x \gtrsim 1500$; hypersonic heating requires stretched body-fitted meshes or near-wall anisotropic AMR.
+1. **Blocker 1 — RESOLVED (`cfd_ibm::IsothermalGhostCellIbmPlugin` cold-wall ghost-density defect, $T_{\text{stag}} / T_w > 2$):**
+   Previously, `apply_ibm_ghost_bc` wrote `T_g = max(2*T_w - T_i, 0.1*T_w)` and `rho_g = rho_i * (T_i / T_g)` into `state.u[solid]`, clamping `T_g` to `29.44 K` and injecting `77x` ghost density into the inviscid Riemann fluxes (`AusmPlusUp` NaN at steps 100–200, `Rusanov` 56.5% clamped ghosts and collapsed shock). `apply_ibm_ghost_bc` now keeps the inviscid ghost reflection density- and temperature-symmetric (`rho_g = rho_i, T_g = T_i, p_g = p_i, u_g = 2*u_w - u_i`, guaranteeing zero inviscid wall mass flux), while `cfd_solver::viscous_neighbour_thermal` / `assemble_viscous_pr_thermal` enforce `T_face = T_w` (`t_visc = 2*T_w - T_asker`, `k_face = 0.5*(k(T_w) + k(T_asker))`) directly in the viscous conduction flux. Result: `0` clamped ghosts across all 7 Arm A runs, clean steady convergence on `r10/r20/r40` + `rusanov_r40`, and `bench_wall_heatflux` still passes 46/46 gates unchanged.
+2. **Blocker 2 — OPEN (Fundamental resolution limit of `UniformMesh` IBM for high-Re hypersonic heating):**
+   At TM-100484 Run 37 ($\text{Re}_D = 1.0 \times 10^5$), the laminar stagnation thermal boundary-layer thickness is $\delta_{\text{stag}} \sim R / \sqrt{\text{Re}_R} \approx 0.178\text{ mm}$ ($R / \delta_{\text{stag}} \approx 214$). On a uniform Cartesian grid, even `R/dx = 80` (`184 x 400` forebody cells) has $\Delta x / \delta_{\text{stag}} = 2.67$ and $\text{Re}_{\text{cell}} = \rho_\infty u_\infty \Delta x / \mu(T_w) = 487 \gg 3$ (Klopfer & Yee / Kitamura 2010 criterion). With Blocker 1 fixed, Arm A stagnation heat flux scales linearly with resolution (`20.74 -> 41.63 -> 82.78 -> 157.32 kW/m²`), confirming that reaching $\text{Re}_{\text{cell}} \lesssim 3$ requires stretched body-fitted meshes or near-wall anisotropic AMR rather than uniform Cartesian IBM.
 
 ---
 
@@ -42,14 +42,14 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 
 ### Arm A — Primary: Cold Isothermal Wall (`IsothermalGhostCellIbmPlugin`, $T_w = 294.44\text{ K}$)
 
-| Gate | Verdict | Measured (`iso_ausm_fo_r80`) | Pre-declared Pass Band |
+| Gate | Verdict | Measured (`iso_ausm_fo_r80`, `Elizabeths-Mac-Mini`) | Pre-declared Pass Band |
 |---|---|---|---|
-| `G1_steadiness_and_symmetry` | **FAIL** | `stop=non_finite`, `sym_p_max=0.000e+00` | `stop=steady` and `sym_p_max <= 0.02` |
-| `G2_pressure_profile_norm` | **FAIL** | `RMS(clean)=nan` | `RMS(clean) <= 0.08` |
-| `G3_stagnation_pressure_abs` | **FAIL** | `p0=NaN` | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
-| `G4_pressure_grid_convergence` | **FAIL** | `|p80-p40|/p80=nan` | `|p80-p40|/p80 <= 3%` |
-| `G5_heatflux_profile_norm` | **FAIL** | `RMS=nan` | `RMS <= 0.12` |
-| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=NaN` | `|q80-q40|/q80 <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
+| `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=14.2`, 13,600 steps on 2400 s cap; `ptp_p=5.67e-3`), `sym_p_max=3.983e-03` | `stop=steady` and `sym_p_max <= 0.02` |
+| `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0589` ($n=39$), `RMS(all)=0.1212` | `RMS(clean) <= 0.08` |
+| `G3_stagnation_pressure_abs` | **PASS** | `p0=34207.8 Pa` (vs RP `-2.91%`, vs TM `-9.79%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
+| `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=1.97%`, `p_obs=0.26`, `GCI=12.50%` | `|p80-p40|/p80 <= 3%` |
+| `G5_heatflux_profile_norm` | **FAIL** | `RMS=0.1717` ($n=31$; monotone `0.2645 -> 0.2602 -> 0.2332 -> 0.1717`) | `RMS <= 0.12` |
+| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=157.32 kW/m2` (vs FR `-67.7%`, vs TM `-76.5%`, `|q80-q40|/q80=47.4%`) | `|q80-q40|/q80 <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
 
 ### Arm B — Diagnostic Control: Adiabatic Viscous Wall (`GhostCellIbmPlugin`, Sutherland + $\text{Pr}=0.72$)
 
@@ -62,17 +62,17 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 
 ---
 
-## 2. Full 14-Case Run Table (`aarch64-macos`)
+## 2. Full 14-Case Run Table (`aarch64-macos` / Mac minis)
 
 | Tag | Wall | Scheme | $R/\Delta x$ | Mesh | Host | Stop | Steps | FT | Wall [s] | $p_0$ [kPa] | $q_0$ [kW/m²] | $p/p_0$ RMS (clean) | `sym_p` | $\Delta/R$ | Clamped Ghosts |
 |---|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `iso_ausm_fo_r10` | iso | `ausm_fo` | 10 | 23×50 | `Elizabeths-Mac-Mini-2` | `non_finite` | 100 | 1.1 | 0.1 | NaN | NaN | NaN | — | — | 6/218 |
-| `iso_ausm_fo_r20` | iso | `ausm_fo` | 20 | 46×100 | `Elizabeths-Mac-Mini-2` | `non_finite` | 150 | 0.8 | 0.5 | NaN | NaN | NaN | — | — | 14/868 |
-| `iso_ausm_fo_r40` | iso | `ausm_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `non_finite` | 200 | 0.5 | 2.7 | NaN | NaN | NaN | — | — | 36/3458 |
-| `iso_ausm_fo_r80` | iso | `ausm_fo` | 80 | 184×400 | `Elizabeths-Mac-Mini` | `non_finite` | 200 | 0.3 | 14.7 | NaN | NaN | NaN | — | — | 98/13836 |
-| `iso_ausm_muscl_r40` | iso | `ausm_muscl` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `non_finite` | 200 | 0.4 | 4.9 | NaN | NaN | NaN | — | — | 8/3458 |
-| `iso_rusanov_fo_r40` | iso | `rusanov_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 6800 | 14.4 | 199.5 | 34.49 | 1.45 | 0.0788 | 1.27e-15 | 0.0375 | 1954/3458 |
-| `iso_hllc_fo_r40` | iso | `hllc_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 31000 | 66.8 | 602.0 | 25.83 | 5.88 | 0.2788 | 3.44e-01 | 0.0375 | 2250/3458 |
+| `iso_ausm_fo_r10` | iso | `ausm_fo` | 10 | 23×50 | `Elizabeths-Mac-Mini` | `steady` | 3200 | 27.2 | 5.7 | 32.84 | 20.74 | 0.0783 | 1.91e-08 | 0.7500 | 0/218 |
+| `iso_ausm_fo_r20` | iso | `ausm_fo` | 20 | 46×100 | `Elizabeths-Mac-Mini` | `steady` | 4650 | 19.6 | 34.5 | 32.73 | 41.63 | 0.0802 | 8.92e-04 | 0.6750 | 0/868 |
+| `iso_ausm_fo_r40` | iso | `ausm_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 8600 | 18.1 | 219.7 | 33.53 | 82.78 | 0.0709 | 4.72e-03 | 0.5875 | 0/3458 |
+| `iso_ausm_fo_r80` | iso | `ausm_fo` | 80 | 184×400 | `Elizabeths-Mac-Mini` | `wall_cap` | 13600 | 14.2 | 2432.4 | 34.21 | 157.32 | 0.0589 | 3.98e-03 | 0.5312 | 0/13836 |
+| `iso_ausm_muscl_r40` | iso | `ausm_muscl` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `non_finite` | 200 | 0.3 | 5.0 | NaN | NaN | NaN | — | — | 0/3458 |
+| `iso_rusanov_fo_r40` | iso | `rusanov_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 7200 | 15.1 | 135.0 | 34.63 | 84.09 | 0.0708 | 1.21e-15 | 0.5875 | 0/3458 |
+| `iso_hllc_fo_r40` | iso | `hllc_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 18600 | 39.5 | 602.2 | 25.61 | 72.46 | 0.2229 | 3.03e-01 | 0.5875 | 0/3458 |
 | `adi_ausm_fo_r10` | adi | `ausm_fo` | 10 | 23×50 | `Elizabeths-Mac-Mini-2` | `steady` | 3200 | 27.2 | 3.1 | 32.85 | *(20.74)* | 0.0785 | 1.40e-08 | 0.7500 | 0/218 |
 | `adi_ausm_fo_r20` | adi | `ausm_fo` | 20 | 46×100 | `Elizabeths-Mac-Mini-2` | `steady` | 4650 | 19.6 | 19.4 | 32.79 | *(41.69)* | 0.0797 | 2.90e-04 | 0.6750 | 0/868 |
 | `adi_ausm_fo_r40` | adi | `ausm_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 9200 | 19.3 | 302.2 | 33.61 | *(83.41)* | 0.0702 | 4.18e-03 | 0.5875 | 0/3458 |
@@ -117,4 +117,4 @@ All constants and tabulated reference points in [`reference_table.json`](referen
 1. **Calorically perfect air vs. 8-ft HTT methane–air combustion products:** The LaRC 8-ft HTT burns methane and air ($R \approx 296\text{ J/(kg}\cdot\text{K)}$, $\gamma_\infty \approx 1.383$, thermally perfect $c_p(T)$ with $T_T = 1856\text{ K}$ vs. calorically perfect $T_{t2} = 2263\text{ K}$). `dev_field_efvm` currently ships only calorically perfect `IdealGas::air()`, which introduces an irreducible $\sim 7\%$ stagnation-pressure offset and $\sim 10\text{–}27\%$ stagnation-heating offset against the 8-ft HTT tables.
 2. **Staircase IBM on a uniform Cartesian grid:** Even after Blocker 1 is fixed, `UniformMesh` + `cfd_ibm` cannot resolve $\delta_{\text{stag}} = 0.178\text{ mm}$ at $\text{Re}_D = 10^5$ without stretched or body-fitted/anisotropic-AMR grids, and first-order Godunov still leaves a $+23\%$ bow-shock standoff offset at `R/dx = 80` (`0.5312` vs Billig's `0.4316`).
 3. **MUSCL instability on staircased hypersonic IBM:** `ausm_muscl` (MUSCL-minmod) went `non_finite` at step 200 even on Arm B (adiabatic), confirming the same MUSCL-on-IBM instability previously seen in `bench_billig_standoff`.
-4. **Mixed-host sweep:** Cases ran across both `Elizabeths-Mac-Mini` and `Elizabeths-Mac-Mini-2` (both `aarch64-macos`, identical Apple M6 hardware) to parallelize the 14-case sweep; every case's host is recorded in its JSON and the table above.
+4. **`iso_ausm_fo_r80` wall-cap at 13,600 steps:** On `Elizabeths-Mac-Mini` (`aarch64-macos`), `iso_ausm_fo_r80` reached 13,600 steps (`ft = 14.2`, finite, `0/13,836` clamped ghosts, `ptp_p = 5.67e-3` just above the `5.0e-3` steady threshold) at its 2,400 s wall cap (`stop=wall_cap`), leaving `G1` as an honest FAIL while `G2`, `G3`, and `G4` all pass. Every run's exact host and architecture are recorded in its JSON and the table above.
