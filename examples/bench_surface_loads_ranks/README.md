@@ -15,8 +15,8 @@ quarter of the drag, with no warning, and with the fraction depending on how the
 ranks happened to be cut. Everything downstream — plume–surface wall pressure,
 re-entry drag, integrated heat load — inherited it. `followups.txt` reported it
 twice (`cfd-efvm-surface-loads-mpi-gather`) and
-`docs/SURFACE_LOAD_HANDOFF.md` §5.3 recorded the same limit from the consumer's
-side.
+`docs/SURFACE_LOAD_HANDOFF.md` §5.5 (originally §5.3) recorded the same limit
+from the consumer's side.
 
 Writing the gate found a **second, worse defect underneath it**.
 `stations_from_boundary` indexed `mesh.dims()`, which is the *local* subdomain
@@ -156,7 +156,7 @@ all gated:
 | C | `--features mpi_backend` (real MPI **with** p4est) | elizabeth-hpc, x86_64 | 1, 2, 4 | `EXIT build_mpi_backend = 0`, all six `EXIT mpi_backend:npN:arm = 0`, 204/204 gates |
 
 Legs A and B: `LADDER_EXIT=0`, `mac-run exit=0`, host mini-2 (Apple M6). Leg C:
-`MPI_BACKEND_LEG_EXIT=0`, qsub job 8467 on the `build` queue, `P4EST_PREFIX=
+`MPI_BACKEND_LEG_EXIT=0`, qsub job 9505 on the `build` queue, `P4EST_PREFIX=
 $HOME/.local/p4est-validation`, records in `out/linux_mpi_backend/`. Exit codes
 are captured one statement at a time in `run_ladder.sh` (and in leg C's script)
 and echoed, never through a pipe — `cargo build | tail` returns *tail's* status
@@ -184,19 +184,19 @@ the committed records diff directly:
 
 | check | command | result |
 |---|---|---|
-| workspace tests | `cargo test --release --workspace` | exit 0, **318 passed / 0 failed / 3 ignored** over 67 suites (mini-2, 21 s); 24 of them are `cfd_surface`'s, up from 14 |
-| CI's build step | `cargo build --locked --workspace --all-targets` | exit 0 |
-| clippy, this crate and the new bin | `cargo +1.96.1 clippy --locked -p cfd_surface -p cfd_erosion --all-targets -- -D warnings …` and the same for `--bin bench_surface_loads_ranks` | exit 0 both |
+| workspace tests | `cargo test --release --workspace` | exit 0, **335 passed / 0 failed / 3 ignored** over 73 suites (mini-2); 24 of them are `cfd_surface`'s, up from 14 |
+| CI's build step | `cargo build --locked --workspace --all-targets` | exit 0 (elizabeth-hpc, qsub 9506) |
+| clippy, this crate and the new bin | `cargo +1.96.1 clippy --locked -p cfd_surface -p cfd_erosion --all-targets` and `--bin bench_surface_loads_ranks` (serial and `--features mpi_backend`) with CI's `-D warnings -A ...` flags | exit 0 all three (qsub 9543) |
 | registry | `python3 tools/registry.py check` | exit 0, this benchmark's declared absence printed |
 | `ci/assert-mpi-gate.py` | — | OK, 10 MPI-touching test files, every test gated |
 | `ci/assert-no-duplicate-rows.py` | — | OK |
 | `ci/assert-single-copy.py` | over `cargo metadata` | OK, exactly one GRASS and one FIELD |
 
-**The full-workspace clippy gate FAILS, on a pre-existing line this change does
-not touch**: `crates/cfd_boundary/src/lib.rs:685` imports `FvMesh` into a test
-that calls no `FvMesh` method, which `-D warnings` rejects. That line is
-byte-identical on `origin/main`, `git diff origin/main...HEAD -- crates/cfd_boundary`
-is empty, and the lint is local to that one function, so the gate is red
+**The full-workspace clippy gate FAILS, on pre-existing lines this change does
+not touch**: `examples/bench_wieting_cylinder/main.rs` has 4 lints under
+`1.96.1` `-D warnings` (`inconsistent_digit_grouping` at lines 38, 40;
+`too_many_arguments` at line 225; `manual_is_multiple_of` at line 341). That
+file is byte-identical on `origin/main` (`7d4ad52`), and `git diff origin/main...HEAD -- examples/bench_wieting_cylinder` is empty, so the gate is red
 independently of this work. Recorded as a follow-up rather than fixed here, per
 scope.
 
@@ -281,8 +281,7 @@ generated from the committed JSON on elizabeth-hpc with `$BENCH_PYTHON`).
 
 `examples/bench_surface_loads` is owned by concurrent goals
 (`cfd-efvm-surface-loads-ny128-land`, `cfd-efvm-surface-loads-roberts-erosion`)
-and is **not** touched here, beyond adding `x_edges: None` to its two mesh
-configs — mechanical merge repair, because this branch is based on the
-surface-loads branch whose pinned FIELD predates that field. Its README still
-says the probe has no cross-rank gather; correcting that sentence belongs to
+and is **not** touched here (zero diff against
+`origin/auto/cfd-efvm-surface-loads-roberts-erosion`). Its README still says
+the probe has no cross-rank gather; correcting that sentence belongs to
 whichever of those goals lands last, and is recorded as a follow-up.

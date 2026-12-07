@@ -1054,3 +1054,128 @@ example = "bench_cfl_diffusive_limit"
 command = "cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_limit -- --out examples/bench_cfl_diffusive_limit/results.json --max-secs 1500"
 role = "measures what correcting the diffusive limit costs, instead of asserting it: 56 solver runs bisecting the maximum stable configured cfl of an EXISTING viscous case (bench_stokes_first's configuration, reused unchanged through its own common.rs at ny = 512 so the diffusive term is the binding one -- the diffusive/inviscid lambda ratio is 5.690 there and 0.676 at ny = 64, both printed), with the pre-2026-12-05 diffusive term and with the corrected one, at Pr = 0.72 and Pr = 0.05. MEASURED 2026-12-05 on Elizabeths-Mac-Mini (mini-1, aarch64-apple-darwin, release), 153 s, 14 probes per arm, 3000 steps per probe, 12 geometric bisections of cfl on [1/64, 4] (resolution 1.4e-3 relative), every arm stop_reason = complete. Max stable configured cfl: Pr = 0.72 0.82288 (legacy) -> 1.40087 (corrected); Pr = 0.05 0.06018 (legacy) -> 1.27077 (corrected). THE HEADLINE, and the reason this benchmark exists: at Pr = 0.05 the legacy formula put the solver's DEFAULT cfl = 0.4 at dt = 5.686e-7 s against a measured stability limit of 8.554e-8 s -- 6.647x OVER the limit -- while at air's Pr = 0.72 the same default sat at 0.486x the limit, 2.06x of margin, which is exactly why no gate in this repo ever saw the defect. With the corrected formula cfl = 0.4 is 0.31x of the limit at Pr = 0.05 and 0.29x at Pr = 0.72. INTERNAL CONSISTENCY: the two arms at each Pr bisect to the SAME physical dt (1.169732e-6 vs 1.168705e-6 s at Pr = 0.72, 0.09% apart; 8.553985e-8 vs 8.551736e-8 s at Pr = 0.05, 0.03% apart) against a bisection that resolves cfl to 0.14% -- both arms march the same operator, so the largest dt they survive must not depend on the formula used to label it, and sweep.py asserts that agreement at 5% and refuses to plot otherwise. The corrected formula leaves the measured maximum at cfl = 1.27-1.40 rather than at 1: TVD-RK3's real-axis stability interval is longer than forward Euler's, which the Euler-based bound does not claim, and the sum of the two rates is conservative. That gap is reported, not asserted away."
 not_a_validation = "There is no external reference in this repo for the maximum stable CFL of THIS discretisation (HLLC + first-order reconstruction + TVD-RK3 + this viscous operator), so there is nothing to compare the bisected number against and no band it could be gated to. A band fitted to the measurement afterwards would be exactly the re-baselining this benchmark exists to avoid, so the arms are reported with their brackets instead. The binary still exits 3 when the wall-clock cap cuts an arm short, so an unfinished bisection is never reported as a result, and the GATED half of this benchmark is the separate cfl_diffusive_limit_gate entry, which run.sh does run on every push. One case, one mesh family, one integrator, one host, measured once: the cfl = 1.40 headroom is not a licence to raise the default cfl."
+
+# ── APPENDED ENTRY ───────────────────────────────────────────────────────────
+# Appended at the end of the file, after the [[demo]] blocks, rather than beside
+# the other [[validation]] entries: several agents edit this manifest at once and
+# an end-append is the one edit that cannot conflict with or reorder theirs.
+# TOML arrays-of-tables are order-free, so this is a [[validation]] wherever it
+# sits; `run.sh` runs it in the smoke set.
+
+[[validation]]
+id = "surface_loads"
+mode = "smoke"
+kind = "cargo-bin"
+example = "bench_surface_loads"
+command = "cargo run --release -p dev_field_efvm --bin bench_surface_loads -- all --out examples/bench_surface_loads/out"
+tier_of_evidence = "analytical"
+reference = """Two closed-form results this repo did not produce. (1) Hiemenz (1911) plane \
+stagnation-point flow, an EXACT similarity solution of the steady incompressible Navier-Stokes \
+equations: f''' + f f'' - f'^2 + 1 = 0 with f(0) = f'(0) = 0, f'(inf) = 1, giving tau_w(x) = \
+rho f''(0) a^(3/2) nu^(1/2) x and p_w(x) = p_stag - rho a^2 x^2 / 2. The independent number is \
+f''(0) = 1.232588, from Schlichting & Gersten, Boundary-Layer Theory 8e, Sec. 5.1.3, and White, \
+Viscous Fluid Flow 3e, Sec. 3-8.1 (the two agree to all 7 published figures). The ODE is solved \
+from scratch in examples/bench_surface_loads/hiemenz.rs (RK4 + bracketed bisection shoot) and \
+checked against that value BEFORE the probe is measured against it. (2) The exact surface \
+integral of an excess-shear erosion law over a Gaussian shear footprint tau(r) = \
+tau_pk exp(-r^2/2s^2): for mdot = C (tau - tau_0)^n the total Mdot is elementary in closed form \
+at n = 1 and n = 2 (derived in examples/bench_surface_loads/README.md Sec. 1.2). The erosion LAW \
+is Roberts (1964), Exhaust jet-dust layer interaction during a lunar landing, Proc. XIIIth IAC, \
+as modified by Metzger, Lane & Immer 2008 (NTRS 20130012034, Eq. 1: alpha u (dm/dt) / 2 = \
+tau - tau_0) and as used by MSFC DIGGEM, Shurtz et al. 2023 (NTRS 20230015629, Eq. 1: \
+mdot = C (tau - tau_threshold)^n, Eq. 2 for the surface displacement)."""
+checks = [
+  "ode: the solved f''(0) is within 1e-6 of the published 1.232588 (band = the last digit of the published value; demanding tighter agreement than the reference's own precision would be dishonest). Runs FIRST, because every exact tau_w in the probe case is proportional to f''(0), so a mis-solved ODE would verify the probe against nothing -- which is not hypothetical, see README Sec. 6",
+  "probe: cfd_surface's wall-gradient fit is driven with the EXACT Hiemenz field imposed on the mesh, over a 6-rung ladder ny = 16..512 across a 6-delta domain, and its relative L2 error in tau_w over 32 wall stations must show observed order >= 0.90 (1 sample), >= 1.80 (2 samples), >= 2.60 (3 samples). Bands are the FORMAL orders of the fits, not the measured ones",
+  "probe: finest-grid 2-sample tau_w relative error < 5e-7",
+  "probe: NEGATIVE CONTROL -- the identical measurement scored against a wrong reference (f''(0) = 1.0 instead of 1.232588) must produce an error > 0.05, i.e. the gate must be capable of failing",
+  "erosion: the excess-shear surface integral against the closed forms of README Sec. 1.2, 7-rung ladder 8..512 radial stations, observed order >= 1.80 at both n = 1 and n = 2, finest error < 1e-5",
+  "erosion: Roberts' balance and the DIGGEM power law are the SAME law -- DiggemPowerLaw with n = 1, C = 2/(alpha u) must agree with the Roberts form to < 1e-12 relative on the same footprint",
+  "erosion: self-consistency of the recession integral -- accumulated crater volume x rho_bulk must equal accumulated eroded mass to < 1e-12 relative",
+  "handoff: the v1 CSV hand-off of docs/SURFACE_LOAD_HANDOFF.md round-trips 32 stations through write_surface_loads_csv / read_surface_loads_csv, and the committed example file is regenerated",
+  "reported but NOT gated, with the reason recorded in README Sec. 4.1 and 5.1: the observed order of the two wall-PRESSURE rules (cfd_surface makes no order claim about them, so gating one would invent a contract), the erosion order with the threshold radius inside a ring rather than on its edge, the Hiemenz displacement constant beta, and -- the significant one -- the END-TO-END CFD case, where the viscous solver rather than an imposed exact field feeds the probe",
+]
+measured = """PASS. All 11 gated numbers inside their bands, run 2026-12-05 on elizabeth-hpc \
+(x86_64-unknown-linux-gnu, release, via qsub -q build), wall 0.33 s. ode: f''(0) = 1.232587656888 \
+vs published 1.232588, |diff| 3.431e-7 (band 1e-6); f'(6) - 1 = 1.643e-14, so the domain top is \
+genuinely in the free stream. probe, relative L2 in tau_w at ny = 16/32/64/128/256/512: 1-sample \
+4.4418e-2 -> 1.3939e-3 (order 0.999, band >= 0.90); 2-sample 1.9458e-3 -> 7.2257e-8 \
+(order 2.948, band >= 1.80); 3-sample 1.5871e-3 -> 8.9335e-8 (order 2.839, band >= 2.60); finest \
+2-sample 7.226e-8 (band < 5e-7); negative control 1.364e-1 (must exceed 0.05). The 2-sample fit \
+measures 2.9 rather than its formal 2.0 for a DERIVED reason, not by luck: the leading truncation \
+term is -a_3 h1 h2 with a_3 proportional to f''''(0), and differentiating the Hiemenz ODE gives \
+f'''' = f' f'' - f f''', hence f''''(0) = 0 exactly at a no-slip wall. The generic h^2 behaviour is \
+covered separately by the cfd_surface unit test two_point_fit_is_exact_for_a_quadratic_and_halves_\
+error_as_h_squared. erosion, relative error in Mdot at 8..512 rings: n=1 6.0981e-3 -> 1.4802e-6 \
+(order 2.001), n=2 8.0890e-3 -> 1.9460e-6 (order 2.003), both bands >= 1.80 and finest < 1e-5; \
+Roberts == DIGGEM(n=1, C=2/alpha u) to 0.000e0 relative; crater volume x rho_bulk == accumulated \
+mass to 4.215e-15. handoff: 32 rows written and read back, wetted area 1.125000e-6 m^2, peak \
+|tau_w| 39.0086 Pa. Reported, not gated: p_w rule orders 0.980 (nearest sample) and 1.954 \
+(extrapolated to the wall), exactly as cfd_surface's doc comment predicts; erosion order with the \
+threshold inside the domain 2.004 (it was expected to DEGRADE from the kink in mdot(r) and did \
+not -- only the constant worsens by about 4x). The end-to-end CFD rungs are in \
+examples/bench_surface_loads/out/cfd_ny*.csv with their host recorded per file. They were RE-RUN on \
+2026-12-05 against today's main (b502219), every rung on mini-1, and the re-run REFUTED the rows \
+this entry previously quoted: the committed ny = 32 row (70080 steps, 1-sample 4.3791570209e-3) \
+cannot be reproduced from any committed tree, while five fresh measurements agree BIT FOR BIT in \
+every physics column -- merged tree on mini-1, on mini-2, on elizabeth-hpc, the same after the \
+clippy rewrite of cfd_surface, and the PRE-MERGE tree 58f6f5a on elizabeth-hpc, all 70079 steps and \
+1-sample 6.0740304126e-3 (committed under out/reproducibility/). So the merge was indeed inert, the \
+superseded row came from a working tree that was never committed, and aarch64-apple-darwin agrees \
+with x86_64-unknown-linux-gnu to all 11 printed digits over 70079 steps. The re-run ladder: \
+ny = 32/48/64/96 reached the common end time t = 8/a with 1-sample tau_w error 6.0740e-3 / \
+3.4248e-3 / 2.3084e-3 / 1.3557e-3, 2-sample 2.6540e-2 / 1.8373e-2 / 1.4032e-2 / 9.5171e-3, p_w \
+2.0016e-5 / 1.4521e-5 / 1.1798e-5 / 8.9151e-6, drift 2.9e-6 ... 7.7e-6, wall 75.7 / 254.6 / 615.1 / \
+2119.8 s (five rungs sharing one Mac mini). ny = 128 stays WITHHELD, attempted twice: the first attempt was \
+killed by a signal at about 40 min and the second hit its 4000 s cap at t = 4.15/a of 8/a, with \
+1-sample 9.5570e-4, 2-sample 7.2053e-3, p_w 7.5511e-6 and drift 6.098e-5 -- 8x the drift of the \
+ny = 96 rung, so it is a partially relaxed transient and is excluded from every fit. It is kept as \
+evidence for two reasons: the same resolution cut off at t = 3.82/a gave 1-sample 5.7964e-4 against \
+9.5570e-4 at t = 4.15/a, a 65 % spread that is the quantitative case for excluding capped rungs; and \
+it is the first capped run to exercise the drift-reference fix, which returned 6.098e-5 where the \
+old keying returned NaN. The result is NEGATIVE and is the most useful \
+thing in the benchmark: against the SOLVER's field the probe's 1-sample tau_w converges at 1.365 \
+(better than its formal 1) while the 2-sample fit converges at 0.934 (far below its formal 2) and is \
+4.4x / 5.4x / 6.1x / 7.0x the 1-sample ERROR at the four rungs -- a gap that WIDENS under \
+refinement, and the exact opposite of the 2.9-vs-1.0 the same two code paths give on the exact field \
+in `probe`. The opposed deviations (one fit above its formal order, one below) indicate the \
+near-wall viscous-momentum discretisation rather than cfd_surface, but this benchmark has only one \
+solver and CANNOT establish that; see the FOLLOWUPs."""
+weakness = """Eight, in full in examples/bench_surface_loads/README.md Sec. 5; the load-bearing \
+ones. (1) THE END-TO-END CFD CASE IS NOT GATED. The gated `probe` case imposes the exact field on \
+the mesh and asks the probe to recover tau_w, so its error is the PROBE's alone -- which is what \
+makes it a clean order measurement and also what makes it NOT evidence that this repo's viscous \
+solver produces a correct tau_w. The CFD rung scales like ny^3 (measured on an M6 Mac mini with \
+five rungs sharing it: 75.7 / 254.6 / 615.1 / 2119.8 s at ny = 32/48/64/96, so ny = 128 is about \
+70-90 min and ny = 256 about 10 h). A four-rung ladder DID fit and was run twice, so the reason it \
+is not gated is not cost: it is that the bands were not declared before the run, and choosing one \
+now -- having seen 1.365 and 0.934 -- would be fitting the band to the measurement, which is the one \
+thing a validation set must not do. The re-run makes that concrete: a band taken from the first \
+ladder's 1.507 / 0.953 would be a band taken from numbers nothing reproduces. A band would also have to encode the 2-sample degradation as \
+acceptable, freezing in what looks like a solver defect. Diagnose first, gate the fixed thing; \
+FOLLOWUPs propose both. Sec. 4.1 and Sec. 4.3 must be read together: neither alone supports "dev_field_efvm measures \
+wall shear correctly". (2) HIEMENZ IS THE KINDEST POSSIBLE WALL -- attached, laminar, steady, \
+grid-aligned, flat, favourable pressure gradient, no separation, no shock, tau_w linear in x. \
+Nothing here establishes probe accuracy on a CURVED IMMERSED wall, where the staircase mask, the \
+marker normals and the trilinear sample all contribute error, and that is the configuration a \
+plume-on-a-plate case would actually use. The immersed path (stations_from_markers) is wired and \
+unit-tested for the field mapping but NO benchmark here probes an immersed body. (3) THE EROSION \
+CONSTANTS ARE ARBITRARY PLACEHOLDERS, not a calibration: DIGGEM says in as many words that C, n \
+and tau_threshold "must be calibrated using available data" and publishes no values, and Metzger \
+2008's closure for alpha is illegible in the only available scan, so all four are required caller \
+inputs and the values used here (tau_pk 60 Pa, tau_0 4 Pa, s 0.35 m, C 2.5e-3, rho_bulk 1500) were \
+chosen to exercise the quadrature. This gate verifies the ARITHMETIC AND QUADRATURE of the law, \
+not its physical fidelity; nothing in it may be cited as a lunar erosion rate. (4) HEAT FLUX IS \
+VERIFIED ONLY AGAINST A MANUFACTURED LINEAR-TEMPERATURE FIELD in a cfd_surface unit test, never \
+against a solver solution: the Hiemenz reference is incompressible and NoSlipWall is adiabatic, so \
+the CFD case says nothing about q_w. (5) The reference is incompressible and the solver is not, so \
+there is an O(M^2) ~ 0.16% floor at the Mach 0.04 this case runs; mach_max is recorded from every \
+CFD run so the assumption is checked rather than asserted. (6) SINGLE RANK. The probe is correct \
+per rank, but there is no cross-rank station gather and no MPI test of one; a decomposed run would \
+report per-rank PARTIAL surface integrals. docs/SURFACE_LOAD_HANDOFF.md Sec. 5 records the same \
+limit from the consumer's side. (7) The erosion case uses exact analytic annulus areas, not the \
+station areas a real mesh or marker lattice would give, so their own quadrature error is not \
+measured. (8) The asymptote safeguard in hiemenz.rs::solve is INERT at its 1e-9 tolerance (the \
+`ode` case prints the switch as "not reached"); it is left that way deliberately because firing it \
+would move the patch to eta ~ 5.7, inside the sampled region, and the reason is recorded on the \
+function."""
