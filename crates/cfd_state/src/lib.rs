@@ -205,6 +205,26 @@ pub struct SolidMask {
     pub solid: Vec<bool>,
 }
 
+/// Thermal boundary condition for immersed-boundary solid walls.
+///
+/// Lives in `cfd_state` (alongside [`SolidMask`]) so both `cfd_ibm` (which
+/// writes the mirrored ghost state) and `cfd_solver` (which evaluates the
+/// viscous/conductive flux across fluid↔solid faces) share one source of truth
+/// without depending on each other.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum SolidWallThermal {
+    /// Zero wall-normal temperature gradient (`q_wall = 0`), the default.
+    /// Preserves all existing adiabatic IBM runs bit-for-bit.
+    #[default]
+    Adiabatic,
+    /// Fixed wall temperature `t_wall` [K]. `cfd_ibm` reflects
+    /// `T_ghost = 2 * t_wall - T_image` into the solid ghost cell (at zero
+    /// normal pressure gradient, `rho_ghost = rho_image * T_image / T_ghost`),
+    /// and `cfd_solver`'s viscous operator reads the mirrored solid ghost state
+    /// instead of overwriting it with an adiabatic wall.
+    Isothermal(f64),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,968 @@
+{
+  "source": "Wieting, A. R. (1987). Experimental Study of Shock Wave Interference Heating on a Cylindrical Leading Edge. NASA TM-100484 (NTRS 19870017721).",
+  "geometry": {
+    "diameter_in": 3.0,
+    "diameter_m": 0.07619999999999999,
+    "radius_m": 0.038099999999999995
+  },
+  "cold_wall": {
+    "t_wall_r": 530.0,
+    "t_wall_k": 294.44444444444446
+  },
+  "normalization_tm": {
+    "q0_btu_ft2s": 59.0,
+    "q0_wm2": 670035.074251393,
+    "p0_psia": 5.5,
+    "p0_pa": 37921.165112424
+  },
+  "run37_si": {
+    "mach": 6.47,
+    "p_inf_pa": 648.1071855577919,
+    "t_inf_k": 241.5,
+    "rho_inf_tab_kgm3": 0.009066450269684,
+    "u_inf_tab_ms": 2034.2352,
+    "re_inf_tab_per_m": 1312335.9580052493,
+    "re_d_tab": 99999.99999999999,
+    "t_total_k": 1856.111111111111,
+    "p_total_pa": 2620007.77140384
+  },
+  "calorically_perfect_air_ref": {
+    "gamma": 1.4,
+    "r_gas": 287.058,
+    "prandtl": 0.72,
+    "a_inf_ms": 311.5354069764783,
+    "u_inf_ms": 2015.6340831378147,
+    "rho_inf_kgm3": 0.009348889932355263,
+    "re_inf_per_m": 1200440.6375752373,
+    "re_d": 91473.57658323307,
+    "p_t2_rayleigh_pitot_pa": 35231.76280620111,
+    "t_t2_k": 2263.3814699999994,
+    "q0_fay_riddell_2d_wm2": 486918.1117411502,
+    "billig_delta_over_r": 0.43155601711180497,
+    "est_stag_bl_thickness_m": 0.00017815259117839007
+  },
+  "run37_table": [
+    {
+      "gage": 1,
+      "larc_desig": 28,
+      "theta_deg": -100.0,
+      "tw_r": 561.0,
+      "q_q0_hw": 0.08,
+      "q_q0_cw": 0.08,
+      "p_p0": 0.052,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 2,
+      "larc_desig": 27,
+      "theta_deg": -90.0,
+      "tw_r": 580.0,
+      "q_q0_hw": 0.13,
+      "q_q0_cw": 0.13,
+      "p_p0": 0.039,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 3,
+      "larc_desig": 26,
+      "theta_deg": -80.0,
+      "tw_r": 605.0,
+      "q_q0_hw": 0.19,
+      "q_q0_cw": 0.2,
+      "p_p0": 0.087,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 4,
+      "larc_desig": 25,
+      "theta_deg": -70.0,
+      "tw_r": 639.0,
+      "q_q0_hw": 0.29,
+      "q_q0_cw": 0.3,
+      "p_p0": 0.183,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 5,
+      "larc_desig": 24,
+      "theta_deg": -60.0,
+      "tw_r": 674.0,
+      "q_q0_hw": 0.39,
+      "q_q0_cw": 0.41,
+      "p_p0": 0.29,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 6,
+      "larc_desig": 23,
+      "theta_deg": -50.0,
+      "tw_r": 721.0,
+      "q_q0_hw": 0.51,
+      "q_q0_cw": 0.55,
+      "p_p0": 0.449,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 7,
+      "larc_desig": 22,
+      "theta_deg": -45.0,
+      "tw_r": 735.0,
+      "q_q0_hw": 0.56,
+      "q_q0_cw": 0.6,
+      "p_p0": 0.443,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 8,
+      "larc_desig": 21,
+      "theta_deg": -40.0,
+      "tw_r": 761.0,
+      "q_q0_hw": 0.63,
+      "q_q0_cw": 0.69,
+      "p_p0": 0.589,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 9,
+      "larc_desig": 20,
+      "theta_deg": -35.0,
+      "tw_r": 778.0,
+      "q_q0_hw": 0.69,
+      "q_q0_cw": 0.76,
+      "p_p0": 0.433,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 10,
+      "larc_desig": 19,
+      "theta_deg": -30.0,
+      "tw_r": 797.0,
+      "q_q0_hw": 0.74,
+      "q_q0_cw": 0.82,
+      "p_p0": null,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 11,
+      "larc_desig": 41,
+      "theta_deg": -30.0,
+      "tw_r": 806.0,
+      "q_q0_hw": 0.74,
+      "q_q0_cw": 0.83,
+      "p_p0": 0.695,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 12,
+      "larc_desig": 42,
+      "theta_deg": -30.0,
+      "tw_r": 796.0,
+      "q_q0_hw": 0.73,
+      "q_q0_cw": 0.81,
+      "p_p0": 0.701,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 13,
+      "larc_desig": 18,
+      "theta_deg": -25.0,
+      "tw_r": 818.0,
+      "q_q0_hw": 0.78,
+      "q_q0_cw": 0.88,
+      "p_p0": 0.528,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 14,
+      "larc_desig": 17,
+      "theta_deg": -20.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.572,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 15,
+      "larc_desig": 16,
+      "theta_deg": -19.0,
+      "tw_r": 816.0,
+      "q_q0_hw": 0.79,
+      "q_q0_cw": 0.88,
+      "p_p0": 0.887,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 16,
+      "larc_desig": 15,
+      "theta_deg": -18.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.913,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 17,
+      "larc_desig": 14,
+      "theta_deg": -17.0,
+      "tw_r": 843.0,
+      "q_q0_hw": 0.84,
+      "q_q0_cw": 0.95,
+      "p_p0": 0.628,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 18,
+      "larc_desig": 13,
+      "theta_deg": -16.0,
+      "tw_r": 865.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.01,
+      "p_p0": 0.63,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 19,
+      "larc_desig": 12,
+      "theta_deg": -15.0,
+      "tw_r": 845.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.0,
+      "p_p0": 0.935,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 20,
+      "larc_desig": 11,
+      "theta_deg": -14.0,
+      "tw_r": 861.0,
+      "q_q0_hw": 0.94,
+      "q_q0_cw": 1.07,
+      "p_p0": 0.936,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 21,
+      "larc_desig": 10,
+      "theta_deg": -13.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.951,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 22,
+      "larc_desig": 9,
+      "theta_deg": -12.0,
+      "tw_r": 845.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.0,
+      "p_p0": 0.962,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 23,
+      "larc_desig": 8,
+      "theta_deg": -11.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.972,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 24,
+      "larc_desig": 7,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.962,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 25,
+      "larc_desig": 40,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.977,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 26,
+      "larc_desig": 43,
+      "theta_deg": -10.0,
+      "tw_r": 858.0,
+      "q_q0_hw": 0.81,
+      "q_q0_cw": 0.92,
+      "p_p0": 0.888,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 27,
+      "larc_desig": 44,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.968,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 28,
+      "larc_desig": 45,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.969,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 29,
+      "larc_desig": 46,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.751,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 30,
+      "larc_desig": 6,
+      "theta_deg": -9.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.963,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 31,
+      "larc_desig": 5,
+      "theta_deg": -8.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.983,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 32,
+      "larc_desig": 4,
+      "theta_deg": -7.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.972,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 33,
+      "larc_desig": 3,
+      "theta_deg": -6.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.984,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 34,
+      "larc_desig": 2,
+      "theta_deg": -5.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.989,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 35,
+      "larc_desig": 1,
+      "theta_deg": 0.0,
+      "tw_r": 849.0,
+      "q_q0_hw": 0.89,
+      "q_q0_cw": 1.01,
+      "p_p0": 1.002,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 36,
+      "larc_desig": 38,
+      "theta_deg": 0.0,
+      "tw_r": 837.0,
+      "q_q0_hw": 0.84,
+      "q_q0_cw": 0.95,
+      "p_p0": 0.896,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 37,
+      "larc_desig": 39,
+      "theta_deg": 0.0,
+      "tw_r": 858.0,
+      "q_q0_hw": 0.91,
+      "q_q0_cw": 1.04,
+      "p_p0": 0.991,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 38,
+      "larc_desig": 29,
+      "theta_deg": 5.0,
+      "tw_r": 845.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.0,
+      "p_p0": 0.929,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 39,
+      "larc_desig": 30,
+      "theta_deg": 10.0,
+      "tw_r": 839.0,
+      "q_q0_hw": 0.86,
+      "q_q0_cw": 0.97,
+      "p_p0": 0.906,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 40,
+      "larc_desig": 35,
+      "theta_deg": 10.0,
+      "tw_r": 839.0,
+      "q_q0_hw": 0.86,
+      "q_q0_cw": 0.97,
+      "p_p0": 0.955,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 41,
+      "larc_desig": 36,
+      "theta_deg": 10.0,
+      "tw_r": 833.0,
+      "q_q0_hw": 0.83,
+      "q_q0_cw": 0.94,
+      "p_p0": 0.882,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 42,
+      "larc_desig": 37,
+      "theta_deg": 10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.947,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 43,
+      "larc_desig": 31,
+      "theta_deg": 30.0,
+      "tw_r": 784.0,
+      "q_q0_hw": 0.71,
+      "q_q0_cw": 0.78,
+      "p_p0": 0.715,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 44,
+      "larc_desig": 32,
+      "theta_deg": 50.0,
+      "tw_r": 716.0,
+      "q_q0_hw": 0.5,
+      "q_q0_cw": 0.53,
+      "p_p0": 0.431,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 45,
+      "larc_desig": 33,
+      "theta_deg": 70.0,
+      "tw_r": 643.0,
+      "q_q0_hw": 0.29,
+      "q_q0_cw": 0.3,
+      "p_p0": 0.184,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 46,
+      "larc_desig": 34,
+      "theta_deg": 90.0,
+      "tw_r": 586.0,
+      "q_q0_hw": 0.14,
+      "q_q0_cw": 0.14,
+      "p_p0": 0.06,
+      "pressure_anomalous": false
+    }
+  ],
+  "run38_table": [
+    {
+      "gage": 1,
+      "larc_desig": 28,
+      "theta_deg": -100.0,
+      "tw_r": 584.0,
+      "q_q0_hw": 0.09,
+      "q_q0_cw": 0.09,
+      "p_p0": 0.061,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 2,
+      "larc_desig": 27,
+      "theta_deg": -90.0,
+      "tw_r": 603.0,
+      "q_q0_hw": 0.14,
+      "q_q0_cw": 0.14,
+      "p_p0": 0.047,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 3,
+      "larc_desig": 26,
+      "theta_deg": -80.0,
+      "tw_r": 627.0,
+      "q_q0_hw": 0.19,
+      "q_q0_cw": 0.19,
+      "p_p0": 0.102,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 4,
+      "larc_desig": 25,
+      "theta_deg": -70.0,
+      "tw_r": 669.0,
+      "q_q0_hw": 0.3,
+      "q_q0_cw": 0.31,
+      "p_p0": 0.2,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 5,
+      "larc_desig": 24,
+      "theta_deg": -60.0,
+      "tw_r": 710.0,
+      "q_q0_hw": 0.41,
+      "q_q0_cw": 0.44,
+      "p_p0": 0.31,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 6,
+      "larc_desig": 23,
+      "theta_deg": -50.0,
+      "tw_r": 762.0,
+      "q_q0_hw": 0.53,
+      "q_q0_cw": 0.58,
+      "p_p0": 0.466,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 7,
+      "larc_desig": 22,
+      "theta_deg": -45.0,
+      "tw_r": 779.0,
+      "q_q0_hw": 0.58,
+      "q_q0_cw": 0.64,
+      "p_p0": 0.455,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 8,
+      "larc_desig": 21,
+      "theta_deg": -40.0,
+      "tw_r": 804.0,
+      "q_q0_hw": 0.64,
+      "q_q0_cw": 0.71,
+      "p_p0": 0.608,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 9,
+      "larc_desig": 20,
+      "theta_deg": -35.0,
+      "tw_r": 827.0,
+      "q_q0_hw": 0.7,
+      "q_q0_cw": 0.78,
+      "p_p0": 0.494,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 10,
+      "larc_desig": 19,
+      "theta_deg": -30.0,
+      "tw_r": 846.0,
+      "q_q0_hw": 0.74,
+      "q_q0_cw": 0.84,
+      "p_p0": null,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 11,
+      "larc_desig": 41,
+      "theta_deg": -30.0,
+      "tw_r": 863.0,
+      "q_q0_hw": 0.75,
+      "q_q0_cw": 0.85,
+      "p_p0": 0.741,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 12,
+      "larc_desig": 42,
+      "theta_deg": -30.0,
+      "tw_r": 850.0,
+      "q_q0_hw": 0.74,
+      "q_q0_cw": 0.84,
+      "p_p0": 0.744,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 13,
+      "larc_desig": 18,
+      "theta_deg": -25.0,
+      "tw_r": 867.0,
+      "q_q0_hw": 0.8,
+      "q_q0_cw": 0.91,
+      "p_p0": 0.603,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 14,
+      "larc_desig": 17,
+      "theta_deg": -20.0,
+      "tw_r": 915.0,
+      "q_q0_hw": 0.93,
+      "q_q0_cw": 1.08,
+      "p_p0": 0.654,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 15,
+      "larc_desig": 16,
+      "theta_deg": -19.0,
+      "tw_r": 878.0,
+      "q_q0_hw": 0.82,
+      "q_q0_cw": 0.94,
+      "p_p0": 0.912,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 16,
+      "larc_desig": 15,
+      "theta_deg": -18.0,
+      "tw_r": 906.0,
+      "q_q0_hw": 0.94,
+      "q_q0_cw": 1.09,
+      "p_p0": 0.935,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 17,
+      "larc_desig": 14,
+      "theta_deg": -17.0,
+      "tw_r": 897.0,
+      "q_q0_hw": 0.9,
+      "q_q0_cw": 1.03,
+      "p_p0": 0.716,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 18,
+      "larc_desig": 13,
+      "theta_deg": -16.0,
+      "tw_r": 932.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.03,
+      "p_p0": 0.72,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 19,
+      "larc_desig": 12,
+      "theta_deg": -15.0,
+      "tw_r": 909.0,
+      "q_q0_hw": 0.94,
+      "q_q0_cw": 1.09,
+      "p_p0": 0.948,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 20,
+      "larc_desig": 11,
+      "theta_deg": -14.0,
+      "tw_r": 928.0,
+      "q_q0_hw": 0.96,
+      "q_q0_cw": 1.12,
+      "p_p0": 0.953,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 21,
+      "larc_desig": 10,
+      "theta_deg": -13.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.964,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 22,
+      "larc_desig": 9,
+      "theta_deg": -12.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.981,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 23,
+      "larc_desig": 8,
+      "theta_deg": -11.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.981,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 24,
+      "larc_desig": 7,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.976,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 25,
+      "larc_desig": 40,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 1.003,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 26,
+      "larc_desig": 43,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.935,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 27,
+      "larc_desig": 44,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.988,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 28,
+      "larc_desig": 45,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.956,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 29,
+      "larc_desig": 46,
+      "theta_deg": -10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.844,
+      "pressure_anomalous": true
+    },
+    {
+      "gage": 30,
+      "larc_desig": 6,
+      "theta_deg": -9.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.978,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 31,
+      "larc_desig": 5,
+      "theta_deg": -8.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 1.0,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 32,
+      "larc_desig": 4,
+      "theta_deg": -7.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.977,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 33,
+      "larc_desig": 3,
+      "theta_deg": -6.0,
+      "tw_r": 870.0,
+      "q_q0_hw": 0.8,
+      "q_q0_cw": 0.91,
+      "p_p0": 0.998,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 34,
+      "larc_desig": 2,
+      "theta_deg": -5.0,
+      "tw_r": 856.0,
+      "q_q0_hw": 0.76,
+      "q_q0_cw": 0.86,
+      "p_p0": 0.998,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 35,
+      "larc_desig": 1,
+      "theta_deg": 0.0,
+      "tw_r": 910.0,
+      "q_q0_hw": 0.92,
+      "q_q0_cw": 1.07,
+      "p_p0": 1.015,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 36,
+      "larc_desig": 38,
+      "theta_deg": 0.0,
+      "tw_r": 898.0,
+      "q_q0_hw": 0.87,
+      "q_q0_cw": 1.01,
+      "p_p0": 0.938,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 37,
+      "larc_desig": 39,
+      "theta_deg": 0.0,
+      "tw_r": 915.0,
+      "q_q0_hw": 0.93,
+      "q_q0_cw": 1.08,
+      "p_p0": 1.018,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 38,
+      "larc_desig": 29,
+      "theta_deg": 5.0,
+      "tw_r": 903.0,
+      "q_q0_hw": 0.9,
+      "q_q0_cw": 1.04,
+      "p_p0": 0.975,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 39,
+      "larc_desig": 30,
+      "theta_deg": 10.0,
+      "tw_r": 897.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.01,
+      "p_p0": 0.944,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 40,
+      "larc_desig": 35,
+      "theta_deg": 10.0,
+      "tw_r": 896.0,
+      "q_q0_hw": 0.88,
+      "q_q0_cw": 1.01,
+      "p_p0": 0.976,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 41,
+      "larc_desig": 36,
+      "theta_deg": 10.0,
+      "tw_r": 885.0,
+      "q_q0_hw": 0.84,
+      "q_q0_cw": 0.96,
+      "p_p0": 0.922,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 42,
+      "larc_desig": 37,
+      "theta_deg": 10.0,
+      "tw_r": null,
+      "q_q0_hw": null,
+      "q_q0_cw": null,
+      "p_p0": 0.985,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 43,
+      "larc_desig": 31,
+      "theta_deg": 30.0,
+      "tw_r": 834.0,
+      "q_q0_hw": 0.71,
+      "q_q0_cw": 0.8,
+      "p_p0": 0.722,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 44,
+      "larc_desig": 32,
+      "theta_deg": 50.0,
+      "tw_r": 760.0,
+      "q_q0_hw": 0.52,
+      "q_q0_cw": 0.57,
+      "p_p0": 0.442,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 45,
+      "larc_desig": 33,
+      "theta_deg": 70.0,
+      "tw_r": 676.0,
+      "q_q0_hw": 0.3,
+      "q_q0_cw": 0.32,
+      "p_p0": 0.213,
+      "pressure_anomalous": false
+    },
+    {
+      "gage": 46,
+      "larc_desig": 34,
+      "theta_deg": 90.0,
+      "tw_r": 612.0,
+      "q_q0_hw": 0.15,
+      "q_q0_cw": 0.15,
+      "p_p0": 0.083,
+      "pressure_anomalous": false
+    }
+  ]
+}

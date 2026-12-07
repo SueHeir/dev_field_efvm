@@ -57,11 +57,12 @@ The crate split mirrors the physics responsibilities:
 | `cfd_eos` | equation of state and transport helpers |
 | `cfd_riemann` | inviscid numerical fluxes |
 | `cfd_boundary` | boundary-condition traits and registry |
-| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire, exact-time landing (`TimeTarget`) |
+| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire, exact-time landing (`TimeTarget`), and the mesh-generic [`diagnostics`](crates/cfd_solver/src/diagnostics.rs) reductions (relative drift, conserved totals, the density non-vacuity probe) |
 | `cfd_ibm` | ghost-cell immersed boundary and marker loads |
 | `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, requested-time snapshots, the long-run benchmark case recorder (`bench`), and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
 | `cfd_diag` | benchmark diagnostics: shock/contact/front locators with their measured sub-cell noise floor, and the convergence-ladder reduction (exact conservative restriction, L1/fractional error, fitted order, and the per-rung screen that tells round-off saturation from a real convergence stall) ([README](crates/cfd_diag/README.md)) |
 | `cfd_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
+| `cfd_verify` | the verification result sink: gated `check` rows, ungated `note` rows, non-vacuity `require` rows, and the `gate,case,metric,value,band,status` CSV ([README](crates/cfd_verify/README.md)) |
 | `test_cfd` | top-level bundle and p4est-oriented tests |
 
 ## Validated Cases

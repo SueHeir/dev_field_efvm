@@ -137,6 +137,7 @@ fn run_channel() -> Vec<(f64, f64)> {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, H, 1.0],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

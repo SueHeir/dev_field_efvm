@@ -4,9 +4,16 @@
 //! is the dev_field_efvm analog of DIRT's material/constitutive layer (`MaterialTable`):
 //! the physics of "given state, what are pressure / temperature / sound speed /
 //! transport coefficients", swappable behind the [`Eos`] trait.
+//!
+//! [`gasdynamics`] sits in the same layer: the exact closed-form normal-shock,
+//! Rankine-Hugoniot and Rayleigh-pitot relations, which are algebra in
+//! `(M, gamma)` and are what the hypersonic benchmarks build their analytic
+//! reference states and normalisations from.
 
 use cfd_state::{ConsVar, PrimVar};
 use std::sync::Arc;
+
+pub mod gasdynamics;
 
 /// The active equation of state as a GRASS resource (`Res<EosResource>`). Lives
 /// here, with the EOS, so both the solver and the boundary conditions can read it
@@ -79,11 +86,53 @@ pub fn sutherland_viscosity(t: f64) -> f64 {
     MU_REF * (t / T_REF).powf(1.5) * (T_REF + S) / (t + S)
 }
 
-/// Thermal conductivity from the Prandtl number: `k = mu * cp / Pr`, `Pr = 0.72`.
+/// Laminar **Prandtl number** `Pr = mu cp / k`, as a GRASS resource
+/// (`Res<Prandtl>`), so a case can set the gas's heat-conduction strength
+/// independently of its viscosity.
+///
+/// Default is [`Prandtl::AIR`] = 0.72, which is the value
+/// [`thermal_conductivity`] hard-coded before this resource existed, so every
+/// pre-existing case is unchanged by its introduction.
+///
+/// It is a *resource* and not a constant because `Pr` is the one transport
+/// parameter the diffusive time-step limit is linear in: the limit carries
+/// `max(4/3, gamma/Pr) * mu/rho` (see `cfd_solver::diffusive_lambda`), so a gate
+/// that wants to prove the limit scales as `1/Pr` has to be able to move it.
+/// Low-`Pr` gases (liquid metals, `Pr ~ 0.01`) are also the regime where the
+/// conduction term, not the viscous one, sets the step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prandtl(pub f64);
+
+impl Prandtl {
+    /// Air's laminar Prandtl number, 0.72 — the repo-wide default.
+    pub const AIR: Prandtl = Prandtl(0.72);
+}
+
+impl Default for Prandtl {
+    fn default() -> Self {
+        Prandtl::AIR
+    }
+}
+
+/// Thermal conductivity from the Prandtl number: `k = mu * cp / Pr`, at air's
+/// `Pr = 0.72` ([`Prandtl::AIR`]).
+///
+/// Kept as the two-argument form so pre-existing call sites and tests are
+/// untouched; [`thermal_conductivity_pr`] is the one that takes `Pr`.
 pub fn thermal_conductivity(mu: f64, gamma: f64, r_gas: f64) -> f64 {
+    thermal_conductivity_pr(mu, gamma, r_gas, Prandtl::AIR)
+}
+
+/// Thermal conductivity at an arbitrary Prandtl number: `k = mu * cp / Pr` with
+/// `cp = gamma * R / (gamma - 1)`.
+///
+/// This is the *definition* of the Prandtl number rearranged, and it is the same
+/// relation `cfd_solver::diffusive_lambda` uses to turn `Pr` into the energy
+/// equation's diffusivity. See the "heat conductivity given by `kappa = Cp mu /
+/// Pr`" of Eq. (7), p. 2 of arXiv:2204.00393v1.
+pub fn thermal_conductivity_pr(mu: f64, gamma: f64, r_gas: f64, pr: Prandtl) -> f64 {
     let cp = gamma * r_gas / (gamma - 1.0);
-    const PR: f64 = 0.72;
-    mu * cp / PR
+    mu * cp / pr.0
 }
 
 /// Dynamic-viscosity transport model, selected per case as a GRASS resource

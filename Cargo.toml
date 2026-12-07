@@ -21,6 +21,7 @@ members = [
     "crates/cfd_ibm",
     "crates/cfd_output",
     "crates/cfd_diag",
+    "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
 ]
@@ -88,6 +89,7 @@ cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 cfd_steady = { path = "crates/cfd_steady" }
+cfd_verify = { path = "crates/cfd_verify" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -147,6 +149,7 @@ cfd_ibm.workspace = true
 cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_steady.workspace = true
+cfd_verify.workspace = true
 toml = "0.8"
 
 [[bin]]
@@ -313,6 +316,66 @@ path = "examples/bench_mms_viscous_operator/main.rs"
 [[bin]]
 name = "bench_viscous_periodic_shear"
 path = "examples/bench_viscous_periodic_shear/main.rs"
+
+# bench_ausm_entropy_fix: AUSM+-up's interface speed of sound (Liou 2006 sec 2.3,
+# Eqs. 28-30) against the arithmetic mean Eq. (69) permits. Arms 1 and 2 are the
+# two 1-D problems of Liou's Figs. 4-6; arm 3 is a replicate of the Quirk duct
+# arm (bench_carbuncle is owned by a concurrent goal and is not touched).
+[[bin]]
+name = "bench_ausm_entropy_fix_shock1d"
+path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
+
+[[bin]]
+name = "bench_ausm_entropy_fix_quirk"
+path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# bench_cfl_diffusive_limit: the ONE cheap gate of
+# examples/bench_cfl_diffusive_limit/, split out of the
+# `bench_cfl_diffusive_limit` binary below for the same reason
+# `bench_cfl_dt_agreement` was split out of `bench_cfl_consistency` -- the claim
+# needs no MPI, no p4est and no time integration, so it carries NO
+# `required-features` and runs in well under a second on every CI push. The gate
+# body is `examples/bench_cfl_diffusive_limit/diffusive_gate.rs`, shared verbatim
+# with the full binary, so the two cannot disagree about it.
+[[bin]]
+name = "bench_cfl_diffusive_gate"
+path = "examples/bench_cfl_diffusive_limit/gate.rs"
+
+# The full benchmark: the gate above plus the max-stable-CFL bisection that
+# measures what the corrected diffusive limit costs, at Pr = 0.72 and Pr = 0.05,
+# before and after. Minutes of wall clock, so it is a `full` entry, not a smoke
+# one.
+[[bin]]
+name = "bench_cfl_diffusive_limit"
+path = "examples/bench_cfl_diffusive_limit/main.rs"
+
+# ── Kitamura's two test families, extending the merged carbuncle gate ────────
+# `bench_carbuncle` covers the multidimensional shock instability (Quirk's duct,
+# the 2-D bow shock). These two cover the 1-D mode (shock position inside a
+# cell) and total-enthalpy preservation. See examples/bench_shock_position/README.md.
+[[bin]]
+name = "bench_shock_position_1d"
+path = "examples/bench_shock_position/steady_shock_1d.rs"
+
+[[bin]]
+name = "bench_shock_position_enthalpy"
+path = "examples/bench_shock_position/enthalpy_cylinder.rs"
+
+# bench_wall_heatflux: isothermal wall BC (cfd_boundary::IsothermalWall) and
+# isothermal ghost-cell IBM (cfd_ibm::IsothermalGhostCellIbmPlugin) gated
+# against three analytic references: steady channel conduction, compressible
+# Couette flow with viscous heating (White 3rd ed. Eq. 3-11), and laminar
+# flat-plate Blasius-Pohlhausen heat transfer at Pr = 0.71 over a decade of Re_x.
+[[bin]]
+name = "bench_wall_heatflux"
+path = "examples/bench_wall_heatflux/main.rs"
+
+# bench_wieting_cylinder: Wieting (1987, NASA TM-100484) Mach 6.47 LaRC 8-ft HTT
+# undisturbed cylinder hypersonic surface pressure and cold-isothermal-wall
+# heat-flux validation with grid convergence and flux-scheme cross-check.
+[[bin]]
+name = "bench_wieting_cylinder"
+path = "examples/bench_wieting_cylinder/main.rs"
 
 # examples/bench_expansion_positivity/: the expansion-positivity gate for the
 # selectable MUSCL reconstruction options. Uniform structured mesh, serial.

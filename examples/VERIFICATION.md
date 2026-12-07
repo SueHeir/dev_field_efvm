@@ -686,7 +686,13 @@ mpirun -np 4 target/release/bench_verification vortex-ranks       # mpi_backend
 ## MUSCL order of accuracy across a 2:1 AMR seam
 
 **Gate:** [`examples/bench_amr_interface_order`](bench_amr_interface_order/README.md)
-· manifest entry `amr_interface_order` · `run_by_run_sh = false` (see below).
+· manifest entry `amr_interface_order` · **run by `validation/run.sh full`**
+since 2026-12-05 (it carried `run_by_run_sh = false` until then; see
+[below](#how-this-gate-got-into-runsh-without-widening-anything)).
+
+**Result:** **`DECLARED FAIL, reproduced (not passed)`** — the exit status is the
+declared-failing-set contract, not the band verdict, so a zero status means the
+recorded result reproduced key for key and **never** means PASS.
 
 **Evidence tier:** code order-of-accuracy verification against an **exact
 solution of this code's own governing equations** — a smooth constant-pressure
@@ -758,7 +764,7 @@ order gate (`crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs`).
 `muscl_minmod` is ungated because `cfd_solver`'s own docs state minmod zeroes the
 slope at every smooth extremum and so has no clean design order on smooth flow.
 
-### Result: PASS on the claim under test
+### Result: `DECLARED FAIL, reproduced (not passed)` — PASS on the claim under test, FAIL on the control
 
 | scheme | `uniform_fine` | `uniform_coarse` | `interface` | design | band | verdict |
 |---|---|---|---|---|---|---|
@@ -797,8 +803,12 @@ might still hold.
 ### The recorded FAIL, which is not re-baselined
 
 The **`first_order` control** misses its pre-declared [0.80, 1.25] band in all
-three configurations (0.671 / 0.532 / 0.582) and the binary **exits 1**. The band
-is not widened and the ladder is not re-chosen. The diagnosis is carried as a
+three configurations (0.671 / 0.532 / 0.582). The band
+is not widened and the ladder is not re-chosen. (The binary **used to exit 1** on
+exactly this; since 2026-12-05 the status is the declared-failing-set contract
+instead, so it exits **0** *because the FAIL reproduced* — see
+[below](#how-this-gate-got-into-runsh-without-widening-anything), and do not read
+that zero as a pass.) The diagnosis is carried as a
 labelled, non-gating extension of the control ladder to `n = 1024, 2048`, whose
 successive-pair orders climb monotonically `0.382 → 0.934` without reaching 1:
 Rusanov on a contact wave is too diffusive for a four-rung window at this
@@ -810,26 +820,108 @@ depends on the three configurations agreeing *within* each scheme, and at first
 order they also do (`interface` 0.582 sits between `uniform_coarse` 0.532 and
 `uniform_fine` 0.671, as its half-fine/half-coarse mixture implies).
 
-Because the binary exits 1 by design, this entry carries
-`run_by_run_sh = false`, for the same reason `carbuncle` does: `validation/run.sh`
-is a `set -e` gate whose contract is "non-zero exit = a number left its band",
-and wiring in a benchmark whose recorded result *is* a FAIL would wedge the whole
-set red forever. `sweep.py --plot` regenerates the README tables and all three
-plots from the committed `out/json/results.json` with no compute.
+### How this gate got into `run.sh` without widening anything
+
+That recorded FAIL kept this entry out of `validation/run.sh` until 2026-12-05,
+flagged `run_by_run_sh = false` with a reason that was true about `set -e` and
+disastrous in its consequence: **the only gate in this repo that proves MUSCL
+keeps its 2nd order across a 2:1 coarse/fine seam was also the only gate CI never
+ran**, so a change that silently *repaired* the control or silently *worsened*
+the claim under test would have gone unnoticed in both directions.
+
+What changed is the **exit rule**, and nothing else — no band, no measured order,
+no physics. The set of gated checks that are out of band is now committed, keyed
+per check, in
+[`expected_failures.txt`](bench_amr_interface_order/expected_failures.txt):
+
+```
+first_order_uniform_fine    FAIL
+first_order_uniform_coarse  FAIL
+first_order_interface       FAIL
+```
+
+and at the end of every run the reproduced non-`PASS` set over all six gated
+checks is diffed against it **key for key**. Exit 0 if and only if the two match
+exactly — at which point the run, this page and the generated
+[`VALIDATION.md`](VALIDATION.md) row all report the same phrase,
+**`DECLARED FAIL, reproduced (not passed)`**. A key that **appears** (a
+regression), **disappears** (a repair, which must be re-declared rather than
+absorbed), **changes verdict** (`FAIL` → `WITHHELD` is an unfinished run, not a
+reproduction) or **names no gated check** is non-zero and `set -e` stops the
+suite.
+
+This is strictly stronger than the rule it replaced *on the claim under test*:
+`exit 1 if any gated ladder is out of band` was already saturated by the
+control's FAIL and so could not have detected `muscl_mc` also failing. Under the
+contract it is a key that appears, and the suite goes red.
+
+It is run in `full` mode inside the same `have_p4est` guard as the other p4est
+gates, so a box without p4est reports `SKIPPED verification amr_interface_order`
+by name and `run.sh` withholds the words "ALL VALIDATIONS PASSED". Re-judging the
+committed result needs no solver, no p4est and no Mac:
+`sweep.py --gate` re-derives the diff from `out/json/results.json` and the
+declaration (and fails if the recorded flag and the recorded per-check verdicts
+disagree); `sweep.py --plot` regenerates the README tables and all three plots
+from the same JSON. Removing the flag took the repo's flagged count **from ten
+to nine**, the first time it has gone down, and `tools/registry.py check`
+re-derives that count, so neither of the two prose paragraphs stating it could go
+stale over the change. (Ten to nine, not nine to eight: other benchmarks kept
+taking the flag upstream while this was in flight — `ausm_plus_up` on one base
+and `ausm_entropy_fix_sound_speed` on the next — so both files' numerals and both
+prose counts had to be re-derived on every rebase, which is exactly why the count
+is quoted from a run instead of counted by hand. A wrong one is a failed CI step
+here, not a stale sentence — the negative control was re-run on this base:
+forcing the numeral back to 10 gives `check` exit 1 and names all nine flagged
+ids and the mismatch, and restoring it gives exit 0.) The same contract is the obvious
+candidate for the remaining `carbuncle`-style entries, which exit 0 on a
+recorded FAIL or WITHHELD; adopting it there is a followup.
 
 ### Provenance, and two reproductions
 
 Run on **elizabeth-hpc** (Linux x86_64, release, single rank) through the fleet
 queue, 2026-12-05. 36 gated cases + 6 diagnostic cases, 336.9 s in one process on
-the first run. **Not** the Macs: this is entirely a `field_p4est` study and
-neither Mac has a p4est install — re-checked on the day rather than quoted, with
-`mac-run` on mini-2 finding no `p4est.h` under `/opt/homebrew/include`,
-`/usr/local/include` or `$HOME/.local`, even though its login shell does export a
-`P4EST_PREFIX` (so that variable being set is not evidence of an install); mini-1
-was unreachable, `cargo -V` timing out.
+the first run. Earlier revisions of this paragraph said the Macs could not run it
+at all, and that was checked on the day rather than quoted: `mac-run` on mini-2
+found no `p4est.h` under `/opt/homebrew/include`, `/usr/local/include` or
+`$HOME/.local`, even though its login shell exported a `P4EST_PREFIX` (so that
+variable being set was not evidence of an install), and mini-1 was unreachable
+with `cargo -V` timing out. **p4est 2.8.7 has since been installed on both
+minis**, with `P4EST_PREFIX` exported from `~/compute/env.sh` — verified on
+mini-2 on 2026-12-05 (`/Users/suehr/compute/opt/p4est`, with `include/p4est.h`
+and `lib/libp4est.a` + `lib/libsc.a` present), so the p4est half of
+"the Macs cannot run this" is genuinely fixed.
 
-The matrix has been re-run from scratch on **two successive rebases**, and
-reproduced bit-identically both times:
+**And the matrix has now been run there**, which takes this gate off the
+elizabeth-hpc-only list: one `mac-run` job on mini-1, 2026-12-05, both exit rules
+back to back — see (5) below.
+
+Getting there needed two environment variables, because the `mpi_backend` graph
+does not compile on a mini with the default environment: `csrc/shim.c:7: fatal
+error: 'mpi.h' file not found`, with cc invoked as
+`-I /Users/suehr/compute/opt/p4est/include -I /opt/homebrew/Cellar/open-mpi/5.0.9/include`
+and `=== before BUILD FAILED rc=101 ===`. `field_p4est/build.rs` probes
+`pkg-config` for `ompi` and falls back to that **hard-coded** homebrew Cellar path
+when the probe fails (lines 51–63 at the pinned FIELD commit `8732e02`). An
+earlier revision of this paragraph said the probe "misses" because the MPI in use
+is the source build under `~/compute/opt/openmpi`; that diagnosis was wrong and
+is corrected here rather than dropped — **`pkg-config` is not installed on either
+mini at all**, so the probe cannot run (checked on both:
+`command -v pkg-config` finds nothing, and nothing is in `/opt/homebrew/bin`,
+`/usr/local/bin` or `/usr/bin`, although `~/compute/env.sh` does export
+`PKG_CONFIG_PATH` at an `ompi.pc` that is there). Exporting
+`CFLAGS=-I$HOME/compute/opt/openmpi/include` and
+`LIBRARY_PATH=$HOME/compute/opt/openmpi/lib` inside the `mac-run` command gets
+past it, patches nothing and installs nothing. The hard-coded fallback is still a
+FIELD build-script defect and is carried as a followup, not patched from here.
+The committed artifacts stay the elizabeth-hpc x86_64 measurement on purpose in
+any case: every earlier reproduction of this matrix was on that host, which is
+what makes the bit-identity claims below mean anything, and the Mac run is a
+cross-platform check against them.
+
+The matrix has been re-run from scratch on **four successive rebases plus the
+exit-rule change**, and reproduced bit-identically every time but the last, where
+one unit in the last place of one non-gated diagnostic separates two
+architectures:
 
 1. **Over the CFL unification** (`bench_cfl_consistency` landing its shared
    `cfl_generic_system` formula). Every field of all 42 cases bit-identical to the
@@ -852,7 +944,41 @@ reproduced bit-identically both times:
    three PNGs byte-identical; `results.json` differs from the previous run only
    in the 42 per-case wall clocks. Clippy now exits 0 on **both** the serial
    graph (the CI gate) and the `mpi_backend` graph (which the CI gate does not
-   cover, and where this benchmark lives).
+   cover, and where this benchmark lives). Both graphs were re-checked at
+   1.96.1 after the exit-rule change and are still clean.
+4. **Across the exit-rule change itself**, which is the one that mattered most
+   to check because it is the only one that touched this benchmark's own code.
+   Both rules were built and run back to back in one elizabeth-hpc job from the
+   same tree with the same arguments, and the exit codes were read out of the job
+   log rather than inferred: **BEFORE exit 1** (394.1 s), **AFTER exit 0**
+   (322.6 s), `sweep.py --gate` **exit 0**. The three `results.json` files
+   (committed, before, after) were flattened and compared field for field:
+   **995 compared fields, zero differences in all three pairings**, excluding only
+   the 42 per-case wall clocks and the newly added `declared_fail_contract` block;
+   the nine profile CSVs are byte-identical and all three PNGs regenerate
+   byte-identically. The FAIL is the same FAIL and the fitted orders are the same
+   orders.
+5. **On the other architecture**, after rebasing onto `origin/main` @ `28a4242`
+   (141 further commits). The same before/after pair, in one `mac-run` job on
+   **mini-1** (`Elizabeths-Mac-Mini`, Darwin arm64, `rustc 1.100.1`, release,
+   single rank, p4est 2.8.7 at `/Users/suehr/compute/opt/p4est`), same tree, same
+   arguments, 485 s of wall clock for both builds and both runs. Exit codes read
+   out of the job log: **BEFORE exit 1** (241 s, `6 gated ladder(s); overall:
+   FAIL`), **AFTER exit 0** (234 s, `declared-failing-set contract HELD: DECLARED
+   FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their
+   pre-declared band, exactly the 3 declared`), `sweep.py --gate` on the JSON that
+   run had just written **exit 0**. So the exit-rule change is **1 → 0 on both
+   architectures**. Field for field over the flattened JSONs, **995 compared
+   fields**: aarch64 before vs aarch64 after **zero differences**; committed
+   x86_64 vs aarch64 after **one** difference — `cases[41].l1_mid`,
+   `8.391846186341521e-4` against `8.391846186341522e-4`, one ULP, in the
+   **reported-not-gated** mid-time seam diagnostic of a **non-gating**
+   `--fo-extra` case (`interface` / `first_order` / n = 2048, 9216 cells, 33536
+   steps). All six gated fitted orders are bit-identical across the two
+   architectures. That ULP is recorded rather than smoothed over: it says this
+   ladder is *not* bitwise identical across architectures, so a future
+   last-digit cross-platform difference is a platform difference and not
+   automatically a regression — the gate is the band and the declared set.
 
 None of the commits in (2) *should* be able to reach this benchmark — it is
 inviscid, pins `fixed_dt`, and uses neither `cfd_steady` nor `cfd_output` — but
@@ -861,16 +987,40 @@ inviscid, pins `fixed_dt`, and uses neither `cfd_steady` nor `cfd_output` — bu
 the generated `VALIDATION.md` row can address a ladder by name instead of by a
 positional index into a list.
 
-`VALIDATION.md` itself is **not** regenerated here, and this benchmark's row is
-not yet in it. `tools/registry.py index` writes nothing unless *every* fragment
-in the tree resolves, and two fragments unrelated to this work do not on this
-base: `examples/bench_prandtl_meyer/` carries no `bench.toml` at all (fatal to
-the generator; a fragment for it exists on another worker's unmerged branch), and
-`examples/bench_stokes_first/bench.toml` quotes the literal `"70 of 71"` from a
-README that now says `71 of 71`. Both predate this branch and neither is patched
-here. This benchmark's own fragment was verified to resolve by supplying those
-two pieces **locally and uncommitted**; the row it generates is quoted in
+`VALIDATION.md` **is** regenerated here, and this benchmark's row is in it. That
+is a change from what this section said on the earlier bases, and the earlier
+text is corrected rather than carried: `tools/registry.py index` writes nothing
+unless *every* fragment in the tree resolves, and on those bases three fatals in
+three *other* benchmarks stopped it (`bench_prandtl_meyer` and
+`bench_viscous_periodic_shear` carried no `bench.toml`; `bench_stokes_first`'s
+quoted `"70 of 71"` where its README said `71 of 71`), so the row could only be
+produced in a scratch copy with throwaway stubs and was not committed. All three
+have since been fixed on `main` by their own benchmarks' goals, not by this one.
+
+On this base — rebased onto `origin/main` @ `961035e` — the discovery step runs
+clean, and it caught something real on the way: `main` had regenerated
+`examples/VALIDATION.md` from its own `bench.toml`, so the committed row for this
+benchmark was the **pre-contract** row again, plain
+`FAIL (3 of 6 gated ladders in band)` — the reading this whole change exists to
+make impossible.
+
+| step | exit | what it said |
+|---|---|---|
+| `python3 -I tools/registry.py check`, before regenerating | **1** | one error: `examples/VALIDATION.md is stale` |
+| `python3 -I tools/registry.py index` | **0** | wrote the contract row |
+| `python3 -I tools/registry.py check`, after | **0** | no errors, at 9 flagged entries |
+
+The one changed line of `examples/VALIDATION.md` in this branch's diff is that
+row, and it now opens **`DECLARED FAIL, reproduced (not passed)`** and says that
+exit 0 from this gate means reproduced and never passed. The row is quoted in
 [the benchmark README §7](bench_amr_interface_order/README.md#7-reproducing).
+
+One practical note, because it bit this work: `registry.py` needs python ≥ 3.11
+for `tomllib` and the Macs ship only the system python 3.9, so a bare
+`python3 -I tools/registry.py check` on a mini fails with
+`ModuleNotFoundError: No module named 'tomllib'` — which is a host limitation and
+not a finding about the tree. Run that step on elizabeth-hpc (or through
+`tools/registry_selftest.sh`, which falls back to `uv run --python 3.12`).
 
 ### Where this one is weak
 
@@ -1152,3 +1302,236 @@ family, face-only halo, no AMR, no graded mesh; the `O(h)` scaling is two points
 and rank-invariance of a *total* is implied by conservation and is therefore not
 independent evidence that the solver is rank-invariant (it is not — see the
 defect above).
+
+---
+
+## Behaviour preservation of the 2026-12-05 sink + diagnostics harvest
+
+`examples/bench_verification/main.rs` carried its own result sink and its own
+copies of three mesh reductions. Both were harvested — the sink into
+[`crates/cfd_verify`](../crates/cfd_verify/README.md), the reductions into
+`cfd_solver::diagnostics` — and `bench_verification`, `p4est_multirank` and
+`restart_determinism` switched over with the inline copies deleted. This section
+is the evidence that nothing moved.
+
+**What moved, and what did not.** No band, no physics, no initial condition and
+no entry in `validation/manifest.toml` changed. All four reductions visit cells
+in ascending index order and accumulate in a plain `f64`, exactly as the inline
+copies did, so the result is bit-identical rather than merely within tolerance.
+
+| harvested | from | to |
+|---|---|---|
+| `struct Results` (`check` / `note` / `require` / `finish`, the CSV) | `examples/bench_verification/main.rs` | `cfd_verify::Results`, 11 unit tests |
+| `max_rel_drift`, `totals`, `rho_stats` | same file | `cfd_solver::diagnostics`, 14 unit tests |
+| `owned_cells` (the halo-skipping loop) | all three binaries | `cfd_solver::diagnostics::owned_cells` |
+| `count_cells_beyond` (absolute-tolerance cell count, written twice) | `examples/p4est_multirank/main.rs` | `cfd_solver::diagnostics::count_cells_beyond` |
+
+### The side-by-side
+
+Each gate was run on a **pristine checkout of `main` at `3d62e40`** and on the
+changed tree, on the same host, and both the stdout transcript and the
+`{:.17e}` CSV were diffed. Exit codes were captured directly into a file
+(`cmd; echo "rc=$?"`), never through a pipe.
+
+| gate | ranks | before | after | exit (before → after) |
+|---|---|---|---|---|
+| `freestream-uniform` | 1 | `12/12 checks passed -> PASS`, `max_rel_drift` 1.6339e-16 on all six cases | identical | 0 → 0 |
+| `conservation` | 1 | `45/45 checks passed -> PASS`, e.g. muscl-minmod/periodic mass 1.9915e-13, energy 5.8132e-14 | identical | 0 → 0 |
+| `conservation-control` | 1 | `band tripped as required -> control PASS` (sink reports `0/1 -> FAIL`, inverted on purpose), mass 9.9725e-11 | identical | 0 → 0 |
+| `freestream-amr` | 1, 2, 4 | `13/13 checks passed -> PASS` at each; `cross_rank_cf_faces_total` 0 / 256 / 1024 | identical | 0 → 0 |
+| `vortex-ranks` | 1, 2, 4 | `2/2 checks passed -> PASS`; `l1_density_error` 1.02512163123212735e-2 at every rank count | identical | 0 → 0 |
+| `p4est_multirank` | 1, 2, 4 | all three checks PASS; ghosts exchanged 0 / 40 / 88, cross-rank C/F faces 0 / 64 / 128 | identical | 0 → 0 |
+| `restart_determinism` | 1, 2 | bitwise replay PASS, digest `(21398001286, 21099935807)`, rank-count invariant PASS | identical | 0 → 0 |
+
+Artefacts diffed, all **byte-identical**: 3 default-feature result CSVs
+(`conservation.csv` 61 rows, `freestream_uniform.csv` 19,
+`conservation_negative_control.csv` 2); 16 `mpi_backend` CSVs including the raw
+per-rank vortex field dumps (`vortex_np1_rank0.csv` 4097 rows, and the np=2 and
+np=4 splits) and the three `vortex_summary_np*.csv`; and 15 stdout transcripts.
+The only lines excluded from the transcript diff are cargo build chatter, the
+`wrote <path>` line (the `--out` directory differs by construction) and
+OpenMPI's `mca_btl_tcp_proc` interface-pairing warning, whose job id and rank
+interleave vary per run and which is present identically on both sides.
+
+**Re-verified after rebasing onto `main` tip `d642334`** (which added
+`crates/cfd_steady` and local time stepping). The whole comparison was re-run,
+base against branch, on the new merge base: 19 CSVs, 15 transcripts and both
+exit-code files, **all identical** — see
+[`harvest-proof/POST-REBASE-d642334.txt`](bench_verification/harvest-proof/POST-REBASE-d642334.txt).
+As a by-product, `main` moving `3d62e40` → `d642334` also left every number in
+these gates unchanged.
+
+**Re-verified twice more, each time `main` moved under the branch.** `main` is
+busy — it moved twice while this branch was being finished — and a
+behaviour-preservation claim measured two bases ago is not a claim about what
+will merge, so the whole comparison was re-run from scratch each time, from a
+fresh `git clone --local` of pristine `main` as the before tree:
+
+| base | what `main` had just landed | result |
+|---|---|---|
+| `8b1269a` | `cfd_solver::time_target`, AUSM+-up, `bench_amr_interface_order`, deletion of `SolverConfig::muscl` | 19 CSVs, 15 transcripts, both exit-code files **ALL IDENTICAL**, comparator exit 0 |
+| `f6f0253` | Liou Eq. (28)/(30) interface sound speeds, the Sedov compensated reduction, periodic MPI unblocked in `cfd_boundary`, **and the MPI-thread gate turned green** | 19 CSVs, 15 transcripts, both exit-code files **ALL IDENTICAL**, comparator exit 0 — [`harvest-proof/POST-REBASE-f6f0253.txt`](bench_verification/harvest-proof/POST-REBASE-f6f0253.txt) |
+
+At each base, all **14 gate invocations** (3 default-feature, 11 `mpi_backend`
+across np = 1, 2, 4) and both cargo builds exited 0 on each tree — 16 exit codes
+per side, 32 in all, each captured with `cmd; echo "rc=$?"` straight into a file
+rather than through a pipe. So the harvest is bit-exact on `3d62e40`,
+`d642334`, `8b1269a` and `f6f0253`, and as a by-product each of those `main`
+moves also left every number in these gates unchanged.
+
+Only the newest base's artefacts are kept (`POST-REBASE-f6f0253.txt` and the
+`…-f6f0253` evidence files); the `8b1269a` ones were deleted rather than carried,
+because keeping four generations of an identical "ALL IDENTICAL" invites reading
+a stale one as current. `POST-REBASE-d642334.txt` and the original
+`BEFORE-AFTER-2026-12-05.txt` are kept because they are the only record of the
+two earlier bases.
+
+On the Mac side of the `f6f0253` re-run the three default-feature gates were run
+before and after on **`mini-2`** (`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin,
+rustc 1.100.1) — both passes pinned to the *same* host, because the transcript
+carries `rustc -V` and two different Macs would read as a difference. Their
+**98 compared gate lines are identical line for line**, `rustc -V` included,
+with all three `EXITCODE … = 0` on both sides —
+[`mac-mini-2-before-gate-transcript-f6f0253.log`](bench_verification/harvest-proof/mac-mini-2-before-gate-transcript-f6f0253.log)
+and [`…-after-…`](bench_verification/harvest-proof/mac-mini-2-after-gate-transcript-f6f0253.log).
+The raw logs differ only in cargo's own `Compiling`/`Finished` chatter and
+`mac-run`'s wall-clock line, which the comparator drops for the reasons listed
+in [`harvest-proof/README.md`](bench_verification/harvest-proof/README.md). The
+after run rebuilt more crates, and **that is not a performance number**.
+No timing is reported here and none of these numbers are performance data.
+
+### The whole workspace, with and without `mpi_backend`, at the branch tip
+
+Measured at this branch's tip, each exit code captured into a file rather than
+read off a pipe:
+
+| what | where | result |
+|---|---|---|
+| `cargo test --release --locked --workspace` | `mini-2`, aarch64-apple-darwin | **257 passed, 0 failed, 61 binaries, rc = 0** |
+| `cargo test --release --locked --workspace` | elizabeth-hpc, x86_64-linux | **257 passed, 0 failed, 61 binaries, rc = 0** |
+| `cargo build --release --locked --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | elizabeth-hpc | **rc = 0** |
+| the same `--features …mpi_backend` test suite, `-- --test-threads=1` | elizabeth-hpc | **264 passed, 0 failed, 70 binaries, rc = 0** |
+| `cargo build --locked --workspace --all-targets` (CI's build step) | elizabeth-hpc | **rc = 0** |
+| `cargo +1.96.1 clippy --locked -p cfd_verify -p cfd_solver --all-targets -- -D warnings` + CI's four `-A`s | elizabeth-hpc | **rc = 0, no warnings** |
+
+The two architectures agree on the count exactly, which is the point of running
+both: **257 / 61 / 0** on an Apple M6 and on x86_64. (At the previous base
+`8b1269a` the same matrix read 241 / 57 / 0 and 248 / 66 / 0; the growth is
+`main`'s own new tests arriving, not this branch's.) That total includes the new
+crate's **11 unit tests and its doctest** and the **14 `diagnostics` tests** —
+among them `require_row_with_no_data_fails_rather_than_passing_vacuously`, the
+one this harvest exists for. `--test-threads=1` on the `mpi_backend` row is the
+repo's already-documented serial control for the MPI-thread flake, not a
+workaround invented to get a green line here.
+
+Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
+elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
+`$HOME/.local/p4est-validation`), because the Mac minis have no p4est. The three
+default-feature gates were *also* run before and after on `mini-1`
+(`Elizabeths-Mac-Mini`, aarch64-apple-darwin) and their 98-line transcripts are
+identical there too, with all three exit codes 0 on both sides. No timing is
+reported here and none of these numbers are performance data.
+
+### One behaviour that did change, deliberately
+
+`cfd_verify::Results::verdict` is `checks > 0 && failed == 0`. The inline sink
+returned `failed == 0`, so a gate that emitted only `note` rows — or whose
+`check`/`require` calls were all skipped by an early `return`, a `cfg`, or a loop
+over an empty case list — printed `0/0 checks passed -> PASS` and exited 0.
+"Nothing failed" is not the claim "something passed". Every gate in the repo
+today has at least one gated row, so no current verdict moves; the change closes
+the hole before something walks into it, and
+`gate_with_no_gated_rows_is_not_a_pass` pins it.
+
+The companion test is the one this harvest exists for:
+`require_row_with_no_data_fails_rather_than_passing_vacuously` builds the exact
+shape of `freestream_amr`'s `coarse_fine_faces` precondition on a mesh that
+turned out to carry no refinement jump — the measurement comes back `0.0`, the
+drift `check` beside it passes perfectly on a mesh with nothing to get wrong,
+and the gate verdict is `false`.
+
+### A pre-existing defect this work measured
+
+The harvest did not touch MPI, but running the `mpi_backend` suite surfaced the
+flake described under [Test-harness MPI thread safety](#test-harness-mpi-thread-safety)
+again. It is **already live on `main`** and is not caused by this change:
+
+* [`ci/assert-mpi-gate.py`](../ci/assert-mpi-gate.py) fails on a pristine
+  `3d62e40` checkout, and on the current `main` tip `d642334`, with an offender
+  list byte-identical to this branch's — 22 ungated tests in
+  `crates/cfd_output/src/movie.rs` (6), `crates/cfd_output/src/residual.rs` (7)
+  and `crates/cfd_solver/src/positivity.rs` (9). `positivity.rs` builds a real
+  `App` with `FieldDefaultPlugins` in two of its tests and takes no
+  `serialize_mpi()` guard. That is exactly the regression the anti-rot gate was
+  written to catch, and it is currently catching it.
+
+  Re-measured on `main` tip `8b1269a`: still failing on a pristine checkout, and
+  the offender list had **grown to 28** (the same 22, plus 3 in
+  `crates/cfd_solver/tests/sod_exact_convergence.rs` and 3 in
+  `crates/cfd_solver/tests/time_target_landing.rs`, landed by other branches);
+  `assert-mpi-gate.py`'s whole output was byte-identical between that pristine
+  tree and this one, both exit 1.
+
+  **This has since been fixed on `main`, and the paragraphs above are kept as
+  history rather than as a current claim.** Re-measured again on `main` tip
+  `f6f0253`, which contains `cfd-efvm-mpi-thread-gate-green`:
+  `assert-mpi-gate.py` now reports `OK — 10 multi-test MPI-touching test
+  file(s), every test gated`, **rc = 0, zero offenders**, on a pristine clone
+  *and* on this branch, with byte-identical output. So the defect this work
+  measured was real when measured and is no longer live; this branch neither
+  introduced it nor fixed it, and does not regress the now-green gate.
+  Captured in
+  [`harvest-proof/mpi-gate-pristine-main-f6f0253.txt`](bench_verification/harvest-proof/mpi-gate-pristine-main-f6f0253.txt)
+  and [`…-this-branch-f6f0253.txt`](bench_verification/harvest-proof/mpi-gate-this-branch-f6f0253.txt).
+* Measured abort rate of `cfd_solver`'s lib test binary under
+  `--features cfd_solver/mpi_backend` on elizabeth-hpc, debug profile, libtest's
+  default thread count:
+
+  | tree | tests in binary | runs | aborts | exit codes |
+  |---|---|---|---|---|
+  | pristine `main` `3d62e40` | 25 | 40 | **4** (10.0%) | 134, 10, 10, 10 |
+  | this branch | 39 | 40 | **1** (2.5%) | 134 |
+
+  Same two signatures the section above documents: 134 is `free(): invalid size`
+  from the allocator, 10 is OpenMPI's fatal handler carrying `MPI_ERR_OP`. The
+  14 tests this branch adds to that binary touch no mesh resource, no `App` and
+  no MPI, so they cannot call a collective; on these sample sizes the two rates
+  are not distinguishable and the honest reading is "unchanged, and pre-existing".
+* **A second pre-existing failure, found the same way — and it is a moving
+  target.** CI's clippy step
+  (`cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings`,
+  with CI's four `-A` exceptions) was red on pristine `main` at **both** bases
+  checked, but on *different* lints, which is the real finding:
+
+  | base | pristine `main` | this branch |
+  |---|---|---|
+  | `8b1269a` | 2 × `unnecessary_cast` in `examples/bench_oblique_shock/main.rs:1172,1191` (`(theta_deg as f64)` where `theta_deg` is already `f64`), rc = 101 | the same two, rc = 101 |
+  | `f6f0253` | 1 × `unused import: FvMesh` in `crates/cfd_boundary/src/lib.rs:683`, rc = 101 | the same one, rc = 101 |
+
+  At each base the branch's error list is **identical** to pristine `main`'s, so
+  this change adds no lint error and removes none, and the two crates it touches
+  are clippy-clean on their own (`-p cfd_verify -p cfd_solver --all-targets`,
+  rc = 0, no warnings) — as is CI's plain
+  `cargo build --locked --workspace --all-targets` (rc = 0). Recorded in
+  [`harvest-proof/clippy-gate-f6f0253.txt`](bench_verification/harvest-proof/clippy-gate-f6f0253.txt)
+  and left unfixed: both files are outside this goal. That the offending lint
+  changed completely between two same-day bases says the clippy step is being
+  broken and repaired faster than any one branch can verify against it, which
+  is worth a standing gate rather than per-branch archaeology — followup
+  emitted.
+* The documented serial control is clean on both trees: with
+  `--test-threads=1`, 0 aborts in 12 runs each, 39/39 and 25/25 tests passing.
+  Concurrency, not the collective, is the trigger — as the section above says.
+* The current numbers for that suite are in
+  [the branch-tip matrix above](#the-whole-workspace-with-and-without-mpi_backend-at-the-branch-tip)
+  (264 / 70 / 0 under `mpi_backend`, 257 / 61 / 0 without). The older counts
+  this section used to quote — 170 and 163 — were measured at the `d642334`
+  base and are superseded; they are not comparable to the numbers above, because
+  `main` has since added test binaries of its own.
+
+The fleet goal `cfd-efvm-mpi-thread-gate-green` **has since landed on `main`**
+and `ci/assert-mpi-gate.py` is green at base `f6f0253` on a pristine clone and
+on this branch alike, so there is nothing left here to fix or to follow up:
+`positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
+records is a defect that was real while it was being measured, together with
+the measurement, rather than a standing complaint.

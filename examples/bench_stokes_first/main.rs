@@ -141,6 +141,7 @@ fn build_app(ny: usize, dt: f64) -> App {
         ng: NG,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, L, 1.0],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

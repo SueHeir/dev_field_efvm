@@ -575,6 +575,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0; 3],
             bounds_hi: [1.0, 0.125, 0.125],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         }

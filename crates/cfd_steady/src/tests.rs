@@ -79,6 +79,7 @@ fn steady_mesh_cfg(nx: usize, ny: usize, growth: f64) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 0.25, 0.02],
+        x_edges: None,
         y_edges: Some(stretched_y_edges(ny, 0.25, growth)),
         z_edges: None,
     }
@@ -266,7 +267,7 @@ fn ratios_are_the_per_cell_cfl_step_over_the_global_one() {
         for j in 0..nj {
             for k in 0..nk {
                 let c = mesh.idx(i, j, k);
-                let lambda = lambda_cell(&*mesh, &u5[c], &eos, &visc, false, i, j, k).unwrap();
+                let lambda = lambda_cell(&*mesh, &u5[c], &eos, &visc, None, i, j, k).unwrap();
                 let expect = (0.4 / lambda) / dt_ref;
                 let got = lts.ratio[c];
                 assert!(

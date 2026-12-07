@@ -162,7 +162,7 @@ impl RunGuard {
         if self.stopped {
             return false;
         }
-        if self.elapsed_s() > self.cap_s {
+        if crate::wallclock::cap_exceeded(self.elapsed_s(), self.cap_s) {
             self.stop_with(StopReason::WallClockCap);
             return false;
         }

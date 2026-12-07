@@ -17,8 +17,9 @@
 //! Surface-marker drag integration (toy-cfd's `compute_*_wall_loadings`) is the
 //! remaining diagnostic layer.
 
-use cfd_eos::{Eos, EosResource, Viscosity};
+use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
+pub use cfd_state::SolidWallThermal;
 use field_core::{register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
@@ -34,6 +35,14 @@ pub use coupling::{
     beta_gidaspow, cd_clift_grace_weber, cd_schiller_naumann, drag_force_from_beta,
     sphere_drag_force, terminal_velocity, terminal_velocity_stokes, InterphaseForces,
     ParticleKinematics, ParticleSet,
+};
+
+pub mod surface_sampler;
+pub use surface_sampler::{
+    extract_azimuthal_profile, extract_azimuthal_profile_with_wall_temp, extract_surface_profile,
+    extract_surface_profile_with_wall_temp, find_surface_along_ray, sample_fluid_trilinear,
+    sample_surface_point, uniform_angles_rad, AzimuthalPlane, CurvedBodySdf, SurfaceProfile,
+    SurfaceSample, SurfaceSamplerContext,
 };
 
 // ─── Ghost-cell metadata ─────────────────────────────────────────────────────
@@ -253,36 +262,48 @@ fn compute_cylinder_ghosts<M: StructuredMesh>(
     }
 }
 
-/// `PostHalo`: the per-substep ghost mirror. For each solid ghost cell, sample the
+/// `PreFlux`: the per-substep ghost mirror. For each solid ghost cell, sample the
 /// fluid at the image point and write the mirrored state (`u_g = 2 u_wall − u_i`).
+///
+/// Thermal treatment is governed by the optional [`SolidWallThermal`] resource:
+/// - `Adiabatic` (or absent): `T_g = T_i`, `rho_g = rho_i`, `p_g = p_i`.
+/// - `Isothermal(t_wall)`: `T_g = max(2 t_wall − T_i, 0.1 t_wall)`,
+///   `p_g = p_i`, `rho_g = rho_i * (T_i / T_g)` so the ideal-gas EOS recovers
+///   `T_g` and the wall-midpoint temperature equals `t_wall`.
 fn apply_ibm_ghost_bc<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     ghosts: Res<IbmGhostCells>,
     eos: Res<EosResource>,
+    thermal: Option<Res<SolidWallThermal>>,
 ) {
     if ghosts.cells.is_empty() {
         return;
     }
     let eos: &dyn Eos = &*eos.0;
+    let wall_thermal = thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     for (idx, info) in &ghosts.cells {
         let Some(image) = sample_trilinear(&*mesh, &state, &mask, eos, info.image_point) else {
             continue;
         };
-        // Mirror: wall-midpoint velocity = u_wall ⇒ u_ghost = 2 u_wall − u_image;
-        // adiabatic + zero-pressure-gradient keep T and p; density carries from the
-        // image. `prim_to_cons` uses only (ρ, velocity, p), so no gas constant is
-        // needed to rebuild the conserved ghost state.
         let uw = info.wall_velocity;
+        let (rho_g, t_g) = match wall_thermal {
+            SolidWallThermal::Adiabatic => (image.rho, image.t),
+            SolidWallThermal::Isothermal(t_wall) => {
+                let t_g = (2.0 * t_wall - image.t).max(0.1 * t_wall);
+                let rho_g = image.rho * (image.t / t_g);
+                (rho_g, t_g)
+            }
+        };
         let mirrored = PrimVar::new(
-            image.rho,
+            rho_g,
             2.0 * uw[0] - image.u,
             2.0 * uw[1] - image.v,
             2.0 * uw[2] - image.w,
             image.p,
-            image.t,
+            t_g,
         );
         state.u[*idx] = eos.prim_to_cons(&mirrored);
     }
@@ -638,10 +659,108 @@ fn marker_force_system<M: StructuredMesh>(
     force.viscous = v;
 }
 
+/// Staircase wall heat transfer integrated over solid↔fluid faces.
+///
+/// Returns `(total_heat_into_solid, total_staircase_area)` where positive
+/// `total_heat_into_solid` [W] means heat flows *from* the fluid *into* the
+/// solid (`q_into_solid = k * (T_fluid - T_solid_ghost) / dn` summed over faces,
+/// matching the solver's conservative conductive face flux).
+pub fn compute_wall_heat_flux<M: StructuredMesh>(
+    mesh: &M,
+    state: &CfdState,
+    mask: &SolidMask,
+    gas: &IdealGas,
+    visc: Viscosity,
+    pr: Prandtl,
+) -> (f64, f64) {
+    let mut q_total = 0.0;
+    let mut area_total = 0.0;
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    for k in 0..nk {
+        let kr = k + ng;
+        for j in 0..nj {
+            let jr = j + ng;
+            for i in 0..ni {
+                let ir = i + ng;
+                let c = mesh.idx_raw(ir, jr, kr);
+                if !mask.solid[c] {
+                    continue;
+                }
+                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
+                let face_area = [dy * dz, dx * dz, dx * dy];
+                let dn = [dx, dy, dz];
+                let prim_s = gas.cons_to_prim(&state.u[c]);
+                let k_s = thermal_conductivity_pr(visc.mu(prim_s.t), gas.gamma, gas.r_gas, pr);
+                let nbrs = [
+                    (mesh.idx_raw(ir + 1, jr, kr), 0usize),
+                    (mesh.idx_raw(ir - 1, jr, kr), 0),
+                    (mesh.idx_raw(ir, jr + 1, kr), 1),
+                    (mesh.idx_raw(ir, jr - 1, kr), 1),
+                    (mesh.idx_raw(ir, jr, kr + 1), 2),
+                    (mesh.idx_raw(ir, jr, kr - 1), 2),
+                ];
+                for (nbr, dim) in nbrs {
+                    if mask.solid[nbr] {
+                        continue;
+                    }
+                    let prim_f = gas.cons_to_prim(&state.u[nbr]);
+                    let k_f = thermal_conductivity_pr(visc.mu(prim_f.t), gas.gamma, gas.r_gas, pr);
+                    let k_face = 0.5 * (k_s + k_f);
+                    // Heat flux from fluid into solid across face of spacing dn[dim].
+                    q_total += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                    area_total += face_area[dim];
+                }
+            }
+        }
+    }
+    (q_total, area_total)
+}
+
+/// Analytic-marker wall heat transfer integrated over [`IbmMarkers`] for an
+/// isothermal wall at `t_wall` [K].
+///
+/// Each marker samples the fluid at `position + sample_offset * normal` and
+/// accumulates `k * (T_sample - t_wall) / sample_offset * area` (positive into
+/// the solid). Returns `(total_heat_into_solid, total_marker_area)`.
+pub fn compute_marker_heat_flux<M: StructuredMesh>(
+    sample: TractionSample<'_, M>,
+    markers: &IbmMarkers,
+    gas: &IdealGas,
+    pr: Prandtl,
+    t_wall: f64,
+) -> (f64, f64) {
+    let TractionSample { mesh, state, mask, eos, sample_offset, visc } = sample;
+    let mut q_total = 0.0;
+    let mut area_total = 0.0;
+    for m in &markers.markers {
+        let sp = [
+            m.position[0] + sample_offset * m.normal[0],
+            m.position[1] + sample_offset * m.normal[1],
+            m.position[2] + sample_offset * m.normal[2],
+        ];
+        let Some(img) = sample_trilinear(mesh, state, mask, eos, sp) else {
+            continue;
+        };
+        if !img.t.is_finite() {
+            continue;
+        }
+        let k_wall = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+        let k_img = thermal_conductivity_pr(visc.mu(img.t), gas.gamma, gas.r_gas, pr);
+        let k_eff = 0.5 * (k_wall + k_img);
+        q_total += k_eff * (img.t - t_wall) / sample_offset * m.area;
+        area_total += m.area;
+    }
+    (q_total, area_total)
+}
+
 // ─── Plugins ─────────────────────────────────────────────────────────────────
 
 /// Registers the [`SolidMask`] + [`IbmGhostCells`] and wires the per-substep
-/// mirror (`PostHalo`) and solid-RHS zeroing (`PostFlux`). Geometry-agnostic.
+/// mirror (`PreFlux`) and solid-RHS zeroing (`PostFlux`). Geometry-agnostic,
+/// adiabatic wall by default. For an isothermal immersed wall, use
+/// [`IsothermalGhostCellIbmPlugin`] or insert a [`SolidWallThermal::Isothermal`]
+/// resource alongside this plugin.
 pub struct GhostCellIbmPlugin;
 
 impl Plugin for GhostCellIbmPlugin {
@@ -659,6 +778,39 @@ impl Plugin for GhostCellIbmPlugin {
         app.add_update_system(apply_ibm_ghost_bc::<UniformMesh>, MeshScheduleSet::PreFlux);
         app.add_update_system(zero_solid_rhs, MeshScheduleSet::PostFlux);
         app.add_update_system(wall_force_system::<UniformMesh>, MeshScheduleSet::Output);
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["ibm_ghost_cell"]
+    }
+    fn requires(&self) -> Vec<&str> {
+        vec!["cfd_state", "eos", "structured_mesh"]
+    }
+}
+
+/// Isothermal variant of [`GhostCellIbmPlugin`]: installs the same ghost-cell
+/// IBM systems and sets [`SolidWallThermal::Isothermal`] at `t_wall` [K] so
+/// both `cfd_ibm`'s image-point mirror and `cfd_solver`'s viscous operator
+/// enforce a fixed wall temperature on immersed solid surfaces.
+#[derive(Debug, Clone, Copy)]
+pub struct IsothermalGhostCellIbmPlugin {
+    /// Prescribed immersed-wall temperature [K] (strictly positive).
+    pub t_wall: f64,
+}
+
+impl IsothermalGhostCellIbmPlugin {
+    pub fn new(t_wall: f64) -> Self {
+        assert!(
+            t_wall > 0.0 && t_wall.is_finite(),
+            "IsothermalGhostCellIbmPlugin temperature must be positive and finite, got {t_wall}"
+        );
+        Self { t_wall }
+    }
+}
+
+impl Plugin for IsothermalGhostCellIbmPlugin {
+    fn build(&self, app: &mut App) {
+        GhostCellIbmPlugin.build(app);
+        app.add_resource(SolidWallThermal::Isothermal(self.t_wall));
     }
     fn provides(&self) -> Vec<&str> {
         vec!["ibm_ghost_cell"]
@@ -700,5 +852,110 @@ impl Plugin for CylinderIbmPlugin {
     }
     fn requires(&self) -> Vec<&str> {
         vec!["ibm_ghost_cell", "mesh"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use field_core::{FieldDefaultPlugins, FvMesh, UniformMeshConfig};
+
+    #[test]
+    fn isothermal_ibm_mirrors_temperature_and_computes_exact_linear_heat_flux() {
+        let gas = IdealGas::air();
+        let visc = Viscosity::Constant(0.01);
+        let pr = Prandtl(0.71);
+        let t_wall = 300.0_f64;
+        let dtdy = 50.0_f64; // linear profile T(y) = t_wall + dtdy * (y - y_wall)
+        let y_wall = 0.5_f64; // exact face between j=1 (solid, y=0.375) and j=2 (fluid, y=0.625)
+
+        let cfg = UniformMeshConfig {
+            nx: 2,
+            ny: 4,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [0.5, 1.0, 0.25],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let p0 = 101325.0;
+
+        // Run apply_ibm_ghost_bc via a minimal App with IsothermalGhostCellIbmPlugin
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+            .add_plugins(cfd_solver::CfdStatePlugin::new(|_| ConsVar::ZERO))
+            .add_plugins(cfd_solver::IdealGasPlugin)
+            .add_plugins(IsothermalGhostCellIbmPlugin::new(t_wall));
+        app.add_resource(visc);
+        app.add_resource(pr);
+        app.prepare();
+
+        // Populate state, mask, and ghosts inside the app
+        let mut ghosts = IbmGhostCells::default();
+        {
+            let world_mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let world_reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut mask = world_reg.expect_mut::<SolidMask>("mask");
+            let mut state = world_reg.expect_mut::<CfdState>("state");
+            let [ni, nj, nk] = world_mesh.dims();
+            let ng = world_mesh.n_ghost();
+            for k in 0..nk + 2 * ng {
+                for j in 0..nj + 2 * ng {
+                    for i in 0..ni + 2 * ng {
+                        let c = world_mesh.idx_raw(i, j, k);
+                        let cc = world_mesh.cell_centroid(c);
+                        mask.solid[c] = cc[1] < y_wall;
+                        let t = if cc[1] >= y_wall {
+                            t_wall + dtdy * (cc[1] - y_wall)
+                        } else {
+                            // Deliberately wrong initial temperature in solid cells;
+                            // apply_ibm_ghost_bc must overwrite it with 2*t_wall - T_image.
+                            999.0
+                        };
+                        let rho = p0 / (gas.r_gas * t);
+                        state.u[c] = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p0, t));
+                    }
+                }
+            }
+            for i in 0..ni {
+                let c = world_mesh.idx(i, 1, 0);
+                let cc = world_mesh.cell_centroid(c);
+                let dist = y_wall - cc[1];
+                ghosts.cells.push((
+                    c,
+                    IbmGhostInfo {
+                        cell_center: cc,
+                        image_point: [cc[0], cc[1] + 2.0 * dist, cc[2]],
+                        normal: [0.0, 1.0, 0.0],
+                        body_id: 0,
+                        wall_velocity: [0.0; 3],
+                    },
+                ));
+            }
+        }
+        app.add_resource(ghosts);
+        app.run();
+
+        let world_mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let world_reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mask = world_reg.expect::<SolidMask>("mask");
+        let state = world_reg.expect::<CfdState>("state");
+
+        // Verify ghost cell temperature = 2 * t_wall - T_image
+        let c_solid = world_mesh.idx(0, 1, 0);
+        let c_fluid = world_mesh.idx(0, 2, 0);
+        let t_solid = gas.cons_to_prim(&state.u[c_solid]).t;
+        let t_fluid = gas.cons_to_prim(&state.u[c_fluid]).t;
+        assert!((0.5 * (t_solid + t_fluid) - t_wall).abs() < 1e-10);
+
+        // Verify staircase wall heat flux matches k * dT/dy * Area
+        let k_exact = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+        let (q_tot, area_tot) = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr);
+        let expected_area = 0.5 * 0.25; // Lx * Lz
+        let expected_q = k_exact * dtdy * expected_area;
+        assert!((area_tot - expected_area).abs() < 1e-12);
+        assert!((q_tot - expected_q).abs() / expected_q.abs() < 1e-10);
     }
 }

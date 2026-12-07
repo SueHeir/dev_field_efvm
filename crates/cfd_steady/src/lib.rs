@@ -93,7 +93,7 @@
 
 use std::marker::PhantomData;
 
-use cfd_eos::{Eos, EosResource, Viscosity};
+use cfd_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_solver::{inviscid_lambda, RkStage, SolverConfig, SolverState};
 use cfd_state::{CfdState, SolidMask};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
@@ -194,9 +194,10 @@ impl LocalTimeStep {
 /// step the global path would have taken had this cell been the limiting one.
 /// Calling it rather than re-typing the three terms is what keeps
 /// `dt_global == min_cells dt_c` exact, which the `ratio >= 1` clamp in
-/// [`local_time_step_system`] relies on. The viscous term is added here in the
-/// same form `cfl_system` uses; it has no `cfl_generic_system` counterpart
-/// because that path is inviscid-only.
+/// [`local_time_step_system`] relies on. The viscous/conduction term is
+/// [`cfd_solver::diffusive_lambda`] itself, for the same reason: it is the single
+/// diffusive rate `cfl_system` and `cfl_generic_system` both add, so this helper
+/// cannot drift from them.
 // Eight arguments, deliberately. The doc above is explicit that this helper
 // exists to re-use `cfl_system`'s exact term list so `dt_global ==
 // min_cells dt_c` stays bit-exact; bundling them into a struct would hide
@@ -207,7 +208,7 @@ fn lambda_cell<M: StructuredMesh>(
     u: &cfd_state::ConsVar,
     eos: &dyn Eos,
     visc: &Viscosity,
-    viscous: bool,
+    transport: Option<(f64, Prandtl)>,
     i: usize,
     j: usize,
     k: usize,
@@ -230,9 +231,9 @@ fn lambda_cell<M: StructuredMesh>(
         return None;
     }
     let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
-    if viscous {
-        let nu = visc.mu(eos.cons_to_prim(u).t) / u.rho;
-        lambda += 2.0 * nu * (1.0 / (dx * dx) + 1.0 / (dy * dy) + 1.0 / (dz * dz));
+    if let Some((gamma, pr)) = transport {
+        let mu = visc.mu(eos.cons_to_prim(u).t);
+        lambda += cfd_solver::diffusive_lambda(mu, u.rho, gamma, pr, [dx, dy, dz]);
     }
     if lambda > 0.0 && lambda.is_finite() {
         Some(lambda)
@@ -256,6 +257,8 @@ pub fn local_time_step_system<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     visc: Res<Viscosity>,
+    gas: Option<Res<IdealGas>>,
+    prandtl: Option<Res<Prandtl>>,
     solver: Res<SolverConfig>,
     cfg: Res<LocalTimeStepConfig>,
     sstate: Res<SolverState>,
@@ -277,6 +280,22 @@ pub fn local_time_step_system<M: StructuredMesh>(
 
     if sstate.rk_stage == RkStage::First {
         let eos: &dyn Eos = &*eos.0;
+        // `None` <=> inviscid: exactly the condition `cfl_system` uses, so
+        // `dt_global == min_cells dt_c` stays exact. `Res<IdealGas>` is required
+        // when viscous for the same reason it is there (gamma feeds the Fourier
+        // conduction diffusivity); `Res<Prandtl>` defaults to air's 0.72.
+        let transport = if solver.viscous {
+            let gamma = gas
+                .as_deref()
+                .expect(
+                    "SolverConfig::viscous = true needs Res<IdealGas> for the Fourier conduction \
+                     term of the local diffusive limit (add IdealGasPlugin)",
+                )
+                .gamma;
+            Some((gamma, prandtl.as_deref().copied().unwrap_or(Prandtl::AIR)))
+        } else {
+            None
+        };
         let cfl = cfg.cfl.unwrap_or(solver.cfl);
         if lts.ratio.len() != n_total {
             lts.ratio = vec![1.0; n_total];
@@ -312,7 +331,7 @@ pub fn local_time_step_system<M: StructuredMesh>(
                         continue;
                     }
                     let Some(lambda) =
-                        lambda_cell(&*mesh, &state.u[c], eos, &visc, solver.viscous, i, j, k)
+                        lambda_cell(&*mesh, &state.u[c], eos, &visc, transport, i, j, k)
                     else {
                         continue;
                     };

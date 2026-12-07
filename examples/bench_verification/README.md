@@ -134,6 +134,27 @@ and the merged cell labels really covered the whole global grid.
 > file centred the blob at `0.5·Lx` on *every* axis, which put it outside a
 > 32×32×8 box. Everything conserved perfectly, and it meant nothing.
 
+## Where the machinery lives
+
+This example owns its bands, its problems and its physics. The two reusable
+pieces it used to carry inline were harvested on 2026-12-05 and are now shared,
+with unit tests of their own:
+
+| was | now | tested by |
+|---|---|---|
+| `struct Results` — the `check` / `note` / `require` row kinds and the CSV | [`cfd_verify`](../../crates/cfd_verify/README.md) | `crates/cfd_verify/src/lib.rs` tests, including that a `require` row with no data FAILS rather than passing vacuously, and that a gate with no gated rows at all is not a PASS |
+| `max_rel_drift`, `totals`, `rho_stats` | `cfd_solver::diagnostics` | `crates/cfd_solver/src/diagnostics.rs` tests, including that each reduction skips halo cells wherever they sit in the flat layout |
+
+The bands above stayed here: the sink is generic machinery, a band is a claim
+about *this* discretisation. `examples/p4est_multirank` and
+`examples/restart_determinism` now use the same `cfd_solver::diagnostics`
+reductions, and every gate's printed output and every result CSV was captured
+before and after the move and diffed: 19 CSVs at full `{:.17e}` and 15 stdout
+transcripts, all byte-identical, all exit codes unchanged. The raw evidence and
+the scripts that regenerate it are in
+[`harvest-proof/`](harvest-proof/README.md); the write-up is in
+[`../VERIFICATION.md`](../VERIFICATION.md).
+
 ## Results
 
 `results/*.csv` carry `gate,case,metric,value,band,status` at full `{:.17e}`

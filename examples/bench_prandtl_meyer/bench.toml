@@ -1,0 +1,208 @@
+# Registry fragment for examples/bench_prandtl_meyer/ -- see tools/registry.py.
+#
+# This file is the ONLY place this example appears in a shared surface:
+# examples/VALIDATION.md is generated from it. Membership, reference, band and
+# weakness stay in validation/manifest.toml under the `manifest_id` below.
+#
+# This benchmark landed on main while the per-bench registry was in flight, so
+# until now it had a HAND-WRITTEN row in the committed index and no fragment at
+# all -- which made `registry.py index` fatal and left the index un-regenerable,
+# which is how examples/VALIDATION.md came to carry five bench_sedov_blast rows
+# with contradictory tallies before anyone noticed. The fragment is written
+# here, derived rather than retyped, so the row cannot drift again.
+#
+# Where the numbers come from:
+#
+#   * the gated accuracy numbers are read from the WORST of the five gated
+#     matrix points, which is m5_t10 (M1 = 5, theta = 10 deg) on all three
+#     downstream ratios -- quoting the worst of five is the honest summary of
+#     five, and if the worst is in band then all five are;
+#   * every band beside them is read by AST out of the `MATRIX` table at the top
+#     of this benchmark's own sweep.py, where the bands were "fixed before the
+#     production sweep ran";
+#   * the five matrix points' `stop_reason` is gated as a check, so a point that
+#     stopped on the wall-clock backstop instead of converging cannot be read
+#     here as an accuracy pass;
+#   * the characteristic-angle number is the worst |err_deg| at the GATED edge
+#     threshold over the five matrix points (m2_t10's trailing characteristic).
+#     sweep.py's EPS_GATED is 0.02 and the gated entry is the first element of
+#     each `chars` list; that assumption is PINNED by the `eps_gated` check
+#     below, so a reordering of the list is a non-zero exit rather than a
+#     silently wrong number.
+#
+# What is NOT read, and why. The PASS/FAIL ledger (343 checks of which 208 are
+# gated), the four-rung ladder's 18 convergence gates, the Richardson orders,
+# the minmod diagnostic's out-of-band count and the x86_64 cross-check tally are
+# all produced by sweep.py's gating ACROSS the twelve committed per-case JSONs
+# and stored in no JSON -- sweep.py writes RESULTS.md, not a summary.json. Those
+# are `quote`s: literals that must be present byte for byte in this benchmark's
+# own README, which is the full write-up. If the write-up drops one, the
+# generator stops rather than keep quoting it. Making them JSON reads means
+# teaching sweep.py to emit its ledger as JSON, which is a change to the
+# benchmark, not to the index.
+
+[bench]
+name = "bench_prandtl_meyer"
+
+[[row]]
+manifest_id = "prandtl_meyer"
+table = "validations"
+label = '''[bench_prandtl_meyer](bench_prandtl_meyer/README.md)'''
+col2 = '''analytical (exact centred Prandtl-Meyer fan; Anderson, *Modern Compressible Flow* 3rd ed. §4.14, Eqs. (4.44)/(4.45) for ν and ν(M₂)=ν(M₁)+θ, Eq. (4.1) for the Mach angle, Eqs. (3.28)/(3.30)/(3.31) for the isentropic ratios)'''
+col3 = '''full (12 cases, both Macs)'''
+evidence = "json"
+result = '''{verdict}, with 1 point WITHHELD and diagnosed — {ledger}, {n_fail}, {n_cases} cases present. All {gates.in_band}/{gates.total} gated figures read here are the WORST of the five matrix points at n_x = {nx_matrix:g}: M₂, p₂/p₁ and ρ₂/ρ₁ land within {m2_rel:.3f} % / {p2_rel:.3f} % / {rho2_rel:.3f} % against bands of {m2_rel.band:.1f} / {p2_rel.band:.1f} / {rho2_rel.band:.1f} %, the worst characteristic angle at the gated edge threshold (eps = {eps_gated_val:g}) is {char_err:.3f}° against {char_err.band:g}°, in-fan spurious entropy (exact value: zero) runs |Δs/c_v| rms {ent_rms_lo:~.1e}–{ent_rms_hi:~.1e} against {ent_rms_hi.band:~.0e}, and all five stopped on the declared convergence rule rather than on the wall-clock backstop ({stop_m2_t10}, {stop_m2_t20}, {stop_m3_t10}, {stop_m3_t20}, {stop_m5_t10}). The {nx_coarse:g}/96/{nx_matrix:g}/{nx_fine:g} ladder **{ladder}**; the n{nx_fine:g} rung settles the angle order at **{order_fine} — first order, not the sub-first-order {order_whole} the 48/96/192 ladder alone reports**. WITHHELD: M₁ = 5, θ = 20° goes {withheld_word} at {withheld_ft:.2f} flow-throughs; **no band was widened and the point was not dropped** — it is still scored against the unchanged strong-expansion band. Two diagnostics locate the cause in the limiter, not the time step: minmod at the same CFL removes the blow-up entirely, monotonized-central at half the CFL does not. Minmod was NOT substituted — it is {minmod_band}, and its residual plateaus at {minmod_resid:~.1e} against the 1e-3 the gate requires. Reproduced on x86_64 Linux: of the {linux_cases} both platforms, {linux_scalars} agree to all eleven digits the JSON carries; the n{nx_fine:g} rung hit its wall-clock cap there and is recorded INCOMPLETE, not as a disagreement.'''
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS**"
+fail = "**FAIL**"
+
+# ── the worst gated matrix point, against sweep.py's own MATRIX bands ───────
+[row.value.m2_rel]
+file = "results/m5_t10.json"
+path = "downstream.m2_rel"
+band_py = "sweep.py:MATRIX.m2_rel"
+abs = true
+scale = 100.0
+
+[row.value.p2_rel]
+file = "results/m5_t10.json"
+path = "downstream.p2_rel"
+band_py = "sweep.py:MATRIX.p2_rel"
+abs = true
+scale = 100.0
+
+[row.value.rho2_rel]
+file = "results/m5_t10.json"
+path = "downstream.rho2_rel"
+band_py = "sweep.py:MATRIX.rho2_rel"
+abs = true
+scale = 100.0
+
+# The worst characteristic angle at the gated edge threshold over the five
+# matrix points: m2_t10's trailing characteristic.
+[row.value.char_err]
+file = "results/m2_t10.json"
+path = "chars.trail[0].err_deg"
+band_py = "sweep.py:MATRIX.char_deg"
+abs = true
+
+# The assumption the line above rests on: element 0 of each `chars` list is the
+# GATED edge threshold, sweep.py's EPS_GATED. Pinned, not assumed.
+[row.check.eps_gated]
+file = "results/m2_t10.json"
+path = "chars.trail[0].eps"
+equals = 2.0e-2
+pass_text = "the gated threshold"
+fail_text = "**NOT the gated threshold**"
+[row.const.eps_gated_val]
+py = "sweep.py:EPS_GATED"
+
+# In-fan spurious entropy over the five matrix points: the worst is m5_t10's,
+# the mildest m2_t20's. Only the worst is gated here; the pair is quoted as the
+# range the five cover.
+[row.value.ent_rms_hi]
+file = "results/m5_t10.json"
+path = "entropy.fan_rms"
+band_py = "sweep.py:MATRIX.ent_fan_rms"
+[row.value.ent_rms_lo]
+file = "results/m2_t20.json"
+path = "entropy.fan_rms"
+gated = false
+
+# ── every gated matrix point reached the declared steady state ──────────────
+# A point that stopped on the flow-through backstop is not a measurement of a
+# converged fan, so these are gates, not decoration.
+[row.check.stop_m2_t10]
+file = "results/m2_t10.json"
+path = "run.stop_reason"
+equals = "residual_converged"
+pass_text = "m2_t10"
+fail_text = "**m2_t10 did NOT converge**"
+[row.check.stop_m2_t20]
+file = "results/m2_t20.json"
+path = "run.stop_reason"
+equals = "residual_converged"
+pass_text = "m2_t20"
+fail_text = "**m2_t20 did NOT converge**"
+[row.check.stop_m3_t10]
+file = "results/m3_t10.json"
+path = "run.stop_reason"
+equals = "residual_converged"
+pass_text = "m3_t10"
+fail_text = "**m3_t10 did NOT converge**"
+[row.check.stop_m3_t20]
+file = "results/m3_t20.json"
+path = "run.stop_reason"
+equals = "residual_converged"
+pass_text = "m3_t20"
+fail_text = "**m3_t20 did NOT converge**"
+[row.check.stop_m5_t10]
+file = "results/m5_t10.json"
+path = "run.stop_reason"
+equals = "residual_converged"
+pass_text = "m5_t10"
+fail_text = "**m5_t10 did NOT converge**"
+
+# ── the ladder's ends, and the withheld point, read not retyped ─────────────
+[row.value.nx_coarse]
+file = "results/grid_n48.json"
+path = "nx"
+gated = false
+[row.value.nx_matrix]
+file = "results/m3_t20.json"
+path = "nx"
+gated = false
+[row.value.nx_fine]
+file = "results/grid_n384.json"
+path = "nx"
+gated = false
+
+# The withheld point. Its stop_reason is deliberately NOT a `check`: a check is
+# a gate, and gating "this run is still non-physical" would turn the row red the
+# day the defect is fixed. The number is read; the word is quoted from the
+# write-up that declares it withheld.
+[row.value.withheld_ft]
+file = "results/m5_t20.json"
+path = "run.flow_throughs"
+gated = false
+
+# The minmod diagnostic's residual plateau -- the reason it is a diagnostic and
+# not a substitute for the withheld point.
+[row.value.minmod_resid]
+file = "results/m5_t20_minmod.json"
+path = "run.resid_core_over_r0"
+gated = false
+
+# ── quotes: in this benchmark's own write-up, in no JSON ────────────────────
+[row.quote.ledger]
+file = "README.md"
+text = "343 checks of which 208 are gated"
+[row.quote.n_fail]
+file = "README.md"
+text = "0 gated failures"
+[row.quote.n_cases]
+file = "README.md"
+text = "12 of 12"
+[row.quote.ladder]
+file = "README.md"
+text = "passes all 18 of its convergence gates"
+[row.quote.order_fine]
+file = "README.md"
+text = "p = 0.97 and 1.05 between the two finest rungs"
+[row.quote.order_whole]
+file = "README.md"
+text = "0.73 / 0.83"
+[row.quote.withheld_word]
+file = "README.md"
+text = "NON-PHYSICAL"
+[row.quote.minmod_band]
+file = "README.md"
+text = "still out of band on **ten** checks"
+[row.quote.linux_cases]
+file = "README.md"
+text = "eleven cases that completed on"
+[row.quote.linux_scalars]
+file = "README.md"
+text = "1756 of the 1758 gated scalars"

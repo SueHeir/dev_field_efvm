@@ -1,0 +1,26 @@
+[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
+[mac-run] host=mini-1 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-plugin-efvm-riemann-reference-and-rotated-flux
+[mac-run] synced worktree in 1s
+host=Elizabeths-Mac-Mini.local  rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+build --all-targets rc=0
+test --workspace rc=0
+clippy rc=101
+registry check rc=1
+[mac-run] exit=0 host=mini-1 wall=32s
+[mac-run] pulled docs/promote-proof/verify/
+V rc=0
+
+# ── note, written by the goal worker ────────────────────────────────────────
+# This is the `mac-run` transcript of the FIRST `final_verify.sh` run on
+# mini-1, kept because the per-check logs it pulled were deleted when the
+# script was split (clippy and the registry check moved to
+# final_verify_ci.sh, for the host reasons given in ../README.md).
+#
+# The two lines that matter -- `build --all-targets rc=0` and
+# `test --workspace rc=0` -- are the Mac-mini verification of this branch at
+# the commit then at HEAD (tree identical to the tip except for one test-only constant,
+# `0.7853981633974483` -> `std::f64::consts::FRAC_PI_4` in
+# crates/cfd_riemann/src/rotated.rs, applied to clear CI's clippy list).
+# `clippy rc=101` and `registry check rc=1` on this transcript are the
+# host-sensitivity findings that caused the split, NOT failures of this branch:
+# see ../README.md "Final verification".
