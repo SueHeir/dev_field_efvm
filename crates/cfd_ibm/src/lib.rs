@@ -77,6 +77,12 @@ pub use thermal_blowing::{
     SurfaceThermalBlowingField, SurfaceThermalBlowingState,
 };
 
+pub mod wall_flux;
+pub use wall_flux::{
+    correct_solid_wall_inviscid_flux, exact_wall_pressure, impermeable_wall_inviscid_flux,
+    SolidWallInviscidFluxPlugin, SolidWallInviscidFluxPluginFor,
+};
+
 /// Policy for computing the solid ghost-cell temperature `T_g` from the wall
 /// temperature `T_w` and image-point fluid temperature `T_i` for
 /// [`SolidWallThermal::RadiativeEquilibrium`].
