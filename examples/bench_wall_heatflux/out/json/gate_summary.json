@@ -1,9 +1,12 @@
 {
-  "n_pass": 42,
+  "n_pass": 46,
   "n_fail": 0,
-  "n_withheld": 1,
-  "overall": "WITHHELD",
+  "n_withheld": 0,
+  "overall": "PASS",
   "couette_t_order": 1.999880942057074,
+  "fp_l2_nu_L4": 0.004441625122343,
+  "fp_l2_cf_L4": 0.05349168119904,
+  "fp_gci_L3_L4": 0.0012704167411597557,
   "gates": [
     {
       "id": "C1a-q-ny16",
@@ -300,11 +303,32 @@
       "verdict": "PASS"
     },
     {
-      "id": "C3-L4",
-      "desc": "flat_plate L4",
-      "measured": "missing/incomplete",
-      "band": "complete",
-      "verdict": "WITHHELD"
+      "id": "C3-Nu-L4",
+      "desc": "flat_plate L4 (256x160): L2 rel Nu_x err over Re_x in [4000,40000]",
+      "measured": "0.0044",
+      "band": "<= 0.06",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-Cf-L4",
+      "desc": "flat_plate L4 (256x160): L2 rel Cf_x err over Re_x in [4000,40000]",
+      "measured": "0.0535",
+      "band": "<= 0.06",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-GCI",
+      "desc": "flat_plate L3->L4 grid convergence in mean Nu_x/sqrt(Re_x)",
+      "measured": "0.0013",
+      "band": "<= 0.03",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-refine",
+      "desc": "flat_plate L4 L2 Nu_x err < L1 L2 Nu_x err",
+      "measured": "L4=0.0044 vs L1=0.0361",
+      "band": "L4 < L1",
+      "verdict": "PASS"
     }
   ]
 }

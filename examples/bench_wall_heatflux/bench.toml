@@ -3,4 +3,4 @@
 [bench]
 name = "bench_wall_heatflux"
 indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-isothermal-wall-heatflux; kept out of shared validation/manifest.toml and examples/VALIDATION.md to avoid merge conflicts until Case 3 flat_plate_L4 is resolved from WITHHELD to PASS."
+not_indexed_reason = "New benchmark added on auto/cfd-efvm-isothermal-wall-heatflux (46/46 PASS, 0 FAIL, 0 WITHHELD); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."

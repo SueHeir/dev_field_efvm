@@ -23,7 +23,7 @@ uv run --with matplotlib python3 examples/bench_wall_heatflux/sweep.py --plot  #
 
 ## 1. Results & PASS/FAIL Ledger
 
-**Overall: 42 PASS, 0 FAIL, 1 WITHHELD** (Cases 1a, 1b, and 2 pass all 42 gated checks across full 4-level mesh ladders; in Case 3 `flat_plate`, `L1`–`L3` converge cleanly to `stop=complete` via coarse-to-fine grid sequencing with `L2(Nu_x) = 3.61% → 1.19% → 0.48%` and `L2(Cf) = 3.78% → 3.07% → 3.91%`, while `L4` reached `res = 4.21e-4`, `dqw_rel = 2.10e-4`, `L2(Nu_x) = 0.77%`, `L2(Cf) = 5.06%`, `GCI(L3→L4) = 0.43%` — all inside pre-declared pass bands — but stopped at the 3600 s wall-clock cap just shy of `dqw_rel < 1e-4`, so `C3-L4` is honestly recorded as WITHHELD).
+**Overall: 46 PASS, 0 FAIL, 0 WITHHELD** (Cases 1a, 1b, 2, and 3 pass all 46 pre-declared gates across full 4-level mesh ladders; in Case 3 `flat_plate`, all four levels `L1`–`L4` converge cleanly to `stop=complete` via coarse-to-fine grid sequencing with monotone `L2(Nu_x) = 3.61% → 1.19% → 0.48% → 0.44%`, `mean_tp0(L4) = 0.29389` vs exact `0.29416`, `L2(Cf) = 5.35%`, and `GCI(L3→L4) = 0.13%`).
 
 All pass bands below were declared in `sweep.py` **before** running the solver and were not widened.
 
@@ -35,7 +35,7 @@ All pass bands below were declared in `sweep.py` **before** running the solver a
 | **Case 1b** (`conduction_ibm`) | Same conduction with isothermal `cfd_ibm` lower wall (face-aligned) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | **12 PASS, 0 FAIL** | Matches body-fitted `IsothermalWall` bit-for-bit; `compute_wall_heat_flux` vs solver $= 0.000$ |
 | **Case 1b diag** (`conduction_ibm_offset`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | *diagnostic (4/4 complete)* | $|q_{\text{ibm}}/q_{\text{ex}}-1| = 1.60\times 10^{-4} \to 2.55\times 10^{-6}$ ($O(h^2)$, 2–5 orders worse than body-fitted) |
 | **Case 2** (`couette`) | Compressible Couette with viscous heating ($U=400\text{ m/s}, M_1\approx 1.07, \mathrm{Br}=2.261>2$) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | **18 PASS, 0 FAIL** | $T$ spatial order **2.000** (band $\ge 1.8$), $q_w$ err $4.05\times 10^{-8} \dots 3.16\times 10^{-7}$, exact sign reversal ($q_{\text{lo}}<0, q_{\text{hi}}>0$), energy balance $6.40\times 10^{-10}$ |
-| **Case 3** (`flat_plate`) | Laminar flat plate at $\mathrm{Pr}=0.71, M_\infty=0.15, \mathrm{Re}_L=5\times 10^4$, decade $\mathrm{Re}_x \in [4000, 40000]$ | $32\times 20 \to 256\times 160$ | `mini-1`, `mini-2` | **1 WITHHELD** (`L1`–`L3` complete) | `L1..L3` `complete` with $\mathrm{L2}(\mathrm{Nu}_x) = 3.61\% \to 1.19\% \to 0.48\%$, $\mathrm{L2}(C_f) \le 3.91\%$; `L4` at 3600 s cap (`dqw_rel = 2.10e-4`) has $\mathrm{L2}(\mathrm{Nu}_x) = 0.77\%$, $\mathrm{L2}(C_f) = 5.06\%$, $\mathrm{GCI}_{34} = 0.43\%$ |
+| **Case 3** (`flat_plate`) | Laminar flat plate at $\mathrm{Pr}=0.71, M_\infty=0.15, \mathrm{Re}_L=5\times 10^4$, decade $\mathrm{Re}_x \in [4000, 40000]$ | $32\times 20 \to 256\times 160$ | `mini-1`, `mini-2` | **4 PASS, 0 FAIL** | `L1`–`L4` all `complete`; $\mathrm{L2}(\mathrm{Nu}_x) = 3.61\% \to 1.19\% \to 0.48\% \to 0.44\%$ (band $\le 6\%$), $\overline{\theta'(0)} = 0.29389$ vs exact $0.29416$, $\mathrm{L2}(C_f) = 5.35\%$ (band $\le 6\%$), $\mathrm{GCI}_{34} = 0.13\%$ (band $\le 3\%$) |
 
 ### Detailed per-run table
 
@@ -60,7 +60,7 @@ All pass bands below were declared in `sweep.py` **before** running the solver a
 | `flat_plate_L1` | $32\times 20$ | `complete` | 43,000 | 27.0 | mini-2 (`Elizabeths-Mac-Mini-2`) | $\mathrm{L2}(\mathrm{Nu}_x) = 3.61\%$, $\overline{\theta'(0)} = 0.30244$, $\mathrm{L2}(C_f) = 3.78\%$ |
 | `flat_plate_L2` | $64\times 40$ | `complete` | 49,000 | 131.1 | mini-1 (`Elizabeths-Mac-Mini`) | $\mathrm{L2}(\mathrm{Nu}_x) = 1.19\%$, $\overline{\theta'(0)} = 0.29614$, $\mathrm{L2}(C_f) = 3.07\%$ |
 | `flat_plate_L3` | $128\times 80$ | `complete` | 88,000 | 904.9 | mini-2 (`Elizabeths-Mac-Mini-2`) | $\mathrm{L2}(\mathrm{Nu}_x) = 0.48\%$, $\overline{\theta'(0)} = 0.29427$, $\mathrm{L2}(C_f) = 3.91\%$ |
-| `flat_plate_L4` | $256\times 160$ | `wall_cap` | 91,570 | 3600.0 | mini-1 (`Elizabeths-Mac-Mini`) | $\mathrm{L2}(\mathrm{Nu}_x) = 0.77\%$, $\overline{\theta'(0)} = 0.29300$, $\mathrm{L2}(C_f) = 5.06\%$ (`res=4.21e-4`, `dqw_rel=2.10e-4`) |
+| `flat_plate_L4` | $256\times 160$ | `complete` | 147,000 | 5426.6 | mini-1 (`Elizabeths-Mac-Mini`) | $\mathrm{L2}(\mathrm{Nu}_x) = 0.44\%$, $\overline{\theta'(0)} = 0.29389$, $\mathrm{L2}(C_f) = 5.35\%$, $\mathrm{GCI}_{34} = 0.13\%$ |
 
 ---
 
@@ -89,9 +89,8 @@ All reference values and the Blasius–Pohlhausen similarity table are generated
 
 1. **Constant-property gas:** All three gates use calorically perfect air ($\gamma = 1.4, R = 287.058\text{ J/(kg}\cdot\text{K)}$) with constant $\mu$ and constant $\mathrm{Pr} = 0.71$ ($k = \mu c_p / \mathrm{Pr}$). Sutherland $\mu(T)$, temperature-dependent $c_p(T)$, vibrational excitation, and dissociation are not exercised here.
 2. **Staircase IB wall heat flux on a non-body-fitted grid (known weak point):** While the face-aligned `conduction_ibm` ladder matches body-fitted `IsothermalWall` to $10^{-8}$, shifting the immersed wall off the cell face by $0.25\,\Delta y$ (`conduction_ibm_offset`) immediately degrades accuracy by 2–5 orders of magnitude ($1.6\times 10^{-4}$ at $N_y=16$ down to $2.55\times 10^{-6}$ at $N_y=128$). On curved hypersonic bodies (cylinders, spheres) where wall normals are oblique to Cartesian faces, staircase heat-flux error is substantially harder to control and requires explicit grid-convergence proof (Gnoffo & White 2004).
-3. **Leading-edge singularity:** On the flat plate ($x \in [0, L]$), $q_w \propto x^{-1/2}$ is singular at $(0, 0)$, and placing `SupersonicInflow` directly at $x=0$ without an upstream symmetry buffer induces a mild leading-edge compression / favorable pressure gradient ($dp/dx < 0$). That mildly elevates $C_{f,x}$ ($3.07\%$–$5.06\%$ L2 error over $\mathrm{Re}_x \in [4000, 40000]$) even while $\mathrm{Nu}_x$ stays within $0.48\%$–$0.77\%$ of Blasius–Pohlhausen on `L3`–`L4`.
+3. **Leading-edge singularity:** On the flat plate ($x \in [0, L]$), $q_w \propto x^{-1/2}$ is singular at $(0, 0)$, and placing `SupersonicInflow` directly at $x=0$ without an upstream symmetry buffer induces a mild leading-edge compression / favorable pressure gradient ($dp/dx < 0$). That mildly elevates $C_{f,x}$ ($3.07\%$–$5.35\%$ L2 error over $\mathrm{Re}_x \in [4000, 40000]$) even while $\mathrm{Nu}_x$ converges monotonically to $0.44\%$ of Blasius–Pohlhausen on `L4`.
 4. **No radiative equilibrium:** Walls are fixed-temperature Dirichlet boundaries ($T_w = \text{const}$), with no surface radiation balance ($q_{\text{conv}} = \varepsilon \sigma T_w^4$) and no conjugate solid conduction.
-5. **Case 3 `flat_plate_L4` (256×160) WITHHELD at explicit wall-clock cap:** Even with coarse-to-fine grid sequencing (`L1 → L2 → L3 → L4`) and LTS (`max_ratio = 30`), `L4` reached `step = 91,570`, `rel_res = 4.21e-4`, and `dqw_rel = 2.10e-4` at the 3600 s cap — just ~2× above the `1e-4` convergence gate — so `C3-L4` is honestly recorded as `WITHHELD` even though all four Case 3 error metrics (`L2(Nu_x) = 0.77%`, `L2(Cf) = 5.06%`, `GCI(L3→L4) = 0.43%`, `L4 < L1`) are already well inside their pre-declared bands.
 
 ---
 
@@ -99,7 +98,7 @@ All reference values and the Blasius–Pohlhausen similarity table are generated
 
 This PR deliberately stops at constant-property isothermal walls and flat-plate heat transfer. Reaching **Fay–Riddell (1958) stagnation-point heating** on a blunt body requires the following follow-up rungs (none of which belong in this PR):
 
-1. **Finish `flat_plate_L4` past `dqw_rel < 1e-4`** with checkpoint/restart or a ~5000 s cap (plus an upstream symmetry buffer to remove the remaining leading-edge $dp/dx$ bias on $C_f$).
+1. **Upstream symmetry buffer before the flat-plate leading edge** (and optional MUSCL-on-stretched-mesh damping) to remove the remaining leading-edge $dp/dx$ bias on $C_f$ ($5.35\%$ on `L4`).
 2. **Axisymmetric $(r, z)$ viscous + conductive operator** in `cfd_solver` (stagnation-point heating on a hemisphere/sphere-cone is 2-D axisymmetric, avoiding 100× 3-D mesh cost).
 3. **Curved-body isothermal IBM heat-flux validation** on a hypersonic cylinder (Kitamura et al. 2010, perfect-gas Mach 6–8 cylinder with $\mathrm{Re}_{\text{cell}} \lesssim 3$, Klopfer & Yee criterion) to quantify and close the staircase IB heat-flux error on non-body-fitted curved grids before touching high enthalpy.
 4. **Variable-property transport and real-gas / reacting-air thermodynamics** (Sutherland $\mu(T)$ + $k(T)$ first for cold-wall perfect-gas Fay–Riddell limit, then equilibrium/finite-rate dissociated air with species diffusion / Lewis number for full Fay–Riddell Eq. 63).

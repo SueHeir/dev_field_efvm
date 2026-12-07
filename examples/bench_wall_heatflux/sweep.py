@@ -94,7 +94,7 @@ def cases() -> list[dict]:
             args=["--case", "couette", "--ny", str(ny)],
         ))
     for lvl in FP_LEVELS:
-        cap = {1: 300, 2: 600, 3: 1500, 4: 3600}[lvl]
+        cap = {1: 300, 2: 600, 3: 1500, 4: 6600}[lvl]
         out.append(dict(
             id=f"flat_plate_L{lvl}",
             case="flat_plate",
