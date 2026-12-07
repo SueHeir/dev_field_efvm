@@ -21,3 +21,13 @@ cfd_eos.workspace = true
 cfd_ibm.workspace = true
 grass_app.workspace = true
 grass_scheduler.workspace = true
+# The cross-rank gather. `grass_mpi` builds without its own `mpi_backend`
+# feature (the `SingleProcessComm` serial fallback), so this is not an MPI
+# dependency: the whole crate, tests included, compiles and runs with no MPI
+# installed, and the gather short-circuits to the bitwise-local total at
+# `size() == 1`. Turning on this crate's `mpi_backend` feature is what makes the
+# collectives real, exactly as in `cfd_solver`.
+grass_mpi.workspace = true
+
+[features]
+mpi_backend = ["field_core/mpi_backend", "grass_mpi/mpi_backend"]

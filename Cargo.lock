@@ -200,6 +200,7 @@ dependencies = [
  "cfd_state",
  "field_core",
  "grass_app",
+ "grass_mpi",
  "grass_scheduler",
 ]
 

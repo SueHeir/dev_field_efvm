@@ -832,10 +832,13 @@ and is far beyond a post-processor unit.
 
 ### 5.7 Single rank
 
-Everything here is serial. The probe is correct per rank, but there is no
-cross-rank station gather and no MPI test of one; a decomposed run would report
-per-rank partial surface integrals. §5 of `docs/SURFACE_LOAD_HANDOFF.md` records
-the same limit from the consumer's side.
+This benchmark (`bench_surface_loads`) itself runs serial. Cross-rank surface-load
+assembly is now implemented in `cfd_surface` (`gather_surface_totals`,
+`gather_surface_loads`, `stations_owned_by_rank`, and physical-boundary-only
+`stations_from_boundary`) and gated at 1, 2 and 4 MPI ranks on a seam-crossing
+wall in `examples/bench_surface_loads_ranks/` (204/204 gates PASS, 0 ulp on the
+canonically re-integrated station set). §5.5 of `docs/SURFACE_LOAD_HANDOFF.md`
+records the multi-rank contract from the consumer's side.
 
 ### 5.8a The sphere markers are this example's lattice, not `cfd_ibm`'s code path
 

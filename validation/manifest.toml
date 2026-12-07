@@ -1126,10 +1126,10 @@ No q_w number anywhere in this benchmark comes from a solved energy equation: th
 is incompressible and NoSlipWall is adiabatic, so the CFD case says nothing about q_w (Sec. 5.5). \
 (5) The reference is incompressible and the solver is not, so \
 there is an O(M^2) ~ 0.16% floor at the Mach 0.04 this case runs; mach_max is recorded from every \
-CFD run so the assumption is checked rather than asserted. (6) SINGLE RANK. The probe is correct \
-per rank, but there is no cross-rank station gather and no MPI test of one; a decomposed run would \
-report per-rank PARTIAL surface integrals. docs/SURFACE_LOAD_HANDOFF.md Sec. 5 records the same \
-limit from the consumer's side. (7) The erosion case uses exact analytic annulus areas, not the \
+CFD run so the assumption is checked rather than asserted. (6) SINGLE RANK IN THIS BENCHMARK. \
+This benchmark itself runs serial; cross-rank station gather and physical-boundary ownership are \
+now implemented in cfd_surface and gated at 1/2/4 MPI ranks in `surface_loads_ranks` \
+(examples/bench_surface_loads_ranks/README.md; docs/SURFACE_LOAD_HANDOFF.md Sec. 5.5). (7) The erosion case uses exact analytic annulus areas, not the \
 station areas a real mesh or marker lattice would give, so their own quadrature error is not \
 measured. (8) The asymptote safeguard in hiemenz.rs::solve is INERT at its 1e-9 tolerance (the \
 `ode` case prints the switch as "not reached"); it is left that way deliberately because firing it \
@@ -1286,3 +1286,23 @@ reference = "K. Kitamura, E. Shima, Y. Nakamura & P. L. Roe (2010), AIAA Journal
 pass_band = "Pre-declared in examples/bench_curved_ibm_heatflux/sweep.py (Arm A: A1 sym_p<=0.02/sym_q<=0.05, A2 p0<=5% vs RP, A3 q0<=15% vs FR & grid inc<=10%, A4 Re_cell<=3, A5 shQ<=0.12 & mRip<=0.05; Arm B: B1 steady/unclamped/sym, B2 p0<=8% & inc<=3%, B3 Re_cell<=3, B4 mRip<=0.05 & sRip<=0.15, B5 shP<=0.08 & shQ<=0.12, B6 q0<=25% vs FR & inc<=10%)."
 measured = "2026-12-07 on Elizabeths-Mac-Mini (mini-1, aarch64-macos, release): 4/11 PASS (A1, A2, B3, B4), 7/11 FAIL (A3, A4, A5, B1, B2, B5, B6). Arm A kit_ausm_r80: steady, p0=30.15 kPa (-4.23% vs RP), q0=63.62 kW/m^2 (-64.8% vs FR, 1/dx scaling at Re_cell=1568.4), shQ=0.2245, mRip=0.0202, sRip=0.2980, 58.3% ghosts clamped (30.8x rho jump). Arm B warm_ausm_r80: 0 clamped ghosts, Re_cell=3.00, mRip=0.0157, sRip=0.1423, shQ=0.0886, wall_cap at 0.2 FT (92,000 steps/FT diffusive CFL stiffness)."
 weakness = "Arm B L3/L4 (R/dx=40, 80) hit wall_cap (1.4 and 0.2 FT) under explicit global-dt SSP-RK3 due to quadratic diffusive CFL stiffness at Re_cell=3.0; first-order inviscid spatial scheme (MUSCL is unstable on staircased hypersonic IBM); calorically perfect gas; all 12 runs executed on mini-1 only because mini-2 ran out of disk space."
+
+[[verification]]
+id = "surface_loads_ranks"
+mode = "full"
+kind = "mpi-binary"
+example = "bench_surface_loads_ranks"
+features = ["mpi_uniform"]
+requires = ["mpirun (no p4est needed under mpi_uniform; also verified under mpi_backend + p4est on Linux)"]
+command = "bash examples/bench_surface_loads_ranks/run_ladder.sh 64 300"
+tier_of_evidence = "exact-arithmetic / internal-consistency verification (1/2/4-rank MPI gather vs 1-rank serial reference)"
+reference = "Self-consistency across MPI rank counts (np = 1, 2, 4) of cfd_surface::gather_surface_totals, gather_surface_loads, and physical-boundary-only stations_from_boundary on a 128 x 64 x 1 UniformMesh where every x-decomposition seam ([2,1,1] and [4,1,1]) cuts the YLo wall while XLo is owned by rank 0 alone. Two arms: `exact` (closed-form analytic state, isolating the gather) and `cfd` (300 SSP-RK3 substeps of the viscous solver, isolating reduction-route consistency over a live decomposed field)."
+checks = [
+  "exact arm, bitwise re-integration: canonically sorted gather_surface_loads re-integrated equals 1-rank serial at 0 ulp in area, all 3 force components, all 3 moment components, and heat load at np = 2 and 4 on both YLo and XLo",
+  "exact arm, MPI_Allreduce totals: gather_surface_totals agrees with 1-rank serial within BAND_REL = 64*eps = 1.4211e-14 (with component floor BAND_REL * (|serial_d| + max_d |serial_d|))",
+  "cfd arm, reduction-route consistency: gather_surface_totals (MPI_Allreduce) and gather_surface_loads (gather + re-integrate) over the same solver field agree within BAND_REL at np = 1, 2, 4 (decomposed-vs-serial solver drift is recorded as a diagnostic, not gated)",
+  "non-vacuity: seam_stations > 0 at np = 2 (2) and np = 4 (6) and == 0 at np = 1; rank0_local_stations < gathered.n_stations at np = 2, 4; decomposition[0] == ranks; ranks_with_wall == ranks on YLo and == 1 on XLo",
+  "negative control: un-gathered rank-0-local wetted area relative error >= BAND_CONTROL_MIN = 0.25 at np = 2 (0.5000) and np = 4 (0.7500)",
+]
+measured = "PASS, 204/204 gates on the 1/2/4-rank MPI leg (both mpi_uniform on mini-2 aarch64-apple-darwin and mpi_backend + p4est on elizabeth-hpc x86_64-linux) and 64/64 on the serial leg (no MPI feature). Exact arm re-integrated gathered station set: 0 ulp across all 8 scalar/vector integrals at np = 2 and 4 (and bitwise identical between aarch64/mpi_uniform and x86_64/mpi_backend); MPI_Allreduce worst relative diff 5.683e-16 (2.6 ulp, band 1.4211e-14). Non-vacuity: 2 and 6 seam stations at np = 2 and 4 (0 at np = 1); negative control rank-0-local area shortfall 0.5000 and 0.7500 (floor 0.25)."
+weakness = "Nine, in full in examples/bench_surface_loads_ranks/README.md Sec. 6: uniform spacing and x-split family ([2,1,1], [4,1,1]) only under real MPI (y-split, 2-D split, and stations_owned_by_rank for immersed markers are unit-tested in crates/cfd_surface/src/gather.rs, not in the MPI ladder); 8 ranks not run; cfd arm runs 100 steps (early transient, diagnostic only against serial); gather_surface_loads uses O(size) point-to-point send_f64/recv_f64 rather than MPI_Gatherv; SurfaceTotals::n_ranks is advisory rather than type-enforced."
