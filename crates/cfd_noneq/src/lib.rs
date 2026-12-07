@@ -85,14 +85,15 @@ pub use soa::{NoneqAir5Soa, NoneqAir5SourcesSoa};
 pub use thermo::{
     elemental_densities, invert_t, invert_t_equilibrium, invert_tv, mixture_density,
     mixture_pressure, mixture_rho_cv_nasa9, mixture_rho_cv_tr, mixture_rho_cv_v,
-    mixture_rho_cv_ve, mixture_rho_e_el, mixture_rho_e_nasa9, mixture_rho_e_total,
-    mixture_rho_e_tr, mixture_rho_e_ve, mixture_rho_ev, species_cp_nasa9, species_cp_over_r,
-    species_cv_el, species_cv_nasa9, species_cv_tr, species_cv_ve, species_cv_vib, species_e_2t,
-    species_e_el, species_e_nasa9, species_e_tr, species_e_ve, species_ev, species_g_over_rt,
-    species_h_nasa9, species_s_over_r, tv_from_single_species_ev, ElectronicLevel, Species,
-    AVOGADRO, ELECTRONIC_LEVELS, ELEM_N, ELEM_O, INV_MOLAR_MASS, K_BOLTZMANN, MOLAR_MASS,
-    M_ATOM_N, M_ATOM_O, NASA9_SPECIES, NUM_DIATOMICS, NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL,
-    SPECIES_CV_TR, SPECIES_E0, SPECIES_NAMES, SPECIES_R, THETA_V,
+    mixture_rho_cv_ve, mixture_rho_e_and_cv_ve, mixture_rho_e_el, mixture_rho_e_nasa9,
+    mixture_rho_e_total, mixture_rho_e_tr, mixture_rho_e_ve, mixture_rho_ev, species_cp_nasa9,
+    species_cp_over_r, species_cv_el, species_cv_nasa9, species_cv_tr, species_cv_ve,
+    species_cv_vib, species_e_2t, species_e_el, species_e_nasa9, species_e_tr, species_e_ve,
+    species_e_ve_and_cv_ve, species_ev, species_g_over_rt, species_h_nasa9, species_s_over_r,
+    tv_from_single_species_ev, ElectronicLevel, Species, AVOGADRO, ELECTRONIC_LEVELS, ELEM_N,
+    ELEM_O, INV_MOLAR_MASS, K_BOLTZMANN, MOLAR_MASS, M_ATOM_N, M_ATOM_O, NASA9_SPECIES,
+    NUM_DIATOMICS, NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL, SPECIES_CV_TR, SPECIES_E0,
+    SPECIES_NAMES, SPECIES_R, THETA_V,
 };
 
 /// Resource holding the time-step parameters for the GRASS 0-D bath plugin.
@@ -328,15 +329,64 @@ mod tests {
         for rho_s in mixtures {
             for &(t, tv) in &[(300.0, 300.0), (4000.0, 1000.0), (10_000.0, 3000.0), (15_000.0, 12_000.0)] {
                 let st = BathState::from_rho_t_tv(rho_s, t, tv);
-                let tv_rec = invert_tv(&rho_s, st.rho_ev, 500.0);
+                for &guess in &[50.0, 500.0, tv * 1.001, 45_000.0] {
+                    let tv_rec = invert_tv(&rho_s, st.rho_ev, guess);
+                    assert!(
+                        (tv_rec - tv).abs() / tv < 1e-11,
+                        "tv_rec={tv_rec} vs {tv} (guess={guess}) for {rho_s:?}"
+                    );
+                }
                 let t_rec = invert_t(&rho_s, st.rho_e - st.rho_ev, 1000.0);
                 let teq_rec = invert_t_equilibrium(&rho_s, mixture_rho_e_total(&rho_s, t, t), 500.0);
                 assert!((t_rec - t).abs() / t < 1e-12, "t_rec={t_rec} vs {t} for {rho_s:?}");
                 assert!((teq_rec - t).abs() / t < 1e-12, "teq_rec={teq_rec} vs {t} for {rho_s:?}");
-                // Skip tv check for pure atomic N+O at low Tv where N electronic energy is ~0
-                // and O fine-structure saturates smoothly (tv=300 K still inverts via O fine structure).
-                assert!((tv_rec - tv).abs() / tv < 1e-11, "tv_rec={tv_rec} vs {tv} for {rho_s:?}");
             }
+        }
+    }
+
+    #[test]
+    fn fused_ve_and_trace_species_skipping_exact() {
+        for s in 0..NUM_SPECIES {
+            for &tv in &[50.0, 250.0, 500.0, 1000.0, 3000.0, 6000.0, 12_000.0, 20_000.0, 40_000.0] {
+                let (e_f, cv_f) = species_e_ve_and_cv_ve(s, tv);
+                let e_ref = species_ev(s, tv) + species_e_el(s, tv);
+                let cv_ref = species_cv_vib(s, tv) + species_cv_el(s, tv);
+                assert!(
+                    (e_f - e_ref).abs() <= 1e-14 * e_ref.abs().max(1e-30),
+                    "{} fused e_ve mismatch at {tv} K: {e_f:.16e} vs {e_ref:.16e}",
+                    SPECIES_NAMES[s]
+                );
+                assert!(
+                    (cv_f - cv_ref).abs() <= 1e-14 * cv_ref.abs().max(1e-30),
+                    "{} fused cv_ve mismatch at {tv} K: {cv_f:.16e} vs {cv_ref:.16e}",
+                    SPECIES_NAMES[s]
+                );
+            }
+        }
+
+        // Trace species at 1e-143 must produce identical results to exact 0.0
+        let clean = [0.767, 0.233, 0.0, 0.0, 0.0];
+        let trace = [0.767, 0.233, 1e-143, 1e-143, 1e-143];
+        for &tv in &[293.0, 1500.0, 8000.0, 18_000.0] {
+            let (e0, cv0) = mixture_rho_e_and_cv_ve(&clean, tv);
+            let (e1, cv1) = mixture_rho_e_and_cv_ve(&trace, tv);
+            assert_eq!(e0, e1);
+            assert_eq!(cv0, cv1);
+            let tv0 = invert_tv(&clean, e0, 300.0);
+            let tv1 = invert_tv(&trace, e1, 300.0);
+            assert_eq!(tv0, tv1);
+            assert!((tv0 - tv).abs() / tv < 1e-12);
+        }
+
+        // Extreme low and high Tv targets (outside [50, 50000] K) must bracket lazily and converge
+        let air = [0.75, 0.21, 0.02, 0.01, 0.01];
+        for &tv in &[20.0, 65_000.0] {
+            let target = mixture_rho_e_ve(&air, tv);
+            let rec = invert_tv(&air, target, 1000.0);
+            assert!(
+                (rec - tv).abs() / tv < 1e-11,
+                "extreme tv={tv} K inversion failed: rec={rec}"
+            );
         }
     }
 

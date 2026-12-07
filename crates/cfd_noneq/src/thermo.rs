@@ -636,16 +636,22 @@ pub fn tv_from_single_species_ev(s: usize, ev: f64) -> f64 {
 #[inline]
 pub fn species_e_el(s: usize, tv: f64) -> f64 {
     let t_safe = tv.max(1.0);
+    let inv_t = 1.0 / t_safe;
     let levels = ELECTRONIC_LEVELS[s];
+    if levels[1].theta_k * inv_t >= 700.0 {
+        return 0.0;
+    }
     let mut z = levels[0].g;
     let mut s1 = 0.0;
     for lvl in &levels[1..] {
-        let x = lvl.theta_k / t_safe;
-        if x < 700.0 {
-            let w = lvl.g * (-x).exp();
-            z += w;
-            s1 += w * lvl.theta_k;
+        let th = lvl.theta_k;
+        let x = th * inv_t;
+        if x >= 700.0 {
+            break;
         }
+        let w = lvl.g * (-x).exp();
+        z += w;
+        s1 += w * th;
     }
     SPECIES_R[s] * (s1 / z)
 }
@@ -655,36 +661,143 @@ pub fn species_e_el(s: usize, tv: f64) -> f64 {
 #[inline]
 pub fn species_cv_el(s: usize, tv: f64) -> f64 {
     let t_safe = tv.max(1.0);
+    let inv_t = 1.0 / t_safe;
     let levels = ELECTRONIC_LEVELS[s];
+    if levels[1].theta_k * inv_t >= 700.0 {
+        return 0.0;
+    }
     let mut z = levels[0].g;
     let mut s1 = 0.0;
     let mut s2 = 0.0;
     for lvl in &levels[1..] {
-        let x = lvl.theta_k / t_safe;
-        if x < 700.0 {
-            let w = lvl.g * (-x).exp();
-            let th = lvl.theta_k;
-            z += w;
-            s1 += w * th;
-            s2 += w * th * th;
+        let th = lvl.theta_k;
+        let x = th * inv_t;
+        if x >= 700.0 {
+            break;
         }
+        let w = lvl.g * (-x).exp();
+        let w_th = w * th;
+        z += w;
+        s1 += w_th;
+        s2 += w_th * th;
     }
-    let mean = s1 / z;
-    let var = (s2 / z - mean * mean).max(0.0);
-    SPECIES_R[s] * var / (t_safe * t_safe)
+    let inv_z = 1.0 / z;
+    let mean = s1 * inv_z;
+    let var = (s2 * inv_z - mean * mean).max(0.0);
+    SPECIES_R[s] * var * (inv_t * inv_t)
 }
 
 /// Combined vibro-electronic specific internal energy
 /// `e_ve,s(T_v) = e_v,s(T_v) + e_el,s(T_v)` [J/kg].
+///
+/// Upper electronic levels with `theta_k / T_v >= x_ref + 50` (Boltzmann weight
+/// `< 2e-22` relative to the leading excited mode, below `f64` precision) are
+/// skipped early because `ELECTRONIC_LEVELS[s]` is ordered by increasing energy.
 #[inline]
 pub fn species_e_ve(s: usize, tv: f64) -> f64 {
-    species_ev(s, tv) + species_e_el(s, tv)
+    let t_safe = tv.max(1.0);
+    let inv_t = 1.0 / t_safe;
+    let r_s = SPECIES_R[s];
+    let (e_v, x_ref) = if s < NUM_DIATOMICS {
+        let theta = THETA_V[s];
+        let x = theta * inv_t;
+        let e = if x > 700.0 {
+            0.0
+        } else {
+            r_s * theta / x.exp_m1()
+        };
+        (e, x)
+    } else {
+        (0.0, ELECTRONIC_LEVELS[s][1].theta_k * inv_t)
+    };
+
+    let levels = ELECTRONIC_LEVELS[s];
+    let x_limit = (x_ref + 50.0).min(700.0);
+    if levels[1].theta_k * inv_t >= x_limit {
+        return e_v;
+    }
+
+    let mut z = levels[0].g;
+    let mut s1 = 0.0;
+    for lvl in &levels[1..] {
+        let th = lvl.theta_k;
+        let x = th * inv_t;
+        if x >= x_limit {
+            break;
+        }
+        let w = lvl.g * (-x).exp();
+        z += w;
+        s1 += w * th;
+    }
+    e_v + r_s * (s1 / z)
 }
 
 /// Derivative `de_ve,s / dT_v = c_v,vib,s(T_v) + c_v,el,s(T_v)` [J/(kg·K)].
 #[inline]
 pub fn species_cv_ve(s: usize, tv: f64) -> f64 {
-    species_cv_vib(s, tv) + species_cv_el(s, tv)
+    species_e_ve_and_cv_ve(s, tv).1
+}
+
+/// Fused evaluation of `(e_ve,s(T_v), c_v,ve,s(T_v))` [J/kg, J/(kg·K)] in a
+/// single pass over the vibrational mode and spectroscopic electronic levels.
+///
+/// Shares the `exp()` evaluations between energy and heat capacity and skips
+/// upper electronic levels whose Boltzmann weight is `< exp(-50) ~ 2e-22`
+/// relative to the leading excited mode (below IEEE-754 `f64` precision).
+#[inline]
+pub fn species_e_ve_and_cv_ve(s: usize, tv: f64) -> (f64, f64) {
+    let t_safe = tv.max(1.0);
+    let inv_t = 1.0 / t_safe;
+    let r_s = SPECIES_R[s];
+
+    let (e_v, cv_v, x_ref) = if s < NUM_DIATOMICS {
+        let theta = THETA_V[s];
+        let x = theta * inv_t;
+        if x > 700.0 {
+            (0.0, 0.0, x)
+        } else {
+            let denom = x.exp_m1();
+            let inv_d = 1.0 / denom;
+            let e = r_s * theta * inv_d;
+            let cv = if x > 350.0 {
+                0.0
+            } else {
+                r_s * x * x * (denom + 1.0) * (inv_d * inv_d)
+            };
+            (e, cv, x)
+        }
+    } else {
+        (0.0, 0.0, ELECTRONIC_LEVELS[s][1].theta_k * inv_t)
+    };
+
+    let levels = ELECTRONIC_LEVELS[s];
+    let x_limit = (x_ref + 50.0).min(700.0);
+    if levels[1].theta_k * inv_t >= x_limit {
+        return (e_v, cv_v);
+    }
+
+    let mut z = levels[0].g;
+    let mut s1 = 0.0;
+    let mut s2 = 0.0;
+    for lvl in &levels[1..] {
+        let th = lvl.theta_k;
+        let x = th * inv_t;
+        if x >= x_limit {
+            break;
+        }
+        let w = lvl.g * (-x).exp();
+        let w_th = w * th;
+        z += w;
+        s1 += w_th;
+        s2 += w_th * th;
+    }
+
+    let inv_z = 1.0 / z;
+    let mean = s1 * inv_z;
+    let var = (s2 * inv_z - mean * mean).max(0.0);
+    let e_el = r_s * mean;
+    let cv_el = r_s * var * (inv_t * inv_t);
+    (e_v + e_el, cv_v + cv_el)
 }
 
 /// Specific translational-rotational plus formation internal energy
@@ -723,40 +836,82 @@ pub fn mixture_pressure(rho_s: &[f64; NUM_SPECIES], t: f64) -> f64 {
     sum_rho_r * t
 }
 
+/// Relative density cutoff below which trace species (`rho_s <= RHO_TRACE_REL * rho`)
+/// are skipped in mixture vibro-electronic sums and `invert_tv`.
+/// `1e-20` is 4 orders of magnitude below `f64` machine epsilon while skipping
+/// `0.0` and numerical floor species (e.g. `1e-143`) in frozen/freestream cells.
+const RHO_TRACE_REL: f64 = 1e-20;
+
 /// Mixture electronic excitation energy density `rho e_el = sum_s rho_s e_el,s(T_v)` [J/m³].
 #[inline]
 pub fn mixture_rho_e_el(rho_s: &[f64; NUM_SPECIES], tv: f64) -> f64 {
+    let rho_total = mixture_density(rho_s);
+    if rho_total <= 0.0 {
+        return 0.0;
+    }
+    let rho_cut = RHO_TRACE_REL * rho_total;
     let mut acc = 0.0;
     for s in 0..NUM_SPECIES {
-        if rho_s[s] > 0.0 {
-            acc += rho_s[s] * species_e_el(s, tv);
+        let rs = rho_s[s];
+        if rs > rho_cut {
+            acc += rs * species_e_el(s, tv);
         }
     }
     acc
+}
+
+#[inline]
+fn mixture_rho_e_ve_cut(rho_s: &[f64; NUM_SPECIES], tv: f64, rho_cut: f64) -> f64 {
+    let mut acc = 0.0;
+    for s in 0..NUM_SPECIES {
+        let rs = rho_s[s];
+        if rs > rho_cut {
+            acc += rs * species_e_ve(s, tv);
+        }
+    }
+    acc
+}
+
+#[inline]
+fn mixture_rho_e_and_cv_ve_cut(rho_s: &[f64; NUM_SPECIES], tv: f64, rho_cut: f64) -> (f64, f64) {
+    let mut e_acc = 0.0;
+    let mut cv_acc = 0.0;
+    for s in 0..NUM_SPECIES {
+        let rs = rho_s[s];
+        if rs > rho_cut {
+            let (e_s, cv_s) = species_e_ve_and_cv_ve(s, tv);
+            e_acc += rs * e_s;
+            cv_acc += rs * cv_s;
+        }
+    }
+    (e_acc, cv_acc)
+}
+
+/// Fused evaluation of `(mixture_rho_e_ve, mixture_rho_cv_ve)` [J/m³, J/(m³·K)]
+/// in a single pass, skipping trace species with `rho_s <= 1e-20 * rho_total`.
+#[inline]
+pub fn mixture_rho_e_and_cv_ve(rho_s: &[f64; NUM_SPECIES], tv: f64) -> (f64, f64) {
+    let rho_total = mixture_density(rho_s);
+    if rho_total <= 0.0 {
+        return (0.0, 0.0);
+    }
+    mixture_rho_e_and_cv_ve_cut(rho_s, tv, RHO_TRACE_REL * rho_total)
 }
 
 /// Mixture vibro-electronic energy density `rho e_ve = sum_s rho_s e_ve,s(T_v)` [J/m³].
 #[inline]
 pub fn mixture_rho_e_ve(rho_s: &[f64; NUM_SPECIES], tv: f64) -> f64 {
-    let mut acc = 0.0;
-    for s in 0..NUM_SPECIES {
-        if rho_s[s] > 0.0 {
-            acc += rho_s[s] * species_e_ve(s, tv);
-        }
+    let rho_total = mixture_density(rho_s);
+    if rho_total <= 0.0 {
+        return 0.0;
     }
-    acc
+    mixture_rho_e_ve_cut(rho_s, tv, RHO_TRACE_REL * rho_total)
 }
 
 /// Mixture vibro-electronic heat capacity density `sum_s rho_s c_v,ve,s(T_v)` [J/(m³·K)].
 #[inline]
 pub fn mixture_rho_cv_ve(rho_s: &[f64; NUM_SPECIES], tv: f64) -> f64 {
-    let mut acc = 0.0;
-    for s in 0..NUM_SPECIES {
-        if rho_s[s] > 0.0 {
-            acc += rho_s[s] * species_cv_ve(s, tv);
-        }
-    }
-    acc
+    mixture_rho_e_and_cv_ve(rho_s, tv).1
 }
 
 /// Mixture vibro-electronic energy density `rho e_ve = sum_s rho_s (e_v,s(T_v) + e_el,s(T_v))` [J/m³].
@@ -833,36 +988,91 @@ pub fn elemental_densities(rho_s: &[f64; NUM_SPECIES]) -> (f64, f64) {
 }
 
 /// Invert `mixture_rho_e_ve(rho_s, tv) == rho_ev_target` for `T_v` [K] via
-/// safeguarded Newton-Raphson.
+/// fast-path Newton-Raphson from `tv_guess` with lazy bracketing and
+/// safeguarded Newton-bisection fallback.
 ///
-/// Works for any non-empty mixture of diatomics and/or atoms because electronic
-/// excitation `e_el,s(T_v)` is smooth and strictly increasing for all 5 species.
+/// Uses fused `(e_ve, cv_ve)` evaluation and skips trace species
+/// (`rho_s <= 1e-20 * rho_total`). Works for any non-empty mixture of
+/// diatomics and/or atoms because electronic excitation `e_el,s(T_v)` is
+/// smooth and strictly increasing for all 5 species.
 #[inline]
 pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) -> f64 {
-    if mixture_density(rho_s) <= 1e-30 {
+    let rho_total = mixture_density(rho_s);
+    if rho_total <= 1e-30 {
         return tv_guess.max(100.0);
     }
     if rho_ev_target <= 0.0 {
         return 50.0;
     }
 
-    // Bracket [t_lo, t_hi] and run safeguarded Newton-Raphson.
-    let mut t_lo = 50.0_f64;
-    let mut t_hi = 50_000.0_f64;
-    while mixture_rho_e_ve(rho_s, t_lo) > rho_ev_target && t_lo > 1.0 {
-        t_lo *= 0.5;
-    }
-    if mixture_rho_e_ve(rho_s, t_lo) >= rho_ev_target {
-        return t_lo;
-    }
-    while mixture_rho_e_ve(rho_s, t_hi) < rho_ev_target && t_hi < 1e7 {
-        t_hi *= 2.0;
+    let rho_cut = RHO_TRACE_REL * rho_total;
+    let tol_f = 1e-15 * rho_ev_target.max(1e-30);
+
+    // Fast path: try Newton directly from tv_guess while tracking tightest
+    // known lower/upper bounds lazily from Newton iterates.
+    let mut t_lo = 0.0_f64; // 0.0 => unbracketed below
+    let mut t_hi = f64::INFINITY; // +inf => unbracketed above
+    let mut tv = tv_guess.clamp(1.0, 1e7);
+
+    for _ in 0..8 {
+        let (e_ve, cv_ve) = mixture_rho_e_and_cv_ve_cut(rho_s, tv, rho_cut);
+        let f = e_ve - rho_ev_target;
+        if f.abs() <= tol_f {
+            return tv;
+        }
+        if f < 0.0 {
+            if tv > t_lo {
+                t_lo = tv;
+            }
+        } else if tv < t_hi {
+            t_hi = tv;
+        }
+        if cv_ve <= 1e-30 {
+            break;
+        }
+        let cand = tv - f / cv_ve;
+        if !(cand > 1.0 && cand < 1e7) {
+            break;
+        }
+        if t_lo > 0.0 && cand <= t_lo {
+            break;
+        }
+        if t_hi.is_finite() && cand >= t_hi {
+            break;
+        }
+        if (cand - tv).abs() <= 1e-14 * tv.max(1.0) {
+            return cand;
+        }
+        tv = cand;
     }
 
-    let mut tv = tv_guess.clamp(t_lo * 1.01, t_hi * 0.99);
+    // Fallback: lazily bracket whichever side is still open, then run
+    // safeguarded Newton-bisection.
+    if t_lo <= 0.0 {
+        t_lo = tv.min(50.0);
+        while t_lo > 1.0 && mixture_rho_e_ve_cut(rho_s, t_lo, rho_cut) > rho_ev_target {
+            t_hi = t_hi.min(t_lo);
+            t_lo = (0.5 * t_lo).max(1.0);
+        }
+        if t_lo <= 1.0 && mixture_rho_e_ve_cut(rho_s, 1.0, rho_cut) >= rho_ev_target {
+            return 1.0;
+        }
+    }
+    if !t_hi.is_finite() {
+        t_hi = tv.max(50_000.0);
+        while t_hi < 1e7 && mixture_rho_e_ve_cut(rho_s, t_hi, rho_cut) < rho_ev_target {
+            t_lo = t_lo.max(t_hi);
+            t_hi = (2.0 * t_hi).min(1e7);
+        }
+    }
+
+    if !(tv > t_lo && tv < t_hi) {
+        tv = 0.5 * (t_lo + t_hi);
+    }
     for _ in 0..64 {
-        let f = mixture_rho_e_ve(rho_s, tv) - rho_ev_target;
-        if f.abs() <= 1e-15 * rho_ev_target.max(1e-30) {
+        let (e_ve, cv_ve) = mixture_rho_e_and_cv_ve_cut(rho_s, tv, rho_cut);
+        let f = e_ve - rho_ev_target;
+        if f.abs() <= tol_f {
             return tv;
         }
         if f < 0.0 {
@@ -870,9 +1080,8 @@ pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) 
         } else {
             t_hi = tv;
         }
-        let df = mixture_rho_cv_ve(rho_s, tv);
-        let next = if df > 1e-30 {
-            let cand = tv - f / df;
+        let next = if cv_ve > 1e-30 {
+            let cand = tv - f / cv_ve;
             if cand > t_lo && cand < t_hi {
                 cand
             } else {
@@ -911,20 +1120,85 @@ pub fn invert_t(rho_s: &[f64; NUM_SPECIES], rho_e_tr_target: f64, _t_guess: f64)
 /// for `T = T_v` [K]. Smooth across all temperatures with no NASA9 knot jump.
 #[inline]
 pub fn invert_t_equilibrium(rho_s: &[f64; NUM_SPECIES], rho_e_target: f64, t_guess: f64) -> f64 {
-    let mut t_lo = 50.0_f64;
-    let mut t_hi = 50_000.0_f64;
-    while mixture_rho_e_total(rho_s, t_lo, t_lo) > rho_e_target && t_lo > 1.0 {
-        t_lo *= 0.5;
+    let rho_total = mixture_density(rho_s);
+    if rho_total <= 1e-30 {
+        return t_guess.max(100.0);
     }
-    while mixture_rho_e_total(rho_s, t_hi, t_hi) < rho_e_target && t_hi < 1e7 {
-        t_hi *= 2.0;
+    let rho_cut = RHO_TRACE_REL * rho_total;
+    let mut rho_cv_tr = 0.0;
+    let mut rho_e0 = 0.0;
+    for s in 0..NUM_SPECIES {
+        rho_cv_tr += rho_s[s] * SPECIES_CV_TR[s];
+        rho_e0 += rho_s[s] * SPECIES_E0[s];
+    }
+    let scale = rho_e_target.abs().max(1.0);
+    let tol_f = 1e-14 * scale;
+
+    // Fast path: Newton from t_guess using fused (e_ve, cv_ve)
+    let mut t_lo = 0.0_f64;
+    let mut t_hi = f64::INFINITY;
+    let mut t = t_guess.clamp(1.0, 1e7);
+    for _ in 0..8 {
+        let (e_ve, cv_ve) = mixture_rho_e_and_cv_ve_cut(rho_s, t, rho_cut);
+        let f = (rho_cv_tr * t + rho_e0 + e_ve) - rho_e_target;
+        if f.abs() <= tol_f {
+            return t;
+        }
+        if f < 0.0 {
+            if t > t_lo {
+                t_lo = t;
+            }
+        } else if t < t_hi {
+            t_hi = t;
+        }
+        let df = rho_cv_tr + cv_ve;
+        if df <= 1e-30 {
+            break;
+        }
+        let cand = t - f / df;
+        if !(cand > 1.0 && cand < 1e7) {
+            break;
+        }
+        if t_lo > 0.0 && cand <= t_lo {
+            break;
+        }
+        if t_hi.is_finite() && cand >= t_hi {
+            break;
+        }
+        if (cand - t).abs() <= 1e-14 * t.max(1.0) {
+            return cand;
+        }
+        t = cand;
     }
 
-    let mut t = t_guess.clamp(t_lo, t_hi);
-    let scale = rho_e_target.abs().max(1.0);
+    // Fallback: lazy bracketing + safeguarded Newton-bisection
+    if t_lo <= 0.0 {
+        t_lo = t.min(50.0);
+        while t_lo > 1.0
+            && (rho_cv_tr * t_lo + rho_e0 + mixture_rho_e_ve_cut(rho_s, t_lo, rho_cut))
+                > rho_e_target
+        {
+            t_hi = t_hi.min(t_lo);
+            t_lo = (0.5 * t_lo).max(1.0);
+        }
+    }
+    if !t_hi.is_finite() {
+        t_hi = t.max(50_000.0);
+        while t_hi < 1e7
+            && (rho_cv_tr * t_hi + rho_e0 + mixture_rho_e_ve_cut(rho_s, t_hi, rho_cut))
+                < rho_e_target
+        {
+            t_lo = t_lo.max(t_hi);
+            t_hi = (2.0 * t_hi).min(1e7);
+        }
+    }
+    if !(t > t_lo && t < t_hi) {
+        t = 0.5 * (t_lo + t_hi);
+    }
     for _ in 0..64 {
-        let f = mixture_rho_e_total(rho_s, t, t) - rho_e_target;
-        if f.abs() <= 1e-14 * scale {
+        let (e_ve, cv_ve) = mixture_rho_e_and_cv_ve_cut(rho_s, t, rho_cut);
+        let f = (rho_cv_tr * t + rho_e0 + e_ve) - rho_e_target;
+        if f.abs() <= tol_f {
             return t;
         }
         if f < 0.0 {
@@ -932,7 +1206,7 @@ pub fn invert_t_equilibrium(rho_s: &[f64; NUM_SPECIES], rho_e_target: f64, t_gue
         } else {
             t_hi = t;
         }
-        let df = mixture_rho_cv_tr(rho_s, t) + mixture_rho_cv_v(rho_s, t);
+        let df = rho_cv_tr + cv_ve;
         let next = if df > 1e-30 {
             let cand = t - f / df;
             if cand > t_lo && cand < t_hi {

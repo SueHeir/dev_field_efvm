@@ -314,7 +314,10 @@ pub fn species_production_rates(
 pub fn chemistry_vibration_source(omega_dot: &[f64; NUM_SPECIES], tv: f64) -> f64 {
     let mut q = 0.0;
     for s in 0..NUM_SPECIES {
-        q += omega_dot[s] * species_e_ve(s, tv);
+        let w = omega_dot[s];
+        if w != 0.0 {
+            q += w * species_e_ve(s, tv);
+        }
     }
     q
 }
