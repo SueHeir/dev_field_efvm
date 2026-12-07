@@ -7,8 +7,8 @@
   "clip_rho_frac": 1.0000000000e-1,
   "clip_p_frac": 1.0000000000e-1,
   "limiter": "MonotonizedCentral",
-  "host": "unknown",
-  "arch": "x86_64",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64",
   "mach": 5.0000000000e0,
   "theta_deg": 1.5000000000e1,
   "nx": 96,
@@ -34,7 +34,7 @@
     "min_p": 1.1073611291e4,
     "clipped_cells_last_substep": 0,
     "min_theta_last_substep": 1.0000000000e0,
-    "wall_secs": 3.8592955952e1
+    "wall_secs": 1.0270592417e1
   },
   "cell_violation": null,
   "face_violation": null,

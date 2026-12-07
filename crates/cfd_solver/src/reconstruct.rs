@@ -349,6 +349,7 @@ fn characteristic_slope(
 /// [`crate::reconstruct_to_face`]; only the basis differs. For
 /// [`ReconstructVars::Conserved`] the arithmetic is the same operation in the
 /// same order, which is what makes the bitwise-equality test possible.
+#[allow(clippy::too_many_arguments)]
 pub fn reconstruct_face_state(
     vars: ReconstructVars,
     eos: &dyn Eos,
@@ -371,8 +372,8 @@ pub fn reconstruct_face_state(
     match vars {
         ReconstructVars::Conserved => {
             let mut u = *u_self;
-            for axis in 0..3 {
-                let s = slope[axis].0;
+            for (axis, sl) in slope.iter().enumerate() {
+                let s = sl.0;
                 let f = frac(axis) * theta;
                 u += ConsVar::new(s[0], s[1], s[2], s[3], s[4]) * f;
             }
@@ -380,8 +381,8 @@ pub fn reconstruct_face_state(
         }
         _ => {
             let mut a = pack_prim(w_self);
-            for axis in 0..3 {
-                let s = slope[axis].0;
+            for (axis, sl) in slope.iter().enumerate() {
+                let s = sl.0;
                 let f = frac(axis) * theta;
                 for k in 0..6 {
                     a[k] += s[k] * f;
@@ -525,9 +526,9 @@ pub fn slopes_from_stencil(
         })
     };
     let mut nbr: PackedNeighbors = Default::default();
-    for axis in 0..3 {
-        nbr[axis][0] = pack(st.minus[axis]);
-        nbr[axis][1] = pack(st.plus[axis]);
+    for (axis, slot) in nbr.iter_mut().enumerate() {
+        slot[0] = pack(st.minus[axis]);
+        slot[1] = pack(st.plus[axis]);
     }
     let csound =
         if cfg.vars == ReconstructVars::Characteristic { eos.sound_speed(&st.u) } else { 0.0 };
@@ -623,9 +624,9 @@ pub fn scan_face_positivity<M: CartesianMesh>(
             st.plus[axis] = mean(mesh.axis_neighbors(c, axis, true));
         }
         let faces = face_states_from_stencil(cfg, limiter, eos, &st);
-        for axis in 0..3 {
+        for (axis, pair) in faces.iter().enumerate() {
             for (k, sgn) in [(0usize, -1i32), (1usize, 1)] {
-                let uf = faces[axis][k];
+                let uf = pair[k];
                 let pf = eos.pressure(&uf);
                 if !(uf.rho > 0.0) || !(pf > 0.0) {
                     return Some(FaceViolation {
@@ -696,14 +697,14 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
         };
 
         let mut nbr: PackedNeighbors = Default::default();
-        for axis in 0..3 {
-            nbr[axis][0] = neighbor_mean_packed(
+        for (axis, slot) in nbr.iter_mut().enumerate() {
+            slot[0] = neighbor_mean_packed(
                 mesh.axis_neighbors(c, axis, false),
                 cfg.vars,
                 &state.u,
                 &sc.prim,
             );
-            nbr[axis][1] = neighbor_mean_packed(
+            slot[1] = neighbor_mean_packed(
                 mesh.axis_neighbors(c, axis, true),
                 cfg.vars,
                 &state.u,
@@ -917,6 +918,7 @@ mod tests {
     /// nothing: a bad face state out of a bad cell is not a reconstruction defect.
     #[test]
     fn the_recorded_failing_cell_is_itself_physical() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         let w = eos.cons_to_prim(&st.u);
@@ -952,6 +954,7 @@ mod tests {
     /// to fix has moved and the rest of these tests are measuring the wrong thing.
     #[test]
     fn the_default_reconstruction_fails_on_the_recorded_stencil() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         let faces = face_states_from_stencil(
@@ -975,6 +978,7 @@ mod tests {
     /// instead of a 9612-step march.
     #[test]
     fn minmod_survives_the_recorded_stencil_which_is_why_it_is_the_limiter() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         let faces = face_states_from_stencil(
@@ -983,14 +987,13 @@ mod tests {
             &eos,
             &st,
         );
-        for axis in 0..3 {
-            for k in 0..2 {
-                let uf = faces[axis][k];
+        for (axis, pair) in faces.iter().enumerate() {
+            for (k, uf) in pair.iter().enumerate() {
                 assert!(
-                    uf.rho > 0.0 && eos.pressure(&uf) > 0.0,
+                    uf.rho > 0.0 && eos.pressure(uf) > 0.0,
                     "minmod face {axis}/{k}: rho = {}, p = {}",
                     uf.rho,
-                    eos.pressure(&uf)
+                    eos.pressure(uf)
                 );
             }
         }
@@ -1001,6 +1004,7 @@ mod tests {
     /// failing stencil, at the same monotonized-central limiter that fails.
     #[test]
     fn every_option_keeps_the_recorded_stencil_positive() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         let options = [
@@ -1014,10 +1018,9 @@ mod tests {
             let c = cfg(vars, clip);
             let faces =
                 face_states_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
-            for axis in 0..3 {
-                for k in 0..2 {
-                    let uf = faces[axis][k];
-                    let p = eos.pressure(&uf);
+            for (axis, pair) in faces.iter().enumerate() {
+                for (k, uf) in pair.iter().enumerate() {
+                    let p = eos.pressure(uf);
                     assert!(
                         uf.rho > 0.0 && p > 0.0,
                         "{}: face {axis}/{k} is non-physical, rho = {}, p = {p}",
@@ -1035,6 +1038,7 @@ mod tests {
     /// heuristic, and it holds at floors from 1 % to 50 %.
     #[test]
     fn the_clip_holds_its_stated_floors_on_the_recorded_stencil() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         let rho_c = st.u.rho;
@@ -1046,10 +1050,9 @@ mod tests {
                 let c = ReconstructionConfig { vars, clip: PositivityClip::with_floors(frac, frac) };
                 let faces =
                     face_states_from_stencil(c, SlopeLimiter::MonotonizedCentral, &eos, &st);
-                for axis in 0..3 {
-                    for k in 0..2 {
-                        let uf = faces[axis][k];
-                        let p = eos.pressure(&uf);
+                for (axis, pair) in faces.iter().enumerate() {
+                    for (k, uf) in pair.iter().enumerate() {
+                        let p = eos.pressure(uf);
                         assert!(
                             uf.rho >= frac * rho_c && p >= frac * p_c,
                             "{} at frac {frac}: face {axis}/{k} rho {}/{rho_c} p {p}/{p_c}",
@@ -1066,6 +1069,7 @@ mod tests {
     /// clip that does nothing.
     #[test]
     fn the_clip_actually_binds_on_the_recorded_stencil() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         let (_, theta) = slopes_from_stencil(
@@ -1124,6 +1128,7 @@ mod tests {
     /// 2nd order to buy robustness would fail this.
     #[test]
     fn a_linear_field_is_reconstructed_exactly_by_every_option() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let dx = 1.0e-3;
         for (vars, linear_in_prim) in [
@@ -1190,6 +1195,7 @@ mod tests {
     /// check.)
     #[test]
     fn the_limiter_does_not_clip_a_smooth_non_extremal_field() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let k = 2.0 * std::f64::consts::PI;
         let dx = 1.0e-4;
@@ -1245,6 +1251,7 @@ mod tests {
     /// bit-identical to no clip at all, including on the failing stencil.
     #[test]
     fn the_clip_is_bitwise_inert_when_disabled() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
         for vars in [
@@ -1271,6 +1278,7 @@ mod tests {
     /// exactly that fact.
     #[test]
     fn the_default_is_the_legacy_scheme() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         assert!(ReconstructionConfig::default().is_legacy());
         assert_eq!(ReconstructionConfig::default().vars, ReconstructVars::Conserved);
         assert!(!ReconstructionConfig::default().clip.enabled);
@@ -1288,6 +1296,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0; 3],
             bounds_hi: [1.0, 0.25, 1.0 / 24.0],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         }
@@ -1356,6 +1365,7 @@ mod tests {
     /// the other options against rather than a second implementation of one.
     #[test]
     fn conserved_mode_reproduces_the_legacy_rhs_bitwise() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let legacy = march(None, 20);
         let generalised = march(Some(ReconstructionConfig::default()), 20);
         assert_eq!(legacy.len(), generalised.len());
@@ -1389,6 +1399,7 @@ mod tests {
     /// exercise the arithmetic, this one exercises the plugin wiring.
     #[test]
     fn every_option_marches_a_shock_tube_without_going_non_physical() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         for vars in [
             ReconstructVars::Conserved,
@@ -1418,6 +1429,7 @@ mod tests {
     /// the only state any committed script or CI run leaves them in.
     #[test]
     fn env_override_is_the_identity_when_unset() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Not `std::env::remove_var` — tests share a process and that would race
         // another test. Asserted as a precondition instead: the fleet never sets
         // these during `cargo test`.
@@ -1432,6 +1444,7 @@ mod tests {
 
     #[test]
     fn option_names_round_trip() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         for v in [
             ReconstructVars::Conserved,
             ReconstructVars::Primitive,

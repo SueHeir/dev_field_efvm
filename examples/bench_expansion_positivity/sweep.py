@@ -450,7 +450,7 @@ def write_results_md(recs, checks):
                 f"| `{label}` | `{opt}` | {r['stop_reason']} | {r['steps']} "
                 f"| {f(r['flow_throughs'], '{:.3f}')} | {f(r['min_rho'], '{:.4g}')} "
                 f"| {f(r['min_p'], '{:.4g}')} | {f(l1.get('p'))} | {f(l1.get('rho'))} "
-                f"| {f(l1.get('m'))} | {f(l1.get('ds_cv_max'))} "
+                f"| {f(l1.get('mach'))} | {f(l1.get('ds_cv_max'))} "
                 f"| {f(r.get('wall_secs'), '{:.1f}')} |"
             )
     L.append("")

@@ -256,6 +256,7 @@ fn main() {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [LX, ly, dx],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
@@ -428,7 +429,7 @@ fn main() {
                     let c = mesh.idx(i, j, k);
                     let x = mesh.cell_centroid(c);
                     let r = (x[0] * x[0] + x[1] * x[1]).sqrt();
-                    if r < R_LO * LX || r > R_HI * LX {
+                    if !(R_LO * LX..=R_HI * LX).contains(&r) {
                         continue;
                     }
                     let phi = x[1].atan2(x[0]);

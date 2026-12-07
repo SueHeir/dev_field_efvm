@@ -480,6 +480,7 @@ mod tests {
     /// slope. A clip that re-derived `θ` every cell would be a tax on every run.
     #[test]
     fn full_slope_is_returned_after_one_probe() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut calls = 0;
         let t = backtracking_slope_scale(
             |_| {
@@ -496,6 +497,7 @@ mod tests {
     /// and only ever returns a `θ` it tested.
     #[test]
     fn backtracking_returns_a_tested_theta() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Acceptable iff theta <= 0.3: the answer must be 0.25, not 0.3.
         let t = backtracking_slope_scale(|th| th <= 0.3, 24);
         assert_eq!(t, 0.25);
@@ -511,6 +513,7 @@ mod tests {
     /// `θ` satisfies the predicate. Bisection would not guarantee that.
     #[test]
     fn a_non_monotone_predicate_still_gets_a_sound_answer() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Acceptable on [0, 0.2] and on the single point 1/2, unacceptable at 1.
         let ok = |th: f64| th <= 0.2 || (th - 0.5).abs() < 1e-15;
         let t = backtracking_slope_scale(ok, 24);
@@ -521,6 +524,7 @@ mod tests {
     /// `max_halvings` is honoured, so the clip cannot spin.
     #[test]
     fn max_halvings_bounds_the_work() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut calls = 0;
         let t = backtracking_slope_scale(
             |_| {
@@ -537,6 +541,7 @@ mod tests {
     /// `>=` against a positive floor rather than `> 0.0` on a difference.
     #[test]
     fn face_predicate_rejects_nan_and_honours_the_floors() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let good = eos.prim_to_cons(&PrimVar::new(1.0, 10.0, 0.0, 0.0, 1.0e5, 0.0));
         assert!(face_state_is_positive(&good, &eos, 0.1, 1.0e4));
@@ -556,6 +561,7 @@ mod tests {
     /// default is what every committed number in this repo was produced with.
     #[test]
     fn the_clip_is_off_by_default() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let d = PositivityClip::default();
         assert!(!d.enabled);
         assert_eq!(d.rho_frac, 0.1);

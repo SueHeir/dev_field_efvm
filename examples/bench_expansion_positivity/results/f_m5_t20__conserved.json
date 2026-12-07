@@ -7,8 +7,8 @@
   "clip_rho_frac": 1.0000000000e-1,
   "clip_p_frac": 1.0000000000e-1,
   "limiter": "MonotonizedCentral",
-  "host": "unknown",
-  "arch": "x86_64",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64",
   "mach": 5.0000000000e0,
   "theta_deg": 2.0000000000e1,
   "nx": 96,
@@ -34,7 +34,7 @@
     "min_p": 8.5253926099e2,
     "clipped_cells_last_substep": -1,
     "min_theta_last_substep": null,
-    "wall_secs": 1.2234977778e1
+    "wall_secs": 3.0145275830e0
   },
   "cell_violation": {
     "step": 462, "time": 5.9850342721e-4, "cell": 33192, "ijk": [83, 6, 0],
