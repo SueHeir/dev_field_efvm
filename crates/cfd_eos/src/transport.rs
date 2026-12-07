@@ -103,7 +103,7 @@ impl SutherlandParams {
     /// Returns `0.0` when `t <= self.t_floor` (on the clamped branch).
     #[inline]
     pub fn dmu_dt(&self, t: f64) -> f64 {
-        if !(t > self.t_floor) {
+        if t.is_nan() || t <= self.t_floor {
             return 0.0;
         }
         let mu = self.mu(t);

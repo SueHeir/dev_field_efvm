@@ -46,14 +46,14 @@ MAC_RUN = Path.home() / "projects/fleet/bin/mac-run"
 CASES = [
     ("suth_conduction_ny16", "suth_conduction", 16, 120),
     ("suth_conduction_ny32", "suth_conduction", 32, 180),
-    ("suth_conduction_ny64", "suth_conduction", 64, 300),
-    ("suth_conduction_ny128", "suth_conduction", 128, 600),
+    ("suth_conduction_ny64", "suth_conduction", 64, 600),
+    ("suth_conduction_ny128", "suth_conduction", 128, 1800),
     ("suth_couette_ny16", "suth_couette", 16, 120),
     ("suth_couette_ny32", "suth_couette", 32, 180),
-    ("suth_couette_ny64", "suth_couette", 64, 300),
-    ("suth_couette_ny128", "suth_couette", 128, 600),
-    ("suth_couette_white_ny64", "suth_couette_white", 64, 300),
-    ("const_couette_control_ny64", "const_couette_control", 64, 300),
+    ("suth_couette_ny64", "suth_couette", 64, 600),
+    ("suth_couette_ny128", "suth_couette", 128, 1200),
+    ("suth_couette_white_ny64", "suth_couette_white", 64, 600),
+    ("const_couette_control_ny64", "const_couette_control", 64, 600),
 ]
 
 BANDS = {

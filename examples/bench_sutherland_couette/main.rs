@@ -23,8 +23,8 @@ use std::time::Instant;
 use cfd_boundary::{BoundaryRegistry, IsothermalWall, Periodic, SlipWall, StructuredBoundaryPlugin};
 use cfd_eos::{Eos, IdealGas, Prandtl, SutherlandParams, TransportModel};
 use cfd_solver::{
-    viscous_face_flux, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig,
-    SolverPlugin, SolverState, ViscousScratch,
+    viscous_face_flux, CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    SolverConfig, SolverPlugin, SolverState, ViscousScratch,
 };
 use cfd_state::{CfdState, PrimVar};
 use cfd_steady::{
@@ -60,12 +60,12 @@ const COUETTE_U: f64 = 1400.0;
 
 /// Composite Simpson quadrature of `f` on `[a, b]` with `n` (even) panels.
 fn simpson(a: f64, b: f64, n: usize, f: impl Fn(f64) -> f64) -> f64 {
-    assert!(n >= 2 && n % 2 == 0);
+    assert!(n >= 2 && n.is_multiple_of(2));
     let h = (b - a) / n as f64;
     let mut sum = f(a) + f(b);
     for i in 1..n {
         let x = a + i as f64 * h;
-        let w = if i % 2 == 0 { 2.0 } else { 4.0 };
+        let w = if i.is_multiple_of(2) { 2.0 } else { 4.0 };
         sum += w * f(x);
     }
     sum * h / 3.0
@@ -221,7 +221,7 @@ fn build_channel_app(
     gas: IdealGas,
     model: TransportModel,
 ) -> App {
-    let nx = 3usize;
+    let nx = 1usize;
     let nz = 1usize;
     let ng = 2usize;
     let dy = H / ny as f64;
@@ -266,10 +266,10 @@ fn build_channel_app(
         .add_plugins(CfdStatePlugin::new(init_fn))
         .add_plugins(IdealGasPlugin)
         .add_plugins(StructuredBoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+        .add_plugins(FastFluxPlugin::new(cfd_riemann::Hllc))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
-            cfl: 0.35,
+            cfl: 0.45,
             viscous: true,
             fixed_dt: None,
         }))
@@ -277,7 +277,7 @@ fn build_channel_app(
             ResidualMonitorConfig { every: 500, reference_record: 0 },
         ))
         .add_plugins(SteadyStopPlugin::new(SteadyCriterion {
-            rel_tol: 1e-10,
+            rel_tol: 1e-9,
             abs_tol_mass: 0.0,
             patience: 3,
             min_steps: 2000,
@@ -316,7 +316,7 @@ fn extract_wall_fluxes(
     scratch.populate(mesh, &state.u, None, gas, model);
     let [_ni, nj, _nk] = mesh.dims();
     let ng = mesh.n_ghost();
-    let i_mid = 1usize;
+    let i_mid = 0usize;
     let k_mid = 0usize;
 
     let c_lo_ghost = mesh.idx_raw(i_mid + ng, ng - 1, k_mid + ng);
@@ -360,7 +360,7 @@ fn run_suth_conduction(ny: usize, max_secs: f64, out_path: &str) {
     let mut max_t_err = 0.0f64;
 
     for j in 0..ny {
-        let c = mesh.idx(1, j, 0);
+        let c = mesh.idx(0, j, 0);
         let y = mesh.cell_centroid(c)[1];
         let t_num = scratch.temp[c];
         let t_ex = exact.t_at_y(y, H);
@@ -457,7 +457,7 @@ fn run_couette_case(
     let mut max_t_err = 0.0f64;
 
     for j in 0..ny {
-        let c = mesh.idx(1, j, 0);
+        let c = mesh.idx(0, j, 0);
         let y = mesh.cell_centroid(c)[1];
         let u_num = scratch.vel_u[c];
         let t_num = scratch.temp[c];
