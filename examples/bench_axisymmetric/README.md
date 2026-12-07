@@ -210,10 +210,10 @@ the declaration above; this was a run-and-record pass. `ord(·)` is
 | 8 | 10° | 160 | — | — | — | — | — | — | — | — | — | — | **WITHHELD(not run)** |
 | 8 | 20° | 40 | 16640 | -0.00604 | 23.1885° | 23.1727° | +0.0158° | 0.0138° | 4.0657e-01 | — | — | 215 | PASS |
 | 8 | 20° | 80 | 66560 | -0.00320 | 23.1811° | 23.1727° | +0.0084° | 0.0070° | 2.4300e-01 | 0.74 | 0.91 | 1306 | PASS |
-| 8 | 20° | 160 | — | — | — | — | — | — | — | — | — | — | **WITHHELD(not run)** |
+| 8 | 20° | 160 | 266400 | (-0.00071) | (23.1769°) | 23.1727° | (+0.0042°) | (0.0034°) | (1.5632e-01) | — | — | 7200 | **WITHHELD(wall_clock)** |
 | 8 | 30° | 40 | 10600 | -0.00497 | 34.1594° | 34.1378° | +0.0216° | 0.0257° | 8.6918e-01 | — | — | 92 | PASS |
 | 8 | 30° | 80 | 42400 | -0.00284 | 34.1454° | 34.1378° | +0.0076° | 0.0101° | 6.3942e-01 | 0.44 | 1.51 | 867 | PASS |
-| 8 | 30° | 160 | 169600 | (-0.00186) | (34.1426°) | 34.1378° | (+0.0048°) | (0.0050°) | (4.6082e-01) | — | — | 3900 | **WITHHELD(wall_clock)** |
+| 8 | 30° | 160 | 169600 | -0.00092 | 34.1420° | 34.1378° | +0.0042° | 0.0044° | 4.5261e-01 | 0.50 | 0.86 | 4084 | PASS |
 
 **The `M = 2`, `θ_c = 10°` shock-angle FAIL is a resolution effect, and is
 recorded as a PASS at `nr = 160`.** That was the one question this goal existed
@@ -307,7 +307,7 @@ measured as the difference of the two runs:
 |---|---|---|---|---|
 | 2 | 20° | 2.7366 | 0.00344 (`nr = 160`) | **1.3e-03** |
 | 4 | 20° | 0.6657 | 0.00210 (`nr = 160`) | **3.2e-03** |
-| 8 | 30° | 0.2059 | 0.00284 (`nr = 80`) | **1.4e-02** |
+| 8 | 30° | 0.2059 | 0.00092 (`nr = 160`) | **4.5e-03** |
 
 The sensitivity is **grid-insensitive**, which is what licenses pairing an
 `nr = 40` sensitivity with a finest-grid `|E_p|`: at `M = 2`, `θ_c = 20°` it is
@@ -336,23 +336,23 @@ converge" is a property of the weak-shock pair and not of the control; the
 quantitative `E_p` shift is the part of this check that is load-bearing at every
 pair, and a reviewer should not rely on non-convergence as the tell.
 
-**P1 surface pressure: PASS in all 24 completed cone cases, and converging.** `E_p`
+**P1 surface pressure: PASS in all 25 completed cone cases, and converging.** `E_p`
 is negative in every completed cone case — the direction a captured shock's
 smearing pushes it — ranging from 1.39 % (`M = 2`, `θ_c = 10°`,
-`nr = 40`) down to 0.14 % at the finest grids, and it falls monotonically
+`nr = 40`) down to 0.09 % at the finest grids, and it falls monotonically
 at roughly first order on every column, against the 2 % band.
 
-**P2 shock angle: PASS in 23 of 24 completed cases**, the only exception being
-the `M = 2`, `θ_c = 10°`, `nr = 40` rung discussed above. 20 of the 24 are inside
+**P2 shock angle: PASS in 24 of 25 completed cases**, the only exception being
+the `M = 2`, `θ_c = 10°`, `nr = 40` rung discussed above. 21 of the 25 are inside
 `0.07°` of the reference.
 
 **P3 observed order on `L1_smooth`: reported, and it FAILS the weak `≥ 0.8` gate
 on 6 of the 9 columns with a measurable order.**
 Passing: `M = 2`, `θ_c = 10°` (1.44, 3-rung), `M = 2`, `θ_c = 20°` (1.17, 3-rung), `M = 2`, `θ_c = 30°` (0.92, 3-rung).
-Failing: `M = 4`, `θ_c = 10°` (0.77, 3-rung), `M = 4`, `θ_c = 20°` (0.67, 3-rung), `M = 4`, `θ_c = 30°` (0.63, 3-rung), `M = 8`, `θ_c = 10°` (0.33, 2-rung), `M = 8`, `θ_c = 20°` (0.74, 2-rung), `M = 8`, `θ_c = 30°` (0.44, 2-rung). This is recorded as a FAIL of the declared weak gate, not
+Failing: `M = 4`, `θ_c = 10°` (0.77, 3-rung), `M = 4`, `θ_c = 20°` (0.67, 3-rung), `M = 4`, `θ_c = 30°` (0.63, 3-rung), `M = 8`, `θ_c = 10°` (0.33, 2-rung), `M = 8`, `θ_c = 20°` (0.74, 2-rung), `M = 8`, `θ_c = 30°` (0.50, 3-rung). This is recorded as a FAIL of the declared weak gate, not
 explained away, with two qualifications a reviewer should weigh:
 
-* The `M = 8`, `θ_c = 10°`, `M = 8`, `θ_c = 20°`, `M = 8`, `θ_c = 30°` columns each give a single two-rung ratio (`nr = 40 → 80`), because their `nr = 160` rungs are WITHHELD (see below). A single ratio cannot be shown to be in the asymptotic range, so those are weak measurements of a weakly-gated quantity. The `M = 2` and `M = 4` columns are three-rung, so their orders are not.
+* The `M = 8`, `θ_c = 10°` and `M = 8`, `θ_c = 20°` columns each give a single two-rung ratio (`nr = 40 → 80`), because their `nr = 160` rungs are WITHHELD (see below). A single ratio cannot be shown to be in the asymptotic range, so those are weak measurements of a weakly-gated quantity. The `M = 2`, `M = 4`, and `M = 8, θ_c = 30°` columns are three-rung, so their orders are not.
 
 * `L1_smooth` is normalised by `p∞`, not by the local pressure, so at `M = 8`,
   `θ_c = 30°` (where `p_w/p∞ = 24.8`) an `L1_smooth` of 0.6 is a ~2.6 %
@@ -377,15 +377,12 @@ something this goal does. So every second-pass number is a **mini-2** number,
 and wall-clock times are not comparable between the two passes to better than
 the contention each saw on a shared host.
 
-*(Note for anyone running `sweep.py`: its summary line prints `1 WITHHELD`, not 3. It counts the JSON files that exist, and the two never-started cases wrote none. The list below is the authoritative count.)*
+**WITHHELD, with the reason.** Of the 27 ladder cases, 25 completed inside their
+cap (24 PASS, 1 FAIL). The 2 that did not are listed individually, with how far
+each got (`sweep.py` reports the same breakdown: `24 PASS, 1 FAIL, 2 WITHHELD (1 wall_clock, 1 not run)`):
 
-**WITHHELD, with the reason.** Of the 27 ladder cases, 24 completed inside their
-cap (23 PASS, 1 FAIL). The 3 that did not are listed individually, with how far
-each got:
-
-* `M = 8`, `θ_c = 30°`, `nr = 160` — **stopped by its 3900 s cap** at `t = 0.5546` of 0.7500 (74 % of the declared march, 21708 steps). Its partial numbers are in `out/cone_m8_t30_n160.json` with `stop_reason = wall_clock`; per the declared protocol a capped run is never a PASS, so it is WITHHELD and **not** counted above, and shown in parentheses in the table. A second-pass attempt at this case was made on mini-2 with a 5600 s cap and is **not** reported: it was interrupted at about 67 min of an expected ~88 min by the job being killed, not by its cap, so it wrote no JSON at all. The partial recorded here is therefore still the first pass's, and nothing in the table comes from the abandoned attempt.
+* `M = 8`, `θ_c = 20°`, `nr = 160` — **stopped by its 7200 s cap** on mini-2 (`aarch64-apple-darwin`, release) at `t = 0.6446` of `0.7500` (86 % of the declared march, 34 817 steps, 266 400 cells). Its partial numbers are in `out/cone_m8_t20_n160.json` with `stop_reason = wall_clock`; per the declared protocol a capped run is never a PASS, so it is WITHHELD and **not** counted above, and shown in parentheses in the table. At the measured rate (`1.29e6` cell-steps/s on Apple M6) the full march requires ~8 380 s (~2.33 CPU-hours serial).
 * `M = 8`, `θ_c = 10°`, `nr = 160` — **not run.** See the cost arithmetic below.
-* `M = 8`, `θ_c = 20°`, `nr = 160` — **not run.** See the cost arithmetic below.
 
 The arithmetic that decides this is worth writing down, because it is the reason
 and not an excuse. The work in a case is `cells × steps`, and on this grid
@@ -469,7 +466,7 @@ sensitive to FMA contraction or libm differences at the precision reported.
     "Figs. 4.9, 4.10". Both were wrong: the section is §14.8 and the cone figures
     are 14.20–14.22. Corrected here against the local PDF rather than left to
     stand.
-* **`M = 8`, `θ_c = 10°`, `M = 8`, `θ_c = 20°`, `M = 8`, `θ_c = 30°` are two-rung ladders**, so their
+* **`M = 8`, `θ_c = 10°` and `M = 8`, `θ_c = 20°` are two-rung ladders**, so their
   observed orders are single ratios of unproven asymptoticity. See WITHHELD
   above.
 * The sheared grid is uniform in `(x, y)`, so cells near the apex are the same
@@ -481,7 +478,7 @@ sensitive to FMA contraction or libm differences at the precision reported.
   self-consistent, but it is not a comparison with experiment.
 * Serial only (see `cfd_axisym::mesh` on scope). The r–z cost is the point, so
   this has not usually been the binding constraint — but it *is* what keeps the
-  last 3 `nr = 160` case(s) out of reach, since a single case cannot be
+  last 2 `nr = 160` cases out of reach, since a single case cannot be
   split across cores, so "serial only" has cost this gate something concrete.
 * The `--no-hoop` control is now at three `(M, θ_c)` pairs, not one, but its
   sharpness is strongly pair-dependent: `dE_p/dλ` falls by more than a factor

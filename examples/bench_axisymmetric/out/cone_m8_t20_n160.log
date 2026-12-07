@@ -1,0 +1,15 @@
+# host=mini-2 (Elizabeths-Mac-Mini-2, aarch64-apple-darwin, release)
+# Gate 2: Taylor-Maccoll cone in r-z
+# M_inf = 8  theta_c = 20 deg  gamma = 1.4  inviscid  flux = muscl_hllc
+# hoop source: ON
+# reference: beta = 23.1727 deg  p_w/p_inf = 12.253950  M_w = 4.3188  Cp_w = 0.251204
+# grid: 1665 x 160 = 266400 cells   logical d = 0.000601
+# PASS BAND: |E_p| <= 0.02, |beta_num - beta_ref| <= 0.5 deg
+# HARD WALL CLOCK at 7200.0s, t = 0.64462 of 0.75000 (34817 steps)
+# t_final = 0.644617 of 0.750000   steps = 34817   wall = 7200.0s  (wall_clock)
+# density-residual reduction: 0.98 orders
+p_surf_num/p_inf   = 12.245201     (reference at the wall: 12.253950)
+E_p (matched theta) = -0.00071    band +-0.02      PASS
+beta_num = 23.1769 deg (spread 0.0034 deg)   beta_ref = 23.1727 deg   d = +0.0042 deg   band +-0.5   PASS
+L1(p)/p_inf: all = 1.866536e-01  smooth(excl. 3 cells at shock) = 1.563160e-01
+# VERDICT: WITHHELD(wall_clock)
