@@ -51,6 +51,17 @@ pub use surface_sampler::{
     SurfaceSample, SurfaceSamplerContext,
 };
 
+pub mod moving_body;
+pub use moving_body::{
+    FreshCellPolicy, IbmBudget, MovingBodies, MovingBodyIbmPlugin, MovingRigidBody,
+    PrescribedMotion, RigidBodyShape, RigidPose,
+};
+
+pub mod moving_nozzle;
+pub use moving_nozzle::{
+    MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo, NozzleStateSpec,
+};
+
 // ─── Ghost-cell metadata ─────────────────────────────────────────────────────
 
 /// Per-ghost-cell IBM metadata, recomputed when the geometry moves.
@@ -310,7 +321,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
         };
         let uw = info.wall_velocity;
         let (rho_g, t_g) = match wall_thermal {
-            SolidWallThermal::Adiabatic => (image.rho, image.t),
+            SolidWallThermal::Adiabatic | SolidWallThermal::MovingAdiabatic => (image.rho, image.t),
             SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_) => {
                 let t_wall = wall_thermal.wall_temperature(*idx).unwrap();
                 assert!(

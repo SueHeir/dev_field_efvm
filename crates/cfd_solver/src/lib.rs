@@ -716,6 +716,14 @@ pub fn viscous_neighbour_thermal(
             grad: [[0.0; 3]; 3],
             has_grad: false,
         },
+        SolidWallThermal::MovingAdiabatic => ViscousCellState {
+            vel: neighbour.vel,
+            t: asker.t,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
         SolidWallThermal::Isothermal(_)
         | SolidWallThermal::RadiativeEquilibrium { .. }
         | SolidWallThermal::Field(_) => ViscousCellState {
