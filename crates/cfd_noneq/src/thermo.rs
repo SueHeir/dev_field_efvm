@@ -987,38 +987,56 @@ pub fn elemental_densities(rho_s: &[f64; NUM_SPECIES]) -> (f64, f64) {
     (moles_n * M_ATOM_N, moles_o * M_ATOM_O)
 }
 
-/// Invert `mixture_rho_e_ve(rho_s, tv) == rho_ev_target` for `T_v` [K] via
-/// fast-path Newton-Raphson from `tv_guess` with lazy bracketing and
-/// safeguarded Newton-bisection fallback.
-///
-/// Uses fused `(e_ve, cv_ve)` evaluation and skips trace species
-/// (`rho_s <= 1e-20 * rho_total`). Works for any non-empty mixture of
-/// diatomics and/or atoms because electronic excitation `e_el,s(T_v)` is
-/// smooth and strictly increasing for all 5 species.
 #[inline]
-pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) -> f64 {
+fn mixture_rho_e_and_cv_ve_cut_with_species(
+    rho_s: &[f64; NUM_SPECIES],
+    tv: f64,
+    rho_cut: f64,
+) -> (f64, f64, [f64; NUM_SPECIES]) {
+    let mut e_acc = 0.0;
+    let mut cv_acc = 0.0;
+    let mut e_sp = [-1.0_f64; NUM_SPECIES];
+    for s in 0..NUM_SPECIES {
+        let rs = rho_s[s];
+        if rs > rho_cut {
+            let (e_s, cv_s) = species_e_ve_and_cv_ve(s, tv);
+            e_sp[s] = e_s;
+            e_acc += rs * e_s;
+            cv_acc += rs * cv_s;
+        }
+    }
+    (e_acc, cv_acc, e_sp)
+}
+
+/// Invert `mixture_rho_e_ve(rho_s, tv) == rho_ev_target` for `T_v` [K] and
+/// also return per-species `e_ve,s(T_v)` for every non-trace species evaluated
+/// on the final iteration (`-1.0` sentinel for skipped trace species).
+#[inline]
+pub fn invert_tv_with_species_e_ve(
+    rho_s: &[f64; NUM_SPECIES],
+    rho_ev_target: f64,
+    tv_guess: f64,
+) -> (f64, [f64; NUM_SPECIES]) {
     let rho_total = mixture_density(rho_s);
     if rho_total <= 1e-30 {
-        return tv_guess.max(100.0);
+        return (tv_guess.max(100.0), [-1.0; NUM_SPECIES]);
     }
     if rho_ev_target <= 0.0 {
-        return 50.0;
+        return (50.0, [-1.0; NUM_SPECIES]);
     }
 
     let rho_cut = RHO_TRACE_REL * rho_total;
     let tol_f = 1e-15 * rho_ev_target.max(1e-30);
 
-    // Fast path: try Newton directly from tv_guess while tracking tightest
-    // known lower/upper bounds lazily from Newton iterates.
-    let mut t_lo = 0.0_f64; // 0.0 => unbracketed below
-    let mut t_hi = f64::INFINITY; // +inf => unbracketed above
+    let mut t_lo = 0.0_f64;
+    let mut t_hi = f64::INFINITY;
     let mut tv = tv_guess.clamp(1.0, 1e7);
 
     for _ in 0..8 {
-        let (e_ve, cv_ve) = mixture_rho_e_and_cv_ve_cut(rho_s, tv, rho_cut);
+        let (e_ve, cv_ve, e_sp) = mixture_rho_e_and_cv_ve_cut_with_species(rho_s, tv, rho_cut);
         let f = e_ve - rho_ev_target;
         if f.abs() <= tol_f {
-            return tv;
+            return (tv, e_sp);
         }
         if f < 0.0 {
             if tv > t_lo {
@@ -1041,13 +1059,11 @@ pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) 
             break;
         }
         if (cand - tv).abs() <= 1e-14 * tv.max(1.0) {
-            return cand;
+            return (cand, e_sp);
         }
         tv = cand;
     }
 
-    // Fallback: lazily bracket whichever side is still open, then run
-    // safeguarded Newton-bisection.
     if t_lo <= 0.0 {
         t_lo = tv.min(50.0);
         while t_lo > 1.0 && mixture_rho_e_ve_cut(rho_s, t_lo, rho_cut) > rho_ev_target {
@@ -1055,7 +1071,7 @@ pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) 
             t_lo = (0.5 * t_lo).max(1.0);
         }
         if t_lo <= 1.0 && mixture_rho_e_ve_cut(rho_s, 1.0, rho_cut) >= rho_ev_target {
-            return 1.0;
+            return (1.0, [-1.0; NUM_SPECIES]);
         }
     }
     if !t_hi.is_finite() {
@@ -1069,11 +1085,13 @@ pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) 
     if !(tv > t_lo && tv < t_hi) {
         tv = 0.5 * (t_lo + t_hi);
     }
+    let mut last_sp = [-1.0; NUM_SPECIES];
     for _ in 0..64 {
-        let (e_ve, cv_ve) = mixture_rho_e_and_cv_ve_cut(rho_s, tv, rho_cut);
+        let (e_ve, cv_ve, e_sp) = mixture_rho_e_and_cv_ve_cut_with_species(rho_s, tv, rho_cut);
+        last_sp = e_sp;
         let f = e_ve - rho_ev_target;
         if f.abs() <= tol_f {
-            return tv;
+            return (tv, e_sp);
         }
         if f < 0.0 {
             t_lo = tv;
@@ -1091,11 +1109,24 @@ pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) 
             0.5 * (t_lo + t_hi)
         };
         if (next - tv).abs() <= 1e-14 * tv.max(1.0) {
-            return next;
+            return (next, e_sp);
         }
         tv = next;
     }
-    tv
+    (tv, last_sp)
+}
+
+/// Invert `mixture_rho_e_ve(rho_s, tv) == rho_ev_target` for `T_v` [K] via
+/// fast-path Newton-Raphson from `tv_guess` with lazy bracketing and
+/// safeguarded Newton-bisection fallback.
+///
+/// Uses fused `(e_ve, cv_ve)` evaluation and skips trace species
+/// (`rho_s <= 1e-20 * rho_total`). Works for any non-empty mixture of
+/// diatomics and/or atoms because electronic excitation `e_el,s(T_v)` is
+/// smooth and strictly increasing for all 5 species.
+#[inline]
+pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) -> f64 {
+    invert_tv_with_species_e_ve(rho_s, rho_ev_target, tv_guess).0
 }
 
 /// Invert `mixture_rho_e_tr(rho_s, t) == rho_e_tr_target` for `T` [K].
