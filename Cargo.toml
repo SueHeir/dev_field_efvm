@@ -405,3 +405,11 @@ path = "examples/bench_expansion_positivity/main.rs"
 [[bin]]
 name = "bench_thermally_perfect_air"
 path = "examples/bench_thermally_perfect_air/main.rs"
+
+# bench_curved_ibm_heatflux: Curved-body isothermal ghost-cell IBM wall
+# heat-flux validation on a Mach 6-8 perfect-gas cylinder (Kitamura et al. 2010
+# & Klopfer-Yee Re_cell <= 3 criterion) across a 4-level grid ladder quantifying
+# staircase ripple and shoulder-expansion error before Fay-Riddell heating.
+[[bin]]
+name = "bench_curved_ibm_heatflux"
+path = "examples/bench_curved_ibm_heatflux/main.rs"

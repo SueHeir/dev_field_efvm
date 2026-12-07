@@ -1,0 +1,913 @@
+{
+  "sources": [
+    "Kitamura, Shima, Nakamura & Roe (2010), AIAA Journal 48(4):763-776, DOI 10.2514/1.41605, Sec. IV",
+    "Klopfer & Yee (1988), AIAA Paper 88-0233 (Re_cell <= 3 criterion, cited in Kitamura 2010 p. 772 [41])",
+    "Fay & Riddell (1958), J. Aeronautical Sciences 25(2):73-85, Eq. (63) & footnote",
+    "Kemp, Rose & Detra (1959), J. Aeronautical Sciences 26(7):421-430 (Lees 1956 laminar blunt-body q/q_0)",
+    "Billig (1967), J. Spacecraft and Rockets 4(6):822-823"
+  ],
+  "arms": {
+    "kitamura": {
+      "arm_id": "kitamura",
+      "description": "Kitamura et al. (2010, AIAA J 48(4):763-776 Sec. IV) Mach 8.1 cold-wall cylinder",
+      "geometry": {
+        "radius_m": 0.02
+      },
+      "gas": {
+        "gamma": 1.4,
+        "r_gas": 287.058,
+        "pr": 0.72,
+        "cp": 1004.7030000000002
+      },
+      "freestream": {
+        "mach": 8.1,
+        "p_inf_pa": 370.7,
+        "t_inf_k": 63.73,
+        "rho_inf_kgm3": 0.020263245811843186,
+        "u_inf_ms": 1296.3009022423612,
+        "mu_inf_pas": 4.1869661804931295e-06,
+        "re_r": 125471.58346121335
+      },
+      "wall": {
+        "t_wall_k": 300.0,
+        "t0_k": 899.9950599999997,
+        "t0_over_tw": 2.9999835333333325,
+        "linear_ghost_t_k": -299.99505999999974,
+        "ghost_clamped_at_stag": true
+      },
+      "analytical": {
+        "p02_over_pinf_rp": 84.93839495041499,
+        "p02_pa_rp": 31486.663008118834,
+        "q0_fr_2d_wm2": 180704.96180444275,
+        "paper_q0_fr_wm2": 175000.0,
+        "paper_p0_over_pinf": 84.9,
+        "billig_standoff_over_r": 0.4144761955126409,
+        "klopfer_yee_re_cell_max": 3.0,
+        "staircase_area_ratio_limit": 1.2732395447351628
+      },
+      "grid_ladder": [
+        {
+          "cells_per_radius": 10,
+          "dx_m": 0.002,
+          "re_cell_inf": 12547.158346121334,
+          "re_cell_w": 2808.332913251628,
+          "delta_stag_over_dx_est": 0.028231068160268356
+        },
+        {
+          "cells_per_radius": 20,
+          "dx_m": 0.001,
+          "re_cell_inf": 6273.579173060667,
+          "re_cell_w": 1404.166456625814,
+          "delta_stag_over_dx_est": 0.05646213632053671
+        },
+        {
+          "cells_per_radius": 40,
+          "dx_m": 0.0005,
+          "re_cell_inf": 3136.7895865303335,
+          "re_cell_w": 702.083228312907,
+          "delta_stag_over_dx_est": 0.11292427264107342
+        },
+        {
+          "cells_per_radius": 80,
+          "dx_m": 0.00025,
+          "re_cell_inf": 1568.3947932651668,
+          "re_cell_w": 351.0416141564535,
+          "delta_stag_over_dx_est": 0.22584854528214685
+        }
+      ],
+      "profile_0_to_75_deg": [
+        {
+          "theta_deg": 0,
+          "p_over_p0_newtonian": 1.0,
+          "q_over_q0_lees_krd": 1.0
+        },
+        {
+          "theta_deg": 1,
+          "p_over_p0_newtonian": 0.999699,
+          "q_over_q0_lees_krd": 0.999802
+        },
+        {
+          "theta_deg": 2,
+          "p_over_p0_newtonian": 0.998796,
+          "q_over_q0_lees_krd": 0.999205
+        },
+        {
+          "theta_deg": 3,
+          "p_over_p0_newtonian": 0.997293,
+          "q_over_q0_lees_krd": 0.998211
+        },
+        {
+          "theta_deg": 4,
+          "p_over_p0_newtonian": 0.995191,
+          "q_over_q0_lees_krd": 0.996821
+        },
+        {
+          "theta_deg": 5,
+          "p_over_p0_newtonian": 0.992493,
+          "q_over_q0_lees_krd": 0.995034
+        },
+        {
+          "theta_deg": 6,
+          "p_over_p0_newtonian": 0.989202,
+          "q_over_q0_lees_krd": 0.992851
+        },
+        {
+          "theta_deg": 7,
+          "p_over_p0_newtonian": 0.985323,
+          "q_over_q0_lees_krd": 0.990274
+        },
+        {
+          "theta_deg": 8,
+          "p_over_p0_newtonian": 0.980859,
+          "q_over_q0_lees_krd": 0.987303
+        },
+        {
+          "theta_deg": 9,
+          "p_over_p0_newtonian": 0.975816,
+          "q_over_q0_lees_krd": 0.983941
+        },
+        {
+          "theta_deg": 10,
+          "p_over_p0_newtonian": 0.970201,
+          "q_over_q0_lees_krd": 0.980187
+        },
+        {
+          "theta_deg": 11,
+          "p_over_p0_newtonian": 0.964021,
+          "q_over_q0_lees_krd": 0.976045
+        },
+        {
+          "theta_deg": 12,
+          "p_over_p0_newtonian": 0.957282,
+          "q_over_q0_lees_krd": 0.971516
+        },
+        {
+          "theta_deg": 13,
+          "p_over_p0_newtonian": 0.949993,
+          "q_over_q0_lees_krd": 0.966603
+        },
+        {
+          "theta_deg": 14,
+          "p_over_p0_newtonian": 0.942163,
+          "q_over_q0_lees_krd": 0.961306
+        },
+        {
+          "theta_deg": 15,
+          "p_over_p0_newtonian": 0.933801,
+          "q_over_q0_lees_krd": 0.955629
+        },
+        {
+          "theta_deg": 16,
+          "p_over_p0_newtonian": 0.924919,
+          "q_over_q0_lees_krd": 0.949575
+        },
+        {
+          "theta_deg": 17,
+          "p_over_p0_newtonian": 0.915525,
+          "q_over_q0_lees_krd": 0.943145
+        },
+        {
+          "theta_deg": 18,
+          "p_over_p0_newtonian": 0.905633,
+          "q_over_q0_lees_krd": 0.936344
+        },
+        {
+          "theta_deg": 19,
+          "p_over_p0_newtonian": 0.895253,
+          "q_over_q0_lees_krd": 0.929174
+        },
+        {
+          "theta_deg": 20,
+          "p_over_p0_newtonian": 0.884399,
+          "q_over_q0_lees_krd": 0.921638
+        },
+        {
+          "theta_deg": 21,
+          "p_over_p0_newtonian": 0.873084,
+          "q_over_q0_lees_krd": 0.913741
+        },
+        {
+          "theta_deg": 22,
+          "p_over_p0_newtonian": 0.861322,
+          "q_over_q0_lees_krd": 0.905486
+        },
+        {
+          "theta_deg": 23,
+          "p_over_p0_newtonian": 0.849127,
+          "q_over_q0_lees_krd": 0.896877
+        },
+        {
+          "theta_deg": 24,
+          "p_over_p0_newtonian": 0.836513,
+          "q_over_q0_lees_krd": 0.887917
+        },
+        {
+          "theta_deg": 25,
+          "p_over_p0_newtonian": 0.823497,
+          "q_over_q0_lees_krd": 0.878613
+        },
+        {
+          "theta_deg": 26,
+          "p_over_p0_newtonian": 0.810093,
+          "q_over_q0_lees_krd": 0.868967
+        },
+        {
+          "theta_deg": 27,
+          "p_over_p0_newtonian": 0.796319,
+          "q_over_q0_lees_krd": 0.858984
+        },
+        {
+          "theta_deg": 28,
+          "p_over_p0_newtonian": 0.782191,
+          "q_over_q0_lees_krd": 0.848671
+        },
+        {
+          "theta_deg": 29,
+          "p_over_p0_newtonian": 0.767727,
+          "q_over_q0_lees_krd": 0.838031
+        },
+        {
+          "theta_deg": 30,
+          "p_over_p0_newtonian": 0.752943,
+          "q_over_q0_lees_krd": 0.827071
+        },
+        {
+          "theta_deg": 31,
+          "p_over_p0_newtonian": 0.737859,
+          "q_over_q0_lees_krd": 0.815796
+        },
+        {
+          "theta_deg": 32,
+          "p_over_p0_newtonian": 0.722492,
+          "q_over_q0_lees_krd": 0.804212
+        },
+        {
+          "theta_deg": 33,
+          "p_over_p0_newtonian": 0.706861,
+          "q_over_q0_lees_krd": 0.792324
+        },
+        {
+          "theta_deg": 34,
+          "p_over_p0_newtonian": 0.690985,
+          "q_over_q0_lees_krd": 0.78014
+        },
+        {
+          "theta_deg": 35,
+          "p_over_p0_newtonian": 0.674883,
+          "q_over_q0_lees_krd": 0.767666
+        },
+        {
+          "theta_deg": 36,
+          "p_over_p0_newtonian": 0.658576,
+          "q_over_q0_lees_krd": 0.754909
+        },
+        {
+          "theta_deg": 37,
+          "p_over_p0_newtonian": 0.642083,
+          "q_over_q0_lees_krd": 0.741876
+        },
+        {
+          "theta_deg": 38,
+          "p_over_p0_newtonian": 0.625423,
+          "q_over_q0_lees_krd": 0.728574
+        },
+        {
+          "theta_deg": 39,
+          "p_over_p0_newtonian": 0.608619,
+          "q_over_q0_lees_krd": 0.715012
+        },
+        {
+          "theta_deg": 40,
+          "p_over_p0_newtonian": 0.591689,
+          "q_over_q0_lees_krd": 0.701196
+        },
+        {
+          "theta_deg": 41,
+          "p_over_p0_newtonian": 0.574654,
+          "q_over_q0_lees_krd": 0.687136
+        },
+        {
+          "theta_deg": 42,
+          "p_over_p0_newtonian": 0.557536,
+          "q_over_q0_lees_krd": 0.672839
+        },
+        {
+          "theta_deg": 43,
+          "p_over_p0_newtonian": 0.540354,
+          "q_over_q0_lees_krd": 0.658316
+        },
+        {
+          "theta_deg": 44,
+          "p_over_p0_newtonian": 0.523131,
+          "q_over_q0_lees_krd": 0.643574
+        },
+        {
+          "theta_deg": 45,
+          "p_over_p0_newtonian": 0.505887,
+          "q_over_q0_lees_krd": 0.628624
+        },
+        {
+          "theta_deg": 46,
+          "p_over_p0_newtonian": 0.488642,
+          "q_over_q0_lees_krd": 0.613476
+        },
+        {
+          "theta_deg": 47,
+          "p_over_p0_newtonian": 0.471419,
+          "q_over_q0_lees_krd": 0.598139
+        },
+        {
+          "theta_deg": 48,
+          "p_over_p0_newtonian": 0.454238,
+          "q_over_q0_lees_krd": 0.582626
+        },
+        {
+          "theta_deg": 49,
+          "p_over_p0_newtonian": 0.437119,
+          "q_over_q0_lees_krd": 0.566946
+        },
+        {
+          "theta_deg": 50,
+          "p_over_p0_newtonian": 0.420085,
+          "q_over_q0_lees_krd": 0.551111
+        },
+        {
+          "theta_deg": 51,
+          "p_over_p0_newtonian": 0.403155,
+          "q_over_q0_lees_krd": 0.535134
+        },
+        {
+          "theta_deg": 52,
+          "p_over_p0_newtonian": 0.38635,
+          "q_over_q0_lees_krd": 0.519027
+        },
+        {
+          "theta_deg": 53,
+          "p_over_p0_newtonian": 0.369691,
+          "q_over_q0_lees_krd": 0.502804
+        },
+        {
+          "theta_deg": 54,
+          "p_over_p0_newtonian": 0.353197,
+          "q_over_q0_lees_krd": 0.486476
+        },
+        {
+          "theta_deg": 55,
+          "p_over_p0_newtonian": 0.33689,
+          "q_over_q0_lees_krd": 0.47006
+        },
+        {
+          "theta_deg": 56,
+          "p_over_p0_newtonian": 0.320788,
+          "q_over_q0_lees_krd": 0.45357
+        },
+        {
+          "theta_deg": 57,
+          "p_over_p0_newtonian": 0.304913,
+          "q_over_q0_lees_krd": 0.437021
+        },
+        {
+          "theta_deg": 58,
+          "p_over_p0_newtonian": 0.289282,
+          "q_over_q0_lees_krd": 0.420428
+        },
+        {
+          "theta_deg": 59,
+          "p_over_p0_newtonian": 0.273914,
+          "q_over_q0_lees_krd": 0.40381
+        },
+        {
+          "theta_deg": 60,
+          "p_over_p0_newtonian": 0.25883,
+          "q_over_q0_lees_krd": 0.387184
+        },
+        {
+          "theta_deg": 61,
+          "p_over_p0_newtonian": 0.244046,
+          "q_over_q0_lees_krd": 0.370568
+        },
+        {
+          "theta_deg": 62,
+          "p_over_p0_newtonian": 0.229582,
+          "q_over_q0_lees_krd": 0.353982
+        },
+        {
+          "theta_deg": 63,
+          "p_over_p0_newtonian": 0.215454,
+          "q_over_q0_lees_krd": 0.337446
+        },
+        {
+          "theta_deg": 64,
+          "p_over_p0_newtonian": 0.20168,
+          "q_over_q0_lees_krd": 0.320981
+        },
+        {
+          "theta_deg": 65,
+          "p_over_p0_newtonian": 0.188277,
+          "q_over_q0_lees_krd": 0.304609
+        },
+        {
+          "theta_deg": 66,
+          "p_over_p0_newtonian": 0.17526,
+          "q_over_q0_lees_krd": 0.288356
+        },
+        {
+          "theta_deg": 67,
+          "p_over_p0_newtonian": 0.162647,
+          "q_over_q0_lees_krd": 0.272244
+        },
+        {
+          "theta_deg": 68,
+          "p_over_p0_newtonian": 0.150451,
+          "q_over_q0_lees_krd": 0.256301
+        },
+        {
+          "theta_deg": 69,
+          "p_over_p0_newtonian": 0.138689,
+          "q_over_q0_lees_krd": 0.240555
+        },
+        {
+          "theta_deg": 70,
+          "p_over_p0_newtonian": 0.127374,
+          "q_over_q0_lees_krd": 0.225035
+        },
+        {
+          "theta_deg": 71,
+          "p_over_p0_newtonian": 0.11652,
+          "q_over_q0_lees_krd": 0.209772
+        },
+        {
+          "theta_deg": 72,
+          "p_over_p0_newtonian": 0.10614,
+          "q_over_q0_lees_krd": 0.194799
+        },
+        {
+          "theta_deg": 73,
+          "p_over_p0_newtonian": 0.096248,
+          "q_over_q0_lees_krd": 0.180152
+        },
+        {
+          "theta_deg": 74,
+          "p_over_p0_newtonian": 0.086855,
+          "q_over_q0_lees_krd": 0.165869
+        },
+        {
+          "theta_deg": 75,
+          "p_over_p0_newtonian": 0.077972,
+          "q_over_q0_lees_krd": 0.151988
+        }
+      ]
+    },
+    "warm": {
+      "arm_id": "warm",
+      "description": "Mach 6.0 warm-wall perfect-gas cylinder (T_0/T_w=1.491 unclamped, Re_r=240 -> Re_cell=3.0 at R/dx=80)",
+      "geometry": {
+        "radius_m": 0.02
+      },
+      "gas": {
+        "gamma": 1.4,
+        "r_gas": 287.058,
+        "pr": 0.72,
+        "cp": 1004.7030000000002
+      },
+      "freestream": {
+        "mach": 6.0,
+        "p_inf_pa": 1.9683021852148535,
+        "t_inf_k": 100.0,
+        "rho_inf_kgm3": 6.85681007049047e-05,
+        "u_inf_ms": 1202.8184900474384,
+        "mu_inf_pas": 6.872914946274515e-06,
+        "re_r": 240.0
+      },
+      "wall": {
+        "t_wall_k": 550.0,
+        "t0_k": 819.9999999999999,
+        "t0_over_tw": 1.4909090909090907,
+        "linear_ghost_t_k": 280.0000000000001,
+        "ghost_clamped_at_stag": false
+      },
+      "analytical": {
+        "p02_over_pinf_rp": 46.815205716097765,
+        "p02_pa_rp": 92.14647171227813,
+        "q0_fr_2d_wm2": 4277.3965172643075,
+        "paper_q0_fr_wm2": null,
+        "paper_p0_over_pinf": null,
+        "billig_standoff_over_r": 0.43946566521114816,
+        "klopfer_yee_re_cell_max": 3.0,
+        "staircase_area_ratio_limit": 1.2732395447351628
+      },
+      "grid_ladder": [
+        {
+          "cells_per_radius": 10,
+          "dx_m": 0.002,
+          "re_cell_inf": 24.0,
+          "re_cell_w": 5.66655788264168,
+          "delta_stag_over_dx_est": 0.6454972243679027
+        },
+        {
+          "cells_per_radius": 20,
+          "dx_m": 0.001,
+          "re_cell_inf": 12.0,
+          "re_cell_w": 2.83327894132084,
+          "delta_stag_over_dx_est": 1.2909944487358054
+        },
+        {
+          "cells_per_radius": 40,
+          "dx_m": 0.0005,
+          "re_cell_inf": 6.0,
+          "re_cell_w": 1.41663947066042,
+          "delta_stag_over_dx_est": 2.5819888974716108
+        },
+        {
+          "cells_per_radius": 80,
+          "dx_m": 0.00025,
+          "re_cell_inf": 3.0,
+          "re_cell_w": 0.70831973533021,
+          "delta_stag_over_dx_est": 5.1639777949432215
+        }
+      ],
+      "profile_0_to_75_deg": [
+        {
+          "theta_deg": 0,
+          "p_over_p0_newtonian": 1.0,
+          "q_over_q0_lees_krd": 1.0
+        },
+        {
+          "theta_deg": 1,
+          "p_over_p0_newtonian": 0.999702,
+          "q_over_q0_lees_krd": 0.999803
+        },
+        {
+          "theta_deg": 2,
+          "p_over_p0_newtonian": 0.998808,
+          "q_over_q0_lees_krd": 0.999209
+        },
+        {
+          "theta_deg": 3,
+          "p_over_p0_newtonian": 0.997319,
+          "q_over_q0_lees_krd": 0.99822
+        },
+        {
+          "theta_deg": 4,
+          "p_over_p0_newtonian": 0.995238,
+          "q_over_q0_lees_krd": 0.996835
+        },
+        {
+          "theta_deg": 5,
+          "p_over_p0_newtonian": 0.992566,
+          "q_over_q0_lees_krd": 0.995057
+        },
+        {
+          "theta_deg": 6,
+          "p_over_p0_newtonian": 0.989307,
+          "q_over_q0_lees_krd": 0.992884
+        },
+        {
+          "theta_deg": 7,
+          "p_over_p0_newtonian": 0.985465,
+          "q_over_q0_lees_krd": 0.990319
+        },
+        {
+          "theta_deg": 8,
+          "p_over_p0_newtonian": 0.981045,
+          "q_over_q0_lees_krd": 0.987363
+        },
+        {
+          "theta_deg": 9,
+          "p_over_p0_newtonian": 0.976051,
+          "q_over_q0_lees_krd": 0.984016
+        },
+        {
+          "theta_deg": 10,
+          "p_over_p0_newtonian": 0.97049,
+          "q_over_q0_lees_krd": 0.980281
+        },
+        {
+          "theta_deg": 11,
+          "p_over_p0_newtonian": 0.96437,
+          "q_over_q0_lees_krd": 0.976159
+        },
+        {
+          "theta_deg": 12,
+          "p_over_p0_newtonian": 0.957696,
+          "q_over_q0_lees_krd": 0.971652
+        },
+        {
+          "theta_deg": 13,
+          "p_over_p0_newtonian": 0.950478,
+          "q_over_q0_lees_krd": 0.966762
+        },
+        {
+          "theta_deg": 14,
+          "p_over_p0_newtonian": 0.942724,
+          "q_over_q0_lees_krd": 0.961492
+        },
+        {
+          "theta_deg": 15,
+          "p_over_p0_newtonian": 0.934444,
+          "q_over_q0_lees_krd": 0.955844
+        },
+        {
+          "theta_deg": 16,
+          "p_over_p0_newtonian": 0.925647,
+          "q_over_q0_lees_krd": 0.94982
+        },
+        {
+          "theta_deg": 17,
+          "p_over_p0_newtonian": 0.916345,
+          "q_over_q0_lees_krd": 0.943424
+        },
+        {
+          "theta_deg": 18,
+          "p_over_p0_newtonian": 0.906548,
+          "q_over_q0_lees_krd": 0.936658
+        },
+        {
+          "theta_deg": 19,
+          "p_over_p0_newtonian": 0.896269,
+          "q_over_q0_lees_krd": 0.929526
+        },
+        {
+          "theta_deg": 20,
+          "p_over_p0_newtonian": 0.885521,
+          "q_over_q0_lees_krd": 0.922032
+        },
+        {
+          "theta_deg": 21,
+          "p_over_p0_newtonian": 0.874316,
+          "q_over_q0_lees_krd": 0.914177
+        },
+        {
+          "theta_deg": 22,
+          "p_over_p0_newtonian": 0.862667,
+          "q_over_q0_lees_krd": 0.905968
+        },
+        {
+          "theta_deg": 23,
+          "p_over_p0_newtonian": 0.85059,
+          "q_over_q0_lees_krd": 0.897407
+        },
+        {
+          "theta_deg": 24,
+          "p_over_p0_newtonian": 0.838099,
+          "q_over_q0_lees_krd": 0.8885
+        },
+        {
+          "theta_deg": 25,
+          "p_over_p0_newtonian": 0.825209,
+          "q_over_q0_lees_krd": 0.879249
+        },
+        {
+          "theta_deg": 26,
+          "p_over_p0_newtonian": 0.811936,
+          "q_over_q0_lees_krd": 0.869661
+        },
+        {
+          "theta_deg": 27,
+          "p_over_p0_newtonian": 0.798295,
+          "q_over_q0_lees_krd": 0.85974
+        },
+        {
+          "theta_deg": 28,
+          "p_over_p0_newtonian": 0.784304,
+          "q_over_q0_lees_krd": 0.84949
+        },
+        {
+          "theta_deg": 29,
+          "p_over_p0_newtonian": 0.76998,
+          "q_over_q0_lees_krd": 0.838918
+        },
+        {
+          "theta_deg": 30,
+          "p_over_p0_newtonian": 0.75534,
+          "q_over_q0_lees_krd": 0.828029
+        },
+        {
+          "theta_deg": 31,
+          "p_over_p0_newtonian": 0.740402,
+          "q_over_q0_lees_krd": 0.816829
+        },
+        {
+          "theta_deg": 32,
+          "p_over_p0_newtonian": 0.725184,
+          "q_over_q0_lees_krd": 0.805324
+        },
+        {
+          "theta_deg": 33,
+          "p_over_p0_newtonian": 0.709705,
+          "q_over_q0_lees_krd": 0.793519
+        },
+        {
+          "theta_deg": 34,
+          "p_over_p0_newtonian": 0.693983,
+          "q_over_q0_lees_krd": 0.781422
+        },
+        {
+          "theta_deg": 35,
+          "p_over_p0_newtonian": 0.678037,
+          "q_over_q0_lees_krd": 0.76904
+        },
+        {
+          "theta_deg": 36,
+          "p_over_p0_newtonian": 0.661888,
+          "q_over_q0_lees_krd": 0.756379
+        },
+        {
+          "theta_deg": 37,
+          "p_over_p0_newtonian": 0.645555,
+          "q_over_q0_lees_krd": 0.743446
+        },
+        {
+          "theta_deg": 38,
+          "p_over_p0_newtonian": 0.629057,
+          "q_over_q0_lees_krd": 0.73025
+        },
+        {
+          "theta_deg": 39,
+          "p_over_p0_newtonian": 0.612416,
+          "q_over_q0_lees_krd": 0.716798
+        },
+        {
+          "theta_deg": 40,
+          "p_over_p0_newtonian": 0.59565,
+          "q_over_q0_lees_krd": 0.703099
+        },
+        {
+          "theta_deg": 41,
+          "p_over_p0_newtonian": 0.57878,
+          "q_over_q0_lees_krd": 0.68916
+        },
+        {
+          "theta_deg": 42,
+          "p_over_p0_newtonian": 0.561828,
+          "q_over_q0_lees_krd": 0.674991
+        },
+        {
+          "theta_deg": 43,
+          "p_over_p0_newtonian": 0.544814,
+          "q_over_q0_lees_krd": 0.660601
+        },
+        {
+          "theta_deg": 44,
+          "p_over_p0_newtonian": 0.527757,
+          "q_over_q0_lees_krd": 0.645999
+        },
+        {
+          "theta_deg": 45,
+          "p_over_p0_newtonian": 0.51068,
+          "q_over_q0_lees_krd": 0.631196
+        },
+        {
+          "theta_deg": 46,
+          "p_over_p0_newtonian": 0.493603,
+          "q_over_q0_lees_krd": 0.616201
+        },
+        {
+          "theta_deg": 47,
+          "p_over_p0_newtonian": 0.476547,
+          "q_over_q0_lees_krd": 0.601025
+        },
+        {
+          "theta_deg": 48,
+          "p_over_p0_newtonian": 0.459532,
+          "q_over_q0_lees_krd": 0.58568
+        },
+        {
+          "theta_deg": 49,
+          "p_over_p0_newtonian": 0.44258,
+          "q_over_q0_lees_krd": 0.570176
+        },
+        {
+          "theta_deg": 50,
+          "p_over_p0_newtonian": 0.425711,
+          "q_over_q0_lees_krd": 0.554526
+        },
+        {
+          "theta_deg": 51,
+          "p_over_p0_newtonian": 0.408945,
+          "q_over_q0_lees_krd": 0.538742
+        },
+        {
+          "theta_deg": 52,
+          "p_over_p0_newtonian": 0.392303,
+          "q_over_q0_lees_krd": 0.522837
+        },
+        {
+          "theta_deg": 53,
+          "p_over_p0_newtonian": 0.375805,
+          "q_over_q0_lees_krd": 0.506825
+        },
+        {
+          "theta_deg": 54,
+          "p_over_p0_newtonian": 0.359472,
+          "q_over_q0_lees_krd": 0.490719
+        },
+        {
+          "theta_deg": 55,
+          "p_over_p0_newtonian": 0.343323,
+          "q_over_q0_lees_krd": 0.474534
+        },
+        {
+          "theta_deg": 56,
+          "p_over_p0_newtonian": 0.327378,
+          "q_over_q0_lees_krd": 0.458285
+        },
+        {
+          "theta_deg": 57,
+          "p_over_p0_newtonian": 0.311656,
+          "q_over_q0_lees_krd": 0.441989
+        },
+        {
+          "theta_deg": 58,
+          "p_over_p0_newtonian": 0.296177,
+          "q_over_q0_lees_krd": 0.425662
+        },
+        {
+          "theta_deg": 59,
+          "p_over_p0_newtonian": 0.280959,
+          "q_over_q0_lees_krd": 0.409321
+        },
+        {
+          "theta_deg": 60,
+          "p_over_p0_newtonian": 0.26602,
+          "q_over_q0_lees_krd": 0.392984
+        },
+        {
+          "theta_deg": 61,
+          "p_over_p0_newtonian": 0.25138,
+          "q_over_q0_lees_krd": 0.376671
+        },
+        {
+          "theta_deg": 62,
+          "p_over_p0_newtonian": 0.237056,
+          "q_over_q0_lees_krd": 0.360402
+        },
+        {
+          "theta_deg": 63,
+          "p_over_p0_newtonian": 0.223065,
+          "q_over_q0_lees_krd": 0.344196
+        },
+        {
+          "theta_deg": 64,
+          "p_over_p0_newtonian": 0.209425,
+          "q_over_q0_lees_krd": 0.328077
+        },
+        {
+          "theta_deg": 65,
+          "p_over_p0_newtonian": 0.196152,
+          "q_over_q0_lees_krd": 0.312067
+        },
+        {
+          "theta_deg": 66,
+          "p_over_p0_newtonian": 0.183261,
+          "q_over_q0_lees_krd": 0.296191
+        },
+        {
+          "theta_deg": 67,
+          "p_over_p0_newtonian": 0.17077,
+          "q_over_q0_lees_krd": 0.280474
+        },
+        {
+          "theta_deg": 68,
+          "p_over_p0_newtonian": 0.158693,
+          "q_over_q0_lees_krd": 0.264944
+        },
+        {
+          "theta_deg": 69,
+          "p_over_p0_newtonian": 0.147045,
+          "q_over_q0_lees_krd": 0.249627
+        },
+        {
+          "theta_deg": 70,
+          "p_over_p0_newtonian": 0.13584,
+          "q_over_q0_lees_krd": 0.234555
+        },
+        {
+          "theta_deg": 71,
+          "p_over_p0_newtonian": 0.125091,
+          "q_over_q0_lees_krd": 0.21976
+        },
+        {
+          "theta_deg": 72,
+          "p_over_p0_newtonian": 0.114812,
+          "q_over_q0_lees_krd": 0.205274
+        },
+        {
+          "theta_deg": 73,
+          "p_over_p0_newtonian": 0.105016,
+          "q_over_q0_lees_krd": 0.191134
+        },
+        {
+          "theta_deg": 74,
+          "p_over_p0_newtonian": 0.095714,
+          "q_over_q0_lees_krd": 0.177377
+        },
+        {
+          "theta_deg": 75,
+          "p_over_p0_newtonian": 0.086917,
+          "q_over_q0_lees_krd": 0.164043
+        }
+      ]
+    }
+  }
+}

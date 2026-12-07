@@ -132,7 +132,7 @@
 #                           --plot --check`.
 # run.sh records the same ten absences from the other side. The count is now
 # CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
 # `tools/registry.py check` (which CI runs) re-counts the flag, requires the
 # number on the line above to match, requires run.sh's copy of the same line to
 # state the same number, and requires every flagged id to be named somewhere in
@@ -1267,3 +1267,17 @@ checks = [
 ]
 measured = "46 PASS, 0 FAIL, 0 WITHHELD on mini-1 (Elizabeths-Mac-Mini) and mini-2 (Elizabeths-Mac-Mini-2), aarch64-apple-darwin, release, no pass band widened. Case 1a (conduction): |q_w/q_ex - 1| = 1.43e-9..1.54e-8 (band 1e-5), max rel T err <= 5.18e-9. Case 1b (aligned IBM): matches body-fitted bit-for-bit, compute_wall_heat_flux vs solver = 0.000; non-body-fitted 0.25-dy offset diagnostic degrades 2-5 orders to 1.60e-4..2.55e-6. Case 2 (Couette, Br = 2.261): T spatial order 2.000 (band >= 1.8), finest T err 1.73e-5 (band 1e-4), q_w err 4.05e-8..3.16e-7 (band 1e-4), exact sign reversal (q_lo = -150753.7, q_hi = +9246.3 W/m^2), energy balance 6.40e-10. Case 3 (flat_plate with 0.25-L upstream symmetry buffer and SubsonicInflow): adding the upstream buffer removed the positive leading-edge dp/dx bias on Cf, cutting L2(Cf) from 3.78%/3.07%/3.91%/5.35% (signed mean +5.11% at L4) down to 2.28%/2.15%/2.29%/2.16% across L1-L4 (all four levels stop=complete; signed mean -2.14% at L4); L2(Nu_x) = 3.05%/0.86%/1.18%/1.44% across L1-L4 (mean theta'(0) = 0.28996 vs exact 0.29416; band <= 6%), GCI(L3->L4) = 0.31% (band <= 3%), L4 L2(Nu_x) < L1 L2(Nu_x). L4 (320x160) converged to stop=complete on mini-1 at 127,000 steps in 6989.4 s total (incl. 394.7 s L1-L3 prolongation) with unchanged dqw_rel < 1.0e-4 criterion."
 weakness = "Constant-property calorically perfect air (constant mu and Pr = 0.71, no Sutherland mu(T), no variable c_p(T) or reacting air). Non-body-fitted staircase IBM wall heat flux degrades 2-5 orders when the wall is shifted 0.25*dy off a cell face (conduction_ibm_offset), so curved hypersonic bodies require separate grid-convergence validation. Flat-plate Case 3 retains a ~-2.1% signed offset in Cf and ~-1.4% in Nu_x on L3/L4 from first-order HLLC inviscid dissipation and finite domain height (H_y = 0.16). Fixed Dirichlet wall temperature only: no radiative equilibrium and no conjugate solid conduction."
+
+[[validation]]
+id = "curved_ibm_heatflux"
+mode = "full"
+example = "bench_curved_ibm_heatflux"
+command = "python3 examples/bench_curved_ibm_heatflux/sweep.py --plot"
+run_by_run_sh = false
+run_by_run_sh_reason = "Records an honest 4/11 PASS (7/11 FAIL) across Arm A (Kitamura 2010 M=8.1 cold-wall cylinder on UniformMesh: Re_cell=1568 >> 3 and 30x clamped-ghost density jump) and Arm B (warm M=6.0 Klopfer-Yee Re_cell=3.0 cylinder: staircase ripple passes, but explicit global-dt SSP-RK3 hits the diffusive-CFL wall cap at 0.2 FT on L4). Re-gate from committed JSON/CSV without re-running the 50-minute Mac sweep via `sweep.py --plot`."
+expected_result = "FAIL recorded, by design (4/11 PASS, 7/11 FAIL; no pass bands widened)"
+tier_of_evidence = "published simulation + analytical"
+reference = "K. Kitamura, E. Shima, Y. Nakamura & P. L. Roe (2010), AIAA Journal 48(4):763-776 Sec. IV (read directly from cfd_literature/nas_txt/, not benchmarks.csv): M_inf=8.1, r=20 mm, P_inf=370.7 Pa, T_inf=63.73 K, T_w=300 K, Pr=0.72, gamma=1.4, P_10/P_inf=84.9, q_FR=17.5 W/cm^2; G. H. Klopfer & H. C. Yee (1988), AIAA Paper 88-0233 (Re_cell <= 3, cited in Kitamura 2010 p. 772 [41]); J. A. Fay & F. R. Riddell (1958), JAS 25(2):73-85 Eq. (63); N. H. Kemp, P. H. Rose & R. W. Detra (1959), JAS 26(7):421-430 / L. Lees (1956)."
+pass_band = "Pre-declared in examples/bench_curved_ibm_heatflux/sweep.py (Arm A: A1 sym_p<=0.02/sym_q<=0.05, A2 p0<=5% vs RP, A3 q0<=15% vs FR & grid inc<=10%, A4 Re_cell<=3, A5 shQ<=0.12 & mRip<=0.05; Arm B: B1 steady/unclamped/sym, B2 p0<=8% & inc<=3%, B3 Re_cell<=3, B4 mRip<=0.05 & sRip<=0.15, B5 shP<=0.08 & shQ<=0.12, B6 q0<=25% vs FR & inc<=10%)."
+measured = "2026-12-07 on Elizabeths-Mac-Mini (mini-1, aarch64-macos, release): 4/11 PASS (A1, A2, B3, B4), 7/11 FAIL (A3, A4, A5, B1, B2, B5, B6). Arm A kit_ausm_r80: steady, p0=30.15 kPa (-4.23% vs RP), q0=63.62 kW/m^2 (-64.8% vs FR, 1/dx scaling at Re_cell=1568.4), shQ=0.2245, mRip=0.0202, sRip=0.2980, 58.3% ghosts clamped (30.8x rho jump). Arm B warm_ausm_r80: 0 clamped ghosts, Re_cell=3.00, mRip=0.0157, sRip=0.1423, shQ=0.0886, wall_cap at 0.2 FT (92,000 steps/FT diffusive CFL stiffness)."
+weakness = "Arm B L3/L4 (R/dx=40, 80) hit wall_cap (1.4 and 0.2 FT) under explicit global-dt SSP-RK3 due to quadratic diffusive CFL stiffness at Re_cell=3.0; first-order inviscid spatial scheme (MUSCL is unstable on staircased hypersonic IBM); calorically perfect gas; all 12 runs executed on mini-1 only because mini-2 ran out of disk space."

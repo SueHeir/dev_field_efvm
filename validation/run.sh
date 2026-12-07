@@ -256,7 +256,7 @@ if [ "$MODE" = "full" ]; then
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -278,6 +278,14 @@ if [ "$MODE" = "full" ]; then
   # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
   # band. Same contract: every case exits 0 so a FAIL is evidence.
   #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
+  #
+  # The eleventh is `curved_ibm_heatflux` (examples/bench_curved_ibm_heatflux),
+  # appended 2026-12-07: records an honest 4/11 PASS (7/11 FAIL) across Arm A
+  # (Kitamura 2010 M=8.1 cold wall: uniform-grid Re_cell=1568 >> 3 and 30x
+  # clamped-ghost density jump) and Arm B (warm M=6.0 Klopfer-Yee Re_cell=3.0:
+  # staircase ripple passes, but explicit global-dt SSP-RK3 hits the diffusive-
+  # CFL wall cap at 0.2 FT on L4). Re-gate from committed JSON/CSV:
+  #   python3 examples/bench_curved_ibm_heatflux/sweep.py --plot
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
