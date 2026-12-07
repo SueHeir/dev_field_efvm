@@ -22,7 +22,7 @@
 
 use crate::relaxation::{landau_teller_source, RelaxationConfig};
 use crate::thermo::{
-    invert_t, invert_tv, species_ev, species_g_over_rt, INV_MOLAR_MASS, MOLAR_MASS, NUM_SPECIES,
+    invert_t, invert_tv, species_e_ve, species_g_over_rt, INV_MOLAR_MASS, MOLAR_MASS, NUM_SPECIES,
     P_REF_STD, R_UNIVERSAL,
 };
 
@@ -307,14 +307,16 @@ pub fn species_production_rates(
     mass_omega
 }
 
-/// Chemistry–vibration energy coupling source term `Q_{c-v}` [W/m³] using the
-/// non-preferential model (Gnoffo, Gupta & Shinn 1989, Eq. 19):
-/// `Q_{c-v} = sum_{s < 3} omega_dot_s * e_v,s(T_v)`.
+/// Chemistry–vibro-electronic energy coupling source term `Q_{c-ve}` [W/m³]
+/// using the non-preferential model (Gnoffo, Gupta & Shinn 1989, Eqs. 16–19):
+/// `Q_{c-ve} = sum_{s=0}^{4} omega_dot_s * e_{ve,s}(T_v)`.
 #[inline]
 pub fn chemistry_vibration_source(omega_dot: &[f64; NUM_SPECIES], tv: f64) -> f64 {
-    omega_dot[0] * species_ev(0, tv)
-        + omega_dot[1] * species_ev(1, tv)
-        + omega_dot[2] * species_ev(2, tv)
+    let mut q = 0.0;
+    for s in 0..NUM_SPECIES {
+        q += omega_dot[s] * species_e_ve(s, tv);
+    }
+    q
 }
 
 /// Full 6-component 0-D source vector `S(U) = [omega_dot_0..4, Q_{T-v} + Q_{c-v}]`
