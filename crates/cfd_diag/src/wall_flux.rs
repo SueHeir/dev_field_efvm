@@ -58,7 +58,7 @@
 
 use std::borrow::Borrow;
 
-use cfd_eos::{Eos, Prandtl, Viscosity};
+use cfd_eos::{thermal_conductivity_cp, Eos, Prandtl, Viscosity};
 use cfd_solver::{
     axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
     ViscousCellState, ViscousFaceFlux,
@@ -356,12 +356,14 @@ impl WallNormalColumn {
 ///
 /// Building this cache runs [`viscous_cell_states_pr`] and
 /// [`axis_centre_coords`] once; subsequent [`Self::boundary_face`],
-/// [`Self::face_flux`], and [`Self::ibm_face_flux`] calls perform zero heap
-/// allocations.
+/// [`Self::face_flux`], [`Self::ibm_face_flux`], and
+/// [`Self::ibm_face_flux_eos`] calls perform zero heap allocations.
 #[derive(Clone, Debug)]
 pub struct WallFluxCache {
     cells: Vec<ViscousCellState>,
     coord: Vec<Vec<f64>>,
+    visc: Viscosity,
+    pr: Prandtl,
 }
 
 impl WallFluxCache {
@@ -379,7 +381,12 @@ impl WallFluxCache {
     ) -> Self {
         let cells = viscous_cell_states_pr(mesh, u, mask, eos, visc, pr);
         let coord = axis_centre_coords(mesh);
-        Self { cells, coord }
+        Self {
+            cells,
+            coord,
+            visc: *visc,
+            pr,
+        }
     }
 
     /// Read-only slice of the per-cell [`ViscousCellState`]s (raw indexing).
@@ -454,6 +461,90 @@ impl WallFluxCache {
                     solid_thermal,
                 );
                 viscous_face_flux(axis, &self.cells[c_lo], &s_hi, h)
+            }
+            _ => viscous_face_flux(axis, &self.cells[c_lo], &self.cells[c_hi], h),
+        }
+    }
+
+    /// Solver viscous flux across a face along `axis` where either side may be
+    /// an immersed-boundary solid cell, evaluating wall-side thermal
+    /// conductivity at the prescribed wall temperature `t_wall` via
+    /// `eos.cp(t_wall)` for [`SolidWallThermal::Isothermal`] and
+    /// [`SolidWallThermal::Field`].
+    ///
+    /// Unlike [`Self::ibm_face_flux`], which reads the solid ghost cell's
+    /// cached `kappa` (which under variable-`c_p(T)` EOS models such as
+    /// `ThermallyPerfectGas` or `EquilibriumAir` can reflect a clamped or
+    /// ambient reference state such as `cp_ref = eos.cp(300.0)`), this method
+    /// evaluates `k_wall = thermal_conductivity_cp(visc.mu(t_wall), eos.cp(t_wall), pr)`
+    /// at the prescribed wall temperature and uses the unclamped mirror
+    /// `T_ghost = 2 t_wall - T_fluid` across the fluid↔solid face.
+    ///
+    /// For [`SolidWallThermal::Adiabatic`], [`SolidWallThermal::MovingAdiabatic`],
+    /// [`SolidWallThermal::RadiativeEquilibrium`], or non-interface faces, this
+    /// behaves identically to [`Self::ibm_face_flux`].
+    ///
+    /// Allocation-free.
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub fn ibm_face_flux_eos<M: StructuredMesh, E: Eos + ?Sized>(
+        &self,
+        mesh: &M,
+        axis: usize,
+        raw_lo: [usize; 3],
+        raw_hi: [usize; 3],
+        mask: &SolidMask,
+        solid_thermal: impl Borrow<SolidWallThermal>,
+        eos: &E,
+    ) -> ViscousFaceFlux {
+        debug_assert!(axis < 3);
+        debug_assert_eq!(raw_hi[axis], raw_lo[axis] + 1);
+        let solid_thermal = solid_thermal.borrow();
+        let c_lo = mesh.idx_raw(raw_lo[0], raw_lo[1], raw_lo[2]);
+        let c_hi = mesh.idx_raw(raw_hi[0], raw_hi[1], raw_hi[2]);
+        let h = self.coord[axis][raw_hi[axis]] - self.coord[axis][raw_lo[axis]];
+        let lo_solid = mask.solid[c_lo];
+        let hi_solid = mask.solid[c_hi];
+        match (lo_solid, hi_solid) {
+            (true, false) => {
+                let mut s_lo = viscous_neighbour_thermal(
+                    &self.cells[c_hi],
+                    &self.cells[c_lo],
+                    true,
+                    solid_thermal,
+                );
+                if let Some(t_wall) = solid_thermal.wall_temperature(c_lo) {
+                    let mut s_hi = self.cells[c_hi];
+                    let mu_w = self.visc.mu(t_wall);
+                    let kappa_w = thermal_conductivity_cp(mu_w, eos.cp(t_wall), self.pr);
+                    s_lo.t = 2.0 * t_wall - s_hi.t;
+                    s_lo.mu = mu_w;
+                    s_lo.kappa = kappa_w;
+                    s_hi.kappa = kappa_w;
+                    viscous_face_flux(axis, &s_lo, &s_hi, h)
+                } else {
+                    viscous_face_flux(axis, &s_lo, &self.cells[c_hi], h)
+                }
+            }
+            (false, true) => {
+                let mut s_hi = viscous_neighbour_thermal(
+                    &self.cells[c_lo],
+                    &self.cells[c_hi],
+                    true,
+                    solid_thermal,
+                );
+                if let Some(t_wall) = solid_thermal.wall_temperature(c_hi) {
+                    let mut s_lo = self.cells[c_lo];
+                    let mu_w = self.visc.mu(t_wall);
+                    let kappa_w = thermal_conductivity_cp(mu_w, eos.cp(t_wall), self.pr);
+                    s_hi.t = 2.0 * t_wall - s_lo.t;
+                    s_hi.mu = mu_w;
+                    s_hi.kappa = kappa_w;
+                    s_lo.kappa = kappa_w;
+                    viscous_face_flux(axis, &s_lo, &s_hi, h)
+                } else {
+                    viscous_face_flux(axis, &self.cells[c_lo], &s_hi, h)
+                }
             }
             _ => viscous_face_flux(axis, &self.cells[c_lo], &self.cells[c_hi], h),
         }
