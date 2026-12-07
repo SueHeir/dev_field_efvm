@@ -679,9 +679,10 @@ pub fn viscous_neighbour(
 ///
 /// - [`SolidWallThermal::Adiabatic`]: identical to [`viscous_neighbour`]
 ///   (`vel = 0`, `t = asker.t`, zero conductive flux).
-/// - [`SolidWallThermal::Isothermal`]: reads the mirrored ghost state
-///   (`neighbour.vel`, `neighbour.t`, `neighbour.mu`, `neighbour.kappa`) that
-///   `cfd_ibm` wrote into the solid ghost cell, with `has_grad = false`.
+/// - [`SolidWallThermal::Isothermal`] / [`SolidWallThermal::RadiativeEquilibrium`]:
+///   reads the mirrored ghost state (`neighbour.vel`, `neighbour.t`,
+///   `neighbour.mu`, `neighbour.kappa`) that `cfd_ibm` wrote into the solid
+///   ghost cell, with `has_grad = false`.
 #[inline]
 pub fn viscous_neighbour_thermal(
     asker: &ViscousCellState,
@@ -701,14 +702,16 @@ pub fn viscous_neighbour_thermal(
             grad: [[0.0; 3]; 3],
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_) => ViscousCellState {
-            vel: neighbour.vel,
-            t: neighbour.t,
-            mu: neighbour.mu,
-            kappa: neighbour.kappa,
-            grad: [[0.0; 3]; 3],
-            has_grad: false,
-        },
+        SolidWallThermal::Isothermal(_) | SolidWallThermal::RadiativeEquilibrium { .. } => {
+            ViscousCellState {
+                vel: neighbour.vel,
+                t: neighbour.t,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                grad: [[0.0; 3]; 3],
+                has_grad: false,
+            }
+        }
     }
 }
 

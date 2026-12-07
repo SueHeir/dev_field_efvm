@@ -233,7 +233,7 @@ pub enum Viscosity {
 }
 
 impl Viscosity {
-    /// Dynamic viscosity `μ` at temperature `t` [K].
+    /// Dynamic viscosity `μ` at temperature `t` (K).
     #[inline]
     pub fn mu(&self, t: f64) -> f64 {
         match self {
@@ -241,6 +241,197 @@ impl Viscosity {
             Viscosity::Constant(mu) => *mu,
         }
     }
+}
+
+/// Stefan–Boltzmann constant `σ` [W/(m²·K⁴)] (2019 SI CODATA value:
+/// `2 π⁵ k_B⁴ / (15 h³ c²)`).
+pub const STEFAN_BOLTZMANN: f64 = 5.670_374_419e-8;
+
+/// Diagnostic output of the damped Newton radiative-equilibrium surface
+/// temperature solve ([`solve_radiative_equilibrium_detailed`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RadiativeEqSolveResult {
+    /// Converged wall surface temperature `T_w` (K).
+    pub t_wall: f64,
+    /// Final energy-balance residual `ε σ (T_w⁴ - T_amb⁴) - (k / dn) (T_fluid - T_w)` [W/m²].
+    pub residual: f64,
+    /// Number of damped Newton iterations taken.
+    pub iterations: u32,
+    /// Whether the residual and step tolerances were met within the iteration budget.
+    pub converged: bool,
+}
+
+/// Solve the radiative-equilibrium surface energy balance for the wall
+/// temperature `T_w` (K) using damped Newton iteration:
+///
+/// ```text
+///   (kappa / dn_wall) * (t_fluid - T_w) = emissivity * sigma * (T_w^4 - t_ambient^4)
+/// ```
+///
+/// Rearranging gives the strictly increasing, convex quartic
+/// `f(T_w) = a T_w^4 + b T_w - c = 0` with `a = emissivity * sigma >= 0`,
+/// `b = kappa / dn_wall > 0`, and `c = b * t_fluid + a * t_ambient^4 > 0`.
+/// Because `f(0) = -c < 0` and `f'(T_w) = 4 a T_w^3 + b > 0` for all `T_w >= 0`,
+/// the equation has a unique positive root `T_w^*`.
+///
+/// Starting from the tight analytic upper bound `min(c / b, (c / a)^(1/4))`
+/// (or an explicit positive `initial_guess` when provided), each Newton step is
+/// guarded by backtracking line-search damping (`alpha *= 0.5`) so iterates
+/// remain strictly positive and reduce `|f(T_w)|` monotonically, with a
+/// maintained bracket `[t_lo, t_hi]` as an unconditional safeguard.
+pub fn solve_radiative_equilibrium_from_guess(
+    t_fluid: f64,
+    kappa: f64,
+    dn_wall: f64,
+    emissivity: f64,
+    t_ambient: f64,
+    initial_guess: Option<f64>,
+) -> RadiativeEqSolveResult {
+    assert!(
+        t_fluid > 0.0 && t_fluid.is_finite(),
+        "t_fluid must be positive and finite, got {t_fluid}"
+    );
+    assert!(
+        kappa > 0.0 && kappa.is_finite(),
+        "kappa must be positive and finite, got {kappa}"
+    );
+    assert!(
+        dn_wall > 0.0 && dn_wall.is_finite(),
+        "dn_wall must be positive and finite, got {dn_wall}"
+    );
+    assert!(
+        (0.0..=1.0).contains(&emissivity) && emissivity.is_finite(),
+        "emissivity must be in [0, 1], got {emissivity}"
+    );
+    assert!(
+        t_ambient >= 0.0 && t_ambient.is_finite(),
+        "t_ambient must be non-negative and finite, got {t_ambient}"
+    );
+
+    let a = emissivity * STEFAN_BOLTZMANN;
+    let b = kappa / dn_wall;
+    if a == 0.0 || (t_fluid - t_ambient).abs() == 0.0 {
+        return RadiativeEqSolveResult {
+            t_wall: t_fluid,
+            residual: 0.0,
+            iterations: 0,
+            converged: true,
+        };
+    }
+
+    let t_amb4 = t_ambient * t_ambient * t_ambient * t_ambient;
+    let c = b * t_fluid + a * t_amb4;
+    let eval = |tw: f64| -> f64 {
+        let tw2 = tw * tw;
+        a * (tw2 * tw2) + b * tw - c
+    };
+
+    // Exact analytic bracket: both `a T_w^4 <= c` and `b T_w <= c`, so
+    // `T_w^* <= t_hi_bound = min(c / b, (c / a)^(1/4))`. Moreover at
+    // `0.5 * t_hi_bound`, `a (0.5 t_hi)^4 + b (0.5 t_hi) <= (1/16 + 1/2) c < c`,
+    // so `0.5 * t_hi_bound` is strictly below the root.
+    let mut t_hi = (c / b).min((c / a).powf(0.25));
+    let mut t_lo = 0.5 * t_hi;
+
+    let mut t = match initial_guess {
+        Some(g) if g > 0.0 && g.is_finite() => g,
+        _ => t_hi,
+    };
+
+    let scale = c.max(1.0);
+    const MAX_ITERS: u32 = 64;
+    const RES_TOL: f64 = 1e-13;
+    const STEP_TOL: f64 = 1e-14;
+
+    let mut iterations = 0u32;
+    let mut converged = false;
+    let mut res = eval(t);
+
+    for iter in 1..=MAX_ITERS {
+        if res.abs() <= RES_TOL * scale {
+            converged = true;
+            break;
+        }
+        iterations = iter;
+        let df = 4.0 * a * t * t * t + b;
+        let dt = res / df;
+        let abs_res = res.abs();
+
+        // Backtracking damped Newton step: halve alpha until strictly positive
+        // and strictly reducing |f(T_w)|.
+        let mut alpha = 1.0_f64;
+        let mut t_next = t;
+        let mut res_next = res;
+        let mut accepted = false;
+        for _ in 0..32 {
+            let cand = t - alpha * dt;
+            if cand > 0.0 && cand.is_finite() {
+                let r_cand = eval(cand);
+                if r_cand.abs() < abs_res {
+                    t_next = cand;
+                    res_next = r_cand;
+                    accepted = true;
+                    break;
+                }
+            }
+            alpha *= 0.5;
+        }
+        if !accepted {
+            // Unconditional bracket bisection fallback.
+            t_next = 0.5 * (t_lo + t_hi);
+            res_next = eval(t_next);
+        }
+
+        if res_next > 0.0 {
+            if t_next < t_hi {
+                t_hi = t_next;
+            }
+        } else if t_next > t_lo {
+            t_lo = t_next;
+        }
+
+        let step_rel = (t_next - t).abs() / t_next.max(1.0);
+        t = t_next;
+        res = res_next;
+
+        if res.abs() <= RES_TOL * scale || (step_rel <= STEP_TOL && res.abs() <= 1e-11 * scale) {
+            converged = true;
+            break;
+        }
+    }
+
+    RadiativeEqSolveResult {
+        t_wall: t,
+        residual: res,
+        iterations,
+        converged,
+    }
+}
+
+/// Detailed damped Newton solve for radiative-equilibrium wall temperature
+/// `T_w` (K) starting from the analytic upper bound.
+pub fn solve_radiative_equilibrium_detailed(
+    t_fluid: f64,
+    kappa: f64,
+    dn_wall: f64,
+    emissivity: f64,
+    t_ambient: f64,
+) -> RadiativeEqSolveResult {
+    solve_radiative_equilibrium_from_guess(t_fluid, kappa, dn_wall, emissivity, t_ambient, None)
+}
+
+/// Solve the radiative-equilibrium surface energy balance
+/// `(kappa / dn_wall) * (t_fluid - T_w) = emissivity * sigma * (T_w^4 - t_ambient^4)`
+/// for `T_w` (K) via damped Newton iteration.
+#[inline]
+pub fn solve_radiative_equilibrium_temperature(
+    t_fluid: f64,
+    kappa: f64,
+    dn_wall: f64,
+    emissivity: f64,
+    t_ambient: f64,
+) -> f64 {
+    solve_radiative_equilibrium_detailed(t_fluid, kappa, dn_wall, emissivity, t_ambient).t_wall
 }
 
 #[cfg(test)]
@@ -274,5 +465,87 @@ mod tests {
         assert!((mu - 1.8e-5).abs() < 1e-6);
         let k = thermal_conductivity(mu, 1.4, 287.058);
         assert!(k > 0.02 && k < 0.03);
+    }
+
+    #[test]
+    fn radiative_eq_adiabatic_limit_recovers_t_fluid() {
+        let res = solve_radiative_equilibrium_detailed(1800.0, 0.1, 1e-3, 0.0, 0.0);
+        assert!(res.converged);
+        assert_eq!(res.iterations, 0);
+        assert!((res.t_wall - 1800.0).abs() < 1e-15);
+        assert_eq!(res.residual, 0.0);
+    }
+
+    #[test]
+    fn radiative_eq_ambient_equilibrium_recovers_t_fluid() {
+        let res = solve_radiative_equilibrium_detailed(500.0, 0.5, 1e-2, 0.85, 500.0);
+        assert!(res.converged);
+        assert!((res.t_wall - 500.0).abs() < 1e-15);
+    }
+
+    #[test]
+    fn radiative_eq_exact_flux_balance_across_biot_regimes() {
+        // Sweep radiative Biot number Bi_rad = eps * sigma * T_f^3 * dn / k
+        // over 12 orders of magnitude from conduction-dominated to radiation-dominated.
+        let t_fluid = 2000.0;
+        let eps = 0.85;
+        for &kappa in &[1e5, 1e3, 1e1, 1e-1, 1e-3, 1e-5] {
+            let dn = 0.05;
+            let res = solve_radiative_equilibrium_detailed(t_fluid, kappa, dn, eps, 0.0);
+            assert!(res.converged, "failed to converge at kappa={kappa}: {res:?}");
+            assert!(res.t_wall > 0.0 && res.t_wall < t_fluid);
+            let q_conv = (kappa / dn) * (t_fluid - res.t_wall);
+            let q_rad = eps * STEFAN_BOLTZMANN * res.t_wall.powi(4);
+            let rel_err = (q_conv - q_rad).abs() / q_rad.max(1e-30);
+            assert!(
+                rel_err < 1e-12,
+                "kappa={kappa}: q_conv={q_conv:.6e} vs q_rad={q_rad:.6e} (rel={rel_err:.3e})"
+            );
+            assert!(
+                res.iterations <= 12,
+                "expected fast quadratic convergence from analytic upper bound, took {} iters",
+                res.iterations
+            );
+        }
+    }
+
+    #[test]
+    fn radiative_eq_finite_ambient_heating_and_cooling() {
+        // Cooling wall: T_fluid > T_amb => T_amb < T_w < T_fluid
+        let r_cool = solve_radiative_equilibrium_detailed(2000.0, 100.0, 0.1, 0.85, 500.0);
+        assert!(r_cool.converged);
+        assert!(r_cool.t_wall > 500.0 && r_cool.t_wall < 2000.0);
+        let q_conv = (100.0 / 0.1) * (2000.0 - r_cool.t_wall);
+        let q_rad = 0.85 * STEFAN_BOLTZMANN * (r_cool.t_wall.powi(4) - 500.0_f64.powi(4));
+        assert!((q_conv - q_rad).abs() / q_rad.abs() < 1e-12);
+
+        // Heating wall: T_fluid < T_amb => T_fluid < T_w < T_amb
+        let r_heat = solve_radiative_equilibrium_detailed(300.0, 10.0, 0.1, 0.9, 1200.0);
+        assert!(r_heat.converged);
+        assert!(r_heat.t_wall > 300.0 && r_heat.t_wall < 1200.0);
+        let q_conv_h = (10.0 / 0.1) * (300.0 - r_heat.t_wall);
+        let q_rad_h = 0.9 * STEFAN_BOLTZMANN * (r_heat.t_wall.powi(4) - 1200.0_f64.powi(4));
+        assert!((q_conv_h - q_rad_h).abs() / q_rad_h.abs() < 1e-12);
+    }
+
+    #[test]
+    fn radiative_eq_damping_recovers_from_poor_initial_guesses() {
+        let exact = solve_radiative_equilibrium_temperature(2000.0, 280.0, 0.05, 0.85, 0.0);
+        for &bad_guess in &[1e-3, 1.0, 50.0, 5e4, 1e6] {
+            let res = solve_radiative_equilibrium_from_guess(
+                2000.0,
+                280.0,
+                0.05,
+                0.85,
+                0.0,
+                Some(bad_guess),
+            );
+            assert!(res.converged, "failed from bad_guess={bad_guess}: {res:?}");
+            assert!(
+                (res.t_wall - exact).abs() / exact < 1e-12,
+                "bad_guess={bad_guess}: got {}, expected {exact}",
+                res.t_wall
+            );
+        }
     }
 }
