@@ -450,3 +450,11 @@ path = "examples/bench_sutherland_couette/main.rs"
 [[bin]]
 name = "bench_radiative_eq_wall"
 path = "examples/bench_radiative_eq_wall/main.rs"
+# bench_equilibrium_air: Srinivasan, Tannehill & Weilmuenster (1987) NASA
+# RP-1181 equilibrium-air EOS validation across thermodynamic consistency
+# (Tables 10-12, invertibility, patch continuity), Mach 4-15 normal-shock
+# Rankine-Hugoniot jumps vs IdealGas/ThermallyPerfectGas, high-temperature
+# 1-D shock tube positivity (HLLC/Rusanov/AUSM+-up), and viscous wall heat flux.
+[[bin]]
+name = "bench_equilibrium_air"
+path = "examples/bench_equilibrium_air/main.rs"

@@ -192,7 +192,7 @@ impl ViscousScratch {
                 self.vel_v[c] = p.v;
                 self.vel_w[c] = p.w;
                 self.temp[c] = p.t;
-                self.cp[c] = eos.cp(p.t);
+                self.cp[c] = eos.cp_state(uc);
             } else {
                 self.vel_u[c] = 0.0;
                 self.vel_v[c] = 0.0;

@@ -14,8 +14,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use cfd_eos::{
-    thermal_conductivity_cp, Eos, EosResource, IdealGas, Prandtl, ThermallyPerfectGas,
-    TransportModel, Viscosity,
+    thermal_conductivity_cp, Eos, EosResource, EquilibriumAir, IdealGas, Prandtl,
+    ThermallyPerfectGas, TransportModel, Viscosity,
 };
 use cfd_riemann::{FluxScheme, RiemannFlux};
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
@@ -917,7 +917,7 @@ pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
                 vel: [p.u, p.v, p.w],
                 t: p.t,
                 mu,
-                kappa: thermal_conductivity_cp(mu, eos.cp(p.t), pr),
+                kappa: thermal_conductivity_cp(mu, eos.cp_state(u), pr),
                 grad: [[0.0; 3]; 3],
                 has_grad: false,
             }
@@ -1366,7 +1366,7 @@ pub fn cfl_generic_system<M: FvMesh>(
             // same geometry, exactly as they already did for the inviscid one.
             let t = eos.cons_to_prim(u).t;
             let mu = model.mu(t);
-            lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, *hc);
+            lambda += diffusive_lambda(mu, u.rho, eos.gamma_state(u), model.prandtl, *hc);
         }
         lambda_max = lambda_max.max(lambda);
     }
@@ -1451,7 +1451,7 @@ pub fn cfl_system<M: StructuredMesh>(
                     // primary-source equation numbers.
                     let t = eos.cons_to_prim(u).t;
                     let mu = model.mu(t);
-                    lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, [dx, dy, dz]);
+                    lambda += diffusive_lambda(mu, u.rho, eos.gamma_state(u), model.prandtl, [dx, dy, dz]);
                 }
                 lambda_max = lambda_max.max(lambda);
             }
@@ -1559,6 +1559,37 @@ impl ThermallyPerfectGasPlugin {
 impl Plugin for ThermallyPerfectGasPlugin {
     fn build(&self, app: &mut App) {
         app.add_resource(EosResource(Arc::new(self.gas.clone())));
+        app.add_resource(Viscosity::default());
+        app.add_resource(Prandtl::default());
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["eos"]
+    }
+}
+
+/// Adds the NASA RP-1181 equilibrium-air [`EosResource`]
+/// ([`EquilibriumAir`]: Srinivasan, Tannehill & Weilmuenster 1987) alongside
+/// the default transport resources ([`Viscosity::Sutherland`] and
+/// [`Prandtl::AIR`]).
+///
+/// Drop-in replacement for [`IdealGasPlugin`] and [`ThermallyPerfectGasPlugin`]
+/// — provides the same `"eos"` capability, so `SolverPlugin`, `FluxPlugin`,
+/// `MusclPlugin`, `viscous_system`, `cfl_system`, `PositivityTripwirePlugin`,
+/// `IsothermalWall`, and `cfd_diag::wall_flux` all operate on equilibrium air
+/// automatically.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EquilibriumAirPlugin;
+
+impl EquilibriumAirPlugin {
+    /// Equilibrium air (NASA RP-1181, Tables A1–A6).
+    pub fn air() -> Self {
+        Self
+    }
+}
+
+impl Plugin for EquilibriumAirPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_resource(EosResource(Arc::new(EquilibriumAir::air())));
         app.add_resource(Viscosity::default());
         app.add_resource(Prandtl::default());
     }
