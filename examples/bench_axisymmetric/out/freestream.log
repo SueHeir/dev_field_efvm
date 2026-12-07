@@ -1,0 +1,25 @@
+# Gate 1: axisymmetric free-stream / quiescent preservation (r-z)
+# evidence tier: VERIFICATION (exact property of the equations, no external data)
+# N = 200 SSP-RK3 steps, CFL 0.5, inviscid, gamma = 1.4
+# PASS BAND (fixed before running): E <= 1e-12, and E_axis <= 1e-12
+
+state       scheme       shear       grid        E_all       E_axis        D_abs  verdict
+freestream  hllc            0d    32x24      3.192e-15    1.556e-15     1.164e-9  PASS
+freestream  hllc            0d    64x48      5.704e-15    4.797e-15     2.561e-9  PASS
+freestream  hllc           20d    32x24      1.069e-14    9.593e-15     4.773e-9  PASS
+freestream  hllc           20d    64x48      1.485e-14    1.400e-14     6.577e-9  PASS
+freestream  muscl_hllc      0d    32x24      7.216e-15    6.661e-15     3.085e-9  PASS
+freestream  muscl_hllc      0d    64x48      1.478e-14    1.206e-14     6.636e-9  PASS
+freestream  muscl_hllc     20d    32x24      1.416e-14    1.416e-14     5.704e-9  PASS
+freestream  muscl_hllc     20d    64x48      2.282e-14    1.659e-14     1.024e-8  PASS
+quiescent   hllc            0d    32x24      3.248e-14    2.992e-14     8.120e-9  PASS
+quiescent   hllc            0d    64x48      5.006e-15    4.885e-15     1.251e-9  PASS
+quiescent   hllc           20d    32x24      5.239e-14    4.517e-14     1.310e-8  PASS
+quiescent   hllc           20d    64x48      4.661e-14    1.758e-14     9.604e-9  PASS
+quiescent   muscl_hllc      0d    32x24      1.513e-14    1.129e-14     3.783e-9  PASS
+quiescent   muscl_hllc      0d    64x48      6.403e-15    6.054e-15     1.601e-9  PASS
+quiescent   muscl_hllc     20d    32x24      2.736e-14    2.363e-14     6.839e-9  PASS
+quiescent   muscl_hllc     20d    64x48      2.368e-14    1.758e-14     4.657e-9  PASS
+
+# OVERALL: PASS
+# wrote examples/bench_axisymmetric/out/freestream.json

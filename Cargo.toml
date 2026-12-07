@@ -21,6 +21,7 @@ members = [
     "crates/cfd_ibm",
     "crates/cfd_output",
     "crates/cfd_diag",
+    "crates/cfd_axisym",
     "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
@@ -90,6 +91,7 @@ test_cfd = { path = "crates/test_cfd" }
 cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
+cfd_axisym = { path = "crates/cfd_axisym" }
 cfd_steady = { path = "crates/cfd_steady" }
 cfd_surface = { path = "crates/cfd_surface" }
 cfd_erosion = { path = "crates/cfd_erosion" }
@@ -156,6 +158,7 @@ test_cfd.workspace = true
 cfd_ibm.workspace = true
 cfd_output.workspace = true
 cfd_diag.workspace = true
+cfd_axisym.workspace = true
 cfd_steady.workspace = true
 cfd_surface.workspace = true
 cfd_erosion.workspace = true
@@ -253,6 +256,14 @@ path = "examples/bench_cfl_consistency/main.rs"
 # p4est_multirank above: require the feature and let cargo refuse the build,
 # rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_axisym_freestream"
+path = "examples/bench_axisymmetric/freestream_rz.rs"
+
+[[bin]]
+name = "bench_axisym_cone"
+path = "examples/bench_axisymmetric/cone_rz.rs"
 
 [[bin]]
 name = "bench_stokes_first"
