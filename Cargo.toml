@@ -519,3 +519,11 @@ path = "examples/bench_rodrigues2024_mars_plate/main.rs"
 [[bin]]
 name = "bench_noneq_5sp_sphere_standoff"
 path = "examples/bench_noneq_5sp_sphere_standoff/main.rs"
+
+# bench_thermally_perfect_cylinder: Flow-coupling stagnation-heating validation
+# comparing NASA/TP-2002-211556 thermally-perfect dry air against calorically-
+# perfect air on a 2-D Mach 6.47 cold-wall cylinder (Wieting 1987 NASA TM-100484
+# Run 37 + 2-D Fay-Riddell) using the fixed IsothermalGhostCellIbmPlugin.
+[[bin]]
+name = "bench_thermally_perfect_cylinder"
+path = "examples/bench_thermally_perfect_cylinder/main.rs"
