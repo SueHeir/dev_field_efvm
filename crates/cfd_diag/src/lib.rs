@@ -18,6 +18,13 @@
 //!   round-off saturation and a real loss of convergence. This existed nine
 //!   times over, and its per-rung screen existed exactly once.
 //!
+//! * **Wall heat-flux and shear-stress diagnostics** ([`wall_flux`]). Given a
+//!   structured mesh and conserved state, extract boundary heat flux and wall
+//!   shear stress through `cfd_solver`'s own `viscous_cell_states_pr` and
+//!   `viscous_face_flux` — never a post-hoc finite difference — with explicit
+//!   coordinate-frame and wall-normal sign conventions, SoA boundary profiles,
+//!   and wall-normal flux columns.
+//!
 //! See `README.md` for the provenance of every rule here.
 //!
 //! # The four things in here
@@ -78,6 +85,7 @@ mod noise;
 mod parabola;
 
 pub mod mesh;
+pub mod wall_flux;
 
 pub use convergence::{
     fitted_order, frac_error, l1_error, log_log_slope, restrict, restrict_checked, screen_rungs,
@@ -91,3 +99,7 @@ pub use noise::{
     SubcellNoise,
 };
 pub use parabola::{fit_even_parabola, nose_protrusion, EvenParabola, Protrusion};
+pub use wall_flux::{
+    extract_boundary_wall_flux, extract_wall_normal_column, BoundaryWallFlux, WallFaceSample,
+    WallFluxCache, WallNormalColumn,
+};

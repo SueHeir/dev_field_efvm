@@ -16,6 +16,12 @@ ladder: restrict(fine, n_coarse)                   -> exact conservative block a
         l1_error / frac_error                      -> one number per level
         fitted_order(ns, errs) / log_log_slope      -> the observed exponent
         screen_rungs(diffs, &RungScreen)            -> Fit | Stall | TooFewRungs
+
+wall:   WallFluxCache::new(mesh, u, mask, gas, visc, pr)
+        cache.boundary_face(mesh, side, t0, t1)    -> WallFaceSample (heat, traction, shear)
+        cache.boundary_profile(mesh, side)         -> BoundaryWallFlux (SoA + integrals)
+        cache.normal_column(mesh, axis, t0, t1, ..) -> WallNormalColumn (faces + divergence)
+        cache.ibm_face_flux(mesh, axis, lo, hi, ..) -> ViscousFaceFlux (Adiabatic / Isothermal)
 ```
 
 ## Why it exists
