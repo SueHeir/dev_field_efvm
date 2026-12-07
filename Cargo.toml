@@ -24,6 +24,8 @@ members = [
     "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
+    "crates/cfd_surface",
+    "crates/cfd_erosion",
 ]
 
 [workspace.package]
@@ -90,6 +92,8 @@ cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 cfd_steady = { path = "crates/cfd_steady" }
 cfd_verify = { path = "crates/cfd_verify" }
+cfd_surface = { path = "crates/cfd_surface" }
+cfd_erosion = { path = "crates/cfd_erosion" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -109,6 +113,7 @@ mpi_backend = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
+    "cfd_surface/mpi_backend",
 ]
 
 # Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
@@ -118,11 +123,14 @@ mpi_backend = [
 # structured periodic box needs. `examples/bench_viscous_periodic_shear` is its
 # only consumer today. Enabling it together with `mpi_backend` is harmless —
 # cargo unions features and the two agree on every shared entry.
+# `bench_surface_loads_ranks` is its second consumer: the surface-load rank
+# ladder is a plain `UniformMesh` wall too, and the Macs are where it runs.
 mpi_uniform = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
     "cfd_solver/mpi_backend",
+    "cfd_surface/mpi_backend",
 ]
 
 [dependencies]
@@ -150,6 +158,8 @@ cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_steady.workspace = true
 cfd_verify.workspace = true
+cfd_surface.workspace = true
+cfd_erosion.workspace = true
 toml = "0.8"
 
 [[bin]]
@@ -328,7 +338,6 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
-
 # bench_cfl_diffusive_limit: the ONE cheap gate of
 # examples/bench_cfl_diffusive_limit/, split out of the
 # `bench_cfl_diffusive_limit` binary below for the same reason
@@ -376,3 +385,16 @@ path = "examples/bench_wall_heatflux/main.rs"
 [[bin]]
 name = "bench_wieting_cylinder"
 path = "examples/bench_wieting_cylinder/main.rs"
+
+[[bin]]
+name = "bench_surface_loads"
+path = "examples/bench_surface_loads/main.rs"
+
+# bench_surface_loads_ranks: the cross-rank gather for cfd_surface's SurfaceLoads,
+# gated at 1/2/4 ranks on a wall that crosses a subdomain seam. Needs no p4est,
+# so it runs on the Macs under `--features mpi_uniform`; it also builds and runs
+# with no MPI feature at all, which is the 1-rank serial reference leg.
+# `examples/bench_surface_loads` is owned by concurrent goals and is untouched.
+[[bin]]
+name = "bench_surface_loads_ranks"
+path = "examples/bench_surface_loads_ranks/main.rs"

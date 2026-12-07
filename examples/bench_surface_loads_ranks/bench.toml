@@ -1,0 +1,26 @@
+# Registry fragment for examples/bench_surface_loads_ranks/ -- see tools/registry.py.
+#
+# DECLARED ABSENT from examples/VALIDATION.md, following the precedent that
+# examples/bench_viscous_periodic_shear/bench.toml sets for an MPI gate: a
+# `[[row]]` needs a `manifest_id` that is an entry in validation/manifest.toml,
+# and declaring that entry also means editing validation/run.sh's membership
+# paragraph (registry.py cross-checks the two). Both files are shared, several
+# agents edit them at once, and this goal's scope is crates/cfd_surface plus
+# this directory. So the fragment exists for one reason: without it
+# `registry.py index` is FATAL on a `bench_*` directory with no fragment --
+# the silent-drop failure mode the generator exists to catch -- and
+# `indexed = false` plus a reason makes the absence visible on every CI run
+# instead of invisible.
+
+[bench]
+name = "bench_surface_loads_ranks"
+indexed = false
+not_indexed_reason = """\
+Gated and written up in examples/bench_surface_loads_ranks/README.md -- result \
+PASS, 204/204 gates on the MPI leg (1/2/4 ranks, two arms, two walls) and \
+64/64 on the serial leg, with the strong gate at 0 ulp. It has NO \
+validation/manifest.toml entry, so there is no manifest id for a row in \
+examples/VALIDATION.md to claim and no row is emitted. Declaring that entry \
+and its validation/run.sh membership is a follow-up \
+(cfd-efvm-surface-loads-ranks-register), not part of the gather fix: both \
+files are shared and concurrently edited."""
