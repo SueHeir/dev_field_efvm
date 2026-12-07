@@ -601,3 +601,102 @@ fn thermally_perfect_viscous_isothermal_wall_app_runs() {
         "expected cooling near 300 K isothermal wall, got T={t_near_wall}"
     );
 }
+
+/// Positivity tripwire catches negative internal energy under
+/// `EquilibriumAir::air()` without clamping or hiding it.
+#[test]
+fn equilibrium_air_positivity_catches_negative_energy() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    use cfd_eos::EquilibriumAir;
+    use field_core::FieldData;
+
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 4,
+        ny: 1,
+        nz: 1,
+        ng: 1,
+        bounds_lo: [0.0; 3],
+        bounds_hi: [1.0, 0.25, 0.25],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    });
+    let air = EquilibriumAir::air();
+    let rho = air.density_from_p_t_eq(1e5, 4000.0);
+    let u_ok = air.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, 1e5, 4000.0));
+    let mut state = CfdState::default();
+    state.resize(mesh.n_cells_total());
+    state.u.fill(u_ok);
+    let bad = mesh.idx(2, 0, 0);
+    state.u[bad].rho_e = -50.0;
+
+    let mut scan = PositivityScan::new();
+    assert!(scan_positivity(&mesh, &state, &air, 1, 0.0, &mut scan));
+    let v = scan.violation().expect("tripwire must fire on negative internal energy");
+    assert_eq!(v.ijk, [2, 0, 0]);
+    assert!(v.p < 0.0, "expected negative pressure, got {}", v.p);
+}
+
+/// End-to-end smoke test: `EquilibriumAirPlugin::air()` runs cleanly with
+/// viscous Navier-Stokes, `IsothermalWall`, and `PositivityTripwirePlugin`.
+#[test]
+fn equilibrium_air_viscous_isothermal_wall_app_runs() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, IsothermalWall, SlipWall};
+    use cfd_eos::EquilibriumAir;
+    use field_core::BoundarySide;
+
+    let air = EquilibriumAir::air();
+    let t_init = 4000.0;
+    let p_init = 1e5;
+    let rho_init = air.density_from_p_t_eq(p_init, t_init);
+    let u_init = air.prim_to_cons(&PrimVar::new(rho_init, 0.0, 0.0, 0.0, p_init, t_init));
+
+    let mut bcs = BoundaryRegistry::default()
+        .with_axis(0, SlipWall)
+        .with_axis(2, SlipWall);
+    bcs.set(BoundarySide::YLo, IsothermalWall::stationary(300.0));
+    bcs.set(BoundarySide::YHi, IsothermalWall::stationary(4000.0));
+
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins {
+        mesh: UniformMeshConfig {
+            nx: 2,
+            ny: 8,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [0.02, 0.02, 0.01],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        },
+    })
+    .add_plugins(CfdStatePlugin::new(move |_| u_init))
+    .add_plugins(EquilibriumAirPlugin::air())
+    .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+    .add_plugins(IntegratorPlugin::rk3())
+    .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+    .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+        cfl: 0.4,
+        viscous: true,
+        fixed_dt: None,
+    }))
+    .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+
+    app.prepare();
+    for _ in 0..9 {
+        app.run();
+    }
+
+    let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
+    assert!(!tw.0.tripped(), "positivity tripped: {:?}", tw.0.violation());
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let state = reg.expect::<CfdState>("CfdState");
+    let t_near_wall = air.temperature(&state.u[mesh.idx(0, 0, 0)]);
+    assert!(
+        t_near_wall < t_init && t_near_wall > 300.0,
+        "expected cooling near 300 K isothermal wall, got T={t_near_wall}"
+    );
+}

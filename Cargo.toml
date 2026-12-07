@@ -21,11 +21,13 @@ members = [
     "crates/cfd_ibm",
     "crates/cfd_output",
     "crates/cfd_diag",
+    "crates/cfd_axisym",
     "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
     "crates/cfd_surface",
     "crates/cfd_erosion",
+    "crates/cfd_noneq",
     "crates/cfd_turbulence",
 ]
 
@@ -91,11 +93,13 @@ test_cfd = { path = "crates/test_cfd" }
 cfd_ibm = { path = "crates/cfd_ibm" }
 cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
+cfd_axisym = { path = "crates/cfd_axisym" }
 cfd_steady = { path = "crates/cfd_steady" }
 cfd_surface = { path = "crates/cfd_surface" }
 cfd_erosion = { path = "crates/cfd_erosion" }
 cfd_turbulence = { path = "crates/cfd_turbulence" }
 cfd_verify = { path = "crates/cfd_verify" }
+cfd_noneq = { path = "crates/cfd_noneq" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -158,12 +162,15 @@ test_cfd.workspace = true
 cfd_ibm.workspace = true
 cfd_output.workspace = true
 cfd_diag.workspace = true
+cfd_axisym.workspace = true
 cfd_steady.workspace = true
 cfd_surface.workspace = true
 cfd_erosion.workspace = true
 cfd_turbulence.workspace = true
 cfd_verify.workspace = true
+cfd_noneq.workspace = true
 toml = "0.8"
+serde_json = "1"
 
 [[bin]]
 name = "bench_billig_standoff"
@@ -256,6 +263,14 @@ path = "examples/bench_cfl_consistency/main.rs"
 # p4est_multirank above: require the feature and let cargo refuse the build,
 # rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
+
+[[bin]]
+name = "bench_axisym_freestream"
+path = "examples/bench_axisymmetric/freestream_rz.rs"
+
+[[bin]]
+name = "bench_axisym_cone"
+path = "examples/bench_axisymmetric/cone_rz.rs"
 
 [[bin]]
 name = "bench_stokes_first"
@@ -435,6 +450,35 @@ path = "examples/bench_surface_loads_ranks/main.rs"
 [[bin]]
 name = "bench_sutherland_couette"
 path = "examples/bench_sutherland_couette/main.rs"
+
+# bench_radiative_eq_wall: analytical 1-D conduction-radiation verification gate
+# for cfd_boundary::RadiativeEquilibriumWall and
+# cfd_ibm::RadiativeEquilibriumGhostCellIbmPlugin (q_conv = eps * sigma * T_w^4).
+[[bin]]
+name = "bench_radiative_eq_wall"
+path = "examples/bench_radiative_eq_wall/main.rs"
+# bench_equilibrium_air: Srinivasan, Tannehill & Weilmuenster (1987) NASA
+# RP-1181 equilibrium-air EOS validation across thermodynamic consistency
+# (Tables 10-12, invertibility, patch continuity), Mach 4-15 normal-shock
+# Rankine-Hugoniot jumps vs IdealGas/ThermallyPerfectGas, high-temperature
+# 1-D shock tube positivity (HLLC/Rusanov/AUSM+-up), and viscous wall heat flux.
+[[bin]]
+name = "bench_equilibrium_air"
+path = "examples/bench_equilibrium_air/main.rs"
+# bench_noneq_5sp_0d_bath: 5-species air (N2, O2, NO, N, O) two-temperature
+# (T, Tv) thermochemical nonequilibrium 0-D heat-bath validation (N01 Landau-
+# Teller vibrational relaxation + N02 5-species reacting air at 4000/6000/10000 K
+# with independent Gibbs equilibrium and Law of Mass Action verification).
+[[bin]]
+name = "bench_noneq_5sp_0d_bath"
+path = "examples/bench_noneq_5sp_0d_bath/main.rs"
+# Sonic underexpanded free jet, Mach-disk standoff against the Crist (1966) /
+# Ashkenas & Sherman (1966) square-root pressure-ratio correlation. The AMR arm
+# needs p4est, the uniform arm does not, so the binary carries no
+# `required-features` and the mesh is chosen at runtime by `--mesh`.
+[[bin]]
+name = "underexpanded_jet"
+path = "examples/bench_underexpanded_jet/main.rs"
 
 # bench_turbulence_sst: Menter k-omega SST RANS verification & validation suite
 # (NASA TMR 2DZP flat plate integrate-to-wall + wall-function arm, 2-D planar

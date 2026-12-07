@@ -56,7 +56,7 @@
 //! query any number of boundaries, single faces, IBM faces, or wall-normal
 //! columns with zero repeated gradient passes.
 
-use cfd_eos::{IdealGas, Prandtl, Viscosity};
+use cfd_eos::{Eos, Prandtl, Viscosity};
 use cfd_solver::{
     axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
     ViscousCellState, ViscousFaceFlux,
@@ -367,15 +367,15 @@ impl WallFluxCache {
     ///
     /// Pass `mask = None` on a body-fitted mesh with no immersed boundary, or
     /// `Some(&solid_mask)` when solid cells are present.
-    pub fn new<M: StructuredMesh>(
+    pub fn new<M: StructuredMesh, E: Eos + ?Sized>(
         mesh: &M,
         u: &[ConsVar],
         mask: Option<&SolidMask>,
-        gas: &IdealGas,
+        eos: &E,
         visc: &Viscosity,
         pr: Prandtl,
     ) -> Self {
-        let cells = viscous_cell_states_pr(mesh, u, mask, gas, visc, pr);
+        let cells = viscous_cell_states_pr(mesh, u, mask, eos, visc, pr);
         let coord = axis_centre_coords(mesh);
         Self { cells, coord }
     }
@@ -644,26 +644,26 @@ impl WallFluxCache {
 /// If you need more than one boundary or additional column queries on the same
 /// snapshot, build [`WallFluxCache::new`] once and call
 /// [`WallFluxCache::boundary_profile`] on it instead.
-pub fn extract_boundary_wall_flux<M: StructuredMesh>(
+pub fn extract_boundary_wall_flux<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     u: &[ConsVar],
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
     side: BoundarySide,
 ) -> BoundaryWallFlux {
-    WallFluxCache::new(mesh, u, mask, gas, visc, pr).boundary_profile(mesh, side)
+    WallFluxCache::new(mesh, u, mask, eos, visc, pr).boundary_profile(mesh, side)
 }
 
 /// One-shot convenience wrapper: build a [`WallFluxCache`] and extract a
 /// [`WallNormalColumn`] along `axis` at transverse indices `(t0, t1)`.
 #[allow(clippy::too_many_arguments)]
-pub fn extract_wall_normal_column<M: StructuredMesh>(
+pub fn extract_wall_normal_column<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     u: &[ConsVar],
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
     solid_thermal: SolidWallThermal,
@@ -671,6 +671,6 @@ pub fn extract_wall_normal_column<M: StructuredMesh>(
     t0: usize,
     t1: usize,
 ) -> WallNormalColumn {
-    WallFluxCache::new(mesh, u, mask, gas, visc, pr)
+    WallFluxCache::new(mesh, u, mask, eos, visc, pr)
         .normal_column(mesh, axis, t0, t1, mask, solid_thermal)
 }

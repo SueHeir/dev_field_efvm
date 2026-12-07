@@ -311,21 +311,23 @@ pub fn axisym_neighbour_thermal(
             du_t_dz: 0.0,
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_) => AxisymCellSample {
-            u_r: neighbour.u_r,
-            u_z: neighbour.u_z,
-            u_theta: neighbour.u_theta,
-            temp: neighbour.temp,
-            mu: neighbour.mu,
-            kappa: neighbour.kappa,
-            du_r_dr: 0.0,
-            du_r_dz: 0.0,
-            du_z_dr: 0.0,
-            du_z_dz: 0.0,
-            du_t_dr: 0.0,
-            du_t_dz: 0.0,
-            has_grad: false,
-        },
+        SolidWallThermal::Isothermal(_) | SolidWallThermal::RadiativeEquilibrium { .. } => {
+            AxisymCellSample {
+                u_r: neighbour.u_r,
+                u_z: neighbour.u_z,
+                u_theta: neighbour.u_theta,
+                temp: neighbour.temp,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                du_r_dr: 0.0,
+                du_r_dz: 0.0,
+                du_z_dr: 0.0,
+                du_z_dz: 0.0,
+                du_t_dr: 0.0,
+                du_t_dz: 0.0,
+                has_grad: false,
+            }
+        }
     }
 }
 

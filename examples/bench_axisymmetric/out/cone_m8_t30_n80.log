@@ -1,0 +1,21 @@
+[mac-run] host=mini-1 slot=9/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
+[mac-run] synced worktree in 0s
+# Gate 2: Taylor-Maccoll cone in r-z
+# evidence tier: VALIDATION (Taylor-Maccoll ODE, integrated independently)
+# reference: Taylor & Maccoll 1933, doi:10.1098/rspa.1933.0017; Anderson, Modern
+#            Compressible Flow 3rd ed. sec. 10.4
+# M_inf = 8  theta_c = 30 deg  gamma = 1.4  inviscid  flux = muscl_hllc
+# hoop source: ON
+# reference: beta = 34.1378 deg  p_w/p_inf = 24.801259  M_w = 2.9940  Cp_w = 0.531278
+# grid: 530 x 80 = 42400 cells   logical d = 0.001887   H_outer = 0.150996  shear = 0.577350
+# PASS BAND: |E_p| <= 0.02, |beta_num - beta_ref| <= 0.5 deg
+
+# t_final = 0.750042 of 0.750000   steps = 14680   wall = 866.7s  (time_reached)
+# density-residual reduction: 1.25 orders over 72 samples
+p_surf_num/p_inf   = 24.730543     (reference at the wall: 24.801259)
+E_p (matched theta) = -0.00284    band +-0.02      PASS
+beta_num = 34.1454 deg (spread 0.0101 deg)   beta_ref = 34.1378 deg   d = +0.0076 deg   band +-0.5   PASS
+L1(p)/p_inf: all = 7.569415e-1  smooth(excl. 3 cells at shock) = 6.394154e-1
+# VERDICT: PASS
+# wrote /tmp/axisym_cone_m8_t30_n80_2654538.json
+# host=Elizabeths-Mac-Mini rc=0

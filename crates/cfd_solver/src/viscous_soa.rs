@@ -192,7 +192,7 @@ impl ViscousScratch {
                 self.vel_v[c] = p.v;
                 self.vel_w[c] = p.w;
                 self.temp[c] = p.t;
-                self.cp[c] = eos.cp(p.t);
+                self.cp[c] = eos.cp_state(uc);
             } else {
                 self.vel_u[c] = 0.0;
                 self.vel_v[c] = 0.0;
@@ -467,7 +467,14 @@ mod tests {
         }
 
         let mut scratch = ViscousScratch::default();
-        for solid_thermal in [SolidWallThermal::Adiabatic, SolidWallThermal::Isothermal(300.0)] {
+        for solid_thermal in [
+            SolidWallThermal::Adiabatic,
+            SolidWallThermal::Isothermal(300.0),
+            SolidWallThermal::RadiativeEquilibrium {
+                emissivity: 0.85,
+                t_ambient: 0.0,
+            },
+        ] {
             let mut state_aos = make_smooth_state(&mesh, &gas);
             let mut state_soa = make_smooth_state(&mesh, &gas);
 

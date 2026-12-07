@@ -217,12 +217,27 @@ pub enum SolidWallThermal {
     /// Preserves all existing adiabatic IBM runs bit-for-bit.
     #[default]
     Adiabatic,
-    /// Fixed wall temperature `t_wall` [K]. `cfd_ibm` reflects
+    /// Fixed wall temperature `t_wall` (K). `cfd_ibm` reflects
     /// `T_ghost = 2 * t_wall - T_image` into the solid ghost cell (at zero
     /// normal pressure gradient, `rho_ghost = rho_image * T_image / T_ghost`),
     /// and `cfd_solver`'s viscous operator reads the mirrored solid ghost state
     /// instead of overwriting it with an adiabatic wall.
     Isothermal(f64),
+    /// Radiative-equilibrium wall enforcing the surface energy balance
+    /// `q_conv = emissivity * sigma * (T_w^4 - t_ambient^4)`.
+    ///
+    /// `cfd_ibm` solves the local quartic balance via damped Newton at each
+    /// ghost cell using the image-point temperature, wall-normal distance, and
+    /// gas thermal conductivity, then reflects `T_ghost = max(2 * T_w - T_image,
+    /// 0.1 * T_w)` into the solid ghost cell at zero normal pressure gradient.
+    /// `cfd_solver`'s viscous operator reads the mirrored solid ghost state
+    /// just like [`SolidWallThermal::Isothermal`].
+    RadiativeEquilibrium {
+        /// Surface hemispherical emissivity `ε ∈ [0, 1]` (`0` reduces to adiabatic).
+        emissivity: f64,
+        /// Far-field radiative sink / ambient temperature `T_amb ≥ 0` (K) (`0.0` for deep space).
+        t_ambient: f64,
+    },
 }
 
 /// Per-cell eddy viscosity and turbulent kinetic energy for RANS closures.

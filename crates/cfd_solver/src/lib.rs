@@ -14,8 +14,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use cfd_eos::{
-    thermal_conductivity_cp, Eos, EosResource, IdealGas, Prandtl, ThermallyPerfectGas,
-    TransportModel, Viscosity,
+    thermal_conductivity_cp, Eos, EosResource, EquilibriumAir, IdealGas, Prandtl,
+    ThermallyPerfectGas, TransportModel, Viscosity,
 };
 use cfd_riemann::{FluxScheme, RiemannFlux};
 use cfd_state::{
@@ -682,9 +682,10 @@ pub fn viscous_neighbour(
 ///
 /// - [`SolidWallThermal::Adiabatic`]: identical to [`viscous_neighbour`]
 ///   (`vel = 0`, `t = asker.t`, zero conductive flux).
-/// - [`SolidWallThermal::Isothermal`]: reads the mirrored ghost state
-///   (`neighbour.vel`, `neighbour.t`, `neighbour.mu`, `neighbour.kappa`) that
-///   `cfd_ibm` wrote into the solid ghost cell, with `has_grad = false`.
+/// - [`SolidWallThermal::Isothermal`] / [`SolidWallThermal::RadiativeEquilibrium`]:
+///   reads the mirrored ghost state (`neighbour.vel`, `neighbour.t`,
+///   `neighbour.mu`, `neighbour.kappa`) that `cfd_ibm` wrote into the solid
+///   ghost cell, with `has_grad = false`.
 #[inline]
 pub fn viscous_neighbour_thermal(
     asker: &ViscousCellState,
@@ -704,14 +705,16 @@ pub fn viscous_neighbour_thermal(
             grad: [[0.0; 3]; 3],
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_) => ViscousCellState {
-            vel: neighbour.vel,
-            t: neighbour.t,
-            mu: neighbour.mu,
-            kappa: neighbour.kappa,
-            grad: [[0.0; 3]; 3],
-            has_grad: false,
-        },
+        SolidWallThermal::Isothermal(_) | SolidWallThermal::RadiativeEquilibrium { .. } => {
+            ViscousCellState {
+                vel: neighbour.vel,
+                t: neighbour.t,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                grad: [[0.0; 3]; 3],
+                has_grad: false,
+            }
+        }
     }
 }
 
@@ -917,7 +920,7 @@ pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
                 vel: [p.u, p.v, p.w],
                 t: p.t,
                 mu,
-                kappa: thermal_conductivity_cp(mu, eos.cp(p.t), pr),
+                kappa: thermal_conductivity_cp(mu, eos.cp_state(u), pr),
                 grad: [[0.0; 3]; 3],
                 has_grad: false,
             }
@@ -1076,7 +1079,7 @@ pub fn viscous_cell_states_pr_turb<M: StructuredMesh, E: Eos + ?Sized>(
         .enumerate()
         .map(|(c, u)| {
             let p = eos.cons_to_prim(u);
-            let cp = eos.cp(p.t);
+            let cp = eos.cp_state(u);
             let (mu_lam, kappa_lam) = model.eval(p.t, cp);
             let mu_t = eddy.mu_t[c];
             let mu = mu_lam + mu_t;
@@ -1594,13 +1597,13 @@ pub fn cfl_generic_system<M: FvMesh>(
                     mu,
                     ev.mu_t[c],
                     u.rho,
-                    eos.gamma(t),
+                    eos.gamma_state(u),
                     model.prandtl,
                     prt,
                     *hc,
                 );
             } else {
-                lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, *hc);
+                lambda += diffusive_lambda(mu, u.rho, eos.gamma_state(u), model.prandtl, *hc);
             }
         }
         lambda_max = lambda_max.max(lambda);
@@ -1695,7 +1698,7 @@ pub fn cfl_system<M: StructuredMesh>(
                             mu,
                             ev.mu_t[c],
                             u.rho,
-                            eos.gamma(t),
+                            eos.gamma_state(u),
                             model.prandtl,
                             prt,
                             [dx, dy, dz],
@@ -1704,7 +1707,7 @@ pub fn cfl_system<M: StructuredMesh>(
                         lambda += diffusive_lambda(
                             mu,
                             u.rho,
-                            eos.gamma(t),
+                            eos.gamma_state(u),
                             model.prandtl,
                             [dx, dy, dz],
                         );
@@ -1816,6 +1819,37 @@ impl ThermallyPerfectGasPlugin {
 impl Plugin for ThermallyPerfectGasPlugin {
     fn build(&self, app: &mut App) {
         app.add_resource(EosResource(Arc::new(self.gas.clone())));
+        app.add_resource(Viscosity::default());
+        app.add_resource(Prandtl::default());
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["eos"]
+    }
+}
+
+/// Adds the NASA RP-1181 equilibrium-air [`EosResource`]
+/// ([`EquilibriumAir`]: Srinivasan, Tannehill & Weilmuenster 1987) alongside
+/// the default transport resources ([`Viscosity::Sutherland`] and
+/// [`Prandtl::AIR`]).
+///
+/// Drop-in replacement for [`IdealGasPlugin`] and [`ThermallyPerfectGasPlugin`]
+/// — provides the same `"eos"` capability, so `SolverPlugin`, `FluxPlugin`,
+/// `MusclPlugin`, `viscous_system`, `cfl_system`, `PositivityTripwirePlugin`,
+/// `IsothermalWall`, and `cfd_diag::wall_flux` all operate on equilibrium air
+/// automatically.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EquilibriumAirPlugin;
+
+impl EquilibriumAirPlugin {
+    /// Equilibrium air (NASA RP-1181, Tables A1–A6).
+    pub fn air() -> Self {
+        Self
+    }
+}
+
+impl Plugin for EquilibriumAirPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_resource(EosResource(Arc::new(EquilibriumAir::air())));
         app.add_resource(Viscosity::default());
         app.add_resource(Prandtl::default());
     }

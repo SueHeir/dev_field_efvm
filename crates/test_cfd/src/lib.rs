@@ -101,13 +101,13 @@ impl PluginGroup for CfdDefaultPlugins {
 pub mod prelude {
     pub use crate::CfdDefaultPlugins;
     pub use cfd_boundary::{
-        BoundaryRegistry, IsothermalWall, NoSlipWall, PressureOutlet, SlipWall, SubsonicInflow,
-        SupersonicInflow, SupersonicOutflow, Symmetry,
+        BoundaryRegistry, IsothermalWall, NoSlipWall, PressureOutlet, RadiativeEquilibriumWall,
+        SlipWall, SubsonicInflow, SupersonicInflow, SupersonicOutflow, Symmetry,
     };
     pub use cfd_eos::{Eos, IdealGas, ThermallyPerfectGas};
     pub use cfd_ibm::{
         Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IsothermalGhostCellIbmPlugin, MarkerForce,
-        WallForce,
+        RadiativeEquilibriumGhostCellIbmPlugin, WallForce,
     };
     pub use cfd_output::{write_vtk, OutputPlugin};
     pub use cfd_solver::{

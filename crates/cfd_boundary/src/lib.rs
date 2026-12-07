@@ -28,7 +28,13 @@
 //! masquerade as a global periodic boundary, so the run would silently evolve a
 //! different problem. Build the mesh with the wrap instead.
 
-use cfd_eos::{Eos, EosResource};
+use cfd_eos::{
+    thermal_conductivity_cp, Eos, EosResource, Prandtl, TransportModel, Viscosity,
+};
+pub use cfd_eos::{
+    solve_radiative_equilibrium_detailed, solve_radiative_equilibrium_from_guess,
+    solve_radiative_equilibrium_temperature, RadiativeEqSolveResult, STEFAN_BOLTZMANN,
+};
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{BoundarySide, FieldRegistry, FvMesh, StructuredMesh};
 use grass_app::prelude::*;
@@ -37,10 +43,37 @@ use std::sync::Arc;
 
 // ─── BoundaryCondition trait ─────────────────────────────────────────────────
 
+/// Face-level geometric and transport context passed to
+/// [`BoundaryCondition::ghost_with_context`] by [`boundary_system`].
+#[derive(Debug, Clone, Copy)]
+pub struct BoundaryFaceContext {
+    /// Normal distance from the interior cell centroid to the boundary face (m).
+    pub dn_wall: f64,
+    /// Fluid thermal conductivity `k` [W/(m·K)] at the interior cell, when gas
+    /// and transport resources are registered.
+    pub kappa: Option<f64>,
+}
+
 /// A rule for the ghost state on one physical-boundary face, given the interior
 /// owner state, which [`BoundarySide`] the face lies on, and the EOS.
 pub trait BoundaryCondition: Send + Sync {
     fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar;
+    /// Context-aware ghost fill used by [`boundary_system`] for flux-coupled
+    /// boundary conditions such as [`RadiativeEquilibriumWall`]. Defaults to
+    /// calling [`Self::ghost`].
+    fn ghost_with_context(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+        _ctx: &BoundaryFaceContext,
+    ) -> ConsVar {
+        self.ghost(interior, side, eos)
+    }
+    /// Whether this BC needs [`BoundaryFaceContext`] computed by [`boundary_system`].
+    fn needs_face_context(&self) -> bool {
+        false
+    }
     fn is_periodic(&self) -> bool {
         false
     }
@@ -92,7 +125,7 @@ pub struct SupersonicInflow {
 }
 impl BoundaryCondition for SupersonicInflow {
     fn ghost(&self, _interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
-        let t = self.p / (self.rho * eos.r_gas());
+        let t = eos.temperature_from_p_rho(self.p, self.rho);
         eos.prim_to_cons(&PrimVar::new(self.rho, self.u, self.v, self.w, self.p, t))
     }
     fn name(&self) -> &'static str {
@@ -134,8 +167,8 @@ impl BoundaryCondition for NoSlipWall {
     }
 }
 
-/// Viscous no-slip isothermal wall with prescribed wall temperature `t_wall` [K]
-/// and optional tangential wall velocity `wall_velocity` [m/s] (default zero).
+/// Viscous no-slip isothermal wall with prescribed wall temperature `t_wall` (K)
+/// and optional tangential wall velocity `wall_velocity` (m/s) (default zero).
 ///
 /// The ghost cell is set by linear reflection across the wall face so the face
 /// midpoint satisfies `u_face = wall_velocity`, `T_face = t_wall`, and zero
@@ -154,14 +187,14 @@ impl BoundaryCondition for NoSlipWall {
 /// ghost temperature during strong initial transients when `T_interior > 2 t_wall`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IsothermalWall {
-    /// Prescribed wall temperature [K] (strictly positive).
+    /// Prescribed wall temperature (K) (strictly positive).
     pub t_wall: f64,
-    /// Prescribed wall velocity `[u, v, w]` [m/s] (`[0.0; 3]` for a stationary wall).
+    /// Prescribed wall velocity `[u, v, w]` (m/s) (`[0.0; 3]` for a stationary wall).
     pub wall_velocity: [f64; 3],
 }
 
 impl IsothermalWall {
-    /// Stationary no-slip isothermal wall at `t_wall` [K].
+    /// Stationary no-slip isothermal wall at `t_wall` (K).
     pub fn stationary(t_wall: f64) -> Self {
         assert!(
             t_wall > 0.0 && t_wall.is_finite(),
@@ -173,7 +206,7 @@ impl IsothermalWall {
         }
     }
 
-    /// Moving no-slip isothermal wall at `t_wall` [K] and `wall_velocity` [m/s].
+    /// Moving no-slip isothermal wall at `t_wall` (K) and `wall_velocity` (m/s).
     pub fn moving(t_wall: f64, wall_velocity: [f64; 3]) -> Self {
         assert!(
             t_wall > 0.0 && t_wall.is_finite(),
@@ -190,7 +223,7 @@ impl BoundaryCondition for IsothermalWall {
     fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
         let prim = eos.cons_to_prim(interior);
         let t_ghost = (2.0 * self.t_wall - prim.t).max(0.1 * self.t_wall);
-        let rho_ghost = prim.rho * (prim.t / t_ghost);
+        let rho_ghost = eos.isothermal_wall_ghost_density(prim.rho, prim.p, prim.t, t_ghost);
         let mirrored = PrimVar::new(
             rho_ghost,
             2.0 * self.wall_velocity[0] - prim.u,
@@ -203,6 +236,161 @@ impl BoundaryCondition for IsothermalWall {
     }
     fn name(&self) -> &'static str {
         "IsothermalWall"
+    }
+}
+
+/// Viscous no-slip radiative-equilibrium wall enforcing the surface energy
+/// balance `q_conv = emissivity * sigma * (T_w^4 - t_ambient^4)`.
+///
+/// At each boundary face, the equilibrium surface temperature `T_w` is solved
+/// via damped Newton iteration ([`solve_radiative_equilibrium_temperature`]):
+///
+/// ```text
+///   (k / dn_wall) * (T_interior - T_w) = emissivity * sigma * (T_w^4 - t_ambient^4)
+/// ```
+///
+/// where `dn_wall` is the wall-normal distance from the interior cell centroid
+/// to the boundary face and `k` is the fluid thermal conductivity. Once `T_w`
+/// is determined, the ghost cell is populated by linear reflection about `T_w`
+/// at zero normal pressure gradient (matching [`IsothermalWall`]):
+///
+/// ```text
+///   u_ghost   = 2 * wall_velocity - u_interior
+///   T_ghost   = max(2 * T_w - T_interior, 0.1 * T_w)
+///   p_ghost   = p_interior
+///   rho_ghost = rho_interior * (T_interior / T_ghost)
+/// ```
+///
+/// Setting `emissivity = 0.0` recovers an adiabatic no-slip wall (`T_w = T_interior`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RadiativeEquilibriumWall {
+    /// Surface hemispherical emissivity `ε ∈ [0, 1]`.
+    pub emissivity: f64,
+    /// Far-field radiative sink / ambient temperature `T_amb ≥ 0` (K) (`0.0` for deep space).
+    pub t_ambient: f64,
+    /// Prescribed wall velocity `[u, v, w]` (m/s) (`[0.0; 3]` for a stationary wall).
+    pub wall_velocity: [f64; 3],
+    /// Optional fallback conductivity `k` (W/(m·K)) when called without mesh transport context.
+    pub fallback_kappa: Option<f64>,
+    /// Optional fallback wall-normal distance `dn_wall` (m) when called outside [`boundary_system`].
+    pub fallback_dn_wall: Option<f64>,
+}
+
+impl RadiativeEquilibriumWall {
+    /// Stationary radiative-equilibrium wall with surface `emissivity` (`ε ∈ [0, 1]`)
+    /// radiating to deep space (`t_ambient = 0.0` K).
+    pub fn new(emissivity: f64) -> Self {
+        assert!(
+            (0.0..=1.0).contains(&emissivity) && emissivity.is_finite(),
+            "RadiativeEquilibriumWall emissivity must be in [0, 1], got {emissivity}"
+        );
+        Self {
+            emissivity,
+            t_ambient: 0.0,
+            wall_velocity: [0.0; 3],
+            fallback_kappa: None,
+            fallback_dn_wall: None,
+        }
+    }
+
+    /// Set the far-field radiative sink / ambient temperature `t_ambient` (K) (`>= 0.0`).
+    pub fn with_ambient(mut self, t_ambient: f64) -> Self {
+        assert!(
+            t_ambient >= 0.0 && t_ambient.is_finite(),
+            "RadiativeEquilibriumWall t_ambient must be non-negative and finite, got {t_ambient}"
+        );
+        self.t_ambient = t_ambient;
+        self
+    }
+
+    /// Set the prescribed wall velocity `[u, v, w]` (m/s).
+    pub fn with_wall_velocity(mut self, wall_velocity: [f64; 3]) -> Self {
+        self.wall_velocity = wall_velocity;
+        self
+    }
+
+    /// Provide fallback `(kappa, dn_wall)` for direct [`BoundaryCondition::ghost`]
+    /// calls outside [`boundary_system`].
+    pub fn with_fallback_geometry(mut self, kappa: f64, dn_wall: f64) -> Self {
+        assert!(
+            kappa > 0.0 && kappa.is_finite(),
+            "RadiativeEquilibriumWall fallback kappa must be positive and finite, got {kappa}"
+        );
+        assert!(
+            dn_wall > 0.0 && dn_wall.is_finite(),
+            "RadiativeEquilibriumWall fallback dn_wall must be positive and finite, got {dn_wall}"
+        );
+        self.fallback_kappa = Some(kappa);
+        self.fallback_dn_wall = Some(dn_wall);
+        self
+    }
+
+    /// Solve the equilibrium surface temperature `T_w` (K) for an adjacent fluid
+    /// temperature `t_interior` (K), conductivity `kappa` (W/(m·K)), and
+    /// wall-normal distance `dn_wall` (m).
+    #[inline]
+    pub fn surface_temperature(&self, t_interior: f64, kappa: f64, dn_wall: f64) -> f64 {
+        solve_radiative_equilibrium_temperature(
+            t_interior,
+            kappa,
+            dn_wall,
+            self.emissivity,
+            self.t_ambient,
+        )
+    }
+
+    fn reflect_for_wall_temp(&self, prim: &PrimVar, t_wall: f64, eos: &dyn Eos) -> ConsVar {
+        let t_ghost = (2.0 * t_wall - prim.t).max(0.1 * t_wall);
+        let rho_ghost = prim.rho * (prim.t / t_ghost);
+        let mirrored = PrimVar::new(
+            rho_ghost,
+            2.0 * self.wall_velocity[0] - prim.u,
+            2.0 * self.wall_velocity[1] - prim.v,
+            2.0 * self.wall_velocity[2] - prim.w,
+            prim.p,
+            t_ghost,
+        );
+        eos.prim_to_cons(&mirrored)
+    }
+}
+
+impl BoundaryCondition for RadiativeEquilibriumWall {
+    fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        let prim = eos.cons_to_prim(interior);
+        let t_wall = match (self.fallback_kappa, self.fallback_dn_wall) {
+            (Some(k), Some(dn)) => self.surface_temperature(prim.t, k, dn),
+            _ => prim.t, // adiabatic fallback when no geometry/transport context is given
+        };
+        self.reflect_for_wall_temp(&prim, t_wall, eos)
+    }
+
+    fn ghost_with_context(
+        &self,
+        interior: &ConsVar,
+        _side: BoundarySide,
+        eos: &dyn Eos,
+        ctx: &BoundaryFaceContext,
+    ) -> ConsVar {
+        let prim = eos.cons_to_prim(interior);
+        let kappa = ctx.kappa.or(self.fallback_kappa);
+        let dn_wall = if ctx.dn_wall > 0.0 && ctx.dn_wall.is_finite() {
+            Some(ctx.dn_wall)
+        } else {
+            self.fallback_dn_wall
+        };
+        let t_wall = match (kappa, dn_wall) {
+            (Some(k), Some(dn)) => self.surface_temperature(prim.t, k, dn),
+            _ => prim.t,
+        };
+        self.reflect_for_wall_temp(&prim, t_wall, eos)
+    }
+
+    fn needs_face_context(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &'static str {
+        "RadiativeEquilibriumWall"
     }
 }
 
@@ -245,7 +433,7 @@ impl BoundaryCondition for PressureOutlet {
     fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
         let mut prim = eos.cons_to_prim(interior);
         prim.p = self.p;
-        prim.t = self.p / (prim.rho * eos.r_gas());
+        prim.t = eos.temperature_from_p_rho(self.p, prim.rho);
         eos.prim_to_cons(&prim)
     }
     fn name(&self) -> &'static str {
@@ -549,17 +737,50 @@ pub fn boundary_system<M: FvMesh>(
     reg: Res<FieldRegistry>,
     bcs: Res<BoundaryRegistry>,
     eos: Res<EosResource>,
+    transport: Option<Res<TransportModel>>,
+    visc: Option<Res<Viscosity>>,
+    pr: Option<Res<Prandtl>>,
 ) {
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
+    let transport_ref = transport.as_deref().copied();
+    let visc_ref = visc.as_deref().copied();
+    let pr_val = pr.as_deref().copied().unwrap_or(Prandtl::AIR);
     mesh.for_each_face(&mut |f| {
         if let Some(p) = f.patch {
             let side = BoundarySide::from_index(p).expect("valid boundary side");
             if bcs.is_periodic(side) {
                 return;
             }
+            let bc = bcs.get(side);
             let interior = state.u[f.owner];
-            state.u[f.other] = bcs.get(side).ghost(&interior, side, eos);
+            if bc.needs_face_context() {
+                let cc = mesh.cell_centroid(f.owner);
+                let fc = f.centroid;
+                let an = f.area_normal;
+                let area = (an[0] * an[0] + an[1] * an[1] + an[2] * an[2]).sqrt();
+                let dn_wall = if area > 0.0 {
+                    ((fc[0] - cc[0]) * an[0] + (fc[1] - cc[1]) * an[1] + (fc[2] - cc[2]) * an[2])
+                        .abs()
+                        / area
+                } else {
+                    ((fc[0] - cc[0]).powi(2) + (fc[1] - cc[1]).powi(2) + (fc[2] - cc[2]).powi(2))
+                        .sqrt()
+                };
+                let kappa = if let Some(tm) = transport_ref {
+                    let t_int = eos.cons_to_prim(&interior).t;
+                    Some(tm.kappa(t_int, eos.cp(t_int)))
+                } else if let Some(v) = visc_ref {
+                    let t_int = eos.cons_to_prim(&interior).t;
+                    Some(thermal_conductivity_cp(v.mu(t_int), eos.cp(t_int), pr_val))
+                } else {
+                    None
+                };
+                let ctx = BoundaryFaceContext { dn_wall, kappa };
+                state.u[f.other] = bc.ghost_with_context(&interior, side, eos, &ctx);
+            } else {
+                state.u[f.other] = bc.ghost(&interior, side, eos);
+            }
         }
     });
 }
@@ -567,7 +788,7 @@ pub fn boundary_system<M: FvMesh>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cfd_eos::IdealGas;
+    use cfd_eos::{thermal_conductivity_pr, IdealGas};
 
     #[test]
     fn outflow_copies_interior() {
@@ -871,5 +1092,184 @@ mod tests {
         assert!((gp.t - 30.0).abs() < 1e-12); // 0.1 * 300 K floor
         assert!(gp.rho > 0.0 && gp.rho.is_finite());
         assert!((gp.p - p_int).abs() < 1e-8);
+    }
+
+    #[test]
+    fn radiative_eq_wall_enforces_exact_convection_radiation_balance() {
+        let eos = IdealGas::air();
+        let t_int = 1800.0;
+        let p_int = 101325.0;
+        let rho_int = p_int / (eos.r_gas * t_int);
+        let interior = eos.prim_to_cons(&PrimVar::new(rho_int, 25.0, -3.0, 1.0, p_int, t_int));
+        let eps = 0.85;
+        let kappa = 280.0;
+        let dn_wall = 0.025;
+        let bc = RadiativeEquilibriumWall::new(eps);
+        let ctx = BoundaryFaceContext {
+            dn_wall,
+            kappa: Some(kappa),
+        };
+        let g = bc.ghost_with_context(&interior, BoundarySide::YLo, &eos, &ctx);
+        let gp = eos.cons_to_prim(&g);
+
+        let t_wall = 0.5 * (t_int + gp.t);
+        assert!(t_wall > 0.0 && t_wall < t_int);
+        // Check exact balance q_conv = k (T_int - T_g) / (2 dn_wall) = eps * sigma * T_w^4
+        let q_conv = kappa * (t_int - gp.t) / (2.0 * dn_wall);
+        let q_rad = eps * STEFAN_BOLTZMANN * t_wall.powi(4);
+        assert!(
+            (q_conv - q_rad).abs() / q_rad < 1e-12,
+            "q_conv={q_conv:.6e} vs q_rad={q_rad:.6e}"
+        );
+        // No-slip velocity and zero normal pressure gradient.
+        assert!((0.5 * (25.0 + gp.u)).abs() < 1e-12);
+        assert!((0.5 * (-3.0 + gp.v)).abs() < 1e-12);
+        assert!((0.5 * (1.0 + gp.w)).abs() < 1e-12);
+        assert!((gp.p - p_int).abs() < 1e-8);
+        assert_eq!(bc.name(), "RadiativeEquilibriumWall");
+    }
+
+    #[test]
+    fn radiative_eq_wall_zero_emissivity_matches_noslip_adiabatic() {
+        let eos = IdealGas::air();
+        let t_int = 1500.0;
+        let p_int = 101325.0;
+        let rho_int = p_int / (eos.r_gas * t_int);
+        let interior = eos.prim_to_cons(&PrimVar::new(rho_int, 10.0, -2.0, 4.0, p_int, t_int));
+        let bc = RadiativeEquilibriumWall::new(0.0);
+        let ctx = BoundaryFaceContext {
+            dn_wall: 0.01,
+            kappa: Some(100.0),
+        };
+        let g_rad = bc.ghost_with_context(&interior, BoundarySide::YLo, &eos, &ctx);
+        let g_adi = NoSlipWall.ghost(&interior, BoundarySide::YLo, &eos);
+        assert!((g_rad.rho - g_adi.rho).abs() < 1e-12);
+        assert!((g_rad.rho_u - g_adi.rho_u).abs() < 1e-12);
+        assert!((g_rad.rho_v - g_adi.rho_v).abs() < 1e-12);
+        assert!((g_rad.rho_w - g_adi.rho_w).abs() < 1e-12);
+        assert!((g_rad.rho_e - g_adi.rho_e).abs() < 1e-8);
+    }
+
+    #[test]
+    fn radiative_eq_wall_boundary_system_wires_mesh_dn_and_transport() {
+        use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
+
+        let gas = IdealGas::air();
+        let visc = Viscosity::Constant(0.2);
+        let pr = Prandtl(0.71);
+        let eps = 0.85;
+        let t_int = 1900.0;
+        let p0 = 101325.0;
+        let rho0 = p0 / (gas.r_gas * t_int);
+        let u0 = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t_int));
+
+        let cfg = UniformMeshConfig {
+            nx: 2,
+            ny: 4,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [0.5, 1.0, 0.25],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let bcs = BoundaryRegistry::default()
+            .with(BoundarySide::YLo, RadiativeEquilibriumWall::new(eps))
+            .with(BoundarySide::YHi, IsothermalWall::stationary(2000.0));
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg });
+        app.add_resource(gas);
+        app.add_resource(EosResource(Arc::new(gas)));
+        app.add_resource(visc);
+        app.add_resource(pr);
+        app.add_resource(bcs);
+        app.add_update_system(boundary_system::<UniformMesh>, field_core::MeshScheduleSet::Boundary);
+        field_core::register_field_data!(&mut app, CfdState::default());
+        app.prepare();
+        {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut st = reg.expect_mut::<CfdState>("CfdState");
+            st.u.fill(u0);
+        }
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let st = reg.expect::<CfdState>("CfdState");
+        let ng = mesh.n_ghost();
+        let c_ghost = mesh.idx_raw(ng, ng - 1, ng);
+        let c_fluid = mesh.idx_raw(ng, ng, ng);
+        let tg = gas.cons_to_prim(&st.u[c_ghost]).t;
+        let tf = gas.cons_to_prim(&st.u[c_fluid]).t;
+        let tw = 0.5 * (tg + tf);
+        let dy = 1.0 / 4.0;
+        let dn_wall = 0.5 * dy;
+        let kappa = thermal_conductivity_pr(visc.mu(tf), gas.gamma, gas.r_gas, pr);
+        let tw_expected = solve_radiative_equilibrium_temperature(tf, kappa, dn_wall, eps, 0.0);
+        assert!((tw - tw_expected).abs() / tw_expected < 1e-12);
+    }
+
+    #[test]
+    fn radiative_eq_wall_boundary_system_supports_transport_model_and_thermally_perfect_eos() {
+        use cfd_eos::ThermallyPerfectGas;
+        use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
+
+        let eos = ThermallyPerfectGas::air();
+        let tm = TransportModel::sutherland_air_white();
+        let eps = 0.85;
+        let t_int = 2200.0;
+        let p0 = 101325.0;
+        let rho0 = p0 / (eos.r_gas() * t_int);
+        let u0 = eos.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t_int));
+
+        let cfg = UniformMeshConfig {
+            nx: 2,
+            ny: 4,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [0.5, 4e-4, 0.25],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let bcs = BoundaryRegistry::default()
+            .with(BoundarySide::YLo, RadiativeEquilibriumWall::new(eps))
+            .with(BoundarySide::YHi, IsothermalWall::stationary(2500.0));
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg });
+        app.add_resource(EosResource(Arc::new(eos.clone())));
+        app.add_resource(tm);
+        app.add_resource(bcs);
+        app.add_update_system(boundary_system::<UniformMesh>, field_core::MeshScheduleSet::Boundary);
+        field_core::register_field_data!(&mut app, CfdState::default());
+        app.prepare();
+        {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut st = reg.expect_mut::<CfdState>("CfdState");
+            st.u.fill(u0);
+        }
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let st = reg.expect::<CfdState>("CfdState");
+        let ng = mesh.n_ghost();
+        let c_ghost = mesh.idx_raw(ng, ng - 1, ng);
+        let c_fluid = mesh.idx_raw(ng, ng, ng);
+        let tg = eos.cons_to_prim(&st.u[c_ghost]).t;
+        let tf = eos.cons_to_prim(&st.u[c_fluid]).t;
+        let tw = 0.5 * (tg + tf);
+        let dy = 4e-4 / 4.0;
+        let dn_wall = 0.5 * dy;
+        let kappa = tm.kappa(tf, eos.cp(tf));
+        let tw_expected = solve_radiative_equilibrium_temperature(tf, kappa, dn_wall, eps, 0.0);
+        assert!(
+            (tw - tw_expected).abs() / tw_expected < 1e-12,
+            "tw={tw} vs tw_expected={tw_expected} (tg={tg}, tf={tf})"
+        );
     }
 }

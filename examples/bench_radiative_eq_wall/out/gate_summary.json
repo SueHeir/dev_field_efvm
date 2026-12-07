@@ -1,0 +1,746 @@
+{
+  "n_pass": 69,
+  "n_fail": 0,
+  "n_withheld": 0,
+  "gates": [
+    {
+      "id": "bc_ny8-Tw",
+      "desc": "bc_ny8: |T_w/T_w_exact - 1|",
+      "measured": "7.531e-10",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny8-q",
+      "desc": "bc_ny8: max |q_wall/q_exact - 1|",
+      "measured": "4.027e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny8-bal",
+      "desc": "bc_ny8: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "1.176e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny8-T",
+      "desc": "bc_ny8: max rel T profile err",
+      "measured": "6.545e-10",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny16-Tw",
+      "desc": "bc_ny16: |T_w/T_w_exact - 1|",
+      "measured": "1.755e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny16-q",
+      "desc": "bc_ny16: max |q_wall/q_exact - 1|",
+      "measured": "9.323e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny16-bal",
+      "desc": "bc_ny16: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.690e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny16-T",
+      "desc": "bc_ny16: max rel T profile err",
+      "measured": "1.522e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny32-Tw",
+      "desc": "bc_ny32: |T_w/T_w_exact - 1|",
+      "measured": "4.743e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny32-q",
+      "desc": "bc_ny32: max |q_wall/q_exact - 1|",
+      "measured": "2.511e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny32-bal",
+      "desc": "bc_ny32: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "6.992e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny32-T",
+      "desc": "bc_ny32: max rel T profile err",
+      "measured": "4.106e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny64-Tw",
+      "desc": "bc_ny64: |T_w/T_w_exact - 1|",
+      "measured": "1.036e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny64-q",
+      "desc": "bc_ny64: max |q_wall/q_exact - 1|",
+      "measured": "5.476e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny64-bal",
+      "desc": "bc_ny64: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "1.356e-11",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_ny64-T",
+      "desc": "bc_ny64: max rel T profile err",
+      "measured": "8.962e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny8-Tw",
+      "desc": "ibm_ny8: |T_w/T_w_exact - 1|",
+      "measured": "7.531e-10",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny8-q",
+      "desc": "ibm_ny8: max |q_wall/q_exact - 1|",
+      "measured": "4.027e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny8-bal",
+      "desc": "ibm_ny8: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "1.176e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny8-T",
+      "desc": "ibm_ny8: max rel T profile err",
+      "measured": "6.545e-10",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny8-diag",
+      "desc": "ibm_ny8: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny16-Tw",
+      "desc": "ibm_ny16: |T_w/T_w_exact - 1|",
+      "measured": "1.755e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny16-q",
+      "desc": "ibm_ny16: max |q_wall/q_exact - 1|",
+      "measured": "9.323e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny16-bal",
+      "desc": "ibm_ny16: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.690e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny16-T",
+      "desc": "ibm_ny16: max rel T profile err",
+      "measured": "1.522e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny16-diag",
+      "desc": "ibm_ny16: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny32-Tw",
+      "desc": "ibm_ny32: |T_w/T_w_exact - 1|",
+      "measured": "4.743e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny32-q",
+      "desc": "ibm_ny32: max |q_wall/q_exact - 1|",
+      "measured": "2.511e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny32-bal",
+      "desc": "ibm_ny32: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "6.992e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny32-T",
+      "desc": "ibm_ny32: max rel T profile err",
+      "measured": "4.106e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny32-diag",
+      "desc": "ibm_ny32: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny64-Tw",
+      "desc": "ibm_ny64: |T_w/T_w_exact - 1|",
+      "measured": "1.036e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny64-q",
+      "desc": "ibm_ny64: max |q_wall/q_exact - 1|",
+      "measured": "5.476e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny64-bal",
+      "desc": "ibm_ny64: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "1.356e-11",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny64-T",
+      "desc": "ibm_ny64: max rel T profile err",
+      "measured": "8.962e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_ny64-diag",
+      "desc": "ibm_ny64: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps000-Tw",
+      "desc": "bc_eps000: |T_w - T_hot|/T_hot (adiabatic limit)",
+      "measured": "3.713e-09",
+      "band": "<= 1e-06",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps000-q",
+      "desc": "bc_eps000: |q_lo| [W/m^2] (adiabatic limit)",
+      "measured": "7.681e-07",
+      "band": "<= 0.001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps000-T",
+      "desc": "bc_eps000: max rel T profile err",
+      "measured": "3.713e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps005-Tw",
+      "desc": "bc_eps005: |T_w/T_w_exact - 1|",
+      "measured": "3.076e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps005-q",
+      "desc": "bc_eps005: max |q_wall/q_exact - 1|",
+      "measured": "7.282e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps005-bal",
+      "desc": "bc_eps005: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.002e-11",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps005-T",
+      "desc": "bc_eps005: max rel T profile err",
+      "measured": "2.921e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps025-Tw",
+      "desc": "bc_eps025: |T_w/T_w_exact - 1|",
+      "measured": "2.289e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps025-q",
+      "desc": "bc_eps025: max |q_wall/q_exact - 1|",
+      "measured": "1.957e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps025-bal",
+      "desc": "bc_eps025: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "5.814e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps025-T",
+      "desc": "bc_eps025: max rel T profile err",
+      "measured": "2.039e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps100-Tw",
+      "desc": "bc_eps100: |T_w/T_w_exact - 1|",
+      "measured": "1.702e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps100-q",
+      "desc": "bc_eps100: max |q_wall/q_exact - 1|",
+      "measured": "8.623e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps100-bal",
+      "desc": "bc_eps100: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.471e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_eps100-T",
+      "desc": "bc_eps100: max rel T profile err",
+      "measured": "1.474e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps000-Tw",
+      "desc": "ibm_eps000: |T_w - T_hot|/T_hot (adiabatic limit)",
+      "measured": "3.713e-09",
+      "band": "<= 1e-06",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps000-q",
+      "desc": "ibm_eps000: |q_lo| [W/m^2] (adiabatic limit)",
+      "measured": "7.681e-07",
+      "band": "<= 0.001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps000-T",
+      "desc": "ibm_eps000: max rel T profile err",
+      "measured": "3.713e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps100-Tw",
+      "desc": "ibm_eps100: |T_w/T_w_exact - 1|",
+      "measured": "1.702e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps100-q",
+      "desc": "ibm_eps100: max |q_wall/q_exact - 1|",
+      "measured": "8.623e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps100-bal",
+      "desc": "ibm_eps100: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.471e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps100-T",
+      "desc": "ibm_eps100: max rel T profile err",
+      "measured": "1.474e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_eps100-diag",
+      "desc": "ibm_eps100: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_amb500-Tw",
+      "desc": "bc_amb500: |T_w/T_w_exact - 1|",
+      "measured": "1.742e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_amb500-q",
+      "desc": "bc_amb500: max |q_wall/q_exact - 1|",
+      "measured": "9.377e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_amb500-bal",
+      "desc": "bc_amb500: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.708e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "bc_amb500-T",
+      "desc": "bc_amb500: max rel T profile err",
+      "measured": "1.518e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_amb500-Tw",
+      "desc": "ibm_amb500: |T_w/T_w_exact - 1|",
+      "measured": "1.742e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_amb500-q",
+      "desc": "ibm_amb500: max |q_wall/q_exact - 1|",
+      "measured": "9.377e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_amb500-bal",
+      "desc": "ibm_amb500: |q_conv/(eps*sigma*(T_w^4-T_amb^4)) - 1|",
+      "measured": "2.708e-12",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_amb500-T",
+      "desc": "ibm_amb500: max rel T profile err",
+      "measured": "1.518e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "ibm_amb500-diag",
+      "desc": "ibm_amb500: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "eps-mono",
+      "desc": "emissivity sweep: T_w strictly decreases with eps (0 -> 1)",
+      "measured": "2000.0K -> 1875.9K -> 1638.8K -> 1380.8K -> 1344.8K",
+      "band": "strictly decreasing",
+      "verdict": "PASS"
+    }
+  ],
+  "summary": {
+    "cases": {
+      "bc_ny8": {
+        "stop_reason": "complete",
+        "steps": 228800,
+        "t_wall_num": 1380.844152428,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 7.530680618751642e-10,
+        "q_lo": 175230.3477763,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 1.175910007877e-12,
+        "max_rel_t_err": 6.54451241644e-10,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 5.719
+      },
+      "bc_ny16": {
+        "stop_reason": "complete",
+        "steps": 450200,
+        "t_wall_num": 1380.844151045,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 1.7546292609886374e-09,
+        "q_lo": 175230.3470743,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 2.690143287277e-12,
+        "max_rel_t_err": 1.521670242255e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 20.539
+      },
+      "bc_ny32": {
+        "stop_reason": "complete",
+        "steps": 896600,
+        "t_wall_num": 1380.844146918,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 4.74338074369763e-09,
+        "q_lo": 175230.3449804,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 6.99168198894e-12,
+        "max_rel_t_err": 4.105546622668e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 85.1114
+      },
+      "bc_ny64": {
+        "stop_reason": "complete",
+        "steps": 1873800,
+        "t_wall_num": 1380.844139166,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 1.0357337868800221e-08,
+        "q_lo": 175230.3410467,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 1.356133216691e-11,
+        "max_rel_t_err": 8.962432275439e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 363.6182
+      },
+      "ibm_ny8": {
+        "stop_reason": "complete",
+        "steps": 228800,
+        "t_wall_num": 1380.844152428,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 7.530680618751642e-10,
+        "q_lo": 175230.3477763,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 1.175910007877e-12,
+        "max_rel_t_err": 6.54451241644e-10,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 6.9534
+      },
+      "ibm_ny16": {
+        "stop_reason": "complete",
+        "steps": 450200,
+        "t_wall_num": 1380.844151045,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 1.7546292609886374e-09,
+        "q_lo": 175230.3470743,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 2.690143287277e-12,
+        "max_rel_t_err": 1.521670242255e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 24.226
+      },
+      "ibm_ny32": {
+        "stop_reason": "complete",
+        "steps": 896600,
+        "t_wall_num": 1380.844146918,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 4.74338074369763e-09,
+        "q_lo": 175230.3449804,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 6.99168198894e-12,
+        "max_rel_t_err": 4.105546622668e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 88.7468
+      },
+      "ibm_ny64": {
+        "stop_reason": "complete",
+        "steps": 1873800,
+        "t_wall_num": 1380.844139166,
+        "t_wall_exact": 1380.8441534678695,
+        "t_wall_rel_err": 1.0357337868800221e-08,
+        "q_lo": 175230.3410467,
+        "q_exact": 175230.34830376654,
+        "rad_balance_rel_err": 1.356133216691e-11,
+        "max_rel_t_err": 8.962432275439e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 365.1249
+      },
+      "bc_eps000": {
+        "stop_reason": "complete",
+        "steps": 834600,
+        "t_wall_num": 1999.999992573,
+        "t_wall_exact": 2000.0,
+        "t_wall_rel_err": 3.713499950208643e-09,
+        "q_lo": 7.680833276565e-07,
+        "q_exact": 0.0,
+        "rad_balance_rel_err": 7.680833276565e-07,
+        "max_rel_t_err": 3.713366595548e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 38.7294
+      },
+      "bc_eps005": {
+        "stop_reason": "complete",
+        "steps": 713200,
+        "t_wall_num": 1875.936290904,
+        "t_wall_exact": 1875.9362966748554,
+        "t_wall_rel_err": 3.0762533387083475e-09,
+        "q_lo": 35111.87982834,
+        "q_exact": 35111.88025968529,
+        "rad_balance_rel_err": 2.001558302785e-11,
+        "max_rel_t_err": 2.920731503764e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 34.4037
+      },
+      "bc_eps025": {
+        "stop_reason": "complete",
+        "steps": 557800,
+        "t_wall_num": 1638.756466591,
+        "t_wall_exact": 1638.756470342605,
+        "t_wall_rel_err": 2.289299985269523e-09,
+        "q_lo": 102237.3111708,
+        "q_exact": 102237.31210630244,
+        "rad_balance_rel_err": 5.813802442714e-12,
+        "max_rel_t_err": 2.038969910245e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 27.3576
+      },
+      "bc_eps100": {
+        "stop_reason": "complete",
+        "steps": 438200,
+        "t_wall_num": 1344.769657427,
+        "t_wall_exact": 1344.7696597154313,
+        "t_wall_rel_err": 1.7017272931629412e-09,
+        "q_lo": 185439.9673509,
+        "q_exact": 185439.96861265553,
+        "rad_balance_rel_err": 2.47109518562e-12,
+        "max_rel_t_err": 1.473645284022e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 22.0499
+      },
+      "ibm_eps000": {
+        "stop_reason": "complete",
+        "steps": 834600,
+        "t_wall_num": 1999.999992573,
+        "t_wall_exact": 2000.0,
+        "t_wall_rel_err": 3.713499950208643e-09,
+        "q_lo": 7.680833276565e-07,
+        "q_exact": 0.0,
+        "rad_balance_rel_err": 7.680833276565e-07,
+        "max_rel_t_err": 3.713366595548e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 44.653
+      },
+      "ibm_eps100": {
+        "stop_reason": "complete",
+        "steps": 438200,
+        "t_wall_num": 1344.769657427,
+        "t_wall_exact": 1344.7696597154313,
+        "t_wall_rel_err": 1.7017272931629412e-09,
+        "q_lo": 185439.9673509,
+        "q_exact": 185439.96861265553,
+        "rad_balance_rel_err": 2.47109518562e-12,
+        "max_rel_t_err": 1.473645284022e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 23.499
+      },
+      "bc_amb500": {
+        "stop_reason": "complete",
+        "steps": 448600,
+        "t_wall_num": 1384.644225632,
+        "t_wall_exact": 1384.644228043947,
+        "t_wall_rel_err": 1.7419254210348061e-09,
+        "q_lo": 174154.8692315,
+        "q_exact": 174154.8704652289,
+        "rad_balance_rel_err": 2.708260058789e-12,
+        "max_rel_t_err": 1.518455519545e-09,
+        "host": "Elizabeths-Mac-Mini-2",
+        "arch": "aarch64-macos",
+        "wall_secs": 20.2897
+      },
+      "ibm_amb500": {
+        "stop_reason": "complete",
+        "steps": 448600,
+        "t_wall_num": 1384.644225632,
+        "t_wall_exact": 1384.644228043947,
+        "t_wall_rel_err": 1.7419254210348061e-09,
+        "q_lo": 174154.8692315,
+        "q_exact": 174154.8704652289,
+        "rad_balance_rel_err": 2.708260058789e-12,
+        "max_rel_t_err": 1.518455519545e-09,
+        "host": "Elizabeths-Mac-Mini",
+        "arch": "aarch64-macos",
+        "wall_secs": 24.1768
+      },
+      "ibm_offset_ny8": {
+        "stop_reason": "complete",
+        "t_wall_rel_err": 0.001575345225852,
+        "q_ibm_rel_err": 0.003571810097007,
+        "host": "Elizabeths-Mac-Mini",
+        "wall_secs": 6.7602
+      },
+      "ibm_offset_ny16": {
+        "stop_reason": "complete",
+        "t_wall_rel_err": 0.0007705716070381,
+        "q_ibm_rel_err": 0.001732630069718,
+        "host": "Elizabeths-Mac-Mini-2",
+        "wall_secs": 23.3439
+      },
+      "ibm_offset_ny32": {
+        "stop_reason": "complete",
+        "t_wall_rel_err": 0.0003803117337867,
+        "q_ibm_rel_err": 0.0008516017672868,
+        "host": "Elizabeths-Mac-Mini",
+        "wall_secs": 93.726
+      },
+      "ibm_offset_ny64": {
+        "stop_reason": "complete",
+        "t_wall_rel_err": 0.0001888289611578,
+        "q_ibm_rel_err": 0.0004219182242253,
+        "host": "Elizabeths-Mac-Mini-2",
+        "wall_secs": 350.3922
+      }
+    }
+  }
+}
