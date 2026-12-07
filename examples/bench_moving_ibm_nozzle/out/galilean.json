@@ -1,0 +1,17 @@
+{
+  "gate": "galilean",
+  "host": "Elizabeths-Mac-Mini",
+  "arch": "aarch64-macos",
+  "cells_per_d": 20,
+  "re": 20,
+  "steps_static": 5472,
+  "steps_moving": 5621,
+  "cd_static": 1.822922,
+  "cd_moving": 1.758339,
+  "cd_rel_diff": 0.035428,
+  "band_cd": 0.0500,
+  "cp_rms_rel": 0.043873,
+  "band_cp": 0.0500,
+  "wall_secs": 425.64,
+  "verdict": "PASS"
+}

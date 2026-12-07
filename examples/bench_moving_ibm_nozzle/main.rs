@@ -27,6 +27,7 @@
 
 use cfd_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin, SupersonicOutflow};
 use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
+use cfd_ibm::grass_mpi::{finalize_mpi, CommResource};
 use cfd_ibm::{
     FreshCellPolicy, IbmBudget, MarkerForce, MovingBodies, MovingBodyIbmPlugin, MovingNozzle,
     MovingNozzleCells, MovingRigidBody, NozzleStateSpec, PrescribedMotion, RigidBodyShape,
@@ -36,7 +37,7 @@ use cfd_output::movie::{
     capture_movie_frame, finish_movie, MovieCadence, MovieConfig, MovieField, MovieMeta,
     MovieWriterPlugin,
 };
-use cfd_solver::positivity::{PositivityScan, PositivityTripwirePlugin};
+use cfd_solver::positivity::{PositivityTripwire, PositivityTripwirePlugin};
 use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
@@ -182,7 +183,7 @@ fn run_galilean(args: &Args) -> bool {
     let rho_inf = p_inf / (gas.r_gas * t_inf);
     let d = 0.2_f64;
     let r = 0.5 * d;
-    let u_rel = 20.0_f64; // M ~ 0.058 (low-Mach viscous flow, fast convective time)
+    let u_rel = 45.0_f64; // M ~ 0.13 (low-Mach viscous flow, fast convective time)
     let re = 20.0_f64;
     let mu = rho_inf * u_rel * d / re;
     let q_inf = 0.5 * rho_inf * u_rel * u_rel;
@@ -200,6 +201,7 @@ fn run_galilean(args: &Args) -> bool {
 
     type ArmOut = (f64, Vec<(f64, f64)>, Vec<(f64, f64)>, u64);
     let run_arm = |moving: bool| -> ArmOut {
+        let arm_wall = Instant::now();
         let cfg = UniformMeshConfig {
             nx,
             ny,
@@ -261,9 +263,13 @@ fn run_galilean(args: &Args) -> bool {
         app.add_resource(Viscosity::Constant(mu));
         app.prepare();
 
+        let n_theta = 72usize;
         let mut cd_trace = Vec::new();
         let mut cd_avg_sum = 0.0;
         let mut cd_avg_n = 0usize;
+        let mut cp_sum = vec![0.0_f64; n_theta];
+        let mut cp_cnt = vec![0usize; n_theta];
+        let mut cp_thetas = vec![0.0_f64; n_theta];
         let mut step;
         loop {
             run_one_full_step(&mut app, 3);
@@ -283,14 +289,32 @@ fn run_galilean(args: &Args) -> bool {
             if time >= 0.7 * t_end {
                 cd_avg_sum += cd;
                 cd_avg_n += 1;
+                if step % 25 == 0 || time >= t_end {
+                    let cpos = app.get_resource_ref::<MovingBodies>().unwrap().0[0].pose.position;
+                    let sample = sample_cylinder_cp(&app, [cpos[0], cpos[1]], r, p_inf, q_inf, n_theta);
+                    for (idx, &(th, val)) in sample.iter().enumerate() {
+                        cp_thetas[idx] = th;
+                        if val.is_finite() {
+                            cp_sum[idx] += val;
+                            cp_cnt[idx] += 1;
+                        }
+                    }
+                }
             }
-            if time >= t_end || t0_wall.elapsed().as_secs_f64() > args.max_secs * 0.48 {
+            if time >= t_end || arm_wall.elapsed().as_secs_f64() > args.max_secs * 0.48 {
                 break;
             }
         }
-        let bodies = app.get_resource_ref::<MovingBodies>().unwrap();
-        let cpos = bodies.0[0].pose.position;
-        let cp_prof = sample_cylinder_cp(&app, [cpos[0], cpos[1]], r, p_inf, q_inf, 72);
+        let cp_prof: Vec<(f64, f64)> = (0..n_theta)
+            .map(|idx| {
+                let avg = if cp_cnt[idx] > 0 {
+                    cp_sum[idx] / cp_cnt[idx] as f64
+                } else {
+                    f64::NAN
+                };
+                (cp_thetas[idx], avg)
+            })
+            .collect();
         let cd_avg = cd_avg_sum / cd_avg_n.max(1) as f64;
         (cd_avg, cd_trace, cp_prof, step)
     };
@@ -374,7 +398,7 @@ fn run_impulsive(args: &Args) -> bool {
     let rho_inf = p_inf / (gas.r_gas * t_inf);
     let d = 0.2_f64;
     let r = 0.5 * d;
-    let u0 = 25.0_f64; // M ~ 0.072 (low-Mach incompressible regime)
+    let u0 = 55.0_f64; // M ~ 0.158 (low-Mach incompressible regime, M^2 ~ 0.025)
     let re = 40.0_f64;
     let mu = rho_inf * u0 * d / re;
     let q_inf = 0.5 * rho_inf * u0 * u0;
@@ -775,7 +799,7 @@ fn run_positivity(args: &Args) -> bool {
         let ss = app.get_resource_ref::<SolverState>().unwrap();
         (ss.step, ss.time)
     };
-    let scan = app.get_resource_ref::<PositivityScan>().unwrap();
+    let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
     let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
     let pass = !scan.tripped() && scan.min_rho() > 0.0 && scan.min_p() > 0.0 && budget.nozzle_flux.rho > 0.0;
 
@@ -892,7 +916,7 @@ fn run_mpi(args: &Args) -> bool {
         run_one_full_step(&mut app, 3);
     }
 
-    let comm = app.get_resource_ref::<grass_mpi::CommResource>().unwrap();
+    let comm = app.get_resource_ref::<CommResource>().unwrap();
     let rank = comm.rank();
     let size = comm.size();
     let (step_done, sim_time) = {
@@ -1127,7 +1151,7 @@ fn run_demo(args: &Args) -> bool {
     capture_movie_frame::<UniformMesh>(&app);
     finish_movie(&app, "[demo] ");
 
-    let scan = app.get_resource_ref::<PositivityScan>().unwrap();
+    let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
     let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
     let err = budget.closure_error();
     let closure_max = (err.rho.abs() / budget.initial_fluid.rho.abs().max(1.0))
@@ -1182,6 +1206,9 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if args.mode == "mpi" {
+        finalize_mpi();
+    }
     if !ok {
         std::process::exit(1);
     }

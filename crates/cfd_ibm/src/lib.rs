@@ -26,6 +26,7 @@ pub use cfd_eos::{
 };
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
 pub use cfd_state::SolidWallThermal;
+pub use grass_mpi;
 use field_core::{register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};

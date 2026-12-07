@@ -1,0 +1,23 @@
+{
+  "gate": "mpi_rank_invariance",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64-macos",
+  "ranks": 2,
+  "steps": 100,
+  "sim_time": 8.410614822968034e-4,
+  "fluid_rho": 1.110111046725921e-1,
+  "fluid_rho_u": -3.604524776783109e-1,
+  "fluid_rho_v": -2.453623003356734e0,
+  "fluid_rho_e": 2.565318392999415e4,
+  "nozzle_rho": 2.238575763977138e-3,
+  "nozzle_rho_v": -2.507346608712320e0,
+  "nozzle_rho_e": 2.390486196867329e3,
+  "rho_l2": 2.576499439026339e-1,
+  "p_l2": 2.387714392827671e4,
+  "p_max": 1.207118485508433e5,
+  "n_covered": 9,
+  "n_fresh": 9,
+  "closure_max": 6.357e-15,
+  "wall_secs": 0.04,
+  "verdict": "PASS"
+}

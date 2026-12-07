@@ -730,8 +730,8 @@ struct MovingMaskState {
     gas: IdealGas,
     n_markers: usize,
     prev_solid: Vec<bool>,
-    step_covered: Vec<(usize, ConsVar, f64)>,
-    step_fresh: Vec<(usize, f64)>,
+    step_covered: Vec<(usize, [usize; 3], ConsVar, f64)>,
+    step_fresh: Vec<(usize, [usize; 3], f64)>,
 }
 
 // ─── Helper routines ─────────────────────────────────────────────────────────
@@ -1014,16 +1014,12 @@ fn reconstruct_fresh_cell<M: StructuredMesh>(
     eos: &dyn Eos,
     fallback: ConsVar,
     c: usize,
+    ijk_raw: [usize; 3],
 ) -> ConsVar {
     let cc = mesh.cell_centroid(c);
     let ng = mesh.n_ghost();
     let [ni, nj, _nk] = mesh.dims();
-    let stride_j = ni + 2 * ng;
-    let stride_k = stride_j * (nj + 2 * ng);
-    let kr = c / stride_k;
-    let rem = c % stride_k;
-    let jr = rem / stride_j;
-    let ir = rem % stride_j;
+    let [ir, jr, kr] = ijk_raw;
 
     // Nearest body for wall distance & velocity.
     let mut best_dist = f64::MAX;
@@ -1294,11 +1290,13 @@ fn advance_moving_bodies_setup<M: StructuredMesh>(
     mstate.step_covered.clear();
     mstate.step_fresh.clear();
 
+    let ng = mesh.n_ghost();
     let [ni, nj, nk] = mesh.dims();
     for k in 0..nk {
         for j in 0..nj {
             for i in 0..ni {
                 let c = mesh.idx(i, j, k);
+                let ijk_raw = [i + ng, j + ng, k + ng];
                 let cc = mesh.cell_centroid(c);
                 let inside = bodies.0.iter().any(|b| b.signed_distance(cc) < 0.0);
                 let was = mask.solid[c];
@@ -1308,13 +1306,13 @@ fn advance_moving_bodies_setup<M: StructuredMesh>(
                     budget.covered_removed += u_old * vol;
                     budget.n_covered_total += 1;
                     mask.solid[c] = true;
-                    mstate.step_covered.push((c, u_old, vol));
+                    mstate.step_covered.push((c, ijk_raw, u_old, vol));
                     state.u[c] = mstate.stagnant_fallback;
                     state.rhs[c] = ConsVar::ZERO;
                 } else if !inside && was {
                     let vol = mesh.cell_volume(c);
                     mask.solid[c] = false;
-                    mstate.step_fresh.push((c, vol));
+                    mstate.step_fresh.push((c, ijk_raw, vol));
                     state.rhs[c] = ConsVar::ZERO;
                 }
             }
@@ -1346,12 +1344,12 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
 
     let mut q_cov_step = ConsVar::ZERO;
-    for &(_, u_old, vol) in &mstate.step_covered {
+    for &(_, _, u_old, vol) in &mstate.step_covered {
         q_cov_step += u_old * vol;
     }
 
     let mut fresh_vals = Vec::with_capacity(mstate.step_fresh.len());
-    for &(c, vol) in &mstate.step_fresh {
+    for &(c, ijk_raw, vol) in &mstate.step_fresh {
         let u_new = reconstruct_fresh_cell(
             &*mesh,
             &state,
@@ -1361,6 +1359,7 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
             eos_ref,
             mstate.ambient_fallback,
             c,
+            ijk_raw,
         );
         fresh_vals.push((c, u_new, vol));
     }
@@ -1376,17 +1375,10 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
         && (!mstate.step_covered.is_empty() || !mstate.step_fresh.is_empty())
     {
         let delta = q_cov_step - q_fresh_step;
-        let ng = mesh.n_ghost();
-        let [ni, nj, _nk] = mesh.dims();
-        let stride_j = ni + 2 * ng;
-        let stride_k = stride_j * (nj + 2 * ng);
 
         let mut donors: Vec<usize> = Vec::new();
-        let collect_nbrs = |c: usize, out: &mut Vec<usize>| {
-            let kr = c / stride_k;
-            let rem = c % stride_k;
-            let jr = rem / stride_j;
-            let ir = rem % stride_j;
+        let collect_nbrs = |ijk_raw: [usize; 3], out: &mut Vec<usize>| {
+            let [ir, jr, kr] = ijk_raw;
             let nbrs = [
                 mesh.idx_raw(ir + 1, jr, kr),
                 mesh.idx_raw(ir - 1, jr, kr),
@@ -1401,11 +1393,11 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
                 }
             }
         };
-        for &(c, _, _) in &mstate.step_covered {
-            collect_nbrs(c, &mut donors);
+        for &(_, ijk_raw, _, _) in &mstate.step_covered {
+            collect_nbrs(ijk_raw, &mut donors);
         }
-        for &(c, _) in &mstate.step_fresh {
-            collect_nbrs(c, &mut donors);
+        for &(_, ijk_raw, _) in &mstate.step_fresh {
+            collect_nbrs(ijk_raw, &mut donors);
         }
         donors.sort_unstable();
         donors.dedup();

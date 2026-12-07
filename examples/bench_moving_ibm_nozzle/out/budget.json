@@ -1,0 +1,40 @@
+{
+  "gate": "budget",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64-macos",
+  "steps": 200,
+  "normal_interp": {
+    "max_closure_err": 6.138e-14,
+    "rel_err_rho": 8.777e-15,
+    "rel_err_px": 1.087e-17,
+    "rel_err_py": 8.254e-16,
+    "rel_err_e": 6.138e-14,
+    "mdot_meas": 3.134269,
+    "mdot_analytic": 3.169193,
+    "mdot_rel_err": 0.011020,
+    "thrust_meas": 3315.115363,
+    "thrust_analytic": 3308.790932,
+    "thrust_rel_err": 0.001911,
+    "n_covered": 36,
+    "n_fresh": 24,
+    "pass": true
+  },
+  "conservative_redist": {
+    "max_closure_err": 5.405e-14,
+    "rel_err_rho": 7.523e-15,
+    "rel_err_px": 2.972e-17,
+    "rel_err_py": 1.605e-16,
+    "rel_err_e": 5.405e-14,
+    "mdot_meas": 3.103084,
+    "mdot_analytic": 3.169193,
+    "mdot_rel_err": 0.020860,
+    "thrust_meas": 3319.859734,
+    "thrust_analytic": 3308.790932,
+    "thrust_rel_err": 0.003345,
+    "n_covered": 36,
+    "n_fresh": 24,
+    "pass": true
+  },
+  "wall_secs": 0.63,
+  "verdict": "PASS"
+}

@@ -1,0 +1,17 @@
+{
+  "gate": "demo_descending_jet",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64-macos",
+  "nx": 200,
+  "ny": 150,
+  "steps": 15390,
+  "sim_time": 3.200121e-2,
+  "tripped": false,
+  "min_rho": 1.067718e-2,
+  "min_p": 2.273331e3,
+  "closure_max": 3.685e-12,
+  "n_covered": 1916,
+  "n_fresh": 1920,
+  "wall_secs": 334.12,
+  "verdict": "PASS"
+}
