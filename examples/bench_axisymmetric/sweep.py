@@ -96,19 +96,35 @@ def main():
            f"{'beta_num':>9} {'beta_ref':>9} {'d_beta':>8} {'L1_sm':>10} "
            f"{'order':>6}  verdict")
     print(hdr)
-    n_pass = n_fail = n_held = 0
+    n_pass = n_fail = n_held = n_not_run = 0
+    p1_pass = p2_pass = 0
+    p1_worst_abs_ep = 0.0
+    p3_total_cols = p3_fail_cols = 0
+    BAND_P = 0.02
+    BAND_BETA_DEG = 0.5
+    BAND_P3_ORDER = 0.8
     for m in MACHS:
         for t in THETAS:
             prev = None
+            last_order = None
             for nr in sorted(a.nr):
                 c = cases.get((m, t, nr))
                 if c is None:
+                    n_not_run += 1
                     continue
-                order = ""
-                if prev is not None and prev > 0 and c["l1_smooth"] > 0:
-                    order = f"{math.log2(prev / c['l1_smooth']):6.2f}"
-                prev = c["l1_smooth"]
                 v = c["verdict"]
+                order = ""
+                if not v.startswith("WITHHELD"):
+                    if prev is not None and prev > 0 and c["l1_smooth"] > 0:
+                        ord_val = math.log2(prev / c["l1_smooth"])
+                        order = f"{ord_val:6.2f}"
+                        last_order = ord_val
+                    prev = c["l1_smooth"]
+                    p1_worst_abs_ep = max(p1_worst_abs_ep, abs(c["e_p"]))
+                    if abs(c["e_p"]) <= c["band_p"]:
+                        p1_pass += 1
+                    if abs(c["beta_num_deg"] - c["beta_ref_deg"]) <= c["band_beta_deg"]:
+                        p2_pass += 1
                 n_pass += v == "PASS"
                 n_fail += v.startswith("FAIL")
                 n_held += v.startswith("WITHHELD")
@@ -117,9 +133,61 @@ def main():
                       f"{c['beta_ref_deg']:>9.4f} "
                       f"{c['beta_num_deg'] - c['beta_ref_deg']:>+8.4f} "
                       f"{c['l1_smooth']:>10.3e} {order:>6}  {v}")
-    print(f"# gate 2: {n_pass} PASS, {n_fail} FAIL, {n_held} WITHHELD")
+            if last_order is not None:
+                p3_total_cols += 1
+                if last_order < BAND_P3_ORDER:
+                    p3_fail_cols += 1
+    n_completed = n_pass + n_fail
+    n_held_total = n_held + n_not_run
+    print(f"# gate 2: {n_pass} PASS, {n_fail} FAIL, {n_held_total} WITHHELD "
+          f"({n_held} wall_clock, {n_not_run} not run)")
     print("# gate 3 (r-z vs 3-D jet Mach-disk cross-check): WITHHELD - not run, "
           "see README")
+
+    # Emit machine-readable summary for tools/registry.py (derived solely from
+    # the committed JSONs above).
+    nohoop = {}
+    for tag in ("nohoop_m2_t20_n40", "nohoop_m2_t20_n160",
+                "nohoop_m4_t20_n40", "nohoop_m8_t30_n40"):
+        np_path = os.path.join(OUT, tag + ".json")
+        if os.path.exists(np_path):
+            with open(np_path) as f:
+                nohoop[tag] = json.load(f)
+    m2_t10_n40 = cases.get((2, 10, 40), {})
+    m2_t10_n80 = cases.get((2, 10, 80), {})
+    m2_t10_n160 = cases.get((2, 10, 160), {})
+    summary = {
+        "gate": "axisym_cone_summary",
+        "band_p": BAND_P,
+        "band_beta_deg": BAND_BETA_DEG,
+        "band_p3_order": BAND_P3_ORDER,
+        "total_matrix": len(MACHS) * len(THETAS) * len(a.nr),
+        "completed": n_completed,
+        "pass_count": n_pass,
+        "fail_count": n_fail,
+        "withheld_wall_clock": n_held,
+        "withheld_not_run": n_not_run,
+        "withheld_total": n_held_total,
+        "p1_pass": p1_pass,
+        "p1_worst_abs_ep": p1_worst_abs_ep,
+        "p2_pass": p2_pass,
+        "p3_total_cols": p3_total_cols,
+        "p3_fail_cols": p3_fail_cols,
+        "m2_t10_n40_dbeta": (m2_t10_n40["beta_num_deg"] - m2_t10_n40["beta_ref_deg"])
+        if m2_t10_n40 else None,
+        "m2_t10_n80_dbeta": (m2_t10_n80["beta_num_deg"] - m2_t10_n80["beta_ref_deg"])
+        if m2_t10_n80 else None,
+        "m2_t10_n160_dbeta": (m2_t10_n160["beta_num_deg"] - m2_t10_n160["beta_ref_deg"])
+        if m2_t10_n160 else None,
+        "m2_t10_n40_spread": m2_t10_n40.get("beta_spread_deg"),
+        "m2_t10_n160_spread": m2_t10_n160.get("beta_spread_deg"),
+        "nohoop_m2_t20_n160_psurf": nohoop.get("nohoop_m2_t20_n160", {}).get("p_surf_num"),
+        "nohoop_m4_t20_n40_psurf": nohoop.get("nohoop_m4_t20_n40", {}).get("p_surf_num"),
+        "nohoop_m8_t30_n40_psurf": nohoop.get("nohoop_m8_t30_n40", {}).get("p_surf_num"),
+    }
+    with open(os.path.join(OUT, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+        f.write("\n")
 
     # ── plot ────────────────────────────────────────────────────────────────
     try:

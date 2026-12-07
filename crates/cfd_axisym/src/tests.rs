@@ -21,6 +21,7 @@ fn cfg(nx: usize, ny: usize) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 1.0, 1.0],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }

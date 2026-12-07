@@ -227,6 +227,7 @@ fn main() {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [l_axial, h_outer, d],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };

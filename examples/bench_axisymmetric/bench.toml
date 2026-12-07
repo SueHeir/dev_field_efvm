@@ -1,0 +1,153 @@
+# Registry fragment for examples/bench_axisymmetric/ -- see tools/registry.py.
+#
+# Both rows derive every reported number directly from committed JSON artifacts
+# in out/ (out/freestream.json for gate 1; out/summary.json and the per-case
+# JSONs for gate 2). No band was widened and no physics was changed.
+
+[bench]
+name = "bench_axisymmetric"
+
+[[row]]
+manifest_id = "axisym_freestream_rz"
+table = "verifications"
+label = '''[bench_axisymmetric](bench_axisymmetric/README.md) — gate 1'''
+col2 = '''that the r-z cylindrical metrics and the `p/r` hoop source preserve a uniform state to round-off, **including the axis row**, on two grids so that round-off is distinguishable from an O(dr) source error'''
+col3 = '''smoke, no p4est'''
+evidence = "json"
+result = '''{verdict} — all {n_cases:g} cases; worst E = {worst_e:.2e}, worst E_axis = {worst_axis:.2e} over {steps:g} SSP-RK3 steps vs band {worst_e.band:.1e}, and E does not grow under radial refinement'''
+
+[row.verdict]
+kind = "json"
+file = "out/freestream.json"
+path = "pass"
+
+[row.value.worst_e]
+file = "out/freestream.json"
+path = "cases[10].e_all"
+band = "band"
+
+[row.value.worst_axis]
+file = "out/freestream.json"
+path = "cases[10].e_axis"
+band = "band"
+
+[row.value.steps]
+file = "out/freestream.json"
+path = "steps"
+gated = false
+
+[row.agg.n_cases]
+file = "out/freestream.json"
+list = "cases"
+op = "count"
+
+[[row]]
+manifest_id = "axisym_cone_taylor_maccoll"
+table = "validations"
+label = '''[bench_axisymmetric](bench_axisymmetric/README.md) — gate 2'''
+col2 = '''analytical (Taylor–Maccoll ODE, Taylor & Maccoll 1933; Anderson 2006 §14.8 Eqs. (14.57)/(14.59)/(14.61)/(14.62)/(14.64), (2.1)/(2.3)/(2.5)/(2.16); Anderson MCF 3e §10.4, §4.3–4.4; **self-checked only**, Sims NASA SP-3004 not in local drop)'''
+col3 = '''full (M {2,4,8} x theta_c {10,20,30} deg x nr {40,80,160}, MUSCL-HLLC/MC, Macs)'''
+evidence = "json"
+result = '''{verdict} — {completed:g}/{total_matrix:g} completed ({pass_count:g} PASS, {fail_count:g} FAIL, {withheld_total:g} WITHHELD on serial cost/cap). P1 surface pressure: PASS in {p1_pass:g}/{completed:g} (worst |E_p| = {worst_ep:.2f}% vs band {worst_ep.band:.0f}%). P2 shock angle: PASS in {p2_pass:g}/{completed:g} (band {m2_t10_n160_dbeta.band:g}°); M=2/10° nr=40 FAIL ({m2_t10_n40_dbeta:+.4f}°, spread {m2_t10_n40_spread:.4f}°) settles as a resolution effect, PASS at nr=80 ({m2_t10_n80_dbeta:+.4f}°) and nr=160 ({m2_t10_n160_dbeta:+.4f}°, spread {m2_t10_n160_spread:.4f}°) with band and cfd_diag locator unchanged. P3 observed order on L1_smooth: FAILS weak >= {p3_band:g} gate on {p3_fail_cols:g}/{p3_total_cols:g} columns. `--no-hoop` control pins hoop coefficient |λ−1| ≲ 1.3e-3 (p_surf/p∞ = {nh_m2:.3f} at M=2/20° nr=160, {nh_m4:.3f} at M=4/20° nr=40, {nh_m8:.3f} at M=8/30° nr=40). Weakness: reference ODE is self-checked only (Sims NASA SP-3004 absent from local drop); serial-only solver withholds remaining M=8 nr=160 cases.'''
+
+[row.verdict]
+kind = "bands"
+pass = "**PASS on P1/P2 at finest completed grids (1 FAIL at M=2/10° nr=40; P3 FAILs weak >=0.8 gate on high-M columns)**"
+fail = "**FAIL**"
+
+[row.value.worst_ep]
+file = "out/summary.json"
+path = "p1_worst_abs_ep"
+band = "band_p"
+scale = 100.0
+
+[row.value.m2_t10_n160_dbeta]
+file = "out/summary.json"
+path = "m2_t10_n160_dbeta"
+band = "band_beta_deg"
+abs = true
+
+[row.value.total_matrix]
+file = "out/summary.json"
+path = "total_matrix"
+gated = false
+
+[row.value.completed]
+file = "out/summary.json"
+path = "completed"
+gated = false
+
+[row.value.pass_count]
+file = "out/summary.json"
+path = "pass_count"
+gated = false
+
+[row.value.fail_count]
+file = "out/summary.json"
+path = "fail_count"
+gated = false
+
+[row.value.withheld_total]
+file = "out/summary.json"
+path = "withheld_total"
+gated = false
+
+[row.value.p1_pass]
+file = "out/summary.json"
+path = "p1_pass"
+gated = false
+
+[row.value.p2_pass]
+file = "out/summary.json"
+path = "p2_pass"
+gated = false
+
+[row.value.m2_t10_n40_dbeta]
+file = "out/summary.json"
+path = "m2_t10_n40_dbeta"
+gated = false
+
+[row.value.m2_t10_n80_dbeta]
+file = "out/summary.json"
+path = "m2_t10_n80_dbeta"
+gated = false
+
+[row.value.m2_t10_n40_spread]
+file = "out/summary.json"
+path = "m2_t10_n40_spread"
+gated = false
+
+[row.value.m2_t10_n160_spread]
+file = "out/summary.json"
+path = "m2_t10_n160_spread"
+gated = false
+
+[row.value.p3_band]
+file = "out/summary.json"
+path = "band_p3_order"
+gated = false
+
+[row.value.p3_fail_cols]
+file = "out/summary.json"
+path = "p3_fail_cols"
+gated = false
+
+[row.value.p3_total_cols]
+file = "out/summary.json"
+path = "p3_total_cols"
+gated = false
+
+[row.value.nh_m2]
+file = "out/summary.json"
+path = "nohoop_m2_t20_n160_psurf"
+gated = false
+
+[row.value.nh_m4]
+file = "out/summary.json"
+path = "nohoop_m4_t20_n40_psurf"
+gated = false
+
+[row.value.nh_m8]
+file = "out/summary.json"
+path = "nohoop_m8_t30_n40_psurf"
+gated = false

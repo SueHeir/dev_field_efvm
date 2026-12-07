@@ -137,6 +137,7 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
         ng: 2,
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, 0.5, 1.0 / c.nz_cells as f64],
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     };
