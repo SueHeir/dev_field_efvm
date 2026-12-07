@@ -495,3 +495,10 @@ path = "examples/bench_turbulence_sst/main.rs"
 [[bin]]
 name = "bench_moving_ibm_nozzle"
 path = "examples/bench_moving_ibm_nozzle/main.rs"
+
+# Axisymmetric (r-z) sonic underexpanded jet impinging normally onto an immersed
+# flat plate (cfd_ibm::Plane) against Donaldson & Snedeker (1971) and Lamont &
+# Hunt (1980).
+[[bin]]
+name = "bench_impinging_jet"
+path = "examples/bench_impinging_jet/main.rs"

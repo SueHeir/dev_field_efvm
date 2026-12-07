@@ -1,0 +1,680 @@
+{
+  "lamont_hunt_1980_fig8": {
+    "source": "Lamont & Hunt (1980), JFM 100(3), Fig. 8, p. 484",
+    "digitisation_error_z_tp_over_z_tm": 0.0078,
+    "digitisation_error_z_ts_over_z_tm": 0.0039,
+    "axis_fit_max_resid": {
+      "x": 0.00263,
+      "y": 0.0013
+    },
+    "points": [
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 0.3,
+        "z_ts_over_z_tm": 0.2002,
+        "standoff_over_z_tm": 0.0998,
+        "px_x": 378.2,
+        "px_y": 696.3
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 0.4,
+        "z_ts_over_z_tm": 0.3357,
+        "standoff_over_z_tm": 0.0643,
+        "px_x": 417.0,
+        "px_y": 592.8
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 0.5,
+        "z_ts_over_z_tm": 0.4468,
+        "standoff_over_z_tm": 0.0532,
+        "px_x": 455.8,
+        "px_y": 508.0
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 0.6,
+        "z_ts_over_z_tm": 0.5096,
+        "standoff_over_z_tm": 0.0904,
+        "px_x": 494.7,
+        "px_y": 460.1
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 0.7,
+        "z_ts_over_z_tm": 0.5885,
+        "standoff_over_z_tm": 0.1115,
+        "px_x": 533.5,
+        "px_y": 399.8
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 0.8,
+        "z_ts_over_z_tm": 0.6197,
+        "standoff_over_z_tm": 0.1803,
+        "px_x": 572.3,
+        "px_y": 376.0
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 1.0,
+        "z_ts_over_z_tm": 0.7071,
+        "standoff_over_z_tm": 0.2929,
+        "px_x": 650.0,
+        "px_y": 309.3
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 1.2,
+        "z_ts_over_z_tm": 0.7746,
+        "standoff_over_z_tm": 0.4254,
+        "px_x": 727.7,
+        "px_y": 257.8
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 1.4,
+        "z_ts_over_z_tm": 0.8251,
+        "standoff_over_z_tm": 0.5749,
+        "px_x": 805.3,
+        "px_y": 219.2
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 1.6,
+        "z_ts_over_z_tm": 0.8682,
+        "standoff_over_z_tm": 0.7318,
+        "px_x": 883.0,
+        "px_y": 186.3
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 1.8,
+        "z_ts_over_z_tm": 0.9039,
+        "standoff_over_z_tm": 0.8961,
+        "px_x": 960.6,
+        "px_y": 159.1
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 2.0,
+        "z_ts_over_z_tm": 0.9304,
+        "standoff_over_z_tm": 1.0696,
+        "px_x": 1038.3,
+        "px_y": 138.9
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 2.2,
+        "z_ts_over_z_tm": 0.9501,
+        "standoff_over_z_tm": 1.2499,
+        "px_x": 1115.9,
+        "px_y": 123.8
+      },
+      {
+        "series": "Semiletenko_Uskov_1972_curve",
+        "z_tp_over_z_tm": 2.4,
+        "z_ts_over_z_tm": 0.9582,
+        "standoff_over_z_tm": 1.4418,
+        "px_x": 1193.6,
+        "px_y": 117.6
+      },
+      {
+        "series": "Snedeker_Donaldson_1965_sonic",
+        "z_tp_over_z_tm": 1.1913,
+        "z_ts_over_z_tm": 0.6766,
+        "standoff_over_z_tm": 0.5146,
+        "px_x": 724.3,
+        "px_y": 332.6
+      },
+      {
+        "series": "Snedeker_Donaldson_1965_sonic",
+        "z_tp_over_z_tm": 1.5755,
+        "z_ts_over_z_tm": 0.7972,
+        "standoff_over_z_tm": 0.7784,
+        "px_x": 873.5,
+        "px_y": 240.6
+      },
+      {
+        "series": "Snedeker_Donaldson_1965_sonic",
+        "z_tp_over_z_tm": 2.3739,
+        "z_ts_over_z_tm": 0.919,
+        "standoff_over_z_tm": 1.4549,
+        "px_x": 1183.5,
+        "px_y": 147.6
+      },
+      {
+        "series": "Gummer_Hunt_1971_sonic",
+        "z_tp_over_z_tm": 0.2657,
+        "z_ts_over_z_tm": 0.0923,
+        "standoff_over_z_tm": 0.1734,
+        "px_x": 364.9,
+        "px_y": 778.6
+      },
+      {
+        "series": "Gummer_Hunt_1971_sonic",
+        "z_tp_over_z_tm": 0.5256,
+        "z_ts_over_z_tm": 0.4587,
+        "standoff_over_z_tm": 0.0669,
+        "px_x": 465.8,
+        "px_y": 498.9
+      },
+      {
+        "series": "Gummer_Hunt_1971_sonic",
+        "z_tp_over_z_tm": 1.2133,
+        "z_ts_over_z_tm": 0.666,
+        "standoff_over_z_tm": 0.5473,
+        "px_x": 732.8,
+        "px_y": 340.7
+      }
+    ]
+  },
+  "donaldson_snedeker_1971_fig15": {
+    "source": "Donaldson & Snedeker (1971), JFM 45(2), Fig. 15, p. 300",
+    "digitisation_error_z_over_d": 0.0718,
+    "digitisation_error_p_stag_over_p0": 0.0034,
+    "axis_fit_max_resid": {
+      "z_over_d": 0.02475,
+      "p_stag_over_p0": 0.00104
+    },
+    "points": [
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 1.96,
+        "p_stag_over_p0": 0.9125,
+        "px_x": 213.5,
+        "px_y": 188.0
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 2.5,
+        "p_stag_over_p0": 0.9607,
+        "px_x": 242.2,
+        "px_y": 136.6
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 3.0,
+        "p_stag_over_p0": 0.9377,
+        "px_x": 268.7,
+        "px_y": 161.1
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 4.0,
+        "p_stag_over_p0": 0.9437,
+        "px_x": 321.8,
+        "px_y": 154.7
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 5.0,
+        "p_stag_over_p0": 0.935,
+        "px_x": 374.9,
+        "px_y": 164.0
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 6.0,
+        "p_stag_over_p0": 0.9125,
+        "px_x": 428.0,
+        "px_y": 188.0
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 7.32,
+        "p_stag_over_p0": 0.8545,
+        "px_x": 498.0,
+        "px_y": 250.0
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 8.0,
+        "p_stag_over_p0": 0.8083,
+        "px_x": 534.1,
+        "px_y": 299.4
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 9.0,
+        "p_stag_over_p0": 0.7412,
+        "px_x": 587.2,
+        "px_y": 371.1
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 10.0,
+        "p_stag_over_p0": 0.6951,
+        "px_x": 640.3,
+        "px_y": 420.2
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 12.0,
+        "p_stag_over_p0": 0.5807,
+        "px_x": 746.5,
+        "px_y": 542.5
+      },
+      {
+        "pr_exit": 1.42,
+        "pa_over_p0": 0.372,
+        "z_over_d": 15.0,
+        "p_stag_over_p0": 0.4864,
+        "px_x": 905.7,
+        "px_y": 643.3
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 1.5,
+        "p_stag_over_p0": 0.4405,
+        "px_x": 189.1,
+        "px_y": 692.3
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 1.96,
+        "p_stag_over_p0": 0.3421,
+        "px_x": 213.5,
+        "px_y": 797.5
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 2.5,
+        "p_stag_over_p0": 0.2924,
+        "px_x": 242.2,
+        "px_y": 850.5
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 3.0,
+        "p_stag_over_p0": 0.2626,
+        "px_x": 268.7,
+        "px_y": 882.4
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 3.5,
+        "p_stag_over_p0": 0.2493,
+        "px_x": 295.3,
+        "px_y": 896.5
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 4.0,
+        "p_stag_over_p0": 0.2218,
+        "px_x": 321.8,
+        "px_y": 925.9
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 5.0,
+        "p_stag_over_p0": 0.2613,
+        "px_x": 374.9,
+        "px_y": 883.8
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 5.32,
+        "p_stag_over_p0": 0.2754,
+        "px_x": 391.9,
+        "px_y": 868.7
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 6.0,
+        "p_stag_over_p0": 0.3334,
+        "px_x": 428.0,
+        "px_y": 806.7
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 7.32,
+        "p_stag_over_p0": 0.4117,
+        "px_x": 498.0,
+        "px_y": 723.1
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 8.0,
+        "p_stag_over_p0": 0.4484,
+        "px_x": 534.1,
+        "px_y": 683.9
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 10.0,
+        "p_stag_over_p0": 0.4988,
+        "px_x": 640.3,
+        "px_y": 630.0
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 12.0,
+        "p_stag_over_p0": 0.4805,
+        "px_x": 746.5,
+        "px_y": 649.6
+      },
+      {
+        "pr_exit": 3.57,
+        "pa_over_p0": 0.148,
+        "z_over_d": 15.0,
+        "p_stag_over_p0": 0.4516,
+        "px_x": 905.7,
+        "px_y": 680.4
+      }
+    ]
+  },
+  "donaldson_snedeker_1971_fig14a": {
+    "source": "Donaldson & Snedeker (1971), JFM 45(2), Fig. 14(a), p. 299 (p_1/p_inf = 1.42, r_w/d_N = 9.2172)",
+    "digitisation_error_r_over_d": 0.0857,
+    "digitisation_error_p_norm_gauge": 0.0088,
+    "axis_fit_max_resid": {
+      "r_over_rw": 0.0055,
+      "p_norm_gauge": 0.005
+    },
+    "points": [
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.0,
+        "r_over_d": 0.0,
+        "p_norm_gauge": 1.0,
+        "px_x": 147.4,
+        "px_y": 76.5
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.0323,
+        "r_over_d": 0.2973,
+        "p_norm_gauge": 0.9,
+        "px_x": 176.0,
+        "px_y": 155.0
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.0436,
+        "r_over_d": 0.4022,
+        "p_norm_gauge": 0.8,
+        "px_x": 185.0,
+        "px_y": 233.0
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.055,
+        "r_over_d": 0.5071,
+        "p_norm_gauge": 0.6,
+        "px_x": 194.0,
+        "px_y": 389.0
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.0601,
+        "r_over_d": 0.5537,
+        "p_norm_gauge": 0.4,
+        "px_x": 198.0,
+        "px_y": 545.0
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.0753,
+        "r_over_d": 0.6936,
+        "p_norm_gauge": 0.2,
+        "px_x": 210.0,
+        "px_y": 701.0
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.079,
+        "r_over_d": 0.7286,
+        "p_norm_gauge": 0.1,
+        "px_x": 213.0,
+        "px_y": 779.0
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.1,
+        "r_over_d": 0.9217,
+        "p_norm_gauge": 0.0235,
+        "px_x": 229.6,
+        "px_y": 838.6
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.13,
+        "r_over_d": 1.1982,
+        "p_norm_gauge": 0.0337,
+        "px_x": 253.3,
+        "px_y": 830.7
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.16,
+        "r_over_d": 1.4748,
+        "p_norm_gauge": 0.0378,
+        "px_x": 277.0,
+        "px_y": 827.5
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.2,
+        "r_over_d": 1.8434,
+        "p_norm_gauge": 0.0199,
+        "px_x": 308.6,
+        "px_y": 841.5
+      },
+      {
+        "z_over_d": 1.96,
+        "r_over_rw": 0.25,
+        "r_over_d": 2.3043,
+        "p_norm_gauge": 0.0105,
+        "px_x": 348.2,
+        "px_y": 848.8
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.0,
+        "r_over_d": 0.0,
+        "p_norm_gauge": 1.0,
+        "px_x": 147.4,
+        "px_y": 76.5
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.0082,
+        "r_over_d": 0.0758,
+        "p_norm_gauge": 0.8,
+        "px_x": 157.0,
+        "px_y": 233.0
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.0285,
+        "r_over_d": 0.2623,
+        "p_norm_gauge": 0.6,
+        "px_x": 173.0,
+        "px_y": 389.0
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.0575,
+        "r_over_d": 0.5304,
+        "p_norm_gauge": 0.4,
+        "px_x": 196.0,
+        "px_y": 545.0
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.1031,
+        "r_over_d": 0.9501,
+        "p_norm_gauge": 0.2,
+        "px_x": 232.0,
+        "px_y": 701.0
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.1296,
+        "r_over_d": 1.1949,
+        "p_norm_gauge": 0.1,
+        "px_x": 253.0,
+        "px_y": 779.0
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.18,
+        "r_over_d": 1.6591,
+        "p_norm_gauge": 0.0351,
+        "px_x": 292.8,
+        "px_y": 829.6
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.25,
+        "r_over_d": 2.3043,
+        "p_norm_gauge": 0.0104,
+        "px_x": 348.2,
+        "px_y": 848.8
+      },
+      {
+        "z_over_d": 7.32,
+        "r_over_rw": 0.35,
+        "r_over_d": 3.226,
+        "p_norm_gauge": 0.0016,
+        "px_x": 427.2,
+        "px_y": 855.7
+      }
+    ]
+  },
+  "donaldson_snedeker_1971_fig13": {
+    "source": "Donaldson & Snedeker (1971), JFM 45(2), Fig. 13, p. 298 (p_1/p_inf = 3.57, z/d_N = 7.32)",
+    "digitisation_error_r_over_d": 0.0069,
+    "digitisation_error_p_over_p_stag": 0.0063,
+    "axis_fit_max_resid": {
+      "r_over_rn": 0.00671,
+      "p_over_p_stag": 0.00273
+    },
+    "points": [
+      {
+        "r_over_rn": 0.0,
+        "r_over_d": 0.0,
+        "p_over_p_stag": 1.0013,
+        "px_x": 168.3,
+        "px_y": 302.9
+      },
+      {
+        "r_over_rn": 0.4,
+        "r_over_d": 0.2,
+        "p_over_p_stag": 1.0008,
+        "px_x": 281.3,
+        "px_y": 303.2
+      },
+      {
+        "r_over_rn": 0.8,
+        "r_over_d": 0.4,
+        "p_over_p_stag": 1.0337,
+        "px_x": 394.3,
+        "px_y": 284.6
+      },
+      {
+        "r_over_rn": 1.0,
+        "r_over_d": 0.5,
+        "p_over_p_stag": 1.0562,
+        "px_x": 450.8,
+        "px_y": 271.9
+      },
+      {
+        "r_over_rn": 1.2,
+        "r_over_d": 0.6,
+        "p_over_p_stag": 1.0663,
+        "px_x": 507.3,
+        "px_y": 266.2
+      },
+      {
+        "r_over_rn": 1.4,
+        "r_over_d": 0.7,
+        "p_over_p_stag": 1.0435,
+        "px_x": 563.8,
+        "px_y": 279.1
+      },
+      {
+        "r_over_rn": 1.6,
+        "r_over_d": 0.8,
+        "p_over_p_stag": 0.9496,
+        "px_x": 620.3,
+        "px_y": 332.1
+      },
+      {
+        "r_over_rn": 1.8,
+        "r_over_d": 0.9,
+        "p_over_p_stag": 0.8061,
+        "px_x": 676.8,
+        "px_y": 413.2
+      },
+      {
+        "r_over_rn": 2.0,
+        "r_over_d": 1.0,
+        "p_over_p_stag": 0.6646,
+        "px_x": 733.3,
+        "px_y": 493.1
+      },
+      {
+        "r_over_rn": 2.2,
+        "r_over_d": 1.1,
+        "p_over_p_stag": 0.5311,
+        "px_x": 789.8,
+        "px_y": 568.5
+      },
+      {
+        "r_over_rn": 2.4,
+        "r_over_d": 1.2,
+        "p_over_p_stag": 0.4382,
+        "px_x": 846.3,
+        "px_y": 621.0
+      },
+      {
+        "r_over_rn": 2.6,
+        "r_over_d": 1.3,
+        "p_over_p_stag": 0.3758,
+        "px_x": 902.8,
+        "px_y": 656.2
+      },
+      {
+        "r_over_rn": 2.8,
+        "r_over_d": 1.4,
+        "p_over_p_stag": 0.3491,
+        "px_x": 959.3,
+        "px_y": 671.3
+      },
+      {
+        "r_over_rn": 3.0,
+        "r_over_d": 1.5,
+        "p_over_p_stag": 0.3537,
+        "px_x": 1015.8,
+        "px_y": 668.7
+      }
+    ]
+  }
+}
