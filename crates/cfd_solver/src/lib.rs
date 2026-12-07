@@ -14,7 +14,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use cfd_eos::{
-    thermal_conductivity_cp, Eos, EosResource, IdealGas, Prandtl, ThermallyPerfectGas, Viscosity,
+    thermal_conductivity_cp, Eos, EosResource, IdealGas, Prandtl, ThermallyPerfectGas,
+    TransportModel, Viscosity,
 };
 use cfd_riemann::{FluxScheme, RiemannFlux};
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
@@ -64,6 +65,9 @@ pub use axisym_viscous::{
     AxisymCellContribution, AxisymCellSample, AxisymFaceFlux, AxisymViscousPlugin,
     AxisymViscousWorkspace,
 };
+
+pub mod viscous_soa;
+pub use viscous_soa::{assemble_viscous_soa, assemble_viscous_soa_eos, ViscousScratch};
 
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
@@ -954,28 +958,62 @@ pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
 /// RHS — the stress divergence `∇·τ`, the shear work `∇·(τ·u)` and the Fourier
 /// conduction `−∇·q`, all as one conservative face-flux difference.
 ///
-/// Thin `Res<_>` wrapper over [`assemble_viscous`]; see that function and the
-/// module notes above it for the discretisation. Wide directional stencil ⇒
-/// bounded to [`StructuredMesh`]; reaches into ghost layers with `idx_raw`, so
-/// there is no `i==0` special-casing. Transport is the registered [`Viscosity`]
-/// plus ideal-gas conduction at the registered [`Prandtl`] (air's 0.72 when that
-/// resource is absent, which is what this term used unconditionally before
-/// 2026-12-05).
+/// Uses the allocation-free SoA [`assemble_viscous_soa`] path with
+/// [`ViscousScratch`] when registered (registered automatically by
+/// [`SolverPlugin`] when `SolverConfig::viscous` is `true`). Transport is taken
+/// from `Res<TransportModel>` when registered, otherwise constructed from the
+/// registered [`Viscosity`] plus [`Prandtl`] (air's 0.72 when absent).
+#[allow(clippy::too_many_arguments)]
 pub fn viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
+    gas: Option<Res<IdealGas>>,
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
+    scratch: Option<ResMut<ViscousScratch>>,
 ) {
-    let eos: &dyn Eos = &*eos.0;
-    let visc = *visc;
-    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let model = match transport.as_deref() {
+        Some(t) => *t,
+        None => {
+            let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+            TransportModel::from_resources(*visc, pr)
+        }
+    };
     let st = solid_thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    assemble_viscous_pr_thermal(&*mesh, &mut state, mask.as_deref(), eos, &visc, pr, st);
+    let mut local_scratch;
+    let sc: &mut ViscousScratch = match scratch {
+        Some(mut s) => {
+            // Execute with the registered resource directly.
+            if let Some(gas) = gas.as_deref() {
+                assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, &mut s);
+            } else {
+                assemble_viscous_soa_eos(
+                    &*mesh,
+                    &mut state,
+                    mask.as_deref(),
+                    &*eos.0,
+                    model,
+                    st,
+                    &mut s,
+                );
+            }
+            return;
+        }
+        None => {
+            local_scratch = ViscousScratch::default();
+            &mut local_scratch
+        }
+    };
+    if let Some(gas) = gas.as_deref() {
+        assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, sc);
+    } else {
+        assemble_viscous_soa_eos(&*mesh, &mut state, mask.as_deref(), &*eos.0, model, st, sc);
+    }
 }
 
 /// The **one** inviscid signal-speed estimate used by *both* CFL paths.
@@ -1281,6 +1319,7 @@ pub fn cfl_generic_system<M: FvMesh>(
     comm: Res<CommResource>,
     visc: Option<Res<Viscosity>>,
     prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1292,12 +1331,18 @@ pub fn cfl_generic_system<M: FvMesh>(
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
-    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
-    let visc = if config.viscous {
-        Some(*visc.as_deref().expect(
-            "SolverConfig::viscous = true needs Res<Viscosity> for the diffusive CFL limit \
-             (add IdealGasPlugin or ThermallyPerfectGasPlugin)",
-        ))
+    let pr_fallback = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let model = if config.viscous {
+        Some(match transport.as_deref() {
+            Some(t) => *t,
+            None => {
+                let v = *visc.as_deref().expect(
+                    "SolverConfig::viscous = true needs Res<Viscosity> or Res<TransportModel> \
+                     for the diffusive CFL limit (add IdealGasPlugin or ThermallyPerfectGasPlugin)",
+                );
+                TransportModel::from_resources(v, pr_fallback)
+            }
+        })
     } else {
         None
     };
@@ -1312,13 +1357,13 @@ pub fn cfl_generic_system<M: FvMesh>(
             continue;
         }
         let mut lambda = inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc);
-        if let Some(visc) = visc {
+        if let Some(model) = model {
             // Same `diffusive_lambda`, same `h_i` the inviscid term used — so a
             // forest run and a structured run take the same viscous step on the
             // same geometry, exactly as they already did for the inviscid one.
             let t = eos.cons_to_prim(u).t;
-            let mu = visc.mu(t);
-            lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), pr, *hc);
+            let mu = model.mu(t);
+            lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, *hc);
         }
         lambda_max = lambda_max.max(lambda);
     }
@@ -1364,6 +1409,7 @@ pub fn cfl_system<M: StructuredMesh>(
     comm: Res<CommResource>,
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1376,7 +1422,11 @@ pub fn cfl_system<M: StructuredMesh>(
 
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
-    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let pr_fallback = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let model = match transport.as_deref() {
+        Some(t) => *t,
+        None => TransportModel::from_resources(*visc, pr_fallback),
+    };
     let [ni, nj, nk] = mesh.dims();
     let mut lambda_max = 0.0f64;
     for i in 0..ni {
@@ -1397,8 +1447,8 @@ pub fn cfl_system<M: StructuredMesh>(
                     // See `diffusive_lambda` for the derivation and its
                     // primary-source equation numbers.
                     let t = eos.cons_to_prim(u).t;
-                    let mu = visc.mu(t);
-                    lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), pr, [dx, dy, dz]);
+                    let mu = model.mu(t);
+                    lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, [dx, dy, dz]);
                 }
                 lambda_max = lambda_max.max(lambda);
             }
@@ -1775,6 +1825,7 @@ impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
         // The inviscid flux system is registered by the flux plugin (`FluxPlugin`
         // or `FastFluxPlugin`); SolverPlugin only requires `riemann_flux`.
         if self.config.viscous {
+            app.add_resource(ViscousScratch::default());
             app.add_update_system(viscous_system::<M>, MeshScheduleSet::Flux);
         }
         app.add_update_system(update_system, MeshScheduleSet::Update);

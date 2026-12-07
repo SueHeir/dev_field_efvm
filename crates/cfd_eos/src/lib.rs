@@ -19,6 +19,8 @@ pub use thermally_perfect::{
     normal_shock_thermally_perfect, ExactRiemannTp, Nasa9Interval, NormalShockTp, RiemannStateTp,
     ThermallyPerfectGas, R_UNIVERSAL_NASA,
 };
+pub mod transport;
+pub use transport::{SutherlandParams, TransportModel, ViscosityLaw};
 
 /// The active equation of state as a GRASS resource (`Res<EosResource>`). Lives
 /// here, with the EOS, so both the solver and the boundary conditions can read it
@@ -72,6 +74,12 @@ impl IdealGas {
             gamma: 1.4,
             r_gas: 287.058,
         }
+    }
+
+    /// Constant specific heat at constant pressure `cp = gamma * R / (gamma - 1)` [J/(kg·K)].
+    #[inline]
+    pub fn cp_const(&self) -> f64 {
+        self.gamma * self.r_gas / (self.gamma - 1.0)
     }
 }
 

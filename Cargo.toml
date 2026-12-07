@@ -425,3 +425,10 @@ path = "examples/bench_curved_ibm_heatflux/main.rs"
 [[bin]]
 name = "bench_surface_loads_ranks"
 path = "examples/bench_surface_loads_ranks/main.rs"
+# bench_sutherland_couette: variable-property Sutherland viscosity mu(T) and
+# thermal conductivity k(T) = mu(T) * cp / Pr verification (1-D nonlinear
+# conduction + high-speed heated compressible Couette flow against exact
+# Crocco-Busemann + Sutherland quadrature, plus constant-mu negative control).
+[[bin]]
+name = "bench_sutherland_couette"
+path = "examples/bench_sutherland_couette/main.rs"
