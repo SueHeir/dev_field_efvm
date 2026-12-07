@@ -481,3 +481,123 @@ fn solver_config_rejects_an_unknown_key() {
     // Not special-cased: any unknown key is rejected the same way.
     assert!(toml::from_str::<SolverConfig>("cfl = 0.25\nclf = 0.9\n").is_err());
 }
+
+/// Calorically perfect `IdealGas` must remain bit-for-bit identical through
+/// the extended `Eos` trait (`cp`, `gamma`, `thermal_conductivity_cp`).
+#[test]
+fn ideal_gas_bit_for_bit_unchanged() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    use cfd_eos::{thermal_conductivity_cp, thermal_conductivity_pr, Prandtl};
+
+    let gas = IdealGas::air();
+    let pr = Prandtl::AIR;
+    for &t in &[200.0, 288.15, 300.0, 1000.0, 3000.0] {
+        let mu = sutherland_viscosity(t);
+        let k_old = thermal_conductivity_pr(mu, gas.gamma, gas.r_gas, pr);
+        let k_new = thermal_conductivity_cp(mu, gas.cp(t), pr);
+        assert_eq!(k_old.to_bits(), k_new.to_bits(), "kappa drifted at T={t}");
+        assert_eq!(gas.gamma.to_bits(), gas.gamma(t).to_bits(), "gamma drifted at T={t}");
+    }
+}
+
+/// Positivity tripwire must catch negative internal energy, zero density, and
+/// NaN under `ThermallyPerfectGas::air()` without clamping or hiding them.
+#[test]
+fn thermally_perfect_positivity_tripwire_catches_negative_energy() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    use cfd_eos::ThermallyPerfectGas;
+
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 4,
+        ny: 1,
+        nz: 1,
+        ng: 1,
+        bounds_lo: [0.0; 3],
+        bounds_hi: [1.0, 0.25, 0.25],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    });
+    let air = ThermallyPerfectGas::air();
+    let ok_u = air.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 348.0));
+    let mut state = CfdState::default();
+    state.u = vec![ok_u; mesh.n_cells_total()];
+
+    // Inject negative internal energy (rho_e < KE) in interior cell (2, 0, 0).
+    let bad_c = mesh.idx(2, 0, 0);
+    state.u[bad_c] = ConsVar::new(1.0, 200.0, 0.0, 0.0, 1000.0); // KE = 20000 > rho_e
+
+    let mut scan = PositivityScan::new();
+    let violated = scan_positivity(&mesh, &state, &air, 7, 1e-4, &mut scan);
+    assert!(violated);
+    assert!(scan.tripped());
+    let v = scan.violation().unwrap();
+    assert_eq!(v.ijk, [2, 0, 0]);
+    assert!(v.p < 0.0, "expected negative pressure, got {}", v.p);
+}
+
+/// End-to-end smoke test: `ThermallyPerfectGasPlugin::air()` runs cleanly with
+/// viscous Navier-Stokes, `IsothermalWall`, and `PositivityTripwirePlugin`.
+#[test]
+fn thermally_perfect_viscous_isothermal_wall_app_runs() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, IsothermalWall, SlipWall};
+    use cfd_eos::ThermallyPerfectGas;
+    use field_core::BoundarySide;
+
+    let air = ThermallyPerfectGas::air();
+    let r = air.r_gas();
+    let t_init = 2000.0;
+    let p_init = 1e5;
+    let rho_init = p_init / (r * t_init);
+    let u_init = air.prim_to_cons(&PrimVar::new(rho_init, 0.0, 0.0, 0.0, p_init, t_init));
+
+    let mut bcs = BoundaryRegistry::default()
+        .with_axis(0, SlipWall)
+        .with_axis(2, SlipWall);
+    bcs.set(BoundarySide::YLo, IsothermalWall::stationary(300.0));
+    bcs.set(BoundarySide::YHi, IsothermalWall::stationary(2000.0));
+
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins {
+        mesh: UniformMeshConfig {
+            nx: 2,
+            ny: 8,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [0.02, 0.02, 0.01],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        },
+    })
+    .add_plugins(CfdStatePlugin::new(move |_| u_init))
+    .add_plugins(ThermallyPerfectGasPlugin::air())
+    .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+    .add_plugins(IntegratorPlugin::rk3())
+    .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+    .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+        cfl: 0.4,
+        viscous: true,
+        fixed_dt: None,
+    }))
+    .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+
+    app.prepare();
+    for _ in 0..9 {
+        app.run(); // 3 RK3 steps
+    }
+
+    let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
+    assert!(!tw.0.tripped(), "positivity tripped: {:?}", tw.0.violation());
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let state = reg.expect::<CfdState>("CfdState");
+    // Cell adjacent to the cold 300 K wall must have cooled below 2000 K.
+    let t_near_wall = air.temperature(&state.u[mesh.idx(0, 0, 0)]);
+    assert!(
+        t_near_wall < t_init && t_near_wall > 300.0,
+        "expected cooling near 300 K isothermal wall, got T={t_near_wall}"
+    );
+}

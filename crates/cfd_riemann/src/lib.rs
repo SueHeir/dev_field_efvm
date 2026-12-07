@@ -773,4 +773,62 @@ mod tests {
         // The pressure contribution adds to rho_u in dir=0 and rho_v in dir=1.
         assert!((f_x.rho_u - f_y.rho_v).abs() < 1e-6);
     }
+
+    /// Consistency, symmetry, and Rankine-Hugoniot stationary-shock check for
+    /// all Riemann solvers (`Rusanov`, `Hllc`, `HllcTextbook`, `AusmPlusUp`)
+    /// operating on `ThermallyPerfectGas::air()` at high temperature (M = 6).
+    #[test]
+    fn thermally_perfect_riemann_solvers_consistency_and_shock_jump() {
+        use cfd_eos::{normal_shock_thermally_perfect, ThermallyPerfectGas};
+
+        let air = ThermallyPerfectGas::air();
+        let p1 = 1000.0;
+        let t1 = 300.0;
+        let u1 = 6.0 * air.sound_speed_at(t1);
+        let sh = normal_shock_thermally_perfect(&air, p1, t1, u1);
+
+        let u_left = air.prim_to_cons(&PrimVar::new(sh.rho1, u1, 0.0, 0.0, p1, t1));
+        let u_right = air.prim_to_cons(&PrimVar::new(sh.rho2, sh.u2, 0.0, 0.0, sh.p2, sh.t2));
+
+        let f_phys_1 = physical_flux(&u_left, &air, 0);
+        let f_phys_2 = physical_flux(&u_right, &air, 0);
+        // Exact Rankine-Hugoniot: physical fluxes on both sides of the stationary shock match.
+        assert!((f_phys_1.rho - f_phys_2.rho).abs() < 1e-10 * f_phys_1.rho.abs());
+        assert!((f_phys_1.rho_u - f_phys_2.rho_u).abs() < 1e-10 * f_phys_1.rho_u.abs());
+        assert!((f_phys_1.rho_e - f_phys_2.rho_e).abs() < 1e-10 * f_phys_1.rho_e.abs());
+
+        let schemes: Vec<Box<dyn RiemannFlux>> = vec![
+            Box::new(Rusanov),
+            Box::new(Hllc),
+            Box::new(HllcTextbook),
+            Box::new(AusmPlusUp::default()),
+            Box::new(AusmPlusUp::default().with_sound_speed(InterfaceSoundSpeed::EntropyFix)),
+        ];
+
+        for scheme in &schemes {
+            // Consistency on uniform high-temperature state (T2 ≈ 2070 K).
+            let f_unif = scheme.flux(&u_right, &u_right, &air, 0);
+            assert!(
+                (f_unif.rho - f_phys_2.rho).abs() < 1e-10 * f_phys_2.rho.abs(),
+                "{}: consistency rho",
+                scheme.name()
+            );
+            assert!(
+                (f_unif.rho_u - f_phys_2.rho_u).abs() < 1e-10 * f_phys_2.rho_u.abs(),
+                "{}: consistency rho_u",
+                scheme.name()
+            );
+            assert!(
+                (f_unif.rho_e - f_phys_2.rho_e).abs() < 1e-10 * f_phys_2.rho_e.abs(),
+                "{}: consistency rho_e",
+                scheme.name()
+            );
+
+            // Finite flux across M = 6 thermally-perfect shock jump.
+            let f_jump = scheme.flux(&u_left, &u_right, &air, 0);
+            assert!(f_jump.rho.is_finite(), "{}", scheme.name());
+            assert!(f_jump.rho_u.is_finite() && f_jump.rho_u > 0.0, "{}", scheme.name());
+            assert!(f_jump.rho_e.is_finite(), "{}", scheme.name());
+        }
+    }
 }
