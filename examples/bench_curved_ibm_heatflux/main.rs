@@ -253,6 +253,7 @@ fn sample_fluid_trilinear<M: StructuredMesh>(
 /// Sample surface pressure [Pa], normal heat flux into solid [W/m^2], and
 /// fluid sample temperature [K] at circumferential angle `theta_deg`
 /// (0 = stagnation point `(-R, 0)`, +theta = upper `+y`, -theta = lower `-y`).
+#[allow(clippy::too_many_arguments)]
 fn sample_surface_at_angle(
     mesh: &UniformMesh,
     state: &CfdState,
@@ -452,7 +453,7 @@ fn main() {
     let dx = R_CYL / r_cells as f64;
     let nx = ((X_HI_R - X_LO_R) * r_cells as f64).round() as usize;
     let ny = (2.0 * Y_HALF_R * r_cells as f64).round() as usize;
-    assert!(ny % 2 == 0, "ny must be even, got {ny}");
+    assert!(ny.is_multiple_of(2), "ny must be even, got {ny}");
 
     let mesh_cfg = UniformMeshConfig {
         nx,
@@ -720,19 +721,19 @@ fn main() {
 
         // 5-point moving average of q(theta) to isolate high-frequency angular ripple
         let mut q_smooth = vec![f64::NAN; prof.len()];
-        for idx in 0..prof.len() {
+        for (idx, slot) in q_smooth.iter_mut().enumerate() {
             let lo = idx.saturating_sub(2);
             let hi = (idx + 2).min(prof.len() - 1);
             let mut sum = 0.0;
             let mut cnt = 0usize;
-            for k in lo..=hi {
-                if prof[k].2.is_finite() {
-                    sum += prof[k].2;
+            for item in &prof[lo..=hi] {
+                if item.2.is_finite() {
+                    sum += item.2;
                     cnt += 1;
                 }
             }
             if cnt > 0 {
-                q_smooth[idx] = sum / cnt as f64;
+                *slot = sum / cnt as f64;
             }
         }
         let mut mr_sq = 0.0f64;

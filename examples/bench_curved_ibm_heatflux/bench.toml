@@ -1,0 +1,104 @@
+# Registry fragment for examples/bench_curved_ibm_heatflux/ -- see tools/registry.py.
+#
+# Every number below is read out of out/json/summary.json, which sweep.py --plot
+# reduces from the 12 committed per-case JSONs and CSVs. The verdict word is
+# DECLARED because this benchmark records an honest FAIL across 7 of 11
+# pre-declared gates across two arms (Kitamura 2010 M=8.1 cold wall and warm
+# M=6.0 Klopfer-Yee-resolved cylinder), quantifying staircase ripple,
+# shoulder-expansion error, and the explicit diffusive-CFL stiffness barrier
+# before Fay-Riddell stagnation heating.
+
+[bench]
+name = "bench_curved_ibm_heatflux"
+
+[[row]]
+manifest_id = "curved_ibm_heatflux"
+table = "validations"
+label = '''[bench_curved_ibm_heatflux](bench_curved_ibm_heatflux/README.md)'''
+col2 = '''published simulation + analytical (Kitamura et al. 2010 AIAA J 48(4) Sec. IV; Klopfer & Yee 1988 Re_cell <= 3; Fay-Riddell 1958; Lees 1956 / KRD 1959)'''
+col3 = '''full (12 cases, mini-1 aarch64-macos)'''
+evidence = "json"
+result = '''{verdict} — {n_gates_pass:.0f}/{n_gates_total:.0f} gates PASS ({n_a_pass:.0f}/{n_a_gates:.0f} Arm A Kitamura M=8.1 cold wall, {n_b_pass:.0f}/{n_b_gates:.0f} Arm B warm M=6.0 Klopfer-Yee). Arm A (`kit_ausm_r80`): steady, `p0` err {a_p0_err:.3f} (band {a_p0_err.band:.2f}, PASS), `q0` err {a_q0_err:.3f} (band {a_q0_err.band:.2f}, FAIL, 1/dx scaling at `Re_cell` {a_re_cell:.1f} vs {a_re_cell.band:.1f}), `shoulder_q_rms` {a_shq:.4f} (band {a_shq.band:.2f}, FAIL). Arm B (`warm_ausm_r80`, 0 clamped ghosts): `Re_cell` {b_re_cell:.1f} (band {b_re_cell.band:.1f}, PASS), `marker_ripple_rms` {b_mrip:.4f} (band {b_mrip.band:.2f}, PASS), `staircase_face_ripple_rms` {b_srip:.4f} (band {b_srip.band:.2f}, PASS), `shoulder_q_rms` {b_shq:.4f} (band {b_shq.band:.2f}), hits explicit diffusive-CFL wall cap at 0.2 FT (`B1/B2/B5/B6` FAIL).'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL recorded, by design**"
+reason = """Honest 4/11 PASS (7/11 FAIL) across Arm A (Kitamura 2010 cold wall: uniform-grid Re_cell=1568 >> 3 and 30x clamped-ghost density jump) and Arm B (warm M=6.0 Klopfer-Yee Re_cell=3.0: staircase ripple passes, but explicit global-dt SSP-RK3 hits the diffusive-CFL wall cap at 0.2 FT on L4). Every band was fixed before running and never widened."""
+
+[row.value.n_gates_pass]
+file = "out/json/summary.json"
+path = "n_gates_pass"
+gated = false
+
+[row.value.n_gates_total]
+file = "out/json/summary.json"
+path = "n_gates_total"
+gated = false
+
+[row.value.n_a_pass]
+file = "out/json/summary.json"
+path = "arm_a.n_pass"
+gated = false
+
+[row.value.n_a_gates]
+file = "out/json/summary.json"
+path = "arm_a.n_gates"
+gated = false
+
+[row.value.n_b_pass]
+file = "out/json/summary.json"
+path = "arm_b.n_pass"
+gated = false
+
+[row.value.n_b_gates]
+file = "out/json/summary.json"
+path = "arm_b.n_gates"
+gated = false
+
+[row.value.a_p0_err]
+file = "out/json/summary.json"
+path = "arm_a.gates.A2_stagnation_pressure.measured.rel_err_rp"
+band = "arm_a.gates.A2_stagnation_pressure.band.rel_err_rp"
+cmp = "le"
+
+[row.value.a_q0_err]
+file = "out/json/summary.json"
+path = "arm_a.gates.A3_stagnation_heatflux_fr.measured.rel_err_fr"
+band = "arm_a.gates.A3_stagnation_heatflux_fr.band.rel_err_fr"
+cmp = "le"
+
+[row.value.a_re_cell]
+file = "out/json/summary.json"
+path = "arm_a.gates.A4_klopfer_yee_re_cell.measured.re_cell_inf"
+band = "arm_a.gates.A4_klopfer_yee_re_cell.band.re_cell_max"
+cmp = "le"
+
+[row.value.a_shq]
+file = "out/json/summary.json"
+path = "arm_a.gates.A5_shoulder_expansion_and_ripple.measured.shoulder_q_rms"
+band = "arm_a.gates.A5_shoulder_expansion_and_ripple.band.shoulder_q_rms"
+cmp = "le"
+
+[row.value.b_re_cell]
+file = "out/json/summary.json"
+path = "arm_b.gates.B3_klopfer_yee_re_cell.measured.re_cell_inf"
+band = "arm_b.gates.B3_klopfer_yee_re_cell.band.re_cell_max"
+cmp = "le"
+
+[row.value.b_mrip]
+file = "out/json/summary.json"
+path = "arm_b.gates.B4_staircase_ripple.measured.marker_ripple_rms"
+band = "arm_b.gates.B4_staircase_ripple.band.marker_ripple_rms"
+cmp = "le"
+
+[row.value.b_srip]
+file = "out/json/summary.json"
+path = "arm_b.gates.B4_staircase_ripple.measured.staircase_face_ripple_rms"
+band = "arm_b.gates.B4_staircase_ripple.band.staircase_face_ripple_rms"
+cmp = "le"
+
+[row.value.b_shq]
+file = "out/json/summary.json"
+path = "arm_b.gates.B5_shoulder_expansion_profile.measured.shoulder_q_rms"
+band = "arm_b.gates.B5_shoulder_expansion_profile.band.shoulder_q_rms"
+cmp = "le"

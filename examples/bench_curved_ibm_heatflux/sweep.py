@@ -105,7 +105,7 @@ def build_macs() -> None:
                 sys.exit(rc)
 
 
-def run_case(c: dict) -> tuple[str, int, str]:
+def run_case(c: dict, host: str = "auto") -> tuple[str, int, str]:
     tag = c["tag"]
     rel_json = f"examples/bench_curved_ibm_heatflux/out/json/{tag}.json"
     rel_prof = f"examples/bench_curved_ibm_heatflux/out/profiles/{tag}.csv"
@@ -126,7 +126,7 @@ def run_case(c: dict) -> tuple[str, int, str]:
     cmd = [
         str(MAC_RUN),
         "--host",
-        "auto",
+        host,
         "--pull",
         rel_json,
         "--pull",
@@ -140,25 +140,25 @@ def run_case(c: dict) -> tuple[str, int, str]:
     return tag, p.returncode, p.stderr.strip().splitlines()[-3:] if p.stderr.strip() else []
 
 
-def run_all(only: set[str] | None = None) -> None:
+def run_all(only: set[str] | None = None, host: str = "auto", workers: int = 4) -> None:
     OUT_JSON_DIR.mkdir(parents=True, exist_ok=True)
     OUT_PROF_DIR.mkdir(parents=True, exist_ok=True)
     OUT_STAIR_DIR.mkdir(parents=True, exist_ok=True)
     selected = [c for c in CASES if only is None or c["tag"] in only]
-    # Run finest cases first so both Macs stay loaded evenly
+    # Run finest cases first so slots stay loaded evenly
     selected.sort(key=lambda c: -c["r"])
     failures = []
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        futs = {ex.submit(run_case, c): c["tag"] for c in selected}
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(run_case, c, host): c["tag"] for c in selected}
         for fut in as_completed(futs):
             tag, rc, tail = fut.result()
-            print(f"[run {tag}] rc={rc}")
+            print(f"[run {tag}] rc={rc}", flush=True)
             for line in tail:
-                print(f"    {line}")
+                print(f"    {line}", flush=True)
             if rc != 0:
                 failures.append((tag, rc))
     if failures:
-        print(f"ERROR: failed cases: {failures}")
+        print(f"ERROR: failed cases: {failures}", flush=True)
         sys.exit(1)
 
 
@@ -542,7 +542,12 @@ def evaluate_and_plot() -> None:
     ax1.semilogx(re_cells_b, q_ratio_b, "o-", color="#1f77b4", lw=2.0, markersize=7, label="Arm B: AUSM+-up (M=6, Tw=550K)")
     for r, rc_val, qr_val in zip(r_vals, re_cells_b, q_ratio_b):
         if math.isfinite(qr_val):
-            ax1.annotate(f"R/dx={r}", (rc_val, qr_val), textcoords="offset points", xytext=(6, 6), fontsize=8)
+            d_r = results[f"warm_ausm_r{r}"]
+            lbl = f"R/dx={r}"
+            if d_r["stop_reason"] == "wall_cap":
+                lbl += f"\n(cap {d_r['flowthroughs']:.1f} FT)"
+            xytext = (-62, -16) if r == 80 else (6, 6)
+            ax1.annotate(lbl, (rc_val, qr_val), textcoords="offset points", xytext=xytext, fontsize=7.5)
     ax1.axvline(3.0, color="#d62728", ls="--", lw=1.4, label="Klopfer & Yee (1988): Re_cell = 3")
     ax1.axhspan(1.0 - BANDS["B6_q0_rel_fr"], 1.0 + BANDS["B6_q0_rel_fr"], color="#2ca02c", alpha=0.14, label="Band B6: q0/q_FR in 1 +/- 0.25")
     ax1.axhline(1.0, color="black", ls=":", lw=1.2)
@@ -581,6 +586,8 @@ def main() -> None:
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--only", type=str, default=None, help="Comma-separated case tags")
+    ap.add_argument("--host", type=str, default="auto", help="mac-run host (auto|mini-1|mini-2)")
+    ap.add_argument("--workers", type=int, default=4, help="Max concurrent mac-run jobs")
     ap.add_argument("--plot", action="store_true")
     args = ap.parse_args()
 
@@ -590,7 +597,7 @@ def main() -> None:
         build_macs()
     if args.run:
         only = set(args.only.split(",")) if args.only else None
-        run_all(only)
+        run_all(only, host=args.host, workers=args.workers)
     if args.plot:
         evaluate_and_plot()
     if not (args.plan or args.build or args.run or args.plot):
