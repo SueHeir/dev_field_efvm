@@ -195,11 +195,13 @@ fn run_n01_adiabatic(
     let st0 = BathState::from_p_mole_fractions_t_tv(P_ATM, x_s, t0, tv0);
     let t_eq_exact = invert_t_equilibrium(&st0.rho_s, st0.rho_e, 0.5 * (t0 + tv0));
 
-    let taus = vibrational_relaxation_times(&st0.rho_s, t0, &cfg.relaxation);
-    let tau_ref = if x_s[0] > 0.0 { taus[0] } else { taus[1] };
+    let taus_0 = vibrational_relaxation_times(&st0.rho_s, t0, &cfg.relaxation);
+    let taus_eq = vibrational_relaxation_times(&st0.rho_s, t_eq_exact, &cfg.relaxation);
+    let tau_ref = if x_s[0] > 0.0 { taus_0[0] } else { taus_0[1] };
+    let tau_eq_slow = if x_s[0] > 0.0 { taus_eq[0] } else { taus_eq[1] };
 
-    // 1. Long-time adiabatic relaxation to thermal equilibrium (t = 25 * tau_ref)
-    let t_long = 25.0 * tau_ref;
+    // 1. Long-time adiabatic relaxation to thermal equilibrium (t = 40 * tau_v(T_eq))
+    let t_long = 40.0 * tau_eq_slow;
     let n_hist = 60usize;
     let mut st = st0;
     let mut max_energy_drift = 0.0_f64;
@@ -652,10 +654,10 @@ fn main() {
         "n01_iso_n2_sdirk2" => {
             run_n01_isothermal(&case, 0, 5000.0, 300.0, IntegratorKind::Sdirk2, "SDIRK2")
         }
-        "n01_adiab_n2" => run_n01_adiabatic(&case, "N2", [1.0, 0.0, 0.0, 0.0, 0.0], 6000.0, 300.0),
+        "n01_adiab_n2" => run_n01_adiabatic(&case, "N2", [1.0, 0.0, 0.0, 0.0, 0.0], 5500.0, 300.0),
         "n01_adiab_o2" => run_n01_adiabatic(&case, "O2", [0.0, 1.0, 0.0, 0.0, 0.0], 4000.0, 300.0),
         "n01_adiab_air" => {
-            run_n01_adiabatic(&case, "79%N2/21%O2", [0.79, 0.21, 0.0, 0.0, 0.0], 6000.0, 300.0)
+            run_n01_adiabatic(&case, "79%N2/21%O2", [0.79, 0.21, 0.0, 0.0, 0.0], 5500.0, 300.0)
         }
         "n02_air_4000k" => run_n02_reacting_air(
             &case,
