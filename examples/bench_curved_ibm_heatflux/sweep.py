@@ -6,7 +6,7 @@ circular cylinder across a 4-level grid ladder (R/dx in {10, 20, 40, 80}):
 
   Arm A (Kitamura et al. 2010, AIAA J 48(4):763-776 Sec. IV exact conditions):
     M_inf = 8.1, P_inf = 370.7 Pa, T_inf = 63.73 K, T_w = 300 K (T_0/T_w = 3.0),
-    r = 20 mm, Re_r = 1.233e5, Pr = 0.72, gamma = 1.4, Sutherland air.
+    r = 20 mm, Re_r = 1.255e5, Pr = 0.72, gamma = 1.4, Sutherland air.
   Arm B (Warm-wall Klopfer-Yee-resolved Mach 6.0 cylinder):
     M_inf = 6.0, T_inf = 100 K, T_w = 550 K (T_0/T_w = 1.491, unclamped ghost),
     r = 20 mm, Re_r = 240 -> Re_cell = {24, 12, 6, 3} crossing Klopfer & Yee (1988)

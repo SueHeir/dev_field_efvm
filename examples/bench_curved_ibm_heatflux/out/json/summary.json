@@ -35,7 +35,7 @@
         "pass": false,
         "measured": {
           "q0_wm2": 63619.4138,
-          "rel_err_fr": 0.6436508615233423,
+          "rel_err_fr": 0.6479376483925862,
           "grid_inc_40_80": 0.4809805776613428
         },
         "band": {
@@ -55,7 +55,7 @@
       "A5_shoulder_expansion_and_ripple": {
         "pass": false,
         "measured": {
-          "shoulder_q_rms": 0.22505295331205236,
+          "shoulder_q_rms": 0.22453589168710167,
           "marker_ripple_rms": 0.0202369901
         },
         "band": {
@@ -89,7 +89,7 @@
         "pass": false,
         "measured": {
           "p0_pa": 97.7520629,
-          "rel_err_rp": 0.05214695216492626,
+          "rel_err_rp": 0.06083348698607794,
           "grid_inc_40_80": 0.03639407082016686
         },
         "band": {
@@ -121,8 +121,8 @@
         "pass": false,
         "measured": {
           "shoulder_p_rms": 0.08151333954790256,
-          "shoulder_q_rms": 0.08886593510622974,
-          "shoulder_q_bias_30_75": -0.04442165217391304
+          "shoulder_q_rms": 0.08855039107388374,
+          "shoulder_q_bias_30_75": -0.043396021739130444
         },
         "band": {
           "shoulder_p_rms": 0.08,
@@ -133,7 +133,7 @@
         "pass": false,
         "measured": {
           "q0_wm2": 18852.8589,
-          "rel_err_fr": 3.4453434937690437,
+          "rel_err_fr": 3.4075546477645036,
           "grid_inc_40_80": 0.6413068322491927
         },
         "band": {
@@ -211,8 +211,8 @@
       "q_total_marker_w": 0.583576421,
       "area_marker_m2": 0.000157079633,
       "shoulder_p_rms": 0.15019599963328273,
-      "shoulder_q_rms": 0.09959432526694222,
-      "shoulder_q_bias_30_75": -0.06632397826086957
+      "shoulder_q_rms": 0.09926413481299369,
+      "shoulder_q_bias_30_75": -0.06535721739130435
     },
     "kit_ausm_r20": {
       "tag": "kit_ausm_r20",
@@ -260,8 +260,8 @@
       "q_total_marker_w": 0.574439309,
       "area_marker_m2": 7.85398163e-05,
       "shoulder_p_rms": 0.1052071523903174,
-      "shoulder_q_rms": 0.09028905094401458,
-      "shoulder_q_bias_30_75": -0.07808367391304348
+      "shoulder_q_rms": 0.08985964221823611,
+      "shoulder_q_bias_30_75": -0.07711691304347826
     },
     "kit_ausm_r40": {
       "tag": "kit_ausm_r40",
@@ -309,8 +309,8 @@
       "q_total_marker_w": 0.48792435,
       "area_marker_m2": 3.73064128e-05,
       "shoulder_p_rms": 0.10615081488823855,
-      "shoulder_q_rms": 0.2243508128889525,
-      "shoulder_q_bias_30_75": -0.19336093478260868
+      "shoulder_q_rms": 0.2238807497724821,
+      "shoulder_q_bias_30_75": -0.19239417391304348
     },
     "kit_ausm_r80": {
       "tag": "kit_ausm_r80",
@@ -358,8 +358,8 @@
       "q_total_marker_w": 0.440885026,
       "area_marker_m2": 1.86532064e-05,
       "shoulder_p_rms": 0.08795289078424107,
-      "shoulder_q_rms": 0.22505295331205236,
-      "shoulder_q_bias_30_75": -0.19690691304347824
+      "shoulder_q_rms": 0.22453589168710167,
+      "shoulder_q_bias_30_75": -0.19594015217391303
     },
     "kit_rusanov_r40": {
       "tag": "kit_rusanov_r40",
@@ -407,8 +407,8 @@
       "q_total_marker_w": 0.0463817767,
       "area_marker_m2": 3.73064128e-05,
       "shoulder_p_rms": 0.10071605072776968,
-      "shoulder_q_rms": 0.17173758329147032,
-      "shoulder_q_bias_30_75": 0.1983947608695652
+      "shoulder_q_rms": 0.17249724695751098,
+      "shoulder_q_bias_30_75": 0.19936152173913047
     },
     "kit_hllc_r40": {
       "tag": "kit_hllc_r40",
@@ -456,8 +456,8 @@
       "q_total_marker_w": 0.239356909,
       "area_marker_m2": 3.73064128e-05,
       "shoulder_p_rms": 0.398535905304363,
-      "shoulder_q_rms": 0.27776007769306876,
-      "shoulder_q_bias_30_75": 0.1208076956521739
+      "shoulder_q_rms": 0.27803729490092005,
+      "shoulder_q_bias_30_75": 0.12177445652173911
     },
     "warm_ausm_r10": {
       "tag": "warm_ausm_r10",
@@ -505,8 +505,8 @@
       "q_total_marker_w": 0.186336773,
       "area_marker_m2": 0.000157079633,
       "shoulder_p_rms": 0.15389476416535403,
-      "shoulder_q_rms": 0.0776785490019372,
-      "shoulder_q_bias_30_75": -0.03685426086956522
+      "shoulder_q_rms": 0.07742340680127188,
+      "shoulder_q_bias_30_75": -0.03582863043478261
     },
     "warm_ausm_r20": {
       "tag": "warm_ausm_r20",
@@ -554,8 +554,8 @@
       "q_total_marker_w": 0.100131992,
       "area_marker_m2": 7.85398163e-05,
       "shoulder_p_rms": 0.12907000509672598,
-      "shoulder_q_rms": 0.09551594889007206,
-      "shoulder_q_bias_30_75": -0.05203595652173913
+      "shoulder_q_rms": 0.09516920717395519,
+      "shoulder_q_bias_30_75": -0.05101032608695653
     },
     "warm_ausm_r40": {
       "tag": "warm_ausm_r40",
@@ -603,8 +603,8 @@
       "q_total_marker_w": 0.121360486,
       "area_marker_m2": 3.73064128e-05,
       "shoulder_p_rms": 0.07966608267027123,
-      "shoulder_q_rms": 0.07986284817109893,
-      "shoulder_q_bias_30_75": -0.030343565217391295
+      "shoulder_q_rms": 0.07965893725533253,
+      "shoulder_q_bias_30_75": -0.029317934782608693
     },
     "warm_ausm_r80": {
       "tag": "warm_ausm_r80",
@@ -652,8 +652,8 @@
       "q_total_marker_w": 0.166403761,
       "area_marker_m2": 1.86532064e-05,
       "shoulder_p_rms": 0.08151333954790256,
-      "shoulder_q_rms": 0.08886593510622974,
-      "shoulder_q_bias_30_75": -0.04442165217391304
+      "shoulder_q_rms": 0.08855039107388374,
+      "shoulder_q_bias_30_75": -0.043396021739130444
     },
     "warm_rusanov_r40": {
       "tag": "warm_rusanov_r40",
@@ -701,8 +701,8 @@
       "q_total_marker_w": 0.0652019504,
       "area_marker_m2": 3.73064128e-05,
       "shoulder_p_rms": 0.0804602790266499,
-      "shoulder_q_rms": 0.0776356046034659,
-      "shoulder_q_bias_30_75": 0.07427936956521738
+      "shoulder_q_rms": 0.07832389807080992,
+      "shoulder_q_bias_30_75": 0.075305
     },
     "warm_hllc_r40": {
       "tag": "warm_hllc_r40",
@@ -750,8 +750,8 @@
       "q_total_marker_w": 0.115234429,
       "area_marker_m2": 3.73064128e-05,
       "shoulder_p_rms": 0.08029788019354034,
-      "shoulder_q_rms": 0.09315460265352658,
-      "shoulder_q_bias_30_75": -0.07648323913043478
+      "shoulder_q_rms": 0.09265652405295678,
+      "shoulder_q_bias_30_75": -0.07545760869565218
     }
   }
 }
