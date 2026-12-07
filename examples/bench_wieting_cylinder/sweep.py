@@ -56,6 +56,12 @@ CASES = [
     {"tag": "adi_ausm_muscl_r40", "wall": "adiabatic", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
     {"tag": "adi_rusanov_fo_r40", "wall": "adiabatic", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
     {"tag": "adi_hllc_fo_r40", "wall": "adiabatic", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
+    # Arm C: Wall-clustered stretched UniformMesh (x_edges/y_edges) cold isothermal wall
+    # pushing stagnation Re_cell from 487 (uniform R/dx=80) toward Klopfer & Yee (Re_cell <= 3).
+    {"tag": "str_ausm_fo_re100", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 100.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 300000, "max_secs": 600, "sample_every": 250},
+    {"tag": "str_ausm_fo_re30", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 30.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 600000, "max_secs": 1200, "sample_every": 500},
+    {"tag": "str_ausm_fo_re10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 10.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 1500000, "max_secs": 1800, "sample_every": 1000},
+    {"tag": "str_ausm_fo_re3", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 3.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 3000000, "max_secs": 2400, "sample_every": 2000},
 ]
 
 # Pre-declared pass bands (fixed before running the solver; never widened).
@@ -77,12 +83,19 @@ def cmd_plan() -> None:
     print("bench_wieting_cylinder — Wieting (1987, NASA TM-100484) Mach 6.47 cylinder")
     print(f"\nCases ({len(CASES)} total):")
     for c in CASES:
-        nx = int(round(2.3 * c["r_cells"]))
-        ny = int(round(5.0 * c["r_cells"]))
-        print(
-            f"  {c['tag']:20s} wall={c['wall']:10s} scheme={c['scheme']:10s} "
-            f"R/dx={c['r_cells']:2d} mesh={nx:3d}x{ny:3d} cfl={c['cfl']} cap={c['max_secs']}s"
-        )
+        if "stretched_re_cell" in c:
+            print(
+                f"  {c['tag']:20s} wall={c['wall']:10s} scheme={c['scheme']:10s} "
+                f"stretched Re_cell={c['stretched_re_cell']:5.1f} r={c['stretch_ratio']} "
+                f"cfl={c['cfl']} cap={c['max_secs']}s"
+            )
+        else:
+            nx = int(round(2.3 * c["r_cells"]))
+            ny = int(round(5.0 * c["r_cells"]))
+            print(
+                f"  {c['tag']:20s} wall={c['wall']:10s} scheme={c['scheme']:10s} "
+                f"R/dx={c['r_cells']:2d} mesh={nx:3d}x{ny:3d} cfl={c['cfl']} cap={c['max_secs']}s"
+            )
     print("\nPre-declared pass bands:")
     for k, v in BANDS.items():
         print(f"  {k:24s} <= {v}")
@@ -123,12 +136,23 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
     log_path = LOG_DIR / f"{c['tag']}.log"
     lf = log_path.open("w")
 
+    if "stretched_re_cell" in c:
+        mesh_flags = (
+            f"--stretched-re-cell {c['stretched_re_cell']} "
+            f"--stretch-ratio {c['stretch_ratio']} "
+            f"--dx-max-r {c['dx_max_r']} "
+            f"--dy-min-r {c['dy_min_r']} "
+            f"--dy-max-r {c['dy_max_r']} "
+        )
+    else:
+        mesh_flags = f"--cells-per-radius {c['r_cells']} "
+
     remote_cmd = (
         f"target/release/bench_wieting_cylinder "
         f"--tag {c['tag']} "
         f"--wall {c['wall']} "
         f"--scheme {c['scheme']} "
-        f"--cells-per-radius {c['r_cells']} "
+        f"{mesh_flags}"
         f"--cfl {c['cfl']} "
         f"--min-flowthroughs {c['min_ft']} "
         f"--max-steps {c['max_steps']} "
@@ -158,8 +182,8 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
 
 def cmd_run(only_tags: list[str] | None = None) -> None:
     selected = [c for c in CASES if (only_tags is None or c["tag"] in only_tags)]
-    # Schedule longest cases first (r80, r40, r20, r10) so both Macs finish together.
-    selected.sort(key=lambda c: -c["r_cells"])
+    # Schedule longest cases first so both Macs finish together.
+    selected.sort(key=lambda c: -c["max_secs"])
     active = []
     queue = list(selected)
     rc_any = 0
@@ -352,6 +376,101 @@ def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tupl
     return (gates, gc)
 
 
+def grade_arm_stretched(records: dict, ref: dict) -> tuple[dict, dict]:
+    """Grade Arm C (wall-clustered stretched UniformMesh) against the exact
+    same pre-declared BANDS (no bands relaxed)."""
+    str_tags = ["str_ausm_fo_re100", "str_ausm_fo_re30", "str_ausm_fo_re10", "str_ausm_fo_re3"]
+    avail = [t for t in str_tags if t in records]
+    if len(avail) < 2:
+        return ({}, {})
+
+    # Select the finest stretched case with finite p0/q0 (or the finest available).
+    fin_tag = avail[-1]
+    prev_tag = avail[-2]
+    fin = records[fin_tag]
+    prev = records[prev_tag]
+
+    p0_inc = (
+        abs(fin["p0_pa"] - prev["p0_pa"]) / abs(fin["p0_pa"])
+        if (fin.get("p0_pa") and prev.get("p0_pa"))
+        else float("nan")
+    )
+    q0_inc = (
+        abs(fin["q0_wm2"] - prev["q0_wm2"]) / abs(fin["q0_wm2"])
+        if (fin.get("q0_wm2") and prev.get("q0_wm2"))
+        else float("nan")
+    )
+    gc = {
+        "finest_tag": fin_tag,
+        "prev_tag": prev_tag,
+        "p0_inc_fine": finite_or_none(p0_inc),
+        "q0_inc_fine": finite_or_none(q0_inc),
+        "re_cell_finest": finite_or_none(fin.get("re_cell")),
+    }
+
+    gates = {}
+    g1_ok = (
+        fin["stop_reason"] == "steady"
+        and fin["sym_p_max"] is not None
+        and fin["sym_p_max"] <= BANDS["G1_sym_p_max"]
+    )
+    sym_s = f"{fin['sym_p_max']:.3e}" if fin["sym_p_max"] is not None else "NaN"
+    gates["G1_steadiness_and_symmetry"] = {
+        "verdict": "PASS" if g1_ok else "FAIL",
+        "measured": f"tag={fin_tag}, stop={fin['stop_reason']}, sym_p_max={sym_s}",
+        "band": f"stop=steady and sym_p_max <= {BANDS['G1_sym_p_max']}",
+    }
+    p_rms_c = fin["p_norm_rms_clean"]
+    g2_ok = math.isfinite(p_rms_c) and p_rms_c <= BANDS["G2_p_norm_rms_clean"]
+    gates["G2_pressure_profile_norm"] = {
+        "verdict": "PASS" if g2_ok else "FAIL",
+        "measured": f"RMS(clean)={p_rms_c:.4f} (n={fin['n_p_clean']}), RMS(all)={fin['p_norm_rms_all']:.4f}",
+        "band": f"RMS(clean) <= {BANDS['G2_p_norm_rms_clean']}",
+    }
+    p0_rp_err = fin["p0_rel_err_rp"]
+    p0_tm_err = fin["p0_rel_err_tm"]
+    g3_ok = (
+        math.isfinite(p0_rp_err)
+        and abs(p0_rp_err) <= BANDS["G3_p0_rel_rp"]
+        and abs(p0_tm_err) <= BANDS["G3_p0_rel_tm"]
+    )
+    p0_str = f"{fin['p0_pa']:.1f} Pa" if fin["p0_pa"] is not None else "NaN"
+    gates["G3_stagnation_pressure_abs"] = {
+        "verdict": "PASS" if g3_ok else "FAIL",
+        "measured": f"p0={p0_str} (vs RP {p0_rp_err*100:+.2f}%, vs TM {p0_tm_err*100:+.2f}%)",
+        "band": f"|vs RP| <= {BANDS['G3_p0_rel_rp']*100:.0f}% and |vs TM| <= {BANDS['G3_p0_rel_tm']*100:.0f}%",
+    }
+    g4_ok = math.isfinite(p0_inc) and p0_inc <= BANDS["G4_p0_grid_inc"]
+    gates["G4_pressure_grid_convergence"] = {
+        "verdict": "PASS" if g4_ok else "FAIL",
+        "measured": f"|p_fin-p_prev|/p_fin={p0_inc*100:.2f}% ({prev_tag}->{fin_tag})",
+        "band": f"<= {BANDS['G4_p0_grid_inc']*100:.0f}%",
+    }
+    q_rms = fin["q_norm_rms"]
+    g5_ok = math.isfinite(q_rms) and q_rms <= BANDS["G5_q_norm_rms"]
+    gates["G5_heatflux_profile_norm"] = {
+        "verdict": "PASS" if g5_ok else "FAIL",
+        "measured": f"RMS={q_rms:.4f} (n={fin['n_q']})",
+        "band": f"RMS <= {BANDS['G5_q_norm_rms']}",
+    }
+    q0_fr_err = fin["q0_rel_err_fr"]
+    q0_tm_err = fin["q0_rel_err_tm"]
+    g6_ok = (
+        math.isfinite(q0_inc)
+        and q0_inc <= BANDS["G6_q0_grid_inc"]
+        and math.isfinite(q0_fr_err)
+        and abs(q0_fr_err) <= BANDS["G6_q0_rel_fr"]
+        and abs(q0_tm_err) <= BANDS["G6_q0_rel_tm"]
+    )
+    q0_str = f"{fin['q0_wm2']/1e3:.2f} kW/m2" if fin["q0_wm2"] is not None else "NaN"
+    gates["G6_stagnation_heatflux_abs_and_gci"] = {
+        "verdict": "PASS" if g6_ok else "FAIL",
+        "measured": f"q0={q0_str} (vs FR {q0_fr_err*100:+.1f}%, vs TM {q0_tm_err*100:+.1f}%, |q_fin-q_prev|/q_fin={q0_inc*100:.1f}%)",
+        "band": f"inc <= {BANDS['G6_q0_grid_inc']*100:.0f}%, |vs FR| <= {BANDS['G6_q0_rel_fr']*100:.0f}%, |vs TM| <= {BANDS['G6_q0_rel_tm']*100:.0f}%",
+    }
+    return (gates, gc)
+
+
 def cmd_plot() -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -392,26 +511,35 @@ def cmd_plot() -> None:
 
     iso_gates, iso_gc = grade_arm("iso", records, ref, include_heat=True)
     adi_gates, adi_gc = grade_arm("adi", records, ref, include_heat=False)
+    str_gates, str_gc = grade_arm_stretched(records, ref)
 
     summary = {
         "arm_a_isothermal_gates": iso_gates,
         "arm_a_isothermal_grid_convergence": iso_gc,
         "arm_b_adiabatic_control_gates": adi_gates,
         "arm_b_adiabatic_control_grid_convergence": adi_gc,
+        "arm_c_stretched_isothermal_gates": str_gates,
+        "arm_c_stretched_isothermal_grid_convergence": str_gc,
         "records": records,
     }
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
-    print("\n=== ARM A (PRIMARY — COLD ISOTHERMAL WALL, STOCK IsothermalGhostCellIbmPlugin) ===")
+    print("\n=== ARM A (PRIMARY — COLD ISOTHERMAL WALL, UNIFORM MESH) ===")
     for k, g in iso_gates.items():
         print(f"  [{g['verdict']:4s}] {k:34s} | {g['measured']}  (band: {g['band']})")
     print(f"Arm A tally: {sum(g['verdict']=='PASS' for g in iso_gates.values())} PASS, {sum(g['verdict']=='FAIL' for g in iso_gates.values())} FAIL of {len(iso_gates)}")
 
-    print("\n=== ARM B (DIAGNOSTIC CONTROL — ADIABATIC VISCOUS WALL, STOCK GhostCellIbmPlugin) ===")
+    print("\n=== ARM B (DIAGNOSTIC CONTROL — ADIABATIC VISCOUS WALL, UNIFORM MESH) ===")
     for k, g in adi_gates.items():
         print(f"  [{g['verdict']:4s}] {k:34s} | {g['measured']}  (band: {g['band']})")
     print(f"Arm B tally: {sum(g['verdict']=='PASS' for g in adi_gates.values())} PASS, {sum(g['verdict']=='FAIL' for g in adi_gates.values())} FAIL of {len(adi_gates)}")
+
+    if str_gates:
+        print("\n=== ARM C (WALL-CLUSTERED STRETCHED UNIFORMMESH — COLD ISOTHERMAL WALL) ===")
+        for k, g in str_gates.items():
+            print(f"  [{g['verdict']:4s}] {k:34s} | {g['measured']}  (band: {g['band']})")
+        print(f"Arm C tally: {sum(g['verdict']=='PASS' for g in str_gates.values())} PASS, {sum(g['verdict']=='FAIL' for g in str_gates.values())} FAIL of {len(str_gates)}")
 
     # ── Plots ────────────────────────────────────────────────────────────────
     PLOTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -590,6 +718,73 @@ def cmd_plot() -> None:
     fig.tight_layout()
     fig.savefig(PLOTS_DIR / "grid_convergence.png", dpi=160)
     plt.close(fig)
+
+    # Plot 4: Arm C Stretched-Grid Stagnation Re_cell Convergence (Klopfer & Yee criterion)
+    str_ladder = ["str_ausm_fo_re100", "str_ausm_fo_re30", "str_ausm_fo_re10", "str_ausm_fo_re3"]
+    str_ok = [t for t in str_ladder if t in records and records[t].get("q0_wm2") is not None]
+    if str_ok:
+        fig, axes = plt.subplots(1, 3, figsize=(14.0, 4.4))
+        re_iso = [records[t]["re_cell"] for t in iso_ok]
+        q0_iso = [records[t]["q0_wm2"] / 1e3 for t in iso_ok]
+        qrms_iso = [records[t]["q_norm_rms"] for t in iso_ok]
+
+        re_str = [records[t]["re_cell"] for t in str_ok]
+        q0_str = [records[t]["q0_wm2"] / 1e3 for t in str_ok]
+        p0_str = [records[t]["p0_pa"] / 1e3 for t in str_ok]
+        qrms_str = [records[t]["q_norm_rms"] for t in str_ok]
+
+        ax = axes[0]
+        if re_iso:
+            ax.plot(re_iso, q0_iso, "o--", color="#08519c", lw=1.6, label="Arm A Uniform (R/dx = 10..80)")
+        ax.plot(re_str, q0_str, "s-", color="#d95f0e", lw=2.0, label="Arm C Stretched (x/y clustered)")
+        ax.axhline(q0_fr / 1e3, color="tab:green", ls="--", lw=1.4, label=f"2-D Fay-Riddell ({q0_fr/1e3:.0f} kW/m²)")
+        ax.axhline(q0_tm / 1e3, color="black", ls=":", lw=1.4, label=f"TM-100484 Q0 ({q0_tm/1e3:.0f} kW/m²)")
+        ax.axvline(3.0, color="red", ls="-.", lw=1.2, label="Klopfer & Yee (Re_cell = 3)")
+        ax.set_xscale("log")
+        ax.invert_xaxis()
+        ax.set_xlabel(r"Stagnation cell Reynolds number $\mathrm{Re}_{\mathrm{cell}}$")
+        ax.set_ylabel(r"Stagnation heat flux $q_0$ [kW/m²]")
+        ax.set_title(r"$q_0$ vs $\mathrm{Re}_{\mathrm{cell}}$")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=7.2)
+
+        ax = axes[1]
+        if re_iso:
+            ax.plot(re_iso, p0_iso, "o--", color="#08519c", lw=1.6, label="Arm A Uniform")
+        ax.plot(re_str, p0_str, "s-", color="#d95f0e", lw=2.0, label="Arm C Stretched")
+        ax.axhline(p_t2_rp / 1e3, color="tab:green", ls="--", lw=1.4, label=f"Rayleigh-Pitot ({p_t2_rp/1e3:.2f} kPa)")
+        ax.axhline(p0_tm / 1e3, color="black", ls=":", lw=1.4, label=f"TM-100484 P0 ({p0_tm/1e3:.2f} kPa)")
+        ax.axvline(3.0, color="red", ls="-.", lw=1.2, label="Klopfer & Yee (Re_cell = 3)")
+        ax.set_xscale("log")
+        ax.invert_xaxis()
+        ax.set_xlabel(r"Stagnation cell Reynolds number $\mathrm{Re}_{\mathrm{cell}}$")
+        ax.set_ylabel(r"Stagnation pressure $p_0$ [kPa]")
+        ax.set_title(r"$p_0$ vs $\mathrm{Re}_{\mathrm{cell}}$")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=7.2)
+
+        ax = axes[2]
+        ax.scatter([x for x, _ in r37_q], [y * q0_tm / 1e3 for _, y in r37_q], s=24, c="black", marker="o", label="TM-100484 Run 37", zorder=5)
+        ax.axhline(q0_fr / 1e3, color="tab:green", ls="--", lw=1.2, label="2-D Fay-Riddell")
+        str_cols = ["#fdae6b", "#fd8d3c", "#e6550d", "#a63603"]
+        for tag, col in zip(str_ok, str_cols):
+            if tag in profiles and profiles[tag]:
+                ys = [profiles[tag][d]["q_wm2"] / 1e3 for d in th_grid]
+                re_c = records[tag]["re_cell"]
+                q0_kw = records[tag]["q0_wm2"] / 1e3
+                ax.plot(th_grid, ys, color=col, lw=1.6, label=f"Re_cell={re_c:.0f} (q0={q0_kw:.0f} kW/m²)")
+        ax.set_xlabel(r"Circumferential angle $\theta$ [deg]")
+        ax.set_ylabel(r"Cold-wall heat flux $q_w$ [kW/m²]")
+        ax.set_title("Arm C stretched-grid heat-flux profiles")
+        ax.set_xlim(-105, 95)
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=7.0, loc="upper right")
+
+        fig.suptitle(r"Wieting (1987) Mach 6.47 Cylinder — Arm C Wall-Clustered Stretched Grid ($\mathrm{Re}_{\mathrm{cell}} \to 3$)", fontsize=11)
+        fig.tight_layout()
+        fig.savefig(PLOTS_DIR / "stretched_recell_convergence.png", dpi=160)
+        plt.close(fig)
+
     print(f"Wrote plots to {PLOTS_DIR}")
 
 

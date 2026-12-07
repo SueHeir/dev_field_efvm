@@ -812,6 +812,53 @@ pub fn viscous_neighbour_thermal_at(
     }
 }
 
+/// Like [`viscous_neighbour_thermal_at`], accounting for non-uniform cell
+/// spacing at solid↔fluid isothermal/field faces.
+///
+/// On a stretched Cartesian grid where the fluid cell (`asker`) has width
+/// `w_asker` along the face axis and the solid neighbour centre sits at
+/// distance `h_face = 0.5 * (w_asker + w_solid)`, the wall face sits at
+/// distance `0.5 * w_asker` from the fluid cell centre. Linear extrapolation
+/// through `T(x_face) = t_wall` gives
+///
+/// ```text
+///   t_solid = T_asker - (2 * h_face / w_asker) * (T_asker - t_wall),
+/// ```
+///
+/// so the two-point face gradient `(T_asker - t_solid) / h_face` equals
+/// `(T_asker - t_wall) / (0.5 * w_asker)` identically on any stretched grid.
+/// When `h_face == w_asker` (uniform spacing), this reduces bitwise to
+/// `2 * t_wall - T_asker`.
+#[inline]
+pub fn viscous_neighbour_thermal_at_stretched(
+    asker: &ViscousCellState,
+    neighbour: &ViscousCellState,
+    neighbour_is_solid: bool,
+    neighbour_cell_idx: usize,
+    solid_thermal: impl Borrow<SolidWallThermal>,
+    h_face: f64,
+    w_asker: f64,
+) -> ViscousCellState {
+    let mut s = viscous_neighbour_thermal_at(
+        asker,
+        neighbour,
+        neighbour_is_solid,
+        neighbour_cell_idx,
+        solid_thermal.borrow(),
+    );
+    if neighbour_is_solid
+        && matches!(
+            solid_thermal.borrow(),
+            SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_)
+        )
+        && (h_face - w_asker).abs() > 0.0
+    {
+        let t_wall = solid_thermal.borrow().wall_temperature(neighbour_cell_idx).unwrap();
+        s.t = asker.t - (2.0 * h_face / w_asker) * (asker.t - t_wall);
+    }
+    s
+}
+
 /// Accumulate the viscous (Navier–Stokes) terms into `state.rhs`, as a
 /// conservative face-flux difference. The plain-reference core of
 /// [`viscous_system`], so it can be unit-tested on a hand-built mesh and state
@@ -945,19 +992,27 @@ pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
                     let lo_solid = is_solid(c_lo);
                     let hi_solid = is_solid(c_hi);
-                    let mut s_lo = viscous_neighbour_thermal_at(
+                    let r = raw[axis];
+                    let h_lo = coord[axis][r] - coord[axis][r - 1];
+                    let h_hi = coord[axis][r + 1] - coord[axis][r];
+                    let w_axis = mesh.spacing(axis, interior[axis]);
+                    let mut s_lo = viscous_neighbour_thermal_at_stretched(
                         &sc,
                         &cells[c_lo],
                         lo_solid,
                         c_lo,
                         solid_thermal,
+                        h_lo,
+                        w_axis,
                     );
-                    let mut s_hi = viscous_neighbour_thermal_at(
+                    let mut s_hi = viscous_neighbour_thermal_at_stretched(
                         &sc,
                         &cells[c_hi],
                         hi_solid,
                         c_hi,
                         solid_thermal,
+                        h_hi,
+                        w_axis,
                     );
                     if lo_solid {
                         if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
@@ -972,15 +1027,12 @@ pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
                         }
                     }
 
-                    let r = raw[axis];
-                    let h_lo = coord[axis][r] - coord[axis][r - 1];
-                    let h_hi = coord[axis][r + 1] - coord[axis][r];
                     let f_lo = viscous_face_flux(axis, &s_lo, &sc, h_lo);
                     let f_hi = viscous_face_flux(axis, &sc, &s_hi, h_hi);
 
                     // Divide by the **cell thickness**: that is what makes
                     // Σ_c V_c RHS_c telescope to the boundary flux.
-                    let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
+                    let inv_w = 1.0 / w_axis;
                     d.rho_u += (f_hi.stress[0] - f_lo.stress[0]) * inv_w;
                     d.rho_v += (f_hi.stress[1] - f_lo.stress[1]) * inv_w;
                     d.rho_w += (f_hi.stress[2] - f_lo.stress[2]) * inv_w;
@@ -1162,19 +1214,27 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
                     let lo_solid = is_solid(c_lo);
                     let hi_solid = is_solid(c_hi);
-                    let mut s_lo = viscous_neighbour_thermal_at(
+                    let r = raw[axis];
+                    let h_lo = coord[axis][r] - coord[axis][r - 1];
+                    let h_hi = coord[axis][r + 1] - coord[axis][r];
+                    let w_axis = mesh.spacing(axis, interior[axis]);
+                    let mut s_lo = viscous_neighbour_thermal_at_stretched(
                         &sc,
                         &cells[c_lo],
                         lo_solid,
                         c_lo,
                         solid_thermal,
+                        h_lo,
+                        w_axis,
                     );
-                    let mut s_hi = viscous_neighbour_thermal_at(
+                    let mut s_hi = viscous_neighbour_thermal_at_stretched(
                         &sc,
                         &cells[c_hi],
                         hi_solid,
                         c_hi,
                         solid_thermal,
+                        h_hi,
+                        w_axis,
                     );
                     if lo_solid {
                         if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
@@ -1189,9 +1249,6 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
                         }
                     }
 
-                    let r = raw[axis];
-                    let h_lo = coord[axis][r] - coord[axis][r - 1];
-                    let h_hi = coord[axis][r + 1] - coord[axis][r];
                     let mut f_lo = viscous_face_flux(axis, &s_lo, &sc, h_lo);
                     let mut f_hi = viscous_face_flux(axis, &sc, &s_hi, h_hi);
 
@@ -1214,7 +1271,7 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
                         f_hi.energy += tnn_hi * 0.5 * (sc.vel[axis] + s_hi.vel[axis]);
                     }
 
-                    let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
+                    let inv_w = 1.0 / w_axis;
                     d.rho_u += (f_hi.stress[0] - f_lo.stress[0]) * inv_w;
                     d.rho_v += (f_hi.stress[1] - f_lo.stress[1]) * inv_w;
                     d.rho_w += (f_hi.stress[2] - f_lo.stress[2]) * inv_w;

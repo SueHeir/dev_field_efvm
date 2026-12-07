@@ -2,7 +2,7 @@
 
 **Status:** VALIDATION — gated against primary experimental tables (NASA TM-100484) and analytical hypersonic limits
 **Evidence tier:** Experimental (NASA LaRC 8-ft HTT, Run 37 & Run 38 tables) + Analytical cross-checks (Rayleigh–Pitot, 2-D Fay–Riddell Eq. C1, Billig 1967)
-**Hosts:** Arm A re-run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos`; Arm B baseline from `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
+**Hosts:** Arm A, Arm B, and Arm C run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
 
 ---
 
@@ -12,6 +12,8 @@
   Decoupling inviscid ghost reflection (`rho_g = rho_i, T_g = T_i`, zero inviscid wall mass flux) from viscous isothermal face conduction (`T_face = T_w`) in `cfd_ibm` + `cfd_solver` **completely eliminates Blocker 1**: clamped ghost count drops to **`0` across all 7 Arm A cases** (`0/218` to `0/13,836`). `AusmPlusUp` (`R/dx = 10, 20, 40`) and `Rusanov` (`R/dx = 40`) now converge cleanly to `stop=steady` with uncollapsed bow shocks ($\Delta/R = 0.5875$ at `R/dx = 40`, vs `0.0375` pre-fix) and carbuncle-free symmetry (`sym_p_max = 4.72e-3` for AUSM+-up, `1.21e-15` for Rusanov). `iso_ausm_fo_r80` runs 13,600 steps (`ft = 14.2`, `0/13,836` clamped ghosts, `sym_p_max = 3.98e-3`, $\Delta/R = 0.5312$ matching Arm B identically) on `Elizabeths-Mac-Mini` before hitting its 2,400 s wall cap (`ptp_p = 5.67e-3` vs `5.0e-3` steady threshold): it **passes `G2`** (clean pressure profile `RMS = 0.0589 <= 0.08`), **`G3`** (stagnation pressure `p0 = 34.21 kPa`, `-2.91%` vs RP and `-9.79%` vs TM), and **`G4`** (`|p80 - p40|/p80 = 1.97% <= 3%`), while `G1` fails only on `stop=wall_cap`. The heat-flux gates `G5` (`q/q0 RMS = 0.1717 > 0.12`, improving monotonically `0.2645 -> 0.2602 -> 0.2332 -> 0.1717` with grid refinement) and `G6` (`q0 = 157.32 kW/m²`, `-67.7%` vs 2-D Fay–Riddell, `-76.5%` vs TM-100484, `|q80 - q40|/q80 = 47.4% > 10%`) **fail honestly**, directly confirming **Blocker 2** (uniform-grid thermal boundary-layer under-resolution: $\Delta x / \delta_{\text{stag}} = 2.67$, $\text{Re}_{\text{cell}} = 487 \gg 3$ at `R/dx = 80`).
 - **Arm B (Diagnostic Control — Adiabatic Viscous Wall, stock `cfd_ibm::GhostCellIbmPlugin`, Sutherland $\mu(T)$, $\text{Pr} = 0.72$):** **4 PASS, 0 FAIL of 4 surface-pressure and numerical-hygiene gates.**
   Unchanged baseline from `aarch64-macos` (`adi_ausm_fo_r80`: `sym_p_max = 4.11e-4`, `p0 = 34.48 kPa`, `-2.12%` vs Rayleigh–Pitot and `-9.06%` vs TM-100484 $P_0$; clean-tap pressure profile `RMS = 0.0559 <= 0.08`; fine-grid increment `|p80 - p40|/p80 = 2.55% <= 3%`; stagnation temperature `T_s0 = 2265.7 K` vs exact `2263.4 K`, `+0.10%`).
+- **Arm C (Stretched-Grid Follow-Up — Wall-Clustered `UniformMesh` `x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall, `Re_cell = 100 -> 30 -> 10 -> 3`):** **1 PASS, 5 FAIL of 6 pre-declared gates** at finest `str_ausm_fo_re3` (`Re_cell = 3.00`, **no pass bands relaxed**).
+  All 4 stretched cases run stably down to the Klopfer & Yee criterion ($\text{Re}_{\text{cell}} = 3.00$, $194 \times 126$, $R/\Delta x_{\text{stag}} = 12{,}983$, $\Delta x_{\text{stag}}/\delta_{\text{stag}} = 0.016$, $\text{AR}_{\text{stag}} = 162.3$) with **`0` clamped ghosts** (`0/144` to `0/206`), carbuncle-free symmetry (`sym_p_max = 7.59e-4` to `1.04e-3 <= 0.02`), and **`G2` PASS** (`p/p0` clean-tap RMS `0.0625–0.0769 <= 0.08`). At `str_ausm_fo_re100` (`122 × 126`, `ft = 12.97`, `601.4 s`), stagnation heating breaks completely out of uniform `r80`'s `-67.7%` under-prediction (`157.3 kW/m²`) to **`q0 = 512.01 kW/m²`** (`+5.2%` vs 2-D Fay–Riddell, `-23.6%` vs TM-100484) with `p0 = 35.95 kPa` (`+2.03%` vs RP). Pushing further to `Re_cell = 30 -> 10 -> 3` exposes two concrete remaining bottlenecks: (i) explicit diffusive-CFL stiffness ($\Delta t \propto \Delta x_{\text{stag}}^2$ drops to `2.00e-10 s` at `Re_cell = 3.0`, capping `str_ausm_fo_re3` at `ft = 0.44` / 100,000 steps in `2441.5 s`, failing `G1/G3/G4/G6`), and (ii) rectilinear $x$-clustering anisotropy around a curved shoulder (`G5: q/q0 RMS = 0.5148 > 0.12`, because the cylinder surface exits the $x = -R$ fine band for $|\theta| \gtrsim 20^\circ$) plus first-order `ausm_fo` stagnation-heating overshoot (`947–979 kW/m²` at `Re_cell = 30, 10`).
 
 ---
 
@@ -19,8 +21,8 @@
 
 1. **Blocker 1 — RESOLVED (`cfd_ibm::IsothermalGhostCellIbmPlugin` cold-wall ghost-density defect, $T_{\text{stag}} / T_w > 2$):**
    Previously, `apply_ibm_ghost_bc` wrote `T_g = max(2*T_w - T_i, 0.1*T_w)` and `rho_g = rho_i * (T_i / T_g)` into `state.u[solid]`, clamping `T_g` to `29.44 K` and injecting `77x` ghost density into the inviscid Riemann fluxes (`AusmPlusUp` NaN at steps 100–200, `Rusanov` 56.5% clamped ghosts and collapsed shock). `apply_ibm_ghost_bc` now keeps the inviscid ghost reflection density- and temperature-symmetric (`rho_g = rho_i, T_g = T_i, p_g = p_i, u_g = 2*u_w - u_i`, guaranteeing zero inviscid wall mass flux), while `cfd_solver::viscous_neighbour_thermal` / `assemble_viscous_pr_thermal` enforce `T_face = T_w` (`t_visc = 2*T_w - T_asker`, `k_face = 0.5*(k(T_w) + k(T_asker))`) directly in the viscous conduction flux. Result: `0` clamped ghosts across all 7 Arm A runs, clean steady convergence on `r10/r20/r40` + `rusanov_r40`, and `bench_wall_heatflux` still passes 46/46 gates unchanged.
-2. **Blocker 2 — OPEN (Fundamental resolution limit of `UniformMesh` IBM for high-Re hypersonic heating):**
-   At TM-100484 Run 37 ($\text{Re}_D = 1.0 \times 10^5$), the laminar stagnation thermal boundary-layer thickness is $\delta_{\text{stag}} \sim R / \sqrt{\text{Re}_R} \approx 0.178\text{ mm}$ ($R / \delta_{\text{stag}} \approx 214$). On a uniform Cartesian grid, even `R/dx = 80` (`184 x 400` forebody cells) has $\Delta x / \delta_{\text{stag}} = 2.67$ and $\text{Re}_{\text{cell}} = \rho_\infty u_\infty \Delta x / \mu(T_w) = 487 \gg 3$ (Klopfer & Yee / Kitamura 2010 criterion). With Blocker 1 fixed, Arm A stagnation heat flux scales linearly with resolution (`20.74 -> 41.63 -> 82.78 -> 157.32 kW/m²`), confirming that reaching $\text{Re}_{\text{cell}} \lesssim 3$ requires stretched body-fitted meshes or near-wall anisotropic AMR rather than uniform Cartesian IBM.
+2. **Blocker 2 — PARTIALLY ADDRESSED BY STRETCHED `UniformMesh` (Arm C), REMAINING STIFFNESS & CURVED-SHOULDER ANISOTROPY QUANTIFIED:**
+   At TM-100484 Run 37 ($\text{Re}_D = 1.0 \times 10^5$), $\delta_{\text{stag}} \sim R / \sqrt{\text{Re}_R} \approx 0.178\text{ mm}$ ($R / \delta_{\text{stag}} \approx 214$). Fixing stretched-grid wall-flux spacing in `cfd_solver` (`viscous_neighbour_thermal_at_stretched`) and `cfd_ibm` (`compute_wall_heat_flux`, `compute_wall_forces`, `marker_force_system`, `refresh_cylinder_mask` ghost-band masking, and surface-adjacent ghost fallback) enables stable wall-clustered Cartesian `UniformMesh` (`x_edges`/`y_edges`) runs down to $\text{Re}_{\text{cell}} = 3.00$ ($\Delta x_{\text{stag}} / \delta_{\text{stag}} = 0.016$, `0` clamped ghosts). Stagnation heating breaks out of the uniform $1/\Delta x$ regime (`512.01 kW/m²` at `Re_cell = 100`, `947.14 -> 979.18 kW/m²` at `Re_cell = 30 -> 10`), but reaching `stop=steady` at $\text{Re}_{\text{cell}} \le 3$ under explicit SSP-RK3 is blocked by the $\Delta t \propto \Delta x_{\text{stag}}^2$ diffusive CFL wall (`ft = 0.44` in `2441.5 s`), and rectilinear $x$-clustering degrades circumferential $q/q_0$ (`RMS = 0.51–0.61`) once the curved cylinder shoulder leaves the $x = -R$ cluster band. Full closure of `G1/G5/G6` requires local time stepping (`cfd_steady`) or implicit time integration together with body-fitted or wall-following anisotropic meshes.
 
 ---
 
@@ -28,9 +30,9 @@
 
 ```bash
 python3 examples/bench_wieting_cylinder/reference_table.py          # regenerate TM-100484 reference JSON/CSV
-python3 examples/bench_wieting_cylinder/sweep.py --plan             # print 14-case matrix & pre-declared pass bands
+python3 examples/bench_wieting_cylinder/sweep.py --plan             # print 18-case matrix & pre-declared pass bands
 python3 examples/bench_wieting_cylinder/sweep.py --build            # release build on mini-1 and mini-2
-python3 examples/bench_wieting_cylinder/sweep.py --run              # run all 14 cases across the Mac minis
+python3 examples/bench_wieting_cylinder/sweep.py --run              # run all 18 cases across the Mac minis
 uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot
 ```
 
@@ -60,9 +62,20 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 | `G3_stagnation_pressure_abs` | **PASS** | `p0=34484.8 Pa` (vs RP `-2.12%`, vs TM `-9.06%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
 | `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=2.55%` | `|p80-p40|/p80 <= 3%` |
 
+### Arm C — Wall-Clustered Stretched `UniformMesh` (`x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall)
+
+| Gate | Verdict | Measured (`str_ausm_fo_re3`, `Elizabeths-Mac-Mini-2`) | Pre-declared Pass Band |
+|---|---|---|---|
+| `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=0.44`, 100,000 steps on 2400 s cap), `sym_p_max=1.042e-03` | `stop=steady` and `sym_p_max <= 0.02` |
+| `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0769` ($n=39$), `RMS(all)=0.1405` | `RMS(clean) <= 0.08` |
+| `G3_stagnation_pressure_abs` | **FAIL** | `p0=40232.4 Pa` (vs RP `+14.19%`, vs TM `+6.09%`; `re100` at `ft=12.97`: `35945.8 Pa`, `+2.03%` vs RP) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
+| `G4_pressure_grid_convergence` | **FAIL** | `|p_re3-p_re10|/p_re3=7.28%` (`re3` still relaxing at `ft=0.44`) | `<= 3%` |
+| `G5_heatflux_profile_norm` | **FAIL** | `RMS=0.5148` ($n=31$; rectilinear $x$-cluster leaves shoulder coarse) | `RMS <= 0.12` |
+| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=1133.99 kW/m2` (vs FR `+132.9%`, vs TM `+69.2%`, `|q_re3-q_re10|/q_re3=13.7%`; `re100`: `512.01 kW/m2`, `+5.2%` vs FR) | `inc <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
+
 ---
 
-## 2. Full 14-Case Run Table (`aarch64-macos` / Mac minis)
+## 2. Full 18-Case Run Table (`aarch64-macos` / Mac minis)
 
 | Tag | Wall | Scheme | $R/\Delta x$ | Mesh | Host | Stop | Steps | FT | Wall [s] | $p_0$ [kPa] | $q_0$ [kW/m²] | $p/p_0$ RMS (clean) | `sym_p` | $\Delta/R$ | Clamped Ghosts |
 |---|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -80,8 +93,12 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 | `adi_ausm_muscl_r40` | adi | `ausm_muscl` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `non_finite` | 200 | 0.3 | 3.4 | NaN | NaN | NaN | — | — | 0/3458 |
 | `adi_rusanov_fo_r40` | adi | `rusanov_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `steady` | 7200 | 15.1 | 114.8 | 34.64 | *(87.34)* | 0.0718 | 1.16e-15 | 0.6125 | 0/3458 |
 | `adi_hllc_fo_r40` | adi | `hllc_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `steady` | 21600 | 45.8 | 408.7 | 25.63 | *(82.36)* | 0.2611 | 2.99e-01 | 0.5875 | 0/3458 |
+| `str_ausm_fo_re100` | iso (str) | `ausm_fo` | 389 ($\text{Re}_{\text{cell}}=100$) | 122×126 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 35750 | 13.0 | 601.4 | 35.95 | 512.01 | 0.0672 | 7.59e-04 | *(BL)* | 0/144 |
+| `str_ausm_fo_re30` | iso (str) | `ausm_fo` | 1298 ($\text{Re}_{\text{cell}}=30$) | 146×126 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 69000 | 7.1 | 1201.2 | 37.20 | 947.14 | 0.0674 | 7.63e-04 | *(BL)* | 0/162 |
+| `str_ausm_fo_re10` | iso (str) | `ausm_fo` | 3895 ($\text{Re}_{\text{cell}}=10$) | 168×126 | `Elizabeths-Mac-Mini` | `wall_cap` | 79000 | 2.2 | 1801.0 | 37.30 | 979.18 | 0.0625 | 7.79e-04 | *(BL)* | 0/180 |
+| `str_ausm_fo_re3` | iso (str) | `ausm_fo` | 12983 ($\text{Re}_{\text{cell}}=3$) | 194×126 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 100000 | 0.4 | 2441.5 | 40.23 | 1133.99 | 0.0769 | 1.04e-03 | *(BL)* | 0/206 |
 
-*Note: Parenthesized $q_0$ values on Arm B are diagnostic post-hoc marker evaluations $k_{\text{eff}}(T_{\text{stag}} - T_w)/(1.5\Delta x)$ on the adiabatic shock layer; they double identically ($2.00\times$) at each grid doubling, directly illustrating the $1/\Delta x$ scaling of an unresolved uniform-grid boundary layer ($\Delta x / \delta_{\text{stag}} = 2.67$ at $R/\Delta x = 80$).*
+*Note: Parenthesized $q_0$ values on Arm B are diagnostic post-hoc marker evaluations $k_{\text{eff}}(T_{\text{stag}} - T_w)/(1.5\Delta x)$ on the adiabatic shock layer; they double identically ($2.00\times$) at each grid doubling, directly illustrating the $1/\Delta x$ scaling of an unresolved uniform-grid boundary layer ($\Delta x / \delta_{\text{stag}} = 2.67$ at $R/\Delta x = 80$). On Arm C, `*(BL)*` notes that the peak stagnation-line $|\partial\rho/\partial x|$ detector picks up the resolved cold-wall thermal boundary layer ($\Delta/R = 0.0040 \to 0.0001$, where $\rho$ jumps $\sim 7\times$ across $\delta_{\text{stag}}$) rather than the outer bow shock.*
 
 ---
 
@@ -92,6 +109,8 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 ![Cold-wall heat flux diagnostic vs TM-100484 Run 37 and 2-D Fay-Riddell](plots/surface_heatflux.png)
 
 ![Grid convergence and flux-scheme cross-check](plots/grid_convergence.png)
+
+![Arm C wall-clustered stretched-grid Re_cell convergence](plots/stretched_recell_convergence.png)
 
 ---
 

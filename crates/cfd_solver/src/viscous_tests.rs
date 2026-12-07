@@ -715,8 +715,6 @@ fn solid_wall_thermal_field_matches_isothermal_and_conducts_spatially_varying() 
 /// `q_wall = 0.5 * (k(T_w) + k(T_f)) * (T_f - T_w) / (0.5 * dy)`.
 #[test]
 fn cold_wall_hypersonic_viscous_conduction_decoupled_from_ghost_temp() {
-    use cfd_eos::thermal_conductivity_pr;
-
     let gas = IdealGas::air();
     let visc = Viscosity::Sutherland;
     let pr = Prandtl::AIR;
@@ -775,8 +773,8 @@ fn cold_wall_hypersonic_viscous_conduction_decoupled_from_ghost_temp() {
     // q_into_solid = 0.5*(k(T_w) + k(T_f)) * (T_f - T_w) / (0.5 * dy).
     let c_adj = m.idx(1, 1, 1);
     let dy = m.spacing(1, 1);
-    let k_w = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
-    let k_f = thermal_conductivity_pr(visc.mu(t_fluid), gas.gamma, gas.r_gas, pr);
+    let k_w = cfd_eos::thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+    let k_f = cfd_eos::thermal_conductivity_pr(visc.mu(t_fluid), gas.gamma, gas.r_gas, pr);
     let k_face = 0.5 * (k_w + k_f);
     let q_into_solid = k_face * (t_fluid - t_wall) / (0.5 * dy);
     let expected_rhs_rho_e = -q_into_solid / dy;
@@ -793,4 +791,96 @@ fn cold_wall_hypersonic_viscous_conduction_decoupled_from_ghost_temp() {
     assert!(state.rhs[c_adj].rho_u.abs() < 1e-12);
     assert!(state.rhs[c_adj].rho_v.abs() < 1e-12);
     assert!(state.rhs[c_adj].rho_w.abs() < 1e-12);
+}
+
+#[test]
+fn stretched_cartesian_isothermal_wall_conduction_exact_and_soa_bitwise() {
+    // Non-uniform wall-clustered x_edges and y_edges where solid and fluid cells
+    // adjacent to an isothermal IBM face have different widths (w_solid != w_fluid).
+    // Both AoS (`assemble_viscous_pr_thermal`) and SoA (`assemble_viscous_soa`)
+    // must reproduce the exact linear conductive wall flux
+    //   q_w = k_face * (T_f - T_w) / (0.5 * w_fluid)
+    // and agree bit-for-bit on both x-normal (solid-on-hi) and y-normal (solid-on-lo) faces.
+    let x_edges = UniformMeshConfig::geometric_edges(6, 0.0, 1.0, 1.35);
+    let y_edges = UniformMeshConfig::geometric_edges(6, 0.0, 1.0, 1.45);
+    let m = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 6,
+        ny: 6,
+        nz: 1,
+        ng: 2,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [1.0, 1.0, 0.1],
+        x_edges: Some(x_edges.clone()),
+        y_edges: Some(y_edges.clone()),
+        z_edges: None,
+    });
+    let gas = IdealGas::air();
+    let visc = Viscosity::Sutherland;
+    let pr = Prandtl::AIR;
+    let transport = TransportModel::from_resources(visc, pr);
+    let t_wall = 294.4444;
+    let t_fluid = 2200.0;
+    let p0 = 35_000.0;
+
+    // Test 1: x-normal solid wall at x = x_edges[4] (solid on +x, fluid on -x,
+    // mimicking a hypersonic cylinder stagnation wall clustered in x).
+    let n = m.n_cells_total();
+    let mut mask = SolidMask { solid: vec![false; n] };
+    let mut u = vec![ConsVar::ZERO; n];
+    for c in 0..n {
+        let cc = m.cell_centroid(c);
+        mask.solid[c] = cc[0] > x_edges[4];
+        let rho = p0 / (gas.r_gas * t_fluid);
+        u[c] = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p0, t_fluid));
+    }
+
+    let mut state_aos = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
+    let mut state_soa = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
+    let mut state_field = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
+    let mut scratch = ViscousScratch::default();
+
+    assemble_viscous_pr_thermal(&m, &mut state_aos, Some(&mask), &gas, &visc, pr, SolidWallThermal::Isothermal(t_wall));
+    assemble_viscous_soa(&m, &mut state_soa, Some(&mask), &gas, transport, SolidWallThermal::Isothermal(t_wall), &mut scratch);
+    let field_thermal = SolidWallThermal::uniform_field(n, t_wall);
+    assemble_viscous_soa(&m, &mut state_field, Some(&mask), &gas, transport, &field_thermal, &mut scratch);
+
+    let c_adj_x = m.idx(3, 2, 0);
+    let dx_f = m.spacing(0, 3);
+    let dx_s = m.spacing(0, 4);
+    assert!((dx_s / dx_f - 1.35).abs() < 1e-10, "expected stretched ratio 1.35");
+    let k_w = cfd_eos::thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+    let k_f = cfd_eos::thermal_conductivity_pr(visc.mu(t_fluid), gas.gamma, gas.r_gas, pr);
+    let k_face = 0.5 * (k_w + k_f);
+    let expected_rhs = -(k_face * (t_fluid - t_wall) / (0.5 * dx_f)) / dx_f;
+    let rel_err = (state_aos.rhs[c_adj_x].rho_e - expected_rhs).abs() / expected_rhs.abs();
+    assert!(
+        rel_err < 1e-13,
+        "stretched x-normal isothermal conduction mismatch: got {}, expected {} (rel_err={rel_err:.3e})",
+        state_aos.rhs[c_adj_x].rho_e,
+        expected_rhs,
+    );
+    assert_eq!(state_aos.rhs[c_adj_x].rho_e.to_bits(), state_soa.rhs[c_adj_x].rho_e.to_bits());
+    assert_eq!(state_aos.rhs[c_adj_x].rho_e.to_bits(), state_field.rhs[c_adj_x].rho_e.to_bits());
+
+    // Test 2: y-normal solid wall at y = y_edges[2] (solid on -y, fluid on +y).
+    let mut mask_y = SolidMask { solid: vec![false; n] };
+    for c in 0..n {
+        mask_y.solid[c] = m.cell_centroid(c)[1] < y_edges[2];
+    }
+    let mut state_y_aos = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
+    let mut state_y_soa = CfdState { u, rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
+    assemble_viscous_pr_thermal(&m, &mut state_y_aos, Some(&mask_y), &gas, &visc, pr, SolidWallThermal::Isothermal(t_wall));
+    assemble_viscous_soa(&m, &mut state_y_soa, Some(&mask_y), &gas, transport, SolidWallThermal::Isothermal(t_wall), &mut scratch);
+
+    let c_adj_y = m.idx(2, 2, 0);
+    let dy_f = m.spacing(1, 2);
+    let expected_rhs_y = -(k_face * (t_fluid - t_wall) / (0.5 * dy_f)) / dy_f;
+    let rel_err_y = (state_y_aos.rhs[c_adj_y].rho_e - expected_rhs_y).abs() / expected_rhs_y.abs();
+    assert!(
+        rel_err_y < 1e-13,
+        "stretched y-normal isothermal conduction mismatch: got {}, expected {} (rel_err={rel_err_y:.3e})",
+        state_y_aos.rhs[c_adj_y].rho_e,
+        expected_rhs_y,
+    );
+    assert_eq!(state_y_aos.rhs[c_adj_y].rho_e.to_bits(), state_y_soa.rhs[c_adj_y].rho_e.to_bits());
 }

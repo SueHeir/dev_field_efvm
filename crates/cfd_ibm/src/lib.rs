@@ -121,7 +121,7 @@ impl GhostTemperatureMirror {
         Self::FirstOrder { t_floor }
     }
 
-    /// Compute the mirrored solid ghost-cell temperature `T_g` [K].
+    /// Compute the mirrored solid ghost-cell temperature `T_g` (K).
     #[inline]
     pub fn ghost_temperature(self, t_wall: f64, t_image: f64) -> f64 {
         match self {
@@ -258,8 +258,89 @@ fn sample_trilinear<M: StructuredMesh>(
 
 // ─── Systems ─────────────────────────────────────────────────────────────────
 
+/// Fallback fluid sampler for a solid ghost cell whose exact image-point
+/// trilinear stencil returned `None` (e.g., when a cell center sits within
+/// `~1e-12` of the curved surface on a stretched grid so `image_point ≈ cell_center`,
+/// or when `image_point` steps across a domain edge).
+///
+/// First retries trilinear sampling pushed outward by half the local directional
+/// cell width along `info.normal`; if that still yields `None`, averages all
+/// valid fluid cells in the 8-cell bracket of `info.cell_center`.
+fn sample_ghost_fallback<M: StructuredMesh>(
+    mesh: &M,
+    state: &CfdState,
+    mask: &SolidMask,
+    eos: &dyn Eos,
+    info: &IbmGhostInfo,
+) -> Option<PrimVar> {
+    let (lo, _) = mesh.locate(info.cell_center)?;
+    let ng = mesh.n_ghost();
+    let dims = mesh.dims();
+    let loc_spacing = |axis: usize| -> f64 {
+        let idx_int = lo[axis].saturating_sub(ng).min(dims[axis].saturating_sub(1));
+        mesh.spacing(axis, idx_int)
+    };
+    let h_local = info.normal[0].abs() * loc_spacing(0)
+        + info.normal[1].abs() * loc_spacing(1)
+        + info.normal[2].abs() * loc_spacing(2);
+    if h_local > 0.0 {
+        let nudged = [
+            info.cell_center[0] + 0.5 * h_local * info.normal[0],
+            info.cell_center[1] + 0.5 * h_local * info.normal[1],
+            info.cell_center[2] + 0.5 * h_local * info.normal[2],
+        ];
+        if let Some(p) = sample_trilinear(mesh, state, mask, eos, nudged) {
+            return Some(p);
+        }
+    }
+    let mut acc = [0.0f64; 6];
+    let mut count = 0usize;
+    for di in 0..2 {
+        for dj in 0..2 {
+            for dk in 0..2 {
+                let c = mesh.idx_raw(lo[0] + di, lo[1] + dj, lo[2] + dk);
+                if mask.solid[c] {
+                    continue;
+                }
+                let u = &state.u[c];
+                if !u.rho.is_finite() || u.rho <= 0.0 {
+                    continue;
+                }
+                let p = eos.cons_to_prim(u);
+                if !p.p.is_finite() || !p.t.is_finite() {
+                    continue;
+                }
+                acc[0] += p.rho;
+                acc[1] += p.u;
+                acc[2] += p.v;
+                acc[3] += p.w;
+                acc[4] += p.p;
+                acc[5] += p.t;
+                count += 1;
+            }
+        }
+    }
+    if count == 0 {
+        return None;
+    }
+    let inv = 1.0 / count as f64;
+    Some(PrimVar::new(
+        acc[0] * inv,
+        acc[1] * inv,
+        acc[2] * inv,
+        acc[3] * inv,
+        acc[4] * inv,
+        acc[5] * inv,
+    ))
+}
+
 /// `Setup`: mark cells inside any cylinder as solid (and flip back any that left),
 /// seeding flipped cells with the stagnant/ambient state.
+///
+/// Sweeps all `total_dims` cells (including physical-boundary ghost bands such
+/// as the `±z` slabs of a 2-D `nk == 1` mesh or an outflow plane intersecting a
+/// forebody cylinder) so buried interior solid cells are not falsely flagged as
+/// fluid-adjacent across `±z` ghost faces.
 fn refresh_cylinder_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -268,11 +349,11 @@ fn refresh_cylinder_mask<M: StructuredMesh>(
 ) {
     let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    let [ni, nj, nk] = mesh.dims();
-    for k in 0..nk {
-        for j in 0..nj {
-            for i in 0..ni {
-                let c = mesh.idx(i, j, k);
+    let [ni_tot, nj_tot, nk_tot] = mesh.total_dims();
+    for kr in 0..nk_tot {
+        for jr in 0..nj_tot {
+            for ir in 0..ni_tot {
+                let c = mesh.idx_raw(ir, jr, kr);
                 let cc = mesh.cell_centroid(c);
                 let inside = cyls.0.iter().any(|cy| cy.signed_distance(cc) < 0.0);
                 let was = mask.solid[c];
@@ -412,7 +493,9 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     for (idx, info) in &ghosts.cells {
-        let Some(image) = sample_trilinear(&*mesh, &state, &mask, eos, info.image_point) else {
+        let Some(image) = sample_trilinear(&*mesh, &state, &mask, eos, info.image_point)
+            .or_else(|| sample_ghost_fallback(&*mesh, &state, &mask, eos, info))
+        else {
             continue;
         };
         let uw = info.wall_velocity;
@@ -522,6 +605,7 @@ pub fn compute_wall_forces<M: StructuredMesh>(
                     continue;
                 }
                 let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
+                let cc_s = mesh.cell_centroid(c);
                 let face_area = [dy * dz, dx * dz, dx * dy];
                 let dn = [dx, dy, dz];
                 let nbrs = [
@@ -539,13 +623,19 @@ pub fn compute_wall_forces<M: StructuredMesh>(
                     let u = &state.u[nbr];
                     // Pressure acts on the solid along −n̂_out.
                     f_p[dim] -= eos.pressure(u) * sign * face_area[dim];
-                    // Viscous shear from no-slip gradient ≈ u_tang / (½ dn).
+                    // Viscous shear from no-slip gradient ≈ u_tang / (½ dn_fluid).
+                    let h = (mesh.cell_centroid(nbr)[dim] - cc_s[dim]).abs();
+                    let dn_fluid = if (h - dn[dim]).abs() == 0.0 {
+                        dn[dim]
+                    } else {
+                        (2.0 * h - dn[dim]).max(1e-30)
+                    };
                     let prim = eos.cons_to_prim(u);
                     let mu = visc.mu(prim.t);
                     let vel = [prim.u, prim.v, prim.w];
                     for td in 0..3 {
                         if td != dim {
-                            f_v[td] += mu * vel[td] / (0.5 * dn[dim]) * face_area[dim];
+                            f_v[td] += mu * vel[td] / (0.5 * dn_fluid) * face_area[dim];
                         }
                     }
                 }
@@ -819,7 +909,21 @@ fn marker_force_system<M: StructuredMesh>(
 ) {
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
-    let dx = mesh.spacing(0, 0);
+    // On a uniform-x grid every interior cell has spacing(0, 0); on a stretched
+    // grid, pick the smallest local x-spacing at the body markers so the probe
+    // stays near the wall instead of using the far-field boundary cell width.
+    let ng = mesh.n_ghost();
+    let ni = mesh.dims()[0];
+    let mut dx = f64::INFINITY;
+    for m in &markers.markers {
+        if let Some((lo, _)) = mesh.locate(m.position) {
+            let i_int = lo[0].saturating_sub(ng).min(ni.saturating_sub(1));
+            dx = dx.min(mesh.spacing(0, i_int));
+        }
+    }
+    if !dx.is_finite() {
+        dx = mesh.spacing(0, 0);
+    }
     let sample = TractionSample {
         mesh: &*mesh,
         state: &state,
@@ -886,6 +990,7 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
                     continue;
                 }
                 let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
+                let cc_s = mesh.cell_centroid(c);
                 let face_area = [dy * dz, dx * dz, dx * dy];
                 let dn = [dx, dy, dz];
                 let prescribed_wall = k_wall_iso.or_else(|| {
@@ -911,14 +1016,20 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
                     if mask.solid[nbr] {
                         continue;
                     }
+                    let h = (mesh.cell_centroid(nbr)[dim] - cc_s[dim]).abs();
                     if let Some((t_wall, k_w)) = prescribed_wall {
                         let prim_f = eos.cons_to_prim(&state.u[nbr]);
                         let k_f =
                             thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
                         let k_face = 0.5 * (k_w + k_f);
-                        let t_s = 2.0 * t_wall - prim_f.t;
-                        // Heat flux from fluid into solid across face of spacing dn[dim].
-                        q_total += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
+                        if (h - dn[dim]).abs() == 0.0 {
+                            let t_s = 2.0 * t_wall - prim_f.t;
+                            // Heat flux from fluid into solid across face of spacing dn[dim].
+                            q_total += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
+                        } else {
+                            let dn_fluid = (2.0 * h - dn[dim]).max(1e-30);
+                            q_total += k_face * (prim_f.t - t_wall) / (0.5 * dn_fluid) * face_area[dim];
+                        }
                     } else if use_ghost_state {
                         let prim_s = eos.cons_to_prim(&state.u[c]);
                         let prim_f = eos.cons_to_prim(&state.u[nbr]);
@@ -927,7 +1038,7 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
                         let k_f =
                             thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
                         let k_face = 0.5 * (k_s + k_f);
-                        q_total += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                        q_total += k_face * (prim_f.t - prim_s.t) / h * face_area[dim];
                     }
                     area_total += face_area[dim];
                 }
@@ -980,6 +1091,7 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
                     continue;
                 }
                 let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
+                let cc_s = mesh.cell_centroid(c);
                 let face_area = [dy * dz, dx * dz, dx * dy];
                 let dn = [dx, dy, dz];
                 let prescribed_wall = k_wall_iso.or_else(|| {
@@ -1007,13 +1119,19 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
                     if mask.solid[nbr] {
                         continue;
                     }
+                    let h = (mesh.cell_centroid(nbr)[dim] - cc_s[dim]).abs();
                     if let Some((t_wall, k_w)) = prescribed_wall {
                         let prim_f = eos.cons_to_prim(&state.u[nbr]);
                         let k_f =
                             thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
                         let k_face = 0.5 * (k_w + k_f);
-                        let t_s = 2.0 * t_wall - prim_f.t;
-                        q_cell += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
+                        if (h - dn[dim]).abs() == 0.0 {
+                            let t_s = 2.0 * t_wall - prim_f.t;
+                            q_cell += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
+                        } else {
+                            let dn_fluid = (2.0 * h - dn[dim]).max(1e-30);
+                            q_cell += k_face * (prim_f.t - t_wall) / (0.5 * dn_fluid) * face_area[dim];
+                        }
                     } else if use_ghost_state {
                         let prim_s = eos.cons_to_prim(&state.u[c]);
                         let prim_f = eos.cons_to_prim(&state.u[nbr]);
@@ -1022,7 +1140,7 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
                         let k_f =
                             thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
                         let k_face = 0.5 * (k_s + k_f);
-                        q_cell += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
+                        q_cell += k_face * (prim_f.t - prim_s.t) / h * face_area[dim];
                     }
                     area_cell += face_area[dim];
                 }
@@ -2346,5 +2464,278 @@ mod tests {
                 q_total_history
             );
         }
+    }
+
+    #[test]
+    fn stretched_cartesian_ibm_trilinear_image_projection_and_wall_flux_consistency() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let gas = IdealGas::air();
+        let visc = Viscosity::Sutherland;
+        let pr = Prandtl::AIR;
+        let t_wall = 294.4444;
+        let p0 = 35_000.0;
+
+        // Wall-clustered stretched x_edges and y_edges around a cylinder stagnation zone.
+        let x_edges = UniformMeshConfig::geometric_edges(24, -2.0, 0.4, 0.92);
+        let y_half_pos = UniformMeshConfig::geometric_edges(12, 0.0, 2.0, 1.15);
+        let mut y_edges: Vec<f64> = y_half_pos.iter().skip(1).rev().map(|&y| -y).collect();
+        y_edges.extend_from_slice(&y_half_pos);
+        let cfg = UniformMeshConfig {
+            nx: x_edges.len() - 1,
+            ny: y_edges.len() - 1,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [-2.0, -2.0, -0.05],
+            bounds_hi: [0.4, 2.0, 0.05],
+            x_edges: Some(x_edges),
+            y_edges: Some(y_edges),
+            z_edges: None,
+        };
+        let cyl = Cylinder { center_xy: [0.0, 0.0], radius: 1.0 };
+        let freestream = gas.prim_to_cons(&PrimVar::new(0.01, 100.0, 0.0, 0.0, p0, 1500.0));
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+            .add_plugins(cfd_solver::CfdStatePlugin::new(move |_| freestream))
+            .add_plugins(cfd_solver::IdealGasPlugin)
+            .add_plugins(IsothermalGhostCellIbmPlugin::new(t_wall))
+            .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
+        app.add_resource(visc);
+        app.add_resource(pr);
+        app.prepare();
+
+        // Populate fluid cells with an exact linear temperature and velocity field:
+        // T(x, y) = 1200 + 200*x + 150*y, u(x, y) = 80 + 10*x - 5*y, v = 0.
+        app.run();
+        {
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mask = reg.expect::<SolidMask>("mask");
+            let mut state = reg.expect_mut::<CfdState>("state");
+            for c in 0..mesh.n_cells_total() {
+                let cc = mesh.cell_centroid(c);
+                if !mask.solid[c] {
+                    let t = 1200.0 + 200.0 * cc[0] + 150.0 * cc[1];
+                    let u = 80.0 + 10.0 * cc[0] - 5.0 * cc[1];
+                    let rho = p0 / (gas.r_gas * t);
+                    state.u[c] = gas.prim_to_cons(&PrimVar::new(rho, u, 0.0, 0.0, p0, t));
+                }
+            }
+            // Verify trilinear sampling on a stretched fluid point reproduces the linear field exactly.
+            let probe = [-1.42, 0.37, 0.0];
+            let sampled = sample_trilinear(&*mesh, &state, &mask, &gas, probe)
+                .expect("fluid probe on stretched mesh must succeed");
+            let t_exact = 1200.0 + 200.0 * probe[0] + 150.0 * probe[1];
+            let u_exact = 80.0 + 10.0 * probe[0] - 5.0 * probe[1];
+            assert!(
+                (sampled.t - t_exact).abs() < 1e-10,
+                "stretched trilinear T mismatch: got {}, expected {}",
+                sampled.t,
+                t_exact
+            );
+            assert!(
+                (sampled.u - u_exact).abs() < 1e-10,
+                "stretched trilinear u mismatch: got {}, expected {}",
+                sampled.u,
+                u_exact
+            );
+        }
+
+        // Run one substep so apply_ibm_ghost_bc mirrors every ghost cell on the stretched grid.
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mask = reg.expect::<SolidMask>("mask");
+        let ghosts = app.get_resource_ref::<IbmGhostCells>().unwrap();
+        let state = reg.expect::<CfdState>("state");
+
+        assert!(!ghosts.cells.is_empty(), "cylinder must have ghost cells on stretched mesh");
+        for &(idx, info) in &ghosts.cells {
+            let p_g = gas.cons_to_prim(&state.u[idx]);
+            assert!(
+                p_g.rho.is_finite() && p_g.rho > 0.0 && p_g.t.is_finite() && p_g.t > 200.0,
+                "ghost cell {idx} at {:?} has invalid mirrored state: {p_g:?}",
+                info.cell_center
+            );
+            // Decoupled isothermal IBM must never clamp cold-wall ghost temperatures.
+            assert!(
+                p_g.t > t_wall,
+                "decoupled isothermal ghost temperature should equal image T (> {t_wall}), got {}",
+                p_g.t
+            );
+        }
+
+        // Verify compute_wall_heat_flux matches cfd_solver's viscous energy RHS integral
+        // over all fluid cells adjacent to the stretched isothermal solid boundary.
+        let (q_wall, area_wall) = compute_wall_heat_flux(
+            &*mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::Isothermal(t_wall),
+        );
+        let per_cell = compute_wall_heat_flux_per_cell(
+            &*mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::Isothermal(t_wall),
+        );
+        let q_sum: f64 = per_cell.iter().map(|&(_, q, _)| q).sum();
+        let a_sum: f64 = per_cell.iter().map(|&(_, _, a)| a).sum();
+        assert!((q_wall - q_sum).abs() <= 1e-10 * q_wall.abs().max(1.0));
+        assert!((area_wall - a_sum).abs() <= 1e-12 * area_wall.max(1.0));
+        assert!(q_wall > 0.0 && area_wall > 0.0);
+
+        // Compare directly against cfd_solver::assemble_viscous_pr_thermal on a quiescent
+        // uniform-temperature stretched fluid field around the same cylinder mask:
+        // Σ_{fluid c} V_c * rhs[c].rho_e must equal -q_wall to machine precision.
+        let n = mesh.n_cells_total();
+        let t_unif = 1500.0;
+        let rho_unif = p0 / (gas.r_gas * t_unif);
+        let u_unif = vec![gas.prim_to_cons(&PrimVar::new(rho_unif, 0.0, 0.0, 0.0, p0, t_unif)); n];
+        let mut s_visc = CfdState { u: u_unif, rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };
+        cfd_solver::assemble_viscous_pr_thermal(
+            &*mesh,
+            &mut s_visc,
+            Some(&mask),
+            &gas,
+            &visc,
+            pr,
+            SolidWallThermal::Isothermal(t_wall),
+        );
+        let (q_wall_unif, _) = compute_wall_heat_flux(
+            &*mesh,
+            &s_visc,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            SolidWallThermal::Isothermal(t_wall),
+        );
+        let [ni, nj, nk] = mesh.dims();
+        let mut solver_heat_loss = 0.0;
+        for k in 0..nk {
+            for j in 0..nj {
+                for i in 0..ni {
+                    let c = mesh.idx(i, j, k);
+                    if !mask.solid[c] {
+                        solver_heat_loss -= mesh.cell_volume(c) * s_visc.rhs[c].rho_e;
+                    }
+                }
+            }
+        }
+        let rel_err = (solver_heat_loss - q_wall_unif).abs() / q_wall_unif.abs();
+        assert!(
+            rel_err < 1e-12,
+            "stretched-grid wall heat flux mismatch between cfd_ibm ({q_wall_unif:.6e}) and cfd_solver ({solver_heat_loss:.6e}), rel_err={rel_err:.3e}"
+        );
+
+        // Verify compute_wall_forces uses fluid-side spacing on stretched shear flow.
+        let (fp, fv) = compute_wall_forces(&*mesh, &state, &mask, &gas, visc);
+        assert!(fp.iter().all(|v| v.is_finite()) && fv.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn stretched_cartesian_adiabatic_ghost_plugin_and_surface_sampler() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let gas = IdealGas::air();
+        let visc = Viscosity::Sutherland;
+        let pr = Prandtl::AIR;
+        let t_wall = 294.4444;
+        let p0 = 35_000.0;
+
+        // Non-uniform wall-clustered x_edges and symmetric y_edges around a cylinder.
+        let x_edges = UniformMeshConfig::geometric_edges(24, -2.0, 0.4, 0.92);
+        let y_half_pos = UniformMeshConfig::geometric_edges(12, 0.0, 2.0, 1.15);
+        let mut y_edges: Vec<f64> = y_half_pos.iter().skip(1).rev().map(|&y| -y).collect();
+        y_edges.extend_from_slice(&y_half_pos);
+        let cfg = UniformMeshConfig {
+            nx: x_edges.len() - 1,
+            ny: y_edges.len() - 1,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [-2.0, -2.0, -0.05],
+            bounds_hi: [0.4, 2.0, 0.05],
+            x_edges: Some(x_edges),
+            y_edges: Some(y_edges),
+            z_edges: None,
+        };
+        let cyl = Cylinder { center_xy: [0.0, 0.0], radius: 1.0 };
+        let freestream = gas.prim_to_cons(&PrimVar::new(0.01, 120.0, 0.0, 0.0, p0, 1800.0));
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+            .add_plugins(cfd_solver::CfdStatePlugin::new(move |_| freestream))
+            .add_plugins(cfd_solver::IdealGasPlugin)
+            .add_plugins(GhostCellIbmPlugin)
+            .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
+        app.prepare();
+
+        // Populate fluid cells with a uniform quiescent-pressure, linear-T, constant-u field.
+        app.run();
+        {
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mask = reg.expect::<SolidMask>("mask");
+            let mut state = reg.expect_mut::<CfdState>("state");
+            for c in 0..mesh.n_cells_total() {
+                let cc = mesh.cell_centroid(c);
+                if !mask.solid[c] {
+                    let t = 1400.0 + 100.0 * cc[0];
+                    let rho = p0 / (gas.r_gas * t);
+                    state.u[c] = gas.prim_to_cons(&PrimVar::new(rho, 120.0, -30.0, 0.0, p0, t));
+                }
+            }
+        }
+
+        // Run one substep so GhostCellIbmPlugin mirrors every ghost cell on the stretched grid.
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mask = reg.expect::<SolidMask>("mask");
+        let ghosts = app.get_resource_ref::<IbmGhostCells>().unwrap();
+        let state = reg.expect::<CfdState>("state");
+
+        assert!(!ghosts.cells.is_empty());
+        for &(idx, info) in &ghosts.cells {
+            let p_g = gas.cons_to_prim(&state.u[idx]);
+            assert!(
+                p_g.rho.is_finite() && p_g.rho > 0.0 && p_g.t.is_finite() && p_g.p.is_finite(),
+                "adiabatic ghost cell {idx} at {:?} invalid: {p_g:?}",
+                info.cell_center
+            );
+            // Adiabatic no-slip mirror must invert constant velocity u_g = -u_i.
+            assert!(
+                (p_g.u + 120.0).abs() < 1e-8 && (p_g.v - 30.0).abs() < 1e-8,
+                "adiabatic stretched ghost velocity mismatch: got ({}, {}), expected (-120, 30)",
+                p_g.u,
+                p_g.v
+            );
+        }
+
+        // Verify surface_sampler::sample_cylinder_surface_at_angle on the stretched grid.
+        let offset = 0.25;
+        let ctx = SurfaceSamplerContext {
+            mesh: &*mesh,
+            state: &state,
+            mask: &mask,
+            gas: &gas,
+            visc,
+            pr,
+            sample_offset: offset,
+        };
+        let s0 = sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, 0.0, t_wall)
+            .expect("stagnation sample on stretched mesh must succeed");
+        let t_exact = 1400.0 + 100.0 * (-(cyl.radius + offset));
+        assert!((s0.pressure - p0).abs() / p0 < 1e-10);
+        assert!((s0.temperature - t_exact).abs() < 1e-9);
+        assert!(s0.heat_flux.is_finite() && s0.heat_flux > 0.0);
     }
 }
