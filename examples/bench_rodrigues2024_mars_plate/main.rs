@@ -17,7 +17,7 @@ use cfd_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricMetrics, AxisymmetricSolverPlugin,
 };
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall};
+use cfd_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_solver::{
     IntegratorPlugin, MusclSlopes, SlopeLimiter, SolverConfig, SolverState,
@@ -161,6 +161,47 @@ impl Case {
     /// for uniform supersonic exit `M_e`: `C_F = (p_e / p_0)(1 - p_a/p_e + gamma M_e^2)`.
     fn cf_theory(&self) -> f64 {
         (self.pe_pa / self.row.p0_pa) * (1.0 - self.pa_pa / self.pe_pa + GAMMA * self.me * self.me)
+    }
+}
+
+// ─── Characteristic ambient far-field BC (prevents runaway inflow feedback) ──
+
+/// Open quiescent vacuum-chamber boundary condition:
+///   - Outflow (`u · n_out > 0`): supersonic -> zero-gradient (`*interior`);
+///     subsonic -> extrapolate `(rho, u, v, w)` with `p = p_a`.
+///   - Inflow / entrainment (`u · n_out <= 0`): quiescent ambient chamber state
+///     `(rho_a, 0, 0, 0, p_a, T_a)`.
+struct AmbientFarfield {
+    ambient: ConsVar,
+    p_a: f64,
+}
+
+impl BoundaryCondition for AmbientFarfield {
+    fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        let mut prim = eos.cons_to_prim(interior);
+        let u_out = match side {
+            BoundarySide::XLo => -prim.u,
+            BoundarySide::XHi => prim.u,
+            BoundarySide::YLo => -prim.v,
+            BoundarySide::YHi => prim.v,
+            BoundarySide::ZLo => -prim.w,
+            BoundarySide::ZHi => prim.w,
+        };
+        if u_out <= 0.0 {
+            return self.ambient;
+        }
+        let a = eos.sound_speed(interior);
+        if a.is_finite() && u_out >= a {
+            *interior
+        } else {
+            prim.p = self.p_a;
+            prim.t = eos.temperature_from_p_rho(self.p_a, prim.rho);
+            eos.prim_to_cons(&prim)
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        "AmbientFarfield"
     }
 }
 
@@ -680,10 +721,10 @@ fn main() {
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(
             BoundaryRegistry::default()
-                .with(BoundarySide::XLo, PressureOutlet { p: case.pa_pa })
+                .with(BoundarySide::XLo, AmbientFarfield { ambient: ambient_cons, p_a: case.pa_pa })
                 .with(BoundarySide::XHi, SlipWall)
                 .with(BoundarySide::YLo, AxisSymmetry)
-                .with(BoundarySide::YHi, PressureOutlet { p: case.pa_pa })
+                .with(BoundarySide::YHi, AmbientFarfield { ambient: ambient_cons, p_a: case.pa_pa })
                 .with(BoundarySide::ZLo, SlipWall)
                 .with(BoundarySide::ZHi, SlipWall),
         ))

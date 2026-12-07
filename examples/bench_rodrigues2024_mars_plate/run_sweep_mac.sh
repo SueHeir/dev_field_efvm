@@ -43,16 +43,16 @@ run_case() {
 
 # Arm a: h/De = 10 (all 3 grids; heaviest single altitude)
 if [[ "$ARM" == "a" || "$ARM" == "all" ]]; then
-    run_case 10 8  180 no
-    run_case 10 16 420 no
-    run_case 10 24 900 yes
+    run_case 10 8  180  no
+    run_case 10 16 480  no
+    run_case 10 24 1200 yes
 fi
 
 # Arm b: h/De = 8 (all 3 grids; second heaviest altitude)
 if [[ "$ARM" == "b" || "$ARM" == "all" ]]; then
-    run_case 8  8  180 no
-    run_case 8  16 420 no
-    run_case 8  24 900 yes
+    run_case 8  8  180  no
+    run_case 8  16 420  no
+    run_case 8  24 1000 yes
 fi
 
 # Arm c: h/De = 5 and 4 (all 3 grids each)
