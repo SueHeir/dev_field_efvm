@@ -168,7 +168,7 @@ def cmd_run(only_tags: list[str] | None = None) -> None:
     while queue or active:
         while queue and len(active) < 4:
             c = queue.pop(0)
-            host = "auto" if len(selected) == 1 else host_cycle[hi % len(host_cycle)]
+            host = "auto"
             hi += 1
             print(f"[launch] {c['tag']} (host={host})", flush=True)
             active.append(launch_case(c, host=host))
@@ -553,7 +553,7 @@ def cmd_plot() -> None:
     ax.semilogy(r_vals, sym_vals, "o-", color="#d95f0e", lw=2, label="Arm B AUSM+-up 1st")
     ax.axhline(BANDS["G1_sym_p_max"], color="red", ls="--", label=f"Carbuncle band ({BANDS['G1_sym_p_max']})")
     for tag, lbl, mk, col in [("adi_ausm_muscl_r40", "MUSCL", "s", "#2ca02c"), ("adi_rusanov_fo_r40", "Rusanov", "^", "#9467bd"), ("adi_hllc_fo_r40", "HLLC", "x", "#d62728")]:
-        if tag in records and records[tag]["sym_p_max"] is not None:
+        if tag in records and records[tag]["stop_reason"] != "non_finite" and records[tag]["sym_p_max"] is not None:
             ax.scatter([40], [max(records[tag]["sym_p_max"], 1e-16)], marker=mk, s=60, color=col, label=lbl, zorder=5)
     ax.set_xscale("log", base=2)
     ax.set_xticks([10, 20, 40, 80])

@@ -3,4 +3,4 @@
 [bench]
 name = "bench_wieting_cylinder"
 indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-wieting-cylinder-heating; kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+not_indexed_reason = "New benchmark added on auto/cfd-efvm-wieting-cylinder-heating (Arm A cold isothermal wall: 0/6 PASS, 6/6 FAIL isolating IsothermalGhostCellIbmPlugin 77x ghost-density defect; Arm B adiabatic control: 4/4 PASS); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
