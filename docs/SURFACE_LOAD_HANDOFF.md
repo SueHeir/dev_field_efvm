@@ -88,7 +88,7 @@ without re-deriving them: `area()`, `peak_shear()`, `mean_shear()`,
 `totals(origin)`, which is all of them in one pass as a `SurfaceTotals`.
 
 **Every one of those is rank-local.** On more than one rank, call
-`gather_surface_totals(&loads, origin, &*comm)` instead; see §5.3.
+`gather_surface_totals(&loads, origin, &*comm)` instead; see §5.5.
 
 ---
 
@@ -129,9 +129,10 @@ Additive changes (a new column) do not.
   contract.)
 * **No time.** One file is one instant. A time series is a sequence of files;
   the producer does not name them.
-* **No MPI assembly.** On a decomposed run each rank's probe measures its own
-  subdomain's stations. Gathering them is the caller's job and is **not yet
-  implemented or tested** — see §5.
+* **No automatic MPI assembly.** `write_surface_loads_csv` writes whatever
+  `SurfaceLoads` you pass it. On a decomposed run each rank's probe holds only
+  its own subdomain's stations; call `gather_surface_loads(&loads, comm)` first
+  and write the `Some(global)` returned on rank 0 — see §5.5.
 
 ---
 
@@ -150,12 +151,13 @@ A consumer that cares about accuracy can filter on it.
 ---
 
 ## 5. Honest limits of this contract
-
 1. **Laminar wall gradient, no wall model.** `τ_w = μ_w ∂u_t/∂n|₀` assumes the
    near-wall samples resolve the viscous sublayer. Under-resolved, the probe
    *under-reads* — it does not warn. `examples/bench_surface_loads` measures the
-   error as a function of near-wall resolution on Hiemenz flow; read that before
-   trusting a number from a coarse grid.
+   error as a function of near-wall resolution on two exact solutions — Hiemenz
+   flow for a flat boundary wall (§4.1) and Stokes flow past a sphere for a
+   curved immersed one (§4.4) — and read that before trusting a number from a
+   coarse grid.
 2. **More samples is not currently more accuracy, against this repo's solver.**
    The probe offers a `k`-sample fit whose formal order is `k`, and on an
    *exact* field it delivers it (`bench_surface_loads` §4.1: observed 1.0 and
@@ -169,11 +171,30 @@ A consumer that cares about accuracy can filter on it.
    on solver output** and treat the higher-order configurations as verified for
    the fit, not for the pipeline. This paragraph is the one place a consumer
    would otherwise reasonably assume the opposite.
-3. **Multi-rank: gathered, and gated — but you have to call the gather.**
-   This item used to read "single-rank only, today". It no longer does.
-   `cfd_surface` now has a cross-rank gather, and
-   `examples/bench_surface_loads_ranks` gates it at 1, 2 and 4 ranks on a wall
-   that crosses a subdomain seam.
+3. **On an immersed curved wall the whole probe is first order, whatever `k`
+   is.** `bench_surface_loads` §4.4 arm B measures `k = 2` converging at 0.578
+   on a sphere (`q_w` at 0.081) against 1.879 for the same code on the same
+   geometry with no interpolation. The cause is outside `cfd_surface`: the
+   sample points sit at `r = R + h` on a curved wall and cannot be made to land
+   on cell centres, so `MeshSampler`'s `O(h_cell²)` trilinear error divided by an
+   `O(h)` offset leaves an `O(h)` error in the gradient. **The thing to refine
+   for an immersed wall is the mesh, not the stencil.** `k = 2` is still ≈ 2×
+   better in absolute terms at a fixed mesh (ratio 0.532), so take the second
+   sample — just do not budget for it to keep improving.
+4. **On a curved wall, use `PressureRule::LinearExtrapolate`.** The default
+   `NearestSample` reads `p` at the first offset, and on a wall with a real
+   normal pressure gradient that is a first-order error in `p_w` that does *not*
+   shrink with marker count. §4.4 measures it against Stokes' exact
+   `2πμRU` form drag: the integrated form load is wrong by 7.8e-3 with the
+   default rule and by 9.0e-5 with extrapolation — an 86× difference — and the
+   total drag by 2.6e-3 against 7.3e-5. For an integrated plate load under a
+   plume this is likely to be the largest single error in the hand-off, and it
+   is a one-line configuration change.
+5. **Multi-rank: gathered, and gated — but you have to call the gather.**
+   This item used to read "single-rank only, today" (originally §5.3 before
+   items 3–4 were added). It no longer does. `cfd_surface` now has a cross-rank
+   gather, and `examples/bench_surface_loads_ranks` gates it at 1, 2 and 4
+   ranks on a wall that crosses a subdomain seam.
 
    What changed, and what a consumer must know:
 
@@ -213,20 +234,26 @@ A consumer that cares about accuracy can filter on it.
      rank-invariant (`examples/bench_viscous_periodic_shear`); the benchmark's
      `cfd` arm records that deviation as a diagnostic rather than pretending to
      a band for it.
-4. **No ejecta, no particle-size distribution.** The hand-off is the *surface
+6. **No ejecta, no particle-size distribution.** The hand-off is the *surface
    load*. `cfd_erosion` turns it into a mass flux and a recession rate; neither
    crate models what the liberated grains then do — that is the DEM side's job,
    and Metzger 2008's size-distribution integral and ejection-angle model are
    not implemented anywhere in this repo.
-5. **One-way.** Nothing here moves the wall or feeds back on the flow, so it
+7. **One-way.** Nothing here moves the wall or feeds back on the flow, so it
    inherits DIGGEM's own stated limitation to "cases which are loosely coupled
    (very shallow craters)". Two-way coupling needs a deforming wall, which is a
    coupler concern, not a probe concern.
-6. **`gas_speed` is the near-wall gas speed, which is not obviously Roberts'
+8. **`gas_speed` is the near-wall gas speed, which is not obviously Roberts'
    `u`.** Roberts' balance uses "the gas velocity" without saying where it is
    measured; the near-wall value is the defensible CFD reading and is what
    `cfd_erosion::erode` uses, but `erode_with` exists precisely so a coupler can
    choose differently (a jet-exit or boundary-layer-edge velocity) and say so.
+9. **Nothing is verified against a solver on an immersed wall.** §4.4's two
+   arms both *impose* an exact field; §4.3 runs the solver but on a flat
+   boundary wall, where it finds a factor of ≈ 2×10² between the probe's own
+   error and probe-plus-solver. A consumer reading loads off an immersed body in
+   a real run is therefore outside everything this repository has measured, and
+   should expect the solver term to dominate.
 
 ---
 

@@ -8,6 +8,7 @@
 //! | `probe` | `cfd_surface`'s wall-gradient fit, grid ladder | exact Hiemenz `τ_w(x)`, `p_w(x)` | T1 (analytic) |
 //! | `cfd` | solver **+** probe end-to-end, grid ladder | same exact Hiemenz | T1 (analytic) |
 //! | `erosion` | `cfd_erosion`'s law and surface integral | closed-form `Ṁ` on a Gaussian `τ(r)` | T1 (analytic) |
+//! | `sphere` | the probe on a **curved immersed** wall | exact Stokes flow past a sphere, and Stokes' drag law | T1 (analytic) |
 //!
 //! Run `cargo run --release --bin bench_surface_loads -- <case>`; see
 //! `README.md` for the pass bands and `sweep.py` for the plots.
@@ -24,6 +25,7 @@
 //! first would be verifying the probe against a field no solver produces.
 
 mod hiemenz;
+mod stokes;
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall, SupersonicOutflow};
 use cfd_eos::{Eos, IdealGas, Viscosity};
@@ -640,6 +642,7 @@ fn main() {
     let mut j_probe: Option<String> = None;
     let mut j_erosion: Option<String> = None;
     let mut j_handoff: Option<String> = None;
+    let mut j_sphere: Option<String> = None;
 
     println!("bench_surface_loads — CFD→DIRT surface-load bridge");
     println!("  case: a = {:.2} 1/s, rho = {:.3} kg/m^3, mu = {:.6e} Pa.s", c.a, c.rho, c.mu);
@@ -928,6 +931,215 @@ fn main() {
         ));
     }
 
+
+    // ── sphere ───────────────────────────────────────────────────────────────
+    //
+    // The curved immersed wall. Every band below was committed, with its
+    // derivation, in `SPHERE-BANDS-DECLARED.md` before this code existed; arm B
+    // is reported rather than gated for the reason §5.1 of the README gives.
+    if matches!(mode, "all" | "sphere") {
+        use stokes::*;
+        let s = StokesSphere::default();
+        let (f_tot, f_visc, f_form) = s.drag();
+        println!("\n[sphere] the probe on a CURVED IMMERSED wall — exact Stokes flow past a sphere");
+        println!(
+            "  R = {:.4e} m, U = {:.4} m/s, mu = {:.4} Pa.s, Re = rho U R / mu = {:.4e}",
+            s.radius, s.u_inf, s.mu, s.reynolds()
+        );
+        println!(
+            "  exact peak tau_w = {:.4} Pa, p_w signal = {:.4} Pa, q_w = {:.6e} W/m^2, drag = {:.6e} N",
+            TAU_COEFF * s.mu * s.u_inf / s.radius,
+            1.5 * s.mu * s.u_inf / s.radius,
+            s.q_wall(),
+            f_tot
+        );
+
+        // Arm A — gated.
+        let a = run_arm_a(&s);
+        println!("\n  arm A: analytic sampler (no interpolation, no mask) — the fit's own error");
+        println!(
+            "  {:>5}  {:>9}  {:>11}  {:>11}  {:>11}  {:>11}  {:>11}  {:>11}  {:>11}",
+            "m", "h/R", "tau 1-pt", "tau 2-pt", "2-pt pred", "q 1-pt", "q 2-pt", "p nearest", "p extrap"
+        );
+        for r in &a {
+            println!(
+                "  {:>5}  {:>9.3e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>11.4e}",
+                r.m, r.h_over_r, r.tau_err[0], r.tau_err[1], r.tau_err_2pt_predicted,
+                r.q_err[0], r.q_err[1], r.p_err_nearest, r.p_err_extrap
+            );
+        }
+        let o_tau1 = arm_a_order(&a, |r| r.tau_err[0]);
+        let o_tau2 = arm_a_order(&a, |r| r.tau_err[1]);
+        let o_q1 = arm_a_order(&a, |r| r.q_err[0]);
+        let o_q2 = arm_a_order(&a, |r| r.q_err[1]);
+        let o_pn = arm_a_order(&a, |r| r.p_err_nearest);
+        let o_pe = arm_a_order(&a, |r| r.p_err_extrap);
+        let fine = a.last().expect("arm A ladder is non-empty");
+        let dir_worst = a.iter().map(|r| r.dir_err).fold(0.0f64, f64::max);
+        let neg = fine.tau_err_wrong;
+
+        let g = [
+            ("observed order, 1-sample tau_w", o_tau1, BAND_TAU_ORDER_1PT, o_tau1 >= BAND_TAU_ORDER_1PT),
+            ("observed order, 2-sample tau_w", o_tau2, BAND_TAU_ORDER_2PT, o_tau2 >= BAND_TAU_ORDER_2PT),
+            ("observed order, 1-sample q_w", o_q1, BAND_Q_ORDER_1PT, o_q1 >= BAND_Q_ORDER_1PT),
+            ("observed order, 2-sample q_w", o_q2, BAND_Q_ORDER_2PT, o_q2 >= BAND_Q_ORDER_2PT),
+        ];
+        for (name, v, b, ok) in g {
+            pass &= ok;
+            println!("  {name} = {v:.3}  (band >= {b:.2})  {}", verdict(ok));
+        }
+        let ok_fine = fine.tau_err[1] < BAND_TAU_FINEST_2PT;
+        pass &= ok_fine;
+        println!(
+            "  finest-rung 2-sample tau_w error = {:.3e}  (band < {:.0e}; derived prediction {:.3e})  {}",
+            fine.tau_err[1], BAND_TAU_FINEST_2PT, fine.tau_err_2pt_predicted, verdict(ok_fine)
+        );
+        let ok_dir = dir_worst < BAND_SHEAR_DIRECTION_RAD;
+        pass &= ok_dir;
+        println!(
+            "  max shear-direction error = {dir_worst:.3e} rad  (band < {:.0e})  {}",
+            BAND_SHEAR_DIRECTION_RAD, verdict(ok_dir)
+        );
+        let ok_neg = neg > BAND_NEGATIVE_CONTROL;
+        pass &= ok_neg;
+        println!(
+            "  negative control (vs tau coefficient 1.0 instead of 1.5) = {neg:.3e}  (band > {:.2})  {}",
+            BAND_NEGATIVE_CONTROL, verdict(ok_neg)
+        );
+        println!("  wall-pressure rules, REPORTED (the crate makes no order claim): nearest order {o_pn:.3}, extrapolated order {o_pe:.3}");
+
+        // The drag ladder — the one independent integral check.
+        let d = run_drag(&s);
+        println!("\n  Stokes' drag law from the probe's own hand-off records (gauge-corrected form drag)");
+        println!(
+            "  {:>7}  {:>12}  {:>12}  {:>12}  {:>12}  {:>12}  {:>12}",
+            "N", "|F/6piuRU-1|", "visc/4pi", "form/2pi", "closure", "tot extrap", "form extrap"
+        );
+        for r in &d {
+            println!(
+                "  {:>7}  {:>12.4e}  {:>12.4e}  {:>12.4e}  {:>12.4e}  {:>12.4e}  {:>12.4e}",
+                r.n_markers, r.total_rel, r.viscous_rel, r.form_rel, r.closure,
+                r.total_rel_extrap, r.form_rel_extrap
+            );
+        }
+        let dfine = d.last().expect("drag ladder is non-empty");
+        let ok_drag = dfine.total_rel < BAND_DRAG_REL;
+        pass &= ok_drag;
+        println!(
+            "  exact 6pi.mu.R.U = {f_tot:.6e} N (viscous {f_visc:.6e}, form {f_form:.6e})"
+        );
+        println!(
+            "  drag at N = {} : |F/6pi.mu.R.U - 1| = {:.3e}  (band < {:.0e})  {}",
+            dfine.n_markers, dfine.total_rel, BAND_DRAG_REL, verdict(ok_drag)
+        );
+        // REPORTED. The form-drag error is dominated by the *pressure rule*, not
+        // by the quadrature: `NearestSample` reads `p` at `h₁ = R/256`, and
+        // `p ∝ r⁻²` changes by `2h/R = 7.8e-3` over that distance — which is
+        // what the `form/2pi` column measures. Swapping in `LinearExtrapolate`
+        // is the crate's documented remedy for a strongly curved wall, and this
+        // is the first measurement of what it buys.
+        println!(
+            "  same drag with PressureRule::LinearExtrapolate: total {:.3e}, form {:.3e}  (REPORTED; the gate is on the crate's default rule)",
+            dfine.total_rel_extrap, dfine.form_rel_extrap
+        );
+
+        // Arm B — reported, not gated.
+        let b = run_arm_b(&s);
+        println!("\n  arm B: MeshSampler behind a staircase SolidMask — the REAL immersed path, REPORTED");
+        println!(
+            "  {:>6}  {:>10}  {:>11}  {:>11}  {:>11}  {:>11}  {:>11}  {:>7}",
+            "cells", "h_cell/R", "tau 1-pt", "tau 2-pt", "q 1-pt", "q 2-pt", "p nearest", "missed"
+        );
+        for r in &b {
+            println!(
+                "  {:>6}  {:>10.3e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>11.4e}  {:>7}",
+                r.n_cells, r.h_cell_over_r, r.tau_err[0], r.tau_err[1], r.q_err[0], r.q_err[1],
+                r.p_err_nearest, r.n_missed
+            );
+        }
+        let b_tau1 = arm_b_order(&b, |r| r.tau_err[0]);
+        let b_tau2 = arm_b_order(&b, |r| r.tau_err[1]);
+        let b_q1 = arm_b_order(&b, |r| r.q_err[0]);
+        let b_q2 = arm_b_order(&b, |r| r.q_err[1]);
+        let bfine = b.last().expect("arm B ladder is non-empty");
+        println!("  observed orders (REPORTED, no band): tau 1-pt {b_tau1:.3}, tau 2-pt {b_tau2:.3}, q 1-pt {b_q1:.3}, q 2-pt {b_q2:.3}");
+        println!(
+            "  prediction 1 of SPHERE-BANDS-DECLARED.md was that the 2-sample fit loses its second order here: measured {b_tau2:.3} vs arm A's {o_tau2:.3}"
+        );
+        println!(
+            "  2-sample/1-sample error ratio at the finest mesh = {:.3} (prediction 3: > 1 means the higher-order option is the worse estimator)",
+            bfine.tau_err[1] / bfine.tau_err[0]
+        );
+
+        // CSVs.
+        let mut fa = String::from("m,h_over_r,tau_err_1pt,tau_err_2pt,tau_err_2pt_predicted,q_err_1pt,q_err_2pt,p_err_nearest,p_err_extrap,dir_err_rad,tau_err_wrong_coeff\n");
+        for r in &a {
+            fa.push_str(&format!(
+                "{},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e}\n",
+                r.m, r.h_over_r, r.tau_err[0], r.tau_err[1], r.tau_err_2pt_predicted,
+                r.q_err[0], r.q_err[1], r.p_err_nearest, r.p_err_extrap, r.dir_err, r.tau_err_wrong
+            ));
+        }
+        std::fs::write(format!("{outdir}/sphere_arm_a.csv"), fa).expect("write arm A csv");
+        let mut fb = String::from("n_cells,h_cell_over_r,tau_err_1pt,tau_err_2pt,q_err_1pt,q_err_2pt,p_err_nearest,n_missed\n");
+        for r in &b {
+            fb.push_str(&format!(
+                "{},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{}\n",
+                r.n_cells, r.h_cell_over_r, r.tau_err[0], r.tau_err[1], r.q_err[0], r.q_err[1],
+                r.p_err_nearest, r.n_missed
+            ));
+        }
+        std::fs::write(format!("{outdir}/sphere_arm_b.csv"), fb).expect("write arm B csv");
+        let mut fd = String::from("n_markers,total_rel,viscous_rel,form_rel,closure,total_rel_extrap,form_rel_extrap\n");
+        for r in &d {
+            fd.push_str(&format!(
+                "{},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e},{:.10e}\n",
+                r.n_markers, r.total_rel, r.viscous_rel, r.form_rel, r.closure,
+                r.total_rel_extrap, r.form_rel_extrap
+            ));
+        }
+        std::fs::write(format!("{outdir}/sphere_drag.csv"), fd).expect("write drag csv");
+
+        let sphere_pass = o_tau1 >= BAND_TAU_ORDER_1PT
+            && o_tau2 >= BAND_TAU_ORDER_2PT
+            && o_q1 >= BAND_Q_ORDER_1PT
+            && o_q2 >= BAND_Q_ORDER_2PT
+            && ok_fine
+            && ok_dir
+            && ok_neg
+            && ok_drag;
+        j_sphere = Some(format!(
+            "{{\n      \"reference\": \"Stokes 1851 creeping flow past a sphere; Lamb 1932 §337, Batchelor §4.9, Landau & Lifshitz §20\",\n      \"reynolds\": {},\n      \"arm_a_m\": {},\n      \"arm_a_tau_err_1pt\": {},\n      \"arm_a_tau_err_2pt\": {},\n      \"arm_a_tau_err_2pt_predicted\": {},\n      \"arm_a_q_err_1pt\": {},\n      \"arm_a_q_err_2pt\": {},\n      \"order_tau_1pt\": {},\n      \"order_tau_1pt_band\": {},\n      \"order_tau_2pt\": {},\n      \"order_tau_2pt_band\": {},\n      \"order_q_1pt\": {},\n      \"order_q_1pt_band\": {},\n      \"order_q_2pt\": {},\n      \"order_q_2pt_band\": {},\n      \"order_p_nearest\": {},\n      \"order_p_extrapolated\": {},\n      \"finest_m\": {},\n      \"finest_tau_err_2pt\": {},\n      \"finest_tau_err_2pt_band\": {},\n      \"shear_direction_err_rad\": {},\n      \"shear_direction_err_rad_band\": {},\n      \"negative_control\": {},\n      \"negative_control_band\": {},\n      \"drag_n_markers\": {},\n      \"drag_total_rel\": {},\n      \"drag_rel_band\": {},\n      \"drag_finest_n\": {},\n      \"drag_finest_total_rel\": {},\n      \"drag_exact_n\": {},\n      \"drag_finest_total_rel_extrapolated\": {},\n      \"drag_finest_form_rel_nearest\": {},\n      \"drag_finest_form_rel_extrapolated\": {},\n      \"arm_b_n_cells\": {},\n      \"arm_b_tau_err_1pt\": {},\n      \"arm_b_tau_err_2pt\": {},\n      \"arm_b_order_tau_1pt\": {},\n      \"arm_b_order_tau_2pt\": {},\n      \"arm_b_gated\": false,\n      \"pass\": {}\n    }}",
+            json_f64(s.reynolds()),
+            json_list_usize(&a.iter().map(|r| r.m).collect::<Vec<_>>()),
+            json_list_f64(&a.iter().map(|r| r.tau_err[0]).collect::<Vec<_>>()),
+            json_list_f64(&a.iter().map(|r| r.tau_err[1]).collect::<Vec<_>>()),
+            json_list_f64(&a.iter().map(|r| r.tau_err_2pt_predicted).collect::<Vec<_>>()),
+            json_list_f64(&a.iter().map(|r| r.q_err[0]).collect::<Vec<_>>()),
+            json_list_f64(&a.iter().map(|r| r.q_err[1]).collect::<Vec<_>>()),
+            json_f64(o_tau1), json_f64(BAND_TAU_ORDER_1PT),
+            json_f64(o_tau2), json_f64(BAND_TAU_ORDER_2PT),
+            json_f64(o_q1), json_f64(BAND_Q_ORDER_1PT),
+            json_f64(o_q2), json_f64(BAND_Q_ORDER_2PT),
+            json_f64(o_pn), json_f64(o_pe),
+            fine.m, json_f64(fine.tau_err[1]), json_f64(BAND_TAU_FINEST_2PT),
+            json_f64(dir_worst), json_f64(BAND_SHEAR_DIRECTION_RAD),
+            json_f64(neg), json_f64(BAND_NEGATIVE_CONTROL),
+            json_list_usize(&d.iter().map(|r| r.n_markers).collect::<Vec<_>>()),
+            json_list_f64(&d.iter().map(|r| r.total_rel).collect::<Vec<_>>()),
+            json_f64(BAND_DRAG_REL),
+            dfine.n_markers, json_f64(dfine.total_rel), json_f64(f_tot),
+            json_f64(dfine.total_rel_extrap),
+            json_f64(dfine.form_rel),
+            json_f64(dfine.form_rel_extrap),
+            json_list_usize(&b.iter().map(|r| r.n_cells).collect::<Vec<_>>()),
+            json_list_f64(&b.iter().map(|r| r.tau_err[0]).collect::<Vec<_>>()),
+            json_list_f64(&b.iter().map(|r| r.tau_err[1]).collect::<Vec<_>>()),
+            json_f64(b_tau1), json_f64(b_tau2),
+            sphere_pass
+        ));
+    }
+
     // ── hand-off demo ────────────────────────────────────────────────────────
     if matches!(mode, "all" | "handoff") {
         let (mesh, state) = exact_field_mesh(PROBE_NX, 128, &h);
@@ -976,10 +1188,11 @@ fn main() {
     // `-- probe` would break the index rather than just under-reporting.
     if mode == "all" {
         let json = format!(
-            "{{\n  \"case\": \"Hiemenz plane stagnation-point flow (exact similarity solution) +              excess-shear erosion on an analytic Gaussian shear profile\",\n  \"ode\": {},\n               \"probe\": {},\n  \"erosion\": {},\n  \"handoff\": {},\n  \"pass\": {}\n}}\n",
+            "{{\n  \"case\": \"Hiemenz plane stagnation-point flow (exact similarity solution) +              excess-shear erosion on an analytic Gaussian shear profile\",\n  \"ode\": {},\n               \"probe\": {},\n  \"erosion\": {},\n  \"sphere\": {},\n  \"handoff\": {},\n  \"pass\": {}\n}}\n",
             j_ode.as_deref().unwrap_or("null"),
             j_probe.as_deref().unwrap_or("null"),
             j_erosion.as_deref().unwrap_or("null"),
+            j_sphere.as_deref().unwrap_or("null"),
             j_handoff.as_deref().unwrap_or("null"),
             pass
         );

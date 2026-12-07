@@ -242,6 +242,84 @@ def plot():
     fig.savefig(PLOTS / "erosion_ladder.png", dpi=130)
     plt.close(fig)
 
+    # ── 3b. sphere: the curved immersed wall ─────────────────────────────────
+    #
+    # Two panels, because the whole point of the case is the gap between them:
+    # the left is arm A (analytic sampler, no interpolation, no mask) where the
+    # fit's declared orders hold, the right is arm B (MeshSampler behind a
+    # staircase SolidMask) where the 2-sample fit's second order does not
+    # survive. The dashed guide slopes are the formal orders, not fits.
+    pa = OUT / "sphere_arm_a.csv"
+    pb = OUT / "sphere_arm_b.csv"
+    if pa.exists() and pb.exists():
+        a = read_csv(pa)
+        b = read_csv(pb)
+        ms = [int(r["m"]) for r in a]
+        nb = [int(r["n_cells"]) for r in b]
+        fig, ax = plt.subplots(1, 2, figsize=(11, 4.3), sharey=True)
+        for key, lab, mk in [("tau_err_1pt", r"$\tau_w$, 1 sample", "o"),
+                             ("tau_err_2pt", r"$\tau_w$, 2 samples", "s"),
+                             ("q_err_1pt", r"$q_w$, 1 sample", "^"),
+                             ("q_err_2pt", r"$q_w$, 2 samples", "v")]:
+            ax[0].loglog(ms, [float(r[key]) for r in a], mk + "-", label=lab)
+            ax[1].loglog(nb, [float(r[key]) for r in b], mk + "-", label=lab)
+        # The derived truncation prediction 4.33 (h/R)^2 * 0.7, which arm A's
+        # 2-sample column is supposed to track and does.
+        ax[0].loglog(ms, [float(r["tau_err_2pt_predicted"]) for r in a], "k:",
+                     lw=1.2, label=r"derived $4.33\,(h/R)^2$")
+        for axis, xs, title in [(ax[0], ms, "arm A: analytic sampler (GATED)"),
+                                (ax[1], nb, "arm B: mesh + SolidMask (REPORTED)")]:
+            e0 = float(a[0]["tau_err_1pt"]) if axis is ax[0] else float(b[0]["tau_err_1pt"])
+            for q, style in [(1, ":"), (2, "--")]:
+                axis.loglog(xs, [e0 * (xs[0] / m) ** q for m in xs], style,
+                            color="0.6", lw=1, label=f"slope {q}")
+            axis.set_title(title, fontsize=10)
+            axis.grid(True, which="both", alpha=0.3)
+            axis.legend(fontsize=7, ncol=2)
+        ax[0].set_xlabel(r"$m = R/h_1$ (offset refinement)")
+        ax[1].set_xlabel("cells per side ($4R$ cube)")
+        ax[0].set_ylabel(r"relative $L_2$ error")
+        fig.suptitle("probe on a curved immersed wall, vs exact Stokes flow past a sphere",
+                     fontsize=11)
+        fig.tight_layout()
+        fig.savefig(PLOTS / "sphere_ladder.png", dpi=130)
+        plt.close(fig)
+
+        # The drag ladder: the independent integral check, and the one result
+        # that is about the pressure RULE rather than about the quadrature.
+        pd = OUT / "sphere_drag.csv"
+        if pd.exists():
+            d = read_csv(pd)
+            ns = [int(r["n_markers"]) for r in d]
+            fig, ax = plt.subplots(figsize=(6.6, 4.3))
+            for key, lab, mk in [("total_rel", "total, NearestSample", "o"),
+                                 ("form_rel", "form, NearestSample", "s"),
+                                 ("viscous_rel", "viscous", "^"),
+                                 ("total_rel_extrap", "total, LinearExtrapolate", "D"),
+                                 ("form_rel_extrap", "form, LinearExtrapolate", "v"),
+                                 ("closure", r"lattice closure $|\Sigma \hat n A|/4\pi R^2$", "x")]:
+                ax.loglog(ns, [float(r[key]) for r in d], mk + "-", label=lab)
+            ax.axhline(1e-2, color="C3", ls="--", lw=1, label="declared band, 1e-2")
+            ax.set_xlabel("Fibonacci markers $N$")
+            ax.set_ylabel("relative error vs Stokes' law")
+            ax.set_title(r"drag from the hand-off records vs $6\pi\mu R U$")
+            ax.legend(fontsize=7)
+            ax.grid(True, which="both", alpha=0.3)
+            fig.tight_layout()
+            fig.savefig(PLOTS / "sphere_drag.png", dpi=130)
+            plt.close(fig)
+
+        print("sphere, observed orders from the committed CSVs:")
+        for key, lab in [("tau_err_1pt", "tau_w, 1 sample"),
+                         ("tau_err_2pt", "tau_w, 2 samples"),
+                         ("q_err_1pt", "q_w, 1 sample"),
+                         ("q_err_2pt", "q_w, 2 samples")]:
+            qa = fit_order(ms, [float(r[key]) for r in a])
+            qb = fit_order(nb, [float(r[key]) for r in b])
+            print(f"  {lab:<18} arm A (gated) = {qa:.3f}   arm B (reported) = {qb:.3f}")
+    else:
+        print("no out/sphere_arm_*.csv — skipping the sphere plots", file=sys.stderr)
+
     # ── 4. CFD ladder (whatever completed) ───────────────────────────────────
     cfd = []
     for f in sorted(OUT.glob("cfd_ny*.csv")):
