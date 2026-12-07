@@ -502,3 +502,10 @@ path = "examples/bench_moving_ibm_nozzle/main.rs"
 [[bin]]
 name = "bench_impinging_jet"
 path = "examples/bench_impinging_jet/main.rs"
+
+# Axisymmetric (r-z) supersonic underexpanded N2 jet (Me ~ 5.3) impinging on a
+# flat plate at Martian-relevant ambient pressure (~600-640 Pa) against
+# Rodrigues et al. (2024) NASA NTRS 20240007236 (Table 1, Figs. 3-5).
+[[bin]]
+name = "bench_rodrigues2024_mars_plate"
+path = "examples/bench_rodrigues2024_mars_plate/main.rs"

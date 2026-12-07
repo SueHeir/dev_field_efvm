@@ -1,0 +1,181 @@
+{
+  "source": {
+    "citation": "Rodrigues, N. S., Tyrrell, O. K., Eberhart, C. J., McDougal, K. J., Korzun, A. M., & Danehy, P. M. (2024), 'Flow Visualization for Plume-Surface Interaction at Martian-relevant Lander Environments', NASA NTRS 20240007236.",
+    "pdf_filename": "ntrs_20240007236.pdf",
+    "figure": "Fig. 5 (p. 7): Time-averaged measured plate pressure vs. dimensionless altitude h/De for the underexpanded flow condition at x'/De = 1.4",
+    "pdf_image_xref": 35,
+    "native_image_size_px": [
+      1377,
+      462
+    ],
+    "digitised_utc": "2026-12-07T11:20:16Z",
+    "script": "examples/bench_rodrigues2024_mars_plate/reference/digitise_rodrigues2024.py"
+  },
+  "calibration": {
+    "x_axis_y_px": 372.5,
+    "y_axis_x_px": 115.0,
+    "px_per_h_over_de": 103.7995,
+    "px_per_pa": -0.050821,
+    "pa_per_px": 19.677,
+    "x_tick_max_residual_px": 0.217,
+    "y_tick_max_residual_px": 0.232,
+    "x_tick_max_residual_h_over_de": 0.00209,
+    "y_tick_max_residual_pa": 4.57,
+    "combined_h_over_de_unc": 0.0099,
+    "combined_p_unc_pa": 20.2
+  },
+  "fig5_points": [
+    {
+      "h_over_de_nominal": 2,
+      "h_over_de_digitised": 1.9982,
+      "x_prime_over_de": 1.4,
+      "p_plate_pa": 6746.7,
+      "p_unc_pa": 20.2,
+      "h_over_de_unc": 0.0099,
+      "px_x": 322.5,
+      "px_y": 29.5,
+      "marker_box_px": [
+        12,
+        11
+      ]
+    },
+    {
+      "h_over_de_nominal": 3,
+      "h_over_de_digitised": 3.0001,
+      "x_prime_over_de": 1.4,
+      "p_plate_pa": 3932.9,
+      "p_unc_pa": 20.2,
+      "h_over_de_unc": 0.0099,
+      "px_x": 426.5,
+      "px_y": 172.5,
+      "marker_box_px": [
+        12,
+        12
+      ]
+    },
+    {
+      "h_over_de_nominal": 4,
+      "h_over_de_digitised": 3.9924,
+      "x_prime_over_de": 1.4,
+      "p_plate_pa": 2319.4,
+      "p_unc_pa": 20.2,
+      "h_over_de_unc": 0.0099,
+      "px_x": 529.5,
+      "px_y": 254.5,
+      "marker_box_px": [
+        12,
+        12
+      ]
+    },
+    {
+      "h_over_de_nominal": 5,
+      "h_over_de_digitised": 4.9944,
+      "x_prime_over_de": 1.4,
+      "p_plate_pa": 1738.9,
+      "p_unc_pa": 20.2,
+      "h_over_de_unc": 0.0099,
+      "px_x": 633.5,
+      "px_y": 284.0,
+      "marker_box_px": [
+        9,
+        11
+      ]
+    },
+    {
+      "h_over_de_nominal": 8,
+      "h_over_de_digitised": 8.0002,
+      "x_prime_over_de": 1.4,
+      "p_plate_pa": 1060.1,
+      "p_unc_pa": 20.2,
+      "h_over_de_unc": 0.0099,
+      "px_x": 945.5,
+      "px_y": 318.5,
+      "marker_box_px": [
+        12,
+        12
+      ]
+    },
+    {
+      "h_over_de_nominal": 10,
+      "h_over_de_digitised": 10.004,
+      "x_prime_over_de": 1.4,
+      "p_plate_pa": 4788.8,
+      "p_unc_pa": 20.2,
+      "h_over_de_unc": 0.0099,
+      "px_x": 1153.5,
+      "px_y": 129.0,
+      "marker_box_px": [
+        9,
+        11
+      ]
+    }
+  ],
+  "table1_underexpanded": [
+    {
+      "h_over_de": 10,
+      "mdot_g_s": 8.1,
+      "p0_pa": 968000.0,
+      "t0_k": 504.0,
+      "pa_lo_pa": 605.0,
+      "pa_hi_pa": 641.0
+    },
+    {
+      "h_over_de": 8,
+      "mdot_g_s": 8.1,
+      "p0_pa": 967000.0,
+      "t0_k": 504.0,
+      "pa_lo_pa": 599.0,
+      "pa_hi_pa": 635.0
+    },
+    {
+      "h_over_de": 5,
+      "mdot_g_s": 8.1,
+      "p0_pa": 964000.0,
+      "t0_k": 505.0,
+      "pa_lo_pa": 598.0,
+      "pa_hi_pa": 640.0
+    },
+    {
+      "h_over_de": 4,
+      "mdot_g_s": 8.1,
+      "p0_pa": 964000.0,
+      "t0_k": 503.0,
+      "pa_lo_pa": 602.0,
+      "pa_hi_pa": 638.0
+    },
+    {
+      "h_over_de": 3,
+      "mdot_g_s": 8.1,
+      "p0_pa": 967000.0,
+      "t0_k": 501.0,
+      "pa_lo_pa": 597.0,
+      "pa_hi_pa": 635.0
+    },
+    {
+      "h_over_de": 2,
+      "mdot_g_s": 8.1,
+      "p0_pa": 965000.0,
+      "t0_k": 503.0,
+      "pa_lo_pa": 601.0,
+      "pa_hi_pa": 639.0
+    }
+  ],
+  "table1_overexpanded_out_of_scope": [
+    {
+      "h_over_de": 10,
+      "mdot_g_s": 0.32,
+      "p0_pa": 38000.0,
+      "t0_k": 502.0,
+      "pa_lo_pa": 586.0,
+      "pa_hi_pa": 604.0
+    },
+    {
+      "h_over_de": 3,
+      "mdot_g_s": 0.32,
+      "p0_pa": 38300.0,
+      "t0_k": 503.0,
+      "pa_lo_pa": 586.0,
+      "pa_hi_pa": 602.0
+    }
+  ]
+}
