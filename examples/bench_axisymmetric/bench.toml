@@ -65,7 +65,7 @@ scale = 100.0
 file = "out/summary.json"
 path = "m2_t10_n160_dbeta"
 band = "band_beta_deg"
-abs = true
+cmp = "abs_le"
 
 [row.value.total_matrix]
 file = "out/summary.json"

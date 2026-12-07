@@ -318,8 +318,8 @@ It is **not** pair-insensitive: it falls by a factor
 term's leverage on surface pressure is largest exactly where the
 three-dimensional relieving effect is largest. So the tightest bound this gate
 gives is the slender, low-Mach one — `|λ − 1| ≲ 1.3e-03`, about
-0.13 % — and the `M = 8`, `θ_c = 30°` pair only bounds it to
-`1.4e-02`. All three are consistent with `λ = 1`, and the reported figure
+0.13 % — and the `M = 8`, `θ_c = 30°` pair bounds it to
+`4.5e-03` (at `nr = 160`). All three are consistent with `λ = 1`, and the reported figure
 for the hoop coefficient is the sharpest of them, with the other two recorded as
 the check that its sign and order of magnitude hold across the matrix.
 
@@ -395,9 +395,8 @@ Measured on these Macs, the solver sustains roughly `7e5`–`2.5e6` cell-steps/s
 per core depending on how many cases share the box; `M = 8`, `θ_c = 10°`,
 `nr = 160` is `3.1e5 cells × 6.1e4 steps ≈ 1.9e10` cell-steps, i.e. **2–7
 CPU-hours in a single serial case**. That does not fit a 3-hour goal no matter
-how many Macs are used, because a case does not parallelise. The two remaining
-cases were therefore not started rather than left to burn a core to no result,
-and a follow-up goal carries them.
+how many Macs are used, because a case does not parallelise. `M = 8`, `θ_c = 10°`, `nr = 160` was therefore not started rather than left to burn a core to no result,
+and a follow-up goal carries both remaining `M = 8`, `nr = 160` cases.
 
 **Cross-platform repeatability, for free.** The `M = 2` and `M = 4` `nr = 40`
 cases were re-run here on `aarch64-apple-darwin` having previously been measured
@@ -484,7 +483,7 @@ sensitive to FMA contraction or libm differences at the precision reported.
   sharpness is strongly pair-dependent: `dE_p/dλ` falls by more than a factor
   ten from `M = 2`, `θ_c = 20°` to `M = 8`, `θ_c = 30°`, so the quoted ~0.13 %
   bound on `λ` comes from one pair and the high-Mach pairs bound it only to the
-  percent level. All three are at `θ_c ∈ {20°, 30°}` and only one of them has an
+  0.32–0.45 % level. All three are at `θ_c ∈ {20°, 30°}` and only one of them has an
   `nr = 160` partner, so the control is not a grid-converged measurement at the
   two new pairs.
 
