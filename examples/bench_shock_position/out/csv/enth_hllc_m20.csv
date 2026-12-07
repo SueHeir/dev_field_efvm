@@ -1,0 +1,4 @@
+flux,recon,order,mach,cells_per_d,steps,steps_done,n_fluid,i_front,dev_all,dev_shock,dev_down,res_orders,nonphysical,stop_reason,secs
+hllc,first_order,1,20,40,12000,12000,30,18,2.261293e-1,2.261293e-1,4.965952e-2,9.3518,false,steps_complete,83.05
+hllc,muscl_minmod,2,20,40,12000,50,30,-1,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.95
+hllc,muscl_mc,2,20,40,12000,50,30,-1,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.90

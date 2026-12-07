@@ -93,8 +93,17 @@
 //!   --features mpi_backend -- --max-secs 2400
 //! ```
 //!
-//! Exits non-zero if any gated ladder leaves its band. **A FAIL here is the
-//! deliverable, not a bug to tune away.**
+//! **A FAIL here is the deliverable, not a bug to tune away** — the `first_order`
+//! control misses a band declared before the first production run and the band
+//! was deliberately not widened. The exit status is therefore NOT "non-zero if
+//! any gated ladder leaves its band"; it is the *declared-failing-set contract*:
+//! the reproduced non-PASS set of gated checks is diffed key for key against the
+//! committed `expected_failures.txt`, exit 0 if and only if the two match
+//! exactly, non-zero if any key appears, disappears or changes verdict. Exit 0
+//! means **"DECLARED FAIL, reproduced (not passed)"** and the run says exactly
+//! that; it never means PASS. That is what lets this benchmark sit inside
+//! `validation/run.sh` (a `set -e` suite) while still going red on a silent
+//! repair OR a silent regression. See `EXPECTED_FAILURES_FILE` below.
 
 #[cfg(not(feature = "mpi_backend"))]
 fn main() {
@@ -339,6 +348,79 @@ mod bench {
 
     fn is_gated(b: &Band) -> bool {
         b.lo <= b.hi
+    }
+
+    // ─── The declared-failing-set contract ───────────────────────────────────
+    //
+    // This benchmark's recorded result CONTAINS a FAIL — the `first_order`
+    // control misses a band that was declared before the first production run
+    // and was deliberately not widened — and for a long time that fact alone
+    // kept it out of `validation/run.sh`: exiting non-zero on its own
+    // deliverable would wedge a `set -e` suite permanently red, and exiting zero
+    // unconditionally would let a silent repair OR a silent regression slip past
+    // under an "ALL VALIDATIONS PASSED" banner.
+    //
+    // The way out is to gate the *set of failures* rather than the absence of
+    // failures. `EXPECTED_FAILURES_FILE` commits, keyed per gated check, exactly
+    // which checks are known to be out of band and with what verdict word. At
+    // the end of a run the reproduced non-PASS set is diffed against that file
+    // KEY FOR KEY: identical sets exit 0 and report
+    // "DECLARED FAIL, reproduced (not passed)"; a key that appears, disappears
+    // or changes verdict exits non-zero.
+    //
+    // Exit 0 therefore means "the recorded result reproduced", never "passed",
+    // and the printed word says so. No band, no measured order and no physics is
+    // touched by any of this — a number that moves is the finding, and this is
+    // what makes a moved number impossible to miss.
+    const EXPECTED_FAILURES_FILE: &str = "examples/bench_amr_interface_order/expected_failures.txt";
+
+    /// One line of the declared-failing-set file: `<key> <verdict>`.
+    ///
+    /// Returns the declared `(key, verdict)` pairs in file order, or a human
+    /// error string. Blank lines and `#` comments are skipped. A duplicate key
+    /// is an error rather than a last-one-wins, because two lines disagreeing
+    /// about the same check is exactly the ambiguity this file exists to remove.
+    fn parse_expected_failures(text: &str) -> Result<Vec<(String, String)>, String> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for (lineno, raw) in text.lines().enumerate() {
+            let line = raw.split('#').next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+            let mut it = line.split_whitespace();
+            let key = it.next().expect("non-empty line has a first token").to_string();
+            let verdict = match it.next() {
+                Some(v) => v.to_string(),
+                None => {
+                    return Err(format!(
+                        "{EXPECTED_FAILURES_FILE}:{}: {line:?} has a key but no verdict word \
+                         (expected `<key> <verdict>`)",
+                        lineno + 1
+                    ))
+                }
+            };
+            if let Some(extra) = it.next() {
+                return Err(format!(
+                    "{EXPECTED_FAILURES_FILE}:{}: {line:?} has a third token {extra:?}; the \
+                     format is exactly `<key> <verdict>`",
+                    lineno + 1
+                ));
+            }
+            if out.iter().any(|(k, _)| *k == key) {
+                return Err(format!(
+                    "{EXPECTED_FAILURES_FILE}:{}: duplicate key {key:?}",
+                    lineno + 1
+                ));
+            }
+            out.push((key, verdict));
+        }
+        Ok(out)
+    }
+
+    /// The key a gated check is addressed by, in this file, in
+    /// `out/json/results.json`'s `ladders_by_key` block and in `sweep.py`.
+    fn check_key(scheme: Scheme, config: Config) -> String {
+        format!("{}_{}", scheme.name(), config.name())
     }
 
     // ─── One run ─────────────────────────────────────────────────────────────
@@ -735,6 +817,12 @@ mod bench {
         let mut any_fail = false;
         let mut n_gated = 0usize;
         let mut rows = Vec::new();
+        // Every GATED check's verdict, keyed the same way `ladders_by_key` keys
+        // it. Collected independently of `rows` because a ladder with fewer than
+        // two rungs never reaches `rows` at all, and a declared failure that
+        // vanished because its ladder did not run is precisely the kind of
+        // silent disappearance the contract below has to catch.
+        let mut gated_verdicts: Vec<(String, String)> = Vec::new();
         for scheme in Scheme::all() {
             let band = band_for(scheme);
             for config in Config::all() {
@@ -755,6 +843,9 @@ mod bench {
                         config.name(),
                         ""
                     );
+                    if is_gated(band) {
+                        gated_verdicts.push((check_key(scheme, config), "WITHHELD".to_string()));
+                    }
                     continue;
                 }
                 let order = fitted_order(&ns, &errs);
@@ -795,6 +886,9 @@ mod bench {
                         " (not gated: minmod has no clean design order on smooth flow)".to_string()
                     },
                 );
+                if is_gated(band) {
+                    gated_verdicts.push((check_key(scheme, config), verdict.clone()));
+                }
                 rows.push((scheme, config, order, finest_pair, monotone, verdict));
             }
         }
@@ -954,6 +1048,89 @@ mod bench {
             }
         }
 
+        // ── The declared-failing-set contract ───────────────────────────────
+        //
+        // Diff the reproduced non-PASS set of GATED checks against the committed
+        // declaration, key for key. See `EXPECTED_FAILURES_FILE` above for why
+        // this and not "exit non-zero on any FAIL".
+        let expected_text = match std::fs::read_to_string(EXPECTED_FAILURES_FILE) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!(
+                    "cannot read the declared failing set {EXPECTED_FAILURES_FILE}: {e}\n\
+                     That file IS the gate: without it there is nothing to diff the reproduced\n\
+                     verdicts against, so this is a hard error and not a pass. Run from the\n\
+                     workspace root."
+                );
+                std::process::exit(2);
+            }
+        };
+        let expected = match parse_expected_failures(&expected_text) {
+            Ok(v) => v,
+            Err(msg) => {
+                eprintln!("{msg}");
+                std::process::exit(2);
+            }
+        };
+        let reproduced: Vec<(String, String)> = gated_verdicts
+            .iter()
+            .filter(|(_, v)| v != "PASS")
+            .cloned()
+            .collect();
+        // A declared key that names no gated check at all would otherwise sit in
+        // the file forever doing nothing, so it is an error in its own right.
+        let unknown: Vec<String> = expected
+            .iter()
+            .filter(|(k, _)| !gated_verdicts.iter().any(|(gk, _)| gk == k))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let appeared: Vec<String> = reproduced
+            .iter()
+            .filter(|(k, _)| !expected.iter().any(|(ek, _)| ek == k))
+            .map(|(k, v)| format!("{k} ({v})"))
+            .collect();
+        let disappeared: Vec<String> = expected
+            .iter()
+            .filter(|(k, _)| !reproduced.iter().any(|(rk, _)| rk == k))
+            .filter(|(k, _)| !unknown.contains(k))
+            .map(|(k, v)| {
+                let now = gated_verdicts
+                    .iter()
+                    .find(|(gk, _)| gk == k)
+                    .map(|(_, v)| v.as_str())
+                    .unwrap_or("absent");
+                format!("{k} (declared {v}, now {now})")
+            })
+            .collect();
+        let changed: Vec<String> = expected
+            .iter()
+            .filter_map(|(k, ev)| {
+                reproduced
+                    .iter()
+                    .find(|(rk, _)| rk == k)
+                    .filter(|(_, rv)| rv != ev)
+                    .map(|(_, rv)| format!("{k} (declared {ev}, reproduced {rv})"))
+            })
+            .collect();
+        let contract_ok =
+            unknown.is_empty() && appeared.is_empty() && disappeared.is_empty() && changed.is_empty();
+
+        println!();
+        println!("declared-failing-set contract ({EXPECTED_FAILURES_FILE})");
+        println!("  {} gated check(s); {} declared failing, {} reproduced failing",
+                 gated_verdicts.len(), expected.len(), reproduced.len());
+        for (k, v) in gated_verdicts.iter() {
+            let decl = expected.iter().find(|(ek, _)| ek == k).map(|(_, ev)| ev.as_str());
+            let note = match (decl, v.as_str()) {
+                (Some(ev), rv) if ev == rv => "declared, reproduced",
+                (Some(_), "PASS") => "DECLARED FAILING BUT NOW PASSES — re-declare it",
+                (Some(_), _) => "VERDICT CHANGED — re-declare it",
+                (None, "PASS") => "in band",
+                (None, _) => "NOT DECLARED — a new failure",
+            };
+            println!("  {k:<28} {v:<9} {note}");
+        }
+
         // ── Artifacts ───────────────────────────────────────────────────────
         std::fs::create_dir_all(format!("{OUT_DIR}/json")).expect("create out dir");
         let mut j = String::from("{\n  \"cases\": [\n");
@@ -1074,7 +1251,7 @@ mod bench {
         }
         let _ = writeln!(
             j,
-            "  ],\n  \"withheld\": [{}],\n  \"gated_ladders\": {},\n  \"any_fail\": {}\n}}",
+            "  ],\n  \"withheld\": [{}],\n  \"gated_ladders\": {},\n  \"any_fail\": {},",
             withheld
                 .iter()
                 .map(|w| format!("\"{}\"", json_escape(w)))
@@ -1082,6 +1259,43 @@ mod bench {
                 .join(", "),
             n_gated,
             any_fail
+        );
+        // The contract's own verdict, written as EVIDENCE rather than retyped:
+        // `examples/bench_amr_interface_order/bench.toml` reads
+        // `declared_fail_contract.reproduced_exactly` out of this file, so the
+        // generated examples/VALIDATION.md row goes red by itself the moment a
+        // key appears, disappears or changes verdict.
+        let str_list = |v: &[String]| {
+            v.iter().map(|x| format!("\"{}\"", json_escape(x))).collect::<Vec<_>>().join(", ")
+        };
+        let pair_obj = |v: &[(String, String)]| {
+            v.iter()
+                .map(|(k, x)| format!("\"{}\": \"{}\"", json_escape(k), json_escape(x)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let _ = writeln!(
+            j,
+            "  \"declared_fail_contract\": {{\n    \"file\": \"{}\",\n    \
+             \"gated_verdicts\": {{{}}},\n    \"expected_failing\": {{{}}},\n    \
+             \"reproduced_failing\": {{{}}},\n    \"appeared\": [{}],\n    \
+             \"disappeared\": [{}],\n    \"changed_verdict\": [{}],\n    \
+             \"unknown_declared_keys\": [{}],\n    \"reproduced_exactly\": {},\n    \
+             \"result\": \"{}\"\n  }}\n}}",
+            json_escape(EXPECTED_FAILURES_FILE),
+            pair_obj(&gated_verdicts),
+            pair_obj(&expected),
+            pair_obj(&reproduced),
+            str_list(&appeared),
+            str_list(&disappeared),
+            str_list(&changed),
+            str_list(&unknown),
+            contract_ok,
+            json_escape(if contract_ok {
+                "DECLARED FAIL, reproduced (not passed)"
+            } else {
+                "DECLARED FAIL, NOT reproduced"
+            })
         );
         let jpath = format!("{OUT_DIR}/json/results.json");
         std::fs::write(&jpath, j).expect("write results.json");
@@ -1104,16 +1318,75 @@ mod bench {
             println!("WITHHELD ({} cases, wall-clock cap {max_secs}s): {}", withheld.len(), withheld.join(", "));
         }
         println!(
-            "{} gated ladder(s); overall: {}",
+            "{} gated ladder(s); overall BAND verdict: {} (this is the band verdict, not the \
+             exit status — see the declared-failing-set contract below)",
             n_gated,
             if any_fail { "FAIL" } else { "PASS" }
         );
         println!("total wall clock {:.1}s", t0.elapsed().as_secs_f64());
 
-        // A FAIL is evidence, so exit non-zero to make it impossible to miss in
-        // a harness — but only for a real band violation, never for WITHHELD.
-        if any_fail {
-            std::process::exit(1);
+        // ── The exit status ─────────────────────────────────────────────────
+        //
+        // NOT "non-zero if any gated ladder failed". That rule is why this
+        // benchmark sat outside `validation/run.sh`: its recorded result IS a
+        // FAIL, so under a `set -e` suite it would have wedged the whole set red
+        // forever over its own deliverable, and the only gate proving MUSCL keeps
+        // 2nd order across a 2:1 seam was therefore the one gate CI never ran.
+        //
+        // The status is the CONTRACT's instead: 0 when the reproduced failing set
+        // matches the committed declaration key for key, non-zero when it does
+        // not. That catches a silent repair and a silent regression alike, which
+        // "exit non-zero on any FAIL" cannot do once the FAIL is expected.
+        //
+        // Read the word, not the status: 0 here is "reproduced", NOT "passed".
+        println!();
+        if contract_ok {
+            if expected.is_empty() {
+                println!(
+                    "declared-failing-set contract HELD: nothing is declared failing and \
+                     nothing failed — PASS, all {n_gated} gated check(s) in band"
+                );
+            } else {
+                println!(
+                    "declared-failing-set contract HELD: DECLARED FAIL, reproduced (not passed) \
+                     — {} of {n_gated} gated check(s) outside their pre-declared band, exactly \
+                     the {} declared in {EXPECTED_FAILURES_FILE}",
+                    reproduced.len(),
+                    expected.len()
+                );
+                println!(
+                    "  exit 0 means REPRODUCED, not PASSED. The claim under test (muscl_mc \
+                     across the 2:1 seam) passes; the `first_order` control is the recorded \
+                     FAIL and is not re-baselined."
+                );
+            }
+            return;
         }
+        println!("declared-failing-set contract BROKEN: DECLARED FAIL, NOT reproduced");
+        for k in unknown.iter() {
+            println!(
+                "  UNKNOWN KEY {k}: declared in {EXPECTED_FAILURES_FILE} but it names no gated \
+                 check in this run"
+            );
+        }
+        for k in appeared.iter() {
+            println!("  APPEARED {k}: a gated check left its band and is NOT declared — a regression");
+        }
+        for k in disappeared.iter() {
+            println!(
+                "  DISAPPEARED {k}: a declared failure no longer reproduces. If that is a real \
+                 repair, say so in {EXPECTED_FAILURES_FILE}, README §5 and the manifest's \
+                 `measured` line in the same commit; never absorb it silently"
+            );
+        }
+        for k in changed.iter() {
+            println!("  CHANGED {k}: same check, different verdict word");
+        }
+        eprintln!(
+            "bench_amr_interface_order: the reproduced failing set does not match \
+             {EXPECTED_FAILURES_FILE}. A number that moved is the finding — diagnose it, do not \
+             edit the declaration to match."
+        );
+        std::process::exit(1);
     }
 }

@@ -1,0 +1,65 @@
+[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
+[mac-run] host=mini-2 slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
+[mac-run] synced worktree in 1s
+  muscl-hllc-minmod/periodic         initial_rho_spread         1.8509e0  precondition  PASS
+  muscl-hllc-minmod/periodic         dynamics_nonvacuous       2.7565e-1  precondition  PASS
+  muscl-hllc-minmod/periodic         final_time                1.0954e-2  (diagnostic)
+  muscl-hllc-minmod/periodic         mass                     1.9950e-13  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         momentum_x               4.3551e-17  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         momentum_y               4.8228e-19  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         momentum_z               1.4046e-18  <=  1.0e-11   PASS
+  muscl-hllc-minmod/periodic         energy                   5.8132e-14  <=  1.0e-11   PASS
+
+conservation: 45/45 checks passed  -> PASS
+wrote examples/bench_verification/results/conservation.csv
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.03s
+[1m[92m     Running[0m `target/release/bench_verification conservation-control`
+── Gate 2 negative control: a 1e-13/step mass leak must FAIL ──
+  hllc/slipwall+leak                 mass                     9.9725e-11  <=  1.0e-11   FAIL
+  negative control: band tripped as required -> control PASS
+
+conservation_negative_control: 0/1 checks passed  -> FAIL
+wrote examples/bench_verification/results/conservation_negative_control.csv
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.36s
+[1m[92m     Running[0m `target/release/bench_cfl_dt_agreement examples/bench_cfl_consistency/results_dt.json`
+=== bench_cfl_dt_agreement ===
+GATE: cfl_system vs cfl_generic_system, same UniformMesh, same state
+
+  band declared in dt_agreement.rs: relative |dt_struct - dt_generic| <= 1.0e-13; per-case wall-clock cap 30 s
+  aspect(dx:dy:dz)   (dx, dy, dz)                              dt_structured      dt_generic         rel.diff    h-vs-spacing  secs   stop_reason
+  1:1:1              (7.500000000e-2, 7.500000000e-2, 7.500000000e-2)  5.129550966526e-3  5.129550966526e-3  0.000e0   1.850e-16     0.000  complete
+  1:2:4              (7.333333333e-2, 1.466666667e-1, 2.933333333e-1)  8.050374599960e-3  8.050374599960e-3  0.000e0   1.892e-16     0.000  complete
+  1:1:16             (5.384615385e-2, 5.384615385e-2, 8.615384615e-1)  5.047193258047e-3  5.047193258047e-3  0.000e0   1.289e-16     0.000  complete
+  1:1.76:0.37        (7.692307692e-2, 1.352941176e-1, 2.818181818e-2)  3.830899672942e-3  3.830899672942e-3  2.264e-16   2.051e-16     0.000  complete
+  1:0.011:58         (9.090909091e-2, 1.000000000e-3, 5.285714286e0)  2.065542432325e-4  2.065542432325e-4  0.000e0   1.527e-16     0.000  complete
+  worst relative dt difference 2.264e-16 (band <= 1.0e-13), 5 of 5 cases complete -> PASS
+  wrote examples/bench_cfl_consistency/results_dt.json
+
+cfl_consistency_dt_agreement: PASS
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.39s
+[1m[92m     Running[0m `target/release/bench_cfl_diffusive_gate examples/bench_cfl_diffusive_limit/results_gate.json`
+=== bench_cfl_diffusive_gate ===
+GATE: diffusive dt limit — 1/Pr scaling, conduction-off reduction, both CFL paths
+
+  probe: mu = 2.000e1 Pa s, mesh 13x11x7 on [0,0.7]x[0,0.592308]x[0,2.3], cfl = 0.4
+
+  G1/G3  Pr ladder (lambda_diff at the reference cell; dt over the whole mesh)
+        Pr     lambda_diff    lambda_diff*Pr   dt structured      dt generic      dt by hand      spread
+      0.72      5.437123e4     3.914728598e4   4.27269812e-6   4.27269812e-6   4.27269812e-6      0.00e0
+       0.2      1.957364e5     3.914728598e4   1.35621327e-6   1.35621327e-6   1.35621327e-6      0.00e0
+      0.05      7.829457e5     3.914728598e4   3.53607988e-7   3.53607988e-7   3.53607988e-7      0.00e0
+
+  G1 pr_scaling      spread of lambda_diff*Pr = 1.859e-16   band <= 1e-14   PASS
+  G2 conduction_off  lambda_diff(Pr=inf)/legacy = 1.333333333333333 (= 4/3), rel err 0.000e0   band <= 1e-15   PASS
+  G3 both_paths      worst dt spread = 0.000e0   band <= 1e-13   PASS
+  G4 unsafe_direction  lambda_diff(new)/lambda_diff(legacy) = 1.944444444444 vs max(4/3, gamma/Pr) = 1.944444444444, rel 1.142e-16   band <= 1e-13   PASS
+     dt at Pr = 0.72, cfl = 0.4:  legacy 7.14181081e-6 s  ->  new 4.27269812e-6 s  (1.6715x smaller)
+  wall 0.001 s (cap 30 s)
+  wrote examples/bench_cfl_diffusive_limit/results_gate.json
+
+cfl_diffusive_limit_gate: PASS
+ALL VALIDATIONS PASSED (mode=smoke)
+SMOKE_RC=0
+[mac-run] exit=0 host=mini-2 wall=151s

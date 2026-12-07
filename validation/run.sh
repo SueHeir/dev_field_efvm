@@ -103,6 +103,23 @@ cargo run --release -p dev_field_efvm --bin bench_verification -- conservation-c
 cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement -- \
   examples/bench_cfl_consistency/results_dt.json
 
+# The diffusive (viscous + Fourier-conduction) time-step limit: linear in 1/Pr
+# across Pr = 0.72/0.2/0.05, exactly 4/3 x the pre-2026-12-05 momentum-only form
+# with conduction switched off, and the SAME number on cfl_system and
+# cfl_generic_system (verification cfl_diffusive_limit_gate). Four scheduler
+# passes over a 13x11x7 mesh plus arithmetic: 2 ms, serial, no p4est, no MPI, no
+# time integration. It is here rather than inside the full benchmark for the
+# same reason bench_cfl_dt_agreement above is: the claim is cheap and the defect
+# it pins -- an estimate that was optimistic by gamma/Pr, i.e. wrong in the
+# UNSAFE direction -- is exactly the kind a `full` gate nobody runs would keep
+# hiding. Exits 1 outside a band and 3 if the 30 s cap is hit; never PASS on an
+# unrun gate. The measured half of that benchmark (the max-stable-CFL bisection,
+# manifest id cfl_diffusive_limit_bisection) is a [[demo]]: it has no external
+# reference and so no band, and demos are deliberately not run here. Run it on
+# demand with the command in its manifest entry.
+cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_gate -- \
+  examples/bench_cfl_diffusive_limit/results_gate.json
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
@@ -192,34 +209,46 @@ if [ "$MODE" = "full" ]; then
   # here.
 
   # Those are not the only manifest entries run.sh skips by design. There are
-  # EIGHT: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
+  # SEVEN: `carbuncle` and `billig_standoff_m6` and `riemann_suite`, recorded
   # above, plus `stokes_first` (examples/bench_stokes_first),
   # `bench_sedov_blast` (examples/bench_sedov_blast),
-  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping),
-  # `amr_interface_order` (examples/bench_amr_interface_order) and
+  # `local_time_stepping_equivalence` (examples/bench_local_time_stepping) and
   # `shu_osher_entropy_wave` (examples/bench_shu_osher), which are not
-  # mentioned anywhere else in this script. Five of the eight skip for the
+  # mentioned anywhere else in this script. Four of the seven skip for the
   # carbuncle reason -- each records deliberate FAILs or a WITHHELD and each
-  # exits 0 on it. Three exit NON-zero on their recorded FAIL and would wedge
-  # this script's `set -e` red forever over a deliverable: `riemann_suite`;
-  # `amr_interface_order`, whose `first_order` CONTROL ladder misses a band that
-  # was declared before the first run and deliberately not widened (its claim
-  # under test, MUSCL's 2nd order across a 2:1 AMR seam, PASSES); and
+  # exits 0 on it. Two exit NON-zero on their recorded FAIL and would wedge
+  # this script's `set -e` red forever over a deliverable: `riemann_suite`, and
   # `shu_osher_entropy_wave`, whose single gated resolution misses its
-  # entropy-wave amplitude band, likewise declared before the first run and
-  # likewise not widened. The AMR one also
-  # needs p4est, which neither Mac has, so it runs on elizabeth-hpc only. The
-  # last, `local_time_stepping_equivalence`, is different and is NOT a recorded
-  # failure: its one gated timing number is host-load sensitive, so running it
-  # inside a suite that saturates the machine would make a real gate flaky; its
-  # equivalence claims are gated host-independently by `cargo test -p
+  # entropy-wave amplitude band, declared before the first run and not widened.
+  # The last, `local_time_stepping_equivalence`, is different and is NOT a
+  # recorded failure: its one gated timing number is host-load sensitive, so
+  # running it inside a suite that saturates the machine would make a real gate
+  # flaky; its equivalence claims are gated host-independently by `cargo test -p
   # cfd_steady`, which every push runs.
   #
-  # The eighth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
+  # The ninth is `ausm_plus_up` (examples/bench_ausm_plus_up), named again in
   # its own paragraph further down: the carbuncle reason, inherited, because one
-  # of its four arms IS the carbuncle pair run with --flux ausm.
+  # of its four arms IS the carbuncle pair run with --flux ausm. The TENTH is
+  # `shock_position` (examples/bench_shock_position), also named in its own
+  # paragraph further down: the 1-D half of the carbuncle question plus
+  # total-enthalpy preservation, with deliberate FAILs in both parts and a
+  # WITHHELD third part, and a non-zero exit that would wedge `set -e`.
   #
-  # All eight are flagged in the manifest with `run_by_run_sh = false`, and the
+  # There was a NINTH until 2026-12-05. `amr_interface_order`
+  # (examples/bench_amr_interface_order) carried the flag for the riemann_suite
+  # reason, and it is now RUN -- see the p4est section below. It was the clearest
+  # demonstration of what this flag costs: the only gate in the repo proving
+  # MUSCL keeps its 2nd order across a 2:1 coarse/fine AMR seam was also the only
+  # gate CI never executed, so a silent repair of its control OR a silent
+  # worsening of its claim under test would both have gone unnoticed. Nothing was
+  # widened to let it in; its exit rule changed. It commits a DECLARED FAILING
+  # SET keyed per gated check and diffs the reproduced set against it key for
+  # key, so 0 means "DECLARED FAIL, reproduced (not passed)" and any key that
+  # appears, disappears or changes verdict is non-zero. That contract is the
+  # obvious candidate for the entries above that exit 0 on a recorded FAIL
+  # or WITHHELD; adopting it there is a followup, not done here.
+  #
+  # All ten are flagged in the manifest with `run_by_run_sh = false`, and the
   # two files are now CHECKED against each other rather than merely claiming to
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
@@ -228,16 +257,17 @@ if [ "$MODE" = "full" ]; then
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
-  # the sixth landed, and "SIX" one commit before the seventh. Run them on
+  # the sixth landed, and "SIX" one commit before the seventh. The count has now
+  # gone DOWN for the first time, and the same check caught both stale sentences
+  # that move would otherwise have left behind. Run them on
   # demand; each entry's `command` in the manifest is the exact invocation, and
   # the first two re-gate from their own committed JSON:
   #   python3 examples/bench_stokes_first/sweep.py --run-local
   #   python3 examples/bench_sedov_blast/sweep.py --gate-only
   #   cargo run --release --bin bench_local_time_stepping -- --case all
-  #   examples/bench_amr_interface_order/sweep.py --plot   # re-gate; --run to re-measure
   #   $BENCH_PYTHON examples/bench_shu_osher/sweep.py     # re-gate; --run to re-measure
   #
-  # The tenth is `ausm_entropy_fix_sound_speed`
+  # The ninth is `ausm_entropy_fix_sound_speed`
   # (examples/bench_ausm_entropy_fix), appended 2026-12-05: one of its three
   # gated a_1/2 variants is SUPPOSED to fail arm 2 -- Liou 2006 Fig. 5 is the
   # statement that Eq. (28) preserves an entropy-violating expansion shock, so
@@ -285,9 +315,29 @@ if [ "$MODE" = "full" ]; then
   # `sod_exact_convergence` command above, which now gates HLLC and AUSM+-up
   # against the same band on the same grids.
   #
-  # These TWO manifest entries are the only ones run.sh skips by design; both
-  # are flagged there with `run_by_run_sh = false`, so the two files can be
-  # checked against each other without reading this comment.
+  # NOT RUN HERE either: the `shock_position` entry
+  # (examples/bench_shock_position, Kitamura's 1-D steady-shock eps sweep and
+  # total-enthalpy preservation across the bow shock). It extends `carbuncle`
+  # -- that entry gates the MULTIDIMENSIONAL shock instability, this one the
+  # 1-D mode that depends on where the shock sits inside a cell -- and it
+  # skips for the carbuncle reason with one difference that matters here:
+  # its binaries exit NON-ZERO on a recorded FAIL, like `riemann_suite` and
+  # `shu_osher_entropy_wave`, so adding it would wedge this script's `set -e`
+  # red forever over a deliverable. The FAILs ARE the deliverable: part (b)'s
+  # K-B1 fails in all six columns because this tier ships only
+  # non-H-preserving fluxes and part (b) exists to quantify what that costs,
+  # and part (c) (the viscous Fay-Riddell heat-flux study) is WITHHELD because
+  # no isothermal-wall BC exists in this tier yet. 221 of 318 gated points
+  # pass; the per-column CSVs and the reduced summary.json are committed under
+  # examples/bench_shock_position/out/, and the verdicts re-derive from them
+  # with no solver, no Mac and no queue:
+  #   $BENCH_PYTHON examples/bench_shock_position/sweep.py --plot --check
+  # Re-measuring instead is `--build` then `--run` (15 independent jobs, which
+  # prefer the Macs and fall back to `qsub -q sim`).
+  #
+  # These THREE manifest entries are the only ones this part of the script
+  # skips by design; all are flagged there with `run_by_run_sh = false`, so the
+  # two files can be checked against each other without reading this comment.
 
   # Centred Prandtl-Meyer expansion fan, judged against the exact centred-
   # expansion solution (Anderson 3rd ed. Sec. 4.14). This gate is a JUDGE, not a
@@ -358,6 +408,46 @@ if [ "$MODE" = "full" ]; then
   else
     echo "SKIPPED validation cfl_consistency_vortex_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
     SKIPPED+=("cfl_consistency_vortex_order")
+  fi
+
+  if [ "$have_p4est" = 1 ]; then
+    # MUSCL order of accuracy across a 2:1 coarse/fine AMR seam on a p4est
+    # forest, against the exact smooth entropy wave, with uniform-fine and
+    # uniform-coarse mesh controls and the whole ladder repeated with
+    # reconstruction OFF. 36 gated cases + 6 diagnostic cases, ~6 min serial.
+    # Needs p4est, not an MPI launcher (single rank by construction).
+    #
+    # THIS GATE'S RECORDED RESULT IS A FAIL AND IT STILL BELONGS HERE. Its
+    # `first_order` CONTROL ladder misses a band declared before the first
+    # production run, and that band was deliberately not widened. It is in this
+    # script because its exit status is NOT the band verdict: it is the
+    # declared-failing-set contract. The reproduced non-PASS set over the six
+    # gated checks is diffed KEY FOR KEY against the committed
+    # examples/bench_amr_interface_order/expected_failures.txt, and the status is
+    # 0 if and only if the two match exactly -- at which point it prints
+    # "DECLARED FAIL, reproduced (not passed)", which is not a PASS and must
+    # never be read as one. A key that appears (a regression), disappears (a
+    # silent repair) or changes verdict is non-zero and `set -e` stops the suite,
+    # which is the whole point: the claim this benchmark earns -- that MUSCL
+    # keeps its 2nd order across a 2:1 seam -- used to be the one claim in this
+    # repo that no CI run ever re-checked.
+    #
+    # --max-secs is sized so the matrix fits with room to spare; a case that did
+    # not finish comes back WITHHELD, which the contract reads as a CHANGED
+    # verdict and reports as "DECLARED FAIL, NOT reproduced" rather than as a
+    # pass. Re-judging the committed JSON with no solver and no p4est is
+    # `examples/bench_amr_interface_order/sweep.py --gate`.
+    #
+    # --fo-extra adds the labelled NON-GATING extension of the control ladder to
+    # n = 1024, 2048, which is the diagnosis for why the control misses its band.
+    # It is passed here so this run reproduces the whole committed
+    # out/json/results.json (42 cases) rather than a 36-case subset of it, i.e.
+    # so a CI run and the committed artifact are the same measurement.
+    cargo run --release -p dev_field_efvm --features mpi_backend \
+      --bin bench_amr_interface_order -- --fo-extra --max-secs 1800
+  else
+    echo "SKIPPED verification amr_interface_order (no p4est install; set P4EST_PREFIX to a dir with include/ and lib/)"
+    SKIPPED+=("amr_interface_order")
   fi
 
   if [ "$have_mpirun" = 1 ] && [ "$have_p4est" = 1 ]; then
