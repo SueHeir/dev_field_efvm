@@ -390,3 +390,9 @@ path = "examples/bench_axisym_viscous_mms/main.rs"
 [[bin]]
 name = "bench_expansion_positivity"
 path = "examples/bench_expansion_positivity/main.rs"
+# bench_thermally_perfect_air: NASA/TP-2002-211556 frozen-composition thermally
+# perfect air validation across high-temperature 1-D shock tube, M = 6 normal
+# shock jump, and viscous isothermal-wall heating trend vs calorically perfect.
+[[bin]]
+name = "bench_thermally_perfect_air"
+path = "examples/bench_thermally_perfect_air/main.rs"

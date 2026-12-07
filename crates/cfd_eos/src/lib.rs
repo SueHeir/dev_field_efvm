@@ -14,19 +14,47 @@ use cfd_state::{ConsVar, PrimVar};
 use std::sync::Arc;
 
 pub mod gasdynamics;
+pub mod thermally_perfect;
+pub use thermally_perfect::{
+    normal_shock_thermally_perfect, ExactRiemannTp, Nasa9Interval, NormalShockTp, RiemannStateTp,
+    ThermallyPerfectGas, R_UNIVERSAL_NASA,
+};
 
 /// The active equation of state as a GRASS resource (`Res<EosResource>`). Lives
 /// here, with the EOS, so both the solver and the boundary conditions can read it
 /// without either depending on the other.
 pub struct EosResource(pub Arc<dyn Eos>);
 
-/// Equation of state interface. New gas models (real gas, multi-species) add
-/// another impl without touching the solver.
+/// Equation of state interface. New gas models (thermally perfect, real gas,
+/// multi-species) add another impl without touching the solver.
 pub trait Eos {
     fn cons_to_prim(&self, u: &ConsVar) -> PrimVar;
     fn prim_to_cons(&self, p: &PrimVar) -> ConsVar;
     fn pressure(&self, u: &ConsVar) -> f64;
     fn sound_speed(&self, u: &ConsVar) -> f64;
+
+    /// Specific gas constant `R` [J/(kg·K)].
+    fn r_gas(&self) -> f64;
+    /// Isobaric specific heat `c_p(T)` [J/(kg·K)].
+    fn cp(&self, t: f64) -> f64;
+    /// Isochoric specific heat `c_v(T) = c_p(T) - R` [J/(kg·K)].
+    fn cv(&self, t: f64) -> f64 {
+        self.cp(t) - self.r_gas()
+    }
+    /// Local ratio of specific heats `γ(T) = c_p(T) / c_v(T)`.
+    fn gamma(&self, t: f64) -> f64 {
+        self.cp(t) / self.cv(t)
+    }
+    /// Specific sensible enthalpy `h(T)` [J/kg] with `dh/dT = c_p(T)`.
+    fn enthalpy(&self, t: f64) -> f64;
+    /// Specific sensible internal energy `e(T) = h(T) - R T` [J/kg] with `de/dT = c_v(T)`.
+    fn internal_energy(&self, t: f64) -> f64 {
+        self.enthalpy(t) - self.r_gas() * t
+    }
+    /// Static temperature `T` [K] from conserved state `u`.
+    fn temperature(&self, u: &ConsVar) -> f64 {
+        self.cons_to_prim(u).t
+    }
 }
 
 /// Calorically perfect ideal gas.
@@ -72,6 +100,36 @@ impl Eos for IdealGas {
     fn sound_speed(&self, u: &ConsVar) -> f64 {
         let p = self.pressure(u);
         (self.gamma * p / u.rho).sqrt()
+    }
+
+    #[inline]
+    fn r_gas(&self) -> f64 {
+        self.r_gas
+    }
+
+    #[inline]
+    fn cp(&self, _t: f64) -> f64 {
+        self.gamma * self.r_gas / (self.gamma - 1.0)
+    }
+
+    #[inline]
+    fn cv(&self, _t: f64) -> f64 {
+        self.r_gas / (self.gamma - 1.0)
+    }
+
+    #[inline]
+    fn gamma(&self, _t: f64) -> f64 {
+        self.gamma
+    }
+
+    #[inline]
+    fn enthalpy(&self, t: f64) -> f64 {
+        self.cp(t) * t
+    }
+
+    #[inline]
+    fn internal_energy(&self, t: f64) -> f64 {
+        self.cv(t) * t
     }
 }
 
@@ -132,6 +190,18 @@ pub fn thermal_conductivity(mu: f64, gamma: f64, r_gas: f64) -> f64 {
 /// Pr`" of Eq. (7), p. 2 of arXiv:2204.00393v1.
 pub fn thermal_conductivity_pr(mu: f64, gamma: f64, r_gas: f64, pr: Prandtl) -> f64 {
     let cp = gamma * r_gas / (gamma - 1.0);
+    mu * cp / pr.0
+}
+
+/// Thermal conductivity from dynamic viscosity `mu`, local isobaric specific
+/// heat `cp(T)`, and Prandtl number `Pr`: `k = mu * cp / Pr`.
+///
+/// For a calorically perfect gas (`cp = gamma * R / (gamma - 1)`), this is
+/// bit-for-bit identical to [`thermal_conductivity_pr`]. For a thermally
+/// perfect gas, `cp = eos.cp(T)` captures the temperature dependence of `c_p(T)`
+/// consistently with the energy equation.
+#[inline]
+pub fn thermal_conductivity_cp(mu: f64, cp: f64, pr: Prandtl) -> f64 {
     mu * cp / pr.0
 }
 
