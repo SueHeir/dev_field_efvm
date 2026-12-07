@@ -32,6 +32,10 @@
 //!     upper wall (`YHi`), the fluid drags the wall in `−x` (`[−μU/H, 0, 0]`).
 //!   - [`WallFaceSample::shear_magnitude`] `= |τ_tan| = (Σ_{m ≠ axis} τ_{m,axis}²)^{1/2}`,
 //!     always non-negative.
+//!   - [`WallFaceSample::energy_into_wall`] `= +flux.energy` on `*Lo`,
+//!     `−flux.energy` on `*Hi`: total viscous energy flux entering the wall
+//!     (`heat_into_wall + traction_on_wall · u_wall`). On a stationary wall
+//!     (`u_wall = 0`) this equals [`WallFaceSample::heat_into_wall`].
 //!
 //! # Transverse indexing
 //!
@@ -171,11 +175,19 @@ impl WallFaceSample {
         tangential_shear_mag(side_axes(self.side).0, self.flux.stress)
     }
 
-    /// Total viscous energy flux entering the wall (`−flux.energy` on `*Lo`,
-    /// `+flux.energy` on `*Hi`) (W/m²).
+    /// Total viscous energy flux entering the wall (`+flux.energy` on `*Lo`,
+    /// `−flux.energy` on `*Hi`) (W/m²).
+    ///
+    /// Because [`cfd_solver::viscous_face_flux`] defines
+    /// `flux.energy = Σ τ_{i,axis} ū_i − q_axis` such that
+    /// `∂(ρE)/∂t = +∂(flux.energy)/∂x_axis`, the flux entering the fluid is
+    /// `−inward_normal_sign(side) * flux.energy`, so the flux leaving the fluid
+    /// into the wall is `+inward_normal_sign(side) * flux.energy`. On a
+    /// stationary wall (`ū = 0`) this equals [`Self::heat_into_wall`]; on a
+    /// moving wall it equals `heat_into_wall + traction_on_wall · u_wall`.
     #[inline]
     pub fn energy_into_wall(&self) -> f64 {
-        -inward_normal_sign(self.side) * self.flux.energy
+        inward_normal_sign(self.side) * self.flux.energy
     }
 }
 
@@ -480,7 +492,11 @@ impl WallFluxCache {
 
         let c_int = mesh.idx_raw(raw_int[0], raw_int[1], raw_int[2]);
         let mut position = mesh.cell_centroid(c_int);
-        position[axis] = 0.5 * (self.coord[axis][r_lo] + self.coord[axis][r_hi]);
+        position[axis] += if is_lo {
+            -0.5 * mesh.spacing(axis, 0)
+        } else {
+            0.5 * mesh.spacing(axis, dims[axis] - 1)
+        };
 
         let spacing_normal = self.coord[axis][r_hi] - self.coord[axis][r_lo];
         let area = mesh.spacing(a0, t0) * mesh.spacing(a1, t1);
@@ -575,7 +591,14 @@ impl WallFluxCache {
             let r_hi = f + ng;
             raw_lo[axis] = r_lo;
             raw_hi[axis] = r_hi;
-            face_coords.push(0.5 * (self.coord[axis][r_lo] + self.coord[axis][r_hi]));
+            let face_coord = if f < n {
+                self.coord[axis][r_hi] - 0.5 * mesh.spacing(axis, f)
+            } else if n > 0 {
+                self.coord[axis][r_lo] + 0.5 * mesh.spacing(axis, n - 1)
+            } else {
+                0.5 * (self.coord[axis][r_lo] + self.coord[axis][r_hi])
+            };
+            face_coords.push(face_coord);
             let flux = match mask {
                 Some(m) => self.ibm_face_flux(mesh, axis, raw_lo, raw_hi, m, solid_thermal),
                 None => self.face_flux(mesh, axis, raw_lo, raw_hi),

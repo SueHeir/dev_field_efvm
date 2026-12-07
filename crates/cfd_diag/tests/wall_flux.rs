@@ -176,6 +176,22 @@ fn conduction_uniform_channel_exact_heat_flux_and_zero_shear() {
             assert!((s_lo.heat_into_wall() - (-q_exact)).abs() / q_exact.abs() < 1e-12);
             assert!((s_hi.heat_into_wall() - q_exact).abs() / q_exact.abs() < 1e-12);
             assert!((s_lo.heat_into_fluid() + s_lo.heat_into_wall()).abs() < 1e-12);
+            // Stationary wall (u = 0): total viscous energy entering wall equals conductive heat.
+            assert!(
+                (s_lo.energy_into_wall() - s_lo.heat_into_wall()).abs() < 1e-12 * q_exact.abs(),
+                "YLo stationary energy_into_wall ({}) != heat_into_wall ({})",
+                s_lo.energy_into_wall(),
+                s_lo.heat_into_wall()
+            );
+            assert!(
+                (s_hi.energy_into_wall() - s_hi.heat_into_wall()).abs() < 1e-12 * q_exact.abs(),
+                "YHi stationary energy_into_wall ({}) != heat_into_wall ({})",
+                s_hi.energy_into_wall(),
+                s_hi.heat_into_wall()
+            );
+            assert!(
+                (s_lo.energy_into_wall() + s_hi.energy_into_wall()).abs() < 1e-11 * q_exact.abs()
+            );
             assert!(s_lo.shear_magnitude() < 1e-14);
             assert!(s_hi.shear_magnitude() < 1e-14);
             assert!(s_lo.position[1].abs() < 1e-14);
@@ -222,7 +238,7 @@ fn conduction_stretched_mesh_exact_heat_flux() {
         bounds_lo: [0.0, 0.0, 0.0],
         bounds_hi: [1.0, h, 0.1],
         x_edges: None,
-        y_edges: Some(y_edges),
+        y_edges: Some(y_edges.clone()),
         z_edges: None,
     });
 
@@ -260,6 +276,19 @@ fn conduction_stretched_mesh_exact_heat_flux() {
     // Lower wall is hotter than upper wall => heat enters fluid at YLo.
     assert!(s_lo.heat_into_fluid() > 0.0);
     assert!(s_hi.heat_into_wall() > 0.0);
+    assert!((s_lo.energy_into_wall() - s_lo.heat_into_wall()).abs() < 1e-12 * q_exact.abs());
+    assert!((s_hi.energy_into_wall() - s_hi.heat_into_wall()).abs() < 1e-12 * q_exact.abs());
+
+    // Normal column face_coords must match the exact stretched mesh edges on
+    // every interior and boundary face (not cell-centre midpoints).
+    let col = cache.normal_column(&mesh, 1, 1, 0, None, SolidWallThermal::Adiabatic);
+    assert_eq!(col.face_coords.len(), ny + 1);
+    for (f, (&got, &expected)) in col.face_coords.iter().zip(y_edges.iter()).enumerate() {
+        assert!(
+            (got - expected).abs() < 1e-14,
+            "stretched face_coords[{f}] mismatch: got {got}, expected {expected}"
+        );
+    }
 }
 
 /// Analytical compressible Couette flow with viscous heating (White, *Viscous
@@ -296,6 +325,7 @@ fn couette_viscous_heating_shear_and_heat_flux() {
 
     let mut q_lo_errs = Vec::new();
     let mut q_hi_errs = Vec::new();
+    let mut net_energy_errs = Vec::new();
 
     for &ny in &[16usize, 32, 64] {
         let (nx, nz, ng) = (3, 1, 2);
@@ -363,16 +393,39 @@ fn couette_viscous_heating_shear_and_heat_flux() {
         assert!(s_lo.heat_into_wall() > 0.0);
         assert!(s_hi.heat_into_wall() > 0.0);
 
+        // Energy flux into walls: stationary YLo equals heat_into_wall;
+        // moving YHi equals heat_into_wall + traction_on_wall · u_wall = heat_into_wall - tau * U.
+        assert!(
+            (s_lo.energy_into_wall() - s_lo.heat_into_wall()).abs() < 1e-12 * work_exact,
+            "Couette YLo energy_into_wall ({}) != heat_into_wall ({})",
+            s_lo.energy_into_wall(),
+            s_lo.heat_into_wall()
+        );
+        let expected_e_hi = s_hi.heat_into_wall() + s_hi.traction_on_wall()[0] * u_wall;
+        assert!(
+            (s_hi.energy_into_wall() - expected_e_hi).abs() < 1e-12 * work_exact,
+            "Couette YHi energy_into_wall ({}) != heat_into_wall + traction·u ({expected_e_hi})",
+            s_hi.energy_into_wall()
+        );
+
+        let net_energy_err = (s_lo.energy_into_wall() + s_hi.energy_into_wall()).abs() / work_exact;
+        net_energy_errs.push(net_energy_err);
+
         q_lo_errs.push((s_lo.heat_axis() / q_lo_exact - 1.0).abs());
         q_hi_errs.push((s_hi.heat_axis() / q_hi_exact - 1.0).abs());
 
         if ny == 64 {
-            // Total heat entering both walls approaches viscous work tau * U.
+            // Total heat entering both walls approaches viscous work tau * U,
+            // so total energy entering both walls (YLo + YHi) approaches 0.
             let q_out_both = s_lo.heat_into_wall() + s_hi.heat_into_wall();
             let balance_err = (q_out_both / work_exact - 1.0).abs();
             assert!(
                 balance_err < 0.02,
                 "Couette energy balance err at ny=64 too large: {balance_err}"
+            );
+            assert!(
+                net_energy_err < 0.02,
+                "Couette YLo + YHi net energy_into_wall err at ny=64 too large: {net_energy_err}"
             );
         }
     }
@@ -380,9 +433,12 @@ fn couette_viscous_heating_shear_and_heat_flux() {
     // Halving dy halves the midpoint-reflection truncation error on quadratic T(y).
     let ratio_lo = q_lo_errs[0] / q_lo_errs[2];
     let ratio_hi = q_hi_errs[0] / q_hi_errs[2];
+    let ratio_net_e = net_energy_errs[0] / net_energy_errs[2];
     assert!(
-        (ratio_lo - 4.0).abs() < 0.05 && (ratio_hi - 4.0).abs() < 0.05,
-        "expected ~4x error drop from ny=16 to ny=64, got lo={ratio_lo:.3}, hi={ratio_hi:.3}"
+        (ratio_lo - 4.0).abs() < 0.05
+            && (ratio_hi - 4.0).abs() < 0.05
+            && (ratio_net_e - 4.0).abs() < 0.05,
+        "expected ~4x error drop from ny=16 to ny=64, got lo={ratio_lo:.3}, hi={ratio_hi:.3}, net_e={ratio_net_e:.3}"
     );
 }
 
