@@ -492,6 +492,12 @@ if [ "$MODE" = "full" ]; then
   # the evidence the README cites; --tag ci names this run's files.
   cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
     --out examples/bench_mms_viscous_operator/out --tag ci
+
+  # Isothermal wall heat-flux validation suite (Cases 1a, 1b, 2, and 3 across
+  # 4-level mesh ladders; 46 pre-declared gates, all PASS). Like oblique_shock
+  # and prandtl_meyer above, this is a judge over the committed Mac JSONs;
+  # regenerating them takes ~2 h on the Macs via sweep.py --run.
+  python3 examples/bench_wall_heatflux/sweep.py --gate
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
