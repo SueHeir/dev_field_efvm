@@ -22,7 +22,7 @@ out/json/*.json. The Rust binary writes no verdict.
 | pr5000_n2_uniform        |  0.5832 |    41.241 |    1.128 |  11.27 |    313344 |     F |  Elizabeths-Mac-Mini-2 |
 | pr5000_n3_uniform        |  0.6215 |    43.949 |    0.752 |  11.61 |   1036800 |     F |  Elizabeths-Mac-Mini-2 |
 | pr5000_n4_uniform        |  0.5417 |    38.306 |    0.977 |  12.86 |   2433024 | F!cap |  Elizabeths-Mac-Mini-2 |
-| pr5000_n4_amr            | MISSING |         - |        - |      - |         - |     - |                      - |
+| pr5000_n4_amr            |     nan |       nan |    0.977 |    nan |    692474 | F!nodisk!outflow!dead |          elizabeth-hpc |
 
 ## Positivity record
 
@@ -49,6 +49,7 @@ substage, not just the final field. `bad cells` > 0 or `first bad`
 | pr5000_n2_uniform        |      4040241 |            0 |     0.145 |  3.775e-04 |  6.861e-01 |         0 |        -1 |
 | pr5000_n3_uniform        |      6623499 |            0 |     0.121 |  3.462e-04 |  4.701e-01 |         0 |        -1 |
 | pr5000_n4_uniform        |      5411762 |            0 |     0.114 |  4.469e-04 |  5.940e-01 |         0 |        -1 |
+| pr5000_n4_amr            |       390102 |       349789 |     0.000 |  2.066e-03 | -3.184e+00 |    689313 |       629 |
 
 ## Gates
 
@@ -67,6 +68,6 @@ substage, not just the final field. `bad cells` > 0 or `first bad`
 * **p0/pa = 5000  standoff         FAIL    ** C = 0.5832@n2, 0.6215@n3, 0.5417@n4; band [0.5809, 0.7370]; outside: n4
 * **p0/pa = 5000  self-convergence FAIL    ** |dC|/C between the two finest = 14.73 % (band <= 8 %)
 * **p0/pa = 5000  mach-decay       FAIL    ** n = 89, mean -19.7 %, rms 19.8 % at n4 (band rms <= 15 %)
-* **p0/pa = 5000  amr-vs-uniform   WITHHELD** AMR run missing
+* **p0/pa = 5000  amr-vs-uniform   WITHHELD** AMR run left the admissible set (the forest did build 692474 leaves vs 2433024 uniform-equivalent = 3.51x)
 
 **9 PASS, 3 FAIL, 4 N/A or WITHHELD**
