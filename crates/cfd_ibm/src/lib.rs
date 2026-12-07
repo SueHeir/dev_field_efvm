@@ -37,6 +37,9 @@ pub use cutcell::{Body, CutCellMetrics, Sphere};
 pub mod sphere;
 pub use sphere::{sphere_markers, SphereBodies, SphereBody, SphereIbmPlugin, SphereMarkerCfg};
 
+pub mod plane_box;
+pub use plane_box::{AxisBox, BoxIbmPlugin, BoxesResource, Plane, PlaneIbmPlugin, PlanesResource};
+
 pub mod coupling;
 pub use coupling::{
     beta_gidaspow, cd_clift_grace_weber, cd_schiller_naumann, drag_force_from_beta,
@@ -74,6 +77,19 @@ pub struct IbmGhostInfo {
     pub body_id: u32,
     /// Surface velocity (0 for a static body; `u_body + ω×r` for a moving one).
     pub wall_velocity: Vec3,
+}
+
+/// Velocity boundary condition enforced by the ghost-cell IBM mirror.
+///
+/// Default (and when absent) is [`SolidWallVelocity::NoSlip`], reflecting all
+/// velocity components (`u_g = 2 u_w - u_i`). For inviscid Euler walls, insert
+/// [`SolidWallVelocity::Slip`] to reflect only the normal component
+/// (`u_g = u_i - 2 ((u_i - u_w) · n) n`) and preserve tangential velocity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SolidWallVelocity {
+    #[default]
+    NoSlip,
+    Slip,
 }
 
 /// The active solid ghost cells: `(cell_index, info)`.
@@ -301,6 +317,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
     ghosts: Res<IbmGhostCells>,
     eos: Res<EosResource>,
     thermal: Option<Res<SolidWallThermal>>,
+    wall_vel: Option<Res<SolidWallVelocity>>,
     transport: Option<Res<TransportModel>>,
     visc: Option<Res<Viscosity>>,
     pr: Option<Res<Prandtl>>,
@@ -311,6 +328,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
     let eos: &dyn Eos = &*eos.0;
     let default_thermal = SolidWallThermal::Adiabatic;
     let wall_thermal = thermal.as_deref().unwrap_or(&default_thermal);
+    let wall_velocity_bc = wall_vel.as_deref().copied().unwrap_or(SolidWallVelocity::NoSlip);
     let transport_ref = transport.as_deref().copied();
     let visc_ref = visc.as_deref().copied();
     let pr_val = pr.as_deref().copied().unwrap_or(Prandtl::AIR);
@@ -366,14 +384,25 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
                 (rho_g, t_g)
             }
         };
-        let mirrored = PrimVar::new(
-            rho_g,
-            2.0 * uw[0] - image.u,
-            2.0 * uw[1] - image.v,
-            2.0 * uw[2] - image.w,
-            image.p,
-            t_g,
-        );
+        let (ug, vg, wg) = match wall_velocity_bc {
+            SolidWallVelocity::NoSlip => (
+                2.0 * uw[0] - image.u,
+                2.0 * uw[1] - image.v,
+                2.0 * uw[2] - image.w,
+            ),
+            SolidWallVelocity::Slip => {
+                let n = info.normal;
+                let du_n = (image.u - uw[0]) * n[0]
+                    + (image.v - uw[1]) * n[1]
+                    + (image.w - uw[2]) * n[2];
+                (
+                    image.u - 2.0 * du_n * n[0],
+                    image.v - 2.0 * du_n * n[1],
+                    image.w - 2.0 * du_n * n[2],
+                )
+            }
+        };
+        let mirrored = PrimVar::new(rho_g, ug, vg, wg, image.p, t_g);
         state.u[*idx] = eos.prim_to_cons(&mirrored);
     }
 }
@@ -474,12 +503,13 @@ fn wall_force_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
-    visc: Res<Viscosity>,
+    visc: Option<Res<Viscosity>>,
     mut force: ResMut<WallForce>,
 ) {
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
-    let (p, v) = compute_wall_forces(&*mesh, &state, &mask, &*eos.0, *visc);
+    let v_model = visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0));
+    let (p, v) = compute_wall_forces(&*mesh, &state, &mask, &*eos.0, v_model);
     force.pressure = p;
     force.viscous = v;
 }
@@ -709,7 +739,7 @@ fn marker_force_system<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     markers: Res<IbmMarkers>,
-    visc: Res<Viscosity>,
+    visc: Option<Res<Viscosity>>,
     mut force: ResMut<MarkerForce>,
 ) {
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
@@ -721,7 +751,7 @@ fn marker_force_system<M: StructuredMesh>(
         mask: &mask,
         eos: &*eos.0,
         sample_offset: dx,
-        visc: *visc,
+        visc: visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0)),
     };
     let (p, v) = compute_marker_loadings(sample, &markers);
     force.pressure = p;
@@ -942,29 +972,75 @@ pub fn compute_marker_heat_flux_profile<M: StructuredMesh, E: Eos + ?Sized>(
 
 // ─── Plugins ─────────────────────────────────────────────────────────────────
 
-/// Registers the [`SolidMask`] + [`IbmGhostCells`] and wires the per-substep
-/// mirror (`PreFlux`) and solid-RHS zeroing (`PostFlux`). Geometry-agnostic,
-/// adiabatic wall by default. For an isothermal or spatially varying immersed
-/// wall, use [`IsothermalGhostCellIbmPlugin`] or
-/// [`ThermalFieldGhostCellIbmPlugin`], or insert a [`SolidWallThermal`]
-/// resource alongside this plugin.
-pub struct GhostCellIbmPlugin;
+/// Mesh-generic ghost-cell IBM plugin: works on any [`StructuredMesh`] `M`
+/// (e.g. `UniformMesh` or `cfd_axisym::AxisymmetricMesh`), with configurable
+/// [`SolidWallVelocity`] (defaults to [`SolidWallVelocity::NoSlip`]).
+///
+/// Register this plugin **before** any MUSCL flux plugin so `apply_ibm_ghost_bc`
+/// runs before `compute_slopes_system` in `MeshScheduleSet::PreFlux`.
+pub struct GhostCellIbmPluginFor<M: StructuredMesh> {
+    velocity_bc: SolidWallVelocity,
+    _marker: std::marker::PhantomData<fn() -> M>,
+}
 
-impl Plugin for GhostCellIbmPlugin {
+impl<M: StructuredMesh> Default for GhostCellIbmPluginFor<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M: StructuredMesh> GhostCellIbmPluginFor<M> {
+    /// Default adiabatic, no-slip ghost-cell IBM on mesh `M`.
+    pub fn new() -> Self {
+        Self {
+            velocity_bc: SolidWallVelocity::NoSlip,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Use an inviscid slip-wall reflection instead of no-slip.
+    pub fn with_slip(mut self) -> Self {
+        self.velocity_bc = SolidWallVelocity::Slip;
+        self
+    }
+}
+
+impl<M: StructuredMesh> Plugin for GhostCellIbmPluginFor<M> {
     fn build(&self, app: &mut App) {
         register_field_data!(app, SolidMask::default());
         app.add_resource(IbmGhostCells::default());
         app.add_resource(IbmMarkers::default());
         app.add_resource(WallForce::default());
         app.add_resource(MarkerForce::default());
-        app.add_update_system(marker_force_system::<UniformMesh>, MeshScheduleSet::Output);
+        app.add_resource(self.velocity_bc);
+        app.add_update_system(marker_force_system::<M>, MeshScheduleSet::Output);
         // PreFlux (after Boundary) so the image point samples domain-edge ghosts
         // that the Boundary phase has already filled this substep — toy-cfd's
-        // halo → BC → IBM-mirror → flux order. (PostHalo would read stale ghosts
-        // for an immersed body straddling a domain boundary.)
-        app.add_update_system(apply_ibm_ghost_bc::<UniformMesh>, MeshScheduleSet::PreFlux);
+        // halo → BC → IBM-mirror → flux order.
+        app.add_update_system(apply_ibm_ghost_bc::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(zero_solid_rhs, MeshScheduleSet::PostFlux);
-        app.add_update_system(wall_force_system::<UniformMesh>, MeshScheduleSet::Output);
+        app.add_update_system(wall_force_system::<M>, MeshScheduleSet::Output);
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["ibm_ghost_cell"]
+    }
+    fn requires(&self) -> Vec<&str> {
+        vec!["cfd_state", "eos", "structured_mesh"]
+    }
+}
+
+/// Registers the [`SolidMask`] + [`IbmGhostCells`] and wires the per-substep
+/// mirror (`PreFlux`) and solid-RHS zeroing (`PostFlux`) on [`UniformMesh`].
+/// Geometry-agnostic, adiabatic no-slip wall by default. For an isothermal
+/// immersed wall, use [`IsothermalGhostCellIbmPlugin`] or insert a
+/// [`SolidWallThermal::Isothermal`] resource alongside this plugin. For other
+/// [`StructuredMesh`] types (such as `AxisymmetricMesh`) or inviscid slip walls,
+/// use [`GhostCellIbmPluginFor`].
+pub struct GhostCellIbmPlugin;
+
+impl Plugin for GhostCellIbmPlugin {
+    fn build(&self, app: &mut App) {
+        GhostCellIbmPluginFor::<UniformMesh>::new().build(app);
     }
     fn provides(&self) -> Vec<&str> {
         vec!["ibm_ghost_cell"]
