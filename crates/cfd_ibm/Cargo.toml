@@ -23,6 +23,7 @@ cfd_solver.workspace = true
 # CFD tier again: no soil_*, dirt_*, or grass_multi in the graph. The remaining
 # examples are all resolved-IBM / rigid-body CFD cases.
 [dev-dependencies]
+cfd_axisym.workspace = true
 cfd_boundary.workspace = true
 cfd_test_harness.workspace = true
 grass_io.workspace = true

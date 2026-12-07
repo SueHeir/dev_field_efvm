@@ -56,7 +56,10 @@ use crate::{
     sample_trilinear, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
     TractionSample, WallForce,
 };
-use cfd_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
+use cfd_eos::{
+    solve_radiative_equilibrium_temperature, thermal_conductivity_cp, Eos, EosResource, IdealGas,
+    Prandtl, TransportModel, Viscosity,
+};
 use cfd_riemann::RiemannFlux;
 use cfd_solver::{
     viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal, MusclSlopes,
@@ -70,6 +73,7 @@ use field_core::{
 use grass_app::prelude::*;
 use grass_mpi::{CommBackend, CommResource};
 use grass_scheduler::{Res, ResMut};
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 // ─── Rigid-body pose & prescribed kinematics ─────────────────────────────────
@@ -645,11 +649,13 @@ pub enum FreshCellPolicy {
 /// At every completed step, the global fluid inventory satisfies:
 /// ```text
 /// current_fluid - initial_fluid
-///     == domain_boundary_flux + ibm_wall_flux + nozzle_flux
+///     == domain_boundary_flux + ibm_wall_flux + nozzle_flux + hoop_source
 ///        + fresh_added - covered_removed + redistributed
 /// ```
 /// to machine precision (`~1e-13` relative) on 1 or N MPI ranks (after calling
-/// [`IbmBudget::all_reduce`]).
+/// [`IbmBudget::all_reduce`]). For Cartesian runs `hoop_source` is identically
+/// zero; for axisymmetric `(r, z)` runs it tracks the radial-momentum
+/// hoop-pressure volumetric source `∫_fluid (p / r) dV`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IbmBudget {
     /// Initial fluid conserved integral `sum_{c in Omega_f(0)} V_c U_c`.
@@ -662,6 +668,9 @@ pub struct IbmBudget {
     pub ibm_wall_flux: ConsVar,
     /// Cumulative discrete flux entering the fluid across moving-nozzle faces.
     pub nozzle_flux: ConsVar,
+    /// Cumulative axisymmetric radial-momentum hoop-pressure source
+    /// `∫_fluid (p / r) dV dt` (zero in Cartesian coordinates).
+    pub hoop_source: ConsVar,
     /// Cumulative conserved inventory removed when fluid cells become solid.
     pub covered_removed: ConsVar,
     /// Cumulative conserved inventory added when solid cells become fluid.
@@ -687,6 +696,7 @@ impl IbmBudget {
             + self.domain_boundary_flux
             + self.ibm_wall_flux
             + self.nozzle_flux
+            + self.hoop_source
             + self.mask_flip_net()
     }
 
@@ -710,6 +720,7 @@ impl IbmBudget {
             domain_boundary_flux: sum_cons(self.domain_boundary_flux),
             ibm_wall_flux: sum_cons(self.ibm_wall_flux),
             nozzle_flux: sum_cons(self.nozzle_flux),
+            hoop_source: sum_cons(self.hoop_source),
             covered_removed: sum_cons(self.covered_removed),
             fresh_added: sum_cons(self.fresh_added),
             redistributed: sum_cons(self.redistributed),
@@ -729,6 +740,7 @@ struct MovingMaskState {
     wall_thermal: SolidWallThermal,
     gas: IdealGas,
     n_markers: usize,
+    axisymmetric: bool,
     prev_solid: Vec<bool>,
     step_covered: Vec<(usize, [usize; 3], ConsVar, f64)>,
     step_fresh: Vec<(usize, [usize; 3], f64)>,
@@ -798,6 +810,7 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
     bodies: &MovingBodies,
     nozzles: &MovingNozzles,
     n_markers: usize,
+    axisymmetric: bool,
     time: f64,
     ghosts: &mut IbmGhostCells,
     noz_cells: &mut MovingNozzleCells,
@@ -830,15 +843,19 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
                 if !mask.solid[c] {
                     continue;
                 }
-                let nbrs = [
-                    mesh.idx_raw(ir + 1, jr, kr),
-                    mesh.idx_raw(ir - 1, jr, kr),
-                    mesh.idx_raw(ir, jr + 1, kr),
-                    mesh.idx_raw(ir, jr - 1, kr),
-                    mesh.idx_raw(ir, jr, kr + 1),
-                    mesh.idx_raw(ir, jr, kr - 1),
-                ];
-                if !nbrs.iter().any(|&n| !mask.solid[n]) {
+                let mut has_fluid_nbr = !mask.solid[mesh.idx_raw(ir + 1, jr, kr)]
+                    || !mask.solid[mesh.idx_raw(ir - 1, jr, kr)]
+                    || !mask.solid[mesh.idx_raw(ir, jr + 1, kr)];
+                // In axisymmetric (z, r) mode, jr == ng touches the symmetry axis r = 0;
+                // the YLo ghost at jr - 1 lies at r < 0 and is not a fluid neighbor.
+                if !(axisymmetric && j == 0) {
+                    has_fluid_nbr |= !mask.solid[mesh.idx_raw(ir, jr - 1, kr)];
+                }
+                if nk > 1 {
+                    has_fluid_nbr |= !mask.solid[mesh.idx_raw(ir, jr, kr + 1)]
+                        || !mask.solid[mesh.idx_raw(ir, jr, kr - 1)];
+                }
+                if !has_fluid_nbr {
                     continue;
                 }
                 let cc = mesh.cell_centroid(c);
@@ -928,39 +945,47 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
     let z_hi =
         mesh.cell_centroid(mesh.idx_raw(ng, ng, ng + nk - 1))[2] + 0.5 * mesh.spacing(2, nk - 1);
     let lz = z_hi - z_lo;
+    let dz_slice = lz / nk as f64;
     for b in &bodies.0 {
         let local_markers = b.shape.generate_local_markers(n_markers, lz, z_lo, nk);
         for (p_loc, n_loc, area) in local_markers {
             let pos = b.pose.local_to_world(p_loc);
+            if axisymmetric && pos[1] < 0.0 {
+                continue;
+            }
             let nrm = b.pose.local_dir_to_world(n_loc);
             let wv = b.pose.wall_velocity(pos);
+            let eff_area = if axisymmetric {
+                let ds = area / dz_slice.max(1e-30);
+                std::f64::consts::TAU * pos[1] * ds
+            } else {
+                area
+            };
             markers.markers.push(IbmMarker {
                 body_id: b.id,
                 position: pos,
                 normal: nrm,
-                area,
+                area: eff_area,
                 wall_velocity: wv,
             });
         }
     }
 }
 
-/// Write mirrored wall states into `IbmGhostCells` and nozzle exit states into
-/// `MovingNozzleCells`.
+/// Write mirrored wall states into `IbmGhostCells`.
 #[allow(clippy::too_many_arguments)]
-fn write_ghost_and_nozzle_states<M: StructuredMesh>(
+fn write_wall_ghost_states<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,
     mask: &SolidMask,
     ghosts: &IbmGhostCells,
-    noz_cells: &MovingNozzleCells,
-    bodies: &MovingBodies,
-    nozzles: &MovingNozzles,
     eos: &dyn Eos,
-    gas: Option<&IdealGas>,
-    wall_thermal: SolidWallThermal,
+    wall_thermal: &SolidWallThermal,
+    transport_ref: Option<&TransportModel>,
+    visc_ref: Option<&Viscosity>,
+    pr_val: Prandtl,
 ) {
-    // 1. Regular solid wall ghosts (no-slip moving wall mirror).
+    // Regular solid wall ghosts (no-slip moving wall mirror).
     for (idx, info) in &ghosts.cells {
         let Some(image) = sample_trilinear(mesh, state, mask, eos, info.image_point) else {
             continue;
@@ -968,7 +993,44 @@ fn write_ghost_and_nozzle_states<M: StructuredMesh>(
         let uw = info.wall_velocity;
         let (rho_g, t_g) = match wall_thermal {
             SolidWallThermal::Adiabatic | SolidWallThermal::MovingAdiabatic => (image.rho, image.t),
-            SolidWallThermal::Isothermal(t_wall) => {
+            SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_) => {
+                let t_wall = wall_thermal.wall_temperature(*idx).unwrap();
+                assert!(
+                    t_wall > 0.0 && t_wall.is_finite(),
+                    "solid ghost cell {idx} wall temperature must be positive and finite, got {t_wall}"
+                );
+                let t_g = (2.0 * t_wall - image.t).max(0.1 * t_wall);
+                let rho_g = image.rho * (image.t / t_g);
+                (rho_g, t_g)
+            }
+            SolidWallThermal::RadiativeEquilibrium { emissivity, t_ambient } => {
+                let emissivity = *emissivity;
+                let t_ambient = *t_ambient;
+                let dx = info.image_point[0] - info.cell_center[0];
+                let dy = info.image_point[1] - info.cell_center[1];
+                let dz = info.image_point[2] - info.cell_center[2];
+                let dn_wall = 0.5 * (dx * dx + dy * dy + dz * dz).sqrt();
+                let kappa = if dn_wall > 0.0 {
+                    if let Some(tm) = transport_ref {
+                        Some(tm.kappa(image.t, eos.cp(image.t)))
+                    } else {
+                        visc_ref.map(|v| {
+                            thermal_conductivity_cp(v.mu(image.t), eos.cp(image.t), pr_val)
+                        })
+                    }
+                } else {
+                    None
+                };
+                let t_wall = match kappa {
+                    Some(k) => solve_radiative_equilibrium_temperature(
+                        image.t,
+                        k,
+                        dn_wall,
+                        emissivity,
+                        t_ambient,
+                    ),
+                    None => image.t,
+                };
                 let t_g = (2.0 * t_wall - image.t).max(0.1 * t_wall);
                 let rho_g = image.rho * (image.t / t_g);
                 (rho_g, t_g)
@@ -984,8 +1046,18 @@ fn write_ghost_and_nozzle_states<M: StructuredMesh>(
         );
         state.u[*idx] = eos.prim_to_cons(&mirrored);
     }
+}
 
-    // 2. Moving nozzle exit ghost cells.
+/// Write moving nozzle exit states into `MovingNozzleCells`.
+fn write_nozzle_ghost_states(
+    state: &mut CfdState,
+    noz_cells: &MovingNozzleCells,
+    bodies: &MovingBodies,
+    nozzles: &MovingNozzles,
+    eos: &dyn Eos,
+    gas: Option<&IdealGas>,
+) {
+    // Moving nozzle exit ghost cells.
     if !noz_cells.cells.is_empty() {
         let default_gas = IdealGas::air();
         let gas_ref = gas.unwrap_or(&default_gas);
@@ -1171,15 +1243,12 @@ fn init_moving_mask_system<M: StructuredMesh>(
     mstate.initialized = true;
 }
 
-/// `PostSetup` (one-shot, phase 2): build initial ghosts/nozzles/markers,
-/// populate initial wall/nozzle ghost states, record `IbmBudget::initial_fluid`,
-/// and halo-exchange so step-0 CFL and fluxes match across MPI ranks.
+/// `PostSetup` (one-shot, phase 2): build initial ghosts and nozzle-cell lists,
+/// and record `IbmBudget::initial_fluid`.
 #[allow(clippy::too_many_arguments)]
 fn init_moving_ghosts_budget_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
-    comm: Res<CommResource>,
-    eos: Res<EosResource>,
     bodies: Res<MovingBodies>,
     nozzles: Res<MovingNozzles>,
     mut ghosts: ResMut<IbmGhostCells>,
@@ -1187,38 +1256,24 @@ fn init_moving_ghosts_budget_system<M: StructuredMesh>(
     mut budget: ResMut<IbmBudget>,
     mstate: Res<MovingMaskState>,
 ) {
-    {
-        let mask = reg.expect::<SolidMask>("SolidMask not registered");
-        let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-        let mut dummy_markers = IbmMarkers::default();
-        rebuild_ghosts_nozzles_markers(
-            &*mesh,
-            &mask,
-            &bodies,
-            &nozzles,
-            mstate.n_markers,
-            0.0,
-            &mut ghosts,
-            &mut noz_cells,
-            &mut dummy_markers,
-        );
-        write_ghost_and_nozzle_states(
-            &*mesh,
-            &mut state,
-            &mask,
-            &ghosts,
-            &noz_cells,
-            &bodies,
-            &nozzles,
-            &*eos.0,
-            Some(&mstate.gas),
-            mstate.wall_thermal,
-        );
-        let q0 = fluid_inventory(&*mesh, &state, &mask);
-        budget.initial_fluid = q0;
-        budget.current_fluid = q0;
-    }
-    halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
+    let mask = reg.expect::<SolidMask>("SolidMask not registered");
+    let state = reg.expect::<CfdState>("CfdState not registered");
+    let mut dummy_markers = IbmMarkers::default();
+    rebuild_ghosts_nozzles_markers(
+        &*mesh,
+        &mask,
+        &bodies,
+        &nozzles,
+        mstate.n_markers,
+        mstate.axisymmetric,
+        0.0,
+        &mut ghosts,
+        &mut noz_cells,
+        &mut dummy_markers,
+    );
+    let q0 = fluid_inventory(&*mesh, &state, &mask);
+    budget.initial_fluid = q0;
+    budget.current_fluid = q0;
 }
 
 /// Rebuild analytic surface markers for all moving bodies (called in `PostSetup`
@@ -1245,17 +1300,27 @@ fn rebuild_moving_markers_system<M: StructuredMesh>(
     let z_hi =
         mesh.cell_centroid(mesh.idx_raw(ng, ng, ng + nk - 1))[2] + 0.5 * mesh.spacing(2, nk - 1);
     let lz = z_hi - z_lo;
+    let dz_slice = lz / nk as f64;
     for b in &bodies.0 {
         let local_markers = b.shape.generate_local_markers(mstate.n_markers, lz, z_lo, nk);
         for (p_loc, n_loc, area) in local_markers {
             let pos = b.pose.local_to_world(p_loc);
+            if mstate.axisymmetric && pos[1] < 0.0 {
+                continue;
+            }
             let nrm = b.pose.local_dir_to_world(n_loc);
             let wv = b.pose.wall_velocity(pos);
+            let eff_area = if mstate.axisymmetric {
+                let ds = area / dz_slice.max(1e-30);
+                std::f64::consts::TAU * pos[1] * ds
+            } else {
+                area
+            };
             markers.markers.push(IbmMarker {
                 body_id: b.id,
                 position: pos,
                 normal: nrm,
-                area,
+                area: eff_area,
                 wall_velocity: wv,
             });
         }
@@ -1444,6 +1509,7 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
         &bodies,
         &nozzles,
         mstate.n_markers,
+        mstate.axisymmetric,
         sstate.time,
         &mut ghosts,
         &mut noz_cells,
@@ -1451,34 +1517,58 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
     );
 }
 
-/// `PreFlux` (phase 2): write mirrored wall states and moving-nozzle exit states
-/// every substage, then run `halo_exchange_forward_all` for exact MPI invariance.
+/// `PreFlux` (phase 2a) / `PostSetup`: write mirrored wall states every substage.
 #[allow(clippy::too_many_arguments)]
-fn apply_moving_ibm_ghosts_and_halo_system<M: StructuredMesh>(
+fn apply_moving_wall_ghosts_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+    ghosts: Res<IbmGhostCells>,
+    mstate: Res<MovingMaskState>,
+    wall_thermal: Option<Res<SolidWallThermal>>,
+    transport: Option<Res<TransportModel>>,
+    visc: Option<Res<Viscosity>>,
+    pr: Option<Res<Prandtl>>,
+) {
+    let mask = reg.expect::<SolidMask>("SolidMask not registered");
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    let wt = wall_thermal.as_deref().unwrap_or(&mstate.wall_thermal);
+    let pr_val = pr.as_deref().copied().unwrap_or(Prandtl::AIR);
+    write_wall_ghost_states(
+        &*mesh,
+        &mut state,
+        &mask,
+        &ghosts,
+        &*eos.0,
+        wt,
+        transport.as_deref(),
+        visc.as_deref(),
+        pr_val,
+    );
+}
+
+/// `PreFlux` (phase 2b) / `PostSetup`: write moving-nozzle exit states every
+/// substage, then run `halo_exchange_forward_all` for exact MPI invariance.
+#[allow(clippy::too_many_arguments)]
+fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     comm: Res<CommResource>,
     eos: Res<EosResource>,
     bodies: Res<MovingBodies>,
     nozzles: Res<MovingNozzles>,
-    ghosts: Res<IbmGhostCells>,
     noz_cells: Res<MovingNozzleCells>,
     mstate: Res<MovingMaskState>,
 ) {
     {
-        let mask = reg.expect::<SolidMask>("SolidMask not registered");
         let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-        write_ghost_and_nozzle_states(
-            &*mesh,
+        write_nozzle_ghost_states(
             &mut state,
-            &mask,
-            &ghosts,
             &noz_cells,
             &bodies,
             &nozzles,
             &*eos.0,
             Some(&mstate.gas),
-            mstate.wall_thermal,
         );
     }
     halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
@@ -1518,6 +1608,7 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
     sstate: Res<SolverState>,
     slopes: Option<Res<MusclSlopes>>,
     noz_cells: Res<MovingNozzleCells>,
+    mstate: Res<MovingMaskState>,
     mut budget: ResMut<IbmBudget>,
 ) {
     let stage_weight = match integ.integrator().n_substeps() {
@@ -1617,6 +1708,24 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
             }
         }
     });
+
+    // 2. Axisymmetric radial-momentum hoop-pressure volumetric source: +(p / r) * V_c * w_dt.
+    if mstate.axisymmetric {
+        for c in 0..mesh.n_cells_total() {
+            if !mesh.is_local_cell(c) || mask.solid[c] {
+                continue;
+            }
+            let u = state.u[c];
+            if u.rho <= 0.0 || !u.rho.is_finite() {
+                continue;
+            }
+            let r = mesh.cell_centroid(c)[1];
+            if r > 0.0 {
+                budget.hoop_source.rho_v +=
+                    (eos_ref.pressure(&u) / r) * mesh.cell_volume(c) * w_dt;
+            }
+        }
+    }
 }
 
 /// `PostFlux`: integrate exact discrete viscous fluxes across outer domain
@@ -1629,7 +1738,7 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
     integ: Res<TimeIntegratorResource>,
     sstate: Res<SolverState>,
     config: Res<SolverConfig>,
-    visc: Res<Viscosity>,
+    visc: Option<Res<Viscosity>>,
     prandtl: Option<Res<Prandtl>>,
     noz_cells: Res<MovingNozzleCells>,
     mstate: Res<MovingMaskState>,
@@ -1638,6 +1747,9 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
     if !config.viscous {
         return;
     }
+    let Some(visc) = visc.as_deref() else {
+        return;
+    };
     let stage_weight = match integ.integrator().n_substeps() {
         1 => 1.0,
         3 => match sstate.rk_stage {
@@ -1655,8 +1767,8 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
     let pr = prandtl.as_deref().copied().unwrap_or_default();
-    let st = mstate.wall_thermal;
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), &mstate.gas, &visc, pr);
+    let st = &mstate.wall_thermal;
+    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), &mstate.gas, visc, pr);
 
     mesh.for_each_face(&mut |f| {
         let owner_solid = mask.solid[f.owner];
@@ -1761,7 +1873,7 @@ fn moving_ibm_output_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
-    visc: Res<Viscosity>,
+    visc: Option<Res<Viscosity>>,
     sstate: Res<SolverState>,
     markers: Res<IbmMarkers>,
     mut wall_force: ResMut<WallForce>,
@@ -1773,10 +1885,11 @@ fn moving_ibm_output_system<M: StructuredMesh>(
     }
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
+    let visc_val = visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0));
 
     budget.current_fluid = fluid_inventory(&*mesh, &state, &mask);
 
-    let (wp, wv) = crate::compute_wall_forces(&*mesh, &state, &mask, &*eos.0, *visc);
+    let (wp, wv) = crate::compute_wall_forces(&*mesh, &state, &mask, &*eos.0, visc_val);
     wall_force.pressure = wp;
     wall_force.viscous = wv;
 
@@ -1787,7 +1900,7 @@ fn moving_ibm_output_system<M: StructuredMesh>(
         mask: &mask,
         eos: &*eos.0,
         sample_offset: dx,
-        visc: *visc,
+        visc: visc_val,
     };
     let (mp, mv) = crate::compute_marker_loadings(sample, &markers);
     marker_force.pressure = mp;
@@ -1796,26 +1909,41 @@ fn moving_ibm_output_system<M: StructuredMesh>(
 
 // ─── Plugin ──────────────────────────────────────────────────────────────────
 
-/// Generic prescribed-motion rigid-body IBM + moving-nozzle plugin for `UniformMesh`.
+/// Generic prescribed-motion rigid-body IBM + moving-nozzle plugin for any
+/// [`StructuredMesh`] (defaults to [`UniformMesh`]; also supports
+/// `cfd_axisym::AxisymmetricMesh` via [`MovingBodyIbmPlugin::for_mesh`] +
+/// [`MovingBodyIbmPlugin::with_axisymmetric`]).
 ///
 /// Replaces [`GhostCellIbmPlugin`](crate::GhostCellIbmPlugin) +
 /// [`CylinderIbmPlugin`](crate::CylinderIbmPlugin) / [`SphereIbmPlugin`](crate::SphereIbmPlugin)
 /// for moving-body and moving-nozzle problems. Add this plugin **before**
-/// `MusclPlugin` (if using MUSCL) so fresh-cell reconstruction and ghost/nozzle
-/// mirroring run before slope computation in `PreFlux`.
-pub struct MovingBodyIbmPlugin {
+/// `MusclPlugin` / `AxisymFluxPlugin` (if using MUSCL) so fresh-cell
+/// reconstruction and ghost/nozzle mirroring run before slope computation in
+/// `PreFlux`.
+pub struct MovingBodyIbmPlugin<M: StructuredMesh = UniformMesh> {
     bodies: Vec<MovingRigidBody>,
     nozzles: Vec<MovingNozzle>,
     ambient_fallback: ConsVar,
     policy: FreshCellPolicy,
     wall_thermal: SolidWallThermal,
     n_markers: usize,
+    axisymmetric: bool,
+    _mesh: PhantomData<fn() -> M>,
 }
 
-impl MovingBodyIbmPlugin {
-    /// Create a moving-body IBM plugin with the given rigid bodies and ambient
-    /// fallback state (used only if a freshly cleared cell has zero fluid neighbors).
+impl MovingBodyIbmPlugin<UniformMesh> {
+    /// Create a moving-body IBM plugin on [`UniformMesh`] with the given rigid
+    /// bodies and ambient fallback state (used only if a freshly cleared cell
+    /// has zero fluid neighbors).
     pub fn new(bodies: Vec<MovingRigidBody>, ambient_fallback: ConsVar) -> Self {
+        Self::for_mesh(bodies, ambient_fallback)
+    }
+}
+
+impl<M: StructuredMesh> MovingBodyIbmPlugin<M> {
+    /// Create a moving-body IBM plugin for any [`StructuredMesh`] `M` (for
+    /// example `cfd_axisym::AxisymmetricMesh`).
+    pub fn for_mesh(bodies: Vec<MovingRigidBody>, ambient_fallback: ConsVar) -> Self {
         Self {
             bodies,
             nozzles: Vec::new(),
@@ -1823,7 +1951,22 @@ impl MovingBodyIbmPlugin {
             policy: FreshCellPolicy::NormalInterpolated,
             wall_thermal: SolidWallThermal::MovingAdiabatic,
             n_markers: 128,
+            axisymmetric: false,
+            _mesh: PhantomData,
         }
+    }
+
+    /// Enable axisymmetric `(z, r)` mode:
+    /// - excludes the `r < 0` symmetry-axis boundary ghost row (`j = 0, jr - 1`)
+    ///   from solid-wall neighbor detection,
+    /// - filters surface markers to the physical half-plane `r >= 0` with
+    ///   revolved surface area `2π r ds`, and
+    /// - tracks the radial-momentum hoop-pressure volumetric source
+    ///   `∫_fluid (p / r) dV` in [`IbmBudget::hoop_source`] so all four
+    ///   conserved quantities close to machine precision.
+    pub fn with_axisymmetric(mut self, axisymmetric: bool) -> Self {
+        self.axisymmetric = axisymmetric;
+        self
     }
 
     /// Attach one or more moving nozzles to the rigid bodies.
@@ -1852,7 +1995,7 @@ impl MovingBodyIbmPlugin {
     }
 }
 
-impl Plugin for MovingBodyIbmPlugin {
+impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
     fn build(&self, app: &mut App) {
         let amb = self.ambient_fallback;
         let stagnant = ConsVar::new(amb.rho, 0.0, 0.0, 0.0, amb.rho_e - amb.kinetic_energy());
@@ -1862,7 +2005,7 @@ impl Plugin for MovingBodyIbmPlugin {
         app.add_resource(IbmMarkers::default());
         app.add_resource(WallForce::default());
         app.add_resource(MarkerForce::default());
-        app.add_resource(self.wall_thermal);
+        app.add_resource(self.wall_thermal.clone());
         app.add_resource(MovingBodies(self.bodies.clone()));
         app.add_resource(MovingNozzles(self.nozzles.clone()));
         app.add_resource(MovingNozzleCells::default());
@@ -1872,46 +2015,59 @@ impl Plugin for MovingBodyIbmPlugin {
             ambient_fallback: amb,
             stagnant_fallback: stagnant,
             policy: self.policy,
-            wall_thermal: self.wall_thermal,
+            wall_thermal: self.wall_thermal.clone(),
             gas: IdealGas::air(),
             n_markers: self.n_markers,
+            axisymmetric: self.axisymmetric,
             prev_solid: Vec::new(),
             step_covered: Vec::new(),
             step_fresh: Vec::new(),
         });
 
-        app.add_setup_system(init_moving_mask_system::<UniformMesh>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(init_moving_mask_system::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(
-            init_moving_ghosts_budget_system::<UniformMesh>,
+            init_moving_ghosts_budget_system::<M>,
             ScheduleSetupSet::PostSetup,
         );
         app.add_setup_system(
-            rebuild_moving_markers_system::<UniformMesh>,
+            apply_moving_wall_ghosts_system::<M>,
             ScheduleSetupSet::PostSetup,
         );
-        app.add_update_system(advance_moving_bodies_setup::<UniformMesh>, MeshScheduleSet::Setup);
+        app.add_setup_system(
+            apply_moving_nozzles_and_halo_system::<M>,
+            ScheduleSetupSet::PostSetup,
+        );
+        app.add_setup_system(
+            rebuild_moving_markers_system::<M>,
+            ScheduleSetupSet::PostSetup,
+        );
+        app.add_update_system(advance_moving_bodies_setup::<M>, MeshScheduleSet::Setup);
         app.add_update_system(
-            moving_ibm_fresh_and_rebuild_system::<UniformMesh>,
+            moving_ibm_fresh_and_rebuild_system::<M>,
             MeshScheduleSet::PreFlux,
         );
         app.add_update_system(
-            rebuild_moving_markers_system::<UniformMesh>,
+            rebuild_moving_markers_system::<M>,
             MeshScheduleSet::PreFlux,
         );
         app.add_update_system(
-            apply_moving_ibm_ghosts_and_halo_system::<UniformMesh>,
+            apply_moving_wall_ghosts_system::<M>,
             MeshScheduleSet::PreFlux,
         );
         app.add_update_system(
-            accumulate_inviscid_budget_system::<UniformMesh>,
+            apply_moving_nozzles_and_halo_system::<M>,
+            MeshScheduleSet::PreFlux,
+        );
+        app.add_update_system(
+            accumulate_inviscid_budget_system::<M>,
             MeshScheduleSet::PostFlux,
         );
         app.add_update_system(
-            accumulate_viscous_budget_system::<UniformMesh>,
+            accumulate_viscous_budget_system::<M>,
             MeshScheduleSet::PostFlux,
         );
         app.add_update_system(zero_moving_solid_rhs, MeshScheduleSet::PostFlux);
-        app.add_update_system(moving_ibm_output_system::<UniformMesh>, MeshScheduleSet::Output);
+        app.add_update_system(moving_ibm_output_system::<M>, MeshScheduleSet::Output);
     }
 
     fn provides(&self) -> Vec<&str> {
@@ -2087,5 +2243,238 @@ mod tests {
             budget.n_covered_total,
             budget.n_fresh_total
         );
+    }
+
+    #[test]
+    fn axisymmetric_moving_body_and_nozzle_budget_closure() {
+        use cfd_axisym::{
+            AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh,
+            AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
+        };
+        use field_core::{BoundarySide, CommPlugin, FieldRegistryPlugin, FvMesh};
+
+        let gas = IdealGas::air();
+        let p_amb = 1.0e5;
+        let t_amb = 300.0;
+        let rho_amb = p_amb / (gas.r_gas * t_amb);
+        let amb = gas.prim_to_cons(&PrimVar::new(rho_amb, 0.0, 0.0, 0.0, p_amb, t_amb));
+
+        // Logical x = z (axial, 0..3), logical y = r (radial, 0..1.5), nz = 1.
+        let cfg = UniformMeshConfig {
+            nx: 60,
+            ny: 30,
+            nz: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [3.0, 1.5, 0.05],
+            ng: 2,
+            ..Default::default()
+        };
+
+        let bcs = BoundaryRegistry::default()
+            .with(BoundarySide::XLo, SlipWall) // ground wall at z = 0
+            .with(BoundarySide::XHi, SupersonicOutflow)
+            .with(BoundarySide::YLo, AxisSymmetry) // symmetry axis r = 0
+            .with(BoundarySide::YHi, SupersonicOutflow)
+            .with_axis(2, SlipWall);
+
+        // Sphere of radius R = 0.35 centered on axis r = 0, descending in -z.
+        let r_body = 0.35;
+        let body = MovingRigidBody::new(
+            0,
+            RigidBodyShape::Cylinder2D { radius: r_body },
+            PrescribedMotion::ConstantVelocity {
+                x0: [1.6, 0.0, 0.0],
+                velocity: [-80.0, 0.0, 0.0],
+                angle_z: 0.0,
+                omega_z: 0.0,
+            },
+        );
+        let noz = MovingNozzle::new(
+            0,
+            [-r_body, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            0.14,
+            NozzleStateSpec::TotalConditions {
+                p0: 5.0e5,
+                t0: 1500.0,
+                mach_exit: 1.5,
+            },
+        );
+
+        let mut app = App::new();
+        app.add_plugins(CommPlugin)
+            .add_plugins(FieldRegistryPlugin)
+            .add_plugins(AxisymmetricMeshPlugin::rz(cfg))
+            .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(move |_| amb))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc())
+            .add_plugins(IntegratorPlugin::rk3())
+            .add_plugins(StructuredBoundaryPlugin::<AxisymmetricMesh>::new(bcs))
+            .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(
+                SolverConfig {
+                    cfl: 0.35,
+                    viscous: false,
+                    fixed_dt: None,
+                },
+            ))
+            .add_plugins(
+                MovingBodyIbmPlugin::<AxisymmetricMesh>::for_mesh(vec![body], amb)
+                    .with_axisymmetric(true)
+                    .with_nozzles(vec![noz])
+                    .with_fresh_cell_policy(FreshCellPolicy::ConservativeRedistribute)
+                    .with_markers(256),
+            );
+        app.prepare();
+
+        // Check revolved sphere surface area 4*pi*R^2 and non-negative r.
+        {
+            let markers = app.get_resource_ref::<IbmMarkers>().unwrap();
+            assert!(!markers.markers.is_empty());
+            let mut total_area = 0.0;
+            for m in &markers.markers {
+                assert!(m.position[1] >= 0.0, "axisym marker has r < 0: {:?}", m.position);
+                total_area += m.area;
+            }
+            let exact_sphere_area = 4.0 * std::f64::consts::PI * r_body * r_body;
+            let rel_err = (total_area - exact_sphere_area).abs() / exact_sphere_area;
+            assert!(
+                rel_err < 5e-3,
+                "axisym revolved sphere area {total_area:.6} vs exact {exact_sphere_area:.6} (rel err {rel_err:.3e})"
+            );
+        }
+
+        // Advance 80 RK3 steps (240 substages) so the body crosses multiple axial cells.
+        for _ in 0..(80 * 3) {
+            app.run();
+        }
+
+        let budget = app.get_resource_ref::<IbmBudget>().unwrap();
+        let err = budget.closure_error();
+        let scale_m = budget.initial_fluid.rho.abs().max(1.0);
+        let scale_e = budget.initial_fluid.rho_e.abs().max(1.0);
+        assert!(
+            err.rho.abs() / scale_m < 1e-12,
+            "axisym mass closure error too large: {:.3e} (scale {:.3e})",
+            err.rho,
+            scale_m
+        );
+        assert!(
+            err.rho_u.abs() / (scale_m * 300.0) < 1e-12,
+            "axisym z-mom closure error too large: {:.3e}",
+            err.rho_u
+        );
+        assert!(
+            err.rho_v.abs() / (scale_m * 300.0) < 1e-12,
+            "axisym r-mom closure error (with hoop source) too large: {:.3e}",
+            err.rho_v
+        );
+        assert!(
+            err.rho_e.abs() / scale_e < 1e-12,
+            "axisym energy closure error too large: {:.3e} (scale {:.3e})",
+            err.rho_e,
+            scale_e
+        );
+        assert!(budget.hoop_source.rho_v > 0.0, "expected positive hoop-pressure source");
+        assert!(budget.nozzle_flux.rho > 0.0, "axisym nozzle injected zero mass");
+        assert!(
+            budget.nozzle_flux.rho_u < 0.0,
+            "downward (-z) axisym nozzle should inject negative z-momentum"
+        );
+        assert!(
+            budget.n_covered_total > 0 && budget.n_fresh_total > 0,
+            "expected axisym cell transitions, got cov={} fresh={}",
+            budget.n_covered_total,
+            budget.n_fresh_total
+        );
+
+        // Positivity and zero swirl in all fluid cells.
+        let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mask = reg.expect::<SolidMask>("SolidMask");
+        let state = reg.expect::<CfdState>("CfdState");
+        for c in 0..mesh.n_cells_total() {
+            if !mesh.is_local_cell(c) || mask.solid[c] {
+                continue;
+            }
+            let u = state.u[c];
+            let p = gas.pressure(&u);
+            assert!(u.rho > 0.0 && p > 0.0 && p.is_finite(), "positivity violated at cell {c}");
+            assert!(
+                u.rho_w.abs() < 1e-12,
+                "spurious swirl rho_w = {:.3e} at cell {c}",
+                u.rho_w
+            );
+        }
+    }
+
+    #[test]
+    fn moving_body_wall_thermal_field_and_radiative_eq() {
+        let gas = IdealGas::air();
+        let p0 = 1.0e5;
+        let t0 = 600.0;
+        let rho0 = p0 / (gas.r_gas * t0);
+        let amb = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t0));
+
+        let cfg = UniformMeshConfig {
+            nx: 24,
+            ny: 24,
+            nz: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [1.2, 1.2, 0.05],
+            ng: 2,
+            ..Default::default()
+        };
+        let n_tot = (cfg.nx + 2 * cfg.ng) * (cfg.ny + 2 * cfg.ng) * (cfg.nz + 2 * cfg.ng);
+
+        for thermal in [
+            SolidWallThermal::uniform_field(n_tot, 400.0),
+            SolidWallThermal::RadiativeEquilibrium {
+                emissivity: 0.85,
+                t_ambient: 300.0,
+            },
+        ] {
+            let bcs = BoundaryRegistry::default()
+                .with_axis(0, SupersonicOutflow)
+                .with_axis(1, SupersonicOutflow)
+                .with_axis(2, SlipWall);
+            let body = MovingRigidBody::new(
+                0,
+                RigidBodyShape::Cylinder2D { radius: 0.2 },
+                PrescribedMotion::ConstantVelocity {
+                    x0: [0.6, 0.6, 0.0],
+                    velocity: [10.0, 0.0, 0.0],
+                    angle_z: 0.0,
+                    omega_z: 0.0,
+                },
+            );
+            let mut app = App::new();
+            app.add_plugins(FieldDefaultPlugins { mesh: cfg.clone() })
+                .add_plugins(CfdStatePlugin::new(move |_| amb))
+                .add_plugins(IdealGasPlugin)
+                .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+                .add_plugins(IntegratorPlugin::rk3())
+                .add_plugins(StructuredBoundaryPlugin::<UniformMesh>::new(bcs))
+                .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+                    cfl: 0.3,
+                    viscous: false,
+                    fixed_dt: None,
+                }))
+                .add_plugins(
+                    MovingBodyIbmPlugin::new(vec![body], amb).with_wall_thermal(thermal),
+                );
+            app.add_resource(Viscosity::Constant(1.8e-5));
+            app.prepare();
+            for _ in 0..9 {
+                app.run();
+            }
+            let ghosts = app.get_resource_ref::<IbmGhostCells>().unwrap();
+            assert!(!ghosts.cells.is_empty());
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let state = reg.expect::<CfdState>("CfdState");
+            for &(idx, _) in &ghosts.cells {
+                let pr = gas.cons_to_prim(&state.u[idx]);
+                assert!(pr.t > 0.0 && pr.t.is_finite() && pr.rho > 0.0 && pr.p > 0.0);
+            }
+        }
     }
 }

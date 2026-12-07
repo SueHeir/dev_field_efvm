@@ -476,6 +476,7 @@ def main():
         ("budget", "budget.json"),
         ("positivity", "positivity.json"),
         ("mpi_invariance", "mpi_invariance.json"),
+        ("axisym_rz", "axisym.json"),
         ("demo", "demo.json"),
     ]:
         p = args.out / fname

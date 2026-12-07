@@ -1,6 +1,6 @@
 {
   "gate": "mpi_rank_invariance_summary",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "Elizabeths-Mac-Mini",
   "arch": "aarch64-macos",
   "ranks_tested": [
     1,

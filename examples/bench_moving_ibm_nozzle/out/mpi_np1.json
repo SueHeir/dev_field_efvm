@@ -1,6 +1,6 @@
 {
   "gate": "mpi_rank_invariance",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "Elizabeths-Mac-Mini",
   "arch": "aarch64-macos",
   "ranks": 1,
   "steps": 100,
@@ -18,6 +18,6 @@
   "n_covered": 9,
   "n_fresh": 9,
   "closure_max": 1.796e-14,
-  "wall_secs": 0.09,
+  "wall_secs": 0.11,
   "verdict": "PASS"
 }

@@ -1,6 +1,6 @@
 {
   "gate": "positivity_hot_jet",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "Elizabeths-Mac-Mini",
   "arch": "aarch64-macos",
   "steps": 400,
   "sim_time": 1.468448e-3,
@@ -13,6 +13,6 @@
   "n_covered": 14,
   "n_fresh": 14,
   "nozzle_mass_injected": 3.000144e-3,
-  "wall_secs": 1.14,
+  "wall_secs": 2.33,
   "verdict": "PASS"
 }

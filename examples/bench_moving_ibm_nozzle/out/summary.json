@@ -5,6 +5,7 @@
     "budget": "PASS",
     "positivity": "PASS",
     "mpi_invariance": "PASS",
+    "axisym_rz": "PASS",
     "demo": "PASS"
   },
   "overall": "PASS"
