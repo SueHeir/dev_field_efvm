@@ -10,6 +10,8 @@
 //! keeping all hot-loop buffers in flat SoA layout for CPU vectorization and
 //! future GPU / CubeCL portability.
 
+use std::borrow::Borrow;
+
 use cfd_eos::{Eos, IdealGas, TransportModel};
 use cfd_state::{CfdState, ConsVar, SolidMask, SolidWallThermal};
 use field_core::StructuredMesh;
@@ -262,11 +264,11 @@ pub fn assemble_viscous_soa<M: StructuredMesh>(
     mask: Option<&SolidMask>,
     gas: &IdealGas,
     transport: TransportModel,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     scratch: &mut ViscousScratch,
 ) {
     scratch.populate(mesh, &state.u, mask, gas, transport);
-    accumulate_viscous_from_scratch(mesh, state, mask, solid_thermal, scratch);
+    accumulate_viscous_from_scratch(mesh, state, mask, solid_thermal.borrow(), scratch);
 }
 
 /// Allocation-free SoA viscous RHS assembly for an arbitrary [`Eos`] (including
@@ -277,18 +279,18 @@ pub fn assemble_viscous_soa_eos<M: StructuredMesh>(
     mask: Option<&SolidMask>,
     eos: &dyn Eos,
     transport: TransportModel,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     scratch: &mut ViscousScratch,
 ) {
     scratch.populate_eos(mesh, &state.u, mask, eos, transport);
-    accumulate_viscous_from_scratch(mesh, state, mask, solid_thermal, scratch);
+    accumulate_viscous_from_scratch(mesh, state, mask, solid_thermal.borrow(), scratch);
 }
 
 fn accumulate_viscous_from_scratch<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,
     mask: Option<&SolidMask>,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: &SolidWallThermal,
     scratch: &ViscousScratch,
 ) {
 
@@ -467,6 +469,9 @@ mod tests {
         }
 
         let mut scratch = ViscousScratch::default();
+        let varied_field = SolidWallThermal::Field(
+            (0..n).map(|c| 280.0 + 40.0 * (c % 7) as f64 / 6.0).collect(),
+        );
         for solid_thermal in [
             SolidWallThermal::Adiabatic,
             SolidWallThermal::Isothermal(300.0),
@@ -474,6 +479,8 @@ mod tests {
                 emissivity: 0.85,
                 t_ambient: 0.0,
             },
+            SolidWallThermal::uniform_field(n, 300.0),
+            varied_field,
         ] {
             let mut state_aos = make_smooth_state(&mesh, &gas);
             let mut state_soa = make_smooth_state(&mesh, &gas);
@@ -485,7 +492,7 @@ mod tests {
                 &gas,
                 &Viscosity::Sutherland,
                 pr,
-                solid_thermal,
+                &solid_thermal,
             );
             assemble_viscous_soa(
                 &mesh,
@@ -493,7 +500,7 @@ mod tests {
                 Some(&mask),
                 &gas,
                 TransportModel::sutherland_air(),
-                solid_thermal,
+                &solid_thermal,
                 &mut scratch,
             );
 

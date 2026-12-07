@@ -614,3 +614,94 @@ fn solid_wall_thermal_isothermal_conducts_and_adiabatic_insulates() {
         state_adi.rhs[c_adj].rho_e
     );
 }
+
+/// `SolidWallThermal::Field` with a uniform temperature produces bit-for-bit
+/// identical viscous RHS to `SolidWallThermal::Isothermal`, and a spatially
+/// varying `T_w(x)` conducts the exact local heat flux across each fluid↔solid
+/// face.
+#[test]
+fn solid_wall_thermal_field_matches_isothermal_and_conducts_spatially_varying() {
+    let m = mesh(4);
+    let n = m.n_cells_total();
+    let dtdy = 4.0;
+    let t_wall = 10.0;
+
+    let mut u = vec![ConsVar::ZERO; n];
+    let mut solid = vec![false; n];
+    for (c, slot) in u.iter_mut().enumerate() {
+        let x = m.cell_centroid(c);
+        solid[c] = x[1] < 1.0;
+        let t = t_wall + dtdy * (x[1] - 1.0);
+        *slot = ConsVar::new(1.0, 0.0, 0.0, 0.0, t / (GAS.gamma - 1.0));
+    }
+    let mask = SolidMask { solid: solid.clone() };
+
+    let mut state_iso = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    let mut state_field = CfdState {
+        u,
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state_iso,
+        Some(&mask),
+        &GAS,
+        &VISC,
+        Prandtl::AIR,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    let uniform_field = SolidWallThermal::uniform_field(n, t_wall);
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state_field,
+        Some(&mask),
+        &GAS,
+        &VISC,
+        Prandtl::AIR,
+        &uniform_field,
+    );
+    for c in 0..n {
+        assert_eq!(state_field.rhs[c], state_iso.rhs[c], "cell {c} differed");
+    }
+
+    // Spatially varying T(x, y) = T_w(x) + dtdy * (y - 1.0) with linear T_w(x):
+    // both d²T/dx² = 0 and d²T/dy² = 0, so every interior fluid cell adjacent
+    // to the wall must have zero net conductive energy divergence.
+    let mut u_var = vec![ConsVar::ZERO; n];
+    let mut t_field = vec![t_wall; n];
+    for (c, slot) in u_var.iter_mut().enumerate() {
+        let x = m.cell_centroid(c);
+        let tw_x = 10.0 + 3.0 * x[0];
+        t_field[c] = tw_x;
+        let t = tw_x + dtdy * (x[1] - 1.0);
+        *slot = ConsVar::new(1.0, 0.0, 0.0, 0.0, t / (GAS.gamma - 1.0));
+    }
+    let mut state_var = CfdState {
+        u: u_var,
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    let field_thermal = SolidWallThermal::Field(t_field);
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state_var,
+        Some(&mask),
+        &GAS,
+        &VISC,
+        Prandtl::AIR,
+        &field_thermal,
+    );
+    for i in 1..3 {
+        let c_adj = m.idx(i, 1, 1);
+        assert!(
+            state_var.rhs[c_adj].rho_e.abs() < 1e-12,
+            "spatially varying linear T(x,y) must have zero net energy RHS at i={i}, got {}",
+            state_var.rhs[c_adj].rho_e
+        );
+    }
+}

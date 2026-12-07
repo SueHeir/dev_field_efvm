@@ -211,13 +211,13 @@ pub struct SolidMask {
 /// writes the mirrored ghost state) and `cfd_solver` (which evaluates the
 /// viscous/conductive flux across fluid↔solid faces) share one source of truth
 /// without depending on each other.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum SolidWallThermal {
     /// Zero wall-normal temperature gradient (`q_wall = 0`), the default.
     /// Preserves all existing adiabatic IBM runs bit-for-bit.
     #[default]
     Adiabatic,
-    /// Fixed wall temperature `t_wall` (K). `cfd_ibm` reflects
+    /// Uniform fixed wall temperature `t_wall` (K). `cfd_ibm` reflects
     /// `T_ghost = 2 * t_wall - T_image` into the solid ghost cell (at zero
     /// normal pressure gradient, `rho_ghost = rho_image * T_image / T_ghost`),
     /// and `cfd_solver`'s viscous operator reads the mirrored solid ghost state
@@ -238,6 +238,76 @@ pub enum SolidWallThermal {
         /// Far-field radiative sink / ambient temperature `T_amb ≥ 0` (K) (`0.0` for deep space).
         t_ambient: f64,
     },
+    /// Spatially varying wall temperature `T_w(x)` (K), indexed by mesh cell
+    /// index `c` (same length as `CfdState::u` and `SolidMask::solid`, i.e.
+    /// `mesh.n_cells_total()`).
+    ///
+    /// For each active solid ghost cell `c`, `cfd_ibm` reads `t_wall = field[c]`
+    /// and applies the exact same image-point reflection as
+    /// [`SolidWallThermal::Isothermal`]. When every solid ghost entry holds the
+    /// same uniform `t_wall`, results are bit-for-bit identical to
+    /// `SolidWallThermal::Isothermal(t_wall)`.
+    Field(Vec<f64>),
+}
+
+impl SolidWallThermal {
+    /// Construct a uniform [`SolidWallThermal::Field`] of length
+    /// `n_cells_total`, initialized to `t_wall` (K).
+    ///
+    /// Panics if `t_wall` is not finite and strictly positive.
+    pub fn uniform_field(n_cells_total: usize, t_wall: f64) -> Self {
+        assert!(
+            t_wall > 0.0 && t_wall.is_finite(),
+            "SolidWallThermal::uniform_field temperature must be positive and finite, got {t_wall}"
+        );
+        Self::Field(vec![t_wall; n_cells_total])
+    }
+
+    /// Returns the prescribed wall temperature (K) at mesh cell `cell_idx`, or
+    /// `None` for [`SolidWallThermal::Adiabatic`] and
+    /// [`SolidWallThermal::RadiativeEquilibrium`].
+    ///
+    /// For [`SolidWallThermal::Field`], panics if `cell_idx` is out of bounds.
+    #[inline]
+    pub fn wall_temperature(&self, cell_idx: usize) -> Option<f64> {
+        match self {
+            Self::Adiabatic | Self::RadiativeEquilibrium { .. } => None,
+            Self::Isothermal(t_wall) => Some(*t_wall),
+            Self::Field(field) => Some(*field.get(cell_idx).unwrap_or_else(|| {
+                panic!(
+                    "SolidWallThermal::Field index {cell_idx} out of bounds (len {})",
+                    field.len()
+                )
+            })),
+        }
+    }
+
+    /// Returns `true` when the wall enforces a prescribed temperature
+    /// ([`SolidWallThermal::Isothermal`] or [`SolidWallThermal::Field`]).
+    #[inline]
+    pub fn is_prescribed_temperature(&self) -> bool {
+        matches!(self, Self::Isothermal(_) | Self::Field(_))
+    }
+
+    /// Borrow the underlying per-cell temperature slice if this is
+    /// [`SolidWallThermal::Field`].
+    #[inline]
+    pub fn as_field(&self) -> Option<&[f64]> {
+        match self {
+            Self::Field(field) => Some(field.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// Mutably borrow the underlying per-cell temperature vector if this is
+    /// [`SolidWallThermal::Field`].
+    #[inline]
+    pub fn as_field_mut(&mut self) -> Option<&mut Vec<f64>> {
+        match self {
+            Self::Field(field) => Some(field),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -295,5 +365,41 @@ mod tests {
         // zero resets rhs only.
         reg.zero_all(4);
         assert_eq!(reg.get::<CfdState>().unwrap().rhs[0], ConsVar::ZERO);
+    }
+
+    #[test]
+    fn solid_wall_thermal_variants_and_helpers() {
+        let adi = SolidWallThermal::Adiabatic;
+        assert!(!adi.is_prescribed_temperature());
+        assert_eq!(adi.wall_temperature(0), None);
+        assert!(adi.as_field().is_none());
+
+        let iso = SolidWallThermal::Isothermal(350.0);
+        assert!(iso.is_prescribed_temperature());
+        assert_eq!(iso.wall_temperature(0), Some(350.0));
+        assert_eq!(iso.wall_temperature(99), Some(350.0));
+        assert!(iso.as_field().is_none());
+
+        let rad = SolidWallThermal::RadiativeEquilibrium {
+            emissivity: 0.85,
+            t_ambient: 300.0,
+        };
+        assert!(!rad.is_prescribed_temperature());
+        assert_eq!(rad.wall_temperature(0), None);
+        assert!(rad.as_field().is_none());
+
+        let mut field = SolidWallThermal::uniform_field(4, 300.0);
+        assert!(field.is_prescribed_temperature());
+        assert_eq!(field.as_field(), Some(&[300.0, 300.0, 300.0, 300.0][..]));
+        field.as_field_mut().unwrap()[2] = 425.0;
+        assert_eq!(field.wall_temperature(0), Some(300.0));
+        assert_eq!(field.wall_temperature(2), Some(425.0));
+    }
+
+    #[test]
+    #[should_panic(expected = "out of bounds")]
+    fn solid_wall_thermal_field_out_of_bounds_panics() {
+        let field = SolidWallThermal::Field(vec![300.0; 2]);
+        let _ = field.wall_temperature(2);
     }
 }

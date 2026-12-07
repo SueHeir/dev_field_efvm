@@ -57,6 +57,7 @@
 //! and use cell-centric writes (each cell writes only its own slot, requiring
 //! no floating-point atomics).
 
+use std::borrow::Borrow;
 use std::marker::PhantomData;
 
 use cfd_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
@@ -285,17 +286,21 @@ fn blend_tangential(
 }
 
 /// Apply immersed-boundary solid-neighbour policy to a neighbour sample.
+///
+/// Accepts either an owned [`SolidWallThermal`] or `&SolidWallThermal` via
+/// [`Borrow`] so callers holding a [`SolidWallThermal::Field`] never clone its
+/// backing storage.
 #[inline]
 pub fn axisym_neighbour_thermal(
     asker: &AxisymCellSample,
     neighbour: &AxisymCellSample,
     neighbour_is_solid: bool,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
 ) -> AxisymCellSample {
     if !neighbour_is_solid {
         return *neighbour;
     }
-    match solid_thermal {
+    match solid_thermal.borrow() {
         SolidWallThermal::Adiabatic => AxisymCellSample {
             u_r: 0.0,
             u_z: 0.0,
@@ -311,23 +316,23 @@ pub fn axisym_neighbour_thermal(
             du_t_dz: 0.0,
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_) | SolidWallThermal::RadiativeEquilibrium { .. } => {
-            AxisymCellSample {
-                u_r: neighbour.u_r,
-                u_z: neighbour.u_z,
-                u_theta: neighbour.u_theta,
-                temp: neighbour.temp,
-                mu: neighbour.mu,
-                kappa: neighbour.kappa,
-                du_r_dr: 0.0,
-                du_r_dz: 0.0,
-                du_z_dr: 0.0,
-                du_z_dz: 0.0,
-                du_t_dr: 0.0,
-                du_t_dz: 0.0,
-                has_grad: false,
-            }
-        }
+        SolidWallThermal::Isothermal(_)
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => AxisymCellSample {
+            u_r: neighbour.u_r,
+            u_z: neighbour.u_z,
+            u_theta: neighbour.u_theta,
+            temp: neighbour.temp,
+            mu: neighbour.mu,
+            kappa: neighbour.kappa,
+            du_r_dr: 0.0,
+            du_r_dz: 0.0,
+            du_z_dr: 0.0,
+            du_z_dz: 0.0,
+            du_t_dr: 0.0,
+            du_t_dz: 0.0,
+            has_grad: false,
+        },
     }
 }
 
@@ -598,11 +603,12 @@ pub fn axisym_cell_contribution<M: StructuredMesh>(
     ws: &AxisymViscousWorkspace,
     mask: Option<&SolidMask>,
     axes: AxisymAxes,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     ir: usize,
     iz: usize,
     it: usize,
 ) -> AxisymCellContribution {
+    let solid_thermal = solid_thermal.borrow();
     let ng = mesh.n_ghost();
     let r_axis = axes.radial_axis;
     let z_axis = axes.axial_axis;
@@ -728,9 +734,10 @@ pub fn assemble_axisym_viscous_with_workspace<M: StructuredMesh>(
     visc: &Viscosity,
     pr: Prandtl,
     axes: AxisymAxes,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     ws: &mut AxisymViscousWorkspace,
 ) {
+    let solid_thermal = solid_thermal.borrow();
     populate_axisym_workspace(mesh, &state.u, mask, gas, visc, pr, axes, ws);
 
     let dims = mesh.dims();
@@ -786,7 +793,7 @@ pub fn assemble_axisym_viscous<M: StructuredMesh>(
     visc: &Viscosity,
     pr: Prandtl,
     axes: AxisymAxes,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
 ) {
     let mut ws = AxisymViscousWorkspace::default();
     assemble_axisym_viscous_with_workspace(
@@ -819,7 +826,8 @@ pub fn axisym_viscous_system<M: StructuredMesh>(
     let gas = *gas;
     let visc = *visc;
     let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
-    let st = solid_thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
+    let default_st = SolidWallThermal::Adiabatic;
+    let st = solid_thermal.as_deref().unwrap_or(&default_st);
     let mask = reg.get::<SolidMask>();
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     assemble_axisym_viscous_with_workspace(
