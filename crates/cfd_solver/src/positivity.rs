@@ -247,6 +247,117 @@ impl<M: StructuredMesh> Plugin for PositivityTripwirePlugin<M> {
     }
 }
 
+
+// ─── The positivity-preserving slope clip ────────────────────────────────────
+//
+// The tripwire above answers "did it go non-physical, and where". This answers
+// the next question: *keep* it physical, at a named cost in slope, without
+// touching the limiter that is doing the accuracy work everywhere else.
+//
+// Harvested here, next to the scan, deliberately: the predicate a clip enforces
+// and the predicate the tripwire reports on must be the **same** predicate, or
+// a run can be clipped and still trip. [`face_state_is_positive`] is that one
+// predicate, and it uses the same `!(x > 0.0)`-style strictness as
+// [`PositivityScan::observe`] — a `NaN` face state is not acceptable.
+
+/// How hard the slope clip holds a reconstructed face state inside the physical
+/// range, as **fractions of the owning cell's own** `ρ` and `p`.
+///
+/// Fractions, not absolute floors, for one reason: this solver is run in SI at
+/// `p ~ 1e5` and in non-dimensional units at `p ~ 1`, and an absolute floor that
+/// is a safety net in one is a 1st-order scheme in the other. A fraction is
+/// scale-free, and it makes the guarantee easy to state: the face state keeps at
+/// least `rho_frac` of the cell's density and `p_frac` of its pressure, so it is
+/// strictly positive whenever the cell itself is.
+///
+/// `enabled: false` is the default and means **the clip is not applied at all** —
+/// not "applied with loose floors". Today's committed numbers are produced with
+/// it off.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct PositivityClip {
+    /// Apply the clip at all. Default `false`.
+    pub enabled: bool,
+    /// Minimum reconstructed `ρ_face / ρ_cell`. Must be in `(0, 1)`.
+    pub rho_frac: f64,
+    /// Minimum reconstructed `p_face / p_cell`. Must be in `(0, 1)`.
+    pub p_frac: f64,
+    /// How many times the slope may be halved before giving up and dropping to
+    /// first order (`θ = 0`). 24 halvings is `6e-8` of the slope, far below any
+    /// scale at which the reconstruction contributes.
+    pub max_halvings: u32,
+}
+
+impl Default for PositivityClip {
+    fn default() -> Self {
+        Self { enabled: false, rho_frac: 0.1, p_frac: 0.1, max_halvings: 24 }
+    }
+}
+
+impl PositivityClip {
+    /// The clip, on, with the default 10 % floors.
+    ///
+    /// Why 10 % and not `1e-13`: the clip is not trying to be the last line of
+    /// defence against a single bad face, it is trying to stop a reconstruction
+    /// from handing the Riemann solver a state that is *nearly* vacuum, because
+    /// an HLLC wave-speed estimate built on `p_face = 1e-13 p_cell` is numerically
+    /// worthless even though it is formally positive. 10 % binds only where the
+    /// extrapolation would throw away 90 % of the cell's pressure over half a
+    /// cell — which, in a smooth fan, it never does: measured on the smooth-field
+    /// test below, `θ = 1` in every cell.
+    pub fn on() -> Self {
+        Self { enabled: true, ..Self::default() }
+    }
+
+    /// The clip, on, with explicit floors.
+    pub fn with_floors(rho_frac: f64, p_frac: f64) -> Self {
+        Self { enabled: true, rho_frac, p_frac, max_halvings: 24 }
+    }
+}
+
+/// Is this reconstructed face state one the scheme is allowed to hand a Riemann
+/// solver, given the floors and the owning cell's state?
+///
+/// Written as `>=` against a positive floor rather than `> 0.0` so that `NaN`
+/// fails (every comparison with `NaN` is false) — the same reason
+/// [`PositivityScan::observe`] spells its test `!(x > 0.0)`.
+pub fn face_state_is_positive(
+    u_face: &cfd_state::ConsVar,
+    eos: &dyn Eos,
+    rho_floor: f64,
+    p_floor: f64,
+) -> bool {
+    u_face.rho >= rho_floor && eos.pressure(u_face) >= p_floor
+}
+
+/// Largest `θ ∈ {1, 1/2, 1/4, …, 0}` for which `acceptable(θ)` holds, found by
+/// backtracking from the full slope.
+///
+/// **Backtracking and not bisection**, on purpose. Bisection on `θ` would need
+/// `acceptable` to be monotone in `θ`, and it is not: through a general EOS,
+/// `p(θ)` of a conserved-variable reconstruction is a rational function of `θ`
+/// and can dip and recover. Backtracking only ever *returns* a `θ` it has
+/// actually tested, so the returned scale is sound for any EOS and any
+/// reconstruction variable set, at the cost of landing on a power of two instead
+/// of the exact root. `θ = 0` is the cell-centre state, which is physical
+/// whenever the cell is, so the fallback is first order rather than a failure.
+///
+/// Cost: **one** call to `acceptable` in the overwhelmingly common case where the
+/// full slope is already fine.
+pub fn backtracking_slope_scale(mut acceptable: impl FnMut(f64) -> bool, max_halvings: u32) -> f64 {
+    if acceptable(1.0) {
+        return 1.0;
+    }
+    let mut theta = 1.0;
+    for _ in 0..max_halvings {
+        theta *= 0.5;
+        if acceptable(theta) {
+            return theta;
+        }
+    }
+    0.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,6 +472,105 @@ mod tests {
         assert!(reported_velocity(&u).iter().all(|c| c.is_nan()));
         let u = ConsVar::new(2.0, 4.0, -6.0, 8.0, 1.0);
         assert_eq!(reported_velocity(&u), [2.0, -3.0, 4.0]);
+    }
+
+    // ── the slope clip primitives ────────────────────────────────────────────
+
+    /// The common case costs exactly one predicate call and returns the full
+    /// slope. A clip that re-derived `θ` every cell would be a tax on every run.
+    #[test]
+    fn full_slope_is_returned_after_one_probe() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let mut calls = 0;
+        let t = backtracking_slope_scale(
+            |_| {
+                calls += 1;
+                true
+            },
+            24,
+        );
+        assert_eq!(t, 1.0);
+        assert_eq!(calls, 1, "the happy path must probe once");
+    }
+
+    /// Backtracking lands on the largest tested power of two that is acceptable,
+    /// and only ever returns a `θ` it tested.
+    #[test]
+    fn backtracking_returns_a_tested_theta() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        // Acceptable iff theta <= 0.3: the answer must be 0.25, not 0.3.
+        let t = backtracking_slope_scale(|th| th <= 0.3, 24);
+        assert_eq!(t, 0.25);
+        let t = backtracking_slope_scale(|th| th <= 0.6, 24);
+        assert_eq!(t, 0.5);
+        // Nothing is acceptable: fall back to first order, not to a guess.
+        let t = backtracking_slope_scale(|_| false, 8);
+        assert_eq!(t, 0.0);
+    }
+
+    /// A non-monotone predicate — which a conserved-variable `p(θ)` really can
+    /// be through a general EOS — still gets a *sound* answer: every returned
+    /// `θ` satisfies the predicate. Bisection would not guarantee that.
+    #[test]
+    fn a_non_monotone_predicate_still_gets_a_sound_answer() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        // Acceptable on [0, 0.2] and on the single point 1/2, unacceptable at 1.
+        let ok = |th: f64| th <= 0.2 || (th - 0.5).abs() < 1e-15;
+        let t = backtracking_slope_scale(ok, 24);
+        assert!(ok(t), "returned theta = {t} does not satisfy the predicate");
+        assert_eq!(t, 0.5, "and it should find the largest tested one");
+    }
+
+    /// `max_halvings` is honoured, so the clip cannot spin.
+    #[test]
+    fn max_halvings_bounds_the_work() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let mut calls = 0;
+        let t = backtracking_slope_scale(
+            |_| {
+                calls += 1;
+                false
+            },
+            5,
+        );
+        assert_eq!(t, 0.0);
+        assert_eq!(calls, 6, "one probe at theta = 1 plus five halvings");
+    }
+
+    /// The face predicate rejects `NaN`, which is the point of writing it as
+    /// `>=` against a positive floor rather than `> 0.0` on a difference.
+    #[test]
+    fn face_predicate_rejects_nan_and_honours_the_floors() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let eos = IdealGas::air();
+        let good = eos.prim_to_cons(&PrimVar::new(1.0, 10.0, 0.0, 0.0, 1.0e5, 0.0));
+        assert!(face_state_is_positive(&good, &eos, 0.1, 1.0e4));
+        // Density under its floor, pressure fine.
+        assert!(!face_state_is_positive(&good, &eos, 2.0, 1.0e4));
+        // Pressure under its floor, density fine.
+        assert!(!face_state_is_positive(&good, &eos, 0.1, 2.0e5));
+        let mut nanny = good;
+        nanny.rho_e = f64::NAN;
+        assert!(!face_state_is_positive(&nanny, &eos, 0.1, 1.0e4), "NaN pressure must be rejected");
+        let mut nanrho = good;
+        nanrho.rho = f64::NAN;
+        assert!(!face_state_is_positive(&nanrho, &eos, 0.1, 1.0e4), "NaN density must be rejected");
+    }
+
+    /// The default clip is **off**, and `on()` keeps the documented floors. The
+    /// default is what every committed number in this repo was produced with.
+    #[test]
+    fn the_clip_is_off_by_default() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let d = PositivityClip::default();
+        assert!(!d.enabled);
+        assert_eq!(d.rho_frac, 0.1);
+        assert_eq!(d.p_frac, 0.1);
+        let on = PositivityClip::on();
+        assert!(on.enabled);
+        assert_eq!((on.rho_frac, on.p_frac), (0.1, 0.1));
+        let f = PositivityClip::with_floors(0.02, 0.05);
+        assert!(f.enabled && f.rho_frac == 0.02 && f.p_frac == 0.05);
     }
 
     fn mesh_cfg() -> UniformMeshConfig {

@@ -1,0 +1,45 @@
+{
+  "schema": "bench_expansion_positivity/1",
+  "label": "p1_m5_t25",
+  "option": "characteristic_clip",
+  "recon_vars": "characteristic",
+  "clip_enabled": true,
+  "clip_rho_frac": 1.0000000000e-1,
+  "clip_p_frac": 1.0000000000e-1,
+  "limiter": "MonotonizedCentral",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64",
+  "mach": 5.0000000000e0,
+  "theta_deg": 2.5000000000e1,
+  "nx": 96,
+  "ny": 89,
+  "cfl": 4.0000000000e-1,
+  "max_ft": 3.0000000000e0,
+  "max_secs": 2.4000000000e2,
+  "exact": {
+    "m2": 9.8561015456e0,
+    "p2_over_p1": 1.3730873405e-2,
+    "rho2_over_rho1": 4.6750300010e-2,
+    "pressure_ratio": 7.2828579108e1,
+    "density_ratio": 2.1390237064e1,
+    "fan_width_deg": 3.0713709432e1
+  },
+  "run": {
+    "stop_reason": "max_flow_through",
+    "completed": true,
+    "steps": 1546,
+    "sim_time": 1.9460109074e-3,
+    "flow_throughs": 3.0008567597e0,
+    "min_rho": 5.1178431629e-2,
+    "min_p": 1.9903064442e3,
+    "clipped_cells_last_substep": 0,
+    "min_theta_last_substep": 1.0000000000e0,
+    "wall_secs": 1.8137813792e1
+  },
+  "cell_violation": null,
+  "face_violation": null,
+  "l1": {
+    "cells": 3107, "p": 5.1011207237e-3, "rho": 3.3784606277e-3, "mach": 3.7452441920e-2, "ds_cv_max": 4.7704294133e-1
+  },
+  "l1_null_reason": null
+}

@@ -384,3 +384,9 @@ path = "examples/bench_wieting_cylinder/main.rs"
 [[bin]]
 name = "bench_axisym_viscous_mms"
 path = "examples/bench_axisym_viscous_mms/main.rs"
+
+# examples/bench_expansion_positivity/: the expansion-positivity gate for the
+# selectable MUSCL reconstruction options. Uniform structured mesh, serial.
+[[bin]]
+name = "bench_expansion_positivity"
+path = "examples/bench_expansion_positivity/main.rs"

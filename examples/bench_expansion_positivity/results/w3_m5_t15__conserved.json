@@ -1,0 +1,55 @@
+{
+  "schema": "bench_expansion_positivity/1",
+  "label": "w3_m5_t15",
+  "option": "conserved",
+  "recon_vars": "conserved",
+  "clip_enabled": false,
+  "clip_rho_frac": 1.0000000000e-1,
+  "clip_p_frac": 1.0000000000e-1,
+  "limiter": "MonotonizedCentral",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64",
+  "mach": 5.0000000000e0,
+  "theta_deg": 1.5000000000e1,
+  "nx": 96,
+  "ny": 60,
+  "cfl": 4.0000000000e-1,
+  "max_ft": 3.0000000000e0,
+  "max_secs": 2.4000000000e2,
+  "exact": {
+    "m2": 7.1847224175e0,
+    "p2_over_p1": 1.0827383572e-1,
+    "rho2_over_rho1": 2.0434967182e-1,
+    "pressure_ratio": 9.2358416356e0,
+    "density_ratio": 4.8935728210e0,
+    "fan_width_deg": 1.8536315581e1
+  },
+  "run": {
+    "stop_reason": "max_flow_through",
+    "completed": true,
+    "steps": 1361,
+    "sim_time": 1.8264148554e-3,
+    "flow_throughs": 3.0017014363e0,
+    "min_rho": 1.4634323780e-1,
+    "min_p": 4.1269801648e3,
+    "clipped_cells_last_substep": -1,
+    "min_theta_last_substep": null,
+    "wall_secs": 7.1504312920e0
+  },
+  "cell_violation": null,
+  "face_violation": {
+    "step": 297, "time": 3.9856513263e-4, "cell": 17632,
+    "x": [5.5729166667e-1, 4.6875000000e-2, 5.2083333333e-3],
+    "axis": 0, "side": -1,
+    "rho_face": 2.6219961641e-1, "p_face": -9.8521272611e1,
+    "stencil": {
+      "u": {"rho": 2.7183292924e-1, "rho_u": 4.9600144889e2, "rho_v": 3.9075574847e-1, "rho_w": 0.0000000000e0, "rho_e": 4.6889519272e5},
+      "minus": [{"rho": 2.4421048358e-1, "rho_u": 4.4250948326e2, "rho_v": -4.1860042380e-1, "rho_w": 0.0000000000e0, "rho_e": 4.2388272282e5}, {"rho": 2.1835799797e-1, "rho_u": 3.8858702780e2, "rho_v": 2.4982265580e0, "rho_w": 0.0000000000e0, "rho_e": 3.7033054419e5}, {"rho": 2.7383547739e-1, "rho_u": 4.9658135552e2, "rho_v": 5.3400678449e-1, "rho_w": 0.0000000000e0, "rho_e": 4.6907651568e5}],
+      "plus": [{"rho": 2.8274373491e-1, "rho_u": 4.9506521381e2, "rho_v": 9.1691255926e-1, "rho_w": 0.0000000000e0, "rho_e": 4.6627224742e5}, {"rho": 2.6290987411e-1, "rho_u": 4.7362237984e2, "rho_v": 4.3262043351e-2, "rho_w": 0.0000000000e0, "rho_e": 4.5100382846e5}, {"rho": 2.7383547739e-1, "rho_u": 4.9658135552e2, "rho_v": 5.3400678449e-1, "rho_w": 0.0000000000e0, "rho_e": 4.6907651568e5}]
+    }
+  },
+  "l1": {
+    "cells": 2782, "p": 8.7899407623e-3, "rho": 9.0913127533e-3, "mach": 6.8486167325e-3, "ds_cv_max": 2.7747088566e-1
+  },
+  "l1_null_reason": null
+}

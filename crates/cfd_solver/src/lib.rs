@@ -31,8 +31,16 @@ pub use integrate::{
 
 pub mod positivity;
 pub use positivity::{
-    positivity_tripwire_system, reported_velocity, scan_positivity, PositivityScan,
-    PositivityTripwire, PositivityTripwirePlugin, Violation,
+    backtracking_slope_scale, face_state_is_positive, positivity_tripwire_system,
+    reported_velocity, scan_positivity, PositivityClip, PositivityScan, PositivityTripwire,
+    PositivityTripwirePlugin, Violation,
+};
+
+pub mod reconstruct;
+pub use reconstruct::{
+    compute_recon_slopes_system, face_states_from_stencil, recon_flux_system,
+    reconstruct_face_state, scan_face_positivity, slopes_from_stencil, FaceViolation, ReconScratch,
+    ReconstructVars, ReconstructionConfig, Slope, Stencil,
 };
 
 mod time_target;
@@ -250,16 +258,24 @@ fn monotonized_central(a: f64, b: f64) -> f64 {
     }
 }
 
+/// The scalar limiter function behind [`SlopeLimiter`], shared with the
+/// generalised reconstruction in [`crate::reconstruct`] so that both paths limit
+/// with the *same* function and a limiter change cannot diverge between them.
+#[inline]
+pub(crate) fn limited_slope_fn(limiter: SlopeLimiter) -> fn(f64, f64) -> f64 {
+    match limiter {
+        SlopeLimiter::Minmod => minmod,
+        SlopeLimiter::MonotonizedCentral => monotonized_central,
+    }
+}
+
 /// Apply `limiter` to the forward/backward differences of every conserved
 /// component. Limiting on *conserved* (not characteristic) variables — the usual
 /// robust heuristic — so it is strictly TVD only for scalar advection; on the
 /// Euler system it can mildly smear contacts near strong shocks.
 #[inline]
 fn limited_slope_cons(fwd: ConsVar, bwd: ConsVar, limiter: SlopeLimiter) -> ConsVar {
-    let lim: fn(f64, f64) -> f64 = match limiter {
-        SlopeLimiter::Minmod => minmod,
-        SlopeLimiter::MonotonizedCentral => monotonized_central,
-    };
+    let lim = limited_slope_fn(limiter);
     ConsVar::new(
         lim(fwd.rho, bwd.rho),
         lim(fwd.rho_u, bwd.rho_u),
@@ -329,7 +345,7 @@ pub fn compute_slopes_system<M: CartesianMesh>(
 /// Reconstruct a cell's conserved state at `face_centroid` from its limited
 /// slopes (half-cell extrapolation, geometry-signed per axis).
 #[inline]
-fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_centroid: Vec3, cc: Vec3) -> ConsVar {
+pub(crate) fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_centroid: Vec3, cc: Vec3) -> ConsVar {
     let mut u = u_self;
     for (axis, sl) in slope.iter().enumerate() {
         let frac = if face_centroid[axis] > cc[axis] {
@@ -1574,15 +1590,33 @@ impl<M: FvMesh> Plugin for FluxPlugin<M> {
 pub struct MusclPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     limiter: SlopeLimiter,
+    recon: ReconstructionConfig,
+    /// Register the generalised pass even for a default (legacy) config. Set
+    /// only by `reconstruct`'s own tests, whose whole subject is that the two
+    /// paths agree bitwise; a production caller has no reason to ask for the
+    /// generalisation of a scheme it can have verbatim.
+    force_general: bool,
     _marker: PhantomData<fn() -> M>,
 }
 
 impl<M: CartesianMesh> MusclPlugin<M> {
     pub fn rusanov() -> Self {
-        Self { flux: Arc::new(cfd_riemann::Rusanov), limiter: SlopeLimiter::default(), _marker: PhantomData }
+        Self {
+            flux: Arc::new(cfd_riemann::Rusanov),
+            limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
+            _marker: PhantomData,
+        }
     }
     pub fn hllc() -> Self {
-        Self { flux: Arc::new(cfd_riemann::Hllc), limiter: SlopeLimiter::default(), _marker: PhantomData }
+        Self {
+            flux: Arc::new(cfd_riemann::Hllc),
+            limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
+            _marker: PhantomData,
+        }
     }
     /// MUSCL reconstruction on top of AUSM+-up (Liou 2006). `m_co` is Liou's
     /// cut-off Mach number; see [`FluxPlugin::ausm_plus_up`].
@@ -1590,6 +1624,8 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         Self {
             flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
             limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
             _marker: PhantomData,
         }
     }
@@ -1600,15 +1636,47 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         self.limiter = limiter;
         self
     }
+    /// Select the reconstruction **variables** and the positivity slope clip.
+    ///
+    /// The default, [`ReconstructionConfig::default`], is conserved variables
+    /// with no clip — today's scheme — and selecting it registers the historical
+    /// [`compute_slopes_system`] / [`muscl_flux_system`] pair verbatim. Anything
+    /// else registers the generalised pass in [`reconstruct`]. See that module
+    /// for why the options exist and what each one does to the measured
+    /// expansion failure.
+    pub fn with_reconstruction(mut self, recon: ReconstructionConfig) -> Self {
+        self.recon = recon;
+        self
+    }
+    /// Test hook: take the generalised path even for a legacy config.
+    #[cfg(test)]
+    pub(crate) fn force_generalised_path(mut self) -> Self {
+        self.force_general = true;
+        self
+    }
 }
 
 impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(RiemannFluxResource(self.flux.clone()));
-        app.add_resource(MusclSlopes::default());
         app.add_resource(self.limiter);
-        app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
-        app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+        // The `CFD_RECONSTRUCTION` / `CFD_POSITIVITY_CLIP` escape hatch is read
+        // here and nowhere else, so that a benchmark this PR must not edit can
+        // still be re-run under an alternative reconstruction. Unset — which is
+        // how every committed script and result in this repo leaves it — this is
+        // the identity function.
+        let recon = self.recon.with_env_override();
+        if recon.is_legacy() && !self.force_general {
+            // Byte-for-byte the historical path: same systems, same resource, so
+            // the default is not a reimplementation of the old scheme but the old
+            // scheme. `reconstruct::conserved_mode_reproduces_the_legacy_rhs_bitwise`
+            // shows the generalised path agrees with it exactly anyway.
+            app.add_resource(MusclSlopes::default());
+            app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
+            app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+        } else {
+            app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: recon, _marker: PhantomData });
+        }
     }
     fn provides(&self) -> Vec<&str> {
         vec!["riemann_flux"]
