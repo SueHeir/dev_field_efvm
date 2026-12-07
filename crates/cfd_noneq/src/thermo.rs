@@ -1027,6 +1027,7 @@ pub fn invert_tv_with_species_e_ve(
 
     let rho_cut = RHO_TRACE_REL * rho_total;
     let tol_f = 1e-15 * rho_ev_target.max(1e-30);
+    let tol_t = 1e-15 * tv_guess.abs().max(1.0);
 
     let mut t_lo = 0.0_f64;
     let mut t_hi = f64::INFINITY;
@@ -1058,7 +1059,7 @@ pub fn invert_tv_with_species_e_ve(
         if t_hi.is_finite() && cand >= t_hi {
             break;
         }
-        if (cand - tv).abs() <= 1e-14 * tv.max(1.0) {
+        if (cand - tv).abs() <= tol_t.max(1e-15 * tv) {
             return (cand, e_sp);
         }
         tv = cand;
@@ -1108,7 +1109,7 @@ pub fn invert_tv_with_species_e_ve(
         } else {
             0.5 * (t_lo + t_hi)
         };
-        if (next - tv).abs() <= 1e-14 * tv.max(1.0) {
+        if (next - tv).abs() <= 1e-15 * tv.max(1.0) {
             return (next, e_sp);
         }
         tv = next;
