@@ -401,6 +401,11 @@ def report(rows, gates) -> str:
                               ["case" + " " * 20, "C" + " " * 6, "x_M/D_eff",
                                "D_eff/D*", "M_peak", "cells" + " " * 4,
                                "conv ", "host" + " " * 18]) + "|")
+    def fnum(val, spec: str, width: int) -> str:
+        if isinstance(val, (int, float)) and math.isfinite(val):
+            return f"{val:{spec}}"
+        return f"{'nan':>{width}}"
+
     for r in rows:
         if r["status"] != "OK":
             out.append(f"| {r['label']:24} | {'MISSING':>7} | "
@@ -415,8 +420,8 @@ def report(rows, gates) -> str:
             flag += "!outflow"
         if r.get("dead"):
             flag += "!dead"
-        out.append(f"| {r['label']:24} | {r['c']:7.4f} | {r['xm']:9.3f} | "
-                   f"{r['d_eff']:8.3f} | {r['mach_peak']:6.2f} | {r['cells']:9d} | "
+        out.append(f"| {r['label']:24} | {fnum(r['c'], '7.4f', 7)} | {fnum(r['xm'], '9.3f', 9)} | "
+                   f"{fnum(r['d_eff'], '8.3f', 8)} | {fnum(r['mach_peak'], '6.2f', 6)} | {r['cells']:9d} | "
                    f"{str(r['converged'])[0] + flag:>5} | {str(r['host'])[:22]:>22} |")
     out.append("\n## Positivity record\n")
     out.append("What the positivity-admissible slope guard did, and -- separately --")
@@ -440,8 +445,8 @@ def report(rows, gates) -> str:
             continue
         out.append(
             f"| {r['label']:24} | {g.get('axes_limited', 0):12d} | "
-            f"{g.get('axes_zeroed', 0):12d} | {g.get('min_theta', float('nan')):9.3f} | "
-            f"{g.get('min_rho', float('nan')):10.3e} | {g.get('min_p', float('nan')):10.3e} | "
+            f"{g.get('axes_zeroed', 0):12d} | {fnum(g.get('min_theta'), '9.3f', 9)} | "
+            f"{fnum(g.get('min_rho'), '10.3e', 10)} | {fnum(g.get('min_p'), '10.3e', 10)} | "
             f"{g.get('worst_bad_cells', 0):9d} | {g.get('first_bad_call', -1):9d} |")
     out.append("\n## Gates\n")
     for g in gates:
