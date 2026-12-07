@@ -6,6 +6,7 @@
 //!   flatplate     --level <1|2|3> [--variant sst-vm|sst-2003m] [--max-secs S] --out <json>
 //!   flatplate-wf  --mode <on|off> [--max-secs S] --out <json>
 //!   mixing-layer  --level <1|2|3> [--max-secs S] --out <json>
+//!   round-jet     --pope <on|off> [--level <1|2>] [--max-secs S] --out <json>
 //!
 //! References:
 //! - Menter, F. R. (1994), AIAA J. 32(8):1598-1605 (DOI: 10.2514/3.12149).
@@ -38,8 +39,9 @@ use cfd_steady::{
     ResidualMonitorConfig, ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
 };
 use cfd_turbulence::{
-    assemble_sst_rhs, SstBc, SstBoundaryRegistry, SstConfig, SstConstants, SstPlugin, SstState,
-    SstVar, SstVariant, WallDistance, WallDistanceSpec, WallTreatment,
+    assemble_sst_rhs, pope_beta_factor, pope_vortex_stretching_invariant, SstBc,
+    SstBoundaryRegistry, SstConfig, SstConstants, SstPlugin, SstState, SstVar, SstVariant,
+    WallDistance, WallDistanceSpec, WallTreatment,
 };
 use field_core::{
     BoundarySide, FieldData, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet,
@@ -1332,6 +1334,405 @@ fn run_mms(out_path: &str) {
     );
 }
 
+// ─── Case 4: 3-D Quarter-Domain Free Round Jet (Pope 1978 verification) ──────
+// Subsonic free round jet (M_e = 0.30, Re_D ~ 1.33e5, d = inf => F1 = F2 = 0):
+// Empirical centerline velocity decay at H/D = 8: u_c / U_e ~ 0.72-0.77
+// (Wygnanski & Fiedler 1969; Panchapakesan & Lumley 1993; Hussein et al. 1994;
+// Pope 2000 Table 5.1: B_u ~ 5.8-6.1, S = dr_{1/2}/dx ~ 0.094-0.096).
+// Standard SST (pope_round_jet = false) over-spreads and under-predicts u_c(8D)/U_e;
+// Pope (1978) / Wilcox (2006) vortex-stretching correction reduces beta_2 in the
+// 3-D shear layer and recovers higher centerline velocity and slower spreading.
+
+const RJ_D: f64 = 0.02;
+const RJ_T_INF: f64 = 300.0;
+const RJ_P_INF: f64 = 101_325.0;
+const RJ_M_JET: f64 = 0.30;
+
+fn rj_jet_speed() -> f64 {
+    RJ_M_JET * (GAMMA * R_GAS * RJ_T_INF).sqrt()
+}
+
+fn rj_inflow_profile(y: f64, z: f64) -> (f64, f64, f64) {
+    let r = (y * y + z * z).sqrt();
+    let r_jet = 0.5 * RJ_D;
+    let delta0 = 0.05 * RJ_D;
+    let u_jet = rj_jet_speed();
+    let u_co = 0.02 * u_jet;
+    let eta = (r - r_jet) / (2.0 * delta0);
+    let f = 0.5 * (1.0 - eta.tanh());
+    let u = u_co + (u_jet - u_co) * f;
+
+    let rho_inf = RJ_P_INF / (R_GAS * RJ_T_INF);
+    let mu_inf = Viscosity::default().mu(RJ_T_INF);
+    let i_jet = 0.03;
+    let k_jet = 1.5 * (i_jet * u_jet).powi(2);
+    let w_jet = rho_inf * k_jet / (50.0 * mu_inf);
+
+    let i_co = 0.002;
+    let k_co = 1.5 * (i_co * u_jet).powi(2);
+    let w_co = rho_inf * k_co / (0.1 * mu_inf);
+
+    let k = k_co + (k_jet - k_co) * f;
+    let w = w_co + (w_jet - w_co) * f;
+    (u, k, w)
+}
+
+fn round_jet_inflow_system(mesh: Res<UniformMesh>, reg: Res<FieldRegistry>) {
+    let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let [_, ny, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let mut cfd = reg.expect_mut::<CfdState>("CfdState");
+    let mut sst = reg.expect_mut::<SstState>("SstState");
+    for k in 0..nk {
+        for j in 0..ny {
+            let c_in = mesh.idx_raw(ng, j + ng, k + ng);
+            let p_in = gas.pressure(&cfd.u[c_in]).max(1000.0);
+            let pos = mesh.cell_centroid(c_in);
+            let (u_val, k_val, w_val) = rj_inflow_profile(pos[1], pos[2]);
+            let rho_in = p_in / (R_GAS * RJ_T_INF);
+            let cons = gas.prim_to_cons(&PrimVar::new(rho_in, u_val, 0.0, 0.0, p_in, RJ_T_INF));
+            for g in 0..ng {
+                let c_g = mesh.idx_raw(ng - 1 - g, j + ng, k + ng);
+                cfd.u[c_g] = cons;
+                sst.q[c_g] = SstVar::new(rho_in * k_val, rho_in * w_val);
+            }
+        }
+    }
+}
+
+fn rj_dims(level: usize) -> (usize, usize, f64) {
+    match level {
+        1 => (48usize, 18usize, 0.125 * RJ_D),
+        2 => (60usize, 24usize, 0.10 * RJ_D),
+        _ => panic!("round-jet level must be 1 or 2, got {level}"),
+    }
+}
+
+fn measure_rj_centerline(app: &App, gas: &IdealGas) -> (Vec<f64>, Vec<f64>) {
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let cfd = reg.expect::<CfdState>("CfdState");
+    let [nx, _, _] = mesh.dims();
+    let u_jet = rj_jet_speed();
+    let mut x_d = Vec::with_capacity(nx);
+    let mut uc = Vec::with_capacity(nx);
+    for i in 0..nx {
+        let c = mesh.idx(i, 0, 0);
+        let x = mesh.cell_centroid(c)[0];
+        let u = gas.cons_to_prim(&cfd.u[c]).u;
+        x_d.push(x / RJ_D);
+        uc.push(u / u_jet);
+    }
+    (x_d, uc)
+}
+
+fn interp_1d(xs: &[f64], ys: &[f64], target: f64) -> f64 {
+    for w in 0..xs.len().saturating_sub(1) {
+        if xs[w] <= target && target <= xs[w + 1] {
+            let t = (target - xs[w]) / (xs[w + 1] - xs[w]).max(1e-30);
+            return ys[w] + t * (ys[w + 1] - ys[w]);
+        }
+    }
+    f64::NAN
+}
+
+fn measure_rj_half_widths(app: &App, gas: &IdealGas) -> (Vec<f64>, Vec<f64>) {
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let cfd = reg.expect::<CfdState>("CfdState");
+    let [nx, ny, _] = mesh.dims();
+    let u_co = 0.02 * rj_jet_speed();
+    let mut x_d = Vec::with_capacity(nx);
+    let mut r_half_d = Vec::with_capacity(nx);
+    for i in 0..nx {
+        let c0 = mesh.idx(i, 0, 0);
+        let x = mesh.cell_centroid(c0)[0];
+        let uc = gas.cons_to_prim(&cfd.u[c0]).u;
+        let target = u_co + 0.5 * (uc - u_co);
+        let mut rh = f64::NAN;
+        for j in 0..ny - 1 {
+            let ca = mesh.idx(i, j, 0);
+            let cb = mesh.idx(i, j + 1, 0);
+            let ya = mesh.cell_centroid(ca)[1];
+            let yb = mesh.cell_centroid(cb)[1];
+            let ua = gas.cons_to_prim(&cfd.u[ca]).u;
+            let ub = gas.cons_to_prim(&cfd.u[cb]).u;
+            if ua >= target && ub <= target {
+                let t = (ua - target) / (ua - ub).max(1e-30);
+                rh = ya + t * (yb - ya);
+                break;
+            }
+        }
+        x_d.push(x / RJ_D);
+        r_half_d.push(rh / RJ_D);
+    }
+    (x_d, r_half_d)
+}
+
+fn measure_rj_pope_diagnostics(app: &App) -> (f64, f64) {
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let cfd = reg.expect::<CfdState>("CfdState");
+    let sst = reg.expect::<SstState>("SstState");
+    let [nx, ny, nz] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let coord = axis_centre_coords(&*mesh);
+    let beta_star = SstConstants::for_variant(SstVariant::SstVm).beta_star;
+    let mut max_chi = 0.0f64;
+    let mut min_fb = 1.0f64;
+    for k_i in 0..nz {
+        for j_i in 0..ny {
+            for i_i in 0..nx {
+                let raw = [i_i + ng, j_i + ng, k_i + ng];
+                let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+                let rho = cfd.u[c].rho.max(1e-30);
+                let w = (sst.q[c].rho_omega / rho).max(1e-10);
+                let mut grad = [[0.0f64; 3]; 3];
+                for axis in 0..3 {
+                    let mut lo = raw;
+                    let mut hi = raw;
+                    lo[axis] -= 1;
+                    hi[axis] += 1;
+                    let v_lo = cfd.u[mesh.idx_raw(lo[0], lo[1], lo[2])].velocity();
+                    let v_hi = cfd.u[mesh.idx_raw(hi[0], hi[1], hi[2])].velocity();
+                    let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
+                    for m in 0..3 {
+                        grad[m][axis] = (v_hi[m] - v_lo[m]) / span;
+                    }
+                }
+                let chi = pope_vortex_stretching_invariant(&grad, beta_star, w);
+                if chi > max_chi {
+                    max_chi = chi;
+                }
+                let fb = pope_beta_factor(chi);
+                if fb < min_fb {
+                    min_fb = fb;
+                }
+            }
+        }
+    }
+    (max_chi, min_fb)
+}
+
+fn run_round_jet(pope: bool, level: usize, max_secs: f64, out_path: &str) {
+    let t0 = Instant::now();
+    let (nx, n_tr, dy0) = rj_dims(level);
+    let lx = 12.0 * RJ_D;
+    let l_tr = 4.0 * RJ_D;
+    let tr_edges = geometric_edges(n_tr, 0.0, l_tr, dy0);
+
+    let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let visc = Viscosity::default();
+    let pr = Prandtl(PR_AIR);
+    let rho_inf = RJ_P_INF / (R_GAS * RJ_T_INF);
+    let u_jet = rj_jet_speed();
+
+    let mesh_cfg = UniformMeshConfig {
+        nx,
+        ny: n_tr,
+        nz: n_tr,
+        ng: 2,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [lx, l_tr, l_tr],
+        x_edges: None,
+        y_edges: Some(tr_edges.clone()),
+        z_edges: Some(tr_edges),
+    };
+
+    let bcs = BoundaryRegistry::default()
+        .with(
+            BoundarySide::XLo,
+            SubsonicInflow { rho: rho_inf, u: u_jet, v: 0.0, w: 0.0, t: RJ_T_INF },
+        )
+        .with(BoundarySide::XHi, PressureOutlet { p: RJ_P_INF })
+        .with(BoundarySide::YLo, SlipWall)
+        .with(BoundarySide::YHi, PressureOutlet { p: RJ_P_INF })
+        .with(BoundarySide::ZLo, SlipWall)
+        .with(BoundarySide::ZHi, PressureOutlet { p: RJ_P_INF });
+
+    let sst_bcs = SstBoundaryRegistry::default()
+        .with(
+            BoundarySide::XLo,
+            SstBc::FreestreamFn(Arc::new(|pos| {
+                let (_, k, w) = rj_inflow_profile(pos[1], pos[2]);
+                (k, w)
+            })),
+        )
+        .with(BoundarySide::XHi, SstBc::Outflow)
+        .with(BoundarySide::YLo, SstBc::Symmetry)
+        .with(BoundarySide::YHi, SstBc::Outflow)
+        .with(BoundarySide::ZLo, SstBc::Symmetry)
+        .with(BoundarySide::ZHi, SstBc::Outflow);
+
+    let sst_cfg = SstConfig {
+        variant: SstVariant::SstVm,
+        wall_treatment: WallTreatment::IntegrateToWall,
+        pope_round_jet: pope,
+        pr_t: PR_T,
+        ..SstConfig::default()
+    };
+
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
+        .add_plugins(CfdStatePlugin::new(move |pos| {
+            let (u_val, _, _) = rj_inflow_profile(pos[1], pos[2]);
+            gas.prim_to_cons(&PrimVar::new(rho_inf, u_val, 0.0, 0.0, RJ_P_INF, RJ_T_INF))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::Minmod))
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+            cfl: 0.45,
+            viscous: true,
+            fixed_dt: None,
+        }))
+        .add_plugins(
+            SstPlugin::<UniformMesh>::with_init_fn(
+                sst_cfg,
+                |pos| {
+                    let (_, k, w) = rj_inflow_profile(pos[1], pos[2]);
+                    (k, w)
+                },
+                sst_bcs,
+            )
+            .with_wall_distance(WallDistanceSpec::None),
+        )
+        .add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(LocalTimeStepConfig {
+            enabled: true,
+            cfl: None,
+            max_ratio: 20.0,
+            ramp_steps: 200,
+        }))
+        .add_plugins(ResidualMonitorPlugin::<UniformMesh>::new(ResidualMonitorConfig {
+            every: 200,
+            reference_record: 0,
+        }))
+        .add_plugins(SteadyStopPlugin::new(SteadyCriterion {
+            rel_tol: 1e-6,
+            abs_tol_mass: 0.0,
+            patience: 3,
+            min_steps: 1000,
+            divergence_factor: 1e6,
+            normalise_on_peak: true,
+        }));
+    app.add_update_system(round_jet_inflow_system, MeshScheduleSet::Boundary);
+    app.add_resource(visc);
+    app.add_resource(pr);
+    app.prepare();
+
+    let mut stop_reason = "complete";
+    let mut last_checked = 0u64;
+    let mut prev_uc = Vec::new();
+    let mut patience = 0usize;
+    let mut last_duc = 1.0f64;
+    let max_steps = 20_000u64;
+
+    loop {
+        app.run();
+        let step = app.get_resource_ref::<SolverState>().unwrap().step;
+        if steady_reached(&app) {
+            break;
+        }
+        if step >= last_checked + 250 {
+            last_checked = step;
+            let (xd, uc) = measure_rj_centerline(&app, &gas);
+            if !prev_uc.is_empty() && prev_uc.len() == uc.len() {
+                last_duc = prev_uc
+                    .iter()
+                    .zip(uc.iter())
+                    .map(|(a, b)| (b - a).abs())
+                    .fold(0.0f64, f64::max);
+                let uc8 = interp_1d(&xd, &uc, 8.0);
+                println!(
+                    "[round_jet pope={pope} L{level}] step={step} uc(8D)/Ue={uc8:.4} last_duc={last_duc:.2e} rel={:.2e} elapsed={:.1}s",
+                    steady_rel(&app),
+                    t0.elapsed().as_secs_f64()
+                );
+                if step >= 1500 && last_duc < 2e-4 {
+                    patience += 1;
+                    if patience >= 3 {
+                        break;
+                    }
+                } else {
+                    patience = 0;
+                }
+            }
+            prev_uc = uc;
+        }
+        if step >= max_steps || t0.elapsed().as_secs_f64() >= max_secs {
+            stop_reason = "wall_cap";
+            break;
+        }
+    }
+
+    let steps = app.get_resource_ref::<SolverState>().unwrap().step;
+    let wall_secs = t0.elapsed().as_secs_f64();
+    let (xd, uc) = measure_rj_centerline(&app, &gas);
+    let (_, rh_d) = measure_rj_half_widths(&app, &gas);
+    let (max_chi, min_f_beta) = measure_rj_pope_diagnostics(&app);
+
+    let uc_4d = interp_1d(&xd, &uc, 4.0);
+    let uc_6d = interp_1d(&xd, &uc, 6.0);
+    let uc_8d = interp_1d(&xd, &uc, 8.0);
+    let uc_10d = interp_1d(&xd, &uc, 10.0);
+
+    // Linear fit of spreading rate S = d(r_{1/2})/dx over x/D in [6.0, 10.0].
+    let mut sx = 0.0;
+    let mut sy = 0.0;
+    let mut sxx = 0.0;
+    let mut sxy = 0.0;
+    let mut n_fit = 0usize;
+    for (&x, &r) in xd.iter().zip(rh_d.iter()) {
+        if (6.0..=10.0).contains(&x) && r.is_finite() {
+            sx += x;
+            sy += r;
+            sxx += x * x;
+            sxy += x * r;
+            n_fit += 1;
+        }
+    }
+    let nf = n_fit as f64;
+    let spreading_rate =
+        if n_fit >= 2 { (nf * sxy - sx * sy) / (nf * sxx - sx * sx).max(1e-30) } else { f64::NAN };
+
+    let json = format!(
+        "{{\n\
+  \"case\": \"free_round_jet_3d\",\n\
+  \"pope_round_jet\": {pope},\n\
+  \"level\": {level},\n\
+  \"mesh\": [{nx}, {n_tr}, {n_tr}],\n\
+  \"host\": \"{}\",\n\
+  \"arch\": \"{}\",\n\
+  \"stop_reason\": \"{stop_reason}\",\n\
+  \"steps\": {steps},\n\
+  \"wall_secs\": {wall_secs:.2},\n\
+  \"last_duc\": {last_duc:.6e},\n\
+  \"rel_resid\": {:.6e},\n\
+  \"uc_over_ue_4d\": {uc_4d:.6},\n\
+  \"uc_over_ue_6d\": {uc_6d:.6},\n\
+  \"uc_over_ue_8d\": {uc_8d:.6},\n\
+  \"uc_over_ue_10d\": {uc_10d:.6},\n\
+  \"spreading_rate_6_10d\": {spreading_rate:.6},\n\
+  \"max_chi_omega\": {max_chi:.6e},\n\
+  \"min_f_beta\": {min_f_beta:.6},\n\
+  \"x_over_d\": {},\n\
+  \"uc_over_ue\": {},\n\
+  \"r_half_over_d\": {}\n\
+}}\n",
+        host_name(),
+        arch_string(),
+        steady_rel(&app),
+        jarr(&xd),
+        jarr(&uc),
+        jarr(&rh_d),
+    );
+    write_json(out_path, &json);
+    println!(
+        "[round_jet pope={pope} L{level}] DONE stop={stop_reason} steps={steps} uc(8D)/Ue={uc_8d:.4} S={spreading_rate:.4} max_chi={max_chi:.3e} min_fb={min_f_beta:.4} wall={wall_secs:.1}s"
+    );
+}
+
 // ─── CLI dispatch ────────────────────────────────────────────────────────────
 
 fn arg_val(args: &[String], flag: &str, default: &str) -> String {
@@ -1348,7 +1749,8 @@ fn main() {
             "Usage:\n  bench_turbulence_sst mms --out <json>\n  \
              bench_turbulence_sst flatplate --level <1|2|3> [--variant sst-vm|sst-2003m] [--max-secs S] --out <json>\n  \
              bench_turbulence_sst flatplate-wf --mode <on|off> [--max-secs S] --out <json>\n  \
-             bench_turbulence_sst mixing-layer --level <1|2|3> [--max-secs S] --out <json>"
+             bench_turbulence_sst mixing-layer --level <1|2|3> [--max-secs S] --out <json>\n  \
+             bench_turbulence_sst round-jet --pope <on|off> [--level <1|2>] [--max-secs S] --out <json>"
         );
         std::process::exit(2);
     }
@@ -1370,6 +1772,15 @@ fn main() {
         "mixing-layer" => {
             let level: usize = arg_val(&args, "--level", "1").parse().expect("level");
             run_mixing_layer(level, max_secs, &out);
+        }
+        "round-jet" => {
+            let pope = match arg_val(&args, "--pope", "off").as_str() {
+                "on" | "true" | "1" => true,
+                "off" | "false" | "0" => false,
+                other => panic!("--pope must be on|off, got {other}"),
+            };
+            let level: usize = arg_val(&args, "--level", "1").parse().expect("level");
+            run_round_jet(pope, level, max_secs, &out);
         }
         other => {
             eprintln!("Unknown subcommand: {other}");

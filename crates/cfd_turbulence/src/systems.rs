@@ -12,7 +12,7 @@ use cfd_steady::LocalTimeStep;
 use field_core::{BoundarySide, FieldRegistry, StructuredMesh, Vec3};
 use grass_scheduler::{Res, ResMut};
 
-use crate::model::{evaluate_sst_point, SstConstants, SstPointInput};
+use crate::model::{evaluate_sst_point_with_pope, SstConstants, SstPointInput};
 use crate::wall::{evaluate_wall_function, omega_wall_menter, WallTreatment};
 use crate::{SstConfig, SstState, SstVar};
 
@@ -515,7 +515,12 @@ pub fn sst_prepare_system<M: StructuredMesh>(
                     grad_u,
                     grad_k_dot_grad_w: dot3(gk, gw),
                 };
-                let out = evaluate_sst_point(&inp, &consts, &cfg.compressible);
+                let out = evaluate_sst_point_with_pope(
+                    &inp,
+                    &consts,
+                    &cfg.compressible,
+                    cfg.pope_round_jet,
+                );
                 eddy.mu_t[c] = out.mu_t;
                 eddy.k[c] = k;
             }
@@ -766,7 +771,12 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                     grad_u,
                     grad_k_dot_grad_w: dot3(gk, gw),
                 };
-                let out = evaluate_sst_point(&inp, &consts, &cfg.compressible);
+                let out = evaluate_sst_point_with_pope(
+                    &inp,
+                    &consts,
+                    &cfg.compressible,
+                    cfg.pope_round_jet,
+                );
                 sig_k_arr[c] = out.sigma_k;
                 sig_w_arr[c] = out.sigma_w;
                 mut_arr[c] = out.mu_t;
