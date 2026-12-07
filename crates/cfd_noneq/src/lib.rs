@@ -4,9 +4,13 @@
 //! # Physics & Primary Sources
 //!
 //! - **Thermodynamics (`200–20,000 K`):** NASA Glenn 9-coefficient polynomials
-//!   from McBride, Zehe & Gordon (**NASA/TP-2002-211556**, 2002) with an exact
-//!   two-temperature decomposition `e_s(T, T_v) = e_tr,s(T) + e_v,s(T_v)` that
-//!   reduces identically to `e_s^{NASA9}(T)` at `T_v = T` ([`thermo`]).
+//!   from McBride, Zehe & Gordon (**NASA/TP-2002-211556**, 2002) for standard-
+//!   state Gibbs free energies and 298.15 K formation-energy anchoring, paired
+//!   with Park (1993) / Gnoffo, Gupta & Shinn (1989) two-temperature energy
+//!   decomposition `e_s(T, T_v) = e_tr,s(T) + e_ve,s(T_v)` where `e_tr,s(T)`
+//!   has exact constant `c_v,tr = (5/2) R_s` (diatomic) / `(3/2) R_s` (atomic)
+//!   and `e_ve,s(T_v) = e_v,s(T_v) + e_el,s(T_v)` separates electronic
+//!   excitation into the `T_v` pool ([`thermo`]).
 //! - **Vibrational relaxation (`V–T`):** Millikan & White (**J. Chem. Phys.**
 //!   39(12):3209–3213, 1963) Landau–Teller correlation with Park (**JTHT**
 //!   7(3):385–398, 1993) and Gnoffo, Gupta & Shinn (**NASA TP-2867**, 1989)
@@ -81,13 +85,15 @@ pub use soa::{NoneqAir5Soa, NoneqAir5SourcesSoa};
 pub use thermo::{
     elemental_densities, invert_t, invert_t_equilibrium, invert_tv, mixture_density,
     mixture_pressure, mixture_rho_cv_nasa9, mixture_rho_cv_tr, mixture_rho_cv_v,
-    mixture_rho_e_nasa9, mixture_rho_e_total, mixture_rho_e_tr, mixture_rho_ev, species_cp_nasa9,
-    species_cp_over_r, species_cv_nasa9, species_cv_tr, species_cv_vib, species_e_2t,
-    species_e_nasa9, species_e_tr, species_ev, species_g_over_rt, species_h_nasa9,
-    species_s_over_r, tv_from_single_species_ev, Species, AVOGADRO, ELEM_N, ELEM_O,
-    INV_MOLAR_MASS, K_BOLTZMANN, MOLAR_MASS, M_ATOM_N, M_ATOM_O, NASA9_SPECIES, NUM_DIATOMICS,
-    NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL, SPECIES_CV_TR, SPECIES_E0, SPECIES_NAMES,
-    SPECIES_R, THETA_V,
+    mixture_rho_cv_ve, mixture_rho_e_and_cv_ve, mixture_rho_e_el, mixture_rho_e_nasa9,
+    mixture_rho_e_total, mixture_rho_e_tr, mixture_rho_e_ve, mixture_rho_ev, species_cp_nasa9,
+    species_cp_over_r, species_cv_el, species_cv_nasa9, species_cv_tr, species_cv_ve,
+    species_cv_vib, species_e_2t, species_e_el, species_e_nasa9, species_e_tr, species_e_ve,
+    species_e_ve_and_cv_ve, species_ev, species_g_over_rt, species_h_nasa9, species_s_over_r,
+    tv_from_single_species_ev, ElectronicLevel, Species, AVOGADRO, ELECTRONIC_LEVELS, ELEM_N,
+    ELEM_O, INV_MOLAR_MASS, K_BOLTZMANN, MOLAR_MASS, M_ATOM_N, M_ATOM_O, NASA9_SPECIES,
+    NUM_DIATOMICS, NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL, SPECIES_CV_TR, SPECIES_E0,
+    SPECIES_NAMES, SPECIES_R, THETA_V,
 };
 
 /// Resource holding the time-step parameters for the GRASS 0-D bath plugin.
@@ -227,14 +233,160 @@ mod tests {
     }
 
     #[test]
+    fn frozen_gamma_exact_across_high_enthalpy_temperatures() {
+        // Pure diatomic dry air (79% N2, 21% O2) must retain exact gamma_f = 1.4
+        // at all temperatures from 200 K through 30,000 K (no >8000 K drift).
+        let x_air = [0.79, 0.21, 0.0, 0.0, 0.0];
+        for &t in &[200.0, 300.0, 2000.0, 6000.0, 8000.0, 10_000.0, 15_000.0, 20_000.0, 30_000.0] {
+            let cons = NoneqConsVar::from_rho_u_t_mole_fractions(0.01, 6000.0, t, x_air);
+            let prim = cons.decode(t, 300.0);
+            assert!(
+                (prim.gamma_f - 1.4).abs() <= 1e-14,
+                "diatomic air gamma_f drift at T={t} K: {:.16}",
+                prim.gamma_f
+            );
+            assert!(
+                (prim.t - t).abs() / t <= 1e-13,
+                "invert_t drift at T={t} K: {} vs {t}",
+                prim.t
+            );
+        }
+
+        // Pure atomic N/O mixture must retain exact gamma_f = 5/3 at all temperatures.
+        let x_atom = [0.0, 0.0, 0.0, 0.79, 0.21];
+        let gamma_mono = 5.0 / 3.0;
+        for &t in &[300.0, 4000.0, 10_000.0, 20_000.0] {
+            let cons = NoneqConsVar::from_rho_u_t_mole_fractions(0.01, 6000.0, t, x_atom);
+            let prim = cons.decode(t, 1000.0);
+            assert!(
+                (prim.gamma_f - gamma_mono).abs() <= 1e-14,
+                "atomic mixture gamma_f drift at T={t} K: {:.16}",
+                prim.gamma_f
+            );
+        }
+    }
+
+    #[test]
+    fn electronic_ve_thermodynamic_consistency_and_derivatives() {
+        for s in 0..NUM_SPECIES {
+            for &tv in &[250.0, 500.0, 1000.0, 3000.0, 6000.0, 10_000.0, 15_000.0, 20_000.0] {
+                let e_el = species_e_el(s, tv);
+                let cv_el = species_cv_el(s, tv);
+                let e_ve = species_e_ve(s, tv);
+                let cv_ve = species_cv_ve(s, tv);
+
+                assert!(e_el >= 0.0 && e_el.is_finite(), "{} e_el invalid at {tv} K", SPECIES_NAMES[s]);
+                assert!(cv_el >= 0.0 && cv_el.is_finite(), "{} cv_el invalid at {tv} K", SPECIES_NAMES[s]);
+                assert!(e_ve >= e_el, "{} e_ve < e_el at {tv} K", SPECIES_NAMES[s]);
+                assert!(cv_ve >= 0.0 && cv_ve.is_finite(), "{} cv_ve invalid at {tv} K", SPECIES_NAMES[s]);
+
+                // Central finite-difference check of de_ve/dT_v == species_cv_ve(s, tv)
+                let dt = (1e-4 * tv).max(1e-3);
+                let fd_ve = (species_e_ve(s, tv + dt) - species_e_ve(s, tv - dt)) / (2.0 * dt);
+                let scale = cv_ve.abs().max(SPECIES_R[s] * 1e-6);
+                assert!(
+                    (fd_ve - cv_ve).abs() <= 1e-6 * scale,
+                    "{} de_ve/dTv mismatch at {tv} K: fd={fd_ve:.6e} vs analytic={cv_ve:.6e}",
+                    SPECIES_NAMES[s]
+                );
+
+                // Central finite-difference check of de_tr/dT == species_cv_tr(s, tv)
+                let fd_tr = (species_e_tr(s, tv + dt) - species_e_tr(s, tv - dt)) / (2.0 * dt);
+                let cv_tr = species_cv_tr(s, tv);
+                assert!(
+                    (fd_tr - cv_tr).abs() <= 1e-9 * cv_tr,
+                    "{} de_tr/dT mismatch at {tv} K: fd={fd_tr:.6e} vs analytic={cv_tr:.6e}",
+                    SPECIES_NAMES[s]
+                );
+            }
+        }
+
+        // High-temperature atomic N and O electronic energy in e_ve(T) must match
+        // NASA/TP-2002-211556 e_s^{NASA9}(T) within 0.5% of R_s*T across 1000..12000 K.
+        for s in [Species::N as usize, Species::O as usize] {
+            for &t in &[1000.0, 4000.0, 8000.0, 10_000.0, 12_000.0] {
+                let e_2t = species_e_2t(s, t, t);
+                let e_n9 = species_e_nasa9(s, t);
+                let rel_rt = (e_2t - e_n9).abs() / (SPECIES_R[s] * t);
+                assert!(
+                    rel_rt < 0.005,
+                    "atomic {} high-T electronic energy mismatch vs NASA9 at {t} K: |de|/(R_s T) = {rel_rt:.5}",
+                    SPECIES_NAMES[s]
+                );
+            }
+        }
+    }
+
+    #[test]
     fn newton_temperature_inversion_roundtrip() {
-        let rho_s = [0.75, 0.21, 0.02, 0.01, 0.01];
-        for &(t, tv) in &[(300.0, 300.0), (4000.0, 1000.0), (10000.0, 3000.0), (15000.0, 12000.0)] {
-            let st = BathState::from_rho_t_tv(rho_s, t, tv);
-            let tv_rec = invert_tv(&rho_s, st.rho_ev, 500.0);
-            let t_rec = invert_t(&rho_s, st.rho_e - st.rho_ev, 1000.0);
-            assert!((tv_rec - tv).abs() / tv < 1e-12, "tv_rec={tv_rec} vs {tv}");
-            assert!((t_rec - t).abs() / t < 1e-12, "t_rec={t_rec} vs {t}");
+        let mixtures: [[f64; NUM_SPECIES]; 5] = [
+            [0.75, 0.21, 0.02, 0.01, 0.01], // 5-species reacting air
+            [1.0, 0.0, 0.0, 0.0, 0.0],      // pure N2
+            [0.0, 1.0, 0.0, 0.0, 0.0],      // pure O2
+            [0.0, 0.0, 1.0, 0.0, 0.0],      // pure NO (low-lying spin-orbit state)
+            [0.0, 0.0, 0.0, 0.5, 0.5],      // pure atomic N + O (electronic-only e_ve)
+        ];
+        for rho_s in mixtures {
+            for &(t, tv) in &[(300.0, 300.0), (4000.0, 1000.0), (10_000.0, 3000.0), (15_000.0, 12_000.0)] {
+                let st = BathState::from_rho_t_tv(rho_s, t, tv);
+                for &guess in &[50.0, 500.0, tv * 1.001, 45_000.0] {
+                    let tv_rec = invert_tv(&rho_s, st.rho_ev, guess);
+                    assert!(
+                        (tv_rec - tv).abs() / tv < 1e-11,
+                        "tv_rec={tv_rec} vs {tv} (guess={guess}) for {rho_s:?}"
+                    );
+                }
+                let t_rec = invert_t(&rho_s, st.rho_e - st.rho_ev, 1000.0);
+                let teq_rec = invert_t_equilibrium(&rho_s, mixture_rho_e_total(&rho_s, t, t), 500.0);
+                assert!((t_rec - t).abs() / t < 1e-12, "t_rec={t_rec} vs {t} for {rho_s:?}");
+                assert!((teq_rec - t).abs() / t < 1e-12, "teq_rec={teq_rec} vs {t} for {rho_s:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fused_ve_and_trace_species_skipping_exact() {
+        for s in 0..NUM_SPECIES {
+            for &tv in &[50.0, 250.0, 500.0, 1000.0, 3000.0, 6000.0, 12_000.0, 20_000.0, 40_000.0] {
+                let (e_f, cv_f) = species_e_ve_and_cv_ve(s, tv);
+                let e_ref = species_ev(s, tv) + species_e_el(s, tv);
+                let cv_ref = species_cv_vib(s, tv) + species_cv_el(s, tv);
+                assert!(
+                    (e_f - e_ref).abs() <= 1e-14 * e_ref.abs().max(1e-30),
+                    "{} fused e_ve mismatch at {tv} K: {e_f:.16e} vs {e_ref:.16e}",
+                    SPECIES_NAMES[s]
+                );
+                assert!(
+                    (cv_f - cv_ref).abs() <= 1e-14 * cv_ref.abs().max(1e-30),
+                    "{} fused cv_ve mismatch at {tv} K: {cv_f:.16e} vs {cv_ref:.16e}",
+                    SPECIES_NAMES[s]
+                );
+            }
+        }
+
+        // Trace species at 1e-143 must produce identical results to exact 0.0
+        let clean = [0.767, 0.233, 0.0, 0.0, 0.0];
+        let trace = [0.767, 0.233, 1e-143, 1e-143, 1e-143];
+        for &tv in &[293.0, 1500.0, 8000.0, 18_000.0] {
+            let (e0, cv0) = mixture_rho_e_and_cv_ve(&clean, tv);
+            let (e1, cv1) = mixture_rho_e_and_cv_ve(&trace, tv);
+            assert_eq!(e0, e1);
+            assert_eq!(cv0, cv1);
+            let tv0 = invert_tv(&clean, e0, 300.0);
+            let tv1 = invert_tv(&trace, e1, 300.0);
+            assert_eq!(tv0, tv1);
+            assert!((tv0 - tv).abs() / tv < 1e-12);
+        }
+
+        // Extreme low and high Tv targets (outside [50, 50000] K) must bracket lazily and converge
+        let air = [0.75, 0.21, 0.02, 0.01, 0.01];
+        for &tv in &[20.0, 65_000.0] {
+            let target = mixture_rho_e_ve(&air, tv);
+            let rec = invert_tv(&air, target, 1000.0);
+            assert!(
+                (rec - tv).abs() / tv < 1e-11,
+                "extreme tv={tv} K inversion failed: rec={rec}"
+            );
         }
     }
 

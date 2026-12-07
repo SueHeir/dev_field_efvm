@@ -22,8 +22,8 @@
 
 use crate::relaxation::{landau_teller_source, RelaxationConfig};
 use crate::thermo::{
-    invert_t, invert_tv, species_ev, species_g_over_rt, INV_MOLAR_MASS, MOLAR_MASS, NUM_SPECIES,
-    P_REF_STD, R_UNIVERSAL,
+    invert_t, invert_tv_with_species_e_ve, species_e_ve, species_e_ve_and_cv_ve, species_g_over_rt,
+    INV_MOLAR_MASS, MOLAR_MASS, NUM_SPECIES, P_REF_STD, R_UNIVERSAL,
 };
 
 /// Number of elementary reversible reactions in Park's 5-species air mechanism.
@@ -307,14 +307,19 @@ pub fn species_production_rates(
     mass_omega
 }
 
-/// Chemistry–vibration energy coupling source term `Q_{c-v}` [W/m³] using the
-/// non-preferential model (Gnoffo, Gupta & Shinn 1989, Eq. 19):
-/// `Q_{c-v} = sum_{s < 3} omega_dot_s * e_v,s(T_v)`.
+/// Chemistry–vibro-electronic energy coupling source term `Q_{c-ve}` [W/m³]
+/// using the non-preferential model (Gnoffo, Gupta & Shinn 1989, Eqs. 16–19):
+/// `Q_{c-ve} = sum_{s=0}^{4} omega_dot_s * e_{ve,s}(T_v)`.
 #[inline]
 pub fn chemistry_vibration_source(omega_dot: &[f64; NUM_SPECIES], tv: f64) -> f64 {
-    omega_dot[0] * species_ev(0, tv)
-        + omega_dot[1] * species_ev(1, tv)
-        + omega_dot[2] * species_ev(2, tv)
+    let mut q = 0.0;
+    for s in 0..NUM_SPECIES {
+        let w = omega_dot[s];
+        if w != 0.0 {
+            q += w * species_e_ve(s, tv);
+        }
+    }
+    q
 }
 
 /// Full 6-component 0-D source vector `S(U) = [omega_dot_0..4, Q_{T-v} + Q_{c-v}]`
@@ -339,6 +344,27 @@ pub fn source_vector_at_temps(
     ]
 }
 
+#[inline]
+fn chemistry_vibration_source_cached(
+    omega_dot: &[f64; NUM_SPECIES],
+    tv: f64,
+    e_ve_cached: &[f64; NUM_SPECIES],
+) -> f64 {
+    let mut q = 0.0;
+    for s in 0..NUM_SPECIES {
+        let w = omega_dot[s];
+        if w != 0.0 {
+            let e_s = if e_ve_cached[s] >= 0.0 {
+                e_ve_cached[s]
+            } else {
+                species_e_ve(s, tv)
+            };
+            q += w * e_s;
+        }
+    }
+    q
+}
+
 /// Full 6-component 0-D source vector `S(U)` directly from conserved state
 /// `u = [rho_N2, rho_O2, rho_NO, rho_N, rho_O, rho_ev]` and invariant `rho_e`.
 #[inline]
@@ -350,10 +376,23 @@ pub fn source_vector_conserved(
     cfg: &NoneqAir5Config,
 ) -> ([f64; 6], f64, f64) {
     let rho_s = [u[0], u[1], u[2], u[3], u[4]];
-    let tv = invert_tv(&rho_s, u[5], tv_guess);
+    let (tv, e_ve_sp) = invert_tv_with_species_e_ve(&rho_s, u[5], tv_guess);
     let t = invert_t(&rho_s, rho_e - u[5], t_guess);
-    let s = source_vector_at_temps(&rho_s, t, tv, cfg);
-    (s, t, tv)
+    let omega = species_production_rates(&rho_s, t, tv, &cfg.kinetics);
+    let q_tv = landau_teller_source(&rho_s, t, tv, &cfg.relaxation);
+    let q_cv = chemistry_vibration_source_cached(&omega, tv, &e_ve_sp);
+    (
+        [
+            omega[0],
+            omega[1],
+            omega[2],
+            omega[3],
+            omega[4],
+            q_tv + q_cv,
+        ],
+        t,
+        tv,
+    )
 }
 
 /// Compute the 6×6 source Jacobian `J_{ij} = dS_i / dU_j` at constant `rho_e`
@@ -371,6 +410,20 @@ pub fn source_jacobian_conserved(
     let eps = 1.0e-7;
     let rho_tot = (u[0] + u[1] + u[2] + u[3] + u[4]).max(1e-12);
 
+    // Precompute base (e_ve, cv_ve) at tv0 once so each perturbed column gets
+    // an O(du^2) Newton-seeded tv_guess (converges in 1 eval instead of 2).
+    let mut e_ve0 = [0.0_f64; NUM_SPECIES];
+    let mut cv_ve0 = [0.0_f64; NUM_SPECIES];
+    let mut rho_cv_ve0 = 0.0_f64;
+    for s in 0..NUM_SPECIES {
+        let (e_s, cv_s) = species_e_ve_and_cv_ve(s, tv0);
+        e_ve0[s] = e_s;
+        cv_ve0[s] = cv_s;
+        if u[s] > 0.0 {
+            rho_cv_ve0 += u[s] * cv_s;
+        }
+    }
+
     for j in 0..6 {
         // Skip species columns when chemistry is disabled (they have zero effect on rho_s).
         if !cfg.kinetics.enable_chemistry && j < 5 {
@@ -384,7 +437,16 @@ pub fn source_jacobian_conserved(
         let du = eps * scale;
         let mut u_pert = *u;
         u_pert[j] += du;
-        let (s_pert, _, _) = source_vector_conserved(&u_pert, rho_e, t0, tv0, cfg);
+        let tv_seed = if rho_cv_ve0 > 1e-30 {
+            if j < 5 {
+                (tv0 - (du * e_ve0[j]) / (rho_cv_ve0 + du * cv_ve0[j])).clamp(1.0, 1e7)
+            } else {
+                (tv0 + du / rho_cv_ve0).clamp(1.0, 1e7)
+            }
+        } else {
+            tv0
+        };
+        let (s_pert, _, _) = source_vector_conserved(&u_pert, rho_e, t0, tv_seed, cfg);
         let inv_du = 1.0 / du;
         for i in 0..6 {
             jac[i][j] = (s_pert[i] - s0[i]) * inv_du;
