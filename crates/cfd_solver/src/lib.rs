@@ -20,7 +20,7 @@ use cfd_eos::{
 use cfd_riemann::{FluxScheme, RiemannFlux};
 use cfd_state::{
     CfdState, ConsVar, EddyViscosity, PrimVar, SolidMask, SolidWallThermal,
-    TurbulentNormalStress, TurbulentPrandtl,
+    TurbulentPrandtl, TurbulentTransport,
 };
 use field_core::{
     halo_exchange_forward_all, CartesianMesh, FieldRegistry, FvMesh, MeshScheduleSet,
@@ -1146,8 +1146,7 @@ pub fn viscous_system<M: StructuredMesh>(
     transport: Option<Res<TransportModel>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
     scratch: Option<ResMut<ViscousScratch>>,
-    pr_t: Option<Res<TurbulentPrandtl>>,
-    normal_stress: Option<Res<TurbulentNormalStress>>,
+    turb_transport: Option<Res<TurbulentTransport>>,
 ) {
     let model = match transport.as_deref() {
         Some(t) => *t,
@@ -1161,8 +1160,7 @@ pub fn viscous_system<M: StructuredMesh>(
     let eddy = reg.get::<EddyViscosity>(); // None when no RANS model is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     if let Some(eddy) = eddy.as_deref() {
-        let prt = pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR);
-        let ns = normal_stress.as_deref().is_some_and(|n| n.0);
+        let tt = turb_transport.as_deref().copied().unwrap_or_default();
         if let Some(gas) = gas.as_deref() {
             assemble_viscous_pr_thermal_turb(
                 &*mesh,
@@ -1171,9 +1169,9 @@ pub fn viscous_system<M: StructuredMesh>(
                 eddy,
                 gas,
                 model,
-                prt,
+                tt.pr_t,
                 st,
-                ns,
+                tt.normal_stress,
             );
         } else {
             assemble_viscous_pr_thermal_turb(
@@ -1183,9 +1181,9 @@ pub fn viscous_system<M: StructuredMesh>(
                 eddy,
                 &*eos.0,
                 model,
-                prt,
+                tt.pr_t,
                 st,
-                ns,
+                tt.normal_stress,
             );
         }
         return;

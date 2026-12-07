@@ -276,8 +276,8 @@ pub fn init_sst_system<M: StructuredMesh>(
     match &*wspec {
         WallDistanceSpec::None => {}
         WallDistanceSpec::Custom(f) => {
-            for c in 0..n_total {
-                wdist.d[c] = f(mesh.cell_centroid(c));
+            for (c, d_out) in wdist.d.iter_mut().enumerate() {
+                *d_out = f(mesh.cell_centroid(c));
             }
         }
         WallDistanceSpec::FromBoundaries => {
@@ -317,14 +317,14 @@ pub fn init_sst_system<M: StructuredMesh>(
                 }
             }
             if let Some(mask) = reg.get::<SolidMask>() {
-                for c in 0..n_total {
-                    if mask.solid[c] {
+                for (c, &is_solid) in mask.solid.iter().enumerate().take(n_total) {
+                    if is_solid {
                         wall_pts.push(mesh.cell_centroid(c));
                     }
                 }
             }
             if !wall_pts.is_empty() {
-                for c in 0..n_total {
+                for (c, d_out) in wdist.d.iter_mut().enumerate() {
                     let p = mesh.cell_centroid(c);
                     let mut d2_min = f64::INFINITY;
                     for wp in &wall_pts {
@@ -336,7 +336,7 @@ pub fn init_sst_system<M: StructuredMesh>(
                             d2_min = d2;
                         }
                     }
-                    wdist.d[c] = d2_min.sqrt();
+                    *d_out = d2_min.sqrt();
                 }
             }
         }

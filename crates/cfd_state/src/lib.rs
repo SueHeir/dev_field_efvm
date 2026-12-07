@@ -272,6 +272,24 @@ impl Default for TurbulentPrandtl {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TurbulentNormalStress(pub bool);
 
+/// Combined turbulent transport parameters injected into `cfd_solver`'s viscous
+/// and CFL systems as a single optional resource (keeping `viscous_system`
+/// within `grass_scheduler`'s 10-parameter limit).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TurbulentTransport {
+    pub pr_t: TurbulentPrandtl,
+    pub normal_stress: bool,
+}
+
+impl Default for TurbulentTransport {
+    fn default() -> Self {
+        Self {
+            pr_t: TurbulentPrandtl::AIR,
+            normal_stress: false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

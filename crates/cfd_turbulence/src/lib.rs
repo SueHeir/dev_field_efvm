@@ -30,7 +30,7 @@ use std::marker::PhantomData;
 use std::ops::{Add, AddAssign, Mul, Sub, SubAssign};
 use std::sync::Arc;
 
-use cfd_state::{EddyViscosity, TurbulentNormalStress, TurbulentPrandtl};
+use cfd_state::{EddyViscosity, TurbulentNormalStress, TurbulentPrandtl, TurbulentTransport};
 use field_core::{MeshScheduleSet, StructuredMesh, Vec3};
 use grass_app::prelude::*;
 
@@ -257,6 +257,10 @@ impl<M: StructuredMesh> Plugin for SstPlugin<M> {
         app.add_resource(TurbulentNormalStress(
             self.config.compressible.isotropic_normal_stress,
         ));
+        app.add_resource(TurbulentTransport {
+            pr_t: TurbulentPrandtl(self.config.pr_t),
+            normal_stress: self.config.compressible.isotropic_normal_stress,
+        });
 
         // Init runs in PostSetup (after FieldDefaultPlugins' resize and CfdStatePlugin's init).
         app.add_setup_system(init_sst_system::<M>, ScheduleSetupSet::PostSetup);

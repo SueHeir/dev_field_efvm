@@ -25,7 +25,7 @@ use cfd_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, NoSlipWall, Periodic, PressureOutlet,
     SlipWall, SubsonicInflow,
 };
-use cfd_eos::{Eos, IdealGas, Prandtl, Viscosity};
+use cfd_eos::{Eos, IdealGas, Prandtl, TransportModel, Viscosity};
 use cfd_riemann::Hllc;
 use cfd_solver::{
     axis_centre_coords, viscous_cell_states_pr_turb, viscous_face_flux, CfdStatePlugin,
@@ -228,6 +228,7 @@ fn flat_plate_ylo_symmetry_system(mesh: Res<UniformMesh>, reg: Res<FieldRegistry
 
 // ─── Case 1a: NASA TMR 2DZP Flat Plate (Integrate-to-Wall) ──────────────────
 
+#[allow(clippy::too_many_arguments)]
 fn build_and_march_tmr_flatplate(
     x_edges: Vec<f64>,
     y_edges: Vec<f64>,
@@ -436,8 +437,16 @@ fn sample_plate_cf(
     let eddy = reg.expect::<EddyViscosity>("EddyViscosity");
     let [nx, _, _] = mesh.dims();
     let ng = mesh.n_ghost();
-    let cells =
-        viscous_cell_states_pr_turb(&*mesh, &cfd.u, None, &eddy, gas, visc, pr, TurbulentPrandtl(PR_T));
+    let model = TransportModel::from_resources(*visc, pr);
+    let cells = viscous_cell_states_pr_turb(
+        &*mesh,
+        &cfd.u,
+        None,
+        &eddy,
+        gas,
+        model,
+        TurbulentPrandtl(PR_T),
+    );
     let coord = axis_centre_coords(&*mesh);
     let hw = coord[1][ng] - coord[1][ng - 1];
     let mut cfs = Vec::new();
@@ -454,6 +463,7 @@ fn sample_plate_cf(
     cfs
 }
 
+#[allow(clippy::too_many_arguments)]
 fn extract_and_write_flatplate(
     app: &App,
     label: &str,
@@ -481,8 +491,16 @@ fn extract_and_write_flatplate(
     let [nx, ny, _] = mesh.dims();
     let ng = mesh.n_ghost();
 
-    let cells =
-        viscous_cell_states_pr_turb(&*mesh, &cfd.u, None, &eddy, &gas, &visc, pr, TurbulentPrandtl(PR_T));
+    let model = TransportModel::from_resources(visc, pr);
+    let cells = viscous_cell_states_pr_turb(
+        &*mesh,
+        &cfd.u,
+        None,
+        &eddy,
+        &gas,
+        model,
+        TurbulentPrandtl(PR_T),
+    );
     let coord = axis_centre_coords(&*mesh);
     let hw = coord[1][ng] - coord[1][ng - 1];
 
