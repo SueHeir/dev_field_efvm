@@ -37,6 +37,14 @@ pub use coupling::{
     ParticleKinematics, ParticleSet,
 };
 
+pub mod surface_sampler;
+pub use surface_sampler::{
+    extract_azimuthal_profile, extract_azimuthal_profile_with_wall_temp, extract_surface_profile,
+    extract_surface_profile_with_wall_temp, find_surface_along_ray, sample_fluid_trilinear,
+    sample_surface_point, uniform_angles_rad, AzimuthalPlane, CurvedBodySdf, SurfaceProfile,
+    SurfaceSample, SurfaceSamplerContext,
+};
+
 // ─── Ghost-cell metadata ─────────────────────────────────────────────────────
 
 /// Per-ghost-cell IBM metadata, recomputed when the geometry moves.
