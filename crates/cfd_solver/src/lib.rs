@@ -46,6 +46,15 @@ pub use diagnostics::{
     count_cells_beyond, max_rel_drift, owned_cells, rho_stats, total_mass, totals, RhoStats,
 };
 
+pub mod axisym_viscous;
+pub use axisym_viscous::{
+    assemble_axisym_viscous, assemble_axisym_viscous_with_workspace, axisym_axial_face_flux,
+    axisym_cell_contribution, axisym_hoop_source, axisym_neighbour_thermal,
+    axisym_radial_face_flux, axisym_viscous_system, populate_axisym_workspace, AxisymAxes,
+    AxisymCellContribution, AxisymCellSample, AxisymFaceFlux, AxisymViscousPlugin,
+    AxisymViscousWorkspace,
+};
+
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
 
@@ -1754,3 +1763,6 @@ mod tests;
 
 #[cfg(test)]
 mod viscous_tests;
+
+#[cfg(test)]
+mod axisym_viscous_tests;
