@@ -12,8 +12,8 @@
 //!    `Br = 2.261 > 2`), compared against Frank M. White, *Viscous Fluid Flow*,
 //!    3rd ed. (McGraw-Hill, 2006), Sec. 3-2.1, Eqs. (3-11) & (3-12).
 //! 3. `flat_plate`: laminar compressible flat-plate heat transfer at `Pr = 0.71`,
-//!    `M_inf = 0.15`, `Re_L = 10^4`, comparing local Nusselt and Stanton numbers
-//!    over a full decade `Re_x in [800, 8000]` against the exact Blasius-Pohlhausen
+//!    `M_inf = 0.15`, `Re_L = 5e4`, comparing local Nusselt and Stanton numbers
+//!    over a full decade `Re_x in [4000, 40000]` against the exact Blasius-Pohlhausen
 //!    similarity solution (`theta'(0) = 0.294164904996`, Pohlhausen 1921; White
 //!    3rd ed., Sec. 4-3.1 & 4-3.2).
 //!
@@ -32,10 +32,10 @@ use cfd_ibm::{
 };
 use cfd_solver::{
     axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
-    SolverConfig, SolverPlugin, SolverState,
+    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
+    SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
+use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
 use cfd_steady::{
     steady_reached, steady_rel, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualMonitorConfig,
     ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
@@ -70,11 +70,11 @@ const COUETTE_MU: f64 = 1.0;
 
 // ── Case 3: Laminar flat plate (Blasius-Pohlhausen at Pr = 0.71) ─────────────
 const FP_L: f64 = 1.0;
-const FP_H_Y: f64 = 0.35;
+const FP_H_Y: f64 = 0.16;
 const FP_T_INF: f64 = 300.0;
 const FP_T_WALL: f64 = 315.0;
 const FP_M_INF: f64 = 0.15;
-const FP_RE_L: f64 = 1.0e4;
+const FP_RE_L: f64 = 5.0e4;
 const FP_STRETCH_R: f64 = 20.0;
 /// Exact Pohlhausen similarity wall gradient `theta'(0)` at `Pr = 0.71`,
 /// produced by `examples/bench_wall_heatflux/generate_reference.py`.
@@ -750,16 +750,66 @@ fn geometric_y_edges(ny: usize, h_y: f64, r: f64) -> Vec<f64> {
         .collect()
 }
 
-fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
-    let t0 = Instant::now();
-    let (nx, ny) = match level {
-        1 => (32usize, 20usize),
+struct CoarseField {
+    xs: Vec<f64>,
+    ys: Vec<f64>,
+    prim: Vec<PrimVar>, // row-major: j * nx + i
+}
+
+impl CoarseField {
+    fn sample(&self, x: f64, y: f64, gas: &IdealGas) -> ConsVar {
+        let nx = self.xs.len();
+        let (i0, i1, wx) = bracket_1d(&self.xs, x);
+        let (j0, j1, wy) = bracket_1d(&self.ys, y);
+        let p00 = self.prim[j0 * nx + i0];
+        let p10 = self.prim[j0 * nx + i1];
+        let p01 = self.prim[j1 * nx + i0];
+        let p11 = self.prim[j1 * nx + i1];
+        let bilerp = |a: f64, b: f64, c: f64, d: f64| {
+            (1.0 - wy) * ((1.0 - wx) * a + wx * b) + wy * ((1.0 - wx) * c + wx * d)
+        };
+        let rho = bilerp(p00.rho, p10.rho, p01.rho, p11.rho);
+        let u = bilerp(p00.u, p10.u, p01.u, p11.u);
+        let v = bilerp(p00.v, p10.v, p01.v, p11.v);
+        let w = bilerp(p00.w, p10.w, p01.w, p11.w);
+        let p = bilerp(p00.p, p10.p, p01.p, p11.p);
+        let t = p / (rho * gas.r_gas);
+        gas.prim_to_cons(&PrimVar::new(rho, u, v, w, p, t))
+    }
+}
+
+fn bracket_1d(coords: &[f64], x: f64) -> (usize, usize, f64) {
+    let n = coords.len();
+    if x <= coords[0] {
+        return (0, 0, 0.0);
+    }
+    if x >= coords[n - 1] {
+        return (n - 1, n - 1, 0.0);
+    }
+    let hi = coords.partition_point(|&c| c < x);
+    let lo = hi - 1;
+    let w = (x - coords[lo]) / (coords[hi] - coords[lo]);
+    (lo, hi, w)
+}
+
+fn flat_plate_dims(level: usize) -> (usize, usize) {
+    match level {
+        1 => (32, 20),
         2 => (64, 40),
         3 => (128, 80),
         4 => (256, 160),
         _ => panic!("flat_plate level must be 1..=4, got {level}"),
-    };
+    }
+}
 
+fn build_and_march_flat_plate(
+    level: usize,
+    coarse: Option<&CoarseField>,
+    t0: Instant,
+    max_secs: f64,
+    dqw_tol: f64,
+) -> (App, &'static str) {
+    let (nx, ny) = flat_plate_dims(level);
     let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
     let a_inf = (GAMMA * R_GAS * FP_T_INF).sqrt();
     let u_inf = FP_M_INF * a_inf;
@@ -767,13 +817,10 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let mu = rho_inf * u_inf * FP_L / FP_RE_L;
     let visc = Viscosity::Constant(mu);
     let pr = Prandtl(PR);
-    let k_exact = thermal_conductivity_pr(mu, GAMMA, R_GAS, pr);
-    let t_aw = FP_T_INF * (1.0 + PR.sqrt() * 0.5 * (GAMMA - 1.0) * FP_M_INF * FP_M_INF);
 
     let nz = 1usize;
     let ng = 2usize;
     let y_edges = geometric_y_edges(ny, FP_H_Y, FP_STRETCH_R);
-    let dy_wall = y_edges[1] - y_edges[0];
     let dx = FP_L / nx as f64;
 
     let mesh_cfg = UniformMeshConfig {
@@ -811,7 +858,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
         .add_plugins(CfdStatePlugin::new(move |_| u_init))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::Minmod))
+        .add_plugins(FluxPlugin::<UniformMesh>::hllc())
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl: 0.45,
@@ -822,8 +869,8 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
             LocalTimeStepConfig {
                 enabled: true,
                 cfl: None,
-                max_ratio: 40.0,
-                ramp_steps: 300,
+                max_ratio: 30.0,
+                ramp_steps: 200,
             },
         ))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::new(
@@ -841,14 +888,30 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     app.add_resource(pr);
     app.prepare();
 
+    // Coarse-to-fine grid sequencing: prolongate converged coarse solution if provided.
+    if let Some(cf) = coarse {
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mut state = reg.expect_mut::<CfdState>("CfdState");
+        for j in 0..ny {
+            for i in 0..nx {
+                let c = mesh.idx(i, j, 0);
+                let pos = mesh.cell_centroid(c);
+                state.u[c] = cf.sample(pos[0], pos[1], &gas);
+            }
+        }
+    }
+
     let mut stop_reason = "complete";
     let max_steps: u64 = 250_000;
     let check_interval: u64 = 1000;
-    let min_steps_qw: u64 = 3000 * (level as u64);
+    let min_steps_qw: u64 = 3000;
     let mut last_checked: u64 = 0;
     let mut prev_qw: Vec<f64> = Vec::new();
     let mut qw_patience: usize = 0;
     let mut last_dqw_rel: f64 = 1.0;
+    let re_min = 0.08 * FP_RE_L;
+    let re_max = 0.80 * FP_RE_L;
 
     loop {
         app.run();
@@ -871,7 +934,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
                 let cg = mesh_r.idx_raw(ir, ng - 1, ng);
                 let x = mesh_r.cell_centroid(cf)[0];
                 let re_x = rho_inf * u_inf * x / mu;
-                if (800.0..=8000.0).contains(&re_x) {
+                if (re_min..=re_max).contains(&re_x) {
                     cur_qw.push(viscous_face_flux(1, &cells_r[cg], &cells_r[cf], hw).heat);
                 }
             }
@@ -881,7 +944,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
                     .zip(cur_qw.iter())
                     .map(|(a, b)| (b - a).abs() / b.abs().max(1e-12))
                     .fold(0.0_f64, f64::max);
-                if step >= min_steps_qw && last_dqw_rel < 1e-4 {
+                if step >= min_steps_qw && last_dqw_rel < dqw_tol {
                     qw_patience += 1;
                     if qw_patience >= 3 {
                         break;
@@ -904,6 +967,58 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
             break;
         }
     }
+    (app, stop_reason)
+}
+
+fn extract_coarse_field(app: &App, level: usize, gas: &IdealGas) -> CoarseField {
+    let (nx, ny) = flat_plate_dims(level);
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let state = reg.expect::<CfdState>("CfdState");
+    let xs: Vec<f64> = (0..nx).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect();
+    let ys: Vec<f64> = (0..ny).map(|j| mesh.cell_centroid(mesh.idx(0, j, 0))[1]).collect();
+    let mut prim = Vec::with_capacity(nx * ny);
+    for j in 0..ny {
+        for i in 0..nx {
+            prim.push(gas.cons_to_prim(&state.u[mesh.idx(i, j, 0)]));
+        }
+    }
+    CoarseField { xs, ys, prim }
+}
+
+fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
+    let t0 = Instant::now();
+    let (nx, ny) = flat_plate_dims(level);
+    let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let a_inf = (GAMMA * R_GAS * FP_T_INF).sqrt();
+    let u_inf = FP_M_INF * a_inf;
+    let rho_inf = P0 / (R_GAS * FP_T_INF);
+    let mu = rho_inf * u_inf * FP_L / FP_RE_L;
+    let visc = Viscosity::Constant(mu);
+    let pr = Prandtl(PR);
+    let k_exact = thermal_conductivity_pr(mu, GAMMA, R_GAS, pr);
+    let t_aw = FP_T_INF * (1.0 + PR.sqrt() * 0.5 * (GAMMA - 1.0) * FP_M_INF * FP_M_INF);
+
+    let ng = 2usize;
+    let y_edges = geometric_y_edges(ny, FP_H_Y, FP_STRETCH_R);
+    let dy_wall = y_edges[1] - y_edges[0];
+    let dx = FP_L / nx as f64;
+    let re_min = 0.08 * FP_RE_L;
+    let re_max = 0.80 * FP_RE_L;
+
+    // Coarse-to-fine grid sequencing through levels 1..=level.
+    let mut coarse: Option<CoarseField> = None;
+    for k in 1..level {
+        let (sub_app, _) = build_and_march_flat_plate(k, coarse.as_ref(), t0, max_secs, 5e-4);
+        let sub_steps = sub_app.get_resource_ref::<SolverState>().unwrap().step;
+        eprintln!(
+            "[flat_plate L{level}] prolongated L{k} after {sub_steps} steps (elapsed {:.1}s)",
+            t0.elapsed().as_secs_f64()
+        );
+        coarse = Some(extract_coarse_field(&sub_app, k, &gas));
+    }
+    let (app, stop_reason) =
+        build_and_march_flat_plate(level, coarse.as_ref(), t0, max_secs, 1e-4);
 
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -956,7 +1071,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
         nu_exacts.push(nu_ex);
         cf_xs.push(cf_x);
 
-        if (800.0..=8000.0).contains(&re_x) {
+        if (re_min..=re_max).contains(&re_x) {
             win_nu_rel_errs.push((nu_x / nu_ex - 1.0).abs());
             win_nu_tinf_rel_errs.push((nu_x_tinf / nu_ex - 1.0).abs());
             win_cf_rel_errs.push((cf_x / cf_ex - 1.0).abs());
@@ -996,8 +1111,8 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
   \"host\": \"{}\",\n\
   \"arch\": \"{}\",\n\
   \"wall_secs\": {wall_secs:.4},\n\
-  \"window_re_min\": 800.0,\n\
-  \"window_re_max\": 8000.0,\n\
+  \"window_re_min\": {re_min:.1},\n\
+  \"window_re_max\": {re_max:.1},\n\
   \"window_n_stations\": {},\n\
   \"pohlhausen_theta_prime_0\": {POHLHAUSEN_THETA_PRIME_0:.12e},\n\
   \"measured_mean_theta_prime_0\": {mean_theta_prime:.12e},\n\

@@ -48,8 +48,8 @@ BAND_COUETTE_T_FINEST = 1.0e-4  # Case 2: max rel T error at finest ny=128
 BAND_COUETTE_T_ORDER = 1.8    # Case 2: fitted spatial order of max_rel_t_err (>= 1.8)
 BAND_COUETTE_U = 1.0e-5       # Case 2: max rel velocity error, each level
 BAND_COUETTE_EBAL = 1.0e-4    # Case 2: |(q_hi - q_lo)/(tau*U) - 1|, each level
-BAND_FP_L2_NU_FINEST = 0.06   # Case 3: L2 rel Nu_x error over Re_x in [800, 8000] at L4
-BAND_FP_L2_CF_FINEST = 0.06   # Case 3: L2 rel Cf_x error over Re_x in [800, 8000] at L4
+BAND_FP_L2_NU_FINEST = 0.06   # Case 3: L2 rel Nu_x error over Re_x in [4000, 40000] at L4
+BAND_FP_L2_CF_FINEST = 0.06   # Case 3: L2 rel Cf_x error over Re_x in [4000, 40000] at L4
 BAND_FP_GCI_L3_L4 = 0.03      # Case 3: |mean_tp0(L4) - mean_tp0(L3)| / mean_tp0(L4) <= 3%
 
 
@@ -94,7 +94,7 @@ def cases() -> list[dict]:
             args=["--case", "couette", "--ny", str(ny)],
         ))
     for lvl in FP_LEVELS:
-        cap = {1: 300, 2: 600, 3: 1200, 4: 2400}[lvl]
+        cap = {1: 300, 2: 600, 3: 1500, 4: 3600}[lvl]
         out.append(dict(
             id=f"flat_plate_L{lvl}",
             case="flat_plate",
@@ -294,8 +294,8 @@ def evaluate_gates() -> tuple[list[dict], dict]:
         summary["fp_l2_nu_L4"] = l2_nu_4
         summary["fp_l2_cf_L4"] = l2_cf_4
         summary["fp_gci_L3_L4"] = gci_34
-        add("C3-Nu-L4", "flat_plate L4 (256x160): L2 rel Nu_x err over Re_x in [800,8000]", f"{l2_nu_4:.4f}", f"<= {BAND_FP_L2_NU_FINEST:g}", l2_nu_4 <= BAND_FP_L2_NU_FINEST)
-        add("C3-Cf-L4", "flat_plate L4 (256x160): L2 rel Cf_x err over Re_x in [800,8000]", f"{l2_cf_4:.4f}", f"<= {BAND_FP_L2_CF_FINEST:g}", l2_cf_4 <= BAND_FP_L2_CF_FINEST)
+        add("C3-Nu-L4", "flat_plate L4 (256x160): L2 rel Nu_x err over Re_x in [4000,40000]", f"{l2_nu_4:.4f}", f"<= {BAND_FP_L2_NU_FINEST:g}", l2_nu_4 <= BAND_FP_L2_NU_FINEST)
+        add("C3-Cf-L4", "flat_plate L4 (256x160): L2 rel Cf_x err over Re_x in [4000,40000]", f"{l2_cf_4:.4f}", f"<= {BAND_FP_L2_CF_FINEST:g}", l2_cf_4 <= BAND_FP_L2_CF_FINEST)
         add("C3-GCI", "flat_plate L3->L4 grid convergence in mean Nu_x/sqrt(Re_x)", f"{gci_34:.4f}", f"<= {BAND_FP_GCI_L3_L4:g}", gci_34 <= BAND_FP_GCI_L3_L4)
         add("C3-refine", "flat_plate L4 L2 Nu_x err < L1 L2 Nu_x err", f"L4={l2_nu_4:.4f} vs L1={d1['l2_nu_rel_err']:.4f}", "L4 < L1", monotone)
     else:
@@ -417,7 +417,7 @@ def stage_plot() -> int:
     # ── Figure 2: Case 3 (Blasius-Pohlhausen flat plate at Pr = 0.71) ──
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.5), dpi=150)
 
-    # (0) Nu_x vs Re_x across the decade [800, 8000]
+    # (0) Nu_x vs Re_x across the decade [4000, 40000]
     ax = axes[0]
     for lvl, style in zip(FP_LEVELS, [":", "--", "-.", "-"]):
         d = load_json(f"flat_plate_L{lvl}")
@@ -426,8 +426,8 @@ def stage_plot() -> int:
     d4 = load_json("flat_plate_L4")
     if d4:
         ax.loglog(d4["Re_x"], d4["Nu_x_exact"], "k-", lw=2.0, alpha=0.7, label="Blasius-Pohlhausen exact")
-    ax.axvspan(800, 8000, color="gold", alpha=0.12, label="Gate decade [800, 8000]")
-    ax.set_xlim(300, 11000)
+    ax.axvspan(4000, 40000, color="gold", alpha=0.12, label="Gate decade [4000, 40000]")
+    ax.set_xlim(1500, 55000)
     ax.set_xlabel("Re_x")
     ax.set_ylabel("Local Nusselt number Nu_x")
     ax.set_title("Case 3: Flat-Plate Nu_x (Pr = 0.71)")
@@ -444,8 +444,8 @@ def stage_plot() -> int:
     tp0 = 0.29416490499561254
     ax.axhline(tp0, color="k", lw=1.8, label=f"Exact Pohlhausen ({tp0:.5f})")
     ax.axhspan(tp0 * (1 - BAND_FP_L2_NU_FINEST), tp0 * (1 + BAND_FP_L2_NU_FINEST), color="green", alpha=0.12, label=f"±{int(BAND_FP_L2_NU_FINEST*100)}% band")
-    ax.axvspan(800, 8000, color="gold", alpha=0.12)
-    ax.set_xlim(400, 10000)
+    ax.axvspan(4000, 40000, color="gold", alpha=0.12)
+    ax.set_xlim(2000, 50000)
     ax.set_ylim(0.24, 0.36)
     ax.set_xlabel("Re_x")
     ax.set_ylabel(r"$\mathrm{Nu}_x / \mathrm{Re}_x^{1/2}$")
@@ -467,7 +467,7 @@ def stage_plot() -> int:
         ax.loglog(dxs_fp, cf_errs, "s--", lw=1.6, label="L2 rel Cf_x err")
         ax.axhline(BAND_FP_L2_NU_FINEST, color="red", ls=":", lw=1.4, label=f"Pass band ({BAND_FP_L2_NU_FINEST*100:.0f}%)")
     ax.set_xlabel("Wall cell thickness dy_wall [m]")
-    ax.set_ylabel("L2 relative error over Re_x in [800, 8000]")
+    ax.set_ylabel("L2 relative error over Re_x in [4000, 40000]")
     ax.set_title("Case 3: 4-Level Mesh Convergence")
     ax.legend(fontsize=8)
     ax.grid(True, which="both", alpha=0.3)

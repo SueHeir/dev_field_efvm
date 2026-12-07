@@ -1,7 +1,7 @@
 {
   "n_pass": 42,
   "n_fail": 0,
-  "n_withheld": 4,
+  "n_withheld": 1,
   "overall": "WITHHELD",
   "couette_t_order": 1.999880942057074,
   "gates": [
@@ -298,27 +298,6 @@
       "measured": "2.000",
       "band": ">= 1.8",
       "verdict": "PASS"
-    },
-    {
-      "id": "C3-L1",
-      "desc": "flat_plate L1",
-      "measured": "missing/incomplete",
-      "band": "complete",
-      "verdict": "WITHHELD"
-    },
-    {
-      "id": "C3-L2",
-      "desc": "flat_plate L2",
-      "measured": "missing/incomplete",
-      "band": "complete",
-      "verdict": "WITHHELD"
-    },
-    {
-      "id": "C3-L3",
-      "desc": "flat_plate L3",
-      "measured": "missing/incomplete",
-      "band": "complete",
-      "verdict": "WITHHELD"
     },
     {
       "id": "C3-L4",

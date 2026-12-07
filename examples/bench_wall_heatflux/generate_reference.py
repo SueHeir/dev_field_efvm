@@ -66,7 +66,7 @@ FP_M_INF = 0.15  # low-Mach compressible
 FP_A_INF = math.sqrt(GAMMA * R_GAS * FP_T_INF)
 FP_U_INF = FP_M_INF * FP_A_INF
 FP_RHO_INF = P0 / (R_GAS * FP_T_INF)
-FP_RE_L = 1.0e4  # Re_x in [800, 8000] over x/L in [0.08, 0.80] (exact decade)
+FP_RE_L = 5.0e4  # Re_x in [4000, 40000] over x/L in [0.08, 0.80] (exact decade)
 FP_MU = FP_RHO_INF * FP_U_INF * FP_L / FP_RE_L
 FP_K = FP_MU * CP / PR
 
@@ -197,10 +197,10 @@ def main() -> None:
             }
         )
 
-    # Decade of Re_x in [800, 8000] (21 log-spaced stations)
+    # Decade of Re_x in [4000, 40000] (21 log-spaced stations)
     re_stations = []
     for k in range(21):
-        re_x = 800.0 * (10.0 ** (k / 20.0))
+        re_x = 0.08 * FP_RE_L * (10.0 ** (k / 20.0))
         x = re_x / FP_RE_L * FP_L
         nu_exact = tp0_quad * math.sqrt(re_x)
         st_exact = nu_exact / (re_x * PR)
