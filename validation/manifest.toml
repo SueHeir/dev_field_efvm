@@ -1073,6 +1073,8 @@ ny = 32/48/64/96 reached the common end time t = 8/a with 1-sample tau_w error 6
 2119.8 s (five rungs sharing one Mac mini). ny = 128 stays WITHHELD, attempted twice: the first attempt was \
 killed by a signal at about 40 min and the second hit its 4000 s cap at t = 4.15/a of 8/a, with \
 1-sample 9.5570e-4, 2-sample 7.2053e-3, p_w 7.5511e-6 and drift 6.098e-5 -- 8x the drift of the \
+
+[[validation]]
 ny = 96 rung, so it is a partially relaxed transient and is excluded from every fit. It is kept as \
 evidence for two reasons: the same resolution cut off at t = 3.82/a gave 1-sample 5.7964e-4 against \
 9.5570e-4 at t = 4.15/a, a 65 % spread that is the quantitative case for excluding capped rungs; and \
@@ -1252,9 +1254,12 @@ weakness = "nx = 96 (no grid-convergence ladder here); G3b gates accuracy cost a
 
 [[validation]]
 id = "wall_heatflux"
-mode = "full"
+mode = "smoke"
 kind = "sweep-script"
 example = "bench_wall_heatflux"
+# What run.sh smoke executes is the gating stage over the committed Mac JSONs
+# (<1 s, pure Python, no matplotlib, exits non-zero on any non-PASS); see
+# `regenerate` below for the full 20-case Mac sweep.
 command = "python3 examples/bench_wall_heatflux/sweep.py --gate"
 regenerate = "python3 examples/bench_wall_heatflux/sweep.py --build && python3 examples/bench_wall_heatflux/sweep.py --run && uv run --with matplotlib python3 examples/bench_wall_heatflux/sweep.py --plot"
 tier_of_evidence = "analytical"
