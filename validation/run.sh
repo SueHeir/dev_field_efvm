@@ -123,6 +123,14 @@ cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement -- \
 cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_gate -- \
   examples/bench_cfl_diffusive_limit/results_gate.json
 
+# Isothermal wall heat-flux validation suite (Cases 1a, 1b, 2, and 3 across
+# 4-level mesh ladders; 46 pre-declared gates, all PASS). Like
+# bench_viscous_analytic above, this runs the pure-Python gating stage over the
+# committed Mac JSONs (no compute, no matplotlib, <1 s) and exits non-zero on
+# any non-PASS; regenerating the 20-case evidence takes ~2 h on the Macs via
+# `examples/bench_wall_heatflux/sweep.py --run`.
+python3 examples/bench_wall_heatflux/sweep.py --gate
+
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
 
@@ -516,12 +524,6 @@ if [ "$MODE" = "full" ]; then
   # the evidence the README cites; --tag ci names this run's files.
   cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
     --out examples/bench_mms_viscous_operator/out --tag ci
-
-  # Isothermal wall heat-flux validation suite (Cases 1a, 1b, 2, and 3 across
-  # 4-level mesh ladders; 46 pre-declared gates, all PASS). Like oblique_shock
-  # and prandtl_meyer above, this is a judge over the committed Mac JSONs;
-  # regenerating them takes ~2 h on the Macs via sweep.py --run.
-  python3 examples/bench_wall_heatflux/sweep.py --gate
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then

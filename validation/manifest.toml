@@ -1252,9 +1252,12 @@ weakness = "nx = 96 (no grid-convergence ladder here); G3b gates accuracy cost a
 
 [[validation]]
 id = "wall_heatflux"
-mode = "full"
+mode = "smoke"
 kind = "sweep-script"
 example = "bench_wall_heatflux"
+# What run.sh smoke executes is the gating stage over the committed Mac JSONs
+# (<1 s, pure Python, no matplotlib, exits non-zero on any non-PASS); see
+# `regenerate` below for the full 20-case Mac sweep.
 command = "python3 examples/bench_wall_heatflux/sweep.py --gate"
 regenerate = "python3 examples/bench_wall_heatflux/sweep.py --build && python3 examples/bench_wall_heatflux/sweep.py --run && uv run --with matplotlib python3 examples/bench_wall_heatflux/sweep.py --plot"
 tier_of_evidence = "analytical"
