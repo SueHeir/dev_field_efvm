@@ -27,9 +27,10 @@
 //!   Nothing is time-integrated. In the `PostFlux` phase the run captures the
 //!   whole wall-normal column **including the BC-filled ghost cells**, the
 //!   x-momentum RHS, and `τ_xy` at every `y` face of the column — the last
-//!   from `cfd_solver::viscous_face_flux` on states from
-//!   `cfd_solver::viscous_cell_states`, i.e. the solver's own two public
-//!   entry points, which is what makes `τ⁻_0` the solver's viscous flux
+//!   from `cfd_diag::wall_flux::extract_wall_normal_column` (which delegates
+//!   directly to `cfd_solver::viscous_cell_states_pr` and
+//!   `cfd_solver::viscous_face_flux`, i.e. the solver's own two public
+//!   entry points), which is what makes `τ⁻_0` the solver's viscous flux
 //!   rather than a post-hoc finite difference on the interior profile. The
 //!   whole case is then built a second time with `viscous: false` on a
 //!   bit-identical state; the difference of the two captured RHS fields *is*
@@ -44,12 +45,13 @@
 //! wall, and without one the Couette recovery temperature has no reference.
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_eos::{Eos, IdealGas, Viscosity};
+use cfd_diag::wall_flux::extract_wall_normal_column;
+use cfd_eos::{Eos, IdealGas, Prandtl, Viscosity};
 use cfd_solver::{
-    axis_centre_coords, viscous_cell_states, viscous_face_flux, CfdStatePlugin, FluxPlugin,
-    IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin, SolverState,
+    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
+    SolverState,
 };
-use cfd_state::{CfdState, PrimVar};
+use cfd_state::{CfdState, PrimVar, SolidWallThermal};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
     UniformMesh,
@@ -107,14 +109,15 @@ fn exact_u(y: f64) -> f64 {
 /// and `rhs_rho_u` is exactly what it wrote.
 ///
 /// When `heavy` is set, the same capture also evaluates
-/// `cfd_solver::viscous_cell_states` and `cfd_solver::viscous_face_flux` on
-/// that very state — the solver's **own** two public entry points, with the
-/// same arguments `cfd_solver::assemble_viscous` passes them — and stores
-/// `τ_{x,y}` for every `y` face of the column in `face_tau`. That is the wall
-/// shear this benchmark gates: not a finite difference written here, but the
-/// number the shipped operator formed. `pred_rhs` is the same flux pair divided
-/// by the cell thickness, i.e. the operator's own RHS assembly, which gate
-/// **B5** compares against the measured viscous RHS.
+/// `cfd_diag::wall_flux::extract_wall_normal_column` on that very state —
+/// which delegates directly to `cfd_solver::viscous_cell_states_pr` and
+/// `cfd_solver::viscous_face_flux` with the same arguments
+/// `cfd_solver::assemble_viscous` passes them — and stores `τ_{x,y}` for every
+/// `y` face of the column in `face_tau`. That is the wall shear this benchmark
+/// gates: not a finite difference written here, but the number the shipped
+/// operator formed. `pred_rhs` is the same flux pair divided by the cell
+/// thickness, i.e. the operator's own RHS assembly, which gate **B5** compares
+/// against the measured viscous RHS.
 ///
 /// `heavy` is off during the `relax` ladder's millions of substeps (it is an
 /// extra full-mesh gradient pass) and switched on for one final substep, so the
@@ -189,34 +192,24 @@ fn column_probe_system(
     probe.face_tau.clear();
     probe.pred_rhs.clear();
     if probe.heavy {
-        // The solver's own viscous flux, through the solver's own functions.
-        // `assemble_viscous` builds exactly these `cells` (same mask: none, no
-        // IBM here), reads the same `coord`, and calls `viscous_face_flux` with
-        // the same `(axis, lo, hi, h)` for each face — so `tau` below is not a
-        // reimplementation of the operator, it IS the operator, evaluated on the
-        // state it just differenced.
-        let cells = viscous_cell_states(&*mesh, &state.u, None, &gas, &visc);
-        let coord = axis_centre_coords(&*mesh);
-        let tau_at = |jr_lo: usize, jr_hi: usize| -> f64 {
-            let c_lo = mesh.idx_raw(ir, jr_lo, kr);
-            let c_hi = mesh.idx_raw(ir, jr_hi, kr);
-            let h = coord[1][jr_hi] - coord[1][jr_lo];
-            // `viscous_neighbour` is the identity without a solid mask, so the
-            // two cell states go in unmodified, exactly as `assemble_viscous`
-            // passes them.
-            viscous_face_flux(1, &cells[c_lo], &cells[c_hi], h).stress[0]
-        };
-        for j in 0..nj {
-            let jr = j + ng;
-            let tau_m = tau_at(jr - 1, jr);
-            let tau_p = tau_at(jr, jr + 1);
-            probe.face_y.push(0.5 * (coord[1][jr - 1] + coord[1][jr]));
-            probe.face_tau.push(tau_m);
-            probe.pred_rhs.push((tau_p - tau_m) / mesh.spacing(1, j));
-        }
-        let jr = nj - 1 + ng;
-        probe.face_y.push(0.5 * (coord[1][jr] + coord[1][jr + 1]));
-        probe.face_tau.push(tau_at(jr, jr + 1));
+        // The solver's own viscous flux, via cfd_diag::wall_flux (which calls
+        // `viscous_cell_states_pr`, `axis_centre_coords`, and `viscous_face_flux`
+        // with the exact same arguments `assemble_viscous` uses).
+        let col = extract_wall_normal_column(
+            &*mesh,
+            &state.u,
+            None,
+            &gas,
+            &visc,
+            Prandtl::AIR,
+            SolidWallThermal::Adiabatic,
+            1,
+            NX / 2,
+            NZ / 2,
+        );
+        probe.face_y = col.face_coords;
+        probe.face_tau = col.face_fluxes.iter().map(|f| f.stress[0]).collect();
+        probe.pred_rhs = col.stress_divergence.iter().map(|d| d[0]).collect();
     }
     probe.captures += 1;
 }
