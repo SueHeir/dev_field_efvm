@@ -93,7 +93,7 @@
 
 use std::marker::PhantomData;
 
-use cfd_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
+use cfd_eos::{Eos, EosResource, Prandtl, Viscosity};
 use cfd_solver::{inviscid_lambda, RkStage, SolverConfig, SolverState};
 use cfd_state::{CfdState, SolidMask};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
@@ -208,7 +208,7 @@ fn lambda_cell<M: StructuredMesh>(
     u: &cfd_state::ConsVar,
     eos: &dyn Eos,
     visc: &Viscosity,
-    transport: Option<(f64, Prandtl)>,
+    prandtl: Option<Prandtl>,
     i: usize,
     j: usize,
     k: usize,
@@ -231,9 +231,10 @@ fn lambda_cell<M: StructuredMesh>(
         return None;
     }
     let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
-    if let Some((gamma, pr)) = transport {
-        let mu = visc.mu(eos.cons_to_prim(u).t);
-        lambda += cfd_solver::diffusive_lambda(mu, u.rho, gamma, pr, [dx, dy, dz]);
+    if let Some(pr) = prandtl {
+        let t = eos.cons_to_prim(u).t;
+        let mu = visc.mu(t);
+        lambda += cfd_solver::diffusive_lambda(mu, u.rho, eos.gamma(t), pr, [dx, dy, dz]);
     }
     if lambda > 0.0 && lambda.is_finite() {
         Some(lambda)
@@ -257,7 +258,6 @@ pub fn local_time_step_system<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     visc: Res<Viscosity>,
-    gas: Option<Res<IdealGas>>,
     prandtl: Option<Res<Prandtl>>,
     solver: Res<SolverConfig>,
     cfg: Res<LocalTimeStepConfig>,
@@ -281,18 +281,10 @@ pub fn local_time_step_system<M: StructuredMesh>(
     if sstate.rk_stage == RkStage::First {
         let eos: &dyn Eos = &*eos.0;
         // `None` <=> inviscid: exactly the condition `cfl_system` uses, so
-        // `dt_global == min_cells dt_c` stays exact. `Res<IdealGas>` is required
-        // when viscous for the same reason it is there (gamma feeds the Fourier
-        // conduction diffusivity); `Res<Prandtl>` defaults to air's 0.72.
+        // `dt_global == min_cells dt_c` stays exact. `Res<Prandtl>` defaults to
+        // air's 0.72.
         let transport = if solver.viscous {
-            let gamma = gas
-                .as_deref()
-                .expect(
-                    "SolverConfig::viscous = true needs Res<IdealGas> for the Fourier conduction \
-                     term of the local diffusive limit (add IdealGasPlugin)",
-                )
-                .gamma;
-            Some((gamma, prandtl.as_deref().copied().unwrap_or(Prandtl::AIR)))
+            Some(prandtl.as_deref().copied().unwrap_or(Prandtl::AIR))
         } else {
             None
         };

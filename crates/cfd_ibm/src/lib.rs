@@ -17,7 +17,7 @@
 //! Surface-marker drag integration (toy-cfd's `compute_*_wall_loadings`) is the
 //! remaining diagnostic layer.
 
-use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
+use cfd_eos::{thermal_conductivity_cp, Eos, EosResource, Prandtl, Viscosity};
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
 pub use cfd_state::SolidWallThermal;
 use field_core::{register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
@@ -35,6 +35,14 @@ pub use coupling::{
     beta_gidaspow, cd_clift_grace_weber, cd_schiller_naumann, drag_force_from_beta,
     sphere_drag_force, terminal_velocity, terminal_velocity_stokes, InterphaseForces,
     ParticleKinematics, ParticleSet,
+};
+
+pub mod surface_sampler;
+pub use surface_sampler::{
+    extract_azimuthal_profile, extract_azimuthal_profile_with_wall_temp, extract_surface_profile,
+    extract_surface_profile_with_wall_temp, find_surface_along_ray, sample_fluid_trilinear,
+    sample_surface_point, uniform_angles_rad, AzimuthalPlane, CurvedBodySdf, SurfaceProfile,
+    SurfaceSample, SurfaceSamplerContext,
 };
 
 // ─── Ghost-cell metadata ─────────────────────────────────────────────────────
@@ -657,11 +665,11 @@ fn marker_force_system<M: StructuredMesh>(
 /// `total_heat_into_solid` [W] means heat flows *from* the fluid *into* the
 /// solid (`q_into_solid = k * (T_fluid - T_solid_ghost) / dn` summed over faces,
 /// matching the solver's conservative conductive face flux).
-pub fn compute_wall_heat_flux<M: StructuredMesh>(
+pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &CfdState,
     mask: &SolidMask,
-    gas: &IdealGas,
+    eos: &E,
     visc: Viscosity,
     pr: Prandtl,
 ) -> (f64, f64) {
@@ -682,8 +690,8 @@ pub fn compute_wall_heat_flux<M: StructuredMesh>(
                 let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
                 let face_area = [dy * dz, dx * dz, dx * dy];
                 let dn = [dx, dy, dz];
-                let prim_s = gas.cons_to_prim(&state.u[c]);
-                let k_s = thermal_conductivity_pr(visc.mu(prim_s.t), gas.gamma, gas.r_gas, pr);
+                let prim_s = eos.cons_to_prim(&state.u[c]);
+                let k_s = thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
                 let nbrs = [
                     (mesh.idx_raw(ir + 1, jr, kr), 0usize),
                     (mesh.idx_raw(ir - 1, jr, kr), 0),
@@ -696,8 +704,8 @@ pub fn compute_wall_heat_flux<M: StructuredMesh>(
                     if mask.solid[nbr] {
                         continue;
                     }
-                    let prim_f = gas.cons_to_prim(&state.u[nbr]);
-                    let k_f = thermal_conductivity_pr(visc.mu(prim_f.t), gas.gamma, gas.r_gas, pr);
+                    let prim_f = eos.cons_to_prim(&state.u[nbr]);
+                    let k_f = thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
                     let k_face = 0.5 * (k_s + k_f);
                     // Heat flux from fluid into solid across face of spacing dn[dim].
                     q_total += k_face * (prim_f.t - prim_s.t) / dn[dim] * face_area[dim];
@@ -715,10 +723,10 @@ pub fn compute_wall_heat_flux<M: StructuredMesh>(
 /// Each marker samples the fluid at `position + sample_offset * normal` and
 /// accumulates `k * (T_sample - t_wall) / sample_offset * area` (positive into
 /// the solid). Returns `(total_heat_into_solid, total_marker_area)`.
-pub fn compute_marker_heat_flux<M: StructuredMesh>(
+pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
-    gas: &IdealGas,
+    eos_cp: &E,
     pr: Prandtl,
     t_wall: f64,
 ) -> (f64, f64) {
@@ -737,8 +745,8 @@ pub fn compute_marker_heat_flux<M: StructuredMesh>(
         if !img.t.is_finite() {
             continue;
         }
-        let k_wall = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
-        let k_img = thermal_conductivity_pr(visc.mu(img.t), gas.gamma, gas.r_gas, pr);
+        let k_wall = thermal_conductivity_cp(visc.mu(t_wall), eos_cp.cp(t_wall), pr);
+        let k_img = thermal_conductivity_cp(visc.mu(img.t), eos_cp.cp(img.t), pr);
         let k_eff = 0.5 * (k_wall + k_img);
         q_total += k_eff * (img.t - t_wall) / sample_offset * m.area;
         area_total += m.area;
@@ -850,6 +858,7 @@ impl Plugin for CylinderIbmPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cfd_eos::{thermal_conductivity_pr, IdealGas};
     use field_core::{FieldDefaultPlugins, FvMesh, UniformMeshConfig};
 
     #[test]

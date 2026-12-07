@@ -29,3 +29,6 @@ verify-logs/
 # Scratch: the Mac driver script and its logs for a re-run. Not evidence.
 /.scratch/
 /.scratch_build.log
+
+# Worker scratch: test logs captured by the queue, not a committed artefact.
+.logs/

@@ -104,7 +104,7 @@ pub mod prelude {
         BoundaryRegistry, IsothermalWall, NoSlipWall, PressureOutlet, SlipWall, SubsonicInflow,
         SupersonicInflow, SupersonicOutflow, Symmetry,
     };
-    pub use cfd_eos::{Eos, IdealGas};
+    pub use cfd_eos::{Eos, IdealGas, ThermallyPerfectGas};
     pub use cfd_ibm::{
         Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IsothermalGhostCellIbmPlugin, MarkerForce,
         WallForce,
@@ -112,7 +112,7 @@ pub mod prelude {
     pub use cfd_output::{write_vtk, OutputPlugin};
     pub use cfd_solver::{
         CfdCorePlugin, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig,
-        SolverPlugin, SolverState,
+        SolverPlugin, SolverState, ThermallyPerfectGasPlugin,
     };
     pub use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
     pub use field_core::{

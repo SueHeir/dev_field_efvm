@@ -35,7 +35,7 @@ BIN = "bench_wall_heatflux"
 COND_NY = [16, 32, 64, 128]
 IBM_NY = [16, 32, 64, 128]
 COUETTE_NY = [16, 32, 64, 128]
-FP_LEVELS = [1, 2, 3, 4]  # 32x20, 64x40, 128x80, 256x160
+FP_LEVELS = [1, 2, 3, 4]  # 40x20, 80x40, 160x80, 320x160 (incl. 1/4-L upstream symmetry buffer)
 
 # ── Pre-declared pass bands (fixed before running) ───────────────────────────
 BAND_COND_Q = 1.0e-5          # Case 1a: max |q_wall/q_exact - 1|, each level
@@ -94,7 +94,7 @@ def cases() -> list[dict]:
             args=["--case", "couette", "--ny", str(ny)],
         ))
     for lvl in FP_LEVELS:
-        cap = {1: 300, 2: 600, 3: 1500, 4: 6600}[lvl]
+        cap = {1: 300, 2: 600, 3: 1800, 4: 10800}[lvl]
         out.append(dict(
             id=f"flat_plate_L{lvl}",
             case="flat_plate",
@@ -294,8 +294,8 @@ def evaluate_gates() -> tuple[list[dict], dict]:
         summary["fp_l2_nu_L4"] = l2_nu_4
         summary["fp_l2_cf_L4"] = l2_cf_4
         summary["fp_gci_L3_L4"] = gci_34
-        add("C3-Nu-L4", "flat_plate L4 (256x160): L2 rel Nu_x err over Re_x in [4000,40000]", f"{l2_nu_4:.4f}", f"<= {BAND_FP_L2_NU_FINEST:g}", l2_nu_4 <= BAND_FP_L2_NU_FINEST)
-        add("C3-Cf-L4", "flat_plate L4 (256x160): L2 rel Cf_x err over Re_x in [4000,40000]", f"{l2_cf_4:.4f}", f"<= {BAND_FP_L2_CF_FINEST:g}", l2_cf_4 <= BAND_FP_L2_CF_FINEST)
+        add("C3-Nu-L4", "flat_plate L4 (320x160; 256x160 plate): L2 rel Nu_x err over Re_x in [4000,40000]", f"{l2_nu_4:.4f}", f"<= {BAND_FP_L2_NU_FINEST:g}", l2_nu_4 <= BAND_FP_L2_NU_FINEST)
+        add("C3-Cf-L4", "flat_plate L4 (320x160; 256x160 plate): L2 rel Cf_x err over Re_x in [4000,40000]", f"{l2_cf_4:.4f}", f"<= {BAND_FP_L2_CF_FINEST:g}", l2_cf_4 <= BAND_FP_L2_CF_FINEST)
         add("C3-GCI", "flat_plate L3->L4 grid convergence in mean Nu_x/sqrt(Re_x)", f"{gci_34:.4f}", f"<= {BAND_FP_GCI_L3_L4:g}", gci_34 <= BAND_FP_GCI_L3_L4)
         add("C3-refine", "flat_plate L4 L2 Nu_x err < L1 L2 Nu_x err", f"L4={l2_nu_4:.4f} vs L1={d1['l2_nu_rel_err']:.4f}", "L4 < L1", monotone)
     else:

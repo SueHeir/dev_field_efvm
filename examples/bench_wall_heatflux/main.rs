@@ -23,10 +23,10 @@
 //! post-hoc finite difference.
 
 use cfd_boundary::{
-    BoundaryPlugin, BoundaryRegistry, IsothermalWall, Periodic, PressureOutlet, SlipWall,
-    StructuredBoundaryPlugin, SupersonicInflow,
+    BoundaryCondition, BoundaryPlugin, BoundaryRegistry, IsothermalWall, Periodic, PressureOutlet,
+    SlipWall, StructuredBoundaryPlugin, SubsonicInflow, Symmetry,
 };
-use cfd_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
+use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_ibm::{
     compute_wall_heat_flux, IbmGhostCells, IbmGhostInfo, IsothermalGhostCellIbmPlugin,
 };
@@ -41,10 +41,11 @@ use cfd_steady::{
     ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
 };
 use field_core::{
-    BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
-    UniformMeshConfig,
+    BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
+    UniformMesh, UniformMeshConfig,
 };
 use grass_app::prelude::*;
+use grass_scheduler::Res;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -70,6 +71,11 @@ const COUETTE_MU: f64 = 1.0;
 
 // ── Case 3: Laminar flat plate (Blasius-Pohlhausen at Pr = 0.71) ─────────────
 const FP_L: f64 = 1.0;
+/// Upstream symmetry buffer length ahead of the flat-plate leading edge `x = 0`.
+/// Chosen as `FP_L / 4` so `x = 0` falls on an exact cell face at every level
+/// (`nx_up = nx_plate / 4`) and gives `> 11 * delta_99(L)` of buffer so the
+/// leading-edge displacement does not interact with the inflow boundary.
+const FP_L_UP: f64 = 0.25;
 const FP_H_Y: f64 = 0.16;
 const FP_T_INF: f64 = 300.0;
 const FP_T_WALL: f64 = 315.0;
@@ -792,13 +798,46 @@ fn bracket_1d(coords: &[f64], x: f64) -> (usize, usize, f64) {
     (lo, hi, w)
 }
 
-fn flat_plate_dims(level: usize) -> (usize, usize) {
+/// Returns `(nx_up, nx_plate, ny)` for flat-plate refinement level `1..=4`.
+/// `nx_up = nx_plate / 4` matches `FP_L_UP / FP_L = 0.25`, placing `x = 0.0`
+/// on an exact cell face between `i = nx_up - 1` and `i = nx_up` at every level.
+fn flat_plate_dims(level: usize) -> (usize, usize, usize) {
     match level {
-        1 => (32, 20),
-        2 => (64, 40),
-        3 => (128, 80),
-        4 => (256, 160),
+        1 => (8, 32, 20),
+        2 => (16, 64, 40),
+        3 => (32, 128, 80),
+        4 => (64, 256, 160),
         _ => panic!("flat_plate level must be 1..=4, got {level}"),
+    }
+}
+
+/// Overrides the `YLo` ghost band with a [`Symmetry`] (slip, adiabatic)
+/// boundary condition for cells upstream of the flat-plate leading edge
+/// (`x < 0.0`). Registered in [`MeshScheduleSet::PreFlux`] so it runs after
+/// `BoundaryPlugin`'s `IsothermalWall` fill and before inviscid/viscous fluxes.
+fn upstream_symmetry_ylo_system(
+    mesh: Res<UniformMesh>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+) {
+    let mut state = reg.expect_mut::<CfdState>("CfdState");
+    let [ni, _nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let eos_ref: &dyn Eos = &*eos.0;
+    for k in 0..nk {
+        let kr = k + ng;
+        for i in 0..ni {
+            let ir = i + ng;
+            let c_int = mesh.idx_raw(ir, ng, kr);
+            if mesh.cell_centroid(c_int)[0] < 0.0 {
+                let interior = state.u[c_int];
+                let ghost = Symmetry.ghost(&interior, BoundarySide::YLo, eos_ref);
+                for g in 0..ng {
+                    let c_ghost = mesh.idx_raw(ir, g, kr);
+                    state.u[c_ghost] = ghost;
+                }
+            }
+        }
     }
 }
 
@@ -809,7 +848,8 @@ fn build_and_march_flat_plate(
     max_secs: f64,
     dqw_tol: f64,
 ) -> (App, &'static str) {
-    let (nx, ny) = flat_plate_dims(level);
+    let (nx_up, nx_plate, ny) = flat_plate_dims(level);
+    let nx = nx_up + nx_plate;
     let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
     let a_inf = (GAMMA * R_GAS * FP_T_INF).sqrt();
     let u_inf = FP_M_INF * a_inf;
@@ -821,14 +861,14 @@ fn build_and_march_flat_plate(
     let nz = 1usize;
     let ng = 2usize;
     let y_edges = geometric_y_edges(ny, FP_H_Y, FP_STRETCH_R);
-    let dx = FP_L / nx as f64;
+    let dx = FP_L / nx_plate as f64;
 
     let mesh_cfg = UniformMeshConfig {
         nx,
         ny,
         nz,
         ng,
-        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_lo: [-FP_L_UP, 0.0, 0.0],
         bounds_hi: [FP_L, FP_H_Y, dx],
         x_edges: None,
         y_edges: Some(y_edges),
@@ -838,12 +878,12 @@ fn build_and_march_flat_plate(
     let bcs = BoundaryRegistry::default()
         .with(
             BoundarySide::XLo,
-            SupersonicInflow {
+            SubsonicInflow {
                 rho: rho_inf,
                 u: u_inf,
                 v: 0.0,
                 w: 0.0,
-                p: P0,
+                t: FP_T_INF,
             },
         )
         .with(BoundarySide::XHi, PressureOutlet { p: P0 })
@@ -858,6 +898,7 @@ fn build_and_march_flat_plate(
         .add_plugins(CfdStatePlugin::new(move |_| u_init))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_update_system(upstream_symmetry_ylo_system, MeshScheduleSet::PreFlux)
         .add_plugins(FluxPlugin::<UniformMesh>::hllc())
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
@@ -971,7 +1012,8 @@ fn build_and_march_flat_plate(
 }
 
 fn extract_coarse_field(app: &App, level: usize, gas: &IdealGas) -> CoarseField {
-    let (nx, ny) = flat_plate_dims(level);
+    let (nx_up, nx_plate, ny) = flat_plate_dims(level);
+    let nx = nx_up + nx_plate;
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -988,7 +1030,8 @@ fn extract_coarse_field(app: &App, level: usize, gas: &IdealGas) -> CoarseField 
 
 fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let t0 = Instant::now();
-    let (nx, ny) = flat_plate_dims(level);
+    let (nx_up, nx_plate, ny) = flat_plate_dims(level);
+    let nx = nx_up + nx_plate;
     let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
     let a_inf = (GAMMA * R_GAS * FP_T_INF).sqrt();
     let u_inf = FP_M_INF * a_inf;
@@ -1002,7 +1045,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let ng = 2usize;
     let y_edges = geometric_y_edges(ny, FP_H_Y, FP_STRETCH_R);
     let dy_wall = y_edges[1] - y_edges[0];
-    let dx = FP_L / nx as f64;
+    let dx = FP_L / nx_plate as f64;
     let re_min = 0.08 * FP_RE_L;
     let re_max = 0.80 * FP_RE_L;
 
@@ -1017,8 +1060,9 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
         );
         coarse = Some(extract_coarse_field(&sub_app, k, &gas));
     }
+    let t_level = Instant::now();
     let (app, stop_reason) =
-        build_and_march_flat_plate(level, coarse.as_ref(), t0, max_secs, 1e-4);
+        build_and_march_flat_plate(level, coarse.as_ref(), t_level, max_secs, 1e-4);
 
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -1028,22 +1072,22 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let kr = ng;
     let h_wall = coord[1][ng] - coord[1][ng - 1];
 
-    let mut xs = Vec::with_capacity(nx);
-    let mut re_xs = Vec::with_capacity(nx);
-    let mut qw_s = Vec::with_capacity(nx);
-    let mut nu_xs = Vec::with_capacity(nx);
-    let mut nu_xs_tinf = Vec::with_capacity(nx);
-    let mut st_xs = Vec::with_capacity(nx);
-    let mut nu_exacts = Vec::with_capacity(nx);
-    let mut cf_xs = Vec::with_capacity(nx);
+    let mut xs = Vec::with_capacity(nx_plate);
+    let mut re_xs = Vec::with_capacity(nx_plate);
+    let mut qw_s = Vec::with_capacity(nx_plate);
+    let mut nu_xs = Vec::with_capacity(nx_plate);
+    let mut nu_xs_tinf = Vec::with_capacity(nx_plate);
+    let mut st_xs = Vec::with_capacity(nx_plate);
+    let mut nu_exacts = Vec::with_capacity(nx_plate);
+    let mut cf_xs = Vec::with_capacity(nx_plate);
 
-    // Gate window: full decade Re_x in [800, 8000] (x in [0.08, 0.80])
+    // Gate window: full decade Re_x in [4000, 40000] (x in [0.08, 0.80])
     let mut win_nu_rel_errs = Vec::new();
     let mut win_nu_tinf_rel_errs = Vec::new();
     let mut win_cf_rel_errs = Vec::new();
     let mut win_nu_over_sqrt_re = Vec::new();
 
-    for i in 0..nx {
+    for i in nx_up..nx {
         let ir = i + ng;
         let c_fluid = mesh.idx_raw(ir, ng, kr);
         let c_ghost = mesh.idx_raw(ir, ng - 1, kr);
@@ -1096,7 +1140,10 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
   \"case\": \"flat_plate\",\n\
   \"level\": {level},\n\
   \"nx\": {nx},\n\
+  \"nx_up\": {nx_up},\n\
+  \"nx_plate\": {nx_plate},\n\
   \"ny\": {ny},\n\
+  \"L_up\": {FP_L_UP:.6},\n\
   \"dx\": {dx:.12e},\n\
   \"dy_wall\": {dy_wall:.12e},\n\
   \"Re_L\": {FP_RE_L:.6e},\n\

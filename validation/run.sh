@@ -65,6 +65,22 @@ cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
 # evidence itself with --build/--run/--plot (see that README Sec. 7). <1 s.
 python3 examples/bench_viscous_analytic/sweep.py --gate
 
+# The CFD->DIRT surface-load bridge: cfd_surface's wall-gradient probe against
+# (1) the EXACT Hiemenz (1911) plane stagnation-point similarity solution (the
+# ODE is solved from scratch and checked against the published f''(0) = 1.232588
+# first), (2) cfd_erosion's Roberts/Metzger/DIGGEM excess-shear law against the
+# closed-form surface integral of a Gaussian shear footprint, and (3) exact
+# Stokes (1851) creeping flow + harmonic temperature field + Stokes' drag law
+# 6*pi*mu*R*U on a curved immersed sphere (arm A gated; arm B through
+# MeshSampler behind a staircase SolidMask reported). 20 gated checks (1 ode,
+# 5 probe, 6 erosion, 8 sphere arm A, including two negative controls) plus the
+# 32-station v1 CSV hand-off round-trip. Smoke gate. The end-to-end CFD rung
+# (`-- cfd --ny N`) is deliberately NOT run here: it is minutes-to-hours and is
+# REPORTED, not gated -- see examples/bench_surface_loads/README.md Sec. 5.1
+# and the `surface_loads` entry in validation/manifest.toml.
+cargo run --release -p dev_field_efvm --bin bench_surface_loads -- \
+  all --out examples/bench_surface_loads/out
+
 # NOTE: the low-Reynolds settling-sphere Stokes gate was a DEM<->CFD coupling
 # case; it moved with the other couplings to SueHeir/dev_couple_dem_cfd and is
 # gated there. dev_field_efvm now gates only the pure-CFD solver/IBM.
@@ -106,6 +122,14 @@ cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement -- \
 # demand with the command in its manifest entry.
 cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_gate -- \
   examples/bench_cfl_diffusive_limit/results_gate.json
+
+# Isothermal wall heat-flux validation suite (Cases 1a, 1b, 2, and 3 across
+# 4-level mesh ladders; 46 pre-declared gates, all PASS). Like
+# bench_viscous_analytic above, this runs the pure-Python gating stage over the
+# committed Mac JSONs (no compute, no matplotlib, <1 s) and exits non-zero on
+# any non-PASS; regenerating the 20-case evidence takes ~2 h on the Macs via
+# `examples/bench_wall_heatflux/sweep.py --run`.
+python3 examples/bench_wall_heatflux/sweep.py --gate
 
 if [ "$MODE" = "full" ]; then
   # --- Full gates: heavy (minutes), or needing MPI / p4est. ---
@@ -240,7 +264,7 @@ if [ "$MODE" = "full" ]; then
   # agree -- `tools/registry.py check`, which CI runs, re-counts the flag,
   # requires the number on the line below to match the manifest's copy of the
   # same line, and requires every flagged id to be named in this file:
-  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 10
+  #   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
   # This comment said "the ONLY manifest entry" when only carbuncle was skipped,
   # then "those two", while stokes_first and bench_sedov_blast had carried the
   # flag since before either sentence was written, then "FIVE" one commit before
@@ -262,6 +286,14 @@ if [ "$MODE" = "full" ]; then
   # carries bench_carbuncle's recorded FAIL against the same unchanged 1e-2
   # band. Same contract: every case exits 0 so a FAIL is evidence.
   #   python3 examples/bench_ausm_entropy_fix/sweep.py --plot  # re-gate from committed JSON
+  #
+  # The eleventh is `curved_ibm_heatflux` (examples/bench_curved_ibm_heatflux),
+  # appended 2026-12-07: records an honest 4/11 PASS (7/11 FAIL) across Arm A
+  # (Kitamura 2010 M=8.1 cold wall: uniform-grid Re_cell=1568 >> 3 and 30x
+  # clamped-ghost density jump) and Arm B (warm M=6.0 Klopfer-Yee Re_cell=3.0:
+  # staircase ripple passes, but explicit global-dt SSP-RK3 hits the diffusive-
+  # CFL wall cap at 0.2 FT on L4). Re-gate from committed JSON/CSV:
+  #   python3 examples/bench_curved_ibm_heatflux/sweep.py --plot
 
   # Attached oblique shock on a wedge: the shock angle beta measured from the
   # density gradient against the exact theta-beta-M relation (Anderson2006 2nd
@@ -492,6 +524,30 @@ if [ "$MODE" = "full" ]; then
   # the evidence the README cites; --tag ci names this run's files.
   cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
     --out examples/bench_mms_viscous_operator/out --tag ci
+
+  # Isothermal wall heat-flux validation suite (Cases 1a, 1b, 2, and 3 across
+  # 4-level mesh ladders; 46 pre-declared gates, all PASS). Like oblique_shock
+  # and prandtl_meyer above, this is a judge over the committed Mac JSONs;
+  # regenerating them takes ~2 h on the Macs via sweep.py --run.
+  python3 examples/bench_wall_heatflux/sweep.py --gate
+
+  # Cross-rank surface-load gather verification (verification surface_loads_ranks):
+  # 1/2/4-rank MPI ladder on a seam-crossing wall (YLo) + rank-0-only wall (XLo),
+  # exact and cfd arms, 204 gates including 0-ulp re-integration and negative
+  # control. Needs mpirun and `--features mpi_uniform` (no p4est).
+  if [ "$have_mpirun" = 1 ]; then
+    cargo build --release -p dev_field_efvm --bin bench_surface_loads_ranks --features mpi_uniform
+    rm -rf target/surface_loads_ranks_ci
+    mkdir -p target/surface_loads_ranks_ci
+    for np in 1 2 4; do
+      mpirun -np "$np" target/release/bench_surface_loads_ranks --mode exact --ny 64 --out target/surface_loads_ranks_ci
+      mpirun -np "$np" target/release/bench_surface_loads_ranks --mode cfd --ny 64 --steps 300 --out target/surface_loads_ranks_ci
+    done
+    "${BENCH_PYTHON:-python3}" examples/bench_surface_loads_ranks/sweep.py --out target/surface_loads_ranks_ci --no-plot
+  else
+    echo "SKIPPED verification surface_loads_ranks (no mpirun on PATH)"
+    SKIPPED+=("surface_loads_ranks")
+  fi
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then

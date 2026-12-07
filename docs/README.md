@@ -5,6 +5,14 @@ Conceptual and reference documentation for the compressible-CFD physics tier
 live at the repo root (`PLAN*.md`); this directory holds reference material for
 the core types and numerics.
 
+## Interfaces
+
+- [The surface-load hand-off: CFD → DEM](SURFACE_LOAD_HANDOFF.md) — the
+  per-wall-station record (`tau_w`, `p_w`, `q_w`, local gas state) that
+  `cfd_surface` publishes, in-process as a GRASS resource and on disk as a
+  named-column CSV, and the contract a DEM coupler in `dev_couple_dem_cfd` can
+  be written against.
+
 ## Reference
 
 - [Conserved variables (`ConsVar`)](reference/conserved-variables.md) — the

@@ -1,0 +1,57 @@
+{
+  "schema": "bench_expansion_positivity/1",
+  "label": "p2_m5_t30",
+  "option": "conserved",
+  "recon_vars": "conserved",
+  "clip_enabled": false,
+  "clip_rho_frac": 1.0000000000e-1,
+  "clip_p_frac": 1.0000000000e-1,
+  "limiter": "MonotonizedCentral",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64",
+  "mach": 5.0000000000e0,
+  "theta_deg": 3.0000000000e1,
+  "nx": 96,
+  "ny": 106,
+  "cfl": 4.0000000000e-1,
+  "max_ft": 3.0000000000e0,
+  "max_secs": 2.4000000000e2,
+  "exact": {
+    "m2": 1.2021744378e1,
+    "p2_over_p1": 3.6178713156e-3,
+    "rho2_over_rho1": 1.8031752576e-2,
+    "pressure_ratio": 2.7640562993e2,
+    "density_ratio": 5.5457726353e1,
+    "fan_width_deg": 3.6765433439e1
+  },
+  "run": {
+    "stop_reason": "nonphysical",
+    "completed": false,
+    "steps": 48,
+    "sim_time": 5.6787511825e-5,
+    "flow_throughs": 8.3677318792e-2,
+    "min_rho": 7.5143950991e-2,
+    "min_p": 4.0666787694e3,
+    "clipped_cells_last_substep": -1,
+    "min_theta_last_substep": null,
+    "wall_secs": 4.4723604100e-1
+  },
+  "cell_violation": {
+    "step": 48, "time": 5.6787511825e-5, "cell": 5522, "ijk": [8, 2, 0],
+    "x": [8.8541666667e-2, 2.6041666667e-2, 5.2083333333e-3],
+    "rho": null, "p": null, "vel": [null, null, null]
+  },
+  "face_violation": {
+    "step": 2, "time": 2.4828905817e-6, "cell": 1662,
+    "x": [1.5625000000e-2, 5.2083333333e-3, 5.2083333333e-3],
+    "axis": 1, "side": 1,
+    "rho_face": 9.7563375700e-1, "p_face": -9.8022503943e3,
+    "stencil": {
+      "u": {"rho": 9.7563375700e-1, "rho_u": 1.4376121490e3, "rho_v": 7.4027733789e2, "rho_w": 0.0000000000e0, "rho_e": 1.6050691547e6},
+      "minus": [{"rho": 1.0194918716e0, "rho_u": 1.5018896458e3, "rho_v": 7.9395111784e2, "rho_w": 0.0000000000e0, "rho_e": 1.6777134117e6}, {"rho": 1.0587813679e0, "rho_u": 1.5601315009e3, "rho_v": -8.4200213834e2, "rho_w": 0.0000000000e0, "rho_e": 1.7436111100e6}, {"rho": 1.0587813679e0, "rho_u": 1.5601315009e3, "rho_v": 8.4200213834e2, "rho_w": 0.0000000000e0, "rho_e": 1.7436111100e6}],
+      "plus": [{"rho": 9.7563474176e-1, "rho_u": 1.4376136080e3, "rho_v": 7.4027895629e2, "rho_w": 0.0000000000e0, "rho_e": 1.6050703970e6}, {"rho": 1.2250312324e0, "rho_u": 1.8051398634e3, "rho_v": 1.0549917727e3, "rho_w": 0.0000000000e0, "rho_e": 2.0151210441e6}, {"rho": 1.0587813679e0, "rho_u": 1.5601315009e3, "rho_v": 8.4200213834e2, "rho_w": 0.0000000000e0, "rho_e": 1.7436111100e6}]
+    }
+  },
+  "l1": null,
+  "l1_null_reason": "run went non-physical; an L1 over NaN/negative cells measures nothing"
+}

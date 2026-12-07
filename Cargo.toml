@@ -25,6 +25,8 @@ members = [
     "crates/cfd_verify",
     "crates/cfd_test_harness",
     "crates/cfd_steady",
+    "crates/cfd_surface",
+    "crates/cfd_erosion",
 ]
 
 [workspace.package]
@@ -91,6 +93,8 @@ cfd_output = { path = "crates/cfd_output" }
 cfd_diag = { path = "crates/cfd_diag" }
 cfd_axisym = { path = "crates/cfd_axisym" }
 cfd_steady = { path = "crates/cfd_steady" }
+cfd_surface = { path = "crates/cfd_surface" }
+cfd_erosion = { path = "crates/cfd_erosion" }
 cfd_verify = { path = "crates/cfd_verify" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
@@ -111,6 +115,7 @@ mpi_backend = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
+    "cfd_surface/mpi_backend",
 ]
 
 # Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
@@ -120,11 +125,14 @@ mpi_backend = [
 # structured periodic box needs. `examples/bench_viscous_periodic_shear` is its
 # only consumer today. Enabling it together with `mpi_backend` is harmless —
 # cargo unions features and the two agree on every shared entry.
+# `bench_surface_loads_ranks` is its second consumer: the surface-load rank
+# ladder is a plain `UniformMesh` wall too, and the Macs are where it runs.
 mpi_uniform = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
     "cfd_solver/mpi_backend",
+    "cfd_surface/mpi_backend",
 ]
 
 [dependencies]
@@ -152,6 +160,8 @@ cfd_output.workspace = true
 cfd_diag.workspace = true
 cfd_axisym.workspace = true
 cfd_steady.workspace = true
+cfd_surface.workspace = true
+cfd_erosion.workspace = true
 cfd_verify.workspace = true
 toml = "0.8"
 
@@ -310,6 +320,9 @@ path = "examples/bench_viscous_analytic/couette.rs"
 name = "bench_cfl_dt_agreement"
 path = "examples/bench_cfl_consistency/dt_gate.rs"
 
+[[bin]]
+name = "bench_surface_loads"
+path = "examples/bench_surface_loads/main.rs"
 # Cross-validates `cfd_solver`'s viscous operator against the CONTINUUM viscous
 # terms of a manufactured solution (closed-form `div tau`, `div(tau.u)` and
 # `div(kappa grad T)`), on a resolution ladder, on uniform and stretched meshes.
@@ -387,3 +400,46 @@ path = "examples/bench_wall_heatflux/main.rs"
 [[bin]]
 name = "bench_wieting_cylinder"
 path = "examples/bench_wieting_cylinder/main.rs"
+
+# bench_axisym_viscous_mms: 4-level manufactured-solution (MMS) ladder + exact
+# cylindrical Couette/Poiseuille, radial-conduction, and r = 0 axis-regularity
+# verification for cfd_solver's 2-D axisymmetric (r, z) viscous/conductive
+# operator with Sutherland mu(T), k(T), and hoop-stress source terms.
+[[bin]]
+name = "bench_axisym_viscous_mms"
+path = "examples/bench_axisym_viscous_mms/main.rs"
+
+# examples/bench_expansion_positivity/: the expansion-positivity gate for the
+# selectable MUSCL reconstruction options. Uniform structured mesh, serial.
+[[bin]]
+name = "bench_expansion_positivity"
+path = "examples/bench_expansion_positivity/main.rs"
+# bench_thermally_perfect_air: NASA/TP-2002-211556 frozen-composition thermally
+# perfect air validation across high-temperature 1-D shock tube, M = 6 normal
+# shock jump, and viscous isothermal-wall heating trend vs calorically perfect.
+[[bin]]
+name = "bench_thermally_perfect_air"
+path = "examples/bench_thermally_perfect_air/main.rs"
+
+# bench_curved_ibm_heatflux: Curved-body isothermal ghost-cell IBM wall
+# heat-flux validation on a Mach 6-8 perfect-gas cylinder (Kitamura et al. 2010
+# & Klopfer-Yee Re_cell <= 3 criterion) across a 4-level grid ladder quantifying
+# staircase ripple and shoulder-expansion error before Fay-Riddell heating.
+[[bin]]
+name = "bench_curved_ibm_heatflux"
+path = "examples/bench_curved_ibm_heatflux/main.rs"
+
+# bench_surface_loads_ranks: the cross-rank gather for cfd_surface's SurfaceLoads,
+# gated at 1/2/4 ranks on a wall that crosses a subdomain seam. Needs no p4est,
+# so it runs on the Macs under `--features mpi_uniform`; it also builds and runs
+# with no MPI feature at all, which is the 1-rank serial reference leg.
+[[bin]]
+name = "bench_surface_loads_ranks"
+path = "examples/bench_surface_loads_ranks/main.rs"
+# bench_sutherland_couette: variable-property Sutherland viscosity mu(T) and
+# thermal conductivity k(T) = mu(T) * cp / Pr verification (1-D nonlinear
+# conduction + high-speed heated compressible Couette flow against exact
+# Crocco-Busemann + Sutherland quadrature, plus constant-mu negative control).
+[[bin]]
+name = "bench_sutherland_couette"
+path = "examples/bench_sutherland_couette/main.rs"

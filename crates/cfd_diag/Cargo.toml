@@ -4,11 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Benchmark diagnostics: where a wave is, to sub-cell precision, and whether a refinement ladder converged -- each with its own noise floor."
+description = "Benchmark diagnostics: wave locators, convergence reductions, and solver-consistent wall heat-flux / shear-stress extraction."
 
 [dependencies]
-# Only the mesh adapters in `mesh.rs` need FIELD; the locators themselves are
-# plain slices of f64 so they can be unit-tested against analytic fields with no
-# mesh, no solver and no app.
+# Only the mesh adapters in `mesh.rs` and `wall_flux.rs` need FIELD / solver
+# types; the locators and convergence reductions are plain slices of f64 so
+# they can be unit-tested against analytic fields with no mesh, no solver and
+# no app.
 field_core.workspace = true
 cfd_state.workspace = true
+cfd_eos.workspace = true
+cfd_solver.workspace = true
+
+[dev-dependencies]
+cfd_boundary.workspace = true

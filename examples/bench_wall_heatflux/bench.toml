@@ -1,6 +1,110 @@
 # Registry fragment for examples/bench_wall_heatflux/ -- see tools/registry.py.
+#
+# Every number quoted in examples/VALIDATION.md is read at generate time out of
+# out/json/*.json beside the pre-declared band from sweep.py; nothing is typed
+# by hand and there are no quotes.
 
 [bench]
 name = "bench_wall_heatflux"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-isothermal-wall-heatflux (46/46 PASS, 0 FAIL, 0 WITHHELD); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "wall_heatflux"
+table = "validations"
+label = '''[bench_wall_heatflux](bench_wall_heatflux/README.md)'''
+col2 = '''analytical (1-D Fourier conduction; compressible Couette with viscous heating, White *Viscous Fluid Flow* 3rd ed. §3-2.1 Eqs. (3-11)/(3-12) & Schlichting Ch. 6; laminar flat-plate Blasius–Pohlhausen at Pr = 0.71, Pohlhausen 1921 *ZAMM* 1:115–121 & White §4-3.1/4-3.2)'''
+col3 = '''smoke (gating stage; evidence from 20 cases across 4-level ladders, both Macs)'''
+evidence = "json"
+result = '''**{overall}** — {n_pass:.0f} PASS, {n_fail:.0f} FAIL, {n_withheld:.0f} WITHHELD (no pass band widened). Case 1a (`IsothermalWall` conduction, ny = 16..128): finest `|q_w/q_ex - 1|` = {cond_q:~.2e} (band {cond_q.band:g}), `T` err {cond_t:~.2e} (band {cond_t.band:g}). Case 1b (aligned isothermal IBM): `|q_ibm/q_ex - 1|` = {ibm_q:~.2e} (band {ibm_q.band:g}), solver agreement {ibm_diag:g} (band {ibm_diag.band:g}); non-body-fitted 0.25-dy offset diagnostic degrades to {ibm_off_q:~.2e}. Case 2 (compressible Couette, Br = 2.261 > 2): `T` spatial order {couette_ord:.3f} (band >= {couette_ord.band:g}), finest `T` err {couette_t:~.2e} (band {couette_t.band:g}), `q_w` err {couette_q:~.2e} (band {couette_q.band:g}), energy balance {couette_eb:~.2e} (band {couette_eb.band:g}), exact heat-flux sign reversal. Case 3 (flat plate with 0.25-L upstream symmetry buffer + `SubsonicInflow`, decade `Re_x` in [4000, 40000]): adding the buffer removed the positive leading-edge `dp/dx` bias on `Cf` (was 5.35% on L4), cutting `L2(Cf)` to {fp_cf_l3:.4f} on L3 (160x80, `L2(Nu)` = {fp_nu_l3:.4f}) and {fp_cf_l4:.4f} on converged L4 (320x160, band {fp_cf_l4.band:g}; `L2(Nu)` = {fp_nu_l4:.4f}, band {fp_nu_l4.band:g}; `GCI(L3->L4)` = {fp_gci:.4f}, band {fp_gci.band:g}).'''
+
+[row.check.overall]
+file = "out/json/gate_summary.json"
+path = "overall"
+equals = "PASS"
+pass_text = "PASS"
+fail_text = "FAIL"
+
+[row.value.n_pass]
+file = "out/json/gate_summary.json"
+path = "n_pass"
+gated = false
+
+[row.value.n_fail]
+file = "out/json/gate_summary.json"
+path = "n_fail"
+gated = false
+
+[row.value.n_withheld]
+file = "out/json/gate_summary.json"
+path = "n_withheld"
+gated = false
+
+[row.value.cond_q]
+file = "out/json/conduction_ny128.json"
+path = "q_max_rel_err"
+band_py = "sweep.py:BAND_COND_Q"
+
+[row.value.cond_t]
+file = "out/json/conduction_ny128.json"
+path = "max_rel_t_err"
+band_py = "sweep.py:BAND_COND_T"
+
+[row.value.ibm_q]
+file = "out/json/conduction_ibm_ny128.json"
+path = "q_ibm_rel_err"
+band_py = "sweep.py:BAND_IBM_Q"
+
+[row.value.ibm_diag]
+file = "out/json/conduction_ibm_ny128.json"
+path = "diag_vs_face_rel"
+band_py = "sweep.py:BAND_IBM_DIAG"
+
+[row.value.ibm_off_q]
+file = "out/json/conduction_ibm_offset_ny128.json"
+path = "q_ibm_rel_err"
+gated = false
+
+[row.value.couette_ord]
+file = "out/json/gate_summary.json"
+path = "couette_t_order"
+band_py = "sweep.py:BAND_COUETTE_T_ORDER"
+cmp = "ge"
+
+[row.value.couette_t]
+file = "out/json/couette_ny128.json"
+path = "max_rel_t_err"
+band_py = "sweep.py:BAND_COUETTE_T_FINEST"
+
+[row.value.couette_q]
+file = "out/json/couette_ny128.json"
+path = "q_max_rel_err"
+band_py = "sweep.py:BAND_COUETTE_Q"
+
+[row.value.couette_eb]
+file = "out/json/couette_ny128.json"
+path = "energy_balance_rel_err"
+band_py = "sweep.py:BAND_COUETTE_EBAL"
+
+[row.value.fp_cf_l3]
+file = "out/json/flat_plate_L3.json"
+path = "l2_cf_rel_err"
+gated = false
+
+[row.value.fp_nu_l3]
+file = "out/json/flat_plate_L3.json"
+path = "l2_nu_rel_err"
+gated = false
+
+[row.value.fp_cf_l4]
+file = "out/json/flat_plate_L4.json"
+path = "l2_cf_rel_err"
+band_py = "sweep.py:BAND_FP_L2_CF_FINEST"
+
+[row.value.fp_nu_l4]
+file = "out/json/flat_plate_L4.json"
+path = "l2_nu_rel_err"
+band_py = "sweep.py:BAND_FP_L2_NU_FINEST"
+
+[row.value.fp_gci]
+file = "out/json/gate_summary.json"
+path = "fp_gci_L3_L4"
+band_py = "sweep.py:BAND_FP_GCI_L3_L4"

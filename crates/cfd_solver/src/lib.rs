@@ -13,7 +13,10 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
+use cfd_eos::{
+    thermal_conductivity_cp, Eos, EosResource, IdealGas, Prandtl, ThermallyPerfectGas,
+    TransportModel, Viscosity,
+};
 use cfd_riemann::{FluxScheme, RiemannFlux};
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
 use field_core::{
@@ -31,8 +34,16 @@ pub use integrate::{
 
 pub mod positivity;
 pub use positivity::{
-    positivity_tripwire_system, reported_velocity, scan_positivity, PositivityScan,
-    PositivityTripwire, PositivityTripwirePlugin, Violation,
+    backtracking_slope_scale, face_state_is_positive, positivity_tripwire_system,
+    reported_velocity, scan_positivity, PositivityClip, PositivityScan, PositivityTripwire,
+    PositivityTripwirePlugin, Violation,
+};
+
+pub mod reconstruct;
+pub use reconstruct::{
+    compute_recon_slopes_system, face_states_from_stencil, recon_flux_system,
+    reconstruct_face_state, scan_face_positivity, slopes_from_stencil, FaceViolation, ReconScratch,
+    ReconstructVars, ReconstructionConfig, Slope, Stencil,
 };
 
 mod time_target;
@@ -45,6 +56,18 @@ pub mod diagnostics;
 pub use diagnostics::{
     count_cells_beyond, max_rel_drift, owned_cells, rho_stats, total_mass, totals, RhoStats,
 };
+
+pub mod axisym_viscous;
+pub use axisym_viscous::{
+    assemble_axisym_viscous, assemble_axisym_viscous_with_workspace, axisym_axial_face_flux,
+    axisym_cell_contribution, axisym_hoop_source, axisym_neighbour_thermal,
+    axisym_radial_face_flux, axisym_viscous_system, populate_axisym_workspace, AxisymAxes,
+    AxisymCellContribution, AxisymCellSample, AxisymFaceFlux, AxisymViscousPlugin,
+    AxisymViscousWorkspace,
+};
+
+pub mod viscous_soa;
+pub use viscous_soa::{assemble_viscous_soa, assemble_viscous_soa_eos, ViscousScratch};
 
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
@@ -241,16 +264,24 @@ fn monotonized_central(a: f64, b: f64) -> f64 {
     }
 }
 
+/// The scalar limiter function behind [`SlopeLimiter`], shared with the
+/// generalised reconstruction in [`crate::reconstruct`] so that both paths limit
+/// with the *same* function and a limiter change cannot diverge between them.
+#[inline]
+pub(crate) fn limited_slope_fn(limiter: SlopeLimiter) -> fn(f64, f64) -> f64 {
+    match limiter {
+        SlopeLimiter::Minmod => minmod,
+        SlopeLimiter::MonotonizedCentral => monotonized_central,
+    }
+}
+
 /// Apply `limiter` to the forward/backward differences of every conserved
 /// component. Limiting on *conserved* (not characteristic) variables — the usual
 /// robust heuristic — so it is strictly TVD only for scalar advection; on the
 /// Euler system it can mildly smear contacts near strong shocks.
 #[inline]
 fn limited_slope_cons(fwd: ConsVar, bwd: ConsVar, limiter: SlopeLimiter) -> ConsVar {
-    let lim: fn(f64, f64) -> f64 = match limiter {
-        SlopeLimiter::Minmod => minmod,
-        SlopeLimiter::MonotonizedCentral => monotonized_central,
-    };
+    let lim = limited_slope_fn(limiter);
     ConsVar::new(
         lim(fwd.rho, bwd.rho),
         lim(fwd.rho_u, bwd.rho_u),
@@ -320,7 +351,7 @@ pub fn compute_slopes_system<M: CartesianMesh>(
 /// Reconstruct a cell's conserved state at `face_centroid` from its limited
 /// slopes (half-cell extrapolation, geometry-signed per axis).
 #[inline]
-fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_centroid: Vec3, cc: Vec3) -> ConsVar {
+pub(crate) fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_centroid: Vec3, cc: Vec3) -> ConsVar {
     let mut u = u_self;
     for (axis, sl) in slope.iter().enumerate() {
         let frac = if face_centroid[axis] > cc[axis] {
@@ -711,14 +742,14 @@ pub fn viscous_neighbour_thermal(
 /// and the pre-2026-12 operator had no tangential terms at all, so this is a new
 /// consequence of assembling the real stress tensor. Closing it needs either a
 /// 26-neighbour halo in FIELD or a halo-exchanged gradient field.
-pub fn assemble_viscous<M: StructuredMesh>(
+pub fn assemble_viscous<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &mut CfdState,
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
 ) {
-    assemble_viscous_pr(mesh, state, mask, gas, visc, Prandtl::AIR);
+    assemble_viscous_pr(mesh, state, mask, eos, visc, Prandtl::AIR);
 }
 
 /// [`assemble_viscous`] at an explicit Prandtl number.
@@ -727,11 +758,11 @@ pub fn assemble_viscous<M: StructuredMesh>(
 /// flux; everything else, including the exact order of the face-flux
 /// differences, is shared. [`assemble_viscous`] is this function at
 /// [`Prandtl::AIR`].
-pub fn assemble_viscous_pr<M: StructuredMesh>(
+pub fn assemble_viscous_pr<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &mut CfdState,
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
 ) {
@@ -739,7 +770,7 @@ pub fn assemble_viscous_pr<M: StructuredMesh>(
         mesh,
         state,
         mask,
-        gas,
+        eos,
         visc,
         pr,
         SolidWallThermal::Adiabatic,
@@ -748,16 +779,16 @@ pub fn assemble_viscous_pr<M: StructuredMesh>(
 
 /// [`assemble_viscous_pr`] with an explicit [`SolidWallThermal`] policy for
 /// immersed-boundary fluid↔solid faces.
-pub fn assemble_viscous_pr_thermal<M: StructuredMesh>(
+pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &mut CfdState,
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
     solid_thermal: SolidWallThermal,
 ) {
-    let cells = viscous_cell_states_pr(mesh, &state.u, mask, gas, visc, pr);
+    let cells = viscous_cell_states_pr(mesh, &state.u, mask, eos, visc, pr);
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -845,24 +876,24 @@ pub fn axis_centre_coords<M: StructuredMesh>(mesh: &M) -> Vec<Vec<f64>> {
 /// Public because this is half of the operator's input: a validation harness that
 /// wants the viscous flux through a particular face calls this, then
 /// [`viscous_face_flux`], and gets exactly the numbers [`assemble_viscous`] used.
-pub fn viscous_cell_states<M: StructuredMesh>(
+pub fn viscous_cell_states<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     u: &[ConsVar],
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
 ) -> Vec<ViscousCellState> {
-    viscous_cell_states_pr(mesh, u, mask, gas, visc, Prandtl::AIR)
+    viscous_cell_states_pr(mesh, u, mask, eos, visc, Prandtl::AIR)
 }
 
 /// [`viscous_cell_states`] at an explicit Prandtl number — the `kappa` of every
-/// returned [`ViscousCellState`] is `cp mu / Pr`. [`viscous_cell_states`] is this
-/// function at [`Prandtl::AIR`].
-pub fn viscous_cell_states_pr<M: StructuredMesh>(
+/// returned [`ViscousCellState`] is `cp(T) mu / Pr`. [`viscous_cell_states`] is
+/// this function at [`Prandtl::AIR`].
+pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     u: &[ConsVar],
     mask: Option<&SolidMask>,
-    gas: &IdealGas,
+    eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
 ) -> Vec<ViscousCellState> {
@@ -877,13 +908,13 @@ pub fn viscous_cell_states_pr<M: StructuredMesh>(
     let mut cells: Vec<ViscousCellState> = u
         .iter()
         .map(|u| {
-            let p = gas.cons_to_prim(u);
+            let p = eos.cons_to_prim(u);
             let mu = visc.mu(p.t);
             ViscousCellState {
                 vel: [p.u, p.v, p.w],
                 t: p.t,
                 mu,
-                kappa: thermal_conductivity_pr(mu, gas.gamma, gas.r_gas, pr),
+                kappa: thermal_conductivity_cp(mu, eos.cp(p.t), pr),
                 grad: [[0.0; 3]; 3],
                 has_grad: false,
             }
@@ -927,28 +958,62 @@ pub fn viscous_cell_states_pr<M: StructuredMesh>(
 /// RHS — the stress divergence `∇·τ`, the shear work `∇·(τ·u)` and the Fourier
 /// conduction `−∇·q`, all as one conservative face-flux difference.
 ///
-/// Thin `Res<_>` wrapper over [`assemble_viscous`]; see that function and the
-/// module notes above it for the discretisation. Wide directional stencil ⇒
-/// bounded to [`StructuredMesh`]; reaches into ghost layers with `idx_raw`, so
-/// there is no `i==0` special-casing. Transport is the registered [`Viscosity`]
-/// plus ideal-gas conduction at the registered [`Prandtl`] (air's 0.72 when that
-/// resource is absent, which is what this term used unconditionally before
-/// 2026-12-05).
+/// Uses the allocation-free SoA [`assemble_viscous_soa`] path with
+/// [`ViscousScratch`] when registered (registered automatically by
+/// [`SolverPlugin`] when `SolverConfig::viscous` is `true`). Transport is taken
+/// from `Res<TransportModel>` when registered, otherwise constructed from the
+/// registered [`Viscosity`] plus [`Prandtl`] (air's 0.72 when absent).
+#[allow(clippy::too_many_arguments)]
 pub fn viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
-    gas: Res<IdealGas>,
+    eos: Res<EosResource>,
+    gas: Option<Res<IdealGas>>,
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
+    scratch: Option<ResMut<ViscousScratch>>,
 ) {
-    let gas = *gas;
-    let visc = *visc;
-    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let model = match transport.as_deref() {
+        Some(t) => *t,
+        None => {
+            let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+            TransportModel::from_resources(*visc, pr)
+        }
+    };
     let st = solid_thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    assemble_viscous_pr_thermal(&*mesh, &mut state, mask.as_deref(), &gas, &visc, pr, st);
+    let mut local_scratch;
+    let sc: &mut ViscousScratch = match scratch {
+        Some(mut s) => {
+            // Execute with the registered resource directly.
+            if let Some(gas) = gas.as_deref() {
+                assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, &mut s);
+            } else {
+                assemble_viscous_soa_eos(
+                    &*mesh,
+                    &mut state,
+                    mask.as_deref(),
+                    &*eos.0,
+                    model,
+                    st,
+                    &mut s,
+                );
+            }
+            return;
+        }
+        None => {
+            local_scratch = ViscousScratch::default();
+            &mut local_scratch
+        }
+    };
+    if let Some(gas) = gas.as_deref() {
+        assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, sc);
+    } else {
+        assemble_viscous_soa_eos(&*mesh, &mut state, mask.as_deref(), &*eos.0, model, st, sc);
+    }
 }
 
 /// The **one** inviscid signal-speed estimate used by *both* CFL paths.
@@ -1157,32 +1222,6 @@ pub fn max_diffusivity(mu: f64, rho: f64, gamma: f64, pr: Prandtl) -> f64 {
     }
 }
 
-/// Resolve `(gamma, Pr)` for [`diffusive_lambda`] from the optionally-present
-/// transport resources.
-///
-/// When `viscous` is false the values are never read, so a missing `IdealGas` is
-/// fine and air's `Pr` is returned as a placeholder. When `viscous` is true the
-/// `IdealGas` resource is **required** — `viscous_system` already takes it as a
-/// non-optional `Res<IdealGas>`, so a viscous app cannot be missing it, and
-/// guessing `gamma` here instead of panicking would silently mis-scale the
-/// conduction limit. A missing `Prandtl` means "the repo default", which is the
-/// 0.72 `cfd_eos::thermal_conductivity` hard-coded before that resource existed.
-fn diffusive_transport_params(
-    viscous: bool,
-    gas: Option<&IdealGas>,
-    prandtl: Option<&Prandtl>,
-) -> (f64, Prandtl) {
-    let pr = prandtl.copied().unwrap_or(Prandtl::AIR);
-    if !viscous {
-        return (IdealGas::air().gamma, pr);
-    }
-    let gas = gas.expect(
-        "SolverConfig::viscous = true needs Res<IdealGas> for the Fourier conduction term of \
-         the diffusive CFL limit (add IdealGasPlugin)",
-    );
-    (gas.gamma, pr)
-}
-
 /// Per-cell **directional sizes** `[h_x, h_y, h_z]` for an arbitrary [`FvMesh`],
 /// built from the cell's own faces:
 ///
@@ -1279,8 +1318,8 @@ pub fn cfl_generic_system<M: FvMesh>(
     config: Res<SolverConfig>,
     comm: Res<CommResource>,
     visc: Option<Res<Viscosity>>,
-    gas: Option<Res<IdealGas>>,
     prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1292,12 +1331,18 @@ pub fn cfl_generic_system<M: FvMesh>(
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
-    let (gamma, pr) = diffusive_transport_params(config.viscous, gas.as_deref(), prandtl.as_deref());
-    let visc = if config.viscous {
-        Some(*visc.as_deref().expect(
-            "SolverConfig::viscous = true needs Res<Viscosity> for the diffusive CFL limit \
-             (add IdealGasPlugin)",
-        ))
+    let pr_fallback = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let model = if config.viscous {
+        Some(match transport.as_deref() {
+            Some(t) => *t,
+            None => {
+                let v = *visc.as_deref().expect(
+                    "SolverConfig::viscous = true needs Res<Viscosity> or Res<TransportModel> \
+                     for the diffusive CFL limit (add IdealGasPlugin or ThermallyPerfectGasPlugin)",
+                );
+                TransportModel::from_resources(v, pr_fallback)
+            }
+        })
     } else {
         None
     };
@@ -1312,12 +1357,13 @@ pub fn cfl_generic_system<M: FvMesh>(
             continue;
         }
         let mut lambda = inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc);
-        if let Some(visc) = visc {
+        if let Some(model) = model {
             // Same `diffusive_lambda`, same `h_i` the inviscid term used — so a
             // forest run and a structured run take the same viscous step on the
             // same geometry, exactly as they already did for the inviscid one.
-            let mu = visc.mu(eos.cons_to_prim(u).t);
-            lambda += diffusive_lambda(mu, u.rho, gamma, pr, *hc);
+            let t = eos.cons_to_prim(u).t;
+            let mu = model.mu(t);
+            lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, *hc);
         }
         lambda_max = lambda_max.max(lambda);
     }
@@ -1362,8 +1408,8 @@ pub fn cfl_system<M: StructuredMesh>(
     config: Res<SolverConfig>,
     comm: Res<CommResource>,
     visc: Res<Viscosity>,
-    gas: Option<Res<IdealGas>>,
     prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != RkStage::First {
@@ -1376,11 +1422,11 @@ pub fn cfl_system<M: StructuredMesh>(
 
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
-    // Transport parameters for the diffusive term. Resolved as `Option` because
-    // `cfl_system` is also wired into inviscid apps that register only
-    // `EosResource`; a viscous app always has `Res<IdealGas>` because
-    // `viscous_system` demands it.
-    let (gamma, pr) = diffusive_transport_params(config.viscous, gas.as_deref(), prandtl.as_deref());
+    let pr_fallback = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let model = match transport.as_deref() {
+        Some(t) => *t,
+        None => TransportModel::from_resources(*visc, pr_fallback),
+    };
     let [ni, nj, nk] = mesh.dims();
     let mut lambda_max = 0.0f64;
     for i in 0..ni {
@@ -1400,8 +1446,9 @@ pub fn cfl_system<M: StructuredMesh>(
                     // The one diffusive rate: viscous AND Fourier conduction.
                     // See `diffusive_lambda` for the derivation and its
                     // primary-source equation numbers.
-                    let mu = visc.mu(eos.cons_to_prim(u).t);
-                    lambda += diffusive_lambda(mu, u.rho, gamma, pr, [dx, dy, dz]);
+                    let t = eos.cons_to_prim(u).t;
+                    let mu = model.mu(t);
+                    lambda += diffusive_lambda(mu, u.rho, eos.gamma(t), model.prandtl, [dx, dy, dz]);
                 }
                 lambda_max = lambda_max.max(lambda);
             }
@@ -1463,8 +1510,8 @@ pub struct IdealGasPlugin;
 impl Plugin for IdealGasPlugin {
     fn build(&self, app: &mut App) {
         let gas = IdealGas::air();
-        app.add_resource(gas); // concrete, for the viscous transport coefficients
-        app.add_resource(EosResource(Arc::new(gas))); // dyn, for flux / boundary
+        app.add_resource(gas); // concrete, kept for backward-compatible callers
+        app.add_resource(EosResource(Arc::new(gas))); // dyn, for flux / viscous / boundary
         // Default transport = air's Sutherland μ(T). A case that targets a chosen
         // Reynolds number overrides this with `Viscosity::Constant(μ)` after adding
         // the gas plugin (add_resource replaces by type).
@@ -1473,6 +1520,43 @@ impl Plugin for IdealGasPlugin {
         // `thermal_conductivity` hard-coded before this resource existed, so
         // adding it changes no pre-existing case. Override it after the gas
         // plugin (`add_resource` replaces by type) to run another gas.
+        app.add_resource(Prandtl::default());
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["eos"]
+    }
+}
+
+/// Adds a thermally perfect gas [`EosResource`] (temperature-dependent `c_p(T)`,
+/// `h(T)` from NASA-9 polynomials) alongside the default transport resources
+/// ([`Viscosity::Sutherland`] and [`Prandtl::AIR`]).
+///
+/// Drop-in replacement for [`IdealGasPlugin`] — provides the same `"eos"`
+/// capability, so `SolverPlugin`, `FluxPlugin`, `MusclPlugin`, `viscous_system`,
+/// `cfl_system`, `PositivityTripwirePlugin`, `IsothermalWall`, and IBM heat
+/// flux diagnostics all operate on the thermally perfect EOS automatically.
+pub struct ThermallyPerfectGasPlugin {
+    gas: ThermallyPerfectGas,
+}
+
+impl ThermallyPerfectGasPlugin {
+    /// Frozen-composition thermally perfect air (NASA/TP-2002-211556, p. 284).
+    pub fn air() -> Self {
+        Self {
+            gas: ThermallyPerfectGas::air(),
+        }
+    }
+
+    /// Custom thermally perfect gas from user-supplied NASA-9 intervals.
+    pub fn new(gas: ThermallyPerfectGas) -> Self {
+        Self { gas }
+    }
+}
+
+impl Plugin for ThermallyPerfectGasPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_resource(EosResource(Arc::new(self.gas.clone())));
+        app.add_resource(Viscosity::default());
         app.add_resource(Prandtl::default());
     }
     fn provides(&self) -> Vec<&str> {
@@ -1565,15 +1649,33 @@ impl<M: FvMesh> Plugin for FluxPlugin<M> {
 pub struct MusclPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     limiter: SlopeLimiter,
+    recon: ReconstructionConfig,
+    /// Register the generalised pass even for a default (legacy) config. Set
+    /// only by `reconstruct`'s own tests, whose whole subject is that the two
+    /// paths agree bitwise; a production caller has no reason to ask for the
+    /// generalisation of a scheme it can have verbatim.
+    force_general: bool,
     _marker: PhantomData<fn() -> M>,
 }
 
 impl<M: CartesianMesh> MusclPlugin<M> {
     pub fn rusanov() -> Self {
-        Self { flux: Arc::new(cfd_riemann::Rusanov), limiter: SlopeLimiter::default(), _marker: PhantomData }
+        Self {
+            flux: Arc::new(cfd_riemann::Rusanov),
+            limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
+            _marker: PhantomData,
+        }
     }
     pub fn hllc() -> Self {
-        Self { flux: Arc::new(cfd_riemann::Hllc), limiter: SlopeLimiter::default(), _marker: PhantomData }
+        Self {
+            flux: Arc::new(cfd_riemann::Hllc),
+            limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
+            _marker: PhantomData,
+        }
     }
     /// MUSCL reconstruction on top of AUSM+-up (Liou 2006). `m_co` is Liou's
     /// cut-off Mach number; see [`FluxPlugin::ausm_plus_up`].
@@ -1581,6 +1683,8 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         Self {
             flux: Arc::new(cfd_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
             limiter: SlopeLimiter::default(),
+            recon: ReconstructionConfig::default(),
+            force_general: false,
             _marker: PhantomData,
         }
     }
@@ -1591,15 +1695,47 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         self.limiter = limiter;
         self
     }
+    /// Select the reconstruction **variables** and the positivity slope clip.
+    ///
+    /// The default, [`ReconstructionConfig::default`], is conserved variables
+    /// with no clip — today's scheme — and selecting it registers the historical
+    /// [`compute_slopes_system`] / [`muscl_flux_system`] pair verbatim. Anything
+    /// else registers the generalised pass in [`reconstruct`]. See that module
+    /// for why the options exist and what each one does to the measured
+    /// expansion failure.
+    pub fn with_reconstruction(mut self, recon: ReconstructionConfig) -> Self {
+        self.recon = recon;
+        self
+    }
+    /// Test hook: take the generalised path even for a legacy config.
+    #[cfg(test)]
+    pub(crate) fn force_generalised_path(mut self) -> Self {
+        self.force_general = true;
+        self
+    }
 }
 
 impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(RiemannFluxResource(self.flux.clone()));
-        app.add_resource(MusclSlopes::default());
         app.add_resource(self.limiter);
-        app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
-        app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+        // The `CFD_RECONSTRUCTION` / `CFD_POSITIVITY_CLIP` escape hatch is read
+        // here and nowhere else, so that a benchmark this PR must not edit can
+        // still be re-run under an alternative reconstruction. Unset — which is
+        // how every committed script and result in this repo leaves it — this is
+        // the identity function.
+        let recon = self.recon.with_env_override();
+        if recon.is_legacy() && !self.force_general {
+            // Byte-for-byte the historical path: same systems, same resource, so
+            // the default is not a reimplementation of the old scheme but the old
+            // scheme. `reconstruct::conserved_mode_reproduces_the_legacy_rhs_bitwise`
+            // shows the generalised path agrees with it exactly anyway.
+            app.add_resource(MusclSlopes::default());
+            app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
+            app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+        } else {
+            app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: recon, _marker: PhantomData });
+        }
     }
     fn provides(&self) -> Vec<&str> {
         vec!["riemann_flux"]
@@ -1689,6 +1825,7 @@ impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
         // The inviscid flux system is registered by the flux plugin (`FluxPlugin`
         // or `FastFluxPlugin`); SolverPlugin only requires `riemann_flux`.
         if self.config.viscous {
+            app.add_resource(ViscousScratch::default());
             app.add_update_system(viscous_system::<M>, MeshScheduleSet::Flux);
         }
         app.add_update_system(update_system, MeshScheduleSet::Update);
@@ -1754,3 +1891,6 @@ mod tests;
 
 #[cfg(test)]
 mod viscous_tests;
+
+#[cfg(test)]
+mod axisym_viscous_tests;
