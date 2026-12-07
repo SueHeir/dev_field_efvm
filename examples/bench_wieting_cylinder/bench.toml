@@ -11,14 +11,14 @@ manifest_id = "wieting_cylinder_m647"
 table = "validations"
 label = '''[bench_wieting_cylinder](bench_wieting_cylinder/README.md)'''
 col2 = '''experimental (Wieting 1987, NASA TM-100484 Run 37/38 tables, M=6.47, T_w=294.44 K) + analytical (Rayleigh-Pitot, 2-D Fay-Riddell, Billig 1967)'''
-col3 = '''full (14 cases: Arm A isothermal and Arm B adiabatic control, both on Mac minis aarch64-macos)'''
+col3 = '''full (18 cases: Arm A isothermal uniform, Arm B adiabatic control, and Arm C wall-clustered stretched UniformMesh Re_cell = 100..3, all on Mac minis aarch64-macos)'''
 evidence = "json"
-result = '''{verdict} — Arm A (cold isothermal wall, decoupled inviscid ghost reflection + viscous isothermal face conduction): 3 PASS (G2 clean p/p0 RMS {p_rms:.4f} <= {p_rms.band}, G3 p0 {p0:.1f} Pa, vs RP {p0_rp:.4f} within {p0_rp.band}, vs TM {p0_tm:.4f} within {p0_tm.band}, G4 |p80-p40|/p80 {p_inc:.4f} <= {p_inc.band}), 3 FAIL (G1 stop=wall_cap at 13600 steps / ft=14.2 on Elizabeths-Mac-Mini, sym_p_max {sym_p:~.2e} <= {sym_p.band}; G5 q/q0 RMS {q_rms:.4f} vs {q_rms.band}; G6 q0 {q0:.1f} W/m^2, |q80-q40|/q80 {q_inc:.4f} vs {q_inc.band}), improved from 0/6 PASS pre-fix with {clamped} clamped ghosts at R/dx=80 (Blocker 1 resolved; G5/G6 confirm Blocker 2 UniformMesh IBM boundary-layer under-resolution). Arm B (adiabatic control): 4/4 PASS (p0 {adi_p0:.1f} Pa, clean p/p0 RMS {adi_prms:.4f}).'''
+result = '''{verdict} — Arm A (cold isothermal wall, uniform mesh): 3 PASS (G2 clean p/p0 RMS {p_rms:.4f} <= {p_rms.band}, G3 p0 {p0:.1f} Pa, vs RP {p0_rp:.4f} within {p0_rp.band}, vs TM {p0_tm:.4f} within {p0_tm.band}, G4 |p80-p40|/p80 {p_inc:.4f} <= {p_inc.band}), 3 FAIL (G1 stop=wall_cap at 13600 steps / ft=14.2 on Elizabeths-Mac-Mini, sym_p_max {sym_p:~.2e} <= {sym_p.band}; G5 q/q0 RMS {q_rms:.4f} vs {q_rms.band}; G6 q0 {q0:.1f} W/m^2, |q80-q40|/q80 {q_inc:.4f} vs {q_inc.band}), {clamped} clamped ghosts at R/dx=80. Arm B (adiabatic control): 4/4 PASS (p0 {adi_p0:.1f} Pa, clean p/p0 RMS {adi_prms:.4f}). Arm C (wall-clustered stretched UniformMesh x_edges/y_edges, Re_cell=100..3): 1/6 PASS at Re_cell={str_re3:.1f} (G2 clean p/p0 RMS {str_prms:.4f} <= {str_prms.band}, sym_p_max {str_symp:~.2e}, {str_clamped} clamped ghosts; G1/G3/G4/G6 FAIL due to explicit diffusive-CFL wall_cap at ft=0.44 / 100k steps with q0 {str_q0:.1f} W/m^2, while Re_cell=100 reaches ft=13.0 with q0 {str_q0_re100:.1f} W/m^2 [+5.2% vs FR]; G5 q/q0 RMS {str_qrms:.4f} vs {str_qrms.band} due to rectilinear x-cluster anisotropy on the curved shoulder).'''
 
 [row.verdict]
 kind = "declared"
-text = "**FAIL recorded (Arm A 3/6 PASS; Arm B 4/4 PASS)**"
-reason = """Blocker 1 (77x cold-wall ghost-density defect) is resolved (0 clamped ghosts across all 7 Arm A cases, clean steady convergence on r10/r20/r40 and rusanov_r40, and G2/G3/G4 PASS on r80), but Arm A still records honest FAILs on G5/G6 (Blocker 2: UniformMesh IBM under-resolves delta_stag=0.178 mm at Re_D=1e5) and G1 (iso_ausm_fo_r80 hit 2400 s wall cap at 13,600 steps / ft=14.2 with ptp_p=5.67e-3). No pass bands were relaxed."""
+text = "**FAIL recorded (Arm A 3/6 PASS; Arm B 4/4 PASS; Arm C stretched 1/6 PASS)**"
+reason = """Blocker 1 is resolved (0 clamped ghosts across Arm A and Arm C). Arm C proves wall-clustered stretched UniformMesh (x_edges/y_edges) runs stably across cfd_ibm + cfd_solver down to Klopfer & Yee Re_cell = 3.00 (AR_stag = 162.3, 0/206 clamped ghosts, G2 PASS) and breaks stagnation q0 out of the uniform 1/dx regime (512.0 kW/m^2 at Re_cell=100, +5.2% vs Fay-Riddell), but still records honest FAILs on G1/G3/G4/G6 at Re_cell=3 due to explicit diffusive-CFL stiffness (dt ~ 2e-10 s, ft=0.44 at 2400 s wall cap) and on G5 due to rectilinear x-cluster anisotropy around the curved cylinder shoulder. No pass bands were relaxed."""
 
 [row.value.p_rms]
 file = "out/summary.json"
@@ -86,3 +86,40 @@ gated = false
 file = "out/summary.json"
 path = "records.adi_ausm_fo_r80.p_norm_rms_clean"
 gated = false
+
+[row.value.str_re3]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re3.re_cell"
+gated = false
+
+[row.value.str_prms]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re3.p_norm_rms_clean"
+band_py = "sweep.py:BANDS.G2_p_norm_rms_clean"
+cmp = "le"
+
+[row.value.str_symp]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re3.sym_p_max"
+gated = false
+
+[row.value.str_clamped]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re3.ghost_clamped_count"
+gated = false
+
+[row.value.str_q0]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re3.q0_wm2"
+gated = false
+
+[row.value.str_q0_re100]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re100.q0_wm2"
+gated = false
+
+[row.value.str_qrms]
+file = "out/summary.json"
+path = "records.str_ausm_fo_re3.q_norm_rms"
+band_py = "sweep.py:BANDS.G5_q_norm_rms"
+cmp = "le"
