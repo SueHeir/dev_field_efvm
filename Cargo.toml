@@ -167,6 +167,7 @@ cfd_erosion.workspace = true
 cfd_verify.workspace = true
 cfd_noneq.workspace = true
 toml = "0.8"
+serde_json = "1"
 
 [[bin]]
 name = "bench_billig_standoff"
@@ -468,3 +469,10 @@ path = "examples/bench_equilibrium_air/main.rs"
 [[bin]]
 name = "bench_noneq_5sp_0d_bath"
 path = "examples/bench_noneq_5sp_0d_bath/main.rs"
+# Sonic underexpanded free jet, Mach-disk standoff against the Crist (1966) /
+# Ashkenas & Sherman (1966) square-root pressure-ratio correlation. The AMR arm
+# needs p4est, the uniform arm does not, so the binary carries no
+# `required-features` and the mesh is chosen at runtime by `--mesh`.
+[[bin]]
+name = "underexpanded_jet"
+path = "examples/bench_underexpanded_jet/main.rs"

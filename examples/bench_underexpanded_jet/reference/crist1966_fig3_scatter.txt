@@ -1,0 +1,10 @@
+decade length          : 344.2 px
+markers measured       : 10  (widths [np.int64(11), np.int64(13), np.int64(23), np.int64(24), np.int64(27), np.int64(29), np.int64(32), np.int64(34), np.int64(38), np.int64(38)])
+marker width (median)  : 28.0 px = 0.0813 decades
+  q1    :  23.2 px -> 0.0675 decades -> +/- 8.09 % in x_M/D_j
+  median:  28.0 px -> 0.0813 decades -> +/- 9.82 % in x_M/D_j
+  q3    :  33.5 px -> 0.0973 decades -> +/- 11.86 % in x_M/D_j
+
+Conclusion: Crist's own accuracy statement corresponds to about
++/- 10 % in x_M/D_j. That is the widening applied to the band in
+../sweep.py.
