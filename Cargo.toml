@@ -27,6 +27,7 @@ members = [
     "crates/cfd_steady",
     "crates/cfd_surface",
     "crates/cfd_erosion",
+    "crates/cfd_noneq",
 ]
 
 [workspace.package]
@@ -96,6 +97,7 @@ cfd_steady = { path = "crates/cfd_steady" }
 cfd_surface = { path = "crates/cfd_surface" }
 cfd_erosion = { path = "crates/cfd_erosion" }
 cfd_verify = { path = "crates/cfd_verify" }
+cfd_noneq = { path = "crates/cfd_noneq" }
 # (cfd_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
@@ -163,6 +165,7 @@ cfd_steady.workspace = true
 cfd_surface.workspace = true
 cfd_erosion.workspace = true
 cfd_verify.workspace = true
+cfd_noneq.workspace = true
 toml = "0.8"
 
 [[bin]]
@@ -458,3 +461,10 @@ path = "examples/bench_radiative_eq_wall/main.rs"
 [[bin]]
 name = "bench_equilibrium_air"
 path = "examples/bench_equilibrium_air/main.rs"
+# bench_noneq_5sp_0d_bath: 5-species air (N2, O2, NO, N, O) two-temperature
+# (T, Tv) thermochemical nonequilibrium 0-D heat-bath validation (N01 Landau-
+# Teller vibrational relaxation + N02 5-species reacting air at 4000/6000/10000 K
+# with independent Gibbs equilibrium and Law of Mass Action verification).
+[[bin]]
+name = "bench_noneq_5sp_0d_bath"
+path = "examples/bench_noneq_5sp_0d_bath/main.rs"

@@ -143,6 +143,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfd_noneq"
+version = "0.1.0"
+dependencies = [
+ "cfd_eos",
+ "field_core",
+ "grass_app",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
 name = "cfd_output"
 version = "0.1.0"
 dependencies = [
@@ -269,6 +280,7 @@ dependencies = [
  "cfd_eos",
  "cfd_erosion",
  "cfd_ibm",
+ "cfd_noneq",
  "cfd_output",
  "cfd_riemann",
  "cfd_solver",

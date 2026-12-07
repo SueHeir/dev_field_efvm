@@ -1,0 +1,117 @@
+{
+  "benchmark": "bench_noneq_5sp_0d_bath",
+  "overall": "PASS",
+  "n_pass": 18,
+  "n_fail": 0,
+  "n_total": 18,
+  "gates": [
+    {
+      "id": "G01_n01_iso_n2_err_n256",
+      "verdict": "PASS",
+      "measured": "ev=7.732e-07, tv=5.432e-07",
+      "band": "<= 1.0e-05"
+    },
+    {
+      "id": "G02_n01_iso_o2_err_n256",
+      "verdict": "PASS",
+      "measured": "ev=7.729e-07, tv=6.054e-07",
+      "band": "<= 1.0e-05"
+    },
+    {
+      "id": "G03_n01_iso_n2_order_ros2",
+      "verdict": "PASS",
+      "measured": "p_ev=2.002, p_tv=2.002",
+      "band": ">= 1.90"
+    },
+    {
+      "id": "G04_n01_iso_o2_order_ros2",
+      "verdict": "PASS",
+      "measured": "p_ev=2.002, p_tv=2.002",
+      "band": ">= 1.90"
+    },
+    {
+      "id": "G05_n01_iso_n2_order_pie",
+      "verdict": "PASS",
+      "measured": "p_ev=0.996, p_tv=0.996",
+      "band": "[0.90, 1.15]"
+    },
+    {
+      "id": "G06_n01_iso_n2_order_sdirk2",
+      "verdict": "PASS",
+      "measured": "p_ev=2.002, p_tv=2.002",
+      "band": ">= 1.90"
+    },
+    {
+      "id": "G07_n01_adiab_energy_consv",
+      "verdict": "PASS",
+      "measured": "max_drift=7.541e-15",
+      "band": "<= 1.0e-13"
+    },
+    {
+      "id": "G08_n01_adiab_eq_temp",
+      "verdict": "PASS",
+      "measured": "max_rel_err=6.433e-15",
+      "band": "<= 1.0e-06"
+    },
+    {
+      "id": "G09_n01_adiab_dt_order",
+      "verdict": "PASS",
+      "measured": "min_order=2.010",
+      "band": ">= 1.85"
+    },
+    {
+      "id": "G10_n02_mass_consv",
+      "verdict": "PASS",
+      "measured": "max_drift=2.684e-14",
+      "band": "<= 1.0e-13"
+    },
+    {
+      "id": "G11_n02_elem_consv",
+      "verdict": "PASS",
+      "measured": "max_drift=4.152e-14",
+      "band": "<= 1.0e-13"
+    },
+    {
+      "id": "G12_n02_energy_consv",
+      "verdict": "PASS",
+      "measured": "max_drift=3.484e-14",
+      "band": "<= 1.0e-12"
+    },
+    {
+      "id": "G13_n02_positivity",
+      "verdict": "PASS",
+      "measured": "min_all=0.000e+00, min_final=2.505e-07",
+      "band": "min_all >= 0 and min_final > 0"
+    },
+    {
+      "id": "G14_n02_thermal_eq",
+      "verdict": "PASS",
+      "measured": "max_|T-Tv|/T=2.155e-14",
+      "band": "<= 1.0e-06"
+    },
+    {
+      "id": "G15_n02_gibbs_eq",
+      "verdict": "PASS",
+      "measured": "max_dT/T=1.966e-14, max_dY=4.802e-15",
+      "band": "dT/T <= 1.0e-05, dY <= 1.0e-05"
+    },
+    {
+      "id": "G16_n02_lma_residual",
+      "verdict": "PASS",
+      "measured": "max_|Q/Kc-1|=4.452e-13",
+      "band": "<= 1.0e-05"
+    },
+    {
+      "id": "G17_n02_dt_convergence",
+      "verdict": "PASS",
+      "measured": "min_order=2.027 (4k:2.03, 6k:2.05, 10k:2.03)",
+      "band": ">= 1.80"
+    },
+    {
+      "id": "G18_n02_sdirk2_and_soa_crosscheck",
+      "verdict": "PASS",
+      "measured": "sdirk2_dT=1.078e-15, sdirk2_dY=0.000e+00, soa_err=0.000e+00",
+      "band": "sdirk2 <= 1.0e-06, soa <= 1.0e-13"
+    }
+  ]
+}
