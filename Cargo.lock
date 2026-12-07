@@ -87,6 +87,9 @@ dependencies = [
 name = "cfd_diag"
 version = "0.1.0"
 dependencies = [
+ "cfd_boundary",
+ "cfd_eos",
+ "cfd_solver",
  "cfd_state",
  "field_core",
 ]
