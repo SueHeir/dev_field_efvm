@@ -376,3 +376,11 @@ path = "examples/bench_wall_heatflux/main.rs"
 [[bin]]
 name = "bench_wieting_cylinder"
 path = "examples/bench_wieting_cylinder/main.rs"
+
+# bench_axisym_viscous_mms: 4-level manufactured-solution (MMS) ladder + exact
+# cylindrical Couette/Poiseuille, radial-conduction, and r = 0 axis-regularity
+# verification for cfd_solver's 2-D axisymmetric (r, z) viscous/conductive
+# operator with Sutherland mu(T), k(T), and hoop-stress source terms.
+[[bin]]
+name = "bench_axisym_viscous_mms"
+path = "examples/bench_axisym_viscous_mms/main.rs"

@@ -1,0 +1,386 @@
+{
+  "host": "Elizabeths-Mac-Mini",
+  "arch": "aarch64",
+  "os": "macos",
+  "levels": [16, 32, 64, 128],
+  "elapsed_secs": 0.062613,
+  "bands": {
+    "order_fit_lo": 1.7500,
+    "order_fit_hi": 2.2500,
+    "order_pair_lo": 1.8000,
+    "order_pair_hi": 2.2000,
+    "self_check_tol": 1.00e-7,
+    "exact_rel_tol": 1.00e-11,
+    "min_stretch_ratio": 3.5000
+  },
+  "self_check_worst_rel": 1.632230345218e-10,
+  "self_check_pass": true,
+  "bitwise_rhs_cells_checked": 65280,
+  "bitwise_rhs_pass": true,
+  "allocation_free_pass": true,
+  "min_stretch_ratio": 5.434805,
+  "stretch_pass": true,
+  "order_gates": [
+    {
+      "case": "mms-annulus-uniform-sutherland",
+      "quantity": "div_tau_r",
+      "fitted_order": 1.98659544,
+      "finest_pair_order": 1.99552303,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 4.467001906004e-6, "l2_rel": 1.996951264772e-3, "linf_abs": 1.249191126236e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 1.137434259572e-6, "l2_rel": 4.967608709925e-4, "linf_abs": 3.303028310114e-6},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 2.863952778424e-7, "l2_rel": 1.236508647434e-4, "linf_abs": 8.420546816976e-7},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 7.182134976620e-8, "l2_rel": 3.083160962606e-5, "linf_abs": 2.120516577799e-7}
+      ]
+    },
+    {
+      "case": "mms-annulus-uniform-sutherland",
+      "quantity": "div_tau_z",
+      "fitted_order": 1.98196545,
+      "finest_pair_order": 1.99312837,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 3.404530555083e-6, "l2_rel": 2.717978090954e-3, "linf_abs": 8.987076314051e-6},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 8.712944246353e-7, "l2_rel": 6.750680851177e-4, "linf_abs": 2.465863391849e-6},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 2.200392229772e-7, "l2_rel": 1.683476055463e-4, "linf_abs": 6.452189515319e-7},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 5.527244505774e-8, "l2_rel": 4.204400989477e-5, "linf_abs": 1.651300367504e-7}
+      ]
+    },
+    {
+      "case": "mms-annulus-uniform-sutherland",
+      "quantity": "div_tau_theta",
+      "fitted_order": 1.97988443,
+      "finest_pair_order": 1.99231353,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 8.460748884649e-7, "l2_rel": 2.026049787651e-3, "linf_abs": 2.413007224241e-6},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 2.170948348019e-7, "l2_rel": 5.012723776467e-4, "linf_abs": 6.658300860192e-7},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 5.489301384914e-8, "l2_rel": 1.247253519270e-4, "linf_abs": 1.732335298144e-7},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 1.379656406473e-8, "l2_rel": 3.111118400390e-5, "linf_abs": 4.408415725911e-8}
+      ]
+    },
+    {
+      "case": "mms-annulus-uniform-sutherland",
+      "quantity": "work",
+      "fitted_order": 1.99712784,
+      "finest_pair_order": 2.00056789,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.795739197622e-4, "l2_rel": 4.565968516623e-3, "linf_abs": 5.594711985735e-4},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 4.517884065848e-5, "l2_rel": 1.112477659119e-3, "linf_abs": 1.452954930267e-4},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 1.130058602594e-5, "l2_rel": 2.747463701571e-4, "linf_abs": 3.689270446261e-5},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 2.824034656843e-6, "l2_rel": 6.827551502270e-5, "linf_abs": 9.283694626189e-6}
+      ]
+    },
+    {
+      "case": "mms-annulus-uniform-sutherland",
+      "quantity": "conduction",
+      "fitted_order": 1.98538471,
+      "finest_pair_order": 1.99411029,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.208073911242e-1, "l2_rel": 2.190798012786e-3, "linf_abs": 2.805927576842e-1},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 3.076205317543e-2, "l2_rel": 5.399697241015e-4, "linf_abs": 7.827523945248e-2},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 7.756009727430e-3, "l2_rel": 1.342516755045e-4, "linf_abs": 2.041494428124e-2},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 1.946934462757e-3, "l2_rel": 3.348271996607e-5, "linf_abs": 5.199605172237e-3}
+      ]
+    },
+    {
+      "case": "mms-annulus-uniform-sutherland",
+      "quantity": "energy",
+      "fitted_order": 1.98544397,
+      "finest_pair_order": 1.99413539,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.209086365448e-1, "l2_rel": 2.191835132056e-3, "linf_abs": 2.806762656005e-1},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 3.078560314381e-2, "l2_rel": 5.401944145101e-4, "linf_abs": 7.830522284266e-2},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 7.761673299666e-3, "l2_rel": 1.343038041035e-4, "linf_abs": 2.042338454621e-2},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 1.948322259109e-3, "l2_rel": 3.349526286553e-5, "linf_abs": 5.201705466106e-3}
+      ]
+    },
+    {
+      "case": "mms-annulus-stretched-sutherland",
+      "quantity": "div_tau_r",
+      "fitted_order": 1.89336928,
+      "finest_pair_order": 1.95568722,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.294684588188e-5, "l2_rel": 6.513593930504e-3, "linf_abs": 4.092880326358e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 3.692467753256e-6, "l2_rel": 1.715399798753e-3, "linf_abs": 1.424328671563e-5},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 9.830829909778e-7, "l2_rel": 4.382256046278e-4, "linf_abs": 4.073026070950e-6},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 2.534367949969e-7, "l2_rel": 1.105841022532e-4, "linf_abs": 1.084405000414e-6}
+      ]
+    },
+    {
+      "case": "mms-annulus-stretched-sutherland",
+      "quantity": "div_tau_z",
+      "fitted_order": 1.92940353,
+      "finest_pair_order": 1.96887591,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.889990378183e-5, "l2_rel": 1.543493326882e-2, "linf_abs": 4.122401074082e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 5.142235293436e-6, "l2_rel": 4.043831388020e-3, "linf_abs": 1.564820295147e-5},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 1.341621066546e-6, "l2_rel": 1.034817904289e-3, "linf_abs": 4.757478772319e-6},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 3.427197740246e-7, "l2_rel": 2.617958476407e-4, "linf_abs": 1.311568524990e-6}
+      ]
+    },
+    {
+      "case": "mms-annulus-stretched-sutherland",
+      "quantity": "div_tau_theta",
+      "fitted_order": 1.91907487,
+      "finest_pair_order": 1.97336786,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 3.785623102642e-6, "l2_rel": 9.020360862934e-3, "linf_abs": 1.415887379974e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 1.057452489980e-6, "l2_rel": 2.427903530999e-3, "linf_abs": 4.095775143779e-6},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 2.760277111406e-7, "l2_rel": 6.249202560205e-4, "linf_abs": 1.053096887438e-6},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 7.029262574163e-8, "l2_rel": 1.581935674668e-4, "linf_abs": 2.636064736189e-7}
+      ]
+    },
+    {
+      "case": "mms-annulus-stretched-sutherland",
+      "quantity": "work",
+      "fitted_order": 1.89809371,
+      "finest_pair_order": 1.95689944,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 4.864355281255e-4, "l2_rel": 1.341082542996e-2, "linf_abs": 1.466471790310e-3},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 1.377843070988e-4, "l2_rel": 3.530094388258e-3, "linf_abs": 5.708310029542e-4},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 3.659528442519e-5, "l2_rel": 9.072593956714e-4, "linf_abs": 1.722018652173e-4},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 9.426266138703e-6, "l2_rel": 2.301079495916e-4, "linf_abs": 4.716841824265e-5}
+      ]
+    },
+    {
+      "case": "mms-annulus-stretched-sutherland",
+      "quantity": "conduction",
+      "fitted_order": 1.97309415,
+      "finest_pair_order": 1.99459831,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 6.888405505070e-1, "l2_rel": 1.165770547776e-2, "linf_abs": 1.406650178518e0},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 1.796946767064e-1, "l2_rel": 3.048593977385e-3, "linf_abs": 4.174781965216e-1},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 4.546183571825e-2, "l2_rel": 7.738120742536e-4, "linf_abs": 1.141187836652e-1},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 1.140809282496e-2, "l2_rel": 1.945669022882e-4, "linf_abs": 2.960436052334e-2}
+      ]
+    },
+    {
+      "case": "mms-annulus-stretched-sutherland",
+      "quantity": "energy",
+      "fitted_order": 1.97307071,
+      "finest_pair_order": 1.99459092,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 6.891482846049e-1, "l2_rel": 1.165925019538e-2, "linf_abs": 1.407406910287e0},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 1.797807434700e-1, "l2_rel": 3.049054243019e-3, "linf_abs": 4.175836213122e-1},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 4.548418371448e-2, "l2_rel": 7.739353752013e-4, "linf_abs": 1.141546705949e-1},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 1.141375925284e-2, "l2_rel": 1.945986355708e-4, "linf_abs": 2.961342587624e-2}
+      ]
+    },
+    {
+      "case": "mms-axis-regular-sutherland",
+      "quantity": "div_tau_r",
+      "fitted_order": 1.94824763,
+      "finest_pair_order": 1.95169690,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 2.943406355502e-6, "l2_rel": 4.693470052048e-3, "linf_abs": 2.597969090212e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 7.653746036137e-7, "l2_rel": 1.218797804891e-3, "linf_abs": 1.308168018639e-5},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 1.981724224450e-7, "l2_rel": 3.158244747964e-4, "linf_abs": 6.553037725138e-6},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 5.122994742918e-8, "l2_rel": 8.170228332783e-5, "linf_abs": 3.278074821432e-6}
+      ]
+    },
+    {
+      "case": "mms-axis-regular-sutherland",
+      "quantity": "div_tau_z",
+      "fitted_order": 2.04141489,
+      "finest_pair_order": 2.01800478,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 4.991441510979e-6, "l2_rel": 4.689101788652e-3, "linf_abs": 1.645905169812e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 1.187083439713e-6, "l2_rel": 1.153511832699e-3, "linf_abs": 4.137847428386e-6},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 2.894556223361e-7, "l2_rel": 2.856036303701e-4, "linf_abs": 1.035997037361e-6},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 7.146641891024e-8, "l2_rel": 7.102974866829e-5, "linf_abs": 2.590844600690e-7}
+      ]
+    },
+    {
+      "case": "mms-axis-regular-sutherland",
+      "quantity": "div_tau_theta",
+      "fitted_order": 1.92761301,
+      "finest_pair_order": 1.92062117,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.849609417205e-6, "l2_rel": 4.230072875256e-3, "linf_abs": 2.549537369068e-5},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 4.822206233855e-7, "l2_rel": 1.162134357151e-3, "linf_abs": 1.288573823939e-5},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 1.270783480870e-7, "l2_rel": 3.145240941679e-4, "linf_abs": 6.459788557507e-6},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 3.356657106806e-8, "l2_rel": 8.419964891877e-5, "linf_abs": 3.231900485667e-6}
+      ]
+    },
+    {
+      "case": "mms-axis-regular-sutherland",
+      "quantity": "work",
+      "fitted_order": 2.04740437,
+      "finest_pair_order": 2.02062749,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 9.879740612983e-5, "l2_rel": 5.687485533825e-3, "linf_abs": 4.085110322874e-4},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 2.332831544383e-5, "l2_rel": 1.407326221970e-3, "linf_abs": 1.028187006229e-4},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 5.667699203518e-6, "l2_rel": 3.494397810926e-4, "linf_abs": 2.577309713010e-5},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 1.396809913833e-6, "l2_rel": 8.702620268477e-5, "linf_abs": 6.447385795534e-6}
+      ]
+    },
+    {
+      "case": "mms-axis-regular-sutherland",
+      "quantity": "conduction",
+      "fitted_order": 2.03609731,
+      "finest_pair_order": 2.01552304,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.662815235523e-1, "l2_rel": 3.131704058790e-3, "linf_abs": 5.312705337753e-1},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 3.978918134735e-2, "l2_rel": 7.759577477196e-4, "linf_abs": 1.333725317510e-1},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 9.734373535850e-3, "l2_rel": 1.929140318970e-4, "linf_abs": 3.337122231798e-2},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 2.407548885486e-3, "l2_rel": 4.808161301663e-5, "linf_abs": 8.345372326659e-3}
+      ]
+    },
+    {
+      "case": "mms-axis-regular-sutherland",
+      "quantity": "energy",
+      "fitted_order": 2.03610526,
+      "finest_pair_order": 2.01552669,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 6.250000000000e-2, "l2_abs": 1.663749071955e-1, "l2_rel": 3.132502199562e-3, "linf_abs": 5.316501305776e-1},
+        {"n": 32, "h": 3.125000000000e-2, "l2_abs": 3.981115728303e-2, "l2_rel": 7.761524974667e-4, "linf_abs": 1.334663459614e-1},
+        {"n": 64, "h": 1.562500000000e-2, "l2_abs": 9.739702017930e-3, "l2_rel": 1.929619912377e-4, "linf_abs": 3.339495471909e-2},
+        {"n": 128, "h": 7.812500000000e-3, "l2_abs": 2.408860668561e-3, "l2_rel": 4.809350401812e-5, "linf_abs": 8.351279429661e-3}
+      ]
+    },
+    {
+      "case": "hagen-poiseuille",
+      "quantity": "work",
+      "fitted_order": 2.00000000,
+      "finest_pair_order": 2.00000000,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 3.125000000000e-2, "l2_abs": 1.171875000000e0, "l2_rel": 5.094237702636e-3, "linf_abs": 1.171875000000e0},
+        {"n": 32, "h": 1.562500000000e-2, "l2_abs": 2.929687500000e-1, "l2_rel": 1.269831515343e-3, "linf_abs": 2.929687500000e-1},
+        {"n": 64, "h": 7.812500000000e-3, "l2_abs": 7.324218750000e-2, "l2_rel": 3.172254155377e-4, "linf_abs": 7.324218750006e-2},
+        {"n": 128, "h": 3.906250000000e-3, "l2_abs": 1.831054687500e-2, "l2_rel": 7.929183323334e-5, "linf_abs": 1.831054687506e-2}
+      ]
+    },
+    {
+      "case": "cylindrical-couette-axial",
+      "quantity": "div_tau_z",
+      "fitted_order": 1.99810677,
+      "finest_pair_order": 1.99970976,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 5.000000000000e-2, "l2_abs": 1.880907426200e-2, "l2_rel": 4.815123011072e-4, "linf_abs": 7.346905965407e-2},
+        {"n": 32, "h": 2.500000000000e-2, "l2_abs": 4.716904889732e-3, "l2_rel": 1.207527651771e-4, "linf_abs": 2.052799719917e-2},
+        {"n": 64, "h": 1.250000000000e-2, "l2_abs": 1.180168799196e-3, "l2_rel": 3.021232125943e-5, "linf_abs": 5.443270334196e-3},
+        {"n": 128, "h": 6.250000000000e-3, "l2_abs": 2.951015625250e-4, "l2_rel": 7.554600000639e-6, "linf_abs": 1.402713388775e-3}
+      ]
+    },
+    {
+      "case": "cylindrical-couette-axial",
+      "quantity": "energy",
+      "fitted_order": 1.99810677,
+      "finest_pair_order": 1.99970975,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 5.000000000000e-2, "l2_abs": 1.577145579156e2, "l2_rel": 4.822311886364e-4, "linf_abs": 6.160399019526e2},
+        {"n": 32, "h": 2.500000000000e-2, "l2_abs": 3.955136542608e1, "l2_rel": 1.209330464714e-4, "linf_abs": 1.721277697929e2},
+        {"n": 64, "h": 1.250000000000e-2, "l2_abs": 9.895744884864e0, "l2_rel": 3.025742760428e-5, "linf_abs": 4.564195775212e1},
+        {"n": 128, "h": 6.250000000000e-3, "l2_abs": 2.474434001066e0, "l2_rel": 7.565878922703e-6, "linf_abs": 1.176178829615e1}
+      ]
+    },
+    {
+      "case": "cylindrical-couette-taylor",
+      "quantity": "div_tau_theta",
+      "fitted_order": 1.99521288,
+      "finest_pair_order": 1.99926236,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 5.000000000000e-2, "l2_abs": 1.921587988014e-2, "l2_rel": 1.366462569254e-3, "linf_abs": 8.227366707015e-2},
+        {"n": 32, "h": 2.500000000000e-2, "l2_abs": 4.841808688120e-3, "l2_rel": 3.443063955997e-4, "linf_abs": 2.363583275326e-2},
+        {"n": 64, "h": 1.250000000000e-2, "l2_abs": 1.212909107454e-3, "l2_rel": 8.625131430785e-5, "linf_abs": 6.360291656037e-3},
+        {"n": 128, "h": 6.250000000000e-3, "l2_abs": 3.033823535961e-4, "l2_rel": 2.157385625572e-5, "linf_abs": 1.651498922076e-3}
+      ]
+    },
+    {
+      "case": "radial-conduction-const-k",
+      "quantity": "conduction",
+      "fitted_order": 1.99810677,
+      "finest_pair_order": 1.99970976,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 5.000000000000e-2, "l2_abs": 6.299177779410e2, "l2_rel": 4.815123011066e-4, "linf_abs": 2.460486154712e3},
+        {"n": 32, "h": 2.500000000000e-2, "l2_abs": 1.579696164448e2, "l2_rel": 1.207527651750e-4, "linf_abs": 6.874846789591e2},
+        {"n": 64, "h": 1.250000000000e-2, "l2_abs": 3.952397111189e1, "l2_rel": 3.021232126701e-5, "linf_abs": 1.822956683716e2},
+        {"n": 128, "h": 6.250000000000e-3, "l2_abs": 9.882980843434e0, "l2_rel": 7.554600003939e-6, "linf_abs": 4.697701132806e1}
+      ]
+    },
+    {
+      "case": "radial-conduction-const-k",
+      "quantity": "heat_rate_Qprime",
+      "fitted_order": 2.00026559,
+      "finest_pair_order": 2.00003962,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 5.000000000000e-2, "l2_abs": 3.899107764878e2, "l2_rel": 3.257117013426e-4, "linf_abs": 3.899107764878e2},
+        {"n": 32, "h": 2.500000000000e-2, "l2_abs": 9.743484500726e1, "l2_rel": 8.139213135689e-5, "linf_abs": 9.743484500726e1},
+        {"n": 64, "h": 1.250000000000e-2, "l2_abs": 2.435603496246e1, "l2_rel": 2.034579720274e-5, "linf_abs": 2.435603496246e1},
+        {"n": 128, "h": 6.250000000000e-3, "l2_abs": 6.088841511868e0, "l2_rel": 5.086309606264e-6, "linf_abs": 6.088841511868e0}
+      ]
+    },
+    {
+      "case": "radial-conduction-sutherland",
+      "quantity": "conduction",
+      "fitted_order": 1.99080152,
+      "finest_pair_order": 1.99576516,
+      "monotone": true,
+      "pass": true,
+      "levels": [
+        {"n": 16, "h": 5.000000000000e-2, "l2_abs": 6.078865786499e-1, "l2_rel": 3.763813148270e-3, "linf_abs": 3.285466468977e0},
+        {"n": 32, "h": 2.500000000000e-2, "l2_abs": 1.529719847069e-1, "l2_rel": 9.471470296902e-4, "linf_abs": 1.108718265669e0},
+        {"n": 64, "h": 1.250000000000e-2, "l2_abs": 3.858169852780e-2, "l2_rel": 2.388838794962e-4, "linf_abs": 3.429665733641e-1},
+        {"n": 128, "h": 6.250000000000e-3, "l2_abs": 9.673779064541e-3, "l2_rel": 5.989653023340e-5, "linf_abs": 9.730824072029e-2}
+      ]
+    }
+  ],
+  "exact_checks": [
+    {"name": "hagen-poiseuille-exact-momentum", "description": "Worst relative error of R_{rho u_z} vs -4 mu U_max / R^2 across all 4 levels including r_m = dr/2", "value": 1.776356839400e-16, "threshold": 1.000000000000e-11, "pass": true},
+    {"name": "axis-regularity-linear-strain-hoop-cancel", "description": "Max |R_{rho u_r}| for u_r=ar, u_z=bz on r in [0,1] including r_m=dr/2", "value": 1.504352198367e-13, "threshold": 1.000000000000e-11, "pass": true},
+    {"name": "axis-regularity-linear-strain-dissipation", "description": "Max relative error of Phi vs (4/3) mu (a-b)^2 on r in [0,1] including r_m=dr/2", "value": 4.396022185256e-14, "threshold": 1.000000000000e-11, "pass": true},
+    {"name": "axis-regularity-solid-body-rotation", "description": "Max |RHS| for solid-body rotation u_theta=Omega*r on r in [0,1]", "value": 7.835707391577e-13, "threshold": 1.000000000000e-11, "pass": true},
+    {"name": "axis-regularity-mms-adjacent-cell-bounded", "description": "Finest-level max relative error at axis-adjacent cell r_m = dr/2 (must be finite, monotone decreasing, and < 0.05)", "value": 9.014445818943e-5, "threshold": 5.000000000000e-2, "pass": true}
+  ],
+  "negative_control": {"name": "neg-no-hoop", "case": "mms-annulus-uniform-sutherland", "quantity": "div_tau_r", "fitted_order": -0.02726107, "finest_rel_err": 5.705554092987e-1, "detected_failure": true},
+  "gates_passed": 35,
+  "gates_total": 35,
+  "pass": true
+}
