@@ -1,0 +1,113 @@
+{
+  "bands": {
+    "mms_order_k_min": 1.9,
+    "mms_order_omega_min": 1.9,
+    "fp_L1_cf097_rel_max": 0.12,
+    "fp_L2_cf097_rel_max": 0.08,
+    "fp_L3_cf097_rel_max": 0.05,
+    "fp_L3_cd_rel_max": 0.06,
+    "fp_L3_cf_profile_l2_max": 0.06,
+    "fp_variant_diff_max": 0.05,
+    "wf_on_cf097_rel_max": 0.12,
+    "wf_on_yplus_min": 20.0,
+    "wf_on_yplus_max": 100.0,
+    "ml_c_omega_min": 0.13,
+    "ml_c_omega_max": 0.21,
+    "ml_selfsim_l2_max": 0.05
+  },
+  "gates": [
+    {
+      "gate": "mms_order_k",
+      "value": "1.9986",
+      "band": ">= 1.9",
+      "status": "PASS"
+    },
+    {
+      "gate": "mms_order_omega",
+      "value": "1.9986",
+      "band": ">= 1.9",
+      "status": "PASS"
+    },
+    {
+      "gate": "mms_positivity",
+      "value": "True",
+      "band": "True",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_L1_cf097",
+      "value": "2.451311e-03 (err 8.90%)",
+      "band": "<= 12.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_L2_cf097",
+      "value": "2.612324e-03 (err 2.91%)",
+      "band": "<= 8.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_L3_cf097",
+      "value": "2.672854e-03 (err 0.66%)",
+      "band": "<= 5.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_L3_cd",
+      "value": "2.831202e-03 (err 0.62%)",
+      "band": "<= 6.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_L3_cf_profile_l2",
+      "value": "0.81%",
+      "band": "<= 6.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_grid_refinement",
+      "value": "L1=8.90% -> L3=0.66%",
+      "band": "L3 < L1 or both < 5%",
+      "status": "PASS"
+    },
+    {
+      "gate": "flatplate_L2_sst2003m_vs_vm",
+      "value": "0.45%",
+      "band": "<= 5.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "wf_on_cf097",
+      "value": "2.651231e-03 (err 1.47%)",
+      "band": "<= 12.0%",
+      "status": "PASS"
+    },
+    {
+      "gate": "wf_on_yplus_log_layer",
+      "value": "36.25",
+      "band": "[20.0, 100.0]",
+      "status": "PASS"
+    },
+    {
+      "gate": "wf_beats_coarse_integrate_control",
+      "value": "wf_on=1.47% vs wf_off=32.78%",
+      "band": "wf_on < wf_off",
+      "status": "PASS"
+    },
+    {
+      "gate": "mixing_layer_L3_c_omega",
+      "value": "0.1568",
+      "band": "[0.13, 0.21]",
+      "status": "PASS"
+    },
+    {
+      "gate": "mixing_layer_L3_selfsim_collapse",
+      "value": "0.0033",
+      "band": "<= 0.05",
+      "status": "PASS"
+    }
+  ],
+  "pass": 15,
+  "fail": 0,
+  "withheld": 0
+}

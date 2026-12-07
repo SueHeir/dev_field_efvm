@@ -149,10 +149,11 @@ impl SstConstants {
 pub fn strain_and_vorticity(grad_u: &[[f64; 3]; 3]) -> (f64, f64) {
     let mut s_sq = 0.0;
     let mut w_sq = 0.0;
-    for i in 0..3 {
-        for j in 0..3 {
-            let sij = 0.5 * (grad_u[i][j] + grad_u[j][i]);
-            let wij = 0.5 * (grad_u[i][j] - grad_u[j][i]);
+    for (i, row_i) in grad_u.iter().enumerate() {
+        for (j, &g_ij) in row_i.iter().enumerate() {
+            let g_ji = grad_u[j][i];
+            let sij = 0.5 * (g_ij + g_ji);
+            let wij = 0.5 * (g_ij - g_ji);
             s_sq += sij * sij;
             w_sq += wij * wij;
         }

@@ -62,7 +62,7 @@ pub fn omega_wall_menter(nu_wall: f64, d1: f64, beta1: f64) -> f64 {
 ///
 /// Exact to $< 10^{-12}$ across $Re_y \in [0, 10^8]$ ($y^+ \in [0, 10^6]$).
 pub fn spalding_u_plus(re_y: f64, kappa: f64, b_log: f64) -> (f64, f64) {
-    if !(re_y > 0.0) || !re_y.is_finite() {
+    if !re_y.is_finite() || re_y <= 0.0 {
         return (0.0, 0.0);
     }
     // Deep viscous sublayer: u+ = y+ = sqrt(Re_y).
