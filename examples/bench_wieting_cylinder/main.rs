@@ -5,8 +5,8 @@
 //!   Allan R. Wieting, "Experimental Study of Shock Wave Interference Heating on
 //!   a Cylindrical Leading Edge", NASA TM-100484 (May 1987, NTRS 19870017721).
 //!   - Table 10 (p. 204): Run 37 freestream conditions
-//!   - Appendix E (p. 207): Run 37 surface pressure (P/P0) and cold-wall
-//!     heat flux (Q/Q0[cw] at Tw = 530 R = 294.44 K)
+//!   - Appendix E (p. 207): Run 37 surface pressure (`P/P0`) and cold-wall
+//!     heat flux (`Q/Q0[cw]` at Tw = 530 R = 294.44 K)
 //!   - Appendix C (p. 202, Eq. C1): 2-D Fay-Riddell stagnation heat flux
 
 use std::fs;
@@ -15,12 +15,12 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::{
-    thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity,
-};
+use cfd_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_ibm::{
-    compute_marker_heat_flux, compute_wall_heat_flux, Cylinder, CylinderIbmPlugin,
-    GhostCellIbmPlugin, IbmGhostCells, IbmMarkers, IsothermalGhostCellIbmPlugin, TractionSample,
+    compute_marker_heat_flux, compute_wall_heat_flux,
+    surface_sampler::{sample_cylinder_surface_at_angle, SurfaceSamplerContext},
+    Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IbmGhostCells, IbmMarkers,
+    IsothermalGhostCellIbmPlugin, TractionSample,
 };
 use cfd_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
@@ -161,89 +161,6 @@ fn parse_args() -> Args {
         out_json,
         out_profile_csv,
     }
-}
-
-/// Trilinear fluid sampler excluding solid and non-finite cells, matching
-/// `cfd_ibm`'s internal `sample_trilinear` stencil verbatim.
-fn sample_fluid_trilinear<M: StructuredMesh>(
-    mesh: &M,
-    state: &CfdState,
-    mask: &SolidMask,
-    eos: &dyn Eos,
-    point: Vec3,
-) -> Option<PrimVar> {
-    let (lo, t) = mesh.locate(point)?;
-    let mut acc = [0.0f64; 6];
-    let mut total_w = 0.0f64;
-    for di in 0..2 {
-        let wx = if di == 0 { 1.0 - t[0] } else { t[0] };
-        for dj in 0..2 {
-            let wy = if dj == 0 { 1.0 - t[1] } else { t[1] };
-            for dk in 0..2 {
-                let wz = if dk == 0 { 1.0 - t[2] } else { t[2] };
-                let c = mesh.idx_raw(lo[0] + di, lo[1] + dj, lo[2] + dk);
-                if mask.solid[c] {
-                    continue;
-                }
-                let u = &state.u[c];
-                if !u.rho.is_finite() || u.rho <= 0.0 {
-                    continue;
-                }
-                let w = wx * wy * wz;
-                let p = eos.cons_to_prim(u);
-                if !p.p.is_finite() || !p.t.is_finite() {
-                    continue;
-                }
-                acc[0] += w * p.rho;
-                acc[1] += w * p.u;
-                acc[2] += w * p.v;
-                acc[3] += w * p.w;
-                acc[4] += w * p.p;
-                acc[5] += w * p.t;
-                total_w += w;
-            }
-        }
-    }
-    if total_w < 1e-12 {
-        return None;
-    }
-    let inv = 1.0 / total_w;
-    Some(PrimVar::new(
-        acc[0] * inv,
-        acc[1] * inv,
-        acc[2] * inv,
-        acc[3] * inv,
-        acc[4] * inv,
-        acc[5] * inv,
-    ))
-}
-
-/// Sample surface pressure [Pa], heat flux into solid [W/m^2], and fluid sample
-/// temperature [K] at circumferential angle `theta_deg` (0 = stagnation point
-/// `(-R, 0)`, +theta = upper `+y` side, -theta = lower `-y` side, matching
-/// Wieting 1987 Fig. 10 & Appendix E).
-#[allow(clippy::too_many_arguments)]
-fn sample_surface_at_angle(
-    mesh: &UniformMesh,
-    state: &CfdState,
-    mask: &SolidMask,
-    gas: &IdealGas,
-    visc: Viscosity,
-    pr: Prandtl,
-    theta_deg: f64,
-    offset: f64,
-) -> Option<(f64, f64, f64)> {
-    let th = theta_deg.to_radians();
-    let nx = -th.cos();
-    let ny = th.sin();
-    let r_sample = CYL_RADIUS + offset;
-    let pt = [r_sample * nx, r_sample * ny, 0.0];
-    let prim = sample_fluid_trilinear(mesh, state, mask, gas, pt)?;
-    let k_w = thermal_conductivity_pr(visc.mu(T_WALL), gas.gamma, gas.r_gas, pr);
-    let k_s = thermal_conductivity_pr(visc.mu(prim.t), gas.gamma, gas.r_gas, pr);
-    let k_eff = 0.5 * (k_w + k_s);
-    let q_in = k_eff * (prim.t - T_WALL) / offset;
-    Some((prim.p, q_in, prim.t))
 }
 
 /// Measure bow-shock standoff distance `Delta / R` along the two cell rows
@@ -469,9 +386,20 @@ fn main() {
                 break;
             }
 
+            let sampler_ctx = SurfaceSamplerContext {
+                mesh: &*mesh,
+                state: &state,
+                mask: &mask,
+                gas: &gas,
+                visc,
+                pr,
+                sample_offset,
+            };
             let (p0, q0, t_s0) =
-                sample_surface_at_angle(&mesh, &state, &mask, &gas, visc, pr, 0.0, sample_offset)
-                    .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+                sample_cylinder_surface_at_angle(&sampler_ctx, &cyl, 0.0, 0.0, T_WALL)
+                    .map_or((f64::NAN, f64::NAN, f64::NAN), |s| {
+                        (s.pressure, s.heat_flux, s.temperature)
+                    });
             p0_hist.push(p0);
             q0_hist.push(q0);
 
@@ -523,25 +451,40 @@ fn main() {
     let flowthroughs = ss.time / t_ft;
 
     // Extract 1-degree angular profile over [-100, +100] deg
+    let sampler_ctx = SurfaceSamplerContext {
+        mesh: &*mesh,
+        state: &state,
+        mask: &mask,
+        gas: &gas,
+        visc,
+        pr,
+        sample_offset,
+    };
     let mut profile: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(201);
     for deg_i in -100..=100 {
         let th = deg_i as f64;
         let (p, q, ts) =
-            sample_surface_at_angle(&mesh, &state, &mask, &gas, visc, pr, th, sample_offset)
-                .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+            sample_cylinder_surface_at_angle(&sampler_ctx, &cyl, 0.0, th.to_radians(), T_WALL)
+                .map_or((f64::NAN, f64::NAN, f64::NAN), |s| {
+                    (s.pressure, s.heat_flux, s.temperature)
+                });
         profile.push((th, p, q, ts));
     }
 
     let (p0, q0, t_s0) =
-        sample_surface_at_angle(&mesh, &state, &mask, &gas, visc, pr, 0.0, sample_offset)
-            .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+        sample_cylinder_surface_at_angle(&sampler_ctx, &cyl, 0.0, 0.0, T_WALL)
+            .map_or((f64::NAN, f64::NAN, f64::NAN), |s| {
+                (s.pressure, s.heat_flux, s.temperature)
+            });
     // Also probe offset sensitivity at theta = 0 (1.0*dx and 2.0*dx)
-    let (p0_1dx, q0_1dx, _) =
-        sample_surface_at_angle(&mesh, &state, &mask, &gas, visc, pr, 0.0, 1.0 * dx)
-            .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
-    let (p0_2dx, q0_2dx, _) =
-        sample_surface_at_angle(&mesh, &state, &mask, &gas, visc, pr, 0.0, 2.0 * dx)
-            .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+    let ctx_1dx = SurfaceSamplerContext { sample_offset: 1.0 * dx, ..sampler_ctx };
+    let (p0_1dx, q0_1dx) =
+        sample_cylinder_surface_at_angle(&ctx_1dx, &cyl, 0.0, 0.0, T_WALL)
+            .map_or((f64::NAN, f64::NAN), |s| (s.pressure, s.heat_flux));
+    let ctx_2dx = SurfaceSamplerContext { sample_offset: 2.0 * dx, ..sampler_ctx };
+    let (p0_2dx, q0_2dx) =
+        sample_cylinder_surface_at_angle(&ctx_2dx, &cyl, 0.0, 0.0, T_WALL)
+            .map_or((f64::NAN, f64::NAN), |s| (s.pressure, s.heat_flux));
 
     // +y/-y symmetry diagnostics over [0, 90] deg
     let mut sym_p_max = 0.0f64;
