@@ -456,3 +456,180 @@ fn laminar_default_is_bit_for_bit_unchanged() {
     let b = run_laminar();
     assert_eq!(a, b);
 }
+
+/// Verify that the wall-function `k`-production blend replaces only the Pass 1
+/// production term `p_k` and does not scale away advection/diffusion fluxes
+/// accumulated on earlier axes (`axis < wall_axis`).
+///
+/// Evaluates the exact same physical near-wall state (with `y+ > 50`, so
+/// `blend ≈ 1`, and non-zero tangential advection/diffusion of `k`) under four
+/// axis orientations: `(wall=XLo, flow=Y)`, `(wall=YLo, flow=X)`,
+/// `(wall=YLo, flow=Z)`, and `(wall=ZLo, flow=X)`. All four must produce
+/// identical `rhs.rho_k` (and `rhs.rho_omega`) at every first-off-wall cell.
+#[test]
+fn wall_function_k_flux_invariant_to_wall_axis_orientation() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let visc = Viscosity::Constant(1.8e-5);
+    let flux = Hllc;
+    let cfg = SstConfig {
+        wall_treatment: WallTreatment::standard_wall_function(),
+        ..SstConfig::default()
+    };
+    let consts = SstConstants::for_variant(cfg.variant);
+
+    let rho0 = 1.2;
+    let p0 = 101_325.0;
+    let t0 = p0 / (rho0 * gas.r_gas);
+    let n_wall = 4usize;
+    let n_flow = 4usize;
+    let l_wall = 0.008; // d1 = 0.001 m => y+ ~ 150 at u_tan ~ 42.5 m/s
+    let l_flow = 0.04;
+    let l_span = 0.01;
+    let two_pi = 2.0 * PI;
+
+    // Sanity check that the first-cell state is well inside the log layer (blend ≈ 1).
+    let d1 = 0.5 * (l_wall / n_wall as f64);
+    let u_first = 40.0 * (1.0 + 0.5 * (d1 / l_wall));
+    let wf_check = evaluate_wall_function(
+        rho0,
+        u_first,
+        visc.mu(t0),
+        d1,
+        consts.beta1,
+        consts.beta_star,
+        consts.kappa,
+        5.0,
+    );
+    assert!(
+        wf_check.y_plus > 50.0,
+        "Test requires log-layer y+ > 50 so blend ~ 1, got y+ = {}",
+        wf_check.y_plus
+    );
+
+    let run_orientation = |wall_axis: usize, flow_axis: usize, span_axis: usize| -> Vec<(f64, f64)> {
+        let mut dims = [1usize; 3];
+        dims[wall_axis] = n_wall;
+        dims[flow_axis] = n_flow;
+        dims[span_axis] = 1;
+
+        let mut hi = [0.0f64; 3];
+        hi[wall_axis] = l_wall;
+        hi[flow_axis] = l_flow;
+        hi[span_axis] = l_span;
+
+        let mesh = UniformMesh::from_config(&UniformMeshConfig {
+            nx: dims[0],
+            ny: dims[1],
+            nz: dims[2],
+            ng: 2,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: hi,
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        });
+
+        let wall_lo = match wall_axis {
+            0 => BoundarySide::XLo,
+            1 => BoundarySide::YLo,
+            _ => BoundarySide::ZLo,
+        };
+        let wall_hi = match wall_axis {
+            0 => BoundarySide::XHi,
+            1 => BoundarySide::YHi,
+            _ => BoundarySide::ZHi,
+        };
+        let bcs = SstBoundaryRegistry::default()
+            .with(wall_lo, SstBc::Wall)
+            .with(wall_hi, SstBc::Outflow)
+            .with_axis(flow_axis, SstBc::Periodic)
+            .with_axis(span_axis, SstBc::Symmetry);
+
+        let n_tot = mesh.n_cells_total();
+        let mut cfd = CfdState::default();
+        cfd.resize(n_tot);
+        let mut sst = SstState::default();
+        sst.resize(n_tot);
+        let mut eddy = EddyViscosity::default();
+        eddy.resize(n_tot);
+        let mut wdist = WallDistance { d: vec![0.0; n_tot] };
+
+        for c in 0..n_tot {
+            let pos = mesh.cell_centroid(c);
+            let s_wall = pos[wall_axis];
+            let s_flow = pos[flow_axis];
+
+            let mut vel = [0.0f64; 3];
+            vel[flow_axis] = 40.0 * (1.0 + 0.5 * (s_wall / l_wall));
+            let k_val = 2.0 + 0.8 * (two_pi * s_flow / l_flow).sin() + 0.3 * (s_wall / l_wall);
+            let w_val = 500.0 + 100.0 * (two_pi * s_flow / l_flow).cos();
+
+            cfd.u[c] = gas.prim_to_cons(&PrimVar::new(rho0, vel[0], vel[1], vel[2], p0, t0));
+            sst.q[c] = SstVar::new(rho0 * k_val, rho0 * w_val);
+            eddy.mu_t[c] = rho0 * k_val / w_val;
+            eddy.k[c] = k_val;
+            wdist.d[c] = s_wall.max(1e-12);
+        }
+
+        assemble_sst_rhs(
+            &mesh,
+            &cfd,
+            &mut sst,
+            &eddy,
+            None,
+            &gas,
+            &gas,
+            &visc,
+            &flux,
+            &cfg,
+            &bcs,
+            &wdist,
+        );
+
+        let mut out = Vec::with_capacity(n_flow);
+        for i_flow in 0..n_flow {
+            let mut idx = [0usize; 3];
+            idx[wall_axis] = 0;
+            idx[flow_axis] = i_flow;
+            idx[span_axis] = 0;
+            let c = mesh.idx(idx[0], idx[1], idx[2]);
+            out.push((sst.rhs[c].rho_k, sst.rhs[c].rho_omega));
+        }
+        out
+    };
+
+    let ref_xlo_flow_y = run_orientation(0, 1, 2);
+    let ylo_flow_x = run_orientation(1, 0, 2);
+    let ylo_flow_z = run_orientation(1, 2, 0);
+    let zlo_flow_x = run_orientation(2, 0, 1);
+
+    // Ensure tangential advection/diffusion fluxes are genuinely non-zero (non-vacuous test).
+    let k_min_rhs = ref_xlo_flow_y.iter().map(|v| v.0).fold(f64::INFINITY, f64::min);
+    let k_max_rhs = ref_xlo_flow_y.iter().map(|v| v.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        (k_max_rhs - k_min_rhs) > 1.0,
+        "Expected significant tangential k-flux variation across flow cells, got [{k_min_rhs}, {k_max_rhs}]"
+    );
+
+    for (label, res) in [
+        ("YLo wall / X flow", &ylo_flow_x),
+        ("YLo wall / Z flow", &ylo_flow_z),
+        ("ZLo wall / X flow", &zlo_flow_x),
+    ] {
+        for i in 0..n_flow {
+            let (rk_ref, rw_ref) = ref_xlo_flow_y[i];
+            let (rk, rw) = res[i];
+            let rel_k = (rk - rk_ref).abs() / rk_ref.abs().max(1.0);
+            let rel_w = (rw - rw_ref).abs() / rw_ref.abs().max(1.0);
+            assert!(
+                rel_k < 1e-12,
+                "{label} cell {i}: rho_k RHS mismatch {rk} vs ref {rk_ref} (rel={rel_k:.3e})"
+            );
+            assert!(
+                rel_w < 1e-12,
+                "{label} cell {i}: rho_omega RHS mismatch {rw} vs ref {rw_ref} (rel={rel_w:.3e})"
+            );
+        }
+    }
+}

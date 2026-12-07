@@ -722,6 +722,7 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
     let mut mut_arr = vec![0.0f64; n_total];
     let mut sig_k_arr = vec![consts.sigma_k2; n_total];
     let mut sig_w_arr = vec![consts.sigma_w2; n_total];
+    let mut p_k_arr = vec![0.0f64; n_total];
 
     for c in 0..n_total {
         let rho = cfd.u[c].rho.max(1e-30);
@@ -769,6 +770,7 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                 sig_k_arr[c] = out.sigma_k;
                 sig_w_arr[c] = out.sigma_w;
                 mut_arr[c] = out.mu_t;
+                p_k_arr[c] = out.p_k;
 
                 sst.rhs[c].rho_k += out.s_k_pos;
                 sst.rhs[c].rho_omega += out.s_w_pos;
@@ -846,10 +848,11 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                                         consts.kappa,
                                         b_log,
                                     );
-                                    // Replace resolved production with wall-function blend when y+ > 11.25.
+                                    // Replace only the Pass 1 resolved production term with the
+                                    // wall-function blend when y+ > 11.25, leaving already-accumulated
+                                    // advection and diffusion fluxes from all axes untouched.
                                     let blend = 0.5 * (1.0 + ((wf.y_plus - 11.25) / 3.0).tanh());
-                                    sst.rhs[c].rho_k =
-                                        (1.0 - blend) * sst.rhs[c].rho_k + wf.p_k_wall;
+                                    sst.rhs[c].rho_k += wf.p_k_wall - blend * p_k_arr[c];
                                 }
                             }
                             continue;
