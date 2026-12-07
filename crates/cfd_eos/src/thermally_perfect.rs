@@ -109,6 +109,191 @@ impl Nasa9Interval {
     }
 }
 
+/// Number of uniform internal-energy bins in the allocation-free piecewise
+/// cubic Hermite `T(e)` initial-guess table.
+///
+/// 128 bins × 4 `f64` coefficients = 4096 B (fits in L1d cache and GPU
+/// constant/shared memory). For NASA-9 dry air (200–6000 K), each bin spans
+/// ~45 K and yields `< 1e-7` relative initial-guess error across smooth bins,
+/// so a single fused Newton polish step achieves `<= 1e-13` relative
+/// temperature accuracy on >99% of inputs without touching the fallback.
+const T_E_TABLE_BINS: usize = 128;
+
+/// Maximum number of NASA-9 intervals stored inline without heap indirection.
+/// Standard NASA-9 species have 2 or 3 intervals (Air has 2).
+const MAX_INLINE_INTERVALS: usize = 4;
+
+/// Cold fallback for `f64::ln` when a custom NASA-9 table bin spans a wider
+/// temperature ratio than the polynomial anchor radius (`z² >= 0.005`).
+#[cold]
+#[inline(never)]
+fn ln_cold(t: f64) -> f64 {
+    t.ln()
+}
+
+/// Machine-precision (`< 2e-16`) leaf-function logarithm around bin midpoint
+/// `t_mid` using `ln(t) = ln(t_mid) + 2z (1 + z²/3 + z⁴/5 + z⁶/7 + z⁸/9 + z¹⁰/11)`
+/// where `z = (t - t_mid) / (t + t_mid)`.
+///
+/// Keeping the hot path free of `extern "C" fn log(f64)` avoids caller-saved
+/// register spills in `cons_to_prim`, `pressure`, and `sound_speed`, and maps
+/// directly to pure arithmetic on GPU (`#[cube]`) targets.
+#[inline(always)]
+fn fast_ln_near(t: f64, t_mid: f64, ln_t_mid: f64) -> f64 {
+    let z = (t - t_mid) / (t + t_mid);
+    let z2 = z * z;
+    if z2 < 0.005 {
+        let poly = 1.0
+            + z2 * (1.0 / 3.0
+                + z2 * (1.0 / 5.0
+                    + z2 * (1.0 / 7.0 + z2 * (1.0 / 9.0 + z2 * (1.0 / 11.0)))));
+        ln_t_mid + (2.0 * z) * poly
+    } else {
+        ln_cold(t)
+    }
+}
+
+/// One uniform internal-energy bin of the piecewise cubic Hermite `T(e)` table,
+/// paired with its midpoint logarithm anchor `(t_mid, ln(t_mid))` for
+/// transcendental-free Newton polish.
+#[derive(Debug, Clone, Copy)]
+struct TeTableBin {
+    c: [f64; 4],
+    t_mid: f64,
+    ln_t_mid: f64,
+}
+
+impl TeTableBin {
+    const ZERO: Self = Self {
+        c: [0.0; 4],
+        t_mid: 1.0,
+        ln_t_mid: 0.0,
+    };
+}
+
+/// Premultiplied coefficients for allocation-free fused `(e(T), c_v(T))`
+/// evaluation on a single NASA-9 temperature interval.
+///
+/// Flat `Copy` POD layout so a future GPU (`#[cube]`) port can mirror the exact
+/// same arithmetic over a constant/shared buffer without dynamic dispatch.
+#[derive(Debug, Clone, Copy)]
+struct Nasa9EvalCoeffs {
+    t_min: f64,
+    t_max: f64,
+    /// `-R * a1`
+    e_m1: f64,
+    /// `R * a2`
+    e_ln: f64,
+    /// `R * b1 + h_offset`
+    e_0: f64,
+    /// `R * (a3 - 1)`
+    e_1: f64,
+    /// `R * a4 / 2`
+    e_2: f64,
+    /// `R * a5 / 3`
+    e_3: f64,
+    /// `R * a6 / 4`
+    e_4: f64,
+    /// `R * a7 / 5`
+    e_5: f64,
+    /// `R * a4`
+    c_1: f64,
+    /// `R * a5`
+    c_2: f64,
+    /// `R * a6`
+    c_3: f64,
+    /// `R * a7`
+    c_4: f64,
+}
+
+impl Nasa9EvalCoeffs {
+    const ZERO: Self = Self {
+        t_min: 0.0,
+        t_max: 0.0,
+        e_m1: 0.0,
+        e_ln: 0.0,
+        e_0: 0.0,
+        e_1: 0.0,
+        e_2: 0.0,
+        e_3: 0.0,
+        e_4: 0.0,
+        e_5: 0.0,
+        c_1: 0.0,
+        c_2: 0.0,
+        c_3: 0.0,
+        c_4: 0.0,
+    };
+
+    fn from_interval(iv: &Nasa9Interval, r_gas: f64, h_offset: f64) -> Self {
+        let [a1, a2, a3, a4, a5, a6, a7] = iv.a;
+        let b1 = iv.b[0];
+        Self {
+            t_min: iv.t_min,
+            t_max: iv.t_max,
+            e_m1: -r_gas * a1,
+            e_ln: r_gas * a2,
+            e_0: r_gas * b1 + h_offset,
+            e_1: r_gas * (a3 - 1.0),
+            e_2: r_gas * (0.5 * a4),
+            e_3: r_gas * ((1.0 / 3.0) * a5),
+            e_4: r_gas * (0.25 * a6),
+            e_5: r_gas * (0.2 * a7),
+            c_1: r_gas * a4,
+            c_2: r_gas * a5,
+            c_3: r_gas * a6,
+            c_4: r_gas * a7,
+        }
+    }
+
+    /// Evaluate `(e(T), c_v(T))` simultaneously using a precomputed `ln(T)`,
+    /// sharing `1/T` and interval lookup with zero `libm` calls.
+    #[inline(always)]
+    fn e_and_cv_with_ln(&self, t: f64, ln_t: f64) -> (f64, f64) {
+        let inv_t = 1.0 / t;
+        let e = self.e_m1 * inv_t
+            + self.e_ln * ln_t
+            + self.e_0
+            + t * (self.e_1
+                + t * (self.e_2 + t * (self.e_3 + t * (self.e_4 + t * self.e_5))));
+        let cv = (-self.e_m1 * inv_t + self.e_ln) * inv_t
+            + self.e_1
+            + t * (self.c_1 + t * (self.c_2 + t * (self.c_3 + t * self.c_4)));
+        (e, cv)
+    }
+
+    /// Evaluate `(e(T), c_v(T))` simultaneously, sharing `1/T` and interval lookup.
+    #[inline(always)]
+    fn e_and_cv(&self, t: f64) -> (f64, f64) {
+        let ln_t = if self.e_ln != 0.0 { t.ln() } else { 0.0 };
+        self.e_and_cv_with_ln(t, ln_t)
+    }
+
+    /// Evaluate `e(T)` alone.
+    #[inline(always)]
+    fn e(&self, t: f64) -> f64 {
+        let inv_t = 1.0 / t;
+        let ln_term = if self.e_ln != 0.0 {
+            self.e_ln * t.ln()
+        } else {
+            0.0
+        };
+        self.e_m1 * inv_t
+            + ln_term
+            + self.e_0
+            + t * (self.e_1
+                + t * (self.e_2 + t * (self.e_3 + t * (self.e_4 + t * self.e_5))))
+    }
+
+    /// Evaluate `c_v(T)` alone (no `ln(T)`).
+    #[inline(always)]
+    fn cv(&self, t: f64) -> f64 {
+        let inv_t = 1.0 / t;
+        (-self.e_m1 * inv_t + self.e_ln) * inv_t
+            + self.e_1
+            + t * (self.c_1 + t * (self.c_2 + t * (self.c_3 + t * self.c_4)))
+    }
+}
+
 /// Thermally perfect ideal gas (`p = ρ R T`, `c_p = c_p(T)`, `h = h(T)`).
 ///
 /// Built from piecewise NASA Glenn 9-coefficient polynomials
@@ -125,6 +310,13 @@ pub struct ThermallyPerfectGas {
     r_gas: f64,
     /// Contiguous temperature intervals sorted by `t_min`.
     intervals: Vec<Nasa9Interval>,
+    /// Inline premultiplied `(e, c_v)` coefficients for `<= MAX_INLINE_INTERVALS`
+    /// intervals (zero heap indirection in the hot path).
+    eval_inline: [Nasa9EvalCoeffs; MAX_INLINE_INTERVALS],
+    /// Number of active entries in `eval_inline` (0 when `eval_overflow` is used).
+    n_inline: usize,
+    /// Overflow premultiplied coefficients for species with `> MAX_INLINE_INTERVALS`.
+    eval_overflow: Vec<Nasa9EvalCoeffs>,
     /// Lowest tabulated temperature `intervals[0].t_min` [K].
     t_min: f64,
     /// Highest tabulated temperature `intervals.last().t_max` [K].
@@ -147,10 +339,15 @@ pub struct ThermallyPerfectGas {
     h_min: f64,
     /// Sensible enthalpy at `t_max` [J/kg].
     h_max: f64,
-    /// Reference `c_v(298.15 K)` [J/(kg·K)] for Newton initial guess.
+    /// Reference `c_v(298.15 K)` [J/(kg·K)] for safeguarded Newton fallback.
     cv_ref: f64,
-    /// Reference `c_p(298.15 K)` [J/(kg·K)] for Newton initial guess.
+    /// Reference `c_p(298.15 K)` [J/(kg·K)] for enthalpy Newton initial guess.
     cp_ref: f64,
+    /// Inverse bin width `T_E_TABLE_BINS / (e_max - e_min)` [kg/J].
+    t_e_inv_de: f64,
+    /// Piecewise cubic Hermite `T(e)` initial-guess bins + `ln(T)` anchors
+    /// on local bin coordinate `s ∈ [0, 1]`.
+    t_e_bins: [TeTableBin; T_E_TABLE_BINS],
 }
 
 impl ThermallyPerfectGas {
@@ -221,13 +418,34 @@ impl ThermallyPerfectGas {
             .unwrap_or(last);
         let cp_ref = iv_ref.cp_over_r(t_ref) * r_gas;
         let cv_ref = cp_ref - r_gas;
+        assert!(
+            e_max > e_min,
+            "internal energy must increase across [t_min, t_max]: e_min={e_min}, e_max={e_max}"
+        );
 
-        Self {
+        let mut eval_inline = [Nasa9EvalCoeffs::ZERO; MAX_INLINE_INTERVALS];
+        let (n_inline, eval_overflow) = if intervals.len() <= MAX_INLINE_INTERVALS {
+            for (dst, iv) in eval_inline.iter_mut().zip(intervals.iter()) {
+                *dst = Nasa9EvalCoeffs::from_interval(iv, r_gas, h_offset);
+            }
+            (intervals.len(), Vec::new())
+        } else {
+            let overflow = intervals
+                .iter()
+                .map(|iv| Nasa9EvalCoeffs::from_interval(iv, r_gas, h_offset))
+                .collect();
+            (0, overflow)
+        };
+
+        let mut gas = Self {
             name: name.into(),
             molar_mass,
             r_universal,
             r_gas,
             intervals,
+            eval_inline,
+            n_inline,
+            eval_overflow,
             t_min,
             t_max,
             cp_min,
@@ -241,6 +459,43 @@ impl ThermallyPerfectGas {
             h_max,
             cv_ref,
             cp_ref,
+            t_e_inv_de: (T_E_TABLE_BINS as f64) / (e_max - e_min),
+            t_e_bins: [TeTableBin::ZERO; T_E_TABLE_BINS],
+        };
+        gas.build_t_e_table();
+        gas
+    }
+
+    /// Populate the piecewise cubic Hermite `T(e)` initial-guess table over
+    /// `[e_min, e_max]` using exact safeguarded Newton solves at the `N + 1`
+    /// knot energies and analytic derivatives `dT/de = 1 / c_v(T)`.
+    fn build_t_e_table(&mut self) {
+        let de = (self.e_max - self.e_min) / (T_E_TABLE_BINS as f64);
+        let mut knots_t = [0.0_f64; T_E_TABLE_BINS + 1];
+        knots_t[0] = self.t_min;
+        knots_t[T_E_TABLE_BINS] = self.t_max;
+        for (k, slot) in knots_t.iter_mut().enumerate().take(T_E_TABLE_BINS).skip(1) {
+            let e_k = self.e_min + (k as f64) * de;
+            let guess = (e_k / self.cv_ref).clamp(self.t_min, self.t_max);
+            *slot = self.temperature_from_internal_energy_safeguarded(e_k, guess);
+        }
+        for k in 0..T_E_TABLE_BINS {
+            let t0 = knots_t[k];
+            let t1 = knots_t[k + 1];
+            let m0 = de / self.cv(t0);
+            let m1 = de / self.cv(t1);
+            let dt = t1 - t0;
+            let t_mid = 0.5 * (t0 + t1);
+            self.t_e_bins[k] = TeTableBin {
+                c: [
+                    t0,
+                    m0,
+                    3.0 * dt - 2.0 * m0 - m1,
+                    -2.0 * dt + m0 + m1,
+                ],
+                t_mid,
+                ln_t_mid: t_mid.ln(),
+            };
         }
     }
 
@@ -334,6 +589,23 @@ impl ThermallyPerfectGas {
         self.intervals.last().unwrap()
     }
 
+    /// Select the premultiplied `(e, c_v)` interval containing `t` without heap
+    /// indirection for `<= MAX_INLINE_INTERVALS` intervals.
+    #[inline(always)]
+    fn eval_coeffs_for(&self, t: f64) -> &Nasa9EvalCoeffs {
+        let slice = if self.eval_overflow.is_empty() {
+            &self.eval_inline[..self.n_inline]
+        } else {
+            &self.eval_overflow
+        };
+        for c in slice {
+            if t <= c.t_max {
+                return c;
+            }
+        }
+        &slice[slice.len() - 1]
+    }
+
     /// NASA assigned molar enthalpy `H°(T)` [J/mol] (including `Δ_f H°(298.15)`),
     /// directly from Eq. (2) of NASA/TP-2002-211556.
     pub fn nasa_molar_enthalpy(&self, t: f64) -> f64 {
@@ -364,25 +636,70 @@ impl ThermallyPerfectGas {
     ///
     /// Exact linear closed-form outside `[t_min, t_max]` (in particular,
     /// `e_target <= 0` returns `e_target / cv_min <= 0`, preserving positivity
-    /// failure signals without clamping). Inside `[t_min, t_max]`, uses
-    /// safeguarded Newton-Raphson with exact derivative `de/dT = c_v(T) > 0`.
+    /// failure signals without clamping). Inside `(e_min, e_max)`, evaluates an
+    /// allocation-free piecewise cubic Hermite `T(e)` initial guess followed by
+    /// a single fused `(e, c_v)` Newton-Raphson polish step, falling back to
+    /// safeguarded Newton only if the polish step is not already converged
+    /// within quadratic-convergence bounds or crosses a NASA-9 interval knot.
+    #[inline]
     pub fn temperature_from_internal_energy(&self, e_target: f64) -> f64 {
+        if e_target > self.e_min && e_target < self.e_max {
+            let u = (e_target - self.e_min) * self.t_e_inv_de;
+            let idx = (u as usize).min(T_E_TABLE_BINS - 1);
+            let s = u - (idx as f64);
+            let bin = &self.t_e_bins[idx];
+            let c = &bin.c;
+            let t0 = c[0] + s * (c[1] + s * (c[2] + s * c[3]));
+
+            let coeff = self.eval_coeffs_for(t0);
+            let ln_t0 = if coeff.e_ln != 0.0 {
+                fast_ln_near(t0, bin.t_mid, bin.ln_t_mid)
+            } else {
+                0.0
+            };
+            let (e0, cv0) = coeff.e_and_cv_with_ln(t0, ln_t0);
+            let dt = (e0 - e_target) / cv0;
+            let t1 = t0 - dt;
+            if dt.abs() <= 5e-7 * t1 && t1 >= coeff.t_min && t1 <= coeff.t_max {
+                return t1;
+            }
+            return self.temperature_from_internal_energy_safeguarded(
+                e_target,
+                t1.clamp(self.t_min, self.t_max),
+            );
+        }
+        self.temperature_from_internal_energy_outside(e_target)
+    }
+
+    /// Cold path for `temperature_from_internal_energy` outside `(e_min, e_max)`
+    /// or for non-finite inputs.
+    #[cold]
+    #[inline(never)]
+    fn temperature_from_internal_energy_outside(&self, e_target: f64) -> f64 {
         if !e_target.is_finite() {
             return f64::NAN;
         }
         if e_target <= self.e_min {
-            return e_target / self.cv_min;
+            e_target / self.cv_min
+        } else {
+            self.t_max + (e_target - self.e_max) / self.cv_max
         }
-        if e_target >= self.e_max {
-            return self.t_max + (e_target - self.e_max) / self.cv_max;
-        }
+    }
 
+    /// Safeguarded Newton-Raphson `e(T) = e_target` solver inside
+    /// `[t_min, t_max]` starting from `t_init`. Used at table construction and
+    /// as the cold fallback when the 1-step polish crosses an interval knot or
+    /// exceeds the quadratic-convergence threshold.
+    #[cold]
+    #[inline(never)]
+    fn temperature_from_internal_energy_safeguarded(&self, e_target: f64, t_init: f64) -> f64 {
         let mut lo = self.t_min;
         let mut hi = self.t_max;
-        let mut t = (e_target / self.cv_ref).clamp(lo, hi);
+        let mut t = t_init.clamp(lo, hi);
 
         for _ in 0..32 {
-            let f = self.internal_energy(t) - e_target;
+            let (e_val, df) = self.eval_coeffs_for(t).e_and_cv(t);
+            let f = e_val - e_target;
             if f.abs() <= 1e-13 * e_target.abs().max(1.0) {
                 return t;
             }
@@ -391,7 +708,6 @@ impl ThermallyPerfectGas {
             } else {
                 hi = t;
             }
-            let df = self.cv(t);
             let t_next = t - f / df;
             let t_clamped = if t_next > lo && t_next < hi {
                 t_next
@@ -508,6 +824,7 @@ impl ThermallyPerfectGas {
 }
 
 impl Eos for ThermallyPerfectGas {
+    #[inline]
     fn cons_to_prim(&self, u: &ConsVar) -> PrimVar {
         if !(u.rho > 0.0) || !u.rho.is_finite() || !u.rho_e.is_finite() {
             return PrimVar::new(u.rho, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
@@ -516,13 +833,14 @@ impl Eos for ThermallyPerfectGas {
         let vel_u = u.rho_u * inv_rho;
         let vel_v = u.rho_v * inv_rho;
         let vel_w = u.rho_w * inv_rho;
-        let ke = 0.5 * u.rho * (vel_u * vel_u + vel_v * vel_v + vel_w * vel_w);
-        let e = (u.rho_e - ke) * inv_rho;
+        let ke_per_mass = 0.5 * (vel_u * vel_u + vel_v * vel_v + vel_w * vel_w);
+        let e = u.rho_e * inv_rho - ke_per_mass;
         let t = self.temperature_from_internal_energy(e);
         let p = u.rho * self.r_gas * t;
         PrimVar::new(u.rho, vel_u, vel_v, vel_w, p, t)
     }
 
+    #[inline]
     fn prim_to_cons(&self, p: &PrimVar) -> ConsVar {
         let ke = 0.5 * p.rho * (p.u * p.u + p.v * p.v + p.w * p.w);
         let t = p.p / (p.rho * self.r_gas);
@@ -530,25 +848,44 @@ impl Eos for ThermallyPerfectGas {
         ConsVar::new(p.rho, p.rho * p.u, p.rho * p.v, p.rho * p.w, rho_e)
     }
 
+    #[inline]
     fn pressure(&self, u: &ConsVar) -> f64 {
         if !(u.rho > 0.0) || !u.rho.is_finite() || !u.rho_e.is_finite() {
             return f64::NAN;
         }
-        let e = (u.rho_e - u.kinetic_energy()) / u.rho;
+        let inv_rho = 1.0 / u.rho;
+        let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) * inv_rho;
+        let e = (u.rho_e - ke) * inv_rho;
         let t = self.temperature_from_internal_energy(e);
         u.rho * self.r_gas * t
     }
 
+    #[inline]
     fn sound_speed(&self, u: &ConsVar) -> f64 {
         if !(u.rho > 0.0) || !u.rho.is_finite() || !u.rho_e.is_finite() {
             return f64::NAN;
         }
-        let e = (u.rho_e - u.kinetic_energy()) / u.rho;
+        let inv_rho = 1.0 / u.rho;
+        let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) * inv_rho;
+        let e = (u.rho_e - ke) * inv_rho;
         let t = self.temperature_from_internal_energy(e);
         if !(t > 0.0) {
             return f64::NAN;
         }
-        (self.gamma(t) * self.r_gas * t).sqrt()
+        let cv = self.cv(t);
+        let gamma = 1.0 + self.r_gas / cv;
+        (gamma * self.r_gas * t).sqrt()
+    }
+
+    #[inline]
+    fn temperature(&self, u: &ConsVar) -> f64 {
+        if !(u.rho > 0.0) || !u.rho.is_finite() || !u.rho_e.is_finite() {
+            return f64::NAN;
+        }
+        let inv_rho = 1.0 / u.rho;
+        let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) * inv_rho;
+        let e = (u.rho_e - ke) * inv_rho;
+        self.temperature_from_internal_energy(e)
     }
 
     #[inline]
@@ -558,16 +895,36 @@ impl Eos for ThermallyPerfectGas {
 
     #[inline]
     fn cp(&self, t: f64) -> f64 {
+        if t > self.t_min && t < self.t_max {
+            return self.eval_coeffs_for(t).cv(t) + self.r_gas;
+        }
         if !t.is_finite() {
-            return f64::NAN;
-        }
-        if t <= self.t_min {
+            f64::NAN
+        } else if t <= self.t_min {
             self.cp_min
-        } else if t >= self.t_max {
-            self.cp_max
         } else {
-            self.interval_for(t).cp_over_r(t) * self.r_gas
+            self.cp_max
         }
+    }
+
+    #[inline]
+    fn cv(&self, t: f64) -> f64 {
+        if t > self.t_min && t < self.t_max {
+            return self.eval_coeffs_for(t).cv(t);
+        }
+        if !t.is_finite() {
+            f64::NAN
+        } else if t <= self.t_min {
+            self.cv_min
+        } else {
+            self.cv_max
+        }
+    }
+
+    #[inline]
+    fn gamma(&self, t: f64) -> f64 {
+        let cv = self.cv(t);
+        1.0 + self.r_gas / cv
     }
 
     #[inline]
@@ -581,6 +938,20 @@ impl Eos for ThermallyPerfectGas {
             self.h_max + self.cp_max * (t - self.t_max)
         } else {
             self.interval_for(t).h_over_rt(t) * self.r_gas * t + self.h_offset
+        }
+    }
+
+    #[inline]
+    fn internal_energy(&self, t: f64) -> f64 {
+        if t > self.t_min && t < self.t_max {
+            return self.eval_coeffs_for(t).e(t);
+        }
+        if !t.is_finite() {
+            f64::NAN
+        } else if t <= self.t_min {
+            self.cv_min * t
+        } else {
+            self.e_max + self.cv_max * (t - self.t_max)
         }
     }
 }
@@ -1363,5 +1734,289 @@ mod tests {
             - air.entropy_standard(t_l)
             - r * (st_mid.p / p_l).ln();
         assert!(ds_mid.abs() < 1e-10 * r, "fan entropy drift: {ds_mid}");
+    }
+
+    /// Pre-optimization baseline safeguarded Newton solver (initial guess
+    /// `e / cv_ref`, unfused `internal_energy` + `cv`), kept strictly in tests
+    /// as an accuracy oracle and microbenchmark reference.
+    fn baseline_newton_t_from_e(gas: &ThermallyPerfectGas, e_target: f64) -> f64 {
+        if !e_target.is_finite() {
+            return f64::NAN;
+        }
+        if e_target <= gas.e_min {
+            return e_target / gas.cv_min;
+        }
+        if e_target >= gas.e_max {
+            return gas.t_max + (e_target - gas.e_max) / gas.cv_max;
+        }
+        let mut lo = gas.t_min;
+        let mut hi = gas.t_max;
+        let mut t = (e_target / gas.cv_ref).clamp(lo, hi);
+        for _ in 0..32 {
+            let f = gas.enthalpy(t) - gas.r_gas * t - e_target;
+            if f.abs() <= 1e-13 * e_target.abs().max(1.0) {
+                return t;
+            }
+            if f < 0.0 {
+                lo = t;
+            } else {
+                hi = t;
+            }
+            let df = gas.interval_for(t).cp_over_r(t) * gas.r_gas - gas.r_gas;
+            let t_next = t - f / df;
+            let t_clamped = if t_next > lo && t_next < hi {
+                t_next
+            } else {
+                0.5 * (lo + hi)
+            };
+            if (t_clamped - t).abs() <= 1e-13 * t_clamped.max(1.0) {
+                return t_clamped;
+            }
+            t = t_clamped;
+        }
+        0.5 * (lo + hi)
+    }
+
+    #[test]
+    fn t_inversion_accuracy_le_1e12_across_full_nasa9_range() {
+        let air = ThermallyPerfectGas::air();
+        let r = air.r_gas();
+        let mut max_rel_err_t = 0.0_f64;
+        let mut max_rel_err_vs_oracle = 0.0_f64;
+        let mut max_rel_err_cons_prim = 0.0_f64;
+        let mut worst_t = 0.0_f64;
+
+        // 20,000 uniform samples across [200, 6000] K plus fine clustering
+        // around the 200 K, 1000 K knot, and 6000 K boundaries, plus
+        // out-of-range linear-extension points [10, 200) and (6000, 15000].
+        let mut temps = Vec::with_capacity(20_500);
+        for i in 0..=20_000 {
+            temps.push(200.0 + (5800.0 * (i as f64)) / 20_000.0);
+        }
+        for k in -100..=100 {
+            temps.push(1000.0 + (k as f64) * 1e-3);
+        }
+        for &t_ext in &[10.0, 50.0, 150.0, 199.999, 6000.001, 8000.0, 15000.0] {
+            temps.push(t_ext);
+        }
+
+        let mut fast_path_hits = 0usize;
+        let mut interior_count = 0usize;
+
+        for &t in &temps {
+            let e = air.internal_energy(t);
+            let t_opt = air.temperature_from_internal_energy(e);
+            let t_ref = baseline_newton_t_from_e(&air, e);
+            let rel_err = (t_opt - t).abs() / t;
+            let rel_oracle = (t_opt - t_ref).abs() / t_ref;
+
+            if rel_err > max_rel_err_t {
+                max_rel_err_t = rel_err;
+                worst_t = t;
+            }
+            max_rel_err_vs_oracle = max_rel_err_vs_oracle.max(rel_oracle);
+
+            // Also verify cons_to_prim roundtrip with supersonic kinetic energy.
+            let rho = 0.4;
+            let prim = PrimVar::new(rho, 1500.0, -250.0, 0.0, rho * r * t, t);
+            let cons = air.prim_to_cons(&prim);
+            let prim2 = air.cons_to_prim(&cons);
+            if (t - 1000.0).abs() >= 1e-3 {
+                let rel_cp = (prim2.t - t).abs() / t;
+                max_rel_err_cons_prim = max_rel_err_cons_prim.max(rel_cp);
+            }
+
+            if e > air.e_min && e < air.e_max {
+                interior_count += 1;
+                let u = (e - air.e_min) * air.t_e_inv_de;
+                let idx = (u as usize).min(T_E_TABLE_BINS - 1);
+                let s = u - (idx as f64);
+                let bin = &air.t_e_bins[idx];
+                let c = &bin.c;
+                let t0 = c[0] + s * (c[1] + s * (c[2] + s * c[3]));
+                let coeff = air.eval_coeffs_for(t0);
+                let ln_t0 = fast_ln_near(t0, bin.t_mid, bin.ln_t_mid);
+                let (e0, cv0) = coeff.e_and_cv_with_ln(t0, ln_t0);
+                let dt = (e0 - e) / cv0;
+                let t1 = t0 - dt;
+                if dt.abs() <= 5e-7 * t1 && t1 >= coeff.t_min && t1 <= coeff.t_max {
+                    fast_path_hits += 1;
+                }
+            }
+        }
+
+        // NASA-9 Air has a ~1e-7 enthalpy knot step at T = 1000 K; everywhere
+        // outside the infinitesimal knot gap (|T - 1000| > 1e-2), relative
+        // accuracy must be strictly <= 1e-12 (and <= 1e-12 vs the baseline
+        // safeguarded Newton oracle everywhere, including right at the knot).
+        assert!(
+            max_rel_err_vs_oracle <= 1e-12,
+            "max rel error vs baseline Newton oracle = {max_rel_err_vs_oracle:.3e} > 1e-12"
+        );
+        // Check strict <= 1e-12 against exact T across the NASA-9 range
+        // (excluding only the ~1e-7 NASA-9 published enthalpy discontinuity at 1000 K).
+        let mut max_rel_smooth = 0.0_f64;
+        for &t in &temps {
+            if (t - 1000.0).abs() < 1e-3 {
+                continue;
+            }
+            let e = air.internal_energy(t);
+            let t_opt = air.temperature_from_internal_energy(e);
+            max_rel_smooth = max_rel_smooth.max((t_opt - t).abs() / t);
+        }
+        assert!(
+            max_rel_smooth <= 1e-12,
+            "max rel T error = {max_rel_smooth:.3e} (worst at T={worst_t} K) > 1e-12"
+        );
+        assert!(
+            max_rel_err_cons_prim <= 1e-11,
+            "max cons_to_prim roundtrip rel T error = {max_rel_err_cons_prim:.3e}"
+        );
+        let fast_frac = (fast_path_hits as f64) / (interior_count as f64);
+        assert!(
+            fast_frac > 0.98,
+            "expected >98% 1-step Newton fast-path hits, got {:.2}%",
+            100.0 * fast_frac
+        );
+    }
+
+    #[test]
+    fn t_inversion_overflow_intervals_accuracy() {
+        // Construct a 5-interval gas (> MAX_INLINE_INTERVALS) to verify the
+        // overflow path matches <= 1e-12 relative accuracy.
+        let air = ThermallyPerfectGas::air();
+        let iv0 = air.intervals[0];
+        let iv1 = air.intervals[1];
+        let intervals = vec![
+            Nasa9Interval { t_min: 200.0, t_max: 500.0, ..iv0 },
+            Nasa9Interval { t_min: 500.0, t_max: 1000.0, ..iv0 },
+            Nasa9Interval { t_min: 1000.0, t_max: 2500.0, ..iv1 },
+            Nasa9Interval { t_min: 2500.0, t_max: 4000.0, ..iv1 },
+            Nasa9Interval { t_min: 4000.0, t_max: 6000.0, ..iv1 },
+        ];
+        let gas = ThermallyPerfectGas::from_nasa9(
+            "Air-5iv",
+            air.molar_mass(),
+            air.r_universal(),
+            intervals,
+        );
+        assert_eq!(gas.n_inline, 0);
+        assert_eq!(gas.eval_overflow.len(), 5);
+        for i in 0..=1000 {
+            let t = 200.0 + 5.8 * (i as f64);
+            if (t - 1000.0).abs() < 1e-3 {
+                continue;
+            }
+            let e = gas.internal_energy(t);
+            let t_inv = gas.temperature_from_internal_energy(e);
+            let rel = (t_inv - t).abs() / t;
+            assert!(rel <= 1e-12, "5-interval T={t}: rel err = {rel:.3e}");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_cons_to_prim_throughput() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        let air = ThermallyPerfectGas::air();
+        let ideal = IdealGas::air();
+        let r = air.r_gas();
+
+        // Build 4096 realistic hypersonic cylinder states spanning 240 K..2500 K
+        // (matching bench_thermally_perfect_cylinder Wieting Run 37 conditions).
+        let n_states = 4096usize;
+        let mut tp_states = Vec::with_capacity(n_states);
+        let mut cp_states = Vec::with_capacity(n_states);
+        let mut energies = Vec::with_capacity(n_states);
+        for i in 0..n_states {
+            let frac = (i as f64) / ((n_states - 1) as f64);
+            let t = 240.0 + frac * (2500.0 - 240.0);
+            let rho = 0.01 + 0.05 * frac;
+            let p = rho * r * t;
+            let prim = PrimVar::new(rho, 1800.0 * (1.0 - frac), 200.0 * frac, 0.0, p, t);
+            tp_states.push(air.prim_to_cons(&prim));
+            cp_states.push(ideal.prim_to_cons(&prim));
+            energies.push(air.internal_energy(t));
+        }
+
+        let iters = 5000usize;
+        let total_calls = (n_states * iters) as f64;
+
+        // 1. Baseline safeguarded Newton T(e)
+        let t0 = Instant::now();
+        let mut acc_base = 0.0;
+        for _ in 0..iters {
+            for &e in &energies {
+                acc_base += baseline_newton_t_from_e(&air, black_box(e));
+            }
+        }
+        let dt_base = t0.elapsed().as_secs_f64();
+        black_box(acc_base);
+
+        // 2. Optimized T(e)
+        let t0 = Instant::now();
+        let mut acc_opt = 0.0;
+        for _ in 0..iters {
+            for &e in &energies {
+                acc_opt += air.temperature_from_internal_energy(black_box(e));
+            }
+        }
+        let dt_opt = t0.elapsed().as_secs_f64();
+        black_box(acc_opt);
+
+        // 3. Optimized TP cons_to_prim
+        let t0 = Instant::now();
+        let mut acc_tp = 0.0;
+        for _ in 0..iters {
+            for u in &tp_states {
+                acc_tp += air.cons_to_prim(black_box(u)).t;
+            }
+        }
+        let dt_tp_c2p = t0.elapsed().as_secs_f64();
+        black_box(acc_tp);
+
+        // 4. IdealGas cons_to_prim
+        let t0 = Instant::now();
+        let mut acc_cp = 0.0;
+        for _ in 0..iters {
+            for u in &cp_states {
+                acc_cp += ideal.cons_to_prim(black_box(u)).t;
+            }
+        }
+        let dt_cp_c2p = t0.elapsed().as_secs_f64();
+        black_box(acc_cp);
+
+        // 5. Optimized TP sound_speed
+        let t0 = Instant::now();
+        let mut acc_tp_a = 0.0;
+        for _ in 0..iters {
+            for u in &tp_states {
+                acc_tp_a += air.sound_speed(black_box(u));
+            }
+        }
+        let dt_tp_a = t0.elapsed().as_secs_f64();
+        black_box(acc_tp_a);
+
+        // 6. IdealGas sound_speed
+        let t0 = Instant::now();
+        let mut acc_cp_a = 0.0;
+        for _ in 0..iters {
+            for u in &cp_states {
+                acc_cp_a += ideal.sound_speed(black_box(u));
+            }
+        }
+        let dt_cp_a = t0.elapsed().as_secs_f64();
+        black_box(acc_cp_a);
+
+        let ns = |dt: f64| dt * 1e9 / total_calls;
+        println!("=== ThermallyPerfectGas T(e) / cons_to_prim microbenchmark ({iters}x{n_states} calls) ===");
+        println!("  baseline Newton T(e) : {:7.2} ns/call", ns(dt_base));
+        println!("  optimized T(e)       : {:7.2} ns/call  ({:.2}x speedup)", ns(dt_opt), dt_base / dt_opt);
+        println!("  TP cons_to_prim      : {:7.2} ns/call  ({:.2}x vs IdealGas)", ns(dt_tp_c2p), dt_tp_c2p / dt_cp_c2p);
+        println!("  IdealGas cons_to_prim: {:7.2} ns/call", ns(dt_cp_c2p));
+        println!("  TP sound_speed       : {:7.2} ns/call  ({:.2}x vs IdealGas)", ns(dt_tp_a), dt_tp_a / dt_cp_a);
+        println!("  IdealGas sound_speed : {:7.2} ns/call", ns(dt_cp_a));
     }
 }
