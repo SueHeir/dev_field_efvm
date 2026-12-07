@@ -337,3 +337,51 @@ path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 [[bin]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
+
+# bench_cfl_diffusive_limit: the ONE cheap gate of
+# examples/bench_cfl_diffusive_limit/, split out of the
+# `bench_cfl_diffusive_limit` binary below for the same reason
+# `bench_cfl_dt_agreement` was split out of `bench_cfl_consistency` -- the claim
+# needs no MPI, no p4est and no time integration, so it carries NO
+# `required-features` and runs in well under a second on every CI push. The gate
+# body is `examples/bench_cfl_diffusive_limit/diffusive_gate.rs`, shared verbatim
+# with the full binary, so the two cannot disagree about it.
+[[bin]]
+name = "bench_cfl_diffusive_gate"
+path = "examples/bench_cfl_diffusive_limit/gate.rs"
+
+# The full benchmark: the gate above plus the max-stable-CFL bisection that
+# measures what the corrected diffusive limit costs, at Pr = 0.72 and Pr = 0.05,
+# before and after. Minutes of wall clock, so it is a `full` entry, not a smoke
+# one.
+[[bin]]
+name = "bench_cfl_diffusive_limit"
+path = "examples/bench_cfl_diffusive_limit/main.rs"
+
+# ── Kitamura's two test families, extending the merged carbuncle gate ────────
+# `bench_carbuncle` covers the multidimensional shock instability (Quirk's duct,
+# the 2-D bow shock). These two cover the 1-D mode (shock position inside a
+# cell) and total-enthalpy preservation. See examples/bench_shock_position/README.md.
+[[bin]]
+name = "bench_shock_position_1d"
+path = "examples/bench_shock_position/steady_shock_1d.rs"
+
+[[bin]]
+name = "bench_shock_position_enthalpy"
+path = "examples/bench_shock_position/enthalpy_cylinder.rs"
+
+# bench_wall_heatflux: isothermal wall BC (cfd_boundary::IsothermalWall) and
+# isothermal ghost-cell IBM (cfd_ibm::IsothermalGhostCellIbmPlugin) gated
+# against three analytic references: steady channel conduction, compressible
+# Couette flow with viscous heating (White 3rd ed. Eq. 3-11), and laminar
+# flat-plate Blasius-Pohlhausen heat transfer at Pr = 0.71 over a decade of Re_x.
+[[bin]]
+name = "bench_wall_heatflux"
+path = "examples/bench_wall_heatflux/main.rs"
+
+# bench_wieting_cylinder: Wieting (1987, NASA TM-100484) Mach 6.47 LaRC 8-ft HTT
+# undisturbed cylinder hypersonic surface pressure and cold-isothermal-wall
+# heat-flux validation with grid convergence and flux-scheme cross-check.
+[[bin]]
+name = "bench_wieting_cylinder"
+path = "examples/bench_wieting_cylinder/main.rs"

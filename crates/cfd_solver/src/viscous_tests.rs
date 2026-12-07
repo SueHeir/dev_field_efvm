@@ -548,3 +548,69 @@ fn dissipation_is_never_negative() {
         assert!(phi >= -1e-12, "field {n}: Φ = {phi} must not be negative");
     }
 }
+
+/// An isothermal IBM solid cell conducts heat `q = -k ∂T/∂n` across its
+/// fluid↔solid face when `SolidWallThermal::Isothermal` is active, whereas
+/// `SolidWallThermal::Adiabatic` zeroes the conductive flux identically.
+#[test]
+fn solid_wall_thermal_isothermal_conducts_and_adiabatic_insulates() {
+    let m = mesh(3);
+    let n = m.n_cells_total();
+    let dtdy = 4.0;
+    let t_wall = 10.0;
+    // y_wall = 1.0 (face between j=0 solid and j=1 fluid; dy = 1.0).
+    let mut u = vec![ConsVar::ZERO; n];
+    let mut solid = vec![false; n];
+    for (c, slot) in u.iter_mut().enumerate() {
+        let x = m.cell_centroid(c);
+        solid[c] = x[1] < 1.0;
+        let t = t_wall + dtdy * (x[1] - 1.0);
+        *slot = ConsVar::new(1.0, 0.0, 0.0, 0.0, t / (GAS.gamma - 1.0));
+    }
+    let mask = SolidMask { solid };
+
+    // Isothermal: linear T(y) across both fluid and solid ghost => exact zero
+    // divergence in interior fluid cell j=1 (flux in at top == flux out at wall).
+    let mut state_iso = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state_iso,
+        Some(&mask),
+        &GAS,
+        &VISC,
+        Prandtl::AIR,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    let c_adj = m.idx(1, 1, 1);
+    assert!(
+        state_iso.rhs[c_adj].rho_e.abs() < 1e-12,
+        "isothermal linear T must have zero net energy RHS, got {}",
+        state_iso.rhs[c_adj].rho_e
+    );
+
+    // Adiabatic: wall face flux is forced to 0 while top face conducts +k*dtdy into j=1.
+    let mut state_adi = CfdState {
+        u,
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state_adi,
+        Some(&mask),
+        &GAS,
+        &VISC,
+        Prandtl::AIR,
+        SolidWallThermal::Adiabatic,
+    );
+    let expected_adi_rhs = kappa() * dtdy; // (q_lo=0 - q_hi=-k*dtdy) / dy
+    assert!(
+        (state_adi.rhs[c_adj].rho_e - expected_adi_rhs).abs() < 1e-12,
+        "adiabatic wall must block bottom conduction: got {}, expected {expected_adi_rhs}",
+        state_adi.rhs[c_adj].rho_e
+    );
+}

@@ -1,0 +1,334 @@
+{
+  "n_pass": 46,
+  "n_fail": 0,
+  "n_withheld": 0,
+  "overall": "PASS",
+  "couette_t_order": 1.999880942057074,
+  "fp_l2_nu_L4": 0.004441625122343,
+  "fp_l2_cf_L4": 0.05349168119904,
+  "fp_gci_L3_L4": 0.0012704167411597557,
+  "gates": [
+    {
+      "id": "C1a-q-ny16",
+      "desc": "conduction ny=16: max |q_wall/q_exact - 1|",
+      "measured": "1.434e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-T-ny16",
+      "desc": "conduction ny=16: max rel T err",
+      "measured": "4.816e-10",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-sgn-ny16",
+      "desc": "conduction ny=16: sign q_lo, q_hi < 0",
+      "measured": "lo=-141507.46, hi=-141507.46",
+      "band": "both < 0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-q-ny32",
+      "desc": "conduction ny=32: max |q_wall/q_exact - 1|",
+      "measured": "3.948e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-T-ny32",
+      "desc": "conduction ny=32: max rel T err",
+      "measured": "1.330e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-sgn-ny32",
+      "desc": "conduction ny=32: sign q_lo, q_hi < 0",
+      "measured": "lo=-141507.47, hi=-141507.46",
+      "band": "both < 0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-q-ny64",
+      "desc": "conduction ny=64: max |q_wall/q_exact - 1|",
+      "measured": "6.967e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-T-ny64",
+      "desc": "conduction ny=64: max rel T err",
+      "measured": "2.350e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-sgn-ny64",
+      "desc": "conduction ny=64: sign q_lo, q_hi < 0",
+      "measured": "lo=-141507.47, hi=-141507.46",
+      "band": "both < 0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-q-ny128",
+      "desc": "conduction ny=128: max |q_wall/q_exact - 1|",
+      "measured": "1.536e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-T-ny128",
+      "desc": "conduction ny=128: max rel T err",
+      "measured": "5.180e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1a-sgn-ny128",
+      "desc": "conduction ny=128: sign q_lo, q_hi < 0",
+      "measured": "lo=-141507.47, hi=-141507.46",
+      "band": "both < 0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-q-ny16",
+      "desc": "conduction_ibm ny=16: |q_ibm/q_exact - 1|",
+      "measured": "1.434e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-T-ny16",
+      "desc": "conduction_ibm ny=16: max rel T err",
+      "measured": "4.816e-10",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-diag-ny16",
+      "desc": "conduction_ibm ny=16: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-12",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-q-ny32",
+      "desc": "conduction_ibm ny=32: |q_ibm/q_exact - 1|",
+      "measured": "3.948e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-T-ny32",
+      "desc": "conduction_ibm ny=32: max rel T err",
+      "measured": "1.330e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-diag-ny32",
+      "desc": "conduction_ibm ny=32: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-12",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-q-ny64",
+      "desc": "conduction_ibm ny=64: |q_ibm/q_exact - 1|",
+      "measured": "6.967e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-T-ny64",
+      "desc": "conduction_ibm ny=64: max rel T err",
+      "measured": "2.350e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-diag-ny64",
+      "desc": "conduction_ibm ny=64: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-12",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-q-ny128",
+      "desc": "conduction_ibm ny=128: |q_ibm/q_exact - 1|",
+      "measured": "1.536e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-T-ny128",
+      "desc": "conduction_ibm ny=128: max rel T err",
+      "measured": "5.180e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C1b-diag-ny128",
+      "desc": "conduction_ibm ny=128: compute_wall_heat_flux vs solver",
+      "measured": "0.000e+00",
+      "band": "<= 1e-12",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-q-ny16",
+      "desc": "couette ny=16: max |q_wall/q_exact - 1|",
+      "measured": "4.054e-08",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-u-ny16",
+      "desc": "couette ny=16: max rel u err",
+      "measured": "1.623e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-eb-ny16",
+      "desc": "couette ny=16: |(q_hi - q_lo)/(tau U) - 1|",
+      "measured": "8.563e-11",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-sgn-ny16",
+      "desc": "couette ny=16: sign reversal (Br>2: q_lo<0, q_hi>0)",
+      "measured": "lo=-150753.7, hi=9246.3",
+      "band": "lo<0, hi>0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-q-ny32",
+      "desc": "couette ny=32: max |q_wall/q_exact - 1|",
+      "measured": "5.162e-08",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-u-ny32",
+      "desc": "couette ny=32: max rel u err",
+      "measured": "2.066e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-eb-ny32",
+      "desc": "couette ny=32: |(q_hi - q_lo)/(tau U) - 1|",
+      "measured": "1.075e-10",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-sgn-ny32",
+      "desc": "couette ny=32: sign reversal (Br>2: q_lo<0, q_hi>0)",
+      "measured": "lo=-150753.7, hi=9246.3",
+      "band": "lo<0, hi>0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-q-ny64",
+      "desc": "couette ny=64: max |q_wall/q_exact - 1|",
+      "measured": "1.559e-07",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-u-ny64",
+      "desc": "couette ny=64: max rel u err",
+      "measured": "6.234e-09",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-eb-ny64",
+      "desc": "couette ny=64: |(q_hi - q_lo)/(tau U) - 1|",
+      "measured": "3.173e-10",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-sgn-ny64",
+      "desc": "couette ny=64: sign reversal (Br>2: q_lo<0, q_hi>0)",
+      "measured": "lo=-150753.7, hi=9246.3",
+      "band": "lo<0, hi>0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-q-ny128",
+      "desc": "couette ny=128: max |q_wall/q_exact - 1|",
+      "measured": "3.156e-07",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-u-ny128",
+      "desc": "couette ny=128: max rel u err",
+      "measured": "1.262e-08",
+      "band": "<= 1e-05",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-eb-ny128",
+      "desc": "couette ny=128: |(q_hi - q_lo)/(tau U) - 1|",
+      "measured": "6.395e-10",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-sgn-ny128",
+      "desc": "couette ny=128: sign reversal (Br>2: q_lo<0, q_hi>0)",
+      "measured": "lo=-150753.7, hi=9246.3",
+      "band": "lo<0, hi>0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-T-finest",
+      "desc": "couette ny=128: max rel T err",
+      "measured": "1.726e-05",
+      "band": "<= 0.0001",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2-T-order",
+      "desc": "couette 4-level ladder: fitted spatial order of T err",
+      "measured": "2.000",
+      "band": ">= 1.8",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-Nu-L4",
+      "desc": "flat_plate L4 (256x160): L2 rel Nu_x err over Re_x in [4000,40000]",
+      "measured": "0.0044",
+      "band": "<= 0.06",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-Cf-L4",
+      "desc": "flat_plate L4 (256x160): L2 rel Cf_x err over Re_x in [4000,40000]",
+      "measured": "0.0535",
+      "band": "<= 0.06",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-GCI",
+      "desc": "flat_plate L3->L4 grid convergence in mean Nu_x/sqrt(Re_x)",
+      "measured": "0.0013",
+      "band": "<= 0.03",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3-refine",
+      "desc": "flat_plate L4 L2 Nu_x err < L1 L2 Nu_x err",
+      "measured": "L4=0.0044 vs L1=0.0361",
+      "band": "L4 < L1",
+      "verdict": "PASS"
+    }
+  ]
+}

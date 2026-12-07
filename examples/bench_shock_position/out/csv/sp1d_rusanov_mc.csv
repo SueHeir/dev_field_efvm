@@ -1,0 +1,51 @@
+flux,limiter,internal,mach,eps,cfl,steps,steps_done,res0,res_tail,res_orders,stable,pert_early,pert_max,pert_final,pert_growth,drift_cells,rho_out_ratio,nonphysical,stop_reason,secs,pass,fail_reason
+rusanov,mc,hugoniot,1.5,0,0.5,40000,40000,5.339794e-2,2.157997e-2,0.3935,false,1.005300e-2,1.887867e-2,1.117107e-2,1.111218e0,0.0000,1.005908,false,steps_complete,4.90,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.39 < 3)
+rusanov,mc,hugoniot,1.5,0.1,0.5,40000,40000,4.798335e-2,1.746872e-2,0.4388,false,6.672437e-3,1.365861e-2,7.841422e-3,1.175196e0,0.0000,1.000841,false,steps_complete,3.48,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.44 < 3)
+rusanov,mc,hugoniot,1.5,0.2,0.5,40000,40000,4.146609e-2,1.629726e-2,0.4056,false,1.251393e-2,1.782109e-2,7.180774e-3,5.738226e-1,0.0000,0.994102,false,steps_complete,3.33,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.41 < 3)
+rusanov,mc,hugoniot,1.5,0.3,0.5,40000,40000,3.456643e-2,7.431414e-3,0.6676,false,1.510577e-2,2.185455e-2,3.637950e-3,2.408319e-1,0.0000,1.000366,false,steps_complete,3.10,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.67 < 3)
+rusanov,mc,hugoniot,1.5,0.4,0.5,40000,40000,3.259988e-2,6.917303e-3,0.6733,false,1.773095e-2,2.528905e-2,3.830016e-3,2.160074e-1,0.0000,0.997491,false,steps_complete,3.12,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.67 < 3)
+rusanov,mc,hugoniot,1.5,0.5,0.5,40000,40000,3.377628e-2,2.303681e-3,1.1662,false,2.012026e-2,2.940273e-2,1.215635e-3,6.041847e-2,0.0000,1.000409,false,steps_complete,3.11,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.17 < 3)
+rusanov,mc,hugoniot,1.5,0.6,0.5,40000,40000,3.753982e-2,1.109001e-3,1.5296,false,2.239304e-2,3.337359e-2,4.392791e-4,1.961677e-2,-1.0000,0.999943,false,steps_complete,3.14,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.53 < 3)
+rusanov,mc,hugoniot,1.5,0.7,0.5,40000,40000,4.347199e-2,1.662267e-2,0.4175,false,2.384884e-2,3.724123e-2,3.633588e-3,1.523591e-1,0.0000,0.996366,false,steps_complete,3.13,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.42 < 3)
+rusanov,mc,hugoniot,1.5,0.8,0.5,40000,40000,5.095670e-2,1.881402e-2,0.4327,false,2.507575e-2,4.106950e-2,6.584980e-3,2.626035e-1,0.0000,0.999700,false,steps_complete,3.13,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.43 < 3)
+rusanov,mc,hugoniot,1.5,0.9,0.5,40000,40000,6.020493e-2,2.743817e-2,0.3413,false,2.652161e-2,4.478886e-2,1.277735e-2,4.817713e-1,0.0000,0.987223,false,steps_complete,4.87,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.34 < 3)
+rusanov,mc,hugoniot,3,0,0.5,40000,40000,1.679929e-1,2.155235e-2,0.8918,false,2.679412e-2,2.679412e-2,1.980728e-3,7.392400e-2,0.0000,0.999425,false,steps_complete,3.16,true,
+rusanov,mc,hugoniot,3,0.1,0.5,40000,40000,1.330993e-1,2.675137e-1,-0.3032,false,2.029157e-2,9.919931e-2,8.536852e-2,4.207094e0,0.0000,0.921854,false,steps_complete,3.11,true,
+rusanov,mc,hugoniot,3,0.2,0.5,40000,40000,1.139391e-1,2.717636e-1,-0.3775,false,1.285897e-2,1.059439e-1,7.051415e-2,5.483655e0,0.0000,1.070514,false,steps_complete,3.46,true,
+rusanov,mc,hugoniot,3,0.3,0.5,40000,40000,1.002969e-1,2.561121e-1,-0.4071,false,1.866122e-2,9.453616e-2,7.574875e-2,4.059154e0,0.0000,1.047682,false,steps_complete,4.51,true,
+rusanov,mc,hugoniot,3,0.4,0.5,40000,40000,9.574490e-2,1.922362e-1,-0.3027,false,2.402020e-2,8.740738e-2,3.123956e-2,1.300554e0,0.0000,1.017252,false,steps_complete,3.57,true,
+rusanov,mc,hugoniot,3,0.5,0.5,40000,40000,1.031055e-1,9.184186e-2,0.0502,false,3.321449e-2,7.811812e-2,2.999979e-2,9.032139e-1,0.0000,1.030000,false,steps_complete,3.88,true,
+rusanov,mc,hugoniot,3,0.6,0.5,40000,40000,1.193825e-1,6.709262e-2,0.2503,false,3.172629e-2,5.741017e-2,6.176605e-3,1.946841e-1,-1.0000,0.995460,false,steps_complete,3.74,true,
+rusanov,mc,hugoniot,3,0.7,0.5,40000,40000,1.376831e-1,2.637299e-1,-0.2823,false,3.619249e-2,6.684484e-2,4.835585e-2,1.336074e0,0.0000,1.048356,false,steps_complete,3.97,true,
+rusanov,mc,hugoniot,3,0.8,0.5,40000,40000,1.591578e-1,3.683085e-3,1.6356,false,3.843243e-2,7.470030e-2,4.390144e-4,1.142302e-2,0.0000,0.999921,false,steps_complete,3.40,true,
+rusanov,mc,hugoniot,3,0.9,0.5,40000,40000,1.869818e-1,5.499944e-3,1.5314,false,3.826627e-2,8.241787e-2,2.454356e-3,6.413887e-2,0.0000,0.997546,false,steps_complete,3.11,true,
+rusanov,mc,hugoniot,6,0,0.5,40000,1200,2.766046e-1,0.000000e0,inf,false,4.038177e-2,4.038177e-2,1.046599e-2,2.591761e-1,17.0000,1.007204,true,nonphysical,0.09,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.1,0.5,40000,700,2.188486e-1,0.000000e0,inf,false,2.441924e-2,9.078146e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.05,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.2,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.3,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.4,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.5,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.6,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.7,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.8,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,6,0.9,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0,0.2,100000,3000,2.783126e-1,6.401647e-2,0.6382,false,4.235465e-2,4.474909e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.23,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.1,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.2,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.3,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.4,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.5,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.6,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.7,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.8,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,10,0.9,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0,0.1,200000,3500,2.905323e-1,4.157667e-2,0.8443,false,4.298781e-2,4.549148e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.27,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.1,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.2,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.3,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.4,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.5,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.6,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.7,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.8,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,20,0.9,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state

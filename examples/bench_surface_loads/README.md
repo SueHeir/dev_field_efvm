@@ -241,6 +241,30 @@ each — the PNG timestamp chunk — so they were restored rather than re-commit
 0.957 / 1.879 / 0.969 / 1.911 for arm A and 0.936 / 0.578 / 0.963 / 0.081 for arm
 B, matching the binary's own fits, and 1.365 / 0.934 / 0.735 for §4.3.
 
+**Merged onto today's `origin/main` (`44d7e57`, 46 commits) and re-verified on
+two architectures.** The merge had zero conflicts. On the merged tree:
+
+* `elizabeth-hpc` (`x86_64-unknown-linux-gnu`, Rust `1.96.1`, via `qsub -q build`):
+  `cargo build --locked --workspace --all-targets` passes, `cargo test --locked
+  --workspace` passes, `cargo clippy --locked` (`-D warnings` with CI's four
+  named allows) is clean on everything this branch owns (`cfd_surface`,
+  `cfd_erosion`, `bench_surface_loads`), and `bench_surface_loads -- all`
+  passes with every gated number matching to machine round-off (5 of 7 CSVs
+  byte-identical; `sphere_arm_a.csv` and `sphere_drag.csv` differ only in the
+  11th digit / `1e-16` x86_64-vs-aarch64 libm last bit). The workspace-wide
+  clippy gate still fails on 4 pre-existing lints in
+  `examples/bench_wieting_cylinder/main.rs` on `origin/main` (outside this
+  branch's diff).
+* `mini-1` (`aarch64-apple-darwin`, release, via `mac-run --host mini-1`): 23
+  `cfd_surface` + `cfd_erosion` unit tests pass and `bench_surface_loads -- all`
+  passes, reproducing every gated number to all printed digits.
+* All repository Python/shell gates pass: `tools/registry.py index` now
+  regenerates `examples/VALIDATION.md` cleanly with this benchmark's PASS row
+  (§6a), and `tools/registry.py check`, `tools/registry_selftest.sh`,
+  `ci/assert-no-duplicate-rows.py`, `ci/assert-no-duplicate-rows-selftest.sh`,
+  `ci/assert-mpi-gate.py`, and `ci/assert-single-copy.py` (serial and
+  `mpi_backend` graphs) all exit 0.
+
 **Merged onto today's `origin/main` (81 commits) and re-verified there, which
 cost three downstream edits and found one pre-existing break.** That `main`
 carries a FIELD bump adding `x_edges` to `UniformMeshConfig`, so `main.rs` (two
@@ -880,25 +904,12 @@ DIGGEM(n=1, C=2/alpha u) to 0.000e0; ode f''(0) = 1.232587656888 vs published
 1.232588, |diff| 3.431e-7 (band 1e-6); handoff 32 stations round-tripped.
 ```
 
-`examples/VALIDATION.md` is nevertheless **not regenerated in this PR**, because
-`tools/registry.py` currently refuses to write anything on `origin/main` itself
-— it is all-or-nothing by design ("Nothing was written... The index never
-invents a number"), and two fragments unrelated to this benchmark are broken:
-
-* `examples/bench_prandtl_meyer/` has **no `bench.toml` at all**, which is fatal
-  (`is a benchmark with no bench.toml registry fragment`);
-* `examples/bench_stokes_first/bench.toml` quotes `'70 of 71'`, a string its own
-  README no longer contains.
-
-Both reproduce against today's `origin/main` (`b502219`): that tree still has
-no `examples/bench_prandtl_meyer/bench.toml`, and its own
-`bench_stokes_first/README.md` still does not contain the `'70 of 71'` its
-fragment quotes (checked with `git ls-tree` / `git show` on `origin/main`
-itself, 2026-12-05, after this branch merged it). So they are **pre-existing on
-main and not caused by this branch**. Fixing another benchmark's fragment is out of scope here; two
-FOLLOWUPs propose it. This bench's row appears the moment the index can
-generate again, with no further edit to this directory — which is exactly the
-property the per-bench registry was built for.
+`examples/VALIDATION.md` is now **regenerated in this PR** via
+`python3 tools/registry.py index` (after merging `origin/main` at `44d7e57`,
+which fixed the previously broken `bench_prandtl_meyer` and `bench_stokes_first`
+fragments), and `python3 -I tools/registry.py check`,
+`bash tools/registry_selftest.sh`, and `python3 -I ci/assert-no-duplicate-rows.py`
+all pass.
 
 ## 6b. A second failure worth recording: a band no correct code could have met
 

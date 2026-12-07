@@ -16,6 +16,7 @@ pub use residual::{
 
 pub mod bench;
 mod snapshot;
+mod wallclock;
 pub use snapshot::{Snapshot, SnapshotLog, SnapshotPlugin, SnapshotSink};
 
 use cfd_eos::{Eos, EosResource};

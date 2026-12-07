@@ -1,0 +1,76 @@
+[mac-run] host=mini-2 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
+[mac-run] synced worktree in 0s
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit/crates/cfd_steady)
+[1m[92m   Compiling[0m test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit/crates/test_cfd)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.05s
+[1m[92m     Running[0m `target/release/bench_cfl_diffusive_gate examples/bench_cfl_diffusive_limit/results_gate.json`
+=== bench_cfl_diffusive_gate ===
+GATE: diffusive dt limit — 1/Pr scaling, conduction-off reduction, both CFL paths
+
+  probe: mu = 2.000e1 Pa s, mesh 13x11x7 on [0,0.7]x[0,0.592308]x[0,2.3], cfl = 0.4
+
+  G1/G3  Pr ladder (lambda_diff at the reference cell; dt over the whole mesh)
+        Pr     lambda_diff    lambda_diff*Pr   dt structured      dt generic      dt by hand      spread
+      0.72      5.437123e4     3.914728598e4   4.27269812e-6   4.27269812e-6   4.27269812e-6      0.00e0
+       0.2      1.957364e5     3.914728598e4   1.35621327e-6   1.35621327e-6   1.35621327e-6      0.00e0
+      0.05      7.829457e5     3.914728598e4   3.53607988e-7   3.53607988e-7   3.53607988e-7      0.00e0
+
+  G1 pr_scaling      spread of lambda_diff*Pr = 1.859e-16   band <= 1e-14   PASS
+  G2 conduction_off  lambda_diff(Pr=inf)/legacy = 1.333333333333333 (= 4/3), rel err 0.000e0   band <= 1e-15   PASS
+  G3 both_paths      worst dt spread = 0.000e0   band <= 1e-13   PASS
+  G4 unsafe_direction  lambda_diff(new)/lambda_diff(legacy) = 1.944444444444 vs max(4/3, gamma/Pr) = 1.944444444444, rel 1.142e-16   band <= 1e-13   PASS
+     dt at Pr = 0.72, cfl = 0.4:  legacy 7.14181081e-6 s  ->  new 4.27269812e-6 s  (1.6715x smaller)
+  wall 0.001 s (cap 30 s)
+  wrote examples/bench_cfl_diffusive_limit/results_gate.json
+
+cfl_diffusive_limit_gate: PASS
+GATE_RC=0
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.49s
+[1m[92m     Running[0m `target/release/bench_cfl_diffusive_limit --out examples/bench_cfl_diffusive_limit/results.json --max-secs 1500`
+=== bench_cfl_diffusive_limit ===
+host: Elizabeths-Mac-Mini-2
+uname: aarch64
+
+-- PART 1: cheap gate (1/Pr scaling, conduction-off, both CFL paths) --
+  probe: mu = 2.000e1 Pa s, mesh 13x11x7 on [0,0.7]x[0,0.592308]x[0,2.3], cfl = 0.4
+
+  G1/G3  Pr ladder (lambda_diff at the reference cell; dt over the whole mesh)
+        Pr     lambda_diff    lambda_diff*Pr   dt structured      dt generic      dt by hand      spread
+      0.72      5.437123e4     3.914728598e4   4.27269812e-6   4.27269812e-6   4.27269812e-6      0.00e0
+       0.2      1.957364e5     3.914728598e4   1.35621327e-6   1.35621327e-6   1.35621327e-6      0.00e0
+      0.05      7.829457e5     3.914728598e4   3.53607988e-7   3.53607988e-7   3.53607988e-7      0.00e0
+
+  G1 pr_scaling      spread of lambda_diff*Pr = 1.859e-16   band <= 1e-14   PASS
+  G2 conduction_off  lambda_diff(Pr=inf)/legacy = 1.333333333333333 (= 4/3), rel err 0.000e0   band <= 1e-15   PASS
+  G3 both_paths      worst dt spread = 0.000e0   band <= 1e-13   PASS
+  G4 unsafe_direction  lambda_diff(new)/lambda_diff(legacy) = 1.944444444444 vs max(4/3, gamma/Pr) = 1.944444444444, rel 1.142e-16   band <= 1e-13   PASS
+     dt at Pr = 0.72, cfl = 0.4:  legacy 7.14181081e-6 s  ->  new 4.27269812e-6 s  (1.6715x smaller)
+  wall 0.001 s (cap 30 s)
+  wrote examples/bench_cfl_diffusive_limit/results_gate.json
+
+cfl_diffusive_limit_gate: PASS
+
+-- PART 2: max stable configured CFL, bisected (ny = 512) --
+  diffusive/inviscid lambda ratio at Pr = 0.72, new formula: 5.690
+  ... the same ratio at ny = 64, for contrast:                0.676
+  probe: 3000 steps, blow-up if |u| > 1.0e-1 m/s or non-finite
+  bracket [0.015625, 4], 12 geometric bisections
+
+  arm                    Pr formula   lambda_inv  lambda_diff    cfl stable  cfl unstable   probes    wall s  stop
+  Pr=0.72 before       0.72  legacy     1.7917e5     5.2431e5       0.82288       0.82399       14      37.7  complete
+  Pr=0.72 after        0.72     new     1.7917e5     1.0195e6       1.40087       1.40277       14      46.9  complete
+  Pr=0.05 before       0.05  legacy     1.7917e5     5.2431e5       0.06018       0.06026       14      38.8  complete
+  Pr=0.05 after        0.05     new     1.7917e5     1.4681e7       1.27077       1.27249       14      33.5  complete
+
+  Pr = 0.72: max stable cfl 0.8229 (before) -> 1.4009 (after); default cfl = 0.4 had 2.06x margin before and 3.50x after
+  Pr = 0.05: max stable cfl 0.0602 (before) -> 1.2708 (after); default cfl = 0.4 had 0.15x margin before and 3.18x after
+  wrote examples/bench_cfl_diffusive_limit/results.json
+
+cfl_diffusive_limit_bisection: COMPLETE
+BISECT_RC=0
+[mac-run] exit=0 host=mini-2 wall=159s
+[mac-run] pulled examples/bench_cfl_diffusive_limit/
