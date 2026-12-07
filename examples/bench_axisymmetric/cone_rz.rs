@@ -305,7 +305,7 @@ fn main() {
         }
         app.run();
         let now = app.get_resource_ref::<SolverState>().unwrap().step;
-        if now != step && now % 200 == 0 {
+        if now != step && now.is_multiple_of(200) {
             let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let st = reg.get::<CfdState>().unwrap();

@@ -175,13 +175,13 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     });
 
     let mut lambda_max = 0.0f64;
-    for c in 0..n {
+    for (c, &a) in acc.iter().enumerate() {
         if !mesh.is_local_cell(c) {
             continue;
         }
         let v = mesh.cell_volume(c);
         if v > 0.0 {
-            lambda_max = lambda_max.max(0.5 * acc[c] / v);
+            lambda_max = lambda_max.max(0.5 * a / v);
         }
     }
     let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };

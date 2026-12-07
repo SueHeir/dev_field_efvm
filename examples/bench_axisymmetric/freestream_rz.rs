@@ -235,8 +235,8 @@ fn main() {
     println!("# PASS BAND (fixed before running): E <= {band:e}, and E_axis <= {band:e}");
     println!();
     println!(
-        "{:<11} {:<11} {:>6} {:>10} {:>12} {:>12} {:>12}  {}",
-        "state", "scheme", "shear", "grid", "E_all", "E_axis", "D_abs", "verdict"
+        "{:<11} {:<11} {:>6} {:>10} {:>12} {:>12} {:>12}  verdict",
+        "state", "scheme", "shear", "grid", "E_all", "E_axis", "D_abs"
     );
 
     let mut cases = Vec::new();

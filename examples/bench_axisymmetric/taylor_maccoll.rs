@@ -219,12 +219,14 @@ pub fn oblique_shock(m1: f64, beta: f64, gamma: f64) -> Option<(f64, f64, f64)> 
 /// Integrate the ODE inward from the shock and return the cone half-angle it
 /// produces, plus the `(θ, V_r, V_θ)` history. `None` if the integration runs
 /// into the axis without `V_θ` reaching zero (no attached cone solution).
+type InwardIntegration = (f64, Vec<(f64, f64, f64)>, f64, f64);
+
 fn integrate_inward(
     m1: f64,
     beta: f64,
     gamma: f64,
     d_theta: f64,
-) -> Option<(f64, Vec<(f64, f64, f64)>, f64, f64)> {
+) -> Option<InwardIntegration> {
     let (p2_p1, m2, delta) = oblique_shock(m1, beta, gamma)?;
     // a₀ = 1 ⇒ a₁² = 1/(1 + (γ−1)/2 M₁²); a₂/a₁ from T₂/T₁ = (p₂/p₁)(ρ₁/ρ₂).
     let a1 = (1.0 / (1.0 + 0.5 * (gamma - 1.0) * m1 * m1)).sqrt();

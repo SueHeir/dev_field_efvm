@@ -131,25 +131,25 @@ fn sheared_cell_volume_and_face_closure_match_hand_geometry() {
     let n = m.n_cells_total();
     let mut sum = vec![[0.0f64; 3]; n];
     m.for_each_face(&mut |f| {
-        for d in 0..3 {
-            sum[f.owner][d] += f.area_normal[d];
+        for (s, &an) in sum[f.owner].iter_mut().zip(&f.area_normal) {
+            *s += an;
         }
         if f.patch.is_none() && m.is_local_cell(f.other) {
-            for d in 0..3 {
-                sum[f.other][d] -= f.area_normal[d];
+            for (s, &an) in sum[f.other].iter_mut().zip(&f.area_normal) {
+                *s -= an;
             }
         }
     });
     let hoop = TAU * dx * dy;
-    for c in 0..n {
+    for (c, s) in sum.iter().enumerate() {
         if !m.is_local_cell(c) {
             continue;
         }
-        assert!(sum[c][0].abs() < 1e-13 * hoop, "cell {c}: Σ A n_z = {} ≠ 0", sum[c][0]);
+        assert!(s[0].abs() < 1e-13 * hoop, "cell {c}: Σ A n_z = {} ≠ 0", s[0]);
         assert!(
-            (sum[c][1] - hoop).abs() < 1e-13 * hoop,
+            (s[1] - hoop).abs() < 1e-13 * hoop,
             "cell {c}: Σ A n_r = {} ≠ 2π ΔA = {hoop}",
-            sum[c][1],
+            s[1],
         );
     }
 }
@@ -193,18 +193,18 @@ fn uniform_state_has_zero_residual_including_the_axis_row() {
                     rhs[f.other] += fl * (area / m.cell_volume(f.other));
                 }
             });
-            for c in 0..n {
+            for (c, r) in rhs.iter_mut().enumerate() {
                 if !m.is_local_cell(c) {
                     continue;
                 }
-                rhs[c].rho_v += p / m.cell_radius(c);
+                r.rho_v += p / m.cell_radius(c);
                 let scale = (u.rho * u_z.abs().max(1.0)).max(p) / 1.0e-3;
                 for (name, v) in [
-                    ("rho", rhs[c].rho),
-                    ("rho_u", rhs[c].rho_u),
-                    ("rho_v", rhs[c].rho_v),
-                    ("rho_w", rhs[c].rho_w),
-                    ("rho_e", rhs[c].rho_e),
+                    ("rho", r.rho),
+                    ("rho_u", r.rho_u),
+                    ("rho_v", r.rho_v),
+                    ("rho_w", r.rho_w),
+                    ("rho_e", r.rho_e),
                 ] {
                     assert!(
                         v.abs() < 1e-11 * scale,
