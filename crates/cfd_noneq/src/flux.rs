@@ -153,9 +153,11 @@ pub fn flux_ausm_plus_up(
     const K_U: f64 = 0.75;
     const SIGMA: f64 = 1.0;
     const BETA: f64 = 0.125;
-    // Low-Mach cutoff M_co = 0.1 prevents division by zero at stagnation (u_n = 0)
-    // while leaving hypersonic shock-layer Mach scaling unaffected.
-    const M_CO_SQ: f64 = 0.01;
+    // Liou (2006) Eq. (71): M_0^2 = min(1, max(M_bar^2, M_inf^2)).
+    // For supersonic/hypersonic freestreams (M_inf >= 1), M_0 = 1, f_a = 1,
+    // and alpha = 3/16, providing full pressure-velocity coupling p_u across
+    // strong bow shocks and preventing stagnation-line carbuncle instability.
+    const M_CO_SQ: f64 = 1.0;
 
     let un_l = left.u * nz + left.v * nr;
     let un_r = right.u * nz + right.v * nr;

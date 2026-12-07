@@ -638,7 +638,7 @@ impl NoneqAxisymSolver {
         ];
         let rho_e_int_old = u_old.rho_e_internal();
         let s0 = source_vector_at_temps(&u_old.rho_s, t_old, tv_old, &self.cfg.thermo_kinetics);
-        let jac = source_jacobian_conserved(
+        let mut jac = source_jacobian_conserved(
             &u6,
             &s0,
             rho_e_int_old,
@@ -646,6 +646,19 @@ impl NoneqAxisymSolver {
             tv_old,
             &self.cfg.thermo_kinetics,
         );
+        // Project out finite-difference round-off from the exact elemental N/O
+        // (and therefore total mass) stoichiometric nullspace of J = dS/dU.
+        for col in 0..6 {
+            let mut rn = 0.0;
+            let mut ro = 0.0;
+            for s in 0..NUM_SPECIES {
+                let c = jac[s][col] * crate::thermo::INV_MOLAR_MASS[s];
+                rn += crate::thermo::ELEM_N[s] * c;
+                ro += crate::thermo::ELEM_O[s] * c;
+            }
+            jac[3][col] -= rn * crate::thermo::M_ATOM_N;
+            jac[4][col] -= ro * crate::thermo::M_ATOM_O;
+        }
 
         let mut a = [[0.0; 6]; 6];
         for r in 0..6 {

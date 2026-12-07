@@ -81,9 +81,9 @@ SERIAL_CASES = [
     dict(name="frozen_6000",          vel=6000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=6000),
     # Binary scaling pair (2x larger radius, 0.5x density, identical rho_inf*R = 4.0e-4 kg/m2)
     dict(name="binary_3490_r14mm",    vel=3490.0, rho_r=4.0e-4, radius=0.014,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
-    # 3-level grid convergence ladder (32x32, 64x64 [=nonaka_3490_rhoR4e4], 128x128)
+    # 3-level grid convergence ladder (32x32, 64x64 [=nonaka_3490_rhoR4e4], 128x128 on 4 MPI ranks)
     dict(name="grid_32",              vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=32,  nj=32,  flux="ausm_plus_up", frozen=False, max_steps=4000),
-    dict(name="grid_128",             vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=128, nj=128, flux="ausm_plus_up", frozen=False, max_steps=10000),
+    dict(name="grid_128",             vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=128, nj=128, flux="ausm_plus_up", frozen=False, max_steps=12000, np=4, max_secs=600.0),
     # Multi-species flux cross-check (HLLC and Rusanov vs AUSM+-up on 64x64)
     dict(name="flux_hllc_64",         vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="hllc",         frozen=False, max_steps=6000),
     dict(name="flux_rusanov_64",      vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="rusanov",      frozen=False, max_steps=6000),
@@ -140,9 +140,12 @@ def run_case_batch(batch, is_mpi=False, host="auto"):
             flags.append(f"--fixed-steps {c['fixed_steps']}")
         else:
             flags.append(f"--max-steps {c['max_steps']}")
+        if "max_secs" in c:
+            flags.append(f"--max-secs {c['max_secs']}")
         bin_path = "./target/release/bench_noneq_5sp_sphere_standoff"
-        if is_mpi:
-            cmds.append(f"mpirun -np {c['np']} {bin_path} " + " ".join(flags))
+        np_run = c.get("np", 1)
+        if is_mpi or np_run > 1:
+            cmds.append(f"mpirun -np {np_run} {bin_path} " + " ".join(flags))
         else:
             cmds.append(f"{bin_path} " + " ".join(flags))
         pulls.append(f"{REL_OUT}/{c['name']}.json")
@@ -154,21 +157,22 @@ def run_case_batch(batch, is_mpi=False, host="auto"):
 
 def run_sweep():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # Partition cases across 4 balanced batches so both Macs run concurrently at full utilization
-    batches = [
-        (SERIAL_CASES[0:4],  False),  # Nonaka 3160, 3490, 3850 + Lobb 5000
-        (SERIAL_CASES[4:9],  False),  # Lobb 6000 + Frozen controls
-        (SERIAL_CASES[9:15], False),  # Frozen 6000 + binary + grid_32/128 + flux HLLC/Rusanov
-        (MPI_CASES,          True),   # MPI np=1, 2, 4
+    # Run exactly 1 mac-run job per Mac mini (mini-1 and mini-2 concurrently) so
+    # both Macs work at full speed with zero rsync collision on remote out/.
+    batch_mini1 = SERIAL_CASES[0:8]                   # 5 reacting + 3 frozen
+    batch_mini2 = SERIAL_CASES[8:15] + MPI_CASES      # 2 frozen + binary + grid_32/128 + HLLC/Rusanov + MPI np=1,2,4
+    jobs = [
+        ("mini-1", batch_mini1, False),
+        ("mini-2", batch_mini2, False),
     ]
-    print(f"Launching {len(batches)} parallel Mac batches ({len(SERIAL_CASES)} serial + {len(MPI_CASES)} MPI cases)...")
+    print(f"Launching 2 parallel Mac host batches (mini-1: {len(batch_mini1)} cases, mini-2: {len(batch_mini2)} cases)...")
     failed = False
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        futs = {ex.submit(run_case_batch, b, is_mpi, "auto"): idx for idx, (b, is_mpi) in enumerate(batches)}
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        futs = {ex.submit(run_case_batch, b, is_mpi, host): host for (host, b, is_mpi) in jobs}
         for fut in as_completed(futs):
-            idx = futs[fut]
+            host = futs[fut]
             rc, out, err = fut.result()
-            print(f"--- Batch {idx} finished (rc={rc}) ---")
+            print(f"--- Host {host} finished (rc={rc}) ---")
             print(out.strip())
             if rc != 0:
                 print(err.strip())
