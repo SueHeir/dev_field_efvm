@@ -113,6 +113,7 @@ mpi_backend = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
+    "cfd_surface/mpi_backend",
 ]
 
 # Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
@@ -122,11 +123,14 @@ mpi_backend = [
 # structured periodic box needs. `examples/bench_viscous_periodic_shear` is its
 # only consumer today. Enabling it together with `mpi_backend` is harmless —
 # cargo unions features and the two agree on every shared entry.
+# `bench_surface_loads_ranks` is its second consumer: the surface-load rank
+# ladder is a plain `UniformMesh` wall too, and the Macs are where it runs.
 mpi_uniform = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
     "cfd_solver/mpi_backend",
+    "cfd_surface/mpi_backend",
 ]
 
 [dependencies]
@@ -413,3 +417,11 @@ path = "examples/bench_thermally_perfect_air/main.rs"
 [[bin]]
 name = "bench_curved_ibm_heatflux"
 path = "examples/bench_curved_ibm_heatflux/main.rs"
+
+# bench_surface_loads_ranks: the cross-rank gather for cfd_surface's SurfaceLoads,
+# gated at 1/2/4 ranks on a wall that crosses a subdomain seam. Needs no p4est,
+# so it runs on the Macs under `--features mpi_uniform`; it also builds and runs
+# with no MPI feature at all, which is the 1-rank serial reference leg.
+[[bin]]
+name = "bench_surface_loads_ranks"
+path = "examples/bench_surface_loads_ranks/main.rs"

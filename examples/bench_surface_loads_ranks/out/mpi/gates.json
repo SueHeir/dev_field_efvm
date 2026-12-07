@@ -1,0 +1,1662 @@
+{
+ "band_rel": 1.4210854715202004e-14,
+ "band_control_min": 0.25,
+ "gates": [
+  {
+   "gate": "exact:np1:YLo:n_stations",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:n_heat",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.7767733044848925e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.5535463460689726e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.7767731730344863e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3209460867758812e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.153263130976384e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.3065262371415035e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:heat_load_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_area",
+   "pass": true,
+   "measured": 0.001250000000000001,
+   "band": 0.001250000000000001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_heat_load",
+   "pass": true,
+   "measured": 1.0616536127604166,
+   "band": 1.0616536127604166,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_force_x",
+   "pass": true,
+   "measured": 9.250000000000006e-06,
+   "band": 9.250000000000006e-06,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_force_y",
+   "pass": true,
+   "measured": -125.0292968750001,
+   "band": -125.0292968750001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_force_z",
+   "pass": true,
+   "measured": 1.1911400820763599e-22,
+   "band": 1.1911400820763599e-22,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_moment_x",
+   "pass": true,
+   "measured": -1.1799639892578129,
+   "band": -1.1799639892578129,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_moment_y",
+   "pass": true,
+   "measured": -8.729687500000012e-08,
+   "band": -8.729687500000012e-08,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:YLo:bitwise_moment_z",
+   "pass": true,
+   "measured": -8.115367736024021,
+   "band": -8.115367736024021,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:n_stations",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:n_heat",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.8064897103219708e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 9.032448551609854e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 9.032473782486471e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.5399611917429196e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.6252030748897817e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.079912123340007e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:heat_load_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_area",
+   "pass": true,
+   "measured": 0.0006250000000000001,
+   "band": 0.0006250000000000001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_heat_load",
+   "pass": true,
+   "measured": 1.8172841321623305,
+   "band": 1.8172841321623305,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_force_x",
+   "pass": true,
+   "measured": -63.560206142614554,
+   "band": -63.560206142614554,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 0.0,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_force_z",
+   "pass": true,
+   "measured": 0.0001775465102004459,
+   "band": 0.0001775465102004459,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_moment_x",
+   "pass": true,
+   "measured": 3.609967886355844e-05,
+   "band": 3.609967886355844e-05,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_moment_y",
+   "pass": true,
+   "measured": 0.5998725265172513,
+   "band": 0.5998725265172513,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:XLo:bitwise_moment_z",
+   "pass": true,
+   "measured": 10.836477414849945,
+   "band": 10.836477414849945,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np1:seam_stations_zero",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": "one rank has no seam"
+  },
+  {
+   "gate": "exact:np1:ranks_with_gated_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "every rank owns part of the split wall"
+  },
+  {
+   "gate": "exact:np1:single_rank_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "XLo is owned by exactly one rank"
+  },
+  {
+   "gate": "exact:np2:YLo:n_stations",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:n_heat",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:force_x",
+   "pass": true,
+   "measured": 3.3881317890172014e-21,
+   "band": 1.7767733044848925e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:force_y",
+   "pass": true,
+   "measured": 7.105427357601002e-14,
+   "band": 3.5535463460689726e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:force_z",
+   "pass": true,
+   "measured": 3.970466940254533e-23,
+   "band": 1.7767731730344863e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3209460867758812e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.153263130976384e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.3065262371415035e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:heat_load_rel",
+   "pass": true,
+   "measured": 2.091497662290159e-16,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_area",
+   "pass": true,
+   "measured": 0.001250000000000001,
+   "band": 0.001250000000000001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_heat_load",
+   "pass": true,
+   "measured": 1.0616536127604166,
+   "band": 1.0616536127604166,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_force_x",
+   "pass": true,
+   "measured": 9.250000000000006e-06,
+   "band": 9.250000000000006e-06,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_force_y",
+   "pass": true,
+   "measured": -125.0292968750001,
+   "band": -125.0292968750001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_force_z",
+   "pass": true,
+   "measured": 1.1911400820763599e-22,
+   "band": 1.1911400820763599e-22,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_moment_x",
+   "pass": true,
+   "measured": -1.1799639892578129,
+   "band": -1.1799639892578129,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_moment_y",
+   "pass": true,
+   "measured": -8.729687500000012e-08,
+   "band": -8.729687500000012e-08,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:YLo:bitwise_moment_z",
+   "pass": true,
+   "measured": -8.115367736024021,
+   "band": -8.115367736024021,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:n_stations",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:n_heat",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.8064897103219708e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 9.032448551609854e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 9.032473782486471e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.5399611917429196e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.6252030748897817e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.079912123340007e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:heat_load_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_area",
+   "pass": true,
+   "measured": 0.0006250000000000001,
+   "band": 0.0006250000000000001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_heat_load",
+   "pass": true,
+   "measured": 1.8172841321623305,
+   "band": 1.8172841321623305,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_force_x",
+   "pass": true,
+   "measured": -63.560206142614554,
+   "band": -63.560206142614554,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 0.0,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_force_z",
+   "pass": true,
+   "measured": 0.0001775465102004459,
+   "band": 0.0001775465102004459,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_moment_x",
+   "pass": true,
+   "measured": 3.609967886355844e-05,
+   "band": 3.609967886355844e-05,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_moment_y",
+   "pass": true,
+   "measured": 0.5998725265172513,
+   "band": 0.5998725265172513,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:XLo:bitwise_moment_z",
+   "pass": true,
+   "measured": 10.836477414849945,
+   "band": 10.836477414849945,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np2:seam_crossed",
+   "pass": true,
+   "measured": 2,
+   "band": ">0",
+   "note": "stations whose owning cell touches a cross-rank seam"
+  },
+  {
+   "gate": "exact:np2:wall_really_split",
+   "pass": true,
+   "measured": 64,
+   "band": "< 128",
+   "note": ""
+  },
+  {
+   "gate": "exact:np2:control_ungathered_is_wrong",
+   "pass": true,
+   "measured": 0.5,
+   "band": ">= 0.25",
+   "note": "rank-0-local area vs the global one -- the old, wrong answer"
+  },
+  {
+   "gate": "exact:np2:ranks_with_gated_wall",
+   "pass": true,
+   "measured": 2,
+   "band": 2,
+   "note": "every rank owns part of the split wall"
+  },
+  {
+   "gate": "exact:np2:single_rank_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "XLo is owned by exactly one rank"
+  },
+  {
+   "gate": "exact:np2:decomposition_splits_x",
+   "pass": true,
+   "measured": [
+    2,
+    1,
+    1
+   ],
+   "band": "[2,1,1]",
+   "note": "the split axis must be the one the gated wall lies in"
+  },
+  {
+   "gate": "exact:np4:YLo:n_stations",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:n_heat",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:force_x",
+   "pass": true,
+   "measured": 3.3881317890172014e-21,
+   "band": 1.7767733044848925e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:force_y",
+   "pass": true,
+   "measured": 7.105427357601002e-14,
+   "band": 3.5535463460689726e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:force_z",
+   "pass": true,
+   "measured": 1.3234889800848443e-23,
+   "band": 1.7767731730344863e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3209460867758812e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:moment_y",
+   "pass": true,
+   "measured": 2.6469779601696886e-23,
+   "band": 1.153263130976384e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.3065262371415035e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:heat_load_rel",
+   "pass": true,
+   "measured": 2.091497662290159e-16,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_area",
+   "pass": true,
+   "measured": 0.001250000000000001,
+   "band": 0.001250000000000001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_heat_load",
+   "pass": true,
+   "measured": 1.0616536127604166,
+   "band": 1.0616536127604166,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_force_x",
+   "pass": true,
+   "measured": 9.250000000000006e-06,
+   "band": 9.250000000000006e-06,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_force_y",
+   "pass": true,
+   "measured": -125.0292968750001,
+   "band": -125.0292968750001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_force_z",
+   "pass": true,
+   "measured": 1.1911400820763599e-22,
+   "band": 1.1911400820763599e-22,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_moment_x",
+   "pass": true,
+   "measured": -1.1799639892578129,
+   "band": -1.1799639892578129,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_moment_y",
+   "pass": true,
+   "measured": -8.729687500000012e-08,
+   "band": -8.729687500000012e-08,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:YLo:bitwise_moment_z",
+   "pass": true,
+   "measured": -8.115367736024021,
+   "band": -8.115367736024021,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:n_stations",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:n_heat",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.8064897103219708e-12,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 9.032448551609854e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 9.032473782486471e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.5399611917429196e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.6252030748897817e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.079912123340007e-13,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:heat_load_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_area",
+   "pass": true,
+   "measured": 0.0006250000000000001,
+   "band": 0.0006250000000000001,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_heat_load",
+   "pass": true,
+   "measured": 1.8172841321623305,
+   "band": 1.8172841321623305,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_force_x",
+   "pass": true,
+   "measured": -63.560206142614554,
+   "band": -63.560206142614554,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 0.0,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_force_z",
+   "pass": true,
+   "measured": 0.0001775465102004459,
+   "band": 0.0001775465102004459,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_moment_x",
+   "pass": true,
+   "measured": 3.609967886355844e-05,
+   "band": 3.609967886355844e-05,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_moment_y",
+   "pass": true,
+   "measured": 0.5998725265172513,
+   "band": 0.5998725265172513,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:XLo:bitwise_moment_z",
+   "pass": true,
+   "measured": 10.836477414849945,
+   "band": 10.836477414849945,
+   "note": "0 ulp required"
+  },
+  {
+   "gate": "exact:np4:seam_crossed",
+   "pass": true,
+   "measured": 6,
+   "band": ">0",
+   "note": "stations whose owning cell touches a cross-rank seam"
+  },
+  {
+   "gate": "exact:np4:wall_really_split",
+   "pass": true,
+   "measured": 32,
+   "band": "< 128",
+   "note": ""
+  },
+  {
+   "gate": "exact:np4:control_ungathered_is_wrong",
+   "pass": true,
+   "measured": 0.75,
+   "band": ">= 0.25",
+   "note": "rank-0-local area vs the global one -- the old, wrong answer"
+  },
+  {
+   "gate": "exact:np4:ranks_with_gated_wall",
+   "pass": true,
+   "measured": 4,
+   "band": 4,
+   "note": "every rank owns part of the split wall"
+  },
+  {
+   "gate": "exact:np4:single_rank_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "XLo is owned by exactly one rank"
+  },
+  {
+   "gate": "exact:np4:decomposition_splits_x",
+   "pass": true,
+   "measured": [
+    4,
+    1,
+    1
+   ],
+   "band": "[4,1,1]",
+   "note": "the split axis must be the one the gated wall lies in"
+  },
+  {
+   "gate": "cfd:np1:YLo:n_stations",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:YLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:YLo:n_heat",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:YLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:YLo:allreduce_vs_set_force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.7901152757835605e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:YLo:allreduce_vs_set_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.5802300992820275e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:YLo:allreduce_vs_set_force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.7901150517571663e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:YLo:allreduce_vs_set_moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3647605859242387e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:YLo:allreduce_vs_set_moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.1958185028635443e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:YLo:allreduce_vs_set_moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.391636959191349e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:XLo:n_stations",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:XLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:XLo:n_heat",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:XLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np1:XLo:allreduce_vs_set_force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.6333128962079473e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:XLo:allreduce_vs_set_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 8.166580888128735e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:XLo:allreduce_vs_set_force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 8.16656971245079e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:XLo:allreduce_vs_set_moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3594150575408463e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:XLo:allreduce_vs_set_moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.436486532710244e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:XLo:allreduce_vs_set_moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.718827800673989e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np1:seam_stations_zero",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": "one rank has no seam"
+  },
+  {
+   "gate": "cfd:np1:ranks_with_gated_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "every rank owns part of the split wall"
+  },
+  {
+   "gate": "cfd:np1:single_rank_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "XLo is owned by exactly one rank"
+  },
+  {
+   "gate": "cfd:np2:YLo:n_stations",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:YLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:YLo:n_heat",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:YLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:YLo:allreduce_vs_set_force_x",
+   "pass": true,
+   "measured": 3.3881317890172014e-21,
+   "band": 1.7901152755797475e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:YLo:allreduce_vs_set_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.580230098874402e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:YLo:allreduce_vs_set_force_z",
+   "pass": true,
+   "measured": 5.293955920339377e-23,
+   "band": 1.7901150515533535e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:YLo:allreduce_vs_set_moment_x",
+   "pass": true,
+   "measured": 2.220446049250313e-16,
+   "band": 1.3647605857585643e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:YLo:allreduce_vs_set_moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.195818502717105e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:YLo:allreduce_vs_set_moment_z",
+   "pass": true,
+   "measured": 3.552713678800501e-15,
+   "band": 2.3916369588984705e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:XLo:n_stations",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:XLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:XLo:n_heat",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:XLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:XLo:allreduce_vs_set_force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.6333128962079473e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:XLo:allreduce_vs_set_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 8.166580888128735e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:XLo:allreduce_vs_set_force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 8.16656971245079e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:XLo:allreduce_vs_set_moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3594150575408463e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:XLo:allreduce_vs_set_moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.436486532710244e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:XLo:allreduce_vs_set_moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.718827800673989e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np2:seam_crossed",
+   "pass": true,
+   "measured": 2,
+   "band": ">0",
+   "note": "stations whose owning cell touches a cross-rank seam"
+  },
+  {
+   "gate": "cfd:np2:wall_really_split",
+   "pass": true,
+   "measured": 64,
+   "band": "< 128",
+   "note": ""
+  },
+  {
+   "gate": "cfd:np2:control_ungathered_is_wrong",
+   "pass": true,
+   "measured": 0.5,
+   "band": ">= 0.25",
+   "note": "rank-0-local area vs the global one -- the old, wrong answer"
+  },
+  {
+   "gate": "cfd:np2:ranks_with_gated_wall",
+   "pass": true,
+   "measured": 2,
+   "band": 2,
+   "note": "every rank owns part of the split wall"
+  },
+  {
+   "gate": "cfd:np2:single_rank_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "XLo is owned by exactly one rank"
+  },
+  {
+   "gate": "cfd:np2:decomposition_splits_x",
+   "pass": true,
+   "measured": [
+    2,
+    1,
+    1
+   ],
+   "band": "[2,1,1]",
+   "note": "the split axis must be the one the gated wall lies in"
+  },
+  {
+   "gate": "cfd:np4:YLo:n_stations",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:YLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:YLo:n_heat",
+   "pass": true,
+   "measured": 128,
+   "band": 128,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:YLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:YLo:allreduce_vs_set_force_x",
+   "pass": true,
+   "measured": 3.3881317890172014e-21,
+   "band": 1.7901152755025604e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:YLo:allreduce_vs_set_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 3.5802300987200277e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:YLo:allreduce_vs_set_force_z",
+   "pass": true,
+   "measured": 2.3822801641527197e-22,
+   "band": 1.7901150514761664e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:YLo:allreduce_vs_set_moment_x",
+   "pass": true,
+   "measured": 4.440892098500626e-16,
+   "band": 1.3647605846731856e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:YLo:allreduce_vs_set_moment_y",
+   "pass": true,
+   "measured": 2.117582368135751e-22,
+   "band": 1.1958185016390108e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:YLo:allreduce_vs_set_moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.391636956742282e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:XLo:n_stations",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:XLo:n_missed",
+   "pass": true,
+   "measured": 0,
+   "band": 0,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:XLo:n_heat",
+   "pass": true,
+   "measured": 64,
+   "band": 64,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:XLo:area_rel",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.4210854715202004e-14,
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:XLo:allreduce_vs_set_force_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.6333128962079475e-12,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:XLo:allreduce_vs_set_force_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 8.166580888128736e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:XLo:allreduce_vs_set_force_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 8.166569712450791e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:XLo:allreduce_vs_set_moment_x",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.3594150575408463e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:XLo:allreduce_vs_set_moment_y",
+   "pass": true,
+   "measured": 0.0,
+   "band": 1.436486532710244e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:XLo:allreduce_vs_set_moment_z",
+   "pass": true,
+   "measured": 0.0,
+   "band": 2.718827800673989e-13,
+   "note": "same field, two reduction routes"
+  },
+  {
+   "gate": "cfd:np4:seam_crossed",
+   "pass": true,
+   "measured": 6,
+   "band": ">0",
+   "note": "stations whose owning cell touches a cross-rank seam"
+  },
+  {
+   "gate": "cfd:np4:wall_really_split",
+   "pass": true,
+   "measured": 32,
+   "band": "< 128",
+   "note": ""
+  },
+  {
+   "gate": "cfd:np4:control_ungathered_is_wrong",
+   "pass": true,
+   "measured": 0.75,
+   "band": ">= 0.25",
+   "note": "rank-0-local area vs the global one -- the old, wrong answer"
+  },
+  {
+   "gate": "cfd:np4:ranks_with_gated_wall",
+   "pass": true,
+   "measured": 4,
+   "band": 4,
+   "note": "every rank owns part of the split wall"
+  },
+  {
+   "gate": "cfd:np4:single_rank_wall",
+   "pass": true,
+   "measured": 1,
+   "band": 1,
+   "note": "XLo is owned by exactly one rank"
+  },
+  {
+   "gate": "cfd:np4:decomposition_splits_x",
+   "pass": true,
+   "measured": [
+    4,
+    1,
+    1
+   ],
+   "band": "[4,1,1]",
+   "note": "the split axis must be the one the gated wall lies in"
+  }
+ ],
+ "diagnostics": [
+  {
+   "name": "cfd:np1:YLo:force_x_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:YLo:force_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:YLo:force_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:YLo:moment_x_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:YLo:moment_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:YLo:moment_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:YLo:heat_load_rel_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:force_x_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:force_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:force_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:moment_x_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:moment_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:moment_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np1:XLo:heat_load_rel_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:force_x_vs_serial",
+   "measured": 1.7276334713951097e-14,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:force_y_vs_serial",
+   "measured": 1.4342049325932749e-08,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:force_z_vs_serial",
+   "measured": 1.994257547389077e-16,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:moment_x_vs_serial",
+   "measured": 1.3535372822559566e-10,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:moment_y_vs_serial",
+   "measured": 2.0896424569749757e-16,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:moment_z_vs_serial",
+   "measured": 1.0304717079634429e-09,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:YLo:heat_load_rel_vs_serial",
+   "measured": 2.2022311365206839e-10,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:force_x_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:force_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:force_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:moment_x_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:moment_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:moment_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np2:XLo:heat_load_rel_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:force_x_vs_serial",
+   "measured": 1.8382139614723375e-14,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:force_y_vs_serial",
+   "measured": 1.9773608528339537e-08,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:force_z_vs_serial",
+   "measured": 7.49022711987946e-16,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:moment_x_vs_serial",
+   "measured": 1.8661450162937854e-10,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:moment_y_vs_serial",
+   "measured": 9.396814110249757e-17,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:moment_z_vs_serial",
+   "measured": 8.616888536039369e-09,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:YLo:heat_load_rel_vs_serial",
+   "measured": 3.7613953629896747e-10,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:force_x_vs_serial",
+   "measured": 7.105427357601002e-15,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:force_y_vs_serial",
+   "measured": 4.0657581468206416e-20,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:force_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:moment_x_vs_serial",
+   "measured": 5.082197683525802e-21,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:moment_y_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:moment_z_vs_serial",
+   "measured": 0.0,
+   "note": "solver rank-dependence + gather, not gated"
+  },
+  {
+   "name": "cfd:np4:XLo:heat_load_rel_vs_serial",
+   "measured": 2.6775587345233003e-16,
+   "note": "solver rank-dependence + gather, not gated"
+  }
+ ]
+}

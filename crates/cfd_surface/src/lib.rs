@@ -36,6 +36,13 @@
 //!   CSV ([`write_surface_loads_csv`]) for an out-of-process consumer. See
 //!   `docs/SURFACE_LOAD_HANDOFF.md`.
 //!
+//! * [`SurfaceTotals`] and [`gather_surface_totals`] — **the whole body**, under
+//!   domain decomposition. `SurfaceLoads` and every method on it is rank-local;
+//!   on more than one rank the gather is what turns a rank's share of the wall
+//!   into the body's force, moment, area and heat load. See the `gather` module
+//!   docs for why a station set is exactly-once before it is summed, and
+//!   `examples/bench_surface_loads_ranks` for the 1/2/4-rank gate.
+//!
 //! # Conventions, once
 //!
 //! * `normal` always points **out of the wall and into the fluid**.
@@ -55,11 +62,24 @@
 //! in `examples/bench_surface_loads` is what makes that quantitative rather than
 //! a matter of opinion.
 
+// Re-exported so a consumer can name `CommBackend` / `CommResource` /
+// `SingleProcessComm` for [`gather_surface_totals`] without declaring its own
+// `grass_mpi` dependency. `examples/bench_surface_loads_ranks` needs exactly
+// that: the top-level package takes `grass_mpi` as an *optional* dependency
+// behind the MPI features, so a non-MPI build of that benchmark could not name
+// the trait its own gather signature requires.
+pub use grass_mpi;
+
+mod gather;
 mod plugin;
 mod probe;
 mod station;
 mod writer;
 
+pub use gather::{
+    gather_surface_loads, gather_surface_totals, owning_cell, seam_adjacent_stations,
+    station_is_owned, stations_owned_by_rank, SurfaceTotals,
+};
 pub use plugin::{surface_load_system, SurfaceLoadProbePlugin};
 pub use probe::{
     probe_station, probe_surface, wall_derivative, FlowSampler, MeshSampler, PressureRule,

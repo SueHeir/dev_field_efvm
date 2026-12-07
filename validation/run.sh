@@ -524,6 +524,30 @@ if [ "$MODE" = "full" ]; then
   # the evidence the README cites; --tag ci names this run's files.
   cargo run --release -p dev_field_efvm --bin bench_mms_viscous_operator -- \
     --out examples/bench_mms_viscous_operator/out --tag ci
+
+  # Isothermal wall heat-flux validation suite (Cases 1a, 1b, 2, and 3 across
+  # 4-level mesh ladders; 46 pre-declared gates, all PASS). Like oblique_shock
+  # and prandtl_meyer above, this is a judge over the committed Mac JSONs;
+  # regenerating them takes ~2 h on the Macs via sweep.py --run.
+  python3 examples/bench_wall_heatflux/sweep.py --gate
+
+  # Cross-rank surface-load gather verification (verification surface_loads_ranks):
+  # 1/2/4-rank MPI ladder on a seam-crossing wall (YLo) + rank-0-only wall (XLo),
+  # exact and cfd arms, 204 gates including 0-ulp re-integration and negative
+  # control. Needs mpirun and `--features mpi_uniform` (no p4est).
+  if [ "$have_mpirun" = 1 ]; then
+    cargo build --release -p dev_field_efvm --bin bench_surface_loads_ranks --features mpi_uniform
+    rm -rf target/surface_loads_ranks_ci
+    mkdir -p target/surface_loads_ranks_ci
+    for np in 1 2 4; do
+      mpirun -np "$np" target/release/bench_surface_loads_ranks --mode exact --ny 64 --out target/surface_loads_ranks_ci
+      mpirun -np "$np" target/release/bench_surface_loads_ranks --mode cfd --ny 64 --steps 300 --out target/surface_loads_ranks_ci
+    done
+    "${BENCH_PYTHON:-python3}" examples/bench_surface_loads_ranks/sweep.py --out target/surface_loads_ranks_ci --no-plot
+  else
+    echo "SKIPPED verification surface_loads_ranks (no mpirun on PATH)"
+    SKIPPED+=("surface_loads_ranks")
+  fi
 fi
 
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
