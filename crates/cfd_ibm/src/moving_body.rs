@@ -515,46 +515,36 @@ impl RigidBodyShape {
                     0.5 * std::f64::consts::PI * r,
                 ];
                 for it in 0..nt {
-                    let mut s = (it as f64 + 0.5) * ds;
+                    let s = (it as f64 + 0.5) * ds;
                     let (px, py, nx, ny) = if s < segs[0] {
                         (-bx + s, -hy, 0.0, -1.0)
-                    } else if {
-                        s -= segs[0];
-                        s < segs[1]
-                    } {
-                        let a = -0.5 * std::f64::consts::PI + s / r.max(1e-12);
+                    } else if s < segs[0] + segs[1] {
+                        let a = -0.5 * std::f64::consts::PI + (s - segs[0]) / r.max(1e-12);
                         (bx + r * a.cos(), -by + r * a.sin(), a.cos(), a.sin())
-                    } else if {
-                        s -= segs[1];
-                        s < segs[2]
-                    } {
-                        (hx, -by + s, 1.0, 0.0)
-                    } else if {
-                        s -= segs[2];
-                        s < segs[3]
-                    } {
-                        let a = s / r.max(1e-12);
-                        (bx + r * a.cos(), by + r * a.sin(), a.cos(), a.sin())
-                    } else if {
-                        s -= segs[3];
-                        s < segs[4]
-                    } {
-                        (bx - s, hy, 0.0, 1.0)
-                    } else if {
-                        s -= segs[4];
-                        s < segs[5]
-                    } {
-                        let a = 0.5 * std::f64::consts::PI + s / r.max(1e-12);
-                        (-bx + r * a.cos(), by + r * a.sin(), a.cos(), a.sin())
-                    } else if {
-                        s -= segs[5];
-                        s < segs[6]
-                    } {
-                        (-hx, by - s, -1.0, 0.0)
                     } else {
-                        s -= segs[6];
-                        let a = std::f64::consts::PI + s / r.max(1e-12);
-                        (-bx + r * a.cos(), -by + r * a.sin(), a.cos(), a.sin())
+                        // Cumulative arc-length segment lookup.
+                        let mut rem = s - segs[0] - segs[1];
+                        if rem < segs[2] {
+                            (hx, -by + rem, 1.0, 0.0)
+                        } else if rem < segs[2] + segs[3] {
+                            rem -= segs[2];
+                            let a = rem / r.max(1e-12);
+                            (bx + r * a.cos(), by + r * a.sin(), a.cos(), a.sin())
+                        } else if rem < segs[2] + segs[3] + segs[4] {
+                            rem -= segs[2] + segs[3];
+                            (bx - rem, hy, 0.0, 1.0)
+                        } else if rem < segs[2] + segs[3] + segs[4] + segs[5] {
+                            rem -= segs[2] + segs[3] + segs[4];
+                            let a = 0.5 * std::f64::consts::PI + rem / r.max(1e-12);
+                            (-bx + r * a.cos(), by + r * a.sin(), a.cos(), a.sin())
+                        } else if rem < segs[2] + segs[3] + segs[4] + segs[5] + segs[6] {
+                            rem -= segs[2] + segs[3] + segs[4] + segs[5];
+                            (-hx, by - rem, -1.0, 0.0)
+                        } else {
+                            rem -= segs[2] + segs[3] + segs[4] + segs[5] + segs[6];
+                            let a = std::f64::consts::PI + rem / r.max(1e-12);
+                            (-bx + r * a.cos(), -by + r * a.sin(), a.cos(), a.sin())
+                        }
                     };
                     for iz in 0..nz {
                         let z = z_lo + (iz as f64 + 0.5) * lz / nz as f64;
@@ -801,6 +791,7 @@ fn find_active_nozzle(
 
 /// Rebuild `IbmGhostCells`, `MovingNozzleCells`, and `IbmMarkers` from current
 /// `MovingBodies`, `MovingNozzles`, and `SolidMask`.
+#[allow(clippy::too_many_arguments)]
 fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
     mesh: &M,
     mask: &SolidMask,
@@ -956,6 +947,7 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
 
 /// Write mirrored wall states into `IbmGhostCells` and nozzle exit states into
 /// `MovingNozzleCells`.
+#[allow(clippy::too_many_arguments)]
 fn write_ghost_and_nozzle_states<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,
@@ -1012,6 +1004,7 @@ fn write_ghost_and_nozzle_states<M: StructuredMesh>(
 /// (`!mask.solid[n] && !prev_solid[n]`) using Galilean-invariant linear velocity
 /// interpolation between `v_wall` and the neighbor mean, and zero-gradient
 /// positive `(rho, p, T)`.
+#[allow(clippy::too_many_arguments)]
 fn reconstruct_fresh_cell<M: StructuredMesh>(
     mesh: &M,
     state: &CfdState,
@@ -1671,7 +1664,7 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
     let state = reg.expect::<CfdState>("CfdState not registered");
     let pr = prandtl.as_deref().copied().unwrap_or_default();
     let st = mstate.wall_thermal;
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), &mstate.gas, &*visc, pr);
+    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), &mstate.gas, &visc, pr);
 
     mesh.for_each_face(&mut |f| {
         let owner_solid = mask.solid[f.owner];
@@ -1877,7 +1870,7 @@ impl Plugin for MovingBodyIbmPlugin {
         app.add_resource(IbmMarkers::default());
         app.add_resource(WallForce::default());
         app.add_resource(MarkerForce::default());
-        app.add_resource(SolidWallThermal::from(self.wall_thermal));
+        app.add_resource(self.wall_thermal);
         app.add_resource(MovingBodies(self.bodies.clone()));
         app.add_resource(MovingNozzles(self.nozzles.clone()));
         app.add_resource(MovingNozzleCells::default());
