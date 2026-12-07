@@ -17,21 +17,21 @@
 //!    similarity solution (`theta'(0) = 0.294164904996`, Pohlhausen 1921; White
 //!    3rd ed., Sec. 4-3.1 & 4-3.2).
 //!
-//! Every wall heat flux reported here is extracted through the solver's own
-//! `cfd_solver::viscous_cell_states_pr` and `cfd_solver::viscous_face_flux`
-//! (and `cfd_ibm::compute_wall_heat_flux` for the immersed-wall cases), never a
-//! post-hoc finite difference.
+//! Every wall heat flux reported here is extracted through `cfd_diag::wall_flux`
+//! (which delegates directly to the solver's own `cfd_solver::viscous_cell_states_pr`
+//! and `cfd_solver::viscous_face_flux`, and `cfd_ibm::compute_wall_heat_flux`
+//! for the immersed-wall cases), never a post-hoc finite difference.
 
 use cfd_boundary::{
     BoundaryCondition, BoundaryPlugin, BoundaryRegistry, IsothermalWall, Periodic, PressureOutlet,
     SlipWall, StructuredBoundaryPlugin, SubsonicInflow, Symmetry,
 };
+use cfd_diag::wall_flux::{extract_boundary_wall_flux, WallFluxCache};
 use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_ibm::{
     compute_wall_heat_flux, IbmGhostCells, IbmGhostInfo, IsothermalGhostCellIbmPlugin,
 };
 use cfd_solver::{
-    axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
@@ -225,25 +225,19 @@ fn run_conduction(ny: usize, max_secs: f64, out_path: &str) {
         }
     }
 
-    // Run one final substep so ghosts are freshly filled, then evaluate solver's own face flux.
+    // Evaluate solver's own face flux via cfd_diag::wall_flux.
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, None, &gas, &visc, pr);
-    let coord = axis_centre_coords(&*mesh);
+    let cache = WallFluxCache::new(&*mesh, &state.u, None, &gas, &visc, pr);
     let i_mid = nx / 2;
-    let ir = i_mid + ng;
-    let kr = ng;
 
-    let c_lo_ghost = mesh.idx_raw(ir, ng - 1, kr);
-    let c_lo_fluid = mesh.idx_raw(ir, ng, kr);
-    let h_lo = coord[1][ng] - coord[1][ng - 1];
-    let q_lo = viscous_face_flux(1, &cells[c_lo_ghost], &cells[c_lo_fluid], h_lo).heat;
-
-    let c_hi_fluid = mesh.idx_raw(ir, ng + ny - 1, kr);
-    let c_hi_ghost = mesh.idx_raw(ir, ng + ny, kr);
-    let h_hi = coord[1][ng + ny] - coord[1][ng + ny - 1];
-    let q_hi = viscous_face_flux(1, &cells[c_hi_fluid], &cells[c_hi_ghost], h_hi).heat;
+    let q_lo = cache
+        .boundary_face(&*mesh, BoundarySide::YLo, i_mid, 0)
+        .heat_axis();
+    let q_hi = cache
+        .boundary_face(&*mesh, BoundarySide::YHi, i_mid, 0)
+        .heat_axis();
 
     let mut ys = Vec::with_capacity(ny);
     let mut ts = Vec::with_capacity(ny);
@@ -445,8 +439,7 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
     let state = reg.expect::<CfdState>("CfdState");
     let mask = reg.expect::<SolidMask>("SolidMask");
     let solid_thermal = SolidWallThermal::Isothermal(COND_T0);
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), &gas, &visc, pr);
-    let coord = axis_centre_coords(&*mesh);
+    let cache = WallFluxCache::new(&*mesh, &state.u, Some(&mask), &gas, &visc, pr);
 
     // Find first fluid j index
     let i_mid = nx / 2;
@@ -456,11 +449,16 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
         .find(|&j| !mask.solid[mesh.idx(i_mid, j, 0)])
         .expect("fluid cell");
 
-    let c_solid = mesh.idx_raw(ir, ng + j_first_fluid - 1, kr);
-    let c_fluid = mesh.idx_raw(ir, ng + j_first_fluid, kr);
-    let s_lo = viscous_neighbour_thermal(&cells[c_fluid], &cells[c_solid], true, solid_thermal);
-    let h_lo = coord[1][ng + j_first_fluid] - coord[1][ng + j_first_fluid - 1];
-    let q_ibm_face = viscous_face_flux(1, &s_lo, &cells[c_fluid], h_lo).heat;
+    let q_ibm_face = cache
+        .ibm_face_flux(
+            &*mesh,
+            1,
+            [ir, ng + j_first_fluid - 1, kr],
+            [ir, ng + j_first_fluid, kr],
+            &mask,
+            solid_thermal,
+        )
+        .heat;
 
     // Also compute area-averaged staircase heat flux via cfd_ibm::compute_wall_heat_flux
     let (q_into_solid_tot, area_tot) =
@@ -468,10 +466,9 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
     // q_into_solid is positive when heat flows from fluid into solid (-y), so q_y = -q_into_solid / area
     let q_ibm_diag = -(q_into_solid_tot / area_tot);
 
-    let c_hi_fluid = mesh.idx_raw(ir, ng + ny_total - 1, kr);
-    let c_hi_ghost = mesh.idx_raw(ir, ng + ny_total, kr);
-    let h_hi = coord[1][ng + ny_total] - coord[1][ng + ny_total - 1];
-    let q_hi = viscous_face_flux(1, &cells[c_hi_fluid], &cells[c_hi_ghost], h_hi).heat;
+    let q_hi = cache
+        .boundary_face(&*mesh, BoundarySide::YHi, i_mid, 0)
+        .heat_axis();
 
     let mut max_t_err = 0.0_f64;
     let mut ys = Vec::new();
@@ -634,28 +631,15 @@ fn run_couette(ny: usize, max_secs: f64, out_path: &str) {
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, None, &gas, &visc, pr);
-    let coord = axis_centre_coords(&*mesh);
+    let cache = WallFluxCache::new(&*mesh, &state.u, None, &gas, &visc, pr);
     let i_mid = nx / 2;
-    let ir = i_mid + ng;
-    let kr = ng;
 
-    let f_lo = viscous_face_flux(
-        1,
-        &cells[mesh.idx_raw(ir, ng - 1, kr)],
-        &cells[mesh.idx_raw(ir, ng, kr)],
-        coord[1][ng] - coord[1][ng - 1],
-    );
-    let f_hi = viscous_face_flux(
-        1,
-        &cells[mesh.idx_raw(ir, ng + ny - 1, kr)],
-        &cells[mesh.idx_raw(ir, ng + ny, kr)],
-        coord[1][ng + ny] - coord[1][ng + ny - 1],
-    );
-    let q_lo = f_lo.heat;
-    let q_hi = f_hi.heat;
-    let tau_lo = f_lo.stress[0];
-    let tau_hi = f_hi.stress[0];
+    let s_lo = cache.boundary_face(&*mesh, BoundarySide::YLo, i_mid, 0);
+    let s_hi = cache.boundary_face(&*mesh, BoundarySide::YHi, i_mid, 0);
+    let q_lo = s_lo.heat_axis();
+    let q_hi = s_hi.heat_axis();
+    let tau_lo = s_lo.flux.stress[0];
+    let tau_hi = s_hi.flux.stress[0];
 
     let mut ys = Vec::with_capacity(ny);
     let mut us = Vec::with_capacity(ny);
@@ -965,18 +949,22 @@ fn build_and_march_flat_plate(
             let mesh_r = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg_r = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state_r = reg_r.expect::<CfdState>("CfdState");
-            let cells_r = viscous_cell_states_pr(&*mesh_r, &state_r.u, None, &gas, &visc, pr);
-            let coord_r = axis_centre_coords(&*mesh_r);
-            let hw = coord_r[1][ng] - coord_r[1][ng - 1];
+            let wall = extract_boundary_wall_flux(
+                &*mesh_r,
+                &state_r.u,
+                None,
+                &gas,
+                &visc,
+                pr,
+                BoundarySide::YLo,
+            );
             let mut cur_qw = Vec::with_capacity(nx);
             for i in 0..nx {
-                let ir = i + ng;
-                let cf = mesh_r.idx_raw(ir, ng, ng);
-                let cg = mesh_r.idx_raw(ir, ng - 1, ng);
-                let x = mesh_r.cell_centroid(cf)[0];
+                let sample = wall.sample(i, 0);
+                let x = sample.position[0];
                 let re_x = rho_inf * u_inf * x / mu;
                 if (re_min..=re_max).contains(&re_x) {
-                    cur_qw.push(viscous_face_flux(1, &cells_r[cg], &cells_r[cf], hw).heat);
+                    cur_qw.push(sample.heat_into_fluid());
                 }
             }
             if !prev_qw.is_empty() && prev_qw.len() == cur_qw.len() {
@@ -1042,7 +1030,6 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let k_exact = thermal_conductivity_pr(mu, GAMMA, R_GAS, pr);
     let t_aw = FP_T_INF * (1.0 + PR.sqrt() * 0.5 * (GAMMA - 1.0) * FP_M_INF * FP_M_INF);
 
-    let ng = 2usize;
     let y_edges = geometric_y_edges(ny, FP_H_Y, FP_STRETCH_R);
     let dy_wall = y_edges[1] - y_edges[0];
     let dx = FP_L / nx_plate as f64;
@@ -1067,10 +1054,15 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, None, &gas, &visc, pr);
-    let coord = axis_centre_coords(&*mesh);
-    let kr = ng;
-    let h_wall = coord[1][ng] - coord[1][ng - 1];
+    let wall = extract_boundary_wall_flux(
+        &*mesh,
+        &state.u,
+        None,
+        &gas,
+        &visc,
+        pr,
+        BoundarySide::YLo,
+    );
 
     let mut xs = Vec::with_capacity(nx_plate);
     let mut re_xs = Vec::with_capacity(nx_plate);
@@ -1088,16 +1080,13 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let mut win_nu_over_sqrt_re = Vec::new();
 
     for i in nx_up..nx {
-        let ir = i + ng;
-        let c_fluid = mesh.idx_raw(ir, ng, kr);
-        let c_ghost = mesh.idx_raw(ir, ng - 1, kr);
-        let x = mesh.cell_centroid(c_fluid)[0];
+        let sample = wall.sample(i, 0);
+        let x = sample.position[0];
         let re_x = rho_inf * u_inf * x / mu;
 
-        let face = viscous_face_flux(1, &cells[c_ghost], &cells[c_fluid], h_wall);
         // q_y = -k dT/dy > 0 when T_wall > T_inf (heat flows from wall into fluid in +y).
-        let q_w = face.heat;
-        let tau_w = face.stress[0];
+        let q_w = sample.heat_into_fluid();
+        let tau_w = sample.traction_on_wall()[0];
 
         let nu_x = q_w * x / (k_exact * (FP_T_WALL - t_aw));
         let nu_x_tinf = q_w * x / (k_exact * (FP_T_WALL - FP_T_INF));
