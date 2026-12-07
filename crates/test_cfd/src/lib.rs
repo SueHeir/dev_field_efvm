@@ -106,8 +106,12 @@ pub mod prelude {
     };
     pub use cfd_eos::{Eos, IdealGas, ThermallyPerfectGas};
     pub use cfd_ibm::{
-        Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IsothermalGhostCellIbmPlugin, MarkerForce,
-        RadiativeEquilibriumGhostCellIbmPlugin, ThermalFieldGhostCellIbmPlugin, WallForce,
+        BlowingSurfaceCells, CfdMassBalance, Cylinder, CylinderIbmPlugin,
+        FieldValuedBlowingIbmPlugin, GhostCellIbmPlugin, GhostTemperatureMirror,
+        IsothermalGhostCellIbmPlugin, MarkerForce, MassBalanceConfig,
+        RadiativeEquilibriumGhostCellIbmPlugin, SurfaceBlowingPatch, SurfacePatchNode,
+        SurfaceThermalBlowingField, SurfaceThermalBlowingState, ThermalFieldGhostCellIbmPlugin,
+        WallForce,
     };
     pub use cfd_output::{write_vtk, OutputPlugin};
     pub use cfd_solver::{

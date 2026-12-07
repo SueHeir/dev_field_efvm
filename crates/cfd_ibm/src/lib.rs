@@ -66,6 +66,59 @@ pub use moving_nozzle::{
     MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo, NozzleStateSpec,
 };
 
+pub mod thermal_blowing;
+pub use thermal_blowing::{
+    build_blowing_surface_cells, build_blowing_surface_cells_from_sdf,
+    compute_blowing_area_scale, compute_blowing_source_totals, compute_cfd_mass_balance,
+    BlowingCellInfo, BlowingSourceTotals, BlowingSurfaceCells, CfdMassBalance,
+    FieldValuedBlowingIbmPlugin, MassBalanceConfig, SurfaceBlowingPatch, SurfacePatchNode,
+    SurfaceThermalBlowingField, SurfaceThermalBlowingState,
+};
+
+/// Policy for computing the solid ghost-cell temperature `T_g` from the wall
+/// temperature `T_w` and image-point fluid temperature `T_i`.
+///
+/// Installed as an optional GRASS resource. When absent, `apply_ibm_ghost_bc`
+/// defaults to [`GhostTemperatureMirror::Linear`] with `min_ratio = 0.1`,
+/// preserving existing isothermal, field-valued, and radiative-equilibrium IBM
+/// behavior bit-for-bit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GhostTemperatureMirror {
+    /// Second-order linear reflection `T_g = max(2 * T_w - T_i, min_ratio * T_w)`.
+    Linear { min_ratio: f64 },
+    /// First-order clamping `T_g = max(T_w, t_floor)`. Prevents extreme ghost
+    /// density spikes (`rho_g = rho_i * T_i / T_g`) on coarse Cartesian IBM
+    /// grids when `T_w << T_i`.
+    FirstOrder { t_floor: f64 },
+}
+
+impl Default for GhostTemperatureMirror {
+    fn default() -> Self {
+        Self::Linear { min_ratio: 0.1 }
+    }
+}
+
+impl GhostTemperatureMirror {
+    /// Second-order linear reflection with the standard `0.1 * T_w` floor.
+    pub const fn linear(min_ratio: f64) -> Self {
+        Self::Linear { min_ratio }
+    }
+
+    /// First-order ghost temperature `max(T_w, t_floor)`.
+    pub const fn first_order(t_floor: f64) -> Self {
+        Self::FirstOrder { t_floor }
+    }
+
+    /// Compute the mirrored solid ghost-cell temperature `T_g` [K].
+    #[inline]
+    pub fn ghost_temperature(self, t_wall: f64, t_image: f64) -> f64 {
+        match self {
+            Self::Linear { min_ratio } => (2.0 * t_wall - t_image).max(min_ratio * t_wall),
+            Self::FirstOrder { t_floor } => t_wall.max(t_floor),
+        }
+    }
+}
+
 // ─── Ghost-cell metadata ─────────────────────────────────────────────────────
 
 /// Per-ghost-cell IBM metadata, recomputed when the geometry moves.
@@ -318,6 +371,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
     eos: Res<EosResource>,
     thermal: Option<Res<SolidWallThermal>>,
     wall_vel: Option<Res<SolidWallVelocity>>,
+    mirror: Option<Res<GhostTemperatureMirror>>,
     transport: Option<Res<TransportModel>>,
     visc: Option<Res<Viscosity>>,
     pr: Option<Res<Prandtl>>,
@@ -329,6 +383,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
     let default_thermal = SolidWallThermal::Adiabatic;
     let wall_thermal = thermal.as_deref().unwrap_or(&default_thermal);
     let wall_velocity_bc = wall_vel.as_deref().copied().unwrap_or(SolidWallVelocity::NoSlip);
+    let mirror_policy = mirror.as_deref().copied().unwrap_or_default();
     let transport_ref = transport.as_deref().copied();
     let visc_ref = visc.as_deref().copied();
     let pr_val = pr.as_deref().copied().unwrap_or(Prandtl::AIR);
@@ -347,8 +402,8 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
                     t_wall > 0.0 && t_wall.is_finite(),
                     "solid ghost cell {idx} wall temperature must be positive and finite, got {t_wall}"
                 );
-                let t_g = (2.0 * t_wall - image.t).max(0.1 * t_wall);
-                let rho_g = image.rho * (image.t / t_g);
+                let t_g = mirror_policy.ghost_temperature(t_wall, image.t);
+                let rho_g = eos.isothermal_wall_ghost_density(image.rho, image.p, image.t, t_g);
                 (rho_g, t_g)
             }
             SolidWallThermal::RadiativeEquilibrium { emissivity, t_ambient } => {
@@ -379,8 +434,8 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
                     ),
                     None => image.t,
                 };
-                let t_g = (2.0 * t_wall - image.t).max(0.1 * t_wall);
-                let rho_g = image.rho * (image.t / t_g);
+                let t_g = mirror_policy.ghost_temperature(t_wall, image.t);
+                let rho_g = eos.isothermal_wall_ghost_density(image.rho, image.p, image.t, t_g);
                 (rho_g, t_g)
             }
         };
