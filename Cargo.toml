@@ -435,3 +435,10 @@ path = "examples/bench_surface_loads_ranks/main.rs"
 [[bin]]
 name = "bench_sutherland_couette"
 path = "examples/bench_sutherland_couette/main.rs"
+
+# bench_turbulence_sst: Menter k-omega SST RANS verification & validation suite
+# (NASA TMR 2DZP flat plate integrate-to-wall + wall-function arm, 2-D planar
+# turbulent mixing layer, and MMS/positivity gates).
+[[bin]]
+name = "bench_turbulence_sst"
+path = "examples/bench_turbulence_sst/main.rs"
