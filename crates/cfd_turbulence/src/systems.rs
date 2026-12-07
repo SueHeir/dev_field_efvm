@@ -45,6 +45,8 @@ pub struct WallDistance {
 pub enum SstBc {
     /// Fixed freestream values `(k, omega)`.
     Freestream { k: f64, omega: f64 },
+    /// Spatially varying inflow `(k, omega)` evaluated at the face centroid.
+    FreestreamFn(Arc<dyn Fn(Vec3) -> (f64, f64) + Send + Sync>),
     /// Zero normal gradient ($\partial k/\partial n = 0, \partial \omega/\partial n = 0$).
     Outflow,
     /// Symmetry plane (zero normal gradient for scalars).
@@ -428,6 +430,7 @@ pub fn sst_prepare_system<M: StructuredMesh>(
 
                     let (k_ghost, w_ghost) = match bc {
                         SstBc::Freestream { k, omega } => (*k, *omega),
+                        SstBc::FreestreamFn(f) => f(fpos),
                         SstBc::Outflow | SstBc::Symmetry => (k_in, w_in),
                         SstBc::Wall => wall_ghost_kw(
                             &*mesh,
@@ -608,6 +611,11 @@ pub fn sst_prepare_system<M: StructuredMesh>(
                             SstBc::Freestream { k, omega } => {
                                 let rho_g = p_gh.rho.max(1e-30);
                                 ((rho_g * k / omega.max(cfg.omega_min)).max(0.0), *k)
+                            }
+                            SstBc::FreestreamFn(f) => {
+                                let (k, omega) = f(fpos);
+                                let rho_g = p_gh.rho.max(1e-30);
+                                ((rho_g * k / omega.max(cfg.omega_min)).max(0.0), k)
                             }
                             _ => (eddy.mu_t[c_in], eddy.k[c_in]),
                         }

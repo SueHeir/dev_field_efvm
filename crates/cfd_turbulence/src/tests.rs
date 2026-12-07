@@ -19,6 +19,7 @@ use crate::*;
 
 #[test]
 fn sst_vm_and_2003m_constants_match_nasa_tmr() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let vm = SstConstants::for_variant(SstVariant::SstVm);
     assert_eq!(vm.sigma_k1, 0.85);
     assert_eq!(vm.sigma_k2, 1.0);
@@ -47,6 +48,7 @@ fn sst_vm_and_2003m_constants_match_nasa_tmr() {
 
 #[test]
 fn blending_limits_wall_and_free_shear() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let c = SstConstants::for_variant(SstVariant::SstVm);
     let comp = CompressibleExtensions::default();
 
@@ -88,6 +90,7 @@ fn blending_limits_wall_and_free_shear() {
 
 #[test]
 fn compressible_extensions_off_by_default_and_wilcox_dilatation_works() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let cfg = SstConfig::default();
     assert!(!cfg.compressible.dilatation_dissipation);
     assert!(!cfg.compressible.isotropic_normal_stress);
@@ -119,6 +122,7 @@ fn compressible_extensions_off_by_default_and_wilcox_dilatation_works() {
 
 #[test]
 fn spalding_wall_function_recovers_viscous_and_log_layers() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let kappa = 0.41;
     let b_log = 5.0;
 
@@ -166,6 +170,7 @@ fn spalding_wall_function_recovers_viscous_and_log_layers() {
 /// clean $O(h^2)$ convergence!).
 #[test]
 fn mms_sst_operator_converges_second_order() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     let gas = IdealGas::air();
     let visc = Viscosity::Constant(1.0e-2);
     let flux = Hllc;

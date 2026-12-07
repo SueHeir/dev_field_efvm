@@ -728,15 +728,15 @@ fn ml_inflow_profile(y: f64) -> (f64, f64, f64) {
     let u_avg = 0.5 * (ML_U1 + ML_U2);
     let du = ML_U1 - ML_U2;
     let u = u_avg + 0.5 * du * (y / ML_DELTA0).tanh();
-    // Low freestream turbulence (Tu = 0.3%) + mild shear-layer seed at y=0 for rapid self-similarity.
-    let k_bg = 1.5 * (0.003 * u_avg).powi(2);
-    let k_peak = 0.02 * du * du;
+    // Low freestream turbulence (mu_t/mu ~ 0.02) outside the shear layer,
+    // with a supercritical turbulent seed in the initial shear core (y ~ 0)
+    // so the layer develops into its self-similar turbulent state immediately.
+    let k_bg = 1.0e-7 * u_avg * u_avg;
+    let omega_bg = 10.0 * u_avg;
+    let omega_0 = du / (2.0 * ML_DELTA0); // peak initial vorticity du/dy at y=0
     let sech2 = 1.0 / (y / ML_DELTA0).cosh().powi(2);
-    let k = k_bg + k_peak * sech2;
-    let l_t = 0.15 * ML_DELTA0;
-    let omega_shear = k.sqrt() / (0.09_f64.powf(0.25) * l_t);
-    let omega_bg = 5.0 * u_avg / 1.0;
-    let omega = omega_bg + (omega_shear - omega_bg).max(0.0) * sech2;
+    let k = k_bg + 0.01 * du * du * sech2;
+    let omega = omega_bg + (1.5 * omega_0 - omega_bg).max(0.0) * sech2;
     (u, k, omega)
 }
 
@@ -773,14 +773,24 @@ fn symmetric_stretched_y_edges(ny_half: usize, half_h: f64, dy0: f64) -> Vec<f64
     edges
 }
 
-fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
-    let t0 = Instant::now();
-    let (nx, ny_half, dy0) = match level {
-        1 => (64usize, 24usize, 0.0025),
-        2 => (128usize, 48usize, 0.00125),
-        3 => (256usize, 96usize, 0.000625),
+fn ml_dims(level: usize) -> (usize, usize, f64) {
+    match level {
+        1 => (48usize, 20usize, 0.003),
+        2 => (96usize, 40usize, 0.0015),
+        3 => (144usize, 60usize, 0.0010),
         _ => panic!("mixing-layer level must be 1..=3, got {level}"),
-    };
+    }
+}
+
+fn build_and_march_mixing_layer(
+    level: usize,
+    coarse: Option<&CoarseRansField>,
+    t0: Instant,
+    max_secs: f64,
+    ddw_tol: f64,
+    max_steps: u64,
+) -> (App, &'static str, f64) {
+    let (nx, ny_half, dy0) = ml_dims(level);
     let ny = 2 * ny_half;
     let lx = 1.0;
     let half_h = 0.25;
@@ -815,7 +825,13 @@ fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
         .with_axis(2, SlipWall);
 
     let sst_bcs = SstBoundaryRegistry::default()
-        .with(BoundarySide::XLo, SstBc::Outflow) // overwritten by mixing_layer_inflow_system
+        .with(
+            BoundarySide::XLo,
+            SstBc::FreestreamFn(Arc::new(|pos| {
+                let (_, k, w) = ml_inflow_profile(pos[1]);
+                (k, w)
+            })),
+        )
         .with(BoundarySide::XHi, SstBc::Outflow)
         .with(BoundarySide::YLo, SstBc::Symmetry)
         .with(BoundarySide::YHi, SstBc::Symmetry)
@@ -858,7 +874,7 @@ fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
         .add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(LocalTimeStepConfig {
             enabled: true,
             cfl: None,
-            max_ratio: 50.0,
+            max_ratio: 100.0,
             ramp_steps: 200,
         }))
         .add_plugins(ResidualMonitorPlugin::<UniformMesh>::new(ResidualMonitorConfig {
@@ -878,8 +894,29 @@ fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
     app.add_resource(pr);
     app.prepare();
 
+    if let Some(cf) = coarse {
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mut cfd = reg.expect_mut::<CfdState>("CfdState");
+        let mut sst = reg.expect_mut::<SstState>("SstState");
+        let mut eddy = reg.expect_mut::<EddyViscosity>("EddyViscosity");
+        for j in 0..ny {
+            for i in 0..nx {
+                let c = mesh.idx(i, j, 0);
+                let pos = mesh.cell_centroid(c);
+                let (u_c, q_c) = cf.sample(pos[0], pos[1], &gas);
+                cfd.u[c] = u_c;
+                sst.q[c] = q_c;
+                let rho = u_c.rho.max(1e-30);
+                let k = (q_c.rho_k / rho).max(sst_cfg.k_min);
+                let w = (q_c.rho_omega / rho).max(sst_cfg.omega_min);
+                eddy.k[c] = k;
+                eddy.mu_t[c] = (rho * k / w).max(0.0);
+            }
+        }
+    }
+
     let mut stop_reason = "complete";
-    let max_steps = 150_000u64;
     let mut last_checked = 0u64;
     let mut prev_dw = Vec::new();
     let mut patience = 0usize;
@@ -900,7 +937,7 @@ fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
                     .zip(dw_vec.iter())
                     .map(|(a, b)| (b - a).abs() / b.abs().max(1e-6))
                     .fold(0.0f64, f64::max);
-                if step >= 3000 && last_ddw < 2e-4 {
+                if step >= 3000 && last_ddw < ddw_tol {
                     patience += 1;
                     if patience >= 3 {
                         break;
@@ -916,6 +953,27 @@ fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
             break;
         }
     }
+    (app, stop_reason, last_ddw)
+}
+
+fn run_mixing_layer(level: usize, max_secs: f64, out_path: &str) {
+    let t0 = Instant::now();
+    let gas = IdealGas { gamma: GAMMA, r_gas: R_GAS };
+    let mut coarse: Option<CoarseRansField> = None;
+    for lvl in 1..level {
+        let (app_c, stop_c, ddw_c) =
+            build_and_march_mixing_layer(lvl, coarse.as_ref(), t0, max_secs * 0.25, 5e-4, 40_000);
+        println!(
+            "[mixing_layer L{level} pre-seq L{lvl}] stop={stop_c} steps={} ddw={ddw_c:.2e} elapsed={:.1}s",
+            app_c.get_resource_ref::<SolverState>().unwrap().step,
+            t0.elapsed().as_secs_f64()
+        );
+        coarse = Some(CoarseRansField::from_app(&app_c, &gas));
+    }
+    let (app, stop_reason, last_ddw) =
+        build_and_march_mixing_layer(level, coarse.as_ref(), t0, max_secs, 2e-4, 150_000);
+    let (nx, ny_half, _) = ml_dims(level);
+    let ny = 2 * ny_half;
 
     let (xs, dw) = measure_mixing_layer_thickness(&app, &gas);
     // Linear regression of delta_omega(x) over self-similar window x in [0.30, 0.85].

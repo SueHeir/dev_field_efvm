@@ -139,7 +139,7 @@ def run_one_case(case):
     cid = case["id"]
     rel = out_relpath(cid)
     bin_cmd = (
-        f"target/release/bench_turbulence_sst {' '.join(case['args'])} "
+        f"cargo run --release --bin bench_turbulence_sst -- {' '.join(case['args'])} "
         f"--max-secs {case['max_secs']} --out {rel}"
     )
     cmd = [MAC_RUN, "--host", case["host"], "--pull", rel, "--", bin_cmd]
