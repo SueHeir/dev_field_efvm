@@ -33,18 +33,34 @@
 
 #![allow(clippy::needless_range_loop)]
 
+pub mod axisym_mesh;
+pub mod axisym_solver;
 pub mod equilibrium;
+pub mod flow_state;
+pub mod flux;
 pub mod integrator;
 pub mod kinetics;
 pub mod relaxation;
 pub mod soa;
 pub mod thermo;
 
+pub use grass_mpi;
+
 use grass_app::{App, Plugin};
 use grass_scheduler::{Res, ResMut};
 
+pub use axisym_mesh::{AxisymFace, SphereAxisymMesh, SphereMeshConfig, NG};
+pub use axisym_solver::{
+    freestream_mach, noneq_axisym_step_system, NoneqAxisymConfig, NoneqAxisymSolver,
+    NoneqAxisymSpherePlugin, NoneqDiagnostics, NoneqLimiter, NoneqStepMetrics, StagnationSample,
+};
 pub use equilibrium::{
     solve_adiabatic_equilibrium, solve_isothermal_equilibrium, EquilibriumState,
+};
+pub use flow_state::{NoneqConsVar, NoneqFlowSoa, NoneqPrimVar, NUM_CONS_VARS};
+pub use flux::{
+    compute_face_flux, flux_ausm_plus_up, flux_hllc, flux_rusanov, physical_flux_normal,
+    NoneqFluxKind,
 };
 pub use integrator::{
     advance_adaptive, integrate_isothermal_landau_teller, step_fixed, AdvanceStats, BathState,
@@ -365,5 +381,98 @@ mod tests {
             assert!((c.t - st.t).abs() < 1e-12);
             assert!((c.tv - st.tv).abs() < 1e-12);
         }
+    }
+
+    #[test]
+    fn axisym_sphere_mesh_exact_gcl_and_flux_consistency() {
+        let mcfg = SphereMeshConfig::new(0.007, 16, 16);
+        let mesh = SphereAxisymMesh::new(mcfg, 0, 1);
+
+        // 1. Exact Geometric Conservation Law: sum(A_z) == 0 and sum(A_r) == 2*pi * area_2d
+        for j in 0..mesh.nj {
+            for i in 0..mesh.ni {
+                let f_xlo = mesh.face_xi[j * (mesh.ni + 1) + i];
+                let f_xhi = mesh.face_xi[j * (mesh.ni + 1) + i + 1];
+                let f_tlo = mesh.face_th[j * mesh.ni + i];
+                let f_thi = mesh.face_th[(j + 1) * mesh.ni + i];
+                let sum_az = f_xhi.az - f_xlo.az + f_thi.az - f_tlo.az;
+                let sum_ar = f_xhi.ar - f_xlo.ar + f_thi.ar - f_tlo.ar;
+                let cid = mesh.cell_id(i, j);
+                let target_ar = std::f64::consts::TAU * mesh.area_2d[cid];
+                let scale = target_ar.max(1e-12);
+                assert!(sum_az.abs() <= 1e-13 * scale, "GCL z-leak at ({i},{j}): {sum_az}");
+                assert!(
+                    (sum_ar - target_ar).abs() <= 1e-13 * scale,
+                    "GCL r-leak at ({i},{j}): {sum_ar} vs {target_ar}"
+                );
+            }
+        }
+
+        // 2. Multi-species flux consistency: uniform state == physical flux, wall mirror == 0 mass flux
+        let u_fs = NoneqConsVar::from_rho_u_t_mole_fractions(
+            0.05,
+            3500.0,
+            293.0,
+            [0.79, 0.21, 0.0, 0.0, 0.0],
+        );
+        let p_fs = u_fs.decode(293.0, 293.0);
+        let (nz, nr) = (-0.6, 0.8);
+        let f_phys = physical_flux_normal(&p_fs, nz, nr);
+        for kind in [NoneqFluxKind::AusmPlusUp, NoneqFluxKind::Hllc, NoneqFluxKind::Rusanov] {
+            let f_num = compute_face_flux(&p_fs, &p_fs, nz, nr, kind);
+            let sum_sp: f64 = f_num.rho_s.iter().sum();
+            let sum_ph: f64 = f_phys.rho_s.iter().sum();
+            assert!((sum_sp - sum_ph).abs() <= 1e-12 * sum_ph.abs().max(1.0));
+            assert!((f_num.rho_u - f_phys.rho_u).abs() <= 1e-12 * f_phys.rho_u.abs().max(1.0));
+            assert!((f_num.rho_e_tot - f_phys.rho_e_tot).abs() <= 1e-11 * f_phys.rho_e_tot.abs().max(1.0));
+
+            // Mirror wall must yield identically zero mass & energy flux
+            let p_mir = p_fs.mirror_normal(nz, nr);
+            let f_wall = compute_face_flux(&p_mir, &p_fs, nz, nr, kind);
+            let wall_mass: f64 = f_wall.rho_s.iter().sum();
+            assert!(
+                wall_mass.abs() <= 1e-12 * p_fs.rho * p_fs.a_f,
+                "wall mass leak for {}: {wall_mass}",
+                kind.name()
+            );
+        }
+    }
+
+    #[test]
+    fn axisym_sphere_freestream_and_short_shock_positivity() {
+        let u_fs = NoneqConsVar::from_rho_u_t_mole_fractions(
+            0.05714,
+            3490.0,
+            293.0,
+            [0.79, 0.21, 0.0, 0.0, 0.0],
+        );
+        let cfg = NoneqAxisymConfig {
+            mesh: SphereMeshConfig::new(0.007, 16, 16),
+            thermo_kinetics: NoneqAir5Config::default(),
+            flux: NoneqFluxKind::AusmPlusUp,
+            limiter: NoneqLimiter::Minmod,
+            cfl: 0.4,
+            enable_sources: true,
+            freestream: u_fs,
+            t_inf: 293.0,
+        };
+        let mut app = App::new();
+        app.add_plugins(field_core::CommPlugin)
+            .add_plugins(NoneqAxisymSpherePlugin::new(cfg, 0, 1));
+        app.prepare();
+        for _ in 0..25 {
+            app.run();
+            let m = app.get_resource_ref::<NoneqStepMetrics>().expect("metrics");
+            assert!(m.dt > 0.0 && m.dt.is_finite());
+        }
+        let comm = app.get_resource_ref::<grass_mpi::CommResource>().expect("comm");
+        let solver = app.get_resource_ref::<NoneqAxisymSolver>().expect("solver");
+        let diag = solver.diagnostics(&comm, 0.0, 0.0);
+        assert!(!diag.any_nonfinite, "NaN/Inf detected");
+        assert!(diag.min_rho_s >= 0.0, "negative species density: {}", diag.min_rho_s);
+        assert!(diag.min_t > 50.0 && diag.min_tv > 50.0, "invalid temp: T={} Tv={}", diag.min_t, diag.min_tv);
+        assert!(diag.max_src_mass_drift < 1e-12, "src mass drift: {}", diag.max_src_mass_drift);
+        assert!(diag.max_src_elem_n_drift < 1e-12, "src N drift: {}", diag.max_src_elem_n_drift);
+        assert!(diag.max_src_elem_o_drift < 1e-12, "src O drift: {}", diag.max_src_elem_o_drift);
     }
 }

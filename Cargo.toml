@@ -120,6 +120,7 @@ mpi_backend = [
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
     "cfd_surface/mpi_backend",
+    "cfd_noneq/mpi_backend",
 ]
 
 # Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
@@ -137,6 +138,7 @@ mpi_uniform = [
     "grass_mpi/mpi_backend",
     "cfd_solver/mpi_backend",
     "cfd_surface/mpi_backend",
+    "cfd_noneq/mpi_backend",
 ]
 
 [dependencies]
@@ -509,3 +511,11 @@ path = "examples/bench_impinging_jet/main.rs"
 [[bin]]
 name = "bench_rodrigues2024_mars_plate"
 path = "examples/bench_rodrigues2024_mars_plate/main.rs"
+
+# bench_noneq_5sp_sphere_standoff: N03 5-species 2-temperature air axisymmetric
+# blunt-body sphere shock standoff validation (3-6 km/s) against Nonaka et al.
+# (2000) Table 1 and Lobb (1964) ballistic-range data, binary scaling, 3-level
+# grid convergence, positivity/conservation, and MPI rank invariance.
+[[bin]]
+name = "bench_noneq_5sp_sphere_standoff"
+path = "examples/bench_noneq_5sp_sphere_standoff/main.rs"
