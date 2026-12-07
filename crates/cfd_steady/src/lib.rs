@@ -95,7 +95,7 @@ use std::marker::PhantomData;
 
 use cfd_eos::{Eos, EosResource, Prandtl, Viscosity};
 use cfd_solver::{inviscid_lambda, RkStage, SolverConfig, SolverState};
-use cfd_state::{CfdState, SolidMask};
+use cfd_state::{CfdState, EddyViscosity, SolidMask, TurbulentPrandtl};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
 use grass_mpi::CommResource;
@@ -209,6 +209,7 @@ fn lambda_cell<M: StructuredMesh>(
     eos: &dyn Eos,
     visc: &Viscosity,
     prandtl: Option<Prandtl>,
+    turb: Option<(f64, TurbulentPrandtl)>,
     i: usize,
     j: usize,
     k: usize,
@@ -234,7 +235,19 @@ fn lambda_cell<M: StructuredMesh>(
     if let Some(pr) = prandtl {
         let t = eos.cons_to_prim(u).t;
         let mu = visc.mu(t);
-        lambda += cfd_solver::diffusive_lambda(mu, u.rho, eos.gamma(t), pr, [dx, dy, dz]);
+        if let Some((mu_t, pr_t)) = turb {
+            lambda += cfd_solver::diffusive_lambda_turbulent(
+                mu,
+                mu_t,
+                u.rho,
+                eos.gamma(t),
+                pr,
+                pr_t,
+                [dx, dy, dz],
+            );
+        } else {
+            lambda += cfd_solver::diffusive_lambda(mu, u.rho, eos.gamma(t), pr, [dx, dy, dz]);
+        }
     }
     if lambda > 0.0 && lambda.is_finite() {
         Some(lambda)
@@ -277,6 +290,8 @@ pub fn local_time_step_system<M: StructuredMesh>(
     let n_total = mesh.n_cells_total();
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let solid = reg.get::<SolidMask>();
+    let eddy = reg.get::<EddyViscosity>();
+    let prt = TurbulentPrandtl::AIR;
 
     if sstate.rk_stage == RkStage::First {
         let eos: &dyn Eos = &*eos.0;
@@ -322,8 +337,9 @@ pub fn local_time_step_system<M: StructuredMesh>(
                         // RHS must not be rescaled.
                         continue;
                     }
+                    let turb = eddy.as_deref().map(|ev| (ev.mu_t[c], prt));
                     let Some(lambda) =
-                        lambda_cell(&*mesh, &state.u[c], eos, &visc, transport, i, j, k)
+                        lambda_cell(&*mesh, &state.u[c], eos, &visc, transport, turb, i, j, k)
                     else {
                         continue;
                     };

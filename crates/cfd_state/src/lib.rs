@@ -310,6 +310,71 @@ impl SolidWallThermal {
     }
 }
 
+/// Per-cell eddy viscosity and turbulent kinetic energy for RANS closures.
+///
+/// Lives in `cfd_state` (alongside [`SolidMask`]) so `cfd_turbulence` (which
+/// writes `mu_t` and `k`) and `cfd_solver` / `cfd_steady` (which read `mu_t`
+/// for effective viscous/conductive transport and diffusive CFL) share one
+/// source of truth without depending on each other.
+///
+/// **Laminar default:** when no turbulence plugin is installed, `EddyViscosity`
+/// is not registered in [`field_core::FieldRegistry`]; `cfd_solver` and
+/// `cfd_steady` take their untouched laminar paths bit-for-bit.
+#[derive(field_core::FieldData, Default)]
+pub struct EddyViscosity {
+    /// Dynamic eddy viscosity `mu_t` [Pa·s]. `#[forward]` so MPI halo exchange
+    /// moves it across subdomain boundaries automatically.
+    #[forward]
+    pub mu_t: Vec<f64>,
+    /// Turbulent kinetic energy `k` [m²/s²]. `#[forward]` for optional
+    /// isotropic turbulent normal stress `-2/3 rho k delta_ij` when enabled.
+    #[forward]
+    pub k: Vec<f64>,
+}
+
+/// Turbulent Prandtl number `Pr_t` for turbulent heat flux
+/// `q_t = -(cp * mu_t / Pr_t) grad T`.
+///
+/// Defaults to `0.90` (NASA Turbulence Modeling Resource standard for air).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TurbulentPrandtl(pub f64);
+
+impl TurbulentPrandtl {
+    pub const AIR: Self = Self(0.90);
+}
+
+impl Default for TurbulentPrandtl {
+    fn default() -> Self {
+        Self::AIR
+    }
+}
+
+/// Whether to include the isotropic turbulent normal stress `-2/3 rho k delta_ij`
+/// in the momentum and total-energy viscous flux.
+///
+/// Off (`false`) by default, matching NASA TMR `SST-Vm` / `SST-2003m` and
+/// preserving the compressible-extensions-off-by-default contract.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TurbulentNormalStress(pub bool);
+
+/// Combined turbulent transport parameters injected into `cfd_solver`'s viscous
+/// and CFL systems as a single optional resource (keeping `viscous_system`
+/// within `grass_scheduler`'s 10-parameter limit).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TurbulentTransport {
+    pub pr_t: TurbulentPrandtl,
+    pub normal_stress: bool,
+}
+
+impl Default for TurbulentTransport {
+    fn default() -> Self {
+        Self {
+            pr_t: TurbulentPrandtl::AIR,
+            normal_stress: false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

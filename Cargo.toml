@@ -28,6 +28,7 @@ members = [
     "crates/cfd_surface",
     "crates/cfd_erosion",
     "crates/cfd_noneq",
+    "crates/cfd_turbulence",
 ]
 
 [workspace.package]
@@ -96,6 +97,7 @@ cfd_axisym = { path = "crates/cfd_axisym" }
 cfd_steady = { path = "crates/cfd_steady" }
 cfd_surface = { path = "crates/cfd_surface" }
 cfd_erosion = { path = "crates/cfd_erosion" }
+cfd_turbulence = { path = "crates/cfd_turbulence" }
 cfd_verify = { path = "crates/cfd_verify" }
 cfd_noneq = { path = "crates/cfd_noneq" }
 # (cfd_output also a dep of test_cfd)
@@ -164,6 +166,7 @@ cfd_axisym.workspace = true
 cfd_steady.workspace = true
 cfd_surface.workspace = true
 cfd_erosion.workspace = true
+cfd_turbulence.workspace = true
 cfd_verify.workspace = true
 cfd_noneq.workspace = true
 toml = "0.8"
@@ -476,3 +479,10 @@ path = "examples/bench_noneq_5sp_0d_bath/main.rs"
 [[bin]]
 name = "underexpanded_jet"
 path = "examples/bench_underexpanded_jet/main.rs"
+
+# bench_turbulence_sst: Menter k-omega SST RANS verification & validation suite
+# (NASA TMR 2DZP flat plate integrate-to-wall + wall-function arm, 2-D planar
+# turbulent mixing layer, and MMS/positivity gates).
+[[bin]]
+name = "bench_turbulence_sst"
+path = "examples/bench_turbulence_sst/main.rs"

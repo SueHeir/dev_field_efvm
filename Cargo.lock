@@ -236,6 +236,23 @@ name = "cfd_test_harness"
 version = "0.1.0"
 
 [[package]]
+name = "cfd_turbulence"
+version = "0.1.0"
+dependencies = [
+ "cfd_boundary",
+ "cfd_eos",
+ "cfd_riemann",
+ "cfd_solver",
+ "cfd_state",
+ "cfd_steady",
+ "cfd_test_harness",
+ "field_core",
+ "grass_app",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
 name = "cfd_verify"
 version = "0.1.0"
 
@@ -288,6 +305,7 @@ dependencies = [
  "cfd_state",
  "cfd_steady",
  "cfd_surface",
+ "cfd_turbulence",
  "cfd_verify",
  "field_amr",
  "field_core",
