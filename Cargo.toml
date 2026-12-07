@@ -369,3 +369,10 @@ path = "examples/bench_shock_position/enthalpy_cylinder.rs"
 [[bin]]
 name = "bench_wall_heatflux"
 path = "examples/bench_wall_heatflux/main.rs"
+
+# bench_wieting_cylinder: Wieting (1987, NASA TM-100484) Mach 6.47 LaRC 8-ft HTT
+# undisturbed cylinder hypersonic surface pressure and cold-isothermal-wall
+# heat-flux validation with grid convergence and flux-scheme cross-check.
+[[bin]]
+name = "bench_wieting_cylinder"
+path = "examples/bench_wieting_cylinder/main.rs"
