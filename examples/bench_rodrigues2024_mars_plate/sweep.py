@@ -15,6 +15,7 @@ Run:
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import pathlib
@@ -210,13 +211,17 @@ def plot_shock_structure_vs_plif() -> None:
     any_plotted = False
 
     for ax, h, lbl in zip(axes.flat, ALTITUDES, labels):
-        fpath = FIELD_DIR / f"h{h:02d}_n24_field.json"
-        if not fpath.exists():
+        fpath_gz = FIELD_DIR / f"h{h:02d}_n24_field.json.gz"
+        fpath_raw = FIELD_DIR / f"h{h:02d}_n24_field.json"
+        if fpath_gz.exists():
+            with gzip.open(fpath_gz, "rt", encoding="utf-8") as f:
+                snap = json.load(f)
+        elif fpath_raw.exists():
+            snap = json.loads(fpath_raw.read_text())
+        else:
             ax.text(0.5, 0.5, f"h/De={h}\n(no n=24 field dump)", ha="center", va="center", transform=ax.transAxes)
             ax.set_title(f"{lbl}  h/De = {h}")
             continue
-
-        snap = json.loads(fpath.read_text())
         nx, ny = int(snap["nx"]), int(snap["ny"])
         z = np.array(snap["z_over_de"])
         r = np.array(snap["r_over_de"])
