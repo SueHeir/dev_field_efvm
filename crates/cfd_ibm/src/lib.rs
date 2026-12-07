@@ -121,7 +121,7 @@ impl GhostTemperatureMirror {
         Self::FirstOrder { t_floor }
     }
 
-    /// Compute the mirrored solid ghost-cell temperature `T_g` [K].
+    /// Compute the mirrored solid ghost-cell temperature `T_g` (K).
     #[inline]
     pub fn ghost_temperature(self, t_wall: f64, t_image: f64) -> f64 {
         match self {
@@ -2639,5 +2639,103 @@ mod tests {
         // Verify compute_wall_forces uses fluid-side spacing on stretched shear flow.
         let (fp, fv) = compute_wall_forces(&*mesh, &state, &mask, &gas, visc);
         assert!(fp.iter().all(|v| v.is_finite()) && fv.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn stretched_cartesian_adiabatic_ghost_plugin_and_surface_sampler() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let gas = IdealGas::air();
+        let visc = Viscosity::Sutherland;
+        let pr = Prandtl::AIR;
+        let t_wall = 294.4444;
+        let p0 = 35_000.0;
+
+        // Non-uniform wall-clustered x_edges and symmetric y_edges around a cylinder.
+        let x_edges = UniformMeshConfig::geometric_edges(24, -2.0, 0.4, 0.92);
+        let y_half_pos = UniformMeshConfig::geometric_edges(12, 0.0, 2.0, 1.15);
+        let mut y_edges: Vec<f64> = y_half_pos.iter().skip(1).rev().map(|&y| -y).collect();
+        y_edges.extend_from_slice(&y_half_pos);
+        let cfg = UniformMeshConfig {
+            nx: x_edges.len() - 1,
+            ny: y_edges.len() - 1,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [-2.0, -2.0, -0.05],
+            bounds_hi: [0.4, 2.0, 0.05],
+            x_edges: Some(x_edges),
+            y_edges: Some(y_edges),
+            z_edges: None,
+        };
+        let cyl = Cylinder { center_xy: [0.0, 0.0], radius: 1.0 };
+        let freestream = gas.prim_to_cons(&PrimVar::new(0.01, 120.0, 0.0, 0.0, p0, 1800.0));
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+            .add_plugins(cfd_solver::CfdStatePlugin::new(move |_| freestream))
+            .add_plugins(cfd_solver::IdealGasPlugin)
+            .add_plugins(GhostCellIbmPlugin)
+            .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
+        app.prepare();
+
+        // Populate fluid cells with a uniform quiescent-pressure, linear-T, constant-u field.
+        app.run();
+        {
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mask = reg.expect::<SolidMask>("mask");
+            let mut state = reg.expect_mut::<CfdState>("state");
+            for c in 0..mesh.n_cells_total() {
+                let cc = mesh.cell_centroid(c);
+                if !mask.solid[c] {
+                    let t = 1400.0 + 100.0 * cc[0];
+                    let rho = p0 / (gas.r_gas * t);
+                    state.u[c] = gas.prim_to_cons(&PrimVar::new(rho, 120.0, -30.0, 0.0, p0, t));
+                }
+            }
+        }
+
+        // Run one substep so GhostCellIbmPlugin mirrors every ghost cell on the stretched grid.
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mask = reg.expect::<SolidMask>("mask");
+        let ghosts = app.get_resource_ref::<IbmGhostCells>().unwrap();
+        let state = reg.expect::<CfdState>("state");
+
+        assert!(!ghosts.cells.is_empty());
+        for &(idx, info) in &ghosts.cells {
+            let p_g = gas.cons_to_prim(&state.u[idx]);
+            assert!(
+                p_g.rho.is_finite() && p_g.rho > 0.0 && p_g.t.is_finite() && p_g.p.is_finite(),
+                "adiabatic ghost cell {idx} at {:?} invalid: {p_g:?}",
+                info.cell_center
+            );
+            // Adiabatic no-slip mirror must invert constant velocity u_g = -u_i.
+            assert!(
+                (p_g.u + 120.0).abs() < 1e-8 && (p_g.v - 30.0).abs() < 1e-8,
+                "adiabatic stretched ghost velocity mismatch: got ({}, {}), expected (-120, 30)",
+                p_g.u,
+                p_g.v
+            );
+        }
+
+        // Verify surface_sampler::sample_cylinder_surface_at_angle on the stretched grid.
+        let offset = 0.25;
+        let ctx = SurfaceSamplerContext {
+            mesh: &*mesh,
+            state: &state,
+            mask: &mask,
+            gas: &gas,
+            visc,
+            pr,
+            sample_offset: offset,
+        };
+        let s0 = sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, 0.0, t_wall)
+            .expect("stagnation sample on stretched mesh must succeed");
+        let t_exact = 1400.0 + 100.0 * (-(cyl.radius + offset));
+        assert!((s0.pressure - p0).abs() / p0 < 1e-10);
+        assert!((s0.temperature - t_exact).abs() < 1e-9);
+        assert!(s0.heat_flux.is_finite() && s0.heat_flux > 0.0);
     }
 }

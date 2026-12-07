@@ -2,7 +2,7 @@
 
 **Status:** VALIDATION — gated against primary experimental tables (NASA TM-100484) and analytical hypersonic limits
 **Evidence tier:** Experimental (NASA LaRC 8-ft HTT, Run 37 & Run 38 tables) + Analytical cross-checks (Rayleigh–Pitot, 2-D Fay–Riddell Eq. C1, Billig 1967)
-**Hosts:** Arm A re-run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos`; Arm B baseline from `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
+**Hosts:** Arm A, Arm B, and Arm C run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
 
 ---
 
@@ -30,9 +30,9 @@
 
 ```bash
 python3 examples/bench_wieting_cylinder/reference_table.py          # regenerate TM-100484 reference JSON/CSV
-python3 examples/bench_wieting_cylinder/sweep.py --plan             # print 14-case matrix & pre-declared pass bands
+python3 examples/bench_wieting_cylinder/sweep.py --plan             # print 18-case matrix & pre-declared pass bands
 python3 examples/bench_wieting_cylinder/sweep.py --build            # release build on mini-1 and mini-2
-python3 examples/bench_wieting_cylinder/sweep.py --run              # run all 14 cases across the Mac minis
+python3 examples/bench_wieting_cylinder/sweep.py --run              # run all 18 cases across the Mac minis
 uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot
 ```
 
