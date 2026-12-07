@@ -86,7 +86,8 @@ pub use thermo::{
     species_e_nasa9, species_e_tr, species_ev, species_g_over_rt, species_h_nasa9,
     species_s_over_r, tv_from_single_species_ev, Species, AVOGADRO, ELEM_N, ELEM_O,
     INV_MOLAR_MASS, K_BOLTZMANN, MOLAR_MASS, M_ATOM_N, M_ATOM_O, NASA9_SPECIES, NUM_DIATOMICS,
-    NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL, SPECIES_NAMES, SPECIES_R, THETA_V,
+    NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL, SPECIES_CV_TR, SPECIES_E0, SPECIES_NAMES,
+    SPECIES_R, THETA_V,
 };
 
 /// Resource holding the time-step parameters for the GRASS 0-D bath plugin.
@@ -202,26 +203,26 @@ mod tests {
                     (g_hi - g_lo).abs()
                 );
             }
-            // Check c_v,tr(T) > 0 and exact 1-T/2-T match across [200, 20000] K
-            for k in 0..=198 {
-                let t = 200.0 + (k as f64) * 100.0;
-                let cv_tr = species_cv_tr(s, t);
-                assert!(
-                    cv_tr > 1.0 * SPECIES_R[s],
-                    "species {} cv_tr <= R_s at T={} K: {}",
-                    SPECIES_NAMES[s],
-                    t,
-                    cv_tr
-                );
-                let e_1t = species_e_nasa9(s, t);
-                let e_2t = species_e_2t(s, t, t);
-                assert!(
-                    (e_2t - e_1t).abs() <= 1e-13 * e_1t.abs().max(1.0),
-                    "1T/2T mismatch for {} at {} K",
-                    SPECIES_NAMES[s],
-                    t
-                );
-            }
+            // Check standard Park (1993) / Gnoffo (1989) c_v,tr and 298.15 K NASA9 anchor
+            let expected_cv = if s < NUM_DIATOMICS {
+                2.5 * SPECIES_R[s]
+            } else {
+                1.5 * SPECIES_R[s]
+            };
+            assert!(
+                (species_cv_tr(s, 5000.0) - expected_cv).abs() <= 1e-12 * expected_cv,
+                "species {} cv_tr mismatch",
+                SPECIES_NAMES[s]
+            );
+            let e_ref_nasa9 = species_e_nasa9(s, 298.15);
+            let e_ref_2t = species_e_2t(s, 298.15, 298.15);
+            assert!(
+                (e_ref_2t - e_ref_nasa9).abs() <= 1e-12 * e_ref_nasa9.abs().max(1.0),
+                "298.15 K formation energy mismatch for {}: {} vs {}",
+                SPECIES_NAMES[s],
+                e_ref_2t,
+                e_ref_nasa9
+            );
         }
     }
 

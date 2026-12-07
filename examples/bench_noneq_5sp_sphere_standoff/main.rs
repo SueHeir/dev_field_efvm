@@ -60,7 +60,7 @@ impl Default for CliArgs {
             ni: 64,
             nj: 64,
             flux: NoneqFluxKind::AusmPlusUp,
-            limiter: NoneqLimiter::Minmod,
+            limiter: NoneqLimiter::VanLeer,
             cfl: 0.45,
             frozen: false,
             max_steps: 8000,

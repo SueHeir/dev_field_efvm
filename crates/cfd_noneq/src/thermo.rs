@@ -17,7 +17,7 @@
 //!    C. Park, *Review of Chemical-Kinetic Problems of Future NASA Missions,
 //!    I: Earth Entries*, **J. Thermophys. Heat Transfer** 7(3):385–398 (1993).
 //!
-//! # Thermodynamic consistency between 1-T and 2-T
+//! # Two-temperature energy decomposition (Park 1993; Gnoffo, Gupta & Shinn 1989)
 //!
 //! For each diatomic species `s ∈ {N2, O2, NO}`, the vibrational energy per
 //! unit mass is the quantum harmonic oscillator:
@@ -26,18 +26,25 @@
 //! e_v,s(T_v) = R_s * theta_v,s / (exp(theta_v,s / T_v) - 1)
 //! ```
 //!
-//! and `e_v,s = 0` for atomic species `{N, O}`. The translational-rotational-
-//! electronic-formation internal energy is defined as:
+//! and `e_v,s = 0` for atomic species `{N, O}`. The translational-rotational
+//! plus formation internal energy follows standard Park (1993) / Gnoffo,
+//! Gupta & Shinn (1989, NASA TP-2867) two-temperature thermodynamics:
 //!
 //! ```text
-//! e_tr,s(T) = e_s^{NASA9}(T) - e_v,s(T)
+//! e_tr,s(T) = c_v,tr,s * T + e_0,s
 //! ```
 //!
-//! so that the total species internal energy `e_s(T, T_v) = e_tr,s(T) + e_v,s(T_v)`
-//! reproduces the exact NASA/TP-2002-211556 internal energy `e_s^{NASA9}(T)`
-//! identically at thermal equilibrium (`T_v = T`), while retaining
-//! `de_tr,s/dT = c_v,tr,s(T) > 0` across `[200, 20000] K` and exact agreement
-//! with standard-state Gibbs free energies `G°_s(T) = H°_s(T) - T S°_s(T)`.
+//! with `c_v,tr,s = (5/2) R_s` for diatomic molecules (`N2, O2, NO`) and
+//! `c_v,tr,s = (3/2) R_s` for atoms (`N, O`), and zero-point formation energy
+//! `e_0,s` anchored identically to `NASA/TP-2002-211556` at `T_ref = 298.15 K`.
+//! Separating high-temperature NASA9 electronic excitation from `e_tr,s(T)`
+//! ensures:
+//! - Frozen diatomic air preserves `gamma_f = 1.4` identically at all
+//!   temperatures (200–30,000 K),
+//! - `e_tr,s(T)` is smooth and exact across the NASA9 `6000 K` knot, allowing
+//!   exact closed-form `invert_t` to machine precision (`~1e-15`),
+//! - Standard-state heats of formation at `298.15 K` and Gibbs free energies
+//!   `G°_s(T) = H°_s(T) - T S°_s(T)` match `NASA/TP-2002-211556` directly.
 
 use cfd_eos::{Nasa9Interval, R_UNIVERSAL_NASA};
 
@@ -148,6 +155,28 @@ pub const THETA_V: [f64; NUM_DIATOMICS] = [
     3395.0, // N2
     2273.0, // O2
     2740.0, // NO
+];
+
+/// Constant translational-rotational specific heats `c_v,tr,s` [J/(kg·K)]:
+/// `(5/2) R_s` for diatomic molecules (`N2, O2, NO`) and `(3/2) R_s` for atoms
+/// (`N, O`) per Park (1993) and Gnoffo, Gupta & Shinn (1989, NASA TP-2867).
+pub const SPECIES_CV_TR: [f64; NUM_SPECIES] = [
+    2.5 * SPECIES_R[0], // N2
+    2.5 * SPECIES_R[1], // O2
+    2.5 * SPECIES_R[2], // NO
+    1.5 * SPECIES_R[3], // N
+    1.5 * SPECIES_R[4], // O
+];
+
+/// Zero-point formation internal energies `e_0,s` [J/kg] anchored identically
+/// to `NASA/TP-2002-211556` at `T_ref = 298.15 K`:
+/// `e_0,s = e_s^{NASA9}(298.15) - c_v,tr,s * 298.15 - e_v,s(298.15)`.
+pub const SPECIES_E0: [f64; NUM_SPECIES] = [
+    -3.097_345_998_855_490e5, // N2 (h_f0(298.15) = 0.000 kJ/mol)
+    -2.714_364_357_847_274e5, // O2 (h_f0(298.15) = 0.000 kJ/mol)
+    2.752_526_511_273_277e6,  // NO (h_f0(298.15) = +91.271 kJ/mol)
+    3.330_424_525_651_853e7,  // N  (h_f0(298.15) = +472.680 kJ/mol)
+    1.518_666_791_999_154e7,  // O  (h_f0(298.15) = +249.175 kJ/mol)
 ];
 
 /// NASA/TP-2002-211556 9-coefficient polynomial tables for `[N2, O2, NO, N, O]`.
@@ -506,21 +535,20 @@ pub fn tv_from_single_species_ev(s: usize, ev: f64) -> f64 {
     theta / (1.0 + SPECIES_R[s] * theta / ev).ln()
 }
 
-/// Specific translational-rotational-electronic-formation internal energy
-/// `e_tr,s(T) = e_s^{NASA9}(T) - e_v,s(T)` [J/kg].
+/// Specific translational-rotational plus formation internal energy
+/// `e_tr,s(T) = c_v,tr,s * T + e_0,s` [J/kg] (Park 1993; Gnoffo et al. 1989).
 #[inline]
 pub fn species_e_tr(s: usize, t: f64) -> f64 {
-    species_e_nasa9(s, t) - species_ev(s, t)
+    SPECIES_CV_TR[s] * t + SPECIES_E0[s]
 }
 
-/// Derivative `de_tr,s / dT = c_v,s^{NASA9}(T) - c_v,vib,s(T)` [J/(kg·K)].
+/// Derivative `de_tr,s / dT = c_v,tr,s` [J/(kg·K)] (`2.5 R_s` diatomic, `1.5 R_s` atomic).
 #[inline]
-pub fn species_cv_tr(s: usize, t: f64) -> f64 {
-    species_cv_nasa9(s, t) - species_cv_vib(s, t)
+pub fn species_cv_tr(s: usize, _t: f64) -> f64 {
+    SPECIES_CV_TR[s]
 }
 
-/// Two-temperature species specific internal energy `e_s(T, T_v)` [J/kg].
-/// Identically equal to `species_e_nasa9(s, T)` when `T_v == T`.
+/// Two-temperature species specific internal energy `e_s(T, T_v) = e_tr,s(T) + e_v,s(T_v)` [J/kg].
 #[inline]
 pub fn species_e_2t(s: usize, t: f64, tv: f64) -> f64 {
     species_e_tr(s, t) + species_ev(s, tv)
@@ -685,68 +713,41 @@ pub fn invert_tv(rho_s: &[f64; NUM_SPECIES], rho_ev_target: f64, tv_guess: f64) 
     tv
 }
 
-/// Invert `mixture_rho_e_tr(rho_s, t) == rho_e_tr_target` for `T` [K] via
-/// safeguarded Newton-Raphson.
+/// Invert `mixture_rho_e_tr(rho_s, t) == rho_e_tr_target` for `T` [K].
+///
+/// Because `e_tr,s(T) = c_v,tr,s * T + e_0,s` is linear in `T`, this inversion
+/// is exact in closed form with zero polynomial-knot discontinuity.
 #[inline]
-pub fn invert_t(rho_s: &[f64; NUM_SPECIES], rho_e_tr_target: f64, t_guess: f64) -> f64 {
-    let mut t_lo = 50.0_f64;
-    let mut t_hi = 50_000.0_f64;
-    while mixture_rho_e_tr(rho_s, t_lo) > rho_e_tr_target && t_lo > 1.0 {
-        t_lo *= 0.5;
+pub fn invert_t(rho_s: &[f64; NUM_SPECIES], rho_e_tr_target: f64, _t_guess: f64) -> f64 {
+    let mut rho_cv = 0.0;
+    let mut rho_e0 = 0.0;
+    for s in 0..NUM_SPECIES {
+        rho_cv += rho_s[s] * SPECIES_CV_TR[s];
+        rho_e0 += rho_s[s] * SPECIES_E0[s];
     }
-    while mixture_rho_e_tr(rho_s, t_hi) < rho_e_tr_target && t_hi < 1e7 {
-        t_hi *= 2.0;
+    if rho_cv <= 1e-30 {
+        return 100.0;
     }
-
-    let mut t = t_guess.clamp(t_lo, t_hi);
-    let scale = rho_e_tr_target.abs().max(1.0);
-    for _ in 0..64 {
-        let f = mixture_rho_e_tr(rho_s, t) - rho_e_tr_target;
-        if f.abs() <= 1e-14 * scale {
-            return t;
-        }
-        if f < 0.0 {
-            t_lo = t;
-        } else {
-            t_hi = t;
-        }
-        let df = mixture_rho_cv_tr(rho_s, t);
-        let next = if df > 1e-30 {
-            let cand = t - f / df;
-            if cand > t_lo && cand < t_hi {
-                cand
-            } else {
-                0.5 * (t_lo + t_hi)
-            }
-        } else {
-            0.5 * (t_lo + t_hi)
-        };
-        if (next - t).abs() <= 1e-13 * t.max(1.0) {
-            return next;
-        }
-        t = next;
-    }
-    t
+    ((rho_e_tr_target - rho_e0) / rho_cv).max(1.0)
 }
 
-/// Invert 1-T NASA9 internal energy `mixture_rho_e_nasa9(rho_s, t) == rho_e_target`
-/// for `T` [K]. Used for thermal equilibrium (`T_v = T`) and independent Gibbs
-/// equilibrium verification.
+/// Invert thermal-equilibrium internal energy `mixture_rho_e_total(rho_s, t, t) == rho_e_target`
+/// for `T = T_v` [K]. Smooth across all temperatures with no NASA9 knot jump.
 #[inline]
 pub fn invert_t_equilibrium(rho_s: &[f64; NUM_SPECIES], rho_e_target: f64, t_guess: f64) -> f64 {
     let mut t_lo = 50.0_f64;
     let mut t_hi = 50_000.0_f64;
-    while mixture_rho_e_nasa9(rho_s, t_lo) > rho_e_target && t_lo > 1.0 {
+    while mixture_rho_e_total(rho_s, t_lo, t_lo) > rho_e_target && t_lo > 1.0 {
         t_lo *= 0.5;
     }
-    while mixture_rho_e_nasa9(rho_s, t_hi) < rho_e_target && t_hi < 1e7 {
+    while mixture_rho_e_total(rho_s, t_hi, t_hi) < rho_e_target && t_hi < 1e7 {
         t_hi *= 2.0;
     }
 
     let mut t = t_guess.clamp(t_lo, t_hi);
     let scale = rho_e_target.abs().max(1.0);
     for _ in 0..64 {
-        let f = mixture_rho_e_nasa9(rho_s, t) - rho_e_target;
+        let f = mixture_rho_e_total(rho_s, t, t) - rho_e_target;
         if f.abs() <= 1e-14 * scale {
             return t;
         }
@@ -755,7 +756,7 @@ pub fn invert_t_equilibrium(rho_s: &[f64; NUM_SPECIES], rho_e_target: f64, t_gue
         } else {
             t_hi = t;
         }
-        let df = mixture_rho_cv_nasa9(rho_s, t);
+        let df = mixture_rho_cv_tr(rho_s, t) + mixture_rho_cv_v(rho_s, t);
         let next = if df > 1e-30 {
             let cand = t - f / df;
             if cand > t_lo && cand < t_hi {
@@ -766,7 +767,7 @@ pub fn invert_t_equilibrium(rho_s: &[f64; NUM_SPECIES], rho_e_target: f64, t_gue
         } else {
             0.5 * (t_lo + t_hi)
         };
-        if (next - t).abs() <= 1e-13 * t.max(1.0) {
+        if (next - t).abs() <= 1e-14 * t.max(1.0) {
             return next;
         }
         t = next;

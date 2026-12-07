@@ -12,7 +12,7 @@ use grass_scheduler::{Res, ResMut};
 
 use crate::axisym_mesh::{SphereAxisymMesh, SphereMeshConfig, NG};
 use crate::flow_state::{NoneqConsVar, NoneqFlowSoa, NoneqPrimVar, NUM_CONS_VARS};
-use crate::flux::{compute_face_flux, NoneqFluxKind};
+use crate::flux::{compute_face_flux, flux_rusanov, NoneqFluxKind};
 use crate::integrator::{advance_adaptive, BathState, IntegratorKind};
 use crate::kinetics::{source_jacobian_conserved, source_vector_at_temps, NoneqAir5Config};
 use crate::thermo::{
@@ -150,6 +150,10 @@ pub struct NoneqAxisymSolver {
     pub state: NoneqFlowSoa,
     /// Pre-allocated RHS buffer for owned cells `(ni * nj)` — zero hot-loop allocations.
     rhs: Vec<NoneqConsVar>,
+    /// Pre-allocated Stage-0 state buffer for 2-stage SSP-RK2 (owned cells `ni * nj`).
+    u_stage0: Vec<NoneqConsVar>,
+    /// Pre-allocated cell-local shock-sensor field (`ni_tot * nj_tot`) for carbuncle suppression.
+    shock_eta: Vec<f64>,
     /// Pre-allocated MPI send/recv buffers for halo exchange.
     send_lo: Vec<f64>,
     send_hi: Vec<f64>,
@@ -178,12 +182,15 @@ impl NoneqAxisymSolver {
             cfg.t_inf,
         );
         let n_cells = mesh.ni * mesh.nj;
+        let n_tot = mesh.ni_tot * mesh.nj_tot;
         let halo_len = mesh.ni * NG * (NUM_CONS_VARS + 4);
         Self {
             cfg,
             mesh,
             state,
             rhs: vec![NoneqConsVar::ZERO; n_cells],
+            u_stage0: vec![NoneqConsVar::ZERO; n_cells],
+            shock_eta: vec![0.0; n_tot],
             send_lo: vec![0.0; halo_len],
             send_hi: vec![0.0; halo_len],
             step: 0,
@@ -349,6 +356,16 @@ impl NoneqAxisymSolver {
                 }
             }
         }
+
+        // 4. Fill corner-halo pressures (exact mirror at wall, freestream at outer inflow)
+        //    so the cell-local shock sensor has identical stencils across MPI seams.
+        for j_soa in [NG - 1, nj + NG] {
+            let wall_src = j_soa * self.mesh.ni_tot + NG;
+            let wall_dst = j_soa * self.mesh.ni_tot + (NG - 1);
+            self.state.p[wall_dst] = self.state.p[wall_src];
+            let out_dst = j_soa * self.mesh.ni_tot + (ni + NG);
+            self.state.p[out_dst] = fs_p.p;
+        }
     }
 
     /// Compute global CFL time step across all ranks (exact associative `min`).
@@ -399,7 +416,8 @@ impl NoneqAxisymSolver {
     }
 
     /// Reconstruct left/right primitive states at a face from 4-point stencil
-    /// `(im2, im1, ip0, ip1)` with positivity guarding.
+    /// `(im2, im1, ip0, ip1)` with positivity guarding and optional shock-sensor
+    /// slope damping `slope_scale in [0, 1]`.
     #[inline]
     fn reconstruct_pair(
         &self,
@@ -407,34 +425,35 @@ impl NoneqAxisymSolver {
         im1: usize,
         ip0: usize,
         ip1: usize,
-        force_first_order: bool,
+        slope_scale: f64,
     ) -> (NoneqPrimVar, NoneqPrimVar) {
         let p_m1 = self.state.get_prim_cached(im1);
         let p_p0 = self.state.get_prim_cached(ip0);
-        if force_first_order || self.cfg.limiter == NoneqLimiter::FirstOrder {
+        if slope_scale <= 0.0 || self.cfg.limiter == NoneqLimiter::FirstOrder {
             return (p_m1, p_p0);
         }
         let p_m2 = self.state.get_prim_cached(im2);
         let p_p1 = self.state.get_prim_cached(ip1);
         let lim = self.cfg.limiter;
+        let half_s = 0.5 * slope_scale;
 
         // Reconstruct (rho_s, u, v, T, T_v)
         let mut rho_l = [0.0; NUM_SPECIES];
         let mut rho_r = [0.0; NUM_SPECIES];
         for s in 0..NUM_SPECIES {
-            let sl = 0.5 * lim.limit(p_m1.rho_s[s] - p_m2.rho_s[s], p_p0.rho_s[s] - p_m1.rho_s[s]);
-            let sr = 0.5 * lim.limit(p_p0.rho_s[s] - p_m1.rho_s[s], p_p1.rho_s[s] - p_p0.rho_s[s]);
+            let sl = half_s * lim.limit(p_m1.rho_s[s] - p_m2.rho_s[s], p_p0.rho_s[s] - p_m1.rho_s[s]);
+            let sr = half_s * lim.limit(p_p0.rho_s[s] - p_m1.rho_s[s], p_p1.rho_s[s] - p_p0.rho_s[s]);
             rho_l[s] = (p_m1.rho_s[s] + sl).max(0.0);
             rho_r[s] = (p_p0.rho_s[s] - sr).max(0.0);
         }
-        let u_l = p_m1.u + 0.5 * lim.limit(p_m1.u - p_m2.u, p_p0.u - p_m1.u);
-        let u_r = p_p0.u - 0.5 * lim.limit(p_p0.u - p_m1.u, p_p1.u - p_p0.u);
-        let v_l = p_m1.v + 0.5 * lim.limit(p_m1.v - p_m2.v, p_p0.v - p_m1.v);
-        let v_r = p_p0.v - 0.5 * lim.limit(p_p0.v - p_m1.v, p_p1.v - p_p0.v);
-        let t_l = (p_m1.t + 0.5 * lim.limit(p_m1.t - p_m2.t, p_p0.t - p_m1.t)).max(50.0);
-        let t_r = (p_p0.t - 0.5 * lim.limit(p_p0.t - p_m1.t, p_p1.t - p_p0.t)).max(50.0);
-        let tv_l = (p_m1.tv + 0.5 * lim.limit(p_m1.tv - p_m2.tv, p_p0.tv - p_m1.tv)).max(50.0);
-        let tv_r = (p_p0.tv - 0.5 * lim.limit(p_p0.tv - p_m1.tv, p_p1.tv - p_p0.tv)).max(50.0);
+        let u_l = p_m1.u + half_s * lim.limit(p_m1.u - p_m2.u, p_p0.u - p_m1.u);
+        let u_r = p_p0.u - half_s * lim.limit(p_p0.u - p_m1.u, p_p1.u - p_p0.u);
+        let v_l = p_m1.v + half_s * lim.limit(p_m1.v - p_m2.v, p_p0.v - p_m1.v);
+        let v_r = p_p0.v - half_s * lim.limit(p_p0.v - p_m1.v, p_p1.v - p_p0.v);
+        let t_l = (p_m1.t + half_s * lim.limit(p_m1.t - p_m2.t, p_p0.t - p_m1.t)).max(50.0);
+        let t_r = (p_p0.t - half_s * lim.limit(p_p0.t - p_m1.t, p_p1.t - p_p0.t)).max(50.0);
+        let tv_l = (p_m1.tv + half_s * lim.limit(p_m1.tv - p_m2.tv, p_p0.tv - p_m1.tv)).max(50.0);
+        let tv_r = (p_p0.tv - half_s * lim.limit(p_p0.tv - p_m1.tv, p_p1.tv - p_p0.tv)).max(50.0);
 
         let left = if mixture_density(&rho_l) > 1e-20 {
             NoneqPrimVar::from_rho_u_v_t_tv(rho_l, u_l, v_l, t_l, tv_l)
@@ -462,6 +481,28 @@ impl NoneqAxisymSolver {
         let mut bdry_net = NoneqConsVar::ZERO;
         let mut bdry_in_abs = NoneqConsVar::ZERO;
 
+        // Compute cell-local pressure-jump shock sensor for carbuncle suppression
+        // in AUSM+-up / HLLC (0 in smooth flow, 1 across strong shocks; exact MPI invariance).
+        let use_shock_blend = flux_kind != NoneqFluxKind::Rusanov;
+        if use_shock_blend {
+            let nj_tot = self.mesh.nj_tot;
+            for j_soa in (NG - 1)..(nj_tot - (NG - 1)) {
+                for i_soa in (NG - 1)..(ni_tot - (NG - 1)) {
+                    let idx = j_soa * ni_tot + i_soa;
+                    let p_c = self.state.p[idx].max(1e-30);
+                    let mut max_jump = 0.0_f64;
+                    for nb in [idx - 1, idx + 1, idx - ni_tot, idx + ni_tot] {
+                        let p_n = self.state.p[nb].max(1e-30);
+                        let j_val = (p_n - p_c).abs() / (p_n + p_c);
+                        if j_val > max_jump {
+                            max_jump = j_val;
+                        }
+                    }
+                    self.shock_eta[idx] = ((max_jump - 0.15) / 0.35).clamp(0.0, 1.0);
+                }
+            }
+        }
+
         // 1. `xi`-faces (index `i` in `0..=ni`, normal points from `i-1` to `i`)
         for j in 0..nj {
             let j_soa = j + NG;
@@ -475,9 +516,20 @@ impl NoneqAxisymSolver {
                 let im1 = j_soa * ni_tot + (i_soa - 1);
                 let ip0 = j_soa * ni_tot + i_soa;
                 let ip1 = j_soa * ni_tot + (i_soa + 1);
-                // Use exact 1st-order mirror on wall face `i == 0` so wall mass flux == 0 identically.
-                let (left, right) = self.reconstruct_pair(im2, im1, ip0, ip1, i == 0 || i == ni);
-                let flx = compute_face_flux(&left, &right, face.nz, face.nr, flux_kind);
+                // Use exact 1st-order mirror on wall face `i == 0` so wall mass flux == 0 identically,
+                // and smoothly damp MUSCL slopes inside strong shocks to eliminate Mach-17+ oscillations.
+                let blend = if use_shock_blend {
+                    self.shock_eta[im1].max(self.shock_eta[ip0])
+                } else {
+                    0.0
+                };
+                let slope_scale = if i == 0 || i == ni { 0.0 } else { 1.0 - blend };
+                let (left, right) = self.reconstruct_pair(im2, im1, ip0, ip1, slope_scale);
+                let mut flx = compute_face_flux(&left, &right, face.nz, face.nr, flux_kind);
+                if blend > 0.0 {
+                    let f_rus = flux_rusanov(&left, &right, face.nz, face.nr);
+                    flx = blend_flux(&flx, &f_rus, blend);
+                }
                 let a = face.area;
 
                 if i > 0 {
@@ -518,8 +570,18 @@ impl NoneqAxisymSolver {
                 let jm1 = (j_soa - 1) * ni_tot + i_soa;
                 let jp0 = j_soa * ni_tot + i_soa;
                 let jp1 = (j_soa + 1) * ni_tot + i_soa;
-                let (left, right) = self.reconstruct_pair(jm2, jm1, jp0, jp1, is_phys_bdry);
-                let flx = compute_face_flux(&left, &right, face.nz, face.nr, flux_kind);
+                let blend = if use_shock_blend {
+                    self.shock_eta[jm1].max(self.shock_eta[jp0])
+                } else {
+                    0.0
+                };
+                let slope_scale = if is_phys_bdry { 0.0 } else { 1.0 - blend };
+                let (left, right) = self.reconstruct_pair(jm2, jm1, jp0, jp1, slope_scale);
+                let mut flx = compute_face_flux(&left, &right, face.nz, face.nr, flux_kind);
+                if blend > 0.0 {
+                    let f_rus = flux_rusanov(&left, &right, face.nz, face.nr);
+                    flx = blend_flux(&flx, &f_rus, blend);
+                }
                 let a = face.area;
 
                 if j > 0 {
@@ -551,14 +613,48 @@ impl NoneqAxisymSolver {
         self.bdry_flux_in_abs = bdry_in_abs;
     }
 
-    /// Advance the flowfield by one point-implicit step and return `(dt, l2_drho_rel, linf_drho_rel)`.
+    /// Advance the flowfield by one 2-stage SSP-RK2 (Heun) point-implicit step
+    /// and return `(dt, l2_drho_rel, linf_drho_rel)`.
     pub fn step_once(&mut self, comm: &CommResource) -> (f64, f64, f64) {
+        let ni = self.mesh.ni;
+        let nj = self.mesh.nj;
+
+        // ── Stage 1: U^(1) = U^n + (I - dt * J^n)^(-1) * dt * (R(U^n) + S(U^n)) ──
         self.fill_boundaries_and_halo(comm);
         let dt = self.compute_cfl_dt(comm);
         self.assemble_inviscid_rhs();
 
-        let ni = self.mesh.ni;
-        let nj = self.mesh.nj;
+        for j in 0..nj {
+            for i in 0..ni {
+                let cid = j * ni + i;
+                let sidx = self.mesh.soa_idx(i, j);
+                let u_n = self.state.get_cons(sidx);
+                self.u_stage0[cid] = u_n;
+                let rhs = self.rhs[cid];
+                let t_old = self.state.t[sidx];
+                let tv_old = self.state.tv[sidx];
+
+                let mut u_exp1 = u_n;
+                u_exp1.add_scaled(&rhs, dt);
+
+                let u_1 = if !self.cfg.enable_sources {
+                    u_exp1
+                } else {
+                    self.point_implicit_cell_update(u_n, u_exp1, dt, t_old, tv_old)
+                };
+
+                let prim = u_1.decode(t_old, tv_old);
+                self.state.set_cons_and_temps(
+                    sidx, u_1, prim.t, prim.tv, prim.p, prim.a_f,
+                );
+            }
+        }
+
+        // ── Stage 2: U^(n+1) = U^(1) + (I - 0.5*dt*J^(1))^(-1) * [U_exp2 - U^(1) + 0.5*dt*S(U^(1))] ──
+        // where U_exp2 = 0.5 * U^n + 0.5 * (U^(1) + dt * R(U^(1))).
+        self.fill_boundaries_and_halo(comm);
+        self.assemble_inviscid_rhs();
+
         let rho_inf = self.cfg.freestream.rho().max(1e-30);
         let mut sum_drho_sq = 0.0_f64;
         let mut max_drho_rel = 0.0_f64;
@@ -567,27 +663,33 @@ impl NoneqAxisymSolver {
             for i in 0..ni {
                 let cid = j * ni + i;
                 let sidx = self.mesh.soa_idx(i, j);
-                let u_old = self.state.get_cons(sidx);
-                let rhs = self.rhs[cid];
-                let t_old = self.state.t[sidx];
-                let tv_old = self.state.tv[sidx];
+                let u_n = self.u_stage0[cid];
+                let u_1 = self.state.get_cons(sidx);
+                let rhs1 = self.rhs[cid];
+                let t_1 = self.state.t[sidx];
+                let tv_1 = self.state.tv[sidx];
 
-                let rho_old = u_old.rho();
+                let mut u_exp2 = NoneqConsVar::ZERO;
+                for s in 0..NUM_SPECIES {
+                    u_exp2.rho_s[s] = 0.5 * (u_n.rho_s[s] + u_1.rho_s[s] + dt * rhs1.rho_s[s]);
+                }
+                u_exp2.rho_u = 0.5 * (u_n.rho_u + u_1.rho_u + dt * rhs1.rho_u);
+                u_exp2.rho_v = 0.5 * (u_n.rho_v + u_1.rho_v + dt * rhs1.rho_v);
+                u_exp2.rho_e_tot = 0.5 * (u_n.rho_e_tot + u_1.rho_e_tot + dt * rhs1.rho_e_tot);
+                u_exp2.rho_ev = 0.5 * (u_n.rho_ev + u_1.rho_ev + dt * rhs1.rho_ev);
+
                 let u_new = if !self.cfg.enable_sources {
-                    // Pure explicit update (exact frozen/ideal-gas control)
-                    let mut u = u_old;
-                    u.add_scaled(&rhs, dt);
-                    u
+                    u_exp2
                 } else {
-                    self.point_implicit_cell_update(u_old, rhs, dt, t_old, tv_old)
+                    self.point_implicit_cell_update(u_1, u_exp2, 0.5 * dt, t_1, tv_1)
                 };
 
-                let prim = u_new.decode(t_old, tv_old);
+                let prim = u_new.decode(t_1, tv_1);
                 self.state.set_cons_and_temps(
                     sidx, u_new, prim.t, prim.tv, prim.p, prim.a_f,
                 );
 
-                let drho_rel = (u_new.rho() - rho_old).abs() / rho_inf;
+                let drho_rel = (u_new.rho() - u_n.rho()).abs() / rho_inf;
                 sum_drho_sq += drho_rel * drho_rel;
                 if drho_rel > max_drho_rel {
                     max_drho_rel = drho_rel;
@@ -608,25 +710,21 @@ impl NoneqAxisymSolver {
     }
 
     /// Cell-local coupled point-implicit thermochemical update:
-    ///   `(I - dt * J(U^n)) dU_chem = dt * (R_chem + S(U^n))`
+    ///   `(I - dt_src * J(U_base)) (U_new - U_base) = (U_exp - U_base) + dt_src * S(U_base)`
     /// with automatic positivity-preserving adaptive stiff fallback if a large
     /// transient step would undershoot a trace species density or internal energy.
     fn point_implicit_cell_update(
         &mut self,
         u_old: NoneqConsVar,
-        rhs: NoneqConsVar,
+        u_exp: NoneqConsVar,
         dt: f64,
         t_old: f64,
         tv_old: f64,
     ) -> NoneqConsVar {
         // Momentum & total energy update explicitly (sources do not alter momentum or total energy)
-        let rho_u_new = u_old.rho_u + dt * rhs.rho_u;
-        let rho_v_new = u_old.rho_v + dt * rhs.rho_v;
-        let rho_e_tot_new = u_old.rho_e_tot + dt * rhs.rho_e_tot;
-
-        // Explicit convective predictor (for invariant verification and fallback)
-        let mut u_exp = u_old;
-        u_exp.add_scaled(&rhs, dt);
+        let rho_u_new = u_exp.rho_u;
+        let rho_v_new = u_exp.rho_v;
+        let rho_e_tot_new = u_exp.rho_e_tot;
 
         let u6 = [
             u_old.rho_s[0],
@@ -667,12 +765,12 @@ impl NoneqAxisymSolver {
             }
         }
         let b = [
-            dt * (rhs.rho_s[0] + s0[0]),
-            dt * (rhs.rho_s[1] + s0[1]),
-            dt * (rhs.rho_s[2] + s0[2]),
-            dt * (rhs.rho_s[3] + s0[3]),
-            dt * (rhs.rho_s[4] + s0[4]),
-            dt * (rhs.rho_ev + s0[5]),
+            (u_exp.rho_s[0] - u_old.rho_s[0]) + dt * s0[0],
+            (u_exp.rho_s[1] - u_old.rho_s[1]) + dt * s0[1],
+            (u_exp.rho_s[2] - u_old.rho_s[2]) + dt * s0[2],
+            (u_exp.rho_s[3] - u_old.rho_s[3]) + dt * s0[3],
+            (u_exp.rho_s[4] - u_old.rho_s[4]) + dt * s0[4],
+            (u_exp.rho_ev - u_old.rho_ev) + dt * s0[5],
         ];
 
         if let Some(du) = solve_6x6(&a, &b) {
@@ -971,6 +1069,23 @@ impl NoneqAxisymSolver {
             global_rho_l2: g_rho_l2,
             fallback_count: g_fallbacks,
         }
+    }
+}
+
+/// Convex combination `(1 - w) * a + w * b` of two numerical face fluxes.
+#[inline]
+fn blend_flux(a: &NoneqConsVar, b: &NoneqConsVar, w: f64) -> NoneqConsVar {
+    let omw = 1.0 - w;
+    let mut rho_s = [0.0; NUM_SPECIES];
+    for s in 0..NUM_SPECIES {
+        rho_s[s] = omw * a.rho_s[s] + w * b.rho_s[s];
+    }
+    NoneqConsVar {
+        rho_s,
+        rho_u: omw * a.rho_u + w * b.rho_u,
+        rho_v: omw * a.rho_v + w * b.rho_v,
+        rho_e_tot: omw * a.rho_e_tot + w * b.rho_e_tot,
+        rho_ev: omw * a.rho_ev + w * b.rho_ev,
     }
 }
 

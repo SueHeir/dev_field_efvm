@@ -66,27 +66,30 @@ LOBB_FIG1_RHOR1E4 = [
 
 # ─── Sweep Case Matrix ───────────────────────────────────────────────────────
 SERIAL_CASES = [
-    # Nonaka Table 1 reacting cases (64x64 AUSM+-up + minmod)
-    dict(name="nonaka_3160_rhoR17e4", vel=3160.0, rho_r=1.7e-3, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
-    dict(name="nonaka_3490_rhoR4e4",  vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
-    dict(name="nonaka_3850_rhoR1e4",  vel=3850.0, rho_r=1.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
-    # High-velocity Lobb regime reacting cases (64x64 AUSM+-up + minmod)
-    dict(name="lobb_5000_rhoR1e4",    vel=5000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
-    dict(name="lobb_6000_rhoR1e4",    vel=6000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
+    # Nonaka Table 1 reacting cases (64x64 AUSM+-up + shock-damped VanLeer, SSP-RK2)
+    dict(name="nonaka_3160_rhoR17e4", vel=3160.0, rho_r=1.7e-3, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
+    dict(name="nonaka_3190_rhoR4e4",  vel=3190.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
+    dict(name="nonaka_3490_rhoR4e4",  vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
+    dict(name="nonaka_3850_rhoR1e4",  vel=3850.0, rho_r=1.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
+    # High-velocity Lobb regime reacting cases (64x64 AUSM+-up + shock-damped VanLeer, SSP-RK2)
+    dict(name="lobb_4500_rhoR1e4",    vel=4500.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
+    dict(name="lobb_5000_rhoR1e4",    vel=5000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
+    dict(name="lobb_6000_rhoR1e4",    vel=6000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
     # Frozen / ideal-gas controls (same mesh and flux, sources disabled)
-    dict(name="frozen_3160",          vel=3160.0, rho_r=1.7e-3, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=6000),
-    dict(name="frozen_3490",          vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=6000),
-    dict(name="frozen_3850",          vel=3850.0, rho_r=1.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=6000),
-    dict(name="frozen_5000",          vel=5000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=6000),
-    dict(name="frozen_6000",          vel=6000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=6000),
+    dict(name="frozen_3160",          vel=3160.0, rho_r=1.7e-3, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=9000),
+    dict(name="frozen_3490",          vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=9000),
+    dict(name="frozen_3850",          vel=3850.0, rho_r=1.0e-4, radius=0.007,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=9000),
+    dict(name="frozen_4500",          vel=4500.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=9000),
+    dict(name="frozen_5000",          vel=5000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=9000),
+    dict(name="frozen_6000",          vel=6000.0, rho_r=1.0e-4, radius=0.00635, ni=64,  nj=64,  flux="ausm_plus_up", frozen=True,  max_steps=9000),
     # Binary scaling pair (2x larger radius, 0.5x density, identical rho_inf*R = 4.0e-4 kg/m2)
-    dict(name="binary_3490_r14mm",    vel=3490.0, rho_r=4.0e-4, radius=0.014,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=6000),
+    dict(name="binary_3490_r14mm",    vel=3490.0, rho_r=4.0e-4, radius=0.014,   ni=64,  nj=64,  flux="ausm_plus_up", frozen=False, max_steps=9000),
     # 3-level grid convergence ladder (32x32, 64x64 [=nonaka_3490_rhoR4e4], 128x128 on 4 MPI ranks)
-    dict(name="grid_32",              vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=32,  nj=32,  flux="ausm_plus_up", frozen=False, max_steps=4000),
-    dict(name="grid_128",             vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=128, nj=128, flux="ausm_plus_up", frozen=False, max_steps=12000, np=4, max_secs=600.0),
+    dict(name="grid_32",              vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=32,  nj=32,  flux="ausm_plus_up", frozen=False, max_steps=5000),
+    dict(name="grid_128",             vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=128, nj=128, flux="ausm_plus_up", frozen=False, max_steps=16000, np=4, max_secs=900.0),
     # Multi-species flux cross-check (HLLC and Rusanov vs AUSM+-up on 64x64)
-    dict(name="flux_hllc_64",         vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="hllc",         frozen=False, max_steps=6000),
-    dict(name="flux_rusanov_64",      vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="rusanov",      frozen=False, max_steps=6000),
+    dict(name="flux_hllc_64",         vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="hllc",         frozen=False, max_steps=9000),
+    dict(name="flux_rusanov_64",      vel=3490.0, rho_r=4.0e-4, radius=0.007,   ni=64,  nj=64,  flux="rusanov",      frozen=False, max_steps=9000),
 ]
 
 MPI_CASES = [
@@ -159,8 +162,8 @@ def run_sweep():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     # Run exactly 1 mac-run job per Mac mini (mini-1 and mini-2 concurrently) so
     # both Macs work at full speed with zero rsync collision on remote out/.
-    batch_mini1 = SERIAL_CASES[0:8]                   # 5 reacting + 3 frozen
-    batch_mini2 = SERIAL_CASES[8:15] + MPI_CASES      # 2 frozen + binary + grid_32/128 + HLLC/Rusanov + MPI np=1,2,4
+    batch_mini1 = SERIAL_CASES[0:10]                  # 7 reacting + 3 frozen
+    batch_mini2 = SERIAL_CASES[10:18] + MPI_CASES     # 3 frozen + binary + grid_32/128 + HLLC/Rusanov + MPI np=1,2,4
     jobs = [
         ("mini-1", batch_mini1, False),
         ("mini-2", batch_mini2, False),
@@ -348,6 +351,26 @@ def evaluate_gates():
         "all <= 1.0e-12 across np=1,2,4",
     )
 
+    # ── Additional experimental velocity points (same bands, never relaxed) ──
+    dr_3190 = data["nonaka_3190_rhoR4e4"]["delta_over_r_p50"]
+    rel_3190 = abs(dr_3190 - 0.1187) / 0.1187
+    add_gate(
+        "G15_nonaka_3190_standoff",
+        rel_3190 <= 0.08,
+        f"d/R={dr_3190:.5f} vs exp=0.1187 (rel={100*rel_3190:.2f}%)",
+        "|rel| <= 8.0%",
+    )
+    dr_4500 = data["lobb_4500_rhoR1e4"]["delta_over_r_p50"]
+    frz_4500 = data["frozen_4500"]["delta_over_r_p50"]
+    rel_4500 = (dr_4500 - 0.094) / 0.094
+    dep_4500 = (frz_4500 - dr_4500) / frz_4500
+    add_gate(
+        "G16_lobb_4500_standoff",
+        (-0.10 <= rel_4500 <= 0.20) and (dep_4500 >= 0.15),
+        f"d/R={dr_4500:.5f} vs Lobb~0.094 ({100*rel_4500:+.1f}%), frozen={frz_4500:.5f} (dep={100*dep_4500:.1f}%)",
+        "Lobb in [-10%,+20%] and dep >= 15%",
+    )
+
     n_pass = sum(1 for g in gates if g["verdict"] == "PASS")
     n_fail = len(gates) - n_pass
     summary = dict(
@@ -409,7 +432,7 @@ def make_plots():
     )
 
     # Our Frozen/Ideal-Gas CFD controls
-    frz_names = ["frozen_3160", "frozen_3490", "frozen_3850", "frozen_5000", "frozen_6000"]
+    frz_names = ["frozen_3160", "frozen_3490", "frozen_3850", "frozen_4500", "frozen_5000", "frozen_6000"]
     ax.plot(
         [data[n]["vel_m_s"] / 1000.0 for n in frz_names],
         [data[n]["delta_over_r_p50"] for n in frz_names],
@@ -419,8 +442,10 @@ def make_plots():
     # Our 5-species 2-T reacting CFD points
     react_pts = [
         ("nonaka_3160_rhoR17e4", "v", "#9467bd"),
+        ("nonaka_3190_rhoR4e4",  "o", "#d62728"),
         ("nonaka_3490_rhoR4e4",  "o", "#d62728"),
         ("nonaka_3850_rhoR1e4",  "^", "#1f77b4"),
+        ("lobb_4500_rhoR1e4",    "^", "#1f77b4"),
         ("lobb_5000_rhoR1e4",    "^", "#1f77b4"),
         ("lobb_6000_rhoR1e4",    "^", "#1f77b4"),
     ]
