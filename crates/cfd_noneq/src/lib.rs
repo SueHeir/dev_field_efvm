@@ -1,0 +1,369 @@
+//! Reusable 5-species air (`N2`, `O2`, `NO`, `N`, `O`) two-temperature
+//! (`T`, `T_v`) thermochemical nonequilibrium crate for `dev_field_efvm`.
+//!
+//! # Physics & Primary Sources
+//!
+//! - **Thermodynamics (`200–20,000 K`):** NASA Glenn 9-coefficient polynomials
+//!   from McBride, Zehe & Gordon (**NASA/TP-2002-211556**, 2002) with an exact
+//!   two-temperature decomposition `e_s(T, T_v) = e_tr,s(T) + e_v,s(T_v)` that
+//!   reduces identically to `e_s^{NASA9}(T)` at `T_v = T` ([`thermo`]).
+//! - **Vibrational relaxation (`V–T`):** Millikan & White (**J. Chem. Phys.**
+//!   39(12):3209–3213, 1963) Landau–Teller correlation with Park (**JTHT**
+//!   7(3):385–398, 1993) and Gnoffo, Gupta & Shinn (**NASA TP-2867**, 1989)
+//!   high-temperature collision-limiting cross-section correction
+//!   ([`relaxation`]).
+//! - **Finite-rate chemistry:** Park (1993) Table 1 5-species air mechanism
+//!   (3 third-body dissociations + 2 Zeldovich exchange reactions), two-
+//!   temperature dissociation controlling temperature `T_a = T^s T_v^{1-s}`,
+//!   exact thermodynamic equilibrium constants from NASA9 Gibbs free energy
+//!   (Gupta et al., **NASA RP-1232**, 1990) plus optional Park (2001) Table 6
+//!   curve fits, and non-preferential chemistry–vibration energy coupling
+//!   ([`kinetics`]).
+//! - **Independent equilibrium oracle:** Helmholtz/Gibbs free-energy
+//!   minimization via elemental Lagrange multipliers using zero reaction rates
+//!   ([`equilibrium`]).
+//! - **Stiff 0-D integrators:** L-stable Point-Implicit Euler, 2nd-order ROS2
+//!   Rosenbrock W-method, and 2nd-order Alexander SDIRK2 — all allocation-free
+//!   and linear-invariant preserving ([`integrator`]).
+//! - **GPU-aware SoA kernels:** Contiguous column storage [`soa::NoneqAir5Soa`]
+//!   with cell-local, zero-allocation, atomic-free batch source and integration
+//!   kernels ([`soa`]).
+//!
+//! Existing single-species `cfd_eos` / `cfd_solver` defaults are untouched.
+
+#![allow(clippy::needless_range_loop)]
+
+pub mod equilibrium;
+pub mod integrator;
+pub mod kinetics;
+pub mod relaxation;
+pub mod soa;
+pub mod thermo;
+
+use grass_app::{App, Plugin};
+use grass_scheduler::{Res, ResMut};
+
+pub use equilibrium::{
+    solve_adiabatic_equilibrium, solve_isothermal_equilibrium, EquilibriumState,
+};
+pub use integrator::{
+    advance_adaptive, integrate_isothermal_landau_teller, step_fixed, AdvanceStats, BathState,
+    IntegratorKind, StepError,
+};
+pub use kinetics::{
+    chemistry_vibration_source, equilibrium_constant_kc, forward_rate_coeff,
+    law_of_mass_action_residuals, source_jacobian_conserved, source_vector_at_temps,
+    source_vector_conserved, species_production_rates, EquilibriumModel, KineticsConfig,
+    NoneqAir5Config, ReactionSpec, NUM_REACTIONS, PARK1993_REACTIONS,
+};
+pub use relaxation::{
+    isothermal_landau_teller_exact, landau_teller_source, millikan_white_ab,
+    tau_park_collision_limit, tau_mw_pair, vibrational_relaxation_times, ParkHighTCorrection,
+    RelaxationConfig,
+};
+pub use soa::{NoneqAir5Soa, NoneqAir5SourcesSoa};
+pub use thermo::{
+    elemental_densities, invert_t, invert_t_equilibrium, invert_tv, mixture_density,
+    mixture_pressure, mixture_rho_cv_nasa9, mixture_rho_cv_tr, mixture_rho_cv_v,
+    mixture_rho_e_nasa9, mixture_rho_e_total, mixture_rho_e_tr, mixture_rho_ev, species_cp_nasa9,
+    species_cp_over_r, species_cv_nasa9, species_cv_tr, species_cv_vib, species_e_2t,
+    species_e_nasa9, species_e_tr, species_ev, species_g_over_rt, species_h_nasa9,
+    species_s_over_r, tv_from_single_species_ev, Species, AVOGADRO, ELEM_N, ELEM_O,
+    INV_MOLAR_MASS, K_BOLTZMANN, MOLAR_MASS, M_ATOM_N, M_ATOM_O, NASA9_SPECIES, NUM_DIATOMICS,
+    NUM_SPECIES, P_ATM, P_REF_STD, R_UNIVERSAL, SPECIES_NAMES, SPECIES_R, THETA_V,
+};
+
+/// Resource holding the time-step parameters for the GRASS 0-D bath plugin.
+#[derive(Debug, Clone, Copy)]
+pub struct NoneqBathStepConfig {
+    pub dt: f64,
+    pub integrator: IntegratorKind,
+    pub adaptive: bool,
+    pub rtol: f64,
+    pub dt_init: f64,
+    pub max_substeps: usize,
+}
+
+impl Default for NoneqBathStepConfig {
+    fn default() -> Self {
+        Self {
+            dt: 1.0e-7,
+            integrator: IntegratorKind::Rosenbrock2,
+            adaptive: true,
+            rtol: 1.0e-6,
+            dt_init: 1.0e-9,
+            max_substeps: 100_000,
+        }
+    }
+}
+
+/// Reusable GRASS plugin registering a 5-species two-temperature 0-D heat bath
+/// (`NoneqAir5Config`, `NoneqBathStepConfig`, `NoneqAir5Soa`) and advancing it
+/// via an allocation-free SoA system.
+pub struct NoneqAir5BathPlugin {
+    pub config: NoneqAir5Config,
+    pub step_config: NoneqBathStepConfig,
+    pub initial_state: NoneqAir5Soa,
+}
+
+impl NoneqAir5BathPlugin {
+    pub fn single_cell(
+        config: NoneqAir5Config,
+        step_config: NoneqBathStepConfig,
+        state: BathState,
+    ) -> Self {
+        Self {
+            config,
+            step_config,
+            initial_state: NoneqAir5Soa::from_uniform(1, state),
+        }
+    }
+}
+
+/// GRASS system advancing [`NoneqAir5Soa`] by one step of `step_cfg.dt`.
+pub fn noneq_bath_advance_system(
+    cfg: Res<NoneqAir5Config>,
+    step_cfg: Res<NoneqBathStepConfig>,
+    mut state: ResMut<NoneqAir5Soa>,
+) {
+    if step_cfg.adaptive {
+        state
+            .advance_adaptive_soa(
+                step_cfg.dt,
+                &cfg,
+                step_cfg.integrator,
+                step_cfg.rtol,
+                step_cfg.dt_init,
+                step_cfg.max_substeps,
+            )
+            .expect("noneq_bath_advance_system: adaptive stiff step failed");
+    } else {
+        state
+            .advance_fixed_soa(step_cfg.dt, &cfg, step_cfg.integrator)
+            .expect("noneq_bath_advance_system: fixed stiff step failed");
+    }
+}
+
+impl Plugin for NoneqAir5BathPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_resource(self.config);
+        app.add_resource(self.step_config);
+        app.add_resource(self.initial_state.clone());
+        app.add_update_system(noneq_bath_advance_system, field_core::MeshScheduleSet::Update);
+    }
+
+    fn provides(&self) -> Vec<&str> {
+        vec!["noneq_air5_bath"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nasa9_continuity_and_positive_cv_tr() {
+        for s in 0..NUM_SPECIES {
+            // Check continuity across interval knots (1000 K and 6000 K)
+            for &knot in &[1000.0, 6000.0] {
+                let h_lo = species_h_nasa9(s, knot - 1e-6);
+                let h_hi = species_h_nasa9(s, knot + 1e-6);
+                let rel_h = (h_hi - h_lo).abs() / h_hi.abs().max(1.0);
+                assert!(
+                    rel_h < 1e-4,
+                    "species {} enthalpy jump at {} K: rel={}",
+                    SPECIES_NAMES[s],
+                    knot,
+                    rel_h
+                );
+                let g_lo = species_g_over_rt(s, knot - 1e-6);
+                let g_hi = species_g_over_rt(s, knot + 1e-6);
+                assert!(
+                    (g_hi - g_lo).abs() < 1e-3,
+                    "species {} g/RT jump at {} K: {}",
+                    SPECIES_NAMES[s],
+                    knot,
+                    (g_hi - g_lo).abs()
+                );
+            }
+            // Check c_v,tr(T) > 0 and exact 1-T/2-T match across [200, 20000] K
+            for k in 0..=198 {
+                let t = 200.0 + (k as f64) * 100.0;
+                let cv_tr = species_cv_tr(s, t);
+                assert!(
+                    cv_tr > 1.0 * SPECIES_R[s],
+                    "species {} cv_tr <= R_s at T={} K: {}",
+                    SPECIES_NAMES[s],
+                    t,
+                    cv_tr
+                );
+                let e_1t = species_e_nasa9(s, t);
+                let e_2t = species_e_2t(s, t, t);
+                assert!(
+                    (e_2t - e_1t).abs() <= 1e-13 * e_1t.abs().max(1.0),
+                    "1T/2T mismatch for {} at {} K",
+                    SPECIES_NAMES[s],
+                    t
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn newton_temperature_inversion_roundtrip() {
+        let rho_s = [0.75, 0.21, 0.02, 0.01, 0.01];
+        for &(t, tv) in &[(300.0, 300.0), (4000.0, 1000.0), (10000.0, 3000.0), (15000.0, 12000.0)] {
+            let st = BathState::from_rho_t_tv(rho_s, t, tv);
+            let tv_rec = invert_tv(&rho_s, st.rho_ev, 500.0);
+            let t_rec = invert_t(&rho_s, st.rho_e - st.rho_ev, 1000.0);
+            assert!((tv_rec - tv).abs() / tv < 1e-12, "tv_rec={tv_rec} vs {tv}");
+            assert!((t_rec - t).abs() / t < 1e-12, "t_rec={t_rec} vs {t}");
+        }
+    }
+
+    #[test]
+    fn millikan_white_and_park_high_t_sanity() {
+        // Check Millikan & White (1963) Eq. (5) slopes:
+        // N2-N2 (mu=14.0067, theta=3395 K) -> 221.53; O2-O2 (mu=15.9994, theta=2273 K) -> 138.67
+        let (a_n2, _) = millikan_white_ab(0, 0, true);
+        let (a_o2, _) = millikan_white_ab(1, 1, true);
+        assert!((a_n2 - 221.53).abs() < 0.2, "a_n2 = {a_n2}");
+        assert!((a_o2 - 138.67).abs() < 0.2, "a_o2 = {a_o2}");
+
+        // At 15,000 K, Park collision-limiting time must exceed pure Millikan-White
+        let st = BathState::from_p_mole_fractions_t_tv(101_325.0, [0.79, 0.21, 0.0, 0.0, 0.0], 15_000.0, 300.0);
+        let tau_mw = vibrational_relaxation_times(
+            &st.rho_s,
+            15_000.0,
+            &RelaxationConfig {
+                high_t_correction: ParkHighTCorrection::None,
+                use_park1993_no_override: true,
+            },
+        );
+        let tau_park = vibrational_relaxation_times(&st.rho_s, 15_000.0, &RelaxationConfig::default());
+        assert!(tau_park[0] > tau_mw[0], "Park high-T correction must increase tau_N2 at 15000 K");
+        assert!(tau_park[1] > tau_mw[1], "Park high-T correction must increase tau_O2 at 15000 K");
+    }
+
+    #[test]
+    fn stoichiometric_conservation_of_source_rates() {
+        let rho_s = [0.60, 0.15, 0.08, 0.09, 0.08];
+        let omega = species_production_rates(&rho_s, 8000.0, 4000.0, &KineticsConfig::default());
+        let sum_mass: f64 = omega.iter().sum();
+        let max_rate = omega.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+        assert!(max_rate > 1.0, "expected active chemistry at 8000 K");
+        assert!(sum_mass.abs() <= 1e-14 * max_rate, "mass rate leak: {sum_mass}");
+
+        let (dn_elem, do_elem) = {
+            let mut mn = 0.0;
+            let mut mo = 0.0;
+            for s in 0..NUM_SPECIES {
+                let c = omega[s] * INV_MOLAR_MASS[s];
+                mn += ELEM_N[s] * c;
+                mo += ELEM_O[s] * c;
+            }
+            (mn * M_ATOM_N, mo * M_ATOM_O)
+        };
+        assert!(dn_elem.abs() <= 1e-14 * max_rate, "N elem rate leak: {dn_elem}");
+        assert!(do_elem.abs() <= 1e-14 * max_rate, "O elem rate leak: {do_elem}");
+    }
+
+    #[test]
+    fn equilibrium_constants_gibbs_vs_park2001_agreement() {
+        // Verify NASA9 Gibbs K_c and Park (2001) Table 6 K_e agree closely at 3000, 6000, 10000 K
+        for &t in &[3000.0, 6000.0, 10000.0] {
+            for r in 0..NUM_REACTIONS {
+                let kc_g = equilibrium_constant_kc(r, t, EquilibriumModel::GibbsFromThermo);
+                let kc_p = equilibrium_constant_kc(r, t, EquilibriumModel::Park2001CurveFit);
+                let log_diff = (kc_g / kc_p).ln().abs();
+                assert!(
+                    log_diff < 0.25,
+                    "rxn {} at T={} K: kc_gibbs={:e} vs kc_park={:e} (|ln ratio|={})",
+                    PARK1993_REACTIONS[r].name,
+                    t,
+                    kc_g,
+                    kc_p,
+                    log_diff
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn independent_gibbs_minimization_satisfies_law_of_mass_action() {
+        let st0 = BathState::from_p_mole_fractions_t_tv(101_325.0, [0.79, 0.21, 0.0, 0.0, 0.0], 6000.0, 6000.0);
+        let eq = solve_adiabatic_equilibrium(&st0.rho_s, st0.rho_e, 6000.0);
+        assert!(eq.elem_residual < 1e-13, "elem_residual={}", eq.elem_residual);
+        assert!(eq.energy_residual < 1e-12, "energy_residual={}", eq.energy_residual);
+        let lma = law_of_mass_action_residuals(&eq.rho_s, eq.t_eq, EquilibriumModel::GibbsFromThermo);
+        for (r, &res) in lma.iter().enumerate() {
+            assert!(res < 1e-11, "LMA residual for rxn {r} = {res}");
+        }
+    }
+
+    #[test]
+    fn isothermal_landau_teller_ros2_second_order() {
+        let rel_cfg = RelaxationConfig::default();
+        let (ev_exact, _, tau_v) = isothermal_landau_teller_exact(0, 5000.0, 101_325.0, 300.0, 2.0 * tau_v_n2(), &rel_cfg);
+        let t_end = 2.0 * tau_v;
+        let (ev_ex, _, _) = isothermal_landau_teller_exact(0, 5000.0, 101_325.0, 300.0, t_end, &rel_cfg);
+        let _ = ev_exact;
+        let (ev_16, _) = integrate_isothermal_landau_teller(0, 5000.0, 101_325.0, 300.0, t_end, 16, &rel_cfg, IntegratorKind::Rosenbrock2);
+        let (ev_32, _) = integrate_isothermal_landau_teller(0, 5000.0, 101_325.0, 300.0, t_end, 32, &rel_cfg, IntegratorKind::Rosenbrock2);
+        let e16 = (ev_16 - ev_ex).abs() / ev_ex;
+        let e32 = (ev_32 - ev_ex).abs() / ev_ex;
+        let order = (e16 / e32).log2();
+        assert!(order > 1.9, "expected ~2nd order for ROS2, got {order}");
+    }
+
+    fn tau_v_n2() -> f64 {
+        let st = BathState::from_p_mole_fractions_t_tv(101_325.0, [1.0, 0.0, 0.0, 0.0, 0.0], 5000.0, 300.0);
+        vibrational_relaxation_times(&st.rho_s, 5000.0, &RelaxationConfig::default())[0]
+    }
+
+    #[test]
+    fn reacting_air_0d_bath_converges_to_gibbs_equilibrium_and_soa_matches() {
+        let cfg = NoneqAir5Config::default();
+        let st0 = BathState::from_p_mole_fractions_t_tv(
+            101_325.0,
+            [0.79, 0.21, 0.0, 0.0, 0.0],
+            6000.0,
+            1000.0,
+        );
+        let eq = solve_adiabatic_equilibrium(&st0.rho_s, st0.rho_e, st0.t);
+
+        let mut st = st0;
+        advance_adaptive(&mut st, 1.0e-1, &cfg, IntegratorKind::Rosenbrock2, 1e-6, 1e-10, 200_000)
+            .expect("adaptive bath failed");
+
+        // Conservation checks
+        let rho0 = st0.density();
+        let rho1 = st.density();
+        assert!((rho1 - rho0).abs() / rho0 < 1e-13, "mass drift");
+        let (n0, o0) = elemental_densities(&st0.rho_s);
+        let (n1, o1) = elemental_densities(&st.rho_s);
+        assert!((n1 - n0).abs() / n0 < 1e-13, "N elem drift");
+        assert!((o1 - o0).abs() / o0 < 1e-13, "O elem drift");
+        let e1 = mixture_rho_e_total(&st.rho_s, st.t, st.tv);
+        assert!((e1 - st0.rho_e).abs() / st0.rho_e.abs() < 1e-12, "energy drift");
+
+        // Thermal & chemical equilibrium checks
+        assert!((st.t - st.tv).abs() / st.t < 1e-6, "T={:.3} Tv={:.3}", st.t, st.tv);
+        assert!((st.t - eq.t_eq).abs() / eq.t_eq < 1e-5, "T={:.3} vs eq={:.3}", st.t, eq.t_eq);
+        for s in 0..NUM_SPECIES {
+            assert!(st.rho_s[s] > 0.0, "species {} non-positive", SPECIES_NAMES[s]);
+            let dy = (st.rho_s[s] / rho1 - eq.mass_fractions[s]).abs();
+            assert!(dy < 1e-5, "species {} Y={:.6} vs eq={:.6}", SPECIES_NAMES[s], st.rho_s[s] / rho1, eq.mass_fractions[s]);
+        }
+
+        // SoA 4-cell batch equivalence
+        let mut soa = NoneqAir5Soa::from_uniform(4, st0);
+        soa.advance_adaptive_soa(1.0e-1, &cfg, IntegratorKind::Rosenbrock2, 1e-6, 1e-10, 200_000)
+            .expect("SoA advance failed");
+        for i in 0..4 {
+            let c = soa.get_cell(i);
+            assert!((c.t - st.t).abs() < 1e-12);
+            assert!((c.tv - st.tv).abs() < 1e-12);
+        }
+    }
+}
