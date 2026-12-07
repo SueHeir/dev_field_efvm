@@ -26,6 +26,7 @@ pub use cfd_eos::{
 };
 use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
 pub use cfd_state::SolidWallThermal;
+pub use grass_mpi;
 use field_core::{register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
@@ -49,6 +50,17 @@ pub use surface_sampler::{
     extract_surface_profile_with_wall_temp, find_surface_along_ray, sample_fluid_trilinear,
     sample_surface_point, uniform_angles_rad, AzimuthalPlane, CurvedBodySdf, SurfaceProfile,
     SurfaceSample, SurfaceSamplerContext,
+};
+
+pub mod moving_body;
+pub use moving_body::{
+    FreshCellPolicy, IbmBudget, MovingBodies, MovingBodyIbmPlugin, MovingRigidBody,
+    PrescribedMotion, RigidBodyShape, RigidPose,
+};
+
+pub mod moving_nozzle;
+pub use moving_nozzle::{
+    MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo, NozzleStateSpec,
 };
 
 // ─── Ghost-cell metadata ─────────────────────────────────────────────────────
@@ -310,7 +322,7 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
         };
         let uw = info.wall_velocity;
         let (rho_g, t_g) = match wall_thermal {
-            SolidWallThermal::Adiabatic => (image.rho, image.t),
+            SolidWallThermal::Adiabatic | SolidWallThermal::MovingAdiabatic => (image.rho, image.t),
             SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_) => {
                 let t_wall = wall_thermal.wall_temperature(*idx).unwrap();
                 assert!(

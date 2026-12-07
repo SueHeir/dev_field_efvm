@@ -486,3 +486,12 @@ path = "examples/bench_underexpanded_jet/main.rs"
 [[bin]]
 name = "bench_turbulence_sst"
 path = "examples/bench_turbulence_sst/main.rs"
+
+# bench_moving_ibm_nozzle: prescribed-motion rigid-body IBM + attached moving
+# nozzle validation suite (Galilean invariance, impulsively started cylinder at
+# Re=40, global mass/momentum/energy budgets, hot-jet positivity, MPI rank
+# invariance, axisymmetric (r, z) verification, and descending-vehicle
+# supersonic jet impingement demo).
+[[bin]]
+name = "bench_moving_ibm_nozzle"
+path = "examples/bench_moving_ibm_nozzle/main.rs"

@@ -10,8 +10,11 @@ description = "Sharp-interface ghost-cell immersed boundary method: solid mask, 
 field_core.workspace = true
 grass_app.workspace = true
 grass_scheduler.workspace = true
+grass_mpi.workspace = true
 cfd_state.workspace = true
 cfd_eos.workspace = true
+cfd_riemann.workspace = true
+cfd_solver.workspace = true
 
 # NOTE: the DEM<->CFD coupling examples (settling_sphere, fixed_bed_ergun,
 # fluidized_bed_umf, cfd_ibm_fiber) that used to live here — and pulled SOIL and
@@ -20,7 +23,7 @@ cfd_eos.workspace = true
 # CFD tier again: no soil_*, dirt_*, or grass_multi in the graph. The remaining
 # examples are all resolved-IBM / rigid-body CFD cases.
 [dev-dependencies]
-cfd_solver.workspace = true
+cfd_axisym.workspace = true
 cfd_boundary.workspace = true
 cfd_test_harness.workspace = true
 grass_io.workspace = true

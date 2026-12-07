@@ -1,0 +1,42 @@
+{
+  "gate": "mpi_rank_invariance_summary",
+  "host": "Elizabeths-Mac-Mini",
+  "arch": "aarch64-macos",
+  "ranks_tested": [
+    1,
+    2,
+    4
+  ],
+  "band_rel_diff": 1e-11,
+  "max_rel_diff": 3.0996913374865407e-15,
+  "cell_transitions_match": true,
+  "n_covered": 9,
+  "n_fresh": 9,
+  "diffs_np2_vs_np1": {
+    "sim_time": 0.0,
+    "fluid_rho": 1.875189132935565e-15,
+    "fluid_rho_u": 7.700203864432762e-16,
+    "fluid_rho_v": 3.6198650668217294e-16,
+    "fluid_rho_e": 2.6944646529401828e-15,
+    "nozzle_rho": 3.0996913374865407e-15,
+    "nozzle_rho_v": 1.5940368494578283e-15,
+    "nozzle_rho_e": 2.0925537517457233e-15,
+    "rho_l2": 8.618073094125815e-16,
+    "p_l2": 4.570871815347318e-16,
+    "p_max": 0.0
+  },
+  "diffs_np4_vs_np1": {
+    "sim_time": 0.0,
+    "fluid_rho": 1.875189132935565e-15,
+    "fluid_rho_u": 1.3860366955978971e-15,
+    "fluid_rho_v": 3.6198650668217294e-16,
+    "fluid_rho_e": 1.8435810783274935e-15,
+    "nozzle_rho": 3.0996913374865407e-15,
+    "nozzle_rho_v": 1.5940368494578283e-15,
+    "nozzle_rho_e": 2.0925537517457233e-15,
+    "rho_l2": 4.3090365470629076e-16,
+    "p_l2": 4.570871815347318e-16,
+    "p_max": 0.0
+  },
+  "verdict": "PASS"
+}

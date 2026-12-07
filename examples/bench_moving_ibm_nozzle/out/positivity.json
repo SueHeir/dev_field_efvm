@@ -1,0 +1,18 @@
+{
+  "gate": "positivity_hot_jet",
+  "host": "Elizabeths-Mac-Mini",
+  "arch": "aarch64-macos",
+  "steps": 400,
+  "sim_time": 1.468448e-3,
+  "p_exit_over_p_amb": 51.12,
+  "t_exit_K": 1388.89,
+  "v_exit_rel": 1494.21,
+  "tripped": false,
+  "min_rho": 3.756624e-3,
+  "min_p": 8.313860e2,
+  "n_covered": 14,
+  "n_fresh": 14,
+  "nozzle_mass_injected": 3.000144e-3,
+  "wall_secs": 2.33,
+  "verdict": "PASS"
+}

@@ -214,9 +214,13 @@ pub struct SolidMask {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum SolidWallThermal {
     /// Zero wall-normal temperature gradient (`q_wall = 0`), the default.
-    /// Preserves all existing adiabatic IBM runs bit-for-bit.
+    /// Preserves all existing stationary adiabatic IBM runs bit-for-bit.
     #[default]
     Adiabatic,
+    /// Adiabatic moving immersed wall: zero conductive heat flux (`T_wall = T_fluid`),
+    /// while the viscous operator reads the mirrored moving-wall velocity from the
+    /// solid ghost cell (`neighbour.vel`, reflecting `2 * v_wall - u_image`).
+    MovingAdiabatic,
     /// Uniform fixed wall temperature `t_wall` (K). `cfd_ibm` reflects
     /// `T_ghost = 2 * t_wall - T_image` into the solid ghost cell (at zero
     /// normal pressure gradient, `rho_ghost = rho_image * T_image / T_ghost`),
@@ -271,7 +275,7 @@ impl SolidWallThermal {
     #[inline]
     pub fn wall_temperature(&self, cell_idx: usize) -> Option<f64> {
         match self {
-            Self::Adiabatic | Self::RadiativeEquilibrium { .. } => None,
+            Self::Adiabatic | Self::MovingAdiabatic | Self::RadiativeEquilibrium { .. } => None,
             Self::Isothermal(t_wall) => Some(*t_wall),
             Self::Field(field) => Some(*field.get(cell_idx).unwrap_or_else(|| {
                 panic!(

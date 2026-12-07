@@ -131,14 +131,17 @@ dependencies = [
 name = "cfd_ibm"
 version = "0.1.0"
 dependencies = [
+ "cfd_axisym",
  "cfd_boundary",
  "cfd_eos",
+ "cfd_riemann",
  "cfd_solver",
  "cfd_state",
  "cfd_test_harness",
  "field_core",
  "grass_app",
  "grass_io",
+ "grass_mpi",
  "grass_scheduler",
  "serde",
 ]

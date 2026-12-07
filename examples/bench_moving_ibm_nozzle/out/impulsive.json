@@ -1,0 +1,17 @@
+{
+  "gate": "impulsive_re40",
+  "host": "Elizabeths-Mac-Mini-2",
+  "arch": "aarch64-macos",
+  "cells_per_d": 20,
+  "re": 40,
+  "steps": 10980,
+  "t_star_final": 8.0004,
+  "cd_early": 1.846245,
+  "cd_late": 1.585455,
+  "cd_ref": 1.5200,
+  "rel_err": 0.043063,
+  "band_cd": 0.1500,
+  "decayed_from_impulsive_peak": true,
+  "wall_secs": 1203.00,
+  "verdict": "PASS"
+}

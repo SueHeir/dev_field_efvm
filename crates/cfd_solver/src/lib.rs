@@ -716,6 +716,14 @@ pub fn viscous_neighbour_thermal(
             grad: [[0.0; 3]; 3],
             has_grad: false,
         },
+        SolidWallThermal::MovingAdiabatic => ViscousCellState {
+            vel: neighbour.vel,
+            t: asker.t,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
         SolidWallThermal::Isothermal(_)
         | SolidWallThermal::RadiativeEquilibrium { .. }
         | SolidWallThermal::Field(_) => ViscousCellState {
@@ -991,9 +999,10 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     model: TransportModel,
     pr_t: TurbulentPrandtl,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     normal_stress: bool,
 ) {
+    let solid_thermal = solid_thermal.borrow();
     let cells = viscous_cell_states_pr_turb(mesh, &state.u, mask, eddy, eos, model, pr_t);
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
