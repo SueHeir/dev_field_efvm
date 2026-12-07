@@ -432,3 +432,10 @@ path = "examples/bench_surface_loads_ranks/main.rs"
 [[bin]]
 name = "bench_sutherland_couette"
 path = "examples/bench_sutherland_couette/main.rs"
+
+# bench_radiative_eq_wall: analytical 1-D conduction-radiation verification gate
+# for cfd_boundary::RadiativeEquilibriumWall and
+# cfd_ibm::RadiativeEquilibriumGhostCellIbmPlugin (q_conv = eps * sigma * T_w^4).
+[[bin]]
+name = "bench_radiative_eq_wall"
+path = "examples/bench_radiative_eq_wall/main.rs"

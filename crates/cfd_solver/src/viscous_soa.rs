@@ -467,7 +467,14 @@ mod tests {
         }
 
         let mut scratch = ViscousScratch::default();
-        for solid_thermal in [SolidWallThermal::Adiabatic, SolidWallThermal::Isothermal(300.0)] {
+        for solid_thermal in [
+            SolidWallThermal::Adiabatic,
+            SolidWallThermal::Isothermal(300.0),
+            SolidWallThermal::RadiativeEquilibrium {
+                emissivity: 0.85,
+                t_ambient: 0.0,
+            },
+        ] {
             let mut state_aos = make_smooth_state(&mesh, &gas);
             let mut state_soa = make_smooth_state(&mesh, &gas);
 
