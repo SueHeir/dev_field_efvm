@@ -1181,3 +1181,407 @@ fn ibm_face_flux_cold_wall_sutherland_matches_assemble_viscous_pr_thermal() {
         f_iso.heat
     );
 }
+
+/// On non-uniform geometrically stretched Cartesian grids (`w_solid != w_fluid`),
+/// both `WallFluxCache::ibm_face_flux` and `WallFluxCache::ibm_face_flux_eos`
+/// must use `viscous_neighbour_thermal_at_stretched` so wall-flux diagnostics
+/// match `cfd_solver` (`assemble_viscous_pr_thermal` and `assemble_viscous_soa`)
+/// and recover the exact stretched conductive gradient `(T_f - T_w) / (0.5 * w_fluid)`
+/// for both `Isothermal` and `SolidWallThermal::Field` walls on `(fluid, solid)`
+/// and `(solid, fluid)` face orientations.
+#[test]
+fn ibm_face_flux_and_eos_stretched_cartesian_matches_solver_and_exact() {
+    use cfd_eos::TransportModel;
+    use cfd_solver::{assemble_viscous_pr_thermal, assemble_viscous_soa, ViscousScratch};
+
+    let x_edges = UniformMeshConfig::geometric_edges(6, 0.0, 1.0, 1.35);
+    let y_edges = UniformMeshConfig::geometric_edges(6, 0.0, 1.0, 1.45);
+    let ng = 2;
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 6,
+        ny: 6,
+        nz: 1,
+        ng,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [1.0, 1.0, 0.1],
+        x_edges: Some(x_edges.clone()),
+        y_edges: Some(y_edges.clone()),
+        z_edges: None,
+    });
+
+    let gas = air_gas();
+    let pr = Prandtl::AIR;
+    let t_wall = 294.4444;
+    let t_fluid = 2200.0;
+    let p0 = 35_000.0;
+    let n = mesh.n_cells_total();
+    let rho0 = p0 / (gas.r_gas * t_fluid);
+    let u_hot = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t_fluid));
+    let u = vec![u_hot; n];
+
+    // --- Case 1: x-normal (fluid, solid) face at x = x_edges[4] (w_solid > w_fluid) ---
+    let mask_x = SolidMask {
+        solid: (0..n).map(|c| mesh.cell_centroid(c)[0] > x_edges[4]).collect(),
+    };
+    let raw_fx = [ng + 3, ng + 2, ng];
+    let raw_sx = [ng + 4, ng + 2, ng];
+    let c_fx = mesh.idx_raw(raw_fx[0], raw_fx[1], raw_fx[2]);
+    let dx_f = mesh.spacing(0, 3);
+    let dx_s = mesh.spacing(0, 4);
+    let h_x = 0.5 * (dx_f + dx_s);
+    assert!(
+        (dx_s / dx_f - 1.35).abs() < 1e-10 && (h_x / dx_f - 1.0).abs() > 0.15,
+        "expected strong x stretching: dx_f={dx_f}, dx_s={dx_s}, h_x={h_x}"
+    );
+
+    // Constant viscosity: ibm_face_flux and ibm_face_flux_eos both match cfd_solver bit-for-bit.
+    let visc_const = Viscosity::Constant(0.05);
+    let transport_const = TransportModel::from_resources(visc_const, pr);
+    let mut state_aos = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    let mut state_soa = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    let mut scratch = ViscousScratch::default();
+    assemble_viscous_pr_thermal(
+        &mesh,
+        &mut state_aos,
+        Some(&mask_x),
+        &gas,
+        &visc_const,
+        pr,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    assemble_viscous_soa(
+        &mesh,
+        &mut state_soa,
+        Some(&mask_x),
+        &gas,
+        transport_const,
+        SolidWallThermal::Isothermal(t_wall),
+        &mut scratch,
+    );
+    let cache_const = WallFluxCache::new(&mesh, &u, Some(&mask_x), &gas, &visc_const, pr);
+    let f_x_iso = cache_const.ibm_face_flux(
+        &mesh,
+        0,
+        raw_fx,
+        raw_sx,
+        &mask_x,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    let f_x_eos = cache_const.ibm_face_flux_eos(
+        &mesh,
+        0,
+        raw_fx,
+        raw_sx,
+        &mask_x,
+        SolidWallThermal::Isothermal(t_wall),
+        &gas,
+    );
+    let field_x = SolidWallThermal::uniform_field(n, t_wall);
+    let f_x_eos_field =
+        cache_const.ibm_face_flux_eos(&mesh, 0, raw_fx, raw_sx, &mask_x, &field_x, &gas);
+    assert_eq!(f_x_eos, f_x_iso);
+    assert_eq!(f_x_eos_field, f_x_eos);
+    let expected_rhs_x = f_x_eos.energy / dx_f;
+    assert_eq!(expected_rhs_x.to_bits(), state_aos.rhs[c_fx].rho_e.to_bits());
+    assert_eq!(expected_rhs_x.to_bits(), state_soa.rhs[c_fx].rho_e.to_bits());
+
+    // normal_column energy divergence at fluid cell i = 3 matches cfd_solver bit-for-bit.
+    let col_x = cache_const.normal_column(
+        &mesh,
+        0,
+        2,
+        0,
+        Some(&mask_x),
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    assert_eq!(
+        col_x.energy_divergence[3].to_bits(),
+        state_aos.rhs[c_fx].rho_e.to_bits()
+    );
+
+    // Adiabatic carries zero conductive flux on stretched mesh.
+    let f_x_adiab = cache_const.ibm_face_flux_eos(
+        &mesh,
+        0,
+        raw_fx,
+        raw_sx,
+        &mask_x,
+        SolidWallThermal::Adiabatic,
+        &gas,
+    );
+    assert!(f_x_adiab.heat.abs() < 1e-14);
+
+    // Sutherland viscosity on stretched x-normal face:
+    // ibm_face_flux matches assemble_viscous_pr_thermal bit-for-bit;
+    // ibm_face_flux_eos matches exact wall-evaluated conductivity with stretched gradient.
+    let visc_suth = Viscosity::Sutherland;
+    let mut state_suth = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    assemble_viscous_pr_thermal(
+        &mesh,
+        &mut state_suth,
+        Some(&mask_x),
+        &gas,
+        &visc_suth,
+        pr,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    let cache_suth = WallFluxCache::new(&mesh, &u, Some(&mask_x), &gas, &visc_suth, pr);
+    let f_x_suth = cache_suth.ibm_face_flux(
+        &mesh,
+        0,
+        raw_fx,
+        raw_sx,
+        &mask_x,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+    assert_eq!(
+        (f_x_suth.energy / dx_f).to_bits(),
+        state_suth.rhs[c_fx].rho_e.to_bits(),
+        "stretched Sutherland ibm_face_flux must match assemble_viscous_pr_thermal bit-for-bit"
+    );
+    let f_x_suth_eos = cache_suth.ibm_face_flux_eos(
+        &mesh,
+        0,
+        raw_fx,
+        raw_sx,
+        &mask_x,
+        SolidWallThermal::Isothermal(t_wall),
+        &gas,
+    );
+    // Heat flows in +x (fluid on lo -> solid on hi): q_x = -k_w * (t_wall - t_fluid) / (0.5 * dx_f) > 0.
+    let k_w_suth = thermal_conductivity_cp(visc_suth.mu(t_wall), gas.cp(t_wall), pr);
+    let q_x_exact = -k_w_suth * (t_wall - t_fluid) / (0.5 * dx_f);
+    assert!(
+        (f_x_suth_eos.heat / q_x_exact - 1.0).abs() < 1e-12,
+        "stretched x-normal Sutherland ibm_face_flux_eos mismatch: got {}, exact {q_x_exact}",
+        f_x_suth_eos.heat
+    );
+
+    // --- Case 2: y-normal (solid, fluid) face at y = y_edges[2] (w_fluid > w_solid) ---
+    let mask_y = SolidMask {
+        solid: (0..n).map(|c| mesh.cell_centroid(c)[1] < y_edges[2]).collect(),
+    };
+    let raw_sy = [ng + 2, ng + 1, ng];
+    let raw_fy = [ng + 2, ng + 2, ng];
+    let c_fy = mesh.idx_raw(raw_fy[0], raw_fy[1], raw_fy[2]);
+    let dy_s = mesh.spacing(1, 1);
+    let dy_f = mesh.spacing(1, 2);
+    let h_y = 0.5 * (dy_s + dy_f);
+    assert!(
+        (dy_f / dy_s - 1.45).abs() < 1e-10 && (h_y / dy_f - 1.0).abs() > 0.15,
+        "expected strong y stretching: dy_s={dy_s}, dy_f={dy_f}, h_y={h_y}"
+    );
+
+    let mut state_y = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    let mut field_y_vec = vec![300.0; n];
+    let c_sy = mesh.idx_raw(raw_sy[0], raw_sy[1], raw_sy[2]);
+    let t_wall_y = 512.5;
+    field_y_vec[c_sy] = t_wall_y;
+    let field_y = SolidWallThermal::Field(field_y_vec);
+
+    assemble_viscous_pr_thermal(&mesh, &mut state_y, Some(&mask_y), &gas, &visc_suth, pr, &field_y);
+    let cache_y = WallFluxCache::new(&mesh, &u, Some(&mask_y), &gas, &visc_suth, pr);
+    let f_y_field = cache_y.ibm_face_flux(&mesh, 1, raw_sy, raw_fy, &mask_y, &field_y);
+    assert_eq!(
+        (-f_y_field.energy / dy_f).to_bits(),
+        state_y.rhs[c_fy].rho_e.to_bits(),
+        "stretched y-normal SolidWallThermal::Field ibm_face_flux must match cfd_solver bit-for-bit"
+    );
+
+    let f_y_eos_field =
+        cache_y.ibm_face_flux_eos(&mesh, 1, raw_sy, raw_fy, &mask_y, &field_y, &gas);
+    let f_y_eos_iso = cache_y.ibm_face_flux_eos(
+        &mesh,
+        1,
+        raw_sy,
+        raw_fy,
+        &mask_y,
+        SolidWallThermal::Isothermal(t_wall_y),
+        &gas,
+    );
+    assert_eq!(f_y_eos_field, f_y_eos_iso);
+    let k_wy = thermal_conductivity_cp(visc_suth.mu(t_wall_y), gas.cp(t_wall_y), pr);
+    let q_y_exact = -k_wy * (t_fluid - t_wall_y) / (0.5 * dy_f);
+    assert!(
+        (f_y_eos_field.heat / q_y_exact - 1.0).abs() < 1e-12,
+        "stretched y-normal Field ibm_face_flux_eos mismatch: got {}, exact {q_y_exact}",
+        f_y_eos_field.heat
+    );
+}
+
+/// `WallFluxCache::ibm_face_flux_eos` on a non-uniform stretched Cartesian grid
+/// under variable-`c_p(T)` EOS models (`ThermallyPerfectGas` and `EquilibriumAir`):
+/// recovers the exact stretched analytical wall heat flux
+/// `-k(mu(t_wall), eos.cp(t_wall), pr) * (T_fluid - t_wall) / (0.5 * w_fluid)`
+/// on both `(solid, fluid)` and `(fluid, solid)` stretched faces for both
+/// `Isothermal` and spatially varying `SolidWallThermal::Field` policies.
+#[test]
+fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
+    let pr = Prandtl(PR);
+    let (nx, ny, nz, ng) = (3, 10, 1, 2);
+    let y_edges = UniformMeshConfig::geometric_edges(ny, 0.0, 1.0, 1.35);
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx,
+        ny,
+        nz,
+        ng,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.3, 1.0, 0.1],
+        x_edges: None,
+        y_edges: Some(y_edges.clone()),
+        z_edges: None,
+    });
+
+    let y_lo_wall = y_edges[2];
+    let y_hi_wall = y_edges[8];
+    let h_chan = y_hi_wall - y_lo_wall;
+    let n = mesh.n_cells_total();
+    let mask = SolidMask {
+        solid: (0..n)
+            .map(|c| {
+                let y = mesh.cell_centroid(c)[1];
+                !(y_lo_wall..=y_hi_wall).contains(&y)
+            })
+            .collect(),
+    };
+
+    let ir = 1 + ng;
+    let kr = ng;
+    let lo_solid = [ir, ng + 1, kr];
+    let lo_fluid = [ir, ng + 2, kr];
+    let hi_fluid = [ir, ng + 7, kr];
+    let hi_solid = [ir, ng + 8, kr];
+    let dy_lo_f = mesh.spacing(1, 2);
+    let dy_hi_f = mesh.spacing(1, 7);
+    let c_lo_f = mesh.idx_raw(lo_fluid[0], lo_fluid[1], lo_fluid[2]);
+    let c_hi_f = mesh.idx_raw(hi_fluid[0], hi_fluid[1], hi_fluid[2]);
+
+    // --- 1. ThermallyPerfectGas at 2000 K / 2400 K ---
+    let tp = ThermallyPerfectGas::air();
+    let t_wall_lo = 2000.0;
+    let t_wall_hi = 2400.0;
+    let mut u_tp = vec![ConsVar::ZERO; n];
+    for c in 0..n {
+        let y = mesh.cell_centroid(c)[1];
+        let t = if mask.solid[c] {
+            300.0
+        } else {
+            t_wall_lo + (t_wall_hi - t_wall_lo) * ((y - y_lo_wall) / h_chan)
+        };
+        let rho = P0 / (tp.r_gas() * t);
+        u_tp[c] = tp.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, P0, t));
+    }
+
+    let mut field_tp_vec = vec![300.0; n];
+    field_tp_vec[mesh.idx_raw(lo_solid[0], lo_solid[1], lo_solid[2])] = t_wall_lo;
+    field_tp_vec[mesh.idx_raw(hi_solid[0], hi_solid[1], hi_solid[2])] = t_wall_hi;
+    let field_tp = SolidWallThermal::Field(field_tp_vec);
+
+    for visc in [Viscosity::Constant(0.05), Viscosity::Sutherland] {
+        let cache_tp = WallFluxCache::new(&mesh, &u_tp, Some(&mask), &tp, &visc, pr);
+        let q_lo_exact = -thermal_conductivity_cp(visc.mu(t_wall_lo), tp.cp(t_wall_lo), pr)
+            * (t_wall_hi - t_wall_lo)
+            / h_chan;
+        let q_hi_exact = -thermal_conductivity_cp(visc.mu(t_wall_hi), tp.cp(t_wall_hi), pr)
+            * (t_wall_hi - t_wall_lo)
+            / h_chan;
+
+        let f_lo = cache_tp.ibm_face_flux_eos(
+            &mesh,
+            1,
+            lo_solid,
+            lo_fluid,
+            &mask,
+            SolidWallThermal::Isothermal(t_wall_lo),
+            &tp,
+        );
+        let f_hi = cache_tp.ibm_face_flux_eos(
+            &mesh,
+            1,
+            hi_fluid,
+            hi_solid,
+            &mask,
+            SolidWallThermal::Isothermal(t_wall_hi),
+            &tp,
+        );
+        assert!(
+            (f_lo.heat / q_lo_exact - 1.0).abs() < 1e-12,
+            "stretched TP YLo flux mismatch ({visc:?}): got {}, exact {q_lo_exact}",
+            f_lo.heat
+        );
+        assert!(
+            (f_hi.heat / q_hi_exact - 1.0).abs() < 1e-12,
+            "stretched TP YHi flux mismatch ({visc:?}): got {}, exact {q_hi_exact}",
+            f_hi.heat
+        );
+        assert_eq!(
+            cache_tp.ibm_face_flux_eos(&mesh, 1, lo_solid, lo_fluid, &mask, &field_tp, &tp),
+            f_lo
+        );
+        assert_eq!(
+            cache_tp.ibm_face_flux_eos(&mesh, 1, hi_fluid, hi_solid, &mask, &field_tp, &tp),
+            f_hi
+        );
+    }
+
+    // --- 2. EquilibriumAir at 2500 K / 2700 K ---
+    let eq = EquilibriumAir::air();
+    let t_eq_lo = 2500.0;
+    let t_eq_hi = 2700.0;
+    let mut u_eq = vec![ConsVar::ZERO; n];
+    for c in 0..n {
+        let y = mesh.cell_centroid(c)[1];
+        let t = if mask.solid[c] {
+            300.0
+        } else {
+            t_eq_lo + (t_eq_hi - t_eq_lo) * ((y - y_lo_wall) / h_chan)
+        };
+        let rho = eq.density_from_p_t_eq(P0, t);
+        u_eq[c] = eq.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, P0, t));
+    }
+
+    let visc_suth = Viscosity::Sutherland;
+    let cache_eq = WallFluxCache::new(&mesh, &u_eq, Some(&mask), &eq, &visc_suth, pr);
+    let t_lo_f = eq.cons_to_prim(&u_eq[c_lo_f]).t;
+    let t_hi_f = eq.cons_to_prim(&u_eq[c_hi_f]).t;
+    let q_eq_lo_exact = -thermal_conductivity_cp(visc_suth.mu(t_eq_lo), eq.cp(t_eq_lo), pr)
+        * (t_lo_f - t_eq_lo)
+        / (0.5 * dy_lo_f);
+    let q_eq_hi_exact = -thermal_conductivity_cp(visc_suth.mu(t_eq_hi), eq.cp(t_eq_hi), pr)
+        * (t_eq_hi - t_hi_f)
+        / (0.5 * dy_hi_f);
+
+    let mut field_eq_vec = vec![300.0; n];
+    field_eq_vec[mesh.idx_raw(lo_solid[0], lo_solid[1], lo_solid[2])] = t_eq_lo;
+    field_eq_vec[mesh.idx_raw(hi_solid[0], hi_solid[1], hi_solid[2])] = t_eq_hi;
+    let field_eq = SolidWallThermal::Field(field_eq_vec);
+
+    let f_eq_lo = cache_eq.ibm_face_flux_eos(&mesh, 1, lo_solid, lo_fluid, &mask, &field_eq, &eq);
+    let f_eq_hi = cache_eq.ibm_face_flux_eos(&mesh, 1, hi_fluid, hi_solid, &mask, &field_eq, &eq);
+    assert!(
+        (f_eq_lo.heat / q_eq_lo_exact - 1.0).abs() < 1e-11,
+        "stretched EquilibriumAir YLo flux mismatch: got {}, exact {q_eq_lo_exact}",
+        f_eq_lo.heat
+    );
+    assert!(
+        (f_eq_hi.heat / q_eq_hi_exact - 1.0).abs() < 1e-11,
+        "stretched EquilibriumAir YHi flux mismatch: got {}, exact {q_eq_hi_exact}",
+        f_eq_hi.heat
+    );
+}
