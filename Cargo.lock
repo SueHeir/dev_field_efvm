@@ -153,6 +153,7 @@ dependencies = [
  "cfd_eos",
  "field_core",
  "grass_app",
+ "grass_mpi",
  "grass_scheduler",
  "serde",
 ]

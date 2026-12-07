@@ -11,4 +11,11 @@ cfd_eos.workspace = true
 field_core.workspace = true
 grass_app.workspace = true
 grass_scheduler.workspace = true
+grass_mpi.workspace = true
 serde.workspace = true
+
+[features]
+mpi_backend = [
+    "field_core/mpi_backend",
+    "grass_mpi/mpi_backend",
+]

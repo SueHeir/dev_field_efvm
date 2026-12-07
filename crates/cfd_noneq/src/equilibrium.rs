@@ -11,7 +11,7 @@
 //! heat bath equilibrium verification).
 
 use crate::thermo::{
-    mixture_pressure, mixture_rho_e_nasa9, species_g_over_rt, ELEM_N, ELEM_O, INV_MOLAR_MASS,
+    mixture_pressure, mixture_rho_e_total, species_g_over_rt, ELEM_N, ELEM_O, INV_MOLAR_MASS,
     MOLAR_MASS, NUM_SPECIES, P_REF_STD, R_UNIVERSAL,
 };
 
@@ -201,7 +201,7 @@ pub fn solve_adiabatic_equilibrium(
 
     let eval_err = |t: f64| -> (f64, EquilibriumState) {
         let st = solve_isothermal_equilibrium(b_n, b_o, t);
-        let e = mixture_rho_e_nasa9(&st.rho_s, t);
+        let e = mixture_rho_e_total(&st.rho_s, t, t);
         (e - rho_e_target, st)
     };
 
