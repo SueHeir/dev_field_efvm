@@ -72,19 +72,35 @@ m5_t20 strong  5 20 192 1500
   wait
   ;;
 rs)
-  # The whole declared gate of bench_riemann_suite, which has its own
-  # --out-dir and costs tens of seconds.
+  # The whole declared matrix (5 Toro Ch.4 tests x 2 schemes x 4 resolutions)
+  # and --gate of bench_riemann_suite, writing every per-case JSON and gate.log
+  # into crossruns/riemann_suite/<opt>/.
   BIN=target/release/riemann_suite
   CFG=examples/bench_riemann_suite/config.toml
   [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 64; }
+  TESTS="sod lax toro2_123 toro3_strong_shock toro4_two_shock"
+  SCHEMES="hllc1 muscl_rk3"
+  NS="100 200 400 800"
   for opt in $OPTIONS; do
     out="$ROOT/riemann_suite/$opt"; mkdir -p "$out"
-    sem
-    ( set_env "$opt"
-      "$BIN" "$CFG" --gate --out-dir "$out" > "$out/gate.log" 2>&1
-      printf 'rs %-20s rc=%s\n' "$opt" "$?" ) &
+    for t in $TESTS; do
+      for s in $SCHEMES; do
+        for n in $NS; do
+          sem
+          ( set_env "$opt"
+            "$BIN" "$CFG" --case "$t:$s:$n" --out-dir "$out" > /dev/null 2>&1
+          ) &
+        done
+      done
+    done
   done
   wait
+  for opt in $OPTIONS; do
+    out="$ROOT/riemann_suite/$opt"
+    set_env "$opt"
+    "$BIN" "$CFG" --gate --out-dir "$out" > "$out/gate.log" 2>&1
+    printf 'rs %-20s gate_rc=%s\n' "$opt" "$?"
+  done
   ;;
 cb)
   # The four MUSCL cylinder cases of bench_carbuncle. The quirk-duct half of

@@ -162,27 +162,19 @@ def rs_report():
     print("\n" + "=" * 78)
     print("bench_riemann_suite --gate, re-run READ-ONLY under each option")
     print("=" * 78)
-    comm = os.path.join(EXAMPLES, "bench_riemann_suite", "results.json")
-    if os.path.exists(comm):
-        d = json.load(open(comm))
-        print(f"  committed results.json: verdict = {d.get('verdict')}, "
-              f"{len(d.get('cases', []))} cases")
     for opt in OPTIONS:
-        p = os.path.join(CROSS, "riemann_suite", opt, "results.json")
-        if not os.path.exists(p):
-            # the binary may name it differently; show what landed
-            d = os.path.join(CROSS, "riemann_suite", opt)
-            got = sorted(os.listdir(d)) if os.path.isdir(d) else []
-            print(f"  {opt:22s} no results.json; files: {got}")
+        d = os.path.join(CROSS, "riemann_suite", opt)
+        log = os.path.join(d, "gate.log")
+        if not os.path.exists(log):
+            print(f"  {opt:22s} MISSING ({log})")
             continue
-        d = json.load(open(p))
-        cases = d.get("cases", [])
-        muscl = [c for c in cases if "muscl" in str(c.get("scheme", ""))]
-        bad = [c for c in cases if c.get("verdict") not in (None, "PASS")]
-        badm = [c for c in muscl if c.get("verdict") not in (None, "PASS")]
-        print(f"  {opt:22s} verdict = {str(d.get('verdict')):6s}  "
-              f"{len(cases)} cases, {len(bad)} not PASS "
-              f"({len(badm)} of {len(muscl)} on the MUSCL path)")
+        lines = [l.rstrip() for l in open(log)]
+        res_line = next((l for l in reversed(lines) if l.startswith("RESULT:")), "no RESULT line")
+        muscl_fail = [l for l in lines if "muscl_rk3" in l and ("FAIL" in l or "WITHHELD" in l)]
+        hllc1_fail = [l for l in lines if "hllc1" in l and ("FAIL" in l or "WITHHELD" in l)]
+        print(f"  {opt:22s} {res_line}  (hllc1_nonpass={len(hllc1_fail)}, muscl_nonpass={len(muscl_fail)})")
+        for l in muscl_fail:
+            print(f"      muscl: {l.strip()}")
 
 
 # ── bench_carbuncle ─────────────────────────────────────────────────────────
