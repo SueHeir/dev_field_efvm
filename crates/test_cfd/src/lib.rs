@@ -101,17 +101,20 @@ impl PluginGroup for CfdDefaultPlugins {
 pub mod prelude {
     pub use crate::CfdDefaultPlugins;
     pub use cfd_boundary::{
-        BoundaryRegistry, NoSlipWall, PressureOutlet, SlipWall, SubsonicInflow, SupersonicInflow,
-        SupersonicOutflow, Symmetry,
+        BoundaryRegistry, IsothermalWall, NoSlipWall, PressureOutlet, SlipWall, SubsonicInflow,
+        SupersonicInflow, SupersonicOutflow, Symmetry,
     };
     pub use cfd_eos::{Eos, IdealGas};
-    pub use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, MarkerForce, WallForce};
+    pub use cfd_ibm::{
+        Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IsothermalGhostCellIbmPlugin, MarkerForce,
+        WallForce,
+    };
     pub use cfd_output::{write_vtk, OutputPlugin};
     pub use cfd_solver::{
         CfdCorePlugin, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig,
         SolverPlugin, SolverState,
     };
-    pub use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
+    pub use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
     pub use field_core::{
         BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
         UniformMeshConfig, Vec3,
@@ -292,6 +295,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
             bounds_hi: [1.0, 0.125, 0.125],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         }
@@ -384,6 +388,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
             bounds_hi: [2.0, 1.2, 0.05],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         };
@@ -466,6 +471,7 @@ mod tests {
             ng: 2,
             bounds_lo: [0.0; 3],
             bounds_hi: [1.6, 1.0, 0.05],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         };

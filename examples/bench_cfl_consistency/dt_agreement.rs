@@ -170,6 +170,7 @@ fn mesh_config(case: &AspectCase) -> UniformMeshConfig {
         ng: 2,
         bounds_lo: case.lo,
         bounds_hi: case.hi,
+        x_edges: None,
         y_edges: None,
         z_edges: None,
     }

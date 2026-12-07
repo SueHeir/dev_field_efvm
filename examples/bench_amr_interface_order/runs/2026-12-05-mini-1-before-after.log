@@ -1,0 +1,336 @@
+[mac-run] host=mini-1 slot=2/10 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract
+[mac-run] synced worktree in 1s
+### host and toolchain
+Elizabeths-Mac-Mini.local
+Darwin arm64
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+P4EST_PREFIX=/Users/suehr/compute/opt/p4est
+-rw-r--r--  1 suehr  staff    25231 Dec  4 17:35 /Users/suehr/compute/opt/p4est/include/p4est.h
+-rw-r--r--  1 suehr  staff  1161400 Dec  4 17:35 /Users/suehr/compute/opt/p4est/lib/libp4est.a
+-rw-r--r--  1 suehr  staff   366072 Dec  4 17:35 /Users/suehr/compute/opt/p4est/lib/libsc.a
+PKG_CONFIG_PATH=/Users/suehr/compute/opt/openmpi/lib/pkgconfig
+pkg-config: ABSENT (this is the build blocker field_p4est/build.rs trips on)
+/usr/bin/python3
+MPI_PREFIX=/Users/suehr/compute/opt/openmpi
+CFLAGS=-I/Users/suehr/compute/opt/openmpi/include
+LIBRARY_PATH=/Users/suehr/compute/opt/openmpi/lib
+
+### BUILD (before rule: exit 1 if any gated ladder leaves its band)
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.9
+   Compiling glob v0.3.3
+   Compiling libc v0.2.186
+   Compiling serde_core v1.0.228
+   Compiling clang-sys v1.8.1
+   Compiling cc v1.2.65
+   Compiling pkg-config v0.3.33
+   Compiling regex-syntax v0.8.11
+   Compiling cfg-if v1.0.4
+   Compiling minimal-lexical v0.2.1
+   Compiling memchr v2.8.2
+   Compiling serde v1.0.228
+   Compiling regex-automata v0.4.14
+   Compiling libloading v0.8.9
+   Compiling nom v7.1.3
+   Compiling either v1.16.0
+   Compiling bindgen v0.69.5
+   Compiling shell-words v1.1.1
+   Compiling cexpr v0.6.0
+   Compiling build-probe-mpi v0.1.5
+   Compiling syn v2.0.118
+   Compiling itertools v0.12.1
+   Compiling regex v1.12.4
+   Compiling lazycell v1.3.0
+   Compiling lazy_static v1.5.0
+   Compiling shlex v1.3.0
+   Compiling bitflags v2.13.0
+   Compiling rustc-hash v1.1.0
+   Compiling libffi-sys v2.3.0
+   Compiling heck v0.5.0
+   Compiling serde_derive v1.0.228
+   Compiling autocfg v1.5.1
+   Compiling memoffset v0.9.1
+   Compiling grass_derive v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+   Compiling thiserror v1.0.69
+   Compiling grass_scheduler v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+   Compiling thiserror-impl v1.0.69
+   Compiling mpi v0.8.0
+   Compiling custom_derive v0.1.7
+   Compiling downcast-rs v1.2.1
+   Compiling conv v0.3.3
+   Compiling grass_app v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+   Compiling libffi v3.2.0
+   Compiling mpi-derive v0.1.3
+   Compiling once_cell v1.21.4
+   Compiling smallvec v1.15.2
+   Compiling field_derive v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.17.1
+   Compiling indexmap v2.14.0
+   Compiling winnow v0.7.15
+   Compiling toml_write v0.1.2
+   Compiling field_p4est v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+   Compiling serde_spanned v0.6.9
+   Compiling toml_datetime v0.6.11
+   Compiling toml_edit v0.22.27
+   Compiling mpi-sys v0.2.3
+   Compiling toml v0.8.23
+   Compiling grass_multi v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+   Compiling grass_io v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+   Compiling grass_mpi v0.1.1 (https://github.com/SueHeir/grass.git?branch=main#becbc61e)
+   Compiling field_core v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+   Compiling cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_state)
+   Compiling field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
+   Compiling cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_eos)
+   Compiling cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_diag)
+   Compiling cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_riemann)
+   Compiling cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_ibm)
+   Compiling cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_boundary)
+   Compiling cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_solver)
+   Compiling cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_output)
+   Compiling cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/cfd_steady)
+   Compiling test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract/crates/test_cfd)
+   Compiling dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract)
+    Finished `release` profile [optimized] target(s) in 8.64s
+rc_build_before=0
+
+### RUN before
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `target/release/bench_amr_interface_order --fo-extra --max-secs 1800`
+bench_amr_interface_order — MUSCL order across a 2:1 coarse/fine seam
+  exact entropy wave: rho0=1, p0=1, gamma=1.4, A=0.25, sigma=0.05, x0=0.25, u0=1, t_final=0.5
+  seam at x=0.5; flux=Rusanov; integrator=RK3; cfl=0.4 (then fixed dt)
+  ladder (coarse-side base resolution n): [64, 128, 256, 512]
+
+  uniform_fine   first_order   n=64    cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=2.101864e-2 Linf=1.290e-1 Linf_seam=8.709e-3 far=1.82e-3 | mid L1=1.4545e-2 Linf_seam=9.5800e-2 (0.1s)
+  uniform_fine   first_order   n=128   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.451083e-2 Linf=9.633e-2 Linf_seam=1.760e-3 far=1.59e-4 | mid L1=9.0704e-3 Linf_seam=6.4591e-2 (0.2s)
+  uniform_fine   first_order   n=256   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=9.066476e-3 Linf=6.468e-2 Linf_seam=2.419e-4 far=1.02e-5 | mid L1=5.2231e-3 Linf_seam=3.9258e-2 (0.8s)
+  uniform_fine   first_order   n=512   cells=1024    h=[9.766e-4,9.766e-4] lv0/lv1=1024/0 cf=0    steps=8384   L1=5.222376e-3 Linf=3.927e-2 Linf_seam=3.479e-5 far=1.58e-6 | mid L1=2.8362e-3 Linf_seam=2.2033e-2 (3.2s)
+  uniform_coarse first_order   n=64    cells=64      h=[1.562e-2,1.562e-2] lv0/lv1=64/0 cf=0    steps=524    L1=2.739186e-2 Linf=1.561e-1 Linf_seam=2.384e-2 far=7.96e-3 | mid L1=2.1101e-2 Linf_seam=1.2641e-1 (0.0s)
+  uniform_coarse first_order   n=128   cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=2.101864e-2 Linf=1.290e-1 Linf_seam=8.709e-3 far=1.82e-3 | mid L1=1.4545e-2 Linf_seam=9.5800e-2 (0.1s)
+  uniform_coarse first_order   n=256   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.451083e-2 Linf=9.633e-2 Linf_seam=1.760e-3 far=1.59e-4 | mid L1=9.0704e-3 Linf_seam=6.4591e-2 (0.2s)
+  uniform_coarse first_order   n=512   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=9.066476e-3 Linf=6.468e-2 Linf_seam=2.419e-4 far=1.02e-5 | mid L1=5.2231e-3 Linf_seam=3.9258e-2 (0.8s)
+  interface      first_order   n=64    cells=288     h=[7.812e-3,1.562e-2] lv0/lv1=32/256 cf=4    steps=1048   L1=2.436873e-2 Linf=1.441e-1 Linf_seam=1.520e-2 far=1.82e-3 | mid L1=1.5667e-2 Linf_seam=1.0003e-1 (0.1s)
+  interface      first_order   n=128   cells=576     h=[3.906e-3,7.812e-3] lv0/lv1=64/512 cf=4    steps=2096   L1=1.808602e-2 Linf=1.153e-1 Linf_seam=3.028e-3 far=1.59e-4 | mid L1=9.8725e-3 Linf_seam=6.7736e-2 (0.3s)
+  interface      first_order   n=256   cells=1152    h=[1.953e-3,3.906e-3] lv0/lv1=128/1024 cf=4    steps=4192   L1=1.203593e-2 Linf=8.279e-2 Linf_seam=3.554e-4 far=1.02e-5 | mid L1=5.7208e-3 Linf_seam=4.0938e-2 (1.4s)
+  interface      first_order   n=512   cells=2304    h=[9.766e-4,1.953e-3] lv0/lv1=256/2048 cf=4    steps=8384   L1=7.268425e-3 Linf=5.330e-2 Linf_seam=4.341e-5 far=1.58e-6 | mid L1=3.1198e-3 Linf_seam=2.2711e-2 (5.6s)
+  uniform_fine   muscl_minmod  n=64    cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=4.740619e-3 Linf=4.700e-2 Linf_seam=1.601e-4 far=6.35e-6 | mid L1=2.5928e-3 Linf_seam=3.0873e-2 (0.1s)
+  uniform_fine   muscl_minmod  n=128   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.494978e-3 Linf=2.161e-2 Linf_seam=1.240e-5 far=1.32e-6 | mid L1=8.7221e-4 Linf_seam=1.3930e-2 (0.3s)
+  uniform_fine   muscl_minmod  n=256   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=5.353927e-4 Linf=9.459e-3 Linf_seam=1.853e-6 far=1.07e-6 | mid L1=2.8127e-4 Linf_seam=6.0182e-3 (1.1s)
+  uniform_fine   muscl_minmod  n=512   cells=1024    h=[9.766e-4,9.766e-4] lv0/lv1=1024/0 cf=0    steps=8384   L1=1.515414e-4 Linf=3.979e-3 Linf_seam=5.798e-7 far=9.97e-7 | mid L1=7.8786e-5 Linf_seam=2.5015e-3 (4.2s)
+  uniform_coarse muscl_minmod  n=64    cells=64      h=[1.562e-2,1.562e-2] lv0/lv1=64/0 cf=0    steps=524    L1=1.184216e-2 Linf=8.751e-2 Linf_seam=2.211e-3 far=1.44e-4 | mid L1=7.5813e-3 Linf_seam=6.2231e-2 (0.0s)
+  uniform_coarse muscl_minmod  n=128   cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=4.740619e-3 Linf=4.700e-2 Linf_seam=1.601e-4 far=6.35e-6 | mid L1=2.5928e-3 Linf_seam=3.0873e-2 (0.1s)
+  uniform_coarse muscl_minmod  n=256   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.494978e-3 Linf=2.161e-2 Linf_seam=1.240e-5 far=1.32e-6 | mid L1=8.7221e-4 Linf_seam=1.3930e-2 (0.3s)
+  uniform_coarse muscl_minmod  n=512   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=5.353927e-4 Linf=9.459e-3 Linf_seam=1.853e-6 far=1.07e-6 | mid L1=2.8127e-4 Linf_seam=6.0182e-3 (1.0s)
+  interface      muscl_minmod  n=64    cells=288     h=[7.812e-3,1.562e-2] lv0/lv1=32/256 cf=4    steps=1048   L1=8.888409e-3 Linf=7.043e-2 Linf_seam=5.144e-4 far=6.35e-6 | mid L1=3.0639e-3 Linf_seam=3.2251e-2 (0.1s)
+  interface      muscl_minmod  n=128   cells=576     h=[3.906e-3,7.812e-3] lv0/lv1=64/512 cf=4    steps=2096   L1=3.218457e-3 Linf=3.582e-2 Linf_seam=2.523e-5 far=1.32e-6 | mid L1=9.8518e-4 Linf_seam=1.4419e-2 (0.5s)
+  interface      muscl_minmod  n=256   cells=1152    h=[1.953e-3,3.906e-3] lv0/lv1=128/1024 cf=4    steps=4192   L1=1.032166e-3 Linf=1.626e-2 Linf_seam=2.513e-6 far=1.07e-6 | mid L1=3.2309e-4 Linf_seam=6.1407e-3 (1.9s)
+  interface      muscl_minmod  n=512   cells=2304    h=[9.766e-4,1.953e-3] lv0/lv1=256/2048 cf=4    steps=8384   L1=3.509037e-4 Linf=7.042e-3 Linf_seam=6.185e-7 far=9.97e-7 | mid L1=8.8525e-5 Linf_seam=2.5268e-3 (7.7s)
+  uniform_fine   muscl_mc      n=64    cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=1.137531e-3 Linf=1.276e-2 Linf_seam=1.597e-6 far=1.45e-6 | mid L1=6.0848e-4 Linf_seam=8.4267e-3 (0.1s)
+  uniform_fine   muscl_mc      n=128   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=2.970916e-4 Linf=3.941e-3 Linf_seam=6.523e-7 far=1.16e-6 | mid L1=1.6475e-4 Linf_seam=2.6416e-3 (0.3s)
+  uniform_fine   muscl_mc      n=256   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=8.467932e-5 Linf=1.404e-3 Linf_seam=4.301e-7 far=1.04e-6 | mid L1=4.5035e-5 Linf_seam=9.0904e-4 (1.0s)
+  uniform_fine   muscl_mc      n=512   cells=1024    h=[9.766e-4,9.766e-4] lv0/lv1=1024/0 cf=0    steps=8384   L1=2.311222e-5 Linf=6.268e-4 Linf_seam=2.582e-7 far=9.85e-7 | mid L1=1.1876e-5 Linf_seam=3.4662e-4 (4.2s)
+  uniform_coarse muscl_mc      n=64    cells=64      h=[1.562e-2,1.562e-2] lv0/lv1=64/0 cf=0    steps=524    L1=4.404602e-3 Linf=3.887e-2 Linf_seam=6.932e-6 far=2.20e-6 | mid L1=2.9383e-3 Linf_seam=2.6978e-2 (0.0s)
+  uniform_coarse muscl_mc      n=128   cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=1.137531e-3 Linf=1.276e-2 Linf_seam=1.597e-6 far=1.45e-6 | mid L1=6.0848e-4 Linf_seam=8.4267e-3 (0.1s)
+  uniform_coarse muscl_mc      n=256   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=2.970916e-4 Linf=3.941e-3 Linf_seam=6.523e-7 far=1.16e-6 | mid L1=1.6475e-4 Linf_seam=2.6416e-3 (0.3s)
+  uniform_coarse muscl_mc      n=512   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=8.467932e-5 Linf=1.404e-3 Linf_seam=4.301e-7 far=1.04e-6 | mid L1=4.5035e-5 Linf_seam=9.0904e-4 (1.1s)
+  interface      muscl_mc      n=64    cells=288     h=[7.812e-3,1.562e-2] lv0/lv1=32/256 cf=4    steps=1048   L1=3.126144e-3 Linf=2.886e-2 Linf_seam=7.594e-6 far=1.45e-6 | mid L1=8.4247e-4 Linf_seam=8.6717e-3 (0.1s)
+  interface      muscl_mc      n=128   cells=576     h=[3.906e-3,7.812e-3] lv0/lv1=64/512 cf=4    steps=2096   L1=7.289089e-4 Linf=9.327e-3 Linf_seam=9.299e-7 far=1.16e-6 | mid L1=2.0887e-4 Linf_seam=2.6377e-3 (0.5s)
+  interface      muscl_mc      n=256   cells=1152    h=[1.953e-3,3.906e-3] lv0/lv1=128/1024 cf=4    steps=4192   L1=1.968407e-4 Linf=2.941e-3 Linf_seam=5.862e-7 far=1.04e-6 | mid L1=5.3606e-5 Linf_seam=9.0136e-4 (2.0s)
+  interface      muscl_mc      n=512   cells=2304    h=[9.766e-4,1.953e-3] lv0/lv1=256/2048 cf=4    steps=8384   L1=5.445226e-5 Linf=1.018e-3 Linf_seam=3.550e-7 far=9.85e-7 | mid L1=1.3740e-5 Linf_seam=3.3490e-4 (7.9s)
+
+ladder fits (L1 of density vs the exact cell average, at t = 0.5)
+  scheme        config             L1(n0)     L1(n1)     L1(n2)     L1(n3)   fitted   fine2  verdict
+  first_order   uniform_fine    2.1019e-2  1.4511e-2  9.0665e-3  5.2224e-3    0.671   0.796  FAIL (design 1 in [0.8, 1.25])
+  first_order   uniform_coarse  2.7392e-2  2.1019e-2  1.4511e-2  9.0665e-3    0.532   0.679  FAIL (design 1 in [0.8, 1.25])
+  first_order   interface       2.4369e-2  1.8086e-2  1.2036e-2  7.2684e-3    0.582   0.728  FAIL (design 1 in [0.8, 1.25])
+  muscl_minmod  uniform_fine    4.7406e-3  1.4950e-3  5.3539e-4  1.5154e-4    1.638   1.821  reported (not gated: minmod has no clean design order on smooth flow)
+  muscl_minmod  uniform_coarse  1.1842e-2  4.7406e-3  1.4950e-3  5.3539e-4    1.507   1.481  reported (not gated: minmod has no clean design order on smooth flow)
+  muscl_minmod  interface       8.8884e-3  3.2185e-3  1.0322e-3  3.5090e-4    1.563   1.557  reported (not gated: minmod has no clean design order on smooth flow)
+  muscl_mc      uniform_fine    1.1375e-3  2.9709e-4  8.4679e-5  2.3112e-5    1.867   1.873  PASS (design 2 in [1.8, 2.3])
+  muscl_mc      uniform_coarse  4.4046e-3  1.1375e-3  2.9709e-4  8.4679e-5    1.904   1.811  PASS (design 2 in [1.8, 2.3])
+  muscl_mc      interface       3.1261e-3  7.2891e-4  1.9684e-4  5.4452e-5    1.942   1.854  PASS (design 2 in [1.8, 2.3])
+
+seam localisation at the finest rung (n = 512)
+  scheme        config                Linf   Linf_seam       ratio far_field
+  first_order   uniform_fine     3.9270e-2   3.4792e-5       0.001   1.58e-6
+  first_order   uniform_coarse   6.4682e-2   2.4193e-4       0.004   1.02e-5
+  first_order   interface        5.3296e-2   4.3415e-5       0.001   1.58e-6
+  muscl_minmod  uniform_fine     3.9787e-3   5.7978e-7       0.000   9.97e-7
+  muscl_minmod  uniform_coarse   9.4587e-3   1.8529e-6       0.000   1.07e-6
+  muscl_minmod  interface        7.0425e-3   6.1849e-7       0.000   9.97e-7
+  muscl_mc      uniform_fine     6.2683e-4   2.5821e-7       0.000   9.85e-7
+  muscl_mc      uniform_coarse   1.4036e-3   4.3014e-7       0.000   1.04e-6
+  muscl_mc      interface        1.0178e-3   3.5497e-7       0.000   9.85e-7
+
+LOCAL order at the seam: Linf over |x - 0.5| < 2 coarse cells, at t = 0.25 (pulse centre ON the seam)
+  (reported, NOT gated — see the comment above this table in main.rs)
+  scheme        config                  n0          n1          n2          n3   fitted
+  first_order   uniform_fine     9.5800e-2   6.4591e-2   3.9258e-2   2.2033e-2    0.708
+  first_order   uniform_coarse   1.2641e-1   9.5800e-2   6.4591e-2   3.9258e-2    0.563
+  first_order   interface        1.0003e-1   6.7736e-2   4.0938e-2   2.2711e-2    0.714
+  muscl_minmod  uniform_fine     3.0873e-2   1.3930e-2   6.0182e-3   2.5015e-3    1.209
+  muscl_minmod  uniform_coarse   6.2231e-2   3.0873e-2   1.3930e-2   6.0182e-3    1.126
+  muscl_minmod  interface        3.2251e-2   1.4419e-2   6.1407e-3   2.5268e-3    1.225
+  muscl_mc      uniform_fine     8.4267e-3   2.6416e-3   9.0904e-4   3.4662e-4    1.535
+  muscl_mc      uniform_coarse   2.6978e-2   8.4267e-3   2.6416e-3   9.0904e-4    1.635
+  muscl_mc      interface        8.6717e-3   2.6377e-3   9.0136e-4   3.3490e-4    1.563
+
+first_order control, ladder extended to [1024, 2048] — DIAGNOSTIC ONLY, not part of the gate
+  (the gated 4-rung first_order verdicts above stand exactly as measured)
+    uniform_fine   n=1024  cells=2048    steps=16768   L1=2.836142e-3 (12.9s)
+    uniform_fine   n=2048  cells=4096    steps=33536   L1=1.483951e-3 (51.9s)
+  uniform_fine   n=[64, 128, 256, 512, 1024, 2048]  fitted order over all rungs = 0.771; successive-pair orders = [0.535, 0.679, 0.796, 0.881, 0.934]
+    uniform_coarse n=1024  cells=1024    steps=8384    L1=5.222376e-3 (3.3s)
+    uniform_coarse n=2048  cells=2048    steps=16768   L1=2.836142e-3 (12.9s)
+  uniform_coarse n=[64, 128, 256, 512, 1024, 2048]  fitted order over all rungs = 0.659; successive-pair orders = [0.382, 0.535, 0.679, 0.796, 0.881]
+    interface      n=1024  cells=4608    steps=16768   L1=4.078174e-3 (22.7s)
+    interface      n=2048  cells=9216    steps=33536   L1=2.176717e-3 (90.3s)
+  interface      n=[64, 128, 256, 512, 1024, 2048]  fitted order over all rungs = 0.703; successive-pair orders = [0.430, 0.588, 0.728, 0.834, 0.906]
+
+wrote examples/bench_amr_interface_order/out/json/results.json
+
+6 gated ladder(s); overall: FAIL
+total wall clock 241.6s
+rc_before=1 wall_before=241s
+
+### BUILD + RUN after (declared-failing-set contract)
+   Compiling dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-amr-interface-declared-fail-contract)
+    Finished `release` profile [optimized] target(s) in 0.87s
+rc_build_after=0
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `target/release/bench_amr_interface_order --fo-extra --max-secs 1800`
+bench_amr_interface_order — MUSCL order across a 2:1 coarse/fine seam
+  exact entropy wave: rho0=1, p0=1, gamma=1.4, A=0.25, sigma=0.05, x0=0.25, u0=1, t_final=0.5
+  seam at x=0.5; flux=Rusanov; integrator=RK3; cfl=0.4 (then fixed dt)
+  ladder (coarse-side base resolution n): [64, 128, 256, 512]
+
+  uniform_fine   first_order   n=64    cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=2.101864e-2 Linf=1.290e-1 Linf_seam=8.709e-3 far=1.82e-3 | mid L1=1.4545e-2 Linf_seam=9.5800e-2 (0.1s)
+  uniform_fine   first_order   n=128   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.451083e-2 Linf=9.633e-2 Linf_seam=1.760e-3 far=1.59e-4 | mid L1=9.0704e-3 Linf_seam=6.4591e-2 (0.2s)
+  uniform_fine   first_order   n=256   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=9.066476e-3 Linf=6.468e-2 Linf_seam=2.419e-4 far=1.02e-5 | mid L1=5.2231e-3 Linf_seam=3.9258e-2 (0.7s)
+  uniform_fine   first_order   n=512   cells=1024    h=[9.766e-4,9.766e-4] lv0/lv1=1024/0 cf=0    steps=8384   L1=5.222376e-3 Linf=3.927e-2 Linf_seam=3.479e-5 far=1.58e-6 | mid L1=2.8362e-3 Linf_seam=2.2033e-2 (3.2s)
+  uniform_coarse first_order   n=64    cells=64      h=[1.562e-2,1.562e-2] lv0/lv1=64/0 cf=0    steps=524    L1=2.739186e-2 Linf=1.561e-1 Linf_seam=2.384e-2 far=7.96e-3 | mid L1=2.1101e-2 Linf_seam=1.2641e-1 (0.0s)
+  uniform_coarse first_order   n=128   cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=2.101864e-2 Linf=1.290e-1 Linf_seam=8.709e-3 far=1.82e-3 | mid L1=1.4545e-2 Linf_seam=9.5800e-2 (0.1s)
+  uniform_coarse first_order   n=256   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.451083e-2 Linf=9.633e-2 Linf_seam=1.760e-3 far=1.59e-4 | mid L1=9.0704e-3 Linf_seam=6.4591e-2 (0.2s)
+  uniform_coarse first_order   n=512   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=9.066476e-3 Linf=6.468e-2 Linf_seam=2.419e-4 far=1.02e-5 | mid L1=5.2231e-3 Linf_seam=3.9258e-2 (0.8s)
+  interface      first_order   n=64    cells=288     h=[7.812e-3,1.562e-2] lv0/lv1=32/256 cf=4    steps=1048   L1=2.436873e-2 Linf=1.441e-1 Linf_seam=1.520e-2 far=1.82e-3 | mid L1=1.5667e-2 Linf_seam=1.0003e-1 (0.1s)
+  interface      first_order   n=128   cells=576     h=[3.906e-3,7.812e-3] lv0/lv1=64/512 cf=4    steps=2096   L1=1.808602e-2 Linf=1.153e-1 Linf_seam=3.028e-3 far=1.59e-4 | mid L1=9.8725e-3 Linf_seam=6.7736e-2 (0.4s)
+  interface      first_order   n=256   cells=1152    h=[1.953e-3,3.906e-3] lv0/lv1=128/1024 cf=4    steps=4192   L1=1.203593e-2 Linf=8.279e-2 Linf_seam=3.554e-4 far=1.02e-5 | mid L1=5.7208e-3 Linf_seam=4.0938e-2 (1.4s)
+  interface      first_order   n=512   cells=2304    h=[9.766e-4,1.953e-3] lv0/lv1=256/2048 cf=4    steps=8384   L1=7.268425e-3 Linf=5.330e-2 Linf_seam=4.341e-5 far=1.58e-6 | mid L1=3.1198e-3 Linf_seam=2.2711e-2 (5.6s)
+  uniform_fine   muscl_minmod  n=64    cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=4.740619e-3 Linf=4.700e-2 Linf_seam=1.601e-4 far=6.35e-6 | mid L1=2.5928e-3 Linf_seam=3.0873e-2 (0.1s)
+  uniform_fine   muscl_minmod  n=128   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.494978e-3 Linf=2.161e-2 Linf_seam=1.240e-5 far=1.32e-6 | mid L1=8.7221e-4 Linf_seam=1.3930e-2 (0.3s)
+  uniform_fine   muscl_minmod  n=256   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=5.353927e-4 Linf=9.459e-3 Linf_seam=1.853e-6 far=1.07e-6 | mid L1=2.8127e-4 Linf_seam=6.0182e-3 (1.0s)
+  uniform_fine   muscl_minmod  n=512   cells=1024    h=[9.766e-4,9.766e-4] lv0/lv1=1024/0 cf=0    steps=8384   L1=1.515414e-4 Linf=3.979e-3 Linf_seam=5.798e-7 far=9.97e-7 | mid L1=7.8786e-5 Linf_seam=2.5015e-3 (4.2s)
+  uniform_coarse muscl_minmod  n=64    cells=64      h=[1.562e-2,1.562e-2] lv0/lv1=64/0 cf=0    steps=524    L1=1.184216e-2 Linf=8.751e-2 Linf_seam=2.211e-3 far=1.44e-4 | mid L1=7.5813e-3 Linf_seam=6.2231e-2 (0.0s)
+  uniform_coarse muscl_minmod  n=128   cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=4.740619e-3 Linf=4.700e-2 Linf_seam=1.601e-4 far=6.35e-6 | mid L1=2.5928e-3 Linf_seam=3.0873e-2 (0.1s)
+  uniform_coarse muscl_minmod  n=256   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=1.494978e-3 Linf=2.161e-2 Linf_seam=1.240e-5 far=1.32e-6 | mid L1=8.7221e-4 Linf_seam=1.3930e-2 (0.3s)
+  uniform_coarse muscl_minmod  n=512   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=5.353927e-4 Linf=9.459e-3 Linf_seam=1.853e-6 far=1.07e-6 | mid L1=2.8127e-4 Linf_seam=6.0182e-3 (1.0s)
+  interface      muscl_minmod  n=64    cells=288     h=[7.812e-3,1.562e-2] lv0/lv1=32/256 cf=4    steps=1048   L1=8.888409e-3 Linf=7.043e-2 Linf_seam=5.144e-4 far=6.35e-6 | mid L1=3.0639e-3 Linf_seam=3.2251e-2 (0.1s)
+  interface      muscl_minmod  n=128   cells=576     h=[3.906e-3,7.812e-3] lv0/lv1=64/512 cf=4    steps=2096   L1=3.218457e-3 Linf=3.582e-2 Linf_seam=2.523e-5 far=1.32e-6 | mid L1=9.8518e-4 Linf_seam=1.4419e-2 (0.5s)
+  interface      muscl_minmod  n=256   cells=1152    h=[1.953e-3,3.906e-3] lv0/lv1=128/1024 cf=4    steps=4192   L1=1.032166e-3 Linf=1.626e-2 Linf_seam=2.513e-6 far=1.07e-6 | mid L1=3.2309e-4 Linf_seam=6.1407e-3 (2.0s)
+  interface      muscl_minmod  n=512   cells=2304    h=[9.766e-4,1.953e-3] lv0/lv1=256/2048 cf=4    steps=8384   L1=3.509037e-4 Linf=7.042e-3 Linf_seam=6.185e-7 far=9.97e-7 | mid L1=8.8525e-5 Linf_seam=2.5268e-3 (7.8s)
+  uniform_fine   muscl_mc      n=64    cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=1.137531e-3 Linf=1.276e-2 Linf_seam=1.597e-6 far=1.45e-6 | mid L1=6.0848e-4 Linf_seam=8.4267e-3 (0.1s)
+  uniform_fine   muscl_mc      n=128   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=2.970916e-4 Linf=3.941e-3 Linf_seam=6.523e-7 far=1.16e-6 | mid L1=1.6475e-4 Linf_seam=2.6416e-3 (0.3s)
+  uniform_fine   muscl_mc      n=256   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=8.467932e-5 Linf=1.404e-3 Linf_seam=4.301e-7 far=1.04e-6 | mid L1=4.5035e-5 Linf_seam=9.0904e-4 (1.1s)
+  uniform_fine   muscl_mc      n=512   cells=1024    h=[9.766e-4,9.766e-4] lv0/lv1=1024/0 cf=0    steps=8384   L1=2.311222e-5 Linf=6.268e-4 Linf_seam=2.582e-7 far=9.85e-7 | mid L1=1.1876e-5 Linf_seam=3.4662e-4 (4.3s)
+  uniform_coarse muscl_mc      n=64    cells=64      h=[1.562e-2,1.562e-2] lv0/lv1=64/0 cf=0    steps=524    L1=4.404602e-3 Linf=3.887e-2 Linf_seam=6.932e-6 far=2.20e-6 | mid L1=2.9383e-3 Linf_seam=2.6978e-2 (0.0s)
+  uniform_coarse muscl_mc      n=128   cells=128     h=[7.812e-3,7.812e-3] lv0/lv1=128/0 cf=0    steps=1048   L1=1.137531e-3 Linf=1.276e-2 Linf_seam=1.597e-6 far=1.45e-6 | mid L1=6.0848e-4 Linf_seam=8.4267e-3 (0.1s)
+  uniform_coarse muscl_mc      n=256   cells=256     h=[3.906e-3,3.906e-3] lv0/lv1=256/0 cf=0    steps=2096   L1=2.970916e-4 Linf=3.941e-3 Linf_seam=6.523e-7 far=1.16e-6 | mid L1=1.6475e-4 Linf_seam=2.6416e-3 (0.3s)
+  uniform_coarse muscl_mc      n=512   cells=512     h=[1.953e-3,1.953e-3] lv0/lv1=512/0 cf=0    steps=4192   L1=8.467932e-5 Linf=1.404e-3 Linf_seam=4.301e-7 far=1.04e-6 | mid L1=4.5035e-5 Linf_seam=9.0904e-4 (1.1s)
+  interface      muscl_mc      n=64    cells=288     h=[7.812e-3,1.562e-2] lv0/lv1=32/256 cf=4    steps=1048   L1=3.126144e-3 Linf=2.886e-2 Linf_seam=7.594e-6 far=1.45e-6 | mid L1=8.4247e-4 Linf_seam=8.6717e-3 (0.1s)
+  interface      muscl_mc      n=128   cells=576     h=[3.906e-3,7.812e-3] lv0/lv1=64/512 cf=4    steps=2096   L1=7.289089e-4 Linf=9.327e-3 Linf_seam=9.299e-7 far=1.16e-6 | mid L1=2.0887e-4 Linf_seam=2.6377e-3 (0.5s)
+  interface      muscl_mc      n=256   cells=1152    h=[1.953e-3,3.906e-3] lv0/lv1=128/1024 cf=4    steps=4192   L1=1.968407e-4 Linf=2.941e-3 Linf_seam=5.862e-7 far=1.04e-6 | mid L1=5.3606e-5 Linf_seam=9.0136e-4 (2.0s)
+  interface      muscl_mc      n=512   cells=2304    h=[9.766e-4,1.953e-3] lv0/lv1=256/2048 cf=4    steps=8384   L1=5.445226e-5 Linf=1.018e-3 Linf_seam=3.550e-7 far=9.85e-7 | mid L1=1.3740e-5 Linf_seam=3.3490e-4 (7.8s)
+
+ladder fits (L1 of density vs the exact cell average, at t = 0.5)
+  scheme        config             L1(n0)     L1(n1)     L1(n2)     L1(n3)   fitted   fine2  verdict
+  first_order   uniform_fine    2.1019e-2  1.4511e-2  9.0665e-3  5.2224e-3    0.671   0.796  FAIL (design 1 in [0.8, 1.25])
+  first_order   uniform_coarse  2.7392e-2  2.1019e-2  1.4511e-2  9.0665e-3    0.532   0.679  FAIL (design 1 in [0.8, 1.25])
+  first_order   interface       2.4369e-2  1.8086e-2  1.2036e-2  7.2684e-3    0.582   0.728  FAIL (design 1 in [0.8, 1.25])
+  muscl_minmod  uniform_fine    4.7406e-3  1.4950e-3  5.3539e-4  1.5154e-4    1.638   1.821  reported (not gated: minmod has no clean design order on smooth flow)
+  muscl_minmod  uniform_coarse  1.1842e-2  4.7406e-3  1.4950e-3  5.3539e-4    1.507   1.481  reported (not gated: minmod has no clean design order on smooth flow)
+  muscl_minmod  interface       8.8884e-3  3.2185e-3  1.0322e-3  3.5090e-4    1.563   1.557  reported (not gated: minmod has no clean design order on smooth flow)
+  muscl_mc      uniform_fine    1.1375e-3  2.9709e-4  8.4679e-5  2.3112e-5    1.867   1.873  PASS (design 2 in [1.8, 2.3])
+  muscl_mc      uniform_coarse  4.4046e-3  1.1375e-3  2.9709e-4  8.4679e-5    1.904   1.811  PASS (design 2 in [1.8, 2.3])
+  muscl_mc      interface       3.1261e-3  7.2891e-4  1.9684e-4  5.4452e-5    1.942   1.854  PASS (design 2 in [1.8, 2.3])
+
+seam localisation at the finest rung (n = 512)
+  scheme        config                Linf   Linf_seam       ratio far_field
+  first_order   uniform_fine     3.9270e-2   3.4792e-5       0.001   1.58e-6
+  first_order   uniform_coarse   6.4682e-2   2.4193e-4       0.004   1.02e-5
+  first_order   interface        5.3296e-2   4.3415e-5       0.001   1.58e-6
+  muscl_minmod  uniform_fine     3.9787e-3   5.7978e-7       0.000   9.97e-7
+  muscl_minmod  uniform_coarse   9.4587e-3   1.8529e-6       0.000   1.07e-6
+  muscl_minmod  interface        7.0425e-3   6.1849e-7       0.000   9.97e-7
+  muscl_mc      uniform_fine     6.2683e-4   2.5821e-7       0.000   9.85e-7
+  muscl_mc      uniform_coarse   1.4036e-3   4.3014e-7       0.000   1.04e-6
+  muscl_mc      interface        1.0178e-3   3.5497e-7       0.000   9.85e-7
+
+LOCAL order at the seam: Linf over |x - 0.5| < 2 coarse cells, at t = 0.25 (pulse centre ON the seam)
+  (reported, NOT gated — see the comment above this table in main.rs)
+  scheme        config                  n0          n1          n2          n3   fitted
+  first_order   uniform_fine     9.5800e-2   6.4591e-2   3.9258e-2   2.2033e-2    0.708
+  first_order   uniform_coarse   1.2641e-1   9.5800e-2   6.4591e-2   3.9258e-2    0.563
+  first_order   interface        1.0003e-1   6.7736e-2   4.0938e-2   2.2711e-2    0.714
+  muscl_minmod  uniform_fine     3.0873e-2   1.3930e-2   6.0182e-3   2.5015e-3    1.209
+  muscl_minmod  uniform_coarse   6.2231e-2   3.0873e-2   1.3930e-2   6.0182e-3    1.126
+  muscl_minmod  interface        3.2251e-2   1.4419e-2   6.1407e-3   2.5268e-3    1.225
+  muscl_mc      uniform_fine     8.4267e-3   2.6416e-3   9.0904e-4   3.4662e-4    1.535
+  muscl_mc      uniform_coarse   2.6978e-2   8.4267e-3   2.6416e-3   9.0904e-4    1.635
+  muscl_mc      interface        8.6717e-3   2.6377e-3   9.0136e-4   3.3490e-4    1.563
+
+first_order control, ladder extended to [1024, 2048] — DIAGNOSTIC ONLY, not part of the gate
+  (the gated 4-rung first_order verdicts above stand exactly as measured)
+    uniform_fine   n=1024  cells=2048    steps=16768   L1=2.836142e-3 (12.4s)
+    uniform_fine   n=2048  cells=4096    steps=33536   L1=1.483951e-3 (49.7s)
+  uniform_fine   n=[64, 128, 256, 512, 1024, 2048]  fitted order over all rungs = 0.771; successive-pair orders = [0.535, 0.679, 0.796, 0.881, 0.934]
+    uniform_coarse n=1024  cells=1024    steps=8384    L1=5.222376e-3 (3.1s)
+    uniform_coarse n=2048  cells=2048    steps=16768   L1=2.836142e-3 (12.3s)
+  uniform_coarse n=[64, 128, 256, 512, 1024, 2048]  fitted order over all rungs = 0.659; successive-pair orders = [0.382, 0.535, 0.679, 0.796, 0.881]
+    interface      n=1024  cells=4608    steps=16768   L1=4.078174e-3 (21.6s)
+    interface      n=2048  cells=9216    steps=33536   L1=2.176717e-3 (86.7s)
+  interface      n=[64, 128, 256, 512, 1024, 2048]  fitted order over all rungs = 0.703; successive-pair orders = [0.430, 0.588, 0.728, 0.834, 0.906]
+
+declared-failing-set contract (examples/bench_amr_interface_order/expected_failures.txt)
+  6 gated check(s); 3 declared failing, 3 reproduced failing
+  first_order_uniform_fine     FAIL      declared, reproduced
+  first_order_uniform_coarse   FAIL      declared, reproduced
+  first_order_interface        FAIL      declared, reproduced
+  muscl_mc_uniform_fine        PASS      in band
+  muscl_mc_uniform_coarse      PASS      in band
+  muscl_mc_interface           PASS      in band
+
+wrote examples/bench_amr_interface_order/out/json/results.json
+
+6 gated ladder(s); overall BAND verdict: FAIL (this is the band verdict, not the exit status — see the declared-failing-set contract below)
+total wall clock 233.5s
+
+declared-failing-set contract HELD: DECLARED FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared in examples/bench_amr_interface_order/expected_failures.txt
+  exit 0 means REPRODUCED, not PASSED. The claim under test (muscl_mc across the 2:1 seam) passes; the `first_order` control is the recorded FAIL and is not re-baselined.
+rc_after=0 wall_after=234s
+
+### re-judge the just-written JSON with no solver and no p4est
+declared-failing-set contract (examples/bench_amr_interface_order/expected_failures.txt)
+  6 gated check(s); 3 declared failing, 3 reproduced failing
+  first_order_interface        FAIL      declared, reproduced
+  first_order_uniform_coarse   FAIL      declared, reproduced
+  first_order_uniform_fine     FAIL      declared, reproduced
+  muscl_mc_interface           PASS      in band
+  muscl_mc_uniform_coarse      PASS      in band
+  muscl_mc_uniform_fine        PASS      in band
+
+DECLARED FAIL, reproduced (not passed) — 3 of 6 gated check(s) outside their pre-declared band, exactly the 3 declared
+  exit 0 means REPRODUCED, not PASSED
+rc_gate=0
+
+### field-for-field comparison: before run vs after run vs committed x86_64 JSON
+  mac before vs mac after: 995 compared fields, 0 differences
+  committed x86_64 vs mac after: 995 compared fields, 1 differences
+    cases[41].l1_mid: 0.0008391846186341521 -> 0.0008391846186341522
+
+EXITCODES before=1 after=0 gate=0
+[mac-run] exit=0 host=mini-1 wall=485s

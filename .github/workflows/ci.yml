@@ -269,11 +269,31 @@ jobs:
 
       # The other half of the same contract, which `check` cannot prove: a
       # fragment claiming evidence the tree does not contain must be a non-zero
-      # exit and NOT a row. Nine negative controls, by mutation; it restores
+      # exit and NOT a row. Eleven negative controls, by mutation; it restores
       # every file it touches and takes about a second.
       - name: Assert the index generator fails loud rather than inventing a row
         working-directory: dev_field_efvm
         run: bash tools/registry_selftest.sh
+
+      # The duplicate the generator's freshness check cannot see, because the
+      # two documents it fires on are not generated. examples/VALIDATION.md on
+      # main carried five bench_sedov_blast rows with four different PASS/FAIL
+      # tallies on 2026-12-05 -- what a union merge makes of a document every
+      # branch appends to. README.md and examples/VERIFICATION.md are merged the
+      # same way with nothing generating them, so this names the defect
+      # directly, in all three.
+      - name: Assert no benchmark is listed twice in a shared document
+        working-directory: dev_field_efvm
+        run: python3 -I ci/assert-no-duplicate-rows.py
+
+      # ... and its own two negative controls, because a checker that has never
+      # been seen to fail is not a check. The second fixture is the important
+      # one: it collects the repetition in README.md that is legitimate (two
+      # `origin/main` rows, the same bench as both a validation and a
+      # verification) and requires silence on all of it.
+      - name: Assert the duplicate-row check fails loud, and only when it should
+        working-directory: dev_field_efvm
+        run: bash ci/assert-no-duplicate-rows-selftest.sh
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm

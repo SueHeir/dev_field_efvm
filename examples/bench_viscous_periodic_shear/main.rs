@@ -295,6 +295,7 @@ mod shear {
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
             bounds_hi: [L, L, L],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         };
@@ -727,6 +728,7 @@ mod shear {
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
             bounds_hi: [L, L, L],
+            x_edges: None,
             y_edges: None,
             z_edges: None,
         };

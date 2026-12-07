@@ -1,0 +1,883 @@
+#!/usr/bin/env python3
+"""Standard-library integration tests for `examples/_sweeplib/sweeplib.py`.
+
+Stubs only the remote Mac transport (`sweeplib.MAC_RUN`) inside a temporary
+workspace so the real `Sweep` driver, shell wrapper, per-case JSON pull, stub
+generation, and `classify()` logic run end to end without touching the real
+fleet scheduler or any unrelated process.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import shlex
+import signal
+import stat
+import sys
+import tempfile
+import textwrap
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+_SWEEPLIB_DIR = Path(__file__).resolve().parent
+if str(_SWEEPLIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_SWEEPLIB_DIR))
+
+import sweeplib  # noqa: E402
+from sweeplib import (  # noqa: E402
+    Case,
+    FAIL,
+    NO_RESULT,
+    PASS,
+    Sweep,
+    WITHHELD,
+    classify,
+)
+
+
+def _python_shebang() -> str:
+    exe = sys.executable
+    if exe and len(exe) < 100 and " " not in exe:
+        return f"#!{exe}\n"
+    return "#!/usr/bin/env python3\n"
+
+
+def _write_executable(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_python_shebang() + textwrap.dedent(body).lstrip())
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+_FAKE_MAC_RUN_BODY = """
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    host = "unknown"
+    no_sync = False
+    pulls = []
+    remote_cmd = ""
+
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--":
+            remote_cmd = " ".join(argv[i + 1:])
+            break
+        if tok == "--host" and i + 1 < len(argv):
+            host = argv[i + 1]
+            i += 2
+        elif tok == "--no-sync":
+            no_sync = True
+            i += 1
+        elif tok == "--pull" and i + 1 < len(argv):
+            pulls.append(argv[i + 1])
+            i += 2
+        else:
+            i += 1
+
+    inv_dir = Path(os.environ["SWEEPLIB_TEST_INV_DIR"])
+    inv_dir.mkdir(parents=True, exist_ok=True)
+    inv_path = inv_dir / f"{time.time_ns()}_{os.getpid()}.json"
+    inv_tmp = inv_dir / f".{inv_path.name}.tmp"
+    inv_tmp.write_text(
+        json.dumps(
+            {
+                "argv": argv,
+                "host": host,
+                "no_sync": no_sync,
+                "pulls": pulls,
+                "remote_cmd": remote_cmd,
+            },
+            indent=2,
+        )
+        + "\\n"
+    )
+    os.replace(inv_tmp, inv_path)
+
+    local_repo = Path(os.environ["SWEEPLIB_TEST_LOCAL_REPO"])
+    remote_root = Path(os.environ["SWEEPLIB_TEST_REMOTE_ROOT"]) / host
+    remote_root.mkdir(parents=True, exist_ok=True)
+
+    env = dict(os.environ)
+    env["MAC_RUN_HOST"] = host
+    fake_bin = os.environ["SWEEPLIB_TEST_FAKE_BIN"]
+    env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
+
+    proc = subprocess.Popen(
+        ["/bin/sh", "-c", remote_cmd],
+        cwd=str(remote_root),
+        env=env,
+    )
+    rc = proc.wait()
+    if rc < 0:
+        rc = 128 + (-rc)
+
+    for rel in pulls:
+        src = remote_root / rel
+        if src.is_file():
+            dst = local_repo / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.parent / f".{dst.name}.pull.tmp"
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dst)
+
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+"""
+
+
+_FAKE_CARGO_BODY = """
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+
+def _arg(args: list[str], flag: str, default: str = "") -> str:
+    if flag in args:
+        idx = args.index(flag)
+        if idx + 1 < len(args):
+            return args[idx + 1]
+    return default
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.tmp"
+    tmp.write_text(json.dumps(payload, indent=2) + "\\n")
+    os.replace(tmp, path)
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    if "--" in argv:
+        case_args = argv[argv.index("--") + 1:]
+    else:
+        case_args = argv
+
+    mode = _arg(case_args, "--mode", "clean")
+    json_path = Path(_arg(case_args, "--json"))
+    max_seconds = float(_arg(case_args, "--max-seconds", "10"))
+    verdict = _arg(case_args, "--verdict", "PASS")
+    stop_reason = _arg(case_args, "--stop-reason", "steps_complete")
+    ready_file = _arg(case_args, "--ready-file", "")
+    token = _arg(case_args, "--token", "")
+    host = os.environ.get("MAC_RUN_HOST", "local")
+    target = os.environ.get("CFD_SWEEP_TARGET", "unknown")
+
+    print(f"STATUS: start mode={mode} host={host} target={target}", flush=True)
+
+    if mode == "clean":
+        rec = {
+            "verdict": verdict,
+            "stop_reason": stop_reason,
+            "wall_seconds": 0.01,
+            "max_seconds": max_seconds,
+            "host": host,
+            "target": target,
+            "steps_done": 100,
+        }
+        _atomic_write_json(json_path, rec)
+        print(f"STATUS: done verdict={verdict} stop_reason={stop_reason}", flush=True)
+        return 0
+
+    if mode == "cap_hit":
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < max_seconds:
+            time.sleep(0.05)
+        elapsed = round(time.monotonic() - t0, 3)
+        rec = {
+            "verdict": verdict,
+            "stop_reason": "wall_clock",
+            "wall_seconds": elapsed,
+            "max_seconds": max_seconds,
+            "host": host,
+            "target": target,
+            "steps_done": 12,
+        }
+        _atomic_write_json(json_path, rec)
+        print(f"STATUS: done verdict={verdict} stop_reason=wall_clock", flush=True)
+        return 0
+
+    if mode == "interrupt":
+        # Stage an uncommitted partial file beside the target path to verify
+        # that interrupting the worker leaves no partial final JSON.
+        json_path.parent.mkdir(parents=True, exist_ok=True)
+        staging = json_path.parent / f".{json_path.name}.tmp"
+        staging.write_text('{"verdict": "PASS", "partial": ')
+
+        if ready_file:
+            rpath = Path(ready_file)
+            _atomic_write_json(rpath, {"pid": os.getpid(), "token": token})
+
+        deadline = time.monotonic() + 30.0
+        while time.monotonic() < deadline:
+            time.sleep(0.1)
+        return 99
+
+    if mode == "corrupt_json":
+        json_path.parent.mkdir(parents=True, exist_ok=True)
+        json_path.write_text('{"verdict": "PASS", ')
+        return 2
+
+    return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+"""
+
+
+class SweepLibIntegrationTests(unittest.TestCase):
+    """Integration tests exercising `Sweep` with only remote transport stubbed."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="sweeplib_test_")
+        self.root = Path(self._tmp.name).resolve()
+        self.repo = self.root / "repo"
+        self.bench_dir = self.repo / "examples" / "bench_test"
+        self.bench_dir.mkdir(parents=True, exist_ok=True)
+
+        self.inv_dir = self.root / "invocations"
+        self.remote_root = self.root / "remote"
+        self.fake_bin = self.root / "fake_bin"
+        self.fake_mac_run = self.root / "bin" / "fake-mac-run"
+
+        _write_executable(self.fake_mac_run, _FAKE_MAC_RUN_BODY)
+        _write_executable(self.fake_bin / "cargo", _FAKE_CARGO_BODY)
+
+        self._mac_run_patch = mock.patch.object(
+            sweeplib, "MAC_RUN", self.fake_mac_run
+        )
+        self._env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "SWEEPLIB_TEST_INV_DIR": str(self.inv_dir),
+                "SWEEPLIB_TEST_LOCAL_REPO": str(self.repo),
+                "SWEEPLIB_TEST_REMOTE_ROOT": str(self.remote_root),
+                "SWEEPLIB_TEST_FAKE_BIN": str(self.fake_bin),
+            },
+        )
+        self._mac_run_patch.start()
+        self._env_patch.start()
+
+    def tearDown(self) -> None:
+        self._env_patch.stop()
+        self._mac_run_patch.stop()
+        self._tmp.cleanup()
+
+    def _invocations(self) -> list[dict]:
+        if not self.inv_dir.exists():
+            return []
+        return [
+            json.loads(p.read_text())
+            for p in sorted(self.inv_dir.glob("*.json"))
+        ]
+
+    def _assert_all_runs_used_no_sync(self, expected_count: int) -> list[dict]:
+        invs = self._invocations()
+        self.assertEqual(len(invs), expected_count)
+        for inv in invs:
+            self.assertTrue(
+                inv["no_sync"],
+                f"expected --no-sync in mac-run argv, got: {inv['argv']}",
+            )
+            self.assertIn("--no-sync", inv["argv"])
+        return invs
+
+    def test_clean_result_preservation_and_no_sync(self) -> None:
+        cases = [
+            Case(
+                id="case_pass_steps",
+                bin="dummy_bin",
+                args=[
+                    "--mode", "clean",
+                    "--verdict", PASS,
+                    "--stop-reason", "steps_complete",
+                ],
+                cap=30,
+                group="clean_group",
+                anchor=True,
+            ),
+            Case(
+                id="case_pass_tout",
+                bin="dummy_bin",
+                args=[
+                    "--mode", "clean",
+                    "--verdict", PASS,
+                    "--stop-reason", "reached_t_out",
+                ],
+                cap=20,
+                group="clean_group",
+            ),
+            Case(
+                id="case_fail_breach",
+                bin="dummy_bin",
+                args=[
+                    "--mode", "clean",
+                    "--verdict", FAIL,
+                    "--stop-reason", "steps_complete",
+                ],
+                cap=10,
+                group="clean_group",
+            ),
+        ]
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=cases,
+            build_bins=["dummy_bin"],
+        )
+
+        # Pre-seed a stale JSON file to verify `--run` starts from a clean slate
+        # and preserves the newly produced result instead of stale data.
+        sweep.json_dir.mkdir(parents=True, exist_ok=True)
+        stale_path = sweep.json_dir / "case_pass_steps.json"
+        stale_path.write_text(json.dumps({"verdict": FAIL, "stale": True}) + "\n")
+
+        rc = sweep.main(["--run", "--hosts", "mini-1,mini-2", "--per-host", "2"])
+        self.assertEqual(rc, 0)
+
+        invs = self._assert_all_runs_used_no_sync(expected_count=3)
+        pulled_all = {p for inv in invs for p in inv["pulls"]}
+        for c in cases:
+            j_pulls = [p for p in pulled_all if p.endswith(f"/{c.id}.json")]
+            l_pulls = [p for p in pulled_all if p.endswith(f"/{c.id}.log")]
+            self.assertEqual(len(j_pulls), 1)
+            self.assertEqual(len(l_pulls), 1)
+            self.assertIn("/out/.attempts/", j_pulls[0])
+            self.assertIn("/out/.attempts/", l_pulls[0])
+        self.assertFalse((sweep.dir / "out" / ".attempts").exists())
+
+        recs = {r["id"]: r for r in sweep.load_json()}
+        self.assertEqual(set(recs.keys()), {c.id for c in cases})
+        self.assertEqual(sweep.missing(), [])
+
+        self.assertNotIn("stale", recs["case_pass_steps"])
+        self.assertEqual(classify(recs["case_pass_steps"]), PASS)
+        self.assertEqual(classify(recs["case_pass_tout"]), PASS)
+        self.assertEqual(classify(recs["case_fail_breach"]), FAIL)
+        for rec in recs.values():
+            self.assertIn(rec["host"], {"mini-1", "mini-2"})
+            self.assertTrue(rec["target"])
+
+    def test_interrupted_subprocess_writes_no_result_stub_without_partial_json(
+        self,
+    ) -> None:
+        ready_file = self.root / "interrupt_worker_ready.json"
+        token = f"tok_{os.getpid()}_{time.time_ns()}"
+
+        cases = [
+            Case(
+                id="case_clean",
+                bin="dummy_bin",
+                args=[
+                    "--mode", "clean",
+                    "--verdict", PASS,
+                    "--stop-reason", "steps_complete",
+                ],
+                cap=30,
+                group="mix_group",
+            ),
+            Case(
+                id="case_interrupted",
+                bin="dummy_bin",
+                args=[
+                    "--mode", "interrupt",
+                    "--ready-file", str(ready_file),
+                    "--token", token,
+                ],
+                cap=20,
+                group="mix_group",
+                gated=True,
+                meta={"mach": 3.0, "flux_key": "hllc"},
+            ),
+        ]
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=cases,
+            build_bins=["dummy_bin"],
+        )
+
+        outcome: dict[str, int] = {}
+
+        def run_sweep() -> None:
+            outcome["rc"] = sweep.main(
+                ["--run", "--hosts", "mini-1,mini-2", "--per-host", "2"]
+            )
+
+        thread = threading.Thread(target=run_sweep)
+        thread.start()
+
+        try:
+            deadline = time.monotonic() + 10.0
+            worker_info = None
+            while time.monotonic() < deadline:
+                if ready_file.is_file():
+                    worker_info = json.loads(ready_file.read_text())
+                    break
+                time.sleep(0.05)
+
+            self.assertIsNotNone(
+                worker_info, "disposable worker did not report readiness in time"
+            )
+            self.assertEqual(worker_info["token"], token)
+            worker_pid = int(worker_info["pid"])
+            self.assertGreater(worker_pid, 0)
+            self.assertNotEqual(worker_pid, os.getpid())
+
+            # Belt-and-suspenders check on Linux: confirm PID belongs to our
+            # disposable fake_bin worker before sending SIGKILL.
+            cmdline_path = Path(f"/proc/{worker_pid}/cmdline")
+            if cmdline_path.is_file():
+                cmdline = cmdline_path.read_bytes().decode("utf-8", errors="replace")
+                self.assertIn(str(self.fake_bin), cmdline)
+
+            os.kill(worker_pid, signal.SIGKILL)
+        finally:
+            thread.join(timeout=15.0)
+
+        self.assertFalse(thread.is_alive(), "sweep thread did not finish after kill")
+        self.assertEqual(outcome.get("rc"), 1)
+
+        self._assert_all_runs_used_no_sync(expected_count=2)
+
+        # Only the two complete case JSON files should exist in out/json/ —
+        # no `.tmp` or partial JSON files.
+        json_entries = sorted(p.name for p in sweep.json_dir.iterdir())
+        self.assertEqual(json_entries, ["case_clean.json", "case_interrupted.json"])
+
+        # Clean sibling result was preserved intact.
+        clean_rec = json.loads((sweep.json_dir / "case_clean.json").read_text())
+        self.assertEqual(classify(clean_rec), PASS)
+        self.assertEqual(clean_rec["stop_reason"], "steps_complete")
+
+        # Interrupted case has a valid, complete NO_RESULT stub with metadata.
+        stub_rec = json.loads((sweep.json_dir / "case_interrupted.json").read_text())
+        self.assertEqual(stub_rec["verdict"], NO_RESULT)
+        self.assertEqual(classify(stub_rec), NO_RESULT)
+        self.assertEqual(stub_rec["stop_reason"], "killed_by_harness_timeout")
+        self.assertEqual(stub_rec["harness_rc"], 137)
+        self.assertEqual(stub_rec["id"], "case_interrupted")
+        self.assertEqual(stub_rec["case"], "mix_group")
+        self.assertEqual(stub_rec["mach"], 3.0)
+        self.assertEqual(stub_rec["flux_key"], "hllc")
+        self.assertEqual(sweep.missing(), [])
+
+    def test_cap_hit_recorded_as_withheld_not_pass(self) -> None:
+        cases = [
+            Case(
+                id="case_cap_withheld",
+                bin="dummy_bin",
+                args=["--mode", "cap_hit", "--verdict", WITHHELD],
+                cap=1,
+                group="cap_group",
+            ),
+            Case(
+                id="case_cap_mislabeled_pass",
+                bin="dummy_bin",
+                args=["--mode", "cap_hit", "--verdict", PASS],
+                cap=1,
+                group="cap_group",
+            ),
+            Case(
+                id="case_cap_breach_fail",
+                bin="dummy_bin",
+                args=["--mode", "cap_hit", "--verdict", FAIL],
+                cap=1,
+                group="cap_group",
+            ),
+        ]
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=cases,
+            build_bins=["dummy_bin"],
+        )
+
+        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "3"])
+        self.assertEqual(rc, 0)
+
+        invs = self._assert_all_runs_used_no_sync(expected_count=3)
+        for inv in invs:
+            self.assertIn("--max-seconds 1", inv["remote_cmd"])
+
+        recs = {r["id"]: r for r in sweep.load_json()}
+        self.assertEqual(set(recs.keys()), {c.id for c in cases})
+
+        # Cooperative cap hit is recorded and classified as WITHHELD, never PASS.
+        cap_rec = recs["case_cap_withheld"]
+        self.assertEqual(cap_rec["stop_reason"], "wall_clock")
+        self.assertEqual(cap_rec["verdict"], WITHHELD)
+        self.assertEqual(classify(cap_rec), WITHHELD)
+        self.assertNotEqual(classify(cap_rec), PASS)
+
+        # Even if a stale or buggy binary writes verdict=PASS on a wall-clock
+        # cap hit, classify() downgrades it to WITHHELD, never PASS.
+        mislabeled_rec = recs["case_cap_mislabeled_pass"]
+        self.assertEqual(mislabeled_rec["stop_reason"], "wall_clock")
+        self.assertEqual(classify(mislabeled_rec), WITHHELD)
+        self.assertNotEqual(classify(mislabeled_rec), PASS)
+
+        # An observed breach remains FAIL even when the cap was hit.
+        fail_rec = recs["case_cap_breach_fail"]
+        self.assertEqual(fail_rec["stop_reason"], "wall_clock")
+        self.assertEqual(classify(fail_rec), FAIL)
+
+        # Additional classify() guard checks.
+        self.assertEqual(
+            classify({"verdict": "INCOMPLETE", "stop_reason": "wall_clock"}),
+            WITHHELD,
+        )
+        self.assertEqual(
+            classify({"verdict": PASS, "stop_reason": "nonphysical"}),
+            WITHHELD,
+        )
+        self.assertEqual(classify({"verdict": PASS}), WITHHELD)
+        self.assertEqual(
+            classify({"verdict": PASS, "stop_reason": "converged"}),
+            PASS,
+        )
+
+    def test_unparseable_partial_json_is_replaced_with_no_result_stub(self) -> None:
+        cases = [
+            Case(
+                id="case_corrupt",
+                bin="dummy_bin",
+                args=["--mode", "corrupt_json"],
+                cap=10,
+                group="corrupt_group",
+            ),
+        ]
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=cases,
+            build_bins=["dummy_bin"],
+        )
+
+        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "1"])
+        self.assertEqual(rc, 1)
+
+        self._assert_all_runs_used_no_sync(expected_count=1)
+
+        rec = json.loads((sweep.json_dir / "case_corrupt.json").read_text())
+        self.assertEqual(rec["verdict"], NO_RESULT)
+        self.assertEqual(classify(rec), NO_RESULT)
+        self.assertEqual(rec["harness_rc"], 2)
+        self.assertIn("unparseable", rec["note"])
+
+    def test_stale_remote_json_cannot_mask_crash(self) -> None:
+        case = Case(
+            id="case_stale_remote",
+            bin="dummy_bin",
+            args=["--mode", "crash"],
+            cap=10,
+            group="freshness_group",
+        )
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=[case],
+            build_bins=["dummy_bin"],
+        )
+
+        # Simulate a stale committed JSON uploaded by `--build` on the remote host.
+        remote_stale = self.remote_root / "mini-1" / sweep.json_rel(case)
+        remote_stale.parent.mkdir(parents=True, exist_ok=True)
+        remote_stale.write_text(
+            json.dumps(
+                {
+                    "id": case.id,
+                    "verdict": PASS,
+                    "stop_reason": "steps_complete",
+                    "stale_remote": True,
+                }
+            )
+            + "\n"
+        )
+
+        # Direct remote_command() also deletes stale remote targets before launch.
+        direct_cmd = sweep.remote_command(case)
+        self.assertIn(f"rm -f -- {shlex.quote(sweep.json_rel(case))}", direct_cmd)
+
+        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "1"])
+        self.assertEqual(rc, 1)
+
+        rec = json.loads((sweep.json_dir / "case_stale_remote.json").read_text())
+        self.assertEqual(rec["verdict"], NO_RESULT)
+        self.assertEqual(classify(rec), NO_RESULT)
+        self.assertEqual(rec["harness_rc"], 3)
+        self.assertNotIn("stale_remote", rec)
+
+    def test_stub_write_is_atomic_and_protects_harness_fields(self) -> None:
+        case = Case(
+            id="case_protected_stub",
+            bin="dummy_bin",
+            args=["--mode", "crash"],
+            cap=15,
+            group="stub_group",
+            gated=True,
+            meta={
+                "verdict": PASS,
+                "stop_reason": "steps_complete",
+                "id": "clobbered_id",
+                "case": "clobbered_group",
+                "host": "clobbered_host",
+                "harness_rc": 0,
+                "gated": False,
+                "mach": 6.0,
+                "flux_key": "rusanov",
+            },
+        )
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=[case],
+            build_bins=["dummy_bin"],
+        )
+
+        replace_calls: list[tuple[Path, Path]] = []
+        real_replace = os.replace
+
+        def spy_replace(src, dst):
+            replace_calls.append((Path(src), Path(dst)))
+            return real_replace(src, dst)
+
+        with mock.patch("sweeplib.os.replace", side_effect=spy_replace):
+            rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "1"])
+
+        self.assertEqual(rc, 1)
+        jpath = sweep.json_dir / "case_protected_stub.json"
+        stub_replaces = [
+            (src, dst) for src, dst in replace_calls if dst == jpath
+        ]
+        self.assertEqual(len(stub_replaces), 1)
+        src_tmp, _ = stub_replaces[0]
+        self.assertEqual(src_tmp.parent, jpath.parent)
+        self.assertTrue(src_tmp.name.startswith(f".{jpath.name}."))
+        self.assertTrue(src_tmp.name.endswith(".tmp"))
+        self.assertEqual(
+            sorted(p.name for p in sweep.json_dir.iterdir()),
+            ["case_protected_stub.json"],
+        )
+
+        rec = json.loads(jpath.read_text())
+        self.assertEqual(rec["verdict"], NO_RESULT)
+        self.assertEqual(classify(rec), NO_RESULT)
+        self.assertEqual(rec["stop_reason"], "no_json_rc_3")
+        self.assertEqual(rec["id"], "case_protected_stub")
+        self.assertEqual(rec["case"], "stub_group")
+        self.assertEqual(rec["host"], "mini-1")
+        self.assertEqual(rec["harness_rc"], 3)
+        self.assertTrue(rec["gated"])
+        self.assertEqual(rec["mach"], 6.0)
+        self.assertEqual(rec["flux_key"], "rusanov")
+
+    def test_uncapped_cases_omit_timeout_wrapper(self) -> None:
+        cases = [
+            Case(
+                id="case_uncapped_zero",
+                bin="dummy_bin",
+                args=["--mode", "clean", "--verdict", PASS,
+                      "--stop-reason", "steps_complete"],
+                cap=0,
+                group="cap_group",
+            ),
+            Case(
+                id="case_uncapped_neg",
+                bin="dummy_bin",
+                args=["--mode", "clean", "--verdict", PASS,
+                      "--stop-reason", "steps_complete"],
+                cap=-200,
+                group="cap_group",
+            ),
+            Case(
+                id="case_capped",
+                bin="dummy_bin",
+                args=["--mode", "clean", "--verdict", PASS,
+                      "--stop-reason", "steps_complete"],
+                cap=10,
+                group="cap_group",
+            ),
+        ]
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=cases,
+            build_bins=["dummy_bin"],
+        )
+
+        for uncapped in cases[:2]:
+            cmd = sweep.remote_command(uncapped)
+            self.assertNotIn("timeout -k", cmd)
+            self.assertNotIn("gtimeout -k", cmd)
+
+        capped_cmd = sweep.remote_command(cases[2])
+        self.assertIn(f"timeout -k 10 {10 + sweeplib.TIMEOUT_GRACE}", capped_cmd)
+        self.assertIn(f"gtimeout -k 10 {10 + sweeplib.TIMEOUT_GRACE}", capped_cmd)
+
+        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "2"])
+        self.assertEqual(rc, 0)
+        recs = {r["id"]: r for r in sweep.load_json()}
+        self.assertEqual(classify(recs["case_uncapped_zero"]), PASS)
+        self.assertEqual(classify(recs["case_uncapped_neg"]), PASS)
+        self.assertEqual(classify(recs["case_capped"]), PASS)
+
+        # Local fallback also omits timeout wrapper when cap <= 0.
+        seen_argvs: list[list[str]] = []
+
+        def fake_call(argv, **kwargs):
+            seen_argvs.append(list(argv))
+            return 0
+
+        with mock.patch("sweeplib.subprocess.call", side_effect=fake_call):
+            sweep.run_one_local(cases[0])
+            sweep.run_one_local(cases[1])
+        self.assertEqual(len(seen_argvs), 2)
+        for argv in seen_argvs:
+            self.assertEqual(argv[0], "cargo")
+
+    def test_quoting_and_defensive_validation(self) -> None:
+        # Args with spaces and shell punctuation are safely quoted in remote_command.
+        case = Case(
+            id="case_benign_quotes",
+            bin="dummy_bin",
+            args=["--mode", "clean", "--token", "label with spaces"],
+            cap=10,
+        )
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=[case],
+            build_bins=["dummy_bin"],
+        )
+        cmd = sweep.remote_command(case)
+        self.assertIn(shlex.quote("label with spaces"), cmd)
+        self.assertEqual(
+            sweep._build_argv(),
+            ["cargo", "build", "--release", "--bin", "dummy_bin"],
+        )
+        with mock.patch("sweeplib.subprocess.call", return_value=0) as m_call:
+            self.assertEqual(sweep.stage_build_local(), 0)
+            self.assertEqual(
+                m_call.call_args[0][0],
+                ["cargo", "build", "--release", "--bin", "dummy_bin"],
+            )
+
+        # Invalid Case.id values are rejected.
+        for bad_id in ("", "../escape", "sub/case", ".hidden", "has space", "a..b"):
+            with self.assertRaises(ValueError):
+                Sweep(
+                    name="bench_test",
+                    bench_dir=self.bench_dir,
+                    cases=[Case(id=bad_id, bin="dummy_bin", args=[], cap=10)],
+                    build_bins=["dummy_bin"],
+                )
+
+        # Reserved harness flags in Case.args are rejected.
+        for bad_args in (
+            ["--json", "other.json"],
+            ["--json=other.json"],
+            ["--max-seconds", "999"],
+            ["--max-seconds=999"],
+        ):
+            with self.assertRaises(ValueError):
+                Sweep(
+                    name="bench_test",
+                    bench_dir=self.bench_dir,
+                    cases=[Case(id="ok_id", bin="dummy_bin", args=bad_args, cap=10)],
+                    build_bins=["dummy_bin"],
+                )
+
+        # Invalid CLI flags fail cleanly without IndexError/ZeroDivisionError/deadlock.
+        for bad_cli in (
+            ["--run", "--hosts", ""],
+            ["--run", "--hosts", "mini-1", "--per-host", "0"],
+            ["--run", "--local", "--jobs", "0"],
+            ["--anchor", "--hosts", "   "],
+        ):
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                with self.assertRaises(SystemExit) as ctx:
+                    sweep.main(bad_cli)
+            self.assertEqual(ctx.exception.code, 2)
+
+        # Direct stage method validation.
+        with self.assertRaises(ValueError):
+            sweep.stage_run([], 1, None)
+        with self.assertRaises(ValueError):
+            sweep.stage_run(["mini-1"], 0, None)
+        with self.assertRaises(ValueError):
+            sweep.stage_run_local(0, None)
+        with self.assertRaises(ValueError):
+            sweep.stage_anchor([], False)
+
+    def test_stage_anchor_refuses_projection_on_incomplete_anchor(self) -> None:
+        incomplete_sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=[
+                Case(
+                    id="anchor_withheld",
+                    bin="dummy_bin",
+                    args=["--mode", "clean", "--verdict", WITHHELD,
+                          "--stop-reason", "wall_clock"],
+                    cap=10,
+                    work=1000.0,
+                    anchor=True,
+                ),
+            ],
+            build_bins=["dummy_bin"],
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = incomplete_sweep.main(["--anchor", "--hosts", "mini-1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("refusing to extrapolate", out.getvalue())
+        self.assertNotIn("projected wall clock", out.getvalue())
+
+        complete_sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=[
+                Case(
+                    id="anchor_complete",
+                    bin="dummy_bin",
+                    args=["--mode", "clean", "--verdict", PASS,
+                          "--stop-reason", "steps_complete"],
+                    cap=10,
+                    work=1000.0,
+                    anchor=True,
+                ),
+            ],
+            build_bins=["dummy_bin"],
+        )
+        out2 = io.StringIO()
+        with contextlib.redirect_stdout(out2):
+            rc2 = complete_sweep.main(["--anchor", "--hosts", "mini-1"])
+        self.assertEqual(rc2, 0)
+        self.assertIn("projected wall clock", out2.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
