@@ -15,7 +15,7 @@ use cfd_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricMetrics, AxisymmetricSolverPlugin,
 };
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, SupersonicOutflow};
 use cfd_eos::{Eos, EosResource, IdealGas};
 use cfd_ibm::{GhostCellIbmPluginFor, Plane, PlaneIbmPlugin};
 use cfd_solver::{
@@ -365,13 +365,16 @@ struct RunRecord {
     converged: bool,
     hit_wall_cap: bool,
     positivity: SlopeGuardStats,
-    // Impinging-jet plate observables (None in free-jet mode)
+    // Impinging-jet plate observables (time-averaged over crossings >= 3.0; None in free-jet mode)
     p_stag_over_p0: Option<f64>,
+    p_stag_std_over_p0: Option<f64>,
     z_shock_over_d: Option<f64>,
     z_first_shock_over_d: Option<f64>,
     standoff_over_d: Option<f64>,
     c_f: Option<f64>,
+    c_f_std: Option<f64>,
     c_f_theory: f64,
+    avg_samples: usize,
     // Stagnation-bubble observables (recorded only, never gated)
     p_max_over_p_stag: Option<f64>,
     r_pmax_over_d: Option<f64>,
@@ -642,7 +645,7 @@ fn main() {
         .parse()
         .expect("--cfl");
     let max_crossings: f64 = arg_val(&args, "--max-crossings")
-        .unwrap_or_else(|| "6.0".into())
+        .unwrap_or_else(|| "10.0".into())
         .parse()
         .expect("--max-crossings");
     let max_secs: f64 = arg_val(&args, "--max-secs")
@@ -699,9 +702,9 @@ fn main() {
         .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(
             BoundaryRegistry::default()
                 .with(BoundarySide::XLo, SupersonicOutflow)
-                .with(BoundarySide::XHi, SupersonicOutflow)
+                .with(BoundarySide::XHi, PressureOutlet { p: case.p_ambient() })
                 .with(BoundarySide::YLo, AxisSymmetry)
-                .with(BoundarySide::YHi, SupersonicOutflow)
+                .with(BoundarySide::YHi, PressureOutlet { p: case.p_ambient() })
                 .with(BoundarySide::ZLo, SlipWall)
                 .with(BoundarySide::ZHi, SlipWall),
         ));
@@ -751,6 +754,18 @@ fn main() {
     let mut prev_xm: Option<f64> = None;
     let mut history = Vec::new();
 
+    // Time-averaging accumulators for crossings >= 3.0 (removes acoustic
+    // impingement-tone oscillations, matching time-averaged pressure taps and
+    // steady momentum balance).
+    let mut avg_samples = 0usize;
+    let mut sum_plate_p: Vec<f64> = Vec::new();
+    let mut sum_plate_ur: Vec<f64> = Vec::new();
+    let mut sum_cl_mach: Vec<f64> = Vec::new();
+    let mut sum_cl_p: Vec<f64> = Vec::new();
+    let mut sum_cl_rho: Vec<f64> = Vec::new();
+    let mut p_stag_series: Vec<f64> = Vec::new();
+    let mut cf_series: Vec<f64> = Vec::new();
+
     loop {
         app.run();
         step += 1;
@@ -759,7 +774,41 @@ fn main() {
         let crossings = sim_time / t_cross;
         let wall_secs = t0_wall.elapsed().as_secs_f64();
 
-        if step % 100 == 0 || crossings >= max_crossings || wall_secs >= max_secs {
+        // Accumulate time-average every 10 steps once crossings >= 3.0.
+        if crossings >= 3.0 && step.is_multiple_of(10) {
+            let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let state = reg.expect::<CfdState>("CfdState");
+            let mask_opt = reg.get::<SolidMask>();
+            let cl = extract_centreline(&mesh, &state, mask_opt.as_deref(), &eos, d_eff);
+            if sum_cl_mach.is_empty() {
+                sum_cl_mach.resize(cl.len(), 0.0);
+                sum_cl_p.resize(cl.len(), 0.0);
+                sum_cl_rho.resize(cl.len(), 0.0);
+            }
+            for (k, pt) in cl.iter().enumerate() {
+                sum_cl_mach[k] += pt.mach;
+                sum_cl_p[k] += pt.p_over_p0;
+                sum_cl_rho[k] += pt.rho;
+            }
+            if let Some(ref mask) = mask_opt {
+                let (ps, cf, prof, _, _, _, _) =
+                    extract_plate_diagnostics(&mesh, &state, mask, &eos, &case, d_eff);
+                if sum_plate_p.is_empty() {
+                    sum_plate_p.resize(prof.len(), 0.0);
+                    sum_plate_ur.resize(prof.len(), 0.0);
+                }
+                for (j, pt) in prof.iter().enumerate() {
+                    sum_plate_p[j] += pt.p_over_p0 * P0;
+                    sum_plate_ur[j] += pt.u_r;
+                }
+                p_stag_series.push(ps);
+                cf_series.push(cf);
+            }
+            avg_samples += 1;
+        }
+
+        if step.is_multiple_of(100) || crossings >= max_crossings || wall_secs >= max_secs {
             let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.expect::<CfdState>("CfdState");
@@ -790,7 +839,7 @@ fn main() {
                 }
                 prev_p_stag = Some(p_stag_p0);
                 prev_cf = Some(c_f);
-                if stable_streak >= 5 {
+                if stable_streak >= 5 && crossings >= 4.0 {
                     converged = true;
                     break;
                 }
@@ -812,7 +861,7 @@ fn main() {
                     }
                 }
                 prev_xm = first_s;
-                if stable_streak >= 5 {
+                if stable_streak >= 5 && crossings >= 4.0 {
                     converged = true;
                     break;
                 }
@@ -837,15 +886,34 @@ fn main() {
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
     let mask_opt = reg.get::<SolidMask>();
-    let cl = extract_centreline(&mesh, &state, mask_opt.as_deref(), &eos, d_eff);
+    let mut cl = extract_centreline(&mesh, &state, mask_opt.as_deref(), &eos, d_eff);
+    if avg_samples > 0 && sum_cl_mach.len() == cl.len() {
+        let inv = 1.0 / avg_samples as f64;
+        for (k, pt) in cl.iter_mut().enumerate() {
+            pt.mach = sum_cl_mach[k] * inv;
+            pt.p_over_p0 = sum_cl_p[k] * inv;
+            pt.rho = sum_cl_rho[k] * inv;
+        }
+    }
     let (first_s, plate_s) = locate_shocks(&cl);
+
+    let std_dev = |xs: &[f64]| -> Option<f64> {
+        if xs.len() < 2 {
+            return None;
+        }
+        let m = xs.iter().sum::<f64>() / xs.len() as f64;
+        let v = xs.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / xs.len() as f64;
+        Some(v.sqrt())
+    };
 
     let (
         p_stag_over_p0,
+        p_stag_std_over_p0,
         z_shock_over_d,
         z_first_shock_over_d,
         standoff_over_d,
         c_f,
+        c_f_std,
         p_max_over_p_stag,
         r_pmax_over_d,
         has_inward_flow,
@@ -853,15 +921,52 @@ fn main() {
         xm_over_d,
         radial_profile,
     ) = if let (Some(zd), Some(ref mask)) = (z_plate_over_d, mask_opt) {
-        let (ps, cf, prof, pm, rpm, inw, bub) =
+        let (ps_inst, cf_inst, mut prof, pm_i, rpm_i, inw_i, bub_i) =
             extract_plate_diagnostics(&mesh, &state, mask, &eos, &case, d_eff);
+        let (ps, cf, pm, rpm, inw, bub) = if avg_samples > 0 && sum_plate_p.len() == prof.len() {
+            let inv = 1.0 / avg_samples as f64;
+            let p_a = case.p_ambient();
+            let dr = mesh.spacing(1, 0);
+            let p_stag = sum_plate_p[0] * inv;
+            let denom = (p_stag - p_a).max(1.0);
+            let mut force_p = 0.0f64;
+            let mut p_max = p_stag;
+            let mut r_pmax = 0.0f64;
+            let mut has_inw = false;
+            for (j, pt) in prof.iter_mut().enumerate() {
+                let p_avg = sum_plate_p[j] * inv;
+                let ur_avg = sum_plate_ur[j] * inv;
+                let r = pt.r_over_d * d_eff;
+                force_p += (p_avg - p_a) * std::f64::consts::TAU * r * dr;
+                if p_avg > p_max {
+                    p_max = p_avg;
+                    r_pmax = pt.r_over_d;
+                }
+                if pt.r_over_d < 1.5 && ur_avg < -1.0 {
+                    has_inw = true;
+                }
+                pt.p_over_p0 = p_avg / P0;
+                pt.p_over_p_stag = p_avg / p_stag;
+                pt.p_norm_gauge = (p_avg - p_a) / denom;
+                pt.u_r = ur_avg;
+            }
+            let a_n = std::f64::consts::FRAC_PI_4 * d_eff * d_eff;
+            let cf_avg = force_p / (P0 * a_n);
+            let pm_ratio = p_max / p_stag;
+            let bubble = pm_ratio > 1.02 && r_pmax > 0.15;
+            (p_stag / P0, cf_avg, pm_ratio, r_pmax, has_inw, bubble)
+        } else {
+            (ps_inst, cf_inst, pm_i, rpm_i, inw_i, bub_i)
+        };
         let standoff = plate_s.map(|zs| zd - zs);
         (
             Some(ps),
+            std_dev(&p_stag_series),
             plate_s,
             first_s,
             standoff,
             Some(cf),
+            std_dev(&cf_series),
             Some(pm),
             Some(rpm),
             Some(inw),
@@ -873,7 +978,9 @@ fn main() {
         (
             None,
             None,
+            None,
             first_s,
+            None,
             None,
             None,
             None,
@@ -908,11 +1015,14 @@ fn main() {
         hit_wall_cap,
         positivity,
         p_stag_over_p0,
+        p_stag_std_over_p0,
         z_shock_over_d,
         z_first_shock_over_d,
         standoff_over_d,
         c_f,
+        c_f_std,
         c_f_theory: case.cf_theory(),
+        avg_samples,
         p_max_over_p_stag,
         r_pmax_over_d,
         has_inward_flow,
