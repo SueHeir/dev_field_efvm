@@ -107,12 +107,13 @@ pub mod prelude {
     pub use cfd_eos::{Eos, IdealGas, ThermallyPerfectGas};
     pub use cfd_ibm::{
         Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IsothermalGhostCellIbmPlugin, MarkerForce,
-        RadiativeEquilibriumGhostCellIbmPlugin, WallForce,
+        RadiativeEquilibriumGhostCellIbmPlugin, ThermalFieldGhostCellIbmPlugin, WallForce,
     };
     pub use cfd_output::{write_vtk, OutputPlugin};
     pub use cfd_solver::{
-        CfdCorePlugin, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig,
-        SolverPlugin, SolverState, ThermallyPerfectGasPlugin,
+        CfdCorePlugin, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
+        QuasiSteadyConfig, QuasiSteadyEpochReport, QuasiSteadyStopReason, QuasiSteadyWallDriver,
+        SolverConfig, SolverPlugin, SolverState, ThermallyPerfectGasPlugin,
     };
     pub use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
     pub use field_core::{

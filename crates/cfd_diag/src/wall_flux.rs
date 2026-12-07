@@ -56,6 +56,8 @@
 //! query any number of boundaries, single faces, IBM faces, or wall-normal
 //! columns with zero repeated gradient passes.
 
+use std::borrow::Borrow;
+
 use cfd_eos::{Eos, Prandtl, Viscosity};
 use cfd_solver::{
     axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
@@ -425,7 +427,7 @@ impl WallFluxCache {
         raw_lo: [usize; 3],
         raw_hi: [usize; 3],
         mask: &SolidMask,
-        solid_thermal: SolidWallThermal,
+        solid_thermal: impl Borrow<SolidWallThermal>,
     ) -> ViscousFaceFlux {
         debug_assert!(axis < 3);
         debug_assert_eq!(raw_hi[axis], raw_lo[axis] + 1);
@@ -570,8 +572,9 @@ impl WallFluxCache {
         t0: usize,
         t1: usize,
         mask: Option<&SolidMask>,
-        solid_thermal: SolidWallThermal,
+        solid_thermal: impl Borrow<SolidWallThermal>,
     ) -> WallNormalColumn {
+        let solid_thermal = solid_thermal.borrow();
         let dims = mesh.dims();
         let ng = mesh.n_ghost();
         let (a0, a1) = transverse_axes(axis);
@@ -666,7 +669,7 @@ pub fn extract_wall_normal_column<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     axis: usize,
     t0: usize,
     t1: usize,

@@ -22,5 +22,6 @@ cfd_eos.workspace = true
 [dev-dependencies]
 cfd_solver.workspace = true
 cfd_boundary.workspace = true
+cfd_test_harness.workspace = true
 grass_io.workspace = true
 serde.workspace = true

@@ -10,6 +10,7 @@
 //! from face geometry by [`cfl_generic_system`]. Only the *viscous* CFL term
 //! still needs [`StructuredMesh`].
 
+use std::borrow::Borrow;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -68,6 +69,12 @@ pub use axisym_viscous::{
 
 pub mod viscous_soa;
 pub use viscous_soa::{assemble_viscous_soa, assemble_viscous_soa_eos, ViscousScratch};
+
+pub mod wall_coupling;
+pub use wall_coupling::{
+    fluid_state_rel_change, QuasiSteadyConfig, QuasiSteadyEpochReport, QuasiSteadyStopReason,
+    QuasiSteadyWallDriver,
+};
 
 // ─── Resources ───────────────────────────────────────────────────────────────
 // `EosResource` lives in `cfd_eos` (shared with `cfd_boundary`).
@@ -677,23 +684,27 @@ pub fn viscous_neighbour(
 
 /// Like [`viscous_neighbour`], parameterized by [`SolidWallThermal`].
 ///
+/// Accepts either an owned [`SolidWallThermal`] or `&SolidWallThermal` via
+/// [`Borrow`] so callers holding a [`SolidWallThermal::Field`] never clone its
+/// per-cell temperature vector in face loops.
+///
 /// - [`SolidWallThermal::Adiabatic`]: identical to [`viscous_neighbour`]
 ///   (`vel = 0`, `t = asker.t`, zero conductive flux).
-/// - [`SolidWallThermal::Isothermal`] / [`SolidWallThermal::RadiativeEquilibrium`]:
-///   reads the mirrored ghost state (`neighbour.vel`, `neighbour.t`,
-///   `neighbour.mu`, `neighbour.kappa`) that `cfd_ibm` wrote into the solid
-///   ghost cell, with `has_grad = false`.
+/// - [`SolidWallThermal::Isothermal`], [`SolidWallThermal::RadiativeEquilibrium`],
+///   and [`SolidWallThermal::Field`]: read the mirrored ghost state
+///   (`neighbour.vel`, `neighbour.t`, `neighbour.mu`, `neighbour.kappa`) that
+///   `cfd_ibm` wrote into the solid ghost cell, with `has_grad = false`.
 #[inline]
 pub fn viscous_neighbour_thermal(
     asker: &ViscousCellState,
     neighbour: &ViscousCellState,
     neighbour_is_solid: bool,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
 ) -> ViscousCellState {
     if !neighbour_is_solid {
         return *neighbour;
     }
-    match solid_thermal {
+    match solid_thermal.borrow() {
         SolidWallThermal::Adiabatic => ViscousCellState {
             vel: [0.0; 3],
             t: asker.t,
@@ -702,16 +713,16 @@ pub fn viscous_neighbour_thermal(
             grad: [[0.0; 3]; 3],
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_) | SolidWallThermal::RadiativeEquilibrium { .. } => {
-            ViscousCellState {
-                vel: neighbour.vel,
-                t: neighbour.t,
-                mu: neighbour.mu,
-                kappa: neighbour.kappa,
-                grad: [[0.0; 3]; 3],
-                has_grad: false,
-            }
-        }
+        SolidWallThermal::Isothermal(_)
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => ViscousCellState {
+            vel: neighbour.vel,
+            t: neighbour.t,
+            mu: neighbour.mu,
+            kappa: neighbour.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
     }
 }
 
@@ -782,6 +793,9 @@ pub fn assemble_viscous_pr<M: StructuredMesh, E: Eos + ?Sized>(
 
 /// [`assemble_viscous_pr`] with an explicit [`SolidWallThermal`] policy for
 /// immersed-boundary fluid↔solid faces.
+///
+/// Accepts either an owned [`SolidWallThermal`] or `&SolidWallThermal` via
+/// [`Borrow`].
 pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &mut CfdState,
@@ -789,8 +803,9 @@ pub fn assemble_viscous_pr_thermal<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
-    solid_thermal: SolidWallThermal,
+    solid_thermal: impl Borrow<SolidWallThermal>,
 ) {
+    let solid_thermal = solid_thermal.borrow();
     let cells = viscous_cell_states_pr(mesh, &state.u, mask, eos, visc, pr);
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
@@ -985,7 +1000,8 @@ pub fn viscous_system<M: StructuredMesh>(
             TransportModel::from_resources(*visc, pr)
         }
     };
-    let st = solid_thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
+    let default_st = SolidWallThermal::Adiabatic;
+    let st = solid_thermal.as_deref().unwrap_or(&default_st);
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let mut local_scratch;
