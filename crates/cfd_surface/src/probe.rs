@@ -145,7 +145,7 @@ pub fn wall_derivative(offsets: &[f64], values: &[f64]) -> Option<f64> {
     if k == 0 || values.len() != k || k > 8 {
         return None;
     }
-    if offsets.iter().any(|h| !(h.abs() > 0.0) || !h.is_finite()) {
+    if offsets.iter().any(|h| !h.is_finite() || h.abs() <= 0.0) {
         return None;
     }
     // Scale by the first offset so the Vandermonde stays well conditioned for
