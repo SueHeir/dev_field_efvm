@@ -13,6 +13,11 @@
 use cfd_state::{ConsVar, PrimVar};
 use std::sync::Arc;
 
+pub mod equilibrium_air;
+pub use equilibrium_air::{
+    normal_shock_equilibrium_air, EquilibriumAir, NormalShockEq, E0_RP1181, P0_RP1181,
+    RHO0_RP1181, R_AIR_RP1181, T0_RP1181,
+};
 pub mod gasdynamics;
 pub mod thermally_perfect;
 pub use thermally_perfect::{
@@ -56,6 +61,45 @@ pub trait Eos {
     /// Static temperature `T` [K] from conserved state `u`.
     fn temperature(&self, u: &ConsVar) -> f64 {
         self.cons_to_prim(u).t
+    }
+    /// State-dependent isobaric specific heat `c_p(u)` [J/(kg·K)].
+    ///
+    /// Defaults to `self.cp(self.temperature(u))` for calorically and thermally
+    /// perfect gases. Real-gas EOSes (`EquilibriumAir`) override this to return
+    /// `c_p(ρ, e)`.
+    fn cp_state(&self, u: &ConsVar) -> f64 {
+        self.cp(self.temperature(u))
+    }
+    /// State-dependent local isentropic exponent `γ_s(u)` (dimensionless).
+    ///
+    /// Defaults to `self.gamma(self.temperature(u))` for calorically and
+    /// thermally perfect gases. Real-gas EOSes (`EquilibriumAir`) override this
+    /// to return `ρ a² / p`.
+    fn gamma_state(&self, u: &ConsVar) -> f64 {
+        self.gamma(self.temperature(u))
+    }
+    /// Static temperature `T(p, ρ)` [K] given pressure and density.
+    ///
+    /// Defaults to `p / (ρ R)` for ideal and thermally perfect gases
+    /// (bit-for-bit unchanged). Real-gas EOSes override this to account for
+    /// variable compressibility `Z(p, ρ)`.
+    fn temperature_from_p_rho(&self, p: f64, rho: f64) -> f64 {
+        p / (rho * self.r_gas())
+    }
+    /// Ghost-cell density at an isothermal wall (`p_ghost = p_int`, `T_ghost`)
+    /// given the adjacent interior cell `(ρ_int, p_int, T_int)`.
+    ///
+    /// Defaults to `ρ_int * (T_int / T_ghost)` — bit-for-bit identical to the
+    /// constant-`R` reflection formula for ideal and thermally perfect gases.
+    /// Real-gas EOSes override this to solve `ρ(p_int, T_ghost)`.
+    fn isothermal_wall_ghost_density(
+        &self,
+        rho_int: f64,
+        _p_int: f64,
+        t_int: f64,
+        t_ghost: f64,
+    ) -> f64 {
+        rho_int * (t_int / t_ghost)
     }
 }
 
@@ -138,6 +182,16 @@ impl Eos for IdealGas {
     #[inline]
     fn internal_energy(&self, t: f64) -> f64 {
         self.cv(t) * t
+    }
+
+    #[inline]
+    fn cp_state(&self, _u: &ConsVar) -> f64 {
+        self.gamma * self.r_gas / (self.gamma - 1.0)
+    }
+
+    #[inline]
+    fn gamma_state(&self, _u: &ConsVar) -> f64 {
+        self.gamma
     }
 }
 

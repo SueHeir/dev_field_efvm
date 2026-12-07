@@ -125,7 +125,7 @@ pub struct SupersonicInflow {
 }
 impl BoundaryCondition for SupersonicInflow {
     fn ghost(&self, _interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
-        let t = self.p / (self.rho * eos.r_gas());
+        let t = eos.temperature_from_p_rho(self.p, self.rho);
         eos.prim_to_cons(&PrimVar::new(self.rho, self.u, self.v, self.w, self.p, t))
     }
     fn name(&self) -> &'static str {
@@ -223,7 +223,7 @@ impl BoundaryCondition for IsothermalWall {
     fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
         let prim = eos.cons_to_prim(interior);
         let t_ghost = (2.0 * self.t_wall - prim.t).max(0.1 * self.t_wall);
-        let rho_ghost = prim.rho * (prim.t / t_ghost);
+        let rho_ghost = eos.isothermal_wall_ghost_density(prim.rho, prim.p, prim.t, t_ghost);
         let mirrored = PrimVar::new(
             rho_ghost,
             2.0 * self.wall_velocity[0] - prim.u,
@@ -433,7 +433,7 @@ impl BoundaryCondition for PressureOutlet {
     fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
         let mut prim = eos.cons_to_prim(interior);
         prim.p = self.p;
-        prim.t = self.p / (prim.rho * eos.r_gas());
+        prim.t = eos.temperature_from_p_rho(self.p, prim.rho);
         eos.prim_to_cons(&prim)
     }
     fn name(&self) -> &'static str {
