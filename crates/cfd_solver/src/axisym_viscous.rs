@@ -203,6 +203,10 @@ pub struct AxisymViscousWorkspace {
     // Per-axis interior face coordinates (len = dims[axis] + 1)
     pub face_r: Vec<f64>,
     pub face_z: Vec<f64>,
+    /// Cached `(gamma, r_gas, visc, pr)` from the last [`populate_axisym_workspace`]
+    /// call, used by [`axisym_cell_contribution`] to evaluate wall transport
+    /// `(mu(t_wall), kappa(t_wall))` for [`SolidWallThermal::Isothermal`].
+    transport_params: Option<(f64, f64, Viscosity, Prandtl)>,
 }
 
 impl AxisymViscousWorkspace {
@@ -290,6 +294,19 @@ fn blend_tangential(
 /// Accepts either an owned [`SolidWallThermal`] or `&SolidWallThermal` via
 /// [`Borrow`] so callers holding a [`SolidWallThermal::Field`] never clone its
 /// backing storage.
+///
+/// - [`SolidWallThermal::Adiabatic`]: zero velocity, `temp = asker.temp`,
+///   `mu = asker.mu`, `kappa = asker.kappa` (zero conductive flux).
+/// - [`SolidWallThermal::Isothermal`]: keeps `neighbour`'s mirrored no-slip
+///   velocity and synthesizes `temp = 2 * t_wall - asker.temp` so the face
+///   midpoint satisfies `T_face = t_wall` identically, even for cold hypersonic
+///   walls (`asker.temp > 2 * t_wall`) where `state.u[solid]` holds the
+///   density-symmetric inviscid reflection (`rho_g = rho_i, T_g = T_i`).
+/// - [`SolidWallThermal::Field`]: use [`axisym_neighbour_thermal_at`] when the
+///   solid neighbour cell index is known; calling this cell-index-free helper
+///   with `Field` reads `neighbour.temp` as-is.
+/// - [`SolidWallThermal::RadiativeEquilibrium`]: reads the mirrored ghost state
+///   written by `cfd_ibm` (`neighbour.temp`, `neighbour.mu`, `neighbour.kappa`).
 #[inline]
 pub fn axisym_neighbour_thermal(
     asker: &AxisymCellSample,
@@ -331,9 +348,105 @@ pub fn axisym_neighbour_thermal(
             du_t_dz: 0.0,
             has_grad: false,
         },
-        SolidWallThermal::Isothermal(_)
-        | SolidWallThermal::RadiativeEquilibrium { .. }
-        | SolidWallThermal::Field(_) => AxisymCellSample {
+        SolidWallThermal::Isothermal(t_wall) => AxisymCellSample {
+            u_r: neighbour.u_r,
+            u_z: neighbour.u_z,
+            u_theta: neighbour.u_theta,
+            temp: 2.0 * *t_wall - asker.temp,
+            mu: neighbour.mu,
+            kappa: neighbour.kappa,
+            du_r_dr: 0.0,
+            du_r_dz: 0.0,
+            du_z_dr: 0.0,
+            du_z_dz: 0.0,
+            du_t_dr: 0.0,
+            du_t_dz: 0.0,
+            has_grad: false,
+        },
+        SolidWallThermal::RadiativeEquilibrium { .. } | SolidWallThermal::Field(_) => {
+            AxisymCellSample {
+                u_r: neighbour.u_r,
+                u_z: neighbour.u_z,
+                u_theta: neighbour.u_theta,
+                temp: neighbour.temp,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                du_r_dr: 0.0,
+                du_r_dz: 0.0,
+                du_z_dr: 0.0,
+                du_z_dz: 0.0,
+                du_t_dr: 0.0,
+                du_t_dz: 0.0,
+                has_grad: false,
+            }
+        }
+    }
+}
+
+/// Like [`axisym_neighbour_thermal`], also resolving [`SolidWallThermal::Field`]
+/// at the solid neighbour's mesh cell index `neighbour_cell_idx`.
+#[inline]
+pub fn axisym_neighbour_thermal_at(
+    asker: &AxisymCellSample,
+    neighbour: &AxisymCellSample,
+    neighbour_is_solid: bool,
+    neighbour_cell_idx: usize,
+    solid_thermal: impl Borrow<SolidWallThermal>,
+) -> AxisymCellSample {
+    if !neighbour_is_solid {
+        return *neighbour;
+    }
+    let solid_thermal = solid_thermal.borrow();
+    match solid_thermal {
+        SolidWallThermal::Adiabatic => AxisymCellSample {
+            u_r: 0.0,
+            u_z: 0.0,
+            u_theta: 0.0,
+            temp: asker.temp,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            du_r_dr: 0.0,
+            du_r_dz: 0.0,
+            du_z_dr: 0.0,
+            du_z_dz: 0.0,
+            du_t_dr: 0.0,
+            du_t_dz: 0.0,
+            has_grad: false,
+        },
+        SolidWallThermal::MovingAdiabatic => AxisymCellSample {
+            u_r: neighbour.u_r,
+            u_z: neighbour.u_z,
+            u_theta: neighbour.u_theta,
+            temp: asker.temp,
+            mu: asker.mu,
+            kappa: asker.kappa,
+            du_r_dr: 0.0,
+            du_r_dz: 0.0,
+            du_z_dr: 0.0,
+            du_z_dz: 0.0,
+            du_t_dr: 0.0,
+            du_t_dz: 0.0,
+            has_grad: false,
+        },
+        SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_) => {
+            let t_wall = solid_thermal.wall_temperature(neighbour_cell_idx).unwrap();
+            AxisymCellSample {
+                u_r: neighbour.u_r,
+                u_z: neighbour.u_z,
+                u_theta: neighbour.u_theta,
+                temp: 2.0 * t_wall - asker.temp,
+                mu: neighbour.mu,
+                kappa: neighbour.kappa,
+                du_r_dr: 0.0,
+                du_r_dz: 0.0,
+                du_z_dr: 0.0,
+                du_z_dz: 0.0,
+                du_t_dr: 0.0,
+                du_t_dz: 0.0,
+                has_grad: false,
+            }
+        }
+        SolidWallThermal::RadiativeEquilibrium { .. } => AxisymCellSample {
             u_r: neighbour.u_r,
             u_z: neighbour.u_z,
             u_theta: neighbour.u_theta,
@@ -492,6 +605,7 @@ pub fn populate_axisym_workspace<M: StructuredMesh>(
     let n_z_int = dims[z_axis];
     let n_t_int = dims[t_axis];
     ws.ensure_size(n_cells, total[r_axis], total[z_axis], n_r_int, n_z_int);
+    ws.transport_params = Some((gas.gamma, gas.r_gas, *visc, pr));
 
     // Per-axis cell-centre coordinates along one representative interior line.
     for (rr, slot) in ws.coord_r.iter_mut().enumerate().take(total[r_axis]) {
@@ -643,6 +757,39 @@ pub fn axisym_cell_contribution<M: StructuredMesh>(
     }
 
     let sc = ws.sample(c);
+    let uniform_wall_transport = match (solid_thermal, ws.transport_params) {
+        (SolidWallThermal::Isothermal(t_wall), Some((gamma, r_gas, visc, pr))) => {
+            let mu_w = visc.mu(*t_wall);
+            let kappa_w = thermal_conductivity_pr(mu_w, gamma, r_gas, pr);
+            Some((mu_w, kappa_w))
+        }
+        _ => None,
+    };
+    let apply_nbr = |c_nbr: usize| -> AxisymCellSample {
+        let nbr_solid = is_solid(c_nbr);
+        let mut s = axisym_neighbour_thermal_at(
+            &sc,
+            &ws.sample(c_nbr),
+            nbr_solid,
+            c_nbr,
+            solid_thermal,
+        );
+        if nbr_solid {
+            if let Some((mu_w, kappa_w)) = uniform_wall_transport {
+                s.mu = mu_w;
+                s.kappa = kappa_w;
+            } else if let (SolidWallThermal::Field(_), Some((gamma, r_gas, visc, pr))) =
+                (solid_thermal, ws.transport_params)
+            {
+                let t_wall = solid_thermal.wall_temperature(c_nbr).unwrap();
+                let mu_w = visc.mu(t_wall);
+                let kappa_w = thermal_conductivity_pr(mu_w, gamma, r_gas, pr);
+                s.mu = mu_w;
+                s.kappa = kappa_w;
+            }
+        }
+        s
+    };
 
     // Radial neighbours & face fluxes at r_lo_f and r_hi_f.
     let mut r_lo_raw = raw;
@@ -652,8 +799,8 @@ pub fn axisym_cell_contribution<M: StructuredMesh>(
     let c_r_lo = mesh.idx_raw(r_lo_raw[0], r_lo_raw[1], r_lo_raw[2]);
     let c_r_hi = mesh.idx_raw(r_hi_raw[0], r_hi_raw[1], r_hi_raw[2]);
 
-    let s_r_lo = axisym_neighbour_thermal(&sc, &ws.sample(c_r_lo), is_solid(c_r_lo), solid_thermal);
-    let s_r_hi = axisym_neighbour_thermal(&sc, &ws.sample(c_r_hi), is_solid(c_r_hi), solid_thermal);
+    let s_r_lo = apply_nbr(c_r_lo);
+    let s_r_hi = apply_nbr(c_r_hi);
 
     let r_lo_f = ws.face_r[ir];
     let r_hi_f = ws.face_r[ir + 1];
@@ -680,8 +827,8 @@ pub fn axisym_cell_contribution<M: StructuredMesh>(
     let c_z_lo = mesh.idx_raw(z_lo_raw[0], z_lo_raw[1], z_lo_raw[2]);
     let c_z_hi = mesh.idx_raw(z_hi_raw[0], z_hi_raw[1], z_hi_raw[2]);
 
-    let s_z_lo = axisym_neighbour_thermal(&sc, &ws.sample(c_z_lo), is_solid(c_z_lo), solid_thermal);
-    let s_z_hi = axisym_neighbour_thermal(&sc, &ws.sample(c_z_hi), is_solid(c_z_hi), solid_thermal);
+    let s_z_lo = apply_nbr(c_z_lo);
+    let s_z_hi = apply_nbr(c_z_hi);
 
     let z_lo_f = ws.face_z[iz];
     let z_hi_f = ws.face_z[iz + 1];
@@ -893,5 +1040,114 @@ impl<M: StructuredMesh> Plugin for AxisymViscousPlugin<M> {
 
     fn requires(&self) -> Vec<&str> {
         vec!["cfd_state", "eos", "mesh"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cfd_state::PrimVar;
+    use field_core::{FvMesh, UniformMesh, UniformMeshConfig};
+
+    #[test]
+    fn cold_wall_hypersonic_axisym_isothermal_conduction_decoupled_from_ghost_temp() {
+        let gas = IdealGas::air();
+        let visc = Viscosity::Sutherland;
+        let pr = Prandtl::AIR;
+        let t_wall = 294.44_f64;
+        let t_fluid = 2263.4_f64; // T_fluid / T_wall = 7.69 > 2
+        let p0 = 35_231.8_f64;
+        let rho0 = p0 / (gas.r_gas * t_fluid);
+
+        // Axisymmetric ZR_XY mesh: axial z = x in [0, 3], radial r = y in [0, 3], 3x3x1.
+        // Solid wall at r < 1.0 (ir = 0 is solid, ir = 1, 2 are fluid).
+        let mesh = UniformMesh::from_config(&UniformMeshConfig {
+            nx: 3,
+            ny: 3,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [3.0, 3.0, 1.0],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        });
+        let n = mesh.n_cells_total();
+        // Uniform hot fluid everywhere, including solid cells (decoupled inviscid mirror).
+        let u_hot = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t_fluid));
+        let solid: Vec<bool> = (0..n).map(|c| mesh.cell_centroid(c)[1] < 1.0).collect();
+        let mask = SolidMask { solid };
+        let mut state = CfdState {
+            u: vec![u_hot; n],
+            rhs: vec![ConsVar::ZERO; n],
+            u0: vec![ConsVar::ZERO; n],
+        };
+
+        let mut ws = AxisymViscousWorkspace::default();
+        assemble_axisym_viscous_with_workspace(
+            &mesh,
+            &mut state,
+            Some(&mask),
+            &gas,
+            &visc,
+            pr,
+            AxisymAxes::ZR_XY,
+            SolidWallThermal::Isothermal(t_wall),
+            &mut ws,
+        );
+
+        // Cell (iz = 1, ir = 1, it = 0) has r_lo = 1.0 (solid wall), r_hi = 2.0 (fluid),
+        // r_m = 1.5, dr = 1.0. Axial faces have zero temperature gradient.
+        let c_adj = mesh.idx(1, 1, 0);
+        let contrib = axisym_cell_contribution(
+            &mesh,
+            &ws,
+            Some(&mask),
+            AxisymAxes::ZR_XY,
+            SolidWallThermal::Isothermal(t_wall),
+            1,
+            1,
+            0,
+        );
+        let r_lo_f = 1.0_f64;
+        let r_m = 1.5_f64;
+        let dr = 1.0_f64;
+        let k_w = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+        let k_f = thermal_conductivity_pr(visc.mu(t_fluid), gas.gamma, gas.r_gas, pr);
+        let k_face = 0.5 * (k_w + k_f);
+        let q_into_solid = k_face * (t_fluid - t_wall) / (0.5 * dr);
+        // R_{rho E} = (r_hi * 0 - r_lo * (-q_into_solid)) / (r_m * dr) = -r_lo * q_into_solid / (r_m * dr)
+        let expected_rhs_rho_e = -(r_lo_f * q_into_solid) / (r_m * dr);
+        let rel_err = (state.rhs[c_adj].rho_e - expected_rhs_rho_e).abs() / expected_rhs_rho_e.abs();
+        assert!(
+            rel_err < 1e-12,
+            "axisym cold-wall isothermal conduction mismatch: got {}, expected {} (rel_err={rel_err:.3e})",
+            state.rhs[c_adj].rho_e,
+            expected_rhs_rho_e
+        );
+        assert_eq!(contrib.energy.to_bits(), state.rhs[c_adj].rho_e.to_bits());
+        assert_eq!(contrib.conduction.to_bits(), state.rhs[c_adj].rho_e.to_bits());
+        assert_eq!(state.rhs[c_adj].rho, 0.0);
+
+        // Uniform SolidWallThermal::Field must match Isothermal bit-for-bit.
+        let field_thermal = SolidWallThermal::uniform_field(n, t_wall);
+        let contrib_field = axisym_cell_contribution(
+            &mesh,
+            &ws,
+            Some(&mask),
+            AxisymAxes::ZR_XY,
+            &field_thermal,
+            1,
+            1,
+            0,
+        );
+        assert_eq!(contrib_field.energy.to_bits(), contrib.energy.to_bits());
+        assert_eq!(
+            contrib_field.conduction.to_bits(),
+            contrib.conduction.to_bits()
+        );
+        assert!(state.rhs[c_adj].rho_u.abs() < 1e-12);
+        assert!(state.rhs[c_adj].rho_v.abs() < 1e-12);
+        assert!(state.rhs[c_adj].rho_w.abs() < 1e-12);
     }
 }

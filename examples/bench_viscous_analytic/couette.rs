@@ -199,7 +199,7 @@ fn column_probe_system(
             &*mesh,
             &state.u,
             None,
-            &gas,
+            &*gas,
             &visc,
             Prandtl::AIR,
             SolidWallThermal::Adiabatic,

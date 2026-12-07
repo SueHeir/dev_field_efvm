@@ -1,6 +1,88 @@
 # Registry fragment for examples/bench_wieting_cylinder/ -- see tools/registry.py.
+#
+# Every numeric value quoted in examples/VALIDATION.md is read directly from
+# out/summary.json alongside its pre-declared band in sweep.py.
 
 [bench]
 name = "bench_wieting_cylinder"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-wieting-cylinder-heating (Arm A cold isothermal wall: 0/6 PASS, 6/6 FAIL isolating IsothermalGhostCellIbmPlugin 77x ghost-density defect; Arm B adiabatic control: 4/4 PASS); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "wieting_cylinder_m647"
+table = "validations"
+label = '''[bench_wieting_cylinder](bench_wieting_cylinder/README.md)'''
+col2 = '''experimental (Wieting 1987, NASA TM-100484 Run 37/38 tables, M=6.47, T_w=294.44 K) + analytical (Rayleigh-Pitot, 2-D Fay-Riddell, Billig 1967)'''
+col3 = '''full (14 cases: Arm A isothermal and Arm B adiabatic control, both on Mac minis aarch64-macos)'''
+evidence = "json"
+result = '''{verdict} — Arm A (cold isothermal wall, decoupled inviscid ghost reflection + viscous isothermal face conduction): 3 PASS (G2 clean p/p0 RMS {p_rms:.4f} <= {p_rms.band}, G3 p0 {p0:.1f} Pa, vs RP {p0_rp:.4f} within {p0_rp.band}, vs TM {p0_tm:.4f} within {p0_tm.band}, G4 |p80-p40|/p80 {p_inc:.4f} <= {p_inc.band}), 3 FAIL (G1 stop=wall_cap at 13600 steps / ft=14.2 on Elizabeths-Mac-Mini, sym_p_max {sym_p:~.2e} <= {sym_p.band}; G5 q/q0 RMS {q_rms:.4f} vs {q_rms.band}; G6 q0 {q0:.1f} W/m^2, |q80-q40|/q80 {q_inc:.4f} vs {q_inc.band}), improved from 0/6 PASS pre-fix with {clamped} clamped ghosts at R/dx=80 (Blocker 1 resolved; G5/G6 confirm Blocker 2 UniformMesh IBM boundary-layer under-resolution). Arm B (adiabatic control): 4/4 PASS (p0 {adi_p0:.1f} Pa, clean p/p0 RMS {adi_prms:.4f}).'''
+
+[row.verdict]
+kind = "declared"
+text = "**FAIL recorded (Arm A 3/6 PASS; Arm B 4/4 PASS)**"
+reason = """Blocker 1 (77x cold-wall ghost-density defect) is resolved (0 clamped ghosts across all 7 Arm A cases, clean steady convergence on r10/r20/r40 and rusanov_r40, and G2/G3/G4 PASS on r80), but Arm A still records honest FAILs on G5/G6 (Blocker 2: UniformMesh IBM under-resolves delta_stag=0.178 mm at Re_D=1e5) and G1 (iso_ausm_fo_r80 hit 2400 s wall cap at 13,600 steps / ft=14.2 with ptp_p=5.67e-3). No pass bands were relaxed."""
+
+[row.value.p_rms]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.p_norm_rms_clean"
+band_py = "sweep.py:BANDS.G2_p_norm_rms_clean"
+cmp = "le"
+
+[row.value.p0]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.p0_pa"
+gated = false
+
+[row.value.p0_rp]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.p0_rel_err_rp"
+band_py = "sweep.py:BANDS.G3_p0_rel_rp"
+cmp = "le"
+
+[row.value.p0_tm]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.p0_rel_err_tm"
+band_py = "sweep.py:BANDS.G3_p0_rel_tm"
+cmp = "le"
+
+[row.value.sym_p]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.sym_p_max"
+band_py = "sweep.py:BANDS.G1_sym_p_max"
+cmp = "le"
+
+[row.value.p_inc]
+file = "out/summary.json"
+path = "arm_a_isothermal_grid_convergence.p0_inc_40_80"
+band_py = "sweep.py:BANDS.G4_p0_grid_inc"
+cmp = "le"
+
+[row.value.q_rms]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.q_norm_rms"
+band_py = "sweep.py:BANDS.G5_q_norm_rms"
+cmp = "le"
+
+[row.value.q0]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.q0_wm2"
+gated = false
+
+[row.value.q_inc]
+file = "out/summary.json"
+path = "arm_a_isothermal_grid_convergence.q0_inc_40_80"
+band_py = "sweep.py:BANDS.G6_q0_grid_inc"
+cmp = "le"
+
+[row.value.clamped]
+file = "out/summary.json"
+path = "records.iso_ausm_fo_r80.ghost_clamped_count"
+gated = false
+
+[row.value.adi_p0]
+file = "out/summary.json"
+path = "records.adi_ausm_fo_r80.p0_pa"
+gated = false
+
+[row.value.adi_prms]
+file = "out/summary.json"
+path = "records.adi_ausm_fo_r80.p_norm_rms_clean"
+gated = false

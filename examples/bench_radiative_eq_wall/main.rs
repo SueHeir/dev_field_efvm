@@ -501,7 +501,8 @@ fn run_ibm(cfg: &RunConfig, wall_offset_frac: f64) {
     };
 
     // Staircase wall heat flux via cfd_ibm::compute_wall_heat_flux (positive into solid).
-    let (q_tot_ibm, area_ibm) = compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr);
+    let (q_tot_ibm, area_ibm) =
+        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, &st_policy);
     let q_ibm_staircase = q_tot_ibm / area_ibm;
 
     // Solver's own viscous face flux across the fluid<->solid face.
@@ -516,7 +517,7 @@ fn run_ibm(cfg: &RunConfig, wall_offset_frac: f64) {
     let c_s = mesh.idx_raw(ir, ng + j_solid_top, kr);
     let c_f = mesh.idx_raw(ir, ng + j_fluid_bot, kr);
     let h_lo = coord[1][ng + j_fluid_bot] - coord[1][ng + j_solid_top];
-    let lo_eff = viscous_neighbour_thermal(&cells[c_f], &cells[c_s], true, st_policy);
+    let lo_eff = viscous_neighbour_thermal(&cells[c_f], &cells[c_s], true, &st_policy);
     let q_lo = -viscous_face_flux(1, &lo_eff, &cells[c_f], h_lo).heat;
 
     // Surface temperature interpolated to y_wall between solid ghost and first fluid cell.

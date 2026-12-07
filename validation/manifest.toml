@@ -130,9 +130,15 @@
 #                           data with no solver and no Mac:
 #                           `$BENCH_PYTHON examples/bench_shock_position/sweep.py
 #                           --plot --check`.
-# run.sh records the same ten absences from the other side. The count is now
+#   wieting_cylinder_m647 — Wieting (1987, NASA TM-100484) Mach 6.47 cold-wall
+#                           hypersonic cylinder (14 cases, 2 arms; Arm A 2/6 PASS,
+#                           4/6 FAIL with Blocker 1 resolved and Blocker 2 open;
+#                           Arm B 4/4 PASS). Re-gate from committed JSONs:
+#                           `uv run --with matplotlib --with numpy python3
+#                           examples/bench_wieting_cylinder/sweep.py --plot`.
+# run.sh records the same eleven absences from the other side. The count is now
 # CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 11
+#   grep -c '^run_by_run_sh = false' validation/manifest.toml   # -> 12
 # `tools/registry.py check` (which CI runs) re-counts the flag, requires the
 # number on the line above to match, requires run.sh's copy of the same line to
 # state the same number, and requires every flagged id to be named somewhere in
@@ -1338,3 +1344,23 @@ checks = [
 ]
 measured = "PASS, 204/204 gates on the 1/2/4-rank MPI leg (both mpi_uniform on mini-2 aarch64-apple-darwin and mpi_backend + p4est on elizabeth-hpc x86_64-linux) and 64/64 on the serial leg (no MPI feature). Exact arm re-integrated gathered station set: 0 ulp across all 8 scalar/vector integrals at np = 2 and 4 (and bitwise identical between aarch64/mpi_uniform and x86_64/mpi_backend); MPI_Allreduce worst relative diff 5.683e-16 (2.6 ulp, band 1.4211e-14). Non-vacuity: 2 and 6 seam stations at np = 2 and 4 (0 at np = 1); negative control rank-0-local area shortfall 0.5000 and 0.7500 (floor 0.25)."
 weakness = "Nine, in full in examples/bench_surface_loads_ranks/README.md Sec. 6: uniform spacing and x-split family ([2,1,1], [4,1,1]) only under real MPI (y-split, 2-D split, and stations_owned_by_rank for immersed markers are unit-tested in crates/cfd_surface/src/gather.rs, not in the MPI ladder); 8 ranks not run; cfd arm runs 100 steps (early transient, diagnostic only against serial); gather_surface_loads uses O(size) point-to-point send_f64/recv_f64 rather than MPI_Gatherv; SurfaceTotals::n_ranks is advisory rather than type-enforced."
+
+[[validation]]
+id = "wieting_cylinder_m647"
+tier = "experimental + analytical"
+mode = "full"
+example = "bench_wieting_cylinder"
+command = "python3 examples/bench_wieting_cylinder/sweep.py --run && uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot"
+reference = "Allan R. Wieting, 'Experimental Study of Shock Wave Interference Heating on a Cylindrical Leading Edge', NASA TM-100484 (May 1987, NTRS 19870017721), Table 10 (p. 204, Run 37 freestream: M_inf=6.47, P_inf=0.0940 psia=648.11 Pa, T_inf=434.7 R=241.50 K, D=3.0 in=0.0762 m) and Appendix E (pp. 206-208, Run 37 & Run 38 cold-wall corrected Q/Q0[cw] at T_w=530 R=294.44 K, Q0=59 Btu/(ft^2 s)=670.03 kW/m^2, P0=5.5 psia=37.921 kPa), plus calorically perfect air analytical cross-checks: Rayleigh-Pitot P_t2=35231.8 Pa, 2-D Fay-Riddell (Appendix C Eq. C1, C=0.567) q0=486.92 kW/m^2, Billig (1967) Delta/R=0.4316."
+checks = [
+  "G1_steadiness_and_symmetry: iso_ausm_fo_r80 stop_reason == steady AND sym_p_max <= 0.02",
+  "G2_pressure_profile_norm: iso_ausm_fo_r80 p/p0 RMS over 39 clean Run 37 taps <= 0.08",
+  "G3_stagnation_pressure_abs: |p0/P_t2_RP - 1| <= 5% AND |p0/P0_TM - 1| <= 12%",
+  "G4_pressure_grid_convergence: |p80 - p40|/p80 <= 3%",
+  "G5_heatflux_profile_norm: iso_ausm_fo_r80 q/q0 RMS over 31 Run 37 taps <= 0.12",
+  "G6_stagnation_heatflux_abs_and_gci: |q80 - q40|/q80 <= 10% AND |q0/q0_FR - 1| <= 15% AND |q0/Q0_TM - 1| <= 30%",
+]
+run_by_run_sh = false
+run_by_run_sh_reason = "14-case hypersonic Mach 6.47 cylinder sweep (up to 184x400 cells) takes ~30 min across both Macs and records honest FAILs on Arm A heat-flux gates G5/G6 (Blocker 2: UniformMesh IBM thermal boundary-layer under-resolution at Re_D=1e5). Re-gate from committed JSONs: `uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot`."
+measured = "Arm A (cold isothermal wall, fixed IsothermalGhostCellIbmPlugin with decoupled inviscid ghost reflection and viscous isothermal face conduction) re-run 2026-12-07 on Elizabeths-Mac-Mini / Elizabeths-Mac-Mini-2 (aarch64-macos, release): 3 PASS (G2 clean p/p0 RMS 0.0589 <= 0.08, G3 p0 34207.8 Pa, -2.91% vs RP, -9.79% vs TM, G4 |p80-p40|/p80 = 1.97% <= 3%), 3 FAIL (G1 stop=wall_cap at 13600 steps / ft=14.2 on 2400 s cap with ptp_p=5.67e-3 and sym_p_max=3.983e-3; G5 q/q0 RMS 0.1717 > 0.12; G6 q0 157.32 kW/m^2, -67.7% vs FR, -76.5% vs TM, |q80-q40|/q80=47.4%), improved from 0/6 PASS pre-fix with 0 clamped ghosts across all 7 Arm A cases (0/218..0/13836) and clean steady convergence on r10/r20/r40 and rusanov_r40. Arm B (adiabatic control, aarch64-macos): 4 PASS, 0 FAIL of 4."
+weakness = "Calorically perfect air vs 8-ft HTT methane-air combustion products (~7% p0 and ~10-27% q0 offset); UniformMesh IBM cannot resolve delta_stag=0.178 mm at Re_D=1e5 (dx/delta_stag=2.67, Re_cell=487 >> 3 at R/dx=80, Blocker 2); iso_ausm_fo_r80 hit 2400 s wall cap at 13600 steps / ft=14.2 on Elizabeths-Mac-Mini (ptp_p=5.67e-3 vs 5e-3 steady threshold)."

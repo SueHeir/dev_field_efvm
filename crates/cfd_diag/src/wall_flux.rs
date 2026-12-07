@@ -1,7 +1,7 @@
 //! Solver-consistent boundary wall heat-flux and shear-stress diagnostics.
 //!
 //! Every quantity here is evaluated directly through [`cfd_solver`]'s own
-//! [`viscous_cell_states_pr`], [`viscous_face_flux`], [`viscous_neighbour_thermal`],
+//! [`viscous_cell_states_pr`], [`viscous_face_flux`], [`viscous_neighbour_thermal_at`],
 //! and [`axis_centre_coords`] — never a post-hoc finite difference. A caller
 //! reading a boundary heat flux or wall shear stress through this module gets
 //! the exact face flux that [`cfd_solver::assemble_viscous_pr_thermal`] formed
@@ -60,7 +60,7 @@ use std::borrow::Borrow;
 
 use cfd_eos::{thermal_conductivity_cp, Eos, Prandtl, Viscosity};
 use cfd_solver::{
-    axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
+    axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal_at,
     ViscousCellState, ViscousFaceFlux,
 };
 use cfd_state::{ConsVar, SolidMask, SolidWallThermal};
@@ -364,6 +364,7 @@ pub struct WallFluxCache {
     coord: Vec<Vec<f64>>,
     visc: Viscosity,
     pr: Prandtl,
+    cp_ref: f64,
 }
 
 impl WallFluxCache {
@@ -386,6 +387,7 @@ impl WallFluxCache {
             coord,
             visc: *visc,
             pr,
+            cp_ref: eos.cp(300.0),
         }
     }
 
@@ -422,7 +424,7 @@ impl WallFluxCache {
     }
 
     /// Solver viscous flux across a face along `axis` where either side may be
-    /// an immersed-boundary solid cell, applying [`viscous_neighbour_thermal`]
+    /// an immersed-boundary solid cell, applying [`viscous_neighbour_thermal_at`]
     /// identically to [`cfd_solver::assemble_viscous_pr_thermal`].
     ///
     /// Allocation-free.
@@ -443,23 +445,40 @@ impl WallFluxCache {
         let h = self.coord[axis][raw_hi[axis]] - self.coord[axis][raw_lo[axis]];
         let lo_solid = mask.solid[c_lo];
         let hi_solid = mask.solid[c_hi];
+        let solid_thermal = solid_thermal.borrow();
+        let eval_wall_transport = |c_solid: usize| -> Option<(f64, f64)> {
+            let t_wall = solid_thermal.wall_temperature(c_solid)?;
+            let mu_w = self.visc.mu(t_wall);
+            let kappa_w = thermal_conductivity_cp(mu_w, self.cp_ref, self.pr);
+            Some((mu_w, kappa_w))
+        };
         match (lo_solid, hi_solid) {
             (true, false) => {
-                let s_lo = viscous_neighbour_thermal(
+                let mut s_lo = viscous_neighbour_thermal_at(
                     &self.cells[c_hi],
                     &self.cells[c_lo],
                     true,
+                    c_lo,
                     solid_thermal,
                 );
+                if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
+                    s_lo.mu = mu_w;
+                    s_lo.kappa = kappa_w;
+                }
                 viscous_face_flux(axis, &s_lo, &self.cells[c_hi], h)
             }
             (false, true) => {
-                let s_hi = viscous_neighbour_thermal(
+                let mut s_hi = viscous_neighbour_thermal_at(
                     &self.cells[c_lo],
                     &self.cells[c_hi],
                     true,
+                    c_hi,
                     solid_thermal,
                 );
+                if let Some((mu_w, kappa_w)) = eval_wall_transport(c_hi) {
+                    s_hi.mu = mu_w;
+                    s_hi.kappa = kappa_w;
+                }
                 viscous_face_flux(axis, &self.cells[c_lo], &s_hi, h)
             }
             _ => viscous_face_flux(axis, &self.cells[c_lo], &self.cells[c_hi], h),
@@ -507,10 +526,11 @@ impl WallFluxCache {
         let hi_solid = mask.solid[c_hi];
         match (lo_solid, hi_solid) {
             (true, false) => {
-                let mut s_lo = viscous_neighbour_thermal(
+                let mut s_lo = viscous_neighbour_thermal_at(
                     &self.cells[c_hi],
                     &self.cells[c_lo],
                     true,
+                    c_lo,
                     solid_thermal,
                 );
                 if let Some(t_wall) = solid_thermal.wall_temperature(c_lo) {
@@ -527,10 +547,11 @@ impl WallFluxCache {
                 }
             }
             (false, true) => {
-                let mut s_hi = viscous_neighbour_thermal(
+                let mut s_hi = viscous_neighbour_thermal_at(
                     &self.cells[c_lo],
                     &self.cells[c_hi],
                     true,
+                    c_hi,
                     solid_thermal,
                 );
                 if let Some(t_wall) = solid_thermal.wall_temperature(c_hi) {
@@ -654,7 +675,7 @@ impl WallFluxCache {
     /// interior indices `(t0, t1)`.
     ///
     /// When `mask` is `Some`, fluid↔solid faces are evaluated with
-    /// [`viscous_neighbour_thermal`] using `solid_thermal`, and solid cells
+    /// [`viscous_neighbour_thermal_at`] using `solid_thermal`, and solid cells
     /// report zero divergence (matching [`cfd_solver::assemble_viscous_pr_thermal`]).
     pub fn normal_column<M: StructuredMesh>(
         &self,

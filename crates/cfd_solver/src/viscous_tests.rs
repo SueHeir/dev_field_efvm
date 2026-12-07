@@ -705,3 +705,92 @@ fn solid_wall_thermal_field_matches_isothermal_and_conducts_spatially_varying() 
         );
     }
 }
+
+/// Cold-wall hypersonic (`T_fluid / T_wall > 2`) decoupled conduction test:
+/// even when the solid ghost cell holds the density- and temperature-symmetric
+/// inviscid mirror (`rho_g = rho_f, T_g = T_f`) with Sutherland viscosity,
+/// `assemble_viscous_pr_thermal` with `SolidWallThermal::Isothermal(T_wall)`
+/// (and identically `SolidWallThermal::uniform_field`) enforces `T_face = T_wall`
+/// without clamping and produces exact conductive cooling
+/// `q_wall = 0.5 * (k(T_w) + k(T_f)) * (T_f - T_w) / (0.5 * dy)`.
+#[test]
+fn cold_wall_hypersonic_viscous_conduction_decoupled_from_ghost_temp() {
+    use cfd_eos::thermal_conductivity_pr;
+
+    let gas = IdealGas::air();
+    let visc = Viscosity::Sutherland;
+    let pr = Prandtl::AIR;
+    let t_wall = 294.44_f64;
+    let t_fluid = 2263.4_f64; // T_fluid / T_wall = 7.69 > 2
+    let p0 = 35_231.8_f64;
+    let rho0 = p0 / (gas.r_gas * t_fluid);
+
+    let m = mesh(3);
+    let n = m.n_cells_total();
+    // Uniform hot fluid in y >= 1.0, and identical density/temperature in solid
+    // cells y < 1.0 (the decoupled inviscid mirror state).
+    let u_hot = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t_fluid));
+    let mut u = vec![u_hot; n];
+    let mut solid = vec![false; n];
+    for c in 0..n {
+        let x = m.cell_centroid(c);
+        solid[c] = x[1] < 1.0;
+        u[c] = u_hot;
+    }
+    let mask = SolidMask { solid };
+
+    let mut state = CfdState {
+        u: u.clone(),
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state,
+        Some(&mask),
+        &gas,
+        &visc,
+        pr,
+        SolidWallThermal::Isothermal(t_wall),
+    );
+
+    let mut state_field = CfdState {
+        u,
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+    let field_thermal = SolidWallThermal::uniform_field(n, t_wall);
+    assemble_viscous_pr_thermal(
+        &m,
+        &mut state_field,
+        Some(&mask),
+        &gas,
+        &visc,
+        pr,
+        &field_thermal,
+    );
+
+    // At j = 1 (first fluid cell above y = 1.0), top/side faces have T_nbr == T_fluid
+    // (zero conduction), and the bottom wall face cools the cell with
+    // q_into_solid = 0.5*(k(T_w) + k(T_f)) * (T_f - T_w) / (0.5 * dy).
+    let c_adj = m.idx(1, 1, 1);
+    let dy = m.spacing(1, 1);
+    let k_w = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+    let k_f = thermal_conductivity_pr(visc.mu(t_fluid), gas.gamma, gas.r_gas, pr);
+    let k_face = 0.5 * (k_w + k_f);
+    let q_into_solid = k_face * (t_fluid - t_wall) / (0.5 * dy);
+    let expected_rhs_rho_e = -q_into_solid / dy;
+    let rel_err = (state.rhs[c_adj].rho_e - expected_rhs_rho_e).abs() / expected_rhs_rho_e.abs();
+    assert!(
+        rel_err < 1e-12,
+        "cold-wall isothermal conduction mismatch: got {}, expected {} (rel_err={rel_err:.3e})",
+        state.rhs[c_adj].rho_e,
+        expected_rhs_rho_e
+    );
+    assert_eq!(state_field.rhs[c_adj], state.rhs[c_adj]);
+    // Mass and momentum RHS must remain strictly zero for quiescent gas.
+    assert_eq!(state.rhs[c_adj].rho, 0.0);
+    assert!(state.rhs[c_adj].rho_u.abs() < 1e-12);
+    assert!(state.rhs[c_adj].rho_v.abs() < 1e-12);
+    assert!(state.rhs[c_adj].rho_w.abs() < 1e-12);
+}

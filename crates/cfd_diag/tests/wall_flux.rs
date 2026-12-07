@@ -1102,3 +1102,82 @@ fn ibm_face_flux_eos_variable_cp_high_temperature_wall() {
         "EquilibriumAir YLo flux must scale with cp(t_wall)/cp(300.0)"
     );
 }
+
+#[test]
+fn ibm_face_flux_cold_wall_sutherland_matches_assemble_viscous_pr_thermal() {
+    let gas = air_gas();
+    let visc = Viscosity::Sutherland;
+    let pr = Prandtl::AIR;
+    let t_wall = 294.44_f64;
+    let t_fluid = 2263.4_f64; // T_fluid / T_wall = 7.69 > 2
+    let p0 = 35_231.8_f64;
+    let rho0 = p0 / (gas.r_gas * t_fluid);
+
+    let (nx, ny_fluid, n_solid, nz, ng) = (3, 4, 2, 1, 2);
+    let ny = ny_fluid + n_solid;
+    let dy = 0.25;
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx,
+        ny,
+        nz,
+        ng,
+        bounds_lo: [0.0, -(n_solid as f64) * dy, 0.0],
+        bounds_hi: [0.75, (ny_fluid as f64) * dy, 0.25],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    });
+    let n = mesh.n_cells_total();
+    // Density- and temperature-symmetric solid ghost state (T_g = T_fluid).
+    let u_hot = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t_fluid));
+    let solid: Vec<bool> = (0..n).map(|c| mesh.cell_centroid(c)[1] < 0.0).collect();
+    let mask = SolidMask { solid };
+    let mut state = CfdState {
+        u: vec![u_hot; n],
+        rhs: vec![ConsVar::ZERO; n],
+        u0: vec![ConsVar::ZERO; n],
+    };
+
+    let solid_thermal = SolidWallThermal::Isothermal(t_wall);
+    cfd_solver::assemble_viscous_pr_thermal(
+        &mesh,
+        &mut state,
+        Some(&mask),
+        &gas,
+        &visc,
+        pr,
+        &solid_thermal,
+    );
+
+    let cache = WallFluxCache::new(&mesh, &state.u, Some(&mask), &gas, &visc, pr);
+    let ir = 1 + ng;
+    let kr = ng;
+    let raw_solid = [ir, ng + n_solid - 1, kr];
+    let raw_fluid = [ir, ng + n_solid, kr];
+    let f_iso = cache.ibm_face_flux(&mesh, 1, raw_solid, raw_fluid, &mask, &solid_thermal);
+    let field_thermal = SolidWallThermal::uniform_field(n, t_wall);
+    let f_field = cache.ibm_face_flux(&mesh, 1, raw_solid, raw_fluid, &mask, &field_thermal);
+    assert_eq!(f_field.heat.to_bits(), f_iso.heat.to_bits());
+    assert_eq!(f_field.energy.to_bits(), f_iso.energy.to_bits());
+
+    // At the first fluid cell above y = 0, only the bottom wall face conducts heat:
+    // rhs.rho_e = (0 - f_iso.energy) / dy = f_iso.heat / dy (since u = 0 => energy = -heat).
+    let c_fluid = mesh.idx_raw(raw_fluid[0], raw_fluid[1], raw_fluid[2]);
+    let expected_rhs = -f_iso.energy / dy;
+    assert_eq!(
+        expected_rhs.to_bits(),
+        state.rhs[c_fluid].rho_e.to_bits(),
+        "WallFluxCache::ibm_face_flux must match assemble_viscous_pr_thermal bit-for-bit"
+    );
+
+    // Also verify against the analytical Sutherland wall-averaged conductivity.
+    let k_w = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+    let k_f = thermal_conductivity_pr(visc.mu(t_fluid), gas.gamma, gas.r_gas, pr);
+    let q_expected = -0.5 * (k_w + k_f) * (t_fluid - t_wall) / (0.5 * dy);
+    let rel_err = (f_iso.heat - q_expected).abs() / q_expected.abs();
+    assert!(
+        rel_err < 1e-12,
+        "cold-wall Sutherland ibm_face_flux mismatch: got {}, expected {q_expected} (rel_err={rel_err:.3e})",
+        f_iso.heat
+    );
+}

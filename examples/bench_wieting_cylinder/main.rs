@@ -35,9 +35,9 @@ use grass_app::App;
 
 // ── Exact SI constants from NASA TM-100484 (Run 37, Table 10 & Appendix E) ───
 
-const PSI_TO_PA: f64 = 6894.757_293_168;
+const PSI_TO_PA: f64 = 6_894.757_293_168;
 const INCH_TO_M: f64 = 0.0254;
-const BTU_FT2S_TO_WM2: f64 = 11356.526_682_227;
+const BTU_FT2S_TO_WM2: f64 = 11_356.526_682_227;
 
 /// Cylinder diameter D = 3.0 in (TM-100484 Abstract & Ch. 3.3, p. 37).
 const CYL_RADIUS: f64 = 0.5 * 3.0 * INCH_TO_M; // 0.0381 m
@@ -222,6 +222,7 @@ fn sample_fluid_trilinear<M: StructuredMesh>(
 /// temperature [K] at circumferential angle `theta_deg` (0 = stagnation point
 /// `(-R, 0)`, +theta = upper `+y` side, -theta = lower `-y` side, matching
 /// Wieting 1987 Fig. 10 & Appendix E).
+#[allow(clippy::too_many_arguments)]
 fn sample_surface_at_angle(
     mesh: &UniformMesh,
     state: &CfdState,
@@ -338,7 +339,7 @@ fn main() {
     let dx = CYL_RADIUS / r_cells as f64;
     let nx = ((X_HI_R - X_LO_R) * r_cells as f64).round() as usize;
     let ny = (2.0 * Y_HALF_R * r_cells as f64).round() as usize;
-    assert!(ny % 2 == 0, "ny must be even, got {ny}");
+    assert!(ny.is_multiple_of(2), "ny must be even, got {ny}");
 
     let mesh_cfg = UniformMeshConfig {
         nx,
@@ -557,7 +558,13 @@ fn main() {
     }
 
     // Integrated heat transfer: conservative solver faces vs analytic markers
-    let (q_total_wall, area_wall) = compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr);
+    let solid_thermal = if args.wall == "isothermal" {
+        cfd_ibm::SolidWallThermal::Isothermal(T_WALL)
+    } else {
+        cfd_ibm::SolidWallThermal::Adiabatic
+    };
+    let (q_total_wall, area_wall) =
+        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, solid_thermal);
     let (q_total_marker, area_marker) = compute_marker_heat_flux(
         TractionSample {
             mesh: &*mesh,

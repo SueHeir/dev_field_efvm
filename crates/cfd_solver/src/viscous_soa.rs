@@ -16,7 +16,7 @@ use cfd_eos::{Eos, IdealGas, TransportModel};
 use cfd_state::{CfdState, ConsVar, SolidMask, SolidWallThermal};
 use field_core::StructuredMesh;
 
-use crate::{viscous_face_flux, viscous_neighbour_thermal, ViscousCellState};
+use crate::{viscous_face_flux, viscous_neighbour_thermal_at, ViscousCellState};
 
 /// Reusable Structure-of-Arrays (SoA) scratch buffer for [`assemble_viscous_soa`].
 ///
@@ -32,7 +32,7 @@ pub struct ViscousScratch {
     pub vel_v: Vec<f64>,
     /// Velocity z-component `w` [m/s] per cell.
     pub vel_w: Vec<f64>,
-    /// Static temperature `T` [K] per cell.
+    /// Static temperature `T` (K) per cell.
     pub temp: Vec<f64>,
     /// Dynamic viscosity `mu(T)` [Pa·s] per cell.
     pub mu: Vec<f64>,
@@ -268,7 +268,15 @@ pub fn assemble_viscous_soa<M: StructuredMesh>(
     scratch: &mut ViscousScratch,
 ) {
     scratch.populate(mesh, &state.u, mask, gas, transport);
-    accumulate_viscous_from_scratch(mesh, state, mask, solid_thermal.borrow(), scratch);
+    accumulate_viscous_from_scratch(
+        mesh,
+        state,
+        mask,
+        solid_thermal.borrow(),
+        transport,
+        |t| gas.cp(t),
+        scratch,
+    );
 }
 
 /// Allocation-free SoA viscous RHS assembly for an arbitrary [`Eos`] (including
@@ -283,7 +291,15 @@ pub fn assemble_viscous_soa_eos<M: StructuredMesh>(
     scratch: &mut ViscousScratch,
 ) {
     scratch.populate_eos(mesh, &state.u, mask, eos, transport);
-    accumulate_viscous_from_scratch(mesh, state, mask, solid_thermal.borrow(), scratch);
+    accumulate_viscous_from_scratch(
+        mesh,
+        state,
+        mask,
+        solid_thermal.borrow(),
+        transport,
+        |t| eos.cp(t),
+        scratch,
+    );
 }
 
 fn accumulate_viscous_from_scratch<M: StructuredMesh>(
@@ -291,12 +307,30 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
     state: &mut CfdState,
     mask: Option<&SolidMask>,
     solid_thermal: &SolidWallThermal,
+    transport: TransportModel,
+    eval_cp: impl Fn(f64) -> f64,
     scratch: &ViscousScratch,
 ) {
-
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
     let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
+    let uniform_wall_transport = match solid_thermal {
+        SolidWallThermal::Isothermal(t_wall) => Some(transport.eval(*t_wall, eval_cp(*t_wall))),
+        SolidWallThermal::Adiabatic
+        | SolidWallThermal::MovingAdiabatic
+        | SolidWallThermal::RadiativeEquilibrium { .. }
+        | SolidWallThermal::Field(_) => None,
+    };
+    let eval_wall_transport = |c_solid: usize| -> Option<(f64, f64)> {
+        if let Some(pair) = uniform_wall_transport {
+            return Some(pair);
+        }
+        if let SolidWallThermal::Field(_) = solid_thermal {
+            let t_wall = solid_thermal.wall_temperature(c_solid).unwrap();
+            return Some(transport.eval(t_wall, eval_cp(t_wall)));
+        }
+        None
+    };
 
     for k in 0..nk {
         for j in 0..nj {
@@ -319,8 +353,24 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
                     let raw_lo = scratch.cell_state(c_lo);
                     let raw_hi = scratch.cell_state(c_hi);
-                    let s_lo = viscous_neighbour_thermal(&sc, &raw_lo, is_solid(c_lo), solid_thermal);
-                    let s_hi = viscous_neighbour_thermal(&sc, &raw_hi, is_solid(c_hi), solid_thermal);
+                    let lo_solid = is_solid(c_lo);
+                    let hi_solid = is_solid(c_hi);
+                    let mut s_lo =
+                        viscous_neighbour_thermal_at(&sc, &raw_lo, lo_solid, c_lo, solid_thermal);
+                    let mut s_hi =
+                        viscous_neighbour_thermal_at(&sc, &raw_hi, hi_solid, c_hi, solid_thermal);
+                    if lo_solid {
+                        if let Some((mu_w, kappa_w)) = eval_wall_transport(c_lo) {
+                            s_lo.mu = mu_w;
+                            s_lo.kappa = kappa_w;
+                        }
+                    }
+                    if hi_solid {
+                        if let Some((mu_w, kappa_w)) = eval_wall_transport(c_hi) {
+                            s_hi.mu = mu_w;
+                            s_hi.kappa = kappa_w;
+                        }
+                    }
 
                     let r = raw[axis];
                     let h_lo = scratch.coord[axis][r] - scratch.coord[axis][r - 1];
