@@ -10,6 +10,9 @@
 //!   implemented out of the box for [`Cylinder`], [`Sphere`], and [`SphereBody`].
 //! - [`sample_fluid_trilinear`]: solid-excluding, finite-checked trilinear
 //!   interpolation of primitive fluid state at any point in the mesh.
+//! - [`sample_cylinder_surface_at_angle`]: allocation-free, single-angle
+//!   surface pressure, temperature, conductive heat-flux, and shear-stress
+//!   probe on an axis-aligned [`Cylinder`].
 //! - [`extract_surface_profile`] / [`extract_azimuthal_profile`]: wall-normal
 //!   surface pressure, temperature, conductive heat-flux, and viscous
 //!   shear-stress profile extractors along arbitrary surface point lists or
@@ -579,6 +582,52 @@ pub fn sample_surface_point<M: StructuredMesh>(
     })
 }
 
+/// Sample surface pressure, temperature, conductive heat flux into the solid,
+/// and tangential wall shear stress at a single circumferential angle
+/// `theta_rad` on an axis-aligned [`Cylinder`] at spanwise coordinate `z`.
+///
+/// The angle convention matches [`AzimuthalPlane::stagnation_xy`] (and
+/// Wieting 1987 Fig. 10 / Appendix E): `theta_rad = 0` is the upstream
+/// stagnation point `(center_xy[0] - radius, center_xy[1], z)` with outward
+/// normal `(-1, 0, 0)`, `+theta_rad` rotates toward `+y`, and `-theta_rad`
+/// rotates toward `-y`:
+///
+/// - `normal = [-cos(theta_rad), sin(theta_rad), 0.0]`
+/// - `position = [center_xy[0] + radius * normal[0], center_xy[1] + radius * normal[1], z]`
+/// - `arc_length = radius * theta_rad` (signed arc length from stagnation)
+///
+/// Allocation-free and atomic-free: evaluates the analytic cylinder surface
+/// point and outward normal directly without ray-marching or heap allocation,
+/// making it suitable for in-loop steadiness monitoring as well as angular
+/// profile sweeps.
+///
+/// Returns `None` if `cylinder.radius` is non-positive/non-finite, `z` or
+/// `theta_rad` is non-finite, or [`sample_surface_point`] cannot sample the
+/// fluid probe point.
+pub fn sample_cylinder_surface_at_angle<M: StructuredMesh>(
+    ctx: &SurfaceSamplerContext<'_, M>,
+    cylinder: &Cylinder,
+    z: f64,
+    theta_rad: f64,
+    t_wall: f64,
+) -> Option<SurfaceSample> {
+    if !(cylinder.radius > 0.0 && cylinder.radius.is_finite())
+        || !z.is_finite()
+        || !theta_rad.is_finite()
+    {
+        return None;
+    }
+    let (sin_th, cos_th) = theta_rad.sin_cos();
+    let normal = [-cos_th, sin_th, 0.0];
+    let position = [
+        cylinder.center_xy[0] + cylinder.radius * normal[0],
+        cylinder.center_xy[1] + cylinder.radius * normal[1],
+        z,
+    ];
+    let arc_length = cylinder.radius * theta_rad;
+    sample_surface_point(ctx, position, normal, t_wall, theta_rad, arc_length)
+}
+
 /// Extract a surface profile along an ordered list of points near or on `body`
 /// with a uniform wall temperature `t_wall` (K).
 ///
@@ -823,12 +872,12 @@ mod tests {
         let t_fn = |x: Vec3| 300.0 + 40.0 * x[0] + 25.0 * x[1] - 15.0 * x[2];
         let u_fn = |x: Vec3| 10.0 + 4.0 * x[0] - 2.0 * x[1] + 1.0 * x[2];
 
-        for c in 0..mesh.n_cells_total() {
+        for (c, cell_u) in state.u.iter_mut().enumerate().take(mesh.n_cells_total()) {
             let cc = mesh.cell_centroid(c);
             let p = p_fn(cc);
             let t = t_fn(cc);
             let rho = p / (gas.r_gas * t);
-            state.u[c] = gas.prim_to_cons(&PrimVar::new(rho, u_fn(cc), -0.5 * u_fn(cc), 2.0, p, t));
+            *cell_u = gas.prim_to_cons(&PrimVar::new(rho, u_fn(cc), -0.5 * u_fn(cc), 2.0, p, t));
         }
 
         // Sample an interior off-center point: trilinear interpolation must be exact for affine fields.
@@ -1089,5 +1138,101 @@ mod tests {
             let expected_q = k_exact * (s.temperature - expected_tw) / ctx.sample_offset;
             assert!((s.heat_flux - expected_q).abs() < 1e-10);
         }
+    }
+
+    #[test]
+    fn cylinder_single_angle_probe_matches_azimuthal_profile_and_rejects_invalid() {
+        let gas = IdealGas::air();
+        let mu = 1.8e-5;
+        let visc = Viscosity::Constant(mu);
+        let pr = Prandtl(0.72);
+        let k_exact = thermal_conductivity_pr(mu, gas.gamma, gas.r_gas, pr);
+
+        let cyl = Cylinder { center_xy: [0.05, -0.04], radius: 0.20 };
+        let t_wall = 294.44;
+        let p_base = 35_000.0;
+        let dp_stag = 15_000.0;
+        let q_stag = 400.0;
+
+        let cfg = UniformMeshConfig {
+            nx: 80,
+            ny: 80,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [-0.55, -0.64, -0.05],
+            bounds_hi: [0.65, 0.56, 0.05],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let (mesh, mut state, mut mask) = build_mesh_and_fields(cfg);
+        let dx = mesh.spacing(0, 0);
+
+        for c in 0..mesh.n_cells_total() {
+            let cc = mesh.cell_centroid(c);
+            let phi = cyl.signed_distance(cc);
+            if phi < 0.0 {
+                mask.solid[c] = true;
+                state.u[c] = gas.prim_to_cons(&PrimVar::new(10.0, 0.0, 0.0, 0.0, 1e7, 9000.0));
+            } else {
+                let rx = cc[0] - cyl.center_xy[0];
+                let ry = cc[1] - cyl.center_xy[1];
+                let r = (rx * rx + ry * ry).sqrt();
+                let cos_th = -rx / r;
+                let p = p_base + dp_stag * cos_th.max(0.0);
+                let q_local = q_stag * (0.5 + 0.5 * cos_th);
+                let t = t_wall + (q_local / k_exact) * phi;
+                let rho = p / (gas.r_gas * t);
+                state.u[c] = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p, t));
+            }
+        }
+
+        let ctx = SurfaceSamplerContext {
+            mesh: &mesh,
+            state: &state,
+            mask: &mask,
+            gas: &gas,
+            visc,
+            pr,
+            sample_offset: 1.5 * dx,
+        };
+
+        let plane = AzimuthalPlane::stagnation_xy([cyl.center_xy[0], cyl.center_xy[1], 0.0]);
+        let angles_deg = [-90.0_f64, -45.0, -15.0, 0.0, 15.0, 45.0, 90.0];
+        let angles_rad: Vec<f64> = angles_deg.iter().map(|d| d.to_radians()).collect();
+        let profile = extract_azimuthal_profile(&ctx, &cyl, &plane, &angles_rad, 1.0, t_wall);
+        assert_eq!(profile.len(), angles_rad.len());
+
+        for (s_ray, &th) in profile.samples.iter().zip(&angles_rad) {
+            let s_direct = sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, th, t_wall)
+                .expect("direct cylinder angle sample");
+            assert!((s_direct.pressure - s_ray.pressure).abs() / s_ray.pressure < 1e-10);
+            assert!((s_direct.heat_flux - s_ray.heat_flux).abs() / s_ray.heat_flux.abs().max(1.0) < 1e-10);
+            assert!((s_direct.temperature - s_ray.temperature).abs() / s_ray.temperature < 1e-10);
+            assert!((s_direct.angle_rad - th).abs() < 1e-15);
+            assert!((s_direct.arc_length - cyl.radius * th).abs() < 1e-15);
+            for d in 0..3 {
+                assert!((s_direct.position[d] - s_ray.position[d]).abs() < 1e-11);
+                assert!((s_direct.normal[d] - s_ray.normal[d]).abs() < 1e-11);
+            }
+        }
+
+        // Symmetry check at +/-45 deg for symmetric analytical field.
+        let s_pos = sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, 45.0_f64.to_radians(), t_wall)
+            .unwrap();
+        let s_neg = sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, -45.0_f64.to_radians(), t_wall)
+            .unwrap();
+        assert!((s_pos.pressure - s_neg.pressure).abs() / s_pos.pressure < 1e-12);
+        assert!((s_pos.heat_flux - s_neg.heat_flux).abs() / s_pos.heat_flux < 1e-12);
+
+        // Invalid inputs return None.
+        let bad_cyl = Cylinder { center_xy: [0.0, 0.0], radius: 0.0 };
+        assert!(sample_cylinder_surface_at_angle(&ctx, &bad_cyl, 0.0, 0.0, t_wall).is_none());
+        let nan_cyl = Cylinder { center_xy: [0.0, 0.0], radius: f64::NAN };
+        assert!(sample_cylinder_surface_at_angle(&ctx, &nan_cyl, 0.0, 0.0, t_wall).is_none());
+        assert!(sample_cylinder_surface_at_angle(&ctx, &cyl, f64::NAN, 0.0, t_wall).is_none());
+        assert!(sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, f64::INFINITY, t_wall).is_none());
+        assert!(sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, 0.0, -10.0).is_none());
+        assert!(sample_cylinder_surface_at_angle(&ctx, &cyl, 10.0, 0.0, t_wall).is_none());
     }
 }
