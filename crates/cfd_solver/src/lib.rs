@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use cfd_riemann::{FluxScheme, RiemannFlux};
-use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
+use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
 use field_core::{
     halo_exchange_forward_all, CartesianMesh, FieldRegistry, FvMesh, MeshScheduleSet,
     StructuredMesh, Vec3,
@@ -631,26 +631,53 @@ pub fn viscous_face_flux(
     ViscousFaceFlux { stress, heat, energy }
 }
 
-/// The state a *solid* neighbour contributes to `asker`'s face: no-slip `u = 0`
-/// and adiabatic `T = T_asker` (so the face carries no conductive flux), with no
-/// centred gradient of its own. Any other neighbour contributes itself.
+/// The state a *solid* neighbour contributes to `asker`'s face under the
+/// default adiabatic IBM wall: no-slip `u = 0` and adiabatic `T = T_asker` (so
+/// the face carries no conductive flux), with no centred gradient of its own.
+/// Any other neighbour contributes itself.
 #[inline]
 pub fn viscous_neighbour(
     asker: &ViscousCellState,
     neighbour: &ViscousCellState,
     neighbour_is_solid: bool,
 ) -> ViscousCellState {
-    if neighbour_is_solid {
-        ViscousCellState {
+    viscous_neighbour_thermal(asker, neighbour, neighbour_is_solid, SolidWallThermal::Adiabatic)
+}
+
+/// Like [`viscous_neighbour`], parameterized by [`SolidWallThermal`].
+///
+/// - [`SolidWallThermal::Adiabatic`]: identical to [`viscous_neighbour`]
+///   (`vel = 0`, `t = asker.t`, zero conductive flux).
+/// - [`SolidWallThermal::Isothermal`]: reads the mirrored ghost state
+///   (`neighbour.vel`, `neighbour.t`, `neighbour.mu`, `neighbour.kappa`) that
+///   `cfd_ibm` wrote into the solid ghost cell, with `has_grad = false`.
+#[inline]
+pub fn viscous_neighbour_thermal(
+    asker: &ViscousCellState,
+    neighbour: &ViscousCellState,
+    neighbour_is_solid: bool,
+    solid_thermal: SolidWallThermal,
+) -> ViscousCellState {
+    if !neighbour_is_solid {
+        return *neighbour;
+    }
+    match solid_thermal {
+        SolidWallThermal::Adiabatic => ViscousCellState {
             vel: [0.0; 3],
             t: asker.t,
             mu: asker.mu,
             kappa: asker.kappa,
             grad: [[0.0; 3]; 3],
             has_grad: false,
-        }
-    } else {
-        *neighbour
+        },
+        SolidWallThermal::Isothermal(_) => ViscousCellState {
+            vel: neighbour.vel,
+            t: neighbour.t,
+            mu: neighbour.mu,
+            kappa: neighbour.kappa,
+            grad: [[0.0; 3]; 3],
+            has_grad: false,
+        },
     }
 }
 
@@ -708,6 +735,28 @@ pub fn assemble_viscous_pr<M: StructuredMesh>(
     visc: &Viscosity,
     pr: Prandtl,
 ) {
+    assemble_viscous_pr_thermal(
+        mesh,
+        state,
+        mask,
+        gas,
+        visc,
+        pr,
+        SolidWallThermal::Adiabatic,
+    );
+}
+
+/// [`assemble_viscous_pr`] with an explicit [`SolidWallThermal`] policy for
+/// immersed-boundary fluid↔solid faces.
+pub fn assemble_viscous_pr_thermal<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    gas: &IdealGas,
+    visc: &Viscosity,
+    pr: Prandtl,
+    solid_thermal: SolidWallThermal,
+) {
     let cells = viscous_cell_states_pr(mesh, &state.u, mask, gas, visc, pr);
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
@@ -736,8 +785,18 @@ pub fn assemble_viscous_pr<M: StructuredMesh>(
                     hi_raw[axis] += 1;
                     let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
                     let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
-                    let s_lo = viscous_neighbour(&sc, &cells[c_lo], is_solid(c_lo));
-                    let s_hi = viscous_neighbour(&sc, &cells[c_hi], is_solid(c_hi));
+                    let s_lo = viscous_neighbour_thermal(
+                        &sc,
+                        &cells[c_lo],
+                        is_solid(c_lo),
+                        solid_thermal,
+                    );
+                    let s_hi = viscous_neighbour_thermal(
+                        &sc,
+                        &cells[c_hi],
+                        is_solid(c_hi),
+                        solid_thermal,
+                    );
 
                     let r = raw[axis];
                     let h_lo = coord[axis][r] - coord[axis][r - 1];
@@ -881,13 +940,15 @@ pub fn viscous_system<M: StructuredMesh>(
     gas: Res<IdealGas>,
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
+    solid_thermal: Option<Res<SolidWallThermal>>,
 ) {
     let gas = *gas;
     let visc = *visc;
     let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let st = solid_thermal.as_deref().copied().unwrap_or(SolidWallThermal::Adiabatic);
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    assemble_viscous_pr(&*mesh, &mut state, mask.as_deref(), &gas, &visc, pr);
+    assemble_viscous_pr_thermal(&*mesh, &mut state, mask.as_deref(), &gas, &visc, pr, st);
 }
 
 /// The **one** inviscid signal-speed estimate used by *both* CFL paths.

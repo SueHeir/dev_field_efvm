@@ -134,6 +134,78 @@ impl BoundaryCondition for NoSlipWall {
     }
 }
 
+/// Viscous no-slip isothermal wall with prescribed wall temperature `t_wall` [K]
+/// and optional tangential wall velocity `wall_velocity` [m/s] (default zero).
+///
+/// The ghost cell is set by linear reflection across the wall face so the face
+/// midpoint satisfies `u_face = wall_velocity`, `T_face = t_wall`, and zero
+/// normal pressure gradient (`p_ghost = p_interior`):
+///
+/// ```text
+///   u_ghost   = 2 * wall_velocity - u_interior
+///   T_ghost   = max(2 * t_wall - T_interior, 0.1 * t_wall)
+///   p_ghost   = p_interior
+///   rho_ghost = rho_interior * (T_interior / T_ghost)
+/// ```
+///
+/// Computing `rho_ghost = rho_interior * T_interior / T_ghost` preserves
+/// `p_ghost = p_interior` and recovers `T_ghost` exactly through any ideal-gas
+/// `Eos` without hardcoding `R`. The `0.1 * t_wall` floor prevents non-positive
+/// ghost temperature during strong initial transients when `T_interior > 2 t_wall`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IsothermalWall {
+    /// Prescribed wall temperature [K] (strictly positive).
+    pub t_wall: f64,
+    /// Prescribed wall velocity `[u, v, w]` [m/s] (`[0.0; 3]` for a stationary wall).
+    pub wall_velocity: [f64; 3],
+}
+
+impl IsothermalWall {
+    /// Stationary no-slip isothermal wall at `t_wall` [K].
+    pub fn stationary(t_wall: f64) -> Self {
+        assert!(
+            t_wall > 0.0 && t_wall.is_finite(),
+            "IsothermalWall temperature must be positive and finite, got {t_wall}"
+        );
+        Self {
+            t_wall,
+            wall_velocity: [0.0; 3],
+        }
+    }
+
+    /// Moving no-slip isothermal wall at `t_wall` [K] and `wall_velocity` [m/s].
+    pub fn moving(t_wall: f64, wall_velocity: [f64; 3]) -> Self {
+        assert!(
+            t_wall > 0.0 && t_wall.is_finite(),
+            "IsothermalWall temperature must be positive and finite, got {t_wall}"
+        );
+        Self {
+            t_wall,
+            wall_velocity,
+        }
+    }
+}
+
+impl BoundaryCondition for IsothermalWall {
+    fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        let prim = eos.cons_to_prim(interior);
+        let t_ghost = (2.0 * self.t_wall - prim.t).max(0.1 * self.t_wall);
+        let rho_ghost = prim.rho * (prim.t / t_ghost);
+        let mirrored = PrimVar::new(
+            rho_ghost,
+            2.0 * self.wall_velocity[0] - prim.u,
+            2.0 * self.wall_velocity[1] - prim.v,
+            2.0 * self.wall_velocity[2] - prim.w,
+            prim.p,
+            t_ghost,
+        );
+        eos.prim_to_cons(&mirrored)
+    }
+    fn name(&self) -> &'static str {
+        "IsothermalWall"
+    }
+}
+
 /// Symmetry plane: identical to [`SlipWall`] for the Euler equations.
 pub struct Symmetry;
 impl BoundaryCondition for Symmetry {
@@ -682,7 +754,7 @@ mod tests {
     /// periodic neighbour, so accepting it would evolve a different problem.
     #[test]
     fn a_periodic_axis_the_halo_plan_does_not_wrap_is_rejected_on_a_decomposed_mesh() {
-        use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+        use field_core::{HaloPeriodicity, UniformMesh};
 
         // Split on x and wrap x; ask for periodic *y*, which nothing wraps.
         let mesh = UniformMesh::try_from_config_decomposed_periodic(
@@ -733,5 +805,71 @@ mod tests {
         use field_core::UniformMesh;
         let mesh = UniformMesh::from_config_decomposed(&cfg_8x8x8(), [2, 2, 2], [1, 0, 1]);
         validate_periodic_mesh(&mesh, &BoundaryRegistry::default()).expect("no periodic side");
+    }
+
+    #[test]
+    fn isothermal_wall_stationary_reflects_temperature_and_velocity() {
+        let eos = IdealGas::air();
+        let t_int = 320.0;
+        let p_int = 101325.0;
+        let rho_int = p_int / (eos.r_gas * t_int);
+        let interior = eos.prim_to_cons(&PrimVar::new(rho_int, 15.0, -4.0, 2.0, p_int, t_int));
+        let bc = IsothermalWall::stationary(300.0);
+        let g = bc.ghost(&interior, BoundarySide::YLo, &eos);
+        let gp = eos.cons_to_prim(&g);
+        // Face midpoint temperature equals T_wall; midpoint velocity equals 0; dp/dn = 0.
+        assert!((0.5 * (t_int + gp.t) - 300.0).abs() < 1e-12);
+        assert!((0.5 * (15.0 + gp.u)).abs() < 1e-12);
+        assert!((0.5 * (-4.0 + gp.v)).abs() < 1e-12);
+        assert!((0.5 * (2.0 + gp.w)).abs() < 1e-12);
+        assert!((gp.p - p_int).abs() < 1e-9);
+        assert_eq!(bc.name(), "IsothermalWall");
+    }
+
+    #[test]
+    fn isothermal_wall_moving_sets_wall_velocity_and_temperature() {
+        let eos = IdealGas::air();
+        let t_int = 310.0;
+        let p_int = 101325.0;
+        let rho_int = p_int / (eos.r_gas * t_int);
+        let interior = eos.prim_to_cons(&PrimVar::new(rho_int, 40.0, 1.0, 0.0, p_int, t_int));
+        let bc = IsothermalWall::moving(350.0, [100.0, 0.0, 0.0]);
+        let g = bc.ghost(&interior, BoundarySide::YHi, &eos);
+        let gp = eos.cons_to_prim(&g);
+        assert!((0.5 * (t_int + gp.t) - 350.0).abs() < 1e-12);
+        assert!((0.5 * (40.0 + gp.u) - 100.0).abs() < 1e-12);
+        assert!((0.5 * (1.0 + gp.v)).abs() < 1e-12);
+        assert!((gp.p - p_int).abs() < 1e-9);
+    }
+
+    #[test]
+    fn isothermal_wall_matches_noslip_when_t_equals_t_wall() {
+        let eos = IdealGas::air();
+        let t = 300.0;
+        let p = 101325.0;
+        let rho = p / (eos.r_gas * t);
+        let interior = eos.prim_to_cons(&PrimVar::new(rho, 12.0, -3.0, 5.0, p, t));
+        let g_iso = IsothermalWall::stationary(t).ghost(&interior, BoundarySide::YLo, &eos);
+        let g_adi = NoSlipWall.ghost(&interior, BoundarySide::YLo, &eos);
+        assert!((g_iso.rho - g_adi.rho).abs() < 1e-12);
+        assert!((g_iso.rho_u - g_adi.rho_u).abs() < 1e-12);
+        assert!((g_iso.rho_v - g_adi.rho_v).abs() < 1e-12);
+        assert!((g_iso.rho_w - g_adi.rho_w).abs() < 1e-12);
+        assert!((g_iso.rho_e - g_adi.rho_e).abs() < 1e-9);
+    }
+
+    #[test]
+    fn isothermal_wall_clamps_ghost_temperature_positive_for_hot_interior() {
+        let eos = IdealGas::air();
+        let t_int = 1000.0; // > 2 * t_wall
+        let p_int = 101325.0;
+        let rho_int = p_int / (eos.r_gas * t_int);
+        let interior = eos.prim_to_cons(&PrimVar::new(rho_int, 10.0, 0.0, 0.0, p_int, t_int));
+        let bc = IsothermalWall::stationary(300.0);
+        let g = bc.ghost(&interior, BoundarySide::YLo, &eos);
+        let gp = eos.cons_to_prim(&g);
+        assert!((gp.t - 30.0).abs() < 1e-12); // 0.1 * 300 K floor
+        assert!(gp.rho > 0.0 && gp.rho.is_finite());
+        assert!((gp.p - p_int).abs() < 1e-8);
     }
 }
