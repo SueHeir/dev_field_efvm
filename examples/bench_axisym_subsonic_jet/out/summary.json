@@ -1,0 +1,128 @@
+{
+  "benchmark": "bench_axisym_subsonic_jet",
+  "reference": {
+    "wind_sstv_uc_15d": 0.45298106512512326,
+    "wind_sstv_uc_20d": 0.3246255967706717,
+    "expt_piv_uc_15d": 0.5178999901,
+    "expt_piv_uc_20d": 0.383100003
+  },
+  "n_pass": 12,
+  "n_fail": 2,
+  "n_withheld": 0,
+  "overall": "FAIL",
+  "bands": {
+    "wind_uc15_abs_err": 0.08,
+    "wind_uc20_abs_err": 0.08,
+    "base_spreading_rate_min": 0.095,
+    "base_spreading_rate_max": 0.145,
+    "pope_max_chi_min": 0.01,
+    "pope_min_beta2_ratio_max": 0.9,
+    "pope_uc20_min": 0.34,
+    "pope_uc20_max": 0.5,
+    "grid_conv_l2_l3_max": 0.03,
+    "self_sim_l2_max": 0.05,
+    "radial_wind_l2_max": 0.08,
+    "max_mut_ratio_cap": 100000.0,
+    "last_duc_cap": 0.005
+  },
+  "gates": [
+    {
+      "id": "base_L3_wind_uc15",
+      "description": "Baseline SST-Vm L3 u_c(15D)/U_j vs NASA TMR WIND SST-Vm",
+      "status": "PASS",
+      "value": 0.007363934874876743,
+      "band": "<= 0.08"
+    },
+    {
+      "id": "base_L3_wind_uc20",
+      "description": "Baseline SST-Vm L3 u_c(20D)/U_j vs NASA TMR WIND SST-Vm",
+      "status": "PASS",
+      "value": 0.00310240322932831,
+      "band": "<= 0.08"
+    },
+    {
+      "id": "base_L3_overspread",
+      "description": "Baseline SST-Vm L3 exhibits classic round-jet over-spreading",
+      "status": "PASS",
+      "value": 0.111887,
+      "band": "[0.095, 0.145] & uc20 < 0.3831"
+    },
+    {
+      "id": "pope_L3_chi_active",
+      "description": "Cylindrical hoop-strain Pope chi > 0 in r-z shear layer",
+      "status": "PASS",
+      "value": 1.052972,
+      "band": "> 0.01 & min_beta2_ratio < 0.9"
+    },
+    {
+      "id": "pope_L3_uc20_band",
+      "description": "Pope (1978) L3 u_c(20D)/U_j within physical round-jet band",
+      "status": "PASS",
+      "value": 0.414592,
+      "band": "[0.34, 0.5] (expt=0.3831)"
+    },
+    {
+      "id": "base_L3_self_similar",
+      "description": "Baseline SST-Vm L3 radial self-similarity L2 (x/D=15 vs 20)",
+      "status": "FAIL",
+      "value": 0.06322153827618927,
+      "band": "<= 0.05"
+    },
+    {
+      "id": "pope_L3_self_similar",
+      "description": "Pope SST-Vm L3 radial self-similarity L2 (x/D=15 vs 20)",
+      "status": "PASS",
+      "value": 0.03145362639968165,
+      "band": "<= 0.05"
+    },
+    {
+      "id": "base_L3_radial_vs_wind",
+      "description": "Baseline SST-Vm L3 normalized radial profile L2 vs NASA TMR WIND (x/D=15)",
+      "status": "PASS",
+      "value": 0.0019268865606490136,
+      "band": "<= 0.08"
+    },
+    {
+      "id": "pope_reduces_spreading_L1",
+      "description": "L1: Pope (1978) reduces spreading rate S and raises u_c(15D,20D)",
+      "status": "PASS",
+      "value": 0.08786,
+      "band": "S_pope < S_base & uc_pope > uc_base"
+    },
+    {
+      "id": "pope_reduces_spreading_L2",
+      "description": "L2: Pope (1978) reduces spreading rate S and raises u_c(15D,20D)",
+      "status": "PASS",
+      "value": 0.091607,
+      "band": "S_pope < S_base & uc_pope > uc_base"
+    },
+    {
+      "id": "pope_reduces_spreading_L3",
+      "description": "L3: Pope (1978) reduces spreading rate S and raises u_c(15D,20D)",
+      "status": "PASS",
+      "value": 0.086864,
+      "band": "S_pope < S_base & uc_pope > uc_base"
+    },
+    {
+      "id": "grid_conv_base_L2_L3",
+      "description": "base grid convergence L2 -> L3 max |Delta u_c(15D,20D)|",
+      "status": "PASS",
+      "value": 0.004601999999999995,
+      "band": "<= 0.03"
+    },
+    {
+      "id": "grid_conv_pope_L2_L3",
+      "description": "pope grid convergence L2 -> L3 max |Delta u_c(15D,20D)|",
+      "status": "PASS",
+      "value": 0.010159000000000029,
+      "band": "<= 0.03"
+    },
+    {
+      "id": "boundedness_and_convergence",
+      "description": "All r-z runs finite, bounded mu_t/mu, and converged centerline",
+      "status": "FAIL",
+      "value": 0.09500179,
+      "band": "last_duc < 0.005 & mu_t/mu < 1e+05"
+    }
+  ]
+}
