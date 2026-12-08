@@ -887,20 +887,27 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                         let f_adv_k = mdot * k_up;
                         let f_adv_w = mdot * w_up;
 
-                        // 2. Diffusion: 2nd-order central flux Gamma * (phi_hi - phi_lo) / h.
+                        // 2. Diffusion: 2nd-order central flux Gamma * (phi_nb - phi_c) / h.
+                        //    Split into non-negative neighbor inflow (explicit RHS) and
+                        //    point-implicit diagonal sink (d_rate), matching the wall-face
+                        //    Dirichlet split, so sharp mu_t jumps across free-shear or
+                        //    porous interfaces cannot drive q_fe < 0 while preserving the
+                        //    exact discrete residual (rhs - d_rate * q).
                         let gk_lo = mu_arr[c_lo] + sig_k_arr[c_lo] * mut_arr[c_lo];
                         let gk_hi = mu_arr[c_hi] + sig_k_arr[c_hi] * mut_arr[c_hi];
                         let gw_lo = mu_arr[c_lo] + sig_w_arr[c_lo] * mut_arr[c_lo];
                         let gw_hi = mu_arr[c_hi] + sig_w_arr[c_hi] * mut_arr[c_hi];
                         let gamma_k = 0.5 * (gk_lo + gk_hi);
                         let gamma_w = 0.5 * (gw_lo + gw_hi);
-                        let f_diff_k = gamma_k * (k_arr[c_hi] - k_arr[c_lo]) / h_face;
-                        let f_diff_w = gamma_w * (w_arr[c_hi] - w_arr[c_lo]) / h_face;
+                        let diff_k = gamma_k * inv_w / h_face;
+                        let diff_w = gamma_w * inv_w / h_face;
 
                         // RHS += (F_diff_hi - F_diff_lo - (F_adv_hi - F_adv_lo)) / dx
                         // sign = +1 for hi face, -1 for lo face.
-                        sst.rhs[c].rho_k += sign * (f_diff_k - f_adv_k) * inv_w;
-                        sst.rhs[c].rho_omega += sign * (f_diff_w - f_adv_w) * inv_w;
+                        sst.rhs[c].rho_k += diff_k * k_arr[c_nb] - sign * f_adv_k * inv_w;
+                        sst.d_rate_k[c] += diff_k / rho_c;
+                        sst.rhs[c].rho_omega += diff_w * w_arr[c_nb] - sign * f_adv_w * inv_w;
+                        sst.d_rate_w[c] += diff_w / rho_c;
                     }
                 }
             }
@@ -985,12 +992,29 @@ pub fn sst_update_system<M: StructuredMesh>(
                 let rhs = sst.rhs[c];
                 let d_k = sst.d_rate_k[c].max(0.0);
                 let d_w = sst.d_rate_w[c].max(0.0);
+                let rho_new = cfd.u[c].rho.max(1e-30);
 
-                // Point-implicit Forward Euler substep:
-                //   q_fe = (q + dt_c * rhs_explicit) / (1 + dt_c * d_rate)
-                // Exact steady-state fixed point, unconditionally positive for stiff destruction.
-                let q_fe_k = (q.rho_k + dt_c * rhs.rho_k) / (1.0 + dt_c * d_k);
-                let q_fe_w = (q.rho_omega + dt_c * rhs.rho_omega) / (1.0 + dt_c * d_w);
+                // Point-implicit Forward Euler substep with Patankar positivity-preserving
+                // linearization: any negative explicit RHS (e.g. stiff outgoing transport
+                // or external negative sources) is folded into the point-implicit sink
+                // rate d_eff = d_rate + (-rhs) / q_ref, preserving the exact steady-state
+                // fixed point (rhs - d_rate * q = 0) while unconditionally preventing
+                // collapse to omega_min = 1e-10 (and resulting mu_t/mu blowup).
+                let q_k_ref = q.rho_k.max(rho_new * cfg.k_min);
+                let q_w_ref = q.rho_omega.max(rho_new * cfg.omega_min);
+                let (rhs_k_pos, d_k_eff) = if rhs.rho_k >= 0.0 {
+                    (rhs.rho_k, d_k)
+                } else {
+                    (0.0, d_k + (-rhs.rho_k) / q_k_ref)
+                };
+                let (rhs_w_pos, d_w_eff) = if rhs.rho_omega >= 0.0 {
+                    (rhs.rho_omega, d_w)
+                } else {
+                    (0.0, d_w + (-rhs.rho_omega) / q_w_ref)
+                };
+
+                let q_fe_k = (q.rho_k + dt_c * rhs_k_pos) / (1.0 + dt_c * d_k_eff);
+                let q_fe_w = (q.rho_omega + dt_c * rhs_w_pos) / (1.0 + dt_c * d_w_eff);
 
                 let (new_k, new_w) = if n_sub == 1 {
                     (q_fe_k, q_fe_w)
@@ -1009,7 +1033,6 @@ pub fn sst_update_system<M: StructuredMesh>(
                     }
                 };
 
-                let rho_new = cfd.u[c].rho.max(1e-30);
                 sst.q[c] = SstVar {
                     rho_k: new_k.max(rho_new * cfg.k_min),
                     rho_omega: new_w.max(rho_new * cfg.omega_min),
