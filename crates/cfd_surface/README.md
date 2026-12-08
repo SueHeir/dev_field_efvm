@@ -10,7 +10,7 @@ here (Metzger, Lane & Immer 2008, NTRS 20130012034; MSFC's DIGGEM, Shurtz et al.
 
 The crate-level API docs in `src/lib.rs` are the reference. The hand-off
 contract a consumer depends on — the record, the sign conventions, the CSV, and
-the honest limits — is `docs/SURFACE_LOAD_HANDOFF.md`.
+the honest limits — is in the `cfd_surface` crate rustdocs (`crates/cfd_surface/src/lib.rs`).
 
 ## Verification
 

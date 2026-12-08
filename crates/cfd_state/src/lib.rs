@@ -3,13 +3,71 @@
 //! This is the `cfd_state` of toy-cfd minus the parts FIELD now owns: the
 //! `FieldData`/`FieldRegistry` definitions are gone (they live in `field_core`),
 //! and storage is no longer a hand-rolled `FlowField`. Instead [`ConsVar`]
-//! implements [`field_core::Component`] (WIDTH 5) so a `Vec<ConsVar>` halo-
-//! exchanges directly, and [`CfdState`] derives `FieldData` so the substrate
-//! moves/resets it generically.
+//! implements [`field_core::Component`] (`WIDTH = 5`) so a `Vec<ConsVar>` halo-
+//! exchanges directly across MPI ranks with no hand-written packing, and
+//! [`CfdState`] derives `FieldData` so the substrate moves/resets it
+//! generically.
 //!
 //! This crate is the mesh-agnostic, EOS-agnostic core: just the variable types
-//! and their algebra. It is the dev_field_efvm analog of DIRT's `dirt_atom` (which
-//! defines `DemAtom` over SOIL's `Atom`).
+//! and their algebra. It is the `dev_field_efvm` analog of DIRT's `dirt_atom`
+//! (which defines `DemAtom` over SOIL's `Atom`).
+//!
+//! # Why conserved variables?
+//!
+//! The solver integrates the compressible Euler / Navier–Stokes equations in
+//! conservation (divergence) form: `∂U/∂t + ∇·F(U) = 0`, where
+//! `U = (rho, rho*u, rho*v, rho*w, rho*E)^T`.
+//!
+//! * **Discrete conservation:** updating cell averages solely via face fluxes
+//!   (`dU_i/dt = -(1/V_i) sum_f F_hat(U_L, U_R; n_f) A_f`) conserves total mass,
+//!   momentum, and energy to machine precision (Lax–Wendroff theorem; LeVeque
+//!   2002, §12.1).
+//! * **Correct weak solutions:** conservation form is required for the
+//!   Rankine–Hugoniot jump conditions and correct shock speeds (Toro 2009,
+//!   §2.4.2).
+//!
+//! # Components and SI units
+//!
+//! | Field   | Symbol  | Quantity                     | SI units              |
+//! |---------|---------|------------------------------|-----------------------|
+//! | `rho`   | `ρ`     | mass density                 | `kg m^-3`             |
+//! | `rho_u` | `ρ u`   | x-momentum density           | `kg m^-2 s^-1`        |
+//! | `rho_v` | `ρ v`   | y-momentum density           | `kg m^-2 s^-1`        |
+//! | `rho_w` | `ρ w`   | z-momentum density           | `kg m^-2 s^-1`        |
+//! | `rho_e` | `ρ E`   | total energy per unit volume | `J m^-3 = kg m^-1 s^-2` |
+//!
+//! **Naming note:** `rho_e` holds **total** energy density
+//! `ρE = ρe + 0.5 * ρ * |u|^2` (internal + kinetic), not internal energy `ρe`.
+//! [`ConsVar::kinetic_energy`] returns `0.5 * ρ * |u|^2`; `cfd_eos::IdealGas`
+//! closes the system via `p = (γ - 1)(ρE - 0.5 ρ |u|^2)`, `T = p / (ρ R)`,
+//! `a = sqrt(γ p / ρ)`.
+//!
+//! # Flow through one time step (`MeshScheduleSet`)
+//!
+//! [`CfdState`] stores three `ConsVar` columns per cell: `u` (`#[forward]`
+//! halo-exchanged state), `rhs` (`#[zero]` flux-divergence accumulator), and
+//! `u0` (Runge–Kutta stage backup). Each step flows through:
+//! `Setup` (CFL) -> `Halo` (owner->ghost exchange of `u`) -> `Boundary`
+//! (physical ghost cells) -> `PreFlux` (zero `rhs`, MUSCL limited slopes) ->
+//! `Flux` (inviscid Riemann flux + optional viscous/conductive flux) ->
+//! `Update` (Forward Euler or SSP-RK3) -> `Output` (primitive conversion).
+//!
+//! # References
+//!
+//! 1. E. F. Toro, *Riemann Solvers and Numerical Methods for Fluid Dynamics*,
+//!    3rd ed., Springer, 2009 (§1.1, §1.2.3, §2.4.2, §3.1, §6.3.2, ch. 10, §16.1).
+//! 2. R. J. LeVeque, *Finite Volume Methods for Hyperbolic Problems*, Cambridge
+//!    University Press, 2002 (§1.1, §12.1, §14.3, §19.1).
+//! 3. C. Hirsch, *Numerical Computation of Internal and External Flows*, Vol. 1,
+//!    2nd ed., Butterworth-Heinemann, 2007 (§1.2).
+//! 4. J. D. Anderson, *Computational Fluid Dynamics: The Basics with
+//!    Applications*, McGraw-Hill, 1995 (§2.3, §2.5).
+//! 5. S. Gottlieb & C.-W. Shu, "Total Variation Diminishing Runge–Kutta
+//!    Schemes," *Math. Comp.*, 67(221):73–85, 1998 (SSP-RK3, eq. 4.2).
+//! 6. C.-W. Shu & S. Osher, "Efficient Implementation of Essentially
+//!    Non-oscillatory Shock-Capturing Schemes," *JCP*, 77(2):439–471, 1988.
+//! 7. B. Thornber et al., "An improved reconstruction method for compressible
+//!    flows with low Mach number features," *JCP*, 227(10):4873–4894, 2008.
 
 use std::ops::{Add, AddAssign, Mul, Sub, SubAssign};
 

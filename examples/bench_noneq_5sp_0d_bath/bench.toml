@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_noneq_5sp_0d_bath/ -- see tools/registry.py.
+# Registry fragment for examples/bench_noneq_5sp_0d_bath/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_noneq_5sp_0d_bath"
-indexed = false
-not_indexed_reason = "New 5-species air two-temperature thermochemical nonequilibrium 0-D heat-bath validation benchmark (N01 vibrational relaxation + N02 reacting air at 4000/6000/10000 K) added on auto/cfd-efvm-noneq-5sp-0d-bath; kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "noneq_5sp_0d_bath"
+table = "validations"
+label = '''[bench_noneq_5sp_0d_bath](bench_noneq_5sp_0d_bath/README.md)'''
+col2 = '''analytical (N01 Landau-Teller) + independent Gibbs free-energy minimization oracle (N02 reacting air at 4000/6000/10000 K)'''
+col3 = '''full (18-gate Mac mini sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_noneq_5sp_0d_bath/README.md and out/*.json (aarch64-macos, release)."
+result = '''**PASS (18/18 gates, 0 FAIL)** — N01 isothermal N2/O2 err <= 7.73e-7 (<=1e-5), ROS2/SDIRK2 order 2.002, PIE order 0.996, adiabatic energy drift 2.57e-16; N02 mass/element/energy drift <= 4.09e-14, strict positivity.'''

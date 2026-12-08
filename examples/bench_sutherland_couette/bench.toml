@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_sutherland_couette/ -- see tools/registry.py.
+# Registry fragment for examples/bench_sutherland_couette/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_sutherland_couette"
-indexed = false
-not_indexed_reason = "New variable-property Sutherland viscosity and conductivity verification benchmark added on auto/cfd-efvm-sutherland-variable-transport; kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "sutherland_couette"
+table = "verifications"
+label = '''[bench_sutherland_couette](bench_sutherland_couette/README.md)'''
+col2 = '''exact semi-analytic Crocco-Busemann + Sutherland quadrature (< 1e-14) for variable mu(T) and k(T)'''
+col3 = '''full (10-case sweep, elizabeth-hpc x86_64-linux)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_sutherland_couette/README.md (elizabeth-hpc x86_64-linux, release)."
+result = '''**PASS (16/16 gates, 0 FAIL)** — conduction T order 2.006 (>=1.85), Couette u order 2.017 (>=1.85), tau err 4.083e-5, q_lo/q_hi sign reversal exact, energy balance 3.692e-12.'''

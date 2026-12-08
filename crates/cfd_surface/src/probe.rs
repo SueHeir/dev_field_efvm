@@ -360,7 +360,7 @@ impl ProbeConfig {
 // ─── The result ──────────────────────────────────────────────────────────────
 
 /// The surface load at one wall station. This struct *is* the CFD→DEM hand-off
-/// record; see `docs/SURFACE_LOAD_HANDOFF.md`.
+/// record; see the `cfd_surface` crate-level rustdocs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceLoad {
     pub patch: u32,

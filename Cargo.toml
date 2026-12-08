@@ -52,7 +52,7 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 # cfd_ibm, measured 2026-12-05. Do not try to match that count: it depends on
 # which end of the pair resolves GRASS by path, and the rest is a race between
 # the failing crates, so identical fresh trees gave 26, 26, 26 and 11. Count the
-# *graph* instead, with `ci/assert-single-copy.py`. That is a
+# *graph* instead, with `.github/scripts/assert-single-copy.py`. That is a
 # dependency-resolution fault, not a FIELD API break; see README "Pinning FIELD
 # And GRASS", whose first box is the whole recipe.
 #
@@ -63,7 +63,7 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 # now does; a path-dep-vintage FIELD checkout reintroduces the duplicate. Check
 # your patched graph with
 #
-#     cargo metadata --format-version 1 | python3 -I ci/assert-single-copy.py
+#     cargo metadata --format-version 1 | python3 -I .github/scripts/assert-single-copy.py
 #
 # which is the same assertion CI runs (once per feature set) on every push.
 #

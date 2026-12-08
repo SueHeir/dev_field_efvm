@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_impinging_jet/ -- see tools/registry.py.
+# Registry fragment for examples/bench_impinging_jet/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_impinging_jet"
-indexed = false
-not_indexed_reason = "Second PSI rung (lit README rung 1.3, top-10 #7) added on auto/cfd-efvm-impinging-jet-plate-pressure (14-case axisymmetric r-z Mac mini sweep: 8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD; 7/8 PASS on DS71 Fig. 15 stagnation pressure, 1/3 PASS on DS71 radial profiles at near-field z/D=1.96, 0/8 PASS on full-plate C_F due to outer-annulus acoustic overpressure while r/D<=2 core matches LH80 Eq. 2 within 0.6-6.7%); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "impinging_jet"
+table = "validations"
+label = '''[bench_impinging_jet](bench_impinging_jet/README.md)'''
+col2 = '''experimental (Donaldson & Snedeker 1971 Fig. 15; Lamont & Hunt 1980 Eq. 2)'''
+col3 = '''full (14-case axisymmetric r-z Mac mini sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_impinging_jet/README.md and out/json/*.json."
+result = '''**FAIL recorded (8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD)** — 7/8 PASS on DS71 Fig. 15 stagnation pressure, 1/3 PASS on near-field z/D=1.96 radial profile; 0/8 PASS on full-plate C_F due to inviscid outer-annulus overpressure (r/D <= 2 core within 0.6-6.7% of LH80 Eq. 2).'''

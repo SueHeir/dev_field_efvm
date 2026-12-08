@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_turbulence_sst/ -- see tools/registry.py.
+# Registry fragment for examples/bench_turbulence_sst/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_turbulence_sst"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-turbulence-rans-sst; kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "turbulence_sst"
+table = "validations"
+label = '''[bench_turbulence_sst](bench_turbulence_sst/README.md)'''
+col2 = '''reference-code (NASA TMR 2DZP CFL3D/FUN3D) + experimental/theoretical (2-D planar mixing layer, Pope 1978 round jet) + analytical MMS'''
+col3 = '''full (15-gate Mac mini sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_turbulence_sst/README.md."
+result = '''**PASS (15/15 gates, 0 FAIL, 0 WITHHELD)** — Menter SST-Vm & SST-2003m, integrate-to-wall & Spalding wall-function treatments, MMS, Pope round-jet correction, and bit-for-bit laminar invariance.'''

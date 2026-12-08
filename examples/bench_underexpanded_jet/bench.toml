@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_underexpanded_jet/ -- see tools/registry.py.
+# Registry fragment for examples/bench_underexpanded_jet/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_underexpanded_jet"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-underexpanded-jet-machdisk (16-case sweep: 9 PASS, 3 FAIL, 2 N/A, 2 WITHHELD; uniform arm passes standoff and self-convergence at p0/pa = 15, 100, 1000 and Mach decay at 1000 while p0/pa = 5000 n4 hits wall cap at 1.51 crossings; p4est AMR passes at p0/pa = 15 [0.68%, 1.02x] and 100 [0.97%, 1.21x] and loses positivity at 1000 [2.96x] and 5000 [3.51x]); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "underexpanded_jet"
+table = "validations"
+label = '''[bench_underexpanded_jet](bench_underexpanded_jet/README.md)'''
+col2 = '''empirical correlation (Ashkenas & Sherman 1966 Eq. 1 & Mach disk; Crist, Sherman & Glass 1966)'''
+col3 = '''full (16-case uniform + p4est AMR sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_underexpanded_jet/README.md and out/json/*.json."
+result = '''**FAIL recorded (9 PASS, 3 FAIL, 2 N/A, 2 WITHHELD)** — uniform arm passes standoff & self-convergence at p0/pa=15/100/1000 (5000 n4 wall_cap); p4est AMR passes at 15 (0.68%) & 100 (0.97%) and loses positivity at 1000 & 5000.'''

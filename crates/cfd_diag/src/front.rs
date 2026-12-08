@@ -92,7 +92,7 @@ pub enum FrontRule {
     /// case it was harvested from. A shock running the *other* way (the
     /// post-shock state at low `x`, as in a Quirk duct) needs the mirror of
     /// this rule: the **last** sample above `trigger`. That variant is not here
-    /// yet; see `docs/migrations/README.md`. Passing this rule such a front will
+    /// yet. Passing this rule such a front will
     /// return the first cell of the post-shock region, which is not the front
     /// and is not an error either — check which way your shock is going.
     ///

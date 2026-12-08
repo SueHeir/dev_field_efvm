@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_axisym_viscous_mms/ -- see tools/registry.py.
+# Registry fragment for examples/bench_axisym_viscous_mms/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_axisym_viscous_mms"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-axisym-viscous-conductive-operator (35/35 PASS, 0 FAIL, 0 WITHHELD); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "axisym_viscous_mms"
+table = "verifications"
+label = '''[bench_axisym_viscous_mms](bench_axisym_viscous_mms/README.md)'''
+col2 = '''2-D axisymmetric (r, z) viscous stress, hoop-stress source, shear work, and Fourier conduction MMS + exact cylindrical solutions'''
+col3 = '''full (standalone sweep, mini-1 aarch64-macos)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_axisym_viscous_mms/README.md and results/gate.json (mini-1 aarch64-macos, release)."
+result = '''**PASS (35/35 gates, 0 FAIL, 0 WITHHELD)** — worst continuum vs 4th-order FD mismatch 1.63e-10 (<= 1e-7), 0.06 s on Elizabeths-Mac-Mini.'''

@@ -12,7 +12,11 @@
 //! |---|---|---|
 //! | 4 (`rho`, `p`, `M`, schlieren) | 64.8 kB | 78 MB |
 //!
-//! and the renderer (`tools/render_movie.py`) turns that into MP4 + GIF.
+//! Measured stream sizes for committed renders: `cyl_m20_n40_hllc.cfdmovie`
+//! (50×81, 5 fields, 241 frames) = 19,526,159 B; `wc_hllc1_N400.cfdmovie`
+//! (400×1, 4 fields, 191 frames) = 1,226,626 B. `f32` is a deliberate loss for
+//! visualization; the run's validated `f64` output is untouched. The renderer
+//! (`examples/_sweeplib/render_movie.py`) turns `.cfdmovie` into MP4 + GIF.
 //!
 //! # What it must not do
 //!
@@ -55,6 +59,34 @@
 //! file length without an index, and a run killed by a wall clock leaves a file
 //! whose complete frames are all still readable. The sentinel is what makes a
 //! truncated final frame detectable rather than silently decoded as data.
+//! `MovieFile::parse` drops a trailing partial frame silently and errors on a
+//! bad sentinel.
+//!
+//! **Scope limit (v1):** because frames are fixed-size, AMR regrid and
+//! rank-count changes mid-stream are out of scope for version 1 (the recorder
+//! refuses to write a frame whose `dims` differ from the header).
+//!
+//! # Fields and Provenance
+//!
+//! * `density`, `pressure`, `temperature`, `mach`, `speed`: primitives via the
+//!   run's `Eos`.
+//! * `schlieren`: **raw** `|∇ρ|` (central differences reaching into ghosts),
+//!   stored unshaded so the renderer normalises `S = exp(-k |∇ρ| / |∇ρ|_max)`
+//!   over the whole movie with a fixed colour scale.
+//! * `solid`: `1.0` in an immersed-body cell, `0.0` in fluid (per frame, for
+//!   moving bodies). Immersed-body cells record `NaN` for all other fields so
+//!   mirrored ghost states never skew colour scales.
+//! * `meta`: carries plate title, `host` (`MAC_RUN_HOST` on Mac minis, else
+//!   local hostname), `arch`, and `created_unix`.
+//!
+//! # Two-layer non-perturbation gate
+//!
+//! 1. Unit test `recording_does_not_move_the_solution` in this module compares
+//!    final `CfdState` as raw bit patterns with vs without `MovieWriterPlugin`.
+//! 2. `examples/_sweeplib/movie_gate.py` runs real bench cases twice (recorded
+//!    vs unrecorded) and diffs every output file byte-for-byte (skipping only
+//!    wall-clock/host lines). Both layers passed on `Elizabeths-Mac-Mini`
+//!    (`aarch64-apple-darwin`) on 2026-12-05.
 //!
 //! # Cadence
 //!

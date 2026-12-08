@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_rodrigues2024_mars_plate/ -- see tools/registry.py.
+# Registry fragment for examples/bench_rodrigues2024_mars_plate/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_rodrigues2024_mars_plate"
-indexed = false
-not_indexed_reason = "NASA PSI ground test at Martian-relevant ambient pressure (Rodrigues et al. 2024, NASA NTRS 20240007236, Table 1, Figs. 3-5) added on auto/cfd-efvm-psi-rodrigues2024-mars-plate (18-case axisymmetric r-z Mac mini sweep: 6 PASS, 10 FAIL, 0 WITHHELD; 18/18 positivity PASS, 6/6 suction-region PASS, 4/6 grid-convergence PASS, C_F/C_F_th=1.01-1.10; G1 non-monotonic h/De=10 vs 8 jump and G2/G3 x'/De=1.4 pressures FAIL honestly under uniform parallel inflow because lack of nozzle exit divergence keeps barrel radius ~0.95 De instead of ~2.1 De); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "rodrigues2024_mars_plate"
+table = "validations"
+label = '''[bench_rodrigues2024_mars_plate](bench_rodrigues2024_mars_plate/README.md)'''
+col2 = '''experimental (Rodrigues et al. 2024, NASA NTRS 20240007236 Table 1 & Figs. 3-5, Martian-ambient PSI)'''
+col3 = '''full (18-case axisymmetric r-z Mac mini sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_rodrigues2024_mars_plate/README.md and committed Mac mini JSONs."
+result = '''**FAIL recorded (6 PASS, 10 FAIL, 0 WITHHELD)** — 18/18 positivity PASS, 6/6 suction-region PASS, 4/6 grid-convergence PASS, C_F/C_F_th=1.01-1.10; honest G1/G2/G3 FAILs under uniform parallel nozzle inflow.'''

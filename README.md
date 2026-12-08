@@ -69,10 +69,10 @@ The crate split mirrors the physics responsibilities:
 
 These are the cases that currently deserve to be called validation, with their
 limits attached. The declarative source of truth is
-[`validation/manifest.toml`](validation/manifest.toml) — reference, pass band,
+[`examples/manifest.toml`](examples/manifest.toml) — reference, pass band,
 last measured value and known weakness for every entry — and
 [`examples/VALIDATION.md`](examples/VALIDATION.md) is the index.
-[`validation/run.sh`](validation/run.sh) runs the set. Verification of the test
+[`examples/ci_validation.py`](examples/ci_validation.py) runs the set. Verification of the test
 machinery itself — rather than of the physics — is in
 [`examples/VERIFICATION.md`](examples/VERIFICATION.md).
 
@@ -179,9 +179,9 @@ cadence would flash through exactly the part worth watching.
 ### Regenerating these
 
 ```bash
-tools/make_movies.py --plan      # the case list and the exact remote script
-tools/make_movies.py --run       # one mac-run job: build, run each case, gate
-tools/make_movies.py --render    # local: .cfdmovie -> MP4 + GIF
+examples/_sweeplib/make_movies.py --plan      # the case list and the exact remote script
+examples/_sweeplib/make_movies.py --run       # one mac-run job: build, run each case, gate
+examples/_sweeplib/make_movies.py --render    # local: .cfdmovie -> MP4 + GIF
 ```
 
 `--run` needs a Mac (`~/projects/fleet/bin/mac-run`); `--render` needs only the
@@ -203,7 +203,7 @@ aarch64-apple-darwin); the transcript below is the second run:
   same app with and without the plugin and compares the final `CfdState` as raw
   **bit patterns**, then checks that the last recorded frame is exactly the
   `f32` image of that state. 14 tests, all passing.
-* `tools/movie_gate.py` — runs a real bench case twice, recorded and not, and
+* `examples/_sweeplib/movie_gate.py` — runs a real bench case twice, recorded and not, and
   diffs every output file byte for byte. Measured:
 
   ```text
@@ -225,7 +225,7 @@ aarch64-apple-darwin); the transcript below is the second run:
 
 The stream format, its size argument, and what it cannot do (no AMR regrid, no
 rank-count change mid-stream) are in
-[docs/reference/movie-format.md](docs/reference/movie-format.md).
+[crates/cfd_output/src/movie.rs](crates/cfd_output/src/movie.rs).
 
 ### Not in the gallery yet, and why
 
@@ -244,8 +244,8 @@ checkouts are needed (see "Pinning FIELD And GRASS" below):
 
 ```bash
 source ~/projects/.build-env
-validation/run.sh            # smoke: the fast gates, every push/PR
-validation/run.sh full       # adds the heavy, MPI and p4est gates
+python3 examples/ci_validation.py            # smoke: the fast gates, every push/PR
+python3 examples/ci_validation.py full       # adds the heavy, MPI and p4est gates
 ```
 
 `full` additionally needs an MPI launcher and a p4est install (`P4EST_PREFIX`
@@ -308,7 +308,7 @@ sibling checkouts, and the build is reproducible.
 >    anything:
 >
 >    ```bash
->    cargo metadata --format-version 1 | python3 -I ci/assert-single-copy.py "my graph"
+>    cargo metadata --format-version 1 | python3 -I .github/scripts/assert-single-copy.py "my graph"
 >    ```
 >
 >    Exit 1 and `DUPLICATE grass_scheduler 2 copy/copies` with two sources named
@@ -369,7 +369,7 @@ There are two ways to cause it, and both have been seen on this box:
 
 CI asserts the invariant directly, once per feature set ("Assert exactly one
 GRASS and one FIELD (serial graph)" and "(mpi_backend graph)", driven by
-`ci/assert-single-copy.py`), so a future reader does not have to re-diagnose it.
+`.github/scripts/assert-single-copy.py`), so a future reader does not have to re-diagnose it.
 The guard reports the fault as two named sources rather than as a type error:
 
 ```text
@@ -402,7 +402,7 @@ with the rest.)
 
 Those nine lines are **verified at the current pin**, not just asserted: a fresh
 clone of this branch with sibling clones of FIELD `2d9e56c8` and GRASS
-`becbc61e`, that exact `.cargo/config.toml`, and `ci/assert-single-copy.py` on
+`becbc61e`, that exact `.cargo/config.toml`, and `.github/scripts/assert-single-copy.py` on
 both feature sets gives `ASSERT_PATCHED_RC=0` (9 crates, serial) and
 `ASSERT_PATCHED_MPI_RC=0` (10 crates, `mpi_backend`), with all ten `grass_*` /
 `field_*` packages reporting a local path source and none a git one. The escape
@@ -459,7 +459,7 @@ patched) graph, which is the point of checking `cargo metadata` instead of the
 committed lock:
 
 ```bash
-cargo metadata --format-version 1 | python3 -I ci/assert-single-copy.py "my graph"
+cargo metadata --format-version 1 | python3 -I .github/scripts/assert-single-copy.py "my graph"
 ```
 
 ### Moving the pins forward
@@ -494,11 +494,11 @@ manifest did not change across any of them, only the lock.
 **"Builds against FIELD `main`" is a claim with a timestamp on it**, which is why
 every table below names the revision it measured instead of saying "`main`", and
 why the thing this repo actually gates is the single-copy *invariant*
-(`ci/assert-single-copy.py`, every push) rather than a revision.
+(`.github/scripts/assert-single-copy.py`, every push) rather than a revision.
 
 Because of that bump, documents elsewhere in this repo that say "the pinned FIELD
 commit `8732e027`" — `examples/VERIFICATION.md`,
-`examples/bench_amr_interface_order/README.md`, `validation/manifest.toml` — are
+`examples/bench_amr_interface_order/README.md`, `examples/manifest.toml` — are
 naming the **previous** pin. They are left as written on purpose: each records
 what its author measured, at the commit they measured it at, and rewriting the
 revision would invent provenance they do not have. The structural claim all three
@@ -570,7 +570,7 @@ Checkouts" above. Revisions:
 **The break, reproduced twice.** Both configurations give a duplicate GRASS
 (`grass_app`, `grass_derive`, `grass_mpi`, `grass_scheduler` each at 2 copies,
 one `git+...#becbc61e` and one `path+.../grass/crates/...`), and
-`ci/assert-single-copy.py` exits 1 on both:
+`.github/scripts/assert-single-copy.py` exits 1 on both:
 
 | configuration | errors | breakdown |
 |---|---|---|
@@ -672,7 +672,7 @@ answer and explained the 26 by target-directory state. That explanation is
 straddle both numbers. With `--keep-going` the count was 26 every time it was
 measured (A), which is the only reason this document quotes 26 for A at all.
 
-So: **count the *graph*, not the errors.** `ci/assert-single-copy.py` gives one
+So: **count the *graph*, not the errors.** `.github/scripts/assert-single-copy.py` gives one
 answer — `DUPLICATE grass_scheduler 2 copy/copies`, with both sources named —
 regardless of build order, flags, parallelism or target-directory state, which
 is why it and not an error tally is what CI gates.
@@ -779,11 +779,13 @@ invariant; revision agreement is not.**
 
 ## More Documentation
 
-- [docs/README.md](docs/README.md) indexes reference material.
-- [docs/reference/conserved-variables.md](docs/reference/conserved-variables.md)
-  explains the conserved state vector and how it moves through FIELD.
-- [docs/reference/movie-format.md](docs/reference/movie-format.md) specifies the
-  `.cfdmovie` snapshot stream and the gate that keeps recording inert.
-- [PLAN-dev_field_efvm.md](PLAN-dev_field_efvm.md) records the design plan and
-  stack placement.
+- [`crates/cfd_state/src/lib.rs`](crates/cfd_state/src/lib.rs) (and `cargo doc --no-deps`)
+  documents `ConsVar`, SI units, governing equations, and how state flows through FIELD.
+- [`crates/cfd_surface/src/lib.rs`](crates/cfd_surface/src/lib.rs) specifies the
+  CFD → DEM surface-load hand-off contract (v1, in-process GRASS resource and CSV).
+- [`crates/cfd_output/src/movie.rs`](crates/cfd_output/src/movie.rs) specifies the
+  `.cfdmovie` snapshot stream format and the two-layer non-perturbation gate.
+- [`examples/VALIDATION.md`](examples/VALIDATION.md), [`examples/VERIFICATION.md`](examples/VERIFICATION.md),
+  and [`examples/manifest.toml`](examples/manifest.toml) record all validation and
+  verification gates, references, bands, and provenance.
 - [DISCLAIMER.md](DISCLAIMER.md) gives the broader ecosystem disclaimer.
