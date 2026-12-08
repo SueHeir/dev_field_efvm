@@ -914,3 +914,224 @@ fn pope_correction_systems_3d_round_jet_reduces_omega_destruction() {
         "Expected Pope correction to reduce d_rate_w in 3-D round-jet shear cells"
     );
 }
+
+#[test]
+fn negative_cross_diffusion_folded_into_point_implicit_sink() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let c = SstConstants::for_variant(SstVariant::SstVm);
+    let comp = CompressibleExtensions::default();
+
+    let rho = 1.2;
+    let k = 2.0;
+    let omega = 100.0;
+    let inp = SstPointInput {
+        rho,
+        mu: 1.8e-5,
+        sound_speed: 340.0,
+        k,
+        omega,
+        wall_dist: f64::INFINITY, // F1 = 0 => full outer cross-diffusion
+        grad_u: [[0.0, 40.0, 0.0], [0.0; 3], [0.0; 3]],
+        grad_k_dot_grad_w: -1.0e10, // strongly opposing gradients at a sharp interface
+    };
+    let out = evaluate_sst_point(&inp, &c, &comp);
+
+    assert!(out.cd_term < -1.0e8, "expected large negative cd_term, got {}", out.cd_term);
+    // Negative cross-diffusion must NOT appear in explicit s_w_pos; it must be folded into d_rate_w.
+    assert_eq!(out.s_w_pos, out.p_w, "negative CD_kw leaked into s_w_pos");
+    let expected_d_rate_w = out.beta * omega + (-out.cd_term) / (rho * omega);
+    assert!(
+        (out.d_rate_w - expected_d_rate_w).abs() / expected_d_rate_w < 1e-14,
+        "d_rate_w={} vs expected={expected_d_rate_w}",
+        out.d_rate_w
+    );
+    // Exact net source identity: s_w_pos - d_rate_w * (rho * omega) == source_w.
+    let net_w = out.s_w_pos - out.d_rate_w * (rho * omega);
+    assert!(
+        (net_w - out.source_w).abs() / out.source_w.abs().max(1.0) < 1e-14,
+        "net source mismatch: {net_w} vs {}",
+        out.source_w
+    );
+}
+
+#[test]
+fn sharp_interface_omega_positivity_and_bounded_mut_ratio() {
+    let _guard = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let rho = 1.2;
+    let p = 101_325.0;
+    let t = p / (rho * gas.r_gas);
+    let mu = 1.8e-5;
+    let visc = Viscosity::Constant(mu);
+
+    // Sharp 1-cell interface at x = 0.0008 m (dx = 1e-4 m) with opposing k and omega jumps:
+    //   left  (free-shear side): k = 10.0, omega = 100.0 (mu_t/mu ~ 6.67e3)
+    //   right (damped/porous):   k = 1e-6, omega = 1e6   (mu_t/mu ~ 6.67e-8)
+    // With explicit face diffusion this acoustic-scale dt = 1e-7 s drives q_fe_w < 0,
+    // collapsing omega to omega_min = 1e-10 and blowing up mu_t/mu -> 1e13+.
+    let mesh_cfg = UniformMeshConfig {
+        nx: 16,
+        ny: 4,
+        nz: 1,
+        ng: 2,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.0016, 0.0004, 0.0001],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    };
+
+    let bcs = BoundaryRegistry::default()
+        .with_axis(0, SlipWall)
+        .with_axis(1, Periodic)
+        .with_axis(2, SlipWall);
+
+    let sst_bcs = SstBoundaryRegistry::default()
+        .with_axis(0, SstBc::Symmetry)
+        .with_axis(1, SstBc::Periodic)
+        .with_axis(2, SstBc::Symmetry);
+
+    let cfg = SstConfig::default();
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
+        .add_plugins(CfdStatePlugin::new(move |_| {
+            gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p, t))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+            cfl: 0.4,
+            viscous: true,
+            fixed_dt: Some(1.0e-7),
+        }))
+        .add_plugins(
+            SstPlugin::<UniformMesh>::with_init_fn(
+                cfg,
+                |pos| {
+                    if pos[0] < 0.0008 {
+                        (10.0, 100.0)
+                    } else {
+                        (1.0e-6, 1.0e6)
+                    }
+                },
+                sst_bcs,
+            )
+            .with_wall_distance(WallDistanceSpec::None),
+        );
+    app.add_resource(visc);
+    app.prepare();
+
+    let mut min_omega = f64::INFINITY;
+    let mut max_mut_ratio = 0.0f64;
+
+    // Check every RK3 substage so even a single-stage collapse cannot hide.
+    for sub in 0..(100 * 3) {
+        app.run();
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let cfd = reg.expect::<CfdState>("CfdState");
+        let sst = reg.expect::<SstState>("SstState");
+        let eddy = reg.expect::<EddyViscosity>("EddyViscosity");
+        for j in 0..4 {
+            for i in 0..16 {
+                let c = mesh.idx(i, j, 0);
+                let r = cfd.u[c].rho;
+                let k = sst.q[c].rho_k / r;
+                let w = sst.q[c].rho_omega / r;
+                let mut_ratio = eddy.mu_t[c] / mu;
+                assert!(k.is_finite() && k >= cfg.k_min, "sub={sub} ({i},{j}): invalid k={k}");
+                assert!(
+                    w.is_finite() && w > 1.0,
+                    "sub={sub} ({i},{j}): omega collapsed to {w:.3e} (omega_min={:.1e})",
+                    cfg.omega_min
+                );
+                assert!(
+                    mut_ratio.is_finite() && mut_ratio < 1.0e6,
+                    "sub={sub} ({i},{j}): mu_t/mu blew up to {mut_ratio:.3e}"
+                );
+                min_omega = min_omega.min(w);
+                max_mut_ratio = max_mut_ratio.max(mut_ratio);
+            }
+        }
+    }
+
+    assert!(min_omega > 1.0, "expected min_omega > 1.0, got {min_omega:.3e}");
+    assert!(max_mut_ratio < 1.0e5, "expected bounded mu_t/mu, got {max_mut_ratio:.3e}");
+}
+
+#[test]
+fn sst_update_system_folds_negative_explicit_rhs_point_implicitly() {
+    let _guard = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let rho = 1.2;
+    let p = 101_325.0;
+    let t = p / (rho * gas.r_gas);
+    let cfg = SstConfig::default();
+
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 2,
+        ny: 2,
+        nz: 1,
+        ng: 1,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.02, 0.02, 0.01],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    });
+    let n_tot = mesh.n_cells_total();
+    let mut cfd = CfdState::default();
+    cfd.resize(n_tot);
+    let mut sst = SstState::default();
+    sst.resize(n_tot);
+
+    let k0 = 1.0;
+    let w0 = 100.0;
+    let dt = 1.0e-3;
+    for c in 0..n_tot {
+        cfd.u[c] = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p, t));
+        sst.q[c] = SstVar::new(rho * k0, rho * w0);
+        // Inject a stiff negative explicit RHS that would drive q + dt * rhs = -99 * q < 0
+        // if not folded point-implicitly into d_rate.
+        sst.rhs[c] = SstVar::new(-100.0 * rho * k0 / dt, -100.0 * rho * w0 / dt);
+        sst.d_rate_k[c] = 10.0;
+        sst.d_rate_w[c] = 20.0;
+    }
+
+    let mut reg = FieldRegistry::new();
+    reg.register(cfd);
+    reg.register(sst);
+
+    let mut app = App::new();
+    app.add_resource(mesh);
+    app.add_resource(reg);
+    app.add_resource(cfd_solver::TimeIntegratorResource(Arc::new(cfd_solver::EulerIntegrator)));
+    app.add_resource(cfd_solver::SolverState { dt, ..Default::default() });
+    app.add_resource(cfg);
+    app.add_resource(SstIntegratorStage::default());
+    app.add_update_system(sst_update_system::<UniformMesh>, field_core::MeshScheduleSet::PostUpdate);
+    app.prepare();
+    app.run();
+
+    let mesh_ref = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg_ref = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let sst_ref = reg_ref.expect::<SstState>("SstState");
+    let c = mesh_ref.idx(0, 0, 0);
+    let k_new = sst_ref.q[c].rho_k / rho;
+    let w_new = sst_ref.q[c].rho_omega / rho;
+
+    // Exact Patankar formula: q_fe = q / (1 + dt * (d_rate + 100 / dt)) = q / (101 + dt * d_rate).
+    let expected_k = k0 / (101.0 + dt * 10.0);
+    let expected_w = w0 / (101.0 + dt * 20.0);
+    assert!(
+        (k_new - expected_k).abs() / expected_k < 1e-12,
+        "k_new={k_new:.6e} vs expected={expected_k:.6e}"
+    );
+    assert!(
+        (w_new - expected_w).abs() / expected_w < 1e-12,
+        "w_new={w_new:.6e} vs expected={expected_w:.6e}"
+    );
+    assert!(w_new > 0.5, "omega collapsed toward omega_min: w_new={w_new:.3e}");
+}
