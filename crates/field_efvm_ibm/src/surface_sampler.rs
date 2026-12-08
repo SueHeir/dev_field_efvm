@@ -763,13 +763,13 @@ pub struct StaircaseFaceSample {
     pub theta_deg: f64,
     /// Normal axis of the staircase face (`0` = x, `1` = y).
     pub face_dim: usize,
-    /// Conservative conductive heat flux `k_face * (T_fluid - T_solid) / dn` [W/m²].
+    /// Conservative conductive heat flux `k_face * (T_fluid - T_solid) / dn` \[W/m²\].
     pub q_face_wm2: f64,
-    /// Face area [m²].
+    /// Face area \[m²\].
     pub area_m2: f64,
-    /// Adjacent fluid cell temperature [K].
+    /// Adjacent fluid cell temperature \[K\].
     pub t_fluid_k: f64,
-    /// Adjacent solid ghost cell temperature [K].
+    /// Adjacent solid ghost cell temperature \[K\].
     pub t_solid_k: f64,
 }
 

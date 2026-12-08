@@ -75,8 +75,8 @@ pub use thermal_blowing::{
     build_blowing_surface_cells, build_blowing_surface_cells_from_sdf,
     compute_blowing_area_scale, compute_blowing_source_totals, compute_cfd_mass_balance,
     BlowingCellInfo, BlowingSourceTotals, BlowingSurfaceCells, CfdMassBalance,
-    FieldValuedBlowingIbmPlugin, MassBalanceConfig, SurfaceBlowingPatch, SurfacePatchNode,
-    SurfaceThermalBlowingField, SurfaceThermalBlowingState,
+    FieldValuedBlowingIbmPlugin, FieldValuedBlowingIbmPluginFor, MassBalanceConfig,
+    SurfaceBlowingPatch, SurfacePatchNode, SurfaceThermalBlowingField, SurfaceThermalBlowingState,
 };
 
 pub mod wall_flux;

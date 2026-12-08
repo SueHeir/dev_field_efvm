@@ -31,13 +31,13 @@ pub enum NozzleStateSpec {
     /// Directly prescribed static exit state and exhaust speed relative to the
     /// moving body along the nozzle outward normal.
     ExitState {
-        /// Exit static density [kg/m^3] (must be > 0).
+        /// Exit static density \[kg/m^3\] (must be > 0).
         rho: f64,
-        /// Exit static pressure [Pa] (must be > 0).
+        /// Exit static pressure \[Pa\] (must be > 0).
         p: f64,
-        /// Exit static temperature [K] (must be > 0).
+        /// Exit static temperature \[K\] (must be > 0).
         t: f64,
-        /// Exhaust speed relative to the body along `local_normal` [m/s] (>= 0).
+        /// Exhaust speed relative to the body along `local_normal` \[m/s\] (>= 0).
         exit_speed_rel: f64,
     },
     /// Prescribed chamber stagnation conditions `(p0, t0)` and exit Mach number
@@ -52,9 +52,9 @@ pub enum NozzleStateSpec {
     /// V_e   = M_e * sqrt(gamma * R * T_e)
     /// ```
     TotalConditions {
-        /// Chamber stagnation pressure `p_0` [Pa] (must be > 0).
+        /// Chamber stagnation pressure `p_0` \[Pa\] (must be > 0).
         p0: f64,
-        /// Chamber stagnation temperature `T_0` [K] (must be > 0).
+        /// Chamber stagnation temperature `T_0` \[K\] (must be > 0).
         t0: f64,
         /// Design exit Mach number `M_e` (must be > 0; `>= 1.0` for sonic/supersonic).
         mach_exit: f64,
@@ -63,7 +63,7 @@ pub enum NozzleStateSpec {
 
 impl NozzleStateSpec {
     /// Evaluate the static exit primitives `(rho_e, p_e, T_e)` and relative
-    /// exhaust speed `V_e_rel` [m/s] for the given ideal gas.
+    /// exhaust speed `V_e_rel` \[m/s\] for the given ideal gas.
     pub fn evaluate(&self, gas: &IdealGas) -> (f64, f64, f64, f64) {
         match *self {
             Self::ExitState {
@@ -89,19 +89,19 @@ impl NozzleStateSpec {
         }
     }
 
-    /// Analytic 1-D mass flow rate `mdot = rho_e * V_e_rel * area` [kg/s].
+    /// Analytic 1-D mass flow rate `mdot = rho_e * V_e_rel * area` \[kg/s\].
     pub fn analytic_mass_flow(&self, gas: &IdealGas, exit_area: f64) -> f64 {
         let (rho_e, _, _, v_rel) = self.evaluate(gas);
         rho_e * v_rel * exit_area
     }
 
-    /// Analytic 1-D momentum thrust relative to the body `(rho_e * V_e_rel^2 + p_e) * area` [N].
+    /// Analytic 1-D momentum thrust relative to the body `(rho_e * V_e_rel^2 + p_e) * area` \[N\].
     pub fn analytic_gross_thrust(&self, gas: &IdealGas, exit_area: f64) -> f64 {
         let (rho_e, p_e, _, v_rel) = self.evaluate(gas);
         (rho_e * v_rel * v_rel + p_e) * exit_area
     }
 
-    /// Analytic 1-D total enthalpy flux relative to the body `mdot * h0` [W].
+    /// Analytic 1-D total enthalpy flux relative to the body `mdot * h0` \[W\].
     pub fn analytic_energy_flux_rel(&self, gas: &IdealGas, exit_area: f64) -> f64 {
         let (rho_e, p_e, _, v_rel) = self.evaluate(gas);
         let rho_e_int = p_e / (gas.gamma - 1.0);
@@ -125,11 +125,11 @@ impl NozzleStateSpec {
 pub struct MovingNozzle {
     /// Index (`id`) of the parent body in [`MovingBodies`](crate::moving_body::MovingBodies).
     pub body_id: u32,
-    /// Center of the nozzle exit plane in body-local coordinates [m].
+    /// Center of the nozzle exit plane in body-local coordinates \[m\].
     pub local_center: Vec3,
     /// Unit outward exhaust direction in body-local coordinates (normalized on construction).
     pub local_normal: Vec3,
-    /// Half-width (in 2-D) or radius (in 3-D) of the nozzle exit aperture [m].
+    /// Half-width (in 2-D) or radius (in 3-D) of the nozzle exit aperture \[m\].
     pub exit_radius: f64,
     /// Thermodynamic / exit-state specification.
     pub spec: NozzleStateSpec,
