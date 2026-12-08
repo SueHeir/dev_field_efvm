@@ -1,31 +1,36 @@
 //! Generalized field-valued thermal wall and conservative surface-blowing
-//! immersed-boundary (IBM) module for arbitrary 3-D surface-mesh patches.
+//! immersed-boundary (IBM) module for arbitrary 2-D, axisymmetric, and 3-D
+//! surface-mesh patches.
 //!
 //! This module extends `field_efvm_ibm`'s sharp-interface ghost-cell IBM with:
 //!
 //! 1. **Multi-patch surface thermal and blowing state**
 //!    ([`SurfaceThermalBlowingField`], [`SurfaceBlowingPatch`]):
 //!    represents spatially varying wall temperature `T_w(x)`, outward surface
-//!    blowing mass flux `mdot_w(x)` [kg/(m²·s)], and optional injected-gas
-//!    specific static enthalpy `h_g(x)` [J/kg] over arbitrary 3-D surface-mesh
-//!    patches (point clouds, [`IbmMarkers`], or triangulated surface meshes),
-//!    sampled via allocation-free inverse-distance weighting (IDW).
-//! 2. **Unified thermal-wall treatment** ([`FieldValuedBlowingIbmPlugin`]):
-//!    reuses [`GhostCellIbmPlugin`], [`SolidWallThermal::Field`], and
+//!    blowing mass flux `mdot_w(x)` \[kg/(m²·s)\], and optional injected-gas
+//!    specific static enthalpy `h_g(x)` \[J/kg\] over arbitrary 2-D polylines,
+//!    axisymmetric profiles, point clouds, [`IbmMarkers`], or triangulated
+//!    3-D surface meshes, sampled via allocation-free inverse-distance
+//!    weighting (IDW).
+//! 2. **Unified thermal-wall treatment** ([`FieldValuedBlowingIbmPluginFor`],
+//!    [`FieldValuedBlowingIbmPlugin`]):
+//!    reuses [`GhostCellIbmPluginFor`], [`SolidWallThermal::Field`], and
 //!    [`SolidWallThermal::RadiativeEquilibrium`] without duplicating ghost-cell
-//!    mirroring logic. When [`SolidWallThermal::Field`] is active, patch wall
-//!    temperatures are synchronized onto per-cell ghost entries every substep
-//!    before mirroring; when [`SolidWallThermal::RadiativeEquilibrium`] is
-//!    active, both ghost-cell mirroring and blowing-gas wall temperature solve
-//!    the local convective–radiative surface energy balance
+//!    mirroring logic on any [`StructuredMesh`] (including `UniformMesh` and
+//!    `AxisymmetricMesh`). When [`SolidWallThermal::Field`] is active, patch
+//!    wall temperatures are synchronized onto per-cell ghost entries every
+//!    substep before mirroring; when [`SolidWallThermal::RadiativeEquilibrium`]
+//!    is active, both ghost-cell mirroring and blowing-gas wall temperature
+//!    solve the local convective–radiative surface energy balance
 //!    `q_conv = ε σ (T_w⁴ − T_amb⁴)`.
 //! 3. **Conservative Gauss-projected blowing injection**
 //!    ([`BlowingSurfaceCells`], [`build_blowing_surface_cells`]):
 //!    identifies the first layer of fluid cells adjacent to immersed solid
-//!    surfaces, projects staircase face areas onto the smooth outward normal
+//!    surfaces over any [`FvMesh`] (2-D, axisymmetric, or 3-D), projects
+//!    staircase face areas onto the smooth outward normal
 //!    (`A_gauss = Σ max(0, n_face · n_surf) A_face`), and injects mass, normal
 //!    momentum, and total enthalpy into `CfdState::rhs` during
-//!    [`MeshScheduleSet::PostFlux`].
+//!    [`MeshScheduleSet::PostFlux`] with zero heap allocations in the hot loop.
 //! 4. **Mesh- and MPI-general global mass/energy balance diagnostic**
 //!    ([`compute_cfd_mass_balance`], [`CfdMassBalance`]):
 //!    integrates fluid mass, fluid total energy, domain-boundary inflow/outflow
@@ -33,8 +38,8 @@
 //!    injection rates across all MPI ranks with configurable symmetry factor.
 
 use crate::{
-    CurvedBodySdf, GhostCellIbmPlugin, GhostTemperatureMirror, IbmGhostCells, IbmMarker,
-    IbmMarkers,
+    CurvedBodySdf, GhostCellIbmPluginFor, GhostTemperatureMirror, IbmGhostCells, IbmMarker,
+    IbmMarkers, SolidWallVelocity,
 };
 use field_efvm_eos::{
     solve_radiative_equilibrium_temperature, thermal_conductivity_cp, Eos, EosResource, Prandtl,
@@ -54,11 +59,11 @@ const MAX_IDW_NEIGHBORS: usize = 4;
 /// surface patch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceThermalBlowingState {
-    /// Local wall temperature `T_w` [K] (strictly positive).
+    /// Local wall temperature `T_w` \[K\] (strictly positive).
     pub t_wall_k: f64,
-    /// Local outward blowing mass flux `mdot_w` [kg/(m²·s)] (`>= 0`).
+    /// Local outward blowing mass flux `mdot_w` \[kg/(m²·s)\] (`>= 0`).
     pub mdot_blow_kgm2s: f64,
-    /// Optional prescribed injected-gas specific static enthalpy `h_g` [J/kg].
+    /// Optional prescribed injected-gas specific static enthalpy `h_g` \[J/kg\].
     ///
     /// When `None`, the blowing source computes `h_g = eos.enthalpy(T_w)` from
     /// the active fluid [`Eos`] (and always adds kinetic energy `0.5 * v_blow²`).
@@ -66,7 +71,7 @@ pub struct SurfaceThermalBlowingState {
 }
 
 impl SurfaceThermalBlowingState {
-    /// Construct a thermal-only (zero-blowing) surface state at `t_wall_k` [K].
+    /// Construct a thermal-only (zero-blowing) surface state at `t_wall_k` \[K\].
     #[inline]
     pub const fn isothermal(t_wall_k: f64) -> Self {
         Self {
@@ -87,7 +92,7 @@ impl SurfaceThermalBlowingState {
     }
 
     /// Construct a blowing surface state with an explicit injected-gas static
-    /// enthalpy `h_blow_jkg` [J/kg].
+    /// enthalpy `h_blow_jkg` \[J/kg\].
     #[inline]
     pub const fn blowing_with_enthalpy(
         t_wall_k: f64,
@@ -106,11 +111,11 @@ impl SurfaceThermalBlowingState {
 /// arbitrary 3-D immersed surface-mesh patch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfacePatchNode {
-    /// 3-D surface position [m].
+    /// 3-D surface position \[m\].
     pub position: Vec3,
     /// Outward unit normal (solid → fluid), or `[0.0; 3]` if unspecified.
     pub normal: Vec3,
-    /// Surface area associated with this node [m²].
+    /// Surface area associated with this node \[m²\].
     pub area: f64,
     /// Local wall thermal and blowing state.
     pub state: SurfaceThermalBlowingState,
@@ -276,6 +281,79 @@ impl SurfaceBlowingPatch {
         Self::from_nodes(patch_id, nodes)
     }
 
+    /// Build a patch from a 2-D `(x, y)` polyline extruded over `depth_z` \[m\]
+    /// centered at `z_mid` \[m\].
+    ///
+    /// Each non-degenerate segment `(v_i, v_{i+1})` produces one
+    /// [`SurfacePatchNode`] at its midpoint with area `length * depth_z` and
+    /// right-hand unit normal `(dy, -dx, 0) / length` (pointing outward when
+    /// vertices are ordered counter-clockwise around the solid, or negated if
+    /// clockwise). `eval` receives `(seg_idx, midpoint, unit_normal, area)`.
+    pub fn from_polyline_2d(
+        patch_id: u32,
+        vertices_xy: &[[f64; 2]],
+        z_mid: f64,
+        depth_z: f64,
+        mut eval: impl FnMut(usize, Vec3, Vec3, f64) -> SurfaceThermalBlowingState,
+    ) -> Self {
+        assert!(
+            depth_z > 0.0 && depth_z.is_finite(),
+            "SurfaceBlowingPatch::from_polyline_2d depth_z must be positive and finite, got {depth_z}"
+        );
+        let mut nodes = Vec::with_capacity(vertices_xy.len().saturating_sub(1));
+        for (seg_idx, seg) in vertices_xy.windows(2).enumerate() {
+            let [x0, y0] = seg[0];
+            let [x1, y1] = seg[1];
+            let dx = x1 - x0;
+            let dy = y1 - y0;
+            let len = (dx * dx + dy * dy).sqrt();
+            if len <= 1e-15 || !len.is_finite() {
+                continue;
+            }
+            let area = len * depth_z;
+            let normal = [dy / len, -dx / len, 0.0];
+            let mid = [0.5 * (x0 + x1), 0.5 * (y0 + y1), z_mid];
+            let state = eval(seg_idx, mid, normal, area);
+            nodes.push(SurfacePatchNode::new(mid, normal, area, state));
+        }
+        Self::from_nodes(patch_id, nodes)
+    }
+
+    /// Build a patch from an axisymmetric `(z, r)` profile polyline (`r >= 0`),
+    /// revolved by `2π` about the `r = 0` symmetry axis (`z` along axis 0,
+    /// `r` along axis 1).
+    ///
+    /// Each non-degenerate segment `(v_i, v_{i+1})` produces one
+    /// [`SurfacePatchNode`] at its midpoint `[z_mid, r_mid, z_plane]` with
+    /// revolved frustum area `2π * r_mid * length` and right-hand unit normal
+    /// `(dr, -dz, 0) / length`. `eval` receives
+    /// `(seg_idx, midpoint, unit_normal, area)`.
+    pub fn from_axisym_polyline(
+        patch_id: u32,
+        vertices_zr: &[[f64; 2]],
+        z_plane: f64,
+        mut eval: impl FnMut(usize, Vec3, Vec3, f64) -> SurfaceThermalBlowingState,
+    ) -> Self {
+        let mut nodes = Vec::with_capacity(vertices_zr.len().saturating_sub(1));
+        for (seg_idx, seg) in vertices_zr.windows(2).enumerate() {
+            let [z0, r0] = seg[0];
+            let [z1, r1] = seg[1];
+            let dz = z1 - z0;
+            let dr = r1 - r0;
+            let len = (dz * dz + dr * dr).sqrt();
+            let r_mid = 0.5 * (r0 + r1);
+            if len <= 1e-15 || !len.is_finite() || r_mid < 0.0 || !r_mid.is_finite() {
+                continue;
+            }
+            let area = 2.0 * std::f64::consts::PI * r_mid * len;
+            let normal = [dr / len, -dz / len, 0.0];
+            let mid = [0.5 * (z0 + z1), r_mid, z_plane];
+            let state = eval(seg_idx, mid, normal, area);
+            nodes.push(SurfacePatchNode::new(mid, normal, area, state));
+        }
+        Self::from_nodes(patch_id, nodes)
+    }
+
     /// Set the per-patch area scale factor (must be finite and `>= 0`).
     pub fn with_area_scale(mut self, area_scale: f64) -> Self {
         assert!(
@@ -304,7 +382,7 @@ impl SurfaceBlowingPatch {
         self
     }
 
-    /// Sum of node areas on this patch [m²].
+    /// Sum of node areas on this patch \[m²\].
     pub fn total_area(&self) -> f64 {
         self.nodes.iter().map(|n| n.area).sum()
     }
@@ -433,9 +511,9 @@ pub struct SurfaceThermalBlowingField {
     pub blow_area_scale: f64,
     /// Master switch for conservative blowing source injection.
     pub blowing_enabled: bool,
-    /// Fallback wall temperature [K] used if a query point has no matching patch.
+    /// Fallback wall temperature \[K\] used if a query point has no matching patch.
     pub fallback_t_wall_k: f64,
-    /// Minimum temperature floor [K] applied when computing blowing gas density
+    /// Minimum temperature floor \[K\] applied when computing blowing gas density
     /// and sound speed (default `50.0` K).
     pub min_blowing_temp_k: f64,
     /// Maximum blowing Mach number clamp `v_blow <= max_blowing_mach * a_w`
@@ -514,7 +592,7 @@ impl SurfaceThermalBlowingField {
         self
     }
 
-    /// Set the minimum blowing temperature floor [K] (`> 0`).
+    /// Set the minimum blowing temperature floor \[K\] (`> 0`).
     pub fn with_min_blowing_temp(mut self, t_min: f64) -> Self {
         assert!(
             t_min > 0.0 && t_min.is_finite(),
@@ -677,11 +755,11 @@ pub struct BlowingCellInfo {
     /// Outward unit normal (solid → fluid) at the surface.
     pub normal: Vec3,
     /// Gauss-projected smooth surface area
-    /// `Σ_{solid nbrs} max(0, n_face · n_surf) * A_face` [m²].
+    /// `Σ_{solid nbrs} max(0, n_face · n_surf) * A_face` \[m²\].
     pub gauss_area: f64,
-    /// Fluid cell volume `dx * dy * dz` [m³].
+    /// Fluid cell volume from [`FvMesh::cell_volume`] \[m³\].
     pub volume: f64,
-    /// Wall-normal distance from cell centroid to the immersed surface [m].
+    /// Wall-normal distance from cell centroid to the immersed surface \[m\].
     pub wall_distance: f64,
     /// Surface patch identifier matching [`SurfaceBlowingPatch::patch_id`].
     pub patch_id: u32,
@@ -695,12 +773,12 @@ pub struct BlowingSurfaceCells {
 }
 
 impl BlowingSurfaceCells {
-    /// Total rank-local Gauss-projected surface area across all blowing cells [m²].
+    /// Total rank-local Gauss-projected surface area across all blowing cells \[m²\].
     pub fn total_gauss_area(&self) -> f64 {
         self.cells.iter().map(|c| c.gauss_area).sum()
     }
 
-    /// Rank-local Gauss-projected surface area on a specific `patch_id` [m²].
+    /// Rank-local Gauss-projected surface area on a specific `patch_id` \[m²\].
     pub fn patch_gauss_area(&self, patch_id: u32) -> f64 {
         self.cells
             .iter()
@@ -723,7 +801,18 @@ impl BlowingSurfaceCells {
 }
 
 /// Build the rank-local [`BlowingSurfaceCells`] table for an arbitrary immersed
-/// geometry on any [`StructuredMesh`], returning `(cells, local_gauss_area)`.
+/// geometry on any [`FvMesh`] (2-D, axisymmetric, or 3-D), returning
+/// `(cells, local_gauss_area)`.
+///
+/// Face areas and cell volumes are read directly from [`FvMesh::for_each_face`]
+/// and [`FvMesh::cell_volume`], so stretched Cartesian grids and revolved
+/// axisymmetric meshes (`AxisymmetricMesh`, whose face areas and volumes carry
+/// the exact `2π r` metric) produce consistent volumetric blowing sources
+/// without special-case geometry code.
+///
+/// Under MPI, `mask.solid` must already be populated (or halo-exchanged) on
+/// halo ghost cells so that local fluid cells bordering a solid cell across an
+/// MPI subdomain seam are included identically to a single-rank run.
 ///
 /// - `sdf_and_normal(p)` returns `(signed_distance, outward_unit_normal)` at
 ///   fluid cell centroid `p` (positive signed distance in fluid, normal
@@ -738,86 +827,98 @@ pub fn build_blowing_surface_cells<M, F, P>(
     mut patch_classifier: P,
 ) -> (BlowingSurfaceCells, f64)
 where
-    M: StructuredMesh,
+    M: FvMesh,
     F: Fn(Vec3) -> (f64, Vec3),
     P: FnMut(Vec3, Vec3) -> Option<u32>,
 {
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
+    let n_total = mesh.n_cells_total();
+    // Accumulate Gauss-projected solid-wall area per local fluid cell via
+    // FvMesh::for_each_face so 2-D, axisymmetric (2π r), stretched, and 3-D
+    // meshes all use exact finite-volume face area vectors.
+    let mut g_area = vec![0.0_f64; n_total];
+    let mut cached_sdf: Vec<Option<(f64, Vec3)>> = vec![None; n_total];
+
+    mesh.for_each_face(&mut |f| {
+        if f.patch.is_some() {
+            return;
+        }
+        let owner_solid = mask.solid[f.owner];
+        let other_solid = mask.solid[f.other];
+        if owner_solid == other_solid {
+            return;
+        }
+        let an = f.area_normal;
+        if an[0] == 0.0 && an[1] == 0.0 && an[2] == 0.0 {
+            return;
+        }
+
+        // Identify the local fluid cell and the face area vector pointing from
+        // solid into fluid.
+        let (fluid_cell, out_area_vec) = if !owner_solid {
+            // `f.owner` is always local; `an` points owner(fluid) -> other(solid).
+            (f.owner, [-an[0], -an[1], -an[2]])
+        } else if mesh.is_local_cell(f.other) {
+            // `f.other` is local fluid; `an` points owner(solid) -> other(fluid).
+            (f.other, an)
+        } else {
+            return;
+        };
+
+        let (_, normal) = *cached_sdf[fluid_cell].get_or_insert_with(|| {
+            let cc = mesh.cell_centroid(fluid_cell);
+            let (phi, raw_n) = sdf_and_normal(cc);
+            (phi, normalize_or(raw_n, [1.0, 0.0, 0.0]))
+        });
+
+        let dot = out_area_vec[0] * normal[0]
+            + out_area_vec[1] * normal[1]
+            + out_area_vec[2] * normal[2];
+        if dot > 0.0 {
+            g_area[fluid_cell] += dot;
+        }
+    });
+
     let mut cells = Vec::new();
     let mut local_area = 0.0_f64;
 
-    for k in 0..nk {
-        let kr = k + ng;
-        let dz = mesh.spacing(2, k);
-        for j in 0..nj {
-            let jr = j + ng;
-            let dy = mesh.spacing(1, j);
-            for i in 0..ni {
-                let ir = i + ng;
-                let dx = mesh.spacing(0, i);
-                let c = mesh.idx_raw(ir, jr, kr);
-                if mask.solid[c] {
-                    continue;
-                }
-                let face_area = [dy * dz, dx * dz, dx * dy];
-                let nbrs: [(usize, [f64; 3], f64); 6] = [
-                    (mesh.idx_raw(ir + 1, jr, kr), [-1.0, 0.0, 0.0], face_area[0]),
-                    (mesh.idx_raw(ir - 1, jr, kr), [1.0, 0.0, 0.0], face_area[0]),
-                    (mesh.idx_raw(ir, jr + 1, kr), [0.0, -1.0, 0.0], face_area[1]),
-                    (mesh.idx_raw(ir, jr - 1, kr), [0.0, 1.0, 0.0], face_area[1]),
-                    (mesh.idx_raw(ir, jr, kr + 1), [0.0, 0.0, -1.0], face_area[2]),
-                    (mesh.idx_raw(ir, jr, kr - 1), [0.0, 0.0, 1.0], face_area[2]),
-                ];
-
-                if !nbrs.iter().any(|&(nbr, _, _)| mask.solid[nbr]) {
-                    continue;
-                }
-
-                let cc = mesh.cell_centroid(c);
-                let (phi, raw_normal) = sdf_and_normal(cc);
-                let normal = normalize_or(raw_normal, [1.0, 0.0, 0.0]);
-                let mut g_area = 0.0_f64;
-                for (nbr, out_dir, fa) in nbrs {
-                    if mask.solid[nbr] {
-                        let dot = out_dir[0] * normal[0]
-                            + out_dir[1] * normal[1]
-                            + out_dir[2] * normal[2];
-                        if dot > 0.0 {
-                            g_area += dot * fa;
-                        }
-                    }
-                }
-                if g_area <= 0.0 {
-                    continue;
-                }
-
-                let surface_point = [
-                    cc[0] - phi * normal[0],
-                    cc[1] - phi * normal[1],
-                    cc[2] - phi * normal[2],
-                ];
-                let Some(patch_id) = patch_classifier(surface_point, normal) else {
-                    continue;
-                };
-                let min_h = dx.min(dy).min(dz);
-                let wall_distance = if phi.is_finite() && phi > 1e-12 * min_h {
-                    phi
-                } else {
-                    0.5 * min_h
-                };
-                cells.push(BlowingCellInfo {
-                    cell: c,
-                    surface_point,
-                    normal,
-                    gauss_area: g_area,
-                    volume: dx * dy * dz,
-                    wall_distance,
-                    patch_id,
-                });
-                local_area += g_area;
-            }
+    for c in 0..n_total {
+        let ga = g_area[c];
+        if ga <= 0.0 {
+            continue;
         }
+        let Some((phi, normal)) = cached_sdf[c] else {
+            continue;
+        };
+        let cc = mesh.cell_centroid(c);
+        let surface_point = [
+            cc[0] - phi * normal[0],
+            cc[1] - phi * normal[1],
+            cc[2] - phi * normal[2],
+        ];
+        let Some(patch_id) = patch_classifier(surface_point, normal) else {
+            continue;
+        };
+        let volume = mesh.cell_volume(c);
+        let h_fallback = if volume > 0.0 && ga > 0.0 {
+            0.5 * (volume / ga)
+        } else {
+            1e-6
+        };
+        let wall_distance = if phi.is_finite() && phi > 1e-12 * h_fallback {
+            phi
+        } else {
+            h_fallback
+        };
+        cells.push(BlowingCellInfo {
+            cell: c,
+            surface_point,
+            normal,
+            gauss_area: ga,
+            volume,
+            wall_distance,
+            patch_id,
+        });
+        local_area += ga;
     }
 
     (BlowingSurfaceCells { cells }, local_area)
@@ -832,7 +933,7 @@ pub fn build_blowing_surface_cells_from_sdf<M, S, P>(
     patch_classifier: P,
 ) -> (BlowingSurfaceCells, f64)
 where
-    M: StructuredMesh,
+    M: FvMesh,
     S: CurvedBodySdf + ?Sized,
     P: FnMut(Vec3, Vec3) -> Option<u32>,
 {
@@ -861,13 +962,13 @@ pub fn compute_blowing_area_scale(
 /// Integrated blowing source rates across a set of [`BlowingSurfaceCells`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct BlowingSourceTotals {
-    /// Total mass injection rate [kg/s].
+    /// Total mass injection rate \[kg/s\].
     pub mdot_kgs: f64,
-    /// Total enthalpy/energy injection rate [W].
+    /// Total enthalpy/energy injection rate \[W\].
     pub edot_w: f64,
-    /// Total normal momentum injection rate [N].
+    /// Total normal momentum injection rate \[N\].
     pub momentum_n: Vec3,
-    /// Total effective blowing surface area [m²].
+    /// Total effective blowing surface area \[m²\].
     pub total_area_m2: f64,
 }
 
@@ -937,7 +1038,7 @@ fn eval_blowing_cell_source(
 }
 
 /// Compute rank-local integrated blowing mass, momentum, and energy source
-/// rates using the exact same formula as [`apply_blowing_source`].
+/// rates using the exact same formula as the `PostFlux` blowing source system.
 #[allow(clippy::too_many_arguments)]
 pub fn compute_blowing_source_totals(
     state: &CfdState,
@@ -1058,21 +1159,166 @@ fn apply_blowing_source(
     }
 }
 
+/// Mesh-generic plugin installing field-valued or radiative-equilibrium
+/// ghost-cell IBM mirroring together with conservative surface-blowing source
+/// injection for arbitrary 2-D, axisymmetric, or 3-D surface-mesh patches on
+/// any [`StructuredMesh`] `M` (e.g. `UniformMesh` or `AxisymmetricMesh`).
+///
+/// Unifies with [`GhostCellIbmPluginFor`], [`SolidWallThermal::Field`], and
+/// [`SolidWallThermal::RadiativeEquilibrium`]:
+/// - [`FieldValuedBlowingIbmPluginFor::new`] installs
+///   [`SolidWallThermal::Field`] synced from [`SurfaceThermalBlowingField`]
+///   before ghost mirroring each substep.
+/// - [`FieldValuedBlowingIbmPluginFor::with_field`] initializes with an
+///   explicit multi-patch [`SurfaceThermalBlowingField`].
+/// - [`FieldValuedBlowingIbmPluginFor::radiative_equilibrium`]
+///   installs [`SolidWallThermal::RadiativeEquilibrium`] so both ghost-cell
+///   mirroring and blowing-gas wall temperature solve the local convective–
+///   radiative surface energy balance.
+#[derive(Debug, Clone)]
+pub struct FieldValuedBlowingIbmPluginFor<M: StructuredMesh> {
+    pub initial_thermal: SolidWallThermal,
+    pub initial_field: SurfaceThermalBlowingField,
+    pub ghost_mirror: GhostTemperatureMirror,
+    pub velocity_bc: SolidWallVelocity,
+    _marker: std::marker::PhantomData<fn() -> M>,
+}
+
+impl<M: StructuredMesh> FieldValuedBlowingIbmPluginFor<M> {
+    /// Field-valued thermal + blowing IBM plugin initialized to a uniform
+    /// cold wall at `initial_t_wall` \[K\] with blowing disabled until enabled
+    /// on [`SurfaceThermalBlowingField`].
+    pub fn new(initial_t_wall: f64) -> Self {
+        assert!(
+            initial_t_wall > 0.0 && initial_t_wall.is_finite(),
+            "FieldValuedBlowingIbmPluginFor initial_t_wall must be positive and finite, got {initial_t_wall}"
+        );
+        Self {
+            initial_thermal: SolidWallThermal::Field(Vec::new()),
+            initial_field: SurfaceThermalBlowingField::uniform_cold(initial_t_wall),
+            ghost_mirror: GhostTemperatureMirror::default(),
+            velocity_bc: SolidWallVelocity::NoSlip,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Field-valued thermal + blowing IBM plugin initialized with a pre-built
+    /// multi-patch [`SurfaceThermalBlowingField`].
+    pub fn with_field(field: SurfaceThermalBlowingField) -> Self {
+        Self {
+            initial_thermal: SolidWallThermal::Field(Vec::new()),
+            initial_field: field,
+            ghost_mirror: GhostTemperatureMirror::default(),
+            velocity_bc: SolidWallVelocity::NoSlip,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Radiative-equilibrium blowing IBM plugin with hemispherical surface
+    /// `emissivity` (`ε ∈ [0, 1]`) radiating to deep space (`t_ambient = 0.0` K).
+    pub fn radiative_equilibrium(emissivity: f64) -> Self {
+        assert!(
+            (0.0..=1.0).contains(&emissivity) && emissivity.is_finite(),
+            "FieldValuedBlowingIbmPluginFor emissivity must be in [0, 1], got {emissivity}"
+        );
+        Self {
+            initial_thermal: SolidWallThermal::RadiativeEquilibrium {
+                emissivity,
+                t_ambient: 0.0,
+            },
+            initial_field: SurfaceThermalBlowingField::uniform_cold(300.0),
+            ghost_mirror: GhostTemperatureMirror::default(),
+            velocity_bc: SolidWallVelocity::NoSlip,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Set the far-field radiative sink temperature `t_ambient` \[K\] (`>= 0`)
+    /// when configured in radiative-equilibrium mode.
+    pub fn with_ambient(mut self, t_ambient: f64) -> Self {
+        assert!(
+            t_ambient >= 0.0 && t_ambient.is_finite(),
+            "FieldValuedBlowingIbmPluginFor t_ambient must be non-negative and finite, got {t_ambient}"
+        );
+        if let SolidWallThermal::RadiativeEquilibrium {
+            t_ambient: ref mut amb,
+            ..
+        } = self.initial_thermal
+        {
+            *amb = t_ambient;
+        }
+        self
+    }
+
+    /// Attach an explicit [`SurfaceThermalBlowingField`] (useful when pairing
+    /// radiative-equilibrium thermal walls with a prescribed blowing mass-flux
+    /// patch distribution).
+    pub fn with_blowing_field(mut self, field: SurfaceThermalBlowingField) -> Self {
+        self.initial_field = field;
+        self
+    }
+
+    /// Select the [`GhostTemperatureMirror`] policy used by ghost-cell
+    /// mirroring.
+    pub fn with_ghost_mirror(mut self, policy: GhostTemperatureMirror) -> Self {
+        self.ghost_mirror = policy;
+        self
+    }
+
+    /// Use first-order ghost temperature mirroring `T_g = max(T_w, t_floor)`.
+    pub fn with_first_order_mirror(mut self, t_floor: f64) -> Self {
+        assert!(
+            t_floor > 0.0 && t_floor.is_finite(),
+            "FieldValuedBlowingIbmPluginFor t_floor must be positive and finite, got {t_floor}"
+        );
+        self.ghost_mirror = GhostTemperatureMirror::FirstOrder { t_floor };
+        self
+    }
+
+    /// Use an inviscid slip-wall reflection instead of no-slip.
+    pub fn with_slip(mut self) -> Self {
+        self.velocity_bc = SolidWallVelocity::Slip;
+        self
+    }
+}
+
+impl<M: StructuredMesh> Plugin for FieldValuedBlowingIbmPluginFor<M> {
+    fn build(&self, app: &mut App) {
+        // Register thermal-field sync BEFORE GhostCellIbmPluginFor so
+        // SolidWallThermal::Field is freshly synced before apply_ibm_ghost_bc.
+        app.add_update_system(
+            sync_surface_thermal_field_system::<M>,
+            MeshScheduleSet::PreFlux,
+        );
+        let ghost_plugin = match self.velocity_bc {
+            SolidWallVelocity::NoSlip => GhostCellIbmPluginFor::<M>::new(),
+            SolidWallVelocity::Slip => GhostCellIbmPluginFor::<M>::new().with_slip(),
+        };
+        ghost_plugin.build(app);
+
+        app.add_resource(self.initial_thermal.clone());
+        app.add_resource(self.initial_field.clone());
+        app.add_resource(BlowingSurfaceCells::default());
+        app.add_resource(self.ghost_mirror);
+
+        app.add_update_system(apply_blowing_source, MeshScheduleSet::PostFlux);
+    }
+
+    fn provides(&self) -> Vec<&str> {
+        vec!["ibm_ghost_cell", "ibm_thermal_blowing"]
+    }
+
+    fn requires(&self) -> Vec<&str> {
+        vec!["field_efvm_state", "eos", "structured_mesh"]
+    }
+}
+
 /// Plugin installing field-valued or radiative-equilibrium ghost-cell IBM
 /// mirroring together with conservative surface-blowing source injection for
 /// arbitrary surface-mesh patches on `UniformMesh`.
 ///
-/// Unifies with [`GhostCellIbmPlugin`], [`SolidWallThermal::Field`], and
-/// [`SolidWallThermal::RadiativeEquilibrium`]:
-/// - [`FieldValuedBlowingIbmPlugin::new`] installs
-///   [`SolidWallThermal::Field`] synced from [`SurfaceThermalBlowingField`]
-///   before ghost mirroring each substep.
-/// - [`FieldValuedBlowingIbmPlugin::with_field`] initializes with an
-///   explicit multi-patch [`SurfaceThermalBlowingField`].
-/// - [`FieldValuedBlowingIbmPlugin::radiative_equilibrium`]
-///   installs [`SolidWallThermal::RadiativeEquilibrium`] so both ghost-cell
-///   mirroring and blowing-gas wall temperature solve the local convective–
-///   radiative surface energy balance.
+/// For other [`StructuredMesh`] types (such as `AxisymmetricMesh`), use
+/// [`FieldValuedBlowingIbmPluginFor`].
 #[derive(Debug, Clone)]
 pub struct FieldValuedBlowingIbmPlugin {
     pub initial_thermal: SolidWallThermal,
@@ -1082,7 +1328,7 @@ pub struct FieldValuedBlowingIbmPlugin {
 
 impl FieldValuedBlowingIbmPlugin {
     /// Field-valued thermal + blowing IBM plugin initialized to a uniform
-    /// cold wall at `initial_t_wall` [K] with blowing disabled until enabled on
+    /// cold wall at `initial_t_wall` \[K\] with blowing disabled until enabled on
     /// [`SurfaceThermalBlowingField`].
     pub fn new(initial_t_wall: f64) -> Self {
         assert!(
@@ -1123,7 +1369,7 @@ impl FieldValuedBlowingIbmPlugin {
         }
     }
 
-    /// Set the far-field radiative sink temperature `t_ambient` [K] (`>= 0`)
+    /// Set the far-field radiative sink temperature `t_ambient` \[K\] (`>= 0`)
     /// when configured in radiative-equilibrium mode.
     pub fn with_ambient(mut self, t_ambient: f64) -> Self {
         assert!(
@@ -1168,20 +1414,14 @@ impl FieldValuedBlowingIbmPlugin {
 
 impl Plugin for FieldValuedBlowingIbmPlugin {
     fn build(&self, app: &mut App) {
-        // Register thermal-field sync BEFORE GhostCellIbmPlugin so
-        // SolidWallThermal::Field is freshly synced before apply_ibm_ghost_bc.
-        app.add_update_system(
-            sync_surface_thermal_field_system::<UniformMesh>,
-            MeshScheduleSet::PreFlux,
-        );
-        GhostCellIbmPlugin.build(app);
-
-        app.add_resource(self.initial_thermal.clone());
-        app.add_resource(self.initial_field.clone());
-        app.add_resource(BlowingSurfaceCells::default());
-        app.add_resource(self.ghost_mirror);
-
-        app.add_update_system(apply_blowing_source, MeshScheduleSet::PostFlux);
+        FieldValuedBlowingIbmPluginFor::<UniformMesh> {
+            initial_thermal: self.initial_thermal.clone(),
+            initial_field: self.initial_field.clone(),
+            ghost_mirror: self.ghost_mirror,
+            velocity_bc: SolidWallVelocity::NoSlip,
+            _marker: std::marker::PhantomData,
+        }
+        .build(app);
     }
 
     fn provides(&self) -> Vec<&str> {
@@ -1232,21 +1472,21 @@ impl MassBalanceConfig {
 /// Global MPI-reduced CFD mass and energy balance snapshot.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CfdMassBalance {
-    /// Total fluid mass in the domain (scaled by `symmetry_factor`) [kg].
+    /// Total fluid mass in the domain (scaled by `symmetry_factor`) \[kg\].
     pub m_fluid_kg: f64,
-    /// Total fluid energy `∫ ρE dV` (scaled by `symmetry_factor`) [J].
+    /// Total fluid energy `∫ ρE dV` (scaled by `symmetry_factor`) \[J\].
     pub e_fluid_j: f64,
-    /// Total mass inflow rate across all physical domain boundaries [kg/s].
+    /// Total mass inflow rate across all physical domain boundaries \[kg/s\].
     pub mdot_in_kgs: f64,
-    /// Total mass outflow rate across all physical domain boundaries [kg/s].
+    /// Total mass outflow rate across all physical domain boundaries \[kg/s\].
     pub mdot_out_kgs: f64,
-    /// Exact surface-blowing mass injection rate from [`BlowingSurfaceCells`] [kg/s].
+    /// Exact surface-blowing mass injection rate from [`BlowingSurfaceCells`] \[kg/s\].
     pub mdot_blow_src_kgs: f64,
-    /// Total convective enthalpy/energy inflow rate across domain boundaries [W].
+    /// Total convective enthalpy/energy inflow rate across domain boundaries \[W\].
     pub edot_in_w: f64,
-    /// Total convective enthalpy/energy outflow rate across domain boundaries [W].
+    /// Total convective enthalpy/energy outflow rate across domain boundaries \[W\].
     pub edot_out_w: f64,
-    /// Exact surface-blowing energy injection rate from [`BlowingSurfaceCells`] [W].
+    /// Exact surface-blowing energy injection rate from [`BlowingSurfaceCells`] \[W\].
     pub edot_blow_src_w: f64,
     /// Relative steady-state global mass residual:
     /// `|mdot_out - (mdot_in + mdot_blow_src)| / max(|mdot_in + mdot_blow_src|, 1e-12)`.
@@ -1407,6 +1647,7 @@ mod tests {
 
     #[test]
     fn surface_patch_triangle_mesh_and_idw_sampling() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let vertices = [
             [0.0, 0.0, 0.5],
             [1.0, 0.0, 0.5],
@@ -1462,6 +1703,7 @@ mod tests {
 
     #[test]
     fn multi_patch_field_and_solid_wall_thermal_sync() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let p0 = SurfaceBlowingPatch::uniform(0, 900.0, 0.05).with_area_scale(1.1);
         let p1 = SurfaceBlowingPatch::uniform(1, 350.0, 0.02)
             .with_blowing_enabled(false)
@@ -1529,6 +1771,7 @@ mod tests {
 
     #[test]
     fn blowing_surface_cells_gauss_area_on_cylinder_patches() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let cfg = UniformMeshConfig {
             nx: 40,
             ny: 40,
@@ -1548,8 +1791,8 @@ mod tests {
         let mut mask = SolidMask {
             solid: vec![false; mesh.n_cells_total()],
         };
-        for c in 0..mesh.n_cells_total() {
-            mask.solid[c] = cyl.signed_distance(mesh.cell_centroid(c)) < 0.0;
+        for (c, solid) in mask.solid.iter_mut().enumerate() {
+            *solid = cyl.signed_distance(mesh.cell_centroid(c)) < 0.0;
         }
 
         // Split into windward (patch 0: nx < 0) and leeward (patch 1: nx >= 0)
@@ -1944,5 +2187,283 @@ mod tests {
         assert!((bal4.m_fluid_kg - 4.0 * bal1.m_fluid_kg).abs() < 1e-12);
         assert!((bal4.mdot_in_kgs - 4.0 * bal1.mdot_in_kgs).abs() < 1e-12);
         assert!(bal4.rel_steady_err < 1e-14);
+    }
+
+    #[test]
+    fn polyline_2d_and_axisym_profile_patches() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+
+        // 2-D polyline along y = 0.25 from x = 0.0 to x = 2.0 (2 segments), depth_z = 0.5
+        let verts_2d = [[0.0, 0.25], [1.0, 0.25], [2.0, 0.25]];
+        let p2d = SurfaceBlowingPatch::from_polyline_2d(
+            3,
+            &verts_2d,
+            0.25,
+            0.5,
+            |_i, mid, _n, _a| {
+                SurfaceThermalBlowingState::blowing(400.0 + 100.0 * mid[0], 0.01 * (1.0 + mid[0]))
+            },
+        );
+        assert_eq!(p2d.nodes.len(), 2);
+        assert!((p2d.total_area() - 1.0).abs() < 1e-12);
+        // Equidistant midpoint x = 1.0 averages segment midpoints x = 0.5 and x = 1.5
+        let s_mid = p2d.sample([1.0, 0.25, 0.25]).unwrap();
+        assert!((s_mid.t_wall_k - 500.0).abs() < 1e-12);
+        assert!((s_mid.mdot_blow_kgm2s - 0.02).abs() < 1e-12);
+
+        // Axisymmetric (z, r) polyline: cylinder r = 0.5 for z in [0, 1] + frustum to r = 1.0 at z = 2
+        let verts_zr = [[0.0, 0.5], [1.0, 0.5], [2.0, 1.0]];
+        let p_ax = SurfaceBlowingPatch::from_axisym_polyline(
+            4,
+            &verts_zr,
+            0.0,
+            |_i, mid, _n, _a| SurfaceThermalBlowingState::blowing(500.0 + 50.0 * mid[0], 0.05),
+        );
+        assert_eq!(p_ax.nodes.len(), 2);
+        let cyl_area = 2.0 * std::f64::consts::PI * 0.5 * 1.0;
+        let frustum_len = (1.0_f64 + 0.25_f64).sqrt();
+        let frustum_area = 2.0 * std::f64::consts::PI * 0.75 * frustum_len;
+        assert!(
+            (p_ax.total_area() - (cyl_area + frustum_area)).abs() < 1e-12,
+            "axisym polyline area {} vs exact {}",
+            p_ax.total_area(),
+            cyl_area + frustum_area
+        );
+    }
+
+    #[test]
+    fn blowing_surface_cells_3d_box_exact_area() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let cfg = UniformMeshConfig {
+            nx: 12,
+            ny: 12,
+            nz: 12,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [1.2, 1.2, 1.2],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let mesh = UniformMesh::from_config(&cfg);
+        let b = crate::AxisBox::new([0.3, 0.3, 0.3], [0.9, 0.9, 0.9]);
+        let mut mask = SolidMask {
+            solid: vec![false; mesh.n_cells_total()],
+        };
+        for (c, solid) in mask.solid.iter_mut().enumerate() {
+            *solid = b.signed_distance(mesh.cell_centroid(c)) < 0.0;
+        }
+        let (cells, area) = build_blowing_surface_cells(
+            &mesh,
+            &mask,
+            |p| (b.signed_distance(p), b.normal(p)),
+            |_, _| Some(0),
+        );
+        let exact_area = 6.0 * 0.6 * 0.6;
+        assert!(!cells.is_empty());
+        assert!(
+            (area - exact_area).abs() < 1e-12,
+            "3-D box Gauss-projected area {area} vs exact {exact_area}"
+        );
+    }
+
+    #[test]
+    fn axisymmetric_blowing_surface_cells_and_plugin_conservation() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        use field_efvm_axisym::{
+            AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh,
+            AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
+        };
+        use field_efvm_boundary::{BoundaryRegistry, SlipWall, StructuredBoundaryPlugin};
+        use field_efvm_solver::{IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverState};
+        use field_core::{BoundarySide, CommPlugin, FieldRegistryPlugin};
+
+        let gas = IdealGas::air();
+        let p0 = 101_325.0;
+        let t0 = 300.0;
+        let rho0 = p0 / (gas.r_gas * t0);
+        let u_init = gas.prim_to_cons(&PrimVar::new(rho0, 0.0, 0.0, 0.0, p0, t0));
+
+        // Axisymmetric (z, r) closed cavity: z in [0, 1], r in [0, 1], immersed cylinder r < 0.25
+        let r_wall = 0.25;
+        let cfg = UniformMeshConfig {
+            nx: 6,
+            ny: 8,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [1.0, 1.0, 1.0],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+
+        let mdot_w = 0.15;
+        let h_inj = gas.enthalpy(420.0);
+        let patch = SurfaceBlowingPatch::from_axisym_polyline(
+            0,
+            &[[0.0, r_wall], [0.5, r_wall], [1.0, r_wall]],
+            0.5,
+            |_i, _mid, _n, _a| SurfaceThermalBlowingState::blowing_with_enthalpy(t0, mdot_w, h_inj),
+        );
+        let exact_cyl_area = 2.0 * std::f64::consts::PI * r_wall * 1.0;
+        assert!((patch.total_area() - exact_cyl_area).abs() < 1e-12);
+        let field = SurfaceThermalBlowingField::from_patches(vec![patch], t0);
+
+        let bcs = BoundaryRegistry::default()
+            .with(BoundarySide::XLo, SlipWall)
+            .with(BoundarySide::XHi, SlipWall)
+            .with(BoundarySide::YLo, AxisSymmetry)
+            .with(BoundarySide::YHi, SlipWall)
+            .with(BoundarySide::ZLo, SlipWall)
+            .with(BoundarySide::ZHi, SlipWall);
+
+        let mut plugin = FieldValuedBlowingIbmPluginFor::<AxisymmetricMesh>::with_field(field);
+        plugin.initial_thermal = SolidWallThermal::Adiabatic;
+
+        let mut app = App::new();
+        app.add_plugins(CommPlugin)
+            .add_plugins(FieldRegistryPlugin)
+            .add_plugins(AxisymmetricMeshPlugin::rz(cfg))
+            .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(move |_| u_init))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc())
+            .add_plugins(IntegratorPlugin::euler())
+            .add_plugins(StructuredBoundaryPlugin::<AxisymmetricMesh>::new(bcs))
+            .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(SolverConfig {
+                cfl: 0.25,
+                ..SolverConfig::default()
+            }))
+            .add_plugins(plugin);
+        app.prepare();
+
+        let mut ghosts = IbmGhostCells::default();
+        let (blow_cells, local_area) = {
+            let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut mask = reg.expect_mut::<SolidMask>("SolidMask");
+            let mut state = reg.expect_mut::<CfdState>("CfdState");
+            let [ni, nj, nk] = mesh.dims();
+            let ng = mesh.n_ghost();
+            for c in 0..mesh.n_cells_total() {
+                let cc = mesh.cell_centroid(c);
+                mask.solid[c] = cc[1] < r_wall;
+                state.u[c] = u_init;
+                state.rhs[c] = ConsVar::ZERO;
+            }
+            for k in 0..nk {
+                for j in 0..nj {
+                    for i in 0..ni {
+                        let c = mesh.idx(i, j, k);
+                        if !mask.solid[c] {
+                            continue;
+                        }
+                        let c_up = mesh.idx_raw(i + ng, j + ng + 1, k + ng);
+                        if mask.solid[c_up] {
+                            continue;
+                        }
+                        let cc = mesh.cell_centroid(c);
+                        let dist = r_wall - cc[1];
+                        ghosts.cells.push((
+                            c,
+                            IbmGhostInfo {
+                                cell_center: cc,
+                                image_point: [cc[0], cc[1] + 2.0 * dist, cc[2]],
+                                normal: [0.0, 1.0, 0.0],
+                                body_id: 0,
+                                wall_velocity: [0.0; 3],
+                            },
+                        ));
+                    }
+                }
+            }
+            build_blowing_surface_cells(
+                &*mesh,
+                &mask,
+                |p| (p[1] - r_wall, [0.0, 1.0, 0.0]),
+                |_, _| Some(0),
+            )
+        };
+        assert!(
+            (local_area - exact_cyl_area).abs() < 1e-12,
+            "axisymmetric Gauss-projected cylinder area {local_area} vs exact {exact_cyl_area}"
+        );
+        app.add_resource(ghosts);
+        app.add_resource(blow_cells);
+
+        let comm = CommResource(Box::new(grass_mpi::SingleProcessComm::new()));
+        let sample_bal = |app: &App| {
+            let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let state = reg.expect::<CfdState>("state");
+            let mask = reg.expect::<SolidMask>("mask");
+            let field_res = app.get_resource_ref::<SurfaceThermalBlowingField>().unwrap();
+            let bc = app.get_resource_ref::<BlowingSurfaceCells>().unwrap();
+            let th = app.get_resource_ref::<SolidWallThermal>().unwrap();
+            compute_cfd_mass_balance(
+                &*mesh,
+                &state,
+                &mask,
+                &gas,
+                &field_res,
+                &bc,
+                Some(&*th),
+                None,
+                None,
+                Prandtl::AIR,
+                &comm,
+                MassBalanceConfig::full_domain(),
+            )
+        };
+
+        let bal0 = sample_bal(&app);
+        let expected_vol = std::f64::consts::PI * (1.0_f64 - r_wall * r_wall) * 1.0;
+        assert!(
+            (bal0.m_fluid_kg - rho0 * expected_vol).abs() / (rho0 * expected_vol) < 1e-12,
+            "initial axisymmetric fluid mass {} vs exact {}",
+            bal0.m_fluid_kg,
+            rho0 * expected_vol
+        );
+
+        let mut expected_dm = 0.0_f64;
+        let mut expected_de = 0.0_f64;
+        for _ in 0..20 {
+            let pre_tot = {
+                let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+                let state = reg.expect::<CfdState>("state");
+                let mask = reg.expect::<SolidMask>("mask");
+                let field_res = app.get_resource_ref::<SurfaceThermalBlowingField>().unwrap();
+                let bc = app.get_resource_ref::<BlowingSurfaceCells>().unwrap();
+                let th = app.get_resource_ref::<SolidWallThermal>().unwrap();
+                compute_blowing_source_totals(
+                    &state,
+                    &mask,
+                    &gas,
+                    &field_res,
+                    &bc,
+                    Some(&*th),
+                    None,
+                    None,
+                    Prandtl::AIR,
+                )
+            };
+            app.run();
+            let dt = app.get_resource_ref::<SolverState>().unwrap().dt;
+            expected_dm += dt * pre_tot.mdot_kgs;
+            expected_de += dt * pre_tot.edot_w;
+        }
+
+        let bal1 = sample_bal(&app);
+        let actual_dm = bal1.m_fluid_kg - bal0.m_fluid_kg;
+        let actual_de = bal1.e_fluid_j - bal0.e_fluid_j;
+        assert!(expected_dm > 1e-5 && actual_dm > 1e-5);
+        assert!(
+            (actual_dm - expected_dm).abs() / expected_dm < 1e-10,
+            "axisymmetric blowing mass conservation failed: actual={actual_dm:.10e}, expected={expected_dm:.10e}"
+        );
+        assert!(
+            (actual_de - expected_de).abs() / expected_de < 1e-10,
+            "axisymmetric blowing energy conservation failed: actual={actual_de:.10e}, expected={expected_de:.10e}"
+        );
     }
 }

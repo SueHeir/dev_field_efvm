@@ -16,6 +16,13 @@ field_efvm_eos.workspace = true
 field_efvm_riemann.workspace = true
 field_efvm_solver.workspace = true
 
+[features]
+mpi_backend = [
+    "field_core/mpi_backend",
+    "grass_mpi/mpi_backend",
+    "field_efvm_solver/mpi_backend",
+]
+
 # NOTE: the DEM<->CFD coupling examples (settling_sphere, fixed_bed_ergun,
 # fluidized_bed_umf, cfd_ibm_fiber) that used to live here — and pulled SOIL and
 # DIRT into this CFD tier — now live in their own cross-substrate coupling repo,

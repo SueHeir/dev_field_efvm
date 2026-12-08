@@ -412,6 +412,7 @@ mod tests {
 
     #[test]
     fn plane_signed_distance_and_normal() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Plate at x = 2.0, fluid in x < 2.0 -> outward normal is (-1, 0, 0).
         let p = Plane::new([2.0, 0.0, 0.0], [-3.0, 0.0, 0.0]);
         assert!((p.normal([0.0, 0.0, 0.0])[0] + 1.0).abs() < 1e-14);
@@ -428,6 +429,7 @@ mod tests {
 
     #[test]
     fn axis_box_signed_distance_and_normal_every_region() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let b = AxisBox::new([1.0, -2.0, 0.0], [3.0, 2.0, 4.0]);
         // Center: half-extents are (1, 2, 2), nearest faces are x = 1 and x = 3 -> phi = -1.
         assert!((b.signed_distance([2.0, 0.0, 2.0]) + 1.0).abs() < 1e-14);
@@ -454,6 +456,7 @@ mod tests {
 
     #[test]
     fn plane_and_box_work_with_cutcell_metrics() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let plane = Plane::new([0.5, 0.0, 0.0], [-1.0, 0.0, 0.0]);
         let geom = vec![([0.25, 0.5, 0.5], [0.5, 1.0, 1.0]), ([0.75, 0.5, 0.5], [0.5, 1.0, 1.0])];
         let m = CutCellMetrics::compute(&geom, &plane);
@@ -468,6 +471,7 @@ mod tests {
 
     #[test]
     fn plane_ibm_slip_wall_reflects_only_normal_velocity() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let gas = IdealGas::air();
         let cfg = UniformMeshConfig {
             nx: 4,
@@ -517,6 +521,7 @@ mod tests {
 
     #[test]
     fn box_ibm_masks_cells_and_builds_ghosts() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let gas = IdealGas::air();
         let cfg = UniformMeshConfig {
             nx: 6,

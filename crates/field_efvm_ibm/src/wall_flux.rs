@@ -340,6 +340,7 @@ mod tests {
 
     #[test]
     fn exact_wall_pressure_rest_compression_and_rarefaction() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let rho: f64 = 1.2;
         let p: f64 = 101_325.0;
         for gamma in [1.2_f64, 1.4, 5.0 / 3.0] {
@@ -397,6 +398,7 @@ mod tests {
 
     #[test]
     fn exact_wall_pressure_positivity_preservation() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let rho: f64 = 0.05;
         let p: f64 = 500.0;
         let gamma: f64 = 1.4;
@@ -433,6 +435,7 @@ mod tests {
 
     #[test]
     fn impermeable_wall_inviscid_flux_zero_mass_and_energy_flux() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let prim = PrimVar {
             rho: 0.4,

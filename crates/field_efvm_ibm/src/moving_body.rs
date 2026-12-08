@@ -84,9 +84,9 @@ use std::sync::Arc;
 pub struct RigidPose {
     pub position: Vec3,
     pub velocity: Vec3,
-    /// Rotation angle about the +z axis [rad].
+    /// Rotation angle about the +z axis \[rad\].
     pub angle_z: f64,
-    /// Angular velocity vector [rad/s] (typically `[0.0, 0.0, omega_z]`).
+    /// Angular velocity vector \[rad/s\] (typically `[0.0, 0.0, omega_z]`).
     pub omega: Vec3,
 }
 
@@ -2091,6 +2091,7 @@ mod tests {
 
     #[test]
     fn rigid_pose_rotation_and_wall_velocity() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let pose = RigidPose {
             position: [1.0, 2.0, 0.0],
             velocity: [0.5, -0.25, 0.0],
@@ -2112,6 +2113,7 @@ mod tests {
 
     #[test]
     fn rounded_box_sdf_and_markers() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let shape = RigidBodyShape::RoundedBox2D {
             half_extents: [0.5, 0.4],
             corner_radius: 0.1,
@@ -2130,6 +2132,7 @@ mod tests {
 
     #[test]
     fn moving_body_with_nozzle_closes_discrete_budget_to_machine_precision() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let gas = IdealGas::air();
         let p_amb = 101_325.0;
         let t_amb = 300.0;
@@ -2247,6 +2250,7 @@ mod tests {
 
     #[test]
     fn axisymmetric_moving_body_and_nozzle_budget_closure() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_efvm_axisym::{
             AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh,
             AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
@@ -2409,6 +2413,7 @@ mod tests {
 
     #[test]
     fn moving_body_wall_thermal_field_and_radiative_eq() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let gas = IdealGas::air();
         let p0 = 1.0e5;
         let t0 = 600.0;
