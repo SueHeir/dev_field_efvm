@@ -552,15 +552,7 @@ fn frac_error(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Least-squares slope of -log(eps) against log(N).
-fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
-    let xs: Vec<f64> = ns.iter().map(|n| (*n as f64).ln()).collect();
-    let ys: Vec<f64> = errs.iter().map(|e| e.ln()).collect();
-    let m = xs.len() as f64;
-    let (sx, sy) = (xs.iter().sum::<f64>(), ys.iter().sum::<f64>());
-    let sxy: f64 = xs.iter().zip(&ys).map(|(a, b)| a * b).sum();
-    let sxx: f64 = xs.iter().map(|a| a * a).sum();
-    -(m * sxy - sx * sy) / (m * sxx - sx * sx)
-}
+use cfd_diag::convergence::fitted_order;
 
 struct Gate {
     failures: Vec<String>,

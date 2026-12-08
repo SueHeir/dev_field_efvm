@@ -699,14 +699,8 @@ mod bench {
     /// Least-squares slope of `ln(err)` against `ln(n)`, negated: the fitted
     /// convergence order. `err ~ h^p = (1/n)^p`.
     fn fitted_order(ns: &[i32], errs: &[f64]) -> f64 {
-        let xs: Vec<f64> = ns.iter().map(|&n| (n as f64).ln()).collect();
-        let ys: Vec<f64> = errs.iter().map(|&e| e.ln()).collect();
-        let m = xs.len() as f64;
-        let sx: f64 = xs.iter().sum();
-        let sy: f64 = ys.iter().sum();
-        let sxx: f64 = xs.iter().map(|x| x * x).sum();
-        let sxy: f64 = xs.iter().zip(&ys).map(|(x, y)| x * y).sum();
-        -(m * sxy - sx * sy) / (m * sxx - sx * sx)
+        let us: Vec<usize> = ns.iter().map(|&n| n as usize).collect();
+        cfd_diag::convergence::fitted_order(&us, errs)
     }
 
     // ─── Driver ──────────────────────────────────────────────────────────────

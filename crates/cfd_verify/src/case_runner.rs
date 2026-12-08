@@ -3,7 +3,9 @@
 //! This module exists to kill one specific failure mode. Between 2026-12-04 and
 //! 2026-12-05 thirteen `cfd` goals in this repo died with
 //!
-//!     no STATUS line; timed out or crashed
+//! ```text
+//! no STATUS line; timed out or crashed
+//! ```
 //!
 //! which means the reviewer got *nothing* — not a FAIL, not a partial table, not
 //! even the name of the case that was in flight. Work that had already finished
@@ -16,69 +18,36 @@
 //! 1. **A STATUS line before the run.** [`status_start`] prints the case
 //!    identity as the first line of output, *before* any compute. A log
 //!    truncated by `kill -9` still names the case that was running.
-//!    *Source: `bench_riemann_suite/main.rs` (`--case`), which added it after two
-//!    attempts at that goal died with exactly this symptom.*
-//!
 //! 2. **A hard per-case wall clock that is recorded, not just enforced.**
 //!    [`WallCap`] is polled from the time loop; a case that trips it stops where
 //!    it is and reports [`Stop::WallClock`].
-//!    *Source: both `bench_carbuncle` binaries and `bench_riemann_suite`.*
-//!
 //! 3. **WITHHELD, never PASS.** [`verdict`] is the single place that decides a
 //!    case's label, and it **cannot** return `PASS` for a case that did not run
 //!    to completion. A capped case is `WITHHELD`, so it can never be quoted as a
 //!    result. A breach of the band is still a `FAIL` whether or not the budget
-//!    finished — an instability that has already been observed does not become
-//!    unobserved.
-//!    *Source: the verdict blocks of `quirk_duct.rs` / `cylinder_carbuncle.rs`
-//!    (which called it `INCOMPLETE`) and `bench_riemann_suite`'s gate (which
-//!    called it `WITHHELD`). One name now, because two names for one state is
-//!    how a withheld case gets quoted as a pass.*
-//!
+//!    finished.
 //! 4. **Per-case JSON written atomically the instant the case finishes.**
-//!    [`write_case_json`] writes a dotfile beside the target and `rename(2)`s it
-//!    into place. `rename` within a directory is atomic, so a reader — the
-//!    `--plot` stage, or `mac-run --pull` racing a kill — sees either the
-//!    previous file or the complete new one, never a half-written record.
-//!    *Source: `bench_riemann_suite/main.rs::write_case`. The `bench_carbuncle`
-//!    binaries used a plain `fs::write`, which is exactly the hole this closes.*
-//!
-//! 5. **Provenance on every record.** [`host`] and [`target`] stamp the machine
-//!    into the JSON, because a timing number without a host is not a
-//!    measurement. [`timing`] turns a (steps, wall, cells) triple into the
-//!    `us_per_step` / `us_per_cell_step` figures the `--anchor` stage projects
-//!    the rest of the matrix from.
-//!    *Source: `CARB_TARGET` in `bench_carbuncle`, `MAC_RUN_HOST` in both.*
+//!    [`write_case_json`] writes a unique same-directory temp file and
+//!    `rename(2)`s it into place.
+//! 5. **Provenance on every record.** [`host`], [`target`], and [`arch_string`]
+//!    stamp the machine into the JSON, and [`timing`] turns a `(steps, wall,
+//!    cells)` triple into `us_per_step` / `us_per_cell_step`.
 //!
 //! Deliberately NOT here: anything that decides a band, a physical constant, or
 //! what a case measures. This module cannot change a result; it can only decide
 //! whether a result survives and what it is allowed to be called.
-//!
-//! Used as a source module rather than a crate, because the examples are
-//! `[[bin]]` targets of the root package:
-//!
-//! ```ignore
-//! #[path = "../_sweeplib/case_runner.rs"]
-//! mod case_runner;
-//! use case_runner::{arg, host, target, verdict, write_case_json, Stop, WallCap};
-//! ```
-//!
-//! Each binary uses only part of this surface, so `dead_code` is expected and
-//! allowed at the module level rather than papered over at each item.
-
-#![allow(dead_code)]
 
 use std::time::Instant;
 
-#[path = "../../crates/cfd_output/src/wallclock.rs"]
-mod wallclock;
+fn cap_exceeded(elapsed_s: f64, cap_s: f64) -> bool {
+    cap_s > 0.0 && cap_s.is_finite() && elapsed_s > cap_s
+}
 
 // ─── Argument parsing ───────────────────────────────────────────────────────
 
 /// `--name value` from the process argv, or `default`.
 ///
-/// Positional, order-independent, and unknown flags are ignored — the same
-/// deliberately tiny contract the example binaries already had. If a flag
+/// Positional, order-independent, and unknown flags are ignored. If a flag
 /// appears more than once, the last occurrence wins so harness-appended flags
 /// (such as `--json` and `--max-seconds`) cannot be shadowed by earlier args.
 pub fn arg(name: &str, default: &str) -> String {
@@ -107,9 +76,8 @@ pub fn flag(name: &str) -> bool {
 /// The machine this case ran on.
 ///
 /// `MAC_RUN_HOST` is exported by `~/projects/fleet/bin/mac-run`; falling back to
-/// `/etc/hostname` covers the local `qsub` path, and `"local"` covers neither
-/// being available. Recorded in every JSON: a wall-clock number whose host is
-/// unknown cannot be compared with anything.
+/// `/etc/hostname` covers the local `qsub` path, `hostname` covers macOS, and
+/// `"local"` covers none being available.
 pub fn host() -> String {
     std::env::var("MAC_RUN_HOST")
         .ok()
@@ -120,7 +88,19 @@ pub fn host() -> String {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
         })
+        .or_else(|| {
+            std::process::Command::new("hostname")
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or_else(|| "local".to_string())
+}
+
+/// Canonical `ARCH-OS` string (e.g. `aarch64-macos`, `x86_64-linux`).
+pub fn arch_string() -> String {
+    format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
 }
 
 /// The target triple-ish string for this case.
@@ -128,7 +108,7 @@ pub fn host() -> String {
 /// `CFD_SWEEP_TARGET` is what `sweeplib.py` exports (`<uname -m>-<uname -s>`);
 /// `CARB_TARGET` is the name `bench_carbuncle`'s own driver used before this
 /// module existed and is still honoured so a JSON written by either driver
-/// reads the same. Falling back to `ARCH-OS` means the field is never empty.
+/// reads the same. Falling back to [`arch_string`] means the field is never empty.
 pub fn target() -> String {
     for key in ["CFD_SWEEP_TARGET", "CARB_TARGET"] {
         if let Ok(v) = std::env::var(key) {
@@ -137,19 +117,33 @@ pub fn target() -> String {
             }
         }
     }
-    format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
+    arch_string()
+}
+
+// ─── JSON helpers ───────────────────────────────────────────────────────────
+
+/// Format a slice of `f64` as a compact JSON array with `{:.12e}` precision.
+/// Non-finite values are emitted as `null` so the output remains valid JSON.
+pub fn jarr(xs: &[f64]) -> String {
+    let mut s = String::with_capacity(xs.len() * 20 + 2);
+    s.push('[');
+    for (i, x) in xs.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        if x.is_finite() {
+            s.push_str(&format!("{x:.12e}"));
+        } else {
+            s.push_str("null");
+        }
+    }
+    s.push(']');
+    s
 }
 
 // ─── The hard per-case wall clock ───────────────────────────────────────────
 
 /// A hard per-case wall-clock cap, polled from the time loop.
-///
-/// This is cooperative on purpose. A thread that kills the process at the cap
-/// would leave no JSON at all, which is the failure this whole module exists to
-/// prevent; the harness-level `timeout` in `sweeplib.py` is the involuntary
-/// backstop for a loop that has genuinely wedged. Poll this once per step and a
-/// case that is merely *slow* still writes a complete, correctly-labelled
-/// record.
 pub struct WallCap {
     t0: Instant,
     /// Seconds. Zero or negative disables the cap.
@@ -181,21 +175,12 @@ impl WallCap {
     }
 
     fn cap_reached(elapsed_s: f64, limit_s: f64) -> bool {
-        // `wallclock::cap_exceeded` uses strict `>` (`elapsed_s > cap_s`), whereas
-        // `WallCap::expired` treats `elapsed >= limit` as expired for a positive
-        // finite limit. Preserve the equality-at-cap boundary explicitly.
-        wallclock::cap_exceeded(elapsed_s, limit_s)
+        cap_exceeded(elapsed_s, limit_s)
             || (limit_s > 0.0 && limit_s.is_finite() && elapsed_s == limit_s)
     }
 
     /// Poll from the time loop. Returns `Some(Stop::WallClock)` and prints the
-    /// reason once the cap is reached, so the call site reads
-    ///
-    /// ```ignore
-    /// if let Some(s) = cap.trip(step, steps) { stop = s; break; }
-    /// ```
-    ///
-    /// and cannot forget to record *why* it stopped.
+    /// reason once the cap is reached.
     pub fn trip(&self, step: u64, steps: u64) -> Option<Stop> {
         if !self.expired() {
             return None;
@@ -211,9 +196,7 @@ impl WallCap {
 
 // ─── Why the run stopped ────────────────────────────────────────────────────
 
-/// Why a case's time loop stopped. Written into every case JSON, because a case
-/// that stopped early and does not say so is indistinguishable from one that
-/// finished.
+/// Why a case's time loop stopped. Written into every case JSON.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stop {
     /// Ran the whole declared budget (step count, or final time). The **only**
@@ -227,11 +210,6 @@ pub enum Stop {
 
 impl Stop {
     /// The string written to JSON and to the STATUS line.
-    ///
-    /// `"steps_complete"` and `"wall_clock"` are the spellings the committed
-    /// `bench_carbuncle` records already use. They are kept verbatim so this
-    /// change re-prints the same JSON, rather than renaming a field and calling
-    /// the diff a no-op.
     pub fn key(self) -> &'static str {
         match self {
             Stop::Complete => "steps_complete",
@@ -253,20 +231,10 @@ pub const FAIL: &str = "FAIL";
 /// A case that was cut short. **Never** a pass, never a widened band.
 pub const WITHHELD: &str = "WITHHELD";
 
-/// Classify a case. The single rule, stated once:
-///
-/// * `breached` → `FAIL`, finished or not. An instability that has already been
-///   observed does not become unobserved by running longer; the steady state it
-///   is heading for is worse, not better.
-/// * otherwise, inside the band **and** [`Stop::Complete`] → `PASS`.
-/// * otherwise → `WITHHELD`. The band was not breached, but the question was
-///   not asked for long enough to answer it.
-///
-/// The third branch is the load-bearing one. Without it, a case that ran out of
-/// wall clock before the instability had time to grow prints `PASS`, and a
-/// timeout silently becomes evidence. `sweeplib.py` re-applies the same rule on
-/// the reading side, so a stale or hand-edited JSON claiming `PASS` with a
-/// non-completing `stop_reason` is still downgraded.
+/// Classify a case:
+/// * `breached` -> `FAIL`, finished or not.
+/// * otherwise, `stop.is_complete()` -> `PASS`.
+/// * otherwise -> `WITHHELD`.
 pub fn verdict(breached: bool, stop: Stop) -> &'static str {
     if breached {
         FAIL
@@ -279,19 +247,9 @@ pub fn verdict(breached: bool, stop: Stop) -> &'static str {
 
 // ─── STATUS lines ───────────────────────────────────────────────────────────
 
-/// Print the case identity **before** any compute.
-///
-/// This is the line whose absence the fleet reports as "no STATUS line; timed
-/// out or crashed". Printing it first means that message can only ever mean
-/// "the process died before it started", which is a different and much rarer
-/// bug than "the process died somewhere in a matrix of 17 cases".
-///
-/// `detail` carries whatever identifies the case beyond its id — resolution,
-/// flux, Mach, the step budget.
+/// Print the case identity **before** any compute and flush stdout.
 pub fn status_start(case_id: &str, detail: &str) {
     println!("STATUS: start {case_id} {detail} host={}", host());
-    // The run may be minutes of silence; without an explicit flush a pipe can
-    // still be holding this line when the process is killed.
     flush();
 }
 
@@ -319,12 +277,6 @@ fn flush() {
 // ─── Timing, for the --anchor stage ─────────────────────────────────────────
 
 /// Per-case cost figures.
-///
-/// `us_per_cell_step` is the transferable one: it is roughly constant across a
-/// benchmark's resolutions, so one measured case lets `sweeplib.py --anchor`
-/// project the cost of the whole matrix before the matrix is launched. That
-/// projection is the point — the goals that died here launched matrices nobody
-/// had costed.
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
     pub wall_seconds: f64,
@@ -334,8 +286,7 @@ pub struct Timing {
     pub us_per_cell_step: f64,
 }
 
-/// Build the timing figures. Guards against a zero step count (a case killed in
-/// its first step) rather than emitting `inf`, which no JSON parser accepts.
+/// Build the timing figures. Guards against a zero step/cell count.
 pub fn timing(wall_seconds: f64, steps: u64, cells: u64) -> Timing {
     let per_step = if steps > 0 {
         wall_seconds * 1e6 / steps as f64
@@ -359,10 +310,6 @@ pub fn timing(wall_seconds: f64, steps: u64, cells: u64) -> Timing {
 impl Timing {
     /// The JSON fragment every bench emits identically, so `--anchor` can read
     /// any bench's records without knowing what the bench measures.
-    ///
-    /// Emitted as complete `"key": value,` lines (with a trailing comma) to be
-    /// spliced into a hand-built object, which is how both source benchmarks
-    /// already write their JSON.
     pub fn json_fields(&self) -> String {
         format!(
             "  \"wall_seconds\": {:.3},\n  \"steps_done\": {},\n  \"cells\": {},\n  \
@@ -376,24 +323,7 @@ impl Timing {
 
 static TMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Write a case record so that it cannot be observed half-written.
-///
-/// The body goes to a unique same-directory temp file
-/// (`<dir>/.<name>.<pid>.<nanos>.<seq>.tmp`, created exclusively with
-/// `O_CREAT | O_EXCL`), is synced, and is then `rename(2)`d onto the target
-/// path. Within one directory `rename` is atomic, so every reader — `--plot`,
-/// `--gate`, or `mac-run --pull` running concurrently with a kill — sees either
-/// nothing/the old file or the whole new one, and concurrent writers targeting
-/// the same path never race on a shared temp filename. A plain `fs::write`
-/// truncates first and can be caught with zero bytes on disk, which reads
-/// downstream as "unparseable JSON" and loses a case that had in fact succeeded.
-///
-/// Call this the *moment* the case's numbers exist, before printing tables,
-/// before writing CSVs, before anything else that can panic. Returns the path
-/// written so the caller can log it.
-///
-/// Panics on failure, deliberately: a case whose evidence could not be stored
-/// must not exit 0.
+/// Write a case record atomically (unique same-directory temp file + `sync_all` + `rename`).
 pub fn write_case_json(path: &str, body: &str) -> std::path::PathBuf {
     use std::io::Write as _;
     use std::sync::atomic::Ordering;
@@ -454,7 +384,48 @@ pub fn write_case_json(path: &str, body: &str) -> std::path::PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::WallCap;
+    use super::*;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::thread;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    struct UniqueTempDir {
+        path: PathBuf,
+    }
+
+    impl UniqueTempDir {
+        fn new(label: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir_name = format!(
+                "case_runner_tests_{}_{}_{}_{}",
+                label,
+                std::process::id(),
+                nanos,
+                seq
+            );
+            let path = std::env::temp_dir().join(dir_name);
+            fs::create_dir_all(&path).expect("failed to create unique temp dir");
+            Self { path }
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for UniqueTempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
 
     #[test]
     fn cap_reached_preserves_equality_at_cap_and_disabled_limits() {
@@ -468,5 +439,147 @@ mod tests {
         assert!(!WallCap::cap_reached(10.0, f64::INFINITY));
         assert!(!WallCap::cap_reached(10.0, f64::NEG_INFINITY));
         assert!(!WallCap::cap_reached(10.0, f64::NAN));
+    }
+
+    #[test]
+    fn verdict_completion_without_breach_is_pass() {
+        assert_eq!(verdict(false, Stop::Complete), PASS);
+        assert!(Stop::Complete.is_complete());
+        assert_eq!(Stop::Complete.key(), "steps_complete");
+    }
+
+    #[test]
+    fn verdict_timeout_without_breach_is_withheld_never_pass() {
+        assert_eq!(verdict(false, Stop::WallClock), WITHHELD);
+        assert_ne!(verdict(false, Stop::WallClock), PASS);
+        assert!(!Stop::WallClock.is_complete());
+        assert_eq!(Stop::WallClock.key(), "wall_clock");
+    }
+
+    #[test]
+    fn verdict_nonphysical_without_breach_is_withheld() {
+        assert_eq!(verdict(false, Stop::Nonphysical), WITHHELD);
+        assert!(!Stop::Nonphysical.is_complete());
+        assert_eq!(Stop::Nonphysical.key(), "nonphysical");
+    }
+
+    #[test]
+    fn verdict_breach_is_always_fail_regardless_of_stop_reason() {
+        assert_eq!(verdict(true, Stop::Complete), FAIL);
+        assert_eq!(verdict(true, Stop::WallClock), FAIL);
+        assert_eq!(verdict(true, Stop::Nonphysical), FAIL);
+    }
+
+    #[test]
+    fn wall_cap_disabled_when_limit_non_positive() {
+        let zero_cap = WallCap::start(0.0);
+        assert_eq!(zero_cap.limit(), 0.0);
+        assert!(!zero_cap.expired());
+        assert_eq!(zero_cap.trip(10, 100), None);
+
+        let neg_cap = WallCap::start(-1.0);
+        assert_eq!(neg_cap.limit(), -1.0);
+        assert!(!neg_cap.expired());
+        assert_eq!(neg_cap.trip(10, 100), None);
+    }
+
+    #[test]
+    fn wall_cap_trips_after_expiry_and_produces_withheld_or_fail_verdict() {
+        let long_cap = WallCap::start(60.0);
+        assert_eq!(long_cap.limit(), 60.0);
+        assert!(long_cap.elapsed() >= 0.0);
+        assert!(!long_cap.expired());
+        assert_eq!(long_cap.trip(1, 100), None);
+
+        let short_cap = WallCap::start(0.001);
+        thread::sleep(Duration::from_millis(10));
+        assert!(short_cap.expired());
+        let stop = short_cap
+            .trip(42, 100)
+            .expect("expired WallCap must return Stop::WallClock");
+        assert_eq!(stop, Stop::WallClock);
+        assert_eq!(verdict(false, stop), WITHHELD);
+        assert_eq!(verdict(true, stop), FAIL);
+    }
+
+    #[test]
+    fn write_case_json_creates_nested_dirs_and_leaves_no_tmp_file() {
+        let tmp = UniqueTempDir::new("create");
+        let target_path = tmp.path().join("nested").join("dir").join("case_a.json");
+        let target_str = target_path
+            .to_str()
+            .expect("temp path should be valid UTF-8");
+        let body = "{\n  \"case\": \"a\",\n  \"verdict\": \"PASS\"\n}\n";
+
+        let written = write_case_json(target_str, body);
+        assert_eq!(written, target_path);
+
+        let on_disk = fs::read_to_string(&target_path).expect("written JSON should be readable");
+        assert_eq!(on_disk, body);
+
+        let dot_tmp = target_path
+            .parent()
+            .expect("target has parent")
+            .join(".case_a.json.tmp");
+        assert!(!dot_tmp.exists(), "temporary dotfile must be renamed away");
+    }
+
+    #[test]
+    fn write_case_json_replaces_prior_json_record_cleanly() {
+        let tmp = UniqueTempDir::new("replace");
+        let target_path = tmp.path().join("case_b.json");
+        let target_str = target_path
+            .to_str()
+            .expect("temp path should be valid UTF-8");
+
+        let prior_body = "{\n  \"case\": \"b\",\n  \"verdict\": \"WITHHELD\",\n  \"stop_reason\": \"wall_clock\",\n  \"note\": \"longer prior record that must not leave trailing bytes\"\n}\n";
+        let replacement_body = "{\n  \"case\": \"b\",\n  \"verdict\": \"PASS\",\n  \"stop_reason\": \"steps_complete\"\n}\n";
+
+        let first = write_case_json(target_str, prior_body);
+        assert_eq!(first, target_path);
+        assert_eq!(
+            fs::read_to_string(&target_path).expect("prior JSON should be readable"),
+            prior_body
+        );
+
+        let second = write_case_json(target_str, replacement_body);
+        assert_eq!(second, target_path);
+        assert_eq!(
+            fs::read_to_string(&target_path).expect("replacement JSON should be readable"),
+            replacement_body
+        );
+    }
+
+    #[test]
+    fn timing_computes_rates_and_guards_zero_denominators() {
+        let t = timing(2.0, 1000, 500);
+        assert!((t.us_per_step - 2000.0).abs() < 1e-9);
+        assert!((t.us_per_cell_step - 4.0).abs() < 1e-9);
+
+        let fields = t.json_fields();
+        assert!(fields.contains("\"wall_seconds\": 2.000,"));
+        assert!(fields.contains("\"steps_done\": 1000,"));
+        assert!(fields.contains("\"cells\": 500,"));
+        assert!(fields.contains("\"us_per_step\": 2000.0000,"));
+        assert!(fields.contains("\"us_per_cell_step\": 4.000000,"));
+
+        let zero_steps = timing(1.5, 0, 100);
+        assert_eq!(zero_steps.us_per_step, 0.0);
+        assert_eq!(zero_steps.us_per_cell_step, 0.0);
+        assert!(zero_steps.us_per_step.is_finite());
+        assert!(zero_steps.us_per_cell_step.is_finite());
+
+        let zero_cells = timing(1.5, 10, 0);
+        assert!((zero_cells.us_per_step - 150000.0).abs() < 1e-9);
+        assert_eq!(zero_cells.us_per_cell_step, 0.0);
+        assert!(zero_cells.us_per_cell_step.is_finite());
+    }
+
+    #[test]
+    fn provenance_and_jarr_helpers_work() {
+        assert!(!host().trim().is_empty());
+        assert!(!target().trim().is_empty());
+        assert!(!arch_string().trim().is_empty());
+        assert_eq!(jarr(&[1.0, f64::NAN]), "[1.000000000000e0,null]");
     }
 }

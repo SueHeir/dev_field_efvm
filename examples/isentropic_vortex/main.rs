@@ -225,17 +225,7 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
 }
 
 /// Least-squares slope of `log(err)` vs `log(1/h)` — the fitted convergence order.
-fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
-    let xs: Vec<f64> = ns.iter().map(|&n| (n as f64).ln()).collect();
-    let ys: Vec<f64> = errs.iter().map(|&e| e.ln()).collect();
-    let m = xs.len() as f64;
-    let sx: f64 = xs.iter().sum();
-    let sy: f64 = ys.iter().sum();
-    let sxx: f64 = xs.iter().map(|x| x * x).sum();
-    let sxy: f64 = xs.iter().zip(&ys).map(|(x, y)| x * y).sum();
-    // err ~ h^p = (1/n)^p ⇒ ln err = -p ln n + c ⇒ slope is -p.
-    -(m * sxy - sx * sy) / (m * sxx - sx * sx)
-}
+use cfd_diag::convergence::fitted_order;
 
 fn main() {
     let path = std::env::args()

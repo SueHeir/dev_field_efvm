@@ -67,6 +67,8 @@
 //! # std::fs::remove_dir_all(&out).unwrap();
 //! ```
 
+pub mod case_runner;
+
 use std::path::Path;
 
 /// The CSV header every gate's results file carries.

@@ -292,16 +292,7 @@ fn l2_error(mesh: &UniformMesh, domain: f64, x: &CellVector) -> f64 {
     (num / vol).sqrt()
 }
 
-fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
-    let xs: Vec<f64> = ns.iter().map(|&n| (n as f64).ln()).collect();
-    let ys: Vec<f64> = errs.iter().map(|&e| e.ln()).collect();
-    let m = xs.len() as f64;
-    let sx: f64 = xs.iter().sum();
-    let sy: f64 = ys.iter().sum();
-    let sxx: f64 = xs.iter().map(|x| x * x).sum();
-    let sxy: f64 = xs.iter().zip(&ys).map(|(x, y)| x * y).sum();
-    -(m * sxy - sx * sy) / (m * sxx - sx * sx)
-}
+use cfd_diag::convergence::fitted_order;
 
 fn run_case(cfg: &Config, n: usize) -> (f64, usize, f64, usize) {
     let levels = hierarchy_levels(n, cfg.solver.min_coarse_cells);

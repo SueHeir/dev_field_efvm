@@ -609,15 +609,7 @@ fn has_flag(args: &[String], flag: &str) -> bool {
     args.iter().any(|a| a == flag)
 }
 
-fn host_name() -> String {
-    std::env::var("MAC_RUN_HOST")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| {
-            std::fs::read_to_string("/etc/hostname")
-                .map(|s| s.trim().to_string())
-                .unwrap_or_else(|_| "unknown".to_string())
-        })
-}
+use cfd_verify::case_runner::host as host_name;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

@@ -45,8 +45,6 @@ use field_core::{
     UniformMeshConfig,
 };
 use grass_app::prelude::*;
-use std::fs;
-use std::path::PathBuf;
 use std::time::Instant;
 
 // ── Shared gas constants ─────────────────────────────────────────────────────
@@ -111,41 +109,10 @@ fn arg_f64(args: &[String], flag: &str, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
-fn host_name() -> String {
-    if let Ok(h) = std::env::var("MAC_RUN_HOST") {
-        if !h.is_empty() {
-            return h;
-        }
-    }
-    if let Ok(h) = std::env::var("HOSTNAME") {
-        if !h.is_empty() {
-            return h;
-        }
-    }
-    std::process::Command::new("hostname")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".to_string())
-}
-
-fn arch_string() -> String {
-    format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
-}
-
-fn jarr(xs: &[f64]) -> String {
-    let inner: Vec<String> = xs.iter().map(|v| format!("{v:.12e}")).collect();
-    format!("[{}]", inner.join(", "))
-}
+use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, content: &str) {
-    let p = PathBuf::from(path);
-    if let Some(parent) = p.parent() {
-        fs::create_dir_all(parent).expect("create output dir");
-    }
-    fs::write(&p, content).expect("write json");
+    cfd_verify::case_runner::write_case_json(path, content);
 }
 
 struct RunConfig {

@@ -191,24 +191,7 @@ struct Output {
 /// so it is absent under `bash script.sh` and every record written by the sweep
 /// scripts said "unknown". `/etc/hostname` is the reliable fallback on Linux;
 /// `mac-run` exports `MAC_RUN_HOST` when the run is on a Mac mini.
-fn host_name() -> String {
-    if let Ok(h) = std::env::var("MAC_RUN_HOST") {
-        if !h.trim().is_empty() {
-            return h.trim().to_string();
-        }
-    }
-    if let Ok(h) = std::env::var("HOSTNAME") {
-        if !h.trim().is_empty() {
-            return h.trim().to_string();
-        }
-    }
-    if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
-        if !h.trim().is_empty() {
-            return h.trim().to_string();
-        }
-    }
-    "unknown".into()
-}
+use cfd_verify::case_runner::host as host_name;
 
 #[allow(clippy::too_many_arguments)]
 fn drive<M: field_core::CartesianMesh>(
