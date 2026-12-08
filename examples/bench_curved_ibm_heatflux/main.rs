@@ -195,60 +195,9 @@ fn parse_args() -> Args {
     }
 }
 
-/// Trilinear fluid sampler excluding solid and non-finite cells, matching
-/// `cfd_ibm`'s internal `sample_trilinear` stencil.
-fn sample_fluid_trilinear<M: StructuredMesh>(
-    mesh: &M,
-    state: &CfdState,
-    mask: &SolidMask,
-    eos: &dyn Eos,
-    point: Vec3,
-) -> Option<PrimVar> {
-    let (lo, t) = mesh.locate(point)?;
-    let mut acc = [0.0f64; 6];
-    let mut total_w = 0.0f64;
-    for di in 0..2 {
-        let wx = if di == 0 { 1.0 - t[0] } else { t[0] };
-        for dj in 0..2 {
-            let wy = if dj == 0 { 1.0 - t[1] } else { t[1] };
-            for dk in 0..2 {
-                let wz = if dk == 0 { 1.0 - t[2] } else { t[2] };
-                let c = mesh.idx_raw(lo[0] + di, lo[1] + dj, lo[2] + dk);
-                if mask.solid[c] {
-                    continue;
-                }
-                let u = &state.u[c];
-                if !u.rho.is_finite() || u.rho <= 0.0 {
-                    continue;
-                }
-                let w = wx * wy * wz;
-                let p = eos.cons_to_prim(u);
-                if !p.p.is_finite() || !p.t.is_finite() {
-                    continue;
-                }
-                acc[0] += w * p.rho;
-                acc[1] += w * p.u;
-                acc[2] += w * p.v;
-                acc[3] += w * p.w;
-                acc[4] += w * p.p;
-                acc[5] += w * p.t;
-                total_w += w;
-            }
-        }
-    }
-    if total_w < 1e-12 {
-        return None;
-    }
-    let inv = 1.0 / total_w;
-    Some(PrimVar::new(
-        acc[0] * inv,
-        acc[1] * inv,
-        acc[2] * inv,
-        acc[3] * inv,
-        acc[4] * inv,
-        acc[5] * inv,
-    ))
-}
+use cfd_ibm::{
+    collect_cylinder_staircase_faces, sample_fluid_trilinear, StaircaseFaceSample,
+};
 
 /// Sample surface pressure [Pa], normal heat flux into solid [W/m^2], and
 /// fluid sample temperature [K] at circumferential angle `theta_deg`
@@ -278,19 +227,6 @@ fn sample_surface_at_angle(
     Some((prim.p, q_in, prim.t))
 }
 
-struct StaircaseFaceSample {
-    theta_deg: f64,
-    face_dim: usize,
-    q_face_wm2: f64,
-    area_m2: f64,
-    t_fluid_k: f64,
-    t_solid_k: f64,
-}
-
-/// Enumerate every solid-fluid staircase face on the cylinder forebody
-/// (`|theta_deg| <= 75.0`) and evaluate the exact conservative conductive face
-/// heat flux `k_face * (T_fluid - T_solid_ghost) / dn` matching
-/// `cfd_ibm::compute_wall_heat_flux`.
 fn collect_staircase_faces(
     mesh: &UniformMesh,
     state: &CfdState,
@@ -299,59 +235,7 @@ fn collect_staircase_faces(
     visc: Viscosity,
     pr: Prandtl,
 ) -> Vec<StaircaseFaceSample> {
-    let mut out = Vec::new();
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let c = mesh.idx_raw(ir, jr, kr);
-                if !mask.solid[c] {
-                    continue;
-                }
-                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
-                let face_area = [dy * dz, dx * dz];
-                let dn = [dx, dy];
-                let cs = mesh.cell_centroid(c);
-                let prim_s = gas.cons_to_prim(&state.u[c]);
-                let k_s = thermal_conductivity_pr(visc.mu(prim_s.t), gas.gamma, gas.r_gas, pr);
-                let nbrs = [
-                    (mesh.idx_raw(ir + 1, jr, kr), 0usize, 0.5 * dx, 0.0),
-                    (mesh.idx_raw(ir - 1, jr, kr), 0usize, -0.5 * dx, 0.0),
-                    (mesh.idx_raw(ir, jr + 1, kr), 1usize, 0.0, 0.5 * dy),
-                    (mesh.idx_raw(ir, jr - 1, kr), 1usize, 0.0, -0.5 * dy),
-                ];
-                for (nbr, dim, ox, oy) in nbrs {
-                    if mask.solid[nbr] {
-                        continue;
-                    }
-                    let fx = cs[0] + ox;
-                    let fy = cs[1] + oy;
-                    let theta_deg = fy.atan2(-fx).to_degrees();
-                    if theta_deg.abs() > 75.0 {
-                        continue;
-                    }
-                    let prim_f = gas.cons_to_prim(&state.u[nbr]);
-                    let k_f = thermal_conductivity_pr(visc.mu(prim_f.t), gas.gamma, gas.r_gas, pr);
-                    let k_face = 0.5 * (k_s + k_f);
-                    let q_face = k_face * (prim_f.t - prim_s.t) / dn[dim];
-                    out.push(StaircaseFaceSample {
-                        theta_deg,
-                        face_dim: dim,
-                        q_face_wm2: q_face,
-                        area_m2: face_area[dim],
-                        t_fluid_k: prim_f.t,
-                        t_solid_k: prim_s.t,
-                    });
-                }
-            }
-        }
-    }
-    out.sort_by(|a, b| a.theta_deg.total_cmp(&b.theta_deg));
-    out
+    collect_cylinder_staircase_faces(mesh, state, mask, gas, visc, pr, [0.0, 0.0], 75.0)
 }
 
 /// Measure bow-shock standoff distance `Delta / R` along the two cell rows

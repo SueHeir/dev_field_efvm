@@ -796,32 +796,14 @@ mod mpi_gates {
     const V_STEPS: usize = 300;
 
     fn vortex_state(t: f64, x: Vec3) -> ConsVar {
-        let eos = IdealGas {
+        cfd_diag::vortex::ShuVortex {
             gamma: V_GAMMA,
-            r_gas: 1.0,
-        };
-        let cx = 0.5 * V_DOMAIN + V_MEAN_U * t;
-        let cy = 0.5 * V_DOMAIN + V_MEAN_V * t;
-        let dx = x[0] - cx;
-        let dy = x[1] - cy;
-        let r2 = dx * dx + dy * dy;
-        let f = (0.5 * (1.0 - r2)).exp();
-        let du = -V_BETA / (2.0 * std::f64::consts::PI) * dy * f;
-        let dv = V_BETA / (2.0 * std::f64::consts::PI) * dx * f;
-        let dtemp = -(V_GAMMA - 1.0) * V_BETA * V_BETA
-            / (8.0 * V_GAMMA * std::f64::consts::PI.powi(2))
-            * (1.0 - r2).exp();
-        let temp = 1.0 + dtemp;
-        let rho = temp.powf(1.0 / (V_GAMMA - 1.0));
-        let p = rho.powf(V_GAMMA);
-        eos.prim_to_cons(&PrimVar::new(
-            rho,
-            V_MEAN_U + du,
-            V_MEAN_V + dv,
-            0.0,
-            p,
-            temp,
-        ))
+            beta: V_BETA,
+            mean_u: V_MEAN_U,
+            mean_v: V_MEAN_V,
+            domain: V_DOMAIN,
+        }
+        .state(t, x)
     }
 
     pub fn gate_vortex_ranks(out: &std::path::Path) -> bool {

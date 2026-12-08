@@ -19,7 +19,7 @@ use field_core::{
     FieldRegistryPlugin, FvMesh, MeshScheduleSet, Vec3,
 };
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::Res;
 use std::sync::Arc;
 
 // ─── Physical constants of the case ──────────────────────────────────────────
@@ -485,160 +485,9 @@ pub fn mach_decay_error(profile: &[Sample], xm_over_d: f64) -> (usize, f64, f64)
 // `cfd_solver`, so it cannot change any other benchmark's numbers in the same
 // PR. It is a promotion candidate; see the FOLLOWUP in the PR.
 
-/// Running record of what the slope guard did, and of whether the cell averages
-/// themselves ever left the physically admissible set.
-#[derive(Debug, Clone, Copy, serde::Serialize)]
-pub struct SlopeGuardStats {
-    /// Times the guard system ran (once per RK substage).
-    pub calls: u64,
-    /// `(cell, axis)` pairs whose slope was scaled by `theta < 1`.
-    pub axes_limited: u64,
-    /// `(cell, axis)` pairs driven all the way to first order (`theta = 0`).
-    pub axes_zeroed: u64,
-    /// Smallest `theta` ever applied.
-    pub min_theta: f64,
-    /// Smallest cell-average density and pressure seen, over all calls.
-    pub min_rho: f64,
-    pub min_p: f64,
-    /// Local cells whose own average was non-physical, worst call.
-    pub worst_bad_cells: u64,
-    /// `calls` at which a non-physical cell average was first seen, or -1.
-    pub first_bad_call: i64,
-}
-
-impl Default for SlopeGuardStats {
-    fn default() -> Self {
-        Self {
-            calls: 0,
-            axes_limited: 0,
-            axes_zeroed: 0,
-            min_theta: 1.0,
-            min_rho: f64::INFINITY,
-            min_p: f64::INFINITY,
-            worst_bad_cells: 0,
-            first_bad_call: -1,
-        }
-    }
-}
-
-/// `rho > 0` and `p > 0` for a conserved state, with `gamma` folded out: the
-/// sign of `rho E - |m|^2 / (2 rho)` is the sign of `p` for any `gamma > 1`.
-#[inline]
-fn cons_admissible(u: &ConsVar) -> bool {
-    if u.rho.is_nan() || u.rho <= 0.0 {
-        return false;
-    }
-    let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) / u.rho;
-    u.rho_e - ke > 0.0
-}
-
-#[inline]
-fn scaled(u: ConsVar, s: &ConsVar, f: f64) -> ConsVar {
-    ConsVar::new(
-        u.rho + f * s.rho,
-        u.rho_u + f * s.rho_u,
-        u.rho_v + f * s.rho_v,
-        u.rho_w + f * s.rho_w,
-        u.rho_e + f * s.rho_e,
-    )
-}
-
-/// Largest `theta` in [0, 1] keeping both `u +- 0.5 theta s` admissible.
-/// Bisection, because the admissible set is convex in the conserved variables.
-fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
-    let ok = |t: f64| cons_admissible(&scaled(u, s, 0.5 * t)) && cons_admissible(&scaled(u, s, -0.5 * t));
-    if ok(1.0) {
-        return 1.0;
-    }
-    let (mut lo, mut hi) = (0.0f64, 1.0f64);
-    for _ in 0..24 {
-        let mid = 0.5 * (lo + hi);
-        if ok(mid) {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    lo
-}
-
-/// `PreFlux`, registered immediately after `compute_slopes_system`: scale each
-/// axis's slope so the half-cell reconstructions it feeds `muscl_flux_system`
-/// have positive density and positive pressure.
-pub fn slope_positivity_guard_system<M: CartesianMesh>(
-    mesh: Res<M>,
-    reg: Res<FieldRegistry>,
-    eos: Res<EosResource>,
-    mut slopes: ResMut<MusclSlopes>,
-    mut stats: ResMut<SlopeGuardStats>,
-) {
-    let n = mesh.n_cells_total();
-    // Ordering proof, not decoration: `compute_slopes_system` resizes the slope
-    // buffer to `n_cells_total()`, and `MusclSlopes::default()` is empty. If this
-    // system were ever scheduled before it, the length would be 0 on the first
-    // call and this assert fires instead of the guard silently doing nothing.
-    assert_eq!(
-        slopes.0.len(),
-        n,
-        "slope_positivity_guard_system ran before compute_slopes_system \
-         (slope buffer has {} entries, mesh has {n} cells)",
-        slopes.0.len()
-    );
-    let eos: &dyn Eos = &*eos.0;
-    let state = reg.expect_mut::<CfdState>("CfdState not registered");
-
-    stats.calls += 1;
-    let mut bad = 0u64;
-    for c in 0..n {
-        if !mesh.is_local_cell(c) {
-            continue;
-        }
-        let u = state.u[c];
-        // Scan the cell average itself. This is the honesty check: the guard
-        // constrains reconstruction only, so if the *solution* goes non-physical
-        // it must still be visible, and it is recorded here.
-        if u.rho.is_finite() {
-            stats.min_rho = stats.min_rho.min(u.rho);
-        }
-        let p = eos.pressure(&u);
-        if p.is_finite() {
-            stats.min_p = stats.min_p.min(p);
-        }
-        if !cons_admissible(&u) {
-            bad += 1;
-            continue; // nothing admissible to reconstruct from; leave slopes alone
-        }
-        for axis in 0..3 {
-            let s = slopes.0[c][axis];
-            if s == ConsVar::ZERO {
-                continue;
-            }
-            let theta = admissible_theta(u, &s);
-            if theta < 1.0 {
-                stats.axes_limited += 1;
-                stats.min_theta = stats.min_theta.min(theta);
-                if theta == 0.0 {
-                    stats.axes_zeroed += 1;
-                    slopes.0[c][axis] = ConsVar::ZERO;
-                } else {
-                    slopes.0[c][axis] = ConsVar::new(
-                        s.rho * theta,
-                        s.rho_u * theta,
-                        s.rho_v * theta,
-                        s.rho_w * theta,
-                        s.rho_e * theta,
-                    );
-                }
-            }
-        }
-    }
-    if bad > 0 {
-        stats.worst_bad_cells = stats.worst_bad_cells.max(bad);
-        if stats.first_bad_call < 0 {
-            stats.first_bad_call = stats.calls as i64;
-        }
-    }
-}
+pub use cfd_solver::{slope_positivity_guard_system, SlopeGuardStats};
+#[cfg(test)]
+use cfd_solver::{admissible_theta, cons_admissible};
 
 #[cfg(test)]
 mod guard_tests {

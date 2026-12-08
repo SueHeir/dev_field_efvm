@@ -19,16 +19,14 @@ use cfd_axisym::{
 };
 use cfd_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, SlipWall};
 use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_solver::{
-    IntegratorPlugin, MusclSlopes, SlopeLimiter, SolverConfig, SolverState,
-};
+use cfd_solver::{IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
 use cfd_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, MeshScheduleSet,
     StructuredMesh, UniformMeshConfig,
 };
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::Res;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -235,135 +233,7 @@ fn nozzle_inflow_ghost_system(
 
 // ─── Positivity-admissible slope guard ───────────────────────────────────────
 
-#[derive(Debug, Clone, Copy, Serialize)]
-struct SlopeGuardStats {
-    calls: u64,
-    axes_limited: u64,
-    axes_zeroed: u64,
-    min_theta: f64,
-    min_rho: f64,
-    min_p: f64,
-    worst_bad_cells: u64,
-    first_bad_call: i64,
-}
-
-impl Default for SlopeGuardStats {
-    fn default() -> Self {
-        Self {
-            calls: 0,
-            axes_limited: 0,
-            axes_zeroed: 0,
-            min_theta: 1.0,
-            min_rho: f64::INFINITY,
-            min_p: f64::INFINITY,
-            worst_bad_cells: 0,
-            first_bad_call: -1,
-        }
-    }
-}
-
-#[inline]
-fn cons_admissible(u: &ConsVar) -> bool {
-    if u.rho.is_nan() || u.rho <= 0.0 {
-        return false;
-    }
-    let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) / u.rho;
-    u.rho_e - ke > 0.0
-}
-
-#[inline]
-fn scaled(u: ConsVar, s: &ConsVar, f: f64) -> ConsVar {
-    ConsVar::new(
-        u.rho + f * s.rho,
-        u.rho_u + f * s.rho_u,
-        u.rho_v + f * s.rho_v,
-        u.rho_w + f * s.rho_w,
-        u.rho_e + f * s.rho_e,
-    )
-}
-
-fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
-    let ok = |t: f64| {
-        cons_admissible(&scaled(u, s, 0.5 * t)) && cons_admissible(&scaled(u, s, -0.5 * t))
-    };
-    if ok(1.0) {
-        return 1.0;
-    }
-    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-    for _ in 0..24 {
-        let mid = 0.5 * (lo + hi);
-        if ok(mid) {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    lo
-}
-
-fn slope_positivity_guard_system(
-    mesh: Res<AxisymmetricMesh>,
-    reg: Res<FieldRegistry>,
-    eos: Res<EosResource>,
-    mut slopes: ResMut<MusclSlopes>,
-    mut stats: ResMut<SlopeGuardStats>,
-) {
-    let n = mesh.n_cells_total();
-    assert_eq!(
-        slopes.0.len(),
-        n,
-        "slope_positivity_guard_system ran before compute_slopes_system"
-    );
-    let eos: &dyn Eos = &*eos.0;
-    let state = reg.expect::<CfdState>("CfdState not registered");
-
-    stats.calls += 1;
-    let mut bad = 0_u64;
-    for c in 0..n {
-        if !mesh.is_local_cell(c) {
-            continue;
-        }
-        let u = state.u[c];
-        if u.rho.is_finite() {
-            stats.min_rho = stats.min_rho.min(u.rho);
-        }
-        let p = eos.pressure(&u);
-        if p.is_finite() {
-            stats.min_p = stats.min_p.min(p);
-        }
-        if !cons_admissible(&u) {
-            bad += 1;
-            continue;
-        }
-        for axis in 0..3 {
-            let s = slopes.0[c][axis];
-            if s == ConsVar::ZERO {
-                continue;
-            }
-            let theta = admissible_theta(u, &s);
-            if theta < 1.0 {
-                stats.axes_limited += 1;
-                stats.min_theta = stats.min_theta.min(theta);
-                if theta == 0.0 {
-                    stats.axes_zeroed += 1;
-                }
-                slopes.0[c][axis] = ConsVar::new(
-                    theta * s.rho,
-                    theta * s.rho_u,
-                    theta * s.rho_v,
-                    theta * s.rho_w,
-                    theta * s.rho_e,
-                );
-            }
-        }
-    }
-    if bad > 0 {
-        if stats.first_bad_call < 0 {
-            stats.first_bad_call = stats.calls as i64;
-        }
-        stats.worst_bad_cells = stats.worst_bad_cells.max(bad);
-    }
-}
+use cfd_solver::{slope_positivity_guard_system, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -742,7 +612,10 @@ fn main() {
     // immediately after BoundaryPlugin's boundary_system.
     app.add_update_system(nozzle_inflow_ghost_system, MeshScheduleSet::Boundary);
     // Positivity-admissible slope guard runs in PreFlux right after compute_slopes_system.
-    app.add_update_system(slope_positivity_guard_system, MeshScheduleSet::PreFlux);
+    app.add_update_system(
+        slope_positivity_guard_system::<AxisymmetricMesh>,
+        MeshScheduleSet::PreFlux,
+    );
     app.prepare();
 
     let d_eff = {

@@ -85,6 +85,7 @@ mod noise;
 mod parabola;
 
 pub mod mesh;
+pub mod vortex;
 pub mod wall_flux;
 
 pub use convergence::{
@@ -99,6 +100,7 @@ pub use noise::{
     SubcellNoise,
 };
 pub use parabola::{fit_even_parabola, nose_protrusion, EvenParabola, Protrusion};
+pub use vortex::{vortex_state, ShuVortex};
 pub use wall_flux::{
     extract_boundary_wall_flux, extract_wall_normal_column, BoundaryWallFlux, WallFaceSample,
     WallFluxCache, WallNormalColumn,

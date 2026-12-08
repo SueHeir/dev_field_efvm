@@ -276,24 +276,14 @@ pub struct Transport {
 
 impl Transport {
     /// `(μ, dμ/dT)`.
-    ///
-    /// Sutherland: `μ = C T^{3/2}/(T+S)`, so `d ln μ/dT = 3/(2T) − 1/(T+S)`.
     pub fn mu(&self, t: f64) -> (f64, f64) {
-        let mu = self.visc.mu(t);
-        let dmu = match self.visc {
-            Viscosity::Constant(_) => 0.0,
-            Viscosity::Sutherland => {
-                const S: f64 = 120.0; // cfd_eos::sutherland_viscosity
-                mu * (1.5 / t - 1.0 / (t + S))
-            }
-        };
-        (mu, dmu)
+        cfd_eos::TransportModel::from_resources(self.visc, cfd_eos::Prandtl(PR)).mu_and_dmu_dt(t)
     }
     /// `(κ, dκ/dT)`, with `κ = μ cp / Pr`.
     pub fn kappa(&self, t: f64) -> (f64, f64) {
-        let (mu, dmu) = self.mu(t);
         let cp = self.gas.gamma * self.gas.r_gas / (self.gas.gamma - 1.0);
-        (mu * cp / PR, dmu * cp / PR)
+        cfd_eos::TransportModel::from_resources(self.visc, cfd_eos::Prandtl(PR))
+            .kappa_and_dkappa_dt(t, cp)
     }
     /// Fail loudly if `cfd_eos`'s private `Pr` or its `κ(μ)` relation ever moves
     /// away from what this file differentiates. Bitwise, not approximate.

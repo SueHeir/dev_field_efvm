@@ -40,24 +40,14 @@ fn resize_forest(mesh: Res<ForestMesh>, reg: Res<FieldRegistry>) {
 }
 
 fn vortex_state(t: f64, x: Vec3) -> ConsVar {
-    let eos = IdealGas {
+    cfd_diag::vortex::ShuVortex {
         gamma: GAMMA,
-        r_gas: 1.0,
-    };
-    let cx = 0.5 * DOMAIN + MEAN_U * t;
-    let cy = 0.5 * DOMAIN + MEAN_V * t;
-    let dx = x[0] - cx;
-    let dy = x[1] - cy;
-    let r2 = dx * dx + dy * dy;
-    let f = (0.5 * (1.0 - r2)).exp();
-    let du = -BETA / (2.0 * std::f64::consts::PI) * dy * f;
-    let dv = BETA / (2.0 * std::f64::consts::PI) * dx * f;
-    let dtemp = -(GAMMA - 1.0) * BETA * BETA / (8.0 * GAMMA * std::f64::consts::PI.powi(2))
-        * (1.0 - r2).exp();
-    let temp = 1.0 + dtemp;
-    let rho = temp.powf(1.0 / (GAMMA - 1.0));
-    let p = rho.powf(GAMMA);
-    eos.prim_to_cons(&PrimVar::new(rho, MEAN_U + du, MEAN_V + dv, 0.0, p, temp))
+        beta: BETA,
+        mean_u: MEAN_U,
+        mean_v: MEAN_V,
+        domain: DOMAIN,
+    }
+    .state(t, x)
 }
 
 fn static_vortex_forest(base_n: usize) -> ForestMesh {

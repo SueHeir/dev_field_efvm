@@ -219,10 +219,24 @@ impl TransportModel {
         self.viscosity.mu(t)
     }
 
+    /// Dynamic viscosity and its exact temperature derivative `(mu(T), dmu/dT)`.
+    #[inline]
+    pub fn mu_and_dmu_dt(&self, t: f64) -> (f64, f64) {
+        (self.viscosity.mu(t), self.viscosity.dmu_dt(t))
+    }
+
     /// Thermal conductivity `k(T) = mu(T) * cp / Pr` [W/(m·K)].
     #[inline]
     pub fn kappa(&self, t: f64, cp: f64) -> f64 {
         self.viscosity.mu(t) * cp / self.prandtl.0
+    }
+
+    /// Thermal conductivity and its exact temperature derivative `(k(T), dk/dT)`
+    /// for constant `cp`.
+    #[inline]
+    pub fn kappa_and_dkappa_dt(&self, t: f64, cp: f64) -> (f64, f64) {
+        let (mu, dmu) = self.mu_and_dmu_dt(t);
+        (mu * cp / self.prandtl.0, dmu * cp / self.prandtl.0)
     }
 
     /// Evaluate `(mu(T), k(T))` at a single temperature `t` [K].

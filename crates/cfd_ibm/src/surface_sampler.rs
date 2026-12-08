@@ -755,6 +755,93 @@ fn dist3(a: Vec3, b: Vec3) -> f64 {
 
 // ─── Unit tests ──────────────────────────────────────────────────────────────
 
+/// One solid-fluid staircase face sample on a cylinder forebody.
+#[derive(Debug, Clone, Copy)]
+pub struct StaircaseFaceSample {
+    /// Azimuthal angle in degrees (`0` = stagnation point `(-R, 0)`, `+` = `+y`).
+    pub theta_deg: f64,
+    /// Normal axis of the staircase face (`0` = x, `1` = y).
+    pub face_dim: usize,
+    /// Conservative conductive heat flux `k_face * (T_fluid - T_solid) / dn` [W/m²].
+    pub q_face_wm2: f64,
+    /// Face area [m²].
+    pub area_m2: f64,
+    /// Adjacent fluid cell temperature [K].
+    pub t_fluid_k: f64,
+    /// Adjacent solid ghost cell temperature [K].
+    pub t_solid_k: f64,
+}
+
+/// Enumerate every solid-fluid staircase face on a cylinder centered at
+/// `center_xy` within `|theta_deg| <= max_theta_deg` and evaluate the
+/// conservative conductive face heat flux
+/// `k_face * (T_fluid - T_solid_ghost) / dn`.
+#[allow(clippy::too_many_arguments)]
+pub fn collect_cylinder_staircase_faces<M: StructuredMesh>(
+    mesh: &M,
+    state: &CfdState,
+    mask: &SolidMask,
+    gas: &IdealGas,
+    visc: Viscosity,
+    pr: Prandtl,
+    center_xy: [f64; 2],
+    max_theta_deg: f64,
+) -> Vec<StaircaseFaceSample> {
+    let mut out = Vec::new();
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    for k in 0..nk {
+        let kr = k + ng;
+        for j in 0..nj {
+            let jr = j + ng;
+            for i in 0..ni {
+                let ir = i + ng;
+                let c = mesh.idx_raw(ir, jr, kr);
+                if !mask.solid[c] {
+                    continue;
+                }
+                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
+                let face_area = [dy * dz, dx * dz];
+                let dn = [dx, dy];
+                let cs = mesh.cell_centroid(c);
+                let prim_s = gas.cons_to_prim(&state.u[c]);
+                let k_s = thermal_conductivity_pr(visc.mu(prim_s.t), gas.gamma, gas.r_gas, pr);
+                let nbrs = [
+                    (mesh.idx_raw(ir + 1, jr, kr), 0usize, 0.5 * dx, 0.0),
+                    (mesh.idx_raw(ir - 1, jr, kr), 0usize, -0.5 * dx, 0.0),
+                    (mesh.idx_raw(ir, jr + 1, kr), 1usize, 0.0, 0.5 * dy),
+                    (mesh.idx_raw(ir, jr - 1, kr), 1usize, 0.0, -0.5 * dy),
+                ];
+                for (nbr, dim, ox, oy) in nbrs {
+                    if mask.solid[nbr] {
+                        continue;
+                    }
+                    let fx = cs[0] + ox - center_xy[0];
+                    let fy = cs[1] + oy - center_xy[1];
+                    let theta_deg = fy.atan2(-fx).to_degrees();
+                    if theta_deg.abs() > max_theta_deg {
+                        continue;
+                    }
+                    let prim_f = gas.cons_to_prim(&state.u[nbr]);
+                    let k_f = thermal_conductivity_pr(visc.mu(prim_f.t), gas.gamma, gas.r_gas, pr);
+                    let k_face = 0.5 * (k_s + k_f);
+                    let q_face = k_face * (prim_f.t - prim_s.t) / dn[dim];
+                    out.push(StaircaseFaceSample {
+                        theta_deg,
+                        face_dim: dim,
+                        q_face_wm2: q_face,
+                        area_m2: face_area[dim],
+                        t_fluid_k: prim_f.t,
+                        t_solid_k: prim_s.t,
+                    });
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.theta_deg.total_cmp(&b.theta_deg));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
