@@ -86,6 +86,10 @@
 use cfd_boundary::{
     BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
 };
+use cfd_diag::mesh::{
+    blunt_body_standoff, row_density, row_x_coords, row_y, scan_structured_front,
+};
+use cfd_diag::{locate_front, Front, FrontRule, Row, SearchWindow};
 use cfd_eos::{Eos, IdealGas};
 use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
 use cfd_solver::{
@@ -304,143 +308,6 @@ impl Default for OutputCfg {
     }
 }
 
-// ─── Shock locator ───────────────────────────────────────────────────────────
-
-/// Locate the maximum of `|∂ρ/∂x|` on a 1-D cell-centred profile, restricted to
-/// `x ≤ x_max`, and refine it to sub-cell precision.
-///
-/// Gradients are central differences `g_i = |ρ_{i+1} − ρ_{i−1}| / (2Δx)`. The
-/// discrete argmax `i*` is refined by the vertex of the parabola through
-/// `(g_{i*−1}, g_{i*}, g_{i*+1})`, clamped to ±½ cell (a shift outside that is
-/// not a peak at `i*` and is rejected as noise).
-///
-/// Returns `None` when no sample qualifies or when the peak gradient is below
-/// `g_min` — i.e. there is no shock in the search window.
-fn locate_gradient_max(
-    xs: &[f64],
-    rho: &[f64],
-    dx: f64,
-    x_max: f64,
-    g_min: f64,
-) -> Option<(f64, f64)> {
-    let n = xs.len();
-    if n < 5 {
-        return None;
-    }
-    let grad = |i: usize| (rho[i + 1] - rho[i - 1]).abs() / (2.0 * dx);
-    let mut best: Option<(usize, f64)> = None;
-    for i in 1..n - 1 {
-        if xs[i] > x_max {
-            break;
-        }
-        if !(rho[i - 1].is_finite() && rho[i].is_finite() && rho[i + 1].is_finite()) {
-            continue;
-        }
-        let g = grad(i);
-        if best.is_none_or(|(_, gb)| g > gb) {
-            best = Some((i, g));
-        }
-    }
-    let (i, g) = best?;
-    // Written as a negated comparison deliberately: a NaN peak must fail the
-    // floor and return "no shock", which `g < g_min` would not do.
-    if !(g >= g_min) {
-        return None;
-    }
-    if i < 2 || i + 2 >= n {
-        return Some((xs[i], g));
-    }
-    let (gm, gp) = (grad(i - 1), grad(i + 1));
-    let den = gm - 2.0 * g + gp;
-    let shift = if den < 0.0 { (0.5 * (gm - gp) / den).clamp(-0.5, 0.5) } else { 0.0 };
-    Some((xs[i] + shift * dx, g))
-}
-
-/// Cell-centre x coordinates of the `k = 0`, `j = 0` interior row.
-fn row_x_coords<M: StructuredMesh + FvMesh>(mesh: &M) -> Vec<f64> {
-    let [ni, _, _] = mesh.dims();
-    (0..ni).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect()
-}
-
-/// Cell-centre y coordinate of interior row `j`.
-fn row_y<M: StructuredMesh + FvMesh>(mesh: &M, j: usize) -> f64 {
-    mesh.cell_centroid(mesh.idx(0, j, 0))[1]
-}
-
-/// Density along interior row `j` (at `k = 0`).
-fn row_density<M: StructuredMesh>(mesh: &M, state: &CfdState, j: usize) -> Vec<f64> {
-    let [ni, _, _] = mesh.dims();
-    (0..ni).map(|i| state.u[mesh.idx(i, j, 0)].rho).collect()
-}
-
-/// Upper bound of the shock search on a row at height `y`: `1.5 Δx` upstream of
-/// the body surface (or of the origin outside the body's shadow), and never
-/// downstream of `−0.25 R`, so the shoulder expansion cannot be mistaken for the
-/// bow shock.
-fn search_x_max(y: f64, radius: f64, dx: f64) -> f64 {
-    let x_body =
-        if y.abs() < radius { -(radius * radius - y * y).sqrt() } else { 0.0 };
-    (x_body - 1.5 * dx).min(-0.25 * radius)
-}
-
-/// Standoff from the stagnation-line density-gradient maximum: the profile is the
-/// average of the two interior rows straddling `y = 0`.
-fn stagnation_standoff<M: StructuredMesh + FvMesh>(
-    mesh: &M,
-    state: &CfdState,
-    xs: &[f64],
-    radius: f64,
-    dx: f64,
-    g_min: f64,
-) -> Option<f64> {
-    let [ni, nj, _] = mesh.dims();
-    let (jlo, jhi) = (nj / 2 - 1, nj / 2);
-    let rho: Vec<f64> = (0..ni)
-        .map(|i| 0.5 * (state.u[mesh.idx(i, jlo, 0)].rho + state.u[mesh.idx(i, jhi, 0)].rho))
-        .collect();
-    let y_mid = 0.5 * (row_y(mesh, jlo) + row_y(mesh, jhi));
-    let (x_s, _) = locate_gradient_max(xs, &rho, dx, search_x_max(y_mid, radius, dx), g_min)?;
-    Some(-x_s - radius)
-}
-
-/// The whole detected shock front: `x_s` per interior row (`None` where no shock
-/// was found in that row's search window).
-fn scan_shock_front<M: StructuredMesh + FvMesh>(
-    mesh: &M,
-    state: &CfdState,
-    xs: &[f64],
-    radius: f64,
-    dx: f64,
-    g_min: f64,
-) -> (Vec<f64>, Vec<Option<f64>>) {
-    let [_, nj, _] = mesh.dims();
-    let mut ys = Vec::with_capacity(nj);
-    let mut front = Vec::with_capacity(nj);
-    for j in 0..nj {
-        let y = row_y(mesh, j);
-        let rho = row_density(mesh, state, j);
-        ys.push(y);
-        front.push(
-            locate_gradient_max(xs, &rho, dx, search_x_max(y, radius, dx), g_min).map(|(x, _)| x),
-        );
-    }
-    (ys, front)
-}
-
-/// Interior row whose centre is closest to `y_target`.
-fn nearest_row(ys: &[f64], y_target: f64) -> usize {
-    let mut best = 0usize;
-    let mut best_d = f64::INFINITY;
-    for (j, &y) in ys.iter().enumerate() {
-        let d = (y - y_target).abs();
-        if d < best_d {
-            best_d = d;
-            best = j;
-        }
-    }
-    best
-}
-
 // ─── Locator quantisation floor (the carbuncle roughness tolerance) ──────────
 
 /// One row's front measurement plus the two profile numbers the locator's own
@@ -471,13 +338,15 @@ fn scan_row_fits<M: StructuredMesh + FvMesh>(
 ) -> Vec<RowFit> {
     let [ni, nj, _] = mesh.dims();
     let mut fits = Vec::with_capacity(nj);
+    let rule = FrontRule::GradientMax { g_min };
     for j in 0..nj {
         let y = row_y(mesh, j);
         let rho = row_density(mesh, state, j);
-        let x_max = search_x_max(y, radius, dx);
-        let loc = locate_gradient_max(xs, &rho, dx, x_max, g_min);
+        let win = SearchWindow::billig_blunt_body(y, radius, dx);
+        let x_max = win.x_max;
+        let loc = locate_front(Row::new(xs, &rho, dx), &win, &rule);
         let (x_s, g) = match loc {
-            Some((x, g)) => (Some(x), g),
+            Some(hit) => (Some(hit.x), hit.strength),
             None => (None, f64::NAN),
         };
         // Upstream state: the first three interior cells of the row are always
@@ -591,7 +460,7 @@ fn eval_even_quartic(c: &[f64; 3], y: f64) -> f64 {
 /// 2. build, for each row, a synthetic density profile
 ///    `ρ_pre + (ρ_post−ρ_pre)/2 · (1 + tanh((x − x_fit(y_j))/w_j))` using that
 ///    row's **own measured** `ρ_pre`, `ρ_post` and thickness `w_j`;
-/// 3. run the **identical** [`locate_gradient_max`] over those synthetic rows,
+/// 3. run the **identical** [`cfd_diag::locate_front`] over those synthetic rows,
 ///    with the identical search window and detection floor;
 /// 4. report the second-difference metric of the result. A perfect locator
 ///    would return `x_fit` exactly and the metric would be the quartic's own
@@ -688,8 +557,11 @@ fn derive_quantisation_floor(
             .iter()
             .map(|&x| rho_pre + 0.5 * (rho_post - rho_pre) * (1.0 + ((x - x0) / w).tanh()))
             .collect();
-        let x_max = search_x_max(f.y, radius, dx);
-        syn.push(locate_gradient_max(xs, &rho, dx, x_max, g_min).map(|(x, _)| x));
+        let win = SearchWindow::billig_blunt_body(f.y, radius, dx);
+        syn.push(
+            locate_front(Row::new(xs, &rho, dx), &win, &FrontRule::GradientMax { g_min })
+                .map(|h| h.x),
+        );
     }
 
     // 4. the metrics, over exactly the band the real diagnostic uses
@@ -938,7 +810,12 @@ fn main() {
         let [ni, nj, _] = mesh.dims();
         let xs = row_x_coords(&*mesh);
         let ys_all: Vec<f64> = (0..nj).map(|j| row_y(&*mesh, j)).collect();
-        let j_p1 = nearest_row(&ys_all, radius);
+        let j_p1 = ys_all
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| (*a - radius).abs().total_cmp(&(*b - radius).abs()))
+            .map(|(j, _)| j)
+            .expect("nonempty mesh");
         let j_m1 = nj - 1 - j_p1;
         // Base region: the subsonic near wake immediately behind the cylinder
         // base, x ∈ (R, 1.25 R], |y| ≤ 0.5 R. This is the one part of the flow
@@ -1009,11 +886,13 @@ fn main() {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.get::<CfdState>().unwrap();
             let delta_r =
-                stagnation_standoff(&*mesh, &state, &xs, radius, dx, g_min).map(|d| d / radius);
+                blunt_body_standoff(&*mesh, dx, radius, g_min, |c| state.u[c].rho)
+                    .map(|d| d / radius);
             let locate_row = |j: usize| {
                 let rho = row_density(&*mesh, &state, j);
-                locate_gradient_max(&xs, &rho, dx, search_x_max(ys_all[j], radius, dx), g_min)
-                    .map(|(x, _)| x / radius)
+                let win = SearchWindow::billig_blunt_body(ys_all[j], radius, dx);
+                locate_front(Row::new(&xs, &rho, dx), &win, &FrontRule::GradientMax { g_min })
+                    .map(|h| h.x / radius)
                     .unwrap_or(f64::NAN)
             };
             let p_base = base_cells.iter().map(|&i| eos.pressure(&state.u[i])).sum::<f64>()
@@ -1134,34 +1013,37 @@ fn main() {
     }
 
     // ── final field diagnostics ─────────────────────────────────────────────
-    let (ys, front, fits, delta_r_final, stag_asym_cells) = {
+    let (shock, fits, delta_r_final, stag_asym_cells) = {
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.get::<CfdState>().unwrap();
-        let (ys, front) = scan_shock_front(&*mesh, &state, &xs, radius, dx, g_min);
+        let rule = FrontRule::GradientMax { g_min };
+        let shock: Front = scan_structured_front(
+            &*mesh,
+            dx,
+            &rule,
+            |c| state.u[c].rho,
+            |y| SearchWindow::billig_blunt_body(y, radius, dx),
+            None,
+        );
         let fits = scan_row_fits(&*mesh, &state, &xs, radius, dx, g_min);
-        let delta = stagnation_standoff(&*mesh, &state, &xs, radius, dx, g_min)
+        let delta = blunt_body_standoff(&*mesh, dx, radius, g_min, |c| state.u[c].rho)
             .map(|d| d / radius)
             .unwrap_or(f64::NAN);
-        let nj = ys.len();
+        let nj = shock.len();
         let (jlo, jhi) = (nj / 2 - 1, nj / 2);
-        let asym = match (front[jlo], front[jhi]) {
+        let asym = match (shock.x[jlo], shock.x[jhi]) {
             (Some(a), Some(b)) => (a - b).abs() / dx,
             _ => f64::NAN,
         };
-        (ys, front, fits, delta, asym)
+        (shock, fits, delta, asym)
     };
+    let ys = &shock.y;
+    let front = &shock.x;
 
-    // Transverse roughness of the front within the stagnation band.
-    let mut rough_cells = 0.0f64;
-    for j in 1..ys.len() - 1 {
-        if ys[j].abs() > diag.roughness_band * radius {
-            continue;
-        }
-        if let (Some(a), Some(b), Some(c)) = (front[j - 1], front[j], front[j + 1]) {
-            rough_cells = rough_cells.max((a - 2.0 * b + c).abs() / dx);
-        }
-    }
+    // Transverse roughness of the front within the stagnation band
+    // (cfd_diag::Front::roughness_cells — same second difference, same band).
+    let rough_cells = shock.roughness_cells(dx, 0.0, diag.roughness_band * radius);
 
     // The roughness tolerance, measured rather than assumed. See
     // `derive_quantisation_floor`.
@@ -1198,7 +1080,7 @@ fn main() {
         // midway between two rows: the tie is broken by scan order, so +y and -y
         // land on rows at different |y| and the symmetry metric below measures
         // the shock's own curvature instead of its asymmetry.
-        let jp = nearest_row(&ys, s * radius);
+        let jp = shock.nearest_row(s * radius).expect("nonempty front");
         let jm = ys.len() - 1 - jp;
         let st = Station {
             y_req: s,

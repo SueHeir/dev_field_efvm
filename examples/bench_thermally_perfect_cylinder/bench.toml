@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_thermally_perfect_cylinder/ -- see tools/registry.py.
+# Registry fragment for examples/bench_thermally_perfect_cylinder/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_thermally_perfect_cylinder"
-indexed = false
-not_indexed_reason = "New flow-coupling validation benchmark added on auto/cfd-efvm-thermally-perfect-cylinder-stagnation (NASA/TP-2002-211556 thermally-perfect dry air vs calorically-perfect air on 2-D Mach 6.47 cold-wall cylinder with fixed IsothermalGhostCellIbmPlugin, 10-case Mac mini sweep, 5/7 PASS with honest G1 wall_cap and G6 UniformMesh BL-resolution FAILs); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "thermally_perfect_cylinder"
+table = "validations"
+label = '''[bench_thermally_perfect_cylinder](bench_thermally_perfect_cylinder/README.md)'''
+col2 = '''analytical (NASA-9 thermally-perfect RH / 2-D Fay-Riddell) + experimental (Wieting 1987 Run 37) + CP control'''
+col3 = '''full (10-case Mac mini sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_thermally_perfect_cylinder/README.md (mini-1/mini-2 aarch64-macos, release)."
+result = '''**FAIL recorded (5 PASS, 2 FAIL of 7 gates)** — 0 clamped ghosts across all 10 cases; all 5 physics-coupling gates PASS (T_TP=2031.0 K [+0.67%], T_TP/T_CP=0.8980 vs 0.8914); honest G1 wall_cap and G6 UniformMesh BL-resolution FAILs.'''

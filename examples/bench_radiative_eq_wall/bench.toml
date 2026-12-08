@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_radiative_eq_wall/ -- see tools/registry.py.
+# Registry fragment for examples/bench_radiative_eq_wall/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_radiative_eq_wall"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-radiative-eq-wall-unblocked (69/69 PASS, 0 FAIL, 0 WITHHELD); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "radiative_eq_wall"
+table = "verifications"
+label = '''[bench_radiative_eq_wall](bench_radiative_eq_wall/README.md)'''
+col2 = '''exact radiative-equilibrium wall balance q_conv = eps * sigma * (T_w^4 - T_amb^4) across body-fitted BC and ghost-cell IBM'''
+col3 = '''full (standalone sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_radiative_eq_wall/README.md."
+result = '''**PASS (69/69 gates, 0 FAIL, 0 WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence.'''

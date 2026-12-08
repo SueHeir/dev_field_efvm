@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_thermally_perfect_air/ -- see tools/registry.py.
+# Registry fragment for examples/bench_thermally_perfect_air/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_thermally_perfect_air"
-indexed = false
-not_indexed_reason = "New benchmark added on auto/cfd-efvm-thermally-perfect-air (high-temperature shock tube, M=6 normal shock jump, and viscous isothermal-wall heating trend for NASA/TP-2002-211556 thermally perfect air); kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "thermally_perfect_air"
+table = "validations"
+label = '''[bench_thermally_perfect_air](bench_thermally_perfect_air/README.md)'''
+col2 = '''analytical (NASA/TP-2002-211556 thermally-perfect Riemann & normal shock + NACA 1135 CP control)'''
+col3 = '''full (standalone driver, elizabeth-hpc x86_64-linux)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_thermally_perfect_air/README.md (elizabeth-hpc x86_64-linux, release)."
+result = '''**PASS (9/9 gates)** — 1-D shock tube L1_T=0.659% (<2.5%), L1_p=0.209%, L1_rho=2.077%, monotone N=100..400 refinement, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock err <= 0.001%.'''

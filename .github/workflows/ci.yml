@@ -34,7 +34,7 @@ jobs:
   # of the single-test p4est binaries, or a new MPI-touching test to an
   # already-gated one -- cannot be caught by running the tests. It is a static
   # check on purpose. See crates/cfd_test_harness/src/lib.rs and
-  # ci/mpi-thread-flake-repro.sh.
+  # .github/scripts/mpi-thread-flake-repro.sh.
   #
   # It is a JOB of its own, not a step of `test`, and that is the point. It used
   # to be the fifth step of `test`, behind two `cargo build --workspace
@@ -60,7 +60,7 @@ jobs:
 
       - name: Assert every multi-test MPI-touching test binary serialises MPI
         working-directory: dev_field_efvm
-        run: python3 -I ci/assert-mpi-gate.py
+        run: python3 -I .github/scripts/assert-mpi-gate.py
 
   test:
     name: build + test + validation
@@ -246,7 +246,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo metadata --locked --format-version 1 \
-            | python3 -I ci/assert-single-copy.py "serial graph"
+            | python3 -I .github/scripts/assert-single-copy.py "serial graph"
 
       - name: Assert exactly one GRASS and one FIELD (mpi_backend graph)
         working-directory: dev_field_efvm
@@ -254,10 +254,10 @@ jobs:
           set -euo pipefail
           cargo metadata --locked --format-version 1 \
               --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend \
-            | python3 -I ci/assert-single-copy.py "mpi_backend graph"
+            | python3 -I .github/scripts/assert-single-copy.py "mpi_backend graph"
 
       # examples/VALIDATION.md is generated from one examples/<case>/bench.toml
-      # per example (tools/registry.py). This fails if the committed index is
+      # per example (examples/_sweeplib/registry.py). This fails if the committed index is
       # stale, if a benchmark directory has no fragment, if a manifest entry has
       # no row, or if a fragment points at a result file, JSON path or recorded
       # band that is not in the tree -- i.e. it is the check that stops a
@@ -265,7 +265,7 @@ jobs:
       # again. ubuntu-latest ships python 3.12, so tomllib is in the stdlib.
       - name: Assert examples/VALIDATION.md is generated and fresh
         working-directory: dev_field_efvm
-        run: python3 -I tools/registry.py check
+        run: python3 -I examples/_sweeplib/registry.py check
 
       # The other half of the same contract, which `check` cannot prove: a
       # fragment claiming evidence the tree does not contain must be a non-zero
@@ -273,7 +273,7 @@ jobs:
       # every file it touches and takes about a second.
       - name: Assert the index generator fails loud rather than inventing a row
         working-directory: dev_field_efvm
-        run: bash tools/registry_selftest.sh
+        run: bash examples/_sweeplib/registry_selftest.sh
 
       # The duplicate the generator's freshness check cannot see, because the
       # two documents it fires on are not generated. examples/VALIDATION.md on
@@ -284,7 +284,7 @@ jobs:
       # directly, in all three.
       - name: Assert no benchmark is listed twice in a shared document
         working-directory: dev_field_efvm
-        run: python3 -I ci/assert-no-duplicate-rows.py
+        run: python3 -I .github/scripts/assert-no-duplicate-rows.py
 
       # ... and its own two negative controls, because a checker that has never
       # been seen to fail is not a check. The second fixture is the important
@@ -293,7 +293,7 @@ jobs:
       # verification) and requires silence on all of it.
       - name: Assert the duplicate-row check fails loud, and only when it should
         working-directory: dev_field_efvm
-        run: bash ci/assert-no-duplicate-rows-selftest.sh
+        run: bash .github/scripts/assert-no-duplicate-rows-selftest.sh
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
@@ -333,9 +333,9 @@ jobs:
         working-directory: dev_field_efvm
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            validation/run.sh full
+            python3 examples/ci_validation.py full
           else
-            validation/run.sh smoke
+            python3 examples/ci_validation.py smoke
           fi
 
       # Anti-rot gate. The steps above build against the *pinned* FIELD and GRASS,

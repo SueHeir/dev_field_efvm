@@ -1,7 +1,7 @@
 //! The on-disk hand-off: one CSV row per wall station.
 //!
 //! This is the format `dev_couple_dem_cfd` is expected to consume, and it is
-//! specified in `docs/SURFACE_LOAD_HANDOFF.md`. Two rules make it safe to depend
+//! specified in the `cfd_surface` crate-level rustdocs. Two rules make it safe to depend
 //! on:
 //!
 //! 1. **Columns are addressed by name, never by position.** The header line names

@@ -1535,3 +1535,93 @@ on this branch alike, so there is nothing left here to fix or to follow up:
 `positivity.rs`, `movie.rs` and `residual.rs` are gated now. What this section
 records is a defect that was real while it was being measured, together with
 the measurement, rather than a standing complaint.
+
+---
+
+## Historical harvest & revalidation records (folded 2026-12-08)
+
+The following five verification records originally lived as standalone files under
+`docs/migrations/`, `docs/promote-proof/`, and `examples/VISCOUS-REVALIDATION-2026-12-05.md`
+and were folded here as part of the DIRT top-level layout cleanup (preserving all
+host/date provenance, checksums, and measured digits).
+
+### `cfd_diag` front-locator migration (2026-12-05)
+
+- **Host:** `mini-2` (Apple M6, `aarch64-apple-darwin`, Darwin 27.2.0), release builds.
+- **`bench_blast_waves --gate` (`origin/main` `7c47c3a` inline `detect_features` vs `cfd_diag::detect_features`):**
+  139-line gate stdout byte-identical (`md5 1b4ed44cb5646320a106558d62ae921f`, re-checked
+  after clippy fixes `md5 8520473e2d3e0ade428eb95ee1db8583`), `RESULT: PASS`, exit 0,
+  across all 15 cases (`hllc1`, `muscl_rk3`, `rusanov1` at N = 200..1600 plus `muscl_rk3`
+  at 3200/6400/12800).
+- **`bench_carbuncle` cylinder JSONs (inline vs `cfd_diag::locate_front` + `nose_protrusion`):**
+  field-by-field IDENTICAL for `cyl_hllc_m10_n20.json` (PASS), `cyl_hllc_m10_n40.json` (FAIL),
+  and `cyl_rusanov_m20_n40.json` (PASS); all three 26-line stdout logs IDENTICAL.
+- **`bench_billig_standoff` (`case_m6_r20_hllc_fo.csv` & `shape_m6_r20_hllc_fo.csv`):**
+  column-by-column IDENTICAL (`rough_cells = 4.646768e-1`, `asym_cells = 4.277902e-2`,
+  `delta_over_r_meas = 5.531735620e-1`; all 120 rows of `shape_m6_r20_hllc_fo.csv`
+  byte-identical; only wall time differed: 130.9 s vs 140.9 s). Both parked patches
+  (`bench_billig_standoff-to-cfd_diag.patch`, `bench_carbuncle-to-cfd_diag.patch`) were
+  applied on 2026-12-08.
+
+### Shared convergence reduction re-derivation (`cfd_diag::convergence` & `_sweeplib/convergence.py`, 2026-12-05)
+
+- **Goal:** `cfd-plugin-efvm-convergence-diag`. Merged 9 hand-written copies of
+  `restrict`, `l1_error`, `frac_error`, `fitted_order`, `log_log_slope`/`fit_slope`,
+  and `screen_rungs` into `crates/cfd_diag/src/convergence.rs` and
+  `examples/_sweeplib/convergence.py` using the mean-centred regression estimator.
+- **Result:** 49 committed numbers re-derived across `bench_shu_osher` (20 numbers,
+  e.g. G1 `4.6169e-4`, G2 `muscl_minmod` order `0.469`), `bench_blast_waves`,
+  `bench_cfl_consistency`, and `bench_stokes_first` — **49/49 string-identical, 0 moved**.
+- **Numerical check vs `numpy.polyfit` (numpy 2.5.0):** `fitted_order` diff `7.8e-16`
+  abs (`2.1e-15` rel); `restrict` vs `reshape.mean` max element diff `1.1e-16`.
+
+### `TimeTargetPlugin` landing verification (2026-12-05)
+
+- **Side-by-side:** `origin/main @ bd5ee20` (old `t >= t_final` overshoot loop) vs
+  `TimeTargetPlugin` + `advance_to_time_target` on `elizabeth-hpc` (x86_64 Linux,
+  release) and cross-checked on `mini-1` / `mini-2` (`aarch64-apple-darwin`).
+- **Exit codes:** all gates exit 0 on both sides (`sod_exact_convergence`,
+  `isentropic_vortex_convergence`, `isentropic_vortex_muscl_convergence`,
+  `isentropic_vortex`, `periodic_advected_pulse`, plus `time_target_landing` unit/integration tests).
+- **Measured overshoot removed (`time_target_landing.rs`, N=120/240, cfl=0.37131596254):**
+  old loop stopped `3.678e-7` apart across rungs (`4.192258e-4` vs `4.188580e-4`);
+  `TimeTargetPlugin` lands both rungs identically at `4.17390000000000014e-4` (spread `0.0`).
+- **`sod_exact_convergence`:** N=100/200/400 L1 moved from `1.733831e-2 / 1.070826e-2 / 6.782218e-3`
+  (orders `0.695 -> 0.659`) to `1.729423e-2 / 1.094240e-2 / 6.782194e-3`
+  (orders `0.660 -> 0.690`, monotonically approaching asymptote); wrong-gamma negative
+  control and mass conservation (`5.62500000e-5`) unchanged; all bands PASS.
+
+### `cfd_riemann` / `cfd_eos` harvest proof (2026-12-05)
+
+- **Goal:** `cfd-plugin-efvm-riemann-reference-and-rotated-flux`. Base `8b1269a` vs
+  harvest tip on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`),
+  `rustc 1.100.1`.
+- **`ARM=b` (`RotatedFlux` + `gasdynamics`):** all 7 logs and 7 JSONs byte-identical
+  after path scrubbing:
+  - Quirk duct `Dmax`: `quirk_rusanov = 1.544716391371e-7` (PASS),
+    `quirk_hllc = 4.861305903093e-1` (FAIL), `quirk_muscl_hllc = 3.756956979346e-1` (FAIL),
+    `quirk_hllc_textbook = 4.685180688848e-1` (FAIL), `quirk_hllc_eps0 = 1.066120000662e-4` (PASS).
+  - Cylinder: `cyl_rusanov_m10_n20` (`P = -1.936416185e-1`, `N = 0.0`, `pt2/pinf = 1.292169684e2`, PASS)
+    and `cyl_hllc_m10_n20` (`P = 6.880677126e-1`, `N = 0.0`, `pt2/pinf = 1.292169684e2`, PASS).
+- **`ARM=a` (`cfd_riemann::exact`):**
+  - 40-case Toro `riemann_matrix.log` identical; 254-line `riemann_suite_gate.log`
+    identical except host/CPU-time line (8.11 s mini-1 vs 8.09 s mini-2), preserving
+    the exact 15 declared-band FAILs.
+  - `sod_exact_convergence` identical across HLLC (`1.729423e-2 / 1.094240e-2 / 6.782194e-3`),
+    AUSM+-up (`2.467885e-2 / 1.587972e-2 / 1.005054e-2`), wrong-gamma controls, and mass
+    (`5.62500000e-5`), 3/3 passed.
+
+### Viscous-stress revalidation of the four viscous examples (2026-12-05)
+
+Re-measured after commit `eabf27d` replaced `tau_ij = mu du_i/dx_j` with the full
+Newtonian stress `tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij` and
+conservative viscous energy flux (together with CFL unification `d81ac36`), then
+re-verified byte-for-byte on merged tree `c94af8a` on `mini-2` (`aarch64-apple-darwin`,
+release). No band was widened and no reference was swapped:
+
+| example | reference & band | before (2026-11-28) | after (`c94af8a`, mini-2) | verdict |
+|---|---|---|---|---|
+| `cylinder_drag_validation` | Schaefer-Turek DFG 2D-1 `Cd = 5.5795` (5%, 2% ptp) | `Cd 5.6312` (0.93%), ptp 0.19%, `Cl 0.0124` | `Cd 5.6564` (1.38%), ptp 0.16%, `Cl 0.0129`, resid 1.77 orders | PASS |
+| `sphere_drag_validation` | Schiller-Naumann `Cd = 2.6095` (5%, 3% ptp) | `Cd 2.5402` (2.66%), ptp 2.65% | `Cd 2.5413` (2.61%), ptp 2.57%, resid 1.31 orders | PASS |
+| `dkt_sedimentation` | qualitative DKT (`draft >= 40%`, `kiss <= 5.0` cells, `tumble >= 0.50d`, `M <= 0.30`) | 51.7% / 3.47 cells / 5.754d / 0.286 | 50.6% / 3.53 cells (`t*u_g/d = 10.24`) / 5.463d / 0.269 | PASS |
+| `sphere_drag_resolved` | analytic sphere volume (2%), null force (2e-2), Archimedes (5%) | 0.10% / 4.3e-12 / 0.58% | 0.10% / 4.35e-12 / 0.58% | PASS |

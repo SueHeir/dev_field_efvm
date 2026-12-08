@@ -1,32 +1,14 @@
-# Registry fragment for examples/bench_viscous_periodic_shear/ -- see
-# tools/registry.py.
-#
-# This benchmark is DECLARED ABSENT from examples/VALIDATION.md rather than
-# given a row there, and this file is where that absence is declared and
-# reasoned. It is not a row this fragment failed to write: a `[[row]]` needs a
-# `manifest_id` that is an entry in validation/manifest.toml, and this
-# benchmark has no such entry -- it is gated and written up in
-# examples/VERIFICATION.md instead, which is not a generated file.
-#
-# Adding the manifest entry is a change to the shared validation set (it also
-# has to be reflected in validation/run.sh, whose membership paragraph
-# registry.py cross-checks), with a FAIL to declare, so it belongs to this
-# benchmark's own follow-up rather than to the index-dedupe change that added
-# this file. Until then the fragment exists for one reason: without it
-# `registry.py index` is FATAL on this directory -- a `bench_*` directory with
-# no fragment is the silent-drop failure mode the generator exists to catch --
-# and with a bare `[bench]` block and nothing else the absence would be
-# invisible. `indexed = false` plus a reason makes it visible: `registry.py
-# check` prints it on every CI run.
+# Registry fragment for examples/bench_viscous_periodic_shear/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_viscous_periodic_shear"
-indexed = false
-not_indexed_reason = """\
-Gated and written up in examples/VERIFICATION.md, section "Viscous \
-conservation on a triply periodic decaying shear layer (1/2/4/8 ranks)" -- \
-result FAIL, 15 of 108 gated checks, the energy row at every rank count on \
-both levels. It has NO validation/manifest.toml entry, so there is no manifest \
-id for a row in examples/VALIDATION.md to claim and no row is emitted. \
-Declaring the entry (and its run.sh membership) is a follow-up on this \
-benchmark, not on the index."""
+
+[[row]]
+manifest_id = "viscous_periodic_shear"
+table = "verifications"
+label = '''[bench_viscous_periodic_shear](bench_viscous_periodic_shear/README.md)'''
+col2 = '''exact-invariant discrete mass, 3-momentum, and total-energy conservation in a triply periodic box (1/2/4/8 MPI ranks)'''
+col3 = '''full (1/2/4/8-rank MPI ladder, mini-1/mini-2 aarch64-macos)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_viscous_periodic_shear/README.md, out/gates.csv, and examples/VERIFICATION.md."
+result = '''**FAIL recorded (93 PASS, 15 FAIL of 108 gates)** — mass and 3 momenta PASS (3e-14..2.5e-12 across 1/2/4/8 ranks on 32^3 & 64^3); total energy |dE|/E0 reaches 1.20e-7 vs 2.45e-11 at 32^3/8 ranks (inviscid control 8.4e-14); see VERIFICATION.md.'''

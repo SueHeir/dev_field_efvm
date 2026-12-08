@@ -1,6 +1,14 @@
-# Registry fragment for examples/bench_moving_ibm_nozzle/ -- see tools/registry.py.
+# Registry fragment for examples/bench_moving_ibm_nozzle/ -- see examples/_sweeplib/registry.py.
 
 [bench]
 name = "bench_moving_ibm_nozzle"
-indexed = false
-not_indexed_reason = "New prescribed-motion rigid-body IBM + moving nozzle validation suite and descending-jet demo added on auto/cfd-efvm-moving-ibm-body-and-nozzle; kept out of shared validation/manifest.toml and examples/VALIDATION.md in this PR to avoid merge conflicts with parallel branches."
+
+[[row]]
+manifest_id = "moving_ibm_nozzle"
+table = "validations"
+label = '''[bench_moving_ibm_nozzle](bench_moving_ibm_nozzle/README.md)'''
+col2 = '''mixed (published Re=40 cylinder drag + exact budget closure, Galilean & 1/2/4-rank MPI invariance)'''
+col3 = '''full (7-gate Mac mini + MPI sweep)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_moving_ibm_nozzle/README.md and out/summary.json (mini-1/mini-2 aarch64-macos, release)."
+result = '''**PASS (7/7 gates, 0 FAIL)** — Galilean dCd=3.54% (<=5%), Re=40 cylinder Cd_late=1.5855 (4.31% vs 1.52), budget closure 5.42e-14..6.15e-14, hot-jet positivity clean, MPI np=1/2/4 max rel diff 3.10e-15, axisym closure 9.89e-14, descending-jet demo closure 3.68e-12.'''

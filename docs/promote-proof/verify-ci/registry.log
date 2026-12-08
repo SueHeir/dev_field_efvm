@@ -1,3 +1,0 @@
-FATAL: examples/bench_prandtl_meyer/ is a benchmark with no bench.toml registry fragment, so the index would not know it exists
-
-Nothing was written. A registry fragment claims evidence this tree does not contain; fix the fragment or commit the result file. The index never invents a number.

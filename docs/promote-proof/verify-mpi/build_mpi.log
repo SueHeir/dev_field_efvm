@@ -1,4 +1,0 @@
-   Compiling field_p4est v0.1.0 (https://github.com/SueHeir/field.git?branch=main#2d9e56c8)
-   Compiling test_cfd v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-plugin-efvm-riemann-reference-and-rotated-flux/crates/test_cfd)
-   Compiling dev_field_efvm v0.1.0 (/home/suehr/projects/worktrees/fleet-cfd-plugin-efvm-riemann-reference-and-rotated-flux)
-    Finished `release` profile [optimized] target(s) in 13.70s
