@@ -39,8 +39,9 @@ pub mod systems;
 pub mod wall;
 
 pub use model::{
-    evaluate_sst_point, strain_and_vorticity, CompressibleExtensions, SstConstants, SstPointInput,
-    SstPointOutput, SstVariant,
+    evaluate_sst_point, evaluate_sst_point_with_pope, pope_beta2_effective,
+    pope_vortex_stretching_invariant, strain_and_vorticity, CompressibleExtensions, SstConstants,
+    SstPointInput, SstPointOutput, SstVariant, POPE_C_EPS3,
 };
 pub use systems::{
     assemble_sst_rhs, init_sst_system, sst_flux_source_system, sst_prepare_system,
@@ -166,6 +167,10 @@ pub struct SstConfig {
     pub wall_treatment: WallTreatment,
     /// Compressible extensions (both `false` by default).
     pub compressible: CompressibleExtensions,
+    /// Opt-in Pope (1978) / Wilcox (2006) vortex-stretching round-jet correction
+    /// on the outer $\beta_2$ coefficient (`false` by default so existing NASA
+    /// TMR wall-bounded SST benchmarks remain bitwise unchanged).
+    pub pope_round_jet: bool,
     /// Turbulent Prandtl number $\mathrm{Pr}_t$ (default `0.90`, NASA TMR).
     pub pr_t: f64,
     /// Strict positivity floor for $k$ [m²/s²].
@@ -180,6 +185,7 @@ impl Default for SstConfig {
             variant: SstVariant::SstVm,
             wall_treatment: WallTreatment::IntegrateToWall,
             compressible: CompressibleExtensions::default(),
+            pope_round_jet: false,
             pr_t: TurbulentPrandtl::AIR.0,
             k_min: 1.0e-14,
             omega_min: 1.0e-10,

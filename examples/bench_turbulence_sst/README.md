@@ -85,3 +85,20 @@ All NASA TMR reference files and nested flat-plate grid edge coordinates are com
 4. **Wall-function thermal law:** `WallTreatment::WallFunction` injects $\mu_{\text{eff},w}$ via the ghost cell so wall shear $\tau_w$ is exact and adiabatic walls have $q_w = 0$. For *isothermal* high-Mach turbulent walls at $y^+ \gg 1$, a dedicated Kader (1981) / Jayatilleke thermal wall function should be added before relying on coarse-grid turbulent heat flux.
 5. **Compressible extensions untested against hypersonic SWBLI:** `CompressibleExtensions` (`dilatation_dissipation`, `isotropic_normal_stress`) are implemented and unit-tested, and kept **off by default** as specified; validation against Mach 5 turbulent SWBLI (Schülein 2006 / NASA TMR) is a follow-up goal.
 6. **Note on Mac mini host failure during sweep:** `mini-1` hit `No space left on device (os error 28)` mid-sweep (after completing `flatplate_L2_sst_vm`), so `mixing_layer_L1..L3` were run on `mini-2`.
+
+---
+
+## 5. Opt-in Pope (1978) Round-Jet Correction Verification (`round-jet`)
+
+`cfd_turbulence` includes an opt-in Pope (1978) vortex-stretching round-jet correction (`SstConfig::pope_round_jet`, **disabled by default** so all wall-bounded NASA TMR benchmarks above remain bitwise unchanged). It evaluates the compressible-invariant vortex-stretching parameter $\chi = W_{ij} W_{jk} \hat{S}_{ki} / (\beta^* \omega)^3$ with $\hat{S}_{ki} = S_{ki} - \frac{1}{2}(\nabla \cdot \mathbf{u})\delta_{ki}$ (identically zero in any 2-D planar shear flow) and applies Pope's (1978, $C_{\varepsilon 3} = 0.79$) $\beta_2$ reduction $\beta_{2,\text{eff}} = \mathrm{clamp}(\beta_2 - \beta^* C_{\varepsilon 3}\chi,\; 0.5\beta_2,\; 1.5\beta_2)$ on the outer ($1 - F_1$) SST branch.
+
+A 3-D quarter-domain subsonic free round-jet verification check (`bench_turbulence_sst round-jet`, $M_e = 0.30$, $Re_D \approx 1.33 \times 10^5$, $x \in [0, 12D]$, $y, z \in [0, 4D]$, $d = \infty \implies F_1 = F_2 = 0$) was run on the Mac mini fleet (`aarch64-macos`) at two grid levels (`L1`: `48x18x18`, `L2`: `60x24x24`):
+
+| Run | Mesh | `pope_round_jet` | Steps | Wall [s] | Host | $u_c(8D)/U_e$ | $u_c(10D)/U_e$ | $S = dr_{1/2}/dx$ ($6\text{--}10D$) |
+|---|---|---|---:|---:|---|---:|---:|---:|
+| `round_jet_pope_off_L1` | `48x18x18` | `false` | 7,250 | 362.5 | `Elizabeths-Mac-Mini-2` | `0.6966` | `0.5458` | `0.1035` |
+| `round_jet_pope_on_L1` | `48x18x18` | `true` | 7,000 | 245.3 | `Elizabeths-Mac-Mini` | `0.8072` | `0.6637` | `0.0618` |
+| `round_jet_pope_off_L2` | `60x24x24` | `false` | 8,750 | 629.1 | `Elizabeths-Mac-Mini` | `0.7029` | `0.5491` | `0.1054` |
+| `round_jet_pope_on_L2` | `60x24x24` | `true` | 7,250 | 487.7 | `Elizabeths-Mac-Mini` | `0.8231` | `0.6727` | `0.0614` |
+
+**Findings:** Standard SST (`pope_round_jet = false`) exhibits the expected round-jet over-spreading ($u_c(8D)/U_e = 0.697\text{--}0.703$, below the empirical $0.72\text{--}0.77$ band of Wygnanski & Fiedler 1969 / Hussein et al. 1994 / Pope 2000; far-field $S(8\text{--}12D) \approx 0.107$ vs empirical $0.094\text{--}0.096$). Enabling exact untuned Pope (1978) $C_{\varepsilon 3} = 0.79$ eliminates over-spreading and raises $u_c(8D)/U_e$ by $+0.11\text{--}0.12$ (to $0.807\text{--}0.823$, slightly over-correcting relative to $0.72\text{--}0.77$ because Menter SST's outer branch uses $\sigma_{\omega 2} = 0.856$ rather than standard $k$–$\varepsilon$'s $\sigma_\varepsilon = 1.30$). Raw JSON records are committed in `out/round_jet_pope_{off,on}_L{1,2}.json`.

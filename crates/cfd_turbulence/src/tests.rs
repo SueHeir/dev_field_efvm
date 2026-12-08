@@ -633,3 +633,284 @@ fn wall_function_k_flux_invariant_to_wall_axis_orientation() {
         }
     }
 }
+
+#[test]
+fn pope_correction_default_disabled_and_bitwise_unchanged() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let cfg = SstConfig::default();
+    assert!(!cfg.pope_round_jet, "Pope round-jet correction must be disabled by default");
+
+    let c = SstConstants::for_variant(SstVariant::SstVm);
+    let comp = CompressibleExtensions::default();
+    // 3-D round-jet velocity gradient with nonzero vortex stretching.
+    let grad_u = [
+        [-2.0, -40.0, 0.0],
+        [0.5, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+    ];
+    let inp = SstPointInput {
+        rho: 1.2,
+        mu: 1.8e-5,
+        sound_speed: 340.0,
+        k: 4.0,
+        omega: 200.0,
+        wall_dist: f64::INFINITY,
+        grad_u,
+        grad_k_dot_grad_w: 5.0,
+    };
+
+    let out_base = evaluate_sst_point(&inp, &c, &comp);
+    let out_off = evaluate_sst_point_with_pope(&inp, &c, &comp, false);
+    assert_eq!(out_base.beta.to_bits(), out_off.beta.to_bits());
+    assert_eq!(out_base.d_rate_w.to_bits(), out_off.d_rate_w.to_bits());
+    assert_eq!(out_base.source_w.to_bits(), out_off.source_w.to_bits());
+    assert_eq!(out_base.mu_t.to_bits(), out_off.mu_t.to_bits());
+    assert_eq!(out_base.beta.to_bits(), c.beta2.to_bits());
+}
+
+#[test]
+fn pope_correction_zero_effect_in_2d_planar_shear() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let c = SstConstants::for_variant(SstVariant::SstVm);
+    let comp = CompressibleExtensions::default();
+
+    // Test incompressible and strongly compressible 2-D planar shear in all three planes.
+    let planar_grads: [(&str, [[f64; 3]; 3]); 5] = [
+        ("xy incompressible", [[0.0, 60.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]),
+        ("xy compressible", [[-15.0, 60.0, 0.0], [10.0, 35.0, 0.0], [0.0, 0.0, 0.0]]),
+        ("xz compressible", [[12.0, 0.0, -45.0], [0.0, 0.0, 0.0], [8.0, 0.0, 22.0]]),
+        ("yz compressible", [[0.0, 0.0, 0.0], [0.0, -7.0, 50.0], [0.0, -12.0, 19.0]]),
+        ("xy strained shear", [[5.0, 80.0, 0.0], [-3.0, -5.0, 0.0], [0.0, 0.0, 0.0]]),
+    ];
+
+    for (label, grad_u) in planar_grads {
+        let chi = pope_vortex_stretching_invariant(&grad_u, c.beta_star, 150.0);
+        assert!(chi.abs() < 1e-14, "{label}: expected chi == 0, got {chi:.3e}");
+        assert!((pope_beta2_effective(c.beta2, c.beta_star, chi) - c.beta2).abs() < 1e-15);
+
+        let inp = SstPointInput {
+            rho: 1.2,
+            mu: 1.8e-5,
+            sound_speed: 340.0,
+            k: 2.5,
+            omega: 150.0,
+            wall_dist: f64::INFINITY,
+            grad_u,
+            grad_k_dot_grad_w: 12.0,
+        };
+        let out_off = evaluate_sst_point_with_pope(&inp, &c, &comp, false);
+        let out_on = evaluate_sst_point_with_pope(&inp, &c, &comp, true);
+        assert!(
+            (out_on.beta - out_off.beta).abs() < 1e-15,
+            "{label}: beta changed from {} to {}",
+            out_off.beta,
+            out_on.beta
+        );
+        assert!(
+            (out_on.d_rate_w - out_off.d_rate_w).abs() < 1e-14,
+            "{label}: d_rate_w changed from {} to {}",
+            out_off.d_rate_w,
+            out_on.d_rate_w
+        );
+        assert!(
+            (out_on.source_w - out_off.source_w).abs() < 1e-12,
+            "{label}: source_w changed from {} to {}",
+            out_off.source_w,
+            out_on.source_w
+        );
+    }
+}
+
+#[test]
+fn pope_correction_reduces_beta2_in_axisymmetric_and_3d_round_jet() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let c = SstConstants::for_variant(SstVariant::SstVm);
+    let comp = CompressibleExtensions::default();
+
+    // Axisymmetric round-jet shear layer velocity gradient in (z, r, theta):
+    // du_z/dz = -10, du_z/dr = -120, du_r/dz = 2, du_r/dr = 4, u_r/r = 6.
+    // Analytical: w_zr = 0.5 * (-120 - 2) = -61, S_theta_theta = u_r/r = 6.
+    // W_ij W_jk S_hat_ki = w_zr^2 * (u_r / r) = 3721 * 6 = 22326.
+    let duz_dr: f64 = -120.0;
+    let dur_dz: f64 = 2.0;
+    let ur_over_r: f64 = 6.0;
+    let grad_cyl = [
+        [-10.0, duz_dr, 0.0],
+        [dur_dz, 4.0, 0.0],
+        [0.0, 0.0, ur_over_r],
+    ];
+    let omega = 600.0;
+    let w_zr = 0.5 * (duz_dr - dur_dz);
+    let expected_chi = (w_zr * w_zr * ur_over_r) / (c.beta_star * omega).powi(3);
+    let expected_beta2 = (c.beta2 - c.beta_star * POPE_C_EPS3 * expected_chi).max(0.5 * c.beta2);
+
+    let chi = pope_vortex_stretching_invariant(&grad_cyl, c.beta_star, omega);
+    assert!(
+        (chi - expected_chi).abs() / expected_chi < 1e-14,
+        "chi mismatch: got {chi}, expected {expected_chi}"
+    );
+    assert!(
+        expected_beta2 < c.beta2 && expected_beta2 >= 0.5 * c.beta2,
+        "expected_beta2={expected_beta2}"
+    );
+
+    let inp = SstPointInput {
+        rho: 1.2,
+        mu: 1.8e-5,
+        sound_speed: 340.0,
+        k: 5.0,
+        omega,
+        wall_dist: f64::INFINITY,
+        grad_u: grad_cyl,
+        grad_k_dot_grad_w: 0.0,
+    };
+    let out_off = evaluate_sst_point_with_pope(&inp, &c, &comp, false);
+    let out_on = evaluate_sst_point_with_pope(&inp, &c, &comp, true);
+
+    assert!((out_off.beta - c.beta2).abs() < 1e-15);
+    assert!(
+        (out_on.beta - expected_beta2).abs() < 1e-15,
+        "beta_2 reduction mismatch: got {}, expected {expected_beta2}",
+        out_on.beta
+    );
+    assert!(out_on.beta < out_off.beta, "Pope correction must reduce beta_2 in round jets");
+    assert!(
+        out_on.d_rate_w < out_off.d_rate_w,
+        "Reduced beta_2 must reduce omega destruction rate"
+    );
+
+    // Coordinate-frame invariance: rotate grad_cyl into 3-D Cartesian (x, y, z)
+    // by azimuthal angle theta around the jet axis x: G_cart = R G_cyl R^T.
+    for &theta in &[0.0_f64, PI / 6.0, PI / 4.0, PI / 3.0, 2.0 * PI / 3.0] {
+        let ct = theta.cos();
+        let st = theta.sin();
+        let r = [[1.0, 0.0, 0.0], [0.0, ct, -st], [0.0, st, ct]];
+        let mut rg = [[0.0f64; 3]; 3];
+        for i in 0..3 {
+            for j in 0..3 {
+                for m in 0..3 {
+                    rg[i][j] += r[i][m] * grad_cyl[m][j];
+                }
+            }
+        }
+        let mut g_cart = [[0.0f64; 3]; 3];
+        for i in 0..3 {
+            for j in 0..3 {
+                for m in 0..3 {
+                    g_cart[i][j] += rg[i][m] * r[j][m];
+                }
+            }
+        }
+        let chi_rot = pope_vortex_stretching_invariant(&g_cart, c.beta_star, omega);
+        assert!(
+            (chi_rot - expected_chi).abs() / expected_chi < 1e-13,
+            "theta={theta}: chi_rot={chi_rot} vs expected={expected_chi}"
+        );
+        let inp_rot = SstPointInput { grad_u: g_cart, ..inp };
+        let out_rot = evaluate_sst_point_with_pope(&inp_rot, &c, &comp, true);
+        assert!(
+            (out_rot.beta - expected_beta2).abs() < 1e-14,
+            "theta={theta}: beta={}",
+            out_rot.beta
+        );
+    }
+
+    // Near a solid wall (F1 -> 1), Pope modifies only the outer beta_2 branch so beta -> beta_1.
+    let inp_wall = SstPointInput { wall_dist: 1e-5, ..inp };
+    let out_wall = evaluate_sst_point_with_pope(&inp_wall, &c, &comp, true);
+    assert!((out_wall.f1 - 1.0).abs() < 1e-12);
+    assert!(
+        (out_wall.beta - c.beta1).abs() < 1e-12,
+        "near-wall beta should stay beta_1={}, got {}",
+        c.beta1,
+        out_wall.beta
+    );
+}
+
+#[test]
+fn pope_correction_systems_3d_round_jet_reduces_omega_destruction() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let visc = Viscosity::Constant(1.8e-5);
+    let flux = Hllc;
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 4,
+        ny: 6,
+        nz: 6,
+        ng: 2,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.4, 0.6, 0.6],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    });
+    let bcs = SstBoundaryRegistry::default();
+    let n_tot = mesh.n_cells_total();
+    let rho0 = 1.2;
+    let p0 = 101_325.0;
+    let t0 = p0 / (rho0 * gas.r_gas);
+
+    let run_rhs = |pope: bool| -> (Vec<f64>, Vec<f64>) {
+        let mut cfd = CfdState::default();
+        cfd.resize(n_tot);
+        let mut sst = SstState::default();
+        sst.resize(n_tot);
+        let mut eddy = EddyViscosity::default();
+        eddy.resize(n_tot);
+        let wdist = WallDistance { d: vec![f64::INFINITY; n_tot] };
+
+        // Smooth 3-D axisymmetric round-jet velocity field:
+        // u_x = U0 * exp(-r^2 / R^2), u_y = alpha * y, u_z = alpha * z (outward radial spreading).
+        for c in 0..n_tot {
+            let [x, y, z] = mesh.cell_centroid(c);
+            let r2 = y * y + z * z;
+            let ux = 50.0 * (-r2 / (0.25 * 0.25)).exp() * (1.0 - 0.1 * x);
+            let uy = 8.0 * y;
+            let uz = 8.0 * z;
+            let k_val = 2.0;
+            let w_val = 200.0;
+            cfd.u[c] = gas.prim_to_cons(&PrimVar::new(rho0, ux, uy, uz, p0, t0));
+            sst.q[c] = SstVar::new(rho0 * k_val, rho0 * w_val);
+            eddy.mu_t[c] = rho0 * k_val / w_val;
+            eddy.k[c] = k_val;
+        }
+
+        let cfg = SstConfig { pope_round_jet: pope, ..SstConfig::default() };
+        assemble_sst_rhs(
+            &mesh,
+            &cfd,
+            &mut sst,
+            &eddy,
+            None,
+            &gas,
+            &gas,
+            &visc,
+            &flux,
+            &cfg,
+            &bcs,
+            &wdist,
+        );
+        (sst.d_rate_k, sst.d_rate_w)
+    };
+
+    let (dk_off, dw_off) = run_rhs(false);
+    let (dk_on, dw_on) = run_rhs(true);
+
+    let mut reduced_count = 0usize;
+    for k in 0..6 {
+        for j in 0..6 {
+            for i in 0..4 {
+                let c = mesh.idx(i, j, k);
+                assert_eq!(dk_on[c].to_bits(), dk_off[c].to_bits(), "d_rate_k must be unchanged");
+                assert!(dw_on[c] <= dw_off[c] + 1e-14, "d_rate_w must not increase");
+                if dw_on[c] < dw_off[c] * 0.99 {
+                    reduced_count += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        reduced_count > 0,
+        "Expected Pope correction to reduce d_rate_w in 3-D round-jet shear cells"
+    );
+}
