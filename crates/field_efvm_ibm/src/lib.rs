@@ -67,7 +67,8 @@ pub use moving_body::{
 
 pub mod moving_nozzle;
 pub use moving_nozzle::{
-    MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo, NozzleStateSpec,
+    annulus_interval_area_fraction, circle_rect_intersection_area, interval_overlap, MovingNozzle,
+    MovingNozzleCells, MovingNozzles, NozzleGhostInfo, NozzleStateSpec,
 };
 
 pub mod thermal_blowing;

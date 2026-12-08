@@ -25,6 +25,147 @@ use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_state::{ConsVar, PrimVar};
 use field_core::Vec3;
 
+/// Exact 1-D overlap length of intervals `[a0, a1]` and `[b0, b1]`.
+#[inline]
+pub fn interval_overlap(a0: f64, a1: f64, b0: f64, b1: f64) -> f64 {
+    let lo = a0.max(b0);
+    let hi = a1.min(b1);
+    (hi - lo).max(0.0)
+}
+
+/// Exact antiderivative of `sqrt(r^2 - x^2)` for `|x| <= r`:
+/// `0.5 * (x * sqrt(r^2 - x^2) + r^2 * asin(x / r))`.
+#[inline]
+fn circle_arc_antideriv(r: f64, x: f64) -> f64 {
+    let r2 = r * r;
+    let rad = (r2 - x * x).max(0.0).sqrt();
+    let ratio = (x / r).clamp(-1.0, 1.0);
+    0.5 * (x * rad + r2 * ratio.asin())
+}
+
+/// Exact area of intersection of the first-quadrant quarter-disk
+/// `{x >= 0, y >= 0, x^2 + y^2 <= r^2}` with rectangle `[p0, p1] × [q0, q1]`
+/// where `0 <= p0 <= p1` and `0 <= q0 <= q1`.
+#[inline]
+fn quarter_circle_rect_area(r: f64, p0: f64, p1: f64, q0: f64, q1: f64) -> f64 {
+    if p1 <= p0 || q1 <= q0 || r <= 0.0 {
+        return 0.0;
+    }
+    let r2 = r * r;
+    if p0 * p0 + q0 * q0 >= r2 {
+        return 0.0;
+    }
+    if p1 * p1 + q1 * q1 <= r2 {
+        return (p1 - p0) * (q1 - q0);
+    }
+    let x_hi = if q1 < r { (r2 - q1 * q1).max(0.0).sqrt() } else { 0.0 };
+    let x_lo = if q0 < r { (r2 - q0 * q0).max(0.0).sqrt() } else { 0.0 };
+
+    // 1. Full-height rectangular strip where circle lies above q1.
+    let mut area = 0.0;
+    let rect_hi = p1.min(x_hi);
+    if rect_hi > p0 {
+        area += (rect_hi - p0) * (q1 - q0);
+    }
+
+    // 2. Curved circular-arc strip where q0 <= sqrt(r^2 - x^2) <= q1.
+    let s0 = p0.max(x_hi);
+    let s1 = p1.min(x_lo);
+    if s1 > s0 {
+        area += (circle_arc_antideriv(r, s1) - circle_arc_antideriv(r, s0)) - q0 * (s1 - s0);
+    }
+    area.max(0.0)
+}
+
+/// Exact analytical area of intersection of a circle of `radius` centered at
+/// `(cx, cy)` with an axis-aligned rectangle `[x0, x1] × [y0, y1]`.
+///
+/// Splits the shifted rectangle along the coordinate axes into at most four
+/// first-quadrant sub-rectangles by reflection symmetry and integrates
+/// `sqrt(R^2 - x^2)` analytically on each. Zero heap allocations; machine
+/// precision (`~1e-15`) across all resolutions and sub-cell offsets.
+#[inline]
+pub fn circle_rect_intersection_area(
+    cx: f64,
+    cy: f64,
+    radius: f64,
+    x0: f64,
+    x1: f64,
+    y0: f64,
+    y1: f64,
+) -> f64 {
+    if radius <= 0.0 || x1 <= x0 || y1 <= y0 {
+        return 0.0;
+    }
+    let a0 = x0 - cx;
+    let a1 = x1 - cx;
+    let b0 = y0 - cy;
+    let b1 = y1 - cy;
+
+    // Split [a0, a1] at 0 into up to 2 non-negative intervals.
+    let mut x_segs = [(0.0_f64, 0.0_f64); 2];
+    let mut nx = 0usize;
+    if a0 < 0.0 {
+        let p0 = (-a1).max(0.0);
+        let p1 = -a0;
+        if p1 > p0 {
+            x_segs[nx] = (p0, p1);
+            nx += 1;
+        }
+    }
+    if a1 > 0.0 {
+        let p0 = a0.max(0.0);
+        let p1 = a1;
+        if p1 > p0 {
+            x_segs[nx] = (p0, p1);
+            nx += 1;
+        }
+    }
+
+    // Split [b0, b1] at 0 into up to 2 non-negative intervals.
+    let mut y_segs = [(0.0_f64, 0.0_f64); 2];
+    let mut ny = 0usize;
+    if b0 < 0.0 {
+        let q0 = (-b1).max(0.0);
+        let q1 = -b0;
+        if q1 > q0 {
+            y_segs[ny] = (q0, q1);
+            ny += 1;
+        }
+    }
+    if b1 > 0.0 {
+        let q0 = b0.max(0.0);
+        let q1 = b1;
+        if q1 > q0 {
+            y_segs[ny] = (q0, q1);
+            ny += 1;
+        }
+    }
+
+    let mut total = 0.0;
+    for &(p0, p1) in &x_segs[..nx] {
+        for &(q0, q1) in &y_segs[..ny] {
+            total += quarter_circle_rect_area(radius, p0, p1, q0, q1);
+        }
+    }
+    total
+}
+
+/// Exact area fraction of an axisymmetric annular face spanning `[r_lo, r_hi]`
+/// (`0 <= r_lo < r_hi`) covered by a circular nozzle of `exit_radius` centered
+/// on the symmetry axis `r = 0`: `(r_ov_hi^2 - r_ov_lo^2) / (r_hi^2 - r_lo^2)`.
+#[inline]
+pub fn annulus_interval_area_fraction(r_lo: f64, r_hi: f64, exit_radius: f64) -> f64 {
+    let lo = r_lo.max(0.0);
+    let hi = r_hi.max(lo);
+    let denom = hi * hi - lo * lo;
+    if denom <= 0.0 || exit_radius <= lo {
+        return 0.0;
+    }
+    let ov_hi = hi.min(exit_radius);
+    ((ov_hi * ov_hi - lo * lo) / denom).clamp(0.0, 1.0)
+}
+
 /// Thermodynamic and kinematic specification of a nozzle exit plane.
 #[derive(Debug, Clone, Copy)]
 pub enum NozzleStateSpec {
@@ -137,6 +278,12 @@ pub struct MovingNozzle {
     pub active_window: Option<(f64, f64)>,
     /// If `true`, treat the aperture as a 2-D slit in the xy-plane (ignoring z offset).
     pub is_2d: bool,
+    /// If `true` (default), apply sub-cell area-preserving flux weighting on
+    /// partially covered fluid↔solid nozzle faces so total exit area, mass flux,
+    /// and momentum flux match the analytical aperture across coarse Cartesian
+    /// grids and arbitrary sub-cell offsets. Setting `false` reverts to binary
+    /// centroid staircasing (`r_perp <= exit_radius`).
+    pub subcell_flux_weighting: bool,
 }
 
 impl MovingNozzle {
@@ -166,6 +313,7 @@ impl MovingNozzle {
             spec,
             active_window: None,
             is_2d: true,
+            subcell_flux_weighting: true,
         }
     }
 
@@ -173,6 +321,24 @@ impl MovingNozzle {
     pub fn into_3d(mut self) -> Self {
         self.is_2d = false;
         self
+    }
+
+    /// Enable or disable sub-cell area-preserving flux weighting on partially
+    /// covered nozzle faces (enabled by default).
+    pub fn with_subcell_flux_weighting(mut self, enabled: bool) -> Self {
+        self.subcell_flux_weighting = enabled;
+        self
+    }
+
+    /// Exact analytical exit area \[m^2\]: `2 * exit_radius * depth_z` in 2-D
+    /// slit mode, or `pi * exit_radius^2` in 3-D circular mode.
+    #[inline]
+    pub fn analytic_exit_area(&self, depth_z: f64) -> f64 {
+        if self.is_2d {
+            2.0 * self.exit_radius * depth_z
+        } else {
+            std::f64::consts::PI * self.exit_radius * self.exit_radius
+        }
     }
 
     /// Restrict nozzle firing to `t_start <= t <= t_end`.
@@ -246,6 +412,198 @@ impl MovingNozzle {
         let r_perp = (tx * tx + ty * ty + tz * tz).sqrt();
         r_perp <= self.exit_radius
     }
+
+    /// Sub-cell area fraction `alpha in [0, 1]` of a Cartesian fluid↔solid face
+    /// covered by this nozzle's exit aperture.
+    ///
+    /// - `face_centroid`: world-frame centroid of the fluid↔solid face.
+    /// - `face_normal_sf`: outward unit normal pointing **from solid into fluid**.
+    /// - `face_extents`: `[dx, dy, dz]` cell spacings of the face's adjacent cell.
+    /// - `h_axial`: axial spacing along the face normal used for the exit-plane
+    ///   band check (`s in [-1.5 * h_axial, 1.0 * h_axial]`).
+    ///
+    /// When [`Self::subcell_flux_weighting`] is `true` and the face normal
+    /// aligns with `world_normal(pose)` (`n_sf · n_e > 1 - 1e-9`):
+    /// - In 3-D (`!is_2d`): computes the **exact analytical circle–rectangle
+    ///   intersection area** via [`circle_rect_intersection_area`], conserving
+    ///   `sum(alpha * A_face) = pi * R^2` to machine precision across any grid
+    ///   resolution and sub-cell offset.
+    /// - In 2-D (`is_2d`): computes the exact 1-D slit–face interval overlap
+    ///   via [`interval_overlap`], conserving `sum(alpha * A_face) = 2 * R * dz`.
+    ///
+    /// For tilted nozzles (`0.5 < n_sf · n_e <= 1 - 1e-9`), evaluates an 8-point
+    /// (2-D) or 8×8-point (3-D) midpoint sub-cell quadrature over the face.
+    /// When `subcell_flux_weighting` is `false`, returns `1.0` if the face
+    /// centroid has `r_perp <= exit_radius` and `0.0` otherwise.
+    #[inline]
+    pub fn face_area_fraction(
+        &self,
+        pose: &RigidPose,
+        face_centroid: Vec3,
+        face_normal_sf: Vec3,
+        face_extents: Vec3,
+        h_axial: f64,
+    ) -> f64 {
+        let fn_len = (face_normal_sf[0] * face_normal_sf[0]
+            + face_normal_sf[1] * face_normal_sf[1]
+            + face_normal_sf[2] * face_normal_sf[2])
+            .sqrt();
+        if fn_len <= 1e-15 {
+            return 0.0;
+        }
+        let n_sf = [
+            face_normal_sf[0] / fn_len,
+            face_normal_sf[1] / fn_len,
+            face_normal_sf[2] / fn_len,
+        ];
+        let xe = self.world_center(pose);
+        let ne = self.world_normal(pose);
+        let align = n_sf[0] * ne[0] + n_sf[1] * ne[1] + n_sf[2] * ne[2];
+        if align <= 0.5 {
+            return 0.0;
+        }
+
+        let d = [
+            face_centroid[0] - xe[0],
+            face_centroid[1] - xe[1],
+            if self.is_2d { 0.0 } else { face_centroid[2] - xe[2] },
+        ];
+        let s = d[0] * ne[0] + d[1] * ne[1] + d[2] * ne[2];
+        if s < -1.5 * h_axial || s > 1.0 * h_axial {
+            return 0.0;
+        }
+
+        if !self.subcell_flux_weighting {
+            let tx = d[0] - s * ne[0];
+            let ty = d[1] - s * ne[1];
+            let tz = if self.is_2d { 0.0 } else { d[2] - s * ne[2] };
+            let r_perp = (tx * tx + ty * ty + tz * tz).sqrt();
+            return if r_perp <= self.exit_radius { 1.0 } else { 0.0 };
+        }
+
+        // Dominant Cartesian face axis and its two tangent axes (t0, t1).
+        let (t0, t1) = if n_sf[0].abs() >= n_sf[1].abs() && n_sf[0].abs() >= n_sf[2].abs() {
+            (1usize, 2usize)
+        } else if n_sf[1].abs() >= n_sf[2].abs() {
+            (0usize, 2usize)
+        } else {
+            (0usize, 1usize)
+        };
+        let du = face_extents[t0];
+        let dv = face_extents[t1];
+        if du <= 0.0 || (!self.is_2d && dv <= 0.0) {
+            return 0.0;
+        }
+        let hu = 0.5 * du;
+        let hv = 0.5 * dv;
+
+        // Exact analytical intersection when the face lies in the nozzle exit plane.
+        if align > 1.0 - 1e-9 {
+            if self.is_2d {
+                let u0 = face_centroid[t0] - hu;
+                let u1 = face_centroid[t0] + hu;
+                let ov = interval_overlap(
+                    xe[t0] - self.exit_radius,
+                    xe[t0] + self.exit_radius,
+                    u0,
+                    u1,
+                );
+                return (ov / du).clamp(0.0, 1.0);
+            } else {
+                let u0 = face_centroid[t0] - hu;
+                let u1 = face_centroid[t0] + hu;
+                let v0 = face_centroid[t1] - hv;
+                let v1 = face_centroid[t1] + hv;
+                let area = circle_rect_intersection_area(
+                    xe[t0],
+                    xe[t1],
+                    self.exit_radius,
+                    u0,
+                    u1,
+                    v0,
+                    v1,
+                );
+                return (area / (du * dv)).clamp(0.0, 1.0);
+            }
+        }
+
+        // Tilted nozzle fallback: allocation-free midpoint sub-cell quadrature.
+        const NQ: usize = 8;
+        let r2 = self.exit_radius * self.exit_radius;
+        let n_v = if self.is_2d { 1usize } else { NQ };
+        let mut hits = 0usize;
+        for iu in 0..NQ {
+            let u_off = ((iu as f64 + 0.5) / NQ as f64 - 0.5) * du;
+            for iv in 0..n_v {
+                let v_off = if self.is_2d {
+                    0.0
+                } else {
+                    ((iv as f64 + 0.5) / NQ as f64 - 0.5) * dv
+                };
+                let mut p = face_centroid;
+                p[t0] += u_off;
+                p[t1] += v_off;
+                let dp = [
+                    p[0] - xe[0],
+                    p[1] - xe[1],
+                    if self.is_2d { 0.0 } else { p[2] - xe[2] },
+                ];
+                let sp = dp[0] * ne[0] + dp[1] * ne[1] + dp[2] * ne[2];
+                let tx = dp[0] - sp * ne[0];
+                let ty = dp[1] - sp * ne[1];
+                let tz = if self.is_2d { 0.0 } else { dp[2] - sp * ne[2] };
+                if tx * tx + ty * ty + tz * tz <= r2 {
+                    hits += 1;
+                }
+            }
+        }
+        hits as f64 / (NQ * n_v) as f64
+    }
+
+    /// Sub-cell area fraction `alpha in [0, 1]` of an axisymmetric `(z, r)` face
+    /// (logical x = axial `z`, logical y = radial `r >= 0`) covered by a circular
+    /// nozzle centered on the symmetry axis `r = 0`.
+    #[inline]
+    pub fn face_area_fraction_axisym(
+        &self,
+        pose: &RigidPose,
+        face_centroid: Vec3,
+        face_normal_sf: Vec3,
+        dr: f64,
+        h_axial: f64,
+    ) -> f64 {
+        let fn_len = (face_normal_sf[0] * face_normal_sf[0]
+            + face_normal_sf[1] * face_normal_sf[1]
+            + face_normal_sf[2] * face_normal_sf[2])
+            .sqrt();
+        if fn_len <= 1e-15 || dr <= 0.0 {
+            return 0.0;
+        }
+        let n_sf = [
+            face_normal_sf[0] / fn_len,
+            face_normal_sf[1] / fn_len,
+            face_normal_sf[2] / fn_len,
+        ];
+        let xe = self.world_center(pose);
+        let ne = self.world_normal(pose);
+        let align = n_sf[0] * ne[0] + n_sf[1] * ne[1] + n_sf[2] * ne[2];
+        if align <= 0.5 {
+            return 0.0;
+        }
+        let dz = face_centroid[0] - xe[0];
+        let r_mid = face_centroid[1];
+        let s = dz * ne[0] + (r_mid - xe[1]) * ne[1];
+        if s < -1.5 * h_axial || s > 1.0 * h_axial {
+            return 0.0;
+        }
+        if !self.subcell_flux_weighting {
+            let r_perp = (r_mid - xe[1]).abs();
+            return if r_perp <= self.exit_radius { 1.0 } else { 0.0 };
+        }
+        let r_lo = (r_mid - 0.5 * dr).max(0.0);
+        let r_hi = r_mid + 0.5 * dr;
+        annulus_interval_area_fraction(r_lo, r_hi, self.exit_radius)
+    }
 }
 
 /// Resource holding all moving nozzles attached to immersed rigid bodies.
@@ -261,17 +619,33 @@ pub struct NozzleGhostInfo {
     pub body_id: u32,
     /// World-frame exhaust normal.
     pub exhaust_normal: Vec3,
+    /// Sub-cell exit area fraction in `(0, 1]` (`1.0` for fully covered cells,
+    /// `< 1.0` for partially covered rim cells whose face flux is area-weighted
+    /// between the nozzle state and the mirrored solid wall state).
+    pub area_fraction: f64,
 }
 
 /// Active solid ghost cells overridden by moving nozzle exit states, rebuilt
 /// whenever the moving bodies advance.
 #[derive(Debug, Default, Clone)]
 pub struct MovingNozzleCells {
-    /// `(cell_index, info)` for every owned solid cell acting as a nozzle ghost.
+    /// `(cell_index, info)` for every owned solid cell participating in a nozzle
+    /// exit (both fully covered `area_fraction == 1.0` and partially covered
+    /// `0 < area_fraction < 1` cells).
     pub cells: Vec<(usize, NozzleGhostInfo)>,
     /// Fast O(1) lookup flag indexed by raw cell index (sized to `mesh.n_cells_total()`),
-    /// used by the budget flux integrator to distinguish nozzle faces from solid wall faces.
+    /// `true` for fully covered nozzle cells whose ghost state holds the nozzle exit state.
     pub is_nozzle_cell: Vec<bool>,
+    /// Rank-local effective nozzle exit area `sum(alpha_f * A_f)` \[m^2\] across
+    /// owned exit faces (sum across MPI ranks via `comm.all_reduce_sum_f64`).
+    pub effective_area: f64,
+    /// Current-substep partial-face nozzle flux rate `sum(∓ alpha * F_noz * A_f)`
+    /// entering owned fluid cells, recorded by `apply_subcell_nozzle_flux_system`
+    /// for exact `IbmBudget` accounting without re-evaluating Riemann fluxes.
+    pub(crate) substep_partial_nozzle_rate: ConsVar,
+    /// Current-substep partial-face wall flux rate `sum(∓ alpha * F_wall * A_f)`
+    /// replaced by nozzle flux on owned fluid cells.
+    pub(crate) substep_partial_wall_remove_rate: ConsVar,
 }
 
 #[cfg(test)]
@@ -343,5 +717,184 @@ mod tests {
         assert!(!noz.contains_ghost_cell(&pose, [1.25, 1.52, 0.0], [0.0, -1.0, 0.0], h));
         // Wrong normal (side wall of vehicle)
         assert!(!noz.contains_ghost_cell(&pose, [1.05, 1.52, 0.0], [1.0, 0.0, 0.0], h));
+    }
+
+    #[test]
+    fn circle_rect_intersection_exact_circular_area_across_resolutions_and_offsets() {
+        let spec = NozzleStateSpec::TotalConditions {
+            p0: 400_000.0,
+            t0: 1200.0,
+            mach_exit: 2.0,
+        };
+        let offsets = [
+            (0.0, 0.0),
+            (0.25, 0.17),
+            (0.5, 0.5),
+            (0.73, 0.41),
+            (0.91, 0.83),
+        ];
+        let radii = [0.025, 0.09, 0.145];
+        let grids = [18usize, 24, 30];
+
+        let mut stair_min_rel = f64::INFINITY;
+        let mut stair_max_rel = f64::NEG_INFINITY;
+
+        for &r in &radii {
+            let exact_area = std::f64::consts::PI * r * r;
+            let noz_sub = MovingNozzle::new(0, [0.0, -0.2, 0.0], [0.0, -1.0, 0.0], r, spec)
+                .into_3d()
+                .with_subcell_flux_weighting(true);
+            let noz_stair = MovingNozzle::new(0, [0.0, -0.2, 0.0], [0.0, -1.0, 0.0], r, spec)
+                .into_3d()
+                .with_subcell_flux_weighting(false);
+
+            assert!((noz_sub.analytic_exit_area(1.0) - exact_area).abs() < 1e-15);
+
+            for &n in &grids {
+                let h = 1.0 / n as f64;
+                let face_area = h * h;
+                for &(ox, oz) in &offsets {
+                    let pose = RigidPose::stationary([0.5 + ox * h, 0.7, 0.5 + oz * h]);
+                    let mut sum_sub = 0.0;
+                    let mut sum_stair = 0.0;
+                    for ix in 0..n {
+                        let fx = (ix as f64 + 0.5) * h;
+                        for iz in 0..n {
+                            let fz = (iz as f64 + 0.5) * h;
+                            let fc = [fx, 0.5, fz];
+                            let a_sub = noz_sub.face_area_fraction(
+                                &pose,
+                                fc,
+                                [0.0, -1.0, 0.0],
+                                [h, h, h],
+                                h,
+                            );
+                            assert!(
+                                (0.0..=1.0).contains(&a_sub),
+                                "alpha out of [0,1]: {a_sub}"
+                            );
+                            sum_sub += a_sub * face_area;
+
+                            let a_stair = noz_stair.face_area_fraction(
+                                &pose,
+                                fc,
+                                [0.0, -1.0, 0.0],
+                                [h, h, h],
+                                h,
+                            );
+                            sum_stair += a_stair * face_area;
+                        }
+                    }
+                    let rel_sub = (sum_sub - exact_area).abs() / exact_area;
+                    assert!(
+                        rel_sub < 1e-13,
+                        "sub-cell area mismatch at r={r} n={n} off=({ox},{oz}): got {sum_sub:.15e} vs {exact_area:.15e} (rel={rel_sub:.3e})"
+                    );
+                    if (r - 0.09).abs() < 1e-12 {
+                        let rel_signed = (sum_stair - exact_area) / exact_area;
+                        stair_min_rel = stair_min_rel.min(rel_signed);
+                        stair_max_rel = stair_max_rel.max(rel_signed);
+                    }
+                }
+            }
+        }
+
+        // Non-vacuity: binary staircasing at r=0.09 across 18/24/30 grids & offsets
+        // exhibits large >25% peak-to-peak area sensitivity.
+        let stair_spread = stair_max_rel - stair_min_rel;
+        assert!(
+            stair_spread > 0.25,
+            "expected >25% staircasing sensitivity at r=0.09 across 18/24/30 grids, got {:.1}% (min={:.1}%, max={:.1}%)",
+            100.0 * stair_spread,
+            100.0 * stair_min_rel,
+            100.0 * stair_max_rel,
+        );
+    }
+
+    #[test]
+    fn slit_2d_and_axisym_area_conservation_across_offsets() {
+        let spec = NozzleStateSpec::TotalConditions {
+            p0: 300_000.0,
+            t0: 1000.0,
+            mach_exit: 1.5,
+        };
+        let r = 0.09;
+        let dz = 0.05;
+        let noz_2d = MovingNozzle::new(0, [0.0, -0.2, 0.0], [0.0, -1.0, 0.0], r, spec);
+        let exact_2d = noz_2d.analytic_exit_area(dz);
+
+        for &n in &[18usize, 24, 30] {
+            let h = 1.0 / n as f64;
+            for &ox in &[0.0, 0.19, 0.5, 0.81] {
+                let pose = RigidPose::stationary([0.5 + ox * h, 0.7, 0.025]);
+                let mut sum_2d = 0.0;
+                for ix in 0..n {
+                    let fx = (ix as f64 + 0.5) * h;
+                    let a = noz_2d.face_area_fraction(
+                        &pose,
+                        [fx, 0.5, 0.025],
+                        [0.0, -1.0, 0.0],
+                        [h, h, dz],
+                        h,
+                    );
+                    sum_2d += a * h * dz;
+                }
+                let rel = (sum_2d - exact_2d).abs() / exact_2d;
+                assert!(rel < 1e-13, "2D slit area error {rel:.3e} at n={n}, ox={ox}");
+            }
+        }
+
+        // Axisymmetric circular nozzle centered on r = 0 pointing in -z.
+        let noz_ax = MovingNozzle::new(0, [-0.2, 0.0, 0.0], [-1.0, 0.0, 0.0], r, spec);
+        let pose_ax = RigidPose::stationary([0.7, 0.0, 0.0]);
+        let exact_circ = std::f64::consts::PI * r * r;
+        for &nr in &[18usize, 24, 30] {
+            let dr = 0.5 / nr as f64;
+            let mut sum_ax = 0.0;
+            for jr in 0..nr {
+                let r_mid = (jr as f64 + 0.5) * dr;
+                let a = noz_ax.face_area_fraction_axisym(
+                    &pose_ax,
+                    [0.5, r_mid, 0.0],
+                    [-1.0, 0.0, 0.0],
+                    dr,
+                    dr,
+                );
+                let face_area = std::f64::consts::TAU * r_mid * dr;
+                sum_ax += a * face_area;
+            }
+            let rel = (sum_ax - exact_circ).abs() / exact_circ;
+            assert!(rel < 1e-13, "axisym circular area error {rel:.3e} at nr={nr}");
+        }
+    }
+
+    #[test]
+    fn tilted_nozzle_face_area_fraction_bounded_and_rejects_side_faces() {
+        let spec = NozzleStateSpec::TotalConditions {
+            p0: 250_000.0,
+            t0: 900.0,
+            mach_exit: 1.5,
+        };
+        let noz = MovingNozzle::new(0, [0.0, -0.2, 0.0], [0.0, -1.0, 0.0], 0.10, spec).into_3d();
+        let pose = RigidPose {
+            position: [0.5, 0.7, 0.5],
+            velocity: [0.0; 3],
+            angle_z: 20.0_f64.to_radians(),
+            omega: [0.0; 3],
+        };
+        let xe = noz.world_center(&pose);
+        let h = 0.05;
+        let a_center = noz.face_area_fraction(&pose, xe, [0.0, -1.0, 0.0], [h, h, h], h);
+        let a_far = noz.face_area_fraction(
+            &pose,
+            [xe[0] + 0.25, xe[1], xe[2]],
+            [0.0, -1.0, 0.0],
+            [h, h, h],
+            h,
+        );
+        let a_side = noz.face_area_fraction(&pose, xe, [1.0, 0.0, 0.0], [h, h, h], h);
+        assert!(a_center > 0.9 && a_center <= 1.0);
+        assert_eq!(a_far, 0.0);
+        assert_eq!(a_side, 0.0);
     }
 }
