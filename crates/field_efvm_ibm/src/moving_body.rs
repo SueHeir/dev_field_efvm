@@ -765,37 +765,67 @@ fn fluid_inventory<M: StructuredMesh>(mesh: &M, state: &CfdState, mask: &SolidMa
     tot
 }
 
-/// Pure geometric test: does solid cell `c` at centroid `cc` belong to any
-/// active moving nozzle? Works identically on owned AND halo cells with zero
-/// extra MPI communication.
-fn find_active_nozzle(
+/// Local cell extents `[dx, dy, dz]` for a local cell on any [`StructuredMesh`].
+#[inline]
+fn cell_extents<M: StructuredMesh>(mesh: &M, cell: usize) -> Vec3 {
+    let ng = mesh.n_ghost();
+    let dims = mesh.dims();
+    if let Some((lo, t)) = mesh.locate(mesh.cell_centroid(cell)) {
+        let pick = |axis: usize| -> f64 {
+            let raw = if t[axis] >= 0.5 { lo[axis] + 1 } else { lo[axis] };
+            let idx_int = raw.saturating_sub(ng).min(dims[axis].saturating_sub(1));
+            mesh.spacing(axis, idx_int)
+        };
+        [pick(0), pick(1), pick(2)]
+    } else {
+        [mesh.spacing(0, 0), mesh.spacing(1, 0), mesh.spacing(2, 0)]
+    }
+}
+
+/// Pure geometric face query: evaluate sub-cell nozzle exit area fraction
+/// `alpha in (0, 1]` and world-frame conserved nozzle exit state for a
+/// fluid↔solid face. Identical on owned and halo faces with zero MPI traffic.
+#[allow(clippy::too_many_arguments)]
+fn find_face_nozzle_match(
     bodies: &MovingBodies,
     nozzles: &MovingNozzles,
-    cc: Vec3,
-    h: f64,
+    gas: &IdealGas,
+    eos: &dyn Eos,
+    solid_centroid: Vec3,
+    face_centroid: Vec3,
+    n_sf: Vec3,
+    face_extents: Vec3,
+    h_axial: f64,
+    axisymmetric: bool,
     time: f64,
-) -> Option<(u32, u32, Vec3)> {
+) -> Option<(u32, u32, f64, ConsVar)> {
     if nozzles.0.is_empty() || bodies.0.is_empty() {
         return None;
     }
-    // Identify nearest body for outward surface normal.
     let mut best_abs = f64::MAX;
     let mut best_body_idx = 0usize;
     for (idx, b) in bodies.0.iter().enumerate() {
-        let s = b.signed_distance(cc).abs();
+        let s = b.signed_distance(solid_centroid).abs();
         if s < best_abs {
             best_abs = s;
             best_body_idx = idx;
         }
     }
     let body = &bodies.0[best_body_idx];
-    let n_cell = body.normal(cc);
     for (nid, noz) in nozzles.0.iter().enumerate() {
         if noz.body_id != body.id || !noz.is_active(time) {
             continue;
         }
-        if noz.contains_ghost_cell(&body.pose, cc, n_cell, h) {
-            return Some((nid as u32, body.id, noz.world_normal(&body.pose)));
+        let alpha = if axisymmetric {
+            noz.face_area_fraction_axisym(&body.pose, face_centroid, n_sf, face_extents[1], h_axial)
+        } else {
+            noz.face_area_fraction(&body.pose, face_centroid, n_sf, face_extents, h_axial)
+        };
+        if alpha > 1e-12 {
+            let v_noz = noz.world_velocity(&body.pose);
+            let n_world = noz.world_normal(&body.pose);
+            let u_noz = noz.spec.world_cons(gas, eos, v_noz, n_world);
+            return Some((nid as u32, body.id, alpha, u_noz));
         }
     }
     None
@@ -820,6 +850,7 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
     noz_cells.cells.clear();
     noz_cells.is_nozzle_cell.clear();
     noz_cells.is_nozzle_cell.resize(mesh.n_cells_total(), false);
+    noz_cells.effective_area = 0.0;
     markers.markers.clear();
 
     if bodies.0.is_empty() {
@@ -883,28 +914,113 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
                 }
 
                 // Check if this solid ghost cell belongs to an active moving nozzle.
-                let mut matched_nozzle = None;
+                let dx = mesh.spacing(0, i);
+                let dy = mesh.spacing(1, j);
+                let dz = mesh.spacing(2, k);
+                let extents = [dx, dy, dz];
+                let nbr_faces: [(usize, Vec3, usize, f64, bool); 6] = [
+                    (mesh.idx_raw(ir + 1, jr, kr), [1.0, 0.0, 0.0], 0, dy * dz, true),
+                    (mesh.idx_raw(ir - 1, jr, kr), [-1.0, 0.0, 0.0], 0, dy * dz, true),
+                    (mesh.idx_raw(ir, jr + 1, kr), [0.0, 1.0, 0.0], 1, dx * dz, true),
+                    (
+                        mesh.idx_raw(ir, jr - 1, kr),
+                        [0.0, -1.0, 0.0],
+                        1,
+                        dx * dz,
+                        !(axisymmetric && j == 0),
+                    ),
+                    (mesh.idx_raw(ir, jr, kr + 1), [0.0, 0.0, 1.0], 2, dx * dy, nk > 1),
+                    (mesh.idx_raw(ir, jr, kr - 1), [0.0, 0.0, -1.0], 2, dx * dy, nk > 1),
+                ];
+
+                let mut matched_nozzle: Option<(u32, Vec3, f64)> = None;
                 for (nid, noz) in nozzles.0.iter().enumerate() {
-                    if noz.body_id == best_body_id
-                        && noz.is_active(time)
-                        && noz.contains_ghost_cell(&best_pose, cc, best_normal, h_min)
-                    {
-                        matched_nozzle = Some((nid as u32, noz.world_normal(&best_pose)));
+                    if noz.body_id != best_body_id || !noz.is_active(time) {
+                        continue;
+                    }
+                    if noz.subcell_flux_weighting {
+                        let mut max_alpha = 0.0_f64;
+                        for &(nbr, n_sf, axis, cart_area, valid) in &nbr_faces {
+                            if !valid || mask.solid[nbr] {
+                                continue;
+                            }
+                            let c_nbr = mesh.cell_centroid(nbr);
+                            let fc = [
+                                0.5 * (cc[0] + c_nbr[0]),
+                                0.5 * (cc[1] + c_nbr[1]),
+                                0.5 * (cc[2] + c_nbr[2]),
+                            ];
+                            let h_ax = (c_nbr[axis] - cc[axis]).abs().max(1e-15);
+                            let alpha_f = if axisymmetric {
+                                noz.face_area_fraction_axisym(&best_pose, fc, n_sf, dy, h_ax)
+                            } else {
+                                noz.face_area_fraction(&best_pose, fc, n_sf, extents, h_ax)
+                            };
+                            if alpha_f > 1e-12 {
+                                let face_area = if axisymmetric {
+                                    if axis == 0 {
+                                        std::f64::consts::TAU * fc[1] * dy
+                                    } else {
+                                        std::f64::consts::TAU * fc[1] * dx
+                                    }
+                                } else {
+                                    cart_area
+                                };
+                                noz_cells.effective_area += alpha_f * face_area;
+                                if alpha_f > max_alpha {
+                                    max_alpha = alpha_f;
+                                }
+                            }
+                        }
+                        if max_alpha > 1e-12 {
+                            matched_nozzle =
+                                Some((nid as u32, noz.world_normal(&best_pose), max_alpha));
+                            break;
+                        }
+                    } else if noz.contains_ghost_cell(&best_pose, cc, best_normal, h_min) {
+                        let ne = noz.world_normal(&best_pose);
+                        for &(nbr, n_sf, axis, cart_area, valid) in &nbr_faces {
+                            if !valid || mask.solid[nbr] {
+                                continue;
+                            }
+                            let align = n_sf[0] * ne[0] + n_sf[1] * ne[1] + n_sf[2] * ne[2];
+                            if align > 0.5 {
+                                let c_nbr = mesh.cell_centroid(nbr);
+                                let fc_r = 0.5 * (cc[1] + c_nbr[1]);
+                                let face_area = if axisymmetric {
+                                    if axis == 0 {
+                                        std::f64::consts::TAU * fc_r * dy
+                                    } else {
+                                        std::f64::consts::TAU * fc_r * dx
+                                    }
+                                } else {
+                                    cart_area
+                                };
+                                noz_cells.effective_area += face_area;
+                            }
+                        }
+                        matched_nozzle = Some((nid as u32, ne, 1.0));
                         break;
                     }
                 }
 
-                if let Some((nid, ne)) = matched_nozzle {
-                    noz_cells.is_nozzle_cell[c] = true;
+                let mut push_wall_ghost = true;
+                if let Some((nid, ne, alpha)) = matched_nozzle {
                     noz_cells.cells.push((
                         c,
                         NozzleGhostInfo {
                             nozzle_id: nid,
                             body_id: best_body_id,
                             exhaust_normal: ne,
+                            area_fraction: alpha,
                         },
                     ));
-                } else {
+                    if alpha >= 1.0 - 1e-12 {
+                        noz_cells.is_nozzle_cell[c] = true;
+                        push_wall_ghost = false;
+                    }
+                }
+                if push_wall_ghost {
                     let push = 2.0 * (-best_signed);
                     let image_point = [
                         cc[0] + push * best_normal[0],
@@ -926,16 +1042,66 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
         }
     }
 
-    // Also tag halo nozzle cells via pure geometric query so cross-rank budget
-    // accounting recognizes nozzle faces without extra communication.
+    // Also tag halo *full* nozzle cells via pure geometric query so cross-rank
+    // budget accounting recognizes full nozzle faces without extra communication
+    // (partially covered cells keep `is_nozzle_cell = false` so `accumulate_inviscid_budget_system`
+    // splits their flux via `substep_partial_*_rate` identically on every rank).
     if !nozzles.0.is_empty() {
+        let default_extents = [mesh.spacing(0, 0), mesh.spacing(1, 0), mesh.spacing(2, 0)];
         for c in 0..mesh.n_cells_total() {
             if mesh.is_local_cell(c) || !mask.solid[c] {
                 continue;
             }
             let cc = mesh.cell_centroid(c);
-            if find_active_nozzle(bodies, nozzles, cc, h_min, time).is_some() {
-                noz_cells.is_nozzle_cell[c] = true;
+            let mut best_abs = f64::MAX;
+            let mut best_body_idx = 0usize;
+            for (idx, b) in bodies.0.iter().enumerate() {
+                let s = b.signed_distance(cc).abs();
+                if s < best_abs {
+                    best_abs = s;
+                    best_body_idx = idx;
+                }
+            }
+            let body = &bodies.0[best_body_idx];
+            let n_cell = body.normal(cc);
+            let extents = cell_extents(mesh, c);
+            let extents = if extents[0] > 0.0 && extents[1] > 0.0 {
+                extents
+            } else {
+                default_extents
+            };
+            for noz in &nozzles.0 {
+                if noz.body_id != body.id || !noz.is_active(time) {
+                    continue;
+                }
+                if noz.subcell_flux_weighting {
+                    let ne = noz.world_normal(&body.pose);
+                    let align = n_cell[0] * ne[0] + n_cell[1] * ne[1] + n_cell[2] * ne[2];
+                    if align <= 0.5 {
+                        continue;
+                    }
+                    let h_ax = (ne[0].abs() * extents[0]
+                        + ne[1].abs() * extents[1]
+                        + ne[2].abs() * extents[2])
+                        .max(1e-15);
+                    let fc_est = [
+                        cc[0] + 0.5 * h_ax * ne[0],
+                        cc[1] + 0.5 * h_ax * ne[1],
+                        cc[2] + 0.5 * h_ax * ne[2],
+                    ];
+                    let alpha = if axisymmetric {
+                        noz.face_area_fraction_axisym(&body.pose, fc_est, ne, extents[1], h_ax)
+                    } else {
+                        noz.face_area_fraction(&body.pose, fc_est, ne, extents, h_ax)
+                    };
+                    if alpha >= 1.0 - 1e-12 {
+                        noz_cells.is_nozzle_cell[c] = true;
+                        break;
+                    }
+                } else if noz.contains_ghost_cell(&body.pose, cc, n_cell, h_min) {
+                    noz_cells.is_nozzle_cell[c] = true;
+                    break;
+                }
             }
         }
     }
@@ -1048,7 +1214,10 @@ fn write_wall_ghost_states<M: StructuredMesh>(
     }
 }
 
-/// Write moving nozzle exit states into `MovingNozzleCells`.
+/// Write moving nozzle exit states into fully covered `MovingNozzleCells`.
+/// Partially covered rim cells (`area_fraction < 1.0`) retain their mirrored
+/// wall ghost state so `apply_subcell_nozzle_flux_system` can blend
+/// `alpha * F_nozzle + (1 - alpha) * F_wall` across the face in `PostFlux`.
 fn write_nozzle_ghost_states(
     state: &mut CfdState,
     noz_cells: &MovingNozzleCells,
@@ -1062,6 +1231,9 @@ fn write_nozzle_ghost_states(
         let default_gas = IdealGas::air();
         let gas_ref = gas.unwrap_or(&default_gas);
         for &(idx, info) in &noz_cells.cells {
+            if info.area_fraction < 1.0 - 1e-12 {
+                continue;
+            }
             let noz = &nozzles.0[info.nozzle_id as usize];
             if let Some(body) = bodies.0.iter().find(|b| b.id == info.body_id) {
                 let v_noz = noz.world_velocity(&body.pose);
@@ -1595,6 +1767,153 @@ fn reconstruct_to_face_local(
     u
 }
 
+/// `PostFlux`: apply sub-cell area-preserving nozzle flux weighting on
+/// partially covered fluid↔solid nozzle faces (`0 < alpha < 1`).
+///
+/// For each partially covered exit face, `Flux` evaluated the mirrored solid
+/// wall flux `F_wall`. This system replaces it on the owned fluid cell with
+/// the exact area-weighted convex combination:
+/// `F_eff = alpha * F_nozzle + (1 - alpha) * F_wall`,
+/// adding `alpha * (F_nozzle - F_wall)` to the fluid flux. Because `alpha` is
+/// computed purely from face geometry and global rigid-body/nozzle resources,
+/// the correction is allocation-free and invariant across MPI decompositions.
+#[allow(clippy::too_many_arguments)]
+fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+    flux: Res<RiemannFluxResource>,
+    sstate: Res<SolverState>,
+    slopes: Option<Res<MusclSlopes>>,
+    bodies: Res<MovingBodies>,
+    nozzles: Res<MovingNozzles>,
+    mstate: Res<MovingMaskState>,
+    mut noz_cells: ResMut<MovingNozzleCells>,
+) {
+    noz_cells.substep_partial_nozzle_rate = ConsVar::ZERO;
+    noz_cells.substep_partial_wall_remove_rate = ConsVar::ZERO;
+    if nozzles.0.is_empty() || !nozzles.0.iter().any(|n| n.subcell_flux_weighting) {
+        return;
+    }
+
+    let mask = reg.expect::<SolidMask>("SolidMask not registered");
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    let eos_ref: &dyn Eos = &*eos.0;
+    let flux_ref: &dyn RiemannFlux = &*flux.0;
+    let slopes_slice = slopes
+        .as_deref()
+        .map(|s| s.0.as_slice())
+        .filter(|s| !s.is_empty());
+
+    let mut noz_rate = ConsVar::ZERO;
+    let mut wall_remove_rate = ConsVar::ZERO;
+
+    mesh.for_each_face(&mut |f| {
+        if f.patch.is_some() {
+            return;
+        }
+        let owner_solid = mask.solid[f.owner];
+        let other_solid = mask.solid[f.other];
+        if owner_solid == other_solid {
+            return;
+        }
+
+        let an = f.area_normal;
+        let area = (an[0] * an[0] + an[1] * an[1] + an[2] * an[2]).sqrt();
+        if area == 0.0 {
+            return;
+        }
+        let nhat = [an[0] / area, an[1] / area, an[2] / area];
+        let axis = if an[0].abs() >= an[1].abs() && an[0].abs() >= an[2].abs() {
+            0usize
+        } else if an[1].abs() >= an[2].abs() {
+            1usize
+        } else {
+            2usize
+        };
+        let c_own = mesh.cell_centroid(f.owner);
+        let c_oth = mesh.cell_centroid(f.other);
+        let h_axial = (c_oth[axis] - c_own[axis]).abs().max(1e-15);
+        let extents = cell_extents(&*mesh, f.owner);
+
+        if !owner_solid && other_solid {
+            // Fluid is `owner`, solid is `other`; solid -> fluid normal is `-nhat`.
+            let n_sf = [-nhat[0], -nhat[1], -nhat[2]];
+            let Some((_, _, alpha, u_noz)) = find_face_nozzle_match(
+                &bodies,
+                &nozzles,
+                &mstate.gas,
+                eos_ref,
+                c_oth,
+                f.centroid,
+                n_sf,
+                extents,
+                h_axial,
+                mstate.axisymmetric,
+                sstate.time,
+            ) else {
+                return;
+            };
+            if alpha <= 1e-12 || alpha >= 1.0 - 1e-12 {
+                return;
+            }
+            let (u_l, u_r) = if let Some(sl) = slopes_slice {
+                let ul = reconstruct_to_face_local(state.u[f.owner], &sl[f.owner], f.centroid, c_own);
+                let ur = if mesh.is_local_cell(f.other) {
+                    reconstruct_to_face_local(state.u[f.other], &sl[f.other], f.centroid, c_oth)
+                } else {
+                    state.u[f.other]
+                };
+                (ul, ur)
+            } else {
+                (state.u[f.owner], state.u[f.other])
+            };
+            let fn_wall = flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat);
+            let fn_noz = flux_ref.flux_normal(&u_l, &u_noz, eos_ref, nhat);
+            let delta = (fn_noz - fn_wall) * alpha;
+            state.rhs[f.owner] -= delta * (area / mesh.cell_volume(f.owner));
+            noz_rate -= fn_noz * (alpha * area);
+            wall_remove_rate -= fn_wall * (alpha * area);
+        } else if owner_solid && !other_solid && mesh.is_local_cell(f.other) {
+            // Solid is `owner`, fluid is `other`; solid -> fluid normal is `+nhat`.
+            let Some((_, _, alpha, u_noz)) = find_face_nozzle_match(
+                &bodies,
+                &nozzles,
+                &mstate.gas,
+                eos_ref,
+                c_own,
+                f.centroid,
+                nhat,
+                extents,
+                h_axial,
+                mstate.axisymmetric,
+                sstate.time,
+            ) else {
+                return;
+            };
+            if alpha <= 1e-12 || alpha >= 1.0 - 1e-12 {
+                return;
+            }
+            let (u_l, u_r) = if let Some(sl) = slopes_slice {
+                let ul = reconstruct_to_face_local(state.u[f.owner], &sl[f.owner], f.centroid, c_own);
+                let ur = reconstruct_to_face_local(state.u[f.other], &sl[f.other], f.centroid, c_oth);
+                (ul, ur)
+            } else {
+                (state.u[f.owner], state.u[f.other])
+            };
+            let fn_wall = flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat);
+            let fn_noz = flux_ref.flux_normal(&u_noz, &u_r, eos_ref, nhat);
+            let delta = (fn_noz - fn_wall) * alpha;
+            state.rhs[f.other] += delta * (area / mesh.cell_volume(f.other));
+            noz_rate += fn_noz * (alpha * area);
+            wall_remove_rate += fn_wall * (alpha * area);
+        }
+    });
+
+    noz_cells.substep_partial_nozzle_rate = noz_rate;
+    noz_cells.substep_partial_wall_remove_rate = wall_remove_rate;
+}
+
 /// `PostFlux`: integrate exact discrete inviscid fluxes across outer domain
 /// boundaries, IBM solid walls, and moving nozzle exit planes, weighted by the
 /// integrator's exact stage weight (`1.0` for Euler; `1/6, 1/6, 2/3` for TVD-RK3).
@@ -1629,7 +1948,10 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos_ref: &dyn Eos = &*eos.0;
     let flux_ref: &dyn RiemannFlux = &*flux.0;
-    let slopes_slice = slopes.as_deref().map(|s| s.0.as_slice());
+    let slopes_slice = slopes
+        .as_deref()
+        .map(|s| s.0.as_slice())
+        .filter(|s| !s.is_empty());
 
     // 1. Exact inviscid flux accounting over all boundary/wall/nozzle faces.
     mesh.for_each_face(&mut |f| {
@@ -1708,6 +2030,11 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
             }
         }
     });
+
+    // Apply exact partial-face sub-cell nozzle/wall flux split recorded by
+    // `apply_subcell_nozzle_flux_system` on this substep.
+    budget.nozzle_flux += noz_cells.substep_partial_nozzle_rate * w_dt;
+    budget.ibm_wall_flux -= noz_cells.substep_partial_wall_remove_rate * w_dt;
 
     // 2. Axisymmetric radial-momentum hoop-pressure volumetric source: +(p / r) * V_c * w_dt.
     if mstate.axisymmetric {
@@ -2057,6 +2384,10 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
         app.add_update_system(
             apply_moving_nozzles_and_halo_system::<M>,
             MeshScheduleSet::PreFlux,
+        );
+        app.add_update_system(
+            apply_subcell_nozzle_flux_system::<M>,
+            MeshScheduleSet::PostFlux,
         );
         app.add_update_system(
             accumulate_inviscid_budget_system::<M>,
@@ -2481,5 +2812,178 @@ mod tests {
                 assert!(pr.t > 0.0 && pr.t.is_finite() && pr.rho > 0.0 && pr.p > 0.0);
             }
         }
+    }
+
+    #[test]
+    fn subcell_circular_nozzle_eliminates_coarse_18_24_30_staircasing_and_conserves_fluxes() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let gas = IdealGas::air();
+        let p_amb = 5_000.0;
+        let t_amb = 300.0;
+        let rho_amb = p_amb / (gas.r_gas * t_amb);
+        // Supersonic co-flowing ambient (v_amb = -600 m/s, a_amb ~ 347 m/s) so
+        // Davis wave speed S_R = max(v_L + a_L, v_R + a_R) < 0 strictly on every
+        // face, isolating exact analytical Euler flux conservation from ambient
+        // start-up shock transients.
+        let amb_supersonic = gas.prim_to_cons(&PrimVar::new(rho_amb, 0.0, -600.0, 0.0, p_amb, t_amb));
+        let amb_quiescent = gas.prim_to_cons(&PrimVar::new(rho_amb, 0.0, 0.0, 0.0, p_amb, t_amb));
+
+        let r_noz = 0.09;
+        let exact_area = std::f64::consts::PI * r_noz * r_noz;
+        let spec = NozzleStateSpec::TotalConditions {
+            p0: 500_000.0,
+            t0: 1200.0,
+            mach_exit: 2.0,
+        };
+        let mdot_exact = spec.analytic_mass_flow(&gas, exact_area);
+        let thrust_exact = spec.analytic_gross_thrust(&gas, exact_area);
+        let edot_exact = spec.analytic_energy_flux_rel(&gas, exact_area);
+
+        let run_case =
+            |n: usize, ox_frac: f64, oz_frac: f64, subcell: bool, amb: ConsVar| -> (f64, f64, f64, f64, f64) {
+                let h = 1.0 / n as f64;
+                let cfg = UniformMeshConfig {
+                    nx: n,
+                    ny: 12,
+                    nz: n,
+                    ng: 2,
+                    bounds_lo: [0.0, 0.0, 0.0],
+                    bounds_hi: [1.0, 0.8, 1.0],
+                    x_edges: None,
+                    y_edges: None,
+                    z_edges: None,
+                };
+                let bcs = BoundaryRegistry::default()
+                    .with_axis(0, SupersonicOutflow)
+                    .with(field_core::BoundarySide::YLo, SupersonicOutflow)
+                    .with(field_core::BoundarySide::YHi, SupersonicOutflow)
+                    .with_axis(2, SupersonicOutflow);
+
+                let body = MovingRigidBody::new(
+                    0,
+                    RigidBodyShape::RoundedBox2D {
+                        half_extents: [0.35, 0.15],
+                        corner_radius: 0.02,
+                    },
+                    PrescribedMotion::Stationary {
+                        position: [0.5 + ox_frac * h, 0.60, 0.5 + oz_frac * h],
+                        angle_z: 0.0,
+                    },
+                );
+                let noz = MovingNozzle::new(0, [0.0, -0.15, 0.0], [0.0, -1.0, 0.0], r_noz, spec)
+                    .into_3d()
+                    .with_subcell_flux_weighting(subcell);
+
+                let mut app = App::new();
+                app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+                    .add_plugins(CfdStatePlugin::new(move |_| amb))
+                    .add_plugins(IdealGasPlugin)
+                    .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+                    .add_plugins(IntegratorPlugin::rk3())
+                    .add_plugins(StructuredBoundaryPlugin::<UniformMesh>::new(bcs))
+                    .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+                        cfl: 0.30,
+                        viscous: false,
+                        fixed_dt: None,
+                    }))
+                    .add_plugins(
+                        MovingBodyIbmPlugin::new(vec![body], amb)
+                            .with_nozzles(vec![noz])
+                            .with_markers(32),
+                    );
+                app.prepare();
+
+                let eff_area = app.get_resource_ref::<MovingNozzleCells>().unwrap().effective_area;
+
+                // Advance 5 full RK3 steps (15 substeps).
+                for _ in 0..15 {
+                    app.run();
+                }
+
+                let sim_time = app.get_resource_ref::<SolverState>().unwrap().time;
+                let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
+                let err = budget.closure_error();
+                let scale_m = budget.initial_fluid.rho.abs().max(1.0);
+                let scale_p = scale_m * 300.0;
+                let scale_e = budget.initial_fluid.rho_e.abs().max(1.0);
+                let max_closure = (err.rho.abs() / scale_m)
+                    .max(err.rho_u.abs() / scale_p)
+                    .max(err.rho_v.abs() / scale_p)
+                    .max(err.rho_w.abs() / scale_p)
+                    .max(err.rho_e.abs() / scale_e);
+
+                let mdot_meas = budget.nozzle_flux.rho / sim_time;
+                let thrust_meas = -budget.nozzle_flux.rho_v / sim_time;
+                let edot_meas = budget.nozzle_flux.rho_e / sim_time;
+
+                (eff_area, mdot_meas, thrust_meas, edot_meas, max_closure)
+            };
+
+        let mut sub_thrust_min = f64::INFINITY;
+        let mut sub_thrust_max = f64::NEG_INFINITY;
+        let mut stair_thrust_min = f64::INFINITY;
+        let mut stair_thrust_max = f64::NEG_INFINITY;
+
+        for &n in &[18usize, 24, 30] {
+            for &(ox, oz) in &[(0.0, 0.0), (0.37, 0.29), (0.5, 0.5)] {
+                let (eff_area, mdot, thrust, edot, closure) =
+                    run_case(n, ox, oz, true, amb_supersonic);
+                let area_rel = (eff_area - exact_area).abs() / exact_area;
+                let mdot_rel = (mdot - mdot_exact).abs() / mdot_exact;
+                let thrust_rel = (thrust - thrust_exact).abs() / thrust_exact;
+                let edot_rel = (edot - edot_exact).abs() / edot_exact;
+
+                assert!(
+                    area_rel < 1e-12,
+                    "sub-cell area error {area_rel:.3e} at n={n} off=({ox},{oz})"
+                );
+                assert!(
+                    mdot_rel < 1e-12,
+                    "sub-cell mdot error {mdot_rel:.3e} at n={n} off=({ox},{oz})"
+                );
+                assert!(
+                    thrust_rel < 1e-12,
+                    "sub-cell momentum-flux (thrust) error {thrust_rel:.3e} at n={n} off=({ox},{oz})"
+                );
+                assert!(
+                    edot_rel < 1e-12,
+                    "sub-cell energy-flux error {edot_rel:.3e} at n={n} off=({ox},{oz})"
+                );
+                assert!(
+                    closure < 1e-12,
+                    "discrete IbmBudget closure error {closure:.3e} at n={n} off=({ox},{oz})"
+                );
+
+                sub_thrust_min = sub_thrust_min.min(thrust);
+                sub_thrust_max = sub_thrust_max.max(thrust);
+            }
+
+            // Quiescent-ambient plume check: sub-cell weighting holds <0.5% accuracy
+            // and <1e-12 budget closure even with a quiescent start-up shock.
+            let (q_area, q_mdot, q_thrust, _, q_closure) =
+                run_case(n, 0.37, 0.29, true, amb_quiescent);
+            assert!((q_area - exact_area).abs() / exact_area < 1e-12);
+            assert!((q_mdot - mdot_exact).abs() / mdot_exact < 5e-3);
+            assert!((q_thrust - thrust_exact).abs() / thrust_exact < 5e-3);
+            assert!(q_closure < 1e-12);
+
+            // Compare against binary staircased baseline on the same 18/24/30 grids.
+            let (_, _, thrust_stair_0, _, _) = run_case(n, 0.0, 0.0, false, amb_supersonic);
+            let (_, _, thrust_stair_h, _, _) = run_case(n, 0.5, 0.5, false, amb_supersonic);
+            stair_thrust_min = stair_thrust_min.min(thrust_stair_0).min(thrust_stair_h);
+            stair_thrust_max = stair_thrust_max.max(thrust_stair_0).max(thrust_stair_h);
+        }
+
+        let sub_spread = (sub_thrust_max - sub_thrust_min) / thrust_exact;
+        let stair_spread = (stair_thrust_max - stair_thrust_min) / thrust_exact;
+        assert!(
+            sub_spread < 1e-11,
+            "sub-cell weighted thrust spread across 18/24/30 grids & offsets too large: {sub_spread:.3e}"
+        );
+        assert!(
+            stair_spread > 0.25,
+            "expected >25% staircased thrust sensitivity across 18/24/30 grids, got {:.1}%",
+            100.0 * stair_spread
+        );
     }
 }
