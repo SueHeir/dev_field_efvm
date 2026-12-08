@@ -47,9 +47,12 @@
 //! reflects `ρu_θ`), so the omission is not silently wrong — but a swirling case
 //! would be, and [`hoop_pressure_system`] asserts against it in debug builds.
 
-use field_efvm_eos::{Eos, EosResource};
-use field_efvm_solver::{SolverConfig, SolverState};
-use field_efvm_state::CfdState;
+use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};
+use field_efvm_solver::{
+    diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, AxisymAxes,
+    SolverConfig, SolverState,
+};
+use field_efvm_state::{CfdState, EddyViscosity, TurbulentPrandtl};
 use field_core::FieldRegistry;
 use grass_mpi::CommResource;
 use grass_scheduler::{Res, ResMut};
@@ -123,12 +126,17 @@ pub fn hoop_pressure_system<M: AxisymmetricMetrics>(
 /// (|u_x|+a)/Δx`. On the axis row the inner face has `A_f = 0` and `V_c` is
 /// halved relative to `2π r_hi ΔA`, and the two effects cancel to give the same
 /// `(|u_r| + a)/Δr` — so the axis row does not drive `dt` to zero.
+#[allow(clippy::too_many_arguments)]
 pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     config: Res<SolverConfig>,
     comm: Res<CommResource>,
+    visc: Option<Res<Viscosity>>,
+    prandtl: Option<Res<Prandtl>>,
+    pr_t: Option<Res<TurbulentPrandtl>>,
+    axisym_visc: Option<Res<AxisymAxes>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != field_efvm_solver::RkStage::First {
@@ -140,6 +148,11 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
+    let eddy = reg.get::<EddyViscosity>();
+    let visc_active = axisym_visc.is_some() && visc.is_some();
+    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let prt = pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR);
+    let h_dirs = if visc_active { Some(directional_cell_sizes(&*mesh)) } else { None };
 
     let n = mesh.n_cells_total();
     let mut acc = vec![0.0f64; n];
@@ -181,7 +194,29 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
         }
         let v = mesh.cell_volume(c);
         if v > 0.0 {
-            lambda_max = lambda_max.max(0.5 * a / v);
+            let mut lambda = 0.5 * a / v;
+            if let (Some(hc_all), Some(v_model)) = (h_dirs.as_ref(), visc.as_deref()) {
+                let u = &state.u[c];
+                if u.rho > 0.0 {
+                    let t = eos.cons_to_prim(u).t;
+                    let mu = v_model.mu(t);
+                    let gamma = eos.gamma_state(u);
+                    if let Some(ev) = eddy.as_deref() {
+                        lambda += diffusive_lambda_turbulent(
+                            mu,
+                            ev.mu_t[c],
+                            u.rho,
+                            gamma,
+                            pr,
+                            prt,
+                            hc_all[c],
+                        );
+                    } else {
+                        lambda += diffusive_lambda(mu, u.rho, gamma, pr, hc_all[c]);
+                    }
+                }
+            }
+            lambda_max = lambda_max.max(lambda);
         }
     }
     let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };

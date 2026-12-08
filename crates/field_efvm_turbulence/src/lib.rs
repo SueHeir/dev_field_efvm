@@ -30,6 +30,7 @@ use std::marker::PhantomData;
 use std::ops::{Add, AddAssign, Mul, Sub, SubAssign};
 use std::sync::Arc;
 
+use field_efvm_solver::AxisymAxes;
 use field_efvm_state::{EddyViscosity, TurbulentNormalStress, TurbulentPrandtl, TurbulentTransport};
 use field_core::{MeshScheduleSet, StructuredMesh, Vec3};
 use grass_app::prelude::*;
@@ -44,9 +45,9 @@ pub use model::{
     SstPointInput, SstPointOutput, SstVariant, POPE_C_EPS3,
 };
 pub use systems::{
-    assemble_sst_rhs, init_sst_system, sst_flux_source_system, sst_prepare_system,
-    sst_update_system, InitSst, SstBc, SstBoundaryRegistry, SstIntegratorStage, WallDistance,
-    WallDistanceSpec,
+    assemble_sst_rhs, assemble_sst_rhs_with_workspace, cell_grad_u_axisym, init_sst_system,
+    sst_flux_source_system, sst_prepare_system, sst_update_system, InitSst, SstBc,
+    SstBoundaryRegistry, SstIntegratorStage, SstWorkspace, WallDistance, WallDistanceSpec,
 };
 pub use wall::{
     evaluate_wall_function, omega_wall_menter, spalding_u_plus, WallFunctionResult, WallTreatment,
@@ -171,6 +172,12 @@ pub struct SstConfig {
     /// on the outer $\beta_2$ coefficient (`false` by default so existing NASA
     /// TMR wall-bounded SST benchmarks remain bitwise unchanged).
     pub pope_round_jet: bool,
+    /// Optional explicit axisymmetric `(r, z)` axis mapping. When `None` (default),
+    /// [`SstPlugin`] automatically activates axisymmetric cylindrical SST transport
+    /// and hoop-strain $u_r/r$ whenever [`field_efvm_solver::AxisymAxes`] is
+    /// registered in the app (e.g. by [`field_efvm_solver::AxisymViscousPlugin`]),
+    /// and remains on the untouched Cartesian path otherwise.
+    pub axisym: Option<AxisymAxes>,
     /// Turbulent Prandtl number $\mathrm{Pr}_t$ (default `0.90`, NASA TMR).
     pub pr_t: f64,
     /// Strict positivity floor for $k$ [m²/s²].
@@ -186,6 +193,7 @@ impl Default for SstConfig {
             wall_treatment: WallTreatment::IntegrateToWall,
             compressible: CompressibleExtensions::default(),
             pope_round_jet: false,
+            axisym: None,
             pr_t: TurbulentPrandtl::AIR.0,
             k_min: 1.0e-14,
             omega_min: 1.0e-10,
@@ -259,6 +267,7 @@ impl<M: StructuredMesh> Plugin for SstPlugin<M> {
         app.add_resource(self.wall_distance.clone());
         app.add_resource(WallDistance::default());
         app.add_resource(SstIntegratorStage::default());
+        app.add_resource(SstWorkspace::default());
         app.add_resource(TurbulentPrandtl(self.config.pr_t));
         app.add_resource(TurbulentNormalStress(
             self.config.compressible.isotropic_normal_stress,

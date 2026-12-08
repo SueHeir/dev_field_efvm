@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use field_efvm_eos::{Eos, EosResource, IdealGas, Viscosity};
 use field_efvm_solver::{
-    axis_centre_coords, RiemannFluxResource, RkStage, SolverState, TimeIntegratorResource,
+    AxisymAxes, RiemannFluxResource, RkStage, SolverState, TimeIntegratorResource,
 };
 use field_efvm_state::{CfdState, EddyViscosity, SolidMask};
 use field_efvm_steady::LocalTimeStep;
@@ -158,6 +158,88 @@ impl Default for SstIntegratorStage {
     }
 }
 
+/// Reusable Structure-of-Arrays (SoA) scratch workspace for [`sst_prepare_system`]
+/// and [`sst_flux_source_system`] / [`assemble_sst_rhs_with_workspace`].
+///
+/// Pre-sized once to the mesh dimensions so every subsequent substep is strictly
+/// allocation-free and cell-centric (GPU-aware).
+#[derive(Clone, Debug, Default)]
+pub struct SstWorkspace {
+    pub k: Vec<f64>,
+    pub omega: Vec<f64>,
+    pub mu: Vec<f64>,
+    pub mu_t: Vec<f64>,
+    pub sigma_k: Vec<f64>,
+    pub sigma_w: Vec<f64>,
+    pub p_k: Vec<f64>,
+    pub coord: [Vec<f64>; 3],
+    /// Shared radial face coordinates `r_f` (len = `dims[r_axis] + 1`) when axisymmetric.
+    pub face_r: Vec<f64>,
+    /// Active axisymmetric axes cached by [`sst_prepare_system`] for [`sst_flux_source_system`].
+    pub axisym: Option<AxisymAxes>,
+}
+
+impl SstWorkspace {
+    /// Ensure all SoA buffers match the mesh sizes. Allocation-free once sized.
+    pub fn ensure_size<M: StructuredMesh>(&mut self, mesh: &M, axisym: Option<AxisymAxes>) {
+        let n_total = mesh.n_cells_total();
+        let total = mesh.total_dims();
+        resize_zero(&mut self.k, n_total);
+        resize_zero(&mut self.omega, n_total);
+        resize_zero(&mut self.mu, n_total);
+        resize_zero(&mut self.mu_t, n_total);
+        resize_zero(&mut self.sigma_k, n_total);
+        resize_zero(&mut self.sigma_w, n_total);
+        resize_zero(&mut self.p_k, n_total);
+        for axis in 0..3 {
+            resize_zero(&mut self.coord[axis], total[axis]);
+        }
+        if let Some(axes) = axisym {
+            let n_r = mesh.dims()[axes.radial_axis];
+            resize_zero(&mut self.face_r, n_r + 1);
+        }
+    }
+
+    /// Populate per-axis cell-centre coordinates (and radial face coordinates when
+    /// axisymmetric) into the pre-sized workspace buffers. Allocation-free once sized.
+    pub fn populate_coords<M: StructuredMesh>(&mut self, mesh: &M, axisym: Option<AxisymAxes>) {
+        self.ensure_size(mesh, axisym);
+        let total = mesh.total_dims();
+        let ng = mesh.n_ghost();
+        for axis in 0..3 {
+            for r in 0..total[axis] {
+                let mut raw = [ng, ng, ng];
+                raw[axis] = r;
+                self.coord[axis][r] = mesh.cell_centroid(mesh.idx_raw(raw[0], raw[1], raw[2]))[axis];
+            }
+        }
+        if let Some(axes) = axisym {
+            let r_axis = axes.radial_axis;
+            let n_r = mesh.dims()[r_axis];
+            let dr0 = mesh.spacing(r_axis, 0);
+            let mut r_edge = self.coord[r_axis][ng] - 0.5 * dr0;
+            if r_edge.abs() <= 1e-14 * dr0 {
+                r_edge = 0.0;
+            }
+            debug_assert!(
+                r_edge >= 0.0,
+                "axisymmetric SST radial domain must have r >= 0, got r_min = {r_edge}"
+            );
+            self.face_r[0] = r_edge;
+            for ir in 0..n_r {
+                self.face_r[ir + 1] = self.face_r[ir] + mesh.spacing(r_axis, ir);
+            }
+        }
+    }
+}
+
+#[inline]
+fn resize_zero(v: &mut Vec<f64>, n: usize) {
+    if v.len() != n {
+        v.resize(n, 0.0);
+    }
+}
+
 // ─── Helper geometry ─────────────────────────────────────────────────────────
 
 #[inline]
@@ -167,12 +249,12 @@ fn face_midpoint<M: StructuredMesh>(mesh: &M, c_a: usize, c_b: usize) -> Vec3 {
     [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2])]
 }
 
-/// Compute velocity gradient `grad_u[m][axis] = d u_m / d x_axis` for an interior cell.
+/// Compute Cartesian velocity gradient `grad_u[m][axis] = d u_m / d x_axis` for an interior cell.
 #[inline]
 fn cell_grad_u<M: StructuredMesh>(
     mesh: &M,
     u: &[field_efvm_state::ConsVar],
-    coord: &[Vec<f64>],
+    coord: &[Vec<f64>; 3],
     raw: [usize; 3],
 ) -> [[f64; 3]; 3] {
     let mut grad = [[0.0f64; 3]; 3];
@@ -191,20 +273,80 @@ fn cell_grad_u<M: StructuredMesh>(
     grad
 }
 
+/// Compute the physical 3-D cylindrical velocity-gradient tensor
+/// `grad_u[i][j] = (∇u)_{ij}` at an axisymmetric interior cell with `∂/∂θ ≡ 0`.
+///
+/// In the orthonormal cylindrical basis ordered by `axes` (`r_axis`, `z_axis`,
+/// `t_axis = 3 - r_axis - z_axis`):
+/// - Planar derivatives along `r_axis` and `z_axis` are 2nd-order centred differences.
+/// - The azimuthal column carries the exact cylindrical Christoffel-symbol hoop terms:
+///   - `grad[t_axis][t_axis] = u_r / r` (hoop strain $S_{\theta\theta} = u_r / r$),
+///   - `grad[r_axis][t_axis] = -u_θ / r` (swirl metric term giving
+///     $S_{r\theta} = \frac{1}{2}(\partial_r u_\theta - u_\theta/r)$ and
+///     $W_{r\theta} = -\frac{1}{2}(\partial_r u_\theta + u_\theta/r)$),
+///   - `grad[z_axis][t_axis] = 0`.
+///
+/// At `r <= 0` (defensive axis limit), L'Hôpital's rule `u_r/r → ∂u_r/∂r`,
+/// `u_θ/r → ∂u_θ/∂r` is applied so no `0/0` NaN can occur.
+#[inline]
+pub fn cell_grad_u_axisym<M: StructuredMesh>(
+    mesh: &M,
+    u: &[field_efvm_state::ConsVar],
+    coord: &[Vec<f64>; 3],
+    raw: [usize; 3],
+    axes: AxisymAxes,
+) -> [[f64; 3]; 3] {
+    let r_axis = axes.radial_axis;
+    let z_axis = axes.axial_axis;
+    let t_axis = axes.azimuthal_axis();
+
+    let mut grad = [[0.0f64; 3]; 3];
+    for axis in [r_axis, z_axis] {
+        let mut lo = raw;
+        let mut hi = raw;
+        lo[axis] -= 1;
+        hi[axis] += 1;
+        let v_lo = u[mesh.idx_raw(lo[0], lo[1], lo[2])].velocity();
+        let v_hi = u[mesh.idx_raw(hi[0], hi[1], hi[2])].velocity();
+        let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
+        for m in 0..3 {
+            grad[m][axis] = (v_hi[m] - v_lo[m]) / span;
+        }
+    }
+
+    let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+    let vel_c = u[c].velocity();
+    let r_c = coord[r_axis][raw[r_axis]];
+    let (u_r_over_r, u_t_over_r) = if r_c > 0.0 {
+        let inv_r = 1.0 / r_c;
+        (vel_c[r_axis] * inv_r, vel_c[t_axis] * inv_r)
+    } else {
+        (grad[r_axis][r_axis], grad[t_axis][r_axis])
+    };
+    grad[t_axis][t_axis] = u_r_over_r;
+    grad[r_axis][t_axis] = -u_t_over_r;
+    grad
+}
+
 /// Compute centred gradients `(grad_k, grad_omega)` at an interior cell.
 #[inline]
 fn cell_grad_kw<M: StructuredMesh>(
     mesh: &M,
     u: &[field_efvm_state::ConsVar],
     q: &[SstVar],
-    coord: &[Vec<f64>],
+    coord: &[Vec<f64>; 3],
     raw: [usize; 3],
     k_min: f64,
     w_min: f64,
+    axisym: Option<AxisymAxes>,
 ) -> ([f64; 3], [f64; 3]) {
     let mut gk = [0.0f64; 3];
     let mut gw = [0.0f64; 3];
+    let skip_axis = axisym.map(AxisymAxes::azimuthal_axis);
     for axis in 0..3 {
+        if skip_axis == Some(axis) {
+            continue;
+        }
         let mut lo = raw;
         let mut hi = raw;
         lo[axis] -= 1;
@@ -360,11 +502,15 @@ pub fn sst_prepare_system<M: StructuredMesh>(
     cfg: Res<SstConfig>,
     bcs: Res<SstBoundaryRegistry>,
     wdist: Res<WallDistance>,
+    axisym_res: Option<Res<AxisymAxes>>,
+    mut ws: ResMut<SstWorkspace>,
 ) {
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
     let dims = [ni, nj, nk];
-    let coord = axis_centre_coords(&*mesh);
+    let axisym = cfg.axisym.or_else(|| axisym_res.as_deref().copied());
+    ws.axisym = axisym;
+    ws.populate_coords(&*mesh, axisym);
     let consts = SstConstants::for_variant(cfg.variant);
     let cfd = reg.expect::<CfdState>("CfdState not registered");
     let mask = reg.get::<SolidMask>();
@@ -502,8 +648,20 @@ pub fn sst_prepare_system<M: StructuredMesh>(
                 let mu = visc.mu(p.t);
                 let k = (sst.q[c].rho_k / rho).max(cfg.k_min);
                 let w = (sst.q[c].rho_omega / rho).max(cfg.omega_min);
-                let grad_u = cell_grad_u(&*mesh, &cfd.u, &coord, raw);
-                let (gk, gw) = cell_grad_kw(&*mesh, &cfd.u, &sst.q, &coord, raw, cfg.k_min, cfg.omega_min);
+                let grad_u = match axisym {
+                    Some(axes) => cell_grad_u_axisym(&*mesh, &cfd.u, &ws.coord, raw, axes),
+                    None => cell_grad_u(&*mesh, &cfd.u, &ws.coord, raw),
+                };
+                let (gk, gw) = cell_grad_kw(
+                    &*mesh,
+                    &cfd.u,
+                    &sst.q,
+                    &ws.coord,
+                    raw,
+                    cfg.k_min,
+                    cfg.omega_min,
+                    axisym,
+                );
 
                 let inp = SstPointInput {
                     rho,
@@ -694,8 +852,9 @@ fn wall_ghost_kw<M: StructuredMesh>(
 /// source terms into `sst.rhs`, and stores point-implicit non-negative destruction
 /// rates in `sst.d_rate_k` / `sst.d_rate_w`.
 ///
-/// Exposed publicly so MMS and operator verification tests can evaluate the exact
-/// discrete residual without running a full `App`.
+/// Convenience wrapper allocating a one-shot [`SstWorkspace`] (for unit tests
+/// and MMS harnesses). Hot loops use [`assemble_sst_rhs_with_workspace`] via
+/// [`sst_flux_source_system`].
 #[allow(clippy::too_many_arguments)]
 pub fn assemble_sst_rhs<M: StructuredMesh>(
     mesh: &M,
@@ -711,31 +870,73 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
     bcs: &SstBoundaryRegistry,
     wdist: &WallDistance,
 ) {
+    let mut ws = SstWorkspace::default();
+    assemble_sst_rhs_with_workspace(
+        mesh,
+        cfd,
+        sst,
+        eddy,
+        mask,
+        eos,
+        gas,
+        visc,
+        flux,
+        cfg,
+        bcs,
+        wdist,
+        cfg.axisym,
+        &mut ws,
+    );
+}
+
+/// Allocation-free SoA core of [`sst_flux_source_system`].
+///
+/// When `axisym` is `Some(axes)`:
+/// - `grad_u` includes the cylindrical hoop-strain `u_r / r` (and `-u_θ / r`) via
+///   [`cell_grad_u_axisym`], so both `S`/`Ω` and the Pope (1978) vortex-stretching
+///   invariant `χ` see the true 3-D axisymmetric tensor.
+/// - Advection and diffusion are assembled in strong cylindrical conservation form:
+///   radial face fluxes are weighted by `r_f / (r_m Δr)` (vanishing identically at
+///   the singular symmetry axis `r_f = 0`), and azimuthal faces are skipped.
+///
+/// Strictly allocation-free once `ws` has been sized for `mesh`.
+#[allow(clippy::too_many_arguments)]
+pub fn assemble_sst_rhs_with_workspace<M: StructuredMesh>(
+    mesh: &M,
+    cfd: &CfdState,
+    sst: &mut SstState,
+    eddy: &EddyViscosity,
+    mask: Option<&SolidMask>,
+    eos: &dyn field_efvm_eos::Eos,
+    gas: &IdealGas,
+    visc: &Viscosity,
+    flux: &dyn field_efvm_riemann::RiemannFlux,
+    cfg: &SstConfig,
+    bcs: &SstBoundaryRegistry,
+    wdist: &WallDistance,
+    axisym: Option<AxisymAxes>,
+    ws: &mut SstWorkspace,
+) {
     let [ni, nj, nk] = mesh.dims();
     let dims = [ni, nj, nk];
     let ng = mesh.n_ghost();
     let n_total = mesh.n_cells_total();
-    let coord = axis_centre_coords(mesh);
+    ws.populate_coords(mesh, axisym);
     let consts = SstConstants::for_variant(cfg.variant);
     let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
 
-    // Precompute per-cell primitive scalars (k, omega, mu, sigma_k, sigma_w) and
-    // point-wise SST source outputs for interior cells.
-    let mut k_arr = vec![cfg.k_min; n_total];
-    let mut w_arr = vec![cfg.omega_min; n_total];
-    let mut mu_arr = vec![0.0f64; n_total];
-    let mut mut_arr = vec![0.0f64; n_total];
-    let mut sig_k_arr = vec![consts.sigma_k2; n_total];
-    let mut sig_w_arr = vec![consts.sigma_w2; n_total];
-    let mut p_k_arr = vec![0.0f64; n_total];
-
+    // Precompute per-cell primitive scalars (k, omega, mu, mu_t, sigma_k, sigma_w)
+    // into reusable SoA columns.
     for c in 0..n_total {
         let rho = cfd.u[c].rho.max(1e-30);
         let p = gas.cons_to_prim(&cfd.u[c]);
-        k_arr[c] = (sst.q[c].rho_k / rho).max(cfg.k_min);
-        w_arr[c] = (sst.q[c].rho_omega / rho).max(cfg.omega_min);
-        mu_arr[c] = visc.mu(p.t);
-        mut_arr[c] = eddy.mu_t[c].max(0.0);
+        ws.k[c] = (sst.q[c].rho_k / rho).max(cfg.k_min);
+        ws.omega[c] = (sst.q[c].rho_omega / rho).max(cfg.omega_min);
+        ws.mu[c] = visc.mu(p.t);
+        ws.mu_t[c] = eddy.mu_t[c].max(0.0);
+        ws.sigma_k[c] = consts.sigma_k2;
+        ws.sigma_w[c] = consts.sigma_w2;
+        ws.p_k[c] = 0.0;
     }
 
     // Pass 1: point-wise SST sources & blended diffusivities for owned cells.
@@ -751,22 +952,26 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                 }
                 let u_c = &cfd.u[c];
                 let rho = u_c.rho.max(1e-30);
-                let grad_u = cell_grad_u(mesh, &cfd.u, &coord, raw);
+                let grad_u = match axisym {
+                    Some(axes) => cell_grad_u_axisym(mesh, &cfd.u, &ws.coord, raw, axes),
+                    None => cell_grad_u(mesh, &cfd.u, &ws.coord, raw),
+                };
                 let (gk, gw) = cell_grad_kw(
                     mesh,
                     &cfd.u,
                     &sst.q,
-                    &coord,
+                    &ws.coord,
                     raw,
                     cfg.k_min,
                     cfg.omega_min,
+                    axisym,
                 );
                 let inp = SstPointInput {
                     rho,
-                    mu: mu_arr[c],
+                    mu: ws.mu[c],
                     sound_speed: gas.sound_speed(u_c),
-                    k: k_arr[c],
-                    omega: w_arr[c],
+                    k: ws.k[c],
+                    omega: ws.omega[c],
                     wall_dist: wdist.d[c],
                     grad_u,
                     grad_k_dot_grad_w: dot3(gk, gw),
@@ -777,10 +982,10 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                     &cfg.compressible,
                     cfg.pope_round_jet,
                 );
-                sig_k_arr[c] = out.sigma_k;
-                sig_w_arr[c] = out.sigma_w;
-                mut_arr[c] = out.mu_t;
-                p_k_arr[c] = out.p_k;
+                ws.sigma_k[c] = out.sigma_k;
+                ws.sigma_w[c] = out.sigma_w;
+                ws.mu_t[c] = out.mu_t;
+                ws.p_k[c] = out.p_k;
 
                 sst.rhs[c].rho_k += out.s_k_pos;
                 sst.rhs[c].rho_omega += out.s_w_pos;
@@ -790,8 +995,11 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
         }
     }
 
+    let skip_axis = axisym.map(AxisymAxes::azimuthal_axis);
+    let radial_axis = axisym.map(|a| a.radial_axis);
+
     // Pass 2: conservative advection (1st-order upwind using Riemann mass flux)
-    // and diffusion (2nd-order central) across all 6 faces of each owned cell.
+    // and diffusion (2nd-order central) across active faces of each owned cell.
     for k_i in 0..nk {
         for j_i in 0..nj {
             for i_i in 0..ni {
@@ -804,11 +1012,32 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                 let rho_c = cfd.u[c].rho.max(1e-30);
 
                 for axis in 0..3 {
-                    let inv_w = 1.0 / mesh.spacing(axis, interior[axis]);
+                    if skip_axis == Some(axis) {
+                        continue;
+                    }
                     let mut nhat = [0.0f64; 3];
                     nhat[axis] = 1.0;
 
+                    let is_radial = radial_axis == Some(axis);
+                    let inv_w_cart = 1.0 / mesh.spacing(axis, interior[axis]);
+
                     for &is_hi in &[false, true] {
+                        let face_area_over_vol = if is_radial {
+                            let ir = interior[axis];
+                            let r_lo_f = ws.face_r[ir];
+                            let r_hi_f = ws.face_r[ir + 1];
+                            let r_f = if is_hi { r_hi_f } else { r_lo_f };
+                            if r_f <= 0.0 {
+                                // Zero area at singular symmetry axis r = 0.
+                                continue;
+                            }
+                            let r_m = 0.5 * (r_lo_f + r_hi_f);
+                            let dr = r_hi_f - r_lo_f;
+                            r_f / (r_m * dr)
+                        } else {
+                            inv_w_cart
+                        };
+
                         let mut nb_raw = raw;
                         if is_hi {
                             nb_raw[axis] += 1;
@@ -829,16 +1058,16 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
 
                         if is_wall {
                             let d1 = 0.5 * mesh.spacing(axis, interior[axis]);
-                            let mu_w = mu_arr[c];
+                            let mu_w = ws.mu[c];
                             match cfg.wall_treatment {
                                 WallTreatment::IntegrateToWall => {
                                     // Zero advective flux at no-slip wall.
                                     // Implicit Dirichlet treatment of k_w = 0 and omega_w = 60*nu/(beta1*d1^2):
-                                    //   -mu_w * k / (d1 * dx)  => d_rate_k += mu_w / (rho * d1 * dx)
-                                    //   +mu_w * (w_w - w) / (d1 * dx)
-                                    //     => rhs_w += mu_w * w_w / (d1 * dx), d_rate_w += mu_w / (rho * d1 * dx)
+                                    //   -mu_w * k * (A_f / V) / d1  => d_rate_k += mu_w * (A_f / V) / (rho * d1)
+                                    //   +mu_w * (w_w - w) * (A_f / V) / d1
+                                    //     => rhs_w += mu_w * w_w * (A_f / V) / d1, d_rate_w += mu_w * (A_f / V) / (rho * d1)
                                     let w_wall = omega_wall_menter(mu_w / rho_c, d1, consts.beta1);
-                                    let coeff = mu_w * inv_w / d1;
+                                    let coeff = mu_w * face_area_over_vol / d1;
                                     sst.d_rate_k[c] += coeff / rho_c;
                                     sst.rhs[c].rho_omega += coeff * w_wall;
                                     sst.d_rate_w[c] += coeff / rho_c;
@@ -862,7 +1091,7 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                                     // wall-function blend when y+ > 11.25, leaving already-accumulated
                                     // advection and diffusion fluxes from all axes untouched.
                                     let blend = 0.5 * (1.0 + ((wf.y_plus - 11.25) / 3.0).tanh());
-                                    sst.rhs[c].rho_k += wf.p_k_wall - blend * p_k_arr[c];
+                                    sst.rhs[c].rho_k += wf.p_k_wall - blend * ws.p_k[c];
                                 }
                             }
                             continue;
@@ -871,18 +1100,18 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                         // Interior or non-wall boundary face:
                         // Canonical (lo, hi) pair along +axis.
                         let (c_lo, c_hi, h_face, sign) = if is_hi {
-                            (c, c_nb, coord[axis][raw[axis] + 1] - coord[axis][raw[axis]], 1.0)
+                            (c, c_nb, ws.coord[axis][raw[axis] + 1] - ws.coord[axis][raw[axis]], 1.0)
                         } else {
-                            (c_nb, c, coord[axis][raw[axis]] - coord[axis][raw[axis] - 1], -1.0)
+                            (c_nb, c, ws.coord[axis][raw[axis]] - ws.coord[axis][raw[axis] - 1], -1.0)
                         };
 
                         // 1. Advection: 1st-order upwind with Riemann mass flux (exact
                         //    constant-scalar preservation with continuity!).
                         let mdot = flux.flux_normal(&cfd.u[c_lo], &cfd.u[c_hi], eos, nhat).rho;
                         let (k_up, w_up) = if mdot >= 0.0 {
-                            (k_arr[c_lo], w_arr[c_lo])
+                            (ws.k[c_lo], ws.omega[c_lo])
                         } else {
-                            (k_arr[c_hi], w_arr[c_hi])
+                            (ws.k[c_hi], ws.omega[c_hi])
                         };
                         let f_adv_k = mdot * k_up;
                         let f_adv_w = mdot * w_up;
@@ -893,20 +1122,21 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
                         //    Dirichlet split, so sharp mu_t jumps across free-shear or
                         //    porous interfaces cannot drive q_fe < 0 while preserving the
                         //    exact discrete residual (rhs - d_rate * q).
-                        let gk_lo = mu_arr[c_lo] + sig_k_arr[c_lo] * mut_arr[c_lo];
-                        let gk_hi = mu_arr[c_hi] + sig_k_arr[c_hi] * mut_arr[c_hi];
-                        let gw_lo = mu_arr[c_lo] + sig_w_arr[c_lo] * mut_arr[c_lo];
-                        let gw_hi = mu_arr[c_hi] + sig_w_arr[c_hi] * mut_arr[c_hi];
+                        let gk_lo = ws.mu[c_lo] + ws.sigma_k[c_lo] * ws.mu_t[c_lo];
+                        let gk_hi = ws.mu[c_hi] + ws.sigma_k[c_hi] * ws.mu_t[c_hi];
+                        let gw_lo = ws.mu[c_lo] + ws.sigma_w[c_lo] * ws.mu_t[c_lo];
+                        let gw_hi = ws.mu[c_hi] + ws.sigma_w[c_hi] * ws.mu_t[c_hi];
                         let gamma_k = 0.5 * (gk_lo + gk_hi);
                         let gamma_w = 0.5 * (gw_lo + gw_hi);
-                        let diff_k = gamma_k * inv_w / h_face;
-                        let diff_w = gamma_w * inv_w / h_face;
+                        let diff_k = gamma_k * face_area_over_vol / h_face;
+                        let diff_w = gamma_w * face_area_over_vol / h_face;
 
-                        // RHS += (F_diff_hi - F_diff_lo - (F_adv_hi - F_adv_lo)) / dx
+                        // RHS += (A_hi/V * (F_diff_hi - F_adv_hi) + A_lo/V * (F_diff_lo + F_adv_lo))
                         // sign = +1 for hi face, -1 for lo face.
-                        sst.rhs[c].rho_k += diff_k * k_arr[c_nb] - sign * f_adv_k * inv_w;
+                        sst.rhs[c].rho_k += diff_k * ws.k[c_nb] - sign * f_adv_k * face_area_over_vol;
                         sst.d_rate_k[c] += diff_k / rho_c;
-                        sst.rhs[c].rho_omega += diff_w * w_arr[c_nb] - sign * f_adv_w * inv_w;
+                        sst.rhs[c].rho_omega +=
+                            diff_w * ws.omega[c_nb] - sign * f_adv_w * face_area_over_vol;
                         sst.d_rate_w[c] += diff_w / rho_c;
                     }
                 }
@@ -927,12 +1157,14 @@ pub fn sst_flux_source_system<M: StructuredMesh>(
     cfg: Res<SstConfig>,
     bcs: Res<SstBoundaryRegistry>,
     wdist: Res<WallDistance>,
+    mut ws: ResMut<SstWorkspace>,
 ) {
     let cfd = reg.expect::<CfdState>("CfdState not registered");
     let eddy = reg.expect::<EddyViscosity>("EddyViscosity not registered");
     let mask = reg.get::<SolidMask>();
     let mut sst = reg.expect_mut::<SstState>("SstState not registered");
-    assemble_sst_rhs(
+    let axisym = cfg.axisym.or(ws.axisym);
+    assemble_sst_rhs_with_workspace(
         &*mesh,
         &cfd,
         &mut sst,
@@ -945,6 +1177,8 @@ pub fn sst_flux_source_system<M: StructuredMesh>(
         &cfg,
         &bcs,
         &wdist,
+        axisym,
+        &mut ws,
     );
 }
 

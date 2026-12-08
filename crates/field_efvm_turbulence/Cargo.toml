@@ -21,5 +21,6 @@ field_efvm_steady.workspace = true
 mpi_backend = ["field_core/mpi_backend", "field_efvm_solver/mpi_backend", "field_efvm_steady/mpi_backend"]
 
 [dev-dependencies]
+field_efvm_axisym.workspace = true
 field_efvm_boundary.workspace = true
 cfd_test_harness.workspace = true

@@ -66,11 +66,11 @@ pub use diagnostics::{
 
 pub mod axisym_viscous;
 pub use axisym_viscous::{
-    assemble_axisym_viscous, assemble_axisym_viscous_with_workspace, axisym_axial_face_flux,
-    axisym_cell_contribution, axisym_hoop_source, axisym_neighbour_thermal,
-    axisym_radial_face_flux, axisym_viscous_system, populate_axisym_workspace, AxisymAxes,
-    AxisymCellContribution, AxisymCellSample, AxisymFaceFlux, AxisymViscousPlugin,
-    AxisymViscousWorkspace,
+    assemble_axisym_viscous, assemble_axisym_viscous_with_workspace,
+    assemble_axisym_viscous_with_workspace_turb, axisym_axial_face_flux, axisym_cell_contribution,
+    axisym_hoop_source, axisym_neighbour_thermal, axisym_radial_face_flux, axisym_viscous_system,
+    populate_axisym_workspace, populate_axisym_workspace_turb, AxisymAxes, AxisymCellContribution,
+    AxisymCellSample, AxisymFaceFlux, AxisymViscousPlugin, AxisymViscousWorkspace,
 };
 
 pub mod viscous_soa;

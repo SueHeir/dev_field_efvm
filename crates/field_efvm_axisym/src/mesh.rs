@@ -128,9 +128,12 @@ impl AxisymmetricMesh {
              (an axisymmetric formulation integrates it out)",
         );
         assert!(
-            cfg.y_edges.is_none() && cfg.z_edges.is_none(),
-            "AxisymmetricMesh: radial/azimuthal stretching is not verified by the r-z gates; \
-             pass y_edges = z_edges = None",
+            cfg.z_edges.is_none(),
+            "AxisymmetricMesh: azimuthal stretching is not supported; pass z_edges = None",
+        );
+        assert!(
+            shear == 0.0 || cfg.y_edges.is_none(),
+            "AxisymmetricMesh: radial stretching (y_edges) is only supported for unsheared r-z grids (shear == 0)",
         );
         assert!(
             cfg.bounds_lo[1] >= 0.0,
