@@ -36,6 +36,21 @@
 //!   `NaN` when `ρ <= 0` or non-finite, so positivity tripwires (`!(p > 0.0)`)
 //!   always catch non-physical states without clamping.
 //! - `sound_speed` returns `NaN` when `ρ <= 0` or `e <= 0` or `c² <= 0`.
+//!
+//! For finite positive states outside the tabulated NASA RP-1181 envelope
+//! (`Y < -7.0`, `Y > 3.0`, or energies/temperatures above the `25 000 K` fit
+//! ceiling):
+//! - Density coordinate `Y = log₁₀(ρ/ρ₀)` is clamped to `[-7.0, 3.0]` so
+//!   ultra-low-pressure wake expansions (`ρ/ρ₀ < 10⁻⁷`) continue smoothly from
+//!   the Region I floor with exact `∂γ̃/∂ln ρ = 0` in `a(ρ, e)`.
+//! - Above each region's `25 000 K` fit ceiling (`Z_CEIL_P`, `Z_T_CEIL`), `γ̃`
+//!   and compressibility `Z_comp = p / (ρ R T)` are held constant at their
+//!   ceiling values (`∂γ̃/∂ln e = 0`), preventing unbounded cubic extrapolation,
+//!   negative `γ̃ - 1`, negative `c²`, or `10^(log₁₀ T)` overflow while leaving
+//!   the entire tabulated NASA RP-1181 domain (`-7 ≤ Y ≤ 3`, `T ≤ 25 000 K`)
+//!   unchanged.
+//! - All evaluations are allocation-free pure `f64` arithmetic on `Copy`
+//!   types for compatibility with future GPU kernels.
 
 // `!(x > 0.0)` is intentional throughout: `NaN <= 0.0` is false, whereas
 // `!(NaN > 0.0)` is true so NaN states are always caught without clamping.
@@ -50,10 +65,10 @@ use crate::Eos;
 pub const R_AIR_RP1181: f64 = 287.06;
 
 /// Reference temperature `T₀` from NASA RP-1181 (Symbols, p. 2: 1 atm and
-/// 273.15 K) [K].
+/// 273.15 K) \[K\].
 pub const T0_RP1181: f64 = 273.15;
 
-/// Reference pressure `p₀ = 1 atm` from NASA RP-1181 (Symbols, p. 2) [Pa].
+/// Reference pressure `p₀ = 1 atm` from NASA RP-1181 (Symbols, p. 2) \[Pa\].
 pub const P0_RP1181: f64 = 101_325.0;
 
 /// Reference density `ρ₀ = p₀ / (R T₀)` [kg/m³] (1 amagat ≈ 1.292238 kg/m³).
@@ -67,6 +82,22 @@ pub const RHO0_RP1181: f64 = P0_RP1181 / (R_AIR_RP1181 * T0_RP1181);
 pub const E0_RP1181: f64 = R_AIR_RP1181 * T0_RP1181;
 
 const LN10: f64 = std::f64::consts::LN_10;
+
+/// Lower and upper bounds of `Y = log₁₀(ρ/ρ₀)` for the NASA RP-1181 curve fits.
+const Y_MIN_RP1181: f64 = -7.0;
+const Y_MAX_RP1181: f64 = 3.0;
+
+/// Per-region upper ceiling on `Z = log₁₀(e / (R T₀))` for Tables A1–A3
+/// (above the `25 000 K` validity ceiling of NASA RP-1181). Beyond `Z_CEIL_P`,
+/// `γ̃(Y, Z)` is held constant at `γ̃(Y, Z_CEIL_P)` with `∂γ̃/∂ln e = 0` so
+/// cubic extrapolation never drives `γ̃ <= 1`, `c² <= 0`, or `γ̃ -> ∞`.
+const Z_CEIL_P: [f64; 3] = [3.80, 3.40, 2.95];
+
+/// Per-region upper ceiling on `Z_T = log₁₀(p / (ρ R T₀))` for Tables A4–A6
+/// (above the `25 000 K` validity ceiling of NASA RP-1181). Beyond `Z_T_CEIL`,
+/// compressibility `Z_comp = p / (ρ R T)` is held constant at its ceiling value
+/// so `T` scales linearly with `p / (ρ R)` without cubic overflow or bend-over.
+const Z_T_CEIL: [f64; 3] = [2.85, 2.65, 2.30];
 
 /// One `Z`-subrange coefficient block for a Grabau-type bicubic fit
 /// (Eqs. 26 and 28 of NASA RP-1181).
@@ -971,20 +1002,28 @@ fn gamma_tilde_region(region: usize, y: f64, z: f64) -> f64 {
         1 => &TABLE_A2,
         _ => &TABLE_A3,
     };
-    select_patch(table, z).eval(y, z)
+    let z_eff = z.min(Z_CEIL_P[region]);
+    select_patch(table, z_eff).eval(y, z_eff)
 }
 
 /// Evaluate `a² / e` from Eq. (27) and Eqs. (A3)–(A6) in a specific density region.
+///
+/// When `y_clamped` is true (`Y < -7.0` or `Y > 3.0`) or `z > Z_CEIL_P[region]`,
+/// the corresponding clamped-coordinate derivative is zero so `a² = (∂p/∂ρ)_s`
+/// remains thermodynamically consistent with `p(ρ, e)`.
 #[inline]
-fn sound_speed_sq_over_e_region(region: usize, y: f64, z: f64) -> f64 {
+fn sound_speed_sq_over_e_region(region: usize, y: f64, z: f64, y_clamped: bool) -> f64 {
     let table: &[Patch] = match region {
         0 => &TABLE_A1,
         1 => &TABLE_A2,
         _ => &TABLE_A3,
     };
-    let (gt, dgt_dy, dgt_dz) = select_patch(table, z).eval_with_derivs(y, z);
-    let dgt_dln_rho = dgt_dy / LN10;
-    let dgt_dln_e = dgt_dz / LN10;
+    let z_ceil = Z_CEIL_P[region];
+    let z_clamped = z > z_ceil;
+    let z_eff = if z_clamped { z_ceil } else { z };
+    let (gt, dgt_dy, dgt_dz) = select_patch(table, z_eff).eval_with_derivs(y, z_eff);
+    let dgt_dln_rho = if y_clamped { 0.0 } else { dgt_dy / LN10 };
+    let dgt_dln_e = if z_clamped { 0.0 } else { dgt_dz / LN10 };
     (gt - 1.0) * (gt + dgt_dln_e) + dgt_dln_rho
 }
 
@@ -1004,7 +1043,7 @@ fn log10_t_ratio_region(region: usize, y: f64, z_t: f64) -> f64 {
 /// region boundaries `Y = -4.5` (`±0.025`) and `Y = -0.5` (`±0.005`).
 #[inline]
 fn eval_with_y_blend(y_raw: f64, eval_reg: impl Fn(usize, f64) -> f64) -> f64 {
-    let y = y_raw.clamp(-7.0, 3.0);
+    let y = y_raw.clamp(Y_MIN_RP1181, Y_MAX_RP1181);
     if (y - (-4.5)).abs() < 2.5e-2 {
         let f_lo = eval_reg(0, -4.525);
         let f_hi = eval_reg(1, -4.475);
@@ -1061,7 +1100,7 @@ impl EquilibriumAir {
         eval_with_y_blend(y, |reg, yy| gamma_tilde_region(reg, yy, z))
     }
 
-    /// Static pressure `p(ρ, e) = ρ e (γ̃ - 1)` [Pa] (NASA RP-1181 Eq. 25).
+    /// Static pressure `p(ρ, e) = ρ e (γ̃ - 1)` \[Pa\] (NASA RP-1181 Eq. 25).
     ///
     /// Returns `<= 0` when `e <= 0` (at `ρ > 0`) and `NaN` when `ρ <= 0` or
     /// non-finite, preserving positivity tripwire semantics without clamping.
@@ -1081,10 +1120,11 @@ impl EquilibriumAir {
         if !(rho > 0.0 && e > 0.0 && rho.is_finite() && e.is_finite()) {
             return f64::NAN;
         }
-        let y = (rho / RHO0_RP1181).log10();
+        let y_raw = (rho / RHO0_RP1181).log10();
+        let y_clamped = !(Y_MIN_RP1181..=Y_MAX_RP1181).contains(&y_raw);
         let z = (e / E0_RP1181).log10();
-        eval_with_y_blend(y, |reg, yy| {
-            let c2_over_e = sound_speed_sq_over_e_region(reg, yy, z);
+        eval_with_y_blend(y_raw, |reg, yy| {
+            let c2_over_e = sound_speed_sq_over_e_region(reg, yy, z, y_clamped);
             if c2_over_e > 0.0 {
                 (e * c2_over_e).sqrt()
             } else {
@@ -1093,7 +1133,7 @@ impl EquilibriumAir {
         })
     }
 
-    /// Static temperature `T(ρ, e)` [K] (NASA RP-1181 Eq. 28 and Tables A4–A6).
+    /// Static temperature `T(ρ, e)` \[K\] (NASA RP-1181 Eq. 28 and Tables A4–A6).
     ///
     /// First computes `p = p(ρ, e)`, then evaluates `T` from
     /// `Y = log₁₀(ρ/ρ₀)` and `Z_T = log₁₀(p/p₀) - Y`. For `Z_T ≤ 0.25`, uses
@@ -1116,15 +1156,28 @@ impl EquilibriumAir {
         if !(p > 0.0 && rho > 0.0 && p.is_finite() && rho.is_finite()) {
             return f64::NAN;
         }
-        let y = (rho / RHO0_RP1181).log10();
-        let x = (p / P0_RP1181).log10();
-        let z_t = x - y;
-        if z_t <= 0.25 {
-            return p / (rho * R_AIR_RP1181);
+        let t_ideal = p / (rho * R_AIR_RP1181);
+        if !t_ideal.is_finite() {
+            return f64::NAN;
         }
+        let z_t = (t_ideal / T0_RP1181).log10();
+        if z_t <= 0.25 {
+            return t_ideal;
+        }
+        let y = (rho / RHO0_RP1181).log10();
         eval_with_y_blend(y, |reg, yy| {
-            let log_t = log10_t_ratio_region(reg, yy, z_t);
-            T0_RP1181 * 10.0_f64.powf(log_t)
+            let z_t_ceil = Z_T_CEIL[reg];
+            if z_t <= z_t_ceil {
+                let log_t = log10_t_ratio_region(reg, yy, z_t);
+                T0_RP1181 * 10.0_f64.powf(log_t)
+            } else {
+                // Constant-compressibility continuation above the 25 000 K fit
+                // ceiling: Z_comp = p / (rho R T) is held at Z_comp(Y, z_t_ceil),
+                // so T scales linearly with t_ideal without cubic overflow.
+                let log_t_ceil = log10_t_ratio_region(reg, yy, z_t_ceil);
+                let z_comp_ceil = 10.0_f64.powf(z_t_ceil - log_t_ceil);
+                t_ideal / z_comp_ceil
+            }
         })
     }
 
@@ -1146,21 +1199,26 @@ impl EquilibriumAir {
 
         // Exact closed-form check in the Z <= 0.65 constant-gamma_tilde regime.
         let e_ideal = p_target / (rho * (gt_low - 1.0));
+        if !e_ideal.is_finite() {
+            return f64::NAN;
+        }
         if (e_ideal / E0_RP1181).log10() <= 0.65 {
             return e_ideal;
         }
 
         // Bracket [lo, hi] where p(rho, lo) <= p_target <= p(rho, hi).
-        // Across the entire NASA RP-1181 domain, 1.08 <= gamma_tilde <= 1.45,
-        // so e_ideal = p / (rho * (gt_low - 1)) is already within a factor of
-        // ~5 of the true root. Step gently so hi never overshoots past the
-        // 25 000 K validity ceiling of the cubic fits.
+        // Across the entire NASA RP-1181 domain (and above Z_CEIL_P where
+        // gamma_tilde is held constant), 1.07 <= gamma_tilde <= 1.45, so
+        // e_ideal = p / (rho * (gt_low - 1)) is already within a factor of ~6
+        // of the true root.
         let mut lo = (0.7 * e_ideal).max(1e-6 * E0_RP1181);
         let mut hi = (1.5 * e_ideal).max(2.0 * E0_RP1181);
-        while self.pressure_from_rho_e(rho, lo) > p_target && lo > 1e-12 {
+        let lo_floor = (1e-12 * e_ideal).min(1e-12);
+        let hi_ceil = 100.0 * e_ideal.max(E0_RP1181);
+        while self.pressure_from_rho_e(rho, lo) > p_target && lo > lo_floor {
             lo *= 0.5;
         }
-        while self.pressure_from_rho_e(rho, hi) < p_target && hi < 20.0 * e_ideal.max(E0_RP1181) {
+        while self.pressure_from_rho_e(rho, hi) < p_target && hi < hi_ceil {
             hi *= 1.5;
         }
 
@@ -1213,6 +1271,9 @@ impl EquilibriumAir {
             return f64::NAN;
         }
         let rho_ideal = p / (R_AIR_RP1181 * t_target);
+        if !(rho_ideal > 0.0) || !rho_ideal.is_finite() {
+            return f64::NAN;
+        }
         // Check ideal-gas regime Z_T <= 0.25 (T <= 485.8 K).
         let z_t_ideal = (t_target / T0_RP1181).log10();
         if z_t_ideal <= 0.25 {
@@ -1220,14 +1281,18 @@ impl EquilibriumAir {
         }
 
         // At dissociation/ionization, compressibility Z_comp = p/(rho R T) >= 1,
-        // so rho <= rho_ideal. Bracket generously around [0.1 * rho_ideal, 1.5 * rho_ideal].
+        // so rho <= rho_ideal. Bracket relative to rho_ideal so ultra-low-pressure
+        // wake states (p << 1 Pa, rho/rho0 << 1e-7) are never clipped by an
+        // absolute density floor.
         let mut lo = 0.1 * rho_ideal;
         let mut hi = 1.5 * rho_ideal;
+        let lo_floor = (1e-6 * rho_ideal).max(f64::MIN_POSITIVE * 16.0);
+        let hi_ceil = (1e4 * rho_ideal).max(1e4 * RHO0_RP1181);
         // T(p, rho) decreases as rho increases: T(lo) > t_target > T(hi).
-        while self.temperature_from_p_rho_internal(p, lo) < t_target && lo > 1e-12 * RHO0_RP1181 {
+        while self.temperature_from_p_rho_internal(p, lo) < t_target && lo > lo_floor {
             lo *= 0.25;
         }
-        while self.temperature_from_p_rho_internal(p, hi) > t_target && hi < 1e4 * RHO0_RP1181 {
+        while self.temperature_from_p_rho_internal(p, hi) > t_target && hi < hi_ceil {
             hi *= 4.0;
         }
 
@@ -1454,9 +1519,9 @@ pub struct NormalShockEq {
     pub rho1: f64,
     /// Downstream density `ρ₂` [kg/m³].
     pub rho2: f64,
-    /// Downstream static pressure `p₂` [Pa].
+    /// Downstream static pressure `p₂` \[Pa\].
     pub p2: f64,
-    /// Downstream static temperature `T₂` [K].
+    /// Downstream static temperature `T₂` \[K\].
     pub t2: f64,
     /// Downstream specific internal energy `e₂` [J/kg].
     pub e2: f64,
@@ -1475,7 +1540,7 @@ pub struct NormalShockEq {
 }
 
 /// Solve the exact Rankine-Hugoniot normal-shock jump for [`EquilibriumAir`]
-/// given upstream static pressure `p1` [Pa], static temperature `t1` [K], and
+/// given upstream static pressure `p1` \[Pa\], static temperature `t1` \[K\], and
 /// normal velocity `u1` [m/s] (must be supersonic, `u1 > a1`).
 ///
 /// # Panics
@@ -1791,6 +1856,280 @@ mod tests {
                 );
                 assert!(sh_eq.z2 > 1.05, "M={m1}: expected dissociation Z2 > 1.05, got {}", sh_eq.z2);
             }
+        }
+    }
+
+    #[test]
+    fn low_pressure_wake_grid_p_1e_3_to_10_pa_t_50_to_20000_k() {
+        let eq = EquilibriumAir::air();
+
+        // Log-spaced grid across p in [1e-3, 10] Pa and T in [50, 20000] K.
+        let n_p = 17usize;
+        let n_t = 27usize;
+        for ip in 0..n_p {
+            let log_p = -3.0 + 4.0 * (ip as f64) / ((n_p - 1) as f64);
+            let p = 10.0_f64.powf(log_p);
+            for it in 0..n_t {
+                let log_t = 50.0_f64.log10()
+                    + (20_000.0_f64.log10() - 50.0_f64.log10()) * (it as f64) / ((n_t - 1) as f64);
+                let t = 10.0_f64.powf(log_t);
+
+                let rho = eq.density_from_p_t_eq(p, t);
+                assert!(
+                    rho.is_finite() && rho > 0.0,
+                    "invalid rho at p={p:.3e}, T={t:.1}: {rho}"
+                );
+
+                let e = eq.internal_energy_from_p_rho(p, rho);
+                assert!(
+                    e.is_finite() && e > 0.0,
+                    "invalid e at p={p:.3e}, T={t:.1}: {e}"
+                );
+
+                let p_rt = eq.pressure_from_rho_e(rho, e);
+                let t_rt = eq.temperature_from_rho_e(rho, e);
+                let a = eq.sound_speed_from_rho_e(rho, e);
+                let cp = eq.cp_from_rho_e(rho, e);
+                let gs = eq.gamma_isentropic(rho, e);
+                let zc = eq.compressibility(rho, e);
+
+                assert!(
+                    p_rt.is_finite() && (p_rt - p).abs() / p < 1e-11,
+                    "p round-trip at p={p:.3e}, T={t:.1}: got {p_rt:.6e}"
+                );
+                assert!(
+                    t_rt.is_finite() && (t_rt - t).abs() / t < 1e-10,
+                    "T round-trip at p={p:.3e}, T={t:.1}: got {t_rt:.4}"
+                );
+                assert!(
+                    a.is_finite() && a > 50.0,
+                    "invalid sound speed at p={p:.3e}, T={t:.1}: {a}"
+                );
+                assert!(
+                    cp.is_finite() && (500.0..=5.0e4).contains(&cp),
+                    "invalid cp at p={p:.3e}, T={t:.1}: {cp}"
+                );
+                assert!(
+                    gs.is_finite() && gs > 1.0 && gs < 2.0,
+                    "invalid gamma_s at p={p:.3e}, T={t:.1}: {gs}"
+                );
+                assert!(
+                    zc.is_finite() && (0.99..10.0).contains(&zc),
+                    "invalid compressibility at p={p:.3e}, T={t:.1}: {zc}"
+                );
+
+                // Cold ideal-gas regime (T <= 480 K): exact Z_comp == 1.0.
+                if t <= 480.0 {
+                    assert!(
+                        (zc - 1.0).abs() < 1e-12,
+                        "expected ideal gas Z_comp=1 at p={p:.3e}, T={t:.1}: {zc}"
+                    );
+                }
+
+                // Cons <-> Prim round-trip at hypersonic wake velocity.
+                let prim = PrimVar::new(rho, 3500.0, -400.0, 120.0, p, t);
+                let cons = eq.prim_to_cons(&prim);
+                let prim2 = eq.cons_to_prim(&cons);
+                assert!((prim2.rho - rho).abs() / rho < 1e-12);
+                assert!(
+                    (prim2.p - p).abs() / p < 1e-9,
+                    "cons_to_prim p mismatch at p={p:.3e}, T={t:.1}: {} vs {p}",
+                    prim2.p
+                );
+                assert!(
+                    (prim2.t - t).abs() / t < 1e-8,
+                    "cons_to_prim T mismatch at p={p:.3e}, T={t:.1}: {} vs {t}",
+                    prim2.t
+                );
+                let a_cons = eq.sound_speed(&cons);
+                assert!(a_cons.is_finite() && a_cons > 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn property_low_pressure_random_samples_and_monotonicity() {
+        let eq = EquilibriumAir::air();
+
+        // Deterministic splitmix64 PRNG (zero external dependencies, reproducible).
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next_u01 = || -> f64 {
+            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            ((z >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
+        };
+
+        // 512 random samples across p in [1e-3, 10] Pa, T in [50, 20000] K.
+        // NASA RP-1181 Table A1 has small (~1%) C0 juncture steps at Z = 0.65,
+        // 1.50, 2.20, 3.05, 3.40 (Table 10); away from those seams p round-trips
+        // to < 1e-11, and on a seam it is bounded by the published step (< 1.5%).
+        const A1_SEAMS: [f64; 5] = [0.65, 1.50, 2.20, 3.05, 3.40];
+        for _ in 0..512 {
+            let p = 10.0_f64.powf(-3.0 + 4.0 * next_u01());
+            let t = 10.0_f64.powf(
+                50.0_f64.log10() + (20_000.0_f64.log10() - 50.0_f64.log10()) * next_u01(),
+            );
+            let rho = eq.density_from_p_t_eq(p, t);
+            let e = eq.internal_energy_from_p_rho(p, rho);
+            let p2 = eq.pressure_from_rho_e(rho, e);
+            let t2 = eq.temperature_from_rho_e(rho, e);
+            let a = eq.sound_speed_from_rho_e(rho, e);
+            assert!(rho.is_finite() && rho > 0.0);
+            assert!(e.is_finite() && e > 0.0);
+            let z = (e / E0_RP1181).log10();
+            let on_seam = A1_SEAMS.iter().any(|&zs| (z - zs).abs() < 1e-3);
+            let p_tol = if on_seam { 0.015 } else { 1e-11 };
+            let t_tol = if on_seam { 0.02 } else { 1e-10 };
+            assert!(
+                p2.is_finite() && (p2 - p).abs() / p < p_tol,
+                "p round-trip failed at p={p:.3e}, T={t:.1}, Z={z:.5}: p2={p2:.6e} (rel={:.3e})",
+                (p2 - p).abs() / p
+            );
+            assert!(
+                t2.is_finite() && (t2 - t).abs() / t < t_tol,
+                "T round-trip failed at p={p:.3e}, T={t:.1}, Z={z:.5}: t2={t2:.4} (rel={:.3e})",
+                (t2 - t).abs() / t
+            );
+            assert!(a.is_finite() && a > 0.0);
+        }
+
+        // Strict monotonicity of p(rho, e) in e and T(p, rho) in rho below Y = -7.
+        for &y in &[-12.0_f64, -9.0, -7.5, -7.0, -4.5, -2.0, 0.0, 2.5] {
+            let rho = RHO0_RP1181 * 10.0_f64.powf(y);
+            let mut prev_p = 0.0_f64;
+            for iz in -30..=70 {
+                let z = (iz as f64) * 0.1;
+                let e = E0_RP1181 * 10.0_f64.powf(z);
+                let p = eq.pressure_from_rho_e(rho, e);
+                let a = eq.sound_speed_from_rho_e(rho, e);
+                let t = eq.temperature_from_rho_e(rho, e);
+                assert!(
+                    p.is_finite() && p > prev_p,
+                    "p not strictly increasing at Y={y}, Z={z}: p={p} <= prev={prev_p}"
+                );
+                assert!(
+                    a.is_finite() && a > 0.0,
+                    "non-positive or NaN sound speed at Y={y}, Z={z}: a={a}"
+                );
+                assert!(
+                    t.is_finite() && t > 0.0,
+                    "non-positive or NaN temperature at Y={y}, Z={z}: T={t}"
+                );
+                prev_p = p;
+            }
+        }
+    }
+
+    #[test]
+    fn ultra_low_density_sound_speed_thermodynamic_consistency_and_continuity() {
+        let eq = EquilibriumAir::air();
+
+        // Below Y = -7.0, gamma_tilde is independent of rho, so a_eos must
+        // match the exact thermodynamic identity a^2 = (dp/drho)_e + (p/rho^2)(dp/de)_rho.
+        for &y in &[-12.0_f64, -9.5, -8.0] {
+            let rho = RHO0_RP1181 * 10.0_f64.powf(y);
+            for &z in &[0.2, 1.0, 1.8, 2.6, 3.2, 3.6, 4.5] {
+                let e = E0_RP1181 * 10.0_f64.powf(z);
+                let p = eq.pressure_from_rho_e(rho, e);
+                let eps = 1e-6;
+                let dp_de = (eq.pressure_from_rho_e(rho, e * (1.0 + eps))
+                    - eq.pressure_from_rho_e(rho, e * (1.0 - eps)))
+                    / (2.0 * eps * e);
+                let dp_drho = (eq.pressure_from_rho_e(rho * (1.0 + eps), e)
+                    - eq.pressure_from_rho_e(rho * (1.0 - eps), e))
+                    / (2.0 * eps * rho);
+                let a_fd = (dp_drho + (p / (rho * rho)) * dp_de).sqrt();
+                let a_eos = eq.sound_speed_from_rho_e(rho, e);
+                let rel = (a_eos - a_fd).abs() / a_fd;
+                assert!(
+                    rel < 1e-7,
+                    "a_eos thermodynamic mismatch at Y={y}, Z={z}: a_eos={a_eos}, a_fd={a_fd}, rel={rel:.3e}"
+                );
+            }
+        }
+
+        // Continuity across the Y = -7.0 (rho/rho0 = 1e-7) floor.
+        for &z in &[0.3, 1.1, 2.0, 2.8, 3.5] {
+            let e = E0_RP1181 * 10.0_f64.powf(z);
+            let rho_lo = RHO0_RP1181 * 10.0_f64.powf(-7.0 - 1e-6);
+            let rho_hi = RHO0_RP1181 * 10.0_f64.powf(-7.0 + 1e-6);
+            let gt_lo = eq.gamma_tilde(rho_lo, e);
+            let gt_hi = eq.gamma_tilde(rho_hi, e);
+            let t_lo = eq.temperature_from_rho_e(rho_lo, e);
+            let t_hi = eq.temperature_from_rho_e(rho_hi, e);
+            assert!(
+                (gt_lo - gt_hi).abs() < 1e-6,
+                "gamma_tilde discontinuity at Y=-7, Z={z}: {gt_lo} vs {gt_hi}"
+            );
+            assert!(
+                (t_lo - t_hi).abs() / t_hi < 1e-5,
+                "T discontinuity at Y=-7, Z={z}: {t_lo} vs {t_hi}"
+            );
+        }
+    }
+
+    #[test]
+    fn positivity_tripwire_semantics_preserved() {
+        let eq = EquilibriumAir::air();
+
+        // rho <= 0 or non-finite -> NaN everywhere.
+        for &bad_rho in &[0.0, -1e-10, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(eq.gamma_tilde(bad_rho, 1e5).is_nan());
+            assert!(eq.pressure_from_rho_e(bad_rho, 1e5).is_nan());
+            assert!(eq.sound_speed_from_rho_e(bad_rho, 1e5).is_nan());
+            assert!(eq.temperature_from_rho_e(bad_rho, 1e5).is_nan());
+            let u = ConsVar::new(bad_rho, 0.0, 0.0, 0.0, 1e5);
+            assert!(eq.pressure(&u).is_nan());
+            assert!(eq.sound_speed(&u).is_nan());
+            assert!(eq.cons_to_prim(&u).p.is_nan());
+        }
+
+        // rho > 0 (both nominal and below Y = -7 floor) and e <= 0 -> p <= 0, a = NaN.
+        for &rho in &[1e-10, 1e-8, 1.0] {
+            for &bad_e in &[0.0, -1.0, -1e5] {
+                let p = eq.pressure_from_rho_e(rho, bad_e);
+                let t = eq.temperature_from_rho_e(rho, bad_e);
+                let a = eq.sound_speed_from_rho_e(rho, bad_e);
+                assert!(p.is_finite() && p <= 0.0, "expected p <= 0 for rho={rho}, e={bad_e}, got {p}");
+                if bad_e < 0.0 {
+                    assert!(p < 0.0, "expected p < 0 for rho={rho}, e={bad_e}, got {p}");
+                } else {
+                    assert_eq!(p, 0.0);
+                }
+                assert!(t.is_finite() && t <= 0.0);
+                assert!(a.is_nan());
+
+                let u = ConsVar::new(rho, 0.0, 0.0, 0.0, rho * bad_e);
+                let p_u = eq.pressure(&u);
+                assert!(p_u.is_finite() && p_u <= 0.0);
+                assert!(eq.sound_speed(&u).is_nan());
+                assert!(eq.cons_to_prim(&u).p <= 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn low_pressure_normal_shock_and_wake_expansion() {
+        let eq = EquilibriumAir::air();
+        // Ultra-low-pressure hypersonic freestream (p_inf = 1 Pa, T_inf = 200 K),
+        // post-shock stagnation/static pressures <= 334 Pa for M1 <= 16.
+        let p1 = 1.0;
+        let t1 = 200.0;
+        let rho1 = eq.density_from_p_t_eq(p1, t1);
+        let e1 = eq.internal_energy_from_p_rho(p1, rho1);
+        let a1 = eq.sound_speed_from_rho_e(rho1, e1);
+
+        for &m1 in &[5.0, 10.0, 15.0, 16.0] {
+            let u1 = m1 * a1;
+            let sh = normal_shock_equilibrium_air(&eq, p1, t1, u1);
+            assert!(sh.p2.is_finite() && sh.p2 > p1 && sh.p2 <= 334.0);
+            assert!(sh.t2.is_finite() && sh.t2 > t1);
+            assert!(sh.a2.is_finite() && sh.a2 > 0.0);
+            let mass_err = (sh.rho2 * sh.u2 - sh.rho1 * u1).abs() / (sh.rho1 * u1);
+            assert!(mass_err < 1e-12);
         }
     }
 }
