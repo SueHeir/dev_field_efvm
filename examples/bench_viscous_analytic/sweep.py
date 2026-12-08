@@ -248,17 +248,13 @@ def load(mode: str, ny: int) -> dict | None:
         return None
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+import sweeplib
+
+
 def fit_order(dy: list[float], err: list[float]) -> float | None:
     """Least-squares slope of log(err) against log(dy)."""
-    pts = [(math.log(d), math.log(e)) for d, e in zip(dy, err) if e > 0.0]
-    if len(pts) < 2:
-        return None
-    n = len(pts)
-    mx = sum(p[0] for p in pts) / n
-    my = sum(p[1] for p in pts) / n
-    num = sum((p[0] - mx) * (p[1] - my) for p in pts)
-    den = sum((p[0] - mx) ** 2 for p in pts)
-    return num / den if den > 0 else None
+    return sweeplib.fit_order_positive(dy, err)
 
 
 class Gates:

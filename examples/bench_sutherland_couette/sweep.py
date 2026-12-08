@@ -75,14 +75,12 @@ BANDS = {
 }
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+import sweeplib
+
+
 def fit_order(nys: list[int], errs: list[float]) -> float:
-    xs = [math.log(1.0 / n) for n in nys]
-    ys = [math.log(max(e, 1e-30)) for e in errs]
-    mx = sum(xs) / len(xs)
-    my = sum(ys) / len(ys)
-    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    den = sum((x - mx) ** 2 for x in xs)
-    return num / den if den > 0 else 0.0
+    return sweeplib.fitted_order(nys, [max(e, 1e-30) for e in errs])
 
 
 def cmd_plan() -> None:

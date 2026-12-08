@@ -305,10 +305,8 @@ def load(tag):
     return rows
 
 
-def fitted_order(h, e):
-    """err ~ C h^p, so the slope of log(err) against log(h) IS p."""
-    lx, ly = np.log(np.array(h)), np.log(np.array(e))
-    return float(np.polyfit(lx, ly, 1)[0])
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import log_log_slope as fitted_order
 
 
 def main():

@@ -878,6 +878,32 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertIn("projected wall clock", out2.getvalue())
 
+    def test_shared_json_csv_and_order_helpers(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self.assertIsNone(sweeplib.load_json(d / "missing.json"))
+            (d / "bad.json").write_text("{not json")
+            self.assertIsNone(sweeplib.load_json(d / "bad.json"))
+            (d / "a.json").write_text('{"x": 1}')
+            self.assertEqual(sweeplib.load_json(d / "a.json"), {"x": 1})
+            self.assertEqual(sweeplib.load_json_dir(d), {"a": {"x": 1}})
+            (d / "t.csv").write_text("k,v\na,1\nb,2\n")
+            self.assertEqual(
+                sweeplib.read_csv(d / "t.csv"),
+                [{"k": "a", "v": "1"}, {"k": "b", "v": "2"}],
+            )
+        self.assertAlmostEqual(
+            sweeplib.fitted_order([16, 32, 64], [0.25, 0.0625, 0.015625]),
+            2.0,
+            places=9,
+        )
+        self.assertAlmostEqual(
+            sweeplib.fit_order_positive([0.5, 0.25, 0.125], [0.25, 0.0625, 0.015625]),
+            2.0,
+            places=9,
+        )
+        self.assertIsNone(sweeplib.fit_order_positive([0.5, 0.25], [0.0, 0.0]))
+
 
 if __name__ == "__main__":
     unittest.main()

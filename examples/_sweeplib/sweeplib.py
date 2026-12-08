@@ -976,3 +976,63 @@ class Sweep:
                       f"{', '.join(miss)}")
             rc |= self._plot(self)
         return rc
+
+
+# ── Shared JSON / CSV / subprocess / order-fit helpers for sweep.py scripts ──
+
+def load_json(path: Path | str) -> dict | None:
+    """Read a JSON object from *path*, returning ``None`` if absent or invalid."""
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def load_json_dir(directory: Path | str, pattern: str = "*.json") -> dict[str, dict]:
+    """Load every valid JSON file matching *pattern* in *directory*, keyed by stem."""
+    d = Path(directory)
+    out: dict[str, dict] = {}
+    if not d.is_dir():
+        return out
+    for p in sorted(d.glob(pattern)):
+        rec = load_json(p)
+        if rec is not None:
+            out[p.stem] = rec
+    return out
+
+
+def read_csv(path: Path | str) -> list[dict[str, str]]:
+    """Read a headered CSV file into a list of row dicts."""
+    import csv
+    with Path(path).open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def sh(cmd: list[str], cwd: Path | str | None = None, check: bool = False) -> int:
+    """Run *cmd* with stdout/stderr inherited and return its exit code."""
+    proc = subprocess.run(cmd, cwd=cwd, check=check)
+    return proc.returncode
+
+
+def log_log_slope(xs: list[float], ys: list[float]) -> float:
+    """Least-squares slope of ``log(ys)`` against ``log(xs)``."""
+    from convergence import log_log_slope as _slope
+    return _slope(xs, ys)
+
+
+def fitted_order(ns: list[int] | list[float], errs: list[float]) -> float:
+    """Observed convergence order ``-d(log err)/d(log N)`` on a refinement ladder."""
+    from convergence import fitted_order as _order
+    return _order([int(n) for n in ns], errs)
+
+
+def fit_order_positive(xs: list[float], errs: list[float]) -> float | None:
+    """Least-squares ``d(log err)/d(log x)`` over strictly positive pairs, or ``None``."""
+    pts = [(x, e) for x, e in zip(xs, errs) if x > 0.0 and e > 0.0]
+    if len(pts) < 2:
+        return None
+    return log_log_slope([p[0] for p in pts], [p[1] for p in pts])
+

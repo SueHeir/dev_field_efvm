@@ -276,11 +276,12 @@ def stage_run(only: list[str] | None, max_parallel: int, local: bool = False) ->
 
 # ───────────────────────────── stage: --gate ──────────────────────────────────
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+import sweeplib
+
+
 def load_json(cid: str) -> dict | None:
-    p = JSON_DIR / f"{cid}.json"
-    if not p.exists():
-        return None
-    return json.loads(p.read_text())
+    return sweeplib.load_json(JSON_DIR / f"{cid}.json")
 
 
 def evaluate_gates() -> tuple[list[dict], dict]:

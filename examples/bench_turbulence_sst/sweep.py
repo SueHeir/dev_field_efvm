@@ -168,12 +168,12 @@ def run_all_cases(filter_ids=None):
         sys.exit(1)
 
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_sweeplib"))
+import sweeplib
+
+
 def load_json(case_id: str):
-    p = os.path.join(OUT_DIR, f"{case_id}.json")
-    if not os.path.exists(p):
-        return None
-    with open(p) as f:
-        return json.load(f)
+    return sweeplib.load_json(os.path.join(OUT_DIR, f"{case_id}.json"))
 
 
 def parse_tmr_two_col_zone(path: str, zone_prefix: str):

@@ -45,14 +45,8 @@ DT_RESULTS = CASE / "results_dt.json"
 PLOTS = CASE / "plots"
 
 
-def fitted_order(ns: list[int], errs: list[float]) -> float:
-    xs = [log(n) for n in ns]
-    ys = [log(e) for e in errs]
-    m = len(xs)
-    sx, sy = sum(xs), sum(ys)
-    sxx = sum(x * x for x in xs)
-    sxy = sum(x * y for x, y in zip(xs, ys))
-    return -(m * sxy - sx * sy) / (m * sxx - sx * sx)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import fitted_order
 
 
 def run_gate() -> None:
