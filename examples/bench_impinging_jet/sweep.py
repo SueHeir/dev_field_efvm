@@ -290,16 +290,17 @@ def eval_gates(recs: dict[str, dict], ref: dict, prefix: str = "") -> tuple[list
 def _format_run_table(recs: dict[str, dict], show_rans: bool) -> list[str]:
     if show_rans:
         lines = [
-            "| case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F(r≤2D) | C_F_th | z_shock/D | Δ/D | max(μ_t/μ) | max(χ) | min(β2*/β2) | y+_max | bubble (rec only) |",
-            "|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+            "| case_id | host | arch | grid (nx×ny) | steps | cross | avg | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F(r≤2D) | C_F_th | z_shock/D | Δ/D | max(μ_t/μ) | max(χ) | min(β2*/β2) | y+_max | bubble (rec only) |",
+            "|---|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     else:
         lines = [
-            "| case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F_th | z_shock/D | Δ/D | bubble (rec only) |",
-            "|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+            "| case_id | host | arch | grid (nx×ny) | steps | cross | avg | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F_th | z_shock/D | Δ/D | bubble (rec only) |",
+            "|---|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     for cid, rec in sorted(recs.items()):
         pos = rec["positivity"]
+        avg = rec.get("avg_samples", 0)
         p_s = f"{rec['p_stag_over_p0']:.4f}" if rec["p_stag_over_p0"] is not None else "—"
         cf = f"{rec['c_f']:.4f}" if rec["c_f"] is not None else "—"
         cf2 = f"{rec['c_f_core_2d']:.4f}" if rec.get("c_f_core_2d") is not None else "—"
@@ -318,14 +319,14 @@ def _format_run_table(recs: dict[str, dict], show_rans: bool) -> list[str]:
             yp = f"{rec['plate_y_plus_max']:.1f}" if rec.get("plate_y_plus_max") is not None else "—"
             lines.append(
                 f"| `{cid}` | {rec['host']} | {rec['arch']} | {rec['nx']}×{rec['ny']} | {rec['steps']} | "
-                f"{rec['crossings']:.2f} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
+                f"{rec['crossings']:.2f} | {avg} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
                 f"{pos['min_p']:.2e} | {pos['worst_bad_cells']} | {p_s} | {cf} | {cf2} | {rec['c_f_theory']:.4f} | "
                 f"{zs} | {st} | {mut} | {chi} | {b2} | {yp} | {bub} |"
             )
         else:
             lines.append(
                 f"| `{cid}` | {rec['host']} | {rec['arch']} | {rec['nx']}×{rec['ny']} | {rec['steps']} | "
-                f"{rec['crossings']:.2f} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
+                f"{rec['crossings']:.2f} | {avg} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
                 f"{pos['min_p']:.2e} | {pos['worst_bad_cells']} | {p_s} | {cf} | {rec['c_f_theory']:.4f} | "
                 f"{zs} | {st} | {bub} |"
             )
