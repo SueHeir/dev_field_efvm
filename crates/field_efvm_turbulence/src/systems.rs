@@ -32,7 +32,7 @@ pub enum WallDistanceSpec {
     Custom(Arc<dyn Fn(Vec3) -> f64 + Send + Sync>),
 }
 
-/// Cached per-cell wall distance $d$ [m] (length `mesh.n_cells_total()`).
+/// Cached per-cell wall distance $d$ \[m\] (length `mesh.n_cells_total()`).
 #[derive(Default)]
 pub struct WallDistance {
     pub d: Vec<f64>,
@@ -191,8 +191,8 @@ impl SstWorkspace {
         resize_zero(&mut self.sigma_k, n_total);
         resize_zero(&mut self.sigma_w, n_total);
         resize_zero(&mut self.p_k, n_total);
-        for axis in 0..3 {
-            resize_zero(&mut self.coord[axis], total[axis]);
+        for (axis, &n_axis) in total.iter().enumerate() {
+            resize_zero(&mut self.coord[axis], n_axis);
         }
         if let Some(axes) = axisym {
             let n_r = mesh.dims()[axes.radial_axis];
@@ -330,6 +330,7 @@ pub fn cell_grad_u_axisym<M: StructuredMesh>(
 
 /// Compute centred gradients `(grad_k, grad_omega)` at an interior cell.
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn cell_grad_kw<M: StructuredMesh>(
     mesh: &M,
     u: &[field_efvm_state::ConsVar],

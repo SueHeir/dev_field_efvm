@@ -1,0 +1,14 @@
+# Registry fragment for examples/bench_axisym_subsonic_jet/ -- see examples/_sweeplib/registry.py.
+
+[bench]
+name = "bench_axisym_subsonic_jet"
+
+[[row]]
+manifest_id = "axisym_subsonic_jet"
+table = "validations"
+label = '''[bench_axisym_subsonic_jet](bench_axisym_subsonic_jet/README.md)'''
+col2 = '''NASA TMR Axisymmetric Subsonic Jet (ASJ, jetsubsonic_val.html, Mj=0.51) in r-z: WIND SST-Vm + Bridges & Wernet (2010/2011) PIV + Pope (1978) round-jet correction'''
+col3 = '''full (r-z 3-level ladder, mini-1/mini-2 aarch64-macos)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_axisym_subsonic_jet/README.md and out/summary.json."
+result = '''**PENDING** — awaiting sweep completion.'''
