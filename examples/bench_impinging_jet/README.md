@@ -164,28 +164,32 @@ positivity stats, and — for RANS — turbulence/Pope diagnostics).
 | Arm | PASS | FAIL | N/A | WITHHELD | Key changes |
 |---|---:|---:|---:|---:|---|
 | **Inviscid Euler** (`out/json/`) | **8** | 15 | 6 | 0 | Near-field `p_stag` & `z/D=1.96` radial profile pass; 0/8 full-plate `C_F`, 0/2 standoff, far-field `PR=3.57, z/D=10` `p_stag` and `PR=1.42, z/D=7.32` radial profile fail. |
-| **RANS SST-Pope** (`out/json_rans/`) | **13** | 9 | 7 | 0 | **4/8 PASS on full-plate `C_F`**, **1/1 PASS on first-cell plate-shock standoff**, **2/3 PASS on radial profiles** (including far-field `z/D=7.32`), and **recovers `PR=3.57, z/D=10` `p_stag`**. |
+| **RANS SST-Pope** (`out/json_rans/`) | **15** | 7 | 7 | 0 | **5/8 PASS on full-plate `C_F`** (all 4 `PR=3.57` stations within `3.6–6.7 %`), **1/1 PASS on first-cell plate-shock standoff**, **7/8 PASS on `p_stag`** (all 4 `PR=1.42` stations + `PR=3.57, z/D=10`), and **2/3 PASS on radial profiles** (including time-averaged far-field `z/D=7.32`). |
 
-### 5.1 RANS SST-Pope arm (`13 PASS, 9 FAIL, 7 N/A, 0 WITHHELD`)
+### 5.1 RANS SST-Pope arm (`15 PASS, 7 FAIL, 7 N/A, 0 WITHHELD`)
 
 Across all 14 RANS runs, turbulence and the Pope (1978) vortex-stretching
 round-jet correction were actively engaged (`max(μ_t/μ) = 175–1301`,
-`max(χ_ω) = 0.84–359`, `min(β2*/β2) = 0.5000`), and plate wall-jet `y+_max`
+`max(χ_ω) = 0.84–356`, `min(β2*/β2) = 0.5000`), and plate wall-jet `y+_max`
 ranged from `83.1` (`n=24`) to `381.4` (`n=8`), squarely in the log-layer
-regime for Spalding's automatic wall function.
+regime for Spalding's automatic wall function. With extended wall caps on the
+four far-field domains (`z/D = 7.32` and `10.00`, `max_secs = 1800–2700 s`),
+every single RANS station reached `4.35–10.00` crossings (`8.60–10.00` on the
+four far-field stations, with `4385–6608` time-averaging samples after
+`crossings >= 3.0`) without hitting the wall cap.
 
-* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 4/8 PASS** (up from 0/8 in Euler).
-  * `p_e/p_a = 3.57`: **PASS** at `z/D = 1.96` (`1.0444` vs `1.1199` [−6.7 %]), `5.00` (`1.0738` [−4.1 %]), and `7.32` (`1.1040` [−1.4 %]); honest **FAIL** at `z/D = 10.00` (`1.4685`, wall-capped at `2.06` crossings before time-averaging starts).
-  * `p_e/p_a = 1.42`: **PASS** at `z/D = 10.00` (`0.9131` vs `0.8958` [+1.9 %]); honest **FAIL** at `z/D = 1.96` (`0.6859`, −23.4 %; improves to `0.7320` at `n = 24`), `5.00` (`0.7712`, −13.9 %), and `7.32` (`0.2897` instant at `2.91` crossings vs `0.9369` core).
+* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 5/8 PASS** (up from 0/8 in Euler).
+  * `p_e/p_a = 3.57`: **4/4 PASS** across all plate spacings — `z/D = 1.96` (`1.0444` vs `1.1199` [−6.7 %]), `5.00` (`1.0738` [−4.1 %]), `7.32` (`1.0792` [−3.6 %]), and `10.00` (`1.0751` [−4.0 %], averaged over `6608` samples up to `10.00` crossings).
+  * `p_e/p_a = 1.42`: **PASS** at `z/D = 10.00` (`0.8283` vs `0.8958` [−7.5 %], converged at `8.60` crossings); honest **FAIL** at `z/D = 1.96` (`0.6859`, −23.4 %; improves to `0.7320` at `n = 24`), `5.00` (`0.7712`, −13.9 %), and `7.32` (`0.7950`, −11.3 % over `4453` samples up to `10.00` crossings, just outside the 10 % band).
 * **G2 Plate-shock standoff `z_TS/z_TM` (Lamont & Hunt Fig. 8): 1/1 PASS (first cell), 7 N/A (past first cell).**
   At `p_e/p_a = 3.57, z/D = 1.96`, `z_TM = 2.057 D` (closer to Ashkenas–Sherman `1.74 D` than Euler's `2.271 D`) and `z_TS = 1.226 D` (`Δ = 0.734 D`), giving `(z_TP/z_TM, z_TS/z_TM) = (0.95, 0.596)` vs Semiletenko & Uskov `0.686` (`|Δ| = 0.090 ≤ 0.12` → **PASS**).
-* **G3 Centreline stagnation pressure `p_stag/p_0` (Donaldson & Snedeker Fig. 15): 6/8 PASS.**
-  * `p_e/p_a = 1.42`: **PASS** at `z/D = 1.96` (`0.944` vs `0.913`), `5.00` (`0.977` vs `0.935`), and `7.32` (`0.964` vs `0.855`); honest **FAIL** at `z/D = 10.00` (`0.861` vs `0.695`, wall-capped at `1.64` crossings before full far-field decay).
-  * `p_e/p_a = 3.57`: **PASS** at `z/D = 1.96` (`0.377` vs `0.342`), `5.00` (`0.322` vs `0.261`), and **`10.00` (`0.558` vs `0.499`, `|Δ| = 0.059`)** — recovering the turbulent inward momentum diffusion mechanism that Euler missed; honest **FAIL** at `z/D = 7.32` (`0.584` vs `0.412`, overshoot of the core recovery).
+* **G3 Centreline stagnation pressure `p_stag/p_0` (Donaldson & Snedeker Fig. 15): 7/8 PASS.**
+  * `p_e/p_a = 1.42`: **4/4 PASS** at `z/D = 1.96` (`0.944` vs `0.913`), `5.00` (`0.977` vs `0.935`), `7.32` (`0.971` vs `0.855`, `|Δ| = 0.117`), and **`10.00` (`0.807` vs `0.695`, `|Δ| = 0.112`)** once allowed to converge to `8.60` crossings.
+  * `p_e/p_a = 3.57`: **PASS** at `z/D = 1.96` (`0.377` vs `0.342`), `5.00` (`0.322` vs `0.261`), and **`10.00` (`0.592` vs `0.499`, `|Δ| = 0.094`)** — recovering the turbulent inward momentum diffusion mechanism that Euler missed; honest **FAIL** at `z/D = 7.32` (`0.605` vs `0.412`, overshoot of the core recovery).
 * **G4 Radial wall-pressure profile (DS71 Fig. 14a & Fig. 13): 2/3 PASS** (up from 1/3 in Euler).
   * `p_e/p_a = 1.42, z/D = 1.96`: **PASS** (`RMS = 0.0451 ≤ 0.15`, improved from Euler's `0.0645`).
-  * `p_e/p_a = 1.42, z/D = 7.32`: **PASS** (`RMS = 0.0765 ≤ 0.15`, >2× lower error than Euler's `0.1603` FAIL as turbulent shear-layer spreading widens the jet).
-  * `p_e/p_a = 3.57, z/D = 7.32`: honest **FAIL** (`RMS = 0.2892 > 0.15`, slight improvement over Euler's `0.3053`; eliminates Euler's spurious `r/D ≈ 1.25` hump and develops a weak off-axis peak `p_max/p_stag = 1.025`, but remains narrower than the experimental stagnation-bubble plateau).
+  * `p_e/p_a = 1.42, z/D = 7.32`: **PASS** (`RMS = 0.0885 ≤ 0.15` time-averaged over `4453` samples, well below Euler's `0.1603` FAIL as turbulent shear-layer spreading widens the jet).
+  * `p_e/p_a = 3.57, z/D = 7.32`: honest **FAIL** (`RMS = 0.3074 > 0.15` time-averaged over `5146` samples; eliminates Euler's spurious `r/D ≈ 1.25` hump and develops a weak off-axis peak `p_max/p_stag = 1.024`, but remains narrower than the experimental stagnation-bubble plateau).
 * **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
   Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.95 %` at `PR = 1.42`, `0.31 %` at `PR = 3.57`), while full-plate `C_F` shifts by `6.30 %` (`PR = 1.42`, down from Euler's `19.3 %`) and `13.40 %` (`PR = 3.57`, down from `14.2 %`) — both still above the 5 % combined band.
 
@@ -204,7 +208,7 @@ regime for Spalding's automatic wall function.
   At `p_e/p_a = 3.57, z/D = 1.96`, the plate shock sits at `z_TS = 1.165 D` (`Δ = 0.795 D`). Normalised by the `PressureOutlet` free-jet run (`z_TM = 2.271 D`), `(z_TP/z_TM, z_TS/z_TM) = (0.86, 0.513)` vs Semiletenko & Uskov `0.647` (`|Δ| = 0.134`, just outside the `0.12` band → FAIL). (For context, normalising by the empirical Ashkenas–Sherman `z_TM = 1.74 D` gives `(1.13, 0.670)`, matching Snedeker & Donaldson 1965's `(1.19, 0.675)`.)
 * **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
   Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.75 %` at `PR = 1.42`, `0.23 %` at `PR = 3.57`, both well inside 5 %), while full-plate `C_F` shifts by `19.3 %` / `14.2 %` due to the outer-annulus acoustic sloshing above.
-* **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` Euler run; weak off-axis peaks (`p_max/p_stag = 1.025–1.208` with inward radial flow `u_r < -1 m/s`) appear on the `PR = 3.57` RANS runs at `z/D = 5.00, 7.32, 10.00`.
+* **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` Euler run; weak off-axis peaks (`p_max/p_stag = 1.024–1.208` with inward radial flow `u_r < -1 m/s`) appear on the `PR = 3.57` RANS runs at `z/D = 5.00, 7.32` (and disappear after time-averaging at `z/D = 10.00`).
 
 Plots regenerated by `sweep.py` (overlaying both Euler and RANS SST-Pope against the primary-paper curves):
 * `plots/stagnation_pressure.png` — `p_stag/p_0` vs `z/D` against Donaldson & Snedeker (1971) Fig. 15.
@@ -227,12 +231,15 @@ Stated honestly:
    grid lines, arbitrary `z/D` stations (`1.96`, `7.32`) sit at sub-cell offsets
    between cell centres, and the ghost-cell reflection is first-order at the
    solid-fluid interface.
-3. **Wall-clock cap on the largest far-field RANS domains (`z/D = 7.32, 10.00`).**
-   With explicit RK3 + diffusive CFL, `sst_pope_pr1.42_z7.32_n16` (`2.91`
-   crossings), `sst_pope_pr1.42_z10.00_n16` (`1.64` crossings), and
-   `sst_pope_pr3.57_z10.00_n16` (`2.06` crossings) hit the `600 s` wall cap
-   before reaching the `3.0`-crossing time-averaging window, so their reported
-   profiles are instantaneous end-of-run snapshots rather than time-averaged.
+3. **Explicit RK3 + diffusive CFL cost on large far-field RANS domains (`z/D = 7.32, 10.00`).**
+   Reaching `8.6–10.0` crossings (well past the `3.0`-crossing time-averaging
+   threshold, with `4385–6608` averaging samples) requires `1423–2639 s` wall
+   time per far-field station on an Apple-silicon Mac mini. Two intermediate
+   RANS cases (`sst_pope_pr1.42_z5.00_n16` at `7.96` crossings / `2153` samples
+   and `sst_pope_pr3.57_z1.96_n24` at `8.39` crossings / `3176` samples) still
+   terminate at the `600 s` cap, though both have > 2000 averaging samples.
+   Inviscid Euler `z/D = 10.00` (`300 s` cap) only reaches `3.14–3.48` crossings
+   (`104–374` averaging samples).
 4. **Uniform grid with wall functions (`y+_max ≈ 83–381`), no compressible
    dilatation-dissipation.** The RANS arm uses Spalding's automatic wall
    function on a uniform `8/16/24 cells/D` grid (body-fitted `XHi` wall rather
@@ -260,11 +267,18 @@ mac-run --host auto --pull examples/bench_impinging_jet/out/json -- \
 mac-run --host auto --pull examples/bench_impinging_jet/out/json -- \
     'bash examples/bench_impinging_jet/run_sweep_mac.sh b'
 
-# Build and run the 14-case RANS SST-Pope sweep across the Mac minis:
+# Build and run the 14-case RANS SST-Pope sweep across the Mac minis
+# (far-field z/D = 7.32, 10.00 stations default to MAX_SECS_FARFIELD=2700):
 for arm in rans_a rans_b rans_c rans_d; do
   mac-run --host auto --pull examples/bench_impinging_jet/out/json_rans -- \
-      "MAX_SECS=600 bash examples/bench_impinging_jet/run_sweep_mac.sh $arm"
+      "MAX_SECS=600 MAX_SECS_FARFIELD=2700 bash examples/bench_impinging_jet/run_sweep_mac.sh $arm"
 done
+
+# Or re-run only the four far-field RANS stations across the two Macs:
+mac-run --host auto --pull examples/bench_impinging_jet/out/json_rans -- \
+    'MAX_SECS_FARFIELD=2700 bash examples/bench_impinging_jet/run_sweep_mac.sh rans_ff_a'
+mac-run --host auto --pull examples/bench_impinging_jet/out/json_rans -- \
+    'MAX_SECS_FARFIELD=2700 bash examples/bench_impinging_jet/run_sweep_mac.sh rans_ff_b'
 
 # Re-derive verdicts, out/report.md, and plots from committed JSON:
 ~/.venvs/bench/bin/python examples/bench_impinging_jet/sweep.py
