@@ -27,9 +27,9 @@
 //!   Nothing is time-integrated. In the `PostFlux` phase the run captures the
 //!   whole wall-normal column **including the BC-filled ghost cells**, the
 //!   x-momentum RHS, and `τ_xy` at every `y` face of the column — the last
-//!   from `cfd_diag::wall_flux::extract_wall_normal_column` (which delegates
-//!   directly to `cfd_solver::viscous_cell_states_pr` and
-//!   `cfd_solver::viscous_face_flux`, i.e. the solver's own two public
+//!   from `field_efvm_diag::wall_flux::extract_wall_normal_column` (which delegates
+//!   directly to `field_efvm_solver::viscous_cell_states_pr` and
+//!   `field_efvm_solver::viscous_face_flux`, i.e. the solver's own two public
 //!   entry points), which is what makes `τ⁻_0` the solver's viscous flux
 //!   rather than a post-hoc finite difference on the interior profile. The
 //!   whole case is then built a second time with `viscous: false` on a
@@ -44,14 +44,14 @@
 //! (README Sec. 6): `NoSlipWall` is adiabatic, this repo has no isothermal
 //! wall, and without one the Couette recovery temperature has no reference.
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_diag::wall_flux::extract_wall_normal_column;
-use cfd_eos::{Eos, IdealGas, Prandtl, Viscosity};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+use field_efvm_diag::wall_flux::extract_wall_normal_column;
+use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidWallThermal};
+use field_efvm_state::{CfdState, PrimVar, SolidWallThermal};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
     UniformMesh,
@@ -109,10 +109,10 @@ fn exact_u(y: f64) -> f64 {
 /// and `rhs_rho_u` is exactly what it wrote.
 ///
 /// When `heavy` is set, the same capture also evaluates
-/// `cfd_diag::wall_flux::extract_wall_normal_column` on that very state —
-/// which delegates directly to `cfd_solver::viscous_cell_states_pr` and
-/// `cfd_solver::viscous_face_flux` with the same arguments
-/// `cfd_solver::assemble_viscous` passes them — and stores `τ_{x,y}` for every
+/// `field_efvm_diag::wall_flux::extract_wall_normal_column` on that very state —
+/// which delegates directly to `field_efvm_solver::viscous_cell_states_pr` and
+/// `field_efvm_solver::viscous_face_flux` with the same arguments
+/// `field_efvm_solver::assemble_viscous` passes them — and stores `τ_{x,y}` for every
 /// `y` face of the column in `face_tau`. That is the wall shear this benchmark
 /// gates: not a finite difference written here, but the number the shipped
 /// operator formed. `pred_rhs` is the same flux pair divided by the cell
@@ -128,7 +128,7 @@ struct ColumnProbe {
     heavy: bool,
     /// `y` of the `nj + 1` y-faces of the column, lowest first.
     face_y: Vec<f64>,
-    /// `τ_{x,y}` through each of them, from `cfd_solver::viscous_face_flux`.
+    /// `τ_{x,y}` through each of them, from `field_efvm_solver::viscous_face_flux`.
     face_tau: Vec<f64>,
     /// `[τ⁺_j − τ⁻_j]/Δy_j` per owned cell: the solver's own RHS assembly.
     pred_rhs: Vec<f64>,
@@ -192,7 +192,7 @@ fn column_probe_system(
     probe.face_tau.clear();
     probe.pred_rhs.clear();
     if probe.heavy {
-        // The solver's own viscous flux, via cfd_diag::wall_flux (which calls
+        // The solver's own viscous flux, via field_efvm_diag::wall_flux (which calls
         // `viscous_cell_states_pr`, `axis_centre_coords`, and `viscous_face_flux`
         // with the exact same arguments `assemble_viscous` uses).
         let col = extract_wall_normal_column(
@@ -216,10 +216,10 @@ fn column_probe_system(
 
 // ── App construction ────────────────────────────────────────────────────────
 
-/// The step `cfd_solver::cfl_system` would pick, replicated so every run uses
+/// The step `field_efvm_solver::cfl_system` would pick, replicated so every run uses
 /// `fixed_dt` and is exactly reproducible.
 ///
-/// The inviscid part is `cfd_solver::inviscid_lambda(vel, a, [dx, dy, dz])`
+/// The inviscid part is `field_efvm_solver::inviscid_lambda(vel, a, [dx, dy, dz])`
 /// (public since the `cfl-consistency-land` work) and the viscous part is the
 /// `2ν(1/dx² + 1/dy² + 1/dz²)` term `cfl_system` adds when `config.viscous`;
 /// written out here rather than called so this file stays a pure consumer of
@@ -295,10 +295,10 @@ fn build_app(ny: usize, dt: f64, start_from_exact: bool, viscous: bool) -> App {
 
 /// `τ⁻_j`, `τ⁺_j` and the operator's own RHS assembly for the captured column —
 /// all three **read out of the probe**, which obtained them from
-/// `cfd_solver::viscous_face_flux`. Nothing in this file differences a velocity
+/// `field_efvm_solver::viscous_face_flux`. Nothing in this file differences a velocity
 /// field.
 ///
-/// `cfd_solver::assemble_viscous` writes the x-momentum RHS of owned cell `j`,
+/// `field_efvm_solver::assemble_viscous` writes the x-momentum RHS of owned cell `j`,
 /// for the `y` axis, as
 ///
 /// ```text

@@ -1,0 +1,25 @@
+[package]
+name = "field_efvm_axisym"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Axisymmetric (r-z) formulation for the FIELD finite-volume CFD tier: cylindrical mesh metrics, the hoop-pressure source term, and the axis boundary condition"
+
+[dependencies]
+field_core.workspace = true
+grass_app.workspace = true
+grass_scheduler.workspace = true
+grass_mpi.workspace = true
+field_efvm_state.workspace = true
+field_efvm_eos.workspace = true
+field_efvm_riemann.workspace = true
+field_efvm_solver.workspace = true
+field_efvm_boundary.workspace = true
+
+[features]
+mpi_backend = [
+    "field_core/mpi_backend",
+    "grass_mpi/mpi_backend",
+    "field_efvm_solver/mpi_backend",
+]

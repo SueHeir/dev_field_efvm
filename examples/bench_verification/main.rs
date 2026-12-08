@@ -65,15 +65,15 @@
 
 #![allow(clippy::needless_range_loop)]
 
-use cfd_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin};
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::diagnostics::{max_rel_drift, rho_stats, totals, ENERGY, MASS, TOTAL_NAMES};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::diagnostics::{max_rel_drift, rho_stats, totals, ENERGY, MASS, TOTAL_NAMES};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
-use cfd_verify::Results;
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_verify::Results;
 use field_core::{
     FieldDefaultPlugins, FieldRegistry, FvMesh, UniformMesh, UniformMeshConfig, Vec3,
 };
@@ -114,10 +114,10 @@ const STEPS: usize = 1000;
 //
 // `Results` — the `gate,case,metric,value,band,status` sink with its three row
 // kinds (gated `check`, ungated `note`, non-vacuity `require`) — now lives in
-// the `cfd_verify` crate, with unit tests for the rules it enforces, including
+// the `field_efvm_verify` crate, with unit tests for the rules it enforces, including
 // the one that matters most here: a `require` row whose precondition came back
 // with no data FAILS, rather than letting the gated rows beside it report a
-// vacuous PASS. See `crates/cfd_verify/src/lib.rs`.
+// vacuous PASS. See `crates/field_efvm_verify/src/lib.rs`.
 //
 // The bands above stay in this file: the sink is generic machinery, a band is a
 // claim about *this* discretisation and belongs next to the gate that derives
@@ -191,7 +191,7 @@ fn uniform_app(
     if periodic {
         app.add_plugins(StructuredBoundaryPlugin::<UniformMesh>::new(bcs));
     } else {
-        app.add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
+        app.add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
     }
     match scheme {
         Scheme::Hllc => {
@@ -525,8 +525,8 @@ use mpi_gates::{gate_freestream_amr, gate_vortex_ranks};
 #[cfg(feature = "mpi_backend")]
 mod mpi_gates {
     use super::*;
-    use cfd_eos::EosResource;
-    use cfd_solver::{
+    use field_efvm_eos::EosResource;
+    use field_efvm_solver::{
         cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system,
         RiemannFluxResource, Rk3Integrator, TimeIntegratorResource,
     };
@@ -555,9 +555,9 @@ mod mpi_gates {
         app.add_resource(mesh);
         app.add_resource(EosResource(Arc::new(eos)));
         if rusanov {
-            app.add_resource(RiemannFluxResource(Arc::new(cfd_riemann::Rusanov)));
+            app.add_resource(RiemannFluxResource(Arc::new(field_efvm_riemann::Rusanov)));
         } else {
-            app.add_resource(RiemannFluxResource(Arc::new(cfd_riemann::Hllc)));
+            app.add_resource(RiemannFluxResource(Arc::new(field_efvm_riemann::Hllc)));
         }
         app.add_resource(TimeIntegratorResource(Arc::new(Rk3Integrator)));
         app.add_resource(SolverState::default());
@@ -573,7 +573,7 @@ mod mpi_gates {
         app.add_update_system(cfl_generic_system::<ForestMesh>, MeshScheduleSet::Setup);
         app.add_update_system(halo_system::<ForestMesh>, MeshScheduleSet::Halo);
         app.add_update_system(
-            cfd_boundary::boundary_system::<ForestMesh>,
+            field_efvm_boundary::boundary_system::<ForestMesh>,
             MeshScheduleSet::Boundary,
         );
         app.add_update_system(zero_rhs_system::<ForestMesh>, MeshScheduleSet::PreFlux);
@@ -796,7 +796,7 @@ mod mpi_gates {
     const V_STEPS: usize = 300;
 
     fn vortex_state(t: f64, x: Vec3) -> ConsVar {
-        cfd_diag::vortex::ShuVortex {
+        field_efvm_diag::vortex::ShuVortex {
             gamma: V_GAMMA,
             beta: V_BETA,
             mean_u: V_MEAN_U,

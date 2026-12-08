@@ -65,14 +65,14 @@ fn pass(ok: bool) -> &'static str {
 
 #[cfg(feature = "mpi_backend")]
 mod rd {
-    use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-    use cfd_eos::{Eos, IdealGas};
-    use cfd_solver::diagnostics::owned_cells;
-    use cfd_solver::{
+    use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+    use field_efvm_eos::{Eos, IdealGas};
+    use field_efvm_solver::diagnostics::owned_cells;
+    use field_efvm_solver::{
         CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
         SolverState,
     };
-    use cfd_state::{CfdState, ConsVar, PrimVar};
+    use field_efvm_state::{CfdState, ConsVar, PrimVar};
     use field_core::{
         BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, UniformMesh, UniformMeshConfig,
         Vec3,
@@ -193,9 +193,9 @@ mod rd {
         bytes.extend_from_slice(&solver.time.to_le_bytes());
         bytes.extend_from_slice(&solver.step.to_le_bytes());
         bytes.push(match solver.rk_stage {
-            cfd_solver::RkStage::First => 0,
-            cfd_solver::RkStage::Second => 1,
-            cfd_solver::RkStage::Third => 2,
+            field_efvm_solver::RkStage::First => 0,
+            field_efvm_solver::RkStage::Second => 1,
+            field_efvm_solver::RkStage::Third => 2,
         });
         write_cons_vec(&mut bytes, &state.u);
         write_cons_vec(&mut bytes, &state.rhs);
@@ -216,9 +216,9 @@ mod rd {
             time: cursor.f64(),
             step: cursor.u64(),
             rk_stage: match cursor.u8() {
-                0 => cfd_solver::RkStage::First,
-                1 => cfd_solver::RkStage::Second,
-                2 => cfd_solver::RkStage::Third,
+                0 => field_efvm_solver::RkStage::First,
+                1 => field_efvm_solver::RkStage::Second,
+                2 => field_efvm_solver::RkStage::Third,
                 other => panic!("bad checkpoint rk stage {other}"),
             },
         };

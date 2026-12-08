@@ -6,7 +6,7 @@ Compares thermally-perfect NASA-9 dry air (NASA/TP-2002-211556, p. 284,
 (`IdealGasPlugin`, gamma = 1.4) on a 2-D hypersonic cold-wall cylinder at
 Wieting (1987, NASA TM-100484) Run 37 conditions (M_inf = 6.47,
 P_inf = 648.11 Pa, T_inf = 241.50 K, T_w = 294.44 K, R = 0.0381 m) on top of
-the fixed `cfd_ibm::IsothermalGhostCellIbmPlugin`.
+the fixed `field_efvm_ibm::IsothermalGhostCellIbmPlugin`.
 
 Case matrix (10 cases = 5 Thermally-Perfect + 5 Calorically-Perfect controls):
   - Multi-resolution AUSM+-up 1st-order ladder: R/dx = 10, 20, 40, 80

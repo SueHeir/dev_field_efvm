@@ -1,6 +1,6 @@
 # Resolved single-sphere drag Cd(Re=20) via the 3-D ghost-cell IBM — the 3-D
 # analogue of cylinder_drag_re20, and the MANDATORY first step of the resolved
-# DEM-CFD track (a live 3-D Navier-Stokes solve past a cfd_ibm::Sphere recovering
+# DEM-CFD track (a live 3-D Navier-Stokes solve past a field_efvm_ibm::Sphere recovering
 # the standard-drag coefficient). Reference correlations (INDEPENDENT of the
 # solver): Schiller & Naumann 1935 Cd = 24/Re (1 + 0.15 Re^0.687) = 2.6095 at
 # Re = 20; cross-checked against Clift, Grace & Weber 1978 = 2.735 (the two

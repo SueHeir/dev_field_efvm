@@ -27,10 +27,10 @@
 //!
 //! The committed AUSM⁺-up in this repo used the arithmetic mean — permitted by
 //! Eq. (69), but not the form §2.3 argues for and not the form Figs. 5/6 were
-//! produced with. `crates/cfd_riemann/src/ausm.rs` now implements all three
+//! produced with. `crates/field_efvm_riemann/src/ausm.rs` now implements all three
 //! behind `InterfaceSoundSpeed`, defaulting to the mean so that every committed
 //! result reproduces. This driver is the end-to-end evidence, through the
-//! **production** `cfd_solver` flux assembly, boundary fill and SSP-RK3
+//! **production** `field_efvm_solver` flux assembly, boundary fill and SSP-RK3
 //! integrator — not a flux-function unit test (those are in `ausm.rs`).
 //!
 //! # Rankine–Hugoniot, derived here
@@ -119,14 +119,14 @@
 //!     --json out/json/stationary_eq30.json --csv out/csv/stationary_eq30.csv
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_riemann::{physical_flux_inline, AusmPlusUp, InterfaceSoundSpeed, RiemannFlux};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_riemann::{physical_flux_inline, AusmPlusUp, InterfaceSoundSpeed, RiemannFlux};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -494,7 +494,7 @@ fn main() {
             viscous: false,
         }));
     app.add_resource(gas);
-    app.add_resource(cfd_eos::EosResource(std::sync::Arc::new(gas)));
+    app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas)));
     app.prepare();
 
     // ── March ───────────────────────────────────────────────────────────────

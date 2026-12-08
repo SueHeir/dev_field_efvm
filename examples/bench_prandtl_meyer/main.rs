@@ -90,11 +90,11 @@ mod pm;
 
 use std::time::Instant;
 
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_state::CfdState;
+use field_efvm_state::CfdState;
 use test_cfd::prelude::*;
 
 const GAMMA: f64 = 1.4;
@@ -401,7 +401,7 @@ fn main() {
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(move |_x| upstream))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(case.limiter))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {

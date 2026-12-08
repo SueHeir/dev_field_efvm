@@ -4,7 +4,7 @@
 #
 # The defect
 # ----------
-# With the `mpi_backend` comm compiled in, every `#[test]` in `cfd_solver`'s lib
+# With the `mpi_backend` comm compiled in, every `#[test]` in `field_efvm_solver`'s lib
 # test binary builds its own GRASS `App`, and FIELD's `CommPlugin` gives each of
 # them an `MpiCommBackend` over `MPI_COMM_WORLD`. libtest runs those tests on
 # several threads at once, so `cfl_system` / `cfl_generic_system` call
@@ -55,7 +55,7 @@ TEST_THREADS="${2:-}"
 cd "$(dirname "$0")/../.."
 root=$(pwd)
 
-printf 'repro: cfd_solver lib tests, mpi_backend comm\n'
+printf 'repro: field_efvm_solver lib tests, mpi_backend comm\n'
 printf 'host:          %s\n' "${MAC_RUN_HOST:-$(hostname)}"
 printf 'uname:         %s\n' "$(uname -srm)"
 printf 'rustc:         %s\n' "$(rustc -V 2>&1)"
@@ -67,8 +67,8 @@ printf 'git HEAD:      %s\n' "$(git -C "$root" rev-parse --short HEAD 2>/dev/nul
 printf 'runs per arm:  %s\n' "$RUNS"
 printf 'test-threads:  %s\n' "${TEST_THREADS:-<libtest default, = cores>}"
 
-if ! json=$(cargo test --release -p cfd_solver --lib \
-            --features cfd_solver/mpi_backend --no-run --message-format=json); then
+if ! json=$(cargo test --release -p field_efvm_solver --lib \
+            --features field_efvm_solver/mpi_backend --no-run --message-format=json); then
   printf 'repro: build failed\n' >&2
   exit 2
 fi
@@ -83,11 +83,11 @@ for line in sys.stdin:
     if (m.get("reason") == "compiler-artifact"
             and m.get("executable")
             and m.get("profile", {}).get("test")
-            and m.get("target", {}).get("name") == "cfd_solver"):
+            and m.get("target", {}).get("name") == "field_efvm_solver"):
         print(m["executable"])
 ' | tail -1)
 if [ -z "$bin" ] || [ ! -x "$bin" ]; then
-  printf 'repro: could not locate the cfd_solver lib test binary\n' >&2
+  printf 'repro: could not locate the field_efvm_solver lib test binary\n' >&2
   exit 2
 fi
 

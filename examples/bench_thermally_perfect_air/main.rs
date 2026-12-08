@@ -22,23 +22,23 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, SlipWall, SupersonicInflow,
     SupersonicOutflow,
 };
-use cfd_eos::gasdynamics::{
+use field_efvm_eos::gasdynamics::{
     normal_shock_p_ratio, normal_shock_rho_ratio, normal_shock_t_ratio,
 };
-use cfd_eos::{
+use field_efvm_eos::{
     normal_shock_thermally_perfect, sutherland_viscosity, thermal_conductivity_cp, Eos,
     ExactRiemannTp, IdealGas, Prandtl, ThermallyPerfectGas, Viscosity,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, PositivityTripwire,
     PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin, SolverState,
     ThermallyPerfectGasPlugin,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig,

@@ -16,7 +16,7 @@
 //!
 //! # What is being gated, and why it is the whole claim
 //!
-//! `cfd_solver` carries two time-step systems for one formula. The structured
+//! `field_efvm_solver` carries two time-step systems for one formula. The structured
 //! one reads per-axis spacing straight off the mesh; the generic one derives a
 //! directional size from face geometry, `h_i = V / S_i` with `S_i` the cell's
 //! projected area normal to axis `i`. On an axis-aligned box those are the same
@@ -28,7 +28,7 @@
 //! stops that returning.
 //!
 //! The derivation, the stability condition and its primary-source equation
-//! numbers are in `../README.md` and in `cfd_solver::inviscid_lambda`; they are
+//! numbers are in `../README.md` and in `field_efvm_solver::inviscid_lambda`; they are
 //! not repeated here.
 //!
 //! # Guards
@@ -43,12 +43,12 @@
 //! finishes, with `"complete": false` until the last one lands, so a kill leaves
 //! every case that did finish on disk.
 
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::{
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::{
     cfl_generic_system, cfl_system, directional_cell_sizes, CfdStatePlugin, IdealGasPlugin,
     SolverConfig, SolverState,
 };
-use cfd_state::{ConsVar, PrimVar};
+use field_efvm_state::{ConsVar, PrimVar};
 use field_core::{
     FieldDefaultPlugins, MeshScheduleSet, StructuredMesh, UniformMesh, UniformMeshConfig, Vec3,
 };

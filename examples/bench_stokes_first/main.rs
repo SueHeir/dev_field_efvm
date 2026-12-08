@@ -38,14 +38,14 @@
 //! One process does one ladder level and writes one JSON file, so `sweep.py`
 //! can fan the ladder across both Mac minis.
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_eos::{Eos, IdealGas, Viscosity};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+use field_efvm_eos::{Eos, IdealGas, Viscosity};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::CfdState;
-use cfd_state::PrimVar;
+use field_efvm_state::CfdState;
+use field_efvm_state::PrimVar;
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -111,7 +111,7 @@ const C_THETA: f64 = 0.467_389_955_460_664_9; // 2(√2 - 1)/√π
 
 // ── Mesh / app construction ─────────────────────────────────────────────────
 
-/// The CFL-limited step `cfd_solver::cfl_system` would pick on this grid at
+/// The CFL-limited step `field_efvm_solver::cfl_system` would pick on this grid at
 /// `t = 0`, replicated here (`inviscid_lambda` over the per-axis spacings, plus
 /// the viscous spectral radius `2ν Σ 1/h_i²`) so every run can use `fixed_dt`
 /// and land exactly on the sample times. Kept in sync with `cfl_system` as of

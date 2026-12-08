@@ -1,6 +1,6 @@
 //! `bench_radiative_eq_wall`: analytical 1-D conduction–radiation verification
-//! gate for `cfd_boundary::RadiativeEquilibriumWall` and
-//! `cfd_ibm::RadiativeEquilibriumGhostCellIbmPlugin`.
+//! gate for `field_efvm_boundary::RadiativeEquilibriumWall` and
+//! `field_efvm_ibm::RadiativeEquilibriumGhostCellIbmPlugin`.
 //!
 //! Problem: steady 1-D conduction across a quiescent calorically perfect ideal
 //! gas channel `y ∈ [0, H]` with constant thermal conductivity `k = mu * cp / Pr`:
@@ -18,25 +18,25 @@
 //!   by independent bracketed bisection (not the solver's damped Newton path).
 //!
 //! All wall heat fluxes reported here are extracted directly through
-//! `cfd_solver::viscous_cell_states_pr` and `cfd_solver::viscous_face_flux`
-//! (and `cfd_ibm::compute_wall_heat_flux` for the IBM arm), never a post-hoc
+//! `field_efvm_solver::viscous_cell_states_pr` and `field_efvm_solver::viscous_face_flux`
+//! (and `field_efvm_ibm::compute_wall_heat_flux` for the IBM arm), never a post-hoc
 //! finite difference.
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, NoSlipWall, RadiativeEquilibriumWall,
     SlipWall, STEFAN_BOLTZMANN,
 };
-use cfd_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
-use cfd_ibm::{
+use field_efvm_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
+use field_efvm_ibm::{
     compute_wall_heat_flux, IbmGhostCells, IbmGhostInfo, RadiativeEquilibriumGhostCellIbmPlugin,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     axis_centre_coords, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
-use cfd_steady::{
+use field_efvm_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
+use field_efvm_steady::{
     steady_reached, steady_rel, ResidualMonitorConfig, ResidualMonitorPlugin, SteadyCriterion,
     SteadyStopPlugin,
 };
@@ -58,7 +58,7 @@ const CHANNEL_H: f64 = 1.0;
 
 /// Independent exact root of `(k / h_eff) * (t_hot - T_w) = eps * sigma * (T_w^4 - t_amb^4)`
 /// using pure bracketed bisection so the verification reference never shares
-/// code with `cfd_eos::solve_radiative_equilibrium_temperature`.
+/// code with `field_efvm_eos::solve_radiative_equilibrium_temperature`.
 fn analytic_radiative_eq_tw(
     t_hot: f64,
     t_amb: f64,
@@ -109,10 +109,10 @@ fn arg_f64(args: &[String], flag: &str, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
-use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
+use field_efvm_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, content: &str) {
-    cfd_verify::case_runner::write_case_json(path, content);
+    field_efvm_verify::case_runner::write_case_json(path, content);
 }
 
 struct RunConfig {
@@ -467,7 +467,7 @@ fn run_ibm(cfg: &RunConfig, wall_offset_frac: f64) {
         t_ambient: cfg.t_amb,
     };
 
-    // Staircase wall heat flux via cfd_ibm::compute_wall_heat_flux (positive into solid).
+    // Staircase wall heat flux via field_efvm_ibm::compute_wall_heat_flux (positive into solid).
     let (q_tot_ibm, area_ibm) =
         compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, &st_policy);
     let q_ibm_staircase = q_tot_ibm / area_ibm;

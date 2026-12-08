@@ -1,8 +1,8 @@
 //! **Resolved sphere surface-load handoff** — the IBM / cut-cell integration path
-//! from `cfd_ibm::Sphere` geometry to marker-integrated net force.
+//! from `field_efvm_ibm::Sphere` geometry to marker-integrated net force.
 //!
 //! This validates the resolved IBM path's data handoff: given a
-//! `cfd_ibm::Sphere` immersed in a FIELD gas state, the cut-cell embedded-boundary
+//! `field_efvm_ibm::Sphere` immersed in a FIELD gas state, the cut-cell embedded-boundary
 //! integrator ([`CutCellMetrics`]) must turn the fluid pressure field into the
 //! correct **net force on the body**. We check it against two fields with
 //! *exact* closed-form answers, so
@@ -39,9 +39,9 @@
 //!     examples/sphere_drag_resolved/config.toml
 //! ```
 
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{cd_schiller_naumann, CutCellMetrics, Sphere};
-use cfd_state::{ConsVar, PrimVar};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{cd_schiller_naumann, CutCellMetrics, Sphere};
+use field_efvm_state::{ConsVar, PrimVar};
 use field_core::{FvMesh, StructuredMesh, UniformMesh, UniformMeshConfig, Vec3};
 use grass_io::Config;
 use serde::Deserialize;

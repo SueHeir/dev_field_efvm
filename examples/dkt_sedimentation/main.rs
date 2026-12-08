@@ -8,7 +8,7 @@
 //! Glowinski et al. 2001 and Feng & Michaelides 2004 (resolved simulation) — both
 //! of which present this as the **2-D two-particle** benchmark, which is what this
 //! example runs (a full 3-D two-sphere DKT reuses the same driver on
-//! `cfd_ibm::Sphere` + `SphereIbmPlugin`, but is compute-bound; see the PR notes).
+//! `field_efvm_ibm::Sphere` + `SphereIbmPlugin`, but is compute-bound; see the PR notes).
 //!
 //! ## What is resolved
 //!
@@ -40,19 +40,19 @@
 //!     examples/dkt_sedimentation/config.toml
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall};
-use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
-use cfd_ibm::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall};
+use field_efvm_eos::{Eos, EosResource, IdealGas, Viscosity};
+use field_efvm_ibm::{
     compute_marker_loadings_per_body, GhostCellIbmPlugin, IbmGhostCells, IbmGhostInfo, IbmMarker,
     IbmMarkers, MaskConsts, TractionSample,
 };
-use cfd_output::bench::{host_name, RunGuard};
-use cfd_output::status;
-use cfd_solver::{
+use field_efvm_output::bench::{host_name, RunGuard};
+use field_efvm_output::status;
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, RkStage, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 use field_core::{
     FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,

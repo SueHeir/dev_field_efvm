@@ -5,18 +5,19 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Top-level compressible-CFD solver on the FIELD substrate: default plugin bundle, prelude, examples."
+publish = false
 autotests = false
 
 [dependencies]
 field_core.workspace = true
 grass_app.workspace = true
-cfd_state.workspace = true
-cfd_eos.workspace = true
-cfd_riemann.workspace = true
-cfd_boundary.workspace = true
-cfd_solver.workspace = true
-cfd_ibm.workspace = true
-cfd_output.workspace = true
+field_efvm_state.workspace = true
+field_efvm_eos.workspace = true
+field_efvm_riemann.workspace = true
+field_efvm_boundary.workspace = true
+field_efvm_solver.workspace = true
+field_efvm_ibm.workspace = true
+field_efvm_output.workspace = true
 field_amr.workspace = true
 grass_scheduler.workspace = true
 grass_mpi.workspace = true
@@ -25,7 +26,7 @@ field_p4est = { workspace = true, optional = true }
 [dev-dependencies]
 # Holds the process-wide MPI gate the multi-test p4est binaries take.
 cfd_test_harness.workspace = true
-cfd_diag.workspace = true
+field_efvm_diag.workspace = true
 
 [features]
 # Flip CommPlugin from the serial no-op backend to the real MPI backend (rsmpi),

@@ -2,7 +2,7 @@
 //! axisymmetric blunt-body sphere shock-standoff validation benchmark.
 //!
 //! Validates the coupled 2-D axisymmetric 5-species 2-T solver
-//! (`cfd_noneq::NoneqAxisymSpherePlugin`) against ballistic-range measurements
+//! (`field_efvm_noneq::NoneqAxisymSpherePlugin`) against ballistic-range measurements
 //! of Nonaka et al. (2000, JTHT 14(2):225–229, Table 1) and Lobb (1964,
 //! plotted in Nonaka et al. 2000 Fig. 1) across 3.16–6.0 km/s in air, with:
 //! - Frozen/ideal-gas controls on the identical mesh and flux scheme,
@@ -17,8 +17,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cfd_noneq::grass_mpi::{finalize_mpi, CommResource};
-use cfd_noneq::{
+use field_efvm_noneq::grass_mpi::{finalize_mpi, CommResource};
+use field_efvm_noneq::{
     freestream_mach, NoneqAir5Config, NoneqAxisymConfig, NoneqAxisymSolver,
     NoneqAxisymSpherePlugin, NoneqConsVar, NoneqFluxKind, NoneqLimiter, NoneqStepMetrics,
     SphereMeshConfig, NUM_SPECIES,

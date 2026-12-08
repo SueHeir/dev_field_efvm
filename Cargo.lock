@@ -73,191 +73,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cfd_axisym"
-version = "0.1.0"
-dependencies = [
- "cfd_boundary",
- "cfd_eos",
- "cfd_riemann",
- "cfd_solver",
- "cfd_state",
- "field_core",
- "grass_app",
- "grass_mpi",
- "grass_scheduler",
-]
-
-[[package]]
-name = "cfd_boundary"
-version = "0.1.0"
-dependencies = [
- "cfd_eos",
- "cfd_state",
- "field_core",
- "grass_app",
- "grass_scheduler",
-]
-
-[[package]]
-name = "cfd_diag"
-version = "0.1.0"
-dependencies = [
- "cfd_boundary",
- "cfd_eos",
- "cfd_solver",
- "cfd_state",
- "field_core",
-]
-
-[[package]]
-name = "cfd_eos"
-version = "0.1.0"
-dependencies = [
- "cfd_state",
-]
-
-[[package]]
-name = "cfd_erosion"
-version = "0.1.0"
-dependencies = [
- "cfd_solver",
- "cfd_surface",
- "field_core",
- "grass_app",
- "grass_scheduler",
-]
-
-[[package]]
-name = "cfd_ibm"
-version = "0.1.0"
-dependencies = [
- "cfd_axisym",
- "cfd_boundary",
- "cfd_eos",
- "cfd_riemann",
- "cfd_solver",
- "cfd_state",
- "cfd_test_harness",
- "field_core",
- "grass_app",
- "grass_io",
- "grass_mpi",
- "grass_scheduler",
- "serde",
-]
-
-[[package]]
-name = "cfd_noneq"
-version = "0.1.0"
-dependencies = [
- "cfd_eos",
- "field_core",
- "grass_app",
- "grass_mpi",
- "grass_scheduler",
- "serde",
-]
-
-[[package]]
-name = "cfd_output"
-version = "0.1.0"
-dependencies = [
- "cfd_boundary",
- "cfd_eos",
- "cfd_solver",
- "cfd_state",
- "cfd_test_harness",
- "field_core",
- "grass_app",
- "grass_scheduler",
-]
-
-[[package]]
-name = "cfd_riemann"
-version = "0.1.0"
-dependencies = [
- "cfd_eos",
- "cfd_state",
-]
-
-[[package]]
-name = "cfd_solver"
-version = "0.1.0"
-dependencies = [
- "cfd_boundary",
- "cfd_eos",
- "cfd_output",
- "cfd_riemann",
- "cfd_state",
- "cfd_test_harness",
- "field_core",
- "grass_app",
- "grass_mpi",
- "grass_scheduler",
- "serde",
- "toml",
-]
-
-[[package]]
-name = "cfd_state"
-version = "0.1.0"
-dependencies = [
- "field_core",
-]
-
-[[package]]
-name = "cfd_steady"
-version = "0.1.0"
-dependencies = [
- "cfd_boundary",
- "cfd_eos",
- "cfd_riemann",
- "cfd_solver",
- "cfd_state",
- "cfd_test_harness",
- "field_core",
- "grass_app",
- "grass_mpi",
- "grass_scheduler",
- "serde",
-]
-
-[[package]]
-name = "cfd_surface"
-version = "0.1.0"
-dependencies = [
- "cfd_eos",
- "cfd_ibm",
- "cfd_state",
- "field_core",
- "grass_app",
- "grass_mpi",
- "grass_scheduler",
-]
-
-[[package]]
 name = "cfd_test_harness"
-version = "0.1.0"
-
-[[package]]
-name = "cfd_turbulence"
-version = "0.1.0"
-dependencies = [
- "cfd_boundary",
- "cfd_eos",
- "cfd_riemann",
- "cfd_solver",
- "cfd_state",
- "cfd_steady",
- "cfd_test_harness",
- "field_core",
- "grass_app",
- "grass_scheduler",
- "serde",
-]
-
-[[package]]
-name = "cfd_verify"
 version = "0.1.0"
 
 [[package]]
@@ -296,23 +112,23 @@ checksum = "ef8ae57c4978a2acd8b869ce6b9ca1dfe817bff704c220209fdef2c0b75a01b9"
 name = "dev_field_efvm"
 version = "0.1.0"
 dependencies = [
- "cfd_axisym",
- "cfd_boundary",
- "cfd_diag",
- "cfd_eos",
- "cfd_erosion",
- "cfd_ibm",
- "cfd_noneq",
- "cfd_output",
- "cfd_riemann",
- "cfd_solver",
- "cfd_state",
- "cfd_steady",
- "cfd_surface",
- "cfd_turbulence",
- "cfd_verify",
  "field_amr",
  "field_core",
+ "field_efvm_axisym",
+ "field_efvm_boundary",
+ "field_efvm_diag",
+ "field_efvm_eos",
+ "field_efvm_erosion",
+ "field_efvm_ibm",
+ "field_efvm_noneq",
+ "field_efvm_output",
+ "field_efvm_riemann",
+ "field_efvm_solver",
+ "field_efvm_state",
+ "field_efvm_steady",
+ "field_efvm_surface",
+ "field_efvm_turbulence",
+ "field_efvm_verify",
  "field_p4est",
  "grass_app",
  "grass_io",
@@ -345,7 +161,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 [[package]]
 name = "field_amr"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
+source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
 dependencies = [
  "field_core",
 ]
@@ -353,9 +169,9 @@ dependencies = [
 [[package]]
 name = "field_core"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
+source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
 dependencies = [
- "field_derive",
+ "field_mesh_derive",
  "grass_app",
  "grass_derive",
  "grass_mpi",
@@ -364,9 +180,193 @@ dependencies = [
 ]
 
 [[package]]
-name = "field_derive"
+name = "field_efvm_axisym"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
+dependencies = [
+ "field_core",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_riemann",
+ "field_efvm_solver",
+ "field_efvm_state",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+]
+
+[[package]]
+name = "field_efvm_boundary"
+version = "0.1.0"
+dependencies = [
+ "field_core",
+ "field_efvm_eos",
+ "field_efvm_state",
+ "grass_app",
+ "grass_scheduler",
+]
+
+[[package]]
+name = "field_efvm_diag"
+version = "0.1.0"
+dependencies = [
+ "field_core",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_solver",
+ "field_efvm_state",
+]
+
+[[package]]
+name = "field_efvm_eos"
+version = "0.1.0"
+dependencies = [
+ "field_efvm_state",
+]
+
+[[package]]
+name = "field_efvm_erosion"
+version = "0.1.0"
+dependencies = [
+ "field_core",
+ "field_efvm_solver",
+ "field_efvm_surface",
+ "grass_app",
+ "grass_scheduler",
+]
+
+[[package]]
+name = "field_efvm_ibm"
+version = "0.1.0"
+dependencies = [
+ "cfd_test_harness",
+ "field_core",
+ "field_efvm_axisym",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_riemann",
+ "field_efvm_solver",
+ "field_efvm_state",
+ "grass_app",
+ "grass_io",
+ "grass_mpi",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
+name = "field_efvm_noneq"
+version = "0.1.0"
+dependencies = [
+ "field_core",
+ "field_efvm_eos",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
+name = "field_efvm_output"
+version = "0.1.0"
+dependencies = [
+ "cfd_test_harness",
+ "field_core",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_solver",
+ "field_efvm_state",
+ "grass_app",
+ "grass_scheduler",
+]
+
+[[package]]
+name = "field_efvm_riemann"
+version = "0.1.0"
+dependencies = [
+ "field_efvm_eos",
+ "field_efvm_state",
+]
+
+[[package]]
+name = "field_efvm_solver"
+version = "0.1.0"
+dependencies = [
+ "cfd_test_harness",
+ "field_core",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_output",
+ "field_efvm_riemann",
+ "field_efvm_state",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "field_efvm_state"
+version = "0.1.0"
+dependencies = [
+ "field_core",
+]
+
+[[package]]
+name = "field_efvm_steady"
+version = "0.1.0"
+dependencies = [
+ "cfd_test_harness",
+ "field_core",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_riemann",
+ "field_efvm_solver",
+ "field_efvm_state",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
+name = "field_efvm_surface"
+version = "0.1.0"
+dependencies = [
+ "field_core",
+ "field_efvm_eos",
+ "field_efvm_ibm",
+ "field_efvm_state",
+ "grass_app",
+ "grass_mpi",
+ "grass_scheduler",
+]
+
+[[package]]
+name = "field_efvm_turbulence"
+version = "0.1.0"
+dependencies = [
+ "cfd_test_harness",
+ "field_core",
+ "field_efvm_boundary",
+ "field_efvm_eos",
+ "field_efvm_riemann",
+ "field_efvm_solver",
+ "field_efvm_state",
+ "field_efvm_steady",
+ "grass_app",
+ "grass_scheduler",
+ "serde",
+]
+
+[[package]]
+name = "field_efvm_verify"
+version = "0.1.0"
+
+[[package]]
+name = "field_mesh_derive"
+version = "0.1.0"
+source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -376,7 +376,7 @@ dependencies = [
 [[package]]
 name = "field_p4est"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?branch=main#3f420480a63a430fc49309fba4be57110b7cc2ad"
+source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
 dependencies = [
  "cc",
  "field_core",
@@ -397,8 +397,8 @@ checksum = "0cc23270f6e1808e30a928bdc84dea0b9b4136a8bc82338574f23baf47bbd280"
 
 [[package]]
 name = "grass_app"
-version = "0.1.1"
-source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+version = "0.1.2"
+source = "git+https://github.com/SueHeir/grass.git?rev=3e00781a357a0793c17dcadc61d418b4c849785e#3e00781a357a0793c17dcadc61d418b4c849785e"
 dependencies = [
  "downcast-rs",
  "grass_scheduler",
@@ -406,8 +406,8 @@ dependencies = [
 
 [[package]]
 name = "grass_derive"
-version = "0.1.1"
-source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+version = "0.1.2"
+source = "git+https://github.com/SueHeir/grass.git?rev=3e00781a357a0793c17dcadc61d418b4c849785e#3e00781a357a0793c17dcadc61d418b4c849785e"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -417,8 +417,8 @@ dependencies = [
 
 [[package]]
 name = "grass_io"
-version = "0.1.1"
-source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+version = "0.1.2"
+source = "git+https://github.com/SueHeir/grass.git?rev=3e00781a357a0793c17dcadc61d418b4c849785e#3e00781a357a0793c17dcadc61d418b4c849785e"
 dependencies = [
  "grass_app",
  "grass_derive",
@@ -430,8 +430,8 @@ dependencies = [
 
 [[package]]
 name = "grass_mpi"
-version = "0.1.1"
-source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+version = "0.1.2"
+source = "git+https://github.com/SueHeir/grass.git?rev=3e00781a357a0793c17dcadc61d418b4c849785e#3e00781a357a0793c17dcadc61d418b4c849785e"
 dependencies = [
  "libffi-sys",
  "mpi",
@@ -440,8 +440,8 @@ dependencies = [
 
 [[package]]
 name = "grass_multi"
-version = "0.1.1"
-source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+version = "0.1.2"
+source = "git+https://github.com/SueHeir/grass.git?rev=3e00781a357a0793c17dcadc61d418b4c849785e#3e00781a357a0793c17dcadc61d418b4c849785e"
 dependencies = [
  "grass_app",
  "grass_derive",
@@ -452,8 +452,8 @@ dependencies = [
 
 [[package]]
 name = "grass_scheduler"
-version = "0.1.1"
-source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923986815d22b2779a46a9507f"
+version = "0.1.2"
+source = "git+https://github.com/SueHeir/grass.git?rev=3e00781a357a0793c17dcadc61d418b4c849785e#3e00781a357a0793c17dcadc61d418b4c849785e"
 dependencies = [
  "grass_derive",
 ]
@@ -768,17 +768,17 @@ dependencies = [
 name = "test_cfd"
 version = "0.1.0"
 dependencies = [
- "cfd_boundary",
- "cfd_diag",
- "cfd_eos",
- "cfd_ibm",
- "cfd_output",
- "cfd_riemann",
- "cfd_solver",
- "cfd_state",
  "cfd_test_harness",
  "field_amr",
  "field_core",
+ "field_efvm_boundary",
+ "field_efvm_diag",
+ "field_efvm_eos",
+ "field_efvm_ibm",
+ "field_efvm_output",
+ "field_efvm_riemann",
+ "field_efvm_solver",
+ "field_efvm_state",
  "field_p4est",
  "grass_app",
  "grass_mpi",

@@ -26,20 +26,20 @@
 //! ```
 //!
 //! ## Where this lives
-//! The scheme assembled here (`FieldDefaultPlugins` + the `cfd_solver`/
-//! `cfd_boundary` plugins) is exactly what `test_cfd`'s `CfdDefaultPlugins`
+//! The scheme assembled here (`FieldDefaultPlugins` + the `field_efvm_solver`/
+//! `field_efvm_boundary` plugins) is exactly what `test_cfd`'s `CfdDefaultPlugins`
 //! bundles — this example wires the same plugins directly so it depends only on
 //! the `field_core`-backed physics crates (no `field_p4est`), and therefore
 //! builds and validates without a p4est install.
 
-use cfd_boundary::{BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::IdealGas;
-use cfd_output::write_vtk;
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryRegistry, SlipWall, SupersonicOutflow};
+use field_efvm_eos::IdealGas;
+use field_efvm_output::write_vtk;
+use field_efvm_solver::{
     advance_to_time_target, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
     SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
-use cfd_state::{CfdState, ConsVar};
+use field_efvm_state::{CfdState, ConsVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -95,7 +95,7 @@ struct ConvergenceCfg {
 /// the initial field, translated by the mean flow. Returns the conserved state
 /// at a point. Nondimensional (ρ∞ = p∞ = T∞ = 1); only γ enters the dynamics.
 fn vortex_state(v: &VortexCfg, t: f64, x: Vec3) -> ConsVar {
-    cfd_diag::vortex::ShuVortex {
+    field_efvm_diag::vortex::ShuVortex {
         gamma: v.gamma,
         beta: v.beta,
         mean_u: v.mean_u,
@@ -150,7 +150,7 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
     app.add_plugins(FieldDefaultPlugins { mesh })
         .add_plugins(CfdStatePlugin::new(ic))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(flux)
         .add_plugins(integrator)
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
@@ -207,7 +207,7 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
 }
 
 /// Least-squares slope of `log(err)` vs `log(1/h)` — the fitted convergence order.
-use cfd_diag::convergence::fitted_order;
+use field_efvm_diag::convergence::fitted_order;
 
 fn main() {
     let path = std::env::args()

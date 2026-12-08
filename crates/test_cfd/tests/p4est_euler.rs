@@ -3,14 +3,14 @@
 //! `cfl_generic`, halo, boundary, flux, update — runs unchanged on genuine,
 //! arbitrary-level p4est AMR. Integration test (own process) for `MPI_Init`.
 
-use cfd_boundary::{boundary_system, BoundaryRegistry};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_riemann::Rusanov;
-use cfd_solver::{
+use field_efvm_boundary::{boundary_system, BoundaryRegistry};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_riemann::Rusanov;
+use field_efvm_solver::{
     cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system, EulerIntegrator,
     RiemannFluxResource, SolverConfig, SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{register_field_data, CommPlugin, FieldRegistry, FvMesh, MeshScheduleSet, FieldRegistryPlugin};
 use field_p4est::{ForestGrid, ForestLayout, ForestMesh};
 use grass_app::prelude::*;

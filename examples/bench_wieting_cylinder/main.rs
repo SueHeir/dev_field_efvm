@@ -14,19 +14,19 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
-use cfd_ibm::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
+use field_efvm_ibm::{
     compute_marker_heat_flux, compute_wall_heat_flux,
     surface_sampler::{sample_cylinder_surface_at_angle, SurfaceSamplerContext},
     Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IbmGhostCells, IbmMarkers,
     IsothermalGhostCellIbmPlugin, TractionSample,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -278,7 +278,7 @@ fn local_normal_spacing(mesh: &UniformMesh, surface_pt: Vec3, normal: Vec3) -> f
 /// Sample surface pressure [Pa], heat flux into solid [W/m^2], and fluid sample
 /// temperature [K] at circumferential angle `theta_deg` (0 = stagnation point
 /// `(-R, 0)`, +theta = upper `+y` side, -theta = lower `-y` side, matching
-/// Wieting 1987 Fig. 10 & Appendix E) using `cfd_ibm::surface_sampler`.
+/// Wieting 1987 Fig. 10 & Appendix E) using `field_efvm_ibm::surface_sampler`.
 ///
 /// `offset_cells` is the wall-normal probe offset in units of the local
 /// directional cell spacing `h_local(theta)` (1.5 on both uniform and stretched
@@ -673,9 +673,9 @@ fn main() {
 
     // Integrated heat transfer: conservative solver faces vs analytic markers
     let solid_thermal = if args.wall == "isothermal" {
-        cfd_ibm::SolidWallThermal::Isothermal(T_WALL)
+        field_efvm_ibm::SolidWallThermal::Isothermal(T_WALL)
     } else {
-        cfd_ibm::SolidWallThermal::Adiabatic
+        field_efvm_ibm::SolidWallThermal::Adiabatic
     };
     let (q_total_wall, area_wall) =
         compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, solid_thermal);

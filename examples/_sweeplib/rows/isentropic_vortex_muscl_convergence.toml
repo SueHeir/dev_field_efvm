@@ -4,7 +4,7 @@
 [[row]]
 manifest_id = "isentropic_vortex_muscl_convergence"
 table = "validations"
-label = '''`crates/cfd_solver/tests/isentropic_vortex_muscl_convergence.rs`'''
+label = '''`crates/field_efvm_solver/tests/isentropic_vortex_muscl_convergence.rs`'''
 col2 = '''analytical (Shu vortex, MUSCL)'''
 col3 = '''smoke'''
 evidence = "transcript"

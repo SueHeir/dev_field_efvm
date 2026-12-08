@@ -5,15 +5,15 @@
 //! the uniform-grid run and the p4est-AMR run execute **the same physics code**
 //! — that is what makes the AMR-vs-uniform comparison in the README meaningful.
 
-use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_riemann::Hllc;
-use cfd_solver::{
+use field_efvm_boundary::{boundary_system, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_riemann::Hllc;
+use field_efvm_solver::{
     cfl_generic_system, compute_slopes_system, halo_system, muscl_flux_system, update_system,
     zero_rhs_system, MusclSlopes, Rk3Integrator, RiemannFluxResource, SlopeLimiter, SolverConfig,
     SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     register_field_data, BoundarySide, CartesianMesh, CommPlugin, FieldRegistry,
     FieldRegistryPlugin, FvMesh, MeshScheduleSet, Vec3,
@@ -442,7 +442,7 @@ pub fn mach_decay_error(profile: &[Sample], xm_over_d: f64) -> (usize, f64, f64)
 
 // ─── Positivity-admissible slope guard ───────────────────────────────────────
 //
-// WHY THIS EXISTS. `cfd_solver::compute_slopes_system` limits the slope of each
+// WHY THIS EXISTS. `field_efvm_solver::compute_slopes_system` limits the slope of each
 // *conserved* variable independently with a TVD limiter, and its own doc comment
 // is explicit that it "does not re-check the reconstructed face value, so it is
 // stable rather than provably monotone". Independently limiting `rho`, `rho u`
@@ -482,12 +482,12 @@ pub fn mach_decay_error(profile: &[Sample], xm_over_d: f64) -> (usize, f64, f64)
 // non-positive, and those are written to the JSON and reported.
 //
 // SCOPE. Deliberately local to this benchmark rather than pushed into
-// `cfd_solver`, so it cannot change any other benchmark's numbers in the same
+// `field_efvm_solver`, so it cannot change any other benchmark's numbers in the same
 // PR. It is a promotion candidate; see the FOLLOWUP in the PR.
 
-pub use cfd_solver::{slope_positivity_guard_system, SlopeGuardStats};
+pub use field_efvm_solver::{slope_positivity_guard_system, SlopeGuardStats};
 #[cfg(test)]
-use cfd_solver::{admissible_theta, cons_admissible};
+use field_efvm_solver::{admissible_theta, cons_admissible};
 
 #[cfg(test)]
 mod guard_tests {
@@ -502,7 +502,7 @@ mod guard_tests {
             u.rho_e + f * s.rho_e,
         )
     }
-    use cfd_eos::{Eos, IdealGas};
+    use field_efvm_eos::{Eos, IdealGas};
 
     /// A hypersonic conserved state, built from primitives so `p` is exact.
     fn hypersonic(mach: f64) -> ConsVar {

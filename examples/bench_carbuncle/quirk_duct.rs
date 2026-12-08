@@ -42,14 +42,14 @@
 //! express it. This example therefore carries a benchmark-local
 //! [`PerturbedDuctMesh`] that implements `FvMesh + CartesianMesh` exactly as
 //! FIELD's trait documentation invites ("an unstructured mesh would implement
-//! `FvMesh` alone"), so the case rides the **production** `cfd_solver` flux
+//! `FvMesh` alone"), so the case rides the **production** `field_efvm_solver` flux
 //! assembly, boundary fill, CFL, MUSCL slope pass and SSP-RK3 integrator
 //! unchanged. The tilted centre-row faces need a true normal-frame flux — the
 //! trait's default `flux_normal` handles axis-aligned normals only, and the
 //! perturbed centre-line tilts that row by `≈2ε/Δx` radians — and that wrapper
-//! is now `cfd_riemann::RotatedFlux`, promoted out of this file because every
+//! is now `field_efvm_riemann::RotatedFlux`, promoted out of this file because every
 //! non-axis-aligned face in the repo needs it, not just Quirk's duct. The
-//! Rankine-Hugoniot post-shock state is likewise `cfd_eos::gasdynamics`. This
+//! Rankine-Hugoniot post-shock state is likewise `field_efvm_eos::gasdynamics`. This
 //! example's only remaining benchmark-local piece is [`PerturbedDuctMesh`],
 //! which is Quirk's geometry and nothing else.
 //!
@@ -95,15 +95,15 @@
 //!     --flux hllc --steps 2000 --csv out/quirk_hllc.csv
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::gasdynamics::MovingShock;
-use cfd_eos::{Eos, IdealGas};
-use cfd_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlux, Rusanov};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::gasdynamics::MovingShock;
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlux, Rusanov};
+use field_efvm_solver::{
     compute_slopes_system, flux_system, muscl_flux_system, CfdCorePlugin, IdealGasPlugin,
     IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig, SolverState,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, CartesianMesh, CommPlugin, Face, FieldRegistry, FieldRegistryPlugin, FvMesh,
     HaloPlan, MeshScheduleSet, Vec3,
@@ -608,7 +608,7 @@ impl Scheme {
 // the WITHHELD-never-PASS verdict, the atomic per-case JSON write, and the
 // host/target stamp — are shared with every other benchmark in this repo.
 // Crash-safe case-runner mechanics (STATUS line, WallCap, verdict, atomic JSON).
-use cfd_verify::case_runner::{self, arg, host, target, write_case_json, Stop, WallCap};
+use field_efvm_verify::case_runner::{self, arg, host, target, write_case_json, Stop, WallCap};
 
 fn main() {
     // ── Quirk §2.6 set-up ───────────────────────────────────────────────────
@@ -646,7 +646,7 @@ fn main() {
     // Pre-shock gas at rest, scaled so a1 = 1 (⇒ shock speed W = Ms exactly, and
     // one step of unit CFL moves the shock one cell). γ = 1.4 ⇒ ρ1 = γ, p1 = 1
     // gives a1 = √(γ p1 / ρ1) = 1. The jump itself is Rankine–Hugoniot across a
-    // shock of Mach number Ms moving into still gas — `cfd_eos::gasdynamics`,
+    // shock of Mach number Ms moving into still gas — `field_efvm_eos::gasdynamics`,
     // pinned there against NACA 1135 Table II.
     let shock = MovingShock::into_still_gas(ms, gamma, gamma, 1.0);
     let MovingShock { rho1, p1, a1, rho2, p2, u2, a2, .. } = shock;

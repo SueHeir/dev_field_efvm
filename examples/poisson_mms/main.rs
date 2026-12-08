@@ -292,7 +292,7 @@ fn l2_error(mesh: &UniformMesh, domain: f64, x: &CellVector) -> f64 {
     (num / vol).sqrt()
 }
 
-use cfd_diag::convergence::fitted_order;
+use field_efvm_diag::convergence::fitted_order;
 
 fn run_case(cfg: &Config, n: usize) -> (f64, usize, f64, usize) {
     let levels = hierarchy_levels(n, cfg.solver.min_coarse_cells);

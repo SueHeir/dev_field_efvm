@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a `.cfdmovie` stream (see `crates/cfd_output/src/movie.rs`) to MP4 + GIF.
+"""Render a `.cfdmovie` stream (see `crates/field_efvm_output/src/movie.rs`) to MP4 + GIF.
 
     tools/render_movie.py --probe out/dmr.cfdmovie
     tools/render_movie.py out/blast.cfdmovie --field density \

@@ -18,7 +18,7 @@
 //!
 //! Before 2026-12-05 the diffusive term of the time step was `2 nu sum_i 1/h_i^2`
 //! with `nu = mu/rho` — the *kinematic viscosity* and nothing else. But
-//! `cfd_solver::assemble_viscous` has carried the **Fourier conduction** flux
+//! `field_efvm_solver::assemble_viscous` has carried the **Fourier conduction** flux
 //! `-div(k grad T)`, `k = cp mu / Pr`, and the full Newtonian stress, since the
 //! viscous operator was rewritten. Both of those diffuse faster than `nu`:
 //!
@@ -31,7 +31,7 @@
 //! `gamma/Pr` — 28x at `Pr = 0.05` — in general. Too small in `lambda` means too
 //! *large* in `dt = cfl / lambda`: the error was in the unsafe direction, and the
 //! default `cfl = 0.4` is what kept it off every gate. See
-//! `cfd_solver::diffusive_lambda` for the derivation and its primary-source
+//! `field_efvm_solver::diffusive_lambda` for the derivation and its primary-source
 //! equation numbers; they are not repeated here.
 //!
 //! The four gates:
@@ -61,18 +61,18 @@
 //!
 //! It is an algebra-and-wiring gate, not a stability gate. It proves the three
 //! CFL call sites evaluate one formula and that the formula has the `Pr`
-//! dependence derived in `cfd_solver::diffusive_lambda`; it does **not** prove
+//! dependence derived in `field_efvm_solver::diffusive_lambda`; it does **not** prove
 //! the resulting `dt` is stable. That claim needs a measurement, and the
 //! measurement is the bisection in `main.rs` — which is reported as a number,
 //! not as a band, because the repo has no independent reference for the maximum
 //! stable CFL of this particular discretisation.
 
-use cfd_eos::{Eos, IdealGas, Prandtl, Viscosity};
-use cfd_solver::{
+use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
+use field_efvm_solver::{
     cfl_generic_system, cfl_system, diffusive_lambda, inviscid_lambda, max_diffusivity,
     CfdStatePlugin, IdealGasPlugin, SolverConfig, SolverState,
 };
-use cfd_state::{ConsVar, PrimVar};
+use field_efvm_state::{ConsVar, PrimVar};
 use field_core::{
     FieldDefaultPlugins, FvMesh, MeshScheduleSet, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -214,7 +214,7 @@ fn production_dt(pr: Prandtl, generic: bool) -> f64 {
         .add_plugins(IdealGasPlugin);
     // Replace the air gas/transport the plugin registered with the probe's.
     app.add_resource(gas());
-    app.add_resource(cfd_eos::EosResource(std::sync::Arc::new(gas())));
+    app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas())));
     app.add_resource(Viscosity::Constant(PROBE_MU));
     app.add_resource(pr);
     app.add_resource(SolverState::default());

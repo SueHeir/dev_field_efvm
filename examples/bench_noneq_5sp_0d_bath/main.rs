@@ -1,4 +1,4 @@
-//! `bench_noneq_5sp_0d_bath` — Validation harness for `cfd_noneq` (benchmarks N01 and N02).
+//! `bench_noneq_5sp_0d_bath` — Validation harness for `field_efvm_noneq` (benchmarks N01 and N02).
 //!
 //! Runs individual validation cases by `--case <id>` and writes structured JSON
 //! reports (including host/arch provenance, time histories, conservation drifts,
@@ -16,7 +16,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cfd_noneq::{
+use field_efvm_noneq::{
     advance_adaptive, elemental_densities, integrate_isothermal_landau_teller,
     invert_t_equilibrium, isothermal_landau_teller_exact, law_of_mass_action_residuals,
     mixture_rho_e_total, solve_adiabatic_equilibrium, step_fixed, vibrational_relaxation_times,

@@ -196,7 +196,7 @@ def main() -> int:
     print("Arm (C) is the one row where the two sides are not the same machine, and "
           "deliberately so: `sweep.py --standoff` re-runs no physics, it reads the "
           "stagnation-line profile out of each cylinder JSON and hands it to "
-          "`cfd_diag`'s locators, so it runs on elizabeth-hpc in both columns "
+          "`field_efvm_diag`'s locators, so it runs on elizabeth-hpc in both columns "
           f"(x86_64: {hosts(x86, True)}; aarch64 column: {hosts(arm, True)}). What "
           "differs between the arm-(C) columns is therefore the aarch64 *flow "
           "solution* fed into an identical locator, which is the part of arm (C) a "

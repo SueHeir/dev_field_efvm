@@ -12,5 +12,5 @@ manifest_id = "sod_shock_tube"
 table = "demos"
 label = '''[sod_shock_tube](sod_shock_tube/README.md)'''
 col2 = '''end-to-end FIELD/CFD path and VTK output for the classic Sod problem'''
-col3 = '''no reference comparison, no verdict; the gate is `cargo test -p cfd_solver --test sod_exact_convergence`'''
+col3 = '''no reference comparison, no verdict; the gate is `cargo test -p field_efvm_solver --test sod_exact_convergence`'''
 evidence = "none"

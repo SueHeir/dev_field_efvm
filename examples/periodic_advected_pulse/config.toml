@@ -1,4 +1,4 @@
-# Periodic advected-pulse validation for cfd_boundary.
+# Periodic advected-pulse validation for field_efvm_boundary.
 #
 # A smooth density pulse at constant pressure and velocity is an exact Euler
 # entropy/contact wave. The pulse crosses the periodic x boundary; the

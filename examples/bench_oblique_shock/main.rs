@@ -15,7 +15,7 @@
 //! from the leading edge at (0, 0). This is the same physical problem as a wedge
 //! in an axis-aligned stream, rotated by θ — and it is the *right* frame for a
 //! Cartesian finite-volume mesh, because the wedge surface is then a mesh-aligned
-//! slip wall, which `cfd_boundary::SlipWall` represents exactly. No immersed
+//! slip wall, which `field_efvm_boundary::SlipWall` represents exactly. No immersed
 //! boundary, no cut cells, no staircase surface: the only discretization error in
 //! the wall is zero, which isolates what we actually want to measure — the
 //! solver's shock angle and jump conditions.
@@ -79,8 +79,8 @@ mod oblique;
 
 use std::time::Instant;
 
-use cfd_solver::{CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin, SolverState};
-use cfd_state::CfdState;
+use field_efvm_solver::{CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin, SolverState};
+use field_efvm_state::CfdState;
 use test_cfd::prelude::*;
 
 const GAMMA: f64 = 1.4;
@@ -633,7 +633,7 @@ fn main() {
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(move |_x| freestream))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(MusclPlugin::<UniformMesh>::hllc())
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {

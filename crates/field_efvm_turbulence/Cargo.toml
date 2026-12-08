@@ -1,0 +1,25 @@
+[package]
+name = "field_efvm_turbulence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "RANS turbulence modeling plugins for the compressible FIELD finite-volume tier (Menter k-omega SST)."
+
+[dependencies]
+serde.workspace = true
+field_core.workspace = true
+grass_app.workspace = true
+grass_scheduler.workspace = true
+field_efvm_state.workspace = true
+field_efvm_eos.workspace = true
+field_efvm_riemann.workspace = true
+field_efvm_solver.workspace = true
+field_efvm_steady.workspace = true
+
+[features]
+mpi_backend = ["field_core/mpi_backend", "field_efvm_solver/mpi_backend", "field_efvm_steady/mpi_backend"]
+
+[dev-dependencies]
+field_efvm_boundary.workspace = true
+cfd_test_harness.workspace = true

@@ -8,7 +8,7 @@ concurrently, so any test *binary* that builds more than one MPI-touching thing
 (a GRASS ``App``, which FIELD's ``CommPlugin`` gives an ``MpiCommBackend``, or a
 ``ForestGrid``, which builds a ``p4est`` over the process communicator) must
 serialise them.  Measured, that is not theoretical: before the gate was added,
-``cfd_solver``'s 7-test lib binary died on 3 of 60 runs on each of two hosts,
+``field_efvm_solver``'s 7-test lib binary died on 3 of 60 runs on each of two hosts,
 inside ``PMPI_Allreduce``.
 
 Rule enforced here, deliberately at file granularity because the ``App`` is
@@ -22,7 +22,7 @@ often built in a helper rather than in the test body:
     ``cfd_test_harness::serialize_mpi()`` as the first statement of every one of
     its tests.
 
-``App::new`` deliberately is *not* a marker: ``cfd_boundary``'s lib tests build
+``App::new`` deliberately is *not* a marker: ``field_efvm_boundary``'s lib tests build
 an ``App`` with only a boundary plugin, never install a comm backend and never
 call ``prepare()``, so they make no MPI call and gating them would cost test
 parallelism for nothing.  If a fourth way to obtain a communicator appears, add
@@ -31,7 +31,7 @@ it to ``MPI_MARKERS`` --- the list is the whole of this check's knowledge.
 Single-test binaries are exempt: one test cannot race itself.  Adding a second
 test to one of them is exactly the regression this script exists to catch, since
 it reintroduces the flake with no other visible change.  That is now an observed
-event and not only a predicted one: ``cfd_solver``'s ``sod_exact_convergence.rs``
+event and not only a predicted one: ``field_efvm_solver``'s ``sod_exact_convergence.rs``
 was a one-test binary, hence exempt, until the AUSM+-up goal added two more tests
 to it on 2026-12-05.  All three call a ``simulate`` helper that builds a real
 ``App`` with ``FieldDefaultPlugins``, so the file went from exempt to a 3-test
@@ -44,26 +44,26 @@ excludes only the tests that actually take it: one ungated MPI-touching test in 
 binary can be inside ``PMPI_Allreduce`` at the same instant as a gated one, and
 the flake returns in full while every gated test still looks correct.  That is
 not hypothetical either --- it is how this check came to be red on ``main`` for
-every worker in the repo (22 violations, 2026-12-05): ``cfd_solver``'s lib binary
+every worker in the repo (22 violations, 2026-12-05): ``field_efvm_solver``'s lib binary
 had ``tests.rs`` fully gated and ``positivity.rs`` not gated at all, in the same
 binary.  So the remedy for a violation is the guard, never an exemption, unless
 the file provably cannot reach MPI.
 
 Nothing is exempt on those grounds today, and the bar for adding something is the
-one ``cfd_boundary`` clears: no live communicator is constructed at all.  That
+one ``field_efvm_boundary`` clears: no live communicator is constructed at all.  That
 bar was tested against the two files this gate first went red on, and neither
-clears it: ``cfd_output``'s ``residual.rs`` builds ``App::new()`` +
+clears it: ``field_efvm_output``'s ``residual.rs`` builds ``App::new()`` +
 ``FieldDefaultPlugins`` + ``prepare()`` in ``plugin_samples_completed_steps_only``,
-and ``cfd_solver``'s ``positivity.rs`` does the same in both of its two
+and ``field_efvm_solver``'s ``positivity.rs`` does the same in both of its two
 end-to-end plugin tests.  Narrowing this rule to exempt either file would
 therefore have exempted its MPI-touching tests along with its pure-unit ones,
 which is the opposite of what a narrowing is for -- so the guard went on every
 test of both files instead.  Reaching
-MPI through a *helper* is not an exemption --- ``cfd_output``'s ``movie.rs`` builds
+MPI through a *helper* is not an exemption --- ``field_efvm_output``'s ``movie.rs`` builds
 its ``App`` in an ``app_with`` helper called from five of its six tests, which is
 precisely the case the file-granularity rule above exists to cover.  Note also
 that a crate needs no ``mpi_backend`` feature of its own to be at risk:
-``cfd_output`` has none, but CI's mpi_backend step enables
+``field_efvm_output`` has none, but CI's mpi_backend step enables
 ``field_core/mpi_backend`` workspace-wide and feature unification hands its lib
 tests the real ``MpiCommBackend`` regardless.
 

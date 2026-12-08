@@ -41,7 +41,7 @@ here                      harvested from
                           ``BAND_TIME_*`` constants
 ========================  =====================================================
 
-The Rust mirror is ``crates/cfd_diag/src/convergence.rs``, called by the
+The Rust mirror is ``crates/field_efvm_diag/src/convergence.rs``, called by the
 benchmark binaries themselves. The two are deliberately **separate
 implementations of one written-down rule** -- that independence is the
 cross-check ``bench_shu_osher`` ("independent Python recomputation agrees with

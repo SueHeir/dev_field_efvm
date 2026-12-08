@@ -1,6 +1,6 @@
 //! Validation suite and descending-jet demo for prescribed-motion rigid-body
 //! immersed boundaries and attached moving nozzle inflow patches
-//! (`cfd_ibm::MovingBodyIbmPlugin` + `cfd_ibm::MovingNozzle`).
+//! (`field_efvm_ibm::MovingBodyIbmPlugin` + `field_efvm_ibm::MovingNozzle`).
 //!
 //! Modes (`--mode <name>`):
 //! - `galilean`: Gate 1 — Galilean invariance (translating cylinder in still
@@ -20,7 +20,7 @@
 //!   `--features mpi_uniform`) on a moving body with an active supersonic
 //!   moving nozzle.
 //! - `axisym`: Gate 6 — Axisymmetric `(r, z)` moving rigid body + downward
-//!   supersonic moving nozzle over a flat ground wall (`cfd_axisym::AxisymmetricMesh`),
+//!   supersonic moving nozzle over a flat ground wall (`field_efvm_axisym::AxisymmetricMesh`),
 //!   verifying revolved surface area, exact 4-component discrete budget closure
 //!   (including radial hoop-pressure source `∫ (p/r) dV`), circular-area nozzle
 //!   mass-flow / gross-thrust rates, zero swirl, and strict positivity.
@@ -30,28 +30,28 @@
 
 #![allow(clippy::needless_range_loop)]
 
-use cfd_axisym::{
+use field_efvm_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricSolverPlugin,
 };
-use cfd_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
-use cfd_ibm::grass_mpi::{finalize_mpi, CommResource};
-use cfd_ibm::{
+use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin, SupersonicOutflow};
+use field_efvm_eos::{Eos, EosResource, IdealGas, Viscosity};
+use field_efvm_ibm::grass_mpi::{finalize_mpi, CommResource};
+use field_efvm_ibm::{
     FreshCellPolicy, IbmBudget, MarkerForce, MovingBodies, MovingBodyIbmPlugin, MovingNozzle,
     MovingNozzleCells, MovingRigidBody, NozzleStateSpec, PrescribedMotion, RigidBodyShape,
 };
-use cfd_output::bench::host_name;
-use cfd_output::movie::{
+use field_efvm_output::bench::host_name;
+use field_efvm_output::movie::{
     capture_movie_frame, finish_movie, MovieCadence, MovieConfig, MovieField, MovieMeta,
     MovieWriterPlugin,
 };
-use cfd_solver::positivity::{PositivityTripwire, PositivityTripwirePlugin};
-use cfd_solver::{
+use field_efvm_solver::positivity::{PositivityTripwire, PositivityTripwirePlugin};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
+use field_efvm_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
 use field_core::{
     BoundarySide, CommPlugin, FieldDefaultPlugins, FieldRegistry, FieldRegistryPlugin, FvMesh,
     HaloPeriodicity, StructuredMesh, UniformMesh, UniformMeshConfig, UniformMeshPlugin,
@@ -169,7 +169,7 @@ fn sample_cylinder_cp(
         let px = center[0] + (radius + offset) * theta.cos();
         let py = center[1] + (radius + offset) * theta.sin();
         let cp = if let Some(prim) =
-            cfd_ibm::sample_fluid_trilinear(&*mesh, &state, &mask, &*eos.0, [px, py, z_mid])
+            field_efvm_ibm::sample_fluid_trilinear(&*mesh, &state, &mask, &*eos.0, [px, py, z_mid])
         {
             (prim.p - p_inf) / q_inf
         } else {
@@ -1289,7 +1289,7 @@ fn run_axisym(args: &Args) -> bool {
         // Check revolved sphere surface area 4*pi*R^2.
         let exact_sphere_area = 4.0 * std::f64::consts::PI * r_body * r_body;
         let marker_area: f64 = app
-            .get_resource_ref::<cfd_ibm::IbmMarkers>()
+            .get_resource_ref::<field_efvm_ibm::IbmMarkers>()
             .unwrap()
             .markers
             .iter()

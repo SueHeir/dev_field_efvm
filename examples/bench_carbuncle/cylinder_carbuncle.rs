@@ -1,5 +1,5 @@
 //! **Hypersonic cylinder bow-shock carbuncle gate** — a Mach 10 / 15 / 20
-//! cylinder on the existing `cfd_ibm` ghost-cell immersed boundary, gated on
+//! cylinder on the existing `field_efvm_ibm` ghost-cell immersed boundary, gated on
 //! stagnation-line pressure smoothness and the absence of a carbuncle spike.
 //!
 //! # Provenance of the test and the diagnostic
@@ -33,7 +33,7 @@
 //! tests. The same preprint records the 2009 test as a 50 × 25-cell "1.5-D"
 //! steady normal shock at `M∞ = 6` run for 40 000 steps at `CFL = 0.5`; this
 //! example runs the *blunt-body* form of the same question, which is what the
-//! `cfd_ibm` cylinder can express and what the entry and plume rungs actually
+//! `field_efvm_ibm` cylinder can express and what the entry and plume rungs actually
 //! depend on.
 //!
 //! See `examples/bench_carbuncle/README.md` for the full pass band and the
@@ -43,7 +43,7 @@
 //!
 //! Perfect gas, `γ = 1.4`, inviscid (Euler). A cylinder of diameter `D = 1`
 //! centred at the origin is immersed in a Cartesian grid by the sharp-interface
-//! ghost-cell IBM (`cfd_ibm::CylinderIbmPlugin`). The domain is the **forebody
+//! ghost-cell IBM (`field_efvm_ibm::CylinderIbmPlugin`). The domain is the **forebody
 //! only**: `x ∈ [-1.25, 0]`, so the downstream boundary sits at the cylinder's
 //! widest point, where the shock layer is supersonic. The near-wake of a
 //! cylinder in inviscid hypersonic flow is a near-vacuum that would dominate the
@@ -88,20 +88,20 @@
 //!     --mach 20 --cells-per-d 40 --flux hllc --out out/cyl_m20_n40_hllc
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_diag::{locate_front, nose_protrusion, Front, FrontRule, Row, SearchWindow};
-use cfd_eos::gasdynamics::{normal_shock_p_ratio, pitot_over_pinf};
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_diag::{locate_front, nose_protrusion, Front, FrontRule, Row, SearchWindow};
+use field_efvm_eos::gasdynamics::{normal_shock_p_ratio, pitot_over_pinf};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_solver::{
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_output::{
+use field_efvm_output::{
     capture_movie_frame, finish_movie, fluid_density, DensityResidualMonitor, MovieConfig,
     MovieField, MovieMeta, MovieWriterPlugin,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -148,10 +148,10 @@ impl Scheme {
 // the WITHHELD-never-PASS verdict, the atomic per-case JSON write, and the
 // host/target stamp — are shared with every other benchmark in this repo.
 // Crash-safe case-runner mechanics (STATUS line, WallCap, verdict, atomic JSON).
-use cfd_verify::case_runner::{self, arg, host, target, write_case_json, Stop, WallCap};
+use field_efvm_verify::case_runner::{self, arg, host, target, write_case_json, Stop, WallCap};
 
 // The Rayleigh pitot formula and the normal-shock static pressure ratio used to
-// be transcribed here. They are now `cfd_eos::gasdynamics`, pinned there against
+// be transcribed here. They are now `field_efvm_eos::gasdynamics`, pinned there against
 // NACA Report 1135's Table II; the expressions are unchanged, so every number
 // this binary prints is unchanged (see `examples/VERIFICATION.md`).
 
@@ -271,7 +271,7 @@ fn main() {
 
     let mut app = App::new();
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
-        .add_plugins(cfd_solver::CfdStatePlugin::new(init))
+        .add_plugins(field_efvm_solver::CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
         // ── Plugin order is load-bearing here. ──────────────────────────────
@@ -343,7 +343,7 @@ fn main() {
     }
 
     // ── March, tracking the density residual ────────────────────────────────
-    // The monitor is `cfd_output`'s, harvested from the version that used to be
+    // The monitor is `field_efvm_output`'s, harvested from the version that used to be
     // inline here: same RMS norm, same solid-cells-pinned-to-a-constant rule,
     // same orders-of-reduction definition. The extra `|| now == steps` below is
     // this benchmark's own cadence rule on top of the monitor's, so that the
@@ -376,7 +376,7 @@ fn main() {
         let state = reg.get::<CfdState>().expect("CfdState");
         let mask = reg.get::<SolidMask>().expect("SolidMask");
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
-        // The non-physical watch is deliberately *not* the `cfd_solver`
+        // The non-physical watch is deliberately *not* the `field_efvm_solver`
         // positivity tripwire: that one is per-step and tests `p > 0`, which on
         // this case is a different (stricter, and much more expensive) question
         // than the `rho`/`rho_e` finiteness this grade has always used. Swapping
@@ -427,10 +427,10 @@ fn main() {
 
     // Shock front per row: the first column from the inflow whose pressure
     // crosses the half-jump level. `None` for rows the shock never reaches.
-    // cfd_diag::FrontRule::HalfJumpCrossing, with the solid mask stopping the
+    // field_efvm_diag::FrontRule::HalfJumpCrossing, with the solid mask stopping the
     // scan: a row whose scan reaches the body before the trigger has no shock,
     // which is not the same as a weak one. Deliberately NOT sub-cell refined;
-    // see cfd_diag/src/front.rs for why a shape metric must not be.
+    // see field_efvm_diag/src/front.rs for why a shape metric must not be.
     let rule = FrontRule::HalfJumpCrossing { trigger: p_trigger };
     let xs_row: Vec<f64> = (0..ni).map(|i| mesh.cell_centroid(mesh.idx(i, 0, 0))[0]).collect();
     let mut front = Front::default();
@@ -484,7 +484,7 @@ fn main() {
     }
 
     // ── C2: nose protrusion of the shock front ──────────────────────────────
-    // cfd_diag::nose_protrusion: fit x = a + b y^2 over the OFF-nose band
+    // field_efvm_diag::nose_protrusion: fit x = a + b y^2 over the OFF-nose band
     // 0.3 <= |y|/R <= 1, extrapolate into |y|/R < 0.3, report the worst
     // (fit - x_s)/dx there. No nose front is +inf, i.e. a failure.
     let prot = nose_protrusion(&front, y_stag, radius, dx, 0.3, 1.0);

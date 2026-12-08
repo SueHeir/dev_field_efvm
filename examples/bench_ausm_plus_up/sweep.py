@@ -708,14 +708,14 @@ def carb_table(recs: list[dict]) -> str:
             "quantised to `dx` and biased upstream by half the captured shock's width, "
             "so a more dissipative scheme reports a larger standoff *because* it is "
             "more dissipative;\n"
-            "* **grad-max** is `cfd_diag`'s `GradientMax` on density with parabolic "
+            "* **grad-max** is `field_efvm_diag`'s `GradientMax` on density with parabolic "
             f"sub-cell refinement, floor `{STANDOFF_G_MIN} rho_inf/dx`, inside "
             "`SearchWindow::billig_blunt_body` -- `bench_billig_standoff`'s declared "
             "recipe, reused verbatim.\n\n"
             "`front` is the captured shock's width in cells, from the measured peak "
             "gradient and the exact Rankine-Hugoniot jump. `bias` is the locator's own "
             "systematic error at that width, measured by "
-            "`cfd_diag::measure_subcell_noise` on a ramp probe of that width over 16 "
+            "`field_efvm_diag::measure_subcell_noise` on a ramp probe of that width over 16 "
             "sub-cell phases, and `|err|` is that probe's worst case -- NOT subtracted "
             "from the measurement, reported beside it. `|err|` is the number to read "
             "before believing a flux-to-flux difference: it jumps by 5x once the "
@@ -842,7 +842,7 @@ def stage_standoff() -> int:
     No physics is re-run: every cylinder JSON already carries its stagnation-line
     profile (`stagline` = x, p/p_inf, rho/rho_inf), which is all a front locator
     needs. Each case is exported to a text profile and handed to
-    `bench_ausm_standoff_subcell`, which calls `cfd_diag`'s audited locators --
+    `bench_ausm_standoff_subcell`, which calls `field_efvm_diag`'s audited locators --
     the same `GradientMax` + `billig_blunt_body` window + `0.1 rho_inf/dx` floor
     that `bench_billig_standoff` declared.
 

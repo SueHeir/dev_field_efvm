@@ -20,7 +20,7 @@
 //! This benchmark is the gate for the **fix**. It sweeps expansion strength in
 //! two directions through that point — turn angle at fixed `M₁`, and `M₁` at
 //! fixed turn — and runs every point under each selectable reconstruction option
-//! in `cfd_solver::reconstruct`, reporting for each:
+//! in `field_efvm_solver::reconstruct`, reporting for each:
 //!
 //! * whether the run completes its flow-through budget;
 //! * if not, the **first offending step, cell and state** — and, because the
@@ -43,12 +43,12 @@ mod exact;
 
 use std::time::Instant;
 
-use cfd_solver::{
+use field_efvm_solver::{
     scan_face_positivity, CfdStatePlugin, FaceViolation, IdealGasPlugin, IntegratorPlugin,
     MusclPlugin, PositivityClip, PositivityScan, ReconstructVars, ReconstructionConfig,
     SlopeLimiter, SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar};
+use field_efvm_state::{CfdState, ConsVar};
 use test_cfd::prelude::*;
 
 const GAMMA: f64 = 1.4;
@@ -299,7 +299,7 @@ fn main() {
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(move |_x| upstream))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(
             MusclPlugin::<UniformMesh>::hllc()
                 .with_limiter(case.limiter)
@@ -315,7 +315,7 @@ fn main() {
 
     // ── march ────────────────────────────────────────────────────────────────
     //
-    // Two scans per completed step, both from `cfd_solver`:
+    // Two scans per completed step, both from `field_efvm_solver`:
     //
     // * `PositivityScan` over cell states — the same predicate the withheld
     //   point's harness used, so a failure here is the *same* failure.
@@ -330,7 +330,7 @@ fn main() {
     let t_ft = LX / u_inf;
     let t_start = Instant::now();
     let mut scan = PositivityScan::new();
-    let mut cell_violation: Option<cfd_solver::Violation> = None;
+    let mut cell_violation: Option<field_efvm_solver::Violation> = None;
     let mut face_violation: Option<FaceViolation> = None;
     // Initialised and then unconditionally overwritten on the first iteration;
     // the initialisers exist so the loop's `break` arms all have a value to fall
@@ -357,7 +357,7 @@ fn main() {
                 face_violation =
                     scan_face_positivity(&*mesh, &s, &eos, case.limiter, recon, step, time);
             }
-            if cfd_solver::scan_positivity(&*mesh, &s, &eos, step, time, &mut scan)
+            if field_efvm_solver::scan_positivity(&*mesh, &s, &eos, step, time, &mut scan)
                 && cell_violation.is_none()
             {
                 cell_violation = scan.violation().copied();
@@ -397,7 +397,7 @@ fn main() {
 
     // ── clip activity, if the clip is on ────────────────────────────────────
     let (clipped_cells, min_theta) = if recon.clip.enabled {
-        match app.get_resource_ref::<cfd_solver::ReconScratch>() {
+        match app.get_resource_ref::<field_efvm_solver::ReconScratch>() {
             Some(sc) => (sc.clipped_cells as i64, sc.min_theta),
             None => (-1, f64::NAN),
         }

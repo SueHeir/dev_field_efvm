@@ -1,9 +1,9 @@
 //! **Billig bow-shock standoff and shape** — the anchor benchmark for the
 //! re-entry ladder (rung 1.1 / top-10 #5 of the fleet CFD literature review).
 //!
-//! A 2-D circular cylinder (the existing [`cfd_ibm::Cylinder`] immersed body) is
+//! A 2-D circular cylinder (the existing [`field_efvm_ibm::Cylinder`] immersed body) is
 //! placed in a perfect-gas supersonic freestream imposed by
-//! [`cfd_boundary::SupersonicInflow`]. The run is marched to a steady bow shock,
+//! [`field_efvm_boundary::SupersonicInflow`]. The run is marched to a steady bow shock,
 //! and two things are measured from the converged field:
 //!
 //! 1. **Standoff distance** `Δ` — the location of the **density-gradient maximum
@@ -83,20 +83,20 @@
 // that loses that behaviour.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
 };
-use cfd_diag::mesh::{
+use field_efvm_diag::mesh::{
     blunt_body_standoff, row_density, row_x_coords, row_y, scan_structured_front,
 };
-use cfd_diag::{locate_front, Front, FrontRule, Row, SearchWindow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
-use cfd_solver::{
+use field_efvm_diag::{locate_front, Front, FrontRule, Row, SearchWindow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -460,7 +460,7 @@ fn eval_even_quartic(c: &[f64; 3], y: f64) -> f64 {
 /// 2. build, for each row, a synthetic density profile
 ///    `ρ_pre + (ρ_post−ρ_pre)/2 · (1 + tanh((x − x_fit(y_j))/w_j))` using that
 ///    row's **own measured** `ρ_pre`, `ρ_post` and thickness `w_j`;
-/// 3. run the **identical** [`cfd_diag::locate_front`] over those synthetic rows,
+/// 3. run the **identical** [`field_efvm_diag::locate_front`] over those synthetic rows,
 ///    with the identical search window and detection floor;
 /// 4. report the second-difference metric of the result. A perfect locator
 ///    would return `x_fit` exactly and the metric would be the quartic's own
@@ -1042,7 +1042,7 @@ fn main() {
     let front = &shock.x;
 
     // Transverse roughness of the front within the stagnation band
-    // (cfd_diag::Front::roughness_cells — same second difference, same band).
+    // (field_efvm_diag::Front::roughness_cells — same second difference, same band).
     let rough_cells = shock.roughness_cells(dx, 0.0, diag.roughness_band * radius);
 
     // The roughness tolerance, measured rather than assumed. See

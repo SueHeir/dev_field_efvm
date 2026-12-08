@@ -17,7 +17,7 @@
 //! `Dmax = 2.450994e-01` for `--flux ausm`. That number was produced by
 //! `bench_carbuncle`'s own binary, so agreement to all printed digits is
 //! simultaneously (a) evidence this replicate is faithful and (b) evidence that
-//! adding `InterfaceSoundSpeed` to `cfd_riemann` left the default path exactly
+//! adding `InterfaceSoundSpeed` to `field_efvm_riemann` left the default path exactly
 //! where it was. `sweep.py` runs `bench_carbuncle_quirk --flux ausm` unmodified
 //! as the third leg of that comparison.
 //!
@@ -66,7 +66,7 @@
 //! express it. This example therefore carries a benchmark-local
 //! [`PerturbedDuctMesh`] that implements `FvMesh + CartesianMesh` exactly as
 //! FIELD's trait documentation invites ("an unstructured mesh would implement
-//! `FvMesh` alone"), so the case rides the **production** `cfd_solver` flux
+//! `FvMesh` alone"), so the case rides the **production** `field_efvm_solver` flux
 //! assembly, boundary fill, CFL, MUSCL slope pass and SSP-RK3 integrator
 //! unchanged. The only other benchmark-local piece is [`RotatedFlux`], a
 //! normal-frame wrapper around any `RiemannFlux`: the trait's default
@@ -117,14 +117,14 @@
 //!     --flux hllc --steps 2000 --csv out/quirk_hllc.csv
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_riemann::{AusmPlusUp, Hllc, HllcTextbook, InterfaceSoundSpeed, RiemannFlux, Rusanov};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_riemann::{AusmPlusUp, Hllc, HllcTextbook, InterfaceSoundSpeed, RiemannFlux, Rusanov};
+use field_efvm_solver::{
     compute_slopes_system, flux_system, muscl_flux_system, CfdCorePlugin, IdealGasPlugin,
     IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, CartesianMesh, CommPlugin, Face, FieldRegistry, FieldRegistryPlugin, FvMesh,
     HaloPlan, MeshScheduleSet, Vec3,

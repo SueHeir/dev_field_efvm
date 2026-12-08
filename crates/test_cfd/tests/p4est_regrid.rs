@@ -10,11 +10,11 @@
 //! `MPI_THREAD_SINGLE` — the level `grass_mpi`'s `mpi::initialize()` obtains —
 //! permits, so each test takes the process-wide gate in
 //! `cfd_test_harness::serialize_mpi` as its first statement. That is the same
-//! defect, and the same fix, measured for the `cfd_solver` lib tests in
+//! defect, and the same fix, measured for the `field_efvm_solver` lib tests in
 //! `examples/VERIFICATION.md`.
 
-use cfd_eos::{Eos, IdealGas};
-use cfd_state::{ConsVar, PrimVar};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_state::{ConsVar, PrimVar};
 use field_core::{AdaptiveMesh, FvMesh};
 use field_p4est::{locate_in, transfer_recursive, ForestGrid, ForestLayout, ForestMesh};
 

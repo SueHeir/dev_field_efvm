@@ -18,14 +18,14 @@
 use std::env;
 use std::time::Instant;
 
-use cfd_boundary::{BoundaryRegistry, IsothermalWall, Periodic, SlipWall, StructuredBoundaryPlugin};
-use cfd_eos::{Eos, IdealGas, Prandtl, SutherlandParams, TransportModel};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryRegistry, IsothermalWall, Periodic, SlipWall, StructuredBoundaryPlugin};
+use field_efvm_eos::{Eos, IdealGas, Prandtl, SutherlandParams, TransportModel};
+use field_efvm_solver::{
     viscous_face_flux, CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin,
     SolverConfig, SolverPlugin, SolverState, ViscousScratch,
 };
-use cfd_state::{CfdState, PrimVar};
-use cfd_steady::{
+use field_efvm_state::{CfdState, PrimVar};
+use field_efvm_steady::{
     steady_reached, ResidualMonitorConfig, ResidualMonitorPlugin, SteadyCriterion,
     SteadyStopPlugin,
 };
@@ -187,10 +187,10 @@ impl ExactCouette {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
+use field_efvm_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, body: &str) {
-    cfd_verify::case_runner::write_case_json(path, body);
+    field_efvm_verify::case_runner::write_case_json(path, body);
 }
 
 fn build_channel_app(
@@ -246,7 +246,7 @@ fn build_channel_app(
         .add_plugins(CfdStatePlugin::new(init_fn))
         .add_plugins(IdealGasPlugin)
         .add_plugins(StructuredBoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_plugins(FastFluxPlugin::new(cfd_riemann::Hllc))
+        .add_plugins(FastFluxPlugin::new(field_efvm_riemann::Hllc))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl: 0.45,

@@ -47,13 +47,13 @@
 #[path = "diffusive_gate.rs"]
 mod diffusive_gate;
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_eos::{Eos, IdealGas, Prandtl, Viscosity};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
+use field_efvm_solver::{
     diffusive_lambda, inviscid_lambda, CfdStatePlugin, FluxPlugin, IdealGasPlugin,
     IntegratorPlugin, SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, UniformMesh, UniformMeshConfig, Vec3,
 };

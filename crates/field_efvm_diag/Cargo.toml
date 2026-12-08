@@ -1,0 +1,20 @@
+[package]
+name = "field_efvm_diag"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Benchmark diagnostics: wave locators, convergence reductions, and solver-consistent wall heat-flux / shear-stress extraction."
+
+[dependencies]
+# Only the mesh adapters in `mesh.rs` and `wall_flux.rs` need FIELD / solver
+# types; the locators and convergence reductions are plain slices of f64 so
+# they can be unit-tested against analytic fields with no mesh, no solver and
+# no app.
+field_core.workspace = true
+field_efvm_state.workspace = true
+field_efvm_eos.workspace = true
+field_efvm_solver.workspace = true
+
+[dev-dependencies]
+field_efvm_boundary.workspace = true

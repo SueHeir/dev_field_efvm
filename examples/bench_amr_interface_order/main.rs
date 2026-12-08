@@ -121,13 +121,13 @@ fn main() {
 
 #[cfg(feature = "mpi_backend")]
 mod bench {
-    use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-    use cfd_eos::{Eos, EosResource, IdealGas};
-    use cfd_solver::{
+    use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+    use field_efvm_eos::{Eos, EosResource, IdealGas};
+    use field_efvm_solver::{
         CfdCorePlugin, FluxPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter, SolverConfig,
         SolverState,
     };
-    use cfd_state::{CfdState, ConsVar, PrimVar};
+    use field_efvm_state::{CfdState, ConsVar, PrimVar};
     use field_core::{
         AdaptiveMesh, BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, Vec3,
     };
@@ -175,7 +175,7 @@ mod bench {
         fn build(&self, app: &mut App) {
             app.add_resource(eos());
             app.add_resource(EosResource(Arc::new(eos())));
-            app.add_resource(cfd_eos::Viscosity::default()); // unused: inviscid run
+            app.add_resource(field_efvm_eos::Viscosity::default()); // unused: inviscid run
         }
         fn provides(&self) -> Vec<&str> {
             vec!["eos"]
@@ -329,7 +329,7 @@ mod bench {
     ///   (`isentropic_vortex_muscl_convergence`, gate `>= 1.8`, measured 2.064).
     ///   A fitted order near 1 in the `interface` configuration is **recorded as
     ///   a FAIL** and is the finding this benchmark exists to produce.
-    /// * `muscl_minmod` — **reported, not gated.** `cfd_solver`'s own
+    /// * `muscl_minmod` — **reported, not gated.** `field_efvm_solver`'s own
     ///   documentation states minmod zeroes the slope at every smooth extremum
     ///   and so degrades the formal 2nd order to ≈1.6 in L1 on smooth flow.
     ///   There is no clean design order to gate against, so it is carried as
@@ -610,7 +610,7 @@ mod bench {
         // No reconstruction setting here: spatial order is the `match scheme`
         // above, i.e. WHICH flux plugin is added. `SolverConfig` used to carry a
         // `muscl: bool` as well, which this benchmark set and which nothing read
-        // -- deleted from cfd_solver on 2026-12-05, with `deny_unknown_fields`
+        // -- deleted from field_efvm_solver on 2026-12-05, with `deny_unknown_fields`
         // added so a config asking for it now fails loudly. Dropping it here
         // cannot move these numbers, and the re-run confirms it did not.
         app.add_plugins(CfdCorePlugin::<ForestMesh>::new(
@@ -700,7 +700,7 @@ mod bench {
     /// convergence order. `err ~ h^p = (1/n)^p`.
     fn fitted_order(ns: &[i32], errs: &[f64]) -> f64 {
         let us: Vec<usize> = ns.iter().map(|&n| n as usize).collect();
-        cfd_diag::convergence::fitted_order(&us, errs)
+        field_efvm_diag::convergence::fitted_order(&us, errs)
     }
 
     // ─── Driver ──────────────────────────────────────────────────────────────
@@ -928,7 +928,7 @@ mod bench {
         //                                 (the seam is a codim-1 set) rather than
         //                                 local accuracy.
         //
-        // `cfd_solver`'s own MusclSlopes doc comment asserts the second case
+        // `field_efvm_solver`'s own MusclSlopes doc comment asserts the second case
         // ("at a coarse/fine seam it degrades toward 1st-order"), so this is the
         // measurement that speaks to that claim directly.
         println!();

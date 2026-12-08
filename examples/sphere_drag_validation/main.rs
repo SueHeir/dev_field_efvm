@@ -1,6 +1,6 @@
 //! **Resolved single-sphere drag `Cd(Re)` via the 3-D ghost-cell IBM** — the 3-D
 //! analogue of `cylinder_drag_validation`, and the mandatory *first* step of the
-//! resolved DEM-CFD track: a live 3-D Navier–Stokes solve past a `cfd_ibm::Sphere`
+//! resolved DEM-CFD track: a live 3-D Navier–Stokes solve past a `field_efvm_ibm::Sphere`
 //! recovering the standard-drag coefficient, matched to an **independent**
 //! correlation (Schiller & Naumann 1935; cross-checked against Clift, Grace &
 //! Weber 1978), reusing the exact refinement-independent surface-marker traction
@@ -39,18 +39,18 @@
 //!     examples/sphere_drag_validation/config.toml
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SubsonicInflow, Symmetry};
-use cfd_eos::{Eos, IdealGas, Viscosity};
-use cfd_ibm::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SubsonicInflow, Symmetry};
+use field_efvm_eos::{Eos, IdealGas, Viscosity};
+use field_efvm_ibm::{
     cd_clift_grace_weber, cd_schiller_naumann, GhostCellIbmPlugin, MarkerForce, SphereBody,
     SphereIbmPlugin, WallForce,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     outlet_sponge_system, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
     OutletSponge, SolverConfig, SolverPlugin, SpongeCfg,
 };
-use cfd_output::{ResidualProbe, ResidualProbePlugin};
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_output::{ResidualProbe, ResidualProbePlugin};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, MeshScheduleSet, UniformMesh,
     UniformMeshConfig, Vec3,

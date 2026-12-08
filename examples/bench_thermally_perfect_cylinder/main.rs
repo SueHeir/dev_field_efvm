@@ -1,7 +1,7 @@
 //! Thermally-perfect NASA-9 dry air vs calorically-perfect air on a 2-D
 //! hypersonic cold-wall cylinder (Wieting 1987, NASA TM-100484 Run 37,
 //! M_inf = 6.47, T_w = 530 R = 294.44 K) using the fixed
-//! `cfd_ibm::IsothermalGhostCellIbmPlugin`.
+//! `field_efvm_ibm::IsothermalGhostCellIbmPlugin`.
 //!
 //! Primary sources:
 //!   - McBride, B. J., Zehe, M. J., & Gordon, S. (2002). *NASA Glenn
@@ -20,22 +20,22 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
 };
-use cfd_eos::{
+use field_efvm_eos::{
     normal_shock_thermally_perfect, thermal_conductivity_cp, Eos, EosResource, IdealGas, Prandtl,
     ThermallyPerfectGas, Viscosity,
 };
-use cfd_ibm::{
+use field_efvm_ibm::{
     compute_marker_heat_flux, compute_wall_heat_flux, Cylinder, CylinderIbmPlugin, IbmGhostCells,
     IbmMarkers, IsothermalGhostCellIbmPlugin, SolidWallThermal, TractionSample,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState, ThermallyPerfectGasPlugin,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -256,7 +256,7 @@ fn compute_analytical_ref(
 }
 
 /// Trilinear fluid sampler excluding solid and non-finite cells, matching
-/// `cfd_ibm`'s internal `sample_trilinear` stencil verbatim.
+/// `field_efvm_ibm`'s internal `sample_trilinear` stencil verbatim.
 fn sample_fluid_trilinear<M: StructuredMesh>(
     mesh: &M,
     state: &CfdState,

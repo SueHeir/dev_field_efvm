@@ -1,27 +1,27 @@
 //! `bench_impinging_jet` — axisymmetric (r–z) sonic underexpanded jet impinging
-//! normally onto a flat immersed plate (`cfd_ibm::Plane`).
+//! normally onto a flat immersed plate (`field_efvm_ibm::Plane`).
 //!
 //! Second plume–surface-interaction (PSI) validation rung (lit README rung 1.3,
 //! top-10 #7). Turns the validated sonic underexpanded free jet from
 //! `bench_underexpanded_jet` onto a normal flat plate placed at `z = z_plate`
-//! using `cfd_ibm::Plane` with inviscid slip-wall ghost reflection on
-//! `cfd_axisym::AxisymmetricMesh`.
+//! using `field_efvm_ibm::Plane` with inviscid slip-wall ghost reflection on
+//! `field_efvm_axisym::AxisymmetricMesh`.
 //!
 //! This binary outputs **raw measurements only** (JSON) and no pass/fail
 //! verdicts; all gates against the digitised primary data from Donaldson &
 //! Snedeker (1971) and Lamont & Hunt (1980) are evaluated in `sweep.py`.
 
-use cfd_axisym::{
+use field_efvm_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricMetrics, AxisymmetricSolverPlugin,
 };
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{GhostCellIbmPluginFor, Plane, PlaneIbmPlugin};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, SupersonicOutflow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{GhostCellIbmPluginFor, Plane, PlaneIbmPlugin};
+use field_efvm_solver::{
     IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, MeshScheduleSet,
     StructuredMesh, UniformMeshConfig, Vec3,
@@ -175,7 +175,7 @@ fn plenum_system(
 
 // ─── Positivity-admissible slope guard + solid-cell slope zeroing ────────────
 
-use cfd_solver::{slope_positivity_guard_system, SlopeGuardStats};
+use field_efvm_solver::{slope_positivity_guard_system, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -472,7 +472,7 @@ fn has_flag(args: &[String], flag: &str) -> bool {
     args.iter().any(|a| a == flag)
 }
 
-use cfd_verify::case_runner::host as host_name;
+use field_efvm_verify::case_runner::host as host_name;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -552,7 +552,7 @@ fn main() {
                 PlenumZone::Face | PlenumZone::Flow => ambient,
             }
         }))
-        .add_plugins(cfd_solver::IdealGasPlugin)
+        .add_plugins(field_efvm_solver::IdealGasPlugin)
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(
             BoundaryRegistry::default()

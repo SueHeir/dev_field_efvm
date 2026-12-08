@@ -4,7 +4,7 @@
 [[row]]
 manifest_id = "sod_exact_convergence"
 table = "validations"
-label = '''`crates/cfd_solver/tests/sod_exact_convergence.rs`'''
+label = '''`crates/field_efvm_solver/tests/sod_exact_convergence.rs`'''
 col2 = '''analytical (exact Riemann, Sod 1978 / Toro Ch. 4), HLLC **and** AUSM+-up'''
 col3 = '''smoke'''
 evidence = "transcript"

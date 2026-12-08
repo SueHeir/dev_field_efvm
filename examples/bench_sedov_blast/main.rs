@@ -28,14 +28,14 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_riemann::Hllc;
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_riemann::Hllc;
+use field_efvm_solver::{
     CfdCorePlugin, CfdStatePlugin, FastFluxPlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
     MusclPlugin, SlopeLimiter, SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_amr::{ForestConfig, ForestMesh};
 use field_core::{
     CommPlugin, FieldDefaultPlugins, FieldRegistry, FieldRegistryPlugin, FvMesh, UniformMesh,
@@ -966,7 +966,7 @@ fn jnum17(v: f64) -> String {
     }
 }
 
-use cfd_verify::case_runner::jarr;
+use field_efvm_verify::case_runner::jarr;
 
 fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
     let mut j = String::new();

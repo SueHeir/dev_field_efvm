@@ -1,6 +1,6 @@
 //! `bench_wall_heatflux`: isothermal wall heat-flux validation suite.
 //!
-//! Gates `cfd_boundary::IsothermalWall` and `cfd_ibm::IsothermalGhostCellIbmPlugin`
+//! Gates `field_efvm_boundary::IsothermalWall` and `field_efvm_ibm::IsothermalGhostCellIbmPlugin`
 //! against three analytic references of increasing difficulty:
 //!
 //! 1. `conduction` (and `conduction_ibm`, `conduction_ibm_offset`): steady 1-D
@@ -17,26 +17,26 @@
 //!    similarity solution (`theta'(0) = 0.294164904996`, Pohlhausen 1921; White
 //!    3rd ed., Sec. 4-3.1 & 4-3.2).
 //!
-//! Every wall heat flux reported here is extracted through `cfd_diag::wall_flux`
-//! (which delegates directly to the solver's own `cfd_solver::viscous_cell_states_pr`
-//! and `cfd_solver::viscous_face_flux`, and `cfd_ibm::compute_wall_heat_flux`
+//! Every wall heat flux reported here is extracted through `field_efvm_diag::wall_flux`
+//! (which delegates directly to the solver's own `field_efvm_solver::viscous_cell_states_pr`
+//! and `field_efvm_solver::viscous_face_flux`, and `field_efvm_ibm::compute_wall_heat_flux`
 //! for the immersed-wall cases), never a post-hoc finite difference.
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryCondition, BoundaryPlugin, BoundaryRegistry, IsothermalWall, Periodic, PressureOutlet,
     SlipWall, StructuredBoundaryPlugin, SubsonicInflow, Symmetry,
 };
-use cfd_diag::wall_flux::{extract_boundary_wall_flux, WallFluxCache};
-use cfd_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
-use cfd_ibm::{
+use field_efvm_diag::wall_flux::{extract_boundary_wall_flux, WallFluxCache};
+use field_efvm_eos::{thermal_conductivity_pr, Eos, EosResource, IdealGas, Prandtl, Viscosity};
+use field_efvm_ibm::{
     compute_wall_heat_flux, IbmGhostCells, IbmGhostInfo, IsothermalGhostCellIbmPlugin,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
-use cfd_steady::{
+use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
+use field_efvm_steady::{
     steady_reached, steady_rel, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualMonitorConfig,
     ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
 };
@@ -109,10 +109,10 @@ fn arg_f64(args: &[String], flag: &str, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
-use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
+use field_efvm_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, content: &str) {
-    cfd_verify::case_runner::write_case_json(path, content);
+    field_efvm_verify::case_runner::write_case_json(path, content);
 }
 
 // ── Case 1a: Steady quiescent channel conduction (body-fitted IsothermalWall) ─
@@ -192,7 +192,7 @@ fn run_conduction(ny: usize, max_secs: f64, out_path: &str) {
         }
     }
 
-    // Evaluate solver's own face flux via cfd_diag::wall_flux.
+    // Evaluate solver's own face flux via field_efvm_diag::wall_flux.
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -427,7 +427,7 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
         )
         .heat;
 
-    // Also compute area-averaged staircase heat flux via cfd_ibm::compute_wall_heat_flux
+    // Also compute area-averaged staircase heat flux via field_efvm_ibm::compute_wall_heat_flux
     let (q_into_solid_tot, area_tot) =
         compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, &solid_thermal);
     // q_into_solid is positive when heat flows from fluid into solid (-y), so q_y = -q_into_solid / area

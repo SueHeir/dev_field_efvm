@@ -43,7 +43,7 @@
 //! | `shear` | the gate: five conserved totals over `--steps` steps of a decaying periodic shear layer; `--inviscid` switches the viscous term off as a control | 1, 2, 4, 8 |
 //! | `leaky` | **negative control**: the same box with axis z made zero-gradient instead of periodic, so the totals *must* drift far above the band | 1 |
 //! | `seam` | **the minimal reproducer** for the energy row's FAIL: the same periodic seam face, measured from both of its sides, with no time integration in the measurement itself | 1 |
-//! | `predicate` | the `cfd_boundary::validate_periodic_mesh` truth table that had to be fixed before `shear` could run on more than one rank | 1 |
+//! | `predicate` | the `field_efvm_boundary::validate_periodic_mesh` truth table that had to be fixed before `shear` could run on more than one rank | 1 |
 //!
 //! Every mode writes one JSON file into `--out`; `sweep.py` drives the rank
 //! ladder, applies the cross-rank gates and regenerates the committed plots.
@@ -79,13 +79,13 @@ fn main() {
 
 #[cfg(feature = "mpi_uniform")]
 mod shear {
-    use cfd_boundary::{BoundaryRegistry, Periodic, StructuredBoundaryPlugin};
-    use cfd_eos::{Eos, IdealGas, Viscosity};
-    use cfd_solver::{
+    use field_efvm_boundary::{BoundaryRegistry, Periodic, StructuredBoundaryPlugin};
+    use field_efvm_eos::{Eos, IdealGas, Viscosity};
+    use field_efvm_solver::{
         CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
         SolverState,
     };
-    use cfd_state::{CfdState, ConsVar, PrimVar};
+    use field_efvm_state::{CfdState, ConsVar, PrimVar};
     use field_core::{
         CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, HaloPeriodicity, StructuredMesh,
         UniformMesh, UniformMeshConfig, UniformMeshPlugin, Vec3,
@@ -713,12 +713,12 @@ mod shear {
 
     // ─── Mode `predicate`: the truth table the fix had to satisfy ────────────
 
-    /// The `cfd_boundary::validate_periodic_mesh` truth table, measured rather
+    /// The `field_efvm_boundary::validate_periodic_mesh` truth table, measured rather
     /// than asserted in prose. This is the predicate the goal fixed: before the
     /// fix, row 2 and row 3 below were both refused, which is what made every
     /// periodic benchmark serial-only.
     fn mode_predicate(out: &std::path::Path) {
-        use cfd_boundary::validate_periodic_mesh;
+        use field_efvm_boundary::validate_periodic_mesh;
         use field_core::HaloTopology;
 
         let cfg = UniformMeshConfig {
@@ -829,7 +829,7 @@ mod shear {
     /// exactly. A **seam** face is different: it appears twice in the loop, once
     /// as `(last interior, high ghost)` and once as `(low ghost, first
     /// interior)`, and the ghost carries `has_grad == false`, so
-    /// [`cfd_solver::viscous_face_flux`] falls into its `(true, false)` branch on
+    /// [`field_efvm_solver::viscous_face_flux`] falls into its `(true, false)` branch on
     /// one copy and its `(false, true)` branch on the other — taking the
     /// tangential gradient from the *last* interior cell in one and from the
     /// *first* in the other. Those two cells are `(n-1)h` apart, so the two
@@ -842,7 +842,7 @@ mod shear {
     /// velocity — and that does not sum to zero. Hence mass and all three
     /// momenta conserve to round-off while energy does not.
     fn mode_seam(n: usize, steps: usize, out: &std::path::Path) {
-        use cfd_solver::{viscous_cell_states, viscous_face_flux};
+        use field_efvm_solver::{viscous_cell_states, viscous_face_flux};
 
         let dt = fixed_dt(n);
         let mut app = build_app(n, true, dt, true);
@@ -868,7 +868,7 @@ mod shear {
         let gas = IdealGas::air();
         let visc = Viscosity::Constant(MU);
         let cells = viscous_cell_states(&*mesh, &state.u, None, &gas, &visc);
-        let coord = cfd_solver::axis_centre_coords(&*mesh);
+        let coord = field_efvm_solver::axis_centre_coords(&*mesh);
         let ng = mesh.n_ghost();
         let [ni, nj, nk] = mesh.dims();
         let dims = [ni, nj, nk];

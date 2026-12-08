@@ -75,7 +75,7 @@
 //! merged carbuncle gate this one extends, and sharing the set-up means the two
 //! diagnostics are measured on the same flow. Perfect gas `γ = 1.4`, inviscid.
 //! Cylinder of diameter `D = 1` at the origin, immersed in a Cartesian grid by
-//! `cfd_ibm`'s sharp-interface ghost-cell IBM. Forebody only, `x ∈ [−1.25, 0]`.
+//! `field_efvm_ibm`'s sharp-interface ghost-cell IBM. Forebody only, `x ∈ [−1.25, 0]`.
 //! Odd transverse cell count with half-cell-offset `y` bounds, so exactly one
 //! cell row is centred on `y = 0`: that row is the stagnation line.
 //!
@@ -116,14 +116,14 @@
 //!     --csv examples/bench_shock_position/out/enthalpy.csv
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,

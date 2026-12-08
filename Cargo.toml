@@ -12,23 +12,23 @@ autoexamples = false
 resolver = "2"
 members = [
     ".",
-    "crates/cfd_state",
-    "crates/cfd_eos",
-    "crates/cfd_riemann",
-    "crates/cfd_solver",
-    "crates/cfd_boundary",
+    "crates/field_efvm_state",
+    "crates/field_efvm_eos",
+    "crates/field_efvm_riemann",
+    "crates/field_efvm_solver",
+    "crates/field_efvm_boundary",
     "crates/test_cfd",
-    "crates/cfd_ibm",
-    "crates/cfd_output",
-    "crates/cfd_diag",
-    "crates/cfd_axisym",
-    "crates/cfd_verify",
+    "crates/field_efvm_ibm",
+    "crates/field_efvm_output",
+    "crates/field_efvm_diag",
+    "crates/field_efvm_axisym",
+    "crates/field_efvm_verify",
     "crates/cfd_test_harness",
-    "crates/cfd_steady",
-    "crates/cfd_surface",
-    "crates/cfd_erosion",
-    "crates/cfd_noneq",
-    "crates/cfd_turbulence",
+    "crates/field_efvm_steady",
+    "crates/field_efvm_surface",
+    "crates/field_efvm_erosion",
+    "crates/field_efvm_noneq",
+    "crates/field_efvm_turbulence",
 ]
 
 [workspace.package]
@@ -48,8 +48,8 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 # `MeshScheduleSet` from one copy will not unify with the other. It shows up as a
 # wall of E0308 "expected trait `grass_mpi::CommBackend`, found trait
 # `CommBackend`" carrying a "there are multiple different versions of crate
-# `grass_mpi`" note — 11 to 30 of them across cfd_solver, cfd_boundary and
-# cfd_ibm, measured 2026-12-05. Do not try to match that count: it depends on
+# `grass_mpi`" note — 11 to 30 of them across field_efvm_solver, field_efvm_boundary and
+# field_efvm_ibm, measured 2026-12-05. Do not try to match that count: it depends on
 # which end of the pair resolves GRASS by path, and the rest is a race between
 # the failing crates, so identical fresh trees gave 26, 26, 26 and 11. Count the
 # *graph* instead, with `.github/scripts/assert-single-copy.py`. That is a
@@ -75,32 +75,32 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 #     cargo update -p field_core -p field_amr -p field_p4est \
 #                  -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
 [workspace.dependencies]
-field_core = { git = "https://github.com/SueHeir/field.git", branch = "main" }
-field_amr = { git = "https://github.com/SueHeir/field.git", branch = "main" }
-field_p4est = { git = "https://github.com/SueHeir/field.git", branch = "main" }
-grass_app = { git = "https://github.com/SueHeir/grass.git", branch = "main" }
-grass_scheduler = { git = "https://github.com/SueHeir/grass.git", branch = "main" }
-grass_mpi = { git = "https://github.com/SueHeir/grass.git", branch = "main" }
-grass_io = { git = "https://github.com/SueHeir/grass.git", branch = "main" }
+field_core = { git = "https://github.com/SueHeir/field.git", rev = "5c26fda8478ada20ab5886fe33b02f2cd82faca5", version = "0.1.0" }
+field_amr = { git = "https://github.com/SueHeir/field.git", rev = "5c26fda8478ada20ab5886fe33b02f2cd82faca5", version = "0.1.0" }
+field_p4est = { git = "https://github.com/SueHeir/field.git", rev = "5c26fda8478ada20ab5886fe33b02f2cd82faca5" }
+grass_app = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
+grass_scheduler = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
+grass_mpi = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
+grass_io = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
 serde = { version = "1", features = ["derive"] }
 # Internal physics crates.
-cfd_state = { path = "crates/cfd_state" }
-cfd_eos = { path = "crates/cfd_eos" }
-cfd_riemann = { path = "crates/cfd_riemann" }
-cfd_solver = { path = "crates/cfd_solver" }
-cfd_boundary = { path = "crates/cfd_boundary" }
+field_efvm_state = { path = "crates/field_efvm_state", version = "0.1.0" }
+field_efvm_eos = { path = "crates/field_efvm_eos", version = "0.1.0" }
+field_efvm_riemann = { path = "crates/field_efvm_riemann", version = "0.1.0" }
+field_efvm_solver = { path = "crates/field_efvm_solver", version = "0.1.0" }
+field_efvm_boundary = { path = "crates/field_efvm_boundary", version = "0.1.0" }
 test_cfd = { path = "crates/test_cfd" }
-cfd_ibm = { path = "crates/cfd_ibm" }
-cfd_output = { path = "crates/cfd_output" }
-cfd_diag = { path = "crates/cfd_diag" }
-cfd_axisym = { path = "crates/cfd_axisym" }
-cfd_steady = { path = "crates/cfd_steady" }
-cfd_surface = { path = "crates/cfd_surface" }
-cfd_erosion = { path = "crates/cfd_erosion" }
-cfd_turbulence = { path = "crates/cfd_turbulence" }
-cfd_verify = { path = "crates/cfd_verify" }
-cfd_noneq = { path = "crates/cfd_noneq" }
-# (cfd_output also a dep of test_cfd)
+field_efvm_ibm = { path = "crates/field_efvm_ibm", version = "0.1.0" }
+field_efvm_output = { path = "crates/field_efvm_output", version = "0.1.0" }
+field_efvm_diag = { path = "crates/field_efvm_diag", version = "0.1.0" }
+field_efvm_axisym = { path = "crates/field_efvm_axisym", version = "0.1.0" }
+field_efvm_steady = { path = "crates/field_efvm_steady", version = "0.1.0" }
+field_efvm_surface = { path = "crates/field_efvm_surface", version = "0.1.0" }
+field_efvm_erosion = { path = "crates/field_efvm_erosion", version = "0.1.0" }
+field_efvm_turbulence = { path = "crates/field_efvm_turbulence", version = "0.1.0" }
+field_efvm_verify = { path = "crates/field_efvm_verify", version = "0.1.0" }
+field_efvm_noneq = { path = "crates/field_efvm_noneq", version = "0.1.0" }
+# (field_efvm_output also a dep of test_cfd)
 # Test-harness support only, never a `[dependencies]` entry anywhere: it holds the
 # process-wide gate that keeps libtest's threads from calling MPI concurrently (see
 # crates/cfd_test_harness/src/lib.rs and examples/VERIFICATION.md).
@@ -119,8 +119,8 @@ mpi_backend = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
-    "cfd_surface/mpi_backend",
-    "cfd_noneq/mpi_backend",
+    "field_efvm_surface/mpi_backend",
+    "field_efvm_noneq/mpi_backend",
 ]
 
 # Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose
@@ -136,9 +136,9 @@ mpi_uniform = [
     "dep:grass_mpi",
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
-    "cfd_solver/mpi_backend",
-    "cfd_surface/mpi_backend",
-    "cfd_noneq/mpi_backend",
+    "field_efvm_solver/mpi_backend",
+    "field_efvm_surface/mpi_backend",
+    "field_efvm_noneq/mpi_backend",
 ]
 
 [dependencies]
@@ -155,22 +155,22 @@ grass_scheduler.workspace = true
 grass_mpi = { workspace = true, optional = true }
 grass_io.workspace = true
 serde.workspace = true
-cfd_state.workspace = true
-cfd_eos.workspace = true
-cfd_riemann.workspace = true
-cfd_solver.workspace = true
-cfd_boundary.workspace = true
+field_efvm_state.workspace = true
+field_efvm_eos.workspace = true
+field_efvm_riemann.workspace = true
+field_efvm_solver.workspace = true
+field_efvm_boundary.workspace = true
 test_cfd.workspace = true
-cfd_ibm.workspace = true
-cfd_output.workspace = true
-cfd_diag.workspace = true
-cfd_axisym.workspace = true
-cfd_steady.workspace = true
-cfd_surface.workspace = true
-cfd_erosion.workspace = true
-cfd_turbulence.workspace = true
-cfd_verify.workspace = true
-cfd_noneq.workspace = true
+field_efvm_ibm.workspace = true
+field_efvm_output.workspace = true
+field_efvm_diag.workspace = true
+field_efvm_axisym.workspace = true
+field_efvm_steady.workspace = true
+field_efvm_surface.workspace = true
+field_efvm_erosion.workspace = true
+field_efvm_turbulence.workspace = true
+field_efvm_verify.workspace = true
+field_efvm_noneq.workspace = true
 toml = "0.8"
 serde_json = "1"
 
@@ -332,7 +332,7 @@ path = "examples/bench_cfl_consistency/dt_gate.rs"
 [[example]]
 name = "bench_surface_loads"
 path = "examples/bench_surface_loads/main.rs"
-# Cross-validates `cfd_solver`'s viscous operator against the CONTINUUM viscous
+# Cross-validates `field_efvm_solver`'s viscous operator against the CONTINUUM viscous
 # terms of a manufactured solution (closed-form `div tau`, `div(tau.u)` and
 # `div(kappa grad T)`), on a resolution ladder, on uniform and stretched meshes.
 # No MPI, no p4est, no time integration: pure operator arithmetic, so it runs on
@@ -394,8 +394,8 @@ path = "examples/bench_shock_position/steady_shock_1d.rs"
 name = "bench_shock_position_enthalpy"
 path = "examples/bench_shock_position/enthalpy_cylinder.rs"
 
-# bench_wall_heatflux: isothermal wall BC (cfd_boundary::IsothermalWall) and
-# isothermal ghost-cell IBM (cfd_ibm::IsothermalGhostCellIbmPlugin) gated
+# bench_wall_heatflux: isothermal wall BC (field_efvm_boundary::IsothermalWall) and
+# isothermal ghost-cell IBM (field_efvm_ibm::IsothermalGhostCellIbmPlugin) gated
 # against three analytic references: steady channel conduction, compressible
 # Couette flow with viscous heating (White 3rd ed. Eq. 3-11), and laminar
 # flat-plate Blasius-Pohlhausen heat transfer at Pr = 0.71 over a decade of Re_x.
@@ -412,7 +412,7 @@ path = "examples/bench_wieting_cylinder/main.rs"
 
 # bench_axisym_viscous_mms: 4-level manufactured-solution (MMS) ladder + exact
 # cylindrical Couette/Poiseuille, radial-conduction, and r = 0 axis-regularity
-# verification for cfd_solver's 2-D axisymmetric (r, z) viscous/conductive
+# verification for field_efvm_solver's 2-D axisymmetric (r, z) viscous/conductive
 # operator with Sutherland mu(T), k(T), and hoop-stress source terms.
 [[example]]
 name = "bench_axisym_viscous_mms"
@@ -438,7 +438,7 @@ path = "examples/bench_thermally_perfect_air/main.rs"
 name = "bench_curved_ibm_heatflux"
 path = "examples/bench_curved_ibm_heatflux/main.rs"
 
-# bench_surface_loads_ranks: the cross-rank gather for cfd_surface's SurfaceLoads,
+# bench_surface_loads_ranks: the cross-rank gather for field_efvm_surface's SurfaceLoads,
 # gated at 1/2/4 ranks on a wall that crosses a subdomain seam. Needs no p4est,
 # so it runs on the Macs under `--features mpi_uniform`; it also builds and runs
 # with no MPI feature at all, which is the 1-rank serial reference leg.
@@ -454,8 +454,8 @@ name = "bench_sutherland_couette"
 path = "examples/bench_sutherland_couette/main.rs"
 
 # bench_radiative_eq_wall: analytical 1-D conduction-radiation verification gate
-# for cfd_boundary::RadiativeEquilibriumWall and
-# cfd_ibm::RadiativeEquilibriumGhostCellIbmPlugin (q_conv = eps * sigma * T_w^4).
+# for field_efvm_boundary::RadiativeEquilibriumWall and
+# field_efvm_ibm::RadiativeEquilibriumGhostCellIbmPlugin (q_conv = eps * sigma * T_w^4).
 [[example]]
 name = "bench_radiative_eq_wall"
 path = "examples/bench_radiative_eq_wall/main.rs"
@@ -499,7 +499,7 @@ name = "bench_moving_ibm_nozzle"
 path = "examples/bench_moving_ibm_nozzle/main.rs"
 
 # Axisymmetric (r-z) sonic underexpanded jet impinging normally onto an immersed
-# flat plate (cfd_ibm::Plane) against Donaldson & Snedeker (1971) and Lamont &
+# flat plate (field_efvm_ibm::Plane) against Donaldson & Snedeker (1971) and Lamont &
 # Hunt (1980).
 [[example]]
 name = "bench_impinging_jet"

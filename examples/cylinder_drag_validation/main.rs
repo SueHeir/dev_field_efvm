@@ -47,17 +47,17 @@
 //!     examples/cylinder_drag_validation/config.toml
 //! ```
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, NoSlipWall, PressureOutlet, SlipWall, SupersonicOutflow,
 };
-use cfd_eos::{Eos, EosResource, IdealGas, Viscosity};
-use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, MarkerForce, WallForce};
-use cfd_solver::{
+use field_efvm_eos::{Eos, EosResource, IdealGas, Viscosity};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, MarkerForce, WallForce};
+use field_efvm_solver::{
     outlet_sponge_system, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
     OutletSponge, SolverConfig, SolverPlugin, SpongeCfg,
 };
-use cfd_output::{ResidualProbe, ResidualProbePlugin};
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_output::{ResidualProbe, ResidualProbePlugin};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
     UniformMesh, UniformMeshConfig, Vec3,

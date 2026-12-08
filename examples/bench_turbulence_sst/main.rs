@@ -1,4 +1,4 @@
-//! `bench_turbulence_sst` — Verification & Validation suite for `cfd_turbulence`
+//! `bench_turbulence_sst` — Verification & Validation suite for `field_efvm_turbulence`
 //! (Menter k-omega SST RANS model).
 //!
 //! Subcommands:
@@ -21,23 +21,23 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Instant;
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, NoSlipWall, Periodic, PressureOutlet,
     SlipWall, SubsonicInflow,
 };
-use cfd_eos::{Eos, IdealGas, Prandtl, TransportModel, Viscosity};
-use cfd_riemann::Hllc;
-use cfd_solver::{
+use field_efvm_eos::{Eos, IdealGas, Prandtl, TransportModel, Viscosity};
+use field_efvm_riemann::Hllc;
+use field_efvm_solver::{
     axis_centre_coords, viscous_cell_states_pr_turb, viscous_face_flux, CfdStatePlugin,
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, EddyViscosity, PrimVar, TurbulentPrandtl};
-use cfd_steady::{
+use field_efvm_state::{CfdState, ConsVar, EddyViscosity, PrimVar, TurbulentPrandtl};
+use field_efvm_steady::{
     steady_reached, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualHistory,
     ResidualMonitorConfig, ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
 };
-use cfd_turbulence::{
+use field_efvm_turbulence::{
     assemble_sst_rhs, pope_beta2_effective, pope_vortex_stretching_invariant, SstBc,
     SstBoundaryRegistry, SstConfig, SstConstants, SstPlugin, SstState, SstVar, SstVariant,
     WallDistance, WallDistanceSpec, WallTreatment,
@@ -60,10 +60,10 @@ const TMR_T_INF: f64 = 300.0; // 540 deg R
 const TMR_RE_UNIT: f64 = 5.0e6; // Re per unit length; plate x in [0, 2] => Re_L = 10^7
 const TMR_X_PROBE: f64 = 0.970084071;
 
-use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
+use field_efvm_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, body: &str) {
-    cfd_verify::case_runner::write_case_json(path, body);
+    field_efvm_verify::case_runner::write_case_json(path, body);
 }
 
 fn steady_rel(app: &App) -> f64 {

@@ -12,7 +12,7 @@ must recover, a **saturated** ladder that must be discarded, and a ladder that
 that benchmark its gate 2.
 
 The same three cases, with the same numbers, are tested against the Rust mirror
-in `crates/cfd_diag/tests/convergence.rs`. Change a rule in one and the other
+in `crates/field_efvm_diag/tests/convergence.rs`. Change a rule in one and the other
 fails -- on purpose: the two are independent implementations of one written-down
 rule, and the tests are what holds them to the same rule.
 """

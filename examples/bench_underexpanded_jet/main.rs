@@ -24,9 +24,9 @@
 mod case;
 
 use case::*;
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::SolverState;
-use cfd_state::CfdState;
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::SolverState;
+use field_efvm_state::CfdState;
 use field_core::{FieldRegistry, UniformMesh, UniformMeshConfig};
 use grass_app::prelude::*;
 use std::time::Instant;
@@ -96,10 +96,10 @@ impl Args {
     }
 }
 
-fn limiter_of(name: &str) -> cfd_solver::SlopeLimiter {
+fn limiter_of(name: &str) -> field_efvm_solver::SlopeLimiter {
     match name {
-        "minmod" => cfd_solver::SlopeLimiter::Minmod,
-        "mc" | "monotonized-central" => cfd_solver::SlopeLimiter::MonotonizedCentral,
+        "minmod" => field_efvm_solver::SlopeLimiter::Minmod,
+        "mc" | "monotonized-central" => field_efvm_solver::SlopeLimiter::MonotonizedCentral,
         other => panic!("unknown --limiter {other}"),
     }
 }
@@ -191,7 +191,7 @@ struct Output {
 /// so it is absent under `bash script.sh` and every record written by the sweep
 /// scripts said "unknown". `/etc/hostname` is the reliable fallback on Linux;
 /// `mac-run` exports `MAC_RUN_HOST` when the run is on a Mac mini.
-use cfd_verify::case_runner::host as host_name;
+use field_efvm_verify::case_runner::host as host_name;
 
 #[allow(clippy::too_many_arguments)]
 fn drive<M: field_core::CartesianMesh>(

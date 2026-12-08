@@ -76,7 +76,7 @@
 //! > wall constantly.
 //!
 //! That is [`FixedMassFluxOutflow`] below — the one piece of physics this case
-//! needs that `cfd_boundary` does not ship. The inflow ghost holds `u_L`
+//! needs that `field_efvm_boundary` does not ship. The inflow ghost holds `u_L`
 //! exactly ([`FixedState`]); `SupersonicInflow` would round-trip through
 //! `T = p/(ρR)` with air's `R`, which is harmless but not bit-exact in these
 //! non-dimensional units.
@@ -161,7 +161,7 @@
 //!   `pert_early` (at 1 % of the run), `pert_max`, `pert_final`, and
 //!   `pert_growth = pert_final / pert_early`.
 //! * `drift_cells` — final captured-shock position minus initial, in cells, from
-//!   `cfd_diag::locate_front` with `FrontRule::HalfJumpCrossing` on density at
+//!   `field_efvm_diag::locate_front` with `FrontRule::HalfJumpCrossing` on density at
 //!   the half-jump level `ρ_L + ½(ρ_R − ρ_L)`. The pre-shock state is at low `x`
 //!   and the post-shock at high `x`, which is the direction that rule scans.
 //!
@@ -177,14 +177,14 @@
 //! with `--mach`/`--flux`/`--limiter` and concatenate the CSVs; `sweep.py` does
 //! that and draws the ε–M₀ maps.
 
-use cfd_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_diag::{locate_front, FrontRule, Row, SearchWindow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, SlipWall};
+use field_efvm_diag::{locate_front, FrontRule, Row, SearchWindow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,

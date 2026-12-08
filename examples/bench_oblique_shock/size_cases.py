@@ -14,7 +14,7 @@ PR #31) and propagates its two recorded facts to every new case:
      on Elizabeths-Mac-Mini.  That sets each case's hard wall-clock cap.
 
 The dt rule is not guessed either: it is derived from the landed JSON and
-*checked* against it to the step.  GRASS's acoustic CFL (cfd_solver's
+*checked* against it to the step.  GRASS's acoustic CFL (field_efvm_solver's
 `inviscid_lambda`, Langseth & LeVeque Eq. (60)) *sums* the per-axis wave speeds,
 so with the freestream state setting the maximum,
 
@@ -150,7 +150,7 @@ def mesh_size(mach, theta_deg, nx, sizing, min_shock_rows=MIN_SHOCK_ROWS):
 
 
 def predict_dt(mach, theta_deg, nx, sizing):
-    """cfd_solver's inviscid CFL, summed over axes, at the freestream state.
+    """field_efvm_solver's inviscid CFL, summed over axes, at the freestream state.
 
     dz = dx: the mesh is one cell deep with bounds_hi[2] = dx.
     """

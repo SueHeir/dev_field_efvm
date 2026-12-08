@@ -13,18 +13,18 @@
 //! `MPI_THREAD_SINGLE` — the level `grass_mpi`'s `mpi::initialize()` obtains —
 //! permits, so each test takes the process-wide gate in
 //! `cfd_test_harness::serialize_mpi` as its first statement. That is the same
-//! defect, and the same fix, measured for the `cfd_solver` lib tests in
+//! defect, and the same fix, measured for the `field_efvm_solver` lib tests in
 //! `examples/VERIFICATION.md`.
 
-use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_riemann::Rusanov;
-use cfd_solver::{
+use field_efvm_boundary::{boundary_system, BoundaryRegistry, SlipWall};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_riemann::Rusanov;
+use field_efvm_solver::{
     cfl_generic_system, compute_slopes_system, flux_system, halo_system, muscl_flux_system,
     update_system, zero_rhs_system, EulerIntegrator, MusclSlopes, RiemannFluxResource, SlopeLimiter,
     SolverConfig, SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     register_field_data, BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh,
     MeshScheduleSet,

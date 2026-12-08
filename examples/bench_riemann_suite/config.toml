@@ -48,7 +48,7 @@ r_gas = 1.0
 [run]
 # One Courant number across the whole matrix, so every scheme/test/resolution
 # difference is the scheme, the test or the resolution and nothing else.
-# 0.4 matches bench_blast_waves and crates/cfd_solver/tests/sod_exact_convergence.rs.
+# 0.4 matches bench_blast_waves and crates/field_efvm_solver/tests/sod_exact_convergence.rs.
 cfl = 0.4
 # The last step of every case is clamped so the run lands exactly on t_out; the
 # gate asserts it did, because comparing against an exact solution at the wrong
@@ -99,7 +99,7 @@ n_anchor = 100
 # region is O(sqrt(N)) cells wide with amplitude at most Dr, so
 #     eps <= k * Dr * N^(-1/2),   k = O(1).
 # k is NOT fitted here. It is inherited from the band already committed in
-# crates/cfd_solver/tests/sod_exact_convergence.rs, which gates Sod's
+# crates/field_efvm_solver/tests/sod_exact_convergence.rs, which gates Sod's
 # first-order HLLC L1 error at 0.25 * N^(-1/2) absolute. At Sod's Dr = 0.875
 # that is k = 0.286; rounded up to 0.30 and re-expressed in Dr units it is the
 # band below. Transferring an existing committed constant is the whole point.
@@ -164,7 +164,7 @@ domain_hi = 1.0
 # Sod, G. A., J. Comput. Phys. 27 (1978) 1-31; reprinted as Test 1 of Toro's
 # Table 4.1. Wave pattern: left rarefaction, contact, right shock.
 source = "Sod1978; Toro2009 Table 4.1 Test 1"
-t_out_attestation = "t = 0.2 with x0 = 0.5 is the universal Sod convention and is what Hermes-3's test page gives for its length-1 Sod case; also the time used by crates/cfd_solver/tests/sod_exact_convergence.rs (at that test's dimensional pressures)."
+t_out_attestation = "t = 0.2 with x0 = 0.5 is the universal Sod convention and is what Hermes-3's test page gives for its length-1 Sod case; also the time used by crates/field_efvm_solver/tests/sod_exact_convergence.rs (at that test's dimensional pressures)."
 star_p_published = 0.30313
 star_u_published = 0.92745
 star_published_source = "digits quoted out of Toro Table 4.1/4.3 by hpc-maths/samurai-euler euler/init/sod.hpp"

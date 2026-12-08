@@ -26,21 +26,21 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cfd_diag::{detect_features, ScaleJumpRule};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_output::bench::{host_name, write_atomic, RunGuard, StopReason};
-use cfd_output::status;
-use cfd_output::{
+use field_efvm_diag::{detect_features, ScaleJumpRule};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_output::bench::{host_name, write_atomic, RunGuard, StopReason};
+use field_efvm_output::status;
+use field_efvm_output::{
     capture_movie_frame, finish_movie, MovieConfig, MovieField, MovieMeta, MovieWriterPlugin,
 };
-use cfd_output::{SnapshotLog, SnapshotPlugin};
-use cfd_riemann::{Hllc, Rusanov};
-use cfd_solver::{
+use field_efvm_output::{SnapshotLog, SnapshotPlugin};
+use field_efvm_riemann::{Hllc, Rusanov};
+use field_efvm_solver::{
     substeps_per_step, time_target_reached, CfdStatePlugin, FastFluxPlugin, IdealGasPlugin,
     IntegratorPlugin, MusclPlugin, PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin, Violation,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
 use toml::Value;
 
@@ -160,7 +160,7 @@ impl Config {
 // ─── One case ───────────────────────────────────────────────────────────────
 
 // The `Violation` record, the first-violation rule and the per-step scan all
-// live in `cfd_solver::positivity` now: this benchmark is where they were
+// live in `field_efvm_solver::positivity` now: this benchmark is where they were
 // written, and every other case in the repo still checks `rho > 0` once at the
 // end, on a state that has already overwritten the one that broke.
 
@@ -260,7 +260,7 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
     match scheme {
         Scheme::Hllc1 => {
             app.add_plugins(FastFluxPlugin::new(Hllc)).add_plugins(IntegratorPlugin::euler());
@@ -281,7 +281,7 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
         viscous: false,
     }))
     // The exact-time landing and the snapshot bookkeeping this file used to
-    // open-code are now `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`.
+    // open-code are now `field_efvm_solver::TimeTarget` + `field_efvm_output::SnapshotPlugin`.
     // The arithmetic is unchanged: the loop below still computes the 1-D CFL dt
     // and injects it as `fixed_dt`, and the clamp still takes
     // `min(dt, next_target - t)` — only now one copy of that rule serves every
@@ -462,7 +462,7 @@ fn run_case(cfg: &Config, scheme: Scheme, n: usize, movie: Option<&MovieOpts>) -
 }
 
 /// Write the case record. Every file goes out through
-/// [`cfd_output::bench::write_atomic`] (temp name, then rename), so the gate —
+/// [`field_efvm_output::bench::write_atomic`] (temp name, then rename), so the gate —
 /// or a concurrent `sweep.py` — can never read a half-written case, even if this
 /// process is killed mid-write. The old code wrote the CSV in place, which on a
 /// kill left a truncated file the gate would happily parse as a short grid.
@@ -552,7 +552,7 @@ fn frac_error(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Least-squares slope of -log(eps) against log(N).
-use cfd_diag::convergence::fitted_order;
+use field_efvm_diag::convergence::fitted_order;
 
 struct Gate {
     failures: Vec<String>,

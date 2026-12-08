@@ -26,7 +26,7 @@
 //! not both. Staircasing the cone into an immersed boundary would cap the
 //! observed order of accuracy at ~1 regardless of how good the r–z operator is,
 //! and the thing under test here *is* the r–z operator. So the grid is **sheared**
-//! instead (`cfd_axisym::AxisymmetricMesh` with `shear = tan θ_c`): the logical
+//! instead (`field_efvm_axisym::AxisymmetricMesh` with `shear = tan θ_c`): the logical
 //! line `y = 0` is exactly the cone surface, the wall is a slip wall with an
 //! oriented normal, and the axis is simply outside the fluid domain — which it
 //! genuinely is, for a cone. Gate 1 runs the axis row; this gate runs the
@@ -61,7 +61,7 @@
 //!   `p_w/p∞ = p_exact(θ_c)` is reported too, but the gate is on the matched-`θ`
 //!   ratio, which is free of the half-cell offset bias.
 //! * **Shock angle.** For each axial column in the band, the radial density
-//!   profile is run through `cfd_diag::detect_features` (the shared sub-cell
+//!   profile is run through `field_efvm_diag::detect_features` (the shared sub-cell
 //!   locator, so this benchmark does not invent its own rule); the outermost
 //!   feature is the shock at radius `r_s`, giving `β_i = atan(r_s/z_i)`. The
 //!   reported `β` is the mean over columns and the spread is reported as its
@@ -112,15 +112,15 @@
 #[path = "taylor_maccoll.rs"]
 mod taylor_maccoll;
 
-use cfd_axisym::{
+use field_efvm_axisym::{
     AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricMetrics, AxisymmetricSolverPlugin, SlipWallOriented,
 };
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_diag::{detect_features, ScaleJumpRule};
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::{IdealGasPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_diag::{detect_features, ScaleJumpRule};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::{IdealGasPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, StructuredMesh,
     UniformMeshConfig,

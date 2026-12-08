@@ -3,7 +3,7 @@
 #   cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \
 #       examples/sphere_drag_resolved/config.toml
 #
-# A cfd_ibm::Sphere is immersed in a FIELD gas state; the cut-cell embedded-
+# A field_efvm_ibm::Sphere is immersed in a FIELD gas state; the cut-cell embedded-
 # boundary integrator turns the pressure field into the net surface load on the
 # body. This is a pure CFD check — dev_field_efvm has no particle dependency, and
 # the DEM<->CFD couplings live in SueHeir/dev_couple_dem_cfd. Two analytic fields

@@ -61,13 +61,13 @@
 //!     --scheme ausm --mach 0.01 --n 80 --json out/json/ausm_m0.01_n80.json
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -239,7 +239,7 @@ fn main() {
         }));
     // Replace the default air EOS with the nondimensional gas (R = 1).
     app.add_resource(gas);
-    app.add_resource(cfd_eos::EosResource(std::sync::Arc::new(gas)));
+    app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas)));
     app.prepare();
 
     let t0 = Instant::now();

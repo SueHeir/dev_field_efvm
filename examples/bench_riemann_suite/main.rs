@@ -6,8 +6,8 @@
 //! Dynamics*, 3rd ed. 2009, Ch. 4), evaluated as a cell average at the time the
 //! run actually reached. It shares no flux, EOS-evaluation, reconstruction or
 //! time-integration path with the solver under test. The exact solver itself is
-//! the one that was already in `crates/cfd_solver/tests/sod_exact_convergence.rs`,
-//! promoted into `cfd_riemann::exact` and generalised from Sod's hard-coded
+//! the one that was already in `crates/field_efvm_solver/tests/sod_exact_convergence.rs`,
+//! promoted into `field_efvm_riemann::exact` and generalised from Sod's hard-coded
 //! constants to an arbitrary state pair — see that module's header.
 //!
 //! Three modes:
@@ -42,21 +42,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_riemann::Hllc;
-use cfd_solver::{
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_riemann::Hllc;
+use field_efvm_solver::{
     CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use test_cfd::prelude::*;
 use toml::Value;
 
-// The exact Riemann reference now lives in `cfd_riemann::exact` (promoted out of
+// The exact Riemann reference now lives in `field_efvm_riemann::exact` (promoted out of
 // this example's own `exact.rs`, which it *is* — moved with `git mv`). Nothing
 // about the numbers changed; see `docs/promote-proof/` for the old-vs-new run.
-use cfd_riemann::exact;
-use cfd_riemann::exact::{RiemannProblem, State, WaveKind};
+use field_efvm_riemann::exact;
+use field_efvm_riemann::exact::{RiemannProblem, State, WaveKind};
 
 // ─── Scheme ─────────────────────────────────────────────────────────────────
 
@@ -347,7 +347,7 @@ fn run_case(cfg: &Config, t: &TestCase, scheme: Scheme, n: usize) -> CaseResult 
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs));
     match scheme {
         Scheme::Hllc1 => {
             app.add_plugins(FastFluxPlugin::new(Hllc))
@@ -743,7 +743,7 @@ fn locate_shock(
 
 fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
     let clamped: Vec<f64> = errs.iter().map(|&e| e.max(1e-300)).collect();
-    cfd_diag::convergence::fitted_order(ns, &clamped)
+    field_efvm_diag::convergence::fitted_order(ns, &clamped)
 }
 
 // ─── The gate ───────────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@
 //!
 //! `cargo run -p dev_field_efvm --bin config_driven -- examples/config_driven/config.toml`
 
-use cfd_solver::SolverConfig;
+use field_efvm_solver::SolverConfig;
 use grass_io::{Config, InputPlugin, RunPlugin};
 use test_cfd::prelude::*;
 

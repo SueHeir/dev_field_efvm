@@ -32,10 +32,10 @@ x_split_left = 0.1
 x_split_right = 0.9
 domain_lo = 0.0
 domain_hi = 1.0
-# Reflecting walls at BOTH x ends. In this repo that is cfd_boundary::SlipWall on
+# Reflecting walls at BOTH x ends. In this repo that is field_efvm_boundary::SlipWall on
 # axis 0: the ghost state mirrors the wall-normal momentum and copies rho and
 # rho_e, which is the standard reflecting-wall ghost for the Euler equations.
-# cfd_solver::muscl_flux_system deliberately drops to first order on physical
+# field_efvm_solver::muscl_flux_system deliberately drops to first order on physical
 # boundary faces so the wall mass flux stays exactly zero.
 boundary_x = "reflecting_wall"
 t_reference = 0.038

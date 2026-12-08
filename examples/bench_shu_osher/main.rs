@@ -44,13 +44,13 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cfd_boundary::{BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_solver::{
     CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, PositivityTripwire,
     PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin, SolverState, Violation,
 };
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::BoundarySide;
 use test_cfd::prelude::*;
 use toml::Value;
@@ -280,7 +280,7 @@ fn run_case(cfg: &Config, ex: &Exact, n: usize, max_secs: f64) -> CaseResult {
     app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg })
         .add_plugins(CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+        .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(SlopeLimiter::Minmod))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {

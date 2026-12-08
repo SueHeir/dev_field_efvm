@@ -1,6 +1,6 @@
 //! **Does a decomposed run report the whole body, or one rank's share of it?**
 //!
-//! `cfd_surface`'s probe was correct per rank and had no cross-rank gather, so
+//! `field_efvm_surface`'s probe was correct per rank and had no cross-rank gather, so
 //! `SurfaceLoads::viscous_force()` from a 4-rank run was roughly a quarter of
 //! the drag — with no warning, and with the fraction depending on where the
 //! ranks were cut. Worse, `stations_from_boundary` indexed the *local* subdomain
@@ -56,14 +56,14 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
-use cfd_eos::{Eos, IdealGas, Viscosity};
-use cfd_state::{CfdState, PrimVar};
-// `grass_mpi` is re-exported by `cfd_surface` on purpose: the root package takes
+use field_efvm_eos::{Eos, IdealGas, Viscosity};
+use field_efvm_state::{CfdState, PrimVar};
+// `grass_mpi` is re-exported by `field_efvm_surface` on purpose: the root package takes
 // it as an *optional* dependency behind `mpi_uniform`, so a build without that
 // feature cannot name `grass_mpi` directly, and this benchmark has to run both
-// ways. See the re-export's comment in `cfd_surface`.
-use cfd_surface::grass_mpi::{finalize_mpi, CommBackend, CommResource};
-use cfd_surface::{
+// ways. See the re-export's comment in `field_efvm_surface`.
+use field_efvm_surface::grass_mpi::{finalize_mpi, CommBackend, CommResource};
+use field_efvm_surface::{
     gather_surface_loads, gather_surface_totals, probe_surface, seam_adjacent_stations,
     stations_from_boundary, ProbeConfig, SurfaceLoads, SurfaceTotals, WallStation, WallStations,
 };
@@ -400,15 +400,15 @@ fn main() {
 /// decomposed runs are compared against.
 mod cfd_arm {
     use super::*;
-    use cfd_boundary::{BoundaryRegistry, NoSlipWall, StructuredBoundaryPlugin, Symmetry};
-    use cfd_solver::{
+    use field_efvm_boundary::{BoundaryRegistry, NoSlipWall, StructuredBoundaryPlugin, Symmetry};
+    use field_efvm_solver::{
         CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     };
-    use cfd_surface::MeshSampler;
+    use field_efvm_surface::MeshSampler;
 
     /// Initial state: the analytic field, so the solver starts with a live wall
     /// gradient and the run is a relaxation rather than a start-up from rest.
-    fn ic(eos: IdealGas) -> impl Fn(Vec3) -> cfd_state::ConsVar + Send + Sync + 'static {
+    fn ic(eos: IdealGas) -> impl Fn(Vec3) -> field_efvm_state::ConsVar + Send + Sync + 'static {
         move |x: Vec3| eos.prim_to_cons(&analytic(x).expect("analytic state"))
     }
 

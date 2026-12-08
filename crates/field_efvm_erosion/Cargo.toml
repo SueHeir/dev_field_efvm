@@ -1,0 +1,19 @@
+[package]
+name = "field_efvm_erosion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Excess-shear regolith erosion: Roberts 1964 as modified by Metzger, Lane & Immer 2008, and the DIGGEM power law."
+
+[dependencies]
+# The erosion law itself is a scalar function of (tau, u) and needs nothing. The
+# post-processor consumes field_efvm_surface's SurfaceLoads; the plugin needs GRASS.
+field_efvm_surface.workspace = true
+grass_app.workspace = true
+grass_scheduler.workspace = true
+field_core.workspace = true
+# For `Res<SolverState>`: the crater accumulator needs the solver's own `dt`, and
+# taking it from anywhere else would let the recession integral drift from the
+# flow it was computed on.
+field_efvm_solver.workspace = true

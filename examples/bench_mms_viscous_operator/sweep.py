@@ -183,7 +183,7 @@ def analytic(field, model, X, Y, Z):
 
 
 def discrete(field, model, kind, n, ng=2):
-    """Re-implementation of `cfd_solver`'s viscous operator, from its documented
+    """Re-implementation of `field_efvm_solver`'s viscous operator, from its documented
     definition: centred cell gradients on owned cells, face normal column from
     the two-point difference, face tangential columns from the mean of the two
     cells' gradients, face mu/kappa averaged, divided by the CELL THICKNESS."""

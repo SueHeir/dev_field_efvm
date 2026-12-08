@@ -11,11 +11,11 @@
 //! `SolidMask` and is reported — that is the real immersed configuration, and it
 //! had never been measured here.
 
-use cfd_eos::{Eos, IdealGas, Viscosity};
-use cfd_ibm::sphere::{sphere_markers, SphereBody};
-use cfd_ibm::IbmMarkers;
-use cfd_state::{CfdState, PrimVar, SolidMask};
-use cfd_surface::{
+use field_efvm_eos::{Eos, IdealGas, Viscosity};
+use field_efvm_ibm::sphere::{sphere_markers, SphereBody};
+use field_efvm_ibm::IbmMarkers;
+use field_efvm_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_surface::{
     probe_surface, stations_from_markers, MeshSampler, PressureRule, ProbeConfig, SurfaceLoads,
     ThermalModel, WallGradient, WallStations,
 };
@@ -184,8 +184,8 @@ impl StokesSphere {
     }
 }
 
-/// `n` equal-area markers on the sphere via `cfd_ibm`'s production golden-angle
-/// spherical Fibonacci lattice generator (`cfd_ibm::sphere::sphere_markers`).
+/// `n` equal-area markers on the sphere via `field_efvm_ibm`'s production golden-angle
+/// spherical Fibonacci lattice generator (`field_efvm_ibm::sphere::sphere_markers`).
 pub fn fibonacci_markers(radius: f64, n: usize) -> IbmMarkers {
     let mut markers = Vec::with_capacity(n);
     sphere_markers(&SphereBody::fixed([0.0; 3], radius), 0, n, &mut markers);
@@ -413,7 +413,7 @@ pub struct ArmBRow {
 ///
 /// Cells inside the sphere are left at the far-field state *and* flagged solid;
 /// the trilinear sampler skips solid cells and renormalises the remaining
-/// weights, which is exactly what `cfd_ibm`'s image-point sampling does, so the
+/// weights, which is exactly what `field_efvm_ibm`'s image-point sampling does, so the
 /// value stored there is never read. Flagging them is what makes arm B the real
 /// immersed configuration rather than a smooth-field interpolation test.
 fn mesh_with_field(s: &StokesSphere, n: usize) -> (UniformMesh, CfdState, SolidMask) {

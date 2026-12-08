@@ -1,5 +1,5 @@
 //! 4-level manufactured-solution (MMS) + exact cylindrical verification harness
-//! for `cfd_solver`'s 2-D axisymmetric `(r, z)` viscous stress, hoop-stress,
+//! for `field_efvm_solver`'s 2-D axisymmetric `(r, z)` viscous stress, hoop-stress,
 //! and heat-conduction operator.
 //!
 //! Gates:
@@ -29,12 +29,12 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cfd_eos::{IdealGas, Prandtl, Viscosity};
-use cfd_solver::{
+use field_efvm_eos::{IdealGas, Prandtl, Viscosity};
+use field_efvm_solver::{
     assemble_axisym_viscous_with_workspace, axisym_cell_contribution, axisym_radial_face_flux,
     populate_axisym_workspace, AxisymAxes, AxisymViscousWorkspace,
 };
-use cfd_state::{CfdState, ConsVar, SolidWallThermal};
+use field_efvm_state::{CfdState, ConsVar, SolidWallThermal};
 use field::{
     continuum_rhs, mms_annulus, mms_axis_regular, radial_conduction_sutherland_temp,
     self_check_field, AxisymFieldJet, Transport,

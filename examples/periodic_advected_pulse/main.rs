@@ -6,14 +6,14 @@
 //! conservation, and measures the expected first-order accuracy of the
 //! piecewise-constant HLLC finite-volume scheme.
 
-use cfd_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin};
-use cfd_eos::{Eos, IdealGas};
-use cfd_output::write_vtk;
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_output::write_vtk;
+use field_efvm_solver::{
     advance_to_time_target, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
     SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh, UniformMeshConfig, Vec3,
 };
@@ -174,7 +174,7 @@ fn total_mass(app: &App) -> f64 {
         .sum()
 }
 
-use cfd_diag::convergence::fitted_order;
+use field_efvm_diag::convergence::fitted_order;
 
 fn main() {
     let path = std::env::args()

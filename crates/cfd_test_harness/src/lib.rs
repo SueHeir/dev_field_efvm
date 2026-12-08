@@ -53,7 +53,7 @@
 //! // }
 //! ```
 //!
-//! The real call sites are in `cfd_solver`'s and `test_cfd`'s test modules, and
+//! The real call sites are in `field_efvm_solver`'s and `test_cfd`'s test modules, and
 //! `.github/scripts/assert-mpi-gate.py` checks that every test in a multi-test MPI-touching
 //! binary has one.
 //!

@@ -89,15 +89,15 @@ fn pass(b: bool) -> &'static str {
 
 #[cfg(feature = "mpi_backend")]
 mod mr {
-    use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall};
-    use cfd_eos::{Eos, EosResource, IdealGas};
-    use cfd_riemann::Rusanov;
-    use cfd_solver::diagnostics::{count_cells_beyond, total_mass};
-    use cfd_solver::{
+    use field_efvm_boundary::{boundary_system, BoundaryRegistry, SlipWall};
+    use field_efvm_eos::{Eos, EosResource, IdealGas};
+    use field_efvm_riemann::Rusanov;
+    use field_efvm_solver::diagnostics::{count_cells_beyond, total_mass};
+    use field_efvm_solver::{
         cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system,
         EulerIntegrator, RiemannFluxResource, SolverConfig, SolverState, TimeIntegratorResource,
     };
-    use cfd_state::{CfdState, PrimVar};
+    use field_efvm_state::{CfdState, PrimVar};
     use field_core::{
         register_field_data, BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh,
         MeshScheduleSet,
@@ -115,7 +115,7 @@ mod mr {
 
     /// The uniform state both uniform-flow checks below advect. Oblique to the
     /// grid on purpose, so a wrong face normal cannot cancel.
-    fn uniform_state() -> cfd_state::ConsVar {
+    fn uniform_state() -> field_efvm_state::ConsVar {
         IdealGas::air().prim_to_cons(&PrimVar::new(1.0, 18.0, -7.0, 0.0, 100_000.0, 348.4))
     }
 
@@ -129,7 +129,7 @@ mod mr {
     /// The two transverse momenta are [`f64::INFINITY`], i.e. deliberately not
     /// part of this check — which is exactly what the two inline copies of this
     /// loop did before, and tightening them here would silently change what
-    /// these gates assert. See `cfd_solver::diagnostics::count_cells_beyond`.
+    /// these gates assert. See `field_efvm_solver::diagnostics::count_cells_beyond`.
     const UNIFORM_TOL: [f64; 5] = [1e-9, 1e-6, f64::INFINITY, f64::INFINITY, 1e-3];
 
     fn base_layout() -> ForestLayout {

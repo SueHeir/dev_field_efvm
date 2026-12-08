@@ -6,7 +6,7 @@
 //!
 //! Arm (C) of this bench originally reported the standoff straight out of
 //! `bench_carbuncle`'s cylinder driver. That driver's front locator is
-//! [`cfd_diag::FrontRule::HalfJumpCrossing`] in all but name: *the first cell
+//! [`field_efvm_diag::FrontRule::HalfJumpCrossing`] in all but name: *the first cell
 //! from the inflow whose pressure exceeds `p∞ + ½(p₂ − p∞)`*, reported at the
 //! **cell centre**. That rule is the right one for the carbuncle diagnostics it
 //! was written for — it is monotone, it never reports a position it did not see,
@@ -31,11 +31,11 @@
 //! On the stagnation-line density profile (the `stagline` array of a cylinder
 //! JSON, exported to a text file by `sweep.py --standoff`):
 //!
-//! 1. [`cfd_diag::FrontRule::HalfJumpCrossing`] on **pressure**, in
-//!    [`cfd_diag::SearchWindow::billig_blunt_body`]. This must reproduce the
+//! 1. [`field_efvm_diag::FrontRule::HalfJumpCrossing`] on **pressure**, in
+//!    [`field_efvm_diag::SearchWindow::billig_blunt_body`]. This must reproduce the
 //!    driver's own `standoff` field exactly; it is printed as a cross-check, and
 //!    a mismatch is reported as a failure of this tool, not of the scheme.
-//! 2. [`cfd_diag::FrontRule::GradientMax`] on **density**, same window, with the
+//! 2. [`field_efvm_diag::FrontRule::GradientMax`] on **density**, same window, with the
 //!    detection floor `g_min = 0.1 ρ∞ / Δx` — the convention
 //!    `bench_billig_standoff` declared (its `main.rs`, `let g_min = 0.1 *
 //!    rho_inf / dx`), reused verbatim rather than re-chosen here. This is the
@@ -45,7 +45,7 @@
 //!    `w = (ρ₂/ρ∞ − 1) / (g_peak Δx)` cells. This is a shape measurement, not a
 //!    fit parameter.
 //! 4. The locator's **own noise and bias at that width**, from
-//!    [`cfd_diag::measure_subcell_noise`] on a `Ramp` probe of width `w`,
+//!    [`field_efvm_diag::measure_subcell_noise`] on a `Ramp` probe of width `w`,
 //!    translated across one cell in 16 phases. A first-order scheme's shock is a
 //!    ramp, and `GradientMax` is documented to be biased upstream by
 //!    `(w − 4)/2` cells on a ramp wider than four cells — so this error bar is
@@ -76,7 +76,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use cfd_diag::{
+use field_efvm_diag::{
     locate_front, measure_subcell_noise, FrontRule, ProbeProfile, ProbeShape, Row, SearchWindow,
 };
 

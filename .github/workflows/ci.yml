@@ -24,7 +24,7 @@ jobs:
   # `mpi::initialize()`, i.e. plain MPI_Init), so only one thread per process may
   # be inside MPI. libtest runs a binary's `#[test]`s one per core, so a test
   # binary that builds two MPI-touching things must serialise them -- before the
-  # gate existed, `cfd_solver`'s 7-test lib binary died on 3 of 60 runs on each of
+  # gate existed, `field_efvm_solver`'s 7-test lib binary died on 3 of 60 runs on each of
   # two hosts, inside PMPI_Allreduce, which is what made the "Test workspace
   # (mpi_backend + p4est AMR tests)" step red intermittently and every cfd goal's
   # verification unreliable.
@@ -110,13 +110,13 @@ jobs:
       # lints. Measured twice, at main @ 7666d5a and again at main @ 4e1fd11 nine
       # commits later: same 31, same 8, same files, only line numbers moved --
       #
-      #   9  needless_range_loop    cfd_solver x3, cfd_steady, cfd_ibm/sphere,
+      #   9  needless_range_loop    field_efvm_solver x3, field_efvm_steady, field_efvm_ibm/sphere,
       #                             quirk_duct, oblique.rs, bench_sedov_blast,
       #                             bench_billig_standoff
-      #   6  manual_is_multiple_of  cfd_output x2, cfd_steady, quirk_duct x2,
+      #   6  manual_is_multiple_of  field_efvm_output x2, field_efvm_steady, quirk_duct x2,
       #                             bench_sedov_blast
-      #   4  explicit_auto_deref    cfd_boundary x3, quirk_duct
-      #   4  too_many_arguments     cfd_ibm, cfd_steady x2, dkt_sedimentation
+      #   4  explicit_auto_deref    field_efvm_boundary x3, quirk_duct
+      #   4  too_many_arguments     field_efvm_ibm, field_efvm_steady x2, dkt_sedimentation
       #   4  manual_range_contains  bench_oblique_shock x2, bench_prandtl_meyer,
       #                             bench_sedov_blast
       #   2  type_complexity        bench_oblique_shock, bench_sedov_blast
@@ -130,12 +130,12 @@ jobs:
       # SEVEN sites are `#[allow]`ed with a reason stated at the site rather than
       # rewritten, because clippy's suggestion would have changed behaviour:
       #
-      #   * two NaN-detecting negated comparisons -- cfd_solver's positivity
+      #   * two NaN-detecting negated comparisons -- field_efvm_solver's positivity
       #     tripwire and bench_blast_waves. See the neg_cmp_op_on_partial_ord
       #     note below; this is the same argument, written at the two sites that
       #     most need it.
       #   * three GRASS systems/helpers whose arguments the scheduler injects
-      #     *by type* (cfd_steady x2, dkt_sedimentation), so a struct wrapper is
+      #     *by type* (field_efvm_steady x2, dkt_sedimentation), so a struct wrapper is
       #     not injectable and grouping is not available.
       #   * two Gaussian-elimination inner loops that write one row of an array
       #     while reading another (bench_billig_standoff, oblique.rs); clippy's
@@ -147,7 +147,7 @@ jobs:
       # `--workspace --all-targets`, not a hand-listed set of `-p` crates, for the
       # same reason the build and test steps are not: 17 of the 31 were in the
       # root package's example bins, which a crate list would have missed, and
-      # one more (cfd_ibm/sphere.rs) was in a unit test, which `--all-targets`
+      # one more (field_efvm_ibm/sphere.rs) was in a unit test, which `--all-targets`
       # reaches and a plain `cargo clippy` does not.
       #
       # THE TOOLCHAIN IS PINNED, and deliberately not `stable`. clippy's lint set
@@ -158,7 +158,7 @@ jobs:
       # under 1.96.1, and under 1.100.1 the same command emits 9 warnings it has
       # no concept of at 1.96.1 -- 8 `needless_range_loop` on the
       # `for c in 0..mesh.n_cells_total()` idiom this codebase uses everywhere
-      # (cfd_solver init_state_system, test_cfd, bench_sedov_blast x4,
+      # (field_efvm_solver init_state_system, test_cfd, bench_sedov_blast x4,
       # dkt_sedimentation x2) and one cargo `unused dependency: grass_io` on
       # crates/test_cfd/Cargo.toml. Bumping the pin is therefore a deliberate
       # change that comes with resolving those 9 -- and the first of them argues
@@ -189,15 +189,15 @@ jobs:
       #     anchors, and `C_DELTA1 = 2/√π` in main.rs:105, written at full
       #     precision beside the integral it comes from. Shortening those is a
       #     loss, not a cleanup.
-      #   * neg_cmp_op_on_partial_ord (11, in six files: cfd_solver's positivity
-      #     tripwire, cfd_steady x3, bench_local_time_stepping,
+      #   * neg_cmp_op_on_partial_ord (11, in six files: field_efvm_solver's positivity
+      #     tripwire, field_efvm_steady x3, bench_local_time_stepping,
       #     bench_riemann_suite x3, bench_sedov_blast x3) fires on `!(x > 0.0)`,
       #     which this codebase uses deliberately to catch NaN: every comparison
       #     with NaN is false, so `!(rho > 0.0)` is true for NaN where
       #     `rho <= 0.0` is false. Taking clippy's suggestion makes each of those
       #     stop detecting the exact state it exists to catch, so the lint's
       #     advice is a behaviour change here, every time. (Two further sites,
-      #     cfd_solver/positivity.rs and bench_blast_waves, carry a local
+      #     field_efvm_solver/positivity.rs and bench_blast_waves, carry a local
       #     `#[allow]` with that argument written out, and so do not appear in
       #     the 11.)
       #   * doc_overindented_list_items (4) is rustdoc cosmetics, and fires only
@@ -220,7 +220,7 @@ jobs:
       # exactly one GRASS and one FIELD in the graph. Two copies give two
       # distinct `MeshScheduleSet` / `ScheduleSet` / `CommBackend` types that
       # share a name and do not unify, which reads as a FIELD API break and is
-      # not one (28 E0308s across cfd_solver, cfd_ibm and cfd_boundary, measured
+      # not one (28 E0308s across field_efvm_solver, field_efvm_ibm and field_efvm_boundary, measured
       # 2026-12-05).
       #
       # Asserted against `cargo metadata` -- the graph cargo actually resolves --

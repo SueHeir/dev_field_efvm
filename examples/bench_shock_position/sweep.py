@@ -203,7 +203,7 @@ def summarise() -> dict:
         "part_c": {
             "status": "WITHHELD",
             "reason": "needs an isothermal / fixed-heat-flux viscous wall BC, "
-                      "which this tier does not have: cfd_boundary ships "
+                      "which this tier does not have: field_efvm_boundary ships "
                       "NoSlipWall with no wall temperature, and the dependency "
                       "goal cfd-efvm-isothermal-wall-heatflux has not merged "
                       "(no origin/auto branch for it on 2026-12-05).",

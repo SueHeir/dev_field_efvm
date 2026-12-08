@@ -18,17 +18,17 @@
 //!     --case all --out examples/bench_local_time_stepping/data
 //! ```
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_diag::mesh::blunt_body_standoff;
-use cfd_diag::{locate_front, FrontRule, Row, SearchWindow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_diag::mesh::blunt_body_standoff;
+use field_efvm_diag::{locate_front, FrontRule, Row, SearchWindow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
-use cfd_steady::{
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_steady::{
     LocalTimeStep, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualHistory,
     ResidualMonitorPlugin, SteadyCriterion, SteadyState, SteadyStopPlugin,
 };
@@ -401,7 +401,7 @@ fn build_wedge(
 /// measured, that puts `|∂ρ/∂x|` *below* a physically-set gradient floor and the
 /// locator reports no front at all. A column scan crosses the same shock at 17°
 /// from normal (`t/cos 17° ≈ 1.05 t`) and sees essentially the full jump.
-/// `cfd_diag::locate_front` is agnostic about which coordinate it is given, so
+/// `field_efvm_diag::locate_front` is agnostic about which coordinate it is given, so
 /// this is the same locator, not a second one.
 fn measure_wedge(
     app: &App,
@@ -547,7 +547,7 @@ fn build_billig(
     (app, freestream, dx, radius)
 }
 
-/// Standoff `Δ/R` off the converged field, via `cfd_diag`.
+/// Standoff `Δ/R` off the converged field, via `field_efvm_diag`.
 fn measure_billig(app: &App, dx: f64, radius: f64, mach: f64) -> Option<f64> {
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.get::<CfdState>().unwrap();
@@ -1147,7 +1147,7 @@ fn main() {
     };
 
     println!("# bench_local_time_stepping — does per-cell CFL stepping reach the same answer, faster?");
-    println!("# plugin under test: cfd_steady::LocalTimeSteppingPlugin (+ ResidualMonitorPlugin, SteadyStopPlugin)");
+    println!("# plugin under test: field_efvm_steady::LocalTimeSteppingPlugin (+ ResidualMonitorPlugin, SteadyStopPlugin)");
     println!("# steadiness criterion (both modes, identical): max_m ||R_m||_2 / ||R_m^0||_2 <= {rel_tol:.1e}");
     println!("#   for {patience} consecutive steps, not before step {min_steps}; caps: {max_steps} steps / {max_secs} s per march");
     println!("# LTS config: cfl inherited from the solver, max_ratio = {max_ratio}, ramp_steps = {ramp}");

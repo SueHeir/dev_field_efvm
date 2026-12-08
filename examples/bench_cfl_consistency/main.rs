@@ -2,7 +2,7 @@
 //!
 //! **Status:** VALIDATION + VERIFICATION, two gates, both non-zero on failure.
 //!
-//! Until 2026-12-05 `cfd_solver` carried two different inviscid time-step
+//! Until 2026-12-05 `field_efvm_solver` carried two different inviscid time-step
 //! estimates:
 //!
 //! ```text
@@ -55,7 +55,7 @@
 //! **Eq. (64)** is the von Neumann criterion `max_{xi,eta,theta} |T| <= 1`. In
 //! their section 4.1 the **donor-cell upwind** method — their Method (1,0,0),
 //! one-dimensional Riemann problems at the faces with *no* transverse or corner
-//! coupling, which is exactly `cfd_solver::flux_system` — has amplification
+//! coupling, which is exactly `field_efvm_solver::flux_system` — has amplification
 //! factor `T^100 = 1 - sum_d omega_d (1 - e^{-i theta_d})` and is stable only
 //! when `omega_1 + omega_2 + omega_3 <= 1` (displayed unnumbered in that
 //! section; strictly stronger than the `max(omega_d) <= 1` of their Eq. (61),
@@ -63,21 +63,21 @@
 //!
 //! For the Euler system the largest characteristic speed along axis `i` is
 //! `|u_i| + a`, so the admissible step is `dt sum_i (|u_i| + a)/h_i <= 1`. The
-//! single estimate `cfd_solver::inviscid_lambda` is that sum, with `h_i` the
+//! single estimate `field_efvm_solver::inviscid_lambda` is that sum, with `h_i` the
 //! cell's directional size `V / S_i` (`S_i` = projected area normal to `i`),
 //! which equals the edge length exactly on an axis-aligned box of any aspect
 //! ratio and survives octree hanging nodes. See
-//! `cfd_solver::directional_cell_sizes`.
+//! `field_efvm_solver::directional_cell_sizes`.
 
-use cfd_boundary::{boundary_system, BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_riemann::Rusanov;
-use cfd_solver::{
+use field_efvm_boundary::{boundary_system, BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_riemann::Rusanov;
+use field_efvm_solver::{
     cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system, CfdStatePlugin,
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, RiemannFluxResource, RkStage, Rk3Integrator,
     SolverConfig, SolverPlugin, SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, ConsVar};
+use field_efvm_state::{CfdState, ConsVar};
 use field_core::{
     register_field_data, BoundarySide, CommPlugin, FieldDefaultPlugins, FieldRegistry,
     FieldRegistryPlugin, FvMesh, MeshScheduleSet, StructuredMesh, UniformMesh, UniformMeshConfig,
@@ -117,7 +117,7 @@ const T_FINAL: f64 = 1.0;
 const VORTEX_CFL: f64 = 0.3;
 
 fn vortex_state(t: f64, x: Vec3) -> ConsVar {
-    cfd_diag::vortex::ShuVortex {
+    field_efvm_diag::vortex::ShuVortex {
         gamma: GAMMA,
         beta: BETA,
         mean_u: MEAN_U,
@@ -345,7 +345,7 @@ fn forest_vortex(base_n: usize, refine: bool, legacy: bool) -> (f64, u64, usize)
     (num / vol, steps, n_cells)
 }
 
-use cfd_diag::convergence::fitted_order;
+use field_efvm_diag::convergence::fitted_order;
 
 fn json_f64(v: f64) -> String {
     if v.is_finite() {

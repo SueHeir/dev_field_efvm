@@ -17,17 +17,17 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use cfd_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
-use cfd_ibm::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
+use field_efvm_ibm::{
     compute_marker_heat_flux, compute_wall_heat_flux, Cylinder, CylinderIbmPlugin, IbmGhostCells,
     IbmMarkers, IsothermalGhostCellIbmPlugin, TractionSample,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use cfd_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -195,7 +195,7 @@ fn parse_args() -> Args {
     }
 }
 
-use cfd_ibm::{
+use field_efvm_ibm::{
     collect_cylinder_staircase_faces, sample_fluid_trilinear, StaircaseFaceSample,
 };
 
@@ -664,7 +664,7 @@ fn main() {
         }
         let stair_rip = if sr_n > 0 { (sr_sq / sr_n as f64).sqrt() } else { f64::NAN };
 
-        // Full-body stock cfd_ibm integrals
+        // Full-body stock field_efvm_ibm integrals
         let (q_tot_s, area_tot_s) = compute_wall_heat_flux(
             &*mesh,
             &state,
@@ -672,7 +672,7 @@ fn main() {
             &gas,
             visc,
             pr,
-            cfd_ibm::SolidWallThermal::Isothermal(spec.t_wall),
+            field_efvm_ibm::SolidWallThermal::Isothermal(spec.t_wall),
         );
         let sample_cfg = TractionSample {
             mesh: &*mesh,

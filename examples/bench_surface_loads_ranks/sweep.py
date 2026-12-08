@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate the cfd_surface cross-rank gather, and regenerate the committed plot.
+"""Gate the field_efvm_surface cross-rank gather, and regenerate the committed plot.
 
 The binary measures and writes one JSON record per (arm, rank count). This
 script owns the *verdict*: every band below is declared here, in source, and
@@ -285,7 +285,7 @@ def plot(recs, out_dir):
         ax.set_title(f"arm `{arm}`, {GATED_SIDE} wall")
         ax.grid(True, which="both", alpha=0.3)
         ax.legend(fontsize=7, loc="center right")
-    fig.suptitle("cfd_surface: rank-count invariance of the gathered wall integral")
+    fig.suptitle("field_efvm_surface: rank-count invariance of the gathered wall integral")
     fig.tight_layout()
     d = os.path.join(HERE, "plots")
     os.makedirs(d, exist_ok=True)

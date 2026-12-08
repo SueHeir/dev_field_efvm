@@ -31,11 +31,11 @@
 
 use std::sync::Arc;
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry};
+use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
 };
-use cfd_state::ConsVar;
+use field_efvm_state::ConsVar;
 use field_core::{UniformMesh, Vec3};
 use grass_app::{PluginGroup, PluginGroupBuilder};
 
@@ -100,12 +100,12 @@ impl PluginGroup for CfdDefaultPlugins {
 /// Commonly used imports for assembling a dev_field_efvm solver.
 pub mod prelude {
     pub use crate::CfdDefaultPlugins;
-    pub use cfd_boundary::{
+    pub use field_efvm_boundary::{
         BoundaryRegistry, IsothermalWall, NoSlipWall, PressureOutlet, RadiativeEquilibriumWall,
         SlipWall, SubsonicInflow, SupersonicInflow, SupersonicOutflow, Symmetry,
     };
-    pub use cfd_eos::{Eos, IdealGas, ThermallyPerfectGas};
-    pub use cfd_ibm::{
+    pub use field_efvm_eos::{Eos, IdealGas, ThermallyPerfectGas};
+    pub use field_efvm_ibm::{
         BlowingSurfaceCells, CfdMassBalance, Cylinder, CylinderIbmPlugin,
         FieldValuedBlowingIbmPlugin, GhostCellIbmPlugin, GhostTemperatureMirror,
         IsothermalGhostCellIbmPlugin, MarkerForce, MassBalanceConfig,
@@ -113,13 +113,13 @@ pub mod prelude {
         SurfaceThermalBlowingField, SurfaceThermalBlowingState, ThermalFieldGhostCellIbmPlugin,
         WallForce,
     };
-    pub use cfd_output::{write_vtk, OutputPlugin};
-    pub use cfd_solver::{
+    pub use field_efvm_output::{write_vtk, OutputPlugin};
+    pub use field_efvm_solver::{
         CfdCorePlugin, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
         QuasiSteadyConfig, QuasiSteadyEpochReport, QuasiSteadyStopReason, QuasiSteadyWallDriver,
         SolverConfig, SolverPlugin, SolverState, ThermallyPerfectGasPlugin,
     };
-    pub use cfd_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
+    pub use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
     pub use field_core::{
         BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
         UniformMeshConfig, Vec3,
@@ -174,14 +174,14 @@ mod tests {
     /// halo + zero-rhs + update) in place of the `StructuredMesh`-only
     /// `SolverPlugin`. Proves the substrate's "swap the mesh type, leave the
     /// physics" promise holds at the plugin layer, not just for hand-wired systems.
-    fn forest_app(cfg: &ForestConfig, bcs: cfd_boundary::BoundaryRegistry) -> grass_app::App {
+    fn forest_app(cfg: &ForestConfig, bcs: field_efvm_boundary::BoundaryRegistry) -> grass_app::App {
         let mut app = App::new();
         app.add_plugins(CommPlugin);
         app.add_plugins(FieldRegistryPlugin);
         app.add_plugins(ForestMeshPlugin(cfg.clone()));
         app.add_plugins(IdealGasPlugin);
         app.add_plugins(IntegratorPlugin::euler());
-        app.add_plugins(cfd_boundary::BoundaryPlugin::<ForestMesh>::new(bcs));
+        app.add_plugins(field_efvm_boundary::BoundaryPlugin::<ForestMesh>::new(bcs));
         app.add_plugins(FluxPlugin::<ForestMesh>::rusanov());
         app.add_plugins(CfdCorePlugin::<ForestMesh>::new(
             SolverConfig { cfl: 0.15, fixed_dt: None, viscous: false },
@@ -335,7 +335,7 @@ mod tests {
         let mass = |app: &App| -> f64 {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
-            let state = reg.get::<cfd_state::CfdState>().unwrap();
+            let state = reg.get::<field_efvm_state::CfdState>().unwrap();
             (0..mesh.n_cells_total())
                 .filter(|&c| mesh.is_local_cell(c))
                 .map(|c| state.u[c].rho * mesh.cell_volume(c))
@@ -353,7 +353,7 @@ mod tests {
 
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
-        let state = reg.get::<cfd_state::CfdState>().unwrap();
+        let state = reg.get::<field_efvm_state::CfdState>().unwrap();
 
         // Physical everywhere.
         assert!(state.u.iter().all(|u| u.rho.is_finite() && u.rho > 0.0));
@@ -369,7 +369,7 @@ mod tests {
         assert!(state.u[mesh.idx(30, 2, 2)].rho < 0.2);
 
         // The clock advanced exactly 10 full steps.
-        let ss = app.get_resource_ref::<cfd_solver::SolverState>().unwrap();
+        let ss = app.get_resource_ref::<field_efvm_solver::SolverState>().unwrap();
         assert_eq!(ss.step, 10);
     }
 
@@ -407,7 +407,7 @@ mod tests {
         app.add_plugins(FieldDefaultPlugins { mesh })
             .add_plugins(CfdStatePlugin::new(move |_x| freestream))
             .add_plugins(IdealGasPlugin)
-            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+            .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
             .add_plugins(FluxPlugin::<UniformMesh>::hllc())
             .add_plugins(IntegratorPlugin::rk3())
             .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
@@ -490,7 +490,7 @@ mod tests {
         app.add_plugins(FieldDefaultPlugins { mesh })
             .add_plugins(CfdStatePlugin::new(move |_x| freestream))
             .add_plugins(IdealGasPlugin)
-            .add_plugins(cfd_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
+            .add_plugins(field_efvm_boundary::BoundaryPlugin::<UniformMesh>::new(bcs))
             .add_plugins(FluxPlugin::<UniformMesh>::hllc())
             .add_plugins(IntegratorPlugin::rk3())
             .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {

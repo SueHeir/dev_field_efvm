@@ -70,7 +70,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "local_time_stepping_equivalence": (
         "G3 timing ratio is host-load sensitive (would flake on a loaded CI runner); "
-        "equivalence is gated host-independently by `cargo test -p cfd_steady`. "
+        "equivalence is gated host-independently by `cargo test -p field_efvm_steady`. "
         "Run standalone: cargo run --release --example bench_local_time_stepping -- --case all"
     ),
     "shu_osher_entropy_wave": (
@@ -178,19 +178,19 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
     return [
         (
             "isentropic_vortex_convergence",
-            ["cargo", "test", "-p", "cfd_solver", "--test", "isentropic_vortex_convergence", "--", "--nocapture"],
+            ["cargo", "test", "-p", "field_efvm_solver", "--test", "isentropic_vortex_convergence", "--", "--nocapture"],
         ),
         (
             "isentropic_vortex_muscl_convergence",
-            ["cargo", "test", "-p", "cfd_solver", "--test", "isentropic_vortex_muscl_convergence", "--", "--nocapture"],
+            ["cargo", "test", "-p", "field_efvm_solver", "--test", "isentropic_vortex_muscl_convergence", "--", "--nocapture"],
         ),
         (
             "poiseuille_channel_validation",
-            ["cargo", "test", "-p", "cfd_solver", "--test", "poiseuille_channel_validation", "--", "--nocapture"],
+            ["cargo", "test", "-p", "field_efvm_solver", "--test", "poiseuille_channel_validation", "--", "--nocapture"],
         ),
         (
             "sod_exact_convergence",
-            ["cargo", "test", "-p", "cfd_solver", "--test", "sod_exact_convergence", "--", "--nocapture"],
+            ["cargo", "test", "-p", "field_efvm_solver", "--test", "sod_exact_convergence", "--", "--nocapture"],
         ),
         (
             "periodic_advected_pulse",

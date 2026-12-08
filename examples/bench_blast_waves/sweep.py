@@ -557,9 +557,9 @@ This is the time at which all our test runs in Section VIa are displayed."*
 None of this was taken from the fleet's `benchmarks.csv`, whose row V07 names the
 paper and the reference time and nothing else.
 
-The reflecting wall here is `cfd_boundary::SlipWall` on axis 0: the ghost cell
+The reflecting wall here is `field_efvm_boundary::SlipWall` on axis 0: the ghost cell
 mirrors the wall-normal momentum and copies density and total energy.
-`cfd_solver::muscl_flux_system` deliberately drops to first order on physical
+`field_efvm_solver::muscl_flux_system` deliberately drops to first order on physical
 boundary faces, so the wall mass flux stays identically zero and a closed box
 conserves mass exactly; the reconstruction is full second order everywhere else.
 
@@ -662,7 +662,7 @@ about 24 by t = 0.030.
 
 {positivity}.
 
-The tripwire is `cfd_solver::positivity` — `PositivityTripwirePlugin`, scanning
+The tripwire is `field_efvm_solver::positivity` — `PositivityTripwirePlugin`, scanning
 every interior cell in the `Output` phase of every **completed** step (not of
 every RK substage: the Shu–Osher stages are convex combinations that are allowed
 to be individually ugly, and scanning them would report violations the scheme
@@ -687,11 +687,11 @@ spends it records `stop_reason = "wall_clock_cap"` and is reported WITHHELD
 instead of being silently averaged into the ladder — gate check 3 refuses to
 score any case whose `stop_reason` is not `reached_t_out`. Every output file goes
 out through a temp name and a `rename`, so this gate and a concurrent `sweep.py`
-can never read a half-written case. Both come from `cfd_output::bench`
-([`crates/cfd_output/src/bench.rs`](../../crates/cfd_output/src/bench.rs)),
+can never read a half-written case. Both come from `field_efvm_output::bench`
+([`crates/field_efvm_output/src/bench.rs`](../../crates/field_efvm_output/src/bench.rs)),
 harvested out of this benchmark and `bench_riemann_suite`.
 
-The exact-time landing is `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`,
+The exact-time landing is `field_efvm_solver::TimeTarget` + `field_efvm_output::SnapshotPlugin`,
 also harvested from here. The arithmetic is unchanged — this file still computes
 its own 1-D CFL `dt` (deliberately **not** the solver's structured CFL, which
 sums `(|u|+a)/dx` over all three axes and on this one-cell-thick tube would cut

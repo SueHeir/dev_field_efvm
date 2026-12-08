@@ -30,7 +30,7 @@ after the 2026-11-28 inventory reconciliation:
 2. Every number plotted or quoted here is a number some executable in this repo
    actually printed, on the case it is attached to. (The previous version of
    this script captioned the *demo* ``sod_shock_tube`` with the exact-Riemann
-   convergence data from ``crates/cfd_solver/tests/sod_exact_convergence.rs``
+   convergence data from ``crates/field_efvm_solver/tests/sod_exact_convergence.rs``
    and captioned the *multi-rank ghost-exchange* binary ``p4est_multirank``
    with the AMR order data from ``crates/test_cfd/tests/
    p4est_isentropic_vortex_order.rs``. Both sets of numbers were real; both were
@@ -98,7 +98,7 @@ ROOT = Path(__file__).resolve().parent
 #   3.0%). Was 2.5402 / 2.66% / 2.65% under tau_ij = mu du_i/dx_j.
 SPHERE_CD = 2.5413
 SPHERE_RESULT = (
-    "A live 3-D Navier-Stokes solve past a `cfd_ibm::Sphere` at Re = 20 on a "
+    "A live 3-D Navier-Stokes solve past a `field_efvm_ibm::Sphere` at Re = 20 on a "
     "D/dx = 12 grid, with the marker-integrated drag averaged over a converged "
     "window. Re-run 2026-12-05 under the full Newtonian viscous stress "
     "(mini-1, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the "
@@ -339,7 +339,7 @@ def main():
                  "shocks (see the `sod_exact_convergence` test), turbulence, or "
                  "viscous walls. Runs ~2 min, so it is a `full`-mode gate; the same "
                  "physics is covered in `smoke` by "
-                 "`cargo test -p cfd_solver --test isentropic_vortex_convergence`.",
+                 "`cargo test -p field_efvm_solver --test isentropic_vortex_convergence`.",
         command="cargo run --release -p dev_field_efvm --example isentropic_vortex -- \\\n"
                 "  examples/isentropic_vortex/config.toml",
     )
@@ -419,7 +419,7 @@ def main():
                  "industrial IBM accuracy.\n\nThree weaknesses the 2026-12-05 "
                  "viscous revalidation exposed, none of them new to this run:\n\n"
                  "1. **The gate does not test the new stress tensor on the surface "
-                 "it integrates.** `cfd_ibm::compute_marker_loadings` builds the "
+                 "it integrates.** `field_efvm_ibm::compute_marker_loadings` builds the "
                  "viscous traction as `mu * u_tangential / sample_offset * A` — a "
                  "one-sided wall-shear estimate from a single trilinear probe one "
                  "cell out along the normal. It never forms `tau . n` and so never "
@@ -476,7 +476,7 @@ def main():
         "Sphere Surface-Load Handoff",
         "validation",
         "The cut-cell embedded-boundary integrator turns an analytic pressure field "
-        "into the net force on a `cfd_ibm::Sphere`, checked against two closed-form "
+        "into the net force on a `field_efvm_ibm::Sphere`, checked against two closed-form "
         "answers at D/dx = 16. Measured **solid volume error 0.10%, uniform-pressure "
         "null-force residual 4.3e-12, Archimedes buoyancy error 0.58% — all PASS**. "
         "Re-run 2026-12-05 under the full Newtonian viscous stress (mini-1, "
@@ -532,7 +532,7 @@ def main():
                  "below its own noise floor; a sharper test needs a longer or "
                  "better-absorbed plateau, not a tighter tolerance on the same run.\n"
                  "2. **The drag integrand is not the solver's stress tensor.** "
-                 "`cfd_ibm::compute_marker_loadings` uses "
+                 "`field_efvm_ibm::compute_marker_loadings` uses "
                  "`mu * u_tangential / sample_offset * A`, a one-sided wall-shear "
                  "estimate from one trilinear probe a cell off the wall. It never "
                  "forms `tau . n`, so neither the transpose nor the "
@@ -680,7 +680,7 @@ def main():
         "may be cited as validation.\n\n"
         "The real exact-Riemann gate for this same initial state is a cargo test:\n\n"
         "```bash\n"
-        "cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture\n"
+        "cargo test -p field_efvm_solver --test sod_exact_convergence -- --nocapture\n"
         "```\n\n"
         "It compares L1 density against a self-contained exact Riemann solution "
         "(Newton solve for the star state + self-similar sampling, Toro Ch. 4), "
@@ -703,7 +703,7 @@ def main():
         "An earlier version of this README claimed it \"resolves to the same "
         "exact-Riemann validation family\" with a finest-grid error below a gate. "
         "There is no such comparison in this binary. The exact-Riemann gate is "
-        "`cargo test -p cfd_solver --test sod_exact_convergence`.",
+        "`cargo test -p field_efvm_solver --test sod_exact_convergence`.",
         image=False,
         command="cargo run --release -p dev_field_efvm --example config_driven -- \\\n"
                 "  examples/config_driven/config.toml",

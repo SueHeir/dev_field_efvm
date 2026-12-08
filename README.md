@@ -53,21 +53,21 @@ The crate split mirrors the physics responsibilities:
 
 | crate | role |
 |---|---|
-| `cfd_state` | conserved and primitive CFD state (`ConsVar`, `PrimVar`) |
-| `cfd_eos` | equation of state and transport helpers |
-| `cfd_riemann` | inviscid numerical fluxes |
-| `cfd_boundary` | boundary-condition traits and registry |
-| `cfd_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire, exact-time landing (`TimeTarget`), and the mesh-generic [`diagnostics`](crates/cfd_solver/src/diagnostics.rs) reductions (relative drift, conserved totals, the density non-vacuity probe) |
-| `cfd_ibm` | ghost-cell immersed boundary and marker loads |
-| `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, requested-time snapshots, the long-run benchmark case recorder (`bench`), and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
-| `cfd_diag` | benchmark diagnostics: shock/contact/front locators with their measured sub-cell noise floor, and the convergence-ladder reduction (exact conservative restriction, L1/fractional error, fitted order, and the per-rung screen that tells round-off saturation from a real convergence stall) ([README](crates/cfd_diag/README.md)) |
-| `cfd_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
-| `cfd_surface` | wall-load extraction (`SurfaceLoads`: pressure, viscous shear, conductive heat flux) on body-fitted and IBM walls, including MPI cross-rank gather |
-| `cfd_erosion` | one-way excess-shear regolith-erosion post-processor (Roberts 1964 / Metzger et al. 2008 / MSFC DIGGEM) consuming `cfd_surface::SurfaceLoads` |
-| `cfd_axisym` | 2-D axisymmetric `(r, z)` mesh metrics, geometric source terms, and axis-symmetry BCs |
-| `cfd_noneq` | 5-species 2-temperature (`T`, `Tv`) thermochemical nonequilibrium air model (Park / Millikan-White / Landau-Teller) |
-| `cfd_turbulence` | Menter k-ω SST RANS turbulence closure and wall functions |
-| `cfd_verify` | dependency-free runtime verification result sink (`Results` CSV gate) and crash-safe benchmark harness (`case_runner`: `WallCap`, `Stop`, `verdict`, atomic JSON, provenance) ([README](crates/cfd_verify/README.md)) |
+| `field_efvm_state` | conserved and primitive CFD state (`ConsVar`, `PrimVar`) |
+| `field_efvm_eos` | equation of state and transport helpers |
+| `field_efvm_riemann` | inviscid numerical fluxes |
+| `field_efvm_boundary` | boundary-condition traits and registry |
+| `field_efvm_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire, exact-time landing (`TimeTarget`), and the mesh-generic [`diagnostics`](crates/field_efvm_solver/src/diagnostics.rs) reductions (relative drift, conserved totals, the density non-vacuity probe) |
+| `field_efvm_ibm` | ghost-cell immersed boundary and marker loads |
+| `field_efvm_output` | CFD-specific VTK fields, the steady-state density-residual probe, requested-time snapshots, the long-run benchmark case recorder (`bench`), and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
+| `field_efvm_diag` | benchmark diagnostics: shock/contact/front locators with their measured sub-cell noise floor, and the convergence-ladder reduction (exact conservative restriction, L1/fractional error, fitted order, and the per-rung screen that tells round-off saturation from a real convergence stall) ([README](crates/field_efvm_diag/README.md)) |
+| `field_efvm_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
+| `field_efvm_surface` | wall-load extraction (`SurfaceLoads`: pressure, viscous shear, conductive heat flux) on body-fitted and IBM walls, including MPI cross-rank gather |
+| `field_efvm_erosion` | one-way excess-shear regolith-erosion post-processor (Roberts 1964 / Metzger et al. 2008 / MSFC DIGGEM) consuming `field_efvm_surface::SurfaceLoads` |
+| `field_efvm_axisym` | 2-D axisymmetric `(r, z)` mesh metrics, geometric source terms, and axis-symmetry BCs |
+| `field_efvm_noneq` | 5-species 2-temperature (`T`, `Tv`) thermochemical nonequilibrium air model (Park / Millikan-White / Landau-Teller) |
+| `field_efvm_turbulence` | Menter k-ω SST RANS turbulence closure and wall functions |
+| `field_efvm_verify` | dependency-free runtime verification result sink (`Results` CSV gate) and crash-safe benchmark harness (`case_runner`: `WallCap`, `Stop`, `verdict`, atomic JSON, provenance) ([README](crates/field_efvm_verify/README.md)) |
 | `cfd_test_harness` | dev-dependency-only process-wide `MPI_THREAD_SINGLE` mutex (`serialize_mpi`) serialising libtest threads in multi-test MPI binaries (never a runtime `[dependencies]` entry) |
 | `test_cfd` | top-level convenience facade (`CfdDefaultPlugins`, `prelude`) and p4est AMR integration tests (`crates/test_cfd/tests/`) |
 
@@ -91,10 +91,10 @@ prints no verdict is a **demo** and may not be cited as validation.
 
 | case | reference | mode |
 |---|---|---|
-| `isentropic_vortex_convergence` (cfd_solver test) | exact Shu vortex, first-order HLLC/Godunov path | smoke |
-| `isentropic_vortex_muscl_convergence` (cfd_solver test) | exact Shu vortex, MUSCL path (order >= 1.8) | smoke |
-| `poiseuille_channel_validation` (cfd_solver test) | analytic plane-Poiseuille profile | smoke |
-| `sod_exact_convergence` (cfd_solver test) | exact Riemann solution (Sod 1978; Toro Ch. 4), with a wrong-gamma negative control | smoke |
+| `isentropic_vortex_convergence` (field_efvm_solver test) | exact Shu vortex, first-order HLLC/Godunov path | smoke |
+| `isentropic_vortex_muscl_convergence` (field_efvm_solver test) | exact Shu vortex, MUSCL path (order >= 1.8) | smoke |
+| `poiseuille_channel_validation` (field_efvm_solver test) | analytic plane-Poiseuille profile | smoke |
+| `sod_exact_convergence` (field_efvm_solver test) | exact Riemann solution (Sod 1978; Toro Ch. 4), with a wrong-gamma negative control | smoke |
 | [`periodic_advected_pulse`](examples/periodic_advected_pulse/) | exact Euler contact wave through the periodic boundary, plus a mass-drift gate | smoke |
 | [`poisson_mms`](examples/poisson_mms/) | manufactured solution for FIELD's global Poisson solve | smoke |
 | [`sphere_drag_resolved`](examples/sphere_drag_resolved/) | exact sphere volume and Archimedes buoyancy through the cut-cell IBM | smoke |
@@ -141,7 +141,7 @@ shedding, wall modelling, or general industrial IBM accuracy.
 
 Every other figure in this repo is a static PNG, which is the wrong shape for a
 *moving* shock. These are rendered from `.cfdmovie` snapshot streams written by
-`cfd_output`'s `MovieWriterPlugin` during the benchmark runs themselves — the
+`field_efvm_output`'s `MovieWriterPlugin` during the benchmark runs themselves — the
 same runs whose numbers the benches gate on, not re-runs made for the picture.
 
 Each plate carries a **fixed** colour scale (taken once, over every frame), the
@@ -205,7 +205,7 @@ gated twice. Both gates ran on 2026-12-05 on `Elizabeths-Mac-Mini` and again,
 after the last source change, on `Elizabeths-Mac-Mini-2` (both
 aarch64-apple-darwin); the transcript below is the second run:
 
-* `cargo test -p cfd_output` — `recording_does_not_move_the_solution` steps the
+* `cargo test -p field_efvm_output` — `recording_does_not_move_the_solution` steps the
   same app with and without the plugin and compares the final `CfdState` as raw
   **bit patterns**, then checks that the last recorded frame is exactly the
   `f32` image of that state. 14 tests, all passing.
@@ -231,7 +231,7 @@ aarch64-apple-darwin); the transcript below is the second run:
 
 The stream format, its size argument, and what it cannot do (no AMR regrid, no
 rank-count change mid-stream) are in
-[crates/cfd_output/src/movie.rs](crates/cfd_output/src/movie.rs).
+[crates/field_efvm_output/src/movie.rs](crates/field_efvm_output/src/movie.rs).
 
 ### Not in the gallery yet, and why
 
@@ -339,7 +339,7 @@ different crates that happen to share a name, and nothing type-checks:
 
 ```text
 error[E0308]: mismatched types
-  --> crates/cfd_solver/src/lib.rs:79:55
+  --> crates/field_efvm_solver/src/lib.rs:79:55
    |   halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
    |                                                      ^^^^^^^^
    |   expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
@@ -352,7 +352,7 @@ depending on which crate rustc reaches first:
 
 ```text
 error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied
-  --> crates/cfd_boundary/src/lib.rs:219:53
+  --> crates/field_efvm_boundary/src/lib.rs:219:53
    |   the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
 ```
 
@@ -580,8 +580,8 @@ one `git+...#becbc61e` and one `path+.../grass/crates/...`), and
 
 | configuration | errors | breakdown |
 |---|---|---|
-| **A** — `dev_field_efvm` `da60f9e` (path-dep vintage) with fresh `../field` `2d9e56c8` and `../grass` `becbc61e` as siblings. This is the reporter's setup. | **26** (25 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 1 `cfd_boundary/src/lib.rs` |
-| **B** — today's tree (`ce54a79a`, the pin-bump commit) with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, `../grass` `becbc61e`. | **30** (29 `E0277`, 1 `E0308`) | 15 `cfd_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `cfd_ibm/src/lib.rs`, 3 `cfd_ibm/src/sphere.rs`, 3 `cfd_boundary/src/lib.rs` |
+| **A** — `dev_field_efvm` `da60f9e` (path-dep vintage) with fresh `../field` `2d9e56c8` and `../grass` `becbc61e` as siblings. This is the reporter's setup. | **26** (25 `E0277`, 1 `E0308`) | 15 `field_efvm_solver/src/lib.rs`, 7 `field_efvm_ibm/src/lib.rs`, 3 `field_efvm_ibm/src/sphere.rs`, 1 `field_efvm_boundary/src/lib.rs` |
+| **B** — today's tree (`ce54a79a`, the pin-bump commit) with the four `grass_*` workspace deps rewritten to `../grass/crates/*` and `field_*` left on the git URL, `../grass` `becbc61e`. | **30** (29 `E0277`, 1 `E0308`) | 15 `field_efvm_solver/src/lib.rs` + 1 `time_target.rs` + 1 `positivity.rs`, 7 `field_efvm_ibm/src/lib.rs`, 3 `field_efvm_ibm/src/sphere.rs`, 3 `field_efvm_boundary/src/lib.rs` |
 
 Both rows were re-measured on 2026-12-05 against FIELD `2d9e56c8`, each in its
 own empty `CARGO_TARGET_DIR`; `ASSERT_A_RC=1`, `CHECK_A_RC=101`,
@@ -591,17 +591,17 @@ included — which is the expected result, since the fault is in the dependency
 graph and not in any FIELD API.
 
 Configuration A reproduces the reported counts exactly — "15 errors in
-`cfd_solver` and 1 in `cfd_boundary`" — and adds the 10 in `cfd_ibm` the report
+`field_efvm_solver` and 1 in `field_efvm_boundary`" — and adds the 10 in `field_efvm_ibm` the report
 did not mention. Verbatim, `cargo check --workspace --keep-going
 --message-format short`:
 
 ```text
-crates/cfd_solver/src/lib.rs:79:55: error[E0308]: mismatched types: expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
-crates/cfd_solver/src/lib.rs:762:49: error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied: the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
-crates/cfd_boundary/src/lib.rs:219:53: error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied: the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
-error: could not compile `cfd_boundary` (lib) due to 1 previous error
-error: could not compile `cfd_ibm` (lib) due to 10 previous errors
-error: could not compile `cfd_solver` (lib) due to 15 previous errors
+crates/field_efvm_solver/src/lib.rs:79:55: error[E0308]: mismatched types: expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
+crates/field_efvm_solver/src/lib.rs:762:49: error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied: the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
+crates/field_efvm_boundary/src/lib.rs:219:53: error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied: the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
+error: could not compile `field_efvm_boundary` (lib) due to 1 previous error
+error: could not compile `field_efvm_ibm` (lib) due to 10 previous errors
+error: could not compile `field_efvm_solver` (lib) due to 15 previous errors
 ```
 
 And in full format, which is the part that makes the diagnosis rather than the
@@ -610,7 +610,7 @@ sibling directory, for the same trait at the same line of the same file:
 
 ```text
 error[E0308]: mismatched types
-   --> crates/cfd_solver/src/lib.rs:79:55
+   --> crates/field_efvm_solver/src/lib.rs:79:55
     |
  79 |     halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
     |     -------------------------                         ^^^^^^^^ expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
@@ -629,7 +629,7 @@ note: there are multiple different versions of crate `grass_mpi` in the dependen
 
 ```text
 error[E0277]: the trait bound `MeshScheduleSet: ScheduleSet` is not satisfied
-    --> crates/cfd_boundary/src/lib.rs:219:53
+    --> crates/field_efvm_boundary/src/lib.rs:219:53
      |
  219 |         app.add_update_system(boundary_system::<M>, field_core::MeshScheduleSet::Boundary);
      |                                                     ^^^^ the trait `ScheduleSet` is not implemented for `MeshScheduleSet`
@@ -651,25 +651,25 @@ source can.
 
 This README previously recorded **28** for a configuration reached the other way
 (`[patch]`ing `field_*` to a path-dep-vintage FIELD), with the same per-file
-distribution as B except for the two non-`lib.rs` `cfd_solver` errors. That
+distribution as B except for the two non-`lib.rs` `field_efvm_solver` errors. That
 number is not re-measured here and is superseded by A and B, which name their
 configuration and their three revisions.
 
 **The tally for this fault is not reproducible even at fixed inputs, and that is
-why error counts for it do not agree between reports.** `cfd_solver` depends on
-`cfd_boundary` (`crates/cfd_solver/Cargo.toml:23`), so under a plain
-`cargo check --workspace` (no `--keep-going`) cargo *may* abandon `cfd_solver`
-once `cfd_boundary` fails — but whether it does is a **race** with how far
-`cfd_solver`'s own rustc has already got, not a property of the flag. Measured
+why error counts for it do not agree between reports.** `field_efvm_solver` depends on
+`field_efvm_boundary` (`crates/field_efvm_solver/Cargo.toml:23`), so under a plain
+`cargo check --workspace` (no `--keep-going`) cargo *may* abandon `field_efvm_solver`
+once `field_efvm_boundary` fails — but whether it does is a **race** with how far
+`field_efvm_solver`'s own rustc has already got, not a property of the flag. Measured
 directly: **four** independent fresh trees of configuration A, each cloned from
 the same `da60f9e`, each with its own empty `CARGO_TARGET_DIR`, each run plain:
 
 | run | `$?` | errors | files |
 |---|---|---|---|
-| 1 | 101 | **26** | `cfd_boundary` 1, `cfd_solver` 15, `cfd_ibm` 10 |
-| 2 | 101 | **26** | `cfd_boundary` 1, `cfd_solver` 15, `cfd_ibm` 10 |
-| 3 | 101 | **26** | `cfd_boundary` 1, `cfd_solver` 15, `cfd_ibm` 10 |
-| 4 | 101 | **11** | `cfd_boundary` 1, `cfd_ibm` 10, **no `cfd_solver` line at all** |
+| 1 | 101 | **26** | `field_efvm_boundary` 1, `field_efvm_solver` 15, `field_efvm_ibm` 10 |
+| 2 | 101 | **26** | `field_efvm_boundary` 1, `field_efvm_solver` 15, `field_efvm_ibm` 10 |
+| 3 | 101 | **26** | `field_efvm_boundary` 1, `field_efvm_solver` 15, `field_efvm_ibm` 10 |
+| 4 | 101 | **11** | `field_efvm_boundary` 1, `field_efvm_ibm` 10, **no `field_efvm_solver` line at all** |
 
 Three of four printed the full 26 without being asked to keep going; one printed
 11. An earlier revision of this section recorded that 11 as *the* plain-check
@@ -756,7 +756,7 @@ invariant; revision agreement is not.**
   **DEMO (not a validation)** cases: they exercise the end-to-end FIELD/CFD path
   and VTK output, but do not compare against an exact Riemann solution or print a
   PASS/FAIL verdict. The exact-Riemann gate for that initial state is the cargo
-  test `crates/cfd_solver/tests/sod_exact_convergence.rs`, which IS in the
+  test `crates/field_efvm_solver/tests/sod_exact_convergence.rs`, which IS in the
   validation set — cite that, not the examples.
 - The p4est/AMR path now has three gates of its own — an exact-vortex order check
   (`p4est_isentropic_vortex_order`), a cross-rank ghost-exchange verification
@@ -770,7 +770,7 @@ invariant; revision agreement is not.**
   `cfl_system` (the structured path) carried different signal-speed estimates,
   so at the same configured CFL the forest run always took a smaller step —
   measured at 1.41x on the Shu vortex, reported at 2.3x on a strong-shock case.
-  Both paths now evaluate one formula, `cfd_solver::inviscid_lambda`, and
+  Both paths now evaluate one formula, `field_efvm_solver::inviscid_lambda`, and
   [`bench_cfl_consistency`](examples/bench_cfl_consistency/) gates them to
   round-off. Any AMR timing or agreement number quoted from before that date
   should be re-measured.
@@ -785,11 +785,11 @@ invariant; revision agreement is not.**
 
 ## More Documentation
 
-- [`crates/cfd_state/src/lib.rs`](crates/cfd_state/src/lib.rs) (and `cargo doc --no-deps`)
+- [`crates/field_efvm_state/src/lib.rs`](crates/field_efvm_state/src/lib.rs) (and `cargo doc --no-deps`)
   documents `ConsVar`, SI units, governing equations, and how state flows through FIELD.
-- [`crates/cfd_surface/src/lib.rs`](crates/cfd_surface/src/lib.rs) specifies the
+- [`crates/field_efvm_surface/src/lib.rs`](crates/field_efvm_surface/src/lib.rs) specifies the
   CFD → DEM surface-load hand-off contract (v1, in-process GRASS resource and CSV).
-- [`crates/cfd_output/src/movie.rs`](crates/cfd_output/src/movie.rs) specifies the
+- [`crates/field_efvm_output/src/movie.rs`](crates/field_efvm_output/src/movie.rs) specifies the
   `.cfdmovie` snapshot stream format and the two-layer non-perturbation gate.
 - [`examples/VALIDATION.md`](examples/VALIDATION.md), [`examples/VERIFICATION.md`](examples/VERIFICATION.md),
   and [`examples/manifest.toml`](examples/manifest.toml) record all validation and

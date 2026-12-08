@@ -4,7 +4,7 @@ Billig bow-shock standoff benchmark driver, M = 4, 6, 8 — dev_field_efvm.
 
 Rung 1.1 / top-10 #5 of the fleet CFD validation ladder: the anchor benchmark for
 the re-entry north star. A 2-D cylinder bow shock is run on the existing
-`cfd_ibm::Cylinder` immersed body with `cfd_boundary::SupersonicInflow`, the
+`field_efvm_ibm::Cylinder` immersed body with `field_efvm_boundary::SupersonicInflow`, the
 shock standoff distance is measured from the density-gradient maximum along the
 stagnation line, and the measurement is gated against the Billig (1967)
 correlation at **M = 4, 6 and 8** -- each after it has been shown grid-converged

@@ -10,8 +10,8 @@
 //! cell that touches `r = 0`, where `r → Δr/2` and the inner face area → 0.
 //!
 //! So this is the first gate, and it is a **round-off** gate, not a tolerance
-//! gate: with the exact `2π r̄` metrics of `cfd_axisym` and a `p/r_c` source, the
-//! residual is zero in exact arithmetic (see `cfd_axisym::source` for the
+//! gate: with the exact `2π r̄` metrics of `field_efvm_axisym` and a `p/r_c` source, the
+//! residual is zero in exact arithmetic (see `field_efvm_axisym::source` for the
 //! two-line proof), so anything above accumulated floating-point noise is a bug.
 //!
 //! Evidence tier: **verification** — this compares the code to an exact property
@@ -82,14 +82,14 @@
 //! cargo run --release -p dev_field_efvm --bin bench_axisym_freestream
 //! ```
 
-use cfd_axisym::{
+use field_efvm_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricSolverPlugin,
 };
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas};
-use cfd_solver::{IdealGasPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
-use cfd_state::{CfdState, PrimVar};
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_solver::{IdealGasPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
+use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, StructuredMesh,
     UniformMeshConfig,

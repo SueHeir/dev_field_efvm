@@ -2,7 +2,7 @@
 //! (mixed included), and the **continuum** viscous terms the discrete operator
 //! is supposed to converge to.
 //!
-//! Nothing in this file knows anything about `cfd_solver`. It differentiates the
+//! Nothing in this file knows anything about `field_efvm_solver`. It differentiates the
 //! Newtonian stress tensor
 //!
 //! ```text
@@ -21,25 +21,25 @@
 //! Euler/Navier–Stokes codes using the method of manufactured solutions*,
 //! Int. J. Numer. Meth. Fluids **44**(6):599–620 (2004), Eqs. (9)–(10); the same
 //! tensor as White, *Viscous Fluid Flow* 3rd ed., Eq. (2-29), under Stokes'
-//! hypothesis `λ = −⅔μ`. It is also the tensor `cfd_solver`'s own module
+//! hypothesis `λ = −⅔μ`. It is also the tensor `field_efvm_solver`'s own module
 //! documentation claims to assemble — which is the claim under test.
 //!
 //! The algebra here is checked against Richardson-extrapolated finite
 //! differences of the *level below it* (`self_check`), so a slip in the second
 //! derivatives is caught by the first derivatives and a slip in `∇·τ` is caught
-//! by `τ`. That chain is independent of `cfd_solver`.
+//! by `τ`. That chain is independent of `field_efvm_solver`.
 
 #![allow(dead_code)]
 
-use cfd_eos::{thermal_conductivity, IdealGas, Viscosity};
-use cfd_state::ConsVar;
+use field_efvm_eos::{thermal_conductivity, IdealGas, Viscosity};
+use field_efvm_state::ConsVar;
 
 /// Domain edge length, `[0, L]³`.
 pub const L: f64 = 1.0;
 
-/// Prandtl number. `cfd_eos::thermal_conductivity` hard-codes it as a private
+/// Prandtl number. `field_efvm_eos::thermal_conductivity` hard-codes it as a private
 /// const, so it is repeated here and the repetition is *asserted* bit-exact in
-/// [`Transport::assert_matches_cfd_eos`]: if `cfd_eos` ever changes `Pr`, this
+/// [`Transport::assert_matches_cfd_eos`]: if `field_efvm_eos` ever changes `Pr`, this
 /// benchmark fails loudly instead of measuring the wrong conductivity.
 pub const PR: f64 = 0.72;
 
@@ -266,7 +266,7 @@ impl Manufactured {
 
 // ─── Transport ───────────────────────────────────────────────────────────────
 
-/// `μ(T)`, `κ(T)` and their *temperature* derivatives, matching `cfd_eos` term
+/// `μ(T)`, `κ(T)` and their *temperature* derivatives, matching `field_efvm_eos` term
 /// for term.
 #[derive(Clone, Copy, Debug)]
 pub struct Transport {
@@ -277,15 +277,15 @@ pub struct Transport {
 impl Transport {
     /// `(μ, dμ/dT)`.
     pub fn mu(&self, t: f64) -> (f64, f64) {
-        cfd_eos::TransportModel::from_resources(self.visc, cfd_eos::Prandtl(PR)).mu_and_dmu_dt(t)
+        field_efvm_eos::TransportModel::from_resources(self.visc, field_efvm_eos::Prandtl(PR)).mu_and_dmu_dt(t)
     }
     /// `(κ, dκ/dT)`, with `κ = μ cp / Pr`.
     pub fn kappa(&self, t: f64) -> (f64, f64) {
         let cp = self.gas.gamma * self.gas.r_gas / (self.gas.gamma - 1.0);
-        cfd_eos::TransportModel::from_resources(self.visc, cfd_eos::Prandtl(PR))
+        field_efvm_eos::TransportModel::from_resources(self.visc, field_efvm_eos::Prandtl(PR))
             .kappa_and_dkappa_dt(t, cp)
     }
-    /// Fail loudly if `cfd_eos`'s private `Pr` or its `κ(μ)` relation ever moves
+    /// Fail loudly if `field_efvm_eos`'s private `Pr` or its `κ(μ)` relation ever moves
     /// away from what this file differentiates. Bitwise, not approximate.
     pub fn assert_matches_cfd_eos(&self, t: f64) {
         let (mu, _) = self.mu(t);
@@ -293,7 +293,7 @@ impl Transport {
         let theirs = thermal_conductivity(mu, self.gas.gamma, self.gas.r_gas);
         assert_eq!(
             mine, theirs,
-            "kappa(T={t}) disagrees with cfd_eos::thermal_conductivity bitwise \
+            "kappa(T={t}) disagrees with field_efvm_eos::thermal_conductivity bitwise \
              ({mine} vs {theirs}): Pr or the mu->kappa relation changed, and the \
              analytic reference in field.rs is no longer the code's conductivity"
         );
@@ -433,7 +433,7 @@ fn fd4(mut g: impl FnMut([f64; 3]) -> f64, x: [f64; 3], j: usize, delta: f64) ->
 /// Check the closed-form algebra in this file against finite differences of the
 /// level below it, at `n` pseudo-random points.
 ///
-/// Four chains, each independent of `cfd_solver`:
+/// Four chains, each independent of `field_efvm_solver`:
 ///
 /// * `∂u_i/∂x_j` against FD of `u_i`, and `∂T/∂x_j` against FD of `T`;
 /// * `∂²u_i/∂x_j∂x_m` against FD of `∂u_i/∂x_m`, mixed entries included;

@@ -7,7 +7,7 @@ Primary sources (read directly from cfd_literature/nas_txt/, never benchmarks.cs
      AIAA Journal 48(4):763-776, DOI 10.2514/1.41605, Sec. IV (pp. 770-773):
        - Circular cylinder radius r = 20 mm (0.020 m)
        - Freestream: M_inf = 8.1, P_inf = 370.7 Pa, T_inf = 63.73 K,
-         Re_r ~ 1.3e5 (exact from cfd_eos::sutherland_viscosity: 1.2547e5), gamma = 1.4, Pr = 0.72
+         Re_r ~ 1.3e5 (exact from field_efvm_eos::sutherland_viscosity: 1.2547e5), gamma = 1.4, Pr = 0.72
        - Isothermal no-slip wall: T_w = 300 K (T_0 = 900.0 K, T_0/T_w = 3.0)
        - Pitot pressure ratio: P_10 / P_inf = 84.9 (exact Rayleigh-Pitot: 84.938)
        - Stagnation heat transfer: q_FR = 17.5 W/cm^2 (2-D Fay-Riddell C=0.57: 18.070 W/cm^2)
@@ -51,7 +51,7 @@ R_CYL = 0.020  # 20 mm (Kitamura et al. 2010 Nomenclature & Sec. IV)
 
 
 def mu_sutherland(T: float) -> float:
-    """Sutherland viscosity for air matching cfd_eos::sutherland_viscosity."""
+    """Sutherland viscosity for air matching field_efvm_eos::sutherland_viscosity."""
     mu_ref = 1.827e-5
     t_ref = 291.15
     s = 120.0

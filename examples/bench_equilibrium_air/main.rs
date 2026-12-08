@@ -17,7 +17,7 @@
 //!   [`PositivityTripwirePlugin`] across `Hllc`, `Rusanov`, and `AusmPlusUp`,
 //!   grid refinement (`N = 100, 200, 400` vs `N = 1200`), real-gas sensitivity
 //!   vs `IdealGas` / `ThermallyPerfectGas`, and viscous isothermal-wall heat
-//!   flux via `cfd_diag::wall_flux::WallFluxCache`.
+//!   flux via `field_efvm_diag::wall_flux::WallFluxCache`.
 //!
 //! Usage:
 //!   bench_equilibrium_air              # run all gates sequentially
@@ -30,22 +30,22 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
 
-use cfd_boundary::{
+use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, SlipWall, SupersonicInflow,
     SupersonicOutflow,
 };
-use cfd_diag::wall_flux::WallFluxCache;
-use cfd_eos::gasdynamics::{normal_shock_rho_ratio, normal_shock_t_ratio};
-use cfd_eos::{
+use field_efvm_diag::wall_flux::WallFluxCache;
+use field_efvm_eos::gasdynamics::{normal_shock_rho_ratio, normal_shock_t_ratio};
+use field_efvm_eos::{
     normal_shock_equilibrium_air, normal_shock_thermally_perfect, Eos, EquilibriumAir, IdealGas,
     Prandtl, ThermallyPerfectGas, Viscosity, E0_RP1181, P0_RP1181, RHO0_RP1181, R_AIR_RP1181,
 };
-use cfd_solver::{
+use field_efvm_solver::{
     CfdStatePlugin, EquilibriumAirPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
     PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin,
     SolverState, ThermallyPerfectGasPlugin,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig,
@@ -870,7 +870,7 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
     let visc = Viscosity::Sutherland;
     let pr = Prandtl::AIR;
 
-    // Extract solver-consistent wall heat flux through cfd_diag::wall_flux::WallFluxCache!
+    // Extract solver-consistent wall heat flux through field_efvm_diag::wall_flux::WallFluxCache!
     let q_wall = match eos_choice {
         EosChoice::Equilibrium => {
             let cache = WallFluxCache::new(&*mesh, &state.u, None, &eq, &visc, pr);

@@ -2,7 +2,7 @@
 //! own self-check, the moving no-slip wall boundary condition, and small
 //! CLI / JSON helpers.
 //!
-//! Deliberately example-local. Nothing here edits `cfd_solver`, `cfd_boundary`
+//! Deliberately example-local. Nothing here edits `field_efvm_solver`, `field_efvm_boundary`
 //! or any other crate: this benchmark measures the shipped viscous operator and
 //! the shipped no-slip wall, it does not change them.
 //!
@@ -15,8 +15,8 @@
 //! directory, which is why this benchmark lives in its own.
 #![allow(dead_code)]
 
-use cfd_eos::{Eos, IdealGas};
-use cfd_state::{ConsVar, PrimVar};
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_state::{ConsVar, PrimVar};
 use field_core::BoundarySide;
 
 // ── erfc, to ~1e-15 ──────────────────────────────────────────────────────────
@@ -198,12 +198,12 @@ pub fn erfc_self_check() -> Vec<(String, f64)> {
 /// exactly `u_wall`; density and pressure (hence temperature) are copied from
 /// the interior, which is the zero-normal-gradient (adiabatic) condition.
 ///
-/// With `u_wall = [0, 0, 0]` this reduces to `cfd_boundary::NoSlipWall` for any
+/// With `u_wall = [0, 0, 0]` this reduces to `field_efvm_boundary::NoSlipWall` for any
 /// state: reflecting all three velocity components leaves the kinetic energy
 /// unchanged, so "copy `ρe`" and "copy `p`" coincide. The binary asserts that
 /// equivalence at run time ([`assert_reduces_to_noslip`]) rather than in prose.
 ///
-/// Example-local on purpose: this benchmark must not change `cfd_boundary` in
+/// Example-local on purpose: this benchmark must not change `field_efvm_boundary` in
 /// the same PR. It is the obvious promotion candidate out of this work.
 pub struct MovingNoSlipWall {
     pub u_wall: [f64; 3],
@@ -215,7 +215,7 @@ impl MovingNoSlipWall {
     }
 }
 
-impl cfd_boundary::BoundaryCondition for MovingNoSlipWall {
+impl field_efvm_boundary::BoundaryCondition for MovingNoSlipWall {
     fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
         let p = eos.cons_to_prim(interior);
         eos.prim_to_cons(&PrimVar::new(
@@ -233,11 +233,11 @@ impl cfd_boundary::BoundaryCondition for MovingNoSlipWall {
 }
 
 /// Panics unless `MovingNoSlipWall` with a stationary wall reproduces the
-/// shipped `cfd_boundary::NoSlipWall` ghost state to `1e-13` relative on every
+/// shipped `field_efvm_boundary::NoSlipWall` ghost state to `1e-13` relative on every
 /// component, for a state with all three velocity components non-zero. Returns
 /// the worst relative component difference for the record.
 pub fn assert_reduces_to_noslip(gas: &IdealGas) -> f64 {
-    use cfd_boundary::{BoundaryCondition, NoSlipWall};
+    use field_efvm_boundary::{BoundaryCondition, NoSlipWall};
     let eos: &dyn Eos = gas;
     let interior = gas.prim_to_cons(&PrimVar::new(1.7, 3.0, -4.0, 5.0, 90_000.0, 184.3));
     let a = MovingNoSlipWall::new(0.0, 0.0, 0.0).ghost(&interior, BoundarySide::YLo, eos);
@@ -255,7 +255,7 @@ pub fn assert_reduces_to_noslip(gas: &IdealGas) -> f64 {
         .fold(0.0f64, f64::max);
     assert!(
         worst < 1e-13,
-        "MovingNoSlipWall(0,0,0) differs from cfd_boundary::NoSlipWall by {worst:.3e} \
+        "MovingNoSlipWall(0,0,0) differs from field_efvm_boundary::NoSlipWall by {worst:.3e} \
          relative — the moving-wall BC is not a strict generalisation of the shipped one",
     );
     worst
@@ -266,7 +266,7 @@ pub fn assert_reduces_to_noslip(gas: &IdealGas) -> f64 {
 /// Least-squares slope of `log y` against `log x` — the fitted order of a
 /// convergence ladder. Panics on fewer than two points or a non-positive value.
 #[allow(unused_imports)]
-pub use cfd_diag::convergence::log_log_slope as fitted_order;
+pub use field_efvm_diag::convergence::log_log_slope as fitted_order;
 
 /// `--flag value` lookup over `std::env::args`, with a default.
 pub fn arg_f64(name: &str, default: f64) -> f64 {
@@ -304,7 +304,7 @@ pub fn jarr(v: &[f64]) -> String {
 pub fn provenance() -> String {
     format!(
         "\"host\": {:?}, \"arch\": {:?}, \"os\": {:?}, \"profile\": {:?}",
-        cfd_verify::case_runner::host(),
+        field_efvm_verify::case_runner::host(),
         std::env::consts::ARCH,
         std::env::consts::OS,
         if cfg!(debug_assertions) { "debug" } else { "release" }
@@ -314,6 +314,6 @@ pub fn provenance() -> String {
 /// Write `body` (without outer braces) as a JSON object to `path`, creating
 /// parent directories. Returns the path written.
 pub fn write_json(path: &str, body: &str) -> String {
-    cfd_verify::case_runner::write_case_json(path, &format!("{{\n{body}\n}}\n"));
+    field_efvm_verify::case_runner::write_case_json(path, &format!("{{\n{body}\n}}\n"));
     path.to_string()
 }

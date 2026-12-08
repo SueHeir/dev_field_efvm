@@ -2,12 +2,12 @@
 //! viscous stress, hoop-stress source terms, viscous shear work, and Fourier
 //! heat conduction.
 //!
-//! This module NEVER calls `cfd_solver`. Every continuum derivative is expanded
+//! This module NEVER calls `field_efvm_solver`. Every continuum derivative is expanded
 //! analytically via the product rule and cross-checked unconditionally at
 //! runtime against 4th-order Richardson finite differences of the primitive
 //! fields and stress/energy fluxes.
 
-use cfd_eos::{sutherland_viscosity, thermal_conductivity_pr, IdealGas, Prandtl, Viscosity};
+use field_efvm_eos::{sutherland_viscosity, thermal_conductivity_pr, IdealGas, Prandtl, Viscosity};
 
 /// Pointwise scalar field value together with its 1st and 2nd partial
 /// derivatives in `(r, z)`.
@@ -186,15 +186,15 @@ pub struct Transport {
 }
 
 impl Transport {
-    /// Assert bitwise match against `cfd_eos` at representative temperatures.
+    /// Assert bitwise match against `field_efvm_eos` at representative temperatures.
     pub fn assert_matches_cfd_eos(&self) {
         for &t in &[200.0, 291.15, 500.0, 1200.0] {
             let (mu, _) = self.mu_and_dmu_dt(t);
             let (k, _) = self.k_and_dk_dt(t);
             let mu_eos = self.visc.mu(t);
             let k_eos = thermal_conductivity_pr(mu_eos, self.gas.gamma, self.gas.r_gas, self.pr);
-            assert_eq!(mu.to_bits(), mu_eos.to_bits(), "mu mismatch with cfd_eos at T={t}");
-            assert_eq!(k.to_bits(), k_eos.to_bits(), "k mismatch with cfd_eos at T={t}");
+            assert_eq!(mu.to_bits(), mu_eos.to_bits(), "mu mismatch with field_efvm_eos at T={t}");
+            assert_eq!(k.to_bits(), k_eos.to_bits(), "k mismatch with field_efvm_eos at T={t}");
             if matches!(self.visc, Viscosity::Sutherland) {
                 assert_eq!(mu.to_bits(), sutherland_viscosity(t).to_bits());
             }
@@ -203,13 +203,13 @@ impl Transport {
 
     #[inline]
     pub fn mu_and_dmu_dt(&self, t: f64) -> (f64, f64) {
-        cfd_eos::TransportModel::from_resources(self.visc, self.pr).mu_and_dmu_dt(t)
+        field_efvm_eos::TransportModel::from_resources(self.visc, self.pr).mu_and_dmu_dt(t)
     }
 
     #[inline]
     pub fn k_and_dk_dt(&self, t: f64) -> (f64, f64) {
         let cp = self.gas.gamma * self.gas.r_gas / (self.gas.gamma - 1.0);
-        cfd_eos::TransportModel::from_resources(self.visc, self.pr).kappa_and_dkappa_dt(t, cp)
+        field_efvm_eos::TransportModel::from_resources(self.visc, self.pr).kappa_and_dkappa_dt(t, cp)
     }
 }
 

@@ -5,9 +5,9 @@
 //! | case | what is verified | reference | tier |
 //! |---|---|---|---|
 //! | `ode` | the Hiemenz ODE solve itself | published `f″(0) = 1.232588` | T1 (analytic) |
-//! | `probe` | `cfd_surface`'s wall-gradient fit, grid ladder | exact Hiemenz `τ_w(x)`, `p_w(x)` | T1 (analytic) |
+//! | `probe` | `field_efvm_surface`'s wall-gradient fit, grid ladder | exact Hiemenz `τ_w(x)`, `p_w(x)` | T1 (analytic) |
 //! | `cfd` | solver **+** probe end-to-end, grid ladder | same exact Hiemenz | T1 (analytic) |
-//! | `erosion` | `cfd_erosion`'s law and surface integral | closed-form `Ṁ` on a Gaussian `τ(r)` | T1 (analytic) |
+//! | `erosion` | `field_efvm_erosion`'s law and surface integral | closed-form `Ṁ` on a Gaussian `τ(r)` | T1 (analytic) |
 //! | `sphere` | the probe on a **curved immersed** wall | exact Stokes flow past a sphere, and Stokes' drag law | T1 (analytic) |
 //!
 //! Run `cargo run --release --bin bench_surface_loads -- <case>`; see
@@ -27,15 +27,15 @@
 mod hiemenz;
 mod stokes;
 
-use cfd_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas, Viscosity};
-use cfd_erosion::{erode_with, CraterDepth, ErosionLaw, Regolith};
-use cfd_solver::{
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall, SupersonicOutflow};
+use field_efvm_eos::{Eos, IdealGas, Viscosity};
+use field_efvm_erosion::{erode_with, CraterDepth, ErosionLaw, Regolith};
+use field_efvm_solver::{
     CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter, SolverConfig,
     SolverPlugin, SolverState,
 };
-use cfd_state::{CfdState, PrimVar};
-use cfd_surface::{
+use field_efvm_state::{CfdState, PrimVar};
+use field_efvm_surface::{
     cell_centre_offsets, probe_surface, stations_from_boundary, MeshSampler, PressureRule,
     ProbeConfig, SurfaceLoad, SurfaceLoads, WallGradient, WallStation, WallStations,
 };
@@ -240,7 +240,7 @@ struct ExactField(Arc<Hiemenz>);
 /// solution.
 ///
 /// This is how a position-dependent Dirichlet condition is imposed without
-/// touching `cfd_boundary`: its `BoundaryCondition` trait is owner-only
+/// touching `field_efvm_boundary`: its `BoundaryCondition` trait is owner-only
 /// (`ghost(interior, side, eos)`) and carries no coordinate, by design, so an
 /// analytic far field cannot be expressed through it. `XLo` keeps `SlipWall`,
 /// which for this flow is *exact*: `u = a x f′` is odd in `x` and `v`, `ρ`, `p`
@@ -1017,7 +1017,7 @@ fn main() {
         println!("  observed order, p_w nearest           = {order_p:.3}    (reported, no band)");
 
         let json = format!(
-            "{{\n  \"case\": \"Hiemenz plane stagnation-point flow, viscous solver (HLLC + MUSCL-MC + RK3 + NoSlipWall) + cfd_surface probe\",\n  \"ny\": {},\n  \"steps\": [{}],\n  \"t_final_over_tau\": {},\n  \"tau_err_1pt\": {},\n  \"tau_err_2pt\": {},\n  \"p_err_nearest\": {},\n  \"tau_drift\": {},\n  \"wall_secs\": {},\n  \"mach_max\": {},\n  \"hosts\": [{}],\n  \"targets\": [{}],\n  \"min_t_final_over_tau\": {},\n  \"min_t_final_over_tau_band\": {},\n  \"order_tau_1pt\": {},\n  \"order_tau_1pt_band\": {},\n  \"finest_ny\": {},\n  \"finest_tau_err_1pt\": {},\n  \"finest_tau_err_1pt_band\": {},\n  \"order_tau_2pt\": {},\n  \"order_tau_2pt_band\": {},\n  \"finest_tau_err_2pt\": {},\n  \"finest_tau_err_2pt_predicted\": {},\n  \"finest_tau_2pt_shift_rel\": {},\n  \"finest_tau_2pt_shift_rel_band\": {},\n  \"finest_p_err\": {},\n  \"finest_p_err_band\": {},\n  \"order_p_nearest\": {},\n  \"max_tau_drift\": {},\n  \"max_tau_drift_band\": {},\n  \"max_mach\": {},\n  \"max_mach_band\": {},\n  \"negative_control\": {},\n  \"negative_control_band\": {},\n  \"pass\": {}\n}}\n",
+            "{{\n  \"case\": \"Hiemenz plane stagnation-point flow, viscous solver (HLLC + MUSCL-MC + RK3 + NoSlipWall) + field_efvm_surface probe\",\n  \"ny\": {},\n  \"steps\": [{}],\n  \"t_final_over_tau\": {},\n  \"tau_err_1pt\": {},\n  \"tau_err_2pt\": {},\n  \"p_err_nearest\": {},\n  \"tau_drift\": {},\n  \"wall_secs\": {},\n  \"mach_max\": {},\n  \"hosts\": [{}],\n  \"targets\": [{}],\n  \"min_t_final_over_tau\": {},\n  \"min_t_final_over_tau_band\": {},\n  \"order_tau_1pt\": {},\n  \"order_tau_1pt_band\": {},\n  \"finest_ny\": {},\n  \"finest_tau_err_1pt\": {},\n  \"finest_tau_err_1pt_band\": {},\n  \"order_tau_2pt\": {},\n  \"order_tau_2pt_band\": {},\n  \"finest_tau_err_2pt\": {},\n  \"finest_tau_err_2pt_predicted\": {},\n  \"finest_tau_2pt_shift_rel\": {},\n  \"finest_tau_2pt_shift_rel_band\": {},\n  \"finest_p_err\": {},\n  \"finest_p_err_band\": {},\n  \"order_p_nearest\": {},\n  \"max_tau_drift\": {},\n  \"max_tau_drift_band\": {},\n  \"max_mach\": {},\n  \"max_mach_band\": {},\n  \"negative_control\": {},\n  \"negative_control_band\": {},\n  \"pass\": {}\n}}\n",
             json_list_usize(&ns),
             rows.iter().map(|r| r.steps.to_string()).collect::<Vec<_>>().join(", "),
             json_list_f64(&rows.iter().map(|r| r.t_final).collect::<Vec<_>>()),
@@ -1372,7 +1372,7 @@ fn main() {
         let cfg = ProbeConfig::second_order(o[0], o[1], Viscosity::Constant(c.mu));
         let loads = probe_surface(&stations, &sampler, &cfg);
         let path = format!("{outdir}/handoff_example.csv");
-        cfd_surface::write_surface_loads_csv(&path, &loads).expect("write handoff");
+        field_efvm_surface::write_surface_loads_csv(&path, &loads).expect("write handoff");
         println!("\n[handoff] wrote {} rows to {path}", loads.loads.len());
         println!(
             "  wetted area = {:.6e} m^2, peak |tau_w| = {:.4} Pa, heat load = {:.4e} W",
@@ -1380,7 +1380,7 @@ fn main() {
             loads.peak_shear(),
             loads.heat_load()
         );
-        let back = cfd_surface::read_surface_loads_csv(&path).expect("read handoff");
+        let back = field_efvm_surface::read_surface_loads_csv(&path).expect("read handoff");
         assert_eq!(back.loads.len(), loads.loads.len(), "hand-off did not round-trip");
         println!("  round-tripped {} rows back through the reader", back.loads.len());
         // The round-trip is an `assert_eq!` above, so reaching this line already

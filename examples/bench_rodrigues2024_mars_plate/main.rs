@@ -13,14 +13,14 @@
 //! dumps for shock-structure visualisation) and no pass/fail verdicts; all gates
 //! against the digitised Fig. 5 data are evaluated in `sweep.py`.
 
-use cfd_axisym::{
+use field_efvm_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricMetrics, AxisymmetricSolverPlugin,
 };
-use cfd_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, SlipWall};
-use cfd_eos::{Eos, EosResource, IdealGas};
-use cfd_solver::{IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, SlipWall};
+use field_efvm_eos::{Eos, EosResource, IdealGas};
+use field_efvm_solver::{IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, MeshScheduleSet,
     StructuredMesh, UniformMeshConfig,
@@ -233,7 +233,7 @@ fn nozzle_inflow_ghost_system(
 
 // ─── Positivity-admissible slope guard ───────────────────────────────────────
 
-use cfd_solver::{slope_positivity_guard_system, SlopeGuardStats};
+use field_efvm_solver::{slope_positivity_guard_system, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -515,7 +515,7 @@ fn arg_val(args: &[String], flag: &str) -> Option<String> {
         .cloned()
 }
 
-use cfd_verify::case_runner::host as host_name;
+use field_efvm_verify::case_runner::host as host_name;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -579,7 +579,7 @@ fn main() {
         .add_plugins(FieldRegistryPlugin)
         .add_plugins(AxisymmetricMeshPlugin::rz(cfg))
         .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(move |_p| ambient_cons))
-        .add_plugins(cfd_solver::IdealGasPlugin)
+        .add_plugins(field_efvm_solver::IdealGasPlugin)
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(
             BoundaryRegistry::default()

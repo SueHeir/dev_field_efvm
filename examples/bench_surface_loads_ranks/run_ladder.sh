@@ -14,7 +14,7 @@
 #
 # `mpi_uniform` and not `mpi_backend`: `mpi_backend` additionally pulls
 # `field_p4est`, whose build.rs needs a p4est install that neither mini has.
-# The two features enable the same `grass_mpi`/`field_core`/`cfd_surface` MPI
+# The two features enable the same `grass_mpi`/`field_core`/`field_efvm_surface` MPI
 # backends; p4est is the only difference and this benchmark is a plain
 # `UniformMesh`.
 set -u

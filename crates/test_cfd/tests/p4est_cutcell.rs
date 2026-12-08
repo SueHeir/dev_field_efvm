@@ -5,9 +5,9 @@
 //! exerts ≈ zero net force.
 //! Integration test (own process) for `MPI_Init`.
 
-use cfd_eos::{Eos, IdealGas};
-use cfd_ibm::{Body, CutCellMetrics, Sphere};
-use cfd_state::PrimVar;
+use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_ibm::{Body, CutCellMetrics, Sphere};
+use field_efvm_state::PrimVar;
 use field_p4est::{ForestGrid, ForestLayout, ForestMesh};
 
 #[test]

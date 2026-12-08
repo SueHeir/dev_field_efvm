@@ -244,7 +244,7 @@ def repo_commit() -> dict:
     Recorded next to the JSON records and compared against them on every
     re-check, because this benchmark has been bitten once already: its
     predecessor's records were produced at one commit and merged at another
-    after `crates/cfd_solver` had been reworked underneath them, and nothing
+    after `crates/field_efvm_solver` had been reworked underneath them, and nothing
     noticed (README section 7.4). A stamp does not stop the drift, but it makes
     it visible instead of silent.
 

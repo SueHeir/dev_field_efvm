@@ -1,4 +1,4 @@
-//! `bench_mms_viscous_operator` — cross-validate `cfd_solver`'s viscous operator
+//! `bench_mms_viscous_operator` — cross-validate `field_efvm_solver`'s viscous operator
 //! against the **continuum** viscous terms of a manufactured solution.
 //!
 //! See `bands.toml` (committed before this file existed) and `README.md`.
@@ -16,15 +16,15 @@
 //!   E   = Σ_axis [ G_axis|₊     − G_axis|₋    ] / Δx_axis           →  W + C
 //! ```
 //!
-//! where every face value comes from `cfd_solver::viscous_face_flux` — the
+//! where every face value comes from `field_efvm_solver::viscous_face_flux` — the
 //! production function — and `(τ·ū)` is recovered from its output exactly as
 //! `flux.energy + flux.heat`, with no re-derivation. The right-hand sides come
 //! from `field.rs`, which differentiates the Newtonian stress tensor in closed
-//! form and nowhere consults `cfd_solver`.
+//! form and nowhere consults `field_efvm_solver`.
 //!
 //! Two variants of the per-cell input:
 //!
-//! * `stencil` — `ViscousCellState` from `cfd_solver::viscous_cell_states`, i.e.
+//! * `stencil` — `ViscousCellState` from `field_efvm_solver::viscous_cell_states`, i.e.
 //!   the production path including its centred-difference cell gradients.
 //! * `analytic-grad` — `ViscousCellState` assembled here from the analytic
 //!   solution, with the **exact** cell-centred `∂u_i/∂x_j` in `grad`. This
@@ -32,16 +32,16 @@
 //!   gradient stencil that feeds it.
 //!
 //! The `stencil` variant additionally asserts that its reconstructed divergence
-//! is **bitwise** the `rhs` that `cfd_solver::assemble_viscous` writes, so there
+//! is **bitwise** the `rhs` that `field_efvm_solver::assemble_viscous` writes, so there
 //! is no doubt that the thing measured is the shipped operator.
 
 mod field;
 
-use cfd_eos::{IdealGas, Viscosity};
-use cfd_solver::{
+use field_efvm_eos::{IdealGas, Viscosity};
+use field_efvm_solver::{
     assemble_viscous, axis_centre_coords, viscous_cell_states, viscous_face_flux, ViscousCellState,
 };
-use cfd_state::{CfdState, ConsVar};
+use field_efvm_state::{CfdState, ConsVar};
 use field::{Local, Manufactured, Transport};
 use field_core::{FvMesh, StructuredMesh, UniformMesh, UniformMeshConfig};
 use std::fmt::Write as _;
@@ -434,7 +434,7 @@ fn mixed_derivative_strength(case: &Case, n: usize) -> (f64, f64) {
 
 /// Least-squares slope of `log(err)` against `log(h)`: the observed order of
 /// accuracy. `err ~ C h^p` ⇒ `log err = log C + p log h`, so the slope IS `p`.
-use cfd_diag::convergence::log_log_slope as fitted_order;
+use field_efvm_diag::convergence::log_log_slope as fitted_order;
 
 fn pair_order(h0: f64, e0: f64, h1: f64, e1: f64) -> f64 {
     (e0 / e1).ln() / (h0 / h1).ln()

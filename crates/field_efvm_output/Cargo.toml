@@ -1,0 +1,31 @@
+[package]
+name = "field_efvm_output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "VTK structured-grid output, requested-time snapshots, and the long-run benchmark case recorder."
+
+[dependencies]
+field_core.workspace = true
+grass_app.workspace = true
+grass_scheduler.workspace = true
+field_efvm_state.workspace = true
+field_efvm_eos.workspace = true
+# The residual probe is a *scheduled* plugin, and the snapshot writer has to read
+# the clock and the requested output times, so both need the solver's
+# `SolverState` / `RkStage` / `TimeTarget`. This makes a cycle with field_efvm_solver's
+# `field_efvm_output` **dev**-dependency, which Cargo permits (dev-dependency cycles do
+# not affect the build graph of either lib); `cargo build -p field_efvm_output` and
+# `cargo test -p field_efvm_solver` both resolve.
+field_efvm_solver.workspace = true
+
+[dev-dependencies]
+# The plugin test assembles a real App, which needs boundary conditions.
+field_efvm_boundary.workspace = true
+# Holds the process-wide MPI gate the lib tests take. Six of this crate's lib
+# tests (`movie.rs` x5 via the `app_with` helper, `residual.rs` x1) build a real
+# `App` with `FieldDefaultPlugins`, so under `mpi_backend` each gets its own
+# `MpiCommBackend` over MPI_COMM_WORLD and libtest runs them concurrently.
+# Dev-only: nothing in `src/` outside `#[cfg(test)]` may depend on it.
+cfd_test_harness.workspace = true
