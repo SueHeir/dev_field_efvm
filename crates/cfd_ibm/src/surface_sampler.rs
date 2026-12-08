@@ -1323,4 +1323,88 @@ mod tests {
         assert!(sample_cylinder_surface_at_angle(&ctx, &cyl, 0.0, 0.0, -10.0).is_none());
         assert!(sample_cylinder_surface_at_angle(&ctx, &cyl, 10.0, 0.0, t_wall).is_none());
     }
+
+    #[test]
+    fn collect_cylinder_staircase_faces_computes_flux_and_filters_by_angle() {
+        let gas = IdealGas::air();
+        let visc = Viscosity::Constant(1.8e-5);
+        let pr = Prandtl(0.71);
+        let cfg = UniformMeshConfig {
+            nx: 12,
+            ny: 12,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [-1.2, -1.2, -0.5],
+            bounds_hi: [1.2, 1.2, 0.5],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let (mesh, mut state, mut mask) = build_mesh_and_fields(cfg);
+        let center = [0.0, 0.0];
+        let radius = 0.45;
+        let t_fluid = 600.0;
+        let t_solid = 300.0;
+        let p = 1e5;
+        let u_fluid = gas.prim_to_cons(&PrimVar::new(
+            p / (gas.r_gas * t_fluid),
+            0.0,
+            0.0,
+            0.0,
+            p,
+            t_fluid,
+        ));
+        let u_solid = gas.prim_to_cons(&PrimVar::new(
+            p / (gas.r_gas * t_solid),
+            0.0,
+            0.0,
+            0.0,
+            p,
+            t_solid,
+        ));
+
+        for c in 0..mesh.n_cells_total() {
+            let x = mesh.cell_centroid(c);
+            let r = (x[0] * x[0] + x[1] * x[1]).sqrt();
+            if r <= radius {
+                mask.solid[c] = true;
+                state.u[c] = u_solid;
+            } else {
+                state.u[c] = u_fluid;
+            }
+        }
+
+        let max_theta_deg = 80.0;
+        let samples = collect_cylinder_staircase_faces(
+            &mesh,
+            &state,
+            &mask,
+            &gas,
+            visc,
+            pr,
+            center,
+            max_theta_deg,
+        );
+        assert!(!samples.is_empty(), "expected forebody staircase faces");
+        // Sorted by theta_deg and filtered by |theta_deg| <= max_theta_deg.
+        for w in samples.windows(2) {
+            assert!(w[0].theta_deg <= w[1].theta_deg);
+        }
+        let k_expected = thermal_conductivity_pr(1.8e-5, gas.gamma, gas.r_gas, pr);
+        let dx = 2.4 / 12.0;
+        let q_expected = k_expected * (t_fluid - t_solid) / dx;
+        for s in &samples {
+            assert!(s.theta_deg.abs() <= max_theta_deg);
+            assert!(s.face_dim == 0 || s.face_dim == 1);
+            assert!((s.area_m2 - dx * 1.0).abs() < 1e-12);
+            assert!((s.t_fluid_k - t_fluid).abs() < 1e-9);
+            assert!((s.t_solid_k - t_solid).abs() < 1e-9);
+            assert!(
+                (s.q_face_wm2 - q_expected).abs() / q_expected < 1e-12,
+                "q_face={} vs q_expected={}",
+                s.q_face_wm2,
+                q_expected
+            );
+        }
+    }
 }

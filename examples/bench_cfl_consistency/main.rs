@@ -77,7 +77,7 @@ use cfd_solver::{
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, RiemannFluxResource, RkStage, Rk3Integrator,
     SolverConfig, SolverPlugin, SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_state::{CfdState, ConsVar};
 use field_core::{
     register_field_data, BoundarySide, CommPlugin, FieldDefaultPlugins, FieldRegistry,
     FieldRegistryPlugin, FvMesh, MeshScheduleSet, StructuredMesh, UniformMesh, UniformMeshConfig,

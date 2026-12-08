@@ -1347,4 +1347,67 @@ mod tests {
             "tw={tw} vs tw_expected={tw_expected} (tg={tg}, tf={tf})"
         );
     }
+
+    #[test]
+    fn functional_bc_receives_face_centroid_and_boundary_time() {
+        use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
+        use grass_app::App;
+
+        let eos = IdealGas::air();
+        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 300.0));
+
+        // Direct trait checks.
+        let bc = FunctionalBc::new("TestFunctional", |_u, _side, eos, ctx| {
+            let rho = 1.0 + ctx.face_centroid[0] + 0.1 * ctx.time;
+            eos.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, 1e5, 300.0))
+        });
+        assert!(bc.needs_face_context());
+        assert_eq!(bc.name(), "TestFunctional");
+        let g_plain = bc.ghost(&u0, BoundarySide::XLo, &eos);
+        assert!((g_plain.rho - 1.0).abs() < 1e-12);
+
+        let cfg = UniformMeshConfig {
+            nx: 4,
+            ny: 2,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [1.0, 0.0, 0.0],
+            bounds_hi: [5.0, 2.0, 1.0],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let bcs = BoundaryRegistry::default().with(BoundarySide::XHi, bc);
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg });
+        app.add_resource(EosResource(Arc::new(eos)));
+        app.add_resource(bcs);
+        app.add_resource(BoundaryTime(2.5));
+        app.add_update_system(
+            boundary_system::<UniformMesh>,
+            field_core::MeshScheduleSet::Boundary,
+        );
+        field_core::register_field_data!(&mut app, CfdState::default());
+        app.prepare();
+        {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut st = reg.expect_mut::<CfdState>("CfdState");
+            st.u.fill(u0);
+        }
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let st = reg.expect::<CfdState>("CfdState");
+        let ng = mesh.n_ghost();
+        let [ni, _, _] = mesh.dims();
+        // XHi ghost cell at i = ng + ni; face centroid lies on x = 5.0, time = 2.5 -> rho = 1 + 5 + 0.25 = 6.25.
+        let c_ghost = mesh.idx_raw(ng + ni, ng, ng);
+        assert!(
+            (st.u[c_ghost].rho - 6.25).abs() < 1e-12,
+            "expected rho=6.25 from face_centroid[0]=5.0 and time=2.5, got {}",
+            st.u[c_ghost].rho
+        );
+    }
 }

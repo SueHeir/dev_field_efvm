@@ -11,13 +11,13 @@
 //! Reference solution: Shu, ICASE Report 97-65 (1998), section 4.1.
 
 use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas};
+use cfd_eos::{EosResource, IdealGas};
 use cfd_riemann::Rusanov;
 use cfd_solver::{
     cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system,
     RiemannFluxResource, Rk3Integrator, SolverConfig, SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_state::{CfdState, ConsVar};
 use field_core::{
     register_field_data, BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh,
     MeshScheduleSet, Vec3,

@@ -580,6 +580,10 @@ mod tests {
         assert!(!host().trim().is_empty());
         assert!(!target().trim().is_empty());
         assert!(!arch_string().trim().is_empty());
-        assert_eq!(jarr(&[1.0, f64::NAN]), "[1.000000000000e0,null]");
+        assert_eq!(jarr(&[]), "[]");
+        assert_eq!(
+            jarr(&[1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY]),
+            "[1.000000000000e0,null,null,null]"
+        );
     }
 }

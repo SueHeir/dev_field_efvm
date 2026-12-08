@@ -393,4 +393,29 @@ mod tests {
             assert_eq!(k_out[i], expected_k);
         }
     }
+
+    #[test]
+    fn transport_model_derivatives_match_scalar_and_finite_difference() {
+        let gas = IdealGas::air();
+        let cp = gas.cp_const();
+        let suth = TransportModel::sutherland(SutherlandParams::AIR_WHITE, Prandtl(0.71));
+        for &t in &[300.0, 900.0, 1800.0] {
+            let (mu, dmu) = suth.mu_and_dmu_dt(t);
+            let (k, dk) = suth.kappa_and_dkappa_dt(t, cp);
+            assert_eq!(mu, suth.mu(t));
+            assert_eq!(k, suth.kappa(t, cp));
+            let dt = 1e-6 * t;
+            let fd_k = (suth.kappa(t + dt, cp) - suth.kappa(t - dt, cp)) / (2.0 * dt);
+            assert!((dk - fd_k).abs() / dk.abs() < 1e-9);
+            assert!((dmu * cp / 0.71 - dk).abs() < 1e-18);
+        }
+
+        let constant = TransportModel::constant(0.02, Prandtl(0.72));
+        let (mu_c, dmu_c) = constant.mu_and_dmu_dt(500.0);
+        let (k_c, dk_c) = constant.kappa_and_dkappa_dt(500.0, cp);
+        assert_eq!(mu_c, 0.02);
+        assert_eq!(dmu_c, 0.0);
+        assert_eq!(k_c, constant.kappa(500.0, cp));
+        assert_eq!(dk_c, 0.0);
+    }
 }

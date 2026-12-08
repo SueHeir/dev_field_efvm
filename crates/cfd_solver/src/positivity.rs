@@ -864,4 +864,96 @@ mod tests {
         assert!(tw.0.min_rho().is_finite() && tw.0.min_rho() > 0.0);
         assert!(tw.0.min_p().is_finite() && tw.0.min_p() > 0.0);
     }
+
+    #[test]
+    fn cons_admissible_and_admissible_theta_bound_reconstructed_states() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let eos = IdealGas::air();
+        let u = eos.prim_to_cons(&PrimVar::new(1.0, 10.0, 0.0, 0.0, 1e5, 348.4));
+        assert!(cons_admissible(&u));
+        assert!(!cons_admissible(&ConsVar::new(0.0, 0.0, 0.0, 0.0, 1.0)));
+        assert!(!cons_admissible(&ConsVar::new(-1.0, 0.0, 0.0, 0.0, 1.0)));
+        assert!(!cons_admissible(&ConsVar::new(f64::NAN, 0.0, 0.0, 0.0, 1.0)));
+        // Kinetic energy exceeds total energy -> negative pressure.
+        assert!(!cons_admissible(&ConsVar::new(1.0, 100.0, 0.0, 0.0, 100.0)));
+
+        // Mild slope needs no limiting.
+        let mild = ConsVar::new(0.2, 1.0, 0.0, 0.0, 1e3);
+        assert_eq!(admissible_theta(u, &mild), 1.0);
+
+        // Over-steep density slope: u.rho - 0.5 * 4.0 = -1.0 < 0, so theta < 0.5.
+        let steep = ConsVar::new(4.0, 0.0, 0.0, 0.0, 0.0);
+        let theta = admissible_theta(u, &steep);
+        assert!(theta > 0.0 && theta < 0.5, "unexpected theta={theta}");
+        let plus = ConsVar::new(
+            u.rho + 0.5 * theta * steep.rho,
+            u.rho_u,
+            u.rho_v,
+            u.rho_w,
+            u.rho_e,
+        );
+        let minus = ConsVar::new(
+            u.rho - 0.5 * theta * steep.rho,
+            u.rho_u,
+            u.rho_v,
+            u.rho_w,
+            u.rho_e,
+        );
+        assert!(cons_admissible(&plus) && cons_admissible(&minus));
+    }
+
+    #[test]
+    fn slope_positivity_guard_system_limits_slopes_and_zeros_solid_cells() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let eos = IdealGas::air();
+        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 348.4));
+        let cfg = mesh_cfg();
+        let ref_mesh = UniformMesh::from_config(&cfg);
+        let ng = ref_mesh.n_ghost();
+        let n = ref_mesh.n_cells_total();
+        let c_solid = ref_mesh.idx_raw(ng, ng, ng);
+        let c_steep = ref_mesh.idx_raw(ng + 1, ng, ng);
+        let c_bad = ref_mesh.idx_raw(ng + 2, ng, ng);
+
+        let mut slopes_init = vec![[ConsVar::ZERO; 3]; n];
+        slopes_init[c_solid][0] = ConsVar::new(0.1, 0.0, 0.0, 0.0, 0.0);
+        slopes_init[c_steep][0] = ConsVar::new(4.0, 0.0, 0.0, 0.0, 0.0);
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+            .add_plugins(CfdStatePlugin::new(move |_x: Vec3| u0))
+            .add_plugins(IdealGasPlugin)
+            .add_resource(MusclSlopes(slopes_init))
+            .add_resource(SlopeGuardStats::default())
+            .add_update_system(
+                slope_positivity_guard_system::<UniformMesh>,
+                MeshScheduleSet::PreFlux,
+            );
+        field_core::register_field_data!(&mut app, SolidMask::default());
+        app.prepare();
+
+        {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            {
+                let mut mask = reg.expect_mut::<SolidMask>("SolidMask");
+                mask.solid[c_solid] = true;
+            }
+            {
+                let mut st = reg.expect_mut::<CfdState>("CfdState");
+                st.u[c_bad].rho = -0.5;
+            }
+        }
+
+        app.run();
+
+        let slopes = app.get_resource_ref::<MusclSlopes>().unwrap();
+        let stats = app.get_resource_ref::<SlopeGuardStats>().unwrap();
+        assert_eq!(stats.calls, 1);
+        assert_eq!(stats.axes_limited, 1);
+        assert!(stats.min_theta > 0.0 && stats.min_theta < 0.5);
+        assert_eq!(stats.worst_bad_cells, 1);
+        assert_eq!(stats.first_bad_call, 1);
+        assert_eq!(slopes.0[c_solid][0], ConsVar::ZERO);
+        assert!(slopes.0[c_steep][0].rho > 0.0 && slopes.0[c_steep][0].rho < 2.0);
+    }
 }
