@@ -1559,9 +1559,29 @@ host/date provenance, checksums, and measured digits).
 - **`bench_billig_standoff` (`case_m6_r20_hllc_fo.csv` & `shape_m6_r20_hllc_fo.csv`):**
   column-by-column IDENTICAL (`rough_cells = 4.646768e-1`, `asym_cells = 4.277902e-2`,
   `delta_over_r_meas = 5.531735620e-1`; all 120 rows of `shape_m6_r20_hllc_fo.csv`
-  byte-identical; only wall time differed: 130.9 s vs 140.9 s). Both parked patches
-  (`bench_billig_standoff-to-cfd_diag.patch`, `bench_carbuncle-to-cfd_diag.patch`) were
-  applied on 2026-12-08.
+  byte-identical; only wall time differed: 130.9 s vs 140.9 s).
+- **Post-application re-verification (2026-12-08, `Elizabeths-Mac-Mini-2`, `aarch64-macos`, release):**
+  After applying both parked patches (`bench_billig_standoff-to-cfd_diag.patch`,
+  `bench_carbuncle-to-cfd_diag.patch`) onto `main`, both patched binaries were built
+  and executed on `mini-2` and compared against the committed records:
+  - `bench_carbuncle_cylinder` (`cyl_hllc_m10_n20`): `verdict = PASS`, `grade = 2`,
+    `stop_reason = steps_complete`, `steps_done = 6000`, `N = 0.0`, `P = 0.6880677126`,
+    `P_at_y = -0.1`, `fit_a = -0.744904349`, `fit_b = 0.4307734655`, `fit_points = 16`,
+    `asymmetry_cells = 0.0`, `standoff = 0.225`, `p_wall_over_pinf = 132.4938475`, and
+    all `stagline`/`front`/`field` arrays identical to committed
+    `examples/bench_carbuncle/out/json/cyl_hllc_m10_n20.json` (`resid_orders = 7.334384287`
+    vs `7.334361256`, rel diff `3.1e-6`).
+  - `bench_billig_standoff` (`m6_r20_hllc_fo`): `CASE-STATUS: STEADY`,
+    `stop_reason = plateau`, `CARBUNCLE: CLEAN` (`carbuncle_suspect = false`),
+    `steps = 7925` (exact), `delta_over_r_meas = 0.5531695212` vs `0.5531735620`
+    (rel diff `7.3e-6`), `delta_over_r_billig = 0.4394656652` (exact),
+    `rel_err = 0.2587320581` vs `0.2587412528` (rel diff `3.6e-5`),
+    `rough_cells = 0.4655342` vs `0.4646768` (`rough_tol_derived = 0.6433269` vs
+    `0.6433654`), `quant_rough_cells = 0.1286654` vs `0.1286731`, `quant_rows = 40`
+    (exact), `w_cells_med = 1.189432` vs `1.189430`, `asym_cells = 0.04746615` vs
+    `0.04277902` (well within `asym_tol = 0.5`). The `8.2e-6` `sim_time` shift
+    (`0.03966853734` vs `0.03966821147`) reflects upstream solver/dependency updates
+    on `main` since the committed record, independent of `cfd_diag`.
 
 ### Shared convergence reduction re-derivation (`cfd_diag::convergence` & `_sweeplib/convergence.py`, 2026-12-05)
 
