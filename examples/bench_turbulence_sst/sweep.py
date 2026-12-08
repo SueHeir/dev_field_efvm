@@ -121,7 +121,7 @@ def out_relpath(case_id: str) -> str:
 def run_build():
     print("Building bench_turbulence_sst --release on mini-1 and mini-2...")
     def build_host(h):
-        cmd = [MAC_RUN, "--host", h, "--", "cargo", "build", "--release", "--bin", "bench_turbulence_sst"]
+        cmd = [MAC_RUN, "--host", h, "--", "cargo", "build", "--release", "--example", "bench_turbulence_sst"]
         r = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
         return h, r.returncode, r.stdout + r.stderr
 
@@ -139,7 +139,7 @@ def run_one_case(case):
     cid = case["id"]
     rel = out_relpath(cid)
     bin_cmd = (
-        f"cargo run --release --bin bench_turbulence_sst -- {' '.join(case['args'])} "
+        f"cargo run --release --example bench_turbulence_sst -- {' '.join(case['args'])} "
         f"--max-secs {case['max_secs']} --out {rel}"
     )
     cmd = [MAC_RUN, "--host", case["host"], "--pull", rel, "--", bin_cmd]

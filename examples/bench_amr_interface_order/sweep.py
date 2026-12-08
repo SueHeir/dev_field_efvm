@@ -39,7 +39,7 @@ without them the build fails before any number appears:
     mac-run -- 'export CFLAGS="-I$HOME/compute/opt/openmpi/include"
                 export LIBRARY_PATH="$HOME/compute/opt/openmpi/lib"
                 cargo run --release -p dev_field_efvm --features mpi_backend \
-                    --bin bench_amr_interface_order -- --fo-extra --max-secs 1800'
+                    --example bench_amr_interface_order -- --fo-extra --max-secs 1800'
 
 Why: `field_p4est/build.rs` asks `pkg-config` for `ompi` and, when the probe
 cannot run, falls back to a hard-coded `/opt/homebrew/Cellar/open-mpi/5.0.9`.
@@ -144,14 +144,14 @@ def stage_build() -> int:
     env = dict(os.environ)
     env.setdefault("P4EST_PREFIX", str(pathlib.Path.home() / ".local" / "p4est-validation"))
     return sh(
-        ["cargo", "build", "--release", "-p", "dev_field_efvm", "--bin", BIN, "--features", FEATURES],
+        ["cargo", "build", "--release", "-p", "dev_field_efvm", "--example", BIN, "--features", FEATURES],
         env=env,
     )
 
 
 def stage_run(max_secs: float, fo_extra: bool) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    exe = ROOT / "target" / "release" / BIN
+    exe = ROOT / "target" / "release" / "examples" / BIN
     if not exe.exists():
         print(f"{exe} missing — run `sweep.py --build` first", file=sys.stderr)
         return 2

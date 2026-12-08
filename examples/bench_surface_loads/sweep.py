@@ -58,14 +58,14 @@ def sh(cmd, **kw):
 
 
 def build():
-    r = sh(["cargo", "build", "--release", "--bin", BIN])
+    r = sh(["cargo", "build", "--release", "--example", BIN])
     if r.returncode:
         sys.exit(r.returncode)
 
 
 def run_cheap():
     OUT.mkdir(exist_ok=True)
-    r = sh(["cargo", "run", "--release", "--bin", BIN, "--", "all", "--out", str(OUT)])
+    r = sh(["cargo", "run", "--release", "--example", BIN, "--", "all", "--out", str(OUT)])
     # Exit code is the PASS/FAIL verdict; propagate it.
     return r.returncode
 
@@ -87,7 +87,7 @@ def run_cfd(use_mac, mac_host="auto"):
         # rung to a ladder that is already running, and to pin all the cases to
         # one host so their wall times are comparable.
         r = sh([mac, "--host", mac_host, "--", "cargo", "build", "--release",
-                "--bin", BIN])
+                "--example", BIN])
         if r.returncode:
             print(f"mac-run build failed with {r.returncode}; not launching the ladder",
                   flush=True)
@@ -95,7 +95,7 @@ def run_cfd(use_mac, mac_host="auto"):
     procs = []
     for ny in CFD_NYS:
         inner = [
-            "cargo", "run", "--release", "--bin", BIN, "--",
+            "cargo", "run", "--release", "--example", BIN, "--",
             "cfd", "--ny", str(ny), "--taus", "8",
             "--max-secs", str(CFD_CAPS.get(ny, CFD_MAX_SECS)),
             # Worktree-RELATIVE, deliberately: with `--mac-run` this same argv

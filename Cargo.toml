@@ -174,39 +174,39 @@ cfd_noneq.workspace = true
 toml = "0.8"
 serde_json = "1"
 
-[[bin]]
+[[example]]
 name = "bench_billig_standoff"
 path = "examples/bench_billig_standoff/main.rs"
 
-[[bin]]
+[[example]]
 name = "cylinder_drag_validation"
 path = "examples/cylinder_drag_validation/main.rs"
 
-[[bin]]
+[[example]]
 name = "sphere_drag_resolved"
 path = "examples/sphere_drag_resolved/main.rs"
 
-[[bin]]
+[[example]]
 name = "sphere_drag_validation"
 path = "examples/sphere_drag_validation/main.rs"
 
-[[bin]]
+[[example]]
 name = "dkt_sedimentation"
 path = "examples/dkt_sedimentation/main.rs"
 
-[[bin]]
+[[example]]
 name = "isentropic_vortex"
 path = "examples/isentropic_vortex/main.rs"
 
-[[bin]]
+[[example]]
 name = "periodic_advected_pulse"
 path = "examples/periodic_advected_pulse/main.rs"
 
-[[bin]]
+[[example]]
 name = "poisson_mms"
 path = "examples/poisson_mms/main.rs"
 
-[[bin]]
+[[example]]
 name = "restart_determinism"
 path = "examples/restart_determinism/main.rs"
 # Both of this binary's gates (bitwise checkpoint replay, rank-count-invariant
@@ -216,48 +216,48 @@ path = "examples/restart_determinism/main.rs"
 # the build instead. Matches p4est_multirank below.
 required-features = ["mpi_backend"]
 
-[[bin]]
+[[example]]
 name = "sod_shock_tube"
 path = "examples/sod_shock_tube/main.rs"
 
-[[bin]]
+[[example]]
 name = "blast_waves"
 path = "examples/bench_blast_waves/main.rs"
 
-[[bin]]
+[[example]]
 name = "bench_oblique_shock"
 path = "examples/bench_oblique_shock/main.rs"
 
-[[bin]]
+[[example]]
 name = "riemann_suite"
 path = "examples/bench_riemann_suite/main.rs"
 
-[[bin]]
+[[example]]
 name = "config_driven"
 path = "examples/config_driven/main.rs"
 
-[[bin]]
+[[example]]
 name = "bench_prandtl_meyer"
 path = "examples/bench_prandtl_meyer/main.rs"
 
-[[bin]]
+[[example]]
 name = "p4est_multirank"
 path = "examples/p4est_multirank/main.rs"
 required-features = ["mpi_backend"]
 
-[[bin]]
+[[example]]
 name = "bench_sedov_blast"
 path = "examples/bench_sedov_blast/main.rs"
 
-[[bin]]
+[[example]]
 name = "bench_carbuncle_quirk"
 path = "examples/bench_carbuncle/quirk_duct.rs"
 
-[[bin]]
+[[example]]
 name = "bench_carbuncle_cylinder"
 path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
 
-[[bin]]
+[[example]]
 name = "bench_cfl_consistency"
 path = "examples/bench_cfl_consistency/main.rs"
 # Gate 2 runs the Shu vortex on a real `field_p4est::ForestMesh`, so the whole
@@ -266,15 +266,15 @@ path = "examples/bench_cfl_consistency/main.rs"
 # rather than ship a gate that half-runs and still exits 0.
 required-features = ["mpi_backend"]
 
-[[bin]]
+[[example]]
 name = "bench_axisym_freestream"
 path = "examples/bench_axisymmetric/freestream_rz.rs"
 
-[[bin]]
+[[example]]
 name = "bench_axisym_cone"
 path = "examples/bench_axisymmetric/cone_rz.rs"
 
-[[bin]]
+[[example]]
 name = "bench_stokes_first"
 path = "examples/bench_stokes_first/main.rs"
 
@@ -282,15 +282,15 @@ path = "examples/bench_stokes_first/main.rs"
 # MPI rank-count invariance). The AMR and multi-rank subcommands need
 # `--features mpi_backend`; the uniform-mesh ones run on the default feature set,
 # which is why this binary carries no `required-features`.
-[[bin]]
+[[example]]
 name = "bench_verification"
 path = "examples/bench_verification/main.rs"
 
-[[bin]]
+[[example]]
 name = "bench_local_time_stepping"
 path = "examples/bench_local_time_stepping/main.rs"
 
-[[bin]]
+[[example]]
 name = "bench_amr_interface_order"
 path = "examples/bench_amr_interface_order/main.rs"
 # The whole benchmark is a p4est forest study, so `field_p4est` (and with it
@@ -298,22 +298,22 @@ path = "examples/bench_amr_interface_order/main.rs"
 # invocation and exits 2 rather than exiting 0 on a gate that never ran.
 required-features = ["mpi_backend"]
 
-[[bin]]
+[[example]]
 name = "bench_shu_osher"
 path = "examples/bench_shu_osher/main.rs"
 
 # bench_ausm_plus_up: the AUSM+-up low-Mach vortex arm.
-[[bin]]
+[[example]]
 name = "bench_ausm_low_mach_vortex"
 path = "examples/bench_ausm_plus_up/low_mach_vortex.rs"
 
-[[bin]]
+[[example]]
 name = "bench_ausm_standoff_subcell"
 path = "examples/bench_ausm_plus_up/standoff_subcell.rs"
 # Steady planar Couette flow against the exact solution: max pointwise velocity
 # error plus the wall shear stress read out of the solver's own viscous flux.
 # Uniform structured mesh, serial, so no `required-features`.
-[[bin]]
+[[example]]
 name = "bench_viscous_couette"
 path = "examples/bench_viscous_analytic/couette.rs"
 # The ONE cheap gate of examples/bench_cfl_consistency/, split out of the
@@ -325,11 +325,11 @@ path = "examples/bench_viscous_analytic/couette.rs"
 # and runs in under a second on every CI push. The gate body is
 # `examples/bench_cfl_consistency/dt_agreement.rs`, shared verbatim with
 # `bench_cfl_consistency`, so the two binaries cannot disagree about it.
-[[bin]]
+[[example]]
 name = "bench_cfl_dt_agreement"
 path = "examples/bench_cfl_consistency/dt_gate.rs"
 
-[[bin]]
+[[example]]
 name = "bench_surface_loads"
 path = "examples/bench_surface_loads/main.rs"
 # Cross-validates `cfd_solver`'s viscous operator against the CONTINUUM viscous
@@ -337,7 +337,7 @@ path = "examples/bench_surface_loads/main.rs"
 # `div(kappa grad T)`), on a resolution ladder, on uniform and stretched meshes.
 # No MPI, no p4est, no time integration: pure operator arithmetic, so it runs on
 # the default feature set and on the Macs.
-[[bin]]
+[[example]]
 name = "bench_mms_viscous_operator"
 path = "examples/bench_mms_viscous_operator/main.rs"
 # Whole-domain conservation of mass, all three momenta and total energy on a
@@ -346,7 +346,7 @@ path = "examples/bench_mms_viscous_operator/main.rs"
 # builds and runs on the Mac minis. Without the feature `main` prints the
 # invocation and exits 2 rather than exiting 0 on a gate that never ran —
 # following `bench_amr_interface_order` above.
-[[bin]]
+[[example]]
 name = "bench_viscous_periodic_shear"
 path = "examples/bench_viscous_periodic_shear/main.rs"
 
@@ -354,11 +354,11 @@ path = "examples/bench_viscous_periodic_shear/main.rs"
 # Eqs. 28-30) against the arithmetic mean Eq. (69) permits. Arms 1 and 2 are the
 # two 1-D problems of Liou's Figs. 4-6; arm 3 is a replicate of the Quirk duct
 # arm (bench_carbuncle is owned by a concurrent goal and is not touched).
-[[bin]]
+[[example]]
 name = "bench_ausm_entropy_fix_shock1d"
 path = "examples/bench_ausm_entropy_fix/shock_1d.rs"
 
-[[bin]]
+[[example]]
 name = "bench_ausm_entropy_fix_quirk"
 path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
 
@@ -370,7 +370,7 @@ path = "examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs"
 # `required-features` and runs in well under a second on every CI push. The gate
 # body is `examples/bench_cfl_diffusive_limit/diffusive_gate.rs`, shared verbatim
 # with the full binary, so the two cannot disagree about it.
-[[bin]]
+[[example]]
 name = "bench_cfl_diffusive_gate"
 path = "examples/bench_cfl_diffusive_limit/gate.rs"
 
@@ -378,7 +378,7 @@ path = "examples/bench_cfl_diffusive_limit/gate.rs"
 # measures what the corrected diffusive limit costs, at Pr = 0.72 and Pr = 0.05,
 # before and after. Minutes of wall clock, so it is a `full` entry, not a smoke
 # one.
-[[bin]]
+[[example]]
 name = "bench_cfl_diffusive_limit"
 path = "examples/bench_cfl_diffusive_limit/main.rs"
 
@@ -386,11 +386,11 @@ path = "examples/bench_cfl_diffusive_limit/main.rs"
 # `bench_carbuncle` covers the multidimensional shock instability (Quirk's duct,
 # the 2-D bow shock). These two cover the 1-D mode (shock position inside a
 # cell) and total-enthalpy preservation. See examples/bench_shock_position/README.md.
-[[bin]]
+[[example]]
 name = "bench_shock_position_1d"
 path = "examples/bench_shock_position/steady_shock_1d.rs"
 
-[[bin]]
+[[example]]
 name = "bench_shock_position_enthalpy"
 path = "examples/bench_shock_position/enthalpy_cylinder.rs"
 
@@ -399,14 +399,14 @@ path = "examples/bench_shock_position/enthalpy_cylinder.rs"
 # against three analytic references: steady channel conduction, compressible
 # Couette flow with viscous heating (White 3rd ed. Eq. 3-11), and laminar
 # flat-plate Blasius-Pohlhausen heat transfer at Pr = 0.71 over a decade of Re_x.
-[[bin]]
+[[example]]
 name = "bench_wall_heatflux"
 path = "examples/bench_wall_heatflux/main.rs"
 
 # bench_wieting_cylinder: Wieting (1987, NASA TM-100484) Mach 6.47 LaRC 8-ft HTT
 # undisturbed cylinder hypersonic surface pressure and cold-isothermal-wall
 # heat-flux validation with grid convergence and flux-scheme cross-check.
-[[bin]]
+[[example]]
 name = "bench_wieting_cylinder"
 path = "examples/bench_wieting_cylinder/main.rs"
 
@@ -414,19 +414,19 @@ path = "examples/bench_wieting_cylinder/main.rs"
 # cylindrical Couette/Poiseuille, radial-conduction, and r = 0 axis-regularity
 # verification for cfd_solver's 2-D axisymmetric (r, z) viscous/conductive
 # operator with Sutherland mu(T), k(T), and hoop-stress source terms.
-[[bin]]
+[[example]]
 name = "bench_axisym_viscous_mms"
 path = "examples/bench_axisym_viscous_mms/main.rs"
 
 # examples/bench_expansion_positivity/: the expansion-positivity gate for the
 # selectable MUSCL reconstruction options. Uniform structured mesh, serial.
-[[bin]]
+[[example]]
 name = "bench_expansion_positivity"
 path = "examples/bench_expansion_positivity/main.rs"
 # bench_thermally_perfect_air: NASA/TP-2002-211556 frozen-composition thermally
 # perfect air validation across high-temperature 1-D shock tube, M = 6 normal
 # shock jump, and viscous isothermal-wall heating trend vs calorically perfect.
-[[bin]]
+[[example]]
 name = "bench_thermally_perfect_air"
 path = "examples/bench_thermally_perfect_air/main.rs"
 
@@ -434,7 +434,7 @@ path = "examples/bench_thermally_perfect_air/main.rs"
 # heat-flux validation on a Mach 6-8 perfect-gas cylinder (Kitamura et al. 2010
 # & Klopfer-Yee Re_cell <= 3 criterion) across a 4-level grid ladder quantifying
 # staircase ripple and shoulder-expansion error before Fay-Riddell heating.
-[[bin]]
+[[example]]
 name = "bench_curved_ibm_heatflux"
 path = "examples/bench_curved_ibm_heatflux/main.rs"
 
@@ -442,21 +442,21 @@ path = "examples/bench_curved_ibm_heatflux/main.rs"
 # gated at 1/2/4 ranks on a wall that crosses a subdomain seam. Needs no p4est,
 # so it runs on the Macs under `--features mpi_uniform`; it also builds and runs
 # with no MPI feature at all, which is the 1-rank serial reference leg.
-[[bin]]
+[[example]]
 name = "bench_surface_loads_ranks"
 path = "examples/bench_surface_loads_ranks/main.rs"
 # bench_sutherland_couette: variable-property Sutherland viscosity mu(T) and
 # thermal conductivity k(T) = mu(T) * cp / Pr verification (1-D nonlinear
 # conduction + high-speed heated compressible Couette flow against exact
 # Crocco-Busemann + Sutherland quadrature, plus constant-mu negative control).
-[[bin]]
+[[example]]
 name = "bench_sutherland_couette"
 path = "examples/bench_sutherland_couette/main.rs"
 
 # bench_radiative_eq_wall: analytical 1-D conduction-radiation verification gate
 # for cfd_boundary::RadiativeEquilibriumWall and
 # cfd_ibm::RadiativeEquilibriumGhostCellIbmPlugin (q_conv = eps * sigma * T_w^4).
-[[bin]]
+[[example]]
 name = "bench_radiative_eq_wall"
 path = "examples/bench_radiative_eq_wall/main.rs"
 # bench_equilibrium_air: Srinivasan, Tannehill & Weilmuenster (1987) NASA
@@ -464,28 +464,28 @@ path = "examples/bench_radiative_eq_wall/main.rs"
 # (Tables 10-12, invertibility, patch continuity), Mach 4-15 normal-shock
 # Rankine-Hugoniot jumps vs IdealGas/ThermallyPerfectGas, high-temperature
 # 1-D shock tube positivity (HLLC/Rusanov/AUSM+-up), and viscous wall heat flux.
-[[bin]]
+[[example]]
 name = "bench_equilibrium_air"
 path = "examples/bench_equilibrium_air/main.rs"
 # bench_noneq_5sp_0d_bath: 5-species air (N2, O2, NO, N, O) two-temperature
 # (T, Tv) thermochemical nonequilibrium 0-D heat-bath validation (N01 Landau-
 # Teller vibrational relaxation + N02 5-species reacting air at 4000/6000/10000 K
 # with independent Gibbs equilibrium and Law of Mass Action verification).
-[[bin]]
+[[example]]
 name = "bench_noneq_5sp_0d_bath"
 path = "examples/bench_noneq_5sp_0d_bath/main.rs"
 # Sonic underexpanded free jet, Mach-disk standoff against the Crist (1966) /
 # Ashkenas & Sherman (1966) square-root pressure-ratio correlation. The AMR arm
 # needs p4est, the uniform arm does not, so the binary carries no
 # `required-features` and the mesh is chosen at runtime by `--mesh`.
-[[bin]]
+[[example]]
 name = "underexpanded_jet"
 path = "examples/bench_underexpanded_jet/main.rs"
 
 # bench_turbulence_sst: Menter k-omega SST RANS verification & validation suite
 # (NASA TMR 2DZP flat plate integrate-to-wall + wall-function arm, 2-D planar
 # turbulent mixing layer, and MMS/positivity gates).
-[[bin]]
+[[example]]
 name = "bench_turbulence_sst"
 path = "examples/bench_turbulence_sst/main.rs"
 
@@ -494,21 +494,21 @@ path = "examples/bench_turbulence_sst/main.rs"
 # Re=40, global mass/momentum/energy budgets, hot-jet positivity, MPI rank
 # invariance, axisymmetric (r, z) verification, and descending-vehicle
 # supersonic jet impingement demo).
-[[bin]]
+[[example]]
 name = "bench_moving_ibm_nozzle"
 path = "examples/bench_moving_ibm_nozzle/main.rs"
 
 # Axisymmetric (r-z) sonic underexpanded jet impinging normally onto an immersed
 # flat plate (cfd_ibm::Plane) against Donaldson & Snedeker (1971) and Lamont &
 # Hunt (1980).
-[[bin]]
+[[example]]
 name = "bench_impinging_jet"
 path = "examples/bench_impinging_jet/main.rs"
 
 # Axisymmetric (r-z) supersonic underexpanded N2 jet (Me ~ 5.3) impinging on a
 # flat plate at Martian-relevant ambient pressure (~600-640 Pa) against
 # Rodrigues et al. (2024) NASA NTRS 20240007236 (Table 1, Figs. 3-5).
-[[bin]]
+[[example]]
 name = "bench_rodrigues2024_mars_plate"
 path = "examples/bench_rodrigues2024_mars_plate/main.rs"
 
@@ -516,7 +516,7 @@ path = "examples/bench_rodrigues2024_mars_plate/main.rs"
 # blunt-body sphere shock standoff validation (3-6 km/s) against Nonaka et al.
 # (2000) Table 1 and Lobb (1964) ballistic-range data, binary scaling, 3-level
 # grid convergence, positivity/conservation, and MPI rank invariance.
-[[bin]]
+[[example]]
 name = "bench_noneq_5sp_sphere_standoff"
 path = "examples/bench_noneq_5sp_sphere_standoff/main.rs"
 
@@ -524,6 +524,6 @@ path = "examples/bench_noneq_5sp_sphere_standoff/main.rs"
 # comparing NASA/TP-2002-211556 thermally-perfect dry air against calorically-
 # perfect air on a 2-D Mach 6.47 cold-wall cylinder (Wieting 1987 NASA TM-100484
 # Run 37 + 2-D Fay-Riddell) using the fixed IsothermalGhostCellIbmPlugin.
-[[bin]]
+[[example]]
 name = "bench_thermally_perfect_cylinder"
 path = "examples/bench_thermally_perfect_cylinder/main.rs"

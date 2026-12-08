@@ -98,7 +98,7 @@ def cmd_build() -> None:
     procs = []
     for host in ("mini-1", "mini-2"):
         p = subprocess.Popen(
-            [str(MAC_RUN), "--host", host, "--", "cargo", "build", "--release", "--bin", "bench_sutherland_couette"],
+            [str(MAC_RUN), "--host", host, "--", "cargo", "build", "--release", "--example", "bench_sutherland_couette"],
             cwd=ROOT,
         )
         procs.append((host, p))
@@ -125,7 +125,7 @@ def cmd_run(local: bool = False) -> None:
             rel_out = f"examples/bench_sutherland_couette/out/{tag}.json"
             if local:
                 cmd = [
-                    str(ROOT / "target/release/bench_sutherland_couette"),
+                    str(ROOT / "target/release/examples/bench_sutherland_couette"),
                     "--case", case,
                     "--ny", str(ny),
                     "--max-secs", str(cap),
@@ -137,7 +137,7 @@ def cmd_run(local: bool = False) -> None:
                     "--host", "auto",
                     "--pull", rel_out,
                     "--",
-                    f"./target/release/bench_sutherland_couette --case {case} --ny {ny} --max-secs {cap} --out {rel_out}",
+                    f"./target/release/examples/bench_sutherland_couette --case {case} --ny {ny} --max-secs {cap} --out {rel_out}",
                 ]
             p = subprocess.Popen(cmd, cwd=ROOT)
             running.append((tag, p))

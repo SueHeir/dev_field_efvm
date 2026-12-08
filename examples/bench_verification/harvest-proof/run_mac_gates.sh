@@ -15,11 +15,11 @@ HOST="${2:-auto}"
 cd "$TREE" || exit 1
 ~/projects/fleet/bin/mac-run --host "$HOST" -- '
   set -u
-  cargo build --release --bin bench_verification || exit 1
+  cargo build --release --example bench_verification || exit 1
   rm -rf proof-out; mkdir -p proof-out
   for g in freestream-uniform conservation conservation-control; do
     echo "=== GATE $g ==="
-    ./target/release/bench_verification "$g" --out proof-out
+    ./target/release/examples/bench_verification "$g" --out proof-out
     echo "EXITCODE $g = $?"
   done
   echo "MACHOST=$(hostname -s) ARCH=$(uname -m)"

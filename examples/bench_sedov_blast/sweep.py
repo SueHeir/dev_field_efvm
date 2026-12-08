@@ -100,7 +100,7 @@ MAX_SECS = 3600
 def print_commands() -> None:
     for label, flags in COMMANDS:
         print(
-            f"cargo run --release --bin bench_sedov_blast -- --label {label} "
+            f"cargo run --release --example bench_sedov_blast -- --label {label} "
             f"{flags} --max-secs {MAX_SECS} "
             f"--out examples/bench_sedov_blast/out/{label}.json"
         )

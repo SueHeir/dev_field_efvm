@@ -775,13 +775,13 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertIn(shlex.quote("label with spaces"), cmd)
         self.assertEqual(
             sweep._build_argv(),
-            ["cargo", "build", "--release", "--bin", "dummy_bin"],
+            ["cargo", "build", "--release", "--example", "dummy_bin"],
         )
         with mock.patch("sweeplib.subprocess.call", return_value=0) as m_call:
             self.assertEqual(sweep.stage_build_local(), 0)
             self.assertEqual(
                 m_call.call_args[0][0],
-                ["cargo", "build", "--release", "--bin", "dummy_bin"],
+                ["cargo", "build", "--release", "--example", "dummy_bin"],
             )
 
         # Invalid Case.id values are rejected.

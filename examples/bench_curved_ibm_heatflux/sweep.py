@@ -91,7 +91,7 @@ def print_plan() -> None:
 
 def build_macs() -> None:
     def _build_one(host: str) -> tuple[str, int, str]:
-        cmd = [str(MAC_RUN), "--host", host, "--", "cargo build --release --bin bench_curved_ibm_heatflux"]
+        cmd = [str(MAC_RUN), "--host", host, "--", "cargo build --release --example bench_curved_ibm_heatflux"]
         p = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
         return host, p.returncode, p.stdout + "\n" + p.stderr
 
@@ -111,7 +111,7 @@ def run_case(c: dict, host: str = "auto") -> tuple[str, int, str]:
     rel_prof = f"examples/bench_curved_ibm_heatflux/out/profiles/{tag}.csv"
     rel_stair = f"examples/bench_curved_ibm_heatflux/out/staircase/{tag}.csv"
     bin_cmd = (
-        f"target/release/bench_curved_ibm_heatflux"
+        f"target/release/examples/bench_curved_ibm_heatflux"
         f" --arm {c['arm']}"
         f" --cells-per-radius {c['r']}"
         f" --scheme {c['scheme']}"

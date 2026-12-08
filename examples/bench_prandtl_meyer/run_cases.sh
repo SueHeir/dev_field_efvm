@@ -15,7 +15,7 @@ cd "$(dirname "$0")/../.."
 # sweep on x86_64 Linux as a cross-platform check without clobbering the Macs'
 # committed results).
 OUT="${PM_OUT:-examples/bench_prandtl_meyer/results}"
-BIN="target/release/bench_prandtl_meyer"
+BIN="target/release/examples/bench_prandtl_meyer"
 
 # label|kind|mach|theta_deg|nx|max_secs|extra
 CASES="

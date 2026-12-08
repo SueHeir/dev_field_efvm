@@ -66,7 +66,7 @@ RES_ORDERS_STABLE = 3.0
 
 
 def stage_build() -> int:
-    cmd = ["cargo", "build", "--release", "--bin", BIN_1D, "--bin", BIN_ENTH]
+    cmd = ["cargo", "build", "--release", "--example", BIN_1D, "--example", BIN_ENTH]
     print("+", " ".join(cmd))
     return subprocess.call(cmd, cwd=REPO)
 
@@ -78,7 +78,7 @@ def _jobs() -> list[tuple[str, list[str]]]:
         for lim in LIMITERS:
             jobs.append((
                 f"sp1d_{fx}_{lim}",
-                [f"./target/release/{BIN_1D}", "--flux", fx, "--limiter", lim,
+                [f"./target/release/examples/{BIN_1D}", "--flux", fx, "--limiter", lim,
                  "--max-seconds", "600",
                  "--csv", f"examples/bench_shock_position/out/csv/sp1d_{fx}_{lim}.csv"],
             ))
@@ -88,7 +88,7 @@ def _jobs() -> list[tuple[str, list[str]]]:
     for fx in FLUXES:
         jobs.append((
             f"sp1d_{fx}_none_primitive",
-            [f"./target/release/{BIN_1D}", "--flux", fx, "--limiter", "none",
+            [f"./target/release/examples/{BIN_1D}", "--flux", fx, "--limiter", "none",
              "--internal", "primitive", "--max-seconds", "600",
              "--csv", f"examples/bench_shock_position/out/csv/sp1d_{fx}_none_primitive.csv"],
         ))
@@ -97,7 +97,7 @@ def _jobs() -> list[tuple[str, list[str]]]:
     # gated: the gate is scored at the paper's own budget.
     jobs.append((
         "sp1d_rusanov_none_m15_long",
-        [f"./target/release/{BIN_1D}", "--flux", "rusanov", "--limiter", "none",
+        [f"./target/release/examples/{BIN_1D}", "--flux", "rusanov", "--limiter", "none",
          "--mach", "1.5", "--cfl-time", "120000", "--max-seconds", "600",
          "--csv", "examples/bench_shock_position/out/csv/sp1d_rusanov_none_m15_long.csv"],
     ))
@@ -105,7 +105,7 @@ def _jobs() -> list[tuple[str, list[str]]]:
         for m in MACHS_B:
             jobs.append((
                 f"enth_{fx}_m{m}",
-                [f"./target/release/{BIN_ENTH}", "--flux", fx, "--mach", str(m),
+                [f"./target/release/examples/{BIN_ENTH}", "--flux", fx, "--mach", str(m),
                  "--max-seconds", "900",
                  "--csv", f"examples/bench_shock_position/out/csv/enth_{fx}_m{m}.csv",
                  "--profile-prefix", "examples/bench_shock_position/out/profiles/"],

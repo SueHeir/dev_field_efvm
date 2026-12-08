@@ -18,8 +18,8 @@ OUT_DIR="examples/bench_rodrigues2024_mars_plate/out/json"
 FIELD_DIR="examples/bench_rodrigues2024_mars_plate/out/fields"
 mkdir -p "$OUT_DIR" "$FIELD_DIR"
 
-cargo build --release --bin bench_rodrigues2024_mars_plate
-BIN="./target/release/bench_rodrigues2024_mars_plate"
+cargo build --release --example bench_rodrigues2024_mars_plate
+BIN="./target/release/examples/bench_rodrigues2024_mars_plate"
 
 run_case() {
     local hd="$1"

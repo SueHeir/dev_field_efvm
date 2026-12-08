@@ -321,7 +321,7 @@ def main():
 
     if args.run:
         subprocess.run(
-            ["cargo", "run", "--release", "--bin", "bench_mms_viscous_operator", "--",
+            ["cargo", "run", "--release", "--example", "bench_mms_viscous_operator", "--",
              "--tag", args.tag],
             cwd=ROOT, check=False,
         )

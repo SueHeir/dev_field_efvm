@@ -110,7 +110,7 @@ def run_mac(cmd: str, pull_paths=None, host="auto"):
 
 def build_mac():
     print("Building release binary (with --features mpi_uniform) on mini-1 and mini-2 in parallel...")
-    cmd = "cargo build --release --bin bench_noneq_5sp_sphere_standoff --features mpi_uniform"
+    cmd = "cargo build --release --example bench_noneq_5sp_sphere_standoff --features mpi_uniform"
     with ThreadPoolExecutor(max_workers=2) as ex:
         futs = {ex.submit(run_mac, cmd, None, h): h for h in ("mini-1", "mini-2")}
         for fut in as_completed(futs):
@@ -145,7 +145,7 @@ def run_case_batch(batch, is_mpi=False, host="auto"):
             flags.append(f"--max-steps {c['max_steps']}")
         if "max_secs" in c:
             flags.append(f"--max-secs {c['max_secs']}")
-        bin_path = "./target/release/bench_noneq_5sp_sphere_standoff"
+        bin_path = "./target/release/examples/bench_noneq_5sp_sphere_standoff"
         np_run = c.get("np", 1)
         if is_mpi or np_run > 1:
             cmds.append(f"mpirun -np {np_run} {bin_path} " + " ".join(flags))

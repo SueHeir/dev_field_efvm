@@ -222,7 +222,7 @@ class Case:
     """Unique, filesystem-safe. Names `out/json/<id>.json` and `out/log/<id>.log`."""
 
     bin: str
-    """`cargo run --release --bin <bin>`."""
+    """`cargo run --release --example <bin>`."""
 
     args: list[str]
     """Everything the binary needs except `--json` and `--max-seconds`, which
@@ -400,7 +400,7 @@ class Sweep:
     def _build_argv(self) -> list[str]:
         argv = ["cargo", "build", "--release"]
         for b in self.build_bins:
-            argv.extend(["--bin", b])
+            argv.extend(["--example", b])
         return argv
 
     def _build_cmd(self) -> str:
@@ -466,7 +466,7 @@ class Sweep:
         return f"{base}/{c.id}.json", f"{base}/{c.id}.log"
 
     def _inner_cmd(self, c: Case, json_rel: str) -> list[str]:
-        return (["cargo", "run", "--release", "--bin", c.bin, "--"]
+        return (["cargo", "run", "--release", "--example", c.bin, "--"]
                 + list(c.args)
                 + [self.json_flag, json_rel, self.cap_flag, str(c.cap)])
 

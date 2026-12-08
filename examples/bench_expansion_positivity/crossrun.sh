@@ -55,7 +55,7 @@ m3_t20 matrix 3 20 192 1500
 m5_t10 matrix 5 10 192 1500
 m5_t20 strong  5 20 192 1500
 "
-  BIN=target/release/bench_prandtl_meyer
+  BIN=target/release/examples/bench_prandtl_meyer
   [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 64; }
   for opt in $OPTIONS; do
     out="$ROOT/prandtl_meyer/$opt"; mkdir -p "$out/logs"
@@ -75,7 +75,7 @@ rs)
   # The whole declared matrix (5 Toro Ch.4 tests x 2 schemes x 4 resolutions)
   # and --gate of bench_riemann_suite, writing every per-case JSON and gate.log
   # into crossruns/riemann_suite/<opt>/.
-  BIN=target/release/riemann_suite
+  BIN=target/release/examples/riemann_suite
   CFG=examples/bench_riemann_suite/config.toml
   [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 64; }
   TESTS="sod lax toro2_123 toro3_strong_shock toro4_two_shock"
@@ -114,7 +114,7 @@ m10_n40 10 40
 m20_n20 20 20
 m20_n40 20 40
 "
-  BIN=target/release/bench_carbuncle_cylinder
+  BIN=target/release/examples/bench_carbuncle_cylinder
   [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 64; }
   for opt in $OPTIONS; do
     out="$ROOT/carbuncle/$opt"; mkdir -p "$out/logs"

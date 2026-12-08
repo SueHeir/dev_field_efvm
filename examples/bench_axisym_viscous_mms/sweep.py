@@ -202,7 +202,7 @@ def main() -> int:
 
     if args.run:
         subprocess.run(
-            ["cargo", "run", "--release", "--bin", "bench_axisym_viscous_mms"],
+            ["cargo", "run", "--release", "--example", "bench_axisym_viscous_mms"],
             check=True,
         )
 

@@ -2,7 +2,7 @@
 # (steady, Re = 20). Declarative case definition for the
 # `cylinder_drag_validation` example. Reference: c_D = 5.5795, c_L = 0.0106.
 #
-#   cargo run --release -p dev_field_efvm --bin cylinder_drag_validation -- \
+#   cargo run --release -p dev_field_efvm --example cylinder_drag_validation -- \
 #       examples/cylinder_drag_validation/config.toml
 #
 # Re = 20 is a STEADY case (a cylinder wake first sheds near Re ~ 46-50, higher
