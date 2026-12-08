@@ -20,9 +20,11 @@
 //!    Advanced Turbulence Models," *AIAA Journal*, Vol. 30, No. 11, pp.
 //!    2639–2646 (optional compressible extension, **off by default**).
 //! 7. **Pope, S. B. (1978)**, "An Explanation of the Turbulent Round-Jet/Plane-Jet
-//!    Anomaly," *AIAA Journal*, Vol. 16, No. 3, pp. 279–281; and **Wilcox, D. C.
-//!    (2006)**, *Turbulence Modeling for CFD*, 3rd ed., §4.3.2, Eq. (4.35)
-//!    (optional opt-in vortex-stretching round-jet correction, **off by default**).
+//!    Anomaly," *AIAA Journal*, Vol. 16, No. 3, pp. 279–281 ($C_{\varepsilon 3} = 0.79$,
+//!    optional opt-in vortex-stretching round-jet correction, **off by default**).
+//! 8. **Wilcox, D. C. (2006)**, *Turbulence Modeling for CFD*, 3rd ed., §4.3.2
+//!    (compressible $\hat{S}_{ij} = S_{ij} - \frac{1}{2}(\nabla\cdot\mathbf{u})\delta_{ij}$
+//!    form preserving exact zero invariant in 2-D compressible planar flows).
 
 /// Which exact NASA TMR Menter SST variant is active.
 ///
@@ -165,21 +167,28 @@ pub fn strain_and_vorticity(grad_u: &[[f64; 3]; 3]) -> (f64, f64) {
     ((2.0 * s_sq).sqrt(), (2.0 * w_sq).sqrt())
 }
 
-/// Pope (1978) / Wilcox (2006) dimensionless vortex-stretching invariant:
+/// Pope (1978, *AIAA J.* 16(3):279–281) vortex-stretching closure constant
+/// $C_{\varepsilon 3} = 0.79$ in the $\varepsilon$-equation, which transforms to
+/// $\beta_{2,\text{eff}} = \beta_2 - \beta^* C_{\varepsilon 3} \chi$ in the
+/// outer ($k$–$\varepsilon$) branch of Menter SST.
+pub const POPE_C_EPS3: f64 = 0.79;
+
+/// Pope (1978) dimensionless vortex-stretching invariant:
 ///
-/// $$\chi_\omega = \left|\frac{W_{ij} W_{jk} \hat{S}_{ki}}{(\beta^* \omega)^3}\right|$$
+/// $$\chi = \frac{W_{ij} W_{jk} \hat{S}_{ki}}{(\beta^* \omega)^3}$$
 ///
 /// where $W_{ij} = \frac{1}{2}(\partial_j u_i - \partial_i u_j)$ and
-/// $\hat{S}_{ki} = S_{ki} - \frac{1}{2}(\nabla \cdot \mathbf{u})\delta_{ki}$.
+/// $\hat{S}_{ki} = S_{ki} - \frac{1}{2}(\nabla \cdot \mathbf{u})\delta_{ki}$
+/// (Wilcox 2006 §4.3.2 compressible modification).
 ///
 /// # Geometric properties
 /// - **Identically zero in any 2-D planar flow** (compressible or incompressible),
 ///   because $W^2$ is nonzero only on the in-plane $2\times 2$ block where
 ///   $\hat{S}_{11} + \hat{S}_{22} = (S_{11} + S_{22}) - (S_{11} + S_{22}) = 0$.
-/// - **Positive in axisymmetric and 3-D round jets**, where the hoop strain
-///   $S_{\theta\theta} = u_r / r \neq 0$ produces
-///   $W_{ij} W_{jk} \hat{S}_{ki} = w_{zr}^2 (u_r / r)$.
-/// - **Coordinate-frame invariant** (trace of $W^2 \hat{S}$).
+/// - **Positive in spreading axisymmetric and 3-D round jets**, where the hoop
+///   strain $S_{\theta\theta} = u_r / r > 0$ produces
+///   $W_{ij} W_{jk} \hat{S}_{ki} = w_{zr}^2 (u_r / r) > 0$.
+/// - **Coordinate-frame invariant** (scalar trace of $W^2 \hat{S}$).
 #[inline]
 pub fn pope_vortex_stretching_invariant(
     grad_u: &[[f64; 3]; 3],
@@ -214,27 +223,29 @@ pub fn pope_vortex_stretching_invariant(
     let bw = beta_star * omega;
     let denom = bw * bw * bw;
     if denom > 1e-90 {
-        (num / denom).abs()
+        num / denom
     } else {
         0.0
     }
 }
 
-/// Wilcox (2006) bounded rational vortex-stretching factor implementing Pope's
-/// (1978) round-jet correction on the outer SST $\omega$-destruction coefficient
-/// $\beta_2$:
+/// Effective outer SST $\omega$-destruction coefficient $\beta_{2,\text{eff}}$
+/// under Pope's (1978) vortex-stretching round-jet correction:
 ///
-/// $$f_\beta(\chi_\omega) = \frac{1 + 85 \chi_\omega}{1 + 100 \chi_\omega} \in (0.85, 1.0].$$
+/// $$\beta_{2,\text{eff}} = \mathrm{clamp}\!\left(\beta_2 - \beta^* C_{\varepsilon 3} \chi,\; 0.5\,\beta_2,\; 1.5\,\beta_2\right)$$
 ///
-/// At $\chi_\omega = 0$ (2-D planar shear), $f_\beta = 1$ (no change).
-/// In axisymmetric/3-D round jets ($\chi_\omega > 0$), $f_\beta < 1$ reduces
-/// $\beta_2$, suppressing $\omega$ destruction, lowering $\mu_t$, and correcting
-/// standard SST's round-jet over-spreading while remaining strictly positive and
-/// bounded for arbitrary startup transients.
+/// with $C_{\varepsilon 3} = 0.79$ ([`POPE_C_EPS3`]).
+///
+/// In the $k$–$\varepsilon \to k$–$\omega$ transformation ($\varepsilon = \beta^* \omega k$,
+/// $\beta_2 = (C_{\varepsilon 2} - 1)\beta^*$), Pope's $+C_{\varepsilon 3} \chi \rho \varepsilon^2/k$
+/// dissipation-production term maps identically to $-\beta^* C_{\varepsilon 3} \chi$ in $\beta_2$.
+/// Using the exact signed $\chi$ preserves Pope (1978) Eq. (7) in both the inner spreading
+/// shear layer ($\chi > 0 \implies \beta_{2,\text{eff}} < \beta_2$) and the outer entrainment
+/// edge ($\chi < 0$), while the $[0.5\,\beta_2, 1.5\,\beta_2]$ clamp prevents non-positive
+/// $\omega$-destruction during startup transients.
 #[inline]
-pub fn pope_beta_factor(chi_omega: f64) -> f64 {
-    let chi = chi_omega.max(0.0);
-    (1.0 + 85.0 * chi) / (1.0 + 100.0 * chi)
+pub fn pope_beta2_effective(beta2: f64, beta_star: f64, chi: f64) -> f64 {
+    (beta2 - beta_star * POPE_C_EPS3 * chi).clamp(0.5 * beta2, 1.5 * beta2)
 }
 
 /// Inputs to the point-wise SST closure evaluation.
@@ -343,8 +354,8 @@ pub fn evaluate_sst_point_with_pope(
     let sigma_k = f1 * c.sigma_k1 + one_m_f1 * c.sigma_k2;
     let sigma_w = f1 * c.sigma_w1 + one_m_f1 * c.sigma_w2;
     let beta2_eff = if pope_round_jet {
-        let chi_w = pope_vortex_stretching_invariant(&inp.grad_u, c.beta_star, omega);
-        c.beta2 * pope_beta_factor(chi_w)
+        let chi = pope_vortex_stretching_invariant(&inp.grad_u, c.beta_star, omega);
+        pope_beta2_effective(c.beta2, c.beta_star, chi)
     } else {
         c.beta2
     };

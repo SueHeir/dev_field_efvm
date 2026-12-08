@@ -39,9 +39,9 @@ pub mod systems;
 pub mod wall;
 
 pub use model::{
-    evaluate_sst_point, evaluate_sst_point_with_pope, pope_beta_factor,
+    evaluate_sst_point, evaluate_sst_point_with_pope, pope_beta2_effective,
     pope_vortex_stretching_invariant, strain_and_vorticity, CompressibleExtensions, SstConstants,
-    SstPointInput, SstPointOutput, SstVariant,
+    SstPointInput, SstPointOutput, SstVariant, POPE_C_EPS3,
 };
 pub use systems::{
     assemble_sst_rhs, init_sst_system, sst_flux_source_system, sst_prepare_system,

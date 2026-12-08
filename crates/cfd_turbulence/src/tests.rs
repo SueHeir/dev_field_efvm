@@ -685,8 +685,8 @@ fn pope_correction_zero_effect_in_2d_planar_shear() {
 
     for (label, grad_u) in planar_grads {
         let chi = pope_vortex_stretching_invariant(&grad_u, c.beta_star, 150.0);
-        assert!(chi.abs() < 1e-14, "{label}: expected chi_omega == 0, got {chi:.3e}");
-        assert!((pope_beta_factor(chi) - 1.0).abs() < 1e-14);
+        assert!(chi.abs() < 1e-14, "{label}: expected chi == 0, got {chi:.3e}");
+        assert!((pope_beta2_effective(c.beta2, c.beta_star, chi) - c.beta2).abs() < 1e-15);
 
         let inp = SstPointInput {
             rho: 1.2,
@@ -741,16 +741,18 @@ fn pope_correction_reduces_beta2_in_axisymmetric_and_3d_round_jet() {
     ];
     let omega = 600.0;
     let w_zr = 0.5 * (duz_dr - dur_dz);
-    let expected_chi = (w_zr * w_zr * ur_over_r).abs() / (c.beta_star * omega).powi(3);
-    let expected_f_beta = (1.0 + 85.0 * expected_chi) / (1.0 + 100.0 * expected_chi);
-    let expected_beta2 = c.beta2 * expected_f_beta;
+    let expected_chi = (w_zr * w_zr * ur_over_r) / (c.beta_star * omega).powi(3);
+    let expected_beta2 = (c.beta2 - c.beta_star * POPE_C_EPS3 * expected_chi).max(0.5 * c.beta2);
 
     let chi = pope_vortex_stretching_invariant(&grad_cyl, c.beta_star, omega);
     assert!(
         (chi - expected_chi).abs() / expected_chi < 1e-14,
         "chi mismatch: got {chi}, expected {expected_chi}"
     );
-    assert!(expected_f_beta > 0.85 && expected_f_beta < 0.95, "f_beta={expected_f_beta}");
+    assert!(
+        expected_beta2 < c.beta2 && expected_beta2 >= 0.5 * c.beta2,
+        "expected_beta2={expected_beta2}"
+    );
 
     let inp = SstPointInput {
         rho: 1.2,

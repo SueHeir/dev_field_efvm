@@ -39,7 +39,7 @@ use cfd_steady::{
     ResidualMonitorConfig, ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
 };
 use cfd_turbulence::{
-    assemble_sst_rhs, pope_beta_factor, pope_vortex_stretching_invariant, SstBc,
+    assemble_sst_rhs, pope_beta2_effective, pope_vortex_stretching_invariant, SstBc,
     SstBoundaryRegistry, SstConfig, SstConstants, SstPlugin, SstState, SstVar, SstVariant,
     WallDistance, WallDistanceSpec, WallTreatment,
 };
@@ -1364,9 +1364,9 @@ fn rj_inflow_profile(y: f64, z: f64) -> (f64, f64, f64) {
 
     let rho_inf = RJ_P_INF / (R_GAS * RJ_T_INF);
     let mu_inf = Viscosity::default().mu(RJ_T_INF);
-    let i_jet = 0.03;
+    let i_jet = 0.05;
     let k_jet = 1.5 * (i_jet * u_jet).powi(2);
-    let w_jet = rho_inf * k_jet / (50.0 * mu_inf);
+    let w_jet = rho_inf * k_jet / (100.0 * mu_inf);
 
     let i_co = 0.002;
     let k_co = 1.5 * (i_co * u_jet).powi(2);
@@ -1477,9 +1477,9 @@ fn measure_rj_pope_diagnostics(app: &App) -> (f64, f64) {
     let [nx, ny, nz] = mesh.dims();
     let ng = mesh.n_ghost();
     let coord = axis_centre_coords(&*mesh);
-    let beta_star = SstConstants::for_variant(SstVariant::SstVm).beta_star;
+    let consts = SstConstants::for_variant(SstVariant::SstVm);
     let mut max_chi = 0.0f64;
-    let mut min_fb = 1.0f64;
+    let mut min_beta2_ratio = 1.0f64;
     for k_i in 0..nz {
         for j_i in 0..ny {
             for i_i in 0..nx {
@@ -1500,18 +1500,19 @@ fn measure_rj_pope_diagnostics(app: &App) -> (f64, f64) {
                         grad[m][axis] = (v_hi[m] - v_lo[m]) / span;
                     }
                 }
-                let chi = pope_vortex_stretching_invariant(&grad, beta_star, w);
+                let chi = pope_vortex_stretching_invariant(&grad, consts.beta_star, w);
                 if chi > max_chi {
                     max_chi = chi;
                 }
-                let fb = pope_beta_factor(chi);
-                if fb < min_fb {
-                    min_fb = fb;
+                let ratio =
+                    pope_beta2_effective(consts.beta2, consts.beta_star, chi) / consts.beta2;
+                if ratio < min_beta2_ratio {
+                    min_beta2_ratio = ratio;
                 }
             }
         }
     }
-    (max_chi, min_fb)
+    (max_chi, min_beta2_ratio)
 }
 
 fn run_round_jet(pope: bool, level: usize, max_secs: f64, out_path: &str) {
