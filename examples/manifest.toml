@@ -138,7 +138,7 @@
 #                           examples/bench_wieting_cylinder/sweep.py --plot`.
 # run.sh records the same eleven absences from the other side. The count is now
 # CHECKED rather than merely asserted here:
-#   grep -c '^run_by_run_sh = false' examples/manifest.toml   # -> 26
+#   grep -c '^run_by_run_sh = false' examples/manifest.toml   # -> 27
 # `tools/registry.py check` (which CI runs) re-counts the flag, requires the
 # number on the line above to match, requires run.sh's copy of the same line to
 # state the same number, and requires every flagged id to be named somewhere in
@@ -1532,3 +1532,15 @@ tier_of_evidence = "exact-invariant (discrete conservation in a triply periodic 
 reference = "Exact discrete conservation of mass, 3-component momentum, and total energy in a triply periodic box (closed-form round-off band in cell count and step count)."
 measured = "FAIL recorded (15 of 108 gated checks fail on mini-1/mini-2 aarch64-apple-darwin, release): mass and all 3 momentum components PASS at 3e-14..2.5e-12 across 1/2/4/8 ranks on 32^3 and 64^3; total energy |dE|/E0 reaches 1.20e-7 vs band 2.45e-11 at 32^3 on 8 ranks (inviscid control 8.4e-14), plus G3 initial_mass band-derivation error. Full write-up in examples/VERIFICATION.md."
 weakness = "Records an open viscous energy-flux non-conservation defect at MPI subdomain boundaries; see examples/VERIFICATION.md for the minimal zero-step reproducer."
+
+[[validation]]
+id = "axisym_subsonic_jet"
+mode = "full"
+example = "bench_axisym_subsonic_jet"
+command = "python3 examples/bench_axisym_subsonic_jet/sweep.py --gate"
+run_by_run_sh = false
+run_by_run_sh_reason = "6-case cylindrical r-z Menter SST-Vm + Pope (1978) NASA TMR Axisymmetric Subsonic Jet (jetsubsonic_val.html) Mac mini sweep (12 PASS, 2 FAIL on quasi-steady K-H breathing per TMR Note 1); re-gate from committed JSONs via sweep.py."
+tier_of_evidence = "reference-code verification (NASA TMR WIND SST-Vm) + experimental validation (Bridges & Wernet 2010/2011 PIV, ARN2 Set Point 3)"
+reference = "NASA TMR jetsubsonic_val.html / jetsubsonic_val_sstv.html (WIND SST-Vm); Bridges & Wernet (2010, AIAA 2010-3751; NASA/TM-2011-216807); Pope (1978, AIAA J. 16(3):279-281)."
+measured = "12/14 PASS, 2 FAIL, 0 WITHHELD on mini-1/mini-2 (aarch64-macos, release): r-z SST-Vm L3 (260x96x1) matches WIND u_c(15D)/U_j to 0.0074, u_c(20D)/U_j to 0.0031, and normalized x/D=15 radial profile to 0.00193 L2; Pope (1978) activates via cylindrical u_r/r hoop strain (chi=1.05) and reduces spreading rate S from 0.1119 to 0.0817 (u_c(20D)=0.4146 vs PIV 0.3831); 2 honest FAILs on instantaneous quasi-steady shear-layer breathing (TMR Note 1)."
+weakness = "Instantaneous snapshots show ~1-9% shear-layer breathing around x/D=6-10 (NASA TMR Note 1) and mild outer-boundary influence on over-spreading baseline jet at x/D=20; domain starts at nozzle exit z=0 without internal ARN2 pipe."

@@ -348,6 +348,7 @@ version = "0.1.0"
 dependencies = [
  "cfd_test_harness",
  "field_core",
+ "field_efvm_axisym",
  "field_efvm_boundary",
  "field_efvm_eos",
  "field_efvm_riemann",

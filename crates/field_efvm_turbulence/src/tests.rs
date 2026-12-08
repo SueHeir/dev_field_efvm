@@ -1135,3 +1135,404 @@ fn sst_update_system_folds_negative_explicit_rhs_point_implicitly() {
     );
     assert!(w_new > 0.5, "omega collapsed toward omega_min: w_new={w_new:.3e}");
 }
+
+#[test]
+fn cylindrical_hoop_strain_rate_and_vorticity_exact() {
+    use field_efvm_state::ConsVar;
+    let _guard = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let rho = 1.2;
+    let p = 101_325.0;
+    let t = p / (rho * gas.r_gas);
+
+    // Analytic axisymmetric velocity field:
+    //   u_z(z, r)     = 3.0 * z + 5.0 * r
+    //   u_r(z, r)     = 2.0 * r
+    //   u_theta(z, r) = 4.0 * r + 1.5 * r^2
+    // Exact cylindrical velocity-gradient entries:
+    //   du_z/dz = 3, du_z/dr = 5, du_r/dz = 0, du_r/dr = 2, u_r/r = 2,
+    //   du_t/dz = 0, du_t/dr = 4 + 3r, u_t/r = 4 + 1.5r
+    //   => S_zz = 3, S_rr = 2, S_tt = 2, S_zr = 2.5, S_rt = 0.75 * r
+    //   => W_zr = 2.5, W_rt = -(4 + 2.25 * r)
+    let eval_field = |axes: AxisymAxes| -> (f64, f64, f64) {
+        let cfg = UniformMeshConfig {
+            nx: 6,
+            ny: 6,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0, 0.0, 0.0],
+            bounds_hi: [0.6, 0.6, 0.1],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let mesh = UniformMesh::from_config(&cfg);
+        let n_tot = mesh.n_cells_total();
+        let mut u = vec![ConsVar::ZERO; n_tot];
+        for (c, uc) in u.iter_mut().enumerate() {
+            let pos = mesh.cell_centroid(c);
+            let z = pos[axes.axial_axis];
+            let r = pos[axes.radial_axis];
+            let uz = 3.0 * z + 5.0 * r;
+            let ur = 2.0 * r;
+            let ut = 4.0 * r + 1.5 * r * r;
+            let mut vel = [0.0; 3];
+            vel[axes.axial_axis] = uz;
+            vel[axes.radial_axis] = ur;
+            vel[axes.azimuthal_axis()] = ut;
+            *uc = gas.prim_to_cons(&PrimVar::new(rho, vel[0], vel[1], vel[2], p, t));
+        }
+
+        let mut ws = SstWorkspace::default();
+        ws.populate_coords(&mesh, Some(axes));
+
+        // Sample interior cell at (iz = 2, ir = 2) -> z = 0.25, r = 0.25.
+        let mut raw = [1usize; 3];
+        raw[axes.axial_axis] = 3;
+        raw[axes.radial_axis] = 3;
+        let grad = cell_grad_u_axisym(&mesh, &u, &ws.coord, raw, axes);
+        let r_c = ws.coord[axes.radial_axis][3];
+
+        // Check hoop-strain entry directly.
+        assert!(
+            (grad[axes.azimuthal_axis()][axes.azimuthal_axis()] - 2.0).abs() < 1e-13,
+            "hoop strain u_r/r mismatch: got {}",
+            grad[axes.azimuthal_axis()][axes.azimuthal_axis()]
+        );
+        assert!(
+            (grad[axes.radial_axis][axes.azimuthal_axis()] + (4.0 + 1.5 * r_c)).abs() < 1e-13,
+            "swirl metric -u_theta/r mismatch"
+        );
+
+        let (s_mag, w_mag) = strain_and_vorticity(&grad);
+        let s_exact = (2.0 * (9.0 + 4.0 + 4.0 + 2.0 * 6.25 + 2.0 * (0.75 * r_c).powi(2))).sqrt();
+        let w_exact = (2.0 * (2.0 * 6.25 + 2.0 * (4.0 + 2.25 * r_c).powi(2))).sqrt();
+        assert!(
+            (s_mag - s_exact).abs() / s_exact < 1e-12,
+            "cylindrical S mismatch ({axes:?}): got {s_mag} vs {s_exact}"
+        );
+        assert!(
+            (w_mag - w_exact).abs() / w_exact < 1e-12,
+            "cylindrical Omega mismatch ({axes:?}): got {w_mag} vs {w_exact}"
+        );
+        let chi = pope_vortex_stretching_invariant(&grad, 0.09, 50.0);
+        (s_mag, w_mag, chi)
+    };
+
+    let (s_zr, w_zr, chi_zr) = eval_field(AxisymAxes::ZR_XY);
+    let (s_rz, w_rz, chi_rz) = eval_field(AxisymAxes::RZ_XY);
+    assert!((s_zr - s_rz).abs() < 1e-13, "ZR_XY vs RZ_XY strain mismatch");
+    assert!((w_zr - w_rz).abs() < 1e-13, "ZR_XY vs RZ_XY vorticity mismatch");
+    assert!((chi_zr - chi_rz).abs() < 1e-13, "ZR_XY vs RZ_XY Pope chi mismatch");
+
+    // Solid-body rotation (u_theta = Omega_0 * r, u_r = u_z = 0) must have S == 0, Omega == 2 |Omega_0|.
+    let cfg = UniformMeshConfig {
+        nx: 4,
+        ny: 4,
+        nz: 1,
+        ng: 1,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.4, 0.4, 0.1],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    };
+    let mesh = UniformMesh::from_config(&cfg);
+    let mut u_rot = vec![ConsVar::ZERO; mesh.n_cells_total()];
+    let omega_0 = 7.5;
+    for (c, uc) in u_rot.iter_mut().enumerate() {
+        let r = mesh.cell_centroid(c)[1];
+        *uc = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, omega_0 * r, p, t));
+    }
+    let mut ws = SstWorkspace::default();
+    ws.populate_coords(&mesh, Some(AxisymAxes::ZR_XY));
+    let grad_rot = cell_grad_u_axisym(&mesh, &u_rot, &ws.coord, [2, 1, 1], AxisymAxes::ZR_XY);
+    let (s_rot, w_rot) = strain_and_vorticity(&grad_rot);
+    assert!(s_rot < 1e-13, "solid-body rotation must have S == 0, got {s_rot}");
+    assert!(
+        (w_rot - 2.0 * omega_0).abs() < 1e-12,
+        "solid-body rotation must have Omega == 2*Omega_0, got {w_rot}"
+    );
+}
+
+#[test]
+fn cylindrical_pope_vortex_stretching_activates_in_rz_round_jet() {
+    let _guard = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let visc = Viscosity::Constant(1.8e-5);
+    let flux = field_efvm_riemann::Hllc;
+    let bcs = SstBoundaryRegistry::default();
+    let axes = AxisymAxes::ZR_XY;
+
+    // 2-D r-z mesh (nz == 1): axial z in [0, 1], radial r in [0, 0.6].
+    let mesh = UniformMesh::from_config(&UniformMeshConfig {
+        nx: 6,
+        ny: 8,
+        nz: 1,
+        ng: 1,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.6, 0.8, 0.1],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    });
+    let n_tot = mesh.n_cells_total();
+    let rho0 = 1.2;
+    let p0 = 101_325.0;
+    let t0 = p0 / (rho0 * gas.r_gas);
+
+    let mut cfd = CfdState::default();
+    cfd.resize(n_tot);
+    for c in 0..n_tot {
+        let [z, r, _] = mesh.cell_centroid(c);
+        // Spreading round jet in r-z: u_z = 60 * exp(-r^2 / R^2), u_r = 6 * r.
+        let uz = 60.0 * (-(r * r) / (0.25 * 0.25)).exp() * (1.0 - 0.05 * z);
+        let ur = 6.0 * r;
+        cfd.u[c] = gas.prim_to_cons(&PrimVar::new(rho0, uz, ur, 0.0, p0, t0));
+    }
+
+    let mut ws = SstWorkspace::default();
+    ws.populate_coords(&mesh, Some(axes));
+    // Verify analytical Pope chi at an interior shear-layer cell (iz=3, ir=2).
+    let raw = [4, 3, 1];
+    let g_axisym = cell_grad_u_axisym(&mesh, &cfd.u, &ws.coord, raw, axes);
+    let beta_star = 0.09;
+    let omega_val = 200.0;
+    let chi_axisym = pope_vortex_stretching_invariant(&g_axisym, beta_star, omega_val);
+    let w_zr = 0.5 * (g_axisym[0][1] - g_axisym[1][0]);
+    let ur_over_r = g_axisym[2][2];
+    let chi_exact = (w_zr * w_zr * ur_over_r) / (beta_star * omega_val).powi(3);
+    assert!(chi_axisym > 1e-3, "expected positive chi in r-z spreading jet, got {chi_axisym}");
+    assert!(
+        (chi_axisym - chi_exact).abs() / chi_exact < 1e-12,
+        "chi mismatch: got {chi_axisym} vs exact {chi_exact}"
+    );
+
+    // Without hoop strain (grad[2][2] == 0), chi must be identically zero.
+    let mut g_planar = g_axisym;
+    g_planar[2][2] = 0.0;
+    let chi_planar = pope_vortex_stretching_invariant(&g_planar, beta_star, omega_val);
+    assert!(chi_planar.abs() < 1e-15, "planar 2D chi must be 0, got {chi_planar}");
+
+    // Verify assemble_sst_rhs_with_workspace reduces d_rate_w when pope_round_jet == true.
+    let run_rz = |pope: bool| -> (Vec<f64>, Vec<f64>) {
+        let mut sst = SstState::default();
+        sst.resize(n_tot);
+        let mut eddy = EddyViscosity::default();
+        eddy.resize(n_tot);
+        let wdist = WallDistance { d: vec![f64::INFINITY; n_tot] };
+        for c in 0..n_tot {
+            sst.q[c] = SstVar::new(rho0 * 2.0, rho0 * omega_val);
+            eddy.mu_t[c] = rho0 * 2.0 / omega_val;
+            eddy.k[c] = 2.0;
+        }
+        let cfg = SstConfig { pope_round_jet: pope, axisym: Some(axes), ..SstConfig::default() };
+        let mut ws_local = SstWorkspace::default();
+        assemble_sst_rhs_with_workspace(
+            &mesh,
+            &cfd,
+            &mut sst,
+            &eddy,
+            None,
+            &gas,
+            &gas,
+            &visc,
+            &flux,
+            &cfg,
+            &bcs,
+            &wdist,
+            Some(axes),
+            &mut ws_local,
+        );
+        (sst.d_rate_k, sst.d_rate_w)
+    };
+    let (dk_off, dw_off) = run_rz(false);
+    let (dk_on, dw_on) = run_rz(true);
+    let mut reduced = 0usize;
+    for j in 0..8 {
+        for i in 0..6 {
+            let c = mesh.idx(i, j, 0);
+            assert_eq!(dk_on[c].to_bits(), dk_off[c].to_bits());
+            assert!(dw_on[c] <= dw_off[c] + 1e-14);
+            if dw_on[c] < dw_off[c] * 0.99 {
+                reduced += 1;
+            }
+        }
+    }
+    assert!(reduced > 0, "Pope correction must reduce d_rate_w in r-z jet shear cells");
+}
+
+#[test]
+fn axisym_sst_workspace_allocation_free_and_runs_on_axisymmetric_mesh() {
+    use field_efvm_axisym::{
+        AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh,
+        AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
+    };
+    use field_efvm_boundary::{
+        BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, SubsonicInflow,
+    };
+    use field_efvm_solver::{AxisymViscousPlugin, SolverConfig};
+
+    let _guard = cfd_test_harness::serialize_mpi();
+    let gas = IdealGas::air();
+    let rho = 1.2;
+    let p = 101_325.0;
+    let t = p / (rho * gas.r_gas);
+    let u_jet = 100.0;
+    let u_amb = 5.0;
+
+    let mesh_cfg = UniformMeshConfig {
+        nx: 12,
+        ny: 8,
+        nz: 1,
+        ng: 2,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.6, 0.4, 0.1],
+        x_edges: None,
+        y_edges: Some(vec![0.0, 0.025, 0.05, 0.08, 0.12, 0.17, 0.23, 0.31, 0.40]),
+        z_edges: None,
+    };
+
+    // First verify SstWorkspace reuse is strictly allocation-free on AxisymmetricMesh.
+    {
+        let amesh = AxisymmetricMesh::new(&mesh_cfg, 0.0);
+        let n_tot = amesh.n_cells_total();
+        let mut cfd = CfdState::default();
+        cfd.resize(n_tot);
+        let mut sst = SstState::default();
+        sst.resize(n_tot);
+        let mut eddy = EddyViscosity::default();
+        eddy.resize(n_tot);
+        let wdist = WallDistance { d: vec![f64::INFINITY; n_tot] };
+        for c in 0..n_tot {
+            let [_, r, _] = amesh.cell_centroid(c);
+            let uz = u_amb + (u_jet - u_amb) * (-(r / 0.1).powi(2)).exp();
+            cfd.u[c] = gas.prim_to_cons(&PrimVar::new(rho, uz, 0.0, 0.0, p, t));
+            sst.q[c] = SstVar::new(rho * 1.0, rho * 200.0);
+            eddy.mu_t[c] = rho * 1.0 / 200.0;
+            eddy.k[c] = 1.0;
+        }
+        let cfg = SstConfig { pope_round_jet: true, ..SstConfig::default() };
+        let bcs = SstBoundaryRegistry::default();
+        let visc = Viscosity::Sutherland;
+        let flux = field_efvm_riemann::Hllc;
+        let mut ws = SstWorkspace::default();
+        assemble_sst_rhs_with_workspace(
+            &amesh,
+            &cfd,
+            &mut sst,
+            &eddy,
+            None,
+            &gas,
+            &gas,
+            &visc,
+            &flux,
+            &cfg,
+            &bcs,
+            &wdist,
+            Some(AxisymAxes::ZR_XY),
+            &mut ws,
+        );
+        let ptrs_before = (ws.k.as_ptr(), ws.omega.as_ptr(), ws.mu_t.as_ptr(), ws.face_r.as_ptr());
+        let caps_before = (ws.k.capacity(), ws.face_r.capacity());
+        sst.rhs.fill(SstVar::ZERO);
+        assemble_sst_rhs_with_workspace(
+            &amesh,
+            &cfd,
+            &mut sst,
+            &eddy,
+            None,
+            &gas,
+            &gas,
+            &visc,
+            &flux,
+            &cfg,
+            &bcs,
+            &wdist,
+            Some(AxisymAxes::ZR_XY),
+            &mut ws,
+        );
+        assert_eq!(
+            (ws.k.as_ptr(), ws.omega.as_ptr(), ws.mu_t.as_ptr(), ws.face_r.as_ptr()),
+            ptrs_before,
+            "SstWorkspace reallocated on second call"
+        );
+        assert_eq!((ws.k.capacity(), ws.face_r.capacity()), caps_before);
+    }
+
+    // Next run a full coupled AxisymmetricMesh + AxisymViscousPlugin + SstPlugin (Pope ON) App.
+    let bcs = BoundaryRegistry::default()
+        .with(
+            field_core::BoundarySide::XLo,
+            SubsonicInflow { rho, u: u_amb, v: 0.0, w: 0.0, t },
+        )
+        .with(field_core::BoundarySide::XHi, PressureOutlet { p })
+        .with(field_core::BoundarySide::YLo, AxisSymmetry)
+        .with(field_core::BoundarySide::YHi, PressureOutlet { p })
+        .with_axis(2, SlipWall);
+
+    let sst_bcs = SstBoundaryRegistry::default()
+        .with(field_core::BoundarySide::XLo, SstBc::Freestream { k: 0.5, omega: 100.0 })
+        .with(field_core::BoundarySide::XHi, SstBc::Outflow)
+        .with(field_core::BoundarySide::YLo, SstBc::Symmetry)
+        .with(field_core::BoundarySide::YHi, SstBc::Freestream { k: 0.01, omega: 50.0 })
+        .with_axis(2, SstBc::Symmetry);
+
+    let mut app = App::new();
+    app.add_plugins(field_core::CommPlugin)
+        .add_plugins(field_core::FieldRegistryPlugin)
+        .add_plugins(AxisymmetricMeshPlugin::rz(mesh_cfg))
+        .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(move |pos| {
+            let r = pos[1].abs();
+            let uz = u_amb + (u_jet - u_amb) * (-(r / 0.1).powi(2)).exp();
+            gas.prim_to_cons(&PrimVar::new(rho, uz, 0.0, 0.0, p, t))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(bcs))
+        .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc())
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(SolverConfig {
+            cfl: 0.4,
+            viscous: false,
+            fixed_dt: None,
+        }))
+        .add_plugins(AxisymViscousPlugin::<AxisymmetricMesh>::new(AxisymAxes::ZR_XY))
+        .add_plugins(
+            SstPlugin::<AxisymmetricMesh>::new(
+                SstConfig { pope_round_jet: true, ..SstConfig::default() },
+                0.5,
+                100.0,
+                sst_bcs,
+            )
+            .with_wall_distance(WallDistanceSpec::None),
+        );
+    app.add_resource(Viscosity::Sutherland);
+    app.prepare();
+
+    for _ in 0..(10 * 3) {
+        app.run();
+    }
+
+    let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let cfd = reg.expect::<CfdState>("CfdState");
+    let sst = reg.expect::<SstState>("SstState");
+    let eddy = reg.expect::<EddyViscosity>("EddyViscosity");
+    let mut max_mut = 0.0f64;
+    for j in 0..8 {
+        for i in 0..12 {
+            let c = mesh.idx(i, j, 0);
+            let pr = gas.cons_to_prim(&cfd.u[c]);
+            assert!(pr.rho.is_finite() && pr.rho > 0.0, "bad rho at ({i},{j})");
+            assert!(pr.p.is_finite() && pr.p > 0.0, "bad p at ({i},{j})");
+            assert!(sst.q[c].rho_k.is_finite() && sst.q[c].rho_k > 0.0, "bad k at ({i},{j})");
+            assert!(
+                sst.q[c].rho_omega.is_finite() && sst.q[c].rho_omega > 0.0,
+                "bad omega at ({i},{j})"
+            );
+            assert!(eddy.mu_t[c].is_finite() && eddy.mu_t[c] >= 0.0, "bad mu_t at ({i},{j})");
+            max_mut = max_mut.max(eddy.mu_t[c]);
+        }
+    }
+    assert!(max_mut > 0.0, "expected positive eddy viscosity in axisymmetric jet");
+}

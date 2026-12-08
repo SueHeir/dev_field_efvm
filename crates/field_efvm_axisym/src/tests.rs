@@ -380,3 +380,61 @@ fn rotated_flux_of_a_uniform_state_is_the_exact_physical_flux() {
         assert!((x - y).abs() <= 1e-9 * s, "{name}: {x} vs {y}");
     }
 }
+
+/// Radially stretched (y_edges) unsheared AxisymmetricMesh must preserve a
+/// uniform axial free-stream to round-off, including on the r = 0 axis row.
+#[test]
+fn stretched_radial_y_edges_preserves_freestream_to_roundoff() {
+    use field_efvm_riemann::RiemannFlux;
+    use field_efvm_state::CfdState;
+
+    let cfg = UniformMeshConfig {
+        nx: 6,
+        ny: 6,
+        nz: 1,
+        ng: 1,
+        bounds_lo: [0.0, 0.0, 0.0],
+        bounds_hi: [0.6, 1.0, 0.1],
+        x_edges: None,
+        y_edges: Some(vec![0.0, 0.05, 0.12, 0.25, 0.45, 0.70, 1.0]),
+        z_edges: None,
+    };
+    let mesh = AxisymmetricMesh::new(&cfg, 0.0);
+    let eos = IdealGas::air();
+    let u0 = eos.prim_to_cons(&PrimVar::new(1.2, 180.0, 0.0, 0.0, 101_325.0, 294.2));
+    let n = mesh.n_cells_total();
+
+    let mut state = CfdState { u: vec![u0; n], rhs: vec![ConsVar::ZERO; n], u0: vec![u0; n] };
+    // Inviscid face sum + hoop-pressure source must cancel to round-off in every cell.
+    let flux = crate::RotatedFlux(field_efvm_riemann::Hllc);
+    mesh.for_each_face(&mut |f| {
+        let an = f.area_normal;
+        let area = (an[0] * an[0] + an[1] * an[1] + an[2] * an[2]).sqrt();
+        if area == 0.0 {
+            return;
+        }
+        let nhat = [an[0] / area, an[1] / area, an[2] / area];
+        let fl = flux.flux_normal(&state.u[f.owner], &state.u[f.other], &eos, nhat);
+        let vo = mesh.cell_volume(f.owner);
+        state.rhs[f.owner] -= fl * (area / vo);
+        if f.patch.is_none() && mesh.is_local_cell(f.other) {
+            let vn = mesh.cell_volume(f.other);
+            state.rhs[f.other] += fl * (area / vn);
+        }
+    });
+    for c in 0..n {
+        if mesh.is_local_cell(c) {
+            state.rhs[c].rho_v += eos.pressure(&state.u[c]) / mesh.cell_radius(c);
+        }
+    }
+    for j in 0..6 {
+        for i in 0..6 {
+            let c = mesh.idx(i, j, 0);
+            let r = state.rhs[c];
+            assert!(r.rho.abs() < 1e-10, "({i},{j}) rho drift={}", r.rho);
+            assert!(r.rho_u.abs() < 1e-8, "({i},{j}) rho_u drift={}", r.rho_u);
+            assert!(r.rho_v.abs() < 1e-8, "({i},{j}) rho_v drift={}", r.rho_v);
+            assert!(r.rho_e.abs() < 1e-5, "({i},{j}) rho_e drift={}", r.rho_e);
+        }
+    }
+}

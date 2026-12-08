@@ -61,7 +61,9 @@ use std::borrow::Borrow;
 use std::marker::PhantomData;
 
 use field_efvm_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
-use field_efvm_state::{CfdState, ConsVar, SolidMask, SolidWallThermal};
+use field_efvm_state::{
+    CfdState, ConsVar, EddyViscosity, SolidMask, SolidWallThermal, TurbulentTransport,
+};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
@@ -123,6 +125,9 @@ pub struct AxisymCellSample {
     pub temp: f64,
     pub mu: f64,
     pub kappa: f64,
+    /// Isotropic turbulent kinetic energy density `rho * k` (zero unless
+    /// `TurbulentTransport::normal_stress` is enabled).
+    pub rho_k: f64,
     pub du_r_dr: f64,
     pub du_r_dz: f64,
     pub du_z_dr: f64,
@@ -188,6 +193,10 @@ pub struct AxisymViscousWorkspace {
     pub temp: Vec<f64>,
     pub mu: Vec<f64>,
     pub kappa: Vec<f64>,
+    /// Per-cell `rho * k` when `normal_stress` is enabled (len = n_cells_total).
+    pub rho_k: Vec<f64>,
+    /// Whether isotropic turbulent normal stress `-(2/3) rho k delta_ij` is active.
+    pub normal_stress: bool,
     // Per-cell centred velocity gradients in (r, z) (len = n_cells_total)
     pub du_r_dr: Vec<f64>,
     pub du_r_dz: Vec<f64>,
@@ -226,6 +235,7 @@ impl AxisymViscousWorkspace {
         resize_zero_f64(&mut self.temp, n_cells);
         resize_zero_f64(&mut self.mu, n_cells);
         resize_zero_f64(&mut self.kappa, n_cells);
+        resize_zero_f64(&mut self.rho_k, n_cells);
         resize_zero_f64(&mut self.du_r_dr, n_cells);
         resize_zero_f64(&mut self.du_r_dz, n_cells);
         resize_zero_f64(&mut self.du_z_dr, n_cells);
@@ -251,6 +261,7 @@ impl AxisymViscousWorkspace {
             temp: self.temp[c],
             mu: self.mu[c],
             kappa: self.kappa[c],
+            rho_k: self.rho_k[c],
             du_r_dr: self.du_r_dr[c],
             du_r_dz: self.du_r_dz[c],
             du_z_dr: self.du_z_dr[c],
@@ -325,6 +336,7 @@ pub fn axisym_neighbour_thermal(
             temp: asker.temp,
             mu: asker.mu,
             kappa: asker.kappa,
+            rho_k: 0.0,
             du_r_dr: 0.0,
             du_r_dz: 0.0,
             du_z_dr: 0.0,
@@ -340,6 +352,7 @@ pub fn axisym_neighbour_thermal(
             temp: asker.temp,
             mu: asker.mu,
             kappa: asker.kappa,
+            rho_k: 0.0,
             du_r_dr: 0.0,
             du_r_dz: 0.0,
             du_z_dr: 0.0,
@@ -355,6 +368,7 @@ pub fn axisym_neighbour_thermal(
             temp: 2.0 * *t_wall - asker.temp,
             mu: neighbour.mu,
             kappa: neighbour.kappa,
+            rho_k: 0.0,
             du_r_dr: 0.0,
             du_r_dz: 0.0,
             du_z_dr: 0.0,
@@ -371,6 +385,7 @@ pub fn axisym_neighbour_thermal(
                 temp: neighbour.temp,
                 mu: neighbour.mu,
                 kappa: neighbour.kappa,
+                rho_k: 0.0,
                 du_r_dr: 0.0,
                 du_r_dz: 0.0,
                 du_z_dr: 0.0,
@@ -405,6 +420,7 @@ pub fn axisym_neighbour_thermal_at(
             temp: asker.temp,
             mu: asker.mu,
             kappa: asker.kappa,
+            rho_k: 0.0,
             du_r_dr: 0.0,
             du_r_dz: 0.0,
             du_z_dr: 0.0,
@@ -420,6 +436,7 @@ pub fn axisym_neighbour_thermal_at(
             temp: asker.temp,
             mu: asker.mu,
             kappa: asker.kappa,
+            rho_k: 0.0,
             du_r_dr: 0.0,
             du_r_dz: 0.0,
             du_z_dr: 0.0,
@@ -437,6 +454,7 @@ pub fn axisym_neighbour_thermal_at(
                 temp: 2.0 * t_wall - asker.temp,
                 mu: neighbour.mu,
                 kappa: neighbour.kappa,
+                rho_k: 0.0,
                 du_r_dr: 0.0,
                 du_r_dz: 0.0,
                 du_z_dr: 0.0,
@@ -453,6 +471,7 @@ pub fn axisym_neighbour_thermal_at(
             temp: neighbour.temp,
             mu: neighbour.mu,
             kappa: neighbour.kappa,
+            rho_k: 0.0,
             du_r_dr: 0.0,
             du_r_dz: 0.0,
             du_z_dr: 0.0,
@@ -603,11 +622,101 @@ pub fn populate_axisym_workspace<M: StructuredMesh>(
     let n_cells = u.len();
     let n_r_int = dims[r_axis];
     let n_z_int = dims[z_axis];
-    let n_t_int = dims[t_axis];
     ws.ensure_size(n_cells, total[r_axis], total[z_axis], n_r_int, n_z_int);
     ws.transport_params = Some((gas.gamma, gas.r_gas, *visc, pr));
+    ws.normal_stress = false;
 
-    // Per-axis cell-centre coordinates along one representative interior line.
+    let _ = ng;
+    populate_axisym_coords(mesh, axes, ws);
+
+    // Pass 1: per-cell primitives and transport coefficients into SoA columns.
+    for (c, uc) in u.iter().enumerate() {
+        let p = gas.cons_to_prim(uc);
+        let vel = [p.u, p.v, p.w];
+        let mu = visc.mu(p.t);
+        ws.u_r[c] = vel[r_axis];
+        ws.u_z[c] = vel[z_axis];
+        ws.u_theta[c] = vel[t_axis];
+        ws.temp[c] = p.t;
+        ws.mu[c] = mu;
+        ws.kappa[c] = thermal_conductivity_pr(mu, gas.gamma, gas.r_gas, pr);
+        ws.rho_k[c] = 0.0;
+        ws.has_grad[c] = 0;
+    }
+
+    populate_axisym_gradients(mesh, mask, axes, ws);
+}
+
+/// Turbulent counterpart of [`populate_axisym_workspace`]: populates the SoA
+/// workspace with effective turbulent viscosity `μ_eff = μ + μ_t`, effective
+/// thermal conductivity `k_eff = c_p (μ/Pr + μ_t/Pr_t)`, and (when
+/// `turb.normal_stress` is `true`) isotropic turbulent kinetic energy density
+/// `ρ k`.
+///
+/// Strictly allocation-free once `ws` has been sized for `mesh`.
+#[allow(clippy::too_many_arguments)]
+pub fn populate_axisym_workspace_turb<M: StructuredMesh>(
+    mesh: &M,
+    u: &[ConsVar],
+    mask: Option<&SolidMask>,
+    eddy: &EddyViscosity,
+    gas: &IdealGas,
+    visc: &Viscosity,
+    pr: Prandtl,
+    turb: TurbulentTransport,
+    axes: AxisymAxes,
+    ws: &mut AxisymViscousWorkspace,
+) {
+    let dims = mesh.dims();
+    let total = mesh.total_dims();
+    let ng = mesh.n_ghost();
+    let r_axis = axes.radial_axis;
+    let z_axis = axes.axial_axis;
+    let t_axis = axes.azimuthal_axis();
+
+    let n_cells = u.len();
+    let n_r_int = dims[r_axis];
+    let n_z_int = dims[z_axis];
+    ws.ensure_size(n_cells, total[r_axis], total[z_axis], n_r_int, n_z_int);
+    ws.transport_params = Some((gas.gamma, gas.r_gas, *visc, pr));
+    ws.normal_stress = turb.normal_stress;
+
+    populate_axisym_coords(mesh, axes, ws);
+
+    let pr_t_wrap = Prandtl(turb.pr_t.0);
+    for (c, uc) in u.iter().enumerate() {
+        let p = gas.cons_to_prim(uc);
+        let vel = [p.u, p.v, p.w];
+        let mu_lam = visc.mu(p.t);
+        let mu_t = eddy.mu_t[c];
+        ws.u_r[c] = vel[r_axis];
+        ws.u_z[c] = vel[z_axis];
+        ws.u_theta[c] = vel[t_axis];
+        ws.temp[c] = p.t;
+        ws.mu[c] = mu_lam + mu_t;
+        ws.kappa[c] = thermal_conductivity_pr(mu_lam, gas.gamma, gas.r_gas, pr)
+            + thermal_conductivity_pr(mu_t, gas.gamma, gas.r_gas, pr_t_wrap);
+        ws.rho_k[c] = if turb.normal_stress { uc.rho * eddy.k[c] } else { 0.0 };
+        ws.has_grad[c] = 0;
+    }
+
+    let _ = ng;
+    populate_axisym_gradients(mesh, mask, axes, ws);
+}
+
+fn populate_axisym_coords<M: StructuredMesh>(
+    mesh: &M,
+    axes: AxisymAxes,
+    ws: &mut AxisymViscousWorkspace,
+) {
+    let dims = mesh.dims();
+    let total = mesh.total_dims();
+    let ng = mesh.n_ghost();
+    let r_axis = axes.radial_axis;
+    let z_axis = axes.axial_axis;
+    let n_r_int = dims[r_axis];
+    let n_z_int = dims[z_axis];
+
     for (rr, slot) in ws.coord_r.iter_mut().enumerate().take(total[r_axis]) {
         let mut raw = [ng, ng, ng];
         raw[r_axis] = rr;
@@ -619,7 +728,6 @@ pub fn populate_axisym_workspace<M: StructuredMesh>(
         *slot = mesh.cell_centroid(mesh.idx_raw(raw[0], raw[1], raw[2]))[z_axis];
     }
 
-    // Exact shared face coordinates from interior cell spacings.
     let dr0 = mesh.spacing(r_axis, 0);
     let mut r_edge = ws.coord_r[ng] - 0.5 * dr0;
     if r_edge.abs() <= 1e-14 * dr0 {
@@ -639,20 +747,22 @@ pub fn populate_axisym_workspace<M: StructuredMesh>(
     for iz in 0..n_z_int {
         ws.face_z[iz + 1] = ws.face_z[iz] + mesh.spacing(z_axis, iz);
     }
+}
 
-    // Pass 1: per-cell primitives and transport coefficients into SoA columns.
-    for (c, uc) in u.iter().enumerate() {
-        let p = gas.cons_to_prim(uc);
-        let vel = [p.u, p.v, p.w];
-        let mu = visc.mu(p.t);
-        ws.u_r[c] = vel[r_axis];
-        ws.u_z[c] = vel[z_axis];
-        ws.u_theta[c] = vel[t_axis];
-        ws.temp[c] = p.t;
-        ws.mu[c] = mu;
-        ws.kappa[c] = thermal_conductivity_pr(mu, gas.gamma, gas.r_gas, pr);
-        ws.has_grad[c] = 0;
-    }
+fn populate_axisym_gradients<M: StructuredMesh>(
+    mesh: &M,
+    mask: Option<&SolidMask>,
+    axes: AxisymAxes,
+    ws: &mut AxisymViscousWorkspace,
+) {
+    let dims = mesh.dims();
+    let ng = mesh.n_ghost();
+    let r_axis = axes.radial_axis;
+    let z_axis = axes.axial_axis;
+    let t_axis = axes.azimuthal_axis();
+    let n_r_int = dims[r_axis];
+    let n_z_int = dims[z_axis];
+    let n_t_int = dims[t_axis];
 
     // Pass 2: centred velocity gradients in (r, z) for owned fluid cells only.
     let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
@@ -812,12 +922,12 @@ pub fn axisym_cell_contribution<M: StructuredMesh>(
     let h_r_hi = ws.coord_r[rr + 1] - ws.coord_r[rr];
     let w_r_hi_hi = (r_hi_f - ws.coord_r[rr]) / h_r_hi;
 
-    let fr_lo = if r_lo_f > 0.0 {
+    let mut fr_lo = if r_lo_f > 0.0 {
         axisym_radial_face_flux(&s_r_lo, &sc, h_r_lo, w_r_lo_hi, r_lo_f)
     } else {
         AxisymFaceFlux::default()
     };
-    let fr_hi = axisym_radial_face_flux(&sc, &s_r_hi, h_r_hi, w_r_hi_hi, r_hi_f);
+    let mut fr_hi = axisym_radial_face_flux(&sc, &s_r_hi, h_r_hi, w_r_hi_hi, r_hi_f);
 
     // Axial neighbours & face fluxes at z_lo_f and z_hi_f.
     let mut z_lo_raw = raw;
@@ -839,14 +949,48 @@ pub fn axisym_cell_contribution<M: StructuredMesh>(
     let h_z_hi = ws.coord_z[rz + 1] - ws.coord_z[rz];
     let w_z_hi_hi = (z_hi_f - ws.coord_z[rz]) / h_z_hi;
 
-    let fz_lo = axisym_axial_face_flux(&s_z_lo, &sc, h_z_lo, w_z_lo_hi, r_m);
-    let fz_hi = axisym_axial_face_flux(&sc, &s_z_hi, h_z_hi, w_z_hi_hi, r_m);
+    let mut fz_lo = axisym_axial_face_flux(&s_z_lo, &sc, h_z_lo, w_z_lo_hi, r_m);
+    let mut fz_hi = axisym_axial_face_flux(&sc, &s_z_hi, h_z_hi, w_z_hi_hi, r_m);
 
     // Conservative finite-volume flux divergence + cell-centred hoop sources.
     let inv_rm_dr = 1.0 / (r_m * dr);
     let inv_dz = 1.0 / dz;
 
-    let (hoop_r, hoop_theta) = axisym_hoop_source(&sc, r_m);
+    let (mut hoop_r, hoop_theta) = axisym_hoop_source(&sc, r_m);
+
+    // Optional isotropic turbulent normal stress -(2/3) rho k delta_ij.
+    if ws.normal_stress {
+        if r_lo_f > 0.0 {
+            let rk_f = (1.0 - w_r_lo_hi) * s_r_lo.rho_k + w_r_lo_hi * sc.rho_k;
+            let tnn = -(2.0 / 3.0) * rk_f;
+            let ur_f = (1.0 - w_r_lo_hi) * s_r_lo.u_r + w_r_lo_hi * sc.u_r;
+            fr_lo.tau_r += tnn;
+            fr_lo.energy += tnn * ur_f;
+        }
+        {
+            let rk_f = (1.0 - w_r_hi_hi) * sc.rho_k + w_r_hi_hi * s_r_hi.rho_k;
+            let tnn = -(2.0 / 3.0) * rk_f;
+            let ur_f = (1.0 - w_r_hi_hi) * sc.u_r + w_r_hi_hi * s_r_hi.u_r;
+            fr_hi.tau_r += tnn;
+            fr_hi.energy += tnn * ur_f;
+        }
+        {
+            let rk_f = (1.0 - w_z_lo_hi) * s_z_lo.rho_k + w_z_lo_hi * sc.rho_k;
+            let tnn = -(2.0 / 3.0) * rk_f;
+            let uz_f = (1.0 - w_z_lo_hi) * s_z_lo.u_z + w_z_lo_hi * sc.u_z;
+            fz_lo.tau_z += tnn;
+            fz_lo.energy += tnn * uz_f;
+        }
+        {
+            let rk_f = (1.0 - w_z_hi_hi) * sc.rho_k + w_z_hi_hi * s_z_hi.rho_k;
+            let tnn = -(2.0 / 3.0) * rk_f;
+            let uz_f = (1.0 - w_z_hi_hi) * sc.u_z + w_z_hi_hi * s_z_hi.u_z;
+            fz_hi.tau_z += tnn;
+            fz_hi.energy += tnn * uz_f;
+        }
+        // Hoop-stress counterpart of -(2/3) rho k in tau_theta_theta: -tau_theta_theta / r_m.
+        hoop_r += (2.0 / 3.0) * sc.rho_k / r_m;
+    }
 
     let div_tau_r = (r_hi_f * fr_hi.tau_r - r_lo_f * fr_lo.tau_r) * inv_rm_dr
         + (fz_hi.tau_r - fz_lo.tau_r) * inv_dz
@@ -902,6 +1046,42 @@ pub fn assemble_axisym_viscous_with_workspace<M: StructuredMesh>(
     let solid_thermal = solid_thermal.borrow();
     populate_axisym_workspace(mesh, &state.u, mask, gas, visc, pr, axes, ws);
 
+    accumulate_axisym_viscous_from_workspace(mesh, state, mask, axes, solid_thermal, ws);
+}
+
+/// Turbulent counterpart of [`assemble_axisym_viscous_with_workspace`]:
+/// accumulates effective turbulent (`μ + μ_t`, `k + c_p μ_t / Pr_t`) axisymmetric
+/// viscous + conductive RHS terms into `state.rhs` using a caller-owned reusable
+/// SoA [`AxisymViscousWorkspace`].
+///
+/// Strictly allocation-free after the first call sizes `ws`.
+#[allow(clippy::too_many_arguments)]
+pub fn assemble_axisym_viscous_with_workspace_turb<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    eddy: &EddyViscosity,
+    gas: &IdealGas,
+    visc: &Viscosity,
+    pr: Prandtl,
+    turb: TurbulentTransport,
+    axes: AxisymAxes,
+    solid_thermal: impl Borrow<SolidWallThermal>,
+    ws: &mut AxisymViscousWorkspace,
+) {
+    let solid_thermal = solid_thermal.borrow();
+    populate_axisym_workspace_turb(mesh, &state.u, mask, eddy, gas, visc, pr, turb, axes, ws);
+    accumulate_axisym_viscous_from_workspace(mesh, state, mask, axes, solid_thermal, ws);
+}
+
+fn accumulate_axisym_viscous_from_workspace<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    axes: AxisymAxes,
+    solid_thermal: &SolidWallThermal,
+    ws: &AxisymViscousWorkspace,
+) {
     let dims = mesh.dims();
     let ng = mesh.n_ghost();
     let r_axis = axes.radial_axis;
@@ -974,6 +1154,11 @@ pub fn assemble_axisym_viscous<M: StructuredMesh>(
 /// `Flux` system: accumulate the 2-D axisymmetric `(r, z)` viscous stress,
 /// heat-conduction, and hoop-stress source terms into `state.rhs`, reusing the
 /// registered [`AxisymViscousWorkspace`] without per-step heap allocations.
+///
+/// When [`EddyViscosity`] is registered in [`FieldRegistry`] by a RANS plugin,
+/// effective turbulent viscosity and conductivity (`μ + μ_t`,
+/// `k + c_p μ_t / Pr_t`) are included via the allocation-free SoA turbulent
+/// path; otherwise the laminar path runs unchanged bit-for-bit.
 #[allow(clippy::too_many_arguments)]
 pub fn axisym_viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -982,6 +1167,7 @@ pub fn axisym_viscous_system<M: StructuredMesh>(
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
+    turb_transport: Option<Res<TurbulentTransport>>,
     axes: Res<AxisymAxes>,
     mut ws: ResMut<AxisymViscousWorkspace>,
 ) {
@@ -991,18 +1177,36 @@ pub fn axisym_viscous_system<M: StructuredMesh>(
     let default_st = SolidWallThermal::Adiabatic;
     let st = solid_thermal.as_deref().unwrap_or(&default_st);
     let mask = reg.get::<SolidMask>();
+    let eddy = reg.get::<EddyViscosity>();
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    assemble_axisym_viscous_with_workspace(
-        &*mesh,
-        &mut state,
-        mask.as_deref(),
-        &gas,
-        &visc,
-        pr,
-        *axes,
-        st,
-        &mut ws,
-    );
+    if let Some(eddy) = eddy.as_deref() {
+        let tt = turb_transport.as_deref().copied().unwrap_or_default();
+        assemble_axisym_viscous_with_workspace_turb(
+            &*mesh,
+            &mut state,
+            mask.as_deref(),
+            eddy,
+            &gas,
+            &visc,
+            pr,
+            tt,
+            *axes,
+            st,
+            &mut ws,
+        );
+    } else {
+        assemble_axisym_viscous_with_workspace(
+            &*mesh,
+            &mut state,
+            mask.as_deref(),
+            &gas,
+            &visc,
+            pr,
+            *axes,
+            st,
+            &mut ws,
+        );
+    }
 }
 
 /// GRASS plugin registering the 2-D axisymmetric `(r, z)` viscous + conductive

@@ -20,9 +20,9 @@ stopping on the first non-zero exit is what makes this script a gate and not a
 report.
 
 Documented exclusions from ci_validation.py (manifest `run_by_run_sh = false`):
-    grep -c '^run_by_run_sh = false' examples/manifest.toml   # -> 26
+    grep -c '^run_by_run_sh = false' examples/manifest.toml   # -> 27
 
-The 26 manifest entries skipped by design are listed in DOCUMENTED_EXCLUSIONS
+The 27 manifest entries skipped by design are listed in DOCUMENTED_EXCLUSIONS
 below; `examples/_sweeplib/registry.py check` enforces that the count above
 matches `examples/manifest.toml` and that every flagged manifest id is named
 here.
@@ -152,6 +152,12 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     "viscous_periodic_shear": (
         "1/2/4/8-rank MPI triply-periodic viscous shear conservation gate recording "
         "15/108 honest energy-conservation FAILs; run: python3 examples/bench_viscous_periodic_shear/sweep.py"
+    ),
+    "axisym_subsonic_jet": (
+        "6-case cylindrical r-z Menter SST-Vm + Pope (1978) NASA TMR Axisymmetric "
+        "Subsonic Jet (jetsubsonic_val.html) Mac mini sweep (12 PASS, 2 FAIL on "
+        "quasi-steady shear-layer breathing per TMR Note 1); re-gate from committed "
+        "JSONs: python3 examples/bench_axisym_subsonic_jet/sweep.py --gate"
     ),
 }
 

@@ -471,3 +471,111 @@ fn workspace_reuse_is_allocation_free() {
     assert_eq!(ptrs_before, ptrs_after, "SoA workspace reallocated on second call");
     assert_eq!(caps_before, caps_after, "SoA workspace capacity changed on second call");
 }
+
+#[test]
+fn turbulent_axisym_viscous_matches_effective_viscosity_and_is_allocation_free() {
+    use field_efvm_state::{EddyViscosity, TurbulentPrandtl, TurbulentTransport};
+
+    let mesh = axisym_mesh_zr(8, 10, 0.0, 0.8, 0.0, 1.0);
+    let axes = AxisymAxes::ZR_XY;
+    let field = |r: f64, z: f64| {
+        let u_r = 0.8 * r * (1.5 * z).cos();
+        let u_z = 5.0 + 1.2 * r * r * (2.0 * z).sin();
+        let u_t = 0.3 * r;
+        let t = 310.0 + 40.0 * (r * r + 0.3 * z);
+        ([u_r, u_z, u_t], t)
+    };
+    let mu_lam = 2.0e-5;
+    let mu_t_val = 6.0e-5; // mu_eff = 4 * mu_lam
+
+    let mut s_turb = fill_state(&mesh, axes, field);
+    let mut s_ref = fill_state(&mesh, axes, field);
+    let n = mesh.n_cells_total();
+    let eddy = EddyViscosity { mu_t: vec![mu_t_val; n], k: vec![2.5; n] };
+    let turb = TurbulentTransport { pr_t: TurbulentPrandtl(Prandtl::AIR.0), normal_stress: false };
+
+    let mut ws_turb = AxisymViscousWorkspace::default();
+    assemble_axisym_viscous_with_workspace_turb(
+        &mesh,
+        &mut s_turb,
+        None,
+        &eddy,
+        &GAS,
+        &Viscosity::Constant(mu_lam),
+        Prandtl::AIR,
+        turb,
+        axes,
+        SolidWallThermal::Adiabatic,
+        &mut ws_turb,
+    );
+    let mut ws_ref = AxisymViscousWorkspace::default();
+    assemble_axisym_viscous_with_workspace(
+        &mesh,
+        &mut s_ref,
+        None,
+        &GAS,
+        &Viscosity::Constant(mu_lam + mu_t_val),
+        Prandtl::AIR,
+        axes,
+        SolidWallThermal::Adiabatic,
+        &mut ws_ref,
+    );
+
+    for iz in 0..8 {
+        for ir in 0..10 {
+            let c = mesh.idx(iz, ir, 0);
+            let a = s_turb.rhs[c];
+            let b = s_ref.rhs[c];
+            assert!((a.rho_u - b.rho_u).abs() <= 1e-12 * b.rho_u.abs().max(1.0));
+            assert!((a.rho_v - b.rho_v).abs() <= 1e-12 * b.rho_v.abs().max(1.0));
+            assert!((a.rho_w - b.rho_w).abs() <= 1e-12 * b.rho_w.abs().max(1.0));
+            assert!((a.rho_e - b.rho_e).abs() <= 1e-12 * b.rho_e.abs().max(1.0));
+        }
+    }
+
+    // Allocation-free workspace reuse check on turbulent path.
+    let ptrs_before = (ws_turb.mu.as_ptr(), ws_turb.kappa.as_ptr(), ws_turb.rho_k.as_ptr());
+    let caps_before = (ws_turb.mu.capacity(), ws_turb.rho_k.capacity());
+    s_turb.rhs.fill(ConsVar::ZERO);
+    assemble_axisym_viscous_with_workspace_turb(
+        &mesh,
+        &mut s_turb,
+        None,
+        &eddy,
+        &GAS,
+        &Viscosity::Constant(mu_lam),
+        Prandtl::AIR,
+        turb,
+        axes,
+        SolidWallThermal::Adiabatic,
+        &mut ws_turb,
+    );
+    assert_eq!((ws_turb.mu.as_ptr(), ws_turb.kappa.as_ptr(), ws_turb.rho_k.as_ptr()), ptrs_before);
+    assert_eq!((ws_turb.mu.capacity(), ws_turb.rho_k.capacity()), caps_before);
+
+    // Uniform rho*k with isotropic normal_stress = true must cancel radially (including axis row).
+    let mut s_unif = fill_state(&mesh, axes, |_r, _z| ([0.0, 20.0, 0.0], 300.0));
+    let turb_ns = TurbulentTransport { pr_t: TurbulentPrandtl::AIR, normal_stress: true };
+    assemble_axisym_viscous_with_workspace_turb(
+        &mesh,
+        &mut s_unif,
+        None,
+        &eddy,
+        &GAS,
+        &Viscosity::Constant(mu_lam),
+        Prandtl::AIR,
+        turb_ns,
+        axes,
+        SolidWallThermal::Adiabatic,
+        &mut ws_turb,
+    );
+    for iz in 0..8 {
+        for ir in 0..10 {
+            let c = mesh.idx(iz, ir, 0);
+            let r = s_unif.rhs[c];
+            assert!(r.rho_u.abs() < 1e-12, "uniform rho*k axial drift at ({iz},{ir}): {}", r.rho_u);
+            assert!(r.rho_v.abs() < 1e-12, "uniform rho*k radial drift at ({iz},{ir}): {}", r.rho_v);
+            assert!(r.rho_e.abs() < 1e-10, "uniform rho*k energy drift at ({iz},{ir}): {}", r.rho_e);
+        }
+    }
+}

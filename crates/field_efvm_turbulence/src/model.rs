@@ -209,14 +209,13 @@ pub fn pope_vortex_stretching_invariant(
     s[2][2] -= half_div;
 
     let mut num = 0.0;
-    for i in 0..3 {
-        for j in 0..3 {
-            let wij = w[i][j];
+    for (i, w_i) in w.iter().enumerate() {
+        for (j, &wij) in w_i.iter().enumerate() {
             if wij == 0.0 {
                 continue;
             }
-            for k in 0..3 {
-                num += wij * w[j][k] * s[k][i];
+            for (k, s_k) in s.iter().enumerate() {
+                num += wij * w[j][k] * s_k[i];
             }
         }
     }

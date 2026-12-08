@@ -527,3 +527,12 @@ path = "examples/bench_noneq_5sp_sphere_standoff/main.rs"
 [[example]]
 name = "bench_thermally_perfect_cylinder"
 path = "examples/bench_thermally_perfect_cylinder/main.rs"
+
+# NASA TMR Axisymmetric Subsonic Jet (ASJ, jetsubsonic_val.html, Mj = 0.51,
+# ARN2 Set Point 3) running directly in r-z via AxisymmetricMesh +
+# AxisymViscousPlugin + SstPlugin (baseline SST-Vm and Pope 1978 round-jet
+# correction), verified against primary NASA TMR WIND SST-Vm and Bridges &
+# Wernet (2010/2011) PIV data.
+[[example]]
+name = "bench_axisym_subsonic_jet"
+path = "examples/bench_axisym_subsonic_jet/main.rs"

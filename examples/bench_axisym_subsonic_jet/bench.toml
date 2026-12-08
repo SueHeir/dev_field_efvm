@@ -1,0 +1,14 @@
+# Registry fragment for examples/bench_axisym_subsonic_jet/ -- see examples/_sweeplib/registry.py.
+
+[bench]
+name = "bench_axisym_subsonic_jet"
+
+[[row]]
+manifest_id = "axisym_subsonic_jet"
+table = "validations"
+label = '''[bench_axisym_subsonic_jet](bench_axisym_subsonic_jet/README.md)'''
+col2 = '''NASA TMR Axisymmetric Subsonic Jet (ASJ, jetsubsonic_val.html, Mj=0.51) in r-z: WIND SST-Vm + Bridges & Wernet (2010/2011) PIV + Pope (1978) round-jet correction'''
+col3 = '''full (r-z 3-level ladder, mini-1/mini-2 aarch64-macos)'''
+evidence = "transcript"
+transcript_note = "Transcribed from examples/bench_axisym_subsonic_jet/README.md and out/summary.json (Elizabeths-Mac-Mini / Elizabeths-Mac-Mini-2, aarch64-macos)."
+result = '''**12/14 PASS, 2 FAIL (0 WITHHELD)** — r-z SST-Vm L3 matches NASA TMR WIND u_c(15D,20D) to 0.0074/0.0031 and radial profile to 0.00193 L2; Pope (1978) activates via u_r/r hoop strain (chi=1.05) and reduces S from 0.1119 to 0.0817 (u_c(20D)=0.4146 vs PIV 0.3831); 2 honest FAILs on instantaneous quasi-steady K-H breathing (TMR Note 1).'''
