@@ -59,6 +59,7 @@ impl OutletSponge {
     }
 
     /// Parabolic-channel absorbing layer.
+    #[allow(clippy::too_many_arguments)]
     pub fn parabolic_channel(
         x_start: f64,
         x_end: f64,

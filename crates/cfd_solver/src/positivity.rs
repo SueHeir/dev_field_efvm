@@ -485,20 +485,19 @@ pub fn slope_positivity_guard_system<M: FvMesh>(
             bad += 1;
             continue;
         }
-        for axis in 0..3 {
-            let s = slopes.0[c][axis];
-            if s == ConsVar::ZERO {
+        for s in &mut slopes.0[c] {
+            if *s == ConsVar::ZERO {
                 continue;
             }
-            let theta = admissible_theta(u, &s);
+            let theta = admissible_theta(u, s);
             if theta < 1.0 {
                 stats.axes_limited += 1;
                 stats.min_theta = stats.min_theta.min(theta);
                 if theta == 0.0 {
                     stats.axes_zeroed += 1;
-                    slopes.0[c][axis] = ConsVar::ZERO;
+                    *s = ConsVar::ZERO;
                 } else {
-                    slopes.0[c][axis] = ConsVar::new(
+                    *s = ConsVar::new(
                         s.rho * theta,
                         s.rho_u * theta,
                         s.rho_v * theta,

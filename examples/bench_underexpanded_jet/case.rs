@@ -492,6 +492,16 @@ use cfd_solver::{admissible_theta, cons_admissible};
 #[cfg(test)]
 mod guard_tests {
     use super::*;
+
+    fn scaled(u: ConsVar, s: &ConsVar, f: f64) -> ConsVar {
+        ConsVar::new(
+            u.rho + f * s.rho,
+            u.rho_u + f * s.rho_u,
+            u.rho_v + f * s.rho_v,
+            u.rho_w + f * s.rho_w,
+            u.rho_e + f * s.rho_e,
+        )
+    }
     use cfd_eos::{Eos, IdealGas};
 
     /// A hypersonic conserved state, built from primitives so `p` is exact.

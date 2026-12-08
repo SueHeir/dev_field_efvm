@@ -611,9 +611,10 @@ pub fn sample_cylinder_surface_at_angle<M: StructuredMesh>(
     theta_rad: f64,
     t_wall: f64,
 ) -> Option<SurfaceSample> {
-    if !(cylinder.radius > 0.0 && cylinder.radius.is_finite())
-        || !z.is_finite()
-        || !theta_rad.is_finite()
+    if !(cylinder.radius > 0.0
+        && cylinder.radius.is_finite()
+        && z.is_finite()
+        && theta_rad.is_finite())
     {
         return None;
     }
