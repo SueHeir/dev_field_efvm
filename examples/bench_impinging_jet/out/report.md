@@ -1,6 +1,6 @@
 # `bench_impinging_jet` — Machine-Generated Sweep Report
 
-## 1. Run Summary & Positivity Record
+## 1. Inviscid Euler Arm — Run Summary & Positivity Record
 
 | case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F_th | z_shock/D | Δ/D | bubble (rec only) |
 |---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -19,7 +19,7 @@
 | `pr3.57_z5.00_n16` | Elizabeths-Mac-Mini-2 | aarch64 | 116×96 | 45840 | 10.00 | 146.0 | max_x | 3.593e-01 | 9.08e+03 | 0 | 0.3023 | 1.5568 | 1.1199 | 1.519 | 3.481 | no (pmax/ps=1.000, inw=True) |
 | `pr3.57_z7.32_n16` | Elizabeths-Mac-Mini-2 | aarch64 | 153×128 | 47250 | 7.31 | 300.0 | !cap | 3.991e-01 | 9.01e+03 | 0 | 0.3093 | 1.4625 | 1.1199 | 7.219 | 0.101 | no (pmax/ps=1.000, inw=True) |
 
-## 2. Gate Verdicts (Pre-Run Declared Bands)
+## 2. Inviscid Euler Arm — Gate Verdicts (Pre-Run Declared Bands)
 
 | Gate | Station | Measured | Reference | Band | Verdict |
 |---|---|---|---|---|---|
@@ -54,4 +54,59 @@
 | G5_GridConv | `pr3.57_z1.96 (16 vs 24)` | Δp_stag=0.23%, ΔC_F=14.22% | n=16 vs n=24 | <= 5% | **FAIL** |
 
 **Totals:** 8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD.
+
+## 3. RANS SST-Pope Arm (`AxisymmetricMesh` + `AxisymViscousPlugin` + `SstPlugin`, `pope_round_jet = true`) — Run Summary & Turbulence Record
+
+| case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F(r≤2D) | C_F_th | z_shock/D | Δ/D | max(μ_t/μ) | max(χ) | min(β2*/β2) | y+_max | bubble (rec only) |
+|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `sst_pope_pr1.42_freejet_n16` | Elizabeths-Mac-Mini | aarch64 | 128×64 | 22700 | 8.48 | 144.1 | yes | 2.705e+00 | 1.57e+05 | 0 | — | — | — | 0.8958 | xM=0.745 | — | 1301.4 | 8.434e-01 | 0.5000 | — | — |
+| `sst_pope_pr1.42_z1.96_n16` | Elizabeths-Mac-Mini | aarch64 | 63×96 | 26400 | 9.32 | 142.3 | yes | 2.363e+00 | 1.25e+05 | 0 | 0.9442 | 0.6859 | 0.7243 | 0.8958 | 1.497 | 0.463 | 462.9 | 9.597e+01 | 0.5000 | 230.9 | no (pmax/ps=1.000, inw=False) |
+| `sst_pope_pr1.42_z1.96_n24` | Elizabeths-Mac-Mini | aarch64 | 95×144 | 36400 | 8.06 | 542.9 | yes | 1.984e+00 | 9.65e+04 | 0 | 0.9353 | 0.7320 | 0.7813 | 0.8958 | 1.487 | 0.473 | 433.2 | 4.551e+01 | 0.5000 | 162.6 | no (pmax/ps=1.000, inw=False) |
+| `sst_pope_pr1.42_z1.96_n8` | Elizabeths-Mac-Mini | aarch64 | 32×48 | 10400 | 7.61 | 13.2 | yes | 3.074e+00 | 1.94e+05 | 0 | 0.9372 | 0.4878 | 0.5844 | 0.8958 | 1.529 | 0.431 | 440.3 | 2.718e+02 | 0.5000 | 381.4 | no (pmax/ps=1.000, inw=False) |
+| `sst_pope_pr1.42_z10.00_n16` | Elizabeths-Mac-Mini | aarch64 | 192×128 | 13260 | 1.64 | 600.0 | !cap | 2.818e+00 | 1.66e+05 | 0 | 0.8609 | 0.9131 | 0.6849 | 0.8958 | 9.906 | 0.094 | 1158.9 | 1.023e+02 | 0.5000 | 152.9 | no (pmax/ps=1.000, inw=False) |
+| `sst_pope_pr1.42_z5.00_n16` | Elizabeths-Mac-Mini | aarch64 | 112×96 | 34424 | 7.96 | 600.0 | !cap | 2.136e+00 | 1.14e+05 | 0 | 0.9774 | 0.7712 | 0.7655 | 0.8958 | 4.535 | 0.465 | 779.2 | 1.307e+02 | 0.5000 | 214.1 | no (pmax/ps=1.000, inw=False) |
+| `sst_pope_pr1.42_z7.32_n16` | Elizabeths-Mac-Mini | aarch64 | 149×128 | 18385 | 2.91 | 600.0 | !cap | 2.819e+00 | 1.66e+05 | 0 | 0.9637 | 0.2897 | 0.9369 | 0.8958 | 7.226 | 0.094 | 1030.6 | 1.587e+02 | 0.5000 | 179.3 | no (pmax/ps=1.000, inw=False) |
+| `sst_pope_pr3.57_freejet_n16` | Elizabeths-Mac-Mini-2 | aarch64 | 128×64 | 18400 | 4.35 | 158.4 | yes | 4.390e-01 | 1.03e+04 | 0 | — | — | — | 1.1199 | xM=2.057 | — | 607.1 | 2.025e+01 | 0.5000 | — | — |
+| `sst_pope_pr3.57_z1.96_n16` | Elizabeths-Mac-Mini-2 | aarch64 | 63×96 | 31860 | 10.00 | 197.7 | max_x | 7.433e-01 | 2.49e+04 | 0 | 0.3765 | 1.0444 | 1.0490 | 1.1199 | 1.226 | 0.734 | 226.6 | 4.284e+01 | 0.5000 | 121.9 | no (pmax/ps=1.009, inw=True) |
+| `sst_pope_pr3.57_z1.96_n24` | Elizabeths-Mac-Mini-2 | aarch64 | 95×144 | 47803 | 8.39 | 600.0 | !cap | 6.468e-01 | 2.31e+04 | 0 | 0.3753 | 1.2059 | 1.1241 | 1.1199 | 1.157 | 0.803 | 362.7 | 1.453e+01 | 0.5000 | 83.1 | no (pmax/ps=1.000, inw=True) |
+| `sst_pope_pr3.57_z1.96_n8` | Elizabeths-Mac-Mini-2 | aarch64 | 32×48 | 15564 | 10.00 | 23.9 | max_x | 9.158e-01 | 2.90e+04 | 0 | 0.3878 | 0.8227 | 0.9110 | 1.1199 | 1.172 | 0.788 | 174.9 | 2.119e+02 | 0.5000 | 225.2 | YES (pmax/ps=1.100, inw=True) |
+| `sst_pope_pr3.57_z10.00_n16` | Elizabeths-Mac-Mini-2 | aarch64 | 192×128 | 18373 | 2.06 | 600.0 | !cap | 5.086e-01 | 1.26e+04 | 0 | 0.5580 | 1.4685 | 0.9009 | 1.1199 | 9.529 | 0.471 | 732.2 | 3.592e+02 | 0.5000 | 131.8 | YES (pmax/ps=1.027, inw=True) |
+| `sst_pope_pr3.57_z5.00_n16` | Elizabeths-Mac-Mini | aarch64 | 112×96 | 49413 | 10.00 | 399.3 | max_x | 4.137e-01 | 8.57e+03 | 0 | 0.3219 | 1.0738 | 1.0257 | 1.1199 | 3.852 | 1.148 | 1096.7 | 1.349e+02 | 0.5000 | 123.8 | YES (pmax/ps=1.208, inw=True) |
+| `sst_pope_pr3.57_z7.32_n16` | Elizabeths-Mac-Mini | aarch64 | 149×128 | 37030 | 5.16 | 600.0 | !cap | 4.463e-01 | 1.01e+04 | 0 | 0.5843 | 1.1040 | 1.0140 | 1.1199 | 6.715 | 0.605 | 561.8 | 2.190e+02 | 0.5000 | 162.1 | YES (pmax/ps=1.025, inw=True) |
+
+## 4. RANS SST-Pope Arm — Gate Verdicts (Same Pre-Run Declared Bands)
+
+| Gate | Station | Measured | Reference | Band | Verdict |
+|---|---|---|---|---|---|
+| G1_CF | `sst_pope_pr1.42_z1.96_n16` | 0.6859 (rel 23.4%) | 0.8958 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G2_Standoff | `sst_pope_pr1.42_z1.96_n16` | Δ/D=0.46 | zTP/zTM=2.63 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr1.42_z1.96_n16` | 0.9442 (|Δ|=0.0317) | 0.9125 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
+| G1_CF | `sst_pope_pr1.42_z5.00_n16` | 0.7712 (rel 13.9%) | 0.8958 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G2_Standoff | `sst_pope_pr1.42_z5.00_n16` | Δ/D=0.47 | zTP/zTM=6.71 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr1.42_z5.00_n16` | 0.9774 (|Δ|=0.0424) | 0.9350 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
+| G1_CF | `sst_pope_pr1.42_z7.32_n16` | 0.2897 (rel 67.7%) | 0.8958 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G2_Standoff | `sst_pope_pr1.42_z7.32_n16` | Δ/D=0.09 | zTP/zTM=9.82 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr1.42_z7.32_n16` | 0.9637 (|Δ|=0.1092) | 0.8545 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
+| G1_CF | `sst_pope_pr1.42_z10.00_n16` | 0.9131 (rel 1.9%) | 0.8958 (LH80 Eq. 2) | <= 10% | **PASS** |
+| G2_Standoff | `sst_pope_pr1.42_z10.00_n16` | Δ/D=0.09 | zTP/zTM=13.42 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr1.42_z10.00_n16` | 0.8609 (|Δ|=0.1658) | 0.6951 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **FAIL** |
+| G1_CF | `sst_pope_pr3.57_z1.96_n16` | 1.0444 (rel 6.7%) | 1.1199 (LH80 Eq. 2) | <= 10% | **PASS** |
+| G2_Standoff | `sst_pope_pr3.57_z1.96_n16` | zTS/zTM=0.596, Δ/zTM=0.357 | 0.686 (LH80 Fig. 8, zTP/zTM=0.95) | |Δ(zTS/zTM)| <= 0.12 | **PASS** |
+| G3_Pstag | `sst_pope_pr3.57_z1.96_n16` | 0.3765 (|Δ|=0.0344) | 0.3421 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
+| G1_CF | `sst_pope_pr3.57_z5.00_n16` | 1.0738 (rel 4.1%) | 1.1199 (LH80 Eq. 2) | <= 10% | **PASS** |
+| G2_Standoff | `sst_pope_pr3.57_z5.00_n16` | Δ/D=1.15 | zTP/zTM=2.43 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr3.57_z5.00_n16` | 0.3219 (|Δ|=0.0606) | 0.2613 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
+| G1_CF | `sst_pope_pr3.57_z7.32_n16` | 1.1040 (rel 1.4%) | 1.1199 (LH80 Eq. 2) | <= 10% | **PASS** |
+| G2_Standoff | `sst_pope_pr3.57_z7.32_n16` | Δ/D=0.60 | zTP/zTM=3.56 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr3.57_z7.32_n16` | 0.5843 (|Δ|=0.1726) | 0.4117 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **FAIL** |
+| G1_CF | `sst_pope_pr3.57_z10.00_n16` | 1.4685 (rel 31.1%) | 1.1199 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G2_Standoff | `sst_pope_pr3.57_z10.00_n16` | Δ/D=0.47 | zTP/zTM=4.86 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
+| G3_Pstag | `sst_pope_pr3.57_z10.00_n16` | 0.5580 (|Δ|=0.0592) | 0.4988 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
+| G4_Radial | `sst_pope_pr1.42_z1.96_n16` | RMS=0.0451 (11 pts) | DS71 Fig. 14(a) z/D=1.96 | RMS <= 0.15 | **PASS** |
+| G4_Radial | `sst_pope_pr1.42_z7.32_n16` | RMS=0.0765 (8 pts) | DS71 Fig. 14(a) z/D=7.32 | RMS <= 0.15 | **PASS** |
+| G4_Radial | `sst_pope_pr3.57_z7.32_n16` | RMS=0.2892 (13 pts) | DS71 Fig. 13 z/D=7.32 | RMS <= 0.15 | **FAIL** |
+| G5_GridConv | `sst_pope_pr1.42_z1.96 (16 vs 24)` | Δp_stag=0.95%, ΔC_F=6.30% | n=16 vs n=24 | <= 5% | **FAIL** |
+| G5_GridConv | `sst_pope_pr3.57_z1.96 (16 vs 24)` | Δp_stag=0.31%, ΔC_F=13.40% | n=16 vs n=24 | <= 5% | **FAIL** |
+
+**Totals:** 13 PASS, 9 FAIL, 7 N/A, 0 WITHHELD.
 
