@@ -24,14 +24,14 @@
 set -u
 HALF=${1:-a}
 export RAYON_NUM_THREADS=1
-cargo build --release --bin underexpanded_jet || { echo BUILD_FAILED; exit 1; }
+cargo build --release --example underexpanded_jet || { echo BUILD_FAILED; exit 1; }
 OUT=examples/bench_underexpanded_jet/out/json
 mkdir -p "$OUT"
 
 # pr  cells-per-d  wall-clock cap (s)
 run() {
   local pr=$1 n=$2 cap=$3 lbl="pr${1}_n${2}_uniform"
-  ./target/release/underexpanded_jet --pr "$pr" --cells-per-d "$n" --mesh uniform \
+  ./target/release/examples/underexpanded_jet --pr "$pr" --cells-per-d "$n" --mesh uniform \
      --min-crossings 1.5 --max-crossings 3.0 --max-secs "$cap" \
      --out "$OUT/${lbl}.json" --label "$lbl" > "$OUT/${lbl}.log" 2>&1
   echo "rc=$? $lbl"

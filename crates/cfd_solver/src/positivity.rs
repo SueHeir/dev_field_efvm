@@ -37,12 +37,12 @@
 use std::marker::PhantomData;
 
 use cfd_eos::{Eos, EosResource};
-use cfd_state::CfdState;
-use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh};
+use cfd_state::{CfdState, ConsVar, SolidMask};
+use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
 
-use crate::{RkStage, SolverState};
+use crate::{MusclSlopes, RkStage, SolverState};
 
 /// The state that trips the tripwire, kept verbatim so a FAIL can quote it
 /// instead of describing it.
@@ -356,6 +356,164 @@ pub fn backtracking_slope_scale(mut acceptable: impl FnMut(f64) -> bool, max_hal
         }
     }
     0.0
+}
+
+/// Running record of what [`slope_positivity_guard_system`] did, and of whether
+/// the cell averages themselves ever left the physically admissible set.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct SlopeGuardStats {
+    /// Times the guard system ran (once per RK substage).
+    pub calls: u64,
+    /// `(cell, axis)` pairs whose slope was scaled by `theta < 1`.
+    pub axes_limited: u64,
+    /// `(cell, axis)` pairs driven all the way to first order (`theta = 0`).
+    pub axes_zeroed: u64,
+    /// Smallest `theta` ever applied.
+    pub min_theta: f64,
+    /// Smallest cell-average density and pressure seen, over all calls.
+    pub min_rho: f64,
+    pub min_p: f64,
+    /// Local cells whose own average was non-physical, worst call.
+    pub worst_bad_cells: u64,
+    /// `calls` at which a non-physical cell average was first seen, or -1.
+    pub first_bad_call: i64,
+}
+
+impl Default for SlopeGuardStats {
+    fn default() -> Self {
+        Self {
+            calls: 0,
+            axes_limited: 0,
+            axes_zeroed: 0,
+            min_theta: 1.0,
+            min_rho: f64::INFINITY,
+            min_p: f64::INFINITY,
+            worst_bad_cells: 0,
+            first_bad_call: -1,
+        }
+    }
+}
+
+/// `rho > 0` and `p > 0` for a conserved state, with `gamma` folded out: the
+/// sign of `rho E - |m|^2 / (2 rho)` is the sign of `p` for any `gamma > 1`.
+#[inline]
+pub fn cons_admissible(u: &ConsVar) -> bool {
+    if !(u.rho > 0.0) {
+        return false;
+    }
+    let ke = 0.5 * (u.rho_u * u.rho_u + u.rho_v * u.rho_v + u.rho_w * u.rho_w) / u.rho;
+    u.rho_e - ke > 0.0
+}
+
+#[inline]
+fn scaled_cons(u: ConsVar, s: &ConsVar, f: f64) -> ConsVar {
+    ConsVar::new(
+        u.rho + f * s.rho,
+        u.rho_u + f * s.rho_u,
+        u.rho_v + f * s.rho_v,
+        u.rho_w + f * s.rho_w,
+        u.rho_e + f * s.rho_e,
+    )
+}
+
+/// Largest `theta` in `[0, 1]` keeping both `u +- 0.5 theta s` admissible.
+/// Bisection, because the admissible set is convex in the conserved variables.
+pub fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
+    let ok = |t: f64| {
+        cons_admissible(&scaled_cons(u, s, 0.5 * t))
+            && cons_admissible(&scaled_cons(u, s, -0.5 * t))
+    };
+    if ok(1.0) {
+        return 1.0;
+    }
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if ok(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// `PreFlux`, registered immediately after `compute_slopes_system`: scale each
+/// axis's slope so the half-cell reconstructions it feeds `muscl_flux_system`
+/// have positive density and positive pressure, and zero slopes inside any
+/// immersed solid cells (`SolidMask`, when registered).
+pub fn slope_positivity_guard_system<M: FvMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+    mut slopes: ResMut<MusclSlopes>,
+    mut stats: ResMut<SlopeGuardStats>,
+) {
+    let n = mesh.n_cells_total();
+    assert_eq!(
+        slopes.0.len(),
+        n,
+        "slope_positivity_guard_system ran before compute_slopes_system \
+         (slope buffer has {} entries, mesh has {n} cells)",
+        slopes.0.len()
+    );
+    let eos: &dyn Eos = &*eos.0;
+    let state = reg.expect::<CfdState>("CfdState not registered");
+    let mask_opt = reg.get::<SolidMask>();
+
+    stats.calls += 1;
+    let mut bad = 0u64;
+    for c in 0..n {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        if let Some(ref mask) = mask_opt {
+            if mask.solid[c] {
+                slopes.0[c] = [ConsVar::ZERO; 3];
+                continue;
+            }
+        }
+        let u = state.u[c];
+        if u.rho.is_finite() {
+            stats.min_rho = stats.min_rho.min(u.rho);
+        }
+        let p = eos.pressure(&u);
+        if p.is_finite() {
+            stats.min_p = stats.min_p.min(p);
+        }
+        if !cons_admissible(&u) {
+            bad += 1;
+            continue;
+        }
+        for s in &mut slopes.0[c] {
+            if *s == ConsVar::ZERO {
+                continue;
+            }
+            let theta = admissible_theta(u, s);
+            if theta < 1.0 {
+                stats.axes_limited += 1;
+                stats.min_theta = stats.min_theta.min(theta);
+                if theta == 0.0 {
+                    stats.axes_zeroed += 1;
+                    *s = ConsVar::ZERO;
+                } else {
+                    *s = ConsVar::new(
+                        s.rho * theta,
+                        s.rho_u * theta,
+                        s.rho_v * theta,
+                        s.rho_w * theta,
+                        s.rho_e * theta,
+                    );
+                }
+            }
+        }
+    }
+    if bad > 0 {
+        stats.worst_bad_cells = stats.worst_bad_cells.max(bad);
+        if stats.first_bad_call < 0 {
+            stats.first_bad_call = stats.calls as i64;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -705,5 +863,97 @@ mod tests {
         assert!(!tw.0.tripped(), "clean run tripped: {:?}", tw.0.violation());
         assert!(tw.0.min_rho().is_finite() && tw.0.min_rho() > 0.0);
         assert!(tw.0.min_p().is_finite() && tw.0.min_p() > 0.0);
+    }
+
+    #[test]
+    fn cons_admissible_and_admissible_theta_bound_reconstructed_states() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let eos = IdealGas::air();
+        let u = eos.prim_to_cons(&PrimVar::new(1.0, 10.0, 0.0, 0.0, 1e5, 348.4));
+        assert!(cons_admissible(&u));
+        assert!(!cons_admissible(&ConsVar::new(0.0, 0.0, 0.0, 0.0, 1.0)));
+        assert!(!cons_admissible(&ConsVar::new(-1.0, 0.0, 0.0, 0.0, 1.0)));
+        assert!(!cons_admissible(&ConsVar::new(f64::NAN, 0.0, 0.0, 0.0, 1.0)));
+        // Kinetic energy exceeds total energy -> negative pressure.
+        assert!(!cons_admissible(&ConsVar::new(1.0, 100.0, 0.0, 0.0, 100.0)));
+
+        // Mild slope needs no limiting.
+        let mild = ConsVar::new(0.2, 1.0, 0.0, 0.0, 1e3);
+        assert_eq!(admissible_theta(u, &mild), 1.0);
+
+        // Over-steep density slope: u.rho - 0.5 * 4.0 = -1.0 < 0, so theta < 0.5.
+        let steep = ConsVar::new(4.0, 0.0, 0.0, 0.0, 0.0);
+        let theta = admissible_theta(u, &steep);
+        assert!(theta > 0.0 && theta < 0.5, "unexpected theta={theta}");
+        let plus = ConsVar::new(
+            u.rho + 0.5 * theta * steep.rho,
+            u.rho_u,
+            u.rho_v,
+            u.rho_w,
+            u.rho_e,
+        );
+        let minus = ConsVar::new(
+            u.rho - 0.5 * theta * steep.rho,
+            u.rho_u,
+            u.rho_v,
+            u.rho_w,
+            u.rho_e,
+        );
+        assert!(cons_admissible(&plus) && cons_admissible(&minus));
+    }
+
+    #[test]
+    fn slope_positivity_guard_system_limits_slopes_and_zeros_solid_cells() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let eos = IdealGas::air();
+        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 348.4));
+        let cfg = mesh_cfg();
+        let ref_mesh = UniformMesh::from_config(&cfg);
+        let ng = ref_mesh.n_ghost();
+        let n = ref_mesh.n_cells_total();
+        let c_solid = ref_mesh.idx_raw(ng, ng, ng);
+        let c_steep = ref_mesh.idx_raw(ng + 1, ng, ng);
+        let c_bad = ref_mesh.idx_raw(ng + 2, ng, ng);
+
+        let mut slopes_init = vec![[ConsVar::ZERO; 3]; n];
+        slopes_init[c_solid][0] = ConsVar::new(0.1, 0.0, 0.0, 0.0, 0.0);
+        slopes_init[c_steep][0] = ConsVar::new(4.0, 0.0, 0.0, 0.0, 0.0);
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg })
+            .add_plugins(CfdStatePlugin::new(move |_x: Vec3| u0))
+            .add_plugins(IdealGasPlugin)
+            .add_resource(MusclSlopes(slopes_init))
+            .add_resource(SlopeGuardStats::default())
+            .add_update_system(
+                slope_positivity_guard_system::<UniformMesh>,
+                MeshScheduleSet::PreFlux,
+            );
+        field_core::register_field_data!(&mut app, SolidMask::default());
+        app.prepare();
+
+        {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            {
+                let mut mask = reg.expect_mut::<SolidMask>("SolidMask");
+                mask.solid[c_solid] = true;
+            }
+            {
+                let mut st = reg.expect_mut::<CfdState>("CfdState");
+                st.u[c_bad].rho = -0.5;
+            }
+        }
+
+        app.run();
+
+        let slopes = app.get_resource_ref::<MusclSlopes>().unwrap();
+        let stats = app.get_resource_ref::<SlopeGuardStats>().unwrap();
+        assert_eq!(stats.calls, 1);
+        assert_eq!(stats.axes_limited, 1);
+        assert!(stats.min_theta > 0.0 && stats.min_theta < 0.5);
+        assert_eq!(stats.worst_bad_cells, 1);
+        assert_eq!(stats.first_bad_call, 1);
+        assert_eq!(slopes.0[c_solid][0], ConsVar::ZERO);
+        assert!(slopes.0[c_steep][0].rho > 0.0 && slopes.0[c_steep][0].rho < 2.0);
     }
 }

@@ -62,8 +62,14 @@ The crate split mirrors the physics responsibilities:
 | `cfd_output` | CFD-specific VTK fields, the steady-state density-residual probe, requested-time snapshots, the long-run benchmark case recorder (`bench`), and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
 | `cfd_diag` | benchmark diagnostics: shock/contact/front locators with their measured sub-cell noise floor, and the convergence-ladder reduction (exact conservative restriction, L1/fractional error, fitted order, and the per-rung screen that tells round-off saturation from a real convergence stall) ([README](crates/cfd_diag/README.md)) |
 | `cfd_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
-| `cfd_verify` | the verification result sink: gated `check` rows, ungated `note` rows, non-vacuity `require` rows, and the `gate,case,metric,value,band,status` CSV ([README](crates/cfd_verify/README.md)) |
-| `test_cfd` | top-level bundle and p4est-oriented tests |
+| `cfd_surface` | wall-load extraction (`SurfaceLoads`: pressure, viscous shear, conductive heat flux) on body-fitted and IBM walls, including MPI cross-rank gather |
+| `cfd_erosion` | one-way excess-shear regolith-erosion post-processor (Roberts 1964 / Metzger et al. 2008 / MSFC DIGGEM) consuming `cfd_surface::SurfaceLoads` |
+| `cfd_axisym` | 2-D axisymmetric `(r, z)` mesh metrics, geometric source terms, and axis-symmetry BCs |
+| `cfd_noneq` | 5-species 2-temperature (`T`, `Tv`) thermochemical nonequilibrium air model (Park / Millikan-White / Landau-Teller) |
+| `cfd_turbulence` | Menter k-ω SST RANS turbulence closure and wall functions |
+| `cfd_verify` | dependency-free runtime verification result sink (`Results` CSV gate) and crash-safe benchmark harness (`case_runner`: `WallCap`, `Stop`, `verdict`, atomic JSON, provenance) ([README](crates/cfd_verify/README.md)) |
+| `cfd_test_harness` | dev-dependency-only process-wide `MPI_THREAD_SINGLE` mutex (`serialize_mpi`) serialising libtest threads in multi-test MPI binaries (never a runtime `[dependencies]` entry) |
+| `test_cfd` | top-level convenience facade (`CfdDefaultPlugins`, `prelude`) and p4est AMR integration tests (`crates/test_cfd/tests/`) |
 
 ## Validated Cases
 

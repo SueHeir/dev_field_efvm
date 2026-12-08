@@ -41,7 +41,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 RESULTS = os.path.join(SCRIPT_DIR, "results")
 PLOTS = os.path.join(SCRIPT_DIR, "plots")
-BIN = os.path.join(REPO_ROOT, "target", "release", "bench_verification")
+BIN = os.path.join(REPO_ROOT, "target", "release", "examples", "bench_verification")
 
 RANK_COUNTS = [1, 2, 4]
 
@@ -98,7 +98,7 @@ def run_serial_gates():
 
     Returns `(results, failures)` where `results` maps gate name -> rows.
     """
-    rc = sh(["cargo", "build", "--release", "--bin", "bench_verification"])
+    rc = sh(["cargo", "build", "--release", "--example", "bench_verification"])
     if rc != 0:
         return {}, ["serial build failed"]
 
@@ -141,7 +141,7 @@ def run_mpi_gates(prefix):
             "--release",
             "--features",
             "mpi_backend",
-            "--bin",
+            "--example",
             "bench_verification",
         ],
         env=env,

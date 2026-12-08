@@ -37,10 +37,13 @@ pub use integrate::{
 };
 
 pub mod positivity;
+pub mod sponge;
+pub use sponge::{outlet_sponge_system, OutletSponge, SpongeCfg, SpongeTarget};
 pub use positivity::{
-    backtracking_slope_scale, face_state_is_positive, positivity_tripwire_system,
-    reported_velocity, scan_positivity, PositivityClip, PositivityScan, PositivityTripwire,
-    PositivityTripwirePlugin, Violation,
+    admissible_theta, backtracking_slope_scale, cons_admissible, face_state_is_positive,
+    positivity_tripwire_system, reported_velocity, scan_positivity, slope_positivity_guard_system,
+    PositivityClip, PositivityScan, PositivityTripwire, PositivityTripwirePlugin, SlopeGuardStats,
+    Violation,
 };
 
 pub mod reconstruct;

@@ -12,7 +12,7 @@
 #   time_ny16_*  the re-shaped temporal ladder this PR gates
 set -u
 cd "$(dirname "$0")/../.."
-BIN=./target/release/bench_stokes_first
+BIN=./target/release/examples/bench_stokes_first
 OUT=examples/bench_stokes_first/out/x86
 mkdir -p "$OUT"
 rc=0

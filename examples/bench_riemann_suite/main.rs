@@ -742,16 +742,8 @@ fn locate_shock(
 }
 
 fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
-    let k = ns.len() as f64;
-    let (lx, ly): (Vec<f64>, Vec<f64>) = ns
-        .iter()
-        .zip(errs)
-        .map(|(&n, &e)| ((n as f64).ln(), e.max(1e-300).ln()))
-        .unzip();
-    let (mx, my) = (lx.iter().sum::<f64>() / k, ly.iter().sum::<f64>() / k);
-    let num: f64 = lx.iter().zip(&ly).map(|(a, b)| (a - mx) * (b - my)).sum();
-    let den: f64 = lx.iter().map(|a| (a - mx).powi(2)).sum();
-    -num / den
+    let clamped: Vec<f64> = errs.iter().map(|&e| e.max(1e-300)).collect();
+    cfd_diag::convergence::fitted_order(ns, &clamped)
 }
 
 // ─── The gate ───────────────────────────────────────────────────────────────

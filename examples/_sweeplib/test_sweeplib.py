@@ -775,13 +775,13 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertIn(shlex.quote("label with spaces"), cmd)
         self.assertEqual(
             sweep._build_argv(),
-            ["cargo", "build", "--release", "--bin", "dummy_bin"],
+            ["cargo", "build", "--release", "--example", "dummy_bin"],
         )
         with mock.patch("sweeplib.subprocess.call", return_value=0) as m_call:
             self.assertEqual(sweep.stage_build_local(), 0)
             self.assertEqual(
                 m_call.call_args[0][0],
-                ["cargo", "build", "--release", "--bin", "dummy_bin"],
+                ["cargo", "build", "--release", "--example", "dummy_bin"],
             )
 
         # Invalid Case.id values are rejected.
@@ -877,6 +877,32 @@ class SweepLibIntegrationTests(unittest.TestCase):
             rc2 = complete_sweep.main(["--anchor", "--hosts", "mini-1"])
         self.assertEqual(rc2, 0)
         self.assertIn("projected wall clock", out2.getvalue())
+
+    def test_shared_json_csv_and_order_helpers(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self.assertIsNone(sweeplib.load_json(d / "missing.json"))
+            (d / "bad.json").write_text("{not json")
+            self.assertIsNone(sweeplib.load_json(d / "bad.json"))
+            (d / "a.json").write_text('{"x": 1}')
+            self.assertEqual(sweeplib.load_json(d / "a.json"), {"x": 1})
+            self.assertEqual(sweeplib.load_json_dir(d), {"a": {"x": 1}})
+            (d / "t.csv").write_text("k,v\na,1\nb,2\n")
+            self.assertEqual(
+                sweeplib.read_csv(d / "t.csv"),
+                [{"k": "a", "v": "1"}, {"k": "b", "v": "2"}],
+            )
+        self.assertAlmostEqual(
+            sweeplib.fitted_order([16, 32, 64], [0.25, 0.0625, 0.015625]),
+            2.0,
+            places=9,
+        )
+        self.assertAlmostEqual(
+            sweeplib.fit_order_positive([0.5, 0.25, 0.125], [0.25, 0.0625, 0.015625]),
+            2.0,
+            places=9,
+        )
+        self.assertIsNone(sweeplib.fit_order_positive([0.5, 0.25], [0.0, 0.0]))
 
 
 if __name__ == "__main__":

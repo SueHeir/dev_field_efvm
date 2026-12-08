@@ -43,7 +43,12 @@ use std::sync::Arc;
 
 // ─── BoundaryCondition trait ─────────────────────────────────────────────────
 
-/// Face-level geometric and transport context passed to
+/// Optional simulation time resource read by [`boundary_system`] to populate
+/// [`BoundaryFaceContext::time`]. Defaults to `0.0` when absent.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct BoundaryTime(pub f64);
+
+/// Face-level geometric, temporal, and transport context passed to
 /// [`BoundaryCondition::ghost_with_context`] by [`boundary_system`].
 #[derive(Debug, Clone, Copy)]
 pub struct BoundaryFaceContext {
@@ -52,6 +57,64 @@ pub struct BoundaryFaceContext {
     /// Fluid thermal conductivity `k` [W/(m·K)] at the interior cell, when gas
     /// and transport resources are registered.
     pub kappa: Option<f64>,
+    /// Physical coordinates `[x, y, z]` of the boundary face centroid (m).
+    pub face_centroid: [f64; 3],
+    /// Current simulation time (s), from [`BoundaryTime`] when registered (else `0.0`).
+    pub time: f64,
+}
+
+/// Closure-backed face-centroid- and time-aware boundary condition.
+///
+/// Always opts into [`BoundaryCondition::needs_face_context`] so `boundary_system`
+/// passes [`BoundaryFaceContext`] (including `face_centroid` and `time`).
+pub struct FunctionalBc<F>
+where
+    F: Fn(&ConsVar, BoundarySide, &dyn Eos, &BoundaryFaceContext) -> ConsVar + Send + Sync,
+{
+    name: &'static str,
+    func: F,
+}
+
+impl<F> FunctionalBc<F>
+where
+    F: Fn(&ConsVar, BoundarySide, &dyn Eos, &BoundaryFaceContext) -> ConsVar + Send + Sync,
+{
+    pub fn new(name: &'static str, func: F) -> Self {
+        Self { name, func }
+    }
+}
+
+impl<F> BoundaryCondition for FunctionalBc<F>
+where
+    F: Fn(&ConsVar, BoundarySide, &dyn Eos, &BoundaryFaceContext) -> ConsVar + Send + Sync,
+{
+    fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        let ctx = BoundaryFaceContext {
+            dn_wall: 0.0,
+            kappa: None,
+            face_centroid: [0.0; 3],
+            time: 0.0,
+        };
+        (self.func)(interior, side, eos, &ctx)
+    }
+
+    fn ghost_with_context(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+        ctx: &BoundaryFaceContext,
+    ) -> ConsVar {
+        (self.func)(interior, side, eos, ctx)
+    }
+
+    fn needs_face_context(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &'static str {
+        self.name
+    }
 }
 
 /// A rule for the ghost state on one physical-boundary face, given the interior
@@ -732,6 +795,7 @@ fn wrap_side<M: StructuredMesh>(
 
 /// `Boundary`: fill each physical-boundary face's ghost from its BC. Faces with
 /// an MPI neighbor carry `patch == None` (filled by halo), so they are skipped.
+#[allow(clippy::too_many_arguments)]
 pub fn boundary_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -740,12 +804,14 @@ pub fn boundary_system<M: FvMesh>(
     transport: Option<Res<TransportModel>>,
     visc: Option<Res<Viscosity>>,
     pr: Option<Res<Prandtl>>,
+    btime: Option<Res<BoundaryTime>>,
 ) {
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let transport_ref = transport.as_deref().copied();
     let visc_ref = visc.as_deref().copied();
     let pr_val = pr.as_deref().copied().unwrap_or(Prandtl::AIR);
+    let time = btime.as_deref().map_or(0.0, |t| t.0);
     mesh.for_each_face(&mut |f| {
         if let Some(p) = f.patch {
             let side = BoundarySide::from_index(p).expect("valid boundary side");
@@ -776,7 +842,12 @@ pub fn boundary_system<M: FvMesh>(
                 } else {
                     None
                 };
-                let ctx = BoundaryFaceContext { dn_wall, kappa };
+                let ctx = BoundaryFaceContext {
+                    dn_wall,
+                    kappa,
+                    face_centroid: fc,
+                    time,
+                };
                 state.u[f.other] = bc.ghost_with_context(&interior, side, eos, &ctx);
             } else {
                 state.u[f.other] = bc.ghost(&interior, side, eos);
@@ -1108,6 +1179,8 @@ mod tests {
         let ctx = BoundaryFaceContext {
             dn_wall,
             kappa: Some(kappa),
+            face_centroid: [0.0; 3],
+            time: 0.0,
         };
         let g = bc.ghost_with_context(&interior, BoundarySide::YLo, &eos, &ctx);
         let gp = eos.cons_to_prim(&g);
@@ -1140,6 +1213,8 @@ mod tests {
         let ctx = BoundaryFaceContext {
             dn_wall: 0.01,
             kappa: Some(100.0),
+            face_centroid: [0.0; 3],
+            time: 0.0,
         };
         let g_rad = bc.ghost_with_context(&interior, BoundarySide::YLo, &eos, &ctx);
         let g_adi = NoSlipWall.ghost(&interior, BoundarySide::YLo, &eos);
@@ -1270,6 +1345,69 @@ mod tests {
         assert!(
             (tw - tw_expected).abs() / tw_expected < 1e-12,
             "tw={tw} vs tw_expected={tw_expected} (tg={tg}, tf={tf})"
+        );
+    }
+
+    #[test]
+    fn functional_bc_receives_face_centroid_and_boundary_time() {
+        use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
+        use grass_app::App;
+
+        let eos = IdealGas::air();
+        let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 300.0));
+
+        // Direct trait checks.
+        let bc = FunctionalBc::new("TestFunctional", |_u, _side, eos, ctx| {
+            let rho = 1.0 + ctx.face_centroid[0] + 0.1 * ctx.time;
+            eos.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, 1e5, 300.0))
+        });
+        assert!(bc.needs_face_context());
+        assert_eq!(bc.name(), "TestFunctional");
+        let g_plain = bc.ghost(&u0, BoundarySide::XLo, &eos);
+        assert!((g_plain.rho - 1.0).abs() < 1e-12);
+
+        let cfg = UniformMeshConfig {
+            nx: 4,
+            ny: 2,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [1.0, 0.0, 0.0],
+            bounds_hi: [5.0, 2.0, 1.0],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        };
+        let bcs = BoundaryRegistry::default().with(BoundarySide::XHi, bc);
+
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: cfg });
+        app.add_resource(EosResource(Arc::new(eos)));
+        app.add_resource(bcs);
+        app.add_resource(BoundaryTime(2.5));
+        app.add_update_system(
+            boundary_system::<UniformMesh>,
+            field_core::MeshScheduleSet::Boundary,
+        );
+        field_core::register_field_data!(&mut app, CfdState::default());
+        app.prepare();
+        {
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut st = reg.expect_mut::<CfdState>("CfdState");
+            st.u.fill(u0);
+        }
+        app.run();
+
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let st = reg.expect::<CfdState>("CfdState");
+        let ng = mesh.n_ghost();
+        let [ni, _, _] = mesh.dims();
+        // XHi ghost cell at i = ng + ni; face centroid lies on x = 5.0, time = 2.5 -> rho = 1 + 5 + 0.25 = 6.25.
+        let c_ghost = mesh.idx_raw(ng + ni, ng, ng);
+        assert!(
+            (st.u[c_ghost].rho - 6.25).abs() < 1e-12,
+            "expected rho=6.25 from face_centroid[0]=5.0 and time=2.5, got {}",
+            st.u[c_ghost].rho
         );
     }
 }

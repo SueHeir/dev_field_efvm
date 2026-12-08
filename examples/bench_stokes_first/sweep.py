@@ -145,14 +145,14 @@ def remote_script(cases: list[dict]) -> str:
     lines = [
         "set -u",
         f"mkdir -p {shlex.quote(str(JSON_DIR.relative_to(ROOT)))}",
-        f"cargo build --release --bin {BIN} || exit 1",
+        f"cargo build --release --example {BIN} || exit 1",
         "rc=0",
     ]
     for c in cases:
         rel = JSON_DIR.relative_to(ROOT) / f"{c['name']}.json"
         argv = " ".join(shlex.quote(a) for a in c["argv"])
         lines.append(
-            f"( RAYON_NUM_THREADS=2 ./target/release/{BIN} {argv} "
+            f"( RAYON_NUM_THREADS=2 ./target/release/examples/{BIN} {argv} "
             f"--out {shlex.quote(str(rel))} > out_{c['name']}.log 2>&1 "
             f"|| echo FAILED {c['name']} ) &"
         )
@@ -177,7 +177,7 @@ def run_local() -> int:
     """
     JSON_DIR.mkdir(parents=True, exist_ok=True)
     build = subprocess.run(
-        ["cargo", "build", "--release", "--bin", BIN], cwd=ROOT, text=True
+        ["cargo", "build", "--release", "--example", BIN], cwd=ROOT, text=True
     )
     if build.returncode != 0:
         print(f"[local] cargo build exited {build.returncode}")
@@ -185,7 +185,7 @@ def run_local() -> int:
     bad = 0
     for c in sorted(all_cases(), key=lambda c: c["weight"]):
         out = JSON_DIR / f"{c['name']}.json"
-        cmd = [str(ROOT / "target" / "release" / BIN), *c["argv"],
+        cmd = [str(ROOT / "target" / "release" / "examples" / BIN), *c["argv"],
                "--out", str(out.relative_to(ROOT))]
         print(f"[local] {c['name']}: {' '.join(cmd[1:])}", flush=True)
         rc = subprocess.run(cmd, cwd=ROOT, text=True).returncode

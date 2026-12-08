@@ -86,7 +86,7 @@ def build_on_macs():
             "--host",
             host,
             "--",
-            "cargo build --release --bin bench_noneq_5sp_0d_bath",
+            "cargo build --release --example bench_noneq_5sp_0d_bath",
         ]
         rc, out, err = run_cmd(cmd)
         return host, rc, out, err
@@ -111,7 +111,7 @@ def run_case_mac(case_id):
         "--pull",
         rel_out,
         "--",
-        f"cargo run --release --bin bench_noneq_5sp_0d_bath -- --case {case_id} --out {rel_out}",
+        f"cargo run --release --example bench_noneq_5sp_0d_bath -- --case {case_id} --out {rel_out}",
     ]
     rc, out, err = run_cmd(cmd)
     return case_id, rc, out, err

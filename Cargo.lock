@@ -769,6 +769,7 @@ name = "test_cfd"
 version = "0.1.0"
 dependencies = [
  "cfd_boundary",
+ "cfd_diag",
  "cfd_eos",
  "cfd_ibm",
  "cfd_output",
@@ -780,7 +781,6 @@ dependencies = [
  "field_core",
  "field_p4est",
  "grass_app",
- "grass_io",
  "grass_mpi",
  "grass_scheduler",
 ]

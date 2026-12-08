@@ -16,8 +16,6 @@
 //! finite difference.
 
 use std::env;
-use std::fs;
-use std::path::Path;
 use std::time::Instant;
 
 use cfd_boundary::{BoundaryRegistry, IsothermalWall, Periodic, SlipWall, StructuredBoundaryPlugin};
@@ -189,28 +187,10 @@ impl ExactCouette {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-fn host_name() -> String {
-    env::var("MAC_RUN_HOST")
-        .or_else(|_| env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "unknown".to_string())
-}
-
-fn arch_string() -> String {
-    format!("{}-{}", env::consts::ARCH, env::consts::OS)
-}
-
-fn jarr(vals: &[f64]) -> String {
-    let items: Vec<String> = vals.iter().map(|v| format!("{v:.12e}")).collect();
-    format!("[{}]", items.join(", "))
-}
+use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, body: &str) {
-    if let Some(parent) = Path::new(path).parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).expect("create output dir");
-        }
-    }
-    fs::write(path, body).expect("write json");
+    cfd_verify::case_runner::write_case_json(path, body);
 }
 
 fn build_channel_app(

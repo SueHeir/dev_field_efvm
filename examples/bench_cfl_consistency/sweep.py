@@ -45,32 +45,26 @@ DT_RESULTS = CASE / "results_dt.json"
 PLOTS = CASE / "plots"
 
 
-def fitted_order(ns: list[int], errs: list[float]) -> float:
-    xs = [log(n) for n in ns]
-    ys = [log(e) for e in errs]
-    m = len(xs)
-    sx, sy = sum(xs), sum(ys)
-    sxx = sum(x * x for x in xs)
-    sxy = sum(x * y for x, y in zip(xs, ys))
-    return -(m * sxy - sx * sy) / (m * sxx - sx * sx)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import fitted_order
 
 
 def run_gate() -> None:
     for cmd in (
         [
             "cargo", "run", "--release", "-p", "dev_field_efvm",
-            "--bin", "bench_cfl_dt_agreement",
+            "--example", "bench_cfl_dt_agreement",
             "--", str(DT_RESULTS.relative_to(ROOT)),
         ],
         [
             "cargo", "run", "--release", "-p", "dev_field_efvm",
-            "--features", "mpi_backend", "--bin", "bench_cfl_consistency",
+            "--features", "mpi_backend", "--example", "bench_cfl_consistency",
             "--", str(RESULTS.relative_to(ROOT)),
         ],
     ):
         run = subprocess.run(cmd, cwd=ROOT, text=True)
         if run.returncode != 0:
-            raise SystemExit(f"{cmd[cmd.index('--bin') + 1]} exited {run.returncode}")
+            raise SystemExit(f"{cmd[cmd.index('--example') + 1]} exited {run.returncode}")
 
 
 def main() -> int:

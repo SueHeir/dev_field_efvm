@@ -21,7 +21,7 @@ set -u
 
 NY="${1:-64}"
 SUBSTEPS="${2:-300}"
-BIN=target/release/bench_surface_loads_ranks
+BIN=target/release/examples/bench_surface_loads_ranks
 OUT=examples/bench_surface_loads_ranks/out
 mkdir -p "$OUT"
 rc_total=0
@@ -34,7 +34,7 @@ record() {
 }
 
 note "leg A: serial build, no MPI feature"
-cargo build --release --bin bench_surface_loads_ranks
+cargo build --release --example bench_surface_loads_ranks
 record buildA $?
 
 "$BIN" --mode exact --ny "$NY" --out "$OUT/serial"
@@ -43,7 +43,7 @@ record "serial:exact" $?
 record "serial:cfd" $?
 
 note "leg B: mpi_uniform build"
-cargo build --release --bin bench_surface_loads_ranks --features mpi_uniform
+cargo build --release --example bench_surface_loads_ranks --features mpi_uniform
 record buildB $?
 
 for np in 1 2 4; do

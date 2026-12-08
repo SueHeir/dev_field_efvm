@@ -18,7 +18,6 @@
 use std::env;
 use std::f64::consts::PI;
 use std::fs;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -61,35 +60,10 @@ const TMR_T_INF: f64 = 300.0; // 540 deg R
 const TMR_RE_UNIT: f64 = 5.0e6; // Re per unit length; plate x in [0, 2] => Re_L = 10^7
 const TMR_X_PROBE: f64 = 0.970084071;
 
-fn host_name() -> String {
-    env::var("MAC_RUN_HOST")
-        .or_else(|_| env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "unknown".to_string())
-}
-
-fn arch_string() -> String {
-    format!("{}-{}", env::consts::ARCH, env::consts::OS)
-}
-
-fn jarr(xs: &[f64]) -> String {
-    let mut s = String::from("[");
-    for (i, x) in xs.iter().enumerate() {
-        if i > 0 {
-            s.push_str(", ");
-        }
-        s.push_str(&format!("{x:.12e}"));
-    }
-    s.push(']');
-    s
-}
+use cfd_verify::case_runner::{arch_string, host as host_name, jarr};
 
 fn write_json(path: &str, body: &str) {
-    if let Some(parent) = Path::new(path).parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).expect("create output dir");
-        }
-    }
-    fs::write(path, body).expect("write json");
+    cfd_verify::case_runner::write_case_json(path, body);
 }
 
 fn steady_rel(app: &App) -> f64 {

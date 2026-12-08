@@ -101,7 +101,7 @@ def cmd_build() -> None:
         log_path = LOG_DIR / f"build_{host}.log"
         lf = log_path.open("w")
         p = subprocess.Popen(
-            [str(MAC_RUN), "--host", host, "--", "cargo build --release --bin bench_thermally_perfect_cylinder"],
+            [str(MAC_RUN), "--host", host, "--", "cargo build --release --example bench_thermally_perfect_cylinder"],
             cwd=REPO,
             stdout=lf,
             stderr=subprocess.STDOUT,
@@ -133,7 +133,7 @@ def run_one_case(case: dict, host: str = "auto") -> tuple[str, int]:
     log_path = LOG_DIR / f"{tag}.log"
 
     inner = (
-        f"target/release/bench_thermally_perfect_cylinder "
+        f"target/release/examples/bench_thermally_perfect_cylinder "
         f"--eos {case['eos']} "
         f"--cells-per-radius {case['r_cells']} "
         f"--scheme {case['scheme']} "

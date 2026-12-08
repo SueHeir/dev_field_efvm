@@ -71,9 +71,9 @@ def fail(msg: str) -> None:
 
 def run_binaries() -> None:
     for cmd in (
-        ["cargo", "run", "--release", "-p", "dev_field_efvm", "--bin",
+        ["cargo", "run", "--release", "-p", "dev_field_efvm", "--example",
          "bench_cfl_diffusive_gate", "--", str(GATE_JSON)],
-        ["cargo", "run", "--release", "-p", "dev_field_efvm", "--bin",
+        ["cargo", "run", "--release", "-p", "dev_field_efvm", "--example",
          "bench_cfl_diffusive_limit", "--", "--out", str(FULL_JSON)],
     ):
         print("+", " ".join(cmd))

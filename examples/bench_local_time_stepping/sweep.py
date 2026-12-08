@@ -42,8 +42,8 @@ CASES = ["wedge", "billig", "stiff", "timeaccurate"]
 def run_gate(args: argparse.Namespace) -> int:
     DATA.mkdir(parents=True, exist_ok=True)
     cmd = (
-        "cargo build --release --bin bench_local_time_stepping && "
-        "cargo run --release --bin bench_local_time_stepping -- "
+        "cargo build --release --example bench_local_time_stepping && "
+        "cargo run --release --example bench_local_time_stepping -- "
         f"--case {args.case} --out examples/bench_local_time_stepping/data "
         f"--max-secs {args.max_secs} --rel-tol {args.rel_tol} "
         f"--n-wedge {args.n_wedge} --n-billig {args.n_billig} "

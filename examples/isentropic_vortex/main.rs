@@ -33,13 +33,13 @@
 //! builds and validates without a p4est install.
 
 use cfd_boundary::{BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, IdealGas};
+use cfd_eos::IdealGas;
 use cfd_output::write_vtk;
 use cfd_solver::{
     advance_to_time_target, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
     SolverConfig, SolverPlugin, SolverState, TimeTarget, TimeTargetPlugin,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_state::{CfdState, ConsVar};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig, Vec3,
@@ -95,32 +95,14 @@ struct ConvergenceCfg {
 /// the initial field, translated by the mean flow. Returns the conserved state
 /// at a point. Nondimensional (ρ∞ = p∞ = T∞ = 1); only γ enters the dynamics.
 fn vortex_state(v: &VortexCfg, t: f64, x: Vec3) -> ConsVar {
-    let eos = IdealGas {
+    cfd_diag::vortex::ShuVortex {
         gamma: v.gamma,
-        r_gas: 1.0,
-    };
-    let cx = 0.5 * v.domain + v.mean_u * t;
-    let cy = 0.5 * v.domain + v.mean_v * t;
-    let dx = x[0] - cx;
-    let dy = x[1] - cy;
-    let r2 = dx * dx + dy * dy;
-    let f = (0.5 * (1.0 - r2)).exp();
-    let du = -v.beta / (2.0 * std::f64::consts::PI) * dy * f;
-    let dv = v.beta / (2.0 * std::f64::consts::PI) * dx * f;
-    // δT = -(γ-1)β²/(8γπ²) · exp(1-r²);  ρ = T^{1/(γ-1)};  p = ρ^γ  (S ≡ 1).
-    let dtemp = -(v.gamma - 1.0) * v.beta * v.beta / (8.0 * v.gamma * std::f64::consts::PI.powi(2))
-        * (1.0 - r2).exp();
-    let temp = 1.0 + dtemp;
-    let rho = temp.powf(1.0 / (v.gamma - 1.0));
-    let p = rho.powf(v.gamma);
-    eos.prim_to_cons(&PrimVar::new(
-        rho,
-        v.mean_u + du,
-        v.mean_v + dv,
-        0.0,
-        p,
-        temp,
-    ))
+        beta: v.beta,
+        mean_u: v.mean_u,
+        mean_v: v.mean_v,
+        domain: v.domain,
+    }
+    .state(t, x)
 }
 
 /// One converged run at `n × n` cells; returns `(mesh-averaged L1 density error,
@@ -225,17 +207,7 @@ fn run_case(cfg: &Config, n: usize) -> (f64, App) {
 }
 
 /// Least-squares slope of `log(err)` vs `log(1/h)` — the fitted convergence order.
-fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
-    let xs: Vec<f64> = ns.iter().map(|&n| (n as f64).ln()).collect();
-    let ys: Vec<f64> = errs.iter().map(|&e| e.ln()).collect();
-    let m = xs.len() as f64;
-    let sx: f64 = xs.iter().sum();
-    let sy: f64 = ys.iter().sum();
-    let sxx: f64 = xs.iter().map(|x| x * x).sum();
-    let sxy: f64 = xs.iter().zip(&ys).map(|(x, y)| x * y).sum();
-    // err ~ h^p = (1/n)^p ⇒ ln err = -p ln n + c ⇒ slope is -p.
-    -(m * sxy - sx * sy) / (m * sxx - sx * sx)
-}
+use cfd_diag::convergence::fitted_order;
 
 fn main() {
     let path = std::env::args()

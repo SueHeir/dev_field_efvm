@@ -192,7 +192,7 @@ def remote_script(cases: list[dict]) -> str:
     lines = [
         "set -u",
         f"mkdir -p {rel_json}",
-        f"cargo build --release --bin {BIN} {' '.join(FEATURES)} || exit 1",
+        f"cargo build --release --example {BIN} {' '.join(FEATURES)} || exit 1",
         "rc=0",
     ]
     for c in cases:
@@ -200,7 +200,7 @@ def remote_script(cases: list[dict]) -> str:
         launcher = "" if c["ranks"] == 1 and c["name"] == "predicate" else f"mpirun -np {c['ranks']} "
         lines.append(f"echo '=== {c['name']} ==='")
         lines.append(
-            f"{launcher}./target/release/{BIN} {argv} --out {rel_json} "
+            f"{launcher}./target/release/examples/{BIN} {argv} --out {rel_json} "
             f"> out_{c['name']}.log 2>&1 || {{ echo FAILED {c['name']}; rc=1; }}"
         )
         lines.append(f"tail -14 out_{c['name']}.log")

@@ -11,13 +11,13 @@
 //! Reference solution: Shu, ICASE Report 97-65 (1998), section 4.1.
 
 use cfd_boundary::{boundary_system, BoundaryRegistry, SlipWall, SupersonicOutflow};
-use cfd_eos::{Eos, EosResource, IdealGas};
+use cfd_eos::{EosResource, IdealGas};
 use cfd_riemann::Rusanov;
 use cfd_solver::{
     cfl_generic_system, flux_system, halo_system, update_system, zero_rhs_system,
     RiemannFluxResource, Rk3Integrator, SolverConfig, SolverState, TimeIntegratorResource,
 };
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_state::{CfdState, ConsVar};
 use field_core::{
     register_field_data, BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh,
     MeshScheduleSet, Vec3,
@@ -40,24 +40,14 @@ fn resize_forest(mesh: Res<ForestMesh>, reg: Res<FieldRegistry>) {
 }
 
 fn vortex_state(t: f64, x: Vec3) -> ConsVar {
-    let eos = IdealGas {
+    cfd_diag::vortex::ShuVortex {
         gamma: GAMMA,
-        r_gas: 1.0,
-    };
-    let cx = 0.5 * DOMAIN + MEAN_U * t;
-    let cy = 0.5 * DOMAIN + MEAN_V * t;
-    let dx = x[0] - cx;
-    let dy = x[1] - cy;
-    let r2 = dx * dx + dy * dy;
-    let f = (0.5 * (1.0 - r2)).exp();
-    let du = -BETA / (2.0 * std::f64::consts::PI) * dy * f;
-    let dv = BETA / (2.0 * std::f64::consts::PI) * dx * f;
-    let dtemp = -(GAMMA - 1.0) * BETA * BETA / (8.0 * GAMMA * std::f64::consts::PI.powi(2))
-        * (1.0 - r2).exp();
-    let temp = 1.0 + dtemp;
-    let rho = temp.powf(1.0 / (GAMMA - 1.0));
-    let p = rho.powf(GAMMA);
-    eos.prim_to_cons(&PrimVar::new(rho, MEAN_U + du, MEAN_V + dv, 0.0, p, temp))
+        beta: BETA,
+        mean_u: MEAN_U,
+        mean_v: MEAN_V,
+        domain: DOMAIN,
+    }
+    .state(t, x)
 }
 
 fn static_vortex_forest(base_n: usize) -> ForestMesh {
@@ -166,16 +156,7 @@ fn l1_density_error(base_n: usize) -> f64 {
     num / vol
 }
 
-fn fitted_order(ns: &[usize], errs: &[f64]) -> f64 {
-    let xs: Vec<f64> = ns.iter().map(|&n| (n as f64).ln()).collect();
-    let ys: Vec<f64> = errs.iter().map(|&e| e.ln()).collect();
-    let m = xs.len() as f64;
-    let sx: f64 = xs.iter().sum();
-    let sy: f64 = ys.iter().sum();
-    let sxx: f64 = xs.iter().map(|x| x * x).sum();
-    let sxy: f64 = xs.iter().zip(&ys).map(|(x, y)| x * y).sum();
-    -(m * sxy - sx * sy) / (m * sxx - sx * sx)
-}
+use cfd_diag::convergence::fitted_order;
 
 #[test]
 fn p4est_static_amr_vortex_is_first_order_accurate() {

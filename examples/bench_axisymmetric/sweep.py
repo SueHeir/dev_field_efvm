@@ -22,8 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(HERE, "out")
 PLOTS = os.path.join(HERE, "plots")
-CONE = os.path.join(ROOT, "target", "release", "bench_axisym_cone")
-FREE = os.path.join(ROOT, "target", "release", "bench_axisym_freestream")
+CONE = os.path.join(ROOT, "target", "release", "examples", "bench_axisym_cone")
+FREE = os.path.join(ROOT, "target", "release", "examples", "bench_axisym_freestream")
 
 MACHS = [2, 4, 8]
 THETAS = [10, 20, 30]
@@ -59,8 +59,8 @@ def main():
     if not a.no_run:
         for b in (CONE, FREE):
             if not os.path.exists(b):
-                sys.exit(f"missing {b}; cargo build --release --bin "
-                         f"bench_axisym_freestream --bin bench_axisym_cone")
+                sys.exit(f"missing {b}; cargo build --release --example "
+                         f"bench_axisym_freestream --example bench_axisym_cone")
         print("# gate 1: free-stream / quiescent preservation")
         sh([FREE, "--json", os.path.join(OUT, "freestream.json")],
            os.path.join(OUT, "freestream.log"))

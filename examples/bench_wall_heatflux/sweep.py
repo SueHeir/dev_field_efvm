@@ -3,7 +3,7 @@
 
 Four explicit stages:
     sweep.py --plan     # print the case matrix and pre-declared pass bands
-    sweep.py --build    # cargo build --release --bin bench_wall_heatflux on each Mac
+    sweep.py --build    # cargo build --release --example bench_wall_heatflux on each Mac
     sweep.py --run      # run all cases in parallel across mini-1 and mini-2
     sweep.py --plot     # gate committed JSONs, generate plots, write summary
     sweep.py --gate     # gate committed JSONs only (exit 0 iff all gated checks PASS)
@@ -139,7 +139,7 @@ def stage_build(hosts: list[str]) -> int:
 
     def build_one(h: str) -> None:
         log = LOG_DIR / f"build_{h}.log"
-        cmd = [str(MAC_RUN), "--host", h, "--", "cargo", "build", "--release", "--bin", BIN]
+        cmd = [str(MAC_RUN), "--host", h, "--", "cargo", "build", "--release", "--example", BIN]
         with log.open("w") as f:
             p = subprocess.run(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
         rcs[h] = p.returncode
@@ -178,7 +178,7 @@ def stage_run(only: list[str] | None, max_parallel: int) -> int:
             rel_json = f"examples/bench_wall_heatflux/out/json/{cid}.json"
             log = LOG_DIR / f"{cid}.log"
             remote_cmd = (
-                f"./target/release/{BIN} "
+                f"./target/release/examples/{BIN} "
                 + " ".join(c["args"])
                 + f" --max-secs {c['cap']} --out {rel_json}"
             )
@@ -211,11 +211,12 @@ def stage_run(only: list[str] | None, max_parallel: int) -> int:
 
 # ───────────────────────────── stage: --gate / --plot ─────────────────────────
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+import sweeplib
+
+
 def load_json(cid: str) -> dict | None:
-    p = JSON_DIR / f"{cid}.json"
-    if not p.exists():
-        return None
-    return json.loads(p.read_text())
+    return sweeplib.load_json(JSON_DIR / f"{cid}.json")
 
 
 def fit_loglog_slope(xs: list[float], ys: list[float]) -> float:

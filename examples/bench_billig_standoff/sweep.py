@@ -332,13 +332,13 @@ def cmd_exec(args):
     print(f"[exec] host={os.environ.get('MAC_RUN_HOST', 'local')} cases={len(tags)} "
           f"jobs={jobs}", flush=True)
     build = subprocess.run(
-        ["cargo", "build", "--release", "--bin", BIN_NAME],
+        ["cargo", "build", "--release", "--example", BIN_NAME],
         cwd=REPO_ROOT,
     )
     if build.returncode != 0:
         print(f"[exec] FATAL: release build failed (exit {build.returncode})", flush=True)
         return build.returncode
-    exe = os.path.join(REPO_ROOT, "target", "release", BIN_NAME)
+    exe = os.path.join(REPO_ROOT, "target", "release", "examples", BIN_NAME)
 
     def run_one(tag):
         cfg = os.path.join(SWEEP_DIR, f"{tag}.toml")

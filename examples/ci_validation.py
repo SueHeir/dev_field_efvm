@@ -71,7 +71,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     "local_time_stepping_equivalence": (
         "G3 timing ratio is host-load sensitive (would flake on a loaded CI runner); "
         "equivalence is gated host-independently by `cargo test -p cfd_steady`. "
-        "Run standalone: cargo run --release --bin bench_local_time_stepping -- --case all"
+        "Run standalone: cargo run --release --example bench_local_time_stepping -- --case all"
     ),
     "shu_osher_entropy_wave": (
         "G4 entropy-wave amplitude misses its pre-declared band (honest FAIL, exits 1); "
@@ -103,7 +103,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "equilibrium_air": (
         "standalone NASA RP-1181 equilibrium-air EOS and Mach 4-15 normal-shock driver "
-        "(9/9 PASS); run: cargo run --release -p dev_field_efvm --bin bench_equilibrium_air"
+        "(9/9 PASS); run: cargo run --release -p dev_field_efvm --example bench_equilibrium_air"
     ),
     "impinging_jet": (
         "14-case axisymmetric r-z Mac mini sweep with honest inviscid far-field FAILs "
@@ -135,7 +135,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "thermally_perfect_air": (
         "standalone NASA/TP-2002-211556 thermally-perfect air validation driver (9/9 PASS); "
-        "run: cargo run --release -p dev_field_efvm --bin bench_thermally_perfect_air"
+        "run: cargo run --release -p dev_field_efvm --example bench_thermally_perfect_air"
     ),
     "thermally_perfect_cylinder": (
         "10-case Mac mini hypersonic cylinder sweep (5 PASS, 2 honest FAIL: G1 wall_cap, "
@@ -196,7 +196,7 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
             "periodic_advected_pulse",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "periodic_advected_pulse", "--",
+                "--example", "periodic_advected_pulse", "--",
                 "examples/periodic_advected_pulse/config.toml",
             ],
         ),
@@ -204,7 +204,7 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
             "poisson_mms",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "poisson_mms", "--",
+                "--example", "poisson_mms", "--",
                 "examples/poisson_mms/config.toml",
             ],
         ),
@@ -212,7 +212,7 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
             "sphere_drag_resolved",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "sphere_drag_resolved", "--",
+                "--example", "sphere_drag_resolved", "--",
                 "examples/sphere_drag_resolved/config.toml",
             ],
         ),
@@ -224,7 +224,7 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
             "bench_surface_loads",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_surface_loads", "--",
+                "--example", "bench_surface_loads", "--",
                 "all", "--out", "examples/bench_surface_loads/out",
             ],
         ),
@@ -232,28 +232,28 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
             "bench_verification freestream-uniform",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_verification", "--", "freestream-uniform",
+                "--example", "bench_verification", "--", "freestream-uniform",
             ],
         ),
         (
             "bench_verification conservation",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_verification", "--", "conservation",
+                "--example", "bench_verification", "--", "conservation",
             ],
         ),
         (
             "bench_verification conservation-control",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_verification", "--", "conservation-control",
+                "--example", "bench_verification", "--", "conservation-control",
             ],
         ),
         (
             "bench_cfl_dt_agreement",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_cfl_dt_agreement", "--",
+                "--example", "bench_cfl_dt_agreement", "--",
                 "examples/bench_cfl_consistency/results_dt.json",
             ],
         ),
@@ -261,7 +261,7 @@ def smoke_gates() -> list[tuple[str, list[str]]]:
             "bench_cfl_diffusive_gate",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_cfl_diffusive_gate", "--",
+                "--example", "bench_cfl_diffusive_gate", "--",
                 "examples/bench_cfl_diffusive_limit/results_gate.json",
             ],
         ),
@@ -280,7 +280,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
             "isentropic_vortex",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "isentropic_vortex", "--",
+                "--example", "isentropic_vortex", "--",
                 "examples/isentropic_vortex/config.toml",
             ],
         ),
@@ -288,7 +288,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
             "cylinder_drag_validation",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "cylinder_drag_validation", "--",
+                "--example", "cylinder_drag_validation", "--",
                 "examples/cylinder_drag_validation/config.toml",
             ],
         ),
@@ -296,7 +296,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
             "sphere_drag_validation",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "sphere_drag_validation", "--",
+                "--example", "sphere_drag_validation", "--",
                 "examples/sphere_drag_validation/config.toml",
             ],
         ),
@@ -304,7 +304,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
             "dkt_sedimentation",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "dkt_sedimentation", "--",
+                "--example", "dkt_sedimentation", "--",
                 "examples/dkt_sedimentation/config.toml",
             ],
         ),
@@ -312,7 +312,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
             "blast_waves",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "blast_waves", "--",
+                "--example", "blast_waves", "--",
                 "examples/bench_blast_waves/config.toml", "--all",
             ],
         ),
@@ -322,7 +322,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
         ),
         (
             "bench_prandtl_meyer unit tests",
-            ["cargo", "test", "--release", "-p", "dev_field_efvm", "--bin", "bench_prandtl_meyer"],
+            ["cargo", "test", "--release", "-p", "dev_field_efvm", "--example", "bench_prandtl_meyer"],
         ),
         (
             "bench_prandtl_meyer (committed JSON judge)",
@@ -332,7 +332,7 @@ def full_serial_gates() -> list[tuple[str, list[str]]]:
             "bench_mms_viscous_operator",
             [
                 "cargo", "run", "--release", "-p", "dev_field_efvm",
-                "--bin", "bench_mms_viscous_operator", "--",
+                "--example", "bench_mms_viscous_operator", "--",
                 "--out", "examples/bench_mms_viscous_operator/out", "--tag", "ci",
             ],
         ),
@@ -424,7 +424,7 @@ def main() -> int:
                 "cfl_consistency_vortex_order",
                 [
                     "cargo", "run", "--release", "-p", "dev_field_efvm",
-                    "--features", "mpi_backend", "--bin", "bench_cfl_consistency", "--",
+                    "--features", "mpi_backend", "--example", "bench_cfl_consistency", "--",
                     "examples/bench_cfl_consistency/results.json",
                 ],
             )
@@ -432,7 +432,7 @@ def main() -> int:
                 "amr_interface_order",
                 [
                     "cargo", "run", "--release", "-p", "dev_field_efvm",
-                    "--features", "mpi_backend", "--bin", "bench_amr_interface_order", "--",
+                    "--features", "mpi_backend", "--example", "bench_amr_interface_order", "--",
                     "--fo-extra", "--max-secs", "1800",
                 ],
             )
@@ -453,13 +453,13 @@ def main() -> int:
                 "build restart_determinism + p4est_multirank",
                 [
                     "cargo", "build", "--release", "-p", "dev_field_efvm",
-                    "--bin", "restart_determinism", "--bin", "p4est_multirank",
+                    "--example", "restart_determinism", "--example", "p4est_multirank",
                     "--features", "mpi_backend",
                 ],
             )
-            run_cmd("restart_determinism (np=1)", ["mpirun", "-np", "1", "target/release/restart_determinism"])
-            run_cmd("restart_determinism (np=2)", ["mpirun", "-np", "2", "target/release/restart_determinism"])
-            run_cmd("p4est_multirank (np=2)", ["mpirun", "-np", "2", "target/release/p4est_multirank"])
+            run_cmd("restart_determinism (np=1)", ["mpirun", "-np", "1", "target/release/examples/restart_determinism"])
+            run_cmd("restart_determinism (np=2)", ["mpirun", "-np", "2", "target/release/examples/restart_determinism"])
+            run_cmd("p4est_multirank (np=2)", ["mpirun", "-np", "2", "target/release/examples/p4est_multirank"])
             run_cmd("bench_verification MPI/p4est sweep", [bench_python(), "examples/bench_verification/sweep.py"])
         else:
             reasons = []
@@ -477,7 +477,7 @@ def main() -> int:
                 "build bench_surface_loads_ranks",
                 [
                     "cargo", "build", "--release", "-p", "dev_field_efvm",
-                    "--bin", "bench_surface_loads_ranks", "--features", "mpi_uniform",
+                    "--example", "bench_surface_loads_ranks", "--features", "mpi_uniform",
                 ],
             )
             out_dir = REPO_ROOT / "target" / "surface_loads_ranks_ci"
@@ -488,14 +488,14 @@ def main() -> int:
                 run_cmd(
                     f"bench_surface_loads_ranks exact (np={np})",
                     [
-                        "mpirun", "-np", np, "target/release/bench_surface_loads_ranks",
+                        "mpirun", "-np", np, "target/release/examples/bench_surface_loads_ranks",
                         "--mode", "exact", "--ny", "64", "--out", "target/surface_loads_ranks_ci",
                     ],
                 )
                 run_cmd(
                     f"bench_surface_loads_ranks cfd (np={np})",
                     [
-                        "mpirun", "-np", np, "target/release/bench_surface_loads_ranks",
+                        "mpirun", "-np", np, "target/release/examples/bench_surface_loads_ranks",
                         "--mode", "cfd", "--ny", "64", "--steps", "300", "--out", "target/surface_loads_ranks_ci",
                     ],
                 )

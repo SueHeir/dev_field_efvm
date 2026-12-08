@@ -53,7 +53,7 @@ def main() -> int:
         "--release",
         "-p",
         "dev_field_efvm",
-        "--bin",
+        "--example",
         "periodic_advected_pulse",
         "--",
         str(CONFIG.relative_to(ROOT)),

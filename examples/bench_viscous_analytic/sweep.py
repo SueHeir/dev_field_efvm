@@ -126,7 +126,7 @@ def stage_build(hosts: list[str]) -> int:
     case's JSON before it could be pulled. Re-run `--build` after any edit.
     """
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    cmd = f"cargo build --release --bin {BIN}"
+    cmd = f"cargo build --release --example {BIN}"
     rcs: dict[str, int] = {}
 
     def one(host: str) -> None:
@@ -159,7 +159,7 @@ def remote_command(c: dict) -> str:
     jrel = f"examples/bench_viscous_analytic/out/json/{c['id']}.json"
     lrel = f"examples/bench_viscous_analytic/out/log/{c['id']}.log"
     inner = " ".join(
-        ["cargo", "run", "--release", "--bin", BIN, "--"]
+        ["cargo", "run", "--release", "--example", BIN, "--"]
         + c["args"]
         + ["--out", jrel, "--max-seconds", str(c["cap"])]
     )
@@ -248,17 +248,13 @@ def load(mode: str, ny: int) -> dict | None:
         return None
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+import sweeplib
+
+
 def fit_order(dy: list[float], err: list[float]) -> float | None:
     """Least-squares slope of log(err) against log(dy)."""
-    pts = [(math.log(d), math.log(e)) for d, e in zip(dy, err) if e > 0.0]
-    if len(pts) < 2:
-        return None
-    n = len(pts)
-    mx = sum(p[0] for p in pts) / n
-    my = sum(p[1] for p in pts) / n
-    num = sum((p[0] - mx) * (p[1] - my) for p in pts)
-    den = sum((p[0] - mx) ** 2 for p in pts)
-    return num / den if den > 0 else None
+    return sweeplib.fit_order_positive(dy, err)
 
 
 class Gates:

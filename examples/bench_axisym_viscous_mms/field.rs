@@ -203,26 +203,13 @@ impl Transport {
 
     #[inline]
     pub fn mu_and_dmu_dt(&self, t: f64) -> (f64, f64) {
-        match self.visc {
-            Viscosity::Constant(mu) => (mu, 0.0),
-            Viscosity::Sutherland => {
-                const MU_REF: f64 = 1.827e-5;
-                const T_REF: f64 = 291.15;
-                const S: f64 = 120.0;
-                let mu = MU_REF * (t / T_REF).powf(1.5) * (T_REF + S) / (t + S);
-                let dmu = mu * (1.5 / t - 1.0 / (t + S));
-                (mu, dmu)
-            }
-        }
+        cfd_eos::TransportModel::from_resources(self.visc, self.pr).mu_and_dmu_dt(t)
     }
 
     #[inline]
     pub fn k_and_dk_dt(&self, t: f64) -> (f64, f64) {
-        let (mu, dmu) = self.mu_and_dmu_dt(t);
         let cp = self.gas.gamma * self.gas.r_gas / (self.gas.gamma - 1.0);
-        let k = mu * cp / self.pr.0;
-        let dk = dmu * cp / self.pr.0;
-        (k, dk)
+        cfd_eos::TransportModel::from_resources(self.visc, self.pr).kappa_and_dkappa_dt(t, cp)
     }
 }
 

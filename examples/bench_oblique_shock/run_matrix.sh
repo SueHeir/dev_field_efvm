@@ -41,7 +41,7 @@ mkdir -p "$OUT"
 if [ -n "${BENCH_BIN:-}" ]; then
   cmd=("$BENCH_BIN")
 else
-  cmd=(cargo run --release --quiet --bin bench_oblique_shock --)
+  cmd=(cargo run --release --quiet --example bench_oblique_shock --)
 fi
 
 want=("$@")

@@ -54,7 +54,7 @@
 //! ```
 //!
 //! The real call sites are in `cfd_solver`'s and `test_cfd`'s test modules, and
-//! `ci/assert-mpi-gate.py` checks that every test in a multi-test MPI-touching
+//! `.github/scripts/assert-mpi-gate.py` checks that every test in a multi-test MPI-touching
 //! binary has one.
 //!
 //! Do not take the guard twice in one test: it is a plain mutex, not reentrant,

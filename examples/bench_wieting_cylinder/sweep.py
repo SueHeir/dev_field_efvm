@@ -108,7 +108,7 @@ def cmd_build() -> None:
         log_path = LOG_DIR / f"build_{host}.log"
         lf = log_path.open("w")
         p = subprocess.Popen(
-            [str(MAC_RUN), "--host", host, "--", "cargo build --release --bin bench_wieting_cylinder"],
+            [str(MAC_RUN), "--host", host, "--", "cargo build --release --example bench_wieting_cylinder"],
             cwd=REPO,
             stdout=lf,
             stderr=subprocess.STDOUT,
@@ -148,7 +148,7 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
         mesh_flags = f"--cells-per-radius {c['r_cells']} "
 
     remote_cmd = (
-        f"target/release/bench_wieting_cylinder "
+        f"target/release/examples/bench_wieting_cylinder "
         f"--tag {c['tag']} "
         f"--wall {c['wall']} "
         f"--scheme {c['scheme']} "

@@ -17,7 +17,6 @@ cfd_boundary.workspace = true
 cfd_solver.workspace = true
 cfd_ibm.workspace = true
 cfd_output.workspace = true
-grass_io.workspace = true
 field_amr.workspace = true
 grass_scheduler.workspace = true
 grass_mpi.workspace = true
@@ -26,6 +25,7 @@ field_p4est = { workspace = true, optional = true }
 [dev-dependencies]
 # Holds the process-wide MPI gate the multi-test p4est binaries take.
 cfd_test_harness.workspace = true
+cfd_diag.workspace = true
 
 [features]
 # Flip CommPlugin from the serial no-op backend to the real MPI backend (rsmpi),

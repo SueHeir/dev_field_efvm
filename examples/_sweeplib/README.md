@@ -5,7 +5,7 @@ unfinished one must be impossible to report as a result.**
 
 | file | side | what it owns |
 |---|---|---|
-| [`case_runner.rs`](case_runner.rs) | Rust, in the case binary | the STATUS line, the hard wall-clock cap, the verdict, the atomic per-case JSON write, the host/target stamp, the timing figures |
+| `cfd_verify::case_runner` (`crates/cfd_verify/src/case_runner.rs`) | Rust, in the case example | the STATUS line, the hard wall-clock cap, the verdict, the atomic per-case JSON write, the host/target stamp, the timing figures |
 | [`sweeplib.py`](sweeplib.py) | Python, in the bench's `sweep.py` | the four stages (`--plan`, `--anchor`, `--build`, `--run`, `--plot`), the `--no-sync` rule, the `NO_RESULT` stub, the reading-side verdict check |
 
 The directory is named with a leading underscore so it sorts above the
@@ -128,9 +128,7 @@ benchmark.
 ### Rust side
 
 ```rust
-#[path = "../_sweeplib/case_runner.rs"]
-mod case_runner;
-use case_runner::{arg, host, target, write_case_json, Stop, WallCap};
+use cfd_verify::case_runner::{self, arg, host, target, write_case_json, Stop, WallCap};
 
 fn main() {
     let max_seconds: f64 = arg("--max-seconds", "1800").parse().unwrap();

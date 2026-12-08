@@ -11,8 +11,8 @@ ARM="${1:-all}"
 OUT_DIR="examples/bench_impinging_jet/out/json"
 mkdir -p "$OUT_DIR"
 
-cargo build --release --bin bench_impinging_jet
-BIN="./target/release/bench_impinging_jet"
+cargo build --release --example bench_impinging_jet
+BIN="./target/release/examples/bench_impinging_jet"
 
 run_case() {
     local id="$1"; shift

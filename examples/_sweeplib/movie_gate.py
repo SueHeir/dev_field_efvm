@@ -7,8 +7,8 @@ deliverable. So every bench that records a movie has to show that the recorded
 run and the plain run are the *same* run.
 
     tools/movie_gate.py --name blast_hllc1_400 \
-        --plain  'cargo run --release --bin blast_waves -- CFG --case hllc1:400 --out-dir {out}' \
-        --movie  'cargo run --release --bin blast_waves -- CFG --case hllc1:400 --out-dir {out} --movie-dt 2e-4' \
+        --plain  'cargo run --release --example blast_waves -- CFG --case hllc1:400 --out-dir {out}' \
+        --movie  'cargo run --release --example blast_waves -- CFG --case hllc1:400 --out-dir {out} --movie-dt 2e-4' \
         --workdir runs/gate
 
 Both commands run with `{out}` expanded to its own fresh directory. Every file

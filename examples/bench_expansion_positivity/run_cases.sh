@@ -30,7 +30,7 @@ JOBS=6
 if [ "${1:-}" = "-j" ]; then JOBS="$2"; shift 2; fi
 if [ "${1:-}" = "--" ]; then shift; fi
 
-BIN=target/release/bench_expansion_positivity
+BIN=target/release/examples/bench_expansion_positivity
 OUT=examples/bench_expansion_positivity/results
 NX=${NX:-96}
 MAX_FT=${MAX_FT:-3.0}
@@ -48,7 +48,7 @@ p3_m8_t20 8 20
 "
 OPTIONS="conserved primitive characteristic conserved_clip primitive_clip characteristic_clip"
 
-[ -x "$BIN" ] || { echo "missing $BIN -- cargo build --release --bin bench_expansion_positivity" >&2; exit 64; }
+[ -x "$BIN" ] || { echo "missing $BIN -- cargo build --release --example bench_expansion_positivity" >&2; exit 64; }
 mkdir -p "$OUT" "$OUT/logs"
 
 echo "bench_expansion_positivity: nx=$NX max_ft=$MAX_FT max_secs=$MAX_SECS, $JOBS at a time"

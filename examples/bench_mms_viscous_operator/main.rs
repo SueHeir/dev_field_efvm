@@ -434,16 +434,7 @@ fn mixed_derivative_strength(case: &Case, n: usize) -> (f64, f64) {
 
 /// Least-squares slope of `log(err)` against `log(h)`: the observed order of
 /// accuracy. `err ~ C h^p` ⇒ `log err = log C + p log h`, so the slope IS `p`.
-fn fitted_order(h: &[f64], e: &[f64]) -> f64 {
-    let n = h.len() as f64;
-    let (lx, ly): (Vec<f64>, Vec<f64>) =
-        (h.iter().map(|v| v.ln()).collect(), e.iter().map(|v| v.ln()).collect());
-    let mx = lx.iter().sum::<f64>() / n;
-    let my = ly.iter().sum::<f64>() / n;
-    let num: f64 = lx.iter().zip(&ly).map(|(a, b)| (a - mx) * (b - my)).sum();
-    let den: f64 = lx.iter().map(|a| (a - mx) * (a - mx)).sum();
-    num / den
-}
+use cfd_diag::convergence::log_log_slope as fitted_order;
 
 fn pair_order(h0: f64, e0: f64, h1: f64, e1: f64) -> f64 {
     (e0 / e1).ln() / (h0 / h1).ln()

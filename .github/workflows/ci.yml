@@ -297,7 +297,9 @@ jobs:
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm
-        run: cargo test --workspace
+        run: |
+          cargo test --workspace
+          cargo test --examples
 
       # `mpi_backend` is a separate feature on two packages and the root
       # feature does NOT turn on test_cfd's, so both are named explicitly:
@@ -308,7 +310,9 @@ jobs:
 
       - name: Test workspace (mpi_backend + p4est AMR tests)
         working-directory: dev_field_efvm
-        run: cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+        run: |
+          cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+          cargo test --examples --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
 
       # Guard against a silent regression in the step above: a test target whose
       # `required-features` are unmet is skipped by `--workspace` without any
@@ -360,6 +364,8 @@ jobs:
           cargo build --workspace --all-targets \
             --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend || rc=$?
           cargo test --workspace \
+            --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend || rc=$?
+          cargo test --examples \
             --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend || rc=$?
           cp /tmp/Cargo.lock.pinned Cargo.lock
           if [ "$rc" -ne 0 ]; then

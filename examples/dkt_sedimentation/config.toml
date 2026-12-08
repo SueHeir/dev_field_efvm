@@ -12,7 +12,7 @@
 # soft-sphere spring engages within contact_range); the tandem is unstable and
 # separates laterally with the trailing particle overtaking (tumbling).
 #
-#   cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
+#   cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \
 #       examples/dkt_sedimentation/config.toml
 #
 # 2026-12-05 -- VISCOUS-STRESS REVALIDATION. Commit eabf27d gave the momentum

@@ -147,10 +147,8 @@ impl Scheme {
 // The crash-safety mechanics — argument parsing, the hard per-case wall clock,
 // the WITHHELD-never-PASS verdict, the atomic per-case JSON write, and the
 // host/target stamp — are shared with every other benchmark in this repo.
-// See examples/_sweeplib/case_runner.rs for why each one exists.
-#[path = "../_sweeplib/case_runner.rs"]
-mod case_runner;
-use case_runner::{arg, host, target, write_case_json, Stop, WallCap};
+// Crash-safe case-runner mechanics (STATUS line, WallCap, verdict, atomic JSON).
+use cfd_verify::case_runner::{self, arg, host, target, write_case_json, Stop, WallCap};
 
 // The Rayleigh pitot formula and the normal-shock static pressure ratio used to
 // be transcribed here. They are now `cfd_eos::gasdynamics`, pinned there against

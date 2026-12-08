@@ -46,18 +46,17 @@ use cfd_ibm::{
     SphereIbmPlugin, WallForce,
 };
 use cfd_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, RkStage, SolverConfig,
-    SolverPlugin, SolverState,
+    outlet_sponge_system, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    OutletSponge, SolverConfig, SolverPlugin, SpongeCfg,
 };
 use cfd_output::{ResidualProbe, ResidualProbePlugin};
-use cfd_state::{CfdState, ConsVar, PrimVar};
+use cfd_state::{CfdState, PrimVar};
 use field_core::{
-    BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
-    UniformMesh, UniformMeshConfig, Vec3,
+    BoundarySide, FieldDefaultPlugins, FieldRegistry, MeshScheduleSet, UniformMesh,
+    UniformMeshConfig, Vec3,
 };
 use grass_app::prelude::*;
 use grass_io::Config;
-use grass_scheduler::Res;
 use serde::Deserialize;
 
 const R_GAS: f64 = 287.058; // matches IdealGas::air()
@@ -107,67 +106,6 @@ struct ValidationCfg {
     cd_ref: f64,
     tol_rel: f64,
     steady_ptp_tol: f64,
-}
-
-/// `[sponge]`: downstream absorbing layer relaxing to the uniform freestream.
-#[derive(Deserialize, Default)]
-struct SpongeCfg {
-    x_start: f64,
-    sigma: f64,
-}
-
-/// Uniform-freestream sponge parameters (see [`SpongeCfg`]).
-#[derive(Clone, Copy)]
-struct Sponge {
-    x_start: f64,
-    x_end: f64,
-    sigma: f64,
-    target: ConsVar,
-}
-
-/// `PostUpdate` (once per completed RK step): relax the conserved state toward the
-/// undisturbed freestream inside the downstream sponge with a quadratic ramp
-/// `σ(x)=σ·s²`, `s=(x−x_start)/(x_end−x_start)`; per-step blend `min(σ(x)·Δt,1)`.
-/// A passive absorber (can only pull toward the freestream), applied only on a
-/// completed step so it does not disturb the RK3 stage registers.
-fn outlet_sponge_system(
-    mesh: Res<UniformMesh>,
-    reg: Res<FieldRegistry>,
-    sponge: Res<Sponge>,
-    sstate: Res<SolverState>,
-) {
-    if sstate.rk_stage != RkStage::First {
-        return;
-    }
-    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    let ng = mesh.n_ghost();
-    let [ni, nj, nk] = mesh.dims();
-    let dt = sstate.dt;
-    let (x0, x1, sig) = (sponge.x_start, sponge.x_end, sponge.sigma);
-    let t = sponge.target;
-    let inv_w = 1.0 / (x1 - x0);
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let idx = mesh.idx_raw(ir, jr, kr);
-                let c = mesh.cell_centroid(idx);
-                if c[0] < x0 {
-                    continue;
-                }
-                let s = ((c[0] - x0) * inv_w).clamp(0.0, 1.0);
-                let f = (sig * s * s * dt).min(1.0);
-                let u = &mut state.u[idx];
-                u.rho += f * (t.rho - u.rho);
-                u.rho_u += f * (t.rho_u - u.rho_u);
-                u.rho_v += f * (t.rho_v - u.rho_v);
-                u.rho_w += f * (t.rho_w - u.rho_w);
-                u.rho_e += f * (t.rho_e - u.rho_e);
-            }
-        }
-    }
 }
 
 fn main() {
@@ -221,14 +159,17 @@ fn main() {
         .add_plugins(CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin);
     app.add_resource(Viscosity::Constant(mu));
-    app.add_resource(Sponge {
-        x_start: sponge_cfg.x_start,
-        x_end: mesh_hi_x,
-        sigma: sponge_cfg.sigma,
-        target: freestream,
-    });
+    app.add_resource(OutletSponge::uniform(
+        sponge_cfg.x_start,
+        mesh_hi_x,
+        sponge_cfg.sigma,
+        freestream,
+    ));
     app.add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        .add_update_system(outlet_sponge_system, MeshScheduleSet::PostUpdate)
+        .add_update_system(
+            outlet_sponge_system::<UniformMesh>,
+            MeshScheduleSet::PostUpdate,
+        )
         .add_plugins(FluxPlugin::<UniformMesh>::hllc())
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(solver_cfg))

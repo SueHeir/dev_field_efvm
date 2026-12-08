@@ -6,7 +6,7 @@
 #
 # It is NOT part of the gate. The gate is
 #   cargo run --release -p dev_field_efvm --features mpi_backend \
-#       --bin bench_amr_interface_order -- --fo-extra --max-secs 1800
+#       --example bench_amr_interface_order -- --fo-extra --max-secs 1800
 # (which validation/run.sh runs) and sweep.py --gate. This script only exists to
 # run the superseded exit rule beside the current one.
 #
@@ -50,7 +50,7 @@ cp "$B/out/json/results.json" "$B/.committed_results.json"
 
 echo; echo "### BUILD (before rule: exit 1 if any gated ladder leaves its band)"
 cp "$B/.before_main.rs" "$B/main.rs"
-cargo build --release -p dev_field_efvm --features mpi_backend --bin bench_amr_interface_order
+cargo build --release -p dev_field_efvm --features mpi_backend --example bench_amr_interface_order
 rc_build_before=$?
 echo "rc_build_before=$rc_build_before"
 if [ "$rc_build_before" -ne 0 ]; then
@@ -62,7 +62,7 @@ fi
 echo; echo "### RUN before"
 t0=$(date +%s)
 cargo run --release -p dev_field_efvm --features mpi_backend \
-  --bin bench_amr_interface_order -- --fo-extra --max-secs 1800
+  --example bench_amr_interface_order -- --fo-extra --max-secs 1800
 rc_before=$?
 t1=$(date +%s)
 echo "rc_before=$rc_before wall_before=$((t1-t0))s"
@@ -70,11 +70,11 @@ cp "$B/out/json/results.json" "$B/.before_results.json" 2>/dev/null || echo "no 
 
 echo; echo "### BUILD + RUN after (declared-failing-set contract)"
 cp "$B/.after_main.rs" "$B/main.rs"
-cargo build --release -p dev_field_efvm --features mpi_backend --bin bench_amr_interface_order
+cargo build --release -p dev_field_efvm --features mpi_backend --example bench_amr_interface_order
 echo "rc_build_after=$?"
 t2=$(date +%s)
 cargo run --release -p dev_field_efvm --features mpi_backend \
-  --bin bench_amr_interface_order -- --fo-extra --max-secs 1800
+  --example bench_amr_interface_order -- --fo-extra --max-secs 1800
 rc_after=$?
 t3=$(date +%s)
 echo "rc_after=$rc_after wall_after=$((t3-t2))s"

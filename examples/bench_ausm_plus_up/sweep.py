@@ -258,8 +258,8 @@ def stage_plan() -> int:
 
 # ───────────────────────────── stage: --build ─────────────────────────────────
 
-BUILD_CMD = ("cargo build --release --bin bench_ausm_low_mach_vortex "
-             "--bin bench_carbuncle_quirk --bin bench_carbuncle_cylinder")
+BUILD_CMD = ("cargo build --release --example bench_ausm_low_mach_vortex "
+             "--example bench_carbuncle_quirk --example bench_carbuncle_cylinder")
 
 
 def stage_build(hosts: list[str]) -> int:
@@ -303,7 +303,7 @@ def remote_command(c: dict) -> str:
     jrel = f"{REL}/{OUT_JSON_SUB}/{c['id']}.json"
     lrel = f"{REL}/{OUT_LOG_SUB}/{c['id']}.log"
     inner = " ".join(
-        ["cargo", "run", "--release", "--bin", c["bin"], "--"]
+        ["cargo", "run", "--release", "--example", c["bin"], "--"]
         + c["args"] + ["--json", jrel, "--max-seconds", str(c["cap"])]
     )
     return (
@@ -877,7 +877,7 @@ def stage_standoff() -> int:
         out_json = JSON_DIR / f"standoff_{cid}.json"
         log = LOG_DIR / f"standoff_{cid}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
-        argv = ["cargo", "run", "--release", "--quiet", "--bin", STANDOFF_BIN, "--",
+        argv = ["cargo", "run", "--release", "--quiet", "--example", STANDOFF_BIN, "--",
                 "--profile", str(prof), "--case", cid,
                 "--flux", str(r.get("flux_key")), "--mach", str(r.get("mach")),
                 "--cells-per-d", str(r.get("cells_per_d")), "--dx", repr(r.get("dx")),

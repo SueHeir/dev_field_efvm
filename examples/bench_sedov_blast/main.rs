@@ -966,17 +966,7 @@ fn jnum17(v: f64) -> String {
     }
 }
 
-fn jarr(v: &[f64]) -> String {
-    let mut s = String::from("[");
-    for (i, x) in v.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
-        }
-        s.push_str(&jnum(*x));
-    }
-    s.push(']');
-    s
-}
+use cfd_verify::case_runner::jarr;
 
 fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
     let mut j = String::new();

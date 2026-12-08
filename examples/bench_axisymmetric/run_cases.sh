@@ -9,7 +9,7 @@ mkdir -p examples/bench_axisymmetric/out
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash -c '
   IFS=: read -r m t n <<< "{}"
   o=examples/bench_axisymmetric/out/cone_m${m}_t${t}_n${n}
-  ./target/release/bench_axisym_cone --mach "$m" --theta-deg "$t" --nr "$n" \
+  ./target/release/examples/bench_axisym_cone --mach "$m" --theta-deg "$t" --nr "$n" \
       --flux muscl_hllc --max-seconds 600 --json "${o}.json" > "${o}.log" 2>&1
   echo "case {} rc=$?"
 '

@@ -296,7 +296,7 @@ def build_once_per_host(use_mac: bool) -> list[str]:
     """
     if not use_mac:
         status("building locally (cargo build --release)")
-        r = sh(["cargo", "build", "--release", "--bin", BIN])
+        r = sh(["cargo", "build", "--release", "--example", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local build failed, rc={r.returncode}")
         return ["local"]
@@ -304,7 +304,7 @@ def build_once_per_host(use_mac: bool) -> list[str]:
     for h in HOSTS:
         status(f"building once on {h} (waiting up to {MAC_WAIT} s for a slot)")
         r = sh([str(MAC_RUN), "--host", h, "--wait", str(MAC_WAIT), "--",
-                f"cargo build --release --bin {BIN}"])
+                f"cargo build --release --example {BIN}"])
         if r.returncode == 0:
             ok.append(h)
         elif r.returncode == 75:
@@ -315,7 +315,7 @@ def build_once_per_host(use_mac: bool) -> list[str]:
     if not ok:
         status("NEITHER Mac was usable; building locally instead and recording the host "
                "as such. This is the documented fallback, not a silent substitution.")
-        r = sh(["cargo", "build", "--release", "--bin", BIN])
+        r = sh(["cargo", "build", "--release", "--example", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local fallback build failed, rc={r.returncode}")
         return ["local"]
@@ -346,11 +346,11 @@ def run_anchor(hosts: list[str]) -> dict:
     h = hosts[0]
     if h == "local":
         cmd = ["bash", "-c",
-               f"./target/release/{BIN} {CFG_REL} --anchor --out-dir {odir}"]
+               f"./target/release/examples/{BIN} {CFG_REL} --anchor --out-dir {odir}"]
     else:
         cmd = [str(MAC_RUN), "--host", h, "--no-sync", "--wait", str(MAC_WAIT),
                "--pull", odir, "--",
-               f"./target/release/{BIN} {CFG_REL} --anchor --out-dir {odir}"]
+               f"./target/release/examples/{BIN} {CFG_REL} --anchor --out-dir {odir}"]
     t0 = time.time()
     r = sh(cmd)
     status(f"anchor finished rc={r.returncode} in {time.time() - t0:.1f} s wall "
@@ -383,7 +383,7 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
     `out/*.json` up to the Mac for the gate to read. `--quiet` keeps mac-run's
     own progress lines out of the gate transcript that goes into the README.
     """
-    local = ROOT / f"target/release/{BIN}"
+    local = ROOT / f"target/release/examples/{BIN}"
     if local.exists():
         status("gating locally (a release binary is present here)")
         return subprocess.run([str(local), CFG_REL, "--gate"], cwd=ROOT, text=True,
@@ -393,15 +393,15 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
     remote = [h for h in (HOSTS if hosts is None else hosts) if h != "local"]
     if not remote:
         raise SystemExit(
-            f"no ./target/release/{BIN} here and no remote host that built one. "
-            f"Build it first -- on a Mac: mac-run -- cargo build --release --bin {BIN}; "
+            f"no ./target/release/examples/{BIN} here and no remote host that built one. "
+            f"Build it first -- on a Mac: mac-run -- cargo build --release --example {BIN}; "
             f"or locally through the queue -- then rerun with --no-run.")
     h = remote[0]
     status(f"gating on {h}: no release binary here, and the worktree sync carries "
            f"out/*.json up to the host that built one")
     return subprocess.run(
         [str(MAC_RUN), "--host", h, "--quiet", "--wait", str(MAC_WAIT), "--",
-         f"./target/release/{BIN} {CFG_REL} --gate"],
+         f"./target/release/examples/{BIN} {CFG_REL} --gate"],
         cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
@@ -424,9 +424,9 @@ def run_xplat(cfg) -> dict | None:
     Returns None (and writes nothing) when there is no local release binary to
     compare with, which is the normal state right after a `--mac` run.
     """
-    local = ROOT / f"target/release/{BIN}"
+    local = ROOT / f"target/release/examples/{BIN}"
     if not local.exists():
-        status(f"cross-platform check skipped: no ./target/release/{BIN} on this host")
+        status(f"cross-platform check skipped: no ./target/release/examples/{BIN} on this host")
         return None
     xd = OUT / "xplat"
     if xd.exists():
@@ -437,7 +437,7 @@ def run_xplat(cfg) -> dict | None:
     status(f"cross-platform check: rerunning {len(cases)} case(s) on this host")
     for t, s_, n in cases:
         sh(["bash", "-c",
-            f"./target/release/{BIN} {CFG_REL} --case {t}:{s_}:{n} "
+            f"./target/release/examples/{BIN} {CFG_REL} --case {t}:{s_}:{n} "
             f"--out-dir examples/bench_riemann_suite/out/xplat || true"])
     worst, worst_case, steps_same, compared = 0.0, None, 0, 0
     hosts_a, hosts_b = set(), set()
@@ -535,7 +535,7 @@ def run_matrix(cases, hosts: list[str], per_host: int) -> None:
         # violation, which is a RESULT. The gate reports it with its state; the
         # harness must not drop the rest of the batch on the floor for it.
         inner = "; ".join(
-            f"./target/release/{BIN} {CFG_REL} --case {t}:{s}:{n} --out-dir {odir} || true"
+            f"./target/release/examples/{BIN} {CFG_REL} --case {t}:{s}:{n} --out-dir {odir} || true"
             for t, s, n in batch)
         if host == "local":
             cmd = ["bash", "-c", inner]
@@ -560,12 +560,12 @@ def run_matrix(cases, hosts: list[str], per_host: int) -> None:
     if left:
         status(f"{len(left)} case(s) not produced on the Macs; running them locally "
                f"and recording the host: {left}")
-        r = sh(["cargo", "build", "--release", "--bin", BIN])
+        r = sh(["cargo", "build", "--release", "--example", BIN])
         if r.returncode != 0:
             raise SystemExit(f"local fallback build failed, rc={r.returncode}")
         for t, s_, n in left:
             sh(["bash", "-c",
-                f"./target/release/{BIN} {CFG_REL} --case {t}:{s_}:{n} "
+                f"./target/release/examples/{BIN} {CFG_REL} --case {t}:{s_}:{n} "
                 f"--out-dir examples/bench_riemann_suite/out || true"])
 
 
@@ -1665,7 +1665,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("")
     w("```bash")
     w("# 1. measure ONE case before anything else")
-    w(f"cargo run --release -p dev_field_efvm --bin {BIN} -- \\")
+    w(f"cargo run --release -p dev_field_efvm --example {BIN} -- \\")
     w(f"    {CFG_REL} --anchor")
     w("")
     w("# 2. the whole matrix, gate, recompute, replot, regenerate this README")
@@ -1677,7 +1677,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py --mac --xplat  # + cross-platform check")
     w("")
     w("# 3. the gate alone")
-    w(f"cargo run --release -p dev_field_efvm --bin {BIN} -- {CFG_REL} --gate")
+    w(f"cargo run --release -p dev_field_efvm --example {BIN} -- {CFG_REL} --gate")
     w("")
     w("# 4. compare this run's scored numbers against an earlier committed run")
     w("#    (exits non-zero on any difference; excludes host and wall clock)")

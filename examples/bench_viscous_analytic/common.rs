@@ -93,18 +93,8 @@ pub fn assert_reduces_to_noslip(gas: &IdealGas) -> f64 {
 
 /// Least-squares slope of `log y` against `log x` — the fitted order of a
 /// convergence ladder. Panics on fewer than two points.
-pub fn fitted_order(x: &[f64], y: &[f64]) -> f64 {
-    assert_eq!(x.len(), y.len());
-    assert!(x.len() >= 2, "need >= 2 ladder levels to fit an order");
-    let n = x.len() as f64;
-    let lx: Vec<f64> = x.iter().map(|v| v.ln()).collect();
-    let ly: Vec<f64> = y.iter().map(|v| v.ln()).collect();
-    let mx = lx.iter().sum::<f64>() / n;
-    let my = ly.iter().sum::<f64>() / n;
-    let num: f64 = (0..x.len()).map(|i| (lx[i] - mx) * (ly[i] - my)).sum();
-    let den: f64 = (0..x.len()).map(|i| (lx[i] - mx).powi(2)).sum();
-    num / den
-}
+#[allow(unused_imports)]
+pub use cfd_diag::convergence::log_log_slope as fitted_order;
 
 /// `--flag value` lookup over `std::env::args`, with a default.
 pub fn arg_f64(name: &str, default: f64) -> f64 {
@@ -139,13 +129,9 @@ pub fn jarr(v: &[f64]) -> String {
 /// Host / target / profile provenance, so no number in this benchmark is
 /// reportable without the machine it came from.
 pub fn provenance() -> String {
-    let host = std::env::var("MAC_RUN_HOST")
-        .or_else(|_| std::env::var("BENCH_HOST"))
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "unknown".into());
     format!(
         "\"host\": {:?}, \"arch\": {:?}, \"os\": {:?}, \"profile\": {:?}",
-        host,
+        cfd_verify::case_runner::host(),
         std::env::consts::ARCH,
         std::env::consts::OS,
         if cfg!(debug_assertions) { "debug" } else { "release" }
@@ -155,9 +141,6 @@ pub fn provenance() -> String {
 /// Write `body` (without outer braces) as a JSON object to `path`, creating
 /// parent directories. Returns the path written.
 pub fn write_json(path: &str, body: &str) -> String {
-    if let Some(dir) = std::path::Path::new(path).parent() {
-        std::fs::create_dir_all(dir).expect("cannot create output directory");
-    }
-    std::fs::write(path, format!("{{\n{body}\n}}\n")).expect("cannot write JSON");
+    cfd_verify::case_runner::write_case_json(path, &format!("{{\n{body}\n}}\n"));
     path.to_string()
 }
