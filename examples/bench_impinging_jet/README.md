@@ -3,17 +3,22 @@
 **Evidence tier: Empirical-experimental.** The primary references are published
 experimental pressure measurements and shadowgraph shock-location correlations
 digitised from the original journal figures (not tabulated data, not an analytic
-solution, and not a mesh-converged RANS/LES reference). A PASS here means the
-inviscid axisymmetric Euler solver reproduces the measured near-field shock and
-wall-pressure observables inside the pre-run declared bands; a FAIL in the
-mixing-dominated far field is an honest reflection of the inviscid model's
-physical limits.
+solution, and not a mesh-converged RANS/LES reference). The benchmark carries
+two axisymmetric (`r–z`) physics arms evaluated against the **exact same pre-run
+declared pass bands**:
 
-This is the second plume–surface-interaction (PSI) validation rung (literature
-README rung 1.3, top-10 #7). It turns the validated sonic (`M = 1`) underexpanded
-free jet from `bench_underexpanded_jet` onto a normal flat plate placed via
-`cfd_ibm::Plane` with inviscid slip-wall reflection on the axisymmetric (`r–z`)
-formulation (`cfd_axisym::AxisymmetricMesh`).
+1. **Inviscid Euler arm (`--physics euler`):** `AxisymmetricMesh` + slip-wall
+   immersed plate (`field_efvm_ibm::Plane`).
+2. **Turbulent RANS SST-Pope arm (`--physics sst-pope`):** `AxisymmetricMesh` +
+   `AxisymViscousPlugin` + `SstPlugin` (Menter `SST-Vm`, `pope_round_jet = true`,
+   Spalding automatic wall function on a body-fitted `NoSlipWall` plate at `XHi`).
+
+A PASS here means the solver reproduces the measured shock, stagnation-pressure,
+radial-profile, and integral-load observables inside the pre-run declared bands;
+a FAIL is recorded truthfully without widening any band.
+
+This is a generic axisymmetric supersonic impinging-jet validation benchmark
+turning a sonic (`M = 1`) underexpanded free jet onto a normal flat plate.
 
 ---
 
@@ -31,34 +36,46 @@ formulation (`cfd_axisym::AxisymmetricMesh`).
 
 ## 2. Physics and numerics
 
-* **Equations:** Inviscid compressible axisymmetric Euler (`r–z`) via
-  `cfd_axisym::AxisymmetricMesh` (`shear = 0`), `AxisymmetricSolverPlugin`
-  (cylindrical cell volumes `2π r̄ Δz Δr`, cylindrical face areas `2π r̄ L`,
-  hoop-pressure source `+p/r`), `AxisSymmetry` on `r = 0`.
+* **Equations:**
+  * **Euler arm (`--physics euler`):** Inviscid compressible axisymmetric Euler
+    (`r–z`) via `field_efvm_axisym::AxisymmetricMesh` (`shear = 0`),
+    `AxisymmetricSolverPlugin` (cylindrical cell volumes `2π r̄ Δz Δr`,
+    cylindrical face areas `2π r̄ L`, hoop-pressure source `+p/r`),
+    `AxisSymmetry` on `r = 0`, and slip-wall immersed plate
+    (`field_efvm_ibm::Plane` + `GhostCellIbmPluginFor::with_slip()`).
+  * **RANS SST-Pope arm (`--physics sst-pope`):** Compressible axisymmetric
+    Navier–Stokes + Menter `SST-Vm` RANS via `AxisymmetricMesh` +
+    `AxisymViscousPlugin::<AxisymmetricMesh>::new(AxisymAxes::ZR_XY)`
+    (Sutherland viscosity, `Pr = 0.72`) + `SstPlugin::<AxisymmetricMesh>`
+    (`SstVariant::SstVm`, `pope_round_jet = true`, `Pr_t = 0.90`,
+    `WallTreatment::standard_wall_function()`, exact analytical wall distance
+    `d = max(z_plate - z, 0.5 h)` for impinging cases and
+    `WallDistanceSpec::None` for free jets), with a body-fitted adiabatic
+    `NoSlipWall` + `SstBc::Wall` plate at `XHi = z_plate`. Nozzle-exit and
+    ambient turbulence inflow match the NASA TMR axisymmetric jet specification
+    (`I_jet = 0.775%`, `μ_t/μ = 1.0`; `I_amb = 0.104%`, `μ_t/μ = 0.009`),
+    clamped in `z < 0` alongside the plenum state.
 * **Gas model:** Perfect gas (air), `γ = 1.4`, `R = 287.058 J/(kg·K)`.
 * **Scheme:** HLLC approximate Riemann solver (`RotatedFlux(Hllc)`), 2nd-order
-  MUSCL reconstruction with minmod limiter, TVD-RK3 time integration, CFL 0.45.
-  Includes the positivity-admissible slope guard from `bench_underexpanded_jet`
-  (constraining reconstruction only, never clipping cell averages; every run
-  records `min_rho`, `min_p`, and `worst_bad_cells`). Slopes inside solid IBM
-  cells are zeroed so buried stagnant cells cannot contaminate the wall stencil.
-* **Nozzle inflow:** Clamped plenum block for `z < 0` matching
-  `bench_underexpanded_jet`: sonic throat state (`M = 1`, `p* = 0.528282 p_0`,
-  `T* = 2 T_0 / (γ + 1)`, `u_z = a*`) for `r < D*/2`, quiescent ambient
-  (`p_a = p* / PR_exit`, `T_a = T_0`) for `r ≥ D*/2`, with `p_0 = 1 MPa`,
-  `T_0 = 300 K`, `D* = 1 mm`. Because `cells_per_d` is even (`8, 16, 24`),
-  `D_eff / D* = 1.0000` identically.
-* **Immersed flat plate:** `cfd_ibm::Plane::new([z_plate, 0, 0], [-1, 0, 0])`
-  with `GhostCellIbmPluginFor::<AxisymmetricMesh>::new().with_slip()` and
-  `PlaneIbmPlugin::<AxisymmetricMesh>` (generic planar/box SDFs added in
-  `crates/cfd_ibm/src/plane_box.rs`).
-* **Domain:** `z ∈ [-2 D*, z_plate + 4 h]`, `r ∈ [0, 6 D*]` (`z/D ≤ 5.5`) or
-  `r ∈ [0, 8 D*]` (`z/D > 5.5`).
-* **Sweep matrix:** Two Donaldson & Snedeker (1971) underexpanded pressure
-  ratios (`p_e/p_a = 1.42` [`p_a/p_0 = 0.372`] and `p_e/p_a = 3.57`
-  [`p_a/p_0 = 0.148`]) × four plate spacings (`z/D ∈ {1.96, 5.00, 7.32, 10.00}`)
-  at `16 cells/D`, plus a 3-level grid ladder (`8, 16, 24 cells/D`) at
-  `z/D = 1.96` and a free-jet reference run (`16 cells/D`) at each PR.
+  MUSCL reconstruction with minmod limiter, TVD-RK3 time integration, CFL 0.45
+  (including turbulent diffusive CFL in the RANS arm). Includes the
+  positivity-admissible slope guard (constraining reconstruction only, never
+  clipping cell averages; every run records `min_rho`, `min_p`, and
+  `worst_bad_cells`).
+* **Nozzle inflow:** Clamped plenum block for `z < 0`: sonic throat state
+  (`M = 1`, `p* = 0.528282 p_0`, `T* = 2 T_0 / (γ + 1)`, `u_z = a*`) for
+  `r < D*/2`, quiescent ambient (`p_a = p* / PR_exit`, `T_a = T_0`) for
+  `r ≥ D*/2`, with `p_0 = 1 MPa`, `T_0 = 300 K`, `D* = 1 mm` (`Re_D ≈ 1.46×10⁵`).
+  Because `cells_per_d` is even (`8, 16, 24`), `D_eff / D* = 1.0000` identically.
+* **Domain:** `z ∈ [-2 D*, z_plate + 4 h]` (Euler IBM) or `z ∈ [-2 D*, z_plate]`
+  (RANS body-fitted wall), `r ∈ [0, 6 D*]` (`z/D ≤ 5.5`) or `r ∈ [0, 8 D*]`
+  (`z/D > 5.5`).
+* **Sweep matrix (14 cases per arm, 28 total):** Two Donaldson & Snedeker (1971)
+  underexpanded pressure ratios (`p_e/p_a = 1.42` [`p_a/p_0 = 0.372`] and
+  `p_e/p_a = 3.57` [`p_a/p_0 = 0.148`]) × four plate spacings
+  (`z/D ∈ {1.96, 5.00, 7.32, 10.00}`) at `16 cells/D`, plus a 3-level grid
+  ladder (`8, 16, 24 cells/D`) at `z/D = 1.96` and a free-jet reference run
+  (`16 cells/D`) at each PR.
 
 ---
 
@@ -134,14 +151,45 @@ non-positive/non-finite `min_rho`/`min_p` is marked `!dead` and WITHHELD.
 
 ## 5. Results
 
-The full 14-case sweep ran on the Mac mini fleet (`Elizabeths-Mac-Mini` and
-`Elizabeths-Mac-Mini-2`, `aarch64`, 7 cases per host, ~18 min wall clock each).
-All 14 runs maintained strict positivity (`worst_bad_cells = 0`, finite positive
-`min_rho` and `min_p` at every substage). See `out/report.md` for the complete
-machine-generated table and every gate verdict, and `out/json/*.json` for raw
-records (each carrying `host`, `arch`, and positivity stats).
+Both 14-case sweeps ran on the Mac mini fleet (`Elizabeths-Mac-Mini` and
+`Elizabeths-Mac-Mini-2`, `aarch64`). All 28 runs (14 Euler + 14 RANS SST-Pope)
+maintained strict positivity (`worst_bad_cells = 0`, finite positive `min_rho`
+and `min_p` at every substage). See `out/report.md` for the complete
+machine-generated tables and every gate verdict, and `out/json/*.json` /
+`out/json_rans/*.json` for raw records (each carrying `host`, `arch`,
+positivity stats, and — for RANS — turbulence/Pope diagnostics).
 
-**Headline verdicts (8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD):**
+### Side-by-side summary (same pre-run declared bands)
+
+| Arm | PASS | FAIL | N/A | WITHHELD | Key changes |
+|---|---:|---:|---:|---:|---|
+| **Inviscid Euler** (`out/json/`) | **8** | 15 | 6 | 0 | Near-field `p_stag` & `z/D=1.96` radial profile pass; 0/8 full-plate `C_F`, 0/2 standoff, far-field `PR=3.57, z/D=10` `p_stag` and `PR=1.42, z/D=7.32` radial profile fail. |
+| **RANS SST-Pope** (`out/json_rans/`) | **13** | 9 | 7 | 0 | **4/8 PASS on full-plate `C_F`**, **1/1 PASS on first-cell plate-shock standoff**, **2/3 PASS on radial profiles** (including far-field `z/D=7.32`), and **recovers `PR=3.57, z/D=10` `p_stag`**. |
+
+### 5.1 RANS SST-Pope arm (`13 PASS, 9 FAIL, 7 N/A, 0 WITHHELD`)
+
+Across all 14 RANS runs, turbulence and the Pope (1978) vortex-stretching
+round-jet correction were actively engaged (`max(μ_t/μ) = 175–1301`,
+`max(χ_ω) = 0.84–359`, `min(β2*/β2) = 0.5000`), and plate wall-jet `y+_max`
+ranged from `83.1` (`n=24`) to `381.4` (`n=8`), squarely in the log-layer
+regime for Spalding's automatic wall function.
+
+* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 4/8 PASS** (up from 0/8 in Euler).
+  * `p_e/p_a = 3.57`: **PASS** at `z/D = 1.96` (`1.0444` vs `1.1199` [−6.7 %]), `5.00` (`1.0738` [−4.1 %]), and `7.32` (`1.1040` [−1.4 %]); honest **FAIL** at `z/D = 10.00` (`1.4685`, wall-capped at `2.06` crossings before time-averaging starts).
+  * `p_e/p_a = 1.42`: **PASS** at `z/D = 10.00` (`0.9131` vs `0.8958` [+1.9 %]); honest **FAIL** at `z/D = 1.96` (`0.6859`, −23.4 %; improves to `0.7320` at `n = 24`), `5.00` (`0.7712`, −13.9 %), and `7.32` (`0.2897` instant at `2.91` crossings vs `0.9369` core).
+* **G2 Plate-shock standoff `z_TS/z_TM` (Lamont & Hunt Fig. 8): 1/1 PASS (first cell), 7 N/A (past first cell).**
+  At `p_e/p_a = 3.57, z/D = 1.96`, `z_TM = 2.057 D` (closer to Ashkenas–Sherman `1.74 D` than Euler's `2.271 D`) and `z_TS = 1.226 D` (`Δ = 0.734 D`), giving `(z_TP/z_TM, z_TS/z_TM) = (0.95, 0.596)` vs Semiletenko & Uskov `0.686` (`|Δ| = 0.090 ≤ 0.12` → **PASS**).
+* **G3 Centreline stagnation pressure `p_stag/p_0` (Donaldson & Snedeker Fig. 15): 6/8 PASS.**
+  * `p_e/p_a = 1.42`: **PASS** at `z/D = 1.96` (`0.944` vs `0.913`), `5.00` (`0.977` vs `0.935`), and `7.32` (`0.964` vs `0.855`); honest **FAIL** at `z/D = 10.00` (`0.861` vs `0.695`, wall-capped at `1.64` crossings before full far-field decay).
+  * `p_e/p_a = 3.57`: **PASS** at `z/D = 1.96` (`0.377` vs `0.342`), `5.00` (`0.322` vs `0.261`), and **`10.00` (`0.558` vs `0.499`, `|Δ| = 0.059`)** — recovering the turbulent inward momentum diffusion mechanism that Euler missed; honest **FAIL** at `z/D = 7.32` (`0.584` vs `0.412`, overshoot of the core recovery).
+* **G4 Radial wall-pressure profile (DS71 Fig. 14a & Fig. 13): 2/3 PASS** (up from 1/3 in Euler).
+  * `p_e/p_a = 1.42, z/D = 1.96`: **PASS** (`RMS = 0.0451 ≤ 0.15`, improved from Euler's `0.0645`).
+  * `p_e/p_a = 1.42, z/D = 7.32`: **PASS** (`RMS = 0.0765 ≤ 0.15`, >2× lower error than Euler's `0.1603` FAIL as turbulent shear-layer spreading widens the jet).
+  * `p_e/p_a = 3.57, z/D = 7.32`: honest **FAIL** (`RMS = 0.2892 > 0.15`, slight improvement over Euler's `0.3053`; eliminates Euler's spurious `r/D ≈ 1.25` hump and develops a weak off-axis peak `p_max/p_stag = 1.025`, but remains narrower than the experimental stagnation-bubble plateau).
+* **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
+  Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.95 %` at `PR = 1.42`, `0.31 %` at `PR = 3.57`), while full-plate `C_F` shifts by `6.30 %` (`PR = 1.42`, down from Euler's `19.3 %`) and `13.40 %` (`PR = 3.57`, down from `14.2 %`) — both still above the 5 % combined band.
+
+### 5.2 Inviscid Euler arm (`8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD`)
 
 * **G3 Centreline stagnation pressure (Donaldson & Snedeker Fig. 15): 7/8 PASS.**
   * `p_e/p_a = 1.42`: PASS at all four stations (`z/D = 1.96`: `0.949` vs `0.913`; `5.00`: `0.911` vs `0.935`; `7.32`: `0.873` vs `0.855`; `10.00`: `0.801` vs `0.695`).
@@ -156,9 +204,9 @@ records (each carrying `host`, `arch`, and positivity stats).
   At `p_e/p_a = 3.57, z/D = 1.96`, the plate shock sits at `z_TS = 1.165 D` (`Δ = 0.795 D`). Normalised by the `PressureOutlet` free-jet run (`z_TM = 2.271 D`), `(z_TP/z_TM, z_TS/z_TM) = (0.86, 0.513)` vs Semiletenko & Uskov `0.647` (`|Δ| = 0.134`, just outside the `0.12` band → FAIL). (For context, normalising by the empirical Ashkenas–Sherman `z_TM = 1.74 D` gives `(1.13, 0.670)`, matching Snedeker & Donaldson 1965's `(1.19, 0.675)`.)
 * **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
   Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.75 %` at `PR = 1.42`, `0.23 %` at `PR = 3.57`, both well inside 5 %), while full-plate `C_F` shifts by `19.3 %` / `14.2 %` due to the outer-annulus acoustic sloshing above.
-* **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` run (weak off-axis `p_max/p_stag = 1.047` only on coarse `pr3.57_z1.96_n8`), while inward radial flow `u_r < -1 m/s` is recorded on all `PR = 3.57` runs.
+* **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` Euler run; weak off-axis peaks (`p_max/p_stag = 1.025–1.208` with inward radial flow `u_r < -1 m/s`) appear on the `PR = 3.57` RANS runs at `z/D = 5.00, 7.32, 10.00`.
 
-Plots regenerated by `sweep.py`:
+Plots regenerated by `sweep.py` (overlaying both Euler and RANS SST-Pope against the primary-paper curves):
 * `plots/stagnation_pressure.png` — `p_stag/p_0` vs `z/D` against Donaldson & Snedeker (1971) Fig. 15.
 * `plots/radial_wall_pressure.png` — normalised radial wall-pressure profiles against Donaldson & Snedeker (1971) Fig. 14(a) and Fig. 13.
 * `plots/normal_force_and_standoff.png` — `C_F` vs Lamont & Hunt (1980) Eq. (2), and first-shock-cell plate-shock location `z_TS/z_TM` vs Lamont & Hunt (1980) Fig. 8.
@@ -179,21 +227,26 @@ Stated honestly:
    grid lines, arbitrary `z/D` stations (`1.96`, `7.32`) sit at sub-cell offsets
    between cell centres, and the ghost-cell reflection is first-order at the
    solid-fluid interface.
-3. **Inviscid wall and inviscid jet (no wall-jet boundary layer, no turbulent
-   shear-layer mixing).** `cfd_axisym` solves inviscid Euler equations only.
-   There is no wall-jet boundary layer (so wall shear `τ_w` is absent) and no
-   turbulent mixing of the free-jet shear layer. At large plate spacings
-   (`z/D = 5, 7.32, 10`), turbulent mixing controls centreline total-pressure
-   decay and radial jet spreading in the experiments; an inviscid Euler model
-   cannot reproduce that decay and is expected to diverge from experiment in the
-   far field.
-4. **Stagnation bubble not gated and not expected.** Stagnation bubbles on
+3. **Wall-clock cap on the largest far-field RANS domains (`z/D = 7.32, 10.00`).**
+   With explicit RK3 + diffusive CFL, `sst_pope_pr1.42_z7.32_n16` (`2.91`
+   crossings), `sst_pope_pr1.42_z10.00_n16` (`1.64` crossings), and
+   `sst_pope_pr3.57_z10.00_n16` (`2.06` crossings) hit the `600 s` wall cap
+   before reaching the `3.0`-crossing time-averaging window, so their reported
+   profiles are instantaneous end-of-run snapshots rather than time-averaged.
+4. **Uniform grid with wall functions (`y+_max ≈ 83–381`), no compressible
+   dilatation-dissipation.** The RANS arm uses Spalding's automatic wall
+   function on a uniform `8/16/24 cells/D` grid (body-fitted `XHi` wall rather
+   than IBM, because `SstPlugin`'s `WallFunction` currently prescribes `ω_1`
+   and `μ_eff,w` on `BoundarySide` walls only) and standard incompressible
+   Menter `SST-Vm` + Pope (1978) without Sarkar/Wilcox compressibility
+   corrections.
+5. **Stagnation bubble not gated and not expected.** Stagnation bubbles on
    perpendicular plates arise from weak nozzle-contour shocks and boundary-layer
-   separation (Kalghatgi & Hunt 1976). An inviscid uniform-inflow simulation
-   lacks both mechanisms; bubble metrics are recorded for transparency only.
-5. **Perfect gas, constant `γ = 1.4`, flush sonic orifice.** No real-gas
+   separation (Kalghatgi & Hunt 1976). A uniform-inflow simulation lacks
+   nozzle-contour shocks; bubble metrics are recorded for transparency only.
+6. **Perfect gas, constant `γ = 1.4`, flush sonic orifice.** No real-gas
    effects, no nozzle interior boundary layer or exit-plane radial non-uniformity.
-6. **Minmod dissipation.** The default MUSCL minmod limiter is dissipative across
+7. **Minmod dissipation.** The default MUSCL minmod limiter is dissipative across
    multiple shock cells, smearing shocks over 2–4 cells.
 
 ---
@@ -201,11 +254,17 @@ Stated honestly:
 ## 7. Reproducing
 
 ```sh
-# Build and run the full 14-case sweep split across two Mac minis:
+# Build and run the 14-case Euler sweep split across two Mac minis:
 mac-run --host auto --pull examples/bench_impinging_jet/out/json -- \
     'bash examples/bench_impinging_jet/run_sweep_mac.sh a'
 mac-run --host auto --pull examples/bench_impinging_jet/out/json -- \
     'bash examples/bench_impinging_jet/run_sweep_mac.sh b'
+
+# Build and run the 14-case RANS SST-Pope sweep across the Mac minis:
+for arm in rans_a rans_b rans_c rans_d; do
+  mac-run --host auto --pull examples/bench_impinging_jet/out/json_rans -- \
+      "MAX_SECS=600 bash examples/bench_impinging_jet/run_sweep_mac.sh $arm"
+done
 
 # Re-derive verdicts, out/report.md, and plots from committed JSON:
 ~/.venvs/bench/bin/python examples/bench_impinging_jet/sweep.py

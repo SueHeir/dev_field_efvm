@@ -37,6 +37,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 JSON_DIR = HERE / "out" / "json"
+JSON_RANS_DIR = HERE / "out" / "json_rans"
 REPORT_PATH = HERE / "out" / "report.md"
 PLOT_DIR = HERE / "plots"
 REF_PATH = HERE / "reference" / "digitised_reference.json"
@@ -77,17 +78,17 @@ def is_dead(rec: dict) -> bool:
     return min_rho <= 0.0 or min_p <= 0.0
 
 
-def load_records() -> dict[str, dict]:
+def load_records(directory: pathlib.Path = JSON_DIR) -> dict[str, dict]:
     recs = {}
-    if not JSON_DIR.exists():
+    if not directory.exists():
         return recs
-    for p in sorted(JSON_DIR.glob("*.json")):
+    for p in sorted(directory.glob("*.json")):
         d = json.loads(p.read_text())
         recs[d["case_id"]] = d
     return recs
 
 
-def eval_gates(recs: dict[str, dict], ref: dict) -> tuple[list[dict], list[dict]]:
+def eval_gates(recs: dict[str, dict], ref: dict, prefix: str = "") -> tuple[list[dict], list[dict]]:
     # Free-jet Mach disk locations from our free-jet runs (for Fig. 8 normalisation)
     xm_by_pr: dict[float, float] = {}
     for rec in recs.values():
@@ -120,14 +121,14 @@ def eval_gates(recs: dict[str, dict], ref: dict) -> tuple[list[dict], list[dict]
 
     # Primary n=16 stations
     primary_stations = [
-        (1.42, 1.96, "pr1.42_z1.96_n16"),
-        (1.42, 5.00, "pr1.42_z5.00_n16"),
-        (1.42, 7.32, "pr1.42_z7.32_n16"),
-        (1.42, 10.00, "pr1.42_z10.00_n16"),
-        (3.57, 1.96, "pr3.57_z1.96_n16"),
-        (3.57, 5.00, "pr3.57_z5.00_n16"),
-        (3.57, 7.32, "pr3.57_z7.32_n16"),
-        (3.57, 10.00, "pr3.57_z10.00_n16"),
+        (1.42, 1.96, f"{prefix}pr1.42_z1.96_n16"),
+        (1.42, 5.00, f"{prefix}pr1.42_z5.00_n16"),
+        (1.42, 7.32, f"{prefix}pr1.42_z7.32_n16"),
+        (1.42, 10.00, f"{prefix}pr1.42_z10.00_n16"),
+        (3.57, 1.96, f"{prefix}pr3.57_z1.96_n16"),
+        (3.57, 5.00, f"{prefix}pr3.57_z5.00_n16"),
+        (3.57, 7.32, f"{prefix}pr3.57_z7.32_n16"),
+        (3.57, 10.00, f"{prefix}pr3.57_z10.00_n16"),
     ]
 
     for pr, zd, cid in primary_stations:
@@ -215,13 +216,13 @@ def eval_gates(recs: dict[str, dict], ref: dict) -> tuple[list[dict], list[dict]
 
     # G4: Radial wall-pressure profiles at the 3 published stations
     radial_checks = [
-        ("pr1.42_z1.96_n16", "p_norm_gauge",
+        (f"{prefix}pr1.42_z1.96_n16", "p_norm_gauge",
          [(p["r_over_d"], p["p_norm_gauge"]) for p in fig14a_pts if abs(p["z_over_d"] - 1.96) < 0.05],
          "DS71 Fig. 14(a) z/D=1.96"),
-        ("pr1.42_z7.32_n16", "p_norm_gauge",
+        (f"{prefix}pr1.42_z7.32_n16", "p_norm_gauge",
          [(p["r_over_d"], p["p_norm_gauge"]) for p in fig14a_pts if abs(p["z_over_d"] - 7.32) < 0.05],
          "DS71 Fig. 14(a) z/D=7.32"),
-        ("pr3.57_z7.32_n16", "p_over_p_stag",
+        (f"{prefix}pr3.57_z7.32_n16", "p_over_p_stag",
          [(p["r_over_d"], p["p_over_p_stag"]) for p in fig13_pts],
          "DS71 Fig. 13 z/D=7.32"),
     ]
@@ -258,13 +259,13 @@ def eval_gates(recs: dict[str, dict], ref: dict) -> tuple[list[dict], list[dict]
 
     # G5: Grid self-convergence (16 vs 24 cells/D at z/D=1.96)
     for pr in (1.42, 3.57):
-        c16 = f"pr{pr:.2f}_z1.96_n16"
-        c24 = f"pr{pr:.2f}_z1.96_n24"
+        c16 = f"{prefix}pr{pr:.2f}_z1.96_n16"
+        c24 = f"{prefix}pr{pr:.2f}_z1.96_n24"
         r16, r24 = recs.get(c16), recs.get(c24)
         if r16 is None or r24 is None or is_dead(r16) or is_dead(r24):
             gate_rows.append({
                 "gate": "G5_GridConv",
-                "station": f"pr{pr:.2f}_z1.96 (16 vs 24)",
+                "station": f"{prefix}pr{pr:.2f}_z1.96 (16 vs 24)",
                 "measured": "—",
                 "reference": "self-convergence",
                 "band": f"<= {100*BAND_GRID_REL:.0f}%",
@@ -276,7 +277,7 @@ def eval_gates(recs: dict[str, dict], ref: dict) -> tuple[list[dict], list[dict]
         verdict = "PASS" if (dp <= BAND_GRID_REL and dc <= BAND_GRID_REL) else "FAIL"
         gate_rows.append({
             "gate": "G5_GridConv",
-            "station": f"pr{pr:.2f}_z1.96 (16 vs 24)",
+            "station": f"{prefix}pr{pr:.2f}_z1.96 (16 vs 24)",
             "measured": f"Δp_stag={100*dp:.2f}%, ΔC_F={100*dc:.2f}%",
             "reference": "n=16 vs n=24",
             "band": f"<= {100*BAND_GRID_REL:.0f}%",
@@ -286,20 +287,22 @@ def eval_gates(recs: dict[str, dict], ref: dict) -> tuple[list[dict], list[dict]
     return station_rows, gate_rows
 
 
-def write_report(recs: dict[str, dict], station_rows: list[dict], gate_rows: list[dict]) -> None:
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    lines = [
-        "# `bench_impinging_jet` — Machine-Generated Sweep Report",
-        "",
-        "## 1. Run Summary & Positivity Record",
-        "",
-        "| case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F_th | z_shock/D | Δ/D | bubble (rec only) |",
-        "|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
-    ]
+def _format_run_table(recs: dict[str, dict], show_rans: bool) -> list[str]:
+    if show_rans:
+        lines = [
+            "| case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F(r≤2D) | C_F_th | z_shock/D | Δ/D | max(μ_t/μ) | max(χ) | min(β2*/β2) | y+_max | bubble (rec only) |",
+            "|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        ]
+    else:
+        lines = [
+            "| case_id | host | arch | grid (nx×ny) | steps | cross | wall (s) | conv | min_rho | min_p (Pa) | bad_cells | p_stag/p0 | C_F | C_F_th | z_shock/D | Δ/D | bubble (rec only) |",
+            "|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        ]
     for cid, rec in sorted(recs.items()):
         pos = rec["positivity"]
         p_s = f"{rec['p_stag_over_p0']:.4f}" if rec["p_stag_over_p0"] is not None else "—"
         cf = f"{rec['c_f']:.4f}" if rec["c_f"] is not None else "—"
+        cf2 = f"{rec['c_f_core_2d']:.4f}" if rec.get("c_f_core_2d") is not None else "—"
         zs = f"{rec['z_shock_over_d']:.3f}" if rec["z_shock_over_d"] is not None else (
             f"xM={rec['xm_over_d']:.3f}" if rec.get("xm_over_d") is not None else "—"
         )
@@ -308,17 +311,29 @@ def write_report(recs: dict[str, dict], station_rows: list[dict], gate_rows: lis
         if rec.get("stagnation_bubble_detected") is not None:
             bub = f"{'YES' if rec['stagnation_bubble_detected'] else 'no'} (pmax/ps={rec['p_max_over_p_stag']:.3f}, inw={rec['has_inward_flow']})"
         conv = "yes" if rec["converged"] else ("!cap" if rec["hit_wall_cap"] else "max_x")
-        lines.append(
-            f"| `{cid}` | {rec['host']} | {rec['arch']} | {rec['nx']}×{rec['ny']} | {rec['steps']} | "
-            f"{rec['crossings']:.2f} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
-            f"{pos['min_p']:.2e} | {pos['worst_bad_cells']} | {p_s} | {cf} | {rec['c_f_theory']:.4f} | "
-            f"{zs} | {st} | {bub} |"
-        )
+        if show_rans:
+            mut = f"{rec['max_mut_ratio']:.1f}" if rec.get("max_mut_ratio") is not None else "—"
+            chi = f"{rec['max_chi_omega']:.3e}" if rec.get("max_chi_omega") is not None else "—"
+            b2 = f"{rec['min_beta2_ratio']:.4f}" if rec.get("min_beta2_ratio") is not None else "—"
+            yp = f"{rec['plate_y_plus_max']:.1f}" if rec.get("plate_y_plus_max") is not None else "—"
+            lines.append(
+                f"| `{cid}` | {rec['host']} | {rec['arch']} | {rec['nx']}×{rec['ny']} | {rec['steps']} | "
+                f"{rec['crossings']:.2f} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
+                f"{pos['min_p']:.2e} | {pos['worst_bad_cells']} | {p_s} | {cf} | {cf2} | {rec['c_f_theory']:.4f} | "
+                f"{zs} | {st} | {mut} | {chi} | {b2} | {yp} | {bub} |"
+            )
+        else:
+            lines.append(
+                f"| `{cid}` | {rec['host']} | {rec['arch']} | {rec['nx']}×{rec['ny']} | {rec['steps']} | "
+                f"{rec['crossings']:.2f} | {rec['wall_secs']:.1f} | {conv} | {pos['min_rho']:.3e} | "
+                f"{pos['min_p']:.2e} | {pos['worst_bad_cells']} | {p_s} | {cf} | {rec['c_f_theory']:.4f} | "
+                f"{zs} | {st} | {bub} |"
+            )
+    return lines
 
-    lines += [
-        "",
-        "## 2. Gate Verdicts (Pre-Run Declared Bands)",
-        "",
+
+def _format_gate_table(gate_rows: list[dict]) -> tuple[list[str], dict[str, int]]:
+    lines = [
         "| Gate | Station | Measured | Reference | Band | Verdict |",
         "|---|---|---|---|---|---|",
     ]
@@ -328,16 +343,46 @@ def write_report(recs: dict[str, dict], station_rows: list[dict], gate_rows: lis
         lines.append(
             f"| {g['gate']} | `{g['station']}` | {g['measured']} | {g['reference']} | {g['band']} | **{g['verdict']}** |"
         )
-
     lines += [
         "",
         f"**Totals:** {counts['PASS']} PASS, {counts['FAIL']} FAIL, {counts['N/A']} N/A, {counts['WITHHELD']} WITHHELD.",
         "",
     ]
+    return lines, counts
+
+
+def write_report(
+    euler_recs: dict[str, dict],
+    euler_gates: list[dict],
+    rans_recs: dict[str, dict],
+    rans_gates: list[dict],
+) -> None:
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "# `bench_impinging_jet` — Machine-Generated Sweep Report",
+        "",
+        "## 1. Inviscid Euler Arm — Run Summary & Positivity Record",
+        "",
+    ]
+    lines += _format_run_table(euler_recs, show_rans=False)
+    lines += ["", "## 2. Inviscid Euler Arm — Gate Verdicts (Pre-Run Declared Bands)", ""]
+    g_lines, _ = _format_gate_table(euler_gates)
+    lines += g_lines
+
+    if rans_recs:
+        lines += [
+            "## 3. RANS SST-Pope Arm (`AxisymmetricMesh` + `AxisymViscousPlugin` + `SstPlugin`, `pope_round_jet = true`) — Run Summary & Turbulence Record",
+            "",
+        ]
+        lines += _format_run_table(rans_recs, show_rans=True)
+        lines += ["", "## 4. RANS SST-Pope Arm — Gate Verdicts (Same Pre-Run Declared Bands)", ""]
+        rg_lines, _ = _format_gate_table(rans_gates)
+        lines += rg_lines
+
     REPORT_PATH.write_text("\n".join(lines) + "\n")
 
 
-def make_plots(recs: dict[str, dict], ref: dict) -> bool:
+def make_plots(euler_recs: dict[str, dict], rans_recs: dict[str, dict], ref: dict) -> bool:
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -348,9 +393,10 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
         return False
 
     PLOT_DIR.mkdir(parents=True, exist_ok=True)
+    has_rans = bool(rans_recs)
 
     # ── Plot 1: Centreline stagnation pressure vs Donaldson & Snedeker Fig. 15 ─
-    fig, ax = plt.subplots(figsize=(8.5, 5.2), dpi=150)
+    fig, ax = plt.subplots(figsize=(8.8, 5.4), dpi=150)
     for pr, col, mk, lbl in [
         (1.42, "#1f77b4", "o", r"$p_e/p_a = 1.42$ ($p_a/p_0 = 0.372$)"),
         (3.57, "#d62728", "s", r"$p_e/p_a = 3.57$ ($p_a/p_0 = 0.148$)"),
@@ -367,11 +413,24 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
 
         sx, sy = [], []
         for zd in (1.96, 5.00, 7.32, 10.00):
-            r = recs.get(f"pr{pr:.2f}_z{zd:.2f}_n16")
+            r = euler_recs.get(f"pr{pr:.2f}_z{zd:.2f}_n16")
             if r and not is_dead(r) and r["p_stag_over_p0"] is not None:
                 sx.append(zd)
                 sy.append(r["p_stag_over_p0"])
-        ax.plot(sx, sy, mk, color=col, ms=7, mfc=col, mec="k", mew=0.8, label=f"EFVM r–z (16/D) {lbl}")
+        if sx:
+            ax.plot(sx, sy, mk, color=col, ms=7.5, mfc="white", mec=col, mew=1.6,
+                    label=f"Euler r–z (16/D) PR={pr}")
+
+        if has_rans:
+            tx, ty = [], []
+            for zd in (1.96, 5.00, 7.32, 10.00):
+                r = rans_recs.get(f"sst_pope_pr{pr:.2f}_z{zd:.2f}_n16")
+                if r and not is_dead(r) and r["p_stag_over_p0"] is not None:
+                    tx.append(zd)
+                    ty.append(r["p_stag_over_p0"])
+            if tx:
+                ax.plot(tx, ty, mk + "-", color=col, ms=7.5, mfc=col, mec="k", mew=0.9, lw=1.4,
+                        label=f"RANS SST-Pope (16/D) PR={pr}")
 
     ax.set_xlabel(r"Nozzle-to-plate spacing $z / D$")
     ax.set_ylabel(r"Centreline stagnation pressure $p_{\mathrm{stag}} / p_0$")
@@ -379,39 +438,54 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
     ax.set_xlim(0.5, 13.0)
     ax.set_ylim(0.15, 1.05)
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8.5, loc="best")
+    ax.legend(fontsize=8.0, loc="best", ncol=2 if has_rans else 1)
     plt.tight_layout()
     plt.savefig(PLOT_DIR / "stagnation_pressure.png")
     plt.close()
 
     # ── Plot 2: Radial wall-pressure profiles (DS71 Fig. 14a & Fig. 13) ──────
-    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.4), dpi=150)
+    fig, axes = plt.subplots(1, 3, figsize=(13.8, 4.6), dpi=150)
 
     # Panel A: PR=1.42, z/D=1.96
     ax = axes[0]
     ref14_196 = sorted([p for p in ref["donaldson_snedeker_1971_fig14a"]["points"] if abs(p["z_over_d"] - 1.96) < 0.05], key=lambda q: q["r_over_d"])
     ax.plot([p["r_over_d"] for p in ref14_196], [p["p_norm_gauge"] for p in ref14_196], "ko-", ms=4, lw=1.4, label="DS71 Fig. 14(a)")
-    for n, ls, col in [(8, ":", "#888"), (16, "-", "#1f77b4"), (24, "--", "#2ca02c")]:
-        r = recs.get(f"pr1.42_z1.96_n{n}")
-        if r and not is_dead(r):
-            ax.plot([p["r_over_d"] for p in r["radial_profile"]], [p["p_norm_gauge"] for p in r["radial_profile"]],
-                    ls, color=col, lw=1.6, label=f"EFVM n={n}/D")
+    r_eu = euler_recs.get("pr1.42_z1.96_n16")
+    if r_eu and not is_dead(r_eu):
+        ax.plot([p["r_over_d"] for p in r_eu["radial_profile"]], [p["p_norm_gauge"] for p in r_eu["radial_profile"]],
+                "--", color="#7f7f7f", lw=1.5, label="Euler n=16/D")
+    if has_rans:
+        for n, ls, col in [(8, ":", "#ff7f0e"), (16, "-", "#1f77b4"), (24, "-.", "#2ca02c")]:
+            r = rans_recs.get(f"sst_pope_pr1.42_z1.96_n{n}")
+            if r and not is_dead(r):
+                ax.plot([p["r_over_d"] for p in r["radial_profile"]], [p["p_norm_gauge"] for p in r["radial_profile"]],
+                        ls, color=col, lw=1.7, label=f"SST-Pope n={n}/D")
+    else:
+        for n, ls, col in [(8, ":", "#888"), (24, "--", "#2ca02c")]:
+            r = euler_recs.get(f"pr1.42_z1.96_n{n}")
+            if r and not is_dead(r):
+                ax.plot([p["r_over_d"] for p in r["radial_profile"]], [p["p_norm_gauge"] for p in r["radial_profile"]],
+                        ls, color=col, lw=1.5, label=f"Euler n={n}/D")
     ax.set_xlim(0, 2.5)
     ax.set_ylim(-0.05, 1.15)
     ax.set_xlabel(r"$r / D$")
     ax.set_ylabel(r"$(p - p_a)/(p_{\mathrm{stag}} - p_a)$")
     ax.set_title(r"$p_e/p_a=1.42,\ z/D=1.96$")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=7.8)
 
     # Panel B: PR=1.42, z/D=7.32
     ax = axes[1]
     ref14_732 = sorted([p for p in ref["donaldson_snedeker_1971_fig14a"]["points"] if abs(p["z_over_d"] - 7.32) < 0.05], key=lambda q: q["r_over_d"])
     ax.plot([p["r_over_d"] for p in ref14_732], [p["p_norm_gauge"] for p in ref14_732], "ko-", ms=4, lw=1.4, label="DS71 Fig. 14(a)")
-    r = recs.get("pr1.42_z7.32_n16")
-    if r and not is_dead(r):
-        ax.plot([p["r_over_d"] for p in r["radial_profile"]], [p["p_norm_gauge"] for p in r["radial_profile"]],
-                "-", color="#1f77b4", lw=1.8, label="EFVM n=16/D")
+    r_eu = euler_recs.get("pr1.42_z7.32_n16")
+    if r_eu and not is_dead(r_eu):
+        ax.plot([p["r_over_d"] for p in r_eu["radial_profile"]], [p["p_norm_gauge"] for p in r_eu["radial_profile"]],
+                "--", color="#7f7f7f", lw=1.5, label="Euler n=16/D")
+    r_rn = rans_recs.get("sst_pope_pr1.42_z7.32_n16")
+    if r_rn and not is_dead(r_rn):
+        ax.plot([p["r_over_d"] for p in r_rn["radial_profile"]], [p["p_norm_gauge"] for p in r_rn["radial_profile"]],
+                "-", color="#1f77b4", lw=1.9, label="SST-Pope n=16/D")
     ax.set_xlim(0, 3.5)
     ax.set_ylim(-0.05, 1.15)
     ax.set_xlabel(r"$r / D$")
@@ -424,10 +498,14 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
     ax = axes[2]
     ref13 = sorted(ref["donaldson_snedeker_1971_fig13"]["points"], key=lambda q: q["r_over_d"])
     ax.plot([p["r_over_d"] for p in ref13], [p["p_over_p_stag"] for p in ref13], "ko-", ms=4, lw=1.4, label="DS71 Fig. 13")
-    r = recs.get("pr3.57_z7.32_n16")
-    if r and not is_dead(r):
-        ax.plot([p["r_over_d"] for p in r["radial_profile"]], [p["p_over_p_stag"] for p in r["radial_profile"]],
-                "-", color="#d62728", lw=1.8, label="EFVM n=16/D")
+    r_eu = euler_recs.get("pr3.57_z7.32_n16")
+    if r_eu and not is_dead(r_eu):
+        ax.plot([p["r_over_d"] for p in r_eu["radial_profile"]], [p["p_over_p_stag"] for p in r_eu["radial_profile"]],
+                "--", color="#7f7f7f", lw=1.5, label="Euler n=16/D")
+    r_rn = rans_recs.get("sst_pope_pr3.57_z7.32_n16")
+    if r_rn and not is_dead(r_rn):
+        ax.plot([p["r_over_d"] for p in r_rn["radial_profile"]], [p["p_over_p_stag"] for p in r_rn["radial_profile"]],
+                "-", color="#d62728", lw=1.9, label="SST-Pope n=16/D")
     ax.set_xlim(0, 2.0)
     ax.set_ylim(0.2, 1.35)
     ax.set_xlabel(r"$r / D$")
@@ -441,28 +519,35 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
     plt.close()
 
     # ── Plot 3: Normal-force coefficient C_F & Plate-shock standoff (LH80) ───
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.6), dpi=150)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.0, 4.8), dpi=150)
 
     # Left: C_F vs z/D
     for pr, col, mk in [(1.42, "#1f77b4", "o"), (3.57, "#d62728", "s")]:
-        sx, sy = [], []
+        sx, sy, tx, ty = [], [], [], []
         cf_th = None
         for zd in (1.96, 5.00, 7.32, 10.00):
-            r = recs.get(f"pr{pr:.2f}_z{zd:.2f}_n16")
+            r = euler_recs.get(f"pr{pr:.2f}_z{zd:.2f}_n16")
             if r and not is_dead(r) and r["c_f"] is not None:
                 sx.append(zd)
                 sy.append(r["c_f"])
                 cf_th = r["c_f_theory"]
+            rr = rans_recs.get(f"sst_pope_pr{pr:.2f}_z{zd:.2f}_n16")
+            if rr and not is_dead(rr) and rr["c_f"] is not None:
+                tx.append(zd)
+                ty.append(rr["c_f"])
+                cf_th = rr["c_f_theory"]
         if cf_th is not None:
-            ax1.axhline(cf_th, color=col, ls="--", lw=1.4, label=f"LH80 Eq. (2) PR={pr} ({cf_th:.3f})")
+            ax1.axhline(cf_th, color=col, ls="--", lw=1.3, label=f"LH80 Eq. (2) PR={pr} ({cf_th:.3f})")
             ax1.axhspan(cf_th * (1 - BAND_CF_REL), cf_th * (1 + BAND_CF_REL), color=col, alpha=0.08)
         if sx:
-            ax1.plot(sx, sy, mk + "-", color=col, ms=7, mec="k", mew=0.7, label=f"EFVM PR={pr}")
+            ax1.plot(sx, sy, mk + ":", color=col, ms=6.5, mfc="white", mec=col, mew=1.4, lw=1.1, label=f"Euler PR={pr}")
+        if tx:
+            ax1.plot(tx, ty, mk + "-", color=col, ms=7.0, mfc=col, mec="k", mew=0.8, lw=1.6, label=f"SST-Pope PR={pr}")
     ax1.set_xlabel(r"Nozzle-to-plate spacing $z / D$")
     ax1.set_ylabel(r"Normal-force coefficient $C_F = F_P / (p_0 A_N)$")
     ax1.set_title("Integral Normal-Force Gate (Lamont & Hunt 1980 Eq. 2)")
     ax1.grid(True, alpha=0.3)
-    ax1.legend(fontsize=8)
+    ax1.legend(fontsize=7.5, ncol=2 if has_rans else 1)
 
     # Right: Plate-shock location z_TS/z_TM vs z_TP/z_TM (LH80 Fig. 8)
     su = sorted([p for p in ref["lamont_hunt_1980_fig8"]["points"] if p["series"] == "Semiletenko_Uskov_1972_curve"], key=lambda q: q["z_tp_over_z_tm"])
@@ -472,22 +557,29 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
     suy = [p["z_ts_over_z_tm"] for p in su]
     ax2.plot(sux, suy, "k-", lw=1.6, label="Semiletenko & Uskov (1972)")
     ax2.fill_between(sux, [y - BAND_SHOCK_ZTM for y in suy], [y + BAND_SHOCK_ZTM for y in suy], color="k", alpha=0.10, label=f"±{BAND_SHOCK_ZTM:.2f} gate band")
-    ax2.plot([p["z_tp_over_z_tm"] for p in sd], [p["z_ts_over_z_tm"] for p in sd], "ko", ms=6, label="Snedeker & Donaldson (1965) sonic")
-    ax2.plot([p["z_tp_over_z_tm"] for p in gh], [p["z_ts_over_z_tm"] for p in gh], "k^", ms=6, label="Gummer & Hunt (1971) sonic")
+    ax2.plot([p["z_tp_over_z_tm"] for p in sd], [p["z_ts_over_z_tm"] for p in sd], "ko", ms=5.5, label="Snedeker & Donaldson (1965) sonic")
+    ax2.plot([p["z_tp_over_z_tm"] for p in gh], [p["z_ts_over_z_tm"] for p in gh], "k^", ms=5.5, label="Gummer & Hunt (1971) sonic")
 
     for pr, col, mk in [(1.42, "#1f77b4", "o"), (3.57, "#d62728", "s")]:
-        fj = recs.get(f"pr{pr:.2f}_freejet_n16")
-        r = recs.get(f"pr{pr:.2f}_z1.96_n16")
+        fj = euler_recs.get(f"pr{pr:.2f}_freejet_n16")
+        r = euler_recs.get(f"pr{pr:.2f}_z1.96_n16")
         if fj and r and not is_dead(fj) and not is_dead(r) and fj.get("xm_over_d") and r.get("z_shock_over_d"):
             xm = fj["xm_over_d"]
-            ax2.plot(1.96 / xm, r["z_shock_over_d"] / xm, mk, color=col, ms=9, mec="k", mew=1.0, label=f"EFVM PR={pr}, z/D=1.96")
+            if 0.3 <= 1.96 / xm <= 2.4:
+                ax2.plot(1.96 / xm, r["z_shock_over_d"] / xm, mk, color=col, ms=8.5, mfc="white", mec=col, mew=1.6, label=f"Euler PR={pr}, z/D=1.96")
+        fj_r = rans_recs.get(f"sst_pope_pr{pr:.2f}_freejet_n16")
+        r_r = rans_recs.get(f"sst_pope_pr{pr:.2f}_z1.96_n16")
+        if fj_r and r_r and not is_dead(fj_r) and not is_dead(r_r) and fj_r.get("xm_over_d") and r_r.get("z_shock_over_d"):
+            xm = fj_r["xm_over_d"]
+            if 0.3 <= 1.96 / xm <= 2.4:
+                ax2.plot(1.96 / xm, r_r["z_shock_over_d"] / xm, mk, color=col, ms=9.0, mfc=col, mec="k", mew=1.0, label=f"SST-Pope PR={pr}, z/D=1.96")
     ax2.set_xlabel(r"$z_{TP} / z_{TM}$")
     ax2.set_ylabel(r"$z_{TS} / z_{TM}$")
     ax2.set_title("Plate-Shock Location in First Shock Cell (LH80 Fig. 8)")
     ax2.set_xlim(0.2, 2.5)
     ax2.set_ylim(0.0, 1.1)
     ax2.grid(True, alpha=0.3)
-    ax2.legend(fontsize=7.5, loc="lower right")
+    ax2.legend(fontsize=7.3, loc="lower right")
 
     plt.tight_layout()
     plt.savefig(PLOT_DIR / "normal_force_and_standoff.png")
@@ -497,17 +589,20 @@ def make_plots(recs: dict[str, dict], ref: dict) -> bool:
 
 def main() -> int:
     ref = json.loads(REF_PATH.read_text())
-    recs = load_records()
-    station_rows, gate_rows = eval_gates(recs, ref)
-    write_report(recs, station_rows, gate_rows)
-    plotted = make_plots(recs, ref)
+    euler_recs = load_records(JSON_DIR)
+    rans_recs = load_records(JSON_RANS_DIR)
+    _, euler_gates = eval_gates(euler_recs, ref, prefix="")
+    _, rans_gates = eval_gates(rans_recs, ref, prefix="sst_pope_") if rans_recs else ([], [])
+    write_report(euler_recs, euler_gates, rans_recs, rans_gates)
+    plotted = make_plots(euler_recs, rans_recs, ref)
 
     print(REPORT_PATH.read_text())
     if plotted:
         print(f"Plots written to {PLOT_DIR}")
 
-    n_fail = sum(1 for g in gate_rows if g["verdict"] == "FAIL")
-    n_withheld = sum(1 for g in gate_rows if g["verdict"] == "WITHHELD")
+    all_gates = euler_gates + rans_gates
+    n_fail = sum(1 for g in all_gates if g["verdict"] == "FAIL")
+    n_withheld = sum(1 for g in all_gates if g["verdict"] == "WITHHELD")
     return 1 if (n_fail > 0 or n_withheld > 0) else 0
 
 

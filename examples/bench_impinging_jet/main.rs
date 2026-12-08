@@ -15,13 +15,20 @@ use field_efvm_axisym::{
     AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh, AxisymmetricMeshPlugin,
     AxisymmetricMetrics, AxisymmetricSolverPlugin,
 };
-use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, SupersonicOutflow};
-use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_boundary::{
+    BoundaryPlugin, BoundaryRegistry, NoSlipWall, PressureOutlet, SlipWall, SupersonicOutflow,
+};
+use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
 use field_efvm_ibm::{GhostCellIbmPluginFor, Plane, PlaneIbmPlugin};
 use field_efvm_solver::{
-    IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState,
+    AxisymAxes, AxisymViscousPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, ConsVar, EddyViscosity, PrimVar, SolidMask};
+use field_efvm_turbulence::{
+    cell_grad_u_axisym, evaluate_wall_function, pope_beta2_effective,
+    pope_vortex_stretching_invariant, SstBc, SstBoundaryRegistry, SstConfig, SstConstants,
+    SstPlugin, SstState, SstVar, SstVariant, SstWorkspace, WallDistanceSpec, WallTreatment,
+};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, MeshScheduleSet,
     StructuredMesh, UniformMeshConfig, Vec3,
@@ -30,6 +37,7 @@ use grass_app::prelude::*;
 use grass_scheduler::Res;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 // ─── Physical constants ──────────────────────────────────────────────────────
@@ -44,8 +52,42 @@ const T0: f64 = 300.0;
 const R_GAS: f64 = 287.058;
 /// Ratio of specific heats (air).
 const GAMMA: f64 = 1.4;
+/// Molecular Prandtl number (air).
+const PR_AIR: f64 = 0.72;
+/// Turbulent Prandtl number (NASA TMR SST standard).
+const PR_T: f64 = 0.90;
 /// Axial thickness of clamped plenum block upstream of z = 0.
 const X_PLENUM: f64 = 2.0 * D_STAR;
+
+// ─── Physics mode ────────────────────────────────────────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PhysicsMode {
+    /// Inviscid axisymmetric Euler with slip-wall IBM plate (original arm).
+    Euler,
+    /// Axisymmetric RANS: AxisymViscousPlugin + Menter SST-Vm (pope_round_jet = true).
+    SstPope,
+    /// Axisymmetric RANS: AxisymViscousPlugin + Menter SST-Vm (pope_round_jet = false).
+    Sst,
+}
+
+impl PhysicsMode {
+    fn is_rans(self) -> bool {
+        matches!(self, Self::SstPope | Self::Sst)
+    }
+
+    fn pope_round_jet(self) -> bool {
+        matches!(self, Self::SstPope)
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Euler => "euler",
+            Self::SstPope => "sst-pope",
+            Self::Sst => "sst",
+        }
+    }
+}
 
 // ─── Case configuration ──────────────────────────────────────────────────────
 
@@ -62,13 +104,18 @@ struct Case {
 }
 
 impl Case {
-    fn new(pr_exit: f64, z_plate_over_d: Option<f64>, cells_per_d: usize) -> Self {
+    fn new(pr_exit: f64, z_plate_over_d: Option<f64>, cells_per_d: usize, physics: PhysicsMode) -> Self {
         let h = D_STAR / cells_per_d as f64;
         let (z_max, r_max) = match z_plate_over_d {
             Some(zd) => {
-                // 4 solid layers behind z_plate so IBM mask + ghosts have full support.
                 let z_plate = zd * D_STAR;
-                let z_hi = z_plate + 4.0 * h;
+                // Euler arm uses IBM Plane with 4 solid layers behind z_plate;
+                // RANS arm uses body-fitted NoSlipWall + SstBc::Wall at XHi = z_plate.
+                let z_hi = if physics.is_rans() {
+                    z_plate
+                } else {
+                    z_plate + 4.0 * h
+                };
                 let r_hi = if zd <= 5.5 { 6.0 * D_STAR } else { 8.0 * D_STAR };
                 (z_hi, r_hi)
             }
@@ -126,6 +173,25 @@ impl Case {
         let pn_over_p0 = self.p_star() / P0;
         pn_over_p0 * (1.0 - 1.0 / self.pr_exit + GAMMA)
     }
+
+    /// Nozzle-exit and quiescent-ambient `(k, omega)` matching NASA TMR jet inflow
+    /// (`I_jet = 0.775%`, `mu_t/mu = 1.0`; `I_amb = 0.104%`, `mu_t/mu = 0.009`).
+    fn sst_inflow_kw(&self) -> ((f64, f64), (f64, f64)) {
+        let visc = Viscosity::Sutherland;
+        let u_jet = self.a_star();
+
+        let tp = self.throat_prim();
+        let mu_jet = visc.mu(tp.t);
+        let k_jet = 1.5 * (0.00775 * u_jet).powi(2);
+        let w_jet = tp.rho * k_jet / (1.0 * mu_jet);
+
+        let ap = self.ambient_prim();
+        let mu_amb = visc.mu(ap.t);
+        let k_amb = 1.5 * (0.00104 * u_jet).powi(2);
+        let w_amb = ap.rho * k_amb / (0.009 * mu_amb);
+
+        ((k_jet, w_jet), (k_amb, w_amb))
+    }
 }
 
 // ─── Clamped sonic nozzle plenum (z < 0) ─────────────────────────────────────
@@ -173,6 +239,30 @@ fn plenum_system(
     }
 }
 
+struct PlenumSst {
+    throat: SstVar,
+    ambient: SstVar,
+}
+
+fn plenum_sst_system(
+    mesh: Res<AxisymmetricMesh>,
+    reg: Res<FieldRegistry>,
+    plenum: Res<PlenumSst>,
+) {
+    let mut sst = reg.expect_mut::<SstState>("SstState not registered");
+    for c in 0..mesh.n_cells_total() {
+        if !mesh.is_local_cell(c) {
+            continue;
+        }
+        let p = mesh.physical_point(mesh.cell_centroid(c));
+        match plenum_zone_rz(p) {
+            PlenumZone::Orifice => sst.q[c] = plenum.throat,
+            PlenumZone::Face => sst.q[c] = plenum.ambient,
+            PlenumZone::Flow => {}
+        }
+    }
+}
+
 // ─── Positivity-admissible slope guard + solid-cell slope zeroing ────────────
 
 use field_efvm_solver::{slope_positivity_guard_system, SlopeGuardStats};
@@ -208,6 +298,8 @@ struct HistoryPoint {
 #[derive(Debug, Serialize)]
 struct RunRecord {
     case_id: String,
+    physics: String,
+    pope_round_jet: bool,
     mode: String,
     host: String,
     arch: String,
@@ -236,8 +328,14 @@ struct RunRecord {
     standoff_over_d: Option<f64>,
     c_f: Option<f64>,
     c_f_std: Option<f64>,
+    c_f_core_2d: Option<f64>,
     c_f_theory: f64,
     avg_samples: usize,
+    // Turbulence & Pope diagnostics (Some in RANS mode, None in Euler mode)
+    max_mut_ratio: Option<f64>,
+    max_chi_omega: Option<f64>,
+    min_beta2_ratio: Option<f64>,
+    plate_y_plus_max: Option<f64>,
     // Stagnation-bubble observables (recorded only, never gated)
     p_max_over_p_stag: Option<f64>,
     r_pmax_over_d: Option<f64>,
@@ -391,23 +489,28 @@ fn locate_shocks(pts: &[AxisPoint]) -> (Option<f64>, Option<f64>) {
 }
 
 /// Extract plate radial pressure profile and integrated normal force coefficient `C_F`.
+/// Works for both IBM plates (`mask_opt = Some(mask)`) and body-fitted `XHi` plates (`mask_opt = None`).
 fn extract_plate_diagnostics(
     mesh: &AxisymmetricMesh,
     state: &CfdState,
-    mask: &SolidMask,
+    mask_opt: Option<&SolidMask>,
     eos: &IdealGas,
     case: &Case,
     d_eff: f64,
-) -> (f64, f64, Vec<RadialPoint>, f64, f64, bool, bool) {
+) -> (f64, f64, f64, Vec<RadialPoint>, f64, f64, bool, bool) {
     let [nx, ny, _] = mesh.dims();
-    // Locate the last fluid column i_wall immediately upstream of the solid plate.
-    let mut i_wall = 0usize;
-    for i in 0..nx - 1 {
-        if !mask.solid[mesh.idx(i, 0, 0)] && mask.solid[mesh.idx(i + 1, 0, 0)] {
-            i_wall = i;
-            break;
+    let i_wall = if let Some(mask) = mask_opt {
+        let mut iw = 0usize;
+        for i in 0..nx - 1 {
+            if !mask.solid[mesh.idx(i, 0, 0)] && mask.solid[mesh.idx(i + 1, 0, 0)] {
+                iw = i;
+                break;
+            }
         }
-    }
+        iw
+    } else {
+        nx - 1
+    };
 
     let p_a = case.p_ambient();
     let p_stag = eos.pressure(&state.u[mesh.idx(i_wall, 0, 0)]);
@@ -415,6 +518,7 @@ fn extract_plate_diagnostics(
     let dr = mesh.spacing(1, 0);
 
     let mut force_p = 0.0f64;
+    let mut force_p_core = 0.0f64;
     let mut profile = Vec::with_capacity(ny);
     let mut p_max = p_stag;
     let mut r_pmax = 0.0f64;
@@ -426,7 +530,11 @@ fn extract_plate_diagnostics(
         let prim = eos.cons_to_prim(&state.u[c]);
         let r_over_d = r / d_eff;
         // Axisymmetric ring area: 2 pi r dr
-        force_p += (prim.p - p_a) * std::f64::consts::TAU * r * dr;
+        let df = (prim.p - p_a) * std::f64::consts::TAU * r * dr;
+        force_p += df;
+        if r_over_d <= 2.0 {
+            force_p_core += df;
+        }
         if prim.p > p_max {
             p_max = prim.p;
             r_pmax = r_over_d;
@@ -445,18 +553,96 @@ fn extract_plate_diagnostics(
 
     let a_n = std::f64::consts::FRAC_PI_4 * d_eff * d_eff;
     let c_f = force_p / (P0 * a_n);
+    let c_f_core = force_p_core / (P0 * a_n);
     let p_max_over_p_stag = p_max / p_stag;
     let bubble = p_max_over_p_stag > 1.02 && r_pmax > 0.15;
 
     (
         p_stag / P0,
         c_f,
+        c_f_core,
         profile,
         p_max_over_p_stag,
         r_pmax,
         has_inward_flow,
         bubble,
     )
+}
+
+/// Measure RANS turbulence & Pope round-jet diagnostics (plus max plate `y+` for impinging cases).
+fn measure_rans_diagnostics(
+    mesh: &AxisymmetricMesh,
+    reg: &FieldRegistry,
+    eos: &IdealGas,
+    has_plate: bool,
+) -> (f64, f64, f64, Option<f64>) {
+    let cfd = reg.expect::<CfdState>("CfdState");
+    let sst = reg.expect::<SstState>("SstState");
+    let eddy = reg.expect::<EddyViscosity>("EddyViscosity");
+    let consts = SstConstants::for_variant(SstVariant::SstVm);
+    let visc = Viscosity::Sutherland;
+    let [nx, ny, _] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let mut ws = SstWorkspace::default();
+    ws.populate_coords(mesh, Some(AxisymAxes::ZR_XY));
+
+    let mut max_mut_ratio = 0.0f64;
+    let mut max_chi = 0.0f64;
+    let mut min_beta2_ratio = 1.0f64;
+
+    for j in 0..ny {
+        for i in 0..nx {
+            let raw = [i + ng, j + ng, ng];
+            let c = mesh.idx_raw(raw[0], raw[1], raw[2]);
+            let z = mesh.physical_point(mesh.cell_centroid(c))[0];
+            if z <= 0.0 {
+                continue;
+            }
+            let p = eos.cons_to_prim(&cfd.u[c]);
+            let rho = p.rho.max(1e-30);
+            let mu_lam = visc.mu(p.t);
+            max_mut_ratio = max_mut_ratio.max(eddy.mu_t[c] / mu_lam);
+
+            let omega = (sst.q[c].rho_omega / rho).max(1e-10);
+            let grad = cell_grad_u_axisym(mesh, &cfd.u, &ws.coord, raw, AxisymAxes::ZR_XY);
+            let chi = pope_vortex_stretching_invariant(&grad, consts.beta_star, omega);
+            if chi.is_finite() {
+                max_chi = max_chi.max(chi);
+                let b2_ratio =
+                    pope_beta2_effective(consts.beta2, consts.beta_star, chi) / consts.beta2;
+                min_beta2_ratio = min_beta2_ratio.min(b2_ratio);
+            }
+        }
+    }
+
+    let plate_y_plus_max = if has_plate {
+        let i_wall = nx - 1;
+        let d1 = 0.5 * mesh.spacing(0, i_wall);
+        let mut yp_max = 0.0f64;
+        for j in 0..ny {
+            let c = mesh.idx(i_wall, j, 0);
+            let p = eos.cons_to_prim(&cfd.u[c]);
+            let mu_lam = visc.mu(p.t);
+            let wf = evaluate_wall_function(
+                p.rho,
+                p.v.abs(),
+                mu_lam,
+                d1,
+                consts.beta1,
+                consts.beta_star,
+                consts.kappa,
+                5.0,
+            );
+            if wf.y_plus.is_finite() {
+                yp_max = yp_max.max(wf.y_plus);
+            }
+        }
+        Some(yp_max)
+    } else {
+        None
+    };
+
+    (max_mut_ratio, max_chi, min_beta2_ratio, plate_y_plus_max)
 }
 
 // ─── CLI ─────────────────────────────────────────────────────────────────────
@@ -507,6 +693,13 @@ fn main() {
         .unwrap_or_else(|| "600".into())
         .parse()
         .expect("--max-secs");
+    let physics_str = arg_val(&args, "--physics").unwrap_or_else(|| "euler".into());
+    let physics = match physics_str.as_str() {
+        "euler" => PhysicsMode::Euler,
+        "sst-pope" | "sst_pope" => PhysicsMode::SstPope,
+        "sst" => PhysicsMode::Sst,
+        other => panic!("unknown --physics {other} (expected euler|sst-pope|sst)"),
+    };
     let limiter_str = arg_val(&args, "--limiter").unwrap_or_else(|| "minmod".into());
     let limiter = match limiter_str.as_str() {
         "minmod" => SlopeLimiter::Minmod,
@@ -514,16 +707,27 @@ fn main() {
         other => panic!("unknown --limiter {other} (expected minmod|mc)"),
     };
     let out_path: Option<PathBuf> = arg_val(&args, "--out").map(PathBuf::from);
-    let case_id = arg_val(&args, "--case-id").unwrap_or_else(|| match z_plate_over_d {
-        Some(zd) => format!("pr{pr_exit:.2}_z{zd:.2}_n{cells_per_d}"),
-        None => format!("pr{pr_exit:.2}_freejet_n{cells_per_d}"),
+    let case_id = arg_val(&args, "--case-id").unwrap_or_else(|| {
+        let prefix = match physics {
+            PhysicsMode::Euler => "",
+            PhysicsMode::SstPope => "sst_pope_",
+            PhysicsMode::Sst => "sst_",
+        };
+        match z_plate_over_d {
+            Some(zd) => format!("{prefix}pr{pr_exit:.2}_z{zd:.2}_n{cells_per_d}"),
+            None => format!("{prefix}pr{pr_exit:.2}_freejet_n{cells_per_d}"),
+        }
     });
 
-    let case = Case::new(pr_exit, z_plate_over_d, cells_per_d);
+    let case = Case::new(pr_exit, z_plate_over_d, cells_per_d, physics);
     let h = case.h();
     let nx = ((X_PLENUM + case.z_max) / h).round() as usize;
     let ny = (case.r_max / h).round() as usize;
-    let z_hi_exact = -X_PLENUM + nx as f64 * h;
+    let z_hi_exact = if physics.is_rans() && z_plate_over_d.is_some() {
+        case.z_max
+    } else {
+        -X_PLENUM + nx as f64 * h
+    };
     let r_hi_exact = ny as f64 * h;
 
     let cfg = UniformMeshConfig {
@@ -542,6 +746,18 @@ fn main() {
     let throat = eos.prim_to_cons(&case.throat_prim());
     let ambient = eos.prim_to_cons(&case.ambient_prim());
 
+    let mut bcs = BoundaryRegistry::default()
+        .with(BoundarySide::XLo, SupersonicOutflow)
+        .with(BoundarySide::YLo, AxisSymmetry)
+        .with(BoundarySide::YHi, PressureOutlet { p: case.p_ambient() })
+        .with(BoundarySide::ZLo, SlipWall)
+        .with(BoundarySide::ZHi, SlipWall);
+    if physics.is_rans() && z_plate_over_d.is_some() {
+        bcs = bcs.with(BoundarySide::XHi, NoSlipWall);
+    } else {
+        bcs = bcs.with(BoundarySide::XHi, PressureOutlet { p: case.p_ambient() });
+    }
+
     let mut app = App::new();
     app.add_plugins(CommPlugin)
         .add_plugins(FieldRegistryPlugin)
@@ -554,23 +770,17 @@ fn main() {
         }))
         .add_plugins(field_efvm_solver::IdealGasPlugin)
         .add_plugins(IntegratorPlugin::rk3())
-        .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(
-            BoundaryRegistry::default()
-                .with(BoundarySide::XLo, SupersonicOutflow)
-                .with(BoundarySide::XHi, PressureOutlet { p: case.p_ambient() })
-                .with(BoundarySide::YLo, AxisSymmetry)
-                .with(BoundarySide::YHi, PressureOutlet { p: case.p_ambient() })
-                .with(BoundarySide::ZLo, SlipWall)
-                .with(BoundarySide::ZHi, SlipWall),
-        ));
+        .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(bcs));
 
-    // Register IBM BEFORE AxisymFluxPlugin so apply_ibm_ghost_bc runs before
-    // compute_slopes_system in MeshScheduleSet::PreFlux.
-    if let Some(zd) = z_plate_over_d {
-        let z_plate = zd * D_STAR;
-        let plate = Plane::new([z_plate, 0.0, 0.0], [-1.0, 0.0, 0.0]);
-        app.add_plugins(GhostCellIbmPluginFor::<AxisymmetricMesh>::new().with_slip())
-            .add_plugins(PlaneIbmPlugin::<AxisymmetricMesh>::new(plate, ambient));
+    // Euler arm uses slip-wall IBM Plane; register BEFORE AxisymFluxPlugin so
+    // apply_ibm_ghost_bc runs before compute_slopes_system in PreFlux.
+    if !physics.is_rans() {
+        if let Some(zd) = z_plate_over_d {
+            let z_plate = zd * D_STAR;
+            let plate = Plane::new([z_plate, 0.0, 0.0], [-1.0, 0.0, 0.0]);
+            app.add_plugins(GhostCellIbmPluginFor::<AxisymmetricMesh>::new().with_slip())
+                .add_plugins(PlaneIbmPlugin::<AxisymmetricMesh>::new(plate, ambient));
+        }
     }
 
     app.add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc().with_muscl(limiter))
@@ -591,6 +801,58 @@ fn main() {
         MeshScheduleSet::PreFlux,
     );
     app.add_update_system(plenum_system, MeshScheduleSet::PostUpdate);
+
+    if physics.is_rans() {
+        let ((k_jet, w_jet), (k_amb, w_amb)) = case.sst_inflow_kw();
+        let sst_bcs = SstBoundaryRegistry::default()
+            .with(BoundarySide::XLo, SstBc::Outflow)
+            .with(
+                BoundarySide::XHi,
+                if z_plate_over_d.is_some() {
+                    SstBc::Wall
+                } else {
+                    SstBc::Outflow
+                },
+            )
+            .with(BoundarySide::YLo, SstBc::Symmetry)
+            .with(BoundarySide::YHi, SstBc::Outflow)
+            .with_axis(2, SstBc::Symmetry);
+        let sst_cfg = SstConfig {
+            variant: SstVariant::SstVm,
+            wall_treatment: WallTreatment::standard_wall_function(),
+            pope_round_jet: physics.pope_round_jet(),
+            pr_t: PR_T,
+            ..SstConfig::default()
+        };
+        let wdist_spec = match z_plate_over_d {
+            Some(zd) => {
+                let z_plate = zd * D_STAR;
+                WallDistanceSpec::Custom(Arc::new(move |pos| (z_plate - pos[0]).max(0.5 * h)))
+            }
+            None => WallDistanceSpec::None,
+        };
+        app.add_resource(Viscosity::Sutherland);
+        app.add_resource(Prandtl(PR_AIR));
+        app.add_plugins(AxisymViscousPlugin::<AxisymmetricMesh>::new(AxisymAxes::ZR_XY));
+        app.add_plugins(
+            SstPlugin::<AxisymmetricMesh>::with_init_fn(
+                sst_cfg,
+                move |p| match plenum_zone_rz(p) {
+                    PlenumZone::Orifice => (k_jet, w_jet),
+                    PlenumZone::Face | PlenumZone::Flow => (k_amb, w_amb),
+                },
+                sst_bcs,
+            )
+            .with_wall_distance(wdist_spec),
+        );
+        app.add_resource(PlenumSst {
+            throat: SstVar::new(throat.rho * k_jet, throat.rho * w_jet),
+            ambient: SstVar::new(ambient.rho * k_amb, ambient.rho * w_amb),
+        });
+        // Runs in PostUpdate after sst_update_system to keep plenum turbulence clamped.
+        app.add_update_system(plenum_sst_system, MeshScheduleSet::PostUpdate);
+    }
+
     app.prepare();
 
     let d_eff = {
@@ -649,9 +911,9 @@ fn main() {
                 sum_cl_p[k] += pt.p_over_p0;
                 sum_cl_rho[k] += pt.rho;
             }
-            if let Some(ref mask) = mask_opt {
-                let (ps, cf, prof, _, _, _, _) =
-                    extract_plate_diagnostics(&mesh, &state, mask, &eos, &case, d_eff);
+            if z_plate_over_d.is_some() {
+                let (ps, cf, _, prof, _, _, _, _) =
+                    extract_plate_diagnostics(&mesh, &state, mask_opt.as_deref(), &eos, &case, d_eff);
                 if sum_plate_p.is_empty() {
                     sum_plate_p.resize(prof.len(), 0.0);
                     sum_plate_ur.resize(prof.len(), 0.0);
@@ -674,9 +936,9 @@ fn main() {
             let cl = extract_centreline(&mesh, &state, mask_opt.as_deref(), &eos, d_eff);
             let (first_s, plate_s) = locate_shocks(&cl);
 
-            if let Some(ref mask) = mask_opt {
-                let (p_stag_p0, c_f, _, _, _, _, _) =
-                    extract_plate_diagnostics(&mesh, &state, mask, &eos, &case, d_eff);
+            if z_plate_over_d.is_some() {
+                let (p_stag_p0, c_f, _, _, _, _, _, _) =
+                    extract_plate_diagnostics(&mesh, &state, mask_opt.as_deref(), &eos, &case, d_eff);
                 history.push(HistoryPoint {
                     step,
                     crossings,
@@ -772,22 +1034,24 @@ fn main() {
         standoff_over_d,
         c_f,
         c_f_std,
+        c_f_core_2d,
         p_max_over_p_stag,
         r_pmax_over_d,
         has_inward_flow,
         stagnation_bubble_detected,
         xm_over_d,
         radial_profile,
-    ) = if let (Some(zd), Some(ref mask)) = (z_plate_over_d, mask_opt) {
-        let (ps_inst, cf_inst, mut prof, pm_i, rpm_i, inw_i, bub_i) =
-            extract_plate_diagnostics(&mesh, &state, mask, &eos, &case, d_eff);
-        let (ps, cf, pm, rpm, inw, bub) = if avg_samples > 0 && sum_plate_p.len() == prof.len() {
+    ) = if let Some(zd) = z_plate_over_d {
+        let (ps_inst, cf_inst, cfc_inst, mut prof, pm_i, rpm_i, inw_i, bub_i) =
+            extract_plate_diagnostics(&mesh, &state, mask_opt.as_deref(), &eos, &case, d_eff);
+        let (ps, cf, cfc, pm, rpm, inw, bub) = if avg_samples > 0 && sum_plate_p.len() == prof.len() {
             let inv = 1.0 / avg_samples as f64;
             let p_a = case.p_ambient();
             let dr = mesh.spacing(1, 0);
             let p_stag = sum_plate_p[0] * inv;
             let denom = (p_stag - p_a).max(1.0);
             let mut force_p = 0.0f64;
+            let mut force_p_core = 0.0f64;
             let mut p_max = p_stag;
             let mut r_pmax = 0.0f64;
             let mut has_inw = false;
@@ -795,7 +1059,11 @@ fn main() {
                 let p_avg = sum_plate_p[j] * inv;
                 let ur_avg = sum_plate_ur[j] * inv;
                 let r = pt.r_over_d * d_eff;
-                force_p += (p_avg - p_a) * std::f64::consts::TAU * r * dr;
+                let df = (p_avg - p_a) * std::f64::consts::TAU * r * dr;
+                force_p += df;
+                if pt.r_over_d <= 2.0 {
+                    force_p_core += df;
+                }
                 if p_avg > p_max {
                     p_max = p_avg;
                     r_pmax = pt.r_over_d;
@@ -810,11 +1078,12 @@ fn main() {
             }
             let a_n = std::f64::consts::FRAC_PI_4 * d_eff * d_eff;
             let cf_avg = force_p / (P0 * a_n);
+            let cfc_avg = force_p_core / (P0 * a_n);
             let pm_ratio = p_max / p_stag;
             let bubble = pm_ratio > 1.02 && r_pmax > 0.15;
-            (p_stag / P0, cf_avg, pm_ratio, r_pmax, has_inw, bubble)
+            (p_stag / P0, cf_avg, cfc_avg, pm_ratio, r_pmax, has_inw, bubble)
         } else {
-            (ps_inst, cf_inst, pm_i, rpm_i, inw_i, bub_i)
+            (ps_inst, cf_inst, cfc_inst, pm_i, rpm_i, inw_i, bub_i)
         };
         let standoff = plate_s.map(|zs| zd - zs);
         (
@@ -825,6 +1094,7 @@ fn main() {
             standoff,
             Some(cf),
             std_dev(&cf_series),
+            Some(cfc),
             Some(pm),
             Some(rpm),
             Some(inw),
@@ -845,13 +1115,23 @@ fn main() {
             None,
             None,
             None,
+            None,
             first_s,
             Vec::new(),
         )
     };
 
+    let (max_mut_ratio, max_chi_omega, min_beta2_ratio, plate_y_plus_max) = if physics.is_rans() {
+        let (mr, mc, mb, yp) = measure_rans_diagnostics(&mesh, &reg, &eos, z_plate_over_d.is_some());
+        (Some(mr), Some(mc), Some(mb), yp)
+    } else {
+        (None, None, None, None)
+    };
+
     let rec = RunRecord {
         case_id: case_id.clone(),
+        physics: physics.as_str().into(),
+        pope_round_jet: physics.pope_round_jet(),
         mode: if free_jet { "free_jet".into() } else { "impinging_plate".into() },
         host: host_name(),
         arch: std::env::consts::ARCH.to_string(),
@@ -879,8 +1159,13 @@ fn main() {
         standoff_over_d,
         c_f,
         c_f_std,
+        c_f_core_2d,
         c_f_theory: case.cf_theory(),
         avg_samples,
+        max_mut_ratio,
+        max_chi_omega,
+        min_beta2_ratio,
+        plate_y_plus_max,
         p_max_over_p_stag,
         r_pmax_over_d,
         has_inward_flow,

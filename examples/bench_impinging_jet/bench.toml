@@ -8,7 +8,7 @@ manifest_id = "impinging_jet"
 table = "validations"
 label = '''[bench_impinging_jet](bench_impinging_jet/README.md)'''
 col2 = '''experimental (Donaldson & Snedeker 1971 Fig. 15; Lamont & Hunt 1980 Eq. 2)'''
-col3 = '''full (14-case axisymmetric r-z Mac mini sweep)'''
+col3 = '''full (14-case Euler + 14-case RANS SST-Pope axisymmetric r-z Mac mini sweeps)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_impinging_jet/README.md and out/json/*.json."
-result = '''**FAIL recorded (8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD)** — 7/8 PASS on DS71 Fig. 15 stagnation pressure, 1/3 PASS on near-field z/D=1.96 radial profile; 0/8 PASS on full-plate C_F due to inviscid outer-annulus overpressure (r/D <= 2 core within 0.6-6.7% of LH80 Eq. 2).'''
+transcript_note = "Transcribed from examples/bench_impinging_jet/README.md, out/json/*.json, and out/json_rans/*.json."
+result = '''**FAIL recorded — Euler: 8 PASS, 15 FAIL, 6 N/A; RANS SST-Pope: 13 PASS, 9 FAIL, 7 N/A, 0 WITHHELD** — RANS SST-Pope (`AxisymViscousPlugin` + `SstPlugin`, `pope_round_jet=true`) improves full-plate C_F to 4/8 PASS (all three time-averaged PR=3.57 stations within 1.4–6.7% of LH80 Eq. 2), first-cell plate-shock standoff to 1/1 PASS, radial wall-pressure profiles to 2/3 PASS (PR=1.42 z/D=7.32 RMS 0.0765 <= 0.15), and recovers PR=3.57 z/D=10 stagnation pressure (0.558 vs 0.499).'''

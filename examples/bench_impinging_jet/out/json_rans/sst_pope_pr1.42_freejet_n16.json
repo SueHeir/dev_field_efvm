@@ -1,0 +1,2223 @@
+{
+  "case_id": "sst_pope_pr1.42_freejet_n16",
+  "physics": "sst-pope",
+  "pope_round_jet": true,
+  "mode": "free_jet",
+  "host": "Elizabeths-Mac-Mini",
+  "arch": "aarch64",
+  "limiter": "minmod",
+  "pr_exit": 1.42,
+  "pr_total": 2.6879594054077525,
+  "pa_over_p0": 0.372029427969841,
+  "z_plate_over_d": null,
+  "cells_per_d": 16,
+  "nx": 128,
+  "ny": 64,
+  "d_eff_over_d": 1.0,
+  "steps": 22700,
+  "sim_time": 0.00016053534565858846,
+  "crossings": 8.480828220066748,
+  "wall_secs": 144.144365458,
+  "max_secs": 600.0,
+  "converged": true,
+  "hit_wall_cap": false,
+  "positivity": {
+    "calls": 22700,
+    "axes_limited": 0,
+    "axes_zeroed": 0,
+    "min_theta": 1.0,
+    "min_rho": 2.7048391997451895,
+    "min_p": 157405.51161355138,
+    "worst_bad_cells": 0,
+    "first_bad_call": -1
+  },
+  "p_stag_over_p0": null,
+  "p_stag_std_over_p0": null,
+  "z_shock_over_d": null,
+  "z_first_shock_over_d": 0.7450788582366725,
+  "standoff_over_d": null,
+  "c_f": null,
+  "c_f_std": null,
+  "c_f_core_2d": null,
+  "c_f_theory": 0.895846862551377,
+  "avg_samples": 1550,
+  "max_mut_ratio": 1301.3537193945674,
+  "max_chi_omega": 0.8433542657612783,
+  "min_beta2_ratio": 0.5,
+  "plate_y_plus_max": null,
+  "p_max_over_p_stag": null,
+  "r_pmax_over_d": null,
+  "has_inward_flow": null,
+  "stagnation_bubble_detected": null,
+  "xm_over_d": 0.7450788582366725,
+  "history": [
+    {
+      "step": 100,
+      "crossings": 0.04940106609390047,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": null
+    },
+    {
+      "step": 200,
+      "crossings": 0.09675952370483397,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": null
+    },
+    {
+      "step": 300,
+      "crossings": 0.1440657252573584,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": null
+    },
+    {
+      "step": 400,
+      "crossings": 0.18913124370053855,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.529810481753996
+    },
+    {
+      "step": 500,
+      "crossings": 0.2341041484620776,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.5786606936673796
+    },
+    {
+      "step": 600,
+      "crossings": 0.2806771630787913,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6600510127522683
+    },
+    {
+      "step": 700,
+      "crossings": 0.3263129296707472,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7470170521806346
+    },
+    {
+      "step": 800,
+      "crossings": 0.3723807044661284,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8306887634970843
+    },
+    {
+      "step": 900,
+      "crossings": 0.4202240924601466,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.9184791292211085
+    },
+    {
+      "step": 1000,
+      "crossings": 0.4667698248285736,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 1.0263514253239165
+    },
+    {
+      "step": 1100,
+      "crossings": 0.5128682113553499,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7089152223078793
+    },
+    {
+      "step": 1200,
+      "crossings": 0.5599570279576308,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.715037292117995
+    },
+    {
+      "step": 1300,
+      "crossings": 0.6052074293855606,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.717516520872835
+    },
+    {
+      "step": 1400,
+      "crossings": 0.6500600537753648,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7167281077311889
+    },
+    {
+      "step": 1500,
+      "crossings": 0.6960310881423826,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7216940095909804
+    },
+    {
+      "step": 1600,
+      "crossings": 0.7405655514844137,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7333332901621608
+    },
+    {
+      "step": 1700,
+      "crossings": 0.7850962668654384,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7524041557463962
+    },
+    {
+      "step": 1800,
+      "crossings": 0.8310304366846077,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7619732793372738
+    },
+    {
+      "step": 1900,
+      "crossings": 0.8757621650962234,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7664109139419569
+    },
+    {
+      "step": 2000,
+      "crossings": 0.9206401694884692,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7690269980673914
+    },
+    {
+      "step": 2100,
+      "crossings": 0.966929311354883,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7681705529383362
+    },
+    {
+      "step": 2200,
+      "crossings": 1.0117764136526368,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7671474991806772
+    },
+    {
+      "step": 2300,
+      "crossings": 1.0564909582107804,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7662796535403301
+    },
+    {
+      "step": 2400,
+      "crossings": 1.102431188234547,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.766685164144201
+    },
+    {
+      "step": 2500,
+      "crossings": 1.1469448991264246,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7694030433909355
+    },
+    {
+      "step": 2600,
+      "crossings": 1.1914444450615538,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7714336323919921
+    },
+    {
+      "step": 2700,
+      "crossings": 1.2371738847663756,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7495825813315463
+    },
+    {
+      "step": 2800,
+      "crossings": 1.2813464818036409,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7471162921750527
+    },
+    {
+      "step": 2900,
+      "crossings": 1.3251899778690277,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7488012730824158
+    },
+    {
+      "step": 3000,
+      "crossings": 1.3697909004553777,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7527364262267957
+    },
+    {
+      "step": 3100,
+      "crossings": 1.4126918776157733,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7578203459013199
+    },
+    {
+      "step": 3200,
+      "crossings": 1.4553738115390324,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7601882930181034
+    },
+    {
+      "step": 3300,
+      "crossings": 1.4991897634177556,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7643572672071088
+    },
+    {
+      "step": 3400,
+      "crossings": 1.5415865098717203,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7676064574049856
+    },
+    {
+      "step": 3500,
+      "crossings": 1.583798955168144,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7686447253971738
+    },
+    {
+      "step": 3600,
+      "crossings": 1.6270869101752448,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7681090350635225
+    },
+    {
+      "step": 3700,
+      "crossings": 1.669034020287327,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7656797527857079
+    },
+    {
+      "step": 3800,
+      "crossings": 1.7108019952530007,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7642948557478998
+    },
+    {
+      "step": 3900,
+      "crossings": 1.7533631461415933,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7643218585767853
+    },
+    {
+      "step": 4000,
+      "crossings": 1.7937683105458757,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7665934412936329
+    },
+    {
+      "step": 4100,
+      "crossings": 1.8328958747778759,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7689228553239005
+    },
+    {
+      "step": 4200,
+      "crossings": 1.871553804804621,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7685236528703667
+    },
+    {
+      "step": 4300,
+      "crossings": 1.907565798668502,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7708398815184302
+    },
+    {
+      "step": 4400,
+      "crossings": 1.942500907270429,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7717721753639609
+    },
+    {
+      "step": 4500,
+      "crossings": 1.977813661392037,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7720064393100816
+    },
+    {
+      "step": 4600,
+      "crossings": 2.011769906191179,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.779051910371413
+    },
+    {
+      "step": 4700,
+      "crossings": 2.04551179088281,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7698590181027785
+    },
+    {
+      "step": 4800,
+      "crossings": 2.0800576418686987,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7378988759563622
+    },
+    {
+      "step": 4900,
+      "crossings": 2.113510609100868,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7182460831576263
+    },
+    {
+      "step": 5000,
+      "crossings": 2.146912180672986,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6906193962882521
+    },
+    {
+      "step": 5100,
+      "crossings": 2.1815814693899456,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6973856128475296
+    },
+    {
+      "step": 5200,
+      "crossings": 2.215658708802419,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7091729550063992
+    },
+    {
+      "step": 5300,
+      "crossings": 2.2503347757860905,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7229348539229631
+    },
+    {
+      "step": 5400,
+      "crossings": 2.2868231495402704,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7530940401810298
+    },
+    {
+      "step": 5500,
+      "crossings": 2.32294839435744,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7755418219203914
+    },
+    {
+      "step": 5600,
+      "crossings": 2.3598827676081866,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7922297538863523
+    },
+    {
+      "step": 5700,
+      "crossings": 2.3988591849614402,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8234670926223303
+    },
+    {
+      "step": 5800,
+      "crossings": 2.4375424015849716,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.826052031888121
+    },
+    {
+      "step": 5900,
+      "crossings": 2.476964625035691,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7346788054213751
+    },
+    {
+      "step": 6000,
+      "crossings": 2.518287381123929,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7360695812420245
+    },
+    {
+      "step": 6100,
+      "crossings": 2.5586803113807957,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7436294223482933
+    },
+    {
+      "step": 6200,
+      "crossings": 2.5990573282061185,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7693127405237523
+    },
+    {
+      "step": 6300,
+      "crossings": 2.640631746588938,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7750906830847539
+    },
+    {
+      "step": 6400,
+      "crossings": 2.6807585971641013,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.767817710816904
+    },
+    {
+      "step": 6500,
+      "crossings": 2.7205483664850103,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7336977861475614
+    },
+    {
+      "step": 6600,
+      "crossings": 2.7613772018287843,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7037778966515672
+    },
+    {
+      "step": 6700,
+      "crossings": 2.800517768818934,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.676269961386592
+    },
+    {
+      "step": 6800,
+      "crossings": 2.8394422080020965,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6770827741237149
+    },
+    {
+      "step": 6900,
+      "crossings": 2.8795572340293467,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6901452117368332
+    },
+    {
+      "step": 7000,
+      "crossings": 2.9187445723848837,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7097894882761769
+    },
+    {
+      "step": 7100,
+      "crossings": 2.958127527957878,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7316146157335914
+    },
+    {
+      "step": 7200,
+      "crossings": 2.998457353539638,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7753481478022414
+    },
+    {
+      "step": 7300,
+      "crossings": 3.037445018792601,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8111604329627227
+    },
+    {
+      "step": 7400,
+      "crossings": 3.076115204949731,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8435926405836649
+    },
+    {
+      "step": 7500,
+      "crossings": 3.115646180051641,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.888635987716498
+    },
+    {
+      "step": 7600,
+      "crossings": 3.154197189954933,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.9008791048538983
+    },
+    {
+      "step": 7700,
+      "crossings": 3.1929125808846432,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8416829388155063
+    },
+    {
+      "step": 7800,
+      "crossings": 3.2320216420841614,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8228259660311702
+    },
+    {
+      "step": 7900,
+      "crossings": 3.269365344088198,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8183861217900505
+    },
+    {
+      "step": 8000,
+      "crossings": 3.3062798743899564,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8185289812954234
+    },
+    {
+      "step": 8100,
+      "crossings": 3.3439834692558907,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7978806918316922
+    },
+    {
+      "step": 8200,
+      "crossings": 3.3803570665637896,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.772811055129021
+    },
+    {
+      "step": 8300,
+      "crossings": 3.4166587812362184,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.746728990224739
+    },
+    {
+      "step": 8400,
+      "crossings": 3.4540722911490938,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7258515473570419
+    },
+    {
+      "step": 8500,
+      "crossings": 3.490463589798603,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7064562705798209
+    },
+    {
+      "step": 8600,
+      "crossings": 3.5268588622786865,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6833582122317153
+    },
+    {
+      "step": 8700,
+      "crossings": 3.564357017341121,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6621525047376532
+    },
+    {
+      "step": 8800,
+      "crossings": 3.6007495515450714,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6508626077875007
+    },
+    {
+      "step": 8900,
+      "crossings": 3.637173211522991,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.646058180968315
+    },
+    {
+      "step": 9000,
+      "crossings": 3.6747399139264445,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6500723256108928
+    },
+    {
+      "step": 9100,
+      "crossings": 3.7112731743492327,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6623703524810406
+    },
+    {
+      "step": 9200,
+      "crossings": 3.7479126274312247,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.6804104674854514
+    },
+    {
+      "step": 9300,
+      "crossings": 3.78578825584417,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7136995243886297
+    },
+    {
+      "step": 9400,
+      "crossings": 3.8227019911258524,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7398351599031987
+    },
+    {
+      "step": 9500,
+      "crossings": 3.859697388528443,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7795019911894987
+    },
+    {
+      "step": 9600,
+      "crossings": 3.897386472391135,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.817135251897807
+    },
+    {
+      "step": 9700,
+      "crossings": 3.9335547351473994,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.847406604453326
+    },
+    {
+      "step": 9800,
+      "crossings": 3.969411342123438,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8873883107791104
+    },
+    {
+      "step": 9900,
+      "crossings": 4.006116845004742,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8985771651088063
+    },
+    {
+      "step": 10000,
+      "crossings": 4.041600390390151,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.9394916573559248
+    },
+    {
+      "step": 10100,
+      "crossings": 4.077027451949972,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8057100862790506
+    },
+    {
+      "step": 10200,
+      "crossings": 4.113365446489781,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7835921527044868
+    },
+    {
+      "step": 10300,
+      "crossings": 4.14844437347789,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7669782552222804
+    },
+    {
+      "step": 10400,
+      "crossings": 4.183380337505959,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7466063857783636
+    },
+    {
+      "step": 10500,
+      "crossings": 4.219264291035556,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7227161505160394
+    },
+    {
+      "step": 10600,
+      "crossings": 4.254006399800014,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7166799382659415
+    },
+    {
+      "step": 10700,
+      "crossings": 4.288706523476623,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7075548859643542
+    },
+    {
+      "step": 10800,
+      "crossings": 4.324436253369572,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.714266321951533
+    },
+    {
+      "step": 10900,
+      "crossings": 4.359117944005322,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7264704783992151
+    },
+    {
+      "step": 11000,
+      "crossings": 4.393832454428997,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7462158951663314
+    },
+    {
+      "step": 11100,
+      "crossings": 4.429638233409245,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7641384410952115
+    },
+    {
+      "step": 11200,
+      "crossings": 4.464472534960454,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7731397258031769
+    },
+    {
+      "step": 11300,
+      "crossings": 4.499396754013898,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7771590055937726
+    },
+    {
+      "step": 11400,
+      "crossings": 4.535542049123362,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7709683379312121
+    },
+    {
+      "step": 11500,
+      "crossings": 4.570825976286752,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7382393700301638
+    },
+    {
+      "step": 11600,
+      "crossings": 4.606314462548193,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7316236292837099
+    },
+    {
+      "step": 11700,
+      "crossings": 4.642503065362765,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7342275319813273
+    },
+    {
+      "step": 11800,
+      "crossings": 4.677219969337852,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7445850815188106
+    },
+    {
+      "step": 11900,
+      "crossings": 4.711706096359633,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7625298477960573
+    },
+    {
+      "step": 12000,
+      "crossings": 4.7470685129975285,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7672595073862145
+    },
+    {
+      "step": 12100,
+      "crossings": 4.781354590637981,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7591366781864066
+    },
+    {
+      "step": 12200,
+      "crossings": 4.815597129754493,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7445434668368495
+    },
+    {
+      "step": 12300,
+      "crossings": 4.8505183452800305,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7338962046382711
+    },
+    {
+      "step": 12400,
+      "crossings": 4.8840236696636286,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7239116418183057
+    },
+    {
+      "step": 12500,
+      "crossings": 4.917241374387497,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7140269367242765
+    },
+    {
+      "step": 12600,
+      "crossings": 4.95127677784192,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7036784148285108
+    },
+    {
+      "step": 12700,
+      "crossings": 4.984236117210254,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7080217389009186
+    },
+    {
+      "step": 12800,
+      "crossings": 5.017180421005035,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.714196638332869
+    },
+    {
+      "step": 12900,
+      "crossings": 5.051173110279771,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7238219085429584
+    },
+    {
+      "step": 13000,
+      "crossings": 5.084257489789144,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7516958411528657
+    },
+    {
+      "step": 13100,
+      "crossings": 5.1174493110442265,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7675870118801109
+    },
+    {
+      "step": 13200,
+      "crossings": 5.151764046447056,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7772375361923226
+    },
+    {
+      "step": 13300,
+      "crossings": 5.185184656228721,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8022913143422001
+    },
+    {
+      "step": 13400,
+      "crossings": 5.218733450021479,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8265854374354136
+    },
+    {
+      "step": 13500,
+      "crossings": 5.253434382115562,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8295769700215896
+    },
+    {
+      "step": 13600,
+      "crossings": 5.28724921333128,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.8284854121329861
+    },
+    {
+      "step": 13700,
+      "crossings": 5.321218065998236,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.769214810408828
+    },
+    {
+      "step": 13800,
+      "crossings": 5.356364232606986,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7558739690619897
+    },
+    {
+      "step": 13900,
+      "crossings": 5.390613026589883,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7645545388934315
+    },
+    {
+      "step": 14000,
+      "crossings": 5.424991576634992,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7656120113460543
+    },
+    {
+      "step": 14100,
+      "crossings": 5.460498386930759,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7637722036929908
+    },
+    {
+      "step": 14200,
+      "crossings": 5.495030123762634,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7620671445477893
+    },
+    {
+      "step": 14300,
+      "crossings": 5.529622001818524,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7602374718355485
+    },
+    {
+      "step": 14400,
+      "crossings": 5.565314655172817,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7593971531801794
+    },
+    {
+      "step": 14500,
+      "crossings": 5.599994275706971,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.761403179436156
+    },
+    {
+      "step": 14600,
+      "crossings": 5.6346884392939245,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7612417142861139
+    },
+    {
+      "step": 14700,
+      "crossings": 5.670420025403993,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.755366115501329
+    },
+    {
+      "step": 14800,
+      "crossings": 5.705062102772267,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.74334160703043
+    },
+    {
+      "step": 14900,
+      "crossings": 5.739650377441086,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7347567718274599
+    },
+    {
+      "step": 15000,
+      "crossings": 5.775230579674262,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7309783602310771
+    },
+    {
+      "step": 15100,
+      "crossings": 5.809726831415305,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7303503025866177
+    },
+    {
+      "step": 15200,
+      "crossings": 5.844212519861884,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7334038075764931
+    },
+    {
+      "step": 15300,
+      "crossings": 5.879764525080555,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7443239402388881
+    },
+    {
+      "step": 15400,
+      "crossings": 5.914322191234778,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7557360314029995
+    },
+    {
+      "step": 15500,
+      "crossings": 5.948951844804188,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7630260932078352
+    },
+    {
+      "step": 15600,
+      "crossings": 5.984706794966121,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7664301765113922
+    },
+    {
+      "step": 15700,
+      "crossings": 6.019482421852713,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7655490151334772
+    },
+    {
+      "step": 15800,
+      "crossings": 6.054315427556968,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.760446750628393
+    },
+    {
+      "step": 15900,
+      "crossings": 6.090238292429876,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7536846968045781
+    },
+    {
+      "step": 16000,
+      "crossings": 6.125116492748513,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7427679418734545
+    },
+    {
+      "step": 16100,
+      "crossings": 6.159992864795893,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.740263117441346
+    },
+    {
+      "step": 16200,
+      "crossings": 6.195914606599727,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7463889115041069
+    },
+    {
+      "step": 16300,
+      "crossings": 6.230760785494218,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.755617685035158
+    },
+    {
+      "step": 16400,
+      "crossings": 6.265573227241003,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7624276724650779
+    },
+    {
+      "step": 16500,
+      "crossings": 6.301383091099694,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7663961705177709
+    },
+    {
+      "step": 16600,
+      "crossings": 6.336079728261953,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7687854844053219
+    },
+    {
+      "step": 16700,
+      "crossings": 6.37070672476875,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7715123662571377
+    },
+    {
+      "step": 16800,
+      "crossings": 6.406322269344926,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7675730252394137
+    },
+    {
+      "step": 16900,
+      "crossings": 6.440848580208329,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7487760044153697
+    },
+    {
+      "step": 17000,
+      "crossings": 6.475348795794743,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7625211030259247
+    },
+    {
+      "step": 17100,
+      "crossings": 6.510877763514463,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7639463157991322
+    },
+    {
+      "step": 17200,
+      "crossings": 6.545349099302661,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7652690700141537
+    },
+    {
+      "step": 17300,
+      "crossings": 6.579805400624372,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7646398875151587
+    },
+    {
+      "step": 17400,
+      "crossings": 6.615284499143011,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7617187628667444
+    },
+    {
+      "step": 17500,
+      "crossings": 6.649695677208004,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7583146973294584
+    },
+    {
+      "step": 17600,
+      "crossings": 6.684085669654179,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7575284547864015
+    },
+    {
+      "step": 17700,
+      "crossings": 6.71950731758495,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.755431861207996
+    },
+    {
+      "step": 17800,
+      "crossings": 6.753889519720525,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7532689972202969
+    },
+    {
+      "step": 17900,
+      "crossings": 6.788295519106912,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7517756279006469
+    },
+    {
+      "step": 18000,
+      "crossings": 6.8237927447888795,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7519057118325191
+    },
+    {
+      "step": 18100,
+      "crossings": 6.8583096738426095,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7550805830729612
+    },
+    {
+      "step": 18200,
+      "crossings": 6.892884745203353,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7572690263252829
+    },
+    {
+      "step": 18300,
+      "crossings": 6.928554352837242,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7576831408228579
+    },
+    {
+      "step": 18400,
+      "crossings": 6.963218747120939,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7558622613111678
+    },
+    {
+      "step": 18500,
+      "crossings": 6.997924492755279,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7517653931531298
+    },
+    {
+      "step": 18600,
+      "crossings": 7.033725163936376,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.747878702493725
+    },
+    {
+      "step": 18700,
+      "crossings": 7.068515413681367,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7498085606369895
+    },
+    {
+      "step": 18800,
+      "crossings": 7.103347619158829,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.750727006858755
+    },
+    {
+      "step": 18900,
+      "crossings": 7.139278379258128,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7537705897858865
+    },
+    {
+      "step": 19000,
+      "crossings": 7.174192338570148,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7589863073598023
+    },
+    {
+      "step": 19100,
+      "crossings": 7.20914316217164,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7639750876092297
+    },
+    {
+      "step": 19200,
+      "crossings": 7.245188424748571,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.767347164035724
+    },
+    {
+      "step": 19300,
+      "crossings": 7.280203954565741,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7671707856038693
+    },
+    {
+      "step": 19400,
+      "crossings": 7.315243076308134,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7614568615343548
+    },
+    {
+      "step": 19500,
+      "crossings": 7.351358381653211,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7464546680043462
+    },
+    {
+      "step": 19600,
+      "crossings": 7.386413534784516,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7378397116952173
+    },
+    {
+      "step": 19700,
+      "crossings": 7.421458251418652,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7352267802647756
+    },
+    {
+      "step": 19800,
+      "crossings": 7.4575390232071594,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7378251796250321
+    },
+    {
+      "step": 19900,
+      "crossings": 7.4925091379530215,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.747637688757973
+    },
+    {
+      "step": 20000,
+      "crossings": 7.527425217921629,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.758402466972281
+    },
+    {
+      "step": 20100,
+      "crossings": 7.563337145045953,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7649149010258933
+    },
+    {
+      "step": 20200,
+      "crossings": 7.598141915023873,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7692950330780048
+    },
+    {
+      "step": 20300,
+      "crossings": 7.6329135040691405,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7719847778367047
+    },
+    {
+      "step": 20400,
+      "crossings": 7.668722686111526,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7700111173565138
+    },
+    {
+      "step": 20500,
+      "crossings": 7.703478954690951,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7614207802053218
+    },
+    {
+      "step": 20600,
+      "crossings": 7.7382471667235615,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7518701114644789
+    },
+    {
+      "step": 20700,
+      "crossings": 7.7740877422031,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7499527397095255
+    },
+    {
+      "step": 20800,
+      "crossings": 7.8088932517025,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7535906185361811
+    },
+    {
+      "step": 20900,
+      "crossings": 7.843710588281914,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7576999344946714
+    },
+    {
+      "step": 21000,
+      "crossings": 7.87958674792986,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7593386251826876
+    },
+    {
+      "step": 21100,
+      "crossings": 7.914410415762073,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7587733996826727
+    },
+    {
+      "step": 21200,
+      "crossings": 7.949239183615675,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7573011233297193
+    },
+    {
+      "step": 21300,
+      "crossings": 7.985135329463965,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7547969284384207
+    },
+    {
+      "step": 21400,
+      "crossings": 8.019998044211055,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7525172924227115
+    },
+    {
+      "step": 21500,
+      "crossings": 8.054895651739354,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7500413022553337
+    },
+    {
+      "step": 21600,
+      "crossings": 8.090897791041238,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7485483720427555
+    },
+    {
+      "step": 21700,
+      "crossings": 8.12588250944245,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7488860959046381
+    },
+    {
+      "step": 21800,
+      "crossings": 8.160907284072657,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7507265922060873
+    },
+    {
+      "step": 21900,
+      "crossings": 8.197031554502216,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7529906880993583
+    },
+    {
+      "step": 22000,
+      "crossings": 8.232125029596311,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7555616280964337
+    },
+    {
+      "step": 22100,
+      "crossings": 8.26724659731778,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7575907252499585
+    },
+    {
+      "step": 22200,
+      "crossings": 8.303462509486891,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7591551797298124
+    },
+    {
+      "step": 22300,
+      "crossings": 8.338645864033184,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7600699468796503
+    },
+    {
+      "step": 22400,
+      "crossings": 8.37386498191743,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7602428087286037
+    },
+    {
+      "step": 22500,
+      "crossings": 8.410192308750899,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7599754953314447
+    },
+    {
+      "step": 22600,
+      "crossings": 8.445491858434957,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7593111073124494
+    },
+    {
+      "step": 22700,
+      "crossings": 8.480828220066748,
+      "p_stag_over_p0": null,
+      "c_f": null,
+      "z_shock_over_d": 0.7582186598703174
+    }
+  ],
+  "radial_profile": [],
+  "centreline": [
+    {
+      "z_over_d": 0.03125,
+      "mach": 1.0373789605459427,
+      "p_over_p0": 0.5051616530898344,
+      "rho": 7.128264106375479
+    },
+    {
+      "z_over_d": 0.09375000000000006,
+      "mach": 1.0891093307714463,
+      "p_over_p0": 0.47402917240675674,
+      "rho": 6.809770524001339
+    },
+    {
+      "z_over_d": 0.1562500000000001,
+      "mach": 1.1538637048928095,
+      "p_over_p0": 0.43659323290911656,
+      "rho": 6.418904219631999
+    },
+    {
+      "z_over_d": 0.21875000000000017,
+      "mach": 1.2339785998157593,
+      "p_over_p0": 0.39305416320200165,
+      "rho": 5.951283469723557
+    },
+    {
+      "z_over_d": 0.2812500000000002,
+      "mach": 1.3200265727445326,
+      "p_over_p0": 0.3510030971022467,
+      "rho": 5.4947807257465024
+    },
+    {
+      "z_over_d": 0.3437499999999999,
+      "mach": 1.3921684876613885,
+      "p_over_p0": 0.3179876172801653,
+      "rho": 5.123603357970185
+    },
+    {
+      "z_over_d": 0.40624999999999994,
+      "mach": 1.4413275162076162,
+      "p_over_p0": 0.2964486951662265,
+      "rho": 4.871855661165977
+    },
+    {
+      "z_over_d": 0.46875,
+      "mach": 1.483296803849869,
+      "p_over_p0": 0.27916595057868804,
+      "rho": 4.666494976787544
+    },
+    {
+      "z_over_d": 0.53125,
+      "mach": 1.4871159010278763,
+      "p_over_p0": 0.277768211970297,
+      "rho": 4.648604680178596
+    },
+    {
+      "z_over_d": 0.5937500000000001,
+      "mach": 1.467052091376516,
+      "p_over_p0": 0.2861028379353487,
+      "rho": 4.745416482916971
+    },
+    {
+      "z_over_d": 0.6562500000000001,
+      "mach": 1.4160775790256614,
+      "p_over_p0": 0.30800047411774123,
+      "rho": 4.997497816482765
+    },
+    {
+      "z_over_d": 0.7187500000000002,
+      "mach": 1.3348820651865418,
+      "p_over_p0": 0.34508007362925475,
+      "rho": 5.412212804264249
+    },
+    {
+      "z_over_d": 0.7812499999999998,
+      "mach": 1.2522843790312885,
+      "p_over_p0": 0.3870654270376539,
+      "rho": 5.88182978641037
+    },
+    {
+      "z_over_d": 0.8437499999999999,
+      "mach": 1.1737916301663913,
+      "p_over_p0": 0.4286310533235905,
+      "rho": 6.325859637417377
+    },
+    {
+      "z_over_d": 0.9062499999999999,
+      "mach": 1.1266260338652643,
+      "p_over_p0": 0.4541658150851338,
+      "rho": 6.593532251075219
+    },
+    {
+      "z_over_d": 0.96875,
+      "mach": 1.1119795437717719,
+      "p_over_p0": 0.4625359380329529,
+      "rho": 6.680878325975696
+    },
+    {
+      "z_over_d": 1.03125,
+      "mach": 1.1247478247423046,
+      "p_over_p0": 0.4553241092011088,
+      "rho": 6.606237190494672
+    },
+    {
+      "z_over_d": 1.09375,
+      "mach": 1.1529398748176738,
+      "p_over_p0": 0.4396508129389145,
+      "rho": 6.440796420571122
+    },
+    {
+      "z_over_d": 1.1562500000000002,
+      "mach": 1.1913595703094664,
+      "p_over_p0": 0.418773351807337,
+      "rho": 6.219208380531922
+    },
+    {
+      "z_over_d": 1.2187500000000002,
+      "mach": 1.2369834573997192,
+      "p_over_p0": 0.3948039249931668,
+      "rho": 5.960669961503963
+    },
+    {
+      "z_over_d": 1.2812500000000002,
+      "mach": 1.285839594226714,
+      "p_over_p0": 0.3702556073986912,
+      "rho": 5.693293451255621
+    },
+    {
+      "z_over_d": 1.3437499999999998,
+      "mach": 1.3324045607891977,
+      "p_over_p0": 0.34788512999714144,
+      "rho": 5.446450394416709
+    },
+    {
+      "z_over_d": 1.40625,
+      "mach": 1.3693232308408012,
+      "p_over_p0": 0.3305347246172478,
+      "rho": 5.251258808773971
+    },
+    {
+      "z_over_d": 1.46875,
+      "mach": 1.3966406419048079,
+      "p_over_p0": 0.31792240804029426,
+      "rho": 5.107632976946806
+    },
+    {
+      "z_over_d": 1.53125,
+      "mach": 1.4054537405359517,
+      "p_over_p0": 0.3136663316283837,
+      "rho": 5.060151870488179
+    },
+    {
+      "z_over_d": 1.59375,
+      "mach": 1.3954689338354012,
+      "p_over_p0": 0.31776711605391317,
+      "rho": 5.107683092705718
+    },
+    {
+      "z_over_d": 1.6562500000000002,
+      "mach": 1.3667422659272133,
+      "p_over_p0": 0.33032505842005044,
+      "rho": 5.251074880417647
+    },
+    {
+      "z_over_d": 1.7187500000000002,
+      "mach": 1.3217866496239952,
+      "p_over_p0": 0.3512282340154535,
+      "rho": 5.486534033007378
+    },
+    {
+      "z_over_d": 1.7812499999999998,
+      "mach": 1.2695021914295297,
+      "p_over_p0": 0.37711890329018394,
+      "rho": 5.772960345991816
+    },
+    {
+      "z_over_d": 1.8437499999999998,
+      "mach": 1.220763664207906,
+      "p_over_p0": 0.4024022141599017,
+      "rho": 6.047618601646047
+    },
+    {
+      "z_over_d": 1.90625,
+      "mach": 1.1840304351958648,
+      "p_over_p0": 0.42196860439011613,
+      "rho": 6.257003376452183
+    },
+    {
+      "z_over_d": 1.96875,
+      "mach": 1.166678630858517,
+      "p_over_p0": 0.4315656319610481,
+      "rho": 6.358812414625116
+    },
+    {
+      "z_over_d": 2.03125,
+      "mach": 1.1682563650078286,
+      "p_over_p0": 0.43113942696024476,
+      "rho": 6.352806371416535
+    },
+    {
+      "z_over_d": 2.09375,
+      "mach": 1.1849715368445208,
+      "p_over_p0": 0.42206494716054976,
+      "rho": 6.2560696092032115
+    },
+    {
+      "z_over_d": 2.15625,
+      "mach": 1.2112153656207603,
+      "p_over_p0": 0.4078878321635036,
+      "rho": 6.1046611473682315
+    },
+    {
+      "z_over_d": 2.21875,
+      "mach": 1.2433653264530558,
+      "p_over_p0": 0.3910111918699423,
+      "rho": 5.922817596202294
+    },
+    {
+      "z_over_d": 2.2812500000000004,
+      "mach": 1.2771247123924607,
+      "p_over_p0": 0.3738399345165669,
+      "rho": 5.735884680271268
+    },
+    {
+      "z_over_d": 2.3437500000000004,
+      "mach": 1.3082497714413241,
+      "p_over_p0": 0.35840980854774934,
+      "rho": 5.567038439704126
+    },
+    {
+      "z_over_d": 2.4062500000000004,
+      "mach": 1.3319873757837442,
+      "p_over_p0": 0.3471263228419944,
+      "rho": 5.439811622444317
+    },
+    {
+      "z_over_d": 2.4687500000000004,
+      "mach": 1.3470531080475445,
+      "p_over_p0": 0.3398635872783739,
+      "rho": 5.359504935234473
+    },
+    {
+      "z_over_d": 2.5312500000000004,
+      "mach": 1.348206933283772,
+      "p_over_p0": 0.3393100747711743,
+      "rho": 5.351632141020394
+    },
+    {
+      "z_over_d": 2.5937499999999996,
+      "mach": 1.3379181898917196,
+      "p_over_p0": 0.34409015010762284,
+      "rho": 5.406081309690811
+    },
+    {
+      "z_over_d": 2.6562499999999996,
+      "mach": 1.3165552120012392,
+      "p_over_p0": 0.3540862915758254,
+      "rho": 5.517991870950568
+    },
+    {
+      "z_over_d": 2.7187499999999996,
+      "mach": 1.2882199028295809,
+      "p_over_p0": 0.3679011678698006,
+      "rho": 5.671512825876584
+    },
+    {
+      "z_over_d": 2.78125,
+      "mach": 1.2575465463000635,
+      "p_over_p0": 0.3831212635842525,
+      "rho": 5.839560777739524
+    },
+    {
+      "z_over_d": 2.84375,
+      "mach": 1.2316297746411675,
+      "p_over_p0": 0.39664837758645527,
+      "rho": 5.986536150266936
+    },
+    {
+      "z_over_d": 2.90625,
+      "mach": 1.2128771785754509,
+      "p_over_p0": 0.4064115536320248,
+      "rho": 6.092041841719628
+    },
+    {
+      "z_over_d": 2.96875,
+      "mach": 1.2077771595806297,
+      "p_over_p0": 0.4094725571100569,
+      "rho": 6.123765454124226
+    },
+    {
+      "z_over_d": 3.03125,
+      "mach": 1.213965581617388,
+      "p_over_p0": 0.40642931261762455,
+      "rho": 6.090937024939438
+    },
+    {
+      "z_over_d": 3.09375,
+      "mach": 1.2278312424439002,
+      "p_over_p0": 0.3991708992314122,
+      "rho": 6.011921501506832
+    },
+    {
+      "z_over_d": 3.15625,
+      "mach": 1.2470305245438322,
+      "p_over_p0": 0.3891099774367886,
+      "rho": 5.903053461078488
+    },
+    {
+      "z_over_d": 3.21875,
+      "mach": 1.2684344534505108,
+      "p_over_p0": 0.37815826572347633,
+      "rho": 5.784100249876624
+    },
+    {
+      "z_over_d": 3.2812500000000004,
+      "mach": 1.2874652959333657,
+      "p_over_p0": 0.3683487785179183,
+      "rho": 5.6772820433943085
+    },
+    {
+      "z_over_d": 3.3437500000000004,
+      "mach": 1.302316625156861,
+      "p_over_p0": 0.36092618510867064,
+      "rho": 5.595335260653538
+    },
+    {
+      "z_over_d": 3.4062500000000004,
+      "mach": 1.310193367460495,
+      "p_over_p0": 0.35679856694971196,
+      "rho": 5.550304147375919
+    },
+    {
+      "z_over_d": 3.4687500000000004,
+      "mach": 1.3094648940317049,
+      "p_over_p0": 0.3569517929453704,
+      "rho": 5.551910484063246
+    },
+    {
+      "z_over_d": 3.5312499999999996,
+      "mach": 1.301901098270722,
+      "p_over_p0": 0.36041404294064044,
+      "rho": 5.590625339782246
+    },
+    {
+      "z_over_d": 3.5937499999999996,
+      "mach": 1.2890510535832664,
+      "p_over_p0": 0.3665686554838887,
+      "rho": 5.658997052113676
+    },
+    {
+      "z_over_d": 3.6562499999999996,
+      "mach": 1.273594142682527,
+      "p_over_p0": 0.37418982960589015,
+      "rho": 5.742508857935553
+    },
+    {
+      "z_over_d": 3.7187499999999996,
+      "mach": 1.258266129209939,
+      "p_over_p0": 0.3818557774384323,
+      "rho": 5.826842011124437
+    },
+    {
+      "z_over_d": 3.78125,
+      "mach": 1.2465873790240276,
+      "p_over_p0": 0.3879301309543092,
+      "rho": 5.892865385356656
+    },
+    {
+      "z_over_d": 3.84375,
+      "mach": 1.2395119289235388,
+      "p_over_p0": 0.39155206998673314,
+      "rho": 5.932140012980154
+    },
+    {
+      "z_over_d": 3.90625,
+      "mach": 1.2411240771371383,
+      "p_over_p0": 0.3908511298528138,
+      "rho": 5.924012883876227
+    },
+    {
+      "z_over_d": 3.96875,
+      "mach": 1.247786846441699,
+      "p_over_p0": 0.3873385856936861,
+      "rho": 5.886125208005474
+    },
+    {
+      "z_over_d": 4.03125,
+      "mach": 1.2581569569999411,
+      "p_over_p0": 0.38190068220670037,
+      "rho": 5.826857310655192
+    },
+    {
+      "z_over_d": 4.09375,
+      "mach": 1.2700484541012655,
+      "p_over_p0": 0.3757315120314418,
+      "rho": 5.759650055332901
+    },
+    {
+      "z_over_d": 4.15625,
+      "mach": 1.2816729424151385,
+      "p_over_p0": 0.3698804048377306,
+      "rho": 5.695613780961021
+    },
+    {
+      "z_over_d": 4.21875,
+      "mach": 1.2901817116079053,
+      "p_over_p0": 0.3655390946788308,
+      "rho": 5.648088708333113
+    },
+    {
+      "z_over_d": 4.28125,
+      "mach": 1.2954342092241349,
+      "p_over_p0": 0.3629421446572789,
+      "rho": 5.619320208442222
+    },
+    {
+      "z_over_d": 4.34375,
+      "mach": 1.2953670573179226,
+      "p_over_p0": 0.36283736812389805,
+      "rho": 5.61798895017584
+    },
+    {
+      "z_over_d": 4.40625,
+      "mach": 1.2919451632422343,
+      "p_over_p0": 0.36448712574189146,
+      "rho": 5.6361093855439295
+    },
+    {
+      "z_over_d": 4.46875,
+      "mach": 1.2857652276578848,
+      "p_over_p0": 0.3674837436423058,
+      "rho": 5.669337372726085
+    },
+    {
+      "z_over_d": 4.531250000000001,
+      "mach": 1.2782747564627899,
+      "p_over_p0": 0.3711711245625653,
+      "rho": 5.710408184183548
+    },
+    {
+      "z_over_d": 4.59375,
+      "mach": 1.2709876954033201,
+      "p_over_p0": 0.3748285409850448,
+      "rho": 5.750368955616039
+    },
+    {
+      "z_over_d": 4.65625,
+      "mach": 1.265434680796933,
+      "p_over_p0": 0.3775896822756477,
+      "rho": 5.7806443691419505
+    },
+    {
+      "z_over_d": 4.71875,
+      "mach": 1.263594326454834,
+      "p_over_p0": 0.37861262997295136,
+      "rho": 5.7917924972675845
+    },
+    {
+      "z_over_d": 4.78125,
+      "mach": 1.2650746578666228,
+      "p_over_p0": 0.37789538052867006,
+      "rho": 5.784043641747852
+    },
+    {
+      "z_over_d": 4.84375,
+      "mach": 1.2687263747919852,
+      "p_over_p0": 0.3760523467535462,
+      "rho": 5.763974984294398
+    },
+    {
+      "z_over_d": 4.90625,
+      "mach": 1.2734821833684746,
+      "p_over_p0": 0.37362099408778354,
+      "rho": 5.737321099538191
+    },
+    {
+      "z_over_d": 4.96875,
+      "mach": 1.2782352852353525,
+      "p_over_p0": 0.37117142521966057,
+      "rho": 5.7105997535684985
+    },
+    {
+      "z_over_d": 5.03125,
+      "mach": 1.2819075345237114,
+      "p_over_p0": 0.36927334239497883,
+      "rho": 5.68978946568523
+    },
+    {
+      "z_over_d": 5.09375,
+      "mach": 1.2836863926977036,
+      "p_over_p0": 0.3682854820881501,
+      "rho": 5.679205740220708
+    },
+    {
+      "z_over_d": 5.15625,
+      "mach": 1.2833522644494044,
+      "p_over_p0": 0.3683396425392398,
+      "rho": 5.679949449113597
+    },
+    {
+      "z_over_d": 5.21875,
+      "mach": 1.2813559453941739,
+      "p_over_p0": 0.3692371825316134,
+      "rho": 5.6895362617664595
+    },
+    {
+      "z_over_d": 5.28125,
+      "mach": 1.2782410497925611,
+      "p_over_p0": 0.37071025736022445,
+      "rho": 5.705925357836758
+    },
+    {
+      "z_over_d": 5.34375,
+      "mach": 1.2747236667286526,
+      "p_over_p0": 0.3724021684967476,
+      "rho": 5.72454941424166
+    },
+    {
+      "z_over_d": 5.40625,
+      "mach": 1.2714038109512154,
+      "p_over_p0": 0.3739914108249129,
+      "rho": 5.741978554240539
+    },
+    {
+      "z_over_d": 5.46875,
+      "mach": 1.2691487644013393,
+      "p_over_p0": 0.37505477648235686,
+      "rho": 5.75348555514384
+    },
+    {
+      "z_over_d": 5.53125,
+      "mach": 1.2682199836641246,
+      "p_over_p0": 0.3754469801142521,
+      "rho": 5.757625900314372
+    },
+    {
+      "z_over_d": 5.59375,
+      "mach": 1.2684119180014657,
+      "p_over_p0": 0.37526614837052663,
+      "rho": 5.755302441227174
+    },
+    {
+      "z_over_d": 5.65625,
+      "mach": 1.2692903788281868,
+      "p_over_p0": 0.3747094518544764,
+      "rho": 5.7487899216224125
+    },
+    {
+      "z_over_d": 5.71875,
+      "mach": 1.2705011368416435,
+      "p_over_p0": 0.3739786828209185,
+      "rho": 5.740352651479896
+    },
+    {
+      "z_over_d": 5.78125,
+      "mach": 1.2715897475794016,
+      "p_over_p0": 0.37328690363129924,
+      "rho": 5.7322684905080274
+    },
+    {
+      "z_over_d": 5.84375,
+      "mach": 1.2725129910055257,
+      "p_over_p0": 0.37265567410423067,
+      "rho": 5.724680032564104
+    },
+    {
+      "z_over_d": 5.90625,
+      "mach": 1.2728059941759198,
+      "p_over_p0": 0.3723049735647869,
+      "rho": 5.720155856654231
+    },
+    {
+      "z_over_d": 5.96875,
+      "mach": 1.2740733437834937,
+      "p_over_p0": 0.3713037056542936,
+      "rho": 5.707724747408
+    }
+  ]
+}
