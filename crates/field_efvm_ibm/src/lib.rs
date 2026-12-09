@@ -42,6 +42,10 @@ pub use sphere::{sphere_markers, SphereBodies, SphereBody, SphereIbmPlugin, Sphe
 pub mod plane_box;
 pub use plane_box::{AxisBox, BoxIbmPlugin, BoxesResource, Plane, PlaneIbmPlugin, PlanesResource};
 
+pub mod mesh_body;
+pub use field_geom;
+pub use mesh_body::{MeshBodiesResource, MeshBody, MeshBodyError, MeshIbmPlugin};
+
 pub mod coupling;
 pub use coupling::{
     beta_gidaspow, cd_clift_grace_weber, cd_schiller_naumann, drag_force_from_beta,

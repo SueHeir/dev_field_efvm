@@ -161,7 +161,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 [[package]]
 name = "field_amr"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
+source = "git+https://github.com/SueHeir/field.git?rev=67b8701707512c13a473ba93da6be22fee02d2bb#67b8701707512c13a473ba93da6be22fee02d2bb"
 dependencies = [
  "field_core",
 ]
@@ -169,7 +169,7 @@ dependencies = [
 [[package]]
 name = "field_core"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
+source = "git+https://github.com/SueHeir/field.git?rev=67b8701707512c13a473ba93da6be22fee02d2bb#67b8701707512c13a473ba93da6be22fee02d2bb"
 dependencies = [
  "field_mesh_derive",
  "grass_app",
@@ -246,6 +246,7 @@ dependencies = [
  "field_efvm_riemann",
  "field_efvm_solver",
  "field_efvm_state",
+ "field_geom",
  "grass_app",
  "grass_io",
  "grass_mpi",
@@ -365,9 +366,14 @@ name = "field_efvm_verify"
 version = "0.1.0"
 
 [[package]]
+name = "field_geom"
+version = "0.1.0"
+source = "git+https://github.com/SueHeir/field.git?rev=67b8701707512c13a473ba93da6be22fee02d2bb#67b8701707512c13a473ba93da6be22fee02d2bb"
+
+[[package]]
 name = "field_mesh_derive"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
+source = "git+https://github.com/SueHeir/field.git?rev=67b8701707512c13a473ba93da6be22fee02d2bb#67b8701707512c13a473ba93da6be22fee02d2bb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -377,7 +383,7 @@ dependencies = [
 [[package]]
 name = "field_p4est"
 version = "0.1.0"
-source = "git+https://github.com/SueHeir/field.git?rev=5c26fda8478ada20ab5886fe33b02f2cd82faca5#5c26fda8478ada20ab5886fe33b02f2cd82faca5"
+source = "git+https://github.com/SueHeir/field.git?rev=67b8701707512c13a473ba93da6be22fee02d2bb#67b8701707512c13a473ba93da6be22fee02d2bb"
 dependencies = [
  "cc",
  "field_core",

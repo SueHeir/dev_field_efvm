@@ -15,6 +15,7 @@ field_efvm_state.workspace = true
 field_efvm_eos.workspace = true
 field_efvm_riemann.workspace = true
 field_efvm_solver.workspace = true
+field_geom.workspace = true
 
 [features]
 mpi_backend = [
