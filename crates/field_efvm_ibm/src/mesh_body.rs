@@ -17,7 +17,11 @@
 //!   inside-out), and loads STL files;
 //! - provide [`MeshIbmPlugin`], the sharp-interface ghost-cell counterpart of
 //!   [`crate::BoxIbmPlugin`] on any [`StructuredMesh`], built on the same
-//!   generic mask/ghost systems the analytic plane and box bodies use.
+//!   generic mask/ghost systems the analytic plane and box bodies use. Unlike
+//!   plane/box it also classifies halo cells from the geometry (as
+//!   `CylinderIbmPlugin` does), so on a one-cell-thick 2-D mesh a buried solid
+//!   cell is not mistaken for a ghost cell because its z-halo neighbour was
+//!   left fluid.
 //!
 //! Because `MeshSdf` is an exact Euclidean (1-Lipschitz) distance, the
 //! `|φ| ≥ half-diagonal` uniform-cell early-out in
@@ -234,6 +238,9 @@ mod tests {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    /// Interior cells as (index, centroid, solid?) plus the ghost-cell list.
+    type IbmSnapshot = (Vec<(usize, Vec3, bool)>, HashMap<usize, IbmGhostInfo>);
+
     /// Deterministic LCG in [0,1) so the sample cloud is reproducible.
     struct Lcg(u64);
     impl Lcg {
@@ -314,7 +321,7 @@ mod tests {
         cfg: UniformMeshConfig,
         fs: ConsVar,
         install: impl FnOnce(&mut App),
-    ) -> (Vec<(usize, Vec3, bool)>, HashMap<usize, IbmGhostInfo>) {
+    ) -> IbmSnapshot {
         let mut app = App::new();
         app.add_plugins(FieldDefaultPlugins { mesh: cfg })
             .add_plugins(field_efvm_solver::CfdStatePlugin::new(move |_| fs))
@@ -347,8 +354,8 @@ mod tests {
     #[allow(clippy::too_many_arguments)]
     fn assert_ghost_parity(
         name: &str,
-        analytic: &(Vec<(usize, Vec3, bool)>, HashMap<usize, IbmGhostInfo>),
-        faceted: &(Vec<(usize, Vec3, bool)>, HashMap<usize, IbmGhostInfo>),
+        analytic: &IbmSnapshot,
+        faceted: &IbmSnapshot,
         phi_a: &dyn Fn(Vec3) -> f64,
         radial: &dyn Fn(Vec3) -> f64,
         r: f64,
