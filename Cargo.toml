@@ -72,12 +72,13 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 # workspace share the GRASS git source and a lone FIELD bump cannot re-resolve
 # it. Bump them in one invocation:
 #
-#     cargo update -p field_core -p field_amr -p field_p4est \
+#     cargo update -p field_core -p field_amr -p field_p4est -p field_geom \
 #                  -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
 [workspace.dependencies]
-field_core = { git = "https://github.com/SueHeir/field.git", rev = "5c26fda8478ada20ab5886fe33b02f2cd82faca5", version = "0.1.0" }
-field_amr = { git = "https://github.com/SueHeir/field.git", rev = "5c26fda8478ada20ab5886fe33b02f2cd82faca5", version = "0.1.0" }
-field_p4est = { git = "https://github.com/SueHeir/field.git", rev = "5c26fda8478ada20ab5886fe33b02f2cd82faca5" }
+field_core = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb", version = "0.1.0" }
+field_amr = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb", version = "0.1.0" }
+field_p4est = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb" }
+field_geom = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb", version = "0.1.0" }
 grass_app = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
 grass_scheduler = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
 grass_mpi = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }

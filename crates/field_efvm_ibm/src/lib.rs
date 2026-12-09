@@ -11,7 +11,10 @@
 //! This is the dev_field_efvm analog of a DIRT wall/contact plugin: pure physics over
 //! the substrate's mesh + fields. Geometry is pluggable; an analytic [`Cylinder`]
 //! ships here (the `cylinder_drag_validation` case); FSI-coupled spheres from the
-//! particle stack are the future `grass_multi` story.
+//! particle stack are the future `grass_multi` story. Arbitrary closed
+//! triangulated surfaces (STL) plug in through [`mesh_body`]: [`MeshBody`] wraps
+//! FIELD's `field_geom::MeshSdf` as a [`Body`] for the cut-cell metrics, and
+//! [`MeshIbmPlugin`] installs it in the ghost-cell scheme.
 //!
 //! Scope (this pass): the core ghost-cell mechanism + mask + cylinder geometry.
 //! Surface-marker drag integration (toy-cfd's `compute_*_wall_loadings`) is the
@@ -41,6 +44,10 @@ pub use sphere::{sphere_markers, SphereBodies, SphereBody, SphereIbmPlugin, Sphe
 
 pub mod plane_box;
 pub use plane_box::{AxisBox, BoxIbmPlugin, BoxesResource, Plane, PlaneIbmPlugin, PlanesResource};
+
+pub mod mesh_body;
+pub use field_geom;
+pub use mesh_body::{MeshBodiesResource, MeshBody, MeshBodyError, MeshIbmPlugin};
 
 pub mod coupling;
 pub use coupling::{

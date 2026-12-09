@@ -175,19 +175,32 @@ pub struct BoxesResource(pub Vec<AxisBox>);
 
 // ─── Generic mask & ghost systems ────────────────────────────────────────────
 
-fn refresh_body_mask<M: StructuredMesh, B: Body>(
+/// Flip cells whose centroid is inside any body to solid (and back).
+///
+/// With `include_halo` the halo layers are classified too, from the geometry
+/// itself, as `refresh_cylinder_mask` does. Without it (the plane/box
+/// behaviour) halo cells stay fluid, so on a one-cell-thick 2-D mesh every
+/// solid cell sees a "fluid" z-halo neighbour and becomes a ghost cell.
+pub(crate) fn refresh_body_mask<M: StructuredMesh, B: Body>(
     mesh: &M,
     reg: &FieldRegistry,
     bodies: &[B],
     consts: &MaskConsts,
+    include_halo: bool,
 ) {
     let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<field_efvm_state::CfdState>("CfdState not registered");
-    let [ni, nj, nk] = mesh.dims();
-    for k in 0..nk {
-        for j in 0..nj {
-            for i in 0..ni {
-                let c = mesh.idx(i, j, k);
+    let (lo, [ni, nj, nk]) = if include_halo {
+        (0, mesh.total_dims())
+    } else {
+        let ng = mesh.n_ghost();
+        let [ni, nj, nk] = mesh.dims();
+        (ng, [ni + ng, nj + ng, nk + ng])
+    };
+    for k in lo..nk {
+        for j in lo..nj {
+            for i in lo..ni {
+                let c = mesh.idx_raw(i, j, k);
                 let cc = mesh.cell_centroid(c);
                 let inside = bodies.iter().any(|b| b.signed_distance(cc) < 0.0);
                 let was = mask.solid[c];
@@ -205,7 +218,7 @@ fn refresh_body_mask<M: StructuredMesh, B: Body>(
     }
 }
 
-fn compute_body_ghosts<M: StructuredMesh, B: Body>(
+pub(crate) fn compute_body_ghosts<M: StructuredMesh, B: Body>(
     mesh: &M,
     reg: &FieldRegistry,
     bodies: &[B],
@@ -280,7 +293,7 @@ fn refresh_plane_mask<M: StructuredMesh>(
     planes: Res<PlanesResource>,
     consts: Res<MaskConsts>,
 ) {
-    refresh_body_mask(&*mesh, &reg, &planes.0, &consts);
+    refresh_body_mask(&*mesh, &reg, &planes.0, &consts, false);
 }
 
 fn compute_plane_ghosts<M: StructuredMesh>(
@@ -298,7 +311,7 @@ fn refresh_box_mask<M: StructuredMesh>(
     boxes: Res<BoxesResource>,
     consts: Res<MaskConsts>,
 ) {
-    refresh_body_mask(&*mesh, &reg, &boxes.0, &consts);
+    refresh_body_mask(&*mesh, &reg, &boxes.0, &consts, false);
 }
 
 fn compute_box_ghosts<M: StructuredMesh>(
