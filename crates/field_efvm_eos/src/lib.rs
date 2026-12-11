@@ -19,6 +19,15 @@ pub use equilibrium_air::{
     RHO0_RP1181, R_AIR_RP1181, T0_RP1181,
 };
 pub mod gasdynamics;
+pub mod kinetics;
+pub use kinetics::{
+    HomogeneousReactionNetwork, IntegrationStats, Reaction, StiffIntegratorConfig,
+};
+pub mod multispecies;
+pub use multispecies::{
+    ElementSpec, MultiSpeciesMixtureEos, Nasa7Interval, SpeciesThermo, MAX_ELEMENTS, M_ATOM_C,
+    M_ATOM_N, M_ATOM_O, P_REF_NASA7,
+};
 pub mod thermally_perfect;
 pub use thermally_perfect::{
     normal_shock_thermally_perfect, ExactRiemannTp, Nasa9Interval, NormalShockTp, RiemannStateTp,
