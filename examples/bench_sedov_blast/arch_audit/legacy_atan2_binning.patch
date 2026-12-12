@@ -1,0 +1,26 @@
+diff --git a/examples/bench_sedov_blast/main.rs b/examples/bench_sedov_blast/main.rs
+index 32084ff..959e56a 100644
+--- a/examples/bench_sedov_blast/main.rs
++++ b/examples/bench_sedov_blast/main.rs
+@@ -441,7 +441,21 @@ const SECTOR_TAN: [f64; N_SECTORS / 8 - 1] = [
+ /// This replaces the *binning*; neither locator's functional is touched. The
+ /// contour crossing and the first moment of the swept-up shell mass read the
+ /// same accumulators, assembled the same way, from the same cells.
++#[allow(unreachable_code)]
+ fn sector_of(x: f64, y: f64) -> usize {
++    // LEGACY BINNING, restored by arch_audit/legacy_atan2_binning.patch only to
++    // re-measure the pre-fix ("before") leg at this exact base commit. This is the
++    // code bench_sedov_blast used until 2026-12-05. It is NOT part of the branch:
++    // `atan2` is not bit-identical across libm implementations and this mesh puts
++    // cells exactly on sector boundaries, which is the defect being measured.
++    {
++        let mut th = y.atan2(x);
++        if th < 0.0 {
++            th += std::f64::consts::TAU;
++        }
++        return (((th / std::f64::consts::TAU) * N_SECTORS as f64) as usize)
++            .min(N_SECTORS - 1);
++    }
+     const _: () = assert!(
+         N_SECTORS % 8 == 0,
+         "the axes and the diagonals must land on sector boundaries"
