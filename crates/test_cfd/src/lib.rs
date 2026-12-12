@@ -427,9 +427,17 @@ mod tests {
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.get::<CfdState>().unwrap();
 
-        // Mask marks ~ π r² / cell-area cells (≈28); allow for discretization.
-        let solid_count = reg.get::<SolidMask>().unwrap().solid.iter().filter(|&&s| s).count();
-        assert!((12..=48).contains(&solid_count), "solid cell count {solid_count} off");
+        // The mask extends through the z halos. Check only the owned plane.
+        let mask = reg.get::<SolidMask>().unwrap();
+        let mut solid_count = 0;
+        for c in (0..mesh.n_cells_total()).filter(|&c| mesh.is_local_cell(c)) {
+            let [x, y, _] = mesh.cell_centroid(c);
+            let r2 = (x - cyl.center_xy[0]).powi(2) + (y - cyl.center_xy[1]).powi(2);
+            assert_eq!(mask.solid[c], r2 < cyl.radius.powi(2), "mask at ({x}, {y})");
+            solid_count += usize::from(mask.solid[c]);
+        }
+        // Radius three cells, centred on a grid vertex: rows of 4, 6, 6, 6, 6, 4.
+        assert_eq!(solid_count, 32);
 
         // Stable + physical everywhere.
         assert!(
