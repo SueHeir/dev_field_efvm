@@ -1477,7 +1477,7 @@ fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
     let t_wall_lo = 2000.0;
     let t_wall_hi = 2400.0;
     let mut u_tp = vec![ConsVar::ZERO; n];
-    for c in 0..n {
+    for (c, slot) in u_tp.iter_mut().enumerate() {
         let y = mesh.cell_centroid(c)[1];
         let t = if mask.solid[c] {
             300.0
@@ -1485,7 +1485,7 @@ fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
             t_wall_lo + (t_wall_hi - t_wall_lo) * ((y - y_lo_wall) / h_chan)
         };
         let rho = P0 / (tp.r_gas() * t);
-        u_tp[c] = tp.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, P0, t));
+        *slot = tp.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, P0, t));
     }
 
     let mut field_tp_vec = vec![300.0; n];
@@ -1545,7 +1545,7 @@ fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
     let t_eq_lo = 2500.0;
     let t_eq_hi = 2700.0;
     let mut u_eq = vec![ConsVar::ZERO; n];
-    for c in 0..n {
+    for (c, slot) in u_eq.iter_mut().enumerate() {
         let y = mesh.cell_centroid(c)[1];
         let t = if mask.solid[c] {
             300.0
@@ -1553,7 +1553,7 @@ fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
             t_eq_lo + (t_eq_hi - t_eq_lo) * ((y - y_lo_wall) / h_chan)
         };
         let rho = eq.density_from_p_t_eq(P0, t);
-        u_eq[c] = eq.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, P0, t));
+        *slot = eq.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, P0, t));
     }
 
     let visc_suth = Viscosity::Sutherland;

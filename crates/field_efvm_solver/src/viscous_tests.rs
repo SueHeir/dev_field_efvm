@@ -827,11 +827,11 @@ fn stretched_cartesian_isothermal_wall_conduction_exact_and_soa_bitwise() {
     let n = m.n_cells_total();
     let mut mask = SolidMask { solid: vec![false; n] };
     let mut u = vec![ConsVar::ZERO; n];
-    for c in 0..n {
+    for (c, slot) in u.iter_mut().enumerate() {
         let cc = m.cell_centroid(c);
         mask.solid[c] = cc[0] > x_edges[4];
         let rho = p0 / (gas.r_gas * t_fluid);
-        u[c] = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p0, t_fluid));
+        *slot = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p0, t_fluid));
     }
 
     let mut state_aos = CfdState { u: u.clone(), rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] };

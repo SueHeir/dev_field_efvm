@@ -520,8 +520,10 @@ fn thermally_perfect_positivity_tripwire_catches_negative_energy() {
     });
     let air = ThermallyPerfectGas::air();
     let ok_u = air.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 348.0));
-    let mut state = CfdState::default();
-    state.u = vec![ok_u; mesh.n_cells_total()];
+    let mut state = CfdState {
+        u: vec![ok_u; mesh.n_cells_total()],
+        ..Default::default()
+    };
 
     // Inject negative internal energy (rho_e < KE) in interior cell (2, 0, 0).
     let bad_c = mesh.idx(2, 0, 0);

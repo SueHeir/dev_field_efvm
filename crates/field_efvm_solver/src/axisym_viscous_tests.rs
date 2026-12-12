@@ -13,10 +13,8 @@ const VISC: Viscosity = Viscosity::Constant(MU);
 fn axisym_mesh_rz(
     nr: usize,
     nz: usize,
-    r_lo: f64,
-    r_hi: f64,
-    z_lo: f64,
-    z_hi: f64,
+    (r_lo, r_hi): (f64, f64),
+    (z_lo, z_hi): (f64, f64),
     r_edges: Option<Vec<f64>>,
     z_edges: Option<Vec<f64>>,
 ) -> UniformMesh {
@@ -86,7 +84,7 @@ fn fill_state(
 
 #[test]
 fn uniform_axial_translation_gives_zero_rhs_at_axis() {
-    let mesh = axisym_mesh_rz(12, 8, 0.0, 1.2, 0.0, 0.8, None, None);
+    let mesh = axisym_mesh_rz(12, 8, (0.0, 1.2), (0.0, 0.8), None, None);
     let axes = AxisymAxes::RZ_XY;
     let mut state = fill_state(&mesh, axes, |_r, _z| ([0.0, 42.0, 0.0], 300.0));
     assemble_axisym_viscous(
@@ -126,7 +124,7 @@ fn linear_axisym_straining_exact_hoop_cancellation_and_dissipation() {
     let b = -2.5;
     let expected_phi = (4.0 / 3.0) * MU * (a - b) * (a - b);
 
-    let mesh = axisym_mesh_rz(16, 12, 0.0, 1.6, 0.0, 1.2, None, None);
+    let mesh = axisym_mesh_rz(16, 12, (0.0, 1.6), (0.0, 1.2), None, None);
     let axes = AxisymAxes::RZ_XY;
     let mut state = fill_state(&mesh, axes, |r, z| ([a * r, b * z, 0.0], 300.0));
     assemble_axisym_viscous(
@@ -174,7 +172,7 @@ fn linear_axisym_straining_exact_hoop_cancellation_and_dissipation() {
 fn solid_body_rotation_zero_stress_right_at_axis() {
     // u_theta = omega * r => tau_r_theta = mu * (du_t/dr - u_t/r) = 0 identically.
     let omega = 3.5;
-    let mesh = axisym_mesh_rz(12, 8, 0.0, 1.2, 0.0, 0.8, None, None);
+    let mesh = axisym_mesh_rz(12, 8, (0.0, 1.2), (0.0, 0.8), None, None);
     let axes = AxisymAxes::RZ_XY;
     let mut state = fill_state(&mesh, axes, |r, _z| ([0.0, 0.0, omega * r], 300.0));
     assemble_axisym_viscous(
@@ -209,7 +207,7 @@ fn hagen_poiseuille_exact_to_machine_precision_including_axis_cell() {
     let u_max = 10.0;
     let expected_rz = -4.0 * MU * u_max / (r_pipe * r_pipe);
 
-    let mesh = axisym_mesh_rz(16, 6, 0.0, r_pipe, 0.0, 0.6, None, None);
+    let mesh = axisym_mesh_rz(16, 6, (0.0, r_pipe), (0.0, 0.6), None, None);
     let axes = AxisymAxes::RZ_XY;
     let mut state = fill_state(&mesh, axes, |r, _z| {
         let uz = u_max * (1.0 - (r / r_pipe).powi(2));
@@ -260,7 +258,7 @@ fn stretched_mesh_cylindrical_telescoping_conservation_sutherland() {
         })
         .collect();
 
-    let mesh = axisym_mesh_rz(nr, nz, 0.25, 1.0, 0.0, 1.0, Some(r_edges), Some(z_edges));
+    let mesh = axisym_mesh_rz(nr, nz, (0.25, 1.0), (0.0, 1.0), Some(r_edges), Some(z_edges));
     let axes = AxisymAxes::RZ_XY;
     let mut state = fill_state(&mesh, axes, |r, z| {
         let u_r = 2.0 * (3.0 * r).sin() * (2.0 * z).cos();
@@ -371,7 +369,7 @@ fn rz_xy_and_zr_xy_orientations_match() {
         ([u_r, u_z, u_t], t)
     };
 
-    let m_rz = axisym_mesh_rz(10, 8, 0.0, 1.0, 0.0, 0.8, None, None);
+    let m_rz = axisym_mesh_rz(10, 8, (0.0, 1.0), (0.0, 0.8), None, None);
     let m_zr = axisym_mesh_zr(8, 10, 0.0, 0.8, 0.0, 1.0);
 
     let mut s_rz = fill_state(&m_rz, AxisymAxes::RZ_XY, field);
@@ -412,7 +410,7 @@ fn rz_xy_and_zr_xy_orientations_match() {
 
 #[test]
 fn workspace_reuse_is_allocation_free() {
-    let mesh = axisym_mesh_rz(12, 10, 0.0, 1.2, 0.0, 1.0, None, None);
+    let mesh = axisym_mesh_rz(12, 10, (0.0, 1.2), (0.0, 1.0), None, None);
     let axes = AxisymAxes::RZ_XY;
     let mut state = fill_state(&mesh, axes, |r, z| ([r, 1.0 + z, 0.5 * r], 320.0 + 10.0 * r));
     let mut ws = AxisymViscousWorkspace::default();

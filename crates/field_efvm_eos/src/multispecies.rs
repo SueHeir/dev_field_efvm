@@ -786,8 +786,7 @@ impl MultiSpeciesMixtureEos {
             let ki = mui * (self.species[i].cp(tg) + 1.25 * self.species[i].r_specific);
             let row = i * n;
             let mut denom = 0.0;
-            for j in 0..n {
-                let yj = y[j];
+            for (j, &yj) in y[..n].iter().enumerate() {
                 if !(yj > 0.0 && yj.is_finite()) {
                     continue;
                 }
@@ -829,12 +828,12 @@ impl MultiSpeciesMixtureEos {
         }
         for (sp, &rs) in self.species.iter().zip(rho_s.iter()) {
             let c_s = rs * sp.inv_molar_mass;
-            for e in 0..ne {
-                elem_out[e] += sp.elem_counts[e] * c_s;
+            for (e, value) in elem_out[..ne].iter_mut().enumerate() {
+                *value += sp.elem_counts[e] * c_s;
             }
         }
-        for e in 0..ne {
-            elem_out[e] *= self.elements[e].atomic_mass;
+        for (e, value) in elem_out[..ne].iter_mut().enumerate() {
+            *value *= self.elements[e].atomic_mass;
         }
     }
 
