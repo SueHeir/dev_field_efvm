@@ -168,7 +168,9 @@ pub fn flux_ausm_plus_up(
     let m_r = un_r * inv_af;
 
     let mbar_sq = 0.5 * (m_l * m_l + m_r * m_r);
-    let m0_sq = mbar_sq.max(M_CO_SQ).min(1.0);
+    // Unlike clamp, max uses the cutoff when mbar_sq is NaN.
+    let mbar_sq_floored = mbar_sq.max(M_CO_SQ);
+    let m0_sq = mbar_sq_floored.min(1.0);
     let m0 = m0_sq.sqrt();
     let f_a = m0 * (2.0 - m0);
     let alpha = (3.0 / 16.0) * (-4.0 + 5.0 * f_a * f_a);

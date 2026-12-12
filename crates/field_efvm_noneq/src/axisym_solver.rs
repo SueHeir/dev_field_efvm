@@ -793,7 +793,11 @@ impl NoneqAxisymSolver {
                 // Check temperature validity
                 let tv_c = invert_tv(&rho_s_new, rho_ev_clamped, tv_old);
                 let t_c = invert_t(&rho_s_new, rho_e_int_new - rho_ev_clamped, t_old);
-                if t_c.is_finite() && tv_c.is_finite() && t_c >= 50.0 && t_c <= 30_000.0 && tv_c >= 50.0 {
+                if t_c.is_finite()
+                    && tv_c.is_finite()
+                    && (50.0..=30_000.0).contains(&t_c)
+                    && tv_c >= 50.0
+                {
                     // Track exact source invariant conservation vs explicit convective predictor
                     let rho_exp = u_exp.rho().max(1e-30);
                     let mass_drift = (rho_new - rho_exp).abs() / rho_exp;
@@ -1089,28 +1093,30 @@ fn blend_flux(a: &NoneqConsVar, b: &NoneqConsVar, w: f64) -> NoneqConsVar {
     }
 }
 
-/// Stack-allocated 6×6 Gaussian elimination with partial pivoting (zero allocations).
+/// Stack-allocated 6×6 Gaussian elimination with scaled partial pivoting (zero allocations).
 #[inline]
 fn solve_6x6(a_in: &[[f64; 6]; 6], b_in: &[f64; 6]) -> Option<[f64; 6]> {
     let mut a = *a_in;
     let mut b = *b_in;
+    let mut scales = a.map(|row| row.into_iter().map(f64::abs).fold(0.0, f64::max));
 
     for col in 0..6 {
         let mut piv = col;
-        let mut max_val = a[col][col].abs();
+        let mut max_val = a[col][col].abs() / scales[col];
         for row in (col + 1)..6 {
-            let v = a[row][col].abs();
+            let v = a[row][col].abs() / scales[row];
             if v > max_val {
                 max_val = v;
                 piv = row;
             }
         }
-        if max_val < 1e-30 || !max_val.is_finite() {
+        if a[piv][col].abs() < 1e-30 || !max_val.is_finite() {
             return None;
         }
         if piv != col {
             a.swap(col, piv);
             b.swap(col, piv);
+            scales.swap(col, piv);
         }
         let inv_diag = 1.0 / a[col][col];
         for row in (col + 1)..6 {
