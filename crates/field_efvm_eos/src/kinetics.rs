@@ -110,15 +110,39 @@ impl Default for StiffIntegratorConfig {
     }
 }
 
-/// Diagnostic summary returned by stiff integration routines.
+/// Reason the stiff integrator stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntegrationStatus {
+    /// The requested interval was covered, including a zero-duration request.
+    Complete,
+    /// The accepted substep budget ran out before the interval ended.
+    MaxSubsteps,
+    /// Halving a failed step would fall below the minimum step size.
+    MinStep,
+    /// The duration or total density was invalid.
+    InvalidInput,
+}
+
+/// The in-place state includes all accepted substeps, even on incomplete advances.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IntegrationStats {
+    /// Time covered by accepted substeps (s).
+    pub advanced_time: f64,
+    /// Reason integration stopped.
+    pub status: IntegrationStatus,
     /// Number of accepted substeps.
     pub substeps: usize,
     /// Number of rejected substeps (step halvings).
     pub rejected_steps: usize,
     /// Final gas temperature (K).
     pub final_temperature: f64,
+}
+
+impl IntegrationStats {
+    /// Whether the entire requested interval was covered.
+    pub fn is_complete(&self) -> bool {
+        self.status == IntegrationStatus::Complete
+    }
 }
 
 /// Generic homogeneous finite-rate gas-phase reaction network.
@@ -523,8 +547,7 @@ impl HomogeneousReactionNetwork {
         }
     }
 
-    /// Advance species partial densities `rho_s` isothermally at fixed `t` over `dt` (s)
-    /// using an element-conserving point-implicit subcycled stiff integrator.
+    /// Advance densities isothermally for up to `dt` (s); check [`IntegrationStats::is_complete`].
     pub fn advance_isothermal(
         &self,
         rho_s: &mut [f64],
@@ -536,8 +559,7 @@ impl HomogeneousReactionNetwork {
         self.advance_impl(rho_s, &mut t_fixed, dt, cfg, false)
     }
 
-    /// Advance species partial densities `rho_s` and temperature `t` adiabatically at constant
-    /// volume (constant `rho` and `rho * e_mix`) over `dt` (s).
+    /// Advance densities and temperature adiabatically at fixed volume for up to `dt` (s); check [`IntegrationStats::is_complete`].
     pub fn advance_adiabatic(
         &self,
         rho_s: &mut [f64],
@@ -561,6 +583,12 @@ impl HomogeneousReactionNetwork {
         assert_eq!(rho_s.len(), ns);
         if dt <= 0.0 || !dt.is_finite() {
             return IntegrationStats {
+                advanced_time: 0.0,
+                status: if dt == 0.0 {
+                    IntegrationStatus::Complete
+                } else {
+                    IntegrationStatus::InvalidInput
+                },
                 substeps: 0,
                 rejected_steps: 0,
                 final_temperature: *t,
@@ -569,6 +597,8 @@ impl HomogeneousReactionNetwork {
         let rho_tot: f64 = rho_s.iter().copied().sum();
         if rho_tot <= 0.0 || !rho_tot.is_finite() {
             return IntegrationStats {
+                advanced_time: 0.0,
+                status: IntegrationStatus::InvalidInput,
                 substeps: 0,
                 rejected_steps: 0,
                 final_temperature: *t,
@@ -692,7 +722,13 @@ impl HomogeneousReactionNetwork {
         let mut rejected_steps = 0usize;
         let neg_tol = -1e-16 * rho_tot;
 
-        while elapsed < dt && substeps < cfg.max_substeps {
+        let status = loop {
+            if elapsed >= dt {
+                break IntegrationStatus::Complete;
+            }
+            if substeps >= cfg.max_substeps {
+                break IntegrationStatus::MaxSubsteps;
+            }
             let rem = dt - elapsed;
             if h > rem {
                 h = rem;
@@ -731,7 +767,7 @@ impl HomogeneousReactionNetwork {
                 rejected_steps += 1;
                 h *= 0.5;
                 if h < dt_min {
-                    break;
+                    break IntegrationStatus::MinStep;
                 }
                 continue;
             }
@@ -761,7 +797,7 @@ impl HomogeneousReactionNetwork {
                         .temperature_from_internal_energy(e_target, y_buf, t_mid)
                         .max(cfg.t_min_guard);
                 }
-                elapsed += h;
+                elapsed = if h == rem { dt } else { elapsed + h };
                 substeps += 1;
                 let factor = if max_err < 1e-12 {
                     4.0
@@ -774,9 +810,11 @@ impl HomogeneousReactionNetwork {
                 let factor = (0.8 / max_err.sqrt()).clamp(0.1, 0.5);
                 h = (h * factor).max(dt_min);
             }
-        }
+        };
 
         IntegrationStats {
+            advanced_time: elapsed,
+            status,
             substeps,
             rejected_steps,
             final_temperature: *t,

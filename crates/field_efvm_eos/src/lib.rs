@@ -21,7 +21,7 @@ pub use equilibrium_air::{
 pub mod gasdynamics;
 pub mod kinetics;
 pub use kinetics::{
-    HomogeneousReactionNetwork, IntegrationStats, Reaction, StiffIntegratorConfig,
+    HomogeneousReactionNetwork, IntegrationStats, IntegrationStatus, Reaction, StiffIntegratorConfig,
 };
 pub mod multispecies;
 pub use multispecies::{

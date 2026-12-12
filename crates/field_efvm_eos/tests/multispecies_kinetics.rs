@@ -1,6 +1,6 @@
 use field_efvm_eos::{
-    HomogeneousReactionNetwork, MultiSpeciesMixtureEos, Reaction, StiffIntegratorConfig,
-    R_UNIVERSAL_NASA,
+    HomogeneousReactionNetwork, IntegrationStatus, MultiSpeciesMixtureEos, Reaction,
+    StiffIntegratorConfig, R_UNIVERSAL_NASA,
 };
 
 #[test]
@@ -286,6 +286,7 @@ fn elemental_mass_conservation_rates_jacobian_and_integration() {
     let mut rho9_iso = rho9_init;
     let cfg = StiffIntegratorConfig::default();
     let stats_iso = net9.advance_isothermal(&mut rho9_iso, 4000.0, 1e-3, &cfg);
+    assert!(stats_iso.is_complete(), "{stats_iso:?}");
     assert!(stats_iso.substeps > 0);
     let mut elem_iso = [0.0; 3];
     net9.eos().elemental_densities(&rho9_iso, &mut elem_iso);
@@ -308,6 +309,7 @@ fn elemental_mass_conservation_rates_jacobian_and_integration() {
     let mut rho9_ad = rho9_init;
     let mut t_ad = 4000.0;
     let stats_ad = net9.advance_adiabatic(&mut rho9_ad, &mut t_ad, 1e-3, &cfg);
+    assert!(stats_ad.is_complete(), "{stats_ad:?}");
     assert!(stats_ad.substeps > 0);
     let mut elem_ad = [0.0; 3];
     net9.eos().elemental_densities(&rho9_ad, &mut elem_ad);
@@ -350,7 +352,8 @@ fn equilibrium_o2_dissociation_curve_2000_to_6000k() {
 
         // Integrate long enough to reach chemical equilibrium at every temperature
         let dt_eq = if t <= 2500.0 { 10.0 } else { 1.0 };
-        net.advance_isothermal(&mut rho_s, t, dt_eq, &cfg);
+        let stats = net.advance_isothermal(&mut rho_s, t, dt_eq, &cfg);
+        assert!(stats.is_complete(), "T={t}: {stats:?}");
 
         // Exact analytic constant-volume O2 <-> 2O equilibrium from Gibbs K_c(T):
         // K_c = [O]^2 / [O2] = 4 * alpha^2 * c0 / (1 - alpha)
@@ -428,6 +431,7 @@ fn co_oxidation_exothermicity_and_afterburning() {
         ..StiffIntegratorConfig::default()
     };
     let stats = net.advance_adiabatic(&mut rho_s, &mut t, 0.1, &cfg);
+    assert!(stats.is_complete(), "{stats:?}");
     assert!(stats.substeps > 0);
 
     // Exothermic heat release: strong temperature rise, CO consumed, CO2 formed
@@ -478,4 +482,85 @@ fn reaction_network_rejects_unbalanced_stoichiometry() {
     // Unbalanced: O2 -> O (missing one O atom)
     let bad = Reaction::new("O2 -> O", vec![(1, 1.0)], vec![(4, 1.0)], 1e10, 0.0, 1000.0, true, None);
     let _ = HomogeneousReactionNetwork::new(eos, vec![bad]);
+}
+
+#[test]
+fn adiabatic_reports_partial_advance() {
+    let net = HomogeneousReactionNetwork::air_5_species_park();
+    let dt = 1e-3;
+    let run = |max_substeps, duration| {
+        let mut rho = [0.0, 0.032, 0.0, 0.0, 0.0];
+        let mut t = 5000.0;
+        let cfg = StiffIntegratorConfig {
+            max_substeps,
+            ..Default::default()
+        };
+        let stats = net.advance_adiabatic(&mut rho, &mut t, duration, &cfg);
+        (stats, rho)
+    };
+    let (capped, partial_rho) = run(1, dt);
+    let (full, full_rho) = run(100_000, dt);
+    assert_eq!(capped.substeps, 1);
+    assert!(capped.final_temperature > full.final_temperature + 1000.0);
+    assert_eq!(capped.status, IntegrationStatus::MaxSubsteps);
+    assert!(!capped.is_complete());
+    assert!(capped.advanced_time > 0.0 && capped.advanced_time < dt);
+    assert!(full.is_complete());
+    assert_eq!(full.advanced_time, dt);
+    assert_eq!(run(full.substeps, dt), (full, full_rho));
+
+    let (replay, replay_rho) = run(1, capped.advanced_time);
+    assert!(replay.is_complete());
+    assert_eq!(replay.final_temperature, capped.final_temperature);
+    assert_eq!(replay_rho, partial_rho);
+}
+
+#[test]
+fn zero_budget_only_completes_zero_duration() {
+    let net = HomogeneousReactionNetwork::air_5_species_park();
+    let cfg = StiffIntegratorConfig {
+        max_substeps: 0,
+        ..Default::default()
+    };
+    for (dt, density, status) in [
+        (0.0, 1.0, IntegrationStatus::Complete),
+        (1.0, 1.0, IntegrationStatus::MaxSubsteps),
+        (f64::NAN, 1.0, IntegrationStatus::InvalidInput),
+        (1.0, 0.0, IntegrationStatus::InvalidInput),
+    ] {
+        let mut rho = [0.0, density, 0.0, 0.0, 0.0];
+        let stats = net.advance_isothermal(&mut rho, 5000.0, dt, &cfg);
+        assert_eq!(stats.status, status);
+        assert_eq!(stats.advanced_time, 0.0);
+        assert_eq!(stats.substeps, 0);
+    }
+}
+
+#[test]
+fn isothermal_reports_minimum_step_rejection() {
+    let eos = MultiSpeciesMixtureEos::air_5_species();
+    let reaction = Reaction::new(
+        "O2 + O -> 3O",
+        vec![(1, 1.0), (4, 1.0)],
+        vec![(4, 3.0)],
+        1.0,
+        0.0,
+        0.0,
+        false,
+        None,
+    );
+    let net = HomogeneousReactionNetwork::new(eos, vec![reaction]);
+    let initial = [0.0, 0.032, 0.0, 0.0, 0.00016];
+    let mut rho = initial;
+    let cfg = StiffIntegratorConfig {
+        dt_min_ratio: 1.0,
+        ..Default::default()
+    };
+    let stats = net.advance_isothermal(&mut rho, 5000.0, 1.0, &cfg);
+    assert_eq!(stats.status, IntegrationStatus::MinStep);
+    assert!(!stats.is_complete());
+    assert_eq!(stats.advanced_time, 0.0);
+    assert_eq!(stats.substeps, 0);
+    assert_eq!(stats.rejected_steps, 1);
+    assert_eq!(rho, initial);
 }
