@@ -1,0 +1,705 @@
+[mac-run] host=mini-1 slot=1/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification
+[mac-run] synced worktree in 1s
+   Compiling field_derive v0.1.0 (https://github.com/SueHeir/field.git?branch=main#3f420480)
+   Compiling cfd_verify v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_verify)
+   Compiling cfd_test_harness v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_test_harness)
+   Compiling field_core v0.1.0 (https://github.com/SueHeir/field.git?branch=main#3f420480)
+   Compiling cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_state)
+   Compiling field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#3f420480)
+   Compiling cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_eos)
+   Compiling cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_diag)
+   Compiling cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_riemann)
+   Compiling cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_boundary)
+   Compiling cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_ibm)
+   Compiling cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_solver)
+warning: unused import: `FvMesh`
+   --> crates/cfd_boundary/src/lib.rs:685:26
+    |
+685 |         use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
+    |                          ^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_output)
+   Compiling cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_steady)
+warning: `cfd_boundary` (lib test) generated 1 warning (run `cargo fix --lib -p cfd_boundary --tests` to apply 1 suggestion)
+   Compiling test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/test_cfd)
+   Compiling dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification)
+warning: unused dependency `field_amr`
+  --> crates/test_cfd/Cargo.toml:21:1
+   |
+21 | field_amr.workspace = true
+   | ^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `field_amr`
+help: to still use for development builds, move to `dev-dependencies`
+warning: unused dependency `grass_io`
+  --> crates/test_cfd/Cargo.toml:20:1
+   |
+20 | grass_io.workspace = true
+   | ^^^^^^^^
+   |
+help: consider removing the dependency on `grass_io`
+warning: `test_cfd` (manifest) generated 2 warnings
+    Finished `release` profile [optimized] target(s) in 4.31s
+     Running unittests src/lib.rs (target/release/build/cfd_boundary/79a36a00fc0a7d44/out/cfd_boundary-79a36a00fc0a7d44)
+
+running 15 tests
+test tests::outflow_copies_interior ... ok
+test tests::periodic_is_a_registry_marker ... ok
+test tests::no_periodic_bc_means_no_constraint ... ok
+test tests::periodic_wrap_copies_opposite_owned_slab_through_registry ... ok
+test tests::periodic_xhi_without_xlo_is_rejected ... ok
+test tests::a_single_rank_mesh_built_with_the_wrap_is_accepted_though_its_plan_is_not_serial ... ok
+test tests::registry_dispatches_per_side ... ok
+test tests::a_periodic_axis_the_halo_plan_does_not_wrap_is_rejected_on_a_decomposed_mesh ... ok
+test tests::an_undecomposed_unwrapped_mesh_is_still_accepted ... ok
+test tests::a_decomposed_mesh_whose_halo_wraps_the_periodic_axis_is_accepted ... ok
+test tests::periodic_xlo_without_xhi_is_rejected ... ok
+test tests::periodic_wrap_still_rejects_an_unwrapped_decomposed_mesh ... ok
+test tests::slip_wall_reflects_only_normal_momentum ... ok
+test tests::supersonic_inflow_is_prescribed ... ok
+test tests::structured_plugin_rejects_xlo_only_before_stepping - should panic ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/cfd_diag/63875ecb472230cf/out/cfd_diag-63875ecb472230cf)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/convergence.rs (target/release/build/cfd_diag/6d3f5405bffbfa9f/out/convergence-6d3f5405bffbfa9f)
+
+running 28 tests
+test a_clean_ladder_keeps_every_rung ... ok
+test a_ladder_that_stalls_above_the_floor_must_fail_and_is_not_discarded ... ok
+test a_nan_difference_says_so_rather_than_claiming_the_floor ... ok
+test a_nonpositive_difference_reads_as_the_floor ... ok
+test a_saturated_ladder_discards_the_floor_rungs_and_every_finer_one ... ok
+test fitted_order_is_minus_the_slope_against_n ... ok
+test fitted_order_recovers_a_planted_order_on_a_refinement_ladder ... ok
+test fitted_order_reports_a_negative_order_for_a_diverging_ladder ... ok
+test frac_error_is_l1_over_the_domain_length ... ok
+test l1_error_is_the_domain_integral_of_the_absolute_difference ... ok
+test log_log_slope_recovers_a_planted_exponent ... ok
+test reproduces_bench_blast_waves_committed_orders ... ok
+test reproduces_bench_low_machs_committed_exponents ... ok
+test log_log_slope_refuses_a_zero_error - should panic ... ok
+test error_norms_refuse_mismatched_grids - should panic ... ok
+test log_log_slope_refuses_a_one_point_ladder - should panic ... ok
+test reproduces_bench_shu_oshers_committed_orders ... ok
+test reproduces_bench_stokes_firsts_committed_gate_2 ... ok
+test restrict_block_averages_in_exact_blocks ... ok
+test restrict_of_an_exactly_representable_linear_field_is_exact ... ok
+test restrict_refuses_an_indivisible_ladder ... ok
+test the_declared_defaults_are_bench_stokes_firsts ... ok
+test the_floor_is_tested_before_the_ratio ... ok
+test restrict_panics_rather_than_guessing - should panic ... ok
+test restrict_is_conservative ... ok
+test the_screen_cannot_manufacture_a_pass ... ok
+test the_thresholds_are_overridable_per_benchmark ... ok
+test too_few_surviving_rungs_is_withheld_not_failed ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/locators.rs (target/release/build/cfd_diag/d78c2449ca2382ef/out/locators-d78c2449ca2382ef)
+
+running 29 tests
+test a_nan_peak_is_no_front_not_a_nan_position ... ok
+test detect_features_finds_three_known_discontinuities ... ok
+test detect_features_finds_nothing_on_a_smooth_field ... ok
+test a_solid_mask_stops_the_half_jump_scan ... ok
+test fit_even_parabola_degenerates_to_a_flat_front ... ok
+test detect_features_is_resolution_independent ... ok
+test fit_even_parabola_recovers_an_exact_parabola ... ok
+test gradient_max_reports_no_front_on_a_smooth_field ... ok
+test gradient_max_on_an_exact_step_is_cell_level ... ok
+test front_noise_floor_at_the_billig_m6_r20_geometry ... ok
+test gradient_max_subcell_accuracy_on_narrow_ramp ... ok
+test half_jump_crossing_reports_no_front_on_a_smooth_field ... ok
+test gradient_max_subcell_accuracy_on_tanh ... ok
+test half_jump_crossing_respects_the_trigger ... ok
+test median_handles_both_parities_and_the_empty_slice ... ok
+test half_jump_crossing_is_cell_quantised ... ok
+test nose_protrusion_is_infinite_with_no_nose_front ... ok
+test nose_protrusion_is_zero_on_a_smooth_parabolic_front ... ok
+test nose_protrusion_measures_a_planted_carbuncle ... ok
+test roughness_and_asymmetry_are_zero_on_a_straight_symmetric_front ... ok
+test roughness_sees_a_single_displaced_row ... ok
+test scan_front_keeps_the_holes ... ok
+test gradient_max_on_a_wide_ramp_errs_by_half_the_plateau ... ok
+test the_window_excludes_the_downstream_front ... ok
+test the_window_tracks_the_body_shadow ... ok
+test gradient_max_error_falls_with_front_width_once_resolved ... ok
+test the_first_order_roughness_floor_is_most_of_the_billig_band ... ok
+test the_analytic_bound_bounds_the_measured_excess ... ok
+test refinement_buys_the_geometric_roughness_and_not_the_locator_noise ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/cfd_eos/344aaea5a9900191/out/cfd_eos-344aaea5a9900191)
+
+running 11 tests
+test gasdynamics::tests::downstream_mach_is_consistent_with_the_static_ratios ... ok
+test gasdynamics::tests::naca1135_table_ii_row_m1_equals_2 ... ok
+test gasdynamics::tests::moving_shock_is_the_normal_shock_in_the_lab_frame ... ok
+test gasdynamics::tests::quirk_duct_scaling_gives_unit_sound_speed ... ok
+test gasdynamics::tests::pitot_equals_total_pressure_loss_times_isentropic_rise ... ok
+test gasdynamics::tests::sonic_point_is_the_isentropic_limit ... ok
+test gasdynamics::tests::strong_shock_limits ... ok
+test gasdynamics::tests::temperature_ratio_is_the_pressure_over_density_ratio ... ok
+test tests::cons_prim_roundtrip ... ok
+test tests::sound_speed_air ... ok
+test tests::sutherland_and_conductivity ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/cfd_ibm/b8b44c5256806564/out/cfd_ibm-b8b44c5256806564)
+
+running 6 tests
+test coupling::tests::schiller_naumann_and_cgw_agree_within_a_few_percent ... ok
+test coupling::tests::schiller_naumann_reduces_to_stokes_at_low_re ... ok
+test coupling::tests::terminal_velocity_matches_stokes_in_the_stokes_limit ... ok
+test coupling::tests::wen_yu_recovers_single_sphere_drag_as_eps_to_one ... ok
+test sphere::tests::sphere_geometry_and_wall_velocity ... ok
+test sphere::tests::fibonacci_markers_sum_to_sphere_area_and_lie_on_surface ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/cfd_output/203c16d54fecb8d4/out/cfd_output-203c16d54fecb8d4)
+
+running 19 tests
+test bench::tests::non_finite_numbers_stay_parseable_and_visible ... ok
+test bench::tests::stop_reason_keys_round_trip_and_unknown_keys_are_rejected ... ok
+test bench::tests::an_uncapped_guard_reports_reached_and_the_first_reason_latched_wins ... ok
+test movie::tests::cadence_counts_completed_steps ... ok
+test bench::tests::an_interrupted_write_leaves_either_the_previous_file_or_none ... ok
+test movie::tests::every_dt_fires_on_physical_time ... ok
+test movie::tests::header_carries_extent_and_provenance ... ok
+test tests::writes_well_formed_vtk ... ok
+test movie::tests::reader_tolerates_truncation_and_rejects_garbage ... ok
+test movie::tests::recording_does_not_move_the_solution ... ok
+test movie::tests::schlieren_is_the_density_gradient_magnitude ... ok
+test residual::tests::cadence_and_csv ... ok
+test residual::tests::growing_residual_reports_negative_orders ... ok
+test residual::tests::orders_is_log10_first_over_last ... ok
+test residual::tests::plugin_samples_completed_steps_only ... ok
+test residual::tests::resize_breaks_the_difference_not_the_monitor ... ok
+test residual::tests::rms_of_a_known_delta ... ok
+test residual::tests::solid_cells_contribute_a_constant ... ok
+test bench::tests::a_run_stopped_by_the_cap_records_its_reason_rather_than_vanishing ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src/lib.rs (target/release/build/cfd_riemann/5510d454b1a684d9/out/cfd_riemann-5510d454b1a684d9)
+
+running 43 tests
+test ausm::sound_speed_tests::default_sound_speed_is_the_arithmetic_mean ... ok
+test ausm::sound_speed_tests::eq28_exact_shock_survives_a_tangential_velocity ... ok
+test ausm::sound_speed_tests::eq28_and_eq30_give_the_exact_stationary_shock_flux ... ok
+test ausm::sound_speed_tests::eq28_matches_tm106524_eq25_on_the_stationary_shock ... ok
+test ausm::sound_speed_tests::eq30_differs_from_eq28_only_on_the_inverse_shock ... ok
+test ausm::sound_speed_tests::gamma_is_recovered_from_the_state ... ok
+test ausm::sound_speed_tests::rankine_hugoniot_states_satisfy_the_jump_conditions ... ok
+test ausm::sound_speed_tests::sound_speed_key_round_trips ... ok
+test ausm::tests::ausm_alpha_reduces_to_ausm_plus ... ok
+test ausm::tests::consistency_uniform_state_is_physical_flux ... ok
+test ausm::tests::flux_normal_conservative_between_two_cells ... ok
+test ausm::tests::low_mach_cutoff_scales_pressure_diffusion ... ok
+test ausm::tests::mirror_symmetry ... ok
+test ausm::tests::sod_interface_is_finite_and_rightward ... ok
+test ausm::tests::split_mach_properties ... ok
+test ausm::tests::split_pressure_properties ... ok
+test ausm::tests::supersonic_upwinding_is_exact ... ok
+test exact::tests::cell_average_is_consistent_with_the_point_sample ... ok
+test ausm::tests::cutoff_mach_zero_is_rejected - should panic ... ok
+test exact::tests::contact_is_a_pressure_and_velocity_equilibrium ... ok
+test exact::tests::far_field_is_the_data ... ok
+test exact::tests::density_at_speed_is_exactly_the_sampled_density ... ok
+test exact::tests::newton_root_is_a_root_on_every_test ... ok
+test exact::tests::rarefaction_fans_are_isentropic_with_constant_riemann_invariant ... ok
+test exact::tests::sampled_states_satisfy_rankine_hugoniot_across_every_shock ... ok
+test exact::tests::sod_star_state_matches_toro_table_4_1 ... ok
+test exact::tests::toro2_123_star_state_matches_published ... ok
+test exact::tests::toro3_strong_shock_post_shock_density_matches_published ... ok
+test rotated::tests::a_rotated_shock_aligned_problem_matches_the_unrotated_one ... ok
+test rotated::tests::a_rotated_state_gives_the_rotationally_transformed_flux ... ok
+test rotated::tests::axis_aligned_normals_reproduce_the_wrapped_flux ... ok
+test exact::tests::vacuum_problem_is_refused - should panic ... ok
+test rotated::tests::frame_is_orthonormal_and_right_handed ... ok
+test rotated::tests::rotate_into_and_out_are_inverses ... ok
+test tests::flux_normal_conservative_between_two_cells ... ok
+test rotated::tests::tangential_frame_choice_does_not_change_the_flux ... ok
+test exact::tests::toro4_two_shock_star_state_matches_published ... ok
+test tests::flux_normal_matches_directional_flux ... ok
+test tests::flux_symmetry ... ok
+test tests::hllc_direction_consistency ... ok
+test tests::hllc_sod_shock_finite ... ok
+test tests::hllc_uniform_state ... ok
+test tests::rusanov_dissipation ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/cfd_solver/da0c32756c7b1014/out/cfd_solver-da0c32756c7b1014)
+
+running 46 tests
+test diagnostics::tests::max_rel_drift_is_zero_on_an_exactly_uniform_state ... ok
+test diagnostics::tests::max_rel_drift_ignores_ghost_cells ... ok
+test diagnostics::tests::count_cells_beyond_ignores_components_with_infinite_tolerance ... ok
+test diagnostics::tests::count_cells_beyond_counts_owned_cells_outside_the_tolerance ... ok
+test diagnostics::tests::count_cells_beyond_counts_cells_not_components ... ok
+test diagnostics::tests::max_rel_drift_is_zero_with_no_owned_cells ... ok
+test diagnostics::tests::max_rel_drift_normalises_each_component_by_its_own_scale ... ok
+test diagnostics::tests::rho_stats_of_an_empty_mesh_is_not_a_plausible_number ... ok
+test diagnostics::tests::owned_cells_skips_ghosts_wherever_they_sit ... ok
+test diagnostics::tests::rho_stats_reports_min_max_mean_over_owned_cells_only ... ok
+test diagnostics::tests::rho_stats_spread_is_zero_on_a_uniform_field ... ok
+test diagnostics::tests::total_mass_is_bit_identical_to_the_mass_component ... ok
+test diagnostics::tests::totals_are_volume_weighted_over_owned_cells_only ... ok
+test diagnostics::tests::totals_of_an_empty_mesh_are_zero ... ok
+test integrate::tests::euler_step_basic ... ok
+test integrate::tests::rk3_constant_rhs_matches_euler_total ... ok
+test positivity::tests::fresh_scan_is_empty_not_zero ... ok
+test positivity::tests::minima_track_past_the_first_violation ... ok
+test positivity::tests::nan_trips_it_which_x_le_zero_would_not ... ok
+test positivity::tests::plugin_reports_the_earliest_step_end_to_end ... ok
+test positivity::tests::plugin_stays_quiet_on_a_clean_run ... ok
+test positivity::tests::pressure_alone_and_exact_zero_both_trip ... ok
+test positivity::tests::reported_velocity_at_zero_density_is_nan ... ok
+test positivity::tests::reports_the_first_violation_not_the_last ... ok
+test positivity::tests::scan_over_a_mesh_is_clean_on_a_clean_field ... ok
+test time_target::tests::a_broken_dt_is_passed_through_not_papered_over ... ok
+test time_target::tests::a_target_already_passed_is_skipped_not_revisited ... ok
+test time_target::tests::clamps_only_the_landing_step ... ok
+test time_target::tests::snapshot_times_are_sorted_filtered_and_landed_on_in_order ... ok
+test time_target::tests::walking_the_clamp_lands_on_every_target_to_round_off ... ok
+test viscous_tests::linear_shear_dissipates_exactly_mu_a_squared ... ok
+test viscous_tests::dissipation_is_never_negative ... ok
+test viscous_tests::energy_flux_carries_both_shear_work_and_conduction ... ok
+test viscous_tests::linear_temperature_gives_exact_fourier_flux ... ok
+test viscous_tests::rigid_rotation_dissipates_nothing ... ok
+test viscous_tests::shared_face_flux_is_single_valued ... ok
+test viscous_tests::shear_dissipation_scales_quadratically ... ok
+test viscous_tests::volume_integral_telescopes_to_the_boundary_flux ... ok
+test viscous_tests::uniform_translation_dissipates_nothing ... ok
+test tests::closed_box_conserves_mass_under_slip_walls ... ok
+test tests::fast_path_matches_generic ... ok
+test tests::muscl_is_a_plugin_choice_not_a_config_field ... ok
+test tests::sod_conserves_mass_and_evolves ... ok
+test tests::solver_config_rejects_an_unknown_key ... ok
+test tests::uniform_flow_is_preserved ... ok
+test tests::viscous_operator_matches_laplacian ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/isentropic_vortex_convergence.rs (target/release/build/cfd_solver/80146f0080e1e93e/out/isentropic_vortex_convergence-80146f0080e1e93e)
+
+running 1 test
+test isentropic_vortex_is_first_order_accurate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.69s
+
+     Running tests/isentropic_vortex_muscl_convergence.rs (target/release/build/cfd_solver/1043f83f16db1ed6/out/isentropic_vortex_muscl_convergence-1043f83f16db1ed6)
+
+running 1 test
+test isentropic_vortex_muscl_is_second_order_accurate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.81s
+
+     Running tests/poiseuille_channel_validation.rs (target/release/build/cfd_solver/4f20484ba032ce7c/out/poiseuille_channel_validation-4f20484ba032ce7c)
+
+running 1 test
+test poiseuille_profile_matches_analytic_parabola ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+     Running tests/shipped_solver_sections_parse.rs (target/release/build/cfd_solver/283fe198e8adc5e1/out/shipped_solver_sections_parse-283fe198e8adc5e1)
+
+running 1 test
+test every_shipped_solver_section_parses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/sod_exact_convergence.rs (target/release/build/cfd_solver/9b33ef3303f59c73/out/sod_exact_convergence-9b33ef3303f59c73)
+
+running 3 tests
+test sod_ausm_plus_up_matches_exact_riemann_profile ... ok
+test sod_matches_exact_riemann_profile_with_wrong_gamma_negative_control ... ok
+test sod_ausm_plus_up_wrong_gamma_negative_control ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+     Running tests/time_target_landing.rs (target/release/build/cfd_solver/f2af144c86f63e83/out/time_target_landing-f2af144c86f63e83)
+
+running 3 tests
+test snapshots_land_on_every_requested_time_in_order ... ok
+test an_awkward_cfl_lands_on_t_end_where_the_old_loop_overshot ... ok
+test a_fixed_dt_override_still_lands_exactly ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running unittests src/lib.rs (target/release/build/cfd_state/d243b1584af0fb69/out/cfd_state-d243b1584af0fb69)
+
+running 4 tests
+test tests::cons_var_arithmetic ... ok
+test tests::cons_var_velocity_and_ke ... ok
+test tests::cfdstate_columns_behave ... ok
+test tests::consvar_component_round_trip ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/cfd_steady/d14da6201b26bb18/out/cfd_steady-d14da6201b26bb18)
+
+running 14 tests
+test tests::an_equation_that_never_carried_residual_is_excluded ... ok
+test tests::criterion_flags_divergence ... ok
+test tests::criterion_honours_min_steps_and_abs_tol ... ok
+test tests::criterion_needs_patience_and_is_sticky ... ok
+test tests::criterion_takes_the_worst_equation_not_the_first ... ok
+test tests::default_config_is_disabled ... ok
+test tests::disabled_plugin_is_bitwise_inert ... ok
+test tests::global_and_local_converge_to_the_same_state_and_local_is_faster ... ok
+test tests::max_ratio_cap_is_applied_and_counted ... ok
+test tests::ramp_eases_the_ratio_in ... ok
+test tests::ratios_are_the_per_cell_cfl_step_over_the_global_one ... ok
+test tests::rel_to_peak_normalises_on_the_startup_spike ... ok
+test tests::residual_history_is_recorded_once_per_step ... ok
+test tests::residual_monitor_every_thins_the_history ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running unittests src/lib.rs (target/release/build/cfd_test_harness/ce591d7b61247205/out/cfd_test_harness-ce591d7b61247205)
+
+running 3 tests
+test tests::control_flag_is_recognised_and_defaults_to_on ... ok
+test tests::panic_does_not_poison_the_gate ... ok
+test tests::gate_is_exclusive_and_released_on_drop ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/release/build/cfd_verify/15c4bdea2792e9f5/out/cfd_verify-15c4bdea2792e9f5)
+
+running 11 tests
+test tests::check_passes_at_the_band_and_fails_just_above_it ... ok
+test tests::check_returns_the_row_verdict_for_negative_controls ... ok
+test tests::csv_has_the_documented_header_and_six_columns_per_row ... ok
+test tests::gate_with_no_gated_rows_is_not_a_pass ... ok
+test tests::non_finite_values_fail_including_negative_infinity ... ok
+test tests::require_row_with_no_data_fails_rather_than_passing_vacuously ... ok
+test tests::note_never_fails_a_gate_whatever_the_value ... ok
+test tests::require_that_holds_passes_and_counts_as_a_check ... ok
+test tests::rows_keep_insertion_order ... ok
+test tests::finish_on_an_empty_gate_returns_false_and_still_writes_the_csv ... ok
+test tests::finish_writes_the_csv_named_after_the_gate ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_ausm_entropy_fix/quirk_duct_replicate.rs (target/release/build/dev_field_efvm/f4dc6472d2c31ce2/out/bench_ausm_entropy_fix_quirk-f4dc6472d2c31ce2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_ausm_entropy_fix/shock_1d.rs (target/release/build/dev_field_efvm/84681d1b393ff057/out/bench_ausm_entropy_fix_shock1d-84681d1b393ff057)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_ausm_plus_up/low_mach_vortex.rs (target/release/build/dev_field_efvm/71e4873f26b0001b/out/bench_ausm_low_mach_vortex-71e4873f26b0001b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_ausm_plus_up/standoff_subcell.rs (target/release/build/dev_field_efvm/92e85e43b4d9f656/out/bench_ausm_standoff_subcell-92e85e43b4d9f656)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_billig_standoff/main.rs (target/release/build/dev_field_efvm/e04b47c16bc8c92e/out/bench_billig_standoff-e04b47c16bc8c92e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_carbuncle/cylinder_carbuncle.rs (target/release/build/dev_field_efvm/7bfd41e518074e19/out/bench_carbuncle_cylinder-7bfd41e518074e19)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_carbuncle/quirk_duct.rs (target/release/build/dev_field_efvm/5f766e8d8673e3ae/out/bench_carbuncle_quirk-5f766e8d8673e3ae)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_cfl_consistency/dt_gate.rs (target/release/build/dev_field_efvm/7df74abfbc4965c5/out/bench_cfl_dt_agreement-7df74abfbc4965c5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_local_time_stepping/main.rs (target/release/build/dev_field_efvm/1fcf94bb3bf878e3/out/bench_local_time_stepping-1fcf94bb3bf878e3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_mms_viscous_operator/main.rs (target/release/build/dev_field_efvm/a5b8e7720ddeac5b/out/bench_mms_viscous_operator-a5b8e7720ddeac5b)
+
+running 3 tests
+test tests::taylor_green_is_the_product_form_and_solenoidal ... ok
+test tests::analytic_terms_match_finite_differences ... ok
+test tests::stencil_variant_is_the_shipped_operator ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests examples/bench_oblique_shock/main.rs (target/release/build/dev_field_efvm/d6b565d769235518/out/bench_oblique_shock-d6b565d769235518)
+
+running 17 tests
+test oblique::tests::normal_shock_limit ... ok
+test oblique::tests::textbook_m2_theta10 ... ok
+test oblique::tests::detached_has_no_weak_solution ... ok
+test oblique::tests::eq_2_8_uses_cot_not_cos ... ok
+test oblique::tests::weak_limit_is_the_mach_wave ... ok
+test tests::column_detector_is_subcell ... ok
+test oblique::tests::theta_max_matches_chart ... ok
+test tests::flat_column_is_rejected ... ok
+test tests::fit_recovers_the_slope_on_an_anisotropic_mesh ... ok
+test tests::lsq_recovers_a_line ... ok
+test tests::legacy_rule_starves_the_detector_at_m5 ... ok
+test tests::the_two_rules_agree_on_the_fine_ladder_rung ... ok
+test tests::legacy_rule_reproduces_the_committed_meshes ... ok
+test oblique::tests::the_two_m2_routes_agree ... ok
+test oblique::tests::theta_beta_round_trip ... ok
+test tests::wave_scaled_delivers_the_declared_row_count ... ok
+test oblique::tests::matches_an_independent_numerical_jump_solution ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests examples/bench_prandtl_meyer/main.rs (target/release/build/dev_field_efvm/0092da065b68aa30/out/bench_prandtl_meyer-0092da065b68aa30)
+
+running 16 tests
+test pm::tests::anderson_worked_example_4_14 ... ok
+test pm::tests::nu_and_mu_match_table_a5 ... ok
+test pm::tests::nu_is_zero_at_sonic_and_increasing ... ok
+test pm::tests::nu_max_matches_closed_form ... ok
+test pm::tests::overturn_is_refused ... ok
+test pm::tests::sensitivity_matches_finite_difference ... ok
+test tests::binning_is_ordered_and_complete ... ok
+test pm::tests::ray_solution_matches_fan_edges ... ok
+test tests::crossing_locates_a_synthetic_edge ... ok
+test tests::crossing_rejects_a_flat_profile ... ok
+test pm::tests::nu_inversion_round_trips ... ok
+test pm::tests::fan_is_monotone_and_expanding ... ok
+test pm::tests::exact_fan_carries_no_entropy ... ok
+test tests::measurement_chain_is_exact_on_the_exact_solution ... ok
+test tests::raw_threshold_crossing_is_biased_by_about_a_degree ... ok
+test tests::bias_free_estimator_tracks_the_smearing_width ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.82s
+
+     Running unittests examples/bench_sedov_blast/main.rs (target/release/build/dev_field_efvm/7f56126b92f31429/out/bench_sedov_blast-7f56126b92f31429)
+
+running 6 tests
+test tests::exact_rule_continues_floor ... ok
+test tests::near_anti_diagonal_cells_are_decided_by_their_coordinates ... ok
+test tests::exact_directions_take_the_counter_clockwise_sector ... ok
+test tests::neumaier_recovers_the_lost_term ... ok
+test tests::mirror_about_the_diagonal_is_a_sector_reflection ... ok
+test tests::analytic_mesh_is_binned_exactly_as_floor_would ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests examples/bench_shu_osher/main.rs (target/release/build/dev_field_efvm/187be4f8521dca0c/out/bench_shu_osher-187be4f8521dca0c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_stokes_first/main.rs (target/release/build/dev_field_efvm/b86b5a2b4341e535/out/bench_stokes_first-b86b5a2b4341e535)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_verification/main.rs (target/release/build/dev_field_efvm/73541e0785df7253/out/bench_verification-73541e0785df7253)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_viscous_analytic/couette.rs (target/release/build/dev_field_efvm/d2de5e05eb2f69ad/out/bench_viscous_couette-d2de5e05eb2f69ad)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_viscous_periodic_shear/main.rs (target/release/build/dev_field_efvm/bbc8b28b8398ebcd/out/bench_viscous_periodic_shear-bbc8b28b8398ebcd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_blast_waves/main.rs (target/release/build/dev_field_efvm/49acbd2f27790e98/out/blast_waves-49acbd2f27790e98)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/config_driven/main.rs (target/release/build/dev_field_efvm/ed5bbc9a7f849d29/out/config_driven-ed5bbc9a7f849d29)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/cylinder_drag_validation/main.rs (target/release/build/dev_field_efvm/8a401e29fda65754/out/cylinder_drag_validation-8a401e29fda65754)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/dkt_sedimentation/main.rs (target/release/build/dev_field_efvm/75197c8891051b91/out/dkt_sedimentation-75197c8891051b91)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/isentropic_vortex/main.rs (target/release/build/dev_field_efvm/ada77ef35ada15a0/out/isentropic_vortex-ada77ef35ada15a0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/periodic_advected_pulse/main.rs (target/release/build/dev_field_efvm/b642908a8c25ca0e/out/periodic_advected_pulse-b642908a8c25ca0e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/poisson_mms/main.rs (target/release/build/dev_field_efvm/c503c7249c62dfa8/out/poisson_mms-c503c7249c62dfa8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/bench_riemann_suite/main.rs (target/release/build/dev_field_efvm/570c5362ed39551f/out/riemann_suite-570c5362ed39551f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/sod_shock_tube/main.rs (target/release/build/dev_field_efvm/04e9a308fc6830e7/out/sod_shock_tube-04e9a308fc6830e7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/sphere_drag_resolved/main.rs (target/release/build/dev_field_efvm/b22ac6905ed0e4c0/out/sphere_drag_resolved-b22ac6905ed0e4c0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/sphere_drag_validation/main.rs (target/release/build/dev_field_efvm/2ec8d1431850f57d/out/sphere_drag_validation-2ec8d1431850f57d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/test_cfd/5f09f2274f4fde2d/out/test_cfd-5f09f2274f4fde2d)
+
+running 5 tests
+test tests::sod_bundle_rk3_hllc_runs_and_conserves ... ok
+test tests::amr_closed_box_conserves_mass_across_refinement ... ok
+test tests::cylinder_in_flow_is_stable_with_stagnation ... ok
+test tests::amr_uniform_flow_is_preserved ... ok
+test tests::viscous_cylinder_is_stable ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+   Doc-tests cfd_boundary
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_diag
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_eos
+
+running 1 test
+test crates/cfd_eos/src/gasdynamics.rs - gasdynamics::MovingShock (line 144) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+   Doc-tests cfd_ibm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_output
+
+running 1 test
+test crates/cfd_output/src/bench.rs - bench::RunGuard (line 100) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+   Doc-tests cfd_riemann
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_solver
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_state
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_steady
+
+running 2 tests
+test crates/cfd_steady/src/lib.rs - LocalTimeSteppingPlugin (line 367) ... ignored
+test crates/cfd_steady/src/lib.rs - SteadyStopPlugin (line 793) ... ignored
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cfd_test_harness
+
+running 1 test
+test crates/cfd_test_harness/src/lib.rs - (line 49) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+   Doc-tests cfd_verify
+
+running 1 test
+test crates/cfd_verify/src/lib.rs - (line 52) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+   Doc-tests test_cfd
+
+running 1 test
+test crates/test_cfd/src/lib.rs - (line 9) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[mac-run] exit=0 host=mini-1 wall=24s

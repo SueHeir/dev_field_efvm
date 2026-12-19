@@ -1,0 +1,84 @@
+[mac-run] host=mini-2 slot=3/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification
+[mac-run] synced worktree in 2s
+   Compiling cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_state)
+   Compiling field_amr v0.1.0 (https://github.com/SueHeir/field.git?branch=main#3f420480)
+   Compiling cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_eos)
+   Compiling cfd_diag v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_diag)
+   Compiling cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_riemann)
+   Compiling cfd_ibm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_ibm)
+   Compiling cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_boundary)
+   Compiling cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_solver)
+   Compiling cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_output)
+   Compiling cfd_steady v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/cfd_steady)
+   Compiling test_cfd v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification/crates/test_cfd)
+   Compiling dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification)
+    Finished `release` profile [optimized] target(s) in 2.06s
+     Running unittests examples/bench_sedov_blast/main.rs (target/release/build/dev_field_efvm/7f56126b92f31429/out/bench_sedov_blast-7f56126b92f31429)
+
+running 6 tests
+test tests::exact_directions_take_the_counter_clockwise_sector ... ok
+test tests::exact_rule_continues_floor ... ok
+test tests::neumaier_recovers_the_lost_term ... ok
+test tests::near_anti_diagonal_cells_are_decided_by_their_coordinates ... ok
+test tests::mirror_about_the_diagonal_is_a_sector_reflection ... ok
+test tests::analytic_mesh_is_binned_exactly_as_floor_would ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-sedov-contour-arch-amplification)
+    Finished `release` profile [optimized] target(s) in 0.81s
+=== hllc_n100 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64
+case hllc_n100 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/hllc_n100.json
+  cells 10000 (fine 10000 / coarse 0), steps 332, t_final 1.000000, wall 0.4s on Elizabeths-Mac-Mini-2 (aarch64)
+  min_rho 3.603043e-2  min_p 1.000000e-6  violation false
+  t=0.25  GATED R_front 0.371904 vs 0.358662 (+0.0132 = +0.55 h, +3.692%, 64/64 rays, asym 10.156%)
+          reported R(rho=2) 0.384810 vs 0.339791 (+13.249%, 56/64 rays)  asym 5.206%  L1rho 6.8435e-2  L1p 8.1062e-3  dE +9.092e-15
+  t=0.50  GATED R_front 0.522506 vs 0.507225 (+0.0153 = +0.64 h, +3.013%, 64/64 rays, asym 8.414%)
+          reported R(rho=2) 0.553913 vs 0.480538 (+15.270%, 64/64 rays)  asym 6.573%  L1rho 1.3961e-1  L1p 6.6512e-3  dE +1.836e-14
+  t=0.75  GATED R_front 0.635816 vs 0.621221 (+0.0146 = +0.61 h, +2.349%, 64/64 rays, asym 7.194%)
+          reported R(rho=2) 0.676631 vs 0.588536 (+14.968%, 64/64 rays)  asym 5.586%  L1rho 1.9031e-1  L1p 6.0904e-3  dE +3.601e-14
+  t=1.00  GATED R_front 0.731385 vs 0.717324 (+0.0141 = +0.59 h, +1.960%, 64/64 rays, asym 6.385%)
+          reported R(rho=2) 0.779538 vs 0.679583 (+14.708%, 64/64 rays)  asym 5.082%  L1rho 2.3397e-1  L1p 5.5946e-3  dE +4.225e-14
+[sector dump] examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/hllc_n100.sectors
+=== hllc_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64
+case hllc_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/hllc_n200.json
+  cells 40000 (fine 40000 / coarse 0), steps 1039, t_final 1.000000, wall 4.5s on Elizabeths-Mac-Mini-2 (aarch64)
+  min_rho 1.375340e-2  min_p 1.000000e-6  violation false
+  t=0.25  GATED R_front 0.365692 vs 0.358662 (+0.0070 = +0.59 h, +1.960%, 64/64 rays, asym 6.430%)
+          reported R(rho=2) 0.389768 vs 0.339791 (+14.708%, 64/64 rays)  asym 5.083%  L1rho 5.4533e-2  L1p 5.5994e-3  dE -2.139e-14
+  t=0.50  GATED R_front 0.514391 vs 0.507225 (+0.0072 = +0.60 h, +1.413%, 64/64 rays, asym 4.221%)
+          reported R(rho=2) 0.547895 vs 0.480538 (+14.017%, 64/64 rays)  asym 3.379%  L1rho 9.5615e-2  L1p 4.2763e-3  dE -5.331e-14
+  t=0.75  GATED R_front 0.628427 vs 0.621221 (+0.0072 = +0.60 h, +1.160%, 64/64 rays, asym 2.821%)
+          reported R(rho=2) 0.669048 vs 0.588536 (+13.680%, 64/64 rays)  asym 2.301%  L1rho 1.2849e-1  L1p 3.7139e-3  dE -9.324e-14
+  t=1.00  GATED R_front 0.724374 vs 0.717324 (+0.0071 = +0.59 h, +0.983%, 64/64 rays, asym 2.023%)
+          reported R(rho=2) 0.770293 vs 0.679583 (+13.348%, 64/64 rays)  asym 1.766%  L1rho 1.5681e-1  L1p 3.3936e-3  dE -1.399e-13
+[sector dump] examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/hllc_n200.sectors
+=== ugen_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64
+case ugen_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/ugen_n200.json
+  cells 40000 (fine 40000 / coarse 0), steps 1039, t_final 1.000000, wall 7.1s on Elizabeths-Mac-Mini-2 (aarch64)
+  min_rho 1.375340e-2  min_p 1.000000e-6  violation false
+  t=0.25  GATED R_front 0.365692 vs 0.358662 (+0.0070 = +0.59 h, +1.960%, 64/64 rays, asym 6.430%)
+          reported R(rho=2) 0.389768 vs 0.339791 (+14.708%, 64/64 rays)  asym 5.083%  L1rho 5.4533e-2  L1p 5.5994e-3  dE -2.104e-14
+  t=0.50  GATED R_front 0.514391 vs 0.507225 (+0.0072 = +0.60 h, +1.413%, 64/64 rays, asym 4.221%)
+          reported R(rho=2) 0.547895 vs 0.480538 (+14.017%, 64/64 rays)  asym 3.379%  L1rho 9.5615e-2  L1p 4.2763e-3  dE -5.366e-14
+  t=0.75  GATED R_front 0.628427 vs 0.621221 (+0.0072 = +0.60 h, +1.160%, 64/64 rays, asym 2.821%)
+          reported R(rho=2) 0.669048 vs 0.588536 (+13.680%, 64/64 rays)  asym 2.301%  L1rho 1.2849e-1  L1p 3.7139e-3  dE -9.324e-14
+  t=1.00  GATED R_front 0.724374 vs 0.717324 (+0.0071 = +0.59 h, +0.983%, 64/64 rays, asym 2.023%)
+          reported R(rho=2) 0.770293 vs 0.679583 (+13.348%, 64/64 rays)  asym 1.766%  L1rho 1.5681e-1  L1p 3.3936e-3  dE -1.401e-13
+[sector dump] examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/ugen_n200.sectors
+=== rdep2_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64
+case rdep2_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/rdep2_n200.json
+  cells 40000 (fine 40000 / coarse 0), steps 1701, t_final 1.000000, wall 7.9s on Elizabeths-Mac-Mini-2 (aarch64)
+  min_rho 4.831473e-3  min_p 1.000000e-6  violation false
+  t=0.25  GATED R_front 0.366673 vs 0.358662 (+0.0080 = +0.67 h, +2.234%, 64/64 rays, asym 6.055%)
+          reported R(rho=2) 0.390578 vs 0.339791 (+14.947%, 64/64 rays)  asym 4.319%  L1rho 5.6575e-2  L1p 5.7188e-3  dE -1.729e-14
+  t=0.50  GATED R_front 0.514961 vs 0.507225 (+0.0077 = +0.64 h, +1.525%, 64/64 rays, asym 3.137%)
+          reported R(rho=2) 0.548626 vs 0.480538 (+14.169%, 64/64 rays)  asym 2.560%  L1rho 9.8744e-2  L1p 4.3078e-3  dE -5.402e-14
+  t=0.75  GATED R_front 0.628894 vs 0.621221 (+0.0077 = +0.64 h, +1.235%, 64/64 rays, asym 2.004%)
+          reported R(rho=2) 0.669681 vs 0.588536 (+13.788%, 64/64 rays)  asym 1.648%  L1rho 1.3158e-1  L1p 3.7528e-3  dE -9.984e-14
+  t=1.00  GATED R_front 0.724845 vs 0.717324 (+0.0075 = +0.63 h, +1.048%, 64/64 rays, asym 1.334%)
+          reported R(rho=2) 0.770810 vs 0.679583 (+13.424%, 64/64 rays)  asym 1.124%  L1rho 1.5974e-1  L1p 3.4333e-3  dE -1.401e-13
+[sector dump] examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/rdep2_n200.sectors
+=== done: hllc_n100 hllc_n200 ugen_n200 rdep2_n200 -> examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64
+[mac-run] exit=0 host=mini-2 wall=23s
+[mac-run] pulled examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64/

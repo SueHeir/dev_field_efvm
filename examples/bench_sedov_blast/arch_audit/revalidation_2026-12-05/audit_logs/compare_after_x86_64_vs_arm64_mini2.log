@@ -1,0 +1,59 @@
+leg A: examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_x86_64
+leg B: examples/bench_sedov_blast/arch_audit/revalidation_2026-12-05/after_arm64
+cases: hllc_n100, hllc_n200, rdep2_n200, ugen_n200
+
+========================================================================
+case hllc_n100: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### hllc_n100: committed record fields
+compared values: 2521
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### hllc_n100: raw (sector, shell) accumulators
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+========================================================================
+case hllc_n200: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### hllc_n200: committed record fields
+compared values: 2521
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### hllc_n200: raw (sector, shell) accumulators
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+========================================================================
+case rdep2_n200: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### rdep2_n200: committed record fields
+compared values: 2521
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### rdep2_n200: raw (sector, shell) accumulators
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+========================================================================
+case ugen_n200: x86_64 @ unknown  vs  aarch64 @ Elizabeths-Mac-Mini-2
+
+### ugen_n200: committed record fields
+compared values: 2521
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
+
+binning: identical set of populated (snapshot, sector, shell) bins
+
+### ugen_n200: raw (sector, shell) accumulators
+differing values: 0
+worst difference: 0.0 (bit-for-bit identical)
