@@ -17,7 +17,7 @@
 
 ---
 
-## Status of the Two Quantified Blockers for Felt–Flow Hypersonic Heating Coupling
+## Status of the Two Quantified Blockers for Coupled Hypersonic Wall Heating
 
 1. **Blocker 1 — RESOLVED (`cfd_ibm::IsothermalGhostCellIbmPlugin` cold-wall ghost-density defect, $T_{\text{stag}} / T_w > 2$):**
    Previously, `apply_ibm_ghost_bc` wrote `T_g = max(2*T_w - T_i, 0.1*T_w)` and `rho_g = rho_i * (T_i / T_g)` into `state.u[solid]`, clamping `T_g` to `29.44 K` and injecting `77x` ghost density into the inviscid Riemann fluxes (`AusmPlusUp` NaN at steps 100–200, `Rusanov` 56.5% clamped ghosts and collapsed shock). `apply_ibm_ghost_bc` now keeps the inviscid ghost reflection density- and temperature-symmetric (`rho_g = rho_i, T_g = T_i, p_g = p_i, u_g = 2*u_w - u_i`, guaranteeing zero inviscid wall mass flux), while `cfd_solver::viscous_neighbour_thermal` / `assemble_viscous_pr_thermal` enforce `T_face = T_w` (`t_visc = 2*T_w - T_asker`, `k_face = 0.5*(k(T_w) + k(T_asker))`) directly in the viscous conduction flux. Result: `0` clamped ghosts across all 7 Arm A runs, clean steady convergence on `r10/r20/r40` + `rusanov_r40`, and `bench_wall_heatflux` still passes 46/46 gates unchanged.
