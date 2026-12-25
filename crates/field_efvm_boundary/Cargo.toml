@@ -12,3 +12,6 @@ grass_app.workspace = true
 grass_scheduler.workspace = true
 field_efvm_state.workspace = true
 field_efvm_eos.workspace = true
+
+[dev-dependencies]
+cfd_test_harness.workspace = true

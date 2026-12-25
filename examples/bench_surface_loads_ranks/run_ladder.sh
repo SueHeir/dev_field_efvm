@@ -47,9 +47,9 @@ cargo build --release --example bench_surface_loads_ranks --features mpi_uniform
 record buildB $?
 
 for np in 1 2 4; do
-    mpirun -np "$np" "$BIN" --mode exact --ny "$NY" --out "$OUT/mpi"
+    mpirun --oversubscribe -np "$np" "$BIN" --mode exact --ny "$NY" --out "$OUT/mpi"
     record "mpi:np${np}:exact" $?
-    mpirun -np "$np" "$BIN" --mode cfd --ny "$NY" --steps "$SUBSTEPS" --out "$OUT/mpi"
+    mpirun --oversubscribe -np "$np" "$BIN" --mode cfd --ny "$NY" --steps "$SUBSTEPS" --out "$OUT/mpi"
     record "mpi:np${np}:cfd" $?
 done
 

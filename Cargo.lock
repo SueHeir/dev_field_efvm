@@ -196,6 +196,7 @@ dependencies = [
 name = "field_efvm_boundary"
 version = "0.1.0"
 dependencies = [
+ "cfd_test_harness",
  "field_core",
  "field_efvm_eos",
  "field_efvm_state",
@@ -256,6 +257,7 @@ dependencies = [
 name = "field_efvm_noneq"
 version = "0.1.0"
 dependencies = [
+ "cfd_test_harness",
  "field_core",
  "field_efvm_eos",
  "grass_app",

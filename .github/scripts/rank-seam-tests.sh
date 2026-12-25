@@ -24,7 +24,8 @@ print(paths[0])' "$2"
 run_ranks() {
   for np in 1 2 4; do
     echo "== $(basename "$1") on $np rank(s)"
-    timeout 900 mpirun --oversubscribe -np "$np" "$1" --test-threads=1 --nocapture
+    # Ranks that may share a processor must yield it while they wait for each other.
+    OMPI_MCA_mpi_yield_when_idle=$((np >= $(nproc))) timeout 900 mpirun --oversubscribe -np "$np" "$1" --test-threads=1 --nocapture
   done
 }
 

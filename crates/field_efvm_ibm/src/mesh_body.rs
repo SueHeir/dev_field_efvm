@@ -455,6 +455,7 @@ mod tests {
 
     #[test]
     fn mesh_body_rejects_open_and_inside_out_meshes() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let closed = icosphere_mesh([0.0; 3], 1.0, 1);
         assert!(MeshBody::from_mesh(&closed).is_ok());
 
@@ -473,6 +474,7 @@ mod tests {
 
     #[test]
     fn stl_round_trip_gives_identical_sdf() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mesh = icosphere_mesh([0.3, -0.2, 0.1], 0.7, 3);
         let direct = MeshBody::from_mesh(&mesh).unwrap();
         let bin = MeshBody::from_stl_bytes(&field_geom::to_binary_stl(&mesh, "ibm")).unwrap();
@@ -500,6 +502,7 @@ mod tests {
     /// analytic `AxisBox` SDF to round-off everywhere (inside, faces, edges, corners).
     #[test]
     fn box_mesh_sdf_matches_axis_box_to_roundoff() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let (lo, hi) = ([0.2, -0.4, 0.1], [1.3, 0.5, 0.75]);
         let analytic = AxisBox::new(lo, hi);
         let body = MeshBody::from_mesh(&box_mesh(lo, hi)).unwrap();
@@ -531,6 +534,7 @@ mod tests {
     /// within the mesh's own sagitta δ, and normals within the law-of-cosines bound.
     #[test]
     fn icosphere_sdf_parity_with_analytic_sphere() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let (o, r) = ([0.1, -0.2, 0.3], 0.8);
         let mesh = icosphere_mesh(o, r, 4);
         let delta = sphere_sagitta(&mesh, o, r);
@@ -576,6 +580,7 @@ mod tests {
     /// away from the caps. Inscribed polygon sagitta δ = R(1 − cos(π/n)).
     #[test]
     fn cylinder_mesh_sdf_parity_with_analytic_cylinder() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let (cx, cy, r, n) = (0.25, -0.1, 0.6, 256usize);
         let hh = 10.0;
         let body = MeshBody::from_mesh(&cylinder_mesh([cx, cy, 0.0], r, hh, n)).unwrap();
@@ -735,6 +740,7 @@ mod tests {
 
     #[test]
     fn cutcell_metrics_parity_sphere() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let (o, r) = ([0.03, -0.02, 0.01], 0.6);
         let mesh = icosphere_mesh(o, r, 4);
         let delta = sphere_sagitta(&mesh, o, r);
@@ -749,6 +755,7 @@ mod tests {
 
     #[test]
     fn cutcell_metrics_parity_cylinder() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let (cx, cy, r, n) = (0.05, -0.03, 0.55, 256usize);
         let body = MeshBody::from_mesh(&cylinder_mesh([cx, cy, 0.0], r, 10.0, n)).unwrap();
         let delta = r * (1.0 - (std::f64::consts::PI / n as f64).cos());

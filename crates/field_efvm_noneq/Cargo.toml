@@ -19,3 +19,6 @@ mpi_backend = [
     "field_core/mpi_backend",
     "grass_mpi/mpi_backend",
 ]
+
+[dev-dependencies]
+cfd_test_harness.workspace = true

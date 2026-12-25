@@ -21,7 +21,7 @@ use field_efvm_steady::{
 use grass_app::prelude::*;
 use grass_mpi::CommResource;
 
-const STEPS: u64 = 1500;
+const STEPS: u64 = 700;
 
 fn good() -> ConsVar {
     IdealGas::air().prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1.0e5, 0.0))

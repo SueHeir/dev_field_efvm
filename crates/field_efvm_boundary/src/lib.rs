@@ -863,6 +863,7 @@ mod tests {
 
     #[test]
     fn outflow_copies_interior() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let interior = eos.prim_to_cons(&PrimVar::new(1.2, 100.0, 0.0, 0.0, 101325.0, 288.0));
         let g = SupersonicOutflow.ghost(&interior, BoundarySide::XLo, &eos);
@@ -871,6 +872,7 @@ mod tests {
 
     #[test]
     fn slip_wall_reflects_only_normal_momentum() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let interior = eos.prim_to_cons(&PrimVar::new(1.2, 100.0, 50.0, 25.0, 101325.0, 288.0));
         let gx = SlipWall.ghost(&interior, BoundarySide::XHi, &eos);
@@ -885,6 +887,7 @@ mod tests {
 
     #[test]
     fn supersonic_inflow_is_prescribed() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let interior = eos.prim_to_cons(&PrimVar::new(0.1, 0.0, 0.0, 0.0, 1000.0, 200.0));
         let bc = SupersonicInflow { rho: 1.0, u: 500.0, v: 0.0, w: 0.0, p: 2e5 };
@@ -897,6 +900,7 @@ mod tests {
 
     #[test]
     fn registry_dispatches_per_side() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let reg = BoundaryRegistry::default()
             .with(BoundarySide::XLo, SlipWall)
             .with_axis(1, Symmetry);
@@ -908,6 +912,7 @@ mod tests {
 
     #[test]
     fn periodic_is_a_registry_marker() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let reg = BoundaryRegistry::default().with_axis(0, Periodic);
         assert!(reg.is_periodic(BoundarySide::XLo));
         assert!(reg.is_periodic(BoundarySide::XHi));
@@ -917,6 +922,7 @@ mod tests {
 
     #[test]
     fn periodic_xlo_without_xhi_is_rejected() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let reg = BoundaryRegistry::default().with(BoundarySide::XLo, Periodic);
         let err = reg.validate_periodic_pairs().unwrap_err();
         assert!(err.contains("XLo"));
@@ -925,6 +931,7 @@ mod tests {
 
     #[test]
     fn periodic_xhi_without_xlo_is_rejected() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let reg = BoundaryRegistry::default().with(BoundarySide::XHi, Periodic);
         let err = reg.validate_periodic_pairs().unwrap_err();
         assert!(err.contains("XLo"));
@@ -934,6 +941,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "invalid periodic boundary configuration")]
     fn structured_plugin_rejects_xlo_only_before_stepping() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mut app = App::new();
         app.add_plugins(StructuredBoundaryPlugin::<field_core::UniformMesh>::new(
             BoundaryRegistry::default().with(BoundarySide::XLo, Periodic),
@@ -942,6 +950,7 @@ mod tests {
 
     #[test]
     fn periodic_wrap_copies_opposite_owned_slab_through_registry() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{StructuredMesh, UniformMesh, UniformMeshConfig};
 
         let mesh = UniformMesh::from_config(&UniformMeshConfig {
@@ -1000,6 +1009,7 @@ mod tests {
     /// rank split, because the halo plan — not this crate — owns that ghost band.
     #[test]
     fn a_decomposed_mesh_whose_halo_wraps_the_periodic_axis_is_accepted() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
 
         let mesh = UniformMesh::try_from_config_decomposed_periodic(
@@ -1024,6 +1034,7 @@ mod tests {
     /// reach for `is_serial` alone.
     #[test]
     fn a_single_rank_mesh_built_with_the_wrap_is_accepted_though_its_plan_is_not_serial() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FvMesh, HaloPeriodicity, UniformMesh};
 
         let mesh = UniformMesh::from_config_periodic(
@@ -1046,6 +1057,7 @@ mod tests {
     /// periodic neighbour, so accepting it would evolve a different problem.
     #[test]
     fn a_periodic_axis_the_halo_plan_does_not_wrap_is_rejected_on_a_decomposed_mesh() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{HaloPeriodicity, UniformMesh};
 
         // Split on x and wrap x; ask for periodic *y*, which nothing wraps.
@@ -1067,6 +1079,7 @@ mod tests {
     /// a periodic BC. Still refused, and still before any wrap runs.
     #[test]
     fn periodic_wrap_still_rejects_an_unwrapped_decomposed_mesh() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FvMesh, UniformMesh};
 
         let mesh = UniformMesh::from_config_decomposed(&cfg_8x8x8(), [2, 1, 1], [0, 0, 0]);
@@ -1083,6 +1096,7 @@ mod tests {
     /// rank-local slab copy is exact there.
     #[test]
     fn an_undecomposed_unwrapped_mesh_is_still_accepted() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FvMesh, UniformMesh};
 
         let mesh = UniformMesh::from_config(&cfg_8x8x8());
@@ -1094,6 +1108,7 @@ mod tests {
     /// A mesh with no periodic BC at all is never refused, however decomposed.
     #[test]
     fn no_periodic_bc_means_no_constraint() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::UniformMesh;
         let mesh = UniformMesh::from_config_decomposed(&cfg_8x8x8(), [2, 2, 2], [1, 0, 1]);
         validate_periodic_mesh(&mesh, &BoundaryRegistry::default()).expect("no periodic side");
@@ -1101,6 +1116,7 @@ mod tests {
 
     #[test]
     fn isothermal_wall_stationary_reflects_temperature_and_velocity() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let t_int = 320.0;
         let p_int = 101325.0;
@@ -1120,6 +1136,7 @@ mod tests {
 
     #[test]
     fn isothermal_wall_moving_sets_wall_velocity_and_temperature() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let t_int = 310.0;
         let p_int = 101325.0;
@@ -1136,6 +1153,7 @@ mod tests {
 
     #[test]
     fn isothermal_wall_matches_noslip_when_t_equals_t_wall() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let t = 300.0;
         let p = 101325.0;
@@ -1152,6 +1170,7 @@ mod tests {
 
     #[test]
     fn isothermal_wall_clamps_ghost_temperature_positive_for_hot_interior() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let t_int = 1000.0; // > 2 * t_wall
         let p_int = 101325.0;
@@ -1167,6 +1186,7 @@ mod tests {
 
     #[test]
     fn radiative_eq_wall_enforces_exact_convection_radiation_balance() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let t_int = 1800.0;
         let p_int = 101325.0;
@@ -1204,6 +1224,7 @@ mod tests {
 
     #[test]
     fn radiative_eq_wall_zero_emissivity_matches_noslip_adiabatic() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let t_int = 1500.0;
         let p_int = 101325.0;
@@ -1227,6 +1248,7 @@ mod tests {
 
     #[test]
     fn radiative_eq_wall_boundary_system_wires_mesh_dn_and_transport() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
 
         let gas = IdealGas::air();
@@ -1288,6 +1310,7 @@ mod tests {
 
     #[test]
     fn radiative_eq_wall_boundary_system_supports_transport_model_and_thermally_perfect_eos() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_efvm_eos::ThermallyPerfectGas;
         use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
 
@@ -1350,6 +1373,7 @@ mod tests {
 
     #[test]
     fn functional_bc_receives_face_centroid_and_boundary_time() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
         use grass_app::App;
 

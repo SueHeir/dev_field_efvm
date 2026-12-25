@@ -1138,8 +1138,8 @@ fn sst_update_system_folds_negative_explicit_rhs_point_implicitly() {
 
 #[test]
 fn cylindrical_hoop_strain_rate_and_vorticity_exact() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     use field_efvm_state::ConsVar;
-    let _guard = cfd_test_harness::serialize_mpi();
     let gas = IdealGas::air();
     let rho = 1.2;
     let p = 101_325.0;
@@ -1364,6 +1364,7 @@ fn cylindrical_pope_vortex_stretching_activates_in_rz_round_jet() {
 
 #[test]
 fn axisym_sst_workspace_allocation_free_and_runs_on_axisymmetric_mesh() {
+    let _mpi = cfd_test_harness::serialize_mpi();
     use field_efvm_axisym::{
         AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMesh,
         AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
@@ -1373,7 +1374,6 @@ fn axisym_sst_workspace_allocation_free_and_runs_on_axisymmetric_mesh() {
     };
     use field_efvm_solver::{AxisymViscousPlugin, SolverConfig};
 
-    let _guard = cfd_test_harness::serialize_mpi();
     let gas = IdealGas::air();
     let rho = 1.2;
     let p = 101_325.0;

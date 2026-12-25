@@ -463,9 +463,9 @@ def main() -> int:
                     "--features", "mpi_backend",
                 ],
             )
-            run_cmd("restart_determinism (np=1)", ["mpirun", "-np", "1", "target/release/examples/restart_determinism"])
-            run_cmd("restart_determinism (np=2)", ["mpirun", "-np", "2", "target/release/examples/restart_determinism"])
-            run_cmd("p4est_multirank (np=2)", ["mpirun", "-np", "2", "target/release/examples/p4est_multirank"])
+            run_cmd("restart_determinism (np=1)", ["mpirun", "--oversubscribe", "-np", "1", "target/release/examples/restart_determinism"])
+            run_cmd("restart_determinism (np=2)", ["mpirun", "--oversubscribe", "-np", "2", "target/release/examples/restart_determinism"])
+            run_cmd("p4est_multirank (np=2)", ["mpirun", "--oversubscribe", "-np", "2", "target/release/examples/p4est_multirank"])
             run_cmd("bench_verification MPI/p4est sweep", [bench_python(), "examples/bench_verification/sweep.py"])
         else:
             reasons = []
@@ -494,14 +494,14 @@ def main() -> int:
                 run_cmd(
                     f"bench_surface_loads_ranks exact (np={np})",
                     [
-                        "mpirun", "-np", np, "target/release/examples/bench_surface_loads_ranks",
+                        "mpirun", "--oversubscribe", "-np", np, "target/release/examples/bench_surface_loads_ranks",
                         "--mode", "exact", "--ny", "64", "--out", "target/surface_loads_ranks_ci",
                     ],
                 )
                 run_cmd(
                     f"bench_surface_loads_ranks cfd (np={np})",
                     [
-                        "mpirun", "-np", np, "target/release/examples/bench_surface_loads_ranks",
+                        "mpirun", "--oversubscribe", "-np", np, "target/release/examples/bench_surface_loads_ranks",
                         "--mode", "cfd", "--ny", "64", "--steps", "300", "--out", "target/surface_loads_ranks_ci",
                     ],
                 )

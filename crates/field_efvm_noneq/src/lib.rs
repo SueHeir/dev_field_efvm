@@ -186,6 +186,7 @@ mod tests {
 
     #[test]
     fn nasa9_continuity_and_positive_cv_tr() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         for s in 0..NUM_SPECIES {
             // Check continuity across interval knots (1000 K and 6000 K)
             for &knot in &[1000.0, 6000.0] {
@@ -234,6 +235,7 @@ mod tests {
 
     #[test]
     fn frozen_gamma_exact_across_high_enthalpy_temperatures() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Pure diatomic dry air (79% N2, 21% O2) must retain exact gamma_f = 1.4
         // at all temperatures from 200 K through 30,000 K (no >8000 K drift).
         let x_air = [0.79, 0.21, 0.0, 0.0, 0.0];
@@ -268,6 +270,7 @@ mod tests {
 
     #[test]
     fn electronic_ve_thermodynamic_consistency_and_derivatives() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         for s in 0..NUM_SPECIES {
             for &tv in &[250.0, 500.0, 1000.0, 3000.0, 6000.0, 10_000.0, 15_000.0, 20_000.0] {
                 let e_el = species_e_el(s, tv);
@@ -319,6 +322,7 @@ mod tests {
 
     #[test]
     fn newton_temperature_inversion_roundtrip() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mixtures: [[f64; NUM_SPECIES]; 5] = [
             [0.75, 0.21, 0.02, 0.01, 0.01], // 5-species reacting air
             [1.0, 0.0, 0.0, 0.0, 0.0],      // pure N2
@@ -346,6 +350,7 @@ mod tests {
 
     #[test]
     fn fused_ve_and_trace_species_skipping_exact() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         for s in 0..NUM_SPECIES {
             for &tv in &[50.0, 250.0, 500.0, 1000.0, 3000.0, 6000.0, 12_000.0, 20_000.0, 40_000.0] {
                 let (e_f, cv_f) = species_e_ve_and_cv_ve(s, tv);
@@ -392,6 +397,7 @@ mod tests {
 
     #[test]
     fn millikan_white_and_park_high_t_sanity() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Check Millikan & White (1963) Eq. (5) slopes:
         // N2-N2 (mu=14.0067, theta=3395 K) -> 221.53; O2-O2 (mu=15.9994, theta=2273 K) -> 138.67
         let (a_n2, _) = millikan_white_ab(0, 0, true);
@@ -416,6 +422,7 @@ mod tests {
 
     #[test]
     fn stoichiometric_conservation_of_source_rates() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let rho_s = [0.60, 0.15, 0.08, 0.09, 0.08];
         let omega = species_production_rates(&rho_s, 8000.0, 4000.0, &KineticsConfig::default());
         let sum_mass: f64 = omega.iter().sum();
@@ -439,6 +446,7 @@ mod tests {
 
     #[test]
     fn equilibrium_constants_gibbs_vs_park2001_agreement() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         // Verify NASA9 Gibbs K_c and Park (2001) Table 6 K_e agree closely at 3000, 6000, 10000 K
         for &t in &[3000.0, 6000.0, 10000.0] {
             for r in 0..NUM_REACTIONS {
@@ -460,6 +468,7 @@ mod tests {
 
     #[test]
     fn independent_gibbs_minimization_satisfies_law_of_mass_action() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let st0 = BathState::from_p_mole_fractions_t_tv(101_325.0, [0.79, 0.21, 0.0, 0.0, 0.0], 6000.0, 6000.0);
         let eq = solve_adiabatic_equilibrium(&st0.rho_s, st0.rho_e, 6000.0);
         assert!(eq.elem_residual < 1e-13, "elem_residual={}", eq.elem_residual);
@@ -472,6 +481,7 @@ mod tests {
 
     #[test]
     fn isothermal_landau_teller_ros2_second_order() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let rel_cfg = RelaxationConfig::default();
         let (ev_exact, _, tau_v) = isothermal_landau_teller_exact(0, 5000.0, 101_325.0, 300.0, 2.0 * tau_v_n2(), &rel_cfg);
         let t_end = 2.0 * tau_v;
@@ -492,6 +502,7 @@ mod tests {
 
     #[test]
     fn reacting_air_0d_bath_converges_to_gibbs_equilibrium_and_soa_matches() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let cfg = NoneqAir5Config::default();
         let st0 = BathState::from_p_mole_fractions_t_tv(
             101_325.0,
@@ -538,6 +549,7 @@ mod tests {
 
     #[test]
     fn axisym_sphere_mesh_exact_gcl_and_flux_consistency() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let mcfg = SphereMeshConfig::new(0.007, 16, 16);
         let mesh = SphereAxisymMesh::new(mcfg, 0, 1);
 
@@ -593,6 +605,7 @@ mod tests {
 
     #[test]
     fn axisym_sphere_freestream_and_short_shock_positivity() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         let u_fs = NoneqConsVar::from_rho_u_t_mole_fractions(
             0.05714,
             3490.0,
