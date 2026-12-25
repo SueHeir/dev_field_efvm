@@ -17,7 +17,7 @@ use std::time::Instant;
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
 use field_efvm_eos::{Eos, EosResource, IdealGas, Prandtl, Viscosity};
 use field_efvm_ibm::{
-    compute_marker_heat_flux, compute_wall_heat_flux,
+    compute_marker_heat_flux, compute_wall_heat_flux, markers_sampled_by_rank,
     surface_sampler::{sample_cylinder_surface_at_angle, SurfaceSamplerContext},
     Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin, IbmGhostCells, IbmMarkers,
     IsothermalGhostCellIbmPlugin, TractionSample,
@@ -685,21 +685,21 @@ fn main() {
         compute_wall_heat_flux(
             &*mesh, &state, &mask, &gas, visc, pr, solid_thermal, [false; 3], &*comm.0,
         );
-    let (q_total_marker, area_marker) = compute_marker_heat_flux(
-        TractionSample {
-            mesh: &*mesh,
-            state: &state,
-            mask: &mask,
-            eos: &*eos_res.0,
-            sample_offset,
-            visc,
-            wraps: [false; 3],
-        },
-        &markers,
-        &gas,
-        pr,
-        T_WALL,
-    );
+    let sample = TractionSample {
+        mesh: &*mesh,
+        state: &state,
+        mask: &mask,
+        eos: &*eos_res.0,
+        sample_offset,
+        visc,
+        wraps: [false; 3],
+    };
+    let markers = markers_sampled_by_rank(&sample, &*comm.0, &markers)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (q_total_marker, area_marker) =
+        compute_marker_heat_flux(sample, &markers, &gas, pr, T_WALL);
+    // An adiabatic wall has no wall temperature for the marker flux to refer to.
+    let q_total_marker = if args.wall == "adiabatic" { 0.0 } else { q_total_marker };
 
     let standoff_over_r = measure_standoff_over_r(&mesh, &state, &mask);
     let (n_clamped, n_ghosts) = ghost_clamp_fraction(&state, &ghosts, &gas);

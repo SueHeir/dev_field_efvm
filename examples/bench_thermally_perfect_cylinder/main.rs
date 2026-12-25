@@ -28,7 +28,8 @@ use field_efvm_eos::{
     ThermallyPerfectGas, Viscosity,
 };
 use field_efvm_ibm::{
-    compute_marker_heat_flux, compute_wall_heat_flux, Cylinder, CylinderIbmPlugin, IbmGhostCells,
+    compute_marker_heat_flux, compute_wall_heat_flux, markers_sampled_by_rank, Cylinder,
+    CylinderIbmPlugin, IbmGhostCells,
     IbmMarkers, IsothermalGhostCellIbmPlugin, SolidWallThermal, TractionSample,
 };
 use field_efvm_solver::{
@@ -747,21 +748,19 @@ fn main() {
         [false; 3],
         &*comm.0,
     );
-    let (q_total_marker, area_marker) = compute_marker_heat_flux(
-        TractionSample {
-            mesh: &*mesh,
-            state: &state,
-            mask: &mask,
-            eos: eos_ref,
-            sample_offset,
-            visc,
-            wraps: [false; 3],
-        },
-        &markers,
-        eos_ref,
-        pr,
-        T_WALL,
-    );
+    let sample = TractionSample {
+        mesh: &*mesh,
+        state: &state,
+        mask: &mask,
+        eos: eos_ref,
+        sample_offset,
+        visc,
+        wraps: [false; 3],
+    };
+    let markers = markers_sampled_by_rank(&sample, &*comm.0, &markers)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (q_total_marker, area_marker) =
+        compute_marker_heat_flux(sample, &markers, eos_ref, pr, T_WALL);
 
     let stag = analyze_stagnation_line(
         &mesh,

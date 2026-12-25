@@ -20,7 +20,8 @@ use std::time::Instant;
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
 use field_efvm_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
 use field_efvm_ibm::{
-    compute_marker_heat_flux, compute_wall_heat_flux, Cylinder, CylinderIbmPlugin, IbmGhostCells,
+    compute_marker_heat_flux, compute_wall_heat_flux, markers_sampled_by_rank, Cylinder,
+    CylinderIbmPlugin, IbmGhostCells,
     IbmMarkers, IsothermalGhostCellIbmPlugin, TractionSample,
 };
 use field_efvm_solver::{
@@ -692,6 +693,8 @@ fn main() {
             visc,
             wraps: [false; 3],
         };
+        let markers = markers_sampled_by_rank(&sample_cfg, &*comm.0, &markers)
+            .unwrap_or_else(|e| panic!("{e}"));
         let (q_tot_m, area_tot_m) = compute_marker_heat_flux(sample_cfg, &markers, &gas, pr, spec.t_wall);
 
         (
