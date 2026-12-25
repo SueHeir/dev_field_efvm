@@ -40,8 +40,12 @@ use grass_mpi::CommResource;
 use grass_app::prelude::*;
 use grass_scheduler::{Local, Res, ResMut};
 
+mod force_sum;
+pub use force_sum::markers_sampled_by_rank;
+use force_sum::{at_domain_edge, sum_vec, Span};
+
 mod reach;
-use reach::refuse_unreachable_samples;
+use reach::{refuse_unreachable_samples, DomainCells};
 
 mod seam_fill;
 pub use seam_fill::SeamFill;
@@ -668,8 +672,8 @@ pub(crate) fn exchange_wall_temperature<M: StructuredMesh>(
     *field = wall.t;
 }
 
-/// `PreFlux`, before the mirror: fills the halo cells an image point may read that
-/// neither `Halo` nor `Boundary` sets.
+/// Before the mirror and before the forces: fills the halo cells a sample point may
+/// read that neither `Halo` nor `Boundary` sets.
 pub(crate) fn fill_seam_ghosts<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -709,6 +713,10 @@ fn zero_solid_rhs(reg: Res<FieldRegistry>) {
 /// faces (the staircase wall-force estimate). Ported from toy-cfd's
 /// `compute_wall_forces`. Pressure acts inward (`−p·n̂·A`); viscous wall shear
 /// (`μ·u_tang/(½ wall-distance)·A`) acts along the fluid motion.
+///
+/// A solid cell that touches no fluid inside the domain is not part of the surface.
+/// Covers only this rank's solid cells, and reads fluid states from its halo.
+/// Sum over ranks for the whole body, as [`WallForce`] does.
 pub fn compute_wall_forces<M: StructuredMesh>(
     mesh: &M,
     state: &CfdState,
@@ -720,6 +728,7 @@ pub fn compute_wall_forces<M: StructuredMesh>(
     let mut f_v = [0.0; 3];
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
+    let domain = DomainCells::new(mesh);
     for k in 0..nk {
         let kr = k + ng;
         for j in 0..nj {
@@ -742,6 +751,9 @@ pub fn compute_wall_forces<M: StructuredMesh>(
                     (mesh.idx_raw(ir, jr, kr + 1), 2, 1.0),
                     (mesh.idx_raw(ir, jr, kr - 1), 2, -1.0),
                 ];
+                if !domain.any_fluid(mask, nbrs.iter().map(|n| n.0)) {
+                    continue;
+                }
                 for (nbr, dim, sign) in nbrs {
                     if mask.solid[nbr] {
                         continue;
@@ -772,7 +784,8 @@ pub fn compute_wall_forces<M: StructuredMesh>(
 }
 
 /// Latest wall force on the immersed body (pressure + viscous), refreshed each
-/// `Output` phase by [`GhostCellIbmPlugin`].
+/// `Output` phase by [`GhostCellIbmPlugin`]. Summed over all ranks and the same on each
+/// of them: do not reduce it again.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WallForce {
     pub pressure: Vec3,
@@ -793,6 +806,7 @@ impl WallForce {
 fn wall_force_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     eos: Res<EosResource>,
     visc: Option<Res<Viscosity>>,
     mut force: ResMut<WallForce>,
@@ -801,8 +815,8 @@ fn wall_force_system<M: StructuredMesh>(
     let state = reg.expect::<CfdState>("CfdState not registered");
     let v_model = visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0));
     let (p, v) = compute_wall_forces(&*mesh, &state, &mask, &*eos.0, v_model);
-    force.pressure = p;
-    force.viscous = v;
+    force.pressure = sum_vec(&*comm.0, p);
+    force.viscous = sum_vec(&*comm.0, v);
 }
 
 // ─── Analytic surface markers (refinement-independent drag) ──────────────────
@@ -829,7 +843,8 @@ pub struct IbmMarkers {
 }
 
 /// Net wall force from the marker integration (the refinement-independent drag,
-/// vs the staircase [`WallForce`]). Refreshed each `Output` phase.
+/// vs the staircase [`WallForce`]). Refreshed each `Output` phase. Summed over all ranks
+/// and the same on each of them: do not reduce it again.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MarkerForce {
     pub pressure: Vec3,
@@ -874,6 +889,9 @@ pub struct TractionSample<'a, M: StructuredMesh> {
 /// width) out along its normal: pressure traction `−p·n̂·A`, viscous traction
 /// `μ·u_tangential/offset·A`. Marker areas are analytic, so the result is
 /// insensitive to the staircase mask.
+///
+/// Covers only the markers this rank can sample. On several ranks, pass the list from
+/// [`markers_sampled_by_rank`] and sum the result over ranks.
 pub fn compute_marker_loadings<M: StructuredMesh>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -937,6 +955,10 @@ impl BodyLoad {
 /// for `b` in `0..centers.len()`. Torque is taken about `centers[b]`. This is the
 /// FSI handoff for a multi-body run (drafting-kissing-tumbling): each immersed
 /// particle needs its *own* net fluid load and torque, not the domain sum.
+///
+/// Covers only the markers this rank can sample. On several ranks, pass the list from
+/// [`markers_sampled_by_rank`] and sum the loads with
+/// [`BodyLoad::all_reduce`].
 pub fn compute_marker_loadings_per_body<M: StructuredMesh>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -988,21 +1010,21 @@ pub fn compute_marker_loadings_per_body<M: StructuredMesh>(
     out
 }
 
-/// `Setup`: place markers uniformly around each cylinder (`n_theta × n_z`), with
-/// analytic per-marker area `2π r L_z / (n_theta n_z)`.
+/// `Setup`: place markers uniformly around each cylinder (`n_theta × n_z`) over the
+/// whole mesh, with analytic per-marker area `2π r L_z / (n_theta n_z)`.
 fn compute_cylinder_markers<M: StructuredMesh>(
     mesh: Res<M>,
+    comm: Res<CommResource>,
     cyls: Res<CylindersResource>,
+    mut span: Local<Option<Span>>,
     mut markers: ResMut<IbmMarkers>,
 ) {
     markers.markers.clear();
     if cyls.0.is_empty() {
         return;
     }
-    let [_, _, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let z_lo = mesh.cell_centroid(mesh.idx_raw(ng, ng, ng))[2] - 0.5 * mesh.spacing(2, 0);
-    let z_hi = mesh.cell_centroid(mesh.idx_raw(ng, ng, ng + nk - 1))[2] + 0.5 * mesh.spacing(2, nk - 1);
+    let Span { lo: z_lo, hi: z_hi, cells: nk } =
+        *span.get_or_insert_with(|| Span::of_z(&*mesh, &*comm.0));
     let lz = z_hi - z_lo;
     let (n_theta, n_z) = (64usize, nk.max(1));
     for (bid, cy) in cyls.0.iter().enumerate() {
@@ -1028,6 +1050,7 @@ fn compute_cylinder_markers<M: StructuredMesh>(
 fn marker_force_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     eos: Res<EosResource>,
     markers: Res<IbmMarkers>,
     visc: Option<Res<Viscosity>>,
@@ -1038,15 +1061,22 @@ fn marker_force_system<M: StructuredMesh>(
     // On a uniform-x grid every interior cell has spacing(0, 0); on a stretched
     // grid, pick the smallest local x-spacing at the body markers so the probe
     // stays near the wall instead of using the far-field boundary cell width.
+    // The rank that owns that cell decides, as its neighbours see only its ghost.
+    let comm = &*comm.0;
     let ng = mesh.n_ghost();
     let ni = mesh.dims()[0];
+    let [at_lo, at_hi] = at_domain_edge(comm, 0);
     let mut dx = f64::INFINITY;
     for m in &markers.markers {
         if let Some((lo, _)) = mesh.locate(m.position) {
+            if (lo[0] < ng && !at_lo) || (lo[0] >= ng + ni && !at_hi) {
+                continue;
+            }
             let i_int = lo[0].saturating_sub(ng).min(ni.saturating_sub(1));
             dx = dx.min(mesh.spacing(0, i_int));
         }
     }
+    dx = comm.all_reduce_min_f64(dx);
     if !dx.is_finite() {
         dx = mesh.spacing(0, 0);
     }
@@ -1058,9 +1088,10 @@ fn marker_force_system<M: StructuredMesh>(
         sample_offset: dx,
         visc: visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0)),
     };
-    let (p, v) = compute_marker_loadings(sample, &markers);
-    force.pressure = p;
-    force.viscous = v;
+    let owned = markers_sampled_by_rank(&*mesh, comm, &markers, dx);
+    let (p, v) = compute_marker_loadings(sample, &owned);
+    force.pressure = sum_vec(comm, p);
+    force.viscous = sum_vec(comm, v);
 }
 
 /// Staircase wall heat transfer integrated over solid↔fluid faces.
@@ -1080,6 +1111,8 @@ fn marker_force_system<M: StructuredMesh>(
 /// - [`SolidWallThermal::RadiativeEquilibrium`]: uses the solid ghost cell
 ///   temperature written by `apply_ibm_ghost_bc`, with
 ///   `k_face = 0.5 * (k(T_solid_ghost) + k(T_fluid))`.
+///
+/// Covers only this rank's solid cells, and reads fluid states from its halo.
 pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &CfdState,
@@ -1285,6 +1318,9 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
 /// Each marker samples the fluid at `position + sample_offset * normal` and
 /// accumulates `k * (T_sample - t_wall) / sample_offset * area` (positive into
 /// the solid). Returns `(total_heat_into_solid, total_marker_area)`.
+///
+/// Covers only the markers this rank can sample. On several ranks, pass the list from
+/// [`markers_sampled_by_rank`] and sum the result over ranks.
 pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -1300,6 +1336,9 @@ pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
 ///
 /// Returns `(total_heat_into_solid, total_marker_area)` where positive heat
 /// flows from fluid into solid.
+///
+/// Covers only the markers this rank can sample. On several ranks, pass the list from
+/// [`markers_sampled_by_rank`] and sum the result over ranks.
 pub fn compute_marker_heat_flux_with<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -1418,6 +1457,8 @@ impl<M: StructuredMesh> Plugin for GhostCellIbmPluginFor<M> {
         app.add_resource(WallForce::default());
         app.add_resource(MarkerForce::default());
         app.add_resource(self.velocity_bc);
+        // After `Update` the halo states are one stage old, and the forces read them.
+        app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::Output);
         app.add_update_system(marker_force_system::<M>, MeshScheduleSet::Output);
         // PreFlux (after Boundary) so the image point samples domain-edge ghosts
         // that the Boundary phase has already filled this substep — toy-cfd's

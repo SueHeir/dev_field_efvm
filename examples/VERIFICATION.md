@@ -1188,19 +1188,28 @@ does not give:
 - the mirror states themselves, and a field-valued wall temperature, before the flux;
 - for a moving body, the cells the neighbour has just rebuilt, before the mirror.
 
-The test runs 106 cases against an undecomposed run at every RK stage: cylinder,
+The test runs 108 cases against an undecomposed run at every RK stage: cylinder,
 sphere, plane, box, triangulated and moving bodies; first order, MUSCL and
 clipped primitive MUSCL; adiabatic, slip, isothermal, radiative and field-valued
 walls; the wall-flux correction; stretched, periodic and 3-D meshes; both halo
 topologies; both fresh-cell policies. Band: per-cell difference in the fluid
-`<= 1e-11`, scaled by the component's largest value.
+`<= 1e-11`, scaled by the component's largest value. The same band holds for
+`WallForce`, `MarkerForce` and the per-body marker load and torque, compared on every
+rank after every step and scaled by 1e5 Pa on a strip one body radius wide.
 
 | Largest difference from the undecomposed run | before | after |
 |---|---:|---:|
 | Fluid state, 2 ranks (58 of 93 cases failed before) | `1.2e-1` | `1.0e-14` |
 | Fluid state, 4 ranks | at least `8.9e-2` | `1.0e-14` |
 | Fluid state, moving body with `ConservativeRedistribute`, 4 ranks | `3.8e-1` | `1.0e-14` |
+| `WallForce` and `MarkerForce` on any rank, 2 and 4 ranks (100 of 106 cases failed before) | `1.3e1` | `7.4e-14` |
 | Gathered load on an immersed cylinder, 4 ranks, from the probe reading old halo cells | `9.8e-3` | `1.2e-14` |
+
+**Forces.** `WallForce` and `MarkerForce` hold the whole body's force on every rank, so
+they must not be reduced again. The functions that integrate a marker list cover one
+rank: pass them the list from `markers_sampled_by_rank` and sum over ranks, as
+`dkt_sedimentation` does. Solid cells that touch no fluid inside the domain do not count
+as surface.
 
 **What is refused.** If an image point lies inside the mesh but past the rank's halo,
 every rank panics with the same message, at setup or at the step where a moving body

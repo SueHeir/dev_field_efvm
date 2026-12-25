@@ -1,4 +1,7 @@
-//! Refuses a decomposition in which a wall cell samples past its rank's halo.
+//! Which fluid a wall cell touches, and which it can sample: refuses a decomposition in
+//! which a wall cell samples past its rank's halo.
+
+use std::cell::OnceCell;
 
 use field_core::{FieldRegistry, StructuredMesh, Vec3};
 use field_efvm_solver::{MusclSlopes, ReconScratch, SolverConfig};
@@ -7,6 +10,36 @@ use grass_mpi::{CommBackend, CommResource};
 use grass_scheduler::{Local, Res};
 
 use crate::{IbmGhostCells, MovingBodies};
+
+/// Tells the cells inside the domain, owned or halo, from the boundary ghosts.
+pub(crate) struct DomainCells<'a, M> {
+    mesh: &'a M,
+    halo: OnceCell<Vec<bool>>,
+}
+
+impl<'a, M: StructuredMesh> DomainCells<'a, M> {
+    pub fn new(mesh: &'a M) -> Self {
+        Self { mesh, halo: OnceCell::new() }
+    }
+
+    /// Whether any of the cells `near` is fluid and inside the domain.
+    pub fn any_fluid(&self, mask: &SolidMask, near: impl IntoIterator<Item = usize>) -> bool {
+        near.into_iter().any(|c| {
+            !mask.solid[c]
+                && (self.mesh.is_local_cell(c) || self.halo.get_or_init(|| self.mark())[c])
+        })
+    }
+
+    fn mark(&self) -> Vec<bool> {
+        let plan = self.mesh.halo_plan();
+        let mut halo = vec![false; self.mesh.n_cells_total()];
+        let received = plan.links.iter().flat_map(|l| &l.recv_cells);
+        for &c in received.chain(plan.local_copies.iter().flat_map(|l| &l.dst_cells)) {
+            halo[c] = true;
+        }
+        halo
+    }
+}
 
 /// The first and last cell centre on each axis, ghosts included.
 pub(crate) struct PaddedExtent {
@@ -73,17 +106,12 @@ pub(crate) fn refuse_unreachable_samples<M: StructuredMesh>(
     let every_mirror_is_used =
         slopes.is_some() || recon.is_some() || config.is_none_or(|c| c.fixed_dt.is_none());
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
-    let plan = mesh.halo_plan();
+    let domain = DomainCells::new(&*mesh);
     let origin = mesh.idx_raw(0, 0, 0);
     let strides = [mesh.idx_raw(1, 0, 0), mesh.idx_raw(0, 1, 0), mesh.idx_raw(0, 0, 1)]
         .map(|c| c - origin);
     let has_fluid_neighbour = |c: usize| {
-        strides.iter().flat_map(|s| [c - s, c + s]).any(|n| {
-            !mask.solid[n]
-                && (mesh.is_local_cell(n)
-                    || plan.links.iter().any(|l| l.recv_cells.contains(&n))
-                    || plan.local_copies.iter().any(|l| l.dst_cells.contains(&n)))
-        })
+        domain.any_fluid(&mask, strides.iter().flat_map(|s| [c - s, c + s]))
     };
 
     let mut first = None;

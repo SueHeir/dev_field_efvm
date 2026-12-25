@@ -1,5 +1,5 @@
-//! An immersed body that crosses a rank seam gives the serial answer, or every rank
-//! refuses the run because a wall cell samples past its rank's halo.
+//! An immersed body that crosses a rank seam gives the serial flow and the serial force
+//! on every rank, or every rank refuses the run because a wall cell samples past its rank's halo.
 //!
 //! Each case runs decomposed and undecomposed in the same process.
 //! `.github/scripts/rank-seam-tests.sh` runs this on 1, 2 and 4 ranks.
@@ -14,15 +14,16 @@ use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBounda
 use field_efvm_eos::{Eos, IdealGas, Viscosity};
 use field_efvm_ibm::field_geom::{box_mesh, cylinder_mesh};
 use field_efvm_ibm::{
+    compute_marker_loadings_per_body, markers_sampled_by_rank, IbmMarkers, TractionSample,
     AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, FreshCellPolicy, GhostCellIbmPluginFor,
-    MeshBody,
+    MarkerForce, MeshBody,
     MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin,
     PrescribedMotion, RigidBodyShape, SolidWallInviscidFluxPlugin, SolidWallThermal, SphereBody,
-    SphereIbmPlugin,
+    SphereIbmPlugin, WallForce,
 };
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, PositivityClip,
-    ReconstructVars, ReconstructionConfig, SlopeLimiter, SolverConfig, SolverPlugin,
+    ReconstructVars, ReconstructionConfig, RkStage, SlopeLimiter, SolverConfig, SolverPlugin, SolverState,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 use grass_app::prelude::*;
@@ -389,6 +390,10 @@ fn cases() -> Vec<Case> {
             cases.push(Case { body: Body::MovingConservative, scheme, centre, ..base });
         }
     }
+    // Split along z on 2 ranks.
+    let tall = Case { stretched: true, cells: [16, 16, 24], ..base };
+    cases.push(tall);
+    cases.push(Case { body: Body::MovingCylinder, refused_on: &[4], ..tall });
     cases.extend(refused_cases(base));
     cases
 }
@@ -416,29 +421,75 @@ fn refused_cases(base: Case) -> Vec<Case> {
     ]
 }
 
+/// The staircase and marker forces this rank reports, then the marker load and torque
+/// of each of two bodies.
+fn reported_forces(app: &App) -> Vec<[f64; 3]> {
+    let wall = app.get_resource_ref::<WallForce>().unwrap();
+    let marker = app.get_resource_ref::<MarkerForce>().unwrap();
+    let mut forces = vec![wall.pressure, wall.viscous, marker.pressure, marker.viscous];
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let comm = app.get_resource_ref::<CommResource>().unwrap();
+    let markers = app.get_resource_ref::<IbmMarkers>().unwrap();
+    let sample_offset = 1.0 / 32.0;
+    let sample = TractionSample {
+        mesh: &*mesh,
+        state: &reg.expect::<CfdState>("CfdState"),
+        mask: &reg.expect::<SolidMask>("SolidMask"),
+        eos: &IdealGas::air(),
+        sample_offset,
+        visc: Viscosity::Constant(0.05),
+    };
+    let owned = markers_sampled_by_rank(&*mesh, &*comm.0, &markers, sample_offset);
+    for load in compute_marker_loadings_per_body(sample, &owned, &[[0.5; 3]; 2]) {
+        let load = load.all_reduce(&*comm.0);
+        forces.extend([load.pressure, load.viscous, load.torque]);
+    }
+    forces
+}
+
+/// Largest difference of any rank's forces from the undecomposed ones, scaled by
+/// 1e5 Pa on a strip one body radius wide.
+fn force_difference(part: &App, whole: &App) -> f64 {
+    let depth = {
+        let mesh = whole.get_resource_ref::<UniformMesh>().unwrap();
+        mesh.dims()[2] as f64 * mesh.spacing(2, 0)
+    };
+    let (a, b) = (reported_forces(part), reported_forces(whole));
+    let worst = a.iter().flatten().zip(b.iter().flatten()).fold(0.0f64, |w, (a, b)| {
+        let d = (a - b).abs() / (1.0e5 * 0.16 * depth);
+        if d.is_nan() { f64::INFINITY } else { w.max(d) }
+    });
+    -part.get_resource_ref::<CommResource>().unwrap().all_reduce_min_f64(-worst)
+}
+
 /// Runs `f`; returns the message if it panics.
 fn panics<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(f))
         .map_err(|e| e.downcast_ref::<String>().cloned().unwrap_or_else(|| "panic".into()))
 }
 
-/// Runs `case` decomposed and undecomposed; returns the largest difference, or the
-/// message with which this rank refused.
-fn compare(case: Case) -> Result<f64, String> {
+/// Runs `case` decomposed and undecomposed; returns the largest differences of the
+/// fluid and of the forces, or the message with which this rank refused.
+fn compare(case: Case) -> Result<[f64; 2], String> {
     let mut part = panics(|| build(case, false))?;
     let mut whole = build(case, true);
     let pairs = cell_pairs(&part, &whole);
     // One rank has no seam: a single step only checks that the case runs.
     let ranks = part.get_resource_ref::<CommResource>().unwrap().size();
     let steps = if ranks == 1 { 1 } else { STEPS };
-    let mut worst = 0.0f64;
+    let mut worst = [0.0f64; 2];
     for substep in 0..steps * 3 {
         panics(|| {
             part.run();
         })
         .map_err(|message| format!("at substep {substep}, {message}"))?;
         whole.run();
-        worst = worst.max(difference(&part, &whole, &pairs));
+        worst[0] = worst[0].max(difference(&part, &whole, &pairs));
+        if whole.get_resource_ref::<SolverState>().unwrap().rk_stage != RkStage::First {
+            continue;
+        }
+        worst[1] = worst[1].max(force_difference(&part, &whole));
     }
     Ok(worst)
 }
@@ -454,7 +505,7 @@ fn a_body_on_a_rank_seam_matches_the_undecomposed_run() {
         let result = compare(case);
         let expect_refusal = case.refused_on.contains(&comm.size());
         let ok = match &result {
-            Ok(worst) => *worst <= BAND && !expect_refusal,
+            Ok(worst) => worst.iter().all(|&w| w <= BAND) && !expect_refusal,
             Err(message) => {
                 expect_refusal
                     && message.contains("past their rank's halo")
@@ -464,7 +515,7 @@ fn a_body_on_a_rank_seam_matches_the_undecomposed_run() {
         // `ok` must hold on every rank, so a rank that ran on alone fails the case.
         let agreed = comm.all_reduce_sum_f64(f64::from(u8::from(ok)));
         let outcome = match result {
-            Ok(worst) => format!("difference={worst:.1e}"),
+            Ok([fluid, force]) => format!("difference={fluid:.1e} force={force:.1e}"),
             Err(message) => format!("refused: {message}"),
         };
         let verdict = if agreed == f64::from(comm.size()) { "PASS" } else { "FAIL" };

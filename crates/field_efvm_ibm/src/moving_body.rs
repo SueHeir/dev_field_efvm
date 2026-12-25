@@ -53,6 +53,7 @@
 //!    cross-rank face.
 
 use crate::moving_nozzle::{MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo};
+use crate::force_sum::{at_domain_edge, markers_sampled_by_rank, sum_vec, Span};
 use crate::seam_fill::SeamFill;
 use crate::{
     exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
@@ -1382,12 +1383,12 @@ fn reconstruct_fresh_cell<M: StructuredMesh>(
 /// across a periodic boundary.
 fn peer_face_cells<M: StructuredMesh>(mesh: &M, comm: &dyn CommBackend) -> Vec<[usize; 3]> {
     let (ng, dims) = (mesh.n_ghost(), mesh.dims());
-    let (ranks, position) = (comm.processor_decomposition(), comm.processor_position());
     let mut cells = Vec::new();
     for a in 0..3 {
         let (b, c) = ((a + 1) % 3, (a + 2) % 3);
-        let below = (position[a] > 0).then_some(ng - 1);
-        let above = (position[a] + 1 < ranks[a]).then_some(ng + dims[a]);
+        let [first, last] = at_domain_edge(comm, a);
+        let below = (!first).then_some(ng - 1);
+        let above = (!last).then_some(ng + dims[a]);
         for outer in below.into_iter().chain(above) {
             for m in ng..ng + dims[b] {
                 for n in ng..ng + dims[c] {
@@ -1477,9 +1478,11 @@ fn init_moving_ghosts_budget_system<M: StructuredMesh>(
 /// and on `RkStage::First` in `PreFlux`).
 fn rebuild_moving_markers_system<M: StructuredMesh>(
     mesh: Res<M>,
+    comm: Res<CommResource>,
     sstate: Option<Res<SolverState>>,
     bodies: Res<MovingBodies>,
     mstate: Res<MovingMaskState>,
+    mut span: Local<Option<Span>>,
     mut markers: ResMut<IbmMarkers>,
 ) {
     if let Some(ss) = sstate.as_deref() {
@@ -1491,11 +1494,8 @@ fn rebuild_moving_markers_system<M: StructuredMesh>(
     if bodies.0.is_empty() {
         return;
     }
-    let ng = mesh.n_ghost();
-    let [_, _, nk] = mesh.dims();
-    let z_lo = mesh.cell_centroid(mesh.idx_raw(ng, ng, ng))[2] - 0.5 * mesh.spacing(2, 0);
-    let z_hi =
-        mesh.cell_centroid(mesh.idx_raw(ng, ng, ng + nk - 1))[2] + 0.5 * mesh.spacing(2, nk - 1);
+    let Span { lo: z_lo, hi: z_hi, cells: nk } =
+        *span.get_or_insert_with(|| Span::of_z(&*mesh, &*comm.0));
     let lz = z_hi - z_lo;
     let dz_slice = lz / nk as f64;
     for b in &bodies.0 {
@@ -2217,12 +2217,27 @@ fn zero_moving_solid_rhs(reg: Res<FieldRegistry>) {
     }
 }
 
+/// `Output`, on every completed step: refreshes the halo states the forces read.
+fn fill_seam_ghosts_after_step<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+    sstate: Res<SolverState>,
+    mut fill: Local<SeamFill>,
+) {
+    if sstate.rk_stage == RkStage::First {
+        let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+        fill.fill(&*mesh, &mut *state, &*comm.0);
+    }
+}
+
 /// `Output`: refresh `IbmBudget::current_fluid`, `WallForce`, and `MarkerForce`
 /// on every completed step.
 #[allow(clippy::too_many_arguments)]
 fn moving_ibm_output_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     eos: Res<EosResource>,
     visc: Option<Res<Viscosity>>,
     sstate: Res<SolverState>,
@@ -2241,10 +2256,13 @@ fn moving_ibm_output_system<M: StructuredMesh>(
     budget.current_fluid = fluid_inventory(&*mesh, &state, &mask);
 
     let (wp, wv) = crate::compute_wall_forces(&*mesh, &state, &mask, &*eos.0, visc_val);
-    wall_force.pressure = wp;
-    wall_force.viscous = wv;
+    let comm = &*comm.0;
+    wall_force.pressure = sum_vec(comm, wp);
+    wall_force.viscous = sum_vec(comm, wv);
 
-    let dx = mesh.spacing(0, 0);
+    // The first cell of the whole mesh.
+    let [at_lo, _] = at_domain_edge(comm, 0);
+    let dx = comm.all_reduce_min_f64(if at_lo { mesh.spacing(0, 0) } else { f64::INFINITY });
     let sample = TractionSample {
         mesh: &*mesh,
         state: &state,
@@ -2253,9 +2271,10 @@ fn moving_ibm_output_system<M: StructuredMesh>(
         sample_offset: dx,
         visc: visc_val,
     };
-    let (mp, mv) = crate::compute_marker_loadings(sample, &markers);
-    marker_force.pressure = mp;
-    marker_force.viscous = mv;
+    let owned = markers_sampled_by_rank(&*mesh, comm, &markers, dx);
+    let (mp, mv) = crate::compute_marker_loadings(sample, &owned);
+    marker_force.pressure = sum_vec(comm, mp);
+    marker_force.viscous = sum_vec(comm, mv);
 }
 
 // ─── Plugin ──────────────────────────────────────────────────────────────────
@@ -2432,6 +2451,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             MeshScheduleSet::PostFlux,
         );
         app.add_update_system(zero_moving_solid_rhs, MeshScheduleSet::PostFlux);
+        app.add_update_system(fill_seam_ghosts_after_step::<M>, MeshScheduleSet::Output);
         app.add_update_system(moving_ibm_output_system::<M>, MeshScheduleSet::Output);
     }
 

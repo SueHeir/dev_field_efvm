@@ -42,9 +42,10 @@
 
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, NoSlipWall, SlipWall};
 use field_efvm_eos::{Eos, EosResource, IdealGas, Viscosity};
+use field_efvm_ibm::grass_mpi::CommResource;
 use field_efvm_ibm::{
-    compute_marker_loadings_per_body, GhostCellIbmPlugin, IbmGhostCells, IbmGhostInfo, IbmMarker,
-    IbmMarkers, MaskConsts, TractionSample,
+    compute_marker_loadings_per_body, markers_sampled_by_rank, GhostCellIbmPlugin, IbmGhostCells,
+    IbmGhostInfo, IbmMarker, IbmMarkers, MaskConsts, SeamFill, TractionSample,
 };
 use field_efvm_output::bench::{host_name, RunGuard};
 use field_efvm_output::status;
@@ -59,7 +60,7 @@ use field_core::{
 };
 use grass_app::prelude::*;
 use grass_io::Config;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 use serde::Deserialize;
 
 const R_GAS: f64 = 287.058;
@@ -141,12 +142,15 @@ struct DktTrace {
 // ─── Moving-disc IBM geometry (example-local Setup systems) ───────────────────
 
 /// `Setup`: mark cells inside any disc solid (flip back the ones the moving discs
-/// uncovered), seeding flips with the stagnant/ambient state.
+/// uncovered), seeding flips with the stagnant/ambient state. Ends with the owners'
+/// flags in the halo cells, which decide the wall cells at a rank seam.
 fn refresh_disc_mask(
     mesh: Res<UniformMesh>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     discs: Res<Discs>,
     consts: Res<MaskConsts>,
+    mut fill: Local<SeamFill>,
 ) {
     let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
@@ -170,6 +174,7 @@ fn refresh_disc_mask(
             }
         }
     }
+    fill.fill(&*mesh, &mut *mask, &*comm.0);
 }
 
 /// `Setup`: rebuild the ghost-cell list, image points reflected across the nearest
@@ -333,14 +338,16 @@ fn contact_forces(discs: &[Disc], p: &FsiParams) -> ([f64; 2], [f64; 2]) {
 /// `Output` (gated to a completed RK step): the resolved-FSI hand-back. Integrate
 /// each disc under (fluid marker load + torque), reduced-gravity buoyant weight
 /// and soft-sphere contact, using the just-completed field. Advances by the full
-/// step `dt` and records the DKT trace.
+/// step `dt` and records the DKT trace. The loads cover all ranks, so every rank moves
+/// the discs alike.
 ///
-/// The nine parameters are the resources the GRASS scheduler injects by type, so
+/// The ten parameters are the resources the GRASS scheduler injects by type, so
 /// they cannot be grouped into one struct the way a plain helper's would be.
 #[allow(clippy::too_many_arguments)]
 fn fsi_step_system(
     mesh: Res<UniformMesh>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     eos: Res<EosResource>,
     visc: Res<Viscosity>,
     markers: Res<IbmMarkers>,
@@ -374,7 +381,11 @@ fn fsi_step_system(
         sample_offset: dx,
         visc: *visc,
     };
-    let loads = compute_marker_loadings_per_body(sample, &markers, &centers);
+    let owned = markers_sampled_by_rank(&*mesh, &*comm.0, &markers, dx);
+    let loads: Vec<_> = compute_marker_loadings_per_body(sample, &owned, &centers)
+        .iter()
+        .map(|load| load.all_reduce(&*comm.0))
+        .collect();
     let (fc0, fc1) = contact_forces(&discs.0, &params);
     let contact = [fc0, fc1];
 
@@ -647,7 +658,8 @@ fn main() {
                     mmax = mmax.max(sp / eos.sound_speed(u));
                 }
             }
-            mach_max = mach_max.max(mmax);
+            let comm = app.get_resource_ref::<CommResource>().unwrap();
+            mach_max = mach_max.max(-comm.all_reduce_min_f64(-mmax));
         }
         if run.print_every > 0 && (step % run.print_every == 0 || step + 1 == run.steps) {
             let dref = app.get_resource_ref::<Discs>().unwrap();
