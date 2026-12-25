@@ -7,10 +7,13 @@
 //! that work on any [`StructuredMesh`] (including `UniformMesh` and
 //! `field_efvm_axisym::AxisymmetricMesh`).
 
-use crate::{mark_solid, refresh_mask, Body, IbmGhostCells, IbmGhostInfo, MaskConsts};
+use crate::{
+    mark_solid, refresh_mask, Body, IbmGhostCells, IbmGhostInfo, MaskConsts, MaskMemory,
+};
 use field_efvm_state::{ConsVar, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, Vec3};
 use grass_app::prelude::*;
+use grass_mpi::CommResource;
 use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
 
@@ -262,11 +265,12 @@ fn mark_planes<M: StructuredMesh>(
 fn refresh_plane_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     planes: Res<PlanesResource>,
     consts: Res<MaskConsts>,
-    mut seeded: Local<bool>,
+    mut memory: Local<MaskMemory>,
 ) {
-    refresh_mask(&*mesh, &reg, &consts, &mut seeded, false, |x| inside_any(&planes.0, x));
+    refresh_mask(&*mesh, &reg, &comm, &consts, &mut memory, false, |x| inside_any(&planes.0, x));
 }
 
 fn compute_plane_ghosts<M: StructuredMesh>(
@@ -291,11 +295,12 @@ fn mark_boxes<M: StructuredMesh>(
 fn refresh_box_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     boxes: Res<BoxesResource>,
     consts: Res<MaskConsts>,
-    mut seeded: Local<bool>,
+    mut memory: Local<MaskMemory>,
 ) {
-    refresh_mask(&*mesh, &reg, &consts, &mut seeded, false, |x| inside_any(&boxes.0, x));
+    refresh_mask(&*mesh, &reg, &comm, &consts, &mut memory, false, |x| inside_any(&boxes.0, x));
 }
 
 fn compute_box_ghosts<M: StructuredMesh>(
@@ -311,6 +316,13 @@ fn compute_box_ghosts<M: StructuredMesh>(
 
 /// Installs one or more immersed [`Plane`] half-spaces and their mask/ghost
 /// refresh systems on any [`StructuredMesh`] `M`.
+///
+/// # Several ranks
+/// Solid cells in the layer next to a domain boundary are mirrored however deep they
+/// lie, and those mirrors enter the MUSCL slopes at the wall and the CFL step. One
+/// whose image point is past the halo keeps its old state, so near a rank seam the
+/// result depends on the rank count. On a mesh one cell thick this affects every
+/// solid cell. First order at a fixed step is not affected.
 pub struct PlaneIbmPlugin<M: StructuredMesh> {
     planes: Vec<Plane>,
     freestream: ConsVar,
@@ -357,6 +369,10 @@ impl<M: StructuredMesh> Plugin for PlaneIbmPlugin<M> {
 
 /// Installs one or more immersed [`AxisBox`] bodies and their mask/ghost
 /// refresh systems on any [`StructuredMesh`] `M`.
+///
+/// On several ranks, a box that reaches a domain boundary has the limitation
+/// described at [`PlaneIbmPlugin`]. The same box as a [`MeshIbmPlugin`](crate::MeshIbmPlugin)
+/// body does not.
 pub struct BoxIbmPlugin<M: StructuredMesh> {
     boxes: Vec<AxisBox>,
     freestream: ConsVar,

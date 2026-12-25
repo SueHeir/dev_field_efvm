@@ -120,8 +120,8 @@
 //!    `gather_surface_loads` + canonical sort + re-integration is 0-ulp
 //!    rank-invariant on exact fields (`examples/bench_surface_loads_ranks`);
 //!    `gather_surface_totals` agrees to round-off (`MPI_Allreduce`). Against a
-//!    solver field, one-sided tangential gradients at subdomain edges are not
-//!    bitwise rank-invariant (`examples/bench_viscous_periodic_shear`).
+//!    solver field the loads are only as rank-invariant as the solver (see the
+//!    `gather` module).
 //! 6. **No ejecta, no particle-size distribution, one-way only.** `field_efvm_erosion`
 //!    maps loads to mass flux / recession rate (DIGGEM loosely-coupled regime);
 //!    ejecta trajectories and wall deformation belong in the coupler.

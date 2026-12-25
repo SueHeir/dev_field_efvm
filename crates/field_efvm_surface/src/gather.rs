@@ -60,9 +60,10 @@
 //!   the library's business. It agrees with the serial total **to round-off**,
 //!   not bitwise, and the benchmark gates it that way rather than pretending
 //!   otherwise.
-//! * Against a *solver* field the per-station loads themselves are only
-//!   round-off rank-invariant, so neither path is guaranteed bitwise there and
-//!   the gate says so.
+//! * Against a *solver* field the per-station loads are only as rank-invariant as
+//!   the solver, so neither path is guaranteed bitwise there and the gate says so.
+//!   That is round-off, except for an immersed plane or box on a mesh one cell
+//!   thick (see [`field_efvm_ibm::PlaneIbmPlugin`]).
 
 use field_core::{StructuredMesh, Vec3};
 use grass_mpi::CommBackend;

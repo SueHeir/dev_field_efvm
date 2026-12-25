@@ -1165,11 +1165,46 @@ difference from the one-rank run `<= 1e-11`.
 | Forest MUSCL mass drift, 4 ranks | `3.6e-3` | `2.6e-15` |
 
 **Where this is weak.** 60 steps (40 on the forest), at most 4 ranks on one host,
-and smooth data without shocks or immersed bodies. The axisymmetric mesh and
+and smooth data without shocks. Immersed bodies are covered below. The axisymmetric mesh and
 viscous operator refuse to run on more than one rank. Periodicity imposed by
 `StructuredBoundaryPlugin` on a mesh without a halo wrap does not exchange
 gradients, so viscous energy still drifts there: build the mesh with
 `with_halo_periodicity` instead.
+
+## Immersed bodies across rank seams
+
+**Test:** `crates/field_efvm_ibm/tests/body_rank_seam.rs` and
+`tests/immersed_loads_rank_seam.rs`, run on 1, 2 and 4 ranks by
+`.github/scripts/rank-seam-tests.sh` (a CI step) ·
+**Evidence tier: self-consistency** · **Result: PASS**
+
+A wall cell mirrors the fluid at its image point, up to two cells away. Across a
+seam that needs four things a single state exchange before the mirror does not give:
+
+- the neighbour's solid flags before wall cells are chosen;
+- edge and corner ghosts, including those that also lie outside the domain;
+- the mirror states themselves, and a field-valued wall temperature, before the flux;
+- for a moving body, the cells the neighbour has just rebuilt, before the mirror.
+
+The test runs 93 cases against an undecomposed run at every RK stage: cylinder,
+sphere, plane, box, triangulated and moving bodies; first order, MUSCL and
+clipped primitive MUSCL; adiabatic, slip, isothermal, radiative and field-valued
+walls; the wall-flux correction; stretched, periodic and 3-D meshes; both halo
+topologies. Band: per-cell difference in the fluid `<= 1e-11`, scaled by the
+component's largest value.
+
+| Largest difference from the undecomposed run | before | after |
+|---|---:|---:|
+| Fluid state, 2 ranks (58 of 93 cases failed before) | `1.2e-1` | `1.0e-14` |
+| Fluid state, 4 ranks | at least `8.9e-2` | `1.0e-14` |
+| Gathered load on an immersed cylinder, 4 ranks, from the probe reading old halo cells | `9.8e-3` | `1.2e-14` |
+
+**Where this is weak.** On a mesh one cell thick, planes and boxes are run only at
+first order and a fixed step. There, solid cells of any depth are mirrored, and
+those deeper than the halo reaches differ between rank counts. They enter the MUSCL
+slopes at the wall and the CFL step, and the fluid near a seam then differs by up to
+`1.2e-1`. A box given as a `MeshIbmPlugin` body does not have this problem. 40 steps, at
+most 4 ranks on one host, no shocks, no p4est.
 
 ---
 

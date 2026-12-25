@@ -46,14 +46,16 @@
 //!      conserved variables on 1 or N MPI ranks.
 //!
 //! 4. **MPI rank invariance**:
-//!    After writing mirrored solid ghost states and moving-nozzle exit states in
-//!    `PreFlux`, the plugin runs `halo_exchange_forward_all` so neighbor ranks
+//!    Cells uncovered by the motion are reconstructed by their owner and copied to
+//!    the neighbours before any mirror samples them. After writing mirrored solid
+//!    ghost states and moving-nozzle exit states in `PreFlux`, the plugin runs `halo_exchange_forward_all` so neighbor ranks
 //!    see the exact current ghost/nozzle states before `Flux` evaluates any
 //!    cross-rank face.
 
 use crate::moving_nozzle::{MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo};
+use crate::seam_fill::SeamFill;
 use crate::{
-    sample_trilinear, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
+    exchange_wall_temperature, fill_seam_ghosts, sample_trilinear, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
     TractionSample, WallForce,
 };
 use field_efvm_eos::{
@@ -72,7 +74,7 @@ use field_core::{
 };
 use grass_app::prelude::*;
 use grass_mpi::{CommBackend, CommResource};
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -1570,6 +1572,17 @@ fn advance_moving_bodies_setup<M: StructuredMesh>(
     }
 }
 
+/// `Setup`: gives every halo cell its owner's solid flag, after the bodies have moved.
+fn fill_seam_mask<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+    mut fill: Local<SeamFill>,
+) {
+    let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
+    fill.fill(&*mesh, &mut *mask, &*comm.0);
+}
+
 /// `PreFlux` (phase 1): on `RkStage::First`, reconstruct freshly cleared cells
 /// from persistently-fluid neighbors, optionally apply conservative redistribution,
 /// and rebuild the ghost and nozzle cell lists.
@@ -2332,10 +2345,15 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             ScheduleSetupSet::PostSetup,
         );
         app.add_update_system(advance_moving_bodies_setup::<M>, MeshScheduleSet::Setup);
+        app.add_update_system(fill_seam_mask::<M>, MeshScheduleSet::Setup);
+        // Once for the fresh-cell reconstruction, and again so that the mirror samples
+        // the reconstructed cells of the neighbouring ranks.
+        app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(
             moving_ibm_fresh_and_rebuild_system::<M>,
             MeshScheduleSet::PreFlux,
         );
+        app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(
             rebuild_moving_markers_system::<M>,
             MeshScheduleSet::PreFlux,
@@ -2348,6 +2366,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             apply_moving_nozzles_and_halo_system::<M>,
             MeshScheduleSet::PreFlux,
         );
+        app.add_update_system(exchange_wall_temperature::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(
             apply_subcell_nozzle_flux_system::<M>,
             MeshScheduleSet::PostFlux,

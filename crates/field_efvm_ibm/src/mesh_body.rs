@@ -34,11 +34,12 @@
 //! within `δ` of the analytic surface.
 
 use crate::plane_box::{compute_body_ghosts, inside_any};
-use crate::{mark_solid, refresh_mask, Body, IbmGhostCells, MaskConsts};
+use crate::{mark_solid, refresh_mask, Body, IbmGhostCells, MaskConsts, MaskMemory};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, Vec3};
 use field_efvm_state::ConsVar;
 use field_geom::{MeshSdf, SignedDistanceField, StlError, TopologyReport, TriangleMesh};
 use grass_app::prelude::*;
+use grass_mpi::CommResource;
 use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
 use std::path::Path;
@@ -175,11 +176,12 @@ fn mark_meshes<M: StructuredMesh>(
 fn refresh_mesh_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     bodies: Res<MeshBodiesResource>,
     consts: Res<MaskConsts>,
-    mut seeded: Local<bool>,
+    mut memory: Local<MaskMemory>,
 ) {
-    refresh_mask(&*mesh, &reg, &consts, &mut seeded, true, |x| inside_any(&bodies.0, x));
+    refresh_mask(&*mesh, &reg, &comm, &consts, &mut memory, true, |x| inside_any(&bodies.0, x));
 }
 
 fn compute_mesh_ghosts<M: StructuredMesh>(

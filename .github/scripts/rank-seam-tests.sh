@@ -32,10 +32,12 @@ for name in rank_seam_conservation cfl_rejects_unusable_state; do
   binary=$(build_test field_efvm_solver "$name" mpi_backend)
   run_ranks "$binary"
 done
-for name in solid_mask_before_cfl; do
+for name in solid_mask_before_cfl body_rank_seam; do
   binary=$(build_test field_efvm_ibm "$name" mpi_backend)
   run_ranks "$binary"
 done
+binary=$(build_test dev_field_efvm immersed_loads_rank_seam mpi_uniform)
+run_ranks "$binary"
 
 if [ "${1:-}" = "--forest" ]; then
   forest=$(build_test test_cfd p4est_muscl_rank_seam mpi_backend)

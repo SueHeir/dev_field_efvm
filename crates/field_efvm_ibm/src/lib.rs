@@ -32,9 +32,16 @@ pub use field_efvm_eos::{
 use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 pub use field_efvm_state::SolidWallThermal;
 pub use grass_mpi;
-use field_core::{register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
+use field_core::{
+    halo_exchange_forward, register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh,
+    UniformMesh, Vec3,
+};
+use grass_mpi::CommResource;
 use grass_app::prelude::*;
 use grass_scheduler::{Local, Res, ResMut};
+
+mod seam_fill;
+pub use seam_fill::SeamFill;
 
 mod cutcell;
 pub use cutcell::{Body, CutCellMetrics, Sphere};
@@ -373,13 +380,24 @@ pub(crate) fn mark_solid<M: StructuredMesh>(
     for_each_mask_cell(mesh, halo, |c| mask.solid[c] = inside(mesh.cell_centroid(c)));
 }
 
+/// What a body's mask system keeps between calls.
+#[derive(Default)]
+pub(crate) struct MaskMemory {
+    seeded: bool,
+    fill: SeamFill,
+}
+
 /// `Setup`: updates the mask and gives each cell that flips the stagnant or ambient
 /// state. The first call gives every solid cell the stagnant state.
+///
+/// Ends with the owners' flags in the halo cells, because the ghost-cell systems
+/// that follow treat a solid cell with a fluid neighbour as a wall cell.
 pub(crate) fn refresh_mask<M: StructuredMesh>(
     mesh: &M,
     reg: &FieldRegistry,
+    comm: &CommResource,
     consts: &MaskConsts,
-    seeded: &mut bool,
+    memory: &mut MaskMemory,
     halo: bool,
     inside: impl Fn(Vec3) -> bool,
 ) {
@@ -388,7 +406,7 @@ pub(crate) fn refresh_mask<M: StructuredMesh>(
     for_each_mask_cell(mesh, halo, |c| {
         let solid = inside(mesh.cell_centroid(c));
         let was = mask.solid[c];
-        if solid && !(was && *seeded) {
+        if solid && !(was && memory.seeded) {
             state.u[c] = consts.stagnant;
             state.rhs[c] = ConsVar::ZERO;
         } else if !solid && was {
@@ -397,7 +415,8 @@ pub(crate) fn refresh_mask<M: StructuredMesh>(
         }
         mask.solid[c] = solid;
     });
-    *seeded = true;
+    memory.fill.fill(mesh, &mut *mask, &*comm.0);
+    memory.seeded = true;
 }
 
 fn mark_cylinders<M: StructuredMesh>(
@@ -417,11 +436,12 @@ fn mark_cylinders<M: StructuredMesh>(
 fn refresh_cylinder_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     cyls: Res<CylindersResource>,
     consts: Res<MaskConsts>,
-    mut seeded: Local<bool>,
+    mut memory: Local<MaskMemory>,
 ) {
-    refresh_mask(&*mesh, &reg, &consts, &mut seeded, true, |x| {
+    refresh_mask(&*mesh, &reg, &comm, &consts, &mut memory, true, |x| {
         cyls.0.iter().any(|cy| cy.signed_distance(x) < 0.0)
     });
 }
@@ -618,6 +638,50 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
         let mirrored = PrimVar::new(rho_g, ug, vg, wg, image.p, t_g);
         state.u[*idx] = eos.prim_to_cons(&mirrored);
     }
+}
+
+/// A [`SolidWallThermal::Field`] on its way through a halo exchange.
+#[derive(field_core::FieldData, Default)]
+struct WallTemperature {
+    #[forward]
+    t: Vec<f64>,
+}
+
+/// `PreFlux`: gives the halo cells their owners' [`SolidWallThermal::Field`]
+/// temperature, which the viscous flux reads on the fluid side of a seam face.
+pub(crate) fn exchange_wall_temperature<M: StructuredMesh>(
+    mesh: Res<M>,
+    comm: Res<CommResource>,
+    thermal: Option<ResMut<SolidWallThermal>>,
+) {
+    let Some(mut thermal) = thermal else { return };
+    let Some(field) = thermal.as_field_mut() else { return };
+    let mut wall = WallTemperature { t: std::mem::take(field) };
+    halo_exchange_forward(mesh.halo_plan(), &mut wall, &*comm.0);
+    *field = wall.t;
+}
+
+/// `PreFlux`, before the mirror: fills the halo cells an image point may read that
+/// neither `Halo` nor `Boundary` sets.
+pub(crate) fn fill_seam_ghosts<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+    mut fill: Local<SeamFill>,
+) {
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    fill.fill(&*mesh, &mut *state, &*comm.0);
+}
+
+/// `PreFlux`, after [`apply_ibm_ghost_bc`]: copies the mirror states to the halo cells
+/// of the neighbouring ranks, which `Halo` filled before the mirror was written.
+fn exchange_ibm_ghosts<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+) {
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    halo_exchange_forward(mesh.halo_plan(), &mut *state, &*comm.0);
 }
 
 /// `PostFlux`: solid cells never advance — zero their RHS each substep so they
@@ -1307,6 +1371,9 @@ pub fn compute_marker_heat_flux_profile<M: StructuredMesh, E: Eos + ?Sized>(
 ///
 /// Register this plugin **before** any MUSCL flux plugin so `apply_ibm_ghost_bc`
 /// runs before `compute_slopes_system` in `MeshScheduleSet::PreFlux`.
+///
+/// A body may cross a rank seam under either halo topology, given two ghost layers:
+/// a wall cell's image point is up to two cells away.
 pub struct GhostCellIbmPluginFor<M: StructuredMesh> {
     velocity_bc: SolidWallVelocity,
     _marker: std::marker::PhantomData<fn() -> M>,
@@ -1346,7 +1413,10 @@ impl<M: StructuredMesh> Plugin for GhostCellIbmPluginFor<M> {
         // PreFlux (after Boundary) so the image point samples domain-edge ghosts
         // that the Boundary phase has already filled this substep — toy-cfd's
         // halo → BC → IBM-mirror → flux order.
+        app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(apply_ibm_ghost_bc::<M>, MeshScheduleSet::PreFlux);
+        app.add_update_system(exchange_ibm_ghosts::<M>, MeshScheduleSet::PreFlux);
+        app.add_update_system(exchange_wall_temperature::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(zero_solid_rhs, MeshScheduleSet::PostFlux);
         app.add_update_system(wall_force_system::<M>, MeshScheduleSet::Output);
     }

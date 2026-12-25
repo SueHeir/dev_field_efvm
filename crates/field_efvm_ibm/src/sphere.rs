@@ -20,10 +20,12 @@
 
 use crate::{
     mark_solid, refresh_mask, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MaskConsts,
+    MaskMemory,
 };
 use field_efvm_state::{ConsVar, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
+use grass_mpi::CommResource;
 use grass_scheduler::{Local, Res, ResMut};
 
 /// One immersed rigid sphere with the kinematic state the moving IBM needs:
@@ -91,11 +93,12 @@ fn mark_spheres<M: StructuredMesh>(
 fn refresh_sphere_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     bodies: Res<SphereBodies>,
     consts: Res<MaskConsts>,
-    mut seeded: Local<bool>,
+    mut memory: Local<MaskMemory>,
 ) {
-    refresh_mask(&*mesh, &reg, &consts, &mut seeded, false, |x| {
+    refresh_mask(&*mesh, &reg, &comm, &consts, &mut memory, false, |x| {
         bodies.0.iter().any(|b| b.signed_distance(x) < 0.0)
     });
 }

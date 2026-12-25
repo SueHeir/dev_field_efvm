@@ -13,24 +13,36 @@
 //! [`probe_surface`](crate::probe_surface) API, which has no app to ask.
 
 use field_efvm_eos::{EosResource, Viscosity};
+use field_efvm_ibm::SeamFill;
 use field_efvm_state::{CfdState, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh};
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_mpi::CommResource;
+use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
 
 use crate::{probe_surface, MeshSampler, ProbeConfig, SurfaceLoads, WallStations};
 
 /// `Output`: measure the wall and publish [`SurfaceLoads`].
+///
+/// Refreshes the halo cells first: after `Update` they are one stage old, and a
+/// station near a rank seam samples them.
+#[allow(clippy::too_many_arguments)]
 pub fn surface_load_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     eos: Res<EosResource>,
     visc: Res<Viscosity>,
     stations: Res<WallStations>,
     cfg: Res<ProbeConfig>,
+    mut fill: Local<SeamFill>,
     mut out: ResMut<SurfaceLoads>,
 ) {
+    {
+        let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+        fill.fill(&*mesh, &mut *state, &*comm.0);
+    }
     let state = reg.expect::<CfdState>("CfdState not registered");
     let mask = reg.get::<SolidMask>();
     let sampler = MeshSampler {
