@@ -1,0 +1,40 @@
+{
+  "note": "Gate B4 on warm_ausm_r80 with the code of 2026-12-25 and the settings of sweep.py. The other gates were not measured again; json/summary.json holds the sweep of 2026-12-07, before fccd87d9.",
+  "gate": "B4_staircase_ripple",
+  "pass": false,
+  "measured": {
+    "marker_ripple_rms": 0.0215896398,
+    "staircase_face_ripple_rms": 0.213577761
+  },
+  "band": {
+    "marker_ripple_rms": 0.05,
+    "staircase_face_ripple_rms": 0.15
+  },
+  "run": {
+    "stop_reason": "wall_cap",
+    "steps": 6600,
+    "flowthroughs": 0.3885,
+    "wall_secs": 1859.751,
+    "arch": "x86_64-linux"
+  },
+  "run_near_recorded_flow_time": {
+    "stop_reason": "max_steps",
+    "steps": 2300,
+    "flowthroughs": 0.1469,
+    "wall_secs": 811.334,
+    "arch": "x86_64-linux",
+    "marker_ripple_rms": 0.0229551962,
+    "staircase_face_ripple_rms": 0.202627573
+  },
+  "recorded_before_fccd87d9": {
+    "pass": true,
+    "measured": {
+      "marker_ripple_rms": 0.015662949,
+      "staircase_face_ripple_rms": 0.142253075
+    }
+  },
+  "gate_count_with_this_b4": {
+    "n_gates_pass": 3,
+    "arm_b_pass": 1
+  }
+}
