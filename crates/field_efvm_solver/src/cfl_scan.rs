@@ -35,7 +35,9 @@ pub enum OnUnusableState {
 /// Lets a driver that reports blow-up as a result learn of an unusable fluid state
 /// from [`unusable_state`] instead of a panic (see [`OnUnusableState::Record`]).
 ///
-/// The driver must report a run that recorded one as diverged, even if it recovers.
+/// The driver must report a run that recorded one as diverged, even if it recovers. A
+/// checkpoint must save [`SolverState::on_unusable`] too: a run resumed without it forgets
+/// the record and stops at the next unusable state.
 ///
 /// # Panics
 /// If `app` has no [`SolverState`] yet; [`IntegratorPlugin`](crate::IntegratorPlugin)

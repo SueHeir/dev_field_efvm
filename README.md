@@ -58,7 +58,7 @@ The crate split mirrors the physics responsibilities:
 | `field_efvm_riemann` | inviscid numerical fluxes |
 | `field_efvm_boundary` | boundary-condition traits and registry |
 | `field_efvm_solver` | flux assembly, CFL, RK integration, MUSCL, viscous terms, the opt-in per-step positivity tripwire, exact-time landing (`TimeTarget`), and the mesh-generic [`diagnostics`](crates/field_efvm_solver/src/diagnostics.rs) reductions (relative drift, conserved totals, the density non-vacuity probe) |
-| `field_efvm_ibm` | ghost-cell immersed boundary and marker loads |
+| `field_efvm_ibm` | ghost-cell immersed boundary, [wall and marker forces](#forces-on-immersed-bodies) |
 | `field_efvm_output` | CFD-specific VTK fields, the steady-state density-residual probe, requested-time snapshots, the long-run benchmark case recorder (`bench`), and the `.cfdmovie` snapshot recorder behind the [movie gallery](#movie-gallery) |
 | `field_efvm_diag` | benchmark diagnostics: shock/contact/front locators with their measured sub-cell noise floor, and the convergence-ladder reduction (exact conservative restriction, L1/fractional error, fitted order, and the per-rung screen that tells round-off saturation from a real convergence stall) ([README](crates/field_efvm_diag/README.md)) |
 | `field_efvm_steady` | steady-state acceleration: per-cell (local) CFL time stepping, a residual-history monitor, a steadiness stop criterion — all opt-in, all off by default |
@@ -70,6 +70,18 @@ The crate split mirrors the physics responsibilities:
 | `field_efvm_verify` | dependency-free runtime verification result sink (`Results` CSV gate) and crash-safe benchmark harness (`case_runner`: `WallCap`, `Stop`, `verdict`, atomic JSON, provenance) ([README](crates/field_efvm_verify/README.md)) |
 | `cfd_test_harness` | dev-dependency-only process-wide `MPI_THREAD_SINGLE` mutex (`serialize_mpi`) serialising libtest threads in multi-test MPI binaries (never a runtime `[dependencies]` entry) |
 | `test_cfd` | top-level convenience facade (`CfdDefaultPlugins`, `prelude`) and p4est AMR integration tests (`crates/test_cfd/tests/`) |
+
+### Forces On Immersed Bodies
+
+`WallForce` and `MarkerForce` are **totals over all ranks**, the same on every rank. Do
+not reduce them again: code that sums them, as it had to before 2026-12-25, now gets the
+force times the number of ranks. The functions that integrate over cells or over a marker
+list still cover one rank.
+
+Both are the force from the fluid alone. The side of a body that a wall of the domain
+covers gets no pressure, so for a body on a wall this is not the net or buoyancy force.
+A body that crosses a periodic boundary needs a copy one period away; the two count once.
+[`examples/VERIFICATION.md`](examples/VERIFICATION.md) has the checks.
 
 ## Validated Cases
 
