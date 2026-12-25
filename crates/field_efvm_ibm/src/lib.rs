@@ -829,9 +829,7 @@ pub struct IbmMarkers {
 /// and the same on each of them: do not reduce it again.
 ///
 /// Like [`WallForce`], the force of the fluid on the surface inside the domain; a body and
-/// its periodic images count once. Each marker samples the fluid one cell width along x
-/// out, or less where that is more than one cell along another axis. Not a number, with a
-/// message, if the integral is not defined (see [`MarkerError`]).
+/// its periodic images count once. Not a number, with a message, on a [`MarkerError`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MarkerForce {
     pub pressure: Vec3,
@@ -1055,8 +1053,7 @@ fn compute_cylinder_markers<M: StructuredMesh>(
     }
 }
 
-/// Sets `force` from `markers`, each sampled at most one cell away along each axis, or to
-/// not-a-number if it is not defined, which rank 0 reports the first time. Collective.
+/// Sets `force` from `markers`, or to not-a-number, which rank 0 reports once. Collective.
 pub(crate) fn update_marker_force<M: StructuredMesh>(
     sample: TractionSample<'_, M>,
     comm: &dyn CommBackend,
@@ -1165,8 +1162,7 @@ fn wall_face_heat<E: Eos + ?Sized>(
 /// Returns `(total_heat_into_solid, total_staircase_area)`, summed over all ranks and the
 /// same on each of them: do not reduce them again. Collective.
 ///
-/// The faces are those of [`compute_wall_forces`]: a face on a wall of the domain does not
-/// count, whether or not the body is flush with it. `wraps` holds the [`wrapped_axes`].
+/// Counts the faces of [`compute_wall_forces`], none on a wall of the domain; same `wraps`.
 ///
 /// Positive heat (W) flows *from* the fluid *into* the solid, matching
 /// `field_efvm_solver::assemble_viscous_pr_thermal`:
@@ -1206,8 +1202,7 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
 /// gives the local wall heat flux (W/m²) at each surface solid cell — matching the
 /// solver's conservative conductive face flux for spatially varying `T_w(x)`.
 ///
-/// Covers only this rank's solid cells: the entries of all ranks together sum to
-/// [`compute_wall_heat_flux`], which is a total already.
+/// Covers this rank only; all ranks together sum to [`compute_wall_heat_flux`].
 #[allow(clippy::too_many_arguments)]
 pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
@@ -1239,9 +1234,7 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
 /// accumulates `k * (T_sample - t_wall) / sample_offset * area` (positive into
 /// the solid). Returns `(total_heat_into_solid, total_marker_area)`.
 ///
-/// Covers only the markers this rank can sample and leaves the others out of both sums.
-/// Pass the list from [`markers_sampled_by_rank`], which fails if a sample lies past the
-/// ghost cells, and on several ranks sum the result over them.
+/// Covers this rank: pass the list from [`markers_sampled_by_rank`] and sum over ranks.
 pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -1258,9 +1251,7 @@ pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
 /// Returns `(total_heat_into_solid, total_marker_area)` where positive heat
 /// flows from fluid into solid.
 ///
-/// Covers only the markers this rank can sample and leaves the others out of both sums.
-/// Pass the list from [`markers_sampled_by_rank`], which fails if a sample lies past the
-/// ghost cells, and on several ranks sum the result over them.
+/// Covers this rank: pass the list from [`markers_sampled_by_rank`] and sum over ranks.
 pub fn compute_marker_heat_flux_with<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,

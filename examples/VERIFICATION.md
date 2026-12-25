@@ -1227,7 +1227,8 @@ boundaries wrapped by the halo or by `StructuredBoundaryPlugin`.
 | `WallForce` against the exact force on the cell faces | 764 of 1604 | `1e-9` of the force on one body face |
 | `MarkerForce` against the surface integral, or the same body away from the boundary | 319 of 585 | `1.5e-2`, the marker spacing; `1e-9` |
 | `MarkerForce` on cells longer along x, and on graded meshes | 51 of 475 | the same |
-| Wall heat and area against the exact values on the cell faces | 3752 of 6164 | `1e-9`, relative |
+| Wall heat and area against the exact values on the cell faces | 3708 of 6032 | `1e-9`, relative |
+| Heat and area of the staircase faces of a cylinder | 429 of 528 | the same |
 
 **Wall heat.** `compute_wall_heat_flux` counts the faces that `WallForce` counts and
 returns the total heat and area on every rank, so they must not be reduced again.
@@ -1238,16 +1239,14 @@ the heat also run on cells three times longer along x than along y and z, and on
 graded in x and y. The heat uses the fluid temperature at the cell centre beside each face,
 as the solver does, and the area is that of the staircase, `4/pi` times a cylinder's own.
 
-Before, every ghost beyond a wall or a symmetry plane counted as fluid. On a mesh one cell
-thick that gave a free box 4.0 times its heat, a free sphere 3.7 times, a box in an edge
-of the domain 4.7 times and a plane 21 times. In 3-D, a box in a corner had twice its area.
-Free cylinders and triangulated bodies were right.
+[`cylinder_diagnostics.rs`](../crates/field_efvm_ibm/tests/cylinder_diagnostics.rs) checks
+that the faces from `collect_cylinder_staircase_faces` carry this heat when the shipped
+plugins fill the ghost cells. Not covered: on a graded axis that `StructuredBoundaryPlugin`
+wraps, with end cells of different width, the seam faces use the width of the ghost cell.
 
 **Marker samples.** `MarkerForce` reads the fluid one cell width along x out from each
-marker. Where that is more than one cell along y or z it now goes less far, because near a
-boundary the point fell past the ghosts and the marker was dropped without a message: with
-cells three times longer along x, a body on a wall lost up to half of the force on one face.
-A marker that still finds no fluid cell makes `MarkerForce` not a number. The heat probes
+marker, or less where that is more than one cell along y or z, so the point stays within the
+ghosts. A marker that finds no fluid cell makes `MarkerForce` not a number. The heat probes
 (`compute_marker_heat_flux`, `sample_surface_point` and the profiles built on them) use the
 offset the caller gives. `markers_sampled_by_rank` returns an error if that offset reaches
 past the ghosts, so integrate the list it returns; without it the integral leaves those

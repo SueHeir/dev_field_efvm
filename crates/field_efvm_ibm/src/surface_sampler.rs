@@ -779,8 +779,7 @@ pub struct StaircaseFaceSample {
 /// `center_xy` within `|theta_deg| <= max_theta_deg` and evaluate the
 /// conservative conductive heat flux through each, for the walls `solid_thermal`.
 ///
-/// Covers only this rank's solid cells, and like [`crate::compute_wall_heat_flux`] no
-/// face on a wall of the domain. `wraps` holds the [`crate::wrapped_axes`].
+/// Covers this rank and the faces of [`crate::compute_wall_heat_flux`], with the same `wraps`.
 #[allow(clippy::too_many_arguments)]
 pub fn collect_cylinder_staircase_faces<M: StructuredMesh>(
     mesh: &M,

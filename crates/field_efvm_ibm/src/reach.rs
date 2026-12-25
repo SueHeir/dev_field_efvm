@@ -101,12 +101,10 @@ impl<'a, M: StructuredMesh> DomainCells<'a, M> {
     }
 }
 
-/// A face of the wall: an owned solid cell on one side, a fluid cell inside the domain on
-/// the other.
+/// A face between an owned solid cell and a fluid cell inside the domain.
 pub(crate) struct WallFace {
     pub solid: usize,
-    /// The fluid cell. Across a periodic boundary that the halo does not wrap, the owned
-    /// cell itself.
+    /// The fluid cell: the owned one across a periodic boundary the halo does not wrap.
     pub fluid: usize,
     pub axis: usize,
     /// `1.0` if the fluid is on the high side, `-1.0` if on the low side.
@@ -129,9 +127,7 @@ impl WallFace {
     }
 }
 
-/// Calls `visit` for every [`WallFace`] of this rank's solid cells, each face on one rank.
-///
-/// A face on a wall of the domain is not one of them. `wraps` holds the [`wrapped_axes`].
+/// Calls `visit` for every [`WallFace`] of this rank; `wraps` holds the [`wrapped_axes`].
 pub(crate) fn for_each_wall_face<M: StructuredMesh>(
     mesh: &M,
     mask: &SolidMask,

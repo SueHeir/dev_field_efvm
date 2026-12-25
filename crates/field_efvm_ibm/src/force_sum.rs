@@ -10,10 +10,9 @@ use crate::{BodyLoad, IbmMarker, IbmMarkers, TractionSample};
 /// Why an integral over the markers of a body is not defined.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MarkerError {
-    /// The body crosses a periodic boundary and has no image one period away, so the fluid
-    /// does not see the part beyond the boundary, where the marker at `position` is.
+    /// The body has no image where the marker at `position` lies past a periodic boundary.
     MissingImage { body_id: u32, position: Vec3 },
-    /// The fluid sample of the marker at `position` lies past the ghost cells of every rank.
+    /// The marker at `position` samples the fluid past the ghost cells of every rank.
     SamplePastGhosts { body_id: u32, position: Vec3 },
 }
 
@@ -54,8 +53,7 @@ pub fn markers_sampled_by_rank<M: StructuredMesh>(
     markers_sampled_at(sample, comm, markers, |_| Some(sample.sample_offset))
 }
 
-/// [`markers_sampled_by_rank`] with the sample `offset(marker)` out, or on no point of this
-/// rank if that is `None`. Collective.
+/// [`markers_sampled_by_rank`] with a sample offset per marker, `None` off this rank. Collective.
 pub(crate) fn markers_sampled_at<M: StructuredMesh>(
     sample: &TractionSample<'_, M>,
     comm: &dyn CommBackend,
@@ -89,8 +87,7 @@ pub(crate) fn markers_sampled_at<M: StructuredMesh>(
     Ok(IbmMarkers { markers: owned.collect() })
 }
 
-/// The sample offset of `marker`: `offset`, or less if that would be more than one cell away
-/// along an axis. `None` if the marker is outside this rank's cells and ghosts.
+/// `offset` cut to at most one cell along each axis, or `None` if `marker` is off this rank.
 pub(crate) fn within_a_cell<M: StructuredMesh>(
     mesh: &M,
     marker: &IbmMarker,
