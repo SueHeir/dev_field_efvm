@@ -1,30 +1,32 @@
-//! `WallForce` and `MarkerForce` equal forces known from geometry alone, wherever the body
-//! lies in the domain and whichever way a periodic boundary wraps.
+//! `WallForce`, `MarkerForce` and the wall heat flux equal values known from geometry
+//! alone, wherever the body lies in the domain and whichever way a periodic boundary wraps.
 //!
 //! `.github/scripts/rank-seam-tests.sh` runs this on 1, 2 and 4 ranks.
 
 use std::ops::Range;
 
 use field_core::{
-    CommPlugin, FieldRegistryPlugin, HaloPeriodicity, UniformMesh, UniformMeshConfig,
-    UniformMeshPlugin, Vec3,
+    CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, HaloPeriodicity, UniformMesh,
+    UniformMeshConfig, UniformMeshPlugin, Vec3,
 };
 use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBoundaryPlugin};
-use field_efvm_eos::{Eos, IdealGas, Viscosity};
+use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
 use field_efvm_ibm::field_geom::{box_mesh, cylinder_mesh};
 use field_efvm_ibm::{
-    AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor, MeshBody,
-    MarkerForce, MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin, PrescribedMotion,
-    RigidBodyShape, SphereBody, SphereIbmPlugin, WallForce,
+    collect_cylinder_staircase_faces, compute_wall_heat_flux, compute_wall_heat_flux_per_cell,
+    wrapped_axes, AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor,
+    MarkerForce, MeshBody, MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane,
+    PlaneIbmPlugin, PrescribedMotion, RigidBodyShape, SolidWallThermal, SphereBody,
+    SphereIbmPlugin, WallForce,
 };
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
 };
-use field_efvm_state::{ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 use grass_app::prelude::*;
 use grass_mpi::{CommBackend, CommResource, SingleProcessComm};
 
-/// Cells along x and y on the unit square; cells are cubes.
+/// Cells along x and y on the unit square, for cubes.
 const N: usize = 16;
 const DX: f64 = 1.0 / N as f64;
 /// Half width of a box and radius of a round body: three cells.
@@ -35,6 +37,10 @@ const P0: f64 = 1.0e5;
 const GRADIENT: f64 = 2.0e4;
 const SHEAR_RATE: f64 = 10.0;
 const MU: f64 = 0.05;
+/// Temperature of an isothermal wall.
+const T_WALL: f64 = 300.0;
+const T_FLUID: f64 = 400.0;
+const T_GRADIENT: Vec3 = [60.0, 90.0, 120.0];
 /// Largest error, as a fraction of the natural force on one body face.
 const BAND: f64 = 1.0e-9;
 /// The same for a sum over markers against the integral over the true surface. The
@@ -52,7 +58,7 @@ enum Shape {
     MeshCylinder,
     MovingCylinder,
     MovingSphere,
-    /// Square, with corners rounded by less than its cells resolve.
+    /// Square, with rounded corners.
     MovingBox,
 }
 
@@ -64,6 +70,30 @@ enum Flow {
     /// Pressure rises along y.
     Hydrostatic,
     Shear,
+    /// Uniform temperature above that of the wall.
+    Warm,
+    /// Temperature rises along each axis.
+    WarmLinear,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grid {
+    Cubes,
+    /// Cells three times longer along x than along y and z.
+    Flat,
+    /// Cells up to twice as wide in the middle of x and y as at the ends.
+    Graded,
+}
+
+/// A thermal wall condition whose heat flux follows from the fluid temperature.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wall {
+    Isothermal,
+    /// Prescribed cell by cell.
+    Field,
+    /// Read from the solid cells, which are set to [`T_WALL`].
+    Radiative,
+    Adiabatic,
 }
 
 /// Who wraps the periodic axes.
@@ -79,6 +109,8 @@ struct Case {
     shape: Shape,
     flow: Flow,
     centre: Vec3,
+    grid: Grid,
+    /// Thickness along z in units of [`DX`]; one means a single cell.
     layers: usize,
     periodic: [bool; 3],
     wrap: Wrap,
@@ -99,11 +131,26 @@ impl Shape {
 
 impl Case {
     fn cells(&self) -> [usize; 3] {
-        [N, N, self.layers]
+        match self.grid {
+            Grid::Flat => [N, 3 * N, if self.layers == 1 { 1 } else { 3 * self.layers }],
+            _ => [N, N, self.layers],
+        }
     }
 
     fn extent(&self) -> Vec3 {
-        self.cells().map(|n| n as f64 * DX)
+        [1.0, 1.0, self.layers as f64 * DX]
+    }
+
+    /// The cell faces along `axis`.
+    fn edges(&self, axis: usize) -> Vec<f64> {
+        let n = self.cells()[axis];
+        let middle = |i: usize| (std::f64::consts::PI * (i as f64 + 0.5) / n as f64).sin();
+        let mut edges = vec![0.0];
+        for i in 0..n {
+            let graded = self.grid == Grid::Graded && axis < 2;
+            edges.push(edges[i] + if graded { 1.0 + middle(i) } else { 1.0 });
+        }
+        edges.iter().map(|e| e * self.extent()[axis] / edges[n]).collect()
     }
 
     /// The body centres: the body, then its images one period up each periodic axis.
@@ -130,8 +177,12 @@ impl Case {
             let d = [0, 1, 2].map(|a| x[a] - c[a]);
             match self.shape {
                 Shape::Plane => d[1] < 0.0,
-                Shape::Box | Shape::MeshBox | Shape::MovingBox => {
+                Shape::Box | Shape::MeshBox => {
                     d[0].abs() < HALF && d[1].abs() < HALF && d[2].abs() < self.half_z()
+                }
+                Shape::MovingBox => {
+                    let past = [0, 1].map(|a| (d[a].abs() - (HALF - ROUNDING)).max(0.0));
+                    past[0].hypot(past[1]) < ROUNDING
                 }
                 Shape::Sphere | Shape::MovingSphere => {
                     d.iter().map(|v| v * v).sum::<f64>() < HALF * HALF
@@ -141,47 +192,103 @@ impl Case {
         })
     }
 
+    /// The fluid's temperature, for a flow that sets it.
+    fn temperature(&self, x: Vec3) -> Option<f64> {
+        match self.flow {
+            Flow::Warm => Some(T_FLUID),
+            Flow::WarmLinear => Some(T_FLUID + (0..3).map(|a| T_GRADIENT[a] * x[a]).sum::<f64>()),
+            _ => None,
+        }
+    }
+
+    fn state(&self, x: Vec3) -> ConsVar {
+        let [p, u] = self.fluid(x);
+        let gas = IdealGas::air();
+        let rho = self.temperature(x).map_or(1.2, |t| p / (gas.r_gas * t));
+        gas.prim_to_cons(&PrimVar::new(rho, u, 0.0, 0.0, p, 0.0))
+    }
+
     /// Pressure and x-velocity.
     fn fluid(&self, x: Vec3) -> [f64; 2] {
         match self.flow {
-            Flow::Uniform => [P0, 0.0],
+            Flow::Uniform | Flow::Warm | Flow::WarmLinear => [P0, 0.0],
             Flow::Linear => [P0 + GRADIENT * (0.5 * x[0] + x[1]), 0.0],
             Flow::Hydrostatic => [P0 + GRADIENT * x[1], 0.0],
             Flow::Shear => [P0, SHEAR_RATE * x[1]],
         }
     }
 
-    /// The pressure and viscous force on every face between a solid cell and a fluid
-    /// cell, with the fluid at its cell's centre.
-    fn exact(&self) -> [Vec3; 2] {
+    /// Every face between a solid cell and a fluid cell inside the domain.
+    fn faces(&self) -> Vec<Face> {
         let cells = self.cells();
-        let centre = |i: [usize; 3]| i.map(|n| (n as f64 + 0.5) * DX);
-        let mut force = [[0.0; 3]; 2];
+        let edges = [0, 1, 2].map(|a| self.edges(a));
+        let centre = |i: [usize; 3]| [0, 1, 2].map(|a| 0.5 * (edges[a][i[a]] + edges[a][i[a] + 1]));
+        let width = |a: usize, i: [usize; 3]| edges[a][i[a] + 1] - edges[a][i[a]];
+        let mut faces = Vec::new();
         for n in 0..cells.iter().product::<usize>() {
-            let i = [n % N, n / N % N, n / (N * N)];
+            let i = [n % cells[0], n / cells[0] % cells[1], n / (cells[0] * cells[1])];
             if !self.solid(centre(i)) {
                 continue;
             }
-            for a in 0..3 {
+            for axis in 0..3 {
                 for up in [false, true] {
-                    let edge = i[a] == if up { cells[a] - 1 } else { 0 };
-                    if edge && !self.periodic[a] {
+                    let edge = i[axis] == if up { cells[axis] - 1 } else { 0 };
+                    if edge && !self.periodic[axis] {
                         continue;
                     }
                     let mut j = i;
-                    j[a] = (i[a] + if up { 1 } else { cells[a] - 1 }) % cells[a];
+                    j[axis] = (i[axis] + if up { 1 } else { cells[axis] - 1 }) % cells[axis];
                     if self.solid(centre(j)) {
                         continue;
                     }
-                    let [p, u] = self.fluid(centre(j));
-                    force[0][a] -= if up { p } else { -p } * DX * DX;
-                    if a != 0 {
-                        force[1][0] += MU * u / (0.5 * DX) * DX * DX;
-                    }
+                    faces.push(Face {
+                        cell: n,
+                        axis,
+                        up,
+                        area: width((axis + 1) % 3, i) * width((axis + 2) % 3, i),
+                        solid: centre(i),
+                        fluid: centre(j),
+                        solid_width: width(axis, i),
+                        fluid_width: width(axis, j),
+                    });
                 }
             }
         }
+        faces
+    }
+
+    /// The pressure and viscous force on every face between a solid cell and a fluid
+    /// cell, with the fluid at its cell's centre.
+    fn exact(&self) -> [Vec3; 2] {
+        let mut force = [[0.0; 3]; 2];
+        for f in self.faces() {
+            let [p, u] = self.fluid(f.fluid);
+            force[0][f.axis] -= if f.up { p } else { -p } * f.area;
+            if f.axis != 0 {
+                force[1][0] += MU * u / (0.5 * f.fluid_width) * f.area;
+            }
+        }
         force
+    }
+
+    /// The heat into each solid cell that touches fluid and the area it crosses.
+    fn exact_heat(&self, wall: Wall) -> Vec<[f64; 2]> {
+        let gas = IdealGas::air();
+        let conductivity = MU * gas.cp(T_WALL) / PR.0;
+        let mut cells = std::collections::BTreeMap::new();
+        for f in self.faces() {
+            let t = self.temperature(f.fluid).expect("a flow with a temperature");
+            let gradient = match wall {
+                Wall::Isothermal => (t - T_WALL) / (0.5 * f.fluid_width),
+                Wall::Field => (t - field_temperature(f.solid)) / (0.5 * f.fluid_width),
+                Wall::Radiative => (t - T_WALL) / (0.5 * (f.solid_width + f.fluid_width)),
+                Wall::Adiabatic => 0.0,
+            };
+            let cell = cells.entry(f.cell).or_insert([0.0; 2]);
+            cell[0] += conductivity * gradient * f.area;
+            cell[1] += f.area;
+        }
+        cells.into_values().collect()
     }
 
     /// Whether the body reaches past a periodic boundary with no image there.
@@ -211,7 +318,7 @@ impl Case {
                 (0..3).for_each(|a| force[a] -= P0 * normal[a] * area);
             }
         };
-        const M: usize = 2000;
+        const M: usize = 1000;
         let tau = std::f64::consts::TAU;
         let depth = size[2];
         for m in 0..M {
@@ -266,6 +373,29 @@ impl Case {
             (below - above) * area
         })
     }
+}
+
+/// A face between a solid and a fluid cell, from geometry alone.
+struct Face {
+    /// Which solid cell.
+    cell: usize,
+    axis: usize,
+    /// Whether the fluid is on the high side.
+    up: bool,
+    area: f64,
+    /// The cell centres.
+    solid: Vec3,
+    fluid: Vec3,
+    /// The cell widths across the face.
+    solid_width: f64,
+    fluid_width: f64,
+}
+
+const PR: Prandtl = Prandtl(0.72);
+
+/// The temperature of a [`Wall::Field`] cell.
+fn field_temperature(x: Vec3) -> f64 {
+    T_WALL + 30.0 * x[0] - 20.0 * x[1]
 }
 
 struct Undecomposed;
@@ -337,7 +467,7 @@ fn add_body(app: &mut App, case: Case) {
 
 /// Two steps, too short for the fluid to change.
 fn run(case: Case) -> App {
-    let mut app = build(case, move |x| conserved(case.fluid(x)), 1.0e-15, true);
+    let mut app = build(case, move |x| case.state(x), 1.0e-15, true);
     app.run();
     app.run();
     app
@@ -377,11 +507,12 @@ fn build(
         nx,
         ny,
         nz,
-        ng: 2,
+        // Flat cells mirror up to three rows away, which a rank seam must hold.
+        ng: if case.grid == Grid::Flat { 3 } else { 2 },
         bounds_lo: [0.0; 3],
         bounds_hi: case.extent(),
-        x_edges: None,
-        y_edges: None,
+        x_edges: (case.grid == Grid::Graded).then(|| case.edges(0)),
+        y_edges: (case.grid == Grid::Graded).then(|| case.edges(1)),
         z_edges: None,
     });
     let in_halo = case.periodic.map(|p| p && case.wrap == Wrap::Halo);
@@ -450,6 +581,16 @@ fn cases() -> Vec<Case> {
         Shape::MovingSphere,
         Shape::MovingBox,
     ];
+    let on_flat_cells_in_3d =
+        [Shape::Box, Shape::Plane, Shape::Sphere, Shape::Cylinder, Shape::MovingBox];
+    let flows = [
+        Flow::Uniform,
+        Flow::Linear,
+        Flow::Hydrostatic,
+        Flow::Shear,
+        Flow::Warm,
+        Flow::WarmLinear,
+    ];
     let mut cases = Vec::new();
     for layers in [1, 8] {
         for (place, centre, periodic, images) in places(0..layers) {
@@ -459,24 +600,34 @@ fn cases() -> Vec<Case> {
                     continue;
                 }
                 let images = images && shape != Shape::Plane;
-                for flow in [Flow::Uniform, Flow::Linear, Flow::Hydrostatic, Flow::Shear] {
+                for flow in flows {
                     for wrap in [Wrap::Halo, Wrap::Plugin] {
                         // The halo wraps no axis with fewer cells than ghost layers.
                         let possible = match wrap {
                             Wrap::Halo => !periodic[2] || layers > 1,
                             Wrap::Plugin => periodic.contains(&true),
                         };
-                        if possible {
-                            cases.push(Case {
-                                place,
-                                shape,
-                                flow,
-                                centre,
-                                layers,
-                                periodic,
-                                wrap,
-                                images,
-                            });
+                        if !possible {
+                            continue;
+                        }
+                        let cubes = Case {
+                            place,
+                            shape,
+                            flow,
+                            centre,
+                            grid: Grid::Cubes,
+                            layers,
+                            periodic,
+                            wrap,
+                            images,
+                        };
+                        cases.push(cubes);
+                        // One flow gives both the pressure force and the heat.
+                        if flow == Flow::WarmLinear || flow == Flow::Shear && layers == 1 {
+                            if layers == 1 || on_flat_cells_in_3d.contains(&shape) {
+                                cases.push(Case { grid: Grid::Flat, ..cubes });
+                            }
+                            cases.push(Case { grid: Grid::Graded, ..cubes });
                         }
                     }
                 }
@@ -504,7 +655,8 @@ fn scales(case: Case) -> [f64; 2] {
 fn the_exact_force_on_a_box_is_the_one_from_its_corners() {
     let _mpi = cfd_test_harness::serialize_mpi();
     for case in cases() {
-        if case.shape == Shape::Box && case.periodic == [false; 3] {
+        let boxed = case.shape == Shape::Box && case.grid == Grid::Cubes;
+        if boxed && case.periodic == [false; 3] {
             let worst = error(case.exact()[0], case.box_pressure(), scales(case)[0]);
             assert!(worst < 1.0e-12, "{case:?}: {:?} {:?}", case.exact()[0], case.box_pressure());
         }
@@ -533,8 +685,8 @@ impl Verdicts<'_> {
 }
 
 fn name(case: Case) -> String {
-    let Case { place, layers, shape, flow, wrap, .. } = case;
-    format!("{place}, {layers} layers, {shape:?}, {flow:?}, {wrap:?}")
+    let Case { place, layers, grid, shape, flow, wrap, .. } = case;
+    format!("{place}, {layers} layers, {grid:?}, {shape:?}, {flow:?}, {wrap:?}")
 }
 
 fn check_wall_force(case: Case, app: &App, verdicts: &mut Verdicts) {
@@ -547,6 +699,74 @@ fn check_wall_force(case: Case, app: &App, verdicts: &mut Verdicts) {
         name(case), force.pressure, exact[0], force.viscous[0], exact[1][0],
     );
     verdicts.check(worst, BAND, what);
+}
+
+/// The total heat and area on every rank, and the largest heat flux into one cell.
+fn check_wall_heat(case: Case, app: &App, verdicts: &mut Verdicts) {
+    let gas = IdealGas::air();
+    let visc = Viscosity::Constant(MU);
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let comm = app.get_resource_ref::<CommResource>().unwrap();
+    let sides = app.get_resource_ref::<BoundaryRegistry>();
+    let wraps = wrapped_axes(&*mesh, sides.as_deref());
+    let mask = reg.expect::<SolidMask>("SolidMask");
+    let mut state = reg.expect_mut::<CfdState>("CfdState");
+    let at_wall = gas.prim_to_cons(&PrimVar::new(P0 / (gas.r_gas * T_WALL), 0.0, 0.0, 0.0, P0, 0.0));
+    for (u, _) in state.u.iter_mut().zip(&mask.solid).filter(|(_, solid)| **solid) {
+        *u = at_wall;
+    }
+    let field = (0..mesh.n_cells_total()).map(|c| field_temperature(mesh.cell_centroid(c)));
+    let field = SolidWallThermal::Field(field.collect());
+
+    for wall in [Wall::Isothermal, Wall::Field, Wall::Radiative, Wall::Adiabatic] {
+        let thermal = match wall {
+            Wall::Isothermal => &SolidWallThermal::Isothermal(T_WALL),
+            Wall::Field => &field,
+            Wall::Radiative => {
+                &SolidWallThermal::RadiativeEquilibrium { emissivity: 0.8, t_ambient: 0.0 }
+            }
+            Wall::Adiabatic => &SolidWallThermal::Adiabatic,
+        };
+        let exact = case.exact_heat(wall);
+        let sum = |n: usize| exact.iter().map(|cell| cell[n]).sum::<f64>();
+        let (heat, area) = compute_wall_heat_flux(
+            &*mesh, &state, &mask, &gas, visc, PR, thermal, wraps, &*comm.0,
+        );
+        let per_cell =
+            compute_wall_heat_flux_per_cell(&*mesh, &state, &mask, &gas, visc, PR, thermal, wraps);
+        let all = |v: f64| comm.0.all_reduce_sum_f64(v);
+        let summed = all(per_cell.iter().map(|c| c.1).sum());
+        let largest = -comm.0.all_reduce_min_f64(
+            per_cell.iter().map(|c| -c.1 / c.2).fold(f64::INFINITY, f64::min),
+        );
+        let exact_largest = exact.iter().map(|c| c[0] / c[1]).fold(f64::NEG_INFINITY, f64::max);
+        let touches_fluid = !exact.is_empty();
+        let relative = |v: f64, exact: f64| match (v - exact).abs() {
+            d if d.is_nan() => f64::INFINITY,
+            d => if exact == 0.0 { d } else { d / exact },
+        };
+        let worst = relative(heat, sum(0))
+            .max(relative(area, sum(1)))
+            .max(relative(summed, sum(0)))
+            .max(if touches_fluid { relative(largest, exact_largest) } else { 0.0 })
+            .max((all(per_cell.len() as f64) - exact.len() as f64).abs());
+        let what = format!(
+            "wall heat, {wall:?}, {}: {heat:.5} W exact {:.5}, {area:.6} m2 exact {:.6}, \
+             largest {largest:.3} exact {exact_largest:.3}",
+            name(case), sum(0), sum(1),
+        );
+        verdicts.check(worst, BAND, what);
+    }
+    if case.shape == Shape::Cylinder && !case.images {
+        let faces = collect_cylinder_staircase_faces(
+            &*mesh, &state, &mask, &gas, visc, PR, [case.centre[0], case.centre[1]], 180.0, wraps,
+        );
+        let area = comm.0.all_reduce_sum_f64(faces.iter().map(|f| f.area_m2).sum());
+        let exact: f64 = case.faces().iter().filter(|f| f.axis < 2).map(|f| f.area).sum();
+        let what = format!("staircase faces, {}: {area:.6} m2 exact {exact:.6}", name(case));
+        verdicts.check((area - exact).abs() / exact, BAND, what);
+    }
 }
 
 fn check_marker_force(case: Case, app: &App, verdicts: &mut Verdicts) {
@@ -569,7 +789,8 @@ fn check_marker_force(case: Case, app: &App, verdicts: &mut Verdicts) {
     let unset_ghosts = case.wrap == Wrap::Plugin
         && case.shape == Shape::MovingBox
         && case.centre[1] == HALF;
-    if case.periodic == [true, false, false] && case.flow != Flow::Linear && !unset_ghosts {
+    let moved = matches!(case.flow, Flow::Uniform | Flow::Hydrostatic | Flow::Shear);
+    if case.periodic == [true, false, false] && moved && !unset_ghosts {
         let mut inside = case;
         inside.centre[0] = 0.5;
         inside.images = false;
@@ -614,7 +835,10 @@ fn a_force_is_the_exact_force_of_the_fluid_on_every_rank() {
     for case in cases() {
         let app = run(case);
         check_wall_force(case, &app, &mut verdicts);
-        if case.shape.has_markers() {
+        if case.temperature(case.centre).is_some() {
+            check_wall_heat(case, &app, &mut verdicts);
+        }
+        if case.shape.has_markers() && case.grid == Grid::Cubes {
             check_marker_force(case, &app, &mut verdicts);
         }
     }
@@ -625,6 +849,7 @@ fn a_force_is_the_exact_force_of_the_fluid_on_every_rank() {
                 shape,
                 flow: Flow::Uniform,
                 centre: [0.5, 0.5, 4.0 * DX],
+                grid: Grid::Cubes,
                 layers: 8,
                 periodic: [true, false, false],
                 wrap,

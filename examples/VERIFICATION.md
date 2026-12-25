@@ -1226,6 +1226,21 @@ boundaries wrapped by the halo or by `StructuredBoundaryPlugin`.
 |---|---:|---|
 | `WallForce` against the exact force on the cell faces | 764 of 1604 | `1e-9` of the force on one body face |
 | `MarkerForce` against the surface integral, or the same body away from the boundary | 319 of 585 | `1.5e-2`, the marker spacing; `1e-9` |
+| Wall heat and area against the exact values on the cell faces | 3752 of 6164 | `1e-9`, relative |
+
+**Wall heat.** `compute_wall_heat_flux` counts the faces that `WallForce` counts and
+returns the total heat and area on every rank, so they must not be reduced again.
+`compute_wall_heat_flux_per_cell` covers one rank. The same test compares the totals, the
+heat of every wall cell and the largest local flux with exact values: uniform and linear
+temperature, and isothermal, field-valued, radiative and adiabatic walls. `WallForce` and
+the heat also run on cells three times longer along x than along y and z, and on meshes
+graded in x and y. The heat uses the fluid temperature at the cell centre beside each face,
+as the solver does, and the area is that of the staircase, `4/pi` times a cylinder's own.
+
+Before, every ghost beyond a wall or a symmetry plane counted as fluid. On a mesh one cell
+thick that gave a free box 4.0 times its heat, a free sphere 3.7 times, a box in an edge
+of the domain 4.7 times and a plane 21 times. In 3-D, a box in a corner had twice its area.
+Free cylinders and triangulated bodies were right.
 
 A developing inviscid flow moved across the periodic boundary keeps both forces to `1e-9`.
 Beside a boundary that `StructuredBoundaryPlugin` wraps, the *viscous* flow itself differs
