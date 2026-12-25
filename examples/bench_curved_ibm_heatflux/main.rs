@@ -234,8 +234,10 @@ fn collect_staircase_faces(
     gas: &IdealGas,
     visc: Viscosity,
     pr: Prandtl,
+    t_wall: f64,
 ) -> Vec<StaircaseFaceSample> {
-    collect_cylinder_staircase_faces(mesh, state, mask, gas, visc, pr, [0.0, 0.0], 75.0, [false; 3])
+    let wall = field_efvm_ibm::SolidWallThermal::Isothermal(t_wall);
+    collect_cylinder_staircase_faces(mesh, state, mask, gas, visc, pr, wall, [0.0, 0.0], 75.0, [false; 3])
 }
 
 /// Measure bow-shock standoff distance `Delta / R` along the two cell rows
@@ -648,7 +650,7 @@ fn main() {
         let area_fb_analytic = 2.0 * 75.0f64.to_radians() * R_CYL * lz;
 
         // Raw staircase solid-fluid faces on forebody |theta| <= 75 deg
-        let faces = collect_staircase_faces(&mesh, &state, &mask, &gas, visc, pr);
+        let faces = collect_staircase_faces(&mesh, &state, &mask, &gas, visc, pr, spec.t_wall);
         let mut q_fb_stair = 0.0f64;
         let mut area_fb_stair = 0.0f64;
         let mut sr_sq = 0.0f64;

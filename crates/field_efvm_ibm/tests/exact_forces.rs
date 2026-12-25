@@ -757,15 +757,20 @@ fn check_wall_heat(case: Case, app: &App, verdicts: &mut Verdicts) {
             name(case), sum(0), sum(1),
         );
         verdicts.check(worst, BAND, what);
-    }
-    if case.shape == Shape::Cylinder && !case.images {
-        let faces = collect_cylinder_staircase_faces(
-            &*mesh, &state, &mask, &gas, visc, PR, [case.centre[0], case.centre[1]], 180.0, wraps,
-        );
-        let area = comm.0.all_reduce_sum_f64(faces.iter().map(|f| f.area_m2).sum());
-        let exact: f64 = case.faces().iter().filter(|f| f.axis < 2).map(|f| f.area).sum();
-        let what = format!("staircase faces, {}: {area:.6} m2 exact {exact:.6}", name(case));
-        verdicts.check((area - exact).abs() / exact, BAND, what);
+        if case.shape == Shape::Cylinder && !case.images {
+            let centre = [case.centre[0], case.centre[1]];
+            let faces = collect_cylinder_staircase_faces(
+                &*mesh, &state, &mask, &gas, visc, PR, thermal, centre, 180.0, wraps,
+            );
+            let heat = all(faces.iter().map(|f| f.q_face_wm2 * f.area_m2).sum());
+            let area = all(faces.iter().map(|f| f.area_m2).sum());
+            let worst = relative(heat, sum(0)).max(relative(area, sum(1)));
+            let what = format!(
+                "staircase faces, {wall:?}, {}: {heat:.5} W exact {:.5}, {area:.6} m2 exact {:.6}",
+                name(case), sum(0), sum(1),
+            );
+            verdicts.check(worst, BAND, what);
+        }
     }
 }
 

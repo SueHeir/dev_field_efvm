@@ -21,10 +21,11 @@
 
 use crate::reach::for_each_wall_face;
 use crate::sphere::SphereBody;
-use crate::{Cylinder, Sphere};
+use crate::{wall_face_heat, Cylinder, Sphere};
 use field_efvm_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
-use field_efvm_state::{CfdState, PrimVar, SolidMask};
+use field_efvm_state::{CfdState, PrimVar, SolidMask, SolidWallThermal};
 use field_core::{StructuredMesh, Vec3};
+use std::borrow::Borrow;
 use std::fmt::Write as _;
 
 // ─── Generic curved-body SDF trait ───────────────────────────────────────────
@@ -764,20 +765,19 @@ pub struct StaircaseFaceSample {
     pub theta_deg: f64,
     /// Normal axis of the staircase face (`0` = x, `1` = y).
     pub face_dim: usize,
-    /// Conservative conductive heat flux `k_face * (T_fluid - T_solid) / dn` \[W/m²\].
+    /// Conservative conductive heat flux into the solid \[W/m²\].
     pub q_face_wm2: f64,
     /// Face area \[m²\].
     pub area_m2: f64,
     /// Adjacent fluid cell temperature \[K\].
     pub t_fluid_k: f64,
-    /// Adjacent solid ghost cell temperature \[K\].
+    /// The mirror `2 T_wall - T_fluid` of a prescribed wall temperature, else that of the solid cell \[K\].
     pub t_solid_k: f64,
 }
 
 /// Enumerate every solid-fluid staircase face on a cylinder centered at
 /// `center_xy` within `|theta_deg| <= max_theta_deg` and evaluate the
-/// conservative conductive face heat flux
-/// `k_face * (T_fluid - T_solid_ghost) / dn`.
+/// conservative conductive heat flux through each, for the walls `solid_thermal`.
 ///
 /// Covers only this rank's solid cells, and like [`crate::compute_wall_heat_flux`] no
 /// face on a wall of the domain. `wraps` holds the [`crate::wrapped_axes`].
@@ -789,13 +789,14 @@ pub fn collect_cylinder_staircase_faces<M: StructuredMesh>(
     gas: &IdealGas,
     visc: Viscosity,
     pr: Prandtl,
+    solid_thermal: impl Borrow<SolidWallThermal>,
     center_xy: [f64; 2],
     max_theta_deg: f64,
     wraps: [bool; 3],
 ) -> Vec<StaircaseFaceSample> {
+    let solid_thermal = solid_thermal.borrow();
+    let temperature = |cell: usize| gas.cons_to_prim(&state.u[cell]).t;
     let mut out = Vec::new();
-    let conductivity =
-        |t: f64| thermal_conductivity_pr(visc.mu(t), gas.gamma, gas.r_gas, pr);
     for_each_wall_face(mesh, mask, wraps, |face| {
         if face.axis == 2 {
             return;
@@ -806,13 +807,16 @@ pub fn collect_cylinder_staircase_faces<M: StructuredMesh>(
         if theta_deg.abs() > max_theta_deg {
             return;
         }
-        let t_solid = gas.cons_to_prim(&state.u[face.solid]).t;
-        let t_fluid = gas.cons_to_prim(&state.u[face.fluid]).t;
-        let k_face = 0.5 * (conductivity(t_solid) + conductivity(t_fluid));
+        let t_fluid = temperature(face.fluid);
+        let t_solid = match solid_thermal.wall_temperature(face.solid) {
+            Some(t_wall) => 2.0 * t_wall - t_fluid,
+            None => temperature(face.solid),
+        };
+        let heat = wall_face_heat(&face, state, gas, visc, pr, solid_thermal);
         out.push(StaircaseFaceSample {
             theta_deg,
             face_dim: face.axis,
-            q_face_wm2: k_face * (t_fluid - t_solid) / face.solid_width,
+            q_face_wm2: heat / face.area,
             area_m2: face.area,
             t_fluid_k: t_fluid,
             t_solid_k: t_solid,
@@ -1361,6 +1365,7 @@ mod tests {
             &gas,
             visc,
             pr,
+            SolidWallThermal::RadiativeEquilibrium { emissivity: 0.8, t_ambient: 0.0 },
             center,
             max_theta_deg,
             [false; 3],
