@@ -32,7 +32,7 @@
 use crate::SolidWallVelocity;
 use field_efvm_eos::{Eos, EosResource};
 use field_efvm_riemann::RiemannFlux;
-use field_efvm_solver::{MusclSlopes, RiemannFluxResource};
+use field_efvm_solver::{muscl_face_states, MusclSlopes, RiemannFluxResource};
 use field_efvm_state::{CfdState, ConsVar, SolidMask};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, UniformMesh, Vec3};
 use grass_app::prelude::*;
@@ -129,29 +129,6 @@ pub fn impermeable_wall_inviscid_flux(
     }
 }
 
-/// Reconstructs a cell's conserved state at `face_centroid` from its limited
-/// slopes, matching `field_efvm_solver::muscl_flux_system` bit-for-bit.
-#[inline]
-fn reconstruct_to_face(
-    u_self: ConsVar,
-    slope: &[ConsVar; 3],
-    face_centroid: Vec3,
-    cc: Vec3,
-) -> ConsVar {
-    let mut u = u_self;
-    for (axis, sl) in slope.iter().enumerate() {
-        let frac = if face_centroid[axis] > cc[axis] {
-            0.5
-        } else if face_centroid[axis] < cc[axis] {
-            -0.5
-        } else {
-            0.0
-        };
-        u += *sl * frac;
-    }
-    u
-}
-
 /// `PostFlux` system: replaces the raw inviscid Riemann flux applied across
 /// every interior fluid–solid IBM face with the exact mass-conserving,
 /// positivity-preserving impermeable wall flux from
@@ -208,23 +185,7 @@ pub fn correct_solid_wall_inviscid_flux<M: FvMesh>(
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
 
         let (u_l, u_r) = if let Some(sl) = slopes_slice {
-            let ul = reconstruct_to_face(
-                state.u[f.owner],
-                &sl[f.owner],
-                f.centroid,
-                mesh.cell_centroid(f.owner),
-            );
-            let ur = if mesh.is_local_cell(f.other) {
-                reconstruct_to_face(
-                    state.u[f.other],
-                    &sl[f.other],
-                    f.centroid,
-                    mesh.cell_centroid(f.other),
-                )
-            } else {
-                state.u[f.other]
-            };
-            (ul, ur)
+            muscl_face_states(&*mesh, &state.u, sl, f)
         } else {
             (state.u[f.owner], state.u[f.other])
         };

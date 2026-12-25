@@ -61,9 +61,8 @@
 //!   not bitwise, and the benchmark gates it that way rather than pretending
 //!   otherwise.
 //! * Against a *solver* field the per-station loads themselves are only
-//!   round-off rank-invariant (the viscous operator's one-sided tangential
-//!   gradient at a subdomain edge; see `examples/bench_viscous_periodic_shear`),
-//!   so neither path can be bitwise there and the gate says so.
+//!   round-off rank-invariant, so neither path is guaranteed bitwise there and
+//!   the gate says so.
 
 use field_core::{StructuredMesh, Vec3};
 use grass_mpi::CommBackend;

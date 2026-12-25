@@ -16,7 +16,9 @@ use field_efvm_eos::{Eos, IdealGas, TransportModel};
 use field_efvm_state::{CfdState, ConsVar, SolidMask, SolidWallThermal};
 use field_core::StructuredMesh;
 
-use crate::{viscous_face_flux, viscous_neighbour_thermal_at_stretched, ViscousCellState};
+use crate::{
+    viscous_face_flux, viscous_neighbour_thermal_at_stretched, SeamGradients, ViscousCellState,
+};
 
 /// Reusable Structure-of-Arrays (SoA) scratch buffer for [`assemble_viscous_soa`].
 ///
@@ -46,6 +48,8 @@ pub struct ViscousScratch {
     pub has_grad: Vec<u8>,
     /// Cached per-axis cell-centre coordinates (ghost layers included).
     pub coord: [Vec<f64>; 3],
+    /// Neighbour gradients for seam ghosts, filled by [`crate::seam_gradient_system`].
+    pub seam: SeamGradients,
     cached_dims: [usize; 3],
     cached_ng: usize,
     cached_first: [f64; 3],
@@ -249,6 +253,15 @@ impl ViscousScratch {
                 }
             }
         }
+
+        let mut seam = std::mem::take(&mut self.seam);
+        seam.drain(mesh.halo_plan(), |c, grad| {
+            for (col, g) in self.grad.iter_mut().zip(grad.as_flattened()) {
+                col[c] = *g;
+            }
+            self.has_grad[c] = 1;
+        });
+        self.seam = seam;
     }
 }
 

@@ -819,30 +819,14 @@ mod shear {
 
     // ─── Mode `seam`: the minimal reproducer for the energy FAIL ─────────────
 
-    /// Measure, directly, that a periodic **seam** face is assigned **two
-    /// different** viscous fluxes depending on which side of it you ask from.
+    /// Measure the viscous flux of every periodic **seam** face from both sides.
     ///
-    /// This is the mechanism behind the energy row's FAIL, isolated to four
-    /// function calls and no time integration at all. `assemble_viscous` builds
-    /// both faces of every cell from the canonical `(low, high)` pair, so an
-    /// *interior* face is bit-identical from both of its owners and telescopes
-    /// exactly. A **seam** face is different: it appears twice in the loop, once
-    /// as `(last interior, high ghost)` and once as `(low ghost, first
-    /// interior)`, and the ghost carries `has_grad == false`, so
-    /// [`field_efvm_solver::viscous_face_flux`] falls into its `(true, false)` branch on
-    /// one copy and its `(false, true)` branch on the other — taking the
-    /// tangential gradient from the *last* interior cell in one and from the
-    /// *first* in the other. Those two cells are `(n-1)h` apart, so the two
-    /// fluxes differ at `O(h)`.
-    ///
-    /// Momentum survives this: for a face on axis `n` the tangential entries that
-    /// reach `stress` are `∂u_n/∂x_j`, `j ≠ n`, and their seam mismatch sums to
-    /// zero over the seam plane by periodicity in `x_j`. The **energy** flux is
-    /// `Σ_i τ_{i,n} ū_i` — a *product* of the mismatched stress with the local
-    /// velocity — and that does not sum to zero. Hence mass and all three
-    /// momenta conserve to round-off while energy does not.
+    /// A seam face is evaluated as `(last interior, high ghost)` and as
+    /// `(low ghost, first interior)`. The operator conserves only if the two agree,
+    /// which needs each ghost to carry its owner's velocity gradient. An interior
+    /// face is evaluated from one pair, so its two-sidedness is exactly zero.
     fn mode_seam(n: usize, steps: usize, out: &std::path::Path) {
-        use field_efvm_solver::{viscous_cell_states, viscous_face_flux};
+        use field_efvm_solver::{viscous_cell_states, viscous_face_flux, SeamGradients};
 
         let dt = fixed_dt(n);
         let mut app = build_app(n, true, dt, true);
@@ -850,12 +834,8 @@ mod shear {
             let comm = app.get_resource_ref::<CommResource>().unwrap();
             assert_eq!(comm.size(), 1, "the seam reproducer is serial: run it with -np 1");
         }
-        // A few steps first: the analytic initial condition of §2 is a sum of
-        // separable modes in which every tangential entry that reaches the flux
-        // happens to be independent of the normal axis, so the seam mismatch is
-        // exactly zero at t = 0. It is NOT zero once the field is general, which
-        // is why the drift in `--mode shear` starts out far below its eventual
-        // size and then grows.
+        // A few steps first: the initial condition is separable, so its seam faces
+        // agree at t = 0 whatever the ghosts carry.
         for _ in 0..steps {
             for _ in 0..RK3_SUBSTEPS {
                 app.run();
@@ -864,10 +844,16 @@ mod shear {
 
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let comm = app.get_resource_ref::<CommResource>().unwrap();
+        // `Update` ran after the last halo, so the ghosts hold the previous stage.
+        field_core::halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
         let state = reg.get::<CfdState>().unwrap();
         let gas = IdealGas::air();
         let visc = Viscosity::Constant(MU);
-        let cells = viscous_cell_states(&*mesh, &state.u, None, &gas, &visc);
+        let mut cells = viscous_cell_states(&*mesh, &state.u, None, &gas, &visc);
+        let mut seam = SeamGradients::default();
+        seam.refresh(&*mesh, &state.u, None, &gas, &*comm.0);
+        seam.apply(mesh.halo_plan(), &mut cells);
         let coord = field_efvm_solver::axis_centre_coords(&*mesh);
         let ng = mesh.n_ghost();
         let [ni, nj, nk] = mesh.dims();

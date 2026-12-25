@@ -17,6 +17,10 @@ step count, written down in closed form before the first run.
 | hosts | both Mac minis (`Elizabeths-Mac-Mini-1`/`-2`, `aarch64-apple-darwin`) via `~/projects/fleet/bin/mac-run`; the host is recorded in every JSON |
 | result | **FAIL** — §5 |
 
+> **These recorded numbers predate the gradient exchange and need a re-run.** The
+> solver now gives each seam ghost its owner's velocity gradient, which removes the
+> mismatch §7.1 diagnoses. `--mode seam` applies the same exchange.
+
 **Status: FAIL.** 15 of 108 gated checks fail, and every one of them is the
 **energy** row: `|ΔE|/E₀` reaches `1.20e-7` against a declared band of
 `2.45e-11`, i.e. **4900× over**, at `n = 32³` on 8 ranks. **Mass and all three
@@ -418,9 +422,8 @@ result relies on) but it is *not* evidence that the solver is rank-invariant.
 
 And the solver is known **not** to be, in the viscous operator specifically:
 `cfd-efvm-viscous-tangential-halo` records that tangential face gradients are
-averaged from the two adjacent cells' centred gradients, a ghost cell has none
-(forming one needs corner/edge ghosts, and `field_core/src/halo.rs` moves only
-the six axis-face slabs), so a ghost-side face takes its tangential gradient
+averaged from the two adjacent cells' centred gradients, and a ghost cell had none
+in the recorded runs, so a ghost-side face took its tangential gradient
 one-sided. That differs by `O(h)` between rank layouts at a subdomain boundary.
 This benchmark's §2 initial condition is chosen so that defect is *reachable*
 (every off-diagonal gradient varies along every axis), and gate G4 would catch
@@ -508,9 +511,8 @@ beyond it — is different. It appears twice in the cell loop:
   copy B:  viscous_face_flux(axis, cells[low  ghost],    cells[first interior], h)
 ```
 
-and a ghost carries `has_grad == false`, because forming a ghost's centred
-gradient would need its *tangential* neighbours, which are corner/edge ghosts
-that FIELD's face-only halo never writes. So `viscous_face_flux` takes its
+and in the recorded runs a ghost carried `has_grad == false`: its owner's
+gradient was never sent. So `viscous_face_flux` takes its
 `(true, false)` branch on copy A and its `(false, true)` branch on copy B,
 pulling the tangential gradient from the **last** interior cell in one and the
 **first** in the other. Those two cells are `(n−1)h` apart in the periodic

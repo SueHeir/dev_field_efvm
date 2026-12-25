@@ -183,9 +183,8 @@ precision; `results/vortex_np*_rank*.csv` are the raw field dumps and
   conservation statement has no multi-rank coverage.
 * **MUSCL is only gated on the uniform mesh.** `MusclPlugin` is bounded to
   `CartesianMesh`, which `field_p4est::ForestMesh` does not implement, so the AMR
-  gate runs first-order only. MUSCL is also not covered by gate 3: FIELD's halo
-  fills axis ghost slabs but not corner ghosts, so a reconstruction that needs a
-  slope *at* a rank-boundary ghost cell has no transverse neighbour there.
+  gate runs first-order only. MUSCL is also not covered by gate 3; its rank-seam
+  conservation is gated by `.github/scripts/rank-seam-tests.sh`.
 * **Gate 3 reaches 4 ranks on one box.** It is a decomposition-invariance check,
   not a scaling or large-rank-count check, and every rank shares one node's
   memory system.

@@ -36,10 +36,9 @@ body's force is multiplied by the rank count.
 The gather-and-re-integrate path is bitwise rank-invariant whenever the
 per-station loads are, and the benchmark measures that at 0 ulp.
 `gather_surface_totals` goes through `MPI_Allreduce` and so agrees to round-off
-instead. Against a *solver* field neither can be bitwise, because the viscous
-operator is not bitwise rank-invariant; the benchmark records that deviation
-(1e-10 to 1e-9 relative, 100 steps, `ny = 64`) as a diagnostic rather than
-claiming a band for it.
+instead. Against a *solver* field the loads are as rank-invariant as the solver,
+which is to round-off; the benchmark records that deviation as a diagnostic
+rather than claiming a band for it.
 
 ## What this is not
 

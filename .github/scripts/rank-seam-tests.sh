@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Run the rank-seam conservation tests on 1, 2 and 4 ranks.
+#
+# Usage: rank-seam-tests.sh [--forest]
+#   --forest  also run the p4est MUSCL seam test (needs p4est; see P4EST_PREFIX).
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+# Prints the path of the one test binary built for package $1, test $2, features $3.
+build_test() {
+  cargo test --locked --release --no-run --message-format=json \
+    -p "$1" --test "$2" --features "$3" |
+    python3 -I -c '
+import json, sys
+paths = [m["executable"] for m in map(json.loads, sys.stdin)
+         if m.get("reason") == "compiler-artifact"
+         and m["target"]["name"] == sys.argv[1] and m.get("executable")]
+assert len(paths) == 1, paths
+print(paths[0])' "$2"
+}
+
+# Runs test binary $1 under mpirun on each rank count.
+run_ranks() {
+  for np in 1 2 4; do
+    echo "== $(basename "$1") on $np rank(s)"
+    timeout 900 mpirun --oversubscribe -np "$np" "$1" --test-threads=1 --nocapture
+  done
+}
+
+seam=$(build_test field_efvm_solver rank_seam_conservation mpi_backend)
+run_ranks "$seam"
+
+if [ "${1:-}" = "--forest" ]; then
+  forest=$(build_test test_cfd p4est_muscl_rank_seam mpi_backend)
+  ref=$(mktemp -d)
+  trap 'rm -r -- "$ref"' EXIT
+  export SEAM_FOREST_REF="$ref/one_rank.bin"
+  run_ranks "$forest"
+fi

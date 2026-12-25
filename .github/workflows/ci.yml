@@ -91,7 +91,7 @@ jobs:
       # of `-p` crates. The old list named only the seven cfd_* crates, which
       # silently excluded (a) the root `dev_field_efvm` package and therefore
       # every validation example binary, and (b) `crates/test_cfd`, which owns
-      # all five p4est AMR tests. Both compiled only on Liz's box. That is the
+      # all the p4est AMR tests. Both compiled only on Liz's box. That is the
       # same hole that let `cfd_ibm_fiber` rot unnoticed in dev_couple_dem_cfd,
       # and AMR correctness is load-bearing for the PSI / re-entry road, so the
       # gate is the whole workspace and a hand-maintained list cannot drift.
@@ -303,7 +303,7 @@ jobs:
 
       # `mpi_backend` is a separate feature on two packages and the root
       # feature does NOT turn on test_cfd's, so both are named explicitly:
-      # without `test_cfd/mpi_backend` the five p4est tests stay unbuilt.
+      # without `test_cfd/mpi_backend` the p4est tests stay unbuilt.
       - name: Build workspace (mpi_backend + p4est)
         working-directory: dev_field_efvm
         run: cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
@@ -316,10 +316,10 @@ jobs:
 
       # Guard against a silent regression in the step above: a test target whose
       # `required-features` are unmet is skipped by `--workspace` without any
-      # error. Naming the five p4est targets explicitly turns that into a hard
+      # error. Naming the six p4est targets explicitly turns that into a hard
       # failure ("target `p4est_cutcell` ... requires the features"). They have
       # already run for real in the previous step, so this only has to compile.
-      - name: Assert the five p4est AMR tests are enabled, not skipped
+      - name: Assert the six p4est AMR tests are enabled, not skipped
         working-directory: dev_field_efvm
         run: |
           cargo test --no-run -p test_cfd --features test_cfd/mpi_backend \
@@ -327,7 +327,12 @@ jobs:
             --test p4est_euler \
             --test p4est_isentropic_vortex_order \
             --test p4est_muscl \
+            --test p4est_muscl_rank_seam \
             --test p4est_regrid
+
+      - name: Rank-seam conservation on 1, 2 and 4 ranks (mpirun)
+        working-directory: dev_field_efvm
+        run: .github/scripts/rank-seam-tests.sh --forest
 
       # Every push/PR runs the fast smoke gates; the nightly `schedule` run (and
       # a manual workflow_dispatch) runs `full`, which adds the heavy cylinder

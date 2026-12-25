@@ -545,9 +545,7 @@ is the obvious promotion candidate out of this work (Sec. 8).
    symmetric stress tensor — `μ_f(∂u_i/∂x_n + ∂u_n/∂x_i)` with a `−⅔ μ ∇·u` on
    the normal component — but here `∂v/∂x ≡ 0` and `∇·u ≡ 0`, so a bug in the
    `x` or `z` leg, in the tangential (cross-derivative) columns of `∇u`, or in
-   the dilatation term is invisible to this gate. The tangential columns are
-   also the part `cfd_solver` documents as *not* bitwise rank-count invariant,
-   and this benchmark never exercises them.
+   the dilatation term is invisible to this gate.
 3. **The fitted spatial order is not an order of accuracy.** See Sec. 4.2. The
    goal asked for "a four-level wall-normal ladder giving a fitted spatial
    order"; the ladder is run at four levels and the slope is reported

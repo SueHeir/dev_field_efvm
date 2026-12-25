@@ -576,11 +576,10 @@ pass vacuously.
 
 **Where this is weak.** Four ranks on one box: this is decomposition invariance,
 not scaling, and every rank shares one node's memory system. Only the uniform
-mesh and only first-order HLLC — MUSCL is deliberately excluded because FIELD's
-halo fills axis ghost slabs but not corner ghosts, so a reconstruction needing a
-slope *at* a rank-boundary ghost cell has no transverse neighbour there; whether
-MUSCL is rank-invariant is **not established by this gate and should not be
-assumed**. The decompositions reachable from 1/2/4 ranks on a 64×64×1 grid are
+mesh and only first-order HLLC: MUSCL and the viscous operator are gated
+separately, in
+[Conservation across rank seams](#conservation-across-rank-seams-and-halo-periodic-faces).
+The decompositions reachable from 1/2/4 ranks on a 64×64×1 grid are
 all slab or 2×2 cuts; no 3-D rank grid and no odd rank count is covered. And
 transmissive, not periodic, sides — for the reason given above.
 
@@ -663,17 +662,11 @@ mpirun -np 4 target/release/bench_verification vortex-ranks       # mpi_backend
   above is a static Cartesian or static octree mesh with cubic cells. The
   geometric conservation law on a deforming grid — the case that matters for the
   moving-body and re-entry work — has no gate.
-* **No viscous conservation check.** All three gates are inviscid Euler.
-* **No MUSCL under MPI.** Blocked by a real substrate limit (axis-only halo
-  ghosts), not by choice, and stated above rather than papered over. The other
-  half of this bullet — *no MUSCL across a refinement jump* — **is now covered**,
-  by [`bench_amr_interface_order`](#muscl-order-of-accuracy-across-a-21-amr-seam)
-  below, and the `CartesianMesh`-bound reason given for it here was **stale**:
-  `field_p4est::ForestMesh` does implement `CartesianMesh` at the pinned FIELD
-  commit. See that section.
-* **No multi-rank conservation at this tightness.** The 1e-11/1000-step
-  conservation gate is serial; the multi-rank mass check in
-  [`p4est_multirank`](p4est_multirank/) runs 40 steps at `1e-10`.
+* **No viscous or multi-rank conservation in these three gates.** They are
+  inviscid, and the 1e-11/1000-step conservation gate is serial. Both are gated
+  in [Conservation across rank seams](#conservation-across-rank-seams-and-halo-periodic-faces).
+* **MUSCL order across a refinement jump** is measured by
+  [`bench_amr_interface_order`](#muscl-order-of-accuracy-across-a-21-amr-seam).
 * **No IBM, no coupling, no chemistry.** These gates cover the finite-volume
   core only.
 * **These are not accuracy claims.** Order-of-accuracy evidence lives in
@@ -1137,7 +1130,54 @@ differs only in giving ghosts an exact gradient is second order over the same
 full interior. The conduction term is unaffected. That layer is excluded from
 the gated norm by declaration, with the reason, and measured and reported
 separately rather than hidden.
+## Conservation across rank seams and halo-periodic faces
+
+**Test:** `crates/field_efvm_solver/tests/rank_seam_conservation.rs` and
+`crates/test_cfd/tests/p4est_muscl_rank_seam.rs`, run on 1, 2 and 4 ranks by
+`.github/scripts/rank-seam-tests.sh --forest` (a CI step) ·
+**Evidence tier: exact-invariant and self-consistency** · **Result: PASS**
+
+A face on a rank seam, or on an axis made periodic by the halo plan, is evaluated
+once from each side. Conservation needs both sides to use the same left and right
+states. The state halo alone gives that only at first order. MUSCL also needs the
+neighbour's limited slopes and positivity scale, and the viscous operator needs
+the neighbour's cell-centred velocity gradient. The owner computes these and the
+solver exchanges them at every RK stage, after the last limiter.
+
+Corner ghosts are not involved: a slope needs only axis neighbours, and an owner
+has every neighbour its own gradient needs. A face-only halo is enough.
+
+The uniform-mesh test runs 134 cases: first-order HLLC (generic and structured
+fast path) and MUSCL with both limiters in conserved, primitive and
+characteristic variables, with and without the clip and the slope guard; inviscid
+and viscous; closed box and halo-periodic; uniform and stretched; plus a 3-D
+periodic box. The forest test covers 2:1 faces that cross ranks. Bands: relative
+drift `<= 1e-12` in mass, energy and (periodic only) momentum, and per-cell
+difference from the one-rank run `<= 1e-11`.
+
+| Largest value over all cases | without the exchange | with it |
+|---|---:|---:|
+| MUSCL mass drift, 1 rank, halo-periodic | `3.9e-3` | `9.0e-15` |
+| MUSCL mass drift, 4 ranks | `3.9e-3` | `4.3e-15` |
+| MUSCL energy drift, 4 ranks | `6.3e-3` | `4.0e-15` |
+| MUSCL per-cell difference from one rank, 4 ranks | `5.2e-2` | `0` |
+| First-order viscous energy drift, 4 ranks | `1.6e-6` | `3.7e-15` |
+| Forest MUSCL mass drift, 4 ranks | `3.6e-3` | `2.6e-15` |
+
+**Where this is weak.** 60 steps (40 on the forest), at most 4 ranks on one host,
+and smooth data without shocks or immersed bodies. The axisymmetric mesh and
+viscous operator refuse to run on more than one rank. Periodicity imposed by
+`StructuredBoundaryPlugin` on a mesh without a halo wrap does not exchange
+gradients, so viscous energy still drifts there: build the mesh with
+`with_halo_periodicity` instead.
+
+---
+
 ## Viscous conservation on a triply periodic decaying shear layer (1/2/4/8 ranks)
+
+> **The numbers in this section predate the gradient exchange and need a re-run.**
+> The defect they record is fixed; see
+> [Conservation across rank seams](#conservation-across-rank-seams-and-halo-periodic-faces).
 
 **Benchmark:** [`bench_viscous_periodic_shear`](bench_viscous_periodic_shear/) ·
 **Evidence tier: exact-invariant** · **Result: FAIL** (15 of 108 gated checks;

@@ -73,10 +73,11 @@ use field_efvm_riemann::RiemannFlux;
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{CartesianMesh, FieldRegistry, MeshScheduleSet, Vec3};
 use grass_app::prelude::*;
+use grass_mpi::CommResource;
 use grass_scheduler::{Res, ResMut};
 
 use crate::positivity::{backtracking_slope_scale, face_state_is_positive, PositivityClip};
-use crate::{limited_slope_fn, RiemannFluxResource, SlopeLimiter};
+use crate::{limited_slope_fn, other_face_point, RiemannFluxResource, SlopeLimiter};
 
 /// Which variables the MUSCL slopes are built and limited in.
 ///
@@ -732,15 +733,18 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
 /// `Flux`: the generalised MUSCL sweep. Same conservative two-sided scatter and
 /// the same boundary-face rule as [`crate::muscl_flux_system`] — physical-boundary
 /// faces stay first order so the wall ghost reflection keeps the zero mass flux —
-/// with the face states taken from [`ReconScratch`].
+/// with the face states taken from [`ReconScratch`], whose slopes and clip scale
+/// are exchanged first so both ranks at a seam compute the same flux.
 pub fn recon_flux_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     flux: Res<RiemannFluxResource>,
     cfg: Res<ReconstructionConfig>,
-    sc: Res<ReconScratch>,
+    comm: Res<CommResource>,
+    mut sc: ResMut<ReconScratch>,
 ) {
+    sc.exchange(mesh.halo_plan(), &*comm.0);
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
@@ -769,7 +773,8 @@ pub fn recon_flux_system<M: CartesianMesh>(
         } else {
             state.u[f.owner]
         };
-        let u_r = if interior && mesh.is_local_cell(f.other) {
+        let u_r = if interior {
+            let cc = mesh.cell_centroid(f.other);
             reconstruct_face_state(
                 vars,
                 eos,
@@ -777,8 +782,8 @@ pub fn recon_flux_system<M: CartesianMesh>(
                 &sc.prim[f.other],
                 &sc.slope[f.other],
                 sc.theta[f.other],
-                f.centroid,
-                mesh.cell_centroid(f.other),
+                other_face_point(&*mesh, f, cc),
+                cc,
             )
         } else {
             state.u[f.other]

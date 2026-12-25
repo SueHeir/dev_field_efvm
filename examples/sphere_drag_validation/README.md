@@ -19,7 +19,7 @@ Three further weaknesses, named by the 2026-12-05 viscous revalidation:
 
 1. **The 2.57% window ripple is coarser than the effect under test.** The stress change moved Cd by 0.04%. Any conclusion about the viscous operator drawn from THIS gate is therefore below its own noise floor; a sharper test needs a longer or better-absorbed plateau, not a tighter tolerance on the same run.
 2. **The drag integrand is not the solver's stress tensor.** `cfd_ibm::compute_marker_loadings` uses `mu * u_tangential / sample_offset * A`, a one-sided wall-shear estimate from one trilinear probe a cell off the wall. It never forms `tau . n`, so neither the transpose nor the `-2/3 mu div(u)` term appears in the force; they enter only through the flow field.
-3. **Serial only.** `assemble_viscous` takes tangential face gradients one-sided wherever a side is a ghost (FIELD's halo carries only the six axis-face slabs), so the operator is no longer bitwise rank-count invariant. This gate runs on one rank and cannot see that; no multi-rank Cd is established here.
+3. **Serial only.** This gate runs on one rank; no multi-rank Cd is established here.
 
 ## Run it
 

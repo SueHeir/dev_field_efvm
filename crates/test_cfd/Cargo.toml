@@ -55,6 +55,11 @@ path = "tests/p4est_muscl.rs"
 required-features = ["mpi_backend"]
 
 [[test]]
+name = "p4est_muscl_rank_seam"
+path = "tests/p4est_muscl_rank_seam.rs"
+required-features = ["mpi_backend"]
+
+[[test]]
 name = "p4est_regrid"
 path = "tests/p4est_regrid.rs"
 required-features = ["mpi_backend"]

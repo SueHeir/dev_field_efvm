@@ -24,7 +24,7 @@ use field_efvm_state::{
     TurbulentPrandtl, TurbulentTransport,
 };
 use field_core::{
-    halo_exchange_forward_all, CartesianMesh, FieldRegistry, FvMesh, MeshScheduleSet,
+    halo_exchange_forward_all, CartesianMesh, Face, FieldRegistry, FvMesh, MeshScheduleSet,
     StructuredMesh, Vec3,
 };
 use grass_app::prelude::*;
@@ -52,6 +52,9 @@ pub use reconstruct::{
     reconstruct_face_state, scan_face_positivity, slopes_from_stencil, FaceViolation, ReconScratch,
     ReconstructVars, ReconstructionConfig, Slope, Stencil,
 };
+
+mod seam;
+pub use seam::{seam_gradient_system, SeamGradients};
 
 mod time_target;
 pub use time_target::{
@@ -319,11 +322,9 @@ fn neighbor_mean(idx: &[usize], u: &[ConsVar]) -> Option<ConsVar> {
     Some(s * (1.0 / idx.len() as f64))
 }
 
-/// `PreFlux` (after boundary ghosts are filled): minmod-limited central-difference
-/// slopes per cell, in conserved variables. When an axis is missing a neighbour
-/// (a non-local cross-rank side), only **that axis** falls back to first order;
-/// the other axes keep their slopes (toy-cfd zeroed all three — this is tighter
-/// and recovers 2nd-order in the partition-interior directions).
+/// `PreFlux` (after boundary ghosts are filled): limited central-difference
+/// slopes per owned cell, in conserved variables. An axis with no neighbour on
+/// one side has zero slope. [`muscl_flux_system`] fills the ghost slopes.
 pub fn compute_slopes_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -379,18 +380,54 @@ pub(crate) fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_ce
     u
 }
 
-/// `Flux`: the **MUSCL** inviscid sweep. Identical conservative two-sided scatter
-/// as [`flux_system`], but each face's left/right states are reconstructed to the
-/// face by half-cell extrapolation of the limited slopes — 2nd-order accurate and
-/// far steadier across coarse/fine interfaces than the 1st-order flux. Cells
-/// without slopes (boundary/halo ghosts) fall back to their cell-centre value.
+/// The left (`owner`) and right (`other`) states of `face` under MUSCL.
+///
+/// Physical-boundary faces stay first order: a wall ghost mirrors the cell-centre
+/// state, and reconstructing one side would give the wall a mass flux. `slopes`
+/// must hold the ghosts' exchanged slopes (see [`MusclSlopes::exchange`]).
+#[inline]
+pub fn muscl_face_states<M: FvMesh>(
+    mesh: &M,
+    u: &[ConsVar],
+    slopes: &[[ConsVar; 3]],
+    face: &Face,
+) -> (ConsVar, ConsVar) {
+    let (owner, other) = (face.owner, face.other);
+    if face.patch.is_some() {
+        return (u[owner], u[other]);
+    }
+    let cc = mesh.cell_centroid(other);
+    let toward = other_face_point(mesh, face, cc);
+    (
+        reconstruct_to_face(u[owner], &slopes[owner], face.centroid, mesh.cell_centroid(owner)),
+        reconstruct_to_face(u[other], &slopes[other], toward, cc),
+    )
+}
+
+/// The point `face.other`, centred at `cc`, reconstructs toward.
+#[inline]
+pub(crate) fn other_face_point<M: FvMesh>(mesh: &M, face: &Face, cc: Vec3) -> Vec3 {
+    if mesh.is_local_cell(face.other) {
+        face.centroid
+    } else {
+        seam::ghost_face_point(face.centroid, face.area_normal.map(|n| -n), cc)
+    }
+}
+
+/// `Flux`: the **MUSCL** inviscid sweep, the same two-sided scatter as
+/// [`flux_system`] with face states from [`muscl_face_states`].
+///
+/// Exchanges the slopes first, after every `PreFlux` system that limits them, so
+/// both ranks at a seam compute the same flux.
 pub fn muscl_flux_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     flux: Res<RiemannFluxResource>,
-    slopes: Res<MusclSlopes>,
+    comm: Res<CommResource>,
+    mut slopes: ResMut<MusclSlopes>,
 ) {
+    slopes.exchange(mesh.halo_plan(), &*comm.0);
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
@@ -403,27 +440,7 @@ pub fn muscl_flux_system<M: CartesianMesh>(
             return;
         }
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
-
-        // Physical-boundary faces stay 1st-order: the wall ghost is a reflection
-        // of the cell-*centre* state, so reconstructing the owner there would
-        // break the symmetry that zeroes the wall mass flux (and lose strict
-        // conservation in a closed box). Interior faces get full MUSCL.
-        let interior = f.patch.is_none();
-        let u_l = if interior {
-            reconstruct_to_face(state.u[f.owner], &slopes[f.owner], f.centroid, mesh.cell_centroid(f.owner))
-        } else {
-            state.u[f.owner]
-        };
-        // Reconstruct the other side only if it is a real local leaf with slopes;
-        // boundary/halo ghosts use their BC-filled cell value (`is_local_cell` is
-        // the packing-agnostic test — ForestMesh ghosts sit at index ≥ n_local,
-        // UniformMesh ghosts sit in the padded raw band).
-        let u_r = if interior && mesh.is_local_cell(f.other) {
-            reconstruct_to_face(state.u[f.other], &slopes[f.other], f.centroid, mesh.cell_centroid(f.other))
-        } else {
-            state.u[f.other]
-        };
-
+        let (u_l, u_r) = muscl_face_states(&*mesh, &state.u, slopes, f);
         let fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
         state.rhs[f.owner] -= fn_ * (area / mesh.cell_volume(f.owner));
         if f.patch.is_none() && mesh.is_local_cell(f.other) {
@@ -476,12 +493,9 @@ fn cached_flux<F: FluxScheme>(
 /// [`StructuredMesh`]. Produces the same RHS as `flux_system`; the
 /// `fast_path_matches_generic` test pins them together.
 ///
-/// **Serial only.** This sweep decides boundary vs. interior faces by *index*
-/// edge (`i == 0`, `i+1 < ni`), not by cell *ownership*. Under MPI a subdomain
-/// edge `i == 0` is a halo face, not a physical boundary — so this would compute
-/// wrong fluxes at every rank boundary. Use the ownership-guarded `flux_system`
-/// under MPI. The `debug_assert` below fails loudly if it is ever wired into a
-/// decomposed run.
+/// Safe on any rank count: a subdomain-edge face reads its ghost whether a
+/// boundary condition or the halo filled it, and first-order states need nothing
+/// else from the neighbour.
 pub fn flux_fast_system<M: StructuredMesh, F: FluxScheme + Send + Sync + 'static>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -489,10 +503,6 @@ pub fn flux_fast_system<M: StructuredMesh, F: FluxScheme + Send + Sync + 'static
     scheme: Res<F>,
     mut scratch: ResMut<SolverScratch>,
 ) {
-    debug_assert!(
-        mesh.halo_plan().is_serial(),
-        "flux_fast_system is serial-only (index-edge boundary test); use flux_system under MPI",
-    );
     let eos: &dyn Eos = &*eos.0;
     let scheme = &*scheme;
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
@@ -584,16 +594,10 @@ pub struct ViscousCellState {
     /// Cell-centred velocity gradient, `grad[i][j] = ∂u_i/∂x_j`, from central
     /// differences over the cell's six axis neighbours.
     pub grad: [[f64; 3]; 3],
-    /// Whether `grad` is populated.
-    ///
-    /// It is populated for owned fluid cells only. A **ghost** cell's centred
-    /// gradient would need its *tangential* neighbours, which are corner/edge
-    /// ghosts — and FIELD's halo moves only the six axis-face slabs, never the
-    /// diagonals (`field_core::halo` says so explicitly), while
-    /// `field_efvm_boundary::boundary_system` fills only the ghost across a physical
-    /// boundary *face*. So a ghost's tangential neighbours are unfilled, and a
-    /// face with a ghost on one side takes its tangential gradient one-sided
-    /// from the fluid cell. A solid cell is treated the same way.
+    /// Whether `grad` is populated: true for owned fluid cells, and for halo
+    /// ghosts of fluid cells once [`SeamGradients::apply`] has run. A
+    /// physical-boundary ghost or a solid cell has none, so its face takes the
+    /// tangential gradient from the fluid side alone.
     pub has_grad: bool,
 }
 
@@ -875,23 +879,11 @@ pub fn viscous_neighbour_thermal_at_stretched(
 /// representative line per axis, which assumes separable Cartesian coordinates —
 /// the same assumption the pre-existing operator made for its y/z weights.
 ///
-/// # Known limitation: not bitwise rank-count invariant
-/// The *tangential* columns of `∇u` at a face are averaged from the two adjacent
-/// cells' centred gradients, and a ghost cell has no centred gradient to offer,
-/// because forming one would need its tangential neighbours — which are
-/// corner/edge ghosts, and FIELD's halo moves only the six axis-face slabs
-/// (`field_core::halo` says so, and names a 26-neighbour halo as the substrate
-/// addition a mixed-derivative scheme would need). So a face whose low or high
-/// side is a ghost takes its tangential gradient one-sided from the fluid cell.
-///
-/// At a **physical** boundary that is decomposition-independent, and it is what
-/// the tests in `viscous_tests` measure. At a **subdomain** boundary under MPI it
-/// is not: the same face would use a two-sided average in a serial run, so the
-/// tangential stress there differs by `O(h)` between rank layouts. The *normal*
-/// derivative, the conduction term and the conservation property are unaffected,
-/// and the pre-2026-12 operator had no tangential terms at all, so this is a new
-/// consequence of assembling the real stress tensor. Closing it needs either a
-/// 26-neighbour halo in FIELD or a halo-exchanged gradient field.
+/// # Meshes with a halo
+/// This function does not communicate. A rank-seam or halo-periodic ghost has no
+/// gradient here, so each side of that face uses its own tangential gradient, the
+/// two fluxes differ at `O(h)`, and neither momentum nor energy is conserved.
+/// [`viscous_system`] exchanges the gradients ([`SeamGradients`]) and conserves both.
 pub fn assemble_viscous<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &mut CfdState,
@@ -1128,23 +1120,9 @@ pub fn viscous_cell_states_pr<M: StructuredMesh, E: Eos + ?Sized>(
                 if is_solid(c) {
                     continue;
                 }
-                let mut grad = [[0.0f64; 3]; 3];
-                for axis in 0..3 {
-                    let mut lo_raw = raw;
-                    let mut hi_raw = raw;
-                    lo_raw[axis] -= 1;
-                    hi_raw[axis] += 1;
-                    let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
-                    let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
-                    let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
-                    for (m, grad_m) in grad.iter_mut().enumerate() {
-                        // A solid neighbour is a no-slip wall: u = 0.
-                        let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
-                        let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
-                        grad_m[axis] = (v_hi - v_lo) / span;
-                    }
-                }
-                cells[c].grad = grad;
+                // A solid neighbour is a no-slip wall: u = 0.
+                let vel = |n: usize| if is_solid(n) { [0.0; 3] } else { cells[n].vel };
+                cells[c].grad = seam::centred_velocity_gradient(mesh, &coord, raw, vel);
                 cells[c].has_grad = true;
             }
         }
@@ -1171,8 +1149,33 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
     solid_thermal: impl Borrow<SolidWallThermal>,
     normal_stress: bool,
 ) {
-    let solid_thermal = solid_thermal.borrow();
     let cells = viscous_cell_states_pr_turb(mesh, &state.u, mask, eddy, eos, model, pr_t);
+    accumulate_viscous_turb(
+        mesh,
+        state,
+        mask,
+        eddy,
+        eos,
+        model,
+        solid_thermal.borrow(),
+        normal_stress,
+        &cells,
+    );
+}
+
+/// The face-flux difference of [`assemble_viscous_pr_thermal_turb`] for given cell states.
+#[allow(clippy::too_many_arguments)]
+fn accumulate_viscous_turb<M: StructuredMesh, E: Eos + ?Sized>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    eddy: &EddyViscosity,
+    eos: &E,
+    model: TransportModel,
+    solid_thermal: &SolidWallThermal,
+    normal_stress: bool,
+    cells: &[ViscousCellState],
+) {
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -1334,22 +1337,9 @@ pub fn viscous_cell_states_pr_turb<M: StructuredMesh, E: Eos + ?Sized>(
                 if is_solid(c) {
                     continue;
                 }
-                let mut grad = [[0.0f64; 3]; 3];
-                for axis in 0..3 {
-                    let mut lo_raw = raw;
-                    let mut hi_raw = raw;
-                    lo_raw[axis] -= 1;
-                    hi_raw[axis] += 1;
-                    let c_lo = mesh.idx_raw(lo_raw[0], lo_raw[1], lo_raw[2]);
-                    let c_hi = mesh.idx_raw(hi_raw[0], hi_raw[1], hi_raw[2]);
-                    let span = coord[axis][raw[axis] + 1] - coord[axis][raw[axis] - 1];
-                    for (m, grad_m) in grad.iter_mut().enumerate() {
-                        let v_lo = if is_solid(c_lo) { 0.0 } else { cells[c_lo].vel[m] };
-                        let v_hi = if is_solid(c_hi) { 0.0 } else { cells[c_hi].vel[m] };
-                        grad_m[axis] = (v_hi - v_lo) / span;
-                    }
-                }
-                cells[c].grad = grad;
+                // A solid neighbour is a no-slip wall: u = 0.
+                let vel = |n: usize| if is_solid(n) { [0.0; 3] } else { cells[n].vel };
+                cells[c].grad = seam::centred_velocity_gradient(mesh, &coord, raw, vel);
                 cells[c].has_grad = true;
             }
         }
@@ -1394,60 +1384,32 @@ pub fn viscous_system<M: StructuredMesh>(
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let eddy = reg.get::<EddyViscosity>(); // None when no RANS model is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    let mut local = ViscousScratch::default();
+    let mut registered = scratch;
+    let sc: &mut ViscousScratch = registered.as_deref_mut().unwrap_or(&mut local);
+    sc.seam.require_fresh(mesh.halo_plan());
     if let Some(eddy) = eddy.as_deref() {
         let tt = turb_transport.as_deref().copied().unwrap_or_default();
-        if let Some(gas) = gas.as_deref() {
-            assemble_viscous_pr_thermal_turb(
-                &*mesh,
-                &mut state,
-                mask.as_deref(),
-                eddy,
-                gas,
-                model,
-                tt.pr_t,
-                st,
-                tt.normal_stress,
-            );
-        } else {
-            assemble_viscous_pr_thermal_turb(
-                &*mesh,
-                &mut state,
-                mask.as_deref(),
-                eddy,
-                &*eos.0,
-                model,
-                tt.pr_t,
-                st,
-                tt.normal_stress,
-            );
-        }
-        return;
-    }
-    let mut local_scratch;
-    let sc: &mut ViscousScratch = match scratch {
-        Some(mut s) => {
-            // Execute with the registered resource directly.
-            if let Some(gas) = gas.as_deref() {
-                assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, &mut s);
-            } else {
-                assemble_viscous_soa_eos(
-                    &*mesh,
-                    &mut state,
-                    mask.as_deref(),
-                    &*eos.0,
-                    model,
-                    st,
-                    &mut s,
-                );
-            }
-            return;
-        }
-        None => {
-            local_scratch = ViscousScratch::default();
-            &mut local_scratch
-        }
-    };
-    if let Some(gas) = gas.as_deref() {
+        let eos: &dyn Eos = match gas.as_deref() {
+            Some(gas) => gas,
+            None => &*eos.0,
+        };
+        let mask = mask.as_deref();
+        let mut cells =
+            viscous_cell_states_pr_turb(&*mesh, &state.u, mask, eddy, eos, model, tt.pr_t);
+        sc.seam.apply(mesh.halo_plan(), &mut cells);
+        accumulate_viscous_turb(
+            &*mesh,
+            &mut state,
+            mask,
+            eddy,
+            eos,
+            model,
+            st,
+            tt.normal_stress,
+            &cells,
+        );
+    } else if let Some(gas) = gas.as_deref() {
         assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, sc);
     } else {
         assemble_viscous_soa_eos(&*mesh, &mut state, mask.as_deref(), &*eos.0, model, st, sc);
@@ -2352,6 +2314,7 @@ impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
         // or `FastFluxPlugin`); SolverPlugin only requires `riemann_flux`.
         if self.config.viscous {
             app.add_resource(ViscousScratch::default());
+            app.add_update_system(seam_gradient_system::<M>, MeshScheduleSet::Flux);
             app.add_update_system(viscous_system::<M>, MeshScheduleSet::Flux);
         }
         app.add_update_system(update_system, MeshScheduleSet::Update);

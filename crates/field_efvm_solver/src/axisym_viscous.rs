@@ -1159,6 +1159,9 @@ pub fn assemble_axisym_viscous<M: StructuredMesh>(
 /// effective turbulent viscosity and conductivity (`μ + μ_t`,
 /// `k + c_p μ_t / Pr_t`) are included via the allocation-free SoA turbulent
 /// path; otherwise the laminar path runs unchanged bit-for-bit.
+///
+/// # Panics
+/// On a mesh with a halo (more than one rank, or a halo-periodic axis).
 #[allow(clippy::too_many_arguments)]
 pub fn axisym_viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1171,6 +1174,12 @@ pub fn axisym_viscous_system<M: StructuredMesh>(
     axes: Res<AxisymAxes>,
     mut ws: ResMut<AxisymViscousWorkspace>,
 ) {
+    assert!(
+        mesh.halo_plan().is_serial(),
+        "axisym_viscous_system does not exchange the gradients that rank-seam and halo-periodic \
+         faces need, so it would not conserve momentum or energy there: run it on one rank \
+         without a halo-periodic axis",
+    );
     let gas = *gas;
     let visc = *visc;
     let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);

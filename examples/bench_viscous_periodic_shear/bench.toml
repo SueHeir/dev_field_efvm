@@ -11,4 +11,4 @@ col2 = '''exact-invariant discrete mass, 3-momentum, and total-energy conservati
 col3 = '''full (1/2/4/8-rank MPI ladder, mini-1/mini-2 aarch64-macos)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_viscous_periodic_shear/README.md, out/gates.csv, and examples/VERIFICATION.md."
-result = '''**FAIL recorded (93 PASS, 15 FAIL of 108 gates)** — mass and 3 momenta PASS (3e-14..2.5e-12 across 1/2/4/8 ranks on 32^3 & 64^3); total energy |dE|/E0 reaches 1.20e-7 vs 2.45e-11 at 32^3/8 ranks (inviscid control 8.4e-14); see VERIFICATION.md.'''
+result = '''**FAIL recorded (93 PASS, 15 FAIL of 108 gates)** — mass and 3 momenta PASS (3e-14..2.5e-12 across 1/2/4/8 ranks on 32^3 & 64^3); total energy |dE|/E0 reaches 1.20e-7 vs 2.45e-11 at 32^3/8 ranks (inviscid control 8.4e-14). Recorded before seam gradients were exchanged; needs a re-run. See VERIFICATION.md.'''

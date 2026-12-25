@@ -62,8 +62,8 @@ use field_efvm_eos::{
 };
 use field_efvm_riemann::RiemannFlux;
 use field_efvm_solver::{
-    viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal, MusclSlopes,
-    RiemannFluxResource, RkStage, SolverConfig, SolverState, TimeIntegratorResource,
+    muscl_face_states, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
+    MusclSlopes, RiemannFluxResource, RkStage, SolverConfig, SolverState, TimeIntegratorResource,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
 use field_core::{
@@ -1746,27 +1746,6 @@ fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
     halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
 }
 
-#[inline]
-fn reconstruct_to_face_local(
-    u_self: ConsVar,
-    slope: &[ConsVar; 3],
-    face_centroid: Vec3,
-    cc: Vec3,
-) -> ConsVar {
-    let mut u = u_self;
-    for (axis, sl) in slope.iter().enumerate() {
-        let frac = if face_centroid[axis] > cc[axis] {
-            0.5
-        } else if face_centroid[axis] < cc[axis] {
-            -0.5
-        } else {
-            0.0
-        };
-        u += *sl * frac;
-    }
-    u
-}
-
 /// `PostFlux`: apply sub-cell area-preserving nozzle flux weighting on
 /// partially covered fluid↔solid nozzle faces (`0 < alpha < 1`).
 ///
@@ -1858,13 +1837,7 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
                 return;
             }
             let (u_l, u_r) = if let Some(sl) = slopes_slice {
-                let ul = reconstruct_to_face_local(state.u[f.owner], &sl[f.owner], f.centroid, c_own);
-                let ur = if mesh.is_local_cell(f.other) {
-                    reconstruct_to_face_local(state.u[f.other], &sl[f.other], f.centroid, c_oth)
-                } else {
-                    state.u[f.other]
-                };
-                (ul, ur)
+                muscl_face_states(&*mesh, &state.u, sl, f)
             } else {
                 (state.u[f.owner], state.u[f.other])
             };
@@ -1895,9 +1868,7 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
                 return;
             }
             let (u_l, u_r) = if let Some(sl) = slopes_slice {
-                let ul = reconstruct_to_face_local(state.u[f.owner], &sl[f.owner], f.centroid, c_own);
-                let ur = reconstruct_to_face_local(state.u[f.other], &sl[f.other], f.centroid, c_oth);
-                (ul, ur)
+                muscl_face_states(&*mesh, &state.u, sl, f)
             } else {
                 (state.u[f.owner], state.u[f.other])
             };
@@ -1975,28 +1946,7 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
 
         let (u_l, u_r) = if let Some(sl) = slopes_slice {
-            let interior = !is_dom_bc;
-            let ul = if interior {
-                reconstruct_to_face_local(
-                    state.u[f.owner],
-                    &sl[f.owner],
-                    f.centroid,
-                    mesh.cell_centroid(f.owner),
-                )
-            } else {
-                state.u[f.owner]
-            };
-            let ur = if interior && mesh.is_local_cell(f.other) {
-                reconstruct_to_face_local(
-                    state.u[f.other],
-                    &sl[f.other],
-                    f.centroid,
-                    mesh.cell_centroid(f.other),
-                )
-            } else {
-                state.u[f.other]
-            };
-            (ul, ur)
+            muscl_face_states(&*mesh, &state.u, sl, f)
         } else {
             (state.u[f.owner], state.u[f.other])
         };

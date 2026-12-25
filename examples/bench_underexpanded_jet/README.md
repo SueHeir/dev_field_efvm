@@ -96,8 +96,7 @@ scales that axis's slope by it. The admissible set `{rho > 0, rho E − |m|²/(2
 > 0}` is convex and contains the cell average, so the admissible `theta` form an
 interval `[0, theta*]` and bisection converges to it; `theta = 1` is tested first,
 so a cell that was already fine costs six inequalities and no bisection.
-`theta = 0` is first order on that axis, which is exactly what the limiter
-already falls back to on a rank-boundary axis.
+`theta = 0` is first order on that axis.
 
 **What it is not.** It is not a floor, a clip, or a fix-up of the solution. The
 state array is never touched; only the *reconstruction* is constrained, which is
