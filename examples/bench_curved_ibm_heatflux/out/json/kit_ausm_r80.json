@@ -39,8 +39,9 @@
   "q_forebody_staircase_w": 4.28748833e-1,
   "q_forebody_marker_w": 4.05401430e-1,
   "forebody_q_stair_vs_marker_rel": 5.75908250e-2,
-  "q_total_staircase_w": 4.77715151e-1,
-  "area_staircase_m2": 1.76250000e-3,
+  "q_total_staircase_w": null,
+  "area_staircase_m2": 2.35000000e-5,
+  "q_total_staircase_w_note": "superseded: the recorded total also counted faces on the domain boundary, and the ghost states of cold walls have changed since, so a new run gives another flow; area_staircase_m2 is corrected",
   "q_total_marker_w": 4.40885026e-1,
   "area_marker_m2": 1.86532064e-5
 }

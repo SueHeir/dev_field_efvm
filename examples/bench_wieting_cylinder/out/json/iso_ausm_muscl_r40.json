@@ -29,7 +29,7 @@
   "ptp_q_final": null,
   "standoff_over_r": 0.00000000e0,
   "q_total_wall_w": null,
-  "area_wall_m2": 6.51409988e-3,
+  "area_wall_m2": 1.70564175e-4,
   "q_total_marker_w": 0.00000000e0,
   "area_marker_m2": 0.00000000e0,
   "ghost_clamped_count": 0,

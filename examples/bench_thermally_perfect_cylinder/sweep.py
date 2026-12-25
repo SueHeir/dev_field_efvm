@@ -273,7 +273,9 @@ def grade_all() -> dict:
             "standoff_grad_ratio": tp["standoff_grad_over_r"] / cp["standoff_grad_over_r"],
             "p0_ratio": tp["p0_pa"] / cp["p0_pa"],
             "q0_ratio": tp["q0_wm2"] / cp["q0_wm2"],
-            "q_wall_ratio": tp["q_total_wall_w"] / cp["q_total_wall_w"],
+            "q_wall_ratio": tp["q_total_wall_w"] / cp["q_total_wall_w"]
+            if tp["q_total_wall_w"] and cp["q_total_wall_w"]
+            else None,
         }
 
     pairs = {

@@ -87,7 +87,7 @@
       "standoff_grad_ratio": 1.0,
       "p0_ratio": 0.9626068255095964,
       "q0_ratio": 0.9949172988800227,
-      "q_wall_ratio": 1.0033286566000905
+      "q_wall_ratio": 1.0079543956236787
     },
     "r20": {
       "t_stag_ratio": 0.8918227931015886,
@@ -95,7 +95,7 @@
       "standoff_grad_ratio": 0.9259259259259258,
       "p0_ratio": 0.9879925345451456,
       "q0_ratio": 0.9911641580808566,
-      "q_wall_ratio": 0.9948116968184053
+      "q_wall_ratio": 1.0061879738428765
     },
     "r40": {
       "t_stag_ratio": 0.8908676027835123,
@@ -103,7 +103,7 @@
       "standoff_grad_ratio": 0.8723404255319148,
       "p0_ratio": 1.022383432299127,
       "q0_ratio": 0.9948090121976635,
-      "q_wall_ratio": 0.989745092316983
+      "q_wall_ratio": 1.0210675126668272
     },
     "r80": {
       "t_stag_ratio": 0.8979926849591455,
@@ -111,7 +111,7 @@
       "standoff_grad_ratio": 0.8823529411764706,
       "p0_ratio": 1.009477868172614,
       "q0_ratio": 0.9856525033798559,
-      "q_wall_ratio": 0.9824360101227109
+      "q_wall_ratio": null
     },
     "rusanov_r40": {
       "t_stag_ratio": 0.890151444582689,
@@ -119,7 +119,7 @@
       "standoff_grad_ratio": 0.8723404255319148,
       "p0_ratio": 1.008494503677817,
       "q0_ratio": 0.990384836274186,
-      "q_wall_ratio": 0.9833978542149097
+      "q_wall_ratio": 0.9999919572916722
     }
   },
   "grid_convergence": {
@@ -181,8 +181,8 @@
       "ptp_q_final": 0.00178904596,
       "standoff_grad_over_r": 0.75,
       "standoff_midrho_over_r": 0.706425854,
-      "q_total_wall_w": 307.88307,
-      "area_wall_m2": 0.0072870822,
+      "q_total_wall_w": 36.6904396,
+      "area_wall_m2": 0.0006677406,
       "q_total_marker_w": 9.61122464,
       "area_marker_m2": 0.000570045914,
       "ghost_clamped_count": 0,
@@ -241,8 +241,8 @@
       "ptp_q_final": 0.00442191981,
       "standoff_grad_over_r": 0.625,
       "standoff_midrho_over_r": 0.604026773,
-      "q_total_wall_w": 528.683717,
-      "area_wall_m2": 0.0067790187,
+      "q_total_wall_w": 36.0015026,
+      "area_wall_m2": 0.00034112835,
       "q_total_marker_w": 9.4423809,
       "area_marker_m2": 0.000285022957,
       "ghost_clamped_count": 0,
@@ -301,8 +301,8 @@
       "ptp_q_final": 0.00451246161,
       "standoff_grad_over_r": 0.5125,
       "standoff_midrho_over_r": 0.517537003,
-      "q_total_wall_w": 927.929267,
-      "area_wall_m2": 0.00651409988,
+      "q_total_wall_w": 30.8914624,
+      "area_wall_m2": 0.000170564175,
       "q_total_marker_w": 8.89386467,
       "area_marker_m2": 0.000135385905,
       "ghost_clamped_count": 0,
@@ -361,8 +361,9 @@
       "ptp_q_final": 0.0461040588,
       "standoff_grad_over_r": 0.46875,
       "standoff_midrho_over_r": 0.467595945,
-      "q_total_wall_w": 1683.74717,
-      "area_wall_m2": 0.00639615656,
+      "q_total_wall_w": null,
+      "area_wall_m2": 8.52820875e-05,
+      "q_total_wall_w_note": "superseded: the recorded total also counted faces on the domain boundary, and the case was not run again (more than 30 minutes); area_wall_m2 is corrected",
       "q_total_marker_w": 7.39243742,
       "area_marker_m2": 6.76929523e-05,
       "ghost_clamped_count": 0,
@@ -421,8 +422,8 @@
       "ptp_q_final": 0.00480687715,
       "standoff_grad_over_r": 0.5125,
       "standoff_midrho_over_r": 0.522861293,
-      "q_total_wall_w": 1006.21117,
-      "area_wall_m2": 0.00651409988,
+      "q_total_wall_w": 38.7925905,
+      "area_wall_m2": 0.000170564175,
       "q_total_marker_w": 10.1675688,
       "area_marker_m2": 0.000135385905,
       "ghost_clamped_count": 0,
@@ -481,8 +482,8 @@
       "ptp_q_final": 0.00057043293,
       "standoff_grad_over_r": 0.75,
       "standoff_midrho_over_r": 0.781752163,
-      "q_total_wall_w": 306.861633,
-      "area_wall_m2": 0.0072870822,
+      "q_total_wall_w": 36.4008925,
+      "area_wall_m2": 0.0006677406,
       "q_total_marker_w": 9.45288115,
       "area_marker_m2": 0.000570045914,
       "ghost_clamped_count": 0,
@@ -541,8 +542,8 @@
       "ptp_q_final": 0.00448581431,
       "standoff_grad_over_r": 0.675,
       "standoff_midrho_over_r": 0.668126773,
-      "q_total_wall_w": 531.440994,
-      "area_wall_m2": 0.0067790187,
+      "q_total_wall_w": 35.7800963,
+      "area_wall_m2": 0.00034112835,
       "q_total_marker_w": 9.31554794,
       "area_marker_m2": 0.000285022957,
       "ghost_clamped_count": 0,
@@ -601,8 +602,8 @@
       "ptp_q_final": 0.00464249231,
       "standoff_grad_over_r": 0.5875,
       "standoff_midrho_over_r": 0.585249317,
-      "q_total_wall_w": 937.543691,
-      "area_wall_m2": 0.00651409988,
+      "q_total_wall_w": 30.2540841,
+      "area_wall_m2": 0.000170564175,
       "q_total_marker_w": 8.74179378,
       "area_marker_m2": 0.000135385905,
       "ghost_clamped_count": 0,
@@ -661,8 +662,9 @@
       "ptp_q_final": 0.0043063292,
       "standoff_grad_over_r": 0.53125,
       "standoff_midrho_over_r": 0.532679239,
-      "q_total_wall_w": 1713.8492,
-      "area_wall_m2": 0.00639615656,
+      "q_total_wall_w": null,
+      "area_wall_m2": 8.52820875e-05,
+      "q_total_wall_w_note": "superseded: the recorded total also counted faces on the domain boundary, and the case was not run again (more than 30 minutes); area_wall_m2 is corrected",
       "q_total_marker_w": 7.24024326,
       "area_marker_m2": 6.76929523e-05,
       "ghost_clamped_count": 0,
@@ -721,8 +723,8 @@
       "ptp_q_final": 0.00438426578,
       "standoff_grad_over_r": 0.5875,
       "standoff_midrho_over_r": 0.595429572,
-      "q_total_wall_w": 1023.19846,
-      "area_wall_m2": 0.00651409988,
+      "q_total_wall_w": 38.7929025,
+      "area_wall_m2": 0.000170564175,
       "q_total_marker_w": 10.1480039,
       "area_marker_m2": 0.000135385905,
       "ghost_clamped_count": 0,
