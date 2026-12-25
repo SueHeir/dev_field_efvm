@@ -17,7 +17,7 @@ manifest_id = "curved_ibm_heatflux"
 table = "validations"
 label = '''[bench_curved_ibm_heatflux](bench_curved_ibm_heatflux/README.md)'''
 col2 = '''published simulation + analytical (Kitamura et al. 2010 AIAA J 48(4) Sec. IV; Klopfer & Yee 1988 Re_cell <= 3; Fay-Riddell 1958; Lees 1956 / KRD 1959)'''
-col3 = '''full (12 cases, mini-1 aarch64-macos)'''
+col3 = '''full (12 cases, aarch64-macos)'''
 evidence = "json"
 result = '''{verdict} — {n_gates_pass:.0f}/{n_gates_total:.0f} gates PASS ({n_a_pass:.0f}/{n_a_gates:.0f} Arm A Kitamura M=8.1 cold wall, {n_b_pass:.0f}/{n_b_gates:.0f} Arm B warm M=6.0 Klopfer-Yee). Arm A (`kit_ausm_r80`): steady, `p0` err {a_p0_err:.3f} (band {a_p0_err.band:.2f}, PASS), `q0` err {a_q0_err:.3f} (band {a_q0_err.band:.2f}, FAIL, 1/dx scaling at `Re_cell` {a_re_cell:.1f} vs {a_re_cell.band:.1f}), `shoulder_q_rms` {a_shq:.4f} (band {a_shq.band:.2f}, FAIL). Arm B (`warm_ausm_r80`, 0 clamped ghosts): `Re_cell` {b_re_cell:.1f} (band {b_re_cell.band:.1f}, PASS), `staircase_face_ripple_rms` {b_srip:.3f} with the present code (band {b_srip.band:.2f}, FAIL; {b_srip_old:.4f} with the older code), `marker_ripple_rms` {b_mrip:.4f} (band {b_mrip.band:.2f}), `shoulder_q_rms` {b_shq:.4f} (band {b_shq.band:.2f}), hits explicit diffusive-CFL wall cap at 0.2 FT (`B1/B2/B5/B6` FAIL). All values except `B4` predate the wall-flux change `fccd87d9` and have not been measured again.'''
 
