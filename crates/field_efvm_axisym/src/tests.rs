@@ -438,3 +438,49 @@ fn stretched_radial_y_edges_preserves_freestream_to_roundoff() {
         }
     }
 }
+
+/// Runs the axisymmetric CFL system once on a uniform state with one cell replaced.
+fn cfl_step_with(bad: ConsVar) -> f64 {
+    use field_core::{register_field_data, FieldRegistry, FieldRegistryPlugin, MeshScheduleSet};
+    use field_efvm_solver::{SolverConfig, SolverState};
+    use field_efvm_state::CfdState;
+    use grass_app::prelude::*;
+    use grass_mpi::{CommResource, SingleProcessComm};
+
+    let mesh = AxisymmetricMesh::new(&cfg(4, 4), 0.0);
+    let (n, cell) = (mesh.n_cells_total(), mesh.idx(2, 1, 0));
+    let gas = IdealGas::air();
+    let mut u = vec![gas.prim_to_cons(&PrimVar::new(1.0, 50.0, 0.0, 0.0, 1.0e5, 0.0)); n];
+    u[cell] = bad;
+
+    let mut app = App::new();
+    app.add_plugins(FieldRegistryPlugin);
+    register_field_data!(
+        app,
+        CfdState { u, rhs: vec![ConsVar::ZERO; n], u0: vec![ConsVar::ZERO; n] }
+    );
+    app.add_resource(mesh);
+    app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas)));
+    app.add_resource(SolverConfig::default());
+    app.add_resource(SolverState::default());
+    app.add_resource(CommResource(Box::new(SingleProcessComm::new())));
+    app.add_update_system(crate::cfl_axisym_system::<AxisymmetricMesh>, MeshScheduleSet::Setup);
+    app.prepare();
+    assert_eq!(app.get_resource_ref::<FieldRegistry>().unwrap().expect::<CfdState>("u").u.len(), n);
+    app.run();
+    let dt = app.get_resource_ref::<SolverState>().unwrap().dt;
+    dt
+}
+
+#[test]
+fn cfl_step_is_finite_on_a_physical_state() {
+    let u = IdealGas::air().prim_to_cons(&PrimVar::new(1.0, 50.0, 0.0, 0.0, 1.0e5, 0.0));
+    let dt = cfl_step_with(u);
+    assert!(dt.is_finite() && dt > 0.0, "dt = {dt}");
+}
+
+#[test]
+#[should_panic(expected = "CFL time step")]
+fn cfl_step_rejects_a_non_finite_cell() {
+    cfl_step_with(ConsVar::new(1.0, 50.0, 0.0, 0.0, f64::NAN));
+}

@@ -793,20 +793,15 @@ mod tests {
             return;
         }
         let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-        match sstate.step {
-            3 => state.u[mesh.idx(2, 0, 0)].rho = -1.0,
-            4 => state.u[mesh.idx(6, 0, 0)].rho = -5.0,
-            _ => {}
+        if sstate.step == 3 {
+            state.u[mesh.idx(2, 0, 0)].rho = -1.0;
         }
     }
 
     /// End-to-end through the scheduler: a violation injected at completed step
-    /// 3 and a worse one at step 4, and the plugin reports step 3.
-    ///
-    /// This is the case the end-of-run check gets wrong. By the time the run
-    /// finishes, step 3's state is long gone; the tripwire still has it.
+    /// 3 is reported at step 3, and the next CFL step stops the run on it.
     #[test]
-    fn plugin_reports_the_earliest_step_end_to_end() {
+    fn plugin_reports_the_violation_before_the_cfl_step_stops_the_run() {
         let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let u0 = eos.prim_to_cons(&PrimVar::new(1.0, 20.0, 0.0, 0.0, 1e5, 348.4));
@@ -823,18 +818,20 @@ mod tests {
             .add_update_system(sabotage_system, MeshScheduleSet::PostUpdate)
             .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
         app.prepare();
-        for _ in 0..6 {
+        for _ in 0..3 {
             app.run();
         }
+        let next = std::panic::AssertUnwindSafe(|| {
+            app.run();
+        });
+        assert!(std::panic::catch_unwind(next).is_err(), "stepped past a negative density");
 
-        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
         let got = tw.0.violation().expect("the tripwire must have fired");
         assert_eq!(got.step, 3, "reported the wrong step: {got:?}");
         assert_eq!(got.ijk, [2, 0, 0], "reported the wrong cell: {got:?}");
         assert_eq!(got.rho, -1.0);
         assert!(tw.0.min_rho() <= -1.0, "min rho {} should see the sabotage", tw.0.min_rho());
-        let _ = mesh;
     }
 
     /// A clean run leaves the tripwire un-fired, with real minima — the plugin

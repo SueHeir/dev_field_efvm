@@ -49,10 +49,10 @@
 
 use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};
 use field_efvm_solver::{
-    diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, AxisymAxes,
+    diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, AxisymAxes, CflScan,
     SolverConfig, SolverState,
 };
-use field_efvm_state::{CfdState, EddyViscosity, TurbulentPrandtl};
+use field_efvm_state::{CfdState, EddyViscosity, SolidMask, TurbulentPrandtl};
 use field_core::FieldRegistry;
 use grass_mpi::CommResource;
 use grass_scheduler::{Res, ResMut};
@@ -126,6 +126,9 @@ pub fn hoop_pressure_system<M: AxisymmetricMetrics>(
 /// (|u_x|+a)/Δx`. On the axis row the inner face has `A_f = 0` and `V_c` is
 /// halved relative to `2π r_hi ΔA`, and the two effects cancel to give the same
 /// `(|u_r| + a)/Δr` — so the axis row does not drive `dt` to zero.
+///
+/// # Panics
+/// If an owned fluid cell has a non-finite or non-positive state (see [`CflScan`]).
 #[allow(clippy::too_many_arguments)]
 pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     mesh: Res<M>,
@@ -187,17 +190,19 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
         }
     });
 
-    let mut lambda_max = 0.0f64;
-    for (c, &a) in acc.iter().enumerate() {
+    let mask = reg.get::<SolidMask>();
+    let mut scan = CflScan::default();
+    for (c, &sum) in acc.iter().enumerate() {
         if !mesh.is_local_cell(c) {
             continue;
         }
         let v = mesh.cell_volume(c);
         if v > 0.0 {
-            let mut lambda = 0.5 * a / v;
+            let u = &state.u[c];
+            let a = eos.sound_speed(u);
+            let mut lambda = 0.5 * sum / v;
             if let (Some(hc_all), Some(v_model)) = (h_dirs.as_ref(), visc.as_deref()) {
-                let u = &state.u[c];
-                if u.rho > 0.0 {
+                if a > 0.0 {
                     let t = eos.cons_to_prim(u).t;
                     let mu = v_model.mu(t);
                     let gamma = eos.gamma_state(u);
@@ -216,9 +221,9 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
                     }
                 }
             }
-            lambda_max = lambda_max.max(lambda);
+            let solid = mask.as_ref().is_some_and(|m| m.solid[c]);
+            scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));
         }
     }
-    let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
-    sstate.dt = comm.all_reduce_min_f64(dt_local);
+    sstate.dt = scan.time_step(config.cfl, eos, &*comm.0);
 }

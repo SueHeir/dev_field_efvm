@@ -472,6 +472,41 @@ fn criterion_flags_divergence() {
 }
 
 #[test]
+fn a_non_finite_residual_diverges_and_never_converges() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    for bad in [f64::NAN, f64::INFINITY] {
+        // On every record from the third on, in the first equation or in the last only.
+        for equation in [0, 4] {
+            for normalise_on_peak in [true, false] {
+                let crit = SteadyCriterion { normalise_on_peak, ..Default::default() };
+                let mut h = ResidualHistory::default();
+                let mut s = SteadyState::default();
+                for step in 0..10u64 {
+                    let mut l2 = [1.0; 5];
+                    if step >= 3 {
+                        l2[equation] = bad;
+                    }
+                    h.push(ResidualRecord { step, l2, ..Default::default() }, 0);
+                    evaluate_steady(&crit, &h, &mut s);
+                    assert!(!s.reached, "{bad} in equation {equation} reported as steady");
+                    assert_eq!(s.diverged, step >= 3, "step {step}, equation {equation}");
+                }
+                assert!(!s.rel.is_finite(), "rel = {}", s.rel);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_run_that_blows_up_after_converging_is_no_longer_steady() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let crit = ref_crit(SteadyCriterion { rel_tol: 1e-3, patience: 2, ..Default::default() });
+    let mut s = SteadyState::default();
+    evaluate_steady(&crit, &hist_from(&[1.0, 1e-4, 1e-5, f64::NAN, 1e-6, 1e-6]), &mut s);
+    assert!(s.diverged && !s.reached && s.at_step.is_none());
+}
+
+#[test]
 fn criterion_honours_min_steps_and_abs_tol() {
     let _mpi = cfd_test_harness::serialize_mpi();
     let crit = ref_crit(SteadyCriterion {

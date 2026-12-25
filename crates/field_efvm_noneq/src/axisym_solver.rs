@@ -369,20 +369,23 @@ impl NoneqAxisymSolver {
     }
 
     /// Compute global CFL time step across all ranks (exact associative `min`).
+    ///
+    /// # Panics
+    /// On every rank, if any owned cell has a non-finite or non-positive state.
     pub fn compute_cfl_dt(&self, comm: &CommResource) -> f64 {
         let ni = self.mesh.ni;
         let nj = self.mesh.nj;
         let mut lambda_max = 0.0_f64;
+        let mut unusable = None;
 
         for j in 0..nj {
             for i in 0..ni {
                 let sidx = self.mesh.soa_idx(i, j);
-                let rho = (self.state.rho_n2[sidx]
+                let rho = self.state.rho_n2[sidx]
                     + self.state.rho_o2[sidx]
                     + self.state.rho_no[sidx]
                     + self.state.rho_n[sidx]
-                    + self.state.rho_o[sidx])
-                    .max(1e-30);
+                    + self.state.rho_o[sidx];
                 let u = self.state.rho_u[sidx] / rho;
                 let v = self.state.rho_v[sidx] / rho;
                 let a = self.state.a_f[sidx];
@@ -401,18 +404,29 @@ impl NoneqAxisymSolver {
                 }
                 let cid = self.mesh.cell_id(i, j);
                 let lam = 0.5 * sum_s / self.mesh.vol[cid];
-                if lam > lambda_max {
-                    lambda_max = lam;
+                if rho > 0.0 && a > 0.0 && lam.is_finite() {
+                    lambda_max = lambda_max.max(lam);
+                } else {
+                    unusable.get_or_insert((i, j, rho, a));
                 }
             }
         }
 
-        let dt_local = if lambda_max > 0.0 {
-            self.cfg.cfl / lambda_max
-        } else {
-            f64::INFINITY
-        };
-        comm.all_reduce_min_f64(dt_local)
+        // A negative step carries a failure on any rank through the same reduction.
+        let dt_local = if unusable.is_some() { -1.0 } else { self.cfg.cfl / lambda_max };
+        let dt = comm.all_reduce_min_f64(dt_local);
+        if let Some((i, j, rho, a)) = unusable {
+            panic!(
+                "no CFL time step: owned cell ({i}, {j}) on rank {} has a non-finite or \
+                 non-positive state (rho = {rho:e}, sound speed = {a:e})",
+                comm.rank(),
+            );
+        }
+        assert!(
+            dt > 0.0,
+            "no CFL time step: another rank owns a cell with a non-finite or non-positive state",
+        );
+        dt
     }
 
     /// Reconstruct left/right primitive states at a face from 4-point stencil

@@ -496,7 +496,12 @@ pub struct ResidualRecord {
 /// on it is nonsense. Equations whose denominator is more than twelve orders
 /// below the largest are therefore excluded: they never carried a residual, so
 /// they have nothing to say about convergence.
+///
+/// NaN if any norm in `num` is non-finite: `f64::max` would drop it.
 fn worst_ratio(num: &[f64; 5], den: &[f64; 5]) -> f64 {
+    if num.iter().any(|n| !n.is_finite()) {
+        return f64::NAN;
+    }
     let den_max = den.iter().cloned().fold(0.0f64, f64::max);
     if !(den_max > 0.0) {
         return f64::NAN;
@@ -545,7 +550,7 @@ impl ResidualHistory {
     /// and the running peak. The only way records are added, so the stored
     /// measures cannot drift from the norms they came from.
     pub fn push(&mut self, mut rec: ResidualRecord, reference_record: usize) {
-        for m in 0..5 {
+        for m in (0..5).filter(|&m| rec.l2[m].is_finite()) {
             self.peak[m] = self.peak[m].max(rec.l2[m]);
         }
         if self.records.len() == reference_record {
@@ -664,7 +669,8 @@ pub fn residual_system<M: FvMesh>(
     }
     l1 = comm.all_reduce_sum_f64(l1);
     let n_global = comm.all_reduce_sum_f64(n as f64);
-    let linf_global = -comm.all_reduce_min_f64(-linf);
+    let linf_global =
+        if l1.is_finite() { -comm.all_reduce_min_f64(-linf) } else { f64::NAN };
 
     let inv_n = if n_global > 0.0 { 1.0 / n_global } else { 0.0 };
     let mut l2 = [0.0f64; 5];
@@ -759,7 +765,7 @@ impl Default for SteadyCriterion {
 /// Verdict of the steadiness test, updated every recorded step.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SteadyState {
-    /// The criterion has been met (sticky once set).
+    /// The criterion has been met. Sticky, but cleared by a non-finite residual.
     pub reached: bool,
     /// Step at which it was first met.
     pub at_step: Option<u64>,
@@ -767,8 +773,10 @@ pub struct SteadyState {
     pub rel: f64,
     /// Consecutive satisfying records so far.
     pub consecutive: usize,
-    /// The residual grew past `divergence_factor` (sticky).
+    /// The residual grew past `divergence_factor` or became non-finite (sticky).
     pub diverged: bool,
+    /// A residual was NaN or infinite (sticky). Such a run never becomes steady.
+    pub non_finite: bool,
     /// Records consumed so far — lets the system be idempotent within a step.
     pub seen: usize,
 }
@@ -796,6 +804,14 @@ pub fn evaluate_steady(
         let rec = hist.records[idx];
         let rel = if crit.normalise_on_peak { rec.rel_peak } else { rec.rel_ref };
         steady.rel = rel;
+        steady.non_finite |= rec.l2.iter().any(|r| !r.is_finite());
+        if steady.non_finite {
+            steady.diverged = true;
+            steady.reached = false;
+            steady.at_step = None;
+            steady.consecutive = 0;
+            continue;
+        }
         if crit.divergence_factor > 0.0 && rel.is_finite() && rel > crit.divergence_factor {
             steady.diverged = true;
         }
@@ -824,7 +840,7 @@ pub fn evaluate_steady(
 /// its driver — it publishes the verdict. Drivers call [`steady_reached`]:
 ///
 /// ```ignore
-/// while !field_efvm_steady::steady_reached(&app) && step < max_steps {
+/// while !steady_reached(&app) && !steady_diverged(&app) && step < max_steps {
 ///     app.run();
 /// }
 /// ```
@@ -857,6 +873,12 @@ impl Plugin for SteadyStopPlugin {
 /// without the plugin (it just never stops early).
 pub fn steady_reached(app: &App) -> bool {
     app.get_resource_ref::<SteadyState>().map(|s| s.reached).unwrap_or(false)
+}
+
+/// Has the run diverged, by residual growth or a non-finite residual? `false`
+/// when [`SteadyStopPlugin`] is not installed.
+pub fn steady_diverged(app: &App) -> bool {
+    app.get_resource_ref::<SteadyState>().map(|s| s.diverged).unwrap_or(false)
 }
 
 /// The latest relative residual measure, or `NaN` when unavailable.

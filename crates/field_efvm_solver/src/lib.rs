@@ -53,6 +53,9 @@ pub use reconstruct::{
     ReconstructVars, ReconstructionConfig, Slope, Stencil,
 };
 
+mod cfl_scan;
+pub use cfl_scan::CflScan;
+
 mod seam;
 pub use seam::{seam_gradient_system, SeamGradients};
 
@@ -121,7 +124,8 @@ pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 pub struct SolverConfig {
     /// CFL number (used when `fixed_dt` is `None`).
     pub cfl: f64,
-    /// Override the CFL-computed timestep with a fixed value.
+    /// Override the CFL-computed timestep with a fixed value. No wave speed is
+    /// computed, so a non-finite or non-positive state does not stop the run.
     pub fixed_dt: Option<f64>,
     /// Add the viscous (Navier–Stokes) terms. Bounds the solver to a
     /// `StructuredMesh` and tightens the CFL with the viscous spectral radius.
@@ -1730,6 +1734,10 @@ pub fn directional_cell_sizes<M: FvMesh>(mesh: &M) -> Vec<[f64; 3]> {
 /// making every forest-vs-structured comparison in this repo a comparison at two
 /// different temporal resolutions. `examples/bench_cfl_consistency` gates against
 /// that returning.
+///
+/// # Panics
+/// On every rank, if an owned fluid cell has a non-finite or non-positive state
+/// (see [`CflScan`]).
 // Nine arguments, none of which can be grouped: every one is a resource the
 // GRASS scheduler injects *by type*, so a struct wrapper would simply not be
 // injectable. Same situation as `field_efvm_steady::local_time_step_system`. The three
@@ -1775,17 +1783,16 @@ pub fn cfl_generic_system<M: FvMesh>(
         None
     };
     let h = directional_cell_sizes(&*mesh);
-    let mut lambda_max = 0.0f64;
+    let mask = reg.get::<SolidMask>();
+    let mut scan = CflScan::default();
     for (c, hc) in h.iter().enumerate() {
         if !mesh.is_local_cell(c) {
             continue;
         }
         let u = &state.u[c];
-        if u.rho <= 0.0 {
-            continue;
-        }
-        let mut lambda = inviscid_lambda(u.velocity(), eos.sound_speed(u), *hc);
-        if let Some(model) = model {
+        let a = eos.sound_speed(u);
+        let mut lambda = inviscid_lambda(u.velocity(), a, *hc);
+        if let Some(model) = model.filter(|_| a > 0.0) {
             // Same `diffusive_lambda`, same `h_i` the inviscid term used — so a
             // forest run and a structured run take the same viscous step on the
             // same geometry, exactly as they already did for the inviscid one.
@@ -1805,10 +1812,10 @@ pub fn cfl_generic_system<M: FvMesh>(
                 lambda += diffusive_lambda(mu, u.rho, eos.gamma_state(u), model.prandtl, *hc);
             }
         }
-        lambda_max = lambda_max.max(lambda);
+        let solid = mask.as_ref().is_some_and(|m| m.solid[c]);
+        scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));
     }
-    let dt_local = if lambda_max > 0.0 { config.cfl / lambda_max } else { f64::INFINITY };
-    sstate.dt = comm.all_reduce_min_f64(dt_local);
+    sstate.dt = scan.time_step(config.cfl, eos, &*comm.0);
 }
 
 /// `Update`: advance the conserved state by one integrator substep, stepping the
@@ -1835,6 +1842,10 @@ pub fn update_system(
 /// is [`diffusive_lambda`], both with `h_i = spacing(i, ..)` — the same two
 /// estimates [`cfl_generic_system`] evaluates from face geometry, which is why a
 /// forest run and a structured run take the same step on the same geometry.
+///
+/// # Panics
+/// On every rank, if an owned fluid cell has a non-finite or non-positive state
+/// (see [`CflScan`]).
 // Nine arguments, none of which can be grouped: every one is a resource the
 // GRASS scheduler injects *by type*, so a struct wrapper would simply not be
 // injectable. Same situation as `field_efvm_steady::local_time_step_system`. The three
@@ -1871,7 +1882,8 @@ pub fn cfl_system<M: StructuredMesh>(
         None => TransportModel::from_resources(*visc, pr_fallback),
     };
     let [ni, nj, nk] = mesh.dims();
-    let mut lambda_max = 0.0f64;
+    let mask = reg.get::<SolidMask>();
+    let mut scan = CflScan::default();
     for i in 0..ni {
         let dx = mesh.spacing(0, i);
         for j in 0..nj {
@@ -1880,13 +1892,10 @@ pub fn cfl_system<M: StructuredMesh>(
                 let dz = mesh.spacing(2, k);
                 let c = mesh.idx(i, j, k);
                 let u = &state.u[c];
-                if u.rho <= 0.0 {
-                    continue;
-                }
                 let vel = u.velocity();
                 let a = eos.sound_speed(u);
                 let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
-                if config.viscous {
+                if config.viscous && a > 0.0 {
                     // The one diffusive rate: viscous AND Fourier conduction.
                     // See `diffusive_lambda` for the derivation and its
                     // primary-source equation numbers.
@@ -1912,16 +1921,12 @@ pub fn cfl_system<M: StructuredMesh>(
                         );
                     }
                 }
-                lambda_max = lambda_max.max(lambda);
+                let solid = mask.as_ref().is_some_and(|m| m.solid[c]);
+                scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));
             }
         }
     }
-    let dt_local = if lambda_max > 0.0 {
-        config.cfl / lambda_max
-    } else {
-        f64::INFINITY
-    };
-    sstate.dt = comm.all_reduce_min_f64(dt_local);
+    sstate.dt = scan.time_step(config.cfl, eos, &*comm.0);
 }
 
 /// `PostSetup` (one-shot): fill every cell's conserved state from the initial-
