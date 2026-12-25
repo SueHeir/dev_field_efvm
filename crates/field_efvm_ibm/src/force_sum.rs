@@ -5,30 +5,38 @@ use std::collections::HashSet;
 use field_core::{StructuredMesh, Vec3};
 use grass_mpi::CommBackend;
 
-use crate::{BodyLoad, IbmMarkers, TractionSample};
+use crate::{BodyLoad, IbmMarker, IbmMarkers, TractionSample};
 
-/// A body crosses a periodic boundary and has no image one period away, so the fluid
-/// does not see the part beyond the boundary and its marker force is not defined.
+/// Why an integral over the markers of a body is not defined.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MissingImage {
-    /// The body.
-    pub body_id: u32,
-    /// One of its markers past the boundary.
-    pub position: Vec3,
+pub enum MarkerError {
+    /// The body crosses a periodic boundary and has no image one period away, so the fluid
+    /// does not see the part beyond the boundary, where the marker at `position` is.
+    MissingImage { body_id: u32, position: Vec3 },
+    /// The fluid sample of the marker at `position` lies past the ghost cells of every rank.
+    SamplePastGhosts { body_id: u32, position: Vec3 },
 }
 
-impl std::fmt::Display for MissingImage {
+impl std::fmt::Display for MarkerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "body {} crosses a periodic boundary at x = {:?} and has no image there, so its \
-             marker force is not defined. Add a copy of the body one period away.",
-            self.body_id, self.position
-        )
+        match self {
+            Self::MissingImage { body_id, position } => write!(
+                f,
+                "body {body_id} crosses a periodic boundary at x = {position:?} and has no image \
+                 there, so its marker integral is not defined. Add a copy of the body one period \
+                 away."
+            ),
+            Self::SamplePastGhosts { body_id, position } => write!(
+                f,
+                "the marker of body {body_id} at x = {position:?} samples the fluid past the \
+                 ghost cells, so its marker integral is not defined. Use a shorter sample offset \
+                 or more ghost layers."
+            ),
+        }
     }
 }
 
-impl std::error::Error for MissingImage {}
+impl std::error::Error for MarkerError {}
 
 /// The markers that touch fluid and whose sample point this rank owns. Collective.
 ///
@@ -36,19 +44,66 @@ impl std::error::Error for MissingImage {}
 /// [`compute_marker_loadings`](crate::compute_marker_loadings), return for these; the
 /// full list counts a marker near a rank seam more than once. A marker past a wall of the
 /// domain, or on the wall and facing it, is on no rank. Of a body and its periodic images
-/// together, each point is on one rank once.
+/// together, each point is on one rank once. Fails if a marker that touches fluid is on no
+/// rank.
 pub fn markers_sampled_by_rank<M: StructuredMesh>(
     sample: &TractionSample<'_, M>,
     comm: &dyn CommBackend,
     markers: &IbmMarkers,
-) -> Result<IbmMarkers, MissingImage> {
+) -> Result<IbmMarkers, MarkerError> {
+    markers_sampled_at(sample, comm, markers, |_| Some(sample.sample_offset))
+}
+
+/// [`markers_sampled_by_rank`] with the sample `offset(marker)` out, or on no point of this
+/// rank if that is `None`. Collective.
+pub(crate) fn markers_sampled_at<M: StructuredMesh>(
+    sample: &TractionSample<'_, M>,
+    comm: &dyn CommBackend,
+    markers: &IbmMarkers,
+    offset: impl Fn(&IbmMarker) -> Option<f64>,
+) -> Result<IbmMarkers, MarkerError> {
     let bounds = domain_bounds(sample.mesh, comm);
-    let mut markers = wetted_markers(markers, bounds, sample.wraps)?;
-    markers.markers.retain(|m| {
-        let x = [0, 1, 2].map(|d| m.position[d] + sample.sample_offset * m.normal[d]);
-        owns_point(sample.mesh, comm, x)
-    });
-    Ok(markers)
+    let wetted = wetted_markers(markers, bounds, sample.wraps)?.markers;
+    let owns = |m: &IbmMarker| {
+        offset(m).is_some_and(|offset| {
+            let x = [0, 1, 2].map(|d| m.position[d] + offset * m.normal[d]);
+            owns_point(sample.mesh, comm, x)
+        })
+    };
+    let owned: Vec<bool> = wetted.iter().map(owns).collect();
+    // How many of the first `n` markers are on no rank.
+    let missing = |n: usize| {
+        let here = owned[..n].iter().filter(|&&o| o).count();
+        n as f64 - comm.all_reduce_sum_f64(here as f64)
+    };
+    if missing(wetted.len()) > 0.0 {
+        let (mut none, mut some) = (0, wetted.len());
+        while some - none > 1 {
+            let middle = (none + some) / 2;
+            if missing(middle) > 0.0 { some = middle } else { none = middle }
+        }
+        let IbmMarker { body_id, position, .. } = wetted[none];
+        return Err(MarkerError::SamplePastGhosts { body_id, position });
+    }
+    let owned = wetted.into_iter().zip(owned).filter_map(|(m, o)| o.then_some(m));
+    Ok(IbmMarkers { markers: owned.collect() })
+}
+
+/// The sample offset of `marker`: `offset`, or less if that would be more than one cell away
+/// along an axis. `None` if the marker is outside this rank's cells and ghosts.
+pub(crate) fn within_a_cell<M: StructuredMesh>(
+    mesh: &M,
+    marker: &IbmMarker,
+    offset: f64,
+) -> Option<f64> {
+    let (lo, _) = mesh.locate(marker.position)?;
+    let below = mesh.cell_centroid(mesh.idx_raw(lo[0], lo[1], lo[2]));
+    let above = mesh.cell_centroid(mesh.idx_raw(lo[0] + 1, lo[1] + 1, lo[2] + 1));
+    Some((0..3).fold(offset, |offset, a| {
+        let (cell, slope) = (above[a] - below[a], marker.normal[a].abs());
+        // Cubes keep the offset itself, whatever the round-off.
+        if offset * slope > cell * (1.0 + 1.0e-9) { cell / slope } else { offset }
+    }))
 }
 
 /// Cosine above which a normal counts as pointing straight at a wall.
@@ -60,7 +115,7 @@ fn wetted_markers(
     markers: &IbmMarkers,
     bounds: [[f64; 2]; 3],
     wraps: [bool; 3],
-) -> Result<IbmMarkers, MissingImage> {
+) -> Result<IbmMarkers, MarkerError> {
     let length = bounds.map(|[lo, hi]| hi - lo);
     let near = length.map(|l| 1.0e-9 * l);
     let covered = |x: Vec3, n: Vec3| {
@@ -118,20 +173,20 @@ fn wetted_markers(
         }
     }
     match outside.iter().find(|m| !repeats(&seen, m.position)) {
-        Some(m) => Err(MissingImage { body_id: m.body_id, position: m.position }),
+        Some(m) => Err(MarkerError::MissingImage { body_id: m.body_id, position: m.position }),
         None => Ok(IbmMarkers { markers: kept }),
     }
 }
 
 /// Whether this rank owns the cell nearest to `x`; a point past the edge of the domain
-/// belongs to the rank at that edge. Always true on one rank.
+/// belongs to the rank at that edge, and a point past its ghosts to none.
 ///
 /// Cell centres are the same numbers on every rank, so ranks cannot disagree.
 fn owns_point<M: StructuredMesh>(mesh: &M, comm: &dyn CommBackend, x: Vec3) -> bool {
+    let Some((lo, _)) = mesh.locate(x) else { return false };
     if comm.size() == 1 {
         return true;
     }
-    let Some((lo, _)) = mesh.locate(x) else { return false };
     let (ng, dims) = (mesh.n_ghost(), mesh.dims());
     let below = mesh.cell_centroid(mesh.idx_raw(lo[0], lo[1], lo[2]));
     let above = mesh.cell_centroid(mesh.idx_raw(lo[0] + 1, lo[1] + 1, lo[2] + 1));

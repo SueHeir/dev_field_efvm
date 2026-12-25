@@ -42,8 +42,8 @@ use grass_app::prelude::*;
 use grass_scheduler::{Local, Res, ResMut};
 
 mod force_sum;
-pub use force_sum::{markers_sampled_by_rank, MissingImage};
-use force_sum::{at_domain_edge, sum_vec, Span};
+pub use force_sum::{markers_sampled_by_rank, MarkerError};
+use force_sum::{at_domain_edge, markers_sampled_at, sum_vec, within_a_cell, Span};
 
 mod reach;
 pub use reach::wrapped_axes;
@@ -829,8 +829,9 @@ pub struct IbmMarkers {
 /// and the same on each of them: do not reduce it again.
 ///
 /// Like [`WallForce`], the force of the fluid on the surface inside the domain; a body and
-/// its periodic images count once. Not a number, with a message, if a body crosses a
-/// periodic boundary without an image (see [`MissingImage`]).
+/// its periodic images count once. Each marker samples the fluid one cell width along x
+/// out, or less where that is more than one cell along another axis. Not a number, with a
+/// message, if the integral is not defined (see [`MarkerError`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MarkerForce {
     pub pressure: Vec3,
@@ -873,14 +874,13 @@ pub struct TractionSample<'a, M: StructuredMesh> {
 }
 
 impl<M: StructuredMesh> TractionSample<'_, M> {
-    /// The fluid one [`sample_offset`](Self::sample_offset) out from `marker`, if this
-    /// rank can sample it.
+    /// The fluid `offset` out from `marker`, if this rank can sample it.
     ///
     /// Across a boundary that the halo does not wrap, reads the owned cells themselves:
     /// the ghosts there are one stage old.
-    fn fluid_at(&self, marker: &IbmMarker) -> Option<PrimVar> {
+    fn fluid_at(&self, marker: &IbmMarker, offset: f64) -> Option<PrimVar> {
         let mesh = self.mesh;
-        let x = [0, 1, 2].map(|d| marker.position[d] + self.sample_offset * marker.normal[d]);
+        let x = [0, 1, 2].map(|d| marker.position[d] + offset * marker.normal[d]);
         let by_halo = mesh.halo_plan().periodicity();
         let (ng, dims) = (mesh.n_ghost(), mesh.dims());
         sample_trilinear_from(mesh, self.state, self.mask, self.eos, x, |mut ijk| {
@@ -907,13 +907,21 @@ pub fn compute_marker_loadings<M: StructuredMesh>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
 ) -> (Vec3, Vec3) {
-    let TractionSample { sample_offset, visc, .. } = sample;
+    marker_loadings_at(&sample, markers, |_| Some(sample.sample_offset))
+}
+
+/// [`compute_marker_loadings`] with the sample `offset(marker)` out.
+fn marker_loadings_at<M: StructuredMesh>(
+    sample: &TractionSample<'_, M>,
+    markers: &IbmMarkers,
+    offset: impl Fn(&IbmMarker) -> Option<f64>,
+) -> (Vec3, Vec3) {
+    let visc = sample.visc;
     let mut fp = [0.0; 3];
     let mut fv = [0.0; 3];
     for m in &markers.markers {
-        let Some(img) = sample.fluid_at(m) else {
-            continue;
-        };
+        let Some(offset) = offset(m) else { continue };
+        let Some(img) = sample.fluid_at(m, offset) else { continue };
         if ![img.p, img.t, img.u, img.v, img.w].iter().all(|x| x.is_finite()) {
             continue;
         }
@@ -928,7 +936,7 @@ pub fn compute_marker_loadings<M: StructuredMesh>(
         for d in 0..3 {
             let ut = us[d] - udotn * m.normal[d]; // tangential slip component
             fp[d] += -img.p * m.normal[d] * m.area;
-            fv[d] += mu * ut / sample_offset * m.area;
+            fv[d] += mu * ut / offset * m.area;
         }
     }
     (fp, fv)
@@ -978,7 +986,7 @@ pub fn compute_marker_loadings_per_body<M: StructuredMesh>(
         if b >= n_bodies {
             continue;
         }
-        let Some(img) = sample.fluid_at(m) else {
+        let Some(img) = sample.fluid_at(m, sample_offset) else {
             continue;
         };
         if ![img.p, img.t, img.u, img.v, img.w].iter().all(|x| x.is_finite()) {
@@ -1047,23 +1055,24 @@ fn compute_cylinder_markers<M: StructuredMesh>(
     }
 }
 
-/// Sets `force` from `markers`, or to not-a-number if a periodic image is missing, which
-/// rank 0 reports the first time. Collective.
+/// Sets `force` from `markers`, each sampled at most one cell away along each axis, or to
+/// not-a-number if it is not defined, which rank 0 reports the first time. Collective.
 pub(crate) fn update_marker_force<M: StructuredMesh>(
     sample: TractionSample<'_, M>,
     comm: &dyn CommBackend,
     markers: &IbmMarkers,
     force: &mut MarkerForce,
 ) {
-    match markers_sampled_by_rank(&sample, comm, markers) {
+    let offset = |m: &IbmMarker| within_a_cell(sample.mesh, m, sample.sample_offset);
+    match markers_sampled_at(&sample, comm, markers, offset) {
         Ok(owned) => {
-            let (p, v) = compute_marker_loadings(sample, &owned);
+            let (p, v) = marker_loadings_at(&sample, &owned, offset);
             force.pressure = sum_vec(comm, p);
             force.viscous = sum_vec(comm, v);
         }
-        Err(missing) => {
+        Err(why) => {
             if comm.rank() == 0 && !force.pressure[0].is_nan() {
-                eprintln!("MarkerForce: {missing}");
+                eprintln!("MarkerForce: {why}");
             }
             *force = MarkerForce { pressure: [f64::NAN; 3], viscous: [f64::NAN; 3] };
         }
@@ -1230,8 +1239,9 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
 /// accumulates `k * (T_sample - t_wall) / sample_offset * area` (positive into
 /// the solid). Returns `(total_heat_into_solid, total_marker_area)`.
 ///
-/// Covers only the markers this rank can sample. On several ranks, pass the list from
-/// [`markers_sampled_by_rank`] and sum the result over ranks.
+/// Covers only the markers this rank can sample and leaves the others out of both sums.
+/// Pass the list from [`markers_sampled_by_rank`], which fails if a sample lies past the
+/// ghost cells, and on several ranks sum the result over them.
 pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -1248,8 +1258,9 @@ pub fn compute_marker_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
 /// Returns `(total_heat_into_solid, total_marker_area)` where positive heat
 /// flows from fluid into solid.
 ///
-/// Covers only the markers this rank can sample. On several ranks, pass the list from
-/// [`markers_sampled_by_rank`] and sum the result over ranks.
+/// Covers only the markers this rank can sample and leaves the others out of both sums.
+/// Pass the list from [`markers_sampled_by_rank`], which fails if a sample lies past the
+/// ghost cells, and on several ranks sum the result over them.
 pub fn compute_marker_heat_flux_with<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -1261,7 +1272,7 @@ pub fn compute_marker_heat_flux_with<M: StructuredMesh, E: Eos + ?Sized>(
     let mut q_total = 0.0;
     let mut area_total = 0.0;
     for (idx, m) in markers.markers.iter().enumerate() {
-        let Some(img) = sample.fluid_at(m) else {
+        let Some(img) = sample.fluid_at(m, sample_offset) else {
             continue;
         };
         if !img.t.is_finite() {
@@ -1282,7 +1293,7 @@ pub fn compute_marker_heat_flux_with<M: StructuredMesh, E: Eos + ?Sized>(
 /// `t_wall_at_marker(idx, marker)`.
 ///
 /// Returns one entry per marker in `markers.markers`; markers whose sample
-/// point is off-rank or non-finite receive `0.0`.
+/// point is off-rank, past the ghost cells or non-finite receive `0.0`.
 pub fn compute_marker_heat_flux_profile<M: StructuredMesh, E: Eos + ?Sized>(
     sample: TractionSample<'_, M>,
     markers: &IbmMarkers,
@@ -1293,7 +1304,7 @@ pub fn compute_marker_heat_flux_profile<M: StructuredMesh, E: Eos + ?Sized>(
     let TractionSample { sample_offset, visc, .. } = sample;
     let mut profile = Vec::with_capacity(markers.markers.len());
     for (idx, m) in markers.markers.iter().enumerate() {
-        let Some(img) = sample.fluid_at(m) else {
+        let Some(img) = sample.fluid_at(m, sample_offset) else {
             profile.push(0.0);
             continue;
         };

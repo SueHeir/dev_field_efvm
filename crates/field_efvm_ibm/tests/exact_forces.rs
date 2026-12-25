@@ -14,10 +14,10 @@ use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
 use field_efvm_ibm::field_geom::{box_mesh, cylinder_mesh};
 use field_efvm_ibm::{
     collect_cylinder_staircase_faces, compute_wall_heat_flux, compute_wall_heat_flux_per_cell,
-    wrapped_axes, AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor,
-    MarkerForce, MeshBody, MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane,
-    PlaneIbmPlugin, PrescribedMotion, RigidBodyShape, SolidWallThermal, SphereBody,
-    SphereIbmPlugin, WallForce,
+    markers_sampled_by_rank, wrapped_axes, AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin,
+    GhostCellIbmPluginFor, IbmMarkers, MarkerError, MarkerForce, MeshBody, MeshIbmPlugin,
+    MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin, PrescribedMotion,
+    RigidBodyShape, SolidWallThermal, SphereBody, SphereIbmPlugin, TractionSample, WallForce,
 };
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
@@ -778,7 +778,7 @@ fn check_marker_force(case: Case, app: &App, verdicts: &mut Verdicts) {
         verdicts.check(if refused { 0.0 } else { 1.0 }, 0.0, what);
         return;
     }
-    if case.flow == Flow::Uniform {
+    if case.flow == Flow::Uniform || case.grid != Grid::Cubes && case.flow == Flow::WarmLinear {
         let exact = case.exact_on_surface();
         let what =
             format!("MarkerForce, {}: {:.3?} surface {exact:.3?}", name(case), force.pressure);
@@ -789,8 +789,13 @@ fn check_marker_force(case: Case, app: &App, verdicts: &mut Verdicts) {
     let unset_ghosts = case.wrap == Wrap::Plugin
         && case.shape == Shape::MovingBox
         && case.centre[1] == HALF;
+    if case.grid == Grid::Flat && case.place == "under the ceiling" {
+        check_refused_offset(case, app, verdicts);
+    }
+    // Only an even grid looks the same from both places.
+    let same_grid = case.grid != Grid::Graded;
     let moved = matches!(case.flow, Flow::Uniform | Flow::Hydrostatic | Flow::Shear);
-    if case.periodic == [true, false, false] && moved && !unset_ghosts {
+    if case.periodic == [true, false, false] && moved && same_grid && !unset_ghosts {
         let mut inside = case;
         inside.centre[0] = 0.5;
         inside.images = false;
@@ -803,6 +808,26 @@ fn check_marker_force(case: Case, app: &App, verdicts: &mut Verdicts) {
         );
         verdicts.check(worst, BAND, what);
     }
+}
+
+/// A sample offset that reaches past the ghost cells is an error, not a lost marker.
+fn check_refused_offset(case: Case, app: &App, verdicts: &mut Verdicts) {
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let comm = app.get_resource_ref::<CommResource>().unwrap();
+    let sample = TractionSample {
+        mesh: &*app.get_resource_ref::<UniformMesh>().unwrap(),
+        state: &reg.expect::<CfdState>("CfdState"),
+        mask: &reg.expect::<SolidMask>("SolidMask"),
+        eos: &IdealGas::air(),
+        sample_offset: DX,
+        visc: Viscosity::Constant(MU),
+        wraps: case.periodic,
+    };
+    let markers = app.get_resource_ref::<IbmMarkers>().unwrap();
+    let found = markers_sampled_by_rank(&sample, &*comm.0, &markers);
+    let refused = matches!(found, Err(MarkerError::SamplePastGhosts { .. }));
+    let what = format!("markers past the ghosts, {}", name(case));
+    verdicts.check(if refused { 0.0 } else { 1.0 }, 0.0, what);
 }
 
 /// Moving everything along a periodic axis must not change the forces of a flow, whose
@@ -838,7 +863,7 @@ fn a_force_is_the_exact_force_of_the_fluid_on_every_rank() {
         if case.temperature(case.centre).is_some() {
             check_wall_heat(case, &app, &mut verdicts);
         }
-        if case.shape.has_markers() && case.grid == Grid::Cubes {
+        if case.shape.has_markers() {
             check_marker_force(case, &app, &mut verdicts);
         }
     }
