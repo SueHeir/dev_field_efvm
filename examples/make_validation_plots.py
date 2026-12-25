@@ -96,8 +96,18 @@ ROOT = Path(__file__).resolve().parent
 #   2983 s): Cd (marker, averaged over last 20%) 2.5413 vs correlation 2.6095
 #   -> 2.61% (tol 5.0%); Cd peak-to-peak over the window 2.57% (steady gate
 #   3.0%). Was 2.5402 / 2.66% / 2.65% under tau_ij = mu du_i/dx_j.
+#   2026-12-25, x86_64 Linux: Cd 2.5269 -> 3.16%, peak-to-peak 3.04% -> FAIL.
 SPHERE_CD = 2.5413
 SPHERE_RESULT = (
+    "**The gate FAILS today, on steadiness.** Re-run 2026-12-25 (x86_64 Linux): "
+    "Cd 2.5269 vs 2.6095, 3.16% error (tolerance 5.0%), and a Cd peak-to-peak of "
+    "**3.04% (steady gate 3.0%)**. The band is not widened. The change came with "
+    "`995ab9be`, which added the missing conduction term to the diffusive "
+    "time-step limit: its parent `16c93021` reproduces the 2026-12-05 log below byte "
+    "for byte on the same machine, and `995ab9be` gives today's numbers, as does "
+    "every later commit tried. The run is a fixed 9000 RK substeps, so the "
+    "smaller, correct step covers less physical time and the start-up ripple has "
+    "decayed less. The case needs a longer run, not a wider band.\n\n"
     "A live 3-D Navier-Stokes solve past a `field_efvm_ibm::Sphere` at Re = 20 on a "
     "D/dx = 12 grid, with the marker-integrated drag averaged over a converged "
     "window. Re-run 2026-12-05 under the full Newtonian viscous stress "
@@ -122,7 +132,8 @@ SPHERE_RESULT = (
     "cannot see something that small."
 )
 SPHERE_INDEX = (
-    "PASS - Cd 2.5413 vs 2.6095 (2.61%), ptp 2.57% "
+    "FAIL - Cd 2.5269 vs 2.6095 (3.16%), ptp 3.04% (gate 3.0%) since 995ab9be; "
+    "PASS until then - Cd 2.5413 vs 2.6095 (2.61%), ptp 2.57% "
     "(was 2.5402 / 2.66% / 2.65% pre-stress-fix; shift 0.04%, under the ripple; "
     "an independent run on main had already reported 2.5413 / 2.61% / 2.57% "
     "before this one, so these digits are reproduced, not single-sourced); "
