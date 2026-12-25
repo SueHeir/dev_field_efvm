@@ -181,7 +181,8 @@ fn run_shock_tube(
     }
 
     let time = app.get_resource_ref::<SolverState>().unwrap().time;
-    let tripped = app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some()
+        || app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -310,7 +311,8 @@ fn run_piston_normal_shock(m1: f64, thermally_perfect: bool) -> NormalShockMetri
         }
     }
 
-    let tripped = app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some()
+        || app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -486,7 +488,8 @@ fn run_couette(thermally_perfect: bool, t_wall: f64, u_top: f64, h_chan: f64) ->
         }
     }
 
-    let tripped = app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some()
+        || app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -615,7 +618,8 @@ fn run_stagnation_end_wall(thermally_perfect: bool) -> StagnationEndWallMetrics 
         }
     }
 
-    let tripped = app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some()
+        || app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");

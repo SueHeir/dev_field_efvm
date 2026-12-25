@@ -560,7 +560,9 @@ fn main() {
             let ss = app.get_resource_ref::<SolverState>().unwrap();
             let fts = ss.time / t_ft;
 
-            if !check_fluid_finite(&mesh, &state, &mask) {
+            if field_efvm_solver::unusable_state(&app).is_some()
+                || !check_fluid_finite(&mesh, &state, &mask)
+            {
                 stop_reason = "non_finite";
                 eprintln!("[{}] NON-FINITE at step {} (ft={:.2})", args.tag, step, fts);
                 break;

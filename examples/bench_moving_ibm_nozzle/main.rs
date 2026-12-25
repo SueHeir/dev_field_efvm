@@ -810,8 +810,9 @@ fn run_positivity(args: &Args) -> bool {
         (ss.step, ss.time)
     };
     let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
+    let tripped = field_efvm_solver::unusable_state(&app).is_some() || scan.tripped();
     let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
-    let pass = !scan.tripped() && scan.min_rho() > 0.0 && scan.min_p() > 0.0 && budget.nozzle_flux.rho > 0.0;
+    let pass = !tripped && scan.min_rho() > 0.0 && scan.min_p() > 0.0 && budget.nozzle_flux.rho > 0.0;
 
     let json = format!(
         "{{\n  \"gate\": \"positivity_hot_jet\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"sim_time\": {:.6e},\n  \"p_exit_over_p_amb\": {:.2},\n  \"t_exit_K\": {:.2},\n  \"v_exit_rel\": {:.2},\n  \"tripped\": {},\n  \"min_rho\": {:.6e},\n  \"min_p\": {:.6e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"nozzle_mass_injected\": {:.6e},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
@@ -822,7 +823,7 @@ fn run_positivity(args: &Args) -> bool {
         p_e / p_amb,
         t_e,
         v_rel,
-        scan.tripped(),
+        tripped,
         scan.min_rho(),
         scan.min_p(),
         budget.n_covered_total,
@@ -837,7 +838,7 @@ fn run_positivity(args: &Args) -> bool {
         step_done,
         p_e / p_amb,
         t_e,
-        scan.tripped(),
+        tripped,
         scan.min_rho(),
         scan.min_p(),
         if pass { "PASS" } else { "FAIL" }
@@ -1163,11 +1164,12 @@ fn run_demo(args: &Args) -> bool {
     finish_movie(&app, "[demo] ");
 
     let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
+    let tripped = field_efvm_solver::unusable_state(&app).is_some() || scan.tripped();
     let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
     let err = budget.closure_error();
     let closure_max = (err.rho.abs() / budget.initial_fluid.rho.abs().max(1.0))
         .max(err.rho_e.abs() / budget.initial_fluid.rho_e.abs().max(1.0));
-    let pass = !scan.tripped() && closure_max <= 1e-11;
+    let pass = !tripped && closure_max <= 1e-11;
 
     let json = format!(
         "{{\n  \"gate\": \"demo_descending_jet\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"nx\": {},\n  \"ny\": {},\n  \"steps\": {},\n  \"sim_time\": {:.6e},\n  \"tripped\": {},\n  \"min_rho\": {:.6e},\n  \"min_p\": {:.6e},\n  \"closure_max\": {:.3e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
@@ -1177,7 +1179,7 @@ fn run_demo(args: &Args) -> bool {
         ny,
         step,
         t_sim,
-        scan.tripped(),
+        tripped,
         scan.min_rho(),
         scan.min_p(),
         closure_max,
@@ -1193,7 +1195,7 @@ fn run_demo(args: &Args) -> bool {
         ny,
         step,
         t_sim,
-        scan.tripped(),
+        tripped,
         closure_max,
         budget.n_covered_total,
         budget.n_fresh_total,
@@ -1309,6 +1311,7 @@ fn run_axisym(args: &Args) -> bool {
 
         let sim_time = app.get_resource_ref::<SolverState>().unwrap().time;
         let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
+        let tripped = field_efvm_solver::unusable_state(&app).is_some() || scan.tripped();
         let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
         let err = budget.closure_error();
 
@@ -1351,7 +1354,7 @@ fn run_axisym(args: &Args) -> bool {
         let thrust_rel_err =
             (thrust_meas - thrust_disc_analytic).abs() / thrust_disc_analytic.max(1e-12);
 
-        let pass = !scan.tripped()
+        let pass = !tripped
             && max_closure <= 1e-11
             && area_rel_err <= 0.01
             && max_swirl <= 1e-11
@@ -1367,7 +1370,7 @@ fn run_axisym(args: &Args) -> bool {
             mdot_rel_err * 100.0,
             thrust_rel_err * 100.0,
             budget.hoop_source.rho_v,
-            scan.tripped(),
+            tripped,
             budget.n_covered_total,
             budget.n_fresh_total,
             if pass { "PASS" } else { "FAIL" }
@@ -1389,7 +1392,7 @@ fn run_axisym(args: &Args) -> bool {
             thrust_rel_err,
             budget.hoop_source.rho_v,
             max_swirl,
-            scan.tripped(),
+            tripped,
             budget.n_covered_total,
             budget.n_fresh_total,
         )

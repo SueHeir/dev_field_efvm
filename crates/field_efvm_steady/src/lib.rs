@@ -765,7 +765,7 @@ impl Default for SteadyCriterion {
 /// Verdict of the steadiness test, updated every recorded step.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SteadyState {
-    /// The criterion has been met. Sticky, but cleared by a non-finite residual.
+    /// The criterion has been met. Sticky, but cleared by `non_finite` or `unusable`.
     pub reached: bool,
     /// Step at which it was first met.
     pub at_step: Option<u64>,
@@ -773,20 +773,34 @@ pub struct SteadyState {
     pub rel: f64,
     /// Consecutive satisfying records so far.
     pub consecutive: usize,
-    /// The residual grew past `divergence_factor` or became non-finite (sticky).
+    /// The residual grew past `divergence_factor`, or `non_finite` or `unusable` (sticky).
     pub diverged: bool,
     /// A residual was NaN or infinite (sticky). Such a run never becomes steady.
     pub non_finite: bool,
+    /// The solver recorded an unusable fluid state (sticky). Such a run never becomes
+    /// steady, even if the cell recovers.
+    pub unusable: bool,
     /// Records consumed so far — lets the system be idempotent within a step.
     pub seen: usize,
+}
+
+impl SteadyState {
+    fn fail(&mut self) {
+        self.diverged = true;
+        self.reached = false;
+        self.at_step = None;
+        self.consecutive = 0;
+    }
 }
 
 /// `Output`: evaluate [`SteadyCriterion`] against the newest residual records.
 pub fn steady_stop_system(
     crit: Res<SteadyCriterion>,
     hist: Res<ResidualHistory>,
+    solver: Res<SolverState>,
     mut steady: ResMut<SteadyState>,
 ) {
+    steady.unusable |= solver.unusable().is_some();
     evaluate_steady(&crit, &hist, &mut steady);
 }
 
@@ -798,6 +812,9 @@ pub fn evaluate_steady(
     hist: &ResidualHistory,
     steady: &mut SteadyState,
 ) {
+    if steady.unusable {
+        steady.fail();
+    }
     while steady.seen < hist.records.len() {
         let idx = steady.seen;
         steady.seen += 1;
@@ -805,11 +822,8 @@ pub fn evaluate_steady(
         let rel = if crit.normalise_on_peak { rec.rel_peak } else { rec.rel_ref };
         steady.rel = rel;
         steady.non_finite |= rec.l2.iter().any(|r| !r.is_finite());
-        if steady.non_finite {
-            steady.diverged = true;
-            steady.reached = false;
-            steady.at_step = None;
-            steady.consecutive = 0;
+        if steady.non_finite || steady.unusable {
+            steady.fail();
             continue;
         }
         if crit.divergence_factor > 0.0 && rel.is_finite() && rel > crit.divergence_factor {
@@ -875,7 +889,8 @@ pub fn steady_reached(app: &App) -> bool {
     app.get_resource_ref::<SteadyState>().map(|s| s.reached).unwrap_or(false)
 }
 
-/// Has the run diverged, by residual growth or a non-finite residual? `false`
+/// Has the run diverged, by residual growth, a non-finite residual or an unusable
+/// fluid state? `false`
 /// when [`SteadyStopPlugin`] is not installed.
 pub fn steady_diverged(app: &App) -> bool {
     app.get_resource_ref::<SteadyState>().map(|s| s.diverged).unwrap_or(false)

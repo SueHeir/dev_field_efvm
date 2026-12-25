@@ -279,7 +279,8 @@ fn main() {
         if step % 20 == 0 {
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.get::<CfdState>().unwrap();
-            if !state.u.iter().all(|u| u.rho.is_finite() && u.rho > 0.0) {
+            let usable = field_efvm_solver::unusable_state(&app).is_none();
+            if !usable || !state.u.iter().all(|u| u.rho.is_finite() && u.rho > 0.0) {
                 nonphysical = true;
                 stop_reason = "nonphysical";
                 println!("# NON-PHYSICAL state at step {step}");
@@ -334,6 +335,7 @@ fn main() {
     };
 
     let positive = min_rho > 0.0 && min_p > 0.0 && min_rho.is_finite() && min_p.is_finite();
+    nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
     let l3 = positive && !nonphysical;
     let wall = t0.elapsed().as_secs_f64();
 

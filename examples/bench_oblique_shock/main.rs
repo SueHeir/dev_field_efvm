@@ -746,6 +746,7 @@ fn main() {
             );
         }
 
+        nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
         // A non-physical state is a bug, not a result: stop and fail loudly.
         if nonphysical {
             stop_reason = "nonphysical";

@@ -497,6 +497,7 @@ fn main() {
             );
         }
 
+        nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
         if nonphysical {
             stop_reason = "nonphysical";
             break;

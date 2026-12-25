@@ -35,6 +35,8 @@ pub enum OnUnusableState {
 /// Lets a driver that reports blow-up as a result learn of an unusable fluid state
 /// from [`unusable_state`] instead of a panic (see [`OnUnusableState::Record`]).
 ///
+/// The driver must report a run that recorded one as diverged, even if it recovers.
+///
 /// # Panics
 /// If `app` has no [`SolverState`] yet; [`IntegratorPlugin`](crate::IntegratorPlugin)
 /// adds it.
@@ -50,10 +52,39 @@ pub fn record_unusable_states(app: &mut App) {
 /// The first unusable state met since [`record_unusable_states`], the same step on
 /// every rank.
 pub fn unusable_state(app: &App) -> Option<UnusableState> {
-    match app.get_resource_ref::<SolverState>()?.on_unusable {
-        OnUnusableState::Record(first) => first,
-        OnUnusableState::Stop => None,
+    app.get_resource_ref::<SolverState>()?.unusable()
+}
+
+impl SolverState {
+    /// The first unusable state met, if this run records them.
+    pub fn unusable(&self) -> Option<UnusableState> {
+        match self.on_unusable {
+            OnUnusableState::Record(first) => first,
+            OnUnusableState::Stop => None,
+        }
     }
+}
+
+/// The cell of the lowest rank that has one, on every rank. Collective.
+fn share_cell(
+    cell: Option<(Vec3, ConsVar)>,
+    comm: &dyn CommBackend,
+) -> Option<(Vec3, ConsVar)> {
+    let mine = cell.map_or(f64::INFINITY, |_| f64::from(comm.rank()));
+    let owner = comm.all_reduce_min_f64(mine);
+    if owner.is_infinite() {
+        return None;
+    }
+    let (x, u) = cell.filter(|_| mine == owner).unwrap_or(([0.0; 3], ConsVar::ZERO));
+    let sum = |v: f64| comm.all_reduce_sum_f64(v);
+    let u = ConsVar {
+        rho: sum(u.rho),
+        rho_u: sum(u.rho_u),
+        rho_v: sum(u.rho_v),
+        rho_w: sum(u.rho_w),
+        rho_e: sum(u.rho_e),
+    };
+    Some((x.map(sum), u))
 }
 
 /// The largest CFL rate over owned cells, and the first fluid cell without one.
@@ -106,8 +137,21 @@ impl CflScan {
             return;
         }
         if let OnUnusableState::Record(first) = &mut now.on_unusable {
-            let (step, time) = (now.step, now.time);
-            first.get_or_insert(UnusableState { step, time, cell: self.unusable });
+            if first.is_none() {
+                let (step, time) = (now.step, now.time);
+                *first = Some(UnusableState { step, time, cell: self.unusable });
+                let cell = share_cell(self.unusable, comm);
+                if comm.rank() == 0 {
+                    let what = cell.map_or("no cell has a wave speed".to_string(), |(x, u)| {
+                        let p = eos.pressure(&u);
+                        format!("rho = {:e}, p = {p:e} at x = {x:?}", u.rho)
+                    });
+                    eprintln!(
+                        "unusable fluid state at step {step}, t = {time:e}: {what}; \
+                         this run counts as diverged"
+                    );
+                }
+            }
             now.dt = comm.all_reduce_min_f64(usable);
             return;
         }

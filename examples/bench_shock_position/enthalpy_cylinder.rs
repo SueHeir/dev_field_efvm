@@ -367,12 +367,14 @@ fn run_case(
             resid.push((s / cur.len() as f64).sqrt());
         }
         rho_prev = cur;
+        nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
         if nonphysical {
             stop_reason = "nonphysical";
             break;
         }
     }
     let secs = t0.elapsed().as_secs_f64();
+    nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
 
     // ── Diagnose the stagnation line ────────────────────────────────────────
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();

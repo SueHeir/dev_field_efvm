@@ -1007,7 +1007,7 @@ fn main() {
             .u
             .iter()
             .any(|u| !u.rho.is_finite() || u.rho <= 0.0 || !u.rho_e.is_finite());
-        if bad {
+        if bad || field_efvm_solver::unusable_state(&app).is_some() {
             eprintln!("CASE-STATUS: NONPHYSICAL  (negative or non-finite state)");
             std::process::exit(2);
         }

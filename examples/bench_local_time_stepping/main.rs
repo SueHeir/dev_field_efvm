@@ -29,7 +29,7 @@ use field_efvm_solver::{
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_efvm_steady::{
-    LocalTimeStep, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualHistory,
+    steady_diverged, LocalTimeStep, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualHistory,
     ResidualMonitorPlugin, SteadyCriterion, SteadyState, SteadyStopPlugin,
 };
 use field_core::{
@@ -177,16 +177,16 @@ fn march(app: &mut App, label: &str, max_steps: u64, max_secs: f64) -> RunResult
     let t0 = Instant::now();
     let mut stop_reason = "max_steps";
     loop {
+        if steady_diverged(app) || field_efvm_solver::unusable_state(app).is_some() {
+            stop_reason = "diverged";
+            break;
+        }
         let step = app.get_resource_ref::<SolverState>().unwrap().step;
         if step >= max_steps {
             break;
         }
         if app.get_resource_ref::<SteadyState>().map(|s| s.reached).unwrap_or(false) {
             stop_reason = "steady";
-            break;
-        }
-        if app.get_resource_ref::<SteadyState>().map(|s| s.diverged).unwrap_or(false) {
-            stop_reason = "diverged";
             break;
         }
         if max_secs > 0.0 && t0.elapsed().as_secs_f64() >= max_secs {
@@ -1085,7 +1085,8 @@ fn case_timeaccurate(n: usize, cfl: f64, steps: u64, out: &str) -> CaseOutcome {
         );
     }
 
-    let pass = bitwise && clock_same && da == db;
+    let usable = [&ra, &rb].iter().all(|r| r.stop_reason != "diverged");
+    let pass = usable && bitwise && clock_same && da == db;
     println!("# {} timeaccurate", verdict(pass));
     CaseOutcome {
         name: "timeaccurate",

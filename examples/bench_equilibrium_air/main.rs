@@ -419,11 +419,8 @@ fn run_piston_normal_shock(m1: f64, p1: f64, t1: f64, n: usize) -> ShockCaptureR
         }
     }
 
-    let tripped = app
-        .get_resource_ref::<PositivityTripwire>()
-        .unwrap()
-        .0
-        .tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some()
+        || app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -691,7 +688,7 @@ fn run_high_temp_shock_tube(n: usize, eos_choice: EosChoice, flux: FluxChoice) -
     }
 
     let tw = app.get_resource_ref::<PositivityTripwire>().unwrap();
-    let tripped = tw.0.tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some() || tw.0.tripped();
     let min_rho = tw.0.min_rho();
     let min_p = tw.0.min_p();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
@@ -861,11 +858,8 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
         }
     }
 
-    let tripped = app
-        .get_resource_ref::<PositivityTripwire>()
-        .unwrap()
-        .0
-        .tripped();
+    let tripped = field_efvm_solver::unusable_state(&app).is_some()
+        || app.get_resource_ref::<PositivityTripwire>().unwrap().0.tripped();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");

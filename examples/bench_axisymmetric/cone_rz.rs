@@ -340,7 +340,7 @@ fn main() {
     let st = reg.get::<CfdState>().unwrap();
     let [ni, nj, _] = mesh.dims();
 
-    let mut finite = true;
+    let mut finite = field_efvm_solver::unusable_state(&app).is_none();
     let (z0, z1) = (0.5 * l_axial, 0.9 * l_axial);
 
     // Per-cell physical (z, r) and theta.

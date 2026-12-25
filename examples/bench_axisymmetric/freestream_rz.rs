@@ -197,7 +197,7 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
     let scale = [u0.rho, m_scale, m_scale, m_scale, u0.rho_e];
     let [ni, nj, _] = mesh.dims();
     let (mut e_all, mut e_axis, mut d_abs) = (0.0f64, 0.0f64, 0.0f64);
-    let mut finite = true;
+    let mut finite = field_efvm_solver::unusable_state(&app).is_none();
     for i in 0..ni {
         for j in 0..nj {
             let cc = mesh.idx(i, j, 0);

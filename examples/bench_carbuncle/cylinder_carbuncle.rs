@@ -400,6 +400,7 @@ fn main() {
         }
         resid.sample(now, &fluid_density(&*mesh, &state, Some(&mask)));
     }
+    let nonphysical_at = nonphysical_at.or(field_efvm_solver::unusable_state(&app).map(|s| s.step));
 
     // The last step is almost never a multiple of `--movie-every` (and a
     // wall-clocked run stops wherever it stops), so ask for the final state

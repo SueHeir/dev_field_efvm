@@ -442,7 +442,8 @@ fn main() {
                 let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
                 let mask = reg.expect::<SolidMask>("SolidMask");
                 let state = reg.expect::<CfdState>("CfdState");
-                let ok = check_fluid_finite(&mesh, &state, &mask);
+                let ok = field_efvm_solver::unusable_state(&app).is_none()
+                    && check_fluid_finite(&mesh, &state, &mask);
                 let (p0, q0) = if ok {
                     sample_surface_at_angle(
                         &mesh,
@@ -522,7 +523,9 @@ fn main() {
     let (clamped_ghosts, total_ghosts, max_ghost_rho_ratio) =
         ghost_diagnostics(&mesh, &state, &mask, &ghosts, &gas, spec.t_wall);
 
-    let finite_final = stop_reason != "non_finite" && check_fluid_finite(&mesh, &state, &mask);
+    let finite_final = field_efvm_solver::unusable_state(&app).is_none()
+        && stop_reason != "non_finite"
+        && check_fluid_finite(&mesh, &state, &mask);
 
     let (
         p0_pa,

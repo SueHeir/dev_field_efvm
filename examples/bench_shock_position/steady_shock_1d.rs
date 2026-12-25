@@ -552,12 +552,14 @@ fn run_case(
         pert_max = pert_max.max(p);
         pert_hist.push((now, p));
         rho_prev = cur;
+        nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
         if nonphysical {
             stop_reason = "nonphysical";
             break;
         }
     }
     let secs = t0.elapsed().as_secs_f64();
+    nonphysical |= field_efvm_solver::unusable_state(&app).is_some();
 
     // ── Reduce ──────────────────────────────────────────────────────────────
     let res0 = resid.first().copied().unwrap_or(f64::NAN);
