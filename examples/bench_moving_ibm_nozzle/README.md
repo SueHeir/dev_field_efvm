@@ -46,6 +46,8 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 | **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `Elizabeths-Mac-Mini` (`mini-1`) | `NormalInterpolated`: closure $9.89\times 10^{-14}$, area err $0.003\%$, $\dot{m}$ err $0.52\%$, thrust err $5.83\%$, swirl $0$; `ConservativeRedistribute`: closure $1.11\times 10^{-12}$, $\dot{m}$ err $2.70\%$, thrust err $4.97\%$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, swirl $\le 10^{-11}$, `tripped == false` | **PASS** |
 | **Demo: Descending vehicle + supersonic jet over flat wall** ($200\times 150$, $t=32\text{ ms}$, 15,390 steps, 181 frames) | `Elizabeths-Mac-Mini-2` (`mini-2`) | `tripped = false`, closure $3.68\times 10^{-12}$, `cov = 1916`, `fresh = 1920`, 1080p MP4 (`1.75 MB`, 30 fps) | `tripped == false`, closure $\le 10^{-11}$ | **PASS** |
 
+**Marker position, 2026-12-25.** `MarkerForce` used to place the markers of a 2-D body its own $z$ position too high, here on the $z$ boundary. The fix moves the drags above by about 0.1 % and leaves the flow bit-identical. Before and after on `x86_64` Linux: Gate 1 $C_{D,\text{static}}$ 1.8229 → 1.8249, $C_{D,\text{moving}}$ 1.7575 → 1.7577, $\Delta$ 3.59 % → 3.68 %; Gate 2 $C_{D,\text{late}}$ 1.5854 → 1.5850. Both still PASS. The table keeps the values recorded on `aarch64`.
+
 ---
 
 ## 3. Figures & 1080p MP4 Demo
