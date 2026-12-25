@@ -1,8 +1,6 @@
 //! Which fluid a wall cell touches, and which it can sample: refuses a decomposition in
 //! which a wall cell samples past its rank's halo.
 
-use std::cell::OnceCell;
-
 use field_core::{BoundarySide, FieldRegistry, StructuredMesh, Vec3};
 use field_efvm_boundary::BoundaryRegistry;
 use field_efvm_solver::{MusclSlopes, ReconScratch, SolverConfig};
@@ -29,47 +27,77 @@ pub(crate) fn wrap_index<M: StructuredMesh>(mesh: &M, axis: usize, i: usize) -> 
 }
 
 /// Tells the cells inside the domain, owned or halo, from the boundary ghosts.
+///
+/// Cells are raw indices on each axis.
 pub(crate) struct DomainCells<'a, M> {
     mesh: &'a M,
-    halo: OnceCell<Vec<bool>>,
+    /// Whether the domain goes on past the low and the high side of this rank, by the
+    /// mesh's halo.
+    goes_on: [[bool; 2]; 3],
 }
 
 impl<'a, M: StructuredMesh> DomainCells<'a, M> {
     pub fn new(mesh: &'a M) -> Self {
-        Self { mesh, halo: OnceCell::new() }
+        let plan = mesh.halo_plan();
+        let (ng, dims) = (mesh.n_ghost(), mesh.dims());
+        let filled = |axis: usize, ghost: usize| {
+            let mut ijk = [ng; 3];
+            ijk[axis] = ghost;
+            let cell = mesh.idx_raw(ijk[0], ijk[1], ijk[2]);
+            plan.links.iter().any(|l| l.recv_cells.contains(&cell))
+                || plan.local_copies.iter().any(|l| l.dst_cells.contains(&cell))
+        };
+        let goes_on = [0, 1, 2].map(|a| [filled(a, ng - 1), filled(a, ng + dims[a])]);
+        Self { mesh, goes_on }
     }
 
-    /// Whether any of the cells `near` is fluid and inside the domain.
-    pub fn any_fluid(&self, mask: &SolidMask, near: impl IntoIterator<Item = usize>) -> bool {
-        near.into_iter().any(|c| {
-            !mask.solid[c]
-                && (self.mesh.is_local_cell(c) || self.halo.get_or_init(|| self.mark())[c])
+    fn contains(&self, ijk: [usize; 3]) -> bool {
+        let (ng, dims) = (self.mesh.n_ghost(), self.mesh.dims());
+        (0..3).all(|a| {
+            let [below, above] = self.goes_on[a];
+            (ijk[a] >= ng || below) && (ijk[a] < ng + dims[a] || above)
         })
     }
 
-    /// The cell across the `up` face on `axis` of the owned cell at raw `ijk`, or `None`
-    /// if the face lies on a domain boundary. `wraps` holds the [`wrapped_axes`].
+    /// The six cells around `ijk` that this rank stores.
+    fn around(&self, ijk: [usize; 3]) -> impl Iterator<Item = [usize; 3]> {
+        let total = self.mesh.total_dims();
+        (0..6).filter_map(move |face| {
+            let (a, mut to) = (face / 2, ijk);
+            to[a] = if face % 2 == 0 { ijk[a].checked_sub(1)? } else { ijk[a] + 1 };
+            (to[a] < total[a]).then_some(to)
+        })
+    }
+
+    fn is_solid(&self, mask: &SolidMask, [i, j, k]: [usize; 3]) -> bool {
+        mask.solid[self.mesh.idx_raw(i, j, k)]
+    }
+
+    /// Whether a cell next to `ijk` is fluid and inside the domain.
+    fn touches_fluid(&self, mask: &SolidMask, ijk: [usize; 3]) -> bool {
+        self.around(ijk).any(|n| self.contains(n) && !self.is_solid(mask, n))
+    }
+
+    /// Whether `ijk` is next to a solid cell that touches fluid, or this rank cannot tell.
+    fn touches_wall_cell(&self, mask: &SolidMask, ijk: [usize; 3]) -> bool {
+        self.around(ijk).any(|n| {
+            self.is_solid(mask, n)
+                && (self.touches_fluid(mask, n) || self.around(n).count() < 6)
+        })
+    }
+
+    /// The cell across the `up` face on `axis` of the owned cell `ijk`, or `None` if the
+    /// face lies on a domain boundary. `wraps` holds the [`wrapped_axes`].
     pub fn across(&self, ijk: [usize; 3], axis: usize, up: bool, wraps: [bool; 3]) -> Option<usize> {
         let mut to = ijk;
         to[axis] = if up { ijk[axis] + 1 } else { ijk[axis] - 1 };
-        let cell = self.mesh.idx_raw(to[0], to[1], to[2]);
-        if self.mesh.is_local_cell(cell) || self.halo.get_or_init(|| self.mark())[cell] {
-            return Some(cell);
-        }
-        wraps[axis].then(|| {
+        if !self.contains(to) {
+            if !wraps[axis] {
+                return None;
+            }
             to[axis] = wrap_index(self.mesh, axis, to[axis]);
-            self.mesh.idx_raw(to[0], to[1], to[2])
-        })
-    }
-
-    fn mark(&self) -> Vec<bool> {
-        let plan = self.mesh.halo_plan();
-        let mut halo = vec![false; self.mesh.n_cells_total()];
-        let received = plan.links.iter().flat_map(|l| &l.recv_cells);
-        for &c in received.chain(plan.local_copies.iter().flat_map(|l| &l.dst_cells)) {
-            halo[c] = true;
         }
-        halo
+        Some(self.mesh.idx_raw(to[0], to[1], to[2]))
     }
 }
 
@@ -114,7 +142,7 @@ impl PaddedExtent {
 /// halo, where the mirror would be stale and the result depend on the rank count.
 ///
 /// A wall cell whose only fluid neighbours lie outside the domain counts only if its
-/// mirror is used: by MUSCL slopes or by a CFL time step.
+/// mirror is used: by a CFL time step, or by the MUSCL slopes of a wall cell next to it.
 ///
 /// # Panics
 /// On every rank, with the same message.
@@ -135,27 +163,23 @@ pub(crate) fn refuse_unreachable_samples<M: StructuredMesh>(
         return;
     }
     let extent = extent.get_or_insert_with(|| PaddedExtent::new(&*mesh, comm));
-    let every_mirror_is_used =
-        slopes.is_some() || recon.is_some() || config.is_none_or(|c| c.fixed_dt.is_none());
+    let cfl_step = config.is_none_or(|c| c.fixed_dt.is_none());
+    let slopes = slopes.is_some() || recon.is_some();
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let domain = DomainCells::new(&*mesh);
-    let origin = mesh.idx_raw(0, 0, 0);
-    let strides = [mesh.idx_raw(1, 0, 0), mesh.idx_raw(0, 1, 0), mesh.idx_raw(0, 0, 1)]
-        .map(|c| c - origin);
-    let has_fluid_neighbour = |c: usize| {
-        domain.any_fluid(&mask, strides.iter().flat_map(|s| [c - s, c + s]))
-    };
 
     let mut first = None;
     let (mut n_cells, mut n_buried) = (0.0, 0.0);
     let mut layers = [0.0f64; 3];
-    for (c, info) in &ghosts.cells {
+    for (_, info) in &ghosts.cells {
         if mesh.locate(info.image_point).is_some() {
             continue;
         }
         let Some(past) = extent.past_halo(info.image_point) else { continue };
-        let buried = !has_fluid_neighbour(*c);
-        if buried && !every_mirror_is_used {
+        let (lo, t) = mesh.locate(info.cell_center).expect("an owned cell");
+        let cell = [0, 1, 2].map(|a| lo[a] + usize::from(t[a] > 0.5));
+        let buried = !domain.touches_fluid(&mask, cell);
+        if buried && !cfl_step && !(slopes && domain.touches_wall_cell(&mask, cell)) {
             continue;
         }
         n_cells += 1.0;

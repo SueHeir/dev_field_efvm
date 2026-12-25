@@ -325,8 +325,8 @@ fn compute_box_ghosts<M: StructuredMesh>(
 /// lie, and those mirrors enter the MUSCL slopes at the wall and the CFL step. If the
 /// image point of one is past its rank's halo, the run panics at setup rather than
 /// give a result that depends on the rank count. On a mesh one cell thick every solid
-/// cell is in that layer. First order at a fixed step does not use those mirrors and
-/// runs on any decomposition.
+/// cell is in that layer. At a fixed step only the mirrors next to a wall cell matter,
+/// and only to MUSCL.
 pub struct PlaneIbmPlugin<M: StructuredMesh> {
     planes: Vec<Plane>,
     freestream: ConsVar,

@@ -1188,7 +1188,7 @@ does not give:
 - the mirror states themselves, and a field-valued wall temperature, before the flux;
 - for a moving body, the cells the neighbour has just rebuilt, before the mirror.
 
-The test runs 108 cases against an undecomposed run at every RK stage: cylinder,
+The test runs 113 cases against an undecomposed run at every RK stage: cylinder,
 sphere, plane, box, triangulated and moving bodies; first order, MUSCL and
 clipped primitive MUSCL; adiabatic, slip, isothermal, radiative and field-valued
 walls; the wall-flux correction; stretched, periodic and 3-D meshes; both halo
@@ -1240,8 +1240,9 @@ ways, and the test covers both:
   grid so coarse that the body is a few cells wide. Any body can do this.
 - *Deep inside the body, next to a domain boundary.* Planes, boxes, spheres and moving
   bodies mirror solid cells of any depth there. For planes, boxes and spheres on a mesh
-  one cell thick, that is every solid cell. MUSCL slopes at the wall and the CFL step read those mirrors. First order
-  at a fixed step does not, and is not refused.
+  one cell thick, that is every solid cell. A CFL step reads all of those mirrors. At a
+  fixed step, MUSCL slopes at the wall read only the ones next to a wall cell, and first
+  order reads none; the others are not refused.
 
 The check looks at reach, not at the size of the error, so it also refuses some runs that
 would have matched. One rank is never refused.

@@ -78,7 +78,7 @@ struct Case {
     halo: HaloTopology,
     cells: [usize; 3],
     ghost_layers: usize,
-    /// First order at a fixed step, which uses no mirror deep inside a body.
+    /// A fixed step. At first order it uses no mirror deep inside a body.
     fixed_step: bool,
     /// The rank counts that must refuse this case; every other one must match.
     refused_on: &'static [i32],
@@ -408,6 +408,10 @@ fn refused_cases(base: Case) -> Vec<Case> {
     // Long cells.
     let long = Case { cells: [16, 64, 1], centre: [0.53, 0.39], ..flat(Body::Cylinder) };
     let long_moving = Case { body: Body::MovingCylinder, ..long };
+    // At a fixed step only the solid cells next to a wall cell matter. The 4-rank seam
+    // along y passes such cells of the box and of the 3-D plane.
+    let fixed = |case: Case, refused_on| Case { fixed_step: true, refused_on, ..case };
+    let face_only = |case: Case| Case { halo: HaloTopology::FaceOnly, ..case };
     vec![
         sphere,
         wide(sphere, 7),
@@ -416,6 +420,11 @@ fn refused_cases(base: Case) -> Vec<Case> {
         long,
         wide(long, 5),
         long_moving,
+        fixed(flat(Body::Box), &[4]),
+        face_only(fixed(flat(Body::Box), &[4])),
+        fixed(flat(Body::Plane), &[]),
+        fixed(plane, &[4]),
+        face_only(fixed(plane, &[4])),
         // This one starts, and refuses once it has moved closer to a seam.
         Case { centre: [0.53, 0.35], ..long_moving },
     ]
