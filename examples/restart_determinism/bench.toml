@@ -14,5 +14,5 @@ label = '''[restart_determinism](restart_determinism/README.md)'''
 col2 = '''bitwise checkpoint replay; rank-count-invariant digest'''
 col3 = '''full, needs MPI + p4est'''
 evidence = "transcript"
-result = '''PASS at np = 1 and np = 2'''
+result = '''PASS at np = 1, 2 and 4'''
 transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''

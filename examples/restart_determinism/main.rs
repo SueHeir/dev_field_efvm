@@ -13,8 +13,8 @@
 //! The restart check writes a rank-local checkpoint after a completed step,
 //! rebuilds the app, reads the checkpoint, continues, and requires the final
 //! state to be bitwise-identical to an uninterrupted run. The rank-count check
-//! advances a fixed smooth Euler problem and compares a coordinate-keyed digest
-//! to the single-rank reference, so the same binary gates both np=1 and np=2.
+//! advances a fixed smooth Euler problem on all ranks and, on each rank alone, on
+//! the whole mesh, and compares coordinate-keyed digests of the two.
 
 #[cfg(not(feature = "mpi_backend"))]
 fn main() {
@@ -34,7 +34,7 @@ fn main() {
     let size = world_size();
 
     let restart_ok = rd::restart_checkpoint_is_bitwise();
-    let (rank_ok, digest) = rd::fixed_problem_digest_matches_reference();
+    let (rank_ok, digest, undecomposed) = rd::digest_matches_the_undecomposed_run();
 
     if rank == 0 {
         println!("------------------------------------------------");
@@ -43,6 +43,10 @@ fn main() {
         println!(
             "  fixed-problem rank-count digest   : ({:.0}, {:.0})",
             digest.0, digest.1
+        );
+        println!(
+            "  undecomposed digest, this process : ({:.0}, {:.0})",
+            undecomposed.0, undecomposed.1
         );
         println!("  rank-count invariant digest       : {}", pass(rank_ok));
         println!("------------------------------------------------");
@@ -74,17 +78,28 @@ mod rd {
     };
     use field_efvm_state::{CfdState, ConsVar, PrimVar};
     use field_core::{
-        BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, UniformMesh, UniformMeshConfig,
-        Vec3,
+        BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, UniformMesh,
+        UniformMeshConfig, UniformMeshPlugin, Vec3,
     };
     use grass_app::prelude::*;
-    use grass_mpi::CommResource;
+    use grass_mpi::{CommResource, SingleProcessComm};
     use std::fs;
     use std::path::PathBuf;
 
     const STEPS_TOTAL: usize = 10;
     const STEPS_CHECKPOINT: usize = 5;
-    const FIXED_DIGEST_REF: (f64, f64) = (21_398_001_286.0, 21_099_935_807.0);
+
+    /// Stands in for `CommPlugin` in a run that this process does alone.
+    struct Undecomposed;
+
+    impl Plugin for Undecomposed {
+        fn build(&self, app: &mut App) {
+            app.add_resource(CommResource(Box::new(SingleProcessComm::new())));
+        }
+        fn provides(&self) -> Vec<&str> {
+            vec!["comm"]
+        }
+    }
 
     fn mesh_config() -> UniformMeshConfig {
         UniformMeshConfig {
@@ -125,10 +140,14 @@ mod rd {
     }
 
     fn build_app() -> App {
+        build_with(CommPlugin)
+    }
+
+    fn build_with(comm: impl Plugin + 'static) -> App {
         let mut app = App::new();
-        app.add_plugins(FieldDefaultPlugins {
-            mesh: mesh_config(),
-        })
+        app.add_plugins(comm)
+        .add_plugins(FieldRegistryPlugin)
+        .add_plugins(UniformMeshPlugin::new(mesh_config()))
         .add_plugins(CfdStatePlugin::new(initial_state))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(boundaries()))
@@ -166,11 +185,18 @@ mod rd {
         same_local_state(&continuous, &resumed)
     }
 
-    pub fn fixed_problem_digest_matches_reference() -> (bool, (f64, f64)) {
+    /// Whether the digests agree on every rank, then the digest of the run on all ranks
+    /// and the one of the run this process does alone.
+    pub fn digest_matches_the_undecomposed_run() -> (bool, (f64, f64), (f64, f64)) {
         let mut app = build_app();
         run_steps(&mut app, STEPS_TOTAL);
         let digest = state_digest(&app);
-        (digest == FIXED_DIGEST_REF, digest)
+        let mut alone = build_with(Undecomposed);
+        run_steps(&mut alone, STEPS_TOTAL);
+        let undecomposed = state_digest(&alone);
+        let comm = app.get_resource_ref::<CommResource>().unwrap();
+        let same = f64::from(u8::from(digest == undecomposed));
+        (comm.all_reduce_min_f64(same) == 1.0, digest, undecomposed)
     }
 
     fn checkpoint_path(app: &App) -> PathBuf {

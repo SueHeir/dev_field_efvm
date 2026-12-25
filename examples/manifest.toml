@@ -732,10 +732,10 @@ tier_of_evidence = "self-consistency"
 reference = "None external. Checks the code against its own uninterrupted / single-rank run."
 checks = [
   "restart: a rank-local checkpoint written after a completed step, reloaded into a rebuilt app and continued, reproduces the uninterrupted final state BITWISE (exact equality, no tolerance)",
-  "rank invariance: a fixed smooth Euler problem yields the same coordinate-keyed digest at np = 1 and np = 2 (exact equality)",
+  "rank invariance: a fixed smooth Euler problem yields the same coordinate-keyed digest on all ranks as on one rank alone in the same process, at np = 1 and np = 2 (exact equality)",
 ]
-measured = "np=1 and np=2 both PASS; digest (21398001286, 21099935807) identical at both rank counts"
-weakness = "Self-consistency only, and only up to 2 ranks on one node. Bitwise equality at np=1 vs np=2 is a strong statement about the halo/ownership bookkeeping, but it says nothing about whether the physics is correct. Needs the mpi_backend feature, which pulls field_p4est and therefore a p4est install; `run.sh full` skips it, loudly, where that is missing."
+measured = "np = 1, 2 and 4 all PASS; digest (21696989373, 21159939328) on all ranks and on one alone (2026-12-25, x86_64 Linux, release). Until then the gate compared with a stored digest, (21398001286, 21099935807), which went stale when FIELD 9b98996 changed the order in which face contributions are added."
+weakness = "Self-consistency only, and only up to 4 ranks on one node. It cannot see a change that moves the decomposed and the undecomposed run alike. Bitwise equality between them is a strong statement about the halo/ownership bookkeeping, but it says nothing about whether the physics is correct. Needs the mpi_backend feature, which pulls field_p4est and therefore a p4est install; `run.sh full` skips it, loudly, where that is missing."
 
 [[verification]]
 id = "p4est_multirank"
