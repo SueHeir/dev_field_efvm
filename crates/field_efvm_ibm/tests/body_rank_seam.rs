@@ -14,7 +14,7 @@ use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBounda
 use field_efvm_eos::{Eos, IdealGas, Viscosity};
 use field_efvm_ibm::field_geom::{box_mesh, cylinder_mesh};
 use field_efvm_ibm::{
-    compute_marker_loadings_per_body, markers_sampled_by_rank, IbmMarkers, TractionSample,
+    compute_marker_loadings_per_body, markers_sampled_by_rank, wrapped_axes, IbmMarkers, TractionSample,
     AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, FreshCellPolicy, GhostCellIbmPluginFor,
     MarkerForce, MeshBody,
     MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin,
@@ -439,8 +439,9 @@ fn reported_forces(app: &App) -> Vec<[f64; 3]> {
         eos: &IdealGas::air(),
         sample_offset,
         visc: Viscosity::Constant(0.05),
+        wraps: wrapped_axes(&*mesh, None),
     };
-    let owned = markers_sampled_by_rank(&*mesh, &*comm.0, &markers, sample_offset);
+    let owned = markers_sampled_by_rank(&sample, &*comm.0, &markers).unwrap();
     for load in compute_marker_loadings_per_body(sample, &owned, &[[0.5; 3]; 2]) {
         let load = load.all_reduce(&*comm.0);
         forces.extend([load.pressure, load.viscous, load.torque]);

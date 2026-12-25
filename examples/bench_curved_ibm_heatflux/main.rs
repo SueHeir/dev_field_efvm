@@ -685,6 +685,7 @@ fn main() {
             eos: &gas,
             sample_offset,
             visc,
+            wraps: [false; 3],
         };
         let (q_tot_m, area_tot_m) = compute_marker_heat_flux(sample_cfg, &markers, &gas, pr, spec.t_wall);
 

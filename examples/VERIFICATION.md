@@ -1210,15 +1210,26 @@ they must not be reduced again. The functions that integrate a marker list cover
 rank: pass them the list from `markers_sampled_by_rank` and sum over ranks, as
 `dkt_sedimentation` does.
 
-`WallForce` is the force from the fluid alone. A face between a solid cell and a boundary
-of the domain does not count, so a body flush with a wall gets no pressure on the covered
+Both are the force from the fluid alone. A face, or a marker, on a wall of the domain or
+beyond it does not count, so a body flush with a wall gets no pressure on the covered
 side, and its force is not the net or buoyancy force. Faces across a periodic boundary do
-count. [`exact_forces.rs`](../crates/field_efvm_ibm/tests/exact_forces.rs) compares the
-force with one computed from the geometry alone, on 1, 2 and 4 ranks: uniform pressure,
-linear pressure and uniform shear; eight body types; meshes one and eight cells thick;
-bodies free, flush with or cut by a wall, an edge or a corner, and at or across periodic
-boundaries wrapped by the halo or by `StructuredBoundaryPlugin`. All 1068 cases agree to
-`1e-9` of the force on one body face; 509 failed before.
+count. A body that crosses one needs a copy one period away; the two together count once.
+Without the copy `WallForce` includes the cut face, and `MarkerForce` is not a number.
+
+[`exact_forces.rs`](../crates/field_efvm_ibm/tests/exact_forces.rs) compares both with
+forces computed from the geometry alone, on 1, 2 and 4 ranks: uniform pressure, linear
+pressure and uniform shear; nine body types; meshes one and eight cells thick; bodies
+free, flush with or cut by a wall, an edge or a corner, and at or across periodic
+boundaries wrapped by the halo or by `StructuredBoundaryPlugin`.
+
+| Checks, on each rank count | failed before | band |
+|---|---:|---|
+| `WallForce` against the exact force on the cell faces | 764 of 1604 | `1e-9` of the force on one body face |
+| `MarkerForce` against the surface integral, or the same body away from the boundary | 319 of 585 | `1.5e-2`, the marker spacing; `1e-9` |
+
+A developing inviscid flow moved across the periodic boundary keeps both forces to `1e-9`.
+Beside a boundary that `StructuredBoundaryPlugin` wraps, the *viscous* flow itself differs
+from the flow inside, by about `1e-4` in these forces; the halo wrap has no such error.
 
 **What is refused.** If an image point lies inside the mesh but past the rank's halo,
 every rank panics with the same message, at setup or at the step where a moving body

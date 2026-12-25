@@ -1,5 +1,5 @@
-//! `WallForce` equals a force known from geometry alone, wherever the body lies in the
-//! domain and whichever way a periodic boundary wraps.
+//! `WallForce` and `MarkerForce` equal forces known from geometry alone, wherever the body
+//! lies in the domain and whichever way a periodic boundary wraps.
 //!
 //! `.github/scripts/rank-seam-tests.sh` runs this on 1, 2 and 4 ranks.
 
@@ -14,7 +14,7 @@ use field_efvm_eos::{Eos, IdealGas, Viscosity};
 use field_efvm_ibm::field_geom::{box_mesh, cylinder_mesh};
 use field_efvm_ibm::{
     AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor, MeshBody,
-    MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin, PrescribedMotion,
+    MarkerForce, MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin, PrescribedMotion,
     RigidBodyShape, SphereBody, SphereIbmPlugin, WallForce,
 };
 use field_efvm_solver::{
@@ -22,19 +22,24 @@ use field_efvm_solver::{
 };
 use field_efvm_state::{ConsVar, PrimVar};
 use grass_app::prelude::*;
-use grass_mpi::{CommResource, SingleProcessComm};
+use grass_mpi::{CommBackend, CommResource, SingleProcessComm};
 
 /// Cells along x and y on the unit square; cells are cubes.
 const N: usize = 16;
 const DX: f64 = 1.0 / N as f64;
 /// Half width of a box and radius of a round body: three cells.
 const HALF: f64 = 3.0 * DX;
+/// Corner radius of a moving box.
+const ROUNDING: f64 = DX;
 const P0: f64 = 1.0e5;
 const GRADIENT: f64 = 2.0e4;
 const SHEAR_RATE: f64 = 10.0;
 const MU: f64 = 0.05;
 /// Largest error, as a fraction of the natural force on one body face.
 const BAND: f64 = 1.0e-9;
+/// The same for a sum over markers against the integral over the true surface. The
+/// largest error is that of the 2000 markers of a sphere cut into a thin slice.
+const QUADRATURE: f64 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Shape {
@@ -47,6 +52,8 @@ enum Shape {
     MeshCylinder,
     MovingCylinder,
     MovingSphere,
+    /// Square, with corners rounded by less than its cells resolve.
+    MovingBox,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,6 +61,8 @@ enum Flow {
     Uniform,
     /// Pressure rises along x and y: buoyancy.
     Linear,
+    /// Pressure rises along y.
+    Hydrostatic,
     Shear,
 }
 
@@ -75,6 +84,17 @@ struct Case {
     wrap: Wrap,
     /// Whether a body that crosses a periodic boundary has its images.
     images: bool,
+}
+
+impl Shape {
+    fn moves(self) -> bool {
+        matches!(self, Self::MovingCylinder | Self::MovingSphere | Self::MovingBox)
+    }
+
+    /// Whether the plugin puts markers on the surface.
+    fn has_markers(self) -> bool {
+        self.moves() || matches!(self, Self::Cylinder | Self::Sphere)
+    }
 }
 
 impl Case {
@@ -102,7 +122,7 @@ impl Case {
 
     /// Half the length of a box along z; a thin mesh cuts through every body.
     fn half_z(&self) -> f64 {
-        if self.layers == 1 { 2.0 } else { HALF }
+        if self.layers == 1 || self.shape == Shape::MovingBox { 2.0 } else { HALF }
     }
 
     fn solid(&self, x: Vec3) -> bool {
@@ -110,7 +130,7 @@ impl Case {
             let d = [0, 1, 2].map(|a| x[a] - c[a]);
             match self.shape {
                 Shape::Plane => d[1] < 0.0,
-                Shape::Box | Shape::MeshBox => {
+                Shape::Box | Shape::MeshBox | Shape::MovingBox => {
                     d[0].abs() < HALF && d[1].abs() < HALF && d[2].abs() < self.half_z()
                 }
                 Shape::Sphere | Shape::MovingSphere => {
@@ -126,6 +146,7 @@ impl Case {
         match self.flow {
             Flow::Uniform => [P0, 0.0],
             Flow::Linear => [P0 + GRADIENT * (0.5 * x[0] + x[1]), 0.0],
+            Flow::Hydrostatic => [P0 + GRADIENT * x[1], 0.0],
             Flow::Shear => [P0, SHEAR_RATE * x[1]],
         }
     }
@@ -157,6 +178,69 @@ impl Case {
                     if a != 0 {
                         force[1][0] += MU * u / (0.5 * DX) * DX * DX;
                     }
+                }
+            }
+        }
+        force
+    }
+
+    /// Whether the body reaches past a periodic boundary with no image there.
+    fn lacks_image(&self) -> bool {
+        let round = matches!(self.shape, Shape::Sphere | Shape::MovingSphere);
+        let size = self.extent();
+        !self.images
+            && (0..if round { 3 } else { 2 }).any(|a| {
+                self.periodic[a] && self.centre[a].min(size[a] - self.centre[a]) < HALF
+            })
+    }
+
+    /// The force of uniform pressure on the part of the true surface that no wall cuts
+    /// off or covers.
+    fn exact_on_surface(&self) -> Vec3 {
+        let size = self.extent();
+        let mut force = [0.0; 3];
+        let mut add = |from_centre: Vec3, normal: Vec3, area: f64| {
+            let x = [0, 1, 2].map(|a| from_centre[a] + self.centre[a]);
+            let wet = (0..3).all(|a| {
+                let (low, high) = (normal[a] < -0.999999, normal[a] > 0.999999);
+                self.periodic[a]
+                    || x[a] > if low { 1.0e-9 } else { -1.0e-9 }
+                        && x[a] < size[a] + if high { -1.0e-9 } else { 1.0e-9 }
+            });
+            if wet {
+                (0..3).for_each(|a| force[a] -= P0 * normal[a] * area);
+            }
+        };
+        const M: usize = 2000;
+        let tau = std::f64::consts::TAU;
+        let depth = size[2];
+        for m in 0..M {
+            let (y, x) = (tau * (m as f64 + 0.5) / M as f64).sin_cos();
+            match self.shape {
+                Shape::Sphere | Shape::MovingSphere => {
+                    for k in 0..M {
+                        let z = 2.0 * (k as f64 + 0.5) / M as f64 - 1.0;
+                        let r = (1.0 - z * z).sqrt();
+                        let n = [r * x, r * y, z];
+                        let area = 2.0 * tau * HALF * HALF / (M * M) as f64;
+                        add(n.map(|v| v * HALF), n, area);
+                    }
+                }
+                Shape::MovingBox => {
+                    let flat = HALF - ROUNDING;
+                    let (cx, cy) = (flat.copysign(x), flat.copysign(y));
+                    let arc = tau * ROUNDING / M as f64 * depth;
+                    add([cx + ROUNDING * x, cy + ROUNDING * y, 0.0], [x, y, 0.0], arc);
+                    let along = flat * (2.0 * (m as f64 + 0.5) / M as f64 - 1.0);
+                    let area = 2.0 * flat / M as f64 * depth;
+                    for s in [-1.0, 1.0] {
+                        add([along, s * HALF, 0.0], [0.0, s, 0.0], area);
+                        add([s * HALF, along, 0.0], [s, 0.0, 0.0], area);
+                    }
+                }
+                _ => {
+                    let area = tau * HALF / M as f64 * depth;
+                    add([HALF * x, HALF * y, 0.0], [x, y, 0.0], area);
                 }
             }
         }
@@ -215,7 +299,7 @@ fn add_body(app: &mut App, case: Case) {
                 PrescribedMotion::ConstantVelocity { x0, velocity, angle_z: 0.0, omega_z: 0.0 };
             MovingRigidBody::new(id as u32, shape, motion)
         });
-        MovingBodyIbmPlugin::new(bodies.collect(), still)
+        MovingBodyIbmPlugin::new(bodies.collect(), still).with_markers(2000)
     };
     match case.shape {
         Shape::Box => {
@@ -244,11 +328,43 @@ fn add_body(app: &mut App, case: Case) {
             app.add_plugins(moving(RigidBodyShape::Cylinder2D { radius: HALF }))
         }
         Shape::MovingSphere => app.add_plugins(moving(RigidBodyShape::Sphere { radius: HALF })),
+        Shape::MovingBox => app.add_plugins(moving(RigidBodyShape::RoundedBox2D {
+            half_extents: [HALF; 2],
+            corner_radius: ROUNDING,
+        })),
     };
 }
 
 /// Two steps, too short for the fluid to change.
 fn run(case: Case) -> App {
+    let mut app = build(case, move |x| conserved(case.fluid(x)), 1.0e-15, true);
+    app.run();
+    app.run();
+    app
+}
+
+/// 20 steps of a flow that varies along x, with the body and the fluid moved by `shift`.
+/// Inviscid: next to a boundary the plugin wraps, the viscous flux is not that inside.
+fn run_flow(mut case: Case, shift: f64) -> App {
+    case.centre[0] += shift;
+    let tau = std::f64::consts::TAU;
+    let fluid = move |x: Vec3| {
+        let (wave, across) = ((tau * (x[0] - shift)).sin(), (tau * x[1]).cos());
+        [P0 * (1.0 + 0.2 * wave * across), 60.0 + 30.0 * across]
+    };
+    let mut app = build(case, move |x| conserved(fluid(x)), 2.0e-5, false);
+    for _ in 0..20 {
+        app.run();
+    }
+    app
+}
+
+fn build(
+    case: Case,
+    fluid: impl Fn(Vec3) -> ConsVar + Send + Sync + 'static,
+    dt: f64,
+    viscous: bool,
+) -> App {
     let mut app = App::new();
     // On several ranks only the halo can wrap, so `Wrap::Plugin` runs on each alone.
     if case.wrap == Wrap::Plugin {
@@ -272,9 +388,9 @@ fn run(case: Case) -> App {
     app.add_plugins(FieldRegistryPlugin)
         .add_plugins(mesh.with_halo_periodicity(HaloPeriodicity::on(in_halo)))
         .add_plugins(IdealGasPlugin)
-        .add_plugins(CfdStatePlugin::new(move |x| conserved(case.fluid(x))));
+        .add_plugins(CfdStatePlugin::new(fluid));
     app.add_resource(Viscosity::Constant(MU));
-    if !matches!(case.shape, Shape::MovingCylinder | Shape::MovingSphere) {
+    if !case.shape.moves() {
         app.add_plugins(GhostCellIbmPluginFor::<UniformMesh>::new());
     }
     add_body(&mut app, case);
@@ -286,12 +402,10 @@ fn run(case: Case) -> App {
         .add_plugins(IntegratorPlugin::euler())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl: 0.2,
-            fixed_dt: Some(1.0e-15),
-            viscous: true,
+            fixed_dt: Some(dt),
+            viscous,
         }));
     app.prepare();
-    app.run();
-    app.run();
     app
 }
 
@@ -334,6 +448,7 @@ fn cases() -> Vec<Case> {
         Shape::MeshCylinder,
         Shape::MovingCylinder,
         Shape::MovingSphere,
+        Shape::MovingBox,
     ];
     let mut cases = Vec::new();
     for layers in [1, 8] {
@@ -344,7 +459,7 @@ fn cases() -> Vec<Case> {
                     continue;
                 }
                 let images = images && shape != Shape::Plane;
-                for flow in [Flow::Uniform, Flow::Linear, Flow::Shear] {
+                for flow in [Flow::Uniform, Flow::Linear, Flow::Hydrostatic, Flow::Shear] {
                     for wrap in [Wrap::Halo, Wrap::Plugin] {
                         // The halo wraps no axis with fewer cells than ghost layers.
                         let possible = match wrap {
@@ -396,37 +511,130 @@ fn the_exact_force_on_a_box_is_the_one_from_its_corners() {
     }
 }
 
+/// Collects the failed checks and prints every one on rank 0.
+struct Verdicts<'a> {
+    comm: &'a dyn CommBackend,
+    failed: Vec<String>,
+}
+
+impl Verdicts<'_> {
+    /// Checks that `worst` is within `band` on every rank.
+    fn check(&mut self, worst: f64, band: f64, what: impl std::fmt::Display) {
+        let worst = -self.comm.all_reduce_min_f64(-worst);
+        let verdict = if worst <= band { "PASS" } else { "FAIL" };
+        let line = format!("{verdict} error {worst:.1e}, {what}");
+        if self.comm.rank() == 0 {
+            println!("{line}");
+        }
+        if verdict == "FAIL" {
+            self.failed.push(line);
+        }
+    }
+}
+
+fn name(case: Case) -> String {
+    let Case { place, layers, shape, flow, wrap, .. } = case;
+    format!("{place}, {layers} layers, {shape:?}, {flow:?}, {wrap:?}")
+}
+
+fn check_wall_force(case: Case, app: &App, verdicts: &mut Verdicts) {
+    let force = app.get_resource_ref::<WallForce>().unwrap();
+    let (exact, [pressure, shear]) = (case.exact(), scales(case));
+    let worst =
+        error(force.pressure, exact[0], pressure).max(error(force.viscous, exact[1], shear));
+    let what = format!(
+        "WallForce, {}: pressure {:.3?} exact {:.3?}, viscous x {:.5} exact {:.5}",
+        name(case), force.pressure, exact[0], force.viscous[0], exact[1][0],
+    );
+    verdicts.check(worst, BAND, what);
+}
+
+fn check_marker_force(case: Case, app: &App, verdicts: &mut Verdicts) {
+    let force = *app.get_resource_ref::<MarkerForce>().unwrap();
+    let [pressure, shear] = scales(case);
+    if case.lacks_image() {
+        let refused = force.total().iter().all(|f| f.is_nan());
+        let what = format!("MarkerForce, {}: not defined, {:.3?}", name(case), force.pressure);
+        verdicts.check(if refused { 0.0 } else { 1.0 }, 0.0, what);
+        return;
+    }
+    if case.flow == Flow::Uniform {
+        let exact = case.exact_on_surface();
+        let what =
+            format!("MarkerForce, {}: {:.3?} surface {exact:.3?}", name(case), force.pressure);
+        verdicts.check(error(force.pressure, exact, pressure), QUADRATURE, what);
+    }
+    // The boundary plugin does not set the ghosts where a periodic side meets a wall, and
+    // the mirror in the box's lower edge reads them.
+    let unset_ghosts = case.wrap == Wrap::Plugin
+        && case.shape == Shape::MovingBox
+        && case.centre[1] == HALF;
+    if case.periodic == [true, false, false] && case.flow != Flow::Linear && !unset_ghosts {
+        let mut inside = case;
+        inside.centre[0] = 0.5;
+        inside.images = false;
+        let same = *run(inside).get_resource_ref::<MarkerForce>().unwrap();
+        let worst = error(force.pressure, same.pressure, pressure)
+            .max(error(force.viscous, same.viscous, shear));
+        let what = format!(
+            "MarkerForce, {}: {:.3?} inside {:.3?}, viscous x {:.5} inside {:.5}",
+            name(case), force.pressure, same.pressure, force.viscous[0], same.viscous[0],
+        );
+        verdicts.check(worst, BAND, what);
+    }
+}
+
+/// Moving everything along a periodic axis must not change the forces of a flow, whose
+/// ghosts lag its cells by a stage.
+fn check_shifted_flow(case: Case, verdicts: &mut Verdicts) {
+    let forces = |shift: f64| {
+        let app = run_flow(case, shift);
+        let wall = *app.get_resource_ref::<WallForce>().unwrap();
+        let marker = *app.get_resource_ref::<MarkerForce>().unwrap();
+        [wall.pressure, wall.viscous, marker.pressure, marker.viscous]
+    };
+    let (inside, across) = (forces(0.0), forces(-0.5));
+    let area = 2.0 * HALF * case.extent()[2].min(2.0 * HALF);
+    let viscous = MU * 60.0 / DX * area;
+    let worst = [P0 * area, viscous, P0 * area, viscous]
+        .iter()
+        .enumerate()
+        .fold(0.0f64, |worst, (n, &scale)| worst.max(error(across[n], inside[n], scale)));
+    let what = format!("flow, {}: across {across:.4?} inside {inside:.4?}", name(case));
+    verdicts.check(worst, BAND, what);
+}
+
 #[test]
-fn a_wall_force_is_the_exact_force_of_the_fluid_on_every_rank() {
+fn a_force_is_the_exact_force_of_the_fluid_on_every_rank() {
     let _mpi = cfd_test_harness::serialize_mpi();
     let mut world = App::new();
     world.add_plugins(CommPlugin);
     let comm = world.get_resource_ref::<CommResource>().unwrap();
-    let mut failed = Vec::new();
+    let mut verdicts = Verdicts { comm: &*comm.0, failed: Vec::new() };
     for case in cases() {
         let app = run(case);
-        let force = *app.get_resource_ref::<WallForce>().unwrap();
-        let exact = case.exact();
-        let [pressure, shear] = scales(case);
-        let worst =
-            error(force.pressure, exact[0], pressure).max(error(force.viscous, exact[1], shear));
-        // Every rank must hold the force.
-        let worst = -comm.all_reduce_min_f64(-worst);
-        let verdict = if worst <= BAND { "PASS" } else { "FAIL" };
-        let line = format!(
-            "{verdict} {}, {} layers, {:?}, {:?}, {:?}: error {worst:.1e}, pressure {:.3?} \
-             exact {:.3?}, viscous x {:.5} exact {:.5}",
-            case.place, case.layers, case.shape, case.flow, case.wrap,
-            force.pressure, exact[0], force.viscous[0], exact[1][0],
-        );
-        if comm.rank() == 0 {
-            println!("{line}");
-        }
-        if verdict == "FAIL" {
-            failed.push(line);
+        check_wall_force(case, &app, &mut verdicts);
+        if case.shape.has_markers() {
+            check_marker_force(case, &app, &mut verdicts);
         }
     }
+    for shape in [Shape::Cylinder, Shape::Sphere, Shape::MovingCylinder, Shape::MovingBox] {
+        for wrap in [Wrap::Halo, Wrap::Plugin] {
+            let case = Case {
+                place: "from inside to across",
+                shape,
+                flow: Flow::Uniform,
+                centre: [0.5, 0.5, 4.0 * DX],
+                layers: 8,
+                periodic: [true, false, false],
+                wrap,
+                images: true,
+            };
+            check_shifted_flow(case, &mut verdicts);
+        }
+    }
+    let failed = verdicts.failed;
     drop(comm);
     grass_mpi::finalize_mpi();
-    assert!(failed.is_empty(), "{} cases failed:\n{}", failed.len(), failed.join("\n"));
+    assert!(failed.is_empty(), "{} checks failed:\n{}", failed.len(), failed.join("\n"));
 }

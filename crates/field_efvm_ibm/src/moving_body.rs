@@ -53,11 +53,11 @@
 //!    cross-rank face.
 
 use crate::moving_nozzle::{MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo};
-use crate::force_sum::{at_domain_edge, markers_sampled_by_rank, sum_vec, Span};
+use crate::force_sum::{at_domain_edge, Span};
 use crate::seam_fill::SeamFill;
 use crate::{
     exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
-    wall_force_system, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
+    update_marker_force, wall_force_system, wrapped_axes, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
     TractionSample, WallForce,
 };
 use field_efvm_boundary::BoundaryRegistry;
@@ -465,7 +465,8 @@ impl RigidBodyShape {
     }
 
     /// Generate analytic surface markers `(local_pos, local_normal, area)` for
-    /// refinement-independent drag/lift integration.
+    /// refinement-independent drag/lift integration. The markers of a 2-D shape start at
+    /// `z_lo`, relative to the body.
     pub fn generate_local_markers(
         &self,
         n_markers: usize,
@@ -1118,7 +1119,7 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
     let lz = z_hi - z_lo;
     let dz_slice = lz / nk as f64;
     for b in &bodies.0 {
-        let local_markers = b.shape.generate_local_markers(n_markers, lz, z_lo, nk);
+        let local_markers = b.shape.generate_local_markers(n_markers, lz, z_lo - b.pose.position[2], nk);
         for (p_loc, n_loc, area) in local_markers {
             let pos = b.pose.local_to_world(p_loc);
             if axisymmetric && pos[1] < 0.0 {
@@ -1501,7 +1502,7 @@ fn rebuild_moving_markers_system<M: StructuredMesh>(
     let lz = z_hi - z_lo;
     let dz_slice = lz / nk as f64;
     for b in &bodies.0 {
-        let local_markers = b.shape.generate_local_markers(mstate.n_markers, lz, z_lo, nk);
+        let local_markers = b.shape.generate_local_markers(mstate.n_markers, lz, z_lo - b.pose.position[2], nk);
         for (p_loc, n_loc, area) in local_markers {
             let pos = b.pose.local_to_world(p_loc);
             if mstate.axisymmetric && pos[1] < 0.0 {
@@ -2250,28 +2251,38 @@ fn moving_wall_force_system<M: StructuredMesh>(
     }
 }
 
-/// `Output`: refresh `IbmBudget::current_fluid` and `MarkerForce` on every completed step.
+/// `Output`: refresh `IbmBudget::current_fluid` on every completed step.
+fn moving_budget_output_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    sstate: Res<SolverState>,
+    mut budget: ResMut<IbmBudget>,
+) {
+    if sstate.rk_stage == RkStage::First {
+        let mask = reg.expect::<SolidMask>("SolidMask not registered");
+        let state = reg.expect::<CfdState>("CfdState not registered");
+        budget.current_fluid = fluid_inventory(&*mesh, &state, &mask);
+    }
+}
+
+/// `Output`: refresh `MarkerForce` on every completed step.
 #[allow(clippy::too_many_arguments)]
-fn moving_ibm_output_system<M: StructuredMesh>(
+fn moving_marker_force_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     comm: Res<CommResource>,
     eos: Res<EosResource>,
     visc: Option<Res<Viscosity>>,
+    sides: Option<Res<BoundaryRegistry>>,
     sstate: Res<SolverState>,
     markers: Res<IbmMarkers>,
-    mut marker_force: ResMut<MarkerForce>,
-    mut budget: ResMut<IbmBudget>,
+    mut force: ResMut<MarkerForce>,
 ) {
     if sstate.rk_stage != RkStage::First {
         return;
     }
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
-    let visc_val = visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0));
-
-    budget.current_fluid = fluid_inventory(&*mesh, &state, &mask);
-
     let comm = &*comm.0;
 
     // The first cell of the whole mesh.
@@ -2283,12 +2294,10 @@ fn moving_ibm_output_system<M: StructuredMesh>(
         mask: &mask,
         eos: &*eos.0,
         sample_offset: dx,
-        visc: visc_val,
+        visc: visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0)),
+        wraps: wrapped_axes(&*mesh, sides.as_deref()),
     };
-    let owned = markers_sampled_by_rank(&*mesh, comm, &markers, dx);
-    let (mp, mv) = crate::compute_marker_loadings(sample, &owned);
-    marker_force.pressure = sum_vec(comm, mp);
-    marker_force.viscous = sum_vec(comm, mv);
+    update_marker_force(sample, comm, &markers, &mut force);
 }
 
 // ─── Plugin ──────────────────────────────────────────────────────────────────
@@ -2467,7 +2476,8 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
         app.add_update_system(zero_moving_solid_rhs, MeshScheduleSet::PostFlux);
         app.add_update_system(fill_seam_ghosts_after_step::<M>, MeshScheduleSet::Output);
         app.add_update_system(moving_wall_force_system::<M>, MeshScheduleSet::Output);
-        app.add_update_system(moving_ibm_output_system::<M>, MeshScheduleSet::Output);
+        app.add_update_system(moving_budget_output_system::<M>, MeshScheduleSet::Output);
+        app.add_update_system(moving_marker_force_system::<M>, MeshScheduleSet::Output);
     }
 
     fn provides(&self) -> Vec<&str> {

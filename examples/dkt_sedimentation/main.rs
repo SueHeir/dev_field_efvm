@@ -380,8 +380,10 @@ fn fsi_step_system(
         eos,
         sample_offset: dx,
         visc: *visc,
+        wraps: [false; 3],
     };
-    let owned = markers_sampled_by_rank(&*mesh, &*comm.0, &markers, dx);
+    let owned =
+        markers_sampled_by_rank(&sample, &*comm.0, &markers).unwrap_or_else(|e| panic!("{e}"));
     let loads: Vec<_> = compute_marker_loadings_per_body(sample, &owned, &centers)
         .iter()
         .map(|load| load.all_reduce(&*comm.0))
