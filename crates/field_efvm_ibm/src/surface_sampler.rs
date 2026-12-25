@@ -19,6 +19,7 @@
 //!   azimuthal/meridional sweeps on a curved body, with CSV serialization via
 //!   [`SurfaceProfile::to_csv`].
 
+use crate::reach::for_each_wall_face;
 use crate::sphere::SphereBody;
 use crate::{Cylinder, Sphere};
 use field_efvm_eos::{thermal_conductivity_pr, Eos, IdealGas, Prandtl, Viscosity};
@@ -777,6 +778,9 @@ pub struct StaircaseFaceSample {
 /// `center_xy` within `|theta_deg| <= max_theta_deg` and evaluate the
 /// conservative conductive face heat flux
 /// `k_face * (T_fluid - T_solid_ghost) / dn`.
+///
+/// Covers only this rank's solid cells, and like [`crate::compute_wall_heat_flux`] no
+/// face on a wall of the domain. `wraps` holds the [`crate::wrapped_axes`].
 #[allow(clippy::too_many_arguments)]
 pub fn collect_cylinder_staircase_faces<M: StructuredMesh>(
     mesh: &M,
@@ -787,58 +791,33 @@ pub fn collect_cylinder_staircase_faces<M: StructuredMesh>(
     pr: Prandtl,
     center_xy: [f64; 2],
     max_theta_deg: f64,
+    wraps: [bool; 3],
 ) -> Vec<StaircaseFaceSample> {
     let mut out = Vec::new();
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let c = mesh.idx_raw(ir, jr, kr);
-                if !mask.solid[c] {
-                    continue;
-                }
-                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
-                let face_area = [dy * dz, dx * dz];
-                let dn = [dx, dy];
-                let cs = mesh.cell_centroid(c);
-                let prim_s = gas.cons_to_prim(&state.u[c]);
-                let k_s = thermal_conductivity_pr(visc.mu(prim_s.t), gas.gamma, gas.r_gas, pr);
-                let nbrs = [
-                    (mesh.idx_raw(ir + 1, jr, kr), 0usize, 0.5 * dx, 0.0),
-                    (mesh.idx_raw(ir - 1, jr, kr), 0usize, -0.5 * dx, 0.0),
-                    (mesh.idx_raw(ir, jr + 1, kr), 1usize, 0.0, 0.5 * dy),
-                    (mesh.idx_raw(ir, jr - 1, kr), 1usize, 0.0, -0.5 * dy),
-                ];
-                for (nbr, dim, ox, oy) in nbrs {
-                    if mask.solid[nbr] {
-                        continue;
-                    }
-                    let fx = cs[0] + ox - center_xy[0];
-                    let fy = cs[1] + oy - center_xy[1];
-                    let theta_deg = fy.atan2(-fx).to_degrees();
-                    if theta_deg.abs() > max_theta_deg {
-                        continue;
-                    }
-                    let prim_f = gas.cons_to_prim(&state.u[nbr]);
-                    let k_f = thermal_conductivity_pr(visc.mu(prim_f.t), gas.gamma, gas.r_gas, pr);
-                    let k_face = 0.5 * (k_s + k_f);
-                    let q_face = k_face * (prim_f.t - prim_s.t) / dn[dim];
-                    out.push(StaircaseFaceSample {
-                        theta_deg,
-                        face_dim: dim,
-                        q_face_wm2: q_face,
-                        area_m2: face_area[dim],
-                        t_fluid_k: prim_f.t,
-                        t_solid_k: prim_s.t,
-                    });
-                }
-            }
+    let conductivity =
+        |t: f64| thermal_conductivity_pr(visc.mu(t), gas.gamma, gas.r_gas, pr);
+    for_each_wall_face(mesh, mask, wraps, |face| {
+        if face.axis == 2 {
+            return;
         }
-    }
+        let mut at = mesh.cell_centroid(face.solid);
+        at[face.axis] += face.sign * 0.5 * face.solid_width;
+        let theta_deg = (at[1] - center_xy[1]).atan2(-(at[0] - center_xy[0])).to_degrees();
+        if theta_deg.abs() > max_theta_deg {
+            return;
+        }
+        let t_solid = gas.cons_to_prim(&state.u[face.solid]).t;
+        let t_fluid = gas.cons_to_prim(&state.u[face.fluid]).t;
+        let k_face = 0.5 * (conductivity(t_solid) + conductivity(t_fluid));
+        out.push(StaircaseFaceSample {
+            theta_deg,
+            face_dim: face.axis,
+            q_face_wm2: k_face * (t_fluid - t_solid) / face.solid_width,
+            area_m2: face.area,
+            t_fluid_k: t_fluid,
+            t_solid_k: t_solid,
+        });
+    });
     out.sort_by(|a, b| a.theta_deg.total_cmp(&b.theta_deg));
     out
 }
@@ -1384,6 +1363,7 @@ mod tests {
             pr,
             center,
             max_theta_deg,
+            [false; 3],
         );
         assert!(!samples.is_empty(), "expected forebody staircase faces");
         // Sorted by theta_deg and filtered by |theta_deg| <= max_theta_deg.

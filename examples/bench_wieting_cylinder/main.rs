@@ -620,6 +620,7 @@ fn main() {
     }
 
     let wall_secs = t0.elapsed().as_secs_f64();
+    let comm = app.get_resource_ref::<field_efvm_ibm::grass_mpi::CommResource>().unwrap();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -681,7 +682,9 @@ fn main() {
         field_efvm_ibm::SolidWallThermal::Adiabatic
     };
     let (q_total_wall, area_wall) =
-        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, solid_thermal);
+        compute_wall_heat_flux(
+            &*mesh, &state, &mask, &gas, visc, pr, solid_thermal, [false; 3], &*comm.0,
+        );
     let (q_total_marker, area_marker) = compute_marker_heat_flux(
         TractionSample {
             mesh: &*mesh,

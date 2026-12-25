@@ -47,7 +47,8 @@ use force_sum::{at_domain_edge, sum_vec, Span};
 
 mod reach;
 pub use reach::wrapped_axes;
-use reach::{refuse_unreachable_samples, wrap_index, DomainCells};
+use reach::{for_each_wall_face, WallFace};
+use reach::{refuse_unreachable_samples, wrap_index};
 
 mod seam_fill;
 pub use seam_fill::SeamFill;
@@ -744,56 +745,20 @@ pub fn compute_wall_forces<M: StructuredMesh>(
 ) -> (Vec3, Vec3) {
     let mut f_p = [0.0; 3];
     let mut f_v = [0.0; 3];
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let domain = DomainCells::new(mesh);
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let c = mesh.idx_raw(ir, jr, kr);
-                if !mask.solid[c] {
-                    continue;
-                }
-                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
-                let cc_s = mesh.cell_centroid(c);
-                let face_area = [dy * dz, dx * dz, dx * dy];
-                let dn = [dx, dy, dz];
-                let nbrs = [
-                    (mesh.idx_raw(ir + 1, jr, kr), 0usize, 1.0),
-                    (mesh.idx_raw(ir - 1, jr, kr), 0, -1.0),
-                    (mesh.idx_raw(ir, jr + 1, kr), 1, 1.0),
-                    (mesh.idx_raw(ir, jr - 1, kr), 1, -1.0),
-                    (mesh.idx_raw(ir, jr, kr + 1), 2, 1.0),
-                    (mesh.idx_raw(ir, jr, kr - 1), 2, -1.0),
-                ];
-                for (nbr, dim, sign) in nbrs {
-                    let across = domain.across([ir, jr, kr], dim, sign > 0.0, wraps);
-                    let Some(fluid) = across.filter(|&n| !mask.solid[n]) else { continue };
-                    let u = &state.u[fluid];
-                    // Pressure acts on the solid along −n̂_out.
-                    f_p[dim] -= eos.pressure(u) * sign * face_area[dim];
-                    // Viscous shear from no-slip gradient ≈ u_tang / (½ dn_fluid).
-                    let h = (mesh.cell_centroid(nbr)[dim] - cc_s[dim]).abs();
-                    let dn_fluid = if (h - dn[dim]).abs() == 0.0 {
-                        dn[dim]
-                    } else {
-                        (2.0 * h - dn[dim]).max(1e-30)
-                    };
-                    let prim = eos.cons_to_prim(u);
-                    let mu = visc.mu(prim.t);
-                    let vel = [prim.u, prim.v, prim.w];
-                    for td in 0..3 {
-                        if td != dim {
-                            f_v[td] += mu * vel[td] / (0.5 * dn_fluid) * face_area[dim];
-                        }
-                    }
-                }
+    for_each_wall_face(mesh, mask, wraps, |face| {
+        let u = &state.u[face.fluid];
+        // Pressure acts on the solid along −n̂_out.
+        f_p[face.axis] -= eos.pressure(u) * face.sign * face.area;
+        // Viscous shear from no-slip gradient ≈ u_tang / (½ dn_fluid).
+        let prim = eos.cons_to_prim(u);
+        let mu = visc.mu(prim.t);
+        let vel = [prim.u, prim.v, prim.w];
+        for td in 0..3 {
+            if td != face.axis {
+                f_v[td] += mu * vel[td] / (0.5 * face.fluid_width()) * face.area;
             }
         }
-    }
+    });
     (f_p, f_v)
 }
 
@@ -1153,25 +1118,57 @@ fn marker_force_system<M: StructuredMesh>(
     update_marker_force(sample, comm, &markers, &mut force);
 }
 
-/// Staircase wall heat transfer integrated over solid↔fluid faces.
+/// The heat (W) that crosses `face` from the fluid into the solid.
+fn wall_face_heat<E: Eos + ?Sized>(
+    face: &WallFace,
+    state: &CfdState,
+    eos: &E,
+    visc: Viscosity,
+    pr: Prandtl,
+    solid_thermal: &SolidWallThermal,
+) -> f64 {
+    let conductivity = |t: f64| thermal_conductivity_cp(visc.mu(t), eos.cp(t), pr);
+    let temperature = |cell: usize| eos.cons_to_prim(&state.u[cell]).t;
+    let flux = match solid_thermal {
+        SolidWallThermal::Adiabatic | SolidWallThermal::MovingAdiabatic => return 0.0,
+        SolidWallThermal::Isothermal(_) | SolidWallThermal::Field(_) => {
+            let t_wall = solid_thermal.wall_temperature(face.solid).unwrap();
+            let t_fluid = temperature(face.fluid);
+            let k_face = 0.5 * (conductivity(t_wall) + conductivity(t_fluid));
+            if face.spacing == face.solid_width {
+                let t_solid = 2.0 * t_wall - t_fluid;
+                k_face * (t_fluid - t_solid) / face.solid_width
+            } else {
+                k_face * (t_fluid - t_wall) / (0.5 * face.fluid_width())
+            }
+        }
+        SolidWallThermal::RadiativeEquilibrium { .. } => {
+            let (t_solid, t_fluid) = (temperature(face.solid), temperature(face.fluid));
+            let k_face = 0.5 * (conductivity(t_solid) + conductivity(t_fluid));
+            k_face * (t_fluid - t_solid) / face.spacing
+        }
+    };
+    flux * face.area
+}
+
+/// Total staircase wall heat transfer over the solid↔fluid faces of the whole body.
 ///
-/// Returns `(total_heat_into_solid, total_staircase_area)` where positive
-/// `total_heat_into_solid` (W) means heat flows *from* the fluid *into* the
-/// solid, matching `field_efvm_solver::assemble_viscous_pr_thermal`:
+/// Returns `(total_heat_into_solid, total_staircase_area)`, summed over all ranks and the
+/// same on each of them: do not reduce them again. Collective.
+///
+/// The faces are those of [`compute_wall_forces`]: a face on a wall of the domain does not
+/// count, whether or not the body is flush with it. `wraps` holds the [`wrapped_axes`].
+///
+/// Positive heat (W) flows *from* the fluid *into* the solid, matching
+/// `field_efvm_solver::assemble_viscous_pr_thermal`:
 /// - [`SolidWallThermal::Adiabatic`]: zero conductive flux across solid↔fluid faces.
-/// - [`SolidWallThermal::Isothermal`]: face temperature `T_face = t_wall`
-///   (`t_solid_visc = 2 t_wall - T_fluid`), face conductivity
-///   `k_face = 0.5 * (k(t_wall) + k(T_fluid))`, and
-///   `q_into_solid = k_face * (T_fluid - t_solid_visc) / dn = k_face * (T_fluid - t_wall) / (0.5 * dn)`.
-/// - [`SolidWallThermal::Isothermal`] / [`SolidWallThermal::Field`]: uses the
-///   prescribed wall temperature `t_wall = solid_thermal.wall_temperature(c)`
-///   with `T_s = 2 * t_wall - T_fluid` and `k_face = 0.5 * (k(t_wall) + k(T_fluid))`,
-///   matching `field_efvm_solver::assemble_viscous_pr_thermal` bit-for-bit.
+/// - [`SolidWallThermal::Isothermal`] / [`SolidWallThermal::Field`]: the prescribed wall
+///   temperature `t_wall` at the face, with `k_face = 0.5 * (k(t_wall) + k(T_fluid))` and
+///   `q_into_solid = k_face * (T_fluid - t_wall) / (0.5 * dn_fluid)`.
 /// - [`SolidWallThermal::RadiativeEquilibrium`]: uses the solid ghost cell
 ///   temperature written by `apply_ibm_ghost_bc`, with
 ///   `k_face = 0.5 * (k(T_solid_ghost) + k(T_fluid))`.
-///
-/// Covers only this rank's solid cells, and reads fluid states from its halo.
+#[allow(clippy::too_many_arguments)]
 pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &CfdState,
@@ -1180,100 +1177,29 @@ pub fn compute_wall_heat_flux<M: StructuredMesh, E: Eos + ?Sized>(
     visc: Viscosity,
     pr: Prandtl,
     solid_thermal: impl Borrow<SolidWallThermal>,
+    wraps: [bool; 3],
+    comm: &dyn CommBackend,
 ) -> (f64, f64) {
     let solid_thermal = solid_thermal.borrow();
-    let mut q_total = 0.0;
-    let mut area_total = 0.0;
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let k_wall_iso = match solid_thermal {
-        SolidWallThermal::Isothermal(t_wall) => Some((
-            *t_wall,
-            thermal_conductivity_cp(visc.mu(*t_wall), eos.cp(*t_wall), pr),
-        )),
-        SolidWallThermal::Adiabatic
-        | SolidWallThermal::MovingAdiabatic
-        | SolidWallThermal::RadiativeEquilibrium { .. }
-        | SolidWallThermal::Field(_) => None,
-    };
-    let use_ghost_state = matches!(solid_thermal, SolidWallThermal::RadiativeEquilibrium { .. });
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let c = mesh.idx_raw(ir, jr, kr);
-                if !mask.solid[c] {
-                    continue;
-                }
-                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
-                let cc_s = mesh.cell_centroid(c);
-                let face_area = [dy * dz, dx * dz, dx * dy];
-                let dn = [dx, dy, dz];
-                let prescribed_wall = k_wall_iso.or_else(|| {
-                    if let SolidWallThermal::Field(_) = solid_thermal {
-                        let t_wall = solid_thermal.wall_temperature(c).unwrap();
-                        Some((
-                            t_wall,
-                            thermal_conductivity_cp(visc.mu(t_wall), eos.cp(t_wall), pr),
-                        ))
-                    } else {
-                        None
-                    }
-                });
-                let nbrs = [
-                    (mesh.idx_raw(ir + 1, jr, kr), 0usize),
-                    (mesh.idx_raw(ir - 1, jr, kr), 0),
-                    (mesh.idx_raw(ir, jr + 1, kr), 1),
-                    (mesh.idx_raw(ir, jr - 1, kr), 1),
-                    (mesh.idx_raw(ir, jr, kr + 1), 2),
-                    (mesh.idx_raw(ir, jr, kr - 1), 2),
-                ];
-                for (nbr, dim) in nbrs {
-                    if mask.solid[nbr] {
-                        continue;
-                    }
-                    let h = (mesh.cell_centroid(nbr)[dim] - cc_s[dim]).abs();
-                    if let Some((t_wall, k_w)) = prescribed_wall {
-                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
-                        let k_f =
-                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
-                        let k_face = 0.5 * (k_w + k_f);
-                        if (h - dn[dim]).abs() == 0.0 {
-                            let t_s = 2.0 * t_wall - prim_f.t;
-                            // Heat flux from fluid into solid across face of spacing dn[dim].
-                            q_total += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
-                        } else {
-                            let dn_fluid = (2.0 * h - dn[dim]).max(1e-30);
-                            q_total += k_face * (prim_f.t - t_wall) / (0.5 * dn_fluid) * face_area[dim];
-                        }
-                    } else if use_ghost_state {
-                        let prim_s = eos.cons_to_prim(&state.u[c]);
-                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
-                        let k_s =
-                            thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
-                        let k_f =
-                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
-                        let k_face = 0.5 * (k_s + k_f);
-                        q_total += k_face * (prim_f.t - prim_s.t) / h * face_area[dim];
-                    }
-                    area_total += face_area[dim];
-                }
-            }
-        }
-    }
-    (q_total, area_total)
+    let (mut heat, mut area) = (0.0, 0.0);
+    for_each_wall_face(mesh, mask, wraps, |face| {
+        heat += wall_face_heat(&face, state, eos, visc, pr, solid_thermal);
+        area += face.area;
+    });
+    (comm.all_reduce_sum_f64(heat), comm.all_reduce_sum_f64(area))
 }
 
 /// Per-solid-cell staircase wall heat transfer across solid↔fluid faces.
 ///
 /// Returns a vector of `(solid_cell_idx, q_into_solid_watts, face_area)` for
-/// every interior solid cell that shares at least one face with a fluid cell
-/// (in ascending `(k, j, i)` order). Summing the returned entries reproduces
-/// [`compute_wall_heat_flux`], while `q_into_solid_watts / face_area` gives the
-/// local wall heat flux (W/m²) at each surface solid cell — matching the
+/// every solid cell of this rank that shares at least one face with a fluid cell
+/// inside the domain (in ascending `(k, j, i)` order). `q_into_solid_watts / face_area`
+/// gives the local wall heat flux (W/m²) at each surface solid cell — matching the
 /// solver's conservative conductive face flux for spatially varying `T_w(x)`.
+///
+/// Covers only this rank's solid cells: the entries of all ranks together sum to
+/// [`compute_wall_heat_flux`], which is a total already.
+#[allow(clippy::too_many_arguments)]
 pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     state: &CfdState,
@@ -1282,93 +1208,19 @@ pub fn compute_wall_heat_flux_per_cell<M: StructuredMesh, E: Eos + ?Sized>(
     visc: Viscosity,
     pr: Prandtl,
     solid_thermal: impl Borrow<SolidWallThermal>,
+    wraps: [bool; 3],
 ) -> Vec<(usize, f64, f64)> {
     let solid_thermal = solid_thermal.borrow();
-    let mut out = Vec::new();
-    let [ni, nj, nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let k_wall_iso = match solid_thermal {
-        SolidWallThermal::Isothermal(t_wall) => Some((
-            *t_wall,
-            thermal_conductivity_cp(visc.mu(*t_wall), eos.cp(*t_wall), pr),
-        )),
-        SolidWallThermal::Adiabatic
-        | SolidWallThermal::MovingAdiabatic
-        | SolidWallThermal::RadiativeEquilibrium { .. }
-        | SolidWallThermal::Field(_) => None,
-    };
-    let use_ghost_state = matches!(solid_thermal, SolidWallThermal::RadiativeEquilibrium { .. });
-    for k in 0..nk {
-        let kr = k + ng;
-        for j in 0..nj {
-            let jr = j + ng;
-            for i in 0..ni {
-                let ir = i + ng;
-                let c = mesh.idx_raw(ir, jr, kr);
-                if !mask.solid[c] {
-                    continue;
-                }
-                let (dx, dy, dz) = (mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k));
-                let cc_s = mesh.cell_centroid(c);
-                let face_area = [dy * dz, dx * dz, dx * dy];
-                let dn = [dx, dy, dz];
-                let prescribed_wall = k_wall_iso.or_else(|| {
-                    if let SolidWallThermal::Field(_) = solid_thermal {
-                        let t_wall = solid_thermal.wall_temperature(c).unwrap();
-                        Some((
-                            t_wall,
-                            thermal_conductivity_cp(visc.mu(t_wall), eos.cp(t_wall), pr),
-                        ))
-                    } else {
-                        None
-                    }
-                });
-                let nbrs = [
-                    (mesh.idx_raw(ir + 1, jr, kr), 0usize),
-                    (mesh.idx_raw(ir - 1, jr, kr), 0),
-                    (mesh.idx_raw(ir, jr + 1, kr), 1),
-                    (mesh.idx_raw(ir, jr - 1, kr), 1),
-                    (mesh.idx_raw(ir, jr, kr + 1), 2),
-                    (mesh.idx_raw(ir, jr, kr - 1), 2),
-                ];
-                let mut q_cell = 0.0;
-                let mut area_cell = 0.0;
-                for (nbr, dim) in nbrs {
-                    if mask.solid[nbr] {
-                        continue;
-                    }
-                    let h = (mesh.cell_centroid(nbr)[dim] - cc_s[dim]).abs();
-                    if let Some((t_wall, k_w)) = prescribed_wall {
-                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
-                        let k_f =
-                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
-                        let k_face = 0.5 * (k_w + k_f);
-                        if (h - dn[dim]).abs() == 0.0 {
-                            let t_s = 2.0 * t_wall - prim_f.t;
-                            q_cell += k_face * (prim_f.t - t_s) / dn[dim] * face_area[dim];
-                        } else {
-                            let dn_fluid = (2.0 * h - dn[dim]).max(1e-30);
-                            q_cell += k_face * (prim_f.t - t_wall) / (0.5 * dn_fluid) * face_area[dim];
-                        }
-                    } else if use_ghost_state {
-                        let prim_s = eos.cons_to_prim(&state.u[c]);
-                        let prim_f = eos.cons_to_prim(&state.u[nbr]);
-                        let k_s =
-                            thermal_conductivity_cp(visc.mu(prim_s.t), eos.cp(prim_s.t), pr);
-                        let k_f =
-                            thermal_conductivity_cp(visc.mu(prim_f.t), eos.cp(prim_f.t), pr);
-                        let k_face = 0.5 * (k_s + k_f);
-                        q_cell += k_face * (prim_f.t - prim_s.t) / h * face_area[dim];
-                    }
-                    area_cell += face_area[dim];
-                }
-                if area_cell > 0.0 {
-                    out.push((c, q_cell, area_cell));
-                }
-            }
+    let mut cells: Vec<(usize, f64, f64)> = Vec::new();
+    for_each_wall_face(mesh, mask, wraps, |face| {
+        if cells.last().is_none_or(|cell| cell.0 != face.solid) {
+            cells.push((face.solid, 0.0, 0.0));
         }
-    }
-    out
+        let (_, heat, area) = cells.last_mut().expect("just pushed");
+        *heat += wall_face_heat(&face, state, eos, visc, pr, solid_thermal);
+        *area += face.area;
+    });
+    cells
 }
 
 /// Analytic-marker wall heat transfer integrated over [`IbmMarkers`] for a
@@ -1729,6 +1581,50 @@ mod tests {
     use super::*;
     use field_efvm_eos::{thermal_conductivity_pr, IdealGas};
     use field_core::{FieldDefaultPlugins, FvMesh, UniformMeshConfig};
+    use grass_mpi::SingleProcessComm;
+
+    #[test]
+    fn wall_heat_of_a_flush_body_counts_no_face_on_a_domain_boundary() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let (gas, visc, pr) = (IdealGas::air(), Viscosity::Constant(0.01), Prandtl(0.71));
+        let h = 0.25;
+        let mesh = UniformMesh::from_config(&UniformMeshConfig {
+            nx: 4,
+            ny: 4,
+            nz: 1,
+            ng: 1,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [4.0 * h, 4.0 * h, h],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        });
+        let (t_wall, t_fluid) = (300.0, 400.0);
+        let fluid = PrimVar::new(1.0e5 / (gas.r_gas * t_fluid), 0.0, 0.0, 0.0, 1.0e5, t_fluid);
+        let u = vec![gas.prim_to_cons(&fluid); mesh.n_cells_total()];
+        let state = CfdState { u, ..Default::default() };
+        let mut mask = SolidMask { solid: vec![false; mesh.n_cells_total()] };
+        // Two by two cells in the corner of the domain, through its full depth.
+        for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            mask.solid[mesh.idx(i, j, 0)] = true;
+        }
+        let wall = SolidWallThermal::Isothermal(t_wall);
+        let (heat, area) = compute_wall_heat_flux(
+            &mesh, &state, &mask, &gas, visc, pr, &wall, [false; 3], &SingleProcessComm::new(),
+        );
+        let exact_area = 4.0 * h * h;
+        let k = thermal_conductivity_pr(visc.mu(t_wall), gas.gamma, gas.r_gas, pr);
+        let exact_heat = k * (t_fluid - t_wall) / (0.5 * h) * exact_area;
+        assert!((area - exact_area).abs() < 1e-12, "area {area}, exact {exact_area}");
+        assert!((heat / exact_heat - 1.0).abs() < 1e-12, "heat {heat}, exact {exact_heat}");
+
+        let cells = compute_wall_heat_flux_per_cell(
+            &mesh, &state, &mask, &gas, visc, pr, &wall, [false; 3],
+        );
+        let covered = mesh.idx(0, 0, 0);
+        assert_eq!(cells.len(), 3);
+        assert!(cells.iter().all(|cell| cell.0 != covered));
+    }
 
     #[test]
     fn isothermal_ibm_mirrors_temperature_and_computes_exact_linear_heat_flux() {
@@ -1835,6 +1731,8 @@ mod tests {
             visc,
             pr,
             SolidWallThermal::Isothermal(t_wall),
+            [false; 3],
+            &SingleProcessComm::new(),
         );
         let expected_area = 0.5 * 0.25; // Lx * Lz
         let expected_q = k_exact * dtdy * expected_area;
@@ -1849,6 +1747,8 @@ mod tests {
             visc,
             pr,
             SolidWallThermal::Adiabatic,
+            [false; 3],
+            &SingleProcessComm::new(),
         );
         assert!((area_adi - expected_area).abs() < 1e-12);
         assert_eq!(q_adi, 0.0);
@@ -2101,6 +2001,8 @@ mod tests {
                 emissivity: eps,
                 t_ambient: 0.0,
             },
+            [false; 3],
+            &SingleProcessComm::new(),
         );
         let expected_area = 0.5 * 0.25;
         let expected_q = eps * STEFAN_BOLTZMANN * t_wall.powi(4) * expected_area;
@@ -2196,6 +2098,8 @@ mod tests {
                 emissivity: 0.0,
                 t_ambient: 0.0,
             },
+            [false; 3],
+            &SingleProcessComm::new(),
         );
         assert!(q_tot.abs() < 1e-10, "expected zero heat flux, got {q_tot}");
     }
@@ -2286,7 +2190,17 @@ mod tests {
             let thermal = app.get_resource_ref::<SolidWallThermal>().unwrap();
             let mask = world_reg.expect::<SolidMask>("mask");
             let state = world_reg.expect::<CfdState>("state");
-            let q = compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr, &*thermal);
+            let q = compute_wall_heat_flux(
+                &*world_mesh,
+                &state,
+                &mask,
+                &gas,
+                visc,
+                pr,
+                &*thermal,
+                [false; 3],
+                &SingleProcessComm::new(),
+            );
             (state.u.clone(), q)
         };
 
@@ -2436,6 +2350,7 @@ mod tests {
             visc,
             pr,
             &*thermal,
+            [false; 3],
         );
         assert_eq!(per_cell.len(), ni);
         for &(c, q_cell, area_cell) in &per_cell {
@@ -2450,7 +2365,17 @@ mod tests {
 
         // 3. Verify integrated wall heat flux matches exact spatial integral.
         let (q_tot, area_tot) =
-            compute_wall_heat_flux(&*world_mesh, &state, &mask, &gas, visc, pr, &*thermal);
+            compute_wall_heat_flux(
+                &*world_mesh,
+                &state,
+                &mask,
+                &gas,
+                visc,
+                pr,
+                &*thermal,
+                [false; 3],
+                &SingleProcessComm::new(),
+            );
         assert!((area_tot - lx * lz).abs() < 1e-12);
         assert!((q_tot - expected_q_total).abs() / expected_q_total.abs() < 1e-10);
 
@@ -2632,6 +2557,7 @@ mod tests {
                     visc,
                     pr,
                     &*thermal,
+                    [false; 3],
                 );
                 assert_eq!(per_cell.len(), wall_cells.len());
 
@@ -2643,6 +2569,8 @@ mod tests {
                     visc,
                     pr,
                     &*thermal,
+                    [false; 3],
+                    &SingleProcessComm::new(),
                 );
                 q_total_history.push(q_tot);
                 tw_left_history.push(tw_field[wall_cells[0]]);
@@ -2808,6 +2736,8 @@ mod tests {
             visc,
             pr,
             SolidWallThermal::Isothermal(t_wall),
+            [false; 3],
+            &SingleProcessComm::new(),
         );
         let per_cell = compute_wall_heat_flux_per_cell(
             &*mesh,
@@ -2817,6 +2747,7 @@ mod tests {
             visc,
             pr,
             SolidWallThermal::Isothermal(t_wall),
+            [false; 3],
         );
         let q_sum: f64 = per_cell.iter().map(|&(_, q, _)| q).sum();
         let a_sum: f64 = per_cell.iter().map(|&(_, _, a)| a).sum();
@@ -2849,6 +2780,8 @@ mod tests {
             visc,
             pr,
             SolidWallThermal::Isothermal(t_wall),
+            [false; 3],
+            &SingleProcessComm::new(),
         );
         let [ni, nj, nk] = mesh.dims();
         let mut solver_heat_loss = 0.0;

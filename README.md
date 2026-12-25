@@ -83,6 +83,14 @@ covers gets no pressure, so for a body on a wall this is not the net or buoyancy
 A body that crosses a periodic boundary needs a copy one period away; the two count once.
 [`examples/VERIFICATION.md`](examples/VERIFICATION.md) has the checks.
 
+### Wall Heat Of Immersed Bodies
+
+`compute_wall_heat_flux` returns the heat into the whole body and its wetted staircase area.
+Both are **totals over all ranks**, the same on every rank: do not reduce them again. They
+count the same faces as `WallForce`, so a face on a wall of the domain or on a symmetry
+plane adds neither heat nor area. `compute_wall_heat_flux_per_cell` gives the local flux and
+covers one rank.
+
 ## Validated Cases
 
 These are the cases that currently deserve to be called validation, with their

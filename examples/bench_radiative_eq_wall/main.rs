@@ -458,6 +458,7 @@ fn run_ibm(cfg: &RunConfig, wall_offset_frac: f64) {
         }
     }
 
+    let comm = app.get_resource_ref::<field_efvm_ibm::grass_mpi::CommResource>().unwrap();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -469,7 +470,9 @@ fn run_ibm(cfg: &RunConfig, wall_offset_frac: f64) {
 
     // Staircase wall heat flux via field_efvm_ibm::compute_wall_heat_flux (positive into solid).
     let (q_tot_ibm, area_ibm) =
-        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, &st_policy);
+        compute_wall_heat_flux(
+            &*mesh, &state, &mask, &gas, visc, pr, &st_policy, [false; 3], &*comm.0,
+        );
     let q_ibm_staircase = q_tot_ibm / area_ibm;
 
     // Solver's own viscous face flux across the fluid<->solid face.

@@ -401,6 +401,7 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
         }
     }
 
+    let comm = app.get_resource_ref::<field_efvm_ibm::grass_mpi::CommResource>().unwrap();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
@@ -429,7 +430,9 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
 
     // Also compute area-averaged staircase heat flux via field_efvm_ibm::compute_wall_heat_flux
     let (q_into_solid_tot, area_tot) =
-        compute_wall_heat_flux(&*mesh, &state, &mask, &gas, visc, pr, &solid_thermal);
+        compute_wall_heat_flux(
+            &*mesh, &state, &mask, &gas, visc, pr, &solid_thermal, [false; 3], &*comm.0,
+        );
     // q_into_solid is positive when heat flows from fluid into solid (-y), so q_y = -q_into_solid / area
     let q_ibm_diag = -(q_into_solid_tot / area_tot);
 

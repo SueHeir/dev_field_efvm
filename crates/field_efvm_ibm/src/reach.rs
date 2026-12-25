@@ -101,6 +101,76 @@ impl<'a, M: StructuredMesh> DomainCells<'a, M> {
     }
 }
 
+/// A face of the wall: an owned solid cell on one side, a fluid cell inside the domain on
+/// the other.
+pub(crate) struct WallFace {
+    pub solid: usize,
+    /// The fluid cell. Across a periodic boundary that the halo does not wrap, the owned
+    /// cell itself.
+    pub fluid: usize,
+    pub axis: usize,
+    /// `1.0` if the fluid is on the high side, `-1.0` if on the low side.
+    pub sign: f64,
+    pub area: f64,
+    /// Width of the solid cell across the face.
+    pub solid_width: f64,
+    /// Distance between the two cell centres.
+    pub spacing: f64,
+}
+
+impl WallFace {
+    /// Width of the fluid cell across the face.
+    pub fn fluid_width(&self) -> f64 {
+        if self.spacing == self.solid_width {
+            self.solid_width
+        } else {
+            (2.0 * self.spacing - self.solid_width).max(1e-30)
+        }
+    }
+}
+
+/// Calls `visit` for every [`WallFace`] of this rank's solid cells, each face on one rank.
+///
+/// A face on a wall of the domain is not one of them. `wraps` holds the [`wrapped_axes`].
+pub(crate) fn for_each_wall_face<M: StructuredMesh>(
+    mesh: &M,
+    mask: &SolidMask,
+    wraps: [bool; 3],
+    mut visit: impl FnMut(WallFace),
+) {
+    let [ni, nj, nk] = mesh.dims();
+    let ng = mesh.n_ghost();
+    let domain = DomainCells::new(mesh);
+    for (k, j, i) in (0..nk).flat_map(|k| (0..nj).flat_map(move |j| (0..ni).map(move |i| (k, j, i))))
+    {
+        let ijk = [i + ng, j + ng, k + ng];
+        let solid = mesh.idx_raw(ijk[0], ijk[1], ijk[2]);
+        if !mask.solid[solid] {
+            continue;
+        }
+        let [dx, dy, dz] = [mesh.spacing(0, i), mesh.spacing(1, j), mesh.spacing(2, k)];
+        let centre = mesh.cell_centroid(solid);
+        for axis in 0..3 {
+            for up in [true, false] {
+                let across = domain.across(ijk, axis, up, wraps);
+                let Some(fluid) = across.filter(|&n| !mask.solid[n]) else { continue };
+                let mut beside = ijk;
+                beside[axis] = if up { ijk[axis] + 1 } else { ijk[axis] - 1 };
+                let beside = mesh.cell_centroid(mesh.idx_raw(beside[0], beside[1], beside[2]));
+                visit(WallFace {
+                    solid,
+                    fluid,
+                    axis,
+                    sign: if up { 1.0 } else { -1.0 },
+                    area: [dy * dz, dx * dz, dx * dy][axis],
+                    solid_width: [dx, dy, dz][axis],
+                    spacing: (beside[axis] - centre[axis]).abs(),
+                });
+            }
+        }
+    }
+}
+
 /// The first and last cell centre on each axis, ghosts included.
 pub(crate) struct PaddedExtent {
     rank: [[f64; 2]; 3],

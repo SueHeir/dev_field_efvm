@@ -235,7 +235,7 @@ fn collect_staircase_faces(
     visc: Viscosity,
     pr: Prandtl,
 ) -> Vec<StaircaseFaceSample> {
-    collect_cylinder_staircase_faces(mesh, state, mask, gas, visc, pr, [0.0, 0.0], 75.0)
+    collect_cylinder_staircase_faces(mesh, state, mask, gas, visc, pr, [0.0, 0.0], 75.0, [false; 3])
 }
 
 /// Measure bow-shock standoff distance `Delta / R` along the two cell rows
@@ -513,6 +513,7 @@ fn main() {
     let flowthroughs = sim_time / t_ft;
 
     // Extract final diagnostics
+    let comm = app.get_resource_ref::<field_efvm_ibm::grass_mpi::CommResource>().unwrap();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let mask = reg.expect::<SolidMask>("SolidMask");
@@ -677,6 +678,8 @@ fn main() {
             visc,
             pr,
             field_efvm_ibm::SolidWallThermal::Isothermal(spec.t_wall),
+            [false; 3],
+            &*comm.0,
         );
         let sample_cfg = TractionSample {
             mesh: &*mesh,
