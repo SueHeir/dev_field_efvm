@@ -1342,7 +1342,7 @@ checks = [
   "non-vacuity: seam_stations > 0 at np = 2 (2) and np = 4 (6) and == 0 at np = 1; rank0_local_stations < gathered.n_stations at np = 2, 4; decomposition[0] == ranks; ranks_with_wall == ranks on YLo and == 1 on XLo",
   "negative control: un-gathered rank-0-local wetted area relative error >= BAND_CONTROL_MIN = 0.25 at np = 2 (0.5000) and np = 4 (0.7500)",
 ]
-measured = "PASS, 204/204 gates on the 1/2/4-rank MPI leg (both mpi_uniform on mini-2 aarch64-apple-darwin and mpi_backend + p4est on elizabeth-hpc x86_64-linux) and 64/64 on the serial leg (no MPI feature). Exact arm re-integrated gathered station set: 0 ulp across all 8 scalar/vector integrals at np = 2 and 4 (and bitwise identical between aarch64/mpi_uniform and x86_64/mpi_backend); MPI_Allreduce worst relative diff 5.683e-16 (2.6 ulp, band 1.4211e-14). Non-vacuity: 2 and 6 seam stations at np = 2 and 4 (0 at np = 1); negative control rank-0-local area shortfall 0.5000 and 0.7500 (floor 0.25)."
+measured = "PASS, 204/204 gates on the 1/2/4-rank MPI leg (both mpi_uniform and mpi_backend + p4est, x86_64 Linux) and 64/64 on the serial leg (no MPI feature). Exact arm re-integrated gathered station set: 0 ulp across all 8 scalar/vector integrals at np = 2 and 4 (and, in the previous records, bitwise identical between aarch64/mpi_uniform and x86_64/mpi_backend); MPI_Allreduce worst relative diff 5.683e-16 (2.6 ulp, band 1.4211e-14). Non-vacuity: 2 and 6 seam stations at np = 2 and 4 (0 at np = 1); negative control rank-0-local area shortfall 0.5000 and 0.7500 (floor 0.25). Solver arm against 1 rank, recorded and not gated: at most 3.4e-16, previously 1.2e-9, before seam ghosts carried velocity gradients."
 weakness = "Nine, in full in examples/bench_surface_loads_ranks/README.md Sec. 6: uniform spacing and x-split family ([2,1,1], [4,1,1]) only under real MPI (y-split, 2-D split, and stations_owned_by_rank for immersed markers are unit-tested in crates/cfd_surface/src/gather.rs, not in the MPI ladder); 8 ranks not run; cfd arm runs 100 steps (early transient, diagnostic only against serial); gather_surface_loads uses O(size) point-to-point send_f64/recv_f64 rather than MPI_Gatherv; SurfaceTotals::n_ranks is advisory rather than type-enforced."
 
 [[validation]]
@@ -1527,11 +1527,11 @@ mode = "full"
 example = "bench_viscous_periodic_shear"
 command = "python3 examples/bench_viscous_periodic_shear/sweep.py"
 run_by_run_sh = false
-run_by_run_sh_reason = "1/2/4/8-rank MPI triply-periodic viscous shear conservation gate recording honest FAILs on 15/108 energy checks (documented in examples/VERIFICATION.md); run via examples/bench_viscous_periodic_shear/sweep.py."
+run_by_run_sh_reason = "1/2/4/8-rank MPI triply-periodic viscous shear conservation gate with one recorded FAIL, an error in its own G3 initial_mass band (documented in examples/VERIFICATION.md); run via examples/bench_viscous_periodic_shear/sweep.py."
 tier_of_evidence = "exact-invariant (discrete conservation in a triply periodic box across 1/2/4/8 MPI ranks)"
 reference = "Exact discrete conservation of mass, 3-component momentum, and total energy in a triply periodic box (closed-form round-off band in cell count and step count)."
-measured = "FAIL recorded (15 of 108 gated checks fail on mini-1/mini-2 aarch64-apple-darwin, release): mass and all 3 momentum components PASS at 3e-14..2.5e-12 across 1/2/4/8 ranks on 32^3 and 64^3; total energy |dE|/E0 reaches 1.20e-7 vs band 2.45e-11 at 32^3 on 8 ranks (inviscid control 8.4e-14), plus G3 initial_mass band-derivation error. Full write-up in examples/VERIFICATION.md."
-weakness = "The recorded numbers predate the exchange of velocity gradients across rank seams and halo-periodic faces, which removes the energy defect they show; the ladder needs a re-run."
+measured = "157 of 158 gated rows PASS (x86_64 Linux, release): mass, all 3 momentum components and total energy at 1.5e-14..2.5e-12 across 1/2/4/8 ranks on 32^3 (band 2.45e-11) and 64^3 (band 9.76e-11); worst energy drift 8.1e-14, previously 1.20e-7 because seam ghosts had no velocity gradient. One FAIL: G3 initial_mass 3.223e-12 vs 2.274e-12, a band-derivation error, unchanged from the previous run. Full write-up in examples/VERIFICATION.md."
+weakness = "A periodic box is the easiest conservation test: it says nothing about walls. Uniform cubic cells, one amplitude, one Mach number and one flux; viscosity 4e4 times that of air; invariance of a total follows from conservation and is not evidence that the solution is rank-invariant."
 
 [[validation]]
 id = "axisym_subsonic_jet"

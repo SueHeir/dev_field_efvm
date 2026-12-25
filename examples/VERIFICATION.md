@@ -1210,15 +1210,10 @@ most 4 ranks on one host, no shocks, no p4est.
 
 ## Viscous conservation on a triply periodic decaying shear layer (1/2/4/8 ranks)
 
-> **The numbers in this section predate the gradient exchange and need a re-run.**
-> The defect they record is fixed; see
-> [Conservation across rank seams](#conservation-across-rank-seams-and-halo-periodic-faces).
-
 **Benchmark:** [`bench_viscous_periodic_shear`](bench_viscous_periodic_shear/) ·
-**Evidence tier: exact-invariant** · **Result: FAIL** (15 of 108 gated checks;
-all 15 are the energy row, plus one band-derivation FAIL of this benchmark's own)
-· **Hosts:** both Mac minis via `mac-run`, `aarch64-apple-darwin`, host recorded
-in every JSON · **Date:** 2026-12-05
+**Evidence tier: exact-invariant** · **Result: 157 of 158 gated rows PASS**; the one
+FAIL is an error in this benchmark's own band · **Platform:** `x86_64` Linux,
+OpenMPI, release · **Date:** 2026-12-25
 
 ### What it gates
 
@@ -1257,43 +1252,46 @@ verdict**; every PASS/FAIL is computed in `sweep.py`.
 
 ### Result
 
-**Mass and all three momenta PASS at every rank count on both levels**, at
-`3.4e-14` to `2.5e-12`. **Energy FAILs at every rank count on both levels:**
+**Mass, all three momenta and energy PASS at every rank count on both levels**, at
+`1.5e-14` to `2.5e-12`. No gate, band or case was changed. The energy row:
 
-| level | 1 rank | 2 ranks | 4 ranks | 8 ranks | band |
-|---|---|---|---|---|---|
-| `32³`, 400 steps | 7.91e-08 | 1.05e-07 | 1.10e-07 | 1.20e-07 | 2.452e-11 |
-| `64³`, 800 steps | 3.43e-08 | 4.54e-08 | 4.80e-08 | 5.21e-08 | 9.760e-11 |
+| level | run | 1 rank | 2 ranks | 4 ranks | 8 ranks | band |
+|---|---|---|---|---|---|---|
+| `32³`, 400 steps | this | 2.33e-14 | 2.18e-14 | 2.47e-14 | 2.36e-14 | 2.452e-11 |
+| `32³`, 400 steps | previous | 7.91e-08 | 1.05e-07 | 1.10e-07 | 1.20e-07 | 2.452e-11 |
+| `64³`, 800 steps | this | 8.10e-14 | 4.27e-14 | 5.20e-14 | 4.97e-14 | 9.760e-11 |
+| `64³`, 800 steps | previous | 3.43e-08 | 4.54e-08 | 4.80e-08 | 5.21e-08 | 9.760e-11 |
 
-Worst case 4900× over the band. It is **already 3200× over on one rank** — the
-rank count only adds more of the same kind of face — and it **halves when `h`
-halves** at fixed physical time, which is a discretisation signature, not a
-round-off one.
+The previous run failed all eight, because a seam ghost had no velocity gradient. The
+solver now exchanges the gradients
+([Conservation across rank seams](#conservation-across-rank-seams-and-halo-periodic-faces)).
 
 Controls, all PASS: the `validate_periodic_mesh` truth table (6/6); the initial
 totals against an independent numpy recomputation (worst row 7.5e-13 vs
-2.27e-12); the leaky-boundary negative control (worst row 3.76e-4, **1.5e7×** the
+2.27e-12); the leaky-boundary negative control (worst row 4.19e-4, **1.7e7×** the
 band, so the gate has teeth); the four non-vacuity floors (KE drops 10–11 %,
 tangential derivatives still at 93–94 % of their analytic initial value, `ρ > 0`,
-round-off floor nine orders below the energy converted); and — load-bearing —
+round-off floor nine orders below the energy converted); and
 the **inviscid control**: the identical box, IC, halo, reduction and step count
-with `SolverConfig::viscous = false` lands its energy row at `2.74e-14` (`32³`)
-and `8.42e-14` (`64³`), six orders *inside* the band the viscous run misses.
+with `SolverConfig::viscous = false`, at `2.74e-14` (`32³`) and `8.42e-14` (`64³`),
+the same size as the viscous run.
 
-### The defect, and a minimal reproducer
+### The defect the previous run found, now fixed
+
+This subsection describes the previous run. `--mode seam` now gives exactly 0 on every axis.
 
 `assemble_viscous` builds both faces of every cell from the canonical
 `(low, high)` pair, so an interior face is bit-identical from both of its owners
 and telescopes exactly. A **seam** face is evaluated twice — as
 `(last interior, high ghost)` and as `(low ghost, first interior)` — and a ghost
-has `has_grad == false`, so `viscous_face_flux` takes its `(true,false)` branch
+had `has_grad == false`, so `viscous_face_flux` took its `(true,false)` branch
 on one copy and its `(false,true)` branch on the other, pulling the tangential
 gradient from the *last* interior cell in one and the *first* in the other.
 Those cells are `(n−1)h` apart, so the two fluxes assigned to one physical face
 differ at `O(h)`.
 
 `--mode seam` measures that with no time integration in the measurement
-(`n = 16³`, mini-1): the seam-face viscous energy flux differs between its two
+(`n = 16³`): the seam-face viscous energy flux differed between its two
 copies by up to **11.7 %** (`3.49e2 W/m²` on z), with `|Δτ|` up to `10.2 Pa`.
 
 Momentum survives because the only tangential entries reaching
@@ -1313,18 +1311,17 @@ cargo build --release -p dev_field_efvm \
 ./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
 ```
 
-`8.87e-08` on the energy row with the viscous term on, `1.08e-14` with it off,
-band `5.53e-12`.
+Energy row with the viscous term on: `8.87e-08` before, `1.23e-14` now. With it off:
+`1.09e-14`. Band `5.53e-12`.
 
 **This corrects a recorded claim.** `assemble_viscous`'s rustdoc and the followup
 `cfd-efvm-viscous-tangential-halo` both describe the one-sided tangential
 gradient, and both say *"the normal derivative, the conduction term and the
 conservation property are unaffected"*. The conservation property **is**
-affected, on the energy row, at `O(h)`, on one rank, at any seam. The fix is the
-same (a halo-exchanged cell-gradient field, or a 26-neighbour halo in FIELD) but
-it is a conservation defect, not a parallel-reproducibility nicety.
+affected, on the energy row, at `O(h)`, on one rank, at any seam without the
+gradient exchange.
 
-### The second FAIL is this benchmark's own band
+### The remaining FAIL is this benchmark's own band
 
 `G3 initial_mass` at `64³`, 1 vs 2 ranks: `3.223e-12` against `2.274e-12`.
 `band_rank_initial`'s `sqrt(N_c)` is a random-walk model, right for the
@@ -1373,10 +1370,9 @@ difference of face fluxes and that the periodic halo feeds both sides of a face
 the same data. It says **nothing about a wall** — not `NoSlipWall`'s momentum
 reflection, not the adiabatic energy condition, not the shear stress a wall
 reports. Also: `μ` is 4×10⁴ times air's; conserved is not accurate; one mesh
-family, face-only halo, no AMR, no graded mesh; the `O(h)` scaling is two points;
+family, face-only halo, no AMR, no graded mesh;
 and rank-invariance of a *total* is implied by conservation and is therefore not
-independent evidence that the solver is rank-invariant (it is not — see the
-defect above).
+independent evidence that the solver is rank-invariant.
 
 ---
 

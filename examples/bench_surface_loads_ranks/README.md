@@ -1,9 +1,12 @@
 # `bench_surface_loads_ranks` — does a decomposed run report the whole body?
 
 **Verdict: PASS.** 204 of 204 gates on the MPI leg (1, 2 and 4 ranks, two arms,
-two walls) and 64 of 64 on the serial leg, on mini-2 via `mac-run`, every exit
-code 0 including `mpirun`'s. No band was moved and no existing measured number
-in this repo changed.
+two walls) and 64 of 64 on the serial leg, every exit code 0 including
+`mpirun`'s. No band was moved.
+
+Re-run on 2026-12-25 on `x86_64` Linux after the solver began exchanging velocity
+gradients across rank seams. The gated numbers are unchanged; the solver arm now
+matches one rank to round-off (§5.1).
 
 ---
 
@@ -68,9 +71,7 @@ solver output.
 
 The split is the honest part of this benchmark. A rank-invariance gate run
 against the solver measures the sum of two things: the gather, and the viscous
-operator's one-sided tangential gradient at a subdomain edge, which
-`examples/bench_viscous_periodic_shear` records as **not** bitwise
-rank-invariant. Only the `exact` arm can hold the gather alone, so only the
+operator, which was not rank-invariant when this benchmark was written. Only the `exact` arm can hold the gather alone, so only the
 `exact` arm carries the tight bands; on the `cfd` arm the decomposed-vs-serial
 deviation is **recorded as a diagnostic with no band**. Declaring a band for it
 after seeing it would be fitting the band to the measurement.
@@ -98,12 +99,14 @@ wrong answer.
 
 | arm | ranks | decomp | stations | seam stations | area rel | `fy` rel | `mz` rel | `q` rel | `local` area rel | wall s |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `exact` | 1 | — | 128 | 0 | 0 | 0 | 0 | 0 | 0 | 0.005 |
-| `exact` | 2 | `[2,1,1]` | 128 | 2 | **0** | 5.683e-16 | **0** | 2.091e-16 | 0.5000 | 0.007 |
-| `exact` | 4 | `[4,1,1]` | 128 | 6 | **0** | 5.683e-16 | **0** | 2.091e-16 | 0.7500 | 0.014 |
-| `cfd` | 1 | — | 128 | 0 | 0 | 0 | 0 | 0 | 0 | 0.617 |
-| `cfd` | 2 | `[2,1,1]` | 128 | 2 | **0** | 1.139e-10 | 1.225e-10 | 2.202e-10 | 0.5000 | 0.356 |
-| `cfd` | 4 | `[4,1,1]` | 128 | 6 | **0** | 1.570e-10 | 1.024e-09 | 3.761e-10 | 0.7500 | 0.202 |
+| `exact` | 1 | — | 128 | 0 | 0 | 0 | 0 | 0 | 0 | 0.041 |
+| `exact` | 2 | `[2,1,1]` | 128 | 2 | **0** | 5.683e-16 | **0** | 2.091e-16 | 0.5000 | 0.036 |
+| `exact` | 4 | `[4,1,1]` | 128 | 6 | **0** | 5.683e-16 | **0** | 2.091e-16 | 0.7500 | 0.037 |
+| `cfd` | 1 | — | 128 | 0 | 0 | 0 | 0 | 0 | 0 | 2.037 |
+| `cfd` | 2 | `[2,1,1]` | 128 | 2 | **0** | 3.384e-16 | **0** | 2.059e-16 | 0.5000 | 0.932 |
+| `cfd` | 4 | `[4,1,1]` | 128 | 6 | **0** | 3.384e-16 | 2.111e-16 | 2.059e-16 | 0.7500 | 0.469 |
+| `cfd`, previous run | 2 | `[2,1,1]` | 128 | 2 | **0** | 1.139e-10 | 1.225e-10 | 2.202e-10 | 0.5000 | — |
+| `cfd`, previous run | 4 | `[4,1,1]` | 128 | 6 | **0** | 1.570e-10 | 1.024e-09 | 3.761e-10 | 0.7500 | — |
 
 The `exact` arm's all-reduce path agrees with serial to **2.6 ulp** on the
 force (5.683e-16 relative, against a band of 1.4211e-14) and **exactly** on
@@ -112,8 +115,10 @@ agrees at **0 ulp** on area, all three force components, all three moment
 components and the heat load, at both 2 and 4 ranks — 16 zero-tolerance gates
 per wall per rank count.
 
-The `cfd` arm's 1.1e-10 to 1.0e-9 is the solver's documented rank
-non-invariance, not the gather: on the same arm and the same records, the two
+The `cfd` arm's previous 1.1e-10 to 1.0e-9 came from the solver, not the gather: a
+seam ghost had no velocity gradient, so the viscous flux there was one-sided. With
+the gradient exchanged the arm agrees to round-off. Its one-rank values did not
+change. On the same arm and the same records, the two
 *independent* reduction routes over the *same* flow field (`MPI_Allreduce`
 versus gather-the-set-and-re-integrate) agree inside `BAND_REL` at every rank
 count, which is what is gated there.
@@ -151,21 +156,20 @@ all gated:
 
 | leg | build | host | ranks | result |
 |---|---|---|---|---|
-| A | no MPI feature at all (`SingleProcessComm`, collectives are the identity) | mini-2, aarch64 | 1 | `EXIT serial:exact = 0`, `EXIT serial:cfd = 0`, 64/64 gates |
-| B | `--features mpi_uniform` (real MPI, no p4est) | mini-2, aarch64 | 1, 2, 4 | all six `EXIT mpi:npN:arm = 0`, 204/204 gates |
-| C | `--features mpi_backend` (real MPI **with** p4est) | elizabeth-hpc, x86_64 | 1, 2, 4 | `EXIT build_mpi_backend = 0`, all six `EXIT mpi_backend:npN:arm = 0`, 204/204 gates |
+| A | no MPI feature at all (`SingleProcessComm`, collectives are the identity) | x86_64 Linux | 1 | `EXIT serial:exact = 0`, `EXIT serial:cfd = 0`, 64/64 gates |
+| B | `--features mpi_uniform` (real MPI, no p4est) | x86_64 Linux | 1, 2, 4 | all six `EXIT mpi:npN:arm = 0`, 204/204 gates |
+| C | `--features mpi_backend` (real MPI **with** p4est) | x86_64 Linux | 1, 2, 4 | all six `EXIT mpi_backend:npN:arm = 0`, 204/204 gates |
 
-Legs A and B: `LADDER_EXIT=0`, `mac-run exit=0`, host mini-2 (Apple M6). Leg C:
-`MPI_BACKEND_LEG_EXIT=0`, qsub job 9505 on the `build` queue, `P4EST_PREFIX=
-$HOME/.local/p4est-validation`, records in `out/linux_mpi_backend/`. Exit codes
+Legs A and B: `LADDER_EXIT=0`. Leg C runs the same cases with the other feature;
+its records are in `out/linux_mpi_backend/`. Exit codes
 are captured one statement at a time in `run_ladder.sh` (and in leg C's script)
 and echoed, never through a pipe — `cargo build | tail` returns *tail's* status
 and has produced a false success in this project before.
 
 ### 5.4 Cross-architecture, which came free
 
-Legs B and C are the same ladder on two architectures and two MPI builds, so
-the committed records diff directly:
+This compares the previous records, in which leg B ran on `aarch64` macOS and leg C
+on `x86_64` Linux. All legs of the current records are `x86_64`:
 
 * The **re-integrated gathered station set** is **bitwise identical** between
   aarch64/`mpi_uniform` and x86_64/`mpi_backend` at 1, 2 **and** 4 ranks, in
@@ -213,14 +217,9 @@ generated from the committed JSON on elizabeth-hpc with `$BENCH_PYTHON`).
 
 ## 6. Honest weaknesses
 
-1. **`mpi_backend` was not run on a Mac.** Leg B uses `mpi_uniform`, which
-   turns on the same `grass_mpi` / `field_core` / `cfd_surface` MPI backends but
-   not `field_p4est`, whose `build.rs` needs a p4est install neither mini has.
-   `mpi_backend` itself was run instead on elizabeth-hpc (leg C, x86_64, with
-   p4est), so both feature settings are covered — but no single host ran both,
-   and the two legs therefore differ in architecture as well as in feature, so
-   §5.4's cross-architecture statement and the feature comparison are not
-   separable. Disentangling them needs p4est on a mini.
+1. **The current records cover one architecture.** All three legs ran on one
+   `x86_64` Linux host. The cross-architecture comparison in §5.4 is from the
+   previous records and was not repeated.
 2. **One mesh, one resolution, one decomposition family.** `ny = 64`, and the
    splits are `[2,1,1]` and `[4,1,1]` because that is what
    `factor_decomposition` chooses for `nx = 2 ny`. A y-split (a rank with no
@@ -229,9 +228,8 @@ generated from the committed JSON on elizabeth-hpc with `$BENCH_PYTHON`).
    directly, not by this MPI ladder. 8 ranks is not run.
 3. **Uniform spacing only.** `owning_cell`'s tie-break is argued to be
    exactly-once on a *stretched* mesh too, and the argument is written out on
-   the function, but no stretched-mesh case is run here and no immersed
-   (marker) wall is run under MPI at all. `stations_owned_by_rank` is covered by
-   unit tests and by nothing else.
+   the function, but no stretched-mesh case is run here. An immersed (marker) wall
+   is run under MPI by `tests/immersed_loads_rank_seam.rs`, not by this ladder.
 4. **The `cfd` arm's `XLo` wall is causally isolated from the seam.** Its
    decomposed-vs-serial deviation is exactly 0.0 at 2 and 4 ranks, which is a
    real measurement with a dull cause: at `dt ≈ 1.3e-6 s` and 100 steps the
@@ -244,8 +242,7 @@ generated from the committed JSON on elizabeth-hpc with `$BENCH_PYTHON`).
    so the near-wall profile has barely moved from its analytic initial
    condition. That is deliberate — this arm asks whether the gather survives a
    solver field, not whether the field is right — but it means the solver's
-   rank-dependence is measured early in its growth and the 1e-10 figure should
-   not be read as a bound for a long run.
+   agreement across ranks is measured early and is not a bound for a long run.
 6. **The `cfd` arm's wall is a `NoSlipWall` with `Symmetry` on x and z.**
    Symmetry on x is not physically consistent with the initial field, so the
    run carries a transient. Harmless for a rank-invariance question, and chosen

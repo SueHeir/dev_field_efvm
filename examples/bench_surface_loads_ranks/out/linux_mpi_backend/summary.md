@@ -160,12 +160,12 @@ Records: cfd/np1, cfd/np2, cfd/np4, exact/np1, exact/np2, exact/np4
 | `cfd:np2:YLo:n_missed` | 0 | 0 | PASS |
 | `cfd:np2:YLo:n_heat` | 128 | 128 | PASS |
 | `cfd:np2:YLo:area_rel` | 0.000000e+00 | 1.421085e-14 | PASS |
-| `cfd:np2:YLo:allreduce_vs_set_force_x` | 0.000000e+00 | 1.790115e-12 | PASS |
-| `cfd:np2:YLo:allreduce_vs_set_force_y` | 1.421085e-14 | 3.580230e-12 | PASS |
-| `cfd:np2:YLo:allreduce_vs_set_force_z` | 1.852885e-22 | 1.790115e-12 | PASS |
-| `cfd:np2:YLo:allreduce_vs_set_moment_x` | 2.220446e-16 | 1.364761e-13 | PASS |
+| `cfd:np2:YLo:allreduce_vs_set_force_x` | 1.355253e-20 | 1.790115e-12 | PASS |
+| `cfd:np2:YLo:allreduce_vs_set_force_y` | 4.263256e-14 | 3.580230e-12 | PASS |
+| `cfd:np2:YLo:allreduce_vs_set_force_z` | 2.646978e-23 | 1.790115e-12 | PASS |
+| `cfd:np2:YLo:allreduce_vs_set_moment_x` | 6.661338e-16 | 1.364761e-13 | PASS |
 | `cfd:np2:YLo:allreduce_vs_set_moment_y` | 2.646978e-23 | 1.195819e-13 | PASS |
-| `cfd:np2:YLo:allreduce_vs_set_moment_z` | 1.776357e-15 | 2.391637e-13 | PASS |
+| `cfd:np2:YLo:allreduce_vs_set_moment_z` | 0.000000e+00 | 2.391637e-13 | PASS |
 | `cfd:np2:XLo:n_stations` | 64 | 64 | PASS |
 | `cfd:np2:XLo:n_missed` | 0 | 0 | PASS |
 | `cfd:np2:XLo:n_heat` | 64 | 64 | PASS |
@@ -186,12 +186,12 @@ Records: cfd/np1, cfd/np2, cfd/np4, exact/np1, exact/np2, exact/np4
 | `cfd:np4:YLo:n_missed` | 0 | 0 | PASS |
 | `cfd:np4:YLo:n_heat` | 128 | 128 | PASS |
 | `cfd:np4:YLo:area_rel` | 0.000000e+00 | 1.421085e-14 | PASS |
-| `cfd:np4:YLo:allreduce_vs_set_force_x` | 0.000000e+00 | 1.790115e-12 | PASS |
-| `cfd:np4:YLo:allreduce_vs_set_force_y` | 0.000000e+00 | 3.580230e-12 | PASS |
-| `cfd:np4:YLo:allreduce_vs_set_force_z` | 1.852885e-22 | 1.790115e-12 | PASS |
-| `cfd:np4:YLo:allreduce_vs_set_moment_x` | 6.661338e-16 | 1.364761e-13 | PASS |
-| `cfd:np4:YLo:allreduce_vs_set_moment_y` | 2.117582e-22 | 1.195819e-13 | PASS |
-| `cfd:np4:YLo:allreduce_vs_set_moment_z` | 0.000000e+00 | 2.391637e-13 | PASS |
+| `cfd:np4:YLo:allreduce_vs_set_force_x` | 1.355253e-20 | 1.790115e-12 | PASS |
+| `cfd:np4:YLo:allreduce_vs_set_force_y` | 4.263256e-14 | 3.580230e-12 | PASS |
+| `cfd:np4:YLo:allreduce_vs_set_force_z` | 2.117582e-22 | 1.790115e-12 | PASS |
+| `cfd:np4:YLo:allreduce_vs_set_moment_x` | 4.440892e-16 | 1.364761e-13 | PASS |
+| `cfd:np4:YLo:allreduce_vs_set_moment_y` | 5.293956e-23 | 1.195819e-13 | PASS |
+| `cfd:np4:YLo:allreduce_vs_set_moment_z` | 1.776357e-15 | 2.391637e-13 | PASS |
 | `cfd:np4:XLo:n_stations` | 64 | 64 | PASS |
 | `cfd:np4:XLo:n_missed` | 0 | 0 | PASS |
 | `cfd:np4:XLo:n_heat` | 64 | 64 | PASS |
@@ -227,13 +227,13 @@ Records: cfd/np1, cfd/np2, cfd/np4, exact/np1, exact/np2, exact/np4
 | `cfd:np1:XLo:moment_y_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np1:XLo:moment_z_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np1:XLo:heat_load_rel_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:force_x_vs_serial` | 1.727631e-14 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:force_y_vs_serial` | 1.434202e-08 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:force_z_vs_serial` | 1.994268e-16 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:moment_x_vs_serial` | 1.353535e-10 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:moment_y_vs_serial` | 2.089652e-16 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:moment_z_vs_serial` | 1.030473e-09 | solver rank-dependence + gather, not gated |
-| `cfd:np2:YLo:heat_load_rel_vs_serial` | 2.202219e-10 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:force_x_vs_serial` | 3.388132e-21 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:force_y_vs_serial` | 4.263256e-14 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:force_z_vs_serial` | 1.058791e-22 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:moment_x_vs_serial` | 6.661338e-16 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:moment_y_vs_serial` | 7.940934e-23 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:moment_z_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
+| `cfd:np2:YLo:heat_load_rel_vs_serial` | 2.059053e-16 | solver rank-dependence + gather, not gated |
 | `cfd:np2:XLo:force_x_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np2:XLo:force_y_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np2:XLo:force_z_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
@@ -241,19 +241,19 @@ Records: cfd/np1, cfd/np2, cfd/np4, exact/np1, exact/np2, exact/np4
 | `cfd:np2:XLo:moment_y_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np2:XLo:moment_z_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np2:XLo:heat_load_rel_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:force_x_vs_serial` | 1.838219e-14 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:force_y_vs_serial` | 1.977361e-08 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:force_z_vs_serial` | 7.490492e-16 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:moment_x_vs_serial` | 1.866143e-10 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:moment_y_vs_serial` | 9.396526e-17 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:moment_z_vs_serial` | 8.616890e-09 | solver rank-dependence + gather, not gated |
-| `cfd:np4:YLo:heat_load_rel_vs_serial` | 3.761383e-10 | solver rank-dependence + gather, not gated |
-| `cfd:np4:XLo:force_x_vs_serial` | 7.105427e-15 | solver rank-dependence + gather, not gated |
-| `cfd:np4:XLo:force_y_vs_serial` | 5.421011e-20 | solver rank-dependence + gather, not gated |
-| `cfd:np4:XLo:force_z_vs_serial` | 2.032879e-20 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:force_x_vs_serial` | 3.388132e-21 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:force_y_vs_serial` | 4.263256e-14 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:force_z_vs_serial` | 2.911676e-22 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:moment_x_vs_serial` | 4.440892e-16 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:moment_y_vs_serial` | 1.588187e-22 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:moment_z_vs_serial` | 1.776357e-15 | solver rank-dependence + gather, not gated |
+| `cfd:np4:YLo:heat_load_rel_vs_serial` | 2.059053e-16 | solver rank-dependence + gather, not gated |
+| `cfd:np4:XLo:force_x_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
+| `cfd:np4:XLo:force_y_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
+| `cfd:np4:XLo:force_z_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np4:XLo:moment_x_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np4:XLo:moment_y_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 | `cfd:np4:XLo:moment_z_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
-| `cfd:np4:XLo:heat_load_rel_vs_serial` | 1.338779e-16 | solver rank-dependence + gather, not gated |
+| `cfd:np4:XLo:heat_load_rel_vs_serial` | 0.000000e+00 | solver rank-dependence + gather, not gated |
 
 **204/204 gates pass.**

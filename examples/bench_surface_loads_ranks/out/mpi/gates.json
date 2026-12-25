@@ -632,7 +632,7 @@
   {
    "gate": "exact:np4:YLo:force_x",
    "pass": true,
-   "measured": 3.3881317890172014e-21,
+   "measured": 5.082197683525802e-21,
    "band": 1.7767733044848925e-12,
    "note": ""
   },
@@ -945,21 +945,21 @@
    "gate": "cfd:np1:YLo:allreduce_vs_set_force_x",
    "pass": true,
    "measured": 0.0,
-   "band": 1.7901152757835605e-12,
+   "band": 1.7901152757835603e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np1:YLo:allreduce_vs_set_force_y",
    "pass": true,
    "measured": 0.0,
-   "band": 3.5802300992820275e-12,
+   "band": 3.580230099282027e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np1:YLo:allreduce_vs_set_force_z",
    "pass": true,
    "measured": 0.0,
-   "band": 1.7901150517571663e-12,
+   "band": 1.7901150517571661e-12,
    "note": "same field, two reduction routes"
   },
   {
@@ -973,14 +973,14 @@
    "gate": "cfd:np1:YLo:allreduce_vs_set_moment_y",
    "pass": true,
    "measured": 0.0,
-   "band": 1.1958185028635443e-13,
+   "band": 1.1958185028635445e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np1:YLo:allreduce_vs_set_moment_z",
    "pass": true,
    "measured": 0.0,
-   "band": 2.391636959191349e-13,
+   "band": 2.3916369591913497e-13,
    "note": "same field, two reduction routes"
   },
   {
@@ -1015,21 +1015,21 @@
    "gate": "cfd:np1:XLo:allreduce_vs_set_force_x",
    "pass": true,
    "measured": 0.0,
-   "band": 1.6333128962079473e-12,
+   "band": 1.6333128962079475e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np1:XLo:allreduce_vs_set_force_y",
    "pass": true,
    "measured": 0.0,
-   "band": 8.166580888128735e-13,
+   "band": 8.166580888128736e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np1:XLo:allreduce_vs_set_force_z",
    "pass": true,
    "measured": 0.0,
-   "band": 8.16656971245079e-13,
+   "band": 8.166569712450791e-13,
    "note": "same field, two reduction routes"
   },
   {
@@ -1105,43 +1105,43 @@
   {
    "gate": "cfd:np2:YLo:allreduce_vs_set_force_x",
    "pass": true,
-   "measured": 3.3881317890172014e-21,
-   "band": 1.7901152755797475e-12,
+   "measured": 1.3552527156068805e-20,
+   "band": 1.7901152757835603e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:YLo:allreduce_vs_set_force_y",
    "pass": true,
-   "measured": 0.0,
-   "band": 3.580230098874402e-12,
+   "measured": 4.263256414560601e-14,
+   "band": 3.580230099282027e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:YLo:allreduce_vs_set_force_z",
    "pass": true,
-   "measured": 5.293955920339377e-23,
-   "band": 1.7901150515533535e-12,
+   "measured": 2.6469779601696886e-23,
+   "band": 1.7901150517571661e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:YLo:allreduce_vs_set_moment_x",
    "pass": true,
-   "measured": 2.220446049250313e-16,
-   "band": 1.3647605857585643e-13,
+   "measured": 6.661338147750939e-16,
+   "band": 1.3647605859242387e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:YLo:allreduce_vs_set_moment_y",
    "pass": true,
-   "measured": 0.0,
-   "band": 1.195818502717105e-13,
+   "measured": 2.6469779601696886e-23,
+   "band": 1.1958185028635445e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:YLo:allreduce_vs_set_moment_z",
    "pass": true,
-   "measured": 3.552713678800501e-15,
-   "band": 2.3916369588984705e-13,
+   "measured": 0.0,
+   "band": 2.3916369591913497e-13,
    "note": "same field, two reduction routes"
   },
   {
@@ -1176,21 +1176,21 @@
    "gate": "cfd:np2:XLo:allreduce_vs_set_force_x",
    "pass": true,
    "measured": 0.0,
-   "band": 1.6333128962079473e-12,
+   "band": 1.6333128962079475e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:XLo:allreduce_vs_set_force_y",
    "pass": true,
    "measured": 0.0,
-   "band": 8.166580888128735e-13,
+   "band": 8.166580888128736e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np2:XLo:allreduce_vs_set_force_z",
    "pass": true,
    "measured": 0.0,
-   "band": 8.16656971245079e-13,
+   "band": 8.166569712450791e-13,
    "note": "same field, two reduction routes"
   },
   {
@@ -1291,43 +1291,43 @@
   {
    "gate": "cfd:np4:YLo:allreduce_vs_set_force_x",
    "pass": true,
-   "measured": 3.3881317890172014e-21,
-   "band": 1.7901152755025604e-12,
+   "measured": 1.3552527156068805e-20,
+   "band": 1.7901152757835603e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np4:YLo:allreduce_vs_set_force_y",
    "pass": true,
-   "measured": 0.0,
-   "band": 3.5802300987200277e-12,
+   "measured": 4.263256414560601e-14,
+   "band": 3.580230099282027e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np4:YLo:allreduce_vs_set_force_z",
    "pass": true,
-   "measured": 2.3822801641527197e-22,
-   "band": 1.7901150514761664e-12,
+   "measured": 2.117582368135751e-22,
+   "band": 1.7901150517571661e-12,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np4:YLo:allreduce_vs_set_moment_x",
    "pass": true,
    "measured": 4.440892098500626e-16,
-   "band": 1.3647605846731856e-13,
+   "band": 1.3647605859242387e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np4:YLo:allreduce_vs_set_moment_y",
    "pass": true,
-   "measured": 2.117582368135751e-22,
-   "band": 1.1958185016390108e-13,
+   "measured": 5.293955920339377e-23,
+   "band": 1.1958185028635445e-13,
    "note": "same field, two reduction routes"
   },
   {
    "gate": "cfd:np4:YLo:allreduce_vs_set_moment_z",
    "pass": true,
-   "measured": 0.0,
-   "band": 2.391636956742282e-13,
+   "measured": 1.7763568394002505e-15,
+   "band": 2.3916369591913497e-13,
    "note": "same field, two reduction routes"
   },
   {
@@ -1520,37 +1520,37 @@
   },
   {
    "name": "cfd:np2:YLo:force_x_vs_serial",
-   "measured": 1.7276334713951097e-14,
+   "measured": 3.3881317890172014e-21,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np2:YLo:force_y_vs_serial",
-   "measured": 1.4342049325932749e-08,
+   "measured": 4.263256414560601e-14,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np2:YLo:force_z_vs_serial",
-   "measured": 1.994257547389077e-16,
+   "measured": 1.0587911840678754e-22,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np2:YLo:moment_x_vs_serial",
-   "measured": 1.3535372822559566e-10,
+   "measured": 6.661338147750939e-16,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np2:YLo:moment_y_vs_serial",
-   "measured": 2.0896424569749757e-16,
+   "measured": 7.940933880509066e-23,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np2:YLo:moment_z_vs_serial",
-   "measured": 1.0304717079634429e-09,
+   "measured": 0.0,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np2:YLo:heat_load_rel_vs_serial",
-   "measured": 2.2022311365206839e-10,
+   "measured": 2.0590528383529713e-16,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
@@ -1590,47 +1590,47 @@
   },
   {
    "name": "cfd:np4:YLo:force_x_vs_serial",
-   "measured": 1.8382139614723375e-14,
+   "measured": 3.3881317890172014e-21,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:YLo:force_y_vs_serial",
-   "measured": 1.9773608528339537e-08,
+   "measured": 4.263256414560601e-14,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:YLo:force_z_vs_serial",
-   "measured": 7.49022711987946e-16,
+   "measured": 2.9116757561866574e-22,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:YLo:moment_x_vs_serial",
-   "measured": 1.8661450162937854e-10,
+   "measured": 4.440892098500626e-16,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:YLo:moment_y_vs_serial",
-   "measured": 9.396814110249757e-17,
+   "measured": 1.5881867761018131e-22,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:YLo:moment_z_vs_serial",
-   "measured": 8.616888536039369e-09,
+   "measured": 1.7763568394002505e-15,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:YLo:heat_load_rel_vs_serial",
-   "measured": 3.7613953629896747e-10,
+   "measured": 2.0590528383529713e-16,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:XLo:force_x_vs_serial",
-   "measured": 7.105427357601002e-15,
+   "measured": 0.0,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
    "name": "cfd:np4:XLo:force_y_vs_serial",
-   "measured": 4.0657581468206416e-20,
+   "measured": 0.0,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
@@ -1640,7 +1640,7 @@
   },
   {
    "name": "cfd:np4:XLo:moment_x_vs_serial",
-   "measured": 5.082197683525802e-21,
+   "measured": 0.0,
    "note": "solver rank-dependence + gather, not gated"
   },
   {
@@ -1655,7 +1655,7 @@
   },
   {
    "name": "cfd:np4:XLo:heat_load_rel_vs_serial",
-   "measured": 2.6775587345233003e-16,
+   "measured": 0.0,
    "note": "solver rank-dependence + gather, not gated"
   }
  ]

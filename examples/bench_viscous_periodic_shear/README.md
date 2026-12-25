@@ -14,24 +14,20 @@ step count, written down in closed form before the first run.
 | driver | `$BENCH_PYTHON examples/bench_viscous_periodic_shear/sweep.py [--run]` |
 | evidence | `out/json/*.json` (one record per case), `out/gates.csv` (every verdict), `plots/*.png` (committed) |
 | rank ladder | 1, 2, 4, 8 MPI ranks, two mesh levels (`n = 32³`/400 steps and `n = 64³`/800 steps — the same physical time) |
-| hosts | both Mac minis (`Elizabeths-Mac-Mini-1`/`-2`, `aarch64-apple-darwin`) via `~/projects/fleet/bin/mac-run`; the host is recorded in every JSON |
-| result | **FAIL** — §5 |
+| platform | `x86_64` Linux, OpenMPI, release; recorded in every JSON. The previous run was on `aarch64` macOS |
+| result | **FAIL** on one gate, which is a band error of this benchmark (§7.2); every conservation row passes — §5 |
 
-> **These recorded numbers predate the gradient exchange and need a re-run.** The
-> solver now gives each seam ghost its owner's velocity gradient, which removes the
-> mismatch §7.1 diagnoses. `--mode seam` applies the same exchange.
+**Status: 157 of 158 gated rows pass.** Mass, all three momentum components and
+energy pass at every rank count on both mesh levels, at `1.5e-14` to `2.5e-12`
+against bands of `2.45e-11` and `9.76e-11`. The one failure is `G3 initial_mass`,
+an error in this benchmark's own band (§7.2). No gate, band or case was changed.
 
-**Status: FAIL.** 15 of 108 gated checks fail, and every one of them is the
-**energy** row: `|ΔE|/E₀` reaches `1.20e-7` against a declared band of
-`2.45e-11`, i.e. **4900× over**, at `n = 32³` on 8 ranks. **Mass and all three
-momentum components PASS at every rank count on both mesh levels**, at `3e-14`
-to `2.5e-12`. The band was declared before the first run and is not moved. §5
-has the numbers, §7 the diagnosis: the drift is localised to the viscous energy
-flux (the same box with the viscous term switched off conserves energy to
-`8.4e-14`), the mechanism is identified, and §7.1 gives a minimal reproducer
-that needs no time integration at all. One further FAIL, on `G3 initial_mass`,
-is a band-derivation error of this benchmark's own and is recorded as such in
-§7.2 rather than papered over.
+**What changed since the previous record.** That run failed 15 of the 158 rows, 14 of them
+energy: `|ΔE|/E₀` reached `1.20e-7` at `n = 32³` on 8 ranks, now `2.4e-14`. A
+seam ghost then had no velocity gradient of its own, so the two evaluations of a
+seam face gave different energy fluxes. The solver now exchanges the gradients. §7.1
+keeps the diagnosis. (The previous record gave its total as 108; `out/gates.csv` had 158 gated
+rows.)
 
 §6 is the honest weakness section and it is not short — a periodic box is the
 *easiest* conservation test there is, and nothing here says anything about a
@@ -308,37 +304,31 @@ Every number below is from `out/gates.csv`, which `sweep.py` regenerates from
 
 `n = 32³`, 400 steps, band `2.452e-11`:
 
-| ranks | proc grid | mass | `p_x` | `p_y` | `p_z` | **energy** |
-|---|---|---|---|---|---|---|
-| 1 | `[1,1,1]` (local copies only) | 6.21e-13 | 3.26e-14 | 2.15e-14 | 3.50e-14 | **7.91e-08 FAIL** |
-| 2 | `[2,1,1]` | 4.84e-14 | 2.37e-14 | 2.93e-14 | 4.87e-14 | **1.05e-07 FAIL** |
-| 4 | `[2,2,1]` | 1.76e-13 | 1.59e-14 | 5.10e-14 | 1.51e-14 | **1.10e-07 FAIL** |
-| 8 | `[2,2,2]` | 3.39e-14 | 2.52e-14 | 2.69e-14 | 3.02e-14 | **1.20e-07 FAIL** |
+| ranks | proc grid | mass | `p_x` | `p_y` | `p_z` | energy | energy, previous run |
+|---|---|---|---|---|---|---|---|
+| 1 | `[1,1,1]` (local copies only) | 6.27e-13 | 3.48e-14 | 2.39e-14 | 3.46e-14 | 2.33e-14 | 7.91e-08 |
+| 2 | `[2,1,1]` | 4.97e-14 | 2.06e-14 | 3.14e-14 | 4.45e-14 | 2.18e-14 | 1.05e-07 |
+| 4 | `[2,2,1]` | 1.78e-13 | 1.94e-14 | 5.08e-14 | 1.47e-14 | 2.47e-14 | 1.10e-07 |
+| 8 | `[2,2,2]` | 3.28e-14 | 2.47e-14 | 2.50e-14 | 3.02e-14 | 2.36e-14 | 1.20e-07 |
 
 `n = 64³`, 800 steps (the same elapsed time), band `9.760e-11`:
 
-| ranks | proc grid | mass | `p_x` | `p_y` | `p_z` | **energy** |
-|---|---|---|---|---|---|---|
-| 1 | — | 7.66e-13 | 1.66e-13 | 4.89e-13 | 8.12e-14 | **3.43e-08 FAIL** |
-| 2 | `[2,1,1]` | 2.52e-12 | 3.63e-14 | 7.30e-14 | 4.97e-14 | **4.54e-08 FAIL** |
-| 4 | `[2,2,1]` | 2.34e-13 | 9.37e-14 | 8.96e-14 | 9.43e-14 | **4.80e-08 FAIL** |
-| 8 | `[2,2,2]` | 6.16e-13 | 5.36e-14 | 3.16e-14 | 2.98e-14 | **5.21e-08 FAIL** |
+| ranks | proc grid | mass | `p_x` | `p_y` | `p_z` | energy | energy, previous run |
+|---|---|---|---|---|---|---|---|
+| 1 | — | 7.85e-13 | 1.82e-13 | 4.91e-13 | 8.06e-14 | 8.10e-14 | 3.43e-08 |
+| 2 | `[2,1,1]` | 2.52e-12 | 3.65e-14 | 7.58e-14 | 4.91e-14 | 4.27e-14 | 4.54e-08 |
+| 4 | `[2,2,1]` | 2.32e-13 | 8.27e-14 | 8.96e-14 | 9.24e-14 | 5.20e-14 | 4.80e-08 |
+| 8 | `[2,2,2]` | 6.20e-13 | 5.85e-14 | 2.93e-14 | 2.94e-14 | 4.97e-14 | 5.21e-08 |
 
-Two things to read off immediately:
-
-* **The energy drift is monotone in rank count** (7.91e-8 → 1.05e-7 → 1.10e-7 →
-  1.20e-7 at `n = 32`; 3.43e-8 → 5.21e-8 at `n = 64`) — but it is already
-  3200× over the band on **one rank**. This is not an MPI bug. The rank count
-  only adds more of the same kind of face.
-* **It halves when `h` halves** at fixed physical time (7.91e-8 → 3.43e-8, a
-  ratio of 2.3). That is `O(h)`, which is a *discretisation* signature, not a
-  round-off one. §7.1.
+Every row passes. The energy row is now the same size as the others and no longer
+grows with the rank count or with `h`. It also matches the inviscid control (§5.3), so
+the viscous term adds no drift above round-off.
 
 ### 5.2 Non-vacuity (G2) — all PASS
 
 | level | KE drop | `max_{i≠j}|∂u_i/∂x_j|` / analytic | `min ρ` | band/KE-drop |
 |---|---|---|---|---|
-| `n = 32`, 400 steps | 11.45 % | 0.932 | 1.2222 | 2.1e-10 |
+| `n = 32`, 400 steps | 11.45 % | 0.932 | 1.2221 | 2.1e-10 |
 | `n = 64`, 800 steps | 10.42 % | 0.944 | 1.2219 | 9.4e-10 |
 
 The shear layer loses a tenth of its kinetic energy, the tangential derivatives
@@ -352,31 +342,25 @@ measurement is not vacuous.
 |---|---|---|
 | **G0** | `validate_periodic_mesh` truth table, 6 rows (§3) | **6/6 PASS** |
 | **G5** | 1-rank initial totals vs an independent numpy recomputation from §2's formulas | **PASS**, worst row 7.5e-13 against 2.27e-12 |
-| **G6** | negative control: axis z zero-gradient instead of periodic | **PASS** — worst row `3.76e-4`, **1.5e7×** the band. The gate has teeth. |
+| **G6** | negative control: axis z zero-gradient instead of periodic | **PASS** — worst row `4.19e-4`, **1.7e7×** the band (previously `3.76e-4`). The gate has teeth. |
 | **G7** | inviscid control: same box, same IC, same steps, viscous term off | **PASS** — energy drift `2.74e-14` (`n=32`) and `8.42e-14` (`n=64`) |
 
-**G7 is the load-bearing control.** It is the identical periodic box, the
-identical initial condition, the identical halo, the identical reduction and the
-identical number of RK3 steps, with `SolverConfig::viscous` set to `false`. Its
-energy row lands six orders of magnitude *inside* the band that the viscous run
-misses by 3200×. So the box, the periodic rank-wrap halo, the whole-domain
-reduction and the integrator are all exonerated, and the fault is in the viscous
-flux assembly.
+**G7 was the load-bearing control of the previous run.** It is the same box, initial
+condition, halo, reduction and step count with `SolverConfig::viscous` set to
+`false`, and it conserved energy while the viscous run did not. That placed the
+fault in the viscous flux assembly. Both arms now agree.
 
 ### 5.4 Energy drift against integration time (G8), `n = 16³`, 1 rank
 
-| steps | KE drop | viscous `|ΔE|/E₀` | inviscid `|ΔE|/E₀` | band |
-|---|---|---|---|---|
-| 10 | 0.68 % | 2.02e-11 | 3.21e-15 | 1.49e-12 |
-| 40 | 2.70 % | 1.31e-09 | 4.58e-15 | 2.84e-12 |
-| 160 | 10.01 % | 8.87e-08 | 1.08e-14 | 5.53e-12 |
-| 640 | 30.84 % | 6.60e-07 | 4.06e-14 | 1.09e-11 |
+| steps | KE drop | viscous `|ΔE|/E₀` | inviscid `|ΔE|/E₀` | band | viscous, previous run |
+|---|---|---|---|---|---|
+| 10 | 0.68 % | 3.32e-15 | 3.21e-15 | 1.49e-12 | 2.02e-11 |
+| 40 | 2.70 % | 5.27e-15 | 4.70e-15 | 2.84e-12 | 1.31e-09 |
+| 160 | 10.01 % | 1.23e-14 | 1.09e-14 | 5.53e-12 | 8.87e-08 |
+| 640 | 30.84 % | 4.04e-14 | 4.08e-14 | 1.09e-11 | 6.60e-07 |
 
-The inviscid arm is inside the band at every point and is gated (**PASS**); the
-viscous arm grows by four and a half orders of magnitude. The growth is
-*superlinear* early (×65 and ×68 per ×4 in steps) and flattens later — §7.1
-explains why: at `t = 0` the §2 initial condition's separable structure makes the
-seam mismatch exactly zero, so the leak has to be built up before it saturates.
+The two arms now grow together, as round-off does. The viscous column is a
+diagnostic and the inviscid one is gated (**PASS**), as before.
 
 ![Energy drift vs integration time](plots/energy_drift_vs_steps.png)
 
@@ -420,19 +404,8 @@ independent measurement; it is a useful statement ("the conserved quantity you
 get does not depend on how many ranks you used", which is what a downstream
 result relies on) but it is *not* evidence that the solver is rank-invariant.
 
-And the solver is known **not** to be, in the viscous operator specifically:
-`cfd-efvm-viscous-tangential-halo` records that tangential face gradients are
-averaged from the two adjacent cells' centred gradients, and a ghost cell had none
-in the recorded runs, so a ghost-side face took its tangential gradient
-one-sided. That differs by `O(h)` between rank layouts at a subdomain boundary.
-This benchmark's §2 initial condition is chosen so that defect is *reachable*
-(every off-diagonal gradient varies along every axis), and gate G4 would catch
-it only if it also broke conservation — which it can, because the two sides of a
-cross-rank face compute their tangential gradients from different one-sided
-stencils and the fluxes then do not cancel. **What actually happened is worse than that**: G1's energy row fails at
-*every* rank count including 1, and only grows with the rank count. The defect
-is not a parallel-decomposition artefact — it is the *periodic seam itself*, which
-exists on one rank too. §7.1.
+The solution itself is compared between rank counts elsewhere:
+[Conservation across rank seams](../VERIFICATION.md#conservation-across-rank-seams-and-halo-periodic-faces).
 
 ### 6.3 `μ` is 4×10⁴ times air's
 
@@ -461,14 +434,11 @@ telescope to the boundary flux on a non-smooth grading) and is *not* covered
 here. Neither is a 2:1 AMR seam, where the viscous flux would have to telescope
 across four sub-faces.
 
-### 6.6 The energy FAIL's `h`-scaling is two points
+### 6.6 The previous energy drift's `h`-scaling was two points
 
-§5.1 reads a ratio of 2.3 between `n = 32` and `n = 64` at the same physical time
-and calls it `O(h)`. Two points through a power law is the weakest possible
-exponent measurement, and the two levels are not independent (same mesh family,
-same IC, same `dt/h`). The `O(h)` claim should be read as "consistent with first
-order", not as a measured exponent. A three- or four-rung ladder is the obvious
-follow-up and is deliberately not in scope here.
+The previous record read a ratio of 2.3 between `n = 32` and `n = 64` as `O(h)`. Two
+points are a weak measurement of an exponent. The drift is gone, so nothing now
+rests on it.
 
 ### 6.7 Two mesh levels, one amplitude, one Mach number, one flux
 
@@ -496,9 +466,12 @@ arm here.
 
 ---
 
-## 7. Diagnosis of the FAIL
+## 7. Diagnosis of the previous energy failure, and the gate that still fails
 
-### 7.1 The mechanism, and a minimal reproducer
+### 7.1 The mechanism, now fixed, and a minimal reproducer
+
+Everything in this subsection describes the previous run. The same `--mode seam` case
+now gives **exactly 0** for all three columns on all three axes.
 
 `assemble_viscous` builds both faces of every cell from the canonical
 `(low-side, high-side)` pair, so an **interior** face is bit-identical from each
@@ -554,8 +527,8 @@ cargo build --release -p dev_field_efvm \
 ./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
 ```
 
-The second prints `8.87e-08` on the energy row against a band of `5.53e-12`; the
-third prints `1.08e-14` on the same row. No MPI launcher is needed for any of
+The second printed `8.87e-08` on the energy row against a band of `5.53e-12` and now
+prints `1.23e-14`; the third still prints `1.09e-14`. No MPI launcher is needed for any of
 them — **this is a serial defect**, and the rank ladder only makes it larger.
 
 **Relation to the recorded followup.** `cfd-efvm-viscous-tangential-halo`
@@ -570,7 +543,7 @@ measurement.** The conservation property *is* affected, on the energy row, at
 priority is different: it is not a parallel-reproducibility nicety, it is a
 conservation defect.
 
-### 7.2 The second FAIL is this benchmark's own band, not the solver's
+### 7.2 The remaining FAIL is this benchmark's own band, not the solver's
 
 `G3 initial_mass` at `n = 64³`, 1 rank versus 2 ranks: `3.223e-12` against a
 declared band of `2.274e-12`. **FAIL, and it is recorded as a FAIL.**
@@ -592,7 +565,7 @@ seeing the measurement is how a gate stops meaning anything, even when the
 reason is good. It is written down here, and
 `cfd-efvm-periodic-shear-mass-band-rederive` is proposed to re-derive it.
 
-### 7.3 What the FAIL does *not* say
+### 7.3 What the previous failure did *not* say
 
 The absolute size matters. `|ΔE|/E₀ ≈ 1e-7` is `1e-7 × 253975 J ≈ 0.025 J` lost
 out of **76 J** of kinetic energy actually dissipated over the run — so the
@@ -606,7 +579,7 @@ result. It is not a claim that the viscous heating is 3 % wrong.
 ## 8. Reproducing
 
 ```bash
-# On a Mac mini, through mac-run (the rank ladder's home):
+# Dispatched to remote hosts (`--run`), as the previous record was:
 $BENCH_PYTHON examples/bench_viscous_periodic_shear/sweep.py --run
 
 # Anywhere with MPI, by hand:
@@ -637,7 +610,7 @@ nothing else. Enabling both features together is harmless.
 | file | what |
 |---|---|
 | `main.rs` | the four modes; writes raw numbers and the declared bands, **and no verdict** |
-| `sweep.py` | dispatch to both Macs, every PASS/FAIL, the independent numpy IC recomputation, the plots |
+| `sweep.py` | dispatch, every PASS/FAIL, the independent numpy IC recomputation, the plots |
 | `out/json/*.json` | one record per case, with its host |
 | `out/gates.csv` | `gate,case,metric,value,band,status` for every check |
 | `plots/drift_vs_step_n*.png` | drift of each conserved row against step, one panel per rank count |
