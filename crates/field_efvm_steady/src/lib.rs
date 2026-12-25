@@ -94,7 +94,9 @@
 use std::marker::PhantomData;
 
 use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};
-use field_efvm_solver::{inviscid_lambda, RkStage, SolverConfig, SolverState};
+use field_efvm_solver::{
+    inviscid_lambda, LocalTimeStepActive, RkStage, SolverConfig, SolverState,
+};
 use field_efvm_state::{CfdState, EddyViscosity, SolidMask, TurbulentPrandtl};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
@@ -262,7 +264,7 @@ fn lambda_cell<M: StructuredMesh>(
 /// Runs **after** [`residual_system`] (`PostFlux`) by construction, so the
 /// recorded residual history is the physical `R(U)`, directly comparable between
 /// a global-`dt` and a local-`dt` run of the same case.
-// Eight arguments, none of which can be grouped: every one is a resource the
+// None of the arguments can be grouped: every one is a resource the
 // GRASS scheduler injects *by type*, so a struct wrapper would simply not be
 // injectable. Same situation as `field_efvm_ibm`'s `fsi_step_system`.
 #[allow(clippy::too_many_arguments)]
@@ -276,7 +278,9 @@ pub fn local_time_step_system<M: StructuredMesh>(
     cfg: Res<LocalTimeStepConfig>,
     sstate: Res<SolverState>,
     mut lts: ResMut<LocalTimeStep>,
+    mut active: ResMut<LocalTimeStepActive>,
 ) {
+    active.0 = false;
     if !cfg.enabled {
         // Inert: no borrow of CfdState, no write, nothing to undo.
         lts.active = false;
@@ -384,6 +388,7 @@ pub fn local_time_step_system<M: StructuredMesh>(
         }
     }
     lts.active = true;
+    active.0 = true;
 }
 
 /// Per-cell (local) CFL time stepping for steady problems.
@@ -426,6 +431,7 @@ impl<M: StructuredMesh> Plugin for LocalTimeSteppingPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(self.config);
         app.add_resource(LocalTimeStep::default());
+        app.add_resource(LocalTimeStepActive::default());
         app.add_update_system(local_time_step_system::<M>, MeshScheduleSet::PreUpdate);
     }
     fn provides(&self) -> Vec<&str> {

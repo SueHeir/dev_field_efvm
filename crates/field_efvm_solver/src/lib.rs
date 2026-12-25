@@ -148,6 +148,11 @@ impl Default for SolverState {
     }
 }
 
+/// Whether cells currently advance by their own time steps, so that
+/// `SolverState::dt` and `time` are not physical. Absent means they do not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalTimeStepActive(pub bool);
+
 // ─── Systems ─────────────────────────────────────────────────────────────────
 
 /// `Halo`: forward-exchange every registered field (the conserved state, and the
