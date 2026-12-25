@@ -7,11 +7,11 @@
 //! that work on any [`StructuredMesh`] (including `UniformMesh` and
 //! `field_efvm_axisym::AxisymmetricMesh`).
 
-use crate::{Body, IbmGhostCells, IbmGhostInfo, MaskConsts};
+use crate::{mark_solid, refresh_mask, Body, IbmGhostCells, IbmGhostInfo, MaskConsts};
 use field_efvm_state::{ConsVar, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, Vec3};
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
 
 // ─── Plane (half-space) ──────────────────────────────────────────────────────
@@ -175,47 +175,9 @@ pub struct BoxesResource(pub Vec<AxisBox>);
 
 // ─── Generic mask & ghost systems ────────────────────────────────────────────
 
-/// Flip cells whose centroid is inside any body to solid (and back).
-///
-/// With `include_halo` the halo layers are classified too, from the geometry
-/// itself, as `refresh_cylinder_mask` does. Without it (the plane/box
-/// behaviour) halo cells stay fluid, so on a one-cell-thick 2-D mesh every
-/// solid cell sees a "fluid" z-halo neighbour and becomes a ghost cell.
-pub(crate) fn refresh_body_mask<M: StructuredMesh, B: Body>(
-    mesh: &M,
-    reg: &FieldRegistry,
-    bodies: &[B],
-    consts: &MaskConsts,
-    include_halo: bool,
-) {
-    let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
-    let mut state = reg.expect_mut::<field_efvm_state::CfdState>("CfdState not registered");
-    let (lo, [ni, nj, nk]) = if include_halo {
-        (0, mesh.total_dims())
-    } else {
-        let ng = mesh.n_ghost();
-        let [ni, nj, nk] = mesh.dims();
-        (ng, [ni + ng, nj + ng, nk + ng])
-    };
-    for k in lo..nk {
-        for j in lo..nj {
-            for i in lo..ni {
-                let c = mesh.idx_raw(i, j, k);
-                let cc = mesh.cell_centroid(c);
-                let inside = bodies.iter().any(|b| b.signed_distance(cc) < 0.0);
-                let was = mask.solid[c];
-                if inside && !was {
-                    mask.solid[c] = true;
-                    state.u[c] = consts.stagnant;
-                    state.rhs[c] = ConsVar::ZERO;
-                } else if !inside && was {
-                    mask.solid[c] = false;
-                    state.u[c] = consts.ambient;
-                    state.rhs[c] = ConsVar::ZERO;
-                }
-            }
-        }
-    }
+/// Whether `x` is inside any of `bodies`.
+pub(crate) fn inside_any<B: Body>(bodies: &[B], x: Vec3) -> bool {
+    bodies.iter().any(|b| b.signed_distance(x) < 0.0)
 }
 
 pub(crate) fn compute_body_ghosts<M: StructuredMesh, B: Body>(
@@ -287,13 +249,24 @@ pub(crate) fn compute_body_ghosts<M: StructuredMesh, B: Body>(
     }
 }
 
+fn mark_planes<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    planes: Res<PlanesResource>,
+) {
+    mark_solid(&*mesh, &reg, false, |x| inside_any(&planes.0, x));
+}
+
+/// `Setup`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
+/// fluid, so on a one-cell-thick mesh every solid cell is a ghost cell.
 fn refresh_plane_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     planes: Res<PlanesResource>,
     consts: Res<MaskConsts>,
+    mut seeded: Local<bool>,
 ) {
-    refresh_body_mask(&*mesh, &reg, &planes.0, &consts, false);
+    refresh_mask(&*mesh, &reg, &consts, &mut seeded, false, |x| inside_any(&planes.0, x));
 }
 
 fn compute_plane_ghosts<M: StructuredMesh>(
@@ -305,13 +278,24 @@ fn compute_plane_ghosts<M: StructuredMesh>(
     compute_body_ghosts(&*mesh, &reg, &planes.0, &mut ghosts);
 }
 
+fn mark_boxes<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    boxes: Res<BoxesResource>,
+) {
+    mark_solid(&*mesh, &reg, false, |x| inside_any(&boxes.0, x));
+}
+
+/// `Setup`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
+/// fluid, so on a one-cell-thick mesh every solid cell is a ghost cell.
 fn refresh_box_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     boxes: Res<BoxesResource>,
     consts: Res<MaskConsts>,
+    mut seeded: Local<bool>,
 ) {
-    refresh_body_mask(&*mesh, &reg, &boxes.0, &consts, false);
+    refresh_mask(&*mesh, &reg, &consts, &mut seeded, false, |x| inside_any(&boxes.0, x));
 }
 
 fn compute_box_ghosts<M: StructuredMesh>(
@@ -359,6 +343,7 @@ impl<M: StructuredMesh> Plugin for PlaneIbmPlugin<M> {
         let stagnant = ConsVar::new(fs.rho, 0.0, 0.0, 0.0, fs.rho_e - fs.kinetic_energy());
         app.add_resource(PlanesResource(self.planes.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
+        app.add_setup_system(mark_planes::<M>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_plane_mask::<M>, MeshScheduleSet::Setup);
         app.add_update_system(compute_plane_ghosts::<M>, MeshScheduleSet::Setup);
     }
@@ -404,6 +389,7 @@ impl<M: StructuredMesh> Plugin for BoxIbmPlugin<M> {
         let stagnant = ConsVar::new(fs.rho, 0.0, 0.0, 0.0, fs.rho_e - fs.kinetic_energy());
         app.add_resource(BoxesResource(self.boxes.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
+        app.add_setup_system(mark_boxes::<M>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_box_mask::<M>, MeshScheduleSet::Setup);
         app.add_update_system(compute_box_ghosts::<M>, MeshScheduleSet::Setup);
     }

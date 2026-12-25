@@ -34,7 +34,7 @@ pub use field_efvm_state::SolidWallThermal;
 pub use grass_mpi;
 use field_core::{register_field_data, FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 
 mod cutcell;
 pub use cutcell::{Body, CutCellMetrics, Sphere};
@@ -343,10 +343,74 @@ fn sample_ghost_fallback<M: StructuredMesh>(
     ))
 }
 
-/// `Setup`: mark cells inside any cylinder as solid (and flip back any that left),
-/// seeding flipped cells with the stagnant/ambient state.
+/// Calls `f` with each owned cell, or with each cell of the padded box if `halo`.
+fn for_each_mask_cell<M: StructuredMesh>(mesh: &M, halo: bool, mut f: impl FnMut(usize)) {
+    let (lo, [ni, nj, nk]) = if halo {
+        (0, mesh.total_dims())
+    } else {
+        let ng = mesh.n_ghost();
+        (ng, mesh.dims().map(|n| n + ng))
+    };
+    for k in lo..nk {
+        for j in lo..nj {
+            for i in lo..ni {
+                f(mesh.idx_raw(i, j, k));
+            }
+        }
+    }
+}
+
+/// `PostSetup`: marks the cells inside the bodies, so that the first CFL check
+/// skips them whatever the plugin order. Leaves the state to [`refresh_mask`],
+/// because an initial condition may still be written after this.
+pub(crate) fn mark_solid<M: StructuredMesh>(
+    mesh: &M,
+    reg: &FieldRegistry,
+    halo: bool,
+    inside: impl Fn(Vec3) -> bool,
+) {
+    let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
+    for_each_mask_cell(mesh, halo, |c| mask.solid[c] = inside(mesh.cell_centroid(c)));
+}
+
+/// `Setup`: updates the mask and gives each cell that flips the stagnant or ambient
+/// state. The first call gives every solid cell the stagnant state.
+pub(crate) fn refresh_mask<M: StructuredMesh>(
+    mesh: &M,
+    reg: &FieldRegistry,
+    consts: &MaskConsts,
+    seeded: &mut bool,
+    halo: bool,
+    inside: impl Fn(Vec3) -> bool,
+) {
+    let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
+    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    for_each_mask_cell(mesh, halo, |c| {
+        let solid = inside(mesh.cell_centroid(c));
+        let was = mask.solid[c];
+        if solid && !(was && *seeded) {
+            state.u[c] = consts.stagnant;
+            state.rhs[c] = ConsVar::ZERO;
+        } else if !solid && was {
+            state.u[c] = consts.ambient;
+            state.rhs[c] = ConsVar::ZERO;
+        }
+        mask.solid[c] = solid;
+    });
+    *seeded = true;
+}
+
+fn mark_cylinders<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    cyls: Res<CylindersResource>,
+) {
+    mark_solid(&*mesh, &reg, true, |x| cyls.0.iter().any(|cy| cy.signed_distance(x) < 0.0));
+}
+
+/// `Setup`: [`refresh_mask`] for the cylinders.
 ///
-/// Sweeps all `total_dims` cells (including physical-boundary ghost bands such
+/// Sweeps the whole padded box (including physical-boundary ghost bands such
 /// as the `±z` slabs of a 2-D `nk == 1` mesh or an outflow plane intersecting a
 /// forebody cylinder) so buried interior solid cells are not falsely flagged as
 /// fluid-adjacent across `±z` ghost faces.
@@ -355,29 +419,11 @@ fn refresh_cylinder_mask<M: StructuredMesh>(
     reg: Res<FieldRegistry>,
     cyls: Res<CylindersResource>,
     consts: Res<MaskConsts>,
+    mut seeded: Local<bool>,
 ) {
-    let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
-    let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
-    let [ni_tot, nj_tot, nk_tot] = mesh.total_dims();
-    for kr in 0..nk_tot {
-        for jr in 0..nj_tot {
-            for ir in 0..ni_tot {
-                let c = mesh.idx_raw(ir, jr, kr);
-                let cc = mesh.cell_centroid(c);
-                let inside = cyls.0.iter().any(|cy| cy.signed_distance(cc) < 0.0);
-                let was = mask.solid[c];
-                if inside && !was {
-                    mask.solid[c] = true;
-                    state.u[c] = consts.stagnant;
-                    state.rhs[c] = ConsVar::ZERO;
-                } else if !inside && was {
-                    mask.solid[c] = false;
-                    state.u[c] = consts.ambient;
-                    state.rhs[c] = ConsVar::ZERO;
-                }
-            }
-        }
-    }
+    refresh_mask(&*mesh, &reg, &consts, &mut seeded, true, |x| {
+        cyls.0.iter().any(|cy| cy.signed_distance(x) < 0.0)
+    });
 }
 
 /// `Setup`: (re)build the ghost-cell list — solid cells with ≥1 fluid neighbor,
@@ -1490,6 +1536,7 @@ impl Plugin for CylinderIbmPlugin {
         let stagnant = ConsVar::new(fs.rho, 0.0, 0.0, 0.0, fs.rho_e - fs.kinetic_energy());
         app.add_resource(CylindersResource(self.cylinders.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
+        app.add_setup_system(mark_cylinders::<UniformMesh>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_cylinder_mask::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_cylinder_ghosts::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_cylinder_markers::<UniformMesh>, MeshScheduleSet::Setup);

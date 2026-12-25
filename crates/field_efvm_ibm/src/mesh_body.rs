@@ -33,13 +33,13 @@
 //! and every cut-cell / ghost-cell difference must be explained by points
 //! within `δ` of the analytic surface.
 
-use crate::plane_box::{compute_body_ghosts, refresh_body_mask};
-use crate::{Body, IbmGhostCells, MaskConsts};
+use crate::plane_box::{compute_body_ghosts, inside_any};
+use crate::{mark_solid, refresh_mask, Body, IbmGhostCells, MaskConsts};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, Vec3};
 use field_efvm_state::ConsVar;
 use field_geom::{MeshSdf, SignedDistanceField, StlError, TopologyReport, TriangleMesh};
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
 use std::path::Path;
 use std::sync::Arc;
@@ -164,13 +164,22 @@ impl Body for MeshBody {
 #[derive(Clone, Default, Debug)]
 pub struct MeshBodiesResource(pub Vec<MeshBody>);
 
+fn mark_meshes<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    bodies: Res<MeshBodiesResource>,
+) {
+    mark_solid(&*mesh, &reg, true, |x| inside_any(&bodies.0, x));
+}
+
 fn refresh_mesh_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     bodies: Res<MeshBodiesResource>,
     consts: Res<MaskConsts>,
+    mut seeded: Local<bool>,
 ) {
-    refresh_body_mask(&*mesh, &reg, &bodies.0, &consts, true);
+    refresh_mask(&*mesh, &reg, &consts, &mut seeded, true, |x| inside_any(&bodies.0, x));
 }
 
 fn compute_mesh_ghosts<M: StructuredMesh>(
@@ -212,6 +221,7 @@ impl<M: StructuredMesh> Plugin for MeshIbmPlugin<M> {
         let stagnant = ConsVar::new(fs.rho, 0.0, 0.0, 0.0, fs.rho_e - fs.kinetic_energy());
         app.add_resource(MeshBodiesResource(self.bodies.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
+        app.add_setup_system(mark_meshes::<M>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_mesh_mask::<M>, MeshScheduleSet::Setup);
         app.add_update_system(compute_mesh_ghosts::<M>, MeshScheduleSet::Setup);
     }

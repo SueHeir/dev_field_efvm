@@ -62,7 +62,7 @@ use field_efvm_eos::{
 };
 use field_efvm_riemann::RiemannFlux;
 use field_efvm_solver::{
-    muscl_face_states, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
+    cons_admissible, muscl_face_states, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
     MusclSlopes, RiemannFluxResource, RkStage, SolverConfig, SolverState, TimeIntegratorResource,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
@@ -1503,6 +1503,8 @@ fn rebuild_moving_markers_system<M: StructuredMesh>(
 /// poses to `sstate.time`, update `SolidMask` on owned cells, and record freshly
 /// covered / freshly cleared transitions. Fresh-cell reconstruction runs in
 /// `PreFlux` after `Halo` + `Boundary` so cross-rank neighbors are up to date.
+/// At step 0 it only repairs what an initial condition written after the
+/// `PostSetup` systems left behind.
 #[allow(clippy::too_many_arguments)]
 fn advance_moving_bodies_setup<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1512,7 +1514,18 @@ fn advance_moving_bodies_setup<M: StructuredMesh>(
     mut budget: ResMut<IbmBudget>,
     mut mstate: ResMut<MovingMaskState>,
 ) {
-    if sstate.rk_stage != RkStage::First || !mstate.initialized || sstate.step == 0 {
+    if sstate.rk_stage != RkStage::First || !mstate.initialized {
+        return;
+    }
+    if sstate.step == 0 {
+        let mask = reg.expect::<SolidMask>("SolidMask not registered");
+        let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+        for c in (0..mask.solid.len()).filter(|&c| mask.solid[c]) {
+            if !cons_admissible(&state.u[c]) {
+                state.u[c] = mstate.stagnant_fallback;
+            }
+        }
+        budget.initial_fluid = fluid_inventory(&*mesh, &state, &mask);
         return;
     }
 

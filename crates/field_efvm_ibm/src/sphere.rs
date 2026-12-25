@@ -18,11 +18,13 @@
 //! no-slip mirror and the viscous traction see the moving wall. A fixed sphere is
 //! just the `velocity = ω = 0` special case (what the drag validation uses).
 
-use crate::{IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MaskConsts};
+use crate::{
+    mark_solid, refresh_mask, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MaskConsts,
+};
 use field_efvm_state::{ConsVar, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 
 /// One immersed rigid sphere with the kinematic state the moving IBM needs:
 /// center, radius, translational velocity, and angular velocity (for the wall
@@ -77,38 +79,25 @@ impl SphereBody {
 #[derive(Clone, Default, Debug)]
 pub struct SphereBodies(pub Vec<SphereBody>);
 
-/// `Setup`: mark cells whose center lies inside any sphere as solid (flip back the
-/// ones that left as the body moved), seeding freshly-flipped cells with the
-/// stagnant (fluid→solid) or ambient (solid→fluid, a "fresh" cell uncovered by the
-/// moving body) state so the field stays physical across body motion.
+fn mark_spheres<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    bodies: Res<SphereBodies>,
+) {
+    mark_solid(&*mesh, &reg, false, |x| bodies.0.iter().any(|b| b.signed_distance(x) < 0.0));
+}
+
+/// `Setup`: [`refresh_mask`] for the spheres, which may have moved since the last step.
 fn refresh_sphere_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     bodies: Res<SphereBodies>,
     consts: Res<MaskConsts>,
+    mut seeded: Local<bool>,
 ) {
-    let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
-    let mut state = reg.expect_mut::<field_efvm_state::CfdState>("CfdState not registered");
-    let [ni, nj, nk] = mesh.dims();
-    for k in 0..nk {
-        for j in 0..nj {
-            for i in 0..ni {
-                let c = mesh.idx(i, j, k);
-                let cc = mesh.cell_centroid(c);
-                let inside = bodies.0.iter().any(|b| b.signed_distance(cc) < 0.0);
-                let was = mask.solid[c];
-                if inside && !was {
-                    mask.solid[c] = true;
-                    state.u[c] = consts.stagnant;
-                    state.rhs[c] = ConsVar::ZERO;
-                } else if !inside && was {
-                    mask.solid[c] = false;
-                    state.u[c] = consts.ambient;
-                    state.rhs[c] = ConsVar::ZERO;
-                }
-            }
-        }
-    }
+    refresh_mask(&*mesh, &reg, &consts, &mut seeded, false, |x| {
+        bodies.0.iter().any(|b| b.signed_distance(x) < 0.0)
+    });
 }
 
 /// `Setup`: (re)build the ghost-cell list — solid cells with ≥1 fluid neighbor,
@@ -279,6 +268,7 @@ impl Plugin for SphereIbmPlugin {
         app.add_resource(SphereBodies(self.bodies.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
         app.add_resource(self.markers);
+        app.add_setup_system(mark_spheres::<UniformMesh>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_sphere_mask::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_sphere_ghosts::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_sphere_markers::<UniformMesh>, MeshScheduleSet::Setup);

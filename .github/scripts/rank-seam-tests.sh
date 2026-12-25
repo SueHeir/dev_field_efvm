@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the rank-seam conservation and CFL failure tests on 1, 2 and 4 ranks.
+# Run the rank-seam, immersed-body and CFL failure tests on 1, 2 and 4 ranks.
 #
 # Usage: rank-seam-tests.sh [--forest]
 #   --forest  also run the p4est MUSCL seam test (needs p4est; see P4EST_PREFIX).
@@ -30,6 +30,10 @@ run_ranks() {
 
 for name in rank_seam_conservation cfl_rejects_unusable_state; do
   binary=$(build_test field_efvm_solver "$name" mpi_backend)
+  run_ranks "$binary"
+done
+for name in solid_mask_before_cfl; do
+  binary=$(build_test field_efvm_ibm "$name" mpi_backend)
   run_ranks "$binary"
 done
 
