@@ -334,6 +334,7 @@ fn main() {
                 ),
         ));
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     // The initial condition: no `Output` pass ever sees step 0, so the uniform
     // freestream frame has to be asked for explicitly. Without it the movie

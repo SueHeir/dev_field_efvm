@@ -794,6 +794,7 @@ fn run_positivity(args: &Args) -> bool {
                 .with_fresh_cell_policy(FreshCellPolicy::NormalInterpolated),
         )
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     let n_steps = args.steps.unwrap_or(400);
@@ -1110,6 +1111,7 @@ fn run_demo(args: &Args) -> bool {
         )
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new())
         .add_plugins(MovieWriterPlugin::<UniformMesh>::new(movie_cfg));
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     capture_movie_frame::<UniformMesh>(&app);
@@ -1284,6 +1286,7 @@ fn run_axisym(args: &Args) -> bool {
                     .with_markers(256),
             )
             .add_plugins(PositivityTripwirePlugin::<AxisymmetricMesh>::new());
+        field_efvm_solver::record_unusable_states(&mut app);
         app.prepare();
 
         // Check revolved sphere surface area 4*pi*R^2.

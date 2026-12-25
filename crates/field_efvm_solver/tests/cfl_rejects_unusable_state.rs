@@ -1,4 +1,5 @@
-//! The CFL systems stop every rank when any rank owns an unusable fluid cell.
+//! The CFL systems stop every rank when any rank owns an unusable fluid cell, or
+//! let every rank know when the driver asked to record it.
 //!
 //! `.github/scripts/rank-seam-tests.sh` also runs this under `mpirun` on 2 and 4
 //! ranks, where only one rank owns the bad cell.
@@ -12,8 +13,8 @@ use field_core::{
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry};
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_solver::{
-    CfdCorePlugin, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig,
-    SolverPlugin, SolverState,
+    record_unusable_states, unusable_state, CfdCorePlugin, CfdStatePlugin, FluxPlugin,
+    IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin, SolverState,
 };
 use field_efvm_state::{ConsVar, PrimVar, SolidMask};
 use grass_app::prelude::*;
@@ -154,6 +155,36 @@ fn an_unusable_fluid_cell_stops_every_rank() {
         if stops(&mut build(path, nan, false, Some(1.0e-6))).is_some() {
             failed.push(format!("{label}: stopped under fixed_dt"));
         }
+        // A recording app never panics, and every rank learns the same step.
+        for (name, bad) in bad_states {
+            let mut app = build(path, bad, false, None);
+            record_unusable_states(&mut app);
+            assert!(unusable_state(&app).is_none());
+            for _ in 0..3 {
+                if let Some(message) = stops(&mut app) {
+                    failed.push(format!("{label}, {name}, recording: {message}"));
+                }
+            }
+            let comm = app.get_resource_ref::<CommResource>().unwrap();
+            let sum = |b: bool| comm.all_reduce_sum_f64(f64::from(u8::from(b)));
+            let first = unusable_state(&app);
+            let knew = sum(first.is_some_and(|f| f.step == 0 && f.time == 0.0));
+            let owned = sum(first
+                .and_then(|f| f.cell)
+                .is_some_and(|(x, _)| (x[0] - 0.53).abs() < 0.03));
+            let step = app.get_resource_ref::<SolverState>().unwrap().step;
+            if knew != f64::from(comm.size()) || owned != 1.0 || step != 3 {
+                failed.push(format!(
+                    "{label}, {name}, recording: {knew} of {} ranks knew, {owned} own the \
+                     cell, step {step}",
+                    comm.size()
+                ));
+            }
+        }
+        let mut clean = build(path, g, false, None);
+        record_unusable_states(&mut clean);
+        clean.run();
+        assert!(unusable_state(&clean).is_none(), "{label}: recorded a good state");
     }
     grass_mpi::finalize_mpi();
     assert!(failed.is_empty(), "{}", failed.join("\n"));

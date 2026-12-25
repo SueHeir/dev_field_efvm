@@ -641,6 +641,7 @@ fn main() {
             fixed_dt: None,
             viscous: false,
         }));
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     // ── march to steady state ────────────────────────────────────────────────

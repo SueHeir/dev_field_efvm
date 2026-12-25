@@ -575,6 +575,7 @@ fn main() {
         }
         other => panic!("unknown --scheme {other}: use ausm_fo|rusanov_fo"),
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {

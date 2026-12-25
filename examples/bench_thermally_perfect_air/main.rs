@@ -172,6 +172,7 @@ fn run_shock_tube(
         }))
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
         for _ in 0..3 {
@@ -301,6 +302,7 @@ fn run_piston_normal_shock(m1: f64, thermally_perfect: bool) -> NormalShockMetri
         }))
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
         for _ in 0..3 {
@@ -458,6 +460,7 @@ fn run_couette(thermally_perfect: bool, t_wall: f64, u_top: f64, h_chan: f64) ->
         }))
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     // March to steady state (diffusive timescale tau_d ~ rho H^2 / mu ~ 5e-4 s).
@@ -604,6 +607,7 @@ fn run_stagnation_end_wall(thermally_perfect: bool) -> StagnationEndWallMetrics 
         }))
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
         for _ in 0..3 {

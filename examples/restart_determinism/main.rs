@@ -221,6 +221,7 @@ mod rd {
                 2 => field_efvm_solver::RkStage::Third,
                 other => panic!("bad checkpoint rk stage {other}"),
             },
+            ..SolverState::default()
         };
         app.add_resource(solver);
 

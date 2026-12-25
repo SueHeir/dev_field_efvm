@@ -387,6 +387,7 @@ fn build_wedge(
     if let Some(cfg) = lts {
         app.add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(cfg));
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     (app, freestream, dx)
 }
@@ -543,6 +544,7 @@ fn build_billig(
     if let Some(cfg) = lts {
         app.add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(cfg));
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     (app, freestream, dx, radius)
 }
@@ -663,6 +665,7 @@ fn build_stiff(
     if let Some(cfg) = lts {
         app.add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(cfg));
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     (app, freestream, dx)
 }
@@ -792,6 +795,7 @@ fn build_sod(n: usize, cfl: f64, lts: Option<LocalTimeStepConfig>) -> (App, Cons
     if let Some(cfg) = lts {
         app.add_plugins(LocalTimeSteppingPlugin::<UniformMesh>::new(cfg));
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     (app, left)
 }

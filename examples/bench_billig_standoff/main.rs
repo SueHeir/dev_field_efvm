@@ -748,6 +748,7 @@ fn main() {
         }
         (other, _) => panic!("unknown [scheme] flux {other:?}: use \"hllc\" or \"rusanov\""),
     }
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     // Physical settling floor: a steady plateau is only believable after the

@@ -279,6 +279,7 @@ fn main() {
     // `--no-hoop` is a deliberately wrong control run: same grid, same scheme,
     // no `p/r` term. Its surface pressure should move toward the 2-D wedge value.
     app.add_plugins(if hoop { solver } else { solver.without_hoop_source() });
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     // ── March to steady state ───────────────────────────────────────────────

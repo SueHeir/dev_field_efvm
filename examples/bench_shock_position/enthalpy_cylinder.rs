@@ -311,6 +311,7 @@ fn run_case(
     }
     app.add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(cfg));
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     // ── March, tracking the density residual ────────────────────────────────

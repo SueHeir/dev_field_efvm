@@ -54,7 +54,9 @@ pub use reconstruct::{
 };
 
 mod cfl_scan;
-pub use cfl_scan::CflScan;
+pub use cfl_scan::{
+    record_unusable_states, unusable_state, CflScan, OnUnusableState, UnusableState,
+};
 
 mod seam;
 pub use seam::{seam_gradient_system, SeamGradients};
@@ -144,11 +146,19 @@ pub struct SolverState {
     pub time: f64,
     pub step: u64,
     pub rk_stage: RkStage,
+    /// What the CFL systems do about an unusable fluid state.
+    pub on_unusable: OnUnusableState,
 }
 
 impl Default for SolverState {
     fn default() -> Self {
-        Self { dt: 0.0, time: 0.0, step: 0, rk_stage: RkStage::First }
+        Self {
+            dt: 0.0,
+            time: 0.0,
+            step: 0,
+            rk_stage: RkStage::First,
+            on_unusable: OnUnusableState::Stop,
+        }
     }
 }
 
@@ -1736,8 +1746,8 @@ pub fn directional_cell_sizes<M: FvMesh>(mesh: &M) -> Vec<[f64; 3]> {
 /// that returning.
 ///
 /// # Panics
-/// On every rank, if an owned fluid cell has a non-finite or non-positive state
-/// (see [`CflScan`]).
+/// On every rank, if an owned fluid cell has a non-finite or non-positive state,
+/// unless [`record_unusable_states`] was called.
 // Nine arguments, none of which can be grouped: every one is a resource the
 // GRASS scheduler injects *by type*, so a struct wrapper would simply not be
 // injectable. Same situation as `field_efvm_steady::local_time_step_system`. The three
@@ -1815,7 +1825,7 @@ pub fn cfl_generic_system<M: FvMesh>(
         let solid = mask.as_ref().is_some_and(|m| m.solid[c]);
         scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));
     }
-    sstate.dt = scan.time_step(config.cfl, eos, &*comm.0);
+    scan.set_time_step(config.cfl, eos, &*comm.0, &mut sstate);
 }
 
 /// `Update`: advance the conserved state by one integrator substep, stepping the
@@ -1844,8 +1854,8 @@ pub fn update_system(
 /// forest run and a structured run take the same step on the same geometry.
 ///
 /// # Panics
-/// On every rank, if an owned fluid cell has a non-finite or non-positive state
-/// (see [`CflScan`]).
+/// On every rank, if an owned fluid cell has a non-finite or non-positive state,
+/// unless [`record_unusable_states`] was called.
 // Nine arguments, none of which can be grouped: every one is a resource the
 // GRASS scheduler injects *by type*, so a struct wrapper would simply not be
 // injectable. Same situation as `field_efvm_steady::local_time_step_system`. The three
@@ -1926,7 +1936,7 @@ pub fn cfl_system<M: StructuredMesh>(
             }
         }
     }
-    sstate.dt = scan.time_step(config.cfl, eos, &*comm.0);
+    scan.set_time_step(config.cfl, eos, &*comm.0, &mut sstate);
 }
 
 /// `PostSetup` (one-shot): fill every cell's conserved state from the initial-

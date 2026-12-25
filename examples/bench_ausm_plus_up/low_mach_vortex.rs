@@ -240,6 +240,7 @@ fn main() {
     // Replace the default air EOS with the nondimensional gas (R = 1).
     app.add_resource(gas);
     app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas)));
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     let t0 = Instant::now();

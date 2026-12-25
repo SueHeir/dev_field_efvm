@@ -482,6 +482,7 @@ fn run_case(
     }
     app.add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(cfg));
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
     // ── March ───────────────────────────────────────────────────────────────
@@ -834,4 +835,17 @@ fn main() {
         std::process::exit(1);
     }
     println!("RESULT: PASS (all {n_total} matrix cells)");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blown_up_case_is_recorded_not_a_panic() {
+        let (flux, limiter) = (Flux::Hllc, Limiter::MonotonizedCentral);
+        let o = run_case(20.0, 0.5, flux, limiter, Internal::Hugoniot, 40_000, 100, 0.0);
+        assert!(o.nonphysical && !o.stable);
+        assert_eq!((o.stop_reason, o.steps_done), ("nonphysical", 100));
+    }
 }

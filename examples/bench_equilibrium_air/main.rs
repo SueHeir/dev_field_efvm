@@ -411,6 +411,7 @@ fn run_piston_normal_shock(m1: f64, p1: f64, t1: f64, n: usize) -> ShockCaptureR
     }))
     .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
         for _ in 0..3 {
@@ -681,6 +682,7 @@ fn run_high_temp_shock_tube(n: usize, eos_choice: EosChoice, flux: FluxChoice) -
         }))
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
         for _ in 0..3 {
@@ -851,6 +853,7 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
         }))
         .add_plugins(PositivityTripwirePlugin::<UniformMesh>::new());
 
+    field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
     while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
         for _ in 0..3 {

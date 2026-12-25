@@ -128,7 +128,8 @@ pub fn hoop_pressure_system<M: AxisymmetricMetrics>(
 /// `(|u_r| + a)/Δr` — so the axis row does not drive `dt` to zero.
 ///
 /// # Panics
-/// If an owned fluid cell has a non-finite or non-positive state (see [`CflScan`]).
+/// If an owned fluid cell has a non-finite or non-positive state, unless
+/// [`record_unusable_states`](field_efvm_solver::record_unusable_states) was called.
 #[allow(clippy::too_many_arguments)]
 pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     mesh: Res<M>,
@@ -225,5 +226,5 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
             scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));
         }
     }
-    sstate.dt = scan.time_step(config.cfl, eos, &*comm.0);
+    scan.set_time_step(config.cfl, eos, &*comm.0, &mut sstate);
 }
