@@ -124,7 +124,8 @@ pub struct InitState(pub Arc<dyn Fn(Vec3) -> ConsVar + Send + Sync>);
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SolverConfig {
-    /// CFL number (used when `fixed_dt` is `None`).
+    /// CFL number (used when `fixed_dt` is `None`). Every fluid cell must then have
+    /// positive density and pressure: an exact vacuum is not supported.
     pub cfl: f64,
     /// Override the CFL-computed timestep with a fixed value. No wave speed is
     /// computed, so a non-finite or non-positive state does not stop the run.

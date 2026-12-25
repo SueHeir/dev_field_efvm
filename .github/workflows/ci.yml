@@ -91,7 +91,7 @@ jobs:
       # of `-p` crates. The old list named only the seven cfd_* crates, which
       # silently excluded (a) the root `dev_field_efvm` package and therefore
       # every validation example binary, and (b) `crates/test_cfd`, which owns
-      # all the p4est AMR tests. Both compiled only on Liz's box. That is the
+      # all the p4est AMR tests. Both compiled only on a developer's machine. That is the
       # same hole that let `cfd_ibm_fiber` rot unnoticed in dev_couple_dem_cfd,
       # and AMR correctness is load-bearing for the PSI / re-entry road, so the
       # gate is the whole workspace and a hand-maintained list cannot drift.

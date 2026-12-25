@@ -1130,6 +1130,7 @@ differs only in giving ghosts an exact gradient is second order over the same
 full interior. The conduction term is unaffected. That layer is excluded from
 the gated norm by declaration, with the reason, and measured and reported
 separately rather than hidden.
+
 ## Conservation across rank seams and halo-periodic faces
 
 **Test:** `crates/field_efvm_solver/tests/rank_seam_conservation.rs` and
