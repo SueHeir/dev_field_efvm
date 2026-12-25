@@ -57,8 +57,10 @@ use crate::force_sum::{at_domain_edge, markers_sampled_by_rank, sum_vec, Span};
 use crate::seam_fill::SeamFill;
 use crate::{
     exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
-    IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce, TractionSample, WallForce,
+    wall_force_system, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
+    TractionSample, WallForce,
 };
+use field_efvm_boundary::BoundaryRegistry;
 use field_efvm_eos::{
     solve_radiative_equilibrium_temperature, thermal_conductivity_cp, Eos, EosResource, IdealGas,
     Prandtl, TransportModel, Viscosity,
@@ -2231,8 +2233,24 @@ fn fill_seam_ghosts_after_step<M: StructuredMesh>(
     }
 }
 
-/// `Output`: refresh `IbmBudget::current_fluid`, `WallForce`, and `MarkerForce`
-/// on every completed step.
+/// `Output`: refresh `WallForce` on every completed step.
+#[allow(clippy::too_many_arguments)]
+fn moving_wall_force_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+    eos: Res<EosResource>,
+    visc: Option<Res<Viscosity>>,
+    sides: Option<Res<BoundaryRegistry>>,
+    sstate: Res<SolverState>,
+    force: ResMut<WallForce>,
+) {
+    if sstate.rk_stage == RkStage::First {
+        wall_force_system(mesh, reg, comm, eos, visc, sides, force);
+    }
+}
+
+/// `Output`: refresh `IbmBudget::current_fluid` and `MarkerForce` on every completed step.
 #[allow(clippy::too_many_arguments)]
 fn moving_ibm_output_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -2242,7 +2260,6 @@ fn moving_ibm_output_system<M: StructuredMesh>(
     visc: Option<Res<Viscosity>>,
     sstate: Res<SolverState>,
     markers: Res<IbmMarkers>,
-    mut wall_force: ResMut<WallForce>,
     mut marker_force: ResMut<MarkerForce>,
     mut budget: ResMut<IbmBudget>,
 ) {
@@ -2255,10 +2272,7 @@ fn moving_ibm_output_system<M: StructuredMesh>(
 
     budget.current_fluid = fluid_inventory(&*mesh, &state, &mask);
 
-    let (wp, wv) = crate::compute_wall_forces(&*mesh, &state, &mask, &*eos.0, visc_val);
     let comm = &*comm.0;
-    wall_force.pressure = sum_vec(comm, wp);
-    wall_force.viscous = sum_vec(comm, wv);
 
     // The first cell of the whole mesh.
     let [at_lo, _] = at_domain_edge(comm, 0);
@@ -2452,6 +2466,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
         );
         app.add_update_system(zero_moving_solid_rhs, MeshScheduleSet::PostFlux);
         app.add_update_system(fill_seam_ghosts_after_step::<M>, MeshScheduleSet::Output);
+        app.add_update_system(moving_wall_force_system::<M>, MeshScheduleSet::Output);
         app.add_update_system(moving_ibm_output_system::<M>, MeshScheduleSet::Output);
     }
 

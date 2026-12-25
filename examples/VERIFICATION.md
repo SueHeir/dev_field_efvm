@@ -1208,8 +1208,17 @@ rank after every step and scaled by 1e5 Pa on a strip one body radius wide.
 **Forces.** `WallForce` and `MarkerForce` hold the whole body's force on every rank, so
 they must not be reduced again. The functions that integrate a marker list cover one
 rank: pass them the list from `markers_sampled_by_rank` and sum over ranks, as
-`dkt_sedimentation` does. Solid cells that touch no fluid inside the domain do not count
-as surface.
+`dkt_sedimentation` does.
+
+`WallForce` is the force from the fluid alone. A face between a solid cell and a boundary
+of the domain does not count, so a body flush with a wall gets no pressure on the covered
+side, and its force is not the net or buoyancy force. Faces across a periodic boundary do
+count. [`exact_forces.rs`](../crates/field_efvm_ibm/tests/exact_forces.rs) compares the
+force with one computed from the geometry alone, on 1, 2 and 4 ranks: uniform pressure,
+linear pressure and uniform shear; eight body types; meshes one and eight cells thick;
+bodies free, flush with or cut by a wall, an edge or a corner, and at or across periodic
+boundaries wrapped by the halo or by `StructuredBoundaryPlugin`. All 1068 cases agree to
+`1e-9` of the force on one body face; 509 failed before.
 
 **What is refused.** If an image point lies inside the mesh but past the rank's halo,
 every rank panics with the same message, at setup or at the step where a moving body

@@ -29,6 +29,7 @@ pub use field_efvm_eos::{
     solve_radiative_equilibrium_detailed, solve_radiative_equilibrium_temperature,
     RadiativeEqSolveResult, STEFAN_BOLTZMANN,
 };
+use field_efvm_boundary::BoundaryRegistry;
 use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 pub use field_efvm_state::SolidWallThermal;
 pub use grass_mpi;
@@ -45,6 +46,7 @@ pub use force_sum::markers_sampled_by_rank;
 use force_sum::{at_domain_edge, sum_vec, Span};
 
 mod reach;
+pub use reach::wrapped_axes;
 use reach::{refuse_unreachable_samples, DomainCells};
 
 mod seam_fill;
@@ -712,9 +714,12 @@ fn zero_solid_rhs(reg: Res<FieldRegistry>) {
 /// Pressure and viscous force on the immersed solid, summed over solid↔fluid
 /// faces (the staircase wall-force estimate). Ported from toy-cfd's
 /// `compute_wall_forces`. Pressure acts inward (`−p·n̂·A`); viscous wall shear
-/// (`μ·u_tang/(½ wall-distance)·A`) acts along the fluid motion.
+/// (`μ·u_tang/(½ wall-distance)·A`) acts along the fluid motion. Both read the fluid at
+/// the centre of its cell.
 ///
-/// A solid cell that touches no fluid inside the domain is not part of the surface.
+/// A face on a wall of the domain does not count, so a body flush with a wall gets no
+/// pressure on the covered side. `wraps` holds the [`wrapped_axes`].
+///
 /// Covers only this rank's solid cells, and reads fluid states from its halo.
 /// Sum over ranks for the whole body, as [`WallForce`] does.
 pub fn compute_wall_forces<M: StructuredMesh>(
@@ -723,6 +728,7 @@ pub fn compute_wall_forces<M: StructuredMesh>(
     mask: &SolidMask,
     eos: &dyn Eos,
     visc: Viscosity,
+    wraps: [bool; 3],
 ) -> (Vec3, Vec3) {
     let mut f_p = [0.0; 3];
     let mut f_v = [0.0; 3];
@@ -751,14 +757,10 @@ pub fn compute_wall_forces<M: StructuredMesh>(
                     (mesh.idx_raw(ir, jr, kr + 1), 2, 1.0),
                     (mesh.idx_raw(ir, jr, kr - 1), 2, -1.0),
                 ];
-                if !domain.any_fluid(mask, nbrs.iter().map(|n| n.0)) {
-                    continue;
-                }
                 for (nbr, dim, sign) in nbrs {
-                    if mask.solid[nbr] {
-                        continue;
-                    }
-                    let u = &state.u[nbr];
+                    let across = domain.across([ir, jr, kr], dim, sign > 0.0, wraps);
+                    let Some(fluid) = across.filter(|&n| !mask.solid[n]) else { continue };
+                    let u = &state.u[fluid];
                     // Pressure acts on the solid along −n̂_out.
                     f_p[dim] -= eos.pressure(u) * sign * face_area[dim];
                     // Viscous shear from no-slip gradient ≈ u_tang / (½ dn_fluid).
@@ -783,9 +785,10 @@ pub fn compute_wall_forces<M: StructuredMesh>(
     (f_p, f_v)
 }
 
-/// Latest wall force on the immersed body (pressure + viscous), refreshed each
-/// `Output` phase by [`GhostCellIbmPlugin`]. Summed over all ranks and the same on each
-/// of them: do not reduce it again.
+/// Latest wall force of the fluid on the immersed body (pressure + viscous), refreshed
+/// each `Output` phase by [`GhostCellIbmPlugin`]. Summed over all ranks and the same on
+/// each of them: do not reduce it again. A face on a wall of the domain does not count
+/// (see [`compute_wall_forces`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WallForce {
     pub pressure: Vec3,
@@ -809,12 +812,14 @@ fn wall_force_system<M: StructuredMesh>(
     comm: Res<CommResource>,
     eos: Res<EosResource>,
     visc: Option<Res<Viscosity>>,
+    sides: Option<Res<BoundaryRegistry>>,
     mut force: ResMut<WallForce>,
 ) {
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
     let v_model = visc.as_deref().copied().unwrap_or(Viscosity::Constant(0.0));
-    let (p, v) = compute_wall_forces(&*mesh, &state, &mask, &*eos.0, v_model);
+    let wraps = wrapped_axes(&*mesh, sides.as_deref());
+    let (p, v) = compute_wall_forces(&*mesh, &state, &mask, &*eos.0, v_model, wraps);
     force.pressure = sum_vec(&*comm.0, p);
     force.viscous = sum_vec(&*comm.0, v);
 }
@@ -2819,7 +2824,7 @@ mod tests {
         );
 
         // Verify compute_wall_forces uses fluid-side spacing on stretched shear flow.
-        let (fp, fv) = compute_wall_forces(&*mesh, &state, &mask, &gas, visc);
+        let (fp, fv) = compute_wall_forces(&*mesh, &state, &mask, &gas, visc, [false; 3]);
         assert!(fp.iter().all(|v| v.is_finite()) && fv.iter().all(|v| v.is_finite()));
     }
 

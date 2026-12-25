@@ -35,7 +35,7 @@ for name in rank_seam_conservation cfl_rejects_unusable_state; do
 done
 binary=$(build_test field_efvm_steady unusable_state_is_diverged mpi_backend)
 run_ranks "$binary"
-for name in solid_mask_before_cfl body_rank_seam; do
+for name in solid_mask_before_cfl body_rank_seam exact_forces; do
   binary=$(build_test field_efvm_ibm "$name" mpi_backend)
   run_ranks "$binary"
 done

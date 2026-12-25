@@ -13,6 +13,7 @@ grass_scheduler.workspace = true
 grass_mpi.workspace = true
 field_efvm_state.workspace = true
 field_efvm_eos.workspace = true
+field_efvm_boundary.workspace = true
 field_efvm_riemann.workspace = true
 field_efvm_solver.workspace = true
 field_geom.workspace = true
@@ -32,7 +33,6 @@ mpi_backend = [
 # examples are all resolved-IBM / rigid-body CFD cases.
 [dev-dependencies]
 field_efvm_axisym.workspace = true
-field_efvm_boundary.workspace = true
 cfd_test_harness.workspace = true
 grass_io.workspace = true
 serde.workspace = true

@@ -3,13 +3,30 @@
 
 use std::cell::OnceCell;
 
-use field_core::{FieldRegistry, StructuredMesh, Vec3};
+use field_core::{BoundarySide, FieldRegistry, StructuredMesh, Vec3};
+use field_efvm_boundary::BoundaryRegistry;
 use field_efvm_solver::{MusclSlopes, ReconScratch, SolverConfig};
 use field_efvm_state::SolidMask;
 use grass_mpi::{CommBackend, CommResource};
 use grass_scheduler::{Local, Res};
 
 use crate::{IbmGhostCells, MovingBodies};
+
+/// The periodic axes, whether the mesh's halo or `StructuredBoundaryPlugin` wraps them.
+pub fn wrapped_axes<M: StructuredMesh>(mesh: &M, sides: Option<&BoundaryRegistry>) -> [bool; 3] {
+    let by_halo = mesh.halo_plan().periodicity();
+    let periodic = |side: usize| {
+        let side = BoundarySide::from_index(side as u32).expect("valid boundary side");
+        sides.is_some_and(|s| s.is_periodic(side))
+    };
+    [0, 1, 2].map(|a| by_halo.axis(a) || periodic(2 * a) && periodic(2 * a + 1))
+}
+
+/// The raw index on `axis` of the owned cell that ghost `i` repeats on one rank.
+pub(crate) fn wrap_index<M: StructuredMesh>(mesh: &M, axis: usize, i: usize) -> usize {
+    let (ng, n) = (mesh.n_ghost(), mesh.dims()[axis]);
+    ng + (i + n * ng - ng) % n
+}
 
 /// Tells the cells inside the domain, owned or halo, from the boundary ghosts.
 pub(crate) struct DomainCells<'a, M> {
@@ -27,6 +44,21 @@ impl<'a, M: StructuredMesh> DomainCells<'a, M> {
         near.into_iter().any(|c| {
             !mask.solid[c]
                 && (self.mesh.is_local_cell(c) || self.halo.get_or_init(|| self.mark())[c])
+        })
+    }
+
+    /// The cell across the `up` face on `axis` of the owned cell at raw `ijk`, or `None`
+    /// if the face lies on a domain boundary. `wraps` holds the [`wrapped_axes`].
+    pub fn across(&self, ijk: [usize; 3], axis: usize, up: bool, wraps: [bool; 3]) -> Option<usize> {
+        let mut to = ijk;
+        to[axis] = if up { ijk[axis] + 1 } else { ijk[axis] - 1 };
+        let cell = self.mesh.idx_raw(to[0], to[1], to[2]);
+        if self.mesh.is_local_cell(cell) || self.halo.get_or_init(|| self.mark())[cell] {
+            return Some(cell);
+        }
+        wraps[axis].then(|| {
+            to[axis] = wrap_index(self.mesh, axis, to[axis]);
+            self.mesh.idx_raw(to[0], to[1], to[2])
         })
     }
 
