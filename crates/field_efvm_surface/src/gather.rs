@@ -62,8 +62,8 @@
 //!   otherwise.
 //! * Against a *solver* field the per-station loads are only as rank-invariant as
 //!   the solver, so neither path is guaranteed bitwise there and the gate says so.
-//!   That is round-off, except for an immersed plane or box on a mesh one cell
-//!   thick (see [`field_efvm_ibm::PlaneIbmPlugin`]).
+//!   That is round-off, also for an immersed body: a decomposition that cannot give
+//!   it is refused (see [`field_efvm_ibm::GhostCellIbmPluginFor`]).
 
 use field_core::{StructuredMesh, Vec3};
 use grass_mpi::CommBackend;

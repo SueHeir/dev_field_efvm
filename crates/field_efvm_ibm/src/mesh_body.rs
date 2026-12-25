@@ -34,7 +34,10 @@
 //! within `δ` of the analytic surface.
 
 use crate::plane_box::{compute_body_ghosts, inside_any};
-use crate::{mark_solid, refresh_mask, Body, IbmGhostCells, MaskConsts, MaskMemory};
+use crate::{
+    mark_solid, refresh_mask, refuse_unreachable_samples, Body, IbmGhostCells, MaskConsts,
+    MaskMemory,
+};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, Vec3};
 use field_efvm_state::ConsVar;
 use field_geom::{MeshSdf, SignedDistanceField, StlError, TopologyReport, TriangleMesh};
@@ -168,9 +171,10 @@ pub struct MeshBodiesResource(pub Vec<MeshBody>);
 fn mark_meshes<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     bodies: Res<MeshBodiesResource>,
 ) {
-    mark_solid(&*mesh, &reg, true, |x| inside_any(&bodies.0, x));
+    mark_solid(&*mesh, &reg, &comm, true, |x| inside_any(&bodies.0, x));
 }
 
 fn refresh_mesh_mask<M: StructuredMesh>(
@@ -224,6 +228,8 @@ impl<M: StructuredMesh> Plugin for MeshIbmPlugin<M> {
         app.add_resource(MeshBodiesResource(self.bodies.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
         app.add_setup_system(mark_meshes::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(compute_mesh_ghosts::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_mesh_mask::<M>, MeshScheduleSet::Setup);
         app.add_update_system(compute_mesh_ghosts::<M>, MeshScheduleSet::Setup);
     }

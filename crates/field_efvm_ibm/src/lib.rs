@@ -40,6 +40,9 @@ use grass_mpi::CommResource;
 use grass_app::prelude::*;
 use grass_scheduler::{Local, Res, ResMut};
 
+mod reach;
+use reach::refuse_unreachable_samples;
+
 mod seam_fill;
 pub use seam_fill::SeamFill;
 
@@ -368,16 +371,19 @@ fn for_each_mask_cell<M: StructuredMesh>(mesh: &M, halo: bool, mut f: impl FnMut
 }
 
 /// `PostSetup`: marks the cells inside the bodies, so that the first CFL check
-/// skips them whatever the plugin order. Leaves the state to [`refresh_mask`],
-/// because an initial condition may still be written after this.
+/// skips them whatever the plugin order, and gives the halo cells their owners' flags.
+/// Leaves the state to [`refresh_mask`], because an initial condition may still be
+/// written after this.
 pub(crate) fn mark_solid<M: StructuredMesh>(
     mesh: &M,
     reg: &FieldRegistry,
+    comm: &CommResource,
     halo: bool,
     inside: impl Fn(Vec3) -> bool,
 ) {
     let mut mask = reg.expect_mut::<SolidMask>("SolidMask not registered");
     for_each_mask_cell(mesh, halo, |c| mask.solid[c] = inside(mesh.cell_centroid(c)));
+    SeamFill::default().fill(mesh, &mut *mask, &*comm.0);
 }
 
 /// What a body's mask system keeps between calls.
@@ -422,9 +428,10 @@ pub(crate) fn refresh_mask<M: StructuredMesh>(
 fn mark_cylinders<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     cyls: Res<CylindersResource>,
 ) {
-    mark_solid(&*mesh, &reg, true, |x| cyls.0.iter().any(|cy| cy.signed_distance(x) < 0.0));
+    mark_solid(&*mesh, &reg, &comm, true, |x| cyls.0.iter().any(|cy| cy.signed_distance(x) < 0.0));
 }
 
 /// `Setup`: [`refresh_mask`] for the cylinders.
@@ -1372,8 +1379,10 @@ pub fn compute_marker_heat_flux_profile<M: StructuredMesh, E: Eos + ?Sized>(
 /// Register this plugin **before** any MUSCL flux plugin so `apply_ibm_ghost_bc`
 /// runs before `compute_slopes_system` in `MeshScheduleSet::PreFlux`.
 ///
-/// A body may cross a rank seam under either halo topology, given two ghost layers:
-/// a wall cell's image point is up to two cells away.
+/// A body may cross a rank seam under either halo topology. A run on several ranks
+/// panics on all of them if a wall cell's image point lies past its rank's halo, which
+/// happens with cells much longer on one axis, on very coarse grids, with narrow
+/// halos, and to deep solid cells at a domain boundary.
 pub struct GhostCellIbmPluginFor<M: StructuredMesh> {
     velocity_bc: SolidWallVelocity,
     _marker: std::marker::PhantomData<fn() -> M>,
@@ -1413,6 +1422,7 @@ impl<M: StructuredMesh> Plugin for GhostCellIbmPluginFor<M> {
         // PreFlux (after Boundary) so the image point samples domain-edge ghosts
         // that the Boundary phase has already filled this substep — toy-cfd's
         // halo → BC → IBM-mirror → flux order.
+        app.add_update_system(refuse_unreachable_samples::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(apply_ibm_ghost_bc::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(exchange_ibm_ghosts::<M>, MeshScheduleSet::PreFlux);
@@ -1607,6 +1617,11 @@ impl Plugin for CylinderIbmPlugin {
         app.add_resource(CylindersResource(self.cylinders.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
         app.add_setup_system(mark_cylinders::<UniformMesh>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(compute_cylinder_ghosts::<UniformMesh>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(
+            refuse_unreachable_samples::<UniformMesh>,
+            ScheduleSetupSet::PostSetup,
+        );
         app.add_update_system(refresh_cylinder_mask::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_cylinder_ghosts::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_cylinder_markers::<UniformMesh>, MeshScheduleSet::Setup);

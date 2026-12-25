@@ -1,10 +1,10 @@
-//! An immersed body that crosses a rank seam gives the serial answer.
-//!
-//! On a mesh one cell thick, planes and boxes run first order at a fixed step: their
-//! MUSCL slopes and CFL step depend on the rank count (see `PlaneIbmPlugin`).
+//! An immersed body that crosses a rank seam gives the serial answer, or every rank
+//! refuses the run because a wall cell samples past its rank's halo.
 //!
 //! Each case runs decomposed and undecomposed in the same process.
 //! `.github/scripts/rank-seam-tests.sh` runs this on 1, 2 and 4 ranks.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use field_core::{
     CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, HaloPeriodicity, HaloTopology,
@@ -14,7 +14,8 @@ use field_efvm_boundary::{BoundaryRegistry, Periodic, SlipWall, StructuredBounda
 use field_efvm_eos::{Eos, IdealGas, Viscosity};
 use field_efvm_ibm::field_geom::{box_mesh, cylinder_mesh};
 use field_efvm_ibm::{
-    AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor, MeshBody,
+    AxisBox, BoxIbmPlugin, Cylinder, CylinderIbmPlugin, FreshCellPolicy, GhostCellIbmPluginFor,
+    MeshBody,
     MeshIbmPlugin, MovingBodyIbmPlugin, MovingRigidBody, Plane, PlaneIbmPlugin,
     PrescribedMotion, RigidBodyShape, SolidWallInviscidFluxPlugin, SolidWallThermal, SphereBody,
     SphereIbmPlugin,
@@ -40,6 +41,8 @@ enum Body {
     MeshCylinder,
     MovingCylinder,
     MovingSphere,
+    /// A moving cylinder under `FreshCellPolicy::ConservativeRedistribute`.
+    MovingConservative,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,6 +76,17 @@ struct Case {
     periodic: bool,
     halo: HaloTopology,
     cells: [usize; 3],
+    ghost_layers: usize,
+    /// First order at a fixed step, which uses no mirror deep inside a body.
+    fixed_step: bool,
+    /// The rank counts that must refuse this case; every other one must match.
+    refused_on: &'static [i32],
+}
+
+impl Body {
+    fn moves(self) -> bool {
+        matches!(self, Self::MovingCylinder | Self::MovingSphere | Self::MovingConservative)
+    }
 }
 
 struct Undecomposed;
@@ -103,7 +117,6 @@ fn build(case: Case, serial: bool) -> App {
     let [nx, ny, nz] = case.cells;
     let edges = |n| case.stretched.then(|| UniformMeshConfig::geometric_edges(n, 0.0, 1.0, 1.02));
     let depth = nz as f64 / nx as f64;
-    let buried_mirrors = nz == 1 && matches!(case.body, Body::Plane | Body::Box);
     let mut app = App::new();
     if serial {
         app.add_plugins(Undecomposed);
@@ -114,7 +127,7 @@ fn build(case: Case, serial: bool) -> App {
         nx,
         ny,
         nz,
-        ng: 2,
+        ng: case.ghost_layers,
         bounds_lo: [0.0; 3],
         bounds_hi: [1.0, 1.0, depth],
         x_edges: edges(nx),
@@ -129,7 +142,7 @@ fn build(case: Case, serial: bool) -> App {
         .add_plugins(CfdStatePlugin::new(initial));
     app.add_resource(Viscosity::Constant(0.05));
 
-    if !matches!(case.body, Body::MovingCylinder | Body::MovingSphere) {
+    if !case.body.moves() {
         let ibm = GhostCellIbmPluginFor::<UniformMesh>::new();
         app.add_plugins(if case.wall == Wall::Slip { ibm.with_slip() } else { ibm });
     }
@@ -182,6 +195,12 @@ fn build(case: Case, serial: bool) -> App {
         Body::MovingSphere => {
             app.add_plugins(moving(RigidBodyShape::Sphere { radius: 0.16 }));
         }
+        Body::MovingConservative => {
+            let body = moving(RigidBodyShape::Cylinder2D { radius: 0.16 });
+            app.add_plugins(
+                body.with_fresh_cell_policy(FreshCellPolicy::ConservativeRedistribute),
+            );
+        }
     }
     match case.wall {
         Wall::Adiabatic | Wall::Slip => {}
@@ -222,7 +241,7 @@ fn build(case: Case, serial: bool) -> App {
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
             cfl: 0.2,
-            fixed_dt: buried_mirrors.then_some(5.0e-6),
+            fixed_dt: case.fixed_step.then_some(5.0e-6),
             viscous: case.viscous,
         }));
     app.prepare();
@@ -314,6 +333,9 @@ fn cases() -> Vec<Case> {
         periodic: false,
         halo: HaloTopology::Full26,
         cells: [32, 32, 1],
+        ghost_layers: 2,
+        fixed_step: false,
+        refused_on: &[],
     };
     let mut cases = Vec::new();
     let two_d = [
@@ -328,6 +350,7 @@ fn cases() -> Vec<Case> {
         let first_order_only = matches!(body, Body::Plane | Body::Box);
         let base = Case {
             scheme: if first_order_only { Scheme::FirstOrder } else { Scheme::Muscl },
+            fixed_step: first_order_only,
             ..base
         };
         let schemes = [Scheme::FirstOrder, Scheme::Muscl, Scheme::PrimitiveClip];
@@ -361,35 +384,98 @@ fn cases() -> Vec<Case> {
             }
         }
     }
+    for scheme in [Scheme::FirstOrder, Scheme::Muscl] {
+        for centre in [[0.62, 0.61], [0.45, 0.42]] {
+            cases.push(Case { body: Body::MovingConservative, scheme, centre, ..base });
+        }
+    }
+    cases.extend(refused_cases(base));
     cases
+}
+
+/// Each way a wall cell comes to sample past its rank's halo, and a halo wide enough.
+fn refused_cases(base: Case) -> Vec<Case> {
+    let flat = |body| Case { body, refused_on: &[2, 4], ..base };
+    let wide = |case: Case, ghost_layers| Case { ghost_layers, refused_on: &[], ..case };
+    // Solid cells deep inside the body, next to a domain wall.
+    let sphere = flat(Body::Sphere);
+    let plane = Case { cells: [20, 20, 8], ..flat(Body::Plane) };
+    // Long cells.
+    let long = Case { cells: [16, 64, 1], centre: [0.53, 0.39], ..flat(Body::Cylinder) };
+    let long_moving = Case { body: Body::MovingCylinder, ..long };
+    vec![
+        sphere,
+        wide(sphere, 7),
+        flat(Body::Box),
+        plane,
+        long,
+        wide(long, 5),
+        long_moving,
+        // This one starts, and refuses once it has moved closer to a seam.
+        Case { centre: [0.53, 0.35], ..long_moving },
+    ]
+}
+
+/// Runs `f`; returns the message if it panics.
+fn panics<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(f))
+        .map_err(|e| e.downcast_ref::<String>().cloned().unwrap_or_else(|| "panic".into()))
+}
+
+/// Runs `case` decomposed and undecomposed; returns the largest difference, or the
+/// message with which this rank refused.
+fn compare(case: Case) -> Result<f64, String> {
+    let mut part = panics(|| build(case, false))?;
+    let mut whole = build(case, true);
+    let pairs = cell_pairs(&part, &whole);
+    // One rank has no seam: a single step only checks that the case runs.
+    let ranks = part.get_resource_ref::<CommResource>().unwrap().size();
+    let steps = if ranks == 1 { 1 } else { STEPS };
+    let mut worst = 0.0f64;
+    for substep in 0..steps * 3 {
+        panics(|| {
+            part.run();
+        })
+        .map_err(|message| format!("at substep {substep}, {message}"))?;
+        whole.run();
+        worst = worst.max(difference(&part, &whole, &pairs));
+    }
+    Ok(worst)
 }
 
 #[test]
 fn a_body_on_a_rank_seam_matches_the_undecomposed_run() {
     let _mpi = cfd_test_harness::serialize_mpi();
+    let mut world = App::new();
+    world.add_plugins(CommPlugin);
+    let comm = world.get_resource_ref::<CommResource>().unwrap();
     let mut failed = Vec::new();
     for case in cases() {
-        let mut part = build(case, false);
-        let mut whole = build(case, true);
-        let pairs = cell_pairs(&part, &whole);
-        // One rank has no seam: a single step only checks that the case runs.
-        let ranks = part.get_resource_ref::<CommResource>().unwrap().size();
-        let steps = if ranks == 1 { 1 } else { STEPS };
-        let mut worst = 0.0f64;
-        for _ in 0..steps * 3 {
-            part.run();
-            whole.run();
-            worst = worst.max(difference(&part, &whole, &pairs));
-        }
-        let comm = part.get_resource_ref::<CommResource>().unwrap();
-        let verdict = if worst <= BAND { "PASS" } else { "FAIL" };
+        let result = compare(case);
+        let expect_refusal = case.refused_on.contains(&comm.size());
+        let ok = match &result {
+            Ok(worst) => *worst <= BAND && !expect_refusal,
+            Err(message) => {
+                expect_refusal
+                    && message.contains("past their rank's halo")
+                    && message.contains("fewer ranks along")
+            }
+        };
+        // `ok` must hold on every rank, so a rank that ran on alone fails the case.
+        let agreed = comm.all_reduce_sum_f64(f64::from(u8::from(ok)));
+        let outcome = match result {
+            Ok(worst) => format!("difference={worst:.1e}"),
+            Err(message) => format!("refused: {message}"),
+        };
+        let verdict = if agreed == f64::from(comm.size()) { "PASS" } else { "FAIL" };
         if comm.rank() == 0 {
-            println!("{verdict} ranks={ranks} difference={worst:.1e} {case:?}");
+            println!("{verdict} ranks={} {case:?} {outcome}", comm.size());
         }
-        if worst > BAND {
-            failed.push(format!("{worst:.1e} {case:?}"));
+        if verdict == "FAIL" {
+            failed.push(format!("{case:?} {outcome}"));
         }
     }
+    drop(comm);
     grass_mpi::finalize_mpi();
-    assert!(failed.is_empty(), "{} cases differ:\n{}", failed.len(), failed.join("\n"));
+    assert!(failed.is_empty(), "{} cases failed:\n{}", failed.len(), failed.join("\n"));
 }

@@ -1179,33 +1179,45 @@ gradients, so viscous energy still drifts there: build the mesh with
 `.github/scripts/rank-seam-tests.sh` (a CI step) ·
 **Evidence tier: self-consistency** · **Result: PASS**
 
-A wall cell mirrors the fluid at its image point, up to two cells away. Across a
-seam that needs four things a single state exchange before the mirror does not give:
+A wall cell mirrors the fluid at its image point, which must lie within its rank's
+halo. Across a seam that needs four things a single state exchange before the mirror
+does not give:
 
 - the neighbour's solid flags before wall cells are chosen;
 - edge and corner ghosts, including those that also lie outside the domain;
 - the mirror states themselves, and a field-valued wall temperature, before the flux;
 - for a moving body, the cells the neighbour has just rebuilt, before the mirror.
 
-The test runs 93 cases against an undecomposed run at every RK stage: cylinder,
+The test runs 106 cases against an undecomposed run at every RK stage: cylinder,
 sphere, plane, box, triangulated and moving bodies; first order, MUSCL and
 clipped primitive MUSCL; adiabatic, slip, isothermal, radiative and field-valued
 walls; the wall-flux correction; stretched, periodic and 3-D meshes; both halo
-topologies. Band: per-cell difference in the fluid `<= 1e-11`, scaled by the
-component's largest value.
+topologies; both fresh-cell policies. Band: per-cell difference in the fluid
+`<= 1e-11`, scaled by the component's largest value.
 
 | Largest difference from the undecomposed run | before | after |
 |---|---:|---:|
 | Fluid state, 2 ranks (58 of 93 cases failed before) | `1.2e-1` | `1.0e-14` |
 | Fluid state, 4 ranks | at least `8.9e-2` | `1.0e-14` |
+| Fluid state, moving body with `ConservativeRedistribute`, 4 ranks | `3.8e-1` | `1.0e-14` |
 | Gathered load on an immersed cylinder, 4 ranks, from the probe reading old halo cells | `9.8e-3` | `1.2e-14` |
 
-**Where this is weak.** On a mesh one cell thick, planes and boxes are run only at
-first order and a fixed step. There, solid cells of any depth are mirrored, and
-those deeper than the halo reaches differ between rank counts. They enter the MUSCL
-slopes at the wall and the CFL step, and the fluid near a seam then differs by up to
-`1.2e-1`. A box given as a `MeshIbmPlugin` body does not have this problem. 40 steps, at
-most 4 ranks on one host, no shocks, no p4est.
+**What is refused.** If an image point lies inside the mesh but past the rank's halo,
+every rank panics with the same message, at setup or at the step where a moving body
+first needs it. The message names the axis and says what to change. This happens in two
+ways, and the test covers both:
+
+- *At the surface:* cells two or more times longer on one axis than another, or a
+  grid so coarse that the body is a few cells wide. Any body can do this.
+- *Deep inside the body, next to a domain boundary.* Planes, boxes, spheres and moving
+  bodies mirror solid cells of any depth there. For planes, boxes and spheres on a mesh
+  one cell thick, that is every solid cell. MUSCL slopes at the wall and the CFL step read those mirrors. First order
+  at a fixed step does not, and is not refused.
+
+The check looks at reach, not at the size of the error, so it also refuses some runs that
+would have matched. One rank is never refused.
+
+**Where this is weak.** 40 steps, at most 4 ranks on one host, no shocks, no p4est.
 
 ---
 

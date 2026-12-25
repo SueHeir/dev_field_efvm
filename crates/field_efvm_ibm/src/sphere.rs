@@ -19,8 +19,8 @@
 //! just the `velocity = ω = 0` special case (what the drag validation uses).
 
 use crate::{
-    mark_solid, refresh_mask, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MaskConsts,
-    MaskMemory,
+    mark_solid, refresh_mask, refuse_unreachable_samples, IbmGhostCells, IbmGhostInfo, IbmMarker,
+    IbmMarkers, MaskConsts, MaskMemory,
 };
 use field_efvm_state::{ConsVar, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
@@ -84,9 +84,10 @@ pub struct SphereBodies(pub Vec<SphereBody>);
 fn mark_spheres<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     bodies: Res<SphereBodies>,
 ) {
-    mark_solid(&*mesh, &reg, false, |x| bodies.0.iter().any(|b| b.signed_distance(x) < 0.0));
+    mark_solid(&*mesh, &reg, &comm, false, |x| bodies.0.iter().any(|b| b.signed_distance(x) < 0.0));
 }
 
 /// `Setup`: [`refresh_mask`] for the spheres, which may have moved since the last step.
@@ -246,6 +247,9 @@ impl Default for SphereMarkerCfg {
 /// refresh. Pairs with [`GhostCellIbmPlugin`](crate::GhostCellIbmPlugin) (the
 /// geometry-agnostic mirror + force diagnostics), exactly as
 /// [`CylinderIbmPlugin`](crate::CylinderIbmPlugin) does for the 2-D disc.
+///
+/// On several ranks, a sphere that reaches a domain boundary has the limitation
+/// described at [`PlaneIbmPlugin`](crate::PlaneIbmPlugin).
 pub struct SphereIbmPlugin {
     bodies: Vec<SphereBody>,
     freestream: ConsVar,
@@ -272,6 +276,11 @@ impl Plugin for SphereIbmPlugin {
         app.add_resource(MaskConsts { stagnant, ambient: fs });
         app.add_resource(self.markers);
         app.add_setup_system(mark_spheres::<UniformMesh>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(compute_sphere_ghosts::<UniformMesh>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(
+            refuse_unreachable_samples::<UniformMesh>,
+            ScheduleSetupSet::PostSetup,
+        );
         app.add_update_system(refresh_sphere_mask::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_sphere_ghosts::<UniformMesh>, MeshScheduleSet::Setup);
         app.add_update_system(compute_sphere_markers::<UniformMesh>, MeshScheduleSet::Setup);

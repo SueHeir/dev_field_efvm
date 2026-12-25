@@ -32,8 +32,8 @@
 //!      footprint and the neighbor fluid velocity, preserving **Galilean
 //!      invariance** under a uniform frame shift `u -> u + U_0, v_wall -> v_wall + U_0`.
 //!    - Under [`FreshCellPolicy::ConservativeRedistribute`], the per-step net
-//!      mask-flip imbalance `Q_cov - Q_fresh` is redistributed locally across
-//!      owned persistently-fluid neighbor cells with a positivity-preserving
+//!      mask-flip imbalance `Q_cov - Q_fresh` of all ranks is redistributed across
+//!      the persistently-fluid neighbor cells of all ranks with a positivity-preserving
 //!      limiter (`rho' >= 0.2 * rho`, `p' >= 0.2 * p`).
 //!    - In both policies, [`IbmBudget`] tracks every term of the exact discrete
 //!      conservation identity:
@@ -55,8 +55,8 @@
 use crate::moving_nozzle::{MovingNozzle, MovingNozzleCells, MovingNozzles, NozzleGhostInfo};
 use crate::seam_fill::SeamFill;
 use crate::{
-    exchange_wall_temperature, fill_seam_ghosts, sample_trilinear, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
-    TractionSample, WallForce,
+    exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
+    IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce, TractionSample, WallForce,
 };
 use field_efvm_eos::{
     solve_radiative_equilibrium_temperature, thermal_conductivity_cp, Eos, EosResource, IdealGas,
@@ -637,10 +637,10 @@ pub enum FreshCellPolicy {
     /// with exact per-step inventory accounting in [`IbmBudget`].
     #[default]
     NormalInterpolated,
-    /// Same positive Galilean-invariant reconstruction, followed by local
+    /// Same positive Galilean-invariant reconstruction, followed by
     /// positivity-preserving redistribution of the per-step net mask-flip
-    /// imbalance `(Q_covered - Q_fresh)` into owned persistently-fluid neighbor
-    /// cells (clamped so every neighbor keeps `rho' >= 0.2 * rho` and
+    /// imbalance `(Q_covered - Q_fresh)` into the persistently-fluid neighbor
+    /// cells, over all ranks (clamped so every neighbor keeps `rho' >= 0.2 * rho` and
     /// `p' >= 0.2 * p`). Any unredistributed remainder stays in [`IbmBudget`].
     ConservativeRedistribute,
 }
@@ -1378,6 +1378,29 @@ fn reconstruct_fresh_cell<M: StructuredMesh>(
     eos.prim_to_cons(&PrimVar::new(nbr.rho, u, v, w, nbr.p, nbr.t))
 }
 
+/// The raw indices of the halo cells across this rank's faces to other ranks, except
+/// across a periodic boundary.
+fn peer_face_cells<M: StructuredMesh>(mesh: &M, comm: &dyn CommBackend) -> Vec<[usize; 3]> {
+    let (ng, dims) = (mesh.n_ghost(), mesh.dims());
+    let (ranks, position) = (comm.processor_decomposition(), comm.processor_position());
+    let mut cells = Vec::new();
+    for a in 0..3 {
+        let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+        let below = (position[a] > 0).then_some(ng - 1);
+        let above = (position[a] + 1 < ranks[a]).then_some(ng + dims[a]);
+        for outer in below.into_iter().chain(above) {
+            for m in ng..ng + dims[b] {
+                for n in ng..ng + dims[c] {
+                    let mut ijk = [0; 3];
+                    (ijk[a], ijk[b], ijk[c]) = (outer, m, n);
+                    cells.push(ijk);
+                }
+            }
+        }
+    }
+    cells
+}
+
 // ─── Scheduled systems ───────────────────────────────────────────────────────
 
 /// `PostSetup` (one-shot, phase 1): advance bodies to `t = 0`, initialize
@@ -1584,18 +1607,15 @@ fn fill_seam_mask<M: StructuredMesh>(
 }
 
 /// `PreFlux` (phase 1): on `RkStage::First`, reconstruct freshly cleared cells
-/// from persistently-fluid neighbors, optionally apply conservative redistribution,
-/// and rebuild the ghost and nozzle cell lists.
+/// from persistently-fluid neighbors and optionally apply conservative redistribution.
 #[allow(clippy::too_many_arguments)]
-fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
+fn reconstruct_fresh_cells_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     sstate: Res<SolverState>,
     eos: Res<EosResource>,
     bodies: Res<MovingBodies>,
-    nozzles: Res<MovingNozzles>,
-    mut ghosts: ResMut<IbmGhostCells>,
-    mut noz_cells: ResMut<MovingNozzleCells>,
     mut budget: ResMut<IbmBudget>,
     mut mstate: ResMut<MovingMaskState>,
 ) {
@@ -1634,10 +1654,16 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
         budget.n_fresh_total += 1;
     }
 
-    if mstate.policy == FreshCellPolicy::ConservativeRedistribute
-        && (!mstate.step_covered.is_empty() || !mstate.step_fresh.is_empty())
-    {
-        let delta = q_cov_step - q_fresh_step;
+    if mstate.policy == FreshCellPolicy::ConservativeRedistribute {
+        let sum = |v: f64| comm.0.all_reduce_sum_f64(v);
+        let mine = q_cov_step - q_fresh_step;
+        let delta = ConsVar {
+            rho: sum(mine.rho),
+            rho_u: sum(mine.rho_u),
+            rho_v: sum(mine.rho_v),
+            rho_w: sum(mine.rho_w),
+            rho_e: sum(mine.rho_e),
+        };
 
         let mut donors: Vec<usize> = Vec::new();
         let collect_nbrs = |ijk_raw: [usize; 3], out: &mut Vec<usize>| {
@@ -1662,36 +1688,41 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
         for &(_, ijk_raw, _) in &mstate.step_fresh {
             collect_nbrs(ijk_raw, &mut donors);
         }
+        for ijk_raw in peer_face_cells(&*mesh, &*comm.0) {
+            let c = mesh.idx_raw(ijk_raw[0], ijk_raw[1], ijk_raw[2]);
+            if mask.solid[c] != mstate.prev_solid[c] {
+                collect_nbrs(ijk_raw, &mut donors);
+            }
+        }
         donors.sort_unstable();
         donors.dedup();
 
-        if !donors.is_empty() {
-            let v_tot: f64 = donors.iter().map(|&n| mesh.cell_volume(n)).sum();
-            if v_tot > 0.0 {
-                let du = delta * (1.0 / v_tot);
-                let mut theta = 1.0_f64;
-                for &n in &donors {
-                    let u0 = state.u[n];
-                    let p0 = eos_ref.pressure(&u0);
-                    while theta > 1e-6 {
-                        let cand = u0 + du * theta;
-                        let pc = eos_ref.pressure(&cand);
-                        if cand.rho >= 0.2 * u0.rho && pc >= 0.2 * p0 && pc.is_finite() {
-                            break;
-                        }
-                        theta *= 0.5;
-                    }
-                    if theta <= 1e-6 {
-                        theta = 0.0;
+        let v_tot = sum(donors.iter().map(|&n| mesh.cell_volume(n)).sum());
+        if v_tot > 0.0 {
+            let du = delta * (1.0 / v_tot);
+            let mut theta = 1.0_f64;
+            for &n in &donors {
+                let u0 = state.u[n];
+                let p0 = eos_ref.pressure(&u0);
+                while theta > 1e-6 {
+                    let cand = u0 + du * theta;
+                    let pc = eos_ref.pressure(&cand);
+                    if cand.rho >= 0.2 * u0.rho && pc >= 0.2 * p0 && pc.is_finite() {
                         break;
                     }
+                    theta *= 0.5;
                 }
-                if theta > 0.0 {
-                    let du_scaled = du * theta;
-                    for &n in &donors {
-                        state.u[n] += du_scaled;
-                        budget.redistributed += du_scaled * mesh.cell_volume(n);
-                    }
+                if theta <= 1e-6 {
+                    theta = 0.0;
+                    break;
+                }
+            }
+            let theta = comm.0.all_reduce_min_f64(theta);
+            if theta > 0.0 {
+                let du_scaled = du * theta;
+                for &n in &donors {
+                    state.u[n] += du_scaled;
+                    budget.redistributed += du_scaled * mesh.cell_volume(n);
                 }
             }
         }
@@ -1699,7 +1730,24 @@ fn moving_ibm_fresh_and_rebuild_system<M: StructuredMesh>(
 
     mstate.step_covered.clear();
     mstate.step_fresh.clear();
+}
 
+/// `PreFlux`: on `RkStage::First`, rebuild the ghost and nozzle cell lists.
+#[allow(clippy::too_many_arguments)]
+fn rebuild_moving_ghosts_system<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    sstate: Res<SolverState>,
+    bodies: Res<MovingBodies>,
+    nozzles: Res<MovingNozzles>,
+    mstate: Res<MovingMaskState>,
+    mut ghosts: ResMut<IbmGhostCells>,
+    mut noz_cells: ResMut<MovingNozzleCells>,
+) {
+    if sstate.rk_stage != RkStage::First || sstate.step == 0 {
+        return;
+    }
+    let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let mut dummy_markers = IbmMarkers::default();
     rebuild_ghosts_nozzles_markers(
         &*mesh,
@@ -2223,6 +2271,10 @@ fn moving_ibm_output_system<M: StructuredMesh>(
 /// `MusclPlugin` / `AxisymFluxPlugin` (if using MUSCL) so fresh-cell
 /// reconstruction and ghost/nozzle mirroring run before slope computation in
 /// `PreFlux`.
+///
+/// A run on several ranks panics on all of them, at setup or at the step where the
+/// motion first needs it, if a wall cell's image point lies past its rank's halo (see
+/// [`GhostCellIbmPluginFor`](crate::GhostCellIbmPluginFor)).
 pub struct MovingBodyIbmPlugin<M: StructuredMesh = UniformMesh> {
     bodies: Vec<MovingRigidBody>,
     nozzles: Vec<MovingNozzle>,
@@ -2332,6 +2384,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             init_moving_ghosts_budget_system::<M>,
             ScheduleSetupSet::PostSetup,
         );
+        app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(
             apply_moving_wall_ghosts_system::<M>,
             ScheduleSetupSet::PostSetup,
@@ -2349,10 +2402,9 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
         // Once for the fresh-cell reconstruction, and again so that the mirror samples
         // the reconstructed cells of the neighbouring ranks.
         app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);
-        app.add_update_system(
-            moving_ibm_fresh_and_rebuild_system::<M>,
-            MeshScheduleSet::PreFlux,
-        );
+        app.add_update_system(reconstruct_fresh_cells_system::<M>, MeshScheduleSet::PreFlux);
+        app.add_update_system(rebuild_moving_ghosts_system::<M>, MeshScheduleSet::PreFlux);
+        app.add_update_system(refuse_unreachable_samples::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);
         app.add_update_system(
             rebuild_moving_markers_system::<M>,

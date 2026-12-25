@@ -8,7 +8,8 @@
 //! `field_efvm_axisym::AxisymmetricMesh`).
 
 use crate::{
-    mark_solid, refresh_mask, Body, IbmGhostCells, IbmGhostInfo, MaskConsts, MaskMemory,
+    mark_solid, refresh_mask, refuse_unreachable_samples, Body, IbmGhostCells, IbmGhostInfo,
+    MaskConsts, MaskMemory,
 };
 use field_efvm_state::{ConsVar, SolidMask};
 use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, Vec3};
@@ -255,9 +256,10 @@ pub(crate) fn compute_body_ghosts<M: StructuredMesh, B: Body>(
 fn mark_planes<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     planes: Res<PlanesResource>,
 ) {
-    mark_solid(&*mesh, &reg, false, |x| inside_any(&planes.0, x));
+    mark_solid(&*mesh, &reg, &comm, false, |x| inside_any(&planes.0, x));
 }
 
 /// `Setup`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
@@ -285,9 +287,10 @@ fn compute_plane_ghosts<M: StructuredMesh>(
 fn mark_boxes<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
     boxes: Res<BoxesResource>,
 ) {
-    mark_solid(&*mesh, &reg, false, |x| inside_any(&boxes.0, x));
+    mark_solid(&*mesh, &reg, &comm, false, |x| inside_any(&boxes.0, x));
 }
 
 /// `Setup`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
@@ -319,10 +322,11 @@ fn compute_box_ghosts<M: StructuredMesh>(
 ///
 /// # Several ranks
 /// Solid cells in the layer next to a domain boundary are mirrored however deep they
-/// lie, and those mirrors enter the MUSCL slopes at the wall and the CFL step. One
-/// whose image point is past the halo keeps its old state, so near a rank seam the
-/// result depends on the rank count. On a mesh one cell thick this affects every
-/// solid cell. First order at a fixed step is not affected.
+/// lie, and those mirrors enter the MUSCL slopes at the wall and the CFL step. If the
+/// image point of one is past its rank's halo, the run panics at setup rather than
+/// give a result that depends on the rank count. On a mesh one cell thick every solid
+/// cell is in that layer. First order at a fixed step does not use those mirrors and
+/// runs on any decomposition.
 pub struct PlaneIbmPlugin<M: StructuredMesh> {
     planes: Vec<Plane>,
     freestream: ConsVar,
@@ -356,6 +360,8 @@ impl<M: StructuredMesh> Plugin for PlaneIbmPlugin<M> {
         app.add_resource(PlanesResource(self.planes.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
         app.add_setup_system(mark_planes::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(compute_plane_ghosts::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_plane_mask::<M>, MeshScheduleSet::Setup);
         app.add_update_system(compute_plane_ghosts::<M>, MeshScheduleSet::Setup);
     }
@@ -372,7 +378,7 @@ impl<M: StructuredMesh> Plugin for PlaneIbmPlugin<M> {
 ///
 /// On several ranks, a box that reaches a domain boundary has the limitation
 /// described at [`PlaneIbmPlugin`]. The same box as a [`MeshIbmPlugin`](crate::MeshIbmPlugin)
-/// body does not.
+/// body mirrors no deep cells.
 pub struct BoxIbmPlugin<M: StructuredMesh> {
     boxes: Vec<AxisBox>,
     freestream: ConsVar,
@@ -406,6 +412,8 @@ impl<M: StructuredMesh> Plugin for BoxIbmPlugin<M> {
         app.add_resource(BoxesResource(self.boxes.clone()));
         app.add_resource(MaskConsts { stagnant, ambient: fs });
         app.add_setup_system(mark_boxes::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(compute_box_ghosts::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
         app.add_update_system(refresh_box_mask::<M>, MeshScheduleSet::Setup);
         app.add_update_system(compute_box_ghosts::<M>, MeshScheduleSet::Setup);
     }

@@ -37,9 +37,9 @@ The gather-and-re-integrate path is bitwise rank-invariant whenever the
 per-station loads are, and the benchmark measures that at 0 ulp.
 `gather_surface_totals` goes through `MPI_Allreduce` and so agrees to round-off
 instead. Against a *solver* field the loads are as rank-invariant as the solver.
-That is round-off for a cylinder, sphere, triangulated or moving body that crosses
-a rank seam (`tests/immersed_loads_rank_seam.rs`, 1, 2 and 4 ranks), but not for a
-plane or box on a mesh one cell thick (see `field_efvm_ibm::PlaneIbmPlugin`). The
+For an immersed body that crosses a rank seam that is round-off
+(`tests/immersed_loads_rank_seam.rs`, 1, 2 and 4 ranks); a decomposition that cannot
+give it is refused (see `field_efvm_ibm::GhostCellIbmPluginFor`). The
 benchmark records its deviation as a diagnostic rather than claiming a band for it.
 
 ## What this is not
