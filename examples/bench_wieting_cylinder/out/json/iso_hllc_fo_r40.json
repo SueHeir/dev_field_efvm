@@ -30,6 +30,7 @@
   "standoff_over_r": 5.87500000e-1,
   "q_total_wall_w": 3.39307059e1,
   "area_wall_m2": 1.70564175e-4,
+  "q_total_wall_w_note": "from a repeat run of this unsteady flow, whose p0 differs from the record by 0.3% and q0 by 0.8%",
   "q_total_marker_w": 8.47501116e0,
   "area_marker_m2": 1.35385905e-4,
   "ghost_clamped_count": 0,
