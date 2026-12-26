@@ -1,5 +1,7 @@
 # `bench_curved_ibm_heatflux` — Curved-Body Isothermal Ghost-Cell IBM Wall Heat-Flux Validation (Mach 6–8 Cylinder)
 
+**Notice, 2026-12-26:** The one second-order value quoted under the limitations (`p0` = 90.3 Pa, warm arm, `R/dx = 20`) was made with gas crossing the cylinder faces, a fault of the second-order flux; all 12 recorded cases are first order and not affected by it.
+
 **Status:** VALIDATION — **FAIL recorded, by design (6 PASS, 5 FAIL of 11 pre-declared gates; no pass bands changed)**
 **Evidence tier:** Published simulation + analytical (Kitamura et al. 2010 AIAA J 48(4):763–776 Sec. IV; Klopfer & Yee 1988 AIAA 88-0233 $\text{Re}_{\text{cell}} \le 3$; Fay & Riddell 1958 JAS 25(2):73–85 Eq. 63; Kemp, Rose & Detra 1959 JAS 26(7):421–430 / Lees 1956; Billig 1967 JSR 4(6):822–823)
 **Platform:** `x86_64` Linux, release build, one core per case · **Date:** 2026-12-26 · **All 12 cases ran until steady** by the test of `sweep.py`; the warm-arm heat flux still falls about 2% per flow-through at that point.

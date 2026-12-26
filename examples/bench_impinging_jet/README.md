@@ -1,5 +1,7 @@
 # `bench_impinging_jet` — axisymmetric sonic underexpanded jet impinging on a normal flat plate
 
+**Notice, 2026-12-26:** The Euler plate cases (`C_F`, standoff, stagnation and radial pressure) were made with gas crossing the plate faces, a fault of the second-order flux; free jets and the SST-Pope arm are not affected by it.
+
 **Evidence tier: Empirical-experimental.** The primary references are published
 experimental pressure measurements and shadowgraph shock-location correlations
 digitised from the original journal figures (not tabulated data, not an analytic

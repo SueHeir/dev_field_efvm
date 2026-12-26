@@ -1,5 +1,7 @@
 # bench_billig_standoff — Billig bow-shock standoff at M = 4, 6 and 8, 2-D cylinder
 
+**Notice, 2026-12-26:** The `hllc_muscl` cross-check, recorded as non-physical, was made with gas crossing the cylinder faces, a fault of the second-order flux; the first-order cases are not affected by it.
+
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
 **Result:** <!-- STATUS-RESULT -->0 PASS, 0 FAIL, 3 WITHHELD of 3 Mach points — M = 4 WITHHELD, M = 6 WITHHELD, M = 8 WITHHELD<!-- /STATUS-RESULT -->
