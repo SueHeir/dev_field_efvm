@@ -342,9 +342,28 @@ fn neighbor_mean(idx: &[usize], u: &[ConsVar]) -> Option<ConsVar> {
     Some(s * (1.0 / idx.len() as f64))
 }
 
+/// Whether the face between cell `c` and a neighbour along `axis` is the wall of an
+/// immersed body. Reconstruction must stop there: a wall cell mirrors the cell-centre
+/// state outside, so a slope on either side would give the wall a mass flux.
+#[inline]
+pub(crate) fn body_wall_along<M: CartesianMesh>(
+    mesh: &M,
+    mask: Option<&SolidMask>,
+    c: usize,
+    axis: usize,
+) -> bool {
+    mask.is_some_and(|m| {
+        [false, true]
+            .into_iter()
+            .flat_map(|up| mesh.axis_neighbors(c, axis, up))
+            .any(|&n| m.solid[n] != m.solid[c])
+    })
+}
+
 /// `PreFlux` (after boundary ghosts are filled): limited central-difference
 /// slopes per owned cell, in conserved variables. An axis with no neighbour on
-/// one side has zero slope. [`muscl_flux_system`] fills the ghost slopes.
+/// one side, or with a body wall, has zero slope. [`muscl_flux_system`] fills the
+/// ghost slopes.
 pub fn compute_slopes_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -353,6 +372,8 @@ pub fn compute_slopes_system<M: CartesianMesh>(
 ) {
     let limiter = *limiter;
     let state = reg.expect_mut::<CfdState>("CfdState not registered");
+    let mask = reg.get::<SolidMask>();
+    let mask = mask.as_deref();
     // Size + index the slope buffer by the *full* cell array (locals + ghosts), so
     // it is addressable by any face's `owner`/`other` regardless of how the mesh
     // packs local cells. `ForestMesh` packs locals contiguously at the front
@@ -374,7 +395,7 @@ pub fn compute_slopes_system<M: CartesianMesh>(
             let neg = neighbor_mean(mesh.axis_neighbors(c, axis, false), &state.u);
             // Missing a neighbour on this axis ⇒ stay 1st-order on this axis only
             // (slot keeps its zero); the other axes are unaffected.
-            if let (Some(up), Some(un)) = (pos, neg) {
+            if let (Some(up), Some(un), false) = (pos, neg, body_wall_along(&*mesh, mask, c, axis)) {
                 *slot = limited_slope_cons(up - u_self, u_self - un, limiter);
             }
         }

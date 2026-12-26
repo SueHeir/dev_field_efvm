@@ -70,7 +70,7 @@ use std::marker::PhantomData;
 
 use field_efvm_eos::{Eos, EosResource};
 use field_efvm_riemann::RiemannFlux;
-use field_efvm_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask};
 use field_core::{CartesianMesh, FieldRegistry, MeshScheduleSet, Vec3};
 use grass_app::prelude::*;
 use grass_mpi::CommResource;
@@ -663,6 +663,8 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
     let lim = limited_slope_fn(*limiter);
     let eos: &dyn Eos = &*eos.0;
     let state = reg.expect::<CfdState>("CfdState not registered");
+    let mask = reg.get::<SolidMask>();
+    let mask = mask.as_deref();
 
     let n = mesh.n_cells_total();
     sc.slope.resize(n, [Slope::ZERO; 3]);
@@ -712,7 +714,12 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
                 &sc.prim,
             );
         }
-        let s = slopes_from_packed(cfg, lim, self_packed, w_self.rho, csound, &nbr);
+        let mut s = slopes_from_packed(cfg, lim, self_packed, w_self.rho, csound, &nbr);
+        for (axis, slope) in s.iter_mut().enumerate() {
+            if crate::body_wall_along(&*mesh, mask, c, axis) {
+                *slope = Slope::ZERO;
+            }
+        }
 
         let theta = if cfg.clip.enabled {
             clip_scale_for_cell(cfg.vars, eos, &cfg.clip, &u_self, &w_self, &s)
@@ -749,6 +756,15 @@ pub fn recon_flux_system<M: CartesianMesh>(
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
     let vars = cfg.vars;
+
+    // A body plugin added after the flux writes its mirrors after the slope pass.
+    if vars != ReconstructVars::Conserved {
+        if let Some(mask) = reg.get::<SolidMask>() {
+            for (c, _) in mask.solid.iter().enumerate().filter(|(_, solid)| **solid) {
+                sc.prim[c] = eos.cons_to_prim(&state.u[c]);
+            }
+        }
+    }
 
     mesh.for_each_face(&mut |f| {
         let an = f.area_normal;
