@@ -1914,7 +1914,7 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
                 return;
             }
             let (u_l, u_r) = if let Some(sl) = slopes_slice {
-                muscl_face_states(&*mesh, &state.u, sl, f)
+                muscl_face_states(&*mesh, &state.u, sl, Some(&*mask), f)
             } else {
                 (state.u[f.owner], state.u[f.other])
             };
@@ -1945,7 +1945,7 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
                 return;
             }
             let (u_l, u_r) = if let Some(sl) = slopes_slice {
-                muscl_face_states(&*mesh, &state.u, sl, f)
+                muscl_face_states(&*mesh, &state.u, sl, Some(&*mask), f)
             } else {
                 (state.u[f.owner], state.u[f.other])
             };
@@ -2023,7 +2023,7 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
 
         let (u_l, u_r) = if let Some(sl) = slopes_slice {
-            muscl_face_states(&*mesh, &state.u, sl, f)
+            muscl_face_states(&*mesh, &state.u, sl, Some(&*mask), f)
         } else {
             (state.u[f.owner], state.u[f.other])
         };

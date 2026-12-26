@@ -136,12 +136,8 @@ pub fn impermeable_wall_inviscid_flux(
 ///
 /// # Solver compatibility
 ///
-/// - When [`MusclSlopes`] is present and non-empty, left/right face states are
-///   reconstructed with the same half-cell slope extrapolation as
-///   [`field_efvm_solver::muscl_flux_system`] so the raw flux `fn_old` cancels
-///   bit-for-bit.
-/// - When [`MusclSlopes`] is absent (or empty), cell-centre states are used,
-///   matching [`field_efvm_solver::flux_system`] bit-for-bit.
+/// - Every flux plugin takes cell-centre states at body walls, whatever its order, so the
+///   raw flux `fn_old` cancels bit-for-bit.
 /// - Respects the optional [`SolidWallVelocity`] resource (defaulting to
 ///   [`SolidWallVelocity::NoSlip`] when absent).
 /// - Leaves all viscous fluxes (`field_efvm_solver::viscous_system`) and any separate
@@ -185,7 +181,7 @@ pub fn correct_solid_wall_inviscid_flux<M: FvMesh>(
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
 
         let (u_l, u_r) = if let Some(sl) = slopes_slice {
-            muscl_face_states(&*mesh, &state.u, sl, f)
+            muscl_face_states(&*mesh, &state.u, sl, Some(&*mask), f)
         } else {
             (state.u[f.owner], state.u[f.other])
         };

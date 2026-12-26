@@ -342,28 +342,9 @@ fn neighbor_mean(idx: &[usize], u: &[ConsVar]) -> Option<ConsVar> {
     Some(s * (1.0 / idx.len() as f64))
 }
 
-/// Whether the face between cell `c` and a neighbour along `axis` is the wall of an
-/// immersed body. Reconstruction must stop there: a wall cell mirrors the cell-centre
-/// state outside, so a slope on either side would give the wall a mass flux.
-#[inline]
-pub(crate) fn body_wall_along<M: CartesianMesh>(
-    mesh: &M,
-    mask: Option<&SolidMask>,
-    c: usize,
-    axis: usize,
-) -> bool {
-    mask.is_some_and(|m| {
-        [false, true]
-            .into_iter()
-            .flat_map(|up| mesh.axis_neighbors(c, axis, up))
-            .any(|&n| m.solid[n] != m.solid[c])
-    })
-}
-
 /// `PreFlux` (after boundary ghosts are filled): limited central-difference
 /// slopes per owned cell, in conserved variables. An axis with no neighbour on
-/// one side, or with a body wall, has zero slope. [`muscl_flux_system`] fills the
-/// ghost slopes.
+/// one side has zero slope. [`muscl_flux_system`] fills the ghost slopes.
 pub fn compute_slopes_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -372,8 +353,6 @@ pub fn compute_slopes_system<M: CartesianMesh>(
 ) {
     let limiter = *limiter;
     let state = reg.expect_mut::<CfdState>("CfdState not registered");
-    let mask = reg.get::<SolidMask>();
-    let mask = mask.as_deref();
     // Size + index the slope buffer by the *full* cell array (locals + ghosts), so
     // it is addressable by any face's `owner`/`other` regardless of how the mesh
     // packs local cells. `ForestMesh` packs locals contiguously at the front
@@ -395,7 +374,7 @@ pub fn compute_slopes_system<M: CartesianMesh>(
             let neg = neighbor_mean(mesh.axis_neighbors(c, axis, false), &state.u);
             // Missing a neighbour on this axis ⇒ stay 1st-order on this axis only
             // (slot keeps its zero); the other axes are unaffected.
-            if let (Some(up), Some(un), false) = (pos, neg, body_wall_along(&*mesh, mask, c, axis)) {
+            if let (Some(up), Some(un)) = (pos, neg) {
                 *slot = limited_slope_cons(up - u_self, u_self - un, limiter);
             }
         }
@@ -421,20 +400,28 @@ pub(crate) fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_ce
     u
 }
 
+/// Whether `face` joins two gas cells or two wall cells, so that both sides may reconstruct.
+#[inline]
+pub(crate) fn reconstructs_across(mask: Option<&SolidMask>, face: &Face) -> bool {
+    face.patch.is_none() && mask.is_none_or(|m| m.solid[face.owner] == m.solid[face.other])
+}
+
 /// The left (`owner`) and right (`other`) states of `face` under MUSCL.
 ///
-/// Physical-boundary faces stay first order: a wall ghost mirrors the cell-centre
-/// state, and reconstructing one side would give the wall a mass flux. `slopes`
-/// must hold the ghosts' exchanged slopes (see [`MusclSlopes::exchange`]).
+/// Physical-boundary faces and the walls of immersed bodies stay first order: the wall
+/// cell mirrors the cell-centre state, and reconstructing one side would give the wall a
+/// mass flux. `slopes` must hold the ghosts' exchanged slopes (see
+/// [`MusclSlopes::exchange`]).
 #[inline]
 pub fn muscl_face_states<M: FvMesh>(
     mesh: &M,
     u: &[ConsVar],
     slopes: &[[ConsVar; 3]],
+    mask: Option<&SolidMask>,
     face: &Face,
 ) -> (ConsVar, ConsVar) {
     let (owner, other) = (face.owner, face.other);
-    if face.patch.is_some() {
+    if !reconstructs_across(mask, face) {
         return (u[owner], u[other]);
     }
     let cc = mesh.cell_centroid(other);
@@ -473,6 +460,8 @@ pub fn muscl_flux_system<M: CartesianMesh>(
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
     let slopes = &slopes.0;
+    let mask = reg.get::<SolidMask>();
+    let mask = mask.as_deref();
 
     mesh.for_each_face(&mut |f| {
         let an = f.area_normal;
@@ -481,7 +470,7 @@ pub fn muscl_flux_system<M: CartesianMesh>(
             return;
         }
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
-        let (u_l, u_r) = muscl_face_states(&*mesh, &state.u, slopes, f);
+        let (u_l, u_r) = muscl_face_states(&*mesh, &state.u, slopes, mask, f);
         let fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
         state.rhs[f.owner] -= fn_ * (area / mesh.cell_volume(f.owner));
         if f.patch.is_none() && mesh.is_local_cell(f.other) {
