@@ -264,13 +264,17 @@ fn build_stretched_y_edges(y_half: f64, d_min: f64, d_max: f64, ratio: f64) -> V
 /// exact `dx` at every angle on a uniform grid.
 fn local_normal_spacing(mesh: &UniformMesh, surface_pt: Vec3, normal: Vec3) -> f64 {
     let ng = mesh.n_ghost();
-    let [ni, nj, _] = mesh.dims();
-    let (dx_loc, dy_loc) = if let Some((lo, _)) = mesh.locate(surface_pt) {
-        let i_int = lo[0].saturating_sub(ng).min(ni.saturating_sub(1));
-        let j_int = lo[1].saturating_sub(ng).min(nj.saturating_sub(1));
-        (mesh.spacing(0, i_int), mesh.spacing(1, j_int))
+    let dims = mesh.dims();
+    let [dx_loc, dy_loc] = if let Some((lo, _)) = mesh.locate(surface_pt) {
+        let below = mesh.cell_centroid(mesh.idx_raw(lo[0], lo[1], lo[2]));
+        [0, 1].map(|a| {
+            let i = lo[a].saturating_sub(ng).min(dims[a].saturating_sub(1));
+            // `lo` is the last cell centre below the point, which may lie in the next cell.
+            let past = surface_pt[a] >= below[a] + 0.5 * mesh.spacing(a, i);
+            mesh.spacing(a, (i + usize::from(past)).min(dims[a] - 1))
+        })
     } else {
-        (mesh.spacing(0, 0), mesh.spacing(1, 0))
+        [mesh.spacing(0, 0), mesh.spacing(1, 0)]
     };
     ((normal[0] * dx_loc).powi(2) + (normal[1] * dy_loc).powi(2)).sqrt()
 }
@@ -842,4 +846,33 @@ fn main() {
         "# DONE tag={} stop={} steps={} ft={:.2} wall={:.1}s p0={:.1} Pa q0={:.2} kW/m2 sym_p={:.2e} Delta/R={:.4} clamped={}/{}",
         args.tag, stop_reason, full_steps, flowthroughs, wall_secs, p0, q0 / 1e3, sym_p_max, standoff_over_r, n_clamped, n_ghosts
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_spacing_is_that_of_the_cell_holding_the_point() {
+        let edges = vec![0.0, 1.0, 3.0, 7.0];
+        let mesh = UniformMesh::from_config(&UniformMeshConfig {
+            nx: 3,
+            ny: 3,
+            nz: 1,
+            ng: 2,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [7.0, 7.0, 1.0],
+            x_edges: Some(edges.clone()),
+            y_edges: Some(edges),
+            z_edges: None,
+        });
+        // Cells 0..1, 1..3 and 3..7: each point lies in the middle cell, on either side
+        // of its centre.
+        for at in [1.2, 1.9, 2.1, 2.8] {
+            for (point, normal) in [([at, 0.5, 0.0], [1.0, 0.0, 0.0]), ([0.5, at, 0.0], [0.0, 1.0, 0.0])] {
+                assert_eq!(local_normal_spacing(&mesh, point, normal), 2.0, "at {point:?}");
+            }
+        }
+        assert_eq!(local_normal_spacing(&mesh, [0.7, 6.5, 0.0], [0.6, 0.8, 0.0]), 0.6f64.hypot(3.2));
+    }
 }
