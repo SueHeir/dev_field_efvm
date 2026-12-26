@@ -89,7 +89,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "curved_ibm_heatflux": (
         "records honest 6/11 PASS (5/11 FAIL): Arm A is unresolved (Re_cell=1568), Arm B "
-        "fails on face-flux ripple and shoulder pressure; re-gate from committed JSON/CSV: "
+        "fails on face-flux ripple and on shoulder pressure against Newtonian theory; re-gate from committed JSON/CSV: "
         "python3 examples/bench_curved_ibm_heatflux/sweep.py --plot"
     ),
     "wieting_cylinder_m647": (

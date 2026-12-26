@@ -2,7 +2,7 @@
 
 **Status:** VALIDATION — **FAIL recorded, by design (6 PASS, 5 FAIL of 11 pre-declared gates; no pass bands changed)**
 **Evidence tier:** Published simulation + analytical (Kitamura et al. 2010 AIAA J 48(4):763–776 Sec. IV; Klopfer & Yee 1988 AIAA 88-0233 $\text{Re}_{\text{cell}} \le 3$; Fay & Riddell 1958 JAS 25(2):73–85 Eq. 63; Kemp, Rose & Detra 1959 JAS 26(7):421–430 / Lees 1956; Billig 1967 JSR 4(6):822–823)
-**Platform:** `x86_64` Linux, release build, one core per case · **Date:** 2026-12-26 · **All 12 cases ran until steady.**
+**Platform:** `x86_64` Linux, release build, one core per case · **Date:** 2026-12-26 · **All 12 cases ran until steady** by the test of `sweep.py`; the warm-arm heat flux still falls about 2% per flow-through at that point.
 
 ---
 
@@ -13,7 +13,7 @@ Across a 12-case sweep (two 4-level Cartesian grid ladders $R/\Delta x \in \{10,
 - **Arm A (Kitamura et al. 2010 cold-wall cylinder: $M_\infty = 8.1, r = 20\text{ mm}, P_\infty = 370.7\text{ Pa}, T_\infty = 63.73\text{ K}, T_w = 300\text{ K}, \text{Re}_r = 1.255\times 10^5$): 2 PASS, 3 FAIL of 5.**
   **The heat flux of this arm is not a prediction.** The finest grid has `Re_cell = 1568` where about 3 is needed, and $\Delta x$ is 4.4 times the stagnation boundary layer. `q0` doubles with every grid doubling (`8.2, 16.4, 32.5, 64.1 kW/m²`): it measures the cell size. That `64.1 kW/m²` is 65% below Fay–Riddell (`180.70 kW/m²`) means only that the grid is too coarse, and the same holds for the integrated heat. Steadiness and symmetry (`A1`) and stagnation pressure (`A2`, 3.8% below Rayleigh–Pitot) pass.
 - **Arm B (warm-wall cylinder resolved to Klopfer–Yee: $M_\infty = 6.0, r = 20\text{ mm}, T_\infty = 100\text{ K}, T_0 = 820\text{ K}, T_w = 550\text{ K}, \text{Re}_r = 240$): 4 PASS, 2 FAIL of 6.**
-  At `R/dx = 80` (`Re_cell = 3.0`), `p0` is 0.9% below Rayleigh–Pitot and `q0 = 4.16 kW/m²` is 2.7% below 2-D Fay–Riddell (`4.28 kW/m²`), 3.6% above the next coarser grid. The heat flux through single staircase faces scatters too much (`B4`), and the pressure on the shoulder is above modified Newtonian theory (`B5`).
+  At `R/dx = 80` (`Re_cell = 3.0`), `p0` is 0.9% below Rayleigh–Pitot and `q0 = 4.16 kW/m²` is 2.7% below 2-D Fay–Riddell (`4.28 kW/m²`), 3.6% above the next coarser grid. `q0` was still falling about 2% per flow-through when the run stopped, about 5.5% below when extrapolated. The heat flux through single staircase faces scatters too much (`B4`), and the pressure on the shoulder is above modified Newtonian theory (`B5`), which is the wrong reference at this Reynolds number.
 
 ### What changed from the sweep of 2026-12-07
 
@@ -31,11 +31,21 @@ That sweep used older code, and four of its cases stopped on a run-time cap afte
 | `B3` cell Reynolds number | PASS, 3.0 | PASS, 3.0 | Follows from the grid |
 | `B4` face ripple | PASS, 0.1423 | **FAIL**, 0.2166 | The wall flux changed, see below |
 | `B5` shoulder pressure | FAIL, 0.0815 | FAIL, 0.1004 | The old value was that of a flow still starting up, see below |
-| `B6` stagnation heat flux | FAIL, +341%, grid change 64% | **PASS**, -2.7%, 3.6% | Start-up heating: `q0` was 18.9 and is 4.16 kW/m² |
+| `B6` stagnation heat flux | FAIL, +341%, grid change 64% | **PASS**, -2.7%, 3.6% | Start-up heating: `q0` was 18.9 and is 4.16 kW/m², still falling about 2% per flow-through (about -5.5% when extrapolated) |
 
 - **`B1`, `B2`, `B6` pass because the runs are long enough, not because of the code.** The present code stopped at 0.15 flow-throughs also gives 19.0 kW/m². The two warm cases that were steady in both sweeps (`R/dx` 10 and 20) changed `q0` by about 1%.
 - **`B4` fails because of the code, not the run time.** Since `fccd87d9` the flux through a cold-wall face takes the wall to lie at the cell face, half a cell from the fluid centre, wherever the true surface is. The older flux used the mirrored solid cell, which partly cancelled the staircase error. The ripple is 0.203 at 0.15 flow-throughs, 0.214 at 0.39 and 0.217 when steady. It does not fall with resolution (0.307, 0.214, 0.204, 0.217).
-- **`B5` was better by accident.** At 0.16 flow-throughs the pressure on the shoulder had not built up. The steady grid ladder falls smoothly (0.154, 0.129, 0.111, 0.100), and its two coarse values are those of the old sweep, which were steady too. What remains is pressure above modified Newtonian theory beyond 45°: by 0.16 `p0` at 60° and 0.18 at 75°, little changed by the grid (0.22, 0.21, 0.19, 0.18 at 75°). **The cause is not known.** The theory itself runs low there: the Mach 6.47 measurements in [`bench_wieting_cylinder`](../bench_wieting_cylinder/README.md) lie 0.03 to 0.08 above it at 60° to 70°. That is less than half of the difference. The thick viscous layer at $\text{Re}_r = 240$ and the first-order scheme are candidates; neither was tested.
+- **`B5` was better by accident.** At 0.16 flow-throughs the pressure on the shoulder had not built up. The steady grid ladder falls smoothly (0.154, 0.129, 0.111, 0.100), and its two coarse values are those of the old sweep, which were steady too. What remains is pressure above modified Newtonian theory: by 0.16 `p0` at 60° and 0.18 at 75°.
+- **`B5` compares with a theory that does not hold at this Reynolds number.** A separate body-fitted Navier–Stokes solution (wall-aligned grid, second order, not part of this repository) shows the same excess, as a fraction of `p0`:
+
+  | Flow | 60° | 75° |
+  |---|---:|---:|
+  | Body-fitted, no viscosity | 0.063 | 0.085 |
+  | Body-fitted, $\text{Re}_r = 2400$ | 0.096 | 0.125 |
+  | Body-fitted, $\text{Re}_r = 240$ | 0.144 | 0.173 |
+  | This benchmark, $\text{Re}_r = 240$, `R/dx = 80` | 0.160 | 0.183 |
+
+  About half of it is there without viscosity, and the rest grows as the Reynolds number falls. At the same probe distance the benchmark agrees with that solution to 0.013 `p0` at every angle checked from 15° to 75°. The body-fitted solution itself has an RMS of 0.0955, above the band of 0.08: **a correct solver fails `B5` here.** The band and the FAIL are kept, as they were fixed before the runs.
 
 ---
 
@@ -85,7 +95,7 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 | `B3_klopfer_yee_re_cell` | **PASS** | `Re_cell = 3.00` | `Re_cell <= 3.0` (Klopfer & Yee 1988) |
 | `B4_staircase_ripple` | **FAIL** | `mRip=0.0207`, `sRip=0.2166` | `mRip <= 0.05`, `sRip <= 0.15` |
 | `B5_shoulder_expansion_profile` | **FAIL** | `shP=0.1004`, `shQ=0.0552` (`bias=-0.0010`) | `shP <= 0.08`, `shQ <= 0.12` |
-| `B6_stagnation_heatflux_and_grid_conv` | **PASS** | `q0=4.163 kW/m²` (`-2.7%` vs FR, `inc=3.6%`) | `|err vs FR| <= 25%`, `|q80-q40|/q80 <= 10%` |
+| `B6_stagnation_heatflux_and_grid_conv` | **PASS** | `q0=4.163 kW/m²` (`-2.7%` vs FR, `inc=3.6%`); still falling about 2% per flow-through, about `-5.5%` when extrapolated | `|err vs FR| <= 25%`, `|q80-q40|/q80 <= 10%` |
 
 ---
 
@@ -152,7 +162,7 @@ All constants and reference curves in [`reference_table.json`](reference_table.j
 ## 5. Honest Weaknesses
 
 1. **"Steady" still drifts by about 2%:** the sweep stops a case when `p0` and `q0` change by less than 0.5% over 200 steps, three times in a row, after 8 flow-throughs. At that point `q0` still falls by 1.6% to 2.4% per flow-through in the warm cases at `R/dx` 20 to 80. By a rough extrapolation `warm_ausm_r80` ends near 4.04 kW/m² (5.5% below Fay–Riddell) and `warm_ausm_r40` near 3.89 kW/m². No gate would change.
-2. **First-order inviscid spatial discretization (`ausm_fo`):** MUSCL on staircased hypersonic IBM is known to go non-finite (recorded in `bench_carbuncle`, `bench_billig_standoff`, `bench_wieting_cylinder`), so all 12 cases run first-order inviscid + second-order central viscous fluxes.
+2. **First-order inviscid spatial discretization (`ausm_fo`):** all 12 cases use first-order inviscid and second-order central viscous fluxes. MUSCL went non-finite on other hypersonic staircase bodies in this repository (`bench_carbuncle`, `bench_billig_standoff`, `bench_wieting_cylinder`). On the warm arm at `R/dx = 20` it ran until steady and raised `p0` from 85.8 to 90.3 Pa (Rayleigh–Pitot: 92.15 Pa). The other cases were not run to the end with it.
 3. **Calorically perfect gas ($\gamma = 1.4, \text{Pr} = 0.72$, Sutherland $\mu(T)$):** Appropriate for Kitamura's low-enthalpy $T_0 = 900\text{ K}$ shock-tunnel cylinder, but does not exercise vibrational excitation or dissociation.
 4. **One machine, one run per case.** Two of the twelve cases were repeated with a later build and gave identical profiles.
 5. **The face ripple does not converge** (`B4`). It is a property of the wall-flux model on a staircase, not of the diagnostic: the faces sum to the heat that the solver takes from the fluid.
