@@ -301,19 +301,65 @@ pub fn terminal_velocity_stokes(rho_p: f64, rho_f: f64, radius: f64, g: f64, mu:
 
 // ─── Void fraction + momentum sink on the FIELD mesh (unresolved regime) ─────
 
-/// Locate the mesh cell (raw, ghost-inclusive index) containing `p`, or `None`
-/// if `p` is outside the interior.
-fn cell_of<M: StructuredMesh>(mesh: &M, p: Vec3) -> Option<usize> {
-    let [ni, nj, nk] = mesh.dims();
+/// Coordinate of the lower face of raw cell `cell` along `axis`, the same number on every rank.
+fn lower_face<M: StructuredMesh>(mesh: &M, axis: usize, cell: usize) -> f64 {
     let ng = mesh.n_ghost();
-    // Nearest interior cell by centroid scan on each axis is overkill; use the
-    // mesh's own point locate and clamp to interior.
-    let (lo, _t) = mesh.locate(p)?;
-    // `locate` returns the low corner of the bracketing cell block in raw
-    // indices; clamp into the interior range so a particle sitting on a cell
-    // face still lands in a real interior cell.
-    let clamp = |v: usize, n: usize| v.max(ng).min(ng + n - 1);
-    Some(mesh.idx_raw(clamp(lo[0], ni), clamp(lo[1], nj), clamp(lo[2], nk)))
+    let mut ijk = [ng; 3];
+    ijk[axis] = cell;
+    let centre = mesh.cell_centroid(mesh.idx_raw(ijk[0], ijk[1], ijk[2]))[axis];
+    centre - 0.5 * mesh.spacing(axis, cell - ng)
+}
+
+/// Where `x`, which is not between this rank's outer faces `lo` and `hi`, belongs on `axis`.
+///
+/// Wraps a periodic axis that this rank spans alone, keeps a point on the edge of the domain,
+/// and gives `None` for a point outside the domain or on another rank.
+fn past_own_cells<M: StructuredMesh>(
+    mesh: &M,
+    axis: usize,
+    x: f64,
+    [lo, hi]: [f64; 2],
+) -> Option<f64> {
+    if !x.is_finite() {
+        return None;
+    }
+    let (ng, n) = (mesh.n_ghost(), mesh.dims()[axis]);
+    let mut ijk = [ng; 3];
+    ijk[axis] = if x < lo { ng - 1 } else { ng + n };
+    let ghost = mesh.idx_raw(ijk[0], ijk[1], ijk[2]);
+    let plan = mesh.halo_plan();
+    if plan.local_copies.iter().any(|copy| copy.dst_cells.contains(&ghost)) {
+        let wrapped = lo + (x - lo).rem_euclid(hi - lo);
+        return Some(if wrapped < hi { wrapped } else { lo });
+    }
+    if plan.links.iter().any(|link| link.recv_cells.contains(&ghost)) {
+        return None;
+    }
+    let round_off = 1.0e-9 * (hi - lo) / n as f64;
+    (x >= lo - round_off && x <= hi + round_off).then(|| x.clamp(lo, hi))
+}
+
+/// The owned cell (raw index) that contains `p`, or `None` if this rank owns no such cell.
+///
+/// A cell includes its lower faces, and the last cell of the domain also its upper face, so
+/// each point of the domain has one owner. A point past a periodic boundary is wrapped only
+/// if this rank spans that axis; otherwise the caller must wrap it.
+fn cell_of<M: StructuredMesh>(mesh: &M, mut p: Vec3) -> Option<usize> {
+    let (ng, dims) = (mesh.n_ghost(), mesh.dims());
+    for (a, x) in p.iter_mut().enumerate() {
+        let faces = [ng, ng + dims[a]].map(|cell| lower_face(mesh, a, cell));
+        if !(faces[0]..faces[1]).contains(x) {
+            *x = past_own_cells(mesh, a, *x, faces)?;
+        }
+    }
+    // `locate` brackets `p` by cell centres, so the face between the two decides.
+    let (below, _) = mesh.locate(p)?;
+    let [i, j, k] = [0, 1, 2].map(|a| {
+        let above = below[a] + 1;
+        let cell = if p[a] >= lower_face(mesh, a, above) { above } else { below[a] };
+        cell.clamp(ng, ng + dims[a] - 1)
+    });
+    Some(mesh.idx_raw(i, j, k))
 }
 
 /// Per-cell void fraction field `ε` for a point-particle deposit: each particle's
@@ -383,7 +429,7 @@ pub fn apply_momentum_sink<M: StructuredMesh>(
 
 /// Sample the gas velocity `(u,v,w)` at the cell containing `p` (nearest-cell
 /// interpolation — the point-particle regime resolves the particle within one
-/// cell). `None` if the point is outside the interior or the cell is non-physical.
+/// cell). `None` if this rank does not own that cell or the cell is non-physical.
 pub fn sample_gas_velocity<M: StructuredMesh>(
     mesh: &M,
     state: &CfdState,
@@ -470,5 +516,134 @@ mod tests {
             (v_num / v_stokes - 1.0).abs() < 0.05,
             "v_num {v_num} vs stokes {v_stokes} (Re={re})"
         );
+    }
+
+    use field_core::{
+        FvMesh, HaloPeriodicity, HaloTopology, PartitionDirectory, UniformMesh, UniformMeshConfig,
+    };
+
+    fn graded() -> UniformMeshConfig {
+        UniformMeshConfig {
+            nx: 8,
+            ny: 6,
+            nz: 5,
+            ng: 2,
+            bounds_lo: [-0.02, 0.0, 0.0],
+            bounds_hi: [0.03, 0.01, 0.01],
+            x_edges: None,
+            y_edges: None,
+            z_edges: None,
+        }
+        .geometric_x_edges(1.4)
+        .geometric_z_edges(0.7)
+    }
+
+    /// The cell whose edges enclose `x`, by a plain scan.
+    fn enclosing(edges: &[f64], x: f64) -> usize {
+        edges.windows(2).position(|e| x >= e[0] && x < e[1]).expect("a point inside")
+    }
+
+    /// Points spread over the box of `cfg`.
+    fn points(cfg: &UniformMeshConfig) -> impl Iterator<Item = Vec3> + '_ {
+        (0..4000).map(|n| {
+            [0.618_034, 0.754_878, 0.569_840].map(|k: f64| (0.5 + k * n as f64).fract())
+        })
+        .map(|u| [0, 1, 2].map(|a| cfg.bounds_lo[a] + u[a] * (cfg.bounds_hi[a] - cfg.bounds_lo[a])))
+    }
+
+    #[test]
+    fn a_particle_is_charged_to_the_cell_that_contains_it() {
+        let cfg = UniformMeshConfig {
+            nx: 4,
+            ny: 4,
+            nz: 4,
+            ng: 2,
+            bounds_lo: [0.0; 3],
+            bounds_hi: [0.01; 3],
+            ..Default::default()
+        };
+        let mesh = UniformMesh::from_config(&cfg);
+        let at = |z: f64| cell_of(&mesh, [0.004, 0.0099, z]);
+        assert_eq!(at(0.0051), Some(mesh.idx(1, 3, 2)));
+        assert_eq!(at(0.0074), Some(mesh.idx(1, 3, 2)));
+        assert_eq!(at(0.0049), Some(mesh.idx(1, 3, 1)));
+
+        let particle = ParticleKinematics {
+            center: [0.004, 0.0099, 0.0051],
+            radius: 5e-4,
+            ..Default::default()
+        };
+        let eps = deposit_void_fraction(&mesh, &[particle], 1e-3);
+        let charged: Vec<_> = (0..eps.len()).filter(|&c| eps[c] < 1.0).collect();
+        assert_eq!(charged, [mesh.idx(1, 3, 2)]);
+    }
+
+    #[test]
+    fn graded_cells_are_found_by_their_faces() {
+        let cfg = graded();
+        let mesh = UniformMesh::from_config(&cfg);
+        let edges = [0, 1, 2].map(|a| cfg.axis_edges(a));
+        for p in points(&cfg) {
+            let [i, j, k] = [0, 1, 2].map(|a| enclosing(&edges[a], p[a]));
+            assert_eq!(cell_of(&mesh, p), Some(mesh.idx(i, j, k)), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn faces_belong_to_the_upper_cell_and_domain_edges_to_the_domain() {
+        let cfg = UniformMeshConfig { nx: 4, ny: 4, nz: 4, ng: 1, ..Default::default() };
+        let mesh = UniformMesh::from_config(&cfg);
+        let at = |x: f64| cell_of(&mesh, [x, 0.6, 0.6]);
+        assert_eq!(at(0.0), Some(mesh.idx(0, 2, 2)));
+        assert_eq!(at(0.5), Some(mesh.idx(2, 2, 2)));
+        assert_eq!(at(1.0), Some(mesh.idx(3, 2, 2)));
+        for outside in [-0.01, 1.01, -9.0, 9.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(at(outside), None, "{outside}");
+        }
+    }
+
+    #[test]
+    fn a_periodic_axis_wraps_onto_the_other_side() {
+        let cfg = graded();
+        let on_x = HaloPeriodicity::on([true, false, false]);
+        let mesh = UniformMesh::from_config_periodic(&cfg, HaloTopology::FaceOnly, on_x);
+        let length = cfg.bounds_hi[0] - cfg.bounds_lo[0];
+        for p in points(&cfg) {
+            for turns in [-2.0, -1.0, 1.0] {
+                let away = [p[0] + turns * length, p[1], p[2]];
+                assert_eq!(cell_of(&mesh, away), cell_of(&mesh, p), "{p:?} {turns}");
+            }
+        }
+        let past_the_end = cfg.bounds_hi[0] + 1e-9 * length;
+        assert_eq!(cell_of(&mesh, [past_the_end, 0.001, 0.001]), Some(mesh.idx(0, 0, 0)));
+        assert_eq!(cell_of(&mesh, [0.0, -0.001, 0.005]), None);
+    }
+
+    #[test]
+    fn every_point_has_one_owner_across_rank_seams() {
+        let cfg = graded();
+        let decomp = [2, 2, 1];
+        let whole = UniformMesh::from_config(&cfg);
+        let ranks: Vec<_> = (0..4)
+            .map(|r| UniformMesh::from_config_decomposed(&cfg, decomp, [r / 2, r % 2, 0]))
+            .collect();
+        let owners = |p: Vec3| -> Vec<(usize, Vec3)> {
+            let find = |(r, m): (usize, &UniformMesh)| Some((r, m.cell_centroid(cell_of(m, p)?)));
+            ranks.iter().enumerate().filter_map(find).collect()
+        };
+        let directory = PartitionDirectory::from_uniform_config(&cfg, decomp);
+        for p in points(&cfg) {
+            let found = owners(p);
+            assert_eq!(found.len(), 1, "{p:?}");
+            assert_eq!(directory.owner_rank(p), Some(found[0].0 as i32), "{p:?}");
+            let serial = whole.cell_centroid(cell_of(&whole, p).unwrap());
+            assert!((0..3).all(|a| (serial[a] - found[0].1[a]).abs() < 1e-15), "{p:?}");
+        }
+        let (x, y) = (cfg.axis_edges(0), cfg.axis_edges(1));
+        for x in x.iter().flat_map(|&e| [e, e.next_up(), e.next_down()]) {
+            for y in y.iter().flat_map(|&e| [e, e.next_up(), e.next_down()]) {
+                assert_eq!(owners([x, y, 0.005]).len(), 1, "face point {x} {y}");
+            }
+        }
     }
 }
