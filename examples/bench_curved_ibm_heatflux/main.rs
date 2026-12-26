@@ -399,14 +399,6 @@ fn main() {
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
-    let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-        std::process::Command::new("hostname")
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_else(|| "unknown".into())
-    });
     let arch = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
     let t_ft = (X_HI_R - X_LO_R) * R_CYL / u_inf;
     let sample_offset = 1.5 * dx;
@@ -419,8 +411,8 @@ fn main() {
     let delta_stag_over_dx = (1.0 / re_r.sqrt()) * r_cells as f64;
 
     eprintln!(
-        "[{}] arm={} scheme={} R/dx={} ({}x{}) M={:.2} Re_r={:.1} Re_cell={:.2} Tw={:.1}K host={}",
-        args.tag, spec.id, args.scheme, r_cells, nx, ny, spec.mach, re_r, re_cell_inf, spec.t_wall, host
+        "[{}] arm={} scheme={} R/dx={} ({}x{}) M={:.2} Re_r={:.1} Re_cell={:.2} Tw={:.1}K arch={}",
+        args.tag, spec.id, args.scheme, r_cells, nx, ny, spec.mach, re_r, re_cell_inf, spec.t_wall, arch
     );
 
     let t0_wall = Instant::now();
@@ -814,7 +806,6 @@ fn main() {
          \x20 \"re_cell_w\": {:.6e},\n\
          \x20 \"delta_stag_over_dx\": {:.6e},\n\
          \x20 \"cfl\": {:.4},\n\
-         \x20 \"host\": \"{}\",\n\
          \x20 \"arch\": \"{}\",\n\
          \x20 \"stop_reason\": \"{}\",\n\
          \x20 \"steps\": {},\n\
@@ -859,7 +850,6 @@ fn main() {
         re_cell_w,
         delta_stag_over_dx,
         args.cfl,
-        host,
         arch,
         stop_reason,
         steps_done,

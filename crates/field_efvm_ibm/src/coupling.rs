@@ -310,6 +310,12 @@ fn lower_face<M: StructuredMesh>(mesh: &M, axis: usize, cell: usize) -> f64 {
     centre - 0.5 * mesh.spacing(axis, cell - ng)
 }
 
+/// The raw cell on `axis` that holds `x`, given `below`, the last cell centre below `x`.
+pub(crate) fn cell_holding<M: StructuredMesh>(mesh: &M, axis: usize, below: usize, x: f64) -> usize {
+    let above = below + 1;
+    if above >= mesh.n_ghost() && x >= lower_face(mesh, axis, above) { above } else { below }
+}
+
 /// Where `x`, which is not between this rank's outer faces `lo` and `hi`, belongs on `axis`.
 ///
 /// Wraps a periodic axis that this rank spans alone, keeps a point on the edge of the domain,
@@ -355,9 +361,7 @@ fn cell_of<M: StructuredMesh>(mesh: &M, mut p: Vec3) -> Option<usize> {
     // `locate` brackets `p` by cell centres, so the face between the two decides.
     let (below, _) = mesh.locate(p)?;
     let [i, j, k] = [0, 1, 2].map(|a| {
-        let above = below[a] + 1;
-        let cell = if p[a] >= lower_face(mesh, a, above) { above } else { below[a] };
-        cell.clamp(ng, ng + dims[a] - 1)
+        cell_holding(mesh, a, below[a], p[a]).clamp(ng, ng + dims[a] - 1)
     });
     Some(mesh.idx_raw(i, j, k))
 }

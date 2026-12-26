@@ -187,13 +187,10 @@ def cmd_run(only_tags: list[str] | None = None) -> None:
     active = []
     queue = list(selected)
     rc_any = 0
-    host_cycle = ["mini-1", "mini-2", "mini-1", "mini-2"]
-    hi = 0
     while queue or active:
         while queue and len(active) < 4:
             c = queue.pop(0)
             host = "auto"
-            hi += 1
             print(f"[launch] {c['tag']} (host={host})", flush=True)
             active.append(launch_case(c, host=host))
         still = []

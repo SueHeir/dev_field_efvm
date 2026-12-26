@@ -1101,11 +1101,11 @@ fn marker_force_system<M: StructuredMesh>(
     let mut dx = f64::INFINITY;
     for m in &markers.markers {
         if let Some((lo, _)) = mesh.locate(m.position) {
-            if (lo[0] < ng && !at_lo) || (lo[0] >= ng + ni && !at_hi) {
+            let cell = coupling::cell_holding(&*mesh, 0, lo[0], m.position[0]);
+            if (cell < ng && !at_lo) || (cell >= ng + ni && !at_hi) {
                 continue;
             }
-            let i_int = lo[0].saturating_sub(ng).min(ni.saturating_sub(1));
-            dx = dx.min(mesh.spacing(0, i_int));
+            dx = dx.min(mesh.spacing(0, cell.clamp(ng, ng + ni - 1) - ng));
         }
     }
     dx = comm.all_reduce_min_f64(dx);

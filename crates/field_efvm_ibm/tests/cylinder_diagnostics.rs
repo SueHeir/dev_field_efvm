@@ -120,6 +120,36 @@ fn staircase_faces_carry_the_wall_heat() {
 }
 
 #[test]
+fn marker_force_samples_one_width_of_the_narrowest_cell_that_holds_a_marker() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let speed = 10.0;
+    let mut grid = grid(16, 8, true);
+    grid.y_edges = None;
+    let edges = grid.axis_edges(0);
+    let app = run(grid, GhostCellIbmPluginFor::<UniformMesh>::new(), move |_| {
+        gas_at(T_WALL, speed)
+    });
+    let force = app.get_resource_ref::<MarkerForce>().unwrap().viscous;
+    let markers = &app.get_resource_ref::<IbmMarkers>().unwrap().markers;
+    let centres: Vec<f64> = edges.windows(2).map(|e| 0.5 * (e[0] + e[1])).collect();
+    let around = |at: &[f64], x: f64| {
+        let pair = at.windows(2).find(|p| (p[0]..p[1]).contains(&x)).unwrap();
+        pair[1] - pair[0]
+    };
+    let widths = markers.iter().map(|m| around(&edges, m.position[0]));
+    let narrowest = widths.fold(f64::INFINITY, f64::min);
+    // Never past the next cell centre along x; along y the cells are too wide to matter.
+    let exact: f64 = markers
+        .iter()
+        .map(|m| {
+            let distance = narrowest.min(around(&centres, m.position[0]) / m.normal[0].abs());
+            MU * speed * (1.0 - m.normal[0] * m.normal[0]) / distance * m.area
+        })
+        .sum();
+    assert!((force[0] / exact - 1.0).abs() < 1.0e-9, "{} against {exact}", force[0]);
+}
+
+#[test]
 fn viscous_marker_force_divides_by_the_distance_sampled() {
     let _mpi = cfd_test_harness::serialize_mpi();
     let speed = 10.0;

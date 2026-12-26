@@ -266,12 +266,13 @@ fn local_normal_spacing(mesh: &UniformMesh, surface_pt: Vec3, normal: Vec3) -> f
     let ng = mesh.n_ghost();
     let dims = mesh.dims();
     let [dx_loc, dy_loc] = if let Some((lo, _)) = mesh.locate(surface_pt) {
-        let below = mesh.cell_centroid(mesh.idx_raw(lo[0], lo[1], lo[2]));
+        // `lo` is the last cell centre below the point, which may lie in the next cell.
+        let next = mesh.cell_centroid(mesh.idx_raw(lo[0] + 1, lo[1] + 1, lo[2]));
         [0, 1].map(|a| {
-            let i = lo[a].saturating_sub(ng).min(dims[a].saturating_sub(1));
-            // `lo` is the last cell centre below the point, which may lie in the next cell.
-            let past = surface_pt[a] >= below[a] + 0.5 * mesh.spacing(a, i);
-            mesh.spacing(a, (i + usize::from(past)).min(dims[a] - 1))
+            let above = lo[a] + 1;
+            let past = above >= ng && surface_pt[a] >= next[a] - 0.5 * mesh.spacing(a, above - ng);
+            let cell = if past { above } else { lo[a] };
+            mesh.spacing(a, cell.clamp(ng, ng + dims[a] - 1) - ng)
         })
     } else {
         [mesh.spacing(0, 0), mesh.spacing(1, 0)]
@@ -520,22 +521,14 @@ fn main() {
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
-    let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-        std::process::Command::new("hostname")
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_else(|| "unknown".into())
-    });
     let arch = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
     let t_ft = (X_HI_R - X_LO_R) * CYL_RADIUS / u_inf;
     let sample_offset = 1.5 * dx;
     let re_cell = rho_inf * u_inf * dx_stag / mu_w;
 
     println!(
-        "# bench_wieting_cylinder tag={} mesh={} scheme={} R/dx_stag={} ({}x{}) host={} arch={}",
-        args.tag, mesh_type, args.scheme, r_cells_eff, nx, ny, host, arch
+        "# bench_wieting_cylinder tag={} mesh={} scheme={} R/dx_stag={} ({}x{}) arch={}",
+        args.tag, mesh_type, args.scheme, r_cells_eff, nx, ny, arch
     );
     println!(
         "# M_inf={:.3} P_inf={:.2} Pa T_inf={:.2} K T_w={:.2} K Re_cell={:.2} dx_stag/delta_stag={:.3} AR_stag={:.1}",
@@ -770,7 +763,6 @@ fn main() {
          \x20 \"dy_max_m\": {},\n\
          \x20 \"aspect_ratio_stag\": {},\n\
          \x20 \"cfl\": {},\n\
-         \x20 \"host\": {:?},\n\
          \x20 \"arch\": {:?},\n\
          \x20 \"stop_reason\": {:?},\n\
          \x20 \"steps\": {},\n\
@@ -812,7 +804,6 @@ fn main() {
         json_num(dy_max),
         json_num(dy_min / dx_stag),
         json_num(args.cfl),
-        host,
         arch,
         stop_reason,
         full_steps,
@@ -873,6 +864,9 @@ mod tests {
                 assert_eq!(local_normal_spacing(&mesh, point, normal), 2.0, "at {point:?}");
             }
         }
+        // The lower half of the first cell and the upper half of the last.
+        assert_eq!(local_normal_spacing(&mesh, [0.3, 0.5, 0.0], [1.0, 0.0, 0.0]), 1.0);
+        assert_eq!(local_normal_spacing(&mesh, [6.8, 0.5, 0.0], [1.0, 0.0, 0.0]), 4.0);
         assert_eq!(local_normal_spacing(&mesh, [0.7, 6.5, 0.0], [0.6, 0.8, 0.0]), 0.6f64.hypot(3.2));
     }
 }

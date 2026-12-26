@@ -586,7 +586,7 @@ def main() -> None:
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--only", type=str, default=None, help="Comma-separated case tags")
-    ap.add_argument("--host", type=str, default="auto", help="mac-run host (auto|mini-1|mini-2)")
+    ap.add_argument("--host", type=str, default="auto", help="mac-run host, or auto")
     ap.add_argument("--workers", type=int, default=4, help="Max concurrent mac-run jobs")
     ap.add_argument("--plot", action="store_true")
     args = ap.parse_args()
