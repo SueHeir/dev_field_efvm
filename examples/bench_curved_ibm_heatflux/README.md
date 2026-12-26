@@ -1,9 +1,8 @@
 # `bench_curved_ibm_heatflux` — Curved-Body Isothermal Ghost-Cell IBM Wall Heat-Flux Validation (Mach 6–8 Cylinder)
 
-**Status:** VALIDATION — **FAIL recorded, by design (3 PASS, 8 FAIL of 11 pre-declared gates; no pass bands relaxed)**
-**Age of the values:** measured on 2026-12-07, before the wall heat flux changed (`fccd87d9`). Only gate `B4` has been measured with the present code, and it fails.
+**Status:** VALIDATION — **FAIL recorded, by design (6 PASS, 5 FAIL of 11 pre-declared gates; no pass bands changed)**
 **Evidence tier:** Published simulation + analytical (Kitamura et al. 2010 AIAA J 48(4):763–776 Sec. IV; Klopfer & Yee 1988 AIAA 88-0233 $\text{Re}_{\text{cell}} \le 3$; Fay & Riddell 1958 JAS 25(2):73–85 Eq. 63; Kemp, Rose & Detra 1959 JAS 26(7):421–430 / Lees 1956; Billig 1967 JSR 4(6):822–823)
-**Host:** `Elizabeths-Mac-Mini` (`mini-1`, `aarch64-macos`; `mini-2` was out of disk space during build)
+**Platform:** `x86_64` Linux, release build, one core per case · **Date:** 2026-12-26 · **All 12 cases ran until steady.**
 
 ---
 
@@ -11,19 +10,41 @@
 
 Across a 12-case sweep (two 4-level Cartesian grid ladders $R/\Delta x \in \{10, 20, 40, 80\}$ plus L3 flux-scheme cross-checks with `AUSM+-up`, `Rusanov`, and `HLLC`, all using stock `cfd_ibm::IsothermalGhostCellIbmPlugin`):
 
-- **Arm A (Kitamura et al. 2010 Exact Cold-Wall Cylinder: $M_\infty = 8.1, r = 20\text{ mm}, P_\infty = 370.7\text{ Pa}, T_\infty = 63.73\text{ K}, T_w = 300\text{ K}, \text{Re}_r = 1.255\times 10^5$):** **2 PASS, 3 FAIL of 5 pre-declared gates.**
-  All 6 Arm A cases converge cleanly to `steady` on `mini-1`. On `kit_ausm_r80`, steadiness/symmetry (`A1`: `sym_p_max = 0.00585 <= 0.02`, `sym_q_max = 0.0458 <= 0.05`) and stagnation pressure (`A2`: `p0 = 30.15 kPa`, `-4.23%` vs Rayleigh–Pitot `31.49 kPa`) **PASS**. However, stagnation heat flux (`A3`) **FAILs** (`q0 = 63.62 kW/m²`, `-64.8%` vs 2-D Fay–Riddell `180.70 kW/m²` / Kitamura `175.0 kW/m²`, doubling $1.93\text{–}2.02\times$ per grid doubling because $\Delta x / \delta_{\text{stag}} = 4.4$ at `R/dx = 80`), Klopfer–Yee cell Reynolds (`A4`) **FAILs** (`Re_cell = 1568.4 >> 3.0`), and shoulder-expansion heating (`A5`) **FAILs** (`shoulder_q_rms = 0.2245 > 0.12`, though `marker_ripple_rms = 0.0202 <= 0.05` passes its sub-check). `58.3%` of ghost cells (`8071/13836`) clamp at $T_g = 0.1 T_w = 30\text{ K}$ with `max_ghost_rho_ratio = 30.81`.
-- **Arm B (Warm-Wall Klopfer–Yee-Resolved Mach 6.0 Cylinder: $M_\infty = 6.0, r = 20\text{ mm}, T_\infty = 100\text{ K}, T_0 = 820\text{ K}, T_w = 550\text{ K}, \text{Re}_r = 240$):** **1 PASS, 5 FAIL of 6 pre-declared gates.**
-  Zero ghost clamping across all 4 grids (`clamped_ghosts = 0`, `max_ghost_rho_ratio = 2.79–4.37`) and machine-zero symmetry (`sym_p_max = 5.3e-15`, `sym_q_max = 1.2e-14`). `warm_ausm_r80` **PASSes** Klopfer–Yee (`B3`: `Re_cell = 3.00 <= 3.0`). Staircase ripple (`B4`) **FAILs** with the present code (`staircase_face_ripple_rms = 0.214 > 0.15`, though `marker_ripple_rms = 0.0216 <= 0.05` passes its sub-check); the older code gave `0.1423`. Also, `warm_ausm_r40` (`1.4 FT` in `602 s`) and `warm_ausm_r80` (`0.2 FT` in `1814 s`, `92,000 steps/FT`) hit the **explicit diffusive CFL stiffness wall** ($\Delta t \propto \Delta x^2 / \nu_{\text{hot}}$), failing `B1` (`stop = wall_cap`), `B2` (`grid_inc = 3.64% > 3%`), `B5` (`shoulder_p_rms = 0.0815 > 0.08`, though `shoulder_q_rms = 0.0886 <= 0.12` passes), and `B6` (`q0 = 18.85 kW/m²` still in impulsive startup transient vs `q_FR = 4.28 kW/m²`). On the converged coarse rungs (`R/dx = 10, 20`), `q0` approaches Fay–Riddell cleanly (`2851 -> 3699 W/m²` vs `4277 W/m²`) with `shoulder_q_rms = 0.0774–0.0952 <= 0.12`.
+- **Arm A (Kitamura et al. 2010 cold-wall cylinder: $M_\infty = 8.1, r = 20\text{ mm}, P_\infty = 370.7\text{ Pa}, T_\infty = 63.73\text{ K}, T_w = 300\text{ K}, \text{Re}_r = 1.255\times 10^5$): 2 PASS, 3 FAIL of 5.**
+  **The heat flux of this arm is not a prediction.** The finest grid has `Re_cell = 1568` where about 3 is needed, and $\Delta x$ is 4.4 times the stagnation boundary layer. `q0` doubles with every grid doubling (`8.2, 16.4, 32.5, 64.1 kW/m²`): it measures the cell size. That `64.1 kW/m²` is 65% below Fay–Riddell (`180.70 kW/m²`) means only that the grid is too coarse, and the same holds for the integrated heat. Steadiness and symmetry (`A1`) and stagnation pressure (`A2`, 3.8% below Rayleigh–Pitot) pass.
+- **Arm B (warm-wall cylinder resolved to Klopfer–Yee: $M_\infty = 6.0, r = 20\text{ mm}, T_\infty = 100\text{ K}, T_0 = 820\text{ K}, T_w = 550\text{ K}, \text{Re}_r = 240$): 4 PASS, 2 FAIL of 6.**
+  At `R/dx = 80` (`Re_cell = 3.0`), `p0` is 0.9% below Rayleigh–Pitot and `q0 = 4.16 kW/m²` is 2.7% below 2-D Fay–Riddell (`4.28 kW/m²`), 3.6% above the next coarser grid. The heat flux through single staircase faces scatters too much (`B4`), and the pressure on the shoulder is above modified Newtonian theory (`B5`).
+
+### What changed from the sweep of 2026-12-07
+
+That sweep used older code, and four of its cases stopped on a run-time cap after 0.16 to 1.46 flow-throughs instead of the 8 asked for. The bands are the same.
+
+| Gate | Old | New | Reason |
+|---|---|---|---|
+| `A1` steadiness, symmetry | PASS, `sym_q` 0.0458 | PASS, 0.0361 | Steady in both |
+| `A2` stagnation pressure | PASS, 4.2% | PASS, 3.8% | Steady in both; small effect of the new wall treatment |
+| `A3` stagnation heat flux | FAIL, 64.8% | FAIL, 64.5% | Grid too coarse in both |
+| `A4` cell Reynolds number | FAIL, 1568 | FAIL, 1568 | Follows from the grid |
+| `A5` shoulder heat flux | FAIL, 0.2245 | FAIL, 0.2222 | Grid too coarse in both |
+| `B1` steadiness, symmetry | FAIL, 0.16 flow-throughs | **PASS**, steady at 8.06 | The run was given enough time |
+| `B2` stagnation pressure | FAIL, 6.1%, grid change 3.6% | **PASS**, 0.9%, 2.2% | The old `R/dx` 40 and 80 flows were still starting up |
+| `B3` cell Reynolds number | PASS, 3.0 | PASS, 3.0 | Follows from the grid |
+| `B4` face ripple | PASS, 0.1423 | **FAIL**, 0.2166 | The wall flux changed, see below |
+| `B5` shoulder pressure | FAIL, 0.0815 | FAIL, 0.1004 | The old value was that of a flow still starting up, see below |
+| `B6` stagnation heat flux | FAIL, +341%, grid change 64% | **PASS**, -2.7%, 3.6% | Start-up heating: `q0` was 18.9 and is 4.16 kW/m² |
+
+- **`B1`, `B2`, `B6` pass because the runs are long enough, not because of the code.** The present code stopped at 0.15 flow-throughs also gives 19.0 kW/m². The two warm cases that were steady in both sweeps (`R/dx` 10 and 20) changed `q0` by about 1%.
+- **`B4` fails because of the code, not the run time.** Since `fccd87d9` the flux through a cold-wall face takes the wall to lie at the cell face, half a cell from the fluid centre, wherever the true surface is. The older flux used the mirrored solid cell, which partly cancelled the staircase error. The ripple is 0.203 at 0.15 flow-throughs, 0.214 at 0.39 and 0.217 when steady. It does not fall with resolution (0.307, 0.214, 0.204, 0.217).
+- **`B5` was better by accident.** At 0.16 flow-throughs the pressure on the shoulder had not built up. The steady grid ladder falls smoothly (0.154, 0.129, 0.111, 0.100), and its two coarse values are those of the old sweep, which were steady too. What remains is pressure above modified Newtonian theory beyond 45°: by 0.16 `p0` at 60° and 0.18 at 75°, little changed by the grid (0.22, 0.21, 0.19, 0.18 at 75°). **The cause is not known.** The theory itself runs low there: the Mach 6.47 measurements in [`bench_wieting_cylinder`](../bench_wieting_cylinder/README.md) lie 0.03 to 0.08 above it at 60° to 70°. That is less than half of the difference. The thick viscous layer at $\text{Re}_r = 240$ and the first-order scheme are candidates; neither was tested.
 
 ---
 
 ## Quantified Staircase Ripple & Shoulder-Expansion Findings (Before Fay–Riddell)
 
-1. **Cartesian staircase geometry & face-flux sawtooth:** Over the forebody $|\theta| \le 75^\circ$, the solid–fluid staircase perimeter is **`1.299–1.318×`** the analytic cylinder arc length (converging toward the exact $4/\pi = 1.2732$ Manhattan-perimeter limit). Raw conservative conductive face flux (`cfd_ibm::compute_wall_heat_flux`) splits into distinct $x$-face and $y$-face branches with **`13.7%–23.6%`** RMS sawtooth ripple on Arm B (`29.8%–44.4%` on Arm A). Normal-offset trilinear marker sampling (`1.5 dx`) suppresses high-frequency angular ripple to **`1.57%–2.02%`** RMS at `R/dx = 80`.
-2. **Shoulder-expansion heating profile ($q(\theta)/q_0$ vs Lees 1956 / Kemp–Rose–Detra 1959):** When ghost clamping is absent (Arm B), `shoulder_q_rms = 0.0774–0.0952` across all 4 levels (inside the `<= 0.12` band, mean bias `-0.043` over $|\theta| \in [30^\circ, 75^\circ]$). Under cold-wall ghost clamping + unresolved BL (Arm A), `shoulder_q_rms` degrades to `0.2245`.
-3. **Flux-scheme sensitivity (Kitamura 2010 Group 4 vs Group 1/2 reproduced on Arm A L3):** At `R/dx = 40`, `AUSM+-up` (`33.02 kW/m²`, symmetric) outperforms both `HLLC` (`11.88 kW/m²`, severe carbuncle with `p0` collapsing to `22.06 kPa` and `shoulder_p_rms = 0.3985`) and `Rusanov` (`1.93 kW/m²`, $17\times$ underprediction from diffusive cold-ghost leakage).
-4. **Explicit diffusive-CFL stiffness barrier at Klopfer–Yee $\text{Re}_{\text{cell}} \le 3$:** Reaching $\text{Re}_{\text{cell}} \le 3$ on `UniformMesh` is spatially infeasible at Kitamura's $\text{Re}_r = 1.25\times 10^5$ ($R/\Delta x \gtrsim 42{,}000$) and temporally infeasible with explicit global-`dt` SSP-RK3 even at $\text{Re}_r = 240$ (`92,000 steps/FT` $\implies$ ~20 hours for `8 FT` at `R/dx = 80`). Reaching Fay–Riddell stagnation heating therefore requires (i) decoupling inviscid reflection from isothermal viscous face flux in `cfd_ibm`, (ii) implicit time stepping (e.g. LU-SGS as in Kitamura 2010 at `CFL = 200–400`) or local time stepping + grid sequencing, and (iii) near-wall stretched/body-fitted or anisotropic-AMR grids.
+1. **Staircase geometry and face-flux sawtooth:** Over the forebody $|\theta| \le 75^\circ$, the solid–fluid staircase perimeter is `1.299–1.318×` the analytic cylinder arc length (the limit is $4/\pi = 1.2732$). The conductive flux through the faces splits into distinct branches, with an RMS ripple of `20%` to `44%` of `q0` on Arm B and `115%` to `213%` on the unresolved Arm A. Sampling at markers `1.5 dx` off the wall is much smoother (`0.74%` and `2.07%` at `R/dx = 80`), but on Arm B its ripple doubles with every refinement (`0.26%, 0.50%, 0.93%, 2.07%`). Use the markers for local heat flux.
+2. **Shoulder heating ($q(\theta)/q_0$ against Lees 1956 / Kemp–Rose–Detra 1959):** On Arm B, `shoulder_q_rms = 0.0466–0.0773` in all six cases, inside the `<= 0.12` band, with no mean bias at `R/dx = 80` (`-0.001`). On the unresolved Arm A it is `0.2222` at best.
+3. **Flux schemes on Arm A at `R/dx = 40`:** `AUSM+-up`, `Rusanov` and `HLLC` give `q0 = 32.5, 34.0, 28.8 kW/m²`. `HLLC` has a carbuncle: `p0` falls to `22.7 kPa` and the flow is not symmetric (`sym_p = 0.33`). The very low `Rusanov` value of the old sweep (`1.9 kW/m²`) came from the old cold ghost states and is gone.
+4. **Cost of the explicit time step:** `Re_cell = 3` at $\text{Re}_r = 240$ takes about 11,867 steps per flow-through, 95,600 steps and 6.5 hours on one core. At Kitamura's $\text{Re}_r = 1.25\times 10^5$ a uniform grid would need $R/\Delta x \gtrsim 42{,}000$, which is out of reach. Arm A needs implicit or local time stepping and near-wall stretched, body-fitted or anisotropic grids.
 
 ---
 
@@ -32,10 +53,12 @@ Across a 12-case sweep (two 4-level Cartesian grid ladders $R/\Delta x \in \{10,
 ```bash
 python3 examples/bench_curved_ibm_heatflux/reference_table.py          # regenerate primary-source analytical tables
 python3 examples/bench_curved_ibm_heatflux/sweep.py --plan             # print 12-case matrix & pre-declared bands
-python3 examples/bench_curved_ibm_heatflux/sweep.py --build            # release build on mini-1 / mini-2
-python3 examples/bench_curved_ibm_heatflux/sweep.py --run --host mini-1 --workers 2
+python3 examples/bench_curved_ibm_heatflux/sweep.py --build            # release build on the runners
+python3 examples/bench_curved_ibm_heatflux/sweep.py --run --host auto --workers 2
 uv run --with matplotlib --with numpy python3 examples/bench_curved_ibm_heatflux/sweep.py --plot
 ```
+
+The run-time caps (`max_secs`) in `sweep.py` were raised on 2026-12-26 so that every case can reach a steady state: from 120–1800 s to 600–72,000 s, at least three times the run times below. They limit the run time and are not gates; nothing else in `sweep.py` changed. The recorded runs used caps of 18,000 s, and 40,000 s for `warm_ausm_r80`.
 
 ---
 
@@ -47,41 +70,60 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 
 | Gate | Verdict | Measured | Pre-declared Pass Band |
 |---|---|---|---|
-| `A1_steadiness_and_symmetry` | **PASS** | `stop=steady`, `sym_p=0.00585`, `sym_q=0.0458` | `steady`, `sym_p <= 0.02`, `sym_q <= 0.05` |
-| `A2_stagnation_pressure` | **PASS** | `p0=30.15 kPa` (`-4.23%` vs RP `31.49 kPa`) | `|err vs RP| <= 5%` |
-| `A3_stagnation_heatflux_fr` | **FAIL** | `q0=63.62 kW/m²` (`-64.8%` vs FR, `inc=48.1%`) | `|err vs FR| <= 15%`, `|q80-q40|/q80 <= 10%` |
+| `A1_steadiness_and_symmetry` | **PASS** | `stop=steady`, `sym_p=0.00627`, `sym_q=0.0361` | `steady`, `sym_p <= 0.02`, `sym_q <= 0.05` |
+| `A2_stagnation_pressure` | **PASS** | `p0=30.29 kPa` (`-3.80%` vs RP `31.49 kPa`) | `|err vs RP| <= 5%` |
+| `A3_stagnation_heatflux_fr` | **FAIL** | `q0=64.11 kW/m²` (`-64.5%` vs FR, `inc=49.3%`) | `|err vs FR| <= 15%`, `|q80-q40|/q80 <= 10%` |
 | `A4_klopfer_yee_re_cell` | **FAIL** | `Re_cell = 1568.4` | `Re_cell <= 3.0` (Klopfer & Yee 1988) |
-| `A5_shoulder_expansion_and_ripple` | **FAIL** | `shQ=0.2245`, `mRip=0.0202` | `shQ <= 0.12`, `mRip <= 0.05` |
+| `A5_shoulder_expansion_and_ripple` | **FAIL** | `shQ=0.2222`, `mRip=0.0074` | `shQ <= 0.12`, `mRip <= 0.05` |
 
 ### Arm B — Warm-Wall Klopfer–Yee-Resolved Mach 6.0 Cylinder (`warm_ausm_r80`)
 
 | Gate | Verdict | Measured | Pre-declared Pass Band |
 |---|---|---|---|
-| `B1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap (0.2 FT)`, `sym_p=5.3e-15`, `clamped=0` | `steady`, `sym_p <= 0.02`, `sym_q <= 0.05`, `clamped=0` |
-| `B2_stagnation_pressure` | **FAIL** | `p0=97.75 Pa` (`+6.08%` vs RP `92.15 Pa`, `inc=3.64%`) | `|err vs RP| <= 8%`, `|p80-p40|/p80 <= 3%` |
+| `B1_steadiness_and_symmetry` | **PASS** | `stop=steady (8.06 FT)`, `sym_p=2.3e-15`, `clamped=0` | `steady`, `sym_p <= 0.02`, `sym_q <= 0.05`, `clamped=0` |
+| `B2_stagnation_pressure` | **PASS** | `p0=91.35 Pa` (`-0.86%` vs RP `92.15 Pa`, `inc=2.23%`) | `|err vs RP| <= 8%`, `|p80-p40|/p80 <= 3%` |
 | `B3_klopfer_yee_re_cell` | **PASS** | `Re_cell = 3.00` | `Re_cell <= 3.0` (Klopfer & Yee 1988) |
-| `B4_staircase_ripple` | **FAIL** | `mRip=0.0216`, `sRip=0.214` with the present code (older code: `0.0157`, `0.1423`, PASS) | `mRip <= 0.05`, `sRip <= 0.15` |
-| `B5_shoulder_expansion_profile` | **FAIL** | `shP=0.0815`, `shQ=0.0886` (`bias=-0.0434`) | `shP <= 0.08`, `shQ <= 0.12` |
-| `B6_stagnation_heatflux_and_grid_conv` | **FAIL** | `q0=18.85 kW/m²` (`+340.8%` vs FR, `inc=64.1%`) | `|err vs FR| <= 25%`, `|q80-q40|/q80 <= 10%` |
+| `B4_staircase_ripple` | **FAIL** | `mRip=0.0207`, `sRip=0.2166` | `mRip <= 0.05`, `sRip <= 0.15` |
+| `B5_shoulder_expansion_profile` | **FAIL** | `shP=0.1004`, `shQ=0.0552` (`bias=-0.0010`) | `shP <= 0.08`, `shQ <= 0.12` |
+| `B6_stagnation_heatflux_and_grid_conv` | **PASS** | `q0=4.163 kW/m²` (`-2.7%` vs FR, `inc=3.6%`) | `|err vs FR| <= 25%`, `|q80-q40|/q80 <= 10%` |
 
 ---
 
-## 2. Full 12-Case Run Table (`Elizabeths-Mac-Mini`, `aarch64-macos`)
+## 2. Full 12-Case Run Table (`x86_64` Linux)
 
 | Tag | Arm | Scheme | $R/\Delta x$ | Stop | Steps | FT | Wall [s] | $p_0$ [Pa] | $q_0$ [W/m²] | $\text{Re}_{\text{cell}}$ | Clamped Ghosts | Max $\rho_g/\rho_i$ | `mRip` | `sRip` | `shP` | `shQ` | Area Ratio |
 |---|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `kit_ausm_r10` | kitamura | `ausm_fo` | 10 | `steady` | 2,000 | 17.1 | 1.8 | 28,095.8 | 8,194.3 | 12547.2 | 118/218 | 29.98 | 0.0074 | 0.4441 | 0.1502 | 0.0993 | 1.299 |
-| `kit_ausm_r20` | kitamura | `ausm_fo` | 20 | `steady` | 3,400 | 13.0 | 12.0 | 30,641.8 | 16,361.8 | 6273.6 | 508/868 | 29.97 | 0.0125 | 0.3963 | 0.1052 | 0.0899 | 1.299 |
-| `kit_ausm_r40` | kitamura | `ausm_fo` | 40 | `steady` | 5,800 | 10.5 | 97.4 | 29,547.5 | 33,019.7 | 3136.8 | 2023/3458 | 30.12 | 0.0278 | 0.3831 | 0.1062 | 0.2239 | 1.318 |
-| `kit_ausm_r80` | kitamura | `ausm_fo` | 80 | `steady` | 11,000 | 9.4 | 1219.4 | 30,153.9 | 63,619.4 | 1568.4 | 8071/13836 | 30.81 | 0.0202 | 0.2980 | 0.0880 | 0.2245 | 1.299 |
-| `kit_rusanov_r40` | kitamura | `rusanov_fo` | 40 | `steady` | 4,800 | 9.1 | 73.1 | 30,892.8 | 1,931.7 | 3136.8 | 1228/3458 | 29.73 | 0.0064 | 0.2156 | 0.1007 | 0.1725 | 1.318 |
-| `kit_hllc_r40` | kitamura | `hllc_fo` | 40 | `steady` | 27,400 | 51.7 | 463.3 | 22,060.1 | 11,884.6 | 3136.8 | 1644/3458 | 30.91 | 0.0850 | 0.4645 | 0.3985 | 0.2780 | 1.318 |
-| `warm_ausm_r10` | warm | `ausm_fo` | 10 | `steady` | 8,800 | 13.0 | 8.1 | 82.1 | 2,851.3 | 24.0 | 0/218 | 2.79 | 0.0026 | 0.2362 | 0.1539 | 0.0774 | 1.299 |
-| `warm_ausm_r20` | warm | `ausm_fo` | 20 | `steady` | 58,000 | 8.1 | 217.8 | 85.8 | 3,699.0 | 12.0 | 0/868 | 2.89 | 0.0041 | 0.1648 | 0.1291 | 0.0952 | 1.299 |
-| `warm_ausm_r40` | warm | `ausm_fo` | 40 | `wall_cap` | 39,000 | 1.4 | 602.2 | 94.2 | 6,762.4 | 6.0 | 0/3458 | 4.37 | 0.0065 | 0.1373 | 0.0797 | 0.0797 | 1.318 |
-| `warm_ausm_r80` | warm | `ausm_fo` | 80 | `wall_cap` | 18,400 | 0.2 | 1814.4 | 97.8 | 18,852.9 | 3.0 | 0/13836 | 3.30 | 0.0157 | 0.1423 | 0.0815 | 0.0886 | 1.299 |
-| `warm_rusanov_r40` | warm | `rusanov_fo` | 40 | `wall_cap` | 41,400 | 1.5 | 601.5 | 95.6 | 3,103.7 | 6.0 | 0/3458 | 3.80 | 0.0061 | 0.1676 | 0.0805 | 0.0783 | 1.318 |
-| `warm_hllc_r40` | warm | `hllc_fo` | 40 | `wall_cap` | 39,800 | 1.4 | 601.3 | 95.5 | 6,727.5 | 6.0 | 0/3458 | 4.08 | 0.0066 | 0.1431 | 0.0803 | 0.0927 | 1.318 |
+| `kit_ausm_r10` | kitamura | `ausm_fo` | 10 | `steady` | 2,000 | 17.2 | 3.8 | 28,164.8 | 8,182.8 | 12547.2 | 0/34 | 1.00 | 0.0014 | 1.9914 | 0.1435 | 0.3221 | 1.299 |
+| `kit_ausm_r20` | kitamura | `ausm_fo` | 20 | `steady` | 3,200 | 13.7 | 29.2 | 29,515.4 | 16,424.9 | 6273.6 | 0/68 | 1.00 | 0.0012 | 1.8643 | 0.1111 | 0.3286 | 1.299 |
+| `kit_ausm_r40` | kitamura | `ausm_fo` | 40 | `steady` | 5,600 | 11.9 | 424.2 | 29,713.2 | 32,507.1 | 3136.8 | 0/136 | 1.00 | 0.0031 | 1.5957 | 0.0998 | 0.3094 | 1.318 |
+| `kit_ausm_r80` | kitamura | `ausm_fo` | 80 | `steady` | 8,200 | 8.6 | 2,302.0 | 30,289.5 | 64,107.5 | 1568.4 | 0/274 | 1.00 | 0.0074 | 1.1548 | 0.0813 | 0.2222 | 1.299 |
+| `kit_rusanov_r40` | kitamura | `rusanov_fo` | 40 | `steady` | 4,400 | 9.3 | 335.3 | 30,946.8 | 34,013.5 | 3136.8 | 0/136 | 1.00 | 0.0011 | 1.9214 | 0.0952 | 0.3404 | 1.318 |
+| `kit_hllc_r40` | kitamura | `hllc_fo` | 40 | `steady` | 19,800 | 42.8 | 1,430.9 | 22,706.4 | 28,789.0 | 3136.8 | 0/136 | 1.00 | 0.0105 | 2.1252 | 0.3618 | 0.3621 | 1.318 |
+| `warm_ausm_r10` | warm | `ausm_fo` | 10 | `steady` | 3,200 | 16.5 | 6.3 | 82.0 | 2,814.5 | 24.0 | 0/34 | 1.00 | 0.0026 | 0.3074 | 0.1536 | 0.0646 | 1.299 |
+| `warm_ausm_r20` | warm | `ausm_fo` | 20 | `steady` | 7,200 | 8.7 | 73.3 | 85.8 | 3,659.1 | 12.0 | 0/68 | 1.00 | 0.0050 | 0.2141 | 0.1289 | 0.0773 | 1.299 |
+| `warm_ausm_r40` | warm | `ausm_fo` | 40 | `steady` | 24,400 | 8.2 | 1,587.7 | 89.3 | 4,012.1 | 6.0 | 0/136 | 1.00 | 0.0093 | 0.2037 | 0.1106 | 0.0512 | 1.318 |
+| `warm_ausm_r80` | warm | `ausm_fo` | 80 | `steady` | 95,600 | 8.1 | 23,575.1 | 91.4 | 4,162.5 | 3.0 | 0/274 | 1.00 | 0.0207 | 0.2166 | 0.1004 | 0.0552 | 1.299 |
+| `warm_rusanov_r40` | warm | `rusanov_fo` | 40 | `steady` | 21,400 | 8.2 | 1,262.3 | 90.5 | 3,793.7 | 6.0 | 0/136 | 1.00 | 0.0062 | 0.4352 | 0.1108 | 0.0466 | 1.318 |
+| `warm_hllc_r40` | warm | `hllc_fo` | 40 | `steady` | 23,200 | 8.2 | 1,566.3 | 91.1 | 4,243.0 | 6.0 | 0/136 | 1.00 | 0.0094 | 0.1999 | 0.1098 | 0.0557 | 1.318 |
+
+**Total wall heat** over the whole cylinder, for a slice one cell thick. "Faces" is the sum over the staircase faces, whose area is about 1.3 times the true one; "markers" the integral over the true surface.
+
+| Case | Faces [W] | Markers [W] | Faces / markers |
+|---|---:|---:|---:|
+| `kit_ausm_r10` | 3.877 | 0.9667 | 4.01 |
+| `kit_ausm_r20` | 3.896 | 0.9783 | 3.98 |
+| `kit_ausm_r40` | 3.384 | 0.9447 | 3.58 |
+| `kit_ausm_r80` | 2.497 | 0.8168 | 3.06 |
+| `kit_rusanov_r40` | 4.314 | 1.118 | 3.86 |
+| `kit_hllc_r40` | 3.807 | 0.8989 | 4.24 |
+| `warm_ausm_r10` | 0.3848 | 0.2086 | 1.85 |
+| `warm_ausm_r20` | 0.1946 | 0.1302 | 1.49 |
+| `warm_ausm_r40` | 0.09402 | 0.07516 | 1.25 |
+| `warm_ausm_r80` | 0.04552 | 0.03953 | 1.15 |
+| `warm_rusanov_r40` | 0.1494 | 0.07655 | 1.95 |
+| `warm_hllc_r40` | 0.1027 | 0.07574 | 1.36 |
+
+On Arm B with `AUSM+-up` the two approach each other with resolution (1.85, 1.49, 1.25, 1.15). On Arm A neither is a prediction of the heat load.
 
 ---
 
@@ -109,10 +151,8 @@ All constants and reference curves in [`reference_table.json`](reference_table.j
 
 ## 5. Honest Weaknesses
 
-1. **Arm B fine levels (`R/dx = 40, 80`) had not reached steady state:** `warm_ausm_r40`, `warm_hllc_r40`, `warm_rusanov_r40` and `warm_ausm_r80` stopped on the run-time cap (`stop_reason = wall_cap`) after 1.38, 1.40, 1.46 and 0.16 flow-throughs, against the 8 that `sweep.py` asks for. Their values are those of a developing flow. Explicit global-`dt` SSP-RK3 cannot reach steady state (`8 FT`) at $\text{Re}_{\text{cell}} = 3.0$ within a 30-minute cap (`92,000 steps/FT`). Their `B1/B2/B5/B6` failures are recorded truthfully rather than relaxing caps or bands.
+1. **"Steady" still drifts by about 2%:** the sweep stops a case when `p0` and `q0` change by less than 0.5% over 200 steps, three times in a row, after 8 flow-throughs. At that point `q0` still falls by 1.6% to 2.4% per flow-through in the warm cases at `R/dx` 20 to 80. By a rough extrapolation `warm_ausm_r80` ends near 4.04 kW/m² (5.5% below Fay–Riddell) and `warm_ausm_r40` near 3.89 kW/m². No gate would change.
 2. **First-order inviscid spatial discretization (`ausm_fo`):** MUSCL on staircased hypersonic IBM is known to go non-finite (recorded in `bench_carbuncle`, `bench_billig_standoff`, `bench_wieting_cylinder`), so all 12 cases run first-order inviscid + second-order central viscous fluxes.
 3. **Calorically perfect gas ($\gamma = 1.4, \text{Pr} = 0.72$, Sutherland $\mu(T)$):** Appropriate for Kitamura's low-enthalpy $T_0 = 900\text{ K}$ shock-tunnel cylinder, but does not exercise vibrational excitation or dissociation.
-4. **Single Mac host (`mini-1`):** `mini-2` hit 100% disk usage during `--build`, so all 12 cases ran on `Elizabeths-Mac-Mini` (`mini-1`, `aarch64-macos`).
-5. **Total wall heat withdrawn on 2026-12-25:** `q_total_staircase_w` and `area_staircase_m2` also counted faces on the domain boundary, which made the areas 11 to 75 times too large. The areas are corrected; the totals are `null`. They cannot be repeated: the ghost states of cold walls changed on 2026-12-07 (`fccd87d9`), after this sweep, and the present code gives another flow, so all other values here are those of the older code. No gate, figure or conclusion uses the two fields; the forebody integrals over `|theta| <= 75 deg` do not reach the domain boundary.
-6. **Gate `B4` fails with the present code; all other values here are from older code.** Since `fccd87d9` (2026-12-07) the flux through a cold-wall face takes the wall to lie at the cell face, half a cell from the fluid centre, wherever the true surface is. The older flux used the mirrored solid cell, which partly cancelled the staircase error. `warm_ausm_r80` run with the present code gives a face ripple of 0.214 at the 1800 s cap of `sweep.py` (0.39 flow-throughs) and 0.203 near the recorded flow time (0.15), against 0.1423 recorded and a band of 0.15. `warm_ausm_r10` and `warm_ausm_r20` rise from 0.236 and 0.165 to 0.307 and 0.214. The result is in [`out/b4_current_code.json`](out/b4_current_code.json). `out/json/summary.json` and the figures still show the old `B4`, because `sweep.py` derives them from the recorded sweep. The count of 3 of 11 assumes that the other gates keep their results.
-7. **Marker areas are 5.3% too large on the coarse grids:** at `R/dx` 10 and 20, `q_total_marker_w` and `area_marker_m2` count 40 of the 64 marker angles, two of them past the outflow boundary. How much that adds to the heat was not measured, as the flow cannot be repeated. The recorded values are unchanged, and no gate or figure uses them. The benchmark now counts only markers inside the domain.
+4. **One machine, one run per case.** Two of the twelve cases were repeated with a later build and gave identical profiles.
+5. **The face ripple does not converge** (`B4`). It is a property of the wall-flux model on a staircase, not of the diagnostic: the faces sum to the heat that the solver takes from the fluid.

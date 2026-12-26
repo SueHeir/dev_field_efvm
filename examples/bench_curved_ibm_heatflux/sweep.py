@@ -63,19 +63,19 @@ BANDS = {
 # 12-case matrix: two 4-level grid ladders + flux-scheme cross-checks at L3 (R/dx=40)
 CASES = [
     # Arm A: Kitamura et al. (2010) exact cold-wall Mach 8.1
-    {"tag": "kit_ausm_r10", "arm": "kitamura", "scheme": "ausm_fo", "r": 10, "cfl": 0.4, "min_ft": 8.0, "max_secs": 120},
-    {"tag": "kit_ausm_r20", "arm": "kitamura", "scheme": "ausm_fo", "r": 20, "cfl": 0.4, "min_ft": 8.0, "max_secs": 240},
-    {"tag": "kit_ausm_r40", "arm": "kitamura", "scheme": "ausm_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
-    {"tag": "kit_ausm_r80", "arm": "kitamura", "scheme": "ausm_fo", "r": 80, "cfl": 0.4, "min_ft": 8.0, "max_secs": 1800},
-    {"tag": "kit_rusanov_r40", "arm": "kitamura", "scheme": "rusanov_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
-    {"tag": "kit_hllc_r40", "arm": "kitamura", "scheme": "hllc_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
+    {"tag": "kit_ausm_r10", "arm": "kitamura", "scheme": "ausm_fo", "r": 10, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
+    {"tag": "kit_ausm_r20", "arm": "kitamura", "scheme": "ausm_fo", "r": 20, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
+    {"tag": "kit_ausm_r40", "arm": "kitamura", "scheme": "ausm_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 6000},
+    {"tag": "kit_ausm_r80", "arm": "kitamura", "scheme": "ausm_fo", "r": 80, "cfl": 0.4, "min_ft": 8.0, "max_secs": 9000},
+    {"tag": "kit_rusanov_r40", "arm": "kitamura", "scheme": "rusanov_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 6000},
+    {"tag": "kit_hllc_r40", "arm": "kitamura", "scheme": "hllc_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 6000},
     # Arm B: Warm-wall Klopfer-Yee-resolved Mach 6.0 (Re_r = 240, T_w = 550 K)
-    {"tag": "warm_ausm_r10", "arm": "warm", "scheme": "ausm_fo", "r": 10, "cfl": 0.4, "min_ft": 8.0, "max_secs": 120},
-    {"tag": "warm_ausm_r20", "arm": "warm", "scheme": "ausm_fo", "r": 20, "cfl": 0.4, "min_ft": 8.0, "max_secs": 240},
-    {"tag": "warm_ausm_r40", "arm": "warm", "scheme": "ausm_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
-    {"tag": "warm_ausm_r80", "arm": "warm", "scheme": "ausm_fo", "r": 80, "cfl": 0.4, "min_ft": 8.0, "max_secs": 1800},
-    {"tag": "warm_rusanov_r40", "arm": "warm", "scheme": "rusanov_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
-    {"tag": "warm_hllc_r40", "arm": "warm", "scheme": "hllc_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
+    {"tag": "warm_ausm_r10", "arm": "warm", "scheme": "ausm_fo", "r": 10, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
+    {"tag": "warm_ausm_r20", "arm": "warm", "scheme": "ausm_fo", "r": 20, "cfl": 0.4, "min_ft": 8.0, "max_secs": 600},
+    {"tag": "warm_ausm_r40", "arm": "warm", "scheme": "ausm_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 6000},
+    {"tag": "warm_ausm_r80", "arm": "warm", "scheme": "ausm_fo", "r": 80, "cfl": 0.4, "min_ft": 8.0, "max_secs": 72000},
+    {"tag": "warm_rusanov_r40", "arm": "warm", "scheme": "rusanov_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 6000},
+    {"tag": "warm_hllc_r40", "arm": "warm", "scheme": "hllc_fo", "r": 40, "cfl": 0.4, "min_ft": 8.0, "max_secs": 6000},
 ]
 
 

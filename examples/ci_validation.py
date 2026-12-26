@@ -88,8 +88,8 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
         "python3 examples/bench_ausm_entropy_fix/sweep.py --plot"
     ),
     "curved_ibm_heatflux": (
-        "records honest 3/11 PASS (8/11 FAIL) across Arm A (Re_cell=1568) and Arm B "
-        "(diffusive-CFL wall cap on L4); re-gate from committed JSON/CSV: "
+        "records honest 6/11 PASS (5/11 FAIL): Arm A is unresolved (Re_cell=1568), Arm B "
+        "fails on face-flux ripple and shoulder pressure; re-gate from committed JSON/CSV: "
         "python3 examples/bench_curved_ibm_heatflux/sweep.py --plot"
     ),
     "wieting_cylinder_m647": (
