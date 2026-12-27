@@ -340,7 +340,8 @@ this retry fixes `M∞ ∈ {10, 20}` and two resolutions; the choices inside tha
   demonstrates the refinement-driven onset Quirk warns about ("this phenomena
   only becomes apparent for very high resolution simulations"), whereas
   `{40, 80}` could only show two carbuncles and no onset. The cost is that the
-  *severity* at 80 cells/D is not measured here. A follow-up adds it.
+  *severity* at 80 cells/D is not measured here. A follow-up adds it. For HLLC the pair turned
+  out not to bracket an onset: see point 5 of the reading in §4.
 
 ### 2.5 Diagnostics
 
@@ -553,22 +554,31 @@ HLLC, and on the IBM cylinder it is worse than useless.**
    arise quite innocuously", and it is why the control is a validity check rather
    than a gate.
 
-5. **On the cylinder, HLLC gets worse when the grid is refined**, which is the reason
-   this gate runs more than one resolution. The nose protrusion goes from under one cell
-   (`0.81` at both Mach numbers) to `3.36` cells at `M = 10` and `3.98` cells at `M = 20`.
-   That is Quirk §2.4's signature: "more pronounced the more closely the grid is aligned to
-   the bow shock". It is visible as the bright nose lobe in the `hllc … 40 c/D` panels of
-   `plots/cylinder_fields.png`.
+5. **On the cylinder, HLLC fails on every grid from 32 cells/D up; on coarser grids it can go
+   either way.** Two grids are not enough to see this, so HLLC was also run on ten more
+   (not gated, all in [`cylinder_grids.csv`](cylinder_grids.csv)). Free-slip wall, `P` in cells:
 
-   **HLLC fails all four cylinder points.** At 40 cells/D it breaches C1 and C2 (`N = 0.050`,
+   | cells/D | 16 | 20 | 22 | 24 | 26 | 28 | 30 | 32 | 34 | 36 | 40 | 44 |
+   |---|---|---|---|---|---|---|---|---|---|---|---|---|
+   | M = 10 | 0.76 | **0.81** | 0.27 | **0.94** | 0.16 | **1.96** | 0.72 | **2.54** | **3.02** | **3.95** | **3.36** | **4.09** |
+   | M = 20 | 0.65 | **0.81** | 0.74 | **1.70** | 0.55 | **2.38** | 0.77 | **2.77** | **3.33** | **3.02** | **3.98** | **4.51** |
+
+   Bold is a FAIL. Refining does not always make it worse: it fails at 28 cells/D and passes at
+   30, at both Mach numbers. So a pass on one grid below 32 does not show that HLLC is safe.
+   With a no-slip wall it passes from 20 to 30 cells/D and fails from 34 to 44; at 32 it fails
+   at `M = 10` and passes at `M = 20`. The bright nose lobe in the `hllc … 40 c/D` panels of
+   `plots/cylinder_fields.png` is this failure.
+
+   **HLLC fails all four gated cylinder points.** At 40 cells/D it breaches C1 and C2 (`N = 0.050`,
    `P = 3.36` at `M = 10`; `N = 0.055`, `P = 3.98` at `M = 20`; grade 0). At 20 cells/D it
    breaches C1 only, and narrowly (`N = 0.0245` and `0.0271` against `0.02`; grade 1). No band
    was moved.
 
 6. **The carbuncle costs a quarter of the stagnation pressure.** Against the exact Rayleigh
-   pitot value, HLLC's wall pressure is `−25.1 %` and `−27.1 %` at 40 cells/D, worse than the
-   `−19.2 %` and `−21.7 %` at 20. No convergent scheme does that. Rusanov moves toward the
-   exact value (`−13.1 %` → `−6.9 %` at `M = 20`).
+   pitot value, HLLC's wall pressure is `−25.1 %` and `−27.1 %` at 40 cells/D, and `−19.2 %`
+   and `−21.7 %` at 20. From 22 to 30 cells/D it is 2 to 4 % too high on the grids that pass and
+   22 to 26 % too low on those that fail. Rusanov moves toward the exact value
+   (`−13.1 %` → `−6.9 %` at `M = 20`).
 
 7. **The residual does not detect the carbuncle.** HLLC reduces it by 9.5 to 12.5 orders,
    carbuncled or not, and Rusanov by 11.9 to 13.1. This is a **partial disagreement with
@@ -780,12 +790,16 @@ qsub -N carbuncle -q build -- bash -lc \
 A single point, by hand:
 
 ```bash
-cargo run --release --bin bench_carbuncle_quirk -- \
+cargo run --release --example bench_carbuncle_quirk -- \
     --flux hllc --steps 2000 --json out/json/quirk_hllc.json --max-seconds 1200
 
-cargo run --release --bin bench_carbuncle_cylinder -- \
+cargo run --release --example bench_carbuncle_cylinder -- \
     --mach 20 --cells-per-d 40 --flux hllc \
     --json out/json/cyl_hllc_m20_n40.json --max-seconds 1200
+
+# one row of cylinder_grids.csv
+cargo run --release --example bench_carbuncle_cylinder -- \
+    --flux hllc --mach 10 --cells-per-d 30 --wall slip --max-seconds 1200 --json /tmp/hllc.json
 ```
 
 Every case **exits 0 even on a FAIL** — a FAIL is a recorded result, not a

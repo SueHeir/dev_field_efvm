@@ -578,22 +578,22 @@ recorded is a **FAIL for the primary scheme used here**:
 
 | scheme | cylinder case | cells/D | `P` [cells] | band | verdict |
 |---|---|---|---|---|---|
-| HLLC 1st-order | M = 10 | 20 | 0.688 | 1.0 | PASS |
-| HLLC 1st-order | M = 10 | **40** | **3.235** | 1.0 | **FAIL** |
-| HLLC 1st-order | M = 20 | 20 | −0.387 | 1.0 | PASS |
-| HLLC 1st-order | M = 20 | **40** | **4.018** | 1.0 | **FAIL** |
-| Rusanov 1st-order | all four | 20, 40 | −0.19 … +0.45 | 1.0 | PASS |
+| HLLC 1st-order | M = 10 | 20 | 0.806 | 1.0 | **FAIL** on `N` = 0.0245 (band 0.02) |
+| HLLC 1st-order | M = 10 | **40** | **3.358** | 1.0 | **FAIL** |
+| HLLC 1st-order | M = 20 | 20 | 0.810 | 1.0 | **FAIL** on `N` = 0.0271 |
+| HLLC 1st-order | M = 20 | **40** | **3.982** | 1.0 | **FAIL** |
+| Rusanov 1st-order | all four | 20, 40 | −0.13 … +0.61 | 1.0 | PASS |
 
 (from `examples/bench_carbuncle/out/json/cyl_*.json`; HLLC also fails the duct
 at `Dmax = 4.86e-1` against a `1e-2` band. This is the textbook behaviour —
-Quirk 1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009 — and it
-gets **worse with refinement**, not better.)
+Quirk 1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009. HLLC fails on
+every grid tried from 32 to 44 cells/D. Below 32 it can go either way: it passes at 30.)
 
 That has two consequences this benchmark must live with, and states rather than
 hides:
 
 1. **The scheme whose standoff is gated here is known to carbuncle**, at
-   `M ≥ 10` from 40 cells/D upward. This ladder's rungs are 20, 40, 80 and
+   `M ≥ 10` on every grid tried from 32 to 44 cells/D. This ladder's rungs are 20, 40, 80 and
    160 cells/D at each of `M = 4, 6, 8` — i.e. three of the four are at or above
    the resolution where the failure was measured, at Mach numbers below the ones
    where it was measured, so milder but not excluded. `M = 8` is the closest of
@@ -998,10 +998,10 @@ Kitamura, Roe & Ismail 2009). The **first flagged rung** is `R/Δx = 40`
 **40 and 80 cells/D** at `M = 4` and `M = 6` (the 40 cells/D rung is clean at
 both), and between **20 and 40 cells/D** at `M = 8` (20 cells/D is clean,
 40 cells/D is flagged). That last bracket is the one worth keeping:
-[`bench_carbuncle`](../bench_carbuncle/README.md) measured HLLC PASS at
-20 cells/D and FAIL at 40 cells/D at `M = 10` *and* `M = 20` — the same bracket,
-with a different metric, on a different case, in a different benchmark. The two
-meet, and they meet at the Mach number nearest to each other.
+[`bench_carbuncle`](../bench_carbuncle/README.md), with the no-slip wall that these
+runs also have, measured HLLC PASS at 20 cells/D and FAIL at 40 cells/D at `M = 10`
+*and* `M = 20` — the same bracket, with a different metric, on a different case. It
+does not hold for a free-slip wall, where HLLC fails at 20 cells/D and passes at 30.
 
 **2. The two carbuncle metrics do not rank the cases the same way, and the
 symmetry metric is the sharper of them.** Roughness over each case's **own
@@ -1366,8 +1366,8 @@ Stated plainly, worst first.
    discretisation-dominated.
 5. **The gate below this rung records a FAIL for the scheme used here.**
    `examples/bench_carbuncle` measures HLLC 1st-order carbuncling on a
-   hypersonic cylinder from 40 cells/D upward at `M ≥ 10` (`P` = 3.24 and 4.02
-   cells against a 1.0-cell band), and getting *worse* with refinement — see
+   hypersonic cylinder at `M ≥ 10` on every grid tried from 32 to 44 cells/D
+   (`P` = 3.36 and 3.98 cells at 40, against a 1.0-cell band) — see
    [Carbuncle](#carbuncle--the-gate-below-this-one-and-what-it-measured). Three
    of this ladder's four rungs are at or above that resolution, at a lower Mach
    number where the failure is milder but not excluded. The diagnostics here
