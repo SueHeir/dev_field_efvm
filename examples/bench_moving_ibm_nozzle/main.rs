@@ -41,7 +41,6 @@ use field_efvm_ibm::{
     FreshCellPolicy, IbmBudget, MarkerForce, MovingBodies, MovingBodyIbmPlugin, MovingNozzle,
     MovingNozzleCells, MovingRigidBody, NozzleStateSpec, PrescribedMotion, RigidBodyShape,
 };
-use field_efvm_output::bench::host_name;
 use field_efvm_output::movie::{
     capture_movie_frame, finish_movie, MovieCadence, MovieConfig, MovieField, MovieMeta,
     MovieWriterPlugin,
@@ -70,6 +69,8 @@ struct Args {
     max_secs: f64,
     cells_per_d: usize,
     steps: Option<u64>,
+    /// Gate 6 on a grid this many times as fine, for as many times the steps.
+    refine: usize,
     demo_nx: usize,
     demo_ny: usize,
 }
@@ -80,6 +81,7 @@ fn parse_args() -> Args {
     let mut max_secs = 600.0_f64;
     let mut cells_per_d = 20usize;
     let mut steps = None;
+    let mut refine = 1usize;
     let mut demo_nx = 200usize;
     let mut demo_ny = 150usize;
 
@@ -107,6 +109,10 @@ fn parse_args() -> Args {
                 i += 1;
                 steps = Some(argv[i].parse().expect("invalid --steps"));
             }
+            "--refine" => {
+                i += 1;
+                refine = argv[i].parse().expect("invalid --refine");
+            }
             "--demo-nx" => {
                 i += 1;
                 demo_nx = argv[i].parse().expect("invalid --demo-nx");
@@ -129,6 +135,7 @@ fn parse_args() -> Args {
         max_secs,
         cells_per_d,
         steps,
+        refine,
         demo_nx,
         demo_ny,
     }
@@ -136,6 +143,15 @@ fn parse_args() -> Args {
 
 fn host_arch() -> String {
     format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
+}
+
+/// Limit on the flow and thrust error of gates 3 and 6: the solver imposes both.
+const IMPOSED_FLUX_TOLERANCE: f64 = 1e-6;
+
+/// Relative error of the exit area that the solver gives the nozzle now.
+fn exit_area_error(app: &App, exit_area: f64) -> f64 {
+    let cells = app.get_resource_ref::<MovingNozzleCells>().unwrap();
+    (cells.effective_area / exit_area - 1.0).abs()
 }
 
 fn run_one_full_step(app: &mut App, n_substeps: u8) {
@@ -369,8 +385,7 @@ fn run_galilean(args: &Args) -> bool {
     }
 
     let json = format!(
-        "{{\n  \"gate\": \"galilean\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"cells_per_d\": {},\n  \"re\": {},\n  \"steps_static\": {},\n  \"steps_moving\": {},\n  \"cd_static\": {:.6},\n  \"cd_moving\": {:.6},\n  \"cd_rel_diff\": {:.6},\n  \"band_cd\": {:.4},\n  \"cp_rms_rel\": {:.6},\n  \"band_cp\": {:.4},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-        host_name(),
+        "{{\n  \"gate\": \"galilean\",\n  \"arch\": \"{}\",\n  \"cells_per_d\": {},\n  \"re\": {},\n  \"steps_static\": {},\n  \"steps_moving\": {},\n  \"cd_static\": {:.6},\n  \"cd_moving\": {:.6},\n  \"cd_rel_diff\": {:.6},\n  \"band_cd\": {:.4},\n  \"cp_rms_rel\": {:.6},\n  \"band_cp\": {:.4},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
         cpd,
         re,
@@ -527,8 +542,7 @@ fn run_impulsive(args: &Args) -> bool {
     }
 
     let json = format!(
-        "{{\n  \"gate\": \"impulsive_re40\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"cells_per_d\": {},\n  \"re\": {},\n  \"steps\": {},\n  \"t_star_final\": {:.4},\n  \"cd_early\": {:.6},\n  \"cd_late\": {:.6},\n  \"cd_ref\": {:.4},\n  \"rel_err\": {:.6},\n  \"band_cd\": {:.4},\n  \"decayed_from_impulsive_peak\": {},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-        host_name(),
+        "{{\n  \"gate\": \"impulsive_re40\",\n  \"arch\": \"{}\",\n  \"cells_per_d\": {},\n  \"re\": {},\n  \"steps\": {},\n  \"t_star_final\": {:.4},\n  \"cd_early\": {:.6},\n  \"cd_late\": {:.6},\n  \"cd_ref\": {:.4},\n  \"rel_err\": {:.6},\n  \"band_cd\": {:.4},\n  \"decayed_from_impulsive_peak\": {},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
         cpd,
         re,
@@ -554,7 +568,26 @@ fn run_impulsive(args: &Args) -> bool {
 
 // ─── Gate 3: Global mass/momentum/energy budgets with moving body + nozzle ───
 
-fn run_budget(args: &Args) -> bool {
+/// Half-width of the gate 3 slit nozzle [m].
+const BUDGET_NOZZLE_RADIUS: f64 = 0.10;
+/// Descent speed of the gate 3 body [m/s].
+const BUDGET_BODY_SPEED: f64 = 80.0;
+
+/// Chamber state and exit Mach number of the gate 3 nozzle.
+fn budget_nozzle_spec() -> NozzleStateSpec {
+    NozzleStateSpec::TotalConditions {
+        p0: 300_000.0,
+        t0: 900.0,
+        mach_exit: 1.5,
+    }
+}
+
+/// Gate 3 nozzle with the given half-width [m].
+fn budget_nozzle(radius: f64) -> MovingNozzle {
+    MovingNozzle::new(0, [0.0, -0.20, 0.0], [0.0, -1.0, 0.0], radius, budget_nozzle_spec())
+}
+
+fn run_budget(args: &Args, noz: MovingNozzle) -> bool {
     let t0_wall = Instant::now();
     fs::create_dir_all(&args.out_dir).expect("mkdir out_dir");
 
@@ -564,11 +597,7 @@ fn run_budget(args: &Args) -> bool {
     let rho_amb = p_amb / (gas.r_gas * t_amb);
     let amb = gas.prim_to_cons(&PrimVar::new(rho_amb, 0.0, 0.0, 0.0, p_amb, t_amb));
 
-    let noz_spec = NozzleStateSpec::TotalConditions {
-        p0: 300_000.0,
-        t0: 900.0,
-        mach_exit: 1.5,
-    };
+    let noz_spec = budget_nozzle_spec();
     let n_steps = args.steps.unwrap_or(200);
 
     let run_policy = |policy: FreshCellPolicy, label: &str| {
@@ -599,12 +628,11 @@ fn run_budget(args: &Args) -> bool {
             },
             PrescribedMotion::ConstantVelocity {
                 x0: [1.0, 1.35, 0.025],
-                velocity: [0.0, -80.0, 0.0],
+                velocity: [0.0, -BUDGET_BODY_SPEED, 0.0],
                 angle_z: 0.0,
                 omega_z: 0.0,
             },
         );
-        let noz = MovingNozzle::new(0, [0.0, -0.20, 0.0], [0.0, -1.0, 0.0], 0.10, noz_spec);
 
         let mut app = App::new();
         app.add_plugins(FieldDefaultPlugins { mesh: cfg })
@@ -620,20 +648,18 @@ fn run_budget(args: &Args) -> bool {
             }))
             .add_plugins(
                 MovingBodyIbmPlugin::new(vec![body], amb)
-                    .with_nozzles(vec![noz])
+                    .with_nozzles(vec![noz.clone()])
                     .with_fresh_cell_policy(policy),
             );
         app.prepare();
 
-        // Measure discrete nozzle exit face area (active nozzle cells × dx × dz).
-        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
-        let dx = mesh.spacing(0, 0);
-        let dz = mesh.spacing(2, 0);
-        let n_noz_cells = app.get_resource_ref::<MovingNozzleCells>().unwrap().cells.len();
-        let exit_area_disc = n_noz_cells as f64 * dx * dz;
-        drop(mesh);
+        // Exit area of the specified slit, independent of the cells the solver picks.
+        let dz = app.get_resource_ref::<UniformMesh>().unwrap().spacing(2, 0);
+        let exit_area = 2.0 * BUDGET_NOZZLE_RADIUS * dz;
 
+        let mut exit_area_err = 0.0_f64;
         for _ in 0..n_steps {
+            exit_area_err = exit_area_err.max(exit_area_error(&app, exit_area));
             run_one_full_step(&mut app, 3);
         }
 
@@ -653,23 +679,26 @@ fn run_budget(args: &Args) -> bool {
         // Compare measured nozzle mass injection rate against 1-D isentropic analytic
         // using world-frame speed (v_rel + |v_body_y|) at the Eulerian face.
         let (rho_e, p_e, _t_e, v_rel) = noz_spec.evaluate(&gas);
-        let v_world_mag = v_rel + 80.0; // body descends at -80 m/s in same direction as jet
-        let mdot_analytic = rho_e * v_world_mag * exit_area_disc;
+        let v_world_mag = v_rel + BUDGET_BODY_SPEED; // body descends in the direction of the jet
+        let mdot_analytic = rho_e * v_world_mag * exit_area;
         let mdot_meas = budget.nozzle_flux.rho / sim_time.max(1e-15);
         let mdot_rel_err = (mdot_meas - mdot_analytic).abs() / mdot_analytic.max(1e-12);
 
-        let thrust_analytic = (rho_e * v_world_mag * v_world_mag + p_e) * exit_area_disc;
+        let thrust_analytic = (rho_e * v_world_mag * v_world_mag + p_e) * exit_area;
         let thrust_meas = -budget.nozzle_flux.rho_v / sim_time.max(1e-15);
         let thrust_rel_err = (thrust_meas - thrust_analytic).abs() / thrust_analytic.max(1e-12);
 
         let pass = max_closure_err <= 1e-11
             && mdot_rel_err <= 0.10
             && thrust_rel_err <= 0.15
+            && exit_area_err <= 1e-9
+            && mdot_rel_err <= IMPOSED_FLUX_TOLERANCE
+            && thrust_rel_err <= IMPOSED_FLUX_TOLERANCE
             && budget.n_covered_total > 0
             && budget.n_fresh_total > 0;
 
         println!(
-            "[budget:{label}] steps={n_steps} t={:.4e}s cov={} fresh={} | closure_max={:.2e} (<=1e-11) | mdot_err={:.2}% thrust_err={:.2}% -> {}",
+            "[budget:{label}] steps={n_steps} t={:.4e}s cov={} fresh={} | closure_max={:.2e} (<=1e-11) | mdot_err={:.2}% thrust_err={:.2}% exit_area_err={exit_area_err:.1e} -> {}",
             sim_time,
             budget.n_covered_total,
             budget.n_fresh_total,
@@ -693,8 +722,7 @@ fn run_budget(args: &Args) -> bool {
             thrust_rel_err,
             budget.n_covered_total,
             budget.n_fresh_total,
-            budget.nozzle_flux,
-            budget.mask_flip_net(),
+            exit_area_err,
         )
     };
 
@@ -703,15 +731,14 @@ fn run_budget(args: &Args) -> bool {
     let pass = r_norm.0 && r_cons.0;
 
     let json = format!(
-        "{{\n  \"gate\": \"budget\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"normal_interp\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_px\": {:.3e},\n    \"rel_err_py\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"conservative_redist\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_px\": {:.3e},\n    \"rel_err_py\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-        host_name(),
+        "{{\n  \"gate\": \"budget\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"normal_interp\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_px\": {:.3e},\n    \"rel_err_py\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"conservative_redist\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_px\": {:.3e},\n    \"rel_err_py\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
         n_steps,
         r_norm.1, r_norm.2, r_norm.3, r_norm.4, r_norm.5,
-        r_norm.6, r_norm.7, r_norm.8, r_norm.9, r_norm.10, r_norm.11,
+        r_norm.6, r_norm.7, r_norm.8, r_norm.9, r_norm.10, r_norm.11, r_norm.14,
         r_norm.12, r_norm.13, r_norm.0,
         r_cons.1, r_cons.2, r_cons.3, r_cons.4, r_cons.5,
-        r_cons.6, r_cons.7, r_cons.8, r_cons.9, r_cons.10, r_cons.11,
+        r_cons.6, r_cons.7, r_cons.8, r_cons.9, r_cons.10, r_cons.11, r_cons.14,
         r_cons.12, r_cons.13, r_cons.0,
         t0_wall.elapsed().as_secs_f64(),
         if pass { "PASS" } else { "FAIL" }
@@ -815,8 +842,7 @@ fn run_positivity(args: &Args) -> bool {
     let pass = !tripped && scan.min_rho() > 0.0 && scan.min_p() > 0.0 && budget.nozzle_flux.rho > 0.0;
 
     let json = format!(
-        "{{\n  \"gate\": \"positivity_hot_jet\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"sim_time\": {:.6e},\n  \"p_exit_over_p_amb\": {:.2},\n  \"t_exit_K\": {:.2},\n  \"v_exit_rel\": {:.2},\n  \"tripped\": {},\n  \"min_rho\": {:.6e},\n  \"min_p\": {:.6e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"nozzle_mass_injected\": {:.6e},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-        host_name(),
+        "{{\n  \"gate\": \"positivity_hot_jet\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"sim_time\": {:.6e},\n  \"p_exit_over_p_amb\": {:.2},\n  \"t_exit_K\": {:.2},\n  \"v_exit_rel\": {:.2},\n  \"tripped\": {},\n  \"min_rho\": {:.6e},\n  \"min_p\": {:.6e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"nozzle_mass_injected\": {:.6e},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
         step_done,
         sim_time,
@@ -974,8 +1000,7 @@ fn run_mpi(args: &Args) -> bool {
 
     if rank == 0 {
         let json = format!(
-            "{{\n  \"gate\": \"mpi_rank_invariance\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"ranks\": {},\n  \"steps\": {},\n  \"sim_time\": {:.15e},\n  \"fluid_rho\": {:.15e},\n  \"fluid_rho_u\": {:.15e},\n  \"fluid_rho_v\": {:.15e},\n  \"fluid_rho_e\": {:.15e},\n  \"nozzle_rho\": {:.15e},\n  \"nozzle_rho_v\": {:.15e},\n  \"nozzle_rho_e\": {:.15e},\n  \"rho_l2\": {:.15e},\n  \"p_l2\": {:.15e},\n  \"p_max\": {:.15e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"closure_max\": {:.3e},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-            host_name(),
+            "{{\n  \"gate\": \"mpi_rank_invariance\",\n  \"arch\": \"{}\",\n  \"ranks\": {},\n  \"steps\": {},\n  \"sim_time\": {:.15e},\n  \"fluid_rho\": {:.15e},\n  \"fluid_rho_u\": {:.15e},\n  \"fluid_rho_v\": {:.15e},\n  \"fluid_rho_e\": {:.15e},\n  \"nozzle_rho\": {:.15e},\n  \"nozzle_rho_v\": {:.15e},\n  \"nozzle_rho_e\": {:.15e},\n  \"rho_l2\": {:.15e},\n  \"p_l2\": {:.15e},\n  \"p_max\": {:.15e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"closure_max\": {:.3e},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
             host_arch(),
             size,
             step_done,
@@ -1172,8 +1197,7 @@ fn run_demo(args: &Args) -> bool {
     let pass = !tripped && closure_max <= 1e-11;
 
     let json = format!(
-        "{{\n  \"gate\": \"demo_descending_jet\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"nx\": {},\n  \"ny\": {},\n  \"steps\": {},\n  \"sim_time\": {:.6e},\n  \"tripped\": {},\n  \"min_rho\": {:.6e},\n  \"min_p\": {:.6e},\n  \"closure_max\": {:.3e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-        host_name(),
+        "{{\n  \"gate\": \"demo_descending_jet\",\n  \"arch\": \"{}\",\n  \"nx\": {},\n  \"ny\": {},\n  \"steps\": {},\n  \"sim_time\": {:.6e},\n  \"tripped\": {},\n  \"min_rho\": {:.6e},\n  \"min_p\": {:.6e},\n  \"closure_max\": {:.3e},\n  \"n_covered\": {},\n  \"n_fresh\": {},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
         nx,
         ny,
@@ -1207,7 +1231,34 @@ fn run_demo(args: &Args) -> bool {
 
 // ─── Gate 6: Axisymmetric (r, z) moving body + supersonic nozzle ─────────────
 
-fn run_axisym(args: &Args) -> bool {
+/// Radius of the gate 6 circular nozzle [m].
+const AXISYM_NOZZLE_RADIUS: f64 = 0.14;
+/// Radius of the gate 6 sphere [m].
+const AXISYM_BODY_RADIUS: f64 = 0.35;
+/// Descent speed of the gate 6 sphere [m/s].
+const AXISYM_BODY_SPEED: f64 = 60.0;
+
+/// Chamber state and exit Mach number of the gate 6 nozzle.
+fn axisym_nozzle_spec() -> NozzleStateSpec {
+    NozzleStateSpec::TotalConditions {
+        p0: 5.0e5,
+        t0: 1500.0,
+        mach_exit: 1.5,
+    }
+}
+
+/// Gate 6 nozzle with the given exit radius [m].
+fn axisym_nozzle(radius: f64) -> MovingNozzle {
+    MovingNozzle::new(
+        0,
+        [-AXISYM_BODY_RADIUS, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        radius,
+        axisym_nozzle_spec(),
+    )
+}
+
+fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
     let t0_wall = Instant::now();
     fs::create_dir_all(&args.out_dir).expect("mkdir out_dir");
 
@@ -1218,24 +1269,23 @@ fn run_axisym(args: &Args) -> bool {
     let amb = gas.prim_to_cons(&PrimVar::new(rho_amb, 0.0, 0.0, 0.0, p_amb, t_amb));
 
     // Supersonic underexpanded downward nozzle on axis r = 0 (pointing in -z).
-    let noz_spec = NozzleStateSpec::TotalConditions {
-        p0: 5.0e5,
-        t0: 1500.0,
-        mach_exit: 1.5,
-    };
-    let r_body = 0.35;
-    let r_noz = 0.14;
-    let exit_area_3d = std::f64::consts::PI * r_noz * r_noz;
-    let mdot_analytic = noz_spec.analytic_mass_flow(&gas, exit_area_3d);
-    let thrust_analytic = noz_spec.analytic_gross_thrust(&gas, exit_area_3d);
+    let noz_spec = axisym_nozzle_spec();
+    let r_body = AXISYM_BODY_RADIUS;
+    let r_noz = AXISYM_NOZZLE_RADIUS;
+    let exit_area = std::f64::consts::PI * r_noz * r_noz;
+    // Flux through the fixed grid faces, so the exhaust speed includes the body speed.
+    let (rho_e, p_e, _t_e, v_rel) = noz_spec.evaluate(&gas);
+    let v_world = v_rel + AXISYM_BODY_SPEED;
+    let mdot_analytic = rho_e * v_world * exit_area;
+    let thrust_analytic = (rho_e * v_world * v_world + p_e) * exit_area;
 
-    let n_steps = args.steps.unwrap_or(200);
+    let n_steps = args.steps.unwrap_or(200 * args.refine as u64);
 
     let run_policy = |policy: FreshCellPolicy, label: &str| {
         // Logical x = z (axial, 0..3.0), logical y = r (radial, 0..1.5), nz = 1.
         let cfg = UniformMeshConfig {
-            nx: 90,
-            ny: 45,
+            nx: 90 * args.refine,
+            ny: 45 * args.refine,
             nz: 1,
             ng: 2,
             bounds_lo: [0.0, 0.0, 0.0],
@@ -1257,12 +1307,11 @@ fn run_axisym(args: &Args) -> bool {
             RigidBodyShape::Cylinder2D { radius: r_body },
             PrescribedMotion::ConstantVelocity {
                 x0: [1.8, 0.0, 0.0],
-                velocity: [-60.0, 0.0, 0.0],
+                velocity: [-AXISYM_BODY_SPEED, 0.0, 0.0],
                 angle_z: 0.0,
                 omega_z: 0.0,
             },
         );
-        let noz = MovingNozzle::new(0, [-r_body, 0.0, 0.0], [-1.0, 0.0, 0.0], r_noz, noz_spec);
 
         let mut app = App::new();
         app.add_plugins(CommPlugin)
@@ -1283,7 +1332,7 @@ fn run_axisym(args: &Args) -> bool {
             .add_plugins(
                 MovingBodyIbmPlugin::<AxisymmetricMesh>::for_mesh(vec![body], amb)
                     .with_axisymmetric(true)
-                    .with_nozzles(vec![noz])
+                    .with_nozzles(vec![noz.clone()])
                     .with_fresh_cell_policy(policy)
                     .with_markers(256),
             )
@@ -1302,7 +1351,9 @@ fn run_axisym(args: &Args) -> bool {
             .sum();
         let area_rel_err = (marker_area - exact_sphere_area).abs() / exact_sphere_area;
 
+        let mut exit_area_err = 0.0_f64;
         for _ in 0..n_steps {
+            exit_area_err = exit_area_err.max(exit_area_error(&app, exit_area));
             run_one_full_step(&mut app, 3);
             if t0_wall.elapsed().as_secs_f64() > args.max_secs {
                 break;
@@ -1340,19 +1391,10 @@ fn run_axisym(args: &Args) -> bool {
             ms
         };
 
-        // Effective discrete circular nozzle area (exact discrete ring area sum).
-        let dr = 1.5 / 45.0;
-        let n_noz_r = (r_noz / dr).floor() as usize;
-        let r_eff = n_noz_r as f64 * dr;
-        let area_eff = std::f64::consts::PI * r_eff * r_eff;
-        let mdot_disc_analytic = noz_spec.analytic_mass_flow(&gas, area_eff);
-        let thrust_disc_analytic = noz_spec.analytic_gross_thrust(&gas, area_eff);
-
         let mdot_meas = budget.nozzle_flux.rho / sim_time.max(1e-12);
         let thrust_meas = (-budget.nozzle_flux.rho_u) / sim_time.max(1e-12);
-        let mdot_rel_err = (mdot_meas - mdot_disc_analytic).abs() / mdot_disc_analytic.max(1e-12);
-        let thrust_rel_err =
-            (thrust_meas - thrust_disc_analytic).abs() / thrust_disc_analytic.max(1e-12);
+        let mdot_rel_err = (mdot_meas - mdot_analytic).abs() / mdot_analytic;
+        let thrust_rel_err = (thrust_meas - thrust_analytic).abs() / thrust_analytic;
 
         let pass = !tripped
             && max_closure <= 1e-11
@@ -1360,12 +1402,15 @@ fn run_axisym(args: &Args) -> bool {
             && max_swirl <= 1e-11
             && mdot_rel_err <= 0.10
             && thrust_rel_err <= 0.15
+            && exit_area_err <= 1e-9
+            && mdot_rel_err <= IMPOSED_FLUX_TOLERANCE
+            && thrust_rel_err <= IMPOSED_FLUX_TOLERANCE
             && budget.hoop_source.rho_v > 0.0
             && budget.n_covered_total > 0
             && budget.n_fresh_total > 0;
 
         println!(
-            "[axisym:{label}] closure={max_closure:.2e} (rho={rel_rho:.2e} pz={rel_pz:.2e} pr={rel_pr:.2e} E={rel_e:.2e}) area_err={:.3}% mdot={mdot_meas:.3} vs {mdot_disc_analytic:.3} ({:.2}%) thrust={thrust_meas:.1} vs {thrust_disc_analytic:.1} ({:.2}%) hoop={:.3e} swirl={max_swirl:.2e} tripped={} cov={} fresh={} -> {}",
+            "[axisym:{label}] closure={max_closure:.2e} (rho={rel_rho:.2e} pz={rel_pz:.2e} pr={rel_pr:.2e} E={rel_e:.2e}) area_err={:.3}% mdot={mdot_meas:.3} vs {mdot_analytic:.3} ({:.2}%) thrust={thrust_meas:.1} vs {thrust_analytic:.1} ({:.2}%) hoop={:.3e} swirl={max_swirl:.2e} exit_area_err={exit_area_err:.1e} tripped={} cov={} fresh={} -> {}",
             area_rel_err * 100.0,
             mdot_rel_err * 100.0,
             thrust_rel_err * 100.0,
@@ -1385,16 +1430,17 @@ fn run_axisym(args: &Args) -> bool {
             rel_e,
             area_rel_err,
             mdot_meas,
-            mdot_disc_analytic,
+            mdot_analytic,
             mdot_rel_err,
             thrust_meas,
-            thrust_disc_analytic,
+            thrust_analytic,
             thrust_rel_err,
             budget.hoop_source.rho_v,
             max_swirl,
             tripped,
             budget.n_covered_total,
             budget.n_fresh_total,
+            exit_area_err,
         )
     };
 
@@ -1403,18 +1449,15 @@ fn run_axisym(args: &Args) -> bool {
     let pass = r_norm.0 && r_cons.0;
 
     let json = format!(
-        "{{\n  \"gate\": \"axisym_rz\",\n  \"host\": \"{}\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"analytic_3d_mdot\": {:.6},\n  \"analytic_3d_thrust\": {:.6},\n  \"normal_interp\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic_disc\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic_disc\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"conservative_redist\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic_disc\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic_disc\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
-        host_name(),
+        "{{\n  \"gate\": \"axisym_rz\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"normal_interp\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"conservative_redist\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
         n_steps,
-        mdot_analytic,
-        thrust_analytic,
         r_norm.1, r_norm.2, r_norm.3, r_norm.4, r_norm.5,
         r_norm.6, r_norm.7, r_norm.8, r_norm.9, r_norm.10, r_norm.11, r_norm.12,
-        r_norm.13, r_norm.14, r_norm.15, r_norm.16, r_norm.17, r_norm.0,
+        r_norm.18, r_norm.13, r_norm.14, r_norm.15, r_norm.16, r_norm.17, r_norm.0,
         r_cons.1, r_cons.2, r_cons.3, r_cons.4, r_cons.5,
         r_cons.6, r_cons.7, r_cons.8, r_cons.9, r_cons.10, r_cons.11, r_cons.12,
-        r_cons.13, r_cons.14, r_cons.15, r_cons.16, r_cons.17, r_cons.0,
+        r_cons.18, r_cons.13, r_cons.14, r_cons.15, r_cons.16, r_cons.17, r_cons.0,
         t0_wall.elapsed().as_secs_f64(),
         if pass { "PASS" } else { "FAIL" }
     );
@@ -1427,10 +1470,10 @@ fn main() {
     let ok = match args.mode.as_str() {
         "galilean" => run_galilean(&args),
         "impulsive" => run_impulsive(&args),
-        "budget" => run_budget(&args),
+        "budget" => run_budget(&args, budget_nozzle(BUDGET_NOZZLE_RADIUS)),
         "positivity" => run_positivity(&args),
         "mpi" => run_mpi(&args),
-        "axisym" => run_axisym(&args),
+        "axisym" => run_axisym(&args, axisym_nozzle(AXISYM_NOZZLE_RADIUS)),
         "demo" => run_demo(&args),
         other => {
             eprintln!("Unknown --mode '{other}'. Expected: galilean | impulsive | budget | positivity | mpi | axisym | demo");
@@ -1442,5 +1485,51 @@ fn main() {
     }
     if !ok {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Arguments that write to a scratch directory of the named test.
+    fn scratch(name: &str) -> Args {
+        let dir = format!("moving_ibm_nozzle_{name}_{}", std::process::id());
+        Args {
+            mode: String::new(),
+            out_dir: std::env::temp_dir().join(dir),
+            max_secs: f64::INFINITY,
+            cells_per_d: 20,
+            steps: None,
+            refine: 1,
+            demo_nx: 0,
+            demo_ny: 0,
+        }
+    }
+
+    /// Check that a gate passes its own nozzle and fails two that blow too little.
+    fn check_gate(
+        name: &str,
+        run: fn(&Args, MovingNozzle) -> bool,
+        nozzle: fn(f64) -> MovingNozzle,
+        radius: f64,
+        short_radius: f64,
+    ) {
+        let args = scratch(name);
+        let full = run(&args, nozzle(radius));
+        let staircase = run(&args, nozzle(radius).with_subcell_flux_weighting(false));
+        let short = run(&args, nozzle(short_radius));
+        fs::remove_dir_all(&args.out_dir).unwrap();
+        assert!(full, "{name}: the specified nozzle must pass");
+        assert!(!staircase, "{name}: a nozzle of whole cells only must fail");
+        assert!(!short, "{name}: a nozzle with 15 % less exit area must fail");
+    }
+
+    #[test]
+    fn budget_and_axisym_gates_see_missing_nozzle_flow() {
+        let r = BUDGET_NOZZLE_RADIUS;
+        check_gate("budget", run_budget, budget_nozzle, r, 0.85 * r);
+        let r = AXISYM_NOZZLE_RADIUS;
+        check_gate("axisym", run_axisym, axisym_nozzle, r, 0.85_f64.sqrt() * r);
     }
 }

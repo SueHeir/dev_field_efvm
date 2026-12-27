@@ -250,13 +250,64 @@ impl NozzleStateSpec {
         (rho_e_tot + p_e) * v_rel * exit_area
     }
 
-    /// Build the world-frame conserved exit state given the nozzle's rigid-body
-    /// velocity `v_nozzle` and unit outward exhaust direction `n_world`.
+    /// Exit `(rho, p, T)` and speed relative to the body with gas at `p_out` outside.
+    ///
+    /// Nothing outside reaches a supersonic exit, so it keeps its specified state. That holds
+    /// up to [`Self::highest_outside_pressure`]; above it the result is not valid. An exit at
+    /// or below Mach 1 keeps its total pressure and temperature and takes the outside
+    /// pressure, down to the pressure at which it chokes. It stops when the outside pressure
+    /// reaches the total one.
+    pub fn evaluate_against(&self, gas: &IdealGas, p_out: f64) -> (f64, f64, f64, f64) {
+        let (rho, p, t, speed) = self.evaluate(gas);
+        let g = gas.gamma;
+        let mach_squared = speed * speed / (g * gas.r_gas * t);
+        if mach_squared > 1.0 + 1e-9 {
+            return (rho, p, t, speed);
+        }
+        let factor = 1.0 + 0.5 * (g - 1.0) * mach_squared;
+        let (p0, t0) = (p * factor.powf(g / (g - 1.0)), t * factor);
+        let p_choked = p0 * (2.0 / (g + 1.0)).powf(g / (g - 1.0));
+        let p_exit = p_out.max(p_choked);
+        let t_exit = t0 * (p_exit / p0).min(1.0).powf((g - 1.0) / g);
+        let speed = (2.0 * g / (g - 1.0) * gas.r_gas * (t0 - t_exit)).sqrt();
+        (p_exit / (gas.r_gas * t_exit), p_exit, t_exit, speed)
+    }
+
+    /// Outside pressure at which a normal shock stands in a supersonic exit \[Pa\].
+    ///
+    /// Above it the shock moves into the nozzle and the exit is no longer supersonic. A real
+    /// nozzle separates earlier. Infinite for an exit at or below Mach 1.
+    pub fn highest_outside_pressure(&self, gas: &IdealGas) -> f64 {
+        let (_, p, t, speed) = self.evaluate(gas);
+        let g = gas.gamma;
+        let mach_squared = speed * speed / (g * gas.r_gas * t);
+        if mach_squared > 1.0 + 1e-9 {
+            p * (1.0 + 2.0 * g / (g + 1.0) * (mach_squared - 1.0))
+        } else {
+            f64::INFINITY
+        }
+    }
+
+    /// World-frame exit state for a nozzle that moves at `v_nozzle` and blows along `n_world`,
+    /// with gas at `p_out` outside.
+    pub fn world_cons_against(
+        &self,
+        gas: &IdealGas,
+        eos: &dyn Eos,
+        v_nozzle: Vec3,
+        n_world: Vec3,
+        p_out: f64,
+    ) -> ConsVar {
+        let (rho, p, t, speed) = self.evaluate_against(gas, p_out);
+        let [u, v, w] = [0, 1, 2].map(|d| v_nozzle[d] + speed * n_world[d]);
+        eos.prim_to_cons(&PrimVar::new(rho, u, v, w, p, t))
+    }
+
+    /// World-frame specified exit state for a nozzle that moves at `v_nozzle` and blows along
+    /// `n_world`.
     pub fn world_cons(&self, gas: &IdealGas, eos: &dyn Eos, v_nozzle: Vec3, n_world: Vec3) -> ConsVar {
         let (rho_e, p_e, t_e, v_rel) = self.evaluate(gas);
-        let u = v_nozzle[0] + v_rel * n_world[0];
-        let v = v_nozzle[1] + v_rel * n_world[1];
-        let w = v_nozzle[2] + v_rel * n_world[2];
+        let [u, v, w] = [0, 1, 2].map(|d| v_nozzle[d] + v_rel * n_world[d]);
         eos.prim_to_cons(&PrimVar::new(rho_e, u, v, w, p_e, t_e))
     }
 }
@@ -374,53 +425,15 @@ impl MovingNozzle {
         pose.wall_velocity(self.world_center(pose))
     }
 
-    /// Test whether a solid ghost cell at `cell_center` (with outward surface
-    /// normal `cell_normal` and characteristic cell spacing `h`) belongs to this
-    /// nozzle's exit emitter band.
-    ///
-    /// A solid ghost cell belongs to the nozzle if:
-    /// 1. Its outward normal aligns with the nozzle exhaust normal (`n_cell · n_e > 0.5`).
-    /// 2. Its axial coordinate `s = (x_c - x_e) · n_e` lies within `[-1.5 * h, 0.5 * h]`
-    ///    (just behind the exit plane, inside the solid body).
-    /// 3. Its transverse distance from the nozzle axis is `<= exit_radius`.
-    #[inline]
-    pub fn contains_ghost_cell(
-        &self,
-        pose: &RigidPose,
-        cell_center: Vec3,
-        cell_normal: Vec3,
-        h: f64,
-    ) -> bool {
-        let xe = self.world_center(pose);
-        let ne = self.world_normal(pose);
-        let align = cell_normal[0] * ne[0] + cell_normal[1] * ne[1] + cell_normal[2] * ne[2];
-        if align <= 0.5 {
-            return false;
-        }
-        let d = [
-            cell_center[0] - xe[0],
-            cell_center[1] - xe[1],
-            if self.is_2d { 0.0 } else { cell_center[2] - xe[2] },
-        ];
-        let s = d[0] * ne[0] + d[1] * ne[1] + d[2] * ne[2];
-        if s < -1.5 * h || s > 0.5 * h {
-            return false;
-        }
-        let tx = d[0] - s * ne[0];
-        let ty = d[1] - s * ne[1];
-        let tz = if self.is_2d { 0.0 } else { d[2] - s * ne[2] };
-        let r_perp = (tx * tx + ty * ty + tz * tz).sqrt();
-        r_perp <= self.exit_radius
-    }
-
     /// Sub-cell area fraction `alpha in [0, 1]` of a Cartesian fluid↔solid face
     /// covered by this nozzle's exit aperture.
     ///
     /// - `face_centroid`: world-frame centroid of the fluid↔solid face.
     /// - `face_normal_sf`: outward unit normal pointing **from solid into fluid**.
     /// - `face_extents`: `[dx, dy, dz]` cell spacings of the face's adjacent cell.
-    /// - `h_axial`: axial spacing along the face normal used for the exit-plane
-    ///   band check (`s in [-1.5 * h_axial, 1.0 * h_axial]`).
+    ///
+    /// Counts at any distance from the exit plane: on a curved body the rim lies behind it.
+    /// So a hollow body, with two forward faces on one line along the jet, would blow twice.
     ///
     /// When [`Self::subcell_flux_weighting`] is `true` and the face normal
     /// aligns with `world_normal(pose)` (`n_sf · n_e > 1 - 1e-9`):
@@ -431,7 +444,7 @@ impl MovingNozzle {
     /// - In 2-D (`is_2d`): computes the exact 1-D slit–face interval overlap
     ///   via [`interval_overlap`], conserving `sum(alpha * A_face) = 2 * R * dz`.
     ///
-    /// For tilted nozzles (`0.5 < n_sf · n_e <= 1 - 1e-9`), evaluates an 8-point
+    /// For tilted nozzles (`1e-9 < n_sf · n_e <= 1 - 1e-9`), evaluates an 8-point
     /// (2-D) or 8×8-point (3-D) midpoint sub-cell quadrature over the face.
     /// When `subcell_flux_weighting` is `false`, returns `1.0` if the face
     /// centroid has `r_perp <= exit_radius` and `0.0` otherwise.
@@ -442,7 +455,6 @@ impl MovingNozzle {
         face_centroid: Vec3,
         face_normal_sf: Vec3,
         face_extents: Vec3,
-        h_axial: f64,
     ) -> f64 {
         let fn_len = (face_normal_sf[0] * face_normal_sf[0]
             + face_normal_sf[1] * face_normal_sf[1]
@@ -459,7 +471,8 @@ impl MovingNozzle {
         let xe = self.world_center(pose);
         let ne = self.world_normal(pose);
         let align = n_sf[0] * ne[0] + n_sf[1] * ne[1] + n_sf[2] * ne[2];
-        if align <= 0.5 {
+        // Any face that points forward at all carries part of a tilted, stepped exit.
+        if align <= 1e-9 {
             return 0.0;
         }
 
@@ -469,9 +482,6 @@ impl MovingNozzle {
             if self.is_2d { 0.0 } else { face_centroid[2] - xe[2] },
         ];
         let s = d[0] * ne[0] + d[1] * ne[1] + d[2] * ne[2];
-        if s < -1.5 * h_axial || s > 1.0 * h_axial {
-            return 0.0;
-        }
 
         if !self.subcell_flux_weighting {
             let tx = d[0] - s * ne[0];
@@ -570,7 +580,6 @@ impl MovingNozzle {
         face_centroid: Vec3,
         face_normal_sf: Vec3,
         dr: f64,
-        h_axial: f64,
     ) -> f64 {
         let fn_len = (face_normal_sf[0] * face_normal_sf[0]
             + face_normal_sf[1] * face_normal_sf[1]
@@ -587,15 +596,11 @@ impl MovingNozzle {
         let xe = self.world_center(pose);
         let ne = self.world_normal(pose);
         let align = n_sf[0] * ne[0] + n_sf[1] * ne[1] + n_sf[2] * ne[2];
-        if align <= 0.5 {
+        // Any face that points forward at all carries part of a tilted, stepped exit.
+        if align <= 1e-9 {
             return 0.0;
         }
-        let dz = face_centroid[0] - xe[0];
         let r_mid = face_centroid[1];
-        let s = dz * ne[0] + (r_mid - xe[1]) * ne[1];
-        if s < -1.5 * h_axial || s > 1.0 * h_axial {
-            return 0.0;
-        }
         if !self.subcell_flux_weighting {
             let r_perp = (r_mid - xe[1]).abs();
             return if r_perp <= self.exit_radius { 1.0 } else { 0.0 };
@@ -636,16 +641,20 @@ pub struct MovingNozzleCells {
     /// Fast O(1) lookup flag indexed by raw cell index (sized to `mesh.n_cells_total()`),
     /// `true` for fully covered nozzle cells whose ghost state holds the nozzle exit state.
     pub is_nozzle_cell: Vec<bool>,
-    /// Rank-local effective nozzle exit area `sum(alpha_f * A_f)` \[m^2\] across
-    /// owned exit faces (sum across MPI ranks via `comm.all_reduce_sum_f64`).
+    /// Rank-local nozzle exit area seen along the jet, `sum(alpha_f * A_f * n_f · n_e)` \[m^2\],
+    /// over owned exit faces (sum across MPI ranks via `comm.all_reduce_sum_f64`).
     pub effective_area: f64,
-    /// Current-substep partial-face nozzle flux rate `sum(∓ alpha * F_noz * A_f)`
-    /// entering owned fluid cells, recorded by `apply_subcell_nozzle_flux_system`
-    /// for exact `IbmBudget` accounting without re-evaluating Riemann fluxes.
-    pub(crate) substep_partial_nozzle_rate: ConsVar,
-    /// Current-substep partial-face wall flux rate `sum(∓ alpha * F_wall * A_f)`
-    /// replaced by nozzle flux on owned fluid cells.
-    pub(crate) substep_partial_wall_remove_rate: ConsVar,
+    /// Whether the gas outside a supersonic exit of this rank has stayed above
+    /// [`NozzleStateSpec::highest_outside_pressure`] for more than ten times as long as the
+    /// exhaust takes to cross the exit. Results after that are not valid. The shorter peak when a
+    /// jet starts is not counted.
+    pub outside_pressure_too_high: bool,
+    /// How long the outside pressure has been above that limit without a break \[s\].
+    pub(crate) time_above_limit: f64,
+    /// Flux of the nozzles into owned fluid cells in the current substep.
+    pub(crate) substep_nozzle_rate: ConsVar,
+    /// What the wall flux gains when the nozzles' share leaves it in the current substep.
+    pub(crate) substep_wall_rate: ConsVar,
 }
 
 #[cfg(test)]
@@ -701,7 +710,39 @@ mod tests {
     }
 
     #[test]
-    fn nozzle_contains_ghost_cell_follows_body_pose() {
+    fn outside_pressure_reaches_a_subsonic_exit_only() {
+        let gas = IdealGas::air();
+        let with_mach = |mach_exit| NozzleStateSpec::TotalConditions {
+            p0: 1.0e5,
+            t0: 600.0,
+            mach_exit,
+        };
+        let spec = with_mach(2.0);
+        assert_eq!(spec.evaluate_against(&gas, 9.0e4), spec.evaluate(&gas));
+        // Pressure ratio of a normal shock at Mach 2.
+        let limit = spec.highest_outside_pressure(&gas) / spec.evaluate(&gas).1;
+        assert!((limit - 4.5).abs() < 1e-12);
+        let near = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| {
+            [(a.0, b.0), (a.1, b.1), (a.2, b.2), (a.3, b.3)]
+                .iter()
+                .all(|(x, y)| (x - y).abs() < 1e-9 * y.abs().max(1e-3))
+        };
+        let spec = with_mach(0.5);
+        // The outside pressure of another subsonic Mach number gives the state of that number.
+        for mach in [0.2, 0.5, 0.9] {
+            let want = with_mach(mach).evaluate(&gas);
+            assert!(near(spec.evaluate_against(&gas, want.1), want), "Mach {mach}");
+        }
+        assert!(near(spec.evaluate_against(&gas, 1.0e3), with_mach(1.0).evaluate(&gas)));
+        // A sonic exit unchokes.
+        let at_09 = with_mach(0.9).evaluate(&gas);
+        assert!(near(with_mach(1.0).evaluate_against(&gas, at_09.1), at_09));
+        assert_eq!(spec.evaluate_against(&gas, 1.2e5).3, 0.0);
+        assert_eq!(spec.evaluate_against(&gas, 1.2e5).1, 1.2e5);
+    }
+
+    #[test]
+    fn covered_face_follows_the_body_at_any_depth() {
         let spec = NozzleStateSpec::TotalConditions {
             p0: 100_000.0,
             t0: 1000.0,
@@ -709,14 +750,13 @@ mod tests {
         };
         let noz = MovingNozzle::new(0, [0.0, -0.5, 0.0], [0.0, -1.0, 0.0], 0.15, spec);
         let pose = RigidPose::translating([1.0, 2.0, 0.0], [0.0, -5.0, 0.0]);
-        let h = 0.05;
-        // Center of exit plane is at (1.0, 1.5, 0.0); a solid cell just above it at (1.05, 1.52, 0.0)
-        // with outward normal (0, -1, 0) has s = -0.02 in [-0.075, 0.025] and r_perp = 0.05 <= 0.15.
-        assert!(noz.contains_ghost_cell(&pose, [1.05, 1.52, 0.0], [0.0, -1.0, 0.0], h));
-        // Outside exit radius
-        assert!(!noz.contains_ghost_cell(&pose, [1.25, 1.52, 0.0], [0.0, -1.0, 0.0], h));
-        // Wrong normal (side wall of vehicle)
-        assert!(!noz.contains_ghost_cell(&pose, [1.05, 1.52, 0.0], [1.0, 0.0, 0.0], h));
+        let covered = |face, n_sf| noz.face_area_fraction(&pose, face, n_sf, [0.05; 3]);
+        // The exit centre is at (1.0, 1.5, 0.0).
+        for depth in [0.0, 0.02, 0.2] {
+            assert!((covered([1.05, 1.5 + depth, 0.0], [0.0, -1.0, 0.0]) - 1.0).abs() < 1e-12);
+        }
+        assert_eq!(covered([1.25, 1.5, 0.0], [0.0, -1.0, 0.0]), 0.0);
+        assert_eq!(covered([1.05, 1.5, 0.0], [1.0, 0.0, 0.0]), 0.0);
     }
 
     #[test]
@@ -767,7 +807,6 @@ mod tests {
                                 fc,
                                 [0.0, -1.0, 0.0],
                                 [h, h, h],
-                                h,
                             );
                             assert!(
                                 (0.0..=1.0).contains(&a_sub),
@@ -780,7 +819,6 @@ mod tests {
                                 fc,
                                 [0.0, -1.0, 0.0],
                                 [h, h, h],
-                                h,
                             );
                             sum_stair += a_stair * face_area;
                         }
@@ -835,7 +873,6 @@ mod tests {
                         [fx, 0.5, 0.025],
                         [0.0, -1.0, 0.0],
                         [h, h, dz],
-                        h,
                     );
                     sum_2d += a * h * dz;
                 }
@@ -858,7 +895,6 @@ mod tests {
                     [0.5, r_mid, 0.0],
                     [-1.0, 0.0, 0.0],
                     dr,
-                    dr,
                 );
                 let face_area = std::f64::consts::TAU * r_mid * dr;
                 sum_ax += a * face_area;
@@ -869,7 +905,7 @@ mod tests {
     }
 
     #[test]
-    fn tilted_nozzle_face_area_fraction_bounded_and_rejects_side_faces() {
+    fn tilted_nozzle_blows_through_forward_faces_only() {
         let spec = NozzleStateSpec::TotalConditions {
             p0: 250_000.0,
             t0: 900.0,
@@ -884,17 +920,19 @@ mod tests {
         };
         let xe = noz.world_center(&pose);
         let h = 0.05;
-        let a_center = noz.face_area_fraction(&pose, xe, [0.0, -1.0, 0.0], [h, h, h], h);
+        let a_center = noz.face_area_fraction(&pose, xe, [0.0, -1.0, 0.0], [h, h, h]);
         let a_far = noz.face_area_fraction(
             &pose,
             [xe[0] + 0.25, xe[1], xe[2]],
             [0.0, -1.0, 0.0],
             [h, h, h],
-            h,
         );
-        let a_side = noz.face_area_fraction(&pose, xe, [1.0, 0.0, 0.0], [h, h, h], h);
+// The jet leans towards +x, so the +x side of a step is part of the exit.
+        let a_forward = noz.face_area_fraction(&pose, xe, [1.0, 0.0, 0.0], [h, h, h]);
+        let a_backward = noz.face_area_fraction(&pose, xe, [-1.0, 0.0, 0.0], [h, h, h]);
         assert!(a_center > 0.9 && a_center <= 1.0);
         assert_eq!(a_far, 0.0);
-        assert_eq!(a_side, 0.0);
+        assert_eq!(a_forward, 1.0);
+        assert_eq!(a_backward, 0.0);
     }
 }
