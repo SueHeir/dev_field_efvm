@@ -110,8 +110,9 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
         "(8 PASS, 15 FAIL, 6 N/A); re-gate: python3 examples/bench_impinging_jet/sweep.py --plot"
     ),
     "moving_ibm_nozzle": (
-        "long Re=40 cylinder and descending-jet demo (7/7 PASS); gates 3 and 6 run in "
-        "cargo test --examples; run: see the command in examples/manifest.toml"
+        "long Re=40 cylinder and descending-jet demo (7/7 PASS on the recorded grids; gate 6 "
+        "fails on finer ones); gates 3 and 6 run in cargo test --examples; run: see the "
+        "command in examples/manifest.toml"
     ),
     "noneq_5sp_0d_bath": (
         "multi-case 0-D 5-species 2-T thermochemical nonequilibrium sweep (18/18 PASS); "

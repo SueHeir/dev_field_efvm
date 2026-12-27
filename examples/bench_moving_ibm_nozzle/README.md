@@ -34,7 +34,7 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 
 ## 2. Results & Pre-Declared Gate Ledger
 
-**Overall: 7 PASS, 0 FAIL** (`summary.json`). All gates run in `--release` on `x86_64-linux`, 2026-12-26 and 27, with one version of the solver.
+**Overall: 7 PASS, 0 FAIL** (`summary.json`). All gates run in `--release` on `x86_64-linux`, 2026-12-26 and 27, with one version of the solver. **Gate 6 passes on its recorded grid only.** It fails on finer grids, because part of the nozzle exit is treated as wall there (section 6, item 7).
 
 | Gate | Measured | Pre-Declared Pass Band | Verdict |
 |---|---|---|---|
@@ -43,17 +43,17 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 | **3. Global mass/momentum/energy budgets** (moving body + $M_e=1.5$ nozzle, 200 steps) | `NormalInterpolated`: closure $5.91\times 10^{-14}$, $\dot{m}$ err $1.50\%$, thrust err $0.26\%$; `ConservativeRedistribute`: closure $6.00\times 10^{-14}$, $\dot{m}$ err $2.69\%$, thrust err $0.43\%$ | closure $\le 10^{-11}$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$ | **PASS** |
 | **4. Hot-jet positivity** ($T_0=2500\text{ K}$, $M_e=2.0$, $p_e/p_{\text{amb}}=51.1$, $p_{\text{amb}}=1\text{ kPa}$, 400 steps) | `tripped = false`, $\min\rho = 3.90\times 10^{-3}\text{ kg/m}^3$, $\min p = 831.4\text{ Pa}$ | `tripped == false`, $\min\rho > 0$, $\min p > 0$ | **PASS** |
 | **5. MPI rank invariance** (`np = 1, 2, 4`, moving body + nozzle crossing $x=1, y=1$ seams, 100 steps) | max rel diff $= 7.54\times 10^{-15}$ across all 11 scalar/field metrics; `n_covered = 9`, `n_fresh = 9` exact match | max rel diff $\le 10^{-11}$, cell transitions match | **PASS** |
-| **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `NormalInterpolated`: closure $1.16\times 10^{-13}$, area err $0.003\%$, $\dot{m}$ err $2.67\%$, thrust err $0.91\%$, swirl $0$; `ConservativeRedistribute`: closure $1.09\times 10^{-12}$, $\dot{m}$ err $4.73\%$, thrust err $0.25\%$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, swirl $\le 10^{-11}$, `tripped == false` | **PASS** |
+| **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `NormalInterpolated`: closure $1.16\times 10^{-13}$, area err $0.003\%$, $\dot{m}$ err $2.67\%$, thrust err $0.91\%$, swirl $0$; `ConservativeRedistribute`: closure $1.09\times 10^{-12}$, $\dot{m}$ err $4.73\%$, thrust err $0.25\%$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, swirl $\le 10^{-11}$, `tripped == false` | **PASS** on this grid; fails on finer ones |
 | **Demo: Descending vehicle + supersonic jet over flat wall** ($200\times 150$, $t=32\text{ ms}$, 15,475 steps) | `tripped = false`, closure $1.14\times 10^{-12}$, `cov = 1916`, `fresh = 1920`, 1080p MP4 | `tripped == false`, closure $\le 10^{-11}$ | **PASS** |
 
-**Gate 1 is close to its limit.** Its $C_p$ RMS is 4.93 % against 5 %. The 2026-12-07 record has 4.39 %, measured on `aarch64-macos`. The solver of that date also gives 4.93 % on `x86_64-linux`, so the difference comes from the platform.
+**Gate 1 is close to its limit and depends on the time step.** Its $C_p$ RMS is 4.93 % against 5 %; the 2026-12-07 record has 4.39 %. The difference comes from `88df96dd`, not from the platform. The time step is limited over all cells, solid ones included. That commit stopped giving a moving state to cells buried in a body on a mesh one cell thick, so the step became about 2.5 % longer (5478 steps instead of 5621). With the old condition put back, this platform gives 4.3873 % and 5621 steps again.
 
 **Correction to gates 3 and 6, 2026-12-26.** The 2026-12-07 record compared the nozzle flow with the wrong reference. The limits have not changed.
 
 - **Wrong exit area.** The gates took their reference area from whole grid cells: a count of nozzle cells in gate 3, whole rings in gate 6. On these grids the exit is 4.8 cells wide and 4.2 rings deep. The solver of that date filled only whole cells and blew 17 % (gate 3) and 9 % (gate 6) less than specified. The reference was short by the same share, so both gates passed.
 - **Failure from `f2707db0` on.** That commit weights partly covered faces, so the solver blows through the exact exit area. The gate 3 count then took 6 cells for 4.8 and reported 21 % error; gate 6 reported 14 %. No later run of either gate was recorded, and the record kept saying PASS.
 - **Wrong speed in gate 6.** Its reference left out the 60 m/s of the body, although the flux is taken through fixed grid faces. Gate 3 had this right.
-- **Now** both gates compare with the specified exit area and the exhaust speed relative to the grid. The solver of 2026-12-07 fails them, with a flow error of 17.6 % and 15.0 %.
+- **Now** both gates compare with the specified exit area and the exhaust speed relative to the grid. This reference is the flux through fixed grid faces, $\rho (v + w) A$ for a body moving at $w$ in the direction of the jet. It is not what the nozzle supplies, $\rho v A$. The difference is gas that the body covers as it advances, which the budget counts separately. The solver of 2026-12-07 fails them, with a flow error of 17.6 % and 15.0 %.
 - **Independent check of gate 3's nozzle.** In a sealed box with the body at rest, the gas gains 99.5 % of the specified mass on this grid and 99.7 % on a grid twice as fine. With whole cells only it gains 83 % and 104 %.
 - **Test:** `cargo test --example bench_moving_ibm_nozzle` checks that both gates fail a nozzle of whole cells and one with 15 % less exit area. A loss of less than about 8 % (gate 3) or 6 % (gate 6) would still pass.
 
@@ -119,6 +119,6 @@ uv run --with matplotlib --with numpy --with imageio-ffmpeg \
 4. **Axisymmetric $(r, z)$ gate is inviscid Euler:** `cfd_axisym::AxisymmetricSolverPlugin` does not yet wire axisymmetric viscous stress terms (`u_r/r^2`), so Gate 6 verifies inviscid Euler $(r, z)$ conservation, revolved surface area, circular nozzle mass/thrust, zero swirl, and positivity (while `SolidWallThermal::MovingAdiabatic` is already wired into `cfd_solver::axisym_viscous`).
 5. **First-order inviscid fluxes in hot-jet positivity and demo:** Gates 3–5 and the demo use first-order HLLC/Rusanov (no MUSCL reconstruction) for robustness at sharp staircased moving-nozzle corners under high pressure ratios ($p_e / p_{\text{amb}} = 51.1$).
 6. **Uniform mesh only:** the gates run on `x86_64-linux` with `mpi_uniform`; the `p4est` mesh is not covered.
-7. **A nozzle on a curved body can blow the wrong amount.** Two faults, older than the 2026-12-26 correction, measured with gate 6's sphere and not fixed:
+7. **A nozzle on a curved body can blow the wrong amount, so gate 6 holds on its recorded grid only.** Two faults, older than the 2026-12-26 correction, measured with gate 6's sphere and not fixed:
    - Where the exit steps from one cell layer to the next, the side faces of the nozzle cells also blow. With the body at rest this adds up to 5 % to the flow, depending on where the body sits on the grid.
-   - Exit faces more than 1.5 cells behind the exit plane are treated as wall. On a grid twice as fine as gate 6's, 9 to 31 % of the exit area is lost.
+   - Exit faces more than 1.5 cells behind the exit plane are treated as wall. The finer the grid, the more is lost, and gate 6 then fails: its flow error is 15.5 % on a grid twice as fine and 42 % on one three times as fine, after the same physical time (400 and 600 steps), against a limit of 10 %.

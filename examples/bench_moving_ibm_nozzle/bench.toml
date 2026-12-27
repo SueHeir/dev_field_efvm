@@ -11,4 +11,4 @@ col2 = '''mixed (published Re=40 cylinder drag + exact budget closure, Galilean 
 col3 = '''full (7 gates, one of them on 1, 2 and 4 ranks)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_moving_ibm_nozzle/README.md and out/*.json (x86_64-linux, release)."
-result = '''**PASS (7/7 gates, 0 FAIL)** — Galilean dCd=3.68% (<=5%), Re=40 cylinder Cd_late=1.5850 (4.28% vs 1.52), budget closure 5.91e-14..6.00e-14, nozzle flow within 4.7% and thrust within 0.9% of the specified nozzle, hot-jet positivity clean, MPI np=1/2/4 max rel diff 7.54e-15, axisym closure 1.16e-13, descending-jet demo closure 1.14e-12.'''
+result = '''**PASS (7/7 gates, 0 FAIL) on the recorded grids** — Galilean dCd=3.68% (<=5%), Re=40 cylinder Cd_late=1.5850 (4.28% vs 1.52), budget closure 5.91e-14..6.00e-14, nozzle flow within 4.7% and thrust within 0.9% of the specified nozzle on the recorded grid (gate 6 fails on finer grids, where part of the exit is treated as wall), hot-jet positivity clean, MPI np=1/2/4 max rel diff 7.54e-15, axisym closure 1.16e-13, descending-jet demo closure 1.14e-12.'''
