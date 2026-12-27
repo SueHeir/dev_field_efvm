@@ -132,8 +132,9 @@ The four cases that reached a limit; each cell gives the stop reason and steps, 
 - **HLLC runs separate once the flow loses its symmetry**, at 12,000 to 16,000 steps in `adi_hllc_fo_r40`.
   Tiny differences then decide when it happens: on one machine, $p_0$ of the two codes differs by 17% at step
   14,000, and the end states by 0.2%. No gate uses this case.
-- **Both `ausm_muscl` cases still blow up by step 200**, now with cell-centre states at the cylinder
-  faces (the fault noted on 2026-12-26 is fixed). So that fault was not the only cause.
+- **Both `ausm_muscl` cases still blow up, in the first step.** The table says 200 because the benchmark
+  first looks then. They now have cell-centre states at the cylinder faces (the fault noted on 2026-12-26 is
+  fixed), so that fault was not the only cause.
 - **HLLC loses its symmetry late.** `iso_hllc_fo_r40` is still symmetric at its limit (`sym_p_max = 5.2e-5`,
   `ft = 19.8`), and $p_0$ then falls from 32.1 to 25.7 kPa. Do not compare its two short records.
 - The limit of `iso_ausm_fo_r80` is the 2400 s of the earlier record. [`sweep.py`](sweep.py)
@@ -175,7 +176,7 @@ All constants and tabulated reference points in [`reference_table.json`](referen
 
 1. **Calorically perfect air vs. 8-ft HTT methane–air combustion products:** The LaRC 8-ft HTT burns methane and air ($R \approx 296\text{ J/(kg}\cdot\text{K)}$, $\gamma_\infty \approx 1.383$, thermally perfect $c_p(T)$ with $T_T = 1856\text{ K}$ vs. calorically perfect $T_{t2} = 2263\text{ K}$). `dev_field_efvm` currently ships only calorically perfect `IdealGas::air()`, which introduces an irreducible $\sim 7\%$ stagnation-pressure offset and $\sim 10\text{–}27\%$ stagnation-heating offset against the 8-ft HTT tables.
 2. **Staircase IBM on a uniform Cartesian grid:** Even after Blocker 1 is fixed, `UniformMesh` + `cfd_ibm` cannot resolve $\delta_{\text{stag}} = 0.178\text{ mm}$ at $\text{Re}_D = 10^5$ without stretched or body-fitted/anisotropic-AMR grids, and first-order Godunov still leaves a $+23\%$ bow-shock standoff offset at `R/dx = 80` (`0.5312` vs Billig's `0.4316`).
-3. **MUSCL instability on staircased hypersonic IBM:** `ausm_muscl` (MUSCL-minmod) went `non_finite` at step 200 even on Arm B (adiabatic), confirming the same MUSCL-on-IBM instability previously seen in `bench_billig_standoff`.
+3. **MUSCL instability on staircased hypersonic IBM:** `ausm_muscl` (MUSCL-minmod) goes `non_finite` in the first step even on Arm B (adiabatic), confirming the same MUSCL-on-IBM instability previously seen in `bench_billig_standoff`.
 4. **The verdicts of `G1` depend on the machine:** the limits are wall-clock times. On `x86_64-linux` `iso_ausm_fo_r80` and `adi_ausm_fo_r80` stop at 9,000 and 5,600 steps; with a longer limit they are steady at 14,600 and 15,800. The numbers at the limit are those of an unfinished flow: `p0` is 1.1% and 1.2% lower than in the steady flow.
 5. **Total wall heat of Arm C corrected on 2026-12-25:** `q_total_wall_w` and `area_wall_m2` of the stretched cases also counted a few outflow faces, 2.2% of the area. The areas now follow from the mesh, and the totals at `Re_cell` 100 and 30 from repeat runs. Those at 10 and 3 were not repeated, so their totals are `null` with the reason beside them. No gate, figure or conclusion uses these fields. On the uniform grids up to `R/dx = 40` the staircase total is 3.5 to 4 times the marker total; in the stretched cases at `Re_cell` 100 and 30 it is 0.45 and 0.15 of it.
 6. **Marker totals are slightly off in three stretched cases:** `q_total_marker_w` and `area_marker_m2` at `Re_cell` 30, 10 and 3 count 40 of the 64 marker angles, two of them past the outflow boundary. The area is 5.3% too large there. The heat is 0.1% too low in `str_ausm_fo_re30`; it was not measured in the other two. No gate or figure uses these values. The benchmark now counts only markers inside the domain.
