@@ -1,5 +1,5 @@
-//! `SealedBodyWallPlugin` keeps the gas mass around a curved body at rest, and the budget of
-//! a moving body with a nozzle.
+//! `SealedBodyWallPlugin` keeps the gas mass around a curved body at rest, lets nothing but
+//! the jet through a body with a nozzle, and keeps the budget of a moving body.
 //! `.github/scripts/rank-seam-tests.sh` runs this on 1, 2 and 4 ranks.
 
 use field_core::*;
@@ -32,8 +32,9 @@ struct Case {
     shape: RigidBodyShape,
     order: Order,
     sealed: bool,
-    /// Velocity along x; a moving body carries a nozzle.
+    /// Velocity along x.
     speed: f64,
+    nozzle: bool,
     slip_setting: bool,
     periodic: Wrap,
 }
@@ -51,6 +52,7 @@ const SPHERE: Case = Case {
     order: None,
     sealed: true,
     speed: 0.0,
+    nozzle: false,
     slip_setting: false,
     periodic: Wrap::None,
 };
@@ -87,7 +89,7 @@ fn run(case: Case) -> App {
     });
     let mut body = MovingBodyIbmPlugin::new(bodies.collect(), gas(0.0))
         .with_wall_thermal(SolidWallThermal::MovingAdiabatic);
-    if case.speed != 0.0 {
+    if case.nozzle {
         let jet = NozzleStateSpec::ExitState {
             rho: 3.0 * P / (287.05 * 300.0),
             p: 3.0 * P,
@@ -172,12 +174,29 @@ fn sealed_walls_conserve() {
     }
     for order in ORDERS {
         for slip_setting in [false, true] {
-            let app = run(Case { order, speed: 180.0, slip_setting, ..SPHERE });
+            let app = run(Case { order, speed: 180.0, nozzle: true, slip_setting, ..SPHERE });
             let b = budget(&app);
             assert!(b.nozzle_flux.rho > 0.0 && b.n_covered_total > 0 && b.n_fresh_total > 0);
             let what = format!("moving with a nozzle, {order:?}, slip={slip_setting}, budget");
             errors.push((what, budget_error(&app)));
         }
+    }
+    // The budget closes even if gas crosses the wall, so check the wall flux itself.
+    for order in ORDERS {
+        let app = run(Case { order, nozzle: true, ..SPHERE });
+        let full = {
+            let cells = app.get_resource_ref::<MovingNozzleCells>().unwrap();
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let owned = |c: &usize| cells.is_nozzle_cell[*c] && mesh.is_local_cell(*c);
+            (0..mesh.n_cells_total()).filter(owned).count() as f64
+        };
+        let full = app.get_resource_ref::<CommResource>().unwrap().0.all_reduce_sum_f64(full);
+        assert!(full > 0.0, "no cell has a face that the nozzle covers in full");
+        let b = budget(&app);
+        assert!(b.nozzle_flux.rho > 0.0);
+        let through_wall = (b.ibm_wall_flux.rho / b.nozzle_flux.rho).abs();
+        errors.push((format!("at rest with a nozzle, {order:?}, wall flux / jet"), through_wall));
+        errors.push((format!("at rest with a nozzle, {order:?}, budget"), budget_error(&app)));
     }
     let ranks = run(SPHERE).get_resource_ref::<CommResource>().unwrap().0.size();
     for periodic in [Wrap::BoundaryPlugin, Wrap::Halo] {
@@ -189,7 +208,7 @@ fn sealed_walls_conserve() {
             let case = Case { order, periodic, ..SPHERE };
             let what = format!("across a periodic boundary, {periodic:?}, {order:?}");
             errors.push((format!("{what}, gas mass"), mass_change(&run(case))));
-            let moving = run(Case { speed: 180.0, ..case });
+            let moving = run(Case { speed: 180.0, nozzle: true, ..case });
             errors.push((format!("{what}, moving, budget"), budget_error(&moving)));
         }
     }
