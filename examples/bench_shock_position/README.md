@@ -1,5 +1,7 @@
 # `bench_shock_position` — Kitamura's 1-D steady-shock stability map and total-enthalpy preservation
 
+**Notice, 2026-12-26:** The second-order results of part (b) (`muscl_minmod`, `muscl_mc`, check K-B2) were made with gas crossing the cylinder faces, a fault of the second-order flux; part (a) and the first-order results are not affected by it.
+
 > **Pass bands were fixed before the first production run and have never been
 > widened.** They were committed in the two binaries' module docs by this
 > goal's own pre-build commit ("wip: kitamura 1-D shock-position +

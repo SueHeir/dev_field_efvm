@@ -1,5 +1,7 @@
 # `bench_carbuncle` — shock-instability gate (Quirk odd–even duct + hypersonic cylinder carbuncle)
 
+**Notice, 2026-12-26:** The four `muscl_hllc` cylinder points, all recorded as non-physical, were made with gas crossing the cylinder faces, a fault of the second-order flux; the duct and the first-order points are not affected by it.
+
 > **Pass bands were fixed before this run and have never been widened.** The
 > bands in [§3 Pass bands](#3-pass-bands) are byte-identical to the ones
 > committed by the predecessor goal `cfd-efvm-carbuncle-quirk-cylinder-gate`

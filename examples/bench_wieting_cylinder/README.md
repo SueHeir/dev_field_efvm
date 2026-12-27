@@ -1,5 +1,7 @@
 # `bench_wieting_cylinder` — Wieting (1987, NASA TM-100484) Mach 6.47 Cylinder Hypersonic Pressure & Cold-Wall Heating Validation
 
+**Notice, 2026-12-26:** The two `ausm_muscl` cases, both recorded as `non_finite`, were made with gas crossing the cylinder faces, a fault of the second-order flux; the first-order cases are not affected by it.
+
 **Status:** VALIDATION — gated against primary experimental tables (NASA TM-100484) and analytical hypersonic limits
 **Evidence tier:** Experimental (NASA LaRC 8-ft HTT, Run 37 & Run 38 tables) + Analytical cross-checks (Rayleigh–Pitot, 2-D Fay–Riddell Eq. C1, Billig 1967)
 **Hosts:** Arm A, Arm B, and Arm C run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
