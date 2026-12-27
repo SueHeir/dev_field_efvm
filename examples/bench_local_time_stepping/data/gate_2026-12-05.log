@@ -16,13 +16,13 @@
 # warnings in test_cfd's manifest are pre-existing and are on main) and
 # `cargo test --release -p cfd_steady` (14 passed, 0 failed).
 #
-# host = Elizabeths-Mac-Mini.local = mini-1 (Apple M6, 12 cores), shared with
+# host = an aarch64 macOS machine (Apple M6, 12 cores), shared with
 # other fleet jobs (both Macs were at 4/4 slots when this was queued, and this
 # job waited for a slot), so every wall clock below is an UPPER BOUND under
 # contention.
 #
-# CROSS-HOST, CROSS-TREE DETERMINISM, now measured over nine runs on mini-1,
-# mini-2 and elizabeth-hpc (x86_64), against six successive mains: all nine
+# CROSS-HOST, CROSS-TREE DETERMINISM, now measured over nine runs on aarch64 macOS (A),
+# aarch64 macOS (B) and a Linux machine (x86_64), against six successive mains: all nine
 # residual-history CSVs in this directory are BYTE-IDENTICAL run to run -- not
 # agreeing to the printed digits, the same bytes for every one of the ~30 000
 # recorded residual values -- and every step count, field agreement, observable,
@@ -54,7 +54,7 @@
 #                  the per-cell dt spread on a uniform inviscid mesh is ~1 by construction (README)
 #   G5 exact       `stiff` converges to the exact steady solution within 1.0e-6 in both modes
 #   G4 inert       plugin absent vs present-but-disabled: bitwise identical state and clock
-# host = Elizabeths-Mac-Mini.local   (every timing number below is from this host)
+# host = an aarch64 macOS machine   (every timing number below is from this host)
 
 # ── case: oblique shock on a wedge ──────────────────────────────
 # M_inf = 3  theta = 15 deg  gamma = 1.4  inviscid  flux = HLLC 1st order
@@ -105,5 +105,5 @@
 # billig         PASS
 # stiff          PASS
 # timeaccurate   PASS
-# host = Elizabeths-Mac-Mini.local
+# host = an aarch64 macOS machine
 # OVERALL PASS
