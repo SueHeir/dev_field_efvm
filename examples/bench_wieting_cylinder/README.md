@@ -68,6 +68,10 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 | `G3_stagnation_pressure_abs` | **PASS** | `p0=34069.3 Pa` (vs RP `-3.30%`, vs TM `-10.16%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
 | `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=1.36%` | `|p80-p40|/p80 <= 3%` |
 
+**The `G4` numbers of both arms look better than they are, because the finest runs were cut short.** In the
+steady flow `|p80-p40|/p80` is 1.91% in Arm A, with `p_obs=0.31` and `GCI=10.1%`, and 2.55% in Arm B. `G4`
+passes either way.
+
 ### Arm C — Wall-Clustered Stretched `UniformMesh` (`x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall)
 
 | Gate | Verdict | Measured (`str_ausm_fo_re3`) | Pre-declared Pass Band |
@@ -123,13 +127,17 @@ The four cases that reached a limit; each cell gives the stop reason and steps, 
 | `adi_hllc_fo_r40` | `steady` 21,600, 25.63, 82.36 | `wall_cap` 18,200, 25.59, 82.13 | `steady` 19,800, 25.63, 82.36 |
 
 - **The solver changes hardly move these flows.** The eight other cases that finish do so at the same step as
-  before, with $p_0$ and $q_0$ within `1.1e-5`. At equal steps the present code and that of 2026-12-07 differ
-  by at most `6e-7` in both for AUSM⁺-up and Rusanov, and `7e-5` for HLLC.
+  before, with $p_0$ and $q_0$ within `1.1e-5`. Over the first 200 to 2,000 steps the present code and that
+  of 2026-12-07 differ by at most `6e-7` in both for AUSM⁺-up and Rusanov, and `7e-5` for HLLC.
+- **HLLC runs separate once the flow loses its symmetry**, at 12,000 to 16,000 steps in `adi_hllc_fo_r40`.
+  Tiny differences then decide when it happens: on one machine, $p_0$ of the two codes differs by 17% at step
+  14,000, and the end states by 0.2%. No gate uses this case.
 - **Both `ausm_muscl` cases still blow up by step 200**, now with cell-centre states at the cylinder
   faces (the fault noted on 2026-12-26 is fixed). So that fault was not the only cause.
 - **HLLC loses its symmetry late.** `iso_hllc_fo_r40` is still symmetric at its limit (`sym_p_max = 5.2e-5`,
   `ft = 19.8`), and $p_0$ then falls from 32.1 to 25.7 kPa. Do not compare its two short records.
-- The limit of `iso_ausm_fo_r80` is the 2400 s of the earlier record. [`sweep.py`](sweep.py) says 1500 s.
+- The limit of `iso_ausm_fo_r80` is the 2400 s of the earlier record. [`sweep.py`](sweep.py)
+  said 1500 s until 2026-12-27.
 - The long runs are in `out/long_limit/`. No gate reads them.
 
 ---

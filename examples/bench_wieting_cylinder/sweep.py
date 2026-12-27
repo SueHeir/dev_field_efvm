@@ -44,7 +44,7 @@ CASES = [
     {"tag": "iso_ausm_fo_r10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 120, "sample_every": 100},
     {"tag": "iso_ausm_fo_r20", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 240, "sample_every": 150},
     {"tag": "iso_ausm_fo_r40", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 1500, "sample_every": 200},
+    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 2400, "sample_every": 200},
     {"tag": "iso_ausm_muscl_r40", "wall": "isothermal", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
     {"tag": "iso_rusanov_fo_r40", "wall": "isothermal", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
     {"tag": "iso_hllc_fo_r40", "wall": "isothermal", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},

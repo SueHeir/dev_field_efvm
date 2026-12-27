@@ -135,9 +135,8 @@
 #                           `$BENCH_PYTHON examples/bench_shock_position/sweep.py
 #                           --plot --check`.
 #   wieting_cylinder_m647 — Wieting (1987, NASA TM-100484) Mach 6.47 cold-wall
-#                           hypersonic cylinder (14 cases, 2 arms; Arm A 2/6 PASS,
-#                           4/6 FAIL with Blocker 1 resolved and Blocker 2 open;
-#                           Arm B 3/4 PASS). Re-gate from committed JSONs:
+#                           hypersonic cylinder (18 cases, 3 arms; Arm A 3/6 PASS,
+#                           Arm B 3/4 PASS, Arm C 1/6 PASS). Re-gate from committed JSONs:
 #                           `uv run --with matplotlib --with numpy python3
 #                           examples/bench_wieting_cylinder/sweep.py --plot`.
 # run.sh records the same eleven absences from the other side. The count is now
@@ -1380,7 +1379,7 @@ checks = [
 run_by_run_sh = false
 # Arms A and B: 8dd4c860. Arm C is still of 2026-12-07, so the record has no single commit.
 solver_commit = "unknown"
-run_by_run_sh_reason = "14-case hypersonic Mach 6.47 cylinder sweep (up to 184x400 cells) takes about 3.5 core-hours and records honest FAILs on Arm A heat-flux gates G5/G6 (Blocker 2: UniformMesh IBM thermal boundary-layer under-resolution at Re_D=1e5). Re-gate from committed JSONs: `uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot`."
+run_by_run_sh_reason = "18-case hypersonic Mach 6.47 cylinder sweep (up to 184x400 cells) takes about 3.5 core-hours and records honest FAILs on Arm A heat-flux gates G5/G6 (Blocker 2: UniformMesh IBM thermal boundary-layer under-resolution at Re_D=1e5). Re-gate from committed JSONs: `uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot`."
 measured = "Arms A and B run again 2026-12-27 with solver 8dd4c860 on x86_64-linux (release), recorded set-ups and wall-clock limits. Arm A (cold isothermal wall): 3 PASS (G2 clean p/p0 RMS 0.0643 <= 0.08, G3 p0 33821.4 Pa, -4.00% vs RP, -10.81% vs TM, G4 |p80-p40|/p80 = 0.85% <= 3%), 3 FAIL (G1 stop=wall_cap at 9000 steps / ft=9.3 on 2400 s cap, sym_p_max=6.099e-3; G5 q/q0 RMS 0.1798 > 0.12; G6 q0 154.22 kW/m^2, -68.3% vs FR, -77.0% vs TM, |q80-q40|/q80=46.3%), 0 clamped ghosts. Arm B (adiabatic control): 3 PASS, 1 FAIL of 4. ONE VERDICT CHANGED: Arm B G1, PASS to FAIL, because adi_ausm_fo_r80 reached its 1500 s cap at 5600 steps; the earlier, faster machine finished 15800. With a 14400 s limit (out/long_limit, not gated) both r80 cases are steady and G1 passes in both arms. RECORD OF 2026-12-07 (aarch64-macos): Arm A 3 PASS, 3 FAIL (p0 34207.8 Pa, q0 157.32 kW/m^2, wall_cap at 13600 steps); Arm B 4 PASS. Arm C (stretched grids) is still of 2026-12-07."
 weakness = "Calorically perfect air vs 8-ft HTT methane-air combustion products (~7% p0 and ~10-27% q0 offset); UniformMesh IBM cannot resolve delta_stag=0.178 mm at Re_D=1e5 (dx/delta_stag=2.67, Re_cell=487 >> 3 at R/dx=80, Blocker 2); iso_ausm_fo_r80 hit its 2400 s wall cap at 9000 steps / ft=9.3 (ptp_q=2.39e-2 vs 5e-3 steady threshold), so G1 depends on the machine."
 
