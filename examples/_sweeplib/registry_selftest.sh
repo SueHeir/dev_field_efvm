@@ -154,6 +154,21 @@ cp "$BAK/keep" examples/manifest.toml
 
 warns "record older than its crates"      f2707db0 "field_efvm_solver"
 warns "commit that is not in the clone"   0123456 "not in this clone"
+warns "record made with an older FIELD"   5a0d0155 "FIELD went from 5c26fda to"
+
+# The two questions behind those warnings, on commits whose answer is known: ecaa3c77
+# changed comments only, 5edeb07b changed code, fe09d495 changed a message.
+if $PY - <<'PYTHON'
+import sys
+sys.path.insert(0, "examples/_sweeplib")
+import registry
+crates = [(c, registry.code_changed(f"{c}^", c, "crates")) for c in ("ecaa3c77", "5edeb07b", "fe09d495")]
+assert [changed for _, changed in crates] == [False, True, True], crates
+assert registry.locked_revisions("5a0d0155") == {"FIELD": "5c26fda", "GRASS": "3e00781"}
+assert registry.locked_revisions("0123456") == {}
+PYTHON
+then echo "ok   [comments, code and locked revisions are told apart]"
+else echo "FAIL [comments, code and locked revisions]"; fails=$((fails+1)); fi
 
 $PY examples/_sweeplib/registry.py check >/dev/null 2>&1
 rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX")"

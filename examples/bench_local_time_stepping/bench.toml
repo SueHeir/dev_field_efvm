@@ -22,9 +22,9 @@ manifest_id = "local_time_stepping_equivalence"
 table = "verifications"
 label = '''[bench_local_time_stepping](bench_local_time_stepping/README.md)'''
 col2 = '''local (per-cell CFL) time stepping reaches the same converged answer as global `dt`, faster on a stiff mesh, and is bitwise inert when off'''
-col3 = '''full (4 cases, one process, mini-1, main @ 4eafe63)'''
+col3 = '''full (4 cases, one process, x86_64-linux, 2026-12-27; speedup from 2026-12-05)'''
 evidence = "json"
-result = '''{verdict} — wedge/billig/stiff agree to {g1_wedge:~.1e} / {g1_billig:~.1e} / {g1_stiff:~.1e} relative (band {g1_wedge.band:~.0e}); β identical to {beta_deg:~.1e}°, Δ/R to {standoff_diff:~.1e} ({beta_cells:~.1e} and {standoff_cells:~.1e} cells of front position, band {beta_cells.band:.2f}); exact steady solution to {exact_stiff:~.2e} (band {exact_stiff.band:~.0e}); ×{wall_stiff:.2f} wall clock on the stiff viscous mesh (band ×{wall_stiff.band:.1f}); plugin absent vs disabled {inert}; {residual_csvs} committed residual histories, {byte_identical} over nine runs across mini-1, mini-2 and elizabeth-hpc. Wedge wall clock is only ×{wall_wedge:.2f} ({wedge_spread}) — reported, not gated, see README. {gates.in_band} of {gates.total} gated checks in band'''
+result = '''{verdict} — wedge/billig/stiff agree to {g1_wedge:~.1e} / {g1_billig:~.1e} / {g1_stiff:~.1e} relative (band {g1_wedge.band:~.0e}); β identical to {beta_deg:~.1e}°, Δ/R to {standoff_diff:~.1e} ({beta_cells:~.1e} and {standoff_cells:~.1e} cells of front position, band {beta_cells.band:.2f}); exact steady solution to {exact_stiff:~.2e} (band {exact_stiff.band:~.0e}); ×{wall_stiff:.2f} wall clock on the stiff viscous mesh (band ×{wall_stiff.band:.1f}, measured 2026-12-05 with `4eafe63`, not measured again); plugin absent vs disabled {inert}; {residual_csvs} committed residual histories; those of 2026-12-05 were {byte_identical} over nine runs on aarch64 and x86_64. Wedge wall clock is only ×{wall_wedge:.2f} ({wedge_spread}) — reported, not gated, see README. {gates.in_band} of {gates.total} gated checks in band'''
 
 # G1 agreement, per case: the field difference between the global-dt and
 # local-dt marches, against the 1.0e-3 band printed on the same line.
@@ -81,9 +81,10 @@ section = "case: stiff wall-clustered mesh, viscous"
 re = '''distance from the exact steady solution: global [0-9.eE+-]+ +local ([0-9.eE+-]+)'''
 band_re = '''distance from the exact steady solution:.* +\(band ([0-9.eE+-]+)\)'''
 
-# G3 speedup: the ONE gated timing number, on the stiff case only.
+# G3 speedup: the ONE gated timing number, on the stiff case only. Needs an idle machine,
+# so it stays at the value of 2026-12-05 until it is measured again.
 [row.value.wall_stiff]
-log = "data/gate.log"
+log = "data/gate_2026-12-05.log"
 section = "case: stiff wall-clustered mesh, viscous"
 re = '''speedup to steadiness: steps x[0-9.]+ +wall-clock x([0-9.]+)'''
 band_re = '''\(band x([0-9.]+) wall-clock\)'''
@@ -93,7 +94,7 @@ cmp = "ge"
 # for the same reason it is in the README: a speedup table that quietly omits
 # the case where the method is slower is not evidence.
 [row.value.wall_wedge]
-log = "data/gate.log"
+log = "data/gate_2026-12-05.log"
 section = "case: oblique shock on a wedge"
 re = '''speedup to steadiness: steps x[0-9.]+ +wall-clock x([0-9.]+)'''
 gated = false
@@ -116,7 +117,7 @@ glob = "data/*_residual.csv"
 # gate log and README instead. `registry.py check --require-json` reports this
 # row as not fully derived because of these two.
 [row.quote.byte_identical]
-file = "data/gate.log"
+file = "data/gate_2026-12-05.log"
 text = "BYTE-IDENTICAL run to run"
 
 [row.quote.wedge_spread]

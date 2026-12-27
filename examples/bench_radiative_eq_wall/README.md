@@ -18,7 +18,7 @@ python3 examples/bench_radiative_eq_wall/sweep.py --run               # run 20 c
 uv run --with matplotlib python3 examples/bench_radiative_eq_wall/sweep.py --plot  # gate + regenerate plots
 ```
 
-> **Host provenance:** All builds, unit tests, clippy/rustdoc checks, and the full 20-case verification sweep were executed across both Mac minis (`Elizabeths-Mac-Mini` / `mini-1` and `Elizabeths-Mac-Mini-2` / `mini-2`, `aarch64-macos`) via `mac-run`, and the exact host/architecture and wall time are recorded in every committed JSON below.
+> **Run again on 2026-12-27** on `x86_64-linux` with the solver of `82005844`. All 20 cases give the record of 2026-12-07 (`aarch64-macos`) bit for bit: every step count, temperature, heat flux and profile in the JSON files is identical, and only platform and run time differ. All 69 gates have the same value as before. Later changes to the wall heat flux and to immersed walls (`fccd87d9`, `adcf5760`, `652a28c9`) therefore do not reach this benchmark.
 
 ---
 
@@ -36,14 +36,14 @@ All pass bands below were declared in `sweep.py` **before** running the solver a
 
 ### Summary by case group
 
-| Group | Description | Levels / Parameters | Host (`arch`) | Gate tally | Headline result |
+| Group | Description | Levels / Parameters | Platform | Gate tally | Headline result |
 |---|---|---|---|---|---|
-| **Case 1a** (`bc_ny*`) | Body-fitted `RadiativeEquilibriumWall` ($\varepsilon=0.85, T_{\text{hot}}=2000\text{ K}, T_{\text{amb}}=0\text{ K}, \mathrm{Bi}_{\text{rad}}=1.3625$) | $N_y \in \{8, 16, 32, 64\}$ | `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2` (`aarch64-macos`) | **16 PASS, 0 FAIL** | $|T_w/T_w^*-1| = 7.53\times 10^{-10} \dots 1.04\times 10^{-8}$, balance $1.18\times 10^{-12} \dots 1.36\times 10^{-11}$ |
-| **Case 1b** (`ibm_ny*`) | Face-aligned `RadiativeEquilibriumGhostCellIbmPlugin` (same parameters) | $N_y \in \{8, 16, 32, 64\}$ | `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2` (`aarch64-macos`) | **20 PASS, 0 FAIL** | Matches body-fitted BC to every printed digit; `compute_wall_heat_flux` vs solver $= 0.000$ |
-| **Case 2a** (`bc_eps*`) | Emissivity regime sweep at $N_y = 16$ (adiabatic $\to$ blackbody) | $\varepsilon \in \{0.0, 0.05, 0.25, 0.85, 1.0\}$ | `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2` (`aarch64-macos`) | **16 PASS, 0 FAIL** | Strictly monotone $T_w = 2000.0 \to 1875.9 \to 1638.8 \to 1380.8 \to 1344.8\text{ K}$; $\varepsilon=0$ gives $|q|=7.68\times 10^{-7}\text{ W/m}^2$ |
-| **Case 2b** (`ibm_eps*`) | IBM adiabatic ($\varepsilon=0$) & blackbody ($\varepsilon=1$) limits at $N_y = 16$ | $\varepsilon \in \{0.0, 1.0\}$ | `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2` (`aarch64-macos`) | **8 PASS, 0 FAIL** | Matches body-fitted BC; $|T_w/T_w^*-1| = 3.71\times 10^{-9}, 1.70\times 10^{-9}$ |
-| **Case 2c** (`*_amb500`) | Finite radiative sink ($T_{\text{amb}} = 500\text{ K}, \varepsilon = 0.85$) on BC and IBM | $N_y = 16$ | `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2` (`aarch64-macos`) | **9 PASS, 0 FAIL** | $T_w = 1384.644\text{ K}$ ($|T_w/T_w^*-1| = 1.74\times 10^{-9}$), balance $2.71\times 10^{-12}$ |
-| **Case 3** (`ibm_offset_ny*`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{8, 16, 32, 64\}$ | `Elizabeths-Mac-Mini`, `Elizabeths-Mac-Mini-2` (`aarch64-macos`) | *diagnostic (4/4 complete)* | $|T_w/T_w^*-1| = 1.58\times 10^{-3} \to 1.89\times 10^{-4}$ ($O(h)$, staircase offset error) |
+| **Case 1a** (`bc_ny*`) | Body-fitted `RadiativeEquilibriumWall` ($\varepsilon=0.85, T_{\text{hot}}=2000\text{ K}, T_{\text{amb}}=0\text{ K}, \mathrm{Bi}_{\text{rad}}=1.3625$) | $N_y \in \{8, 16, 32, 64\}$ | `x86_64-linux` | **16 PASS, 0 FAIL** | $|T_w/T_w^*-1| = 7.53\times 10^{-10} \dots 1.04\times 10^{-8}$, balance $1.18\times 10^{-12} \dots 1.36\times 10^{-11}$ |
+| **Case 1b** (`ibm_ny*`) | Face-aligned `RadiativeEquilibriumGhostCellIbmPlugin` (same parameters) | $N_y \in \{8, 16, 32, 64\}$ | `x86_64-linux` | **20 PASS, 0 FAIL** | Matches body-fitted BC to every printed digit; `compute_wall_heat_flux` vs solver $= 0.000$ |
+| **Case 2a** (`bc_eps*`) | Emissivity regime sweep at $N_y = 16$ (adiabatic $\to$ blackbody) | $\varepsilon \in \{0.0, 0.05, 0.25, 0.85, 1.0\}$ | `x86_64-linux` | **16 PASS, 0 FAIL** | Strictly monotone $T_w = 2000.0 \to 1875.9 \to 1638.8 \to 1380.8 \to 1344.8\text{ K}$; $\varepsilon=0$ gives $|q|=7.68\times 10^{-7}\text{ W/m}^2$ |
+| **Case 2b** (`ibm_eps*`) | IBM adiabatic ($\varepsilon=0$) & blackbody ($\varepsilon=1$) limits at $N_y = 16$ | $\varepsilon \in \{0.0, 1.0\}$ | `x86_64-linux` | **8 PASS, 0 FAIL** | Matches body-fitted BC; $|T_w/T_w^*-1| = 3.71\times 10^{-9}, 1.70\times 10^{-9}$ |
+| **Case 2c** (`*_amb500`) | Finite radiative sink ($T_{\text{amb}} = 500\text{ K}, \varepsilon = 0.85$) on BC and IBM | $N_y = 16$ | `x86_64-linux` | **9 PASS, 0 FAIL** | $T_w = 1384.644\text{ K}$ ($|T_w/T_w^*-1| = 1.74\times 10^{-9}$), balance $2.71\times 10^{-12}$ |
+| **Case 3** (`ibm_offset_ny*`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{8, 16, 32, 64\}$ | `x86_64-linux` | *diagnostic (4/4 complete)* | $|T_w/T_w^*-1| = 1.58\times 10^{-3} \to 1.89\times 10^{-4}$ ($O(h)$, staircase offset error) |
 
 ---
 

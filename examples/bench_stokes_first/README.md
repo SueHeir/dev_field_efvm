@@ -7,8 +7,30 @@ a wall-normal grid ladder, a time-step ladder, and momentum-thickness growth
 over a decade in time.
 
 **Status: PASS, 71 of 71 gated checks.** Spatial order 2.0026 / 2.0013 / 2.0004,
-temporal order 3.0176 / 3.0099 / 3.0070, momentum-thickness exponent 0.499969
-with worst ratio error 8.4e-5. This supersedes a **FAIL** in which gate 2 gave
+temporal order 3.0176 / 3.0086 / 3.0047, momentum-thickness exponent 0.499969
+with worst ratio error 8.4e-5.
+
+**Run again on 2026-12-27** on `x86_64-linux` with the solver of `82005844`. All 11
+cases are complete and every gate passes, with unchanged bands. Text below that
+speaks of the runs of 2026-12-05 on the Macs describes the previous record.
+
+| Quantity | 2026-12-05 (`824bd57`) | 2026-12-27 (`82005844`) | Band |
+|---|---|---|---|
+| Spatial order at the three times | 2.0026 / 2.0013 / 2.0004 | the same | 1.70 to 2.30 |
+| Finest `L2` at the three times | 7.4325e-6 / 4.4192e-6 / 2.6288e-6 | the same | 1e-2 |
+| Temporal order at `t` = 5e-3 s | 3.0176 | 3.0176 | 2.70 to 3.30 |
+| Temporal order at `t` = 1e-2 s | 3.0099 | 3.0086 | 2.70 to 3.30 |
+| Temporal order at `t` = 2e-2 s | 3.0070 | 3.0047 | 2.70 to 3.30 |
+| Exponent of `θ(t)` | 0.499969 | 0.499969 | 0.48 to 0.52 |
+| Worst `θ` ratio error | 8.4325e-5 | 8.4325e-5 | 0.02 |
+
+The reason is rounding. Since `a2d56e0a` the solver uses a newer FIELD, which adds up
+the faces of a cell in another order. The version before it
+gives every velocity of the old record bit for bit, in all 11 cases. Only the finest time steps show it, where consecutive levels differ by a few
+1e-12 of `U`. The files in `out/x86/` and `out/hostcmp/` belong to the previous record
+and no longer equal `out/json/` to the last bit.
+
+**About the record of 2026-12-05.** This supersedes a **FAIL** in which gate 2 gave
 2.4580 at the last sample time. **No band was moved** — the earlier gate declared
 a `10⁻¹²` f64 noise floor but tested only the *largest* consecutive difference, so
 a rung already saturated at round-off entered a five-point fit. That floor is now
@@ -25,7 +47,7 @@ merged.
 | binary | `cargo run --release --bin bench_stokes_first -- --mode {profile,thickness} ...` |
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
 | evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
-| hosts | both Mac minis via `~/projects/fleet/bin/mac-run`; host recorded in every JSON |
+| platform | `x86_64-linux`, 2026-12-27; recorded in every JSON |
 | second target | `out/x86/*.json` + `out/x86/compare.txt` — the same 17 levels re-run on `x86_64-unknown-linux-gnu` and compared digit for digit; `out/hostcmp/` — the superseded ladder re-run on each Mac and on a binary built at the predecessor's own commit (§7.4). Not gated |
 | superseded | `out/superseded_ny32/` — the `ny = 32` temporal ladder and verdict table whose gate-2 FAIL this change diagnoses and fixes (§7.1). Kept as the record, not scored |
 
@@ -621,12 +643,12 @@ confirming for this grid too that the closed form cannot measure this gate.
 | `t` [s] | `d_k = ‖u_k − u_{k+1}‖₂ / U` for the 5 consecutive pairs | rungs kept | fitted order | Richardson, retained triples | verdict |
 |---|---|---|---|---|---|
 | 5e-3 | 1.1678e-7, 1.4206e-8, 1.7517e-9, 2.1749e-10, 2.7096e-11 | 5 of 5 | **3.0176** | 3.039, 3.020, 3.010, 3.005 | **PASS** |
-| 1e-2 | 1.4116e-8, 1.7397e-9, 2.1593e-10, 2.6894e-11, 3.3474e-12 | 5 of 5 | **3.0099** | 3.020, 3.010, 3.005, 3.006 | **PASS** |
-| 2e-2 | 1.9209e-9, 2.3848e-10, 2.9706e-11, 3.6962e-12, *4.2088e-13* | 4 of 5 | **3.0070** | 3.010, 3.005, 3.007 | **PASS** |
+| 1e-2 | 1.4116e-8, 1.7397e-9, 2.1593e-10, 2.6895e-11, 3.3628e-12 | 5 of 5 | **3.0086** | 3.020, 3.010, 3.005, 3.000 | **PASS** |
+| 2e-2 | 1.9209e-9, 2.3848e-10, 2.9707e-11, 3.7154e-12, *4.7426e-13* | 4 of 5 | **3.0047** | 3.010, 3.005, 2.999 | **PASS** |
 
 Band `[2.70, 3.30]`, expected 3 (SSP-RK3). The italicised rung at `T₃` is the one
-the §4.2 screen discards: `4.2088e-13 < 10⁻¹²`. Every retained rung is above the
-floor, and the shallowest retained margin is `3.6962e-12`, **3.7×** the floor, at
+the §4.2 screen discards: `4.7426e-13 < 10⁻¹²`. Every retained rung is above the
+floor, and the shallowest retained margin is `3.7154e-12`, **3.7×** the floor, at
 the finest retained rung of the worst sample time. Richardson orders on the
 retained triples run from 3.005 to 3.039, so the fits are not averaging anything
 ragged: the ladder is third order wherever it is above round-off.

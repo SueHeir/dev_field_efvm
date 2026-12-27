@@ -16,7 +16,9 @@ python3 examples/bench_sutherland_couette/sweep.py --gate    # evaluate all 16 p
 uv run --with matplotlib python3 examples/bench_sutherland_couette/sweep.py --plot
 ```
 
-> **Host provenance note:** `mac-run` was attempted first on both `mini-1` and `mini-2` and exited `75` because both Mac minis were at 100% disk capacity (`114 MiB` and `111 MiB` free on `/System/Volumes/Data`). Per `mac-fleet` fallback policy, the release tests and 10-case sweep were executed via `qsub` on `elizabeth-hpc` (`x86_64-linux`). Every JSON file records `arch = "x86_64-linux"`.
+> **Run again on 2026-12-27** on `x86_64-linux` with the solver of `82005844`. All 16 gates pass with unchanged bands. The only gate value that moved is the energy balance `G12`, from 3.692e-12 to 6.031e-12.
+>
+> **The solver did not cause this.** Nine of the ten files recorded on 2026-12-07 were made with a stricter stopping tolerance than the benchmark had when it was committed: a residual drop of 1e-10 instead of 1e-9. With 1e-10 today's code gives all nine old files again, bit for bit. Those runs therefore stopped about 10 % later than the committed benchmark does. The tenth file, conduction on 128 cells, was made with 1e-9 and is bit-identical now. All ten now come from the benchmark as it is committed; no setting was changed.
 
 ---
 
@@ -37,26 +39,26 @@ uv run --with matplotlib python3 examples/bench_sutherland_couette/sweep.py --pl
 | `G9_couette_tau_ny128` | **PASS** | `4.083e-05` | `<= 1.0e-03` |
 | `G10_couette_q_lo_ny128` | **PASS** | `6.238e-05` | `<= 1.0e-03` |
 | `G11_couette_q_hi_ny128` | **PASS** | `2.335e-04` | `<= 5.0e-03` |
-| `G12_couette_energy_balance` | **PASS** | `3.692e-12` | `<= 1.0e-06` |
+| `G12_couette_energy_balance` | **PASS** | `6.031e-12` | `<= 1.0e-06` |
 | `G13_couette_order_u` | **PASS** | `2.017` | `>= 1.85` |
 | `G14_couette_order_t` | **PASS** | `2.010` | `>= 1.85` |
 | `G15_white_sutherland_override` | **PASS** | `tau_err=1.582e-04, q_lo_err=2.411e-04` | `<= 2.0e-03` |
 | `G16_negative_control_const_mu` | **PASS** | `tau_err=45.4%, q_lo_err=45.4%` | `>= 40%` (rejects constant $\mu$) |
 
-### Per-Run Table (`elizabeth-hpc`, `x86_64-linux`, release)
+### Per-Run Table (`x86_64-linux`, release, on a busy machine)
 
 | Run ID | Mesh | Stop | Steps | Wall [s] | $L_2(u)/U$ | $L_2(T)/\Delta T$ | $\tau_{\text{err}}$ | $q_{\text{lo,err}}$ | $q_{\text{hi,err}}$ | Balance |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `suth_conduction_ny16` | $1\times 16$ | `complete` | 31,000 | 3.6 | — | `1.743e-03` | — | `2.380e-03` | `2.380e-03` | `2.078e-11` |
-| `suth_conduction_ny32` | $1\times 32$ | `complete` | 99,000 | 21.2 | — | `4.317e-04` | — | `5.875e-04` | `5.875e-04` | `5.065e-11` |
-| `suth_conduction_ny64` | $1\times 64$ | `complete` | 354,500 | 132.2 | — | `1.077e-04` | — | `1.464e-04` | `1.464e-04` | `6.709e-11` |
-| `suth_conduction_ny128` | $1\times 128$ | `complete` | 1,218,000 | 904.2 | — | `2.690e-05` | — | `3.657e-05` | `3.657e-05` | `5.527e-10` |
-| `suth_couette_ny16` | $1\times 16$ | `complete` | 59,000 | 7.5 | `2.220e-03` | `5.902e-03` | `2.740e-03` | `4.149e-03` | `1.520e-02` | `3.803e-13` |
-| `suth_couette_ny32` | $1\times 32$ | `complete` | 161,000 | 30.7 | `5.400e-04` | `1.451e-03` | `6.609e-04` | `1.007e-03` | `3.751e-03` | `2.452e-13` |
-| `suth_couette_ny64` | $1\times 64$ | `complete` | 505,500 | 184.1 | `1.340e-04` | `3.611e-04` | `1.637e-04` | `2.500e-04` | `9.348e-04` | `2.920e-12` |
-| `suth_couette_ny128` | $1\times 128$ | `complete` | 1,773,000 | 977.1 | `3.345e-05` | `9.018e-05` | `4.083e-05` | `6.238e-05` | `2.335e-04` | `3.692e-12` |
-| `suth_couette_white_ny64` | $1\times 64$ | `complete` | 514,500 | 182.0 | `1.286e-04` | `3.458e-04` | `1.582e-04` | `2.411e-04` | `9.996e-04` | `2.917e-12` |
-| `const_couette_control_ny64` | $1\times 64$ | `complete` | 529,000 | 138.5 | `5.327e-02` | `6.681e-02` | `4.536e-01` | `4.536e-01` | `4.536e-01` | `1.309e-12` |
+| `suth_conduction_ny16` | $1\times 16$ | `complete` | 28,000 | 1.6 | — | `1.743e-03` | — | `2.380e-03` | `2.380e-03` | `2.164e-10` |
+| `suth_conduction_ny32` | $1\times 32$ | `complete` | 89,500 | 8.8 | — | `4.317e-04` | — | `5.875e-04` | `5.875e-04` | `4.742e-10` |
+| `suth_conduction_ny64` | $1\times 64$ | `complete` | 320,000 | 56.6 | — | `1.077e-04` | — | `1.464e-04` | `1.464e-04` | `6.024e-10` |
+| `suth_conduction_ny128` | $1\times 128$ | `complete` | 1,218,000 | 426.6 | — | `2.690e-05` | — | `3.657e-05` | `3.657e-05` | `5.527e-10` |
+| `suth_couette_ny16` | $1\times 16$ | `complete` | 53,000 | 3.0 | `2.220e-03` | `5.902e-03` | `2.740e-03` | `4.149e-03` | `1.520e-02` | `4.431e-12` |
+| `suth_couette_ny32` | $1\times 32$ | `complete` | 145,000 | 14.1 | `5.400e-04` | `1.451e-03` | `6.609e-04` | `1.007e-03` | `3.751e-03` | `7.775e-13` |
+| `suth_couette_ny64` | $1\times 64$ | `complete` | 454,500 | 81.4 | `1.340e-04` | `3.611e-04` | `1.637e-04` | `2.500e-04` | `9.348e-04` | `1.717e-12` |
+| `suth_couette_ny128` | $1\times 128$ | `complete` | 1,583,500 | 553.0 | `3.345e-05` | `9.018e-05` | `4.083e-05` | `6.238e-05` | `2.335e-04` | `6.031e-12` |
+| `suth_couette_white_ny64` | $1\times 64$ | `complete` | 462,500 | 85.8 | `1.286e-04` | `3.458e-04` | `1.582e-04` | `2.411e-04` | `9.996e-04` | `2.666e-12` |
+| `const_couette_control_ny64` | $1\times 64$ | `complete` | 471,000 | 64.9 | `5.327e-02` | `6.681e-02` | `4.536e-01` | `4.536e-01` | `4.536e-01` | `4.917e-12` |
 
 ---
 
@@ -82,4 +84,4 @@ uv run --with matplotlib python3 examples/bench_sutherland_couette/sweep.py --pl
 
 1. **1-D channel geometry, body-fitted isothermal walls only:** This benchmark verifies variable-property $\mu(T)$ and $k(T)$ on uniform Cartesian 1-D channels with body-fitted `IsothermalWall` BCs. It does not exercise 2-D boundary-layer growth (flat plate), curved-body IBM staircase heat flux (`bench_wieting_cylinder`), or axisymmetric stagnation heating (Fay–Riddell).
 2. **Calorically perfect $c_p$ and constant $\mathrm{Pr}$:** Temperature-dependent $c_p(T)$ (thermally perfect air), vibrational excitation, and dissociation are outside scope here; $k(T) = \mu(T) c_p / \mathrm{Pr}$ varies strictly in proportion to $\mu(T)$.
-3. **Executed on `elizabeth-hpc` (`x86_64-linux`) rather than the Mac minis:** Both `mini-1` and `mini-2` were at 100% disk full (`114 MiB` / `111 MiB` free), causing `mac-run` to exit `75`. All results were produced via `qsub` on `elizabeth-hpc` and should be cross-checked on `aarch64-macos` once disk space on the Macs is cleared.
+3. **One platform:** all runs are from `x86_64-linux`; `aarch64` is not covered.
