@@ -80,11 +80,11 @@ x_start = 0.5         # downstream absorbing layer over x in [0.5, 0.9]
 sigma = 2.0e4
 
 [run]
-steps = 9000          # reaches a flat plateau by ~step 6000 at D/dx = 12
+steps = 13100         # RK substeps; Cd varies by 0.81 % over the last 20 % at D/dx = 12
 print_every = 1000
 average_frac = 0.2    # average / test steadiness over the last 20 %
 # Steady-state density-residual samples, in COMPLETED steps (steps above counts
-# RK substeps, so 9000 substeps is 3000 completed steps ⇒ 60 samples).
+# RK substeps, so 13100 substeps is 4366 completed steps ⇒ 87 samples).
 # Reported, never gated — see the result block.
 resid_every = 50
 

@@ -4,13 +4,13 @@
   "nx": 200,
   "ny": 150,
   "steps": 15475,
-  "sim_time": 3.200055e-2,
+  "sim_time": 3.200033e-2,
   "tripped": false,
-  "min_rho": 1.041916e-2,
-  "min_p": 2.087859e3,
-  "closure_max": 1.142e-12,
+  "min_rho": 1.041639e-2,
+  "min_p": 2.088305e3,
+  "closure_max": 1.931e-13,
   "n_covered": 1916,
   "n_fresh": 1920,
-  "wall_secs": 2114.05,
+  "wall_secs": 1455.41,
   "verdict": "PASS"
 }
