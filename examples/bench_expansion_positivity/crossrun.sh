@@ -12,12 +12,13 @@
 #   ./crossrun.sh pm    -j 6     # bench_prandtl_meyer: 6 matrix points x 6 options
 #   ./crossrun.sh rs             # bench_riemann_suite: the whole gate x 6 options
 #   ./crossrun.sh cb    -j 6     # bench_carbuncle:     4 cylinder cases x 6 options
+#   ./crossrun.sh cb-no-slip -j 6  # the same with a no-slip cylinder wall
 #
 # Written for bash 3.2 (macOS system bash): no `wait -n`, no associative arrays.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 
-GROUP="${1:?usage: crossrun.sh pm|rs|cb [-j N]}"; shift
+GROUP="${1:?usage: crossrun.sh pm|rs|cb|cb-no-slip [-j N]}"; shift
 JOBS=6
 if [ "${1:-}" = "-j" ]; then JOBS="$2"; shift 2; fi
 
@@ -102,7 +103,7 @@ rs)
     printf 'rs %-20s gate_rc=%s\n' "$opt" "$?"
   done
   ;;
-cb)
+cb|cb-no-slip)
   # The four MUSCL cylinder cases of bench_carbuncle. The quirk-duct half of
   # that benchmark hand-wires `compute_slopes_system` / `muscl_flux_system`
   # directly instead of going through `MusclPlugin`, so the escape hatch cannot
@@ -114,15 +115,17 @@ m10_n40 10 40
 m20_n20 20 20
 m20_n40 20 40
 "
+  WALL=slip; DIR=carbuncle
+  if [ "$GROUP" = cb-no-slip ]; then WALL=no-slip; DIR=carbuncle_no_slip; fi
   BIN=target/release/examples/bench_carbuncle_cylinder
   [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 64; }
   for opt in $OPTIONS; do
-    out="$ROOT/carbuncle/$opt"; mkdir -p "$out/logs"
+    out="$ROOT/$DIR/$opt"; mkdir -p "$out/logs"
     while read -r label mach n; do
       [ -n "${label:-}" ] || continue
       sem
       ( set_env "$opt"
-        "$BIN" --flux muscl_hllc --mach "$mach" --cells-per-d "$n" \
+        "$BIN" --flux muscl_hllc --mach "$mach" --cells-per-d "$n" --wall "$WALL" \
                --json "$out/cyl_muscl_hllc_$label.json" --max-seconds 900 \
                > "$out/logs/cyl_$label.log" 2>&1
         printf 'cb %-20s %-8s rc=%s\n' "$opt" "$label" "$?" ) &
@@ -130,6 +133,6 @@ m20_n40 20 40
   done
   wait
   ;;
-*) echo "crossrun.sh: unknown group '$GROUP' (pm|rs|cb)" >&2; exit 64 ;;
+*) echo "crossrun.sh: unknown group '$GROUP' (pm|rs|cb|cb-no-slip)" >&2; exit 64 ;;
 esac
 echo "crossrun $GROUP: done"

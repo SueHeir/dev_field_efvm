@@ -191,8 +191,8 @@ invocation and no result file in this repo sets either variable, and
 ## The same options on a bow shock
 
 `crossrun.sh cb` runs the four second-order HLLC cylinder cases of `bench_carbuncle` under
-each option. Its results were never recorded here. They were run on 2026-12-27, with that
-benchmark's free-slip wall and with the no-slip wall it had before. Each entry gives the
+each option, with that benchmark's free-slip wall. `crossrun.sh cb-no-slip` repeats them with
+the no-slip wall it had before. Both were run on 2026-12-27. Each entry gives the
 verdict of `bench_carbuncle`, `N` (limit 0.02) and `P` in cells (limit 1).
 
 Free-slip wall:
@@ -204,7 +204,7 @@ Free-slip wall:
 | `characteristic` | PASS, 0.0000, 0.53 | PASS, 0.0066, 0.52 | **FAIL**, 0.0321, 0.75 | **FAIL**, 0.0228, 0.41 |
 | `conserved_clip` | PASS, 0.0000, 0.53 | PASS, 0.0000, 0.67 | PASS, 0.0000, -0.19 | PASS, 0.0007, 0.55 |
 
-No-slip wall, `--wall no-slip`:
+No-slip wall:
 
 | option | M 10, 20 cells | M 10, 40 cells | M 20, 20 cells | M 20, 40 cells |
 |---|---|---|---|---|
