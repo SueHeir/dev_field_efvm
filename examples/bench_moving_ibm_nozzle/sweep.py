@@ -128,7 +128,6 @@ def check_mpi_invariance(out_dir: Path) -> dict:
     )
     res = {
         "gate": "mpi_rank_invariance_summary",
-        "host": d1["host"],
         "arch": d1["arch"],
         "ranks_tested": [1, 2, 4],
         "band_rel_diff": band,
