@@ -23,7 +23,7 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 2. **Attached moving nozzle inflow patch (`cfd_ibm::moving_nozzle::MovingNozzle`):**
    - Defined in body-local coordinates (`local_center`, `local_normal`, `exit_radius`, optional `active_window`, 2-D slit or 3-D circular aperture) and rigidly attached to a `MovingRigidBody` by `body_id`.
    - Supports `NozzleStateSpec::ExitState` (direct static primitives + relative exhaust speed) and `NozzleStateSpec::TotalConditions` (chamber stagnation $p_0, T_0$ and exit Mach $M_e$, expanded via exact 1-D isentropic ideal-gas relations).
-   - Composes world-frame exhaust velocity $u_{\text{exit,world}} = v_{\text{nozzle,body}} + V_{\text{exit,rel}}\,\hat{n}_{\text{exit}}$ into the solid ghost cells behind the nozzle exit plane, so sonic/supersonic underexpanded jets, Mach disks, and ground impingement are handled natively and conservatively by the solver's Riemann flux.
+   - Takes the exhaust velocity in the world frame, $u_{\text{exit,world}} = v_{\text{nozzle,body}} + V_{\text{exit,rel}}\,\hat{n}_{\text{exit}}$, and imposes the flux of that exit state on the part of each face that the exit covers. A subsonic exit takes the pressure outside. Underexpanded jets, Mach disks and ground impingement then follow from the solver.
 
 3. **Axisymmetric ($r$-$z$) support (`cfd_axisym::AxisymmetricMesh`):**
    - `MovingBodyIbmPlugin<M: StructuredMesh = UniformMesh>` is generic over `StructuredMesh` and supports `cfd_axisym::AxisymmetricMesh` via `MovingBodyIbmPlugin::<AxisymmetricMesh>::for_mesh(...).with_axisymmetric(true)`.
@@ -34,39 +34,45 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 
 ## 2. Results & Pre-Declared Gate Ledger
 
-**Overall: 7 PASS, 0 FAIL** (`summary.json`). All gates run in `--release` on `x86_64-linux`, 2026-12-26 and 27. Gates 1 and 2 have no nozzle and ran before the nozzle change of 2026-12-27; the first 2 to 6 % of each run was repeated after it and is identical.
+**Overall: 7 PASS, 0 FAIL** (`summary.json`). All gates run in `--release` on `x86_64-linux`, 2026-12-26 and 27. Gates 1 and 2 have no nozzle and ran before the nozzle changes of 2026-12-27, which do not reach them.
 
 | Gate | Measured | Pre-Declared Pass Band | Verdict |
 |---|---|---|---|
 | **1. Galilean invariance** (`Re=20`, $20\text{ cells}/D$, $U_{\text{rel}}=45\text{ m/s}$, $t^*=3$) | $C_{D,\text{static}} = 1.8249$, $C_{D,\text{moving}} = 1.7577$ ($\Delta = 3.68\%$); $C_p$ RMS $= 4.93\%$ | $\Delta C_D \le 5\%$, $C_p\text{ RMS} \le 5\%$ | **PASS** |
 | **2. Impulsively started translating cylinder** (`Re=40`, $20\text{ cells}/D$, $U_0=55\text{ m/s}$, $t^*=8.00$) | $C_{D,\text{early}} = 1.8459 \to C_{D,\text{late}} = 1.5850$ vs ref $1.52$ ($\text{err} = 4.28\%$) | $|\text{err}| \le 15\%$ and $C_{D,\text{early}} > C_{D,\text{late}}$ | **PASS** |
-| **3. Global mass/momentum/energy budgets** (moving body + $M_e=1.5$ nozzle, 200 steps) | `NormalInterpolated`: closure $5.68\times 10^{-14}$, $\dot{m}$ err $1.50\%$, thrust err $0.26\%$; `ConservativeRedistribute`: closure $5.72\times 10^{-14}$, $\dot{m}$ err $2.69\%$, thrust err $0.43\%$ | closure $\le 10^{-11}$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$ | **PASS** |
-| **4. Hot-jet positivity** ($T_0=2500\text{ K}$, $M_e=2.0$, $p_e/p_{\text{amb}}=51.1$, $p_{\text{amb}}=1\text{ kPa}$, 400 steps) | `tripped = false`, $\min\rho = 3.90\times 10^{-3}\text{ kg/m}^3$, $\min p = 831.4\text{ Pa}$ | `tripped == false`, $\min\rho > 0$, $\min p > 0$ | **PASS** |
-| **5. MPI rank invariance** (`np = 1, 2, 4`, moving body + nozzle crossing $x=1, y=1$ seams, 100 steps) | max rel diff $= 4.01\times 10^{-15}$ across all 11 scalar/field metrics; `n_covered = 9`, `n_fresh = 9` exact match | max rel diff $\le 10^{-11}$, cell transitions match | **PASS** |
-| **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `NormalInterpolated`: closure $1.21\times 10^{-12}$, area err $0.003\%$, $\dot{m}$ err $2.90\%$, thrust err $0.46\%$, swirl $0$; `ConservativeRedistribute`: closure $1.38\times 10^{-12}$, $\dot{m}$ err $3.64\%$, thrust err $0.57\%$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, swirl $\le 10^{-11}$, `tripped == false` | **PASS** |
-| **Demo: Descending vehicle + supersonic jet over flat wall** ($200\times 150$, $t=32\text{ ms}$, 15,475 steps) | `tripped = false`, closure $9.98\times 10^{-13}$, `cov = 1916`, `fresh = 1920`, 1080p MP4 | `tripped == false`, closure $\le 10^{-11}$ | **PASS** |
+| **3. Global mass/momentum/energy budgets** (moving body + $M_e=1.5$ nozzle, 200 steps) | `NormalInterpolated`: closure $5.68\times 10^{-14}$; `ConservativeRedistribute`: closure $5.82\times 10^{-14}$; both: $\dot{m}$, thrust and exit area exact to $10^{-6}$ or better | closure $\le 10^{-11}$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, exit area err $\le 10^{-9}$ | **PASS** |
+| **4. Hot-jet positivity** ($T_0=2500\text{ K}$, $M_e=2.0$, $p_e/p_{\text{amb}}=51.1$, $p_{\text{amb}}=1\text{ kPa}$, 400 steps) | `tripped = false`, $\min\rho = 3.83\times 10^{-3}\text{ kg/m}^3$, $\min p = 831.4\text{ Pa}$ | `tripped == false`, $\min\rho > 0$, $\min p > 0$ | **PASS** |
+| **5. MPI rank invariance** (`np = 1, 2, 4`, moving body + nozzle crossing $x=1, y=1$ seams, 100 steps) | max rel diff $= 4.06\times 10^{-15}$ across all 11 scalar/field metrics; `n_covered = 9`, `n_fresh = 9` exact match | max rel diff $\le 10^{-11}$, cell transitions match | **PASS** |
+| **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `NormalInterpolated`: closure $6.18\times 10^{-14}$; `ConservativeRedistribute`: closure $8.64\times 10^{-14}$; both: surface area err $0.003\%$, $\dot{m}$, thrust and exit area exact to $10^{-6}$ or better, swirl $0$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, exit area err $\le 10^{-9}$, swirl $\le 10^{-11}$, `tripped == false` | **PASS**, also on 2 and 3 times finer grids |
+| **Demo: Descending vehicle + supersonic jet over flat wall** ($200\times 150$, $t=32\text{ ms}$, 15,475 steps) | `tripped = false`, closure $1.93\times 10^{-13}$, `cov = 1916`, `fresh = 1920`, 1080p MP4 | `tripped == false`, closure $\le 10^{-11}$ | **PASS** |
 
-**Gate 1 is close to its limit.** Its $C_p$ RMS is 4.93 % against 5 %. The 2026-12-07 record has 4.39 %, measured on `aarch64-macos`. The solver of that date also gives 4.93 % on `x86_64-linux`, so the difference comes from the platform.
+**Gate 1 is close to its limit and depends on the time step.** Its $C_p$ RMS is 4.93 % against 5 %; the 2026-12-07 record has 4.39 %. The difference comes from `88df96dd`, not from the platform. The time step is limited over all cells, solid ones included. That commit stopped giving a moving state to cells buried in a body on a mesh one cell thick, so the step became about 2.5 % longer (5478 steps instead of 5621). With the old condition put back, this platform gives 4.3873 % and 5621 steps again.
 
-**Nozzle on a curved body, 2026-12-27.** Only gate 6 has one, and only its values moved. No limit changed.
+**Nozzle exit corrected, 2026-12-27.** Three faults of the solver are fixed. No limit changed.
 
-| Gate 6 | Flow before | Flow now | Thrust before | Thrust now |
-|---|---|---|---|---|
-| `NormalInterpolated` | 28.234 kg/s (2.67 % low) | 28.167 kg/s (2.90 % low) | 38533 N (0.91 % high) | 38360 N (0.46 % high) |
-| `ConservativeRedistribute` | 27.637 kg/s (4.73 % low) | 27.954 kg/s (3.64 % low) | 38279 N (0.25 % high) | 38402 N (0.57 % high) |
+- **Side faces blew.** On a curved body the exit steps from one cell layer to the next. The side faces of the nozzle cells also gave off gas, up to 5 % of the flow. They are wall now.
+- **Part of the exit was wall.** Exit faces more than 1.5 cells behind the exit plane did not blow. The finer the grid, the more was lost.
+- **The gas outside slowed the jet.** The exit state went through a Riemann problem with the gas outside, so the flow fell when that gas was above the exit pressure, and at the start of a run. Nothing outside can reach a supersonic exit. It now gets the flux of its own state. A subsonic exit keeps its total pressure and temperature and takes the pressure outside, down to the pressure at which it chokes.
 
-- **Side faces no longer blow.** Where the exit steps from one cell layer to the next, the sides of the nozzle cells also gave off gas, up to 5 % of the flow. They are wall now.
-- **The whole exit blows.** Exit faces more than 1.5 cells behind the exit plane used to be wall. With gate 6's sphere that lost up to 9 % of the exit area on its own grid, depending on position, and up to 60 % on finer grids.
-- **The flow in gate 6 stays low because the gate includes the start-up,** in which the jet has not yet cleared the exit: its error falls from 2.90 to 0.87 % when the run is four times as long. After start-up the flow and thrust of this sphere are within 1 % of the specified nozzle on three grids, axisymmetric and 3-D, at rest and at 60 m/s (`crates/field_efvm_ibm/tests/nozzle_on_sphere.rs`).
+| Flow error, limit 10 % | Before | Now |
+|---|---|---|
+| Gate 3 | 1.50 %, 2.69 % | 0 |
+| Gate 6, recorded grid | 2.67 %, 4.73 % | 0 |
+| Gate 6, twice as fine (`--refine 2`) | 15.5 %, 16.1 %: fails | 0, closure 1.3e-13 |
+| Gate 6, three times as fine (`--refine 3`) | 42.4 %, 43.1 %: fails | 0, closure 1.1e-13 |
+
+The two values are for `NormalInterpolated` and `ConservativeRedistribute`. In gate 4 the lowest density moved from 3.897e-3 to 3.834e-03 kg/m³, because the jet now starts at full strength. The closure of gate 6 is smaller because its pressure source is summed with less rounding error.
+
+**What gates 3 and 6 test now.** The solver imposes the exit flux, so an error of zero says that the exit has the right area, state and speed at every step. It does not test the jet downstream. Both gates now also require the exit area that the solver uses to equal the specified one: a nozzle of whole cells in gate 6 is only 9.3 % short and would pass the flow limit. `crates/field_efvm_ibm/tests/nozzle_outside_pressure.rs` compares the nozzle with the mass and energy that the gas gains.
 
 **Correction to gates 3 and 6, 2026-12-26.** The 2026-12-07 record compared the nozzle flow with the wrong reference. The limits have not changed.
 
 - **Wrong exit area.** The gates took their reference area from whole grid cells: a count of nozzle cells in gate 3, whole rings in gate 6. On these grids the exit is 4.8 cells wide and 4.2 rings deep. The solver of that date filled only whole cells and blew 17 % (gate 3) and 9 % (gate 6) less than specified. The reference was short by the same share, so both gates passed.
 - **Failure from `f2707db0` on.** That commit weights partly covered faces, so the solver blows through the exact exit area. The gate 3 count then took 6 cells for 4.8 and reported 21 % error; gate 6 reported 14 %. No later run of either gate was recorded, and the record kept saying PASS.
 - **Wrong speed in gate 6.** Its reference left out the 60 m/s of the body, although the flux is taken through fixed grid faces. Gate 3 had this right.
-- **Now** both gates compare with the specified exit area and the exhaust speed relative to the grid. The solver of 2026-12-07 fails them, with a flow error of 17.6 % and 15.0 %.
+- **Now** both gates compare with the specified exit area and the exhaust speed relative to the grid. This reference is the flux through fixed grid faces, $\rho (v + w) A$ for a body moving at $w$ in the direction of the jet. It is not what the nozzle supplies, $\rho v A$. The difference is gas that the body covers as it advances, which the budget counts separately. The solver of 2026-12-07 fails them, with a flow error of 17.6 % and 15.0 %.
 - **Independent check of gate 3's nozzle.** In a sealed box with the body at rest, the gas gains 99.5 % of the specified mass on this grid and 99.7 % on a grid twice as fine. With whole cells only it gains 83 % and 104 %.
-- **Test:** `cargo test --example bench_moving_ibm_nozzle` checks that both gates fail a nozzle of whole cells and one with 15 % less exit area. A loss of less than about 8 % (gate 3) or 6 % (gate 6) would still pass.
+- **Test:** `cargo test --example bench_moving_ibm_nozzle` checks that both gates fail a nozzle of whole cells and one with 15 % less exit area.
 
 ---
 
