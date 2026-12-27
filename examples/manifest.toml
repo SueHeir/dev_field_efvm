@@ -1410,8 +1410,8 @@ run_by_run_sh = false
 run_by_run_sh_reason = "7 gates, of which the Re=40 cylinder and the 15,475-step descending-jet demo take over half an hour each. cargo test --examples runs gates 3 and 6."
 tier_of_evidence = "mixed (exact-arithmetic conservation/MPI/Galilean invariance + published Re=40 cylinder simulation)"
 reference = "Dennis & Chang (1970), Fornberg (1980), Linnick & Fasel (2005) Re=40 cylinder drag (Cd_ref=1.52); exact mass/momentum/energy budget closure and 1/2/4-rank MPI invariance."
-measured = "7/7 PASS, 0 FAIL (x86_64-linux, release): Galilean dCd=3.68% (<=5%), Re=40 cylinder Cd_late=1.5850 (4.28% vs 1.52), budget closure 5.91e-14..6.00e-14, nozzle flow within 4.7% and thrust within 0.9% of the specified nozzle, hot-jet positivity clean, MPI np=1/2/4 max rel diff 7.54e-15, axisym closure 1.16e-13, descending-jet demo closure 1.14e-12."
-weakness = "Prescribed rigid-body motion only (no two-way fluid-structure feedback); staircased Cartesian fresh-cell reconstruction; a nozzle on a curved body can blow the wrong amount (README section 6, item 7)."
+measured = "7/7 PASS, 0 FAIL (x86_64-linux, release): Galilean dCd=3.68% (<=5%), Re=40 cylinder Cd_late=1.5850 (4.28% vs 1.52), budget closure 5.68e-14..5.72e-14, nozzle flow within 3.6% and thrust within 0.6% of the specified nozzle, hot-jet positivity clean, MPI np=1/2/4 max rel diff 4.01e-15, axisym closure 1.21e-12, descending-jet demo closure 9.98e-13."
+weakness = "Prescribed rigid-body motion only (no two-way fluid-structure feedback); staircased Cartesian fresh-cell reconstruction."
 
 [[validation]]
 id = "noneq_5sp_0d_bath"

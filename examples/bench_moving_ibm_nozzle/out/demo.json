@@ -8,9 +8,9 @@
   "tripped": false,
   "min_rho": 1.041916e-2,
   "min_p": 2.087859e3,
-  "closure_max": 1.142e-12,
+  "closure_max": 9.975e-13,
   "n_covered": 1916,
   "n_fresh": 1920,
-  "wall_secs": 2114.05,
+  "wall_secs": 1048.04,
   "verdict": "PASS"
 }

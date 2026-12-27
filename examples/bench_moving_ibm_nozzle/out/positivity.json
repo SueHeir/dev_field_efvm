@@ -12,6 +12,6 @@
   "n_covered": 14,
   "n_fresh": 14,
   "nozzle_mass_injected": 3.579457e-3,
-  "wall_secs": 9.01,
+  "wall_secs": 2.36,
   "verdict": "PASS"
 }

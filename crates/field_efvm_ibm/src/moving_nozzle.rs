@@ -374,53 +374,14 @@ impl MovingNozzle {
         pose.wall_velocity(self.world_center(pose))
     }
 
-    /// Test whether a solid ghost cell at `cell_center` (with outward surface
-    /// normal `cell_normal` and characteristic cell spacing `h`) belongs to this
-    /// nozzle's exit emitter band.
-    ///
-    /// A solid ghost cell belongs to the nozzle if:
-    /// 1. Its outward normal aligns with the nozzle exhaust normal (`n_cell · n_e > 0.5`).
-    /// 2. Its axial coordinate `s = (x_c - x_e) · n_e` lies within `[-1.5 * h, 0.5 * h]`
-    ///    (just behind the exit plane, inside the solid body).
-    /// 3. Its transverse distance from the nozzle axis is `<= exit_radius`.
-    #[inline]
-    pub fn contains_ghost_cell(
-        &self,
-        pose: &RigidPose,
-        cell_center: Vec3,
-        cell_normal: Vec3,
-        h: f64,
-    ) -> bool {
-        let xe = self.world_center(pose);
-        let ne = self.world_normal(pose);
-        let align = cell_normal[0] * ne[0] + cell_normal[1] * ne[1] + cell_normal[2] * ne[2];
-        if align <= 0.5 {
-            return false;
-        }
-        let d = [
-            cell_center[0] - xe[0],
-            cell_center[1] - xe[1],
-            if self.is_2d { 0.0 } else { cell_center[2] - xe[2] },
-        ];
-        let s = d[0] * ne[0] + d[1] * ne[1] + d[2] * ne[2];
-        if s < -1.5 * h || s > 0.5 * h {
-            return false;
-        }
-        let tx = d[0] - s * ne[0];
-        let ty = d[1] - s * ne[1];
-        let tz = if self.is_2d { 0.0 } else { d[2] - s * ne[2] };
-        let r_perp = (tx * tx + ty * ty + tz * tz).sqrt();
-        r_perp <= self.exit_radius
-    }
-
     /// Sub-cell area fraction `alpha in [0, 1]` of a Cartesian fluid↔solid face
     /// covered by this nozzle's exit aperture.
     ///
     /// - `face_centroid`: world-frame centroid of the fluid↔solid face.
     /// - `face_normal_sf`: outward unit normal pointing **from solid into fluid**.
     /// - `face_extents`: `[dx, dy, dz]` cell spacings of the face's adjacent cell.
-    /// - `h_axial`: axial spacing along the face normal used for the exit-plane
-    ///   band check (`s in [-1.5 * h_axial, 1.0 * h_axial]`).
+    ///
+    /// Counts at any distance from the exit plane: on a curved body the rim lies behind it.
     ///
     /// When [`Self::subcell_flux_weighting`] is `true` and the face normal
     /// aligns with `world_normal(pose)` (`n_sf · n_e > 1 - 1e-9`):
@@ -442,7 +403,6 @@ impl MovingNozzle {
         face_centroid: Vec3,
         face_normal_sf: Vec3,
         face_extents: Vec3,
-        h_axial: f64,
     ) -> f64 {
         let fn_len = (face_normal_sf[0] * face_normal_sf[0]
             + face_normal_sf[1] * face_normal_sf[1]
@@ -469,9 +429,6 @@ impl MovingNozzle {
             if self.is_2d { 0.0 } else { face_centroid[2] - xe[2] },
         ];
         let s = d[0] * ne[0] + d[1] * ne[1] + d[2] * ne[2];
-        if s < -1.5 * h_axial || s > 1.0 * h_axial {
-            return 0.0;
-        }
 
         if !self.subcell_flux_weighting {
             let tx = d[0] - s * ne[0];
@@ -570,7 +527,6 @@ impl MovingNozzle {
         face_centroid: Vec3,
         face_normal_sf: Vec3,
         dr: f64,
-        h_axial: f64,
     ) -> f64 {
         let fn_len = (face_normal_sf[0] * face_normal_sf[0]
             + face_normal_sf[1] * face_normal_sf[1]
@@ -590,12 +546,7 @@ impl MovingNozzle {
         if align <= 0.5 {
             return 0.0;
         }
-        let dz = face_centroid[0] - xe[0];
         let r_mid = face_centroid[1];
-        let s = dz * ne[0] + (r_mid - xe[1]) * ne[1];
-        if s < -1.5 * h_axial || s > 1.0 * h_axial {
-            return 0.0;
-        }
         if !self.subcell_flux_weighting {
             let r_perp = (r_mid - xe[1]).abs();
             return if r_perp <= self.exit_radius { 1.0 } else { 0.0 };
@@ -639,13 +590,10 @@ pub struct MovingNozzleCells {
     /// Rank-local effective nozzle exit area `sum(alpha_f * A_f)` \[m^2\] across
     /// owned exit faces (sum across MPI ranks via `comm.all_reduce_sum_f64`).
     pub effective_area: f64,
-    /// Current-substep partial-face nozzle flux rate `sum(∓ alpha * F_noz * A_f)`
-    /// entering owned fluid cells, recorded by `apply_subcell_nozzle_flux_system`
-    /// for exact `IbmBudget` accounting without re-evaluating Riemann fluxes.
-    pub(crate) substep_partial_nozzle_rate: ConsVar,
-    /// Current-substep partial-face wall flux rate `sum(∓ alpha * F_wall * A_f)`
-    /// replaced by nozzle flux on owned fluid cells.
-    pub(crate) substep_partial_wall_remove_rate: ConsVar,
+    /// Flux of the nozzles into owned fluid cells in the current substep.
+    pub(crate) substep_nozzle_rate: ConsVar,
+    /// What the wall flux gains when the nozzles' share leaves it in the current substep.
+    pub(crate) substep_wall_rate: ConsVar,
 }
 
 #[cfg(test)]
@@ -701,7 +649,7 @@ mod tests {
     }
 
     #[test]
-    fn nozzle_contains_ghost_cell_follows_body_pose() {
+    fn covered_face_follows_the_body_at_any_depth() {
         let spec = NozzleStateSpec::TotalConditions {
             p0: 100_000.0,
             t0: 1000.0,
@@ -709,14 +657,13 @@ mod tests {
         };
         let noz = MovingNozzle::new(0, [0.0, -0.5, 0.0], [0.0, -1.0, 0.0], 0.15, spec);
         let pose = RigidPose::translating([1.0, 2.0, 0.0], [0.0, -5.0, 0.0]);
-        let h = 0.05;
-        // Center of exit plane is at (1.0, 1.5, 0.0); a solid cell just above it at (1.05, 1.52, 0.0)
-        // with outward normal (0, -1, 0) has s = -0.02 in [-0.075, 0.025] and r_perp = 0.05 <= 0.15.
-        assert!(noz.contains_ghost_cell(&pose, [1.05, 1.52, 0.0], [0.0, -1.0, 0.0], h));
-        // Outside exit radius
-        assert!(!noz.contains_ghost_cell(&pose, [1.25, 1.52, 0.0], [0.0, -1.0, 0.0], h));
-        // Wrong normal (side wall of vehicle)
-        assert!(!noz.contains_ghost_cell(&pose, [1.05, 1.52, 0.0], [1.0, 0.0, 0.0], h));
+        let covered = |face, n_sf| noz.face_area_fraction(&pose, face, n_sf, [0.05; 3]);
+        // The exit centre is at (1.0, 1.5, 0.0).
+        for depth in [0.0, 0.02, 0.2] {
+            assert!((covered([1.05, 1.5 + depth, 0.0], [0.0, -1.0, 0.0]) - 1.0).abs() < 1e-12);
+        }
+        assert_eq!(covered([1.25, 1.5, 0.0], [0.0, -1.0, 0.0]), 0.0);
+        assert_eq!(covered([1.05, 1.5, 0.0], [1.0, 0.0, 0.0]), 0.0);
     }
 
     #[test]
@@ -767,7 +714,6 @@ mod tests {
                                 fc,
                                 [0.0, -1.0, 0.0],
                                 [h, h, h],
-                                h,
                             );
                             assert!(
                                 (0.0..=1.0).contains(&a_sub),
@@ -780,7 +726,6 @@ mod tests {
                                 fc,
                                 [0.0, -1.0, 0.0],
                                 [h, h, h],
-                                h,
                             );
                             sum_stair += a_stair * face_area;
                         }
@@ -835,7 +780,6 @@ mod tests {
                         [fx, 0.5, 0.025],
                         [0.0, -1.0, 0.0],
                         [h, h, dz],
-                        h,
                     );
                     sum_2d += a * h * dz;
                 }
@@ -857,7 +801,6 @@ mod tests {
                     &pose_ax,
                     [0.5, r_mid, 0.0],
                     [-1.0, 0.0, 0.0],
-                    dr,
                     dr,
                 );
                 let face_area = std::f64::consts::TAU * r_mid * dr;
@@ -884,15 +827,14 @@ mod tests {
         };
         let xe = noz.world_center(&pose);
         let h = 0.05;
-        let a_center = noz.face_area_fraction(&pose, xe, [0.0, -1.0, 0.0], [h, h, h], h);
+        let a_center = noz.face_area_fraction(&pose, xe, [0.0, -1.0, 0.0], [h, h, h]);
         let a_far = noz.face_area_fraction(
             &pose,
             [xe[0] + 0.25, xe[1], xe[2]],
             [0.0, -1.0, 0.0],
             [h, h, h],
-            h,
         );
-        let a_side = noz.face_area_fraction(&pose, xe, [1.0, 0.0, 0.0], [h, h, h], h);
+        let a_side = noz.face_area_fraction(&pose, xe, [1.0, 0.0, 0.0], [h, h, h]);
         assert!(a_center > 0.9 && a_center <= 1.0);
         assert_eq!(a_far, 0.0);
         assert_eq!(a_side, 0.0);
