@@ -113,6 +113,48 @@ nc "manifest understates the skip count"  examples/manifest.toml \
 nc "ci_validation.py stops naming a skipped entry"  examples/ci_validation.py \
    's{local_time_stepping_equivalence}{local_time_stepping_NOT_NAMED_HERE}g' check
 
+# A registered command must parse, and a skipped record must state its solver commit.
+nc "command with a flag its script lacks" examples/manifest.toml \
+   's{(bench_impinging_jet/sweep\.py)"}{$1 --plot"}' check
+nc "command with a package that is gone"  examples/manifest.toml \
+   's{-p field_efvm_solver}{-p cfd_solver}' check
+nc "command with an example that is gone" examples/manifest.toml \
+   's{--example poisson_mms}{--example poisson_nms}' check
+nc "example that is gone, with ="         examples/manifest.toml \
+   's{--example poisson_mms}{--example=poisson_nms}' check
+nc "shell script that is gone"            examples/manifest.toml \
+   's{command = "cargo run --release -p dev_field_efvm --example poisson_mms}{command = "bash examples/gone.sh}' check
+nc "skipped record with no solver commit" examples/manifest.toml \
+   's{solver_commit = "unknown"\n}{}' check
+
+# warns <name> <commit> <text> -- a record of stokes_first made with <commit> must give
+# a warning with <text> and leave the check green.
+warns() {
+  cp examples/manifest.toml "$BAK/keep"
+  perl -0pi -e "s{(id = \"stokes_first\".*?solver_commit = )\"[^\"]*\"}{\$1\"$2\"}s" examples/manifest.toml
+  $PY examples/_sweeplib/registry.py check >"$BAK/warn.log" 2>&1; local rc=$?
+  if [ $rc -eq 0 ] && grep -q "WARNING.*stokes_first.*$3" "$BAK/warn.log"; then
+    echo "ok   [$1] warns, exit=0"
+  else
+    echo "FAIL [$1] exit=$rc (want 0 and a warning)"; fails=$((fails+1))
+  fi
+  cp "$BAK/keep" examples/manifest.toml
+}
+# Forms that must pass.
+cp examples/manifest.toml "$BAK/keep"
+perl -0pi -e 's{command = "cargo run --release -p dev_field_efvm --example poisson_mms}{command = "bash .github/scripts/rank-seam-tests.sh --forest && python3 examples/bench_wieting_cylinder/sweep.py --help && ./target/release/examples/bench_moving_ibm_nozzle --mode mpi && cargo test --test=poiseuille_channel_validation && cargo run --example=poisson_mms}' examples/manifest.toml
+if cmp -s examples/manifest.toml "$BAK/keep"; then
+  echo "FAIL [valid forms]: the mutation matched nothing"; fails=$((fails+1))
+elif $PY examples/_sweeplib/registry.py check >"$BAK/forms.log" 2>&1; then
+  echo "ok   [valid forms pass]"
+else
+  echo "FAIL [valid forms]"; grep manifest.toml: "$BAK/forms.log"; fails=$((fails+1))
+fi
+cp "$BAK/keep" examples/manifest.toml
+
+warns "record older than its crates"      f2707db0 "field_efvm_solver"
+warns "commit that is not in the clone"   0123456 "not in this clone"
+
 $PY examples/_sweeplib/registry.py check >/dev/null 2>&1
 rc=$?; echo "restored: check exit=$rc (want 0), index sha $(sha "$INDEX")"
 [ $rc -eq 0 ] || fails=$((fails+1))

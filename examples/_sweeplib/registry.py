@@ -176,6 +176,8 @@ import glob
 import json
 import os
 import re
+import shlex
+import subprocess
 import sys
 import tomllib
 
@@ -327,9 +329,13 @@ def py_consts(base: str, script: str, where: str) -> dict:
         tree = ast.parse(open(path, encoding="utf-8").read(), filename=path)
         consts = {}
         for node in tree.body:
-            if not isinstance(node, ast.Assign):
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign) and node.value:
+                targets = [node.target]
+            else:
                 continue
-            for tgt in node.targets:
+            for tgt in targets:
                 if isinstance(tgt, ast.Name):
                     val = _literal(node.value)
                     if val is not _NOT_LITERAL:
@@ -1120,6 +1126,168 @@ def check_skips() -> list[str]:
     return errors
 
 
+def cargo_targets() -> tuple[dict, dict]:
+    """Workspace packages (name -> directory) and examples (name -> directory)."""
+    root = tomllib.load(open(os.path.join(REPO, "Cargo.toml"), "rb"))
+    packages = {root["package"]["name"]: REPO}
+    for path in glob.glob(os.path.join(REPO, "crates", "*", "Cargo.toml")):
+        name = tomllib.load(open(path, "rb"))["package"]["name"]
+        packages[name] = os.path.dirname(path)
+    examples = {e["name"]: os.path.dirname(os.path.join(REPO, e["path"]))
+                for e in root["example"]}
+    return packages, examples
+
+
+def script_strings(path: str) -> set:
+    """The string constants of a Python script, or the quoted words of Rust sources.
+
+    A script that imports `sweeplib` also takes the flags of that module.
+    """
+    if path.endswith(".py"):
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        found = {n.value for n in ast.walk(tree)
+                 if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        if any(isinstance(n, ast.Import) and n.names[0].name == "sweeplib"
+               or isinstance(n, ast.ImportFrom) and n.module == "sweeplib"
+               for n in ast.walk(tree)):
+            found |= script_strings(os.path.join(EXAMPLES, "_sweeplib", "sweeplib.py"))
+        return found
+    text = "".join(open(f, encoding="utf-8").read()
+                   for f in glob.glob(os.path.join(path, "*.rs")))
+    return set(re.findall(r'"([^"\n]*)"', text))
+
+
+def command_errors(command: str, packages: dict, examples: dict) -> list[str]:
+    """Files, cargo targets and flags that a shell command names but the tree lacks.
+
+    Checks `cargo` with -p, --example and --test, Python and shell scripts, and binaries
+    under target/release/examples. Knows no flags of a shell script, and skips every other
+    program.
+    """
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    errors, part = [], []
+    for word in [*lexer, ";"]:
+        if word.strip(";&|"):
+            joined = re.fullmatch(r"(--(?:package|example|test))=(.+)", word)
+            part += joined.groups() if joined else [word.removeprefix("./")]
+            continue
+        named = {flag: value for flag, value in zip(part, part[1:])
+                 if flag in ("-p", "--package", "--example", "--test")
+                 } if "cargo" in part else {}
+        package = named.get("-p", named.get("--package"))
+        if package and package not in packages:
+            errors.append(f"no package {package!r}")
+        elif "--test" in named and not any(
+                os.path.exists(os.path.join(packages[p], "tests", named["--test"] + ".rs"))
+                for p in ([package] if package else packages)):
+            errors.append(f"no test {named['--test']!r} in {package or 'any package'}")
+        example, flags, source = named.get("--example"), [], None
+        if example and "--" in part:
+            flags = part[part.index("--") + 1:]
+        for i, item in enumerate(part):
+            if item.startswith("target/release/examples/"):
+                example, flags = os.path.basename(item), part[i + 1:]
+            elif item.endswith(".py"):
+                source, flags = os.path.join(REPO, item), part[i + 1:]
+                if not os.path.exists(source):
+                    errors.append(f"no file {item}")
+                    flags = []
+                # Python's argument parser adds --help itself.
+                flags = [f for f in flags if f != "--help"]
+                break
+            elif item.endswith(".sh"):
+                if not os.path.exists(os.path.join(REPO, item)):
+                    errors.append(f"no file {item}")
+                flags = []
+                break
+        if example and example not in examples:
+            errors.append(f"no example {example!r}")
+            flags = []
+        flags = [f.split("=")[0] for f in flags if f.startswith("--")]
+        if flags:
+            known = script_strings(source or examples[example])
+            errors += [f"{os.path.relpath(source, REPO) if source else example} "
+                       f"has no flag {f}" for f in flags if f not in known]
+        part = []
+    return errors
+
+
+def check_commands(entries: dict) -> list[str]:
+    """Every registered command must name files, cargo targets and flags that exist."""
+    packages, examples = cargo_targets()
+    commands = [(f"examples/manifest.toml: {mid}.{key}", entry[key])
+                for mid, entry in entries.items()
+                for key in ("command", "regenerate") if key in entry]
+    skipped = py_consts(EXAMPLES, "ci_validation.py", "examples/ci_validation.py")
+    for mid, reason in skipped["DOCUMENTED_EXCLUSIONS"].items():
+        for command in re.findall(r"examples/\S+\.py(?: --[\w-]+)*", reason):
+            commands.append((f"examples/ci_validation.py: {mid}", command))
+    return [f"{where}: {error}" for where, command in commands
+            for error in command_errors(command, packages, examples)]
+
+
+def used_crates(example: str, packages: dict) -> list[str]:
+    """The workspace crates that an example's sources name, with their dependencies."""
+    text = "".join(open(f, encoding="utf-8").read()
+                   for f in glob.glob(os.path.join(EXAMPLES, example, "*.rs")))
+    todo, used = [p for p in packages if re.search(rf"\b{p}\b", text)], set()
+    while todo:
+        crate = todo.pop()
+        if crate in used or packages[crate] == REPO:
+            continue
+        used.add(crate)
+        manifest = tomllib.load(open(os.path.join(packages[crate], "Cargo.toml"), "rb"))
+        todo += [d for d in manifest.get("dependencies", {}) if d in packages]
+    return sorted(used)
+
+
+def git(*args: str) -> str | None:
+    """Output of a git command in this repository, or None if it fails."""
+    done = subprocess.run(["git", "-C", REPO, *args], capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def report_freshness(entries: dict) -> list[str]:
+    """Print which records that CI skips are older than the crates they use.
+
+    Only a missing `solver_commit` is an error. An old record is a warning, most changed
+    first: it may still be right. Commits from before the crates were renamed do not count.
+    """
+    packages, _ = cargo_targets()
+    errors, stale, fresh, unknown = [], [], [], []
+    for mid, entry in entries.items():
+        if entry.get("run_by_run_sh") is not False:
+            continue
+        commit = entry.get("solver_commit")
+        if not commit:
+            errors.append(f"examples/manifest.toml: {mid} is not run by CI and has no "
+                          f"`solver_commit`: give the commit that made the record, or "
+                          f"\"unknown\"")
+        elif commit == "unknown":
+            unknown.append(mid)
+        else:
+            crates = used_crates(entry["example"], packages)
+            sources = [os.path.join(rel(packages[c]), "src") for c in crates]
+            log = git("log", "--format=%h", f"{commit}..HEAD", "--", *sources)
+            if log is None:
+                unknown.append(f"{mid} ({commit} is not in this clone)")
+            elif log:
+                changed = [c for c, d in zip(crates, sources)
+                           if git("log", "-1", "--format=%h", f"{commit}..HEAD", "--", d)]
+                stale.append((len(log.split()), mid, commit, changed))
+            else:
+                fresh.append(mid)
+    print(f"\nRecords that CI does not run: {len(fresh)} made with the present crates, "
+          f"{len(stale)} with older ones, {len(unknown)} with an unknown commit.")
+    for count, mid, commit, changed in sorted(stale, reverse=True):
+        print(f"  WARNING {mid}: at least {count} commits since {commit} change "
+              f"{', '.join(changed)}")
+    if unknown:
+        print(f"  WARNING unknown: {', '.join(unknown)}")
+    return errors
+
+
 def unindexed(frags: list[dict]) -> list[tuple[str, str]]:
     """Benchmarks that DECLARE they have no row here, each with its reason.
 
@@ -1242,8 +1410,11 @@ def cmd_check(args) -> int:
         errors.append(f"{rel(INDEX)} is stale: regenerate with "
                       f"`python3 {GENERATED_BY}`")
     errors += check_skips()
+    entries, _ = load_manifest()
+    errors += check_commands(entries)
     report_unindexed(absent)
     report_transcripts(transcripts)
+    errors += report_freshness(entries)
     if args.require_json and transcripts:
         errors.append(f"{len(transcripts)} rows are not backed by a committed "
                       f"result file")

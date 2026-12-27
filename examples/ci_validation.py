@@ -107,7 +107,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "impinging_jet": (
         "14-case axisymmetric r-z Mac mini sweep with honest inviscid far-field FAILs "
-        "(8 PASS, 15 FAIL, 6 N/A); re-gate: python3 examples/bench_impinging_jet/sweep.py --plot"
+        "(9 PASS, 4 FAIL, 6 N/A, 10 WITHHELD); re-gate: python3 examples/bench_impinging_jet/sweep.py"
     ),
     "moving_ibm_nozzle": (
         "long Re=40 cylinder and descending-jet demo (7/7 PASS); gates 3 and 6 run in "
@@ -127,7 +127,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "rodrigues2024_mars_plate": (
         "18-case axisymmetric r-z Mac mini sweep with honest uniform-inflow FAILs "
-        "(6 PASS, 10 FAIL); re-gate: python3 examples/bench_rodrigues2024_mars_plate/sweep.py --plot"
+        "(6 PASS, 10 FAIL); re-gate: python3 examples/bench_rodrigues2024_mars_plate/sweep.py"
     ),
     "sutherland_couette": (
         "standalone variable-property Sutherland viscosity/conductivity 10-case sweep "
@@ -147,7 +147,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "underexpanded_jet": (
         "16-case uniform + p4est AMR sweep (9 PASS, 3 FAIL, 2 N/A, 2 WITHHELD); "
-        "re-gate: python3 examples/bench_underexpanded_jet/sweep.py --plot"
+        "re-gate: python3 examples/bench_underexpanded_jet/sweep.py"
     ),
     "viscous_periodic_shear": (
         "1/2/4/8-rank MPI triply-periodic viscous shear conservation gate recording "
