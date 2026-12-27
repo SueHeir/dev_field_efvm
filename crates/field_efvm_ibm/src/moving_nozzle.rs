@@ -646,8 +646,8 @@ pub struct MovingNozzleCells {
     pub effective_area: f64,
     /// Whether the gas outside a supersonic exit of this rank has stayed above
     /// [`NozzleStateSpec::highest_outside_pressure`] for more than ten times as long as the
-    /// exhaust takes to cross the exit. Results after that are not valid. The shorter peak when a
-    /// jet starts is not counted.
+    /// exhaust takes to cross the exit. Results are not valid while this lasts; the flag stays
+    /// set. The peak when a jet starts is usually shorter, but not always in a narrow channel.
     pub outside_pressure_too_high: bool,
     /// How long the outside pressure has been above that limit without a break \[s\].
     pub(crate) time_above_limit: f64,
@@ -927,7 +927,7 @@ mod tests {
             [0.0, -1.0, 0.0],
             [h, h, h],
         );
-// The jet leans towards +x, so the +x side of a step is part of the exit.
+        // The jet leans towards +x, so the +x side of a step is part of the exit.
         let a_forward = noz.face_area_fraction(&pose, xe, [1.0, 0.0, 0.0], [h, h, h]);
         let a_backward = noz.face_area_fraction(&pose, xe, [-1.0, 0.0, 0.0], [h, h, h]);
         assert!(a_center > 0.9 && a_center <= 1.0);

@@ -1426,7 +1426,8 @@ mode = "full"
 example = "bench_moving_ibm_nozzle"
 command = "cargo build --release --features mpi_uniform --example bench_moving_ibm_nozzle && for m in galilean impulsive budget positivity axisym demo; do target/release/examples/bench_moving_ibm_nozzle --mode $m --max-secs 20000; done && for n in 1 2 4; do mpirun -np $n target/release/examples/bench_moving_ibm_nozzle --mode mpi; done && python3 examples/bench_moving_ibm_nozzle/sweep.py --plot-only"
 run_by_run_sh = false
-solver_commit = "3665e730"
+# Gates 1 and 2, which have no nozzle, were run with 3665e730.
+solver_commit = "82005844"
 run_by_run_sh_reason = "7 gates, of which the Re=40 cylinder and the 15,475-step descending-jet demo take over half an hour each. cargo test --examples runs gates 3 and 6."
 tier_of_evidence = "mixed (exact-arithmetic conservation/MPI/Galilean invariance + published Re=40 cylinder simulation)"
 reference = "Dennis & Chang (1970), Fornberg (1980), Linnick & Fasel (2005) Re=40 cylinder drag (Cd_ref=1.52); exact mass/momentum/energy budget closure and 1/2/4-rank MPI invariance."

@@ -1868,7 +1868,8 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
             eprintln!(
                 "MovingNozzle: at t = {:.4e} s the gas outside a supersonic exit has {ratio:.2} times \
                  the pressure at which a shock enters the nozzle. The nozzle keeps blowing at full \
-                 strength, so results from here on are not valid.",
+                 strength, so results are not valid while this lasts. A long start-up peak in a \
+                 narrow channel can cause this too.",
                 sstate.time
             );
         }

@@ -1,5 +1,5 @@
 //! A nozzle on a sphere blows its specified flow and thrust at any grid and position, and a
-//! tilted one, on a sphere or a flat wall, blows them to 2 %.
+//! one tilted along a grid axis, on a sphere or a flat wall, blows them to 2 %.
 //! Run with `mpirun -np 1`, `2` and `4` as well: a rank seam then cuts the nozzle rim.
 
 use field_core::{
