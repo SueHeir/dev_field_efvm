@@ -1,6 +1,12 @@
 # bench_billig_standoff — Billig bow-shock standoff at M = 4, 6 and 8, 2-D cylinder
 
-**Notice, 2026-12-26:** The `hllc_muscl` cross-check, recorded as non-physical, was made with gas crossing the cylinder faces, a fault of the second-order flux; the first-order cases are not affected by it.
+**Free-slip wall, 2026-12-27:** the code now uses a free-slip wall. **All three Mach numbers
+stay `WITHHELD` with it:** at 40 cells per radius HLLC is flagged as a carbuncle and does not
+settle, at every Mach number, so the 80-cell runs cannot change the verdict and were left out.
+The tables and plots in this file therefore still come from the no-slip sweep. See [the comparison](#the-wall-no-slip-against-free-slip): much of the offset
+reported below came from the no-slip wall. `bench_carbuncle` has moved to a free-slip wall
+too, and HLLC now fails there at 20 cells/D as well as at 40, so the bracket quoted from it
+below holds for the no-slip wall only.
 
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
@@ -523,15 +529,43 @@ cross-check, not as the claim.
 timestep for no physical reason. Setting `Δz = Δx` keeps the 2-D run's `dt`
 honest.
 
-**Why the no-slip wall mirror is acceptable for an inviscid case.**
-`GhostCellIbmPlugin` mirrors **all three** velocity components
-(`u_ghost = 2u_wall − u_image`), i.e. a no-slip adiabatic wall. With
-`viscous = false` there is no wall shear term, and at a solid↔fluid face the
-direction-split Riemann problem has its normal velocity mirrored, so the contact
-speed `u*_n → 0` and the tangential momentum flux `ρ u*_n u_t → 0`: the face
-reduces to the slip-wall result up to `O(u*_n)`. No spurious inviscid boundary
-layer is produced. This is an argument, not a measurement — a slip-mirror
-cross-check is a listed follow-up.
+### The wall: no-slip against free-slip
+
+This README used to say that a no-slip mirror gives the slip-wall result in inviscid flow,
+with no false boundary layer. **That was an argument, and measurement contradicts it.** The
+mirror reverses all three velocity components. The Riemann solver then slows the gas along
+the wall, whatever the viscosity, in a layer about one cell thick on every grid. That
+layer pushes the shock outward.
+
+`GhostCellIbmPluginFor::with_slip()` reverses the normal component only. Same grids, flux
+and gates:
+
+| `M` | `R/Δx` | flux | Billig | `Δ/R`, no slip | `Δ/R`, free slip | flagged, no slip | flagged, free slip | free slip: state, peak-to-peak |
+|---|---|---|---|---|---|---|---|---|
+| 4 | 10 | hllc | 0.517 | 0.748 (+45 %) | 0.619 (+20 %) | no | no | settled, 0.15 % |
+| 4 | 20 | hllc | 0.517 | 0.660 (+28 %) | 0.627 (+21 %) | no | yes | not settled, 6.93 % |
+| 4 | 40 | hllc | 0.517 | 0.714 (+38 %) | 0.600 (+16 %) | yes | yes | not settled, 4.08 % |
+| 6 | 10 | hllc | 0.439 | 0.637 (+45 %) | 0.518 (+18 %) | no | no | settled, 0.13 % |
+| 6 | 20 | hllc | 0.439 | 0.553 (+26 %) | 0.525 (+20 %) | no | yes | settled, 0.15 % |
+| 6 | 40 | hllc | 0.439 | 0.607 (+38 %) | 0.493 (+12 %) | yes | yes | not settled, 5.88 % |
+| 6 | 40 | rusanov | 0.439 | 0.614 (+40 %) | 0.482 (+10 %) | no | no | settled, 0.00 % |
+| 8 | 10 | hllc | 0.415 | 0.631 (+52 %) | 0.448 (+8 %) | no | no | settled, 0.15 % |
+| 8 | 20 | hllc | 0.415 | 0.577 (+39 %) | 0.448 (+8 %) | yes | no | settled, 0.03 % |
+| 8 | 40 | hllc | 0.415 | 0.563 (+35 %) | 0.486 (+17 %) | yes | yes | not settled, 2.16 % |
+
+- **The shock distance is 8 to 21 % too large, before 26 to 52 %.** So much of the offset
+  that this file blames on the staircase and the first-order scheme came from the wall.
+- **Every Mach number would still be `WITHHELD`.** At `R/Δx = 40` HLLC is flagged as a
+  carbuncle at all three, and none of the three runs settles (2 to 6 % peak-to-peak against
+  0.15 %) in 34 to 37 flow-throughs.
+- **The onset of the instability moves.** `R/Δx = 20` is now flagged at `M = 4` and `6`, and
+  no longer at `M = 8`.
+- `hllc_muscl` still goes non-physical, at step 2.
+- Not run: `R/Δx = 80`. It cannot lift the `WITHHELD`, which already follows from
+  `R/Δx = 40`, and the three cases need 13 to 20 core-hours to reach 10 flow-throughs.
+
+The runs are in `data/free_slip/`. They used an `x86_64` Linux machine and wall-time limits
+of 600, 2400 and 7200 s.
 
 ---
 
@@ -1019,9 +1053,9 @@ number.** `Δ_meas/Δ_Billig − 1` runs `+27.7 %` to `+44.6 %` at `M = 4`,
 `+25.9 %` to `+44.9 %` at `M = 6` and `+35.5 %` to `+51.9 %` at `M = 8`. A number worth stating
 plainly: **this solver's measured standoff is ~30–50 % too large at every
 condition tested, and the sign never changes.** That is far outside the ±5 %
-band and far too large to be the carbuncle alone, so it points at the staircased
-immersed boundary and the first-order scheme (weaknesses 4 and 7) rather than at
-the correlation. It is *not* reported as a FAIL, because a FAIL is a claim about
+band and far too large to be the carbuncle alone. Much of it comes from the no-slip wall
+([comparison](#the-wall-no-slip-against-free-slip)); the rest points at the staircased
+immersed boundary and the first-order scheme (weaknesses 4 and 7), not at the correlation. It is *not* reported as a FAIL, because a FAIL is a claim about
 a measurement and these are measurements of a contaminated field — but it is
 also not a number a reader should be allowed to miss, and nothing about it gets
 better with refinement.

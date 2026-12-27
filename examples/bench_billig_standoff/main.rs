@@ -91,7 +91,7 @@ use field_efvm_diag::mesh::{
 };
 use field_efvm_diag::{locate_front, Front, FrontRule, Row, SearchWindow};
 use field_efvm_eos::{Eos, IdealGas};
-use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor};
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
@@ -724,7 +724,8 @@ fn main() {
         // `compute_slopes_system` both live in `PreFlux` and run in registration
         // order, so the wall mirror must be installed first or the slopes would be
         // built from stale ghost states.
-        .add_plugins(GhostCellIbmPlugin)
+        // The flow is inviscid, so the wall lets the gas slip.
+        .add_plugins(GhostCellIbmPluginFor::<UniformMesh>::new().with_slip())
         .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
     match (scheme.flux.as_str(), scheme.muscl) {
         ("hllc", false) => {
