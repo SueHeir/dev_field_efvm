@@ -1248,13 +1248,34 @@ def git(*args: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def code_changed(old: str, new: str, path: str) -> bool:
+    """Whether `path` differs in more than blank lines and lines that are only a comment.
+
+    A changed string, such as a message, counts: it cannot be told from code safely.
+    """
+    diff = git("diff", "--unified=0", "--no-color", old, new, "--", path)
+    if diff is None:
+        return True
+    lines = [line[1:].strip() for line in diff.splitlines()
+             if line[:1] in "+-" and not re.match(r"(\+\+\+|---) ", line)]
+    return any(line and not line.startswith("//") for line in lines)
+
+
+def locked_revisions(commit: str) -> dict:
+    """The FIELD and GRASS revisions in Cargo.lock at `commit`; empty if it is unreadable."""
+    lock = git("show", f"{commit}:Cargo.lock") or ""
+    return {repo.upper(): revision[:7] for repo, revision in
+            re.findall(r'"git\+[^"#]*/(field|grass)(?:\.git)?[?#][^"#]*#?([0-9a-f]{40})"', lock)}
+
+
 def report_freshness(entries: dict) -> list[str]:
-    """Print which records that CI skips are older than the crates they use.
+    """Print which records that CI skips are older than the crates, FIELD or GRASS they use.
 
     Only a missing `solver_commit` is an error. An old record is a warning, most changed
     first: it may still be right. Commits from before the crates were renamed do not count.
     """
     packages, _ = cargo_targets()
+    present = locked_revisions("HEAD")
     errors, stale, fresh, unknown = [], [], [], []
     for mid, entry in entries.items():
         if entry.get("run_by_run_sh") is not False:
@@ -1272,17 +1293,30 @@ def report_freshness(entries: dict) -> list[str]:
             log = git("log", "--format=%h", f"{commit}..HEAD", "--", *sources)
             if log is None:
                 unknown.append(f"{mid} ({commit} is not in this clone)")
-            elif log:
-                changed = [c for c, d in zip(crates, sources)
-                           if git("log", "-1", "--format=%h", f"{commit}..HEAD", "--", d)]
-                stale.append((len(log.split()), mid, commit, changed))
+                continue
+            changed = [(c, d) for c, d in zip(crates, sources)
+                       if code_changed(commit, "HEAD", d)]
+            why = []
+            if changed:
+                log = git("log", "--format=%h", f"{commit}..HEAD", "--",
+                          *(d for _, d in changed)) or ""
+                why.append(f"{', '.join(c for c, _ in changed)} changed "
+                           f"(at least {len(log.split())} commits)")
+            recorded = locked_revisions(commit)
+            for repo in ("FIELD", "GRASS"):
+                was, now = recorded.get(repo), present.get(repo)
+                if not was or not now:
+                    why.append(f"{repo} revision unknown")
+                elif was != now:
+                    why.append(f"{repo} went from {was} to {now}")
+            if why:
+                stale.append((len(log.split()) if changed else 0, mid, commit, why))
             else:
                 fresh.append(mid)
-    print(f"\nRecords that CI does not run: {len(fresh)} made with the present crates, "
-          f"{len(stale)} with older ones, {len(unknown)} with an unknown commit.")
-    for count, mid, commit, changed in sorted(stale, reverse=True):
-        print(f"  WARNING {mid}: at least {count} commits since {commit} change "
-              f"{', '.join(changed)}")
+    print(f"\nRecords that CI does not run: {len(fresh)} made with the present code, "
+          f"{len(stale)} with other ones, {len(unknown)} with an unknown commit.")
+    for _, mid, commit, why in sorted(stale, reverse=True):
+        print(f"  WARNING {mid}: since {commit}, {'; '.join(why)}")
     if unknown:
         print(f"  WARNING unknown: {', '.join(unknown)}")
     return errors
