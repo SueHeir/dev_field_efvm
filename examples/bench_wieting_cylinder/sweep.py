@@ -38,30 +38,34 @@ PROF_DIR = OUT_DIR / "profiles"
 LOG_DIR = OUT_DIR / "log"
 PLOTS_DIR = HERE / "plots"
 
+# Seconds. Only a safety net against a run that hangs: a case should end by being steady or
+# at its `max_steps`, so that its verdict does not depend on the speed of the machine.
+MAX_SECS = 340000
+
 # Pre-declared case matrix (14 cases: 7 Arm A isothermal + 7 Arm B adiabatic).
 CASES = [
     # Arm A: Primary cold isothermal wall (T_w = 530 R = 294.44 K)
-    {"tag": "iso_ausm_fo_r10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 120, "sample_every": 100},
-    {"tag": "iso_ausm_fo_r20", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 240, "sample_every": 150},
-    {"tag": "iso_ausm_fo_r40", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 2400, "sample_every": 200},
-    {"tag": "iso_ausm_muscl_r40", "wall": "isothermal", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_rusanov_fo_r40", "wall": "isothermal", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_hllc_fo_r40", "wall": "isothermal", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
+    {"tag": "iso_ausm_fo_r10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "iso_ausm_fo_r20", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "iso_ausm_fo_r40", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_ausm_muscl_r40", "wall": "isothermal", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_rusanov_fo_r40", "wall": "isothermal", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_hllc_fo_r40", "wall": "isothermal", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
     # Arm B: Diagnostic control (adiabatic viscous wall, Sutherland + Pr=0.72)
-    {"tag": "adi_ausm_fo_r10", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 120, "sample_every": 100},
-    {"tag": "adi_ausm_fo_r20", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 240, "sample_every": 150},
-    {"tag": "adi_ausm_fo_r40", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "adi_ausm_fo_r80", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 1500, "sample_every": 200},
-    {"tag": "adi_ausm_muscl_r40", "wall": "adiabatic", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "adi_rusanov_fo_r40", "wall": "adiabatic", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "adi_hllc_fo_r40", "wall": "adiabatic", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
+    {"tag": "adi_ausm_fo_r10", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "adi_ausm_fo_r20", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "adi_ausm_fo_r40", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_ausm_fo_r80", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_ausm_muscl_r40", "wall": "adiabatic", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_rusanov_fo_r40", "wall": "adiabatic", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_hllc_fo_r40", "wall": "adiabatic", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
     # Arm C: Wall-clustered stretched UniformMesh (x_edges/y_edges) cold isothermal wall
     # pushing stagnation Re_cell from 487 (uniform R/dx=80) toward Klopfer & Yee (Re_cell <= 3).
-    {"tag": "str_ausm_fo_re100", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 100.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 300000, "max_secs": 600, "sample_every": 250},
-    {"tag": "str_ausm_fo_re30", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 30.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 600000, "max_secs": 1200, "sample_every": 500},
-    {"tag": "str_ausm_fo_re10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 10.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 1500000, "max_secs": 1800, "sample_every": 1000},
-    {"tag": "str_ausm_fo_re3", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 3.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 3000000, "max_secs": 2400, "sample_every": 2000},
+    {"tag": "str_ausm_fo_re100", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 100.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 300000, "max_secs": MAX_SECS, "sample_every": 250},
+    {"tag": "str_ausm_fo_re30", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 30.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 600000, "max_secs": MAX_SECS, "sample_every": 500},
+    {"tag": "str_ausm_fo_re10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 10.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 1500000, "max_secs": MAX_SECS, "sample_every": 1000},
+    {"tag": "str_ausm_fo_re3", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 3.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 3000000, "max_secs": MAX_SECS, "sample_every": 2000},
 ]
 
 # Pre-declared pass bands (fixed before running the solver; never widened).
@@ -183,7 +187,7 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
 def cmd_run(only_tags: list[str] | None = None) -> None:
     selected = [c for c in CASES if (only_tags is None or c["tag"] in only_tags)]
     # Schedule longest cases first so both Macs finish together.
-    selected.sort(key=lambda c: -c["max_secs"])
+    selected.sort(key=lambda c: -c["max_steps"])
     active = []
     queue = list(selected)
     rc_any = 0

@@ -866,6 +866,11 @@ fn main() {
          \x20 \"ny\": {},\n\
          \x20 \"dx_m\": {},\n\
          \x20 \"cfl\": {},\n\
+         \x20 \"min_flowthroughs\": {},\n\
+         \x20 \"steady_tol\": {},\n\
+         \x20 \"sample_every\": {},\n\
+         \x20 \"max_steps\": {},\n\
+         \x20 \"max_secs\": {},\n\
          \x20 \"host\": {:?},\n\
          \x20 \"arch\": {:?},\n\
          \x20 \"stop_reason\": {:?},\n\
@@ -917,6 +922,11 @@ fn main() {
         ny,
         json_num(dx),
         json_num(args.cfl),
+        json_num(args.min_flowthroughs),
+        json_num(args.steady_tol),
+        args.sample_every,
+        args.max_steps,
+        json_num(args.max_secs),
         host,
         arch,
         stop_reason,

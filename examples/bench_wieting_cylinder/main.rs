@@ -763,6 +763,11 @@ fn main() {
          \x20 \"dy_max_m\": {},\n\
          \x20 \"aspect_ratio_stag\": {},\n\
          \x20 \"cfl\": {},\n\
+         \x20 \"min_flowthroughs\": {},\n\
+         \x20 \"steady_tol\": {},\n\
+         \x20 \"sample_every\": {},\n\
+         \x20 \"max_steps\": {},\n\
+         \x20 \"max_secs\": {},\n\
          \x20 \"arch\": {:?},\n\
          \x20 \"stop_reason\": {:?},\n\
          \x20 \"steps\": {},\n\
@@ -804,6 +809,11 @@ fn main() {
         json_num(dy_max),
         json_num(dy_min / dx_stag),
         json_num(args.cfl),
+        json_num(args.min_flowthroughs),
+        json_num(args.steady_tol),
+        args.sample_every,
+        args.max_steps,
+        json_num(args.max_secs),
         arch,
         stop_reason,
         full_steps,

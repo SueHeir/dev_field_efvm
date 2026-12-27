@@ -42,20 +42,24 @@ STAG_DIR = OUT_DIR / "stagline"
 LOG_DIR = OUT_DIR / "log"
 PLOTS_DIR = HERE / "plots"
 
+# Seconds. Only a safety net against a run that hangs: a case should end by being steady or
+# at its `max_steps`, so that its verdict does not depend on the speed of the machine.
+MAX_SECS = 340000
+
 # Pre-declared 10-case matrix (5 TP + 5 CP control).
 CASES = [
     # Thermally-perfect NASA-9 dry air
-    {"tag": "tp_ausm_r10", "eos": "tp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 180, "sample_every": 100},
-    {"tag": "tp_ausm_r20", "eos": "tp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 600, "sample_every": 150},
-    {"tag": "tp_ausm_r40", "eos": "tp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1800, "sample_every": 200},
-    {"tag": "tp_ausm_r80", "eos": "tp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 4200, "sample_every": 200},
-    {"tag": "tp_rusanov_r40", "eos": "tp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1800, "sample_every": 200},
+    {"tag": "tp_ausm_r10", "eos": "tp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "tp_ausm_r20", "eos": "tp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "tp_ausm_r40", "eos": "tp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "tp_ausm_r80", "eos": "tp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "tp_rusanov_r40", "eos": "tp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
     # Calorically-perfect ideal-gas control (gamma = 1.4)
-    {"tag": "cp_ausm_r10", "eos": "cp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 180, "sample_every": 100},
-    {"tag": "cp_ausm_r20", "eos": "cp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 360, "sample_every": 150},
-    {"tag": "cp_ausm_r40", "eos": "cp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1200, "sample_every": 200},
-    {"tag": "cp_ausm_r80", "eos": "cp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 3000, "sample_every": 200},
-    {"tag": "cp_rusanov_r40", "eos": "cp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1200, "sample_every": 200},
+    {"tag": "cp_ausm_r10", "eos": "cp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "cp_ausm_r20", "eos": "cp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "cp_ausm_r40", "eos": "cp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "cp_ausm_r80", "eos": "cp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "cp_rusanov_r40", "eos": "cp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
 ]
 
 # Pre-declared pass bands (fixed before running the solver; never widened).
