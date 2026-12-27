@@ -65,7 +65,7 @@ use field_efvm_eos::{
     solve_radiative_equilibrium_temperature, thermal_conductivity_cp, Eos, EosResource, IdealGas,
     Prandtl, TransportModel, Viscosity,
 };
-use field_efvm_riemann::RiemannFlux;
+use field_efvm_riemann::{axis_and_sign, physical_flux, RiemannFlux};
 use field_efvm_solver::{
     cons_admissible, muscl_face_states, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
     MusclSlopes, RiemannFluxResource, RkStage, SolverConfig, SolverState, TimeIntegratorResource,
@@ -1734,10 +1734,13 @@ fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
 /// `PostFlux`: give each face next to a nozzle its area-weighted nozzle and wall flux.
 ///
 /// A face of which the nozzle covers `alpha` gets `alpha * F_nozzle + (1 - alpha) * F_wall`.
-/// `Flux` used the ghost state on the whole face: the mirrored wall in a cell that the
-/// nozzle covers in part, the nozzle in a cell with a face it covers in full. The side
-/// faces of the latter have `alpha = 0` and get the flux against the mirror of their fluid
-/// cell. The result does not depend on the MPI decomposition.
+/// `F_nozzle` is the flux of the exit state itself (see [`NozzleStateSpec::evaluate_against`]),
+/// not of a Riemann problem with the gas outside. `Flux` used the ghost state on the whole
+/// face: the mirrored wall in a cell that the nozzle covers in part, the nozzle in a cell with
+/// a face it covers in full. There `F_wall` is the flux against the mirror of the fluid cell.
+/// The result does not depend on the MPI decomposition.
+///
+/// [`NozzleStateSpec::evaluate_against`]: crate::moving_nozzle::NozzleStateSpec::evaluate_against
 #[allow(clippy::too_many_arguments)]
 fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1811,33 +1814,31 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
         } else {
             (state.u[f.owner], state.u[f.other])
         };
-        let flux_against = |ghost: &ConsVar| {
-            if owner_solid {
-                flux_ref.flux_normal(ghost, &u_r, eos_ref, nhat)
-            } else {
-                flux_ref.flux_normal(&u_l, ghost, eos_ref, nhat)
-            }
-        };
         let used = flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat);
-        let (fn_noz, change) = match noz {
-            Some(noz) if !ghost_is_nozzle => {
-                let v_noz = noz.world_velocity(&body.pose);
-                let n_noz = noz.world_normal(&body.pose);
-                let exit = noz.spec.world_cons(&mstate.gas, eos_ref, v_noz, n_noz);
-                let fn_noz = flux_against(&exit);
-                (fn_noz, (fn_noz - used) * alpha)
+        let near = eos_ref.cons_to_prim(if owner_solid { &u_r } else { &u_l });
+        let fn_wall = if ghost_is_nozzle {
+            let v_wall = body.wall_velocity(f.centroid);
+            let mut mirror = near;
+            mirror.u = 2.0 * v_wall[0] - near.u;
+            mirror.v = 2.0 * v_wall[1] - near.v;
+            mirror.w = 2.0 * v_wall[2] - near.w;
+            let mirror = eos_ref.prim_to_cons(&mirror);
+            if owner_solid {
+                flux_ref.flux_normal(&mirror, &u_r, eos_ref, nhat)
+            } else {
+                flux_ref.flux_normal(&u_l, &mirror, eos_ref, nhat)
             }
-            _ if alpha == 1.0 => (used, ConsVar::ZERO),
-            _ => {
-                let mut mirror = eos_ref.cons_to_prim(if owner_solid { &u_r } else { &u_l });
-                let v_wall = body.wall_velocity(f.centroid);
-                mirror.u = 2.0 * v_wall[0] - mirror.u;
-                mirror.v = 2.0 * v_wall[1] - mirror.v;
-                mirror.w = 2.0 * v_wall[2] - mirror.w;
-                let fn_wall = flux_against(&eos_ref.prim_to_cons(&mirror));
-                (used, (fn_wall - used) * (1.0 - alpha))
-            }
+        } else {
+            used
         };
+        let fn_noz = noz.map_or(ConsVar::ZERO, |noz| {
+            let v_noz = noz.world_velocity(&body.pose);
+            let n_noz = noz.world_normal(&body.pose);
+            let exit = noz.spec.world_cons_against(&mstate.gas, eos_ref, v_noz, n_noz, near.p);
+            let (axis, sign) = axis_and_sign(&nhat);
+            physical_flux(&exit, eos_ref, axis) * sign
+        });
+        let change = fn_noz * alpha + fn_wall * (1.0 - alpha) - used;
         state.rhs[fluid] += change * (out * area / mesh.cell_volume(fluid));
         noz_rate += fn_noz * (alpha * out * area);
         wall_rate += (change - fn_noz * alpha) * (out * area);
@@ -1931,6 +1932,8 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
 
     // 2. Axisymmetric radial-momentum hoop-pressure volumetric source: +(p / r) * V_c * w_dt.
     if mstate.axisymmetric {
+        // Summed apart from the running total, to which each cell would add a rounding error.
+        let mut hoop = 0.0;
         for c in 0..mesh.n_cells_total() {
             if !mesh.is_local_cell(c) || mask.solid[c] {
                 continue;
@@ -1941,10 +1944,10 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
             }
             let r = mesh.cell_centroid(c)[1];
             if r > 0.0 {
-                budget.hoop_source.rho_v +=
-                    (eos_ref.pressure(&u) / r) * mesh.cell_volume(c) * w_dt;
+                hoop += (eos_ref.pressure(&u) / r) * mesh.cell_volume(c);
             }
         }
+        budget.hoop_source.rho_v += hoop * w_dt;
     }
 }
 

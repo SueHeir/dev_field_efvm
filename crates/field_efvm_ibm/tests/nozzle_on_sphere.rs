@@ -155,8 +155,9 @@ fn three_dimensional(n: usize, offset: f64, speed: f64, alone: bool) -> App {
     app
 }
 
-/// Exit area, flow and thrust relative to the specified nozzle after start-up, and budget error.
-fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 4] {
+/// Exit area, flow and thrust relative to the specified nozzle, budget error, and the
+/// momentum of all gas along `axis` [kg m/s].
+fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 5] {
     app.prepare();
     let gas = IdealGas::air();
     let (rho, p, _, v_rel) = SPEC.evaluate(&gas);
@@ -179,11 +180,9 @@ fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 4] {
         let cells = app.get_resource_ref::<MovingNozzleCells>().unwrap();
         comm.all_reduce_sum_f64(cells.effective_area)
     };
-    run_to(&mut app, 3.0e-4);
-    let (t0, b0) = global(&app);
     run_to(&mut app, 9.0e-4);
     let (t1, b1) = global(&app);
-    let gained = (b1.nozzle_flux - b0.nozzle_flux) * (1.0 / (t1 - t0));
+    let gained = b1.nozzle_flux * (1.0 / t1);
     let thrust = -[gained.rho_u, gained.rho_v, gained.rho_w][axis];
     let err = b1.closure_error();
     let scale = b1.initial_fluid.rho;
@@ -196,6 +195,7 @@ fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 4] {
         gained.rho / (rho * v * area),
         thrust / ((rho * v * v + p) * area),
         closure,
+        [b1.current_fluid.rho_u, b1.current_fluid.rho_v, b1.current_fluid.rho_w][axis],
     ]
 }
 
@@ -208,10 +208,10 @@ fn nozzle_on_a_sphere_blows_the_specified_flow_and_thrust() {
     // The fine grids take minutes without optimisation.
     let debug = cfg!(debug_assertions);
     let mut wrong = Vec::new();
-    let mut check = |name: String, [area, flow, thrust, closure]: [f64; 4]| {
+    let mut check = |name: String, [area, flow, thrust, closure, _]: [f64; 5]| {
         println!("{name}: area {area:.4} flow {flow:.9} thrust {thrust:.9} budget {closure:.1e}");
         let near = |x: f64, tol: f64| (x - 1.0).abs() <= tol;
-        if !(near(area, 1e-9) && near(flow, 0.02) && near(thrust, 0.02) && closure < 1e-11) {
+        if !(near(area, 1e-9) && near(flow, 1e-9) && near(thrust, 1e-9) && closure < 1e-11) {
             wrong.push(name);
         }
     };
@@ -234,9 +234,8 @@ fn nozzle_on_a_sphere_blows_the_specified_flow_and_thrust() {
     if !serial {
         let together = measure(three_dimensional(16, 0.0, 60.0, false), 2, 60.0);
         let alone = measure(three_dimensional(16, 0.0, 60.0, true), 2, 60.0);
-        for (a, b) in together[..3].iter().zip(alone) {
-            assert!((a - b).abs() < 1e-12, "{together:?} on all ranks, {alone:?} on one");
-        }
+        let gas = together[4] / alone[4] - 1.0;
+        assert!(gas.abs() < 1e-11, "{together:?} on all ranks, {alone:?} on one");
     }
     #[cfg(feature = "mpi_backend")]
     grass_mpi::finalize_mpi();

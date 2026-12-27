@@ -250,13 +250,48 @@ impl NozzleStateSpec {
         (rho_e_tot + p_e) * v_rel * exit_area
     }
 
-    /// Build the world-frame conserved exit state given the nozzle's rigid-body
-    /// velocity `v_nozzle` and unit outward exhaust direction `n_world`.
+    /// Exit `(rho, p, T)` and speed relative to the body with gas at `p_out` outside.
+    ///
+    /// Nothing outside reaches a sonic or supersonic exit, so it keeps its specified state,
+    /// also where a real nozzle would get a shock inside or separate. A subsonic exit keeps
+    /// its total pressure and temperature and takes the outside pressure, down to the
+    /// pressure at which it chokes. It stops when the outside pressure reaches the total one.
+    pub fn evaluate_against(&self, gas: &IdealGas, p_out: f64) -> (f64, f64, f64, f64) {
+        let (rho, p, t, speed) = self.evaluate(gas);
+        let g = gas.gamma;
+        let mach_squared = speed * speed / (g * gas.r_gas * t);
+        if mach_squared >= 1.0 - 1e-9 {
+            return (rho, p, t, speed);
+        }
+        let factor = 1.0 + 0.5 * (g - 1.0) * mach_squared;
+        let (p0, t0) = (p * factor.powf(g / (g - 1.0)), t * factor);
+        let p_choked = p0 * (2.0 / (g + 1.0)).powf(g / (g - 1.0));
+        let p_exit = p_out.max(p_choked);
+        let t_exit = t0 * (p_exit / p0).min(1.0).powf((g - 1.0) / g);
+        let speed = (2.0 * g / (g - 1.0) * gas.r_gas * (t0 - t_exit)).sqrt();
+        (p_exit / (gas.r_gas * t_exit), p_exit, t_exit, speed)
+    }
+
+    /// World-frame exit state for a nozzle that moves at `v_nozzle` and blows along `n_world`,
+    /// with gas at `p_out` outside.
+    pub fn world_cons_against(
+        &self,
+        gas: &IdealGas,
+        eos: &dyn Eos,
+        v_nozzle: Vec3,
+        n_world: Vec3,
+        p_out: f64,
+    ) -> ConsVar {
+        let (rho, p, t, speed) = self.evaluate_against(gas, p_out);
+        let [u, v, w] = [0, 1, 2].map(|d| v_nozzle[d] + speed * n_world[d]);
+        eos.prim_to_cons(&PrimVar::new(rho, u, v, w, p, t))
+    }
+
+    /// World-frame specified exit state for a nozzle that moves at `v_nozzle` and blows along
+    /// `n_world`.
     pub fn world_cons(&self, gas: &IdealGas, eos: &dyn Eos, v_nozzle: Vec3, n_world: Vec3) -> ConsVar {
         let (rho_e, p_e, t_e, v_rel) = self.evaluate(gas);
-        let u = v_nozzle[0] + v_rel * n_world[0];
-        let v = v_nozzle[1] + v_rel * n_world[1];
-        let w = v_nozzle[2] + v_rel * n_world[2];
+        let [u, v, w] = [0, 1, 2].map(|d| v_nozzle[d] + v_rel * n_world[d]);
         eos.prim_to_cons(&PrimVar::new(rho_e, u, v, w, p_e, t_e))
     }
 }
@@ -646,6 +681,34 @@ mod tests {
         assert!(vel[0].abs() < 1e-12);
         assert!((vel[1] - (-515.0)).abs() < 1e-10);
         assert!(vel[2].abs() < 1e-12);
+    }
+
+    #[test]
+    fn outside_pressure_reaches_a_subsonic_exit_only() {
+        let gas = IdealGas::air();
+        let with_mach = |mach_exit| NozzleStateSpec::TotalConditions {
+            p0: 1.0e5,
+            t0: 600.0,
+            mach_exit,
+        };
+        for mach in [1.0, 2.0] {
+            let spec = with_mach(mach);
+            assert_eq!(spec.evaluate_against(&gas, 9.0e4), spec.evaluate(&gas));
+        }
+        let near = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| {
+            [(a.0, b.0), (a.1, b.1), (a.2, b.2), (a.3, b.3)]
+                .iter()
+                .all(|(x, y)| (x - y).abs() < 1e-9 * y.abs().max(1e-3))
+        };
+        let spec = with_mach(0.5);
+        // The outside pressure of another subsonic Mach number gives the state of that number.
+        for mach in [0.2, 0.5, 0.9] {
+            let want = with_mach(mach).evaluate(&gas);
+            assert!(near(spec.evaluate_against(&gas, want.1), want), "Mach {mach}");
+        }
+        assert!(near(spec.evaluate_against(&gas, 1.0e3), with_mach(1.0).evaluate(&gas)));
+        assert_eq!(spec.evaluate_against(&gas, 1.2e5).3, 0.0);
+        assert_eq!(spec.evaluate_against(&gas, 1.2e5).1, 1.2e5);
     }
 
     #[test]
