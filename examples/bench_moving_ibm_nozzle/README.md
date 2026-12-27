@@ -34,19 +34,28 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 
 ## 2. Results & Pre-Declared Gate Ledger
 
-**Overall: 7 PASS, 0 FAIL** (`summary.json`). All runs executed in `--release` on Apple Silicon Mac minis (`aarch64-macos`).
+**Overall: 7 PASS, 0 FAIL** (`summary.json`). All gates run in `--release` on `x86_64-linux`, 2026-12-26 and 27, with one version of the solver.
 
-| Gate | Host (`aarch64-macos`) | Measured | Pre-Declared Pass Band | Verdict |
-|---|---|---|---|---|
-| **1. Galilean invariance** (`Re=20`, $20\text{ cells}/D$, $U_{\text{rel}}=45\text{ m/s}$, $t^*=3$) | `Elizabeths-Mac-Mini` (`mini-1`) | $C_{D,\text{static}} = 1.8229$, $C_{D,\text{moving}} = 1.7583$ ($\Delta = 3.54\%$); $C_p$ RMS $= 4.39\%$ | $\Delta C_D \le 5\%$, $C_p\text{ RMS} \le 5\%$ | **PASS** |
-| **2. Impulsively started translating cylinder** (`Re=40`, $20\text{ cells}/D$, $U_0=55\text{ m/s}$, $t^*=8.00$) | `Elizabeths-Mac-Mini-2` (`mini-2`) | $C_{D,\text{early}} = 1.8462 \to C_{D,\text{late}} = 1.5855$ vs ref $1.52$ ($\text{err} = 4.31\%$) | $|\text{err}| \le 15\%$ and $C_{D,\text{early}} > C_{D,\text{late}}$ | **PASS** |
-| **3. Global mass/momentum/energy budgets** (moving body + $M_e=1.5$ nozzle, 200 steps) | `Elizabeths-Mac-Mini` (`mini-1`) | `NormalInterpolated`: closure $6.15\times 10^{-14}$, $\dot{m}$ err $1.10\%$, thrust err $0.19\%$; `ConservativeRedistribute`: closure $5.42\times 10^{-14}$, $\dot{m}$ err $2.09\%$, thrust err $0.33\%$ | closure $\le 10^{-11}$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$ | **PASS** |
-| **4. Hot-jet positivity** ($T_0=2500\text{ K}$, $M_e=2.0$, $p_e/p_{\text{amb}}=51.1$, $p_{\text{amb}}=1\text{ kPa}$, 400 steps) | `Elizabeths-Mac-Mini` (`mini-1`) | `tripped = false`, $\min\rho = 3.757\times 10^{-3}\text{ kg/m}^3$, $\min p = 831.4\text{ Pa}$ | `tripped == false`, $\min\rho > 0$, $\min p > 0$ | **PASS** |
-| **5. MPI rank invariance** (`np = 1, 2, 4`, moving body + nozzle crossing $x=1, y=1$ seams, 100 steps) | `Elizabeths-Mac-Mini` (`mini-1`) | max rel diff $= 3.10\times 10^{-15}$ across all 11 scalar/field metrics; `n_covered = 9`, `n_fresh = 9` exact match | max rel diff $\le 10^{-11}$, cell transitions match | **PASS** |
-| **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `Elizabeths-Mac-Mini` (`mini-1`) | `NormalInterpolated`: closure $9.89\times 10^{-14}$, area err $0.003\%$, $\dot{m}$ err $0.52\%$, thrust err $5.83\%$, swirl $0$; `ConservativeRedistribute`: closure $1.11\times 10^{-12}$, $\dot{m}$ err $2.70\%$, thrust err $4.97\%$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, swirl $\le 10^{-11}$, `tripped == false` | **PASS** |
-| **Demo: Descending vehicle + supersonic jet over flat wall** ($200\times 150$, $t=32\text{ ms}$, 15,390 steps, 181 frames) | `Elizabeths-Mac-Mini-2` (`mini-2`) | `tripped = false`, closure $3.68\times 10^{-12}$, `cov = 1916`, `fresh = 1920`, 1080p MP4 (`1.75 MB`, 30 fps) | `tripped == false`, closure $\le 10^{-11}$ | **PASS** |
+| Gate | Measured | Pre-Declared Pass Band | Verdict |
+|---|---|---|---|
+| **1. Galilean invariance** (`Re=20`, $20\text{ cells}/D$, $U_{\text{rel}}=45\text{ m/s}$, $t^*=3$) | $C_{D,\text{static}} = 1.8249$, $C_{D,\text{moving}} = 1.7577$ ($\Delta = 3.68\%$); $C_p$ RMS $= 4.93\%$ | $\Delta C_D \le 5\%$, $C_p\text{ RMS} \le 5\%$ | **PASS** |
+| **2. Impulsively started translating cylinder** (`Re=40`, $20\text{ cells}/D$, $U_0=55\text{ m/s}$, $t^*=8.00$) | $C_{D,\text{early}} = 1.8459 \to C_{D,\text{late}} = 1.5850$ vs ref $1.52$ ($\text{err} = 4.28\%$) | $|\text{err}| \le 15\%$ and $C_{D,\text{early}} > C_{D,\text{late}}$ | **PASS** |
+| **3. Global mass/momentum/energy budgets** (moving body + $M_e=1.5$ nozzle, 200 steps) | `NormalInterpolated`: closure $5.91\times 10^{-14}$, $\dot{m}$ err $1.50\%$, thrust err $0.26\%$; `ConservativeRedistribute`: closure $6.00\times 10^{-14}$, $\dot{m}$ err $2.69\%$, thrust err $0.43\%$ | closure $\le 10^{-11}$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$ | **PASS** |
+| **4. Hot-jet positivity** ($T_0=2500\text{ K}$, $M_e=2.0$, $p_e/p_{\text{amb}}=51.1$, $p_{\text{amb}}=1\text{ kPa}$, 400 steps) | `tripped = false`, $\min\rho = 3.90\times 10^{-3}\text{ kg/m}^3$, $\min p = 831.4\text{ Pa}$ | `tripped == false`, $\min\rho > 0$, $\min p > 0$ | **PASS** |
+| **5. MPI rank invariance** (`np = 1, 2, 4`, moving body + nozzle crossing $x=1, y=1$ seams, 100 steps) | max rel diff $= 7.54\times 10^{-15}$ across all 11 scalar/field metrics; `n_covered = 9`, `n_fresh = 9` exact match | max rel diff $\le 10^{-11}$, cell transitions match | **PASS** |
+| **6. Axisymmetric $(r, z)$ moving body + supersonic nozzle** ($90\times 45$, $M_e=1.5$, 200 steps) | `NormalInterpolated`: closure $1.16\times 10^{-13}$, area err $0.003\%$, $\dot{m}$ err $2.67\%$, thrust err $0.91\%$, swirl $0$; `ConservativeRedistribute`: closure $1.09\times 10^{-12}$, $\dot{m}$ err $4.73\%$, thrust err $0.25\%$, `tripped = false` | closure $\le 10^{-11}$, area err $\le 1\%$, $\dot{m}$ err $\le 10\%$, thrust err $\le 15\%$, swirl $\le 10^{-11}$, `tripped == false` | **PASS** |
+| **Demo: Descending vehicle + supersonic jet over flat wall** ($200\times 150$, $t=32\text{ ms}$, 15,475 steps) | `tripped = false`, closure $1.14\times 10^{-12}$, `cov = 1916`, `fresh = 1920`, 1080p MP4 | `tripped == false`, closure $\le 10^{-11}$ | **PASS** |
 
-**Marker position, 2026-12-25.** `MarkerForce` used to place the markers of a 2-D body its own $z$ position too high, here on the $z$ boundary. The fix moves the drags above by about 0.1 % and leaves the flow bit-identical. Before and after on `x86_64` Linux: Gate 1 $C_{D,\text{static}}$ 1.8229 → 1.8249, $C_{D,\text{moving}}$ 1.7575 → 1.7577, $\Delta$ 3.59 % → 3.68 %; Gate 2 $C_{D,\text{late}}$ 1.5854 → 1.5850. Both still PASS. The table keeps the values recorded on `aarch64`.
+**Gate 1 is close to its limit.** Its $C_p$ RMS is 4.93 % against 5 %. The 2026-12-07 record has 4.39 %, measured on `aarch64-macos`. The solver of that date also gives 4.93 % on `x86_64-linux`, so the difference comes from the platform.
+
+**Correction to gates 3 and 6, 2026-12-26.** The 2026-12-07 record compared the nozzle flow with the wrong reference. The limits have not changed.
+
+- **Wrong exit area.** The gates took their reference area from whole grid cells: a count of nozzle cells in gate 3, whole rings in gate 6. On these grids the exit is 4.8 cells wide and 4.2 rings deep. The solver of that date filled only whole cells and blew 17 % (gate 3) and 9 % (gate 6) less than specified. The reference was short by the same share, so both gates passed.
+- **Failure from `f2707db0` on.** That commit weights partly covered faces, so the solver blows through the exact exit area. The gate 3 count then took 6 cells for 4.8 and reported 21 % error; gate 6 reported 14 %. No later run of either gate was recorded, and the record kept saying PASS.
+- **Wrong speed in gate 6.** Its reference left out the 60 m/s of the body, although the flux is taken through fixed grid faces. Gate 3 had this right.
+- **Now** both gates compare with the specified exit area and the exhaust speed relative to the grid. The solver of 2026-12-07 fails them, with a flow error of 17.6 % and 15.0 %.
+- **Independent check of gate 3's nozzle.** In a sealed box with the body at rest, the gas gains 99.5 % of the specified mass on this grid and 99.7 % on a grid twice as fine. With whole cells only it gains 83 % and 104 %.
+- **Test:** `cargo test --example bench_moving_ibm_nozzle` checks that both gates fail a nozzle of whole cells and one with 15 % less exit area. A loss of less than about 8 % (gate 3) or 6 % (gate 6) would still pass.
 
 ---
 
@@ -60,7 +69,7 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 
 ![Demo: Descending vehicle with supersonic underexpanded jet over flat wall keyframes](plots/demo_keyframes.png)
 
-- **1080p MP4 movie (1920×1080, 30 fps, 181 frames, 1.75 MB):** [`plots/descending_jet_demo_1080p.mp4`](plots/descending_jet_demo_1080p.mp4) — side-by-side Mach number and numerical Schlieren $\exp(-4.5|\nabla\rho|/|\nabla\rho|_{99})$ showing the descending vehicle braking from nozzle altitude $1.90\text{ m}$ to $0.70\text{ m}$ over a flat ground plane ($y = 0$), forming an underexpanded supersonic core, plate shock / Mach disk, stagnation bubble, and radial supersonic wall jets.
+- **1080p MP4 movie (1920×1080, 30 fps):** [`plots/descending_jet_demo_1080p.mp4`](plots/descending_jet_demo_1080p.mp4) — side-by-side Mach number and numerical Schlieren $\exp(-4.5|\nabla\rho|/|\nabla\rho|_{99})$ showing the descending vehicle braking from nozzle altitude $1.90\text{ m}$ to $0.70\text{ m}$ over a flat ground plane ($y = 0$), forming an underexpanded supersonic core, plate shock / Mach disk, stagnation bubble, and radial supersonic wall jets.
 
 ---
 
@@ -68,21 +77,22 @@ This work adds generic prescribed-motion rigid-body immersed boundary and moving
 
 ```bash
 # Unit tests
-cargo test --release -p cfd_ibm
+cargo test --release -p field_efvm_ibm
+cargo test --example bench_moving_ibm_nozzle
 
 # Serial gates (Gates 1-4) and descending-jet demo
-cargo run --release --bin bench_moving_ibm_nozzle -- --mode galilean --max-secs 1200
-cargo run --release --bin bench_moving_ibm_nozzle -- --mode impulsive --max-secs 1800
-cargo run --release --bin bench_moving_ibm_nozzle -- --mode budget --max-secs 300
-cargo run --release --bin bench_moving_ibm_nozzle -- --mode positivity --max-secs 300
-cargo run --release --bin bench_moving_ibm_nozzle -- --mode axisym --max-secs 300
-cargo run --release --bin bench_moving_ibm_nozzle -- --mode demo --max-secs 900
+cargo run --release --example bench_moving_ibm_nozzle -- --mode galilean --max-secs 20000
+cargo run --release --example bench_moving_ibm_nozzle -- --mode impulsive --max-secs 20000
+cargo run --release --example bench_moving_ibm_nozzle -- --mode budget --max-secs 300
+cargo run --release --example bench_moving_ibm_nozzle -- --mode positivity --max-secs 300
+cargo run --release --example bench_moving_ibm_nozzle -- --mode axisym --max-secs 300
+cargo run --release --example bench_moving_ibm_nozzle -- --mode demo --max-secs 20000
 
 # Gate 5: MPI rank invariance (1, 2, 4 ranks)
-cargo build --release --features mpi_uniform --bin bench_moving_ibm_nozzle
-mpirun -np 1 target/release/bench_moving_ibm_nozzle --mode mpi
-mpirun -np 2 target/release/bench_moving_ibm_nozzle --mode mpi
-mpirun -np 4 target/release/bench_moving_ibm_nozzle --mode mpi
+cargo build --release --features mpi_uniform --example bench_moving_ibm_nozzle
+mpirun -np 1 target/release/examples/bench_moving_ibm_nozzle --mode mpi
+mpirun -np 2 target/release/examples/bench_moving_ibm_nozzle --mode mpi
+mpirun -np 4 target/release/examples/bench_moving_ibm_nozzle --mode mpi
 
 # Aggregate summary, plots, and 1080p MP4
 uv run --with matplotlib --with numpy --with imageio-ffmpeg \
@@ -108,4 +118,7 @@ uv run --with matplotlib --with numpy --with imageio-ffmpeg \
 3. **2-D & axisymmetric $(r, z)$ validation only:** `RigidBodyShape::Sphere3D` and 3-D circular `MovingNozzle::into_3d()` are implemented and unit-tested, and axisymmetric $(r, z)$ inviscid Euler moving-body + supersonic-nozzle flow is verified in Gate 6, but a full 3-D translating-sphere drag gate is not included here.
 4. **Axisymmetric $(r, z)$ gate is inviscid Euler:** `cfd_axisym::AxisymmetricSolverPlugin` does not yet wire axisymmetric viscous stress terms (`u_r/r^2`), so Gate 6 verifies inviscid Euler $(r, z)$ conservation, revolved surface area, circular nozzle mass/thrust, zero swirl, and positivity (while `SolidWallThermal::MovingAdiabatic` is already wired into `cfd_solver::axisym_viscous`).
 5. **First-order inviscid fluxes in hot-jet positivity and demo:** Gates 3–5 and the demo use first-order HLLC/Rusanov (no MUSCL reconstruction) for robustness at sharp staircased moving-nozzle corners under high pressure ratios ($p_e / p_{\text{amb}} = 51.1$).
-6. **macOS (`aarch64-macos`) execution only:** All 5 gates and the demo were executed on `mini-1` and `mini-2` (`aarch64-macos`) under `mpi_uniform`; Linux `x86_64` / `mpi_backend` (`p4est`) cross-verification was not run in this PR.
+6. **Uniform mesh only:** the gates run on `x86_64-linux` with `mpi_uniform`; the `p4est` mesh is not covered.
+7. **A nozzle on a curved body can blow the wrong amount.** Two faults, older than the 2026-12-26 correction, measured with gate 6's sphere and not fixed:
+   - Where the exit steps from one cell layer to the next, the side faces of the nozzle cells also blow. With the body at rest this adds up to 5 % to the flow, depending on where the body sits on the grid.
+   - Exit faces more than 1.5 cells behind the exit plane are treated as wall. On a grid twice as fine as gate 6's, 9 to 31 % of the exit area is lost.
