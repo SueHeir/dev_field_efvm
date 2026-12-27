@@ -1395,10 +1395,10 @@ mode = "full"
 example = "bench_impinging_jet"
 command = "python3 examples/bench_impinging_jet/sweep.py --plot"
 run_by_run_sh = false
-run_by_run_sh_reason = "14-case axisymmetric r-z Mac mini sweep with honest inviscid far-field FAILs (8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD); re-gate from committed JSONs via examples/bench_impinging_jet/sweep.py."
+run_by_run_sh_reason = "14-case axisymmetric r-z sweep with honest inviscid far-field FAILs (10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD); re-gate from committed JSONs via examples/bench_impinging_jet/sweep.py."
 tier_of_evidence = "experimental (digitised journal figures)"
 reference = "Donaldson & Snedeker (1971, JFM 45:281-319) Fig. 15 stagnation pressure & radial profiles; Lamont & Hunt (1980, JFM 100:471-511) Eq. 2 plate force."
-measured = "14-case axisymmetric r-z Mac mini sweep: 8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD (7/8 PASS on DS71 Fig. 15 stagnation pressure, 1/3 PASS on near-field z/D=1.96 radial profile, 0/8 PASS on full-plate C_F due to outer-annulus acoustic overpressure while r/D<=2 core matches LH80 Eq. 2 within 0.6-6.7%)."
+measured = "14-case axisymmetric r-z sweep: 10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD (6/8 PASS on DS71 Fig. 15 stagnation pressure, 2/3 on radial profiles, 1/2 on standoff, 1/8 on full-plate C_F). The 12 plate cases were run again 2026-12-27 (x86_64 Linux) because the earlier second-order flux let gas cross the plate; before that, 8 PASS and 15 FAIL. Plate values are means over 3 to 10 domain crossings. The plate force does not settle: means over single crossings differ by up to a factor of 2.4, more than its 10% band, so the one C_F PASS is not significant."
 weakness = "Inviscid axisymmetric Euler model lacks turbulent shear-layer mixing and wall-jet viscosity, causing honest far-field and outer-annulus C_F failures."
 
 [[validation]]

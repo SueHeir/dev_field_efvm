@@ -1,7 +1,5 @@
 # `bench_impinging_jet` — axisymmetric sonic underexpanded jet impinging on a normal flat plate
 
-**Notice, 2026-12-26:** The Euler plate cases (`C_F`, standoff, stagnation and radial pressure) were made with gas crossing the plate faces, a fault of the second-order flux; free jets and the SST-Pope arm are not affected by it.
-
 **Evidence tier: Empirical-experimental.** The primary references are published
 experimental pressure measurements and shadowgraph shock-location correlations
 digitised from the original journal figures (not tabulated data, not an analytic
@@ -153,8 +151,8 @@ non-positive/non-finite `min_rho`/`min_p` is marked `!dead` and WITHHELD.
 
 ## 5. Results
 
-Both 14-case sweeps ran on the Mac mini fleet (`Elizabeths-Mac-Mini` and
-`Elizabeths-Mac-Mini-2`, `aarch64`). All 28 runs (14 Euler + 14 RANS SST-Pope)
+The RANS sweep and the two Euler free jets ran on the Mac mini fleet (`Elizabeths-Mac-Mini`
+and `Elizabeths-Mac-Mini-2`, `aarch64`), the 12 Euler plate cases on `x86_64` Linux. All 28 runs (14 Euler + 14 RANS SST-Pope)
 maintained strict positivity (`worst_bad_cells = 0`, finite positive `min_rho`
 and `min_p` at every substage). See `out/report.md` for the complete
 machine-generated tables and every gate verdict, and `out/json/*.json` /
@@ -165,7 +163,7 @@ positivity stats, and — for RANS — turbulence/Pope diagnostics).
 
 | Arm | PASS | FAIL | N/A | WITHHELD | Key changes |
 |---|---:|---:|---:|---:|---|
-| **Inviscid Euler** (`out/json/`) | **8** | 15 | 6 | 0 | Near-field `p_stag` & `z/D=1.96` radial profile pass; 0/8 full-plate `C_F`, 0/2 standoff, far-field `PR=3.57, z/D=10` `p_stag` and `PR=1.42, z/D=7.32` radial profile fail. |
+| **Inviscid Euler** (`out/json/`) | **10** | 13 | 6 | 0 | `p_stag` passes up to `z/D = 7.32`; 2/3 radial profiles; 1/2 standoff; 1/8 full-plate `C_F`, which scatters more than its band. |
 | **RANS SST-Pope** (`out/json_rans/`) | **15** | 7 | 7 | 0 | **5/8 PASS on full-plate `C_F`** (all 4 `PR=3.57` stations within `3.6–6.7 %`), **1/1 PASS on first-cell plate-shock standoff**, **7/8 PASS on `p_stag`** (all 4 `PR=1.42` stations + `PR=3.57, z/D=10`), and **2/3 PASS on radial profiles** (including time-averaged far-field `z/D=7.32`). |
 
 ### 5.1 RANS SST-Pope arm (`15 PASS, 7 FAIL, 7 N/A, 0 WITHHELD`)
@@ -180,7 +178,7 @@ every single RANS station reached `4.35–10.00` crossings (`8.60–10.00` on th
 four far-field stations, with `4385–6608` time-averaging samples after
 `crossings >= 3.0`) without hitting the wall cap.
 
-* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 5/8 PASS** (up from 0/8 in Euler).
+* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 5/8 PASS** (1/8 in Euler).
   * `p_e/p_a = 3.57`: **4/4 PASS** across all plate spacings — `z/D = 1.96` (`1.0444` vs `1.1199` [−6.7 %]), `5.00` (`1.0738` [−4.1 %]), `7.32` (`1.0792` [−3.6 %]), and `10.00` (`1.0751` [−4.0 %], averaged over `6608` samples up to `10.00` crossings).
   * `p_e/p_a = 1.42`: **PASS** at `z/D = 10.00` (`0.8283` vs `0.8958` [−7.5 %], converged at `8.60` crossings); honest **FAIL** at `z/D = 1.96` (`0.6859`, −23.4 %; improves to `0.7320` at `n = 24`), `5.00` (`0.7712`, −13.9 %), and `7.32` (`0.7950`, −11.3 % over `4453` samples up to `10.00` crossings, just outside the 10 % band).
 * **G2 Plate-shock standoff `z_TS/z_TM` (Lamont & Hunt Fig. 8): 1/1 PASS (first cell), 7 N/A (past first cell).**
@@ -188,29 +186,67 @@ four far-field stations, with `4385–6608` time-averaging samples after
 * **G3 Centreline stagnation pressure `p_stag/p_0` (Donaldson & Snedeker Fig. 15): 7/8 PASS.**
   * `p_e/p_a = 1.42`: **4/4 PASS** at `z/D = 1.96` (`0.944` vs `0.913`), `5.00` (`0.977` vs `0.935`), `7.32` (`0.971` vs `0.855`, `|Δ| = 0.117`), and **`10.00` (`0.807` vs `0.695`, `|Δ| = 0.112`)** once allowed to converge to `8.60` crossings.
   * `p_e/p_a = 3.57`: **PASS** at `z/D = 1.96` (`0.377` vs `0.342`), `5.00` (`0.322` vs `0.261`), and **`10.00` (`0.592` vs `0.499`, `|Δ| = 0.094`)** — recovering the turbulent inward momentum diffusion mechanism that Euler missed; honest **FAIL** at `z/D = 7.32` (`0.605` vs `0.412`, overshoot of the core recovery).
-* **G4 Radial wall-pressure profile (DS71 Fig. 14a & Fig. 13): 2/3 PASS** (up from 1/3 in Euler).
-  * `p_e/p_a = 1.42, z/D = 1.96`: **PASS** (`RMS = 0.0451 ≤ 0.15`, improved from Euler's `0.0645`).
-  * `p_e/p_a = 1.42, z/D = 7.32`: **PASS** (`RMS = 0.0885 ≤ 0.15` time-averaged over `4453` samples, well below Euler's `0.1603` FAIL as turbulent shear-layer spreading widens the jet).
+* **G4 Radial wall-pressure profile (DS71 Fig. 14a & Fig. 13): 2/3 PASS** (also 2/3 in Euler).
+  * `p_e/p_a = 1.42, z/D = 1.96`: **PASS** (`RMS = 0.0451 ≤ 0.15`, Euler: `0.0536`).
+  * `p_e/p_a = 1.42, z/D = 7.32`: **PASS** (`RMS = 0.0885 ≤ 0.15` time-averaged over `4453` samples, below Euler's `0.1482` as turbulent shear-layer spreading widens the jet).
   * `p_e/p_a = 3.57, z/D = 7.32`: honest **FAIL** (`RMS = 0.3074 > 0.15` time-averaged over `5146` samples; eliminates Euler's spurious `r/D ≈ 1.25` hump and develops a weak off-axis peak `p_max/p_stag = 1.024`, but remains narrower than the experimental stagnation-bubble plateau).
 * **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
-  Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.95 %` at `PR = 1.42`, `0.31 %` at `PR = 3.57`), while full-plate `C_F` shifts by `6.30 %` (`PR = 1.42`, down from Euler's `19.3 %`) and `13.40 %` (`PR = 3.57`, down from `14.2 %`) — both still above the 5 % combined band.
+  Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.95 %` at `PR = 1.42`, `0.31 %` at `PR = 3.57`), while full-plate `C_F` shifts by `6.30 %` (`PR = 1.42`, Euler: `48 %`) and `13.40 %` (`PR = 3.57`, Euler: `16 %`) — both still above the 5 % combined band.
 
-### 5.2 Inviscid Euler arm (`8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD`)
+### 5.2 Inviscid Euler arm (`10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD`)
 
-* **G3 Centreline stagnation pressure (Donaldson & Snedeker Fig. 15): 7/8 PASS.**
-  * `p_e/p_a = 1.42`: PASS at all four stations (`z/D = 1.96`: `0.949` vs `0.913`; `5.00`: `0.911` vs `0.935`; `7.32`: `0.873` vs `0.855`; `10.00`: `0.801` vs `0.695`).
-  * `p_e/p_a = 3.57`: PASS at `z/D = 1.96` (`0.400` vs `0.342`), `5.00` (`0.302` vs `0.261`), and `7.32` (`0.309` vs `0.412`); honest **FAIL** at `z/D = 10.00` (`0.265` vs `0.499`), where Donaldson & Snedeker (p. 298) attribute the experimental recovery to turbulent inward momentum diffusion that an inviscid Euler solver lacks.
-* **G4 Radial wall-pressure profile (DS71 Fig. 14a & Fig. 13): 1/3 PASS.**
-  * `p_e/p_a = 1.42, z/D = 1.96`: **PASS** (`RMS = 0.0645 ≤ 0.15`), matching Fig. 14(a) across `r/D ∈ [0, 2.5]` including the secondary wave near `r/D ≈ 1.1`.
-  * `p_e/p_a = 1.42, z/D = 7.32`: honest **FAIL** (`RMS = 0.1603 > 0.15`); the inviscid jet remains narrower than the turbulent experimental jet.
-  * `p_e/p_a = 3.57, z/D = 7.32`: honest **FAIL** (`RMS = 0.3053 > 0.15`); the experimental profile exhibits a stagnation bubble (`p/p_stag = 1.07` at `r/D = 0.6`), which uniform-inflow inviscid Euler does not reproduce.
-* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 0/8 PASS on the full-plate integral.**
-  Full-plate `C_F` (`r ≤ 6–8 D`) sits 19–54 % above Eq. (2) at `z/D ≤ 7.32` (and hits the 300 s wall cap at `z/D = 10.0` with `< 0.5` crossings of averaging). Diagnostic decomposition of the cumulative integral `C_F(R)` at `z/D = 1.96` shows the **impingement core** (`r/D ≤ 2.0`) matches Eq. (2) closely (`0.845` vs `0.896` [−5.7 %] at `PR = 1.42`, `1.127` vs `1.120` [+0.6 %] at `PR = 3.57`), while a tiny `+0.002 p_0` acoustic/wall-jet overpressure integrated over the large outer annulus `r/D ∈ [2, 6]` (area `128 A_N`, with `c_f_std = 0.27–1.62`) produces the excess — directly reproducing the area-amplification effect noted by Lamont & Hunt (1980, p. 510). The full-plate gate is kept unchanged as a truthful FAIL.
-* **G2 Plate-shock standoff (Lamont & Hunt Fig. 8): 2 FAIL (first cell), 6 N/A (past first cell).**
-  At `p_e/p_a = 3.57, z/D = 1.96`, the plate shock sits at `z_TS = 1.165 D` (`Δ = 0.795 D`). Normalised by the `PressureOutlet` free-jet run (`z_TM = 2.271 D`), `(z_TP/z_TM, z_TS/z_TM) = (0.86, 0.513)` vs Semiletenko & Uskov `0.647` (`|Δ| = 0.134`, just outside the `0.12` band → FAIL). (For context, normalising by the empirical Ashkenas–Sherman `z_TM = 1.74 D` gives `(1.13, 0.670)`, matching Snedeker & Donaldson 1965's `(1.19, 0.675)`.)
-* **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
-  Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.75 %` at `PR = 1.42`, `0.23 %` at `PR = 3.57`, both well inside 5 %), while full-plate `C_F` shifts by `19.3 %` / `14.2 %` due to the outer-annulus acoustic sloshing above.
-* **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` Euler run; weak off-axis peaks (`p_max/p_stag = 1.024–1.208` with inward radial flow `u_r < -1 m/s`) appear on the `PR = 3.57` RANS runs at `z/D = 5.00, 7.32` (and disappear after time-averaging at `z/D = 10.00`).
+**The 12 plate cases were run again on 2026-12-27.** The earlier second-order flux let gas
+cross the plate. No band changed. The two free-jet cases have no plate and were kept; one
+was repeated and agrees to six digits.
+
+**Averaging window.** Every plate value is a mean over 3 to 10 crossings, sampled every 10
+steps. All 12 cases reached 10 crossings, with a wall-time limit of 9000 s (the longest took
+2145 s). Before, the limit was 300 s, and four cases stopped earlier, at 3.1 to 7.3
+crossings; a fifth stopped early as converged, at 9.3.
+
+**The plate force `C_F` is not a settled number.** Means over single crossings differ by up
+to a factor of 2.4 within the window. A longer run does not help: over 110 crossings the
+force of the coarse `PR = 3.57, z/D = 1.96` case wanders between 1.0 and 7.7 (means over 10
+crossings), and it did so with the old flux too. Read every `C_F` verdict with that in mind.
+
+| case | `C_F`, old | `C_F`, new | single-crossing means, new | Eq. (2) |
+|---|---:|---:|---|---:|
+| `PR 1.42, z/D 1.96, n 8` | 0.439 | 0.169 | 0.15 to 0.23 | 0.896 |
+| `PR 1.42, z/D 1.96, n 16` | 1.065 | 0.701 | 0.66 to 0.73 | 0.896 |
+| `PR 1.42, z/D 1.96, n 24` | 1.320 | 1.354 | 0.95 to 2.09 | 0.896 |
+| `PR 1.42, z/D 5.00, n 16` | 1.285 | 1.116 | 0.88 to 1.26 | 0.896 |
+| `PR 1.42, z/D 7.32, n 16` | 1.383 | 0.864 | 0.73 to 0.97 | 0.896 |
+| `PR 1.42, z/D 10.00, n 16` | 3.194 | 1.024 | 0.75 to 1.27 | 0.896 |
+| `PR 3.57, z/D 1.96, n 8` | 1.222 | 1.066 | 0.69 to 1.48 | 1.120 |
+| `PR 3.57, z/D 1.96, n 16` | 1.412 | 1.313 | 1.01 to 1.62 | 1.120 |
+| `PR 3.57, z/D 1.96, n 24` | 1.646 | 1.556 | 1.27 to 2.05 | 1.120 |
+| `PR 3.57, z/D 5.00, n 16` | 1.557 | 1.533 | 1.01 to 2.38 | 1.120 |
+| `PR 3.57, z/D 7.32, n 16` | 1.463 | 1.483 | 1.18 to 2.04 | 1.120 |
+| `PR 3.57, z/D 10.00, n 16` | 0.441 | 1.485 | 1.00 to 2.01 | 1.120 |
+
+**Verdicts that changed:**
+
+| gate, case | old | new |
+|---|---|---|
+| G1 `C_F`, `PR 1.42, z/D 7.32` | FAIL, 54 % off | PASS, 3.6 % off, but inside the scatter above |
+| G2 standoff, `PR 3.57, z/D 1.96` | FAIL, 0.134 off | PASS, 0.088 off |
+| G3 `p_stag/p_0`, `PR 1.42, z/D 10.00` | PASS, 0.106 off | **FAIL**, 0.155 off; the old value averaged 0.14 crossings |
+| G4 radial profile, `PR 1.42, z/D 7.32` | FAIL, RMS 0.1603 | PASS, RMS 0.1482, just inside 0.15 |
+
+* **G1 `C_F`: 1/8 PASS.** The other seven sit 14 to 37 % off. The load on the core
+  (`r/D ≤ 2`) is much closer to Eq. (2) at `PR = 3.57`: 1.07 to 1.12 against 1.120 on the
+  16-cell grids. At `PR = 1.42` it is 0.72 to 0.82 against 0.896. The rest comes from small
+  pressure changes over the large outer annulus, as Lamont & Hunt (1980, p. 510) note.
+* **G2 standoff: 1 PASS, 1 FAIL, 6 N/A.** At `PR = 3.57, z/D = 5.00`, `z_TS/z_TM = 0.827`
+  against 0.950.
+* **G3 `p_stag/p_0`: 6/8 PASS.** Both `z/D = 10.00` cases fail (0.850 against 0.695, 0.336
+  against 0.499). Donaldson & Snedeker (p. 298) attribute the recovery at `PR = 3.57` to
+  turbulent mixing, which an inviscid solver lacks.
+* **G4 radial profiles: 2/3 PASS.** `PR = 3.57, z/D = 7.32` fails (RMS 0.2441); the
+  experiment shows a stagnation bubble there.
+* **G5 grid, 16 against 24 cells/D: 0/2 PASS.** `p_stag` changes by 0.73 and 1.55 %, `C_F` by
+  48 and 16 %.
+* **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` Euler run (`1.039` on the `n = 8` run at `PR = 3.57`); weak off-axis peaks (`p_max/p_stag = 1.024–1.208` with inward radial flow `u_r < -1 m/s`) appear on the `PR = 3.57` RANS runs at `z/D = 5.00, 7.32` (and disappear after time-averaging at `z/D = 10.00`).
 
 Plots regenerated by `sweep.py` (overlaying both Euler and RANS SST-Pope against the primary-paper curves):
 * `plots/stagnation_pressure.png` — `p_stag/p_0` vs `z/D` against Donaldson & Snedeker (1971) Fig. 15.
@@ -240,8 +276,6 @@ Stated honestly:
    RANS cases (`sst_pope_pr1.42_z5.00_n16` at `7.96` crossings / `2153` samples
    and `sst_pope_pr3.57_z1.96_n24` at `8.39` crossings / `3176` samples) still
    terminate at the `600 s` cap, though both have > 2000 averaging samples.
-   Inviscid Euler `z/D = 10.00` (`300 s` cap) only reaches `3.14–3.48` crossings
-   (`104–374` averaging samples).
 4. **Uniform grid with wall functions (`y+_max ≈ 83–381`), no compressible
    dilatation-dissipation.** The RANS arm uses Spalding's automatic wall
    function on a uniform `8/16/24 cells/D` grid (body-fitted `XHi` wall rather

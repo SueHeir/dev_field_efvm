@@ -320,7 +320,7 @@ struct RunRecord {
     converged: bool,
     hit_wall_cap: bool,
     positivity: SlopeGuardStats,
-    // Impinging-jet plate observables (time-averaged over crossings >= 3.0; None in free-jet mode)
+    // Impinging-jet plate observables (time-averaged over crossings >= avg_from_crossings; None in free-jet mode)
     p_stag_over_p0: Option<f64>,
     p_stag_std_over_p0: Option<f64>,
     z_shock_over_d: Option<f64>,
@@ -330,6 +330,7 @@ struct RunRecord {
     c_f_std: Option<f64>,
     c_f_core_2d: Option<f64>,
     c_f_theory: f64,
+    avg_from_crossings: f64,
     avg_samples: usize,
     // Turbulence & Pope diagnostics (Some in RANS mode, None in Euler mode)
     max_mut_ratio: Option<f64>,
@@ -689,6 +690,10 @@ fn main() {
         .unwrap_or_else(|| "10.0".into())
         .parse()
         .expect("--max-crossings");
+    // Averages start here; giving it also keeps the run going to `--max-crossings`.
+    let avg_from_arg: Option<f64> =
+        arg_val(&args, "--avg-from").map(|v| v.parse().expect("--avg-from"));
+    let avg_from = avg_from_arg.unwrap_or(3.0);
     let max_secs: f64 = arg_val(&args, "--max-secs")
         .unwrap_or_else(|| "600".into())
         .parse()
@@ -874,7 +879,7 @@ fn main() {
     let mut prev_xm: Option<f64> = None;
     let mut history = Vec::new();
 
-    // Time-averaging accumulators for crossings >= 3.0 (removes acoustic
+    // Time-averaging accumulators for crossings >= avg_from (removes acoustic
     // impingement-tone oscillations, matching time-averaged pressure taps and
     // steady momentum balance).
     let mut avg_samples = 0usize;
@@ -894,8 +899,8 @@ fn main() {
         let crossings = sim_time / t_cross;
         let wall_secs = t0_wall.elapsed().as_secs_f64();
 
-        // Accumulate time-average every 10 steps once crossings >= 3.0.
-        if crossings >= 3.0 && step.is_multiple_of(10) {
+        // Accumulate time-average every 10 steps once crossings >= avg_from.
+        if crossings >= avg_from && step.is_multiple_of(10) {
             let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state = reg.expect::<CfdState>("CfdState");
@@ -959,7 +964,7 @@ fn main() {
                 }
                 prev_p_stag = Some(p_stag_p0);
                 prev_cf = Some(c_f);
-                if stable_streak >= 5 && crossings >= 4.0 {
+                if stable_streak >= 5 && crossings >= 4.0 && avg_from_arg.is_none() {
                     converged = true;
                     break;
                 }
@@ -981,7 +986,7 @@ fn main() {
                     }
                 }
                 prev_xm = first_s;
-                if stable_streak >= 5 && crossings >= 4.0 {
+                if stable_streak >= 5 && crossings >= 4.0 && avg_from_arg.is_none() {
                     converged = true;
                     break;
                 }
@@ -1161,6 +1166,7 @@ fn main() {
         c_f_std,
         c_f_core_2d,
         c_f_theory: case.cf_theory(),
+        avg_from_crossings: avg_from,
         avg_samples,
         max_mut_ratio,
         max_chi_omega,

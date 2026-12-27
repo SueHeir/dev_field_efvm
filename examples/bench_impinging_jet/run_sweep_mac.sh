@@ -20,7 +20,10 @@ BIN="./target/release/examples/bench_impinging_jet"
 run_case() {
     local id="$1"; shift
     echo "=== Running $id (euler) ==="
-    "$BIN" --physics euler --case-id "$id" --out "$OUT_DIR/${id}.json" --max-secs 300 "$@"
+    # Plate cases average over 3 to 10 crossings; free jets stop when settled.
+    local window=(--avg-from 3 --max-crossings 10 --max-secs 9000)
+    [[ "$1" == "--free-jet" ]] && window=(--max-secs 300)
+    "$BIN" --physics euler --case-id "$id" --out "$OUT_DIR/${id}.json" "${window[@]}" "$@"
 }
 
 run_rans_case() {
