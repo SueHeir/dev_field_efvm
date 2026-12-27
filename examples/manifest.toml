@@ -1331,7 +1331,7 @@ mode = "full"
 example = "bench_curved_ibm_heatflux"
 command = "python3 examples/bench_curved_ibm_heatflux/sweep.py --plot"
 run_by_run_sh = false
-solver_commit = "unknown"
+solver_commit = "0d82884d"
 run_by_run_sh_reason = "Records an honest 6/11 PASS (5/11 FAIL): Arm A (Kitamura 2010 M=8.1 cold-wall cylinder on UniformMesh, Re_cell=1568 >> 3) is unresolved, and Arm B (warm M=6.0 cylinder, Re_cell=3.0) fails on staircase face-flux ripple and shoulder pressure. Re-gate from committed JSON/CSV without re-running the sweep (about 9 core-hours) via `sweep.py --plot`."
 expected_result = "FAIL recorded, by design (6/11 PASS, 5/11 FAIL; no pass bands widened)"
 tier_of_evidence = "published simulation + analytical"

@@ -1158,22 +1158,30 @@ def script_strings(path: str) -> set:
 
 
 def command_errors(command: str, packages: dict, examples: dict) -> list[str]:
-    """Files, cargo targets and flags that a shell command names but the tree lacks."""
+    """Files, cargo targets and flags that a shell command names but the tree lacks.
+
+    Checks `cargo` with -p, --example and --test, Python and shell scripts, and binaries
+    under target/release/examples. Knows no flags of a shell script, and skips every other
+    program.
+    """
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
     errors, part = [], []
     for word in [*lexer, ";"]:
         if word.strip(";&|"):
-            part.append(word)
+            joined = re.fullmatch(r"(--(?:package|example|test))=(.+)", word)
+            part += joined.groups() if joined else [word.removeprefix("./")]
             continue
         named = {flag: value for flag, value in zip(part, part[1:])
-                 if flag in ("-p", "--example", "--test")} if "cargo" in part else {}
-        package = named.get("-p")
+                 if flag in ("-p", "--package", "--example", "--test")
+                 } if "cargo" in part else {}
+        package = named.get("-p", named.get("--package"))
         if package and package not in packages:
             errors.append(f"no package {package!r}")
-        elif "--test" in named and package and not os.path.exists(
-                os.path.join(packages[package], "tests", named["--test"] + ".rs")):
-            errors.append(f"no test {named['--test']!r} in {package}")
+        elif "--test" in named and not any(
+                os.path.exists(os.path.join(packages[p], "tests", named["--test"] + ".rs"))
+                for p in ([package] if package else packages)):
+            errors.append(f"no test {named['--test']!r} in {package or 'any package'}")
         example, flags, source = named.get("--example"), [], None
         if example and "--" in part:
             flags = part[part.index("--") + 1:]
@@ -1185,6 +1193,13 @@ def command_errors(command: str, packages: dict, examples: dict) -> list[str]:
                 if not os.path.exists(source):
                     errors.append(f"no file {item}")
                     flags = []
+                # Python's argument parser adds --help itself.
+                flags = [f for f in flags if f != "--help"]
+                break
+            elif item.endswith(".sh"):
+                if not os.path.exists(os.path.join(REPO, item)):
+                    errors.append(f"no file {item}")
+                flags = []
                 break
         if example and example not in examples:
             errors.append(f"no example {example!r}")
