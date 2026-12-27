@@ -152,8 +152,8 @@ WITHHELD for the whole Euler arm ([§5.2](#52-inviscid-euler-arm-9-pass-4-fail-6
 
 ## 5. Results
 
-The RANS sweep and the two Euler free jets ran on the Mac mini fleet (`Elizabeths-Mac-Mini`
-and `Elizabeths-Mac-Mini-2`, `aarch64`), the 12 Euler plate cases on `x86_64` Linux. All 28 runs (14 Euler + 14 RANS SST-Pope)
+The RANS sweep and the two Euler free jets ran on macOS
+(`aarch64`), the 12 Euler plate cases on `x86_64` Linux. All 28 runs (14 Euler + 14 RANS SST-Pope)
 maintained strict positivity (`worst_bad_cells = 0`, finite positive `min_rho`
 and `min_p` at every substage). See `out/report.md` for the complete
 machine-generated tables and every gate verdict, and `out/json/*.json` /
