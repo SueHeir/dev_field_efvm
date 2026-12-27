@@ -29,7 +29,7 @@ result = '''{verdict} — (a) 1-D steady shock: {n_pass_a:.0f}/{n_cells_a:.0f} m
 [row.verdict]
 kind = "declared"
 text = "**FAIL recorded, by design**"
-reason = """The recorded result is a FAIL across 97 of 318 gated points in two \
+reason = """The recorded result is a FAIL across 99 of 318 gated points in two \
 different problems, plus a third part WITHHELD for a missing dependency. Part \
 (b)'s K-B1 fails in all 6 columns because this tier ships only \
 non-H-preserving fluxes, which is what part (b) exists to quantify; part (a)'s \

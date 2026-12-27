@@ -837,8 +837,8 @@
           "dev_down": 0.04361176,
           "dev_shock": 0.1954079,
           "i_front": 18,
-          "res_orders": 7.3332,
-          "secs": 63.65
+          "res_orders": 7.3327,
+          "secs": 59.3
         },
         "flux": "hllc",
         "mach": 10,
@@ -849,151 +849,7 @@
             "dev_all": 0.0,
             "dev_down": NaN,
             "dev_shock": NaN,
-            "secs": 0.32,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
-          },
-          "muscl_minmod": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.33,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
-          }
-        }
-      },
-      "hllc_m20": {
-        "K_B1_pass": false,
-        "first_order": {
-          "clean": true,
-          "dev_all": 0.2261293,
-          "dev_down": 0.04965952,
-          "dev_shock": 0.2261293,
-          "i_front": 18,
-          "res_orders": 9.3518,
-          "secs": 83.05
-        },
-        "flux": "hllc",
-        "mach": 20,
-        "second_order": {
-          "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.9,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
-          },
-          "muscl_minmod": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.95,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
-          }
-        }
-      },
-      "hllc_m6": {
-        "K_B1_pass": false,
-        "first_order": {
-          "clean": true,
-          "dev_all": 0.1565956,
-          "dev_down": 0.03699168,
-          "dev_shock": 0.1565956,
-          "i_front": 17,
-          "res_orders": 6.3763,
-          "secs": 72.43
-        },
-        "flux": "hllc",
-        "mach": 6,
-        "second_order": {
-          "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.91,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
-          },
-          "muscl_minmod": {
-            "K_B2_pass": true,
-            "clean": true,
-            "dev_all": 0.08301638,
-            "dev_down": 0.02068805,
-            "dev_shock": 0.08301638,
-            "ratio": 0.5301322642526355,
-            "secs": 133.02,
-            "stop_reason": "steps_complete"
-          }
-        }
-      },
-      "rusanov_m10": {
-        "K_B1_pass": false,
-        "first_order": {
-          "clean": true,
-          "dev_all": 0.1219987,
-          "dev_down": 0.05296611,
-          "dev_shock": 0.1132534,
-          "i_front": 18,
-          "res_orders": 9.2472,
-          "secs": 64.3
-        },
-        "flux": "rusanov",
-        "mach": 10,
-        "second_order": {
-          "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.24,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
-          },
-          "muscl_minmod": {
-            "K_B2_pass": true,
-            "clean": true,
-            "dev_all": 0.07809126,
-            "dev_down": 0.01893379,
-            "dev_shock": 0.07809126,
-            "ratio": 0.6400991158102504,
-            "secs": 111.85,
-            "stop_reason": "steps_complete"
-          }
-        }
-      },
-      "rusanov_m20": {
-        "K_B1_pass": false,
-        "first_order": {
-          "clean": true,
-          "dev_all": 0.1268323,
-          "dev_down": 0.05417997,
-          "dev_shock": 0.1268323,
-          "i_front": 18,
-          "res_orders": 9.5702,
-          "secs": 61.29
-        },
-        "flux": "rusanov",
-        "mach": 20,
-        "second_order": {
-          "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.27,
+            "secs": 0.35,
             "stop_reason": "nonphysical",
             "why": "run went non-physical; K-B2 not evaluable"
           },
@@ -1009,6 +865,150 @@
           }
         }
       },
+      "hllc_m20": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.2261293,
+          "dev_down": 0.04965952,
+          "dev_shock": 0.2261293,
+          "i_front": 18,
+          "res_orders": 9.3517,
+          "secs": 57.76
+        },
+        "flux": "hllc",
+        "mach": 20,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.34,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.33,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          }
+        }
+      },
+      "hllc_m6": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1565956,
+          "dev_down": 0.03699168,
+          "dev_shock": 0.1565956,
+          "i_front": 17,
+          "res_orders": 6.3748,
+          "secs": 57.44
+        },
+        "flux": "hllc",
+        "mach": 6,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.36,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.09641341,
+            "dev_down": 0.03129924,
+            "dev_shock": 0.09641341,
+            "ratio": 0.6156840294363316,
+            "secs": 83.91,
+            "stop_reason": "steps_complete"
+          }
+        }
+      },
+      "rusanov_m10": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1219987,
+          "dev_down": 0.05296611,
+          "dev_shock": 0.1132534,
+          "i_front": 18,
+          "res_orders": 9.2472,
+          "secs": 42.84
+        },
+        "flux": "rusanov",
+        "mach": 10,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.27,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": false,
+            "clean": true,
+            "dev_all": 0.1319382,
+            "dev_down": 0.02038416,
+            "dev_shock": 0.1319382,
+            "ratio": 1.0814721796215863,
+            "secs": 67.83,
+            "stop_reason": "steps_complete"
+          }
+        }
+      },
+      "rusanov_m20": {
+        "K_B1_pass": false,
+        "first_order": {
+          "clean": true,
+          "dev_all": 0.1268323,
+          "dev_down": 0.05417997,
+          "dev_shock": 0.1268323,
+          "i_front": 18,
+          "res_orders": 9.5702,
+          "secs": 44.64
+        },
+        "flux": "rusanov",
+        "mach": 20,
+        "second_order": {
+          "muscl_mc": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.26,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          },
+          "muscl_minmod": {
+            "K_B2_pass": false,
+            "clean": false,
+            "dev_all": 0.0,
+            "dev_down": NaN,
+            "dev_shock": NaN,
+            "secs": 0.26,
+            "stop_reason": "nonphysical",
+            "why": "run went non-physical; K-B2 not evaluable"
+          }
+        }
+      },
       "rusanov_m6": {
         "K_B1_pass": false,
         "first_order": {
@@ -1018,7 +1018,7 @@
           "dev_shock": 0.1139438,
           "i_front": 16,
           "res_orders": 8.4082,
-          "secs": 56.12
+          "secs": 43.05
         },
         "flux": "rusanov",
         "mach": 6,
@@ -1029,18 +1029,18 @@
             "dev_all": 0.0,
             "dev_down": NaN,
             "dev_shock": NaN,
-            "secs": 0.64,
+            "secs": 0.27,
             "stop_reason": "nonphysical",
             "why": "run went non-physical; K-B2 not evaluable"
           },
           "muscl_minmod": {
-            "K_B2_pass": true,
+            "K_B2_pass": false,
             "clean": true,
-            "dev_all": 0.07300397,
-            "dev_down": 0.01726807,
-            "dev_shock": 0.07300397,
-            "ratio": 0.6407015563813038,
-            "secs": 107.41,
+            "dev_all": 0.1169737,
+            "dev_down": 0.01865149,
+            "dev_shock": 0.1169737,
+            "ratio": 1.0265911791602527,
+            "secs": 67.12,
             "stop_reason": "steps_complete"
           }
         }
@@ -1053,18 +1053,18 @@
     "n_K_B1": 6,
     "n_K_B1_pass": 0,
     "n_K_B2": 12,
-    "n_K_B2_pass": 3,
+    "n_K_B2_pass": 1,
     "n_K_B2_unevaluable": 9,
     "n_runs": 18,
     "paper_deviation": 0.03
   },
   "part_c": {
-    "reason": "needs an isothermal / fixed-heat-flux viscous wall BC, which this tier does not have: cfd_boundary ships NoSlipWall with no wall temperature, and the dependency goal cfd-efvm-isothermal-wall-heatflux has not merged (no origin/auto branch for it on 2026-12-05).",
+    "reason": "needs an isothermal / fixed-heat-flux viscous wall BC, which this tier does not have: field_efvm_boundary ships NoSlipWall with no wall temperature, and the dependency goal cfd-efvm-isothermal-wall-heatflux has not merged (no origin/auto branch for it on 2026-12-05).",
     "status": "WITHHELD"
   },
   "totals": {
     "n_gated": 318,
-    "n_not_pass": 97,
-    "n_pass": 221
+    "n_not_pass": 99,
+    "n_pass": 219
   }
 }
