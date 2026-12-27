@@ -58,7 +58,7 @@ use crate::seam_fill::SeamFill;
 use crate::{
     exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
     update_marker_force, wall_force_system, wrapped_axes, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
-    TractionSample, WallForce,
+    SealedBodyWalls, SolidWallVelocity, TractionSample, WallForce,
 };
 use field_efvm_boundary::BoundaryRegistry;
 use field_efvm_eos::{
@@ -1144,6 +1144,9 @@ fn rebuild_ghosts_nozzles_markers<M: StructuredMesh>(
     }
 }
 
+/// The mirror of a moving body is no-slip, whatever the [`SolidWallVelocity`] resource says.
+pub(crate) const MOVING_WALL_VELOCITY: SolidWallVelocity = SolidWallVelocity::NoSlip;
+
 /// Write mirrored wall states into `IbmGhostCells`.
 #[allow(clippy::too_many_arguments)]
 fn write_wall_ghost_states<M: StructuredMesh>(
@@ -1852,6 +1855,7 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
         return;
     }
 
+    let sealed = reg.get::<SealedBodyWalls>();
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos_ref: &dyn Eos = &*eos.0;
@@ -1918,7 +1922,13 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
             } else {
                 (state.u[f.owner], state.u[f.other])
             };
-            let fn_wall = flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat);
+            let fn_wall = match sealed.as_deref() {
+                Some(w) => {
+                    let gas = &state.u[f.owner];
+                    w.flux(flux_ref, eos_ref, gas, f.other, MOVING_WALL_VELOCITY, nhat, true)
+                }
+                None => flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat),
+            };
             let fn_noz = flux_ref.flux_normal(&u_l, &u_noz, eos_ref, nhat);
             let delta = (fn_noz - fn_wall) * alpha;
             state.rhs[f.owner] -= delta * (area / mesh.cell_volume(f.owner));
@@ -1949,7 +1959,13 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
             } else {
                 (state.u[f.owner], state.u[f.other])
             };
-            let fn_wall = flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat);
+            let fn_wall = match sealed.as_deref() {
+                Some(w) => {
+                    let gas = &state.u[f.other];
+                    w.flux(flux_ref, eos_ref, gas, f.owner, MOVING_WALL_VELOCITY, nhat, false)
+                }
+                None => flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat),
+            };
             let fn_noz = flux_ref.flux_normal(&u_noz, &u_r, eos_ref, nhat);
             let delta = (fn_noz - fn_wall) * alpha;
             state.rhs[f.other] += delta * (area / mesh.cell_volume(f.other));
@@ -1992,6 +2008,7 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
         return;
     }
 
+    let sealed = reg.get::<SealedBodyWalls>();
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos_ref: &dyn Eos = &*eos.0;
@@ -2028,7 +2045,15 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
             (state.u[f.owner], state.u[f.other])
         };
 
-        let fn_ = flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat);
+        let wall = if owner_solid { f.owner } else { f.other };
+        let gas = if owner_solid { f.other } else { f.owner };
+        let fn_ = match sealed.as_deref() {
+            Some(w) if w.seals(wall) => {
+                let gas = &state.u[gas];
+                w.flux(flux_ref, eos_ref, gas, wall, MOVING_WALL_VELOCITY, nhat, !owner_solid)
+            }
+            _ => flux_ref.flux_normal(&u_l, &u_r, eos_ref, nhat),
+        };
         let contrib = fn_ * (area * w_dt);
 
         if is_dom_bc {

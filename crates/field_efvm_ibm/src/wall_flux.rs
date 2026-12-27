@@ -151,6 +151,10 @@ pub fn correct_solid_wall_inviscid_flux<M: FvMesh>(
     slopes: Option<Res<MusclSlopes>>,
     wall_vel: Option<Res<SolidWallVelocity>>,
 ) {
+    assert!(
+        reg.get::<crate::SealedBodyWalls>().is_none(),
+        "SolidWallInviscidFluxPlugin and SealedBodyWallPlugin would correct each wall face twice"
+    );
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
@@ -576,6 +580,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "would correct each wall face twice")]
+    fn sealed_walls_and_this_plugin_refuse_each_other() {
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: UniformMeshConfig::default() })
+            .add_plugins(CfdStatePlugin::new(|_| ConsVar::new(1.0, 0.0, 0.0, 0.0, 2.5)))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(GhostCellIbmPlugin)
+            .add_plugins(FluxPlugin::<UniformMesh>::rusanov())
+            .add_plugins(SolidWallInviscidFluxPlugin)
+            .add_plugins(crate::SealedBodyWallPlugin::<UniformMesh>::default());
+        app.prepare();
+        app.run();
     }
 
     #[test]

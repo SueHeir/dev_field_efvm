@@ -104,6 +104,9 @@ pub use thermal_blowing::{
     SurfaceBlowingPatch, SurfacePatchNode, SurfaceThermalBlowingField, SurfaceThermalBlowingState,
 };
 
+pub mod sealed_wall;
+pub use sealed_wall::{SealedBodyWallPlugin, SealedBodyWalls};
+
 pub mod wall_flux;
 pub use wall_flux::{
     correct_solid_wall_inviscid_flux, exact_wall_pressure, impermeable_wall_inviscid_flux,
@@ -552,8 +555,8 @@ fn compute_cylinder_ghosts<M: StructuredMesh>(
 /// - `Isothermal(t_wall)`: also keeps the inviscid ghost state density- and
 ///   temperature-symmetric (`rho_g = rho_i`, `T_g = T_i`, `p_g = p_i`).
 ///   Decoupling the inviscid ghost mirror from viscous wall conduction
-///   guarantees zero inviscid mass flux across solid↔fluid faces in every
-///   Riemann solver and prevents cold hypersonic walls (`T_i > 2 T_w`) from
+///   gives zero inviscid mass flux at a flat wall on cell faces (a curved body needs
+///   [`SealedBodyWallPlugin`]) and prevents cold hypersonic walls (`T_i > 2 T_w`) from
 ///   clamping `T_g` and injecting artificial high-density ghost states into
 ///   the inviscid flux. Isothermal wall heat conduction (`T_face = T_w`) is
 ///   enforced directly in `field_efvm_solver::viscous_neighbour_thermal` /
@@ -1405,8 +1408,7 @@ impl Plugin for GhostCellIbmPlugin {
 
 /// Isothermal variant of [`GhostCellIbmPlugin`]: installs the same ghost-cell
 /// IBM systems (keeping the inviscid ghost reflection density- and
-/// temperature-symmetric, `rho_g = rho_i, T_g = T_i`, for zero inviscid wall
-/// mass flux) and sets [`SolidWallThermal::Isothermal`] at `t_wall` (K) so
+/// temperature-symmetric, `rho_g = rho_i, T_g = T_i`) and sets [`SolidWallThermal::Isothermal`] at `t_wall` (K) so
 /// `field_efvm_solver`'s viscous operator enforces `T_face = t_wall` on immersed solid
 /// faces without clamping cold hypersonic ghost states.
 #[derive(Debug, Clone, Copy)]
